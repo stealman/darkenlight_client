@@ -46,6 +46,8 @@ const HEIGHTS = Array.from({length: SIZE}, (_, x) => Array.from({length: SIZE}, 
 // Inclusive X ranges for the pond's six rows in the clearing before the central hill.
 const POND_START_Z = 17
 const POND_ROWS = [[4, 6], [3, 7], [3, 8], [3, 8], [4, 8], [6, 7]] as const
+const OBSTACLE_TILES: Partial<Record<string, readonly [number, number]>> = {near: [12, 14], far: [12, 13]}
+const OBSTACLE_SIZE = 0.72
 
 function isPondTile(x: number, z: number) {
     const row = POND_ROWS[z - POND_START_Z]
@@ -110,6 +112,9 @@ export function createTerrainPreview(
             <option value="3">Plynulý · Medium</option><option value="4">Plynulý · High</option>
         </select></label>
         <label class="admin-utils__field"><input id="terrainWideSlopes" type="checkbox" checked disabled> Náběh až dvě pole pod svahem</label>
+        <label class="admin-utils__field">Testovací překážka pod svahem<select id="terrainObstacle">
+            <option value="">Bez překážky</option><option value="near">Bližší pole</option><option value="far">Vzdálenější pole</option>
+        </select></label>
         <output id="terrainSurfaceStats" class="admin-utils__field"></output>
         <label class="admin-utils__field"><span>Intenzita slunce <output for="terrainLightIntensity">100 %</output></span>
             <input id="terrainLightIntensity" type="range" min="0" max="200" value="100"></label>
@@ -130,6 +135,7 @@ export function createTerrainPreview(
     const secondary = controls.querySelector<HTMLSelectElement>('#terrainSecondary')!
     const slopeDetail = controls.querySelector<HTMLSelectElement>('#terrainSlopeDetail')!
     const wideSlopes = controls.querySelector<HTMLInputElement>('#terrainWideSlopes')!
+    const obstaclePlacement = controls.querySelector<HTMLSelectElement>('#terrainObstacle')!
     const surfaceStats = controls.querySelector<HTMLOutputElement>('#terrainSurfaceStats')!
     const foliageToggle = controls.querySelector<HTMLInputElement>('#terrainFoliage')!
     const grassDetail = controls.querySelector<HTMLSelectElement>('#terrainGrassDetail')!
@@ -224,6 +230,7 @@ export function createTerrainPreview(
     } | undefined
     let walkMap: MapBlock[][] = []
     let slopes: TerrainPreviewSlopes | undefined
+    let obstacle: Mesh | undefined
     let walkMarker: Mesh | undefined
     let walkTime = 0
     const walkStart = Vector3.Zero(), walkEnd = Vector3.Zero()
@@ -294,6 +301,7 @@ export function createTerrainPreview(
         camera.onViewMatrixChangedObservable.remove(grassObserver)
         scene.onBeforeRenderObservable.remove(walkObserver)
         walkMarker?.material?.dispose()
+        obstacle?.material?.dispose()
         renderers?.grass.dispose()
     })
     const update = () => {
@@ -348,9 +356,24 @@ export function createTerrainPreview(
             return block
         }))
         walkMap = demoMap
+        const obstacleTile = OBSTACLE_TILES[obstaclePlacement.value]
+        const occupied = obstacleTile && ((x: number, z: number) => x === obstacleTile[0] && z === obstacleTile[1])
+        if (obstacleTile) {
+            if (!obstacle) {
+                obstacle = MeshBuilder.CreateBox('adminUtilsTerrainObstacle', {size: OBSTACLE_SIZE}, scene)
+                obstacle.parent = terrain
+                const material = new StandardMaterial('adminUtilsTerrainObstacleMaterial', scene)
+                material.diffuseColor.set(0.43, 0.31, 0.21)
+                obstacle.material = material
+                obstacle.receiveShadows = true
+            }
+            const [x, z] = obstacleTile
+            obstacle.position.set(x, getTerrainPreviewHeight(demoMap[x][z])! + OBSTACLE_SIZE / 2, z)
+        }
+        obstacle?.setEnabled(!!obstacleTile)
         const detail = Number(slopeDetail.value) as 0 | TerrainSlopeDetail
         slopes = detail ? createTerrainPreviewSlopes(demoMap, (x, z) => getTerrainPreviewHeight(demoMap[x]?.[z]),
-            {detail, wide: wideSlopes.checked, protect: isPondBankTile}, 0, 0) : undefined
+            {detail, wide: wideSlopes.checked, protect: isPondBankTile, occupied}, 0, 0) : undefined
         const transitionTiles = hasTransitions ? findTransitionTiles(demoMap, slopes) : undefined
         renderers ??= {
             surface: createTerrainSurfaceRenderer(scene, terrain, transitionBoundary,
@@ -367,6 +390,7 @@ export function createTerrainPreview(
         const grassTufts: GrassTuft[] = []
         renderers.foliage.render(demoMap, {
             atPondBank: isPondBankTile,
+            canDecorate: occupied && ((x, z) => !occupied(x, z)),
             placeGrass: tuft => grassTufts.push(tuft),
             surfaceHeightAt: slopes?.sample,
             transitionWeight: (x, z) => {
@@ -397,6 +421,7 @@ export function createTerrainPreview(
     secondary.onchange = changeSurface
     slopeDetail.onchange = changeSurface
     wideSlopes.onchange = changeSurface
+    obstaclePlacement.onchange = update
     controls.querySelector('button')!.onclick = resetCamera
     return {
         controls,

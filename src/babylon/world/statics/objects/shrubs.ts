@@ -45,10 +45,13 @@ function makeShrubVariant(type: number, index: number): TreeVariant {
         const angle = i * Math.PI * (3 - Math.sqrt(5)) + variation.signed(i + 1, 0) * .55
         const layer = (i * (Math.sqrt(2) - 1) + variation.unit(0, 4)) % 1
         const inner = i % 3 === 2
-        const reach = width * (.31 + .48 * Math.sin(Math.PI * (.13 + layer * .70))) * (inner ? .28 : .58)
-        const base = new Vector3(Math.cos(angle) * reach + lean * layer, height * (.16 + layer * .72), Math.sin(angle) * reach)
-        const rotation = Quaternion.RotationYawPitchRoll(Math.PI / 2 - angle, -.38 + .66 * Math.sin(i * 1.69), .60 * Math.cos(i * 1.93))
-        const length = width * (.53 + .17 * Math.cos(i * 2.7))
+        // A rounded crown is widest below its midpoint, with the lower leaves seated close to the soil.
+        const crownWidth = .68 + .32 * Math.cos((layer - .32) * Math.PI * .8)
+        const reach = width * crownWidth * (inner ? .23 : .48)
+        const baseY = height * (.12 + layer * (.59 + .13 * layer))
+        const base = new Vector3(Math.cos(angle) * reach + lean * layer, baseY, Math.sin(angle) * reach)
+        const rotation = Quaternion.RotationYawPitchRoll(Math.PI / 2 - angle, -.26 + .54 * Math.sin(i * 1.69), .60 * Math.cos(i * 1.93))
+        const length = width * crownWidth * (.53 + .17 * Math.cos(i * 2.7))
         const matrix = Matrix.Compose(new Vector3(width * (inner ? .57 : .49), width * .34, length), rotation, base)
         const tint = (inner ? .73 : .84) + .26 * (i % 5) / 4
         cards.push({matrix, palette, tint, taper: .93, length, grain: i * 3.7, shape: 'foliageCard', radius: 0})

@@ -16,8 +16,8 @@ async function loadSlopes() {
 }
 
 const mapWith = (tileAt, size = 9) => Array.from({length: size}, (_, x) => Array.from({length: size}, (_, z) => tileAt(x, z)))
-const build = (create, map, detail, wide, protect = () => false) =>
-    create(map, (x, z) => map[x]?.[z]?.height, {detail, wide, protect}, 0, 0)
+const build = (create, map, detail, wide, protect = () => false, occupied) =>
+    create(map, (x, z) => map[x]?.[z]?.height, {detail, wide, protect, occupied}, 0, 0)
 
 test('the two sides of a ramp share the same geometry and normals at every detail', async () => {
     const create = await loadSlopes()
@@ -101,6 +101,27 @@ test('a two-tile approach can lead into a continuing grade without occupying a s
     assert.ok(slopes.sample(6.25, 5) > slopes.sample(5.5, 5))
     const valley = mapWith(x => ({type: 1, height: x >= 4 && x <= 6 ? 0 : 1}))
     assert.equal(build(create, valley, 4, true).roof(5, 4), undefined)
+})
+
+test('static occupancy shortens the approach and anchors the occupied tile at its original height', async () => {
+    const create = await loadSlopes()
+    const map = mapWith(x => ({type: 1, height: x < 6 ? 0 : 1}), 12)
+    for (const detail of [2, 3, 4]) {
+        const buildWithStatics = (staticX, staticZ) =>
+            build(create, map, detail, true, () => false, (x, z) => x === staticX && Math.abs(z - staticZ) <= 1)
+        const unoccupied = build(create, map, detail, true)
+        const farOccupied = buildWithStatics(4, 5), nearOccupied = buildWithStatics(5, 5)
+        assert.ok(unoccupied.sample(4.25, 5) > 0)
+        assert.equal(farOccupied.roof(4, 5), undefined)
+        assert.equal(farOccupied.sample(4.5, 5), 0)
+        assert.ok(farOccupied.sample(4.75, 5) > 0)
+        assert.equal(nearOccupied.roof(4, 5), undefined)
+        assert.equal(nearOccupied.roof(5, 5), undefined)
+        assert.equal(nearOccupied.sample(5.5, 5), 0)
+        assert.ok(nearOccupied.sample(5.75, 5) > 0)
+        assert.deepEqual(nearOccupied.wall(6, 5, -1, 0), [])
+        assert.ok(nearOccupied.sample(4.25, 3) > 0)
+    }
 })
 
 test('regular staircases form a continuous grade across successive tiles', async () => {

@@ -4,7 +4,12 @@ import { WATER_BLOCK_TYPE } from '@/babylon/world/terrainRoofShape'
 import type { TerrainPreviewTriangle } from './terrainPreviewBatch'
 
 export type TerrainSlopeDetail = 2 | 3 | 4
-export type TerrainSlopeOptions = {detail: TerrainSlopeDetail, wide: boolean, protect: (x: number, z: number) => boolean}
+export type TerrainSlopeOptions = {
+    detail: TerrainSlopeDetail
+    wide: boolean
+    protect: (x: number, z: number) => boolean
+    occupied?: (x: number, z: number) => boolean
+}
 export type TerrainPreviewSlopes = ReturnType<typeof createTerrainPreviewSlopes>
 
 const directions = [[-1, 0], [1, 0], [0, -1], [0, 1]] as const
@@ -53,7 +58,7 @@ function slopeVariation(x: number, z: number, salt: number) {
 }
 
 export function createTerrainPreviewSlopes(map: MapBlock[][], heightAt: (x: number, z: number) => number | undefined,
-    {detail, wide, protect}: TerrainSlopeOptions, originX: number, originZ: number) {
+    {detail, wide, protect, occupied}: TerrainSlopeOptions, originX: number, originZ: number) {
     // Keep a sample at the narrow ramp's shoulder even with three segments.
     const stations = (coordinate: number) => detail === 2 ? lowStations
         : detail === 3 ? mediumStations[coordinate & 1] : highStations
@@ -63,7 +68,7 @@ export function createTerrainPreviewSlopes(map: MapBlock[][], heightAt: (x: numb
         return tile && tile.type > 0 && tile.type < WATER_BLOCK_TYPE ? tile : undefined
     }
     const fixed = map.map((row, x) => row.map((_, z) => !!ground(x, z)
-        && (x === 0 || z === 0 || x === map.length - 1 || z === depth - 1 || protect(x, z))))
+        && (x === 0 || z === 0 || x === map.length - 1 || z === depth - 1 || protect(x, z) || !!occupied?.(x, z))))
     const corners = Array.from({length: map.length + 1}, (_, x) =>
         Array.from({length: depth + 1}, (_, z) => {
             const anchors = quadrants.map(([dx, dz]) => fixed[x + dx]?.[z + dz] ? heightAt(x + dx, z + dz) : undefined)
@@ -142,8 +147,12 @@ export function createTerrainPreviewSlopes(map: MapBlock[][], heightAt: (x: numb
         const corner = corners[x + Number(dx > 0) + end * Math.abs(dz)][z + Number(dz > 0) + end * Math.abs(dx)]
         const shift = (dx ? corner.acrossX : corner.acrossZ) * (dx + dz)
         if (fixed[x + dx][z + dz]) return 1
+        // An object on the second lower tile leaves the nearest tile available for the ramp.
+        const base = heightAt(x, z)!
+        if (wide && !fixed[x][z] && base < heightAt(x + dx, z + dz)!
+            && occupied?.(x - dx, z - dz) && heightAt(x - dx, z - dz) === base) return 1
         const canWiden = wide && ground(x - dx, z - dz) && ground(x + 2 * dx, z + 2 * dz)
-            && heightAt(x - dx, z - dz) === heightAt(x, z) && heightAt(x + 2 * dx, z + 2 * dz) === heightAt(x + dx, z + dz)
+            && heightAt(x - dx, z - dz) === base && heightAt(x + 2 * dx, z + 2 * dz) === heightAt(x + dx, z + dz)
         // Bias the two halves in opposite directions so the shoulder meanders along the contour.
         return canWiden ? clamp(0.88 + corner.elevation * 0.17 + shift * 0.25, 0.58, 1)
             : clamp(0.5 + shift * 0.52, 0.25, 0.75)
