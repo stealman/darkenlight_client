@@ -76,7 +76,6 @@ export function configureStaticLightMaterials(host: StaticLightingHost) {
     // day/night phase. Keep it stable to avoid mismatched light UBO layouts.
     const maxLights = staticLightLimit + 2
     Materials.blockMat1!.maxSimultaneousLights = maxLights
-    Materials.blockMatAlpha1!.maxSimultaneousLights = maxLights
 
     for (let i = 0; i < staticLightLimit; i++) {
         const light = new SpotLight(

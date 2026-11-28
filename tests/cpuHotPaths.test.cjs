@@ -11,7 +11,8 @@ function loadModule(path, dependencies) {
     }).outputText
     const exports = {}
     new Function('exports', 'require', compiled)(exports, name => dependencies[name]
-        || (name === '@/babylon/world/collisionGrid' ? loadModule('babylon/world/collisionGrid.ts', {}) : {}))
+        || (name === '@game/world/treeAppearance' ? require('../../../server/darkenlight_server/src/world/treeAppearance.ts')
+            : name === '@/babylon/world/collisionGrid' ? loadModule('babylon/world/collisionGrid.ts', {}) : {}))
     return exports
 }
 
@@ -607,15 +608,17 @@ test('tree visibility is reused within a camera tile and refreshed after a viewp
     const core = await import('@babylonjs/core/index.js')
     const species = loadModule('babylon/world/trees/treeSpecies.ts', {})
     const playerPosition = new core.Vector3(0, 0, 0)
-    const viewport = {viewPortInitialized: true, visibilityMatrix: [], isPointInVisibleMatrix: () => true}
-    const camera = {getViewMatrix() {}, getProjectionMatrix() {}, getTransformationMatrix() {}}
+    const viewport = {viewPortInitialized: true, visibilityMatrix: [], isPointInVisibleMatrix: () => false}
+    const camera = {globalPosition: core.Vector3.Zero(), getViewMatrix() {}, getProjectionMatrix() {}, getTransformationMatrix() {}}
     let updates = 0, tests = 0
     const {TreeManager: trees} = loadModule('babylon/world/treeManager.ts', {
         '@babylonjs/core': core,
         '@/babylon/scene/renderer': {Renderer: {camera}},
+        '@/babylon/scene/lights': {Lights: {indoor: false}},
         '@/data/myPlayer': {MyPlayer: {myChar: {pos: playerPosition}}},
         '@/data/worldDataManager': {WorldDataManager: {getBlockMap: () => [[{height: 0, totalHeight: 0}]]}},
-        '@/settings/settings': {Settings: {treesEnabled: true, isPhoneOrTablet: () => false, detailLevel: {name: 'LOW'}}},
+        '@/settings/settings': {Settings: {treesEnabled: true, isShadowsEnabled: () => false,
+            isPhoneOrTablet: () => false, detailLevel: {name: 'LOW'}}},
         '@/utils/viewport': {ViewportManager: viewport},
         './collisionGrid': loadModule('babylon/world/collisionGrid.ts', {}),
         './statics/staticVariation': {createStaticVariation: () => ({unit: () => 0})},
@@ -625,7 +628,7 @@ test('tree visibility is reused within a camera tile and refreshed after a viewp
             get() {return {height: 3, models: {LOW: {}}}}
         }},
         './trees/treeGroundSurface': {createTreeSnowFootprint: () => ({})},
-        './trees/treeRevealBounds': {TreeCameraFrustum: class {
+        './trees/treeRevealBounds': {getTreeModelBounds: () => ({radius: 2}), TreeCameraFrustum: class {
             update() {updates++}
             intersects() {tests++; return true}
         }},
@@ -647,6 +650,12 @@ test('tree visibility is reused within a camera tile and refreshed after a viewp
     viewport.visibilityMatrix = []
     trees.renderTrees(false)
     assert.deepEqual([updates, tests], [3, 3])
+    assert.equal(trees.visibleTrees.length, 1, 'a crown can be visible when its tile is outside the viewport')
+    camera.globalPosition.set(30, 0, 30)
+    viewport.visibilityMatrix = []
+    trees.renderTrees(false)
+    assert.equal(trees.visibleTrees.length, 0, 'the near-camera fallback leaves distant trees culled')
+    assert.deepEqual([updates, tests], [4, 3])
 })
 
 test('tree reveal and night lighting update without rebuilding geometry', async () => {

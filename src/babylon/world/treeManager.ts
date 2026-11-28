@@ -13,10 +13,12 @@ import { outdoorSurfaceHeight } from './terrainRoofShape'
 import { createStaticVariation } from './statics/staticVariation'
 import { TreeVariants } from './trees/treeGenerator'
 import { getTreeInstanceTemplates } from './trees/treeInstanceTemplates'
-import { TreeCameraFrustum } from './trees/treeRevealBounds'
+import { getTreeModelBounds, TreeCameraFrustum } from './trees/treeRevealBounds'
+import { defaultTreeFoliage, isTreeSize, treeFoliageOptions, type TreeFoliage } from '@game/world/treeAppearance'
 import { createTreeSnowFootprint, hasSnowNearTree, treeGroundType, treeSnowFootprintInRegion, treeSnowRegion } from './trees/treeGroundSurface'
 import type { TreeSnowFootprint, TreeSnowRegion } from './trees/treeGroundSurface'
 import type { TreePlacement, TreeRenderer } from './trees/treeRenderer'
+import type { Shrub } from './statics/objects/shrubs'
 import { TREE_SHADER, TREE_SPECIES_BY_TYPE, TREE_VARIANT_COUNT, WORLD_TREE_TYPES } from './trees/treeSpecies'
 import type { TreeShape, TreeSurfaceDetail } from './trees/treeSpecies'
 
@@ -24,7 +26,8 @@ export interface TreeData {
     x: number
     z: number
     type: number
-    size: number
+    size?: number
+    foliage?: TreeFoliage
     level?: number
 }
 
@@ -32,6 +35,9 @@ interface WorldTree {
     type: number
     level: number
     scale: number
+    size?: number
+    foliage: TreeFoliage
+    cameraReachSquared: number
     position: Vector3
     visualHeight: number
     variantSlot: number
@@ -50,6 +56,7 @@ const treeNightFill = new Vector2(0, 0.05)
 const castsLocalTreeShadow = (shape: TreeShape) => shape === 'wood6' || !shape.startsWith('wood')
 const treeCameraFrustum = new TreeCameraFrustum()
 const treeCameraTile = Vector3.Zero()
+const treeCameraPosition = Vector3.Zero()
 let treeCameraViewport: typeof ViewportManager.visibilityMatrix | undefined
 let treeCameraRevision = 0
 const nearbyVariantDistances = new Float64Array(TREE_VARIANT_COUNT)
@@ -143,20 +150,24 @@ export const TreeManager = {
     },
 
     addTree(data: TreeData) {
-        const {x, z, type, size} = data
+        const {x, z, type} = data
         const species = TREE_SPECIES_BY_TYPE.get(type)
-        if (!variants || !species || !Number.isFinite(size) || size <= 0) return false
-        const scale = size * WORLD_TREE_SIZE_MULTIPLIER
+        if (!variants || !species) return false
+        const variation = createStaticVariation(MyPlayer.worldId, data, type)
+        const size = isTreeSize(data.size) ? data.size : undefined
+        const scale = (size ?? Math.round((1.1 + variation.unit(0, 4) * .6) * 10) / 10) * WORLD_TREE_SIZE_MULTIPLIER
+        const defaultFoliage = defaultTreeFoliage(type)
+        const foliage = data.foliage && treeFoliageOptions(type).includes(data.foliage) ? data.foliage : defaultFoliage
         const level = data.level ?? 1
         const previous = this.getTreeAt(x, z)
-        if (previous?.type === type && previous.scale === scale) {
+        if (previous?.type === type && previous.scale === scale && previous.foliage === foliage) {
             previous.level = level
+            previous.size = size
             return false
         }
         if (previous) this.removeTreeAt(x, z)
         const tile = WorldDataManager.getBlockMap()[x]?.[z]
         const position = new Vector3(x, (tile?.height ?? 0) + .5, z)
-        const variation = createStaticVariation(MyPlayer.worldId, data, type)
         const preferredSlot = Math.floor(variation.unit(0) * TREE_VARIANT_COUNT)
         let variantSlot = preferredSlot
         if (previous && TREE_SPECIES_BY_TYPE.get(previous.type) === species) variantSlot = previous.variantSlot
@@ -178,15 +189,17 @@ export const TreeManager = {
                 if (nearbyVariantDistances[variantSlot] === Infinity) break
             }
         }
-        const variant = variants.get(species, variantSlot)
+        const variant = variants.get(species, variantSlot, foliage === defaultFoliage ? undefined : foliage)
         const visualSize = scale * WORLD_TREE_TYPES[species].scale
+        const model = variant.models[Settings.detailLevel.name as TreeSurfaceDetail]
+        const cameraReachSquared = (getTreeModelBounds(model).radius * visualSize + 6) ** 2
         const placement: TreePlacement = {id: nextId++, variant, position: position.clone(), size: visualSize, snow: 0,
             detail: 'LOW', fullBarkDetail: species === 'twisted'}
         // Both placements use the same terrain-adjusted position.
         const shadowPlacement: TreePlacement = {...placement, detail: 'SHADOW', shadowOnly: true}
         const snowFootprint = createTreeSnowFootprint(species, x, z, tile?.height ?? 0, variant.rootRadius * visualSize,
             variation.unit(0, 1), variation.unit(0, 2), variation.unit(0, 3))
-        const tree: WorldTree = {type, level, scale, position, visualHeight: variant.height * visualSize, variantSlot,
+        const tree: WorldTree = {type, level, scale, size, foliage, cameraReachSquared, position, visualHeight: variant.height * visualSize, variantSlot,
             placement, shadowPlacement, snowFootprint}
         trees.set(tileKey(x, z), tree)
         const half = scale * .75 / 2
@@ -236,12 +249,16 @@ export const TreeManager = {
         renderer?.rebuild(placements)
     },
 
-    renderTrees(outdoor: boolean) {
+    setPlacementYOffset(id: number, offset: number) {
+        renderer?.setYOffset(id, offset)
+    },
+
+    renderTrees(outdoor: boolean, shrubs: readonly Shrub[] = []) {
         this.visibleTrees.length = 0
         snowFootprints.length = 0
         this.snowRegion = undefined
         if (!renderer) return snowFootprints
-        if (!Settings.treesEnabled || !ViewportManager.viewPortInitialized) {
+        if (!ViewportManager.viewPortInitialized || (!Settings.treesEnabled && shrubs.length === 0)) {
             renderer.setRevealTargets(null)
             deletePreviewTree = null
             deletePreviewYOffset = 0
@@ -255,8 +272,11 @@ export const TreeManager = {
         placements.length = 0
         const map = WorldDataManager.getBlockMap()
         const detail = Settings.detailLevel.name as TreeSurfaceDetail
-        const shadows = Settings.treeShadowsEnabled && Settings.isShadowsEnabled()
-        const treeSnowEnabled = outdoor && (Settings.treeShaderFeatures & TREE_SHADER.snow) !== 0
+        const sceneShadows = Settings.isShadowsEnabled()
+        const shadows = Settings.treeShadowsEnabled && sceneShadows
+        // Keep shrub buffer offsets stable when trees move between reveal batches.
+        for (const shrub of shrubs) shrub.appendPlacements(placements, detail, sceneShadows)
+        const treeSnowEnabled = Settings.treesEnabled && outdoor && (Settings.treeShaderFeatures & TREE_SHADER.snow) !== 0
         const playerPosition = MyPlayer.myChar?.pos
         const camera = Renderer.camera
         const cullByCamera = camera != null && playerPosition != null
@@ -268,20 +288,24 @@ export const TreeManager = {
                 // Keep the same planes throughout a tile to avoid changing instance batches as the camera interpolates.
                 treeCameraFrustum.update(camera.getTransformationMatrix(), Settings.isPhoneOrTablet() ? 3 : 2)
                 treeCameraTile.set(tileX, tileY, tileZ)
+                treeCameraPosition.copyFrom(camera.globalPosition)
                 treeCameraViewport = ViewportManager.visibilityMatrix
                 treeCameraRevision++
             }
         }
         const snowRegion = this.snowRegion = treeSnowEnabled && playerPosition
             ? treeSnowRegion(playerPosition.x, playerPosition.z, ViewportManager) : undefined
-        for (const tree of trees.values()) {
+        if (Settings.treesEnabled) for (const tree of trees.values()) {
             const {position: {x, y, z}, placement, shadowPlacement, snowFootprint} = tree
             const visibleTile = ViewportManager.isPointInVisibleMatrix(x, z, 2, y)
+            // A nearby trunk can be outside the tile mask while the visible crown crosses the camera plane.
+            const cameraCandidate = visibleTile || (cullByCamera && !Lights.indoor
+                && (x - treeCameraPosition.x) ** 2 + (z - treeCameraPosition.z) ** 2 <= tree.cameraReachSquared)
             // The lowest sun angle is 28 degrees. Keep a margin for the crown and lower ground.
             const castsShadow = shadows && (visibleTile || (!Lights.indoor
                 && ViewportManager.isPointNearVisibleBounds(x, z, tree.visualHeight * 2 + 4)))
             const showsSnowFootprint = !!snowRegion && treeSnowFootprintInRegion(snowFootprint, snowRegion)
-            if (!visibleTile && !castsShadow && !showsSnowFootprint) continue
+            if (!cameraCandidate && !castsShadow && !showsSnowFootprint) continue
             const tile = map[x]?.[z]
             if (!tile) continue
             const groundType = outdoor ? treeGroundType(tile) : 0
@@ -290,9 +314,8 @@ export const TreeManager = {
                 snowFootprint.height = tile.height
                 if (hasSnowNearTree(map, snowFootprint, snowAtBase)) snowFootprints.push(snowFootprint)
             }
-            if (visibleTile || castsShadow) placement.position.y = (outdoor ? outdoorSurfaceHeight(tile) : tile.totalHeight) ?? tile.height
-            if (visibleTile) {
-                this.visibleTrees.push(tree)
+            if (cameraCandidate || castsShadow) placement.position.y = (outdoor ? outdoorSurfaceHeight(tile) : tile.totalHeight) ?? tile.height
+            if (cameraCandidate) {
                 const visibility = tree.cameraVisibility ??= {revision: 0, height: 0, detail, visible: true}
                 if (cullByCamera && (visibility.revision !== treeCameraRevision
                     || visibility.height !== placement.position.y || visibility.detail !== detail)) {
@@ -302,6 +325,7 @@ export const TreeManager = {
                     visibility.visible = treeCameraFrustum.intersects(placement.variant.models[detail], placement.position, placement.size)
                 }
                 if (!cullByCamera || visibility.visible) {
+                    this.visibleTrees.push(tree)
                     placement.groundType = groundType
                     placement.snow = snowAtBase ? snowFootprint.rootSnow : 0
                     placement.detail = detail
@@ -310,13 +334,14 @@ export const TreeManager = {
             }
             if (castsShadow) placements.push(shadowPlacement)
         }
+        if (!Settings.treesEnabled) renderer.setRevealTargets(null)
         let features = Settings.treeShaderFeatures
         if (lightingProfileMode) {
             features &= ~TREE_SHADER.reveal
             features = lightingProfileMode === 'unlit' ? features & ~TREE_SHADER.lighting : features | TREE_SHADER.lighting
         }
         renderer.setSurfaceDetail(detail, features, lightingProfileMode !== 'pbr', 'textured')
-        renderer.setShadowCasting(shadows)
+        renderer.setShadowCasting(shadows || (shrubs.length > 0 && sceneShadows))
         renderer.rebuild(placements)
         if (deletePreviewTree) renderer.setYOffset(deletePreviewTree.placement.id, deletePreviewYOffset)
         return snowFootprints

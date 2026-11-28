@@ -19,7 +19,6 @@ export const Materials = {
     BASE_PATH: './images/materials/',
 
 
-    blockMatAlpha1: null as PBRCustomMaterial | null,
     blockMat1: null as PBRCustomMaterial | null,
     blockMatTrans: null as PBRCustomMaterial | null,
 
@@ -32,7 +31,6 @@ export const Materials = {
     initialize(scene: Scene) {
 
         this.blockMat1 = this.createBlockMat1(scene)
-        this.blockMatAlpha1 = this.createBlockMatAlpha1(scene)
         this.blockMatTrans = this.createBlockMatTrans(scene)
         this.staticSurfaceMaterial = this.getPBRCustomMaterial(scene, "staticSurfaces", "/textures/statics/", "static-surfaces.svg", 1 / 16, 1 / 4, true)
         this.staticSurfaceMaterial.albedoTexture!.hasAlpha = true
@@ -66,11 +64,6 @@ export const Materials = {
         material.emissiveTexture.vScale = 1 / 16
         material.emissiveColor = new Color3(1, 1, 1)
 
-        return material
-    },
-
-    createBlockMatAlpha1(scene: Scene): PBRCustomMaterial {
-        const material = this.getPBRCustomMaterial(scene, "sym_block_mats_alpha1", this.BASE_PATH, 'block_materials_alpha1.png', 1 / 8, 1 / 8, true)
         return material
     },
 
@@ -256,13 +249,6 @@ class MaterialEnum {
         this.uv = uv
         this.uvScale = uvScale
     }
-}
-
-export const MaterialAlphaEnum1 = {
-    TREE_LEAF_LIGHT: new MaterialEnum(1, new Vector2(0.5, 6.5)),
-    TREE_LEAF_DARK: new MaterialEnum(2, new Vector2(2.5, 6.5)),
-    TREE_LEAF_AUTUMN: new MaterialEnum(3, new Vector2(4.5, 6.5)),
-    TREE_LEAF_NORTH: new MaterialEnum(4, new Vector2(6.5, 6.5)),
 }
 
 export const MaterialEnum1 = {

@@ -19,6 +19,16 @@
         <div v-if="GMManager.editingTree.value">
             Tree {{ GMManager.editingTree.value.x }}, {{ GMManager.editingTree.value.z }}
         </div>
+        <div v-if="editedTreeType">
+            <label>Size <input v-model.number="GMManager.treeSize.value" type="number" :min="TREE_SIZE_MIN" :max="TREE_SIZE_MAX" step="any" placeholder="Automatic"
+                @change="GMManager.saveTreeAppearance()" /></label>
+            <label> Foliage
+                <select v-model="GMManager.treeFoliage.value" @change="GMManager.saveTreeAppearance()">
+                    <option :value="null">Default ({{ defaultTreeFoliage(editedTreeType) }})</option>
+                    <option v-for="option in treeFoliageOptions(editedTreeType)" :key="option">{{ option }}</option>
+                </select>
+            </label>
+        </div>
     </div>
 
     <div style="margin-top: 2vh">
@@ -76,7 +86,9 @@
 
 import { GMManager } from '@/gm/GM'
 import { TREE_SPECIES, WORLD_TREE_TYPES } from '@/babylon/world/trees/treeSpecies'
-import { ref, watch, nextTick } from 'vue'
+import { computed, ref, watch, nextTick } from 'vue'
+import { TreeManager } from '@/babylon/world/treeManager'
+import { defaultTreeFoliage, treeFoliageOptions, TREE_SIZE_MIN, TREE_SIZE_MAX } from '@game/world/treeAppearance'
 
 const treeLevelInput = ref(null)
 watch(GMManager.editingTree, async (tree) => {
@@ -91,6 +103,10 @@ const selectedTree = GMManager.selectedTree
 const selectedShrubType = ref("")
 const selectedShrub = GMManager.selectedShrub
 const grassTool = GMManager.grassTool
+const editedTreeType = computed(() => {
+    const tree = GMManager.editingTree.value
+    return tree ? TreeManager.getTreeAt(tree.x, tree.z)?.type : selectedTree.value > 0 ? selectedTree.value : undefined
+})
 
 const shrubs = [
     { type: "SHRUB2x2", name: "Shrub2x2_1", id: 101 },
@@ -113,6 +129,8 @@ const selectTree = (id) => {
     grassTool.value = null
     GMManager.editingTree.value = null
     selectedTree.value = id
+    GMManager.treeSize.value = ''
+    GMManager.treeFoliage.value = null
     selectedShrub.value = 0
     selectedShrubType.value = ""
 }

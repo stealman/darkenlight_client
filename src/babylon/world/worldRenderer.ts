@@ -81,7 +81,6 @@ export const WorldRenderer = {
     snowCoverMask: new Set<number>(),
     block1: null as SymmetricBlock | null,
     staticTerrainContact: null as StaticTerrainContact | null,
-    blockWithAlpha1: null as SymmetricBlock | null,
     translucentPlane: null as SymmetricBlock | null,
     worldParentNode: null as TransformNode | null,
     grassExclusionMarkers: null as Mesh | null,
@@ -109,9 +108,6 @@ export const WorldRenderer = {
         this.block1.mesh.doNotSyncBoundingInfo = true
         this.block1.mesh.receiveShadows = true
 
-        this.blockWithAlpha1 = new SymmetricBlock(Builder.createBlock(scene, this.worldParentNode), Materials.blockMatAlpha1!)
-        this.blockWithAlpha1.mesh.doNotSyncBoundingInfo = true
-        this.blockWithAlpha1.mesh.receiveShadows = true
 
         this.translucentPlane = new SymmetricBlock(Builder.createHorizontalPlane(scene, this.worldParentNode, 1, 0), Materials.blockMatTrans!)
         this.translucentPlane.mesh.doNotSyncBoundingInfo = true
@@ -138,7 +134,6 @@ export const WorldRenderer = {
             Lights.addShadowCaster(batch.prefab!.mesh, true, true, false, true, undefined, false, castsSunShadow)
         }
         // Transparent/alpha world geometry is not a local static-light caster.
-        Lights.addShadowCaster(this.blockWithAlpha1.mesh, true)
     },
 
     checkRenderWorld() {
@@ -185,7 +180,7 @@ export const WorldRenderer = {
     },
 
     renderTrees(outdoor: boolean, deferGround = false) {
-        const footprints = TreeManager.renderTrees(outdoor)
+        const footprints = TreeManager.renderTrees(outdoor, StaticsManager.visibleShrubs)
         const region = TreeManager.snowRegion
         const revision = TreeManager.collisionGrid.revision
         this.pendingTreeGround = undefined
@@ -219,7 +214,6 @@ export const WorldRenderer = {
         if (!outdoorTerrainReady) this.pendingStreamingRender = false
         this.block1!.clearMatrices()
         this.staticTerrainContact?.clear()
-        this.blockWithAlpha1!.clearMatrices()
         this.translucentPlane!.clearMatrices()
         StoneBatch.clear()
         for (const {batch} of [...taperedBlockBatches, ...masonryBatches]) batch.clear()
@@ -260,7 +254,6 @@ export const WorldRenderer = {
         this.block1!.setThinInstanceBuffers()
         this.staticTerrainContact?.upload(this.block1!.mesh, this.block1!.matrices.length)
 
-        this.blockWithAlpha1!.setThinInstanceBuffers()
 
         this.translucentPlane!.setThinInstanceBuffers()
 
@@ -274,7 +267,6 @@ export const WorldRenderer = {
         // warm-up so fireplaces and torches continue to illuminate terrain.
         Lights.registerSharedLightMesh(TerrainManager.terrainPlane!)
         Lights.registerSharedLightMesh(this.block1!.mesh)
-        Lights.registerSharedLightMesh(this.blockWithAlpha1!.mesh)
         Lights.registerSharedLightMesh(this.translucentPlane!.mesh)
         Lights.registerSharedLightMesh(StoneBatch.prefab!.mesh)
         for (const {batch} of [...taperedBlockBatches, ...masonryBatches]) Lights.registerSharedLightMesh(batch.prefab!.mesh)
@@ -476,7 +468,7 @@ export const WorldRenderer = {
 
     async warmUpOcclusionFadeShaders(onProgress?: (completed: number, total: number) => void) {
         try {
-            const meshes = [this.block1?.mesh, this.blockWithAlpha1?.mesh, this.translucentPlane?.mesh,
+            const meshes = [this.block1?.mesh, this.translucentPlane?.mesh,
                 BuildingManager.opaqueBatchMesh, BuildingManager.glassBatchMesh, TerrainManager.terrainWater?.mesh,
                 TerrainManager.seaWaterLevel === null ? undefined : TerrainManager.seaWater?.mesh]
             const sharedTotal = meshes.filter(mesh => mesh?.material).length

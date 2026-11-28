@@ -4,14 +4,14 @@ import { StandingBanner, BannerMetadata, SpecimenPrefabs } from './objects/speci
 import { Matrix, Scene, Vector3 } from '@babylonjs/core'
 import { ref } from 'vue'
 import { WorldRenderer } from '@/babylon/world/worldRenderer'
-import { MaterialAlphaEnum1, MaterialEnum1, MaterialEnumTrans } from '@/babylon/materials'
+import { MaterialEnum1, MaterialEnumTrans } from '@/babylon/materials'
 import { MapBlock, WorldDataManager } from '@/data/worldDataManager'
 import { BuildingManager } from '@/babylon/world/buildings/buildingManager'
 import { ViewportManager } from '@/utils/viewport'
 import { Lights } from '@/babylon/scene/lights'
 import { StaticObject } from '@/babylon/world/statics/objects/baseStaticObject'
 import { FireplaceLarge, FireplaceMetadata, FireplaceSmall } from '@/babylon/world/statics/objects/fireplace'
-import { Shrub1x1_small, Shrub1x1_tall, Shrub2x2 } from '@/babylon/world/statics/objects/shrubs'
+import { Shrub } from '@/babylon/world/statics/objects/shrubs'
 import { PalisadeMetadata, PalisadeWall2, StoneEntrance, StoneEntranceMetadata, Wall2, Wall3 } from '@/babylon/world/statics/objects/walls'
 import { SpikedPalisade, SpikedPalisadeMetadata } from '@/babylon/world/statics/objects/spikedPalisade'
 import { TorchStand, TorchStandMetadata } from '@/babylon/world/statics/objects/torchStand'
@@ -41,7 +41,6 @@ import {
     WaterTrough,
 } from '@/babylon/world/statics/objects/campObjects'
 import { StaticEquipPartsRenderer } from '@/babylon/world/statics/staticEquipPartsRenderer'
-import { StaticLeafPlanes } from '@/babylon/world/statics/staticLeafPlanes'
 import {
     CemeteryCross,
     CemeteryCrossPedestal,
@@ -71,6 +70,7 @@ export const StaticsManager = {
     staticsByType: new Map<number, Set<StaticObject>>(),
     collisionGrid: new CollisionGrid<StaticObject>(),
     visibleStatics : [] as StaticObject[],
+    visibleShrubs: [] as Shrub[],
     staticsByTile: new Map<string, Set<StaticObject>>(),
     dirtyStaticTiles: new Set<string>(),
     staticPositions: null as {map: MapBlock[][], terrainRevision: number, floorRevision: number} | null,
@@ -89,7 +89,6 @@ export const StaticsManager = {
         this.staticPositions = null
         this.cornerConnectionsDirty = true
         StaticEquipPartsRenderer.initialize(WorldRenderer.worldParentNode!)
-        StaticLeafPlanes.initialize(WorldRenderer.worldParentNode!)
     },
 
     consumeObjects(data: Array<{ tp: number, x: number, z: number, meta?: WallTorchMetadata | TorchStandMetadata | LanternStandMetadata | FireplaceMetadata | CemeteryEmberBowlMetadata | StoneEntranceMetadata | PalisadeMetadata | WalkableBlockMetadata | CampObjectMetadata | CampFenceMetadata | CemeteryObjectMetadata | StoneWallMetadata, tmp?: boolean }>, finalize = true) {
@@ -115,20 +114,10 @@ export const StaticsManager = {
             case 155: this.allStatics.push(new TerrainDebris(obj.tp, pos)); break;
             case 404: this.allStatics.push(new WoodenSignpost(obj.tp, pos, obj.meta as SignpostMetadata)); break
             case 403: this.allStatics.push(new StandingBanner(obj.tp, pos, obj.meta as BannerMetadata)); break
-            case 101: this.allStatics.push(new Shrub2x2(obj.tp, pos, rotation, MaterialAlphaEnum1.TREE_LEAF_LIGHT.uv)); break
-            case 102: this.allStatics.push(new Shrub2x2(obj.tp, pos, rotation, MaterialAlphaEnum1.TREE_LEAF_DARK.uv)); break
-            case 103: this.allStatics.push(new Shrub2x2(obj.tp, pos, rotation, MaterialAlphaEnum1.TREE_LEAF_AUTUMN.uv)); break
-            case 104: this.allStatics.push(new Shrub2x2(obj.tp, pos, rotation, MaterialAlphaEnum1.TREE_LEAF_NORTH.uv)); break
-
-            case 121: this.allStatics.push(new Shrub1x1_tall(obj.tp, pos, rotation, MaterialAlphaEnum1.TREE_LEAF_LIGHT.uv)); break
-            case 122: this.allStatics.push(new Shrub1x1_tall(obj.tp, pos, rotation, MaterialAlphaEnum1.TREE_LEAF_DARK.uv)); break
-            case 123: this.allStatics.push(new Shrub1x1_tall(obj.tp, pos, rotation, MaterialAlphaEnum1.TREE_LEAF_AUTUMN.uv)); break
-            case 124: this.allStatics.push(new Shrub1x1_tall(obj.tp, pos, rotation, MaterialAlphaEnum1.TREE_LEAF_NORTH.uv)); break
-
-            case 141: this.allStatics.push(new Shrub1x1_small(obj.tp, pos, rotation, MaterialAlphaEnum1.TREE_LEAF_LIGHT.uv)); break
-            case 142: this.allStatics.push(new Shrub1x1_small(obj.tp, pos, rotation, MaterialAlphaEnum1.TREE_LEAF_DARK.uv)); break
-            case 143: this.allStatics.push(new Shrub1x1_small(obj.tp, pos, rotation, MaterialAlphaEnum1.TREE_LEAF_AUTUMN.uv)); break
-            case 144: this.allStatics.push(new Shrub1x1_small(obj.tp, pos, rotation, MaterialAlphaEnum1.TREE_LEAF_NORTH.uv)); break
+            case 101: case 102: case 103: case 104:
+            case 121: case 122: case 123: case 124:
+            case 141: case 142: case 143:
+            case 144: this.allStatics.push(new Shrub(obj.tp, pos, rotation)); break
 
             case 201: this.allStatics.push(new Wall2(obj.tp, pos, rotation, MaterialEnum1.BRICK_GRAY.uv)); break
             case 202: this.allStatics.push(new Wall2(obj.tp, pos, rotation, MaterialEnum1.BRICK_RED.uv)); break
@@ -413,6 +402,7 @@ export const StaticsManager = {
         this.staticsByType.clear()
         this.collisionGrid.clear()
         this.visibleStatics = []
+        this.visibleShrubs.length = 0
         this.dungeonEntrances.clear()
         this.walkableObjectsByTile.clear()
         this.benchesByTile.clear()
@@ -503,7 +493,6 @@ export const StaticsManager = {
 
     renderObjects(visibilityReady = false) {
         StaticEquipPartsRenderer.clear()
-        StaticLeafPlanes.clear()
         SpecimenPrefabs.clear()
 
         for (const object of this.staticsByType.get(305) ?? []) {
@@ -512,19 +501,18 @@ export const StaticsManager = {
         this.resolveConnectingCorners()
         if (!visibilityReady) this.prepareRender()
         for (const element of this.visibleStatics) {
+            if (element instanceof Shrub) continue
             if (element instanceof StumpWithAxe) element.prepareAxe()
             const blockStart = WorldRenderer.block1!.matrices.length
             const prefabStart = element.prefab?.matrices.length ?? 0
             const translucentStart = WorldRenderer.translucentPlane!.matrices.length
-            const alphaStart = WorldRenderer.blockWithAlpha1!.matrices.length
             element.render()
             WorldRenderer.prepareStaticBlockDamage(blockStart)
-            element.captureRenderMatrices(blockStart, prefabStart, translucentStart, alphaStart)
+            element.captureRenderMatrices(blockStart, prefabStart, translucentStart)
         }
         StaticFireParticleManager.flush()
 
         StaticEquipPartsRenderer.flush()
-        StaticLeafPlanes.flush()
         SpecimenPrefabs.flush()
     },
 
@@ -600,12 +588,14 @@ export const StaticsManager = {
     updateVisibleObjects() {
         const previousVisible = new Set(this.visibleStatics)
         const nextVisible: StaticObject[] = []
+        this.visibleShrubs.length = 0
 
         for (const obj of this.allStatics) {
             const x = Math.floor(obj.position.x)
             const z = Math.floor(obj.position.z)
             if (ViewportManager.isPointInVisibleMatrix(x, z, 2, obj.position.y)) {
                 nextVisible.push(obj)
+                if (obj instanceof Shrub) this.visibleShrubs.push(obj)
                 if (!previousVisible.has(obj)) {
                     obj.onVisible()
                 }

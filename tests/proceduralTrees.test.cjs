@@ -100,6 +100,14 @@ test('procedural trees reuse a deterministic pool within each mesh budget', asyn
         const sameSeed = new TreeVariants(671439, 1)
         const otherSeed = new TreeVariants(42, 1)
         const prototypePool = new TreeVariants(671439, 2, true)
+        const foliagePieces = variant => [...variant.models.HIGH.shapes]
+            .filter(([shape]) => !shape.startsWith('wood'))
+            .reduce((count, [, pieces]) => count + pieces.length, 0)
+        assert.equal(foliagePieces(prototypePool.get('fir', 0, 'NONE')), 0)
+        assert.equal(foliagePieces(prototypePool.get('birch', 0, 'NONE')), 0)
+        assert.ok(foliagePieces(prototypePool.get('birch', 0, 'LOW')) < foliagePieces(prototypePool.get('birch', 0)))
+        assert.ok(foliagePieces(prototypePool.get('twisted', 0, 'HIGH')) > 0)
+        assert.ok(foliagePieces(prototypePool.get('evergreen', 0, 'HIGH')) > foliagePieces(prototypePool.get('evergreen', 0)))
         for (const kind of Object.keys(TREE_SPECIES)) {
             const variant = prototypePool.get(kind, 3)
             const position = new Vector3(957, 14.45, 917)

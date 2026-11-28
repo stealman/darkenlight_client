@@ -242,13 +242,21 @@ export function createTreeMaterial(scene: Scene, detail: TreeSurfaceDetail, feat
         float tileIndex = floor(fract(treeShape.z * .37) * 4.0);
         vec2 tile = vec2(mod(tileIndex, 2.0), floor(tileIndex * .5));
         ` : `
+        bool shrubCard = treeStyle.x >= 7.5;
+        if (shrubCard) {
+            vTreeColor *= treeStyle.x < 8.5 ? vec3(.40, .80, .60)
+                : treeStyle.x < 9.5 ? vec3(.27, .57, .39)
+                : treeStyle.x < 10.5 ? vec3(.52, .55, .80)
+                : vec3(.41, .72, 1.16);
+        }
         bool spruceFiller = treeStyle.x > 3.5 && treeStyle.x < 4.5 && fract(treeShape.z * .37) > .41;
         vec2 tile = vec2(treeStyle.x < 3.0 || (treeStyle.x > 4.5 && treeStyle.x < 5.5) || spruceFiller ? 1.0 : 0.0,
             treeStyle.x > 3.5 && treeStyle.x < 5.5 ? 1.0 : 0.0);
+        if (shrubCard) tile = vec2(1.0, 0.0);
         `}
         vec2 uv = vec2(treeSurface.y * .8, treeSurface.x / 1.76 + .5);
         vTreeFoliageUV = vec3((tile + mix(vec2(.002), vec2(.998), uv)) * .5,
-            ${foliageAtlas === 'birch' ? '0.0' : 'step(3.5, treeStyle.x)'});
+            ${foliageAtlas === 'birch' ? '0.0' : 'step(3.5, treeStyle.x) * (1.0 - step(7.5, treeStyle.x))'});
         ` : 'vTreeColor = treePalette(treeStyle.x) * treeStyle.y;'}
         ${limitBark ? 'vTreeBarkLimit = treeBarkLimit;' : ''}
         ${cutout ? 'vTreeOpacity = treeOpacity;' : ''}

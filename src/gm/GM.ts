@@ -8,6 +8,7 @@ import { WorldDataManager } from '@/data/worldDataManager'
 import { WorldRenderer } from '@/babylon/world/worldRenderer'
 import { WATER_BLOCK_TYPE } from '@/babylon/world/terrainRoofShape'
 import { TerrainEnum1 } from '@/babylon/materials'
+import { defaultTreeFoliage, isTreeSize, treeFoliageOptions, type TreeFoliage } from '@game/world/treeAppearance'
 import { computed, ref, shallowRef, watch } from 'vue'
 import { Vector3 } from '@babylonjs/core'
 import { Utils } from '@/utils/utils'
@@ -179,6 +180,8 @@ export const GMManager = {
     grassTool: ref<'exclude' | 'force' | null>(null),
     treeLevel: ref(1),
     editingTree: ref<{x: number, z: number} | null>(null),
+    treeSize: ref<number | ''>(''),
+    treeFoliage: ref<TreeFoliage | null>(null),
     selectedShrub: ref (0),
 
     selectedWallFence: ref (0),
@@ -395,9 +398,13 @@ export const GMManager = {
                 this.requestStaticDelete(markerPos.x, markerPos.z)
             } else if (tree) {
                 this.treeLevel.value = tree.level ?? 1
+                this.treeSize.value = tree.size ?? ''
+                this.treeFoliage.value = tree.foliage
                 this.editingTree.value = {x: markerPos.x, z: markerPos.z}
             } else if (this.selectedTree.value > 0) {
-                const treeData = { x: markerPos.x, z: markerPos.z, size: Utils.roundToOneDecimal(1.1 + Math.random() * 0.6) , type: this.selectedTree.value, level: this.treeLevel.value }
+                if (this.treeSize.value !== '' && !isTreeSize(this.treeSize.value)) return
+                const type = this.selectedTree.value
+                const treeData = {x: markerPos.x, z: markerPos.z, type, level: this.treeLevel.value, ...this.getTreeAppearance(type)}
                 Connector.sendMessage(new GMStaticObjectChange("ADD_TREE", [treeData] ) )
 
             } else if (this.selectedShrub.value > 0) {
@@ -1040,11 +1047,30 @@ export const GMManager = {
         Connector.sendMessage(new GMStaticObjectChange('UPDATE_TREE_LEVEL', [{...tree, level: this.treeLevel.value}]))
     },
 
+    getTreeAppearance(type: number) {
+        const size = this.treeSize.value
+        const foliage = this.treeFoliage.value
+        return {
+            size: isTreeSize(size) ? size : undefined,
+            foliage: foliage && treeFoliageOptions(type).includes(foliage) ? foliage : defaultTreeFoliage(type),
+        }
+    },
+
+    saveTreeAppearance() {
+        const position = this.editingTree.value
+        if (!position) return
+        const tree = TreeManager.getTreeAt(position.x, position.z)
+        if (!tree || (this.treeSize.value !== '' && !isTreeSize(this.treeSize.value))) return
+        Connector.sendMessage(new GMStaticObjectChange('UPDATE_TREE_APPEARANCE', [{...position, ...this.getTreeAppearance(tree.type)}]))
+    },
+
     openTabBiomeEdit() {
         this.tab = GmTabs.BIOME_EDIT
         this.consumePointerMoveEvents = true
         this.consumeLeftClickEvents = true
         this.selectedTree.value = 0
+        this.treeSize.value = ''
+        this.treeFoliage.value = null
         this.selectedShrub.value = 0
         GMSceneManager.setHoverBlockMarkerSize(1)
         GMSceneManager.hoverBlockMarker?.setEnabled(true)

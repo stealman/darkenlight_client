@@ -35,7 +35,7 @@ export interface StaticObject {
     getPlacementSurfaceHeight(): number | null
     shouldPlaceOnStatic(): boolean
     clearRenderMatrixCapture(): void
-    captureRenderMatrices(blockStart: number, prefabStart: number, translucentStart: number, alphaStart: number): void
+    captureRenderMatrices(blockStart: number, prefabStart: number, translucentStart: number): void
     applyDeleteBounceOffset(offset: number): Mesh[]
 }
 
@@ -50,8 +50,6 @@ export abstract class BaseStaticObject implements StaticObject {
     status: any
     private blockMatrixIndices: number[] = []
     private blockMatrixBaseY: number[] = []
-    private alphaMatrixIndices: number[] = []
-    private alphaMatrixBaseY: number[] = []
     private prefabMatrixIndices: number[] = []
     private prefabMatrixBaseY: number[] = []
     private translucentMatrixIndices: number[] = []
@@ -105,14 +103,12 @@ export abstract class BaseStaticObject implements StaticObject {
 
     clearRenderMatrixCapture() {
         this.blockMatrixIndices.length = this.blockMatrixBaseY.length = 0
-        this.alphaMatrixIndices.length = this.alphaMatrixBaseY.length = 0
         this.prefabMatrixIndices.length = this.prefabMatrixBaseY.length = 0
         this.translucentMatrixIndices.length = this.translucentMatrixBaseY.length = 0
     }
 
-    captureRenderMatrices(blockStart: number, prefabStart: number, translucentStart: number, alphaStart: number) {
+    captureRenderMatrices(blockStart: number, prefabStart: number, translucentStart: number) {
         captureMatrixHeights(blockStart, WorldRenderer.block1!.matrices, this.blockMatrixBaseY, this.blockMatrixIndices)
-        captureMatrixHeights(alphaStart, WorldRenderer.blockWithAlpha1!.matrices, this.alphaMatrixBaseY, this.alphaMatrixIndices)
         if (this.prefab) {
             captureMatrixHeights(prefabStart, this.prefab.matrices, this.prefabMatrixBaseY, this.prefabMatrixIndices)
         }
@@ -122,13 +118,6 @@ export abstract class BaseStaticObject implements StaticObject {
 
     applyDeleteBounceOffset(offset: number): Mesh[] {
         const changedMeshes: Mesh[] = []
-        const alphaBuffer = WorldRenderer.blockWithAlpha1!.matrixBuffer
-        if (this.alphaMatrixIndices.length > 0 && alphaBuffer.length > 0) {
-            this.alphaMatrixIndices.forEach((index, i) => {
-                alphaBuffer[(index * 16) + 13] = this.alphaMatrixBaseY[i] + offset
-            })
-            changedMeshes.push(WorldRenderer.blockWithAlpha1!.mesh)
-        }
         const blockBuffer = WorldRenderer.block1!.matrixBuffer
         if (this.blockMatrixIndices.length > 0 && blockBuffer.length > 0) {
             this.blockMatrixIndices.forEach((index, i) => {

@@ -20,6 +20,7 @@ export interface TreePlacement {
     groundType?: number
     detail: TreeDetail
     shadowOnly?: boolean
+    skipReveal?: boolean
     fullBarkDetail?: boolean
     opacity?: number
 }
@@ -321,7 +322,7 @@ export class TreeRenderer {
         this.revealIndex = undefined
         if (!(this.features & TREE_SHADER.reveal)) return
         for (const placement of this.placements) {
-            if (placement.shadowOnly) continue
+            if (placement.shadowOnly || placement.skipReveal) continue
             if ((placement.opacity ?? 1) < .999) this.manualCutoutIds.add(placement.id)
             this.revealEntries.set(placement.id, this.packedTrees.get(placement)!)
         }

@@ -9,10 +9,11 @@ function createLoader(core) {
     const material = new Proxy({}, {get: (_target, key) => key === 'uv' ? new core.Vector2() : material})
     const dependencies = {
         '@babylonjs/core': core,
-        '@/babylon/materials': {MaterialEnum1: material, MaterialAlphaEnum1: material,
+        '@/babylon/materials': {MaterialEnum1: material,
             MaterialEnumTrans: material, Materials: material},
         '@/babylon/scene/lights': {Lights: new Proxy({}, {get: () => () => {}})},
         '@/babylon/world/masonryBatch': {MasonryBatch: {prefab: null, clear() {}, flush() {}}},
+        '@game/world/treeAppearance': require('../../../server/darkenlight_server/src/world/treeAppearance.ts'),
     }
     const load = (name, extra = '') => {
         if (cache.has(name)) return cache.get(name)
@@ -23,7 +24,9 @@ function createLoader(core) {
         const exports = {}
         cache.set(name, exports)
         new Function('exports', 'require', compiled)(exports, dependency => dependencies[dependency]
-            || (/^@\/babylon\/world\/(collisionGrid|prefabs\/leafBlockPlanes|statics\/objects\/|statics\/staticsCodebook)/.test(dependency) ? load(dependency) : {}))
+            || (dependency === './baseStaticObject' ? load('@/babylon/world/statics/objects/baseStaticObject') : undefined)
+            || (dependency === '@/babylon/world/trees/treeSpecies' ? load(dependency) : undefined)
+            || (/^@\/babylon\/world\/(collisionGrid|statics\/objects\/|statics\/staticsCodebook)/.test(dependency) ? load(dependency) : {}))
         return exports
     }
     return {load, dependencies}
@@ -153,6 +156,7 @@ test('tree manager indexes scaled trunks and updates its grid through removal an
     map[4][4].snowed = true
     dependencies['@/data/worldDataManager'] = {WorldDataManager: {getBlockMap: () => map}}
     dependencies['@/data/myPlayer'] = {MyPlayer: {worldId: 1, myChar: {pos: new core.Vector3(4, 0, 4)}}}
+    dependencies['@/babylon/scene/renderer'] = {Renderer: {camera: null}}
     dependencies['@/settings/settings'] = {Settings: settings}
     dependencies['@/utils/viewport'] = {ViewportManager: {viewPortInitialized: true,
         minX: -4, minZ: -4, maxX: 5, maxZ: 15,
@@ -166,6 +170,7 @@ test('tree manager indexes scaled trunks and updates its grid through removal an
     dependencies['./treeSpecies'] = dependencies['./trees/treeSpecies']
     dependencies['./trees/treeGenerator'] = load('@/babylon/world/trees/treeGenerator')
     dependencies['./trees/treeInstanceTemplates'] = load('@/babylon/world/trees/treeInstanceTemplates')
+    dependencies['./trees/treeRevealBounds'] = load('@/babylon/world/trees/treeRevealBounds')
     dependencies['./terrainRoofShape'] = dependencies['../terrainRoofShape'] = load('@/babylon/world/terrainRoofShape')
     dependencies['./trees/treeGroundSurface'] = load('@/babylon/world/trees/treeGroundSurface')
     dependencies['./trees/treeRenderer'] = {TreeRenderer: class {

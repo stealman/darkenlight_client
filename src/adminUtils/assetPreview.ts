@@ -21,7 +21,7 @@ import { StoneWall } from '@/babylon/world/statics/objects/stoneWall'
 import { StaticObjectsCodebook } from '@/babylon/world/statics/staticsCodebook'
 import { BuildingManager } from '@/babylon/world/buildings/buildingManager'
 import { StaticEquipPartsRenderer } from '@/babylon/world/statics/staticEquipPartsRenderer'
-import { StaticLeafPlanes } from '@/babylon/world/statics/staticLeafPlanes'
+import { Shrub } from '@/babylon/world/statics/objects/shrubs'
 import { EquipManager } from '@/babylon/item/equipManager'
 import { WeaponModelsCb } from '@/babylon/item/codebook/weaponModelsCb'
 import { Renderer } from '@/babylon/scene/renderer'
@@ -30,30 +30,39 @@ import type { MeshAnimation } from '@/babylon/animations/animation'
 import { createTerrainPreview } from './terrainPreview'
 import { createStaticBiomePreview } from './staticBiomePreview'
 import { createProceduralTreePreview } from './proceduralTreePreview'
-import { TREE_SPECIES, TREE_SPECIES_BY_TYPE } from '@/babylon/world/trees/treeSpecies'
-import type { TreeSpecies } from '@/babylon/world/trees/treeSpecies'
+import { ALL_TREE_SHADER_FEATURES, TREE_SHADER, TREE_SPECIES, TREE_SPECIES_BY_TYPE } from '@/babylon/world/trees/treeSpecies'
+import type { TreeSpecies, TreeSurfaceDetail } from '@/babylon/world/trees/treeSpecies'
+import { TreeRenderer } from '@/babylon/world/trees/treeRenderer'
+import type { TreePlacement } from '@/babylon/world/trees/treeRenderer'
 import { createSnowCoverMask } from '@/babylon/world/snowCoverMask'
 import { Settings } from '@/settings/settings'
 
 function countStaticPlotTriangles(
     plots: readonly {x: number, z: number}[],
     batches: Iterable<{mesh: Mesh, matrices: readonly Matrix[]}>,
+    foliage: readonly TreePlacement[],
 ) {
     const counts = plots.map(() => 0)
+    const add = (x: number, z: number, triangles: number) => {
+        let closest = 0, closestDistance = Infinity
+        for (const [i, plot] of plots.entries()) {
+            const distance = (x - plot.x) ** 2 + (z - plot.z) ** 2
+            if (distance >= closestDistance) continue
+            closestDistance = distance
+            closest = i
+        }
+        counts[closest] += triangles
+    }
     for (const {mesh, matrices} of batches) {
         if (!mesh.isEnabled() || !mesh.isVisible || mesh.visibility <= 0) continue
         const triangles = mesh.getTotalIndices() / 3
         for (const {m} of matrices) {
             // The plots are 35 tiles apart. A connected display belongs to the nearest plot.
-            let closest = 0, closestDistance = Infinity
-            for (const [i, {x, z}] of plots.entries()) {
-                const distance = (m[12] - x) ** 2 + (m[14] - z) ** 2
-                if (distance >= closestDistance) continue
-                closestDistance = distance
-                closest = i
-            }
-            counts[closest] += triangles
+            add(m[12], m[14], triangles)
         }
+    }
+    for (const {position, variant, detail, shadowOnly} of foliage) {
+        if (!shadowOnly) add(position.x, position.z, variant.models[detail].triangles)
     }
     return counts
 }
@@ -134,7 +143,6 @@ export async function installAssetPreview(
     WorldRenderer.block1 = new SymmetricBlock(Builder.createWrappedBlock(scene, parent), contactMaterial)
     WorldRenderer.block1.mesh.receiveShadows = true
     Lights.addShadowCaster(WorldRenderer.block1.mesh, false)
-    WorldRenderer.blockWithAlpha1 = new SymmetricBlock(Builder.createBlock(scene, parent), Materials.blockMatAlpha1!)
     WorldRenderer.translucentPlane = new SymmetricBlock(Builder.createHorizontalPlane(scene, parent, 1, 0), Materials.blockMatTrans!)
     StoneBatch.initialize(scene, parent)
     const staticBatches = [...taperedBlockBatches, ...masonryBatches].map(({batch}) => batch)
@@ -148,8 +156,10 @@ export async function installAssetPreview(
     WorldDataManager.getBlockMap()[0][0] = origin
     StaticsManager.initialize(scene)
     BuildingManager.initialize(scene, parent)
-    const buffers = () => [WorldRenderer.block1!, WorldRenderer.blockWithAlpha1!, WorldRenderer.translucentPlane!,
-        StoneBatch.prefab!, StaticLeafPlanes.prefab!, ...StaticEquipPartsRenderer.prefabs.values(), ...SpecimenPrefabs.all]
+    const buffers = () => [WorldRenderer.block1!, WorldRenderer.translucentPlane!,
+        StoneBatch.prefab!, ...StaticEquipPartsRenderer.prefabs.values(), ...SpecimenPrefabs.all]
+    let shrubRenderer: TreeRenderer | undefined
+    scene.onDisposeObservable.addOnce(() => shrubRenderer?.dispose())
     const terrain = createTerrainPreview(scene, parent, camera, ground, setTerrainLighting)
     panel.append(terrain.controls)
     const biomes = createStaticBiomePreview(scene, camera, ground, setStaticLighting, () => void show(false))
@@ -176,6 +186,7 @@ export async function installAssetPreview(
     const clear = () => {
         generation++
         proceduralTrees.clear()
+        shrubRenderer?.rebuild([])
         proceduralTrees.controls.hidden = true
         parent.rotation.y = 0
         if (monster) {
@@ -291,6 +302,18 @@ export async function installAssetPreview(
                 StaticsManager.resolveStackedStaticPositions()
                 StaticsManager.visibleStatics = StaticsManager.allStatics
                 StaticsManager.renderObjects(true)
+                const foliage: TreePlacement[] = []
+                const detail = Settings.detailLevel.name as TreeSurfaceDetail
+                for (const object of StaticsManager.visibleStatics) {
+                    if (object instanceof Shrub) object.appendPlacements(foliage, detail, Settings.isShadowsEnabled())
+                }
+                if (foliage.length) {
+                    shrubRenderer ??= new TreeRenderer(scene, parent,
+                        (mesh, _, shadowOnly) => { if (shadowOnly) Lights.shadow?.addShadowCaster(mesh, false) },
+                        (mesh, _, shadowOnly) => { if (shadowOnly) Lights.shadow?.removeShadowCaster(mesh, false) })
+                    shrubRenderer.setSurfaceDetail(detail, ALL_TREE_SHADER_FEATURES & ~TREE_SHADER.reveal, true, 'textured')
+                    shrubRenderer.rebuild(foliage)
+                }
                 const obj = StaticsManager.allStatics[0]
                 if (reset && obj && 'status' in obj) {
                     data.meta = obj.status ?? data.meta
@@ -311,7 +334,7 @@ export async function installAssetPreview(
                 if (specimen) biomes.labelPlots(specimen.labels)
                 else {
                     for (const prefab of staticBatchPrefabs) batches.add(prefab)
-                    const counts = countStaticPlotTriangles(biomes.slots, batches)
+                    const counts = countStaticPlotTriangles(biomes.slots, batches, foliage)
                     biomes.labelPlots(counts.map(count => (isStoneWall ? 'Sestava · ' : '') + count.toLocaleString('cs-CZ') + ' △'))
                 }
                 if (specimen) {

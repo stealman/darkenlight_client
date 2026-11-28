@@ -2,6 +2,7 @@ import { Matrix, Quaternion, Vector3 } from '@babylonjs/core'
 import { normalizeTreeBudgetMultiplier, ROUNDED_CONIFER_FACE_INCREASE, TREE_BUDGET_MULTIPLIER, TREE_DEFAULT_SEED, TREE_FACE_BUDGET,
     TREE_PROTOTYPE_FACE_BUDGET, TREE_SHAPE_FACES, TREE_SPECIES, TREE_VARIANT_COUNT } from './treeSpecies'
 import type { TreeDetail, TreeShape, TreeSpecies } from './treeSpecies'
+import type { TreeFoliage } from '@game/world/treeAppearance'
 
 const TAU = 2 * Math.PI
 const SPIRAL = Math.PI * (3 - Math.sqrt(5))
@@ -230,7 +231,7 @@ function makeModel(growth: Growth[], detail: TreeDetail, multiplier: number, see
 }
 
 export function generateTree(kind: TreeSpecies, seed: number, budgetMultiplier: number = TREE_BUDGET_MULTIPLIER.default,
-    usePrototype = false): TreeVariant {
+    usePrototype = false, foliageOverride?: TreeFoliage): TreeVariant {
     const species = TREE_SPECIES[kind]
     const next = randomStream(seed)
     const range = (a: number, b: number) => a + (b - a) * next()
@@ -249,11 +250,12 @@ export function generateTree(kind: TreeSpecies, seed: number, budgetMultiplier: 
     function path(points: Vector3[], radii: number[], level = 0, shade = false, parent?: Growth) {
         return add(makeWoodSpans(points, radii, species.bark, tint, range), level, shade, parent)
     }
-    function foliage(at: Vector3, angle: number, scale: Vector3, tilt: number, leaf = false): Piece {
+    function foliage(at: Vector3, angle: number, scale: Vector3, tilt: number, leaf = false, random = next): Piece {
+        const vary = (min: number, max: number) => min + (max - min) * random()
         return {
-            matrix: Matrix.Compose(scale, Quaternion.RotationYawPitchRoll(Math.PI / 2 - angle, tilt, range(-.39, .39)), at),
-            palette: species.foliage, tint: tint * range(.68, 1.24), taper: range(.76, 1.10),
-            length: scale.z, grain: next() * 37, shape: leaf ? 'leaf' : 'needles', radius: 0,
+            matrix: Matrix.Compose(scale, Quaternion.RotationYawPitchRoll(Math.PI / 2 - angle, tilt, vary(-.39, .39)), at),
+            palette: species.foliage, tint: tint * vary(.68, 1.24), taper: vary(.76, 1.10),
+            length: scale.z, grain: random() * 37, shape: leaf ? 'leaf' : 'needles', radius: 0,
         }
     }
 
@@ -340,6 +342,10 @@ export function generateTree(kind: TreeSpecies, seed: number, budgetMultiplier: 
             if (leafyBirch && (i > 0 || leafRandom() > .36)) {
                 addBirchCluster(tip, angle, .43 + distance * .24, limb, i % 4 === 2)
             }
+            if (kind === 'twisted' && (foliageOverride === 'HIGH' || (foliageOverride === 'LOW' && i % 2 === 0))) {
+                addBirchCluster(tip, angle, .34 + distance * .20, limb, i % 4 === 0)
+                if (foliageOverride === 'HIGH') addBirchCluster(bend, angle + .4, .44 + distance * .21, limb)
+            }
             const forks = evergreen ? 2 : 4
             for (let j = 0; j < forks; j++) {
                 const side = j % 2 === 0 ? -1 : 1
@@ -357,6 +363,10 @@ export function generateTree(kind: TreeSpecies, seed: number, budgetMultiplier: 
                         new Vector3(reach * .89, .47, reach * 1.34), -.05)]
                     add(array, 0, i % 2 === 0, limb)
                     add([foliage(tip2, dir + .57 * side, new Vector3(reach * .71, .41, reach * 1.13), -.05)], 1, false, fork)
+                    if (foliageOverride === 'HIGH') {
+                        add([foliage(Vector3.Lerp(start, tip2, .6), dir + side * .6,
+                            new Vector3(reach * 1.12, .61, reach * 1.64), .11, false, leafRandom)], 0, j === 0, limb)
+                    }
                     continue
                 }
                 const leaves = kind === 'autumn' && (j === 0 ? i % 4 !== 1 : next() < .42)
@@ -366,6 +376,15 @@ export function generateTree(kind: TreeSpecies, seed: number, budgetMultiplier: 
                         const at = spread(Vector3.Lerp(elbow2, tip2, range(.34, .99)), next() * TAU, range(.02, .43), range(-.18, .21))
                         add([foliage(at, next() * TAU, new Vector3(size, size, size * 1.55), range(-.76, .25), true)],
                             n < 7 ? 0 : n < 12 ? 1 : 2, n === 0 && j === 0 && i % 2 === 0, fork)
+                    }
+                }
+                if (kind === 'autumn' && foliageOverride === 'HIGH') {
+                    for (let n = 0; n < 10; n++) {
+                        const size = leafRange(.20, .34)
+                        const at = spread(Vector3.Lerp(elbow2, tip2, leafRange(.3, 1)), leafRandom() * TAU,
+                            leafRange(.08, .36), leafRange(-.12, .24))
+                        add([foliage(at, leafRandom() * TAU, new Vector3(size, size, size * 1.5), -.26, true, leafRandom)],
+                            n < 4 ? 0 : 1, n === 0 && j === 0, fork)
                     }
                 }
                 const fine = spread(elbow2, dir + side * range(.52, 1.17), reach * range(.33, .62), rise * range(-.07, .42))
@@ -429,7 +448,9 @@ export function generateTree(kind: TreeSpecies, seed: number, budgetMultiplier: 
         entry.depth = parent && parent.group.level === entry.group.level ? parent.depth + 1 : 0
     }
     ordering.sort((a, b) => a.group.level - b.group.level || a.depth - b.depth || (a.group.level === 0 ? a.i - b.i : a.rank - b.rank))
-    const ordered = ordering.map(entry => entry.group)
+    const sparse = foliageOverride === 'LOW' && kind !== 'twisted'
+    const ordered = ordering.filter(({group, rank}) => group.pieces.some(piece => piece.radius > 0)
+        || (foliageOverride !== 'NONE' && (!sparse || rank < .43))).map(entry => entry.group)
     const multiplier = normalizeTreeBudgetMultiplier(budgetMultiplier)
     const detailSeed = seed ^ 0xb79f5d2b
     const prototypeYaw = usePrototype ? yaw : undefined
@@ -448,18 +469,19 @@ export function generateTree(kind: TreeSpecies, seed: number, budgetMultiplier: 
 }
 
 export class TreeVariants {
-    private readonly pool = new Map<TreeSpecies, TreeVariant[]>()
+    private readonly pool = new Map<string, TreeVariant[]>()
 
     constructor(private readonly seed = TREE_DEFAULT_SEED, private readonly budgetMultiplier: number = TREE_BUDGET_MULTIPLIER.default,
         private readonly usePrototype = false) {}
 
-    get(kind: TreeSpecies, index: number): TreeVariant {
+    get(kind: TreeSpecies, index: number, foliageOverride?: TreeFoliage): TreeVariant {
         const slot = ((index % TREE_VARIANT_COUNT) + TREE_VARIANT_COUNT) % TREE_VARIANT_COUNT
-        let variants = this.pool.get(kind)
-        if (!variants) this.pool.set(kind, variants = [])
+        const key = foliageOverride ? `${kind}/${foliageOverride}` : kind
+        let variants = this.pool.get(key)
+        if (!variants) this.pool.set(key, variants = [])
         const salt = Object.keys(TREE_SPECIES).indexOf(kind) + 1
         const seed = this.seed ^ Math.imul(salt, 0x45d9f3b) ^ Math.imul(slot + 1, 0x27d4eb2d)
-        return variants[slot] ??= generateTree(kind, seed, this.budgetMultiplier, this.usePrototype)
+        return variants[slot] ??= generateTree(kind, seed, this.budgetMultiplier, this.usePrototype, foliageOverride)
     }
 
     warmUp(prepare?: (variant: TreeVariant) => void) {

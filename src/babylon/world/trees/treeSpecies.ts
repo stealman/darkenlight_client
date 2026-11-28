@@ -31,7 +31,7 @@ export const TREE_VARIANT_COUNT = 25
 export const TREE_DEFAULT_SEED = 671439
 export const TREE_FACE_BUDGET = {LOW: 2000, MEDIUM: 3800, HIGH: 5000, SHADOW: 360} as const
 export const TREE_BUDGET_MULTIPLIER = {min: 0.5, default: 2, max: 4} as const
-export const TREE_PROTOTYPE_FACE_BUDGET = {LOW: 1100, MEDIUM: 1900, HIGH: 3000} as const
+export const TREE_PROTOTYPE_FACE_BUDGET = {LOW: 1650, MEDIUM: 2850, HIGH: 4500} as const
 export const ROUNDED_CONIFER_FACE_INCREASE = 0.10
 
 export function normalizeTreeBudgetMultiplier(multiplier: number) {
