@@ -25,7 +25,8 @@
                                 <span class="ui-text-gradient--button-state">{{ profile.name }}</span>
                                 <span :class="['local-character-class', 'ui-text-gradient', 'ui-text-gradient--no-shadow', 'ui-text-gradient--accent', `local-character-class--${characterClass(profile).toLowerCase()}`]">{{ t(`classes.${characterClass(profile).toLowerCase()}`) }}</span>
                             </span>
-                            <small v-if="!profile.gm && summaries[profile.id]" class="local-character-time">{{ characterTime(profile) }}</small>
+                            <small v-if="profile.gm" class="local-character-time">{{ t(characterGameMode(profile) === 'authoring' ? 'localCharacters.authoringMode' : 'localCharacters.bundledMode') }}</small>
+                            <small v-else-if="summaries[profile.id]" class="local-character-time">{{ characterTime(profile) }}</small>
                         </span>
                         <span>{{ t('localCharacters.continue') }}</span>
                     </button>

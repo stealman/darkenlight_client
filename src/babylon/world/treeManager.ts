@@ -17,7 +17,7 @@ import { getTreeModelBounds, TreeCameraFrustum } from './trees/treeRevealBounds'
 import { defaultTreeFoliage, isTreeSize, treeFoliageOptions, type TreeFoliage } from '@game/world/treeAppearance'
 import { createTreeSnowFootprint, hasSnowNearTree, treeGroundType, treeSnowFootprintInRegion, treeSnowRegion } from './trees/treeGroundSurface'
 import type { TreeSnowFootprint, TreeSnowRegion } from './trees/treeGroundSurface'
-import { shrubMotion } from './foliageMotion'
+import { clearShrubPressure, shrubMotion } from './foliageMotion'
 import type { TreePlacement, TreeRenderer } from './trees/treeRenderer'
 import type { Shrub } from './statics/objects/shrubs'
 import { TREE_SHADER, TREE_SPECIES_BY_TYPE, TREE_VARIANT_COUNT, WORLD_TREE_TYPES } from './trees/treeSpecies'
@@ -237,6 +237,7 @@ export const TreeManager = {
     },
 
     clearWorld() {
+        clearShrubPressure()
         trees.clear()
         treeCameraViewport = undefined
         this.collisionGrid.clear()

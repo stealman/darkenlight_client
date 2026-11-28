@@ -351,7 +351,8 @@ class Character implements Attackable, EffectTarget {
             // ONLY FOR MY CHAR
             const movementOrigin = myChar ? new Vector3(this.pos.x, 0, this.pos.z) : null
             const movementCollision = myChar && movementOrigin
-                ? Utils.isMovementCollision(this.getBoxSize(), movementOrigin, tgtPos)
+                ? Utils.isMovementCollision(this.getBoxSize(), movementOrigin, tgtPos,
+                    !this.isBot && !Settings.isDetalLevelLow() ? actualTime : undefined)
                 : null
             if (myChar && movementCollision) {
                 const blockingEntity = Utils.getMovementBlockingEntity(this.getBoxSize(), movementOrigin!, tgtPos)

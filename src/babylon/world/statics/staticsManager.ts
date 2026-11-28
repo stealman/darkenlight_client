@@ -12,6 +12,7 @@ import { Lights } from '@/babylon/scene/lights'
 import { StaticObject } from '@/babylon/world/statics/objects/baseStaticObject'
 import { FireplaceLarge, FireplaceMetadata, FireplaceSmall } from '@/babylon/world/statics/objects/fireplace'
 import { Shrub, SHRUB_VARIANT_COUNT } from '@/babylon/world/statics/objects/shrubs'
+import { pressShrub } from '@/babylon/world/foliageMotion'
 import { PalisadeMetadata, PalisadeWall2, StoneEntrance, StoneEntranceMetadata, Wall2, Wall3 } from '@/babylon/world/statics/objects/walls'
 import { SpikedPalisade, SpikedPalisadeMetadata } from '@/babylon/world/statics/objects/spikedPalisade'
 import { TorchStand, TorchStandMetadata } from '@/babylon/world/statics/objects/torchStand'
@@ -714,8 +715,14 @@ export const StaticsManager = {
         return closest
     },
 
-    getPointInStatic(x: number, z: number, size: number): { x: number, z: number } | null {
+    getPointInStatic(x: number, z: number, size: number, origin?: Vector3, impactAt?: number): { x: number, z: number } | null {
         const obj = this.collisionGrid.findFirst(x, z, size, candidate => candidate.isObjectInCollision(x, z, size))
+        if (impactAt !== undefined && origin && obj instanceof Shrub && obj.isBlocking()) {
+            const center = obj.renderPosition
+            if ((x - origin.x) * (center.x - origin.x) + (z - origin.z) * (center.z - origin.z) > 0) {
+                pressShrub(center.x, center.y, center.z, origin.x, origin.z, impactAt)
+            }
+        }
         return obj ? {x: obj.renderPosition.x, z: obj.renderPosition.z} : null
     },
 

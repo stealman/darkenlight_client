@@ -249,7 +249,9 @@ export const GMManager = {
     tab: GmTabs.OVERVIEW,
 
     onEscape() {
-        if (this.editingStatic.value) {
+        if (Connector.localGameMode === 'play') {
+            this.toggleGmPanel()
+        } else if (this.editingStatic.value) {
             this.clearStaticSelection()
         } else if (this.editingBuilding.value) {
             this.cancelBuildingEdit()
@@ -274,7 +276,15 @@ export const GMManager = {
     },
 
     toggleGmPanel() {
-        if (Connector.localGameMode === 'play') return
+        if (MyPlayer.myChar?.className !== 'GM') return
+        if (Connector.localGameMode === 'play') {
+            this.tab = GmTabs.OVERVIEW
+            this.consumePointerMoveEvents = false
+            this.consumeLeftClickEvents = false
+            this.consumeMiddleClickEvents = false
+            this.gmPanelVisible.value = !this.gmPanelVisible.value
+            return
+        }
         if (this.gmPanelVisible.value && this.deferTerrainNavigation(() => this.toggleGmPanel())) return
         if (this.gmPanelVisible.value) {
             WorldAreaPreview.clear()

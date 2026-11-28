@@ -109,7 +109,7 @@ export function createTerrainPreview(
             <option value="0">Schody</option><option value="2">Plynulý · Low</option>
             <option value="3">Plynulý · Medium</option><option value="4">Plynulý · High</option>
         </select></label>
-        <label class="admin-utils__field"><input id="terrainWideSlopes" type="checkbox" checked disabled> Rozšířit svah až na dvě pole</label>
+        <label class="admin-utils__field"><input id="terrainWideSlopes" type="checkbox" checked disabled> Náběh až dvě pole pod svahem</label>
         <output id="terrainSurfaceStats" class="admin-utils__field"></output>
         <label class="admin-utils__field"><span>Intenzita slunce <output for="terrainLightIntensity">100 %</output></span>
             <input id="terrainLightIntensity" type="range" min="0" max="200" value="100"></label>

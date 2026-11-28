@@ -15,7 +15,7 @@ async function loadSlopes() {
     return exports.createTerrainPreviewSlopes
 }
 
-const mapWith = (tileAt) => Array.from({length: 9}, (_, x) => Array.from({length: 9}, (_, z) => tileAt(x, z)))
+const mapWith = (tileAt, size = 9) => Array.from({length: size}, (_, x) => Array.from({length: size}, (_, z) => tileAt(x, z)))
 const build = (create, map, detail, wide, protect = () => false) =>
     create(map, (x, z) => map[x]?.[z]?.height, {detail, wide, protect}, 0, 0)
 
@@ -62,9 +62,74 @@ test('a straight paved road climbs with the terrain at all detail levels', async
         const slopes = build(create, map, detail, true)
         assert.equal(slopes.smooths(3, 4, 1, 0), true)
         assert.deepEqual(slopes.wall(4, 4, -1, 0), [])
-        assert.ok(slopes.sample(3.25, 4) < slopes.sample(3.75, 4))
-        assert.ok(slopes.sample(3.25, 4) > 0 && slopes.sample(3.75, 4) < 1)
+        assert.ok(slopes.sample(2.75, 4) < slopes.sample(3.25, 4))
+        assert.ok(slopes.sample(2.75, 4) > 0 && slopes.sample(3.25, 4) < 1)
+        assert.equal(slopes.roof(4, 4), undefined)
     }
+})
+
+test('the lower approach uses two full tiles and joins the remaining flat ground', async () => {
+    const create = await loadSlopes()
+    for (const swap of [false, true]) {
+        for (const uphill of [-1, 1]) {
+            const map = mapWith((x, z) => ({type: 1, height: uphill * ((swap ? z : x) - 5.5) > 0 ? 1 : 0}), 12)
+            const at = (slopes, distance) => {
+                const x = 5.5 - uphill * distance
+                return (swap ? slopes.sample(5, x) : slopes.sample(x, 5)) ?? Number(distance <= 0)
+            }
+            const narrow = build(create, map, 4, false)
+            for (const detail of [2, 3, 4]) {
+                const wide = build(create, map, detail, true)
+                assert.equal(at(narrow, 1.75), 0)
+                assert.equal(at(wide, 2.25), 0)
+                assert.equal(at(wide, 2), 0)
+                assert.ok(at(wide, 1.75) > 0)
+                assert.equal(at(wide, 1), 0.5)
+                assert.equal(at(wide, 0), 1)
+            }
+        }
+    }
+})
+
+test('a two-tile approach can lead into a continuing grade without occupying a short valley', async () => {
+    const create = await loadSlopes()
+    const map = mapWith(x => ({type: 1, height: x < 6 ? 0 : x === 6 ? 1 : 2}), 13)
+    const slopes = build(create, map, 4, true)
+    const short = build(create, map, 4, false)
+    assert.ok(slopes.sample(4, 5) > 0)
+    assert.ok(slopes.sample(5.5, 5) - slopes.sample(5.25, 5) < short.sample(5.75, 5) - short.sample(5.5, 5))
+    assert.ok(slopes.sample(6.25, 5) > slopes.sample(5.5, 5))
+    const valley = mapWith(x => ({type: 1, height: x >= 4 && x <= 6 ? 0 : 1}))
+    assert.equal(build(create, valley, 4, true).roof(5, 4), undefined)
+})
+
+test('regular staircases form a continuous grade across successive tiles', async () => {
+    const create = await loadSlopes()
+    const sections = [1, 2, 3].map(span => ({terrain: x => Math.floor(x / span), dz: 0, rise: 1 / span}))
+    sections.push({terrain: (x, z) => Math.floor((x + z) / 2), dz: 1, rise: 1})
+    for (const {terrain, dz, rise} of sections) {
+        const map = mapWith((x, z) => ({type: 1, height: terrain(x, z)}), 24)
+        for (const detail of [2, 3, 4]) {
+            for (const wide of [false, true]) {
+                const slopes = build(create, map, detail, wide)
+                let previous = slopes.sample(8, 8)
+                for (let offset = 0.25; offset <= 4; offset += 0.25) {
+                    const height = slopes.sample(8 + offset, 8 + offset * dz)
+                    assert.ok(Math.abs((height - previous) / 0.25 - rise) < 0.12,
+                        `detail ${detail}, step at ${8 + offset}: ${previous} to ${height}, expected grade ${rise}`)
+                    previous = height
+                }
+            }
+        }
+    }
+})
+
+test('a wide plateau keeps its level center between rises', async () => {
+    const create = await loadSlopes()
+    const map = mapWith(x => ({type: 1, height: Math.floor(x / 5)}), 26)
+    const slopes = build(create, map, 4, true)
+    assert.equal(slopes.roof(12, 12), undefined)
+    assert.equal(slopes.sample(12, 12), undefined)
 })
 
 test('a ramp reaches the flat bank and neighboring higher steps keep their own grade', async () => {

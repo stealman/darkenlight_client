@@ -23,7 +23,7 @@ export interface TreePlacement {
     detail: TreeDetail
     shadowOnly?: boolean
     skipReveal?: boolean
-    reactsToMovement?: boolean
+    shrubMotion?: 'pass' | 'impact'
     fullBarkDetail?: boolean
     opacity?: number
 }
@@ -281,7 +281,8 @@ export class TreeRenderer {
             const placement = placements[i]
             const packed = this.packedTrees.get(placement)
             // Positive styles encode ground contact. Negative marks foliage that bends at actor contact.
-            const style = placement.reactsToMovement ? -1 : (placement.groundType ? placement.groundType + placement.snow * .5 : 0)
+            const style = placement.shrubMotion === 'impact' ? -2 : placement.shrubMotion === 'pass' ? -1
+                : (placement.groundType ? placement.groundType + placement.snow * .5 : 0)
             if (!packed || packed.variant !== placement.variant || packed.detail !== placement.detail || packed.size !== placement.size
                 || packed.style !== style || packed.fullBarkDetail !== !!placement.fullBarkDetail
                 || !packed.position.equals(placement.position)) {
@@ -311,7 +312,7 @@ export class TreeRenderer {
         const bounds = {min: Vector3.Zero(), max: Vector3.Zero()}
         const model = variant.models[detail]
         projectTreeBounds(getTreeModelBounds(model), transform, this.projectedPoint, bounds)
-        const movingShrub = !!(this.shrubMovement && placement.reactsToMovement && detail !== 'LOW')
+        const movingShrub = !!(this.shrubMovement && placement.shrubMotion && detail !== 'LOW')
         if (movingShrub) {
             bounds.min.x -= SHRUB_MAX_BEND
             bounds.min.z -= SHRUB_MAX_BEND

@@ -244,6 +244,8 @@ export function createTreeMaterial(scene: Scene, detail: TreeSurfaceDetail, feat
     for (const attribute of SHAPE_ATTRIBUTES) material.AddAttribute(attribute)
     if (movement) {
         material.AddUniform('shrubMotionClock', 'vec2', movement.clock)
+        material.AddUniform('shrubImpact', 'vec4', movement.impact)
+        material.AddUniform('shrubImpactDirection', 'vec2', movement.impactDirection)
         movement.contacts.forEach(({start, middle, end}, index) => {
             material.AddUniform(`shrubContactStart${index}`, 'vec4', start)
             material.AddUniform(`shrubContactMiddle${index}`, 'vec4', middle)
@@ -252,7 +254,7 @@ export function createTreeMaterial(scene: Scene, detail: TreeSurfaceDetail, feat
         const influence = movement.contacts.map((_, index) =>
             `shrubContact(root, shrubContactStart${index}, shrubContactMiddle${index}, shrubContactEnd${index})`).join(' + ')
         material.Vertex_After_WorldPosComputed(`
-            if (treeStyle.z < 0.0 && shrubMotionClock.x < shrubMotionClock.y) {
+            if (treeStyle.z == -1.0 && shrubMotionClock.x < shrubMotionClock.y) {
                 vec3 root = vec3(finalWorld[3].x, treeStyle.w, finalWorld[3].z);
                 float pressure = min(1.0, ${influence});
                 if (pressure > 0.0) {
@@ -266,6 +268,20 @@ export function createTreeMaterial(scene: Scene, detail: TreeSurfaceDetail, feat
                     float bend = 0.035 * position.y * position.y;
                     `}
                     worldPos.xz += outward * inversesqrt(max(dot(outward, outward), 0.0144)) * (bend * pressure);
+                    vPositionW = worldPos.xyz;
+                }
+            } else if (treeStyle.z == -2.0 && shrubImpact.w > 0.0) {
+                vec2 center = ${cards ? 'treeJointA.xz' : 'finalWorld[3].xz'};
+                vec2 offset = center - shrubImpact.xz;
+                if (dot(offset, offset) < 0.001 && abs(treeStyle.w - shrubImpact.y) < 0.025) {
+                    float nearSide = smoothstep(0.02, 0.70, -dot(worldPos.xz - center, shrubImpactDirection));
+                    ${cards ? `
+                    float tip = clamp(position.z / 1.25, 0.0, 1.0);
+                    float bend = mix(0.04, ${SHRUB_MAX_BEND}, tip * tip) * smoothstep(0.05, 0.48, worldPos.y - treeStyle.w);
+                    ` : `
+                    float bend = 0.035 * position.y * position.y;
+                    `}
+                    worldPos.xz += shrubImpactDirection * (bend * nearSide * shrubImpact.w);
                     vPositionW = worldPos.xyz;
                 }
             }

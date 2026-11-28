@@ -148,7 +148,7 @@ export const Utils = {
         return null
     },
 
-    isMovementCollision(charSize: number, charPos: Vector3, targetPos: Vector3): {x: number, z: number} | null {
+    isMovementCollision(charSize: number, charPos: Vector3, targetPos: Vector3, shrubImpactAt?: number): {x: number, z: number} | null {
 
         //  Check terrain height difference
         const actualY = Utils.calculateWalkYPos(charPos.x, charPos.z, charSize)
@@ -186,7 +186,7 @@ export const Utils = {
             }
         }
 
-        const pointInStatic = StaticsManager.getPointInStatic(targetPos.x, targetPos.z, charSize)
+        const pointInStatic = StaticsManager.getPointInStatic(targetPos.x, targetPos.z, charSize, charPos, shrubImpactAt)
         if (pointInStatic) {
             return {x: pointInStatic.x, z: pointInStatic.z}
         }

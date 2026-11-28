@@ -7,7 +7,7 @@ import { MyPlayer } from '@/data/myPlayer'
 import { Settings } from '@/settings/settings'
 import { StaticsManager } from './statics/staticsManager'
 import { TerrainManager } from './terrainManager'
-import { FOLIAGE_TRAIL_SECONDS, SHRUB_CONTACT_LIMIT, SHRUB_TRAIL_SECONDS, shrubMotion } from './foliageMotion'
+import { FOLIAGE_TRAIL_SECONDS, SHRUB_CONTACT_LIMIT, SHRUB_TRAIL_SECONDS, shrubMotion, updateShrubPressure } from './foliageMotion'
 
 const SAMPLE_MS = 150
 const GRASS_TRAIL_MS = FOLIAGE_TRAIL_SECONDS * 1000
@@ -93,6 +93,7 @@ function sampleActor(actor: Actor | undefined, center: Vector3, maxDistanceSquar
 }
 
 export function updateFoliageInteractions(now: number) {
+    updateShrubPressure(now)
     if (now < nextSampleAt) {
         // Between samples only the shared shader clock advances, and only during a visible trail.
         if (activeUntil) {

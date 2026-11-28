@@ -165,6 +165,7 @@ test('tree manager indexes scaled trunks and updates its grid through removal an
     dependencies['@/babylon/world/worldRenderer'] = {WorldRenderer: {getSnowSurfaceHeight: (x, z) =>
         map[x][z].snowed ? 0 : undefined}}
     dependencies['./collisionGrid'] = load('@/babylon/world/collisionGrid')
+    dependencies['./foliageMotion'] = load('@/babylon/world/foliageMotion')
     dependencies['./statics/staticVariation'] = load('@/babylon/world/statics/staticVariation')
     dependencies['./trees/treeSpecies'] = load('@/babylon/world/trees/treeSpecies')
     dependencies['./treeSpecies'] = dependencies['./trees/treeSpecies']

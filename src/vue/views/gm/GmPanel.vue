@@ -3,21 +3,24 @@
         <!-- Action select buttons -->
         <div class="gm-action-selection" style="margin: 10px 0;">
             <button :disabled="actualTab === GMTabs.OVERVIEW" @click="selectTab(GMTabs.OVERVIEW)">Overview</button>
-            <button @click="openWorldsDialog">Worlds</button>
-            <button :disabled="actualTab === GMTabs.TERRAIN_EDIT" @click="selectTab(GMTabs.TERRAIN_EDIT)">Terrain Edit</button>
-            <button :disabled="actualTab === GMTabs.BIOME_EDIT" @click="selectTab(GMTabs.BIOME_EDIT)">Biome</button>
-            <button :disabled="actualTab === GMTabs.WALLS_AND_FENCES_EDIT" @click="selectTab(GMTabs.WALLS_AND_FENCES_EDIT)">Walls & Fences</button>
-            <button :disabled="actualTab === GMTabs.STATICS_EDIT" @click="selectTab(GMTabs.STATICS_EDIT)">Statics</button>
-            <button :disabled="actualTab === GMTabs.EQUIPMENT_DECORATIONS_EDIT" @click="selectTab(GMTabs.EQUIPMENT_DECORATIONS_EDIT)">Equipment Decorations</button>
-            <button :disabled="actualTab === GMTabs.BUILDINGS_EDIT" @click="selectTab(GMTabs.BUILDINGS_EDIT)">Buildings</button>
-            <button :disabled="actualTab === GMTabs.SPAWNS_EDIT" @click="selectTab(GMTabs.SPAWNS_EDIT)">Spawns</button>
-            <button :disabled="actualTab === GMTabs.FOG_EDIT" @click="selectTab(GMTabs.FOG_EDIT)">Fog</button>
-            <button :disabled="actualTab === GMTabs.NPCS_EDIT" @click="selectTab(GMTabs.NPCS_EDIT)">NPCs</button>
-            <button :disabled="actualTab === GMTabs.BOTS_EDIT" @click="selectTab(GMTabs.BOTS_EDIT)">Bots</button>
+            <template v-if="canEditWorld">
+                <button @click="openWorldsDialog">Worlds</button>
+                <button :disabled="actualTab === GMTabs.TERRAIN_EDIT" @click="selectTab(GMTabs.TERRAIN_EDIT)">Terrain Edit</button>
+                <button :disabled="actualTab === GMTabs.BIOME_EDIT" @click="selectTab(GMTabs.BIOME_EDIT)">Biome</button>
+                <button :disabled="actualTab === GMTabs.WALLS_AND_FENCES_EDIT" @click="selectTab(GMTabs.WALLS_AND_FENCES_EDIT)">Walls & Fences</button>
+                <button :disabled="actualTab === GMTabs.STATICS_EDIT" @click="selectTab(GMTabs.STATICS_EDIT)">Statics</button>
+                <button :disabled="actualTab === GMTabs.EQUIPMENT_DECORATIONS_EDIT" @click="selectTab(GMTabs.EQUIPMENT_DECORATIONS_EDIT)">Equipment Decorations</button>
+                <button :disabled="actualTab === GMTabs.BUILDINGS_EDIT" @click="selectTab(GMTabs.BUILDINGS_EDIT)">Buildings</button>
+                <button :disabled="actualTab === GMTabs.SPAWNS_EDIT" @click="selectTab(GMTabs.SPAWNS_EDIT)">Spawns</button>
+                <button :disabled="actualTab === GMTabs.FOG_EDIT" @click="selectTab(GMTabs.FOG_EDIT)">Fog</button>
+                <button :disabled="actualTab === GMTabs.NPCS_EDIT" @click="selectTab(GMTabs.NPCS_EDIT)">NPCs</button>
+                <button :disabled="actualTab === GMTabs.BOTS_EDIT" @click="selectTab(GMTabs.BOTS_EDIT)">Bots</button>
+            </template>
             <button @click="openModelRenderDialog">Model Render</button>
             <button @click="openItemCreationDialog">Item Creation</button>
-            <button @click="forceSaveData">Force Save Data</button>
+            <button v-if="canEditWorld" @click="forceSaveData">Force Save Data</button>
         </div>
+        <p v-if="!canEditWorld">{{ t('localCharacters.gmBundledTools') }}</p>
 
         <!-- Overview -->
         <div v-if="actualTab === GMTabs.OVERVIEW">
@@ -96,7 +99,7 @@
         </GameDialog>
 
         <ModelRenderPanel ref="modelRenderPanel" />
-        <WorldsPanel ref="worldsPanel" />
+        <WorldsPanel v-if="canEditWorld" ref="worldsPanel" />
         <ItemCreationPanel ref="itemCreationPanel" />
 
     </div>
@@ -105,6 +108,8 @@
 <script setup>
 
 import { GMManager, GmTabs as GMTabs } from '@/gm/GM'
+import { Connector } from '@/network/connector'
+import { useI18n } from '@/i18n'
 import { ref } from 'vue'
 import GameDialog from '@/vue/views/GameDialog.vue'
 import BiomePanel from '@/vue/views/gm/BiomePanel.vue'
@@ -124,6 +129,8 @@ import { Lights } from '@/babylon/scene/lights'
 import { LightningEffect } from '@/babylon/scene/lighting/lightningEffect'
 
 const pendingTerrainNavigation = GMManager.pendingTerrainNavigation
+const { t } = useI18n()
+const canEditWorld = Connector.localGameMode !== 'play'
 const actualTab = ref(GMTabs.OVERVIEW)
 const modelRenderPanel = ref(null)
 const worldsPanel = ref(null)

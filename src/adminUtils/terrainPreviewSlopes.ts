@@ -15,12 +15,27 @@ const flatStations = [0, 1]
 const lowStations = [0, 0.5, 1]
 const mediumStations = [[0, 0.25, 0.5, 1], [0, 0.5, 0.75, 1]]
 const highStations = [0, 0.25, 0.5, 0.75, 1]
+const MAX_GRADED_TERRACE = 3
 const EPSILON = 1e-6
 const mix = (a: number, b: number, t: number) => a + (b - a) * t
 const clamp = (n: number, low: number, high: number) => Math.min(high, Math.max(low, n))
 const falloff = (distance: number, width: number) => {
     const t = Math.min(1, distance / width)
     return 1 - t * (1.5 - 0.5 * t * t)
+}
+
+type FoothillSection = {uphill: number, near: boolean, crest: number, middle: number, tangent: number}
+
+function foothillCurve(t: number, tangent: number) {
+    return t * t * (3 - tangent + (tangent - 2) * t)
+}
+
+function foothillBlend({uphill, near, tangent}: FoothillSection, t: number) {
+    const forward = uphill > 0 ? t : 1 - t
+    const middle = foothillCurve(0.5, tangent)
+    const progress = near ? (foothillCurve(0.5 + forward * 0.5, tangent) - middle) / (1 - middle)
+        : foothillCurve(forward * 0.5, tangent) / middle
+    return uphill > 0 ? progress : 1 - progress
 }
 
 function slopeVariation(x: number, z: number, salt: number) {
@@ -65,6 +80,63 @@ export function createTerrainPreviewSlopes(map: MapBlock[][], heightAt: (x: numb
     }
     const connected = (x: number, z: number, dx: number, dz: number) => !!ground(x + dx, z + dz)
         && (Math.abs(heightAt(x, z)! - heightAt(x + dx, z + dz)!) <= EPSILON || smooths(x, z, dx, dz))
+    const gradeAlong = (x: number, z: number, dx: number, dz: number, base: number) => {
+        const nextStep = (sign: number) => {
+            const sx = dx * sign, sz = dz * sign
+            for (let distance = 1; distance <= MAX_GRADED_TERRACE; distance++) {
+                const tx = x + sx * distance, tz = z + sz * distance
+                const tile = ground(tx, tz)
+                if (!tile || fixed[tx][tz]) return undefined
+                const rise = tile.height - base
+                if (rise) {
+                    return smooths(tx - sx, tz - sz, sx, sz) ? {rise, levelTiles: distance - 1} : undefined
+                }
+                if (!connected(tx - sx, tz - sz, sx, sz)) return undefined
+            }
+        }
+        const behind = nextStep(-1), ahead = nextStep(1)
+        if (!behind || !ahead || behind.rise !== -ahead.rise) return undefined
+        const span = behind.levelTiles + ahead.levelTiles + 1
+        if (span > MAX_GRADED_TERRACE) return undefined
+        const slope = ahead.rise / span
+        return {slope, offset: slope * (behind.levelTiles - ahead.levelTiles) * 0.5}
+    }
+    const grades = map.map((row, x) => row.map((tile, z) => {
+        if (!ground(x, z) || fixed[x][z]) return undefined
+        const alongX = gradeAlong(x, z, 1, 0, tile.height), alongZ = gradeAlong(x, z, 0, 1, tile.height)
+        if (!alongX && !alongZ) return undefined
+        const slopeX = alongX?.slope ?? 0, slopeZ = alongZ?.slope ?? 0
+        const offset = ((alongX?.offset ?? 0) * Math.abs(slopeX) + (alongZ?.offset ?? 0) * Math.abs(slopeZ))
+            / (Math.abs(slopeX) + Math.abs(slopeZ))
+        return {slopeX, slopeZ, offset}
+    }))
+    const foothills: ([FoothillSection?, FoothillSection?] | undefined)[][] = map.map(row => Array(row.length))
+    if (wide) map.forEach((row, x) => row.forEach((tile, z) => {
+        if (!ground(x, z) || fixed[x][z] || grades[x][z]) return
+        const base = heightAt(x, z)!
+        for (const [dx, dz] of directions) {
+            const hx = x + dx, hz = z + dz
+            if (ground(hx, hz)?.height !== tile.height + 1 || !smooths(x, z, dx, dz)) continue
+            const lx = x - dx, lz = z - dz
+            if (!ground(lx, lz) || fixed[lx][lz] || grades[lx][lz] || heightAt(lx, lz) !== base) continue
+            // Leave short valleys open when the opposite hillside needs the same ground.
+            const beyond = ground(x - dx * 2, z - dz * 2)
+            if (beyond && (beyond.height > tile.height || (beyond.height === tile.height
+                && (ground(x - dx * 3, z - dz * 3)?.height ?? tile.height) > tile.height))) continue
+            const uphill = dx || dz, axis = dx ? 0 : 1
+            const highGrade = grades[hx][hz]
+            const rise = heightAt(hx, hz)! - base
+            const grade = Math.max(0, uphill * ((dx ? highGrade?.slopeX : highGrade?.slopeZ) ?? 0))
+            const endOfHighTile = rise + (highGrade?.offset ?? 0) + grade * 0.5
+            // Share enough of the rise with the foothill to meet the continuing grade.
+            const lift = grade ? Math.min(rise, Math.max(endOfHighTile - grade, endOfHighTile / 2.25)) : rise
+            const tangent = grade ? clamp(2 * (endOfHighTile - lift) / lift, 0, 2.5) : 0
+            const crest = base + lift, middle = base + lift * foothillCurve(0.5, tangent)
+            const near = foothills[x][z] ??= [], far = foothills[lx][lz] ??= []
+            near[axis] = {uphill, near: true, crest, middle, tangent}
+            far[axis] = {uphill, near: false, crest, middle, tangent}
+        }
+    }))
     const rampWidth = (x: number, z: number, dx: number, dz: number, end: number) => {
         if (!smooths(x, z, dx, dz)) return 0.5
         const corner = corners[x + Number(dx > 0) + end * Math.abs(dz)][z + Number(dz > 0) + end * Math.abs(dx)]
@@ -80,6 +152,30 @@ export function createTerrainPreviewSlopes(map: MapBlock[][], heightAt: (x: numb
     const cornerHeights = corners.map((row, x) => row.map(({anchors, conflict, elevation}, z) => {
         const heights = quadrants.map(([dx, dz]) => ground(x + dx, z + dz) && heightAt(x + dx, z + dz))
         if (conflict) return heights
+        const cornerGrades = quadrants.map(([dx, dz]) => grades[x + dx]?.[z + dz])
+        const footCorners = quadrants.map(([dx, dz]) => {
+            const foot = foothills[x + dx]?.[z + dz]
+            if (!foot) return undefined
+            const targets: {height: number, weight: number}[] = []
+            for (const axis of [0, 1] as const) {
+                const section = foot[axis]
+                if (!section) continue
+                const towardHill = (axis === 0 ? dx : dz) === (section.uphill > 0 ? -1 : 0)
+                if (!towardHill && !section.near) continue
+                const neighbor = (axis === 0 ? foothills[x + dx]?.[z - 1 - dz] : foothills[x - 1 - dx]?.[z + dz])?.[axis]
+                const continuous = neighbor?.uphill === section.uphill && neighbor.near === section.near
+                // Fade the extra rise at the lateral end of a strip.
+                targets.push({height: towardHill && section.near ? section.crest : section.middle, weight: continuous ? 1 : 0.3})
+            }
+            return targets
+        })
+        // Project the continued grade through the old plateau to its shared corners.
+        const projected = heights.map((height, i) => {
+            const grade = cornerGrades[i]
+            if (!grade || height === undefined) return height
+            const [dx, dz] = quadrants[i]
+            return height + grade.offset - (dx + 0.5) * grade.slopeX - (dz + 0.5) * grade.slopeZ
+        })
         // Only share samples between columns joined by actual ramps or level edges.
         const groups = [0, 1, 2, 3]
         for (const [a, b] of joins) {
@@ -93,45 +189,70 @@ export function createTerrainPreviewSlopes(map: MapBlock[][], heightAt: (x: numb
             const anchor = anchors.find((height, j) => height !== undefined && groups[j] === group)
             if (anchor !== undefined) return anchor
             const members = heights.filter((_, i) => groups[i] === group) as number[]
-            const min = Math.min(...members), max = Math.max(...members)
-            const mean = members.reduce((sum, height) => sum + height, 0) / members.length
-            return clamp(mean + (max - min) * elevation * 0.37, min, max)
+            const samples = projected.filter((_, j) => groups[j] === group) as number[]
+            const min = Math.min(...members, ...samples), max = Math.max(...members, ...samples)
+            const mean = samples.reduce((sum, height) => sum + height, 0) / samples.length
+            const continued = cornerGrades.some((grade, j) => grade && groups[j] === group)
+            const amplitude = continued ? 0.075 : (max - min) * 0.37
+            const base = clamp(mean + elevation * amplitude, min, max)
+            let height = base
+            for (let j = 0; j < groups.length; j++) {
+                if (groups[j] !== group || !footCorners[j]) continue
+                for (const foot of footCorners[j]!) height = Math.max(height, mix(base, foot.height, foot.weight))
+            }
+            return height
         })
     }))
 
     const tiles = map.map((row, x) => row.map((_, z) => {
         if (!ground(x, z)) return undefined
         const base = heightAt(x, z)!
+        const grade = grades[x][z]
+        const feet = foothills[x][z]
         const corners = [cornerHeights[x][z][3]!, cornerHeights[x + 1][z][2]!,
             cornerHeights[x][z + 1][1]!, cornerHeights[x + 1][z + 1][0]!]
         const edges = directions.map(([dx, dz], side) => {
             const [a, b] = cornersBySide[side]
             const start = corners[a], end = corners[b]
             const ramp = smooths(x, z, dx, dz)
+            const neighborGrade = grades[x + dx]?.[z + dz]
             const sharedEnd = Number(dx + dz > 0)
+            const neighborFeet = foothills[x + dx]?.[z + dz]
+            const normalAxis = dx ? 0 : 1, alongAxis = dx ? 1 : 0
+            const localSection = feet?.[alongAxis], neighborSection = neighborFeet?.[alongAxis]
+            const profile = ramp ? undefined : sharedEnd ? localSection ?? neighborSection : neighborSection ?? localSection
+            const linear = !profile && (ramp || !!grade || !!neighborGrade || !!feet?.[normalAxis] || !!neighborFeet?.[normalAxis])
             const along = (sign: number) => {
                 const sx = Math.abs(dz) * sign, sz = Math.abs(dx) * sign
                 return Math.max(rampWidth(x, z, sx, sz, sharedEnd), rampWidth(x + dx, z + dz, sx, sz, 1 - sharedEnd))
             }
             const endsChange = Math.max(Math.abs(start - base), Math.abs(end - base)) > EPSILON
-            return {start, end, base, ramp, width0: rampWidth(x, z, dx, dz, 0), width1: rampWidth(x, z, dx, dz, 1),
-                startWidth: along(-1), endWidth: along(1), curved: !ramp && endsChange, changed: endsChange}
+            return {start, end, base, ramp, linear, profile,
+                width0: rampWidth(x, z, dx, dz, 0), width1: rampWidth(x, z, dx, dz, 1),
+                startWidth: along(-1), endWidth: along(1), curved: !linear && endsChange, changed: endsChange}
         })
         const changed = edges.some(edge => edge.changed)
         // A straight ramp can use one strip across the slope.
         const samplesX = edges[2].curved || edges[3].curved || edges[0].ramp || edges[1].ramp ? stations(x + originX) : flatStations
         const samplesZ = edges[0].curved || edges[1].curved || edges[2].ramp || edges[3].ramp ? stations(z + originZ) : flatStations
-        return {base, corners, edges, changed, samplesX, samplesZ,
+        return {base, corners, edges, changed, samplesX, samplesZ, grade, feet,
             min: Math.min(base, ...corners), max: Math.max(base, ...corners)}
     }))
     type Tile = NonNullable<typeof tiles[number][number]>
-    const edgeHeight = ({start, end, base, startWidth, endWidth, ramp}: Tile['edges'][number], t: number) => ramp ? mix(start, end, t)
-        : base + (start - base) * falloff(t, startWidth) + (end - base) * falloff(1 - t, endWidth)
+    const edgeHeight = ({start, end, base, startWidth, endWidth, linear, profile}: Tile['edges'][number], t: number) => {
+        if (profile) return mix(start, end, foothillBlend(profile, t))
+        if (linear) return mix(start, end, t)
+        return base + (start - base) * falloff(t, startWidth) + (end - base) * falloff(1 - t, endWidth)
+    }
     const height = (tile: Tile, u: number, v: number) => {
-        const {base, corners: [nw, ne, sw, se], edges} = tile
+        const {base, corners: [nw, ne, sw, se], edges, grade, feet} = tile
         const widthAt = (edge: Tile['edges'][number], t: number) => mix(edge.width0, edge.width1, t)
-        const left = falloff(u, widthAt(edges[0], v)), right = falloff(1 - u, widthAt(edges[1], v))
-        const near = falloff(v, widthAt(edges[2], u)), far = falloff(1 - v, widthAt(edges[3], u))
+        const alongX = feet?.[0] ? foothillBlend(feet[0], u) : grade?.slopeX ? u : undefined
+        const alongZ = feet?.[1] ? foothillBlend(feet[1], v) : grade?.slopeZ ? v : undefined
+        const left = alongX === undefined ? falloff(u, widthAt(edges[0], v)) : 1 - alongX
+        const right = alongX ?? falloff(1 - u, widthAt(edges[1], v))
+        const near = alongZ === undefined ? falloff(v, widthAt(edges[2], u)) : 1 - alongZ
+        const far = alongZ ?? falloff(1 - v, widthAt(edges[3], u))
         // Remove the corner weights counted by both incident edges.
         return clamp(base + left * (edgeHeight(edges[0], v) - base) + right * (edgeHeight(edges[1], v) - base)
             + near * (edgeHeight(edges[2], u) - base) + far * (edgeHeight(edges[3], u) - base)
@@ -151,10 +272,10 @@ export function createTerrainPreviewSlopes(map: MapBlock[][], heightAt: (x: numb
     }
     const meshNormal = (tile: Tile, x: number, z: number, u: number, v: number) => {
         // A neighboring straight strip may only have the endpoints of this shared edge.
-        if ((u === 0 || u === 1) && v > 0 && v < 1 && tile.edges[u].ramp) {
+        if ((u === 0 || u === 1) && v > 0 && v < 1 && tile.edges[u].linear) {
             return Vector3.Lerp(normal(x, z, u, 0), normal(x, z, u, 1), v).normalize()
         }
-        if ((v === 0 || v === 1) && u > 0 && u < 1 && tile.edges[2 + v].ramp) {
+        if ((v === 0 || v === 1) && u > 0 && u < 1 && tile.edges[2 + v].linear) {
             return Vector3.Lerp(normal(x, z, 0, v), normal(x, z, 1, v), u).normalize()
         }
         return normal(x, z, u, v)
@@ -196,7 +317,7 @@ export function createTerrainPreviewSlopes(map: MapBlock[][], heightAt: (x: numb
         if (!upper || !lower) return undefined
         const top = upper.edges[side], bottom = lower.edges[side ^ 1]
         if (smooths(x, z, dx, dz)) return []
-        if (!top.curved && !bottom.curved) return undefined
+        if (!top.changed && !bottom.changed) return undefined
         if (connected(x, z, dx, dz)) return []
 
         // Keep the unsmoothed wall closed where either end meets a neighboring ramp.
@@ -208,7 +329,7 @@ export function createTerrainPreviewSlopes(map: MapBlock[][], heightAt: (x: numb
             const forward = dx > 0 || dz < 0
             triangles.push({points: forward ? [a, b, c] : [a, c, b], normal: n})
         }
-        const samples = stations(dx ? z + originZ : x + originX)
+        const samples = top.curved || bottom.curved ? stations(dx ? z + originZ : x + originX) : flatStations
         for (let i = 0; i < samples.length - 1; i++) {
             let s = samples[i], t = samples[i + 1]
             let y0 = edgeHeight(top, s), f0 = edgeHeight(bottom, s), y1 = edgeHeight(top, t), f1 = edgeHeight(bottom, t)

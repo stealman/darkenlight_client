@@ -83,8 +83,8 @@ export class Shrub extends BaseStaticObject {
             variantCache.set(key, variant)
         }
         this.foliagePlacement = {id: nextShrubId--, variant, position: this.renderPosition, size: 1, snow: 0, detail: 'HIGH',
-            skipReveal: true, reactsToMovement: this.reactsToMovement}
-        this.shadowPlacement = {...this.foliagePlacement, detail: 'SHADOW', shadowOnly: true, reactsToMovement: false}
+            skipReveal: true, shrubMotion: this.reactsToMovement ? 'pass' : 'impact'}
+        this.shadowPlacement = {...this.foliagePlacement, detail: 'SHADOW', shadowOnly: true, shrubMotion: undefined}
     }
 
     // Submitted by the shared tree renderer after static visibility is resolved.

@@ -17,7 +17,7 @@
             </div>
             <div v-if="myCharRef?.className === 'GM'" id="gm-system-buttons">
                 <button type="button" class="hud-settings-button" aria-label="Debug" @click="showDebug" v-html="getInspectSvg('icon-white', 'icon-inspect')"></button>
-                <button v-if="Connector.localGameMode !== 'play'" type="button" class="gm-panel-button dialog-button" @click="toggleGmPanel()"><span class="ui-text-gradient--button-state">{{ t('app.gmPanel') }}</span></button>
+                <button type="button" class="gm-panel-button dialog-button" @click="toggleGmPanel()"><span class="ui-text-gradient--button-state">{{ t('app.gmPanel') }}</span></button>
             </div>
 
             <div id="gui-buttons">
