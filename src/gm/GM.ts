@@ -157,6 +157,13 @@ export const GMManager = {
         this.fastMode.value = enabled
         Connector.sendMessage(new GMFastModeMsg({enabled}))
     },
+    blockTerrain: ref(false),
+
+    setBlockTerrain(enabled: boolean) {
+        if (MyPlayer.myChar?.className !== 'GM' || this.blockTerrain.value === enabled) return
+        this.blockTerrain.value = enabled
+        WorldRenderer.renderWorld()
+    },
     noAggro: ref(false),
 
     setNoAggro(enabled: boolean) {

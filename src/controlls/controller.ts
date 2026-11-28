@@ -215,6 +215,11 @@ export const Controller = {
         if (MyPlayer.isDead.value) {
             return
         }
+        // Track the elevation modifier even if a GM checkbox still has focus.
+        if (e.keyCode == 16) {
+            GMManager.shiftPressed(true)
+            return
+        }
         if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement || e.target instanceof HTMLSelectElement || e.target?.isContentEditable) {
             return
         }
@@ -251,9 +256,6 @@ export const Controller = {
             GuiButtonsManager.clickFirstAvailableOpportunityButton()
             return
         }
-
-        // Shift
-        if (e.keyCode == 16) {GMManager.shiftPressed(true)}
 
         // TAB
         if (e.keyCode == 9) {

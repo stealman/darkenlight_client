@@ -85,6 +85,7 @@
     </div>
 
     <div style="margin-top: 2vh">
+        <div><label><input type="checkbox" :checked="GMManager.blockTerrain.value" @change="GMManager.setBlockTerrain($event.target.checked)"> Block terrain</label></div>
         <button @click="saveMapData">Save Data</button>
     </div>
 </template>

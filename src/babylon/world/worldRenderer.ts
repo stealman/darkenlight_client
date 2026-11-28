@@ -181,7 +181,7 @@ export const WorldRenderer = {
     },
 
     renderTrees(outdoor: boolean, deferGround = false) {
-        const sampleSurface = outdoor ? TerrainManager.outdoorTerrain?.sampleSurface : undefined
+        const sampleSurface = outdoor && !GMManager.blockTerrain.value ? TerrainManager.outdoorTerrain?.sampleSurface : undefined
         const footprints = TreeManager.renderTrees(outdoor, StaticsManager.visibleShrubs, sampleSurface)
         let region = TreeManager.snowRegion
         const playerPosition = MyPlayer.myChar?.pos
@@ -288,7 +288,7 @@ export const WorldRenderer = {
     renderTerrain(deferContactShadow = false, center?: Vector3) {
         const snowCoverMask = createEntranceSnowCoverMask(StaticsManager.dungeonEntrances, WorldDataManager.getBlockMap().length)
         if (!sameSnowMask(this.snowCoverMask, snowCoverMask)) this.snowCoverMask = snowCoverMask
-        return TerrainManager.renderTerrain(this.snowCoverMask, deferContactShadow, center)
+        return TerrainManager.renderTerrain(this.snowCoverMask, deferContactShadow, center, GMManager.blockTerrain.value)
     },
 
     hideGrassOverrideMarkers() {

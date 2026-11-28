@@ -106,7 +106,7 @@ export const TerrainManager = {
     },
 
     renderTerrain(snowCoverMask: Set<number> = new Set(), deferContactShadow = false,
-        center = MyPlayer.myChar.getPositionRounded()) {
+        center = MyPlayer.myChar.getPositionRounded(), blockTerrain = false) {
         const world = WorldDataManager.worldDataMap.get(MyPlayer.worldId)!
         const map = world.blockMap
         const outdoor = this.usesOutdoorTerrain()
@@ -115,7 +115,7 @@ export const TerrainManager = {
                 this.contactShadow ?? undefined, StepMarksRenderer.field ?? undefined)
             const load = WorldDataManager.terrainRenderLoad
             this.outdoorTerrain.render(map, center, snowCoverMask, world.renderRevision,
-                load?.worldId === MyPlayer.worldId ? load.data : undefined, world.originalBlocks, world, deferContactShadow)
+                load?.worldId === MyPlayer.worldId ? load.data : undefined, world.originalBlocks, world, deferContactShadow, blockTerrain)
         } else {
             this.outdoorTerrain?.setEnabled(false)
         }

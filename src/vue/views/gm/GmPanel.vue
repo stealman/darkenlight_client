@@ -42,6 +42,7 @@
             </details>
             <label><input type="checkbox" :checked="GMManager.noAggro.value" @change="GMManager.setNoAggro($event.target.checked)"> Do not aggro</label>
             <div><label><input type="checkbox" :checked="GMManager.fastMode.value" @change="GMManager.setFastMode($event.target.checked)"> Fast mode</label></div>
+            <div><label><input type="checkbox" :checked="GMManager.blockTerrain.value" @change="GMManager.setBlockTerrain($event.target.checked)"> Block terrain</label></div>
         </div>
 
         <!-- Terrain -->
@@ -110,7 +111,7 @@
 import { GMManager, GmTabs as GMTabs } from '@/gm/GM'
 import { Connector } from '@/network/connector'
 import { useI18n } from '@/i18n'
-import { ref } from 'vue'
+import { onMounted, onUnmounted, ref } from 'vue'
 import GameDialog from '@/vue/views/GameDialog.vue'
 import BiomePanel from '@/vue/views/gm/BiomePanel.vue'
 import TerrainPanel from '@/vue/views/gm/TerrainPanel.vue'
@@ -136,6 +137,32 @@ const modelRenderPanel = ref(null)
 const worldsPanel = ref(null)
 const itemCreationPanel = ref(null)
 const dayNightTime = ref(Lights.getGameTimeInfo().time)
+
+let terrainShortcutKey
+const clearTerrainShortcut = () => { terrainShortcutKey = undefined }
+const onTerrainShortcutDown = (event) => {
+    if (event.key === 'Control' && event.repeat) return
+    terrainShortcutKey = event.key === 'Control' && !event.shiftKey && !event.altKey && !event.metaKey && !event.isComposing
+        ? event.code : undefined
+}
+const onTerrainShortcutUp = (event) => {
+    if (event.key !== 'Control') return
+    // Wait for release so Ctrl combinations such as Undo keep their behavior.
+    const toggle = terrainShortcutKey !== undefined && terrainShortcutKey === event.code && !event.ctrlKey
+    clearTerrainShortcut()
+    if (toggle) GMManager.setBlockTerrain(!GMManager.blockTerrain.value)
+}
+
+onMounted(() => {
+    window.addEventListener('keydown', onTerrainShortcutDown, true)
+    window.addEventListener('keyup', onTerrainShortcutUp, true)
+    window.addEventListener('blur', clearTerrainShortcut)
+})
+onUnmounted(() => {
+    window.removeEventListener('keydown', onTerrainShortcutDown, true)
+    window.removeEventListener('keyup', onTerrainShortcutUp, true)
+    window.removeEventListener('blur', clearTerrainShortcut)
+})
 
 const selectTab = (tab) => {
     if (tab !== actualTab.value && GMManager.deferTerrainNavigation(() => selectTab(tab))) return

@@ -133,7 +133,7 @@ export function createTerrainPreviewGeometry(atlasTypes: readonly number[]) {
     const render = (map: MapBlock[][], takeWall?: (contact: TerrainWallContact, triangles: number) =>
         TerrainPreviewBatch | undefined, includeTile?: (x: number, z: number) => boolean,
                     originX = 0, originZ = 0, previewWater = true, localBoundaries = false,
-                    compiled?: TerrainRenderData, slopes?: TerrainPreviewSlopes): TerrainPreviewSurfaces => {
+                    compiled?: TerrainRenderData, slopes?: TerrainPreviewSlopes, blockTerrain = false): TerrainPreviewSurfaces => {
         const walls = new TerrainPreviewBatch()
         const dirtWalls = new TerrainPreviewBatch()
         const rockWalls = new TerrainPreviewBatch()
@@ -144,7 +144,7 @@ export function createTerrainPreviewGeometry(atlasTypes: readonly number[]) {
         const rockDeposits = new Map<number, number>()
         const cornerFloors = new Map<number, TerrainPreviewTriangle[]>()
         // The outdoor slope mesh and every neighboring face use the same tile corners.
-        const bevelTerrain = previewWater && !slopes
+        const bevelTerrain = previewWater && !slopes && !blockTerrain
         const heights = map.map(row => row.map(block => !previewWater ? outdoorSurfaceHeight(block)
             : localBoundaries && block.type > 0 && block.type !== WATER_BLOCK_TYPE ? block.height
                 : getTerrainPreviewHeight(block)))
@@ -208,7 +208,7 @@ export function createTerrainPreviewGeometry(atlasTypes: readonly number[]) {
                 const bottom = Math.min(...lower)
                 const slopeRoof = slopes?.roof(x, z)
                 const tileRoof: TerrainPreviewTriangle[] = slopeRoof ?? []
-                const cliffs = !bevelTerrain && top - bottom > TERRAIN_SLOPE_MAX_STEP && WALL_DIRECTIONS.map(([dx, dz]) => {
+                const cliffs = !blockTerrain && !bevelTerrain && top - bottom > TERRAIN_SLOPE_MAX_STEP && WALL_DIRECTIONS.map(([dx, dz]) => {
                     const neighbor = map[x + dx]?.[z + dz]
                     return !!neighbor && neighbor.type > 0 && neighbor.type < WATER_BLOCK_TYPE
                         && block.height - neighbor.height > TERRAIN_SLOPE_MAX_STEP

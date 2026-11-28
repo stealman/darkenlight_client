@@ -81,6 +81,7 @@ type TerrainRenderOptions = {
     compiled?: TerrainRenderData
     compiledRegion?: {x: number, z: number}
     slopes?: TerrainPreviewSlopes
+    blockTerrain?: boolean
 }
 
 type TerrainDemo = {map: MapBlock[][], center: number, boundaries: number[], isBank: (x: number, z: number) => boolean}
@@ -255,7 +256,7 @@ export function createTerrainSurfaceRenderer(scene: Scene, parent: TransformNode
     const render = (map: MapBlock[][], options: TerrainRenderOptions) => {
         const {transitionTiles, snow = false, snowPartner = 0, snowOnRock = false, rockPartner = 0, dirtPartner = 0,
             shoreSurface = 0, grassType = WINTER_GRASS, snowRockOnSoil = false, localBoundaries = true,
-            includeTile, originX = 0, originZ = 0, submit, compiled, compiledRegion, slopes} = options
+            includeTile, originX = 0, originZ = 0, submit, compiled, compiledRegion, slopes, blockTerrain} = options
         pond?.mesh.setEnabled(!localBoundaries)
         if (!localBoundaries) pond?.setLevel(map)
         const materialFor = (cover: number, substrate: number) => {
@@ -407,7 +408,7 @@ export function createTerrainSurfaceRenderer(scene: Scene, parent: TransformNode
                 batch.wallData.push(topY ?? 0, bottomY ?? 0, topCover, bottomCover)
             }
             return batch.geometry
-        }, includeTile, originX, originZ, !!demo, localBoundaries, compiled, slopes)
+        }, includeTile, originX, originZ, !!demo, localBoundaries, compiled, slopes, blockTerrain)
         const islandMasks = transitionTiles || localTransitions ? grassIslandMasks(map) : undefined
         const pavingAt = (x: number, z: number) => {
             const tile = map[x]?.[z]

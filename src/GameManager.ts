@@ -67,6 +67,7 @@ export const GameManager = {
 
     async initializeCharacter(charData) {
         reportLoadingProgress(35, 'app.loadingCharacter')
+        GMManager.blockTerrain.value = false
         await MyPlayer.initialize(charData)
         GMManager.restoreNoAggro(charData.gmNoAggro ?? true)
         GMManager.fastMode.value = MyPlayer.myChar?.className === 'GM' && (charData.gmFastMode ?? false)
