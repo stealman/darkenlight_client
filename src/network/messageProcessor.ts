@@ -88,6 +88,7 @@ import { MonsterCatalog } from '@/data/monsterCatalog'
 import { StaticFireParticleManager } from '@/babylon/world/statics/staticFireParticleManager'
 
 type WorldChunkVisibilityData = {
+    terrainBounds?: {x: number, z: number, size: number}
     trees: Array<{x: number, z: number}>
     statics: Array<{x: number, z: number}>
     buildings?: Array<{x: number, z: number, width?: number, depth?: number}>
@@ -409,6 +410,11 @@ export const MessageProcessor = {
         }
         MyPlayer.worldId = data.id
         MyPlayer.worldName = data.name
+        if (data.terrainSceneryTiles) {
+            const world = WorldDataManager.worldDataMap.get(data.id)!
+            world.terrainSceneryTiles = new Set(data.terrainSceneryTiles)
+            world.terrainSceneryRevision++
+        }
         if (data.noGrassTiles) {
             WorldDataManager.worldDataMap.get(data.id)!.noGrassTiles = new Set(data.noGrassTiles)
         }
@@ -471,6 +477,9 @@ export const MessageProcessor = {
     processWorldChunkData(data, render = true) {
         let staticsChanged = false
         data.a.forEach(chunk => {
+            if (chunk.terrainBounds) {
+                WorldDataManager.worldDataMap.get(MyPlayer.worldId)?.updateTerrainSceneryChunk(chunk.terrainBounds, true)
+            }
             TreeManager.consumeTrees(chunk.trees)
             StaticsManager.consumeObjects(chunk.statics, false)
             staticsChanged ||= chunk.statics.length > 0
@@ -479,6 +488,9 @@ export const MessageProcessor = {
             FightSplatsRenderer.consumeSplats(chunk.splats)
         })
         data.r.forEach(chunk => {
+            if (chunk.terrainBounds) {
+                WorldDataManager.worldDataMap.get(MyPlayer.worldId)?.updateTerrainSceneryChunk(chunk.terrainBounds, false)
+            }
             TreeManager.removeTrees(chunk.trees)
             StaticsManager.removeObjects(chunk.statics, false)
             staticsChanged ||= chunk.statics.length > 0

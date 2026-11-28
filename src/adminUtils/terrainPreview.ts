@@ -367,13 +367,16 @@ export function createTerrainPreview(
                 obstacle.material = material
                 obstacle.receiveShadows = true
             }
-            const [x, z] = obstacleTile
-            obstacle.position.set(x, getTerrainPreviewHeight(demoMap[x][z])! + OBSTACLE_SIZE / 2, z)
         }
         obstacle?.setEnabled(!!obstacleTile)
         const detail = Number(slopeDetail.value) as 0 | TerrainSlopeDetail
         slopes = detail ? createTerrainPreviewSlopes(demoMap, (x, z) => getTerrainPreviewHeight(demoMap[x]?.[z]),
             {detail, wide: wideSlopes.checked, protect: isPondBankTile, occupied}, 0, 0) : undefined
+        if (obstacleTile && obstacle) {
+            const [x, z] = obstacleTile
+            const height = slopes?.sample(x, z) ?? getTerrainPreviewHeight(demoMap[x][z])!
+            obstacle.position.set(x, height + OBSTACLE_SIZE / 2, z)
+        }
         const transitionTiles = hasTransitions ? findTransitionTiles(demoMap, slopes) : undefined
         renderers ??= {
             surface: createTerrainSurfaceRenderer(scene, terrain, transitionBoundary,

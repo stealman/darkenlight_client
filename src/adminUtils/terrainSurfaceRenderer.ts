@@ -16,7 +16,7 @@ import { createDirtAtlas, createRockAtlas, createSnowAtlas, createTerrainAtlasPr
 import type { TerrainAtlasTileFilter } from './terrainAtlasPreview'
 import { addTerrainPreviewRoof, configureTerrainEdgeLighting, configureMuddyDirtWetness, configureSnowmelt, configureSnowGlints, configureTerrainPreviewBatch, TerrainPreviewBatch } from './terrainPreviewBatch'
 import type { SubmitTerrainBatch } from './terrainPreviewBatch'
-import { PAVING_SNOW_ATTRIBUTE, PAVING_SNOW_FLAG_SHIFT } from './terrainPreviewBatch'
+import { PAVING_SNOW_ATTRIBUTE, PAVING_SNOW_FLAG_SHIFT, TERRAIN_FULL_SLOPE_SNOW_FLAG, TERRAIN_SLOPE_SNOW_FLAG } from './terrainPreviewBatch'
 import { createTerrainPreviewGeometry } from './terrainPreviewGeometry'
 import type { TerrainPreviewSlopes } from './terrainPreviewSlopes'
 import { createTerrainPreviewWater } from './terrainPreviewWater'
@@ -75,7 +75,6 @@ type TerrainRenderOptions = {
     snowRockOnSoil?: boolean
     localBoundaries?: boolean
     includeTile?: (x: number, z: number) => boolean
-    canMergeTile?: (x: number, z: number) => boolean
     originX?: number
     originZ?: number
     submit?: SubmitTerrainBatch
@@ -159,7 +158,7 @@ export function createTerrainSurfaceRenderer(scene: Scene, parent: TransformNode
             : grassMaterials.has(cover) ? 'grass' : 'ground')
         if (snowCover) {
             configureSnowGlints(material, withGrass ? 'grass' : 'standard', renderPavingSnow, snowGlints)
-            treeGround?.configureSnowTerrain(material, wetness, lowDetailTransitions, treeGroundContact?.steps)
+            treeGround?.configureSnowTerrain(material, wetness, lowDetailTransitions, treeGroundContact?.steps, true)
             if (renderPavingSnow) snowTransitions.add(mesh)
         }
         const soilCover = mudCover || dryCover
@@ -286,7 +285,7 @@ export function createTerrainSurfaceRenderer(scene: Scene, parent: TransformNode
                         field, snowmeltOnly, snowmeltField, secondary}
                 })
             if (!read) localTransitions = findTerrainTransitions(map, materialFor, wetness,
-                tile => tile.type === WATER_BLOCK_TYPE ? MUDDY_DIRT : terrainSurface(tile))
+                tile => tile.type === WATER_BLOCK_TYPE ? MUDDY_DIRT : terrainSurface(tile), slopes?.smooths)
         }
         const pondCover = shoreSurface >= 100 && shoreSurface < 200 ? SNOW_DIRT : shoreSurface
         const pondTransition = pondTransitions.get(pondCover)
@@ -414,11 +413,15 @@ export function createTerrainSurfaceRenderer(scene: Scene, parent: TransformNode
             const tile = map[x]?.[z]
             if (tile && tile.type > 0 && tile.type < WATER_BLOCK_TYPE && (tile.stonePath || tile.beigeStonePath)) return tile
         }
-        const canMergeTile = (x: number, z: number) => !pavingAt(x, z) && (options.canMergeTile?.(x, z) ?? true)
+        const canMergeTile = (x: number, z: number) => !pavingAt(x, z)
         const pavingFlags = (x: number, z: number) => {
             const tile = pavingAt(x, z)
             if (!tile) return 0
-            const paved = (dx: number, dz: number) => pavingAt(x + dx, z + dz)?.height === tile.height
+            const paved = (dx: number, dz: number) => {
+                const neighbor = pavingAt(x + dx, z + dz)
+                return !!neighbor && (neighbor.height === tile.height || Math.abs(neighbor.height - tile.height) === 1
+                    && (!dx || !dz) && !!slopes?.smooths(x, z, dx, dz))
+            }
             return 16 | (paved(-1, 0) ? 0 : 1) | (paved(1, 0) ? 0 : 2)
                 | (paved(0, -1) ? 0 : 4) | (paved(0, 1) ? 0 : 8)
                 | (paved(-1, -1) ? 0 : 32) | (paved(1, -1) ? 0 : 64)
@@ -431,7 +434,12 @@ export function createTerrainSurfaceRenderer(scene: Scene, parent: TransformNode
                 const pondTile = !localBoundaries && !!demo && pondTransition && (type === MUDDY_DIRT ? bank
                     : type === pondCover && map[x][z].type !== WATER_BLOCK_TYPE && map[x][z].height === 0
                         && touchesTile(x, z, demo.isBank))
-                if (!localTransition && !pondTile && (cover === undefined || !transitionTiles?.[x][z])) return false
+                const previewTransition = cover !== undefined && transitionTiles?.[x][z]
+                const slopeSnow = !!roof?.[0].vertexNormals && (type === SNOW_DIRT || localTransition?.coverType === SNOW_DIRT
+                    || localTransition?.secondary?.coverType === SNOW_DIRT || (snow && previewTransition))
+                    && slopes?.touchesDoubleStep(x, z)
+                const fullSlopeSnow = slopeSnow && type === SNOW_DIRT && !localTransition && !pondTile && !previewTransition
+                if (!fullSlopeSnow && !localTransition && !pondTile && !previewTransition) return false
                 let firstBoundary: TerrainBoundaryField | undefined = localTransition
                 let secondBoundary = localTransition?.secondary
                 let junction: ReturnType<typeof junctionFor> | undefined
@@ -445,7 +453,9 @@ export function createTerrainSurfaceRenderer(scene: Scene, parent: TransformNode
                     junctionBaseIndex = surfaces.indexOf(base)
                     junction = junctionFor(surfaces)
                 }
-                const mesh = junction?.mesh ?? localTransition?.material ?? (pondTile ? pondTransition : transitionMesh)
+                // Fully snowed slopes reveal cliff rock in one shared batch. Existing material boundaries keep their own blend.
+                const mesh = fullSlopeSnow ? snowRockTransition
+                    : junction?.mesh ?? localTransition?.material ?? (pondTile ? pondTransition : transitionMesh)
                 const batch = batchFor(mesh)
                 const first = batch.geometry.count
                 batch.geometry.tile = x * surfaces.stride + z
@@ -455,15 +465,17 @@ export function createTerrainSurfaceRenderer(scene: Scene, parent: TransformNode
                 const angle = Math.atan2(matrix.m[2], matrix.m[0])
                 // Material, four island corners, the pond bank and the paved snow edges.
                 const placedCover = pondTile ? (pondCover === ROCK || pondCover === DIRT ? bank : !bank)
-                    : localTransition?.cover ?? cover
+                    : fullSlopeSnow || (localTransition?.cover ?? cover)
                 const paving = snowTransitions.has(mesh) ? pavingFlags(x, z) * PAVING_SNOW_FLAG_SHIFT : 0
-                const flags = junction ? junction.surfaces.indexOf(type) + junctionBaseIndex * TERRAIN_JUNCTION_BASE_SHIFT + paving
-                    : ((islandMasks?.[x][z] ?? 0) << 1) | (placedCover ? 1 : 0) | (pondTile ? POND_BANK_FLAG : 0) | paving
+                const placement = junction ? junction.surfaces.indexOf(type) + junctionBaseIndex * TERRAIN_JUNCTION_BASE_SHIFT
+                    : ((islandMasks?.[x][z] ?? 0) << 1) | (placedCover ? 1 : 0) | (pondTile ? POND_BANK_FLAG : 0)
+                const flags = placement | paving | (slopeSnow ? TERRAIN_SLOPE_SNOW_FLAG : 0)
+                    | (fullSlopeSnow ? TERRAIN_FULL_SLOPE_SNOW_FLAG : 0)
                 for (let i = first; i < batch.geometry.count; i++) {
                     batch.surfaceData.push(x, z, angle, flags)
                     batch.wallData.push(...(secondBoundary?.field ?? [0, 0, 0, 0]))
-                    if (firstBoundary) {
-                        batch.boundaryData.push(...firstBoundary.field)
+                    if (localBoundaries) {
+                        batch.boundaryData.push(...(firstBoundary?.field ?? [0, 0, 0, 0]))
                         batch.footBoundaryData.push(...(localTransition?.snowmeltField ?? NO_SNOWMELT_FIELD))
                     }
                 }

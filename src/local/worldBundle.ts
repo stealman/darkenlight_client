@@ -40,9 +40,11 @@ export async function loadLocalTerrainRenderData(baseUrl: string, worldId: numbe
     const asset = manifest.terrainMaps[worldId]
     const mapHash = manifest.files[asset]
     if (typeof mapHash !== 'string' || !/^[a-f0-9]{64}$/.test(mapHash)) throw new Error('Missing terrain render source')
-    const response = await fetch(new URL(terrainRenderAssetName(mapHash), base))
+    const response = await fetch(new URL(terrainRenderAssetName(mapHash, worldId, manifest.contentId), base))
     if (!response.ok) throw new Error('Missing compiled terrain render data')
-    return decodeTerrainRenderData(await response.arrayBuffer(), width, depth)
+    const compressed = await response.blob()
+    const stream = compressed.stream().pipeThrough(new DecompressionStream('gzip'))
+    return decodeTerrainRenderData(await new Response(stream).arrayBuffer(), width, depth)
 }
 
 export async function loadCompiledWorldMap(baseUrl: string, worldId: number): Promise<CompiledMap> {

@@ -3,8 +3,10 @@ import type { Engine, Scene } from '@babylonjs/core'
 import type { CustomMaterial, PBRCustomMaterial } from '@babylonjs/materials'
 import { muddyDirtPatterns, terrainCoverPatterns } from '../terrainAtlasPlacement'
 import { terrainTextureUrls } from '../terrainTextureUrls'
-import { isSnowRoof } from '../terrainRoofShape'
+import { isSnowRoof, WATER_BLOCK_TYPE } from '../terrainRoofShape'
 import type { RoofTile } from '../terrainRoofShape'
+import { createOutdoorRampLookup, SLOPE_DIRECTIONS } from '../terrainSlopeProfiles'
+import type { TerrainRampLookup } from '../terrainSlopeProfiles'
 import type { TerrainStepField } from '../terrainStepField'
 import { terrainSnowmeltShader } from '../terrainSnowmeltShader'
 import { LOCAL_TRANSITION_NOISE_PERIOD, NOISE_QUARTER_PERIOD, terrainTransitionNoiseShader } from '../terrainTransitionNoiseShader'
@@ -111,7 +113,7 @@ export function treeGroundType(tile: GroundTile) {
 }
 
 export function hasSnowNearTree(map: GroundTile[][], foot: TreeSnowFootprint, snowAtBase: boolean,
-    snowCoverMask?: ReadonlySet<number>) {
+    snowCoverMask?: ReadonlySet<number>, followSlopes = false) {
     if (snowAtBase) return true
     if (!foot.strength) return false
     const reach = foot.radius * 1.18 + TREE_SNOW_OUTSIDE_DISTANCE / (foot.distanceScale ?? 1)
@@ -125,7 +127,7 @@ export function hasSnowNearTree(map: GroundTile[][], foot: TreeSnowFootprint, sn
             const distance = dx + Math.max(0, Math.abs(z - foot.z) - .5) ** 2
             if (distance > reachSquared) continue
             const tile = row[z]
-            if (tile && Math.abs(tile.height - foot.height) <= .05 && treeGroundType(tile) && isSnowRoof(tile)
+            if (tile && (followSlopes || Math.abs(tile.height - foot.height) <= .05) && treeGroundType(tile) && isSnowRoof(tile)
                 && !snowCoverMask?.has(x * map.length + z)) return true
         }
     }
@@ -158,8 +160,9 @@ function snowStampShape(foot: TreeSnowFootprint) {
 }
 
 // A tree's distance field depends on its seed and scale, not on the current view or snow-covered tiles.
-type SnowStamp = {samples: number, width: number, values: Uint8Array}
-function getSnowStamp(stamps: Map<TreeSnowFootprint, SnowStamp>, foot: TreeSnowFootprint, samples: number, radiusInTiles: number) {
+type SnowStamp = {samples: number, width: number, values: Uint8Array, connected?: Uint8Array, terrainRevision?: number}
+type SnowStampBounds = {left: number, top: number, width: number}
+function getSnowStamp(stamps: Map<TreeSnowFootprint, SnowStamp>, foot: TreeSnowFootprint, samples: number, radiusInTiles: number): SnowStamp | undefined {
     if (!foot.strength) return undefined
     const cached = stamps.get(foot)
     if (cached?.samples === samples) return cached
@@ -283,6 +286,7 @@ export class TreeGroundSurface {
     private readonly fieldExtent = new Vector2(0, 0)
     private readonly fieldOrigin = new Vector2(0, 0)
     private readonly stamps = new Map<TreeSnowFootprint, SnowStamp>()
+    private pending = new Int32Array()
     private texture: RawTexture
     private pixels = new Uint8Array(4)
     private uploadPixels = new Uint8Array()
@@ -293,6 +297,7 @@ export class TreeGroundSurface {
     private snowCoverMask?: ReadonlySet<number>
     private region?: TreeSnowRegion
     private treeRevision?: number
+    private followSlopes = false
     private key = ''
     private disposed = false
 
@@ -375,7 +380,8 @@ export class TreeGroundSurface {
         material.Fragment_Definitions(`${groundShader(!!packedField)}${material.CustomParts.Fragment_Definitions ?? ''}`)
     }
 
-    configureSnowTerrain(material: PBRCustomMaterial, wetMud: boolean, lowDetail: boolean, packedField?: TerrainStepField) {
+    configureSnowTerrain(material: PBRCustomMaterial, wetMud: boolean, lowDetail: boolean, packedField?: TerrainStepField,
+        withWalls = false) {
         if (packedField) this.packedField = packedField
         this.configure(material, packedField)
         const contourDefinitions = material.CustomParts.Fragment_Definitions ?? ''
@@ -404,8 +410,8 @@ export class TreeGroundSurface {
         material.Fragment_Before_Lights(`
             ${material.CustomParts.Fragment_Before_Lights ?? ''}
             ${wetMud ? 'treeMeltWetness = 0.0; treeMudExposure = 0.0;' : ''}
-            if (treeGroundTexel.x > 0.0 && treeGroundBounds.z > 0.0
-                && snowGlintCoverage > 0.008 && geometricNormalW.y > 0.70) {
+            if (${withWalls ? '!wall && ' : ''}treeGroundTexel.x > 0.0 && treeGroundBounds.z > 0.0
+                && snowGlintCoverage > 0.008) {
                 vec2 fieldUV = treeGroundFieldPixel(vPositionW.xz);
                 if (treeGroundInField(fieldUV)) {
                     vec2 pixel = floor(fieldUV * treeGroundFieldExtent);
@@ -413,7 +419,7 @@ export class TreeGroundSurface {
                     if (groundType > 0.0) {
                         vec2 contour = treeGroundSnowContour(fieldUV, vPositionW.xz);
                         float clearance = 1.0 - smoothstep(-contour.y, contour.y, contour.x);
-                        float exposed = clearance * smoothstep(0.70, 0.92, geometricNormalW.y);
+                        float exposed = clearance * snowGlintCoverage;
                         surfaceAlbedo = mix(surfaceAlbedo, treeGroundAlbedo(vPositionW.xz, groundType), exposed);
                         ${wetMud ? `if (groundType == 4.0 && exposed > 0.0) {
                             normalW = normalize(mix(normalW, treeMudNormal(vPositionW.xz, geometricNormalW), exposed));
@@ -424,7 +430,7 @@ export class TreeGroundSurface {
                             applyTerrainSnowmelt(treeMeltWetness, geometricNormalW, surfaceAlbedo, normalW);
                         } else` : ''}
                         normalW = normalize(mix(normalW, geometricNormalW, exposed * 0.60));
-                        snowGlintCoverage *= 1.0 - exposed;
+                        snowGlintCoverage -= exposed;
                     }
                 }
             }
@@ -432,16 +438,17 @@ export class TreeGroundSurface {
     }
 
     update(map: GroundTile[][], footprints: readonly TreeSnowFootprint[], revision?: number, snowCoverMask?: ReadonlySet<number>,
-        region?: TreeSnowRegion, treeRevision?: number) {
+        region?: TreeSnowRegion, treeRevision?: number, followSlopes = false) {
         const key = JSON.stringify([region, footprints])
         const sameWorld = map === this.map && revision === this.revision && snowCoverMask === this.snowCoverMask
-            && treeRevision === this.treeRevision
+            && treeRevision === this.treeRevision && followSlopes === this.followSlopes
         if (sameWorld && key === this.key) return
         if (map !== this.map) this.stamps.clear()
         const previous = this.region
         const wasActive = this.bounds.z > 0
         this.region = region
         this.treeRevision = treeRevision
+        this.followSlopes = followSlopes
         this.map = map
         this.revision = revision
         this.snowCoverMask = snowCoverMask
@@ -494,7 +501,20 @@ export class TreeGroundSurface {
                 }
                 uploads.push(rect)
             }
-            for (const foot of footprints) this.paintBand(foot, band, region, map, snowCoverMask, samples, texWidth)
+        }
+        let rampAt: TerrainRampLookup | undefined
+        for (const foot of footprints) {
+            if (!bands.some(band => treeSnowFootprintInRegion(foot, band))) continue
+            const anchorX = Math.round(foot.x), anchorZ = Math.round(foot.z)
+            const radius = Math.floor(foot.reach + .5 + Math.max(Math.abs(foot.x - anchorX), Math.abs(foot.z - anchorZ)))
+            const bounds = {left: anchorX - radius, top: anchorZ - radius, width: 2 * radius + 1}
+            const stamp = getSnowStamp(this.stamps, foot, samples, radius)
+            if (followSlopes && stamp && (!stamp.connected || stamp.terrainRevision !== revision)) {
+                stamp.connected = this.connectTiles(map, rampAt ??= createOutdoorRampLookup(map), bounds, foot)
+                stamp.terrainRevision = revision
+            }
+            for (const band of bands) this.paintBand(foot, band, region, map, snowCoverMask, samples, texWidth,
+                bounds, stamp, followSlopes ? stamp?.connected : undefined)
         }
         if (shift) this.uploadBands(uploads, texWidth, texHeight)
         else this.upload(texWidth, texHeight)
@@ -516,30 +536,58 @@ export class TreeGroundSurface {
         return rectangles
     }
 
+    private connectTiles(map: GroundTile[][], rampAt: TerrainRampLookup, {left, top, width}: SnowStampBounds, foot: TreeSnowFootprint) {
+        const count = width * width
+        const connected = new Uint8Array(count)
+        if (this.pending.length < count) this.pending = new Int32Array(count)
+        const {pending} = this
+        const anchor = (Math.floor(foot.z) - top) * width + Math.floor(foot.x) - left
+        pending[0] = anchor
+        connected[anchor] = 1
+        let end = 1
+        // Follow connected roofs within the stamp, even when only a newly exposed band needs repainting.
+        for (let head = 0; head < end; head++) {
+            const index = pending[head], x = index % width, z = Math.floor(index / width)
+            const tx = left + x, tz = top + z
+            const tile = map[tx]?.[tz]
+            if (!tile || tile.type <= 0 || tile.type >= WATER_BLOCK_TYPE) continue
+            for (const [dx, dz] of SLOPE_DIRECTIONS) {
+                const nx = x + dx, nz = z + dz
+                if (nx < 0 || nx >= width || nz < 0 || nz >= width) continue
+                const next = nz * width + nx
+                if (connected[next]) continue
+                const neighbor = map[tx + dx]?.[tz + dz]
+                if (!neighbor || neighbor.type <= 0 || neighbor.type >= WATER_BLOCK_TYPE) continue
+                if (tile.height !== neighbor.height && !rampAt(tx, tz, dx, dz)) continue
+                connected[next] = 1
+                pending[end++] = next
+            }
+        }
+        return connected
+    }
+
     private paintBand(foot: TreeSnowFootprint, band: TreeSnowRegion, region: TreeSnowRegion, map: GroundTile[][],
-        snowCoverMask: ReadonlySet<number> | undefined, samples: number, texWidth: number) {
-        const anchorX = Math.round(foot.x), anchorZ = Math.round(foot.z)
-        const radiusInTiles = Math.floor(foot.reach + .5 + Math.max(Math.abs(foot.x - anchorX), Math.abs(foot.z - anchorZ)))
+        snowCoverMask: ReadonlySet<number> | undefined, samples: number, texWidth: number,
+        {left, top, width}: SnowStampBounds, stamp?: SnowStamp, connected?: Uint8Array) {
         const minTileX = Math.max(band.left + .5, Math.ceil(foot.x - foot.reach - .5))
         const minTileZ = Math.max(band.top + .5, Math.ceil(foot.z - foot.reach - .5))
         const maxTileX = Math.min(band.left + band.width - .5, Math.floor(foot.x + foot.reach + .5))
         const maxTileZ = Math.min(band.top + band.depth - .5, Math.floor(foot.z + foot.reach + .5))
         if (minTileX > maxTileX || minTileZ > maxTileZ) return
-        const stamp = getSnowStamp(this.stamps, foot, samples, radiusInTiles)
         for (let tileX = minTileX; tileX <= maxTileX; tileX++) {
             const row = map[tileX]
             if (!row) continue
             for (let tileZ = minTileZ; tileZ <= maxTileZ; tileZ++) {
                 const tile = row[tileZ]
-                if (!tile || Math.abs(tile.height - foot.height) > .05) continue
+                if (!tile || (connected ? !connected[(tileZ - top) * width + tileX - left] : Math.abs(tile.height - foot.height) > .05)) continue
                 const type = treeGroundType(tile)
                 if (!type) continue
                 const snowy = isSnowRoof(tile) && !snowCoverMask?.has(tileX * map.length + tileZ)
                 if (!snowy && !stamp) continue
                 const paintX = wrap((tileX - region.left - .5) * samples + this.fieldOrigin.x, this.fieldExtent.x)
                 const paintZ = wrap((tileZ - region.top - .5) * samples + this.fieldOrigin.y, this.fieldExtent.y) + ATLAS_HEIGHT
-                const stampX = (tileX - anchorX + radiusInTiles) * samples
-                const stampZ = (tileZ - anchorZ + radiusInTiles) * samples
+                const stampX = (tileX - left) * samples
+                const stampZ = (tileZ - top) * samples
                 for (let z = 0; z < samples; z++) {
                     let pixel = ((paintZ + z) * texWidth + paintX) * 4
                     let source = stamp ? (stampZ + z) * stamp.width + stampX : 0

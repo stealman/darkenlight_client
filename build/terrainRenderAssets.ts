@@ -1,12 +1,17 @@
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { createHash } from 'node:crypto'
+import { gzipSync } from 'node:zlib'
 import type { Plugin } from 'vite'
+import { Building } from '../../../server/darkenlight_server/src/world/buildings/buildings'
+import { StaticObject, type StaticObjectMetadata } from '../../../server/darkenlight_server/src/world/statics/staticObjects'
+import { ActiveStaticObjectIds } from '../../../server/darkenlight_server/src/world/statics/staticObjectsCb'
+import type { BuildingDocument } from '../../../server/darkenlight_server/src/db/documents/worldDoc'
 import { decodeCompiledMap, TileFlags } from '../../../server/darkenlight_server/src/runtime/compiledMap'
 import { muddyDirtLayout, terrainCoverLayout, TERRAIN_ATLAS_REGION_SIZE, visitTerrainAtlasPlacements } from '../src/babylon/world/terrainAtlasPlacement'
 import {
     createTerrainRenderBuffer, decodeTerrainRenderData, terrainRenderAssetName,
-    terrainRenderBaseBytes, terrainTransitionArea, TERRAIN_RENDER_BORDER, TERRAIN_RENDER_WORLD_BUDGET,
+    terrainRenderBaseBytes, terrainTransitionArea, TERRAIN_RENDER_WORLD_BUDGET,
     TERRAIN_TRANSITION_FALLBACK, TERRAIN_TRANSITION_RECORD_BYTES, TERRAIN_TRANSITION_SNOWMELT_FLAG, PAVING_RECORD_BYTES,
     TERRAIN_TRANSITION_SNOWMELT_FIELD_FLAG, TERRAIN_SNOWMELT_FIELD_BYTES,
     TERRAIN_SECONDARY_TRANSITION_BYTES, TERRAIN_SECONDARY_TRANSITION_FLAG,
@@ -16,9 +21,48 @@ import { findTerrainTransitions, hasTerrainTransition, SNOWMELT_DRY_DISTANCE, te
 import { visitPavingStones } from '../src/babylon/world/stonePathLayout'
 import type { PavingStone } from '../src/babylon/world/stonePathLayout'
 
-const size = TERRAIN_ATLAS_REGION_SIZE
+import { appendTerrainSlopeRecord, decodeTerrainSlopes, isSlopeOccupied, packTerrainSlopes, setSlopeOccupied } from '../src/babylon/world/terrainSlopeData'
+import { hasTerrainSlopeSteps, isTerrainSlopeBank, prepareTerrainSlopeField, terrainRampAt, TERRAIN_SLOPE_BORDER, TERRAIN_SLOPE_MAX_STEP } from '../src/babylon/world/terrainSlopeProfiles'
 
-export function compileTerrainRenderData(bytes: Uint8Array) {
+const size = TERRAIN_ATLAS_REGION_SIZE
+type TerrainWorld = {id: number, environment?: {type?: string}, staticObjects?: string[], trees?: string[],
+    buildings?: BuildingDocument[]}
+
+function terrainOccupancy(width: number, depth: number, world?: TerrainWorld) {
+    const occupied = new Uint8Array(Math.ceil(width * depth / 8))
+    const add = (x: number, z: number) => {
+        if (Number.isInteger(x) && Number.isInteger(z) && x >= 0 && z >= 0 && x < width && z < depth) {
+            setSlopeOccupied(occupied, x * depth + z)
+        }
+    }
+    const addStatic = (x: number, z: number, type: number, metadata?: StaticObjectMetadata) => {
+        if (!StaticObject.isSavedType(type)) return
+        // Campfires use the same footprint as the base object. They need no simulation during export.
+        const object = type === ActiveStaticObjectIds.FIREPLACE_SMALL || type === ActiveStaticObjectIds.FIREPLACE_LARGE
+            ? new StaticObject(x, z, type, false, metadata) : StaticObject.create(x, z, type, false, metadata)
+        for (let dx = 0; dx < object.getSizeX(); dx++) for (let dz = 0; dz < object.getSizeZ(); dz++) add(x + dx, z + dz)
+    }
+    for (const row of world?.staticObjects ?? []) {
+        const [x, z, type, ...rawMetadata] = row.split(';')
+        addStatic(Number(x), Number(z), Number(type), rawMetadata.length ? JSON.parse(rawMetadata.join(';')) : undefined)
+    }
+    for (const row of world?.trees ?? []) {
+        const [x, z] = row.split(';', 2)
+        add(Number(x), Number(z))
+    }
+    for (const document of world?.buildings ?? []) {
+        const building = Building.fromDocument(document)
+        const sx = building.getWidth(), sz = building.getDepth()
+        for (let dx = 0; dx < sx; dx++) for (let dz = 0; dz < sz; dz++) add(building.x + dx, building.z + dz)
+        for (const object of document.staticObjects ?? []) {
+            const position = building.localTileToWorld(object.x, object.z)
+            addStatic(position.x, position.z, object.type, object.metadata)
+        }
+    }
+    return occupied
+}
+
+export function compileTerrainRenderData(bytes: Uint8Array, world?: TerrainWorld) {
     const {width, depth, indices, palette} = decodeCompiledMap(bytes)
     const tiles = palette.map(tile => ({
         type: tile.flags & TileFlags.deep || tile.type === 51 ? 50 : tile.type,
@@ -34,6 +78,32 @@ export function compileTerrainRenderData(bytes: Uint8Array) {
     const tileAt = (x: number, z: number) => inMap(x, z) ? tiles[indices[x * depth + z]] : undefined
     const heightAt = (x: number, z: number) => inMap(x, z) ? heights[indices[x * depth + z]] : undefined
     const snowAt = (x: number, z: number) => inMap(x, z) && isSnowRoof(tiles[indices[x * depth + z]])
+    const makeWindow = (left: number, top: number, right: number, bottom: number) =>
+        Array.from({length: right - left}, (_, dx) =>
+            Array.from({length: bottom - top}, (_, dz) => tiles[indices[(left + dx) * depth + top + dz]]))
+    const occupied = terrainOccupancy(width, depth, world)
+    const columns = Math.ceil(depth / size)
+    const records = Array.from({length: Math.ceil(width / size) * columns}, () => [] as number[])
+    const chunk = size * 8
+    for (let x = 0; x < width; x += chunk) for (let z = 0; z < depth; z += chunk) {
+        const left = Math.max(0, x - TERRAIN_SLOPE_BORDER), top = Math.max(0, z - TERRAIN_SLOPE_BORDER)
+        const endX = Math.min(width, x + chunk), endZ = Math.min(depth, z + chunk)
+        const map = makeWindow(left, top, Math.min(width, endX + TERRAIN_SLOPE_BORDER), Math.min(depth, endZ + TERRAIN_SLOPE_BORDER))
+        if (!hasTerrainSlopeSteps(map)) continue
+        const field = prepareTerrainSlopeField(map, (tx, tz) => heightAt(left + tx, top + tz), {
+            wide: true,
+            protect: (tx, tz) => isTerrainSlopeBank(map, tx, tz),
+            occupied: (tx, tz) => isSlopeOccupied(occupied, (left + tx) * depth + top + tz),
+        }, left, top)
+        for (let tx = x; tx < endX; tx++) for (let tz = z; tz < endZ; tz++) {
+            const profile = field[tx - left][tz - top]
+            if (!profile) continue
+            const region = Math.floor(tx / size) * columns + Math.floor(tz / size)
+            appendTerrainSlopeRecord(records[region], tx % size * size + tz % size, heightAt(tx, tz)!, profile)
+        }
+    }
+    const slopeBytes = packTerrainSlopes(occupied, records)
+    const slopeData = decodeTerrainSlopes(slopeBytes, width, depth)
     const baseBytes = terrainRenderBaseBytes(width, depth)
     const pathRegions = new Map<number, {x: number, z: number}>()
     for (let x = 0; x < width; x++) for (let z = 0; z < depth; z++) {
@@ -46,10 +116,13 @@ export function compileTerrainRenderData(bytes: Uint8Array) {
     const paving: {key: number, stone: PavingStone}[] = []
     for (const {x, z} of pathRegions.values()) {
         const maxX = Math.min(x + size, width) - 1, maxZ = Math.min(z + size, depth) - 1
+        const left = Math.max(0, x - 2), top = Math.max(0, z - 2)
+        const right = Math.min(maxX + 3, width), bottom = Math.min(maxZ + 3, depth)
+        const slopes = slopeData.readField({left, top, right, bottom}, (tx, tz) => heightAt(left + tx, top + tz))
         visitPavingStones(tileAt, heightAt, stone => {
             const tx = Math.round((stone.left + stone.right) / 2), tz = Math.round((stone.front + stone.back) / 2)
             if (tx >= x && tx <= maxX && tz >= z && tz <= maxZ) paving.push({key: tx * depth + tz, stone})
-        }, {minX: x, minZ: z, maxX, maxZ})
+        }, {minX: x, minZ: z, maxX, maxZ}, (tx, tz, dx, dz) => terrainRampAt(slopes, tx - left, tz - top, dx, dz))
     }
     paving.sort((a, b) => a.key - b.key)
     const requiredBytes = bytes.byteLength + baseBytes + paving.length * PAVING_RECORD_BYTES
@@ -67,7 +140,7 @@ export function compileTerrainRenderData(bytes: Uint8Array) {
         }
     }
     const canBlend = (a: typeof tiles[number], b: typeof tiles[number]) => {
-        if (a.height !== b.height) return false
+        if (Math.abs(a.height - b.height) > TERRAIN_SLOPE_MAX_STEP) return false
         const first = terrainSurface(a), second = terrainSurface(b)
         return hasTerrainTransition(first, second) || hasTerrainTransition(second, first)
     }
@@ -92,8 +165,8 @@ export function compileTerrainRenderData(bytes: Uint8Array) {
                     type === 1 || type === 4 ? muddyDirtLayout : terrainCoverLayout, type === 3 || type === 104,
                     false, (_, dx, dz, _height, code) => { result.atlas[(x + dx) * depth + z + dz] = code })
             }
-            const left = Math.max(0, x - TERRAIN_RENDER_BORDER), top = Math.max(0, z - TERRAIN_RENDER_BORDER)
-            const right = Math.min(width, x + size + TERRAIN_RENDER_BORDER), bottom = Math.min(depth, z + size + TERRAIN_RENDER_BORDER)
+            const left = Math.max(0, x - TERRAIN_SLOPE_BORDER), top = Math.max(0, z - TERRAIN_SLOPE_BORDER)
+            const right = Math.min(width, x + size + TERRAIN_SLOPE_BORDER), bottom = Math.min(depth, z + size + TERRAIN_SLOPE_BORDER)
             const region = x / size * result.columns + z / size
             let hasContacts = false
             scan: for (let tx = left; tx < right; tx++) {
@@ -108,9 +181,9 @@ export function compileTerrainRenderData(bytes: Uint8Array) {
                 }
             }
             if (!hasContacts) continue
-            const window = Array.from({length: right - left}, (_, dx) =>
-                Array.from({length: bottom - top}, (_, dz) => tiles[indices[(left + dx) * depth + top + dz]]))
-            const field = findTerrainTransitions(window, hasTerrainTransition)
+            const window = makeWindow(left, top, right, bottom)
+            const slopes = slopeData.readField({left, top, right, bottom}, (tx, tz) => heightAt(left + tx, top + tz))
+            const field = findTerrainTransitions(window, hasTerrainTransition, true, terrainSurface, (tx, tz, dx, dz) => terrainRampAt(slopes, tx, tz, dx, dz))
             const area = terrainTransitionArea(width, depth, x, z)
             const stride = area.bottom - area.top
             const start = used
@@ -154,7 +227,7 @@ export function compileTerrainRenderData(bytes: Uint8Array) {
             }
         }
     }
-    const output = createTerrainRenderBuffer(width, depth, used, paving)
+    const output = createTerrainRenderBuffer(width, depth, used, paving, slopeBytes)
     const headerBytes = result.shapes.byteOffset
     new Uint8Array(output, headerBytes).set(new Uint8Array(buffer, headerBytes, baseBytes + used - headerBytes))
     return output
@@ -167,28 +240,27 @@ export function terrainRenderAssets(worldDir: string): Plugin {
         generateBundle() {
             const manifest = JSON.parse(readFileSync(resolve(worldDir, 'manifest.json'), 'utf8'))
             const {worlds} = JSON.parse(readFileSync(resolve(worldDir, 'world.json'), 'utf8')) as {
-                worlds: {id: number, environment?: {type?: string}}[]
+                worlds: TerrainWorld[]
             }
-            const indoorWorlds = new Set(worlds.filter(world => world.environment?.type === 'indoor').map(world => world.id))
-            const emitted = new Set<string>()
+            const byId = new Map(worlds.map(world => [world.id, world]))
             for (const [worldId, path] of Object.entries<string>(manifest.terrainMaps)) {
-                if (indoorWorlds.has(Number(worldId))) continue
+                const world = byId.get(Number(worldId))
+                if (world?.environment?.type === 'indoor') continue
                 const expected = manifest.files[path]
                 const bytes = readFileSync(resolve(worldDir, path))
                 if (createHash('sha256').update(bytes).digest('hex') !== expected) {
                     this.error(`World ${worldId} terrain checksum mismatch`)
                 }
-                const asset = terrainRenderAssetName(expected)
-                if (emitted.has(asset)) continue
+                const asset = terrainRenderAssetName(expected, Number(worldId), manifest.contentId)
                 let render: ArrayBuffer
                 try {
-                    render = compileTerrainRenderData(bytes)
+                    render = compileTerrainRenderData(bytes, world)
                 } catch (error) {
                     this.error(`World ${worldId}: ${String(error)}`)
                 }
-                emitted.add(asset)
-                this.emitFile({type: 'asset', fileName: `world/${asset}`, source: new Uint8Array(render)})
-                this.info(`World ${worldId} terrain and render data: ${bytes.byteLength + render.byteLength} B`)
+                const source = gzipSync(new Uint8Array(render), {level: 9})
+                this.emitFile({type: 'asset', fileName: `world/${asset}`, source})
+                this.info(`World ${worldId} terrain and render data: ${bytes.byteLength + source.byteLength} B (render asset ${source.byteLength} B)`)
             }
         },
     }

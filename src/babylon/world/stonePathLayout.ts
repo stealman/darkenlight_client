@@ -1,3 +1,5 @@
+import type { TerrainRampLookup } from './terrainSlopeProfiles'
+
 export type StonePathBounds = {minX: number, maxX: number, minZ: number, maxZ: number}
 type Rectangle = {left: number, right: number, front: number, back: number}
 type Surface = {height: number, beige: boolean}
@@ -125,14 +127,21 @@ export function visitBuildingFloorStones(room: Rectangle, porch: Pick<Rectangle,
 
 export function visitPavingStones(tileAt: (x: number, z: number) => PathTile | undefined,
     heightAt: (x: number, z: number) => number | undefined, visit: (stone: PavingStone) => void,
-    bounds: StonePathBounds) {
-    const surfaceAt = (x: number, z: number): Surface | undefined => {
+    bounds: StonePathBounds, rampAt?: TerrainRampLookup) {
+    type TileSurface = Surface & {x: number, z: number}
+    const surfaceAt = (x: number, z: number): TileSurface | undefined => {
         const tile = tileAt(x, z)
         if (!tile || tile.type <= 0 || tile.type >= 50 || (!tile.stonePath && !tile.beigeStonePath)) return
         const height = heightAt(x, z)
-        if (height !== undefined) return {height, beige: tile.beigeStonePath}
+        if (height !== undefined) return {height, beige: tile.beigeStonePath, x, z}
     }
-    const matches = (a?: Surface, b?: Surface) => !!a && !!b && a.height === b.height && a.beige === b.beige
+    const matches = (a?: TileSurface, b?: TileSurface, sameMaterial = true) => {
+        if (!a || !b || (sameMaterial && a.beige !== b.beige)) return false
+        if (a.height === b.height) return true
+        if (Math.abs(a.height - b.height) !== 1) return false
+        const dx = b.x - a.x, dz = b.z - a.z
+        return Math.abs(dx) + Math.abs(dz) === 1 && !!rampAt?.(a.x, a.z, dx, dz)
+    }
     const left = bounds.minX - 0.5, right = bounds.maxX + 0.5
     const front = bounds.minZ - 0.5, back = bounds.maxZ + 0.5
     // Clip after placing the world-space pattern so tile borders and viewport changes
@@ -142,7 +151,7 @@ export function visitPavingStones(tileAt: (x: number, z: number) => PathTile | u
         const tx = Math.floor(x0 + 0.5), tz = Math.floor(z0 + 0.5)
         const middleX = Math.min(x1, tx + 0.5)
         const middleZ = Math.min(z1, tz + 0.5)
-        const emit = (x0: number, x1: number, z0: number, z1: number, surface: Surface | undefined) => {
+        const emit = (x0: number, x1: number, z0: number, z1: number, surface: TileSurface | undefined) => {
             if (!surface || x1 - x0 < MIN_PAVING_SIZE || z1 - z0 < MIN_PAVING_SIZE
                 || x1 <= left || x0 >= right || z1 <= front || z0 >= back) return
             const x = (x0 + x1) / 2, z = (z0 + z1) / 2
@@ -159,7 +168,7 @@ export function visitPavingStones(tileAt: (x: number, z: number) => PathTile | u
             // Recess individual exposed faces so the paving breaks up along the
             // verge while joints between stones stay tight.
             const exposed = (x: number, z: number) =>
-                surfaceAt(Math.floor(x + 0.5), Math.floor(z + 0.5))?.height !== surface.height
+                !matches(surface, surfaceAt(Math.floor(x + 0.5), Math.floor(z + 0.5)), false)
             // A discarded sliver should leave the next stone's edge exposed.
             const probe = MIN_VERGE_SIZE + 2 * baseGap
             const openLeft = exposed(x0 - probe, z), openRight = exposed(x1 + probe, z)
@@ -186,7 +195,7 @@ export function visitPavingStones(tileAt: (x: number, z: number) => PathTile | u
             const variant = Math.floor(random(stoneX, stoneZ, 47) * 8)
             const heightVariation = 0.031 * (0.5 + (seed - 0.5) * 1.5)
             const rise = (0.018 + edge * 0.020 + heightVariation) * (2 / 3)
-            visit({...footprint, ...surface, seed, edge, rise, variant})
+            visit({...footprint, height: heightAt(tileX, tileZ) ?? surface.height, beige: surface.beige, seed, edge, rise, variant})
         }
 
         // A candidate overlaps at most four tiles. Merge matching pieces before
@@ -200,7 +209,7 @@ export function visitPavingStones(tileAt: (x: number, z: number) => PathTile | u
                 if (!surface) continue
                 const width = matches(surface, tileRows[dz][dx + 1]) ? 2 : 1
                 const next = tileRows[dz + 1]
-                const depth = next && matches(surface, next[dx]) && matches(surface, next[dx + width - 1]) ? 2 : 1
+                const depth = next && matches(surface, next[dx]) && matches(tileRows[dz][dx + width - 1], next[dx + width - 1]) ? 2 : 1
                 emit(xCuts[dx], xCuts[dx + width], zCuts[dz], zCuts[dz + depth], surface)
                 for (let i = dx; i < dx + width; i++) {
                     tileRows[dz][i] = undefined

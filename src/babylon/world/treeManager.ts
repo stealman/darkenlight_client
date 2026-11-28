@@ -256,7 +256,8 @@ export const TreeManager = {
         renderer?.setYOffset(id, offset)
     },
 
-    renderTrees(outdoor: boolean, shrubs: readonly Shrub[] = []) {
+    renderTrees(outdoor: boolean, shrubs: readonly Shrub[] = [],
+        sampleSurface?: (x: number, z: number) => number | undefined) {
         this.visibleTrees.length = 0
         snowFootprints.length = 0
         this.snowRegion = undefined
@@ -315,9 +316,11 @@ export const TreeManager = {
             const snowAtBase = showsSnowFootprint && groundType > 0 && WorldRenderer.getSnowSurfaceHeight(x, z) !== undefined
             if (showsSnowFootprint && groundType) {
                 snowFootprint.height = tile.height
-                if (hasSnowNearTree(map, snowFootprint, snowAtBase)) snowFootprints.push(snowFootprint)
+                if (hasSnowNearTree(map, snowFootprint, snowAtBase, WorldRenderer.snowCoverMask, !!sampleSurface)) snowFootprints.push(snowFootprint)
             }
-            if (cameraCandidate || castsShadow) placement.position.y = (outdoor ? outdoorSurfaceHeight(tile) : tile.totalHeight) ?? tile.height
+            if (cameraCandidate || castsShadow) {
+                placement.position.y = (outdoor ? sampleSurface?.(x, z) ?? outdoorSurfaceHeight(tile) : tile.totalHeight) ?? tile.height
+            }
             if (cameraCandidate) {
                 const visibility = tree.cameraVisibility ??= {revision: 0, height: 0, detail, visible: true}
                 if (cullByCamera && (visibility.revision !== treeCameraRevision

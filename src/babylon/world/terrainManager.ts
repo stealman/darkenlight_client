@@ -119,6 +119,7 @@ export const TerrainManager = {
         } else {
             this.outdoorTerrain?.setEnabled(false)
         }
+        StaticsManager.resolveStackedStaticPositions(outdoor ? this.outdoorTerrain : null)
         this.renderTerrainArea(map, world.planeBlockMap, snowCoverMask, center, outdoor, world.renderRevision)
         if (this.seaWaterLevel !== null) {
             this.seaWater?.render(map, this.seaWaterLevel, world.renderRevision, {

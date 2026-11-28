@@ -26,6 +26,14 @@ test('procedural trees reuse a deterministic pool within each mesh budget', asyn
         map[3][3] = {...dry, snowed: true}
         assert.equal(hasSnowNearTree(map, wideShrub, false), true)
         assert.equal(hasSnowNearTree(map, wideShrub, false, new Set([3 * map.length + 3])), false)
+        map[3][3] = {...dry, height: 1, snowed: true}
+        assert.equal(hasSnowNearTree(map, wideShrub, false), false)
+        assert.equal(hasSnowNearTree(map, wideShrub, false, undefined, true), true)
+        const {createOutdoorRampLookup} = await server.ssrLoadModule('/src/babylon/world/terrainSlopeProfiles.ts')
+        map[4][3] = {...dry, height: 4, snowed: true}
+        const rampAt = createOutdoorRampLookup(map)
+        assert.equal(rampAt(2, 3, 1, 0), true)
+        assert.equal(rampAt(3, 3, 1, 0), false)
         const previousRegion = {left: 16.5, top: 22.5, width: 12, depth: 10}
         for (const dx of [-12, -4, 0, 4, 12]) for (const dz of [-10, -3, 0, 3, 10]) {
             const next = {...previousRegion, left: previousRegion.left + dx, top: previousRegion.top + dz}

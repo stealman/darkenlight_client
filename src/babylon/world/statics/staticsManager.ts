@@ -63,6 +63,11 @@ import { taperedBlockBatches } from '../taperedBlockBatch'
 import { masonryBatches } from '@/babylon/world/masonryBatch'
 import { StaticSunShadowBoxes } from '../sunShadowProxyBatch'
 
+type StaticTerrainSurface = {
+    surfaceRevision: number
+    sampleSurface(x: number, z: number): number | undefined
+}
+
 export const StaticsManager = {
     allStatics : [] as StaticObject[],
     staticsByType: new Map<number, Set<StaticObject>>(),
@@ -73,7 +78,8 @@ export const StaticsManager = {
     shrubSnowRevision: 0,
     staticsByTile: new Map<string, Set<StaticObject>>(),
     dirtyStaticTiles: new Set<string>(),
-    staticPositions: null as {map: MapBlock[][], terrainRevision: number, floorRevision: number} | null,
+    staticPositions: null as {map: MapBlock[][], terrainRevision: number, floorRevision: number,
+        surface: StaticTerrainSurface | null, surfaceRevision?: number} | null,
     cornerConnectionsDirty: true,
     dungeonEntrances: new Set<StaticObject>(),
     walkableObjectsByTile: new Map<string, StaticObject>(),
@@ -121,7 +127,7 @@ export const StaticsManager = {
     addObject(obj: { tp: number, x: number, z: number, meta?: WallTorchMetadata | TorchStandMetadata | LanternStandMetadata | FireplaceMetadata | CemeteryEmberBowlMetadata | StoneEntranceMetadata | PalisadeMetadata | WalkableBlockMetadata | CampObjectMetadata | CampFenceMetadata | CemeteryObjectMetadata | StoneWallMetadata, tmp?: boolean }, resolveStacking = true) {
         // Record the ground revision before placing the first object.
         if (this.allStatics.length === 0) this.resolveStackedStaticPositions()
-        const y = this.getBaseHeight(obj.x, obj.z, obj.tp)
+        const y = this.getBaseHeight(obj.x, obj.z, obj.tp, this.staticPositions?.surface)
         const pos = new Vector3(obj.x, y, obj.z)
         const variation = createStaticVariation(MyPlayer.worldId, pos, obj.tp)
         const rotation = Math.floor(variation.unit(0) * 4) * Math.PI / 2
@@ -295,31 +301,35 @@ export const StaticsManager = {
         }
     },
 
-    getBaseHeight(x: number, z: number, type: number) {
+    getBaseHeight(x: number, z: number, type: number, surface?: StaticTerrainSurface | null) {
         const tileX = Math.floor(x)
         const tileZ = Math.floor(z)
         const block = WorldDataManager.getBlockMap()[tileX][tileZ]
-        return block.totalHeight + BuildingManager.getFloorHeightAtTile(tileX, tileZ)
-            - (type === 281 && block.snowed ? 0.1 : 0)
+        const floor = BuildingManager.getFloorHeightAtTile(tileX, tileZ)
+        const ground = floor ? undefined : surface?.sampleSurface(x, z)
+        return (ground ?? block.totalHeight) + floor - (type === 281 && block.snowed ? 0.1 : 0)
     },
 
-    resolveStackedStaticPositions() {
+    resolveStackedStaticPositions(surface?: StaticTerrainSurface | null) {
         const world = WorldDataManager.worldDataMap.get(MyPlayer.worldId)
         const floorRevision = BuildingManager.floorTilesRevision
         const previous = this.staticPositions
+        if (surface === undefined) surface = previous?.surface ?? null
         const groundChanged = !!world && (previous?.map !== world.blockMap || previous.terrainRevision !== world.renderRevision
-            || previous.floorRevision !== floorRevision)
+            || previous.floorRevision !== floorRevision || previous.surface !== surface
+            || previous.surfaceRevision !== surface?.surfaceRevision)
         if (groundChanged) {
             for (const [tile, stack] of this.staticsByTile) {
                 for (const obj of stack) {
-                    const y = this.getBaseHeight(obj.position.x, obj.position.z, obj.type)
+                    const y = this.getBaseHeight(obj.position.x, obj.position.z, obj.type, surface)
                     if (obj.position.y !== y) {
                         obj.position.y = y
                         this.dirtyStaticTiles.add(tile)
                     }
                 }
             }
-            this.staticPositions = {map: world.blockMap, terrainRevision: world.renderRevision, floorRevision}
+            this.staticPositions = {map: world.blockMap, terrainRevision: world.renderRevision, floorRevision,
+                surface, surfaceRevision: surface?.surfaceRevision}
         }
 
         for (const tile of this.dirtyStaticTiles) {
@@ -608,7 +618,9 @@ export const StaticsManager = {
             const size = object.getContactShadowSize?.()
             if (!size && !object.appendContactShadowFootprints) continue
             const tile = map[object.position.x]?.[object.position.z]
-            if (!tile || Math.abs(y - tile.totalHeight) > 0.15) continue
+            if (!tile) continue
+            const ground = this.staticPositions?.surface?.sampleSurface(object.position.x, object.position.z) ?? tile.totalHeight
+            if (Math.abs(y - ground) > 0.15) continue
             if (size) footprints.push({
                 minX: x - size.width / 2, maxX: x + size.width / 2,
                 minZ: z - size.depth / 2, maxZ: z + size.depth / 2,

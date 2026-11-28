@@ -23,7 +23,11 @@ export const COAL_DEPOSIT = -1
 type TerrainSurfaceDetails = {top?: number, foot?: number, wetTile?: readonly [x: number, z: number, corners: number], depositKind?: number}
 export type TerrainInstanceAttribute = {kind: string, stride: number, values: number[]}
 export type SubmitTerrainBatch = (mesh: Mesh, batch: TerrainPreviewBatch, attributes: TerrainInstanceAttribute[]) => void
+export const TERRAIN_SLOPE_NORMALS = 'terrainSlopeNormals'
 export const PAVING_SNOW_FLAG_SHIFT = 64
+// Two more roof flags follow the nine paving bits in terrainSurface.w.
+export const TERRAIN_SLOPE_SNOW_FLAG = PAVING_SNOW_FLAG_SHIFT * 512
+export const TERRAIN_FULL_SLOPE_SNOW_FLAG = TERRAIN_SLOPE_SNOW_FLAG * 2
 export const PAVING_SNOW_ATTRIBUTE = 'terrainPavingSnow'
 
 export class TerrainPreviewBatch {
@@ -42,6 +46,18 @@ export class TerrainPreviewBatch {
     forEachInstance(visit: (tile: number, matrix: Matrix, uv: Vector2, index: number, span: number) => void) {
         for (let i = 0; i < this.matrices.length; i++) {
             visit(this.tiles[i], this.matrices[i], this.origins[i], i, this.spans[i] ?? 1)
+        }
+    }
+
+    appendSlopeNormals(index: number, values: number[]) {
+        const normals = this.smoothTriangles[index]?.vertexNormals
+        if (!normals) {
+            values.push(0, 0, 0)
+            return
+        }
+        for (const {x, z} of normals) {
+            const a = Math.round((x + 1) * 1023.5), b = Math.round((z + 1) * 1023.5)
+            values.push(1 + a + b * 2048)
         }
     }
 
@@ -213,6 +229,24 @@ export function configureTerrainPreviewBatch(mesh: Mesh, material: PBRCustomMate
         }
     `)
     if (useDefaultAtlasUv) material.Vertex_Before_PositionUpdated('uvUpdated = terrainAtlasUV(positionUpdated);')
+}
+
+export function configureTerrainSlopeNormals(material: PBRCustomMaterial) {
+    material.AddAttribute(TERRAIN_SLOPE_NORMALS)
+    material.Vertex_Definitions(`${material.CustomParts.Vertex_Definitions ?? ''}
+        attribute vec3 terrainSlopeNormals;
+    `)
+    material.Vertex_After_WorldPosComputed(`${material.CustomParts.Vertex_After_WorldPosComputed ?? ''}
+        #if defined(THIN_INSTANCES) && defined(NORMAL)
+        if (terrainSlopeNormals.x > 0.0) {
+            float packedNormal = (positionUpdated.x < 0.0 ? terrainSlopeNormals.x
+                : positionUpdated.z < 0.0 ? terrainSlopeNormals.y : terrainSlopeNormals.z) - 1.0;
+            vec2 slopeXZ = vec2(mod(packedNormal, 2048.0), floor(packedNormal / 2048.0)) / 1023.5 - 1.0;
+            float slopeY = sqrt(max(0.0, 1.0 - dot(slopeXZ, slopeXZ)));
+            vNormalW = normalize(mat3(world) * vec3(slopeXZ.x, slopeY, slopeXZ.y));
+        }
+        #endif
+    `)
 }
 
 export function configureTerrainEdgeLighting(material: PBRCustomMaterial, coverage?: string, topOnly = false) {
@@ -518,7 +552,7 @@ export function configureSnowGlints(material: PBRCustomMaterial, transition: 'st
             varying vec3 vPavingSnow;
         `)
         material.Vertex_After_WorldPosComputed(`${material.CustomParts.Vertex_After_WorldPosComputed ?? ''}
-            ${transition ? `vPavingSnow = vec3(vTerrainTile.xy, floor(terrainSurface.w / ${PAVING_SNOW_FLAG_SHIFT}.0));` : `
+            ${transition ? `vPavingSnow = vec3(vTerrainTile.xy, floor(mod(terrainSurface.w, ${TERRAIN_SLOPE_SNOW_FLAG}.0) / ${PAVING_SNOW_FLAG_SHIFT}.0));` : `
             vec2 pavingCenter = (world * vec4(terrainPavingSnow.x, 0.0, terrainPavingSnow.y, 1.0)).xz;
             vPavingSnow = vec3(worldPos.xz - pavingCenter + 0.5, terrainPavingSnow.z);`}
         `)

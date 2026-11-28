@@ -182,3 +182,61 @@ test('direct client terrain matches protocol decoding for all terrain variants',
         assert.equal(direct.blockMap[1][1], untouched)
     }
 })
+test('release slope profiles match at export and render-region seams and preserve occupied foothills', () => {
+    const {compileTerrainRenderData} = require('../build/terrainRenderAssets.ts')
+    const {decodeTerrainRenderData, visitBakedTerrainTransitions, visitBakedPaving} = require('../src/babylon/world/terrainRenderData.ts')
+    const {prepareTerrainSlopeField} = require('../src/babylon/world/terrainSlopeProfiles.ts')
+    const {isSlopeOccupied} = require('../src/babylon/world/terrainSlopeData.ts')
+    const width = 110, depth = 18
+    const palette = [1, 2].map((type, i) => ({
+        height: 4 + i, type, flags: codec.TileFlags.stone, ore: 0, originalHeight: 4 + i, originalType: type,
+    }))
+    const map = Array.from({length: width}, (_, x) => Array(depth).fill(palette[Number(x >= 96)]))
+    const height = (x, z) => map[x]?.[z]?.height
+    const occupied = (x, z) => (x === 93 || x === 94) && (z === 7 || z === 8)
+    const bytes = codec.encodeCompiledMap({width, depth, palette,
+        indices: Uint32Array.from({length: width * depth}, (_, i) => Number(Math.floor(i / depth) >= 96))})
+    const data = decodeTerrainRenderData(compileTerrainRenderData(bytes, {id: 1, staticObjects: ['93;7;104']}), width, depth)
+    const baked = data.slopes
+    assert.equal(isSlopeOccupied(baked.occupied, 94 * depth + 8), true)
+    const read = left => baked.readField({left, top: 0, right: left + 20, bottom: depth}, (x, z) => height(x + left, z))
+    const west = read(82), east = read(90)
+    assert.deepEqual(west[95 - 82][8], east[95 - 90][8])
+    assert.equal(west[94 - 82][8], undefined)
+    assert.equal(west[95 - 82][8].widths[2], 1)
+    const live = prepareTerrainSlopeField(map, height, {wide: true, protect: () => false, occupied}, 0, 0)
+    for (const x of [94, 95, 96, 97]) for (const z of [6, 8, 10]) {
+        const profile = east[x - 90][z], expected = live[x][z]
+        assert.equal(profile?.ramps, expected?.ramps)
+        profile?.corners.forEach((corner, i) => assert.ok(Math.abs(corner - expected.corners[i]) <= 1 / 512))
+    }
+    const contacts = []
+    visitBakedTerrainTransitions(data, 96, 0, (x, z) => contacts.push([x, z]))
+    assert.ok(contacts.some(([x, z]) => x === 95 && z === 8))
+    assert.ok(contacts.some(([x, z]) => x === 96 && z === 8))
+    const stones = []
+    visitBakedPaving(data, {minX: 95, minZ: 4, maxX: 96, maxZ: 12}, stone => stones.push(stone))
+    assert.ok(stones.some(stone => stone.left < 95.5 && stone.right > 95.5), 'stones span the seam on a connected slope')
+})
+test('release bakes a steep two-level edge on a map with no one-level steps', () => {
+    const {compileTerrainRenderData} = require('../build/terrainRenderAssets.ts')
+    const {decodeTerrainRenderData, visitBakedTerrainTransitions} = require('../src/babylon/world/terrainRenderData.ts')
+    const {terrainRampAt} = require('../src/babylon/world/terrainSlopeProfiles.ts')
+    const width = 24, depth = 14
+    const palette = [3, 5].map((height, i) => ({
+        height, type: 1 + i, flags: 0, ore: 0, originalHeight: height, originalType: 1 + i,
+    }))
+    const height = x => x < 12 ? 3 : 5
+    const source = codec.encodeCompiledMap({width, depth, palette,
+        indices: Uint32Array.from({length: width * depth}, (_, i) => Number(Math.floor(i / depth) >= 12))})
+    const data = decodeTerrainRenderData(compileTerrainRenderData(source), width, depth)
+    const slopes = data.slopes.readField({left: 0, top: 0, right: width, bottom: depth}, height)
+    assert.equal(terrainRampAt(slopes, 11, 7, 1, 0), true)
+    assert.equal(terrainRampAt(slopes, 12, 7, -1, 0), true)
+    assert.equal(slopes[11][7].corners[1], slopes[12][7].corners[0])
+    assert.equal(slopes[11][7].corners[3], slopes[12][7].corners[2])
+    const contacts = []
+    visitBakedTerrainTransitions(data, 12, 0, (x, z) => contacts.push([x, z]))
+    assert.ok(contacts.some(([x, z]) => x === 11 && z === 7))
+    assert.ok(contacts.some(([x, z]) => x === 12 && z === 7))
+})

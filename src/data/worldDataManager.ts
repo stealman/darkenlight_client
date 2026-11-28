@@ -139,9 +139,27 @@ export class WorldData {
     planeBlockMap: (MapBlock | false)[][] = []
     loadedChunkCoords: Vector3[] = []
     renderRevision = 0
+    terrainSceneryRevision = 0
+    terrainSceneryTiles?: Set<number>
+    private terrainSceneryChunks = new Set<number>()
+    private terrainSceneryChunkSize = 0
     noGrassTiles = new Set<number>()
     forcedGrassTiles = new Map<number, number>()
     readonly originalBlocks?: WeakSet<MapBlock>
+
+    updateTerrainSceneryChunk({x, z, size}: {x: number, z: number, size: number}, loaded: boolean) {
+        const key = x * this.worldSize + z
+        this.terrainSceneryChunkSize = size
+        if (loaded ? !this.terrainSceneryChunks.has(key) : this.terrainSceneryChunks.delete(key)) {
+            if (loaded) this.terrainSceneryChunks.add(key)
+            this.terrainSceneryRevision++
+        }
+    }
+
+    hasTerrainSceneryAt(x: number, z: number) {
+        const size = this.terrainSceneryChunkSize
+        return size > 0 && this.terrainSceneryChunks.has((x - x % size) * this.worldSize + z - z % size)
+    }
 
     constructor(size: number, compiled?: CompiledMap) {
         this.worldSize = size

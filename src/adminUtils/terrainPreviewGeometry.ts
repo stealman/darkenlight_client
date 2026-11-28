@@ -11,6 +11,8 @@ import { isSnowRoof, outdoorSurfaceHeight, terrainRoofCornerSteps, terrainRoofSh
     TERRAIN_STEP_HEIGHT as MIN_TERRACE_STEP } from '@/babylon/world/terrainRoofShape'
 import type { TerrainRenderData } from '@/babylon/world/terrainRenderData'
 import { createWaterBedSlope } from '@/babylon/world/terrainWaterBed'
+import { createTerrainCliffPanel } from '@/babylon/world/terrainCliffPanel'
+import { TERRAIN_SLOPE_MAX_STEP } from '@/babylon/world/terrainSlopeProfiles'
 import { getTerrainHeightOffset, WATER_BLOCK_TYPE } from '@/babylon/world/terrainManager'
 import type { MapBlock } from '@/data/worldDataManager'
 import { createDirtAtlas, getRockDeposit, muddyDirtPatterns, terrainCoverPatterns, TERRAIN_ATLAS_TILES } from './terrainAtlasPreview'
@@ -141,6 +143,8 @@ export function createTerrainPreviewGeometry(atlasTypes: readonly number[]) {
         const wetCorners = new Map<number, number>()
         const rockDeposits = new Map<number, number>()
         const cornerFloors = new Map<number, TerrainPreviewTriangle[]>()
+        // The outdoor slope mesh and every neighboring face use the same tile corners.
+        const bevelTerrain = previewWater && !slopes
         const heights = map.map(row => row.map(block => !previewWater ? outdoorSurfaceHeight(block)
             : localBoundaries && block.type > 0 && block.type !== WATER_BLOCK_TYPE ? block.height
                 : getTerrainPreviewHeight(block)))
@@ -186,7 +190,7 @@ export function createTerrainPreviewGeometry(atlasTypes: readonly number[]) {
                 atlas.set(key, top)
                 if (includeTile && !includeTile(x, z)) {
                     // A clipped corner on a neighboring cliff can expose part of this chunk's floor.
-                    if (WALL_DIRECTIONS.some(([dx, dz]) => includeTile(x + dx, z + dz))) {
+                    if (bevelTerrain && WALL_DIRECTIONS.some(([dx, dz]) => includeTile(x + dx, z + dz))) {
                         const bottom = Math.min(...WALL_DIRECTIONS.map(([dx, dz]) => heights[x + dx]?.[z + dz] ?? -1))
                         for (let level = block.height; level > bottom + 1e-6; level--) {
                             const vertical = terrainVerticalBevelMask(map, x, z, level)
@@ -199,20 +203,24 @@ export function createTerrainPreviewGeometry(atlasTypes: readonly number[]) {
                 const adjacent = WALL_DIRECTIONS.map(([dx, dz]) => heights[x + dx]?.[z + dz])
                 const lower = adjacent.map(height => height ?? -1)
                 const shape = shapes(x, z)
-                const steps = terrainRoofCornerSteps(shape)
-                const bevel = slopes ? 0 : shape & 255
+                const bevel = bevelTerrain ? shape & 255 : 0
                 const wetMask = shape >> 12
                 const bottom = Math.min(...lower)
                 const slopeRoof = slopes?.roof(x, z)
                 const tileRoof: TerrainPreviewTriangle[] = slopeRoof ?? []
-                const rampWalls = slopes && WALL_DIRECTIONS.map(([dx, dz]) => slopes.wall(x, z, dx, dz))
+                const cliffs = !bevelTerrain && top - bottom > TERRAIN_SLOPE_MAX_STEP && WALL_DIRECTIONS.map(([dx, dz]) => {
+                    const neighbor = map[x + dx]?.[z + dz]
+                    return !!neighbor && neighbor.type > 0 && neighbor.type < WATER_BLOCK_TYPE
+                        && block.height - neighbor.height > TERRAIN_SLOPE_MAX_STEP
+                })
+                const rampWalls = slopes && WALL_DIRECTIONS.map(([dx, dz], side) => slopes.wall(x, z, dx, dz, !!cliffs && cliffs[side]))
                 baseWallBatch.tile = key
 
                 for (let level = block.height, layer = 0; layer === 0 || level > bottom + 1e-6; level--, layer++) {
                     const upper = layer === 0 ? top : level
                     const heightOffset = upper - level
                     const base = level - 1
-                    const vertical = slopes ? 0 : terrainVerticalBevelMask(map, x, z, level)
+                    const vertical = bevelTerrain ? terrainVerticalBevelMask(map, x, z, level) : 0
                     const mask = (layer === 0 ? bevel : 0) | vertical
                     if (vertical) addCornerFloors(cornerFloors, heights, shapes, x, z, level, vertical)
                     const dirtEdgesAt = (side: number) => {
@@ -231,7 +239,7 @@ export function createTerrainPreviewGeometry(atlasTypes: readonly number[]) {
                     const wallBatch = (side: number, triangles: number) => {
                         const foot = adjacent[side]
                         if (!takeWall || foot === undefined || top - foot <= MIN_TERRACE_STEP) return baseWallBatch
-                        const topY = layer === 0 ? top - (flatSnowRoof ? 0 : TERRAIN_BEVEL_DROP) : undefined
+                        const topY = layer === 0 ? top - (bevelTerrain && !flatSnowRoof ? TERRAIN_BEVEL_DROP : 0) : undefined
                         const bottomY = foot >= base - 1e-6 ? foot : undefined
                         const [dx, dz] = WALL_DIRECTIONS[side]
                         const batch = takeWall({x, z, lowerX: x + dx, lowerZ: z + dz, topY, bottomY}, triangles) ?? baseWallBatch
@@ -247,8 +255,9 @@ export function createTerrainPreviewGeometry(atlasTypes: readonly number[]) {
                                     const uv = wallUv(x + originX, z + originZ, side, 0, isRock)
                                     const [dx, dz] = WALL_DIRECTIONS[side]
                                     const foot = adjacent[side]!
+                                    const vScale = cliffs && cliffs[side] ? 1 / Math.max(1, top - foot) : 1
                                     const project = (p: Vector3) => new Vector2(-dz * (p.x - x) + dx * (p.z - z) + 0.5,
-                                        Math.max(0, Math.min(1, p.y - foot)))
+                                        Math.max(0, Math.min(1, (p.y - foot) * vScale)))
                                     const dirtEdges = dirtEdgesAt(side)
                                     for (const face of rampWall) {
                                         const [a, b, c] = face.points
@@ -262,16 +271,33 @@ export function createTerrainPreviewGeometry(atlasTypes: readonly number[]) {
                             const [dx, dz] = WALL_DIRECTIONS[side]
                             const overlap = adjacent[side] !== undefined && lower[side] >= base - 1e-6 ? WALL_UNDERLAP : 0
                             const wallHeight = height + overlap
+                            const uv = wallUv(x + originX, z + originZ, side, layer, isRock)
+                            const dirtEdges = dirtEdgesAt(side)
+                            if (cliffs && cliffs[side]) {
+                                const cx = x + dx * 0.5, cz = z + dz * 0.5, bottomY = upper - wallHeight
+                                const faces = createTerrainCliffPanel([
+                                    new Vector3(cx + dz * 0.5, bottomY, cz - dx * 0.5),
+                                    new Vector3(cx - dz * 0.5, bottomY, cz + dx * 0.5),
+                                    new Vector3(cx - dz * 0.5, upper, cz + dx * 0.5),
+                                    new Vector3(cx + dz * 0.5, upper, cz - dx * 0.5),
+                                ], dx, dz, x + originX, z + originZ, level)
+                                const batch = wallBatch(side, faces.length)
+                                const project = (p: Vector3) => new Vector2(-dz * (p.x - cx) + dx * (p.z - cz) + 0.5,
+                                    1 + (p.y - upper) / height)
+                                for (const face of faces) {
+                                    const [a, b, c] = face.points
+                                    batch.addTriangle(face, uv, [project(a), project(b), project(c)], dirtEdges)
+                                }
+                                continue
+                            }
                             const matrix = Matrix.Scaling(1, 1, wallHeight).multiply(WALL_ROTATIONS[side])
                             matrix.setTranslationFromFloats(x + dx * 0.5, upper - wallHeight / 2, z + dz * 0.5)
-                            wallBatch(side, 2).addPlane(matrix, wallUv(x + originX, z + originZ, side, layer, isRock), {
-                                bottomV: -overlap / height, dirtEdges: dirtEdgesAt(side),
-                            })
+                            wallBatch(side, 2).addPlane(matrix, uv, {bottomV: -overlap / height, dirtEdges})
                         }
                         continue
                     }
 
-                    for (const face of getTemplate(mask, heightOffset, layer === 0 ? steps : undefined)) {
+                    for (const face of getTemplate(mask, heightOffset, layer === 0 ? terrainRoofCornerSteps(shape) : undefined)) {
                         const {normal} = face
                         const isRoof = normal.y > 1e-6
                         if (isRoof && layer !== 0) continue

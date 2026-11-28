@@ -448,6 +448,20 @@ test('static stacking is reused until terrain, floors, or scenery change', () =>
     manager.resolveStackedStaticPositions()
     assert.equal(lamp.renderPosition.y, 4.5)
     assert.equal(reads, beforeRemoval + 1)
+
+    floors.height = 0
+    floors.floorTilesRevision++
+    const surface = {surfaceRevision: 1, sampleSurface(x, z) {return z === 0 ? 4.6 : undefined}}
+    manager.resolveStackedStaticPositions(surface)
+    assert.equal(lamp.position.y, 4.6)
+    assert.equal(lamp.renderPosition.y, 4.6)
+    const onSlopeReads = reads
+    manager.resolveStackedStaticPositions(surface)
+    assert.equal(reads, onSlopeReads)
+    surface.sampleSurface = () => undefined
+    surface.surfaceRevision++
+    manager.resolveStackedStaticPositions(surface)
+    assert.equal(lamp.renderPosition.y, 4)
 })
 
 test('unchanged static lights do not reschedule assignment or invalidate a shadow map', async () => {

@@ -61,6 +61,7 @@ export interface DayNightCycleSync {
 }
 
 export interface WorldMapDataMessage {
+    terrainSceneryTiles?: number[]
     areas?: import('../data/worldAreas').WorldArea[]
     areasRevision?: number
     noGrassTiles?: number[]

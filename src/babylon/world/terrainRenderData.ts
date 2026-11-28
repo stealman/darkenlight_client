@@ -3,12 +3,13 @@ import { SNOWMELT_DRY_DISTANCE } from './terrainTransitionField'
 import type { TerrainBoundaryField } from './terrainTransitionField'
 import type { PavingStone, StonePathBounds } from './stonePathLayout'
 
-const MAGIC = 0x33524c44 // DLR3
-const HEADER_BYTES = 16
+import { decodeTerrainSlopes } from './terrainSlopeData'
+
+const MAGIC = 0x34524c44 // DLR4
+const HEADER_BYTES = 20
 export const PAVING_RECORD_BYTES = 37
 const PAVING_FIELDS = ['left', 'right', 'front', 'back', 'height', 'rise', 'seed', 'edge'] as const
 export const TERRAIN_RENDER_WORLD_BUDGET = 10_000_000
-export const TERRAIN_RENDER_BORDER = 5
 export const TERRAIN_TRANSITION_RECORD_BYTES = 19
 export const TERRAIN_TRANSITION_SNOWMELT_FLAG = 128
 export const TERRAIN_TRANSITION_SNOWMELT_FIELD_FLAG = 128
@@ -18,8 +19,8 @@ export const TERRAIN_SECONDARY_TRANSITION_BYTES = 18
 export const TERRAIN_TRANSITION_FALLBACK = 0xffffffff
 
 // Bump the asset version when the format or precomputation rules change.
-export function terrainRenderAssetName(mapHash: string) {
-    return `assets/render/v11-${mapHash}.dlr`
+export function terrainRenderAssetName(mapHash: string, worldId: number, contentId: string) {
+    return `assets/render/v14-${worldId}-${mapHash}-${contentId.slice(0, 16)}.dlr`
 }
 
 export function terrainRenderBaseBytes(width: number, depth: number) {
@@ -28,14 +29,17 @@ export function terrainRenderBaseBytes(width: number, depth: number) {
 }
 
 export function createTerrainRenderBuffer(width: number, depth: number, transitionBytes: number,
-    paving: readonly {key: number, stone: PavingStone}[] = []) {
+    paving: readonly {key: number, stone: PavingStone}[] = [], slopes = new Uint8Array(0)) {
     const pavingStart = terrainRenderBaseBytes(width, depth) + transitionBytes
-    const buffer = new ArrayBuffer(pavingStart + paving.length * PAVING_RECORD_BYTES)
+    const slopeStart = pavingStart + paving.length * PAVING_RECORD_BYTES
+    const buffer = new ArrayBuffer(slopeStart + slopes.byteLength)
     const header = new DataView(buffer)
     header.setUint32(0, MAGIC, true)
     header.setUint32(4, width, true)
     header.setUint32(8, depth, true)
     header.setUint32(12, pavingStart, true)
+    header.setUint32(16, slopeStart, true)
+    new Uint8Array(buffer, slopeStart).set(slopes)
     paving.forEach(({key, stone}, index) => {
         const offset = pavingStart + index * PAVING_RECORD_BYTES
         header.setUint32(offset, key, true)
@@ -53,9 +57,10 @@ export function decodeTerrainRenderData(buffer: ArrayBuffer, width: number, dept
     const count = width * depth
     const base = terrainRenderBaseBytes(width, depth)
     const pavingStart = header.getUint32(12, true)
+    const slopeStart = header.getUint32(16, true)
     if (header.getUint32(0, true) !== MAGIC || header.getUint32(4, true) !== width
         || header.getUint32(8, true) !== depth || pavingStart < base || pavingStart > buffer.byteLength
-        || (buffer.byteLength - pavingStart) % PAVING_RECORD_BYTES !== 0) {
+        || slopeStart < pavingStart || slopeStart > buffer.byteLength || (slopeStart - pavingStart) % PAVING_RECORD_BYTES !== 0) {
         throw new Error('Invalid terrain render data')
     }
     return {
@@ -64,7 +69,8 @@ export function decodeTerrainRenderData(buffer: ArrayBuffer, width: number, dept
         atlas: new Uint16Array(buffer, HEADER_BYTES + count * 2, count),
         transitionOffsets: new Uint32Array(buffer, HEADER_BYTES + count * 4, regions),
         transitionBytes: new DataView(buffer, base, pavingStart - base),
-        pavingBytes: new DataView(buffer, pavingStart),
+        pavingBytes: new DataView(buffer, pavingStart, slopeStart - pavingStart),
+        slopes: slopeStart < buffer.byteLength ? decodeTerrainSlopes(new Uint8Array(buffer, slopeStart), width, depth) : undefined,
     }
 }
 

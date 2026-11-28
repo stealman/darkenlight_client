@@ -4,9 +4,10 @@ import { PBRCustomMaterial } from '@babylonjs/materials'
 import { terrainFringeShader, terrainNoiseShader } from '@/babylon/world/terrainSurfaceShader'
 import { LOCAL_TRANSITION_NOISE_PERIOD, NOISE_QUARTER_PERIOD, terrainTransitionNoiseShader } from '@/babylon/world/terrainTransitionNoiseShader'
 import { terrainCoverPatterns } from './terrainAtlasPreview'
+import { TERRAIN_SLOPE_SNOW_FLAG } from './terrainPreviewBatch'
 import { POND_DISTANCE_RANGE } from '@/babylon/world/terrainWaterMaterial'
 import type { createTerrainPreviewWater } from './terrainPreviewWater'
-import { hasTerrainTransition } from '@/babylon/world/terrainTransitionField'
+import { hasTerrainTransition, SNOWMELT_DRY_DISTANCE } from '@/babylon/world/terrainTransitionField'
 
 const PATCH_SIZE = 3
 const BOUNDARY_AMPLITUDE = 2
@@ -14,6 +15,8 @@ const BOUNDARY_FREQUENCY = 0.32
 export const TERRAIN_TRANSITION_REACH = 4
 export const POND_BANK_FLAG = 32
 export const TERRAIN_JUNCTION_BASE_SHIFT = 4
+// Fade snow at the shoulders of a two-level ramp, using its interpolated geometric normal.
+const slopeSnowCoverage = 'smoothstep(0.53, 0.69, geometricNormalW.y)'
 
 export function terrainBoundaryOffset(z: number) {
     return BOUNDARY_AMPLITUDE * Math.sin(z * BOUNDARY_FREQUENCY)
@@ -100,7 +103,8 @@ export function createTerrainTransitionMaterial(
         vec4 open = mod(floor(corners / vec4(1.0, 2.0, 4.0, 8.0)), 2.0);
         vec2 withinTile = clamp(tileUV, 0.0, 1.0);
         float islandSupport = mix(mix(open.x, open.y, withinTile.x), mix(open.z, open.w, withinTile.x), withinTile.y);
-        vPlacedSurface = vec4(axis, mod(terrainSurface.w, 2.0)${pondBank ? ` + 2.0 * mod(floor(terrainSurface.w / ${POND_BANK_FLAG}.0), 2.0)` : ''}, islandSupport);
+        vPlacedSurface = vec4(axis, mod(terrainSurface.w, 2.0)${pondBank ? ` + 2.0 * mod(floor(terrainSurface.w / ${POND_BANK_FLAG}.0), 2.0)` : ''}
+            ${snowCover ? `+ 4.0 * floor(terrainSurface.w / ${TERRAIN_SLOPE_SNOW_FLAG}.0)` : ''}, islandSupport);
         vWallContact = terrainWallContact;
     `)
     material.Fragment_Definitions(`
@@ -274,7 +278,8 @@ export function createTerrainTransitionMaterial(
             : vPositionW.xz + vec2(0.0, transitionBoundary.x);
         bool wall = ${snowWallRock ? 'true' : 'max(vWallContact.z, vWallContact.w) > 0.5'};
         // Recover the integer flags before decoding. Interpolation can put an encoded 2 just below 2.
-        float placedGrass = ${pondBank ? 'mod(floor(vPlacedSurface.z + 0.5), 2.0)' : 'vPlacedSurface.z'};
+        ${pondBank || snowCover ? 'float surfacePlacement = floor(vPlacedSurface.z + 0.5);' : ''}
+        float placedGrass = ${pondBank || snowCover ? 'mod(surfacePlacement, 2.0)' : 'vPlacedSurface.z'};
         vec2 grassUV = mix(grassOrigin + vSurfacePatchUV * grassScale, vPlacedSurfaceUV * grassScale, placedGrass);
         vec2 dirtUV = mix(vPlacedSurfaceUV * dirtScale, dirtOrigin + vSurfacePatchUV * dirtScale, placedGrass);
         float grassWeight;
@@ -314,13 +319,17 @@ export function createTerrainTransitionMaterial(
                 snowWallRockUV = mix(snowWallRockOrigin / snowWallRockScale + wallPatch, vPlacedSurfaceUV, placedGrass) * snowWallRockScale;
             }` : ''}
             ${wallDirt ? 'dirtUV = vPlacedSurfaceUV * wallDirtScale;' : ''}`}
-        } else {
+        } ${snowCover ? `else if (surfacePlacement >= 8.0) {
+            coverDistance = ${SNOWMELT_DRY_DISTANCE}.0;
+            grassWeight = ${slopeSnowCoverage};
+        }` : ''} else {
             float grassIslandSupport = smoothstep(0.2, 0.85, vPlacedSurface.w);
             TransitionNoise noise = pairTransitionNoise(terrainXZ);
             ${lowDetail && snowCover ? `// Break up high-contrast snow edges with one additional noise sample on the top face.
             noise.grain = (terrainNoise(terrainXZ * 4.8) - 0.5) * 0.90;` : ''}
             grassWeight = transitionGrassWeight(terrainXZ, noise, grassIslandSupport,
-                ${pondBank ? 'vPlacedSurface.z > 1.5' : 'false'}, coverDistance, boundaryDistance(vTerrainBoundaryCorners, vTerrainTile.xy));
+                ${pondBank ? 'mod(surfacePlacement, 4.0) > 1.5' : 'false'}, coverDistance, boundaryDistance(vTerrainBoundaryCorners, vTerrainTile.xy));
+            ${snowCover ? `if (surfacePlacement >= 4.0) grassWeight *= ${slopeSnowCoverage};` : ''}
         }
         ${wallDirt ? 'float snowWeight = min(snowFringe.x, 1.0 - grassWeight);' : ''}
         vec2 dirtCoverage = 1.0 - max(vec2(grassWeight${wallDirt ? ' + snowWeight' : ''}), grassAtEdges);
@@ -412,6 +421,8 @@ export type TerrainJunctionLayer = {
 export function createTerrainJunctionMaterial(name: string, layers: readonly TerrainJunctionLayer[], lowDetail: boolean) {
     const [base] = layers
     const source = base.material
+    const withSnow = layers.some(layer => layer.kind === 'snow')
+    const placementRange = TERRAIN_JUNCTION_BASE_SHIFT ** 2
     const material = new PBRCustomMaterial(name, source.getScene())
     material.metallic = source.metallic
     material.roughness = source.roughness
@@ -459,7 +470,8 @@ export function createTerrainJunctionMaterial(name: string, layers: readonly Ter
         vJunctionFirstBoundary = terrainBoundaryCorners;
         vJunctionSecondBoundary = terrainWallContact;
         vec2 axis = (world * vec4(cos(terrainSurface.z), 0.0, sin(terrainSurface.z), 0.0)).xz;
-        vJunctionPlacement = vec3(axis, mod(terrainSurface.w, ${TERRAIN_JUNCTION_BASE_SHIFT ** 2}.0));
+        vJunctionPlacement = vec3(axis, mod(terrainSurface.w, ${placementRange}.0)
+            ${withSnow ? `+ ${placementRange}.0 * floor(terrainSurface.w / ${TERRAIN_SLOPE_SNOW_FLAG}.0)` : ''});
         vJunctionUV = terrainAtlasUV(positionUpdated);
         vJunctionPatch = mod(floor(tileCenter + 0.5), ${PATCH_SIZE}.0) + tileUV;
     `)
@@ -486,7 +498,7 @@ export function createTerrainJunctionMaterial(name: string, layers: readonly Ter
                 float edgeDistance${index} = boundaryDistance(${index === 0 ? 'vJunctionFirstBoundary' : 'vJunctionSecondBoundary'}, vTerrainTile.xy);
                 float contour${index} = localTerrainCoverDistance(edgeDistance${index}, noise${index},
                     ${grass || snow}, ${substrate.kind === 'rock' && !snow});
-                float cover${index} = smoothstep(-noise${index}.halfWidth, noise${index}.halfWidth, contour${index});
+                float cover${index} = smoothstep(-noise${index}.halfWidth, noise${index}.halfWidth, contour${index})${snow ? ' * rampSnow' : ''};
                 float neighbor${index} = ${baseIsCover ? `1.0 - cover${index}` : `cover${index}`};
             `
         }).join('')
@@ -502,7 +514,8 @@ export function createTerrainJunctionMaterial(name: string, layers: readonly Ter
         vec2 terrainXZ = min(abs(noisePhase), abs(${LOCAL_TRANSITION_NOISE_PERIOD}.0 - noisePhase)) - ${NOISE_QUARTER_PERIOD}.0;
         const bool wall = false;
         float placement = floor(vJunctionPlacement.z + 0.5);
-        float baseIndex = floor(placement / ${TERRAIN_JUNCTION_BASE_SHIFT}.0);
+        ${withSnow ? `float rampSnow = placement >= ${placementRange}.0 ? ${slopeSnowCoverage} : 1.0;` : ''}
+        float baseIndex = floor(${withSnow ? `mod(placement, ${placementRange}.0)` : 'placement'} / ${TERRAIN_JUNCTION_BASE_SHIFT}.0);
         float placedLayer = mod(placement, ${TERRAIN_JUNCTION_BASE_SHIFT}.0);
         vec3 weights = vec3(0.0);
         ${edgeCode}

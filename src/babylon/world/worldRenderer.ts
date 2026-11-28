@@ -181,7 +181,8 @@ export const WorldRenderer = {
     },
 
     renderTrees(outdoor: boolean, deferGround = false) {
-        const footprints = TreeManager.renderTrees(outdoor, StaticsManager.visibleShrubs)
+        const sampleSurface = outdoor ? TerrainManager.outdoorTerrain?.sampleSurface : undefined
+        const footprints = TreeManager.renderTrees(outdoor, StaticsManager.visibleShrubs, sampleSurface)
         let region = TreeManager.snowRegion
         const playerPosition = MyPlayer.myChar?.pos
         if (outdoor && !Lights.indoor && playerPosition && StaticsManager.shrubs.size) {
@@ -190,7 +191,7 @@ export const WorldRenderer = {
             // Include the window reserve so sliding it keeps all previously painted texels valid.
             for (const shrub of StaticsManager.shrubs) {
                 if (!treeSnowFootprintInRegion(shrub.snowFootprint, region)) continue
-                const foot = shrub.getSnowFootprint(map, this.snowCoverMask)
+                const foot = shrub.getSnowFootprint(map, this.snowCoverMask, sampleSurface)
                 if (foot) footprints.push(foot)
             }
         }
@@ -231,8 +232,8 @@ export const WorldRenderer = {
         for (const {batch} of [...taperedBlockBatches, ...masonryBatches]) batch.clear()
         StaticSunShadowBoxes.walls.length = 0
         // Render terrain
-        StaticsManager.prepareRender()
         const outdoorTerrain = outdoorTerrainReady || this.renderTerrain()
+        StaticsManager.prepareRender()
 
         // Render trees
         this.renderTrees(outdoorTerrain, outdoorTerrainReady)

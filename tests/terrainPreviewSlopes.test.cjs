@@ -6,13 +6,24 @@ const ts = require('typescript')
 
 async function loadSlopes() {
     const babylon = await import('@babylonjs/core')
-    const path = join(__dirname, '../src/adminUtils/terrainPreviewSlopes.ts')
-    const {outputText} = ts.transpileModule(readFileSync(path, 'utf8'), {
-        compilerOptions: {module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020},
-    })
-    const exports = {}
-    new Function('exports', 'require', outputText)(exports, name => name === '@babylonjs/core' ? babylon : {WATER_BLOCK_TYPE: 50})
-    return exports.createTerrainPreviewSlopes
+    const load = (path, dependencies = {}) => {
+        const {outputText} = ts.transpileModule(readFileSync(join(__dirname, '../src', path), 'utf8'), {
+            compilerOptions: {module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020},
+        })
+        const exports = {}
+        new Function('exports', 'require', outputText)(exports, name => dependencies[name])
+        return exports
+    }
+    const roofShape = {WATER_BLOCK_TYPE: 50}
+    const profiles = load('babylon/world/terrainSlopeProfiles.ts', {'./terrainRoofShape': roofShape})
+    return load('adminUtils/terrainPreviewSlopes.ts', {
+        '@babylonjs/core': babylon,
+        '@/babylon/world/terrainSlopeProfiles': profiles,
+        '@/babylon/world/terrainCliffPanel': load('babylon/world/terrainCliffPanel.ts', {'@babylonjs/core': babylon}),
+        './terrainSlopeProfiles': profiles,
+        '@/babylon/world/terrainRoofShape': roofShape,
+        '@/babylon/world/terrainManager': roofShape,
+    }).createTerrainPreviewSlopes
 }
 
 const mapWith = (tileAt, size = 9) => Array.from({length: size}, (_, x) => Array.from({length: size}, (_, z) => tileAt(x, z)))
@@ -103,24 +114,26 @@ test('a two-tile approach can lead into a continuing grade without occupying a s
     assert.equal(build(create, valley, 4, true).roof(5, 4), undefined)
 })
 
-test('static occupancy shortens the approach and anchors the occupied tile at its original height', async () => {
+test('static occupancy blocks only the second tile of a wide approach', async () => {
     const create = await loadSlopes()
     const map = mapWith(x => ({type: 1, height: x < 6 ? 0 : 1}), 12)
     for (const detail of [2, 3, 4]) {
-        const buildWithStatics = (staticX, staticZ) =>
-            build(create, map, detail, true, () => false, (x, z) => x === staticX && Math.abs(z - staticZ) <= 1)
-        const unoccupied = build(create, map, detail, true)
-        const farOccupied = buildWithStatics(4, 5), nearOccupied = buildWithStatics(5, 5)
-        assert.ok(unoccupied.sample(4.25, 5) > 0)
-        assert.equal(farOccupied.roof(4, 5), undefined)
-        assert.equal(farOccupied.sample(4.5, 5), 0)
-        assert.ok(farOccupied.sample(4.75, 5) > 0)
-        assert.equal(nearOccupied.roof(4, 5), undefined)
-        assert.equal(nearOccupied.roof(5, 5), undefined)
-        assert.equal(nearOccupied.sample(5.5, 5), 0)
-        assert.ok(nearOccupied.sample(5.75, 5) > 0)
-        assert.deepEqual(nearOccupied.wall(6, 5, -1, 0), [])
-        assert.ok(nearOccupied.sample(4.25, 3) > 0)
+        const withStatics = (...tiles) =>
+            build(create, map, detail, true, () => false, (x, z) => z === 5 && tiles.includes(x))
+        const clear = withStatics(), far = withStatics(4), near = withStatics(5), both = withStatics(4, 5)
+        assert.ok(clear.sample(4.25, 5) > 0)
+        assert.equal(far.roof(4, 5), undefined)
+        assert.equal(far.sample(4.5, 5), 0)
+        assert.ok(far.sample(5, 5) > 0)
+        assert.ok(far.sample(5, 5) < 1)
+        assert.ok(far.sample(4.75, 5) > 0)
+        assert.equal(near.sample(4.25, 5), clear.sample(4.25, 5))
+        assert.equal(near.sample(5, 5), clear.sample(5, 5))
+        assert.ok(near.sample(5, 5) > 0)
+        assert.equal(both.roof(4, 5), undefined)
+        assert.equal(both.sample(5, 5), far.sample(5, 5))
+        assert.deepEqual(both.wall(6, 5, -1, 0), [])
+        assert.ok(far.sample(4.25, 3) > 0)
     }
 })
 
@@ -153,7 +166,7 @@ test('a wide plateau keeps its level center between rises', async () => {
     assert.equal(slopes.sample(12, 12), undefined)
 })
 
-test('a ramp reaches the flat bank and neighboring higher steps keep their own grade', async () => {
+test('a ramp reaches the flat bank and a two-level edge becomes a steep ramp', async () => {
     const create = await loadSlopes()
     const map = mapWith((x, z) => ({type: x === 3 && z === 6 ? 50 : 1,
         height: x < 4 ? 0 : x < 7 ? 1 : 3}))
@@ -163,8 +176,15 @@ test('a ramp reaches the flat bank and neighboring higher steps keep their own g
     assert.equal(slopes.smooths(3, 5, 1, 0), true)
     assert.ok(Math.abs(slopes.sample(3.5, 5)) < 1e-9)
     assert.equal(slopes.smooths(3, 6, 1, 0), false)
-    assert.equal(slopes.smooths(6, 4, 1, 0), false)
-    assert.equal(slopes.wall(7, 4, -1, 0), undefined)
+    assert.equal(slopes.smooths(6, 4, 1, 0), true)
+    assert.deepEqual(slopes.wall(7, 4, -1, 0), [])
+    assert.ok(slopes.sample(6.75, 4) - slopes.sample(6.25, 4) > 0.5)
+    assert.equal(slopes.touchesDoubleStep(6, 4), true)
+    assert.equal(slopes.touchesDoubleStep(7, 4), true)
+    assert.equal(slopes.touchesDoubleStep(4, 4), false)
+    const cliff = build(create, mapWith(x => ({type: 1, height: x < 4 ? 0 : 3})), 4, true)
+    assert.equal(cliff.touchesDoubleStep(3, 4), false)
+    assert.equal(cliff.touchesDoubleStep(4, 4), false)
 })
 
 test('a neighboring higher diagonal does not leave a wall on a one-step ramp', async () => {
@@ -176,3 +196,72 @@ test('a neighboring higher diagonal does not leave a wall on a one-step ramp', a
     assert.deepEqual(slopes.wall(4, 4, -1, 0), [])
     assert.deepEqual(slopes.wall(4, 4, 0, -1), [])
 })
+
+
+test('connected slope roofs have no gaps where levels, sharp shoulders and a paved road meet', async () => {
+    const create = await loadSlopes()
+    const map = mapWith((x, z) => ({type: 1, stonePath: z === 5,
+        height: Number(x >= 5) + 2 * Number(x >= 7 || (x >= 6 && z >= 6)) + Number(z >= 7)}), 14)
+    const occupied = (x, z) => (x === 4 && z === 4) || (x === 7 && z === 7)
+    const edgeY = (triangles, axis, edge, position, base) => {
+        if (!triangles) return base
+        const along = axis === 'x' ? 'z' : 'x'
+        for (const {points} of triangles) for (let i = 0; i < 3; i++) {
+            const a = points[i], b = points[(i + 1) % 3]
+            if (a[axis] !== edge || b[axis] !== edge || a[along] === b[along]) continue
+            const ratio = (position - a[along]) / (b[along] - a[along])
+            if (ratio >= 0 && ratio <= 1) return a.y + (b.y - a.y) * ratio
+        }
+        assert.fail(`Missing roof edge at ${axis}=${edge}, along ${position}`)
+    }
+    for (const detail of [2, 3, 4]) {
+        const slopes = build(create, map, detail, true, () => false, occupied)
+        for (let x = 2; x < 11; x++) for (let z = 2; z < 11; z++) {
+            for (const [dx, dz] of [[1, 0], [0, 1]]) {
+                const from = map[x][z].height, to = map[x + dx][z + dz].height
+                if (from !== to && !slopes.smooths(x, z, dx, dz)) continue
+                const a = slopes.roof(x, z), b = slopes.roof(x + dx, z + dz)
+                if (!a && !b) continue
+                const axis = dx ? 'x' : 'z'
+                const edge = (dx ? x : z) + 0.5
+                const along = dx ? z : x
+                for (let i = -8; i <= 8; i++) {
+                    const t = along + i / 16
+                    const ya = edgeY(a, axis, edge, t, from), yb = edgeY(b, axis, edge, t, to)
+                    assert.ok(Math.abs(ya - yb) < 1e-6, `detail ${detail}, ${x},${z}, ${axis}, ${t}, ${ya} != ${yb}`)
+                }
+            }
+        }
+    }
+})
+
+
+test('cliff relief keeps joins and winding on tall walls beside neighboring slopes', async () => {
+    const create = await loadSlopes()
+    for (const [dx, dz] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) {
+        const x = 6, z = 6
+        const map = mapWith((tx, tz) => ({
+            type: 3,
+            height: ((tx - x) * dx + (tz - z) * dz) > 0
+                ? Number((-dz * (tx - x) + dx * (tz - z)) >= 1) : 4,
+        }), 14)
+        const slopes = build(create, map, 4, false)
+        const flat = slopes.wall(x, z, dx, dz)
+        const rough = slopes.wall(x, z, dx, dz, true)
+        assert.ok(flat?.length >= 2)
+        assert.equal(rough.length, flat.length * 2 * 3)
+        assert.deepEqual(slopeWallCoordinates(rough), slopeWallCoordinates(slopes.wall(x, z, dx, dz, true)))
+        const coordinate = p => dx ? p.x : p.z
+        const plane = dx ? x + dx / 2 : z + dz / 2
+        const edge = faces => new Set(faces.flatMap(({points}) => points)
+            .filter(p => coordinate(p) === plane).map(p => [p.x, p.y, p.z].join(',')))
+        const roughEdge = edge(rough)
+        assert.ok([...edge(flat)].every(point => roughEdge.has(point)))
+        assert.ok(rough.some(({points}) => points.some(p => Math.abs(coordinate(p) - plane) > 0.03)))
+        assert.ok(rough.every(({normal}) => normal.x * dx + normal.z * dz > 0.7))
+    }
+})
+
+function slopeWallCoordinates(faces) {
+    return faces.flatMap(({points}) => points.map(p => [p.x, p.y, p.z]))
+}

@@ -93,14 +93,16 @@ export class Shrub extends BaseStaticObject {
     // Submitted by the shared tree renderer after static visibility is resolved.
     render() {}
 
-    getSnowFootprint(map: MapBlock[][], snowCoverMask: ReadonlySet<number>) {
+    getSnowFootprint(map: MapBlock[][], snowCoverMask: ReadonlySet<number>, sampleSurface?: (x: number, z: number) => number | undefined) {
         const x = Math.floor(this.position.x), z = Math.floor(this.position.z)
         const tile = map[x]?.[z]
-        if (!tile || !treeGroundType(tile) || Math.abs(this.renderPosition.y - tile.totalHeight) > .05) return
+        if (!tile || !treeGroundType(tile)) return
+        const surface = sampleSurface?.(this.position.x, this.position.z) ?? tile.totalHeight
+        if (Math.abs(this.renderPosition.y - surface) > .05) return
         const foot = this.snowFootprint
         foot.height = tile.height
         const snowAtBase = isSnowRoof(tile) && !snowCoverMask.has(x * map.length + z)
-        if (hasSnowNearTree(map, foot, snowAtBase, snowCoverMask)) return foot
+        if (hasSnowNearTree(map, foot, snowAtBase, snowCoverMask, !!sampleSurface)) return foot
     }
 
     appendPlacements(placements: TreePlacement[], detail: TreeSurfaceDetail, shadows: boolean) {

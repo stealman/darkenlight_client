@@ -35,13 +35,13 @@ export function createOutdoorPaving(terrain: TransformNode, detailed: boolean,
     }
 
     return {
-        createRegionInstanceFactory() {
+        createRegionInstanceFactory(surfaceAt?: (x: number, z: number) => number | undefined) {
             const values: number[] = []
             const attributes = [{kind: PAVING_INSTANCE_ATTRIBUTE, stride: 4, values}]
             return (stone: PavingStone): OutdoorInstance => {
                 const index = values.length / 4
                 appendPavingAttributes(values, stone)
-                return {batch: getBatch(), matrix: pavingStoneMatrix(stone), uv, attributes, index, slot: -1}
+                return {batch: getBatch(), matrix: pavingStoneMatrix(stone, false, surfaceAt), uv, attributes, index, slot: -1}
             }
         },
         resetSurface() { surfaceBounds = undefined },

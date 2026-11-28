@@ -8,7 +8,7 @@ import { Settings } from '@/settings/settings'
 import { TERRAIN_ATLAS_REGION_SIZE } from './terrainAtlasPlacement'
 import { getTreeGroundSurface } from './trees/treeGroundSurface'
 import type { TreeSnowFootprint, TreeSnowRegion } from './trees/treeGroundSurface'
-import { TERRAIN_RENDER_BORDER, visitBakedPaving } from './terrainRenderData'
+import { visitBakedPaving } from './terrainRenderData'
 import type { TerrainRenderData } from './terrainRenderData'
 import { createTerrainSurfaceRenderer } from '@/adminUtils/terrainSurfaceRenderer'
 import { terrainWithoutSnow } from '@/adminUtils/terrainLocalTransitions'
@@ -31,7 +31,12 @@ import { visitPavingStones } from './stonePathLayout'
 import type { PavingStone } from './stonePathLayout'
 import { outdoorSurfaceHeight } from './terrainRoofShape'
 import type { TerrainStepField } from './terrainStepField'
-import { configureTerrainTerraceEdges, terraceCornerMasks, TERRACE_EDGE_ATTRIBUTE } from './terrainTerraceEdges'
+import { configureTerrainSlopeNormals, TERRAIN_SLOPE_NORMALS } from '@/adminUtils/terrainPreviewBatch'
+import { createTerrainPreviewSlopes } from '@/adminUtils/terrainPreviewSlopes'
+import type { TerrainPreviewSlopes } from '@/adminUtils/terrainPreviewSlopes'
+import { hasTerrainSlopeSteps, isTerrainSlopeBank, prepareTerrainSlopeField, TERRAIN_SLOPE_BORDER } from './terrainSlopeProfiles'
+import { isSlopeOccupied, packTerrainSlopeWindow, setSlopeOccupied } from './terrainSlopeData'
+import type { BakedTerrainSlopes } from './terrainSlopeData'
 
 export { createIndoorWaterFloor } from '@/adminUtils/terrainPreviewGeometry'
 export { createDungeonRockMaterial, dungeonRockUv } from '@/adminUtils/terrainAtlasPreview'
@@ -43,6 +48,10 @@ const TERRAIN_WARM_MARGIN = REGION_SIZE * 2
 
 type GrassTile = {x: number, z: number, tufts: GrassTuft[], minimum: Vector3, maximum: Vector3}
 type GrassOverrides = Pick<WorldData, 'noGrassTiles' | 'forcedGrassTiles'>
+type SlopeInputs = {terrain: Uint32Array, occupied: Uint8Array}
+type CachedSlope = {inputs: SlopeInputs} & (
+    {baked: true} | {baked: false, data: BakedTerrainSlopes}
+)
 type VisibleTile = {seen: number, faces?: OutdoorInstance[], foliage?: OutdoorInstance[], grass?: GrassTile}
 type TerrainPatch = {key: number, span: number, faces: OutdoorInstance[]}
 type Region = {
@@ -64,6 +73,8 @@ type Region = {
     revision?: number
     snowRevision: number
     hasPaving: boolean
+    occupancyRevision: string
+    slopes?: TerrainPreviewSlopes
 }
 
 function replaceInstances(previous?: OutdoorInstance[], next?: OutdoorInstance[]) {
@@ -115,7 +126,7 @@ export function createOutdoorTerrain(parent: TransformNode, fixedView?: TerrainV
             terrainSteps?.configure(material, renderer.stepMaterials.get(material))
             terrainSteps?.configureGlow(material)
             contactShadow?.configure(material, false, !!terrainSteps)
-            if (!lowDetail) configureTerrainTerraceEdges(material)
+            configureTerrainSlopeNormals(material)
         }
         const {minimum, maximum} = mesh.getBoundingInfo()
         mesh.rawBoundingInfo = new BoundingInfo(minimum, maximum)
@@ -153,6 +164,22 @@ export function createOutdoorTerrain(parent: TransformNode, fixedView?: TerrainV
     let grassCenterX = 0, grassCenterZ = 0
     let grassOverrides: GrassOverrides | undefined
     let terrainRevision: number | undefined
+    let surfaceRevision = 0
+    // Profile fitting is independent of the instance LRU and of snow cover.
+    let previousOccupancyRevision: string | undefined
+    let staticFootprintRevision = -1
+    const staticFootprints = new Set<number>()
+    const slopeCache = new Map<number, CachedSlope>()
+    const sameInputs = (a: SlopeInputs | undefined, b: SlopeInputs) => !!a
+        && a.terrain.every((tile, index) => tile === b.terrain[index])
+        && a.occupied.every((byte, index) => byte === b.occupied[index])
+    const sampleSurface = (x: number, z: number) => {
+        if (!currentMap || !terrain.isEnabled()) return undefined
+        const tx = Math.floor((x + 0.5) / REGION_SIZE) * REGION_SIZE
+        const tz = Math.floor((z + 0.5) / REGION_SIZE) * REGION_SIZE
+        const region = regions.get(tx * currentMap[0].length + tz)
+        return region?.slopes?.sample(x - region.left, z - region.top)
+    }
     const forcedGrassCache = new Map<number, GrassTile | undefined>()
     const refreshGrass = () => {
         if (!grass) return
@@ -187,6 +214,9 @@ export function createOutdoorTerrain(parent: TransformNode, fixedView?: TerrainV
                 if (!forcedGrassCache.has(key)) {
                     let tile: GrassTile | undefined
                     for (const tuft of createForcedGrassTufts(currentMap, x, z, level, exclusions, previousSnow)) {
+                        const position = tuft.matrix.m
+                        const surface = sampleSurface(position[12], position[14])
+                        if (surface !== undefined) tuft.matrix.setTranslationFromFloats(position[12], surface, position[14])
                         tile = addGrassTuft(tile, x, z, tuft, grass.footprintRadius, grass.bladeHeight)
                     }
                     forcedGrassCache.set(key, tile)
@@ -270,9 +300,11 @@ export function createOutdoorTerrain(parent: TransformNode, fixedView?: TerrainV
             return true
         },
         updateTreeSnow(footprints: readonly TreeSnowFootprint[], region: TreeSnowRegion | undefined, treeRevision: number) {
-            if (currentMap) treeGround.update(currentMap, footprints, terrainRevision, previousSnow, region, treeRevision)
+            if (currentMap) treeGround.update(currentMap, footprints, terrainRevision, previousSnow, region, treeRevision, true)
         },
         isSurfaceMesh(mesh: AbstractMesh) { return batches.has(mesh as Mesh) },
+        sampleSurface,
+        get surfaceRevision() { return surfaceRevision },
         getGrassStats() { return terrain.isEnabled() ? grassStats : undefined },
         setEnabled(enabled: boolean) { terrain.setEnabled(enabled) },
         refreshGrassOverrides(overrides: GrassOverrides, tile: number) {
@@ -287,7 +319,7 @@ export function createOutdoorTerrain(parent: TransformNode, fixedView?: TerrainV
             if (terrain.isEnabled()) refreshGrass()
         },
         render(blockMap: MapBlock[][], center: {x: number, y: number, z: number}, snowCoverMask: ReadonlySet<number>,
-            revision?: number, compiled?: TerrainRenderData, originalBlocks?: WeakSet<MapBlock>, overrides?: GrassOverrides,
+            revision?: number, compiled?: TerrainRenderData, originalBlocks?: WeakSet<MapBlock>, overrides?: WorldData,
             deferSnowRebuild = false): void {
             refreshPreparedRegions = undefined
             if (grassOverrides !== overrides || terrainRevision !== revision) forcedGrassCache.clear()
@@ -297,6 +329,8 @@ export function createOutdoorTerrain(parent: TransformNode, fixedView?: TerrainV
                 currentMap = blockMap
                 currentCompiled = compiled
                 regions.clear()
+                slopeCache.clear()
+                staticFootprintRevision = -1
                 forcedGrassCache.clear()
                 paving.resetSurface()
             }
@@ -334,20 +368,81 @@ export function createOutdoorTerrain(parent: TransformNode, fixedView?: TerrainV
             }
             const treeRevision = grass ? TreeManager.collisionGrid.revision : 0
             const staticRevision = grass ? StaticsManager.collisionGrid.revision : 0
+            const objectsRevision = StaticsManager.objectsRevision.value
+            if (objectsRevision !== staticFootprintRevision) {
+                staticFootprintRevision = objectsRevision
+                staticFootprints.clear()
+                for (const object of StaticsManager.allStatics) {
+                    const {x, z} = object.position
+                    const sizeX = object.getSizeX(), sizeZ = object.getSizeZ()
+                    for (let dx = 0; dx < sizeX; dx++) for (let dz = 0; dz < sizeZ; dz++) {
+                        if (x + dx >= 0 && x + dx < blockMap.length && z + dz >= 0 && z + dz < depth) {
+                            staticFootprints.add((x + dx) * depth + z + dz)
+                        }
+                    }
+                }
+            }
+            const occupancyRevision = `${objectsRevision};${TreeManager.collisionGrid.revision};${buildingRevision};${overrides?.terrainSceneryRevision ?? 0}`
             const staleRegions: {x: number, z: number}[] = []
 
             const prepareRegion = (x: number, z: number, defer = false) => {
                 const key = x * depth + z
                 const previous = regions.get(key)
-                if (previous && revision !== undefined && previous.revision === revision && previous.snowRevision === snowRevision) {
+                if (previous && revision !== undefined && previous.revision === revision && previous.snowRevision === snowRevision
+                    && previous.occupancyRevision === occupancyRevision) {
                     previous.used = generation
                     return previous
                 }
-                const left = Math.max(0, x - TERRAIN_RENDER_BORDER), top = Math.max(0, z - TERRAIN_RENDER_BORDER)
-                const right = Math.min(blockMap.length, x + REGION_SIZE + TERRAIN_RENDER_BORDER)
-                const bottom = Math.min(depth, z + REGION_SIZE + TERRAIN_RENDER_BORDER)
+                const left = Math.max(0, x - TERRAIN_SLOPE_BORDER), top = Math.max(0, z - TERRAIN_SLOPE_BORDER)
+                const right = Math.min(blockMap.length, x + REGION_SIZE + TERRAIN_SLOPE_BORDER)
+                const bottom = Math.min(depth, z + REGION_SIZE + TERRAIN_SLOPE_BORDER)
+                const slopeBounds = {left, top, right, bottom}
+                const regionDepth = bottom - top
+                const bakedSlopes = compiled?.slopes
+                const nearbyBuildings = buildings.filter(bounds => bounds.maxX > left && bounds.maxZ > top
+                    && bounds.minX < right && bounds.minZ < bottom)
+                const cachedSlope = slopeCache.get(key)
+                const slopeMap = blockMap.slice(left, right).map(row => row.slice(top, bottom))
+                const heightAt = (tx: number, tz: number) => outdoorSurfaceHeight(slopeMap[tx]?.[tz])
+                let fitted = cachedSlope
+                if (hasTerrainSlopeSteps(slopeMap)) {
+                    const inputs: SlopeInputs = {terrain: new Uint32Array((right - left) * regionDepth),
+                        occupied: new Uint8Array(Math.ceil((right - left) * regionDepth / 8))}
+                    let matchesBake = !!bakedSlopes
+                    for (let tx = left; tx < right; tx++) for (let tz = top; tz < bottom; tz++) {
+                        const block = blockMap[tx][tz]
+                        const index = (tx - left) * regionDepth + tz - top
+                        const kind = block.type <= 0 ? 0 : block.type < WATER_BLOCK_TYPE ? 1 : block.type === WATER_BLOCK_TYPE ? 2 : 3
+                        inputs.terrain[index] = (block.height << 2) | kind
+                        const tileKey = tx * depth + tz
+                        const original = !!bakedSlopes && isSlopeOccupied(bakedSlopes.occupied, tileKey)
+                        const knownScenery = overrides?.terrainSceneryTiles?.has(tileKey) ?? original
+                        const occupied = !!TreeManager.getTreeAt(tx, tz) || staticFootprints.has(tileKey)
+                            || nearbyBuildings.some(bounds => tx >= bounds.minX && tz >= bounds.minZ
+                                && tx < bounds.maxX && tz < bounds.maxZ)
+                            || knownScenery && !overrides?.hasTerrainSceneryAt(tx, tz)
+                        if (occupied) setSlopeOccupied(inputs.occupied, index)
+                        if (matchesBake && (occupied !== original || !originalBlocks?.has(block))) matchesBake = false
+                    }
+                    if (!cachedSlope || cachedSlope.baked !== matchesBake || !sameInputs(cachedSlope.inputs, inputs)) {
+                        if (matchesBake) fitted = {inputs, baked: true}
+                        else {
+                            const field = prepareTerrainSlopeField(slopeMap, heightAt, {
+                                wide: true,
+                                protect: (tx, tz) => isTerrainSlopeBank(slopeMap, tx, tz),
+                                occupied: (tx, tz) => isSlopeOccupied(inputs.occupied, tx * regionDepth + tz),
+                            }, left, top)
+                            fitted = {inputs, baked: false, data: packTerrainSlopeWindow(field, inputs.occupied, heightAt)}
+                        }
+                        slopeCache.set(key, fitted)
+                    }
+                } else if (cachedSlope) {
+                    fitted = undefined
+                    slopeCache.delete(key)
+                }
+                const slopeChanged = fitted !== cachedSlope
                 if (previous) {
-                    let dirty = false
+                    let dirty = slopeChanged
                     let index = 0
                     let hiddenCount = 0
                     scan: for (let tx = left; tx < right; tx++) {
@@ -365,19 +460,20 @@ export function createOutdoorTerrain(parent: TransformNode, fixedView?: TerrainV
                         previous.used = generation
                         previous.revision = revision
                         previous.snowRevision = snowRevision
+                        previous.occupancyRevision = occupancyRevision
                         return previous
                     }
                     // The release map stays in place when entity chunks stream
                     // in. Keep drawing the previous region while its snow cover
                     // is rebuilt one region at a time.
-                    if (defer && revision !== undefined && previous.revision === revision) {
+                    if (defer && !slopeChanged && revision !== undefined && previous.revision === revision) {
                         staleRegions.push({x, z})
                         previous.used = generation
                         return previous
                     }
                 }
                 const region: Region = {blocks: [], hiddenSnow: [], faces: [], patches: [], used: generation, map: [], left, top, visible: [],
-                    revision, snowRevision, hasPaving: false}
+                    revision, snowRevision, hasPaving: false, occupancyRevision}
                 const exposed = new Map<MapBlock, MapBlock>()
                 let useBakedTerrain = !!compiled && compiled.width === blockMap.length && compiled.depth === depth
                 const map = region.map = blockMap.slice(left, right).map((row, dx) => row.slice(top, bottom).map((block, dz) => {
@@ -395,22 +491,30 @@ export function createOutdoorTerrain(parent: TransformNode, fixedView?: TerrainV
                     return bare
                 }))
                 const baked = useBakedTerrain && !region.hiddenSnow.length ? compiled : undefined
-                const regionDepth = bottom - top
-                const cornerMasks: number[] = []
-                const masksAt = (tx: number, tz: number) =>
-                    cornerMasks[tx * regionDepth + tz] ??= terraceCornerMasks(map, tx, tz)
+                let slopes = slopeChanged ? undefined : previous?.slopes
+                if (!slopes && fitted) {
+                    const field = fitted.baked
+                        ? bakedSlopes!.readField(slopeBounds, heightAt)
+                        : fitted.data.readField({left: 0, top: 0, right: right - left, bottom: regionDepth}, heightAt)
+                    if (field) {
+                        const detail = highDetail ? 4 : lowDetail ? 2 : 3
+                        slopes = createTerrainPreviewSlopes(slopeMap, heightAt, {detail, wide: true, protect: () => false}, left, top, field)
+                    }
+                }
+                region.slopes = slopes
+                if (previous?.slopes !== slopes) surfaceRevision++
                 renderer.render(map, {
                     includeTile: (tx, tz) => tx + left >= x && tx + left < x + REGION_SIZE
                         && tz + top >= z && tz + top < z + REGION_SIZE,
-                    canMergeTile: lowDetail ? undefined : (tx, tz) => !masksAt(tx, tz),
+                    slopes,
                     originX: left,
                     originZ: top,
                     compiled: baked,
-                    compiledRegion: baked ? {x, z} : undefined,
+                    compiledRegion: baked && (!fitted || fitted.baked) ? {x, z} : undefined,
                     submit(mesh, source, attributes) {
                         const batch = batches.get(mesh) ?? registerSurface(mesh)
-                        const terraceEdges: number[] | undefined = lowDetail ? undefined : []
-                        if (terraceEdges) attributes.push({kind: TERRACE_EDGE_ATTRIBUTE, stride: 4, values: terraceEdges})
+                        const normals: number[] = []
+                        attributes.push({kind: TERRAIN_SLOPE_NORMALS, stride: 3, values: normals})
                         for (const {kind, stride, values} of attributes) {
                             if (kind !== 'terrainSurface' && kind !== 'terrainWetTile') continue
                             for (let i = 0; i < values.length; i += stride) {
@@ -421,8 +525,7 @@ export function createOutdoorTerrain(parent: TransformNode, fixedView?: TerrainV
                         source.forEachInstance((tile, matrix, uv, sourceIndex, span) => {
                             const localX = Math.floor(tile / regionDepth)
                             const localZ = tile % regionDepth
-                            terraceEdges?.push(localX + left, localZ + top, map[localX][localZ].height,
-                                span === 1 ? masksAt(localX, localZ) : 0)
+                            source.appendSlopeNormals(sourceIndex, normals)
                             const index = (localX + left - x) * REGION_SIZE + localZ + top - z
                             const translation = matrix.getTranslation()
                             matrix.setTranslationFromFloats(translation.x + left, translation.y, translation.z + top)
@@ -447,18 +550,21 @@ export function createOutdoorTerrain(parent: TransformNode, fixedView?: TerrainV
                 if (region.hasPaving) {
                     const bounds = {minX: x, minZ: z, maxX: Math.min(x + REGION_SIZE, blockMap.length) - 1,
                         maxZ: Math.min(z + REGION_SIZE, depth) - 1}
-                    const createInstance = paving.createRegionInstanceFactory()
+                    const surfaceAt = slopes && ((tx: number, tz: number) => slopes.sample(tx - left, tz - top)
+                        ?? outdoorSurfaceHeight(blockMap[Math.round(tx)]?.[Math.round(tz)]))
+                    const createInstance = paving.createRegionInstanceFactory(surfaceAt)
                     const addStone = (stone: PavingStone, tx: number, tz: number) => {
                         if (tx < bounds.minX || tx > bounds.maxX || tz < bounds.minZ || tz > bounds.maxZ) return
                         const tile = (tx - x) * REGION_SIZE + tz - z
                         const faces = region.faces[tile] ??= []
                         faces.push(createInstance(stone))
                     }
-                    if (useBakedTerrain && compiled) visitBakedPaving(compiled, bounds, addStone)
+                    if (useBakedTerrain && compiled && (!fitted || fitted.baked)) visitBakedPaving(compiled, bounds, addStone)
                     else {
                         const tileAt = (tx: number, tz: number) => blockMap[tx]?.[tz]
                         visitPavingStones(tileAt, (tx, tz) => outdoorSurfaceHeight(tileAt(tx, tz)), stone =>
-                            addStone(stone, Math.round((stone.left + stone.right) / 2), Math.round((stone.front + stone.back) / 2)), bounds)
+                            addStone(stone, Math.round((stone.left + stone.right) / 2), Math.round((stone.front + stone.back) / 2)), bounds,
+                        slopes && ((tx, tz, dx, dz) => slopes.smooths(tx - left, tz - top, dx, dz)))
                     }
                 }
                 regions.set(key, region)
@@ -493,6 +599,7 @@ export function createOutdoorTerrain(parent: TransformNode, fixedView?: TerrainV
                     foliage.render(foliageMap, {
                         originX: left, originZ: top,
                         grassSources,
+                        surfaceHeightAt: region.slopes?.sample,
                         placeGrass: grass ? tuft => {
                             const m = tuft.matrix.m
                             const tileX = Math.round(m[12]), tileZ = Math.round(m[14])
@@ -642,6 +749,8 @@ export function createOutdoorTerrain(parent: TransformNode, fixedView?: TerrainV
             flushBatches(foliageBatches.values(), maximumFoliage)
             refreshGrass()
             flushBatches(batches.values(), maximum)
+            if (forcedGrassCache.size && previousOccupancyRevision !== occupancyRevision) forcedGrassCache.clear()
+            previousOccupancyRevision = occupancyRevision
             const updatePaving = () => paving.updateSurface(blockMap, minX, minZ, maxX, maxZ, snowCoverMask, snowRevision, revision)
             preparePaving = deferSnowRebuild ? updatePaving : undefined
             if (!deferSnowRebuild) updatePaving()

@@ -10,6 +10,7 @@ import { CharacterManager } from '@/babylon/character/characterManager'
 import { NpcManager } from '@/babylon/npc/npcManager'
 import { BuildingManager } from '@/babylon/world/buildings/buildingManager'
 import { outdoorSurfaceHeight } from '@/babylon/world/terrainRoofShape'
+import { TerrainManager } from '@/babylon/world/terrainManager'
 import { sampleWaterBedHeight } from '@/babylon/world/terrainWaterBed'
 
 // Keep local terrain collision slightly inside the server-valid movement area.
@@ -69,6 +70,8 @@ export const Utils = {
         const map = WorldDataManager.getBlockMap()
         const tx = Math.round(x), tz = Math.round(z)
         const block = map[tx]?.[tz]
+        const surface = TerrainManager?.outdoorTerrain?.sampleSurface(x, z)
+        if (surface !== undefined && block && Utils.getWalkHeightAtTile(tx, tz) === block.walkHeight) return surface
         // Bridges, cliffs and deep-water collision keep their normal tile support.
         if (!block?.shallowWater || support > block.height || Utils.getWalkHeightAtTile(tx, tz) !== block.walkHeight) return support
         return Math.max(0, sampleWaterBedHeight(x, z, block.walkHeight, block.height,

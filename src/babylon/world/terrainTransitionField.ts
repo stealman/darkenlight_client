@@ -1,4 +1,5 @@
 import type { RoofTile } from './terrainRoofShape'
+import type { TerrainRampLookup } from './terrainSlopeProfiles'
 
 export const TERRAIN_SNOW_SURFACE = 104
 export const SNOWMELT_DISTANCE_SCALE = 1.35
@@ -14,7 +15,7 @@ export function hasTerrainTransition(cover: number, substrate: number) {
     return cover === 1 && substrate === 3
 }
 
-type Boundary<T> = {x: number, z: number, height: number, alongX: boolean, cover: number, substrate: number, material: T}
+type Boundary<T> = {x: number, z: number, height: number, otherHeight: number, alongX: boolean, cover: number, substrate: number, material: T}
 type TransitionTile = RoofTile & {height: number}
 export type TerrainBoundaryField = {coverType: number, substrateType: number, field: number[]}
 type TerrainTransition<T> = TerrainBoundaryField & {
@@ -31,7 +32,8 @@ export function sharedTerrainSurface(first: TerrainBoundaryField, second: Terrai
 
 export function findTerrainTransitions<T>(map: TransitionTile[][],
                                          materialFor: (cover: number, substrate: number) => T | undefined, extendSnowmelt = true,
-                                         surfaceOf: (tile: TransitionTile) => number = terrainSurface): (TerrainTransition<T> | undefined)[][] {
+                                         surfaceOf: (tile: TransitionTile) => number = terrainSurface,
+                                         rampAt?: TerrainRampLookup): (TerrainTransition<T> | undefined)[][] {
     const bucketSize = 4
     const columns = Math.ceil((map[0]?.length ?? 0) / bucketSize)
     const edges = new Map<number, Boundary<T>[]>()
@@ -44,7 +46,7 @@ export function findTerrainTransitions<T>(map: TransitionTile[][],
     map.forEach((row, x) => row.forEach((tile, z) => {
         for (const [dx, dz] of directions) {
             const neighbor = map[x + dx]?.[z + dz]
-            if (!neighbor || neighbor.height !== tile.height) continue
+            if (!neighbor || (neighbor.height !== tile.height && !rampAt?.(x, z, dx, dz))) continue
             let cover = surfaceOf(tile), substrate = surfaceOf(neighbor)
             let material = materialFor(cover, substrate)
             if (!material) {
@@ -52,7 +54,7 @@ export function findTerrainTransitions<T>(map: TransitionTile[][],
                 material = materialFor(cover, substrate)
             }
             if (!material) continue
-            const edge = {x: x + dx / 2, z: z + dz / 2, height: tile.height, alongX: dz !== 0, cover, substrate, material}
+            const edge = {x: x + dx / 2, z: z + dz / 2, height: tile.height, otherHeight: neighbor.height, alongX: dz !== 0, cover, substrate, material}
             const key = Math.floor(x / bucketSize) * columns + Math.floor(z / bucketSize)
             const bucket = edges.get(key)
             if (bucket) bucket.push(edge)
@@ -68,7 +70,7 @@ export function findTerrainTransitions<T>(map: TransitionTile[][],
         for (let bx = Math.floor(Math.max(0, x - range) / bucketSize); bx <= Math.floor((x + range) / bucketSize); bx++) {
             for (let bz = Math.floor(Math.max(0, z - range) / bucketSize); bz <= Math.min(columns - 1, Math.floor((z + range) / bucketSize)); bz++) {
                 for (const edge of edges.get(bx * columns + bz) ?? []) {
-                    if (edge.height !== tile.height) continue
+                    if (edge.height !== tile.height && edge.otherHeight !== tile.height) continue
                     candidates.push(edge)
                     if (canExtendSnowmelt && edge.cover === TERRAIN_SNOW_SURFACE) snowEdges.push(edge)
                 }
