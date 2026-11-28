@@ -4,6 +4,8 @@ import { CustomMaterial, PBRCustomMaterial } from '@babylonjs/materials'
 import { terrainNoiseShader } from '../terrainNoiseShader'
 import { configureTerrainNoiseTexture, terrainContactMossShader } from '../terrainSurfaceShader'
 import { woodPatinaShader } from '../woodPatina'
+import { SHRUB_MAX_BEND, SHRUB_TRAIL_SECONDS } from '../foliageMotion'
+import type { shrubMotion } from '../foliageMotion'
 import { getTreeGroundSurface, treeGroundContourShader, treeRootGroundShader } from './treeGroundSurface'
 import { TREE_SHADER } from './treeSpecies'
 import type { TreeSurfaceDetail } from './treeSpecies'
@@ -66,6 +68,32 @@ const TREE_REVEAL_COVERAGE = `
     }
 `
 
+const SHRUB_CONTACT_VERTEX = `
+    float shrubSegment(vec3 root, vec4 start, vec4 end) {
+        if (end.w <= start.w || shrubMotionClock.x - end.w >= ${SHRUB_TRAIL_SECONDS}) return 0.0;
+        if (any(lessThan(root.xz, min(start.xz, end.xz) - 0.75))
+            || any(greaterThan(root.xz, max(start.xz, end.xz) + 0.75))) return 0.0;
+        vec2 travel = end.xz - start.xz;
+        float t = clamp(dot(root.xz - start.xz, travel) / max(dot(travel, travel), 0.0001), 0.0, 1.0);
+        vec3 point = mix(start.xyz, end.xyz, t);
+        vec2 away = root.xz - point.xz;
+        float distanceSq = dot(away, away);
+        float height = abs(root.y - point.y);
+        if (distanceSq >= 0.56 || height >= 0.9) return 0.0;
+        float age = shrubMotionClock.x - mix(start.w, end.w, t);
+        float influence = (1.0 - smoothstep(0.03, 0.56, distanceSq)) * (1.0 - smoothstep(0.3, 0.9, height));
+        float openingTime = clamp(age / 0.24, 0.0, 1.0);
+        // Ease both acceleration and braking before the return takes over.
+        float open = openingTime * openingTime * openingTime * (openingTime * (6.0 * openingTime - 15.0) + 10.0);
+        float close = 1.0 - smoothstep(0.18, ${SHRUB_TRAIL_SECONDS}, age);
+        return influence * open * close;
+    }
+    float shrubContact(vec3 root, vec4 start, vec4 middle, vec4 end) {
+        if (end.w < 0.0) return 0.0;
+        return max(shrubSegment(root, start, middle), shrubSegment(root, middle, end));
+    }
+`
+
 export interface TreeVertexMaskProjection { viewport: Vector4, depth: Vector2 }
 
 function skipUnlitTreeSpotlights(material: PBRCustomMaterial) {
@@ -114,7 +142,7 @@ function loadBarkTexture(scene: Scene, file: string) {
 
 export function createTreeMaterial(scene: Scene, detail: TreeSurfaceDetail, features: number, reveal: Vector4, targetReveal: Vector4,
     vertexMask?: TreeVertexMaskProjection, skipInactiveLights = true, foliageAtlas?: FoliageAtlas, barkMode: TreeBarkMode = 'procedural',
-    groundContact = false, nightFill?: Vector2) {
+    groundContact = false, nightFill?: Vector2, movement?: typeof shrubMotion) {
     const cards = foliageAtlas !== undefined
     const bark = !cards && (features & TREE_SHADER.bark) !== 0
     const relief = !cards && (features & TREE_SHADER.relief) !== 0
@@ -214,6 +242,35 @@ export function createTreeMaterial(scene: Scene, detail: TreeSurfaceDetail, feat
         material.AddAttribute('treeOpacity')
     }
     for (const attribute of SHAPE_ATTRIBUTES) material.AddAttribute(attribute)
+    if (movement) {
+        material.AddUniform('shrubMotionClock', 'vec2', movement.clock)
+        movement.contacts.forEach(({start, middle, end}, index) => {
+            material.AddUniform(`shrubContactStart${index}`, 'vec4', start)
+            material.AddUniform(`shrubContactMiddle${index}`, 'vec4', middle)
+            material.AddUniform(`shrubContactEnd${index}`, 'vec4', end)
+        })
+        const influence = movement.contacts.map((_, index) =>
+            `shrubContact(root, shrubContactStart${index}, shrubContactMiddle${index}, shrubContactEnd${index})`).join(' + ')
+        material.Vertex_After_WorldPosComputed(`
+            if (treeStyle.z < 0.0 && shrubMotionClock.x < shrubMotionClock.y) {
+                vec3 root = vec3(finalWorld[3].x, treeStyle.w, finalWorld[3].z);
+                float pressure = min(1.0, ${influence});
+                if (pressure > 0.0) {
+                    ${cards ? `
+                    vec2 outward = root.xz - treeJointA.xz;
+                    float tip = clamp(position.z / 1.25, 0.0, 1.0);
+                    float lift = smoothstep(0.05, 0.48, finalWorld[3].y - root.y);
+                    float bend = mix(0.025, ${SHRUB_MAX_BEND}, tip * tip) * lift;
+                    ` : `
+                    vec2 outward = finalWorld[1].xz;
+                    float bend = 0.035 * position.y * position.y;
+                    `}
+                    worldPos.xz += outward * inversesqrt(max(dot(outward, outward), 0.0144)) * (bend * pressure);
+                    vPositionW = worldPos.xyz;
+                }
+            }
+        `)
+    }
     const varying = `
         varying vec3 vTreeColor;
         ${cards ? 'varying vec3 vTreeFoliageUV;' : ''}
@@ -232,6 +289,7 @@ export function createTreeMaterial(scene: Scene, detail: TreeSurfaceDetail, feat
         ${varying}
         ${cards ? '' : paletteShader(material instanceof PBRCustomMaterial || hasSurface)}
         ${vertexMask ? TREE_REVEAL_COVERAGE : ''}
+        ${movement ? SHRUB_CONTACT_VERTEX : ''}
     `)
     material.Vertex_Before_PositionUpdated(`
         ${DEFORM_VERTEX}

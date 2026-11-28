@@ -43,7 +43,7 @@ export function createTerrainFoliageRenderer(scene: Scene, parent: TransformNode
 
     const render = (map: MapBlock[][], {
         atPondBank = () => false, transitionWeight = () => 0, canDecorate = () => true,
-        visible = () => true, originX = 0, originZ = 0, submit, placeGrass, grassSources = [],
+        visible = () => true, originX = 0, originZ = 0, submit, placeGrass, grassSources = [], surfaceHeightAt,
     }: {
         atPondBank?: (x: number, z: number) => boolean
         transitionWeight?: (x: number, z: number) => number
@@ -54,6 +54,7 @@ export function createTerrainFoliageRenderer(scene: Scene, parent: TransformNode
         submit?: (mesh: Mesh, matrices: Matrix[], uv: Vector2[]) => void
         placeGrass?: (tuft: GrassTuft) => void
         grassSources?: readonly GrassSource[]
+        surfaceHeightAt?: (x: number, z: number) => number | undefined
     }) => {
         if (!ground && !placeGrass) return
         const supportsFoliage = (block: MapBlock, x: number, z: number) => !block.snowed && !atPondBank(x, z)
@@ -97,13 +98,15 @@ export function createTerrainFoliageRenderer(scene: Scene, parent: TransformNode
                     tuftScale.multiplyToRef(matrix, matrix)
                 }
                 insetTuftFromLedges(foliageMap, matrix)
-                matrix.setTranslationFromFloats(matrix.m[12] + originX, block.totalHeight - GRASS_ROOT_INSET, matrix.m[14] + originZ)
+                const y = surfaceHeightAt?.(matrix.m[12], matrix.m[14]) ?? block.totalHeight
+                matrix.setTranslationFromFloats(matrix.m[12] + originX, y - GRASS_ROOT_INSET, matrix.m[14] + originZ)
                 if (!growth.permits(matrix.m[12], matrix.m[14])) return
                 placeGrass({matrix, tone: dry ? 2 : block.type === GRASS ? 0 : 1, snowed: block.snowed})
             } : undefined,
             groundDecals: muddyFoot.pebbles,
             blendedDecals,
             mapAtlasOffset: (uv, matrix, layer) => {
+                if (surfaceHeightAt?.(matrix.m[12], matrix.m[14]) !== undefined) return undefined
                 const x = Math.round(matrix.m[12]), z = Math.round(matrix.m[14])
                 const block = map[x]?.[z]
                 if (!block || !supportsFoliage(foliageMap[x][z], x, z) || !visible(x, z)) return undefined

@@ -5,15 +5,12 @@ import { FoliageManager, GRASS_ROOT_INSET } from '@/babylon/world/foliageManager
 import { updateWorldInstanceBuffers } from '@/babylon/world/worldInstanceBuffers'
 import { createGrassContactShade, GRASS_CONTACT_TRIANGLES } from './grassContactShade'
 import { terrainNoiseShader } from './terrainNoiseShader'
+import { FOLIAGE_BEND_IN_SECONDS, FOLIAGE_TRAIL_SECONDS } from './foliageMotion'
 
 export type GrassTuft = {matrix: Matrix, tone: 0 | 1 | 2, snowed?: boolean, forced?: boolean}
 export type GrassDetail = 'high' | 'medium' | 'low'
 export const GAME_GRASS_ENABLED = true // Toggle for the FPS comparison.
-export const GRASS_CONTACT_LIMIT = 4
 export const GRASS_MAX_BEND = 0.45
-const GRASS_BEND_IN_SECONDS = 0.079
-const GRASS_RELEASE_SECONDS = 0.245
-export const GRASS_TRAIL_SECONDS = GRASS_BEND_IN_SECONDS + GRASS_RELEASE_SECONDS
 
 const BUDGETS = {high: 25_000, medium: 15_000, low: 5_000}
 const DISTANCE_DETAIL = {high: 0, medium: 1, low: 2}
@@ -119,9 +116,9 @@ export function createGrassRenderer(scene: Scene, parent: TransformNode, contact
         ${contacts.length ? `vec3 grassContact(vec3 root, vec4 start, vec4 end) {
             if (end.w <= 0.0) return vec3(0.0);
             ${usesTimedContacts ? `float age = grassInteractionClock.x - start.w;
-            if (age <= 0.0 || age >= ${GRASS_TRAIL_SECONDS.toFixed(3)}) return vec3(0.0);
-            float attack = smoothstep(0.0, ${GRASS_BEND_IN_SECONDS}, age);
-            float release = 1.0 - smoothstep(${GRASS_BEND_IN_SECONDS}, ${GRASS_TRAIL_SECONDS.toFixed(3)}, age);
+            if (age <= 0.0 || age >= ${FOLIAGE_TRAIL_SECONDS}) return vec3(0.0);
+            float attack = smoothstep(0.0, ${FOLIAGE_BEND_IN_SECONDS}, age);
+            float release = 1.0 - smoothstep(${FOLIAGE_BEND_IN_SECONDS}, ${FOLIAGE_TRAIL_SECONDS}, age);
             float strength = end.w * attack * release;
             float radiusSq = 0.49;` : `float strength = end.w;
             float radiusSq = start.w * start.w;`}

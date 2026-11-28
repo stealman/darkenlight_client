@@ -10,6 +10,7 @@ import {
 import { Builder } from '@/babylon/builder'
 import { Materials, TerrainEnum1 } from '@/babylon/materials'
 import { TreeManager } from '@/babylon/world/treeManager'
+import { treeSnowFootprintInRegion, treeSnowRegion } from '@/babylon/world/trees/treeGroundSurface'
 import { updateWorldInstanceBuffers, warmUpWorldInstanceMaterials } from '@/babylon/world/worldInstanceBuffers'
 import { getTerrainHeightOffset, TerrainManager, WATER_BLOCK_TYPE } from '@/babylon/world/terrainManager'
 import { PBRCustomMaterial } from '@babylonjs/materials'
@@ -22,7 +23,7 @@ import { ViewportManager } from '@/utils/viewport'
 import { WorldDataManager } from '@/data/worldDataManager'
 import { TargetingManager } from '@/gui/targettingManager'
 import { MyPlayer } from '@/data/myPlayer'
-import { createSnowCoverMask, sameSnowMask } from '@/babylon/world/snowCoverMask'
+import { createEntranceSnowCoverMask, sameSnowMask } from '@/babylon/world/snowCoverMask'
 import { BuildingManager } from '@/babylon/world/buildings/buildingManager'
 import { FoggyAreaManager } from '@/babylon/world/foggyAreaManager'
 import { GMFoggyAreas } from '@/gm/GmFoggyAreas'
@@ -181,8 +182,19 @@ export const WorldRenderer = {
 
     renderTrees(outdoor: boolean, deferGround = false) {
         const footprints = TreeManager.renderTrees(outdoor, StaticsManager.visibleShrubs)
-        const region = TreeManager.snowRegion
-        const revision = TreeManager.collisionGrid.revision
+        let region = TreeManager.snowRegion
+        const playerPosition = MyPlayer.myChar?.pos
+        if (outdoor && !Lights.indoor && playerPosition && StaticsManager.shrubs.size) {
+            region ??= treeSnowRegion(playerPosition.x, playerPosition.z, ViewportManager)
+            const map = WorldDataManager.getBlockMap()
+            // Include the window reserve so sliding it keeps all previously painted texels valid.
+            for (const shrub of StaticsManager.shrubs) {
+                if (!treeSnowFootprintInRegion(shrub.snowFootprint, region)) continue
+                const foot = shrub.getSnowFootprint(map, this.snowCoverMask)
+                if (foot) footprints.push(foot)
+            }
+        }
+        const revision = TreeManager.collisionGrid.revision + StaticsManager.shrubSnowRevision + BuildingManager.floorTilesRevision
         this.pendingTreeGround = undefined
         if (deferGround && footprints.length) {
             // The tree manager gathers footprints in a reusable array.
@@ -273,7 +285,7 @@ export const WorldRenderer = {
     },
 
     renderTerrain(deferContactShadow = false, center?: Vector3) {
-        const snowCoverMask = createSnowCoverMask(StaticsManager.allStatics, WorldDataManager.getBlockMap().length)
+        const snowCoverMask = createEntranceSnowCoverMask(StaticsManager.dungeonEntrances, WorldDataManager.getBlockMap().length)
         if (!sameSnowMask(this.snowCoverMask, snowCoverMask)) this.snowCoverMask = snowCoverMask
         return TerrainManager.renderTerrain(this.snowCoverMask, deferContactShadow, center)
     },

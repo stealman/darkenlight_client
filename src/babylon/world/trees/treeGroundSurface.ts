@@ -40,6 +40,7 @@ export type TreeSnowFootprint = {
     westDrift: number
     reach: number
     rootSnow: number
+    distanceScale?: number
 }
 
 export function treeSnowRegion(x: number, z: number, view: {minX: number, minZ: number, maxX: number, maxZ: number}): TreeSnowRegion {
@@ -91,6 +92,14 @@ export function createTreeSnowFootprint(species: TreeSpecies, x: number, z: numb
         reach: Math.max(rootRadius * 3.8, radius ? radius * 1.18 + TREE_SNOW_OUTSIDE_DISTANCE : 0), rootSnow: profile.rootSnow}
 }
 
+export function createShrubSnowFootprint(x: number, z: number, width: number, sizeVariation: number, phase: number): TreeSnowFootprint {
+    const radius = width * 1.2 * (.43 + .14 * sizeVariation)
+    // The same shader transition should be narrower around a small shrub than under a tree.
+    const distanceScale = width === 1 ? 2.5 : 1.6
+    return {x, z, height: 0, radius, strength: 1, phase, westDrift: .05,
+        reach: radius * 1.18 + TREE_SNOW_OUTSIDE_DISTANCE / distanceScale, rootSnow: 0, distanceScale}
+}
+
 function smoothDrift(variation: number) {
     const drift = Math.max(0, (variation - .55) / .45)
     return drift * drift
@@ -101,19 +110,23 @@ export function treeGroundType(tile: GroundTile) {
     return tile.type >= 1 && tile.type <= 5 && !tile.stonePath && !tile.beigeStonePath ? tile.type : 0
 }
 
-export function hasSnowNearTree(map: GroundTile[][], foot: TreeSnowFootprint, snowAtBase: boolean) {
+export function hasSnowNearTree(map: GroundTile[][], foot: TreeSnowFootprint, snowAtBase: boolean,
+    snowCoverMask?: ReadonlySet<number>) {
     if (snowAtBase) return true
     if (!foot.strength) return false
-    const reach = Math.floor(foot.reach + .5)
-    for (let dx = -reach; dx <= reach; dx++) {
-        const row = map[foot.x + dx]
+    const reach = foot.radius * 1.18 + TREE_SNOW_OUTSIDE_DISTANCE / (foot.distanceScale ?? 1)
+    const reachSquared = reach ** 2
+    for (let x = Math.ceil(foot.x - reach - .5); x <= foot.x + reach + .5; x++) {
+        const row = map[x]
         if (!row) continue
-        for (let dz = -reach; dz <= reach; dz++) {
-            if (dx === 0 && dz === 0) continue
-            const distance = Math.max(0, Math.abs(dx) - .5) ** 2 + Math.max(0, Math.abs(dz) - .5) ** 2
-            if (distance > (foot.radius * 1.18 + TREE_SNOW_OUTSIDE_DISTANCE) ** 2) continue
-            const tile = row[foot.z + dz]
-            if (tile && Math.abs(tile.height - foot.height) <= .05 && treeGroundType(tile) && isSnowRoof(tile)) return true
+        const dx = Math.max(0, Math.abs(x - foot.x) - .5) ** 2
+        for (let z = Math.ceil(foot.z - reach - .5); z <= foot.z + reach + .5; z++) {
+            if (x === foot.x && z === foot.z) continue
+            const distance = dx + Math.max(0, Math.abs(z - foot.z) - .5) ** 2
+            if (distance > reachSquared) continue
+            const tile = row[z]
+            if (tile && Math.abs(tile.height - foot.height) <= .05 && treeGroundType(tile) && isSnowRoof(tile)
+                && !snowCoverMask?.has(x * map.length + z)) return true
         }
     }
     return false
@@ -152,12 +165,14 @@ function getSnowStamp(stamps: Map<TreeSnowFootprint, SnowStamp>, foot: TreeSnowF
     if (cached?.samples === samples) return cached
     const width = (radiusInTiles * 2 + 1) * samples
     const values = new Uint8Array(width * width)
-    const offset = radiusInTiles + .5
+    const offsetX = radiusInTiles + .5 + foot.x - Math.round(foot.x)
+    const offsetZ = radiusInTiles + .5 + foot.z - Math.round(foot.z)
+    const scale = foot.distanceScale ?? 1
     const distanceAt = snowStampShape(foot)
     for (let z = 0; z < width; z++) {
-        const dz = (z + .5) / samples - offset
+        const dz = (z + .5) / samples - offsetZ
         for (let x = 0; x < width; x++) {
-            const distance = distanceAt((x + .5) / samples - offset, dz)
+            const distance = distanceAt((x + .5) / samples - offsetX, dz) * scale
             values[z * width + x] = Math.min(255, Math.max(0, Math.round(
                 255 * (TREE_SNOW_OUTSIDE_DISTANCE - distance) / TREE_SNOW_DISTANCE_RANGE)))
         }
@@ -503,11 +518,12 @@ export class TreeGroundSurface {
 
     private paintBand(foot: TreeSnowFootprint, band: TreeSnowRegion, region: TreeSnowRegion, map: GroundTile[][],
         snowCoverMask: ReadonlySet<number> | undefined, samples: number, texWidth: number) {
-        const radiusInTiles = Math.floor(foot.reach + .5)
-        const minTileX = Math.max(band.left + .5, foot.x - radiusInTiles)
-        const minTileZ = Math.max(band.top + .5, foot.z - radiusInTiles)
-        const maxTileX = Math.min(band.left + band.width - .5, foot.x + radiusInTiles)
-        const maxTileZ = Math.min(band.top + band.depth - .5, foot.z + radiusInTiles)
+        const anchorX = Math.round(foot.x), anchorZ = Math.round(foot.z)
+        const radiusInTiles = Math.floor(foot.reach + .5 + Math.max(Math.abs(foot.x - anchorX), Math.abs(foot.z - anchorZ)))
+        const minTileX = Math.max(band.left + .5, Math.ceil(foot.x - foot.reach - .5))
+        const minTileZ = Math.max(band.top + .5, Math.ceil(foot.z - foot.reach - .5))
+        const maxTileX = Math.min(band.left + band.width - .5, Math.floor(foot.x + foot.reach + .5))
+        const maxTileZ = Math.min(band.top + band.depth - .5, Math.floor(foot.z + foot.reach + .5))
         if (minTileX > maxTileX || minTileZ > maxTileZ) return
         const stamp = getSnowStamp(this.stamps, foot, samples, radiusInTiles)
         for (let tileX = minTileX; tileX <= maxTileX; tileX++) {
@@ -522,8 +538,8 @@ export class TreeGroundSurface {
                 if (!snowy && !stamp) continue
                 const paintX = wrap((tileX - region.left - .5) * samples + this.fieldOrigin.x, this.fieldExtent.x)
                 const paintZ = wrap((tileZ - region.top - .5) * samples + this.fieldOrigin.y, this.fieldExtent.y) + ATLAS_HEIGHT
-                const stampX = (tileX - foot.x + radiusInTiles) * samples
-                const stampZ = (tileZ - foot.z + radiusInTiles) * samples
+                const stampX = (tileX - anchorX + radiusInTiles) * samples
+                const stampZ = (tileZ - anchorZ + radiusInTiles) * samples
                 for (let z = 0; z < samples; z++) {
                     let pixel = ((paintZ + z) * texWidth + paintX) * 4
                     let source = stamp ? (stampZ + z) * stamp.width + stampX : 0

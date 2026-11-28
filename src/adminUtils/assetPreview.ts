@@ -21,7 +21,6 @@ import { StoneWall } from '@/babylon/world/statics/objects/stoneWall'
 import { StaticObjectsCodebook } from '@/babylon/world/statics/staticsCodebook'
 import { BuildingManager } from '@/babylon/world/buildings/buildingManager'
 import { StaticEquipPartsRenderer } from '@/babylon/world/statics/staticEquipPartsRenderer'
-import { Shrub } from '@/babylon/world/statics/objects/shrubs'
 import { EquipManager } from '@/babylon/item/equipManager'
 import { WeaponModelsCb } from '@/babylon/item/codebook/weaponModelsCb'
 import { Renderer } from '@/babylon/scene/renderer'
@@ -34,7 +33,8 @@ import { ALL_TREE_SHADER_FEATURES, TREE_SHADER, TREE_SPECIES, TREE_SPECIES_BY_TY
 import type { TreeSpecies, TreeSurfaceDetail } from '@/babylon/world/trees/treeSpecies'
 import { TreeRenderer } from '@/babylon/world/trees/treeRenderer'
 import type { TreePlacement } from '@/babylon/world/trees/treeRenderer'
-import { createSnowCoverMask } from '@/babylon/world/snowCoverMask'
+import type { TreeSnowFootprint } from '@/babylon/world/trees/treeGroundSurface'
+import { createEntranceSnowCoverMask } from '@/babylon/world/snowCoverMask'
 import { Settings } from '@/settings/settings'
 
 function countStaticPlotTriangles(
@@ -212,6 +212,7 @@ export async function installAssetPreview(
         StaticsManager.dirtyStaticTiles.clear()
         StaticsManager.staticsByType.clear()
         StaticsManager.visibleStatics = []
+        StaticsManager.shrubs.clear()
         StaticsManager.collisionGrid.clear()
         StaticsManager.walkableObjectsByTile.clear()
         StaticsManager.benchesByTile.clear()
@@ -298,14 +299,19 @@ export async function installAssetPreview(
                         StaticsManager.addObject({tp: id, x, z, meta: data.meta, tmp: true}, false)
                     }
                 }
-                WorldRenderer.snowCoverMask = createSnowCoverMask(StaticsManager.allStatics, WorldDataManager.getBlockMap().length)
+                const map = WorldDataManager.getBlockMap()
+                WorldRenderer.snowCoverMask = createEntranceSnowCoverMask(StaticsManager.dungeonEntrances, map.length)
                 StaticsManager.resolveStackedStaticPositions()
                 StaticsManager.visibleStatics = StaticsManager.allStatics
                 StaticsManager.renderObjects(true)
                 const foliage: TreePlacement[] = []
+                const shrubSnow: TreeSnowFootprint[] = []
                 const detail = Settings.detailLevel.name as TreeSurfaceDetail
-                for (const object of StaticsManager.visibleStatics) {
-                    if (object instanceof Shrub) object.appendPlacements(foliage, detail, Settings.isShadowsEnabled())
+                const shadows = Settings.isShadowsEnabled()
+                for (const shrub of StaticsManager.shrubs) {
+                    shrub.appendPlacements(foliage, detail, shadows)
+                    const foot = shrub.getSnowFootprint(map, WorldRenderer.snowCoverMask)
+                    if (foot) shrubSnow.push(foot)
                 }
                 if (foliage.length) {
                     shrubRenderer ??= new TreeRenderer(scene, parent,
@@ -330,7 +336,7 @@ export async function installAssetPreview(
                 WorldRenderer.staticTerrainContact?.upload(WorldRenderer.block1!.mesh, WorldRenderer.block1!.matrices.length)
                 StoneBatch.flush()
                 for (const batch of staticBatches) batch.flush()
-                biomes.renderTerrain(specimen?.footprints, specimen?.snowFootprints)
+                biomes.renderTerrain(specimen?.footprints, specimen?.snowFootprints ?? shrubSnow)
                 if (specimen) biomes.labelPlots(specimen.labels)
                 else {
                     for (const prefab of staticBatchPrefabs) batches.add(prefab)

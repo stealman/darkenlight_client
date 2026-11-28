@@ -1,18 +1,10 @@
-type SnowCoverSource = {
+type SnowCoverEntrance = {
     position: {x: number, z: number}
-}
-
-type SnowCoverStaticSource = SnowCoverSource & {
-    type: number
     getSizeX(): number
     getSizeZ(): number
 }
 
-export const isShrubType = (type: number) => type >= 101 && type <= 104
-    || type >= 121 && type <= 124
-    || type >= 141 && type <= 144
-
-const addStoneEntranceMask = (mask: Set<number>, entrance: SnowCoverStaticSource, mapSize: number) => {
+const addStoneEntranceMask = (mask: Set<number>, entrance: SnowCoverEntrance, mapSize: number) => {
     const sourceX = Math.floor(entrance.position.x)
     const sourceZ = Math.floor(entrance.position.z)
     const sizeX = entrance.getSizeX()
@@ -39,23 +31,8 @@ export function sameSnowMask(previous: ReadonlySet<number>, next: ReadonlySet<nu
     return true
 }
 
-export const createSnowCoverMask = (statics: SnowCoverStaticSource[], mapSize: number) => {
+export const createEntranceSnowCoverMask = (entrances: Iterable<SnowCoverEntrance>, mapSize: number) => {
     const mask = new Set<number>()
-    for (const object of statics) {
-        if (isShrubType(object.type)) {
-            const startX = Math.floor(object.position.x)
-            const startZ = Math.floor(object.position.z)
-            const endX = Math.min(mapSize, startX + object.getSizeX())
-            const endZ = Math.min(mapSize, startZ + object.getSizeZ())
-            for (let x = Math.max(0, startX); x < endX; x++) {
-                for (let z = Math.max(0, startZ); z < endZ; z++) {
-                    const tile = x * mapSize + z
-                    mask.add(tile)
-                }
-            }
-        } else if (object.type === 281) {
-            addStoneEntranceMask(mask, object, mapSize)
-        }
-    }
+    for (const entrance of entrances) addStoneEntranceMask(mask, entrance, mapSize)
     return mask
 }

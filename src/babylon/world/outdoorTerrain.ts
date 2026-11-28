@@ -13,7 +13,7 @@ import type { TerrainRenderData } from './terrainRenderData'
 import { createTerrainSurfaceRenderer } from '@/adminUtils/terrainSurfaceRenderer'
 import { terrainWithoutSnow } from '@/adminUtils/terrainLocalTransitions'
 import { createTerrainFoliageRenderer } from '@/adminUtils/terrainFoliageRenderer'
-import { createGrassRenderer, GAME_GRASS_ENABLED, GRASS_CONTACT_LIMIT, GRASS_MAX_BEND } from './grassRenderer'
+import { createGrassRenderer, GAME_GRASS_ENABLED, GRASS_MAX_BEND } from './grassRenderer'
 import type { GrassTuft } from './grassRenderer'
 import { createForcedGrassTufts, getGrassSources } from './grassPlacement'
 import { BuildingManager } from './buildings/buildingManager'
@@ -127,7 +127,7 @@ export function createOutdoorTerrain(parent: TransformNode, fixedView?: TerrainV
     const paving = createOutdoorPaving(terrain, detailedPaving, batch => batches.set(batch.mesh, batch), contactShadow, terrainSteps)
     const highDetail = Settings.isDetalLevelHigh()
     const foliage = createTerrainFoliageRenderer(parent.getScene(), terrain, highDetail, highDetail ? 1 : 2 / 3, !lowDetail)
-    const grass = GAME_GRASS_ENABLED ? createGrassRenderer(parent.getScene(), terrain, lowDetail ? 0 : GRASS_CONTACT_LIMIT,
+    const grass = GAME_GRASS_ENABLED ? createGrassRenderer(parent.getScene(), terrain, lowDetail ? 0 : 1,
         lowDetail ? 0 : highDetail ? 15 : 10, !lowDetail) : undefined
     for (const mesh of grass?.meshes ?? []) {
         mesh.receiveShadows = Settings.isShadowsEnabled()

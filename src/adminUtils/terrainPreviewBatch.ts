@@ -11,10 +11,12 @@ type TriangleUV = readonly [Vector2, Vector2, Vector2]
 export type TerrainPreviewTriangle = {
     points: readonly [Vector3, Vector3, Vector3]
     normal: Vector3
+    vertexNormals?: readonly [Vector3, Vector3, Vector3]
 }
 
 const HALF_TURN = Matrix.RotationY(Math.PI)
 const PLANE_UVS = [new Vector2(0, 0), new Vector2(1, 0), new Vector2(1, 1), new Vector2(0, 1)]
+const TRIANGLE_CORNERS = [new Vector3(-0.5, 0, -0.5), new Vector3(0.5, 0, -0.5), new Vector3(0.5, 0, 0.5)]
 // Preview heights stay inside these bounds. The sentinels put absent edges out of shader range.
 const NO_DIRT_EDGE = 10000
 export const COAL_DEPOSIT = -1
@@ -34,6 +36,7 @@ export class TerrainPreviewBatch {
     private readonly rockDeposits: number[] = []
     private readonly tiles: number[] = []
     private readonly spans: number[] = []
+    private readonly smoothTriangles: TerrainPreviewTriangle[] = []
     tile = -1
 
     forEachInstance(visit: (tile: number, matrix: Matrix, uv: Vector2, index: number, span: number) => void) {
@@ -70,7 +73,8 @@ export class TerrainPreviewBatch {
         this.addInstance(HALF_TURN.multiply(matrix), origin, [c, d, lowerLeft], dirtEdges)
     }
 
-    addTriangle({points: [a, b, c], normal}: TerrainPreviewTriangle, origin: Vector2, uv: TriangleUV, dirtEdges?: TerrainSurfaceDetails) {
+    addTriangle(triangle: TerrainPreviewTriangle, origin: Vector2, uv: TriangleUV, dirtEdges?: TerrainSurfaceDetails) {
+        const {points: [a, b, c], normal, vertexNormals} = triangle
         const u = b.subtract(a)
         const v = c.subtract(b)
         const center = a.add(c).scaleInPlace(0.5)
@@ -80,6 +84,7 @@ export class TerrainPreviewBatch {
             v.x, v.y, v.z, 0,
             center.x, center.y, center.z, 1,
         )
+        if (vertexNormals) this.smoothTriangles[this.count] = triangle
         this.addInstance(matrix, origin, uv, dirtEdges)
     }
 
@@ -92,6 +97,49 @@ export class TerrainPreviewBatch {
         }
         updateWorldInstanceBuffers(mesh, this.matrices, this.origins)
         mesh.setEnabled(count > 0)
+    }
+
+    applyIndexed(mesh: Mesh, attributes: TerrainInstanceAttribute[]) {
+        mesh.setEnabled(this.count > 0)
+        if (!this.count) return
+        const position: number[] = [], normal: number[] = [], uv: number[] = [], indices: number[] = []
+        const channels = attributes.filter(({kind}) => kind !== 'terrainTriangleU' && kind !== 'terrainTriangleV')
+            .map(attribute => ({...attribute, vertices: [] as number[]}))
+        const vertices = new Map<string, number>()
+        const point = Vector3.Zero()
+        for (let i = 0; i < this.count; i++) {
+            const matrix = this.matrices[i], origin = this.origins[i]
+            const faceNormal = new Vector3(matrix.m[4], matrix.m[5], matrix.m[6]).normalize()
+            const smooth = this.smoothTriangles[i]
+            const data = channels.flatMap(({stride, values}) => values.slice(i * stride, (i + 1) * stride))
+            TRIANGLE_CORNERS.forEach((local, corner) => {
+                if (!smooth) Vector3.TransformCoordinatesToRef(local, matrix, point)
+                const p = smooth?.points[corner] ?? point
+                const n = smooth?.vertexNormals?.[corner] ?? faceNormal
+                const u = origin.x + this.uValues[i * 3 + corner], v = origin.y + this.vValues[i * 3 + corner]
+                const key = [p.x, p.y, p.z, n.x, n.y, n.z, u, v, ...data].map(Math.fround).join(',')
+                let index = vertices.get(key)
+                if (index === undefined) {
+                    index = vertices.size
+                    vertices.set(key, index)
+                    position.push(p.x, p.y, p.z)
+                    normal.push(n.x, n.y, n.z)
+                    uv.push(u, v)
+                    for (const {stride, values, vertices} of channels) {
+                        for (let j = 0; j < stride; j++) vertices.push(values[i * stride + j])
+                    }
+                }
+                indices.push(index)
+            })
+        }
+        mesh.setVerticesData('position', new Float32Array(position))
+        mesh.setVerticesData('normal', new Float32Array(normal))
+        const atlasUv = new Float32Array(uv)
+        mesh.setVerticesData('uv', atlasUv)
+        mesh.setVerticesData('terrainAtlasUv', atlasUv, false, 2)
+        for (const {kind, stride, vertices} of channels) mesh.setVerticesData(kind, new Float32Array(vertices), false, stride)
+        mesh.setIndices(indices)
+        mesh.refreshBoundingInfo()
     }
 
     private addInstance(matrix: Matrix, origin: Vector2, [a, b, c]: TriangleUV, dirtEdges?: TerrainSurfaceDetails) {
@@ -132,7 +180,7 @@ export function addTerrainPreviewRoof(
     for (const triangle of triangles) {
         const [a, b, c] = triangle.points
         const dirtEdges = roundDirtEdges || wetTile || depositKind ? {
-            top: roundDirtEdges && Math.min(a.y, b.y, c.y) < center.y - 1e-6 ? center.y : undefined,
+            top: roundDirtEdges && !triangle.vertexNormals && Math.min(a.y, b.y, c.y) < center.y - 1e-6 ? center.y : undefined,
             wetTile,
             depositKind,
         } : undefined
@@ -140,10 +188,19 @@ export function addTerrainPreviewRoof(
     }
 }
 
-export function configureTerrainPreviewBatch(mesh: Mesh, material: PBRCustomMaterial, useDefaultAtlasUv = true) {
+export function configureTerrainPreviewBatch(mesh: Mesh, material: PBRCustomMaterial, useDefaultAtlasUv = true, indexed = false) {
+    mesh.material = material
+    if (indexed) {
+        material.AddAttribute('terrainAtlasUv')
+        material.Vertex_Definitions(`${material.CustomParts.Vertex_Definitions}
+            attribute vec2 terrainAtlasUv;
+            vec2 terrainAtlasUV(vec3 localPosition) { return terrainAtlasUv; }
+        `)
+        if (useDefaultAtlasUv) material.Vertex_Before_PositionUpdated('uvUpdated = terrainAtlasUv;')
+        return
+    }
     // A single triangle handles both halves of regular planes and the clipped faces.
     mesh.setIndices(mesh.getIndices()!.slice(0, 3))
-    mesh.material = material
     material.AddAttribute('terrainTriangleU')
     material.AddAttribute('terrainTriangleV')
     material.Vertex_Definitions(`${material.CustomParts.Vertex_Definitions}

@@ -3,7 +3,7 @@ import { Matrix } from '@babylonjs/core'
 import { TerrainEnum1 } from '@/babylon/materials'
 import { FoliageManager, GRASS_ROOT_INSET } from './foliageManager'
 import type { GrassTuft } from './grassRenderer'
-import { isShrubType } from './snowCoverMask'
+import { Shrub } from './statics/objects/shrubs'
 import { StaticsManager } from './statics/staticsManager'
 import { WATER_BLOCK_TYPE } from './terrainRoofShape'
 import { TreeManager } from './treeManager'
@@ -63,7 +63,7 @@ export function getGrassSources(minX: number, minZ: number, maxX: number, maxZ: 
     StaticsManager.collisionGrid.forEachInBounds(minX - queryRadius, minZ - queryRadius, maxX + queryRadius, maxZ + queryRadius, object => {
         const {x, z} = object.renderPosition
         if (object.type === 241 || object.type === 242) add(x, z, object.type === 241 ? 2 : 3, 'fire')
-        else if (isShrubType(object.type)) add(x, z, 1.65 + object.getSize() * 0.4, 'vegetation')
+        else if (object instanceof Shrub) add(x, z, 1.65 + object.getSize() * 0.4, 'vegetation')
     })
     return sources.sort((a, b) => a.x - b.x || a.z - b.z || a.radius - b.radius || a.kind.localeCompare(b.kind))
 }

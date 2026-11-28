@@ -11,7 +11,7 @@ import { ViewportManager } from '@/utils/viewport'
 import { Lights } from '@/babylon/scene/lights'
 import { StaticObject } from '@/babylon/world/statics/objects/baseStaticObject'
 import { FireplaceLarge, FireplaceMetadata, FireplaceSmall } from '@/babylon/world/statics/objects/fireplace'
-import { Shrub } from '@/babylon/world/statics/objects/shrubs'
+import { Shrub, SHRUB_VARIANT_COUNT } from '@/babylon/world/statics/objects/shrubs'
 import { PalisadeMetadata, PalisadeWall2, StoneEntrance, StoneEntranceMetadata, Wall2, Wall3 } from '@/babylon/world/statics/objects/walls'
 import { SpikedPalisade, SpikedPalisadeMetadata } from '@/babylon/world/statics/objects/spikedPalisade'
 import { TorchStand, TorchStandMetadata } from '@/babylon/world/statics/objects/torchStand'
@@ -23,7 +23,6 @@ import { MyPlayer } from '@/data/myPlayer'
 import { AudioManager } from '@/babylon/audio/audioManager'
 import { StaticFireParticleManager } from '@/babylon/world/statics/staticFireParticleManager'
 import { WalkableBlock, WalkableBlockMetadata } from '@/babylon/world/statics/objects/walkableBlock'
-import { isShrubType } from '@/babylon/world/snowCoverMask'
 import { CollisionGrid } from '@/babylon/world/collisionGrid'
 import {
     CampBarrel,
@@ -63,14 +62,14 @@ import { taperedBlockBatches } from '../taperedBlockBatch'
 import { masonryBatches } from '@/babylon/world/masonryBatch'
 import { StaticSunShadowBoxes } from '../sunShadowProxyBatch'
 
-const isEmbeddedInSnow = (type: number) => isShrubType(type) || type === 281
-
 export const StaticsManager = {
     allStatics : [] as StaticObject[],
     staticsByType: new Map<number, Set<StaticObject>>(),
     collisionGrid: new CollisionGrid<StaticObject>(),
     visibleStatics : [] as StaticObject[],
     visibleShrubs: [] as Shrub[],
+    shrubs: new Set<Shrub>(),
+    shrubSnowRevision: 0,
     staticsByTile: new Map<string, Set<StaticObject>>(),
     dirtyStaticTiles: new Set<string>(),
     staticPositions: null as {map: MapBlock[][], terrainRevision: number, floorRevision: number} | null,
@@ -98,12 +97,33 @@ export const StaticsManager = {
         if (finalize && data.length > 0) this.resolveStackedStaticPositions()
     },
 
+    chooseShrubVariant(type: number, x: number, z: number, preferred: number) {
+        let nearby = 0, adjacent = 0
+        for (let dx = -2; dx <= 2; dx++) for (let dz = -2; dz <= 2; dz++) {
+            const stack = this.staticsByTile.get(`${x + dx};${z + dz}`)
+            if (!stack) continue
+            for (const object of stack) {
+                if (object.type !== type || !(object instanceof Shrub)) continue
+                const bit = 1 << object.variantIndex
+                nearby |= bit
+                if (Math.abs(dx) <= 1 && Math.abs(dz) <= 1) adjacent |= bit
+            }
+        }
+        // Prefer a shape absent within two tiles, then keep the closest neighbors distinct.
+        const all = (1 << SHRUB_VARIANT_COUNT) - 1
+        const available = (all & ~nearby) || (all & ~adjacent) || all
+        let selected = preferred
+        while (!(available & (1 << selected))) selected = (selected + 1) % SHRUB_VARIANT_COUNT
+        return selected
+    },
+
     addObject(obj: { tp: number, x: number, z: number, meta?: WallTorchMetadata | TorchStandMetadata | LanternStandMetadata | FireplaceMetadata | CemeteryEmberBowlMetadata | StoneEntranceMetadata | PalisadeMetadata | WalkableBlockMetadata | CampObjectMetadata | CampFenceMetadata | CemeteryObjectMetadata | StoneWallMetadata, tmp?: boolean }, resolveStacking = true) {
         // Record the ground revision before placing the first object.
         if (this.allStatics.length === 0) this.resolveStackedStaticPositions()
         const y = this.getBaseHeight(obj.x, obj.z, obj.tp)
         const pos = new Vector3(obj.x, y, obj.z)
-        const rotation = Math.floor(createStaticVariation(MyPlayer.worldId, pos, obj.tp).unit(0) * 4) * Math.PI / 2
+        const variation = createStaticVariation(MyPlayer.worldId, pos, obj.tp)
+        const rotation = Math.floor(variation.unit(0) * 4) * Math.PI / 2
         const previousCount = this.allStatics.length
 
         switch (obj.tp) {
@@ -117,7 +137,15 @@ export const StaticsManager = {
             case 101: case 102: case 103: case 104:
             case 121: case 122: case 123: case 124:
             case 141: case 142: case 143:
-            case 144: this.allStatics.push(new Shrub(obj.tp, pos, rotation)); break
+            case 144: {
+                const preferred = Math.floor(variation.unit(0, 1) * SHRUB_VARIANT_COUNT)
+                const variant = this.chooseShrubVariant(obj.tp, obj.x, obj.z, preferred)
+                const shrub = new Shrub(obj.tp, pos, rotation, variant, variation)
+                this.shrubs.add(shrub)
+                this.shrubSnowRevision++
+                this.allStatics.push(shrub)
+                break
+            }
 
             case 201: this.allStatics.push(new Wall2(obj.tp, pos, rotation, MaterialEnum1.BRICK_GRAY.uv)); break
             case 202: this.allStatics.push(new Wall2(obj.tp, pos, rotation, MaterialEnum1.BRICK_RED.uv)); break
@@ -271,7 +299,7 @@ export const StaticsManager = {
         const tileZ = Math.floor(z)
         const block = WorldDataManager.getBlockMap()[tileX][tileZ]
         return block.totalHeight + BuildingManager.getFloorHeightAtTile(tileX, tileZ)
-            - (isEmbeddedInSnow(type) && block.snowed ? 0.1 : 0)
+            - (type === 281 && block.snowed ? 0.1 : 0)
     },
 
     resolveStackedStaticPositions() {
@@ -350,6 +378,7 @@ export const StaticsManager = {
                     }
                 }
                 this.deletePreviewObjects.delete(obj)
+                if (obj instanceof Shrub && this.shrubs.delete(obj)) this.shrubSnowRevision++
                 if (obj instanceof CampBarrel) {
                     obj.clearRenderMatrices()
                     this.animatingBarrels.delete(obj)
@@ -403,6 +432,10 @@ export const StaticsManager = {
         this.collisionGrid.clear()
         this.visibleStatics = []
         this.visibleShrubs.length = 0
+        if (this.shrubs.size) {
+            this.shrubs.clear()
+            this.shrubSnowRevision++
+        }
         this.dungeonEntrances.clear()
         this.walkableObjectsByTile.clear()
         this.benchesByTile.clear()

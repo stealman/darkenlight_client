@@ -35,12 +35,12 @@ const snowAtlas: TerrainAtlas = {
     normal: {url: terrainTextureUrls.snowNormal, strength: 1.5}, patterns: terrainCoverPatterns, varyAdjacentPatches: true,
 }
 
-export function createRockAtlas(plane: Mesh, name: string) {
-    return createTerrainAtlasPreview(plane, name, rockAtlas)
+export function createRockAtlas(plane: Mesh, name: string, indexed = false) {
+    return createTerrainAtlasPreview(plane, name, rockAtlas, indexed)
 }
 
-export function createSnowAtlas(plane: Mesh, name: string) {
-    return createTerrainAtlasPreview(plane, name, snowAtlas)
+export function createSnowAtlas(plane: Mesh, name: string, indexed = false) {
+    return createTerrainAtlasPreview(plane, name, snowAtlas, indexed)
 }
 
 export function getRockDeposit(block: MapBlock) {
@@ -104,18 +104,18 @@ export function createTerrainPreviewPlane(plane: Mesh, name: string) {
     return mesh
 }
 
-export function createDirtAtlas(plane: Mesh, name: string, muddy: boolean, wetDirt = false) {
+export function createDirtAtlas(plane: Mesh, name: string, muddy: boolean, wetDirt = false, indexed = false) {
     return createTerrainAtlasPreview(plane, name, {
         type: (muddy ? TerrainEnum1.TERRAIN_MUDDY_DIRT : TerrainEnum1.TERRAIN_DIRT).index,
         colorUrl: muddy ? terrainTextureUrls.muddyDirt : terrainTextureUrls.dirt,
         normal: {url: terrainTextureUrls.muddyDirtNormal, strength: 4}, patterns: muddyDirtPatterns, roundDirtEdges: true, wetDirt,
-    })
+    }, indexed)
 }
 
-export function createTerrainAtlasPreview(plane: Mesh, name: string, atlas: TerrainAtlas) {
+export function createTerrainAtlasPreview(plane: Mesh, name: string, atlas: TerrainAtlas, indexed = false) {
     const mesh = createTerrainPreviewPlane(plane, name)
     const material = createAtlasMaterial(plane.getScene(), name, atlas)
-    configureTerrainPreviewBatch(mesh, material)
+    configureTerrainPreviewBatch(mesh, material, true, indexed)
     const {roundDirtEdges = false, roundRockTop = false, wetDirt = false, showRockDeposits = false} = atlas
     const roundEdges = roundDirtEdges || roundRockTop
     const layout = atlas.patterns === muddyDirtPatterns ? muddyDirtLayout : terrainCoverLayout
@@ -190,6 +190,7 @@ export function createTerrainAtlasPreview(plane: Mesh, name: string, atlas: Terr
         }
 
         if (submit) submit(mesh, batch, batch.attributes(roundEdges, wetDirt, showRockDeposits))
+        else if (indexed) batch.applyIndexed(mesh, batch.attributes(roundEdges, wetDirt, showRockDeposits))
         else batch.apply(mesh, roundEdges, wetDirt, showRockDeposits)
     }
     return {mesh, material, render}

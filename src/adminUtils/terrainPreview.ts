@@ -2,6 +2,9 @@ import { createTerrainFoliageRenderer } from "./terrainFoliageRenderer"
 import { createGrassRenderer } from '@/babylon/world/grassRenderer'
 import type { GrassDetail, GrassTuft } from '@/babylon/world/grassRenderer'
 import { createTerrainSurfaceRenderer } from './terrainSurfaceRenderer'
+import { getTerrainPreviewHeight } from './terrainPreviewGeometry'
+import { createTerrainPreviewSlopes } from './terrainPreviewSlopes'
+import type { TerrainPreviewSlopes, TerrainSlopeDetail } from './terrainPreviewSlopes'
 import { ArcRotateCamera, Mesh, MeshBuilder, Scene, StandardMaterial, TransformNode, Vector3 } from '@babylonjs/core'
 import type { ArcRotateCameraPointersInput } from '@babylonjs/core'
 import { TerrainEnum1 } from '@/babylon/materials'
@@ -58,7 +61,7 @@ function isPondBankTile(x: number, z: number) {
     return HEIGHTS[x]?.[z] === 0 && !isPondTile(x, z) && touchesTile(x, z, isPondTile)
 }
 
-function findTransitionTiles(map: MapBlock[][]) {
+function findTransitionTiles(map: MapBlock[][], slopes?: TerrainPreviewSlopes) {
     const tiles = map.map(row => row.map(() => false))
     const queue: Array<[number, number]> = []
     const inBand = (x: number, z: number) => Math.abs(x - BOUNDARIES[z]) <= TERRAIN_TRANSITION_REACH && !isPondBankTile(x, z)
@@ -66,21 +69,22 @@ function findTransitionTiles(map: MapBlock[][]) {
         tiles[x][z] = true
         queue.push([x, z])
     }
-    // Start at actual same-height material contacts, including those along Z on a terrace.
+    const sharesSurface = (x: number, z: number, dx: number, dz: number) =>
+        map[x][z].totalHeight === map[x + dx]?.[z + dz]?.totalHeight || slopes?.smooths(x, z, dx, dz)
+    // Start at contacts along both level terrain and the new ramps.
     map.forEach((row, x) => row.forEach((block, z) => {
         if (!inBand(x, z) || block.type === WATER_BLOCK_TYPE) return
         if (ADJACENT_TILES.some(([dx, dz]) => {
             const neighbor = map[x + dx]?.[z + dz]
-            return neighbor?.totalHeight === block.totalHeight && neighbor.type !== WATER_BLOCK_TYPE && !isPondBankTile(x + dx, z + dz)
+            return neighbor && sharesSurface(x, z, dx, dz) && neighbor.type !== WATER_BLOCK_TYPE && !isPondBankTile(x + dx, z + dz)
                 && (neighbor.type !== block.type || neighbor.snowed !== block.snowed)
         })) add(x, z)
     }))
     for (let i = 0; i < queue.length; i++) {
         const [x, z] = queue[i]
-        const height = map[x][z].totalHeight
         for (const [dx, dz] of ADJACENT_TILES) {
             const nx = x + dx, nz = z + dz
-            if (tiles[nx]?.[nz] === false && inBand(nx, nz) && map[nx][nz].totalHeight === height
+            if (tiles[nx]?.[nz] === false && inBand(nx, nz) && sharesSurface(x, z, dx, dz)
                 && map[nx][nz].type !== WATER_BLOCK_TYPE) add(nx, nz)
         }
     }
@@ -101,6 +105,12 @@ export function createTerrainPreview(
         <h3>Testovací terén</h3>
         <label class="admin-utils__field">Povrch A<select id="terrainPrimary"></select></label>
         <label class="admin-utils__field">Povrch B<select id="terrainSecondary"><option value="">Bez druhého povrchu</option></select></label>
+        <label class="admin-utils__field">Profil kopců<select id="terrainSlopeDetail">
+            <option value="0">Schody</option><option value="2">Plynulý · Low</option>
+            <option value="3">Plynulý · Medium</option><option value="4">Plynulý · High</option>
+        </select></label>
+        <label class="admin-utils__field"><input id="terrainWideSlopes" type="checkbox" checked disabled> Rozšířit svah až na dvě pole</label>
+        <output id="terrainSurfaceStats" class="admin-utils__field"></output>
         <label class="admin-utils__field"><span>Intenzita slunce <output for="terrainLightIntensity">100 %</output></span>
             <input id="terrainLightIntensity" type="range" min="0" max="200" value="100"></label>
         <label class="admin-utils__field"><input id="terrainFoliage" type="checkbox" checked> Zobrazit vegetaci</label>
@@ -118,6 +128,9 @@ export function createTerrainPreview(
         <button type="button">Vycentrovat pohled</button>`
     const primary = controls.querySelector<HTMLSelectElement>('#terrainPrimary')!
     const secondary = controls.querySelector<HTMLSelectElement>('#terrainSecondary')!
+    const slopeDetail = controls.querySelector<HTMLSelectElement>('#terrainSlopeDetail')!
+    const wideSlopes = controls.querySelector<HTMLInputElement>('#terrainWideSlopes')!
+    const surfaceStats = controls.querySelector<HTMLOutputElement>('#terrainSurfaceStats')!
     const foliageToggle = controls.querySelector<HTMLInputElement>('#terrainFoliage')!
     const grassDetail = controls.querySelector<HTMLSelectElement>('#terrainGrassDetail')!
     const grassDensity = controls.querySelector<HTMLInputElement>('#terrainGrassDensity')!
@@ -151,12 +164,17 @@ export function createTerrainPreview(
     primary.value = String(WINTER_GRASS)
     secondary.value = String(MUDDY_DIRT)
     try {
-        const saved: {primary?: string, secondary?: string} | null = JSON.parse(localStorage.getItem(TERRAIN_PREVIEW_STORAGE_KEY) ?? 'null')
+        const saved: {primary?: string, secondary?: string, slopeDetail?: string, wideSlopes?: boolean} | null =
+            JSON.parse(localStorage.getItem(TERRAIN_PREVIEW_STORAGE_KEY) ?? 'null')
         const savedPrimary = saved?.primary
         const savedSecondary = saved?.secondary
+        const savedDetail = saved?.slopeDetail
         if (savedPrimary !== undefined && Array.from(primary.options).some(option => option.value === savedPrimary)) primary.value = savedPrimary
         if (savedSecondary !== undefined && Array.from(secondary.options).some(option => option.value === savedSecondary)) secondary.value = savedSecondary
+        if (savedDetail !== undefined && Array.from(slopeDetail.options).some(option => option.value === savedDetail)) slopeDetail.value = savedDetail
+        if (typeof saved?.wideSlopes === 'boolean') wideSlopes.checked = saved.wideSlopes
     } catch { /* The preview also works without stored settings. */ }
+    wideSlopes.disabled = slopeDetail.value === '0'
 
     const terrain = new TransformNode('adminUtilsTerrain', scene)
     terrain.parent = parent
@@ -205,6 +223,7 @@ export function createTerrainPreview(
         paths: ReturnType<typeof createStonePathRenderer>
     } | undefined
     let walkMap: MapBlock[][] = []
+    let slopes: TerrainPreviewSlopes | undefined
     let walkMarker: Mesh | undefined
     let walkTime = 0
     const walkStart = Vector3.Zero(), walkEnd = Vector3.Zero()
@@ -212,7 +231,7 @@ export function createTerrainPreview(
         const angle = seconds * 1.3
         const x = 9.8 + 2.4 * Math.sin(angle)
         const z = 12.9 + 2.3 * Math.cos(angle)
-        point.set(x, walkMap[Math.round(x)][Math.round(z)].totalHeight, z)
+        point.set(x, slopes?.sample(x, z) ?? walkMap[Math.round(x)][Math.round(z)].totalHeight, z)
     }
     const stopWalk = () => {
         walkMarker?.setEnabled(false)
@@ -329,7 +348,10 @@ export function createTerrainPreview(
             return block
         }))
         walkMap = demoMap
-        const transitionTiles = hasTransitions ? findTransitionTiles(demoMap) : undefined
+        const detail = Number(slopeDetail.value) as 0 | TerrainSlopeDetail
+        slopes = detail ? createTerrainPreviewSlopes(demoMap, (x, z) => getTerrainPreviewHeight(demoMap[x]?.[z]),
+            {detail, wide: wideSlopes.checked, protect: isPondBankTile}, 0, 0) : undefined
+        const transitionTiles = hasTransitions ? findTransitionTiles(demoMap, slopes) : undefined
         renderers ??= {
             surface: createTerrainSurfaceRenderer(scene, terrain, transitionBoundary,
                 {map: demoMap, center: CENTER, boundaries: BOUNDARIES, isBank: isPondBankTile}),
@@ -338,11 +360,15 @@ export function createTerrainPreview(
             paths: createStonePathRenderer(scene, terrain),
         }
         renderers.surface.render(demoMap, {transitionTiles, snow, snowPartner, snowOnRock, rockPartner, dirtPartner,
-            shoreSurface: first, grassType, snowRockOnSoil, localBoundaries: false})
+            shoreSurface: first, grassType, snowRockOnSoil, localBoundaries: false, slopes})
+        const surfaceBatches = renderers.surface.meshes.filter(mesh => mesh.isEnabled())
+        const triangles = surfaceBatches.reduce((count, mesh) => count + mesh.getTotalIndices() / 3, 0)
+        surfaceStats.value = `Trojúhelníky ${formatCount.format(triangles)} · Batche ${surfaceBatches.length}`
         const grassTufts: GrassTuft[] = []
         renderers.foliage.render(demoMap, {
             atPondBank: isPondBankTile,
             placeGrass: tuft => grassTufts.push(tuft),
+            surfaceHeightAt: slopes?.sample,
             transitionWeight: (x, z) => {
                 if (!transitionTiles?.[Math.round(x)][Math.round(z)]) return 0
                 const distance = Math.abs(x - CENTER - terrainBoundaryOffset(z))
@@ -351,7 +377,7 @@ export function createTerrainPreview(
         })
         renderers.grass.setTufts(grassTufts)
         updateGrass(true)
-        renderers.paths.render(demoMap, (x, z) => demoMap[x]?.[z]?.totalHeight)
+        renderers.paths.render(demoMap, (x, z) => demoMap[x]?.[z]?.totalHeight, slopes?.sample)
     }
     const resetCamera = () => {
         camera.target.copyFrom(target)
@@ -361,12 +387,16 @@ export function createTerrainPreview(
     }
     const changeSurface = () => {
         try {
-            localStorage.setItem(TERRAIN_PREVIEW_STORAGE_KEY, JSON.stringify({primary: primary.value, secondary: secondary.value}))
+            localStorage.setItem(TERRAIN_PREVIEW_STORAGE_KEY, JSON.stringify({primary: primary.value, secondary: secondary.value,
+                slopeDetail: slopeDetail.value, wideSlopes: wideSlopes.checked}))
         } catch { /* Storage may be unavailable. */ }
+        wideSlopes.disabled = slopeDetail.value === '0'
         update()
     }
     primary.onchange = changeSurface
     secondary.onchange = changeSurface
+    slopeDetail.onchange = changeSurface
+    wideSlopes.onchange = changeSurface
     controls.querySelector('button')!.onclick = resetCamera
     return {
         controls,

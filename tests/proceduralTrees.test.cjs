@@ -12,8 +12,20 @@ test('procedural trees reuse a deterministic pool within each mesh budget', asyn
         const {createTreeGeometry} = await server.ssrLoadModule('/src/babylon/world/trees/treeGeometry.ts')
         const {getTreeInstanceTemplates, placeTreeShape} =
             await server.ssrLoadModule('/src/babylon/world/trees/treeInstanceTemplates.ts')
-        const {createTreeSnowFootprint, treeSnowDistance, newTreeSnowBands} =
+        const {createTreeSnowFootprint, createShrubSnowFootprint, hasSnowNearTree, treeSnowDistance, newTreeSnowBands} =
             await server.ssrLoadModule('/src/babylon/world/trees/treeGroundSurface.ts')
+        const smallShrub = createShrubSnowFootprint(2, 2, 1, .5, .3)
+        const wideShrub = createShrubSnowFootprint(2.5, 2.5, 2, .5, .3)
+        assert.equal(wideShrub.radius, smallShrub.radius * 2)
+        for (const [dx, dz] of [[.3, .3], [-.3, .3], [.3, -.3], [-.3, -.3]]) {
+            assert.ok(treeSnowDistance(dx, dz, wideShrub) < 0)
+        }
+        const dry = {type: 4, height: 0, snowed: false, stonePath: false, beigeStonePath: false}
+        const map = Array.from({length: 6}, () => Array.from({length: 6}, () => dry))
+        assert.equal(hasSnowNearTree(map, wideShrub, false), false)
+        map[3][3] = {...dry, snowed: true}
+        assert.equal(hasSnowNearTree(map, wideShrub, false), true)
+        assert.equal(hasSnowNearTree(map, wideShrub, false, new Set([3 * map.length + 3])), false)
         const previousRegion = {left: 16.5, top: 22.5, width: 12, depth: 10}
         for (const dx of [-12, -4, 0, 4, 12]) for (const dz of [-10, -3, 0, 3, 10]) {
             const next = {...previousRegion, left: previousRegion.left + dx, top: previousRegion.top + dz}

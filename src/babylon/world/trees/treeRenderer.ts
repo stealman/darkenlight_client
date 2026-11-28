@@ -1,5 +1,7 @@
 import { Camera, Matrix, Mesh, Quaternion, Scene, TransformNode, Vector2, Vector3, Vector4 } from '@babylonjs/core'
 import type { Material, Observer } from '@babylonjs/core'
+import { SHRUB_MAX_BEND } from '../foliageMotion'
+import type { shrubMotion } from '../foliageMotion'
 import { createTreeGeometry } from './treeGeometry'
 import type { TreeVariant } from './treeGenerator'
 import { getTreeInstanceTemplates, placeTreeShape } from './treeInstanceTemplates'
@@ -21,6 +23,7 @@ export interface TreePlacement {
     detail: TreeDetail
     shadowOnly?: boolean
     skipReveal?: boolean
+    reactsToMovement?: boolean
     fullBarkDetail?: boolean
     opacity?: number
 }
@@ -225,6 +228,7 @@ export class TreeRenderer {
         private readonly removeShadowCaster: (mesh: Mesh, shape: TreeShape, shadowOnly: boolean) => void,
         private readonly setSharedLighting?: (mesh: Mesh, enabled: boolean) => void,
         private readonly nightFill?: Vector2,
+        private readonly shrubMovement?: typeof shrubMotion,
     ) {
         this.partitionObserver = scene.onBeforeRenderObservable.add(() => {
             if (!(this.features & TREE_SHADER.reveal)) return
@@ -276,7 +280,8 @@ export class TreeRenderer {
         for (let i = 0; i < placements.length; i++) {
             const placement = placements[i]
             const packed = this.packedTrees.get(placement)
-            const style = placement.groundType ? placement.groundType + placement.snow * .5 : 0
+            // Positive styles encode ground contact. Negative marks foliage that bends at actor contact.
+            const style = placement.reactsToMovement ? -1 : (placement.groundType ? placement.groundType + placement.snow * .5 : 0)
             if (!packed || packed.variant !== placement.variant || packed.detail !== placement.detail || packed.size !== placement.size
                 || packed.style !== style || packed.fullBarkDetail !== !!placement.fullBarkDetail
                 || !packed.position.equals(placement.position)) {
@@ -306,10 +311,18 @@ export class TreeRenderer {
         const bounds = {min: Vector3.Zero(), max: Vector3.Zero()}
         const model = variant.models[detail]
         projectTreeBounds(getTreeModelBounds(model), transform, this.projectedPoint, bounds)
+        const movingShrub = !!(this.shrubMovement && placement.reactsToMovement && detail !== 'LOW')
+        if (movingShrub) {
+            bounds.min.x -= SHRUB_MAX_BEND
+            bounds.min.z -= SHRUB_MAX_BEND
+            bounds.max.x += SHRUB_MAX_BEND
+            bounds.max.z += SHRUB_MAX_BEND
+        }
         const shapes = new Map<TreeShape, PackedShape>()
         const barkLimit = variant.height * size / 3
         for (const [shape, template] of getTreeInstanceTemplates(variant, detail)) {
-            shapes.set(shape, placeTreeShape(template, position, size, style, fullBarkDetail, barkLimit))
+            shapes.set(shape, placeTreeShape(template, position, size, style, fullBarkDetail, barkLimit,
+                movingShrub && shape === 'foliageCard'))
         }
         return {placement, transform, bounds, position: position.clone(), variant, detail, size, style, fullBarkDetail, shapes}
     }
@@ -603,15 +616,18 @@ export class TreeRenderer {
         const atlas = foliageAtlasForShape(shape)
         const barkMode = wood ? this.barkMode : 'procedural'
         const groundContact = wood && (features & ~TREE_SHADER.reveal) !== 0
+        const movement = !shadowOnly && !cutout && (shape === 'foliageCard' || shape === 'wood3') && this.surfaceDetail !== 'LOW'
+            ? this.shrubMovement : undefined
         const baseKey = (features ? `${this.surfaceDetail}:${features}` : 'SIMPLE')
             + (atlas ? ':' + atlas + '-card' : barkMode !== 'procedural' ? ':' + barkMode : '')
             + (groundContact ? ':ground' : '')
+            + (movement ? ':shrub-motion' : '')
         const skipInactiveLights = this.skipInactiveLights || !(features & TREE_SHADER.lighting)
         const key = skipInactiveLights ? baseKey : baseKey + ':all-light-slots'
         let material = this.materials.get(key)
         if (!material) {
             material = createTreeMaterial(this.scene, this.surfaceDetail, features, this.reveal, this.targetReveal,
-                vertexMask, skipInactiveLights, atlas, barkMode, groundContact, shadowOnly ? undefined : this.nightFill)
+                vertexMask, skipInactiveLights, atlas, barkMode, groundContact, shadowOnly ? undefined : this.nightFill, movement)
             this.materials.set(key, material)
         }
         return material

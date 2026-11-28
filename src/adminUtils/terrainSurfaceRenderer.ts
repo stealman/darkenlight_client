@@ -18,6 +18,7 @@ import { addTerrainPreviewRoof, configureTerrainEdgeLighting, configureMuddyDirt
 import type { SubmitTerrainBatch } from './terrainPreviewBatch'
 import { PAVING_SNOW_ATTRIBUTE, PAVING_SNOW_FLAG_SHIFT } from './terrainPreviewBatch'
 import { createTerrainPreviewGeometry } from './terrainPreviewGeometry'
+import type { TerrainPreviewSlopes } from './terrainPreviewSlopes'
 import { createTerrainPreviewWater } from './terrainPreviewWater'
 import { createTerrainJunctionMaterial, createTerrainTransitionMaterial, POND_BANK_FLAG, TERRAIN_JUNCTION_BASE_SHIFT, TERRAIN_TRANSITION_REACH } from './terrainTransitionMaterial'
 import type { TerrainJunctionLayer } from './terrainTransitionMaterial'
@@ -80,6 +81,7 @@ type TerrainRenderOptions = {
     submit?: SubmitTerrainBatch
     compiled?: TerrainRenderData
     compiledRegion?: {x: number, z: number}
+    slopes?: TerrainPreviewSlopes
 }
 
 type TerrainDemo = {map: MapBlock[][], center: number, boundaries: number[], isBank: (x: number, z: number) => boolean}
@@ -99,22 +101,23 @@ export function createTerrainSurfaceRenderer(scene: Scene, parent: TransformNode
     plane.receiveShadows = Settings.isShadowsEnabled()
     const geometry = createTerrainPreviewGeometry([MUDDY_DIRT, DIRT, ...GRASS_TYPES, SNOW_DIRT, ROCK])
     const pond = demo && createTerrainPreviewWater(plane, demo.map, demo.isBank, demo.center)
-    const dirtAtlas = createDirtAtlas(plane, 'adminUtilsMuddyDirt', true, wetness)
+    const indexed = !!demo
+    const dirtAtlas = createDirtAtlas(plane, 'adminUtilsMuddyDirt', true, wetness, indexed)
     pond?.applyShoreWetness(dirtAtlas.material)
-    const dryDirtAtlas = createDirtAtlas(plane, 'adminUtilsDirt', false)
+    const dryDirtAtlas = createDirtAtlas(plane, 'adminUtilsDirt', false, false, indexed)
     const grassAtlases = GRASS_TYPES.map(type => {
         const name = type === GRASS ? 'Grass' : 'WinterGrass'
         const atlas = createTerrainAtlasPreview(plane, type === GRASS ? 'adminUtilsGrassTerrain' : 'adminUtilsWinterGrass', {
             type, colorUrl: type === GRASS ? terrainTextureUrls.grass : terrainTextureUrls.winterGrass,
             normal: {url: terrainTextureUrls.winterGrassNormal, strength: 0.75}, patterns: terrainCoverPatterns,
-        })
+        }, indexed)
         return {type, name, atlas}
     })
     const grassMaterials = new Set(grassAtlases.map(({atlas}) => atlas.material))
-    const snowAtlas = createSnowAtlas(plane, 'adminUtilsSnowDirt')
+    const snowAtlas = createSnowAtlas(plane, 'adminUtilsSnowDirt', indexed)
     configureSnowGlints(snowAtlas.material, undefined, renderPavingSnow, snowGlints)
     treeGround?.configureSnowTerrain(snowAtlas.material, wetness, lowDetailTransitions, treeGroundContact?.steps)
-    const rockAtlas = createRockAtlas(plane, 'adminUtilsRock')
+    const rockAtlas = createRockAtlas(plane, 'adminUtilsRock', indexed)
     if (!demo) {
         for (const {material} of [dirtAtlas, dryDirtAtlas, rockAtlas]) configureTerrainNoiseTexture(material, terrainSamplers)
         if (renderPavingSnow || snowGlints) configureTerrainNoiseTexture(snowAtlas.material, snowSamplers)
@@ -144,7 +147,7 @@ export function createTerrainSurfaceRenderer(scene: Scene, parent: TransformNode
             withGrass ? wallSoil : undefined, withRock, atPond && pond ? {...pond, coverOnBank: mudCover} : undefined, soilRockWalls,
             blendRockWalls ? rockAtlas.material : undefined, cover === snowAtlas.material, grassMaterials.has(cover),
             lowDetailTransitions, simplifiedWallFringe)
-        configureTerrainPreviewBatch(mesh, material, false)
+        configureTerrainPreviewBatch(mesh, material, false, indexed)
         configureTerrainEdgeLighting(material, mudCover || soilRockWalls ? 'vec2(1.0)' : 'dirtCoverage', withRock && !mudCover)
         if (wetness && (mudCover || withDirt || (withGrass && wallSoil === dirtAtlas.material))) {
             configureMuddyDirtWetness(material, mudCover ? 'cover' : withGrass ? 'walls' : 'mixed',
@@ -227,7 +230,7 @@ export function createTerrainSurfaceRenderer(scene: Scene, parent: TransformNode
         const layers = surfaces.map(type => junctionLayers.get(type)!)
         const mesh = createTerrainPreviewPlane(plane, `adminUtilsTerrainJunction-${key}`)
         const material = createTerrainJunctionMaterial(mesh.name, layers, lowDetailTransitions)
-        configureTerrainPreviewBatch(mesh, material, false)
+        configureTerrainPreviewBatch(mesh, material, false, indexed)
         configureTerrainEdgeLighting(material, 'vec2(junctionSoil)')
         if (wetness) {
             if (surfaces.includes(MUDDY_DIRT)) {
@@ -253,7 +256,7 @@ export function createTerrainSurfaceRenderer(scene: Scene, parent: TransformNode
     const render = (map: MapBlock[][], options: TerrainRenderOptions) => {
         const {transitionTiles, snow = false, snowPartner = 0, snowOnRock = false, rockPartner = 0, dirtPartner = 0,
             shoreSurface = 0, grassType = WINTER_GRASS, snowRockOnSoil = false, localBoundaries = true,
-            includeTile, originX = 0, originZ = 0, submit, compiled, compiledRegion} = options
+            includeTile, originX = 0, originZ = 0, submit, compiled, compiledRegion, slopes} = options
         pond?.mesh.setEnabled(!localBoundaries)
         if (!localBoundaries) pond?.setLevel(map)
         const materialFor = (cover: number, substrate: number) => {
@@ -405,7 +408,7 @@ export function createTerrainSurfaceRenderer(scene: Scene, parent: TransformNode
                 batch.wallData.push(topY ?? 0, bottomY ?? 0, topCover, bottomCover)
             }
             return batch.geometry
-        }, includeTile, originX, originZ, !!demo, localBoundaries, compiled)
+        }, includeTile, originX, originZ, !!demo, localBoundaries, compiled, slopes)
         const islandMasks = transitionTiles || localTransitions ? grassIslandMasks(map) : undefined
         const pavingAt = (x: number, z: number) => {
             const tile = map[x]?.[z]
@@ -483,6 +486,7 @@ export function createTerrainSurfaceRenderer(scene: Scene, parent: TransformNode
             })
             const paving = {kind: PAVING_SNOW_ATTRIBUTE, stride: 3, values}
             if (submit) submit(mesh, batch, [...attributes, paving])
+            else if (indexed) batch.applyIndexed(mesh, [...attributes, paving])
             else {
                 if (values.length) mesh.thinInstanceSetBuffer(paving.kind, new Float32Array(values), paving.stride)
                 batch.apply(mesh)
@@ -503,8 +507,11 @@ export function createTerrainSurfaceRenderer(scene: Scene, parent: TransformNode
                 {kind: 'terrainFootBoundaryCorners', stride: 4,
                     values: localBoundaries ? batch.footBoundaryData : new Array<number>(batch.surfaceData.length).fill(0)},
             ]
-            if (submit) submit(mesh, batch.geometry, [...batch.geometry.attributes(true, wetTransitions.has(mesh)), ...attributes])
-            else {
+            if (submit || indexed) {
+                const data = [...batch.geometry.attributes(true, wetTransitions.has(mesh)), ...attributes]
+                if (submit) submit(mesh, batch.geometry, data)
+                else batch.geometry.applyIndexed(mesh, data)
+            } else {
                 for (const {kind, stride, values} of attributes) mesh.thinInstanceSetBuffer(kind, new Float32Array(values), stride)
                 batch.geometry.apply(mesh, true, wetTransitions.has(mesh))
             }

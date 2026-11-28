@@ -52,8 +52,9 @@ export function getTreeInstanceTemplates(variant: TreeVariant, detail: TreeDetai
 }
 
 export function placeTreeShape(template: TreeShapeTemplate, position: Vector3, size: number, style: number,
-    fullBarkDetail: boolean, trunkBarkLimit: number) {
-    const {count, matrix: local, treeShape, treeJointA, treeJointB, trunk} = template
+    fullBarkDetail: boolean, trunkBarkLimit: number, shrubFoliage = false) {
+    const {count, matrix: local, treeShape, treeJointB, trunk} = template
+    const treeJointA = shrubFoliage ? new Float32Array(template.treeJointA) : template.treeJointA
     const matrix = new Float32Array(local.length)
     const treeStyle = new Float32Array(template.treeStyle)
     const treeBarkLimit = new Float32Array(count)
@@ -67,6 +68,11 @@ export function placeTreeShape(template: TreeShapeTemplate, position: Vector3, s
         matrix[start + 15] = 1
         treeStyle[i * 4 + 2] = style
         treeStyle[i * 4 + 3] = y
+        // Leaf cards have no joints. Their shared buffer can carry the shrub's horizontal center.
+        if (shrubFoliage) {
+            treeJointA[i * 4] = x
+            treeJointA[i * 4 + 2] = z
+        }
         treeBarkLimit[i] = fullBarkDetail ? -1 : trunk[i] * trunkBarkLimit
     }
     return {count, buffers: {matrix, treeStyle, treeShape, treeJointA, treeJointB, treeBarkLimit}}

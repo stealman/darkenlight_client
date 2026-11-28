@@ -222,7 +222,7 @@ function createPavingMaterial(scene: Scene, surfaceSize: Vector2, surfaceOrigin:
 
 export const PAVING_INSTANCE_ATTRIBUTE = 'pavingInstance'
 
-export function pavingStoneMatrix(stone: PavingStone, floor = false) {
+export function pavingStoneMatrix(stone: PavingStone, floor = false, surfaceAt?: (x: number, z: number) => number | undefined) {
     const width = stone.right - stone.left, depth = stone.back - stone.front
     const verge = Math.max(0, 1 - stone.edge / 0.64)
     const maxTurn = Math.min(floor ? 0.020 + verge * 0.018 : 0.075 + verge * 0.060,
@@ -243,8 +243,21 @@ export function pavingStoneMatrix(stone: PavingStone, floor = false) {
     const stoneWidth = (availableWidth * zDepth - availableDepth * zWidth) / fit
     const stoneDepth = (availableDepth * xWidth - availableWidth * xDepth) / fit
     const matrix = Matrix.Scaling(stoneWidth, stone.rise, stoneDepth).multiply(rotation)
-    const embeddedHeight = stone.height - stone.rise * 0.26
-    matrix.setTranslationFromFloats((stone.left + stone.right) / 2, embeddedHeight, (stone.front + stone.back) / 2)
+    const x = (stone.left + stone.right) / 2, z = (stone.front + stone.back) / 2
+    const height = surfaceAt?.(x, z) ?? stone.height
+    if (surfaceAt) {
+        const slopeX = ((surfaceAt(stone.right, z) ?? stone.height) - (surfaceAt(stone.left, z) ?? stone.height)) / width
+        const slopeZ = ((surfaceAt(x, stone.back) ?? stone.height) - (surfaceAt(x, stone.front) ?? stone.height)) / depth
+        if (slopeX || slopeZ) {
+            // Follow the grade with the same XZ footprint and joints.
+            const m = matrix.m
+            for (let axis = 0; axis < 3; axis++) {
+                const i = axis * 4
+                matrix.setRowFromFloats(axis, m[i], m[i + 1] + slopeX * m[i] + slopeZ * m[i + 2], m[i + 2], m[i + 3])
+            }
+        }
+    }
+    matrix.setTranslationFromFloats(x, height - stone.rise * 0.26, z)
     return matrix
 }
 
@@ -311,12 +324,13 @@ export function createStonePathRenderer(scene: Scene, parent: TransformNode, flo
     }
     return {
         mesh, material, updateSurfaceField,
-        render(map: MapBlock[][], heightAt: (x: number, z: number) => number | undefined) {
+        render(map: MapBlock[][], heightAt: (x: number, z: number) => number | undefined,
+            surfaceAt?: (x: number, z: number) => number | undefined) {
             const width = map.length, depth = map[0]?.length ?? 0
             const matrices: number[] = [], attributes: number[] = []
             const bounds = {minX: 0, minZ: 0, maxX: width - 1, maxZ: depth - 1}
             visitPavingStones((x, z) => map[x]?.[z], heightAt, stone => {
-                const matrix = pavingStoneMatrix(stone)
+                const matrix = pavingStoneMatrix(stone, false, surfaceAt)
                 matrices.push(...matrix.m)
                 appendPavingAttributes(attributes, stone)
             }, bounds)

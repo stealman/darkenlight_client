@@ -412,8 +412,8 @@ test('static stacking is reused until terrain, floors, or scenery change', () =>
             worldDataMap: new Map([[1, world]]), getBlockMap: () => world.blockMap,
         }},
         '@/babylon/world/buildings/buildingManager': {BuildingManager: floors},
-        '@/babylon/world/snowCoverMask': {isShrubType: () => false},
         '@/babylon/world/statics/objects/campObjects': {CampBarrel: class {}},
+        '@/babylon/world/statics/objects/shrubs': {Shrub: class {}},
         '@/babylon/world/statics/objects/cemeteryEmberBowl': {CemeteryEmberBowl: class {}},
         '@/babylon/world/statics/objects/cemeteryObjects': {CemeteryPedestal: class {}},
     })
