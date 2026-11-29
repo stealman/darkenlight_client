@@ -7,6 +7,7 @@ import { WorldRenderer } from '@/babylon/world/worldRenderer'
 import { MaterialEnum1, MaterialEnumTrans } from '@/babylon/materials'
 import { MapBlock, WorldDataManager } from '@/data/worldDataManager'
 import { BuildingManager } from '@/babylon/world/buildings/buildingManager'
+import { DodecagonalPrisms } from '@/babylon/world/staticPrismBatch'
 import { ViewportManager } from '@/utils/viewport'
 import { Lights } from '@/babylon/scene/lights'
 import { StaticObject } from '@/babylon/world/statics/objects/baseStaticObject'
@@ -244,7 +245,7 @@ export const StaticsManager = {
             case 322:
             case 335: this.allStatics.push(new CemeteryCross(obj.tp, pos, obj.meta as CemeteryObjectMetadata)); break
             case 323: this.allStatics.push(new StoneTomb(obj.tp, pos, obj.meta as CemeteryObjectMetadata)); break
-            case 324: this.allStatics.push(new CemeteryObelisk(obj.tp, pos, MaterialEnum1.BRICK_DARK_GRAY.uv, MaterialEnum1.ROCK1.uv, obj.meta as CemeteryObjectMetadata)); break
+            case 324: this.allStatics.push(new CemeteryObelisk(obj.tp, pos, obj.meta as CemeteryObjectMetadata)); break
             case 329: this.allStatics.push(new StoneFrameGrave(obj.tp, pos, MaterialEnum1.WOOD_1.uv, obj.meta as StoneFrameGraveMetadata)); break
             case 333: this.allStatics.push(new CemeteryPedestal(obj.tp, pos, obj.meta as CemeteryObjectMetadata)); break
             case 334: this.allStatics.push(new CemeteryCrossPedestal(obj.tp, pos, obj.meta as CemeteryObjectMetadata)); break
@@ -486,7 +487,7 @@ export const StaticsManager = {
             bufferChanged = barrel.onFrame(timeRate, time) || bufferChanged
             if (!barrel.isAnimating()) this.animatingBarrels.delete(barrel)
         }
-        if (bufferChanged) WorldRenderer.block1!.mesh.thinInstanceBufferUpdated('matrix')
+        if (bufferChanged) DodecagonalPrisms.prefab!.mesh.thinInstanceBufferUpdated('matrix')
     },
 
     updateSelectionPreview(active: boolean, x: number, z: number, time: number, types?: Set<number>) {
@@ -554,9 +555,10 @@ export const StaticsManager = {
             const blockStart = WorldRenderer.block1!.matrices.length
             const prefabStart = element.prefab?.matrices.length ?? 0
             const translucentStart = WorldRenderer.translucentPlane!.matrices.length
+            const secondaryStart = element.secondaryPrefab?.matrices.length ?? 0
             element.render()
             WorldRenderer.prepareStaticBlockDamage(blockStart)
-            element.captureRenderMatrices(blockStart, prefabStart, translucentStart)
+            element.captureRenderMatrices(blockStart, prefabStart, translucentStart, secondaryStart)
         }
         StaticFireParticleManager.flush()
 

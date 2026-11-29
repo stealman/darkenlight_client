@@ -1,6 +1,7 @@
 import { Matrix, Vector2, Vector3 } from '@babylonjs/core'
 import { BaseStaticObject } from '@/babylon/world/statics/objects/baseStaticObject'
-import { ArchedMasonryBatch, ArchedMasonryWithoutSun, MasonryBatch, MasonryWithoutSun } from '@/babylon/world/masonryBatch'
+import { ArchedMasonryBatch, ArchedMasonryWithoutSun, MasonryBatch, MasonryWithoutSun,
+    PyramidalMasonryBatch } from '@/babylon/world/masonryBatch'
 import { TaperedBlocksWithoutSun } from '@/babylon/world/taperedBlockBatch'
 import { appendBoxContactShadow } from '@/babylon/world/terrainContactShadow'
 import type { ContactShadowFootprint } from '@/babylon/world/terrainContactShadow'
@@ -29,15 +30,6 @@ export interface StoneFrameGraveMetadata extends CemeteryObjectMetadata {
 
 const CEMETERY_FRINGE_SNOW_CONTACT = {blendGroundLighting: false}
 
-function addPart(width: number, height: number, depth: number, x: number, y: number, z: number, material: Vector2,
-    anchor: Vector3, wear: number, yaw = 0, roll = 0, blendGroundLighting = true) {
-    const matrix = Matrix.Scaling(width, height, depth)
-        .multiply(Matrix.RotationYawPitchRoll(yaw, 0, roll))
-        .multiply(Matrix.Translation(x, y, z))
-    WorldRenderer.addWeatheredBlock(matrix, material, anchor, wear,
-        blendGroundLighting ? undefined : CEMETERY_FRINGE_SNOW_CONTACT)
-}
-
 abstract class CemeteryObject extends BaseStaticObject {
     protected readonly wear: number = 1
     protected readonly facing: CemeteryFacing
@@ -63,24 +55,6 @@ abstract class CemeteryObject extends BaseStaticObject {
         if (this.facing === '-Z') return Math.PI
         if (this.facing === '-X') return -Math.PI / 2
         return 0
-    }
-
-    protected part(width: number, height: number, depth: number, x: number, y: number, z: number, material = this.material, roll = 0) {
-        const cos = Math.cos(this.yaw)
-        const sin = Math.sin(this.yaw)
-        addPart(
-            width,
-            height,
-            depth,
-            this.renderPosition.x + x * cos + z * sin,
-            this.renderPosition.y + y + 0.5,
-            this.renderPosition.z - x * sin + z * cos,
-            material,
-            this.position,
-            this.wear,
-            this.yaw,
-            roll,
-        )
     }
 }
 
@@ -321,12 +295,79 @@ export class StoneTomb extends MasonryCemeteryObject {
 }
 
 export class CemeteryObelisk extends MasonryCemeteryObject {
-    protected override readonly wear = 0.62
+    private readonly base: readonly [number, number, number]
+    private readonly upperBase: readonly [number, number, number]
+    private readonly heading: number
+    private readonly stones: {matrix: Matrix, seed: number, roughness: number}[] = []
+    private readonly cap: Matrix
+
+    constructor(type: number, position: Vector3, metadata?: CemeteryObjectMetadata) {
+        super(type, position, Vector2.Zero(), Vector2.Zero(), metadata)
+        this.secondaryPrefab = PyramidalMasonryBatch.prefab!
+        const variation = createStaticVariation(MyPlayer.worldId, position, type)
+        this.heading = this.yaw + variation.signed(0, 5) * 0.14
+        const rotation = Matrix.RotationY(this.heading)
+        const baseSize = 0.86 + variation.signed(0, 6) * 0.056
+        const upperSize = 0.66 + variation.signed(1, 6) * 0.042
+        this.base = [baseSize, 0.19 + variation.signed(0, 7) * 0.025, baseSize]
+        this.upperBase = [upperSize, 0.25 + variation.signed(1, 7) * 0.03, upperSize]
+        const pedestalTop = this.base[1] + this.upperBase[1]
+        const courseCount = variation.unit(2, 1) < 0.55 ? 5 : 4
+        const shaftHeight = 1.6 + variation.signed(2, 2) * 0.13
+        const shaftWidth = upperSize * (0.81 + variation.unit(2, 3) * 0.08)
+        const topWidth = shaftWidth * (0.61 + variation.unit(2, 4) * 0.09)
+        const depthRatio = 0.91 + variation.unit(2, 5) * 0.12
+        const splitPhase = variation.unit(2, 6) < 0.5 ? 0 : 1
+        const courseFrame = (level: number) => Matrix.RotationY(variation.signed(level, 11) * 0.062)
+            .setTranslationFromFloats(variation.signed(level, 12) * 0.013, 0, variation.signed(level, 13) * 0.013)
+            .multiply(rotation)
+
+        let foot = pedestalTop
+        for (let level = 0; level < courseCount; level++) {
+            const fraction = level / (courseCount - 1)
+            const width = shaftWidth + (topWidth - shaftWidth) * fraction
+            const depth = width * depthRatio
+            const lastCourse = level === courseCount - 1
+            const top = pedestalTop + shaftHeight * (level + 1) / courseCount
+                + (lastCourse ? 0 : variation.signed(level, 14) * 0.044)
+            const frame = courseFrame(level)
+            const addStone = (w: number, d: number, x: number, z: number) => {
+                const part = this.stones.length + 3
+                const matrix = Matrix.Scaling(w, top - foot + 0.008, d)
+                    .setTranslationFromFloats(x, 0.5 + (foot + top) / 2, z).multiply(frame)
+                this.stones.push({matrix, seed: variation.unit(part), roughness: 0.14 + variation.unit(part, 15) * 0.19})
+            }
+            if (lastCourse || (level === courseCount - 2 && variation.unit(level, 16) < 0.55)) {
+                addStone(width, depth, 0, 0)
+            } else {
+                // Swap the joint direction on each course and stagger the split.
+                const alongX = (level + splitPhase) % 2 === 0
+                const span = alongX ? width : depth
+                const joint = variation.signed(level, 17) * span * 0.18
+                for (const [start, end] of [[-span / 2, joint], [joint, span / 2]]) {
+                    const length = end - start - 0.004
+                    const center = (start + end) / 2
+                    if (alongX) addStone(length, depth, center, 0)
+                    else addStone(width, length, 0, center)
+                }
+            }
+            foot = top
+        }
+        const capHeight = 0.19 + variation.unit(2, 8) * 0.085
+        this.cap = Matrix.Scaling(topWidth * 0.97, capHeight, topWidth * depthRatio * 0.97)
+            .setTranslationFromFloats(0, 0.5 + foot + capHeight / 2 - 0.008, 0)
+            .multiply(courseFrame(courseCount - 1))
+    }
 
     render() {
-        addMasonryPedestal(this, [0.86, 0.2, 0.86], this.yaw, [0.65, 0.28, 0.65])
-        this.part(0.38, 1.35, 0.38, 0, 1.15, 0)
-        this.part(0.42, 0.42, 0.42, 0, 2.02, 0, this.material, Math.PI / 4)
+        addMasonryPedestal(this, this.base, this.heading, this.upperBase)
+        for (const {matrix, seed, roughness} of this.stones) {
+            MasonryBatch.add(placeStaticPart(matrix, this.renderPosition), this.position, seed, false, roughness,
+                true, false, 'headstone')
+        }
+        const {seed} = this.stones[this.stones.length - 1]
+        PyramidalMasonryBatch.add(placeStaticPart(this.cap, this.renderPosition), this.position, seed, false, 0.10,
+            false, false, 'headstone')
     }
 }
 
@@ -441,20 +482,9 @@ export class CemeteryIronFence extends OrientedWall {
     }
 
     private worldPart(width: number, height: number, depth: number, x: number, y: number, z: number, material = this.material, roll = 0, yaw = 0) {
-        addPart(
-            width,
-            height,
-            depth,
-            this.renderPosition.x + x,
-            this.renderPosition.y + y + 0.5,
-            this.renderPosition.z + z,
-            material,
-            this.position,
-            0.82,
-            yaw,
-            roll,
-            false,
-        )
+        const matrix = Matrix.Scaling(width, height, depth).multiply(Matrix.RotationYawPitchRoll(yaw, 0, roll))
+            .setTranslationFromFloats(this.renderPosition.x + x, this.renderPosition.y + y + 0.5, this.renderPosition.z + z)
+        WorldRenderer.addWeatheredBlock(matrix, material, this.position, 0.82, CEMETERY_FRINGE_SNOW_CONTACT)
     }
 
     render() {

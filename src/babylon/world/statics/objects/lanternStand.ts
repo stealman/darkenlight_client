@@ -1,13 +1,10 @@
 import { Color3, Matrix, Quaternion, Vector2, Vector3 } from '@babylonjs/core'
 import { BaseStaticObject } from '@/babylon/world/statics/objects/baseStaticObject'
 import { MaterialEnum1 } from '@/babylon/materials'
-import { WorldRenderer } from '@/babylon/world/worldRenderer'
 import { MasonryBatch } from '@/babylon/world/masonryBatch'
-import { TaperedBlockBatch } from '@/babylon/world/taperedBlockBatch'
+import { OctagonalPrisms } from '@/babylon/world/staticPrismBatch'
 import { addMasonryPedestal } from '@/babylon/world/statics/masonryPedestal'
-import { WOOD_POST_TOP_MOISTURE } from '@/babylon/world/statics/palisadeWoodJoin'
 import { createStaticVariation, placeStaticPart } from '@/babylon/world/statics/staticVariation'
-import { createWoodShape, type WoodPiece } from '@/babylon/world/statics/staticWoodShape'
 import { MyPlayer } from '@/data/myPlayer'
 import { Lights } from '@/babylon/scene/lights'
 import {
@@ -36,7 +33,6 @@ const ARM_LENGTH = 0.85
 const ARM_WIDTH = 0.11
 const BRACE_VERTICAL_SPAN = 0.38
 const BRACE_WIDTH = 0.075
-const WOOD_WEATHERING = {patina: true, suppressDamage: true, join: WOOD_POST_TOP_MOISTURE} as const
 const CHAIN_WIDTH = 0.025
 const CHAIN_LENGTH = 0.25
 const LANTERN_SIZE = 0.2
@@ -49,14 +45,13 @@ const LIGHT_HEIGHT_OFFSET = 0.5
 const LIGHT_FORWARD_OFFSET = 0.5
 
 export class LanternStand extends BaseStaticObject {
-    private readonly wood: readonly [WoodPiece, WoodPiece, WoodPiece]
+    private readonly wood: readonly [Matrix, Matrix, Matrix]
     private readonly forward: Vector3
     private readonly chainAnchor: Vector3
     private readonly lightIntensity: number
     private readonly lightRange: number
     private readonly firePosition = new Vector3()
     private readonly lightPosition = new Vector3()
-    private woodMatrixStart = -1
 
     constructor(
         type: number,
@@ -65,6 +60,7 @@ export class LanternStand extends BaseStaticObject {
         metadata?: LanternStandMetadata,
     ) {
         super(type, position, 0, metalMaterial, MasonryBatch.prefab)
+        this.secondaryPrefab = OctagonalPrisms.prefab!
         const facing = metadata?.facing === '-X' || metadata?.facing === '+X'
             || metadata?.facing === '-Z' || metadata?.facing === '+Z'
             ? metadata.facing
@@ -91,18 +87,15 @@ export class LanternStand extends BaseStaticObject {
         const braceEnd = Vector3.Lerp(armRoot, armEnd, 0.55 + variation.signed(2, 2) * 0.09)
         braceEnd.y -= armThickness * 0.26
 
-        const beam = (start: Vector3, end: Vector3, thickness: number, part: number): WoodPiece => {
+        const beam = (start: Vector3, end: Vector3, thickness: number, part: number) => {
             const direction = end.subtract(start)
             const length = direction.length()
             const rotation = Quaternion.FromUnitVectorsToRef(Vector3.Up(), direction.scale(1 / length), new Quaternion())
             const center = Vector3.Center(start, end)
-            return {
-                matrix: Matrix.Scaling(thickness, length, thickness * (1 + variation.signed(part, 5) * 0.18))
-                    .multiply(Matrix.RotationY(variation.signed(part, 6) * 0.20))
-                    .multiply(Matrix.FromQuaternionToRef(rotation, Matrix.Identity()))
-                    .setTranslationFromFloats(center.x, center.y + 0.5, center.z),
-                shape: createWoodShape(variation, part),
-            }
+            return Matrix.Scaling(thickness, length, thickness * (1 + variation.signed(part, 5) * 0.18))
+                .multiply(Matrix.RotationY(variation.signed(part, 6) * 0.20))
+                .multiply(Matrix.FromQuaternionToRef(rotation, Matrix.Identity()))
+                .setTranslationFromFloats(center.x, center.y + 0.5, center.z)
         }
         this.wood = [
             beam(foot, top, POLE_WIDTH * (1 + variation.signed(0, 7) * 0.17), 0),
@@ -114,32 +107,12 @@ export class LanternStand extends BaseStaticObject {
     render() {
         const origin = this.renderPosition
         addMasonryPedestal(this, [BASE_SIZE, BASE_HEIGHT, BASE_SIZE])
-        this.woodMatrixStart = this.wood[0].shape ? TaperedBlockBatch.prefab!.matrices.length : -1
-        for (const {matrix, shape} of this.wood) {
-            TaperedBlockBatch.add(placeStaticPart(matrix, origin), MaterialEnum1.WOOD_3.uv, shape, WOOD_WEATHERING)
-        }
+        for (const matrix of this.wood) OctagonalPrisms.addWeatheredWood(placeStaticPart(matrix, origin), MaterialEnum1.WOOD_3.uv)
         const x = origin.x + this.chainAnchor.x, z = origin.z + this.chainAnchor.z
         const chainTopY = origin.y + this.chainAnchor.y + 0.5
         this.renderPart(CHAIN_WIDTH, CHAIN_LENGTH, CHAIN_WIDTH, x, chainTopY - CHAIN_LENGTH / 2, z)
         this.renderLanternFrame(x, chainTopY - CHAIN_LENGTH - LANTERN_HEIGHT / 2, z)
         this.registerFire()
-    }
-
-    clearRenderMatrixCapture() {
-        super.clearRenderMatrixCapture()
-        this.woodMatrixStart = -1
-    }
-
-    applyDeleteBounceOffset(offset: number) {
-        const meshes = super.applyDeleteBounceOffset(offset)
-        const batch = TaperedBlockBatch.prefab
-        if (this.woodMatrixStart >= 0 && batch?.matrixBuffer.length) {
-            for (const [index, {matrix}] of this.wood.entries()) {
-                batch.matrixBuffer[(this.woodMatrixStart + index) * 16 + 13] = this.renderPosition.y + matrix.m[13] + offset
-            }
-            meshes.push(batch.mesh)
-        }
-        return meshes
     }
 
     onVisible() {
@@ -188,8 +161,7 @@ export class LanternStand extends BaseStaticObject {
 
     private renderPart(width: number, height: number, depth: number, x: number, y: number, z: number) {
         const matrix = Matrix.Scaling(width, height, depth).setTranslationFromFloats(x, y, z)
-        WorldRenderer.block1!.matrices.push(matrix)
-        WorldRenderer.block1!.uvData.push(this.material)
+        OctagonalPrisms.add(matrix, this.material)
     }
 
     private registerFire() {

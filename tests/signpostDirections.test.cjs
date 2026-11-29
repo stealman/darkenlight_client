@@ -7,13 +7,8 @@ test('all eight sign directions render, can be picked and produce the correct re
     const core = await import('@babylonjs/core')
     const {Vector2, Vector3, Matrix, Ray} = core
     const source = fs.readFileSync('src/babylon/world/statics/objects/woodenSignpost.ts', 'utf8')
-    const world = {
-        block1: {matrices: [], uvData: []},
-        addTerrainContactBlock(matrix, uv) {
-            this.block1.matrices.push(matrix)
-            this.block1.uvData.push(uv)
-        },
-    }
+    const world = {block1: {matrices: [], uvData: []}}
+    const poles = {matrices: []}
     const prefab = {matrices:[],uvData:[]}
     class BaseStaticObject {
         constructor(type, position, rotation, material) {this.renderPosition=position;this.material=material;this.prefab=prefab}
@@ -26,10 +21,8 @@ test('all eight sign directions render, can be picked and produce the correct re
         '@babylonjs/core':{Vector2,Vector3,Matrix,Ray},
         './baseStaticObject':{BaseStaticObject},
         '../../worldRenderer':{WorldRenderer:world},
-        '../../taperedBlockBatch':{TaperedBlockBatch:{add:(matrix, uv)=>world.addTerrainContactBlock(matrix, uv)}},
+        '../../staticPrismBatch':{OctagonalPrisms:{prefab:poles, addWeatheredWood:matrix=>poles.matrices.push(matrix)}},
         '../staticVariation':variation.exports,
-        '../staticWoodShape':{createWoodShape:()=>null},
-        '../palisadeWoodJoin':{WOOD_POST_TOP_MOISTURE:12},
         '@/data/myPlayer':{MyPlayer:{worldId:1}},
         '@/babylon/materials':{MaterialEnum1:{WOOD_3:{uv:new Vector2()},WOOD_PLANKS:{uv:new Vector2()}}},
         '../staticSurfacePlanes':{StaticSurfaceAtlas:{inscriptions:[new Vector2(),new Vector2()]},StaticSurfacePlanes:{getPrefab:()=>prefab}},
@@ -45,10 +38,11 @@ test('all eight sign directions render, can be picked and produce the correct re
         const angle=entry.arrowRotation*Math.PI/180
         const axis=n=>Math.abs(n)<1e-6?0:Math.sign(n)
         assert.deepEqual([axis(Math.cos(angle)+Math.sin(angle)),axis(Math.sin(angle)-Math.cos(angle))],expected[direction])
-        world.block1.matrices=[];world.block1.uvData=[];prefab.matrices=[];prefab.uvData=[]
+        world.block1.matrices=[];world.block1.uvData=[];prefab.matrices=[];prefab.uvData=[];poles.matrices=[]
         sign.render()
-        assert.equal(world.block1.matrices.length,3)
-        const centre = Vector3.TransformCoordinates(Vector3.Zero(),world.block1.matrices[1])
+        assert.equal(poles.matrices.length,1)
+        assert.equal(world.block1.matrices.length,2)
+        const centre = Vector3.TransformCoordinates(Vector3.Zero(),world.block1.matrices[0])
         assert(Math.abs(centre.x-position.x-Math.cos(config.yaw)*0.37)<1e-5)
         assert(Math.abs(centre.z-position.z+Math.sin(config.yaw)*0.37)<1e-5)
         const normal=new Vector3(Math.sin(config.yaw),0,Math.cos(config.yaw))

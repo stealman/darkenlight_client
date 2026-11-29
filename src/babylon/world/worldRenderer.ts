@@ -34,6 +34,7 @@ import { TerrainDebrisManager } from '@/babylon/world/terrainDebrisManager'
 import { StoneBatch } from '@/babylon/world/stoneBatch'
 import { taperedBlockBatches } from '@/babylon/world/taperedBlockBatch'
 import { masonryBatches } from '@/babylon/world/masonryBatch'
+import { staticPrismBatches } from '@/babylon/world/staticPrismBatch'
 import { StaticSunShadowBoxes } from './sunShadowProxyBatch'
 import { isSnowRoof, outdoorSurfaceHeight } from '@/babylon/world/terrainRoofShape'
 import {
@@ -73,7 +74,7 @@ export interface StaticBaseContact {
     snowHeight: number | undefined
 }
 
-interface StaticBlockContactTarget {
+export interface StaticBlockContactTarget {
     prefab: Prefab | null
     contact: StaticTerrainContact | null
 }
@@ -114,7 +115,7 @@ export const WorldRenderer = {
         this.translucentPlane.mesh.doNotSyncBoundingInfo = true
         this.translucentPlane.mesh.receiveShadows = true
         StoneBatch.initialize(scene, this.worldParentNode, Settings.isDetalLevelHigh())
-        for (const {batch} of [...taperedBlockBatches, ...masonryBatches]) {
+        for (const {batch} of [...taperedBlockBatches, ...masonryBatches, ...staticPrismBatches]) {
             batch.initialize(scene, this.worldParentNode, this.staticTerrainContact !== null)
         }
         if (Settings.isShadowsEnabled()) StaticSunShadowBoxes.initialize(scene, this.worldParentNode)
@@ -131,7 +132,7 @@ export const WorldRenderer = {
         Lights.addShadowCaster(TerrainManager.terrainPlane!, false)
         Lights.addShadowCaster(this.block1.mesh, true, true)
         Lights.addShadowCaster(StoneBatch.prefab!.mesh, true, true, false, true, undefined, false, false)
-        for (const {batch, castsSunShadow} of [...taperedBlockBatches, ...masonryBatches]) {
+        for (const {batch, castsSunShadow} of [...taperedBlockBatches, ...masonryBatches, ...staticPrismBatches]) {
             Lights.addShadowCaster(batch.prefab!.mesh, true, true, false, true, undefined, false, castsSunShadow)
         }
         // Transparent/alpha world geometry is not a local static-light caster.
@@ -229,7 +230,8 @@ export const WorldRenderer = {
         this.staticTerrainContact?.clear()
         this.translucentPlane!.clearMatrices()
         StoneBatch.clear()
-        for (const {batch} of [...taperedBlockBatches, ...masonryBatches]) batch.clear()
+        const staticBatches = [...taperedBlockBatches, ...masonryBatches, ...staticPrismBatches]
+        for (const {batch} of staticBatches) batch.clear()
         StaticSunShadowBoxes.walls.length = 0
         // Render terrain
         const outdoorTerrain = outdoorTerrainReady || this.renderTerrain()
@@ -253,7 +255,7 @@ export const WorldRenderer = {
 
         if (!outdoorTerrain) RockDebrisManager.renderRockDebris(Lights.indoor)
         StoneBatch.flush()
-        for (const {batch} of [...taperedBlockBatches, ...masonryBatches]) batch.flush()
+        for (const {batch} of staticBatches) batch.flush()
         FoggyAreaManager.refreshVisibleAreas()
 
         if (GMManager.gmPanelVisible.value && GMManager.tab === GmTabs.SPAWNS_EDIT) {
@@ -282,7 +284,7 @@ export const WorldRenderer = {
         Lights.registerSharedLightMesh(this.block1!.mesh)
         Lights.registerSharedLightMesh(this.translucentPlane!.mesh)
         Lights.registerSharedLightMesh(StoneBatch.prefab!.mesh)
-        for (const {batch} of [...taperedBlockBatches, ...masonryBatches]) Lights.registerSharedLightMesh(batch.prefab!.mesh)
+        for (const {batch} of staticBatches) Lights.registerSharedLightMesh(batch.prefab!.mesh)
     },
 
     renderTerrain(deferContactShadow = false, center?: Vector3) {
@@ -348,7 +350,7 @@ export const WorldRenderer = {
     },
 
     addTerrainContactBlock(matrix: Matrix, uv: Vector2, blendGroundLighting = false, snowReach = 4 / 3,
-        damp?: DampContact, baseContact?: StaticBaseContact, target?: StaticBlockContactTarget) {
+        damp?: DampContact, baseContact?: StaticBaseContact, target?: StaticBlockContactTarget, contactPoint?: Vector3) {
         const batch = target?.prefab ?? this.block1!
         const contact = target ? target.contact : this.staticTerrainContact
         const index = batch.matrices.length
@@ -367,7 +369,7 @@ export const WorldRenderer = {
         if (snowReach <= 0 && !damp) return
 
         const m = matrix.m
-        const foot = m[13] - m[5] * 0.5 - 0.5 // The wrapped cube prefab sits half a unit lower.
+        const foot = contactPoint?.y ?? (m[13] - m[5] * 0.5 - 0.5) // The wrapped mesh sits half a unit lower.
         const groundMossWithTop = damp === 'woodTopAndGroundMoss'
         const woodTop = groundMossWithTop ? 'woodTopWithMoss'
             : damp === 'woodTopWithMoss' || damp === 'stumpCut' ? damp : undefined
@@ -386,9 +388,9 @@ export const WorldRenderer = {
             contact.addDamp(index, foot, damp)
             return
         }
-        // Sample the tile under the bottom center, accounting for tilted parts.
-        const x = Math.round(m[12] - m[4] * 0.5)
-        const z = Math.round(m[14] - m[6] * 0.5)
+        // Upright parts use the center of the lower cap. A horizontal part supplies its contact point.
+        const x = Math.round(contactPoint?.x ?? (m[12] - m[4] * 0.5))
+        const z = Math.round(contactPoint?.z ?? (m[14] - m[6] * 0.5))
         const snowHeight = this.getSnowSurfaceHeight(x, z)
         const edgeDamp = damp === 'walkableEdges' ? damp : undefined
         if (snowReach > 0 && snowHeight !== undefined && Math.abs(foot - snowHeight) <= 0.15) {
@@ -484,6 +486,10 @@ export const WorldRenderer = {
             const meshes = [this.block1?.mesh, this.translucentPlane?.mesh,
                 BuildingManager.opaqueBatchMesh, BuildingManager.glassBatchMesh, TerrainManager.terrainWater?.mesh,
                 TerrainManager.seaWaterLevel === null ? undefined : TerrainManager.seaWater?.mesh]
+            for (const {batch} of staticPrismBatches) {
+                const mesh = batch.prefab?.mesh
+                if (mesh?.thinInstanceCount) meshes.push(mesh)
+            }
             const sharedTotal = meshes.filter(mesh => mesh?.material).length
             let terrainTotal = 0
             await Promise.all([

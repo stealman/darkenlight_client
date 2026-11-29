@@ -3,6 +3,7 @@ import { Lights } from '@/babylon/scene/lights'
 import { getStaticLightIntensityLevelFactor, getStaticLightLevel, getStaticLightRangeLevelFactor, type StaticLightMetadata, OUTDOOR_STATIC_LIGHT_RANGE_FACTOR, STATIC_FIRE_SMOKE_PARTICLE_FACTORS, STATIC_SHADOW_MAP_SIZE } from '@/babylon/scene/lighting/lightConfig'
 import { Settings } from '@/settings/settings'
 import { Renderer } from '@/babylon/scene/renderer'
+import { OctagonalPrisms } from '@/babylon/world/staticPrismBatch'
 import { WorldRenderer } from '@/babylon/world/worldRenderer'
 import { BaseStaticObject } from '@/babylon/world/statics/objects/baseStaticObject'
 import { StaticFireParticleManager } from '@/babylon/world/statics/staticFireParticleManager'
@@ -17,8 +18,8 @@ export interface WallTorchMetadata extends StaticLightMetadata {
 const TORCH_LIGHT_COLOR = new Color3(1, 0.5, 0.18)
 const WALL_SURFACE_OFFSET = 0.65
 const TORCH_BODY_HEIGHT = 0.65
-const BLOCK_SOURCE_Y_OFFSET = -0.5
-const BLOCK_LOCAL_TOP_Y = 0.5
+const PRISM_SOURCE_Y_OFFSET = -0.5
+const PRISM_LOCAL_TOP_Y = 0.5
 
 export class WallTorch extends BaseStaticObject {
     private readonly facing: WallTorchFacing
@@ -31,7 +32,7 @@ export class WallTorch extends BaseStaticObject {
     private particleEmitter: TransformNode | null = null
 
     constructor(type: number, position: Vector3, material: Vector2, metadata?: WallTorchMetadata) {
-        super(type, position, 0, material, null)
+        super(type, position, 0, material, OctagonalPrisms.prefab)
         this.facing = metadata?.facing === '-X' || metadata?.facing === '+X' || metadata?.facing === '-Z' || metadata?.facing === '+Z'
             ? metadata.facing
             : '-Z'
@@ -66,8 +67,8 @@ export class WallTorch extends BaseStaticObject {
     private getTorchTopY(): number {
         return this.renderPosition.y
             + this.mountHeight
-            + (TORCH_BODY_HEIGHT * BLOCK_LOCAL_TOP_Y)
-            + BLOCK_SOURCE_Y_OFFSET
+            + (TORCH_BODY_HEIGHT * PRISM_LOCAL_TOP_Y)
+            + PRISM_SOURCE_Y_OFFSET
     }
 
     private registerLight() {
@@ -246,8 +247,7 @@ export class WallTorch extends BaseStaticObject {
         )
         const matrix = Matrix.Scaling(width, TORCH_BODY_HEIGHT, depth).multiply(Matrix.Translation(position.x, position.y, position.z))
 
-        WorldRenderer.block1!.matrices.push(matrix)
-        WorldRenderer.block1!.uvData.push(this.material)
+        OctagonalPrisms.add(matrix, this.material)
         this.updateParticleEmitterPosition()
         this.registerLight()
     }

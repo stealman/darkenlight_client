@@ -38,6 +38,7 @@ test('banner UV variants and sign faces share one batch; portals share their ble
         getSizeZ() { return 2 }
     }
     const cache = new Map()
+    const octagonalPoles = {matrices: []}
     const entranceRockUv = new core.Vector2(6.5, 4.5)
     const snowUv = new core.Vector2(4.5, 4.5)
     let entranceTerrain = [[{type: 3}]]
@@ -69,6 +70,9 @@ test('banner UV variants and sign faces share one batch; portals share their ble
             if (resolved.endsWith('worldRenderer')) return {WorldRenderer: world, Prefab}
             if (resolved.endsWith('baseStaticObject')) return {BaseStaticObject}
             if (resolved.endsWith('taperedBlockBatch')) return {TaperedBlockBatch: {add: (matrix, uv) => world.addTerrainContactBlock(matrix, uv)}}
+            if (resolved.endsWith('staticPrismBatch')) return {
+                OctagonalPrisms: {prefab: octagonalPoles, addWeatheredWood: matrix => octagonalPoles.matrices.push(matrix)},
+            }
             if (/staticSurfacePlanes|staticBlockDamage|staticTerrainContact|staticWoodShape|staticVariation|palisadeWoodJoin|terrainRoofShape|objects\/(specimens|woodenSignpost|walls)/.test(resolved)) return load(resolved)
             return {}
         })
@@ -87,7 +91,9 @@ test('banner UV variants and sign faces share one batch; portals share their ble
         const banners = Array.from({length: 10}, (_, bannerIndex) => new StandingBanner(403, new core.Vector3(bannerIndex, 0, 0), {bannerIndex}))
         banners.forEach(banner => banner.render())
         const signs = new WoodenSignpost(404, core.Vector3.Zero(), {signCount: 4})
+        const firstBoard = world.block1.matrices.length
         signs.render()
+        assert.equal(octagonalPoles.matrices.length, 1)
         assert.equal(new Set(banners.map(banner => banner.prefab)).size, 1)
         assert.equal(signs.prefab, banners[0].prefab)
         assert.deepEqual(banners[0].prefab.uvData.slice(0, 10).map(uv => uv.asArray()), Array.from({length: 10}, (_, i) => [i, 3]))
@@ -100,7 +106,7 @@ test('banner UV variants and sign faces share one batch; portals share their ble
         // Compare the actual rendered block world transform, including its mesh offset,
         // with each inscription face. This catches planes floating above the boards.
         for (let index = 0; index < 4; index++) {
-            const board = world.block1.matrices[31 + index * 2]
+            const board = world.block1.matrices[firstBoard + index * 2]
                 .multiply(world.block1.mesh.getWorldMatrix())
             const inverse = core.Matrix.Invert(board)
             for (let side = 0; side < 2; side++) {

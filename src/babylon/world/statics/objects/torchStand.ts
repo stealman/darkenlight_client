@@ -2,6 +2,7 @@ import { Color3, Matrix, Vector2, Vector3 } from '@babylonjs/core'
 import { BaseStaticObject } from '@/babylon/world/statics/objects/baseStaticObject'
 import { WorldRenderer } from '@/babylon/world/worldRenderer'
 import { MasonryBatch } from '@/babylon/world/masonryBatch'
+import { OctagonalPrisms } from '@/babylon/world/staticPrismBatch'
 import { addMasonryPedestal } from '@/babylon/world/statics/masonryPedestal'
 import { Lights } from '@/babylon/scene/lights'
 import { getStaticLightIntensityLevelFactor, getStaticLightLevel, getStaticLightRangeLevelFactor, LARGE_CAMPFIRE_SHADOW_MAP_SIZE, type StaticLightMetadata, OUTDOOR_STATIC_LIGHT_RANGE_FACTOR } from '@/babylon/scene/lighting/lightConfig'
@@ -44,6 +45,7 @@ export class TorchStand extends BaseStaticObject {
         metadata?: TorchStandMetadata,
     ) {
         super(type, position, 0, torchMaterial, MasonryBatch.prefab)
+        this.secondaryPrefab = OctagonalPrisms.prefab!
         this.poleMaterial = poleMaterial
         this.facing = metadata?.facing === '-X' || metadata?.facing === '+X'
             || metadata?.facing === '-Z' || metadata?.facing === '+Z'
@@ -60,6 +62,7 @@ export class TorchStand extends BaseStaticObject {
             Matrix.Scaling(POLE_WIDTH, POLE_HEIGHT, POLE_WIDTH)
                 .setTranslationFromFloats(this.renderPosition.x, this.renderPosition.y + POLE_HEIGHT / 2 + 0.5, this.renderPosition.z),
             this.poleMaterial,
+            false, undefined, undefined, undefined, OctagonalPrisms,
         )
         this.renderTorch()
         this.registerFire()
@@ -88,12 +91,12 @@ export class TorchStand extends BaseStaticObject {
         const centerZ = this.renderPosition.z + normal.z * horizontalSpan / 2
         const centerY = this.renderPosition.y + TORCH_ATTACH_HEIGHT + verticalSpan / 2
 
-        WorldRenderer.block1!.matrices.push(
+        OctagonalPrisms.add(
             Matrix.Scaling(TORCH_WIDTH, TORCH_LENGTH, TORCH_WIDTH)
                 .multiply(Matrix.RotationAxis(axis, angle))
                 .multiply(Matrix.Translation(centerX, centerY + 0.5, centerZ)),
+            this.material,
         )
-        WorldRenderer.block1!.uvData.push(this.material)
 
         this.firePosition.set(
             this.renderPosition.x + normal.x * horizontalSpan,

@@ -3,12 +3,13 @@ import { BaseStaticObject } from '@/babylon/world/statics/objects/baseStaticObje
 import { WorldRenderer } from '@/babylon/world/worldRenderer'
 import { MasonryBatch } from '@/babylon/world/masonryBatch'
 import { TaperedBlockBatch, TaperedBlocksWithoutSun } from '@/babylon/world/taperedBlockBatch'
-import type { StaticBaseContact } from '@/babylon/world/worldRenderer'
+import { DodecagonalPrisms, octagonalPrismGeometry, OctagonalPrismsWithoutSun } from '@/babylon/world/staticPrismBatch'
+import type { StaticBaseContact, StaticBlockContactTarget } from '@/babylon/world/worldRenderer'
 import type { ContactShadowFootprint } from '@/babylon/world/terrainContactShadow'
 import { appendBoxContactShadow } from '@/babylon/world/terrainContactShadow'
 import { StaticEquipPartsRenderer } from '@/babylon/world/statics/staticEquipPartsRenderer'
 import { createOrientedStaticVariation, createStaticVariation, placeStaticPart } from '@/babylon/world/statics/staticVariation'
-import { getWoodBearingFaces, getWoodSupportHeight } from '@/babylon/world/statics/woodPileSupport'
+import { getPrismBearingFaces, getWoodBearingFaces, getWoodSupportHeight } from '@/babylon/world/statics/woodPileSupport'
 import { createHorizontalWoodMatrix, createWoodShape, type WoodPiece } from '@/babylon/world/statics/staticWoodShape'
 import { MyPlayer } from '@/data/myPlayer'
 import { WorldDataManager } from '@/data/worldDataManager'
@@ -51,33 +52,33 @@ function getWoodMoisture(position: Vector3): WoodMoisture | undefined {
     return tile.type === TerrainEnum1.TERRAIN_GRASS_WINTER.index ? 2 : 0
 }
 
-type PartContact = boolean | Vector3 | StaticBaseContact | 'snowAndDampHay'
-    | 'stumpCut' | 'woodTopWithMoss'
+type PartContact = boolean | Vector3 | StaticBaseContact | 'stumpCut' | 'woodTopWithMoss'
 
-function addPart(width: number, height: number, depth: number, x: number, y: number, z: number, material: Vector2, yaw = 0, roll = 0, contact: PartContact = false) {
+function addPart(width: number, height: number, depth: number, x: number, y: number, z: number, material: Vector2,
+    yaw = 0, roll = 0, contact: PartContact = false, target?: StaticBlockContactTarget) {
     const matrix = Matrix.Scaling(width, height, depth)
         .multiply(Matrix.RotationYawPitchRoll(yaw, 0, roll))
         .multiply(Matrix.Translation(x, y, z))
     if (contact) {
         if (contact instanceof Vector3) {
-            WorldRenderer.addWeatheredBlock(matrix, material, contact, 0.64)
+            WorldRenderer.addWeatheredBlock(matrix, material, contact, 0.64, target ? {target} : undefined)
             return
         }
         if (typeof contact === 'object') {
-            WorldRenderer.addTerrainContactBlock(matrix, material, false, undefined, 'mossyWood', contact)
+            WorldRenderer.addTerrainContactBlock(matrix, material, false, undefined, 'mossyWood', contact, target)
             return
         }
         if (contact === 'stumpCut') {
-            WorldRenderer.addTerrainContactBlock(matrix, material, false, 0, contact)
+            WorldRenderer.addTerrainContactBlock(matrix, material, false, 0, contact, undefined, target)
             return
         }
-        const damp = contact === 'snowAndDampHay' ? 'hay'
-            : contact === 'woodTopWithMoss' ? contact : undefined
-        WorldRenderer.addTerrainContactBlock(matrix, material, false, undefined, damp)
+        const damp = contact === 'woodTopWithMoss' ? contact : undefined
+        WorldRenderer.addTerrainContactBlock(matrix, material, false, undefined, damp, undefined, target)
         return
     }
-    WorldRenderer.block1!.matrices.push(matrix)
-    WorldRenderer.block1!.uvData.push(material)
+    const prefab = target?.prefab ?? WorldRenderer.block1!
+    prefab.matrices.push(matrix)
+    prefab.uvData.push(material)
 }
 
 abstract class CampObject extends BaseStaticObject {
@@ -126,7 +127,8 @@ abstract class CampObject extends BaseStaticObject {
         return {x, z}
     }
 
-    protected part(width: number, height: number, depth: number, x: number, y: number, z: number, material = this.material, roll = 0, contact: PartContact = false) {
+    protected part(width: number, height: number, depth: number, x: number, y: number, z: number,
+        material = this.material, roll = 0, contact: PartContact = false, target?: StaticBlockContactTarget) {
         const offset = this.rotateOffset(x, z)
         addPart(
             width,
@@ -139,6 +141,7 @@ abstract class CampObject extends BaseStaticObject {
             this.yaw,
             roll,
             contact,
+            target,
         )
     }
 }
@@ -404,9 +407,10 @@ abstract class WoodPile extends CampObject {
     private readonly variation = createStaticVariation(MyPlayer.worldId, this.position, this.type)
     private pieces: WoodPiece[] | null = null
 
-    constructor(type: number, position: Vector3, material: Vector2, accentMaterial: Vector2, metadata?: CampObjectMetadata) {
+    constructor(type: number, position: Vector3, material: Vector2, accentMaterial: Vector2, metadata?: CampObjectMetadata,
+        private readonly octagonal = false) {
         super(type, position, material, accentMaterial, metadata)
-        this.prefab = TaperedBlocksWithoutSun.prefab
+        this.prefab = octagonal ? OctagonalPrismsWithoutSun.prefab : TaperedBlocksWithoutSun.prefab
     }
 
     protected abstract buildPieces(): WoodPiece[]
@@ -414,7 +418,14 @@ abstract class WoodPile extends CampObject {
     render() {
         const options = {anchor: this.position, moisture: getWoodMoisture(this.position)}
         for (const {matrix, shape} of this.getPieces()) {
-            TaperedBlocksWithoutSun.add(placeStaticPart(matrix, this.renderPosition), this.material, shape, options)
+            const placed = placeStaticPart(matrix, this.renderPosition)
+            if (this.octagonal) {
+                const target = OctagonalPrismsWithoutSun
+                WorldRenderer.addWeatheredBlock(placed, this.material, options.anchor, 0.64, {target, sampleAtCenter: true})
+                if (options.moisture !== undefined) target.contact?.addWoodWeathering(target.prefab!.matrices.length - 1, options.moisture)
+            } else {
+                TaperedBlocksWithoutSun.add(placed, this.material, shape, options)
+            }
         }
     }
 
@@ -442,11 +453,11 @@ abstract class WoodPile extends CampObject {
             const matrix = createHorizontalWoodMatrix(pieceLength, pieceWidth, pieceHeight, alongX, twist)
                 .multiply(Matrix.RotationYawPitchRoll(yaw, alongX ? 0 : lean, alongX ? lean : 0))
                 .multiply(Matrix.RotationY(this.yaw))
-            const shape = createWoodShape(variation, index,
+            const shape = this.octagonal ? null : createWoodShape(variation, index,
                 1 + variation.signed(index, 3) * 0.27, 1 + variation.signed(index, 4) * 0.27, 0.16)
             const offset = this.rotateOffset(x, z)
             matrix.setTranslationFromFloats(offset.x, 0, offset.z)
-            const faces = getWoodBearingFaces(matrix, shape, alongX)
+            const faces = this.octagonal ? getPrismBearingFaces(matrix, octagonalPrismGeometry) : getWoodBearingFaces(matrix, shape, alongX)
             let centerY = -faces.lowestY
             for (const support of supports) {
                 if (support.layer < layer) {
@@ -462,6 +473,10 @@ abstract class WoodPile extends CampObject {
 }
 
 export class PlankPile extends WoodPile {
+    constructor(type: number, position: Vector3, material: Vector2, accentMaterial: Vector2, metadata?: CampObjectMetadata) {
+        super(type, position, material, accentMaterial, metadata, true)
+    }
+
     protected buildPieces() {
         return this.buildStack(0.82, 0.16, 0.1, true, [
             [-0.2, 0, -0.16, -0.035],
@@ -514,20 +529,24 @@ export class SupplyCrate extends CampObject {
 }
 
 export class HayStack extends BaseStaticObject {
-    private static readonly WIDTH = 0.6
+    private static readonly DIAMETER = 0.6
+    private static readonly LENGTH = 0.8
 
     constructor(type: number, position: Vector3, material: Vector2) {
-        super(type, position, 0, material, null)
+        super(type, position, 0, material, DodecagonalPrisms.prefab)
     }
 
     getContactShadowSize() {
-        return {width: HayStack.WIDTH, depth: HayStack.WIDTH}
+        return {width: HayStack.LENGTH, depth: HayStack.DIAMETER}
     }
 
     render() {
-        addPart(HayStack.WIDTH, 0.8, HayStack.WIDTH,
-            this.renderPosition.x, this.renderPosition.y + 0.9,
-            this.renderPosition.z, this.material, 0, 0, 'snowAndDampHay')
+        const {x, y, z} = this.renderPosition
+        const matrix = Matrix.Scaling(HayStack.DIAMETER, HayStack.LENGTH, HayStack.DIAMETER)
+            .multiply(Matrix.RotationZ(-Math.PI / 2))
+            .setTranslationFromFloats(x, y + 0.5 + HayStack.DIAMETER / 2, z)
+        WorldRenderer.addTerrainContactBlock(matrix, this.material, false, undefined, 'hay', undefined,
+            DodecagonalPrisms, this.renderPosition)
     }
 }
 
@@ -538,6 +557,7 @@ export class Stump extends CampObject {
     constructor(type: number, position: Vector3, woodMaterial: Vector2, cutMaterial: Vector2, metadata?: CampObjectMetadata) {
         super(type, position, woodMaterial, cutMaterial, metadata)
         this.cutMaterial = cutMaterial
+        this.secondaryPrefab = DodecagonalPrisms.prefab!
     }
 
     getContactShadowSize() {
@@ -549,8 +569,9 @@ export class Stump extends CampObject {
     }
 
     protected renderStump(weathered: boolean) {
-        this.part(Stump.DIAMETER, 0.54, Stump.DIAMETER, 0, 0.27, 0, this.material, 0, weathered ? 'woodTopWithMoss' : true)
-        this.part(0.62, 0.04, 0.62, 0, 0.56, 0, this.cutMaterial, 0, weathered ? 'stumpCut' : false)
+        this.part(Stump.DIAMETER, 0.54, Stump.DIAMETER, 0, 0.27, 0, this.material, 0,
+            weathered ? 'woodTopWithMoss' : true, DodecagonalPrisms)
+        this.part(0.62, 0.04, 0.62, 0, 0.56, 0, this.cutMaterial, 0, weathered ? 'stumpCut' : false, DodecagonalPrisms)
     }
 }
 
@@ -592,8 +613,9 @@ export class CampBarrel extends CampObject {
     private static readonly BASE_WIDTH = 0.62
 
     private readonly lidMaterial: Vector2
-    private renderMatrixIndices: number[] = []
-    private renderMatrixBaseY: number[] = []
+    private lidIndex = -1
+    private lidBaseY = 0
+    private deleteOffset = 0
     private bounce = false
     private wasBouncing = false
     private bounceStartTime = 0
@@ -602,6 +624,7 @@ export class CampBarrel extends CampObject {
     constructor(type: number, position: Vector3, material: Vector2, accentMaterial: Vector2, lidMaterial: Vector2, metadata?: CampObjectMetadata) {
         super(type, position, material, accentMaterial, metadata)
         this.lidMaterial = lidMaterial
+        this.prefab = DodecagonalPrisms.prefab
     }
 
     getContactShadowSize() {
@@ -609,22 +632,33 @@ export class CampBarrel extends CampObject {
     }
 
     render() {
-        const firstMatrixIndex = WorldRenderer.block1!.matrices.length
+        const matrices = this.prefab!.matrices
         const contact = this.getBaseContact()
-        this.part(CampBarrel.BASE_WIDTH, 0.82, CampBarrel.BASE_WIDTH, 0, 0.41, 0, this.material, 0, contact)
-        this.part(0.7, 0.09, 0.7, 0, 0.14, 0, this.accentMaterial, 0, contact)
-        this.part(0.7, 0.09, 0.7, 0, 0.68, 0, this.accentMaterial)
-        this.part(0.56, 0.08, 0.56, 0, 0.86, 0, this.lidMaterial)
-        this.renderMatrixIndices = [firstMatrixIndex, firstMatrixIndex + 1, firstMatrixIndex + 2, firstMatrixIndex + 3]
-        this.renderMatrixBaseY = this.renderMatrixIndices.map((index) => WorldRenderer.block1!.matrices[index].m[13])
-        if (this.yOffset > 0) {
-            WorldRenderer.block1!.matrices[this.renderMatrixIndices[3]].m[13] = this.renderMatrixBaseY[3] + this.yOffset
-        }
+        this.part(CampBarrel.BASE_WIDTH, 0.82, CampBarrel.BASE_WIDTH, 0, 0.41, 0, this.material, 0, contact, DodecagonalPrisms)
+        this.part(0.7, 0.09, 0.7, 0, 0.14, 0, this.accentMaterial, 0, contact, DodecagonalPrisms)
+        this.part(0.7, 0.09, 0.7, 0, 0.68, 0, this.accentMaterial, 0, false, DodecagonalPrisms)
+        this.lidIndex = matrices.length
+        this.part(0.56, 0.08, 0.56, 0, 0.86, 0, this.lidMaterial, 0, false, DodecagonalPrisms)
+        const lid = matrices[this.lidIndex]
+        this.lidBaseY = lid.m[13]
+        lid.addTranslationFromFloats(0, this.yOffset, 0)
     }
 
     clearRenderMatrices() {
-        this.renderMatrixIndices = []
-        this.renderMatrixBaseY = []
+        this.lidIndex = -1
+        this.deleteOffset = 0
+    }
+
+    protected override onDeleteBounceOffset(offset: number) {
+        this.deleteOffset = offset
+        this.updateLidMatrix()
+    }
+
+    private updateLidMatrix() {
+        const buffer = this.prefab!.matrixBuffer
+        if (this.lidIndex >= 0 && buffer.length) {
+            buffer[this.lidIndex * 16 + 13] = this.lidBaseY + this.yOffset + this.deleteOffset
+        }
     }
 
     setBounce(bounce: boolean, time: number) {
@@ -651,10 +685,9 @@ export class CampBarrel extends CampObject {
             this.yOffset = Math.max(0, this.yOffset - (CampBarrel.RETURN_TO_GROUND_SPEED * timeRate))
         }
 
-        const matrixBuffer = WorldRenderer.block1!.matrixBuffer
-        const lidMatrixIndex = this.renderMatrixIndices[3]
-        if (lidMatrixIndex !== undefined) matrixBuffer[(lidMatrixIndex * 16) + 13] = this.renderMatrixBaseY[3] + this.yOffset
-        return previousYOffset !== this.yOffset && this.renderMatrixIndices.length > 0
+        if (this.yOffset === previousYOffset || this.lidIndex < 0) return false
+        this.updateLidMatrix()
+        return true
     }
 
     isAnimating() {

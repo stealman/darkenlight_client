@@ -1,5 +1,5 @@
 import { Vector3 } from '@babylonjs/core'
-import type { Matrix } from '@babylonjs/core'
+import type { Matrix, VertexData } from '@babylonjs/core'
 import type { TaperedBlockShape } from '@/babylon/world/taperedBlockBatch'
 
 type Triangle = readonly [Vector3, Vector3, Vector3]
@@ -20,6 +20,22 @@ export function getWoodBearingFaces(matrix: Matrix, shape: TaperedBlockShape | n
     const faces = alongX ? ALONG_X : ALONG_Z
     const triangle = ([a, b, c]: readonly number[]): Triangle => [vertices[a], vertices[b], vertices[c]]
     return {top: faces.top.map(triangle), bottom: faces.bottom.map(triangle), lowestY: Math.min(...vertices.map(v => v.y))}
+}
+
+export function getPrismBearingFaces(matrix: Matrix, geometry: VertexData) {
+    const positions = geometry.positions!
+    const indices = geometry.indices!
+    const vertices = Array.from({length: positions.length / 3}, (_, i) =>
+        Vector3.TransformCoordinates(Vector3.FromArray(positions, i * 3), matrix))
+    const top: Triangle[] = [], bottom: Triangle[] = []
+    for (let i = 0; i < indices.length; i += 3) {
+        const a = vertices[indices[i]], b = vertices[indices[i + 1]], c = vertices[indices[i + 2]]
+        // The left-handed mesh winding makes the signed XZ area positive on upward-facing triangles.
+        const area = sideOfEdge(a, b, c)
+        if (area > 1e-6) top.push([a, b, c])
+        else if (area < -1e-6) bottom.push([a, b, c])
+    }
+    return {top, bottom, lowestY: Math.min(...vertices.map(v => v.y))}
 }
 
 function sideOfEdge(a: Vector3, b: Vector3, p: Vector3) {

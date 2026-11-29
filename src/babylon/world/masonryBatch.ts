@@ -17,6 +17,7 @@ const HEADSTONE_ROW_OFFSET = 32
 const GRAVE_ROW_OFFSET = 64
 const POLISHED_ROW_OFFSET = 256
 const EDGE_COORDS = 'masonryEdgeCoords'
+type MasonryShape = 'block' | 'arch' | 'pyramid'
 const ARCH_HEIGHT = 0.24
 const ARCH_SLICES = [...new Set([...OUTLINE.map(([x]) => x),
     ...Array.from({length: 11}, (_, index) => Math.cos(Math.PI * (index + 1) / 12) * 0.5),
@@ -37,13 +38,16 @@ function archRise(x: number) {
     return Math.sqrt(Math.max(0, 1 - 4 * x * x))
 }
 
-function createGeometry(mesh: Mesh, arched: boolean) {
+function createGeometry(mesh: Mesh, shape: MasonryShape) {
+    const arched = shape === 'arch'
+    const pyramid = shape === 'pyramid'
     const data = new VertexData()
     const positions: number[] = [], normals: number[] = [], uvs: number[] = [], indices: number[] = []
     const edgeCoords: number[] = []
     const ring = (y: number) => OUTLINE.map(([x, z]) => new Vector3(x, y, z))
     const flatTop = ring(0.5)
     const bottom = ring(-0.5)
+    const tip = pyramid ? new Vector3(0, 0.5, 0) : null
     const topY = (x: number) => arched ? 0.5 - ARCH_HEIGHT * (1 - archRise(x)) : 0.5
     const face = (points: Vector3[], normal: Vector3 | ((p: Vector3) => Vector3), uv: (point: Vector3) => [number, number],
         side?: {from: number, to: number}) => {
@@ -53,7 +57,8 @@ function createGeometry(mesh: Mesh, arched: boolean) {
             const n = typeof normal === 'function' ? normal(point) : normal
             normals.push(n.x, n.y, n.z)
             uvs.push(...uv(point))
-            if (side) edgeCoords.push(index === 0 || index === 3 ? side.to : side.from, index < 2 ? 1 : 0, 0)
+            if (side && pyramid) edgeCoords.push(index === 0 ? 0.5 : index - 1, index === 0 ? 1 : 0, 0)
+            else if (side) edgeCoords.push(index === 0 || index === 3 ? side.to : side.from, index < 2 ? 1 : 0, 0)
             else edgeCoords.push(point.x, point.z, 1)
         }
         for (let i = 1; i < points.length - 1; i++) indices.push(start, start + i, start + i + 1)
@@ -74,7 +79,7 @@ function createGeometry(mesh: Mesh, arched: boolean) {
             const left = sections[index - 1], right = sections[index]
             face([left.near, right.near, right.far, left.far], normal, p => [p.x + 0.5, p.z + 0.5])
         }
-    } else {
+    } else if (!pyramid) {
         face(flatTop, Vector3.Up(), p => [p.x + 0.5, p.z + 0.5])
     }
     face(bottom.slice().reverse(), Vector3.Down(), p => [p.x + 0.5, 0.5 - p.z])
@@ -82,6 +87,15 @@ function createGeometry(mesh: Mesh, arched: boolean) {
         const begin = flatTop[i], end = flatTop[(i + 1) % flatTop.length]
         const along = end.subtract(begin)
         const normal = new Vector3(along.z, 0, -along.x).normalize()
+        const sideUV = (p: Vector3): [number, number] => [
+            Math.abs(normal.x) > Math.abs(normal.z) ? p.z + 0.5 : p.x + 0.5, p.y + 0.5,
+        ]
+        if (tip) {
+            const lowerA = bottom[i], lowerB = bottom[(i + 1) % bottom.length]
+            const slopeNormal = Vector3.Cross(tip.subtract(lowerA), along).normalize()
+            face([tip, lowerA, lowerB], slopeNormal, sideUV, {from: 0, to: 1})
+            continue
+        }
         const edges = arched && along.x !== 0
             ? [0, ...ARCH_SLICES.map(x => (x - begin.x) / along.x).filter(ratio => ratio > 0 && ratio < 1).sort((a, b) => a - b), 1]
             : [0, 1]
@@ -92,9 +106,7 @@ function createGeometry(mesh: Mesh, arched: boolean) {
             a.y = topY(a.x)
             b.y = topY(b.x)
             // Use the complete side's coordinates across all strips so the shader sees only real edges.
-            face([b, a, lowerA, lowerB], normal, p => [
-                Math.abs(normal.x) > Math.abs(normal.z) ? p.z + 0.5 : p.x + 0.5, p.y + 0.5,
-            ], {from, to})
+            face([b, a, lowerA, lowerB], normal, sideUV, {from, to})
         }
     }
     data.positions = positions
@@ -285,7 +297,7 @@ function createMaterial(scene: Scene, weathering: boolean, topWeathering: boolea
     return {material, contact}
 }
 
-function createMasonryBatch(arched: boolean, castsSunShadow = true) {
+function createMasonryBatch(shape: MasonryShape, castsSunShadow = true) {
     return {
         prefab: null as Prefab | null,
         contact: null as StaticTerrainContact | null,
@@ -296,9 +308,10 @@ function createMasonryBatch(arched: boolean, castsSunShadow = true) {
         topBuffer: new Float32Array(0),
 
         initialize(scene: Scene, parent: TransformNode, weathering: boolean) {
-            const name = arched ? 'archedMasonryBlocks' : 'masonryBlocks'
+            const name = shape === 'arch' ? 'archedMasonryBlocks'
+                : shape === 'pyramid' ? 'pyramidalMasonryBlocks' : 'masonryBlocks'
             const mesh = new Mesh(castsSunShadow ? name : name + 'WithoutSun', scene)
-            createGeometry(mesh, arched)
+            createGeometry(mesh, shape)
             mesh.parent = parent
             // Weathered static blocks use the same half-unit vertical mesh offset.
             mesh.position.y = -0.5
@@ -396,14 +409,16 @@ function createMasonryBatch(arched: boolean, castsSunShadow = true) {
     }
 }
 
-export const MasonryBatch = createMasonryBatch(false)
-export const ArchedMasonryBatch = createMasonryBatch(true)
-export const MasonryWithoutSun = createMasonryBatch(false, false)
-export const ArchedMasonryWithoutSun = createMasonryBatch(true, false)
+export const MasonryBatch = createMasonryBatch('block')
+export const ArchedMasonryBatch = createMasonryBatch('arch')
+export const PyramidalMasonryBatch = createMasonryBatch('pyramid')
+export const MasonryWithoutSun = createMasonryBatch('block', false)
+export const ArchedMasonryWithoutSun = createMasonryBatch('arch', false)
 
 export const masonryBatches = [
     {batch: MasonryBatch, castsSunShadow: true},
     {batch: ArchedMasonryBatch, castsSunShadow: true},
+    {batch: PyramidalMasonryBatch, castsSunShadow: true},
     {batch: MasonryWithoutSun, castsSunShadow: false},
     {batch: ArchedMasonryWithoutSun, castsSunShadow: false},
 ]

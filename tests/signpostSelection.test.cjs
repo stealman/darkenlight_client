@@ -24,8 +24,7 @@ test('clicking a signpost opens its reading view without selecting a target or s
     const dependencies = {
         '@babylonjs/core': core,
         '../staticVariation': load('babylon/world/statics/staticVariation.ts', {}),
-        '../staticWoodShape': {createWoodShape: () => null},
-        '../palisadeWoodJoin': {WOOD_POST_TOP_MOISTURE: 12},
+        '../../staticPrismBatch': {OctagonalPrisms: {prefab: {}}},
         '@/babylon/audio/audioManager': {AudioManager: audio},
         'vue': {ref: value => ({value})},
         './baseStaticObject': {BaseStaticObject},

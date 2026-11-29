@@ -16,6 +16,7 @@ import { MapBlock, WorldDataManager } from '@/data/worldDataManager'
 import { StoneBatch } from '@/babylon/world/stoneBatch'
 import { taperedBlockBatches } from '@/babylon/world/taperedBlockBatch'
 import { masonryBatches } from '@/babylon/world/masonryBatch'
+import { staticPrismBatches } from '@/babylon/world/staticPrismBatch'
 import { StaticsManager } from '@/babylon/world/statics/staticsManager'
 import { StoneWall } from '@/babylon/world/statics/objects/stoneWall'
 import { StaticObjectsCodebook } from '@/babylon/world/statics/staticsCodebook'
@@ -145,8 +146,11 @@ export async function installAssetPreview(
     Lights.addShadowCaster(WorldRenderer.block1.mesh, false)
     WorldRenderer.translucentPlane = new SymmetricBlock(Builder.createHorizontalPlane(scene, parent, 1, 0), Materials.blockMatTrans!)
     StoneBatch.initialize(scene, parent)
-    const staticBatches = [...taperedBlockBatches, ...masonryBatches].map(({batch}) => batch)
+    const staticBatches = [...taperedBlockBatches, ...masonryBatches, ...staticPrismBatches].map(({batch}) => batch)
     for (const batch of staticBatches) batch.initialize(scene, parent, true)
+    for (const {batch, castsSunShadow} of staticPrismBatches) {
+        if (castsSunShadow) Lights.addShadowCaster(batch.prefab!.mesh, false)
+    }
     const staticBatchPrefabs = new Set(staticBatches.map(batch => batch.prefab!))
     // MyPlayer.worldId defaults to zero in the offline bootstrap.
     const { MyPlayer } = await import('@/data/myPlayer')
@@ -270,7 +274,7 @@ export async function installAssetPreview(
                 WorldRenderer.staticTerrainContact = useContact ? staticContact : null
                 WorldRenderer.block1!.mesh.material = useContact ? contactMaterial : Materials.blockMat1!
                 StoneBatch.setSnowContactEnabled(Settings.isDetalLevelHigh())
-                for (const {batch} of taperedBlockBatches) batch.setTerrainContactEnabled(useContact)
+                for (const {batch} of [...taperedBlockBatches, ...staticPrismBatches]) batch.setTerrainContactEnabled(useContact)
                 for (const {batch} of masonryBatches) batch.setTopWeatheringEnabled(Settings.isDetalLevelHigh())
                 biomes.prepareTerrain()
                 const wallAlongX = data.meta?.orientation === 'X'

@@ -106,7 +106,7 @@ export function markJoinedStoneEdges(matrices: Matrix[], uvs: Vector2[], start: 
 
 // The wrapped block's local coordinates and world matrix describe its edges even after rotation and scaling.
 // Install after StaticTerrainContact to share its noise functions and mask damage against its snow coverage.
-export function configureStaticBlockDamage(material: PBRCustomMaterial) {
+export function configureStaticBlockDamage(material: PBRCustomMaterial, includeBlockEdges = true) {
     const varyings = `
         varying vec4 vStaticDamageLocal;
         varying vec4 vStaticDamageSizeSeed;
@@ -117,6 +117,7 @@ export function configureStaticBlockDamage(material: PBRCustomMaterial) {
     material.Vertex_Definitions(`${parts.Vertex_Definitions ?? ''}${varyings}`)
     material.Vertex_After_WorldPosComputed(`
         ${parts.Vertex_After_WorldPosComputed ?? ''}
+        ${includeBlockEdges ? `
         float damageKind = 0.0;
         vStaticDamageSizeSeed = vec4(0.0);
         if (staticJoinedEdges < ${ALL_STONE_EDGES}.0) {
@@ -128,12 +129,17 @@ export function configureStaticBlockDamage(material: PBRCustomMaterial) {
             }
         }
         vStaticDamageLocal = vec4(position, damageKind + 4.0 * staticJoinedEdges);
+        ` : `
+        vStaticDamageSizeSeed = vec4(0.0, length(world[1].xyz), 0.0, 0.0);
+        vStaticDamageLocal = vec4(position, 0.0);
+        `}
     `)
     material.Fragment_Definitions(`
         ${parts.Fragment_Definitions ?? ''}
         ${varyings}
         ${woodPatinaShader}
 
+        ${includeBlockEdges ? `
         float staticStoneEdge(vec2 distanceToEdge, float lengthwise, float edgeLength, float maxWidth, float seed) {
             float fromEdge = distanceToEdge.x + distanceToEdge.y;
             if (fromEdge > maxWidth) return 0.0;
@@ -251,11 +257,10 @@ export function configureStaticBlockDamage(material: PBRCustomMaterial) {
             vec2 at = metres.xz + metres.y * vec2(0.19, 0.13) + mod(seed, 31.0) * vec2(0.21, -0.37);
             return terrainNoise(at * 54.0) * 0.64 + terrainNoise(at * 122.0 + vec2(8.1, 5.7)) * 0.36 - 0.5;
         }
+        ` : ''}
     `)
     material.Fragment_Before_Lights(`
         ${parts.Fragment_Before_Lights ?? ''}
-        float damageFlags = floor(vStaticDamageLocal.w + 0.5);
-        float damageKind = mod(damageFlags, 4.0);
         bool patinaOnly = woodWeathering >= ${WOOD_PATINA_ONLY}.0;
         bool brace = woodWeathering > ${WOOD_PATINA_ONLY}.0 && woodWeathering < ${WOOD_BEAM_JOIN_BASE}.0;
         if (staticDamageHigh > 0.5 && woodWeathering > 0.0) {
@@ -328,6 +333,9 @@ export function configureStaticBlockDamage(material: PBRCustomMaterial) {
                 surfaceAlbedo = mix(surfaceAlbedo, mossColor, moss);
             }
         }
+        ${includeBlockEdges ? `
+        float damageFlags = floor(vStaticDamageLocal.w + 0.5);
+        float damageKind = mod(damageFlags, 4.0);
         float damageCut = 0.0;
         float damageSink = 0.0;
         if (damageKind == 1.0) {
@@ -361,5 +369,6 @@ export function configureStaticBlockDamage(material: PBRCustomMaterial) {
             float damageShade = damageKind == 1.0 ? 0.36 : (patinaOnly ? 0.68 : 0.49);
             surfaceAlbedo *= 1.0 - damageExposure * damageCut * damageShade;
         }
+        ` : ''}
     `)
 }

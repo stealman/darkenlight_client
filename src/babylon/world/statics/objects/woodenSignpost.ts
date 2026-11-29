@@ -2,10 +2,8 @@ import { Matrix, Ray, Vector2, Vector3 } from '@babylonjs/core'
 import { BaseStaticObject } from './baseStaticObject'
 import { WorldRenderer } from '../../worldRenderer'
 import { MaterialEnum1 } from '@/babylon/materials'
-import { TaperedBlockBatch } from '../../taperedBlockBatch'
+import { OctagonalPrisms } from '../../staticPrismBatch'
 import { createStaticVariation, placeStaticPart } from '../staticVariation'
-import { createWoodShape, type WoodPiece } from '../staticWoodShape'
-import { WOOD_POST_TOP_MOISTURE } from '../palisadeWoodJoin'
 import { MyPlayer } from '@/data/myPlayer'
 
 import { StaticSurfaceAtlas, StaticSurfacePlanes } from '../staticSurfacePlanes'
@@ -37,14 +35,12 @@ export interface SignpostMetadata {
 const POLE_HEIGHT = 2.2
 const TOP_SIGN_HEIGHT = 1.92
 const SIGN_CENTER = 0.37
-const POLE_WEATHERING = {patina: true, suppressDamage: true, join: WOOD_POST_TOP_MOISTURE} as const
 const defaults: Direction[] = ['+X', '-X', '+Z', '-Z']
 
 export class WoodenSignpost extends BaseStaticObject {
-    private readonly pole: WoodPiece
+    private readonly pole: Matrix
     private readonly signFrames: readonly {frame: Matrix, inverse: Matrix}[]
     private readonly inscriptionUVs: Vector2[]
-    private poleMatrixIndex = -1
 
     getReadingEntries() {
         return Array.from({length: this.status.signCount}, (_, index) => ({
@@ -80,6 +76,7 @@ export class WoodenSignpost extends BaseStaticObject {
 
     constructor(type: number, position: Vector3, metadata?: SignpostMetadata) {
         super(type, position, 0, MaterialEnum1.WOOD_3.uv, StaticSurfacePlanes.getPrefab())
+        this.secondaryPrefab = OctagonalPrisms.prefab!
         // Tile-based selection survives viewport rebuilds and reloads, without saved metadata.
         let seed = Math.imul(Math.floor(position.x), 73856093) ^ Math.imul(Math.floor(position.z), 19349663)
         seed = Math.imul(seed ^ (seed >>> 16), 2246822507)
@@ -96,12 +93,9 @@ export class WoodenSignpost extends BaseStaticObject {
             this.status[textKey] = typeof metadata?.[textKey] === 'string' ? metadata[textKey] : ''
         })
         const variation = createStaticVariation(MyPlayer.worldId, position, type)
-        this.pole = {
-            matrix: Matrix.Scaling(0.18, POLE_HEIGHT, 0.18)
-                .multiply(Matrix.RotationY(variation.signed(0) * Math.PI / 18))
-                .setTranslationFromFloats(0, 0.5 + POLE_HEIGHT / 2, 0),
-            shape: createWoodShape(variation, 0),
-        }
+        this.pole = Matrix.Scaling(0.18, POLE_HEIGHT, 0.18)
+            .multiply(Matrix.RotationY(variation.signed(0) * Math.PI / 18))
+            .setTranslationFromFloats(0, 0.5 + POLE_HEIGHT / 2, 0)
         this.signFrames = Array.from({length: this.status.signCount}, (_, index) => {
             const yaw = SIGNPOST_DIRECTIONS[this.status[`sign${index + 1}`] as Direction].yaw
             const part = index + 1
@@ -120,8 +114,7 @@ export class WoodenSignpost extends BaseStaticObject {
             batch.matrices.push(placeStaticPart(matrix.multiply(frame), blockOrigin))
             batch.uvData.push(MaterialEnum1.WOOD_PLANKS.uv)
         }
-        this.poleMatrixIndex = this.pole.shape ? TaperedBlockBatch.prefab!.matrices.length : -1
-        TaperedBlockBatch.add(placeStaticPart(this.pole.matrix, p), this.material, this.pole.shape, POLE_WEATHERING)
+        OctagonalPrisms.addWeatheredWood(placeStaticPart(this.pole, p), this.material)
         for (const [i, {frame}] of this.signFrames.entries()) {
             addBoardPart(Matrix.Scaling(0.85, 0.22, 0.07), frame)
             for (const side of [-1, 1]) {
@@ -137,20 +130,5 @@ export class WoodenSignpost extends BaseStaticObject {
             addBoardPart(Matrix.Scaling(tipSize, tipSize, 0.07).multiply(Matrix.RotationZ(Math.PI / 4))
                 .setTranslationFromFloats(0.425, 0, 0), frame)
         }
-    }
-
-    clearRenderMatrixCapture() {
-        super.clearRenderMatrixCapture()
-        this.poleMatrixIndex = -1
-    }
-
-    applyDeleteBounceOffset(offset: number) {
-        const changed = super.applyDeleteBounceOffset(offset)
-        const batch = TaperedBlockBatch.prefab
-        if (this.poleMatrixIndex >= 0 && batch?.matrixBuffer.length) {
-            batch.matrixBuffer[this.poleMatrixIndex * 16 + 13] = this.renderPosition.y + this.pole.matrix.m[13] + offset
-            changed.push(batch.mesh)
-        }
-        return changed
     }
 }

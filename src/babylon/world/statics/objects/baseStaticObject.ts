@@ -3,21 +3,14 @@ import { Prefab, WorldRenderer } from '@/babylon/world/worldRenderer'
 import { StaticObjectInfo, StaticObjectsCodebook } from '@/babylon/world/statics/staticsCodebook'
 import type { ContactShadowFootprint } from '@/babylon/world/terrainContactShadow'
 
-function captureMatrixHeights(start: number, matrices: Matrix[], baseY: number[], indices: number[]) {
-    const count = matrices.length - start
-    baseY.length = indices.length = count
-    for (let i = 0; i < count; i++) {
-        const index = start + i
-        indices[i] = index
-        baseY[i] = matrices[index].m[13]
-    }
-}
+type MatrixCapture = {prefab: Prefab, start: number, baseY: number[]}
 
 export interface StaticObject {
     type: number
     position: Vector3
     renderPosition: Vector3
     prefab: Prefab | null
+    secondaryPrefab?: Prefab
 
     render(): void
     getContactShadowSize?(): {width: number, depth: number}
@@ -35,7 +28,7 @@ export interface StaticObject {
     getPlacementSurfaceHeight(): number | null
     shouldPlaceOnStatic(): boolean
     clearRenderMatrixCapture(): void
-    captureRenderMatrices(blockStart: number, prefabStart: number, translucentStart: number): void
+    captureRenderMatrices(blockStart: number, prefabStart: number, translucentStart: number, secondaryStart: number): void
     applyDeleteBounceOffset(offset: number): Mesh[]
 }
 
@@ -46,14 +39,11 @@ export abstract class BaseStaticObject implements StaticObject {
     rotation: number
     material: Vector2
     prefab: Prefab | null
+    secondaryPrefab?: Prefab
     objectInfo: StaticObjectInfo
     status: any
-    private blockMatrixIndices: number[] = []
-    private blockMatrixBaseY: number[] = []
-    private prefabMatrixIndices: number[] = []
-    private prefabMatrixBaseY: number[] = []
-    private translucentMatrixIndices: number[] = []
-    private translucentMatrixBaseY: number[] = []
+    private readonly renderMatrixCaptures: MatrixCapture[] = []
+    private renderMatrixCaptureCount = 0
 
     protected constructor(type: number, position: Vector3, rotation: number, material: Vector2, prefab: Prefab | null) {
         this.type = type
@@ -102,41 +92,35 @@ export abstract class BaseStaticObject implements StaticObject {
     }
 
     clearRenderMatrixCapture() {
-        this.blockMatrixIndices.length = this.blockMatrixBaseY.length = 0
-        this.prefabMatrixIndices.length = this.prefabMatrixBaseY.length = 0
-        this.translucentMatrixIndices.length = this.translucentMatrixBaseY.length = 0
+        this.renderMatrixCaptureCount = 0
     }
 
-    captureRenderMatrices(blockStart: number, prefabStart: number, translucentStart: number) {
-        captureMatrixHeights(blockStart, WorldRenderer.block1!.matrices, this.blockMatrixBaseY, this.blockMatrixIndices)
-        if (this.prefab) {
-            captureMatrixHeights(prefabStart, this.prefab.matrices, this.prefabMatrixBaseY, this.prefabMatrixIndices)
-        }
-        captureMatrixHeights(translucentStart, WorldRenderer.translucentPlane!.matrices,
-            this.translucentMatrixBaseY, this.translucentMatrixIndices)
+    captureRenderMatrices(blockStart: number, prefabStart: number, translucentStart: number, secondaryStart: number) {
+        this.renderMatrixCaptureCount = 0
+        this.captureMatrixHeights(WorldRenderer.block1!, blockStart)
+        this.captureMatrixHeights(this.prefab, prefabStart)
+        this.captureMatrixHeights(WorldRenderer.translucentPlane!, translucentStart)
+        this.captureMatrixHeights(this.secondaryPrefab, secondaryStart)
+    }
+
+    private captureMatrixHeights(prefab: Prefab | null | undefined, start: number) {
+        if (!prefab || start >= prefab.matrices.length) return
+        const slot = this.renderMatrixCaptureCount++
+        const capture = this.renderMatrixCaptures[slot] ??= {prefab, start, baseY: []}
+        capture.prefab = prefab
+        capture.start = start
+        capture.baseY.length = prefab.matrices.length - start
+        for (let i = 0; i < capture.baseY.length; i++) capture.baseY[i] = prefab.matrices[start + i].m[13]
     }
 
     applyDeleteBounceOffset(offset: number): Mesh[] {
         const changedMeshes: Mesh[] = []
-        const blockBuffer = WorldRenderer.block1!.matrixBuffer
-        if (this.blockMatrixIndices.length > 0 && blockBuffer.length > 0) {
-            this.blockMatrixIndices.forEach((index, i) => {
-                blockBuffer[(index * 16) + 13] = this.blockMatrixBaseY[i] + offset
-            })
-            changedMeshes.push(WorldRenderer.block1!.mesh)
-        }
-        if (this.prefabMatrixIndices.length > 0 && this.prefab!.matrixBuffer.length > 0) {
-            this.prefabMatrixIndices.forEach((index, i) => {
-                this.prefab!.matrixBuffer[(index * 16) + 13] = this.prefabMatrixBaseY[i] + offset
-            })
-            changedMeshes.push(this.prefab!.mesh)
-        }
-        const translucentBuffer = WorldRenderer.translucentPlane!.matrixBuffer
-        if (this.translucentMatrixIndices.length > 0 && translucentBuffer.length > 0) {
-            this.translucentMatrixIndices.forEach((index, i) => {
-                translucentBuffer[(index * 16) + 13] = this.translucentMatrixBaseY[i] + offset
-            })
-            changedMeshes.push(WorldRenderer.translucentPlane!.mesh)
+        for (let slot = 0; slot < this.renderMatrixCaptureCount; slot++) {
+            const {prefab, start, baseY} = this.renderMatrixCaptures[slot]
+            const buffer = prefab.matrixBuffer
+            if (!buffer.length) continue
+            for (let i = 0; i < baseY.length; i++) buffer[(start + i) * 16 + 13] = baseY[i] + offset
+            changedMeshes.push(prefab.mesh)
         }
         this.onDeleteBounceOffset(offset)
         return changedMeshes
