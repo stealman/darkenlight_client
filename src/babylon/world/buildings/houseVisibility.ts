@@ -47,12 +47,10 @@ export function configureHouseReveal(material: PBRCustomMaterial, placement: str
     const parts = material.CustomParts
     if (roof) material.Vertex_MainEnd(`
         ${parts.Vertex_MainEnd ?? ''}
-        #ifndef SM_NORMALBIAS
-            float roofSlot = floor((${placement}) / 16.0) - 1.0;
-            if ((${roof}) && (houseView.x > 0.5 || any(lessThan(abs(vec2(roofSlot) - houseInteriors), vec2(0.5))))) {
-                gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
-            }
-        #endif
+        float roofSlot = floor((${placement}) / 16.0) - 1.0;
+        if ((${roof}) && (houseView.x > 0.5 || any(lessThan(abs(vec2(roofSlot) - houseInteriors), vec2(0.5))))) {
+            gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+        }
     `)
     material.Fragment_Definitions(`
         ${parts.Fragment_Definitions ?? ''}
@@ -70,26 +68,24 @@ export function configureHouseReveal(material: PBRCustomMaterial, placement: str
     `)
     material.Fragment_MainBegin(`
         ${parts.Fragment_MainBegin ?? ''}
-        #ifndef SM_NORMALBIAS
-            float revealPlacement = floor((${placement}) + 0.5);
-            if (revealPlacement >= 16.0 && (houseReveal.z > 0.0 || houseTargetReveal.z > 0.0)) {
-                float coverage = min(houseCoverage(houseReveal), houseCoverage(houseTargetReveal));
+        float revealPlacement = floor((${placement}) + 0.5);
+        if (revealPlacement >= 16.0 && (houseReveal.z > 0.0 || houseTargetReveal.z > 0.0)) {
+            float coverage = min(houseCoverage(houseReveal), houseCoverage(houseTargetReveal));
+            if (coverage < 1.0) {
+                float room = floor(revealPlacement / 16.0) - 1.0;
+                if (room == houseInteriors.x || room == houseInteriors.y) {
+                    float nearWalls = room == houseInteriors.x ? houseNearWalls.x : houseNearWalls.y;
+                    float walls = mod(revealPlacement, 16.0);
+                    vec4 partWalls = houseWallBits(walls);
+                    // Corners touching a far wall stay intact along with that wall.
+                    bool onNearWall = walls > 0.0 && dot(partWalls, 1.0 - houseWallBits(nearWalls)) < 0.5;
+                    coverage = onNearWall ? mix(0.35, 1.0, coverage) : 1.0;
+                }
                 if (coverage < 1.0) {
-                    float room = floor(revealPlacement / 16.0) - 1.0;
-                    if (room == houseInteriors.x || room == houseInteriors.y) {
-                        float nearWalls = room == houseInteriors.x ? houseNearWalls.x : houseNearWalls.y;
-                        float walls = mod(revealPlacement, 16.0);
-                        vec4 partWalls = houseWallBits(walls);
-                        // Corners touching a far wall stay intact along with that wall.
-                        bool onNearWall = walls > 0.0 && dot(partWalls, 1.0 - houseWallBits(nearWalls)) < 0.5;
-                        coverage = onNearWall ? mix(0.35, 1.0, coverage) : 1.0;
-                    }
-                    if (coverage < 1.0) {
-                        float dither = fract(52.9829189 * fract(dot(floor(gl_FragCoord.xy), vec2(0.06711056, 0.00583715))));
-                        if (coverage <= dither) discard;
-                    }
+                    float dither = fract(52.9829189 * fract(dot(floor(gl_FragCoord.xy), vec2(0.06711056, 0.00583715))));
+                    if (coverage <= dither) discard;
                 }
             }
-        #endif
+        }
     `)
 }

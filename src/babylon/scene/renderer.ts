@@ -63,6 +63,12 @@ function limitGameFrameRate(engine: Engine) {
     let renderFrame: FrameRequestCallback
 
     const onAnimationFrame = (timestamp: number) => {
+        if (!Settings.limitFps90) {
+            nextFrameAt = 0
+            renderFrame(timestamp)
+            return
+        }
+
         if (timestamp + 0.5 < nextFrameAt) {
             pendingFrame = window.requestAnimationFrame(onAnimationFrame)
             return

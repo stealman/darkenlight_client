@@ -2,7 +2,7 @@ import { Color3, Matrix, Quaternion, Vector2, Vector3 } from '@babylonjs/core'
 import { BaseStaticObject } from '@/babylon/world/statics/objects/baseStaticObject'
 import { MaterialEnum1 } from '@/babylon/materials'
 import { MasonryBatch } from '@/babylon/world/masonryBatch'
-import { OctagonalPrisms } from '@/babylon/world/staticPrismBatch'
+import { StaticPrisms } from '@/babylon/world/staticPrismBatch'
 import { addMasonryPedestal } from '@/babylon/world/statics/masonryPedestal'
 import { createStaticVariation, placeStaticPart } from '@/babylon/world/statics/staticVariation'
 import { MyPlayer } from '@/data/myPlayer'
@@ -60,7 +60,7 @@ export class LanternStand extends BaseStaticObject {
         metadata?: LanternStandMetadata,
     ) {
         super(type, position, 0, metalMaterial, MasonryBatch.prefab)
-        this.secondaryPrefab = OctagonalPrisms.prefab!
+        this.secondaryPrefab = StaticPrisms.prefab ?? undefined
         const facing = metadata?.facing === '-X' || metadata?.facing === '+X'
             || metadata?.facing === '-Z' || metadata?.facing === '+Z'
             ? metadata.facing
@@ -107,7 +107,7 @@ export class LanternStand extends BaseStaticObject {
     render() {
         const origin = this.renderPosition
         addMasonryPedestal(this, [BASE_SIZE, BASE_HEIGHT, BASE_SIZE])
-        for (const matrix of this.wood) OctagonalPrisms.addWeatheredWood(placeStaticPart(matrix, origin), MaterialEnum1.WOOD_3.uv)
+        for (const matrix of this.wood) StaticPrisms.addWeatheredWood(placeStaticPart(matrix, origin), MaterialEnum1.WOOD_3.uv)
         const x = origin.x + this.chainAnchor.x, z = origin.z + this.chainAnchor.z
         const chainTopY = origin.y + this.chainAnchor.y + 0.5
         this.renderPart(CHAIN_WIDTH, CHAIN_LENGTH, CHAIN_WIDTH, x, chainTopY - CHAIN_LENGTH / 2, z)
@@ -161,7 +161,7 @@ export class LanternStand extends BaseStaticObject {
 
     private renderPart(width: number, height: number, depth: number, x: number, y: number, z: number) {
         const matrix = Matrix.Scaling(width, height, depth).setTranslationFromFloats(x, y, z)
-        OctagonalPrisms.add(matrix, this.material)
+        StaticPrisms.add(matrix, this.material)
     }
 
     private registerFire() {

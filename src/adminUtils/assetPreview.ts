@@ -16,7 +16,7 @@ import { MapBlock, WorldDataManager } from '@/data/worldDataManager'
 import { StoneBatch } from '@/babylon/world/stoneBatch'
 import { taperedBlockBatches } from '@/babylon/world/taperedBlockBatch'
 import { masonryBatches } from '@/babylon/world/masonryBatch'
-import { staticShapeBatches } from '@/babylon/world/staticPrismBatch'
+import { StaticPrisms, staticShapeBatches } from '@/babylon/world/staticPrismBatch'
 import { StaticsManager } from '@/babylon/world/statics/staticsManager'
 import { StoneWall } from '@/babylon/world/statics/objects/stoneWall'
 import { StaticObjectsCodebook } from '@/babylon/world/statics/staticsCodebook'
@@ -146,9 +146,6 @@ export async function installAssetPreview(
     StoneBatch.initialize(scene, parent)
     const staticBatches = [...taperedBlockBatches, ...masonryBatches, ...staticShapeBatches].map(({batch}) => batch)
     for (const batch of staticBatches) batch.initialize(scene, parent, true)
-    for (const {batch, castsSunShadow} of staticShapeBatches) {
-        if (castsSunShadow) Lights.addShadowCaster(batch.prefab!.mesh, false)
-    }
     const staticBatchPrefabs = new Set(staticBatches.map(batch => batch.prefab!))
     // MyPlayer.worldId defaults to zero in the offline bootstrap.
     const { MyPlayer } = await import('@/data/myPlayer')
@@ -157,7 +154,7 @@ export async function installAssetPreview(
     origin.computeData()
     WorldDataManager.getBlockMap()[0][0] = origin
     StaticsManager.initialize(scene)
-    BuildingManager.initialize(scene, parent)
+    BuildingManager.initialize(scene, parent, true)
     const buffers = () => [WorldRenderer.block1!, WorldRenderer.translucentPlane!,
         StoneBatch.prefab!, ...StaticEquipPartsRenderer.prefabs.values(), ...SpecimenPrefabs.all]
     let shrubRenderer: TreeRenderer | undefined
@@ -282,6 +279,7 @@ export async function installAssetPreview(
                 WorldRenderer.staticTerrainContact = useContact ? staticContact : null
                 WorldRenderer.block1!.mesh.material = useContact ? contactMaterial : Materials.blockMat1!
                 StoneBatch.setSnowContactEnabled(Settings.isDetalLevelHigh())
+                StaticPrisms.refreshGeometry()
                 for (const {batch} of [...taperedBlockBatches, ...staticShapeBatches]) batch.setTerrainContactEnabled(useContact)
                 for (const {batch} of masonryBatches) batch.setTopWeatheringEnabled(Settings.isDetalLevelHigh())
                 biomes.prepareTerrain()
@@ -374,7 +372,6 @@ export async function installAssetPreview(
                         controls.insertBefore(humanHouse.controls, parameters.parentElement)
                     }
                     humanHouse.controls.hidden = false
-                    for (const {batch} of masonryBatches) batch.setTopWeatheringEnabled(Settings.isDetalLevelHigh())
                     const house = humanHouse.render(data, biomes.slots, roof.checked)
                     biomes.renderTerrain(house.footprints)
                     biomes.labelPlots(house.triangles.map(count => count.toLocaleString('cs-CZ') + ' △'))

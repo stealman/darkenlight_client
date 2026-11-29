@@ -7,7 +7,7 @@ import { WorldRenderer } from '@/babylon/world/worldRenderer'
 import { MaterialEnum1, MaterialEnumTrans } from '@/babylon/materials'
 import { MapBlock, WorldDataManager } from '@/data/worldDataManager'
 import { BuildingManager } from '@/babylon/world/buildings/buildingManager'
-import { DodecagonalPrisms, staticShapeBatches } from '@/babylon/world/staticPrismBatch'
+import { StaticPrisms, staticShapeBatches } from '@/babylon/world/staticPrismBatch'
 import { resolveCemeteryFenceCorners, type CemeteryFenceMetadata } from '@game/world/statics/cemeteryFence'
 import { ViewportManager } from '@/utils/viewport'
 import { Lights } from '@/babylon/scene/lights'
@@ -488,7 +488,7 @@ export const StaticsManager = {
             bufferChanged = barrel.onFrame(timeRate, time) || bufferChanged
             if (!barrel.isAnimating()) this.animatingBarrels.delete(barrel)
         }
-        if (bufferChanged) DodecagonalPrisms.prefab!.mesh.thinInstanceBufferUpdated('matrix')
+        if (bufferChanged) (StaticPrisms.prefab ?? WorldRenderer.block1!).mesh.thinInstanceBufferUpdated('matrix')
     },
 
     updateSelectionPreview(active: boolean, x: number, z: number, time: number, types?: Set<number>) {

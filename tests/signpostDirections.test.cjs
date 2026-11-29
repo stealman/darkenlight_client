@@ -21,7 +21,7 @@ test('all eight sign directions render, can be picked and produce the correct re
         '@babylonjs/core':{Vector2,Vector3,Matrix,Ray},
         './baseStaticObject':{BaseStaticObject},
         '../../worldRenderer':{WorldRenderer:world},
-        '../../staticPrismBatch':{OctagonalPrisms:{prefab:poles, addWeatheredWood:matrix=>poles.matrices.push(matrix)}},
+        '../../staticPrismBatch':{StaticPrisms:{prefab:poles, addWeatheredWood:matrix=>poles.matrices.push(matrix)}},
         '../staticVariation':variation.exports,
         '@/data/myPlayer':{MyPlayer:{worldId:1}},
         '@/babylon/materials':{MaterialEnum1:{WOOD_3:{uv:new Vector2()},WOOD_PLANKS:{uv:new Vector2()}}},

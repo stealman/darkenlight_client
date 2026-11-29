@@ -42,8 +42,13 @@ function createPrismGeometry(sides: 8 | 12) {
     return data
 }
 
-export const octagonalPrismGeometry = createPrismGeometry(8)
-const dodecagonalPrismGeometry = createPrismGeometry(12)
+const octagonalGeometry = createPrismGeometry(8)
+const dodecagonalGeometry = createPrismGeometry(12)
+
+function getPrismGeometry() {
+    if (Settings.isDetalLevelLow()) return undefined
+    return Settings.isDetalLevelHigh() ? dodecagonalGeometry : octagonalGeometry
+}
 
 function createPyramidGeometry() {
     const base = [[-0.5, -0.5, -0.5], [0.5, -0.5, -0.5], [0.5, -0.5, 0.5], [-0.5, -0.5, 0.5]]
@@ -64,23 +69,32 @@ function createPyramidGeometry() {
     return data
 }
 
-function createPrismBatch(name: string, geometry: VertexData, woodWeathering?: 'patina' | 'blockDamage') {
+function createShapeBatch(name: string, getGeometry: () => VertexData | undefined, woodWeathering = false) {
     return {
         prefab: null as Prefab | null,
         contact: null as StaticTerrainContact | null,
+        geometry: undefined as VertexData | undefined,
         variant: null as {material: ReturnType<typeof Materials.createBlockMat1>, contact: StaticTerrainContact} | null,
 
         initialize(scene: Scene, parent: TransformNode, useContact: boolean) {
             const mesh = new Mesh(name, scene)
-            geometry.applyToMesh(mesh)
             mesh.parent = parent
             mesh.position.y = -0.5
             mesh.receiveShadows = true
             mesh.alwaysSelectAsActiveMesh = true
             mesh.setEnabled(false)
             this.prefab = new Prefab(mesh)
+            this.geometry = undefined
+            this.refreshGeometry()
             this.variant = null
             this.setTerrainContactEnabled(useContact)
+        },
+
+        refreshGeometry() {
+            const geometry = getGeometry()
+            if (geometry === this.geometry) return
+            this.geometry = geometry
+            geometry?.applyToMesh(this.prefab!.mesh)
         },
 
         setTerrainContactEnabled(enabled: boolean) {
@@ -89,7 +103,7 @@ function createPrismBatch(name: string, geometry: VertexData, woodWeathering?: '
                 const material = Materials.createBlockMat1(mesh.getScene())
                 material.maxSimultaneousLights = Materials.blockMat1!.maxSimultaneousLights
                 const contact = new StaticTerrainContact(material)
-                if (woodWeathering) configureStaticBlockDamage(material, woodWeathering === 'blockDamage')
+                if (woodWeathering) configureStaticBlockDamage(material, false)
                 this.variant = {material, contact}
             }
             mesh.material = enabled ? this.variant!.material : Materials.blockMat1!
@@ -115,23 +129,35 @@ function createPrismBatch(name: string, geometry: VertexData, woodWeathering?: '
     }
 }
 
-export const OctagonalPrisms = {
-    ...createPrismBatch('staticPrisms8', octagonalPrismGeometry, 'patina'),
+const prismBatch = createShapeBatch('staticPrisms', getPrismGeometry, true)
+
+export const StaticPrisms = {
+    get geometry() { return prismBatch.geometry },
+    get prefab() { return this.geometry ? prismBatch.prefab : null },
+    get contact() { return this.geometry ? prismBatch.contact : null },
+
+    refreshGeometry() {
+        prismBatch.refreshGeometry()
+    },
+
+    add(matrix: Matrix, uv: Vector2) {
+        const prefab = this.prefab ?? WorldRenderer.block1!
+        prefab.matrices.push(matrix)
+        prefab.uvData.push(uv)
+    },
 
     addWeatheredWood(matrix: Matrix, uv: Vector2) {
         WorldRenderer.addTerrainContactBlock(matrix, uv, false, undefined, undefined, undefined, this)
-        if (Settings.isDetalLevelHigh()) {
-            this.contact?.addWoodWeathering(this.prefab!.matrices.length - 1, 'patina', false, WOOD_POST_TOP_MOISTURE)
+        if (Settings.isDetalLevelHigh() && this.contact) {
+            this.contact.addWoodWeathering(this.prefab!.matrices.length - 1, 'patina', false, WOOD_POST_TOP_MOISTURE)
         }
     },
 }
-export const OctagonalPrismsWithoutSun = createPrismBatch('staticPrisms8WithoutSun', octagonalPrismGeometry, 'blockDamage')
-export const DodecagonalPrisms = createPrismBatch('staticPrisms12', dodecagonalPrismGeometry)
-export const PyramidalBlocks = createPrismBatch('staticPyramids', createPyramidGeometry())
+
+const pyramidGeometry = createPyramidGeometry()
+export const PyramidalBlocks = createShapeBatch('staticPyramids', () => pyramidGeometry)
 
 export const staticShapeBatches = [
-    {batch: OctagonalPrisms, castsSunShadow: true},
-    {batch: OctagonalPrismsWithoutSun, castsSunShadow: false},
-    {batch: DodecagonalPrisms, castsSunShadow: true},
+    {batch: prismBatch, castsSunShadow: true},
     {batch: PyramidalBlocks, castsSunShadow: true},
 ]

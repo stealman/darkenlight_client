@@ -3,13 +3,15 @@ import type { Scene, TransformNode } from '@babylonjs/core'
 import { Builder } from '@/babylon/builder'
 import { MaterialEnumTrans, Materials, TerrainEnum1 } from '@/babylon/materials'
 import type { MapBlock } from '@/data/worldDataManager'
-import { MasonryWithoutSun } from '../masonryBatch'
+import { Settings } from '@/settings/settings'
+import { createHouseMasonryBatch } from '../masonryBatch'
 import { updateWorldInstanceBuffers, uploadWorldInstanceMatrixRange } from '../worldInstanceBuffers'
 import { Prefab } from '../worldRenderer'
 import { createHouseMaterial, HOUSE_SURFACE } from './houseMaterial'
 import { configureHouseReveal, houseWallMask, packHousePlacement } from './houseVisibility'
 import { HOUSE_DOOR_OPEN_ANGLE } from './humanHouseLayout'
 import type { createHumanHouse } from './humanHouseLayout'
+import { HumanHouseShadows } from './humanHouseShadows'
 
 export type HumanHouseLayout = ReturnType<typeof createHumanHouse>
 
@@ -22,6 +24,7 @@ export interface HumanHouseInstance {
     readonly doorStart: number
     readonly glassStart: number
     readonly stoneStart: number
+    readonly shadow?: ReturnType<HumanHouseShadows['add']>
 }
 
 export function houseSnowAmount(tile?: MapBlock) {
@@ -31,12 +34,14 @@ export function houseSnowAmount(tile?: MapBlock) {
 export class HumanHouseBatch {
     readonly timber: Prefab
     readonly glass: Prefab
+    readonly stone = createHouseMasonryBatch()
+    private shadows?: HumanHouseShadows
     private surface = new Float32Array(0)
     private readonly doorTransform = Matrix.Identity()
     private nextSlot = 0
     private revision = 0
 
-    constructor(scene: Scene, parent: TransformNode) {
+    constructor(scene: Scene, private readonly parent: TransformNode, preview = false) {
         const timber = Builder.createWrappedBlock(scene, parent)
         timber.name = 'humanHouseTimberAndTiles'
         timber.receiveShadows = true
@@ -62,6 +67,7 @@ export class HumanHouseBatch {
         glass.setEnabled(false)
         this.timber = new Prefab(timber)
         this.glass = new Prefab(glass)
+        this.stone.initialize(scene, parent, preview || !Settings.isDetalLevelLow())
     }
 
     clear() {
@@ -69,6 +75,8 @@ export class HumanHouseBatch {
         this.nextSlot = 0
         this.timber.clearMatrices()
         this.glass.clearMatrices()
+        this.stone.clear()
+        this.shadows?.clear()
     }
 
     getSlot(instance?: HumanHouseInstance) {
@@ -77,10 +85,12 @@ export class HumanHouseBatch {
 
     add(layout: HumanHouseLayout, center: Vector3, snow: number, doorProgress: number): HumanHouseInstance {
         const {timber, glass} = this
-        const masonry = MasonryWithoutSun.prefab!
+        const masonry = this.stone.prefab!
+        if (!this.shadows && Settings.isShadowsEnabled()) this.shadows = new HumanHouseShadows(timber.mesh.getScene(), this.parent)
         const instance = {slot: this.nextSlot++, revision: this.revision, origin: center.clone(), layout,
             timberStart: timber.matrices.length, doorStart: timber.matrices.length + layout.shell.length,
-            glassStart: glass.matrices.length, stoneStart: masonry.matrices.length}
+            glassStart: glass.matrices.length, stoneStart: masonry.matrices.length,
+            shadow: this.shadows?.add(layout, center, doorProgress)}
         const translate = Matrix.Translation(center.x, center.y + 0.5, center.z)
         const place = Matrix.Translation(center.x, center.y, center.z)
         const parts = layout.shell.length + layout.doorParts.length
@@ -109,7 +119,7 @@ export class HumanHouseBatch {
             glass.uvData.push(new Vector2(uv.x + placement(wallAt(window.m[12], window.m[14])) * 16, uv.y))
         }
         for (const part of layout.masonry) {
-            const index = MasonryWithoutSun.add(part.matrix.multiply(translate), center, part.seed, layout.stone.beige,
+            const index = this.stone.add(part.matrix.multiply(translate), center, part.seed, layout.stone.beige,
                 layout.stone.roughness, part.exposed && !part.roof)
             // Whole rows of eight cells carry placement and the chimney flag.
             const walls = wallAt(part.matrix.m[12], part.matrix.m[14])
@@ -129,6 +139,8 @@ export class HumanHouseBatch {
             batch.matrixBuffer = updateWorldInstanceBuffers(batch.mesh, batch.matrices, batch.uvData, false)
             batch.mesh.setEnabled(batch.matrices.length > 0)
         }
+        this.stone.flush()
+        this.shadows?.flush()
     }
 
     private updateDoorTransform({origin, layout}: HumanHouseInstance, progress: number) {
@@ -145,6 +157,7 @@ export class HumanHouseBatch {
             part.matrix.multiplyToRef(this.doorTransform, this.timber.matrices[doorStart + offset])
         }
         this.uploadTransforms(this.timber, doorStart, layout.doorParts.length)
+        if (instance.shadow) this.shadows?.animateDoor(instance.shadow.doorIndex, layout, instance.origin, progress)
     }
 
     moveUp(instance: HumanHouseInstance, y: number) {
@@ -154,7 +167,8 @@ export class HumanHouseBatch {
         const {layout, timberStart, glassStart, stoneStart} = instance
         this.raise(this.timber, timberStart, layout.shell.length + layout.doorParts.length, delta)
         this.raise(this.glass, glassStart, layout.windows.length, delta)
-        this.raise(MasonryWithoutSun.prefab!, stoneStart, layout.masonry.length, delta)
+        this.raise(this.stone.prefab!, stoneStart, layout.masonry.length, delta)
+        if (instance.shadow) this.shadows?.raise(instance.shadow, delta)
     }
 
     private raise(batch: Prefab, start: number, count: number, delta: number) {

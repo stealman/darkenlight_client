@@ -1,4 +1,4 @@
-﻿const assert = require('node:assert/strict')
+const assert = require('node:assert/strict')
 const {test} = require('node:test')
 const {readFileSync} = require('node:fs')
 const {join, posix} = require('node:path')
@@ -38,7 +38,7 @@ test('banner UV variants and sign faces share one batch; portals share their ble
         getSizeZ() { return 2 }
     }
     const cache = new Map()
-    const octagonalPoles = {matrices: []}
+    const prismPoles = {matrices: []}
     const entranceRockUv = new core.Vector2(6.5, 4.5)
     const snowUv = new core.Vector2(4.5, 4.5)
     let entranceTerrain = [[{type: 3}]]
@@ -71,7 +71,7 @@ test('banner UV variants and sign faces share one batch; portals share their ble
             if (resolved.endsWith('baseStaticObject')) return {BaseStaticObject}
             if (resolved.endsWith('taperedBlockBatch')) return {TaperedBlockBatch: {add: (matrix, uv) => world.addTerrainContactBlock(matrix, uv)}}
             if (resolved.endsWith('staticPrismBatch')) return {
-                OctagonalPrisms: {prefab: octagonalPoles, addWeatheredWood: matrix => octagonalPoles.matrices.push(matrix)},
+                StaticPrisms: {prefab: prismPoles, addWeatheredWood: matrix => prismPoles.matrices.push(matrix)},
             }
             if (/staticSurfacePlanes|staticBlockDamage|staticTerrainContact|staticWoodShape|staticVariation|palisadeWoodJoin|terrainRoofShape|objects\/(specimens|woodenSignpost|walls)/.test(resolved)) return load(resolved)
             return {}
@@ -93,7 +93,7 @@ test('banner UV variants and sign faces share one batch; portals share their ble
         const signs = new WoodenSignpost(404, core.Vector3.Zero(), {signCount: 4})
         const firstBoard = world.block1.matrices.length
         signs.render()
-        assert.equal(octagonalPoles.matrices.length, 1)
+        assert.equal(prismPoles.matrices.length, 1)
         assert.equal(new Set(banners.map(banner => banner.prefab)).size, 1)
         assert.equal(signs.prefab, banners[0].prefab)
         assert.deepEqual(banners[0].prefab.uvData.slice(0, 10).map(uv => uv.asArray()), Array.from({length: 10}, (_, i) => [i, 3]))

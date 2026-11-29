@@ -300,11 +300,11 @@ function createMaterial(scene: Scene, weathering: boolean, topWeathering: boolea
         #endif
     `)
     if (houseInstances) configureHouseReveal(material, 'floor(vMasonryHouse * 0.5 + 0.25)', 'mod(vMasonryHouse, 2.0) > 0.5')
-    material.shadowDepthWrapper = new ShadowDepthWrapper(material, scene, {standalone: true})
+    if (!houseInstances) material.shadowDepthWrapper = new ShadowDepthWrapper(material, scene, {standalone: true})
     return {material, contact}
 }
 
-function createMasonryBatch(shape: MasonryShape, castsSunShadow = true) {
+function createMasonryBatch(shape: MasonryShape, castsSunShadow = true, houseInstances = false) {
     return {
         prefab: null as Prefab | null,
         contact: null as StaticTerrainContact | null,
@@ -317,7 +317,7 @@ function createMasonryBatch(shape: MasonryShape, castsSunShadow = true) {
         initialize(scene: Scene, parent: TransformNode, weathering: boolean) {
             const name = shape === 'arch' ? 'archedMasonryBlocks'
                 : shape === 'pyramid' ? 'pyramidalMasonryBlocks' : 'masonryBlocks'
-            const mesh = new Mesh(castsSunShadow ? name : name + 'WithoutSun', scene)
+            const mesh = new Mesh(houseInstances ? 'humanHouseMasonry' : castsSunShadow ? name : name + 'WithoutSun', scene)
             createGeometry(mesh, shape)
             mesh.parent = parent
             // Weathered static blocks use the same half-unit vertical mesh offset.
@@ -341,7 +341,7 @@ function createMasonryBatch(shape: MasonryShape, castsSunShadow = true) {
             this.topWeathering = enabled && this.weathering
             const index = Number(this.topWeathering)
             const variant = this.variants[index] ??= createMaterial(mesh.getScene(), this.weathering, this.topWeathering,
-                this.contact, shape === 'block' && !castsSunShadow)
+                this.contact, houseInstances)
             mesh.material = variant.material
             this.contact = variant.contact
         },
@@ -422,6 +422,10 @@ export const ArchedMasonryBatch = createMasonryBatch('arch')
 export const PyramidalMasonryBatch = createMasonryBatch('pyramid')
 export const MasonryWithoutSun = createMasonryBatch('block', false)
 export const ArchedMasonryWithoutSun = createMasonryBatch('arch', false)
+
+export function createHouseMasonryBatch() {
+    return createMasonryBatch('block', false, true)
+}
 
 export const masonryBatches = [
     {batch: MasonryBatch, castsSunShadow: true},

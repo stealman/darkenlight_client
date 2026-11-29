@@ -1,4 +1,4 @@
-﻿const assert = require('node:assert/strict')
+const assert = require('node:assert/strict')
 const {test} = require('node:test')
 const fs = require('node:fs'), ts = require('typescript'), path = require('node:path')
 function load(file, dependencies) {
@@ -24,7 +24,7 @@ test('clicking a signpost opens its reading view without selecting a target or s
     const dependencies = {
         '@babylonjs/core': core,
         '../staticVariation': load('babylon/world/statics/staticVariation.ts', {}),
-        '../../staticPrismBatch': {OctagonalPrisms: {prefab: {}}},
+        '../../staticPrismBatch': {StaticPrisms: {prefab: {}}},
         '@/babylon/audio/audioManager': {AudioManager: audio},
         'vue': {ref: value => ({value})},
         './baseStaticObject': {BaseStaticObject},

@@ -58,6 +58,7 @@ export const Settings = {
 
     brightness: BRIGHTNESS_DEFAULT,
     cameraDistance: 100 as number,
+    limitFps90: true,
     volume: 0.5,
     ambientVolume: 1,
     targetMarkerOpacity: 1,
@@ -112,6 +113,7 @@ export const Settings = {
         this.brightness = clampBrightness(parseFloat(storedSettings.brightness))
         const storedCameraDistance = parseFloat(storedSettings.cameraDistance)
         this.cameraDistance = Number.isFinite(storedCameraDistance) ? Math.min(100, Math.max(80, storedCameraDistance)) : 100
+        this.limitFps90 = storedSettings.limitFps90 !== false
         this.targetMarkerOpacity = Number.isFinite(parseFloat(storedSettings.targetMarkerOpacity)) ? parseFloat(storedSettings.targetMarkerOpacity) : 1
         this.glowLayerOverride = typeof storedSettings.glowLayerOverride === 'boolean' ? storedSettings.glowLayerOverride : null
         this.hudSize = parseFloat(storedSettings.hudSize)
@@ -171,6 +173,7 @@ export const Settings = {
 
             brightness: BRIGHTNESS_DEFAULT,
             cameraDistance: 100,
+            limitFps90: true,
             volume: 0.5,
             ambientVolume: 1,
             glowLayerOverride: null as boolean | null,

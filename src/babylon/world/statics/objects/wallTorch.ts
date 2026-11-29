@@ -3,7 +3,7 @@ import { Lights } from '@/babylon/scene/lights'
 import { getStaticLightIntensityLevelFactor, getStaticLightLevel, getStaticLightRangeLevelFactor, type StaticLightMetadata, OUTDOOR_STATIC_LIGHT_RANGE_FACTOR, STATIC_FIRE_SMOKE_PARTICLE_FACTORS, STATIC_SHADOW_MAP_SIZE } from '@/babylon/scene/lighting/lightConfig'
 import { Settings } from '@/settings/settings'
 import { Renderer } from '@/babylon/scene/renderer'
-import { OctagonalPrisms } from '@/babylon/world/staticPrismBatch'
+import { StaticPrisms } from '@/babylon/world/staticPrismBatch'
 import { WorldRenderer } from '@/babylon/world/worldRenderer'
 import { BaseStaticObject } from '@/babylon/world/statics/objects/baseStaticObject'
 import { StaticFireParticleManager } from '@/babylon/world/statics/staticFireParticleManager'
@@ -32,7 +32,7 @@ export class WallTorch extends BaseStaticObject {
     private particleEmitter: TransformNode | null = null
 
     constructor(type: number, position: Vector3, material: Vector2, metadata?: WallTorchMetadata) {
-        super(type, position, 0, material, OctagonalPrisms.prefab)
+        super(type, position, 0, material, StaticPrisms.prefab)
         this.facing = metadata?.facing === '-X' || metadata?.facing === '+X' || metadata?.facing === '-Z' || metadata?.facing === '+Z'
             ? metadata.facing
             : '-Z'
@@ -247,7 +247,7 @@ export class WallTorch extends BaseStaticObject {
         )
         const matrix = Matrix.Scaling(width, TORCH_BODY_HEIGHT, depth).multiply(Matrix.Translation(position.x, position.y, position.z))
 
-        OctagonalPrisms.add(matrix, this.material)
+        StaticPrisms.add(matrix, this.material)
         this.updateParticleEmitterPosition()
         this.registerLight()
     }

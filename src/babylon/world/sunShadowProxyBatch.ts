@@ -1,6 +1,7 @@
 import { Mesh, MeshBuilder, VertexData } from '@babylonjs/core'
 import type { Matrix, Scene, TransformNode } from '@babylonjs/core'
 import { Lights } from '@/babylon/scene/lights'
+import { uploadWorldInstanceMatrixRange } from './worldInstanceBuffers'
 
 export class SunShadowProxyBatch {
     private matrices = new Float32Array(0)
@@ -8,16 +9,17 @@ export class SunShadowProxyBatch {
     private uploadedCount = 0
     private bufferChanged = false
 
-    constructor(private readonly mesh: Mesh, parent?: TransformNode) {
+    constructor(private readonly mesh: Mesh, parent?: TransformNode, allLights = false) {
         if (parent) mesh.parent = parent
         mesh.layerMask = 0
         mesh.isPickable = false
         mesh.doNotSyncBoundingInfo = true
         mesh.setEnabled(false)
-        Lights.addShadowCaster(mesh, false)
+        Lights.addShadowCaster(mesh, allLights, allLights)
     }
 
     get scene() { return this.mesh.getScene() }
+    get length() { return this.count }
 
     clear() {
         this.count = 0
@@ -33,6 +35,20 @@ export class SunShadowProxyBatch {
         }
         matrix.copyToArray(this.matrices, offset)
         this.count++
+    }
+
+    set(index: number, matrix: Matrix) {
+        matrix.copyToArray(this.matrices, index * 16)
+        if (!this.bufferChanged && index < this.uploadedCount) {
+            uploadWorldInstanceMatrixRange(this.mesh, this.matrices, index, index + 1)
+        }
+    }
+
+    raise(start: number, count: number, height: number) {
+        for (let i = start; i < start + count; i++) this.matrices[i * 16 + 13] += height
+        if (!this.bufferChanged && start + count <= this.uploadedCount) {
+            uploadWorldInstanceMatrixRange(this.mesh, this.matrices, start, start + count)
+        }
     }
 
     flush() {
@@ -79,8 +95,8 @@ export const StaticSunShadowBoxes = {
     },
 }
 
-export function createSunShadowGable(scene: Scene, parent: TransformNode) {
-    const mesh = new Mesh('buildingGableSunShadows', scene)
+export function createSunShadowGable(scene: Scene, parent: TransformNode, allLights = false) {
+    const mesh = new Mesh(allLights ? 'humanHouseShadowRoofs' : 'buildingGableSunShadows', scene)
     const positions = [-.5, 0, -.5, -.5, 0, .5, -.5, 1, 0, .5, 0, -.5, .5, 0, .5, .5, 1, 0]
     const indices = [0, 2, 1, 3, 4, 5, 0, 1, 4, 0, 4, 3, 0, 3, 5, 0, 5, 2, 1, 2, 5, 1, 5, 4]
     const normals: number[] = []
@@ -90,5 +106,5 @@ export function createSunShadowGable(scene: Scene, parent: TransformNode) {
     geometry.indices = indices
     geometry.normals = normals
     geometry.applyToMesh(mesh)
-    return new SunShadowProxyBatch(mesh, parent)
+    return new SunShadowProxyBatch(mesh, parent, allLights)
 }

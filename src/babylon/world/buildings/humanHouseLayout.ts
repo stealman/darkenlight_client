@@ -256,5 +256,5 @@ export function createHumanHouse(options: HumanHouseOptions) {
     const roofSnow: 'auto' | number = typeof options.roofSnow === 'number' && Number.isFinite(options.roofSnow)
         ? Math.min(1, Math.max(0, options.roofSnow)) : 'auto'
     return {shell, doorParts, doorHinge, masonry, windows, width, depth, halfExtentX, halfExtentZ,
-        stone, yaw, eaveY, ridgeY, roofLength, chimney, roofSnow} as const
+        stone, yaw, eaveY, ridgeY, roofLength, chimney, roofSnow, door, win, leafWidth} as const
 }

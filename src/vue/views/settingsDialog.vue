@@ -173,6 +173,8 @@
                                 <td class="item-label"><label for="tree-shadows-enabled">{{ t('settings.treeShadows') }}</label></td>
                                 <td><Checkbox input-id="tree-shadows-enabled" v-model="storedSettings.treeShadowsEnabled" binary
                                     :disabled="!storedSettings.treesEnabled" @change="treeRenderingChanged" /></td>
+                                <td class="item-label"><label for="limit-fps-90">{{ t('settings.limitFps90') }}</label></td>
+                                <td><Checkbox input-id="limit-fps-90" v-model="storedSettings.limitFps90" binary @change="storeSettings" /></td>
                             </tr>
                             <tr v-for="row in treeShaderRows" :key="row[0]">
                                 <template v-for="key in row" :key="key">

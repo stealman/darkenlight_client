@@ -1,4 +1,4 @@
-import { ShadowDepthWrapper, Texture } from '@babylonjs/core'
+import { Texture } from '@babylonjs/core'
 import type { Scene } from '@babylonjs/core'
 import { PBRCustomMaterial } from '@babylonjs/materials'
 import { Materials } from '@/babylon/materials'
@@ -116,6 +116,5 @@ export function createHouseMaterial(scene: Scene) {
             }
         }
     `)
-    material.shadowDepthWrapper = new ShadowDepthWrapper(material, scene, {standalone: true})
     return material
 }

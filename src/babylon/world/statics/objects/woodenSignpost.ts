@@ -2,7 +2,7 @@ import { Matrix, Ray, Vector2, Vector3 } from '@babylonjs/core'
 import { BaseStaticObject } from './baseStaticObject'
 import { WorldRenderer } from '../../worldRenderer'
 import { MaterialEnum1 } from '@/babylon/materials'
-import { OctagonalPrisms } from '../../staticPrismBatch'
+import { StaticPrisms } from '../../staticPrismBatch'
 import { createStaticVariation, placeStaticPart } from '../staticVariation'
 import { MyPlayer } from '@/data/myPlayer'
 
@@ -76,7 +76,7 @@ export class WoodenSignpost extends BaseStaticObject {
 
     constructor(type: number, position: Vector3, metadata?: SignpostMetadata) {
         super(type, position, 0, MaterialEnum1.WOOD_3.uv, StaticSurfacePlanes.getPrefab())
-        this.secondaryPrefab = OctagonalPrisms.prefab!
+        this.secondaryPrefab = StaticPrisms.prefab ?? undefined
         // Tile-based selection survives viewport rebuilds and reloads, without saved metadata.
         let seed = Math.imul(Math.floor(position.x), 73856093) ^ Math.imul(Math.floor(position.z), 19349663)
         seed = Math.imul(seed ^ (seed >>> 16), 2246822507)
@@ -114,7 +114,7 @@ export class WoodenSignpost extends BaseStaticObject {
             batch.matrices.push(placeStaticPart(matrix.multiply(frame), blockOrigin))
             batch.uvData.push(MaterialEnum1.WOOD_PLANKS.uv)
         }
-        OctagonalPrisms.addWeatheredWood(placeStaticPart(this.pole, p), this.material)
+        StaticPrisms.addWeatheredWood(placeStaticPart(this.pole, p), this.material)
         for (const [i, {frame}] of this.signFrames.entries()) {
             addBoardPart(Matrix.Scaling(0.85, 0.22, 0.07), frame)
             for (const side of [-1, 1]) {

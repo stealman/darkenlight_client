@@ -1,12 +1,11 @@
 import { Matrix, Vector2, Vector3 } from '@babylonjs/core'
 import type { Camera, Scene, TransformNode } from '@babylonjs/core'
-import { Lights } from '@/babylon/scene/lights'
 import { WorldDataManager } from '@/data/worldDataManager'
+import { Settings } from '@/settings/settings'
 import { HumanHouseBatch, houseSnowAmount } from '@/babylon/world/buildings/humanHouseBatch'
 import { getHouseVisibility, houseWallMask } from '@/babylon/world/buildings/houseVisibility'
 import { createHumanHouse, HUMAN_HOUSE_FLOOR_Y } from '@/babylon/world/buildings/humanHouseLayout'
 import type { HumanHouseOptions } from '@/babylon/world/buildings/humanHouseLayout'
-import { MasonryWithoutSun } from '@/babylon/world/masonryBatch'
 import { projectScreenReveal } from '@/babylon/world/screenReveal'
 import { visitBuildingFloorStones } from '@/babylon/world/stonePathLayout'
 import { appendPavingAttributes, createStonePathRenderer, pavingStoneMatrix, PAVING_INSTANCE_ATTRIBUTE } from '@/babylon/world/stonePathRenderer'
@@ -36,8 +35,7 @@ export function createHumanHousePreview(scene: Scene, parent: TransformNode, ref
     let showRoof = true
     const center = Vector3.Zero(), projected = Vector3.Zero()
 
-    const batch = new HumanHouseBatch(scene, parent)
-    Lights.addShadowCaster(batch.timber.mesh, false)
+    const batch = new HumanHouseBatch(scene, parent, true)
     const floor = new Prefab(createStonePathRenderer(scene, parent, true).mesh)
     floor.mesh.alwaysSelectAsActiveMesh = true
     floor.mesh.setEnabled(false)
@@ -87,6 +85,7 @@ export function createHumanHousePreview(scene: Scene, parent: TransformNode, ref
             floor.mesh.setEnabled(false)
         },
         render(options: HousePreviewOptions, plots: readonly HouseSlot[], roof: boolean) {
+            batch.stone.setTopWeatheringEnabled(Settings.isDetalLevelHigh())
             const variants = Array.isArray(options.variants) ? options.variants : []
             const baseSeed = typeof options.seed === 'number' ? options.seed : 1
             const common = createHumanHouse(options)
@@ -131,10 +130,9 @@ export function createHumanHousePreview(scene: Scene, parent: TransformNode, ref
                 triangles.push(((layout.shell.length + layout.doorParts.length) * batch.timber.mesh.getTotalIndices()
                     + layout.windows.length * batch.glass.mesh.getTotalIndices()
                     + (floor.matrices.length - floorStart) * floor.mesh.getTotalIndices()
-                    + layout.masonry.length * MasonryWithoutSun.prefab!.mesh.getTotalIndices()) / 3)
+                    + layout.masonry.length * batch.stone.prefab!.mesh.getTotalIndices()) / 3)
             }
             batch.flush()
-            MasonryWithoutSun.flush()
             floor.mesh.thinInstanceSetBuffer(PAVING_INSTANCE_ATTRIBUTE, new Float32Array(paving), 4, false)
             floor.setThinInstanceBuffers()
             floor.mesh.setEnabled(floor.matrices.length > 0)
