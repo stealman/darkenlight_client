@@ -1,0 +1,173 @@
+import { Matrix, MeshBuilder, Vector2, Vector3 } from '@babylonjs/core'
+import type { Scene, TransformNode } from '@babylonjs/core'
+import { Builder } from '@/babylon/builder'
+import { MaterialEnumTrans, Materials, TerrainEnum1 } from '@/babylon/materials'
+import type { MapBlock } from '@/data/worldDataManager'
+import { MasonryWithoutSun } from '../masonryBatch'
+import { updateWorldInstanceBuffers, uploadWorldInstanceMatrixRange } from '../worldInstanceBuffers'
+import { Prefab } from '../worldRenderer'
+import { createHouseMaterial, HOUSE_SURFACE } from './houseMaterial'
+import { configureHouseReveal, houseWallMask, packHousePlacement } from './houseVisibility'
+import { HOUSE_DOOR_OPEN_ANGLE } from './humanHouseLayout'
+import type { createHumanHouse } from './humanHouseLayout'
+
+export type HumanHouseLayout = ReturnType<typeof createHumanHouse>
+
+export interface HumanHouseInstance {
+    readonly slot: number
+    readonly revision: number
+    readonly origin: Vector3
+    readonly layout: HumanHouseLayout
+    readonly timberStart: number
+    readonly doorStart: number
+    readonly glassStart: number
+    readonly stoneStart: number
+}
+
+export function houseSnowAmount(tile?: MapBlock) {
+    return tile?.snowed ? 0.86 : tile?.type === TerrainEnum1.TERRAIN_GRASS_WINTER.index ? 0.57 : 0
+}
+
+export class HumanHouseBatch {
+    readonly timber: Prefab
+    readonly glass: Prefab
+    private surface = new Float32Array(0)
+    private readonly doorTransform = Matrix.Identity()
+    private nextSlot = 0
+    private revision = 0
+
+    constructor(scene: Scene, parent: TransformNode) {
+        const timber = Builder.createWrappedBlock(scene, parent)
+        timber.name = 'humanHouseTimberAndTiles'
+        timber.receiveShadows = true
+        timber.isPickable = false
+        timber.material = createHouseMaterial(scene)
+        const glass = MeshBuilder.CreatePlane('humanHouseGlass', {size: 1}, scene)
+        glass.parent = parent
+        glass.alwaysSelectAsActiveMesh = true
+        glass.isPickable = false
+        const material = Materials.createBlockMatTrans(scene)
+        const {CustomParts: parts} = material
+        const placement = 'vHouseGlassPlacement'
+        material.Vertex_Definitions(`${parts.Vertex_Definitions}\n varying float ${placement};`)
+        material.Fragment_Definitions(`varying float ${placement};`)
+        material.Vertex_Before_PositionUpdated(`
+            ${parts.Vertex_Before_PositionUpdated}
+            ${placement} = floor(uvc.x / 16.0);
+            uvUpdated.x -= ${placement} * 16.0;
+        `)
+        configureHouseReveal(material, placement)
+        glass.material = material
+        timber.setEnabled(false)
+        glass.setEnabled(false)
+        this.timber = new Prefab(timber)
+        this.glass = new Prefab(glass)
+    }
+
+    clear() {
+        this.revision++
+        this.nextSlot = 0
+        this.timber.clearMatrices()
+        this.glass.clearMatrices()
+    }
+
+    getSlot(instance?: HumanHouseInstance) {
+        return instance?.revision === this.revision ? instance.slot : -2
+    }
+
+    add(layout: HumanHouseLayout, center: Vector3, snow: number, doorProgress: number): HumanHouseInstance {
+        const {timber, glass} = this
+        const masonry = MasonryWithoutSun.prefab!
+        const instance = {slot: this.nextSlot++, revision: this.revision, origin: center.clone(), layout,
+            timberStart: timber.matrices.length, doorStart: timber.matrices.length + layout.shell.length,
+            glassStart: glass.matrices.length, stoneStart: masonry.matrices.length}
+        const translate = Matrix.Translation(center.x, center.y + 0.5, center.z)
+        const place = Matrix.Translation(center.x, center.y, center.z)
+        const parts = layout.shell.length + layout.doorParts.length
+        const needed = (instance.timberStart + parts) * 4
+        if (needed > this.surface.length) {
+            const larger = new Float32Array(Math.max(needed, this.surface.length * 2))
+            larger.set(this.surface)
+            this.surface = larger
+        }
+        this.updateDoorTransform(instance, doorProgress)
+        const wallAt = (x: number, z: number) => houseWallMask(x, z, layout.halfExtentX - 0.16, layout.halfExtentZ - 0.16)
+        const doorWall = wallAt(layout.doorHinge.x, layout.doorHinge.z)
+        const placement = (walls: number) => packHousePlacement(instance.slot, walls)
+        const height = Math.round(center.y * 256) * 16
+        const append = (part: HumanHouseLayout['shell'][number], transform: Matrix, walls: number) => {
+            const offset = timber.matrices.length * 4
+            this.surface.set([part.kind, part.seed, part.detail, snow], offset)
+            timber.matrices.push(part.matrix.multiply(transform))
+            timber.uvData.push(new Vector2(part.uv.x + placement(walls) * 16, part.uv.y + height))
+        }
+        for (const part of layout.shell) append(part, translate, wallAt(part.matrix.m[12], part.matrix.m[14]))
+        for (const part of layout.doorParts) append(part, this.doorTransform, doorWall)
+        for (const window of layout.windows) {
+            glass.matrices.push(window.multiply(place))
+            const uv = MaterialEnumTrans.GLASS.uv
+            glass.uvData.push(new Vector2(uv.x + placement(wallAt(window.m[12], window.m[14])) * 16, uv.y))
+        }
+        for (const part of layout.masonry) {
+            const index = MasonryWithoutSun.add(part.matrix.multiply(translate), center, part.seed, layout.stone.beige,
+                layout.stone.roughness, part.exposed && !part.roof)
+            // Whole rows of eight cells carry placement and the chimney flag.
+            const walls = wallAt(part.matrix.m[12], part.matrix.m[14])
+            masonry.uvData[index].x += (placement(walls) * 2 + Number(part.roof)) * 8
+        }
+        return instance
+    }
+
+    flush() {
+        const {timber, glass} = this
+        if (timber.matrices.length) {
+            if (timber.mesh.getVertexBuffer(HOUSE_SURFACE)?.getData() !== this.surface) {
+                timber.mesh.thinInstanceSetBuffer(HOUSE_SURFACE, this.surface, 4, false)
+            } else timber.mesh.thinInstanceBufferUpdated(HOUSE_SURFACE)
+        }
+        for (const batch of [timber, glass]) {
+            batch.matrixBuffer = updateWorldInstanceBuffers(batch.mesh, batch.matrices, batch.uvData, false)
+            batch.mesh.setEnabled(batch.matrices.length > 0)
+        }
+    }
+
+    private updateDoorTransform({origin, layout}: HumanHouseInstance, progress: number) {
+        const hinge = layout.doorHinge
+        Matrix.RotationYToRef(progress * HOUSE_DOOR_OPEN_ANGLE, this.doorTransform)
+        this.doorTransform.setTranslationFromFloats(origin.x + hinge.x, origin.y + hinge.y + 0.5, origin.z + hinge.z)
+    }
+
+    animateDoor(instance: HumanHouseInstance, progress: number) {
+        if (this.getSlot(instance) < 0) return
+        this.updateDoorTransform(instance, progress)
+        const {doorStart, layout} = instance
+        for (const [offset, part] of layout.doorParts.entries()) {
+            part.matrix.multiplyToRef(this.doorTransform, this.timber.matrices[doorStart + offset])
+        }
+        this.uploadTransforms(this.timber, doorStart, layout.doorParts.length)
+    }
+
+    moveUp(instance: HumanHouseInstance, y: number) {
+        if (this.getSlot(instance) < 0 || y === instance.origin.y) return
+        const delta = y - instance.origin.y
+        instance.origin.y = y
+        const {layout, timberStart, glassStart, stoneStart} = instance
+        this.raise(this.timber, timberStart, layout.shell.length + layout.doorParts.length, delta)
+        this.raise(this.glass, glassStart, layout.windows.length, delta)
+        this.raise(MasonryWithoutSun.prefab!, stoneStart, layout.masonry.length, delta)
+    }
+
+    private raise(batch: Prefab, start: number, count: number, delta: number) {
+        for (let i = start; i < start + count; i++) {
+            const matrix = batch.matrices[i]
+            matrix.setTranslationFromFloats(matrix.m[12], matrix.m[13] + delta, matrix.m[14])
+        }
+        this.uploadTransforms(batch, start, count)
+    }
+
+    private uploadTransforms(batch: Prefab, start: number, count: number) {
+        if (!count || start + count > batch.mesh.thinInstanceCount) return
+        for (let i = start; i < start + count; i++) batch.matrices[i].copyToArray(batch.matrixBuffer, i * 16)
+        uploadWorldInstanceMatrixRange(batch.mesh, batch.matrixBuffer, start, start + count)
+    }
+}

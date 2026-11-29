@@ -17,12 +17,14 @@ import { sameSnowMask } from '../snowCoverMask'
 import { createSunShadowGable, StaticSunShadowBoxes } from '../sunShadowProxyBatch'
 import type { SunShadowProxyBatch } from '../sunShadowProxyBatch'
 import { BuildingGroundContact } from './buildingGroundContact'
-import {
-    configureBuildingRoofSnow, encodeHouseRoofSnowUv, encodeRoofSnowUv, HOUSE_ROOF_ANGLE,
-    HOUSE_ROOF_EAVE_OVERHANG, HOUSE_ROOF_END_OVERHANG, HOUSE_ROOF_THICKNESS, HUMAN_HOUSE_WIDTH, SHED_ROOF_OVERHANG,
-} from './buildingRoofSnow'
-import { configureBuildingWallDamp, encodeWallDampUv } from './buildingWallDamp'
+import { configureBuildingRoofSnow, encodeRoofSnowUv, SHED_ROOF_OVERHANG } from './buildingRoofSnow'
 import { createBuildingBoxSurface } from './buildingBoxSurface'
+import { HumanHouseBatch, houseSnowAmount } from './humanHouseBatch'
+import type { HumanHouseInstance, HumanHouseLayout } from './humanHouseBatch'
+import { createHumanHouse, HOUSE_DOOR_OPEN_ANGLE, HUMAN_HOUSE_DEPTH, HUMAN_HOUSE_FLOOR_Y, HUMAN_HOUSE_WIDTH } from './humanHouseLayout'
+import { getHouseVisibility, houseWallMask } from './houseVisibility'
+import { projectScreenReveal } from '../screenReveal'
+import { createStaticVariation } from '../statics/staticVariation'
 import { CONTACT_SHADOW_STRENGTH, contactShadowFalloff } from '../terrainContactShadow'
 import type { ContactShadowFootprint, ContactShadowView } from '../terrainContactShadow'
 import { OutdoorInstanceBatch } from '../outdoorInstanceBatch'
@@ -46,15 +48,22 @@ export interface BuildingData {
 }
 
 type BuildingFacing = '+X' | '-X' | '+Z' | '-Z'
-type OpaquePartGroup = 'base' | 'wallMinX' | 'wallMaxX' | 'wallMinZ' | 'wallMaxZ' | 'roof' | 'door'
+type CabinWall = 'wallMinX' | 'wallMaxX' | 'wallMinZ' | 'wallMaxZ'
+type OpaquePartGroup = CabinWall | 'roof' | 'door'
+const cabinWallGroups: CabinWall[] = ['wallMinX', 'wallMaxX', 'wallMinZ', 'wallMaxZ']
+const cabinFrontWalls: Record<BuildingFacing, CabinWall[]> = {
+    '+Z': ['wallMinX', 'wallMinZ'],
+    '-Z': ['wallMaxX', 'wallMaxZ'],
+    '+X': ['wallMaxX', 'wallMinZ'],
+    '-X': ['wallMinX', 'wallMaxZ'],
+}
 
 interface BuildingBlockPart {
     matrix: Matrix
     material: Vector2
 }
 
-const HOUSE_WIDTH = HUMAN_HOUSE_WIDTH
-const HOUSE_DEPTH = 3
+const HOUSE_DEPTH = HUMAN_HOUSE_DEPTH
 const HUMAN_HOUSE_TYPE = 1
 const SHED_TYPE = 2
 const STONE_MAUSOLEUM_TYPE = 3
@@ -71,7 +80,7 @@ const MAUSOLEUM_GATE_WIDTH = 1.5
 const MAUSOLEUM_GATE_HEIGHT = 1.55
 const MAUSOLEUM_GATE_BAR_SIZE = 0.05
 const MAUSOLEUM_GATE_DEPTH = 0.07
-const FLOOR_HEIGHT = 0.12
+const FLOOR_HEIGHT = HUMAN_HOUSE_FLOOR_Y
 const FLOOR_OVERHANG = 0.4
 const FLOOR_PAVING_ORIGIN = FLOOR_HEIGHT - 0.026
 const WALL_HEIGHT = 1
@@ -111,12 +120,10 @@ const DOOR_BRACE_DEPTH = 0.08
 const WINDOW_WIDTH = 0.8
 const WINDOW_HEIGHT = 0.5
 const WINDOW_BOTTOM = FLOOR_HEIGHT + 1.1
-const ROOF_STEP_DEPTH = 0.5
-const ROOF_STEP_HEIGHT = 0.3
-const ROOF_ANGLE = HOUSE_ROOF_ANGLE
-const ROOF_EAVE_OVERHANG = HOUSE_ROOF_EAVE_OVERHANG
-const ROOF_THICKNESS = HOUSE_ROOF_THICKNESS
-const ROOF_END_OVERHANG = HOUSE_ROOF_END_OVERHANG
+const ROOF_ANGLE = Math.PI / 6
+const ROOF_EAVE_OVERHANG = 0.3
+const ROOF_THICKNESS = 0.2
+const ROOF_END_OVERHANG = 0.5
 const ROOF_RUN = HOUSE_DEPTH / 2 + ROOF_EAVE_OVERHANG
 const ROOF_RISE = Math.tan(ROOF_ANGLE) * ROOF_RUN
 const ROOF_SLOPE_LENGTH = ROOF_RUN / Math.cos(ROOF_ANGLE)
@@ -125,7 +132,7 @@ const FADED_ALPHA = 0.35
 const CABIN_FADED_WALL_ALPHA = 1 - Math.sqrt(1 - FADED_ALPHA)
 const FADE_DURATION = 0.3
 const DOOR_ANIMATION_DURATION = 0.4 / 1.25
-const DOOR_OPEN_ANGLE = -Math.PI / 2
+const DOOR_OPEN_ANGLE = HOUSE_DOOR_OPEN_ANGLE
 // Babylon skips meshes with exactly zero visibility before rendering shadow
 // maps. A tiny non-zero value keeps the roof visually absent while the shared
 // full-strength transparent-shadow mode continues to cast an opaque shadow.
@@ -146,13 +153,9 @@ const SHED_ROOF_STEEL_FRAME_WIDTH = 0.08
 const SHED_ROOF_STEEL_FRAME_HEIGHT = 0.05
 
 interface BuildingPrefabs {
-    variants: Record<BuildingFacing, {
-        shell: Mesh
-        frontWalls: Mesh
-    }>
+    frontWalls: Record<BuildingFacing, Mesh>
     roof: Mesh
     door: Mesh
-    glass: Mesh
     blocks: Record<OpaquePartGroup, BuildingBlockPart[]>
     glassPanes: Matrix[]
     floor: BuildingFloor
@@ -189,113 +192,30 @@ function createBuildingFloor(width: number, depth: number, wall: number, pillar:
     return {paving, colors: [{kind: VertexBuffer.ColorInstanceKind, stride: 4, values: colors}], shadows}
 }
 
-class BuildingView {
-    readonly mesh: Mesh
-    readonly frontWallsMesh: Mesh
-    readonly roofMesh: Mesh
-    readonly doorMesh: Mesh
-    readonly glassMesh: Mesh
-    readonly doorRoot: TransformNode
-    readonly doorHinge: TransformNode
+abstract class GabledBuildingView {
     readonly facing: BuildingFacing
-    readonly doorFadesInside: boolean
-    roofVisibility = 1
-    wallVisibility = 1
-    doorVisibility = 1
+    readonly position = Vector3.Zero()
+    readonly rotation = Vector3.Zero()
+    visible = false
     doorProgress: number
     playCloseSoundWhenClosed = false
-    shouldOcclusionFade = false
-    visible = false
-    roofInBatch = true
-    frontWallsInBatch = true
-    doorInBatch = true
     private previewYOffset = 0
-    private roofSnowRevision = -1
-    private roofSnow = false
-    private snowyRoofUvs: Vector2[] = []
 
-    private get localWidth() { return this.data.tp === CABIN_TYPE ? CABIN_WIDTH : HOUSE_WIDTH }
-    private get doorCenterX() { return this.data.tp === CABIN_TYPE ? (CABIN_WIDTH - 1) / 2 : DOOR_CENTER_X }
-    private get wallThickness() { return this.data.tp === CABIN_TYPE ? CABIN_WALL_THICKNESS : WALL_THICKNESS }
-
-    constructor(readonly data: BuildingData, private readonly prefabs: BuildingPrefabs, parent: TransformNode, fadeMaterial: PBRMaterial) {
+    constructor(readonly data: BuildingData, readonly floor: BuildingFloor,
+        private readonly localWidth: number, private readonly doorCenterX: number, private readonly wallThickness: number) {
         this.facing = data.facing === '+X' || data.facing === '-X' || data.facing === '-Z' ? data.facing : '+Z'
-        const variant = prefabs.variants[this.facing]
-        this.mesh = variant.shell.clone(`building_${data.id}`, parent)!
-        this.frontWallsMesh = variant.frontWalls.clone(`building_${data.id}_front_walls`, parent)!
-        this.roofMesh = prefabs.roof.clone(`building_${data.id}_roof`, parent)!
-        this.glassMesh = prefabs.glass.clone(`building_${data.id}_glass`, parent)!
-        this.doorRoot = new TransformNode(`building_${data.id}_door_root`, parent.getScene())
-        this.doorRoot.parent = parent
-        this.doorHinge = new TransformNode(`building_${data.id}_door_hinge`, parent.getScene())
-        this.doorHinge.parent = this.doorRoot
-        this.doorHinge.position.set((this.doorCenterX - DOOR_WIDTH / 2), 0, HOUSE_DEPTH - 0.5)
-        this.doorMesh = prefabs.door.clone(`building_${data.id}_door`, this.doorHinge)!
-        this.doorMesh.position.set(-(this.doorCenterX - DOOR_WIDTH / 2), 0, -(HOUSE_DEPTH - 0.5))
-        this.doorProgress = data.doorOpen === true ? 1 : 0
-        this.doorHinge.rotation.y = this.doorProgress * DOOR_OPEN_ANGLE
-        this.doorFadesInside = this.facing === '-Z' || this.facing === '-X'
-        this.mesh.isPickable = false
-        this.frontWallsMesh.isPickable = false
-        this.roofMesh.isPickable = false
-        this.doorMesh.isPickable = false
-        this.glassMesh.isPickable = false
-        this.frontWallsMesh.material = fadeMaterial
-        this.doorMesh.material = fadeMaterial
-        this.mesh.setEnabled(false)
-        this.frontWallsMesh.setEnabled(false)
-        this.roofMesh.setEnabled(false)
-        this.doorMesh.setEnabled(false)
-        this.glassMesh.setEnabled(false)
-        this.applyXZTransform()
-        this.recountYPosition()
-        Lights.registerSharedLightMesh(this.frontWallsMesh)
-        Lights.registerSharedLightMesh(this.roofMesh)
-        Lights.registerSharedLightMesh(this.doorMesh)
-        addBuildingShadowCaster(this.frontWallsMesh)
-        addBuildingShadowCaster(this.roofMesh)
-        addBuildingShadowCaster(this.doorMesh)
-    }
-
-    applyXZTransform() {
-        let x: number
-        let z: number
-        let rotation: number
-        if (this.facing === '+X') {
-            x = this.data.x
-            z = this.data.z + this.localWidth - 1
-            rotation = Math.PI / 2
-        } else if (this.facing === '-Z') {
-            x = this.data.x + this.localWidth - 1
-            z = this.data.z + HOUSE_DEPTH - 1
-            rotation = Math.PI
-        } else if (this.facing === '-X') {
-            x = this.data.x + HOUSE_DEPTH - 1
-            z = this.data.z
-            rotation = -Math.PI / 2
-        } else {
-            x = this.data.x
-            z = this.data.z
-            rotation = 0
-        }
-        for (const mesh of [this.mesh, this.frontWallsMesh, this.roofMesh, this.glassMesh]) {
-            mesh.position.x = x
-            mesh.position.z = z
-            mesh.rotation.y = rotation
-        }
-        this.doorRoot.position.x = x
-        this.doorRoot.position.z = z
-        this.doorRoot.rotation.y = rotation
+        const origin = this.localTileToWorld(0, 0)
+        this.position.set(origin.x, 0, origin.z)
+        this.rotation.y = this.facing === '+X' ? Math.PI / 2 : this.facing === '-X' ? -Math.PI / 2 : this.facing === '-Z' ? Math.PI : 0
+        this.doorProgress = Number(data.doorOpen === true)
     }
 
     recountYPosition() {
         const block = WorldDataManager.getBlockMap()[this.data.x]?.[this.data.z]
-        this.mesh.position.y = (block?.totalHeight ?? 0) + this.previewYOffset
-        this.frontWallsMesh.position.y = this.mesh.position.y
-        this.roofMesh.position.y = this.mesh.position.y
-        this.glassMesh.position.y = this.mesh.position.y
-        this.doorRoot.position.y = this.mesh.position.y
+        this.position.y = (block?.totalHeight ?? 0) + this.previewYOffset
     }
+
+    get floorTransform() { return this }
 
     setPreviewYOffset(offset: number) {
         if (this.previewYOffset === offset) return false
@@ -305,7 +225,7 @@ class BuildingView {
     }
 
     isVisible() {
-        return this.getOccupiedTiles().some((tile) => ViewportManager.isPointInVisibleMatrix(tile.x, tile.z, 1, this.mesh.position.y))
+        return this.getOccupiedTiles().some((tile) => ViewportManager.isPointInVisibleMatrix(tile.x, tile.z, 1, this.position.y))
     }
 
     getWidth() {
@@ -314,17 +234,6 @@ class BuildingView {
 
     getDepth() {
         return this.facing === '+X' || this.facing === '-X' ? this.localWidth : HOUSE_DEPTH
-    }
-
-    appendSunShadowProxies(gables: SunShadowProxyBatch) {
-        const {x, z} = this.localTileToWorld((this.localWidth - 1) / 2, (HOUSE_DEPTH - 1) / 2)
-        const y = this.mesh.position.y
-        const rotation = Matrix.RotationY(this.mesh.rotation.y)
-        StaticSunShadowBoxes.buildings.push(Matrix.Scaling(this.localWidth, BUILDING_WALL_TOP, HOUSE_DEPTH)
-            .multiply(rotation).setTranslationFromFloats(x, y + BUILDING_WALL_TOP / 2, z))
-        gables.add(Matrix.Scaling(this.localWidth + 2 * ROOF_END_OVERHANG,
-            ROOF_RISE + ROOF_THICKNESS / 2, HOUSE_DEPTH + 2 * ROOF_EAVE_OVERHANG)
-            .multiply(rotation).setTranslationFromFloats(x, y + BUILDING_WALL_TOP, z))
     }
 
     localTileToWorld(localX: number, localZ: number) {
@@ -451,37 +360,105 @@ class BuildingView {
 
     getDoorSoundPosition() {
         const door = this.getDoorPosition()
-        return new Vector3(door.x, this.mesh.position.y + FLOOR_HEIGHT + DOOR_HEIGHT / 2, door.z)
+        return new Vector3(door.x, this.position.y + FLOOR_HEIGHT + DOOR_HEIGHT / 2, door.z)
     }
 
-    updateDoorAnimation(timeRate: number) {
-        const target = this.data.doorOpen ? 1 : 0
-        if (this.doorProgress === target) {
-            this.finishDoorCloseSound(target)
-            return this.doorInBatch !== this.isDoorBatched()
+    protected advanceDoor(timeRate: number) {
+        const target = Number(this.data.doorOpen === true)
+        const previous = this.doorProgress
+        if (previous !== target) {
+            const step = timeRate / DOOR_ANIMATION_DURATION
+            this.doorProgress = previous < target ? Math.min(previous + step, target) : Math.max(previous - step, target)
         }
-        const step = timeRate / DOOR_ANIMATION_DURATION
-        this.doorProgress = this.doorProgress < target
-            ? Math.min(this.doorProgress + step, target)
-            : Math.max(this.doorProgress - step, target)
-        this.doorHinge.rotation.y = this.doorProgress * DOOR_OPEN_ANGLE
         this.finishDoorCloseSound(target)
-        this.setVisible(this.visible)
-        return this.doorInBatch !== this.isDoorBatched()
+        return previous !== this.doorProgress
     }
 
-    finishDoorCloseSound(target: number) {
+    private finishDoorCloseSound(target: number) {
         if (target === 0 && this.doorProgress === 0 && this.playCloseSoundWhenClosed) {
             this.playCloseSoundWhenClosed = false
             AudioManager.playDoorCloseSound(this.getDoorSoundPosition())
         }
     }
 
+}
+
+class CabinView extends GabledBuildingView {
+    readonly frontWallsMesh: Mesh
+    readonly roofMesh: Mesh
+    readonly doorMesh: Mesh
+    readonly doorRoot: TransformNode
+    readonly doorHinge: TransformNode
+    readonly doorFadesInside: boolean
+    roofVisibility = 1
+    wallVisibility = 1
+    doorVisibility = 1
+    shouldOcclusionFade = false
+    roofInBatch = true
+    frontWallsInBatch = true
+    doorInBatch = true
+
+    constructor(data: BuildingData, private readonly prefabs: BuildingPrefabs, parent: TransformNode, fadeMaterial: PBRMaterial) {
+        super(data, prefabs.floor, CABIN_WIDTH, (CABIN_WIDTH - 1) / 2, CABIN_WALL_THICKNESS)
+        this.frontWallsMesh = prefabs.frontWalls[this.facing].clone(`building_${data.id}_front_walls`, parent)!
+        this.roofMesh = prefabs.roof.clone(`building_${data.id}_roof`, parent)!
+        this.doorRoot = new TransformNode(`building_${data.id}_door_root`, parent.getScene())
+        this.doorRoot.parent = parent
+        this.doorHinge = new TransformNode(`building_${data.id}_door_hinge`, parent.getScene())
+        this.doorHinge.parent = this.doorRoot
+        const hingeX = (CABIN_WIDTH - 1) / 2 - DOOR_WIDTH / 2
+        this.doorHinge.position.set(hingeX, 0, HOUSE_DEPTH - 0.5)
+        this.doorMesh = prefabs.door.clone(`building_${data.id}_door`, this.doorHinge)!
+        this.doorMesh.position.set(-hingeX, 0, -(HOUSE_DEPTH - 0.5))
+        this.doorHinge.rotation.y = this.doorProgress * DOOR_OPEN_ANGLE
+        this.doorFadesInside = this.facing === '-Z' || this.facing === '-X'
+        this.frontWallsMesh.material = fadeMaterial
+        this.doorMesh.material = fadeMaterial
+        this.recountYPosition()
+        for (const node of [this.frontWallsMesh, this.roofMesh, this.doorRoot]) {
+            node.position.x = this.position.x
+            node.position.z = this.position.z
+            node.rotation.y = this.rotation.y
+        }
+        for (const mesh of [this.frontWallsMesh, this.roofMesh, this.doorMesh]) {
+            mesh.isPickable = false
+            mesh.setEnabled(false)
+            Lights.registerSharedLightMesh(mesh)
+            addBuildingShadowCaster(mesh)
+        }
+    }
+
+    override recountYPosition() {
+        super.recountYPosition()
+        this.frontWallsMesh.position.y = this.position.y
+        this.roofMesh.position.y = this.position.y
+        this.doorRoot.position.y = this.position.y
+    }
+
+    appendSunShadowProxies(gables: SunShadowProxyBatch) {
+        const {x, z} = this.localTileToWorld((CABIN_WIDTH - 1) / 2, (HOUSE_DEPTH - 1) / 2)
+        const y = this.position.y
+        const rotation = Matrix.RotationY(this.rotation.y)
+        StaticSunShadowBoxes.buildings.push(Matrix.Scaling(CABIN_WIDTH, BUILDING_WALL_TOP, HOUSE_DEPTH)
+            .multiply(rotation).setTranslationFromFloats(x, y + BUILDING_WALL_TOP / 2, z))
+        gables.add(Matrix.Scaling(CABIN_WIDTH + 2 * ROOF_END_OVERHANG,
+            ROOF_RISE + ROOF_THICKNESS / 2, HOUSE_DEPTH + 2 * ROOF_EAVE_OVERHANG)
+            .multiply(rotation).setTranslationFromFloats(x, y + BUILDING_WALL_TOP, z))
+    }
+
+    updateDoorAnimation(timeRate: number) {
+        if (this.advanceDoor(timeRate)) {
+            this.doorHinge.rotation.y = this.doorProgress * DOOR_OPEN_ANGLE
+            this.setVisible(this.visible)
+        }
+        return this.doorInBatch !== this.isDoorBatched()
+    }
+
     intersectsOcclusionSegment(origin: Vector3, direction: Vector3, maxDistance: number) {
         const longAxisAlongX = this.facing === '+Z' || this.facing === '-Z'
         const xOverhang = longAxisAlongX ? ROOF_END_OVERHANG : ROOF_EAVE_OVERHANG
         const zOverhang = longAxisAlongX ? ROOF_EAVE_OVERHANG : ROOF_END_OVERHANG
-        const groundY = this.mesh.position.y
+        const groundY = this.position.y
         return segmentIntersectsAabb(
             origin,
             direction,
@@ -501,11 +478,9 @@ class BuildingView {
 
     setVisible(visible: boolean) {
         this.visible = visible
-        this.mesh.setEnabled(false)
         this.frontWallsMesh.setEnabled(visible && !this.isFrontWallsBatched())
         this.roofMesh.setEnabled(visible && !this.isRoofBatched())
         this.doorMesh.setEnabled(visible && !this.isDoorBatched())
-        this.glassMesh.setEnabled(false)
     }
 
     isRoofBatched() {
@@ -520,63 +495,11 @@ class BuildingView {
         return this.doorVisibility === 1 && this.doorProgress === 0 && this.data.doorOpen !== true
     }
 
-    refreshRoofSnow(revision: number) {
-        if (this.data.tp !== HUMAN_HOUSE_TYPE || this.roofSnowRevision === revision) return
-        this.roofSnowRevision = revision
-        let snowy = false
-        for (let x = 0; x < HOUSE_WIDTH && !snowy; x++) {
-            for (const z of [-1, HOUSE_DEPTH]) {
-                const tile = this.localTileToWorld(x, z)
-                if (WorldRenderer.getSnowSurfaceHeight(tile.x, tile.z) !== undefined) {
-                    snowy = true
-                    break
-                }
-            }
-        }
-        if (this.roofSnow === snowy) return
-        this.roofSnow = snowy
-        if (this.snowyRoofUvs.length === 0) {
-            const opposite: Record<BuildingFacing, BuildingFacing> = {'+X': '-X', '-X': '+X', '+Z': '-Z', '-Z': '+Z'}
-            const centerZ = (HOUSE_DEPTH - 1) / 2
-            this.snowyRoofUvs = this.prefabs.blocks.roof.map(({matrix, material}) => {
-                if (material !== MaterialEnum1.HAY.uv) return material
-                const rear = matrix.m[14] < centerZ
-                const uphill = rear ? this.facing : opposite[this.facing]
-                const lowTile = this.localTileToWorld(0, rear ? 0 : HOUSE_DEPTH - 1)
-                return encodeHouseRoofSnowUv(material, uphill, uphill.endsWith('X') ? lowTile.x : lowTile.z)
-            })
-            this.roofMesh.makeGeometryUnique()
-        }
-        const dryUvs = this.prefabs.roof.getVerticesData('uvc')!
-        const uvData = Array.from(dryUvs)
-        if (snowy) {
-            // Each roof part is one box, in the same order in the merged mesh and the batch.
-            const stride = uvData.length / this.snowyRoofUvs.length
-            this.snowyRoofUvs.forEach((uv, part) => {
-                for (let i = part * stride; i < (part + 1) * stride; i += 2) {
-                    uvData[i] = uv.x
-                    uvData[i + 1] = uv.y
-                }
-            })
-        }
-        this.roofMesh.setVerticesData('uvc', uvData, false, 2)
-    }
-
-    appendBatchedBlocks(matrices: Matrix[], uvData: Vector2[], _prefabs: BuildingPrefabs) {
+    appendBatchedBlocks(matrices: Matrix[], uvData: Vector2[]) {
         const prefabs = this.prefabs
         if (!this.visible) return
-        const frontWallGroups: Record<BuildingFacing, OpaquePartGroup[]> = {
-            '+Z': ['wallMinX', 'wallMinZ'],
-            '-Z': ['wallMaxX', 'wallMaxZ'],
-            '+X': ['wallMaxX', 'wallMinZ'],
-            '-X': ['wallMinX', 'wallMaxZ'],
-        }
-        const front = frontWallGroups[this.facing]
-        const groups: OpaquePartGroup[] = [
-            'base',
-            ...(['wallMinX', 'wallMaxX', 'wallMinZ', 'wallMaxZ'] as OpaquePartGroup[])
-                .filter((group) => !front.includes(group)),
-        ]
+        const front = cabinFrontWalls[this.facing]
+        const groups: OpaquePartGroup[] = cabinWallGroups.filter(group => !front.includes(group))
         this.frontWallsInBatch = this.isFrontWallsBatched()
         this.roofInBatch = this.isRoofBatched()
         this.doorInBatch = this.isDoorBatched()
@@ -584,34 +507,30 @@ class BuildingView {
         if (this.roofInBatch) groups.push('roof')
         if (this.doorInBatch) groups.push('door')
 
-        const world = Matrix.RotationY(this.mesh.rotation.y)
-            .multiply(Matrix.Translation(this.mesh.position.x, this.mesh.position.y, this.mesh.position.z))
+        const world = Matrix.RotationY(this.rotation.y)
+            .multiply(Matrix.Translation(this.position.x, this.position.y, this.position.z))
         for (const group of groups) {
-            for (const [index, part] of prefabs.blocks[group].entries()) {
+            for (const part of prefabs.blocks[group]) {
                 matrices.push(part.matrix.multiply(world))
-                uvData.push(group === 'roof' && this.roofSnow ? this.snowyRoofUvs[index] : part.material)
+                uvData.push(part.material)
             }
         }
     }
 
-    appendBatchedGlass(matrices: Matrix[], uvData: Vector2[], _prefabs: BuildingPrefabs) {
+    appendBatchedGlass(matrices: Matrix[], uvData: Vector2[]) {
         const prefabs = this.prefabs
         if (!this.visible) return
-        const world = Matrix.RotationY(this.mesh.rotation.y)
-            .multiply(Matrix.Translation(this.mesh.position.x, this.mesh.position.y, this.mesh.position.z))
+        const world = Matrix.RotationY(this.rotation.y)
+            .multiply(Matrix.Translation(this.position.x, this.position.y, this.position.z))
         for (const pane of prefabs.glassPanes) {
             matrices.push(pane.multiply(world))
             uvData.push(MaterialEnumTrans.GLASS.uv)
         }
     }
 
-    get floor() { return this.prefabs.floor }
-    get floorMesh() { return this.mesh }
-
     updateFade(timeRate: number, playerInside: boolean, selectedTargetInside: boolean) {
         const hideRoof = playerInside || selectedTargetInside
         const occluded = this.shouldOcclusionFade && !hideRoof
-        const fadedWallAlpha = this.data.tp === CABIN_TYPE ? CABIN_FADED_WALL_ALPHA : FADED_ALPHA
         this.roofVisibility = this.updateMeshFade(
             this.roofMesh,
             this.roofVisibility,
@@ -622,8 +541,8 @@ class BuildingView {
         this.wallVisibility = this.updateMeshFade(
             this.frontWallsMesh,
             this.wallVisibility,
-            playerInside ? fadedWallAlpha : 1,
-            fadedWallAlpha,
+            playerInside ? CABIN_FADED_WALL_ALPHA : 1,
+            CABIN_FADED_WALL_ALPHA,
             timeRate,
         )
         this.doorVisibility = this.updateMeshFade(
@@ -656,13 +575,82 @@ class BuildingView {
         Lights.removeShadowCaster(this.frontWallsMesh, true, true)
         Lights.removeShadowCaster(this.roofMesh, true, true)
         Lights.removeShadowCaster(this.doorMesh, true, true)
-        this.mesh.dispose()
         this.frontWallsMesh.dispose()
         this.roofMesh.dispose()
         this.doorMesh.dispose()
-        this.glassMesh.dispose()
         this.doorHinge.dispose()
         this.doorRoot.dispose()
+    }
+}
+
+class HumanHouseView extends GabledBuildingView {
+    readonly layout: HumanHouseLayout
+    instance?: HumanHouseInstance
+    private readonly center = Vector3.Zero()
+
+    constructor(data: BuildingData, floor: BuildingFloor, private readonly batch: HumanHouseBatch) {
+        super(data, floor, HUMAN_HOUSE_WIDTH, DOOR_CENTER_X, WALL_THICKNESS)
+        const seed = createStaticVariation(MyPlayer.worldId, data, HUMAN_HOUSE_TYPE).unit(0) * 0x100000000
+        // The optional side shelter extends outside the footprint stored in shipped maps.
+        this.layout = createHumanHouse({facing: this.facing, seed, porch: false})
+        const center = this.getCollisionCenter()
+        this.center.set(center.x, 0, center.z)
+        this.recountYPosition()
+    }
+
+    override recountYPosition() {
+        super.recountYPosition()
+        this.center.y = this.position.y
+        if (this.instance) this.batch.moveUp(this.instance, this.position.y)
+    }
+
+    get renderSlot() { return this.visible ? this.batch.getSlot(this.instance) : -2 }
+
+    nearWalls(camera: Camera) {
+        const eye = camera.globalPosition
+        return houseWallMask(eye.x - this.center.x, eye.z - this.center.z, this.layout.halfExtentX, this.layout.halfExtentZ)
+    }
+
+    setVisible(visible: boolean) { this.visible = visible }
+
+    updateDoorAnimation(timeRate: number) {
+        if (this.advanceDoor(timeRate) && this.renderSlot >= 0) {
+            this.batch.animateDoor(this.instance!, this.doorProgress)
+            Lights.invalidateStaticShadowMaps()
+        }
+    }
+
+    appendBatchedHouse(map: WorldData['blockMap']) {
+        let snow = 0
+        if (!Lights.indoor) {
+            for (let x = 0; x < HUMAN_HOUSE_WIDTH; x++) {
+                for (const z of [-1, 0, HOUSE_DEPTH - 1, HOUSE_DEPTH]) {
+                    const edge = this.localTileToWorld(x, z)
+                    snow = Math.max(snow, houseSnowAmount(map[edge.x]?.[edge.z]))
+                }
+            }
+        }
+        this.instance = this.batch.add(this.layout, this.center, snow, this.doorProgress)
+    }
+
+    appendSunShadowProxies(gables: SunShadowProxyBatch) {
+        const {x, y, z} = this.center
+        const {yaw, eaveY, ridgeY, roofLength, chimney} = this.layout
+        const rotation = Matrix.RotationY(yaw)
+        const eave = eaveY - 0.18
+        StaticSunShadowBoxes.buildings.push(Matrix.Scaling(HUMAN_HOUSE_WIDTH, eave, HOUSE_DEPTH)
+            .multiply(rotation).setTranslationFromFloats(x, y + eave * 0.5, z))
+        gables.add(Matrix.Scaling(roofLength, ridgeY - eave + 0.08, HOUSE_DEPTH + 0.58)
+            .multiply(rotation).setTranslationFromFloats(x, y + eave, z))
+        if (chimney) {
+            StaticSunShadowBoxes.buildings.push(Matrix.Scaling(0.62, chimney.height, 0.62)
+                .setTranslationFromFloats(x + chimney.center.x, y + chimney.center.y, z + chimney.center.z))
+        }
+    }
+
+    dispose() {
+        this.visible = false
+        this.instance = undefined
     }
 }
 
@@ -1083,8 +1071,6 @@ class ShedView {
         }
     }
 
-    appendBatchedGlass(_matrices: Matrix[], _uvData: Vector2[], _prefabs: BuildingPrefabs) {}
-
     updateFade(timeRate: number, playerInside: boolean, selectedTargetInside: boolean) {
         const hideRoof = playerInside || selectedTargetInside
         const target = hideRoof ? HIDDEN_ROOF_VISIBILITY : this.shouldOcclusionFade ? FADED_ALPHA : 1
@@ -1425,7 +1411,7 @@ class MausoleumView {
     }
 
     getFloorTiles() { return this.getOccupiedTiles() }
-    get floorMesh() { return this.roofMesh }
+    get floorTransform() { return this.roofMesh }
     hasFloor() { return true }
     affectsInteriorLighting() { return true }
 
@@ -1559,7 +1545,7 @@ class MausoleumView {
     private isFrontWallsBatched() { return this.wallVisibility === 1 }
     private isOcclusionWallsBatched() { return this.occlusionWallVisibility === 1 }
 
-    appendBatchedBlocks(matrices: Matrix[], uvData: Vector2[], _prefabs: BuildingPrefabs) {
+    appendBatchedBlocks(matrices: Matrix[], uvData: Vector2[]) {
         if (!this.visible) return
         this.roofInBatch = this.isRoofBatched()
         this.frontWallsInBatch = this.isFrontWallsBatched()
@@ -1576,8 +1562,6 @@ class MausoleumView {
             uvData.push(part.material)
         })
     }
-
-    appendBatchedGlass(_matrices: Matrix[], _uvData: Vector2[], _prefabs: BuildingPrefabs) {}
 
     updateFade(timeRate: number, playerInside: boolean, selectedTargetInside: boolean) {
         const roofTarget = playerInside || selectedTargetInside
@@ -1626,7 +1610,7 @@ class MausoleumView {
     }
 }
 
-type RenderedBuilding = BuildingView | ShedView | MausoleumView
+type RenderedBuilding = HumanHouseView | CabinView | ShedView | MausoleumView
 
 const MAX_CACHED_BUILDINGS = 16
 const buildingGeometryKey = (data: BuildingData) => JSON.stringify([
@@ -1641,7 +1625,11 @@ export const BuildingManager = {
     floorTiles: new Map<string, RenderedBuilding>(),
     floorTilesRevision: 0,
     collisionTiles: new Map<string, Set<RenderedBuilding>>(),
-    housePrefabs: null as BuildingPrefabs | null,
+    humanHouses: null as HumanHouseBatch | null,
+    humanHouseFloor: null as BuildingFloor | null,
+    houseVisibility: null as ReturnType<typeof getHouseVisibility> | null,
+    houseRevealCenter: Vector3.Zero(),
+    houseRevealProjection: Vector3.Zero(),
     cabinPrefabs: null as BuildingPrefabs | null,
     mausoleumFloor: null as BuildingFloor | null,
     opaqueBatchMesh: null as Mesh | null,
@@ -1652,7 +1640,7 @@ export const BuildingManager = {
     glassBatchMesh: null as Mesh | null,
     floorBatch: null as OutdoorInstanceBatch | null,
     detailedFloor: true,
-    floorViews: new Map<BuildingView | MausoleumView, {world?: WorldData, revision?: number, height: number, instances: OutdoorInstance[]}>(),
+    floorViews: new Map<GabledBuildingView | MausoleumView, {world?: WorldData, revision?: number, height: number, instances: OutdoorInstance[]}>(),
     fadeMaterial: null as PBRMaterial | null,
     parent: null as TransformNode | null,
     occlusionCheckIntervalFrames: 10,
@@ -1667,6 +1655,9 @@ export const BuildingManager = {
         this.floorBatch = null
         this.detailedFloor = !Settings.isDetalLevelLow()
         this.parent = parent
+        this.humanHouses = null
+        this.houseVisibility = getHouseVisibility(scene)
+        this.houseVisibility.reset()
         this.gableSunShadows = StaticSunShadowBoxes.batch?.scene === scene ? createSunShadowGable(scene, parent) : null
         const gableSunShadows = this.gableSunShadows
         scene.onDisposeObservable.addOnce(() => {
@@ -1677,20 +1668,18 @@ export const BuildingManager = {
         Lights.enableTransparentShadowCasters()
         const fadeMaterial = Materials.createBlockMat1(scene)
         configureBuildingRoofSnow(fadeMaterial)
-        configureBuildingWallDamp(fadeMaterial)
         fadeMaterial.name = 'building_faded_material'
         fadeMaterial.alpha = 1
         fadeMaterial.transparencyMode = PBRMaterial.PBRMATERIAL_ALPHABLEND
         this.fadeMaterial = fadeMaterial
-        this.housePrefabs = this.createHousePrefab(scene)
-        this.cabinPrefabs = this.createHousePrefab(scene, true)
+        this.humanHouseFloor = createBuildingFloor(HUMAN_HOUSE_WIDTH, HOUSE_DEPTH, WALL_THICKNESS, PILLAR_SIZE, this.detailedFloor, true)
+        this.cabinPrefabs = this.createCabinPrefab(scene)
         this.mausoleumFloor = createBuildingFloor(MAUSOLEUM_SIZE, MAUSOLEUM_SIZE, MAUSOLEUM_WALL_THICKNESS,
             MAUSOLEUM_PILLAR_SIZE, this.detailedFloor)
         this.opaqueBatchMesh = MeshBuilder.CreateBox('buildingOpaqueBlockBatch', {width: 1, height: 1, depth: 1, wrap: true}, scene)
         this.opaqueBatchMesh.parent = parent
         this.opaqueBatchMesh.position.y = -0.5
         this.groundContact = new BuildingGroundContact(scene)
-        TerrainManager.contactShadow?.configure(this.groundContact.material, true)
         this.opaqueBatchMesh.material = this.groundContact.material
         this.opaqueBatchMesh.isPickable = false
         this.opaqueBatchMesh.alwaysSelectAsActiveMesh = true
@@ -1710,7 +1699,7 @@ export const BuildingManager = {
     },
 
     async warmUpFadeShader() {
-        const source = this.housePrefabs?.roof
+        const source = this.cabinPrefabs?.roof
         if (source == null || this.parent == null || this.fadeMaterial == null) {
             return
         }
@@ -1740,7 +1729,7 @@ export const BuildingManager = {
 
     addBuilding(data: BuildingData) {
         if ((data.tp !== HUMAN_HOUSE_TYPE && data.tp !== SHED_TYPE && data.tp !== STONE_MAUSOLEUM_TYPE && data.tp !== CABIN_TYPE)
-            || this.buildings.has(data.id) || !this.housePrefabs || !this.parent || !this.fadeMaterial) {
+            || this.buildings.has(data.id) || !this.cabinPrefabs || !this.parent || !this.fadeMaterial) {
             return
         }
         let building = this.cachedBuildings.get(data.id)
@@ -1752,23 +1741,29 @@ export const BuildingManager = {
             } else {
                 Object.assign(building.data, data)
                 building.data.doorOpen = data.doorOpen === true
-                building.shouldOcclusionFade = false
+                if (!(building instanceof HumanHouseView)) building.shouldOcclusionFade = false
                 building.setPreviewYOffset(0)
                 building.recountYPosition()
                 // Snap to the server's current door/fade state without playing
                 // sounds for changes that happened while the chunk was absent.
-                if (building instanceof BuildingView || building instanceof MausoleumView) {
+                if (building instanceof GabledBuildingView || building instanceof MausoleumView) {
                     building.playCloseSoundWhenClosed = false
                 }
                 building.updateDoorAnimation(1)
-                building.updateFade(1, false, false)
+                if (!(building instanceof HumanHouseView)) building.updateFade(1, false, false)
             }
         }
-        building ??= data.tp === SHED_TYPE
-            ? new ShedView(data, this.parent, this.fadeMaterial)
-            : data.tp === STONE_MAUSOLEUM_TYPE
-                ? new MausoleumView(data, this.parent, this.fadeMaterial, this.mausoleumFloor!)
-                : new BuildingView(data, data.tp === CABIN_TYPE ? this.cabinPrefabs! : this.housePrefabs, this.parent, this.fadeMaterial)
+        if (!building && data.tp === HUMAN_HOUSE_TYPE) {
+            if (!this.humanHouses) {
+                this.humanHouses = new HumanHouseBatch(this.parent.getScene(), this.parent)
+                for (const {mesh} of [this.humanHouses.timber, this.humanHouses.glass]) Lights.registerSharedLightMesh(mesh)
+                addBuildingShadowCaster(this.humanHouses.timber.mesh)
+            }
+            building = new HumanHouseView(data, this.humanHouseFloor!, this.humanHouses)
+        }
+        building ??= data.tp === SHED_TYPE ? new ShedView(data, this.parent, this.fadeMaterial)
+            : data.tp === STONE_MAUSOLEUM_TYPE ? new MausoleumView(data, this.parent, this.fadeMaterial, this.mausoleumFloor!)
+                : new CabinView(data, this.cabinPrefabs, this.parent, this.fadeMaterial)
         this.buildings.set(data.id, building)
         const floorTiles = building.getFloorTiles()
         if (floorTiles.length > 0) {
@@ -1922,8 +1917,9 @@ export const BuildingManager = {
         }
         let playerInsideBuilding = false
         let rebuildOpaqueBatch = false
+        const house = this.houseVisibility
+        house?.interior.set(-2, -2)
         this.buildings.forEach((building) => {
-            rebuildOpaqueBatch = building.updateDoorAnimation(timeRate) || rebuildOpaqueBatch
             const playerInside = playerX != null
                 && playerZ != null
                 && building.containsInteriorPoint(playerX, playerZ)
@@ -1931,15 +1927,48 @@ export const BuildingManager = {
                 && selectedTargetZ != null
                 && building.containsInteriorPoint(selectedTargetX, selectedTargetZ)
             playerInsideBuilding ||= playerInside && building.affectsInteriorLighting()
-            rebuildOpaqueBatch = building.updateFade(timeRate, playerInside, selectedTargetInside) || rebuildOpaqueBatch
+            if (building instanceof HumanHouseView) {
+                building.updateDoorAnimation(timeRate)
+                const slot = building.renderSlot
+                if (house && camera && slot >= 0 && (playerInside || selectedTargetInside)) {
+                    const walls = building.nearWalls(camera)
+                    if (playerInside) {
+                        house.interior.x = slot
+                        house.nearWalls.x = walls
+                    }
+                    if (selectedTargetInside) {
+                        house.interior.y = slot
+                        house.nearWalls.y = walls
+                    }
+                }
+            } else {
+                rebuildOpaqueBatch = building.updateDoorAnimation(timeRate) || rebuildOpaqueBatch
+                rebuildOpaqueBatch = building.updateFade(timeRate, playerInside, selectedTargetInside) || rebuildOpaqueBatch
+            }
         })
+        if (house) {
+            house.player.z = house.target.z = 0
+            if (camera && this.humanHouses?.timber.mesh.thinInstanceCount && MyPlayer.myChar) {
+                const {houseRevealCenter: center, houseRevealProjection: projection} = this
+                center.copyFrom(MyPlayer.myModel?.node.getAbsolutePosition() ?? MyPlayer.myChar.pos)
+                center.y += MyPlayer.myChar.getModelHeight() * 0.5
+                projectScreenReveal(camera, center, house.interior.x >= 0 ? 1.66 : 1.12, house.player, projection)
+                if (selectedTargetX != null && selectedTarget) {
+                    center.copyFrom(selectedTarget.pos)
+                    center.y += selectedTarget.getModelHeight() * 0.5
+                    projectScreenReveal(camera, center, house.interior.y >= 0 ? 1.66 : 1.12, house.target, projection)
+                }
+            }
+        }
         if (rebuildOpaqueBatch) this.rebuildOpaqueBatch()
         Lights.setInsideBuilding(playerInsideBuilding)
     },
 
     updateOcclusion(camera: Camera | null) {
         if (camera == null || MyPlayer.myModel == null) {
-            this.buildings.forEach((building) => building.shouldOcclusionFade = false)
+            for (const building of this.buildings.values()) {
+                if (!(building instanceof HumanHouseView)) building.shouldOcclusionFade = false
+            }
             return
         }
 
@@ -1963,6 +1992,7 @@ export const BuildingManager = {
         }).filter(segment => segment.distance > 0)
 
         this.buildings.forEach((building) => {
+            if (building instanceof HumanHouseView) return
             building.shouldOcclusionFade = building.isVisible()
                 && segments.some(segment => building.intersectsOcclusionSegment(
                     cameraPosition,
@@ -2002,11 +2032,13 @@ export const BuildingManager = {
             this.groundContactRevision++
             this.groundContactTerrain = {world, revision: world.renderRevision, snowMask, outdoor, indoor: Lights.indoor}
         }
+        this.humanHouses?.clear()
         this.buildings.forEach((building) => {
             building.setVisible(building.isVisible())
             if (building instanceof ShedView && building.visible) building.refreshGroundContact(this.groundContactRevision, outdoor)
-            if (building instanceof BuildingView && building.visible) building.refreshRoofSnow(this.groundContactRevision)
+            if (building instanceof HumanHouseView && building.visible) building.appendBatchedHouse(world?.blockMap ?? [])
         })
+        this.humanHouses?.flush()
         this.rebuildOpaqueBatch()
         this.refreshSunShadows()
     },
@@ -2020,7 +2052,7 @@ export const BuildingManager = {
         if (!Lights.indoor) {
             for (const building of this.buildings.values()) {
                 if (!building.visible) continue
-                if (building instanceof BuildingView) {
+                if (building instanceof GabledBuildingView) {
                     building.appendSunShadowProxies(gables)
                     continue
                 }
@@ -2038,7 +2070,7 @@ export const BuildingManager = {
     },
 
     rebuildOpaqueBatch() {
-        if (!this.opaqueBatchMesh || !this.glassBatchMesh || !this.housePrefabs || !this.groundContact) return
+        if (!this.opaqueBatchMesh || !this.glassBatchMesh || !this.groundContact) return
         const matrices: Matrix[] = []
         const uvData: Vector2[] = []
         const glassMatrices: Matrix[] = []
@@ -2047,9 +2079,9 @@ export const BuildingManager = {
         groundContact.clear()
         this.buildings.forEach((building) => {
             if (building instanceof ShedView) building.appendBatchedBlocks(matrices, uvData, groundContact)
-            else building.appendBatchedBlocks(matrices, uvData, this.housePrefabs!)
+            else if (!(building instanceof HumanHouseView)) building.appendBatchedBlocks(matrices, uvData)
+            if (building instanceof CabinView) building.appendBatchedGlass(glassMatrices, glassUvData)
         })
-        this.buildings.forEach((building) => building.appendBatchedGlass(glassMatrices, glassUvData, this.housePrefabs!))
         updateWorldInstanceBuffers(this.opaqueBatchMesh, matrices, uvData)
         groundContact.upload(this.opaqueBatchMesh, matrices.length)
         updateWorldInstanceBuffers(this.glassBatchMesh, glassMatrices, glassUvData)
@@ -2063,7 +2095,7 @@ export const BuildingManager = {
         const revision = this.detailedFloor ? world?.renderRevision : undefined
         for (const [building, view] of this.floorViews) {
             if (building.visible && this.buildings.get(building.data.id) === building
-                && view.world === world && view.revision === revision && view.height === building.floorMesh.position.y) continue
+                && view.world === world && view.revision === revision && view.height === building.floorTransform.position.y) continue
             for (const instance of view.instances) instance.batch.remove(instance)
             this.floorViews.delete(building)
         }
@@ -2076,7 +2108,7 @@ export const BuildingManager = {
                     const floor = createStonePathRenderer(scene, this.parent, true)
                     const terrainMarks = StepMarksRenderer.field
                     terrainMarks?.configure(floor.material)
-                    TerrainManager.contactShadow?.configure(floor.material, false, !!terrainMarks)
+                    TerrainManager.contactShadow?.configure(floor.material, !!terrainMarks)
                     mesh = floor.mesh
                 } else {
                     mesh = createSimpleHouseFloorPavingMesh(scene, this.parent)
@@ -2088,7 +2120,7 @@ export const BuildingManager = {
             }
             const batch = this.floorBatch
             if (!batch) continue
-            const {position, rotation} = building.floorMesh
+            const {position, rotation} = building.floorTransform
             const transform = Matrix.RotationY(rotation.y).multiply(Matrix.Translation(position.x, position.y, position.z))
             const uv = Vector2.Zero()
             const pavingData: number[] = []
@@ -2110,6 +2142,9 @@ export const BuildingManager = {
 
     clearWorld() {
         Lights.setInsideBuilding(false)
+        this.houseVisibility?.reset()
+        this.humanHouses?.clear()
+        this.humanHouses?.flush()
         this.selectionPreviewBuilding = null
         this.buildings.forEach((building) => building.dispose())
         this.buildings.clear()
@@ -2122,152 +2157,64 @@ export const BuildingManager = {
         this.refreshSunShadows()
     },
 
-    createHousePrefab(scene: Scene, cabin = false) {
-        const HOUSE_WIDTH = cabin ? CABIN_WIDTH : HUMAN_HOUSE_WIDTH
-        const DOOR_CENTER_X = (HOUSE_WIDTH - 1) / 2
-        const WALL_THICKNESS = cabin ? CABIN_WALL_THICKNESS : 0.2
-        type PartGroup = 'base' | 'wallMinX' | 'wallMaxX' | 'wallMinZ' | 'wallMaxZ' | 'roof' | 'door' | 'glass'
-        const groups = {} as Record<PartGroup, {parts: Mesh[], uvData: number[]}>
+    createCabinPrefab(scene: Scene): BuildingPrefabs {
+        const doorCenter = (CABIN_WIDTH - 1) / 2
+        const groups = {} as Record<OpaquePartGroup, {parts: Mesh[], uvData: number[]}>
         const blockParts = {} as Record<OpaquePartGroup, BuildingBlockPart[]>
         const glassPanes: Matrix[] = []
-        for (const group of ['base', 'wallMinX', 'wallMaxX', 'wallMinZ', 'wallMaxZ', 'roof', 'door', 'glass'] as PartGroup[]) {
+        for (const group of [...cabinWallGroups, 'roof', 'door'] as const) {
             groups[group] = {parts: [], uvData: []}
-        }
-        for (const group of ['base', 'wallMinX', 'wallMaxX', 'wallMinZ', 'wallMaxZ', 'roof', 'door'] as OpaquePartGroup[]) {
             blockParts[group] = []
         }
-        const addBox = (
-            name: string,
-            width: number,
-            height: number,
-            depth: number,
-            x: number,
-            y: number,
-            z: number,
-            material: Vector2,
-            rotationX = 0,
-            group: PartGroup = 'base',
-            rotationZ = 0,
-            gableSide?: 'wallMinX' | 'wallMaxX',
-        ) => {
+        const addBox = (name: string, width: number, height: number, depth: number, x: number, y: number, z: number,
+            material: Vector2, rotationX: number, group: OpaquePartGroup, rotationZ = 0) => {
             const box = MeshBuilder.CreateBox(name, {width, height, depth, wrap: true}, scene)
             box.position.set(x, y, z)
             box.rotation.set(rotationX, 0, rotationZ)
-            const uvData = groups[group].uvData
-            const exteriorWall = group === 'wallMinX' || group === 'wallMaxX' || group === 'wallMinZ' || group === 'wallMaxZ'
-                ? group : gableSide
-            const surfaceUv = !cabin && (exteriorWall || (group !== 'roof' && group !== 'glass'))
-                ? encodeWallDampUv(material, y, exteriorWall ?? (group === 'door' ? 'wood'
-                    : material === MaterialEnum1.BRICK_GRAY.uv ? 'corner' : 'foundation'))
-                : material
-            for (let i = 0; i < box.getTotalVertices(); i++) {
-                uvData.push(surfaceUv.x, surfaceUv.y)
-            }
-            groups[group].parts.push(box)
-            if (group !== 'glass') {
-                blockParts[group].push({
-                    matrix: Matrix.Scaling(width, height, depth)
-                        .multiply(Matrix.RotationYawPitchRoll(0, rotationX, rotationZ))
-                        .multiply(Matrix.Translation(x, y + 0.5, z)),
-                    material: surfaceUv,
-                })
-            }
+            const {parts, uvData} = groups[group]
+            for (let i = 0; i < box.getTotalVertices(); i++) uvData.push(material.x, material.y)
+            parts.push(box)
+            blockParts[group].push({
+                matrix: Matrix.Scaling(width, height, depth)
+                    .multiply(Matrix.RotationYawPitchRoll(0, rotationX, rotationZ))
+                    .setTranslationFromFloats(x, y + 0.5, z),
+                material,
+            })
         }
-        const addWallGrid = (
-            name: string,
-            length: number,
-            height: number,
-            x: number,
-            y: number,
-            z: number,
-            runsAlongX: boolean,
-            group: PartGroup,
-        ) => {
+        const addWallGrid = (name: string, length: number, height: number, x: number, y: number, z: number,
+            runsAlongX: boolean, group: OpaquePartGroup) => {
             for (let lengthOffset = 0; lengthOffset < length - 0.001;) {
                 const pieceLength = Math.min(0.5, length - lengthOffset)
+                const horizontalOffset = -length / 2 + lengthOffset + pieceLength / 2
                 for (let heightOffset = 0; heightOffset < height - 0.001;) {
-                    const pieceHeight = Math.min(cabin ? 0.25 : 0.5, height - heightOffset)
-                    const horizontalOffset = -length / 2 + lengthOffset + pieceLength / 2
-                    if (cabin) {
-                        const centerX = x + (runsAlongX ? horizontalOffset : 0)
-                        const centerY = y - height / 2 + heightOffset + pieceHeight / 2
-                        const centerZ = z + (runsAlongX ? 0 : horizontalOffset)
-                        // Two overlapping blocks give each horizontal log a stepped,
-                        // rounded profile while retaining the shared block batch.
-                        for (const [logHeight, logDepth] of [[pieceHeight, WALL_THICKNESS * 0.8], [pieceHeight * 0.8, WALL_THICKNESS]]) {
-                            addBox(name, runsAlongX ? logHeight : logDepth, pieceLength,
-                                runsAlongX ? logDepth : logHeight, centerX, centerY, centerZ,
-                                MaterialEnum1.WOOD_3.uv, runsAlongX ? 0 : Math.PI / 2,
-                                group, runsAlongX ? Math.PI / 2 : 0)
-                        }
-                        heightOffset += pieceHeight
-                        continue
+                    const pieceHeight = Math.min(0.25, height - heightOffset)
+                    const centerX = x + (runsAlongX ? horizontalOffset : 0)
+                    const centerY = y - height / 2 + heightOffset + pieceHeight / 2
+                    const centerZ = z + (runsAlongX ? 0 : horizontalOffset)
+                    // Two overlapping blocks form the rounded profile of a horizontal log.
+                    for (const [logHeight, logDepth] of [[pieceHeight, CABIN_WALL_THICKNESS * 0.8],
+                        [pieceHeight * 0.8, CABIN_WALL_THICKNESS]]) {
+                        addBox(name, runsAlongX ? logHeight : logDepth, pieceLength,
+                            runsAlongX ? logDepth : logHeight, centerX, centerY, centerZ,
+                            MaterialEnum1.WOOD_3.uv, runsAlongX ? 0 : Math.PI / 2, group, runsAlongX ? Math.PI / 2 : 0)
                     }
-                    addBox(
-                        name,
-                        runsAlongX ? pieceLength : WALL_THICKNESS,
-                        pieceHeight,
-                        runsAlongX ? WALL_THICKNESS : pieceLength,
-                        x + (runsAlongX ? horizontalOffset : 0),
-                        y - height / 2 + heightOffset + pieceHeight / 2,
-                        z + (runsAlongX ? 0 : horizontalOffset),
-                        MaterialEnum1.WOOD_PLANKS.uv,
-                        0,
-                        group,
-                    )
                     heightOffset += pieceHeight
                 }
                 lengthOffset += pieceLength
             }
         }
         const addWindowPane = (x: number, z: number, rotationY = 0) => {
-            const pane = MeshBuilder.CreatePlane('buildingWindowGlass', {
-                width: WINDOW_WIDTH,
-                height: WINDOW_HEIGHT,
-            }, scene)
-            pane.position.set(x, WINDOW_BOTTOM + WINDOW_HEIGHT / 2, z)
-            pane.rotation.y = rotationY
-            for (let i = 0; i < pane.getTotalVertices(); i++) {
-                groups.glass.uvData.push(MaterialEnumTrans.GLASS.uv.x, MaterialEnumTrans.GLASS.uv.y)
-            }
-            groups.glass.parts.push(pane)
-            glassPanes.push(
-                Matrix.Scaling(WINDOW_WIDTH, WINDOW_HEIGHT, 1)
-                    .multiply(Matrix.RotationY(rotationY))
-                    .multiply(Matrix.Translation(x, WINDOW_BOTTOM + WINDOW_HEIGHT / 2, z)),
-            )
+            glassPanes.push(Matrix.Scaling(WINDOW_WIDTH, WINDOW_HEIGHT, 1)
+                .multiply(Matrix.RotationY(rotationY))
+                .setTranslationFromFloats(x, WINDOW_BOTTOM + WINDOW_HEIGHT / 2, z))
         }
 
-        if (!cabin) for (const x of [-0.5, HOUSE_WIDTH - 0.5]) {
-            for (const z of [-0.5, HOUSE_DEPTH - 0.5]) {
-                for (let level = 0; level < 5; level++) {
-                    addBox(
-                        'buildingPillar',
-                        PILLAR_SIZE,
-                        PILLAR_SIZE,
-                        PILLAR_SIZE,
-                        x,
-                        FLOOR_HEIGHT + PILLAR_SIZE / 2 + level * PILLAR_SIZE,
-                        z,
-                        MaterialEnum1.BRICK_GRAY.uv,
-                    )
-                }
-            }
-        }
-
-        const longWallSegments = [
-            {center: 0.1, length: 0.8},
-            {center: 1, length: 1},
-            {center: 2, length: 1},
-            {center: 3, length: 1},
-            {center: 3.9, length: 0.8},
-        ]
         const addWindowSection = (
             sectionStart: number,
             sectionEnd: number,
             windowCenter: number,
             z: number,
-            group: PartGroup,
+            group: OpaquePartGroup,
             runsAlongX = true,
         ) => {
             addWindowPane(runsAlongX ? windowCenter : z, runsAlongX ? z : windowCenter,
@@ -2325,51 +2272,17 @@ export const BuildingManager = {
                 )
             }
         }
-        if (cabin) {
-            addWindowSection(-0.65, HOUSE_WIDTH - 0.35, 0.75, -0.5, 'wallMinZ')
-            const doorStart = DOOR_CENTER_X - DOOR_OPENING_WIDTH / 2
-            const doorEnd = DOOR_CENTER_X + DOOR_OPENING_WIDTH / 2
-            addWindowSection(-0.65, doorStart, 0.25, HOUSE_DEPTH - 0.5, 'wallMaxZ')
-            addWallGrid('cabinLogWall', HOUSE_WIDTH - 0.35 - doorEnd, 2, (doorEnd + HOUSE_WIDTH - 0.35) / 2,
-                FLOOR_HEIGHT + 1, HOUSE_DEPTH - 0.5, true, 'wallMaxZ')
-        } else {
-            for (const segment of longWallSegments) {
-                for (const z of [-0.5, HOUSE_DEPTH - 0.5]) {
-                    const wallGroup: PartGroup = z === -0.5 ? 'wallMinZ' : 'wallMaxZ'
-                    if (z === HOUSE_DEPTH - 0.5 && segment.center === DOOR_CENTER_X) continue
-                    if (z === HOUSE_DEPTH - 0.5 && (segment.center === 3 || segment.center === 3.9)) continue
-                    const hasWindow = z === -0.5 && (segment.center === 1 || segment.center === 3)
-                    if (hasWindow) {
-                        addWindowSection(
-                            segment.center - segment.length / 2,
-                            segment.center + segment.length / 2,
-                            segment.center,
-                            z,
-                            wallGroup,
-                        )
-                        continue
-                    }
-                    for (let level = 0; level < 2; level++) {
-                        addWallGrid(
-                            'buildingWall',
-                            segment.length,
-                            WALL_HEIGHT,
-                            segment.center,
-                            FLOOR_HEIGHT + WALL_HEIGHT / 2 + level * WALL_HEIGHT,
-                            z,
-                            true,
-                            wallGroup,
-                        )
-                    }
-                }
-            }
-            addWindowSection(2.5, 4.3, 3.5, HOUSE_DEPTH - 0.5, 'wallMaxZ')
-        }
+        addWindowSection(-0.65, CABIN_WIDTH - 0.35, 0.75, -0.5, 'wallMinZ')
+        const doorStart = doorCenter - DOOR_OPENING_WIDTH / 2
+        const doorEnd = doorCenter + DOOR_OPENING_WIDTH / 2
+        addWindowSection(-0.65, doorStart, 0.25, HOUSE_DEPTH - 0.5, 'wallMaxZ')
+        addWallGrid('cabinLogWall', CABIN_WIDTH - 0.35 - doorEnd, 2, (doorEnd + CABIN_WIDTH - 0.35) / 2,
+            FLOOR_HEIGHT + 1, HOUSE_DEPTH - 0.5, true, 'wallMaxZ')
         addWallGrid(
             'buildingDoorLintel',
             DOOR_OPENING_WIDTH,
             0.2,
-            DOOR_CENTER_X,
+            doorCenter,
             FLOOR_HEIGHT + DOOR_HEIGHT + 0.1,
             HOUSE_DEPTH - 0.5,
             true,
@@ -2382,7 +2295,7 @@ export const BuildingManager = {
                     DOOR_WIDTH / 2,
                     DOOR_HEIGHT / 4,
                     DOOR_THICKNESS,
-                    DOOR_CENTER_X - DOOR_WIDTH / 4 + xStep * DOOR_WIDTH / 2,
+                    doorCenter - DOOR_WIDTH / 4 + xStep * DOOR_WIDTH / 2,
                     FLOOR_HEIGHT + DOOR_HEIGHT / 8 + yStep * DOOR_HEIGHT / 4,
                     HOUSE_DEPTH - 0.5,
                     MaterialEnum1.WOOD_PLANKS_DARK.uv,
@@ -2397,7 +2310,7 @@ export const BuildingManager = {
                 DOOR_WIDTH,
                 DOOR_BRACE_HEIGHT,
                 DOOR_BRACE_DEPTH,
-                DOOR_CENTER_X,
+                doorCenter,
                 FLOOR_HEIGHT + DOOR_HEIGHT * heightRatio,
                 HOUSE_DEPTH - 0.5 + DOOR_THICKNESS / 2 + DOOR_BRACE_DEPTH / 2,
                 MaterialEnum1.WOOD_1.uv,
@@ -2405,177 +2318,80 @@ export const BuildingManager = {
                 'door',
             )
         }
-        if (cabin) {
-            for (const x of [-0.5, HOUSE_WIDTH - 0.5]) {
-                if (x > 0) {
-                    addWindowSection(-0.65, HOUSE_DEPTH - 0.35, (HOUSE_DEPTH - 1) / 2,
-                        x, 'wallMaxX', false)
-                    continue
-                }
-                addWallGrid('cabinLogWall', HOUSE_DEPTH + 0.3, 2, x, FLOOR_HEIGHT + 1,
-                    (HOUSE_DEPTH - 1) / 2, false, x < 0 ? 'wallMinX' : 'wallMaxX')
+        for (const x of [-0.5, CABIN_WIDTH - 0.5]) {
+            if (x > 0) {
+                addWindowSection(-0.65, HOUSE_DEPTH - 0.35, (HOUSE_DEPTH - 1) / 2,
+                    x, 'wallMaxX', false)
+                continue
             }
-        } else {
-            const shortWallSegments = [
-                {center: 0.1, length: 0.8},
-                {center: 1, length: 1},
-                {center: 1.9, length: 0.8},
-            ]
-            for (const segment of shortWallSegments) {
-                for (const x of [-0.5, HOUSE_WIDTH - 0.5]) {
-                    const wallGroup: PartGroup = x === -0.5 ? 'wallMinX' : 'wallMaxX'
-                    for (let level = 0; level < 2; level++) {
-                        addWallGrid(
-                            'buildingWall',
-                            segment.length,
-                            WALL_HEIGHT,
-                            x,
-                            FLOOR_HEIGHT + WALL_HEIGHT / 2 + level * WALL_HEIGHT,
-                            segment.center,
-                            false,
-                            wallGroup,
-                        )
-                    }
-                }
-            }
-
+            addWallGrid('cabinLogWall', HOUSE_DEPTH + 0.3, 2, x, FLOOR_HEIGHT + 1,
+                (HOUSE_DEPTH - 1) / 2, false, x < 0 ? 'wallMinX' : 'wallMaxX')
         }
 
         const wallTop = BUILDING_WALL_TOP
-        if (cabin) {
-            for (const x of [-0.5, HOUSE_WIDTH - 0.5]) {
-                for (let offset = 0; offset < ROOF_RISE; offset += 0.25) {
-                    const height = Math.min(0.25, ROOF_RISE - offset)
-                    const length = Math.min(HOUSE_DEPTH,
-                        2 * (ROOF_RISE - offset - height - SHED_ROOF_THICKNESS / 2) / Math.tan(ROOF_ANGLE))
-                    if (length <= 0) continue
-                    addWallGrid('cabinGableLog', length, height, x, wallTop + offset + height / 2,
-                        (HOUSE_DEPTH - 1) / 2, false, 'roof')
-                }
-            }
-        } else {
-            for (const x of [-0.5, HOUSE_WIDTH - 0.5]) {
-                const gableSteps = [1, 2, 3, 2, 1]
-                for (let zStep = 0; zStep < gableSteps.length; zStep++) {
-                    for (let yStep = 0; yStep < gableSteps[zStep]; yStep++) {
-                        addBox(
-                            'buildingGableStep',
-                            WALL_THICKNESS,
-                            ROOF_STEP_HEIGHT,
-                            ROOF_STEP_DEPTH,
-                            x,
-                            wallTop + ROOF_STEP_HEIGHT / 2 + yStep * ROOF_STEP_HEIGHT,
-                            zStep * ROOF_STEP_DEPTH,
-                            MaterialEnum1.WOOD_PLANKS.uv,
-                            0,
-                            'roof',
-                            0,
-                            x < 0 ? 'wallMinX' : 'wallMaxX',
-                        )
-                    }
-                }
+        for (const x of [-0.5, CABIN_WIDTH - 0.5]) {
+            for (let offset = 0; offset < ROOF_RISE; offset += 0.25) {
+                const height = Math.min(0.25, ROOF_RISE - offset)
+                const length = Math.min(HOUSE_DEPTH,
+                    2 * (ROOF_RISE - offset - height - SHED_ROOF_THICKNESS / 2) / Math.tan(ROOF_ANGLE))
+                if (length <= 0) continue
+                addWallGrid('cabinGableLog', length, height, x, wallTop + offset + height / 2,
+                    (HOUSE_DEPTH - 1) / 2, false, 'roof')
             }
         }
-
-        const roofCenterY = wallTop + ROOF_RISE / 2
         const roofCenterZ = (HOUSE_DEPTH - 1) / 2
-        if (cabin) {
-            const minX = -0.5 - ROOF_END_OVERHANG
-            const length = HOUSE_WIDTH + ROOF_END_OVERHANG * 2
-            for (const side of [-1, 1]) {
-                for (let x = 0, strip = 0; x < length - 0.001; x += 0.5, strip++) {
-                    const width = Math.min(0.5, length - x)
-                    const offset = Math.sin(strip * 17.13) * 0.025
-                    const heightOffset = Math.sin(strip * 91.71) * 0.005
-                    for (let distance = 0; distance < ROOF_SLOPE_LENGTH - 0.001; distance += 0.5) {
-                        const depth = Math.min(0.5, ROOF_SLOPE_LENGTH - distance)
-                        const run = (distance + depth / 2 + offset) * Math.cos(ROOF_ANGLE)
-                        addBox('cabinRoofPlank', width, SHED_ROOF_THICKNESS, depth,
-                            minX + x + width / 2, wallTop + ROOF_RISE - run * Math.tan(ROOF_ANGLE) + heightOffset,
-                            roofCenterZ + side * run, MaterialEnum1.WOOD_PLANKS_DARK.uv,
-                            side * ROOF_ANGLE, 'roof')
-                    }
+        const minX = -0.5 - ROOF_END_OVERHANG
+        const length = CABIN_WIDTH + ROOF_END_OVERHANG * 2
+        for (const side of [-1, 1]) {
+            for (let x = 0, strip = 0; x < length - 0.001; x += 0.5, strip++) {
+                const width = Math.min(0.5, length - x)
+                const offset = Math.sin(strip * 17.13) * 0.025
+                const heightOffset = Math.sin(strip * 91.71) * 0.005
+                for (let distance = 0; distance < ROOF_SLOPE_LENGTH - 0.001; distance += 0.5) {
+                    const depth = Math.min(0.5, ROOF_SLOPE_LENGTH - distance)
+                    const run = (distance + depth / 2 + offset) * Math.cos(ROOF_ANGLE)
+                    addBox('cabinRoofPlank', width, SHED_ROOF_THICKNESS, depth,
+                        minX + x + width / 2, wallTop + ROOF_RISE - run * Math.tan(ROOF_ANGLE) + heightOffset,
+                        roofCenterZ + side * run, MaterialEnum1.WOOD_PLANKS_DARK.uv,
+                        side * ROOF_ANGLE, 'roof')
                 }
             }
-            for (let x = 0; x < length - 0.001; x += 0.5) {
-                const width = Math.min(0.5, length - x)
-                addBox('cabinRoofRidge', width, 0.12, 0.16, minX + x + width / 2,
-                    wallTop + ROOF_RISE, roofCenterZ, MaterialEnum1.WOOD_PLANKS_DARK.uv, 0, 'roof')
-            }
-        } else {
-            for (const side of [-1, 1]) {
-                addBox(
-                    'buildingRoofSlope',
-                    HOUSE_WIDTH + 2 * ROOF_END_OVERHANG,
-                    ROOF_THICKNESS,
-                    ROOF_SLOPE_LENGTH,
-                    (HOUSE_WIDTH - 1) / 2,
-                    roofCenterY,
-                    roofCenterZ + side * ROOF_RUN / 2,
-                    MaterialEnum1.HAY.uv,
-                    side * ROOF_ANGLE,
-                    'roof',
-                )
-            }
-
+        }
+        for (let x = 0; x < length - 0.001; x += 0.5) {
+            const width = Math.min(0.5, length - x)
+            addBox('cabinRoofRidge', width, 0.12, 0.16, minX + x + width / 2,
+                wallTop + ROOF_RISE, roofCenterZ, MaterialEnum1.WOOD_PLANKS_DARK.uv, 0, 'roof')
         }
 
-        const mergeParts = (parts: Mesh[], uvData: number[], name: string, material: PBRMaterial, exposedOnly = false) => {
-            const merged = exposedOnly ? createBuildingBoxSurface(parts, uvData, name).mesh : Mesh.MergeMeshes(parts, true, true)!
-            merged.name = name
-            merged.material = material
-            if (!exposedOnly) merged.setVerticesData('uvc', uvData, false, 2)
-            merged.isPickable = false
+        const walls = {} as Record<CabinWall, Mesh>
+        for (const wall of cabinWallGroups) {
+            const {parts, uvData} = groups[wall]
+            walls[wall] = createBuildingBoxSurface(parts, uvData, `cabin${wall}Source`).mesh
+            walls[wall].setEnabled(false)
+        }
+        const frontWalls = {} as BuildingPrefabs['frontWalls']
+        for (const facing of ['+X', '-X', '+Z', '-Z'] as const) {
+            const sources = cabinFrontWalls[facing].map(group => walls[group])
+            const clones = sources.map(mesh => mesh.clone(mesh.name + facing))
+            clones.forEach(mesh => mesh.setEnabled(true))
+            const merged = Mesh.MergeMeshes(clones, true, true)!
+            merged.name = `cabinFrontWalls_${facing}`
+            merged.setVerticesData('uvc', sources.flatMap(mesh => Array.from(mesh.getVerticesData('uvc') ?? [])), false, 2)
             merged.setEnabled(false)
-            return merged
+            frontWalls[facing] = merged
         }
-        const source = {
-            base: cabin ? null : mergeParts(groups.base.parts, groups.base.uvData, 'humanHouseBaseSource', Materials.blockMat1!),
-            wallMinX: mergeParts(groups.wallMinX.parts, groups.wallMinX.uvData, 'humanHouseWallMinXSource', Materials.blockMat1!, true),
-            wallMaxX: mergeParts(groups.wallMaxX.parts, groups.wallMaxX.uvData, 'humanHouseWallMaxXSource', Materials.blockMat1!, true),
-            wallMinZ: mergeParts(groups.wallMinZ.parts, groups.wallMinZ.uvData, 'humanHouseWallMinZSource', Materials.blockMat1!, true),
-            wallMaxZ: mergeParts(groups.wallMaxZ.parts, groups.wallMaxZ.uvData, 'humanHouseWallMaxZSource', Materials.blockMat1!, true),
+        Object.values(walls).forEach(mesh => mesh.dispose())
+        const surface = (group: 'roof' | 'door') => {
+            const {parts, uvData} = groups[group]
+            const mesh = createBuildingBoxSurface(parts, uvData, `cabin_${group}Prefab`).mesh
+            mesh.material = this.fadeMaterial
+            mesh.isPickable = false
+            mesh.setEnabled(false)
+            return mesh
         }
-        type WallKey = 'wallMinX' | 'wallMaxX' | 'wallMinZ' | 'wallMaxZ'
-        const wallKeys: WallKey[] = ['wallMinX', 'wallMaxX', 'wallMinZ', 'wallMaxZ']
-        const frontWallKeys: Record<BuildingFacing, WallKey[]> = {
-            '+Z': ['wallMinX', 'wallMinZ'],
-            '-Z': ['wallMaxX', 'wallMaxZ'],
-            '+X': ['wallMaxX', 'wallMinZ'],
-            '-X': ['wallMinX', 'wallMaxZ'],
-        }
-        const mergePrefabs = (meshes: Mesh[], name: string) => {
-            const clones = meshes.map((mesh, index) => {
-                const clone = mesh.clone(`${name}_${index}`)!
-                clone.setEnabled(true)
-                return clone
-            })
-            const uvData = meshes.flatMap((mesh) => Array.from(mesh.getVerticesData('uvc') ?? []))
-            return mergeParts(clones, uvData, name, Materials.blockMat1!)
-        }
-        const variants = {} as BuildingPrefabs['variants']
-        for (const facing of ['+X', '-X', '+Z', '-Z'] as BuildingFacing[]) {
-            const front = frontWallKeys[facing]
-            variants[facing] = {
-                shell: mergePrefabs(
-                    [...(source.base ? [source.base] : []), ...wallKeys.filter((key) => !front.includes(key)).map((key) => source[key])],
-                    `humanHouseShell5x3_${facing}`,
-                ),
-                frontWalls: mergePrefabs(
-                    front.map((key) => source[key]),
-                    `humanHouseFrontWalls5x3_${facing}`,
-                ),
-            }
-        }
-        Object.values(source).forEach((mesh) => mesh?.dispose())
         return {
-            variants,
-            roof: mergeParts(groups.roof.parts, groups.roof.uvData, 'humanHouseRoof5x3Prefab', this.fadeMaterial!, cabin),
-            door: mergeParts(groups.door.parts, groups.door.uvData, 'humanHouseDoor5x3Prefab', this.fadeMaterial!, true),
-            glass: mergeParts(groups.glass.parts, groups.glass.uvData, 'humanHouseGlass5x3Prefab', Materials.blockMatTrans!),
-            blocks: blockParts,
-            glassPanes,
-            floor: createBuildingFloor(HOUSE_WIDTH, HOUSE_DEPTH, WALL_THICKNESS, cabin ? 0 : PILLAR_SIZE, this.detailedFloor, !cabin),
+            frontWalls, roof: surface('roof'), door: surface('door'), blocks: blockParts, glassPanes,
+            floor: createBuildingFloor(CABIN_WIDTH, HOUSE_DEPTH, CABIN_WALL_THICKNESS, 0, this.detailedFloor),
         }
     },
 }

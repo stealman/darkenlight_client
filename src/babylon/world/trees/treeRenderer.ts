@@ -2,6 +2,7 @@ import { Camera, Matrix, Mesh, Quaternion, Scene, TransformNode, Vector2, Vector
 import type { Material, Observer } from '@babylonjs/core'
 import { SHRUB_MAX_BEND } from '../foliageMotion'
 import type { shrubMotion } from '../foliageMotion'
+import { projectScreenReveal } from '../screenReveal'
 import { createTreeGeometry } from './treeGeometry'
 import type { TreeVariant } from './treeGenerator'
 import { getTreeInstanceTemplates, placeTreeShape } from './treeInstanceTemplates'
@@ -538,32 +539,8 @@ export class TreeRenderer {
     }
 
     private projectReveal(camera: Camera, center: Vector3, radius: number, reveal: Vector4) {
-        reveal.z = 0
-        if (radius <= 0 || (this.revealCamera && this.revealCamera !== camera)) return
-
-        const point = this.revealProjection
-        const projection = camera.getProjectionMatrix()
-        Vector3.TransformCoordinatesToRef(center, camera.getViewMatrix(), point)
-        const depth = this.scene.useRightHandedSystem ? -point.z : point.z
-        if (depth <= camera.minZ || depth >= camera.maxZ) return
-        Vector3.TransformCoordinatesToRef(point, projection, point)
-        const engine = this.scene.getEngine()
-        const {x, y, width, height} = camera.viewport
-        const viewportX = x * engine.getRenderWidth(), viewportY = y * engine.getRenderHeight()
-        const viewportWidth = width * engine.getRenderWidth(), viewportHeight = height * engine.getRenderHeight()
-        const pixelRadius = radius * Math.abs(projection.m[5]) * viewportHeight / 2
-            / (camera.mode === Camera.PERSPECTIVE_CAMERA ? depth : 1)
-        if (pixelRadius < 1) return
-        const pixelX = (point.x + 1) * viewportWidth * .5, pixelY = (point.y + 1) * viewportHeight * .5
-        if (pixelX + pixelRadius < 0 || pixelX - pixelRadius > viewportWidth
-            || pixelY + pixelRadius < 0 || pixelY - pixelRadius > viewportHeight) return
-        const depthBuffer = engine.isNDCHalfZRange ? point.z : (point.z + 1) * 0.5
-        reveal.set(
-            viewportX + pixelX,
-            viewportY + pixelY,
-            1 / (pixelRadius * pixelRadius),
-            engine.useReverseDepthBuffer ? -depthBuffer : depthBuffer,
-        )
+        if (this.revealCamera && this.revealCamera !== camera) reveal.z = 0
+        else projectScreenReveal(camera, center, radius, reveal, this.revealProjection)
     }
 
     getStats() {

@@ -72,6 +72,12 @@ export async function warmUpWorldInstanceMaterials(meshes: Iterable<Mesh | null 
     for (const [mesh, material] of depthPrePass) await warm(mesh, material)
 }
 
+export function uploadWorldInstanceMatrixRange(mesh: Mesh, matrices: Float32Array, start: number, end: number) {
+    const offset = start * 16
+    const buffer = mesh.getVertexBuffer('world0')!.getBuffer()!
+    mesh.getEngine().updateDynamicVertexBuffer(buffer, matrices.subarray(offset, end * 16), offset * Float32Array.BYTES_PER_ELEMENT)
+}
+
 export function updateWorldInstanceBuffers(mesh: Mesh, matrices: Matrix[], uvData: Vector2[], refreshBounds = true): Float32Array {
     let buffers = buffersByMesh.get(mesh)
     if (!buffers) {

@@ -125,7 +125,7 @@ export function createOutdoorTerrain(parent: TransformNode, fixedView?: TerrainV
         if (material instanceof PBRCustomMaterial) {
             terrainSteps?.configure(material, renderer.stepMaterials.get(material))
             terrainSteps?.configureGlow(material)
-            contactShadow?.configure(material, false, !!terrainSteps)
+            contactShadow?.configure(material, !!terrainSteps)
             configureTerrainSlopeNormals(material)
         }
         const {minimum, maximum} = mesh.getBoundingInfo()

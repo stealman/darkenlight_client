@@ -3,7 +3,6 @@ import type { Matrix, Vector3 } from '@babylonjs/core'
 import type { PBRCustomMaterial } from '@babylonjs/materials'
 import type { MapBlock } from '@/data/worldDataManager'
 import { WATER_BLOCK_TYPE } from './terrainManager'
-import { HOUSE_FOUNDATION_SURFACE } from './buildings/buildingWallDamp'
 import type { TerrainStepField } from './terrainStepField'
 
 const SAMPLES_PER_TILE = 16
@@ -53,7 +52,7 @@ export class TerrainContactShadow {
         this.texture = this.createTexture(1, 1)
     }
 
-    configure(material: PBRCustomMaterial, foundationOnly = false, shareStepTexture = false) {
+    configure(material: PBRCustomMaterial, shareStepTexture = false) {
         material.AddUniform('terrainContactShadowBounds', 'vec4', this.bounds)
         if (!shareStepTexture) {
             material.AddUniform('terrainContactShadowMask', 'sampler2D', null)
@@ -65,8 +64,7 @@ export class TerrainContactShadow {
         }
         material.Fragment_Before_Lights(`
             ${material.CustomParts.Fragment_Before_Lights ?? ''}
-            if (terrainContactShadowBounds.z > 0.0 && geometricNormalW.y > 0.65
-                ${foundationOnly ? `&& buildingSurface.x == ${HOUSE_FOUNDATION_SURFACE}.0` : ''}) {
+            if (terrainContactShadowBounds.z > 0.0 && geometricNormalW.y > 0.65) {
                 vec2 contactUV = (vPositionW.xz - terrainContactShadowBounds.xy) * terrainContactShadowBounds.zw;
                 if (all(greaterThanEqual(contactUV, vec2(0.0))) && all(lessThan(contactUV, vec2(1.0)))) {
                     float contactShade = ${shareStepTexture ? 'stepContactShadow(contactUV)' : 'texture2D(terrainContactShadowMask, contactUV).r'};

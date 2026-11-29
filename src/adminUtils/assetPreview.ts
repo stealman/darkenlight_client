@@ -21,6 +21,7 @@ import { StaticsManager } from '@/babylon/world/statics/staticsManager'
 import { StoneWall } from '@/babylon/world/statics/objects/stoneWall'
 import { StaticObjectsCodebook } from '@/babylon/world/statics/staticsCodebook'
 import { BuildingManager } from '@/babylon/world/buildings/buildingManager'
+import { humanHouseDefaults } from '@/babylon/world/buildings/humanHouseLayout'
 import { StaticEquipPartsRenderer } from '@/babylon/world/statics/staticEquipPartsRenderer'
 import { EquipManager } from '@/babylon/item/equipManager'
 import { WeaponModelsCb } from '@/babylon/item/codebook/weaponModelsCb'
@@ -30,6 +31,7 @@ import type { MeshAnimation } from '@/babylon/animations/animation'
 import { createTerrainPreview } from './terrainPreview'
 import { createStaticBiomePreview } from './staticBiomePreview'
 import { createProceduralTreePreview } from './proceduralTreePreview'
+import { createHumanHousePreview } from './humanHousePreview'
 import { ALL_TREE_SHADER_FEATURES, TREE_SHADER, TREE_SPECIES, TREE_SPECIES_BY_TYPE } from '@/babylon/world/trees/treeSpecies'
 import type { TreeSpecies, TreeSurfaceDetail } from '@/babylon/world/trees/treeSpecies'
 import { TreeRenderer } from '@/babylon/world/trees/treeRenderer'
@@ -133,10 +135,6 @@ export async function installAssetPreview(
         parent.rotation.y = Number(rotationSlider.value) * Math.PI / 180
         rotationOutput.value = rotationSlider.value + '°'
     }
-    const centerRotation = (x = 0, z = 0) => {
-        parent.setPivotPoint(new Vector3(x, 0, z))
-        rotatePreview()
-    }
     rotationSlider.addEventListener('input', rotatePreview)
     WorldRenderer.worldParentNode = parent
     const contactMaterial = WorldRenderer.createStaticBlockMaterial(scene, true)
@@ -170,6 +168,7 @@ export async function installAssetPreview(
     controls.prepend(biomes.controls)
     const proceduralTrees = createProceduralTreePreview(scene, parent, parameters, () => void show(false))
     controls.insertBefore(proceduralTrees.controls, parameters.parentElement)
+    let humanHouse: ReturnType<typeof createHumanHousePreview> | undefined
     biomes.setActive(false)
     for (const batch of [StoneBatch.prefab!, ...staticBatchPrefabs]) {
         Lights.addShadowCaster(batch.mesh, false)
@@ -190,6 +189,10 @@ export async function installAssetPreview(
     const clear = () => {
         generation++
         proceduralTrees.clear()
+        if (humanHouse) {
+            humanHouse.clear()
+            humanHouse.controls.hidden = true
+        }
         shrubRenderer?.rebuild([])
         proceduralTrees.controls.hidden = true
         parent.rotation.y = 0
@@ -232,7 +235,7 @@ export async function installAssetPreview(
     const entries = () => tab === 'Statics'
         ? [...Object.entries(TREE_SPECIES).map(([kind, species]) => ({id: 'lowpoly:' + kind, name: species.name})),
             ...Array.from(StaticObjectsCodebook.values(), v => ({id: String(v.type), name: v.name}))]
-        : tab === 'Buildings' ? ['House', 'Shed', 'Mausoleum', 'Cabin'].map((name, i) => ({id: String(i + 1), name}))
+        : tab === 'Buildings' ? ['Human House', 'Shed', 'Mausoleum', 'Cabin'].map((name, i) => ({id: String(i + 1), name}))
         : Object.entries(MonsterTypes).map(([key, type]) => ({
             id: String(type.id),
             name: monsterNames[type.id] ?? key.toLowerCase().replace(/(^|_)([a-z])/g, (_, prefix, letter) => (prefix ? ' ' : '') + letter.toUpperCase()),
@@ -258,11 +261,12 @@ export async function installAssetPreview(
         const current = generation
         localStorage.setItem(storageKey, JSON.stringify({tab, choice: choice.value}))
         error.textContent = ''
-        if (tab === 'Statics') biomes.labelPlots()
+        if (tab === 'Statics' || tab === 'Buildings') biomes.labelPlots()
         if (!choice.value) return
         try {
             const id = Number(choice.value)
             const isStoneWall = tab === 'Statics' && id === 210
+            const isHumanHouse = tab === 'Buildings' && id === 1
             const species = tab === 'Statics' && choice.value.startsWith('lowpoly:') ? choice.value.slice(8) as TreeSpecies : undefined
             proceduralTrees.controls.hidden = !species
             if (reset && species) proceduralTrees.restore(species)
@@ -270,6 +274,7 @@ export async function installAssetPreview(
             else if (reset && tab === 'Statics' && id === 208) parameters.value = JSON.stringify({
                 ...StaticObjectsCodebook.get(id), meta: {orientation: 'Z', length: 2},
             }, null, 2)
+            else if (reset && isHumanHouse) parameters.value = JSON.stringify(humanHouseDefaults, null, 2)
             else if (reset) parameters.value = JSON.stringify(tab === 'Statics' ? { ...StaticObjectsCodebook.get(id), meta: id === 403 ? { bannerIndex: 0 } : { facing: '+Z' } } : tab === 'Buildings' ? { facing: '+Z', ...(id === 2 ? {width: 5, depth: 3} : {}), doorOpen: false } : { ...Object.values(MonsterTypes).find(v => v.id === id) }, null, 2)
             const data = JSON.parse(parameters.value)
             if (tab === 'Statics') {
@@ -362,13 +367,42 @@ export async function installAssetPreview(
                     biomes.frame(0.65, 7, reset)
                 }
             } else if (tab === 'Buildings') {
-                BuildingManager.addBuilding({...data, id: 1, tp: id, x: 0, z: 0})
-                const b = BuildingManager.buildings.get(1)!
-                b.shouldOcclusionFade = true
-                b.setVisible(true)
-                refreshBuildingBatches()
-                b.roofMesh.setEnabled(roof.checked)
-                camera.target.set(2, 1, 1); camera.radius = 12
+                biomes.prepareTerrain()
+                if (isHumanHouse) {
+                    if (!humanHouse) {
+                        humanHouse = createHumanHousePreview(scene, parent, () => void show(false))
+                        controls.insertBefore(humanHouse.controls, parameters.parentElement)
+                    }
+                    humanHouse.controls.hidden = false
+                    for (const {batch} of masonryBatches) batch.setTopWeatheringEnabled(Settings.isDetalLevelHigh())
+                    const house = humanHouse.render(data, biomes.slots, roof.checked)
+                    biomes.renderTerrain(house.footprints)
+                    biomes.labelPlots(house.triangles.map(count => count.toLocaleString('cs-CZ') + ' △'))
+                    if (reset) {
+                        camera.alpha = 2.22 - house.yaw
+                        camera.beta = 0.94
+                    }
+                    biomes.frame(house.ridgeY * 0.49, Math.max(10.6, house.width * 1.95, house.depth * 1.95), reset)
+                } else {
+                    for (const [index, {x, z}] of biomes.slots.entries()) {
+                        const turned = data.facing === '+X' || data.facing === '-X'
+                        const width = id === 2 ? data.width ?? 5 : 4
+                        const depth = id === 2 ? data.depth ?? 3 : id === 3 ? 4 : 3
+                        BuildingManager.addBuilding({...data, id: index + 1, tp: id,
+                            x: x - Math.floor(((turned ? depth : width) - 1) / 2),
+                            z: z - Math.floor(((turned ? width : depth) - 1) / 2)})
+                    }
+                    for (const b of BuildingManager.buildings.values()) {
+                        b.setVisible(true)
+                        if ('roofMesh' in b) {
+                            b.shouldOcclusionFade = true
+                            b.roofMesh.setEnabled(roof.checked)
+                        }
+                    }
+                    refreshBuildingBatches()
+                    biomes.renderTerrain()
+                    biomes.frame(1.35, 10, reset)
+                }
             } else {
                 const type = Object.values(MonsterTypes).find(v => v.id === id)!
                 if (!MonsterLoader.monsterTemplates.has(type.templateId)) await MonsterLoader.loadMonsterMesh(Object.values(MonsterTemplates).find(v => v.id === type.templateId)!)
@@ -385,12 +419,13 @@ export async function installAssetPreview(
                 play()
                 camera.target.set(0, 1, 0); camera.radius = 5
             }
-            if (tab !== 'Statics') centerRotation(tab === 'Buildings' ? camera.target.x : 0, tab === 'Buildings' ? camera.target.z : 0)
+            if (tab !== 'Statics' && tab !== 'Buildings') rotatePreview()
         } catch (e) { error.textContent = String(e); console.error(e) }
     }
     const list = (restore = false) => {
         choice.replaceChildren(...entries().filter(v => (v.name + ' ' + v.id).toLowerCase().includes(search.value.toLowerCase()))
             .map(v => new Option(v.id.startsWith('lowpoly:') ? v.name : v.id + ' · ' + v.name, v.id)))
+        if (tab === 'Buildings' && choice.options.length) choice.selectedIndex = 0
         if (restore && saved.tab === tab && Array.from(choice.options).some(o => o.value === saved.choice)) choice.value = saved.choice!
         void show(true)
     }
@@ -409,14 +444,15 @@ export async function installAssetPreview(
             get('assetApply').hidden = name === 'Monsters'
             parameters.readOnly = name === 'Monsters'
             search.value = ''
-            if (name !== 'Statics') biomes.setActive(false)
+            const usesBiomes = name === 'Statics' || name === 'Buildings'
+            if (!usesBiomes) biomes.setActive(false)
             terrain.setActive(name === 'Terrain')
-            if (name === 'Statics') biomes.setActive(true)
-            rotationControl.hidden = name === 'Terrain' || name === 'Statics'
+            if (usesBiomes) biomes.setActive(true)
+            rotationControl.hidden = name === 'Terrain' || usesBiomes
             hint.textContent = name === 'Terrain' ? 'Pravým tlačítkem posouvej · kolečkem přibližuj' : assetHint
             if (controls.hidden) localStorage.setItem(storageKey, JSON.stringify({tab: name}))
             else list(true)
-            if (name === 'Postava') {camera.target.set(0, 1.05, 0); camera.radius = 3.45; centerRotation()}
+            if (name === 'Postava') {camera.target.set(0, 1.05, 0); camera.radius = 3.45; rotatePreview()}
         }
         button.setAttribute('aria-pressed', String(name === tab))
         tabs.append(button)
@@ -426,7 +462,10 @@ export async function installAssetPreview(
     search.oninput = () => list()
     choice.onchange = () => void show(true)
     get('assetApply').onclick = () => void show(false)
-    roof.onchange = () => BuildingManager.buildings.forEach(b => b.roofMesh.setEnabled(roof.checked))
+    roof.onchange = () => {
+        if (choice.value === '1' && tab === 'Buildings') humanHouse?.setView(roof.checked)
+        else BuildingManager.buildings.forEach(b => { if ('roofMesh' in b) b.roofMesh.setEnabled(roof.checked) })
+    }
     animation.onchange = play; loop.onchange = play; get('assetPlay').onclick = play; weapon.onchange = updateWeapon
     const savedTab = Array.from(tabs.querySelectorAll('button')).find(b => b.textContent === saved.tab)
     savedTab?.click()

@@ -486,6 +486,8 @@ export const WorldRenderer = {
             const meshes = [this.block1?.mesh, this.translucentPlane?.mesh,
                 BuildingManager.opaqueBatchMesh, BuildingManager.glassBatchMesh, TerrainManager.terrainWater?.mesh,
                 TerrainManager.seaWaterLevel === null ? undefined : TerrainManager.seaWater?.mesh]
+            const houses = BuildingManager.humanHouses
+            if (houses?.timber.mesh.thinInstanceCount) meshes.push(houses.timber.mesh, houses.glass.mesh)
             for (const {batch} of staticShapeBatches) {
                 const mesh = batch.prefab?.mesh
                 if (mesh?.thinInstanceCount) meshes.push(mesh)

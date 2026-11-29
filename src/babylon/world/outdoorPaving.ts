@@ -26,7 +26,7 @@ export function createOutdoorPaving(terrain: TransformNode, detailed: boolean,
         renderer = createStonePathRenderer(terrain.getScene(), terrain, false, !Settings.isDetalLevelHigh(), !detailed)
         const {mesh, material} = renderer
         if (detailed) terrainSteps?.configure(material)
-        contactShadow?.configure(material, false, detailed && !!terrainSteps)
+        contactShadow?.configure(material, detailed && !!terrainSteps)
         Lights.registerSharedLightMesh(mesh)
         mesh.onDisposeObservable.addOnce(() => Lights.unregisterSharedLightMesh(mesh))
         batch = new OutdoorInstanceBatch(mesh)

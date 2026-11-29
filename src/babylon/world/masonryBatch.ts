@@ -6,6 +6,7 @@ import { Prefab, WorldRenderer } from './worldRenderer'
 import { StaticTerrainContact } from './statics/staticTerrainContact'
 import { stoneAtlasRow, stoneAtlasShader } from './stoneAtlas'
 import { terrainTextureUrls } from './terrainTextureUrls'
+import { configureHouseReveal } from './buildings/houseVisibility'
 import { FULL_TOP_EXPOSURE, MASONRY_TOP_EXPOSURE, markMasonryTopExposure, masonryTopWeatheringFragment,
     masonryTopWeatheringFunctions, TOP_CENTER_EXPOSURE } from './masonryTopWeathering'
 
@@ -117,7 +118,8 @@ function createGeometry(mesh: Mesh, shape: MasonryShape) {
     mesh.setVerticesData(EDGE_COORDS, edgeCoords, false, 3)
 }
 
-function createMaterial(scene: Scene, weathering: boolean, topWeathering: boolean, existingContact: StaticTerrainContact | null) {
+function createMaterial(scene: Scene, weathering: boolean, topWeathering: boolean, existingContact: StaticTerrainContact | null,
+    houseInstances: boolean) {
     const material = new PBRCustomMaterial('masonryAtlas', scene)
     material.metallic = 0
     material.roughness = 0.96
@@ -134,6 +136,7 @@ function createMaterial(scene: Scene, weathering: boolean, topWeathering: boolea
     if (weathering) material.AddUniform('masonryRelief', 'sampler2D', load(terrainTextureUrls.stonePathRelief))
     const varyings = 'varying vec2 vMasonryUV; varying float vMasonryRow; varying float vMasonryCrown; varying float vMasonryTopGlow;'
         + 'varying vec4 vMasonryEdges;'
+        + (houseInstances ? 'varying float vMasonryHouse;' : '')
         + (topWeathering ? 'varying vec4 vMasonryTop;' : '')
     if (topWeathering) material.AddAttribute(MASONRY_TOP_EXPOSURE)
     material.Vertex_Definitions(`${stoneAtlasShader}${varyings} attribute vec2 uvc;
@@ -148,6 +151,9 @@ function createMaterial(scene: Scene, weathering: boolean, topWeathering: boolea
     material.Vertex_Before_PositionUpdated(`
         // The atlas row packs instance flags. The fractional parts carry shape and seed.
         vec2 cell = floor(uvc);
+        ${houseInstances ? `
+            vMasonryHouse = floor(cell.x / 8.0);
+            cell.x -= vMasonryHouse * 8.0;` : ''}
         float polished = step(${POLISHED_ROW_OFFSET}.0, cell.y);
         cell.y -= polished * ${POLISHED_ROW_OFFSET}.0;
         float grave = floor(cell.y / ${GRAVE_ROW_OFFSET}.0);
@@ -293,6 +299,7 @@ function createMaterial(scene: Scene, weathering: boolean, topWeathering: boolea
             finalSpecularScaled *= max(masonryPolished, ${topWeathering ? 'masonryPuddle' : '0.0'});
         #endif
     `)
+    if (houseInstances) configureHouseReveal(material, 'floor(vMasonryHouse * 0.5 + 0.25)', 'mod(vMasonryHouse, 2.0) > 0.5')
     material.shadowDepthWrapper = new ShadowDepthWrapper(material, scene, {standalone: true})
     return {material, contact}
 }
@@ -333,7 +340,8 @@ function createMasonryBatch(shape: MasonryShape, castsSunShadow = true) {
             const mesh = this.prefab!.mesh
             this.topWeathering = enabled && this.weathering
             const index = Number(this.topWeathering)
-            const variant = this.variants[index] ??= createMaterial(mesh.getScene(), this.weathering, this.topWeathering, this.contact)
+            const variant = this.variants[index] ??= createMaterial(mesh.getScene(), this.weathering, this.topWeathering,
+                this.contact, shape === 'block' && !castsSunShadow)
             mesh.material = variant.material
             this.contact = variant.contact
         },

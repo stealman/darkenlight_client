@@ -274,6 +274,7 @@ export const MaterialEnum1 = {
     TERRAIN_WINTER_GRASS: new MaterialEnum(23, new Vector2(6.5, 2.5)),
     STEEL_1: new MaterialEnum(25, new Vector2(0.5, 8.5)),
     HAY: new MaterialEnum(33, new Vector2(0.5, 6.5)),
+    ROOF_TILE: new MaterialEnum(34, new Vector2(2.5, 6.5)),
 
     getMaterialByIndex(index: number): Vector2 {
         return Object.values(MaterialEnum1).find(item => item.index === index)?.uv;

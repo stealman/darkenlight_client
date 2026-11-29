@@ -1,8 +1,7 @@
 import { Mesh, Scene } from '@babylonjs/core'
 import { Materials } from '@/babylon/materials'
-import { terrainFringeShader } from '../terrainSurfaceShader'
+import { terrainContactMossShader, terrainFringeShader } from '../terrainSurfaceShader'
 import { configureBuildingRoofSnow } from './buildingRoofSnow'
-import { configureBuildingWallDamp } from './buildingWallDamp'
 
 const ATTRIBUTE = 'buildingGroundContact'
 
@@ -17,7 +16,6 @@ export class BuildingGroundContact {
         material.name = 'building_opaque_material'
         material.maxSimultaneousLights = Materials.blockMat1!.maxSimultaneousLights
         configureBuildingRoofSnow(material)
-        configureBuildingWallDamp(material)
         material.AddAttribute(ATTRIBUTE)
         material.Vertex_Definitions(`
             ${material.CustomParts.Vertex_Definitions}
@@ -38,6 +36,7 @@ export class BuildingGroundContact {
             ${material.CustomParts.Fragment_Definitions}
             varying vec2 vBuildingGroundContact;
             ${terrainFringeShader}
+            ${terrainContactMossShader}
         `)
         material.Fragment_Before_Lights(`
             ${material.CustomParts.Fragment_Before_Lights}
