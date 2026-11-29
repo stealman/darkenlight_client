@@ -508,10 +508,7 @@ export class MonsterModel implements EquipBearer {
     }
 
     getNameTextNodeWorldPosition(): Vector3 {
-        const worldMatrix = this.nameTextNode.getWorldMatrix()
-        const position = new Vector3()
-        worldMatrix.decompose(undefined, undefined, position)
-        return position
+        return this.nameTextNode.getAbsolutePosition()
     }
 
     getOwnerId(): number {

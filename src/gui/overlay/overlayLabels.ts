@@ -27,10 +27,27 @@ interface TemporaryNameFadeState {
     appearedAt: number
 }
 
+interface NpcLabelRaster {
+    name: string
+    title: string
+    fontSize: number
+    dpr: number
+    spacing: number
+    width: number
+    height: number
+    clampWidth: number
+    labelHeight: number
+    normal: HTMLCanvasElement
+    selected?: HTMLCanvasElement
+}
+
+const NPC_RASTER_PADDING = 6
+
 export class OverlayLabels {
     temporaryNameFadeStates = new WeakMap<object, TemporaryNameFadeState>()
     speech = new Map<Character, SpeechBubble[]>()
     private fontListenerInitialized = false
+    private npcRasters = new WeakMap<object, NpcLabelRaster>()
 
     constructor(private readonly view: OverlayCanvasView) {}
 
@@ -44,6 +61,7 @@ export class OverlayLabels {
     reset() {
         this.speech.clear()
         this.temporaryNameFadeStates = new WeakMap<object, TemporaryNameFadeState>()
+        this.npcRasters = new WeakMap()
     }
 
     getSelectedNamePopScale(selectedAt: number, time: number) {
@@ -198,7 +216,7 @@ export class OverlayLabels {
             }
             const pos = npc.getNameTextNodeScreenPosition()
             if (pos) {
-                this.renderNpcLabel(pos, npc.name, npc.getTitle(), tightText, TargetSelector.target === npc)
+                this.renderNpcLabel(npc, pos, npc.name, npc.getTitle(), tightText, TargetSelector.target === npc)
             }
         })
 
@@ -207,7 +225,7 @@ export class OverlayLabels {
             if (!guard) return
             const pos = guard.getNameTextNodeScreenPosition()
             if (pos) {
-                this.renderNpcLabel(pos, guard.getName(), guard.getTitle(), tightText, TargetSelector.target === guard)
+                this.renderNpcLabel(guard, pos, guard.getName(), guard.getTitle(), tightText, TargetSelector.target === guard)
             }
         })
 
@@ -345,31 +363,51 @@ export class OverlayLabels {
         ctx.restore()
     }
 
-    renderNpcLabel(pos: Vector3, name: string, title: string, tightText: boolean, selected: boolean) {
+    renderNpcLabel(owner: object, pos: Vector3, name: string, title: string, tightText: boolean, selected: boolean) {
         if (!Number.isFinite(pos.x) || !Number.isFinite(pos.y)) {
             return
         }
-        const alpha = selected ? 1 : 0.6
-        if (!title) {
-            this.renderOutlinedText(pos.x, pos.y - 6, name, tightText, 'NEUTRAL', this.view.fontSize, pos, alpha, null, true)
-            return
-        }
 
+        const fontSize = this.view.fontSize
+        const dpr = window.devicePixelRatio || 1
+        const spacing = tightText ? this.view.letterSpacingFix : 0
         const ctx = this.view.ctx!
-        const titleText = `[${title}]`
-        const titleFontSize = Math.max(12, this.view.fontSize - 2)
-        const spacingFix = this.view.letterSpacingFix
-        ctx.font = `${this.view.fontSize}px "Roboto", Arial, sans-serif`
-        const nameWidth = CanvasTextUtils.getTextWidth(ctx, name, tightText, spacingFix)
-        ctx.font = `${titleFontSize}px "Roboto", Arial, sans-serif`
-        const titleWidth = CanvasTextUtils.getTextWidth(ctx, titleText, tightText, spacingFix)
-        const totalHeight = this.view.fontSize + titleFontSize + 6
+        let raster = this.npcRasters.get(owner)
+        if (!raster || raster.name !== name || raster.title !== title || raster.fontSize !== fontSize
+            || raster.dpr !== dpr || raster.spacing !== spacing) {
+            ctx.fontKerning = 'normal'
+            ctx.font = `${fontSize}px "Roboto", Arial, sans-serif`
+            const nameWidth = CanvasTextUtils.getTextWidth(ctx, name, tightText, spacing)
+            const titleFontSize = Math.max(12, fontSize - 2)
+            ctx.font = `${titleFontSize}px "Roboto", Arial, sans-serif`
+            const titleWidth = title ? CanvasTextUtils.getTextWidth(ctx, `[${title}]`, tightText, spacing) : 0
+            const clampWidth = Math.max(nameWidth, titleWidth)
+            const labelHeight = title ? fontSize + titleFontSize + 6 : fontSize / 2 + 6
+            const width = Math.ceil((clampWidth + 2 * NPC_RASTER_PADDING) * dpr) / dpr
+            const height = Math.ceil((labelHeight + 2 * NPC_RASTER_PADDING) * dpr) / dpr
+            raster = {name, title, fontSize, dpr, spacing, width, height, clampWidth, labelHeight,
+                normal: this.rasterizeNpcLabel(name, title, width, height, fontSize, tightText, 0.6)}
+            this.npcRasters.set(owner, raster)
+        }
+        const image = selected
+            ? raster.selected ??= this.rasterizeNpcLabel(name, title, raster.width, raster.height, fontSize, tightText, 1)
+            : raster.normal
+        if (title) ViewportManager.movePositionToScreen(pos, raster.clampWidth / 2, raster.labelHeight + 10)
+        ctx.drawImage(image, pos.x - raster.width / 2, pos.y - raster.labelHeight - NPC_RASTER_PADDING, raster.width, raster.height)
+    }
 
-        ViewportManager.movePositionToScreen(pos, Math.max(nameWidth, titleWidth) / 2, totalHeight + 10)
-
-        const nameY = pos.y - totalHeight + this.view.fontSize / 2
-        this.renderOutlinedText(pos.x, nameY, name, tightText, 'NEUTRAL', this.view.fontSize, undefined, alpha, null, true)
-        this.renderOutlinedText(pos.x, nameY + this.view.fontSize / 2 + titleFontSize / 2 + 6, titleText, tightText, 'NEUTRAL', titleFontSize, undefined, alpha, '#e9dabe', true)
+    private rasterizeNpcLabel(name: string, title: string, width: number, height: number, fontSize: number,
+        tightText: boolean, alpha: number): HTMLCanvasElement {
+        const {canvas, ctx} = createOverlayRaster(width, height)
+        const x = width / 2
+        const nameY = NPC_RASTER_PADDING + fontSize / 2
+        this.renderOutlinedText(x, nameY, name, tightText, 'NEUTRAL', fontSize, undefined, alpha, null, true, ctx)
+        if (title) {
+            const titleFontSize = Math.max(12, fontSize - 2)
+            const titleY = nameY + fontSize / 2 + titleFontSize / 2 + 6
+            this.renderOutlinedText(x, titleY, `[${title}]`, tightText, 'NEUTRAL', titleFontSize, undefined, alpha, '#e9dabe', true, ctx)
+        }
+        return canvas
     }
 
     renderOutlinedText(
@@ -453,6 +491,7 @@ export class OverlayLabels {
     }
 
     invalidateTextRasters() {
+        this.npcRasters = new WeakMap()
         this.speech.forEach(bubbles => bubbles.forEach(bubble => { bubble.image = null }))
     }
 }

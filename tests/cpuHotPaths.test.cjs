@@ -41,6 +41,30 @@ test('the first viewport calculation culls against initialized camera matrices',
     }
 })
 
+test('overlay positions use pixel coordinates in the camera viewport', async () => {
+    const {FreeCamera, Matrix, NullEngine, Scene, Vector3, Viewport} = await import('@babylonjs/core/index.js')
+    const engine = new NullEngine({renderWidth: 1280, renderHeight: 800})
+    const scene = new Scene(engine)
+    try {
+        const camera = new FreeCamera('overlay', Vector3.Zero(), scene)
+        camera.setTarget(new Vector3(0, 0, 1))
+        camera.viewport = new Viewport(0.125, 0.25, 0.75, 0.5)
+        scene.setTransformMatrix(camera.getViewMatrix(), camera.getProjectionMatrix())
+        const {ViewportManager} = loadModule('utils/viewport.ts', {
+            '@babylonjs/core': {Matrix, Vector3, Viewport},
+            '@/babylon/scene/renderer': {Renderer: {scene, engine, camera}},
+        })
+
+        const position = ViewportManager.getPositionOnScreen(new Vector3(0, 0, 10))
+        assert.equal(position.x, 640)
+        assert.equal(position.y, 400)
+        assert.equal(ViewportManager.getPositionOnScreen(new Vector3(0, 0, -10)), null)
+    } finally {
+        scene.dispose()
+        engine.dispose()
+    }
+})
+
 test('shadow bindings are reused only for the same light slot and render pass', () => {
     const calls = []
     class ShadowGenerator {
@@ -525,7 +549,7 @@ test('name overlay uses visible IDs and tolerates IDs removed before the next vi
     overlay.getTemporaryNameAlpha = () => 1
     overlay.renderName = () => rendered.push('monster')
     overlay.renderCharacterLabel = () => rendered.push('character')
-    overlay.renderNpcLabel = (_position, name) => rendered.push(name)
+    overlay.renderNpcLabel = (_owner, _position, name) => rendered.push(name)
     overlay.renderNames(1, false)
     assert.deepEqual(rendered, ['monster', 'character', 'npc', 'guard'])
 })

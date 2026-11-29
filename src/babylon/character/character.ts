@@ -94,6 +94,9 @@ class Character implements Attackable, EffectTarget {
     private movementType: string = 'N' // N - None, W - Walk, R - Run
     private actualSpeed: number = 0
     private moveAngle: number | null = null
+    private lastMovementDirectionAngle = NaN
+    private movementDirectionX = 0
+    private movementDirectionZ = 0
     private lookAngle: number | null = null
     private combatApproachTarget: Vector3 | null = null
     private serverMoveTargets: Vector3[] = []
@@ -325,7 +328,14 @@ class Character implements Attackable, EffectTarget {
                 : 1
             const speed = this.getActualSpeed() * serverMoveSpeedFactor
             const angle = Utils.roundToTwoDecimals(this.getMoveAngle()! - (myChar ? 0 : Math.PI / 4))
-            const tgtPos = new Vector3(this.pos.x + Math.cos(angle) * speed * timeRate, 0, this.pos.z -Math.sin(angle) * speed * timeRate)
+            if (angle !== this.lastMovementDirectionAngle) {
+                this.lastMovementDirectionAngle = angle
+                this.movementDirectionX = Math.cos(angle)
+                this.movementDirectionZ = Math.sin(angle)
+            }
+            const tgtPos = new Vector3(
+                this.pos.x + this.movementDirectionX * speed * timeRate, 0, this.pos.z - this.movementDirectionZ * speed * timeRate,
+            )
             if (waitingForServerMoveTarget) {
                 tgtPos.x = this.pos.x
                 tgtPos.z = this.pos.z

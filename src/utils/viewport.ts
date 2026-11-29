@@ -1,9 +1,12 @@
-import { Frustum, Matrix, Vector3 } from '@babylonjs/core'
+import { Frustum, Matrix, Vector3, Viewport } from '@babylonjs/core'
 import { Renderer } from '@/babylon/scene/renderer'
 import { MiniMap } from '@/utils/minimap'
 import { MyPlayer } from '@/data/myPlayer'
 import { GuiButtonManager, GuiButtonsManager } from '@/gui/guiButtonsManager'
 import { Settings } from '@/settings/settings'
+
+const cameraSpacePosition = new Vector3()
+const projectionViewport = new Viewport(0, 0, 1, 1)
 
 export const ViewportManager = {
     viewPortInitialized: false,
@@ -278,14 +281,14 @@ export const ViewportManager = {
         const engine = Renderer.engine!
         const camera = Renderer.camera!
 
-        const camSpacePos = Vector3.TransformCoordinates(pos, camera.getViewMatrix())
-        if (camSpacePos.z <= 0) {
+        Vector3.TransformCoordinatesToRef(pos, camera.getViewMatrix(), cameraSpacePosition)
+        if (cameraSpacePosition.z <= 0) {
             return null
         }
 
-        return Vector3.Project(
-            pos, Matrix.Identity(), scene.getTransformMatrix(), camera.viewport.toGlobal(engine.getRenderWidth(), engine.getRenderHeight())
-        )
+        // Babylon returns the original viewport and writes the pixel dimensions into the reference.
+        camera.viewport.toGlobalToRef(engine.getRenderWidth(), engine.getRenderHeight(), projectionViewport)
+        return Vector3.Project(pos, Matrix.IdentityReadOnly, scene.getTransformMatrix(), projectionViewport)
     },
 
     /**

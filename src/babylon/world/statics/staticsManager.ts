@@ -71,6 +71,7 @@ type StaticTerrainSurface = {
 export const StaticsManager = {
     allStatics : [] as StaticObject[],
     staticsByType: new Map<number, Set<StaticObject>>(),
+    fireplaces: new Set<StaticObject>(),
     collisionGrid: new CollisionGrid<StaticObject>(),
     visibleStatics : [] as StaticObject[],
     visibleShrubs: [] as Shrub[],
@@ -261,6 +262,7 @@ export const StaticsManager = {
         if (this.allStatics.length > previousCount) {
             this.objectsRevision.value++
             const added = this.allStatics[this.allStatics.length - 1]
+            if (added.type === 241 || added.type === 242) this.fireplaces.add(added)
             const tile = `${added.position.x};${added.position.z}`
             let stack = this.staticsByTile.get(tile)
             if (!stack) this.staticsByTile.set(tile, stack = new Set())
@@ -373,6 +375,7 @@ export const StaticsManager = {
                 && (type === undefined || this.allStatics[i].type === type)) {
                 const obj = this.allStatics[i]
                 this.collisionGrid.remove(obj)
+                this.fireplaces.delete(obj)
                 const objects = this.staticsByType.get(obj.type)
                 objects?.delete(obj)
                 if (objects?.size === 0) this.staticsByType.delete(obj.type)
@@ -440,6 +443,7 @@ export const StaticsManager = {
         this.staticPositions = null
         this.cornerConnectionsDirty = false
         this.staticsByType.clear()
+        this.fireplaces.clear()
         this.collisionGrid.clear()
         this.visibleStatics = []
         this.visibleShrubs.length = 0

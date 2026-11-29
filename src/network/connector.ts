@@ -138,10 +138,8 @@ export const Connector = {
     },
 
     sendMessage(msg: Message) {
-        const time = new Date().getTime()
-
-        // Remove from sentMessages all that are older than 1 second
-        this.sentMessages = this.sentMessages.filter((m) => m.sentTime! + 1000 > time)
+        const time = Date.now()
+        this.pruneSentMessages(time)
 
         if (this.sentMessages.length < this.lastSecondLimit) {
             this.doSend(msg, time)
@@ -153,8 +151,7 @@ export const Connector = {
     },
 
     processMessages(time: number) {
-        // Remove from sentMessages all that are older than 1 second
-        this.sentMessages = this.sentMessages.filter((m) => m.sentTime! + 1000 > time)
+        this.pruneSentMessages(time)
 
         if (this.queuedMessages.length > 0 && this.sentMessages.length < this.lastSecondLimit) {
             // Process up to 10 - sentMessages.length messages
@@ -183,6 +180,16 @@ export const Connector = {
             this.lastMoveMessage['sentTime'] = time
             console.log('Sending sync message')
         }*/
+    },
+
+    pruneSentMessages(time: number) {
+        const sent = this.sentMessages
+        let retained = 0
+        for (let index = 0; index < sent.length; index++) {
+            const message = sent[index]
+            if (message.sentTime! + 1000 > time) sent[retained++] = message
+        }
+        sent.length = retained
     },
 
     doSend(msg: OutgoingMessage, time: number) {

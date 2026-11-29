@@ -17,6 +17,11 @@ import { sampleWaterBedHeight } from '@/babylon/world/terrainWaterBed'
 // This absorbs the client/server movement tick offset when sliding along cliffs.
 const TERRAIN_COLLISION_MARGIN = 0.2
 
+function distanceSquaredXZ(x: number, z: number, otherX: number, otherZ: number): number {
+    const dx = x - otherX, dz = z - otherZ
+    return dx * dx + dz * dz
+}
+
 export const Utils = {
 
     getAttackTargetByTypeAndId(type: string, id: number, includeKilled: boolean = false): Attackable | null {
@@ -37,31 +42,22 @@ export const Utils = {
     },
 
     calculateYPos(x: number, z: number, boxSize: number): number {
-        const coveredBlocks = Utils.getCoveredBlocks(x, z, boxSize)
-
-        // From map get all blocks that are covered by the player and find the highest one
-        let highest = 0
-        coveredBlocks.forEach(block => {
-            const walkHeight = Utils.getWalkHeightAtTile(block.x, block.z, false)
-            if (walkHeight > highest) {
-                highest = walkHeight
-            }
-        })
-
-        return highest
+        return Utils.calculateWalkYPos(x, z, boxSize, 0, false)
     },
 
-    calculateWalkYPos(x: number, z: number, boxSize: number, terrainMargin: number = 0): number {
-        const coveredBlocks = Utils.getCoveredBlocks(x, z, boxSize, 1, terrainMargin)
-
+    calculateWalkYPos(x: number, z: number, boxSize: number, terrainMargin = 0, useWaterWalkHeight = true): number {
+        const threshold = 1 - boxSize / 2 + terrainMargin
+        const startZ = Math.floor(z) - 2, endZ = Math.ceil(z) + 2
+        const endX = Math.ceil(x) + 2
         let highest = 0
-        coveredBlocks.forEach(block => {
-            const walkHeight = Utils.getWalkHeightAtTile(block.x, block.z)
-            if (walkHeight > highest) {
-                highest = walkHeight
+        for (let tileX = Math.floor(x) - 2; tileX <= endX; tileX++) {
+            if (!(Math.abs(tileX - x) < threshold)) continue
+            for (let tileZ = startZ; tileZ <= endZ; tileZ++) {
+                if (!(Math.abs(tileZ - z) < threshold)) continue
+                const height = Utils.getWalkHeightAtTile(tileX, tileZ, useWaterWalkHeight)
+                if (height > highest) highest = height
             }
-        })
-
+        }
         return highest
     },
 
@@ -111,20 +107,17 @@ export const Utils = {
     },
 
     getCoveredBlocks(xPos: number, zPos: number, characterWidth: number, blockSize = 1, terrainMargin = 0) {
-        const threshold = blockSize - (characterWidth / 2) + terrainMargin;
-
-        const coveredBlocks = [];
-        for (let x = Math.floor(xPos) -2; x <= Math.ceil(xPos) + 2; x++) {
-            for (let z = Math.floor(zPos) -2; z <= Math.ceil(zPos) + 2; z++) {
-
-                if (Math.abs(x - xPos) < threshold && Math.abs(z - zPos) < threshold) {
-                    coveredBlocks.push( {x: x, z: z} )
-                }
-
+        const threshold = blockSize - characterWidth / 2 + terrainMargin
+        const startZ = Math.floor(zPos) - 2, endZ = Math.ceil(zPos) + 2
+        const endX = Math.ceil(xPos) + 2
+        const coveredBlocks: {x: number, z: number}[] = []
+        for (let x = Math.floor(xPos) - 2; x <= endX; x++) {
+            if (!(Math.abs(x - xPos) < threshold)) continue
+            for (let z = startZ; z <= endZ; z++) {
+                if (Math.abs(z - zPos) < threshold) coveredBlocks.push({x, z})
             }
         }
-
-        return coveredBlocks;
+        return coveredBlocks
     },
 
     getMovementBlockingEntity(charSize: number, charPos: Vector3, targetPos: Vector3): Attackable | null {
@@ -181,8 +174,8 @@ export const Utils = {
         const pointInTree = TreeManager.getPointInTree(targetPos.x, targetPos.z, charSize)
         if (pointInTree) {
             // Check if targetPos is further away from tree than charPos
-            const tgtDist = Vector3.Distance(new Vector3(pointInTree.x, 0, pointInTree.z), new Vector3(targetPos.x, 0, targetPos.z))
-            const origDist = Vector3.Distance(new Vector3(pointInTree.x, 0, pointInTree.z), new Vector3(charPos.x, 0, charPos.z))
+            const tgtDist = distanceSquaredXZ(pointInTree.x, pointInTree.z, targetPos.x, targetPos.z)
+            const origDist = distanceSquaredXZ(pointInTree.x, pointInTree.z, charPos.x, charPos.z)
 
             if (tgtDist < origDist) {
                 return {x: pointInTree.x, z: pointInTree.z}
@@ -197,8 +190,8 @@ export const Utils = {
         const monsterInWay: Monster | null = MonsterManager.isPointInMonster(targetPos.x, targetPos.z, charSize)
         if (monsterInWay) {
             // Check if targetPos is further away from monster than charPos
-            const tgtDist = Vector3.Distance(new Vector3(monsterInWay.pos.x, 0, monsterInWay.pos.z), new Vector3(targetPos.x, 0, targetPos.z))
-            const origDist = Vector3.Distance(new Vector3(monsterInWay.pos.x, 0, monsterInWay.pos.z), new Vector3(charPos.x, 0, charPos.z))
+            const tgtDist = distanceSquaredXZ(monsterInWay.pos.x, monsterInWay.pos.z, targetPos.x, targetPos.z)
+            const origDist = distanceSquaredXZ(monsterInWay.pos.x, monsterInWay.pos.z, charPos.x, charPos.z)
 
             if (tgtDist < origDist) {
                 return {x: monsterInWay.pos.x, z: monsterInWay.pos.z}
@@ -218,8 +211,8 @@ export const Utils = {
         const characterInWay = CharacterManager.isPointInCharacter(targetPos.x, targetPos.z, charSize, MyPlayer.myChar?.id)
         if (characterInWay) {
             // Check if targetPos is further away from character than charPos
-            const tgtDist = Vector3.Distance(new Vector3(characterInWay.pos.x, 0, characterInWay.pos.z), new Vector3(targetPos.x, 0, targetPos.z))
-            const origDist = Vector3.Distance(new Vector3(characterInWay.pos.x, 0, characterInWay.pos.z), new Vector3(charPos.x, 0, charPos.z))
+            const tgtDist = distanceSquaredXZ(characterInWay.pos.x, characterInWay.pos.z, targetPos.x, targetPos.z)
+            const origDist = distanceSquaredXZ(characterInWay.pos.x, characterInWay.pos.z, charPos.x, charPos.z)
 
             if (tgtDist < origDist) {
                 return {x: characterInWay.pos.x, z: characterInWay.pos.z}
@@ -228,8 +221,8 @@ export const Utils = {
 
         const npcInWay = NpcManager.isPointInNpc(targetPos.x, targetPos.z, charSize)
         if (npcInWay) {
-            const tgtDist = Vector3.Distance(new Vector3(npcInWay.pos.x, 0, npcInWay.pos.z), new Vector3(targetPos.x, 0, targetPos.z))
-            const origDist = Vector3.Distance(new Vector3(npcInWay.pos.x, 0, npcInWay.pos.z), new Vector3(charPos.x, 0, charPos.z))
+            const tgtDist = distanceSquaredXZ(npcInWay.pos.x, npcInWay.pos.z, targetPos.x, targetPos.z)
+            const origDist = distanceSquaredXZ(npcInWay.pos.x, npcInWay.pos.z, charPos.x, charPos.z)
 
             if (tgtDist < origDist) {
                 return {x: npcInWay.pos.x, z: npcInWay.pos.z}
@@ -241,25 +234,24 @@ export const Utils = {
     getAlternateMovementPos(charBoxSize: number, moveAngle: number, charX: number, charZ: number, tgtPosX: number, tgtPosZ: number, speed: number, timeRate: number): Vector3 | null {
         const plusTgtPosX = charX + Math.cos(moveAngle + Math.PI / 1.5) * speed * timeRate
         const plusTgtPosZ = charZ - Math.sin(moveAngle + Math.PI / 1.5) * speed * timeRate
-        const plusTgtPointDistance = Vector3.Distance(new Vector3(plusTgtPosX, 0, plusTgtPosZ), new Vector3(tgtPosX, 0, tgtPosZ))
+        const plusTgtPointDistance = Math.sqrt(distanceSquaredXZ(plusTgtPosX, plusTgtPosZ, tgtPosX, tgtPosZ))
 
         const minusTgtPosX = charX + Math.cos(moveAngle - Math.PI / 1.5) * speed * timeRate
         const minusTgtPosZ = charZ - Math.sin(moveAngle - Math.PI / 1.5) * speed * timeRate
-        const minusTgtPointDistance = Vector3.Distance(new Vector3(minusTgtPosX, 0, minusTgtPosZ), new Vector3(tgtPosX, 0, tgtPosZ))
+        const minusTgtPointDistance = Math.sqrt(distanceSquaredXZ(minusTgtPosX, minusTgtPosZ, tgtPosX, tgtPosZ))
 
-        const plusMovePossible = !Utils.isMovementCollision(charBoxSize, new Vector3(charX, 0, charZ), new Vector3(plusTgtPosX, 0, plusTgtPosZ))
-        const minusMovePossible = !Utils.isMovementCollision(charBoxSize, new Vector3(charX, 0, charZ), new Vector3(minusTgtPosX, 0, minusTgtPosZ))
+        const origin = new Vector3(charX, 0, charZ)
+        const plusTarget = new Vector3(plusTgtPosX, 0, plusTgtPosZ)
+        const minusTarget = new Vector3(minusTgtPosX, 0, minusTgtPosZ)
+        const plusMovePossible = !Utils.isMovementCollision(charBoxSize, origin, plusTarget)
+        const minusMovePossible = !Utils.isMovementCollision(charBoxSize, origin, minusTarget)
 
         if (plusMovePossible && (plusTgtPointDistance <= minusTgtPointDistance || !minusMovePossible)) {
-            return new Vector3(plusTgtPosX, 0, plusTgtPosZ)
+            return plusTarget
         }
 
         if (minusMovePossible && (minusTgtPointDistance < plusTgtPointDistance || !plusMovePossible)) {
-            return new Vector3(minusTgtPosX, 0, minusTgtPosZ)
-        }
-
-        if (!plusMovePossible && !minusMovePossible) {
-            return null
+            return minusTarget
         }
         return null
     },

@@ -536,7 +536,7 @@ test('HUD panels leave unchanged DOM alone and refresh resource and target chang
 })
 
 
-test('speech reuses rasters while names and healing draw directly without canvas allocations', () => {
+test('speech and NPC labels reuse rasters while combat names and healing draw directly', () => {
     let paints = 0
     let allocations = 0
     const draws = []
@@ -557,6 +557,7 @@ test('speech reuses rasters while names and healing draw directly without canvas
     const dependencies = {
         '@/data/myPlayer': {MyPlayer: {myChar: char}},
         '@/gui/canvasTextUtils': canvasUtils,
+        '@/gui/combatColors': loadModule('gui/combatColors.ts'),
         '@/utils/viewport': {ViewportManager: {movePositionToScreen() {}}},
     }
     const {OverlayLabels} = loadModule('gui/overlay/overlayLabels.ts', dependencies, {now: () => 1000}, globals)
@@ -594,25 +595,35 @@ test('speech reuses rasters while names and healing draw directly without canvas
     assert.equal(draws.length, initialDraws)
     assert.equal(allocations, initialAllocations)
 
+    const npc = {}
     view.ctx.measureText = text => ({width: text.length * 8})
-    overlay.renderNpcLabel({x: 150, y: 250}, 'Merchant', 'Trader', false)
+    overlay.renderNpcLabel(npc, {x: 150, y: 250}, 'Merchant', 'Trader', false, false)
     assert.deepEqual(strokedText.slice(-2), ['Merchant', '[Trader]'])
+    assert.equal(allocations, initialAllocations + 1)
+    const firstLabel = draws.at(-1)
     const labelPaints = paints
-    overlay.renderNpcLabel({x: 180, y: 260}, 'Merchant', 'Trader', false)
-    assert.ok(paints > labelPaints)
+    overlay.renderNpcLabel(npc, {x: 180, y: 260}, 'Merchant', 'Trader', false, false)
+    const movedLabel = draws.at(-1)
+    assert.equal(paints, labelPaints)
+    assert.equal(allocations, initialAllocations + 1)
+    assert.equal(movedLabel[0], firstLabel[0])
+    assert.equal(movedLabel[1] - firstLabel[1], 30)
+    assert.equal(movedLabel[2] - firstLabel[2], 10)
     overlay.renderName({x: 150, y: 250}, 'Skeleton', false, 'ENEMY', true)
     assert.equal(strokedText.at(-1), 'Skeleton')
     overlay.renderScaledOutlinedText(180, 260, 'Skeleton', false, 'ENEMY', view.fontSize, 1.17, .4)
     assert.equal(view.ctx.globalAlpha, .4)
     overlay.renderScaledOutlinedText(180, 260, 'Skeleton', false, 'ALLY', view.fontSize, 1, 1, false, '#58ef83')
     assert.equal(view.ctx.fillStyle, '#58ef83')
-    assert.equal(draws.length, initialDraws)
-    assert.equal(allocations, initialAllocations)
+    assert.equal(draws.length, initialDraws + 2)
+    assert.equal(allocations, initialAllocations + 1)
     overlay.addSpeech({id: 1, text: 'Resize me'})
     overlay.invalidateTextRasters()
     assert.equal(overlay.speech.get(char)[0].image, null)
     overlay.renderSpeech(1100)
     assert.ok(overlay.speech.get(char)[0].image)
+    overlay.renderNpcLabel(npc, {x: 180, y: 260}, 'Merchant', 'Trader', false, false)
+    assert.notEqual(draws.at(-1)[0], firstLabel[0])
 })
 
 
@@ -650,6 +661,8 @@ test('overlay manager shares its view, routes events and preserves frame and res
             initialize() { calls.push('targets:init') }, unselectTarget() { calls.push('targets:reset') },
         }},
         '@/gui/gm/oreTierOverlay': {GmOreTierOverlay: {onFrame() { calls.push('gm') }}},
+        '@/gui/gm/treeLevelOverlay': {TreeLevelOverlay: {onFrame() { calls.push('tree-levels') }}},
+        '@/gui/gm/spawnCountOverlay': {SpawnCountOverlay: {onFrame() { calls.push('spawn-counts') }}},
     }, Date, {document: {getElementById: () => canvas}, window: {devicePixelRatio: 2}, Image: class {}})
     await overlay.initialize()
     assert.equal(labels.view, indicators.view)
@@ -672,7 +685,7 @@ test('overlay manager shares its view, routes events and preserves frame and res
     }
     calls.length = 0
     overlay.onFrame(1 / 60, 1000)
-    assert.deepEqual(calls, ['clear', 'names', 'damage', 'emerald', 'items', 'hp', 'aggro', 'healing', 'speech', 'gm'])
+    assert.deepEqual(calls, ['clear', 'names', 'damage', 'emerald', 'items', 'hp', 'aggro', 'healing', 'speech', 'gm', 'tree-levels', 'spawn-counts'])
     overlay.damageNumbers.push({})
     overlay.emeraldGainNumbers.push({})
     overlay.itemGainNumbers.push({})

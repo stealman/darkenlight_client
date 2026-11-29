@@ -45,6 +45,7 @@ import { Controller } from '@/controlls/controller'
 import { MyCombatData } from '@/data/myCombatData'
 
 const SPELL_REQUEST_RETRY_DELAY = 1000
+const fireplaceCheck = {x: NaN, z: NaN, currentX: NaN, currentZ: NaN, boxSize: NaN, staticsRevision: -1}
 
 /**
  * Controlling object for the player's character
@@ -152,6 +153,7 @@ export const MyPlayer = {
         this.repeatingSpell = null
         this.affectGroups = []
         this.nearFireplace = null
+        fireplaceCheck.staticsRevision = -1
         this.lastPotionUseTime = 0
         this.nextPotionUseTime = 0
         this.powerStrikeCooldownStart = 0
@@ -171,7 +173,8 @@ export const MyPlayer = {
 
     onFrame(timeRate: number, actualTime: number) {
         if (this.worldTransitionPending) return
-        const coveredBlockCoords = Utils.getCoveredBlocks(this.myChar.pos.x, this.myChar.pos.z, this.myChar.getBoxSize())
+        const {x, z} = this.myChar.pos
+        const boxSize = this.myChar.getBoxSize()
 
         // Cancel auto attack immediately if moving away from target
         if (this.myChar.autoAttackEnd > actualTime) {
@@ -211,20 +214,31 @@ export const MyPlayer = {
         this.resolveLowHealthStatus(actualTime)
 
         // Check if near fireplace
-        this.nearFireplace = this.checkIsNearFireplace(coveredBlockCoords)
+        this.updateNearbyFireplace(x, z, boxSize)
+    },
+
+    updateNearbyFireplace(x: number, z: number, boxSize: number) {
+        const pos = this.myChar.pos
+        const staticsRevision = StaticsManager.objectsRevision.value
+        if (fireplaceCheck.x === x && fireplaceCheck.z === z && fireplaceCheck.boxSize === boxSize
+            && fireplaceCheck.currentX === pos.x && fireplaceCheck.currentZ === pos.z
+            && fireplaceCheck.staticsRevision === staticsRevision) return
+        fireplaceCheck.x = x
+        fireplaceCheck.z = z
+        fireplaceCheck.boxSize = boxSize
+        fireplaceCheck.currentX = pos.x
+        fireplaceCheck.currentZ = pos.z
+        fireplaceCheck.staticsRevision = staticsRevision
+        this.nearFireplace = StaticsManager.fireplaces.size
+            ? this.checkIsNearFireplace(Utils.getCoveredBlocks(x, z, boxSize))
+            : null
     },
 
     checkIsNearFireplace(coveredBlockCoords: { x: number, z: number }[]): { x: number, z: number } | null {
-        if (coveredBlockCoords.length === 0) {
-            return null
-        }
-
+        const margin = 1.5 + 1 - this.myChar.getBoxSize() / 2
+        const pos = this.myChar.pos
         for (const block of coveredBlockCoords) {
-            for (const obj of StaticsManager.allStatics) {
-                if (obj.type !== 241 && obj.type !== 242) {
-                    continue
-                }
-
+            for (const obj of StaticsManager.fireplaces) {
                 const fireX = Math.floor(obj.position.x)
                 const fireZ = Math.floor(obj.position.z)
                 const fireSize = StaticObjectsCodebook.get(obj.type)?.size || 1
@@ -233,8 +247,6 @@ export const MyPlayer = {
 
                 if (obj.type === 242) {
                     // Match the server's covered-tile reach plus half a field, without tile rounding.
-                    const margin = 1.5 + 1 - this.myChar.getBoxSize() / 2
-                    const pos = this.myChar.pos
                     if (pos.x > fireX - margin && pos.x < fireMaxX + margin
                         && pos.z > fireZ - margin && pos.z < fireMaxZ + margin) {
                         return { x: fireX, z: fireZ }

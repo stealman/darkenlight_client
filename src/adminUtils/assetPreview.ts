@@ -211,6 +211,7 @@ export async function installAssetPreview(
         StaticsManager.staticsByTile.clear()
         StaticsManager.dirtyStaticTiles.clear()
         StaticsManager.staticsByType.clear()
+        StaticsManager.fireplaces.clear()
         StaticsManager.visibleStatics = []
         StaticsManager.shrubs.clear()
         StaticsManager.collisionGrid.clear()

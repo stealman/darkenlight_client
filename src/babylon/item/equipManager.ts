@@ -120,7 +120,7 @@ export class EquipItem {
             this.attachmentLocalMatrix.multiplyToRef(this.bone.getFinalMatrix(), this.attachmentBoneWorld)
             this.attachmentBoneWorld.multiplyToRef(this.parent.worldMatrix, this.attachmentWorldMatrix)
         }
-        this.attachmentWorldMatrix.decompose(undefined, this.quaternion, this.position)
+        this.attachmentWorldMatrix.getTranslationToRef(this.position)
     }
 
     onFrame() {

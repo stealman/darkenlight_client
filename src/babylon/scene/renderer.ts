@@ -222,9 +222,9 @@ export const Renderer = {
     onFrame(scene: Scene) {
         const frameStartedAt = performance.now()
         this.frame++
-        const actualTime = new Date().getTime()
+        const actualTime = Date.now()
         let timeRate = this.engine!.getDeltaTime() / 1000
-        this.fps = Number.parseInt(this.engine!.getFps()!.toFixed());
+        this.fps = Math.round(this.engine!.getFps())
 
         if (timeRate > 0.1) {
             console.log("Low frame rate detected: " + this.fps + " FPS, timeRate: " + timeRate)
