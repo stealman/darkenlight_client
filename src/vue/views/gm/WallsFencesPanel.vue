@@ -3,7 +3,7 @@
         <span v-if="multipleWalls">Počet vybraných zdí: {{ selectedStoneWallTiles.length }}</span>
         <template v-else>
             <span>Tile {{ editingStatic.position.x }}, {{ editingStatic.position.z }}</span>
-            <button @click="GMManager.deleteSelectedStatic()">Delete</button>
+            <button aria-keyshortcuts="Delete" @click="GMManager.deleteSelectedStatic()">Delete</button>
         </template>
     </div>
     <div>
@@ -87,8 +87,12 @@
         <div style="margin-top: 1vh">
             <label class="tree-item" :class="{ selected: 'CEMETERY_FENCE' === selectedObjectType }" @click="selectObjectType('CEMETERY_FENCE')">Cemetery Iron Fence</label>
             <label v-if="selectedObjectType === 'CEMETERY_FENCE'">
-                &nbsp;&nbsp;dir.
-                <select v-model="palisadeOrientation">
+                &nbsp;&nbsp;Tvar
+                <select v-model="cemeteryFenceIsCorner">
+                    <option :value="false">Dvojpole</option>
+                    <option :value="true">Roh</option>
+                </select>
+                <select v-if="!cemeteryFenceIsCorner" v-model="palisadeOrientation" aria-label="Orientace dvojpole">
                     <option value="X">X</option>
                     <option value="Z">Z</option>
                 </select>
@@ -189,6 +193,7 @@ const selectedObjectType = ref("")
 const selectedObject = GMManager.selectedWallFence
 const palisadeOrientation = GMManager.palisadeOrientation
 const campFenceDamaged = GMManager.campFenceDamaged
+const cemeteryFenceIsCorner = GMManager.cemeteryFenceIsCorner
 const stoneWallPrecision = GMManager.stoneWallPrecision
 const stoneWallDamage = GMManager.stoneWallDamage
 const stoneWallHeight = GMManager.stoneWallHeight

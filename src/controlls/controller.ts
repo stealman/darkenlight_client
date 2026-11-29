@@ -211,7 +211,7 @@ export const Controller = {
         return near
     },
 
-    processKeydown(e) {
+    processKeydown(e: KeyboardEvent) {
         if (MyPlayer.isDead.value) {
             return
         }
@@ -220,10 +220,16 @@ export const Controller = {
             GMManager.shiftPressed(true)
             return
         }
-        if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement || e.target instanceof HTMLSelectElement || e.target?.isContentEditable) {
+        const target = e.target as HTMLElement | null
+        if (target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement || target instanceof HTMLSelectElement || target?.isContentEditable) {
             return
         }
 
+        if (e.key === 'Delete' || e.code === 'Delete') {
+            if (e.repeat || e.isComposing || e.defaultPrevented || e.ctrlKey || e.altKey || e.metaKey || e.shiftKey) return
+            if (MyPlayer.myChar?.className === 'GM' && GMManager.deleteSelectedWallOrFence()) e.preventDefault()
+            return
+        }
 
         // G - toggle the GM panel.
         if ((e.key && e.key.toLowerCase() === 'g') || e.code === 'KeyG') {

@@ -34,7 +34,7 @@ import { TerrainDebrisManager } from '@/babylon/world/terrainDebrisManager'
 import { StoneBatch } from '@/babylon/world/stoneBatch'
 import { taperedBlockBatches } from '@/babylon/world/taperedBlockBatch'
 import { masonryBatches } from '@/babylon/world/masonryBatch'
-import { staticPrismBatches } from '@/babylon/world/staticPrismBatch'
+import { staticShapeBatches } from '@/babylon/world/staticPrismBatch'
 import { StaticSunShadowBoxes } from './sunShadowProxyBatch'
 import { isSnowRoof, outdoorSurfaceHeight } from '@/babylon/world/terrainRoofShape'
 import {
@@ -115,7 +115,7 @@ export const WorldRenderer = {
         this.translucentPlane.mesh.doNotSyncBoundingInfo = true
         this.translucentPlane.mesh.receiveShadows = true
         StoneBatch.initialize(scene, this.worldParentNode, Settings.isDetalLevelHigh())
-        for (const {batch} of [...taperedBlockBatches, ...masonryBatches, ...staticPrismBatches]) {
+        for (const {batch} of [...taperedBlockBatches, ...masonryBatches, ...staticShapeBatches]) {
             batch.initialize(scene, this.worldParentNode, this.staticTerrainContact !== null)
         }
         if (Settings.isShadowsEnabled()) StaticSunShadowBoxes.initialize(scene, this.worldParentNode)
@@ -132,7 +132,7 @@ export const WorldRenderer = {
         Lights.addShadowCaster(TerrainManager.terrainPlane!, false)
         Lights.addShadowCaster(this.block1.mesh, true, true)
         Lights.addShadowCaster(StoneBatch.prefab!.mesh, true, true, false, true, undefined, false, false)
-        for (const {batch, castsSunShadow} of [...taperedBlockBatches, ...masonryBatches, ...staticPrismBatches]) {
+        for (const {batch, castsSunShadow} of [...taperedBlockBatches, ...masonryBatches, ...staticShapeBatches]) {
             Lights.addShadowCaster(batch.prefab!.mesh, true, true, false, true, undefined, false, castsSunShadow)
         }
         // Transparent/alpha world geometry is not a local static-light caster.
@@ -230,7 +230,7 @@ export const WorldRenderer = {
         this.staticTerrainContact?.clear()
         this.translucentPlane!.clearMatrices()
         StoneBatch.clear()
-        const staticBatches = [...taperedBlockBatches, ...masonryBatches, ...staticPrismBatches]
+        const staticBatches = [...taperedBlockBatches, ...masonryBatches, ...staticShapeBatches]
         for (const {batch} of staticBatches) batch.clear()
         StaticSunShadowBoxes.walls.length = 0
         // Render terrain
@@ -486,7 +486,7 @@ export const WorldRenderer = {
             const meshes = [this.block1?.mesh, this.translucentPlane?.mesh,
                 BuildingManager.opaqueBatchMesh, BuildingManager.glassBatchMesh, TerrainManager.terrainWater?.mesh,
                 TerrainManager.seaWaterLevel === null ? undefined : TerrainManager.seaWater?.mesh]
-            for (const {batch} of staticPrismBatches) {
+            for (const {batch} of staticShapeBatches) {
                 const mesh = batch.prefab?.mesh
                 if (mesh?.thinInstanceCount) meshes.push(mesh)
             }

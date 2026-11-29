@@ -16,7 +16,7 @@ import { MapBlock, WorldDataManager } from '@/data/worldDataManager'
 import { StoneBatch } from '@/babylon/world/stoneBatch'
 import { taperedBlockBatches } from '@/babylon/world/taperedBlockBatch'
 import { masonryBatches } from '@/babylon/world/masonryBatch'
-import { staticPrismBatches } from '@/babylon/world/staticPrismBatch'
+import { staticShapeBatches } from '@/babylon/world/staticPrismBatch'
 import { StaticsManager } from '@/babylon/world/statics/staticsManager'
 import { StoneWall } from '@/babylon/world/statics/objects/stoneWall'
 import { StaticObjectsCodebook } from '@/babylon/world/statics/staticsCodebook'
@@ -146,9 +146,9 @@ export async function installAssetPreview(
     Lights.addShadowCaster(WorldRenderer.block1.mesh, false)
     WorldRenderer.translucentPlane = new SymmetricBlock(Builder.createHorizontalPlane(scene, parent, 1, 0), Materials.blockMatTrans!)
     StoneBatch.initialize(scene, parent)
-    const staticBatches = [...taperedBlockBatches, ...masonryBatches, ...staticPrismBatches].map(({batch}) => batch)
+    const staticBatches = [...taperedBlockBatches, ...masonryBatches, ...staticShapeBatches].map(({batch}) => batch)
     for (const batch of staticBatches) batch.initialize(scene, parent, true)
-    for (const {batch, castsSunShadow} of staticPrismBatches) {
+    for (const {batch, castsSunShadow} of staticShapeBatches) {
         if (castsSunShadow) Lights.addShadowCaster(batch.prefab!.mesh, false)
     }
     const staticBatchPrefabs = new Set(staticBatches.map(batch => batch.prefab!))
@@ -267,6 +267,9 @@ export async function installAssetPreview(
             proceduralTrees.controls.hidden = !species
             if (reset && species) proceduralTrees.restore(species)
             else if (reset && isStoneWall) parameters.value = JSON.stringify({type: id, name: StaticObjectsCodebook.get(id)!.name, meta: {}}, null, 2)
+            else if (reset && tab === 'Statics' && id === 208) parameters.value = JSON.stringify({
+                ...StaticObjectsCodebook.get(id), meta: {orientation: 'Z', length: 2},
+            }, null, 2)
             else if (reset) parameters.value = JSON.stringify(tab === 'Statics' ? { ...StaticObjectsCodebook.get(id), meta: id === 403 ? { bannerIndex: 0 } : { facing: '+Z' } } : tab === 'Buildings' ? { facing: '+Z', ...(id === 2 ? {width: 5, depth: 3} : {}), doorOpen: false } : { ...Object.values(MonsterTypes).find(v => v.id === id) }, null, 2)
             const data = JSON.parse(parameters.value)
             if (tab === 'Statics') {
@@ -274,7 +277,7 @@ export async function installAssetPreview(
                 WorldRenderer.staticTerrainContact = useContact ? staticContact : null
                 WorldRenderer.block1!.mesh.material = useContact ? contactMaterial : Materials.blockMat1!
                 StoneBatch.setSnowContactEnabled(Settings.isDetalLevelHigh())
-                for (const {batch} of [...taperedBlockBatches, ...staticPrismBatches]) batch.setTerrainContactEnabled(useContact)
+                for (const {batch} of [...taperedBlockBatches, ...staticShapeBatches]) batch.setTerrainContactEnabled(useContact)
                 for (const {batch} of masonryBatches) batch.setTopWeatheringEnabled(Settings.isDetalLevelHigh())
                 biomes.prepareTerrain()
                 const wallAlongX = data.meta?.orientation === 'X'

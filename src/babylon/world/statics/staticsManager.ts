@@ -7,7 +7,8 @@ import { WorldRenderer } from '@/babylon/world/worldRenderer'
 import { MaterialEnum1, MaterialEnumTrans } from '@/babylon/materials'
 import { MapBlock, WorldDataManager } from '@/data/worldDataManager'
 import { BuildingManager } from '@/babylon/world/buildings/buildingManager'
-import { DodecagonalPrisms } from '@/babylon/world/staticPrismBatch'
+import { DodecagonalPrisms, staticShapeBatches } from '@/babylon/world/staticPrismBatch'
+import { resolveCemeteryFenceCorners, type CemeteryFenceMetadata } from '@game/world/statics/cemeteryFence'
 import { ViewportManager } from '@/utils/viewport'
 import { Lights } from '@/babylon/scene/lights'
 import { StaticObject } from '@/babylon/world/statics/objects/baseStaticObject'
@@ -189,7 +190,7 @@ export const StaticsManager = {
                 MaterialEnum1.WOOD_1.uv,
                 obj.meta as CampFenceMetadata,
             )); break
-            case 208: this.allStatics.push(new CemeteryIronFence(obj.tp, pos, MaterialEnum1.BRICK_DARK_GRAY.uv, MaterialEnum1.STEEL_1.uv, obj.meta as WallMetadata)); break
+            case 208: this.allStatics.push(new CemeteryIronFence(obj.tp, pos, MaterialEnum1.STEEL_1.uv, obj.meta as CemeteryFenceMetadata)); break
             case 210: this.allStatics.push(new StoneWall(obj.tp, pos, obj.meta as StoneWallMetadata)); break
 
             case 221: this.allStatics.push(new Wall3(obj.tp, pos, rotation, MaterialEnum1.BRICK_GRAY.uv)); break
@@ -431,7 +432,7 @@ export const StaticsManager = {
         Lights.clearStaticLights()
         StoneBatch.clear()
         StoneBatch.flush()
-        for (const {batch} of [...taperedBlockBatches, ...masonryBatches]) {
+        for (const {batch} of [...taperedBlockBatches, ...masonryBatches, ...staticShapeBatches]) {
             batch.clear()
             batch.flush()
         }
@@ -549,9 +550,11 @@ export const StaticsManager = {
         }
         this.resolveConnectingCorners()
         if (!visibilityReady) this.prepareRender()
+        const fenceGroundHeight = (x: number, z: number) => this.getBaseHeight(x, z, 208, this.staticPositions?.surface)
         for (const element of this.visibleStatics) {
             if (element instanceof Shrub) continue
             if (element instanceof StumpWithAxe) element.prepareAxe()
+            if (element instanceof CemeteryIronFence) element.prepareFenceLayout(fenceGroundHeight)
             const blockStart = WorldRenderer.block1!.matrices.length
             const prefabStart = element.prefab?.matrices.length ?? 0
             const translucentStart = WorldRenderer.translucentPlane!.matrices.length
@@ -575,10 +578,31 @@ export const StaticsManager = {
 
         this.resolveCorners(palisades)
         this.resolveCorners(fences)
-        this.resolveCorners(cemeteryFences)
+        this.resolveCorners(cemeteryFences.filter(fence => fence.legacy))
+        this.resolveCemeteryFenceJoins(cemeteryFences)
         const stoneWallsByTile = this.resolveCorners(stoneWalls)
         for (const wall of stoneWalls) wall.updateSegmentLayout(stoneWallsByTile)
         this.cornerConnectionsDirty = false
+    },
+
+    resolveCemeteryFenceJoins(fences: CemeteryIronFence[]) {
+        const key = (x: number, z: number, dx: number, dz: number) => `${x};${z};${dx};${dz}`
+        const placements = fences.map(fence => ({fence, x: fence.position.x, z: fence.position.z,
+            metadata: fence.status, legacyCorner: fence.hasLegacyCorner}))
+        for (const [{fence}, corner] of resolveCemeteryFenceCorners(placements)) fence.setResolvedFenceCorner(corner)
+
+        const entries = fences.map(fence => ({fence, ends: fence.getFenceEnds()}))
+        const byEnd = new Map<string, CemeteryIronFence>()
+        for (const {fence, ends} of entries) {
+            for (const {x, z, direction} of ends) {
+                byEnd.set(key(x, z, direction.x, direction.z), fence)
+            }
+        }
+        for (const {fence, ends} of entries) {
+            const [start, end] = ends.map(({x, z, direction: {x: dx, z: dz}}) =>
+                byEnd.get(key(x + dx, z + dz, -dx, -dz)))
+            fence.setFenceJoins(start, end)
+        }
     },
 
     resolveCorners<T extends PalisadeWall2 | CampFence | CemeteryIronFence | StoneWall>(objects: T[]) {
@@ -645,7 +669,9 @@ export const StaticsManager = {
         for (const obj of this.allStatics) {
             const x = Math.floor(obj.position.x)
             const z = Math.floor(obj.position.z)
-            if (ViewportManager.isPointInVisibleMatrix(x, z, 2, obj.position.y)) {
+            if (ViewportManager.isPointInVisibleMatrix(x, z, 2, obj.position.y)
+                || (obj instanceof CemeteryIronFence && obj.getSize() === 2
+                    && ViewportManager.isPointInVisibleMatrix(x + obj.getSizeX() - 1, z + obj.getSizeZ() - 1, 2, obj.position.y))) {
                 nextVisible.push(obj)
                 if (obj instanceof Shrub) this.visibleShrubs.push(obj)
                 if (!previousVisible.has(obj)) {

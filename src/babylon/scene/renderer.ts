@@ -55,6 +55,35 @@ import { IndoorTerrainOcclusionManager } from '@/babylon/world/indoorTerrainOccl
 import { modelAssetUrl, setSceneModelLod } from '@/babylon/modelAssetUrl'
 import { ActorContactShadows } from '@/babylon/world/actorContactShadows'
 
+const GAME_FRAME_INTERVAL_MS = 1000 / 90
+
+function limitGameFrameRate(engine: Engine) {
+    let nextFrameAt = performance.now() + GAME_FRAME_INTERVAL_MS
+    let pendingFrame = 0
+    let renderFrame: FrameRequestCallback
+
+    const onAnimationFrame = (timestamp: number) => {
+        if (timestamp + 0.5 < nextFrameAt) {
+            pendingFrame = window.requestAnimationFrame(onAnimationFrame)
+            return
+        }
+
+        // Keep the cadence across display refreshes and restart it after a missed interval.
+        nextFrameAt += GAME_FRAME_INTERVAL_MS
+        if (nextFrameAt <= timestamp) nextFrameAt = timestamp + GAME_FRAME_INTERVAL_MS
+        renderFrame(timestamp)
+    }
+
+    engine.customAnimationFrameRequester = {
+        requestAnimationFrame: (render: FrameRequestCallback) => {
+            renderFrame = render
+            pendingFrame = window.requestAnimationFrame(onAnimationFrame)
+            return pendingFrame
+        },
+        cancelAnimationFrame: () => window.cancelAnimationFrame(pendingFrame),
+    }
+}
+
 function isTauriDesktop(): boolean {
     return '__TAURI_INTERNALS__' in window
 }
@@ -198,6 +227,8 @@ export const Renderer = {
 
         const engine = this.engine!
         await new Promise<void>(resolve => {
+            // Babylon queues the first frame itself and uses the custom requester after it.
+            engine.onBeginFrameObservable.addOnce(() => limitGameFrameRate(engine))
             engine.onEndFrameObservable.addOnce(() => resolve())
             engine.runRenderLoop(() => this.onFrame(this.scene))
         })

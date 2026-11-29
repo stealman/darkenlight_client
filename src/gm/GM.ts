@@ -9,6 +9,7 @@ import { WorldRenderer } from '@/babylon/world/worldRenderer'
 import { WATER_BLOCK_TYPE } from '@/babylon/world/terrainRoofShape'
 import { TerrainEnum1 } from '@/babylon/materials'
 import { defaultTreeFoliage, isTreeSize, treeFoliageOptions, type TreeFoliage } from '@game/world/treeAppearance'
+import { DEFAULT_CEMETERY_FENCE_CORNER, isCemeteryFenceCorner } from '@game/world/statics/cemeteryFence'
 import { computed, ref, shallowRef, watch } from 'vue'
 import { Vector3 } from '@babylonjs/core'
 import { Utils } from '@/utils/utils'
@@ -194,6 +195,7 @@ export const GMManager = {
     selectedWallFence: ref (0),
     palisadeOrientation: ref('Z'),
     campFenceDamaged: ref(false),
+    cemeteryFenceIsCorner: ref(false),
     stoneWallPrecision: ref(DEFAULT_STONE_WALL_PRECISION),
     stoneWallDamage: ref(1),
     stoneWallHeight: ref(1),
@@ -545,9 +547,17 @@ export const GMManager = {
     },
 
     deleteSelectedStatic() {
-        if (this.selectedStoneWallTiles.value.length > 1) return
         const object = this.editingStatic.value
-        if (object) this.requestStaticDelete(object.position.x, object.position.z, object.type)
+        if (!object || this.selectedStoneWallTiles.value.length > 1) return false
+        this.requestStaticDelete(object.position.x, object.position.z, object.type)
+        return true
+    },
+
+    deleteSelectedWallOrFence() {
+        const object = this.editingStatic.value
+        return this.gmPanelVisible.value && this.tab === GmTabs.WALLS_AND_FENCES_EDIT
+            && !!object && WALL_FENCE_STATIC_IDS.has(object.type)
+            && !this.deleteConfirmationVisible.value && this.deleteSelectedStatic()
     },
 
     requestStaticDelete(x: number, z: number, staticType?: number) {
@@ -612,6 +622,9 @@ export const GMManager = {
             || type === STONE_WALL_STATIC_ID) {
             data.meta = {orientation: this.palisadeOrientation.value}
             if (type === CAMP_FENCE_STATIC_ID) data.meta.damaged = this.campFenceDamaged.value
+            if (type === CEMETERY_IRON_FENCE_STATIC_ID) {
+                data.meta.corner = this.cemeteryFenceIsCorner.value ? DEFAULT_CEMETERY_FENCE_CORNER : ''
+            }
             if (type === STONE_WALL_STATIC_ID) {
                 data.meta.precision = this.stoneWallPrecision.value
                 data.meta.damage = this.stoneWallDamage.value
@@ -755,6 +768,9 @@ export const GMManager = {
             || object.type === STONE_WALL_STATIC_ID) {
             this.palisadeOrientation.value = status.orientation === 'X' ? 'X' : 'Z'
             if (object.type === CAMP_FENCE_STATIC_ID) this.campFenceDamaged.value = status.damaged === true
+            if (object.type === CEMETERY_IRON_FENCE_STATIC_ID) {
+                this.cemeteryFenceIsCorner.value = isCemeteryFenceCorner(status.corner)
+            }
             if (object.type === STONE_WALL_STATIC_ID) {
                 this.stoneWallPrecision.value = status.precision ?? DEFAULT_STONE_WALL_PRECISION
                 this.stoneWallDamage.value = status.damage ?? 1
@@ -795,6 +811,7 @@ export const GMManager = {
         if (this.selectedStoneWallTiles.value.length) this.selectedStoneWallTiles.value = []
         this.closeDeleteConfirmation()
         if (object.type === CAMP_FENCE_STATIC_ID) this.campFenceDamaged.value = false
+        if (object.type === CEMETERY_IRON_FENCE_STATIC_ID) this.cemeteryFenceIsCorner.value = false
         if (object.type === STONE_FRAME_GRAVE_STATIC_ID) this.graveSlabDisplaced.value = false
         if (object.type === STONE_WALL_STATIC_ID) {
             this.stoneWallPrecision.value = DEFAULT_STONE_WALL_PRECISION

@@ -7,7 +7,11 @@ import { appendBoxContactShadow } from '@/babylon/world/terrainContactShadow'
 import type { ContactShadowFootprint } from '@/babylon/world/terrainContactShadow'
 import { addMasonryPedestal } from '@/babylon/world/statics/masonryPedestal'
 import { OrientedWall } from '@/babylon/world/statics/objects/orientedWall'
-import type { WallMetadata } from '@/babylon/world/statics/objects/orientedWall'
+import type { WallDirection } from '@/babylon/world/statics/objects/orientedWall'
+import { PyramidalBlocks } from '@/babylon/world/staticPrismBatch'
+import { stoneAtlasRow } from '@/babylon/world/stoneAtlas'
+import { cemeteryFenceArms, cemeteryFenceSize, intersectsCemeteryFenceCorner, isCemeteryFenceCorner,
+    isLegacyCemeteryFence, type CemeteryFenceCorner, type CemeteryFenceMetadata } from '@game/world/statics/cemeteryFence'
 import { WorldRenderer } from '@/babylon/world/worldRenderer'
 import { createStaticVariation, placeStaticPart } from '@/babylon/world/statics/staticVariation'
 import { MyPlayer } from '@/data/myPlayer'
@@ -27,8 +31,6 @@ export interface CemeteryObjectMetadata {
 export interface StoneFrameGraveMetadata extends CemeteryObjectMetadata {
     displaced?: boolean
 }
-
-const CEMETERY_FRINGE_SNOW_CONTACT = {blendGroundLighting: false}
 
 abstract class CemeteryObject extends BaseStaticObject {
     protected readonly wear: number = 1
@@ -459,84 +461,222 @@ export class StoneFrameGrave extends MasonryCemeteryObject {
 }
 
 export class CemeteryIronFence extends OrientedWall {
-    private readonly accentMaterial: Vector2
+    readonly legacy: boolean
+    private resolvedCorner?: CemeteryFenceCorner
+    private layout?: ReturnType<CemeteryIronFence['buildLayout']>
+    private spanRise = 0
+    private joins: [CemeteryIronFence | undefined, CemeteryIronFence | undefined] = [undefined, undefined]
+    private joinRises: [number, number] = [0, 0]
 
-    constructor(type: number, position: Vector3, material: Vector2, accentMaterial: Vector2, metadata?: WallMetadata) {
-        super(type, position, material, null, metadata)
-        this.accentMaterial = accentMaterial
+    constructor(type: number, position: Vector3, steel: Vector2, metadata?: CemeteryFenceMetadata) {
+        super(type, position, steel, MasonryBatch.prefab, metadata)
+        this.secondaryPrefab = PyramidalBlocks.prefab!
+        this.legacy = isLegacyCemeteryFence(metadata)
+        if (isCemeteryFenceCorner(metadata?.corner)) {
+            this.status.corner = metadata.corner
+            this.setResolvedFenceCorner(metadata.corner)
+        } else if (!this.legacy) {
+            this.status.length = 2
+        }
+        this.renderPosition.x = position.x + (this.getSizeX() - 1) / 2
+        this.renderPosition.z = position.z + (this.getSizeZ() - 1) / 2
     }
 
-    private part(length: number, height: number, thickness: number, along: number, y: number, across: number, material = this.material, roll = 0) {
-        const alongX = this.orientation === 'X'
-        this.worldPart(
-            length,
-            height,
-            thickness,
-            alongX ? along : across,
-            y,
-            alongX ? across : along,
-            material,
-            roll,
-            alongX ? 0 : Math.PI / 2,
-        )
+    override getSizeX() { return cemeteryFenceSize(this.status, 'X') }
+    override getSizeZ() { return cemeteryFenceSize(this.status, 'Z') }
+
+    get hasLegacyCorner() { return this.legacy && !!this.cornerDirections }
+
+    setResolvedFenceCorner(corner: CemeteryFenceCorner) {
+        if (this.resolvedCorner === corner) return
+        this.resolvedCorner = corner
+        this.setCornerDirections([...cemeteryFenceArms(corner)])
     }
 
-    private worldPart(width: number, height: number, depth: number, x: number, y: number, z: number, material = this.material, roll = 0, yaw = 0) {
-        const matrix = Matrix.Scaling(width, height, depth).multiply(Matrix.RotationYawPitchRoll(yaw, 0, roll))
-            .setTranslationFromFloats(this.renderPosition.x + x, this.renderPosition.y + y + 0.5, this.renderPosition.z + z)
-        WorldRenderer.addWeatheredBlock(matrix, material, this.position, 0.82, CEMETERY_FRINGE_SNOW_CONTACT)
+    override setCornerDirections(directions: [WallDirection, WallDirection] | null) {
+        super.setCornerDirections(directions)
+        this.layout = undefined
+    }
+
+    getFenceEnds() {
+        const {x, z} = this.position
+        const dx = Number(this.orientation === 'X'), dz = 1 - dx
+        const [start, end] = this.cornerDirections ?? [{x: -dx, z: -dz}, {x: dx, z: dz}]
+        return [{x, z, direction: start}, {
+            x: x + this.getSizeX() - 1, z: z + this.getSizeZ() - 1, direction: end,
+        }] as const
+    }
+
+    setFenceJoins(start?: CemeteryIronFence, end?: CemeteryIronFence) {
+        if (this.joins[0] === start && this.joins[1] === end) return
+        this.joins = [start, end]
+        this.layout = undefined
+    }
+
+    prepareFenceLayout(groundHeight: (x: number, z: number) => number) {
+        const [start, end] = this.getFenceEnds()
+        const y = this.renderPosition.y
+        const groundRise = (x: number, z: number) => {
+            const delta = groundHeight(x, z) - y
+            return Math.abs(delta) > 0.045 ? delta : 0
+        }
+        const rise = this.getSize() === 2 ? groundRise(end.x, end.z) : 0
+        const joinRise = (index: 0 | 1, {x, z, direction}: typeof start) => {
+            const neighbor = this.joins[index]
+            if (!neighbor) return 0
+            if (this.cornerDirections) {
+                // A corner owns the connector to a straight. Two corners use the positive arm.
+                if (neighbor.cornerDirections && direction.x + direction.z < 0) return 0
+            } else if (index === 1 || neighbor.cornerDirections) {
+                return 0
+            }
+            return groundRise(x + direction.x, z + direction.z)
+        }
+        const startRise = joinRise(0, start), endRise = joinRise(1, end)
+        if (rise === this.spanRise && startRise === this.joinRises[0] && endRise === this.joinRises[1]) return
+        this.spanRise = rise
+        this.joinRises = [startRise, endRise]
+        this.layout = undefined
+    }
+
+    override isObjectInCollision(x: number, z: number, size: number) {
+        return this.resolvedCorner ? intersectsCemeteryFenceCorner(this.resolvedCorner, x - this.position.x, z - this.position.z,
+            size / 2, 0.5 - this.getCollisionTolerance()) : super.isObjectInCollision(x, z, size)
+    }
+
+    private buildLayout() {
+        const variation = createStaticVariation(MyPlayer.worldId, this.position, this.type)
+        const stones: {matrix: Matrix, seed: number, top: boolean, dressed?: {row: number, glowTop: false}}[] = []
+        const rails: Matrix[] = [], tips: Matrix[] = []
+        const baseWidth = 0.42
+        const stone = (length: number, height: number, depth: number, x: number, y: number, z: number,
+            yaw: number, top: boolean) => {
+            const part = stones.length
+            const matrix = Matrix.Scaling(length, height, depth)
+                .multiply(Matrix.RotationYawPitchRoll(yaw + variation.signed(part, 1) * 0.055,
+                    variation.signed(part, 2) * 0.032, variation.signed(part, 3) * 0.032))
+                .setTranslationFromFloats(x, y + 0.5, z)
+            stones.push({matrix, seed: variation.unit(part), top})
+        }
+        const post = (x: number, z: number, yaw: number, y = 0, extraHeight = 0) => {
+            const part = stones.length
+            const top = 2.13 + extraHeight
+            const joint = 1.27 + extraHeight / 2 + variation.signed(part, 4) * 0.07
+            const rotation = Matrix.RotationY(yaw + variation.signed(part, 1) * 0.055)
+            const seed = variation.unit(part)
+            const dressed = {row: stoneAtlasRow(false, seed), glowTop: false} as const
+            const course = (width: number, bottom: number, top: number, exposed: boolean) => {
+                const matrix = Matrix.Scaling(width, top - bottom, width).multiply(rotation)
+                    .setTranslationFromFloats(x, y + (bottom + top) / 2 + 0.5, z)
+                stones.push({matrix, seed, top: exposed, dressed})
+            }
+            // Aligned faces and a small inset keep the upper course from overhanging the joint.
+            course(0.265, 0.41, joint, false)
+            course(0.251, joint - 0.008, top, true)
+        }
+        const grille = ({x: dx, z: dz}: WallDirection, start: number, end: number, bars: number, offsetY = 0,
+            startGap = 1, endGap = 1) => {
+            const yaw = dx !== 0 ? 0 : Math.PI / 2
+            const part = (length: number, height: number, depth: number, along: number, y: number, rotation = yaw) =>
+                Matrix.Scaling(length, height, depth).multiply(Matrix.RotationY(rotation))
+                    .setTranslationFromFloats(dx * along, y + offsetY + 0.5, dz * along)
+            for (const y of [0.73, 1.5]) rails.push(part(end - start, 0.065, 0.075, (start + end) / 2, y))
+            const spacing = (end - start) / (bars - 1 + startGap + endGap)
+            for (let i = 0; i < bars; i++) {
+                const along = start + spacing * (i + startGap)
+                rails.push(part(0.053, 1.5, 0.053, along, 1.17))
+                tips.push(part(0.097, 0.155, 0.097, along, 1.99, yaw + Math.PI / 4))
+            }
+        }
+        const steppedGrilleJoin = (x: number, z: number, yaw: number, rise: number) => {
+            rails.push(Matrix.Scaling(0.058, 1.5 + Math.abs(rise), 0.058)
+                .setTranslationFromFloats(x, 1.67 + rise / 2, z))
+            tips.push(Matrix.Scaling(0.097, 0.155, 0.097).multiply(Matrix.RotationY(yaw + Math.PI / 4))
+                .setTranslationFromFloats(x, 2.49 + Math.max(0, rise), z))
+        }
+        const axis = this.orientation === 'X' ? {x: 1, z: 0} : {x: 0, z: 1}
+        const yaw = axis.x ? 0 : Math.PI / 2
+        const span = this.getSize()
+        const courses = [0.155, 0.302, 0.44]
+        for (const [row, top] of courses.entries()) {
+            const foot = courses[row - 1] ?? -0.024
+            const y = (foot + top) / 2
+            const exposed = row === courses.length - 1
+            if (this.cornerDirections) {
+                const centerWidth = baseWidth + (row % 2 === 0 ? 0.045 : -0.015)
+                stone(centerWidth, top - foot + 0.012, centerWidth, 0, y, 0, 0, exposed)
+                for (const {x, z} of this.cornerDirections) {
+                    const start = centerWidth / 2 - 0.015
+                    const along = (0.5 + start) / 2
+                    stone(0.5 - start + 0.006, top - foot + 0.012, baseWidth,
+                        x * along, y, z * along, x ? 0 : Math.PI / 2, exposed)
+                }
+            } else {
+                const course = (from: number, to: number, count: number, offsetY: number) => {
+                    let start = from
+                    for (let i = 1; i <= count; i++) {
+                        const part = stones.length
+                        const end = i === count ? to : from + (to - from) * i / count + variation.signed(part, 4) * 0.044
+                        const along = (start + end) / 2
+                        const offset = variation.signed(part, 5) * 0.008
+                        stone(end - start + 0.004, top - foot + 0.012, baseWidth + variation.signed(part, 6) * 0.027,
+                            axis.x * along + axis.z * offset, y + offsetY, axis.z * along + axis.x * offset, yaw, exposed)
+                        start = end
+                    }
+                }
+                if (this.spanRise) {
+                    course(-1, 0, 3 + row % 2, 0)
+                    course(0, 1, 3 + (row + 1) % 2, this.spanRise)
+                } else {
+                    course(-span / 2, span / 2, span * 3 + row % 2, 0)
+                }
+            }
+        }
+        if (this.cornerDirections) {
+            post(0, 0, yaw)
+            for (const [index, direction] of this.cornerDirections.entries()) {
+                const joined = this.joins[index]
+                grille(direction, 0, joined ? 0.5 : 0.52, 2)
+                const rise = this.joinRises[index]
+                if (rise) steppedGrilleJoin(direction.x * 0.5, direction.z * 0.5, direction.x ? 0 : Math.PI / 2, rise)
+            }
+        } else {
+            const [startJoin, endJoin] = this.joins
+            const start = -span / 2 + (startJoin ? 0 : 0.115)
+            const end = span / 2 - (endJoin ? 0 : 0.115)
+            // At a straight-to-straight seam, the section on the positive side owns the shared post.
+            if (!startJoin?.cornerDirections) {
+                const rise = this.joinRises[0]
+                post(axis.x * start, axis.z * start, yaw, Math.min(0, rise), Math.abs(rise))
+            }
+            if (!endJoin) post(axis.x * end, axis.z * end, yaw, this.spanRise)
+            const startGap = startJoin?.cornerDirections ? 0.5 : 1
+            const endGap = endJoin?.cornerDirections ? 0.5 : 1
+            if (this.spanRise) {
+                grille(axis, start, 0, 3, 0, startGap)
+                grille(axis, 0, end, 3, this.spanRise, 1, endGap)
+                steppedGrilleJoin(0, 0, yaw, this.spanRise)
+            } else {
+                grille(axis, start, end, span === 2 ? 7 : 3, 0, startGap, endGap)
+            }
+        }
+        return {stones, rails, tips}
     }
 
     render() {
-        if (this.cornerDirections) {
-            this.renderCorner()
-            return
+        const {stones, rails, tips} = this.layout ??= this.buildLayout()
+        const origin = this.renderPosition
+        const alongX = this.orientation === 'X'
+        const endAnchor = this.spanRise ? new Vector3(this.position.x + Number(alongX), origin.y + this.spanRise,
+            this.position.z + Number(!alongX)) : this.position
+        for (const {matrix, seed, top, dressed} of stones) {
+            const anchor = matrix.m[alongX ? 12 : 14] > 0 ? endAnchor : this.position
+            MasonryBatch.add(placeStaticPart(matrix, origin), anchor, seed, false, dressed ? 0 : 0.27, top, false, dressed ?? 'wellBase')
         }
-        this.part(0.98, 0.44, 0.42, 0, 0.22, 0, this.material)
-        for (const along of [-0.42, 0.42]) {
-            this.part(0.14, 1.78, 0.14, along, 1.06, 0, this.material)
-            this.part(0.22, 0.18, 0.22, along, 2.04, 0, this.material, Math.PI / 4)
+        for (const matrix of rails) {
+            WorldRenderer.block1!.matrices.push(placeStaticPart(matrix, origin))
+            WorldRenderer.block1!.uvData.push(this.material)
         }
-        for (const along of [-0.28, 0, 0.28]) {
-            this.part(0.055, 1.52, 0.055, along, 1.17, 0, this.accentMaterial)
-            this.part(0.11, 0.16, 0.11, along, 2.02, 0, this.accentMaterial, Math.PI / 4)
-        }
-        for (const y of [0.73, 1.5]) this.part(0.82, 0.07, 0.08, 0, y, 0, this.accentMaterial)
-    }
-
-    private renderCorner() {
-        this.worldPart(0.42, 0.44, 0.42, 0, 0.22, 0)
-        this.worldPart(0.16, 1.78, 0.16, 0, 1.06, 0)
-        this.worldPart(0.23, 0.18, 0.23, 0, 2.04, 0, this.material, Math.PI / 4)
-
-        for (const direction of this.cornerDirections!) {
-            const alongX = direction.x !== 0
-            this.worldPart(
-                alongX ? 0.58 : 0.42,
-                0.44,
-                alongX ? 0.42 : 0.58,
-                direction.x * 0.29,
-                0.22,
-                direction.z * 0.29,
-            )
-            this.worldPart(0.14, 1.78, 0.14, direction.x * 0.46, 1.06, direction.z * 0.46)
-            this.worldPart(0.22, 0.18, 0.22, direction.x * 0.46, 2.04, direction.z * 0.46, this.material, Math.PI / 4)
-
-            for (const distance of [0.16, 0.31]) {
-                this.worldPart(0.055, 1.52, 0.055, direction.x * distance, 1.17, direction.z * distance, this.accentMaterial)
-                this.worldPart(0.11, 0.16, 0.11, direction.x * distance, 2.02, direction.z * distance, this.accentMaterial, Math.PI / 4)
-            }
-            for (const y of [0.73, 1.5]) {
-                this.worldPart(
-                    alongX ? 0.46 : 0.08,
-                    0.07,
-                    alongX ? 0.08 : 0.46,
-                    direction.x * 0.23,
-                    y,
-                    direction.z * 0.23,
-                    this.accentMaterial,
-                )
-            }
-        }
+        for (const matrix of tips) PyramidalBlocks.add(placeStaticPart(matrix, origin), this.material)
     }
 }

@@ -35,9 +35,9 @@ export abstract class OrientedWall extends BaseStaticObject {
         const moverHalf = size / 2
         const toleranceX = this.orientation === 'X' ? 0 : this.getCollisionTolerance()
         const toleranceZ = this.orientation === 'Z' ? 0 : this.getCollisionTolerance()
-        return tgtX - moverHalf < this.position.x + 0.5 - toleranceX
+        return tgtX - moverHalf < this.position.x + this.getSizeX() - 0.5 - toleranceX
             && tgtX + moverHalf > this.position.x - 0.5 + toleranceX
-            && tgtZ - moverHalf < this.position.z + 0.5 - toleranceZ
+            && tgtZ - moverHalf < this.position.z + this.getSizeZ() - 0.5 - toleranceZ
             && tgtZ + moverHalf > this.position.z - 0.5 + toleranceZ
     }
 }

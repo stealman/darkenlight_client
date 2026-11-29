@@ -45,6 +45,25 @@ function createPrismGeometry(sides: 8 | 12) {
 export const octagonalPrismGeometry = createPrismGeometry(8)
 const dodecagonalPrismGeometry = createPrismGeometry(12)
 
+function createPyramidGeometry() {
+    const base = [[-0.5, -0.5, -0.5], [0.5, -0.5, -0.5], [0.5, -0.5, 0.5], [-0.5, -0.5, 0.5]]
+    const positions: number[] = [], normals: number[] = [], uvs: number[] = [], indices: number[] = []
+    for (const [i, corner] of base.entries()) {
+        positions.push(0, 0.5, 0, ...corner, ...base[(i + 1) % base.length])
+        indices.push(i * 3, i * 3 + 1, i * 3 + 2)
+        uvs.push(0.5, 1, 0, 0, 1, 0)
+    }
+    for (const [x, y, z] of [...base].reverse()) {
+        positions.push(x, y, z)
+        uvs.push(x + 0.5, 0.5 - z)
+    }
+    indices.push(12, 13, 14, 12, 14, 15)
+    VertexData.ComputeNormals(positions, indices, normals)
+    const data = new VertexData()
+    Object.assign(data, {positions, normals, uvs, indices})
+    return data
+}
+
 function createPrismBatch(name: string, geometry: VertexData, woodWeathering?: 'patina' | 'blockDamage') {
     return {
         prefab: null as Prefab | null,
@@ -108,9 +127,11 @@ export const OctagonalPrisms = {
 }
 export const OctagonalPrismsWithoutSun = createPrismBatch('staticPrisms8WithoutSun', octagonalPrismGeometry, 'blockDamage')
 export const DodecagonalPrisms = createPrismBatch('staticPrisms12', dodecagonalPrismGeometry)
+export const PyramidalBlocks = createPrismBatch('staticPyramids', createPyramidGeometry())
 
-export const staticPrismBatches = [
+export const staticShapeBatches = [
     {batch: OctagonalPrisms, castsSunShadow: true},
     {batch: OctagonalPrismsWithoutSun, castsSunShadow: false},
     {batch: DodecagonalPrisms, castsSunShadow: true},
+    {batch: PyramidalBlocks, castsSunShadow: true},
 ]
