@@ -4,7 +4,9 @@ import { WorldData, WorldDataManager } from '@/data/worldDataManager'
 import { ViewportManager } from '@/utils/viewport'
 import { Lights } from '@/babylon/scene/lights'
 import { MyPlayer } from '@/data/myPlayer'
-import { segmentIntersectsAabb } from '@/babylon/geometryUtils'
+import type { Ray } from '@babylonjs/core'
+import { segmentAabbHitDistance, segmentIntersectsAabb } from '@/babylon/geometryUtils'
+import type { BuildingAppearance } from '@game/world/buildings/buildingAppearance'
 import { AudioManager } from '@/babylon/audio/audioManager'
 import { BabylonUtils } from '@/babylon/utils'
 import { TargetingManager } from '@/gui/targettingManager'
@@ -40,6 +42,7 @@ export interface BuildingData {
     depth?: number
     shedHighSide?: BuildingFacing
     shedSideFills?: Partial<Record<BuildingFacing, 'CAMP_FENCE'>>
+    appearance?: BuildingAppearance
     doorOpen?: boolean
 }
 
@@ -578,8 +581,8 @@ class HumanHouseView extends GabledBuildingView {
     constructor(data: BuildingData, floor: BuildingFloor, private readonly batch: HumanHouseBatch) {
         super(data, floor, HUMAN_HOUSE_WIDTH, DOOR_CENTER_X, WALL_THICKNESS)
         const seed = createStaticVariation(MyPlayer.worldId, data, HUMAN_HOUSE_TYPE).unit(0) * 0x100000000
-        // The optional side shelter extends outside the footprint stored in shipped maps.
-        this.layout = createHumanHouse({facing: this.facing, seed, porch: false})
+        // The optional lean-to is visual and extends outside the collision footprint.
+        this.layout = createHumanHouse({facing: this.facing, seed, porch: false, ...data.appearance})
         const center = this.getCollisionCenter()
         this.center.set(center.x, 0, center.z)
         this.recountYPosition()
@@ -602,6 +605,7 @@ class HumanHouseView extends GabledBuildingView {
     }
 
     setVisible(visible: boolean) { this.visible = visible }
+    get roofTopY() { return this.center.y + this.layout.ridgeY + (this.layout.chimney?.height ?? 0) + 0.10 }
 
     updateDoorAnimation(timeRate: number) {
         if (this.advanceDoor(timeRate) && this.renderSlot >= 0) {
@@ -611,8 +615,8 @@ class HumanHouseView extends GabledBuildingView {
     }
 
     appendBatchedHouse(map: WorldData['blockMap']) {
-        let snow = 0
-        if (!Lights.indoor) {
+        let snow = this.layout.roofSnow === 'auto' ? 0 : this.layout.roofSnow
+        if (this.layout.roofSnow === 'auto' && !Lights.indoor) {
             for (let x = 0; x < HUMAN_HOUSE_WIDTH; x++) {
                 for (const z of [-1, 0, HOUSE_DEPTH - 1, HOUSE_DEPTH]) {
                     const edge = this.localTileToWorld(x, z)
@@ -639,7 +643,7 @@ class ShedView {
     constructor(readonly data: BuildingData, private readonly batch: HumanHouseBatch) {
         const seed = createStaticVariation(MyPlayer.worldId, data, SHED_TYPE).unit(0) * 0x100000000
         this.layout = createHumanShelter({width: this.getWidth(), depth: this.getDepth(),
-            facing: data.shedHighSide, sideFills: data.shedSideFills, seed})
+            facing: data.shedHighSide, sideFills: data.shedSideFills, seed, ...data.appearance})
         const center = this.getCollisionCenter()
         this.center.set(center.x, 0, center.z)
         this.recountYPosition()
@@ -653,10 +657,12 @@ class ShedView {
     }
 
     setVisible(visible: boolean) { this.visible = visible }
+    get groundY() { return this.center.y }
+    get roofTopY() { return this.center.y + this.layout.ridgeY + 0.10 }
 
     appendBatchedHouse(map: WorldData['blockMap']) {
-        let snow = 0
-        if (!Lights.indoor) {
+        let snow = this.layout.roofSnow === 'auto' ? 0 : this.layout.roofSnow
+        if (this.layout.roofSnow === 'auto' && !Lights.indoor) {
             for (const x of [this.data.x, this.data.x + this.getWidth() - 1]) {
                 for (const z of [this.data.z, this.data.z + this.getDepth() - 1]) {
                     snow = Math.max(snow, houseSnowAmount(map[x]?.[z]))
@@ -1284,6 +1290,7 @@ const buildingGeometryKey = (data: BuildingData) => JSON.stringify([
     data.tp, data.x, data.z, data.facing, data.width, data.depth, data.shedHighSide,
     data.shedSideFills?.['+X'], data.shedSideFills?.['-X'],
     data.shedSideFills?.['+Z'], data.shedSideFills?.['-Z'],
+    data.appearance,
 ])
 
 export const BuildingManager = {
@@ -1491,6 +1498,26 @@ export const BuildingManager = {
                 && z >= candidate.data.z && z < candidate.data.z + candidate.getDepth()
         })
         return building?.data ?? null
+    },
+
+    getBuildingOnRay(ray: Ray, maxDistance = ray.length): BuildingData | null {
+        const minimum = Vector3.Zero(), maximum = Vector3.Zero()
+        let closest: BuildingData | null = null
+        for (const building of this.buildings.values()) {
+            if (!building.visible) continue
+            const {x, z} = building.data
+            const groundY = building instanceof ShedView ? building.groundY
+                : building instanceof GabledBuildingView ? building.position.y : building.roofMesh.position.y
+            const top = building instanceof HumanHouseView || building instanceof ShedView ? building.roofTopY : groundY + 3.5
+            minimum.set(x - 0.85, groundY, z - 0.85)
+            maximum.set(x + building.getWidth() - 0.15, top, z + building.getDepth() - 0.15)
+            const distance = segmentAabbHitDistance(ray.origin, ray.direction, maxDistance, minimum, maximum)
+            if (distance < maxDistance) {
+                maxDistance = distance
+                closest = building.data
+            }
+        }
+        return closest
     },
 
     updateSelectionPreview(active: boolean, x: number, z: number, time: number) {

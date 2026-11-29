@@ -1,5 +1,5 @@
 <template>
-    <div class="gm-panel-content">
+    <div class="gm-panel-content" :class="{ 'gm-panel-content--buildings': actualTab === GMTabs.BUILDINGS_EDIT }">
         <!-- Action select buttons -->
         <div class="gm-action-selection" style="margin: 10px 0;">
             <button :disabled="actualTab === GMTabs.OVERVIEW" @click="selectTab(GMTabs.OVERVIEW)">Overview</button>
@@ -218,6 +218,30 @@ const triggerLightning = () => {
 <style scoped>
 .gm-panel-content {
     color: #fff;
+}
+
+#gmPanel.gm-panel-content--buildings {
+    box-sizing: border-box;
+    left: 6px;
+    width: min(400px, calc(100vw - 12px));
+    max-height: calc(100dvh - 56px);
+    overflow: auto;
+    padding: 0.65rem;
+    color: rgb(var(--ui-base));
+    background: rgba(var(--ui-menu-backdrop), 0.92);
+    border: 1px solid var(--ui-field-border);
+}
+
+.gm-panel-content--buildings .gm-action-selection {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 6rem), 1fr));
+    gap: 0.25rem;
+}
+
+.gm-panel-content--buildings .gm-action-selection button {
+    min-width: 0;
+    margin: 0;
+    font-size: 0.8rem;
 }
 
 .gm-day-night-section {

@@ -1,32 +1,27 @@
 import { Matrix, Vector3 } from '@babylonjs/core'
 import { MaterialEnum1 } from '@/babylon/materials'
 import { createStaticVariation } from '../statics/staticVariation'
-import { HOUSE_PART } from './humanHouseLayout'
+import { BUILDING_WEAR_DEFAULTS, SHELTER_SHAPE_DEFAULTS } from '@game/world/buildings/buildingAppearance'
+import type { BuildingAppearance } from '@game/world/buildings/buildingAppearance'
+import { applyBuildingWear, HOUSE_PART } from './buildingWear'
+import type { BuildingStonePart, BuildingTimberPart } from './buildingWear'
 import type { HumanHouseOptions } from './humanHouseLayout'
-import type { HumanHouseLayout } from './humanHouseBatch'
 
 type Facing = NonNullable<HumanHouseOptions['facing']>
 type SideFills = Partial<Record<Facing, 'NONE' | 'CAMP_FENCE'>>
 
-export const SHELTER_POST_SIZE = 0.18
+export const SHELTER_POST_SIZE = SHELTER_SHAPE_DEFAULTS.postSize
 export const SHELTER_FENCE_THICKNESS = 0.10
 export const humanShelterDefaults = {
-    width: 5, depth: 3, facing: '+Z', height: 1.86, roofPitch: 11, overhang: 0.32,
-    postSize: SHELTER_POST_SIZE, stoneFeet: true, seed: 1, roofSnow: 'auto',
+    width: 5, depth: 3, facing: '+Z', seed: 1, roofSnow: 'auto',
+    ...SHELTER_SHAPE_DEFAULTS, ...BUILDING_WEAR_DEFAULTS,
     sideFills: {'-X': 'NONE', '+X': 'CAMP_FENCE', '-Z': 'CAMP_FENCE', '+Z': 'NONE'},
 } as const
 
-export interface HumanShelterOptions {
+export interface HumanShelterOptions extends BuildingAppearance {
     width?: number
     depth?: number
     facing?: Facing
-    height?: number
-    roofPitch?: number
-    overhang?: number
-    postSize?: number
-    stoneFeet?: boolean
-    seed?: number
-    roofSnow?: 'auto' | number
     sideFills?: SideFills
 }
 
@@ -46,9 +41,9 @@ export function createHumanShelter(options: HumanShelterOptions) {
     const facing = directions[options.facing ?? '+Z'] ?? directions['+Z']
     const width = facing.x ? worldDepth : worldWidth
     const depth = facing.x ? worldWidth : worldDepth
-    const pitch = bounded(options.roofPitch, 11, 4, 30) * Math.PI / 180
-    const height = bounded(options.height, 1.86, 1.45, 3.4)
-    const overhang = bounded(options.overhang, 0.32, 0.12, 0.70)
+    const pitch = bounded(options.roofPitch, SHELTER_SHAPE_DEFAULTS.roofPitch, 4, 30) * Math.PI / 180
+    const height = bounded(options.height, SHELTER_SHAPE_DEFAULTS.height, 1.45, 3.4)
+    const overhang = bounded(options.overhang, SHELTER_SHAPE_DEFAULTS.overhang, 0.12, 0.70)
     const postSize = bounded(options.postSize, SHELTER_POST_SIZE, 0.12, 0.34)
     const postBase = options.stoneFeet === false ? 0 : 0.14
     const seed = Number.isFinite(options.seed) ? options.seed! | 0 : 1
@@ -57,13 +52,13 @@ export function createHumanShelter(options: HumanShelterOptions) {
     const variation = createStaticVariation(seed, {x: worldWidth, z: worldDepth}, 2)
     const slope = Math.tan(pitch)
     const roofY = (z: number) => height + (z + depth / 2) * slope
-    const shell: HumanHouseLayout['shell'] = []
-    const masonry: HumanHouseLayout['masonry'] = []
+    const shell: BuildingTimberPart[] = []
+    const masonry: BuildingStonePart[] = []
     const shadowBoxes: Matrix[] = []
     const timber = MaterialEnum1.WOOD_3.uv
     const board = MaterialEnum1.WOOD_2.uv
     const box = (w: number, h: number, d: number, x: number, y: number, z: number,
-        kind: typeof HOUSE_PART[keyof typeof HOUSE_PART], uv = timber, pitch = 0, roll = 0, detail = 0) => {
+        kind: BuildingTimberPart['kind'], uv = timber, pitch = 0, roll = 0, detail = 0) => {
         const matrix = Matrix.Scaling(w, h, d).multiply(Matrix.RotationYawPitchRoll(0, pitch, roll))
             .setTranslationFromFloats(x, y, z).multiply(turn)
         shell.push({matrix, uv, kind, seed: variation.unit(shell.length, 7), detail})
@@ -138,7 +133,8 @@ export function createHumanShelter(options: HumanShelterOptions) {
                 HOUSE_PART.board, board, 0, variation.signed(shell.length, 4) * 0.052)
         }
     }
-    return {shell, masonry, shadowBoxes, stone: {beige: false, roughness: 0.36}, roofSnow,
+    const wear = applyBuildingWear(shell, masonry, seed, width, depth, options)
+    return {shell: wear.shell, masonry: wear.masonry, shadowBoxes, stone: {beige: false, roughness: 0.36 + wear.imprecision * 0.53}, roofSnow,
         width, depth, halfExtentX: worldWidth / 2, halfExtentZ: worldDepth / 2, yaw: facing.yaw,
         ridgeY: roofY(depth / 2 + overhang)} as const
 }

@@ -1,6 +1,10 @@
 import { Matrix, Vector3 } from '@babylonjs/core'
 import { MaterialEnum1 } from '@/babylon/materials'
 import { createStaticVariation } from '../statics/staticVariation'
+import { BUILDING_WEAR_DEFAULTS } from '@game/world/buildings/buildingAppearance'
+import type { BuildingAppearance } from '@game/world/buildings/buildingAppearance'
+import { applyBuildingWear, HOUSE_PART } from './buildingWear'
+import type { BuildingStonePart, BuildingTimberPart } from './buildingWear'
 
 const wallStyles = {
     wood: {boards: MaterialEnum1.WOOD_2.uv, beams: MaterialEnum1.WOOD_3.uv},
@@ -16,23 +20,17 @@ export const HOUSE_DOOR_OPEN_ANGLE = -Math.PI / 2
 export const humanHouseDefaults = {
     width: HUMAN_HOUSE_WIDTH, depth: HUMAN_HOUSE_DEPTH, facing: '+Z', seed: 1, chimney: true, porch: true, doorOpen: false,
     foundationMaterial: 'stone', wallMaterial: 'wood', roofSnow: 'auto',
+    ...BUILDING_WEAR_DEFAULTS,
 } as const
 
-export interface HumanHouseOptions {
+export interface HumanHouseOptions extends BuildingAppearance {
     width?: number
     depth?: number
     facing?: '+Z' | '-Z' | '+X' | '-X'
-    seed?: number
-    chimney?: boolean
-    porch?: boolean
     doorOpen?: boolean
     foundationMaterial?: keyof typeof foundationStyles
     wallMaterial?: keyof typeof wallStyles
-    roofSnow?: 'auto' | number
 }
-
-export const HOUSE_PART = {board: 0, tile: 1, roof: 2, roofTimber: 3, hardware: 4, timber: 5} as const
-type HousePart = typeof HOUSE_PART[keyof typeof HOUSE_PART]
 
 function dimension(value: number | undefined, fallback: number, min: number, max: number) {
     return Number.isFinite(value) ? Math.min(max, Math.max(min, Math.round(value!))) : fallback
@@ -51,10 +49,11 @@ export function createHumanHouse(options: HumanHouseOptions) {
     const variety = createStaticVariation(seed, {x: width, z: depth}, 1)
     const wood = wallStyles[options.wallMaterial ?? 'wood'] ?? wallStyles.wood
     const stone = foundationStyles[options.foundationMaterial ?? 'stone'] ?? foundationStyles.stone
-    const shell: {matrix: Matrix, uv: typeof wood.boards, kind: HousePart, seed: number, detail: number}[] = []
+    const shell: BuildingTimberPart[] = []
     const doorParts: typeof shell = []
-    const masonry: {matrix: Matrix, seed: number, roof: boolean, exposed: boolean}[] = []
+    const masonry: BuildingStonePart[] = []
     const windows: Matrix[] = []
+    const porchShadowBoxes: Matrix[] = []
     const left = -width / 2, right = width / 2, back = -depth / 2, front = depth / 2
     const sill = 0.39
     const eaveY = 2.55 + variety.signed(0) * 0.055
@@ -71,10 +70,11 @@ export function createHumanHouse(options: HumanHouseOptions) {
     const plank = wood.boards, beam = wood.beams
 
     const box = (w: number, h: number, d: number, x: number, y: number, z: number, uv = plank,
-        kind: HousePart = HOUSE_PART.timber, rotationX = 0, rotationY = 0, rotationZ = 0, detail = 0, parts = shell) => {
+        kind: BuildingTimberPart['kind'] = HOUSE_PART.timber, rotationX = 0, rotationY = 0, rotationZ = 0, detail = 0, parts = shell) => {
         const matrix = Matrix.Scaling(w, h, d).multiply(Matrix.RotationYawPitchRoll(rotationY, rotationX, rotationZ))
             .setTranslationFromFloats(x, y, z).multiply(turn)
         parts.push({matrix, uv, kind, seed: variety.unit(parts.length + (parts === shell ? 32 : 2048), 9), detail})
+        return matrix
     }
     const rock = (w: number, h: number, d: number, x: number, y: number, z: number,
         yaw = 0, roof = false, exposed = false) => {
@@ -166,7 +166,7 @@ export function createHumanHouse(options: HumanHouseOptions) {
     const hingeZ = front + 0.025
     const doorHinge = Vector3.TransformCoordinates(new Vector3(hingeX, 0, hingeZ), turn)
     const doorBox = (w: number, h: number, d: number, x: number, y: number, z: number, uv = plank,
-        kind: HousePart = HOUSE_PART.board, rotationZ = 0) => {
+        kind: BuildingTimberPart['kind'] = HOUSE_PART.board, rotationZ = 0) => {
         box(w, h, d, x, y, z, uv, kind, 0, 0, rotationZ, 0, doorParts)
     }
     const leafWidth = door.width - 0.056
@@ -226,13 +226,18 @@ export function createHumanHouse(options: HumanHouseOptions) {
         const roofSurface = (across: number, down: number) => new Vector3(start - down * Math.cos(angle),
             2.37 - down * Math.sin(angle), 0.15 - across)
         tiles(span, length, roofSurface, -angle, Math.PI / 2)
+        const roofCenter = roofSurface(0, length / 2)
+        porchShadowBoxes.push(Matrix.Scaling(span, 0.10, length)
+            .multiply(Matrix.RotationYawPitchRoll(Math.PI / 2, -angle, 0))
+            .setTranslationFromFloats(roofCenter.x, roofCenter.y - 0.045, roofCenter.z).multiply(turn))
         const crossbeam = roofSurface(0, length - 0.09)
         box(0.145, span + 0.05, 0.16, crossbeam.x, crossbeam.y - 0.12, crossbeam.z, beam, HOUSE_PART.roof, Math.PI / 2)
         for (const z of [0.15 - span / 2, 0.15 + span / 2]) {
             const x = start - run + 0.075
             const beamEnd = roofSurface(0.15 - z, length / 2)
             rock(0.27, 0.20, 0.27, x, 0.10, z, 0, false, true)
-            box(0.15, 1.72, 0.17, x, 1.02, z, beam, HOUSE_PART.timber, 0, 0, variety.signed(shell.length, 6) * 0.025)
+            porchShadowBoxes.push(box(0.15, 1.72, 0.17, x, 1.02, z, beam, HOUSE_PART.timber,
+                0, 0, variety.signed(shell.length, 6) * 0.025))
             box(0.10, 0.50, 0.11, x + 0.15, 1.66, z, beam, HOUSE_PART.timber, 0, 0, -0.73)
             box(0.11, 0.14, length + 0.06, beamEnd.x, beamEnd.y - 0.02, z, beam, HOUSE_PART.roofTimber, -angle, Math.PI / 2)
         }
@@ -255,6 +260,8 @@ export function createHumanHouse(options: HumanHouseOptions) {
 
     const roofSnow: 'auto' | number = typeof options.roofSnow === 'number' && Number.isFinite(options.roofSnow)
         ? Math.min(1, Math.max(0, options.roofSnow)) : 'auto'
-    return {shell, doorParts, doorHinge, masonry, windows, width, depth, halfExtentX, halfExtentZ,
-        stone, yaw, eaveY, ridgeY, roofLength, chimney, roofSnow, door, win, leafWidth} as const
+    const wear = applyBuildingWear(shell, masonry, seed, width, depth, options, chimney)
+    return {shell: wear.shell, doorParts, doorHinge, masonry: wear.masonry, windows, width, depth, halfExtentX, halfExtentZ,
+        stone: {...stone, roughness: stone.roughness + wear.imprecision * 0.53},
+        yaw, eaveY, ridgeY, roofLength, chimney: wear.chimney, roofSnow, door, win, leafWidth, porchShadowBoxes} as const
 }

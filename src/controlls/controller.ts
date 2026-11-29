@@ -4,7 +4,7 @@ import { Settings } from '@/settings/settings'
 import { ViewportManager } from '@/utils/viewport'
 import { WorldAreaPreview } from '@/gm/worldAreaPreview'
 import { GMSceneManager } from '@/babylon/gm/GmSceneManager'
-import { GMManager } from '@/gm/GM'
+import { GMManager, GmTabs } from '@/gm/GM'
 import { TerrainManager } from '@/babylon/world/terrainManager'
 import { TargetingManager } from '@/gui/targettingManager'
 import { AudioManager } from '@/babylon/audio/audioManager'
@@ -76,7 +76,11 @@ export const Controller = {
                 if (pointerInfo.event.buttons === 1) {
                     if (pointerInfo.type === PointerEventTypes.POINTERDOWN) {
                         if (GMManager.consumeLeftClickEvents) {
-                            if ((!GMManager.grassTool.value && !GMManager.activeStaticTypes)
+                            if (GMManager.tab === GmTabs.BUILDINGS_EDIT) {
+                                const foundTile = this.resolvePointerMove(pointerInfo, scene, true)
+                                scene.createPickingRayToRef(scene.pointerX, scene.pointerY, this.hoverWorld, this.hoverRay, scene.activeCamera)
+                                GMManager.onBuildingClick(this.hoverRay, foundTile === true)
+                            } else if ((!GMManager.grassTool.value && !GMManager.activeStaticTypes)
                                 || this.resolvePointerMove(pointerInfo, scene, true)) {
                                 GMManager.onLeftClickEvent(pointerInfo.event.shiftKey)
                             }
@@ -227,7 +231,8 @@ export const Controller = {
 
         if (e.key === 'Delete' || e.code === 'Delete') {
             if (e.repeat || e.isComposing || e.defaultPrevented || e.ctrlKey || e.altKey || e.metaKey || e.shiftKey) return
-            if (MyPlayer.myChar?.className === 'GM' && GMManager.deleteSelectedWallOrFence()) e.preventDefault()
+            if (MyPlayer.myChar?.className === 'GM'
+                && (GMManager.deleteSelectedWallOrFence() || GMManager.deleteSelectedBuilding())) e.preventDefault()
             return
         }
 
@@ -337,7 +342,8 @@ export const Controller = {
             return
         }
 
-        const pickResult = scene.pick(clientX, clientY, GMManager.grassTool.value
+        const buildingEditor = GMManager.tab === GmTabs.BUILDINGS_EDIT
+        const pickResult = scene.pick(buildingEditor ? scene.pointerX : clientX, buildingEditor ? scene.pointerY : clientY, GMManager.grassTool.value
             ? mesh => mesh.isEnabled() && mesh.isPickable && mesh.isVisible
                 && TerrainManager.outdoorTerrain?.isSurfaceMesh(mesh) === true
             : undefined)
@@ -345,7 +351,7 @@ export const Controller = {
         let foundTile = false
         if (pickResult?.hit && pickResult.pickedPoint) {
             foundTile = GMSceneManager.updateHoverBlockMarker(pickResult.pickedPoint.x, pickResult.pickedPoint.z) === true
-        } else if (pickResult?.ray && (!pickClick || staticEditor)) {
+        } else if (pickResult?.ray && (!pickClick || staticEditor || buildingEditor)) {
             foundTile = GMSceneManager.updateHoverBlockMarkerFromRay(pickResult.ray) === true
         }
         if (staticEditor && GMManager.staticHoverActive !== foundTile) {

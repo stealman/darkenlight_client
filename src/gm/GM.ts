@@ -12,6 +12,9 @@ import { defaultTreeFoliage, isTreeSize, treeFoliageOptions, type TreeFoliage } 
 import { DEFAULT_CEMETERY_FENCE_CORNER, isCemeteryFenceCorner } from '@game/world/statics/cemeteryFence'
 import { computed, ref, shallowRef, watch } from 'vue'
 import { Vector3 } from '@babylonjs/core'
+import type { Ray } from '@babylonjs/core'
+import { BUILDING_WEAR_DEFAULTS, normalizeBuildingAppearance, SHELTER_SHAPE_DEFAULTS } from '@game/world/buildings/buildingAppearance'
+import type { BuildingAppearance } from '@game/world/buildings/buildingAppearance'
 import { Utils } from '@/utils/utils'
 import { GMSpawns } from '@/gm/GmSpawns'
 import { Renderer } from '@/babylon/scene/renderer'
@@ -217,6 +220,8 @@ export const GMManager = {
     buildingDepth: ref(2),
     shedHighSide: ref('+Z'),
     shedSideFills: ref({'+X': '', '-X': '', '+Z': '', '-Z': ''} as Record<string, string>),
+    buildingAppearance: ref<BuildingAppearance>({}),
+    movingBuilding: ref(false),
     campObjectFacing: ref('+Z'),
     graveSlabDisplaced: ref(false),
     logPileLength: ref(1),
@@ -249,7 +254,8 @@ export const GMManager = {
     deleteConfirmationVisible: ref(false),
     deleteConfirmationTitle: ref(''),
     deleteConfirmationMessage: ref(''),
-    pendingDelete: null as {type: 'STATIC' | 'BUILDING', x: number, z: number, staticType?: number} | null,
+    pendingDelete: null as ({type: 'STATIC', x: number, z: number, staticType?: number}
+        | {type: 'BUILDING', id: number}) | null,
     editingStatic: shallowRef<StaticObject | null>(null),
     selectedStoneWallTiles: shallowRef<Array<{x: number, z: number}>>([]),
     staticHoverActive: false,
@@ -263,7 +269,8 @@ export const GMManager = {
         } else if (this.editingStatic.value) {
             this.clearStaticSelection()
         } else if (this.editingBuilding.value) {
-            this.cancelBuildingEdit()
+            if (this.movingBuilding.value) this.movingBuilding.value = false
+            else this.cancelBuildingEdit()
         } else if (this.equipmentDecorationDraftTile.value || this.equipmentDecorationEditing.value) {
             this.cancelEquipmentDecorationDraft()
         } else if (GMSpawns.selectedSpawn.value) {
@@ -309,7 +316,7 @@ export const GMManager = {
             this.staticHoverActive = false
             StaticsManager.updateSelectionPreview(false, 0, 0, 0)
             this.closeDeleteConfirmation()
-            this.editingBuilding.value = null
+            this.cancelBuildingEdit()
         }
         GMSceneManager.initialize(Renderer.scene)
         this.gmPanelVisible.value = !this.gmPanelVisible.value
@@ -472,37 +479,6 @@ export const GMManager = {
             }
         }
 
-        if (this.tab === GmTabs.BUILDINGS_EDIT) {
-            const markerPos = new Vector3(GMSceneManager.hoverBlockMarker!.position.x, 0, GMSceneManager.hoverBlockMarker!.position.z)
-            if (this.editingBuilding.value) {
-                Connector.sendMessage(new GMBuildingChange('MOVE', {
-                    id: this.editingBuilding.value.id,
-                    x: markerPos.x,
-                    z: markerPos.z,
-                }))
-                return
-            }
-            if (this.selectedBuildingType.value === -2) {
-                this.beginBuildingEdit(markerPos.x, markerPos.z)
-            } else if (this.selectedBuildingType.value > 0) {
-                Connector.sendMessage(new GMBuildingChange('ADD', {
-                    x: markerPos.x,
-                    z: markerPos.z,
-                    type: this.selectedBuildingType.value,
-                    facing: this.buildingFacing.value,
-                    width: this.buildingWidth.value,
-                    depth: this.buildingDepth.value,
-                    shedHighSide: this.shedHighSide.value,
-                    shedSideFills: this.shedSideFills.value,
-                }))
-            } else if (this.selectedBuildingType.value === -1) {
-                this.pendingDelete = {type: 'BUILDING', x: markerPos.x, z: markerPos.z}
-                this.deleteConfirmationTitle.value = 'Smazat budovu'
-                this.deleteConfirmationMessage.value = `Opravdu chcete smazat budovu na X ${markerPos.x}, Z ${markerPos.z}?`
-                this.deleteConfirmationVisible.value = true
-            }
-        }
-
         if (this.tab === GmTabs.SPAWNS_EDIT) {
             const markerPos = new Vector3(GMSceneManager.hoverBlockMarker!.position.x, 0, GMSceneManager.hoverBlockMarker!.position.z)
             GMSpawns.onClick(markerPos.x, markerPos.z)
@@ -593,10 +569,11 @@ export const GMManager = {
 
     confirmDelete() {
         if (!this.pendingDelete) return
-        const {type, x, z, staticType} = this.pendingDelete
-        if (type === 'BUILDING') {
-            Connector.sendMessage(new GMBuildingChange('REMOVE_ON_TILE', {x, z}))
+        if (this.pendingDelete.type === 'BUILDING') {
+            Connector.sendMessage(new GMBuildingChange('REMOVE', {id: this.pendingDelete.id}))
+            if (this.editingBuilding.value?.id === this.pendingDelete.id) this.cancelBuildingEdit()
         } else {
+            const {x, z, staticType} = this.pendingDelete
             this.removeStatic(x, z, staticType)
         }
         this.closeDeleteConfirmation()
@@ -823,36 +800,89 @@ export const GMManager = {
         if (this.tab === GmTabs.STATICS_EDIT) this.selectedStatic.value = 0
     },
 
-    beginBuildingEdit(x: number, z: number) {
-        const building = BuildingManager.getBuildingOnTile(x, z)
-        if (!building) return
+    onBuildingClick(ray: Ray, foundTile: boolean) {
+        if (this.pendingTerrainNavigation.value || this.deleteConfirmationVisible.value) return
+        const {x, z} = GMSceneManager.hoverBlockMarker!.position
+        const editing = this.editingBuilding.value
+        if (this.movingBuilding.value && editing) {
+            if (foundTile) {
+                Connector.sendMessage(new GMBuildingChange('MOVE', {id: editing.id, x, z}))
+                this.cancelBuildingEdit()
+            }
+            return
+        }
+
+        const building = BuildingManager.getBuildingOnRay(ray) ?? (foundTile ? BuildingManager.getBuildingOnTile(x, z) : null)
+        if (building) {
+            if (building.id !== editing?.id) this.beginBuildingEdit(building)
+        } else if (foundTile && !editing && this.canApplyBuildingChanges()) {
+            Connector.sendMessage(new GMBuildingChange('ADD', {x, z, ...this.buildingChanges()}))
+        }
+    },
+
+    selectBuildingType(type: number) {
+        this.cancelBuildingEdit()
+        this.selectedBuildingType.value = type
+        this.buildingFacing.value = '+Z'
+        this.buildingWidth.value = 2
+        this.buildingDepth.value = 2
+        this.shedHighSide.value = '+Z'
+        this.shedSideFills.value = { '+X': '', '-X': '', '+Z': '', '-Z': '' }
+        this.buildingAppearance.value = {
+            ...BUILDING_WEAR_DEFAULTS, roofSnow: 'auto',
+            ...(type === 1 ? {chimney: true, porch: false} : type === 2 ? SHELTER_SHAPE_DEFAULTS : {}),
+        }
+    },
+
+    beginBuildingEdit(building: BuildingData) {
+        this.selectBuildingType(building.tp)
         this.editingBuilding.value = building
-        this.selectedBuildingType.value = building.tp
         this.buildingFacing.value = building.facing ?? '+Z'
         this.buildingWidth.value = building.width ?? 2
         this.buildingDepth.value = building.depth ?? 2
         this.shedHighSide.value = building.shedHighSide ?? '+Z'
         this.shedSideFills.value = { '+X': '', '-X': '', '+Z': '', '-Z': '', ...building.shedSideFills }
+        this.buildingAppearance.value = {...this.buildingAppearance.value, ...building.appearance}
+    },
+
+    buildingChanges() {
+        const type = this.selectedBuildingType.value
+        return {
+            type, facing: this.buildingFacing.value,
+            width: this.buildingWidth.value, depth: this.buildingDepth.value,
+            shedHighSide: this.shedHighSide.value, shedSideFills: {...this.shedSideFills.value},
+            appearance: normalizeBuildingAppearance(type, this.buildingAppearance.value),
+        }
+    },
+
+    canApplyBuildingChanges() {
+        const type = this.selectedBuildingType.value
+        return type > 0 && (type !== 2 || [this.buildingWidth.value, this.buildingDepth.value]
+            .every(value => Number.isInteger(value) && value >= 2))
     },
 
     saveBuildingEdit() {
         const building = this.editingBuilding.value
-        if (!building) return
-        Connector.sendMessage(new GMBuildingChange('UPDATE', {
-            id: building.id,
-            type: building.tp,
-            facing: this.buildingFacing.value,
-            width: this.buildingWidth.value,
-            depth: this.buildingDepth.value,
-            shedHighSide: this.shedHighSide.value,
-            shedSideFills: this.shedSideFills.value,
-        }))
-        this.cancelBuildingEdit()
+        if (!building || !this.canApplyBuildingChanges()) return
+        Connector.sendMessage(new GMBuildingChange('UPDATE', {id: building.id, ...this.buildingChanges()}))
+        this.movingBuilding.value = false
+    },
+
+    deleteSelectedBuilding() {
+        const building = this.editingBuilding.value
+        if (!this.gmPanelVisible.value || this.tab !== GmTabs.BUILDINGS_EDIT || !building) return false
+        this.movingBuilding.value = false
+        this.pendingDelete = {type: 'BUILDING', id: building.id}
+        this.deleteConfirmationTitle.value = 'Smazat budovu'
+        this.deleteConfirmationMessage.value = `Opravdu chcete smazat budovu na X ${building.x}, Z ${building.z}?`
+        this.deleteConfirmationVisible.value = true
+        return true
     },
 
     cancelBuildingEdit() {
         this.editingBuilding.value = null
         this.selectedBuildingType.value = 0
+        this.movingBuilding.value = false
     },
 
     getLowestAffectedBlockHeight(centerPos: Vector3, size: number): number {
@@ -908,8 +938,7 @@ export const GMManager = {
             actualTime,
         )
         const previewingBuilding = this.gmPanelVisible.value && this.tab === GmTabs.BUILDINGS_EDIT
-            && (this.selectedBuildingType.value === -1
-                || (this.selectedBuildingType.value === -2 && !this.editingBuilding.value))
+            && !this.editingBuilding.value
         BuildingManager.updateSelectionPreview(
             previewingBuilding && marker?.isEnabled() === true,
             Math.round(marker?.position.x ?? 0),
@@ -1227,8 +1256,7 @@ export const GMManager = {
         this.tab = GmTabs.BUILDINGS_EDIT
         this.consumePointerMoveEvents = true
         this.consumeLeftClickEvents = true
-        this.selectedBuildingType.value = 0
-        this.editingBuilding.value = null
+        this.cancelBuildingEdit()
         GMSceneManager.setHoverBlockMarkerSize(1)
         GMSceneManager.hoverBlockMarker?.setEnabled(true)
     },
@@ -1310,7 +1338,7 @@ export const GMManager = {
         this.consumePointerMoveEvents = false
         this.consumeLeftClickEvents = false
         GMSceneManager.hoverBlockMarker?.setEnabled(false)
-        this.editingBuilding.value = null
+        this.cancelBuildingEdit()
     },
 
     closeTabSpawnsEdit() {

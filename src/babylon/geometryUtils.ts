@@ -11,6 +11,12 @@ export function segmentIntersectsAabb(
     minimum: Vector3,
     maximum: Vector3,
 ): boolean {
+    return Number.isFinite(segmentAabbHitDistance(origin, direction, maxDistance, minimum, maximum))
+}
+
+export function segmentAabbHitDistance(
+    origin: Vector3, direction: Vector3, maxDistance: number, minimum: Vector3, maximum: Vector3,
+): number {
     let near = 0
     let far = maxDistance
     const origins = [origin.x, origin.y, origin.z]
@@ -21,7 +27,7 @@ export function segmentIntersectsAabb(
     for (let axis = 0; axis < 3; axis++) {
         if (Math.abs(directions[axis]) < 0.000001) {
             if (origins[axis] < minimums[axis] || origins[axis] > maximums[axis]) {
-                return false
+                return Infinity
             }
             continue
         }
@@ -37,8 +43,8 @@ export function segmentIntersectsAabb(
         near = Math.max(near, axisNear)
         far = Math.min(far, axisFar)
         if (near > far) {
-            return false
+            return Infinity
         }
     }
-    return true
+    return near
 }

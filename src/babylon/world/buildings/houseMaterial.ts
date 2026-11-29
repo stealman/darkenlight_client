@@ -5,7 +5,7 @@ import { Materials } from '@/babylon/materials'
 import { configureTerrainNoiseTexture, terrainContactMossShader, terrainContactSnowShader, terrainNoiseShader } from '../terrainSurfaceShader'
 import { terrainTextureUrls } from '../terrainTextureUrls'
 import { woodPatinaShader } from '../woodPatina'
-import { HOUSE_PART } from './humanHouseLayout'
+import { HOUSE_PART } from './buildingWear'
 import { configureHouseReveal } from './houseVisibility'
 
 export const HOUSE_SURFACE = 'houseSurface'
@@ -50,7 +50,7 @@ export function createHouseMaterial(scene: Scene) {
         ${terrainContactMossShader}
         ${woodPatinaShader}
         float houseTileChip(vec2 uv, float seed) {
-            // Use the same footprint on the roof surface, cut faces and in the shadow pass.
+            // Use the same footprint on the roof surface and cut faces.
             vec2 corner = abs(uv);
             float cut = dot(corner, vec2(0.56, 0.44)) - mix(0.472, 0.491, seed);
             float nick = max(0.0, 0.045 - abs(uv.x - (seed - 0.5) * 0.84) * 0.7);
@@ -61,7 +61,7 @@ export function createHouseMaterial(scene: Scene) {
     configureTerrainNoiseTexture(material, 3)
     // A subpixel allowance retains the unchipped vertical edge at local z = 0.5.
     material.Fragment_MainBegin(`
-        if (abs(vHouseSurface.x - ${HOUSE_PART.tile}.0) < 0.5
+        if ((abs(vHouseSurface.x - ${HOUSE_PART.tile}.0) < 0.5 || abs(vHouseSurface.x - ${HOUSE_PART.tileDebris}.0) < 0.5)
             && houseTileChip(vec2(vHouseLocal.x, vHouseLocal.z * sign(vHouseSurface.z)), vHouseSurface.y) > 0.001) discard;
     `)
     configureHouseReveal(material, 'vHousePlacement.x', `vHouseSurface.x > 0.5 && vHouseSurface.x < ${HOUSE_PART.hardware - 0.5}`)
@@ -71,7 +71,8 @@ export function createHouseMaterial(scene: Scene) {
         if (abs(kind - ${HOUSE_PART.hardware}.0) > 0.5) {
             vec3 p = vPositionW;
             vec2 grainUV = vec2((p.x + p.z) * 0.74, p.y);
-            bool tile = abs(kind - ${HOUSE_PART.tile}.0) < 0.5;
+            bool roofTile = abs(kind - ${HOUSE_PART.tile}.0) < 0.5;
+            bool tile = roofTile || abs(kind - ${HOUSE_PART.tileDebris}.0) < 0.5;
             if (tile) {
                 surfaceAlbedo *= mix(0.75, 1.24, seed) * (vHouseNormal.y > 0.5 ? 1.0 : 0.79);
             } else {
@@ -97,7 +98,7 @@ export function createHouseMaterial(scene: Scene) {
             float amount = vHouseSurface.w;
             bool roofTrim = abs(kind - ${HOUSE_PART.roofTimber}.0) < 0.5;
             bool tileLip = tile && abs(vHouseNormal.z) > 0.5 && vHouseLocal.z * vHouseSurface.z > 0.0;
-            if (amount > 0.0 && (tile || roofTrim) && (geometricNormalW.y > 0.44 || tileLip)) {
+            if (amount > 0.0 && (roofTile || roofTrim) && (geometricNormalW.y > 0.44 || tileLip)) {
                 vec2 roofXZ = mod(p.xz, 64.0);
                 float broad = terrainNoise(roofXZ * 1.55 + 13.1);
                 float speckle = terrainNoise(roofXZ * 11.2 - 3.7);

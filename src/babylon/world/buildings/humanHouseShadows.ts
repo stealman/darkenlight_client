@@ -65,6 +65,10 @@ export class HumanHouseShadows {
             .multiply(yawMatrix).setTranslationFromFloats(origin.x, origin.y + top, origin.z))
         if (chimney) this.walls.add(Matrix.Scaling(0.62, chimney.height, 0.62)
             .setTranslationFromFloats(origin.x + chimney.center.x, origin.y + chimney.center.y, origin.z + chimney.center.z))
+        if (layout.porchShadowBoxes.length) {
+            const translate = Matrix.Translation(origin.x, origin.y, origin.z)
+            for (const matrix of layout.porchShadowBoxes) this.walls.add(matrix.multiply(translate))
+        }
 
         const doorIndex = this.walls.length
         this.walls.add(this.doorMatrix(layout, origin, doorProgress))
