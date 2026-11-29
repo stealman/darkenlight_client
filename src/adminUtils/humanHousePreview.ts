@@ -6,6 +6,9 @@ import { HumanHouseBatch, houseSnowAmount } from '@/babylon/world/buildings/huma
 import { getHouseVisibility, houseWallMask } from '@/babylon/world/buildings/houseVisibility'
 import { createHumanHouse, HUMAN_HOUSE_FLOOR_Y } from '@/babylon/world/buildings/humanHouseLayout'
 import type { HumanHouseOptions } from '@/babylon/world/buildings/humanHouseLayout'
+import { createHumanShelter } from '@/babylon/world/buildings/humanShelterLayout'
+import type { HumanShelterOptions } from '@/babylon/world/buildings/humanShelterLayout'
+import type { HumanBuildingLayout } from '@/babylon/world/buildings/humanHouseBatch'
 import { projectScreenReveal } from '@/babylon/world/screenReveal'
 import { visitBuildingFloorStones } from '@/babylon/world/stonePathLayout'
 import { appendPavingAttributes, createStonePathRenderer, pavingStoneMatrix, PAVING_INSTANCE_ATTRIBUTE } from '@/babylon/world/stonePathRenderer'
@@ -14,7 +17,8 @@ import { Prefab, WorldRenderer } from '@/babylon/world/worldRenderer'
 
 type HouseSlot = {x: number, z: number, view: Camera}
 type ViewMode = 'outside' | 'behind' | 'inside'
-type HousePreviewOptions = HumanHouseOptions & {variants?: HumanHouseOptions[]}
+type PreviewOptions = HumanHouseOptions & HumanShelterOptions
+type HousePreviewOptions = PreviewOptions & {variants?: PreviewOptions[]}
 
 export function createHumanHousePreview(scene: Scene, parent: TransformNode, refresh: () => void) {
     const controls = document.createElement('fieldset')
@@ -31,7 +35,7 @@ export function createHumanHousePreview(scene: Scene, parent: TransformNode, ref
     const visibility = getHouseVisibility(scene)
     const reveal = visibility.player
     let mode: ViewMode = 'outside'
-    let houses: (HouseSlot & {layout: ReturnType<typeof createHumanHouse>})[] = []
+    let houses: (HouseSlot & {layout: HumanBuildingLayout})[] = []
     let showRoof = true
     const center = Vector3.Zero(), projected = Vector3.Zero()
 
@@ -84,13 +88,14 @@ export function createHumanHousePreview(scene: Scene, parent: TransformNode, ref
             floor.mesh.thinInstanceCount = 0
             floor.mesh.setEnabled(false)
         },
-        render(options: HousePreviewOptions, plots: readonly HouseSlot[], roof: boolean) {
+        render(options: HousePreviewOptions, plots: readonly HouseSlot[], roof: boolean, shelter: boolean) {
             batch.stone.setTopWeatheringEnabled(Settings.isDetalLevelHigh())
             const variants = Array.isArray(options.variants) ? options.variants : []
             const baseSeed = typeof options.seed === 'number' ? options.seed : 1
-            const common = createHumanHouse(options)
+            const createLayout = shelter ? createHumanShelter : createHumanHouse
+            const common = createLayout(options)
             houses = plots.map((slot, index) => ({...slot, layout: variants[index] || compare.checked && index > 0
-                ? createHumanHouse({...options, seed: baseSeed + (compare.checked ? index : 0), ...variants[index]}) : common}))
+                ? createLayout({...options, seed: baseSeed + (compare.checked ? index : 0), ...variants[index]}) : common}))
             const map = WorldDataManager.getBlockMap()
             const paving: number[] = []
             const triangles: number[] = []
@@ -112,13 +117,15 @@ export function createHumanHousePreview(scene: Scene, parent: TransformNode, ref
                 const transform = rotation.multiply(Matrix.Translation(x, 0, z))
                 const opened = variants[index]?.doorOpen ?? options.doorOpen
                 batch.add(layout, new Vector3(x, 0, z), snow, Number(opened === true))
-                visitBuildingFloorStones({left, right, front, back}, undefined, 0, HUMAN_HOUSE_FLOOR_Y - 0.026, stone => {
-                    floor.matrices.push(pavingStoneMatrix(stone, true).multiply(transform))
-                    floor.uvData.push(Vector2.Zero())
-                    appendPavingAttributes(paving, stone, terrainType)
-                })
-                for (const wall of [front, back]) footprint(left, wall - 0.18, right, wall + 0.18, transform)
-                for (const wall of [left, right]) footprint(wall - 0.18, front, wall + 0.18, back, transform)
+                if ('doorParts' in layout) {
+                    visitBuildingFloorStones({left, right, front, back}, undefined, 0, HUMAN_HOUSE_FLOOR_Y - 0.026, stone => {
+                        floor.matrices.push(pavingStoneMatrix(stone, true).multiply(transform))
+                        floor.uvData.push(Vector2.Zero())
+                        appendPavingAttributes(paving, stone, terrainType)
+                    })
+                    for (const wall of [front, back]) footprint(left, wall - 0.18, right, wall + 0.18, transform)
+                    for (const wall of [left, right]) footprint(wall - 0.18, front, wall + 0.18, back, transform)
+                }
                 const sin = Math.abs(Math.sin(yaw)), cos = Math.abs(Math.cos(yaw))
                 const xRadius = right * cos + back * sin
                 const zRadius = right * sin + back * cos
@@ -127,8 +134,8 @@ export function createHumanHousePreview(scene: Scene, parent: TransformNode, ref
                         if (map[ix]?.[iz]?.snowed) WorldRenderer.snowCoverMask.add(ix * map.length + iz)
                     }
                 }
-                triangles.push(((layout.shell.length + layout.doorParts.length) * batch.timber.mesh.getTotalIndices()
-                    + layout.windows.length * batch.glass.mesh.getTotalIndices()
+                triangles.push(((layout.shell.length + ('doorParts' in layout ? layout.doorParts.length : 0)) * batch.timber.mesh.getTotalIndices()
+                    + ('windows' in layout ? layout.windows.length : 0) * batch.glass.mesh.getTotalIndices()
                     + (floor.matrices.length - floorStart) * floor.mesh.getTotalIndices()
                     + layout.masonry.length * batch.stone.prefab!.mesh.getTotalIndices()) / 3)
             }

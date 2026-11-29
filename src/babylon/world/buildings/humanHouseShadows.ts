@@ -1,8 +1,15 @@
 import { Matrix, MeshBuilder } from '@babylonjs/core'
 import type { Scene, TransformNode, Vector3 } from '@babylonjs/core'
 import { createSunShadowGable, SunShadowProxyBatch } from '../sunShadowProxyBatch'
-import type { HumanHouseLayout } from './humanHouseBatch'
+import type { HumanBuildingLayout, HumanHouseLayout } from './humanHouseBatch'
 import { HOUSE_DOOR_OPEN_ANGLE } from './humanHouseLayout'
+
+interface HumanBuildingShadow {
+    wallStart: number
+    wallCount: number
+    roof?: number
+    doorIndex?: number
+}
 
 export class HumanHouseShadows {
     private readonly walls: SunShadowProxyBatch
@@ -25,14 +32,19 @@ export class HumanHouseShadows {
         this.roofs.flush()
     }
 
-    add(layout: HumanHouseLayout, origin: Vector3, doorProgress: number) {
+    add(layout: HumanBuildingLayout, origin: Vector3, doorProgress: number): HumanBuildingShadow {
+        const wallStart = this.walls.length
+        if ('shadowBoxes' in layout) {
+            const place = Matrix.Translation(origin.x, origin.y, origin.z)
+            for (const matrix of layout.shadowBoxes) this.walls.add(matrix.multiply(place))
+            return {wallStart, wallCount: layout.shadowBoxes.length}
+        }
         const {width, depth, yaw, eaveY, ridgeY, roofLength, chimney, door, win} = layout
         const left = -width / 2, right = width / 2, front = depth / 2
         const thickness = 0.24
         const top = eaveY - 0.12
         const yawMatrix = Matrix.RotationY(yaw)
         const place = yawMatrix.multiply(Matrix.Translation(origin.x, origin.y, origin.z))
-        const wallStart = this.walls.length
         const roof = this.roofs.length
         const box = (x1: number, x2: number, y1: number, y2: number, z: number, d = thickness) => {
             this.walls.add(Matrix.Scaling(x2 - x1, y2 - y1, d)
@@ -63,9 +75,9 @@ export class HumanHouseShadows {
         this.walls.set(index, this.doorMatrix(layout, origin, progress))
     }
 
-    raise({wallStart, wallCount, roof}: {wallStart: number, wallCount: number, roof: number}, height: number) {
+    raise({wallStart, wallCount, roof}: HumanBuildingShadow, height: number) {
         this.walls.raise(wallStart, wallCount, height)
-        this.roofs.raise(roof, 1, height)
+        if (roof !== undefined) this.roofs.raise(roof, 1, height)
     }
 
     private doorMatrix({door, leafWidth, doorHinge, yaw}: HumanHouseLayout, origin: Vector3, progress: number) {

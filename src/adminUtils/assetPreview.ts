@@ -32,6 +32,7 @@ import { createTerrainPreview } from './terrainPreview'
 import { createStaticBiomePreview } from './staticBiomePreview'
 import { createProceduralTreePreview } from './proceduralTreePreview'
 import { createHumanHousePreview } from './humanHousePreview'
+import { humanShelterDefaults } from '@/babylon/world/buildings/humanShelterLayout'
 import { ALL_TREE_SHADER_FEATURES, TREE_SHADER, TREE_SPECIES, TREE_SPECIES_BY_TYPE } from '@/babylon/world/trees/treeSpecies'
 import type { TreeSpecies, TreeSurfaceDetail } from '@/babylon/world/trees/treeSpecies'
 import { TreeRenderer } from '@/babylon/world/trees/treeRenderer'
@@ -232,7 +233,7 @@ export async function installAssetPreview(
     const entries = () => tab === 'Statics'
         ? [...Object.entries(TREE_SPECIES).map(([kind, species]) => ({id: 'lowpoly:' + kind, name: species.name})),
             ...Array.from(StaticObjectsCodebook.values(), v => ({id: String(v.type), name: v.name}))]
-        : tab === 'Buildings' ? ['Human House', 'Shed', 'Mausoleum', 'Cabin'].map((name, i) => ({id: String(i + 1), name}))
+        : tab === 'Buildings' ? ['Human House', 'Human Shelter', 'Mausoleum', 'Cabin'].map((name, i) => ({id: String(i + 1), name}))
         : Object.entries(MonsterTypes).map(([key, type]) => ({
             id: String(type.id),
             name: monsterNames[type.id] ?? key.toLowerCase().replace(/(^|_)([a-z])/g, (_, prefix, letter) => (prefix ? ' ' : '') + letter.toUpperCase()),
@@ -264,6 +265,7 @@ export async function installAssetPreview(
             const id = Number(choice.value)
             const isStoneWall = tab === 'Statics' && id === 210
             const isHumanHouse = tab === 'Buildings' && id === 1
+            const isHumanShelter = tab === 'Buildings' && id === 2
             const species = tab === 'Statics' && choice.value.startsWith('lowpoly:') ? choice.value.slice(8) as TreeSpecies : undefined
             proceduralTrees.controls.hidden = !species
             if (reset && species) proceduralTrees.restore(species)
@@ -272,7 +274,8 @@ export async function installAssetPreview(
                 ...StaticObjectsCodebook.get(id), meta: {orientation: 'Z', length: 2},
             }, null, 2)
             else if (reset && isHumanHouse) parameters.value = JSON.stringify(humanHouseDefaults, null, 2)
-            else if (reset) parameters.value = JSON.stringify(tab === 'Statics' ? { ...StaticObjectsCodebook.get(id), meta: id === 403 ? { bannerIndex: 0 } : { facing: '+Z' } } : tab === 'Buildings' ? { facing: '+Z', ...(id === 2 ? {width: 5, depth: 3} : {}), doorOpen: false } : { ...Object.values(MonsterTypes).find(v => v.id === id) }, null, 2)
+            else if (reset && isHumanShelter) parameters.value = JSON.stringify(humanShelterDefaults, null, 2)
+            else if (reset) parameters.value = JSON.stringify(tab === 'Statics' ? { ...StaticObjectsCodebook.get(id), meta: id === 403 ? { bannerIndex: 0 } : { facing: '+Z' } } : tab === 'Buildings' ? { facing: '+Z', doorOpen: false } : { ...Object.values(MonsterTypes).find(v => v.id === id) }, null, 2)
             const data = JSON.parse(parameters.value)
             if (tab === 'Statics') {
                 const useContact = !Settings.isDetalLevelLow()
@@ -366,13 +369,13 @@ export async function installAssetPreview(
                 }
             } else if (tab === 'Buildings') {
                 biomes.prepareTerrain()
-                if (isHumanHouse) {
+                if (isHumanHouse || isHumanShelter) {
                     if (!humanHouse) {
                         humanHouse = createHumanHousePreview(scene, parent, () => void show(false))
                         controls.insertBefore(humanHouse.controls, parameters.parentElement)
                     }
                     humanHouse.controls.hidden = false
-                    const house = humanHouse.render(data, biomes.slots, roof.checked)
+                    const house = humanHouse.render(data, biomes.slots, roof.checked, isHumanShelter)
                     biomes.renderTerrain(house.footprints)
                     biomes.labelPlots(house.triangles.map(count => count.toLocaleString('cs-CZ') + ' △'))
                     if (reset) {
@@ -383,8 +386,8 @@ export async function installAssetPreview(
                 } else {
                     for (const [index, {x, z}] of biomes.slots.entries()) {
                         const turned = data.facing === '+X' || data.facing === '-X'
-                        const width = id === 2 ? data.width ?? 5 : 4
-                        const depth = id === 2 ? data.depth ?? 3 : id === 3 ? 4 : 3
+                        const width = 4
+                        const depth = id === 3 ? 4 : 3
                         BuildingManager.addBuilding({...data, id: index + 1, tp: id,
                             x: x - Math.floor(((turned ? depth : width) - 1) / 2),
                             z: z - Math.floor(((turned ? width : depth) - 1) / 2)})
@@ -460,7 +463,7 @@ export async function installAssetPreview(
     choice.onchange = () => void show(true)
     get('assetApply').onclick = () => void show(false)
     roof.onchange = () => {
-        if (choice.value === '1' && tab === 'Buildings') humanHouse?.setView(roof.checked)
+        if (tab === 'Buildings' && (choice.value === '1' || choice.value === '2')) humanHouse?.setView(roof.checked)
         else BuildingManager.buildings.forEach(b => { if ('roofMesh' in b) b.roofMesh.setEnabled(roof.checked) })
     }
     animation.onchange = play; loop.onchange = play; get('assetPlay').onclick = play; weapon.onchange = updateWeapon

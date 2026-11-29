@@ -10,18 +10,14 @@ import { BabylonUtils } from '@/babylon/utils'
 import { TargetingManager } from '@/gui/targettingManager'
 import { Settings } from '@/settings/settings'
 import { updateWorldInstanceBuffers } from '@/babylon/world/worldInstanceBuffers'
-import { WorldRenderer } from '../worldRenderer'
-import { TerrainManager, getTerrainHeightOffset, WATER_BLOCK_TYPE } from '../terrainManager'
-import { outdoorSurfaceHeight } from '../terrainRoofShape'
-import { sameSnowMask } from '../snowCoverMask'
+import { TerrainManager } from '../terrainManager'
 import { createSunShadowGable, StaticSunShadowBoxes } from '../sunShadowProxyBatch'
 import type { SunShadowProxyBatch } from '../sunShadowProxyBatch'
-import { BuildingGroundContact } from './buildingGroundContact'
-import { configureBuildingRoofSnow, encodeRoofSnowUv, SHED_ROOF_OVERHANG } from './buildingRoofSnow'
 import { createBuildingBoxSurface } from './buildingBoxSurface'
 import { HumanHouseBatch, houseSnowAmount } from './humanHouseBatch'
-import type { HumanHouseInstance, HumanHouseLayout } from './humanHouseBatch'
+import type { HumanBuildingInstance, HumanHouseInstance, HumanHouseLayout, HumanShelterLayout } from './humanHouseBatch'
 import { createHumanHouse, HOUSE_DOOR_OPEN_ANGLE, HUMAN_HOUSE_DEPTH, HUMAN_HOUSE_FLOOR_Y, HUMAN_HOUSE_WIDTH } from './humanHouseLayout'
+import { createHumanShelter, SHELTER_FENCE_THICKNESS, SHELTER_POST_SIZE } from './humanShelterLayout'
 import { getHouseVisibility, houseWallMask } from './houseVisibility'
 import { projectScreenReveal } from '../screenReveal'
 import { createStaticVariation } from '../statics/staticVariation'
@@ -138,19 +134,8 @@ const DOOR_OPEN_ANGLE = HOUSE_DOOR_OPEN_ANGLE
 // full-strength transparent-shadow mode continues to cast an opaque shadow.
 const HIDDEN_ROOF_VISIBILITY = 0.0001
 const SHED_MIN_SIZE = 2
-const SHED_POST_SIZE = 0.18
-const SHED_FENCE_THICKNESS = 0.1
-const SHED_POST_HEIGHT = 1.65
-const SHED_ROOF_RISE_PER_TILE = 0.15
-const SHED_ROOF_THICKNESS = 0.12
-const SHED_PLANK_SIZE = 0.5
-const SHED_ROOF_STRIP_SIDE_OFFSET = 0.08
-const SHED_ROOF_STRIP_HEIGHT_OFFSET = 0.02
-const SHED_ROOF_BATTEN_WIDTH = 0.08
-const SHED_ROOF_BATTEN_HEIGHT = 0.03
-const SHED_ROOF_BATTEN_END_INSET = 0.2
-const SHED_ROOF_STEEL_FRAME_WIDTH = 0.08
-const SHED_ROOF_STEEL_FRAME_HEIGHT = 0.05
+const CABIN_ROOF_THICKNESS = 0.12
+
 
 interface BuildingPrefabs {
     frontWalls: Record<BuildingFacing, Mesh>
@@ -645,235 +630,40 @@ class HumanHouseView extends GabledBuildingView {
 }
 
 class ShedView {
-    readonly roofMesh: Mesh
-    readonly blockParts: (BuildingBlockPart & {snowyMaterial?: Vector2})[] = []
-    roofVisibility = 1
-    shouldOcclusionFade = false
-    visible = false
-    roofInBatch = true
-    private readonly postFootprints = new Map<number, {minX: number, maxX: number, minZ: number, maxZ: number}>()
-    private readonly postContacts = new Map<number, {height: number, snowy: boolean}>()
-    private groundContactRevision = -1
-    private roofSnow = false
-    private readonly roofUvData: number[]
-    private readonly snowyRoofUvData: number[]
-    private roofPartStart = 0
+    readonly layout: HumanShelterLayout
+    private readonly center = Vector3.Zero()
+    private instance?: HumanBuildingInstance<HumanShelterLayout>
     private previewYOffset = 0
+    visible = false
 
-    constructor(readonly data: BuildingData, parent: TransformNode, fadeMaterial: PBRMaterial, render: boolean) {
-        const scene = parent.getScene()
-        const roofParts: Mesh[] = []
-        const roofPartUvs: number[] = []
-        const snowyRoofPartUvs: number[] = []
-        const plankUv = MaterialEnum1.WOOD_PLANKS_DARK.uv
-        const highSide = this.getHighSide()
-        const slopesAlongX = highSide === '-X' || highSide === '+X'
-        const lowTile = highSide === '+X' ? data.x
-            : highSide === '-X' ? data.x + this.getWidth() - 1
-                : highSide === '+Z' ? data.z : data.z + this.getDepth() - 1
-        const snowyPlankUv = encodeRoofSnowUv(plankUv, highSide, lowTile)
-        const snowyBattenUv = encodeRoofSnowUv(plankUv, highSide, lowTile, true)
-        const addBlock = (
-            width: number,
-            height: number,
-            depth: number,
-            x: number,
-            y: number,
-            z: number,
-            material: Vector2,
-            roof = false,
-            pitch = 0,
-            roll = 0,
-            yaw = 0,
-            snowyMaterial?: Vector2,
-        ) => {
-            const rotation = Matrix.RotationY(yaw).multiply(Matrix.RotationYawPitchRoll(0, pitch, roll))
-            this.blockParts.push({
-                matrix: Matrix.Scaling(width, height, depth)
-                    .multiply(rotation)
-                    .multiply(Matrix.Translation(x, y + 0.5, z)),
-                material,
-                snowyMaterial,
-            })
-            if (!roof) return
-            const block = MeshBuilder.CreateBox('shedRoofPlank', {width, height, depth, wrap: true}, scene)
-            block.position.set(x, y, z)
-            block.rotationQuaternion = Quaternion.FromRotationMatrix(rotation)
-            const snowyUv = snowyMaterial ?? material
-            for (let i = 0; i < block.getTotalVertices(); i++) {
-                roofPartUvs.push(material.x, material.y)
-                snowyRoofPartUvs.push(snowyUv.x, snowyUv.y)
-            }
-            roofParts.push(block)
-        }
-
-        const addPost = (size: number, height: number, x: number, z: number) => {
-            const half = size / 2
-            // Tiles are centered at integer coordinates. Include both sides of every boundary the foot crosses.
-            this.postFootprints.set(this.blockParts.length, {
-                minX: data.x + Math.floor(x + 0.5 - half),
-                maxX: data.x + Math.floor(x + 0.5 + half),
-                minZ: data.z + Math.floor(z + 0.5 - half),
-                maxZ: data.z + Math.floor(z + 0.5 + half),
-            })
-            addBlock(size, height, size, x, height / 2, z, MaterialEnum1.WOOD_3.uv)
-        }
-        for (const x of [-0.5, this.getWidth() - 0.5]) {
-            for (const z of [-0.5, this.getDepth() - 0.5]) {
-                const height = SHED_POST_HEIGHT + (this.isHighSide(x, z) ? this.getRoofRise() : 0)
-                addPost(SHED_POST_SIZE, height, x, z)
-            }
-        }
-
-        for (const side of ['-X', '+X', '-Z', '+Z'] as BuildingFacing[]) {
-            if (this.data.shedSideFills?.[side] !== 'CAMP_FENCE') continue
-            const alongX = side === '-Z' || side === '+Z'
-            const length = alongX ? this.getWidth() : this.getDepth()
-            const fixed = side === '-X' ? -0.5
-                : side === '+X' ? this.getWidth() - 0.5
-                    : side === '-Z' ? -0.5 : this.getDepth() - 0.5
-            for (let offset = 0; offset < length; offset++) {
-                for (const postOffset of [-0.42, 0, 0.42]) {
-                    addPost(
-                        0.1,
-                        0.95,
-                        alongX ? offset + postOffset : fixed,
-                        alongX ? fixed : offset + postOffset,
-                    )
-                }
-                for (const y of [0.475, 0.85]) {
-                    addBlock(
-                        alongX ? 0.94 : 0.09,
-                        0.1,
-                        alongX ? 0.09 : 0.94,
-                        alongX ? offset : fixed,
-                        y,
-                        alongX ? fixed : offset,
-                        MaterialEnum1.WOOD_1.uv,
-                    )
-                }
-            }
-        }
-
-        this.roofPartStart = this.blockParts.length
-        const roofMinX = -0.5 - SHED_ROOF_OVERHANG
-        const roofMinZ = -0.5 - SHED_ROOF_OVERHANG
-        const roofWidth = this.getWidth() + SHED_ROOF_OVERHANG * 2
-        const roofDepth = this.getDepth() + SHED_ROOF_OVERHANG * 2
-        const roofPitch = this.getRoofPitch()
-        const roofRoll = this.getRoofRoll()
-        const slopeLength = slopesAlongX ? roofWidth : roofDepth
-        const perpendicularLength = slopesAlongX ? roofDepth : roofWidth
-        const roofYaw = slopesAlongX ? Math.PI / 2 : 0
-        for (let stripOffset = 0, stripIndex = 0; stripOffset < perpendicularLength - 0.001; stripOffset += SHED_PLANK_SIZE, stripIndex++) {
-            const stripSize = Math.min(SHED_PLANK_SIZE, perpendicularLength - stripOffset)
-            const random = Math.sin((this.data.id + 1) * 13.37 + (stripIndex + 1) * 91.71) * 43758.5453
-            const sideOffset = (random - Math.floor(random) - 0.5) * SHED_ROOF_STRIP_SIDE_OFFSET
-            const heightRandom = Math.sin((this.data.id + 1) * 47.29 + (stripIndex + 1) * 17.13) * 43758.5453
-            const heightOffset = (heightRandom - Math.floor(heightRandom) - 0.5) * SHED_ROOF_STRIP_HEIGHT_OFFSET
-            for (let slopeOffset = 0; slopeOffset < slopeLength - 0.001; slopeOffset += SHED_PLANK_SIZE) {
-                const slopeSize = Math.min(SHED_PLANK_SIZE, slopeLength - slopeOffset)
-                const x = slopesAlongX
-                    ? roofMinX + slopeOffset + slopeSize / 2 + sideOffset
-                    : roofMinX + stripOffset + stripSize / 2
-                const z = slopesAlongX
-                    ? roofMinZ + stripOffset + stripSize / 2
-                    : roofMinZ + slopeOffset + slopeSize / 2 + sideOffset
-                addBlock(
-                    stripSize,
-                    SHED_ROOF_THICKNESS,
-                    slopeSize,
-                    x,
-                    this.getRoofY(x, z) + heightOffset,
-                    z,
-                    plankUv,
-                    true,
-                    roofPitch,
-                    roofRoll,
-                    roofYaw,
-                    snowyPlankUv,
-                )
-            }
-        }
-
-        const roofPlankCount = roofParts.length
-        const battenLength = slopeLength - SHED_ROOF_BATTEN_END_INSET * 2
-        const battenCenter = (slopesAlongX ? roofMinX : roofMinZ)
-            + SHED_ROOF_BATTEN_END_INSET + battenLength / 2
-        const battenCount = (slopesAlongX ? this.getDepth() : this.getWidth()) + 1
-        for (let index = 0; index < battenCount; index++) {
-            const x = slopesAlongX ? battenCenter : index - 0.5
-            const z = slopesAlongX ? index - 0.5 : battenCenter
-            addBlock(
-                slopesAlongX ? battenLength : SHED_ROOF_BATTEN_WIDTH,
-                SHED_ROOF_BATTEN_HEIGHT,
-                slopesAlongX ? SHED_ROOF_BATTEN_WIDTH : battenLength,
-                x,
-                this.getRoofY(x, z) + SHED_ROOF_THICKNESS / 2 + SHED_ROOF_BATTEN_HEIGHT / 2,
-                z,
-                plankUv,
-                true,
-                roofPitch,
-                roofRoll,
-                0,
-                snowyBattenUv,
-            )
-        }
-
-        const addSteelFrameBar = (width: number, depth: number, x: number, z: number) => {
-            addBlock(
-                width,
-                SHED_ROOF_STEEL_FRAME_HEIGHT,
-                depth,
-                x,
-                this.getRoofY(x, z) - SHED_ROOF_THICKNESS / 2 - SHED_ROOF_STEEL_FRAME_HEIGHT / 2,
-                z,
-                MaterialEnum1.STEEL_1.uv,
-                true,
-                roofPitch,
-                roofRoll,
-            )
-        }
-        addSteelFrameBar(
-            roofWidth,
-            SHED_ROOF_STEEL_FRAME_WIDTH,
-            roofMinX + roofWidth / 2,
-            roofMinZ + SHED_ROOF_STEEL_FRAME_WIDTH / 2,
-        )
-        addSteelFrameBar(
-            roofWidth,
-            SHED_ROOF_STEEL_FRAME_WIDTH,
-            roofMinX + roofWidth / 2,
-            roofMinZ + roofDepth - SHED_ROOF_STEEL_FRAME_WIDTH / 2,
-        )
-        addSteelFrameBar(
-            SHED_ROOF_STEEL_FRAME_WIDTH,
-            roofDepth,
-            roofMinX + SHED_ROOF_STEEL_FRAME_WIDTH / 2,
-            roofMinZ + roofDepth / 2,
-        )
-        addSteelFrameBar(
-            SHED_ROOF_STEEL_FRAME_WIDTH,
-            roofDepth,
-            roofMinX + roofWidth - SHED_ROOF_STEEL_FRAME_WIDTH / 2,
-            roofMinZ + roofDepth / 2,
-        )
-
-        const roofSurface = createBuildingBoxSurface(roofParts, roofPartUvs, `shed_${data.id}_roof`, {
-            alternatePartUvs: snowyRoofPartUvs, roofPlankCount,
-        })
-        this.roofMesh = roofSurface.mesh
-        this.roofUvData = roofSurface.atlasUvs
-        this.snowyRoofUvData = roofSurface.alternateUvs
-        this.roofMesh.parent = parent
-        this.roofMesh.material = fadeMaterial
-        this.roofMesh.isPickable = false
-        this.roofMesh.setEnabled(false)
+    constructor(readonly data: BuildingData, private readonly batch: HumanHouseBatch) {
+        const seed = createStaticVariation(MyPlayer.worldId, data, SHED_TYPE).unit(0) * 0x100000000
+        this.layout = createHumanShelter({width: this.getWidth(), depth: this.getDepth(),
+            facing: data.shedHighSide, sideFills: data.shedSideFills, seed})
+        const center = this.getCollisionCenter()
+        this.center.set(center.x, 0, center.z)
         this.recountYPosition()
-        if (render) {
-            Lights.registerSharedLightMesh(this.roofMesh)
-            addBuildingShadowCaster(this.roofMesh)
+    }
+
+    get renderSlot() { return this.visible ? this.batch.getSlot(this.instance) : -2 }
+
+    nearWalls(camera: Camera) {
+        const eye = camera.globalPosition
+        return houseWallMask(eye.x - this.center.x, eye.z - this.center.z, this.layout.halfExtentX, this.layout.halfExtentZ)
+    }
+
+    setVisible(visible: boolean) { this.visible = visible }
+
+    appendBatchedHouse(map: WorldData['blockMap']) {
+        let snow = 0
+        if (!Lights.indoor) {
+            for (const x of [this.data.x, this.data.x + this.getWidth() - 1]) {
+                for (const z of [this.data.z, this.data.z + this.getDepth() - 1]) {
+                    snow = Math.max(snow, houseSnowAmount(map[x]?.[z]))
+                }
+            }
         }
+        this.instance = this.batch.add(this.layout, this.center, snow)
     }
 
     getWidth() {
@@ -932,12 +722,16 @@ class ShedView {
     }
 
     isVisible() {
-        return this.getOccupiedTiles().some((tile) => ViewportManager.isPointInVisibleMatrix(tile.x, tile.z, 1, this.roofMesh.position.y))
+        return this.getOccupiedTiles().some((tile) => ViewportManager.isPointInVisibleMatrix(tile.x, tile.z, 1, this.center.y))
     }
 
     recountYPosition() {
         const block = WorldDataManager.getBlockMap()[this.data.x]?.[this.data.z]
-        this.roofMesh.position.set(this.data.x, (block?.totalHeight ?? 0) + this.previewYOffset, this.data.z)
+        this.center.y = (block?.totalHeight ?? 0) + this.previewYOffset
+        if (this.instance && this.instance.origin.y !== this.center.y) {
+            this.batch.moveUp(this.instance, this.center.y)
+            Lights.invalidateStaticShadowMaps()
+        }
     }
 
     setPreviewYOffset(offset: number) {
@@ -949,7 +743,7 @@ class ShedView {
 
     isPointInCollision(x: number, z: number, size: number) {
         const halfMover = size / 2
-        const halfPost = SHED_POST_SIZE / 2
+        const halfPost = SHELTER_POST_SIZE / 2
         const hitsPost = [this.data.x - 0.5, this.data.x + this.getWidth() - 0.5].some((postX) => {
             return [this.data.z - 0.5, this.data.z + this.getDepth() - 0.5].some((postZ) => {
                 return x - halfMover < postX + halfPost && x + halfMover > postX - halfPost
@@ -961,7 +755,7 @@ class ShedView {
         const maxX = this.data.x + this.getWidth() - 0.5
         const minZ = this.data.z - 0.5
         const maxZ = this.data.z + this.getDepth() - 0.5
-        const halfFence = SHED_FENCE_THICKNESS / 2
+        const halfFence = SHELTER_FENCE_THICKNESS / 2
         const intersects = (wallMinX: number, wallMaxX: number, wallMinZ: number, wallMaxZ: number) => {
             return x - halfMover < wallMaxX && x + halfMover > wallMinX
                 && z - halfMover < wallMaxZ && z + halfMover > wallMinZ
@@ -994,136 +788,13 @@ class ShedView {
         return false
     }
 
-    intersectsOcclusionSegment(origin: Vector3, direction: Vector3, maxDistance: number) {
-        const groundY = this.roofMesh.position.y
-        return segmentIntersectsAabb(
-            origin,
-            direction,
-            maxDistance,
-            new Vector3(this.data.x - 0.5 - SHED_ROOF_OVERHANG, groundY, this.data.z - 0.5 - SHED_ROOF_OVERHANG),
-            new Vector3(
-                this.data.x + this.getWidth() - 0.5 + SHED_ROOF_OVERHANG,
-                groundY + SHED_POST_HEIGHT + this.getRoofRise() + SHED_ROOF_THICKNESS,
-                this.data.z + this.getDepth() - 0.5 + SHED_ROOF_OVERHANG,
-            ),
-        )
-    }
-
-    setVisible(visible: boolean) {
-        this.visible = visible
-        this.roofMesh.setEnabled(visible && !this.isRoofBatched())
-    }
-
-    isRoofBatched() {
-        return this.roofVisibility === 1 && !this.shouldOcclusionFade
-    }
-
-    appendBatchedBlocks(matrices: Matrix[], uvData: Vector2[], groundContact: BuildingGroundContact) {
-        if (!this.visible) return
-        this.roofInBatch = this.isRoofBatched()
-        const world = Matrix.Translation(this.roofMesh.position.x, this.roofMesh.position.y, this.roofMesh.position.z)
-        this.blockParts.forEach((part, index) => {
-            if (!this.roofInBatch && index >= this.roofPartStart) return
-            const contact = this.postContacts.get(index)
-            if (contact) groundContact.add(matrices.length, contact.height, contact.snowy)
-            matrices.push(part.matrix.multiply(world))
-            uvData.push(this.roofSnow && part.snowyMaterial ? part.snowyMaterial : part.material)
-        })
-    }
-
-    refreshGroundContact(revision: number, outdoor: boolean) {
-        if (this.groundContactRevision === revision) return
-        this.groundContactRevision = revision
-        this.postContacts.clear()
-        const map = WorldDataManager.getBlockMap()
-        const minimumHeight = this.roofMesh.position.y - this.previewYOffset - 0.08
-        let roofSnow = false
-        for (const [index, {minX, maxX, minZ, maxZ}] of this.postFootprints) {
-            let highestSnow = -Infinity
-            let highestGround = -Infinity
-            for (let x = minX; x <= maxX; x++) {
-                for (let z = minZ; z <= maxZ; z++) {
-                    const block = map[x]?.[z]
-                    if (!block || block.type <= 0 || block.type >= WATER_BLOCK_TYPE) continue
-                    const snow = WorldRenderer.getSnowSurfaceHeight(x, z)
-                    if (snow !== undefined && snow >= minimumHeight) highestSnow = Math.max(highestSnow, snow)
-                    const ground = outdoor ? outdoorSurfaceHeight(block) : block.height + getTerrainHeightOffset(block, block.snowed)
-                    if (ground !== undefined && ground >= minimumHeight) highestGround = Math.max(highestGround, ground)
-                }
-            }
-            if (highestSnow !== -Infinity) {
-                this.postContacts.set(index, {height: highestSnow, snowy: true})
-                roofSnow = true
-            }
-            else if (highestGround !== -Infinity) this.postContacts.set(index, {height: highestGround, snowy: false})
-        }
-        if (this.roofSnow !== roofSnow) {
-            this.roofSnow = roofSnow
-            this.roofMesh.updateVerticesData('uvc', roofSnow ? this.snowyRoofUvData : this.roofUvData)
-        }
-    }
-
-    updateFade(timeRate: number, playerInside: boolean, selectedTargetInside: boolean) {
-        const hideRoof = playerInside || selectedTargetInside
-        const target = hideRoof ? HIDDEN_ROOF_VISIBILITY : this.shouldOcclusionFade ? FADED_ALPHA : 1
-        if (this.roofVisibility !== target) {
-            const step = ((1 - HIDDEN_ROOF_VISIBILITY) / FADE_DURATION) * timeRate
-            this.roofVisibility = this.roofVisibility < target
-                ? Math.min(this.roofVisibility + step, target)
-                : Math.max(this.roofVisibility - step, target)
-            this.roofMesh.visibility = this.roofVisibility
-        }
-        this.setVisible(this.visible)
-        return this.roofInBatch !== this.isRoofBatched()
-    }
-
     dispose() {
-        Lights.unregisterSharedLightMesh(this.roofMesh)
-        Lights.removeShadowCaster(this.roofMesh, true, true)
-        this.roofMesh.dispose()
-    }
-
-    private getHighSide() {
-        const side = this.data.shedHighSide
-        return side === '-X' || side === '+X' || side === '-Z' ? side : '+Z'
+        this.visible = false
+        this.instance = undefined
     }
 
     private hasShedSideFill(side: BuildingFacing) {
         return this.data.shedSideFills?.[side] === 'CAMP_FENCE'
-    }
-
-    private isHighSide(x: number, z: number) {
-        const side = this.getHighSide()
-        return (side === '-X' && x < 0) || (side === '+X' && x > this.getWidth() - 1)
-            || (side === '-Z' && z < 0) || (side === '+Z' && z > this.getDepth() - 1)
-    }
-
-    private getRoofPitch() {
-        const angle = Math.atan(this.getRoofRise() / this.getDepth())
-        return this.getHighSide() === '+Z' ? -angle : this.getHighSide() === '-Z' ? angle : 0
-    }
-
-    private getRoofRoll() {
-        const angle = Math.atan(this.getRoofRise() / this.getWidth())
-        return this.getHighSide() === '+X' ? angle : this.getHighSide() === '-X' ? -angle : 0
-    }
-
-    private getRoofY(x: number, z: number) {
-        const side = this.getHighSide()
-        const progress = side === '+X' ? (x + 0.5) / this.getWidth()
-            : side === '-X' ? (this.getWidth() - 0.5 - x) / this.getWidth()
-                : side === '+Z' ? (z + 0.5) / this.getDepth()
-                    : (this.getDepth() - 0.5 - z) / this.getDepth()
-        return SHED_POST_HEIGHT + progress * this.getRoofRise() + SHED_ROOF_THICKNESS / 2
-    }
-
-    getSunShadowHeight() {
-        return SHED_POST_HEIGHT + this.getRoofRise() + SHED_ROOF_THICKNESS
-    }
-
-    private getRoofRise() {
-        const side = this.getHighSide()
-        return SHED_ROOF_RISE_PER_TILE * (side === '-X' || side === '+X' ? this.getWidth() : this.getDepth())
     }
 }
 
@@ -1630,9 +1301,6 @@ export const BuildingManager = {
     mausoleumFloor: null as BuildingFloor | null,
     opaqueBatchMesh: null as Mesh | null,
     gableSunShadows: null as SunShadowProxyBatch | null,
-    groundContact: null as BuildingGroundContact | null,
-    groundContactRevision: 0,
-    groundContactTerrain: null as {world: WorldData, revision: number, snowMask: ReadonlySet<number>, outdoor: boolean, indoor: boolean} | null,
     glassBatchMesh: null as Mesh | null,
     floorBatch: null as OutdoorInstanceBatch | null,
     detailedFloor: true,
@@ -1648,7 +1316,6 @@ export const BuildingManager = {
     initialize(scene: Scene, parent: TransformNode, renderLegacyBuildings = false) {
         this.renderLegacyBuildings = renderLegacyBuildings
         this.cachedBuildings.clear()
-        this.groundContactTerrain = null
         this.floorViews.clear()
         this.floorBatch = null
         this.detailedFloor = !Settings.isDetalLevelLow()
@@ -1665,7 +1332,6 @@ export const BuildingManager = {
         this.occlusionCheckFrame = 5
         Lights.enableTransparentShadowCasters()
         const fadeMaterial = Materials.createBlockMat1(scene)
-        configureBuildingRoofSnow(fadeMaterial)
         fadeMaterial.name = 'building_faded_material'
         fadeMaterial.alpha = 1
         fadeMaterial.transparencyMode = PBRMaterial.PBRMATERIAL_ALPHABLEND
@@ -1674,13 +1340,12 @@ export const BuildingManager = {
         this.cabinPrefabs = this.createCabinPrefab(scene)
         this.mausoleumFloor = createBuildingFloor(MAUSOLEUM_SIZE, MAUSOLEUM_SIZE, MAUSOLEUM_WALL_THICKNESS,
             MAUSOLEUM_PILLAR_SIZE, this.detailedFloor)
-        this.opaqueBatchMesh = this.glassBatchMesh = this.groundContact = null
+        this.opaqueBatchMesh = this.glassBatchMesh = null
         if (!renderLegacyBuildings) return
         this.opaqueBatchMesh = MeshBuilder.CreateBox('buildingOpaqueBlockBatch', {width: 1, height: 1, depth: 1, wrap: true}, scene)
         this.opaqueBatchMesh.parent = parent
         this.opaqueBatchMesh.position.y = -0.5
-        this.groundContact = new BuildingGroundContact(scene)
-        this.opaqueBatchMesh.material = this.groundContact.material
+        this.opaqueBatchMesh.material = Materials.blockMat1!
         this.opaqueBatchMesh.isPickable = false
         this.opaqueBatchMesh.alwaysSelectAsActiveMesh = true
         this.opaqueBatchMesh.doNotSyncBoundingInfo = true
@@ -1742,7 +1407,7 @@ export const BuildingManager = {
             } else {
                 Object.assign(building.data, data)
                 building.data.doorOpen = data.doorOpen === true
-                if (!(building instanceof HumanHouseView)) building.shouldOcclusionFade = false
+                if (!(building instanceof HumanHouseView) && !(building instanceof ShedView)) building.shouldOcclusionFade = false
                 building.setPreviewYOffset(0)
                 building.recountYPosition()
                 // Snap to the server's current door/fade state without playing
@@ -1751,25 +1416,24 @@ export const BuildingManager = {
                     building.playCloseSoundWhenClosed = false
                 }
                 building.updateDoorAnimation(1)
-                if (!(building instanceof HumanHouseView)) building.updateFade(1, false, false)
+                if (!(building instanceof HumanHouseView) && !(building instanceof ShedView)) building.updateFade(1, false, false)
             }
         }
-        if (!building && data.tp === HUMAN_HOUSE_TYPE) {
+        if (!building && (data.tp === HUMAN_HOUSE_TYPE || data.tp === SHED_TYPE)) {
             if (!this.humanHouses) {
                 this.humanHouses = new HumanHouseBatch(this.parent.getScene(), this.parent)
                 for (const {mesh} of [this.humanHouses.timber, this.humanHouses.glass, this.humanHouses.stone.prefab!]) {
                     Lights.registerSharedLightMesh(mesh)
                 }
             }
-            building = new HumanHouseView(data, this.humanHouseFloor!, this.humanHouses)
+            building = data.tp === SHED_TYPE ? new ShedView(data, this.humanHouses)
+                : new HumanHouseView(data, this.humanHouseFloor!, this.humanHouses)
         }
-        building ??= data.tp === SHED_TYPE ? new ShedView(data, this.parent, this.fadeMaterial, this.renderLegacyBuildings)
-            : data.tp === STONE_MAUSOLEUM_TYPE ? new MausoleumView(data, this.parent, this.fadeMaterial, this.mausoleumFloor!, this.renderLegacyBuildings)
+        building ??= data.tp === STONE_MAUSOLEUM_TYPE ? new MausoleumView(data, this.parent, this.fadeMaterial, this.mausoleumFloor!, this.renderLegacyBuildings)
                 : new CabinView(data, this.cabinPrefabs, this.parent, this.fadeMaterial, this.renderLegacyBuildings)
         this.buildings.set(data.id, building)
         const floorTiles = building.getFloorTiles()
         if (floorTiles.length > 0) {
-            this.groundContactRevision++
             this.floorTilesRevision++
         }
         floorTiles.forEach((tile) => this.floorTiles.set(`${tile.x};${tile.z}`, building))
@@ -1799,7 +1463,6 @@ export const BuildingManager = {
             const key = `${tile.x};${tile.z}`
             if (this.floorTiles.get(key) === building) {
                 this.floorTiles.delete(key)
-                this.groundContactRevision++
                 this.floorTilesRevision++
             }
         })
@@ -1928,7 +1591,7 @@ export const BuildingManager = {
                 && selectedTargetZ != null
                 && building.containsInteriorPoint(selectedTargetX, selectedTargetZ)
             playerInsideBuilding ||= playerInside && building.affectsInteriorLighting()
-            if (building instanceof HumanHouseView) {
+            if (building instanceof HumanHouseView || building instanceof ShedView) {
                 building.updateDoorAnimation(timeRate)
                 const slot = building.renderSlot
                 if (house && camera && slot >= 0 && (playerInside || selectedTargetInside)) {
@@ -1968,7 +1631,7 @@ export const BuildingManager = {
     updateOcclusion(camera: Camera | null) {
         if (camera == null || MyPlayer.myModel == null) {
             for (const building of this.buildings.values()) {
-                if (!(building instanceof HumanHouseView)) building.shouldOcclusionFade = false
+                if (!(building instanceof HumanHouseView) && !(building instanceof ShedView)) building.shouldOcclusionFade = false
             }
             return
         }
@@ -1993,7 +1656,7 @@ export const BuildingManager = {
         }).filter(segment => segment.distance > 0)
 
         this.buildings.forEach((building) => {
-            if (building instanceof HumanHouseView) return
+            if (building instanceof HumanHouseView || building instanceof ShedView) return
             building.shouldOcclusionFade = building.isVisible()
                 && segments.some(segment => building.intersectsOcclusionSegment(
                     cameraPosition,
@@ -2026,19 +1689,11 @@ export const BuildingManager = {
 
     renderBuildings() {
         const world = WorldDataManager.worldDataMap.get(MyPlayer.worldId)
-        const outdoor = TerrainManager.usesOutdoorTerrain()
-        const snowMask = WorldRenderer.snowCoverMask
-        const previous = this.groundContactTerrain
-        if (world && (previous?.world !== world || previous.revision !== world.renderRevision
-            || previous.outdoor !== outdoor || previous.indoor !== Lights.indoor || !sameSnowMask(previous.snowMask, snowMask))) {
-            this.groundContactRevision++
-            this.groundContactTerrain = {world, revision: world.renderRevision, snowMask, outdoor, indoor: Lights.indoor}
-        }
         this.humanHouses?.clear()
         this.buildings.forEach((building) => {
-            building.setVisible((this.renderLegacyBuildings || building instanceof HumanHouseView) && building.isVisible())
-            if (building instanceof ShedView && building.visible) building.refreshGroundContact(this.groundContactRevision, outdoor)
-            if (building instanceof HumanHouseView && building.visible) building.appendBatchedHouse(world?.blockMap ?? [])
+            const modern = building instanceof HumanHouseView || building instanceof ShedView
+            building.setVisible((this.renderLegacyBuildings || modern) && building.isVisible())
+            if (modern && building.visible) building.appendBatchedHouse(world?.blockMap ?? [])
         })
         this.humanHouses?.flush()
         this.rebuildOpaqueBatch()
@@ -2053,15 +1708,14 @@ export const BuildingManager = {
         gables.clear()
         if (!Lights.indoor) {
             for (const building of this.buildings.values()) {
-                if (!building.visible || building instanceof HumanHouseView) continue
+                if (!building.visible || building instanceof HumanHouseView || building instanceof ShedView) continue
                 if (building instanceof CabinView) {
                     building.appendSunShadowProxies(gables)
                     continue
                 }
-                const shed = building instanceof ShedView
                 const width = building.getWidth(), depth = building.getDepth()
-                const height = shed ? building.getSunShadowHeight() : MAUSOLEUM_SHADOW_HEIGHT
-                const overhang = shed ? SHED_ROOF_OVERHANG : 0.25
+                const height = MAUSOLEUM_SHADOW_HEIGHT
+                const overhang = 0.25
                 const {x, z} = building.data
                 boxes.push(Matrix.Scaling(width + 2 * overhang, height, depth + 2 * overhang)
                     .setTranslationFromFloats(x + (width - 1) / 2, building.roofMesh.position.y + height / 2, z + (depth - 1) / 2))
@@ -2072,7 +1726,7 @@ export const BuildingManager = {
     },
 
     rebuildOpaqueBatch() {
-        if (!this.opaqueBatchMesh || !this.glassBatchMesh || !this.groundContact) {
+        if (!this.opaqueBatchMesh || !this.glassBatchMesh) {
             this.updateFloorBatch()
             return
         }
@@ -2080,15 +1734,11 @@ export const BuildingManager = {
         const uvData: Vector2[] = []
         const glassMatrices: Matrix[] = []
         const glassUvData: Vector2[] = []
-        const groundContact = this.groundContact
-        groundContact.clear()
         this.buildings.forEach((building) => {
-            if (building instanceof ShedView) building.appendBatchedBlocks(matrices, uvData, groundContact)
-            else if (!(building instanceof HumanHouseView)) building.appendBatchedBlocks(matrices, uvData)
+            if (!(building instanceof HumanHouseView) && !(building instanceof ShedView)) building.appendBatchedBlocks(matrices, uvData)
             if (building instanceof CabinView) building.appendBatchedGlass(glassMatrices, glassUvData)
         })
         updateWorldInstanceBuffers(this.opaqueBatchMesh, matrices, uvData)
-        groundContact.upload(this.opaqueBatchMesh, matrices.length)
         updateWorldInstanceBuffers(this.glassBatchMesh, glassMatrices, glassUvData)
         this.opaqueBatchMesh.setEnabled(matrices.length > 0)
         this.glassBatchMesh.setEnabled(glassMatrices.length > 0)
@@ -2338,7 +1988,7 @@ export const BuildingManager = {
             for (let offset = 0; offset < ROOF_RISE; offset += 0.25) {
                 const height = Math.min(0.25, ROOF_RISE - offset)
                 const length = Math.min(HOUSE_DEPTH,
-                    2 * (ROOF_RISE - offset - height - SHED_ROOF_THICKNESS / 2) / Math.tan(ROOF_ANGLE))
+                    2 * (ROOF_RISE - offset - height - CABIN_ROOF_THICKNESS / 2) / Math.tan(ROOF_ANGLE))
                 if (length <= 0) continue
                 addWallGrid('cabinGableLog', length, height, x, wallTop + offset + height / 2,
                     (HOUSE_DEPTH - 1) / 2, false, 'roof')
@@ -2355,7 +2005,7 @@ export const BuildingManager = {
                 for (let distance = 0; distance < ROOF_SLOPE_LENGTH - 0.001; distance += 0.5) {
                     const depth = Math.min(0.5, ROOF_SLOPE_LENGTH - distance)
                     const run = (distance + depth / 2 + offset) * Math.cos(ROOF_ANGLE)
-                    addBox('cabinRoofPlank', width, SHED_ROOF_THICKNESS, depth,
+                    addBox('cabinRoofPlank', width, CABIN_ROOF_THICKNESS, depth,
                         minX + x + width / 2, wallTop + ROOF_RISE - run * Math.tan(ROOF_ANGLE) + heightOffset,
                         roofCenterZ + side * run, MaterialEnum1.WOOD_PLANKS_DARK.uv,
                         side * ROOF_ANGLE, 'roof')
