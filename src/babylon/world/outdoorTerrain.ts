@@ -173,11 +173,14 @@ export function createOutdoorTerrain(parent: TransformNode, fixedView?: TerrainV
     const sameInputs = (a: SlopeInputs | undefined, b: SlopeInputs) => !!a
         && a.terrain.every((tile, index) => tile === b.terrain[index])
         && a.occupied.every((byte, index) => byte === b.occupied[index])
-    const sampleSurface = (x: number, z: number) => {
+    const getSurfaceRegion = (x: number, z: number): Pick<Region, 'left' | 'top' | 'slopes'> | undefined => {
         if (!currentMap || !terrain.isEnabled()) return undefined
         const tx = Math.floor((x + 0.5) / REGION_SIZE) * REGION_SIZE
         const tz = Math.floor((z + 0.5) / REGION_SIZE) * REGION_SIZE
-        const region = regions.get(tx * currentMap[0].length + tz)
+        return regions.get(tx * currentMap[0].length + tz)
+    }
+    const sampleSurface = (x: number, z: number) => {
+        const region = getSurfaceRegion(x, z)
         return region?.slopes?.sample(x - region.left, z - region.top)
     }
     const forcedGrassCache = new Map<number, GrassTile | undefined>()
@@ -304,6 +307,7 @@ export function createOutdoorTerrain(parent: TransformNode, fixedView?: TerrainV
             if (currentMap) treeGround.update(currentMap, footprints, terrainRevision, previousSnow, region, treeRevision, !currentBlockTerrain)
         },
         isSurfaceMesh(mesh: AbstractMesh) { return batches.has(mesh as Mesh) },
+        getSurfaceRegion,
         sampleSurface,
         get surfaceRevision() { return surfaceRevision },
         getGrassStats() { return terrain.isEnabled() ? grassStats : undefined },

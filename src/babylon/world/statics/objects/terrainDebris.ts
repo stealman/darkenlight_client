@@ -3,6 +3,9 @@ import { BaseStaticObject } from './baseStaticObject'
 import { MaterialEnum1, TerrainEnum1 } from '@/babylon/materials'
 import { MapBlock, WorldDataManager } from '@/data/worldDataManager'
 import { WorldRenderer } from '@/babylon/world/worldRenderer'
+import { TerrainManager } from '../../terrainManager'
+import { BuildingManager } from '../../buildings/buildingManager'
+import type { TerrainPreviewSlopes } from '@/adminUtils/terrainPreviewSlopes'
 import { MyPlayer } from '@/data/myPlayer'
 import { Settings } from '@/settings/settings'
 import { StoneBatch, STONE_SHAPE_COUNT } from '../../stoneBatch'
@@ -31,7 +34,8 @@ const PIECES = [
 ]
 
 export class TerrainDebris extends BaseStaticObject {
-    private readonly pieces: {matrix: Matrix, shape: number}[]
+    private readonly pieces: {matrix: Matrix, offsetX: number, offsetZ: number, shape: number, snowHeight?: number}[]
+    private placement?: {slopes?: TerrainPreviewSlopes, x: number, y: number, z: number, snowHeight?: number}
 
     constructor(type: number, position: Vector3) {
         super(type, position, 0, MaterialEnum1.TERRAIN_ROCK.uv, StoneBatch.prefab)
@@ -51,16 +55,12 @@ export class TerrainDebris extends BaseStaticObject {
             // Keep the rotated fragment inside its tile even after position jitter.
             const halfX = (Math.abs(Math.cos(yaw)) * width + Math.abs(Math.sin(yaw)) * depth) * scale / 2
             const halfZ = (Math.abs(Math.sin(yaw)) * width + Math.abs(Math.cos(yaw)) * depth) * scale / 2
-            const offsetX = x * cos - z * sin + (random() - 0.5) * 0.14
-            const offsetZ = x * sin + z * cos + (random() - 0.5) * 0.14
-            const matrix = Matrix.Scaling(width * scale, height * scale, depth * scale)
-                .multiply(Matrix.RotationY(yaw))
-                .multiply(Matrix.Translation(
-                    Math.max(-0.48 + halfX, Math.min(0.48 - halfX, offsetX)),
-                    0,
-                    Math.max(-0.48 + halfZ, Math.min(0.48 - halfZ, offsetZ)),
-                ))
-            return {matrix, shape: (firstShape + index) % STONE_SHAPE_COUNT}
+            const jitteredX = x * cos - z * sin + (random() - 0.5) * 0.14
+            const jitteredZ = x * sin + z * cos + (random() - 0.5) * 0.14
+            const offsetX = Math.max(-0.48 + halfX, Math.min(0.48 - halfX, jitteredX))
+            const offsetZ = Math.max(-0.48 + halfZ, Math.min(0.48 - halfZ, jitteredZ))
+            const matrix = Matrix.Scaling(width * scale, height * scale, depth * scale).multiply(Matrix.RotationY(yaw))
+            return {matrix, offsetX, offsetZ, shape: (firstShape + index) % STONE_SHAPE_COUNT}
         })
     }
 
@@ -80,10 +80,24 @@ export class TerrainDebris extends BaseStaticObject {
         const snowHeight = block.snowed ? WorldRenderer.getSnowSurfaceHeight(this.position.x, this.position.z) : undefined
         const type = hideSnow && (block.type === 2 || block.type === 5) ? TerrainEnum1.TERRAIN_DIRT.index : block.type
         const uv = debrisMaterials.get(type) ?? MaterialEnum1.TERRAIN_DIRT.uv
-        const y = snowHeight === undefined ? this.renderPosition.y : Math.max(this.renderPosition.y, snowHeight)
-        const world = Matrix.Translation(this.renderPosition.x, y, this.renderPosition.z)
-        for (const {matrix, shape} of this.pieces) {
-            StoneBatch.add(matrix.multiply(world), shape, uv, snowHeight)
+        const {x, y: baseY, z} = this.renderPosition
+        const y = snowHeight === undefined ? baseY : Math.max(baseY, snowHeight)
+        const region = TerrainManager.outdoorTerrain?.getSurfaceRegion(x, z)
+        const slopes = region?.slopes && !BuildingManager.hasFloorAtTile(this.position.x, this.position.z) ? region.slopes : undefined
+        const placement = this.placement
+        if (!placement || placement.slopes !== slopes || placement.x !== x || placement.y !== y || placement.z !== z
+            || placement.snowHeight !== snowHeight) {
+            // Every fragment stays within the pile's tile and shares its cached terrain profile.
+            const localX = x - (region?.left ?? 0), localZ = z - (region?.top ?? 0)
+            for (const piece of this.pieces) {
+                const surfaceY = slopes?.sample(localX + piece.offsetX, localZ + piece.offsetZ)
+                piece.matrix.setTranslationFromFloats(x + piece.offsetX, surfaceY ?? y, z + piece.offsetZ)
+                piece.snowHeight = snowHeight === undefined ? undefined : surfaceY ?? snowHeight
+            }
+            this.placement = {slopes, x, y, z, snowHeight}
+        }
+        for (const piece of this.pieces) {
+            StoneBatch.add(piece.matrix, piece.shape, uv, piece.snowHeight)
         }
     }
 }
