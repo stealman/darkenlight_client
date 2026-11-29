@@ -549,7 +549,7 @@ test('name overlay uses visible IDs and tolerates IDs removed before the next vi
     overlay.getTemporaryNameAlpha = () => 1
     overlay.renderName = () => rendered.push('monster')
     overlay.renderCharacterLabel = () => rendered.push('character')
-    overlay.renderNpcLabel = (_owner, _position, name) => rendered.push(name)
+    overlay.renderNpcLabel = (_position, name) => rendered.push(name)
     overlay.renderNames(1, false)
     assert.deepEqual(rendered, ['monster', 'character', 'npc', 'guard'])
 })

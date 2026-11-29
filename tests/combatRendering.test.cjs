@@ -536,7 +536,7 @@ test('HUD panels leave unchanged DOM alone and refresh resource and target chang
 })
 
 
-test('speech and NPC labels reuse rasters while combat names and healing draw directly', () => {
+test('speech reuses rasters while NPC names, combat names and healing draw directly', () => {
     let paints = 0
     let allocations = 0
     const draws = []
@@ -595,35 +595,25 @@ test('speech and NPC labels reuse rasters while combat names and healing draw di
     assert.equal(draws.length, initialDraws)
     assert.equal(allocations, initialAllocations)
 
-    const npc = {}
     view.ctx.measureText = text => ({width: text.length * 8})
-    overlay.renderNpcLabel(npc, {x: 150, y: 250}, 'Merchant', 'Trader', false, false)
+    overlay.renderNpcLabel({x: 150, y: 250}, 'Merchant', 'Trader', false, false)
     assert.deepEqual(strokedText.slice(-2), ['Merchant', '[Trader]'])
-    assert.equal(allocations, initialAllocations + 1)
-    const firstLabel = draws.at(-1)
     const labelPaints = paints
-    overlay.renderNpcLabel(npc, {x: 180, y: 260}, 'Merchant', 'Trader', false, false)
-    const movedLabel = draws.at(-1)
-    assert.equal(paints, labelPaints)
-    assert.equal(allocations, initialAllocations + 1)
-    assert.equal(movedLabel[0], firstLabel[0])
-    assert.equal(movedLabel[1] - firstLabel[1], 30)
-    assert.equal(movedLabel[2] - firstLabel[2], 10)
+    overlay.renderNpcLabel({x: 180, y: 260}, 'Merchant', 'Trader', false, false)
+    assert.ok(paints > labelPaints)
     overlay.renderName({x: 150, y: 250}, 'Skeleton', false, 'ENEMY', true)
     assert.equal(strokedText.at(-1), 'Skeleton')
     overlay.renderScaledOutlinedText(180, 260, 'Skeleton', false, 'ENEMY', view.fontSize, 1.17, .4)
     assert.equal(view.ctx.globalAlpha, .4)
     overlay.renderScaledOutlinedText(180, 260, 'Skeleton', false, 'ALLY', view.fontSize, 1, 1, false, '#58ef83')
     assert.equal(view.ctx.fillStyle, '#58ef83')
-    assert.equal(draws.length, initialDraws + 2)
-    assert.equal(allocations, initialAllocations + 1)
+    assert.equal(draws.length, initialDraws)
+    assert.equal(allocations, initialAllocations)
     overlay.addSpeech({id: 1, text: 'Resize me'})
     overlay.invalidateTextRasters()
     assert.equal(overlay.speech.get(char)[0].image, null)
     overlay.renderSpeech(1100)
     assert.ok(overlay.speech.get(char)[0].image)
-    overlay.renderNpcLabel(npc, {x: 180, y: 260}, 'Merchant', 'Trader', false, false)
-    assert.notEqual(draws.at(-1)[0], firstLabel[0])
 })
 
 
