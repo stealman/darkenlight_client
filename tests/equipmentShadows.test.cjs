@@ -14,7 +14,7 @@ function loadModule(path, dependencies) {
     return exports
 }
 
-test('medium enables outdoor shadows for local hand models without splitting shared batches', async () => {
+async function withEquipmentBatch(run) {
     const core = await import('@babylonjs/core/index.js')
     const engine = new core.NullEngine()
     const scene = new core.Scene(engine)
@@ -34,6 +34,10 @@ test('medium enables outdoor shadows for local hand models without splitting sha
         '@babylonjs/core': core,
         '@/settings/settings': {Settings},
         '@/babylon/item/equipManager': {EquipManager},
+        '@/data/items/item': {EquipSlotModelsCb: {CRYSTALWAND: {modelId: -1}}},
+        '@game/character/items/codebook/armorsCodebook': {isLeatherArmorModelId: () => false},
+        './characterEquipmentFitting': {applyCharacterEquipmentFitting() {}},
+        '@/babylon/scene/activeMeshFreezer': {ActiveMeshFreezer: {setSkeletonActive() {}}},
     })
     try {
         const source = new EquipItemType({id: 10, matCols: 1, matRows: 1, resolveMaterialAtlasIndex: () => 0})
@@ -41,15 +45,35 @@ test('medium enables outdoor shadows for local hand models without splitting sha
         source.mesh.material = new core.StandardMaterial('sharedMaterial', scene)
         source.mesh.setEnabled(false)
         source.castsShadows = true
-        const meshCount = scene.meshes.length
-        const equip = (level, mine, slot) => {
-            Settings.setDetailLevel(level)
+        const createModel = mine => {
             const model = Object.create(CharacterModel.prototype)
-            model.parent = {isMyChar: () => mine}
+            model.node = new core.TransformNode('character', scene)
+            model.model = model.node
+            model.parent = {isMyChar: () => mine, insideView: true}
+            model.initialized = true
             model.equipSet = new Map()
+            model.snapToParentPosition = () => {}
+            model.setAnimationsPaused = () => {}
+            return model
+        }
+        const addItem = (model, slot) => {
             const item = new EquipItem(source, 0, model, null, null, null, null)
             model.addEquippedItem(slot, item)
             return item
+        }
+        await run({scene, Settings, EquipManager, source, createModel, addItem, shadowCasters})
+    } finally {
+        scene.dispose()
+        engine.dispose()
+    }
+}
+
+test('medium enables outdoor shadows for local hand models without splitting shared batches', () =>
+    withEquipmentBatch(({scene, Settings, EquipManager, source, createModel, addItem, shadowCasters}) => {
+        const meshCount = scene.meshes.length
+        const equip = (level, mine, slot) => {
+            Settings.setDetailLevel(level)
+            return addItem(createModel(mine), slot)
         }
         const peer = equip('MEDIUM', false, 'WEAPON')
         EquipManager.onFrame()
@@ -82,8 +106,37 @@ test('medium enables outdoor shadows for local hand models without splitting sha
         assert.equal(shadowCasters.has(source.mesh), false)
         assert.equal(source.mesh.isEnabled(), true)
         assert.equal(scene.meshes.length, meshCount)
-    } finally {
-        scene.dispose()
-        engine.dispose()
-    }
-})
+    }))
+
+test('changing loaded equipment offscreen keeps it out of the shared draw batch until the character returns', () =>
+    withEquipmentBatch(async ({Settings, EquipManager, source, createModel, addItem}) => {
+        Settings.setDetailLevel('HIGH')
+        const other = createModel(false)
+        const bot = createModel(false)
+        addItem(other, 'BODY')
+        addItem(bot, 'BODY')
+        EquipManager.onFrame()
+        assert.equal(source.mesh.thinInstanceCount, 2)
+
+        bot.removeFromView()
+        bot.parent.insideView = false
+        bot.clearAllEquippedItems()
+        const armor = addItem(bot, 'BODY')
+        const tool = addItem(bot, 'WEAPON')
+        EquipManager.onFrame()
+        assert.equal(bot.model.isEnabled(), false)
+        assert.equal(source.mesh.thinInstanceCount, 1)
+        assert.equal(EquipManager.equippedItems.get(source).has(armor), false)
+
+        await bot.addToView()
+        bot.parent.insideView = true
+        EquipManager.onFrame()
+        assert.equal(bot.model.isEnabled(), true)
+        assert.deepEqual([...EquipManager.equippedItems.get(source)].slice(1), [armor, tool])
+        assert.equal(source.mesh.thinInstanceCount, 3)
+
+        bot.removeFromView()
+        other.removeFromView()
+        EquipManager.onFrame()
+        assert.equal(source.mesh.isEnabled(), false)
+    }))

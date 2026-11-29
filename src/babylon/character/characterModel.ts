@@ -507,7 +507,8 @@ export class CharacterModel implements EquipBearer {
         applyCharacterEquipmentFitting(this.node.getScene(), slot, item, fittingGender)
         item.castsOutdoorShadow = this.parent.isMyChar() && (slot === 'WEAPON' || slot === 'SHIELD')
         this.equipSet.set(slot, item)
-        if (item.type.mesh || this.parent.insideView || this.viewRequested) EquipManager.addEquippedItem(item)
+        // An equipment update may arrive after the character has left the viewport.
+        if (this.parent.insideView || this.viewRequested) EquipManager.addEquippedItem(item)
         if (slot === 'HEAD') this.requestHairRefresh()
     }
 
