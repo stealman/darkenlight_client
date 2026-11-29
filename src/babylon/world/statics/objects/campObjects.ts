@@ -316,31 +316,27 @@ export class StoneWell extends BaseStaticObject {
         const frame = 60
         const frameYaw = variation.signed(frame, 1) * 0.075
         const frameTransform = Matrix.RotationY(frameYaw)
-        const ridgeY = 2.04 + variation.signed(frame, 2) * 0.035
+        const span = 0.58, thickness = 0.075, roofPitch = 0.42
+        // Account for the tilted thickness so the top surfaces meet at the ridge.
+        const panelOffset = (span - thickness * Math.tan(roofPitch)) / 2
         const addFitting = (matrix: Matrix, material: Vector2, moss = false) => {
             this.fittings.push({matrix: matrix.multiply(frameTransform), material, moss})
         }
-        const roof = Matrix.RotationYawPitchRoll(variation.signed(frame, 3) * 0.045,
-            variation.signed(frame, 4) * 0.06, variation.signed(frame, 5) * 0.06)
-            .setTranslationFromFloats(variation.signed(frame, 6) * 0.035, ridgeY + 0.5, 0)
+        const roofY = 2.04
+        const roof = Matrix.RotationY(variation.signed(frame, 3) * 0.045)
+            .setTranslationFromFloats(variation.signed(frame, 6) * 0.035, roofY + 0.5, 0)
         const postSupports: {brace: Vector3, axle: Vector3}[] = []
         for (const side of [-1, 1]) {
+            const slope = Matrix.RotationZ(-side * roofPitch)
+            let front = -0.5
             for (let index = 0; index < 3; index++) {
                 const part = frame + (side < 0 ? 3 : 6) + index
-                const span = 0.58 + variation.signed(part, 1) * 0.05
-                const depth = 0.35 + variation.signed(part, 2) * 0.018
-                const thickness = 0.075 + variation.signed(part, 3) * 0.012
-                const skew = variation.signed(part, 4) * 0.045
-                const board = Matrix.FromValues(
-                    span, 0, skew, 0,
-                    0, thickness, 0, 0,
-                    0, 0, depth, 0,
-                    side * (span * 0.5 - 0.035), 0, 0, 1,
-                ).multiply(Matrix.RotationYawPitchRoll(variation.signed(part, 5) * 0.035,
-                    variation.signed(part, 6) * 0.04, -side * (0.42 + variation.signed(part, 7) * 0.05)))
-                board.setTranslationFromFloats(board.m[12], board.m[13] + variation.signed(part, 8) * 0.014,
-                    board.m[14] + (index - 1) * 0.325 + variation.signed(part, 9) * 0.01)
-                const panel = board.multiply(roof)
+                // Vary the seams along the ridge while keeping the boards flush along each slope.
+                const back = index === 2 ? 0.5 : (index + 1) / 3 - 0.5 + variation.signed(part, 2) * 0.018
+                const panel = Matrix.Scaling(span, thickness, back - front)
+                    .setTranslationFromFloats(side * panelOffset, 0, (front + back) / 2)
+                    .multiply(slope).multiply(roof)
+                front = back
                 addFitting(panel, roofMaterial, side < 0)
                 if (index === 1) {
                     const post = this.createPost(variation, frame + (side < 0 ? 1 : 2), side, panel)
