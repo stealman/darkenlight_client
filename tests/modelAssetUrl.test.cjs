@@ -56,6 +56,12 @@ test('model LOD is scoped to its scene and uses available variants in developmen
         setSceneModelLod(game, 3)
         assert.equal(modelAssetUrl(original, game), manifest[lod3])
         assert.equal(modelAssetUrl('/models/human/human_male.glb', game), manifest['/models/human/human_male_lod3.glb'])
+        for (const gender of ['male', 'female']) {
+            const hair = `/models/human/human_${gender}_hair_1`
+            assert.equal(manifest[`${hair}_lod2.glb`], undefined)
+            assert.equal(manifest[`${hair}_lod3.glb`], undefined)
+            assert.equal(modelAssetUrl(`${hair}.glb`, game), manifest[`${hair}.glb`] ?? `${hair}.glb`)
+        }
         for (const item of ['armors/male-armor-plate', 'weapons/broadsword']) {
             const equipment = `/models/equip/${item}`
             assert.ok(manifest[`${equipment}_lod2.glb`])

@@ -134,7 +134,7 @@ test('cavern walls occlude low views from outside without adding walls along chu
     }
 })
 
-test('cavern reveal blends foreground faces and keeps the background opaque within the same patch', async () => {
+test('cavern reveal blends foreground faces back to front and keeps the background opaque', async () => {
     const babylon = await import('@babylonjs/core')
     const {Mesh, NullEngine, Ray, Scene, Vector3, Vector4, VertexData} = babylon
     const {CavernRevealChunk} = load('cavernReveal', {
@@ -149,9 +149,10 @@ test('cavern reveal blends foreground faces and keeps the background opaque with
             0, 0, 0, 1, 0, 0, 0, 1, 0,
             0, 0, 1, 1, 0, 1, 0, 1, 1,
             0, -0.2, 0, 1, -0.2, 0, 0, -0.2, 1,
+            0, 0, 0.35, 1, 0, 0.35, 0, 1, 0.35,
             6, 0, 0, 7, 0, 0, 6, 1, 0,
         ])
-        const indices = new Uint16Array([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11])
+        const indices = new Uint16Array([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14])
         const vertices = new VertexData()
         vertices.positions = positions
         vertices.indices = indices
@@ -166,13 +167,18 @@ test('cavern reveal blends foreground faces and keeps the background opaque with
 
         const frustum = {intersects: ({min}) => min.x < 3}
         const plane = new Vector4(0, -1, 0.5, -0.1)
-        assert.equal(chunk.apply({frustum, plane, material: {isReadyForSubMesh: () => false}}), false)
+        const viewDepth = new Vector3(0, 0, 1)
+        assert.equal(chunk.apply({frustum, plane, viewDepth, material: {isReadyForSubMesh: () => false}}), false)
         assert.equal(mesh.subMeshes.length, 1, 'keep the original draw while the shader compiles')
-        assert.equal(chunk.apply({frustum, plane, material: {isReadyForSubMesh: () => true}}), true)
-        assert.deepEqual(mesh.subMeshes.map(part => [part.materialIndex, part.indexStart, part.indexCount]), [[0, 0, 9], [1, 9, 3]])
-        assert.deepEqual([...mesh.getIndices()], [3, 4, 5, 6, 7, 8, 9, 10, 11, 0, 1, 2])
+        const reveal = {frustum, plane, viewDepth, material: {isReadyForSubMesh: () => true}}
+        assert.equal(chunk.apply(reveal), true)
+        assert.deepEqual(mesh.subMeshes.map(part => [part.materialIndex, part.indexStart, part.indexCount]), [[0, 0, 9], [1, 9, 6]])
+        assert.deepEqual([...mesh.getIndices()], [3, 4, 5, 6, 7, 8, 12, 13, 14, 9, 10, 11, 0, 1, 2])
+        viewDepth.z = -1
+        chunk.apply(reveal)
+        assert.deepEqual([...mesh.getIndices().slice(9)], [0, 1, 2, 9, 10, 11])
         chunk.apply()
-        assert.deepEqual(mesh.subMeshes.map(part => [part.materialIndex, part.indexStart, part.indexCount]), [[0, 0, 12]])
+        assert.deepEqual(mesh.subMeshes.map(part => [part.materialIndex, part.indexStart, part.indexCount]), [[0, 0, 15]])
         assert.deepEqual(mesh.getIndices(), indices)
     } finally { engine.dispose() }
 })

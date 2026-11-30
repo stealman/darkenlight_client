@@ -141,11 +141,11 @@ export function createCavernRockMaterial(scene: Scene, reveal?: {screen: Vector4
             finalColor.a = 1.0;
             if (cavernReveal.z > 0.0) {
                 vec2 offset = gl_FragCoord.xy - cavernReveal.xy;
-                float radiusSquared = dot(offset, offset) * cavernReveal.z;
+                float radius = length(offset) * sqrt(cavernReveal.z);
                 float towardCamera = dot(cavernRevealPlane.xy, vPositionW.xz) + cavernRevealPlane.z;
                 float aboveFloor = vPositionW.y - cavernRevealPlane.w;
                 float foreground = smoothstep(0.0, 0.82, towardCamera) * smoothstep(0.0, 0.56, aboveFloor);
-                finalColor.a -= cavernRevealStrength * foreground * (1.0 - smoothstep(0.47, 1.0, radiusSquared));
+                finalColor.a -= cavernRevealStrength * foreground * (1.0 - smoothstep(0.5, 1.0, radius));
             }
         ` : `if (cavernDecorationFade < 1.0 && terrainHash(floor(gl_FragCoord.xy)) >= cavernDecorationFade) discard;`}
         finalColor.rgb = mix(finalColor.rgb, vec3(0.014, 0.013, 0.014),

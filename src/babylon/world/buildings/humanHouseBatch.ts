@@ -192,10 +192,13 @@ export class HumanHouseBatch {
                         timberCutout.candidates.push(i)
                     }
                 }
-                for (let i = stoneStart; i < stoneStart + layout.masonry.length; i++) {
-                    if (roofHidden && layout.masonry[i - stoneStart].roof) continue
-                    if (this.partOccludes(masonry, i, playerOverlaps, targetOverlaps, nearWalls)) {
-                        stoneCutout.candidates.push(i)
+                if (!roofHidden) {
+                    // Footings, foundations and steps form the opaque ground at the base of the cutout.
+                    for (let i = stoneStart; i < stoneStart + layout.masonry.length; i++) {
+                        if (!layout.masonry[i - stoneStart].roof) continue
+                        if (this.partOccludes(masonry, i, playerOverlaps, targetOverlaps, nearWalls)) {
+                            stoneCutout.candidates.push(i)
+                        }
                     }
                 }
             }

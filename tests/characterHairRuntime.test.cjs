@@ -2,7 +2,9 @@ const assert = require('node:assert/strict')
 const {test} = require('node:test')
 const {readFileSync} = require('node:fs')
 const {join} = require('node:path')
+const {runInNewContext} = require('node:vm')
 const ts = require('typescript')
+const {collectDevelopmentModelLodUrls} = require('../build/modelAssets.cjs')
 
 function load(file, dependencies) {
     const exports = {}
@@ -13,7 +15,12 @@ function load(file, dependencies) {
     return exports
 }
 
-test('game models render data-driven shared hair and retain it across equipment and viewport changes', async () => {
+test('high detail shares hairstyles across equipment and viewport changes', () => checkHairRuntime('HIGH', 'M'))
+test('medium detail shares full-detail hairstyles with the LOD2 head', () => checkHairRuntime('MEDIUM', 'M'))
+test('low detail shares full-detail hairstyles with the male LOD3 head', () => checkHairRuntime('LOW', 'M'))
+test('low detail shares full-detail hairstyles with the female LOD3 head', () => checkHairRuntime('LOW', 'F'))
+
+async function checkHairRuntime(detail, gender) {
     const core = await import('@babylonjs/core/index.js')
     const {PBRCustomMaterial} = await import('@babylonjs/materials/custom/pbrCustomMaterial.js')
     await import('@babylonjs/loaders/glTF/index.js')
@@ -24,6 +31,14 @@ test('game models render data-driven shared hair and retain it across equipment 
     }}
     const engine = new core.NullEngine()
     const scene = new core.Scene(engine)
+    const {DetailLevels, Settings} = load('settings/settings.ts', {})
+    Settings.setDetailLevel(detail)
+    const modelAssets = {exports: {}, __MODEL_ASSET_URLS__: collectDevelopmentModelLodUrls(join(__dirname, '../public/models'))}
+    const assetResolver = readFileSync(join(__dirname, '../src/babylon/modelAssetUrl.ts'), 'utf8')
+    runInNewContext(ts.transpileModule(assetResolver, {compilerOptions: {module: ts.ModuleKind.CommonJS}}).outputText, modelAssets)
+    modelAssets.exports.setSceneModelLod(scene, DetailLevels[detail].modelLod)
+    const human = gender === 'F' ? 'human_female' : 'human_male'
+    const suffix = {HIGH: '.glb', MEDIUM: '_lod2.glb', LOW: '_lod3.glb'}[detail]
     const loads = new Map()
     const readGlb = file => core.SceneLoader.LoadAssetContainerAsync('',
         `data:;base64,${readFileSync(join(__dirname, '../public/models/human', file)).toString('base64')}`, scene, undefined, '.glb')
@@ -33,14 +48,15 @@ test('game models render data-driven shared hair and retain it across equipment 
             loads.set(url, (loads.get(url) ?? 0) + 1)
             return readGlb(url.split('/').pop())
         }}},
-        '@/babylon/modelAssetUrl': {modelAssetUrl: url => url},
-        '@/settings/settings': {Settings: {isDetailLevelMedium: () => false}},
+        '@/babylon/modelAssetUrl': modelAssets.exports,
+        '@/settings/settings': {Settings},
         '@/data/myPlayer': {MyPlayer: {myChar: null}},
         '@/data/items/item': {EquipItemSlots: {HEAD: 'HEAD'}, EquipSlotModelsCb: {HELM: {modelId: 1100}, CHAIN_COIF: {modelId: 2100}}},
         '@/babylon/character/characterModelEquipModifiers': {getCharacterModelEquipModifier: () => null},
         '@/babylon/scene/actorVisualPreparation': {waitForActorVisualPreparation: async () => {}},
         '@/babylon/scene/activeMeshFreezer': {ActiveMeshFreezer: {setSkeletonActive() {}}},
         '@/babylon/scene/lights': {Lights: {
+            shadow: {addShadowCaster() {}, removeShadowCaster() {}},
             registerDynamicLightMesh() {}, addShadowCaster() {}, registerActorLightMesh() {},
             unregisterActorLightMesh() {}, removeShadowCaster() {}, supportsParallelShaderCompilation: () => false,
         }},
@@ -52,7 +68,6 @@ test('game models render data-driven shared hair and retain it across equipment 
     deps['@/babylon/character/characterMaterial'] = material
     const appearance = load('babylon/character/characterAppearance.ts', deps)
     const hair = load('babylon/character/characterHair.ts', {...deps, './characterAppearance': appearance})
-    const config = JSON.parse(readFileSync(join(__dirname, '../public/admin-utils/equipment-modifiers.json'), 'utf8'))
     const equipmentFitting = load('babylon/character/characterEquipmentFitting.ts', deps)
     const headHair = load('babylon/character/characterHeadHair.ts', {...deps, './characterMaterial': material})
     const head = load('babylon/character/characterHead.ts', {
@@ -60,8 +75,11 @@ test('game models render data-driven shared hair and retain it across equipment 
     })
     const originalFetch = global.fetch
     try {
-        global.fetch = async () => ({ok: true, json: async () => ({equipment: {}, pauldrons: {}, hair: config.hair})})
-        await equipmentFitting.preloadCharacterEquipmentFitting(scene)
+        global.fetch = async url => ({ok: true, json: async () => {
+            const {hair} = JSON.parse(readFileSync(join(__dirname, '../public', url), 'utf8'))
+            return {equipment: {}, pauldrons: {}, hair}
+        }})
+        await equipmentFitting.preloadCharacterEquipmentFitting(scene, gender)
     } finally {
         global.fetch = originalFetch
     }
@@ -72,10 +90,10 @@ test('game models render data-driven shared hair and retain it across equipment 
     })
     const models = []
     try {
-        const body = await readGlb('human_male.glb')
+        const body = await readGlb(human + suffix)
         for (let index = 0; index < 2; index++) {
             const owner = {id: index + 1, pos: new core.Vector3(index * 3, 0, 0), logicYpos: 0, insideView: true,
-                headTypeId: 1, hairTypeId: 1, hairColorId: index ? 12 : 1,
+                gender, headTypeId: 1, hairTypeId: 1, hairColorId: index ? 12 : 1,
                 equipSet: new Map(), getModelHeight: () => 2, isMyChar: () => index === 0}
             models.push(await CharacterModel.create(owner, true, body.instantiateModelsToScene(undefined, false, {doNotInstantiate: true})))
         }
@@ -84,8 +102,16 @@ test('game models render data-driven shared hair and retain it across equipment 
         assert.equal(face(models[1]).type, type)
         const bodyMaterial = model => model.model.getChildMeshes().find(mesh => mesh.skeleton).material
         assert.equal(bodyMaterial(models[0]), bodyMaterial(models[1]), 'Bodies in one scene share the prepared material')
-        assert.equal(loads.get('/models/human/human_male_hair_1.glb'), 1)
-        const dormantType = await head.createCharacterHeadSource(scene, 1, 'M', equipmentFitting.getCharacterHairFitting(scene, 'M')).then(({type}) => type)
+        assert.equal(loads.get(`/models/human/${human}_head_1${suffix}`), 1)
+        const hairUrl = `/models/human/${human}_hair_1.glb`
+        assert.equal(loads.get(hairUrl), 1)
+        assert.equal(type.mesh.subMeshes.length, 1)
+        const hairStart = type.mesh.getVerticesData('characterHair').indexOf(1)
+        const positionDeltas = type.mesh.getVerticesData('hairPositionDeltas').slice(hairStart * 4)
+        const packedStyles = Array.from({length: 4}, (_, style) => positionDeltas.filter((_, index) => index % 4 === style))
+        for (const deltas of packedStyles) assert.ok(deltas.some(delta => delta !== 0x808080))
+        assert.equal(new Set(packedStyles.map(deltas => deltas.join(','))).size, 4)
+        const dormantType = await head.createCharacterHeadSource(scene, 1, gender, equipmentFitting.getCharacterHairFitting(scene, gender)).then(({type}) => type)
         const material = dormantType.mesh.material
         const originalCompile = material.forceCompilationAsync
         const warmupLayouts = []
@@ -104,7 +130,8 @@ test('game models render data-driven shared hair and retain it across equipment 
         assert.equal(type.mesh.thinInstanceCount, 2)
         assert.deepEqual(Array.from(type.uvBuffer.slice(0, 4)), [1, 0, 1.75, 0.5])
         assert.ok(face(models[0]).attachmentWorldMatrix.equalsWithEpsilon(
-            head.characterHeadMatrix().multiply(face(models[0]).bone.getTransformNode().computeWorldMatrix(true)), 1e-5))
+            head.characterHeadMatrix(head.getCharacterHeadType(1, gender).fitting)
+                .multiply(face(models[0]).bone.getTransformNode().computeWorldMatrix(true)), 1e-5))
         models[0].clearAllEquippedItems()
         assert.ok(models[0].equipSet.has('FACE'))
         models[0].parent.insideView = false
@@ -165,7 +192,7 @@ test('game models render data-driven shared hair and retain it across equipment 
             await model.refreshHairAppearance()
             assert.deepEqual(face(model).matVector.asArray(), [hairTypeId + 0.25, 0])
         }
-        assert.deepEqual([...loads.keys()].filter(url => url.includes('_hair_')), ['/models/human/human_male_hair_1.glb'])
+        assert.deepEqual([...loads.keys()].filter(url => url.includes('_hair_')), [hairUrl])
         models.forEach(model => model.removeFromScene())
         equipment.EquipManager.onFrame()
         for (const [type] of equipment.EquipManager.equippedItems) assert.equal(type.mesh.isEnabled(), false)
@@ -173,4 +200,4 @@ test('game models render data-driven shared hair and retain it across equipment 
         scene.dispose()
         engine.dispose()
     }
-})
+}

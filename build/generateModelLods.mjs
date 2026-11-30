@@ -103,9 +103,11 @@ async function main() {
     let variants = 0
     let failures = 0
     for await (const source of findModels(modelsDir)) {
-        models++
         const relative = path.relative(modelsDir, source)
         const { dir, name, ext } = path.parse(relative)
+        // All character detail settings use the full-detail hairstyle geometry.
+        if (dir === 'human' && /^human_(male|female)_hair_/i.test(name)) continue
+        models++
         for (const [level, ratio] of levels) {
             try {
                 const document = await io.read(source)

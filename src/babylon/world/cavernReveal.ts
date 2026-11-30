@@ -1,4 +1,4 @@
-import {Matrix, Ray, SubMesh, Vector3, Vector4} from '@babylonjs/core'
+import {BoundingInfo, Matrix, Ray, SubMesh, Vector3, Vector4} from '@babylonjs/core'
 import type {Camera, Mesh, PBRMaterial, TransformNode} from '@babylonjs/core'
 import {ActiveMeshFreezer} from '@/babylon/scene/activeMeshFreezer'
 import type {CavernRockMesh} from './cavernChunks'
@@ -7,10 +7,12 @@ import {TreeRevealFrustum} from './trees/treeRevealBounds'
 
 const PATCH_SIZE = 3
 const QUERY_INTERVAL_MS = 45
+const FADE_IN_SECONDS = 0.22
+const FADE_OUT_SECONDS = 0.34
 const BODY_PROBES = [[0, 0.53], [0, 0.20], [0, 0.85], [-0.20, 0.56], [0.20, 0.56]]
 
 type Patch = {min: Vector3; max: Vector3; start: number; count: number}
-type RevealVolume = {frustum: TreeRevealFrustum; plane: Vector4; material: PBRMaterial}
+type RevealVolume = {frustum: TreeRevealFrustum; plane: Vector4; viewDepth: Vector3; material: PBRMaterial}
 
 // Small, contiguous groups let us change the draw ranges without moving vertex data.
 function groupRockFaces({positions, indices}: CavernRockMesh) {
@@ -56,6 +58,10 @@ export class CavernRevealChunk {
     private readonly blended: SubMesh
     private selection: number[] = []
     private nextSelection: number[] = []
+    private readonly blendOrder: number[] = []
+    private readonly viewDepth = Vector3.Zero()
+    private readonly blendBounds: BoundingInfo
+    private sortDepths?: Float32Array
     private partitioned?: Uint16Array
     private split = false
 
@@ -66,8 +72,9 @@ export class CavernRevealChunk {
         this.indices = sorted
         mesh.setIndices(sorted, null, true, true)
         const bounds = mesh.getBoundingInfo()
+        this.blendBounds = new BoundingInfo(bounds.minimum, bounds.maximum, mesh.getWorldMatrix())
         this.opaque = mesh.subMeshes[0].setBoundingInfo(bounds)
-        this.blended = new SubMesh(1, 0, mesh.getTotalVertices(), 0, 0, mesh, undefined, false).setBoundingInfo(bounds)
+        this.blended = new SubMesh(1, 0, mesh.getTotalVertices(), 0, 0, mesh, undefined, false).setBoundingInfo(this.blendBounds)
         mesh.subMeshes.pop()
         mesh.onDisposeObservable.addOnce(() => this.blended.resetDrawCache())
     }
@@ -117,7 +124,8 @@ export class CavernRevealChunk {
             }
         }
         const count = nextSelection.length * 3
-        if (nextSelection.length === this.selection.length && nextSelection.every((face, i) => face === this.selection[i])) return true
+        const sameOrder = !count || this.viewDepth.equalsWithEpsilon(reveal!.viewDepth, 0.0001)
+        if (sameOrder && nextSelection.length === this.selection.length && nextSelection.every((face, i) => face === this.selection[i])) return true
         // Keep the opaque rock visible while the blended shader compiles.
         if (count && !reveal!.material.isReadyForSubMesh(mesh, blended)) return false
         this.nextSelection = this.selection
@@ -125,16 +133,17 @@ export class CavernRevealChunk {
         const opaqueCount = indices.length - count
         if (count) {
             const partitioned = this.partitioned ??= new Uint16Array(indices.length)
-            let opaqueAt = 0, blendedAt = opaqueCount, selected = 0
+            let opaqueAt = 0, selected = 0
             for (let i = 0; i < indices.length; i += 3) {
-                const toBlend = nextSelection[selected] === i
-                const at = toBlend ? blendedAt : opaqueAt
-                partitioned[at] = indices[i]
-                partitioned[at + 1] = indices[i + 1]
-                partitioned[at + 2] = indices[i + 2]
-                if (toBlend) { blendedAt += 3; selected++ }
-                else opaqueAt += 3
+                if (nextSelection[selected] === i) {
+                    selected++
+                    continue
+                }
+                partitioned[opaqueAt++] = indices[i]
+                partitioned[opaqueAt++] = indices[i + 1]
+                partitioned[opaqueAt++] = indices[i + 2]
             }
+            this.writeBlendedFaces(partitioned, opaqueCount, reveal!.viewDepth)
             mesh.updateIndices(partitioned, 0)
         } else mesh.updateIndices(indices, 0)
         opaque.indexCount = opaqueCount
@@ -148,18 +157,52 @@ export class CavernRevealChunk {
         }
         return true
     }
+
+    private writeBlendedFaces(partitioned: Uint16Array, offset: number, viewDepth: Vector3) {
+        const {blendOrder, indices, positions} = this
+        const depths = this.sortDepths ??= new Float32Array(indices.length / 3)
+        this.viewDepth.copyFrom(viewDepth)
+        blendOrder.length = 0
+        let minX = Infinity, minY = Infinity, minZ = Infinity
+        let maxX = -Infinity, maxY = -Infinity, maxZ = -Infinity
+        for (const i of this.selection) {
+            let depth = 0
+            for (let j = 0; j < 3; j++) {
+                const vertex = indices[i + j] * 3
+                const x = positions[vertex], y = positions[vertex + 1], z = positions[vertex + 2]
+                depth += x * viewDepth.x + y * viewDepth.y + z * viewDepth.z
+                minX = Math.min(minX, x)
+                minY = Math.min(minY, y)
+                minZ = Math.min(minZ, z)
+                maxX = Math.max(maxX, x)
+                maxY = Math.max(maxY, y)
+                maxZ = Math.max(maxZ, z)
+            }
+            depths[i / 3] = depth
+            blendOrder.push(i)
+        }
+        // The blended draw writes depth. Farther faces must colour the background before the foreground covers them.
+        blendOrder.sort((a, b) => depths[b / 3] - depths[a / 3])
+        for (const i of blendOrder) {
+            partitioned[offset++] = indices[i]
+            partitioned[offset++] = indices[i + 1]
+            partitioned[offset++] = indices[i + 2]
+        }
+        this.blendBounds.reConstruct(a.set(minX, minY, minZ), b.set(maxX, maxY, maxZ), this.mesh.getWorldMatrix())
+    }
 }
 
 export class CavernPlayerReveal {
     readonly screen = Vector4.Zero()
     // The horizontal plane faces the camera, with its offset and the player's floor height in z/w.
     readonly plane = Vector4.Zero()
-    strength = 0
+    private fade = 0
     private readonly active = new Set<CavernRevealChunk>()
     private readonly frustum = new TreeRevealFrustum()
     private readonly viewProjection = Matrix.Identity()
     private readonly previousView = Matrix.Identity()
     private readonly localView = Matrix.Identity()
+    private readonly viewDepth = Vector3.Zero()
     private readonly localFromWorld = Matrix.Identity()
     private readonly previousCenter = new Vector3(NaN, NaN, NaN)
     private readonly previousViewport = Vector4.Zero()
@@ -171,9 +214,15 @@ export class CavernPlayerReveal {
     private readonly ray = new Ray(Vector3.Zero(), Vector3.Zero())
     private dirty = true
     private occluded = false
+    private waitingForShader = false
     private nextQuery = 0
 
     constructor(private readonly origin: TransformNode) {}
+
+    get strength() {
+        const t = this.fade
+        return 0.78 * t * t * (3 - 2 * t)
+    }
 
     setActive(chunk: CavernRevealChunk, enabled: boolean) {
         if (enabled) this.active.add(chunk)
@@ -186,10 +235,11 @@ export class CavernPlayerReveal {
 
     update(camera: Camera, feet: Vector3 | null, height: number, dt: number, material: PBRMaterial) {
         if (!feet || !this.active.size) {
-            if (this.occluded || this.strength || this.screen.z) {
+            if (this.occluded || this.fade || this.screen.z) {
                 for (const chunk of this.active) chunk.apply()
                 this.occluded = false
-                this.strength = this.screen.z = 0
+                this.waitingForShader = false
+                this.fade = this.screen.z = 0
                 this.previousCenter.set(NaN, NaN, NaN)
                 this.dirty = true
             }
@@ -213,7 +263,8 @@ export class CavernPlayerReveal {
             this.nextQuery = now + QUERY_INTERVAL_MS
             this.dirty = false
             this.occluded = this.screen.z > 0 && this.probe(camera, feet, height)
-            if (this.screen.z > 0 && (this.occluded || this.strength > 0)) {
+            this.waitingForShader = false
+            if (this.screen.z > 0 && (this.occluded || this.fade > 0)) {
                 const dx = camera.globalPosition.x - feet.x, dz = camera.globalPosition.z - feet.z
                 const distance = Math.hypot(dx, dz) || 1
                 const nx = dx / distance, nz = dz / distance
@@ -226,13 +277,19 @@ export class CavernPlayerReveal {
                 const far = engine.useReverseDepthBuffer ? (engine.isNDCHalfZRange ? 0 : -1) : 1
                 this.ndc.set((x - ox) * 2 / width - 1, (y - oy) * 2 / heightPx - 1, 1, far)
                 this.frustum.update(this.localView, this.ndc, 2 * radius / width, 2 * radius / heightPx, engine.useReverseDepthBuffer)
-                const reveal = {frustum: this.frustum, plane: this.localPlane, material}
-                for (const chunk of this.active) if (!chunk.apply(reveal)) this.dirty = true
+                const view = camera.getViewMatrix().m
+                const depthSign = camera.getScene().useRightHandedSystem ? -1 : 1
+                this.viewDepth.set(view[2] * depthSign, view[6] * depthSign, view[10] * depthSign)
+                const reveal = {frustum: this.frustum, plane: this.localPlane, viewDepth: this.viewDepth, material}
+                for (const chunk of this.active) {
+                    if (!chunk.apply(reveal)) this.dirty = this.waitingForShader = true
+                }
             }
         }
-        const before = this.strength, step = dt * 7
-        this.strength = this.occluded ? Math.min(0.78, before + step) : Math.max(0, before - step)
-        if (before > 0 && this.strength === 0) for (const chunk of this.active) chunk.apply()
+        if (this.occluded && this.waitingForShader) return
+        const before = this.fade
+        this.fade = this.occluded ? Math.min(1, before + dt / FADE_IN_SECONDS) : Math.max(0, before - dt / FADE_OUT_SECONDS)
+        if (before > 0 && this.fade === 0) for (const chunk of this.active) chunk.apply()
     }
 
     private probe(camera: Camera, feet: Vector3, height: number) {
