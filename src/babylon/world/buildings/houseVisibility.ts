@@ -1,4 +1,4 @@
-import { Vector2, Vector4 } from '@babylonjs/core'
+import { Material, PBRMaterialDefines, Vector2, Vector4 } from '@babylonjs/core'
 import type { Scene } from '@babylonjs/core'
 import type { PBRCustomMaterial } from '@babylonjs/materials'
 
@@ -37,55 +37,56 @@ export function getHouseVisibility(scene: Scene) {
     return visibility
 }
 
-export function configureHouseReveal(material: PBRCustomMaterial, placement: string, roof?: string) {
+export function configureHouseReveal(material: PBRCustomMaterial, placement: string, roof: string, blended = false) {
     const visibility = getHouseVisibility(material.getScene())
-    material.AddUniform('houseReveal', 'vec4', visibility.player)
-    material.AddUniform('houseTargetReveal', 'vec4', visibility.target)
     material.AddUniform('houseInteriors', 'vec2', visibility.interior)
-    material.AddUniform('houseNearWalls', 'vec2', visibility.nearWalls)
     material.AddUniform('houseView', 'vec2', visibility.view)
     const parts = material.CustomParts
-    if (roof) material.Vertex_MainEnd(`
+    material.Vertex_MainEnd(`
         ${parts.Vertex_MainEnd ?? ''}
         float roofSlot = floor((${placement}) / 16.0) - 1.0;
         if ((${roof}) && (houseView.x > 0.5 || any(lessThan(abs(vec2(roofSlot) - houseInteriors), vec2(0.5))))) {
             gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
         }
     `)
+    if (!blended) return
+
+    // As in the tree cutout, keep the PBR lighting of the opaque surface and set the final alpha after lighting.
+    material.customShaderNameResolve = (...args) => {
+        const defines = args[4]
+        if (defines instanceof PBRMaterialDefines) defines.ALPHABLEND = false
+        return material.Builder(...args)
+    }
+    material.useSpecularOverAlpha = false
+    material.useRadianceOverAlpha = false
+    material.transparencyMode = Material.MATERIAL_ALPHABLEND
+    material.alpha = 0.999
+    material.forceDepthWrite = true
+    material.AddUniform('houseReveal', 'vec4', visibility.player)
+    material.AddUniform('houseTargetReveal', 'vec4', visibility.target)
+    material.AddUniform('houseNearWalls', 'vec2', visibility.nearWalls)
     material.Fragment_Definitions(`
         ${parts.Fragment_Definitions ?? ''}
         vec4 houseWallBits(float walls) {
             return mod(floor(walls * vec4(1.0, 0.5, 0.25, 0.125)), 2.0);
         }
-        float houseCoverage(vec4 reveal) {
-            if (reveal.z > 0.0 && gl_FragCoord.z * sign(reveal.w) < reveal.w) {
-                vec2 offset = gl_FragCoord.xy - reveal.xy;
-                float distanceSquared = dot(offset, offset) * reveal.z;
-                return smoothstep(houseView.y, 1.0, distanceSquared);
-            }
-            return 1.0;
+        float houseCutoutAlpha(vec4 reveal, float opacity) {
+            if (reveal.z <= 0.0 || gl_FragCoord.z * sign(reveal.w) >= reveal.w) return 1.0;
+            vec2 offset = gl_FragCoord.xy - reveal.xy;
+            return mix(opacity, 1.0, smoothstep(houseView.y, 1.0, dot(offset, offset) * reveal.z));
         }
     `)
-    material.Fragment_MainBegin(`
-        ${parts.Fragment_MainBegin ?? ''}
-        float revealPlacement = floor((${placement}) + 0.5);
-        if (revealPlacement >= 16.0 && (houseReveal.z > 0.0 || houseTargetReveal.z > 0.0)) {
-            float coverage = min(houseCoverage(houseReveal), houseCoverage(houseTargetReveal));
-            if (coverage < 1.0) {
-                float room = floor(revealPlacement / 16.0) - 1.0;
-                if (room == houseInteriors.x || room == houseInteriors.y) {
-                    float nearWalls = room == houseInteriors.x ? houseNearWalls.x : houseNearWalls.y;
-                    float walls = mod(revealPlacement, 16.0);
-                    vec4 partWalls = houseWallBits(walls);
-                    // Corners touching a far wall stay intact along with that wall.
-                    bool onNearWall = walls > 0.0 && dot(partWalls, 1.0 - houseWallBits(nearWalls)) < 0.5;
-                    coverage = onNearWall ? mix(0.35, 1.0, coverage) : 1.0;
-                }
-                if (coverage < 1.0) {
-                    float dither = fract(52.9829189 * fract(dot(floor(gl_FragCoord.xy), vec2(0.06711056, 0.00583715))));
-                    if (coverage <= dither) discard;
-                }
-            }
+    material.Fragment_Before_FragColor(`
+        ${parts.Fragment_Before_FragColor ?? ''}
+        float housePlacement = floor((${placement}) + 0.5);
+        float room = floor(housePlacement / 16.0) - 1.0;
+        float walls = mod(housePlacement, 16.0);
+        bool playerInside = abs(room - houseInteriors.x) < 0.5;
+        bool inside = playerInside || abs(room - houseInteriors.y) < 0.5;
+        float nearWallMask = playerInside ? houseNearWalls.x : houseNearWalls.y;
+        if (!inside || (walls > 0.0 && dot(houseWallBits(walls), 1.0 - houseWallBits(nearWallMask)) < 0.5)) {
+            float opacity = inside ? 0.25 : 0.30;
+            finalColor.a *= min(houseCutoutAlpha(houseReveal, opacity), houseCutoutAlpha(houseTargetReveal, opacity));
         }
     `)
 }

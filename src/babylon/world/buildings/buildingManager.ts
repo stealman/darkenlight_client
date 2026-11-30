@@ -1653,6 +1653,7 @@ export const BuildingManager = {
         }
         if (rebuildOpaqueBatch) this.rebuildOpaqueBatch()
         Lights.setInsideBuilding(playerInsideBuilding)
+        this.humanHouses?.updateCutouts(camera)
     },
 
     updateOcclusion(camera: Camera | null) {

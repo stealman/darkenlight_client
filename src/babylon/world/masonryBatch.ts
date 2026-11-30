@@ -119,8 +119,8 @@ function createGeometry(mesh: Mesh, shape: MasonryShape) {
 }
 
 function createMaterial(scene: Scene, weathering: boolean, topWeathering: boolean, existingContact: StaticTerrainContact | null,
-    houseInstances: boolean) {
-    const material = new PBRCustomMaterial('masonryAtlas', scene)
+    houseInstances: boolean, blended = false) {
+    const material = new PBRCustomMaterial(blended ? 'houseMasonryCutout' : 'masonryAtlas', scene)
     material.metallic = 0
     material.roughness = 0.96
     material.specularIntensity = 0.45
@@ -299,7 +299,7 @@ function createMaterial(scene: Scene, weathering: boolean, topWeathering: boolea
             finalSpecularScaled *= max(masonryPolished, ${topWeathering ? 'masonryPuddle' : '0.0'});
         #endif
     `)
-    if (houseInstances) configureHouseReveal(material, 'floor(vMasonryHouse * 0.5 + 0.25)', 'mod(vMasonryHouse, 2.0) > 0.5')
+    if (houseInstances) configureHouseReveal(material, 'floor(vMasonryHouse * 0.5 + 0.25)', 'mod(vMasonryHouse, 2.0) > 0.5', blended)
     if (!houseInstances) material.shadowDepthWrapper = new ShadowDepthWrapper(material, scene, {standalone: true})
     return {material, contact}
 }
@@ -425,6 +425,10 @@ export const ArchedMasonryWithoutSun = createMasonryBatch('arch', false)
 
 export function createHouseMasonryBatch() {
     return createMasonryBatch('block', false, true)
+}
+
+export function createHouseMasonryCutoutMaterial(source: ReturnType<typeof createHouseMasonryBatch>) {
+    return createMaterial(source.prefab!.mesh.getScene(), source.weathering, source.topWeathering, source.contact, true, true).material
 }
 
 export const masonryBatches = [

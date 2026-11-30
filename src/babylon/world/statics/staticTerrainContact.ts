@@ -6,6 +6,7 @@ import { configureTerrainNoiseTexture, terrainContactMossShader, terrainContactS
 import { terrainTextureUrls } from '@/babylon/world/terrainTextureUrls'
 
 const ATTRIBUTE = 'staticSnowContact'
+export { ATTRIBUTE as STATIC_TERRAIN_CONTACT_ATTRIBUTE }
 const ROOF_SNOW_PROFILE = -1
 const JOINED_EDGE_STRIDE = 32
 export const SNOW_CONTACT_MAX_HEIGHT = 0.24

@@ -10,9 +10,9 @@ import { configureHouseReveal } from './houseVisibility'
 
 export const HOUSE_SURFACE = 'houseSurface'
 
-export function createHouseMaterial(scene: Scene) {
+export function createHouseMaterial(scene: Scene, blended = false) {
     const atlas = Materials.blockMat1!
-    const material = new PBRCustomMaterial('houseTimberAndTiles', scene)
+    const material = new PBRCustomMaterial(blended ? 'houseTimberAndTilesCutout' : 'houseTimberAndTiles', scene)
     material.albedoTexture = atlas.albedoTexture
     material.bumpTexture = atlas.bumpTexture
     material.maxSimultaneousLights = atlas.maxSimultaneousLights
@@ -64,7 +64,7 @@ export function createHouseMaterial(scene: Scene) {
         if ((abs(vHouseSurface.x - ${HOUSE_PART.tile}.0) < 0.5 || abs(vHouseSurface.x - ${HOUSE_PART.tileDebris}.0) < 0.5)
             && houseTileChip(vec2(vHouseLocal.x, vHouseLocal.z * sign(vHouseSurface.z)), vHouseSurface.y) > 0.001) discard;
     `)
-    configureHouseReveal(material, 'vHousePlacement.x', `vHouseSurface.x > 0.5 && vHouseSurface.x < ${HOUSE_PART.hardware - 0.5}`)
+    configureHouseReveal(material, 'vHousePlacement.x', `vHouseSurface.x > 0.5 && vHouseSurface.x < ${HOUSE_PART.hardware - 0.5}`, blended)
     material.Fragment_Before_Lights(`
         float kind = vHouseSurface.x;
         float seed = vHouseSurface.y;

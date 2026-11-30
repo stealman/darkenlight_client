@@ -1,14 +1,19 @@
 import { Matrix, MeshBuilder, Vector2, Vector3 } from '@babylonjs/core'
-import type { Scene, TransformNode } from '@babylonjs/core'
+import type { Camera, Scene, TransformNode } from '@babylonjs/core'
 import { Builder } from '@/babylon/builder'
 import { MaterialEnumTrans, Materials, TerrainEnum1 } from '@/babylon/materials'
 import type { MapBlock } from '@/data/worldDataManager'
 import { Settings } from '@/settings/settings'
-import { createHouseMasonryBatch } from '../masonryBatch'
+import { createHouseMasonryBatch, createHouseMasonryCutoutMaterial } from '../masonryBatch'
+import { MASONRY_TOP_EXPOSURE } from '../masonryTopWeathering'
+import { STATIC_TERRAIN_CONTACT_ATTRIBUTE } from '../statics/staticTerrainContact'
 import { updateWorldInstanceBuffers, uploadWorldInstanceMatrixRange } from '../worldInstanceBuffers'
 import { Prefab } from '../worldRenderer'
 import { createHouseMaterial, HOUSE_SURFACE } from './houseMaterial'
-import { configureHouseReveal, houseWallMask, packHousePlacement } from './houseVisibility'
+import { HOUSE_PART } from './buildingWear'
+import { HouseCutoutBatch } from './houseCutoutBatch'
+import { HouseCutoutQuery } from './houseCutoutQuery'
+import { getHouseVisibility, houseWallMask, packHousePlacement } from './houseVisibility'
 import { HOUSE_DOOR_OPEN_ANGLE } from './humanHouseLayout'
 import type { createHumanHouse } from './humanHouseLayout'
 import type { createHumanShelter } from './humanShelterLayout'
@@ -40,6 +45,11 @@ export class HumanHouseBatch {
     readonly timber: Prefab
     readonly glass: Prefab
     readonly stone = createHouseMasonryBatch()
+    private readonly visibility: ReturnType<typeof getHouseVisibility>
+    private readonly timberCutout: HouseCutoutBatch
+    private readonly stoneCutout: HouseCutoutBatch
+    private readonly cutoutQuery = new HouseCutoutQuery()
+    private readonly instances: HumanBuildingInstance[] = []
     private shadows?: HumanHouseShadows
     private surface = new Float32Array(0)
     private readonly doorTransform = Matrix.Identity()
@@ -47,6 +57,7 @@ export class HumanHouseBatch {
     private revision = 0
 
     constructor(scene: Scene, private readonly parent: TransformNode, preview = false) {
+        this.visibility = getHouseVisibility(scene)
         const timber = Builder.createWrappedBlock(scene, parent)
         timber.name = 'humanHouseTimberAndTiles'
         timber.receiveShadows = true
@@ -56,23 +67,16 @@ export class HumanHouseBatch {
         glass.parent = parent
         glass.alwaysSelectAsActiveMesh = true
         glass.isPickable = false
-        const material = Materials.createBlockMatTrans(scene)
-        const {CustomParts: parts} = material
-        const placement = 'vHouseGlassPlacement'
-        material.Vertex_Definitions(`${parts.Vertex_Definitions}\n varying float ${placement};`)
-        material.Fragment_Definitions(`varying float ${placement};`)
-        material.Vertex_Before_PositionUpdated(`
-            ${parts.Vertex_Before_PositionUpdated}
-            ${placement} = floor(uvc.x / 16.0);
-            uvUpdated.x -= ${placement} * 16.0;
-        `)
-        configureHouseReveal(material, placement)
-        glass.material = material
+        glass.material = Materials.createBlockMatTrans(scene)
         timber.setEnabled(false)
         glass.setEnabled(false)
         this.timber = new Prefab(timber)
         this.glass = new Prefab(glass)
         this.stone.initialize(scene, parent, preview || !Settings.isDetalLevelLow())
+        this.timberCutout = new HouseCutoutBatch(this.timber, 'humanHouseTimberCutout',
+            () => createHouseMaterial(scene, true), [HOUSE_SURFACE])
+        this.stoneCutout = new HouseCutoutBatch(this.stone.prefab!, 'humanHouseMasonryCutout',
+            () => createHouseMasonryCutoutMaterial(this.stone), [STATIC_TERRAIN_CONTACT_ATTRIBUTE, MASONRY_TOP_EXPOSURE])
     }
 
     clear() {
@@ -82,6 +86,7 @@ export class HumanHouseBatch {
         this.glass.clearMatrices()
         this.stone.clear()
         this.shadows?.clear()
+        this.instances.length = 0
     }
 
     getSlot(instance?: HumanBuildingInstance) {
@@ -121,8 +126,7 @@ export class HumanHouseBatch {
             for (const part of layout.doorParts) append(part, this.doorTransform, doorWall)
             for (const window of layout.windows) {
                 glass.matrices.push(window.multiply(place))
-                const uv = MaterialEnumTrans.GLASS.uv
-                glass.uvData.push(new Vector2(uv.x + placement(wallAt(window.m[12], window.m[14])) * 16, uv.y))
+                glass.uvData.push(MaterialEnumTrans.GLASS.uv)
             }
         }
         for (const part of layout.masonry) {
@@ -132,6 +136,7 @@ export class HumanHouseBatch {
             const walls = wallAt(part.matrix.m[12], part.matrix.m[14])
             masonry.uvData[index].x += (placement(walls) * 2 + Number(part.roof)) * 8
         }
+        this.instances.push(instance)
         return instance
     }
 
@@ -148,6 +153,62 @@ export class HumanHouseBatch {
         }
         this.stone.flush()
         this.shadows?.flush()
+        this.timberCutout.reset()
+        this.stoneCutout.reset()
+        this.cutoutQuery.invalidate()
+    }
+
+    updateCutouts(camera: Camera | null) {
+        const {cutoutQuery: query, timberCutout, stoneCutout, visibility} = this
+        if (camera && !query.update(camera, visibility)) {
+            timberCutout.apply()
+            stoneCutout.apply()
+            return
+        }
+        timberCutout.candidates.length = stoneCutout.candidates.length = 0
+        if (!camera) query.invalidate()
+        else if (visibility.player.z > 0 || visibility.target.z > 0) {
+            const {bounds, player, target} = query
+            for (const instance of this.instances) {
+                const {origin, layout, slot, timberStart, doorStart, stoneStart} = instance
+                // Include overhangs, rubble and the open door in the whole-building test.
+                const x = layout.halfExtentX + 2, z = layout.halfExtentZ + 2
+                bounds.min.set(origin.x - x, origin.y - 0.5, origin.z - z)
+                bounds.max.set(origin.x + x, origin.y + layout.ridgeY + 2, origin.z + z)
+                const playerOverlaps = player.intersects(bounds), targetOverlaps = target.intersects(bounds)
+                if (!playerOverlaps && !targetOverlaps) continue
+                const playerInside = visibility.interior.x === slot, targetInside = visibility.interior.y === slot
+                const nearWalls = playerInside ? visibility.nearWalls.x : targetInside ? visibility.nearWalls.y : undefined
+                const roofHidden = nearWalls !== undefined || visibility.view.x > 0.5
+                const masonry = this.stone.prefab!
+                const timberEnd = doorStart + ('doorParts' in layout ? layout.doorParts.length : 0)
+                for (let i = timberStart; i < timberEnd; i++) {
+                    const kind = this.surface[i * 4]
+                    if (roofHidden && kind >= HOUSE_PART.tile && kind <= HOUSE_PART.roofTimber) continue
+                    if (this.partOccludes(this.timber, i, playerOverlaps, targetOverlaps, nearWalls)) {
+                        timberCutout.candidates.push(i)
+                    }
+                }
+                for (let i = stoneStart; i < stoneStart + layout.masonry.length; i++) {
+                    if (roofHidden && layout.masonry[i - stoneStart].roof) continue
+                    if (this.partOccludes(masonry, i, playerOverlaps, targetOverlaps, nearWalls)) {
+                        stoneCutout.candidates.push(i)
+                    }
+                }
+            }
+        }
+        timberCutout.apply()
+        stoneCutout.apply()
+    }
+
+    private partOccludes(batch: Prefab, index: number, playerOverlaps: boolean, targetOverlaps: boolean, nearWalls?: number) {
+        if (nearWalls !== undefined) {
+            const walls = Math.floor(batch.uvData[index].x / 16) % 16
+            if (!walls || (walls & ~nearWalls) !== 0) return false
+        }
+        const query = this.cutoutQuery
+        query.setPartBounds(batch.matrices[index])
+        return (playerOverlaps && query.player.intersects(query.bounds)) || (targetOverlaps && query.target.intersects(query.bounds))
     }
 
     private updateDoorTransform(origin: Vector3, layout: HumanHouseLayout, progress: number) {
@@ -163,7 +224,8 @@ export class HumanHouseBatch {
         for (const [offset, part] of layout.doorParts.entries()) {
             part.matrix.multiplyToRef(this.doorTransform, this.timber.matrices[doorStart + offset])
         }
-        this.uploadTransforms(this.timber, doorStart, layout.doorParts.length)
+        this.timberCutout.updateSourceTransforms(doorStart, layout.doorParts.length)
+        this.cutoutQuery.invalidate()
         if (instance.shadow?.doorIndex !== undefined) this.shadows?.animateDoor(instance.shadow.doorIndex, layout, instance.origin, progress)
     }
 
@@ -176,6 +238,7 @@ export class HumanHouseBatch {
         this.raise(this.timber, timberStart, layout.shell.length + (hasDoor ? layout.doorParts.length : 0), delta)
         if (hasDoor) this.raise(this.glass, glassStart, layout.windows.length, delta)
         this.raise(this.stone.prefab!, stoneStart, layout.masonry.length, delta)
+        this.cutoutQuery.invalidate()
         if (instance.shadow) this.shadows?.raise(instance.shadow, delta)
     }
 
@@ -188,6 +251,8 @@ export class HumanHouseBatch {
     }
 
     private uploadTransforms(batch: Prefab, start: number, count: number) {
+        if (batch === this.timber) return this.timberCutout.updateSourceTransforms(start, count)
+        if (batch === this.stone.prefab) return this.stoneCutout.updateSourceTransforms(start, count)
         if (!count || start + count > batch.mesh.thinInstanceCount) return
         for (let i = start; i < start + count; i++) batch.matrices[i].copyToArray(batch.matrixBuffer, i * 16)
         uploadWorldInstanceMatrixRange(batch.mesh, batch.matrixBuffer, start, start + count)

@@ -43,7 +43,7 @@ export function createHumanHousePreview(scene: Scene, parent: TransformNode, ref
     const floor = new Prefab(createStonePathRenderer(scene, parent, true).mesh)
     floor.mesh.alwaysSelectAsActiveMesh = true
     floor.mesh.setEnabled(false)
-    scene.onBeforeCameraRenderObservable.add(camera => {
+    const updateReveal = (camera: Camera) => {
         reveal.z = 0
         visibility.interior.x = -2
         if (mode === 'outside') return
@@ -68,6 +68,10 @@ export function createHumanHousePreview(scene: Scene, parent: TransformNode, ref
             visibility.interior.x = index
             visibility.nearWalls.x = houseWallMask(eye.x - slot.x, eye.z - slot.z, slot.layout.halfExtentX, slot.layout.halfExtentZ)
         }
+    }
+    scene.onBeforeCameraRenderObservable.add(camera => {
+        updateReveal(camera)
+        batch.updateCutouts(camera)
     })
 
     const setView = (roof: boolean) => {
