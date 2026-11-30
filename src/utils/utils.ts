@@ -12,6 +12,7 @@ import { BuildingManager } from '@/babylon/world/buildings/buildingManager'
 import { outdoorSurfaceHeight } from '@/babylon/world/terrainRoofShape'
 import { TerrainManager } from '@/babylon/world/terrainManager'
 import { sampleWaterBedHeight } from '@/babylon/world/terrainWaterBed'
+import { WALKABLE_BLOCK_MAX_OVERHANG } from '@game/world/statics/walkableBlock'
 
 // Keep local terrain collision slightly inside the server-valid movement area.
 // This absorbs the client/server movement tick offset when sliding along cliffs.
@@ -45,41 +46,47 @@ export const Utils = {
         return Utils.calculateWalkYPos(x, z, boxSize, 0, false)
     },
 
-    calculateWalkYPos(x: number, z: number, boxSize: number, terrainMargin = 0, useWaterWalkHeight = true): number {
-        const threshold = 1 - boxSize / 2 + terrainMargin
-        const startZ = Math.floor(z) - 2, endZ = Math.ceil(z) + 2
-        const endX = Math.ceil(x) + 2
+    calculateWalkYPos(x: number, z: number, boxSize: number, terrainMargin = 0, useWaterWalkHeight = true,
+        sampleSurface = false): number {
+        const tileReach = 1 - boxSize / 2 + terrainMargin
+        const reach = tileReach + WALKABLE_BLOCK_MAX_OVERHANG
         let highest = 0
-        for (let tileX = Math.floor(x) - 2; tileX <= endX; tileX++) {
-            if (!(Math.abs(tileX - x) < threshold)) continue
-            for (let tileZ = startZ; tileZ <= endZ; tileZ++) {
-                if (!(Math.abs(tileZ - z) < threshold)) continue
-                const height = Utils.getWalkHeightAtTile(tileX, tileZ, useWaterWalkHeight)
-                if (height > highest) highest = height
+        let hasPlatform = false
+        const map = WorldDataManager.getBlockMap()
+        for (let tx = Math.ceil(x - reach); tx <= x + reach; tx++) {
+            for (let tz = Math.ceil(z - reach); tz <= z + reach; tz++) {
+                const dx = tx - x, dz = tz - z
+                const platformHeight = StaticsManager.getWalkableHeightAtTile(tx, tz, dx, dz, tileReach)
+                if (platformHeight > 0) hasPlatform = true
+                if (Math.max(Math.abs(dx), Math.abs(dz)) < tileReach) {
+                    highest = Math.max(highest, Utils.getWalkHeightAtTile(tx, tz, useWaterWalkHeight, platformHeight))
+                } else if (platformHeight > 0 && map[tx]?.[tz]) {
+                    highest = Math.max(highest, map[tx][tz].totalHeight + platformHeight)
+                }
             }
         }
-        return highest
-    },
 
-    calculateCharacterYPos(x: number, z: number, boxSize: number): number {
-        const support = Utils.calculateWalkYPos(x, z, boxSize)
-        const map = WorldDataManager.getBlockMap()
+        if (!sampleSurface || hasPlatform) return highest
         const tx = Math.round(x), tz = Math.round(z)
         const block = map[tx]?.[tz]
+        if (!block || BuildingManager.getFloorHeightAtTile(tx, tz)) return highest
         const surface = TerrainManager?.outdoorTerrain?.sampleSurface(x, z)
-        if (surface !== undefined && block && Utils.getWalkHeightAtTile(tx, tz) === block.walkHeight) return surface
-        // Bridges, cliffs and deep-water collision keep their normal tile support.
-        if (!block?.shallowWater || support > block.height || Utils.getWalkHeightAtTile(tx, tz) !== block.walkHeight) return support
+        if (surface !== undefined) return surface
+        if (!block.shallowWater || highest > block.height) return highest
         return Math.max(0, sampleWaterBedHeight(x, z, block.walkHeight, block.height,
             (nx, nz) => outdoorSurfaceHeight(map[nx]?.[nz])))
     },
 
-    getWalkHeightAtTile(x: number, z: number, useWaterWalkHeight: boolean = true): number {
+    calculateCharacterYPos(x: number, z: number, boxSize: number): number {
+        return Utils.calculateWalkYPos(x, z, boxSize, 0, true, true)
+    },
+
+    getWalkHeightAtTile(x: number, z: number, useWaterWalkHeight: boolean = true,
+        platformHeight = StaticsManager.getWalkableHeightAtTile(x, z)): number {
         const block = WorldDataManager.getBlockMap()[x]?.[z]
         if (!block) {
             return 0
         }
-        const platformHeight = StaticsManager.getWalkableHeightAtTile(x, z)
         const buildingFloorHeight = BuildingManager.getFloorHeightAtTile(x, z)
         if (platformHeight > 0 || buildingFloorHeight > 0) {
             return block.totalHeight + Math.max(platformHeight, buildingFloorHeight)
@@ -91,15 +98,22 @@ export const Utils = {
     getTerrainCollisionMarginDepth(xPos: number, zPos: number, characterWidth: number, minWalkHeight: number): number {
         const map = WorldDataManager.getBlockMap()
         const threshold = 1 - (characterWidth / 2) + TERRAIN_COLLISION_MARGIN
+        const reach = threshold + WALKABLE_BLOCK_MAX_OVERHANG
         let marginDepth = 0
 
-        for (let x = Math.floor(xPos) - 2; x <= Math.ceil(xPos) + 2; x++) {
-            for (let z = Math.floor(zPos) - 2; z <= Math.ceil(zPos) + 2; z++) {
+        for (let x = Math.ceil(xPos - reach); x <= xPos + reach; x++) {
+            for (let z = Math.ceil(zPos - reach); z <= zPos + reach; z++) {
                 const block = map[x]?.[z]
-                if (!block || Utils.getWalkHeightAtTile(x, z) < minWalkHeight) continue
-
-                const depth = threshold - Math.max(Math.abs(x - xPos), Math.abs(z - zPos))
-                if (depth > marginDepth) marginDepth = depth
+                if (!block) continue
+                const dx = x - xPos, dz = z - zPos
+                if (Utils.getWalkHeightAtTile(x, z, true, 0) >= minWalkHeight) {
+                    marginDepth = Math.max(marginDepth, threshold - Math.max(Math.abs(dx), Math.abs(dz)))
+                }
+                const platform = StaticsManager.walkableObjectsByTile.get(`${x};${z}`)
+                const platformHeight = platform?.getWalkableHeight()
+                if (platform && platformHeight && block.totalHeight + platformHeight >= minWalkHeight) {
+                    marginDepth = Math.max(marginDepth, StaticsManager.getWalkableMarginDepth(platform, dx, dz, threshold))
+                }
             }
         }
 
@@ -167,7 +181,8 @@ export const Utils = {
         // Shallow water is walkable, only deep water blocks movement
         const map = WorldDataManager.getBlockMap()
         const coveredTargetBlocks = Utils.getCoveredBlocks(targetPos.x, targetPos.z, charSize)
-        if (coveredTargetBlocks.some(({x, z}) => map[x][z].deepWater && StaticsManager.getWalkableHeightAtTile(x, z) === 0)) {
+        if (coveredTargetBlocks.some(({x, z}) => map[x][z].deepWater
+            && StaticsManager.getWalkableHeightAtTile(x, z, x - targetPos.x, z - targetPos.z, 1 - charSize / 2) === 0)) {
             return {x: targetPos.x, z: targetPos.z}
         }
 

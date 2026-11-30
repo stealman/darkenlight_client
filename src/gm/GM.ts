@@ -10,6 +10,7 @@ import { WATER_BLOCK_TYPE } from '@/babylon/world/terrainRoofShape'
 import { TerrainEnum1 } from '@/babylon/materials'
 import { defaultTreeFoliage, isTreeSize, treeFoliageOptions, type TreeFoliage } from '@game/world/treeAppearance'
 import { DEFAULT_CEMETERY_FENCE_CORNER, isCemeteryFenceCorner } from '@game/world/statics/cemeteryFence'
+import { DEFAULT_WALKABLE_BLOCK_WIDTH, normalizeWalkableBlockWidth } from '@game/world/statics/walkableBlock'
 import { computed, ref, shallowRef, watch } from 'vue'
 import { Vector3 } from '@babylonjs/core'
 import type { Ray } from '@babylonjs/core'
@@ -85,6 +86,7 @@ export const CEMETERY_STATIC_IDS = new Set([321, 322, 323, 324, STONE_FRAME_GRAV
 const WALL_FENCE_STATIC_IDS = new Set([201, 202, 203, 204, 205, 206, 207, 208, 209, 210, 221, 222])
 const GENERAL_STATIC_IDS = new Set([404, 241, 242, 261, 262, 263, 281, 301, 302, 303, 304, 305, 306, 307, 308, 309, 310, ...CEMETERY_STATIC_IDS, 335, 336, 337])
 const LIGHT_SOURCE_STATIC_IDS = new Set([FIREPLACE_SMALL_STATIC_ID, FIREPLACE_LARGE_STATIC_ID, WALL_TORCH_STATIC_ID, TORCH_STAND_STATIC_ID, LANTERN_STAND_STATIC_ID, STONE_ENTRANCE_STATIC_ID, CEMETERY_EMBER_BOWL_STATIC_ID])
+const SELECTION_PREVIEW_INTERVAL_MS = 50
 
 const stoneWallAttributes = ['precision', 'damage', 'height', 'width'] as const
 type StoneWallAttribute = typeof stoneWallAttributes[number]
@@ -205,6 +207,8 @@ export const GMManager = {
     stoneWallWidth: ref(DEFAULT_STONE_WALL_WIDTH),
     spikedPalisadeFacing: ref('+Z'),
     walkableBlockHeight: ref(1),
+    walkableBlockWidthX: ref(DEFAULT_WALKABLE_BLOCK_WIDTH),
+    walkableBlockWidthZ: ref(DEFAULT_WALKABLE_BLOCK_WIDTH),
     walkableBlockMaterial: ref('WOOD'),
     selectedStatic: ref (0),
     equipmentDecorationAction: ref<'ADD' | 'EDIT' | 'REMOVE_ON_TILE'>('ADD'),
@@ -259,6 +263,7 @@ export const GMManager = {
     editingStatic: shallowRef<StaticObject | null>(null),
     selectedStoneWallTiles: shallowRef<Array<{x: number, z: number}>>([]),
     staticHoverActive: false,
+    nextSelectionPreviewTime: 0,
     editingBuilding: ref<BuildingData | null>(null),
 
     tab: GmTabs.OVERVIEW,
@@ -315,6 +320,8 @@ export const GMManager = {
             this.clearStaticSelection()
             this.staticHoverActive = false
             StaticsManager.updateSelectionPreview(false, 0, 0, 0)
+            TreeManager.updateDeletePreview(false, 0, 0, 0)
+            BuildingManager.updateSelectionPreview(false, 0, 0, 0)
             this.closeDeleteConfirmation()
             this.cancelBuildingEdit()
         }
@@ -613,6 +620,8 @@ export const GMManager = {
         } else if (type === WALKABLE_BLOCK_STATIC_ID) {
             data.meta = {
                 surfaceHeight: this.walkableBlockHeight.value,
+                widthX: this.walkableBlockWidthX.value,
+                widthZ: this.walkableBlockWidthZ.value,
                 material: this.walkableBlockMaterial.value,
             }
         }
@@ -758,6 +767,8 @@ export const GMManager = {
             this.spikedPalisadeFacing.value = status.facing ?? '+Z'
         } else if (object.type === WALKABLE_BLOCK_STATIC_ID) {
             this.walkableBlockHeight.value = status.surfaceHeight === 0.5 ? 0.5 : 1
+            this.walkableBlockWidthX.value = normalizeWalkableBlockWidth(status.widthX ?? status.width)
+            this.walkableBlockWidthZ.value = normalizeWalkableBlockWidth(status.widthZ ?? status.width)
             this.walkableBlockMaterial.value = status.material ?? 'WOOD'
         } else if (object.type === WALL_TORCH_STATIC_ID) {
             this.torchFacing.value = status.facing ?? '-Z'
@@ -919,6 +930,10 @@ export const GMManager = {
         if (this.tab === GmTabs.SPAWNS_EDIT) {
             GMSpawns.onFrame(timeRate, actualTime)
         }
+        // Selection animations can upload instance buffers and rebuild building shadows.
+        if (actualTime < this.nextSelectionPreviewTime) return
+        this.nextSelectionPreviewTime = actualTime + SELECTION_PREVIEW_INTERVAL_MS
+
         const deletingStatics = this.gmPanelVisible.value && this.tab === GmTabs.BIOME_EDIT
             && this.selectedTree.value === -1 && this.selectedShrub.value === -1
         const marker = GMSceneManager.hoverBlockMarker

@@ -17,13 +17,13 @@ import { NpcManager } from '@/babylon/npc/npcManager'
 import type { Targetable } from '@/gui/targettingManager'
 
 const HOVER_AXES = ['x', 'y', 'z'] as const
+const GM_TILE_HOVER_INTERVAL_MS = 50
 
 export const Controller = {
     leftPressedTime: 0,
     rightMousePressedTime: 0,
 
     lastDragMove: { x: 0, y: 0 },
-    lastPointerMove: { x: 0, y: 0 },
     lastRightPointerPosition: null as { x: number, y: number } | null,
     lastJoystickVector: { dx: 0, dy: 0 },
     movementInputCancelled: false,
@@ -38,14 +38,47 @@ export const Controller = {
         this.hoverPointer = null
         this.nextHoverCheckTime = 0
         const canvas = scene.getEngine().getRenderingCanvas()
-        const clearStaticHover = () => {
+        let lastGmHoverTime = -Infinity
+        let gmHoverTimer: ReturnType<typeof setTimeout> | undefined
+        const cancelGmHover = () => {
+            if (gmHoverTimer === undefined) return
+            clearTimeout(gmHoverTimer)
+            gmHoverTimer = undefined
+        }
+        const updateGmHover = () => {
+            lastGmHoverTime = performance.now()
+            this.pickGmTile(scene)
+        }
+        const queueGmHover = () => {
+            if (gmHoverTimer !== undefined) return
+            const delay = GM_TILE_HOVER_INTERVAL_MS - (performance.now() - lastGmHoverTime)
+            if (delay <= 0) {
+                updateGmHover()
+                return
+            }
+
+            // Babylon tracks the latest pointer position while one hover update is pending.
+            const tab = GMManager.tab
+            const worldId = MyPlayer.worldId
+            gmHoverTimer = setTimeout(() => {
+                gmHoverTimer = undefined
+                if (GMManager.gmPanelVisible.value && GMManager.consumePointerMoveEvents && GMManager.tab === tab
+                    && MyPlayer.worldId === worldId && !MyPlayer.isDead.value) updateGmHover()
+            }, Math.ceil(delay))
+        }
+        const onPointerLeave = () => {
+            cancelGmHover()
             if (!GMManager.staticHoverActive) return
             GMManager.staticHoverActive = false
             GMSceneManager.hoverBlockMarker?.setEnabled(false)
         }
-        canvas?.addEventListener('pointerleave', clearStaticHover)
-        scene.onDisposeObservable.addOnce(() => canvas?.removeEventListener('pointerleave', clearStaticHover))
+        canvas?.addEventListener('pointerleave', onPointerLeave)
+        scene.onDisposeObservable.addOnce(() => {
+            cancelGmHover()
+            canvas?.removeEventListener('pointerleave', onPointerLeave)
+        })
         scene.onPointerObservable.add((pointerInfo) => {
+            if (pointerInfo.type === PointerEventTypes.POINTERDOWN) cancelGmHover()
             if (WorldAreaPreview.handlePointer(pointerInfo, scene)) return
             if ((pointerInfo.event as PointerEvent).pointerType === 'mouse' &&
                 (pointerInfo.type === PointerEventTypes.POINTERMOVE || pointerInfo.type === PointerEventTypes.POINTERDOWN)) {
@@ -66,22 +99,20 @@ export const Controller = {
                 }
             } else {
                 // NO BUTTONS PRESSED
-                if (GMManager.consumePointerMoveEvents && pointerInfo.event.buttons === 0) {
-                    if (pointerInfo.type === PointerEventTypes.POINTERMOVE) {
-                        this.resolvePointerMove(pointerInfo, scene)
-                    }
+                if (pointerInfo.type === PointerEventTypes.POINTERMOVE && pointerInfo.event.buttons === 0
+                    && GMManager.gmPanelVisible.value && GMManager.consumePointerMoveEvents) {
+                    queueGmHover()
                 }
 
                 // LEFT MOUSE PRESSED
                 if (pointerInfo.event.buttons === 1) {
                     if (pointerInfo.type === PointerEventTypes.POINTERDOWN) {
-                        if (GMManager.consumeLeftClickEvents) {
+                        if (GMManager.gmPanelVisible.value && GMManager.consumeLeftClickEvents) {
+                            const foundTile = this.pickGmTile(scene, true)
                             if (GMManager.tab === GmTabs.BUILDINGS_EDIT) {
-                                const foundTile = this.resolvePointerMove(pointerInfo, scene, true)
                                 scene.createPickingRayToRef(scene.pointerX, scene.pointerY, this.hoverWorld, this.hoverRay, scene.activeCamera)
-                                GMManager.onBuildingClick(this.hoverRay, foundTile === true)
-                            } else if ((!GMManager.grassTool.value && !GMManager.activeStaticTypes)
-                                || this.resolvePointerMove(pointerInfo, scene, true)) {
+                                GMManager.onBuildingClick(this.hoverRay, foundTile)
+                            } else if (foundTile) {
                                 GMManager.onLeftClickEvent(pointerInfo.event.shiftKey)
                             }
                         } else {
@@ -331,27 +362,17 @@ export const Controller = {
         this.resolveRightPresssed(pointerInfo)
     },
 
-    resolvePointerMove(pointerInfo: PointerInfo, scene: Scene, pickClick = false) {
-        const { clientX, clientY } = pointerInfo.event
+    pickGmTile(scene: Scene, pickClick = false) {
         const staticEditor = GMManager.activeStaticTypes !== null
-
-        // if distance from last pointer move is less than 10px, ignore
-        const dx = clientX - this.lastPointerMove.x
-        const dy = clientY - this.lastPointerMove.y
-        if (!pickClick && !staticEditor && Math.sqrt(dx * dx + dy * dy) < 10) {
-            return
-        }
-
-        const buildingEditor = GMManager.tab === GmTabs.BUILDINGS_EDIT
-        const pickResult = scene.pick(buildingEditor ? scene.pointerX : clientX, buildingEditor ? scene.pointerY : clientY, GMManager.grassTool.value
+        const grassTool = GMManager.grassTool.value
+        const pickResult = scene.pick(scene.pointerX, scene.pointerY, grassTool
             ? mesh => mesh.isEnabled() && mesh.isPickable && mesh.isVisible
                 && TerrainManager.outdoorTerrain?.isSurfaceMesh(mesh) === true
             : undefined)
-        this.lastPointerMove = { x: clientX, y: clientY }
         let foundTile = false
         if (pickResult?.hit && pickResult.pickedPoint) {
             foundTile = GMSceneManager.updateHoverBlockMarker(pickResult.pickedPoint.x, pickResult.pickedPoint.z) === true
-        } else if (pickResult?.ray && (!pickClick || staticEditor || buildingEditor)) {
+        } else if (pickResult?.ray && (!pickClick || !grassTool)) {
             foundTile = GMSceneManager.updateHoverBlockMarkerFromRay(pickResult.ray) === true
         }
         if (staticEditor && GMManager.staticHoverActive !== foundTile) {

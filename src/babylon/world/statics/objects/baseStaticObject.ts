@@ -101,9 +101,12 @@ export abstract class BaseStaticObject implements StaticObject {
         this.captureMatrixHeights(this.prefab, prefabStart)
         this.captureMatrixHeights(WorldRenderer.translucentPlane!, translucentStart)
         this.captureMatrixHeights(this.secondaryPrefab, secondaryStart)
+        this.captureAdditionalRenderMatrices()
     }
 
-    private captureMatrixHeights(prefab: Prefab | null | undefined, start: number) {
+    protected captureAdditionalRenderMatrices() {}
+
+    protected captureMatrixHeights(prefab: Prefab | null | undefined, start: number) {
         if (!prefab || start >= prefab.matrices.length) return
         const slot = this.renderMatrixCaptureCount++
         const capture = this.renderMatrixCaptures[slot] ??= {prefab, start, baseY: []}

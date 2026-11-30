@@ -1,8 +1,9 @@
 import { Matrix, Mesh, Scene, ShadowDepthWrapper, TransformNode, Vector2, Vector3, VertexData } from '@babylonjs/core'
 import { PBRCustomMaterial } from '@babylonjs/materials'
-import { Materials } from '@/babylon/materials'
+import { MaterialEnum1, Materials } from '@/babylon/materials'
 import { Prefab } from './worldRenderer'
 import { StaticTerrainContact } from './statics/staticTerrainContact'
+import { terrainNoiseShader } from './terrainNoiseShader'
 
 const STONE_SNOW_REACH_PER_HEIGHT = 3.25
 
@@ -63,7 +64,7 @@ function createGeometry(mesh: Mesh) {
     }
 }
 
-function createMaterial(scene: Scene) {
+function createMaterial(scene: Scene, useSnowContact: boolean) {
     const block = Materials.blockMat1!
     const material = new PBRCustomMaterial('stoneAtlas', scene)
     material.albedoTexture = block.albedoTexture
@@ -82,13 +83,43 @@ function createMaterial(scene: Scene) {
     material.Vertex_Definitions(`
         attribute vec2 uvc;
         attribute vec3 stonePosition1, stonePosition2, stoneNormal1, stoneNormal2;
+        varying vec3 vCampfireStone;
     `)
     material.Vertex_Before_PositionUpdated(`
         float stoneShape = floor(uvc.x / 16.0);
         positionUpdated = stoneShape < 0.5 ? position : (stoneShape < 1.5 ? stonePosition1 : stonePosition2);
-        float smallCell = step(16.0, uvc.y);
+        float smallCell = step(16.0, mod(uvc.y, 32.0));
         vec2 stoneCell = mod(uvc, 16.0);
         uvUpdated = stoneCell + mix(vec2(0.06), vec2(0.94), uv) * mix(1.0, 0.5, smallCell) + smallCell * 0.25;
+        vCampfireStone = vec3(positionUpdated.yz, floor(uvc.y / 32.0));
+    `)
+    material.Fragment_Definitions(`
+        varying vec3 vCampfireStone;
+        ${useSnowContact ? '' : terrainNoiseShader}
+    `)
+    material.Fragment_Before_Lights(`
+        if (vCampfireStone.z > 0.5) {
+            vec2 ground = vPositionW.xz;
+            float mottling = terrainProceduralNoise(ground * 19.0 + vPositionW.y * 6.0);
+            float grit = terrainProceduralNoise(ground * 63.0 + vPositionW.y * 23.0);
+            // Ring stones are placed with local +Z facing away from the fire.
+            float radial = vCampfireStone.y + (mottling - 0.5) * 0.15;
+            float soot = 1.0 - smoothstep(-0.30, 0.09, radial);
+            vec3 scorched = surfaceAlbedo * mix(vec3(0.085, 0.067, 0.054), vec3(0.23, 0.17, 0.13), grit);
+            surfaceAlbedo = mix(surfaceAlbedo, scorched, soot);
+            #ifdef ALBEDO
+                float contact = (1.0 - smoothstep(0.03, 0.32 + mottling * 0.19, vCampfireStone.x))
+                    * smoothstep(-0.06, 0.30, radial) * mix(0.45, 0.80, grit);
+                float cellCode = vCampfireStone.z - 1.0;
+                vec2 cell = vec2(mod(cellCode, 16.0), floor(cellCode / 16.0)) + 0.5;
+                vec2 dryUV = (cell + 0.07 + fract(ground + 0.5) * 0.86) / 16.0;
+                vec3 dryGround = texture2D(albedoSampler, dryUV).rgb;
+                #ifdef GAMMAALBEDO
+                    dryGround = toLinearSpace(dryGround);
+                #endif
+                surfaceAlbedo = mix(surfaceAlbedo, dryGround, contact);
+            #endif
+        }
     `)
     material.Vertex_Before_NormalUpdated(`
         #ifdef NORMAL
@@ -122,7 +153,7 @@ export const StoneBatch = {
         const mesh = this.prefab!.mesh
         let variant = this.materials.get(enabled)
         if (!variant) {
-            const material = createMaterial(mesh.getScene())
+            const material = createMaterial(mesh.getScene(), enabled)
             variant = {material, contact: enabled ? new StaticTerrainContact(material, true) : null}
             this.materials.set(enabled, variant)
         }
@@ -135,16 +166,31 @@ export const StoneBatch = {
         this.snowContact?.clear()
     },
 
-    add(matrix: Matrix, shape: number, uv: Vector2, snowHeight?: number, smallCell = false) {
+    add(matrix: Matrix, shape: number, uv: Vector2, snowHeight?: number, smallCell = false, snowCap = false) {
         const batch = this.prefab!
-        if (snowHeight !== undefined && this.snowContact) {
+        const crown = PROFILES[shape].crown
+        if (snowCap && this.snowContact) {
+            const top = Vector3.TransformCoordinates(Vector3.FromArray(crown), matrix).y
+            this.snowContact.addRoofSnow(batch.matrices.length, top - 0.13)
+        } else if (snowHeight !== undefined && this.snowContact) {
             const stoneHeight = Math.hypot(matrix.m[4], matrix.m[5], matrix.m[6]) * PROFILES[shape].crown[1]
             this.snowContact.addSnow(batch.matrices.length, snowHeight, stoneHeight * STONE_SNOW_REACH_PER_HEIGHT, true)
         }
         batch.matrices.push(matrix)
-        // Atlas cells occupy less than 16 units per axis. Pack the selectors
-        // in multiples of 16 so the existing matrix and uvc buffers can be reused.
+        // Keep the main atlas cell in the low 16 units of each axis. The
+        // remaining units carry the shape, half-size cell and dry ground cell.
         batch.uvData.push(new Vector2(uv.x + 16 * shape, uv.y + (smallCell ? 16 : 0)))
+        if (snowCap && !this.snowContact) {
+            const center = Vector3.TransformCoordinates(new Vector3(crown[0] * 0.78, crown[1] * 0.93, crown[2] * 0.78), matrix)
+            const cap = Matrix.Scaling(0.43, 0.16, 0.43).multiply(matrix).setTranslation(center)
+            this.add(cap, shape, MaterialEnum1.SNOW.uv)
+        }
+    },
+
+    addCampfireStone(matrix: Matrix, shape: number, groundUv: Vector2) {
+        const rock = MaterialEnum1.TERRAIN_ROCK.uv
+        const groundCell = 1 + Math.floor(groundUv.x) + 16 * Math.floor(groundUv.y)
+        this.add(matrix, shape, new Vector2(rock.x, rock.y + 32 * groundCell))
     },
 
     flush() {

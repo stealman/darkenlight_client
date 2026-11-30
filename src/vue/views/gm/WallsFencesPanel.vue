@@ -173,6 +173,14 @@
                     <option :value="0.5">0.5</option>
                     <option :value="1">1</option>
                 </select>
+                &nbsp;&nbsp;X
+                <select v-model.number="walkableBlockWidthX" aria-label="Walkable block X">
+                    <option v-for="width in WALKABLE_BLOCK_WIDTHS" :key="width" :value="width">{{ width.toFixed(1) }}</option>
+                </select>
+                &nbsp;&nbsp;Z
+                <select v-model.number="walkableBlockWidthZ" aria-label="Walkable block Z">
+                    <option v-for="width in WALKABLE_BLOCK_WIDTHS" :key="width" :value="width">{{ width.toFixed(1) }}</option>
+                </select>
                 &nbsp;&nbsp;material
                 <select v-model="walkableBlockMaterial">
                     <option value="WOOD">Wood</option>
@@ -187,6 +195,7 @@
 <script setup>
 
 import { GMManager, selectedStoneWallAttributes, stoneWallAttributeValues, validStoneWallBounds } from '@/gm/GM'
+import { WALKABLE_BLOCK_WIDTHS } from '@game/world/statics/walkableBlock'
 import { computed, ref, watch } from 'vue'
 
 const selectedObjectType = ref("")
@@ -200,6 +209,8 @@ const stoneWallHeight = GMManager.stoneWallHeight
 const stoneWallWidth = GMManager.stoneWallWidth
 const spikedPalisadeFacing = GMManager.spikedPalisadeFacing
 const walkableBlockHeight = GMManager.walkableBlockHeight
+const walkableBlockWidthX = GMManager.walkableBlockWidthX
+const walkableBlockWidthZ = GMManager.walkableBlockWidthZ
 const walkableBlockMaterial = GMManager.walkableBlockMaterial
 const editingStatic = GMManager.editingStatic
 const selectedStoneWallTiles = GMManager.selectedStoneWallTiles

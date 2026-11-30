@@ -41,7 +41,7 @@ export const StepMarksRenderer = {
         if (!block || block.snowed || block.shallowWater || block.deepWater || block.stonePath || block.beigeStonePath
             || (block.type !== TerrainEnum1.TERRAIN_DIRT.index && block.type !== TerrainEnum1.TERRAIN_MUDDY_DIRT.index)
             || Math.abs(block.height - y) > TERRAIN_STEP_HEIGHT + 0.02
-            || BuildingManager.hasFloorAtTile(x, z) || StaticsManager.getWalkableHeightAtTile(x, z) > 0) return
+            || BuildingManager.hasFloorAtTile(x, z) || StaticsManager.getWalkableHeightAtPoint(footX, footZ) > 0) return
         return block.height
     },
 

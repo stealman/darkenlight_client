@@ -9,6 +9,7 @@ import { MapBlock, WorldDataManager } from '@/data/worldDataManager'
 import { BuildingManager } from '@/babylon/world/buildings/buildingManager'
 import { StaticPrisms, staticShapeBatches } from '@/babylon/world/staticPrismBatch'
 import { resolveCemeteryFenceCorners, type CemeteryFenceMetadata } from '@game/world/statics/cemeteryFence'
+import { WALKABLE_BLOCK_MAX_OVERHANG, walkableBlockMarginDepth } from '@game/world/statics/walkableBlock'
 import { ViewportManager } from '@/utils/viewport'
 import { Lights } from '@/babylon/scene/lights'
 import { StaticObject } from '@/babylon/world/statics/objects/baseStaticObject'
@@ -25,6 +26,7 @@ import { StaticObjectsCodebook } from '@/babylon/world/statics/staticsCodebook'
 import { MyPlayer } from '@/data/myPlayer'
 import { AudioManager } from '@/babylon/audio/audioManager'
 import { StaticFireParticleManager } from '@/babylon/world/statics/staticFireParticleManager'
+import { StaticFireBatches } from '@/babylon/world/statics/staticFireBatches'
 import { WalkableBlock, WalkableBlockMetadata } from '@/babylon/world/statics/objects/walkableBlock'
 import { CollisionGrid } from '@/babylon/world/collisionGrid'
 import {
@@ -98,6 +100,7 @@ export const StaticsManager = {
         this.staticPositions = null
         this.cornerConnectionsDirty = true
         StaticEquipPartsRenderer.initialize(WorldRenderer.worldParentNode!)
+        StaticFireBatches.initialize(scene, WorldRenderer.worldParentNode!)
     },
 
     consumeObjects(data: Array<{ tp: number, x: number, z: number, meta?: WallTorchMetadata | TorchStandMetadata | LanternStandMetadata | FireplaceMetadata | CemeteryEmberBowlMetadata | StoneEntranceMetadata | PalisadeMetadata | WalkableBlockMetadata | CampObjectMetadata | CampFenceMetadata | CemeteryObjectMetadata | StoneWallMetadata, tmp?: boolean }>, finalize = true) {
@@ -213,7 +216,7 @@ export const StaticsManager = {
                 obj.meta as LanternStandMetadata,
             )); break
             case 281: {
-                const entrance = new StoneEntrance(obj.tp, pos, MaterialEnum1.BRICK_GRAY.uv, obj.meta as StoneEntranceMetadata)
+                const entrance = new StoneEntrance(obj.tp, pos, obj.meta as StoneEntranceMetadata)
                 this.allStatics.push(entrance)
                 this.dungeonEntrances.add(entrance)
                 break
@@ -430,6 +433,8 @@ export const StaticsManager = {
 
     clearWorld() {
         Lights.clearStaticLights()
+        StaticFireBatches.clear()
+        StaticFireBatches.flush()
         StoneBatch.clear()
         StoneBatch.flush()
         for (const {batch} of [...taperedBlockBatches, ...masonryBatches, ...staticShapeBatches]) {
@@ -542,6 +547,7 @@ export const StaticsManager = {
     },
 
     renderObjects(visibilityReady = false) {
+        StaticFireBatches.clear()
         StaticEquipPartsRenderer.clear()
         SpecimenPrefabs.clear()
 
@@ -564,6 +570,7 @@ export const StaticsManager = {
             element.captureRenderMatrices(blockStart, prefabStart, translucentStart, secondaryStart)
         }
         StaticFireParticleManager.flush()
+        StaticFireBatches.flush()
 
         StaticEquipPartsRenderer.flush()
         SpecimenPrefabs.flush()
@@ -770,7 +777,24 @@ export const StaticsManager = {
         return obj ? {x: obj.renderPosition.x, z: obj.renderPosition.z} : null
     },
 
-    getWalkableHeightAtTile(x: number, z: number): number {
-        return this.walkableObjectsByTile.get(`${x};${z}`)?.getWalkableHeight() ?? 0
+    getWalkableHeightAtTile(x: number, z: number, dx = 0, dz = 0, tileReach = 0.5): number {
+        const object = this.walkableObjectsByTile.get(`${x};${z}`)
+        return object && this.getWalkableMarginDepth(object, dx, dz, tileReach) > 0 ? object.getWalkableHeight() ?? 0 : 0
+    },
+
+    getWalkableMarginDepth(object: StaticObject, dx: number, dz: number, tileReach: number): number {
+        return object instanceof WalkableBlock ? walkableBlockMarginDepth(object.widthX, object.widthZ, dx, dz, tileReach)
+            : tileReach - Math.max(Math.abs(dx), Math.abs(dz))
+    },
+
+    getWalkableHeightAtPoint(x: number, z: number): number {
+        const reach = 0.5 + WALKABLE_BLOCK_MAX_OVERHANG
+        let height = 0
+        for (let tx = Math.ceil(x - reach); tx <= x + reach; tx++) {
+            for (let tz = Math.ceil(z - reach); tz <= z + reach; tz++) {
+                height = Math.max(height, this.getWalkableHeightAtTile(tx, tz, tx - x, tz - z))
+            }
+        }
+        return height
     }
 }

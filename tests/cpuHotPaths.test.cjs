@@ -16,6 +16,62 @@ function loadModule(path, dependencies) {
     return exports
 }
 
+test('GM tile hover coalesces pointer moves and clicks pick their tile immediately', ({mock}) => {
+    mock.timers.enable({apis: ['Date', 'setTimeout'], now: 0})
+    mock.method(performance, 'now', () => Date.now())
+    const babylon = require('babylonjs')
+    const {Observable, PointerEventTypes} = babylon
+    const canvas = new EventTarget()
+    const picks = []
+    const editedTiles = []
+    let tile
+    const scene = {
+        getEngine: () => ({getRenderingCanvas: () => canvas}),
+        onDisposeObservable: new Observable(),
+        onPointerObservable: new Observable(),
+        pick(x, y) {
+            picks.push([x, y])
+            return {hit: true, pickedPoint: {x, z: y}}
+        },
+    }
+    const GMManager = {
+        gmPanelVisible: {value: true}, tab: 'terrain_edit', consumePointerMoveEvents: true, consumeLeftClickEvents: true,
+        grassTool: {value: null}, activeStaticTypes: null, onLeftClickEvent() {editedTiles.push(tile)},
+    }
+    const {Controller} = loadModule('controlls/controller.ts', {
+        '@babylonjs/core': babylon,
+        '@/data/myPlayer': {MyPlayer: {worldId: 1, isDead: {value: false}}},
+        '@/settings/settings': {Settings: {touchEnabled: false}},
+        '@/gm/worldAreaPreview': {WorldAreaPreview: {handlePointer: () => false}},
+        '@/gm/GM': {GMManager, GmTabs: {BUILDINGS_EDIT: 'buildings_edit'}},
+        '@/babylon/gm/GmSceneManager': {GMSceneManager: {updateHoverBlockMarker(x, z) {tile = [x, z]; return true}}},
+    })
+    Controller.initializeController(scene)
+
+    const pointer = (x, y, buttons = 0) => {
+        scene.pointerX = x
+        scene.pointerY = y
+        scene.onPointerObservable.notifyObservers({
+            type: buttons ? PointerEventTypes.POINTERDOWN : PointerEventTypes.POINTERMOVE,
+            event: {pointerType: 'mouse', buttons, clientX: x + 100, clientY: y + 100},
+        })
+    }
+    pointer(10, 10)
+    for (let x = 11; x <= 30; x++) pointer(x, 10)
+    mock.timers.tick(49)
+    assert.deepEqual(picks, [[10, 10]])
+    mock.timers.tick(1)
+    assert.deepEqual(picks, [[10, 10], [30, 10]])
+
+    pointer(40, 10)
+    pointer(50, 20, 1)
+    assert.deepEqual(editedTiles, [[50, 20]])
+    pointer(60, 20)
+    canvas.dispatchEvent(new Event('pointerleave'))
+    mock.timers.tick(50)
+    assert.deepEqual(picks, [[10, 10], [30, 10], [50, 20]])
+})
+
 test('the first viewport calculation culls against initialized camera matrices', () => {
     const babylon = require('babylonjs')
     const engine = new babylon.NullEngine({renderWidth: 2560, renderHeight: 1313})

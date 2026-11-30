@@ -1,7 +1,6 @@
 import { Matrix, Mesh, Texture, Vector2 } from '@babylonjs/core'
 import type { Scene } from '@babylonjs/core'
 import type { MapBlock } from '@/data/worldDataManager'
-import { terrainNoiseShader } from '@/babylon/world/terrainNoiseShader'
 import { Builder } from '@/babylon/builder'
 import { Materials, TerrainEnum1 } from '@/babylon/materials'
 import { addTerrainPreviewRoof, COAL_DEPOSIT, configureTerrainEdgeLighting, configureMuddyDirtWetness, configureRockDeposits, configureTerrainPreviewBatch, TerrainPreviewBatch } from './terrainPreviewBatch'
@@ -58,12 +57,6 @@ export function terrainBlockAtlasUv(x: number, z: number, level: number) {
     return new Vector2(u, TERRAIN_ATLAS_TILES - v - 1)
 }
 
-export function dungeonRockUv(block: MapBlock, x: number, z: number, level: number) {
-    const uv = terrainBlockAtlasUv(x, z, level)
-    uv.x += (getRockDeposit(block) + 1) * TERRAIN_ATLAS_TILES
-    return uv
-}
-
 function createBlockAtlasMaterial(scene: Scene, name: string, atlas: TerrainAtlas) {
     const material = createAtlasMaterial(scene, name, atlas)
     material.Vertex_Before_PositionUpdated(`
@@ -81,14 +74,6 @@ function createBlockAtlasMaterial(scene: Scene, name: string, atlas: TerrainAtla
 export function createSnowBlockMaterial(scene: Scene, name: string) {
     return createBlockAtlasMaterial(scene, name, snowAtlas)
 }
-
-export function createDungeonRockMaterial(scene: Scene, name: string) {
-    const material = createBlockAtlasMaterial(scene, name, rockAtlas)
-    material.Fragment_Definitions(terrainNoiseShader)
-    configureRockDeposits(material, `floor(uvc.x / ${TERRAIN_ATLAS_TILES}.0) - 1.0`)
-    return material
-}
-
 
 export type TerrainAtlasTileFilter = (
     matrix: Matrix, uv: Vector2, x: number, z: number, roof: readonly TerrainPreviewTriangle[] | undefined, wetCorners: number,

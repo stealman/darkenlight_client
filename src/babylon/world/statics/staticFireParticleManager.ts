@@ -27,39 +27,41 @@ export interface StaticFireParticleSource {
     x: number
     y: number
     z: number
-    fireHalfWidth: number
-    fireHalfDepth: number
-    fireMaxY: number
+    fireHalfWidth?: number
+    fireHalfDepth?: number
+    fireMaxY?: number
     smokeHalfWidth: number
     smokeHalfDepth: number
     smokeMinY: number
     smokeMaxY: number
 }
 
-interface StaticFireParticleProfileConfig {
-    fireCapacity: number
-    fireEmitRate: number
-    fireMinSize: number
-    fireMaxSize: number
-    fireDirectionX: number
-    fireMinDirectionY: number
-    fireMaxDirectionY: number
-    fireMinPower: number
-    fireMaxPower: number
-    fireGravity: number
-    smokeCapacity: number
-    smokeEmitRate: number
-    smokeMinSize: number
-    smokeMaxSize: number
-    smokeDirectionX: number
-    smokeMinDirectionY: number
-    smokeMaxDirectionY: number
-    smokeMinPower: number
-    smokeMaxPower: number
-    smokeGravity: number
-    smokePeakAlpha: number
-    smokeLateAlpha: number
+interface StaticFireMotion {
+    capacity: number
+    emitRate: number
+    minSize: number
+    maxSize: number
+    directionX: number
+    minDirectionY: number
+    maxDirectionY: number
+    minPower: number
+    maxPower: number
+    gravity: number
 }
+
+interface StaticFireSmoke extends StaticFireMotion {
+    peakAlpha: number
+    lateAlpha: number
+}
+
+interface StaticFireParticleProfileConfig {
+    fire?: StaticFireMotion
+    smoke: StaticFireSmoke
+}
+type StaticFireSpriteProfile = 'lantern'
+
+const usesSprite = (profile: StaticFireParticleProfile): profile is StaticFireSpriteProfile =>
+    profile === 'lantern'
 
 interface StaticFireProfileSystems {
     sourceKey: string
@@ -93,132 +95,112 @@ const RETIRING_SYSTEM_GRACE_MS = 100
 const FIRE_RANDOM_TEXTURE_SIZE = 512
 const PROFILE_CONFIGS: Record<StaticFireParticleProfile, StaticFireParticleProfileConfig> = {
     fireplaceSmall: {
-        fireCapacity: 150,
-        fireEmitRate: 150,
-        fireMinSize: 0.15,
-        fireMaxSize: 0.2,
-        fireDirectionX: 0.12,
-        fireMinDirectionY: 0.9,
-        fireMaxDirectionY: 1.4,
-        fireMinPower: 0.5,
-        fireMaxPower: 0.75,
-        fireGravity: 0.6,
-        smokeCapacity: 80,
-        smokeEmitRate: 20,
-        smokeMinSize: 0.75,
-        smokeMaxSize: 1,
-        smokeDirectionX: 1,
-        smokeMinDirectionY: 0.45,
-        smokeMaxDirectionY: 0.7,
-        smokeMinPower: 0.15,
-        smokeMaxPower: 0.3,
-        smokeGravity: 0.22,
-        smokePeakAlpha: 0.05,
-        smokeLateAlpha: 0.015,
+        smoke: {
+            capacity: 80,
+            emitRate: 20,
+            minSize: 0.75,
+            maxSize: 1,
+            directionX: 1,
+            minDirectionY: 0.45,
+            maxDirectionY: 0.7,
+            minPower: 0.15,
+            maxPower: 0.3,
+            gravity: 0.22,
+            peakAlpha: 0.05,
+            lateAlpha: 0.015,
+        },
     },
     fireplaceLarge: {
-        fireCapacity: 300,
-        fireEmitRate: 300,
-        fireMinSize: 0.225,
-        fireMaxSize: 0.3,
-        fireDirectionX: 0.24,
-        fireMinDirectionY: 1.8,
-        fireMaxDirectionY: 2.8,
-        fireMinPower: 0.75,
-        fireMaxPower: 1.125,
-        fireGravity: 0.9,
-        smokeCapacity: 160,
-        smokeEmitRate: 40,
-        smokeMinSize: 1.125,
-        smokeMaxSize: 1.5,
-        smokeDirectionX: 2,
-        smokeMinDirectionY: 0.675,
-        smokeMaxDirectionY: 1.05,
-        smokeMinPower: 0.225,
-        smokeMaxPower: 0.45,
-        smokeGravity: 0.33,
-        smokePeakAlpha: 0.05,
-        smokeLateAlpha: 0.015,
+        smoke: {
+            capacity: 160,
+            emitRate: 40,
+            minSize: 1.125,
+            maxSize: 1.5,
+            directionX: 2,
+            minDirectionY: 0.675,
+            maxDirectionY: 1.05,
+            minPower: 0.225,
+            maxPower: 0.45,
+            gravity: 0.33,
+            peakAlpha: 0.05,
+            lateAlpha: 0.015,
+        },
     },
     wallTorch: {
-        fireCapacity: 75,
-        fireEmitRate: 75,
-        fireMinSize: 0.1,
-        fireMaxSize: 0.15,
-        fireDirectionX: 0.08,
-        fireMinDirectionY: 0.9,
-        fireMaxDirectionY: 1.4,
-        fireMinPower: 0.5,
-        fireMaxPower: 0.75,
-        fireGravity: 0.6,
-        smokeCapacity: 50,
-        smokeEmitRate: 12,
-        smokeMinSize: 0.35,
-        smokeMaxSize: 0.5,
-        smokeDirectionX: 0.8,
-        smokeMinDirectionY: 0.35,
-        smokeMaxDirectionY: 0.55,
-        smokeMinPower: 0.12,
-        smokeMaxPower: 0.22,
-        smokeGravity: 0.15,
-        smokePeakAlpha: 0.08,
-        smokeLateAlpha: 0.03,
+        smoke: {
+            capacity: 50,
+            emitRate: 12,
+            minSize: 0.35,
+            maxSize: 0.5,
+            directionX: 0.8,
+            minDirectionY: 0.35,
+            maxDirectionY: 0.55,
+            minPower: 0.12,
+            maxPower: 0.22,
+            gravity: 0.15,
+            peakAlpha: 0.08,
+            lateAlpha: 0.03,
+        },
     },
     lantern: {
-        fireCapacity: 40,
-        fireEmitRate: 40,
-        fireMinSize: 0.065,
-        fireMaxSize: 0.1,
-        fireDirectionX: 0.035,
-        fireMinDirectionY: 0.55,
-        fireMaxDirectionY: 0.85,
-        fireMinPower: 0.3,
-        fireMaxPower: 0.45,
-        fireGravity: 0.36,
-        smokeCapacity: 15,
-        smokeEmitRate: 3,
-        smokeMinSize: 0.12,
-        smokeMaxSize: 0.18,
-        smokeDirectionX: 0.25,
-        smokeMinDirectionY: 0.2,
-        smokeMaxDirectionY: 0.35,
-        smokeMinPower: 0.06,
-        smokeMaxPower: 0.1,
-        smokeGravity: 0.08,
-        smokePeakAlpha: 0.05,
-        smokeLateAlpha: 0.015,
+        fire: {
+            capacity: 40,
+            emitRate: 40,
+            minSize: 0.065,
+            maxSize: 0.1,
+            directionX: 0.035,
+            minDirectionY: 0.55,
+            maxDirectionY: 0.85,
+            minPower: 0.3,
+            maxPower: 0.45,
+            gravity: 0.36,
+        },
+        smoke: {
+            capacity: 15,
+            emitRate: 3,
+            minSize: 0.12,
+            maxSize: 0.18,
+            directionX: 0.25,
+            minDirectionY: 0.2,
+            maxDirectionY: 0.35,
+            minPower: 0.06,
+            maxPower: 0.1,
+            gravity: 0.08,
+            peakAlpha: 0.05,
+            lateAlpha: 0.015,
+        },
     },
     embers: {
-        fireCapacity: 18,
-        fireEmitRate: 8,
-        fireMinSize: 0.025,
-        fireMaxSize: 0.045,
-        fireDirectionX: 0.16,
-        fireMinDirectionY: 1,
-        fireMaxDirectionY: 1.8,
-        fireMinPower: 0.45,
-        fireMaxPower: 0.8,
-        fireGravity: -0.7,
-        smokeCapacity: 24,
-        smokeEmitRate: 5,
-        smokeMinSize: 0.14,
-        smokeMaxSize: 0.24,
-        smokeDirectionX: 0.3,
-        smokeMinDirectionY: 0.2,
-        smokeMaxDirectionY: 0.4,
-        smokeMinPower: 0.05,
-        smokeMaxPower: 0.11,
-        smokeGravity: 0.06,
-        smokePeakAlpha: 0.035,
-        smokeLateAlpha: 0.01,
+        fire: {
+            capacity: 18,
+            emitRate: 8,
+            minSize: 0.025,
+            maxSize: 0.045,
+            directionX: 0.16,
+            minDirectionY: 1,
+            maxDirectionY: 1.8,
+            minPower: 0.45,
+            maxPower: 0.8,
+            gravity: -0.7,
+        },
+        smoke: {
+            capacity: 24,
+            emitRate: 5,
+            minSize: 0.14,
+            maxSize: 0.24,
+            directionX: 0.3,
+            minDirectionY: 0.2,
+            maxDirectionY: 0.4,
+            minPower: 0.05,
+            maxPower: 0.11,
+            gravity: 0.06,
+            peakAlpha: 0.035,
+            lateAlpha: 0.01,
+        },
     },
 }
-const STATIC_FIRE_SPRITE_CONFIGS: Record<StaticFireParticleProfile, StaticFireSpriteProfileConfig> = {
-    fireplaceSmall: { count: 6, width: 0.7, height: 1.5, color: new Color4(1, 0.68, 0.18, 0.65) },
-    fireplaceLarge: { count: 10, width: 1.2, height: 2.5, color: new Color4(1, 0.68, 0.18, 0.65) },
-    wallTorch: { count: 3, width: 0.35, height: 0.72, color: new Color4(1, 0.68, 0.18, 0.6) },
+const STATIC_FIRE_SPRITE_CONFIGS: Record<StaticFireSpriteProfile, StaticFireSpriteProfileConfig> = {
     lantern: { count: 1, width: 0.18, height: 0.36, color: new Color4(1, 0.68, 0.18, 0.65) },
-    embers: { count: 0, width: 0, height: 0, color: new Color4(1, 0.35, 0.05, 0.8) },
 }
 const STATIC_FIRE_BALLISTIC_DEFINE = '#define STATIC_FIRE_BALLISTIC_EMITTER'
 let ballisticShaderInstalled: boolean | null = null
@@ -282,10 +264,10 @@ function sourcesEqual(a: StaticFireParticleSource, b: StaticFireParticleSource):
 }
 
 function setParticleStartPosition(source: StaticFireParticleSource, index: number, smoke: boolean, target: Vector3) {
-    const halfWidth = smoke ? source.smokeHalfWidth : source.fireHalfWidth
-    const halfDepth = smoke ? source.smokeHalfDepth : source.fireHalfDepth
+    const halfWidth = smoke ? source.smokeHalfWidth : source.fireHalfWidth ?? 0
+    const halfDepth = smoke ? source.smokeHalfDepth : source.fireHalfDepth ?? 0
     const minY = smoke ? source.smokeMinY : 0
-    const maxY = smoke ? source.smokeMaxY : source.fireMaxY
+    const maxY = smoke ? source.smokeMaxY : source.fireMaxY ?? 0
 
     target.set(
         source.x + ((deterministicRandom(index, 1) * 2 - 1) * halfWidth),
@@ -296,7 +278,7 @@ function setParticleStartPosition(source: StaticFireParticleSource, index: numbe
 
 function createEmitter(
     sources: StaticFireParticleSource[],
-    config: StaticFireParticleProfileConfig,
+    config: StaticFireMotion,
     smoke: boolean,
 ): CustomParticleEmitter {
     const emitter = new StaticFireBallisticEmitter()
@@ -304,12 +286,8 @@ function createEmitter(
         setParticleStartPosition(sources[index % sources.length], index, smoke, position)
     }
     emitter.particleDestinationGenerator = (index, _particle, destination) => {
-        const directionX = smoke ? config.smokeDirectionX : config.fireDirectionX
-        const minDirectionY = smoke ? config.smokeMinDirectionY : config.fireMinDirectionY
-        const maxDirectionY = smoke ? config.smokeMaxDirectionY : config.fireMaxDirectionY
-        const minPower = smoke ? config.smokeMinPower : config.fireMinPower
-        const maxPower = smoke ? config.smokeMaxPower : config.fireMaxPower
-        const power = minPower + (deterministicRandom(index, 7) * (maxPower - minPower))
+        const {directionX, minDirectionY, maxDirectionY, minPower, maxPower} = config
+        const power = minPower + deterministicRandom(index, 7) * (maxPower - minPower)
 
         destination.set(
             (deterministicRandom(index, 4) * 2 - 1) * directionX * power,
@@ -397,8 +375,8 @@ export const StaticFireParticleManager = {
             this.disposeFireSprites()
         }
 
-        const needsParticleFireTexture = !USE_ANIMATED_STATIC_FIRE_SPRITES
-            || Array.from(this.sources.values()).some(source => source.profile === 'embers')
+        const needsParticleFireTexture = Array.from(this.sources.values()).some(({profile}) =>
+            PROFILE_CONFIGS[profile].fire && (!USE_ANIMATED_STATIC_FIRE_SPRITES || !usesSprite(profile)))
         if (needsParticleFireTexture && this.sources.size > 0 && this.fireTexture == null) {
             this.fireTexture = new Texture('images/gfx/flare.png', this.scene)
         }
@@ -435,10 +413,10 @@ export const StaticFireParticleManager = {
             const config = PROFILE_CONFIGS[profile]
             this.systems.set(profile, {
                 sourceKey,
-                fire: USE_ANIMATED_STATIC_FIRE_SPRITES && profile !== 'embers'
-                    ? null
-                    : this.createSystem(profile, profileSources, config, false, this.fireTexture!),
-                smoke: this.createSystem(profile, profileSources, config, true, this.smokeTexture!),
+                fire: config.fire && (!USE_ANIMATED_STATIC_FIRE_SPRITES || !usesSprite(profile))
+                    ? this.createSystem(profile, profileSources, config.fire, this.fireTexture!)
+                    : null,
+                smoke: this.createSystem(profile, profileSources, config.smoke, this.smokeTexture!),
             })
         }
     },
@@ -456,6 +434,7 @@ export const StaticFireParticleManager = {
         }
 
         for (const [id, source] of this.sources) {
+            if (!usesSprite(source.profile)) continue
             const config = STATIC_FIRE_SPRITE_CONFIGS[source.profile]
             let fireSprite = this.fireSprites.get(id)
             if (fireSprite == null) {
@@ -494,9 +473,9 @@ export const StaticFireParticleManager = {
                 sprite.width = config.width * scale
                 sprite.height = config.height * scale
                 sprite.position.set(
-                    source.x + 0.2 + ((deterministicRandom(seed + index, 9) * 2 - 1) * source.fireHalfWidth * 1.2),
+                    source.x + 0.2 + ((deterministicRandom(seed + index, 9) * 2 - 1) * (source.fireHalfWidth ?? 0) * 1.2),
                     source.y - 0.2 + (sprite.height / 2),
-                    source.z + 0.15 + ((deterministicRandom(seed + index, 10) * 2 - 1) * source.fireHalfDepth * 1.2),
+                    source.z + 0.15 + ((deterministicRandom(seed + index, 10) * 2 - 1) * (source.fireHalfDepth ?? 0) * 1.2),
                 )
             }
         }
@@ -542,13 +521,13 @@ export const StaticFireParticleManager = {
     createSystem(
         profile: StaticFireParticleProfile,
         sources: StaticFireParticleSource[],
-        config: StaticFireParticleProfileConfig,
-        smoke: boolean,
+        config: StaticFireMotion | StaticFireSmoke,
         texture: Texture,
     ): GPUParticleSystem {
-        const smokeFactor = STATIC_FIRE_SMOKE_PARTICLE_FACTORS[Settings.detailLevel.level - 1]
-        const capacityPerSource = smoke ? Math.round(config.smokeCapacity * smokeFactor) : config.fireCapacity
-        const emitRatePerSource = smoke ? config.smokeEmitRate * smokeFactor : config.fireEmitRate
+        const smoke = 'peakAlpha' in config
+        const smokeFactor = smoke ? STATIC_FIRE_SMOKE_PARTICLE_FACTORS[Settings.detailLevel.level - 1] : 1
+        const capacityPerSource = Math.round(config.capacity * smokeFactor)
+        const emitRatePerSource = config.emitRate * smokeFactor
         const system = new GPUParticleSystem(
             `${SHARED_SYSTEM_NAME_PREFIX}${smoke ? 'Smoke' : 'Fire'}_${profile}`,
             // Babylon defaults to two random textures as wide as the GPU allows.
@@ -562,18 +541,18 @@ export const StaticFireParticleManager = {
         system.minLifeTime = smoke ? 3.5 : 0.5
         system.maxLifeTime = smoke ? 5 : 0.75
         system.emitRate = emitRatePerSource * sources.length
-        system.minSize = smoke ? config.smokeMinSize : config.fireMinSize
-        system.maxSize = smoke ? config.smokeMaxSize : config.fireMaxSize
+        system.minSize = config.minSize
+        system.maxSize = config.maxSize
         system.minAngularSpeed = smoke ? -0.3 : 0
         system.maxAngularSpeed = smoke ? 0.3 : 0
-        system.gravity.set(0, smoke ? config.smokeGravity : config.fireGravity, 0)
+        system.gravity.set(0, config.gravity, 0)
         system.updateSpeed = 0.01
         system.blendMode = smoke ? ParticleSystem.BLENDMODE_STANDARD : ParticleSystem.BLENDMODE_ONEONE
 
         if (smoke) {
             system.addColorGradient(0, new Color4(0.6, 0.6, 0.6, 0))
-            system.addColorGradient(0.3, new Color4(0.7, 0.7, 0.7, config.smokePeakAlpha))
-            system.addColorGradient(0.7, new Color4(0.65, 0.65, 0.65, config.smokeLateAlpha))
+            system.addColorGradient(0.3, new Color4(0.7, 0.7, 0.7, config.peakAlpha))
+            system.addColorGradient(0.7, new Color4(0.65, 0.65, 0.65, config.lateAlpha))
             system.addColorGradient(1, new Color4(0.5, 0.5, 0.5, 0))
         } else if (profile === 'embers') {
             system.addColorGradient(0, new Color4(1, 0.75, 0.2, 1))

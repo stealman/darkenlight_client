@@ -14,6 +14,8 @@ import { Builder } from '@/babylon/builder'
 import { Materials, TerrainEnum1 } from '@/babylon/materials'
 import { MapBlock, WorldDataManager } from '@/data/worldDataManager'
 import { StoneBatch } from '@/babylon/world/stoneBatch'
+import { StaticFireBatches } from '@/babylon/world/statics/staticFireBatches'
+import { StaticFireParticleManager } from '@/babylon/world/statics/staticFireParticleManager'
 import { taperedBlockBatches } from '@/babylon/world/taperedBlockBatch'
 import { masonryBatches } from '@/babylon/world/masonryBatch'
 import { StaticPrisms, staticShapeBatches } from '@/babylon/world/staticPrismBatch'
@@ -207,12 +209,15 @@ export async function installAssetPreview(
         equipmentEditor.refresh(null)
         staticContact?.clear()
         StoneBatch.clear()
+        StaticFireBatches.clear()
+        StaticFireBatches.flush()
         for (const batch of staticBatches) {
             batch.clear()
             batch.flush()
         }
         WorldRenderer.snowCoverMask.clear()
         StaticsManager.allStatics.forEach(obj => { obj.onHidden(); obj.prefab?.clearMatrices(); obj.dispose() })
+        StaticFireParticleManager.flush()
         StaticsManager.allStatics = []
         StaticsManager.staticsByTile.clear()
         StaticsManager.dirtyStaticTiles.clear()
@@ -359,6 +364,7 @@ export async function installAssetPreview(
                 if (specimen) biomes.labelPlots(specimen.labels)
                 else {
                     for (const prefab of staticBatchPrefabs) batches.add(prefab)
+                    batches.add(StaticFireBatches.torchBodies!)
                     const counts = countStaticPlotTriangles(biomes.slots, batches, foliage)
                     biomes.labelPlots(counts.map(count => (isStoneWall ? 'Sestava · ' : '') + count.toLocaleString('cs-CZ') + ' △'))
                 }

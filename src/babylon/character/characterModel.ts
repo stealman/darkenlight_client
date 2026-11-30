@@ -939,7 +939,7 @@ export class CharacterModel implements EquipBearer {
         const onSnow = map && block?.snowed && !block.shallowWater && !block.deepWater
             && !WorldRenderer.snowCoverMask.has(x * map.length + z)
             && !BuildingManager.getFloorHeightAtTile(x, z)
-            && !StaticsManager.getWalkableHeightAtTile(x, z)
+            && !StaticsManager.getWalkableHeightAtPoint(this.node.position.x, this.node.position.z)
         const y = (onSnow ? -0.025 : 0) - this.deathSink
         if (this.model.position.y !== y) this.model.position.y = y
     }

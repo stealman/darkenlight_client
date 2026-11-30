@@ -51,7 +51,6 @@ import { invoke } from '@tauri-apps/api/core'
 import { FoggyAreaManager } from '@/babylon/world/foggyAreaManager'
 import { ActiveMeshFreezer } from '@/babylon/scene/activeMeshFreezer'
 import { flushActorVisualPreparation, startActorVisualPreparation } from '@/babylon/scene/actorVisualPreparation'
-import { IndoorTerrainOcclusionManager } from '@/babylon/world/indoorTerrainOcclusionManager'
 import { modelAssetUrl, setSceneModelLod } from '@/babylon/modelAssetUrl'
 import { ActorContactShadows } from '@/babylon/world/actorContactShadows'
 
@@ -284,7 +283,6 @@ export const Renderer = {
             if (MyPlayer.myChar) WorldAreaManager.updateLocation(MyPlayer.worldId, MyPlayer.myChar.pos.x, MyPlayer.myChar.pos.z, actualTime)
             Materials.onFrame(actualTime)
             if (!WorldRenderer.checkRenderWorld()) WorldRenderer.flushMovementRendering()
-            if (IndoorTerrainOcclusionManager.onFrame(timeRate)) WorldRenderer.renderWorld()
             StaticsManager.onFrame(timeRate, actualTime)
             BuildingManager.onFrame(timeRate, this.camera)
             Lights.onFrame(timeRate)

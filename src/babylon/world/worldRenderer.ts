@@ -29,7 +29,6 @@ import { FoggyAreaManager } from '@/babylon/world/foggyAreaManager'
 import { GMFoggyAreas } from '@/gm/GmFoggyAreas'
 import { EquipmentDecorationsManager } from '@/babylon/world/equipmentDecorationsManager'
 import { Settings } from '@/settings/settings'
-import { IndoorTerrainOcclusionManager } from '@/babylon/world/indoorTerrainOcclusionManager'
 import { TerrainDebrisManager } from '@/babylon/world/terrainDebrisManager'
 import { StoneBatch } from '@/babylon/world/stoneBatch'
 import { taperedBlockBatches } from '@/babylon/world/taperedBlockBatch'
@@ -127,9 +126,6 @@ export const WorldRenderer = {
         BuildingManager.initialize(scene, this.worldParentNode)
         FoggyAreaManager.initialize(scene)
 
-        // Flat terrain cannot create a useful nearby personal-light
-        // silhouette, but would otherwise be redrawn into its map every frame.
-        Lights.addShadowCaster(TerrainManager.terrainPlane!, false)
         Lights.addShadowCaster(this.block1.mesh, true, true)
         Lights.addShadowCaster(StoneBatch.prefab!.mesh, true, true, false, true, undefined, false, false)
         for (const {batch, castsSunShadow} of [...taperedBlockBatches, ...masonryBatches, ...staticShapeBatches]) {
@@ -280,7 +276,6 @@ export const WorldRenderer = {
         // Static light slots are excluded from ordinary scene meshes and are
         // attached explicitly. Keep this registration separate from shader
         // warm-up so fireplaces and torches continue to illuminate terrain.
-        Lights.registerSharedLightMesh(TerrainManager.terrainPlane!)
         Lights.registerSharedLightMesh(this.block1!.mesh)
         Lights.registerSharedLightMesh(this.translucentPlane!.mesh)
         Lights.registerSharedLightMesh(StoneBatch.prefab!.mesh)
@@ -501,7 +496,6 @@ export const WorldRenderer = {
                 }),
                 TreeManager.warmUpShaders(),
                 BuildingManager.warmUpFadeShader(),
-                IndoorTerrainOcclusionManager.warmUpFadeShader(),
             ])
             await warmUpWorldInstanceMaterials(meshes, (completed, total) => onProgress?.(terrainTotal + completed, terrainTotal + total))
         } catch (error) {

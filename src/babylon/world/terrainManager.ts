@@ -1,17 +1,15 @@
 import { WorldDataManager } from '@/data/worldDataManager'
 import type { MapBlock } from '@/data/worldDataManager'
-import { Color4, Matrix, Mesh, ParticleSystem, Scene, TransformNode, Vector2 } from '@babylonjs/core'
-import { updateWorldInstanceBuffers } from '@/babylon/world/worldInstanceBuffers'
-import { Builder } from '@/babylon/builder'
+import { Color4, Matrix, ParticleSystem, Scene } from '@babylonjs/core'
 import { MaterialEnum1 } from '@/babylon/materials'
 import { WorldRenderer } from '@/babylon/world/worldRenderer'
 import { Settings } from '@/settings/settings'
 import { ViewportManager } from '@/utils/viewport'
 import { MyPlayer } from '@/data/myPlayer'
-import { IndoorTerrainOcclusionManager } from '@/babylon/world/indoorTerrainOcclusionManager'
 import { Lights } from '@/babylon/scene/lights'
 import { SNOW_BLOCK_HEIGHT } from '@/babylon/world/beveledTerrainBlock'
 import type { createOutdoorTerrain, createIndoorWaterFloor } from './outdoorTerrain'
+import { CaveTerrain } from './caveTerrain'
 import { BuildingManager } from './buildings/buildingManager'
 import { contactShadowView, TerrainContactShadow } from './terrainContactShadow'
 import { StaticsManager } from './statics/staticsManager'
@@ -30,13 +28,11 @@ export function getTerrainHeightOffset(block: MapBlock, hideSnow: boolean): numb
 }
 
 export const TerrainManager = {
-    terrainPlane: null as Mesh | null,
-    dungeonBlock: null as Mesh | null,
+    caveTerrain: null as CaveTerrain | null,
     terrainWater: null as TerrainWaterSurface | null,
     seaWater: null as SeaWaterSurface | null,
     seaWaterLevel: null as number | null,
 
-    hoverBlockMarker: null as Mesh | null,
     outdoorTerrain: null as ReturnType<typeof createOutdoorTerrain> | null,
     renderers: null as typeof import('./outdoorTerrain') | null,
     waterFloor: null as ReturnType<typeof createIndoorWaterFloor> | null,
@@ -47,23 +43,13 @@ export const TerrainManager = {
         const parent = WorldRenderer.worldParentNode!
         this.outdoorTerrain = null
         this.waterFloor = null
-        this.dungeonBlock = null
+        this.caveTerrain = null
         this.pendingContactShadow = undefined
         const terrainSteps = StepMarksRenderer.field
         const contactShadow = new TerrainContactShadow(scene, terrainSteps ?? undefined)
         this.contactShadow = contactShadow
-        IndoorTerrainOcclusionManager.initialize(scene, parent, this.renderers.createDungeonRockMaterial)
-        this.hoverBlockMarker = Builder.createHorizontalPlane(scene, null, 1, 0)
-
-        this.terrainPlane = Builder.createHorizontalPlane(scene, parent, 1, 0)
-        this.terrainPlane.setEnabled(false)
-
         this.terrainWater = new TerrainWaterSurface(scene, parent)
-        if (Settings.isShadowsEnabled()) {
-            this.terrainPlane.receiveShadows = true
-            this.terrainWater.mesh.receiveShadows = true
-        }
-
+        this.terrainWater.mesh.receiveShadows = Settings.isShadowsEnabled()
         this.seaWater = new SeaWaterSurface(scene, parent)
     },
 
@@ -79,20 +65,6 @@ export const TerrainManager = {
     refreshGrassOverrides(tile: number) {
         const world = WorldDataManager.worldDataMap.get(MyPlayer.worldId)
         if (world && this.usesOutdoorTerrain()) this.outdoorTerrain?.refreshGrassOverrides(world, tile)
-    },
-
-    initializeDungeonBlock() {
-        const plane = this.terrainPlane!
-        const scene = plane.getScene()
-        const mesh = Builder.createBlockWithFaces(scene, plane.parent as TransformNode)
-        mesh.name = 'dungeonRockBlocks'
-        mesh.material = this.renderers!.createDungeonRockMaterial(scene, 'dungeonRock')
-        this.terrainPlane!.material = mesh.material
-        mesh.thinInstanceEnablePicking = true
-        mesh.receiveShadows = plane.receiveShadows
-        Lights.registerSharedLightMesh(mesh)
-        Lights.addShadowCaster(mesh, true)
-        return mesh
     },
 
     pendingContactShadow: undefined as (() => void) | undefined,
@@ -120,7 +92,7 @@ export const TerrainManager = {
             this.outdoorTerrain?.setEnabled(false)
         }
         StaticsManager.resolveStackedStaticPositions(outdoor ? this.outdoorTerrain : null)
-        this.renderTerrainArea(map, world.planeBlockMap, snowCoverMask, center, outdoor, world.renderRevision)
+        this.renderTerrainArea(map, center, outdoor, world.renderRevision)
         if (this.seaWaterLevel !== null) {
             this.seaWater?.render(map, this.seaWaterLevel, world.renderRevision, {
                 minX: center.x + ViewportManager.minX, minZ: center.z + ViewportManager.minZ,
@@ -141,23 +113,13 @@ export const TerrainManager = {
 
     renderTerrainArea(
         blockMap: MapBlock[][],
-        planeBlockMap: (MapBlock | false)[][],
-        snowCoverMask: Set<number>,
         viewportCenter?: {x: number, y: number, z: number},
         outdoor = false,
         terrainRevision?: number,
     ) {
-        const planeMatrices: Matrix[] = []
-        const planeUvData: Vector2[] = []
         const waterTiles: {x: number, z: number, height: number}[] = []
         const waterFloors = outdoor ? undefined : new Map<number, number>()
-        const rockUv = this.renderers!.dungeonRockUv
-        const dungeon = outdoor ? null : (this.dungeonBlock ??= this.initializeDungeonBlock())
-        const blockMatrices: Matrix[] = []
-        const blockUvs: Vector2[] = []
-
-        IndoorTerrainOcclusionManager.beginTerrainRender(blockMap, Lights.indoor)
-
+        const caveTiles: [number, number][] = []
         const maxIndex = blockMap.length - 1
         const minX = viewportCenter ? Math.max(0, viewportCenter.x + ViewportManager.minX) : 0
         const minZ = viewportCenter ? Math.max(0, viewportCenter.z + ViewportManager.minZ) : 0
@@ -168,10 +130,10 @@ export const TerrainManager = {
             for (let z = minZ; z <= maxZ; z++) {
                 const block = blockMap[x][z]
                 // The outdoor batches already evaluated visibility for solid surfaces.
-                if (outdoor && block.type !== WATER_BLOCK_TYPE) continue
+                if (block.type <= 0 || (outdoor && block.type !== WATER_BLOCK_TYPE)) continue
 
                 // Check if block is in visible matrix
-                if (viewportCenter && !ViewportManager.isPointInVisibleMatrix(x, z, 2, block.totalHeight, 0, viewportCenter)) {
+                if (viewportCenter && !ViewportManager.isPointInVisibleMatrix(x, z, 2, block.totalHeight + (outdoor ? 0 : 1.15), 0, viewportCenter)) {
                     continue
                 }
 
@@ -189,48 +151,20 @@ export const TerrainManager = {
                     continue
                 }
 
-                if (block.type <= 0) continue
-                const hideSnow = block.snowed && snowCoverMask.has(x * blockMap.length + z)
-                const heightOffset = block.stonePath || block.beigeStonePath ? 0 : getTerrainHeightOffset(block, hideSnow)
-                const uv = rockUv(block, x, z, block.height)
-                if (planeBlockMap[x][z]) {
-                    planeMatrices.push(Matrix.Translation(x, block.height + heightOffset, z))
-                    planeUvData.push(uv)
-                    continue
-                }
-
-                const matrix = Matrix.Scaling(1, 1 + heightOffset, 1)
-                matrix.setTranslationFromFloats(x, block.height + heightOffset * 0.5, z)
-                IndoorTerrainOcclusionManager.routeTerrainBlock(x, z, block.height, matrix, uv, blockMatrices, blockUvs)
-
-                let minHeight = block.height
-                for (let dx = -1; dx <= 1; dx++) {
-                    for (let dz = -1; dz <= 1; dz++) {
-                        const neighbor = blockMap[x + dx]?.[z + dz]
-                        if (neighbor && neighbor.type > 0) minHeight = Math.min(minHeight, neighbor.height)
-                    }
-                }
-                for (let level = minHeight + 1; level < block.height; level++) {
-                    IndoorTerrainOcclusionManager.routeTerrainBlock(x, z, level, Matrix.Translation(x, level, z),
-                        rockUv(block, x, z, level), blockMatrices, blockUvs)
-                }
+                caveTiles.push([x, z])
             }
         }
 
-        IndoorTerrainOcclusionManager.finishTerrainRender()
-
-        // Apply buffers for instances
-        if (dungeon) updateWorldInstanceBuffers(dungeon, blockMatrices, blockUvs)
-        this.dungeonBlock?.setEnabled(!!dungeon && blockMatrices.length > 0)
-        updateWorldInstanceBuffers(this.terrainPlane!, planeMatrices, planeUvData)
+        if (outdoor) this.caveTerrain?.hide()
+        else {
+            this.caveTerrain ??= new CaveTerrain(WorldRenderer.worldParentNode!)
+            this.caveTerrain.render(blockMap, caveTiles)
+        }
         this.terrainWater!.render(waterTiles, blockMap, terrainRevision)
         if (waterFloors?.size) {
-            this.waterFloor ??= this.renderers!.createIndoorWaterFloor(this.terrainPlane!)
+            this.waterFloor ??= this.renderers!.createIndoorWaterFloor(this.caveTerrain!.rock)
             this.waterFloor.render(blockMap, waterFloors)
         } else this.waterFloor?.mesh.setEnabled(false)
-
-        // Set enabled based on if there are instances to show
-        this.terrainPlane!.setEnabled(planeMatrices.length > 0)
     },
 
     setParticleSplashColorByTerrainType(ps: ParticleSystem, block: MapBlock) {

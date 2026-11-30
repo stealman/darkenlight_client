@@ -4,6 +4,8 @@ import { Lights } from '@/babylon/scene/lights'
 import { WorldDataManager } from '@/data/worldDataManager'
 import { WorldRenderer } from '@/babylon/world/worldRenderer'
 import { isSnowRoof } from '@/babylon/world/terrainRoofShape'
+import { TerrainManager } from '@/babylon/world/terrainManager'
+import { StoneBatch, STONE_SHAPE_COUNT } from '@/babylon/world/stoneBatch'
 import { BaseStaticObject } from '@/babylon/world/statics/objects/baseStaticObject'
 import { createOrientedStaticVariation, createStaticVariation } from '@/babylon/world/statics/staticVariation'
 import { TaperedBlockBatch } from '@/babylon/world/taperedBlockBatch'
@@ -336,10 +338,6 @@ export class Wall3 extends BaseStaticObject {
     }
 }
 
-const STONE_ENTRANCE_SNOW_CONTACT = {snowReach: 1.65, includeMaskedSnow: true}
-const STONE_ENTRANCE_ROOF_HEIGHT = 3
-const STONE_ENTRANCE_SNOW_LIP = 0.28
-
 export type StoneEntranceFacing = '-X' | '+X' | '-Z' | '+Z'
 
 export interface StoneEntranceMetadata extends StaticLightMetadata {
@@ -360,9 +358,10 @@ export class StoneEntrance extends BaseStaticObject {
     private readonly lightIntensity: number
     private readonly lightRange: number
     private deleteBounceOffset = 0
+    private rockStart = 0
 
-    constructor(type: number, position: Vector3, material: Vector2, metadata?: StoneEntranceMetadata) {
-        super(type, position, 0, material, StaticSurfacePlanes.getPrefab(true))
+    constructor(type: number, position: Vector3, metadata?: StoneEntranceMetadata) {
+        super(type, position, 0, MaterialEnum1.TERRAIN_ROCK.uv, StaticSurfacePlanes.getPrefab(true))
         this.facing = metadata?.facing === '-X' || metadata?.facing === '+X' || metadata?.facing === '-Z' || metadata?.facing === '+Z'
             ? metadata.facing
             : '+Z'
@@ -383,10 +382,11 @@ export class StoneEntrance extends BaseStaticObject {
         this.renderArch()
         const facingX = this.facing === '+X' ? 1 : this.facing === '-X' ? -1 : 0
         const facingZ = this.facing === '+Z' ? 1 : this.facing === '-Z' ? -1 : 0
+        const portalDepth = Lights.indoor ? 0.91 : 0.65
         this.prefab!.matrices.push(Matrix.Scaling(2, 2, 1)
             .multiply(Matrix.RotationY(facingX === 0 ? 0 : Math.PI / 2))
-            .multiply(Matrix.Translation(this.renderPosition.x + facingX * 0.91,
-                this.renderPosition.y + 1, this.renderPosition.z + facingZ * 0.91)))
+            .multiply(Matrix.Translation(this.renderPosition.x + facingX * portalDepth,
+                this.renderPosition.y + 1, this.renderPosition.z + facingZ * portalDepth)))
         this.prefab!.uvData.push(StaticSurfaceAtlas.portal)
         this.registerLight()
     }
@@ -455,52 +455,58 @@ export class StoneEntrance extends BaseStaticObject {
 
     private renderArch() {
         const map = WorldDataManager.getBlockMap()
-        const terrainBlock = map[Math.floor(this.position.x)]?.[Math.floor(this.position.z)]
-        if (!terrainBlock || terrainBlock.type <= 0) {
-            return
-        }
-
-        const runsAlongX = this.getSizeX() > this.getSizeZ()
+        this.rockStart = StoneBatch.prefab!.matrices.length
+        if (!map[Math.floor(this.position.x)]?.[Math.floor(this.position.z)]?.type) return
+        const turn = this.facing === '+Z' ? 0 : this.facing === '-Z' ? Math.PI
+            : this.facing === '+X' ? Math.PI / 2 : -Math.PI / 2
+        const orientation = Matrix.RotationY(turn)
+        const cos = Math.cos(turn), sin = Math.sin(turn)
+        const variation = createStaticVariation(MyPlayer.worldId, this.position, this.type)
+        const {x: cx, y, z: cz} = this.renderPosition
         const snowy = !Lights.indoor && this.hasSnowInFootprint(map)
-        const batch = WorldRenderer.block1!
-        const contact = WorldRenderer.staticTerrainContact
-        const useRoofShader = snowy && contact
-        const roofY = this.position.y + STONE_ENTRANCE_ROOF_HEIGHT
-        const addBlock = (widthOffset: number, depthOffset: number, height: number) => {
-            const x = this.position.x + (runsAlongX ? widthOffset : depthOffset)
-            const z = this.position.z + (runsAlongX ? depthOffset : widthOffset)
-            const matrix = useRoofShader && height === STONE_ENTRANCE_ROOF_HEIGHT
-                ? Matrix.Scaling(1, 1 - STONE_ENTRANCE_SNOW_LIP, 1)
-                    .multiply(Matrix.Translation(x, roofY - STONE_ENTRANCE_SNOW_LIP / 2, z))
-                : Matrix.Translation(x, this.position.y + height, z)
-            // The pillars mask the terrain's snow under their footprint, while their exposed faces still meet snow.
-            WorldRenderer.addWeatheredBlock(matrix, MaterialEnum1.TERRAIN_ROCK.uv, this.position, 0.75,
-                STONE_ENTRANCE_SNOW_CONTACT)
+        let part = 0
+        const stone = (side: number, depth: number, bottom: number, width: number, height: number,
+            thickness: number, pitch: number, cap = false) => {
+            const x = cx + side * cos + depth * sin
+            const z = cz - side * sin + depth * cos
+            const tile = map[Math.round(x)]?.[Math.round(z)]
+            const terrain = tile?.type && !Lights.indoor
+                ? TerrainManager.outdoorTerrain?.sampleSurface(x, z) ?? tile.totalHeight : undefined
+            const ground = terrain == null ? y : Math.min(y + 0.55, terrain)
+            const shape = (part + 2) % STONE_SHAPE_COUNT
+            const yaw = variation.signed(part++, 1) * 0.43
+            const matrix = Matrix.Scaling(width, height, thickness)
+                .multiply(Matrix.RotationY(yaw)).multiply(Matrix.RotationZ(pitch)).multiply(orientation)
+                .setTranslationFromFloats(x, (bottom === 0 ? ground : y) + bottom, z)
+            StoneBatch.add(matrix, shape, this.material,
+                snowy && bottom === 0 ? terrain : undefined, false, snowy && cap)
         }
 
-        for (let depth = 0; depth < 2; depth++) {
-            for (const width of [0, 3]) {
-                for (let height = 1; height <= STONE_ENTRANCE_ROOF_HEIGHT; height++) {
-                    addBlock(width, depth, height)
+        for (const depth of [-0.46, 0.54]) {
+            for (const side of [-1, 1]) {
+                stone(side * 1.44, depth, 0, 1.17, 1.72, 1.30, side * -0.13)
+                stone(side * 1.5, depth + 0.1, 0.97, 1.15, 1.58, 1.08, side * 0.12, true)
+                stone(side * 0.94, depth, 1.97, 1.48, 0.85, 1.25, side * -0.13, true)
+            }
+        }
+        stone(-0.11, -0.33, 2.14, 1.95, 0.88, 1.25, -0.06, true)
+        stone(0.21, 0.76, 2.18, 1.90, 1.03, 1.49, 0.11, true)
+        // The rear shoulders merge with the nearby slope. The passage stays clear between them.
+        if (!Lights.indoor) {
+            for (const side of [-1, 1]) {
+                const x = cx + side * 1.62 * cos + 1.22 * sin
+                const z = cz - side * 1.62 * sin + 1.22 * cos
+                const terrain = map[Math.round(x)]?.[Math.round(z)]
+                if (terrain?.type && terrain.height > y + 0.35) {
+                    stone(side * 1.62, 1.22, 0.67, 1.42, Math.min(2.9, terrain.height - y + 0.4),
+                        1.62, side * 0.14, true)
                 }
             }
-            addBlock(1, depth, STONE_ENTRANCE_ROOF_HEIGHT)
-            addBlock(2, depth, STONE_ENTRANCE_ROOF_HEIGHT)
         }
-        if (useRoofShader) {
-            // One continuous strip replaces the top ends of the stone cubes and their internal shadow seams.
-            useRoofShader.addRoofSnow(batch.matrices.length, roofY)
-            batch.matrices.push(Matrix.Scaling(this.getSizeX(), STONE_ENTRANCE_SNOW_LIP, this.getSizeZ())
-                .multiply(Matrix.Translation(this.renderPosition.x, roofY + 0.5 - STONE_ENTRANCE_SNOW_LIP / 2,
-                    this.renderPosition.z)))
-            batch.uvData.push(MaterialEnum1.TERRAIN_ROCK.uv)
-        } else if (snowy) {
-            // LOW uses a single thin atlas surface on the roof.
-            const thickness = 0.025
-            batch.matrices.push(Matrix.Scaling(this.getSizeX(), thickness, this.getSizeZ())
-                .multiply(Matrix.Translation(this.renderPosition.x, roofY + 0.5 + thickness / 2, this.renderPosition.z)))
-            batch.uvData.push(MaterialEnum1.SNOW.uv)
-        }
+    }
+
+    protected captureAdditionalRenderMatrices() {
+        this.captureMatrixHeights(StoneBatch.prefab, this.rockStart)
     }
 
     private hasSnowInFootprint(map: ReturnType<typeof WorldDataManager.getBlockMap>) {

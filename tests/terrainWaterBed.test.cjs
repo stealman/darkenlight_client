@@ -54,16 +54,21 @@ test('the slope meets the neighboring floor along a mixed-depth shoreline', asyn
 test('characters follow the shallow ramp while collision heights and bridge support stay intact', async () => {
     const bed = await loadWaterBed()
     const roofs = loadModule('babylon/world/terrainRoofShape.ts')
+    const walkableBlock = loadModule('../../../server/darkenlight_server/src/world/statics/walkableBlock.ts')
     const land = {type: 1, height: 6, walkHeight: 6, totalHeight: 6}
     const shallow = {type: 50, height: 6, walkHeight: 5.5, totalHeight: 5.9, shallowWater: true}
     const map = [[land], [shallow], [shallow], [shallow]]
     let bridge = 0
     const {Utils} = loadModule('utils/utils.ts', {
         '@/data/worldDataManager': {WorldDataManager: {getBlockMap: () => map}},
-        '@/babylon/world/statics/staticsManager': {StaticsManager: {getWalkableHeightAtTile: x => x === 1 ? bridge : 0}},
+        '@/babylon/world/statics/staticsManager': {StaticsManager: {
+            getWalkableHeightAtTile: (x, z, dx, dz, reach) =>
+                x === 1 && walkableBlock.walkableBlockMarginDepth(1, 1, dx, dz, reach) > 0 ? bridge : 0,
+        }},
         '@/babylon/world/buildings/buildingManager': {BuildingManager: {getFloorHeightAtTile: () => 0}},
         '@/babylon/world/terrainRoofShape': roofs,
         '@/babylon/world/terrainWaterBed': bed,
+        '@game/world/statics/walkableBlock': walkableBlock,
     })
     assert.equal(Utils.calculateCharacterYPos(0.5, 0, 0.8), 6)
     assert.ok(Utils.calculateCharacterYPos(1, 0, 0.8) > 5.8)
