@@ -234,7 +234,11 @@ export const Renderer = {
         await new Promise<void>(resolve => {
             // Babylon queues the first frame itself and uses the custom requester after it.
             engine.onBeginFrameObservable.addOnce(() => limitGameFrameRate(engine))
-            engine.onEndFrameObservable.addOnce(() => resolve())
+            const firstTerrainFrame = engine.onEndFrameObservable.add(() => {
+                if (!WorldRenderer.isTerrainReadyAtPlayer()) return
+                engine.onEndFrameObservable.remove(firstTerrainFrame)
+                resolve()
+            })
             engine.runRenderLoop(() => this.onFrame(this.scene))
         })
     },

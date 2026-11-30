@@ -89,7 +89,7 @@ export const TerrainManager = {
         } else {
             this.outdoorTerrain?.setEnabled(false)
             this.cavernTerrain ??= new CavernWorldRenderer(WorldRenderer.worldParentNode!)
-            this.cavernTerrain.render(MyPlayer.worldId, map, world.renderRevision, center, blockTerrain)
+            this.cavernTerrain.render(MyPlayer.worldId, map, world.renderRevision, center, blockTerrain, !!world.originalBlocks)
         }
         StaticsManager.resolveStackedStaticPositions(outdoor ? this.outdoorTerrain : this.cavernTerrain)
         if (outdoor) this.renderWaterArea(map, center, world.renderRevision)

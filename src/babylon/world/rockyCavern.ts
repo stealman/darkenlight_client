@@ -22,6 +22,7 @@ export function createCavernRockMaterial(scene: Scene) {
     material.AddUniform('rockyColorAtlas', 'sampler2D', color)
     material.AddUniform('rockyNormalAtlas', 'sampler2D', normal)
     material.AddUniform('rockyDetail', 'float', 2)
+    material.AddUniform('cavernDecorationFade', 'float', 1)
     material.AddAttribute('cavernSurface')
     material.Vertex_Definitions('attribute vec4 cavernSurface; varying vec4 vCavernSurface;')
     material.Vertex_MainBegin('vCavernSurface = cavernSurface;')
@@ -119,6 +120,7 @@ export function createCavernRockMaterial(scene: Scene) {
     `)
     material.Fragment_Custom_MetallicRoughness('metallicRoughness.g = mix(metallicRoughness.g, 0.36, cavernWet);')
     material.Fragment_Before_FragColor(`
+        if (cavernDecorationFade < 1.0 && terrainHash(floor(gl_FragCoord.xy)) >= cavernDecorationFade) discard;
         finalColor.rgb = mix(finalColor.rgb, vec3(0.014, 0.013, 0.014),
             smoothstep(0.02, 0.97, vCavernSurface.x));
     `)
@@ -143,6 +145,7 @@ export function createCavernMistMaterial(scene: Scene) {
         fragmentSource: `
             precision highp float;
             uniform float time;
+            uniform float cavernDecorationFade;
             varying vec2 vUV, vFloor;
             ${terrainNoiseShader}
             void main() {
@@ -151,12 +154,13 @@ export function createCavernMistMaterial(scene: Scene) {
                 float bands = terrainProceduralNoise(flow * 0.64 + 15.0);
                 float wisps = terrainProceduralNoise(flow + bands * 0.82 - time * 0.017);
                 float alpha = edge * smoothstep(0.18, 0.87, wisps * 0.75 + bands * 0.25);
-                gl_FragColor = vec4(0.22, 0.33, 0.40, alpha * 0.36);
+                gl_FragColor = vec4(0.22, 0.33, 0.40, alpha * 0.36 * cavernDecorationFade);
             }
         `,
-    }, {attributes: ['position', 'uv'], uniforms: ['worldViewProjection', 'time'], needAlphaBlending: true})
+    }, {attributes: ['position', 'uv'], uniforms: ['worldViewProjection', 'time', 'cavernDecorationFade'], needAlphaBlending: true})
     material.backFaceCulling = false
     material.disableDepthWrite = true
+    material.setFloat('cavernDecorationFade', 1)
     material.onBindObservable.add(() => material.getEffect()?.setFloat('time', performance.now() * 0.001))
     return material
 }

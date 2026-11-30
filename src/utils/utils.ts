@@ -195,9 +195,11 @@ export const Utils = {
                 }
             }
             const cave = TerrainManager.cavernTerrain
-            if (cave?.isCurrent(MyPlayer.worldId) && cave.hasSurfaceDataAt(targetPos.x, targetPos.z)
-                && cave.sampleWalkSurface(charPos.x, charPos.z) !== undefined
-                && cave.sampleWalkSurface(targetPos.x, targetPos.z) === undefined) return {x: targetPos.x, z: targetPos.z}
+            if (cave?.isCurrent(MyPlayer.worldId) && cave.hasSurfaceDataAt(charPos.x, charPos.z)) {
+                if (cave.isAwaitingRegionAt(targetPos.x, targetPos.z)) return {x: targetPos.x, z: targetPos.z}
+                if (cave.hasSurfaceDataAt(targetPos.x, targetPos.z) && cave.sampleWalkSurface(charPos.x, charPos.z) !== undefined
+                    && cave.sampleWalkSurface(targetPos.x, targetPos.z) === undefined) return {x: targetPos.x, z: targetPos.z}
+            }
         }
         if (coveredTargetBlocks.some(({x, z}) => map[x]?.[z]?.deepWater
             && StaticsManager.getWalkableHeightAtTile(x, z, x - targetPos.x, z - targetPos.z, 1 - charSize / 2) === 0)) {

@@ -5,17 +5,19 @@ import type {MapBlock} from '@/data/worldDataManager'
 import {Lights} from '@/babylon/scene/lights'
 import {Settings} from '@/settings/settings'
 import {ViewportManager} from '@/utils/viewport'
-import {CAVERN_CHUNK_SIZE, cavernChunkKey, cavernChunkOrigin, sampleCavernGrid} from './cavernChunks'
-import type {CavernChunk, CavernWorkerRequest, CavernWorkerResult} from './cavernChunks'
+import {CAVERN_CHUNK_SIZE, cavernChunkKey, cavernChunkOrigin, getCavernLayout, sampleCavernGrid} from './cavernChunks'
+import type {CavernChunk, CavernDecorations, CavernRockMesh, CavernWorkerRequest, CavernWorkerResult} from './cavernChunks'
+import {CavernRegionStream} from './cavernRegionStream'
 import {createCavernMistMaterial, createCavernRockMaterial} from './rockyCavern'
-import type {CavernBounds, CavernDetail, CavernTile} from './rockyCavernSurface'
+import type {CavernBounds, CavernDetail} from './rockyCavernSurface'
 
-const ALIGNMENT = 32
 const MESH_CACHE_SIZE = 64
 const EDGE_RESERVE = 3
+const DECORATION_INTERVAL_MS = 80
+const DECORATION_FADE_MS = 380
 const blockColors = {wall: [0.19, 0.22, 0.26, 1], depths: [0.22, 0.14, 0.39, 1], floor: [0.55, 0.49, 0.41, 1]}
 
-type ChunkMeshes = {rock: Mesh; mist?: Mesh; shadow?: Mesh}
+type ChunkMeshes = {rock: Mesh; rubble?: Mesh; mist?: Mesh; shadow?: Mesh; decorated?: boolean}
 type ChunkEntry = {data: CavernChunk; meshes?: ChunkMeshes; active: boolean; lastUsed: number}
 type ChunkPosition = {x: number; z: number}
 
@@ -33,6 +35,13 @@ export class CavernWorldRenderer {
     private readonly wanted = new Set<string>()
     private uploadQueue: ChunkEntry[] = []
     private worker?: Worker
+    private decorationWorker?: Worker
+    private decorationInFlight?: ChunkEntry
+    private decorationReady?: {entry: ChunkEntry; data: CavernDecorations}
+    private decorationAfter = 0
+    private decorationFailed = false
+    private readonly decorationStarted = new WeakMap<AbstractMesh, number>()
+    private stream?: CavernRegionStream
     private complete = false
     private worldId = -1
     private source?: MapBlock[][]
@@ -42,6 +51,8 @@ export class CavernWorldRenderer {
     private priority = ''
     private blockMode = false
     private center: ChunkPosition = {x: 0, z: 0}
+    private worldCenter: ChunkPosition = {x: 0, z: 0}
+    private readonly decorationAhead: ChunkPosition = {x: 0, z: 0}
     private usage = 0
     surfaceRevision = 0
 
@@ -51,9 +62,12 @@ export class CavernWorldRenderer {
         this.origin.parent = parent
         this.rockMaterial = createCavernRockMaterial(scene)
         this.rockMaterial.onBindObservable.add(mesh => {
-            mesh.subMeshes[0]?.effect?.setFloat('rockyDetail', this.detail === 'HIGH' ? 2 : this.detail === 'MEDIUM' ? 1 : 0)
+            const effect = mesh.subMeshes[0]?.effect
+            effect?.setFloat('rockyDetail', this.detail === 'HIGH' ? 2 : this.detail === 'MEDIUM' ? 1 : 0)
+            effect?.setFloat('cavernDecorationFade', this.decorationFade(mesh))
         })
         this.mistMaterial = createCavernMistMaterial(scene)
+        this.mistMaterial.onBindObservable.add(mesh => this.mistMaterial.getEffect()?.setFloat('cavernDecorationFade', this.decorationFade(mesh)))
         this.shadowMaterial = new StandardMaterial('cavernShadowMaterial', scene)
         this.shadowMaterial.disableLighting = true
 
@@ -71,7 +85,7 @@ export class CavernWorldRenderer {
         material.emissiveColor = Color3.White()
         this.blockPrefab.material = material
         this.blockPrefab.setEnabled(false)
-        scene.onDisposeObservable.addOnce(() => this.stopWorker())
+        scene.onDisposeObservable.addOnce(() => this.stopLoading())
     }
 
     hide(cancelBake = true) {
@@ -81,9 +95,12 @@ export class CavernWorldRenderer {
         this.uploadQueue.length = 0
         this.hideBlocks()
         this.window = ''
-        if (cancelBake && this.worker) {
-            this.stopWorker()
-            this.source = undefined
+        if (cancelBake) {
+            this.stopDecorations()
+            if (this.worker || this.stream) {
+                this.stopLoading()
+                this.source = undefined
+            }
         }
     }
 
@@ -119,18 +136,31 @@ export class CavernWorldRenderer {
 
     isReadyAt(x: number, z: number) {
         if (this.blockMode) return true
-        const entry = this.chunkAt(x - this.origin.position.x, z - this.origin.position.z)
-        return entry?.data.rock.indices.length ? !!entry.meshes?.rock.isReady(true) : this.complete
+        const localX = x - this.origin.position.x, localZ = z - this.origin.position.z
+        const entry = this.chunkAt(localX, localZ)
+        if (entry?.data.rock.indices.length) return !!entry.meshes?.rock.isReady(true)
+        return this.stream ? !this.stream.isPendingAt(localX, localZ) : this.complete
     }
 
-    render(worldId: number, map: MapBlock[][], revision: number, center: ChunkPosition, blockMode: boolean) {
+    isAwaitingRegionAt(x: number, z: number) {
+        return this.stream?.isPendingAt(x - this.origin.position.x, z - this.origin.position.z) === true
+    }
+
+    render(worldId: number, map: MapBlock[][], revision: number, center: ChunkPosition, blockMode: boolean, bundled: boolean) {
+        const dx = center.x - this.worldCenter.x, dz = center.z - this.worldCenter.z
+        const distance = Math.hypot(dx, dz)
+        if (distance > 0 && distance <= CAVERN_CHUNK_SIZE) {
+            this.decorationAhead.x = CAVERN_CHUNK_SIZE / 2 * dx / distance
+            this.decorationAhead.z = CAVERN_CHUNK_SIZE / 2 * dz / distance
+        }
+        this.worldCenter = center
         const detail = Settings.detailLevel.name as CavernDetail
         if (this.worldId !== worldId || this.source !== map || this.revision !== revision || this.detail !== detail) {
             this.worldId = worldId
             this.source = map
             this.revision = revision
             this.detail = detail
-            this.prepare(map, center, detail)
+            this.prepare(map, detail, import.meta.env.PROD && bundled && revision === 0)
         }
         const {x, z} = this.origin.position
         const localX = center.x - x, localZ = center.z - z
@@ -160,6 +190,7 @@ export class CavernWorldRenderer {
             }
         }
         this.updateActiveChunks()
+        this.stream?.update(this.wanted, this.center)
         if (blockMode) {
             this.renderBlocks(map, {minX: bounds.minX + x, minZ: bounds.minZ + z, maxX: bounds.maxX + x, maxZ: bounds.maxZ + z})
         } else {
@@ -168,7 +199,10 @@ export class CavernWorldRenderer {
     }
 
     flushUpload() {
-        if (!this.uploadQueue.length) return
+        if (!this.uploadQueue.length) {
+            this.flushDecorations()
+            return
+        }
         // Upload one new chunk per frame. Everything else keeps its GPU buffers.
         let nearest = 0, nearestDistance = Infinity
         for (let i = 0; i < this.uploadQueue.length; i++) {
@@ -208,14 +242,14 @@ export class CavernWorldRenderer {
             this.active.delete(entry)
         }
         meshes.rock.setEnabled(enabled)
+        meshes.rubble?.setEnabled(enabled)
         meshes.mist?.setEnabled(enabled)
         meshes.shadow?.setEnabled(enabled)
     }
 
-    private upload(entry: ChunkEntry) {
+    private createRockMesh(name: string, rock: CavernRockMesh) {
         const scene = this.origin.getScene()
-        const {x, z, rock, mist, shadow} = entry.data
-        const rockMesh = new Mesh('rockyCavernChunk', scene)
+        const rockMesh = new Mesh(name, scene)
         rockMesh.parent = this.origin
         rockMesh.material = this.rockMaterial
         rockMesh.receiveShadows = Settings.isShadowsEnabled()
@@ -226,22 +260,16 @@ export class CavernWorldRenderer {
         rockVertices.applyToMesh(rockMesh)
         rockMesh.setVerticesData('cavernSurface', rock.surface, false, 4)
         rockMesh.freezeWorldMatrix()
-        this.pickable.add(rockMesh)
         Lights.registerSharedLightMesh(rockMesh)
+        return rockMesh
+    }
+
+    private upload(entry: ChunkEntry) {
+        const scene = this.origin.getScene()
+        const {x, z, rock, shadow} = entry.data
+        const rockMesh = this.createRockMesh('rockyCavernChunk', rock)
+        this.pickable.add(rockMesh)
         const meshes: ChunkMeshes = {rock: rockMesh}
-        if (mist.indices.length) {
-            const mesh = meshes.mist = new Mesh('rockyCavernMistChunk', scene)
-            mesh.parent = this.origin
-            mesh.material = this.mistMaterial
-            mesh.isPickable = false
-            mesh.alphaIndex = 10
-            const vertices = new VertexData()
-            vertices.positions = mist.positions
-            vertices.indices = mist.indices
-            vertices.uvs = mist.uvs
-            vertices.applyToMesh(mesh)
-            mesh.freezeWorldMatrix()
-        }
         if (shadow.indices.length && Settings.isShadowsEnabled()) {
             const mesh = meshes.shadow = new Mesh('rockyCavernShadowChunk', scene)
             mesh.parent = this.origin
@@ -260,6 +288,76 @@ export class CavernWorldRenderer {
         entry.meshes = meshes
     }
 
+    private decorationFade(mesh: AbstractMesh) {
+        const started = this.decorationStarted.get(mesh)
+        return started === undefined ? 1 : Math.min(1, (performance.now() - started) / DECORATION_FADE_MS)
+    }
+
+    private flushDecorations() {
+        if (this.blockMode || this.decorationFailed) return
+        const ready = this.decorationReady
+        if (ready) {
+            this.decorationReady = undefined
+            if (ready.entry.active && ready.entry.meshes) this.uploadDecorations(ready.entry.meshes, ready.data)
+            return
+        }
+        if (this.decorationInFlight || performance.now() < this.decorationAfter) return
+        let nearest: ChunkEntry | undefined, nearestDistance = Infinity
+        for (const entry of this.active) {
+            const {x, z, decorations} = entry.data
+            if (entry.meshes?.decorated || (!decorations.rocks.length && !decorations.mist.length)) continue
+            const dx = x + CAVERN_CHUNK_SIZE / 2 - (this.center.x + this.decorationAhead.x)
+            const dz = z + CAVERN_CHUNK_SIZE / 2 - (this.center.z + this.decorationAhead.z)
+            const distance = dx * dx + dz * dz
+            if (distance < nearestDistance) { nearest = entry; nearestDistance = distance }
+        }
+        if (!nearest) return
+        this.decorationInFlight = nearest
+        this.getDecorationWorker().postMessage(nearest.data.decorations)
+    }
+
+    private getDecorationWorker() {
+        if (this.decorationWorker) return this.decorationWorker
+        const worker = this.decorationWorker = new Worker(new URL('./cavernDecoration.worker.ts', import.meta.url), {type: 'module'})
+        worker.onmessage = ({data}: MessageEvent<CavernDecorations>) => {
+            if (this.decorationWorker !== worker || !this.decorationInFlight) return
+            this.decorationReady = {entry: this.decorationInFlight, data}
+            this.decorationInFlight = undefined
+            this.decorationAfter = performance.now() + DECORATION_INTERVAL_MS
+        }
+        worker.onerror = event => {
+            if (this.decorationWorker !== worker) return
+            this.stopDecorations()
+            this.decorationFailed = true
+            console.warn('Could not generate cavern decorations', event.message)
+        }
+        return worker
+    }
+
+    private uploadDecorations(meshes: ChunkMeshes, {rocks, mist}: CavernDecorations) {
+        const now = performance.now()
+        meshes.decorated = true
+        if (rocks.indices.length) {
+            const mesh = meshes.rubble = this.createRockMesh('rockyCavernRubbleChunk', rocks)
+            mesh.isPickable = false
+            this.decorationStarted.set(mesh, now)
+        }
+        if (mist.indices.length) {
+            const mesh = meshes.mist = new Mesh('rockyCavernMistChunk', this.origin.getScene())
+            mesh.parent = this.origin
+            mesh.material = this.mistMaterial
+            mesh.isPickable = false
+            mesh.alphaIndex = 10
+            const vertices = new VertexData()
+            vertices.positions = mist.positions
+            vertices.indices = mist.indices
+            vertices.uvs = mist.uvs
+            vertices.applyToMesh(mesh)
+            mesh.freezeWorldMatrix()
+            this.decorationStarted.set(mesh, now)
+        }
+    }
+
     private trimMeshCache() {
         let resident = 0, oldest: ChunkEntry | undefined
         for (const entry of this.chunks.values()) {
@@ -276,6 +374,10 @@ export class CavernWorldRenderer {
         this.pickable.delete(meshes.rock)
         Lights.unregisterSharedLightMesh(meshes.rock)
         meshes.rock.dispose()
+        if (meshes.rubble) {
+            Lights.unregisterSharedLightMesh(meshes.rubble)
+            meshes.rubble.dispose()
+        }
         meshes.mist?.dispose()
         if (meshes.shadow) {
             Lights.removeShadowCaster(meshes.shadow, true, true)
@@ -289,9 +391,32 @@ export class CavernWorldRenderer {
         this.worker = undefined
     }
 
-    private prepare(map: MapBlock[][], center: ChunkPosition, detail: CavernDetail) {
-        this.hide(false)
+    private stopDecorations() {
+        this.decorationWorker?.terminate()
+        this.decorationWorker = undefined
+        this.decorationInFlight = this.decorationReady = undefined
+        this.decorationAfter = 0
+    }
+
+    private stopLoading() {
         this.stopWorker()
+        this.stopDecorations()
+        this.stream?.dispose()
+        this.stream = undefined
+    }
+
+    private receiveChunk(chunk: CavernChunk) {
+        const key = cavernChunkKey(chunk.x, chunk.z)
+        if (this.chunks.has(key)) return
+        const entry: ChunkEntry = {data: chunk, active: false, lastUsed: 0}
+        this.chunks.set(key, entry)
+        if (this.wanted.has(key) && chunk.rock.indices.length) this.uploadQueue.push(entry)
+        this.surfaceRevision++
+    }
+
+    private prepare(map: MapBlock[][], detail: CavernDetail, useBakedRegions: boolean) {
+        this.hide(false)
+        this.stopLoading()
         for (const entry of this.chunks.values()) this.disposeMeshes(entry)
         this.chunks.clear()
         for (const mesh of this.blockMeshes.values()) {
@@ -300,27 +425,51 @@ export class CavernWorldRenderer {
         }
         this.blockMeshes.clear()
         this.complete = false
+        this.decorationFailed = false
+        this.decorationAhead.x = this.decorationAhead.z = 0
         this.priority = ''
         this.surfaceRevision++
-        let minX = map.length, maxX = -1, minZ = map[0]?.length ?? 0, maxZ = -1
-        for (let x = 0; x < map.length; x++) {
-            for (let z = 0; z < map[x].length; z++) {
-                if (map[x][z].type === CAVERN_VOID) continue
-                minX = Math.min(minX, x)
-                maxX = x
-                minZ = Math.min(minZ, z)
-                maxZ = Math.max(maxZ, z)
-            }
+        if (useBakedRegions) {
+            this.origin.position.set(0, 0, 0)
+            const stream = this.stream = new CavernRegionStream(this.worldId, detail, {
+                origin: (x, z) => {
+                    this.origin.position.set(x, 0, z)
+                    this.window = ''
+                    this.render(this.worldId, map, this.revision, this.worldCenter, this.blockMode, true)
+                },
+                load: chunks => chunks.forEach(chunk => this.receiveChunk(chunk)),
+                evict: chunks => {
+                    for (const {x, z} of chunks) {
+                        const key = cavernChunkKey(x, z), entry = this.chunks.get(key)
+                        if (!entry) continue
+                        this.disposeMeshes(entry)
+                        this.chunks.delete(key)
+                    }
+                },
+                fail: error => {
+                    if (this.stream !== stream) return
+                    console.warn('Could not load precomputed cavern terrain', error)
+                    this.stream = undefined
+                    this.startWorker(map, detail)
+                    this.window = ''
+                    this.render(this.worldId, map, this.revision, this.worldCenter, this.blockMode, true)
+                },
+            })
+        } else {
+            this.startWorker(map, detail)
         }
-        if (maxX < minX || maxZ < minZ) {
+    }
+
+    private startWorker(map: MapBlock[][], detail: CavernDetail) {
+        const {x, z, layout} = getCavernLayout(map.length, map[0]?.length ?? 0, this.worldId, (tx, tz) => {
+            const block = map[tx][tz]
+            return block.type === CAVERN_VOID ? 'VOID' : block.type === CAVERN_DEPTHS ? 'DEPTHS' : block.height
+        })
+        this.origin.position.set(x, 0, z)
+        if (!layout.tiles.length) {
             this.complete = true
             return
         }
-        minX = Math.floor(minX / ALIGNMENT) * ALIGNMENT
-        minZ = Math.floor(minZ / ALIGNMENT) * ALIGNMENT
-        this.origin.position.set(minX, 0, minZ)
-        const tiles = map.slice(minX, maxX + 1).map(column => column.slice(minZ, maxZ + 1).map((block): CavernTile =>
-            block.type === CAVERN_VOID ? 'VOID' : block.type === CAVERN_DEPTHS ? 'DEPTHS' : block.height))
         const worker = this.worker = new Worker(new URL('./cavernBake.worker.ts', import.meta.url), {type: 'module'})
         worker.onmessage = ({data}: MessageEvent<CavernWorkerResult>) => {
             if (this.worker !== worker) return
@@ -329,11 +478,7 @@ export class CavernWorldRenderer {
                 this.stopWorker()
                 return
             }
-            const key = cavernChunkKey(data.chunk.x, data.chunk.z)
-            const entry: ChunkEntry = {data: data.chunk, active: false, lastUsed: 0}
-            this.chunks.set(key, entry)
-            if (this.wanted.has(key) && data.chunk.rock.indices.length) this.uploadQueue.push(entry)
-            this.surfaceRevision++
+            this.receiveChunk(data.chunk)
         }
         worker.onerror = event => {
             if (this.worker !== worker) return
@@ -341,8 +486,8 @@ export class CavernWorldRenderer {
             this.stopWorker()
             console.error('Cavern terrain bake failed', event.message)
         }
-        worker.postMessage({type: 'bake', layout: {tiles, seed: 97035 + this.worldId * 7919}, detail,
-            x: center.x - minX, z: center.z - minZ} satisfies CavernWorkerRequest)
+        worker.postMessage({type: 'bake', layout, detail,
+            x: this.worldCenter.x - x, z: this.worldCenter.z - z} satisfies CavernWorkerRequest)
     }
 
     private hideBlocks() {

@@ -220,6 +220,11 @@ export const WorldRenderer = {
         else if (!TerrainManager.flushContactShadow()) TerrainManager.outdoorTerrain?.prepareFrame()
     },
 
+    isTerrainReadyAtPlayer() {
+        const {x, z} = MyPlayer.myChar.pos
+        return TerrainManager.usesOutdoorTerrain() || TerrainManager.cavernTerrain?.isReadyAt(x, z) === true
+    },
+
     /**
      * Renders the world around the player
      */

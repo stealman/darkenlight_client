@@ -29,6 +29,7 @@ function collectPngEntries(directory, publicPath) {
 }
 
 export default defineConfig(async ({ mode, command }) => {
+    const buildId = new Date().toISOString()
     const gmAuthoring = command === 'serve' && loadEnv(mode, __dirname, 'VITE_').VITE_GM_MODE === 'true'
     const isTauriBuild = mode === 'tauri'
     const modelsDir = path.resolve(__dirname, 'public/models')
@@ -53,14 +54,14 @@ export default defineConfig(async ({ mode, command }) => {
     return {
     base: '/',
     define: {
-        __CLIENT_BUILD_ID__: JSON.stringify(new Date().toISOString()),
+        __CLIENT_BUILD_ID__: JSON.stringify(buildId),
         __MODEL_ASSET_URLS__: JSON.stringify(modelAssets.urls),
         __UI_IMAGE_PATHS__: JSON.stringify(uiImagePaths),
         __UI_IMAGE_URLS__: JSON.stringify(uiImages.urls),
     },
     plugins: [
         localGamePlugin(path.resolve(__dirname, '../../server/darkenlight_server'), gmAuthoring),
-        terrainRenderAssets(path.resolve(__dirname, 'public/world')),
+        terrainRenderAssets(path.resolve(__dirname, 'public/world'), buildId),
         adminEquipmentModifiersPlugin(path.resolve(__dirname, 'public/admin-utils/equipment-modifiers.json')),
         adminMonsterNamesPlugin(path.resolve(__dirname, '../../server/darkenlight_server/src/monster/monstersCb.ts')),
         vue(),

@@ -1,4 +1,5 @@
-import type {CavernGrid} from './cavernChunks'
+import {appendCavernMist, appendLooseCavernRock, cavernRandom} from './cavernDecoration'
+import {CAVERN_GAME_SUBDIVISIONS, type CavernGrid} from './cavernChunks'
 
 export type CavernTile = number | 'VOID' | 'DEPTHS'
 export type CavernDetail = 'LOW' | 'MEDIUM' | 'HIGH'
@@ -16,23 +17,16 @@ export interface CavernBounds {
 }
 
 const detailSettings = {
-    LOW: {subdivisions: 3, relief: 0.55, rubble: 0.39, mistLayers: 0},
-    MEDIUM: {subdivisions: 5, relief: 0.82, rubble: 0.75, mistLayers: 2},
+    LOW: {subdivisions: 3, relief: 0.65, rubble: 0.50, mistLayers: 1},
+    MEDIUM: {subdivisions: 5, relief: 0.89, rubble: 0.85, mistLayers: 2},
     HIGH: {subdivisions: 10, relief: 1, rubble: 1, mistLayers: 3},
 } as const
-const gameSubdivisions = {HIGH: 6, MEDIUM: 4, LOW: 2} as const
 const SHELL_WIDTH = 3.15
 export const CAVERN_SHELL_MARGIN = Math.ceil(SHELL_WIDTH)
 const SHELL_MARGIN = CAVERN_SHELL_MARGIN
 const clamp = (n: number, lo = 0, hi = 1) => Math.max(lo, Math.min(hi, n))
 const smooth = (n: number) => { const t = clamp(n); return t * t * (3 - 2 * t) }
 const mix = (a: number, b: number, t: number) => a + (b - a) * t
-
-function cavernRandom(x: number, z: number, seed: number) {
-    let bits = Math.imul(x + 107, 0x9e3779b1) ^ Math.imul(z + 53, 0x85ebca77) ^ Math.imul(seed, 0xc2b2ae3d)
-    bits = Math.imul(bits ^ (bits >>> 16), 0x27d4eb2d)
-    return ((bits ^ (bits >>> 15)) >>> 0) / 0x100000000
-}
 
 function cavernNoise(x: number, z: number, seed: number) {
     const ix = Math.floor(x), iz = Math.floor(z)
@@ -240,7 +234,7 @@ function buildCavernWindow({tiles, seed}: CavernLayout, prepared: PreparedCavern
     const width = tiles.length, depth = tiles[0]?.length ?? 0
     const {exterior, pillars, isFloor, contour, eastCliffs, northCliffs, hasCliffs} = prepared
     const {subdivisions: previewSubdivisions, relief, rubble, mistLayers} = detailSettings[detail]
-    const subdivisions = bake ? gameSubdivisions[detail] : previewSubdivisions
+    const subdivisions = bake ? CAVERN_GAME_SUBDIVISIONS[detail] : previewSubdivisions
     const minX = Math.max(-SHELL_MARGIN, bounds?.minX ?? -SHELL_MARGIN)
     const minZ = Math.max(-SHELL_MARGIN, bounds?.minZ ?? -SHELL_MARGIN)
     const maxX = Math.min(width + SHELL_MARGIN, bounds?.maxX ?? width + SHELL_MARGIN)
@@ -385,6 +379,7 @@ function buildCavernWindow({tiles, seed}: CavernLayout, prepared: PreparedCavern
 
     const positions: number[] = [], surface: number[] = [], indices: number[] = []
     const mistPositions: number[] = [], mistUvs: number[] = [], mistIndices: number[] = []
+    const rockRecipe: number[] = [], mistRecipe: number[] = []
     const slabFootprints: {x: number, z: number, cos: number, sin: number, w: number, d: number}[] = []
     let ownsDecoration = true
     const slab = (x: number, y: number, z: number, w: number, d: number, height: number, yaw: number, salt: number, damp: number) => {
@@ -447,48 +442,13 @@ function buildCavernWindow({tiles, seed}: CavernLayout, prepared: PreparedCavern
     const triangle = (a: number, b: number, c: number) => {
         if (a >= 0 && b >= 0 && c >= 0) indices.push(a, b, c)
     }
-    const looseRock = (x: number, y: number, z: number, radius: number, height: number, salt: number) => {
-        const sides = 4 + Math.floor(cavernRandom(salt, 174, seed) * 3)
-        const angle = cavernRandom(salt, 1, seed) * Math.PI * 2
-        const leanX = (cavernRandom(salt, 77, seed) - 0.5) * Math.min(height, radius * 2.2)
-        const leanZ = (cavernRandom(salt, 78, seed) - 0.5) * Math.min(height, radius * 2.2)
-        const capWidth = mix(0.31, 0.71, cavernRandom(salt, 177, seed))
-        const rings = [0, 1, 2].map(ring => Array.from({length: sides}, (_, i) => {
-            const a = angle + (i + cavernRandom(salt, i, seed + 26) * 0.27) / sides * Math.PI * 2 + ring * 0.10
-            const r = radius * [0.90, 1, capWidth][ring] * mix(0.65, 1.24, cavernRandom(salt, i, seed + 25))
-            const py = [-0.08, 0.36, 0.88][ring] + (cavernRandom(salt + ring, i, seed + 51) - 0.5) * 0.32
-            return [x + r * Math.cos(a) + ring * leanX * 0.5, y + height * py, z + r * Math.sin(a) + ring * leanZ * 0.5]
-        }))
-        const add = (point: number[], contact: number) => {
-            const index = positions.length / 3
-            positions.push(point[0], point[1], point[2])
-            surface.push(0, 0, 1, contact)
-            return index
-        }
-        for (let ring = 0; ring < 2; ring++) {
-            for (let side = 0; side < sides; side++) {
-                const next = (side + 1) % sides
-                const a = add(rings[ring][side], ring === 0 ? 0.56 : 0)
-                const b = add(rings[ring][next], ring === 0 ? 0.56 : 0)
-                const c = add(rings[ring + 1][side], 0)
-                const d = add(rings[ring + 1][next], 0)
-                indices.push(a, b, c, b, d, c)
-            }
-        }
-        const top = rings[2].map(point => add(point, 0))
-        for (let i = 1; i < sides - 1; i++) indices.push(top[0], top[i], top[i + 1])
+    const addRubble = (x: number, y: number, z: number, radius: number, height: number, salt: number) => {
+        if (bake) rockRecipe.push(x, y, z, radius, height, salt)
+        else appendLooseCavernRock(positions, indices, surface, seed, x, y, z, radius, height, salt)
     }
-    const mist = (x: number, y: number, z: number, radius: number, levels: number) => {
-        for (let layer = 0; layer < levels; layer++) {
-            const i = mistPositions.length / 3
-            const cy = y + 0.19 * layer
-            const cx = x - 0.13 * layer
-            const cz = z + 0.14 * layer
-            mistPositions.push(cx - radius, cy, cz - radius, cx + radius, cy, cz - radius,
-                cx - radius, cy, cz + radius, cx + radius, cy, cz + radius)
-            mistUvs.push(0, 0, 1, 0, 0, 1, 1, 1)
-            mistIndices.push(i, i + 1, i + 2, i + 1, i + 3, i + 2)
-        }
+    const addMist = (x: number, y: number, z: number, radius: number, levels: number) => {
+        if (bake) mistRecipe.push(x, y, z, radius, levels)
+        else appendCavernMist(mistPositions, mistIndices, mistUvs, x, y, z, radius, levels)
     }
     const ownsTile = (x: number, z: number) => x >= minX && x < maxX && z >= minZ && z < maxZ
     const decorationMargin = bake ? 3 : 0
@@ -534,13 +494,13 @@ function buildCavernWindow({tiles, seed}: CavernLayout, prepared: PreparedCavern
                     const radius = i === 0 ? mix(smallest, largest, size)
                         : mix(0.047, i === 1 ? secondary : 0.145, size)
                     const height = radius * mix(0.37, i === 0 ? 1.05 : 0.77, cavernRandom(x, z, seed + i * 7 + 3))
-                    looseRock(tx, sample.y - radius * 0.13, tz, radius, height, (x * depth + z) * 13 + i)
+                    addRubble(tx, sample.y - radius * 0.13, tz, radius, height, (x * depth + z) * 13 + i)
                 }
             }
             if (ownsDecoration && center.pit < 0.09 && center.distance < 0.22 && center.edge < 0.66
                 && chance < rubble * 0.095 && cavernRandom(x, z, seed + 29) > 0.4) {
                 const size = cavernRandom(x, z, seed + 19)
-                looseRock(x, center.y - 0.13, z, 0.23 + size * 0.25, 0.54 + size * 1.52, x * depth + z + 287)
+                appendLooseCavernRock(positions, indices, surface, seed, x, center.y - 0.13, z, 0.23 + size * 0.25, 0.54 + size * 1.52, x * depth + z + 287)
             }
             if (tiles[x]?.[z] === 'VOID' && exterior[x * depth + z] && center.pit < 0.2
                 && center.distance > 0.21 && center.distance < 1.24 && chance < 0.29 * rubble) {
@@ -562,10 +522,10 @@ function buildCavernWindow({tiles, seed}: CavernLayout, prepared: PreparedCavern
                         x * depth + z + 2753, center.damp * 0.88)
                 }
             }
-            if (ownsDecoration && mistLayers && center.pit > 0.79 && center.distance >= 0.75 && chance < 0.34) {
-                mist(x, Math.min(center.floor - 0.92, center.y + 1.04), z, 1.24 + chance * 3.6, mistLayers)
+            if (ownsDecoration && center.pit > 0.79 && center.distance >= 0.75 && chance < (detail === 'LOW' ? 0.13 : 0.34)) {
+                addMist(x, Math.min(center.floor - 0.92, center.y + 1.04), z, 1.24 + chance * 3.6, mistLayers)
             } else if (ownsDecoration && mistLayers === 3 && center.distance < 0.35 && center.edge < 0.85 && center.damp > 0.79 && chance < 0.14) {
-                mist(x, center.y + 0.14, z, 0.96 + chance * 3, 2)
+                addMist(x, center.y + 0.14, z, 0.96 + chance * 3, 2)
             }
         }
     }
@@ -629,7 +589,7 @@ function buildCavernWindow({tiles, seed}: CavernLayout, prepared: PreparedCavern
         if (sample && sample.distance <= 0.08) return sample.y
     }
     const grid: CavernGrid | undefined = heights && walkable ? {startX, startZ, row, columns, subdivisions, heights, walkable} : undefined
-    return {positions, indices, surface, mistPositions, mistUvs, mistIndices, edgeNormals, grid,
+    return {positions, indices, surface, mistPositions, mistUvs, mistIndices, edgeNormals, grid, rockRecipe, mistRecipe,
         heightAt: (x: number, z: number) => field(x, z)?.y, walkHeightAt}
 }
 

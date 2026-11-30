@@ -3,6 +3,7 @@ import { resolve } from 'node:path'
 import { createHash } from 'node:crypto'
 import { gzipSync } from 'node:zlib'
 import type { Plugin } from 'vite'
+import { emitCavernRenderAssets } from './cavernRenderAssets'
 import { Building } from '../../../server/darkenlight_server/src/world/buildings/buildings'
 import { StaticObject, type StaticObjectMetadata } from '../../../server/darkenlight_server/src/world/statics/staticObjects'
 import { ActiveStaticObjectIds } from '../../../server/darkenlight_server/src/world/statics/staticObjectsCb'
@@ -233,7 +234,7 @@ export function compileTerrainRenderData(bytes: Uint8Array, world?: TerrainWorld
     return output
 }
 
-export function terrainRenderAssets(worldDir: string): Plugin {
+export function terrainRenderAssets(worldDir: string, buildId: string): Plugin {
     return {
         name: 'world-terrain-render-data',
         apply: 'build',
@@ -245,11 +246,16 @@ export function terrainRenderAssets(worldDir: string): Plugin {
             const byId = new Map(worlds.map(world => [world.id, world]))
             for (const [worldId, path] of Object.entries<string>(manifest.terrainMaps)) {
                 const world = byId.get(Number(worldId))
-                if (world?.environment?.type === 'indoor') continue
                 const expected = manifest.files[path]
                 const bytes = readFileSync(resolve(worldDir, path))
                 if (createHash('sha256').update(bytes).digest('hex') !== expected) {
                     this.error(`World ${worldId} terrain checksum mismatch`)
+                }
+                if (world?.environment?.type === 'indoor') {
+                    const summary = emitCavernRenderAssets(bytes, world.id, buildId,
+                        (fileName, source) => this.emitFile({type: 'asset', fileName, source}))
+                    this.info(`World ${worldId} cavern: ${summary}`)
+                    continue
                 }
                 const asset = terrainRenderAssetName(expected, Number(worldId), manifest.contentId)
                 let render: ArrayBuffer
