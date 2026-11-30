@@ -2024,7 +2024,10 @@ export async function mountAdminUtils() {
         loopControl.onchange = play
         const { installAssetPreview } = await import('./assetPreview')
         const refreshIndoorCharacter = await installAssetPreview(root, scene, camera, ground, () => model,
-            setTerrainLighting, setStaticLighting, setIndoorLighting)
+            setTerrainLighting, setStaticLighting, setIndoorLighting, (character, mode) => {
+                if (mode === 'restore') playAnimation(character, animationSelect.value, loopControl.querySelector('input')!.checked)
+                else playAnimation(character, mode)
+            })
         const bodyVariantSelect = root.querySelector<HTMLSelectElement>('#adminUtilsBodyVariant')!
         const switchBodyVariant = async (variant: PreviewBodyVariant) => {
             if (variant === previewBodyVariant) return
@@ -2074,7 +2077,7 @@ export async function mountAdminUtils() {
                     if (!mesh.lightSources.includes(backLight)) mesh.lightSources.push(backLight)
                     mesh._markSubMeshesAsLightDirty()
                 })
-                play()
+                if (!Lights.indoor) play()
                 bodyVariantSelect.value = variant
                 saveAdminUtilsSettings(animationSelect.value)
             } finally {
@@ -2093,7 +2096,7 @@ export async function mountAdminUtils() {
         await switchBodyVariant(savedSettings.bodyVariant)
         bodyVariantSelect.disabled = false
         animationSelect.disabled = false
-        playAnimation(model, savedSettings.animation)
+        if (!Lights.indoor) playAnimation(model, savedSettings.animation)
         animationSelect.addEventListener('change', () => {
             play()
             saveAdminUtilsSettings(animationSelect.value)

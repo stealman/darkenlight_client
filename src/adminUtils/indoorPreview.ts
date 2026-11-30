@@ -1,5 +1,6 @@
 import {
-    ArcRotateCamera, Color3, Light, Matrix, Mesh, PointLight, Scene, TransformNode, Vector3,
+    ArcRotateCamera, Color3, Light, Matrix, Mesh, PointLight, PointerEventTypes, Scene, TransformNode, Vector3,
+    type Observer, type PointerInfo,
 } from '@babylonjs/core'
 import type { CharacterModel } from '@/babylon/character/characterModel'
 import { MaterialEnum1 } from '@/babylon/materials'
@@ -8,11 +9,15 @@ import { RockyCavern } from '@/babylon/world/rockyCavern'
 import type { CavernDetail, CavernLayout, CavernTile } from '@/babylon/world/rockyCavernSurface'
 import { StaticFireBatches } from '@/babylon/world/statics/staticFireBatches'
 import { StaticFireParticleManager } from '@/babylon/world/statics/staticFireParticleManager'
+import { findIndoorWalkPath } from './indoorWalkPath'
 
 const CENTER = 18
 const SIZE = 37
 const DIAGONAL = Math.SQRT1_2
-const DEMO_TORCHES = [[1.75, 0.15], [8.4, 6.2]] as const
+const WALK_SPEED = 2.4
+const DEMO_TORCHES = [[1.75, 0.15], [10.1, 6.3]] as const
+
+export type IndoorWalkAnimation = 'idle' | 'walk' | 'restore'
 
 function cavePosition(across: number, far: number) {
     return new Vector3(CENTER + (across + far) * DIAGONAL, 0, CENTER + (far - across) * DIAGONAL)
@@ -25,14 +30,18 @@ function demoTiles() {
         const ellipse = (u: number, v: number, w: number, h: number) =>
             ((across - u) / w) ** 2 + ((far - v) / h) ** 2
         const edge = Math.sin((across + far * 0.21) * 1.37) * 0.09 + Math.sin(far * 1.2) * 0.11
-        if (Math.min(ellipse(-2, 0, 12.8, 8.1), ellipse(6, 4.15, 8.9, 6.1),
-            ellipse(3, -6.2, 7.8, 5.3)) > 1 + edge) return far < -8.7 && across < -0.7 ? '~' : '#'
-        if (ellipse(-6.9, -5.5, 4.9, 3.9) < 1 + edge || ellipse(10.1, 0.05, 4.3, 3.7) < 1 - edge
+        if (Math.min(ellipse(-2, 0, 12.8, 8.1), ellipse(7.2, 4.3, 9.0, 6.0),
+            ellipse(11.9, 0.6, 7.0, 7.8), ellipse(3, -6.2, 7.8, 5.3)) > 1 + edge) {
+            return far < -8.7 && across < -0.7 ? '~' : '#'
+        }
+        if (ellipse(-6.9, -5.5, 4.9, 3.9) < 1 + edge || ellipse(11.45, 0.15, 3.8, 3.8) < 1 - edge
             || ellipse(-12.4, -0.6, 2.25, 2.3) < 1) return '~'
         if (Math.min(ellipse(3.55, 1.25, 1.94, 1.47), ellipse(4.65, 1.38, 0.93, 1.45),
             ellipse(-9.9, 3.95, 1.65, 1.69), ellipse(7.85, -6, 1.41, 2.24)) < 1 + edge) return '#'
-        if (far + across * 0.26 > 6.8) return '2'
-        if (far + across * 0.26 > 4.65) return '1'
+        const terraceLip = 4.95 - Math.min(2.55, (across - 6.25) * 0.34)
+        if (across >= 6.25 && far >= terraceLip) return '2'
+        const rampStart = -3.35 + (across - 14.0) * 0.33
+        if (across >= 12.0 && far >= rampStart) return '1'
         return '.'
     }).join('')).join('\n')
 }
@@ -73,6 +82,7 @@ export function createIndoorPreview(
     ground: Mesh,
     getCharacter: () => CharacterModel,
     setLighting: (active: boolean) => void,
+    animateCharacter: (character: CharacterModel, mode: IndoorWalkAnimation) => void,
 ) {
     const controls = document.createElement('section')
     controls.hidden = true
@@ -123,11 +133,23 @@ export function createIndoorPreview(
     const characterPosition = Vector3.Zero()
     let previousShadows = scene.shadowsEnabled
     let litCharacter: CharacterModel | undefined
+    let saveYaw = 0
+    let walkHeightAt: ReturnType<RockyCavern['render']>['walkHeightAt'] | undefined
+    let route: ReturnType<typeof findIndoorWalkPath> = []
+    let nextWaypoint = 0
+    const stopWalk = () => {
+        if (route.length && litCharacter) animateCharacter(litCharacter, 'idle')
+        route = []
+        nextWaypoint = 0
+    }
     const detachCharacter = () => {
         if (!litCharacter) return
         litCharacter.node.position.copyFrom(savePosition)
+        if (litCharacter.model) litCharacter.model.rotation.y = saveYaw
+        animateCharacter(litCharacter, 'restore')
         Lights.personalLight.parent = null
         litCharacter = undefined
+        stopWalk()
     }
     const refreshCharacter = () => {
         if (controls.hidden) return
@@ -135,13 +157,62 @@ export function createIndoorPreview(
         if (litCharacter !== character) {
             detachCharacter()
             savePosition.copyFrom(character.node.position)
+            saveYaw = character.model?.rotation.y ?? 0
             litCharacter = character
             Lights.attachPersonalLight(character.node)
+            animateCharacter(character, 'idle')
         }
         character.node.position.copyFrom(characterPosition)
         character.node.computeWorldMatrix(true)
         Lights.updateDayNightLighting()
         Lights.personalShadow.getShadowMap?.()?.resetRefreshCounter()
+    }
+    const walkFrame = () => {
+        if (!litCharacter || !walkHeightAt || !route.length) return
+        const dt = Math.min(scene.getEngine().getDeltaTime() / 1000, 0.05)
+        let remaining = dt * WALK_SPEED
+        let heading: number | undefined
+        while (remaining > 0 && nextWaypoint < route.length) {
+            const target = route[nextWaypoint]
+            const dx = target.x - characterPosition.x, dz = target.z - characterPosition.z
+            const distance = Math.hypot(dx, dz)
+            const step = Math.min(distance, remaining)
+            const x = distance <= remaining ? target.x : characterPosition.x + dx * step / distance
+            const z = distance <= remaining ? target.z : characterPosition.z + dz * step / distance
+            const height = walkHeightAt(x, z)
+            if (height === undefined) { stopWalk(); break }
+            characterPosition.set(x, height, z)
+            if (distance > 0.001) heading = Math.atan2(-dz, dx)
+            if (distance <= remaining) nextWaypoint++
+            remaining -= step
+        }
+        if (heading !== undefined && litCharacter.model) {
+            const yaw = litCharacter.model.rotation.y
+            const difference = Math.atan2(Math.sin(heading - yaw), Math.cos(heading - yaw))
+            litCharacter.model.rotation.y += Math.max(-10 * dt, Math.min(10 * dt, difference))
+        }
+        litCharacter.node.position.copyFrom(characterPosition)
+        litCharacter.node.computeWorldMatrix(true)
+        if (scene.shadowsEnabled) Lights.personalShadow.getShadowMap?.()?.resetRefreshCounter()
+        if (nextWaypoint === route.length) stopWalk()
+    }
+    let pointerObserver: Observer<PointerInfo> | null = null
+    const onClick = ({event}: PointerInfo) => {
+        const rock = cavern?.rock
+        if (scene.activeCamera !== camera || event.button !== 0 || !litCharacter || !walkHeightAt || !rock) return
+        const hit = scene.pick(scene.pointerX, scene.pointerY, mesh => mesh === rock, false, camera)?.pickedPoint
+        if (!hit) return
+        const height = walkHeightAt(hit.x, hit.z)
+        if (height === undefined || Math.abs(height - hit.y) > 0.18) return
+        if (Math.hypot(hit.x - characterPosition.x, hit.z - characterPosition.z) < 0.04) {
+            stopWalk()
+            return
+        }
+        const path = findIndoorWalkPath(characterPosition, hit, layout.tiles, walkHeightAt)
+        if (!path.length) return
+        if (!route.length) animateCharacter(litCharacter, 'walk')
+        route = path
+        nextWaypoint = 0
     }
     const torches = DEMO_TORCHES.map(([across, far], index) => {
         const id = `cavernTorch${index}`
@@ -158,11 +229,13 @@ export function createIndoorPreview(
     })
     scene.onBeforeRenderObservable.add(() => {
         if (controls.hidden) return
+        walkFrame()
         const t = performance.now() * 0.001
         for (const [index, {light, power}] of torches.entries()) {
             light.intensity = power * (1 + 0.091 * Math.sin(t * 7.3 + index * 9) + 0.042 * Math.sin(t * 17.1 + index))
         }
     })
+    stage.onDisposeObservable.addOnce(() => scene.onPointerObservable.remove(pointerObserver))
 
     const resetCamera = () => {
         camera.alpha = -Math.PI * 0.75
@@ -180,10 +253,13 @@ export function createIndoorPreview(
     const removeSmoke = () => {
         for (const {id} of torches) StaticFireParticleManager.unregister(id)
     }
-    const render = () => {
+    const render = (resetPosition: boolean) => {
         const level = detail.value as CavernDetail
         cavern ??= new RockyCavern(stage)
-        const heightAt = cavern.render(layout, level)
+        stopWalk()
+        const surface = cavern.render(layout, level)
+        const {heightAt} = surface
+        walkHeightAt = surface.walkHeightAt
         const isDemo = appliedTiles === demo
         const span = floor.max.subtract(floor.min)
         const placed: Vector3[] = []
@@ -198,9 +274,28 @@ export function createIndoorPreview(
             if (nearest) placed.push(nearest)
             return nearest
         }
-        const position = isDemo ? cavePosition(-3.7, 0.45)
+        const spawn = isDemo ? cavePosition(-3.7, 0.45)
             : placeOnFloor(floor.center.x - span.x * 0.10, floor.center.z + span.z * 0.09, 0)!
-        characterPosition.set(position.x, heightAt(position.x, position.z) ?? position.y, position.z)
+        const currentHeight = resetPosition ? undefined : walkHeightAt(characterPosition.x, characterPosition.z)
+        if (currentHeight !== undefined) {
+            characterPosition.y = currentHeight
+        } else {
+            let position = spawn
+            let y = walkHeightAt(spawn.x, spawn.z)
+            if (y === undefined) {
+                let distance = Infinity
+                for (const point of floor.points) {
+                    const score = (point.x - spawn.x) ** 2 + (point.z - spawn.z) ** 2
+                    if (score >= distance) continue
+                    const height = walkHeightAt(point.x, point.z)
+                    if (height === undefined) continue
+                    distance = score
+                    position = point
+                    y = height
+                }
+            }
+            characterPosition.set(position.x, y ?? heightAt(position.x, position.z) ?? position.y, position.z)
+        }
         scene.shadowsEnabled = previousShadows && level !== 'LOW'
         refreshCharacter()
         StaticFireBatches.clear()
@@ -239,7 +334,7 @@ export function createIndoorPreview(
             layout = readLayout(text, value)
             appliedTiles = text
             if (replaceMap) floor = getFloor(layout.tiles)
-            render()
+            render(replaceMap)
             if (replaceMap) resetCamera()
         } catch (error) {
             status.value = error instanceof Error ? error.message : String(error)
@@ -266,8 +361,11 @@ export function createIndoorPreview(
                 scene.activeCamera = camera
                 resetCamera()
                 camera.attachControl(false, false, 2)
-                Lights.addShadowCaster(render(), true, false, false, true, undefined, false, false)
+                Lights.addShadowCaster(render(true), true, false, false, true, undefined, false, false)
+                pointerObserver = scene.onPointerObservable.add(onClick, PointerEventTypes.POINTERTAP | PointerEventTypes.POINTERDOUBLETAP)
             } else {
+                scene.onPointerObservable.remove(pointerObserver)
+                pointerObserver = null
                 if (cavern) Lights.removeShadowCaster(cavern.rock)
                 scene.shadowsEnabled = previousShadows
                 scene.clearColor.copyFrom(saveColor)

@@ -44,20 +44,19 @@ function cubic(a: number, b: number, c: number, d: number, t: number) {
     return clamp(value, Math.min(b, c), Math.max(b, c))
 }
 
-function createCavernContour(tiles: CavernLayout['tiles'], width: number, depth: number) {
+function createCavernContour(width: number, depth: number, inside: (x: number, z: number) => boolean) {
     const padding = SHELL_MARGIN + 3
     const stride = depth + padding * 2
     const values = new Float32Array((width + padding * 2) * stride)
-    const onFloor = (x: number, z: number) => typeof tiles[x]?.[z] === 'number'
     for (let x = -padding; x < width + padding; x++) {
         for (let z = -padding; z < depth + padding; z++) {
-            const floor = onFloor(x, z)
+            const floor = inside(x, z)
             let nearest = padding * padding
             for (let dx = -padding; dx <= padding; dx++) {
                 const x2 = Math.max(0, Math.abs(dx) - 0.5) ** 2
                 for (let dz = -padding; dz <= padding; dz++) {
                     const distance = x2 + Math.max(0, Math.abs(dz) - 0.5) ** 2
-                    if (distance < nearest && onFloor(x + dx, z + dz) !== floor) nearest = distance
+                    if (distance < nearest && inside(x + dx, z + dz) !== floor) nearest = distance
                 }
             }
             values[(x + padding) * stride + z + padding] = Math.sqrt(nearest) * (floor ? -1 : 1)
@@ -183,7 +182,33 @@ export function buildRockyCavern({tiles, seed}: CavernLayout, detail: CavernDeta
     const {subdivisions, relief, rubble, mistLayers} = detailSettings[detail]
     const width = tiles.length, depth = tiles[0]?.length ?? 0
     const {exterior, pillars} = findVoidRegions(tiles, width, depth)
-    const contour = createCavernContour(tiles, width, depth)
+    const isFloor = (x: number, z: number) => typeof tiles[Math.round(x)]?.[Math.round(z)] === 'number'
+    const contour = createCavernContour(width, depth, isFloor)
+    const terraceContours = new Map<number, ReturnType<typeof createCavernContour>>()
+    const terraceEdge = (a: number, b: CavernTile | undefined) => {
+        if (typeof b !== 'number' || Math.abs(b - a) < 2) return
+        const low = Math.min(a, b), high = Math.max(a, b)
+        let boundary = terraceContours.get(high)
+        if (!boundary) {
+            boundary = createCavernContour(width, depth, (x, z) => {
+                const level = tiles[x]?.[z]
+                return typeof level === 'number' && level >= high
+            })
+            terraceContours.set(high, boundary)
+        }
+        return {low, high, boundary, lowerSide: a < b ? -1 : 1}
+    }
+    const eastCliffs: ReturnType<typeof terraceEdge>[] = new Array(width * depth)
+    const northCliffs: ReturnType<typeof terraceEdge>[] = new Array(width * depth)
+    for (let x = 0; x < width; x++) {
+        for (let z = 0; z < depth; z++) {
+            const level = tiles[x][z]
+            if (typeof level !== 'number') continue
+            eastCliffs[x * depth + z] = terraceEdge(level, tiles[x + 1]?.[z])
+            northCliffs[x * depth + z] = terraceEdge(level, tiles[x][z + 1])
+        }
+    }
+    const hasCliffs = terraceContours.size > 0
     const field = (x: number, z: number) => {
         const tileX = Math.round(x), tileZ = Math.round(z)
         const landform = cavernNoise(x * 0.42, z * 0.43, seed) - 0.5
@@ -198,6 +223,8 @@ export function buildRockyCavern({tiles, seed}: CavernLayout, detail: CavernDeta
         const edge = Math.max(0, -signedDistance)
         let nearestFloor = Infinity
         let closestHeight = 0, heightSum = 0, heightWeight = 0
+        let cliffDistance2 = Infinity
+        let cliff: ReturnType<typeof terraceEdge>
         let sinkWeight = 0, wallWeight = 0, exteriorWeight = 0
         const reach = SHELL_MARGIN + 1
         for (let tx = tileX - reach; tx <= tileX + reach; tx++) {
@@ -215,6 +242,23 @@ export function buildRockyCavern({tiles, seed}: CavernLayout, detail: CavernDeta
                     const weight = Math.max(0, 1 - centerDistance2 / 9) ** 2
                     heightSum += entry * weight
                     heightWeight += weight
+                    if (hasCliffs) {
+                        const key = tx * depth + tz
+                        if (eastCliffs[key]) {
+                            const distance2 = (dx - 0.5) ** 2 + Math.max(0, Math.abs(dz) - 0.5) ** 2
+                            if (distance2 < cliffDistance2) {
+                                cliffDistance2 = distance2
+                                cliff = eastCliffs[key]
+                            }
+                        }
+                        if (northCliffs[key]) {
+                            const distance2 = (dz - 0.5) ** 2 + Math.max(0, Math.abs(dx) - 0.5) ** 2
+                            if (distance2 < cliffDistance2) {
+                                cliffDistance2 = distance2
+                                cliff = northCliffs[key]
+                            }
+                        }
+                    }
                 } else {
                     const weight = Math.max(0, 1 - ((warpedX - tx) ** 2 + (warpedZ - tz) ** 2) / 4.6) ** 2
                     if (entry === 'DEPTHS') sinkWeight += weight
@@ -226,7 +270,7 @@ export function buildRockyCavern({tiles, seed}: CavernLayout, detail: CavernDeta
             }
         }
         // A compact kernel blends nearby elevations while retaining the nearest lip deep in a wall or pit.
-        const floor = heightWeight > 0 ? heightSum / heightWeight : closestHeight
+        let floor = heightWeight > 0 ? heightSum / heightWeight : closestHeight
         const pit = sinkWeight > 0 ? smooth(sinkWeight / (sinkWeight + wallWeight)) : 0
         const outerWall = wallWeight > 0 ? exteriorWeight / wallWeight : 0
         const strike = x * 0.48 + z * 0.71 + bend * 0.8
@@ -234,42 +278,102 @@ export function buildRockyCavern({tiles, seed}: CavernLayout, detail: CavernDeta
         const bedrock = rockPlane(strike * 0.57, dip * 0.67, seed + 193)
         const fault = rockPlane(strike * 1.26 + distance * 0.31, dip * 0.39, seed + 28)
         const crossFault = rockPlane(dip * 1.37 - distance * 0.26, strike * 0.53, seed + 98)
+        let terraceFoot = 0
+        let terraceFace = 0
+        if (cliff && cliffDistance2 < 3.24) {
+            // Project the risers onto a warped contour so a diagonal bank does not repeat the tile staircase.
+            const u = x + landform * 1.02 + (fault - 0.5) * 0.63
+            const v = z + bend * 1.12 + (crossFault - 0.5) * 0.57
+            const rim = -cliff.boundary(u, v)
+            const bedding = rockPlane(strike * 0.77 + dip * 0.23, dip * 0.46, seed + 701)
+            const slip = rockPlane(dip * 0.84, strike * 0.57 - dip * 0.13, seed + 717)
+            const block = smooth((bedding - 0.21) / 0.63)
+            const toe = mix(0.09, 0.32, slip)
+            const ledge = mix(0.42, 0.88, block)
+            const middleRiser = mix(-0.46, -0.06, bedrock)
+            const topRiser = mix(-0.02, 0.41, slip)
+            const shelves = clamp((rim + mix(0.67, 1.12, crossFault)) / mix(0.37, 0.64, fault)) * toe
+                + clamp((rim - middleRiser) / mix(0.16, 0.31, slip)) * (ledge - toe)
+                + clamp((rim - topRiser) / mix(0.16, 0.38, bedding)) * (1 - ledge)
+            const brokenFace = clamp((rim + mix(0.42, 0.66, crossFault)) / mix(0.44, 0.77, bedrock))
+            const profile = mix(brokenFace, shelves, smooth((slip - 0.19) / 0.52))
+            const influence = 1 - smooth((Math.sqrt(cliffDistance2) - 0.67) / 1.13)
+            floor = mix(floor, mix(cliff.low, cliff.high, profile), influence)
+            terraceFoot = influence * (1 - smooth(Math.abs(rim + 0.82) / 1.01))
+            terraceFace = influence * (1 - smooth(Math.abs(rim + 0.13) / 0.72))
+        }
         const seam = clamp(1 - Math.abs(fault - 0.48) * 5.4)
         const split = clamp(1 - Math.abs(crossFault - 0.46) * 4.8)
         const chips = cavernNoise(strike * 3.5 + dip * 0.43, dip * 3.25, seed + 87) - 0.5
         const bank = smooth((distance - 0.12) / 0.80)
         const face = distance / mix(0.95, 1.78, bedrock)
-        const shelf = clamp((face - 0.12) / 0.35) * 0.43 + clamp((face - 0.56) / 0.42) * 0.57
-        const slope = mix(clamp(face) * smooth(face / 0.15), shelf, smooth((crossFault - 0.20) / 0.53) * 0.94)
+        const shelf = clamp(face / mix(0.27, 0.40, fault)) * 0.24
+            + clamp((face - mix(0.32, 0.49, bedrock)) / 0.21) * 0.49
+            + clamp((face - mix(0.67, 0.81, crossFault)) / 0.25) * 0.27
+        const slope = mix(clamp(face) * smooth(face / 0.15), shelf, mix(0.63, 0.97, crossFault))
         const rise = (3.63 + 2.8 * (bedrock - 0.5) + 1.90 * landform + 1.1 * bend)
             * (slope * 0.82 + smooth(distance / 3.15) * 0.18)
         const slumpField = cavernNoise(strike * 0.93 - dip * 0.29, dip * 0.71, seed + 388)
         const slump = smooth((slumpField - 0.39) / 0.44)
         const shelfDepth = mix(0.16, 0.64, crossFault)
-        const drop = smooth((distance - shelfDepth * bedrock) / mix(1.18, 0.57, slump))
-        const ledge = smooth(distance / 0.52) * mix(0.12, 0.35, bedrock)
+        const highBank = pit * smooth((floor - 1.02) / 0.79)
+        const parting = rockPlane(strike * 0.63 - dip * 0.14, dip * 0.53, seed + 779)
+        const rockStep = clamp((distance - mix(0.04, 0.39, fault)) / mix(0.18, 0.54, crossFault))
+        const drop = mix(smooth((distance - shelfDepth * bedrock) / mix(1.18, 0.57, slump)),
+            clamp((distance - mix(0.22, 0.76, parting)) / mix(0.42, 0.89, fault)), highBank)
+        const ledge = mix(smooth(distance / 0.52) * mix(0.12, 0.35, bedrock),
+            rockStep * mix(0.035, 0.39, parting), highBank)
         const fall = (4.02 + landform * 1.26 + bend * 0.82)
             * (drop * (0.80 - bedrock * 0.20) + ledge + smooth(distance / 2.78) * 0.12)
         const rim = 1 - smooth(Math.abs(signedDistance + 0.12) / mix(0.64, 1.63, slump))
         const brokenRim = pit * rim * (fractureOffset * 0.65 + lateral * 0.43
             + Math.max(0, bedrock - 0.48) * 0.91 - slump * 0.98)
+        const chippedRim = highBank * (1 - smooth(Math.abs(signedDistance - 0.07) / 0.63))
+            * ((parting - 0.55) * 0.69 + (fault - 0.5) * 0.34)
         const crags = fractureOffset * 0.67 + chips * 0.35
             - seam * mix(0.20, 0.91, bedrock) - split * smooth((fault - 0.36) / 0.48) * 0.45
         const floorRelief = landform * 0.18 + bend * 0.11
-        const y = floor + floorRelief + mix(rise, -fall, pit) + brokenRim + relief * bank * crags
+        const y = floor + floorRelief + mix(rise, -fall, pit) + brokenRim + chippedRim
+            + relief * (bank * crags + terraceFace * (fractureOffset * 0.56 + chips * 0.19 - seam * 0.25 - split * 0.11))
         const darkness = Math.max(smooth((distance - 1.13) / 1.78) * mix(outerWall, 1, pit),
             smooth((distance - 2.65) / 0.43))
         const damp = smooth((cavernNoise(x * 0.49, z * 0.46, seed + 167) - 0.49) / 0.26)
             * Math.max(1 - smooth(edge / 1.9), pit * 0.64)
-        const contact = (1 - smooth(edge / 1.05)) * (1 - smooth(distance / 0.4)) * (1 - pit)
-            + bank * seam * relief * 0.33
-        return {y, floor, darkness, damp, contact, pit, distance, edge}
+        const wallFoot = (1 - smooth(edge / 1.47)) * (1 - smooth(distance / 0.55)) * (1 - pit)
+        const talus = Math.max(wallFoot, terraceFoot)
+        const contact = wallFoot * 0.84 + terraceFoot * 0.48 + bank * seam * relief * 0.33
+        return {y, floor, darkness, damp, contact, pit, distance, edge, talus, terraceFoot}
     }
 
     const positions: number[] = [], surface: number[] = [], indices: number[] = []
     const mistPositions: number[] = [], mistUvs: number[] = [], mistIndices: number[] = []
-    const slab = (x: number, y: number, z: number, w: number, d: number, height: number, yaw: number, salt: number, damp: number) =>
+    const slabFootprints: {x: number, z: number, cos: number, sin: number, w: number, d: number}[] = []
+    const slab = (x: number, y: number, z: number, w: number, d: number, height: number, yaw: number, salt: number, damp: number) => {
         appendRockSlab(positions, indices, surface, x, y, z, w, d, height, yaw, seed + salt, relief, damp)
+        slabFootprints.push({x, z, cos: Math.cos(yaw), sin: Math.sin(yaw), w: w + 0.12, d: d + 0.12})
+    }
+    const wallNormalAngle = (x: number, z: number) => Math.atan2(
+        contour(x, z + 0.34) - contour(x, z - 0.34),
+        contour(x + 0.34, z) - contour(x - 0.34, z),
+    )
+    const addTerraceSlab = (x: number, z: number, cliff: NonNullable<ReturnType<typeof terraceEdge>>, east: boolean) => {
+        const axis = east ? 0 : 1
+        const patch = rockPlane(x * 0.28 + z * 0.11, z * 0.32 - x * 0.09, seed + 721)
+        if (cavernRandom(x, z, seed + 734 + axis) > mix(0.03, 0.57, patch) * rubble) return
+        const size = cavernRandom(x, z, seed + 739 + axis)
+        const drift = (cavernRandom(x, z, seed + 751 + axis) - 0.5) * 0.81
+        const offset = 0.5 + cliff.lowerSide * mix(0.27, 0.52, size)
+        const tx = x + (east ? offset : drift), tz = z + (east ? drift : offset)
+        if (tiles[Math.round(tx)]?.[Math.round(tz)] !== cliff.low) return
+        const base = field(tx, tz)
+        const rise = cliff.high - cliff.low
+        if (!base || base.pit > 0.27 || base.y > cliff.low + rise * 0.48) return
+        const y = base.y - mix(0.16, 0.38, size)
+        const crest = cliff.low + rise * mix(0.43, 0.88, size)
+        slab(tx, y, tz, mix(0.24, 0.46, size), mix(0.38, 0.72, patch),
+            Math.max(0.35, crest - y), axis * Math.PI * 0.5 + (size - 0.5) * 0.65,
+            (x * depth + z) * 2 + axis + 1871, base.damp * 0.65)
+    }
     const row = (depth + SHELL_MARGIN * 2) * subdivisions + 1
     const vertices = new Int32Array(((width + SHELL_MARGIN * 2) * subdivisions + 1) * row).fill(-2)
     const vertex = (gx: number, gz: number) => {
@@ -287,29 +391,35 @@ export function buildRockyCavern({tiles, seed}: CavernLayout, detail: CavernDeta
         if (a >= 0 && b >= 0 && c >= 0) indices.push(a, b, c)
     }
     const looseRock = (x: number, y: number, z: number, radius: number, height: number, salt: number) => {
-        const start = positions.length / 3
-        const sides = 5 + Math.floor(cavernRandom(salt, 174, seed) * 3)
+        const sides = 4 + Math.floor(cavernRandom(salt, 174, seed) * 3)
         const angle = cavernRandom(salt, 1, seed) * Math.PI * 2
         const leanX = (cavernRandom(salt, 77, seed) - 0.5) * Math.min(height, radius * 2.2)
         const leanZ = (cavernRandom(salt, 78, seed) - 0.5) * Math.min(height, radius * 2.2)
-        for (let ring = 0; ring < 3; ring++) {
-            const widthFactor = [0.95, 1, 0.21][ring]
-            for (let i = 0; i < sides; i++) {
-                const a = angle + i / sides * Math.PI * 2 + ring * 0.11
-                const r = radius * widthFactor * (0.68 + cavernRandom(salt, i, seed + 25) * 0.61)
-                const py = [0, 0.43, 0.93][ring] + (cavernRandom(salt + ring, i, seed + 51) - 0.5) * 0.26
-                positions.push(x + r * Math.cos(a) + ring * leanX * 0.5,
-                    y + height * py, z + r * Math.sin(a) + ring * leanZ * 0.5)
-                surface.push(0, 0, 1, ring === 0 ? 0.48 : 0)
-                if (ring) {
-                    const lower = start + (ring - 1) * sides
-                    const next = (i + 1) % sides
-                    indices.push(lower + i, lower + next, lower + sides + i,
-                        lower + next, lower + sides + next, lower + sides + i)
-                }
+        const capWidth = mix(0.31, 0.71, cavernRandom(salt, 177, seed))
+        const rings = [0, 1, 2].map(ring => Array.from({length: sides}, (_, i) => {
+            const a = angle + (i + cavernRandom(salt, i, seed + 26) * 0.27) / sides * Math.PI * 2 + ring * 0.10
+            const r = radius * [0.90, 1, capWidth][ring] * mix(0.65, 1.24, cavernRandom(salt, i, seed + 25))
+            const py = [-0.08, 0.36, 0.88][ring] + (cavernRandom(salt + ring, i, seed + 51) - 0.5) * 0.32
+            return [x + r * Math.cos(a) + ring * leanX * 0.5, y + height * py, z + r * Math.sin(a) + ring * leanZ * 0.5]
+        }))
+        const add = (point: number[], contact: number) => {
+            const index = positions.length / 3
+            positions.push(point[0], point[1], point[2])
+            surface.push(0, 0, 1, contact)
+            return index
+        }
+        for (let ring = 0; ring < 2; ring++) {
+            for (let side = 0; side < sides; side++) {
+                const next = (side + 1) % sides
+                const a = add(rings[ring][side], ring === 0 ? 0.56 : 0)
+                const b = add(rings[ring][next], ring === 0 ? 0.56 : 0)
+                const c = add(rings[ring + 1][side], 0)
+                const d = add(rings[ring + 1][next], 0)
+                indices.push(a, b, c, b, d, c)
             }
         }
-        for (let i = 1; i < sides - 1; i++) indices.push(start + 2 * sides, start + 2 * sides + i, start + 2 * sides + i + 1)
+        const top = rings[2].map(point => add(point, 0))
+        for (let i = 1; i < sides - 1; i++) indices.push(top[0], top[i], top[i + 1])
     }
     const mist = (x: number, y: number, z: number, radius: number, levels: number) => {
         for (let layer = 0; layer < levels; layer++) {
@@ -339,14 +449,31 @@ export function buildRockyCavern({tiles, seed}: CavernLayout, detail: CavernDeta
             }
             if (!center) continue
             const chance = cavernRandom(x, z, seed + 91)
-            if (typeof tiles[x]?.[z] === 'number' && chance < rubble * (center.edge < 1.3 ? 0.24 : 0.085)) {
-                const cluster = center.edge < 1.4 && chance < 0.1
-                for (let i = 0; i < (cluster ? 3 : 1); i++) {
-                    const tx = x + (cavernRandom(x, z, seed + i * 7) - 0.5) * 0.76
-                    const tz = z + (cavernRandom(x, z, seed + i * 7 + 1) - 0.5) * 0.76
-                    const radius = (cluster && i === 0 ? 0.21 : 0.072) + cavernRandom(x, z, seed + i * 7 + 2) * 0.28
-                    looseRock(tx, (field(tx, tz)?.y ?? center.y) - radius * 0.21, tz, radius, radius * (0.57 + chance * 3.6),
-                        x * depth + z + i * 19)
+            if (isFloor(x, z)) {
+                const east = eastCliffs[x * depth + z], north = northCliffs[x * depth + z]
+                if (east) addTerraceSlab(x, z, east, true)
+                if (north) addTerraceSlab(x, z, north, false)
+            }
+            const deposit = rockPlane((x + z * 0.57) * 0.34, (z - x * 0.48) * 0.39, seed + 271)
+            const collection = center.talus > 0.18
+            const atTerrace = center.terraceFoot > 0.24
+            const scatter = 0.072 + center.talus * mix(0.31, 0.88, deposit) + center.terraceFoot * 0.57
+            if (isFloor(x, z) && chance < rubble * scatter) {
+                const count = collection ? Math.round(1 + rubble * (2.0 + deposit * 3.5)) : 1
+                const largest = atTerrace ? 0.56 : collection ? 0.47 : 0.30
+                const secondary = atTerrace ? 0.32 : 0.24
+                const smallest = collection ? 0.20 : 0.10
+                for (let i = 0; i < count; i++) {
+                    const tx = x + (cavernRandom(x, z, seed + i * 7) - 0.5) * (i === 0 ? 0.72 : 1.23)
+                    const tz = z + (cavernRandom(x, z, seed + i * 7 + 1) - 0.5) * (i === 0 ? 0.72 : 1.23)
+                    if (!isFloor(tx, tz)) continue
+                    const sample = field(tx, tz)
+                    if (!sample || sample.distance > 0.16 || sample.pit > 0.82) continue
+                    const size = cavernRandom(x, z, seed + i * 7 + 2)
+                    const radius = i === 0 ? mix(smallest, largest, size)
+                        : mix(0.047, i === 1 ? secondary : 0.145, size)
+                    const height = radius * mix(0.37, i === 0 ? 1.05 : 0.77, cavernRandom(x, z, seed + i * 7 + 3))
+                    looseRock(tx, sample.y - radius * 0.13, tz, radius, height, (x * depth + z) * 13 + i)
                 }
             }
             if (center.pit < 0.09 && center.distance < 0.22 && center.edge < 0.66
@@ -356,14 +483,23 @@ export function buildRockyCavern({tiles, seed}: CavernLayout, detail: CavernDeta
             }
             if (tiles[x]?.[z] === 'VOID' && exterior[x * depth + z] && center.pit < 0.2
                 && center.distance > 0.21 && center.distance < 1.24 && chance < 0.29 * rubble) {
-                const nx = contour(x + 0.34, z) - contour(x - 0.34, z)
-                const nz = contour(x, z + 0.34) - contour(x, z - 0.34)
-                const angle = Math.atan2(nz, nx)
+                const angle = wallNormalAngle(x, z)
                 const size = cavernRandom(x, z, seed + 462)
                 slab(x - Math.cos(angle) * 0.24, center.floor - 0.10, z - Math.sin(angle) * 0.24,
                     0.47 + size * 0.62, 0.58 + size * 0.63,
                     Math.max(1.38, center.y - center.floor + 0.41 + size * 1.05),
                     angle + (size - 0.5) * 0.74, x * depth + z + 487, center.damp * 0.78)
+            }
+            if (tiles[x]?.[z] === 'DEPTHS' && center.floor > 1.29 && center.pit > 0.77
+                && center.distance > 0.31 && center.distance < 1.47 && chance < 0.34 * rubble) {
+                const size = cavernRandom(x, z, seed + 793)
+                const y = center.y - 0.29
+                const crest = center.floor - mix(0.08, 0.93, size)
+                if (crest - y > 0.43) {
+                    slab(x, y, z, mix(0.35, 0.62, size), mix(0.53, 0.79, cavernRandom(x, z, seed + 797)),
+                        Math.min(2.1, crest - y), wallNormalAngle(x, z) + (size - 0.5) * 0.91,
+                        x * depth + z + 2753, center.damp * 0.88)
+                }
             }
             if (mistLayers && center.pit > 0.79 && center.distance >= 0.75 && chance < 0.34) {
                 mist(x, Math.min(center.floor - 0.92, center.y + 1.04), z, 1.24 + chance * 3.6, mistLayers)
@@ -400,5 +536,19 @@ export function buildRockyCavern({tiles, seed}: CavernLayout, detail: CavernDeta
             placed.push(rock)
         }
     }
-    return {positions, indices, surface, mistPositions, mistUvs, mistIndices, heightAt: (x: number, z: number) => field(x, z)?.y}
+    const walkHeightAt = (x: number, z: number) => {
+        const clearance = 0.11
+        if (!isFloor(x - clearance, z) || !isFloor(x + clearance, z)
+            || !isFloor(x, z - clearance) || !isFloor(x, z + clearance)) return
+        for (const slab of slabFootprints) {
+            const dx = x - slab.x, dz = z - slab.z
+            const u = (dx * slab.cos + dz * slab.sin) / slab.w
+            const v = (dz * slab.cos - dx * slab.sin) / slab.d
+            if (u * u + v * v < 1) return
+        }
+        const sample = field(x, z)
+        if (sample && sample.distance <= 0.08) return sample.y
+    }
+    return {positions, indices, surface, mistPositions, mistUvs, mistIndices,
+        heightAt: (x: number, z: number) => field(x, z)?.y, walkHeightAt}
 }

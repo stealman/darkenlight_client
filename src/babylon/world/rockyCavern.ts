@@ -184,7 +184,7 @@ export class RockyCavern {
 
     render(layout: CavernLayout, detail: CavernDetail) {
         this.detail = detail === 'HIGH' ? 2 : detail === 'MEDIUM' ? 1 : 0
-        const {positions, indices, surface, mistPositions, mistUvs, mistIndices, heightAt} = buildRockyCavern(layout, detail)
+        const {positions, indices, surface, mistPositions, mistUvs, mistIndices, heightAt, walkHeightAt} = buildRockyCavern(layout, detail)
         const data = new VertexData()
         data.positions = positions
         data.indices = indices
@@ -202,6 +202,6 @@ export class RockyCavern {
             mist.indices = mistIndices
             mist.applyToMesh(this.mist)
         }
-        return heightAt
+        return {heightAt, walkHeightAt}
     }
 }

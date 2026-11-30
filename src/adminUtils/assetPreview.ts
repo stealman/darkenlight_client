@@ -31,7 +31,7 @@ import { Renderer } from '@/babylon/scene/renderer'
 import { Lights } from '@/babylon/scene/lights'
 import type { MeshAnimation } from '@/babylon/animations/animation'
 import { createTerrainPreview } from './terrainPreview'
-import { createIndoorPreview } from './indoorPreview'
+import { createIndoorPreview, type IndoorWalkAnimation } from './indoorPreview'
 import { createStaticBiomePreview } from './staticBiomePreview'
 import { createProceduralTreePreview } from './proceduralTreePreview'
 import { createHumanHousePreview } from './humanHousePreview'
@@ -85,6 +85,7 @@ export async function installAssetPreview(
     setTerrainLighting: (active: boolean) => void,
     setStaticLighting: (phase?: number) => void,
     setIndoorLighting: (active: boolean) => void,
+    animateIndoorCharacter: (character: CharacterModel, mode: IndoorWalkAnimation) => void,
 ) {
     const panel = root.querySelector<HTMLElement>('.admin-utils__panel')!
     const hint = root.querySelector<HTMLElement>('.admin-utils__hint')!
@@ -167,7 +168,7 @@ export async function installAssetPreview(
     scene.onDisposeObservable.addOnce(() => shrubRenderer?.dispose())
     const terrain = createTerrainPreview(scene, parent, camera, ground, setTerrainLighting)
     panel.append(terrain.controls)
-    const indoor = createIndoorPreview(scene, camera, ground, getCharacter, setIndoorLighting)
+    const indoor = createIndoorPreview(scene, camera, ground, getCharacter, setIndoorLighting, animateIndoorCharacter)
     panel.append(indoor.controls)
     const biomes = createStaticBiomePreview(scene, camera, ground, setStaticLighting, () => void show(false))
     controls.prepend(biomes.controls)
@@ -470,7 +471,7 @@ export async function installAssetPreview(
             indoor.setActive(isIndoor)
             rotationControl.hidden = name === 'Terrain' || isIndoor || usesBiomes
             hint.textContent = name === 'Terrain' ? 'Pravým tlačítkem posouvej · kolečkem přibližuj' : assetHint
-            if (isIndoor) hint.textContent = 'Tažením otáčej · pravým tlačítkem posouvej · kolečkem přibližuj'
+            if (isIndoor) hint.textContent = 'Levým kliknutím jdi · tažením otáčej · pravým posouvej · kolečkem přibližuj'
             if (controls.hidden) localStorage.setItem(storageKey, JSON.stringify({tab: name}))
             else list(true)
             if (name === 'Postava') {camera.target.set(0, 1.05, 0); camera.radius = 3.45; rotatePreview()}
