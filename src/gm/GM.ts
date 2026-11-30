@@ -829,7 +829,7 @@ export const GMManager = {
         this.shedHighSide.value = '+Z'
         this.shedSideFills.value = { '+X': '', '-X': '', '+Z': '', '-Z': '' }
         this.buildingAppearance.value = {
-            ...BUILDING_WEAR_DEFAULTS, roofSnow: 'auto',
+            ...BUILDING_WEAR_DEFAULTS, roofSnow: 'auto', roofTone: 'terracotta',
             ...(type === 1 ? {chimney: true, porch: false} : type === 2 ? SHELTER_SHAPE_DEFAULTS : {}),
         }
     },

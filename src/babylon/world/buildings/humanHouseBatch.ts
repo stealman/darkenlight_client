@@ -10,7 +10,8 @@ import { STATIC_TERRAIN_CONTACT_ATTRIBUTE } from '../statics/staticTerrainContac
 import { updateWorldInstanceBuffers, uploadWorldInstanceMatrixRange } from '../worldInstanceBuffers'
 import { Prefab } from '../worldRenderer'
 import { createHouseMaterial, HOUSE_SURFACE } from './houseMaterial'
-import { HOUSE_PART } from './buildingWear'
+import { HOUSE_PART, isRoofTile } from './buildingWear'
+import { HOUSE_ATLAS_ROW_STRIDE, HOUSE_GROUND_HEIGHT_STEPS } from './houseGroundWeathering'
 import { HouseCutoutBatch } from './houseCutoutBatch'
 import { HouseCutoutQuery } from './houseCutoutQuery'
 import { getHouseVisibility, houseWallMask, packHousePlacement } from './houseVisibility'
@@ -112,10 +113,11 @@ export class HumanHouseBatch {
         }
         const wallAt = (x: number, z: number) => houseWallMask(x, z, layout.halfExtentX - 0.16, layout.halfExtentZ - 0.16)
         const placement = (walls: number) => packHousePlacement(instance.slot, walls)
-        const height = Math.round(center.y * 256) * 16
+        const height = Math.round(center.y * HOUSE_GROUND_HEIGHT_STEPS) * HOUSE_ATLAS_ROW_STRIDE
         const append = (part: HumanHouseLayout['shell'][number], transform: Matrix, walls: number) => {
             const offset = timber.matrices.length * 4
-            this.surface.set([part.kind, part.seed, part.detail, snow], offset)
+            // The tile palette shares the snow component: each tone owns a range of two.
+            this.surface.set([part.kind, part.seed, part.detail, snow + (isRoofTile(part.kind) ? 2 * layout.roofTone : 0)], offset)
             timber.matrices.push(part.matrix.multiply(transform))
             timber.uvData.push(new Vector2(part.uv.x + placement(walls) * 16, part.uv.y + height))
         }
@@ -135,6 +137,7 @@ export class HumanHouseBatch {
             // Whole rows of eight cells carry placement and the chimney flag.
             const walls = wallAt(part.matrix.m[12], part.matrix.m[14])
             masonry.uvData[index].x += (placement(walls) * 2 + Number(part.roof)) * 8
+            masonry.uvData[index].y += height
         }
         this.instances.push(instance)
         return instance

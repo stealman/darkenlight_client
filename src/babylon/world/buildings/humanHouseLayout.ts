@@ -3,7 +3,7 @@ import { MaterialEnum1 } from '@/babylon/materials'
 import { createStaticVariation } from '../statics/staticVariation'
 import { BUILDING_WEAR_DEFAULTS } from '@game/world/buildings/buildingAppearance'
 import type { BuildingAppearance } from '@game/world/buildings/buildingAppearance'
-import { applyBuildingWear, HOUSE_PART } from './buildingWear'
+import { applyBuildingWear, HOUSE_PART, roofTileToneIndex } from './buildingWear'
 import type { BuildingStonePart, BuildingTimberPart } from './buildingWear'
 
 const wallStyles = {
@@ -19,7 +19,7 @@ export const HUMAN_HOUSE_FLOOR_Y = 0.12
 export const HOUSE_DOOR_OPEN_ANGLE = -Math.PI / 2
 export const humanHouseDefaults = {
     width: HUMAN_HOUSE_WIDTH, depth: HUMAN_HOUSE_DEPTH, facing: '+Z', seed: 1, chimney: true, porch: true, doorOpen: false,
-    foundationMaterial: 'stone', wallMaterial: 'wood', roofSnow: 'auto',
+    foundationMaterial: 'stone', wallMaterial: 'wood', roofSnow: 'auto', roofTone: 'terracotta',
     ...BUILDING_WEAR_DEFAULTS,
 } as const
 
@@ -185,6 +185,7 @@ export function createHumanHouse(options: HumanHouseOptions) {
         // Rows overlap down the slope. A continuous underside covers the narrow tile joints.
         const mid = surface(0, slopeLength / 2)
         box(length - 0.07, 0.095, slopeLength - 0.025, mid.x, mid.y - 0.045, mid.z, beam, HOUSE_PART.roof, angle, yaw)
+        shell[shell.length - 1].wearProfile = 'roofDeck'
         const rows = Math.ceil(slopeLength / 0.39)
         const stride = slopeLength / rows
         const columns = Math.round(length / 0.27)
@@ -236,8 +237,10 @@ export function createHumanHouse(options: HumanHouseOptions) {
             const x = start - run + 0.075
             const beamEnd = roofSurface(0.15 - z, length / 2)
             rock(0.27, 0.20, 0.27, x, 0.10, z, 0, false, true)
+            masonry[masonry.length - 1].footing = true
             porchShadowBoxes.push(box(0.15, 1.72, 0.17, x, 1.02, z, beam, HOUSE_PART.timber,
                 0, 0, variety.signed(shell.length, 6) * 0.025))
+            shell[shell.length - 1].wearProfile = 'post'
             box(0.10, 0.50, 0.11, x + 0.15, 1.66, z, beam, HOUSE_PART.timber, 0, 0, -0.73)
             box(0.11, 0.14, length + 0.06, beamEnd.x, beamEnd.y - 0.02, z, beam, HOUSE_PART.roofTimber, -angle, Math.PI / 2)
         }
@@ -261,7 +264,30 @@ export function createHumanHouse(options: HumanHouseOptions) {
     const roofSnow: 'auto' | number = typeof options.roofSnow === 'number' && Number.isFinite(options.roofSnow)
         ? Math.min(1, Math.max(0, options.roofSnow)) : 'auto'
     const wear = applyBuildingWear(shell, masonry, seed, width, depth, options, chimney)
+    if (wear.imprecision > 0) {
+        const sin = Math.sin(yaw), cos = Math.cos(yaw)
+        for (const {kind, matrix, detail} of wear.shell) {
+            if (kind !== HOUSE_PART.board) continue
+            const {m} = matrix
+            let shorten = 0
+            // Fit the skewed tops under both roof slopes while keeping the bottom of each plank in place.
+            for (const x of [-0.5, 0.5]) {
+                const y = 0.5 + x * detail
+                for (const z of [-0.5, 0.5]) {
+                    const px = m[12] + x * m[0] + y * m[4] + z * m[8]
+                    const pz = m[14] + x * m[2] + y * m[6] + z * m[10]
+                    const py = m[13] + x * m[1] + y * m[5] + z * m[9]
+                    shorten = Math.max(shorten, (py - wallTop(px * sin + pz * cos)) / (y + 0.5))
+                }
+            }
+            if (shorten > 0) {
+                matrix.setRowFromFloats(1, m[4], m[5] - shorten, m[6], 0)
+                    .setTranslationFromFloats(m[12], m[13] - shorten * 0.5, m[14])
+            }
+        }
+    }
     return {shell: wear.shell, doorParts, doorHinge, masonry: wear.masonry, windows, width, depth, halfExtentX, halfExtentZ,
         stone: {...stone, roughness: stone.roughness + wear.imprecision * 0.53},
-        yaw, eaveY, ridgeY, roofLength, chimney: wear.chimney, roofSnow, door, win, leafWidth, porchShadowBoxes} as const
+        yaw, eaveY, ridgeY, roofLength, chimney: wear.chimney, roofSnow, roofTone: roofTileToneIndex(options.roofTone),
+        door, win, leafWidth, porchShadowBoxes} as const
 }

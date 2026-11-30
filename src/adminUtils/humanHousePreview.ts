@@ -2,6 +2,9 @@ import { Matrix, Vector2, Vector3 } from '@babylonjs/core'
 import type { Camera, Scene, TransformNode } from '@babylonjs/core'
 import { WorldDataManager } from '@/data/worldDataManager'
 import { Settings } from '@/settings/settings'
+import { ROOF_TILE_TONES } from '@game/world/buildings/buildingAppearance'
+import type { RoofTileTone } from '@game/world/buildings/buildingAppearance'
+import { roofTileToneLabels } from '@/babylon/world/buildings/buildingWear'
 import { HumanHouseBatch, houseSnowAmount } from '@/babylon/world/buildings/humanHouseBatch'
 import { getHouseVisibility, houseWallMask } from '@/babylon/world/buildings/houseVisibility'
 import { createHumanHouse, HUMAN_HOUSE_FLOOR_Y } from '@/babylon/world/buildings/humanHouseLayout'
@@ -20,18 +23,23 @@ type ViewMode = 'outside' | 'behind' | 'inside'
 type PreviewOptions = HumanHouseOptions & HumanShelterOptions
 type HousePreviewOptions = PreviewOptions & {variants?: PreviewOptions[]}
 
-export function createHumanHousePreview(scene: Scene, parent: TransformNode, refresh: () => void) {
+export function createHumanHousePreview(scene: Scene, parent: TransformNode, refresh: (tone?: RoofTileTone) => void) {
     const controls = document.createElement('fieldset')
     controls.className = 'admin-utils__static-controls'
-    controls.innerHTML = `<legend>Viditelnost domu</legend>
+    controls.innerHTML = `<legend>Náhled domu</legend>
         <label class="admin-utils__field">Pohled<select id="houseViewMode">
         <option value="outside">Zvenku</option><option value="behind">Za domem · výřez</option>
         <option value="inside">Uvnitř</option></select></label>
+        <label class="admin-utils__field">Odstín tašek<select id="houseRoofTone">
+        ${ROOF_TILE_TONES.map(tone => `<option value="${tone}">${roofTileToneLabels[tone]}</option>`).join('')}
+        </select></label>
         <label><input type="checkbox"> Čtyři varianty tvaru</label>`
     controls.hidden = true
-    const viewSelect = controls.querySelector('select')!
+    const viewSelect = controls.querySelector<HTMLSelectElement>('#houseViewMode')!
+    const toneSelect = controls.querySelector<HTMLSelectElement>('#houseRoofTone')!
     const compare = controls.querySelector('input')!
-    compare.onchange = refresh
+    compare.onchange = () => refresh()
+    toneSelect.onchange = () => refresh(ROOF_TILE_TONES[toneSelect.selectedIndex])
     const visibility = getHouseVisibility(scene)
     const reveal = visibility.player
     let mode: ViewMode = 'outside'
@@ -98,6 +106,7 @@ export function createHumanHousePreview(scene: Scene, parent: TransformNode, ref
             const baseSeed = typeof options.seed === 'number' ? options.seed : 1
             const createLayout = shelter ? createHumanShelter : createHumanHouse
             const common = createLayout(options)
+            toneSelect.selectedIndex = common.roofTone
             houses = plots.map((slot, index) => ({...slot, layout: variants[index] || compare.checked && index > 0
                 ? createLayout({...options, seed: baseSeed + (compare.checked ? index : 0), ...variants[index]}) : common}))
             const map = WorldDataManager.getBlockMap()

@@ -61,8 +61,12 @@ export const masonryTopWeatheringFunctions = `
 export const masonryTopWeatheringFragment = `
     masonryPuddle = 0.0;
     float masonryUp = smoothstep(0.38, 0.85, geometricNormalW.y);
-    float sideEdge = smoothstep(-0.40, -0.08, geometricNormalW.y)
-        * (1.0 - smoothstep(0.38, 0.65, geometricNormalW.y));
+    #ifdef HOUSE_MASONRY
+        float sideEdge = 0.0;
+    #else
+        float sideEdge = smoothstep(-0.40, -0.08, geometricNormalW.y)
+            * (1.0 - smoothstep(0.38, 0.65, geometricNormalW.y));
+    #endif
     if (abs(vMasonryTop.z) > 0.5 && (masonryUp > 0.0 || (sideEdge > 0.0 && vMasonryTop.w < 0.46))) {
         float exposed = smoothstep(0.35, 0.88, masonrySkyExposure(vMasonryTop.xyz)) * (1.0 - staticSnowCover);
         if (exposed > 0.0) {

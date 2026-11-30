@@ -6,6 +6,8 @@ import { Prefab, WorldRenderer } from './worldRenderer'
 import { StaticTerrainContact } from './statics/staticTerrainContact'
 import { stoneAtlasRow, stoneAtlasShader } from './stoneAtlas'
 import { terrainTextureUrls } from './terrainTextureUrls'
+import { configureTerrainNoiseTexture, terrainContactMossShader, terrainNoiseShader } from './terrainSurfaceShader'
+import { HOUSE_ATLAS_ROW_STRIDE, HOUSE_GROUND_HEIGHT_STEPS, houseGroundWeatheringShader } from './buildings/houseGroundWeathering'
 import { configureHouseReveal } from './buildings/houseVisibility'
 import { FULL_TOP_EXPOSURE, MASONRY_TOP_EXPOSURE, markMasonryTopExposure, masonryTopWeatheringFragment,
     masonryTopWeatheringFunctions, TOP_CENTER_EXPOSURE } from './masonryTopWeathering'
@@ -136,7 +138,7 @@ function createMaterial(scene: Scene, weathering: boolean, topWeathering: boolea
     if (weathering) material.AddUniform('masonryRelief', 'sampler2D', load(terrainTextureUrls.stonePathRelief))
     const varyings = 'varying vec2 vMasonryUV; varying float vMasonryRow; varying float vMasonryCrown; varying float vMasonryTopGlow;'
         + 'varying vec4 vMasonryEdges;'
-        + (houseInstances ? 'varying float vMasonryHouse;' : '')
+        + (houseInstances ? 'varying vec2 vMasonryHouse;' : '')
         + (topWeathering ? 'varying vec4 vMasonryTop;' : '')
     if (topWeathering) material.AddAttribute(MASONRY_TOP_EXPOSURE)
     material.Vertex_Definitions(`${stoneAtlasShader}${varyings} attribute vec2 uvc;
@@ -152,8 +154,9 @@ function createMaterial(scene: Scene, weathering: boolean, topWeathering: boolea
         // The atlas row packs instance flags. The fractional parts carry shape and seed.
         vec2 cell = floor(uvc);
         ${houseInstances ? `
-            vMasonryHouse = floor(cell.x / 8.0);
-            cell.x -= vMasonryHouse * 8.0;` : ''}
+            vec2 house = floor(cell / vec2(8.0, ${HOUSE_ATLAS_ROW_STRIDE}.0));
+            vMasonryHouse = vec2(house.x, house.y / ${HOUSE_GROUND_HEIGHT_STEPS}.0);
+            cell -= house * vec2(8.0, ${HOUSE_ATLAS_ROW_STRIDE}.0);` : ''}
         float polished = step(${POLISHED_ROW_OFFSET}.0, cell.y);
         cell.y -= polished * ${POLISHED_ROW_OFFSET}.0;
         float grave = floor(cell.y / ${GRAVE_ROW_OFFSET}.0);
@@ -227,6 +230,7 @@ function createMaterial(scene: Scene, weathering: boolean, topWeathering: boolea
         }
     ` + (topWeathering ? masonryTopWeatheringFunctions : ''))
     material.Fragment_Before_Lights(`
+        ${houseInstances ? 'surfaceAlbedo = houseGroundWeathering(surfaceAlbedo, vPositionW, geometricNormalW, vMasonryHouse.y);' : ''}
         vec3 dpX = dFdx(vPositionW), dpY = dFdy(vPositionW);
         float masonryPedestal = 1.0 - step(0.5, abs(vMasonryEdges.w - 1.0));
         float masonryPolished = step(6.5, vMasonryEdges.w);
@@ -280,6 +284,15 @@ function createMaterial(scene: Scene, weathering: boolean, topWeathering: boolea
     `)
     const contact = existingContact ?? (weathering ? new StaticTerrainContact(material) : null)
     existingContact?.configureMaterial(material)
+    if (houseInstances) {
+        material.Fragment_Definitions(`
+            #define HOUSE_MASONRY
+            ${material.CustomParts.Fragment_Definitions}
+            ${contact ? '' : terrainNoiseShader + terrainContactMossShader}
+            ${houseGroundWeatheringShader}
+        `)
+        if (!contact) configureTerrainNoiseTexture(material, 1)
+    }
     if (topWeathering) {
         material.Fragment_Before_Lights((material.CustomParts.Fragment_Before_Lights ?? '') + masonryTopWeatheringFragment)
     }
@@ -299,7 +312,7 @@ function createMaterial(scene: Scene, weathering: boolean, topWeathering: boolea
             finalSpecularScaled *= max(masonryPolished, ${topWeathering ? 'masonryPuddle' : '0.0'});
         #endif
     `)
-    if (houseInstances) configureHouseReveal(material, 'floor(vMasonryHouse * 0.5 + 0.25)', 'mod(vMasonryHouse, 2.0) > 0.5', blended)
+    if (houseInstances) configureHouseReveal(material, 'floor(vMasonryHouse.x * 0.5 + 0.25)', 'mod(vMasonryHouse.x, 2.0) > 0.5', blended)
     if (!houseInstances) material.shadowDepthWrapper = new ShadowDepthWrapper(material, scene, {standalone: true})
     return {material, contact}
 }
@@ -370,7 +383,7 @@ function createMasonryBatch(shape: MasonryShape, castsSunShadow = true, houseIns
                 return index
             }
             if (this.topWeathering && exposedTop) this.topExposure[index] = FULL_TOP_EXPOSURE
-            WorldRenderer.addWeatheredBlock(matrix, uv, anchor, 0.82,
+            WorldRenderer.addWeatheredBlock(matrix, uv, anchor, houseInstances ? 0 : 0.82,
                 {target: this, sampleAtCenter: true, highGroundWear: 'masonryGround', snowProfile: 'masonrySnow',
                     groundDamp: appearance === 'wellBase' ? 'wellBase' : undefined})
             return index

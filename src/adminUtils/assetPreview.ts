@@ -40,6 +40,7 @@ import type { TreePlacement } from '@/babylon/world/trees/treeRenderer'
 import type { TreeSnowFootprint } from '@/babylon/world/trees/treeGroundSurface'
 import { createEntranceSnowCoverMask } from '@/babylon/world/snowCoverMask'
 import { Settings } from '@/settings/settings'
+import type { RoofTileTone } from '@game/world/buildings/buildingAppearance'
 
 function countStaticPlotTriangles(
     plots: readonly {x: number, z: number}[],
@@ -254,7 +255,7 @@ export async function installAssetPreview(
     }
     weapon.add(new Option('Bez zbraně', ''))
     Object.values(WeaponModelsCb).forEach(value => weapon.add(new Option(value.model, String(value.id))))
-    const show = async (reset: boolean) => {
+    const show = async (reset: boolean, roofTone?: RoofTileTone) => {
         clear()
         const current = generation
         localStorage.setItem(storageKey, JSON.stringify({tab, choice: choice.value}))
@@ -277,6 +278,10 @@ export async function installAssetPreview(
             else if (reset && isHumanShelter) parameters.value = JSON.stringify(humanShelterDefaults, null, 2)
             else if (reset) parameters.value = JSON.stringify(tab === 'Statics' ? { ...StaticObjectsCodebook.get(id), meta: id === 403 ? { bannerIndex: 0 } : { facing: '+Z' } } : tab === 'Buildings' ? { facing: '+Z', doorOpen: false } : { ...Object.values(MonsterTypes).find(v => v.id === id) }, null, 2)
             const data = JSON.parse(parameters.value)
+            if (roofTone) {
+                data.roofTone = roofTone
+                parameters.value = JSON.stringify(data, null, 2)
+            }
             if (tab === 'Statics') {
                 const useContact = !Settings.isDetalLevelLow()
                 WorldRenderer.staticTerrainContact = useContact ? staticContact : null
@@ -371,7 +376,7 @@ export async function installAssetPreview(
                 biomes.prepareTerrain()
                 if (isHumanHouse || isHumanShelter) {
                     if (!humanHouse) {
-                        humanHouse = createHumanHousePreview(scene, parent, () => void show(false))
+                        humanHouse = createHumanHousePreview(scene, parent, tone => void show(false, tone))
                         controls.insertBefore(humanHouse.controls, parameters.parentElement)
                     }
                     humanHouse.controls.hidden = false

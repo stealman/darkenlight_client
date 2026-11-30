@@ -81,6 +81,12 @@
                     <input v-model.number="appearance.seed" type="number" step="1" placeholder="From location">
                 </label>
                 <label class="building-editor__field">
+                    Roof tiles
+                    <select v-model="appearance.roofTone">
+                        <option v-for="tone in ROOF_TILE_TONES" :key="tone" :value="tone">{{ roofTileToneLabels[tone] }}</option>
+                    </select>
+                </label>
+                <label class="building-editor__field">
                     Roof snow
                     <select v-model="snowMode">
                         <option value="auto">From terrain</option>
@@ -123,6 +129,8 @@
 <script setup>
 import { computed } from 'vue'
 import { GMManager } from '@/gm/GM'
+import { roofTileToneLabels } from '@/babylon/world/buildings/buildingWear'
+import { ROOF_TILE_TONES } from '@game/world/buildings/buildingAppearance'
 
 const buildingNames = {1: 'Human House · 5 × 3', 2: 'Human Shelter', 3: 'Stone Mausoleum · 4 × 4', 4: 'Cabin · 4 × 3'}
 const directions = ['+Z', '-Z', '+X', '-X']
