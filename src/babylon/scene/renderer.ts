@@ -53,6 +53,7 @@ import { ActiveMeshFreezer } from '@/babylon/scene/activeMeshFreezer'
 import { flushActorVisualPreparation, startActorVisualPreparation } from '@/babylon/scene/actorVisualPreparation'
 import { modelAssetUrl, setSceneModelLod } from '@/babylon/modelAssetUrl'
 import { ActorContactShadows } from '@/babylon/world/actorContactShadows'
+import { TerrainManager } from '@/babylon/world/terrainManager'
 
 const GAME_FRAME_INTERVAL_MS = 1000 / 90
 
@@ -346,6 +347,11 @@ export const Renderer = {
 
         Connector.processMessages(actualTime)
         this.actorContactShadows?.update()
+        if (this.camera && Lights.indoor && TerrainManager.cavernTerrain) {
+            const player = MyPlayer.myChar
+            const feet = player && !MyPlayer.worldTransitionPending ? MyPlayer.myModel?.node.getAbsolutePosition() ?? player.pos : null
+            TerrainManager.cavernTerrain.updatePlayerReveal(this.camera, feet, player?.getModelHeight() ?? 0, timeRate)
+        }
         if (MyPlayer.myChar) ActiveMeshFreezer.updateViewPosition(MyPlayer.myChar.pos)
         scene.render()
         flushActorVisualPreparation(scene, frameStartedAt)

@@ -92,6 +92,91 @@ test('baked cavern chunks share terrain heights, collision and lighting normals 
     assert.ok(right.shadow.indices.length < right.rock.indices.length / 4)
 })
 
+test('cavern walls occlude low views from outside without adding walls along chunk seams', () => {
+    const chunks = load('cavernChunks')
+    const decoration = load('cavernDecoration')
+    const surface = load('rockyCavernSurface', {'./cavernChunks': chunks, './cavernDecoration': decoration})
+    const baker = load('cavernChunkBaker', {'./rockyCavernSurface': surface, './cavernChunks': chunks, './cavernDecoration': decoration})
+    const tiles = Array.from({length: 24}, () => Array(14).fill(0))
+    const layout = {tiles, seed: 183}
+    const bake = baker.prepareCavernChunks(layout)
+
+    function firstFaceAt({positions, indices}, y, z) {
+        // Project front-facing triangles onto the plane of a ray looking along +X.
+        let nearest = Infinity
+        for (let i = 0; i < indices.length; i += 3) {
+            const a = indices[i] * 3, b = indices[i + 1] * 3, c = indices[i + 2] * 3
+            const uy = positions[b + 1] - positions[a + 1], uz = positions[b + 2] - positions[a + 2]
+            const vy = positions[c + 1] - positions[a + 1], vz = positions[c + 2] - positions[a + 2]
+            const det = uy * vz - uz * vy
+            if (det <= 0) continue
+            const dy = y - positions[a + 1], dz = z - positions[a + 2]
+            const u = (dy * vz - dz * vy) / det, v = (dz * uy - dy * uz) / det
+            if (u < 0 || v < 0 || u + v > 1) continue
+            nearest = Math.min(nearest, positions[a] + u * (positions[b] - positions[a]) + v * (positions[c] - positions[a]))
+        }
+        return nearest
+    }
+
+    for (const detail of ['LOW', 'MEDIUM', 'HIGH']) {
+        const outer = bake(detail, {x: -12, z: 0}).rock
+        const left = bake(detail, {x: 0, z: 0}).rock
+        const right = bake(detail, {x: 12, z: 0}).rock
+        for (const z of [2.41, 5.79, 10.37]) {
+            assert.ok(firstFaceAt(outer, 1, z) < -2, `${detail}: the camera sees through the exterior wall`)
+        }
+        for (const rock of [left, right]) {
+            for (let i = 0; i < rock.positions.length; i += 3) {
+                const [x, y, z] = rock.positions.subarray(i, i + 3)
+                assert.ok(x !== 11.5 || z < 1 || z > 10 || y > -5, `${detail}: a wall crosses the room at the chunk seam`)
+            }
+        }
+    }
+})
+
+test('cavern reveal blends foreground faces and keeps the background opaque within the same patch', async () => {
+    const babylon = await import('@babylonjs/core')
+    const {Mesh, NullEngine, Ray, Scene, Vector3, Vector4, VertexData} = babylon
+    const {CavernRevealChunk} = load('cavernReveal', {
+        '@babylonjs/core': babylon,
+        '@/babylon/scene/activeMeshFreezer': {ActiveMeshFreezer: {invalidate() {}}},
+    })
+    const engine = new NullEngine()
+    try {
+        const scene = new Scene(engine)
+        const mesh = new Mesh('cave', scene)
+        const positions = new Float32Array([
+            0, 0, 0, 1, 0, 0, 0, 1, 0,
+            0, 0, 1, 1, 0, 1, 0, 1, 1,
+            0, -0.2, 0, 1, -0.2, 0, 0, -0.2, 1,
+            6, 0, 0, 7, 0, 0, 6, 1, 0,
+        ])
+        const indices = new Uint16Array([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11])
+        const vertices = new VertexData()
+        vertices.positions = positions
+        vertices.indices = indices
+        vertices.applyToMesh(mesh)
+        const chunk = new CavernRevealChunk(mesh, {positions, indices})
+        const toward = new Ray(new Vector3(0.25, 0.25, -2), new Vector3(0, 0, 1), 3)
+        const away = new Ray(new Vector3(0.25, 0.25, 2), new Vector3(0, 0, -1), 3)
+        assert.ok(chunk.occludes(toward))
+        assert.ok(!chunk.occludes(away), 'the back face is culled')
+        toward.length = 1.99
+        assert.ok(!chunk.occludes(toward), 'the rock is behind the player')
+
+        const frustum = {intersects: ({min}) => min.x < 3}
+        const plane = new Vector4(0, -1, 0.5, -0.1)
+        assert.equal(chunk.apply({frustum, plane, material: {isReadyForSubMesh: () => false}}), false)
+        assert.equal(mesh.subMeshes.length, 1, 'keep the original draw while the shader compiles')
+        assert.equal(chunk.apply({frustum, plane, material: {isReadyForSubMesh: () => true}}), true)
+        assert.deepEqual(mesh.subMeshes.map(part => [part.materialIndex, part.indexStart, part.indexCount]), [[0, 0, 9], [1, 9, 3]])
+        assert.deepEqual([...mesh.getIndices()], [3, 4, 5, 6, 7, 8, 9, 10, 11, 0, 1, 2])
+        chunk.apply()
+        assert.deepEqual(mesh.subMeshes.map(part => [part.materialIndex, part.indexStart, part.indexCount]), [[0, 0, 12]])
+        assert.deepEqual(mesh.getIndices(), indices)
+    } finally { engine.dispose() }
+})
+
 test('packed regions preserve seams and walkability at each detail', () => {
     const chunks = load('cavernChunks')
     const decoration = load('cavernDecoration')

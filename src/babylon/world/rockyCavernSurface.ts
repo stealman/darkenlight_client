@@ -22,6 +22,7 @@ const detailSettings = {
     HIGH: {subdivisions: 10, relief: 1, rubble: 1, mistLayers: 3},
 } as const
 const SHELL_WIDTH = 3.15
+const SHELL_BASE_DEPTH = 6
 export const CAVERN_SHELL_MARGIN = Math.ceil(SHELL_WIDTH)
 const SHELL_MARGIN = CAVERN_SHELL_MARGIN
 const clamp = (n: number, lo = 0, hi = 1) => Math.max(lo, Math.min(hi, n))
@@ -193,6 +194,7 @@ type PreparedCavern = {
     eastCliffs: (TerraceEdge | undefined)[]
     northCliffs: (TerraceEdge | undefined)[]
     hasCliffs: boolean
+    shellBaseY: number
 }
 
 export function prepareRockyCavern(layout: CavernLayout) {
@@ -217,22 +219,25 @@ export function prepareRockyCavern(layout: CavernLayout) {
     }
     const eastCliffs: (TerraceEdge | undefined)[] = new Array(width * depth)
     const northCliffs: (TerraceEdge | undefined)[] = new Array(width * depth)
+    let minFloor = Infinity
     for (let x = 0; x < width; x++) {
         for (let z = 0; z < depth; z++) {
             const level = tiles[x][z]
             if (typeof level !== 'number') continue
+            minFloor = Math.min(minFloor, level)
             eastCliffs[x * depth + z] = terraceEdge(level, tiles[x + 1]?.[z])
             northCliffs[x * depth + z] = terraceEdge(level, tiles[x][z + 1])
         }
     }
     const hasCliffs = terraceContours.size > 0
-    const prepared = {exterior, pillars, isFloor, contour, eastCliffs, northCliffs, hasCliffs}
+    const shellBaseY = (Number.isFinite(minFloor) ? minFloor : 0) - SHELL_BASE_DEPTH
+    const prepared = {exterior, pillars, isFloor, contour, eastCliffs, northCliffs, hasCliffs, shellBaseY}
     return (detail: CavernDetail, bounds?: CavernBounds, bake = false) => buildCavernWindow(layout, prepared, detail, bounds, bake)
 }
 
 function buildCavernWindow({tiles, seed}: CavernLayout, prepared: PreparedCavern, detail: CavernDetail, bounds: CavernBounds | undefined, bake: boolean) {
     const width = tiles.length, depth = tiles[0]?.length ?? 0
-    const {exterior, pillars, isFloor, contour, eastCliffs, northCliffs, hasCliffs} = prepared
+    const {exterior, pillars, isFloor, contour, eastCliffs, northCliffs, hasCliffs, shellBaseY} = prepared
     const {subdivisions: previewSubdivisions, relief, rubble, mistLayers} = detailSettings[detail]
     const subdivisions = bake ? CAVERN_GAME_SUBDIVISIONS[detail] : previewSubdivisions
     const minX = Math.max(-SHELL_MARGIN, bounds?.minX ?? -SHELL_MARGIN)
@@ -439,9 +444,10 @@ function buildCavernWindow({tiles, seed}: CavernLayout, prepared: PreparedCavern
         }
         return vertices[key] = index
     }
-    const triangle = (a: number, b: number, c: number) => {
-        if (a >= 0 && b >= 0 && c >= 0) indices.push(a, b, c)
-    }
+    const cellRow = row - 1, cellColumns = columns - 1
+    const faces = new Uint8Array(cellRow * cellColumns)
+    const faceMask = (a: boolean, b: boolean, c: boolean, d: boolean, odd: boolean) =>
+        Number(a && b && (odd ? c : d)) | (Number(c && d && (odd ? b : a)) << 1)
     const addRubble = (x: number, y: number, z: number, radius: number, height: number, salt: number) => {
         if (bake) rockRecipe.push(x, y, z, radius, height, salt)
         else appendLooseCavernRock(positions, indices, surface, seed, x, y, z, radius, height, salt)
@@ -456,15 +462,17 @@ function buildCavernWindow({tiles, seed}: CavernLayout, prepared: PreparedCavern
         for (let z = minZ - decorationMargin; z < maxZ + decorationMargin; z++) {
             ownsDecoration = ownsTile(x, z)
             const center = field(x, z)
-            if (ownsDecoration && (center || field(x - 0.5, z - 0.5) || field(x + 0.5, z - 0.5)
-                || field(x - 0.5, z + 0.5) || field(x + 0.5, z + 0.5))) {
+            if (ownsDecoration) {
                 for (let dx = 0; dx < subdivisions; dx++) {
                     for (let dz = 0; dz < subdivisions; dz++) {
                         const gx = (x - minX) * subdivisions + dx, gz = (z - minZ) * subdivisions + dz
                         const a = vertex(gx, gz), b = vertex(gx + 1, gz)
                         const c = vertex(gx, gz + 1), d = vertex(gx + 1, gz + 1)
-                        if ((gx + gz) % 2) { triangle(a, b, c); triangle(b, d, c) }
-                        else { triangle(a, b, d); triangle(a, d, c) }
+                        const odd = (gx + gz) % 2 !== 0
+                        const mask = faceMask(a >= 0, b >= 0, c >= 0, d >= 0, odd)
+                        faces[gx * cellRow + gz] = mask
+                        if (mask & 1) indices.push(a, b, odd ? c : d)
+                        if (mask & 2) indices.push(odd ? b : a, d, c)
                     }
                 }
             }
@@ -570,6 +578,51 @@ function buildCavernWindow({tiles, seed}: CavernLayout, prepared: PreparedCavern
         return u * u + v * v < 1
     }
     const startX = minX - 0.5, startZ = minZ - 0.5
+    // Close only exposed triangle edges. Sample across the window border so adjacent chunks never get a wall between them.
+    const outsideVertices = new Map<number, boolean>()
+    const hasVertex = (gx: number, gz: number) => {
+        if (gx >= 0 && gx < columns && gz >= 0 && gz < row) return vertices[gx * row + gz] >= 0
+        const key = (gx + 1) * (row + 2) + gz + 1
+        const cached = outsideVertices.get(key)
+        if (cached !== undefined) return cached
+        const exists = field(gx / subdivisions + startX, gz / subdivisions + startZ) !== undefined
+        outsideVertices.set(key, exists)
+        return exists
+    }
+    const facesAt = (gx: number, gz: number) => {
+        if (gx >= 0 && gx < cellColumns && gz >= 0 && gz < cellRow) return faces[gx * cellRow + gz]
+        return faceMask(hasVertex(gx, gz), hasVertex(gx + 1, gz), hasVertex(gx, gz + 1), hasVertex(gx + 1, gz + 1), (gx + gz) % 2 !== 0)
+    }
+    const sideVertices = new Map<number, number>()
+    const wallVertex = (vertex: number) => {
+        const existing = sideVertices.get(vertex)
+        if (existing !== undefined) return existing
+        const index = positions.length / 3, offset = vertex * 3
+        const x = positions[offset], y = positions[offset + 1], z = positions[offset + 2]
+        // Separate normals keep the original rock surface and lighting intact at the rim.
+        positions.push(x, y, z, x, shellBaseY, z)
+        surface.push(1, 0, 2, 0, 1, 0, 2, 0)
+        sideVertices.set(vertex, index)
+        return index
+    }
+    const closeEdge = (a: number, b: number) => {
+        const topA = wallVertex(a), topB = wallVertex(b)
+        indices.push(topB, topA, topA + 1, topB, topA + 1, topB + 1)
+    }
+    for (let gx = 0; gx < cellColumns; gx++) for (let gz = 0; gz < cellRow; gz++) {
+        const mask = faces[gx * cellRow + gz]
+        if (!mask) continue
+        const key = gx * row + gz
+        const a = vertices[key], b = vertices[key + row], c = vertices[key + 1], d = vertices[key + row + 1]
+        const odd = (gx + gz) % 2 !== 0
+        const west = odd ? 1 : 2, east = odd ? 2 : 1
+        if ((mask & 1) && !(facesAt(gx, gz - 1) & 2)) closeEdge(a, b)
+        if ((mask & east) && !(facesAt(gx + 1, gz) & east)) closeEdge(b, d)
+        if ((mask & 2) && !(facesAt(gx, gz + 1) & 1)) closeEdge(d, c)
+        if ((mask & west) && !(facesAt(gx - 1, gz) & west)) closeEdge(c, a)
+        if (mask === 1) closeEdge(odd ? b : d, odd ? c : a)
+        if (mask === 2) closeEdge(odd ? c : a, odd ? b : d)
+    }
     if (walkable) {
         for (const slab of slabFootprints) {
             const reach = Math.max(slab.w, slab.d)

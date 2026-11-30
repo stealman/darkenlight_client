@@ -1,11 +1,11 @@
-import { Color3, Mesh, PBRMaterial, ShaderMaterial, Texture, TransformNode, VertexData } from '@babylonjs/core'
-import type { Scene } from '@babylonjs/core'
+import { Color3, Mesh, PBRMaterial, PBRMaterialDefines, ShaderMaterial, Texture, TransformNode, VertexData } from '@babylonjs/core'
+import type { Scene, Vector4 } from '@babylonjs/core'
 import { PBRCustomMaterial } from '@babylonjs/materials'
 import { buildRockyCavern, type CavernDetail, type CavernLayout } from './rockyCavernSurface'
 import { terrainNoiseShader } from './terrainNoiseShader'
 
-export function createCavernRockMaterial(scene: Scene) {
-    const material = new PBRCustomMaterial('rockyCavern', scene)
+export function createCavernRockMaterial(scene: Scene, reveal?: {screen: Vector4; plane: Vector4}) {
+    const material = new PBRCustomMaterial(reveal ? 'rockyCavernReveal' : 'rockyCavern', scene)
     material.albedoColor = Color3.White()
     material.metallic = 0
     material.roughness = 0.94
@@ -22,7 +22,24 @@ export function createCavernRockMaterial(scene: Scene) {
     material.AddUniform('rockyColorAtlas', 'sampler2D', color)
     material.AddUniform('rockyNormalAtlas', 'sampler2D', normal)
     material.AddUniform('rockyDetail', 'float', 2)
-    material.AddUniform('cavernDecorationFade', 'float', 1)
+    if (reveal) {
+        // Keep the opaque lighting calculation and blend the final colour like the house cutout.
+        material.customShaderNameResolve = (...args) => {
+            const defines = args[4]
+            if (defines instanceof PBRMaterialDefines) defines.ALPHABLEND = false
+            return material.Builder(...args)
+        }
+        material.useSpecularOverAlpha = false
+        material.useRadianceOverAlpha = false
+        material.transparencyMode = PBRMaterial.PBRMATERIAL_ALPHABLEND
+        material.alpha = 0.999
+        material.forceDepthWrite = true
+        material.AddUniform('cavernReveal', 'vec4', reveal.screen)
+        material.AddUniform('cavernRevealPlane', 'vec4', reveal.plane)
+        material.AddUniform('cavernRevealStrength', 'float', 0)
+    } else {
+        material.AddUniform('cavernDecorationFade', 'float', 1)
+    }
     material.AddAttribute('cavernSurface')
     material.Vertex_Definitions('attribute vec4 cavernSurface; varying vec4 vCavernSurface;')
     material.Vertex_MainBegin('vCavernSurface = cavernSurface;')
@@ -120,7 +137,17 @@ export function createCavernRockMaterial(scene: Scene) {
     `)
     material.Fragment_Custom_MetallicRoughness('metallicRoughness.g = mix(metallicRoughness.g, 0.36, cavernWet);')
     material.Fragment_Before_FragColor(`
-        if (cavernDecorationFade < 1.0 && terrainHash(floor(gl_FragCoord.xy)) >= cavernDecorationFade) discard;
+        ${reveal ? `
+            finalColor.a = 1.0;
+            if (cavernReveal.z > 0.0) {
+                vec2 offset = gl_FragCoord.xy - cavernReveal.xy;
+                float radiusSquared = dot(offset, offset) * cavernReveal.z;
+                float towardCamera = dot(cavernRevealPlane.xy, vPositionW.xz) + cavernRevealPlane.z;
+                float aboveFloor = vPositionW.y - cavernRevealPlane.w;
+                float foreground = smoothstep(0.0, 0.82, towardCamera) * smoothstep(0.0, 0.56, aboveFloor);
+                finalColor.a -= cavernRevealStrength * foreground * (1.0 - smoothstep(0.47, 1.0, radiusSquared));
+            }
+        ` : `if (cavernDecorationFade < 1.0 && terrainHash(floor(gl_FragCoord.xy)) >= cavernDecorationFade) discard;`}
         finalColor.rgb = mix(finalColor.rgb, vec3(0.014, 0.013, 0.014),
             smoothstep(0.02, 0.97, vCavernSurface.x));
     `)

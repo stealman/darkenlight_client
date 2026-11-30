@@ -1,5 +1,5 @@
-import {Color3, Mesh, MeshBuilder, StandardMaterial, TransformNode, VertexBuffer, VertexData} from '@babylonjs/core'
-import type {AbstractMesh} from '@babylonjs/core'
+import {Color3, Mesh, MeshBuilder, MultiMaterial, StandardMaterial, TransformNode, VertexBuffer, VertexData} from '@babylonjs/core'
+import type {AbstractMesh, Camera, Vector3} from '@babylonjs/core'
 import {CAVERN_DEPTHS, CAVERN_VOID} from '@game/world/cavernTerrain'
 import type {MapBlock} from '@/data/worldDataManager'
 import {Lights} from '@/babylon/scene/lights'
@@ -9,6 +9,7 @@ import {CAVERN_CHUNK_SIZE, cavernChunkKey, cavernChunkOrigin, getCavernLayout, s
 import type {CavernChunk, CavernDecorations, CavernRockMesh, CavernWorkerRequest, CavernWorkerResult} from './cavernChunks'
 import {buildCavernEditBlockChunk, createCavernEditHeightField} from './cavernEditBlocks'
 import {CavernRegionStream} from './cavernRegionStream'
+import {CavernPlayerReveal, CavernRevealChunk} from './cavernReveal'
 import {createCavernMistMaterial, createCavernRockMaterial} from './rockyCavern'
 import type {CavernBounds, CavernDetail} from './rockyCavernSurface'
 
@@ -17,7 +18,7 @@ const EDGE_RESERVE = 3
 const DECORATION_INTERVAL_MS = 80
 const DECORATION_FADE_MS = 380
 
-type ChunkMeshes = {rock: Mesh; rubble?: Mesh; mist?: Mesh; shadow?: Mesh; decorated?: boolean}
+type ChunkMeshes = {rock: Mesh; reveal: CavernRevealChunk; rubble?: Mesh; mist?: Mesh; shadow?: Mesh; decorated?: boolean}
 type ChunkEntry = {data: CavernChunk; meshes?: ChunkMeshes; active: boolean; lastUsed: number}
 type ChunkPosition = {x: number; z: number}
 
@@ -29,6 +30,9 @@ export class CavernWorldRenderer {
     private editHeightAt?: ReturnType<typeof createCavernEditHeightField>
     private readonly origin: TransformNode
     private readonly rockMaterial
+    private readonly terrainMaterial: MultiMaterial
+    private readonly revealMaterial
+    private readonly playerReveal: CavernPlayerReveal
     private readonly mistMaterial
     private readonly shadowMaterial
     private readonly pickable = new Set<AbstractMesh>()
@@ -62,12 +66,21 @@ export class CavernWorldRenderer {
         const scene = parent.getScene()
         this.origin = new TransformNode('cavernTerrainOrigin', scene)
         this.origin.parent = parent
+        this.playerReveal = new CavernPlayerReveal(this.origin)
         this.rockMaterial = createCavernRockMaterial(scene)
         this.rockMaterial.onBindObservable.add(mesh => {
-            const effect = mesh.subMeshes[0]?.effect
+            const effect = this.rockMaterial.getEffect()
             effect?.setFloat('rockyDetail', this.detail === 'HIGH' ? 2 : this.detail === 'MEDIUM' ? 1 : 0)
             effect?.setFloat('cavernDecorationFade', this.decorationFade(mesh))
         })
+        this.revealMaterial = createCavernRockMaterial(scene, this.playerReveal)
+        this.revealMaterial.onBindObservable.add(() => {
+            const effect = this.revealMaterial.getEffect()
+            effect?.setFloat('rockyDetail', this.detail === 'HIGH' ? 2 : this.detail === 'MEDIUM' ? 1 : 0)
+            effect?.setFloat('cavernRevealStrength', this.playerReveal.strength)
+        })
+        this.terrainMaterial = new MultiMaterial('cavernTerrainPasses', scene)
+        this.terrainMaterial.subMaterials.push(this.rockMaterial, this.revealMaterial)
         this.mistMaterial = createCavernMistMaterial(scene)
         this.mistMaterial.onBindObservable.add(mesh => this.mistMaterial.getEffect()?.setFloat('cavernDecorationFade', this.decorationFade(mesh)))
         this.shadowMaterial = new StandardMaterial('cavernShadowMaterial', scene)
@@ -127,6 +140,10 @@ export class CavernWorldRenderer {
 
     sampleWalkSurface(x: number, z: number) {
         return this.sample(x, z, true)
+    }
+
+    updatePlayerReveal(camera: Camera, feet: Vector3 | null, height: number, dt: number) {
+        this.playerReveal.update(camera, feet, height, dt, this.revealMaterial)
     }
 
     hasSurfaceDataAt(x: number, z: number) {
@@ -255,6 +272,7 @@ export class CavernWorldRenderer {
             this.active.delete(entry)
         }
         meshes.rock.setEnabled(enabled)
+        this.playerReveal.setActive(meshes.reveal, enabled)
         meshes.rubble?.setEnabled(enabled)
         meshes.mist?.setEnabled(enabled)
         meshes.shadow?.setEnabled(enabled)
@@ -281,8 +299,9 @@ export class CavernWorldRenderer {
         const scene = this.origin.getScene()
         const {x, z, rock, shadow} = entry.data
         const rockMesh = this.createRockMesh('rockyCavernChunk', rock)
+        rockMesh.material = this.terrainMaterial
         this.pickable.add(rockMesh)
-        const meshes: ChunkMeshes = {rock: rockMesh}
+        const meshes: ChunkMeshes = {rock: rockMesh, reveal: new CavernRevealChunk(rockMesh, rock)}
         if (shadow.indices.length && Settings.isShadowsEnabled()) {
             const mesh = meshes.shadow = new Mesh('rockyCavernShadowChunk', scene)
             mesh.parent = this.origin
@@ -384,6 +403,7 @@ export class CavernWorldRenderer {
     private disposeMeshes(entry: ChunkEntry) {
         const meshes = entry.meshes
         if (!meshes) return
+        if (entry.active) this.setActive(entry, false)
         this.pickable.delete(meshes.rock)
         Lights.unregisterSharedLightMesh(meshes.rock)
         meshes.rock.dispose()
