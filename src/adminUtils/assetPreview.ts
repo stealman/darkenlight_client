@@ -31,6 +31,7 @@ import { Renderer } from '@/babylon/scene/renderer'
 import { Lights } from '@/babylon/scene/lights'
 import type { MeshAnimation } from '@/babylon/animations/animation'
 import { createTerrainPreview } from './terrainPreview'
+import { createIndoorPreview } from './indoorPreview'
 import { createStaticBiomePreview } from './staticBiomePreview'
 import { createProceduralTreePreview } from './proceduralTreePreview'
 import { createHumanHousePreview } from './humanHousePreview'
@@ -83,6 +84,7 @@ export async function installAssetPreview(
     getCharacter: () => CharacterModel,
     setTerrainLighting: (active: boolean) => void,
     setStaticLighting: (phase?: number) => void,
+    setIndoorLighting: (active: boolean) => void,
 ) {
     const panel = root.querySelector<HTMLElement>('.admin-utils__panel')!
     const hint = root.querySelector<HTMLElement>('.admin-utils__hint')!
@@ -165,6 +167,8 @@ export async function installAssetPreview(
     scene.onDisposeObservable.addOnce(() => shrubRenderer?.dispose())
     const terrain = createTerrainPreview(scene, parent, camera, ground, setTerrainLighting)
     panel.append(terrain.controls)
+    const indoor = createIndoorPreview(scene, camera, ground, getCharacter, setIndoorLighting)
+    panel.append(indoor.controls)
     const biomes = createStaticBiomePreview(scene, camera, ground, setStaticLighting, () => void show(false))
     controls.prepend(biomes.controls)
     const proceduralTrees = createProceduralTreePreview(scene, parent, parameters, () => void show(false))
@@ -440,15 +444,19 @@ export async function installAssetPreview(
         if (restore && saved.tab === tab && Array.from(choice.options).some(o => o.value === saved.choice)) choice.value = saved.choice!
         void show(true)
     }
-    for (const name of ['Postava', 'Statics', 'Buildings', 'Monsters', 'Terrain']) {
+    for (const name of ['Postava', 'Statics', 'Buildings', 'Monsters', 'Terrain', 'Indoor']) {
         const button = document.createElement('button')
         button.textContent = name
         button.onclick = () => {
+            const isIndoor = name === 'Indoor'
+            if (isIndoor && tab === name) return
+            indoor.setActive(false)
             tab = name; clear()
             const character = getCharacter()
-            character.node.setEnabled(name === 'Postava')
-            character.equipSet.forEach(item => { if (name !== 'Postava') EquipManager.removeEquippedItem(item); else EquipManager.addEquippedItem(item) })
-            characterControls.hidden = name !== 'Postava'; controls.hidden = name === 'Postava' || name === 'Terrain'
+            const showsCharacter = name === 'Postava' || isIndoor
+            character.node.setEnabled(showsCharacter)
+            character.equipSet.forEach(item => { if (showsCharacter) EquipManager.addEquippedItem(item); else EquipManager.removeEquippedItem(item) })
+            characterControls.hidden = name !== 'Postava'; controls.hidden = name === 'Postava' || name === 'Terrain' || isIndoor
             tabs.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b === button)))
             roof.parentElement!.hidden = name !== 'Buildings'
             get('assetMotion').hidden = name !== 'Monsters'
@@ -459,8 +467,10 @@ export async function installAssetPreview(
             if (!usesBiomes) biomes.setActive(false)
             terrain.setActive(name === 'Terrain')
             if (usesBiomes) biomes.setActive(true)
-            rotationControl.hidden = name === 'Terrain' || usesBiomes
+            indoor.setActive(isIndoor)
+            rotationControl.hidden = name === 'Terrain' || isIndoor || usesBiomes
             hint.textContent = name === 'Terrain' ? 'Pravým tlačítkem posouvej · kolečkem přibližuj' : assetHint
+            if (isIndoor) hint.textContent = 'Tažením otáčej · pravým tlačítkem posouvej · kolečkem přibližuj'
             if (controls.hidden) localStorage.setItem(storageKey, JSON.stringify({tab: name}))
             else list(true)
             if (name === 'Postava') {camera.target.set(0, 1.05, 0); camera.radius = 3.45; rotatePreview()}
@@ -489,4 +499,5 @@ export async function installAssetPreview(
         monster.worldMatrix.decompose(undefined, monster.rotationQuaternion, undefined)
         monster.equipSet.forEach(item => item.onFrame())
     })
+    return indoor.refreshCharacter
 }

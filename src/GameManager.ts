@@ -5,7 +5,7 @@ import type { Targetable } from '@/gui/targettingManager'
 // Preserve module evaluation order in the character/NPC dependency cycle.
 import '@/gui/targettingManager'
 import { MyPlayer } from '@/data/myPlayer'
-import { Settings } from '@/settings/settings'
+import { GAME_SETTINGS_STORAGE_KEY, Settings } from '@/settings/settings'
 import { Connector } from '@/network/connector'
 import { LogoutMsg } from '@/network/messages'
 import { ActionButtonsManager } from '@/gui/actionButtonsManager'
@@ -38,10 +38,10 @@ export const GameManager = {
         reportLoadingProgress(5, 'app.loadingPreparing')
         // Load or initialize settings
         let storedSettings = null
-        const storedSettingsString = localStorage.getItem("DARKENLIGHT_STORED_SETTINGS")
+        const storedSettingsString = localStorage.getItem(GAME_SETTINGS_STORAGE_KEY)
         if (!storedSettingsString) {
             storedSettings = Settings.getDefaultSettings()
-            localStorage.setItem("DARKENLIGHT_STORED_SETTINGS", JSON.stringify(storedSettings))
+            localStorage.setItem(GAME_SETTINGS_STORAGE_KEY, JSON.stringify(storedSettings))
         } else {
             storedSettings = JSON.parse(storedSettingsString)
         }

@@ -47,6 +47,10 @@ export const OUTDOOR_PERSONAL_SHADOW_DARKNESS = 0.25
 export const PERSONAL_LIGHT_POSITION = new Vector3(PERSONAL_LIGHT_X_OFFSET, OUTDOOR_PERSONAL_LIGHT_HEIGHT, PERSONAL_LIGHT_Z_OFFSET)
 export const PERSONAL_LIGHT_DIRECTION = new Vector3(0.25, -2.5, 0.25).normalize()
 
+export function getPersonalLightRange(deviceType: string) {
+    return deviceType === 'PHONE' ? 12 : deviceType === 'TABLET' ? 13 : 15
+}
+
 export const INITIAL_DAY_NIGHT_PHASE = 1 / 3
 export const DEFAULT_DAY_NIGHT_CYCLE_DURATION_MS = 60 * 60 * 1000
 export const DEFAULT_ENVIRONMENT_INTENSITY = 0.375

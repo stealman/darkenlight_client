@@ -2,12 +2,21 @@ import { AudioManager } from '@/babylon/audio/audioManager'
 import { ActionButtonsManager } from '@/gui/actionButtonsManager'
 import { ALL_TREE_SHADER_FEATURES } from '@/babylon/world/trees/treeSpecies'
 
+export const GAME_SETTINGS_STORAGE_KEY = 'DARKENLIGHT_STORED_SETTINGS'
 export const BRIGHTNESS_MIN = 0
 export const BRIGHTNESS_MAX = 10
 export const BRIGHTNESS_DEFAULT = 5
 
 export const clampBrightness = (value: number): number => {
     return Math.min(BRIGHTNESS_MAX, Math.max(BRIGHTNESS_MIN, Number.isFinite(value) ? value : BRIGHTNESS_DEFAULT))
+}
+
+export function resolveDeviceType(stored: unknown): 'DESKTOP' | 'TABLET' | 'PHONE' {
+    if (stored === 'DESKTOP' || stored === 'TABLET' || stored === 'PHONE') return stored
+    if (typeof navigator === 'undefined') return 'DESKTOP'
+    const legacyNavigator: Navigator & { msMaxTouchPoints?: number } = navigator
+    const touch = 'ontouchstart' in window || navigator.maxTouchPoints > 0 || (legacyNavigator.msMaxTouchPoints ?? 0) > 0
+    return touch ? 'PHONE' : 'DESKTOP'
 }
 
 export const getBrightnessIntensityFactor = (value: number): number => {
@@ -86,8 +95,7 @@ export const Settings = {
     actionButtonCount: 6 as number,
 
     initialize(storedSettings) {
-        const detectedTouchDevice = typeof navigator !== 'undefined' && ('ontouchstart' in window || navigator.maxTouchPoints > 0 || navigator.msMaxTouchPoints > 0)
-        this.deviceType = ['DESKTOP', 'TABLET', 'PHONE'].includes(storedSettings.deviceType) ? storedSettings.deviceType : detectedTouchDevice ? 'PHONE' : 'DESKTOP'
+        this.deviceType = resolveDeviceType(storedSettings.deviceType)
         this.language = storedSettings.language || 'cs'
         switch (storedSettings.detailLevelName) {
             case 'LOW':
@@ -196,7 +204,7 @@ export const Settings = {
     },
 
     storeSettings() {
-        localStorage.setItem("DARKENLIGHT_STORED_SETTINGS", JSON.stringify(this))
+        localStorage.setItem(GAME_SETTINGS_STORAGE_KEY, JSON.stringify(this))
     },
 
     getDefaultTargetLockPosition(extraRightOffset = 0, verticalOffset = 0) {

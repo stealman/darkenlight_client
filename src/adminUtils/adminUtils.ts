@@ -1249,6 +1249,8 @@ export async function mountAdminUtils() {
         { WeaponsCbManager },
         { Materials },
         { Lights },
+        { getPersonalLightRange },
+        { Settings, GAME_SETTINGS_STORAGE_KEY, clampBrightness, resolveDeviceType },
         { CharacterModelEquipModifiers, CharacterModelPauldronModifiers },
     ] = await Promise.all([
         import('@/babylon/character/characterModel'),
@@ -1256,6 +1258,8 @@ export async function mountAdminUtils() {
         import('@/babylon/item/codebook/weaponModelsCb'),
         import('@/babylon/materials'),
         import('@/babylon/scene/lights'),
+        import('@/babylon/scene/lighting/lightConfig'),
+        import('@/settings/settings'),
         import('@/babylon/character/characterModelEquipModifiers'),
     ])
 
@@ -1311,7 +1315,37 @@ export async function mountAdminUtils() {
         sun.specular.copyFrom(sun.diffuse)
     }
 
-    let staticEnvironment: ReturnType<typeof Renderer.createEnvironmentTexture> | undefined
+    let previewEnvironment: ReturnType<typeof Renderer.createEnvironmentTexture> | undefined
+    const getPreviewEnvironment = () => previewEnvironment ??= Renderer.createEnvironmentTexture(scene)
+    let previousEnvironment = scene.environmentTexture
+    let previousBrightness = Settings.brightness
+    let previousLightRange = Lights.personalLight.range
+    let previousShadowMaxZ = Lights.personalLight.shadowMaxZ
+    const setIndoorLighting = (active: boolean) => {
+        if (active) {
+            previousEnvironment = scene.environmentTexture
+            previousBrightness = Settings.brightness
+            previousLightRange = Lights.personalLight.range
+            previousShadowMaxZ = Lights.personalLight.shadowMaxZ
+            try {
+                const saved = JSON.parse(localStorage.getItem(GAME_SETTINGS_STORAGE_KEY) ?? '{}')
+                Settings.brightness = clampBrightness(parseFloat(saved?.brightness))
+                Lights.personalLight.range = getPersonalLightRange(resolveDeviceType(saved?.deviceType))
+                Lights.personalLight.shadowMaxZ = Lights.personalLight.range
+            } catch { /* Use the current settings if storage is unavailable. */ }
+            scene.environmentTexture = getPreviewEnvironment()
+        } else {
+            scene.environmentTexture = previousEnvironment
+            Settings.brightness = previousBrightness
+            Lights.personalLight.range = previousLightRange
+            Lights.personalLight.shadowMaxZ = previousShadowMaxZ
+        }
+        Lights.setIndoor(active)
+        fillLight.setEnabled(!active)
+        backLight.setEnabled(!active)
+        if (!active) setTerrainLighting(false)
+    }
+
     const setStaticLighting = (phase?: number) => {
         if (phase === undefined) {
             scene.environmentTexture = null
@@ -1320,7 +1354,7 @@ export async function mountAdminUtils() {
             setTerrainLighting(false)
             return
         }
-        scene.environmentTexture = staticEnvironment ??= Renderer.createEnvironmentTexture(scene)
+        scene.environmentTexture = getPreviewEnvironment()
         scene.fogMode = Scene.FOGMODE_LINEAR
         scene.imageProcessingConfiguration.exposure = 1.2
         fillLight.intensity = backLight.intensity = 0
@@ -1989,7 +2023,8 @@ export async function mountAdminUtils() {
         replay.onclick = play
         loopControl.onchange = play
         const { installAssetPreview } = await import('./assetPreview')
-        await installAssetPreview(root, scene, camera, ground, () => model, setTerrainLighting, setStaticLighting)
+        const refreshIndoorCharacter = await installAssetPreview(root, scene, camera, ground, () => model,
+            setTerrainLighting, setStaticLighting, setIndoorLighting)
         const bodyVariantSelect = root.querySelector<HTMLSelectElement>('#adminUtilsBodyVariant')!
         const switchBodyVariant = async (variant: PreviewBodyVariant) => {
             if (variant === previewBodyVariant) return
@@ -2021,6 +2056,7 @@ export async function mountAdminUtils() {
                 modifierConfig = modifierConfigs[variant]
                 modifierConfig.activate()
                 model.node.setEnabled(visible)
+                refreshIndoorCharacter()
                 model.equipSet.forEach(item => EquipManager.addEquippedItem(item))
                 ;(Object.keys(slotSelections) as PreviewSlot[]).forEach(slot => {
                     setEquipmentSlot(model, slot, slotSelections[slot], slotMaterialSelections[slot] - 1)
@@ -2032,7 +2068,7 @@ export async function mountAdminUtils() {
                 if (!visible) model.equipSet.forEach(item => EquipManager.removeEquippedItem(item))
                 await Promise.all(model.model!.getChildMeshes().map(mesh => Lights.warmLocalPlayerLightMaterial(mesh)))
                 // Detached heads and equipment use source meshes outside the body hierarchy.
-                scene.meshes.forEach(mesh => {
+                if (!Lights.indoor) scene.meshes.forEach(mesh => {
                     if (mesh.material == null) return
                     if (!mesh.lightSources.includes(fillLight)) mesh.lightSources.push(fillLight)
                     if (!mesh.lightSources.includes(backLight)) mesh.lightSources.push(backLight)

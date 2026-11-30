@@ -19,6 +19,7 @@ import {
     BUILDING_PERSONAL_LIGHT_TRANSITION_SECONDS,
     DEFAULT_DAY_NIGHT_CYCLE_DURATION_MS,
     DEFAULT_ENVIRONMENT_INTENSITY,
+    getPersonalLightRange,
     INDOOR_PERSONAL_LIGHT_HEIGHT,
     INITIAL_DAY_NIGHT_PHASE,
     OUTDOOR_PERSONAL_LIGHT_HEIGHT,
@@ -140,9 +141,7 @@ export const Lights = {
         this.personalLight.diffuse = new Color3(1, 0.82, 0.58)
         this.personalLight.specular = new Color3(1, 0.82, 0.58)
         this.personalLight.intensity = 3.5
-        this.personalLight.range = Settings.deviceType === 'PHONE'
-            ? 12
-            : Settings.deviceType === 'TABLET' ? 13 : 15
+        this.personalLight.range = getPersonalLightRange(Settings.deviceType)
 
         if (Settings.isShadowsEnabled()) {
             const shadow = this.shadow = new GameShadowGenerator(Settings.detailLevel.shadowQuality == 2 ? 4096 : 2048, this.sunLight, false)
