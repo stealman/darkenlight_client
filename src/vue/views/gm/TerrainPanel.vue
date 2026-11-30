@@ -14,7 +14,12 @@
     </div>
 
     <!-- Terrain selection -->
-    <div style="margin-top: 2vh" class="terrain-picker">
+    <div v-if="indoorTerrain" class="cavern-terrain-picker">
+        <button v-for="terrain in cavernTerrains" :key="terrain.id" type="button" class="cavern-terrain-button"
+            :aria-pressed="terrainEditMode === 'terrain' && selectedTerrain === terrain.id"
+            @click="selectTerrain(terrain.id)">{{ terrain.name }}</button>
+    </div>
+    <div v-else style="margin-top: 2vh" class="terrain-picker">
         <div
             v-for="terrain in terrains"
             :key="terrain.id"
@@ -59,7 +64,7 @@
         />
     </div>
 
-    <div style="margin-top: 2vh; display: flex; align-items: center; gap: 0.75rem;">
+    <div v-if="!indoorTerrain" style="margin-top: 2vh; display: flex; align-items: center; gap: 0.75rem;">
         <label
             class="terrain-tile mining-tile"
             :class="{ selected: terrainEditMode === 'minable' }"
@@ -85,7 +90,7 @@
     </div>
 
     <div style="margin-top: 2vh">
-        <div><label><input type="checkbox" :checked="GMManager.blockTerrain.value" @change="GMManager.setBlockTerrain($event.target.checked)"> Block terrain</label></div>
+        <div><label><input type="checkbox" :checked="GMManager.blockTerrain.value" @change="GMManager.setBlockTerrain($event.target.checked)"> Block terrain (Ctrl)</label></div>
         <button @click="saveMapData">Save Data</button>
     </div>
 </template>
@@ -95,6 +100,7 @@
 import { BEIGE_STONE_PATH_TERRAIN_SELECTION, GMManager, STONE_PATH_TERRAIN_SELECTION, VOID_TERRAIN_SELECTION } from '@/gm/GM'
 import { muddyDirtPatterns, terrainCoverPatterns, TERRAIN_ATLAS_TILES } from '@/babylon/world/terrainAtlasPlacement'
 import { terrainTextureUrls } from '@/babylon/world/terrainTextureUrls'
+import { CAVERN_DEPTHS, CAVERN_FLOOR } from '@game/world/cavernTerrain'
 
 // Terrrain edit constants
 const affectedSize = GMManager.affectedSize
@@ -102,6 +108,12 @@ const shiftKeyPressed = GMManager.shiftKeyPressed
 const selectedTerrain = GMManager.selectedTerrain
 const terrainEditMode = GMManager.terrainEditMode
 const selectedMinable = GMManager.selectedMinable
+const indoorTerrain = GMManager.indoorTerrain
+const cavernTerrains = [
+    {id: CAVERN_FLOOR, name: 'Rocky cavern'},
+    {id: VOID_TERRAIN_SELECTION, name: 'VOID'},
+    {id: CAVERN_DEPTHS, name: 'DEPTHS'},
+]
 const minableOptions = Array.from({ length: 5 }, (_, index) => ({
     value: `M${index + 1}`,
     label: `Ore ${index + 1}`
@@ -148,6 +160,23 @@ const saveMapData = () => {
 </script>
 
 <style scoped>
+.cavern-terrain-picker {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-top: 2vh;
+}
+
+.cavern-terrain-button {
+    min-height: 2rem;
+    padding: 0.2rem 0.45rem;
+    font-size: 0.85rem;
+}
+
+.cavern-terrain-button[aria-pressed="true"] {
+    outline: 2px solid #4caf50;
+}
+
 .mining-tile {
     display: flex;
     align-items: center;

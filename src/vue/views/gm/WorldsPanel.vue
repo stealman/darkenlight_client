@@ -55,7 +55,7 @@
                                     <span>Environment Category</span>
                                     <select v-model="environmentCategory" :disabled="environmentType === 'outdoor'">
                                         <option value="" :disabled="environmentType === 'indoor'"></option>
-                                        <option v-if="environmentType === 'indoor'" value="dungeon">Dungeon</option>
+                                        <option v-if="environmentType === 'indoor'" value="rocky-cavern">Rocky cavern</option>
                                     </select>
                                 </label>
                                 <label class="worlds-control worlds-attributes-control">
@@ -327,7 +327,7 @@ import {
     SQUARE_BRUSH_SIZES,
     updateWaterOverlayPixel as updateHeightWaterOverlayPixel,
 } from './worldMaps/heightMapEditor'
-import { getConnectedAreaByTerrain, getTerrainColor, getTerrainMapPixelValue, getTerrainTypeByColor, TERRAIN_TYPES } from './worldMaps/terrainMapEditor'
+import { CAVERN_TERRAIN_TYPES, getConnectedAreaByTerrain, getTerrainColor, getTerrainMapPixelValue, getTerrainTypeByColor, TERRAIN_TYPES } from './worldMaps/terrainMapEditor'
 import { getSurfaceMapPixelValue } from './worldMaps/surfaceMapEditor'
 import { getGatheringMapPixelValue } from './worldMaps/gatheringMapEditor'
 import { BIOME_PRESETS, clampBiomeDensity, getStoredBiomeTool, storeBiomeTool } from './worldMaps/biomeMapEditor'
@@ -497,7 +497,8 @@ const selectedMapTypeLabel = computed(() => mapTypes.find((mapType) => mapType.i
 const savedAreas = computed(() => Number.isInteger(selectedWorldId.value)
     ? areaHistoryByMapType.value[selectedMapType.value]?.[selectedWorldId.value] ?? [] : [])
 const overlayRandomizeActive = computed(() => areaAction.value === 'randomize' && randomizeElevationMode.value === 'overlay')
-const terrainTypes = computed(() => TERRAIN_TYPES.filter((terrain) => terrain.id !== 0 || worldSettings.value?.environment.category === 'dungeon'))
+const indoorMap = computed(() => worldSettings.value?.environment.type === 'indoor')
+const terrainTypes = computed(() => indoorMap.value ? CAVERN_TERRAIN_TYPES : TERRAIN_TYPES.filter(terrain => terrain.id !== 0))
 const isSavableMapType = computed(() => ['height', 'terrain', 'surface'].includes(selectedMapType.value))
 const pendingMapChangeCount = computed(() => selectedMapType.value === 'height'
     ? pendingHeightChangeCount.value
@@ -1107,7 +1108,7 @@ const handleMapPointerDown = (event) => {
             return
         }
         const [red, green, blue] = mapPixelContext.getImageData(coords.x, coords.z, 1, 1).data
-        selectedTerrainType.value = getTerrainTypeByColor(red, green, blue)
+        selectedTerrainType.value = getTerrainTypeByColor(red, green, blue, indoorMap.value)
         return
     }
     if (event.button === 2 && selectedMapType.value === 'surface') {
@@ -1692,13 +1693,13 @@ const getMapPixelValue = (r, g, b) => {
         return getHeightMapPixelValue(r)
     }
     if (selectedMapType.value === 'terrain') {
-        return getTerrainMapPixelValue(r, g, b, worldSettings.value?.environment.category)
+        return getTerrainMapPixelValue(r, g, b, indoorMap.value)
     }
     if (selectedMapType.value === 'surface') {
         return getSurfaceMapPixelValue(r, g, b)
     }
     if (selectedMapType.value === 'biome') {
-        return getTerrainMapPixelValue(r, g, b, worldSettings.value?.environment.category)
+        return getTerrainMapPixelValue(r, g, b, indoorMap.value)
     }
     return getGatheringMapPixelValue(r)
 }
@@ -1855,6 +1856,9 @@ watch(mapZoom, (zoom) => {
 watch([brushSize, brushShape], drawMap)
 watch(highlightImpassable, drawMap)
 watch([terrainEditMode, selectedTerrainType], drawMap)
+watch(terrainTypes, (types) => {
+    if (!types.some(terrain => terrain.id === selectedTerrainType.value)) selectedTerrainType.value = types[0].id
+})
 watch([snowEditMode, snowAction], drawMap)
 watch([selectedBiomePreset, biomeDensity, biomeEditMode], ([preset, density, mode]) => {
     const safeDensity = clampBiomeDensity(density)
@@ -2047,7 +2051,7 @@ watch(() => GMManager.worldBiomeTreesChanged.value, (change) => {
 })
 
 watch(environmentType, (type) => {
-    environmentCategory.value = type === 'indoor' ? 'dungeon' : ''
+    environmentCategory.value = type === 'indoor' ? 'rocky-cavern' : ''
 })
 
 watch(worldSettings, (settings) => {

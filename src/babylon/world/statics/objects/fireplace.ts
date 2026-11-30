@@ -19,7 +19,7 @@ import { StaticFireParticleManager } from '@/babylon/world/statics/staticFirePar
 import { createSineStaticVariation, placeStaticPart } from '@/babylon/world/statics/staticVariation'
 import { StaticFireBatches } from '../staticFireBatches'
 import { StoneBatch, STONE_SHAPE_COUNT } from '../../stoneBatch'
-import { caveFloorRelief } from '../../caveTerrain'
+import { TerrainManager } from '../../terrainManager'
 import { WorldDataManager } from '@/data/worldDataManager'
 
 const FULL_CIRCLE = Math.PI * 2
@@ -200,7 +200,7 @@ abstract class BaseFireplace extends BaseStaticObject {
 
     private getGroundY() {
         const {x, y, z} = this.renderPosition
-        return y + (Lights.indoor ? caveFloorRelief(x, z) : 0)
+        return Lights.indoor ? (TerrainManager.sampleIndoorSurface(x, z) ?? y) : y
     }
 
     private createLogs(logLength: number, logInnerOffset: number, logTilt: number) {
@@ -254,7 +254,7 @@ abstract class BaseFireplace extends BaseStaticObject {
             let groundUv = MaterialEnum1.TERRAIN_ROCK.uv
             if (Lights.indoor) {
                 const m = placed.m
-                placed.setTranslationFromFloats(m[12], this.renderPosition.y + caveFloorRelief(m[12], m[14]) + matrix.m[13], m[14])
+                placed.setTranslationFromFloats(m[12], (TerrainManager.sampleIndoorSurface(m[12], m[14]) ?? this.renderPosition.y) + matrix.m[13], m[14])
             } else {
                 const tile = map[Math.round(x + matrix.m[12] * 1.22)]?.[Math.round(z + matrix.m[14] * 1.22)]
                 groundUv = tile?.stonePath ? MaterialEnum1.ROCK1.uv : tile?.beigeStonePath ? MaterialEnum1.ROCK1_BEIGE.uv

@@ -13,6 +13,8 @@ import { outdoorSurfaceHeight } from '@/babylon/world/terrainRoofShape'
 import { TerrainManager } from '@/babylon/world/terrainManager'
 import { sampleWaterBedHeight } from '@/babylon/world/terrainWaterBed'
 import { WALKABLE_BLOCK_MAX_OVERHANG } from '@game/world/statics/walkableBlock'
+import { isCavernGap } from '@game/world/cavernTerrain'
+import { Lights } from '@/babylon/scene/lights'
 
 // Keep local terrain collision slightly inside the server-valid movement area.
 // This absorbs the client/server movement tick offset when sliding along cliffs.
@@ -70,6 +72,7 @@ export const Utils = {
         const tx = Math.round(x), tz = Math.round(z)
         const block = map[tx]?.[tz]
         if (!block || BuildingManager.getFloorHeightAtTile(tx, tz)) return highest
+        if (Lights.indoor) return TerrainManager.sampleIndoorSurface(x, z) ?? highest
         const surface = TerrainManager?.outdoorTerrain?.sampleSurface(x, z)
         if (surface !== undefined) return surface
         if (!block.shallowWater || highest > block.height) return highest
@@ -91,6 +94,7 @@ export const Utils = {
         if (platformHeight > 0 || buildingFloorHeight > 0) {
             return block.totalHeight + Math.max(platformHeight, buildingFloorHeight)
         }
+        if (Lights.indoor && isCavernGap(block.type)) return 0
         const terrainHeight = useWaterWalkHeight ? block.walkHeight : block.totalHeight
         return terrainHeight
     },
@@ -181,7 +185,21 @@ export const Utils = {
         // Shallow water is walkable, only deep water blocks movement
         const map = WorldDataManager.getBlockMap()
         const coveredTargetBlocks = Utils.getCoveredBlocks(targetPos.x, targetPos.z, charSize)
-        if (coveredTargetBlocks.some(({x, z}) => map[x][z].deepWater
+        if (Lights.indoor) {
+            for (const {x, z} of coveredTargetBlocks) {
+                const block = map[x]?.[z]
+                if ((!block || isCavernGap(block.type))
+                    && Math.max(Math.abs(x - targetPos.x), Math.abs(z - targetPos.z))
+                    <= Math.max(Math.abs(x - charPos.x), Math.abs(z - charPos.z))) {
+                    return {x, z}
+                }
+            }
+            const cave = TerrainManager.cavernTerrain
+            if (cave?.isCurrent(MyPlayer.worldId) && cave.hasSurfaceDataAt(targetPos.x, targetPos.z)
+                && cave.sampleWalkSurface(charPos.x, charPos.z) !== undefined
+                && cave.sampleWalkSurface(targetPos.x, targetPos.z) === undefined) return {x: targetPos.x, z: targetPos.z}
+        }
+        if (coveredTargetBlocks.some(({x, z}) => map[x]?.[z]?.deepWater
             && StaticsManager.getWalkableHeightAtTile(x, z, x - targetPos.x, z - targetPos.z, 1 - charSize / 2) === 0)) {
             return {x: targetPos.x, z: targetPos.z}
         }

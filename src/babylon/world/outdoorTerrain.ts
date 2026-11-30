@@ -38,7 +38,6 @@ import { hasTerrainSlopeSteps, isTerrainSlopeBank, prepareTerrainSlopeField, TER
 import { isSlopeOccupied, packTerrainSlopeWindow, setSlopeOccupied } from './terrainSlopeData'
 import type { BakedTerrainSlopes } from './terrainSlopeData'
 
-export { createIndoorWaterFloor } from '@/adminUtils/terrainPreviewGeometry'
 
 const REGION_SIZE = TERRAIN_ATLAS_REGION_SIZE
 const GRASS_TILE_RANGE = 20

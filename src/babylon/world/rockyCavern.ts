@@ -1,10 +1,10 @@
 import { Color3, Mesh, PBRMaterial, ShaderMaterial, Texture, TransformNode, VertexData } from '@babylonjs/core'
+import type { Scene } from '@babylonjs/core'
 import { PBRCustomMaterial } from '@babylonjs/materials'
 import { buildRockyCavern, type CavernDetail, type CavernLayout } from './rockyCavernSurface'
 import { terrainNoiseShader } from './terrainNoiseShader'
 
-function createCavernRock(parent: TransformNode) {
-    const scene = parent.getScene()
+export function createCavernRockMaterial(scene: Scene) {
     const material = new PBRCustomMaterial('rockyCavern', scene)
     material.albedoColor = Color3.White()
     material.metallic = 0
@@ -126,11 +126,8 @@ function createCavernRock(parent: TransformNode) {
     return material
 }
 
-function createCavernMist(parent: TransformNode) {
-    const mesh = new Mesh('rockyCavernMist', parent.getScene())
-    mesh.parent = parent
-    mesh.isPickable = false
-    const material = new ShaderMaterial(mesh.name, mesh.getScene(), {
+export function createCavernMistMaterial(scene: Scene) {
+    const material = new ShaderMaterial('rockyCavernMist', scene, {
         vertexSource: `
             precision highp float;
             attribute vec3 position;
@@ -160,10 +157,8 @@ function createCavernMist(parent: TransformNode) {
     }, {attributes: ['position', 'uv'], uniforms: ['worldViewProjection', 'time'], needAlphaBlending: true})
     material.backFaceCulling = false
     material.disableDepthWrite = true
-    mesh.alphaIndex = 10
-    mesh.material = material
     material.onBindObservable.add(() => material.getEffect()?.setFloat('time', performance.now() * 0.001))
-    return mesh
+    return material
 }
 
 export class RockyCavern {
@@ -176,15 +171,28 @@ export class RockyCavern {
         this.rock = new Mesh('rockyCavernSurface', parent.getScene())
         this.rock.parent = parent
         this.rock.receiveShadows = true
-        this.rock.material = this.material = createCavernRock(parent)
+        this.rock.material = this.material = createCavernRockMaterial(parent.getScene())
         this.material.onBindObservable.add(mesh => mesh.subMeshes[0]?.effect?.setFloat('rockyDetail', this.detail))
-        this.mist = createCavernMist(parent)
+        this.mist = new Mesh('rockyCavernMist', parent.getScene())
+        this.mist.parent = parent
+        this.mist.isPickable = false
+        this.mist.alphaIndex = 10
+        this.mist.material = createCavernMistMaterial(parent.getScene())
         this.mist.setEnabled(false)
     }
 
     render(layout: CavernLayout, detail: CavernDetail) {
+        return this.applySurface(buildRockyCavern(layout, detail), detail)
+    }
+
+    hide() {
+        this.rock.setEnabled(false)
+        this.mist.setEnabled(false)
+    }
+
+    applySurface(surfaceData: ReturnType<typeof buildRockyCavern>, detail: CavernDetail) {
         this.detail = detail === 'HIGH' ? 2 : detail === 'MEDIUM' ? 1 : 0
-        const {positions, indices, surface, mistPositions, mistUvs, mistIndices, heightAt, walkHeightAt} = buildRockyCavern(layout, detail)
+        const {positions, indices, surface, mistPositions, mistUvs, mistIndices, heightAt, walkHeightAt} = surfaceData
         const data = new VertexData()
         data.positions = positions
         data.indices = indices

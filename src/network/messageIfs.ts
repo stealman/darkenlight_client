@@ -74,6 +74,7 @@ export interface WorldMapDataMessage {
     environment?: {type: 'outdoor' | 'indoor', category?: string}
     dayNightCycle?: DayNightCycleSync
     mapChunk?: any
+    completeTerrain?: boolean
     foggyAreas?: FoggyAreaData[]
 }
 

@@ -4,6 +4,10 @@ import { WorldDataManager } from '@/data/worldDataManager'
 import { Spawn } from '@/gm/GmSpawns'
 import { MyPlayer } from '@/data/myPlayer'
 import { BuildingManager } from '@/babylon/world/buildings/buildingManager'
+import { TerrainManager } from '@/babylon/world/terrainManager'
+import { CAVERN_DEPTHS } from '@game/world/cavernTerrain'
+import { GMManager } from '@/gm/GM'
+import { Lights } from '@/babylon/scene/lights'
 
 const HOVER_MARKER_TERRAIN_OFFSET = 0.11
 const HOVER_MARKER_BUILDING_FLOOR_OFFSET = 0.121
@@ -113,7 +117,13 @@ export const GMSceneManager = {
         const surfaceOffset = hasBuildingFloor
             ? HOVER_MARKER_BUILDING_FLOOR_OFFSET
             : HOVER_MARKER_TERRAIN_OFFSET
-        return surfaceHeight + (block.type === 0 ? 2 : 0) + surfaceOffset
+        if (Lights.indoor && !hasBuildingFloor) {
+            if (!GMManager.blockTerrain.value) {
+                return (TerrainManager.sampleIndoorSurface(x, z) ?? block.height) + surfaceOffset
+            }
+            return block.height - (block.type === CAVERN_DEPTHS ? 1.2 : 0) + surfaceOffset
+        }
+        return surfaceHeight + surfaceOffset
     },
 
     setHoverBlockMarkerSize(size: number) {

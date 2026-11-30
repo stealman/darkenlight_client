@@ -1,3 +1,5 @@
+import {CAVERN_DEPTHS, CAVERN_DEPTHS_RGB, CAVERN_FLOOR, CAVERN_VOID} from '@game/world/cavernTerrain'
+
 export const TERRAIN_TYPES = [
     {id: 1, label: 'Dirt', color: [128, 64, 32]},
     {id: 2, label: 'Grass', color: [0, 255, 0]},
@@ -8,21 +10,24 @@ export const TERRAIN_TYPES = [
     {id: 0, label: 'Empty', color: [0, 0, 0]},
 ]
 
-export const getTerrainColor = (type) => TERRAIN_TYPES.find((terrain) => terrain.id === type)?.color ?? [128, 64, 32]
+export const CAVERN_TERRAIN_TYPES = [
+    {id: CAVERN_FLOOR, label: 'Rocky cavern', color: [128, 128, 128]},
+    {id: CAVERN_VOID, label: 'VOID', color: [0, 0, 0]},
+    {id: CAVERN_DEPTHS, label: 'DEPTHS', color: CAVERN_DEPTHS_RGB},
+]
 
-export const getTerrainTypeByColor = (red, green, blue) => TERRAIN_TYPES.find((terrain) => terrain.color[0] === red && terrain.color[1] === green && terrain.color[2] === blue)?.id ?? 1
+const allTerrains = [...TERRAIN_TYPES, ...CAVERN_TERRAIN_TYPES]
+export const getTerrainColor = (type: number) => allTerrains.find(terrain => terrain.id === type)?.color ?? [128, 64, 32]
 
-export const getTerrainMapPixelValue = (red, green, blue, environmentCategory) => {
-    if (red === 0 && green === 255 && blue === 0) return 'Grass'
-    if (red === 128 && green === 128 && blue === 128) return 'Mountain'
-    if (red === 110 && green === 90 && blue === 60) return 'Muddy Dirt'
-    if (red === 128 && green === 192 && blue === 0) return 'Winter Grass'
-    if (red === 0 && green === 0 && blue === 255) return 'Water'
-    if (red === 0 && green === 0 && blue === 0 && environmentCategory === 'dungeon') return 'Empty'
-    return 'Dirt'
+function getTerrainByColor(red: number, green: number, blue: number, indoor: boolean) {
+    const terrains = indoor ? CAVERN_TERRAIN_TYPES : TERRAIN_TYPES
+    return terrains.find(({color}) => color[0] === red && color[1] === green && color[2] === blue) ?? terrains[0]
 }
 
-export const getConnectedAreaByTerrain = (pixelContext, width, height, start) => {
+export const getTerrainTypeByColor = (red: number, green: number, blue: number, indoor: boolean) => getTerrainByColor(red, green, blue, indoor).id
+export const getTerrainMapPixelValue = (red: number, green: number, blue: number, indoor: boolean) => getTerrainByColor(red, green, blue, indoor).label
+
+export const getConnectedAreaByTerrain = (pixelContext: CanvasRenderingContext2D, width: number, height: number, start: {x: number; z: number}) => {
     const pixels = pixelContext.getImageData(0, 0, width, height).data
     const startIndex = (start.z * width + start.x) * 4
     const targetRed = pixels[startIndex]
@@ -30,7 +35,7 @@ export const getConnectedAreaByTerrain = (pixelContext, width, height, start) =>
     const targetBlue = pixels[startIndex + 2]
     const visited = new Uint8Array(width * height)
     const queue = new Int32Array(width * height)
-    const connected = new Set()
+    const connected = new Set<number>()
     let readIndex = 0
     let writeIndex = 1
     queue[0] = start.z * width + start.x
@@ -40,7 +45,7 @@ export const getConnectedAreaByTerrain = (pixelContext, width, height, start) =>
         connected.add(index)
         const x = index % width
         const z = Math.floor(index / width)
-        const tryAdd = (neighborIndex) => {
+        const tryAdd = (neighborIndex: number) => {
             const pixelIndex = neighborIndex * 4
             if (!visited[neighborIndex]
                 && pixels[pixelIndex] === targetRed

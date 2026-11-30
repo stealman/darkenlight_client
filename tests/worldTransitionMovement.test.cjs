@@ -26,16 +26,19 @@ test('world transition blocks held input and movement until destination data and
     player.worldId = 2
     player.setAction = noop
     const worldRenderer = {block1: null, renderWorld() {calls.push('render world')}}
+    const lights = {indoor: false, synchronizeDayNightCycle: noop}
+    let cavernReady = false
     const {MessageProcessor: processor} = load('src/network/messageProcessor.ts', {
         '@/data/myPlayer': {MyPlayer: player},
         '@/GameManager': {GameManager: {started: true}},
         '@/babylon/scene/renderer': {Renderer: {environmentType: 'outdoor', scene: {
-            onAfterRenderObservable: {addOnce: callback => afterRender.push(callback)},
+            onAfterRenderObservable: {add(callback) { afterRender.push(callback); return callback }, remove: noop},
         }}},
         '@/babylon/world/worldRenderer': {WorldRenderer: worldRenderer},
-        '@/babylon/scene/lights': {Lights: {synchronizeDayNightCycle: noop}},
+        '@/babylon/scene/lights': {Lights: lights},
+        '@/gm/GM': {GMManager: {indoorTerrain: {value: false}}},
         '@/babylon/world/weather/weatherManager': {WeatherManager: {setEnabled: noop}},
-        '@/babylon/world/terrainManager': {TerrainManager: {setSeaWaterLevel: noop}},
+        '@/babylon/world/terrainManager': {TerrainManager: {setSeaWaterLevel: noop, cavernTerrain: {isReadyAt: () => cavernReady}}},
         '@/utils/minimap': {MiniMap: {setEnvironmentType: noop}},
         '@/data/worldDataManager': {WorldDataManager: {replaceWorldData: noop, prepareTerrainRenderData: noop, worldDataMap: new Map()}},
         '@/data/worldAreaManager': {WorldAreaManager: {setWorld: noop}},
@@ -79,4 +82,15 @@ test('world transition blocks held input and movement until destination data and
     player.beginWorldTransition()
     afterRender.shift()()
     assert.equal(player.worldTransitionPending, true)
+
+    // A cave can render several frames before the baked destination is available.
+    lights.indoor = true
+    processor.processCharacterTeleport({id: 1, x: 100, y: 2, z: 84, departure: false})
+    const arrival = afterRender.shift()
+    arrival()
+    arrival()
+    assert.equal(player.worldTransitionPending, true)
+    cavernReady = true
+    arrival()
+    assert.equal(player.worldTransitionPending, false)
 })

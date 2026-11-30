@@ -12,10 +12,9 @@ import { Materials, TerrainEnum1 } from '@/babylon/materials'
 import { TreeManager } from '@/babylon/world/treeManager'
 import { treeSnowFootprintInRegion, treeSnowRegion } from '@/babylon/world/trees/treeGroundSurface'
 import { updateWorldInstanceBuffers, warmUpWorldInstanceMaterials } from '@/babylon/world/worldInstanceBuffers'
-import { getTerrainHeightOffset, TerrainManager, WATER_BLOCK_TYPE } from '@/babylon/world/terrainManager'
+import { TerrainManager, WATER_BLOCK_TYPE } from '@/babylon/world/terrainManager'
 import { PBRCustomMaterial } from '@babylonjs/materials'
 import { StaticsManager } from '@/babylon/world/statics/staticsManager'
-import { RockDebrisManager } from '@/babylon/world/rockDebrisManager'
 import { GMSpawns } from '@/gm/GmSpawns'
 import { GMManager, GmTabs } from '@/gm/GM'
 import { Lights } from '@/babylon/scene/lights'
@@ -136,7 +135,8 @@ export const WorldRenderer = {
 
     checkRenderWorld() {
         const {x, y, z} = MyPlayer.myChar.pos
-        const renderStep = Settings.isPhoneOrTablet() ? TOUCH_WORLD_RENDER_STEP_TILES : 1
+        const outdoor = TerrainManager.usesOutdoorTerrain()
+        const renderStep = outdoor ? (Settings.isPhoneOrTablet() ? TOUCH_WORLD_RENDER_STEP_TILES : 1) : 3
         const renderDue = this.lastPos == null
             || Math.abs(Math.round(x) - this.lastPos.x) >= renderStep
             || Math.abs(Math.round(z) - this.lastPos.z) >= renderStep
@@ -145,7 +145,7 @@ export const WorldRenderer = {
                 WorldDataManager.fetchWorldDataIfNeeded()
                 const stepX = Math.abs(x - (this.lastPos?.x ?? Infinity))
                 const stepZ = Math.abs(z - (this.lastPos?.z ?? Infinity))
-                if (TerrainManager.usesOutdoorTerrain() && Math.max(stepX, stepZ) <= renderStep + 1) {
+                if (outdoor && Math.max(stepX, stepZ) <= renderStep + 1) {
                     if (this.pendingOutdoorScenery) return false
                     // The existing viewport margin covers one frame of movement.
                     // Submit terrain first and scenery on the next frame.
@@ -205,6 +205,10 @@ export const WorldRenderer = {
 
     flushMovementRendering() {
         if (!ViewportManager.viewPortInitialized) return
+        if (!TerrainManager.usesOutdoorTerrain()) {
+            TerrainManager.cavernTerrain?.flushUpload()
+            return
+        }
         if (this.pendingOutdoorScenery) {
             this.renderWorld(TerrainManager.usesOutdoorTerrain())
             return
@@ -239,7 +243,8 @@ export const WorldRenderer = {
         // Render statics
         // Visibility and render captures were prepared before terrain contact shadows.
         StaticsManager.renderObjects(true)
-        TerrainDebrisManager.render()
+        if (outdoorTerrain) TerrainDebrisManager.render()
+        else TerrainDebrisManager.piles.clear()
 
         // Buildings own their meshes so they can later fade independently.
         BuildingManager.renderBuildings()
@@ -249,7 +254,6 @@ export const WorldRenderer = {
         // the shared equipment thin-instance meshes.
         EquipmentDecorationsManager.refreshVisibility()
 
-        if (!outdoorTerrain) RockDebrisManager.renderRockDebris(Lights.indoor)
         StoneBatch.flush()
         for (const {batch} of staticBatches) batch.flush()
         FoggyAreaManager.refreshVisibleAreas()
@@ -401,7 +405,7 @@ export const WorldRenderer = {
             if ((damp === 'moss' || groundMossWithTop) && (tile.stonePath || tile.beigeStonePath || floor > 0
                 || (type !== TerrainEnum1.TERRAIN_GRASS.index && type !== TerrainEnum1.TERRAIN_GRASS_WINTER.index
                     && type !== TerrainEnum1.TERRAIN_DIRT.index && type !== TerrainEnum1.TERRAIN_MUDDY_DIRT.index))) return
-            const terrainHeight = TerrainManager.usesOutdoorTerrain() ? outdoorSurfaceHeight(tile) : tile.height + getTerrainHeightOffset(tile, tile.snowed)
+            const terrainHeight = outdoorSurfaceHeight(tile)
             if (terrainHeight !== undefined && Math.abs(foot - (terrainHeight + floor)) <= 0.15) {
                 contact.addDamp(index, terrainHeight + floor, damp)
             }
@@ -464,7 +468,7 @@ export const WorldRenderer = {
         const tile = WorldDataManager.getBlockMap()[x]?.[z]
         if (!tile || tile.type !== TerrainEnum1.TERRAIN_MUDDY_DIRT.index || tile.snowed
             || tile.stonePath || tile.beigeStonePath || BuildingManager.hasFloorAtTile(x, z)) return
-        return TerrainManager.usesOutdoorTerrain() ? outdoorSurfaceHeight(tile) : tile.height + getTerrainHeightOffset(tile, false)
+        return outdoorSurfaceHeight(tile)
     },
 
     getSnowSurfaceHeight(x: number, z: number) {
@@ -473,7 +477,7 @@ export const WorldRenderer = {
         const tile = map[x]?.[z]
         if (!tile || !isSnowRoof(tile) || tile.stonePath || tile.beigeStonePath
             || this.snowCoverMask.has(x * map.length + z) || BuildingManager.hasFloorAtTile(x, z)) return
-        return TerrainManager.usesOutdoorTerrain() ? outdoorSurfaceHeight(tile) : tile.height + getTerrainHeightOffset(tile, false)
+        return outdoorSurfaceHeight(tile)
     },
 
     async warmUpOcclusionFadeShaders(onProgress?: (completed: number, total: number) => void) {

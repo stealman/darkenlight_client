@@ -1,3 +1,4 @@
+import { CAVERN_DEPTHS, CAVERN_VOID } from '@game/world/cavernTerrain'
 import { ref } from 'vue'
 import { WorldDataManager } from '@/data/worldDataManager'
 import { MyPlayer } from '@/data/myPlayer'
@@ -153,8 +154,10 @@ export const MiniMap = {
     getMapColor(height: number, type: number, snowed: boolean, stonePath: boolean, beigeStonePath: boolean): string {
         const waterColor = "#2222BB"
         const colorHeight = Math.max(this.minHeight, Math.min(this.maxHeight, height))
-        if (this.environmentType === 'indoor' && type === 0) {
-            return "#000000"
+        if (this.environmentType === 'indoor') {
+            if (type === CAVERN_VOID) return '#000000'
+            if (type === CAVERN_DEPTHS) return '#28213b'
+            return this.rockColorMap[colorHeight]
         }
         // The server sends deep water as effective type 51, while shallow
         // water remains type 50. Both use the same minimap color.

@@ -1,22 +1,21 @@
 import { WorldDataManager } from '@/data/worldDataManager'
 import type { MapBlock } from '@/data/worldDataManager'
-import { Color4, Matrix, ParticleSystem, Scene } from '@babylonjs/core'
-import { MaterialEnum1 } from '@/babylon/materials'
+import { Color4, ParticleSystem, Scene } from '@babylonjs/core'
 import { WorldRenderer } from '@/babylon/world/worldRenderer'
 import { Settings } from '@/settings/settings'
 import { ViewportManager } from '@/utils/viewport'
 import { MyPlayer } from '@/data/myPlayer'
 import { Lights } from '@/babylon/scene/lights'
 import { SNOW_BLOCK_HEIGHT } from '@/babylon/world/beveledTerrainBlock'
-import type { createOutdoorTerrain, createIndoorWaterFloor } from './outdoorTerrain'
-import { CaveTerrain } from './caveTerrain'
+import type { createOutdoorTerrain } from './outdoorTerrain'
+import { CavernWorldRenderer } from './cavernWorldRenderer'
 import { BuildingManager } from './buildings/buildingManager'
 import { contactShadowView, TerrainContactShadow } from './terrainContactShadow'
 import { StaticsManager } from './statics/staticsManager'
 import { StepMarksRenderer } from './stepMarksRenderer'
 import { TerrainWaterSurface } from './terrainWaterSurface'
 import { SeaWaterSurface } from './seaWaterSurface'
-import { outdoorSurfaceHeight, WATER_BLOCK_TYPE } from './terrainRoofShape'
+import { WATER_BLOCK_TYPE } from './terrainRoofShape'
 
 export { WATER_BLOCK_TYPE } from './terrainRoofShape'
 
@@ -28,22 +27,20 @@ export function getTerrainHeightOffset(block: MapBlock, hideSnow: boolean): numb
 }
 
 export const TerrainManager = {
-    caveTerrain: null as CaveTerrain | null,
+    cavernTerrain: null as CavernWorldRenderer | null,
     terrainWater: null as TerrainWaterSurface | null,
     seaWater: null as SeaWaterSurface | null,
     seaWaterLevel: null as number | null,
 
     outdoorTerrain: null as ReturnType<typeof createOutdoorTerrain> | null,
     renderers: null as typeof import('./outdoorTerrain') | null,
-    waterFloor: null as ReturnType<typeof createIndoorWaterFloor> | null,
     contactShadow: null as TerrainContactShadow | null,
 
     async initialize(scene: Scene) {
         this.renderers ??= await import('./outdoorTerrain')
         const parent = WorldRenderer.worldParentNode!
         this.outdoorTerrain = null
-        this.waterFloor = null
-        this.caveTerrain = null
+        this.cavernTerrain = null
         this.pendingContactShadow = undefined
         const terrainSteps = StepMarksRenderer.field
         const contactShadow = new TerrainContactShadow(scene, terrainSteps ?? undefined)
@@ -83,6 +80,7 @@ export const TerrainManager = {
         const map = world.blockMap
         const outdoor = this.usesOutdoorTerrain()
         if (outdoor) {
+            this.cavernTerrain?.hide()
             this.outdoorTerrain ??= this.renderers!.createOutdoorTerrain(WorldRenderer.worldParentNode!, undefined,
                 this.contactShadow ?? undefined, StepMarksRenderer.field ?? undefined)
             const load = WorldDataManager.terrainRenderLoad
@@ -90,9 +88,12 @@ export const TerrainManager = {
                 load?.worldId === MyPlayer.worldId ? load.data : undefined, world.originalBlocks, world, deferContactShadow, blockTerrain)
         } else {
             this.outdoorTerrain?.setEnabled(false)
+            this.cavernTerrain ??= new CavernWorldRenderer(WorldRenderer.worldParentNode!)
+            this.cavernTerrain.render(MyPlayer.worldId, map, world.renderRevision, center, blockTerrain)
         }
-        StaticsManager.resolveStackedStaticPositions(outdoor ? this.outdoorTerrain : null)
-        this.renderTerrainArea(map, center, outdoor, world.renderRevision)
+        StaticsManager.resolveStackedStaticPositions(outdoor ? this.outdoorTerrain : this.cavernTerrain)
+        if (outdoor) this.renderWaterArea(map, center, world.renderRevision)
+        else this.terrainWater!.render([], map, world.renderRevision)
         if (this.seaWaterLevel !== null) {
             this.seaWater?.render(map, this.seaWaterLevel, world.renderRevision, {
                 minX: center.x + ViewportManager.minX, minZ: center.z + ViewportManager.minZ,
@@ -111,60 +112,28 @@ export const TerrainManager = {
         return outdoor
     },
 
-    renderTerrainArea(
-        blockMap: MapBlock[][],
-        viewportCenter?: {x: number, y: number, z: number},
-        outdoor = false,
-        terrainRevision?: number,
-    ) {
+    sampleIndoorSurface(x: number, z: number) {
+        if (Lights.indoor && this.cavernTerrain?.isCurrent(MyPlayer.worldId)) {
+            return this.cavernTerrain.sampleSurface(x, z)
+        }
+    },
+
+    renderWaterArea(blockMap: MapBlock[][], center: {x: number, y: number, z: number}, revision: number) {
         const waterTiles: {x: number, z: number, height: number}[] = []
-        const waterFloors = outdoor ? undefined : new Map<number, number>()
-        const caveTiles: [number, number][] = []
-        const maxIndex = blockMap.length - 1
-        const minX = viewportCenter ? Math.max(0, viewportCenter.x + ViewportManager.minX) : 0
-        const minZ = viewportCenter ? Math.max(0, viewportCenter.z + ViewportManager.minZ) : 0
-        const maxX = viewportCenter ? Math.min(maxIndex, viewportCenter.x + ViewportManager.maxX) : maxIndex
-        const maxZ = viewportCenter ? Math.min(maxIndex, viewportCenter.z + ViewportManager.maxZ) : maxIndex
-        const renderPaving = !outdoor && Settings.detailLevel.paving === 'detailed'
+        const minX = Math.max(0, center.x + ViewportManager.minX)
+        const minZ = Math.max(0, center.z + ViewportManager.minZ)
+        const maxX = Math.min(blockMap.length - 1, center.x + ViewportManager.maxX)
+        const maxZ = Math.min(blockMap[0].length - 1, center.z + ViewportManager.maxZ)
         for (let x = minX; x <= maxX; x++) {
             for (let z = minZ; z <= maxZ; z++) {
                 const block = blockMap[x][z]
-                // The outdoor batches already evaluated visibility for solid surfaces.
-                if (block.type <= 0 || (outdoor && block.type !== WATER_BLOCK_TYPE)) continue
-
-                // Check if block is in visible matrix
-                if (viewportCenter && !ViewportManager.isPointInVisibleMatrix(x, z, 2, block.totalHeight + (outdoor ? 0 : 1.15), 0, viewportCenter)) {
-                    continue
+                if (block.type !== WATER_BLOCK_TYPE || (this.seaWaterLevel !== null && block.height <= this.seaWaterLevel)) continue
+                if (ViewportManager.isPointInVisibleMatrix(x, z, 2, block.totalHeight, 0, center)) {
+                    waterTiles.push({x, z, height: block.height})
                 }
-
-                if (renderPaving && block.type > 0 && (block.stonePath || block.beigeStonePath)) {
-                    const pathMatrix = Matrix.Scaling(1, 0.12, 1)
-                    pathMatrix.setTranslationFromFloats(x, block.height + 0.56, z)
-                    WorldRenderer.block1!.matrices.push(pathMatrix)
-                    WorldRenderer.block1!.uvData.push(block.beigeStonePath ? MaterialEnum1.ROCK1_BEIGE.uv : MaterialEnum1.ROCK1.uv)
-                }
-                if (block.type === WATER_BLOCK_TYPE) {
-                    waterFloors?.set(x * blockMap[0].length + z, outdoorSurfaceHeight(block)!)
-                    if (this.seaWaterLevel === null || block.height > this.seaWaterLevel) {
-                        waterTiles.push({x, z, height: block.height})
-                    }
-                    continue
-                }
-
-                caveTiles.push([x, z])
             }
         }
-
-        if (outdoor) this.caveTerrain?.hide()
-        else {
-            this.caveTerrain ??= new CaveTerrain(WorldRenderer.worldParentNode!)
-            this.caveTerrain.render(blockMap, caveTiles)
-        }
-        this.terrainWater!.render(waterTiles, blockMap, terrainRevision)
-        if (waterFloors?.size) {
-            this.waterFloor ??= this.renderers!.createIndoorWaterFloor(this.caveTerrain!.rock)
-            this.waterFloor.render(blockMap, waterFloors)
-        } else this.waterFloor?.mesh.setEnabled(false)
+        this.terrainWater!.render(waterTiles, blockMap, revision)
     },
 
     setParticleSplashColorByTerrainType(ps: ParticleSystem, block: MapBlock) {

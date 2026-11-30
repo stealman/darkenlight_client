@@ -394,6 +394,12 @@ export const MessageProcessor = {
             // mobile WebGL/shadow resources behind.
             this.clearWorldForTransition()
         }
+        const indoor = environmentType === 'indoor'
+        if (GMManager.indoorTerrain.value !== indoor) {
+            GMManager.indoorTerrain.value = indoor
+            GMManager.selectedTerrain.value = 0
+            GMManager.terrainEditMode.value = 'terrain'
+        }
         MiniMap.setEnvironmentType(environmentType)
         if (Renderer.environmentType !== (environmentType === 'indoor' ? 'indoor' : 'outdoor')) {
             Renderer.setWorldEnvironmentType(environmentType)
@@ -426,7 +432,12 @@ export const MessageProcessor = {
         FoggyAreaManager.setAreas(data.foggyAreas ?? [])
         if (data.mapChunk) {
             WorldDataManager.consumeMapChunk(data.mapChunk)
-            MiniMap.redrawMiniMap(data.mapChunk)
+            if (data.completeTerrain) {
+                WorldDataManager.worldDataMap.get(data.id)!.allChunksLoaded = true
+                MiniMap.redrawLocalWorld()
+            } else {
+                MiniMap.redrawMiniMap(data.mapChunk)
+            }
             // A teleport can deliver entity chunk data before its terrain
             // chunk. Re-anchor objects that may have been created from the
             // placeholder height map, then rebuild the now-loaded area.
@@ -434,7 +445,7 @@ export const MessageProcessor = {
             StaticsManager.resolveStackedStaticPositions()
             BuildingManager.recountYPositions()
             EquipmentDecorationsManager.recountYPositions()
-            if (MyPlayer.myChar != null && WorldRenderer.block1 != null) {
+            if (MyPlayer.myChar != null && WorldRenderer.block1 != null && (!indoor || !MyPlayer.worldTransitionPending)) {
                 WorldRenderer.renderWorld()
             }
         }
@@ -511,7 +522,7 @@ export const MessageProcessor = {
                 || data.r.some((chunk: WorldChunkVisibilityData) => this.chunkAffectsVisibleWorld(chunk))
             if (rebuild) {
                 if (GameManager.started && !MyPlayer.worldTransitionPending) WorldRenderer.requestStreamingRender()
-                else WorldRenderer.renderWorld()
+                else if (!Lights.indoor || !GameManager.started) WorldRenderer.renderWorld()
             } else if (staticsChanged) {
                 // Static lights can reach beyond the visual footprint. Keep
                 // their visibility current without rebuilding geometry.
@@ -756,8 +767,14 @@ export const MessageProcessor = {
         // movement locked until that world has actually rendered a frame.
         WorldRenderer.renderWorld()
         const version = MyPlayer.worldTransitionVersion
-        Renderer.scene.onAfterRenderObservable.addOnce(() => {
-            if (version !== MyPlayer.worldTransitionVersion) return
+        const afterRender = Renderer.scene.onAfterRenderObservable
+        const arrivalObserver = afterRender.add(() => {
+            if (version !== MyPlayer.worldTransitionVersion) {
+                afterRender.remove(arrivalObserver)
+                return
+            }
+            if (Lights.indoor && TerrainManager.cavernTerrain?.isReadyAt(data.x, data.z) === false) return
+            afterRender.remove(arrivalObserver)
             MyPlayer.stopMovementForTeleport()
             MyPlayer.worldTransitionPending = false
         })

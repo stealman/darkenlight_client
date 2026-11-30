@@ -1,3 +1,5 @@
+import type {CavernGrid} from './cavernChunks'
+
 export type CavernTile = number | 'VOID' | 'DEPTHS'
 export type CavernDetail = 'LOW' | 'MEDIUM' | 'HIGH'
 
@@ -6,13 +8,22 @@ export interface CavernLayout {
     readonly seed: number
 }
 
+export interface CavernBounds {
+    minX: number
+    maxX: number
+    minZ: number
+    maxZ: number
+}
+
 const detailSettings = {
     LOW: {subdivisions: 3, relief: 0.55, rubble: 0.39, mistLayers: 0},
     MEDIUM: {subdivisions: 5, relief: 0.82, rubble: 0.75, mistLayers: 2},
     HIGH: {subdivisions: 10, relief: 1, rubble: 1, mistLayers: 3},
 } as const
+const gameSubdivisions = {HIGH: 6, MEDIUM: 4, LOW: 2} as const
 const SHELL_WIDTH = 3.15
-const SHELL_MARGIN = Math.ceil(SHELL_WIDTH)
+export const CAVERN_SHELL_MARGIN = Math.ceil(SHELL_WIDTH)
+const SHELL_MARGIN = CAVERN_SHELL_MARGIN
 const clamp = (n: number, lo = 0, hi = 1) => Math.max(lo, Math.min(hi, n))
 const smooth = (n: number) => { const t = clamp(n); return t * t * (3 - 2 * t) }
 const mix = (a: number, b: number, t: number) => a + (b - a) * t
@@ -178,14 +189,26 @@ function appendRockSlab(
     }
 }
 
-export function buildRockyCavern({tiles, seed}: CavernLayout, detail: CavernDetail) {
-    const {subdivisions, relief, rubble, mistLayers} = detailSettings[detail]
+type CavernContour = ReturnType<typeof createCavernContour>
+type TerraceEdge = {low: number; high: number; boundary: CavernContour; lowerSide: number}
+type PreparedCavern = {
+    exterior: ReturnType<typeof findVoidRegions>['exterior']
+    pillars: ReturnType<typeof findVoidRegions>['pillars']
+    isFloor: (x: number, z: number) => boolean
+    contour: CavernContour
+    eastCliffs: (TerraceEdge | undefined)[]
+    northCliffs: (TerraceEdge | undefined)[]
+    hasCliffs: boolean
+}
+
+export function prepareRockyCavern(layout: CavernLayout) {
+    const {tiles} = layout
     const width = tiles.length, depth = tiles[0]?.length ?? 0
     const {exterior, pillars} = findVoidRegions(tiles, width, depth)
     const isFloor = (x: number, z: number) => typeof tiles[Math.round(x)]?.[Math.round(z)] === 'number'
     const contour = createCavernContour(width, depth, isFloor)
-    const terraceContours = new Map<number, ReturnType<typeof createCavernContour>>()
-    const terraceEdge = (a: number, b: CavernTile | undefined) => {
+    const terraceContours = new Map<number, CavernContour>()
+    const terraceEdge = (a: number, b: CavernTile | undefined): TerraceEdge | undefined => {
         if (typeof b !== 'number' || Math.abs(b - a) < 2) return
         const low = Math.min(a, b), high = Math.max(a, b)
         let boundary = terraceContours.get(high)
@@ -198,8 +221,8 @@ export function buildRockyCavern({tiles, seed}: CavernLayout, detail: CavernDeta
         }
         return {low, high, boundary, lowerSide: a < b ? -1 : 1}
     }
-    const eastCliffs: ReturnType<typeof terraceEdge>[] = new Array(width * depth)
-    const northCliffs: ReturnType<typeof terraceEdge>[] = new Array(width * depth)
+    const eastCliffs: (TerraceEdge | undefined)[] = new Array(width * depth)
+    const northCliffs: (TerraceEdge | undefined)[] = new Array(width * depth)
     for (let x = 0; x < width; x++) {
         for (let z = 0; z < depth; z++) {
             const level = tiles[x][z]
@@ -209,7 +232,22 @@ export function buildRockyCavern({tiles, seed}: CavernLayout, detail: CavernDeta
         }
     }
     const hasCliffs = terraceContours.size > 0
+    const prepared = {exterior, pillars, isFloor, contour, eastCliffs, northCliffs, hasCliffs}
+    return (detail: CavernDetail, bounds?: CavernBounds, bake = false) => buildCavernWindow(layout, prepared, detail, bounds, bake)
+}
+
+function buildCavernWindow({tiles, seed}: CavernLayout, prepared: PreparedCavern, detail: CavernDetail, bounds: CavernBounds | undefined, bake: boolean) {
+    const width = tiles.length, depth = tiles[0]?.length ?? 0
+    const {exterior, pillars, isFloor, contour, eastCliffs, northCliffs, hasCliffs} = prepared
+    const {subdivisions: previewSubdivisions, relief, rubble, mistLayers} = detailSettings[detail]
+    const subdivisions = bake ? gameSubdivisions[detail] : previewSubdivisions
+    const minX = Math.max(-SHELL_MARGIN, bounds?.minX ?? -SHELL_MARGIN)
+    const minZ = Math.max(-SHELL_MARGIN, bounds?.minZ ?? -SHELL_MARGIN)
+    const maxX = Math.min(width + SHELL_MARGIN, bounds?.maxX ?? width + SHELL_MARGIN)
+    const maxZ = Math.min(depth + SHELL_MARGIN, bounds?.maxZ ?? depth + SHELL_MARGIN)
     const field = (x: number, z: number) => {
+        if (x < -SHELL_MARGIN - 0.5 || z < -SHELL_MARGIN - 0.5
+            || x > width + SHELL_MARGIN - 0.5 || z > depth + SHELL_MARGIN - 0.5) return
         const tileX = Math.round(x), tileZ = Math.round(z)
         const landform = cavernNoise(x * 0.42, z * 0.43, seed) - 0.5
         const bend = cavernNoise(x * 0.27 - z * 0.19, z * 0.29, seed + 4) - 0.5
@@ -224,7 +262,7 @@ export function buildRockyCavern({tiles, seed}: CavernLayout, detail: CavernDeta
         let nearestFloor = Infinity
         let closestHeight = 0, heightSum = 0, heightWeight = 0
         let cliffDistance2 = Infinity
-        let cliff: ReturnType<typeof terraceEdge>
+        let cliff: TerraceEdge | undefined
         let sinkWeight = 0, wallWeight = 0, exteriorWeight = 0
         const reach = SHELL_MARGIN + 1
         for (let tx = tileX - reach; tx <= tileX + reach; tx++) {
@@ -348,15 +386,16 @@ export function buildRockyCavern({tiles, seed}: CavernLayout, detail: CavernDeta
     const positions: number[] = [], surface: number[] = [], indices: number[] = []
     const mistPositions: number[] = [], mistUvs: number[] = [], mistIndices: number[] = []
     const slabFootprints: {x: number, z: number, cos: number, sin: number, w: number, d: number}[] = []
+    let ownsDecoration = true
     const slab = (x: number, y: number, z: number, w: number, d: number, height: number, yaw: number, salt: number, damp: number) => {
-        appendRockSlab(positions, indices, surface, x, y, z, w, d, height, yaw, seed + salt, relief, damp)
+        if (ownsDecoration) appendRockSlab(positions, indices, surface, x, y, z, w, d, height, yaw, seed + salt, relief, damp)
         slabFootprints.push({x, z, cos: Math.cos(yaw), sin: Math.sin(yaw), w: w + 0.12, d: d + 0.12})
     }
     const wallNormalAngle = (x: number, z: number) => Math.atan2(
         contour(x, z + 0.34) - contour(x, z - 0.34),
         contour(x + 0.34, z) - contour(x - 0.34, z),
     )
-    const addTerraceSlab = (x: number, z: number, cliff: NonNullable<ReturnType<typeof terraceEdge>>, east: boolean) => {
+    const addTerraceSlab = (x: number, z: number, cliff: TerraceEdge, east: boolean) => {
         const axis = east ? 0 : 1
         const patch = rockPlane(x * 0.28 + z * 0.11, z * 0.32 - x * 0.09, seed + 721)
         if (cavernRandom(x, z, seed + 734 + axis) > mix(0.03, 0.57, patch) * rubble) return
@@ -374,17 +413,35 @@ export function buildRockyCavern({tiles, seed}: CavernLayout, detail: CavernDeta
             Math.max(0.35, crest - y), axis * Math.PI * 0.5 + (size - 0.5) * 0.65,
             (x * depth + z) * 2 + axis + 1871, base.damp * 0.65)
     }
-    const row = (depth + SHELL_MARGIN * 2) * subdivisions + 1
-    const vertices = new Int32Array(((width + SHELL_MARGIN * 2) * subdivisions + 1) * row).fill(-2)
+    const row = Math.max(0, maxZ - minZ) * subdivisions + 1
+    const columns = Math.max(0, maxX - minX) * subdivisions + 1
+    const vertices = new Int32Array(columns * row).fill(-2)
+    const heights = bake ? new Float32Array(vertices.length).fill(NaN) : undefined
+    const walkable = bake ? new Uint8Array(vertices.length) : undefined
+    const edgeNormals: number[] = []
+    const hasFloorClearance = (x: number, z: number) => isFloor(x - 0.11, z) && isFloor(x + 0.11, z)
+        && isFloor(x, z - 0.11) && isFloor(x, z + 0.11)
     const vertex = (gx: number, gz: number) => {
         const key = gx * row + gz
         if (vertices[key] !== -2) return vertices[key]
-        const x = gx / subdivisions - SHELL_MARGIN - 0.5, z = gz / subdivisions - SHELL_MARGIN - 0.5
+        const x = gx / subdivisions + minX - 0.5, z = gz / subdivisions + minZ - 0.5
         const sample = field(x, z)
         if (!sample) return vertices[key] = -1
         const index = positions.length / 3
         positions.push(x, sample.y, z)
         surface.push(sample.darkness, sample.damp, 0, sample.contact)
+        if (heights && walkable) {
+            heights[key] = sample.y
+            walkable[key] = Number(sample.distance <= 0.08 && hasFloorClearance(x, z))
+            if (gx === 0 || gz === 0 || gx === columns - 1 || gz === row - 1) {
+                // Both chunks use the same field on either side of their common edge.
+                const d = 1 / subdivisions
+                const nx = (field(x - d, z)?.y ?? sample.y) - (field(x + d, z)?.y ?? sample.y)
+                const nz = (field(x, z - d)?.y ?? sample.y) - (field(x, z + d)?.y ?? sample.y)
+                const length = Math.hypot(nx, 2 * d, nz)
+                edgeNormals.push(index * 3, nx / length, 2 * d / length, nz / length)
+            }
+        }
         return vertices[key] = index
     }
     const triangle = (a: number, b: number, c: number) => {
@@ -433,18 +490,22 @@ export function buildRockyCavern({tiles, seed}: CavernLayout, detail: CavernDeta
             mistIndices.push(i, i + 1, i + 2, i + 1, i + 3, i + 2)
         }
     }
-    for (let x = -SHELL_MARGIN; x < width + SHELL_MARGIN; x++) {
-        for (let z = -SHELL_MARGIN; z < depth + SHELL_MARGIN; z++) {
+    const ownsTile = (x: number, z: number) => x >= minX && x < maxX && z >= minZ && z < maxZ
+    const decorationMargin = bake ? 3 : 0
+    for (let x = minX - decorationMargin; x < maxX + decorationMargin; x++) {
+        for (let z = minZ - decorationMargin; z < maxZ + decorationMargin; z++) {
+            ownsDecoration = ownsTile(x, z)
             const center = field(x, z)
-            if (!center && !field(x - 0.5, z - 0.5) && !field(x + 0.5, z - 0.5)
-                && !field(x - 0.5, z + 0.5) && !field(x + 0.5, z + 0.5)) continue
-            for (let dx = 0; dx < subdivisions; dx++) {
-                for (let dz = 0; dz < subdivisions; dz++) {
-                    const gx = (x + SHELL_MARGIN) * subdivisions + dx, gz = (z + SHELL_MARGIN) * subdivisions + dz
-                    const a = vertex(gx, gz), b = vertex(gx + 1, gz)
-                    const c = vertex(gx, gz + 1), d = vertex(gx + 1, gz + 1)
-                    if ((gx + gz) % 2) { triangle(a, b, c); triangle(b, d, c) }
-                    else { triangle(a, b, d); triangle(a, d, c) }
+            if (ownsDecoration && (center || field(x - 0.5, z - 0.5) || field(x + 0.5, z - 0.5)
+                || field(x - 0.5, z + 0.5) || field(x + 0.5, z + 0.5))) {
+                for (let dx = 0; dx < subdivisions; dx++) {
+                    for (let dz = 0; dz < subdivisions; dz++) {
+                        const gx = (x - minX) * subdivisions + dx, gz = (z - minZ) * subdivisions + dz
+                        const a = vertex(gx, gz), b = vertex(gx + 1, gz)
+                        const c = vertex(gx, gz + 1), d = vertex(gx + 1, gz + 1)
+                        if ((gx + gz) % 2) { triangle(a, b, c); triangle(b, d, c) }
+                        else { triangle(a, b, d); triangle(a, d, c) }
+                    }
                 }
             }
             if (!center) continue
@@ -458,7 +519,7 @@ export function buildRockyCavern({tiles, seed}: CavernLayout, detail: CavernDeta
             const collection = center.talus > 0.18
             const atTerrace = center.terraceFoot > 0.24
             const scatter = 0.072 + center.talus * mix(0.31, 0.88, deposit) + center.terraceFoot * 0.57
-            if (isFloor(x, z) && chance < rubble * scatter) {
+            if (ownsDecoration && isFloor(x, z) && chance < rubble * scatter) {
                 const count = collection ? Math.round(1 + rubble * (2.0 + deposit * 3.5)) : 1
                 const largest = atTerrace ? 0.56 : collection ? 0.47 : 0.30
                 const secondary = atTerrace ? 0.32 : 0.24
@@ -476,7 +537,7 @@ export function buildRockyCavern({tiles, seed}: CavernLayout, detail: CavernDeta
                     looseRock(tx, sample.y - radius * 0.13, tz, radius, height, (x * depth + z) * 13 + i)
                 }
             }
-            if (center.pit < 0.09 && center.distance < 0.22 && center.edge < 0.66
+            if (ownsDecoration && center.pit < 0.09 && center.distance < 0.22 && center.edge < 0.66
                 && chance < rubble * 0.095 && cavernRandom(x, z, seed + 29) > 0.4) {
                 const size = cavernRandom(x, z, seed + 19)
                 looseRock(x, center.y - 0.13, z, 0.23 + size * 0.25, 0.54 + size * 1.52, x * depth + z + 287)
@@ -501,14 +562,18 @@ export function buildRockyCavern({tiles, seed}: CavernLayout, detail: CavernDeta
                         x * depth + z + 2753, center.damp * 0.88)
                 }
             }
-            if (mistLayers && center.pit > 0.79 && center.distance >= 0.75 && chance < 0.34) {
+            if (ownsDecoration && mistLayers && center.pit > 0.79 && center.distance >= 0.75 && chance < 0.34) {
                 mist(x, Math.min(center.floor - 0.92, center.y + 1.04), z, 1.24 + chance * 3.6, mistLayers)
-            } else if (mistLayers === 3 && center.distance < 0.35 && center.edge < 0.85 && center.damp > 0.79 && chance < 0.14) {
+            } else if (ownsDecoration && mistLayers === 3 && center.distance < 0.35 && center.edge < 0.85 && center.damp > 0.79 && chance < 0.14) {
                 mist(x, center.y + 0.14, z, 0.96 + chance * 3, 2)
             }
         }
     }
     for (const component of pillars) {
+        if (bounds && !component.some(key => {
+            const x = Math.floor(key / depth), z = key % depth
+            return x >= minX - 3 && x < maxX + 3 && z >= minZ - 3 && z < maxZ + 3
+        })) continue
         const rocks = component.flatMap(key => {
             const x = Math.floor(key / depth), z = key % depth
             const sample = field(x, z)
@@ -522,6 +587,7 @@ export function buildRockyCavern({tiles, seed}: CavernLayout, detail: CavernDeta
         const size = cavernRandom(center.x, center.z, seed + 551)
         const yaw = (size - 0.5) * Math.PI + 0.46
         const height = Math.min(5.4, 2.12 + extent * 0.60 + size * 0.92)
+        ownsDecoration = ownsTile(center.x, center.z)
         slab(center.x, center.sample.floor - 0.20, center.z, Math.min(1.27, 0.48 + extent * 0.15),
             Math.min(1.58, 0.57 + extent * 0.19), height, yaw, center.key + 995, center.sample.damp * 0.40)
         const placed = [center]
@@ -530,25 +596,43 @@ export function buildRockyCavern({tiles, seed}: CavernLayout, detail: CavernDeta
             if (placed.length >= limit) break
             if (placed.some(other => Math.hypot(rock.x - other.x, rock.z - other.z) < 1.28)) continue
             const variation = cavernRandom(rock.x, rock.z, seed + 559)
+            ownsDecoration = ownsTile(rock.x, rock.z)
             slab(rock.x, rock.sample.floor - 0.19, rock.z, 0.58 + variation * 0.36, 0.73 + variation * 0.32,
                 Math.max(rock.sample.y - rock.sample.floor + 0.32, height * (0.30 + variation * 0.30)),
                 yaw + (variation - 0.5) * 0.78, rock.key + 1048, rock.sample.damp * 0.55)
             placed.push(rock)
         }
     }
-    const walkHeightAt = (x: number, z: number) => {
-        const clearance = 0.11
-        if (!isFloor(x - clearance, z) || !isFloor(x + clearance, z)
-            || !isFloor(x, z - clearance) || !isFloor(x, z + clearance)) return
+    const isInsideSlab = (x: number, z: number, slab: typeof slabFootprints[number]) => {
+        const dx = x - slab.x, dz = z - slab.z
+        const u = (dx * slab.cos + dz * slab.sin) / slab.w
+        const v = (dz * slab.cos - dx * slab.sin) / slab.d
+        return u * u + v * v < 1
+    }
+    const startX = minX - 0.5, startZ = minZ - 0.5
+    if (walkable) {
         for (const slab of slabFootprints) {
-            const dx = x - slab.x, dz = z - slab.z
-            const u = (dx * slab.cos + dz * slab.sin) / slab.w
-            const v = (dz * slab.cos - dx * slab.sin) / slab.d
-            if (u * u + v * v < 1) return
+            const reach = Math.max(slab.w, slab.d)
+            const x0 = Math.max(0, Math.ceil((slab.x - reach - startX) * subdivisions))
+            const z0 = Math.max(0, Math.ceil((slab.z - reach - startZ) * subdivisions))
+            const x1 = Math.min(columns - 1, Math.floor((slab.x + reach - startX) * subdivisions))
+            const z1 = Math.min(row - 1, Math.floor((slab.z + reach - startZ) * subdivisions))
+            for (let x = x0; x <= x1; x++) for (let z = z0; z <= z1; z++) {
+                const key = x * row + z
+                if (walkable[key] && isInsideSlab(startX + x / subdivisions, startZ + z / subdivisions, slab)) walkable[key] = 0
+            }
         }
+    }
+    const walkHeightAt = (x: number, z: number) => {
+        if (!hasFloorClearance(x, z) || slabFootprints.some(slab => isInsideSlab(x, z, slab))) return
         const sample = field(x, z)
         if (sample && sample.distance <= 0.08) return sample.y
     }
-    return {positions, indices, surface, mistPositions, mistUvs, mistIndices,
+    const grid: CavernGrid | undefined = heights && walkable ? {startX, startZ, row, columns, subdivisions, heights, walkable} : undefined
+    return {positions, indices, surface, mistPositions, mistUvs, mistIndices, edgeNormals, grid,
         heightAt: (x: number, z: number) => field(x, z)?.y, walkHeightAt}
+}
+
+export function buildRockyCavern(layout: CavernLayout, detail: CavernDetail) {
+    return prepareRockyCavern(layout)(detail)
 }

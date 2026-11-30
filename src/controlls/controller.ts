@@ -365,10 +365,12 @@ export const Controller = {
     pickGmTile(scene: Scene, pickClick = false) {
         const staticEditor = GMManager.activeStaticTypes !== null
         const grassTool = GMManager.grassTool.value
+        const cavern = GMManager.tab === GmTabs.TERRAIN_EDIT && !TerrainManager.usesOutdoorTerrain()
+            ? TerrainManager.cavernTerrain : null
         const pickResult = scene.pick(scene.pointerX, scene.pointerY, grassTool
             ? mesh => mesh.isEnabled() && mesh.isPickable && mesh.isVisible
                 && TerrainManager.outdoorTerrain?.isSurfaceMesh(mesh) === true
-            : undefined)
+            : cavern ? mesh => mesh.isEnabled() && cavern.isSurfaceMesh(mesh) : undefined)
         let foundTile = false
         if (pickResult?.hit && pickResult.pickedPoint) {
             foundTile = GMSceneManager.updateHoverBlockMarker(pickResult.pickedPoint.x, pickResult.pickedPoint.z) === true

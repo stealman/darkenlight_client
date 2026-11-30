@@ -7,6 +7,7 @@ import { GMSceneManager } from '@/babylon/gm/GmSceneManager'
 import { WorldDataManager } from '@/data/worldDataManager'
 import { WorldRenderer } from '@/babylon/world/worldRenderer'
 import { WATER_BLOCK_TYPE } from '@/babylon/world/terrainRoofShape'
+import { CAVERN_FLOOR, isCavernGap } from '@game/world/cavernTerrain'
 import { TerrainEnum1 } from '@/babylon/materials'
 import { defaultTreeFoliage, isTreeSize, treeFoliageOptions, type TreeFoliage } from '@game/world/treeAppearance'
 import { DEFAULT_CEMETERY_FENCE_CORNER, isCemeteryFenceCorner } from '@game/world/statics/cemeteryFence'
@@ -164,6 +165,7 @@ export const GMManager = {
         Connector.sendMessage(new GMFastModeMsg({enabled}))
     },
     blockTerrain: ref(false),
+    indoorTerrain: ref(false),
 
     setBlockTerrain(enabled: boolean) {
         if (MyPlayer.myChar?.className !== 'GM' || this.blockTerrain.value === enabled) return
@@ -341,17 +343,10 @@ export const GMManager = {
             const lowestHeight = this.getLowestAffectedBlockHeight(markerPos, this.affectedSize.value)
             const highestHeight = this.getHighestAffectedBlockHeight(markerPos, this.affectedSize.value)
             const sanitizedMinable = this.getSanitizedMinableValue()
-            const materializeGeneratedWall = this.terrainEditMode.value === 'terrain'
-                && this.selectedTerrain.value !== 0
-                && this.selectedTerrain.value !== 100
-                && this.selectedTerrain.value !== 101
-                && this.selectedTerrain.value !== STONE_PATH_TERRAIN_SELECTION
-                && this.selectedTerrain.value !== BEIGE_STONE_PATH_TERRAIN_SELECTION
-                && this.selectedTerrain.value !== VOID_TERRAIN_SELECTION
-
             for (let offsetX = -halfSize; offsetX <= halfSize; offsetX++) {
                 for (let offsetZ = -halfSize; offsetZ <= halfSize; offsetZ++) {
-                    const block = WorldDataManager.getBlockMap()[markerPos.x + offsetX][markerPos.z + offsetZ]
+                    const block = WorldDataManager.getBlockMap()[markerPos.x + offsetX]?.[markerPos.z + offsetZ]
+                    if (!block) continue
                     let height = block.height
                     let type = block.type
                     let snowed = block.snowed
@@ -394,6 +389,16 @@ export const GMManager = {
                             beigeStonePath = true
                         } else {
                             type = this.selectedTerrain.value === VOID_TERRAIN_SELECTION ? 0 : this.selectedTerrain.value
+                            if (this.indoorTerrain.value) {
+                                if (type === CAVERN_FLOOR && isCavernGap(block.type) && block.height === 0) {
+                                    const x = markerPos.x + offsetX, z = markerPos.z + offsetZ
+                                    const map = WorldDataManager.getBlockMap()
+                                    const neighbors = [map[x - 1]?.[z], map[x + 1]?.[z], map[x]?.[z - 1], map[x]?.[z + 1]]
+                                    height = neighbors.find(tile => tile && !isCavernGap(tile.type))?.height ?? height
+                                }
+                                snowed = stonePath = beigeStonePath = false
+                                minable = null
+                            }
                         }
                     }
 
@@ -405,8 +410,7 @@ export const GMManager = {
                         snowed: snowed,
                         stonePath: stonePath,
                         beigeStonePath: beigeStonePath,
-                        minable: minable,
-                        materializeGeneratedWall: materializeGeneratedWall
+                        minable: minable
                     })
                 }
             }
@@ -901,8 +905,8 @@ export const GMManager = {
         const halfSize = Math.floor(size / 2)
         for (let offsetX = -halfSize; offsetX <= halfSize; offsetX++) {
             for (let offsetZ = -halfSize; offsetZ <= halfSize; offsetZ++) {
-                const block = WorldDataManager.getBlockMap()[centerPos.x + offsetX][centerPos.z + offsetZ]
-                if (block.height < lowestHeight) {
+                const block = WorldDataManager.getBlockMap()[centerPos.x + offsetX]?.[centerPos.z + offsetZ]
+                if (block && block.height < lowestHeight) {
                     lowestHeight = block.height
                 }
             }
@@ -915,8 +919,8 @@ export const GMManager = {
         const halfSize = Math.floor(size / 2)
         for (let offsetX = -halfSize; offsetX <= halfSize; offsetX++) {
             for (let offsetZ = -halfSize; offsetZ <= halfSize; offsetZ++) {
-                const block = WorldDataManager.getBlockMap()[centerPos.x + offsetX][centerPos.z + offsetZ]
-                if (block.height > highestHeight) {
+                const block = WorldDataManager.getBlockMap()[centerPos.x + offsetX]?.[centerPos.z + offsetZ]
+                if (block && block.height > highestHeight) {
                     highestHeight = block.height
                 }
             }

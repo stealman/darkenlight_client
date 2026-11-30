@@ -15,7 +15,7 @@ import { createTerrainCliffPanel } from '@/babylon/world/terrainCliffPanel'
 import { TERRAIN_SLOPE_MAX_STEP } from '@/babylon/world/terrainSlopeProfiles'
 import { getTerrainHeightOffset, WATER_BLOCK_TYPE } from '@/babylon/world/terrainManager'
 import type { MapBlock } from '@/data/worldDataManager'
-import { createDirtAtlas, getRockDeposit, muddyDirtPatterns, terrainCoverPatterns, TERRAIN_ATLAS_TILES } from './terrainAtlasPreview'
+import { getRockDeposit, muddyDirtPatterns, terrainCoverPatterns, TERRAIN_ATLAS_TILES } from './terrainAtlasPreview'
 import { TerrainPreviewBatch } from './terrainPreviewBatch'
 import type { TerrainPreviewTriangle } from './terrainPreviewBatch'
 import type { TerrainPreviewSlopes } from './terrainPreviewSlopes'
@@ -80,32 +80,6 @@ function addWaterFloorWalls(batch: TerrainPreviewBatch, x: number, z: number, fl
         matrix.setTranslationFromFloats(x + dx * 0.5, floor - height / 2, z + dz * 0.5)
         batch.addPlane(matrix, wallUv(x + originX, z + originZ, side, 0, false))
     })
-}
-
-export function createIndoorWaterFloor(plane: Mesh) {
-    const atlas = createDirtAtlas(plane, 'worldWaterFloor', true)
-    atlas.mesh.isPickable = atlas.mesh.thinInstanceEnablePicking = true
-    const empty = new Map<number, never>()
-    return {
-        mesh: atlas.mesh,
-        render(map: MapBlock[][], floors: Map<number, number>) {
-            const stride = map[0].length
-            const dirtWalls = new TerrainPreviewBatch()
-            const roofs = new Map<number, TerrainPreviewTriangle[]>()
-            const heightAt = (x: number, z: number) => outdoorSurfaceHeight(map[x]?.[z])
-            for (const [key, height] of floors) {
-                dirtWalls.tile = key
-                const x = Math.floor(key / stride), z = key % stride
-                const slope = createWaterBedSlope(x, z, height, map[x][z].height, heightAt)
-                if (slope) roofs.set(key, slope)
-                addWaterFloorWalls(dirtWalls, x, z, height, 0, 0, heightAt)
-            }
-            atlas.render({
-                stride, width: map.length, originX: 0, originZ: 0, atlasTops: new Map([[MUDDY_DIRT, floors]]),
-                roofs, wetCorners: empty, rockDeposits: empty, cornerFloors: empty,
-            }, undefined, dirtWalls)
-        },
-    }
 }
 
 export function createTerrainPreviewGeometry(atlasTypes: readonly number[]) {
