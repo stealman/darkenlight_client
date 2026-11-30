@@ -373,7 +373,8 @@ export const Controller = {
             : cavern ? mesh => mesh.isEnabled() && cavern.isSurfaceMesh(mesh) : undefined)
         let foundTile = false
         if (pickResult?.hit && pickResult.pickedPoint) {
-            foundTile = GMSceneManager.updateHoverBlockMarker(pickResult.pickedPoint.x, pickResult.pickedPoint.z) === true
+            const tile = cavern?.getEditTileAtPick(pickResult.pickedMesh, pickResult.thinInstanceIndex) ?? pickResult.pickedPoint
+            foundTile = GMSceneManager.updateHoverBlockMarker(tile.x, tile.z) === true
         } else if (pickResult?.ray && (!pickClick || !grassTool)) {
             foundTile = GMSceneManager.updateHoverBlockMarkerFromRay(pickResult.ray) === true
         }

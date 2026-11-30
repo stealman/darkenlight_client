@@ -111,7 +111,7 @@ const selectedMinable = GMManager.selectedMinable
 const indoorTerrain = GMManager.indoorTerrain
 const cavernTerrains = [
     {id: CAVERN_FLOOR, name: 'Rocky cavern'},
-    {id: VOID_TERRAIN_SELECTION, name: 'VOID'},
+    {id: VOID_TERRAIN_SELECTION, name: 'WALLS'},
     {id: CAVERN_DEPTHS, name: 'DEPTHS'},
 ]
 const minableOptions = Array.from({ length: 5 }, (_, index) => ({

@@ -2,11 +2,13 @@ import { Material, Mesh } from '@babylonjs/core'
 import type { PBRMaterial, Scene, Texture } from '@babylonjs/core'
 import type { EquipItem, EquipItemType } from '@/babylon/item/equipManager'
 import { loadRawArmorGeometry } from '@/babylon/character/characterEquipmentFitting'
+import { ArmorWeathering, type ArmorWeatheringSettings } from './armorWeathering'
 
 export async function initializePreviewArmorSources(
     scene: Scene,
     types: Map<number, EquipItemType>,
     leatherAtlases: {male: Texture, female: Texture, pauldron: Texture, leg: Texture, helmet: Texture},
+    weathering: ArmorWeatheringSettings,
 ) {
     const { TEXTURED_ARMOR_ASSETS, ArmorModelsCb, LeatherArmorAssets, createLeatherArmorMaterial } = await import('@/babylon/item/codebook/armorsModelsCb')
     const atlases = new Map([
@@ -15,6 +17,16 @@ export async function initializePreviewArmorSources(
         [ArmorModelsCb.LEATHER_PAULDRONS.id, leatherAtlases.pauldron],
         [ArmorModelsCb.LEATHER_GREAVES.id, leatherAtlases.leg],
     ])
+    const greaves = new Set([ArmorModelsCb.LEG_MALE.id, ArmorModelsCb.CHAIN_GREAVES_MALE.id, ArmorModelsCb.LEATHER_GREAVES.id])
+    const materials = new Set<PBRMaterial>()
+    const installWeathering = (mesh: Mesh, id: number) => {
+        const material = mesh.material as PBRMaterial
+        if (materials.has(material)) return
+        materials.add(material)
+        const { minimum, maximum } = mesh.getBoundingInfo().boundingBox
+        new ArmorWeathering(material, weathering, id * 0.013, greaves.has(id) ? 0.27 : 0.04,
+            minimum.y, Math.max(0.001, maximum.y - minimum.y))
+    }
     await Promise.all([...TEXTURED_ARMOR_ASSETS].map(async ([id, asset]) => {
         const base = types.get(id)
         if (!base?.mesh) throw new Error(`Armor ${id} is not initialized`)
@@ -34,6 +46,7 @@ export async function initializePreviewArmorSources(
             material.albedoTexture?.dispose()
             material.albedoTexture = atlas
         }
+        installWeathering(base.mesh, id)
     }))
     const { EquipItemType, EquipManager } = await import('@/babylon/item/equipManager')
     const { Lights } = await import('@/babylon/scene/lights')
@@ -55,6 +68,7 @@ export async function initializePreviewArmorSources(
         mesh.parent = male.mesh!.parent
         mesh.receiveShadows = true
         mesh.alwaysSelectAsActiveMesh = true
+        installWeathering(mesh, id)
         mesh.setEnabled(false)
         female.mesh = mesh
         Lights.registerDynamicLightMesh(mesh)

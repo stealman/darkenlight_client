@@ -12,7 +12,7 @@ export const TERRAIN_TYPES = [
 
 export const CAVERN_TERRAIN_TYPES = [
     {id: CAVERN_FLOOR, label: 'Rocky cavern', color: [128, 128, 128]},
-    {id: CAVERN_VOID, label: 'VOID', color: [0, 0, 0]},
+    {id: CAVERN_VOID, label: 'WALLS', color: [0, 0, 0]},
     {id: CAVERN_DEPTHS, label: 'DEPTHS', color: CAVERN_DEPTHS_RGB},
 ]
 

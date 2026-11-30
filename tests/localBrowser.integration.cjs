@@ -200,6 +200,30 @@ async function main() {
         }, gmProfile.id))
         assert.equal(resumedGM.collections.characters[0].inventory.items.length, 1, 'GM equipment was not restored')
         assert.deepEqual(resumedGM.collections.characters[0].equipSet, gmSave.collections.characters[0].equipSet)
+        await page.evaluate(async () => {
+            const {GMManager} = await import('/src/gm/GM.ts')
+            const {MyPlayer} = await import('/src/data/myPlayer.ts')
+            GMManager.teleport(2, 100, 84, MyPlayer.myChar.id)
+        })
+        await waitFor(() => page.evaluate(async () => {
+            const {MyPlayer} = await import('/src/data/myPlayer.ts')
+            return MyPlayer.worldId === 2 && !MyPlayer.worldTransitionPending
+        }), 'GM entered the cavern')
+        await page.locator('.gm-panel-button').click()
+        await page.getByRole('button', {name: 'Terrain Edit', exact: true}).click()
+        await page.getByRole('button', {name: 'WALLS', exact: true}).waitFor()
+        await page.keyboard.press('ControlLeft')
+        await waitFor(() => page.evaluate(async () => {
+            const {Renderer} = await import('/src/babylon/scene/renderer.ts')
+            const scene = Renderer.scene
+            const visible = scene.getActiveMeshes()
+            const blocks = scene.meshes.filter(mesh => mesh.name === 'cavernEditBlocks' && visible.contains(mesh))
+            return blocks.length > 1 && blocks.every(mesh => {
+                const transforms = mesh.getVertexBuffer('world3')?.getData()
+                const firstBlock = mesh.thinInstanceGetWorldMatrices()[0]?.getTranslation()
+                return transforms && firstBlock && transforms[12] === firstBlock.x && transforms[14] === firstBlock.z
+            })
+        }), 'cavern edit blocks render at their own tile coordinates')
         await page.evaluate(async () => { const {Connector} = await import('/src/network/connector.ts'); await Connector.closeConnection() })
         require(join(serverRoot, 'node_modules/ts-node')).register({project: join(serverRoot, 'tsconfig.json'), transpileOnly: true})
         const output = join(fixture, 'exported-world')

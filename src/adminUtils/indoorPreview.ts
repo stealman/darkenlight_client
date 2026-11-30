@@ -98,7 +98,7 @@ export function createIndoorPreview(
         </label>
         <details class="admin-utils__section">
             <summary>Mapa jeskyně</summary>
-            <p><code>.</code> nebo <code>0–9</code> podlaha a výška · <code>#</code> VOID · <code>~</code> DEPTHS</p>
+            <p><code>.</code> nebo <code>0–9</code> podlaha a výška · <code>#</code> WALLS · <code>~</code> DEPTHS</p>
             <label class="admin-utils__field">Podklad
                 <textarea id="indoorTiles" rows="12" wrap="off" spellcheck="false"></textarea>
             </label>

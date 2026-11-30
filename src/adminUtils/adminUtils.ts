@@ -29,6 +29,7 @@ import './styles.css'
 import { bindPreviewEquipment, bindPreviewWeapon, getPreviewPairedModifiers } from './equipmentModifierConfig'
 import { initializePreviewArmorSources } from './previewArmorSources'
 import { preparePreviewSkeleton } from './previewSkeleton'
+import { ARMOR_WEATHERING_PRESETS, type ArmorWeatheringSettings } from './armorWeathering'
 
 type PreviewSlot = 'body' | 'head' | 'pauldrons' | 'legs' | 'shield' | 'weapon'
 type PreviewBodyVariant = 'male' | 'female'
@@ -626,6 +627,18 @@ function createShell(root: HTMLElement) {
                         <option value="female">Female</option>
                     </select>
                 </label>
+                <section aria-label="Povrch brnění">
+                    <label class="admin-utils__field">
+                        <span>Povrch brnění</span>
+                        <select id="adminUtilsArmorWeathering" disabled>
+                            ${ARMOR_WEATHERING_PRESETS.map(({ id, label }) => `<option value="${id}">${label}</option>`).join('')}
+                        </select>
+                    </label>
+                    <label class="admin-utils__field">
+                        <span>Intenzita efektu · <output id="adminUtilsArmorWeatheringValue" for="adminUtilsArmorWeatheringStrength">65 %</output></span>
+                        <input id="adminUtilsArmorWeatheringStrength" type="range" min="0" max="100" step="1" value="65" disabled>
+                    </label>
+                </section>
                 <details id="adminUtilsMaterialAtlasSection" class="admin-utils__section" open>
                     <summary><h2>Materiál Brnění</h2></summary>
                     <div id="adminUtilsMaterialAtlas" class="admin-utils__atlas-materials"></div>
@@ -1213,6 +1226,9 @@ export async function mountAdminUtils() {
     const canvas = root.querySelector<HTMLCanvasElement>('#adminUtilsCanvas')!
     const status = root.querySelector<HTMLElement>('#adminUtilsStatus')!
     const animationSelect = root.querySelector<HTMLSelectElement>('#adminUtilsAnimation')!
+    const weatheringSelect = root.querySelector<HTMLSelectElement>('#adminUtilsArmorWeathering')!
+    const weatheringStrength = root.querySelector<HTMLInputElement>('#adminUtilsArmorWeatheringStrength')!
+    const weatheringValue = root.querySelector<HTMLOutputElement>('#adminUtilsArmorWeatheringValue')!
     const collapsibleSections: Array<[AdminUtilsSection, HTMLDetailsElement]> = [
         ['materialAtlas', root.querySelector<HTMLDetailsElement>('#adminUtilsMaterialAtlasSection')!],
         ['leatherMaterialAtlas', root.querySelector<HTMLDetailsElement>('#adminUtilsLeatherMaterialAtlasSection')!],
@@ -1694,11 +1710,26 @@ export async function mountAdminUtils() {
             createLeatherAtlas(LEATHER_LEG_PRIMARY_TEXTURE, 'adminUtilsLeatherLegAtlas'),
             createLeatherAtlas(LEATHER_HELMET_PRIMARY_TEXTURE, 'adminUtilsLeatherHelmetAtlas'),
         ])
+        let model: CharacterModel
+        const weathering: ArmorWeatheringSettings = {
+            mode: 0,
+            strength: weatheringStrength.valueAsNumber / 100,
+            isCharacterVisible: () => model?.node.isEnabled() ?? false,
+        }
+        weatheringSelect.addEventListener('change', () => {
+            weathering.mode = ARMOR_WEATHERING_PRESETS.find(preset => preset.id === weatheringSelect.value)?.mode ?? 0
+            weatheringStrength.disabled = weathering.mode === 0
+        })
+        weatheringStrength.addEventListener('input', () => {
+            weathering.strength = weatheringStrength.valueAsNumber / 100
+            weatheringValue.value = `${weatheringStrength.value} %`
+        })
         previewArmorSources = await initializePreviewArmorSources(scene, EquipManager.itemTypes,
             {
                 male: maleLeather.atlas, female: femaleLeather.atlas, pauldron: leatherPauldron.atlas,
                 leg: leatherLeg.atlas, helmet: leatherHelmet.atlas,
             },
+            weathering,
         )
         const saveModifiers = document.createElement('button')
         saveModifiers.type = 'button'
@@ -1738,7 +1769,7 @@ export async function mountAdminUtils() {
         scene.onDisposeObservable.addOnce(() => container.dispose())
         const entries = container.instantiateModelsToScene(undefined, false, { doNotInstantiate: true })
         entries.skeletons.forEach(preparePreviewSkeleton)
-        let model = await CharacterModel.create(createPreviewCharacter(), true, entries, { renderHelmet: true })
+        model = await CharacterModel.create(createPreviewCharacter(), true, entries, { renderHelmet: true })
         const previewModels: Partial<Record<PreviewBodyVariant, CharacterModel>> = { male: model }
         // The preview controls own the chosen hair type, fitting and async refresh.
         model.hairEquipmentRefreshEnabled = false
@@ -2096,6 +2127,7 @@ export async function mountAdminUtils() {
         await switchBodyVariant(savedSettings.bodyVariant)
         bodyVariantSelect.disabled = false
         animationSelect.disabled = false
+        weatheringSelect.disabled = false
         if (!Lights.indoor) playAnimation(model, savedSettings.animation)
         animationSelect.addEventListener('change', () => {
             play()

@@ -7,6 +7,7 @@ import {Settings} from '@/settings/settings'
 import {ViewportManager} from '@/utils/viewport'
 import {CAVERN_CHUNK_SIZE, cavernChunkKey, cavernChunkOrigin, getCavernLayout, sampleCavernGrid} from './cavernChunks'
 import type {CavernChunk, CavernDecorations, CavernRockMesh, CavernWorkerRequest, CavernWorkerResult} from './cavernChunks'
+import {buildCavernEditBlockChunk, createCavernEditHeightField} from './cavernEditBlocks'
 import {CavernRegionStream} from './cavernRegionStream'
 import {createCavernMistMaterial, createCavernRockMaterial} from './rockyCavern'
 import type {CavernBounds, CavernDetail} from './rockyCavernSurface'
@@ -15,7 +16,6 @@ const MESH_CACHE_SIZE = 64
 const EDGE_RESERVE = 3
 const DECORATION_INTERVAL_MS = 80
 const DECORATION_FADE_MS = 380
-const blockColors = {wall: [0.19, 0.22, 0.26, 1], depths: [0.22, 0.14, 0.39, 1], floor: [0.55, 0.49, 0.41, 1]}
 
 type ChunkMeshes = {rock: Mesh; rubble?: Mesh; mist?: Mesh; shadow?: Mesh; decorated?: boolean}
 type ChunkEntry = {data: CavernChunk; meshes?: ChunkMeshes; active: boolean; lastUsed: number}
@@ -25,6 +25,8 @@ export class CavernWorldRenderer {
     private readonly blockPrefab: Mesh
     private readonly blockMeshes = new Map<string, Mesh>()
     private readonly activeBlocks = new Set<string>()
+    private readonly blockTransforms = new WeakMap<AbstractMesh, Float32Array>()
+    private editHeightAt?: ReturnType<typeof createCavernEditHeightField>
     private readonly origin: TransformNode
     private readonly rockMaterial
     private readonly mistMaterial
@@ -106,6 +108,17 @@ export class CavernWorldRenderer {
 
     isSurfaceMesh(mesh: AbstractMesh) {
         return this.pickable.has(mesh)
+    }
+
+    sampleEditSurface(x: number, z: number) {
+        return this.editHeightAt?.(x, z)
+    }
+
+    getEditTileAtPick(mesh: AbstractMesh | null, thinInstanceIndex: number) {
+        const transforms = mesh && this.blockTransforms.get(mesh)
+        const offset = thinInstanceIndex * 16
+        if (!transforms || offset < 0 || offset >= transforms.length) return undefined
+        return {x: transforms[offset + 12], z: transforms[offset + 14]}
     }
 
     sampleSurface(x: number, z: number) {
@@ -424,6 +437,7 @@ export class CavernWorldRenderer {
             mesh.dispose()
         }
         this.blockMeshes.clear()
+        this.editHeightAt = undefined
         this.complete = false
         this.decorationFailed = false
         this.decorationAhead.x = this.decorationAhead.z = 0
@@ -496,6 +510,7 @@ export class CavernWorldRenderer {
     }
 
     private renderBlocks(map: MapBlock[][], bounds: CavernBounds) {
+        const heightAt = this.editHeightAt ??= createCavernEditHeightField(map)
         const wanted = new Set<string>()
         for (let x = bounds.minX; x < bounds.maxX; x += CAVERN_CHUNK_SIZE) {
             for (let z = bounds.minZ; z < bounds.maxZ; z += CAVERN_CHUNK_SIZE) {
@@ -504,7 +519,7 @@ export class CavernWorldRenderer {
                 wanted.add(key)
                 if (this.activeBlocks.has(key)) continue
                 let mesh = this.blockMeshes.get(key)
-                if (!mesh) mesh = this.createBlockChunk(map, {minX: x, minZ: z, maxX: x + CAVERN_CHUNK_SIZE, maxZ: z + CAVERN_CHUNK_SIZE})
+                if (!mesh) mesh = this.createBlockChunk(map, {minX: x, minZ: z, maxX: x + CAVERN_CHUNK_SIZE, maxZ: z + CAVERN_CHUNK_SIZE}, heightAt)
                 this.blockMeshes.delete(key)
                 this.blockMeshes.set(key, mesh)
                 this.activeBlocks.add(key)
@@ -525,32 +540,15 @@ export class CavernWorldRenderer {
         }
     }
 
-    private createBlockChunk(map: MapBlock[][], bounds: CavernBounds) {
+    private createBlockChunk(map: MapBlock[][], bounds: CavernBounds, heightAt: ReturnType<typeof createCavernEditHeightField>) {
         const mesh = this.blockPrefab.clone('cavernEditBlocks', this.origin.parent)
+        // Babylon stores thin-instance vertex buffers on the geometry shared by clones.
+        mesh.makeGeometryUnique()
         mesh.thinInstanceEnablePicking = true
-        const count = (Math.min(map.length, bounds.maxX) - Math.max(0, bounds.minX))
-            * (Math.min(map[0].length, bounds.maxZ) - Math.max(0, bounds.minZ))
-        const transforms = new Float32Array(count * 16), colors = new Float32Array(count * 4)
-        let i = 0
-        for (let x = Math.max(0, bounds.minX); x < Math.min(map.length, bounds.maxX); x++) {
-            for (let z = Math.max(0, bounds.minZ); z < Math.min(map[x].length, bounds.maxZ); z++) {
-                const tile = map[x][z]
-                const wall = tile.type === CAVERN_VOID, depths = tile.type === CAVERN_DEPTHS
-                const height = wall || depths ? 0.12 : 1
-                const y = tile.height - (depths ? 1.2 : 0)
-                const j = i * 16
-                transforms[j] = transforms[j + 10] = 0.96
-                transforms[j + 5] = height
-                transforms[j + 12] = x
-                transforms[j + 13] = y - height / 2
-                transforms[j + 14] = z
-                transforms[j + 15] = 1
-                colors.set(wall ? blockColors.wall : depths ? blockColors.depths : blockColors.floor, i * 4)
-                i++
-            }
-        }
+        const {transforms, colors} = buildCavernEditBlockChunk(map, bounds, heightAt)
         mesh.thinInstanceSetBuffer('matrix', transforms, 16)
         mesh.thinInstanceSetBuffer('color', colors, 4)
+        this.blockTransforms.set(mesh, transforms)
         this.pickable.add(mesh)
         return mesh
     }

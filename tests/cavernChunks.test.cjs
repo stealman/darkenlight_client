@@ -32,6 +32,34 @@ function assertWithin(actual, expected, tolerance) {
     }
 }
 
+test('GM cavern walls follow the nearby floor and taller block sides close gaps across chunks', () => {
+    const {createCavernEditHeightField, buildCavernEditBlockChunk} = load('cavernEditBlocks', {
+        '@game/world/cavernTerrain': {CAVERN_VOID: 0, CAVERN_DEPTHS: 52},
+    })
+    const wall = {type: 0, height: 0}, depths = {type: 52, height: 0}
+    const low = {type: 51, height: 2}, high = {type: 51, height: 5}
+    const map = [[wall, wall, wall], [low, low, wall], [wall, high, wall], [high, depths, wall]]
+    const heightAt = createCavernEditHeightField(map)
+    assert.equal(heightAt(0, 0), 3, 'outer wall follows the low floor')
+    assert.equal(heightAt(2, 0), 6, 'wall beside two floor levels follows the higher floor')
+    assert.equal(heightAt(3, 2), 6, 'depths does not lower a nearby wall')
+    assert.equal(heightAt(3, 1), -1.2)
+
+    const {transforms, colors} = buildCavernEditBlockChunk(map, {minX: 2, minZ: 0, maxX: 3, maxZ: 3}, heightAt)
+    const instances = []
+    for (let i = 0; i < transforms.length; i += 16) {
+        const height = transforms[i + 5], y = transforms[i + 13]
+        instances.push({z: transforms[i + 14], width: transforms[i], bottom: y - height / 2, top: y + height / 2,
+            red: colors[i / 4]})
+    }
+    for (const [z, top, bottom] of [[0, 6, 2], [1, 5, -1.2]]) {
+        const cap = instances.find(block => block.z === z && block.width < 1)
+        const side = instances.find(block => block.z === z && block.width === 1)
+        assertWithin([cap.bottom, cap.top, side.bottom, side.top], [top - 1, top, bottom, top - 0.055], 0.00001)
+        assert.ok(side.red < cap.red, 'the connecting wall is darker than its tile')
+    }
+})
+
 test('baked cavern chunks share terrain heights, collision and lighting normals across their border', () => {
     const chunks = load('cavernChunks')
     const decoration = load('cavernDecoration')
