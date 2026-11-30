@@ -214,7 +214,7 @@ class Character implements Attackable, EffectTarget {
                 if (!this.insideView) model.removeFromView()
             }
         } else if (hairChanged) {
-            await this.model?.refreshHairAppearance()
+            this.model?.refreshHairAppearance()
         }
     }
 

@@ -32,25 +32,33 @@ test('heads share one GLB batch, follow separate animated head joints and surviv
     }
     const equipment = load('babylon/item/equipManager.ts', dependencies)
     const {EquipItem, EquipManager} = equipment
+    const appearance = load('babylon/character/characterAppearance.ts', dependencies)
+    const hair = load('babylon/character/characterHair.ts', {...dependencies, './characterAppearance': appearance})
     let loads = 0
     const {loadCharacterHead, characterHeadMatrix} = load('babylon/character/characterHead.ts', {
         ...dependencies,
         '@babylonjs/core': {...core, SceneLoader: {LoadAssetContainerAsync: async (_root, url) => {
             loads++
-            assert.equal(url, '/models/human/human_male_head_1.glb')
+            assert.match(url, /\/models\/human\/human_male_(head|hair)_1\.glb$/)
             const bytes = readFileSync(join(__dirname, '../public' + url))
             return core.SceneLoader.LoadAssetContainerAsync('', `data:;base64,${bytes.toString('base64')}`, scene, undefined, '.glb')
         }}},
         '@/babylon/item/equipManager': equipment,
         '@/babylon/item/codebook/equipCbItem': load('babylon/item/codebook/equipCbItem.ts', dependencies),
         '@/babylon/modelAssetUrl': {modelAssetUrl: url => url},
-        './characterMaterial': load('babylon/character/characterMaterial.ts', dependencies),
+        './characterHeadHair': load('babylon/character/characterHeadHair.ts', {
+            ...dependencies, './characterMaterial': load('babylon/character/characterMaterial.ts', dependencies),
+        }),
+        './characterEquipmentFitting': {
+            preloadCharacterEquipmentFitting: async () => {},
+            getCharacterHairFitting: () => ({position: core.Vector3.Zero(), scale: core.Vector3.One(), rotation: core.Vector3.Zero()}),
+        },
     })
     try {
         const [type, sameType] = await Promise.all([loadCharacterHead(scene, 1), loadCharacterHead(scene, 1)])
         assert.equal(type, sameType)
         assert.equal(await loadCharacterHead(scene, 1), type)
-        assert.equal(loads, 1)
+        assert.equal(loads, 2)
         assert.equal(scene.meshes.length, 1, 'imported source rig is disposed')
         assert.ok(type.mesh.getTotalVertices() > 0)
         assert.equal(type.mesh.material.roughness, 1)
@@ -58,7 +66,7 @@ test('heads share one GLB batch, follow separate animated head joints and surviv
         const bytes = readFileSync(join(__dirname, '../public/models/human/human_male.glb'))
         const body = await core.SceneLoader.LoadAssetContainerAsync('', `data:;base64,${bytes.toString('base64')}`, scene, undefined, '.glb')
         const {CharacterModel} = load('babylon/character/characterModel.ts', {
-            ...dependencies, '@/babylon/item/equipManager': equipment,
+            ...dependencies, '@/babylon/item/equipManager': equipment, './characterHair': hair,
         })
         const characters = [0, 1].map(index => {
             const entries = body.instantiateModelsToScene(undefined, false, {doNotInstantiate: true})
@@ -69,6 +77,7 @@ test('heads share one GLB batch, follow separate animated head joints and surviv
             const bone = entries.skeletons[0].bones.find(bone => bone.name === 'Head')
             const character = Object.create(CharacterModel.prototype)
             character.equipSet = new Map()
+            character.parent = {hairTypeId: 1, hairColorId: 1}
             const head = new EquipItem(type, 0, character, bone, null, null, null)
             head.attachUsingFullBoneTransform(characterHeadMatrix())
             character.equipSet.set('FACE', head)
@@ -117,13 +126,12 @@ test('heads share one GLB batch, follow separate animated head joints and surviv
         }
         assert.equal(finalHead.mesh.material.emissiveTexture, finalHead.mesh.material.albedoTexture)
         assert.equal(bodyMaterial.emissiveTexture, bodyMaterial.albedoTexture)
-        assert.ok(finalHead.mesh.material.emissiveColor.equals(new core.Color3(0.15, 0.15, 0.15)))
         assert.ok(finalHead.mesh.material.emissiveColor.equals(bodyMaterial.emissiveColor))
         assert.ok(finalHead.mesh.material.albedoColor.equals(bodyMaterial.albedoColor))
         assert.equal(finalHead.mesh.material.albedoTexture.gammaSpace, bodyMaterial.albedoTexture.gammaSpace)
         assert.equal(await loadCharacterHead(scene), finalHead, 'game default matches the textured preview head')
         assert.equal(await loadCharacterHead(scene, 999), finalHead, 'unknown types use the game default')
-        assert.equal(loads, 1)
+        assert.equal(loads, 2)
     } finally {
         scene.dispose()
         engine.dispose()

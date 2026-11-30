@@ -11,6 +11,7 @@ import type Character from '@/babylon/character/character'
 import { MyPlayer } from '@/data/myPlayer'
 import { WorldDataManager } from '@/data/worldDataManager'
 import { EquipBearer, EquipItem, EquipManager } from '@/babylon/item/equipManager'
+import type { EquipItemType } from '@/babylon/item/equipManager'
 import { BabylonUtils } from '@/babylon/utils'
 import { EquipItemSlots, EquipSlotModelsCb, WeaponCategories, WeaponTypes } from '@/data/items/item'
 import { Utils } from '@/utils/utils'
@@ -23,7 +24,7 @@ import { modelAssetUrl } from '@/babylon/modelAssetUrl'
 import type { CharacterGender } from './characterAppearance'
 import { HUMAN_MODEL_FILE, HUMAN_ANIMATION_SPEED, WAND_RELEASE_FRAME, getHumanAnimationRange, prepareHumanSkeleton } from './humanModelRig'
 import { MagicArrow } from '@game/game/spells/magicArrow'
-import { applyCharacterEquipmentFitting, getCharacterEquipmentSources, getCharacterHairFitting, preloadCharacterEquipmentFitting } from './characterEquipmentFitting'
+import { applyCharacterEquipmentFitting, getCharacterEquipmentSources, preloadCharacterEquipmentFitting } from './characterEquipmentFitting'
 import { isLeatherArmorModelId } from '@game/character/items/codebook/armorsCodebook'
 import { StaticsManager } from '@/babylon/world/statics/staticsManager'
 import { BuildingManager } from '@/babylon/world/buildings/buildingManager'
@@ -32,10 +33,11 @@ import type { StaticObject } from '@/babylon/world/statics/objects/baseStaticObj
 import { CharacterActions } from '@/data/actions/characterActions'
 import { characterHeadMatrix, getCharacterHeadType, loadCharacterHead } from './characterHead'
 import { getCharacterBodyMaterial } from './characterMaterial'
-import { attachCharacterHair, CHARACTER_HAIR_TYPES, FEMALE_CHARACTER_HAIR_TYPES, isHairHiddenByHeadgear, hideCharacterHair, loadCharacterHair, setCharacterHairColorId } from './characterHair'
+import { isHairHiddenByHeadgear, setCharacterHairAppearance } from './characterHair'
 
 interface CharacterModelAppearance {
     renderHelmet?: boolean
+    headSource?: EquipItemType
 }
 
 export class CharacterModel implements EquipBearer {
@@ -48,17 +50,16 @@ export class CharacterModel implements EquipBearer {
     private readonly gender: CharacterGender
     private readonly bodyGender: CharacterGender
     private readonly renderHelmet: boolean
+    private readonly headSource?: EquipItemType
     parent: Character
     node: TransformNode = new TransformNode('characterModelNode')
     nameTextNode: TransformNode
     initialized: boolean = false
     viewRequested: boolean = false
-    hairEquipmentRefreshEnabled = true
 
     model: AbstractMesh | undefined
     private instantiatedEntries: InstantiatedEntries | null = null
     private initializationPromise: Promise<void> | null = null
-    private hairAppearanceRevision = 0
     private bowAimEndObserver: Observer<TargetedAnimation> | null = null
     modelYAngleOffset: number = (Math.PI * 1) / 4
     modelRotation: number = 0
@@ -113,6 +114,7 @@ export class CharacterModel implements EquipBearer {
         this.bodyGender = parent.gender === 'F' ? 'F' : 'M'
         this.gender = this.uniformAppearance ? 'M' : this.bodyGender
         this.renderHelmet = appearance.renderHelmet ?? parent.rendersHelmet ?? false
+        this.headSource = appearance.headSource
         this.node.position.copyFrom(this.parent.pos)
         this.nameTextNode = new TransformNode('nameTextNode' + this.parent.id)
     }
@@ -160,11 +162,7 @@ export class CharacterModel implements EquipBearer {
     }
 
     private static loadAppearanceSources(scene: Scene) {
-        return Promise.all([
-            loadCharacterHead(scene), loadCharacterHead(scene, 1, 'F'),
-            ...CHARACTER_HAIR_TYPES.map(({id}) => loadCharacterHair(scene, id)),
-            ...FEMALE_CHARACTER_HAIR_TYPES.map(({id}) => loadCharacterHair(scene, id, 'F')),
-        ])
+        return Promise.all([loadCharacterHead(scene), loadCharacterHead(scene, 1, 'F')])
     }
 
     static async warmUpAppearance(scene: Scene): Promise<void> {
@@ -274,17 +272,14 @@ export class CharacterModel implements EquipBearer {
 
     private async initializeModelAsync() {
         const scene = this.node.getScene()
-        const hairHidden = this.isHairHidden(this.parent.equipSet.get(EquipItemSlots.HEAD)?.modelId)
-        const hairTypeId = this.parent.hairTypeId
         // The shared AssetContainer parses the GLB once. Most nearby human
         // models are instantiated behind the loading overlay and only enabled
         // when their character first enters the viewport.
         await Promise.all([
             this.instantiatedEntries ? undefined : CharacterModel.getContainer(scene, this.bodyGender),
-            loadCharacterHead(scene, this.parent.headTypeId, this.bodyGender),
-            hairHidden ? Promise.resolve(null) : loadCharacterHair(scene, hairTypeId, this.bodyGender),
+            this.headSource ?? loadCharacterHead(scene, this.parent.headTypeId, this.bodyGender),
         ])
-            .then(async ([container, headType, hairType]) => {
+            .then(async ([container, headType]) => {
                 if (!this.parent.isMyChar()) await waitForActorVisualPreparation(scene)
                 if (this.node.isDisposed() || scene.isDisposed) return
                 const result = this.instantiatedEntries ?? CharacterModel.instantiate(scene, this.bodyGender, container!)
@@ -361,8 +356,6 @@ export class CharacterModel implements EquipBearer {
                     this.equipSet.set('FACE', head)
                     EquipManager.addEquippedItem(head)
                 }
-                if (hairType) attachCharacterHair(this, hairType, getCharacterHairFitting(scene, hairTypeId ?? 1, this.bodyGender),
-                    this.parent.hairColorId)
             })
             .catch((error) => {
                 console.error('Error loading model:', error)
@@ -375,36 +368,18 @@ export class CharacterModel implements EquipBearer {
         }
         this.assignEquippedItems()
         this.initialized = true
-        await this.refreshHairAppearance()
+        this.refreshHairAppearance()
         this.snapToParentPosition()
         if (this.parent.insideView) {
             ActiveMeshFreezer.setSkeletonActive(this.skeleton, true)
         }
     }
 
-    async refreshHairAppearance() {
-        if (!this.initialized || this.node.isDisposed()) return
-        const revision = ++this.hairAppearanceRevision
-        if (this.isHairHidden(this.equipSet.get('HEAD')?.type.id)) {
-            hideCharacterHair(this)
-            return
-        }
-        const typeId = this.parent.hairTypeId
-        const type = await loadCharacterHair(this.node.getScene(), typeId, this.bodyGender)
-        if (this.node.isDisposed() || revision !== this.hairAppearanceRevision || this.parent.hairTypeId !== typeId) return
-        const current = this.equipSet.get('HAIR')
-        if (current?.type === type) {
-            setCharacterHairColorId(current, this.parent.hairColorId)
-            return
-        }
-        const item = attachCharacterHair(this, type, getCharacterHairFitting(this.node.getScene(), typeId, this.bodyGender),
-            this.parent.hairColorId)
-        if (!this.parent.insideView) EquipManager.removeEquippedItem(item)
-    }
-
-    private requestHairRefresh() {
-        if (!this.hairEquipmentRefreshEnabled) return
-        void this.refreshHairAppearance().catch(error => console.error('Could not update character hair:', error))
+    refreshHairAppearance(): boolean {
+        const hidden = this.isHairHidden(this.equipSet.get('HEAD')?.type.id)
+        const face = this.equipSet.get('FACE')
+        if (face) setCharacterHairAppearance(face, this.parent.hairTypeId, this.parent.hairColorId, hidden)
+        return hidden
     }
 
     assignEquippedItems() {
@@ -443,13 +418,13 @@ export class CharacterModel implements EquipBearer {
 
     clearAllEquippedItems() {
         this.equipSet.forEach((item, slot) => {
-            if (slot === 'FACE' || slot === 'HAIR') return
+            if (slot === 'FACE') return
             EquipManager.removeEquippedItem(item)
             item.disposeWeaponTrail()
             this.equipSet.delete(slot)
         })
         this.weaponEquipItem = null
-        this.requestHairRefresh()
+        this.refreshHairAppearance()
     }
 
     assignArmor(type: number, matIndex: number) {
@@ -509,7 +484,7 @@ export class CharacterModel implements EquipBearer {
         this.equipSet.set(slot, item)
         // An equipment update may arrive after the character has left the viewport.
         if (this.parent.insideView || this.viewRequested) EquipManager.addEquippedItem(item)
-        if (slot === 'HEAD') this.requestHairRefresh()
+        if (slot === 'HEAD') this.refreshHairAppearance()
     }
 
     removeEquippedItem(slot: string) {
@@ -525,7 +500,7 @@ export class CharacterModel implements EquipBearer {
         switch (slot) {
             case 'HEAD': {
                 removeModelSlot('HEAD')
-                this.requestHairRefresh()
+                this.refreshHairAppearance()
                 break
             }
             case 'BODY': {

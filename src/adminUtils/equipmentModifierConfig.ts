@@ -88,12 +88,12 @@ export async function loadEquipmentModifierConfig(
         recordHairColorId(id: number) {
             config.hairPreviewColorId = id
         },
-        getHair(typeId: number): EquipModelModifier {
-            const value = config.hair?.[typeId]
+        getHair(): EquipModelModifier {
+            const value = config.hair?.[1]
             return value ? deserialize(value) : neutral()
         },
-        recordHair(typeId: number, modifier: EquipModelModifier) {
-            (config.hair ??= {})[typeId] = serialize(modifier)
+        recordHair(modifier: EquipModelModifier) {
+            (config.hair ??= {})[1] = serialize(modifier)
         },
         record(modelId: number, slot?: 'pauldrons' | 'legs') {
             if (slot) {

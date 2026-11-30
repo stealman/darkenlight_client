@@ -1,11 +1,15 @@
 const assert = require('node:assert/strict')
+const {mkdtemp, rm} = require('node:fs/promises')
+const {join} = require('node:path')
+const {tmpdir} = require('node:os')
 const {chromium} = require('playwright-core')
 const {createServer} = require('vite')
 
 async function main() {
     let server, browser
+    const cacheDir = await mkdtemp(join(tmpdir(), 'darkenlight-admin-body-'))
     try {
-        server = await createServer({server: {host: '127.0.0.1', port: 0, strictPort: false}, logLevel: 'warn'})
+        server = await createServer({cacheDir, server: {host: '127.0.0.1', port: 0, strictPort: false}, logLevel: 'warn'})
         await server.listen()
         browser = await chromium.launch({channel: 'chrome', headless: true, args: ['--enable-unsafe-swiftshader']})
         const page = await browser.newPage({viewport: {width: 1440, height: 1000}})
@@ -31,13 +35,6 @@ async function main() {
                 animation: owner.actualAnim?.name,
                 bodyX: owner.equipSet.get('BODY')?.modelModifierMatrix?.getTranslation().x,
                 allBonesPresent: [...owner.equipSet.values()].every(item => !!item.bone),
-                hair: owner.equipSet.has('HAIR') ? {
-                    name: owner.equipSet.get('HAIR').type.mesh.name,
-                    texture: owner.equipSet.get('HAIR').type.mesh.material.albedoTexture.name,
-                    bone: owner.equipSet.get('HAIR').bone.name,
-                    x: owner.equipSet.get('HAIR').attachmentLocalMatrix.getTranslation().x,
-                    lights: owner.equipSet.get('HAIR').type.mesh.lightSources.map(light => [light.name, light.intensity]),
-                } : null,
                 head: owner.equipSet.has('FACE') ? {
                     texture: owner.equipSet.get('FACE').type.mesh.material.albedoTexture.name,
                     unlit: owner.equipSet.get('FACE').type.mesh.material.unlit,
@@ -50,11 +47,45 @@ async function main() {
         const male = await snapshot()
         assert.equal(male.length, 1)
         assert.match(male[0].texture, /human_male\.png/)
-        assert.ok(male[0].slots.includes('FACE'))
-        assert.deepEqual(male[0].head.lights, male[0].bodyLights)
-        assert.ok(male[0].head.lights.some(([name, intensity]) => name === 'adminUtilsFillLight' && intensity === 0.85))
-        assert.ok(male[0].head.lights.some(([name, intensity]) => name === 'adminUtilsBackLight' && intensity === 1.4))
+        assert.match(male[0].head.texture, /human_male_head_1\.png/)
+        assert.equal(male[0].head.bone, 'Head')
+        assert.ok(!male[0].slots.includes('HAIR'))
+        assert.ok(male[0].bodyLights.some(([name, intensity]) => name === 'adminUtilsFillLight' && intensity === 0.85))
+        assert.ok(male[0].bodyLights.some(([name, intensity]) => name === 'adminUtilsBackLight' && intensity === 1.4))
         assert.ok(male[0].slots.includes('HEAD'), 'adminUtils keeps helmet authoring available')
+        const maleHair = page.locator('[data-hair-gender="M"]')
+        const maleStyle = maleHair.locator('select').first()
+        const maleColor = maleHair.locator('select').nth(1)
+        const morph = () => page.evaluate(async () => {
+            const {EquipManager} = await import('/src/babylon/item/equipManager.ts')
+            const {getCharacterHeadType, loadHeadGeometry} = await import('/src/babylon/character/characterHead.ts')
+            const {characterHairPresets} = await import('/src/babylon/character/characterHeadHair.ts')
+            const preview = [...EquipManager.equippedItems.values()].flatMap(set => [...set]).find(item => item.parent.node?.isEnabled()).parent
+            const face = preview.equipSet.get('FACE')
+            const mesh = face.type.mesh
+            const gender = preview.parent.gender
+            const style = Math.floor(face.matVector.x)
+            const original = await loadHeadGeometry(mesh.getScene(), getCharacterHeadType(1, gender).file)
+            const hair = await loadHeadGeometry(mesh.getScene(), gender === 'F' ? 'human_female_hair_1.glb' : 'human_male_hair_1.glb')
+            const headCount = original.positions.length / 3
+            const same = (source, combined) => source.every((value, i) => value === combined[i])
+            const base = mesh.getVerticesData('position')
+            const deltas = mesh.getVerticesData('hairPositionDeltas')
+            return {
+                name: characterHairPresets[style - 1]?.id,
+                sameFace: same(original.positions, base) &&
+                    same(original.normals, mesh.getVerticesData('normal')) &&
+                    same(original.uvs, mesh.getVerticesData('uv')) &&
+                    deltas.slice(0, headCount * 4).every(value => value === 0),
+                changes: style > 1 && deltas.slice(headCount * 4).some((value, i) => i % 4 === style - 2 && value !== 0x808080),
+                covered: style === 0,
+                oneBatch: mesh.subMeshes.length === 1 && mesh.getTotalVertices() === headCount + hair.positions.length / 3,
+                hairX: base[headCount * 3],
+            }
+        })
+        assert.equal(await maleStyle.locator('option').count(), 5)
+        assert.equal(await maleColor.locator('option').count(), 16)
+        assert.ok((await morph()).covered)
         await page.evaluate(async () => {
             const {EquipManager} = await import('/src/babylon/item/equipManager.ts')
             const {CharacterModel} = await import('/src/babylon/character/characterModel.ts')
@@ -68,7 +99,7 @@ async function main() {
                     const check = () => {
                         if (model.equipSet.has('HEAD')) throw new Error('A game character renders a helmet')
                         if (!owner.equipSet.has('HEAD')) throw new Error('Helmet disappeared from equipment data')
-                        if (model.equipSet.get('HAIR')?.type.mesh.name !== 'character-hair-1') throw new Error('Hidden helmet changes hair')
+                        if (Math.floor(model.equipSet.get('FACE').matVector.x) !== 1) throw new Error('Hidden helmet changes hair')
                     }
                     check()
                     model.clearAllEquippedItems()
@@ -96,10 +127,9 @@ async function main() {
                             const visibleHelmet = role === 'npc' || role === 'guard'
                             if (character.model.equipSet.has('HEAD') !== visibleHelmet) throw new Error(`${gender} ${role}: wrong helmet visibility`)
                             if (!character.equipSet.has('HEAD')) throw new Error(`${role}: helmet lost from equipment`)
-                            const hairName = character.model.equipSet.get('HAIR')?.type.mesh.name
+                            const hairStyle = Math.floor(character.model.equipSet.get('FACE').matVector.x)
                             const hideHair = visibleHelmet && (role === 'guard' || modelId === 1100 || gender === 'M')
-                            const expected = hideHair ? undefined : gender === 'F' ? 'character-female-hair-1' : 'character-hair-1'
-                            if (hairName !== expected) throw new Error(`${gender} ${role}: wrong hair visibility with helmet`)
+                            if (hairStyle !== (hideHair ? 0 : 1)) throw new Error(`${gender} ${role}: wrong hair visibility with helmet`)
                             if (visibleHelmet) {
                                 character.changeAppearance('steve', {})
                                 await character.model.refreshHairAppearance()
@@ -149,10 +179,17 @@ async function main() {
             return mesh.subMeshes[0].effect?.isReady() && (file == null || texture.isReady())
         }, [Number(modelId), file], {timeout: 10000})
         const malePlateGeometry = await armorGeometry(1000)
-        assert.equal(male[0].hair, null, 'plate helmet hides hair in the preview')
-        await page.locator('[data-slot="head"]').selectOption('')
-        await page.waitForFunction(() => !document.querySelector('[data-hair-gender="M"] select').disabled)
-        const maleHair = (await snapshot())[0].hair
+        await page.getByRole('button', {name: 'Sundat pokrývku hlavy'}).click()
+        assert.equal(await page.locator('[data-slot="head"]').inputValue(), '')
+        const checkStyles = async style => {
+            for (const id of ['original', 'cropped', 'slicked', 'sidePart', 'quiff']) {
+                await style.selectOption(id)
+                const {hairX, ...appearance} = await morph()
+                assert.deepEqual(appearance, {name: id, sameFace: true, changes: id !== 'original', covered: false, oneBatch: true})
+            }
+        }
+        await checkStyles(maleStyle)
+        await maleColor.selectOption('10')
         await page.locator('[data-slot="body"]').selectOption('2000')
         const maleChain = (await snapshot())[0]
         const maleChainGeometry = await armorGeometry()
@@ -161,27 +198,19 @@ async function main() {
         let female = await snapshot()
         assert.equal(female.length, 1)
         assert.match(female[0].texture, /human_female\.png/)
-        assert.deepEqual(female[0].head.lights, male[0].head.lights, 'female head gets the same studio lighting as the male head')
+        assert.deepEqual(female[0].head.lights, male[0].head.lights)
         assert.deepEqual(female[0].head.lights, female[0].bodyLights)
-        assert.ok(female[0].slots.includes('FACE') && female[0].slots.includes('HAIR'))
-        assert.match(female[0].hair.texture, /human_female_hair_1_atlas\.png/)
-        assert.equal(female[0].hair.bone, 'Head')
-        assert.deepEqual(female[0].hair.lights, female[0].head.lights)
+        assert.ok(female[0].slots.includes('FACE') && !female[0].slots.includes('HAIR'))
         const femaleHair = page.locator('[data-hair-gender="F"]')
         const femaleStyle = femaleHair.locator('select').first()
-        assert.equal(await femaleStyle.inputValue(), '1')
-        assert.equal(await femaleStyle.locator('option').count(), 4)
+        assert.equal(await femaleStyle.inputValue(), 'original')
+        assert.equal(await femaleStyle.locator('option').count(), 5)
         assert.equal(await femaleHair.locator('select').nth(1).locator('option').count(), 16)
-        for (const id of [3, 4]) {
-            await femaleStyle.selectOption(String(id))
-            await page.waitForFunction(() => !document.querySelector('[data-hair-gender="F"] select').disabled)
-            assert.equal((await snapshot())[0].hair.name, `character-female-hair-${id}`)
-        }
-        await femaleStyle.selectOption('2')
-        await page.waitForFunction(() => !document.querySelector('[data-hair-gender="F"] select').disabled)
-        assert.equal((await snapshot())[0].hair.name, 'character-female-hair-2')
+        await checkStyles(femaleStyle)
+        const baseHairX = (await morph()).hairX
         await femaleHair.locator('[data-modifier-component="position"][data-modifier-axis="x"]').fill('0.3456')
-        assert.ok(Math.abs((await snapshot())[0].hair.x - 0.3456) < 1e-6)
+        assert.notEqual((await morph()).hairX, baseHairX)
+        assert.ok((await morph()).sameFace)
         await page.evaluate(async () => {
             const {CharacterModel} = await import('/src/babylon/character/characterModel.ts')
             const {EquipManager} = await import('/src/babylon/item/equipManager.ts')
@@ -189,21 +218,19 @@ async function main() {
             const owner = {...preview.parent, id: -20, hairTypeId: 2, equipSet: new Map()}
             const model = await CharacterModel.create(owner, true)
             try {
-                if (model.equipSet.get('HAIR')?.type.mesh.name !== 'character-female-hair-2') throw new Error('Runtime female hairstyle 2 missing')
-                for (const id of [3, 4]) {
+                const face = model.equipSet.get('FACE')
+                for (const id of [2, 3, 4, 5, 1]) {
                     owner.hairTypeId = id
-                    await model.refreshHairAppearance()
-                    if (model.equipSet.get('HAIR')?.type.mesh.name !== `character-female-hair-${id}`) throw new Error(`Runtime female hairstyle ${id} missing`)
+                    model.refreshHairAppearance()
+                    if (model.equipSet.get('FACE') !== face || Math.floor(face.matVector.x) !== id) {
+                        throw new Error(`Runtime female hairstyle ${id} did not use the same head instance`)
+                    }
                 }
-                owner.hairTypeId = 1
-                await model.refreshHairAppearance()
-                if (model.equipSet.get('HAIR')?.type.mesh.name !== 'character-female-hair-1') throw new Error('Runtime hair switch failed')
             } finally { model.removeFromScene() }
         })
-        await femaleStyle.selectOption('1')
-        await page.waitForFunction(() => !document.querySelector('[data-hair-gender="F"] select').disabled)
+        await femaleStyle.selectOption('original')
         await femaleHair.locator('[data-modifier-component="position"][data-modifier-axis="x"]').fill('0.2345')
-        assert.ok(Math.abs((await snapshot())[0].hair.x - 0.2345) < 1e-6)
+        const fittedFemaleHairX = (await morph()).hairX
         assert.match(female[0].head.texture, /human_female_head_1\.png/)
         assert.equal(female[0].head.bone, 'Head')
         assert.equal(female[0].bodyUnlit, false)
@@ -227,14 +254,15 @@ async function main() {
         await page.waitForFunction(() => !document.querySelector('#adminUtilsBodyVariant').disabled)
         assert.ok(Math.abs((await snapshot())[0].bodyX - maleChain.bodyX) < 1e-6)
         assert.deepEqual(await armorGeometry(), maleChainGeometry, 'male chain geometry survives switching')
-        assert.equal((await snapshot())[0].head.x, male[0].head.x, 'female head fitting preserves the male head')
-        assert.equal((await snapshot())[0].hair.x, maleHair.x, 'female hair fitting preserves male hair')
+        assert.equal((await snapshot())[0].head.x, male[0].head.x)
+        assert.equal((await morph()).name, 'quiff')
+        assert.equal(await maleColor.inputValue(), '10')
         await variant.selectOption('female')
         await page.waitForFunction(() => !document.querySelector('#adminUtilsBodyVariant').disabled)
         assert.ok(Math.abs((await snapshot())[0].bodyX - 0.123) < 1e-6)
         assert.deepEqual(await armorGeometry(), femaleChainGeometry, 'female geometry survives switching')
         assert.ok(Math.abs((await snapshot())[0].head.x - 0.1234) < 1e-6)
-        assert.ok(Math.abs((await snapshot())[0].hair.x - 0.2345) < 1e-6)
+        assert.equal((await morph()).hairX, fittedFemaleHairX)
         await page.locator('[data-slot="body"]').selectOption('1000')
         const femalePlateGeometry = await armorGeometry(1000)
         assert.equal(femalePlateGeometry.material, malePlateGeometry.material, 'plate variants share the atlas material')
@@ -287,7 +315,7 @@ async function main() {
         await checkLeatherMaterial(leatherPauldronId, 'leather_pauldron_normal.png')
         await checkLeatherMaterial(leatherLegId, 'leather_leg_normal.png')
         await checkLeatherMaterial(leatherHelmetId, null)
-        assert.equal((await snapshot())[0].hair, null)
+        assert.ok((await morph()).covered)
         await page.locator('[data-modifier-toggle="head"]').click()
         const helmetX = page.locator('[data-modifier-editor="head"] [data-modifier-component="position"][data-modifier-axis="x"]')
         await helmetX.fill('0.19')
@@ -348,7 +376,7 @@ async function main() {
         assert.deepEqual(await armorGeometry(Number(leatherPauldronId)), pauldronGeometry)
         assert.deepEqual(await armorGeometry(Number(leatherLegId)), leatherLegGeometry)
         assert.deepEqual(await armorGeometry(Number(leatherHelmetId)), leatherHelmetGeometry)
-        assert.equal((await snapshot())[0].hair, null)
+        assert.ok((await morph()).covered)
         await page.locator('[data-modifier-toggle="head"]').click()
         assert.equal(Number(await helmetX.inputValue()), femaleModifiers[leatherHelmetId].position.x)
         const exportHelmetAtlas = page.waitForEvent('download')
@@ -424,10 +452,11 @@ async function main() {
         }
         assert.deepEqual(sockets, [], 'adminUtils must remain offline')
         assert.deepEqual(errors, [])
-        console.log('PASS: male/female meshes, texture, bones, animations, independent offsets and remembered selection')
+        console.log('PASS: preview head and hair batches, original face geometry, armor, animations and remembered selection')
     } finally {
         await browser?.close()
         await server?.close()
+        await rm(cacheDir, {recursive: true, force: true})
     }
 }
 

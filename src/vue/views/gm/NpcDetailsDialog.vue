@@ -73,7 +73,7 @@
                 <label class="npc-details-control">
                     <span>Hair type</span>
                     <select v-model.number="hairTypeId" aria-label="Hair type">
-                        <option v-for="id in 4" :key="id" :value="id">{{ id }}</option>
+                        <option v-for="(preset, index) in characterHairPresets" :key="preset.id" :value="index + 1">{{ index + 1 }} · {{ preset.label }}</option>
                     </select>
                 </label>
                 <label class="npc-details-control">
@@ -304,6 +304,7 @@
 
 <script setup>
 import hairPalette from '@/babylon/character/hairPalette.json'
+import { characterHairPresets } from '@/babylon/character/characterHeadHair'
 import { computed, ref } from 'vue'
 import { GMManager } from '@/gm/GM'
 import GameDialog from '@/vue/views/GameDialog.vue'

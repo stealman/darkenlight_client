@@ -953,11 +953,12 @@ function readModifierEditor(editor: HTMLElement): EquipModelModifier | null {
 async function installHeadControls(root: HTMLElement, model: CharacterModel) {
     // Load runtime dependencies only after mountAdminUtils initializes Renderer.
     const { characterHeadMatrix, getCharacterHeadType } = await import('@/babylon/character/characterHead')
-    const head = getCharacterHeadType(model.parent.headTypeId, model.parent.gender)
-    const constantName = model.parent.gender === 'F' ? 'HUMAN_FEMALE_HEAD_FITTING' : head.id === 1 ? 'HUMAN_HEAD_FITTING' : `HUMAN_HEAD${head.id}_FITTING`
+    const gender = model.parent.gender
+    const head = getCharacterHeadType(model.parent.headTypeId, gender)
+    const constantName = gender === 'F' ? 'HUMAN_FEMALE_HEAD_FITTING' : 'HUMAN_HEAD_FITTING'
     const panel = document.createElement('details')
     panel.className = 'admin-utils__equipment-group'
-    panel.dataset.headGender = model.parent.gender ?? 'M'
+    panel.dataset.headGender = gender
     const title = document.createElement('summary')
     title.textContent = `Hlava · ${head.file} (offsety)`
     const editor = document.createElement('div')
@@ -1006,15 +1007,17 @@ async function installHeadControls(root: HTMLElement, model: CharacterModel) {
 }
 
 async function installHairControls(root: HTMLElement, model: CharacterModel, config: {
-    getHair(typeId: number): EquipModelModifier
-    recordHair(typeId: number, fitting: EquipModelModifier): void
+    getHair(): EquipModelModifier
+    recordHair(fitting: EquipModelModifier): void
     getHairColorId(): number
     recordHairColorId(id: number): void
-}, changed: () => void) {
-    const { PREVIEW_HAIR_TYPES, FEMALE_PREVIEW_HAIR_TYPES, isPreviewHairHidden, loadPreviewHair, attachPreviewHair, hidePreviewHair, setPreviewHairColorId, HAIR_PALETTE } = await import('./hairPreview')
-    const gender = model.parent.gender ?? 'M'
-    const hairTypes = gender === 'F' ? FEMALE_PREVIEW_HAIR_TYPES : PREVIEW_HAIR_TYPES
-    const { characterHeadMatrix } = await import('@/babylon/character/characterHead')
+}, updateHairFitting: (fitting: EquipModelModifier) => void, changed: () => void) {
+    const [{ characterHairPresets }, { default: palette }] = await Promise.all([
+        import('@/babylon/character/characterHeadHair'), import('@/babylon/character/hairPalette.json'),
+    ])
+    const fitting = config.getHair()
+    const gender = model.parent.gender
+    const storageKey = `darkenlight.adminUtils.hairStyle.${gender}`
     const panel = document.createElement('details')
     panel.className = 'admin-utils__equipment-group'
     panel.dataset.hairGender = gender
@@ -1025,20 +1028,17 @@ async function installHairControls(root: HTMLElement, model: CharacterModel, con
     label.className = 'admin-utils__field'
     label.textContent = 'Typ účesu'
     const select = document.createElement('select')
-    select.setAttribute('aria-label', 'Typ účesu pro nastavení offsetů')
-    hairTypes.forEach(type => {
-        const option = document.createElement('option')
-        option.value = String(type.id)
-        option.textContent = `Účes ${type.id} · ${type.file}`
-        select.append(option)
-    })
+    select.append(...characterHairPresets.map(({ id, label }) => new Option(label, id)))
+    try {
+        const saved = localStorage.getItem(storageKey)
+        if (characterHairPresets.some(({ id }) => id === saved)) select.value = saved!
+    } catch { /* Use the default style if storage is unavailable. */ }
     label.append(select)
     const colorLabel = document.createElement('label')
     colorLabel.className = 'admin-utils__field'
-    colorLabel.textContent = 'Barva vlas?'
+    colorLabel.textContent = 'Barva vlasů'
     const colorPicker = document.createElement('select')
-    colorPicker.setAttribute('aria-label', 'Barva vlas?')
-    HAIR_PALETTE.forEach(({name, color}, index) => {
+    palette.forEach(({name, color}, index) => {
         const option = new Option(name, String(index + 1))
         option.style.backgroundColor = color
         colorPicker.append(option)
@@ -1048,70 +1048,45 @@ async function installHairControls(root: HTMLElement, model: CharacterModel, con
     const editor = document.createElement('div')
     editor.className = 'admin-utils__modifier-editor'
     appendModifierControls(editor)
+    populateModifierEditor(editor, fitting)
     const note = document.createElement('small')
-    const help = 'Rotace v radiánech. Ulož tlačítkem „Uložit proporce do souboru“; offsety se ukládají zvlášť pro každý typ účesu.'
-    note.textContent = help
-    panel.append(title, label, colorLabel, editor, note)
+    note.textContent = 'Offsety základního modelu platí pro všechny účesy.'
+    const removeHeadgear = document.createElement('button')
+    removeHeadgear.type = 'button'
+    removeHeadgear.textContent = 'Sundat pokrývku hlavy'
+    const headgearSelect = root.querySelector<HTMLSelectElement>('[data-slot="head"]')!
+    removeHeadgear.addEventListener('click', () => {
+        if (headgearSelect.disabled) return
+        headgearSelect.value = ''
+        headgearSelect.dispatchEvent(new Event('change', { bubbles: true }))
+    })
+    panel.append(title, label, colorLabel, removeHeadgear, editor, note)
     root.querySelector('#adminUtilsEquipment')!.prepend(panel)
-    let item: ReturnType<typeof attachPreviewHair> | null = null
-    let activeTypeId = Number(select.value)
-    let generation = 0
-    const showSelected = async () => {
-        const request = ++generation
-        select.disabled = true
-        editor.hidden = true
-        try {
-            const id = Number(select.value)
-            const headEquipmentId = model.equipSet.get('HEAD')?.type.id
-            if (isPreviewHairHidden(headEquipmentId, gender)) {
-                hidePreviewHair(model)
-                item = null
-                activeTypeId = id
-                note.textContent = 'Pod touto pokrývkou hlavy jsou vlasy skryté. ' + help
-                return
-            }
-            const type = await loadPreviewHair(model.node.getScene(), id, gender)
-            if (request !== generation || model.node.isDisposed() || !model.node.isEnabled()) return
-            const headMesh = model.equipSet.get('FACE')?.type.mesh
-            if (headMesh && type.mesh) {
-                type.mesh._lightSources = headMesh.lightSources.slice()
-                type.mesh._markSubMeshesAsLightDirty()
-            }
-            const fitting = config.getHair(id)
-            item = attachPreviewHair(model, type, fitting, Number(colorPicker.value))
-            activeTypeId = id
-            populateModifierEditor(editor, fitting)
-            editor.hidden = false
-            note.textContent = help
-        } finally {
-            if (request === generation) select.disabled = false
-        }
+    const refresh = () => {
+        model.parent.hairTypeId = select.selectedIndex + 1
+        model.parent.hairColorId = Number(colorPicker.value)
+        const covered = model.refreshHairAppearance()
+        removeHeadgear.hidden = !covered
+        editor.hidden = note.hidden = covered
     }
     editor.addEventListener('input', () => {
         const fitting = readModifierEditor(editor)
-        if (!fitting || !item) return
-        item.attachUsingFullBoneTransform(characterHeadMatrix(fitting))
-        config.recordHair(activeTypeId, fitting)
+        if (!fitting) return
+        updateHairFitting(fitting)
+        config.recordHair(fitting)
         changed()
     })
     colorPicker.addEventListener('change', () => {
-        const id = Number(colorPicker.value)
-        if (item) setPreviewHairColorId(item, id)
-        config.recordHairColorId(id)
+        config.recordHairColorId(Number(colorPicker.value))
+        refresh()
         changed()
     })
-    const refresh = () => {
-        void showSelected().catch(error => {
-            console.error('Hair preview failed:', error)
-            note.textContent = 'Účes se nepodařilo načíst. Podrobnosti jsou v konzoli.'
-        })
-    }
-    select.addEventListener('change', refresh)
-    root.addEventListener('change', event => {
-        if (model.node.isEnabled() && (event.target as HTMLElement).matches('[data-slot="head"]')) refresh()
+    select.addEventListener('change', () => {
+        refresh()
+        try { localStorage.setItem(storageKey, select.value) } catch { /* The preview also works without storage. */ }
     })
-    await showSelected()
-    return showSelected
+    refresh()
+    return refresh
 }
 
 function setEquipmentSlot(model: CharacterModel, slot: PreviewSlot, modelId: number | null, materialIndex: number) {
@@ -1769,10 +1744,10 @@ export async function mountAdminUtils() {
         scene.onDisposeObservable.addOnce(() => container.dispose())
         const entries = container.instantiateModelsToScene(undefined, false, { doNotInstantiate: true })
         entries.skeletons.forEach(preparePreviewSkeleton)
-        model = await CharacterModel.create(createPreviewCharacter(), true, entries, { renderHelmet: true })
+        const { createCharacterHeadSource } = await import('@/babylon/character/characterHead')
+        const maleHead = await createCharacterHeadSource(scene, 1, 'M', maleModifierConfig.getHair())
+        model = await CharacterModel.create(createPreviewCharacter(), true, entries, { renderHelmet: true, headSource: maleHead.type })
         const previewModels: Partial<Record<PreviewBodyVariant, CharacterModel>> = { male: model }
-        // The preview controls own the chosen hair type, fitting and async refresh.
-        model.hairEquipmentRefreshEnabled = false
         await installHeadControls(root, model)
         // Preview the full authored SLASH, Blender 220–250 (24 FPS -> 60 FPS).
         if (model.slashAnim) {
@@ -1804,8 +1779,9 @@ export async function mountAdminUtils() {
         ;(Object.keys(slotSelections) as PreviewSlot[]).forEach((slot) => {
             setEquipmentSlot(model, slot, slotSelections[slot], slotMaterialSelections[slot] - 1)
         })
-        const refreshMaleHair = await installHairControls(root, model, maleModifierConfig, markModifiersChanged)
-        const refreshHair: Partial<Record<PreviewBodyVariant, () => Promise<void>>> = { male: refreshMaleHair }
+        const refreshHair: Partial<Record<PreviewBodyVariant, () => void>> = {
+            male: await installHairControls(root, model, maleModifierConfig, maleHead.updateHairFitting, markModifiersChanged),
+        }
 
         await Promise.all(model.model!.getChildMeshes().map((mesh) => Lights.warmLocalPlayerLightMaterial(mesh)))
         scene.meshes.forEach((mesh) => {
@@ -1912,6 +1888,7 @@ export async function mountAdminUtils() {
                     slotMaterialSelections[slot] = options[0].value
                 }
                 setEquipmentSlot(model, slot, value, slotMaterialSelections[slot] - 1)
+                if (slot === 'head') refreshHair[previewBodyVariant]?.()
                 refreshModifierControl(slot)
                 saveAdminUtilsSettings(animationSelect.value)
             })
@@ -2070,13 +2047,13 @@ export async function mountAdminUtils() {
                     scene.onDisposeObservable.addOnce(() => femaleContainer.dispose())
                     const femaleEntries = femaleContainer.instantiateModelsToScene(undefined, false, { doNotInstantiate: true })
                     femaleEntries.skeletons.forEach(preparePreviewSkeleton)
+                    const femaleHead = await createCharacterHeadSource(scene, 1, 'F', femaleModifierConfig.getHair())
                     next = await CharacterModel.create(createPreviewCharacter('F'), true, femaleEntries, {
-                        renderHelmet: true,
+                        renderHelmet: true, headSource: femaleHead.type,
                     })
                     if (!next.model || !next.skeleton) throw new Error('Female preview did not initialize')
-                    next.hairEquipmentRefreshEnabled = false
                     await installHeadControls(root, next)
-                    refreshHair[variant] = await installHairControls(root, next, femaleModifierConfig, markModifiersChanged)
+                    refreshHair[variant] = await installHairControls(root, next, femaleModifierConfig, femaleHead.updateHairFitting, markModifiersChanged)
                     previewModels[variant] = next
                 }
                 const visible = model.node.isEnabled()
@@ -2098,7 +2075,7 @@ export async function mountAdminUtils() {
                 })
                 root.querySelectorAll<HTMLElement>('[data-head-gender]').forEach(panel => { panel.hidden = panel.dataset.headGender !== (variant === 'female' ? 'F' : 'M') })
                 root.querySelectorAll<HTMLElement>('[data-hair-gender]').forEach(panel => { panel.hidden = panel.dataset.hairGender !== (variant === 'female' ? 'F' : 'M') })
-                if (visible) await refreshHair[variant]?.()
+                refreshHair[variant]?.()
                 if (!visible) model.equipSet.forEach(item => EquipManager.removeEquippedItem(item))
                 await Promise.all(model.model!.getChildMeshes().map(mesh => Lights.warmLocalPlayerLightMaterial(mesh)))
                 // Detached heads and equipment use source meshes outside the body hierarchy.

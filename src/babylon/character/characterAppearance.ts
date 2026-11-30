@@ -16,7 +16,7 @@ export interface CharacterHairAppearance {
 
 export function resolveCharacterHairAppearance(data: Partial<CharacterHairAppearance>): CharacterHairAppearance {
     return {
-        hairTypeId: Number.isInteger(data.hairTypeId) && data.hairTypeId! >= 1 && data.hairTypeId! <= 4 ? data.hairTypeId! : 1,
+        hairTypeId: Number.isInteger(data.hairTypeId) && data.hairTypeId! >= 1 && data.hairTypeId! <= 5 ? data.hairTypeId! : 1,
         hairColorId: Number.isInteger(data.hairColorId) && data.hairColorId! >= 1 && data.hairColorId! <= 16 ? data.hairColorId! : 1,
     }
 }

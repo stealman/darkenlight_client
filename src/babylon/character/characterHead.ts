@@ -1,11 +1,12 @@
-import { Matrix, Mesh, Quaternion, Scene, SceneLoader, Vector3, VertexData } from '@babylonjs/core'
+import { extractMinAndMax, Matrix, Mesh, Quaternion, Scene, SceneLoader, Vector3, VertexData } from '@babylonjs/core'
 import { EquipItemType, EquipManager } from '@/babylon/item/equipManager'
 import type { EquipModelModifier } from '@/babylon/item/equipManager'
 import { EquipCbItem } from '@/babylon/item/codebook/equipCbItem'
 import { modelAssetUrl } from '@/babylon/modelAssetUrl'
 import { Lights } from '@/babylon/scene/lights'
 import { Settings } from '@/settings/settings'
-import { createCharacterMaterial } from './characterMaterial'
+import { attachHeadHair } from './characterHeadHair'
+import { getCharacterHairFitting, preloadCharacterEquipmentFitting } from './characterEquipmentFitting'
 
 // Raw GLB coordinates -> Head joint coordinates. Tune in adminUtils (radians).
 export const HUMAN_HEAD_FITTING: EquipModelModifier = {
@@ -25,7 +26,7 @@ export function characterHeadMatrix(fitting: EquipModelModifier = getCharacterHe
 }
 
 export const DEFAULT_HEAD_TYPE_ID = 1
-const headTypes = new Map<number, { id: number, file: string, fitting: EquipModelModifier, albedoFile?: string }>([
+const headTypes = new Map<number, { id: number, file: string, fitting: EquipModelModifier, albedoFile: string }>([
     [1, { id: 1, file: 'human_male_head_1.glb', fitting: HUMAN_HEAD_FITTING, albedoFile: 'human_male_head_1.png' }],
 ])
 
@@ -48,49 +49,64 @@ export function loadCharacterHead(scene: Scene, headTypeId = DEFAULT_HEAD_TYPE_I
     }
     let source = types.get(key)
     if (!source) {
-        source = createHeadSource(scene, definition, gender).catch(error => {
-            types.delete(key)
-            throw error
-        })
+        source = preloadCharacterEquipmentFitting(scene, gender)
+            .then(() => createCharacterHeadSource(scene, headTypeId, gender, getCharacterHairFitting(scene, gender)))
+            .then(({type}) => type)
+            .catch(error => {
+                types.delete(key)
+                throw error
+            })
         types.set(key, source)
     }
     return source
 }
 
-async function createHeadSource(scene: Scene, definition: ReturnType<typeof getCharacterHeadType>, gender: 'M' | 'F'): Promise<EquipItemType> {
-    const container = await SceneLoader.LoadAssetContainerAsync('', modelAssetUrl('/models/human/' + definition.file, scene), scene)
+export async function loadHeadGeometry(scene: Scene, file: string) {
+    const container = await SceneLoader.LoadAssetContainerAsync('', modelAssetUrl('/models/human/' + file, scene), scene)
     try {
         const meshes = container.meshes.filter(mesh => mesh instanceof Mesh && mesh.getTotalVertices() > 0 && !mesh.skeleton)
-        if (meshes.length !== 1) throw new Error(`Expected one rigid mesh in ${definition.file}`)
-        // Keep authored coordinates, just like the character armor fitting path.
-        const mesh = new Mesh(`human-${gender === 'F' ? 'female' : 'male'}-head${definition.id}`, scene)
-        VertexData.ExtractFromMesh(meshes[0] as Mesh, true, true).applyToMesh(mesh)
-        mesh.material = createCharacterMaterial(scene, `human-${gender}-head${definition.id}-material`,
-            definition.albedoFile ? '/models/human/' + definition.albedoFile : undefined)
-        mesh.receiveShadows = true
-        mesh.alwaysSelectAsActiveMesh = true
-        mesh.setEnabled(false)
-        // Client-only type: it is not an equipment/protocol model ID.
-        const type = new EquipItemType(new EquipCbItem(-(definition.id + (gender === 'F' ? 100 : 0)), mesh.name, Vector3.Zero(), Vector3.One(), null, null))
-        type.mesh = mesh
-        type.castsShadows = true
-        if (EquipManager.headSunShadows?.scene === scene) {
-            const {minimum, maximum} = mesh.getBoundingInfo().boundingBox
-            type.sunShadowProxyTransform = Matrix.Scaling(maximum.x - minimum.x, maximum.y - minimum.y, maximum.z - minimum.z)
-                .setTranslationFromFloats((minimum.x + maximum.x) / 2, (minimum.y + maximum.y) / 2, (minimum.z + maximum.z) / 2)
-        }
-        const castsDetailedSunShadow = !type.sunShadowProxyTransform && !Settings.isDetailLevelMedium()
-        type.sunShadowEnabled = castsDetailedSunShadow
-        Lights.registerDynamicLightMesh(mesh)
-        Lights.addShadowCaster(mesh, true, false, false, true, (position, rangeSquared) => {
-            if (Settings.isDetailLevelMedium() && !Lights.indoor && !type.hasLocalPlayerShadowEquipment()) return false
-            for (const item of EquipManager.equippedItems.get(type) ?? []) {
-                if (Vector3.DistanceSquared(position, item.position) <= rangeSquared) return true
-            }
-            return false
-        }, true, castsDetailedSunShadow)
-        return type
+        if (meshes.length !== 1) throw new Error(`Expected one rigid mesh in ${file}`)
+        return VertexData.ExtractFromMesh(meshes[0] as Mesh, true, true)
     } finally {
         container.dispose()
     }
+}
+
+export async function createCharacterHeadSource(scene: Scene, headTypeId: number, gender: 'M' | 'F', hairFitting: EquipModelModifier) {
+    const definition = getCharacterHeadType(headTypeId, gender)
+    const genderName = gender === 'F' ? 'female' : 'male'
+    const hairFile = `human_${genderName}_hair_1`
+    const [head, hair] = await Promise.all([
+        loadHeadGeometry(scene, definition.file),
+        loadHeadGeometry(scene, hairFile + '.glb'),
+    ])
+    const mesh = new Mesh(`human-${genderName}-head${definition.id}`, scene)
+    const fitHair = attachHeadHair(mesh, head, hair, characterHeadMatrix(definition.fitting),
+        '/models/human/' + definition.albedoFile, '/models/human/' + hairFile + '_atlas.png')
+    const updateHairFitting = (fitting: EquipModelModifier) => fitHair(characterHeadMatrix(fitting))
+    updateHairFitting(hairFitting)
+    mesh.receiveShadows = true
+    mesh.alwaysSelectAsActiveMesh = true
+    mesh.setEnabled(false)
+
+    // Client-only type: it is not an equipment/protocol model ID.
+    const type = new EquipItemType(new EquipCbItem(-(definition.id + (gender === 'F' ? 100 : 0)), mesh.name, Vector3.Zero(), Vector3.One(), null, null))
+    type.mesh = mesh
+    type.castsShadows = true
+    if (EquipManager.headSunShadows?.scene === scene) {
+        const {minimum, maximum} = extractMinAndMax(head.positions!, 0, head.positions!.length / 3)
+        type.sunShadowProxyTransform = Matrix.Scaling(maximum.x - minimum.x, maximum.y - minimum.y, maximum.z - minimum.z)
+            .setTranslationFromFloats((minimum.x + maximum.x) / 2, (minimum.y + maximum.y) / 2, (minimum.z + maximum.z) / 2)
+    }
+    const castsDetailedSunShadow = !type.sunShadowProxyTransform && !Settings.isDetailLevelMedium()
+    type.sunShadowEnabled = castsDetailedSunShadow
+    Lights.registerDynamicLightMesh(mesh)
+    Lights.addShadowCaster(mesh, true, false, false, true, (position, rangeSquared) => {
+        if (Settings.isDetailLevelMedium() && !Lights.indoor && !type.hasLocalPlayerShadowEquipment()) return false
+        for (const item of EquipManager.equippedItems.get(type) ?? []) {
+            if (Vector3.DistanceSquared(position, item.position) <= rangeSquared) return true
+        }
+        return false
+    }, true, castsDetailedSunShadow)
+    return { type, updateHairFitting }
 }
