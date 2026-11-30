@@ -424,7 +424,8 @@ export const Renderer = {
         AudioManager.setAmbientSoundForEnvironment(this.environmentType)
         this.brightnessChanged()
         Lights.setIndoor(this.environmentType === 'indoor')
-        this.updateCameraForEnvironment()
+        ViewportManager.viewPortInitialized = false
+        WorldRenderer.lastPos = null
     },
 
     getCameraSetup() {
@@ -433,31 +434,11 @@ export const Renderer = {
             cameraPosition = new Vector3(-10, 12, -10)
         }
         let cameraViewY = -2
-        if (Settings.closeView || false) {
+        if (Settings.closeView) {
             cameraPosition.x = -5
             cameraPosition.y = 5
             cameraPosition.z = -5
             cameraViewY = 0
-        }
-
-        if (this.environmentType === 'indoor') {
-            const cameraDistance = cameraPosition.length()
-            const outdoorHorizontalDistance = Math.sqrt(cameraPosition.x ** 2 + cameraPosition.z ** 2)
-            const previousIndoorY = Math.min(
-                cameraDistance,
-                cameraPosition.y + (Settings.closeView ? 1 : 3),
-            )
-            const outdoorAngle = Math.atan2(cameraPosition.y, outdoorHorizontalDistance)
-            const previousIndoorAngle = Math.asin(previousIndoorY / cameraDistance)
-            const indoorAngle = outdoorAngle + (previousIndoorAngle - outdoorAngle) * 0.5
-            const indoorHorizontalDistance = Math.cos(indoorAngle) * cameraDistance
-
-            cameraPosition.y = Math.sin(indoorAngle) * cameraDistance
-            if (outdoorHorizontalDistance > 0) {
-                const horizontalScale = indoorHorizontalDistance / outdoorHorizontalDistance
-                cameraPosition.x *= horizontalScale
-                cameraPosition.z *= horizontalScale
-            }
         }
 
         cameraPosition.scaleInPlace(Settings.cameraDistance / 100)
@@ -465,7 +446,7 @@ export const Renderer = {
         return { cameraPosition, cameraViewY }
     },
 
-    updateCameraForEnvironment() {
+    updateCamera() {
         if (!this.camera) {
             return
         }

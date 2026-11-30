@@ -454,7 +454,7 @@ const setDeviceType = (deviceType) => {
     }
 
     storeSettings()
-    Renderer.updateCameraForEnvironment()
+    Renderer.updateCamera()
     FoggyAreaManager.refreshVisibleAreas()
     ActionButtonsManager.renderActionButtons()
     emit('deviceTypeSelected')
@@ -482,7 +482,7 @@ const brightnessChanged = () => {
 
 const cameraDistanceChanged = () => {
     Settings.setCameraDistance(storedSettings.value.cameraDistance)
-    Renderer.updateCameraForEnvironment()
+    Renderer.updateCamera()
     storeSettings()
 }
 
@@ -566,7 +566,7 @@ const restoreDefaultSettings = () => {
     setLocale(defaultSettings.language)
     Renderer.brightnessChanged()
     Lights.brightnessChanged()
-    Renderer.updateCameraForEnvironment()
+    Renderer.updateCamera()
     ViewportManager.onResize()
     Settings.deviceTypeChanged()
     ActionButtonsManager.renderActionButtons()
