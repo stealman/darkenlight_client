@@ -1,4 +1,5 @@
 import type {CavernDetail, CavernLayout, CavernTile} from './rockyCavernSurface'
+import type {CavernBiome} from './cavernBiomes'
 
 export const CAVERN_CHUNK_SIZE = 32
 export const CAVERN_FACE_RANGE_SIZE = 8
@@ -7,10 +8,14 @@ export const cavernChunkOrigin = (tile: number) => Math.floor(tile / CAVERN_CHUN
 export const cavernChunkKey = (x: number, z: number) => `${x}:${z}`
 export type CavernChunkPosition = {x: number; z: number}
 
-export function getCavernLayout(width: number, depth: number, worldId: number, tileAt: (x: number, z: number) => CavernTile) {
+export function getCavernLayout(width: number, depth: number, worldId: number, tileAt: (x: number, z: number) => CavernTile,
+    biomeAt?: (x: number, z: number) => CavernBiome) {
     let minX = width, maxX = -1, minZ = depth, maxZ = -1
+    let mixed = false
     for (let x = 0; x < width; x++) for (let z = 0; z < depth; z++) {
-        if (tileAt(x, z) === 'VOID') continue
+        const biome = biomeAt?.(x, z) ?? 0
+        if (biome) mixed = true
+        if (tileAt(x, z) === 'VOID' && !biome) continue
         minX = Math.min(minX, x)
         maxX = x
         minZ = Math.min(minZ, z)
@@ -21,7 +26,8 @@ export function getCavernLayout(width: number, depth: number, worldId: number, t
     const x = Math.floor(minX / alignment) * alignment, z = Math.floor(minZ / alignment) * alignment
     const tiles = Array.from({length: maxX - x + 1}, (_, tx) =>
         Array.from({length: maxZ - z + 1}, (_, tz) => tileAt(x + tx, z + tz)))
-    return {x, z, layout: {tiles, seed: 97035 + worldId * 7919} satisfies CavernLayout}
+    const biomes = mixed ? tiles.map((column, tx) => column.map((_, tz) => biomeAt!(x + tx, z + tz))) : undefined
+    return {x, z, layout: {tiles, biomes, seed: 97035 + worldId * 7919} satisfies CavernLayout}
 }
 
 export type CavernGrid = {
@@ -44,7 +50,7 @@ export type CavernChunk = {
 }
 
 export type CavernFaceMesh = {positions: Float32Array; indices: Uint16Array | Uint32Array; ranges: Float32Array}
-export type CavernRockMesh = CavernFaceMesh & {normals: Float32Array; surface: Float32Array}
+export type CavernRockMesh = CavernFaceMesh & {normals: Float32Array; surface: Float32Array; biomeWeights: Uint8Array}
 export type CavernDecorationRecipe = {seed: number; rocks: Float32Array; mist: Float32Array}
 export type CavernDecorations = {rocks: CavernRockMesh; mist: CavernFaceMesh & {uvs: Float32Array}}
 

@@ -15,7 +15,7 @@ export const MonsterCodebook = {
 
     initializeEquipAndAnimations(model: MonsterModel) {
         // Skeleton and kobold templates share bones and animation ranges
-        if ([1, 21, 41, 42, 43].includes(model.type.templateId)) {
+        if ([1, 4, 21, 41, 42, 43].includes(model.type.templateId)) {
             MonsterBonesAnims.initSkeleton(model)
         }
 
@@ -189,7 +189,7 @@ export const MonsterAATypes = {
 
 export const MonsterTypes = {
     // SKELETON MELEE
-    SKELETON: new MonsterType(1, MonsterGroups.SKELETON_MELEE, 1, 0.6, 1.8, 3, null, null, null, WeaponSoundTypes.BONE, BodySoundTypes.HARD, null, MonsterSoundTypes.SKELETON, null),
+    SKELETON: new MonsterType(1, MonsterGroups.SKELETON_MELEE, 4, 0.6, 1.8, 3, null, null, null, WeaponSoundTypes.BONE, BodySoundTypes.HARD, null, MonsterSoundTypes.SKELETON, null),
 
     SKELETON_FIGHTER: new MonsterType(
         2,

@@ -13,7 +13,7 @@ const color = colorCanvas.getContext('2d')
 const normal = normalCanvas.getContext('2d')
 const albedo = color.createImageData(width, height)
 const normals = normal.createImageData(width, height)
-const palettes = [
+const rocky = [
     [114, 107, 94, 9, 0.66], // Dusty, fissured limestone.
     [100, 100, 98, 6, 0.86], // Cool exposed slate.
     [124, 104, 82, 13, 0.48], // Iron-stained earth over cracked stone.
@@ -23,6 +23,23 @@ const palettes = [
     [118, 104, 88, 6, 0.94], // Weathered faces and seams.
     [113, 102, 89, 10, 0.82], // Loose stones.
 ]
+const dark = [
+    [107, 104, 96, 11, 0.81], [89, 92, 94, 6, 0.91],
+    [113, 103, 90, 14, 0.53], [91, 87, 81, 19, 0.88],
+    [72, 72, 70, 7, 1.24], [61, 62, 61, 10, 1.15],
+    [87, 85, 79, 6, 0.96], [90, 89, 85, 11, 0.91],
+]
+const ice = [
+    [137, 161, 168, 7, 0.59], [78, 123, 142, 5, 0.67],
+    [176, 190, 188, 12, 0.37], [134, 168, 180, 17, 0.50],
+    [77, 120, 139, 5, 0.68], [58, 95, 119, 8, 0.80],
+    [157, 184, 191, 6, 0.42], [126, 158, 169, 11, 0.62],
+]
+const biome = process.argv[2] ?? 'rocky-cavern'
+const palettes = {'rocky-cavern': rocky, 'dark-cavern': dark, 'ice-cavern': ice}[biome]
+if (!palettes) throw new Error('Unknown cavern atlas: ' + biome)
+const frozen = palettes === ice
+const charcoal = palettes === dark
 const wrap = (value, period) => ((value % period) + period) % period
 const lerp = (a, b, t) => a + (b - a) * t
 const smooth = t => t * t * (3 - 2 * t)
@@ -65,8 +82,8 @@ for (const [index, [r, g, b, frequency, fracture]] of palettes.entries()) {
                     const ix = wrap(cx + dx, frequency), iy = wrap(cy + dy, frequency)
                     const vx = cx + dx + 0.18 + 0.64 * random(ix, iy, 1 + index) - px
                     const vy = cy + dy + 0.18 + 0.64 * random(ix, iy, 7 + index) - py
-                    const across = vx + vy * (slate ? 0.43 : 0.16)
-                    const distance = across * across + vy * vy * (slate ? 0.49 : 0.78)
+                    const across = vx + vy * (frozen && !ground ? 0.28 : slate || charcoal ? 0.43 : 0.16)
+                    const distance = across * across + vy * vy * (frozen && !ground ? 0.30 : slate ? 0.49 : 0.78)
                     const id = ix + frequency * iy
                     if (distance < first) {
                         second = first
@@ -91,13 +108,19 @@ for (const [index, [r, g, b, frequency, fracture]] of palettes.entries()) {
             const strata = 1 - smooth(clamp(Math.abs(fault - 0.48) / 0.088, 0, 1))
             const groove = strata * smooth(clamp((layers - 0.25) / 0.53, 0, 1))
             const grit = Math.max(0, chips - 0.59) * (index === 3 ? 47 : dust ? 31 : 22)
+            // Ice alternates dense blue inclusions with fine milky frost and thin bands from refreezing.
+            const frost = frozen ? smooth(clamp((broad * 0.55 + coarse * 0.25 + layers * 0.20 - 0.47) / 0.23, 0, 1)) : 0
+            const frozenLayers = frozen ? Math.sin((v + u * 2 + fault * 0.085 + broad * 0.022) * Math.PI * 16) : 0
             const shade = (broad - 0.5) * (ground ? 29 : 26) + (layers - 0.5) * 13 + (grain - 0.5) * 9
                 + (coarse - 0.5) * 13 + (face - 0.5) * (ground ? 10 : 22) * fracture + grit
                 - (seam * (22 + coarse * 14) + groove * (ground ? 11 : 20)) * fracture
+                + frost * (17 + grain * 17) + frozenLayers * (2.5 + 6 * (1 - frost))
             const at = y * resolution + x
-            relief[at] = broad * 0.20 + coarse * 0.10 + grain * 0.022 + chips * 0.083
+            relief[at] = broad * 0.20 + coarse * 0.10 + grain * (0.022 + frost * 0.04) + chips * 0.083
                 + layers * 0.09 + (face * (ground ? 0.05 : 0.15) - first * 0.09 - seam * 0.18 - groove * 0.10) * fracture
-            tones.set([r + shade + 4 * broad, g + shade, b + shade - 3 * broad, 255], at * 4)
+                + (1 - frost) * frozenLayers * 0.018
+            tones.set([r + shade + 4 * broad - (frozen ? (1 - frost) * 9 : 0),
+                g + shade, b + shade - 3 * broad + (frozen ? (1 - frost) * 6 : 0), 255], at * 4)
         }
     }
     for (let y = 0; y < cell; y++) {
@@ -118,6 +141,6 @@ color.putImageData(albedo, 0, 0)
 normal.putImageData(normals, 0, 0)
 await mkdir(output, {recursive: true})
 await Promise.all([
-    writeFile(new URL('rocky-cavern-albedo.png', output), colorCanvas.toBuffer('image/png')),
-    writeFile(new URL('rocky-cavern-normal.png', output), normalCanvas.toBuffer('image/png')),
+    writeFile(new URL(biome + '-albedo.png', output), colorCanvas.toBuffer('image/png')),
+    writeFile(new URL(biome + '-normal.png', output), normalCanvas.toBuffer('image/png')),
 ])

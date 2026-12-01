@@ -144,13 +144,14 @@ export const Materials = {
         return mat
     },
 
-    getPBRMaterial(scene: Scene, name: string, pathToAlbedo: string, hasAlpha: boolean = false, invertY: boolean, options: PBRBasicAtts, pathToEmissive: string | null = null): PBRMaterial {
-        const albedoTexture = new Texture(pathToAlbedo, scene, {invertY: invertY})
-        albedoTexture.hasAlpha = hasAlpha
-        albedoTexture.gammaSpace = true;
-
+    getPBRMaterial(scene: Scene, name: string, pathToAlbedo: string | null, hasAlpha: boolean = false, invertY: boolean, options: PBRBasicAtts, pathToEmissive: string | null = null): PBRMaterial {
         const mat = new PBRMaterial(name, scene)
-        mat.albedoTexture = albedoTexture
+        if (pathToAlbedo) {
+            const albedoTexture = new Texture(pathToAlbedo, scene, {invertY: invertY})
+            albedoTexture.hasAlpha = hasAlpha
+            albedoTexture.gammaSpace = true
+            mat.albedoTexture = albedoTexture
+        }
         if (pathToEmissive) {
             const emissiveTexture = new Texture(pathToEmissive, scene, {invertY: invertY})
             emissiveTexture.gammaSpace = true

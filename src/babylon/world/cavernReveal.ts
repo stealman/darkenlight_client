@@ -11,7 +11,7 @@ const FADE_OUT_SECONDS = 0.34
 const BODY_PROBES = [[0, 0.53], [0, 0.20], [0, 0.85], [-0.20, 0.56], [0.20, 0.56]]
 
 type Patch = {min: Vector3; max: Vector3; start: number; count: number}
-type RevealVolume = {frustum: TreeRevealFrustum; plane: Vector4; viewDepth: Vector3; material: PBRMaterial}
+type RevealVolume = {frustum: TreeRevealFrustum; plane: Vector4; viewDepth: Vector3}
 
 const rayBoundsMin = Vector3.Zero(), rayBoundsMax = Vector3.Zero()
 const a = Vector3.Zero(), b = Vector3.Zero(), c = Vector3.Zero()
@@ -30,7 +30,8 @@ export class CavernRevealChunk {
     private sortDepths?: Float32Array
     private partitioned?: CavernFaceMesh['indices']
 
-    constructor(private readonly mesh: Mesh, {positions, indices, ranges}: CavernFaceMesh, private readonly batch: CavernDrawBatch) {
+    constructor(private readonly mesh: Mesh, {positions, indices, ranges}: CavernFaceMesh, private readonly batch: CavernDrawBatch,
+        private readonly revealMaterial: PBRMaterial) {
         this.positions = positions
         this.indices = indices
         for (let i = 0; i < ranges.length; i += CAVERN_FACE_RANGE_SIZE) {
@@ -94,7 +95,7 @@ export class CavernRevealChunk {
         const sameOrder = !count || this.viewDepth.equalsWithEpsilon(reveal!.viewDepth, 0.0001)
         if (sameOrder && nextSelection.length === this.selection.length && nextSelection.every((face, i) => face === this.selection[i])) return true
         // Keep the opaque rock visible while the blended shader compiles.
-        if (count && !reveal!.material.isReadyForSubMesh(mesh, blended)) return false
+        if (count && !this.revealMaterial.isReadyForSubMesh(mesh, blended)) return false
         const wasBlended = this.selection.length > 0
         this.nextSelection = this.selection
         this.selection = nextSelection
@@ -196,7 +197,7 @@ export class CavernPlayerReveal {
         this.dirty = true
     }
 
-    update(camera: Camera, feet: Vector3 | null, height: number, dt: number, material: PBRMaterial) {
+    update(camera: Camera, feet: Vector3 | null, height: number, dt: number) {
         if (!feet || !this.active.size) {
             if (this.occluded || this.fade || this.screen.z) {
                 for (const chunk of this.active) chunk.apply()
@@ -243,7 +244,7 @@ export class CavernPlayerReveal {
                 const view = camera.getViewMatrix().m
                 const depthSign = camera.getScene().useRightHandedSystem ? -1 : 1
                 this.viewDepth.set(view[2] * depthSign, view[6] * depthSign, view[10] * depthSign)
-                const reveal = {frustum: this.frustum, plane: this.localPlane, viewDepth: this.viewDepth, material}
+                const reveal = {frustum: this.frustum, plane: this.localPlane, viewDepth: this.viewDepth}
                 for (const chunk of this.active) {
                     if (!chunk.apply(reveal)) this.dirty = this.waitingForShader = true
                 }

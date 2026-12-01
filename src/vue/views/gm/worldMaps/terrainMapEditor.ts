@@ -1,4 +1,4 @@
-import {CAVERN_DEPTHS, CAVERN_DEPTHS_RGB, CAVERN_FLOOR, CAVERN_VOID} from '@game/world/cavernTerrain'
+import {cavernTerrains} from '@game/world/cavernTerrain'
 
 export const TERRAIN_TYPES = [
     {id: 1, label: 'Dirt', color: [128, 64, 32]},
@@ -10,11 +10,9 @@ export const TERRAIN_TYPES = [
     {id: 0, label: 'Empty', color: [0, 0, 0]},
 ]
 
-export const CAVERN_TERRAIN_TYPES = [
-    {id: CAVERN_FLOOR, label: 'Rocky cavern', color: [128, 128, 128]},
-    {id: CAVERN_VOID, label: 'WALLS', color: [0, 0, 0]},
-    {id: CAVERN_DEPTHS, label: 'DEPTHS', color: CAVERN_DEPTHS_RGB},
-]
+export const CAVERN_TERRAIN_TYPES = cavernTerrains.map(({id, name, kind, rgb}) => ({
+    id, label: kind === 'floor' ? name : name + ' · ' + (kind === 'wall' ? 'WALLS' : 'DEPTHS'), color: rgb,
+}))
 
 const allTerrains = [...TERRAIN_TYPES, ...CAVERN_TERRAIN_TYPES]
 export const getTerrainColor = (type: number) => allTerrains.find(terrain => terrain.id === type)?.color ?? [128, 64, 32]

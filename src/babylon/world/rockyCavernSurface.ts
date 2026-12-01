@@ -1,5 +1,6 @@
 import {appendCavernMist, appendLooseCavernRock, cavernRandom} from './cavernDecoration'
 import {CAVERN_GAME_SUBDIVISIONS, type CavernGrid} from './cavernChunks'
+import {cavernBiomes, cavernBiomeVertices, prepareCavernBiomes, type CavernBiomeMap} from './cavernBiomes'
 
 export type CavernTile = number | 'VOID' | 'DEPTHS'
 export type CavernDetail = 'LOW' | 'MEDIUM' | 'HIGH'
@@ -7,6 +8,7 @@ export type CavernDetail = 'LOW' | 'MEDIUM' | 'HIGH'
 export interface CavernLayout {
     readonly tiles: readonly (readonly CavernTile[])[]
     readonly seed: number
+    readonly biomes?: CavernBiomeMap
 }
 
 export interface CavernBounds {
@@ -187,7 +189,7 @@ const slabOutline = [
 function appendRockSlab(
     positions: number[], indices: number[], surface: number[],
     x: number, y: number, z: number, width: number, depth: number, height: number,
-    yaw: number, seed: number, relief: number, damp: number,
+    yaw: number, seed: number, relief: number, damp: number, ice: number,
 ) {
     const cos = Math.cos(yaw), sin = Math.sin(yaw)
     const lean = mix(-0.71, 0.71, cavernRandom(0, 501, seed))
@@ -199,13 +201,15 @@ function appendRockSlab(
         const foot = cavernRandom(side, 531, seed)
         const flake = cavernRandom(side, 535, seed)
         const crest = (slabOutline.length + side - highest) % slabOutline.length
-        const level = [-0.09, mix(0.16, 0.41, face), mix(0.53, 0.70, flake),
-            crest < 3 ? mix(0.94, 1.02, foot) : mix(0.78, 0.91, foot)][ring]
-        const breadth = [0.91 + foot * 0.20, 0.76 + face * 0.27,
-            mix(0.55, 0.87, flake), taper * mix(0.81, 1.23, foot)][ring]
-        const chip = ring === 2 ? (flake - 0.5) * 0.26 : 0
-        const px = (u * (breadth + chip) + lean * level) * width
-        const pz = (v * (breadth - chip) + slide * level) * depth
+        const level = mix([-0.09, mix(0.16, 0.41, face), mix(0.53, 0.70, flake),
+            crest < 3 ? mix(0.94, 1.02, foot) : mix(0.78, 0.91, foot)][ring],
+        [-0.09, 0.31, 0.67, 0.96 + 0.065 * Math.cos(crest / slabOutline.length * Math.PI * 2)][ring], ice)
+        const breadth = mix([0.91 + foot * 0.20, 0.76 + face * 0.27,
+            mix(0.55, 0.87, flake), taper * mix(0.81, 1.23, foot)][ring], [1.01, 0.98, 0.76, 0.34][ring], ice)
+        const chip = ring === 2 ? (flake - 0.5) * 0.26 * (1 - 0.84 * ice) : 0
+        const angle = side / slabOutline.length * Math.PI * 2 - 2.64
+        const px = (mix(u, Math.cos(angle), ice * 0.78) * (breadth + chip) + lean * level) * width
+        const pz = (mix(v, Math.sin(angle), ice * 0.78) * (breadth - chip) + slide * level) * depth
         return [x + cos * px - sin * pz, y + level * height, z + sin * px + cos * pz]
     }))
     const vertex = (point: readonly number[]) => {
@@ -221,7 +225,7 @@ function appendRockSlab(
             const points = [rings[ring][side], rings[ring][next], rings[ring + 1][next], rings[ring + 1][side]]
             const [a, b, c, d] = points.map(vertex)
             const chip = cavernRandom(side, ring + 553, seed) - 0.5
-            const raised = chip * Math.min(width, depth) * relief * 0.21
+            const raised = chip * Math.min(width, depth) * relief * mix(0.21, 0.04, ice)
             const rx = (points[0][0] + points[1][0]) * 0.5 - x, rz = (points[0][2] + points[1][2]) * 0.5 - z
             const length = Math.hypot(rx, rz) || 1
             const middle = vertex([
@@ -242,6 +246,7 @@ function appendRockSlab(
 type CavernContour = ReturnType<typeof createCavernContour>
 type TerraceEdge = {low: number; high: number; boundary: CavernContour; lowerSide: number}
 type PreparedCavern = {
+    biomeAt: ReturnType<typeof prepareCavernBiomes>
     exterior: ReturnType<typeof findVoidRegions>['exterior']
     continuousWalls: Uint8Array
     pillars: ReturnType<typeof findVoidRegions>['pillars']
@@ -289,13 +294,14 @@ export function prepareRockyCavern(layout: CavernLayout) {
     }
     const hasCliffs = terraceContours.size > 0
     const shellBaseY = (Number.isFinite(minFloor) ? minFloor : 0) - SHELL_BASE_DEPTH
-    const prepared = {exterior, continuousWalls, pillars, isFloor, contour, foregroundWall, eastCliffs, northCliffs, hasCliffs, shellBaseY}
+    const biomeAt = prepareCavernBiomes(layout.biomes, layout.seed)
+    const prepared = {exterior, continuousWalls, pillars, isFloor, contour, foregroundWall, eastCliffs, northCliffs, hasCliffs, shellBaseY, biomeAt}
     return (detail: CavernDetail, bounds?: CavernBounds, bake = false) => buildCavernWindow(layout, prepared, detail, bounds, bake)
 }
 
-function buildCavernWindow({tiles, seed}: CavernLayout, prepared: PreparedCavern, detail: CavernDetail, bounds: CavernBounds | undefined, bake: boolean) {
+function buildCavernWindow({tiles, biomes, seed}: CavernLayout, prepared: PreparedCavern, detail: CavernDetail, bounds: CavernBounds | undefined, bake: boolean) {
     const width = tiles.length, depth = tiles[0]?.length ?? 0
-    const {exterior, continuousWalls, pillars, isFloor, contour, foregroundWall, eastCliffs, northCliffs, hasCliffs, shellBaseY} = prepared
+    const {exterior, continuousWalls, pillars, isFloor, contour, foregroundWall, eastCliffs, northCliffs, hasCliffs, shellBaseY, biomeAt} = prepared
     const {subdivisions: previewSubdivisions, relief, rubble, mistLayers} = detailSettings[detail]
     const subdivisions = bake ? CAVERN_GAME_SUBDIVISIONS[detail] : previewSubdivisions
     const minX = Math.max(-SHELL_MARGIN, bounds?.minX ?? -SHELL_MARGIN)
@@ -398,6 +404,9 @@ function buildCavernWindow({tiles, seed}: CavernLayout, prepared: PreparedCavern
             terraceFoot = influence * (1 - smooth(Math.abs(rim + 0.82) / 1.01))
             terraceFace = influence * (1 - smooth(Math.abs(rim + 0.13) / 0.72))
         }
+        const biomes = biomeAt(x, z)
+        const dark = (biomes & 255) / 255, ice = (biomes >>> 8) / 255
+        const ruggedness = 1 + (cavernBiomes[1].wallRuggedness - 1) * dark + (cavernBiomes[2].wallRuggedness - 1) * ice
         const seam = clamp(1 - Math.abs(fault - 0.48) * 5.4)
         const split = clamp(1 - Math.abs(crossFault - 0.46) * 4.8)
         const chips = cavernNoise(strike * 3.5 + dip * 0.43, dip * 3.25, seed + 87) - 0.5
@@ -406,11 +415,12 @@ function buildCavernWindow({tiles, seed}: CavernLayout, prepared: PreparedCavern
         const shelf = clamp(face / mix(0.27, 0.40, fault)) * 0.24
             + clamp((face - mix(0.32, 0.49, bedrock)) / 0.21) * 0.49
             + clamp((face - mix(0.67, 0.81, crossFault)) / 0.25) * 0.27
-        const slope = mix(clamp(face) * smooth(face / 0.15), shelf, mix(0.63, 0.97, crossFault))
+        const slope = mix(clamp(face) * smooth(face / 0.15), shelf, clamp(mix(0.63, 0.97, crossFault) * ruggedness))
+        const profiledSlope = ice > 0 ? mix(slope, smooth(face * 0.84 + face * 0.22 * bedrock), ice * 0.68) : slope
         const wallReduction = distance > 0.12 && continuousWallWeight > 0
             ? foregroundWall(warpedX, warpedZ) * continuousWallWeight / wallWeight : 0
         const rise = (3.63 + 2.8 * (bedrock - 0.5) + 1.90 * landform + 1.1 * bend)
-            * (slope * 0.82 + smooth(distance / 3.15) * 0.18) * (1 - wallReduction * bank)
+            * (profiledSlope * 0.82 + smooth(distance / 3.15) * 0.18) * (1 - wallReduction * bank)
         const slumpField = cavernNoise(strike * 0.93 - dip * 0.29, dip * 0.71, seed + 388)
         const slump = smooth((slumpField - 0.39) / 0.44)
         const shelfDepth = mix(0.16, 0.64, crossFault)
@@ -418,7 +428,7 @@ function buildCavernWindow({tiles, seed}: CavernLayout, prepared: PreparedCavern
         const parting = rockPlane(strike * 0.63 - dip * 0.14, dip * 0.53, seed + 779)
         const rockStep = clamp((distance - mix(0.04, 0.39, fault)) / mix(0.18, 0.54, crossFault))
         const drop = mix(smooth((distance - shelfDepth * bedrock) / mix(1.18, 0.57, slump)),
-            clamp((distance - mix(0.22, 0.76, parting)) / mix(0.42, 0.89, fault)), highBank)
+            clamp((distance - mix(0.22, 0.76, parting)) / mix(0.42, 0.89, fault)), clamp(highBank * ruggedness))
         const ledge = mix(smooth(distance / 0.52) * mix(0.12, 0.35, bedrock),
             rockStep * mix(0.035, 0.39, parting), highBank)
         const fall = (4.02 + landform * 1.26 + bend * 0.82)
@@ -431,8 +441,8 @@ function buildCavernWindow({tiles, seed}: CavernLayout, prepared: PreparedCavern
         const crags = fractureOffset * 0.67 + chips * 0.35
             - seam * mix(0.20, 0.91, bedrock) - split * smooth((fault - 0.36) / 0.48) * 0.45
         const floorRelief = landform * 0.18 + bend * 0.11
-        const y = floor + floorRelief + mix(rise, -fall, pit) + brokenRim + chippedRim
-            + relief * (bank * crags + terraceFace * (fractureOffset * 0.56 + chips * 0.19 - seam * 0.25 - split * 0.11))
+        const y = floor + floorRelief + mix(rise, -fall, pit) + (brokenRim + chippedRim) * ruggedness
+            + relief * ruggedness * (bank * crags + terraceFace * (fractureOffset * 0.56 + chips * 0.19 - seam * 0.25 - split * 0.11))
         const darkness = Math.max(smooth((distance - 1.13) / 1.78) * mix(outerWall, 1, pit),
             smooth((distance - 2.65) / 0.43))
         const damp = smooth((cavernNoise(x * 0.49, z * 0.46, seed + 167) - 0.49) / 0.26)
@@ -449,7 +459,10 @@ function buildCavernWindow({tiles, seed}: CavernLayout, prepared: PreparedCavern
     const slabFootprints: {x: number, z: number, cos: number, sin: number, w: number, d: number}[] = []
     let ownsDecoration = true
     const slab = (x: number, y: number, z: number, w: number, d: number, height: number, yaw: number, salt: number, damp: number) => {
-        if (ownsDecoration) appendRockSlab(positions, indices, surface, x, y, z, w, d, height, yaw, seed + salt, relief, damp)
+        if (ownsDecoration) {
+            const ice = (biomeAt(x, z, y) >>> 8) / 255
+            appendRockSlab(positions, indices, surface, x, y, z, w, d, height * mix(1, 0.90, ice), yaw, seed + salt, relief, damp, ice)
+        }
         slabFootprints.push({x, z, cos: Math.cos(yaw), sin: Math.sin(yaw), w: w + 0.12, d: d + 0.12})
     }
     const wallNormalAngle = (x: number, z: number) => Math.atan2(
@@ -510,7 +523,7 @@ function buildCavernWindow({tiles, seed}: CavernLayout, prepared: PreparedCavern
     const faceMask = (a: boolean, b: boolean, c: boolean, d: boolean, odd: boolean) =>
         Number(a && b && (odd ? c : d)) | (Number(c && d && (odd ? b : a)) << 1)
     const addRubble = (x: number, y: number, z: number, radius: number, height: number, salt: number) => {
-        if (bake) rockRecipe.push(x, y, z, radius, height, salt)
+        if (bake) rockRecipe.push(x, y, z, radius, height, salt, biomeAt(x, z, y))
         else appendLooseCavernRock(positions, indices, surface, seed, x, y, z, radius, height, salt)
     }
     const addMist = (x: number, y: number, z: number, radius: number, levels: number) => {
@@ -706,7 +719,8 @@ function buildCavernWindow({tiles, seed}: CavernLayout, prepared: PreparedCavern
         if (sample && sample.distance <= 0.08) return sample.y
     }
     const grid: CavernGrid | undefined = heights && walkable ? {startX, startZ, row, columns, subdivisions, heights, walkable} : undefined
-    return {positions, indices, surface, mistPositions, mistUvs, mistIndices, edgeNormals, grid, rockRecipe, mistRecipe,
+    const biomeWeights = biomes ? cavernBiomeVertices(positions, biomeAt) : new Uint8Array(0)
+    return {positions, indices, surface, biomeWeights, mistPositions, mistUvs, mistIndices, edgeNormals, grid, rockRecipe, mistRecipe,
         heightAt: (x: number, z: number) => field(x, z)?.y, walkHeightAt}
 }
 

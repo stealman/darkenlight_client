@@ -1,4 +1,4 @@
-import {CAVERN_DEPTHS, CAVERN_VOID} from '@game/world/cavernTerrain'
+import {cavernTerrainForType, isCavernDepths, isCavernGap, isCavernWall} from '@game/world/cavernTerrain'
 import type {MapBlock} from '@/data/worldDataManager'
 import type {CavernBounds} from './rockyCavernSurface'
 
@@ -6,12 +6,14 @@ type EditTile = Pick<MapBlock, 'type' | 'height'>
 type EditHeight = (x: number, z: number) => number | undefined
 
 const neighbors = [[-1, 0], [1, 0], [0, -1], [0, 1]]
-const wallColor = [0.19, 0.22, 0.26, 1]
-const depthsColor = [0.22, 0.14, 0.39, 1]
-const floorColor = [0.55, 0.49, 0.41, 1]
+const colorsByBiome = [
+    {wall: [0.20, 0.22, 0.25], depths: [0.22, 0.14, 0.39], floor: [0.55, 0.49, 0.41]},
+    {wall: [0.15, 0.16, 0.18], depths: [0.26, 0.15, 0.42], floor: [0.36, 0.34, 0.32]},
+    {wall: [0.26, 0.28, 0.31], depths: [0.29, 0.23, 0.48], floor: [0.33, 0.66, 0.79]},
+]
 
 function isFloor(tile: EditTile) {
-    return tile.type !== CAVERN_VOID && tile.type !== CAVERN_DEPTHS
+    return !isCavernGap(tile.type)
 }
 
 export function createCavernEditHeightField(map: EditTile[][]): EditHeight {
@@ -61,8 +63,8 @@ export function createCavernEditHeightField(map: EditTile[][]): EditHeight {
     return (x, z) => {
         const tile = map[x]?.[z]
         if (!tile) return undefined
-        if (tile.type === CAVERN_DEPTHS) return tile.height - 1.2
-        if (tile.type !== CAVERN_VOID) return tile.height
+        if (isCavernDepths(tile.type)) return tile.height - 1.2
+        if (!isCavernWall(tile.type)) return tile.height
         // Clamping removes the same distance to every floor outside the floor bounds.
         const nearestX = Math.min(maxX, Math.max(minX, x)), nearestZ = Math.min(maxZ, Math.max(minZ, z))
         const index = (nearestX - minX) * sizeZ + nearestZ - minZ
@@ -95,8 +97,9 @@ export function buildCavernEditBlockChunk(map: EditTile[][], bounds: CavernBound
     for (let x = minX; x < maxX; x++) {
         for (let z = minZ; z < maxZ; z++) {
             const tile = map[x][z], top = heightAt(x, z)!
-            const depths = tile.type === CAVERN_DEPTHS
-            const color = depths ? depthsColor : tile.type === CAVERN_VOID ? wallColor : floorColor
+            const terrain = cavernTerrainForType(tile.type)
+            const depths = terrain?.kind === 'depths'
+            const color = colorsByBiome[terrain?.biome ?? 0][terrain?.kind ?? 'floor']
             const bottom = top - (depths ? 0.12 : 1)
             addBlock(x, z, bottom, top, 0.96, color, 1)
 

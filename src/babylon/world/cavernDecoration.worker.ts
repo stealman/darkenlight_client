@@ -9,6 +9,6 @@ const worker = self as unknown as {
 worker.onmessage = ({data: {recipe, x, z}}) => {
     const result = buildCavernDecorations(recipe, x, z)
     const {rocks, mist} = result
-    worker.postMessage(result, [rocks.positions.buffer, rocks.indices.buffer, rocks.normals.buffer, rocks.surface.buffer, rocks.ranges.buffer,
+    worker.postMessage(result, [rocks.positions.buffer, rocks.indices.buffer, rocks.normals.buffer, rocks.surface.buffer, rocks.ranges.buffer, rocks.biomeWeights.buffer,
         mist.positions.buffer, mist.indices.buffer, mist.uvs.buffer, mist.ranges.buffer])
 }

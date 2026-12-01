@@ -18,7 +18,7 @@ export class MonsterTemplate {
 
     id: number
     meshName: string
-    textureName: string
+    textureName: string | null
     normalTextureName: string | null
     emissiveTextureName: string | null
     environmentIntensity: number
@@ -42,10 +42,10 @@ export class MonsterTemplate {
     private animationClips = new Map<string, MeshAnimation>()
     monster: Monster | null = null
 
-    constructor(id: number, meshName: string, textureName: string, normalTextureName: string | null, scale: Vector3 | number, emissiveTextureName: string | null, environmentIntensity: number = 1, selectedEmissiveStrength: number = MonsterTemplate.DEFAULT_SELECTED_EMISSIVE_STRENGTH, persistentEffectType: MonsterPersistentEffectType | null = null) {
+    constructor(id: number, meshName: string, textureName: string | null, normalTextureName: string | null, scale: Vector3 | number, emissiveTextureName: string | null, environmentIntensity: number = 1, selectedEmissiveStrength: number = MonsterTemplate.DEFAULT_SELECTED_EMISSIVE_STRENGTH, persistentEffectType: MonsterPersistentEffectType | null = null) {
         this.id = id
         this.meshName = MonsterTemplate.withExtension(meshName, MonsterTemplate.MODEL_EXTENSION)
-        this.textureName = MonsterTemplate.withExtension(textureName, MonsterTemplate.TEXTURE_EXTENSION)
+        this.textureName = textureName ? MonsterTemplate.withExtension(textureName, MonsterTemplate.TEXTURE_EXTENSION) : null
         this.normalTextureName = normalTextureName ? MonsterTemplate.withExtension(normalTextureName, MonsterTemplate.TEXTURE_EXTENSION) : null
         this.emissiveTextureName = emissiveTextureName ? MonsterTemplate.withExtension(emissiveTextureName, MonsterTemplate.TEXTURE_EXTENSION) : null
         this.environmentIntensity = environmentIntensity
@@ -177,7 +177,7 @@ export class MonsterTemplate {
     }
 
     getMaterialName (): string {
-        return "mob_template_" + this.textureName
+        return "mob_template_" + (this.textureName ?? this.meshName)
     }
 }
 
@@ -187,6 +187,7 @@ export const MonsterTemplates = {
     HIND: new MonsterTemplate(1102, 'hind', 'hind', null, 0.5, null),
     SHEEP: new MonsterTemplate(1201, 'sheep', 'sheep', null, 0.6, null),
     SKELETON: new MonsterTemplate(1, 'skeleton', 'skeleton', null, 0.4, null),
+    SKELETON_UNARMED: new MonsterTemplate(4, 'skeleton-new', 'skeleton-new', 'skeleton-new-normal', new Vector3(0.55, 0.45, 0.55), null),
     WITHER: new MonsterTemplate(21, 'skeleton', 'wither', null, 0.4, null),
     ZOMBIE_ROTTEN: new MonsterTemplate(11, 'zombie', 'zombie_rotten', 'zombie_normal', 0.42, null, 1.4),
     ZOMBIE: new MonsterTemplate(12, 'zombie', 'zombie', 'zombie_normal', 0.43, null, 1.4),
@@ -197,5 +198,15 @@ export const MonsterTemplates = {
     WIGHT: new MonsterTemplate(31, 'wraith', 'wight', null, 0.6, 'wight_em'),
     // WRAITH: new MonsterTemplate(32, 'wraith', 'wraith', null, 0.6, 'wraith_em', 1, MonsterTemplate.DEFAULT_SELECTED_EMISSIVE_STRENGTH, MonsterPersistentEffectTypes.SPECTRAL_AURA),
     WRAITH: new MonsterTemplate(32, 'wraith', 'wraith', null, 0.6, 'wraith_em'),
-    WRAITH_LORD: new MonsterTemplate(33, 'wraith', 'wraith_lord', null, 0.6, 'wraith_lord_em', 1, MonsterTemplate.DEFAULT_SELECTED_EMISSIVE_STRENGTH, MonsterPersistentEffectTypes.WRAITH_LORD_DOWNWARD_SMOKE),
+    WRAITH_LORD: new MonsterTemplate(
+        33,
+        'wraith',
+        'wraith_lord',
+        null,
+        0.6,
+        'wraith_lord_em',
+        1,
+        MonsterTemplate.DEFAULT_SELECTED_EMISSIVE_STRENGTH,
+        MonsterPersistentEffectTypes.WRAITH_LORD_DOWNWARD_SMOKE,
+    ),
 }

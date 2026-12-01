@@ -15,9 +15,11 @@
 
     <!-- Terrain selection -->
     <div v-if="indoorTerrain" class="cavern-terrain-picker">
-        <button v-for="terrain in cavernTerrains" :key="terrain.id" type="button" class="cavern-terrain-button"
-            :aria-pressed="terrainEditMode === 'terrain' && selectedTerrain === terrain.id"
-            @click="selectTerrain(terrain.id)">{{ terrain.name }}</button>
+        <div v-for="row in cavernRows" :key="row[0].id" class="cavern-terrain-row" role="group" :aria-label="row[0].name">
+            <button v-for="terrain in row" :key="terrain.id" type="button" class="cavern-terrain-button"
+                :aria-pressed="terrainEditMode === 'terrain' && selectedTerrain === terrain.id"
+                @click="selectTerrain(terrain.id)">{{ terrain.name }}</button>
+        </div>
     </div>
     <div v-else style="margin-top: 2vh" class="terrain-picker">
         <div
@@ -100,7 +102,7 @@
 import { BEIGE_STONE_PATH_TERRAIN_SELECTION, GMManager, STONE_PATH_TERRAIN_SELECTION, VOID_TERRAIN_SELECTION } from '@/gm/GM'
 import { muddyDirtPatterns, terrainCoverPatterns, TERRAIN_ATLAS_TILES } from '@/babylon/world/terrainAtlasPlacement'
 import { terrainTextureUrls } from '@/babylon/world/terrainTextureUrls'
-import { CAVERN_DEPTHS, CAVERN_FLOOR } from '@game/world/cavernTerrain'
+import { CAVERN_VOID, cavernTerrainRows } from '@game/world/cavernTerrain'
 
 // Terrrain edit constants
 const affectedSize = GMManager.affectedSize
@@ -109,11 +111,11 @@ const selectedTerrain = GMManager.selectedTerrain
 const terrainEditMode = GMManager.terrainEditMode
 const selectedMinable = GMManager.selectedMinable
 const indoorTerrain = GMManager.indoorTerrain
-const cavernTerrains = [
-    {id: CAVERN_FLOOR, name: 'Rocky cavern'},
-    {id: VOID_TERRAIN_SELECTION, name: 'WALLS'},
-    {id: CAVERN_DEPTHS, name: 'DEPTHS'},
-]
+const cavernRows = cavernTerrainRows.map(row => [
+    {id: row.floor.id, name: row.name},
+    {id: row.wall.id === CAVERN_VOID ? VOID_TERRAIN_SELECTION : row.wall.id, name: 'WALLS'},
+    {id: row.depths.id, name: 'DEPTHS'},
+])
 const minableOptions = Array.from({ length: 5 }, (_, index) => ({
     value: `M${index + 1}`,
     label: `Ore ${index + 1}`
@@ -161,16 +163,22 @@ const saveMapData = () => {
 
 <style scoped>
 .cavern-terrain-picker {
-    display: flex;
-    flex-wrap: wrap;
+    display: grid;
     gap: 6px;
     margin-top: 2vh;
 }
 
+.cavern-terrain-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) repeat(2, minmax(0, 0.64fr));
+    gap: 6px;
+}
+
 .cavern-terrain-button {
     min-height: 2rem;
-    padding: 0.2rem 0.45rem;
-    font-size: 0.85rem;
+    padding: 0.2rem 0.25rem;
+    font-size: 0.78rem;
+    white-space: nowrap;
 }
 
 .cavern-terrain-button[aria-pressed="true"] {

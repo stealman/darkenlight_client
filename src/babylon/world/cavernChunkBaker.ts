@@ -45,10 +45,10 @@ function shadowGeometry(grid: CavernGrid, x: number, z: number): CavernChunk['sh
 export function prepareCavernChunks(layout: CavernLayout) {
     const build = prepareRockyCavern(layout)
     return (detail: CavernDetail, {x, z}: CavernChunkPosition): CavernChunk => {
-        const {positions, indices, surface, edgeNormals, rockRecipe, mistRecipe, grid} = build(detail,
+        const {positions, indices, surface, biomeWeights, edgeNormals, rockRecipe, mistRecipe, grid} = build(detail,
             {minX: x, minZ: z, maxX: x + CAVERN_CHUNK_SIZE, maxZ: z + CAVERN_CHUNK_SIZE}, true)
         const normals = buildCavernNormals(positions, indices, edgeNormals)
-        const rock = {...prepareCavernFaces(positions, indices, x, z, 4), normals, surface: new Float32Array(surface)}
+        const rock = {...prepareCavernFaces(positions, indices, x, z, 4), normals, surface: new Float32Array(surface), biomeWeights}
         const decorations = {seed: layout.seed, rocks: new Float32Array(rockRecipe), mist: new Float32Array(mistRecipe)}
         const shadow = shadowGeometry(grid!, x + CAVERN_CHUNK_SIZE / 2, z + CAVERN_CHUNK_SIZE / 2)
         return {x, z, grid: grid!, rock, decorations, shadow}

@@ -4,7 +4,7 @@ const {test} = require('node:test')
 const ts = require('typescript')
 
 function load(file, dependencies = {}, worker = {}) {
-    const source = readFileSync(`src/babylon/world/${file}.ts`, 'utf8')
+    const source = readFileSync(file.startsWith('../') ? file + '.ts' : `src/babylon/world/${file}.ts`, 'utf8')
     const {outputText} = ts.transpileModule(source, {
         compilerOptions: {module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020},
     })
@@ -14,12 +14,19 @@ function load(file, dependencies = {}, worker = {}) {
     return exports
 }
 
+const terrainDefinitions = load('../../server/darkenlight_server/src/world/cavernTerrain')
+
+function loadCavernSurface(chunks, decoration) {
+    return load('rockyCavernSurface', {'./cavernChunks': chunks, './cavernDecoration': decoration,
+        './cavernBiomes': load('cavernBiomes', {'./cavernDecoration': decoration})})
+}
+
 function edge(chunk, atX) {
     const vertices = new Map()
-    const {positions, normals, surface} = chunk.rock
+    const {positions, normals, surface, biomeWeights} = chunk.rock
     for (let i = 0; i < positions.length; i += 3) {
         if (positions[i] !== atX || surface[i / 3 * 4 + 2] !== 0) continue
-        vertices.set(positions[i + 2], [positions[i + 1], ...normals.slice(i, i + 3)])
+        vertices.set(positions[i + 2], [positions[i + 1], ...normals.slice(i, i + 3), ...biomeWeights.slice(i / 3 * 2, i / 3 * 2 + 2)])
     }
     return vertices
 }
@@ -34,7 +41,7 @@ function assertWithin(actual, expected, tolerance) {
 
 test('GM cavern walls follow the nearby floor and taller block sides close gaps across chunks', () => {
     const {createCavernEditHeightField, buildCavernEditBlockChunk} = load('cavernEditBlocks', {
-        '@game/world/cavernTerrain': {CAVERN_VOID: 0, CAVERN_DEPTHS: 52},
+        '@game/world/cavernTerrain': terrainDefinitions,
     })
     const wall = {type: 0, height: 0}, depths = {type: 52, height: 0}
     const low = {type: 51, height: 2}, high = {type: 51, height: 5}
@@ -63,7 +70,7 @@ test('GM cavern walls follow the nearby floor and taller block sides close gaps 
 test('baked cavern chunks share terrain heights, collision and lighting normals across their border', () => {
     const chunks = load('cavernChunks')
     const decoration = load('cavernDecoration', {'./cavernChunks': load('cavernChunks')})
-    const surface = load('rockyCavernSurface', {'./cavernChunks': chunks, './cavernDecoration': decoration})
+    const surface = loadCavernSurface(chunks, decoration)
     const messages = [], tasks = []
     const worker = {self: {postMessage: message => messages.push(message)}, setTimeout: callback => tasks.push(callback)}
     const baker = load('cavernChunkBaker', {'./rockyCavernSurface': surface, './cavernChunks': chunks, './cavernDecoration': decoration})
@@ -72,7 +79,8 @@ test('baked cavern chunks share terrain heights, collision and lighting normals 
         if (x >= 31 && x <= 33 && z >= 8) return 'DEPTHS'
         return x < 32 ? 2 : 3
     }))
-    worker.self.onmessage({data: {type: 'bake', layout: {tiles, seed: 183}, x: 30, z: 4, detail: 'HIGH'}})
+    const biomes = tiles.map((column, x) => column.map((_, z) => x + Math.sin(z * 0.41) > 31.5 ? 2 : 1))
+    worker.self.onmessage({data: {type: 'bake', layout: {tiles, biomes, seed: 183}, x: 30, z: 4, detail: 'HIGH'}})
     while (tasks.length) tasks.shift()()
     assert.equal(messages.at(-1).type, 'complete')
     const baked = messages.filter(message => message.type === 'chunk').map(message => message.chunk)
@@ -82,6 +90,7 @@ test('baked cavern chunks share terrain heights, collision and lighting normals 
 
     const leftEdge = edge(left, 31.5), rightEdge = edge(right, 31.5)
     assert.ok(leftEdge.size > 20)
+    assert.ok([...leftEdge.values()].some(vertex => vertex[4] > 12 && vertex[5] > 12), 'blend weights cross the seam')
     assert.equal(leftEdge.size, rightEdge.size)
     for (const [z, vertex] of leftEdge) assert.deepEqual(rightEdge.get(z), vertex)
     for (const z of [1, 2, 3, 4, 5]) {
@@ -95,7 +104,7 @@ test('baked cavern chunks share terrain heights, collision and lighting normals 
 test('cavern walls occlude low views from outside without adding walls along chunk seams', () => {
     const chunks = load('cavernChunks')
     const decoration = load('cavernDecoration', {'./cavernChunks': load('cavernChunks')})
-    const surface = load('rockyCavernSurface', {'./cavernChunks': chunks, './cavernDecoration': decoration})
+    const surface = loadCavernSurface(chunks, decoration)
     const baker = load('cavernChunkBaker', {'./rockyCavernSurface': surface, './cavernChunks': chunks, './cavernDecoration': decoration})
     const tiles = Array.from({length: 64}, () => Array(14).fill(0))
     const layout = {tiles, seed: 183}
@@ -137,7 +146,7 @@ test('cavern walls occlude low views from outside without adding walls along chu
 test('cavern walls on the camera side are lower in narrow passages and detached pillars stay tall', () => {
     const chunks = load('cavernChunks')
     const decoration = load('cavernDecoration', {'./cavernChunks': load('cavernChunks')})
-    const {buildRockyCavern} = load('rockyCavernSurface', {'./cavernChunks': chunks, './cavernDecoration': decoration})
+    const {buildRockyCavern} = loadCavernSurface(chunks, decoration)
     const build = corridorEnd => {
         const tiles = Array.from({length: 42}, (_, x) => Array.from({length: 28}, (_, z) => {
             if (x >= 8 && x <= 26) {
@@ -237,7 +246,8 @@ test('cavern reveal blends foreground faces back to front and keeps the backgrou
         vertices.applyToMesh(mesh)
         const rock = chunks.prepareCavernFaces(positions, indices, 0, 0, 4)
         mesh.setIndices(rock.indices, null, true)
-        const chunk = new CavernRevealChunk(mesh, rock, new CavernDrawBatch(mesh, rock.ranges))
+        let ready = false
+        const chunk = new CavernRevealChunk(mesh, rock, new CavernDrawBatch(mesh, rock.ranges), {isReadyForSubMesh: () => ready})
         const toward = new Ray(new Vector3(0.25, 0.25, -2), new Vector3(0, 0, 1), 3)
         const away = new Ray(new Vector3(0.25, 0.25, 2), new Vector3(0, 0, -1), 3)
         assert.ok(chunk.occludes(toward))
@@ -248,9 +258,10 @@ test('cavern reveal blends foreground faces back to front and keeps the backgrou
         const frustum = {intersects: ({min}) => min.x < 3}
         const plane = new Vector4(0, -1, 0.5, -0.1)
         const viewDepth = new Vector3(0, 0, 1)
-        assert.equal(chunk.apply({frustum, plane, viewDepth, material: {isReadyForSubMesh: () => false}}), false)
+        assert.equal(chunk.apply({frustum, plane, viewDepth}), false)
         assert.equal(mesh.subMeshes.length, 1, 'keep the original draw while the shader compiles')
-        const reveal = {frustum, plane, viewDepth, material: {isReadyForSubMesh: () => true}}
+        ready = true
+        const reveal = {frustum, plane, viewDepth}
         assert.equal(chunk.apply(reveal), true)
         assert.deepEqual(mesh.subMeshes.map(part => [part.materialIndex, part.indexStart, part.indexCount]), [[0, 0, 9], [1, 9, 6]])
         assert.deepEqual([...mesh.getIndices()], [3, 4, 5, 6, 7, 8, 12, 13, 14, 9, 10, 11, 0, 1, 2])
@@ -266,11 +277,12 @@ test('cavern reveal blends foreground faces back to front and keeps the backgrou
 test('packed regions preserve seams and walkability at each detail', () => {
     const chunks = load('cavernChunks')
     const decoration = load('cavernDecoration', {'./cavernChunks': load('cavernChunks')})
-    const surface = load('rockyCavernSurface', {'./cavernChunks': chunks, './cavernDecoration': decoration})
+    const surface = loadCavernSurface(chunks, decoration)
     const baker = load('cavernChunkBaker', {'./rockyCavernSurface': surface, './cavernChunks': chunks, './cavernDecoration': decoration})
     const regions = load('cavernRegionData', {'./cavernChunks': chunks, './cavernDecoration': decoration})
     const {x, z, layout} = chunks.getCavernLayout(80, 55, 2, (x, z) =>
-        x < 35 || z < 36 ? 'VOID' : z > 49 ? 'DEPTHS' : x < 63 ? 1 : 2)
+        x < 35 || z < 36 ? 'VOID' : z > 49 ? 'DEPTHS' : x < 63 ? 1 : 2,
+        (x, z) => x > 62 && z > 37 ? 2 : 0)
     const index = regions.createCavernIndex(x, z)
     const key = regions.cavernRegionKey(0, 0)
     const bake = baker.prepareCavernChunks(layout)
@@ -290,6 +302,7 @@ test('packed regions preserve seams and walkability at each detail', () => {
         assert.deepEqual(restored.grid.walkable, source.grid.walkable)
         assert.deepEqual(restored.decorations, source.decorations)
         assert.deepEqual(restored.rock.ranges, source.rock.ranges)
+        assert.deepEqual(restored.rock.biomeWeights, source.rock.biomeWeights)
         const left = restored
         const rightKey = regions.cavernRegionKey(32, 0)
         const right = regions.decodeCavernRegion(regions.encodeCavernRegion(bake(detail, {x: 32, z: 0})), rightKey)
@@ -310,6 +323,7 @@ test('packed regions preserve seams and walkability at each detail', () => {
         indices: new Uint32Array([0, 65536, 1, 1, 65536, 0]),
         ranges: new Float32Array([0, 6, 0, 0, 0, 0, 0, 0]),
         normals: new Float32Array(65537 * 3),
+        biomeWeights: new Uint8Array(0),
         surface: new Float32Array(65537 * 4),
     }
     assert.deepEqual(regions.decodeCavernRegion(regions.encodeCavernRegion(large), key).rock.indices, large.rock.indices)
@@ -320,7 +334,7 @@ test('decoration worker expands rock and mist recipes into deterministic meshes'
     const outputs = []
     const worker = {self: {postMessage: (result, transfer) => outputs.push({result, transfer})}}
     load('cavernDecoration.worker', {'./cavernDecoration': decoration}, worker)
-    const recipe = {seed: 2, rocks: new Float32Array([4.07, 2, 8, 0.3, 0.2, 77]), mist: new Float32Array([5, 2, 9, 0.8, 2])}
+    const recipe = {seed: 2, rocks: new Float32Array([4.07, 2, 8, 0.3, 0.2, 77, 255 * 256]), mist: new Float32Array([5, 2, 9, 0.8, 2])}
     worker.self.onmessage({data: {recipe, x: 0, z: 0}})
     worker.self.onmessage({data: {recipe, x: 0, z: 0}})
     assert.deepEqual(outputs[0], outputs[1])
@@ -328,5 +342,5 @@ test('decoration worker expands rock and mist recipes into deterministic meshes'
     assert.ok(result.rocks.indices.length > 0)
     assert.equal(result.mist.indices.length, 12)
     assert.equal(result.mist.uvs.length, 16)
-    assert.equal(transfer.length, 9)
+    assert.equal(transfer.length, 10)
 })

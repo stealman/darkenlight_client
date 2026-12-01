@@ -65,7 +65,8 @@ export const MonsterLoader = {
         const path = '/models/monsters/' + mobType.meshName
         const assetContainer = await this.getModelContainer(modelAssetUrl(path, Renderer.scene))
 
-        const material = Materials.getPBRMaterial(Renderer.scene, mobType.getMaterialName(), "/models/monsters/" + mobType.textureName, true, false, {
+        const albedoPath = mobType.textureName ? "/models/monsters/" + mobType.textureName : null
+        const material = Materials.getPBRMaterial(Renderer.scene, mobType.getMaterialName(), albedoPath, true, false, {
             metallic: 0,
             roughness: 1,
             directIntensity: 1,
@@ -109,12 +110,9 @@ export const MonsterLoader = {
                 selectedMaterial.useLightmapAsShadowmap = false
             }
         } else {
-            // Reuse the albedo as weak self-illumination so selection reveals
-            // the monster's real colours instead of adding a tint.
+            // Use the surface colour for the selection lift.
             selectedMaterial.emissiveTexture = material.albedoTexture
-            selectedMaterial.emissiveColor = new Color3(
-                mobType.selectedEmissiveStrength,
-                mobType.selectedEmissiveStrength,
+            selectedMaterial.emissiveColor = (material.albedoTexture ? Color3.White() : material.albedoColor).scale(
                 mobType.selectedEmissiveStrength,
             )
         }

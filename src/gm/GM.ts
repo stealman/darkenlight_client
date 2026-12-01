@@ -7,7 +7,7 @@ import { GMSceneManager } from '@/babylon/gm/GmSceneManager'
 import { WorldDataManager } from '@/data/worldDataManager'
 import { WorldRenderer } from '@/babylon/world/worldRenderer'
 import { WATER_BLOCK_TYPE } from '@/babylon/world/terrainRoofShape'
-import { CAVERN_FLOOR, isCavernGap } from '@game/world/cavernTerrain'
+import { isCavernGap } from '@game/world/cavernTerrain'
 import { TerrainEnum1 } from '@/babylon/materials'
 import { defaultTreeFoliage, isTreeSize, treeFoliageOptions, type TreeFoliage } from '@game/world/treeAppearance'
 import { DEFAULT_CEMETERY_FENCE_CORNER, isCemeteryFenceCorner } from '@game/world/statics/cemeteryFence'
@@ -390,7 +390,7 @@ export const GMManager = {
                         } else {
                             type = this.selectedTerrain.value === VOID_TERRAIN_SELECTION ? 0 : this.selectedTerrain.value
                             if (this.indoorTerrain.value) {
-                                if (type === CAVERN_FLOOR && isCavernGap(block.type) && block.height === 0) {
+                                if (!isCavernGap(type) && isCavernGap(block.type) && block.height === 0) {
                                     const x = markerPos.x + offsetX, z = markerPos.z + offsetZ
                                     const map = WorldDataManager.getBlockMap()
                                     const neighbors = [map[x - 1]?.[z], map[x + 1]?.[z], map[x]?.[z - 1], map[x]?.[z + 1]]

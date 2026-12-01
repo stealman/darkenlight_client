@@ -1,6 +1,6 @@
 import {prepareCavernFaces, type CavernDecorationRecipe} from './cavernChunks'
 
-export const CAVERN_ROCK_RECIPE_SIZE = 6
+export const CAVERN_ROCK_RECIPE_SIZE = 7
 export const CAVERN_MIST_RECIPE_SIZE = 5
 
 const mix = (a: number, b: number, t: number) => a + (b - a) * t
@@ -89,17 +89,21 @@ export function buildCavernNormals(positions: number[], indices: number[], edgeN
 
 export function buildCavernDecorations(recipe: CavernDecorationRecipe, x: number, z: number) {
     const positions: number[] = [], indices: number[] = [], surface: number[] = []
+    const weights: number[] = []
     const mistPositions: number[] = [], mistIndices: number[] = [], mistUvs: number[] = []
     const {seed, rocks, mist} = recipe
     for (let i = 0; i < rocks.length; i += CAVERN_ROCK_RECIPE_SIZE) {
+        const first = positions.length / 3
         appendLooseCavernRock(positions, indices, surface, seed, rocks[i], rocks[i + 1], rocks[i + 2], rocks[i + 3], rocks[i + 4], rocks[i + 5])
+        const biome = rocks[i + 6]
+        for (let vertex = first; vertex < positions.length / 3; vertex++) weights.push(biome & 255, biome >>> 8)
     }
     for (let i = 0; i < mist.length; i += CAVERN_MIST_RECIPE_SIZE) {
         appendCavernMist(mistPositions, mistIndices, mistUvs, mist[i], mist[i + 1], mist[i + 2], mist[i + 3], mist[i + 4])
     }
     return {
         rocks: {...prepareCavernFaces(positions, indices, x, z),
-            normals: buildCavernNormals(positions, indices), surface: new Float32Array(surface)},
+            normals: buildCavernNormals(positions, indices), surface: new Float32Array(surface), biomeWeights: new Uint8Array(weights)},
         mist: {...prepareCavernFaces(mistPositions, mistIndices, x, z), uvs: new Float32Array(mistUvs)},
     }
 }

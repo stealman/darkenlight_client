@@ -6,6 +6,7 @@ import type { CharacterModel } from '@/babylon/character/characterModel'
 import { MaterialEnum1 } from '@/babylon/materials'
 import { Lights } from '@/babylon/scene/lights'
 import { RockyCavern } from '@/babylon/world/rockyCavern'
+import { cavernBiomes, type CavernBiome } from '@/babylon/world/cavernBiomes'
 import type { CavernDetail, CavernLayout, CavernTile } from '@/babylon/world/rockyCavernSurface'
 import { StaticFireBatches } from '@/babylon/world/statics/staticFireBatches'
 import { StaticFireParticleManager } from '@/babylon/world/statics/staticFireParticleManager'
@@ -46,7 +47,7 @@ function demoTiles() {
     }).join('')).join('\n')
 }
 
-function readLayout(text: string, seed: number): CavernLayout {
+function readLayout(text: string, seed: number, palette: string): CavernLayout {
     const rows = text.trim().split(/\r?\n/).map(row => row.trim())
     if (!rows[0] || rows.length > 64 || rows[0].length > 64
         || rows.some(row => row.length !== rows[0].length || /[^.#~0-9]/.test(row))) {
@@ -57,7 +58,14 @@ function readLayout(text: string, seed: number): CavernLayout {
         return tile === '#' ? 'VOID' : tile === '~' ? 'DEPTHS' : tile === '.' ? 0 : Number(tile)
     }))
     if (!tiles.some(column => column.some(tile => typeof tile === 'number'))) throw new Error('Mapa potřebuje podlahu.')
-    return {tiles, seed}
+    const [left, right = left] = palette.split(':').map(Number) as CavernBiome[]
+    const xCenter = (tiles.length - 1) / 2, zCenter = (rows.length - 1) / 2
+    const biomes = tiles.map((column, x) => column.map((_, z) => {
+        const across = (x - xCenter - (z - zCenter)) * DIAGONAL
+        const far = (x - xCenter + z - zCenter) * DIAGONAL
+        return across > -3.1 + Math.sin(far * 0.39) * 2.45 + far * 0.16 ? right : left
+    }))
+    return {tiles, seed, biomes}
 }
 
 function getFloor(tiles: CavernLayout['tiles']) {
@@ -88,7 +96,12 @@ export function createIndoorPreview(
     controls.hidden = true
     controls.innerHTML = `
         <label class="admin-utils__field">Biom
-            <select><option value="rocky-cavern">Skalnatá jeskyně · rocky-cavern</option></select>
+            <select id="indoorBiome">
+                ${cavernBiomes.map(({name}, id) => `<option value="${id}">${name}</option>`).join('')}
+                <option value="0:1">Rocky → Dark</option>
+                <option value="0:2">Rocky → Ice</option>
+                <option value="1:2">Dark → Ice</option>
+            </select>
         </label>
         <label class="admin-utils__field">Detail
             <select id="indoorDetail"><option>HIGH</option><option>MEDIUM</option><option>LOW</option></select>
@@ -108,13 +121,14 @@ export function createIndoorPreview(
         <button id="indoorFrame">Vycentrovat pohled</button>
         <p><output id="indoorStatus" aria-live="polite"></output></p>`
     const detail = controls.querySelector<HTMLSelectElement>('#indoorDetail')!
+    const biome = controls.querySelector<HTMLSelectElement>('#indoorBiome')!
     const seed = controls.querySelector<HTMLInputElement>('#indoorSeed')!
     const tiles = controls.querySelector<HTMLTextAreaElement>('#indoorTiles')!
     const status = controls.querySelector<HTMLOutputElement>('#indoorStatus')!
     const demo = demoTiles()
     tiles.value = demo
     let appliedTiles = tiles.value
-    let layout = readLayout(appliedTiles, seed.valueAsNumber)
+    let layout = readLayout(appliedTiles, seed.valueAsNumber, biome.value)
     let floor = getFloor(layout.tiles)
     const stage = new TransformNode('indoorPreview', scene)
     stage.setEnabled(false)
@@ -331,7 +345,7 @@ export function createIndoorPreview(
         }
         try {
             const text = replaceMap ? tiles.value : appliedTiles
-            layout = readLayout(text, value)
+            layout = readLayout(text, value, biome.value)
             appliedTiles = text
             if (replaceMap) floor = getFloor(layout.tiles)
             render(replaceMap)
@@ -343,7 +357,7 @@ export function createIndoorPreview(
     controls.querySelector<HTMLButtonElement>('#indoorApply')!.onclick = () => update(true)
     controls.querySelector<HTMLButtonElement>('#indoorRestore')!.onclick = () => { tiles.value = demo; update(true) }
     controls.querySelector<HTMLButtonElement>('#indoorFrame')!.onclick = resetCamera
-    detail.onchange = seed.onchange = () => update()
+    biome.onchange = detail.onchange = seed.onchange = () => update()
     return {
         controls, refreshCharacter,
         setActive(active: boolean) {

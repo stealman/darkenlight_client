@@ -3,11 +3,11 @@ import {CAVERN_MIST_RECIPE_SIZE, CAVERN_ROCK_RECIPE_SIZE} from './cavernDecorati
 import type {CavernDetail} from './rockyCavernSurface'
 
 export const CAVERN_DETAILS = ['LOW', 'MEDIUM', 'HIGH'] as const satisfies readonly CavernDetail[]
-const VERSION = 5
-const MAGIC = 0x35434c44 // DLC5
+const VERSION = 6
+const MAGIC = 0x36434c44 // DLC6
 // Little-endian headers followed by the mesh and collision arrays on 4-byte boundaries.
 const REGION_HEADER = 4
-const CHUNK_HEADER = 64
+const CHUNK_HEADER = 68
 const POSITION_SCALE = 100
 const NORMAL_SCALE = 127
 const SURFACE_SCALE = 100
@@ -125,14 +125,14 @@ export function encodeCavernRegion({x, z, grid, rock, decorations, shadow}: Cave
         packPositions(rock.positions, x, z), packIndices(rock.indices),
         packBytes(rock.normals, new Int8Array(rock.normals.length), NORMAL_SCALE),
         packBytes(rock.surface, new Uint8Array(rock.surface.length), SURFACE_SCALE),
-        rock.ranges, decorations.rocks, decorations.mist,
+        rock.ranges, rock.biomeWeights, decorations.rocks, decorations.mist,
         packPositions(shadow.positions), packIndices(shadow.indices)]
     const size = arrays.reduce((sum, array) => sum + align(array.byteLength), REGION_HEADER + CHUNK_HEADER)
     const buffer = new ArrayBuffer(size), header = new DataView(buffer), output = new Uint8Array(buffer)
     header.setUint32(0, MAGIC, true)
     const fields = [x, z, grid.startX, grid.startZ, grid.row, grid.columns, grid.subdivisions, shadow.y,
         rock.positions.length, rock.indices.length, decorations.rocks.length, decorations.mist.length,
-        shadow.positions.length, shadow.indices.length, rock.ranges.length]
+        shadow.positions.length, shadow.indices.length, rock.ranges.length, rock.biomeWeights.length]
     fields.forEach((value, field) => header.setFloat32(REGION_HEADER + field * 4, value, true))
     header.setUint32(REGION_HEADER + CHUNK_HEADER - 4, decorations.seed, true)
     let offset = REGION_HEADER + CHUNK_HEADER
@@ -154,7 +154,7 @@ export function decodeCavernRegion(buffer: ArrayBuffer, region: string) {
         return result
     }
     const [x, z, startX, startZ, row, columns, subdivisions, shadowY, rockLength, rockIndices,
-        rocksRecipeLength, mistRecipeLength, shadowLength, shadowIndices, rangesLength] = Array.from({length: CHUNK_HEADER / 4 - 1},
+        rocksRecipeLength, mistRecipeLength, shadowLength, shadowIndices, rangesLength, biomeLength] = Array.from({length: CHUNK_HEADER / 4 - 1},
         (_, field) => header.getFloat32(REGION_HEADER + field * 4, true))
     const seed = header.getUint32(REGION_HEADER + CHUNK_HEADER - 4, true)
     const maxGrid = CAVERN_CHUNK_SIZE * subdivisions + 1
@@ -164,6 +164,7 @@ export function decodeCavernRegion(buffer: ArrayBuffer, region: string) {
         || !Number.isFinite(startX) || !Number.isFinite(startZ) || !Number.isFinite(shadowY)
         || rocksRecipeLength % CAVERN_ROCK_RECIPE_SIZE || mistRecipeLength % CAVERN_MIST_RECIPE_SIZE
         || rangesLength % CAVERN_FACE_RANGE_SIZE
+        || (biomeLength !== 0 && biomeLength !== rockLength / 3 * 2)
         || [rockLength, shadowLength, rockIndices, shadowIndices].some(length => length % 3 !== 0)) {
         throw new Error('Invalid cavern chunk metadata')
     }
@@ -174,7 +175,8 @@ export function decodeCavernRegion(buffer: ArrayBuffer, region: string) {
         indices: unpackIndices(read<CavernChunk['rock']['indices']>(rockIndexArray, rockIndices)),
         normals: unpackBytes(read(Int8Array, rockLength), NORMAL_SCALE),
         surface: unpackBytes(read(Uint8Array, rockLength / 3 * 4), SURFACE_SCALE),
-        ranges: read(Float32Array, rangesLength).slice()}
+        ranges: read(Float32Array, rangesLength).slice(),
+        biomeWeights: read(Uint8Array, biomeLength).slice()}
     let start = 0
     for (let i = 0; i < rock.ranges.length; i += CAVERN_FACE_RANGE_SIZE) {
         const [offset, count, minX, minY, minZ, maxX, maxY, maxZ] = rock.ranges.subarray(i, i + CAVERN_FACE_RANGE_SIZE)
