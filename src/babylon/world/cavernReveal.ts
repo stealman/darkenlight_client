@@ -1,11 +1,10 @@
 import {BoundingInfo, Matrix, Ray, SubMesh, Vector3, Vector4} from '@babylonjs/core'
 import type {Camera, Mesh, PBRMaterial, TransformNode} from '@babylonjs/core'
-import {ActiveMeshFreezer} from '@/babylon/scene/activeMeshFreezer'
-import type {CavernRockMesh} from './cavernChunks'
+import {CAVERN_FACE_RANGE_SIZE, type CavernFaceMesh} from './cavernChunks'
+import type {CavernDrawBatch} from './cavernDrawBatch'
 import {projectScreenReveal} from './screenReveal'
 import {TreeRevealFrustum} from './trees/treeRevealBounds'
 
-const PATCH_SIZE = 3
 const QUERY_INTERVAL_MS = 45
 const FADE_IN_SECONDS = 0.22
 const FADE_OUT_SECONDS = 0.34
@@ -14,47 +13,14 @@ const BODY_PROBES = [[0, 0.53], [0, 0.20], [0, 0.85], [-0.20, 0.56], [0.20, 0.56
 type Patch = {min: Vector3; max: Vector3; start: number; count: number}
 type RevealVolume = {frustum: TreeRevealFrustum; plane: Vector4; viewDepth: Vector3; material: PBRMaterial}
 
-// Small, contiguous groups let us change the draw ranges without moving vertex data.
-function groupRockFaces({positions, indices}: CavernRockMesh) {
-    const groups = new Map<number, {min: Vector3; max: Vector3; faces: number[]}>()
-    for (let i = 0; i < indices.length; i += 3) {
-        const a = indices[i] * 3, b = indices[i + 1] * 3, c = indices[i + 2] * 3
-        const ax = positions[a], ay = positions[a + 1], az = positions[a + 2]
-        const bx = positions[b], by = positions[b + 1], bz = positions[b + 2]
-        const cx = positions[c], cy = positions[c + 1], cz = positions[c + 2]
-        const x = Math.floor((ax + bx + cx) / (3 * PATCH_SIZE))
-        const z = Math.floor((az + bz + cz) / (3 * PATCH_SIZE))
-        const key = x * 65536 + z
-        let group = groups.get(key)
-        if (!group) {
-            group = {min: new Vector3(Infinity, Infinity, Infinity), max: new Vector3(-Infinity, -Infinity, -Infinity), faces: []}
-            groups.set(key, group)
-        }
-        const {min, max, faces} = group
-        min.set(Math.min(min.x, ax, bx, cx), Math.min(min.y, ay, by, cy), Math.min(min.z, az, bz, cz))
-        max.set(Math.max(max.x, ax, bx, cx), Math.max(max.y, ay, by, cy), Math.max(max.z, az, bz, cz))
-        faces.push(indices[i], indices[i + 1], indices[i + 2])
-    }
-    const sorted = new Uint16Array(indices.length)
-    const patches: Patch[] = []
-    let start = 0
-    for (const {min, max, faces} of groups.values()) {
-        sorted.set(faces, start)
-        patches.push({min, max, start, count: faces.length})
-        start += faces.length
-    }
-    return {patches, sorted}
-}
-
 const rayBoundsMin = Vector3.Zero(), rayBoundsMax = Vector3.Zero()
 const a = Vector3.Zero(), b = Vector3.Zero(), c = Vector3.Zero()
 const ab = Vector3.Zero(), ac = Vector3.Zero(), faceNormal = Vector3.Zero()
 
 export class CavernRevealChunk {
-    private readonly patches: Patch[]
-    private readonly indices: Uint16Array
+    private readonly patches: Patch[] = []
+    private readonly indices: CavernFaceMesh['indices']
     private readonly positions: Float32Array
-    private readonly opaque: SubMesh
     private readonly blended: SubMesh
     private selection: number[] = []
     private nextSelection: number[] = []
@@ -62,20 +28,21 @@ export class CavernRevealChunk {
     private readonly viewDepth = Vector3.Zero()
     private readonly blendBounds: BoundingInfo
     private sortDepths?: Float32Array
-    private partitioned?: Uint16Array
-    private split = false
+    private partitioned?: CavernFaceMesh['indices']
 
-    constructor(private readonly mesh: Mesh, rock: CavernRockMesh) {
-        const {patches, sorted} = groupRockFaces(rock)
-        this.patches = patches
-        this.positions = rock.positions
-        this.indices = sorted
-        mesh.setIndices(sorted, null, true, true)
+    constructor(private readonly mesh: Mesh, {positions, indices, ranges}: CavernFaceMesh, private readonly batch: CavernDrawBatch) {
+        this.positions = positions
+        this.indices = indices
+        for (let i = 0; i < ranges.length; i += CAVERN_FACE_RANGE_SIZE) {
+            const [start, count, minX, minY, minZ, maxX, maxY, maxZ] = ranges.subarray(i, i + CAVERN_FACE_RANGE_SIZE)
+            this.patches.push({start, count,
+                min: new Vector3(minX - 0.006, minY - 0.006, minZ - 0.006),
+                max: new Vector3(maxX + 0.006, maxY + 0.006, maxZ + 0.006)})
+        }
         const bounds = mesh.getBoundingInfo()
         this.blendBounds = new BoundingInfo(bounds.minimum, bounds.maximum, mesh.getWorldMatrix())
-        this.opaque = mesh.subMeshes[0].setBoundingInfo(bounds)
-        this.blended = new SubMesh(1, 0, mesh.getTotalVertices(), 0, 0, mesh, undefined, false).setBoundingInfo(this.blendBounds)
-        mesh.subMeshes.pop()
+        this.blended = new SubMesh(1, 0, mesh.getTotalVertices(), 0, 0, mesh, undefined, false, false).setBoundingInfo(this.blendBounds)
+        this.blended._id = 16
         mesh.onDisposeObservable.addOnce(() => this.blended.resetDrawCache())
     }
 
@@ -105,7 +72,7 @@ export class CavernRevealChunk {
     }
 
     apply(reveal?: RevealVolume) {
-        const {mesh, opaque, blended, indices, positions, nextSelection} = this
+        const {mesh, batch, blended, indices, positions, nextSelection} = this
         nextSelection.length = 0
         if (reveal) {
             const {frustum, plane: {x: towardX, y: towardZ, z: offset, w: floorY}} = reveal
@@ -128,11 +95,12 @@ export class CavernRevealChunk {
         if (sameOrder && nextSelection.length === this.selection.length && nextSelection.every((face, i) => face === this.selection[i])) return true
         // Keep the opaque rock visible while the blended shader compiles.
         if (count && !reveal!.material.isReadyForSubMesh(mesh, blended)) return false
+        const wasBlended = this.selection.length > 0
         this.nextSelection = this.selection
         this.selection = nextSelection
         const opaqueCount = indices.length - count
         if (count) {
-            const partitioned = this.partitioned ??= new Uint16Array(indices.length)
+            const partitioned = this.partitioned ??= indices.slice()
             let opaqueAt = 0, selected = 0
             for (let i = 0; i < indices.length; i += 3) {
                 if (nextSelection[selected] === i) {
@@ -146,19 +114,14 @@ export class CavernRevealChunk {
             this.writeBlendedFaces(partitioned, opaqueCount, reveal!.viewDepth)
             mesh.updateIndices(partitioned, 0)
         } else mesh.updateIndices(indices, 0)
-        opaque.indexCount = opaqueCount
+        batch.whole.indexCount = opaqueCount
         blended.indexStart = opaqueCount
         blended.indexCount = count
-        if (this.split !== (count > 0)) {
-            this.split = count > 0
-            if (this.split) mesh.subMeshes.push(blended)
-            else mesh.subMeshes.pop()
-            ActiveMeshFreezer.invalidate()
-        }
+        if (wasBlended !== (count > 0)) batch.setReveal(count ? blended : undefined)
         return true
     }
 
-    private writeBlendedFaces(partitioned: Uint16Array, offset: number, viewDepth: Vector3) {
+    private writeBlendedFaces(partitioned: CavernFaceMesh['indices'], offset: number, viewDepth: Vector3) {
         const {blendOrder, indices, positions} = this
         const depths = this.sortDepths ??= new Float32Array(indices.length / 3)
         this.viewDepth.copyFrom(viewDepth)

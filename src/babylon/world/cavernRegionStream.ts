@@ -1,16 +1,16 @@
-import {type CavernChunk, type CavernChunkPosition} from './cavernChunks'
-import {CAVERN_REGION_SIZE, cavernIndexName, cavernRegionKey, decodeCavernIndex, decodeCavernRegion} from './cavernRegionData'
+import {CAVERN_CHUNK_SIZE, type CavernChunk, type CavernChunkPosition} from './cavernChunks'
+import {cavernIndexName, cavernRegionKey, decodeCavernIndex, decodeCavernRegion} from './cavernRegionData'
 import type {CavernDetail} from './rockyCavernSurface'
 
 declare const __CLIENT_BUILD_ID__: string
 
 const MAX_REQUESTS = 3
-const REGION_CACHE_SIZE = 24
+const REGION_CACHE_SIZE = 16
 
 type RegionCallbacks = {
     origin(x: number, z: number): void
-    load(chunks: CavernChunk[]): void
-    evict(chunks: CavernChunk[]): void
+    load(chunk: CavernChunk): void
+    evict(chunk: CavernChunk): void
     fail(error: unknown): void
 }
 
@@ -18,7 +18,7 @@ export class CavernRegionStream {
     private readonly controller = new AbortController()
     private readonly base = new URL('./world/', document.baseURI)
     private index?: ReturnType<typeof decodeCavernIndex>
-    private readonly loaded = new Map<string, CavernChunk[]>()
+    private readonly loaded = new Map<string, CavernChunk>()
     private readonly loading = new Set<string>()
     private desired: string[] = []
 
@@ -33,23 +33,19 @@ export class CavernRegionStream {
 
     update(wanted: ReadonlySet<string>, center: CavernChunkPosition) {
         if (!this.index) return
-        const regions = new Set<string>()
-        for (const key of wanted) {
-            const [x, z] = key.split(':').map(Number)
-            const region = cavernRegionKey(x, z)
-            if (this.index.regions.has(region)) regions.add(region)
-        }
-        const current = cavernRegionKey(center.x, center.z)
+        const {regions} = this.index
+        const current = cavernRegionKey(center.x + 0.5, center.z + 0.5)
         const distance = (key: string) => {
             const [x, z] = key.split(':').map(Number)
-            return (x + CAVERN_REGION_SIZE / 2 - center.x) ** 2 + (z + CAVERN_REGION_SIZE / 2 - center.z) ** 2
+            return (x + CAVERN_CHUNK_SIZE / 2 - center.x) ** 2 + (z + CAVERN_CHUNK_SIZE / 2 - center.z) ** 2
         }
-        this.desired = [...regions].sort((a, b) => a === current ? -1 : b === current ? 1 : distance(a) - distance(b))
+        this.desired = [...wanted].filter(key => regions.has(key))
+            .sort((a, b) => a === current ? -1 : b === current ? 1 : distance(a) - distance(b))
         for (const key of this.desired) {
-            const chunks = this.loaded.get(key)
-            if (!chunks) continue
+            const chunk = this.loaded.get(key)
+            if (!chunk) continue
             this.loaded.delete(key)
-            this.loaded.set(key, chunks)
+            this.loaded.set(key, chunk)
         }
         this.trim()
         this.pump()
@@ -92,9 +88,9 @@ export class CavernRegionStream {
             const bytes = response.body.pipeThrough(new DecompressionStream('gzip'))
             const buffer = await new Response(bytes).arrayBuffer()
             if (this.controller.signal.aborted) return
-            const chunks = decodeCavernRegion(buffer, key)
-            this.loaded.set(key, chunks)
-            this.callbacks.load(chunks)
+            const chunk = decodeCavernRegion(buffer, key)
+            this.loaded.set(key, chunk)
+            this.callbacks.load(chunk)
             this.trim()
         } catch (error) {
             this.fail(error)
@@ -105,11 +101,11 @@ export class CavernRegionStream {
     }
 
     private trim() {
-        for (const [key, chunks] of this.loaded) {
+        for (const [key, chunk] of this.loaded) {
             if (this.loaded.size <= REGION_CACHE_SIZE) break
             if (this.desired.includes(key)) continue
             this.loaded.delete(key)
-            this.callbacks.evict(chunks)
+            this.callbacks.evict(chunk)
         }
     }
 

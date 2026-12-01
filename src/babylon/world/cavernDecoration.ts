@@ -1,4 +1,4 @@
-import type {CavernDecorationRecipe} from './cavernChunks'
+import {prepareCavernFaces, type CavernDecorationRecipe} from './cavernChunks'
 
 export const CAVERN_ROCK_RECIPE_SIZE = 6
 export const CAVERN_MIST_RECIPE_SIZE = 5
@@ -87,7 +87,7 @@ export function buildCavernNormals(positions: number[], indices: number[], edgeN
     return normals
 }
 
-export function buildCavernDecorations(recipe: CavernDecorationRecipe) {
+export function buildCavernDecorations(recipe: CavernDecorationRecipe, x: number, z: number) {
     const positions: number[] = [], indices: number[] = [], surface: number[] = []
     const mistPositions: number[] = [], mistIndices: number[] = [], mistUvs: number[] = []
     const {seed, rocks, mist} = recipe
@@ -98,8 +98,8 @@ export function buildCavernDecorations(recipe: CavernDecorationRecipe) {
         appendCavernMist(mistPositions, mistIndices, mistUvs, mist[i], mist[i + 1], mist[i + 2], mist[i + 3], mist[i + 4])
     }
     return {
-        rocks: {positions: new Float32Array(positions), indices: new Uint16Array(indices),
+        rocks: {...prepareCavernFaces(positions, indices, x, z),
             normals: buildCavernNormals(positions, indices), surface: new Float32Array(surface)},
-        mist: {positions: new Float32Array(mistPositions), indices: new Uint16Array(mistIndices), uvs: new Float32Array(mistUvs)},
+        mist: {...prepareCavernFaces(mistPositions, mistIndices, x, z), uvs: new Float32Array(mistUvs)},
     }
 }

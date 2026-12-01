@@ -111,6 +111,7 @@ function findVoidRegions(tiles: CavernLayout['tiles'], width: number, depth: num
     }
     flood(boundary)
     const exterior = visited.slice()
+    const continuousWalls = exterior.slice()
     const pillars: number[][] = []
     for (let x = 0; x < width; x++) {
         for (let z = 0; z < depth; z++) {
@@ -118,10 +119,64 @@ function findVoidRegions(tiles: CavernLayout['tiles'], width: number, depth: num
             const pillar: number[] = []
             visit(x, z, pillar)
             flood(pillar)
+            // A rock mass separating routes can form a wall even when the floor wraps all the way around it.
+            if (pillar.length >= 12) for (const key of pillar) continuousWalls[key] = 1
             pillars.push(pillar)
         }
     }
-    return {exterior, pillars}
+    return {exterior, continuousWalls, pillars}
+}
+
+function createForegroundWallProfile(tiles: CavernLayout['tiles'], width: number, depth: number, continuousWalls: Uint8Array) {
+    const radius = SHELL_MARGIN + 1
+    const stride = depth + 2 * radius
+    const reduction = new Float32Array((width + 2 * radius) * stride)
+    const weights = new Float32Array(reduction.length)
+    const directions = [[-1, 0], [0, -1], [1, 0], [0, 1]] as const
+    for (let x = 0; x < width; x++) {
+        for (let z = 0; z < depth; z++) {
+            const level = tiles[x][z]
+            if (typeof level !== 'number') continue
+            for (const [dx, dz] of directions) {
+                const wallX = x + dx, wallZ = z + dz
+                const wall = tiles[wallX]?.[wallZ]
+                if (wall !== undefined && (wall !== 'VOID' || !continuousWalls[wallX * depth + wallZ])) continue
+                let amount = 0
+                // Every gameplay camera looks in from negative X and Z. Follow the floor away from this edge.
+                if (dx + dz < 0) {
+                    let span = 1, previous = level
+                    for (; span < 9; span++) {
+                        const next = tiles[x - dx * span]?.[z - dz * span]
+                        if (typeof next !== 'number' || Math.abs(next - previous) > 1) break
+                        previous = next
+                    }
+                    amount = mix(0.16, 0.76, 1 - smooth((span - 3) / 6))
+                }
+                // Overlapping edge weights ease the height change around corners and across thin rock dividers.
+                const edgeX = x + dx * 0.5, edgeZ = z + dz * 0.5
+                for (let sx = x - radius; sx <= x + radius; sx++) {
+                    for (let sz = z - radius; sz <= z + radius; sz++) {
+                        const u = sx - edgeX, v = sz - edgeZ
+                        if (u * dx + v * dz <= 0) continue
+                        const weight = Math.max(0, 1 - (u * u + v * v) / (radius * radius)) ** 3
+                        const index = (sx + radius) * stride + sz + radius
+                        reduction[index] += amount * weight
+                        weights[index] += weight
+                    }
+                }
+            }
+        }
+    }
+    for (let i = 0; i < reduction.length; i++) {
+        if (weights[i]) reduction[i] /= weights[i]
+    }
+    return (x: number, z: number) => {
+        const ix = Math.floor(x), iz = Math.floor(z)
+        const index = (ix + radius) * stride + iz + radius
+        const u = x - ix, v = z - iz
+        return mix(mix(reduction[index], reduction[index + 1], v),
+            mix(reduction[index + stride], reduction[index + stride + 1], v), u)
+    }
 }
 
 const slabOutline = [
@@ -188,9 +243,11 @@ type CavernContour = ReturnType<typeof createCavernContour>
 type TerraceEdge = {low: number; high: number; boundary: CavernContour; lowerSide: number}
 type PreparedCavern = {
     exterior: ReturnType<typeof findVoidRegions>['exterior']
+    continuousWalls: Uint8Array
     pillars: ReturnType<typeof findVoidRegions>['pillars']
     isFloor: (x: number, z: number) => boolean
     contour: CavernContour
+    foregroundWall: ReturnType<typeof createForegroundWallProfile>
     eastCliffs: (TerraceEdge | undefined)[]
     northCliffs: (TerraceEdge | undefined)[]
     hasCliffs: boolean
@@ -200,9 +257,10 @@ type PreparedCavern = {
 export function prepareRockyCavern(layout: CavernLayout) {
     const {tiles} = layout
     const width = tiles.length, depth = tiles[0]?.length ?? 0
-    const {exterior, pillars} = findVoidRegions(tiles, width, depth)
+    const {exterior, continuousWalls, pillars} = findVoidRegions(tiles, width, depth)
     const isFloor = (x: number, z: number) => typeof tiles[Math.round(x)]?.[Math.round(z)] === 'number'
     const contour = createCavernContour(width, depth, isFloor)
+    const foregroundWall = createForegroundWallProfile(tiles, width, depth, continuousWalls)
     const terraceContours = new Map<number, CavernContour>()
     const terraceEdge = (a: number, b: CavernTile | undefined): TerraceEdge | undefined => {
         if (typeof b !== 'number' || Math.abs(b - a) < 2) return
@@ -231,13 +289,13 @@ export function prepareRockyCavern(layout: CavernLayout) {
     }
     const hasCliffs = terraceContours.size > 0
     const shellBaseY = (Number.isFinite(minFloor) ? minFloor : 0) - SHELL_BASE_DEPTH
-    const prepared = {exterior, pillars, isFloor, contour, eastCliffs, northCliffs, hasCliffs, shellBaseY}
+    const prepared = {exterior, continuousWalls, pillars, isFloor, contour, foregroundWall, eastCliffs, northCliffs, hasCliffs, shellBaseY}
     return (detail: CavernDetail, bounds?: CavernBounds, bake = false) => buildCavernWindow(layout, prepared, detail, bounds, bake)
 }
 
 function buildCavernWindow({tiles, seed}: CavernLayout, prepared: PreparedCavern, detail: CavernDetail, bounds: CavernBounds | undefined, bake: boolean) {
     const width = tiles.length, depth = tiles[0]?.length ?? 0
-    const {exterior, pillars, isFloor, contour, eastCliffs, northCliffs, hasCliffs, shellBaseY} = prepared
+    const {exterior, continuousWalls, pillars, isFloor, contour, foregroundWall, eastCliffs, northCliffs, hasCliffs, shellBaseY} = prepared
     const {subdivisions: previewSubdivisions, relief, rubble, mistLayers} = detailSettings[detail]
     const subdivisions = bake ? CAVERN_GAME_SUBDIVISIONS[detail] : previewSubdivisions
     const minX = Math.max(-SHELL_MARGIN, bounds?.minX ?? -SHELL_MARGIN)
@@ -262,7 +320,7 @@ function buildCavernWindow({tiles, seed}: CavernLayout, prepared: PreparedCavern
         let closestHeight = 0, heightSum = 0, heightWeight = 0
         let cliffDistance2 = Infinity
         let cliff: TerraceEdge | undefined
-        let sinkWeight = 0, wallWeight = 0, exteriorWeight = 0
+        let sinkWeight = 0, wallWeight = 0, exteriorWeight = 0, continuousWallWeight = 0
         const reach = SHELL_MARGIN + 1
         for (let tx = tileX - reach; tx <= tileX + reach; tx++) {
             const dx = x - tx
@@ -302,6 +360,7 @@ function buildCavernWindow({tiles, seed}: CavernLayout, prepared: PreparedCavern
                     else {
                         wallWeight += weight
                         if (entry === undefined || exterior[tx * depth + tz]) exteriorWeight += weight
+                        if (entry === undefined || continuousWalls[tx * depth + tz]) continuousWallWeight += weight
                     }
                 }
             }
@@ -348,8 +407,10 @@ function buildCavernWindow({tiles, seed}: CavernLayout, prepared: PreparedCavern
             + clamp((face - mix(0.32, 0.49, bedrock)) / 0.21) * 0.49
             + clamp((face - mix(0.67, 0.81, crossFault)) / 0.25) * 0.27
         const slope = mix(clamp(face) * smooth(face / 0.15), shelf, mix(0.63, 0.97, crossFault))
+        const wallReduction = distance > 0.12 && continuousWallWeight > 0
+            ? foregroundWall(warpedX, warpedZ) * continuousWallWeight / wallWeight : 0
         const rise = (3.63 + 2.8 * (bedrock - 0.5) + 1.90 * landform + 1.1 * bend)
-            * (slope * 0.82 + smooth(distance / 3.15) * 0.18)
+            * (slope * 0.82 + smooth(distance / 3.15) * 0.18) * (1 - wallReduction * bank)
         const slumpField = cavernNoise(strike * 0.93 - dip * 0.29, dip * 0.71, seed + 388)
         const slump = smooth((slumpField - 0.39) / 0.44)
         const shelfDepth = mix(0.16, 0.64, crossFault)
@@ -379,7 +440,7 @@ function buildCavernWindow({tiles, seed}: CavernLayout, prepared: PreparedCavern
         const wallFoot = (1 - smooth(edge / 1.47)) * (1 - smooth(distance / 0.55)) * (1 - pit)
         const talus = Math.max(wallFoot, terraceFoot)
         const contact = wallFoot * 0.84 + terraceFoot * 0.48 + bank * seam * relief * 0.33
-        return {y, floor, darkness, damp, contact, pit, distance, edge, talus, terraceFoot}
+        return {y, floor, darkness, damp, contact, pit, distance, edge, talus, terraceFoot, wallReduction}
     }
 
     const positions: number[] = [], surface: number[] = [], indices: number[] = []
@@ -514,9 +575,10 @@ function buildCavernWindow({tiles, seed}: CavernLayout, prepared: PreparedCavern
                 && center.distance > 0.21 && center.distance < 1.24 && chance < 0.29 * rubble) {
                 const angle = wallNormalAngle(x, z)
                 const size = cavernRandom(x, z, seed + 462)
+                const heightScale = 1 - center.wallReduction
                 slab(x - Math.cos(angle) * 0.24, center.floor - 0.10, z - Math.sin(angle) * 0.24,
                     0.47 + size * 0.62, 0.58 + size * 0.63,
-                    Math.max(1.38, center.y - center.floor + 0.41 + size * 1.05),
+                    Math.max(1.38 * heightScale, center.y - center.floor + (0.41 + size * 1.05) * heightScale),
                     angle + (size - 0.5) * 0.74, x * depth + z + 487, center.damp * 0.78)
             }
             if (tiles[x]?.[z] === 'DEPTHS' && center.floor > 1.29 && center.pit > 0.77
@@ -555,18 +617,20 @@ function buildCavernWindow({tiles, seed}: CavernLayout, prepared: PreparedCavern
         const size = cavernRandom(center.x, center.z, seed + 551)
         const yaw = (size - 0.5) * Math.PI + 0.46
         const height = Math.min(5.4, 2.12 + extent * 0.60 + size * 0.92)
+        const heightScale = continuousWalls[center.key] ? 1 - center.sample.wallReduction : 1
         ownsDecoration = ownsTile(center.x, center.z)
         slab(center.x, center.sample.floor - 0.20, center.z, Math.min(1.27, 0.48 + extent * 0.15),
-            Math.min(1.58, 0.57 + extent * 0.19), height, yaw, center.key + 995, center.sample.damp * 0.40)
+            Math.min(1.58, 0.57 + extent * 0.19), height * heightScale, yaw, center.key + 995, center.sample.damp * 0.40)
         const placed = [center]
         const limit = Math.min(detail === 'LOW' ? 2 : 4, 1 + Math.floor(component.length / 3))
         for (const rock of rocks) {
             if (placed.length >= limit) break
             if (placed.some(other => Math.hypot(rock.x - other.x, rock.z - other.z) < 1.28)) continue
             const variation = cavernRandom(rock.x, rock.z, seed + 559)
+            const heightScale = continuousWalls[rock.key] ? 1 - rock.sample.wallReduction : 1
             ownsDecoration = ownsTile(rock.x, rock.z)
             slab(rock.x, rock.sample.floor - 0.19, rock.z, 0.58 + variation * 0.36, 0.73 + variation * 0.32,
-                Math.max(rock.sample.y - rock.sample.floor + 0.32, height * (0.30 + variation * 0.30)),
+                Math.max(rock.sample.y - rock.sample.floor + 0.32 * heightScale, height * (0.30 + variation * 0.30) * heightScale),
                 yaw + (variation - 0.5) * 0.78, rock.key + 1048, rock.sample.damp * 0.55)
             placed.push(rock)
         }

@@ -91,7 +91,7 @@ export const Lights = {
     filteredStaticShadowCasters: new Set<AbstractMesh>(),
     filteredPersonalShadowCasters: new Set<AbstractMesh>(),
     activePersonalShadowCasters: new Set<AbstractMesh>(),
-    personalShadowRangeTests: new WeakMap<AbstractMesh, ActorStaticShadowRangeTest>(),
+    shadowCasterRangeTests: new WeakMap<AbstractMesh, ActorStaticShadowRangeTest>(),
     actorMaterialWarmups: new WeakMap<Material, Promise<void>>(),
     localPlayerLightWarmups: new WeakMap<Material, Promise<void>>(),
     localPlayerLightWarmingMeshes: new Set<AbstractMesh>(),

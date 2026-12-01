@@ -19,7 +19,7 @@ function bakeNext() {
     const chunk = build(detail, next)
     const {grid, rock, decorations, shadow} = chunk
     worker.postMessage({type: 'chunk', chunk}, [
-        grid.heights.buffer, grid.walkable.buffer, rock.positions.buffer, rock.indices.buffer, rock.normals.buffer, rock.surface.buffer,
+        grid.heights.buffer, grid.walkable.buffer, rock.positions.buffer, rock.indices.buffer, rock.normals.buffer, rock.surface.buffer, rock.ranges.buffer,
         decorations.rocks.buffer, decorations.mist.buffer, shadow.positions.buffer, shadow.indices.buffer,
     ])
     setTimeout(bakeNext, 0)

@@ -1,4 +1,4 @@
-import {Color3, Mesh, MeshBuilder, MultiMaterial, StandardMaterial, TransformNode, VertexBuffer, VertexData} from '@babylonjs/core'
+import {Color3, Frustum, Matrix, Mesh, MeshBuilder, MultiMaterial, Plane, StandardMaterial, TransformNode, VertexBuffer, VertexData} from '@babylonjs/core'
 import type {AbstractMesh, Camera, Vector3} from '@babylonjs/core'
 import {CAVERN_DEPTHS, CAVERN_VOID} from '@game/world/cavernTerrain'
 import type {MapBlock} from '@/data/worldDataManager'
@@ -8,17 +8,23 @@ import {ViewportManager} from '@/utils/viewport'
 import {CAVERN_CHUNK_SIZE, cavernChunkKey, cavernChunkOrigin, getCavernLayout, sampleCavernGrid} from './cavernChunks'
 import type {CavernChunk, CavernDecorations, CavernRockMesh, CavernWorkerRequest, CavernWorkerResult} from './cavernChunks'
 import {buildCavernEditBlockChunk, createCavernEditHeightField} from './cavernEditBlocks'
+import {CavernDrawBatch} from './cavernDrawBatch'
 import {CavernRegionStream} from './cavernRegionStream'
 import {CavernPlayerReveal, CavernRevealChunk} from './cavernReveal'
 import {createCavernMistMaterial, createCavernRockMaterial} from './rockyCavern'
 import type {CavernBounds, CavernDetail} from './rockyCavernSurface'
 
-const MESH_CACHE_SIZE = 64
+const MESH_CACHE_SIZE = 16
+const EDIT_CHUNK_SIZE = 12
+const EDIT_MESH_CACHE_SIZE = 64
 const EDGE_RESERVE = 3
 const DECORATION_INTERVAL_MS = 80
 const DECORATION_FADE_MS = 380
 
-type ChunkMeshes = {rock: Mesh; reveal: CavernRevealChunk; rubble?: Mesh; mist?: Mesh; shadow?: Mesh; decorated?: boolean}
+type ChunkMeshes = {
+    rock: Mesh; draw: CavernDrawBatch; reveal: CavernRevealChunk; shadow?: Mesh; decorated?: boolean
+    rubble?: Mesh; rubbleDraw?: CavernDrawBatch; mist?: Mesh; mistDraw?: CavernDrawBatch
+}
 type ChunkEntry = {data: CavernChunk; meshes?: ChunkMeshes; active: boolean; lastUsed: number}
 type ChunkPosition = {x: number; z: number}
 
@@ -33,6 +39,10 @@ export class CavernWorldRenderer {
     private readonly terrainMaterial: MultiMaterial
     private readonly revealMaterial
     private readonly playerReveal: CavernPlayerReveal
+    private readonly frustum = Array.from({length: 6}, () => new Plane(0, 0, 0, 0))
+    private readonly viewProjection = Matrix.Identity()
+    private readonly previousViewProjection = Matrix.Identity()
+    private visibilityDirty = true
     private readonly mistMaterial
     private readonly shadowMaterial
     private readonly pickable = new Set<AbstractMesh>()
@@ -142,8 +152,19 @@ export class CavernWorldRenderer {
         return this.sample(x, z, true)
     }
 
-    updatePlayerReveal(camera: Camera, feet: Vector3 | null, height: number, dt: number) {
+    updateView(camera: Camera, feet: Vector3 | null, height: number, dt: number) {
         this.playerReveal.update(camera, feet, height, dt, this.revealMaterial)
+        if (!this.active.size) return
+        camera.getViewMatrix().multiplyToRef(camera.getProjectionMatrix(), this.viewProjection)
+        if (!this.visibilityDirty && this.previousViewProjection.equals(this.viewProjection)) return
+        this.visibilityDirty = false
+        this.previousViewProjection.copyFrom(this.viewProjection)
+        Frustum.GetPlanesToRef(this.viewProjection, this.frustum)
+        for (const {meshes} of this.active) {
+            meshes!.draw.update(this.frustum)
+            meshes!.rubbleDraw?.update(this.frustum)
+            meshes!.mistDraw?.update(this.frustum)
+        }
     }
 
     hasSurfaceDataAt(x: number, z: number) {
@@ -201,11 +222,13 @@ export class CavernWorldRenderer {
             this.priority = priority
             this.worker.postMessage({type: 'prioritize', x: localX, z: localZ} satisfies CavernWorkerRequest)
         }
+        const size = blockMode ? EDIT_CHUNK_SIZE : CAVERN_CHUNK_SIZE
+        const align = (tile: number) => Math.floor(tile / size) * size
         const bounds = {
-            minX: cavernChunkOrigin(localX + ViewportManager.minX - EDGE_RESERVE),
-            minZ: cavernChunkOrigin(localZ + ViewportManager.minZ - EDGE_RESERVE),
-            maxX: cavernChunkOrigin(localX + ViewportManager.maxX + EDGE_RESERVE) + CAVERN_CHUNK_SIZE,
-            maxZ: cavernChunkOrigin(localZ + ViewportManager.maxZ + EDGE_RESERVE) + CAVERN_CHUNK_SIZE,
+            minX: align(localX + ViewportManager.minX - EDGE_RESERVE),
+            minZ: align(localZ + ViewportManager.minZ - EDGE_RESERVE),
+            maxX: align(localX + ViewportManager.maxX + EDGE_RESERVE) + size,
+            maxZ: align(localZ + ViewportManager.maxZ + EDGE_RESERVE) + size,
         }
         const key = [blockMode, bounds.minX, bounds.minZ, bounds.maxX, bounds.maxZ].join(':')
         if (this.window === key) return
@@ -265,6 +288,7 @@ export class CavernWorldRenderer {
     private setActive(entry: ChunkEntry, enabled: boolean) {
         const meshes = entry.meshes!
         entry.active = enabled
+        this.visibilityDirty = true
         if (enabled) {
             entry.lastUsed = ++this.usage
             this.active.add(entry)
@@ -278,7 +302,7 @@ export class CavernWorldRenderer {
         meshes.shadow?.setEnabled(enabled)
     }
 
-    private createRockMesh(name: string, rock: CavernRockMesh) {
+    private createRockMesh(name: string, rock: CavernRockMesh, reveal = false) {
         const scene = this.origin.getScene()
         const rockMesh = new Mesh(name, scene)
         rockMesh.parent = this.origin
@@ -286,9 +310,9 @@ export class CavernWorldRenderer {
         rockMesh.receiveShadows = Settings.isShadowsEnabled()
         const rockVertices = new VertexData()
         rockVertices.positions = rock.positions
-        rockVertices.indices = rock.indices
         rockVertices.normals = rock.normals
         rockVertices.applyToMesh(rockMesh)
+        rockMesh.setIndices(rock.indices, null, reveal)
         rockMesh.setVerticesData('cavernSurface', rock.surface, false, 4)
         rockMesh.freezeWorldMatrix()
         Lights.registerSharedLightMesh(rockMesh)
@@ -298,10 +322,11 @@ export class CavernWorldRenderer {
     private upload(entry: ChunkEntry) {
         const scene = this.origin.getScene()
         const {x, z, rock, shadow} = entry.data
-        const rockMesh = this.createRockMesh('rockyCavernChunk', rock)
+        const rockMesh = this.createRockMesh('rockyCavernChunk', rock, true)
         rockMesh.material = this.terrainMaterial
         this.pickable.add(rockMesh)
-        const meshes: ChunkMeshes = {rock: rockMesh, reveal: new CavernRevealChunk(rockMesh, rock)}
+        const draw = new CavernDrawBatch(rockMesh, rock.ranges)
+        const meshes: ChunkMeshes = {rock: rockMesh, draw, reveal: new CavernRevealChunk(rockMesh, rock, draw)}
         if (shadow.indices.length && Settings.isShadowsEnabled()) {
             const mesh = meshes.shadow = new Mesh('rockyCavernShadowChunk', scene)
             mesh.parent = this.origin
@@ -315,7 +340,14 @@ export class CavernWorldRenderer {
             vertices.indices = shadow.indices
             vertices.applyToMesh(mesh)
             mesh.freezeWorldMatrix()
-            Lights.addShadowCaster(mesh, true, true, false, true, undefined, true, false)
+            const {minimumWorld: min, maximumWorld: max} = mesh.getBoundingInfo().boundingBox
+            // A light can reach the edge of a large chunk even when its centre lies well outside the light's range.
+            Lights.addShadowCaster(mesh, true, true, false, true, (light, rangeSquared) => {
+                const dx = Math.max(0, min.x - light.x, light.x - max.x)
+                const dy = Math.max(0, min.y - light.y, light.y - max.y)
+                const dz = Math.max(0, min.z - light.z, light.z - max.z)
+                return dx * dx + dy * dy + dz * dz <= rangeSquared
+            }, true, false)
         }
         entry.meshes = meshes
     }
@@ -345,7 +377,8 @@ export class CavernWorldRenderer {
         }
         if (!nearest) return
         this.decorationInFlight = nearest
-        this.getDecorationWorker().postMessage(nearest.data.decorations)
+        const {x, z, decorations: recipe} = nearest.data
+        this.getDecorationWorker().postMessage({x, z, recipe})
     }
 
     private getDecorationWorker() {
@@ -369,9 +402,11 @@ export class CavernWorldRenderer {
     private uploadDecorations(meshes: ChunkMeshes, {rocks, mist}: CavernDecorations) {
         const now = performance.now()
         meshes.decorated = true
+        this.visibilityDirty = true
         if (rocks.indices.length) {
             const mesh = meshes.rubble = this.createRockMesh('rockyCavernRubbleChunk', rocks)
             mesh.isPickable = false
+            meshes.rubbleDraw = new CavernDrawBatch(mesh, rocks.ranges)
             this.decorationStarted.set(mesh, now)
         }
         if (mist.indices.length) {
@@ -386,6 +421,7 @@ export class CavernWorldRenderer {
             vertices.uvs = mist.uvs
             vertices.applyToMesh(mesh)
             mesh.freezeWorldMatrix()
+            meshes.mistDraw = new CavernDrawBatch(mesh, mist.ranges)
             this.decorationStarted.set(mesh, now)
         }
     }
@@ -471,14 +507,12 @@ export class CavernWorldRenderer {
                     this.window = ''
                     this.render(this.worldId, map, this.revision, this.worldCenter, this.blockMode, true)
                 },
-                load: chunks => chunks.forEach(chunk => this.receiveChunk(chunk)),
-                evict: chunks => {
-                    for (const {x, z} of chunks) {
-                        const key = cavernChunkKey(x, z), entry = this.chunks.get(key)
-                        if (!entry) continue
-                        this.disposeMeshes(entry)
-                        this.chunks.delete(key)
-                    }
+                load: chunk => this.receiveChunk(chunk),
+                evict: ({x, z}) => {
+                    const key = cavernChunkKey(x, z), entry = this.chunks.get(key)
+                    if (!entry) return
+                    this.disposeMeshes(entry)
+                    this.chunks.delete(key)
                 },
                 fail: error => {
                     if (this.stream !== stream) return
@@ -532,14 +566,14 @@ export class CavernWorldRenderer {
     private renderBlocks(map: MapBlock[][], bounds: CavernBounds) {
         const heightAt = this.editHeightAt ??= createCavernEditHeightField(map)
         const wanted = new Set<string>()
-        for (let x = bounds.minX; x < bounds.maxX; x += CAVERN_CHUNK_SIZE) {
-            for (let z = bounds.minZ; z < bounds.maxZ; z += CAVERN_CHUNK_SIZE) {
-                if (x + CAVERN_CHUNK_SIZE <= 0 || z + CAVERN_CHUNK_SIZE <= 0 || x >= map.length || z >= map[0].length) continue
+        for (let x = bounds.minX; x < bounds.maxX; x += EDIT_CHUNK_SIZE) {
+            for (let z = bounds.minZ; z < bounds.maxZ; z += EDIT_CHUNK_SIZE) {
+                if (x + EDIT_CHUNK_SIZE <= 0 || z + EDIT_CHUNK_SIZE <= 0 || x >= map.length || z >= map[0].length) continue
                 const key = cavernChunkKey(x, z)
                 wanted.add(key)
                 if (this.activeBlocks.has(key)) continue
                 let mesh = this.blockMeshes.get(key)
-                if (!mesh) mesh = this.createBlockChunk(map, {minX: x, minZ: z, maxX: x + CAVERN_CHUNK_SIZE, maxZ: z + CAVERN_CHUNK_SIZE}, heightAt)
+                if (!mesh) mesh = this.createBlockChunk(map, {minX: x, minZ: z, maxX: x + EDIT_CHUNK_SIZE, maxZ: z + EDIT_CHUNK_SIZE}, heightAt)
                 this.blockMeshes.delete(key)
                 this.blockMeshes.set(key, mesh)
                 this.activeBlocks.add(key)
@@ -552,7 +586,7 @@ export class CavernWorldRenderer {
             this.activeBlocks.delete(key)
         }
         for (const [key, mesh] of this.blockMeshes) {
-            if (this.blockMeshes.size <= MESH_CACHE_SIZE) break
+            if (this.blockMeshes.size <= EDIT_MESH_CACHE_SIZE) break
             if (this.activeBlocks.has(key)) continue
             this.pickable.delete(mesh)
             mesh.dispose()

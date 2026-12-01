@@ -34,7 +34,7 @@ export interface MeshLightingHost {
     filteredStaticShadowCasters: Set<AbstractMesh>
     filteredPersonalShadowCasters: Set<AbstractMesh>
     activePersonalShadowCasters: Set<AbstractMesh>
-    personalShadowRangeTests: WeakMap<AbstractMesh, ActorStaticShadowRangeTest>
+    shadowCasterRangeTests: WeakMap<AbstractMesh, ActorStaticShadowRangeTest>
     actorMaterialWarmups: WeakMap<Material, Promise<void>>
     localPlayerLightWarmups: WeakMap<Material, Promise<void>>
     localPlayerLightWarmingMeshes: Set<AbstractMesh>
@@ -52,7 +52,7 @@ export function resetMeshLighting(host: MeshLightingHost) {
     host.filteredStaticShadowCasters = new Set<AbstractMesh>()
     host.filteredPersonalShadowCasters = new Set<AbstractMesh>()
     host.activePersonalShadowCasters = new Set<AbstractMesh>()
-    host.personalShadowRangeTests = new WeakMap<AbstractMesh, ActorStaticShadowRangeTest>()
+    host.shadowCasterRangeTests = new WeakMap<AbstractMesh, ActorStaticShadowRangeTest>()
     host.actorMaterialWarmups = new WeakMap<Material, Promise<void>>()
     host.localPlayerLightWarmups = new WeakMap<Material, Promise<void>>()
     host.localPlayerLightWarmingMeshes = new Set<AbstractMesh>()
@@ -306,12 +306,12 @@ export function addShadowCaster(host: MeshLightingHost, mesh: Mesh | AbstractMes
     if (castSunShadow) {
         host.shadow.addShadowCaster(mesh)
     }
+    if (actorStaticShadowRangeTest != null) {
+        host.shadowCasterRangeTests.set(mesh, actorStaticShadowRangeTest)
+    }
     if (castPersonalShadow) {
         if (filterPersonalShadowByDistance || (castStaticShadow && shouldFilterStaticShadowCaster(mesh))) {
             host.filteredPersonalShadowCasters.add(mesh)
-            if (actorStaticShadowRangeTest != null) {
-                host.personalShadowRangeTests.set(mesh, actorStaticShadowRangeTest)
-            }
         } else {
             host.personalShadow.addShadowCaster(mesh)
         }
@@ -354,7 +354,7 @@ export function removeShadowCaster(host: MeshLightingHost, mesh: Mesh | Abstract
     }
     host.filteredStaticShadowCasters.delete(mesh)
     host.filteredPersonalShadowCasters.delete(mesh)
-    host.personalShadowRangeTests.delete(mesh)
+    host.shadowCasterRangeTests.delete(mesh)
     setPersonalShadowCaster(host, mesh, false)
     host.staticLightSlots.forEach(slot => setStaticShadowCaster(slot, mesh, false))
 }
@@ -421,7 +421,7 @@ function updatePersonalShadowCasters(host: MeshLightingHost) {
     for (const mesh of host.filteredPersonalShadowCasters) {
         const enabled = !mesh.isDisposed()
             && mesh.isEnabled()
-            && isMeshInLightRange(host.personalShadowRangeTests.get(mesh), mesh, lightPosition, lightRangeSquared)
+            && isMeshInLightRange(host.shadowCasterRangeTests.get(mesh), mesh, lightPosition, lightRangeSquared)
         setPersonalShadowCaster(host, mesh, enabled)
     }
 }
@@ -434,7 +434,7 @@ function updateStaticShadowCastersForSlot(host: MeshLightingHost, slot: StaticLi
         const inRange = enabled
             && !mesh.isDisposed()
             && mesh.isEnabled()
-            && isMeshInLightRange(undefined, mesh, lightPosition, lightRangeSquared)
+            && isMeshInLightRange(host.shadowCasterRangeTests.get(mesh), mesh, lightPosition, lightRangeSquared)
         setStaticShadowCaster(slot, mesh, inRange)
     }
 }

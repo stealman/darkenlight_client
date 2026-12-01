@@ -1,6 +1,7 @@
 import type {CavernDetail, CavernLayout, CavernTile} from './rockyCavernSurface'
 
-export const CAVERN_CHUNK_SIZE = 12
+export const CAVERN_CHUNK_SIZE = 32
+export const CAVERN_FACE_RANGE_SIZE = 8
 export const CAVERN_GAME_SUBDIVISIONS = {LOW: 3, MEDIUM: 4, HIGH: 6} as const
 export const cavernChunkOrigin = (tile: number) => Math.floor(tile / CAVERN_CHUNK_SIZE) * CAVERN_CHUNK_SIZE
 export const cavernChunkKey = (x: number, z: number) => `${x}:${z}`
@@ -42,9 +43,43 @@ export type CavernChunk = {
     shadow: {positions: Float32Array; indices: Uint16Array; y: number}
 }
 
-export type CavernRockMesh = {positions: Float32Array; indices: Uint16Array; normals: Float32Array; surface: Float32Array}
+export type CavernFaceMesh = {positions: Float32Array; indices: Uint16Array | Uint32Array; ranges: Float32Array}
+export type CavernRockMesh = CavernFaceMesh & {normals: Float32Array; surface: Float32Array}
 export type CavernDecorationRecipe = {seed: number; rocks: Float32Array; mist: Float32Array}
-export type CavernDecorations = {rocks: CavernRockMesh; mist: {positions: Float32Array; indices: Uint16Array; uvs: Float32Array}}
+export type CavernDecorations = {rocks: CavernRockMesh; mist: CavernFaceMesh & {uvs: Float32Array}}
+
+export function prepareCavernFaces(positions: number[], indices: number[], x: number, z: number, patchSize = CAVERN_CHUNK_SIZE / 2) {
+    const half = CAVERN_CHUNK_SIZE / 2
+    const subdivisions = half / patchSize
+    const patchesPerQuadrant = subdivisions ** 2
+    const patches: {faces: number[]; bounds: number[]}[] = new Array(4 * patchesPerQuadrant)
+    const cell = (value: number, origin: number) => Math.min(subdivisions * 2 - 1, Math.max(0,
+        Math.floor((value - origin + 0.5) / patchSize)))
+    for (let i = 0; i < indices.length; i += 3) {
+        const a = indices[i] * 3, b = indices[i + 1] * 3, c = indices[i + 2] * 3
+        const u = cell((positions[a] + positions[b] + positions[c]) / 3, x)
+        const v = cell((positions[a + 2] + positions[b + 2] + positions[c + 2]) / 3, z)
+        const quadrant = Number(u >= subdivisions) * 2 + Number(v >= subdivisions)
+        const key = quadrant * patchesPerQuadrant + u % subdivisions * subdivisions + v % subdivisions
+        const {faces, bounds} = patches[key] ??= {faces: [], bounds: [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity]}
+        faces.push(indices[i], indices[i + 1], indices[i + 2])
+        for (let axis = 0; axis < 3; axis++) {
+            bounds[axis] = Math.min(bounds[axis], positions[a + axis], positions[b + axis], positions[c + axis])
+            bounds[axis + 3] = Math.max(bounds[axis + 3], positions[a + axis], positions[b + axis], positions[c + axis])
+        }
+    }
+    const IndexArray = positions.length / 3 <= 65536 ? Uint16Array : Uint32Array
+    const sorted = new IndexArray(indices.length)
+    const ranges: number[] = []
+    let start = 0
+    for (const patch of patches) {
+        if (!patch) continue
+        sorted.set(patch.faces, start)
+        ranges.push(start, patch.faces.length, ...patch.bounds)
+        start += patch.faces.length
+    }
+    return {positions: new Float32Array(positions), indices: sorted, ranges: new Float32Array(ranges)}
+}
 
 export type CavernWorkerRequest =
     | {type: 'bake'; layout: CavernLayout; detail: CavernDetail; x: number; z: number}
