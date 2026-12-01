@@ -86,7 +86,7 @@
                     <WorldAreasPanel v-if="worldTab === 'areas'" ref="areasPanel" :world-id="selectedWorldId" :worlds="worlds" @world-change="selectedWorldId = $event" />
                     <section v-show="worldTab === 'maps'" class="worlds-workspace">
                         <div class="world-map-toolbar">
-                            <div class="world-map-type-buttons">
+                            <div v-if="worldSettings" class="world-map-type-buttons">
                                 <button
                                     v-for="mapType in mapTypes"
                                     :key="mapType.id"
@@ -94,10 +94,29 @@
                                     @click="selectedMapType = mapType.id"
                                 >{{ mapType.label }}</button>
                             </div>
+                            <span v-if="indoorMap" class="world-map-hover-value world-map-hover-value--cavern" :title="mapHoverValue">{{ mapHoverValue }}</span>
                             <div class="world-map-zoom-controls">
                                 <span>Zoom {{ mapZoom }}×</span>
                                 <button :disabled="mapZoom <= 1" @click="changeMapZoom(-1)">−</button>
                                 <button :disabled="mapZoom >= 8" @click="changeMapZoom(1)">+</button>
+                            </div>
+                        </div>
+                        <div v-if="indoorMap && selectedMapType === 'terrain'" class="world-map-cavern-palette">
+                            <div v-for="group in CAVERN_TERRAIN_GROUPS" :key="group.name" class="world-map-cavern-group" role="group" :aria-label="group.name">
+                                <span>{{ group.name }}</span>
+                                <div class="world-map-cavern-tiles">
+                                    <button
+                                        v-for="tile in group.tiles"
+                                        :key="tile.id"
+                                        type="button"
+                                        :aria-label="`${group.name} ${tile.label}`"
+                                        :aria-pressed="selectedTerrainType === tile.id"
+                                        @click="selectedTerrainType = tile.id"
+                                    >
+                                        <span class="world-map-cavern-swatch" :style="{backgroundColor: `rgb(${tile.previewColor.join(', ')})`}" aria-hidden="true"></span>
+                                        {{ tile.label }}
+                                    </button>
+                                </div>
                             </div>
                         </div>
                         <div class="world-map-info-row">
@@ -105,7 +124,7 @@
                                 <div class="world-map-height-mode-controls">
                                     <label>
                                         <input v-model="heightEditMode" type="radio" value="exact"> Exact
-                                        <input v-if="heightEditMode === 'exact' || (heightEditMode === 'area' && areaAction === 'exact')" v-model.number="targetHeight" class="world-map-target-height-input" type="number" min="1" max="31" step="1">
+                                        <input v-if="heightEditMode === 'exact' || (heightEditMode === 'area' && areaAction === 'exact')" v-model.number="targetHeight" class="world-map-target-height-input" type="number" :min="minimumHeight" max="31" step="1">
                                     </label>
                                     <label><input v-model="heightEditMode" type="radio" value="up"> Up</label>
                                     <label><input v-model="heightEditMode" type="radio" value="down"> Down</label>
@@ -118,7 +137,7 @@
                                     <label><input v-model="terrainEditMode" type="radio" value="brush"> Brush</label>
                                     <label><input v-model="terrainEditMode" type="radio" value="area"> Area</label>
                                 </div>
-                                <label class="world-map-terrain-select">Terrain
+                                <label v-if="!indoorMap" class="world-map-terrain-select">Terrain
                                     <select v-model.number="selectedTerrainType">
                                         <option v-for="terrain in terrainTypes" :key="terrain.id" :value="terrain.id">{{ terrain.label }}</option>
                                     </select>
@@ -220,8 +239,8 @@
                                             <option value="overlay">Overlay</option>
                                         </select>
                                     </label>
-                                    <label class="world-map-area-field">{{ randomizeElevationMode === 'overlay' ? 'Min ΔY' : 'Min Y' }}<input v-model.number="randomizeMinY" type="number" :min="randomizeElevationMode === 'overlay' ? -31 : 1" max="31"></label>
-                                    <label class="world-map-area-field">{{ randomizeElevationMode === 'overlay' ? 'Max ΔY' : 'Max Y' }}<input v-model.number="randomizeMaxY" type="number" :min="randomizeElevationMode === 'overlay' ? -31 : 1" max="31"></label>
+                                    <label class="world-map-area-field">{{ randomizeElevationMode === 'overlay' ? 'Min ΔY' : 'Min Y' }}<input v-model.number="randomizeMinY" type="number" :min="randomizeElevationMode === 'overlay' ? -31 : minimumHeight" max="31"></label>
+                                    <label class="world-map-area-field">{{ randomizeElevationMode === 'overlay' ? 'Max ΔY' : 'Max Y' }}<input v-model.number="randomizeMaxY" type="number" :min="randomizeElevationMode === 'overlay' ? -31 : minimumHeight" max="31"></label>
                                     <label class="world-map-area-field">Large feature size<input v-model.number="randomizeLargeFeatureSize" type="number" min="1" max="1024"></label>
                                     <label class="world-map-area-field">Detail size<input v-model.number="randomizeDetailSize" type="number" min="1" max="1024"></label>
                                     <label class="world-map-area-field">Detail strength<input v-model.number="randomizeDetailStrength" type="number" min="0" max="31"></label>
@@ -238,10 +257,12 @@
                             </div>
                             <div v-else-if="selectedMapType === 'terrain' && terrainEditMode === 'area' && selectedAreaPixels.size" class="world-map-area-actions">
                                 <button @click="cancelAreaSelection">Cancel</button>
+                                <span>{{ selectedAreaPixels.size }} tiles selected</span>
                                 <label class="world-map-area-field">Edge size<input v-model.number="areaEdgeRandomizeStrength" type="number" min="0" max="32"></label>
                                 <label class="world-map-area-field">Edge density<input v-model.number="areaEdgeRandomizeDensity" type="number" min="1" max="10"></label>
                                 <button @click="randomizeSelectedAreaEdges">RANDOMIZE EDGES</button>
-                                <button @click="applyTerrainArea">OK</button>
+                                <button :disabled="savingMapData" @click="applyTerrainArea(false)">Fill selected terrain</button>
+                                <button :disabled="savingMapData" @click="applyTerrainArea(true)">Clear terrain &amp; height</button>
                             </div>
                             <div v-else-if="selectedMapType === 'surface' && snowEditMode === 'area' && selectedAreaPixels.size" class="world-map-area-actions">
                                 <button @click="cancelAreaSelection">Cancel</button>
@@ -257,7 +278,7 @@
                                 <button @click="applyBiomeArea">OK</button>
                             </div>
                             <span v-else>{{ selectedMapTypeLabel }} map</span>
-                            <span class="world-map-hover-value">{{ mapHoverValue }}</span>
+                            <span v-if="!indoorMap" class="world-map-hover-value" :title="mapHoverValue">{{ mapHoverValue }}</span>
                         </div>
                         <div
                             ref="mapViewportRef"
@@ -301,6 +322,7 @@ import { GMManager } from '@/gm/GM'
 import { WorldAreaPreview } from '@/gm/worldAreaPreview'
 import { MyPlayer } from '@/data/myPlayer'
 import { HEIGHT_EDIT_MODES } from './worldMaps/heightMapEditor'
+import { CAVERN_TERRAIN_GROUPS } from './worldMaps/terrainMapEditor'
 import { useWorldMapEditor } from './worldMaps/useWorldMapEditor'
 import WorldAreasPanel from './WorldAreasPanel.vue'
 
@@ -318,7 +340,10 @@ const changeWorldTab = (tab) => {
 }
 
 const selectedWorldId = ref(null)
-const worldSettings = computed(() => GMManager.worldSettings.value)
+const worldSettings = computed(() => {
+    const settings = GMManager.worldSettings.value
+    return settings?.id === selectedWorldId.value ? settings : null
+})
 const worlds = computed(() => GMManager.teleportWorlds.value)
 const onlineCharacters = computed(() => GMManager.onlineCharacters.value)
 const selectedTeleportCharacterId = ref(null)
@@ -345,11 +370,11 @@ const openDialog = () => {
         }
     }
     GMManager.loadTeleportWorlds()
-    selectInitialWorld()
     if (Number.isInteger(selectedWorldId.value)) {
         GMManager.loadWorldSettings(selectedWorldId.value)
         loadMapImage()
     }
+    selectInitialWorld()
     startPlayerMarkerUpdates()
     nextTick(drawMap)
 }
@@ -380,17 +405,17 @@ const onDialogKeyDown = (event) => {
     if (!dialogVisible.value || worldTab.value === 'areas') {
         return
     }
-    if (heightEditMode.value === 'exact' && event.key === 'Shift') {
+    if (selectedMapType.value === 'height' && heightEditMode.value === 'exact' && event.key === 'Shift') {
         event.preventDefault()
         targetHeight.value = Math.min(31, targetHeight.value + 1)
         return
     }
-    if (heightEditMode.value === 'exact' && event.key === 'Control') {
+    if (selectedMapType.value === 'height' && heightEditMode.value === 'exact' && event.key === 'Control') {
         event.preventDefault()
-        targetHeight.value = Math.max(1, targetHeight.value - 1)
+        targetHeight.value = Math.max(minimumHeight.value, targetHeight.value - 1)
         return
     }
-    if (event.key === 'Tab') {
+    if (selectedMapType.value === 'height' && event.key === 'Tab') {
         event.preventDefault()
         const index = HEIGHT_EDIT_MODES.indexOf(heightEditMode.value)
         heightEditMode.value = HEIGHT_EDIT_MODES[(index + 1) % HEIGHT_EDIT_MODES.length]
@@ -465,8 +490,8 @@ const {
     cancelAreaSelection, changeMapZoom, circleBrushSizes, createWaterOverlay, deforestBiomeArea,
     discardMapChanges, drawMap, editMapPixel, getStoredMapView, handleMapPointerDown, handleMapPointerMove,
     handleMapPointerUp, handleMapWheel, hasRandomizePreview, heightEditMode, highlightImpassable,
-    isSavableMapType, loadMapImage, loadSavedArea, mapCanvasRef, mapHoverValue, mapPanX, mapPanY, mapTypes,
-    mapViewportRef, mapZoom, overlayRandomizeActive, pendingMapChangeCount, previewRandomizeOverlay,
+    indoorMap, isSavableMapType, loadMapImage, loadSavedArea, mapCanvasRef, mapHoverValue, mapPanX, mapPanY, mapTypes,
+    mapViewportRef, mapZoom, minimumHeight, overlayRandomizeActive, pendingMapChangeCount, previewRandomizeOverlay,
     randomizeDetailSize, randomizeDetailStrength, randomizeElevationMode, randomizeLargeFeatureSize,
     randomizeMaxSlope, randomizeMaxY, randomizeMinY, randomizeRoughness, randomizeSeed,
     randomizeSelectedAreaEdges, rerollRandomizeSeed, saveMapData, savedAreas, savingMapData, selectBrush,
@@ -482,7 +507,7 @@ watch(environmentType, (type) => {
 })
 
 watch(worldSettings, (settings) => {
-    if (!settings || settings.id !== selectedWorldId.value) {
+    if (!settings) {
         return
     }
     name.value = settings.name

@@ -606,11 +606,13 @@ export class GMSaveWorldMapHeightChangesMsg implements Message {
     }
 }
 
+export type GMWorldMapTerrainChange = {x: number, z: number, type: number, resetHeight?: true}
+
 export class GMSaveWorldMapTerrainChangesMsg implements Message {
     t: number = 1017
     d: any
 
-    constructor(worldId: number, changes: Array<{x: number, z: number, type: number}>) {
+    constructor(worldId: number, changes: GMWorldMapTerrainChange[]) {
         this.d = {worldId, changes}
     }
 }

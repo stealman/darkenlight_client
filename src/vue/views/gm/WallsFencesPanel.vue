@@ -1,7 +1,7 @@
 <template>
     <section class="gm-editor">
         <header class="gm-editor__header">
-            <strong>{{ multipleWalls ? 'Edit stone walls' : editingStatic ? 'Edit ' + objectName : 'Place a wall or fence' }}</strong>
+            <strong>{{ multipleWalls ? 'Edit stone walls' : editingStatic ? (moving ? 'Move ' : 'Edit ') + objectName : 'Place a wall or fence' }}</strong>
             <small v-if="multipleWalls">{{ selectedStoneWallTiles.length }} walls selected</small>
             <small v-else-if="editingStatic">X {{ editingStatic.position.x }} · Z {{ editingStatic.position.z }}</small>
         </header>
@@ -158,11 +158,14 @@
 
         <template v-if="editingStatic">
             <div class="gm-editor__actions">
+                <button v-if="!multipleWalls" type="button" class="dialog-button" aria-keyshortcuts="M" :aria-pressed="moving"
+                    @click="GMManager.toggleSelectionMove()">{{ moving ? 'Cancel move' : 'Move' }}</button>
                 <button v-if="!multipleWalls" class="dialog-button gm-editor__danger" aria-keyshortcuts="Delete" @click="GMManager.deleteSelectedStatic()">Delete</button>
                 <button class="dialog-button" @click="selectNone()">Close</button>
             </div>
-            <p v-if="!multipleWalls && hasEditableSettings" class="gm-editor__hint">Changes are saved automatically.</p>
-            <p v-if="selectedObjectType === 'STONE_WALL'" class="gm-editor__hint">Shift-click stone walls to change the selection.</p>
+            <p v-if="moving" class="gm-editor__hint">Click the destination tile.</p>
+            <p v-else-if="!multipleWalls && hasEditableSettings" class="gm-editor__hint">Changes are saved automatically.</p>
+            <p v-if="!moving && selectedObjectType === 'STONE_WALL'" class="gm-editor__hint">Shift-click stone walls to change the selection.</p>
         </template>
         <p v-else class="gm-editor__hint">
             {{ selectedObject ? 'Click an empty tile to place, or click an existing object to edit it.' : 'Click an existing wall or fence to edit it.' }}
@@ -191,6 +194,7 @@ const walkableBlockWidthX = GMManager.walkableBlockWidthX
 const walkableBlockWidthZ = GMManager.walkableBlockWidthZ
 const walkableBlockMaterial = GMManager.walkableBlockMaterial
 const editingStatic = GMManager.editingStatic
+const moving = GMManager.movingStatic
 const selectedStoneWallTiles = GMManager.selectedStoneWallTiles
 const multipleWalls = computed(() => selectedStoneWallTiles.value.length > 1)
 const attributeLabels = {precision: 'Precision', damage: 'Damage', height: 'Height', width: 'Width'}

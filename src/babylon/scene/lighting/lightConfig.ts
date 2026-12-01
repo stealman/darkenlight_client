@@ -1,4 +1,4 @@
-import { Vector3 } from '@babylonjs/core'
+import { Color3, Vector3 } from '@babylonjs/core'
 
 export const STATIC_LIGHT_FADE_SECONDS = 0.25
 export const STATIC_LIGHT_DEFAULT_BRIGHTNESS_FACTOR = 0.25 + (4 / 9)
@@ -53,6 +53,7 @@ export function getPersonalLightRange(deviceType: string) {
 
 export const INITIAL_DAY_NIGHT_PHASE = 1 / 3
 export const DEFAULT_DAY_NIGHT_CYCLE_DURATION_MS = 60 * 60 * 1000
+export const DAY_SUN_COLOR = new Color3(1, 0.91, 0.78)
 export const DEFAULT_ENVIRONMENT_INTENSITY = 0.375
 export const NIGHT_ENVIRONMENT_INTENSITY_FACTOR = 0.05
 export const OUTDOOR_STATIC_LIGHT_INTENSITY_FACTOR = 1.4

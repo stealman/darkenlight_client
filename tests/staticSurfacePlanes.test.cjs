@@ -4,14 +4,13 @@ const {readFileSync} = require('node:fs')
 const {join, posix} = require('node:path')
 const ts = require('typescript')
 
-test('banner UV variants and sign faces share one batch; portals share their blended batch', async () => {
+test('banner UV variants and sign faces share one batch, while entrances render open arches', async () => {
     const core = await import('@babylonjs/core/index.js')
     const engine = new core.NullEngine()
     const scene = new core.Scene(engine)
     const parent = new core.TransformNode('world', scene)
     const materials = {
         staticSurfaceMaterial: new core.PBRMaterial('surfaces', scene),
-        entrancePortalMaterial: new core.PBRMaterial('portals', scene),
     }
     const world = {
         worldParentNode: parent,
@@ -34,14 +33,34 @@ test('banner UV variants and sign faces share one batch; portals share their ble
         constructor(type, position, rotation, material, prefab) {
             Object.assign(this, {type, position, renderPosition: position.clone(), material, prefab})
         }
-        getSizeX() { return 4 }
-        getSizeZ() { return 2 }
+        getSizeX() { return this.status?.facing?.endsWith('X') ? 2 : 4 }
+        getSizeZ() { return this.status?.facing?.endsWith('X') ? 4 : 2 }
     }
     const cache = new Map()
     const prismPoles = {matrices: []}
     const entranceRockUv = new core.Vector2(6.5, 4.5)
     const snowUv = new core.Vector2(4.5, 4.5)
     let entranceTerrain = [[{type: 3}]]
+    const lightSources = new Map()
+    const portalColor = [0.65, 0.16, 1]
+    const lights = {
+        indoor: false,
+        addShadowCaster() {},
+        registerSharedLightMesh() {},
+        registerStaticLight(id, position, profile) {
+            lightSources.set(id, {position: position.clone(), direction: profile.direction.clone(), color: profile.color.asArray()})
+        },
+        unregisterStaticLight(id) { lightSources.delete(id) },
+    }
+    let approachSign = 1
+    const stoneBatch = {
+        prefab: {matrices: []},
+        parts: [],
+        add(matrix, shape, uv, snowHeight, damp, capSnow) {
+            this.prefab.matrices.push(matrix)
+            this.parts.push({uv, snowHeight, capSnow})
+        },
+    }
     const otherStone = {uv: new core.Vector2(0.5, 4.5)}
     const dependencies = {
         '@babylonjs/core': core,
@@ -53,7 +72,12 @@ test('banner UV variants and sign faces share one batch; portals share their ble
         }},
         '@/data/worldDataManager': {WorldDataManager: {getBlockMap: () => entranceTerrain}},
         '@/data/myPlayer': {MyPlayer: {worldId: 1}},
-        '@/babylon/scene/lights': {Lights: {addShadowCaster() {}, registerSharedLightMesh() {}, registerStaticLight() {}, unregisterStaticLight() {}}},
+        '@/babylon/scene/lights': {Lights: lights},
+        '@/babylon/world/stoneBatch': {StoneBatch: stoneBatch, STONE_SHAPE_COUNT: 7},
+        '@/babylon/world/terrainManager': {TerrainManager: {
+            outdoorTerrain: {sampleSurface: () => 0},
+            cavernTerrain: {getEntrance: () => ({approachSign})},
+        }},
         '@/babylon/world/worldRenderer': {WorldRenderer: world, Prefab},
         '@/babylon/world/statics/objects/baseStaticObject': {BaseStaticObject},
         '@/babylon/scene/lighting/lightConfig': {getStaticLightLevel: () => 5, getStaticLightIntensityLevelFactor: () => 1, getStaticLightRangeLevelFactor: () => 1},
@@ -126,49 +150,48 @@ test('banner UV variants and sign faces share one batch; portals share their ble
         for (let index = 0; index < 4; index++) {
             assert.deepEqual(originalSignUVs[index * 2], originalSignUVs[index * 2 + 1], 'same layout on both sides')
         }
-        const portals = ['+X', '-X', '+Z', '-Z'].map(facing => new StoneEntrance(281, core.Vector3.Zero(), core.Vector2.Zero(), {facing}))
-        const beforePortals = world.block1.matrices.length
-        portals.forEach(portal => portal.render())
-        assert.equal(world.block1.matrices.length - beforePortals, 4 * 16)
-        assert.ok(world.block1.uvData.slice(beforePortals).every(uv => uv === entranceRockUv))
-        assert.equal(new Set(portals.map(portal => portal.prefab)).size, 1)
-        assert.notEqual(portals[0].prefab, signs.prefab)
-        assert.equal(StaticSurfacePlanes.all.size, 2)
+        const entrances = ['+X', '-X', '+Z', '-Z'].map((facing, index) =>
+            new StoneEntrance(281, new core.Vector3(index, 0, 0), {facing}))
+        for (const entrance of entrances) {
+            const sizeX = entrance.getSizeX(), sizeZ = entrance.getSizeZ()
+            entranceTerrain = Array.from({length: sizeX + entrance.position.x}, () =>
+                Array.from({length: sizeZ}, () => ({type: 3, totalHeight: 0})))
+            entranceTerrain[entrance.position.x + sizeX - 1][sizeZ - 1].snowed = true
+            const before = stoneBatch.parts.length
+            entrance.render()
+            assert.equal(entrance.prefab, null)
+            const arch = stoneBatch.parts.slice(before)
+            assert.equal(arch.length, 14)
+            assert.ok(arch.every(part => part.uv === entranceRockUv))
+            assert.equal(arch.filter(part => part.capSnow).length, 10)
+            assert.ok(arch.some(part => part.snowHeight === 0))
+
+            const facingX = entrance.facing === '+X' ? 1 : entrance.facing === '-X' ? -1 : 0
+            const facingZ = entrance.facing === '+Z' ? 1 : entrance.facing === '-Z' ? -1 : 0
+            const id = 'stone_entrance_' + entrance.position.x + '_' + entrance.position.z
+            for (const [indoor, sign] of [[false, -1], [true, 1], [true, -1]]) {
+                lights.indoor = indoor
+                approachSign = sign
+                entrance.setLightVisible(true)
+                const {position, direction, color} = lightSources.get(id)
+                const towards = new core.Vector3(facingX * sign, 0, facingZ * sign)
+                const depth = core.Vector3.Dot(position.subtract(entrance.renderPosition), towards)
+                assert.ok(Math.abs(depth + 0.45) < 1e-6)
+                const forward = core.Vector3.Dot(direction, towards)
+                assert.ok(forward > 0)
+                assert.ok(direction.y < 0)
+                const groundDistance = (position.y - entrance.renderPosition.y) * forward / -direction.y
+                assert.ok(Math.abs(groundDistance - (indoor ? 2 / 3 : 1 / 0.35)) < 1e-6)
+                assert.deepEqual(color, portalColor)
+            }
+            lights.indoor = false
+        }
+        assert.equal(StaticSurfacePlanes.all.size, 1)
         StaticSurfacePlanes.flush()
         assert.equal(signs.prefab.mesh.thinInstanceCount, 18)
-        assert.equal(portals[0].prefab.mesh.thinInstanceCount, 4)
-        portals[0].dispose()
-        assert.equal(portals[1].prefab.mesh.isDisposed(), false)
         StaticSurfacePlanes.clear()
         StaticSurfacePlanes.flush()
         assert.equal(signs.prefab.mesh.isEnabled(), false)
-        assert.equal(portals[0].prefab.mesh.isEnabled(), false)
-        for (const portal of portals) {
-            const sizeX = portal.getSizeX(), sizeZ = portal.getSizeZ()
-            entranceTerrain = Array.from({length: sizeX}, () => Array.from({length: sizeZ}, () => ({type: 3})))
-            // A single patch at the opposite corner covers the whole roof.
-            entranceTerrain[sizeX - 1][sizeZ - 1] = {type: 3, snowed: true}
-            const before = world.block1.matrices.length
-            const snowyBlocks = new Map()
-            world.staticTerrainContact = {addRoofSnow: (index, height) => snowyBlocks.set(index, height)}
-            portal.render()
-            assert.equal(world.block1.matrices.length - before, 17)
-            assert.deepEqual([...snowyBlocks], [[before + 16, 3]])
-            const {m} = world.block1.matrices[before + 16]
-            assert.equal(m[0], sizeX)
-            assert.equal(m[10], sizeZ)
-            assert.ok(Math.abs(m[13] + m[5] / 2 - 3.5) < 1e-5)
-            assert.equal(world.block1.uvData[before + 16], entranceRockUv)
-            const joins = new Map()
-            markJoinedStoneEdges(world.block1.matrices, world.block1.uvData, before, (index, mask) => joins.set(index, mask))
-            // All four lower roof edges are backed by masonry. The four upper edges remain exposed.
-            assert.equal(joins.get(before + 16), (1 << 0) | (1 << 1) | (1 << 8) | (1 << 10))
-            world.staticTerrainContact = null
-            const beforeLow = world.block1.matrices.length
-            portal.render()
-            assert.equal(world.block1.matrices.length - beforeLow, 17)
-            assert.equal(world.block1.uvData.at(-1), snowUv)
-        }
         const joinedWall = new Map()
         markJoinedStoneEdges([core.Matrix.Identity(), core.Matrix.Translation(0, 1, 0),
             core.Matrix.Translation(0, 2.05, 0)], Array(3).fill(entranceRockUv), 0,

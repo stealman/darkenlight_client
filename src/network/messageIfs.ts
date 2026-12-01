@@ -559,6 +559,7 @@ export interface GMWorldMapImageData {
     mapType: 'height' | 'terrain' | 'surface' | 'biome' | 'gathering'
     image: string
     trees?: Array<{x: number, z: number}>
+    saved?: true
 }
 
 export interface GMWorldBiomeTreesChangedData {

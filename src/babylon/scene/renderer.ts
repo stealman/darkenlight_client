@@ -286,7 +286,6 @@ export const Renderer = {
 
             MyPlayer.onFrame(timeRate, actualTime)
             if (MyPlayer.myChar) WorldAreaManager.updateLocation(MyPlayer.worldId, MyPlayer.myChar.pos.x, MyPlayer.myChar.pos.z, actualTime)
-            Materials.onFrame(actualTime)
             if (!WorldRenderer.checkRenderWorld()) WorldRenderer.flushMovementRendering()
             StaticsManager.onFrame(timeRate, actualTime)
             BuildingManager.onFrame(timeRate, this.camera)

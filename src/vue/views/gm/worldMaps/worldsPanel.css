@@ -160,6 +160,15 @@
     text-align: right;
 }
 
+.world-map-hover-value--cavern {
+    flex: 1;
+    min-width: 0;
+    font-size: 12px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
 .world-map-height-control {
     display: flex;
     align-items: center;
@@ -191,6 +200,47 @@
     align-items: center;
     gap: 4px;
     font-size: 11px;
+}
+
+.world-map-cavern-palette {
+    display: flex;
+    flex-wrap: wrap;
+    flex-shrink: 0;
+    gap: 6px;
+    margin-bottom: 8px;
+}
+
+.world-map-cavern-group {
+    display: grid;
+    gap: 4px;
+    padding: 5px 6px;
+    background: rgba(0, 0, 0, 0.22);
+    border: 1px solid rgba(255, 255, 255, 0.15);
+}
+
+.world-map-cavern-tiles {
+    display: flex;
+    gap: 3px;
+}
+
+.world-map-cavern-tiles button {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    padding: 3px 5px;
+    font-size: 11px;
+}
+
+.world-map-cavern-tiles button[aria-pressed="true"] {
+    outline: 1px solid #eece86;
+    background: #574628;
+    color: #fff1ca;
+}
+
+.world-map-cavern-swatch {
+    width: 10px;
+    height: 10px;
+    border: 1px solid rgba(255, 255, 255, 0.45);
 }
 
 .world-map-height-mode-controls label {

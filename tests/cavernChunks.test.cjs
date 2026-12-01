@@ -16,9 +16,64 @@ function load(file, dependencies = {}, worker = {}) {
 
 const terrainDefinitions = load('../../server/darkenlight_server/src/world/cavernTerrain')
 
+test('cavern entrances open only the middle lanes of the rotated footprint', () => {
+    const chunks = load('cavernChunks')
+    const {placeCavernEntrances, joinCavernEntranceToWall, buildCavernEntranceRock} = load('cavernEntrances', {
+        '@game/world/cavernTerrain': terrainDefinitions,
+        './cavernDecoration': load('cavernDecoration', {'./cavernChunks': chunks}),
+    })
+    const {floor, wall, depths} = terrainDefinitions.cavernTerrainRows[1]
+    for (const [facing, dx, dz] of [['+X', 1, 0], ['-X', -1, 0], ['+Z', 0, 1], ['-Z', 0, -1]]) {
+        const map = Array.from({length: 10}, () => Array.from({length: 10}, () => ({type: wall.id, height: 0})))
+        const position = {x: 4, z: 4}
+        const x = position.x + (dx ? 0.5 : 1.5)
+        const z = position.z + (dx ? 1.5 : 0.5)
+        const tileAt = (side, depth) => [x + side * dz + depth * dx, z - side * dx + depth * dz]
+        const [floorX, floorZ] = tileAt(0.5, 1.5)
+        map[floorX][floorZ] = {type: floor.id, height: 7}
+        const [pitX, pitZ] = tileAt(-0.5, -0.5)
+        map[pitX][pitZ] = {type: depths.id, height: 0}
+        const {placements, floors} = placeCavernEntrances(map, [{position, facing}])
+        assert.deepEqual([...placements.values()], [{x, y: 7, z, dx, dz, biome: 1, approachSign: 1, rearWallDistance: 1.5}])
+        const opposite = (facing.startsWith('+') ? '-' : '+') + facing[1]
+        const reversed = placeCavernEntrances(map, [{position, facing: opposite}])
+        assert.deepEqual([...reversed.placements.values()], [{x, y: 7, z, dx: 0 - dx, dz: 0 - dz, biome: 1, approachSign: -1, rearWallDistance: 1.5}])
+        assert.deepEqual(reversed.floors, floors)
+        const laneTiles = [[-0.5, 0.5], [0.5, 0.5], [0.5, -0.5]].map(([side, depth]) => tileAt(side, depth).join(';'))
+        assert.deepEqual(floors, new Map(laneTiles.map(tile => [tile, 7])))
+        const [wallX, wallZ] = tileAt(0.5, 0.5)
+        assert.deepEqual(map[wallX][wallZ], {type: wall.id, height: 0})
+
+        const rock = buildCavernEntranceRock([...placements.values()], 0, 0)
+        assert.ok(rock.normals[0] * dx + rock.normals[2] * dz > 0)
+        assert.ok(rock.biomeWeights.every((weight, i) => weight === (i % 2 === 0 ? 255 : 0)))
+
+        // A GM can cut out the full footprint before adding the entrance.
+        for (const side of [-1.5, -0.5, 0.5, 1.5]) for (const depth of [0.5, -0.5]) {
+            const [tx, tz] = tileAt(side, depth)
+            map[tx][tz] = {type: floor.id, height: 7}
+        }
+        const carved = placeCavernEntrances(map, [{position, facing: opposite}])
+        assert.equal(carved.floors.size, 0)
+        const wallSurface = (wx, wz) => 9 + 0.07 * (wx * dz - wz * dx)
+        const joined = joinCavernEntranceToWall([...carved.placements.values()][0], wallSurface)
+        const geometry = buildCavernEntranceRock([joined], 0, 0)
+        const ends = []
+        for (let i = 0; i < geometry.positions.length; i += 3) {
+            const [vx, vy, vz] = geometry.positions.subarray(i, i + 3)
+            const depth = (vx - x) * dx + (vz - z) * dz
+            assert.ok(depth < 0.25, 'the entrance lip stays inside the cutout')
+            if (Math.abs(depth + joined.join.depth) < 0.001) ends.push(vy - wallSurface(vx, vz))
+        }
+        assert.ok(ends.length > 0)
+        assert.ok(ends.every(offset => Math.abs(offset + 0.20) < 1e-5), 'the rear tunnel edge is buried in the sampled wall')
+    }
+})
+
 function loadCavernSurface(chunks, decoration) {
     return load('rockyCavernSurface', {'./cavernChunks': chunks, './cavernDecoration': decoration,
-        './cavernBiomes': load('cavernBiomes', {'./cavernDecoration': decoration})})
+        './cavernBiomes': load('cavernBiomes', {'./cavernDecoration': decoration}),
+        '../../../../../server/darkenlight_server/src/world/cavernTerrain': terrainDefinitions})
 }
 
 function edge(chunk, atX) {
@@ -51,6 +106,7 @@ test('Dark Cavern adds sharper pit and terrace breaks while keeping gradual ramp
     const layout = {tiles, seed: 97035, biomes: tiles.map(column => column.map(() => 1))}
     const build = profiles => load('rockyCavernSurface', {
         './cavernChunks': chunks, './cavernDecoration': decoration, './cavernBiomes': profiles,
+        '../../../../../server/darkenlight_server/src/world/cavernTerrain': terrainDefinitions,
     }).buildRockyCavern(layout, 'HIGH')
     const original = build({...biomes, cavernBiomes: biomes.cavernBiomes.map(biome => ({...biome, dropRuggedness: 0}))})
     const fractured = build(biomes)
@@ -74,18 +130,22 @@ test('Dark Cavern adds sharper pit and terrace breaks while keeping gradual ramp
     assert.equal(fractured.walkHeightAt(8, 8), undefined)
 })
 
-test('GM cavern walls follow the nearby floor and taller block sides close gaps across chunks', () => {
+test('GM cavern walls and depths follow the nearby floor across chunks', () => {
     const {createCavernEditHeightField, buildCavernEditBlockChunk} = load('cavernEditBlocks', {
         '@game/world/cavernTerrain': terrainDefinitions,
     })
-    const wall = {type: 0, height: 0}, depths = {type: 52, height: 0}
+    const wall = {type: 0, height: 0}, depths = {type: 52, height: 31}
     const low = {type: 51, height: 2}, high = {type: 51, height: 5}
-    const map = [[wall, wall, wall], [low, low, wall], [wall, high, wall], [high, depths, wall]]
+    const pitRow = terrainDefinitions.cavernTerrainRows.map(row => ({type: row.depths.id, height: 23}))
+    const map = [[wall, wall, wall], [low, low, wall], [wall, high, wall], [high, depths, wall], pitRow]
     const heightAt = createCavernEditHeightField(map)
     assert.equal(heightAt(0, 0), 3, 'outer wall follows the low floor')
     assert.equal(heightAt(2, 0), 6, 'wall beside two floor levels follows the higher floor')
     assert.equal(heightAt(3, 2), 6, 'depths does not lower a nearby wall')
-    assert.equal(heightAt(3, 1), -1.2)
+    assert.equal(heightAt(3, 1), 4, 'depths sits one level under the nearby floor')
+    assert.deepEqual(pitRow.map((_, z) => heightAt(4, z)), [4, 4, 4], 'all cavern types follow the floor beyond the rim')
+    assert.equal(createCavernEditHeightField([[depths]])(0, 0), terrainDefinitions.CAVERN_DEFAULT_HEIGHT - 1,
+        'a pit without a floor uses the default indoor level as its rim')
 
     const {transforms, colors} = buildCavernEditBlockChunk(map, {minX: 2, minZ: 0, maxX: 3, maxZ: 3}, heightAt)
     const instances = []
@@ -94,12 +154,13 @@ test('GM cavern walls follow the nearby floor and taller block sides close gaps 
         instances.push({z: transforms[i + 14], width: transforms[i], bottom: y - height / 2, top: y + height / 2,
             red: colors[i / 4]})
     }
-    for (const [z, top, bottom] of [[0, 6, 2], [1, 5, -1.2]]) {
-        const cap = instances.find(block => block.z === z && block.width < 1)
-        const side = instances.find(block => block.z === z && block.width === 1)
-        assertWithin([cap.bottom, cap.top, side.bottom, side.top], [top - 1, top, bottom, top - 0.055], 0.00001)
-        assert.ok(side.red < cap.red, 'the connecting wall is darker than its tile')
-    }
+    const cap = instances.find(block => block.z === 0 && block.width < 1)
+    const side = instances.find(block => block.z === 0 && block.width === 1)
+    assertWithin([cap.bottom, cap.top, side.bottom, side.top], [5, 6, 2, 5.945], 0.00001)
+    assert.ok(side.red < cap.red, 'the connecting wall is darker than its tile')
+
+    const pitChunk = buildCavernEditBlockChunk(map, {minX: 3, minZ: 1, maxX: 4, maxZ: 2}, heightAt)
+    assertWithin([pitChunk.transforms[13] + pitChunk.transforms[5] / 2], [4], 0.00001)
 })
 
 test('baked cavern chunks share terrain heights, collision and lighting normals across their border', () => {

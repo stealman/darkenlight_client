@@ -9,6 +9,8 @@ import {CAVERN_CHUNK_SIZE, cavernChunkKey, cavernChunkOrigin, getCavernLayout, s
 import type {CavernChunk, CavernDecorations, CavernRockMesh, CavernWorkerRequest, CavernWorkerResult} from './cavernChunks'
 import {buildCavernEditBlockChunk, createCavernEditHeightField} from './cavernEditBlocks'
 import {CavernDrawBatch} from './cavernDrawBatch'
+import {buildCavernEntranceRock, joinCavernEntranceToWall, placeCavernEntrances, type CavernEntrance} from './cavernEntrances'
+import type {StoneEntrance} from './statics/objects/walls'
 import {cavernBiomeMask} from './cavernBiomes'
 import {CavernRegionStream} from './cavernRegionStream'
 import {CavernPlayerReveal, CavernRevealChunk} from './cavernReveal'
@@ -67,6 +69,11 @@ export class CavernWorldRenderer {
     private window = ''
     private priority = ''
     private blockMode = false
+    private entrances = new Map<string, CavernEntrance>()
+    private entranceFloors = new Map<string, number>()
+    private entranceTerrainChanged = false
+    private entranceMesh?: Mesh
+    private entranceMeshKey = ''
     private center: ChunkPosition = {x: 0, z: 0}
     private worldCenter: ChunkPosition = {x: 0, z: 0}
     private readonly decorationAhead: ChunkPosition = {x: 0, z: 0}
@@ -101,6 +108,7 @@ export class CavernWorldRenderer {
     }
 
     hide(cancelBake = true) {
+        this.entranceMesh?.setEnabled(false)
         if (!this.window) return
         for (const entry of this.active) this.setActive(entry, false)
         this.wanted.clear()
@@ -137,6 +145,44 @@ export class CavernWorldRenderer {
 
     sampleWalkSurface(x: number, z: number) {
         return this.sample(x, z, true)
+    }
+
+    setEntrances(map: MapBlock[][], entrances: ReadonlySet<StoneEntrance>) {
+        const {placements, floors} = placeCavernEntrances(map, entrances)
+        this.entranceTerrainChanged = floors.size !== this.entranceFloors.size
+            || Array.from(floors).some(([tile, height]) => this.entranceFloors.get(tile) !== height)
+        this.entranceFloors = floors
+        if (placements.size !== this.entrances.size
+            || Array.from(placements).some(([tile, entrance]) => this.entrances.get(tile)?.y !== entrance.y)) this.surfaceRevision++
+        this.entrances = placements
+    }
+
+    getEntrance(x: number, z: number) {
+        return this.entrances.get(`${x};${z}`)
+    }
+
+    getEntranceFloor(x: number, z: number) {
+        if (!this.entranceFloors.size) return undefined
+        return this.entranceFloors.get(`${x};${z}`)
+    }
+
+    private renderEntrances() {
+        if (!this.entrances.size && !this.entranceMesh) return
+        const visible = Array.from(this.entrances.values())
+            .filter(({x, z}) => ViewportManager.isPointNearVisibleBounds(x, z, 3))
+            .map(entrance => joinCavernEntranceToWall(entrance, (x, z) => this.sampleSurface(x, z)))
+        const {x, z} = this.origin.position
+        const key = JSON.stringify([x, z, visible])
+        if (key !== this.entranceMeshKey) {
+            if (this.entranceMesh) {
+                Lights.unregisterSharedLightMesh(this.entranceMesh)
+                this.entranceMesh.dispose()
+                this.entranceMesh = undefined
+            }
+            this.entranceMeshKey = key
+            if (visible.length) this.entranceMesh = this.createRockMesh('cavernEntranceRock', buildCavernEntranceRock(visible, x, z)).mesh
+        }
+        this.entranceMesh?.setEnabled(true)
     }
 
     updateView(camera: Camera, feet: Vector3 | null, height: number, dt: number) {
@@ -193,13 +239,15 @@ export class CavernWorldRenderer {
         }
         this.worldCenter = center
         const detail = Settings.detailLevel.name as CavernDetail
-        if (this.worldId !== worldId || this.source !== map || this.revision !== revision || this.detail !== detail) {
+        if (this.worldId !== worldId || this.source !== map || this.revision !== revision || this.detail !== detail || this.entranceTerrainChanged) {
             this.worldId = worldId
             this.source = map
             this.revision = revision
             this.detail = detail
-            this.prepare(map, detail, import.meta.env.PROD && bundled && revision === 0)
+            this.entranceTerrainChanged = false
+            this.prepare(map, detail, import.meta.env.PROD && bundled && revision === 0 && !this.entranceFloors.size)
         }
+        this.renderEntrances()
         const {x, z} = this.origin.position
         const localX = center.x - x, localZ = center.z - z
         this.center.x = localX
@@ -256,6 +304,7 @@ export class CavernWorldRenderer {
         const [entry] = this.uploadQueue.splice(nearest, 1)
         this.upload(entry)
         this.setActive(entry, true)
+        this.renderEntrances()
         this.trimMeshCache()
     }
 
@@ -549,7 +598,7 @@ export class CavernWorldRenderer {
         const {x, z, layout} = getCavernLayout(map.length, map[0]?.length ?? 0, this.worldId, (tx, tz) => {
             const block = map[tx][tz]
             const kind = cavernTerrainForType(block.type)?.kind
-            return kind === 'wall' ? 'VOID' : kind === 'depths' ? 'DEPTHS' : block.height
+            return kind === 'wall' ? this.getEntranceFloor(tx, tz) ?? 'VOID' : kind === 'depths' ? 'DEPTHS' : block.height
         }, (tx, tz) => cavernTerrainForType(map[tx][tz].type)?.biome ?? 0)
         this.origin.position.set(x, 0, z)
         if (!layout.tiles.length) {
@@ -582,7 +631,11 @@ export class CavernWorldRenderer {
     }
 
     private renderBlocks(map: MapBlock[][], bounds: CavernBounds) {
-        const heightAt = this.editHeightAt ??= createCavernEditHeightField(map)
+        if (!this.editHeightAt) {
+            const mapHeight = createCavernEditHeightField(map)
+            this.editHeightAt = (x, z) => this.getEntranceFloor(x, z) ?? mapHeight(x, z)
+        }
+        const heightAt = this.editHeightAt
         const wanted = new Set<string>()
         for (let x = bounds.minX; x < bounds.maxX; x += EDIT_CHUNK_SIZE) {
             for (let z = bounds.minZ; z < bounds.maxZ; z += EDIT_CHUNK_SIZE) {
@@ -617,7 +670,8 @@ export class CavernWorldRenderer {
         // Babylon stores thin-instance vertex buffers on the geometry shared by clones.
         mesh.makeGeometryUnique()
         mesh.thinInstanceEnablePicking = true
-        const {transforms, colors} = buildCavernEditBlockChunk(map, bounds, heightAt)
+        const {transforms, colors} = buildCavernEditBlockChunk(map, bounds, heightAt,
+            (x, z) => this.getEntranceFloor(x, z) !== undefined)
         mesh.thinInstanceSetBuffer('matrix', transforms, 16)
         mesh.thinInstanceSetBuffer('color', colors, 4)
         this.blockTransforms.set(mesh, transforms)

@@ -1,7 +1,7 @@
 <template>
     <section class="gm-editor">
         <header class="gm-editor__header">
-            <strong>{{ editingStatic ? 'Edit ' + objectName : 'Place a static object' }}</strong>
+            <strong>{{ editingStatic ? (moving ? 'Move ' : 'Edit ') + objectName : 'Place a static object' }}</strong>
             <small v-if="editingStatic">X {{ editingStatic.position.x }} · Z {{ editingStatic.position.z }}</small>
         </header>
 
@@ -123,10 +123,13 @@
 
         <template v-if="editingStatic">
             <div class="gm-editor__actions">
+                <button type="button" class="dialog-button" aria-keyshortcuts="M" :aria-pressed="moving"
+                    @click="GMManager.toggleSelectionMove()">{{ moving ? 'Cancel move' : 'Move' }}</button>
                 <button class="dialog-button gm-editor__danger" @click="GMManager.deleteSelectedStatic()">Delete</button>
                 <button class="dialog-button" @click="selectNone()">Close</button>
             </div>
-            <p v-if="hasCampFacing || hasLightSettings || selectedObjectType === 'SIGNPOST'" class="gm-editor__hint">Changes are saved automatically.</p>
+            <p v-if="moving" class="gm-editor__hint">Click the destination tile.</p>
+            <p v-else-if="hasCampFacing || hasLightSettings || selectedObjectType === 'SIGNPOST'" class="gm-editor__hint">Changes are saved automatically.</p>
         </template>
         <p v-else class="gm-editor__hint">
             {{ selectedObject ? 'Click a tile to place the object. Choose None to select an existing object.' : 'Click an existing object to edit it.' }}
@@ -159,6 +162,7 @@ const entranceDestinationX = GMManager.entranceDestinationX
 const entranceDestinationZ = GMManager.entranceDestinationZ
 const teleportWorlds = computed(() => GMManager.teleportWorlds.value)
 const editingStatic = GMManager.editingStatic
+const moving = GMManager.movingStatic
 const directions = ['-X', '+X', '-Z', '+Z']
 const hasCampFacing = computed(() =>
     (selectedObjectType.value === 'CAMP' && ![308, 310].includes(selectedObject.value))

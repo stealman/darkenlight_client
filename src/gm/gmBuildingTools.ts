@@ -1,8 +1,6 @@
 import { Connector } from '@/network/connector'
 import { GMBuildingChange } from '@/network/messages'
 import { GMSceneManager } from '@/babylon/gm/GmSceneManager'
-import { WorldDataManager } from '@/data/worldDataManager'
-import { Vector3 } from '@babylonjs/core'
 import type { Ray } from '@babylonjs/core'
 import { BUILDING_WEAR_DEFAULTS, normalizeBuildingAppearance, SHELTER_SHAPE_DEFAULTS } from '@game/world/buildings/buildingAppearance'
 import { BuildingManager } from '@/babylon/world/buildings/buildingManager'
@@ -93,33 +91,5 @@ export const gmBuildingTools = {
         GMManager.editingBuilding.value = null
         GMManager.selectedBuildingType.value = 0
         GMManager.movingBuilding.value = false
-    },
-
-    getLowestAffectedBlockHeight(centerPos: Vector3, size: number): number {
-        let lowestHeight = Number.MAX_SAFE_INTEGER
-        const halfSize = Math.floor(size / 2)
-        for (let offsetX = -halfSize; offsetX <= halfSize; offsetX++) {
-            for (let offsetZ = -halfSize; offsetZ <= halfSize; offsetZ++) {
-                const block = WorldDataManager.getBlockMap()[centerPos.x + offsetX]?.[centerPos.z + offsetZ]
-                if (block && block.height < lowestHeight) {
-                    lowestHeight = block.height
-                }
-            }
-        }
-        return lowestHeight
-    },
-
-    getHighestAffectedBlockHeight(centerPos: Vector3, size: number): number {
-        let highestHeight = Number.MIN_SAFE_INTEGER
-        const halfSize = Math.floor(size / 2)
-        for (let offsetX = -halfSize; offsetX <= halfSize; offsetX++) {
-            for (let offsetZ = -halfSize; offsetZ <= halfSize; offsetZ++) {
-                const block = WorldDataManager.getBlockMap()[centerPos.x + offsetX]?.[centerPos.z + offsetZ]
-                if (block && block.height > highestHeight) {
-                    highestHeight = block.height
-                }
-            }
-        }
-        return highestHeight
     },
 }

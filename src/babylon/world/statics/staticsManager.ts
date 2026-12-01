@@ -69,6 +69,7 @@ import { StaticSunShadowBoxes } from '../sunShadowProxyBatch'
 type StaticTerrainSurface = {
     surfaceRevision: number
     sampleSurface(x: number, z: number): number | undefined
+    getEntrance?(x: number, z: number): {y: number} | undefined
 }
 
 export const StaticsManager = {
@@ -85,7 +86,7 @@ export const StaticsManager = {
     staticPositions: null as {map: MapBlock[][], terrainRevision: number, floorRevision: number,
         surface: StaticTerrainSurface | null, surfaceRevision?: number} | null,
     cornerConnectionsDirty: true,
-    dungeonEntrances: new Set<StaticObject>(),
+    dungeonEntrances: new Set<StoneEntrance>(),
     walkableObjectsByTile: new Map<string, StaticObject>(),
     benchesByTile: new Map<string, StaticObject[]>(),
     activeBarrel: null as CampBarrel | null,
@@ -308,6 +309,10 @@ export const StaticsManager = {
     },
 
     getBaseHeight(x: number, z: number, type: number, surface?: StaticTerrainSurface | null) {
+        if (type === 281 && Lights.indoor) {
+            const entrance = surface?.getEntrance?.(x, z)
+            if (entrance) return entrance.y
+        }
         const tileX = Math.floor(x)
         const tileZ = Math.floor(z)
         const block = WorldDataManager.getBlockMap()[tileX][tileZ]
@@ -402,7 +407,7 @@ export const StaticsManager = {
                     this.animatingBarrels.delete(obj)
                     if (this.activeBarrel === obj) this.activeBarrel = null
                 }
-                this.dungeonEntrances.delete(obj)
+                if (obj instanceof StoneEntrance) this.dungeonEntrances.delete(obj)
                 for (const [tile, walkable] of this.walkableObjectsByTile) {
                     if (walkable === obj) this.walkableObjectsByTile.delete(tile)
                 }
@@ -675,7 +680,9 @@ export const StaticsManager = {
         for (const obj of this.allStatics) {
             const x = Math.floor(obj.position.x)
             const z = Math.floor(obj.position.z)
-            if (ViewportManager.isPointInVisibleMatrix(x, z, 2, obj.position.y)
+            if ((obj instanceof StoneEntrance && Lights.indoor
+                ? ViewportManager.isPointNearVisibleBounds(obj.renderPosition.x, obj.renderPosition.z, 3)
+                : ViewportManager.isPointInVisibleMatrix(x, z, 2, obj.position.y))
                 || (obj instanceof CemeteryIronFence && obj.getSize() === 2
                     && ViewportManager.isPointInVisibleMatrix(x + obj.getSizeX() - 1, z + obj.getSizeZ() - 1, 2, obj.position.y))) {
                 nextVisible.push(obj)

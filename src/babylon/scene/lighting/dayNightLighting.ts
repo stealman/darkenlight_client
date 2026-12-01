@@ -10,6 +10,7 @@ import { getBrightnessIntensityFactor, Settings } from '@/settings/settings'
 import type { DayNightCycleSync } from '@/network/messageIfs'
 import {
     BUILDING_PERSONAL_LIGHT_INTENSITY_FACTOR,
+    DAY_SUN_COLOR,
     DEFAULT_DAY_NIGHT_CYCLE_DURATION_MS,
     INDOOR_PERSONAL_SHADOW_DARKNESS,
     INITIAL_DAY_NIGHT_PHASE,
@@ -40,7 +41,6 @@ const NIGHT_SUN_INTENSITY_FACTOR = 0
 const DEFAULT_SUN_INTENSITY = 1.25
 const DEFAULT_PERSONAL_LIGHT_INTENSITY = 2.5 + (4 / 9)
 const OUTDOOR_PERSONAL_LIGHT_FACTOR = 0.75
-const DAY_SUN_COLOR = new Color3(1, 0.91, 0.78)
 const TWILIGHT_SUN_COLOR = new Color3(1, 0.32, 0.1)
 const NIGHT_SUN_COLOR = new Color3(0.3, 0.4, 0.68)
 const DAY_FOG_COLOR = new Color3(0.2, 0.22, 0.24)

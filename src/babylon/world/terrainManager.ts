@@ -89,6 +89,7 @@ export const TerrainManager = {
         } else {
             this.outdoorTerrain?.setEnabled(false)
             this.cavernTerrain ??= new CavernWorldRenderer(WorldRenderer.worldParentNode!)
+            this.cavernTerrain.setEntrances(map, StaticsManager.dungeonEntrances)
             this.cavernTerrain.render(MyPlayer.worldId, map, world.renderRevision, center, blockTerrain, !!world.originalBlocks)
         }
         StaticsManager.resolveStackedStaticPositions(outdoor ? this.outdoorTerrain : this.cavernTerrain)
@@ -116,6 +117,10 @@ export const TerrainManager = {
         if (Lights.indoor && this.cavernTerrain?.isCurrent(MyPlayer.worldId)) {
             return this.cavernTerrain.sampleSurface(x, z)
         }
+    },
+
+    getIndoorEntranceFloor(x: number, z: number) {
+        if (this.cavernTerrain?.isCurrent(MyPlayer.worldId)) return this.cavernTerrain.getEntranceFloor(x, z)
     },
 
     renderWaterArea(blockMap: MapBlock[][], center: {x: number, y: number, z: number}, revision: number) {

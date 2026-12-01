@@ -16,8 +16,6 @@ import { Settings } from '@/settings/settings'
 import { MyPlayer } from '@/data/myPlayer'
 import { getStaticLightIntensityLevelFactor, getStaticLightLevel, getStaticLightRangeLevelFactor, type StaticLightMetadata } from '@/babylon/scene/lighting/lightConfig'
 
-import { StaticSurfaceAtlas, StaticSurfacePlanes } from '../staticSurfacePlanes'
-
 export class Wall2 extends BaseStaticObject {
     constructor(type: number, position: Vector3, rotation: number, material: Vector2) {
         super(type, position, rotation, material, null)
@@ -349,10 +347,10 @@ export interface StoneEntranceMetadata extends StaticLightMetadata {
 
 const PORTAL_LIGHT_COLOR = new Color3(0.65, 0.16, 1)
 const PORTAL_LIGHT_HEIGHT = 1
-const PORTAL_LIGHT_OUTWARD_OFFSET = 1.05
+const PORTAL_LIGHT_DEPTH = -0.45
 
 export class StoneEntrance extends BaseStaticObject {
-    private readonly facing: StoneEntranceFacing
+    readonly facing: StoneEntranceFacing
     private readonly portalLightPosition = new Vector3()
     private readonly portalLightDirection = new Vector3()
     private readonly lightIntensity: number
@@ -361,7 +359,7 @@ export class StoneEntrance extends BaseStaticObject {
     private rockStart = 0
 
     constructor(type: number, position: Vector3, metadata?: StoneEntranceMetadata) {
-        super(type, position, 0, MaterialEnum1.TERRAIN_ROCK.uv, StaticSurfacePlanes.getPrefab(true))
+        super(type, position, 0, MaterialEnum1.TERRAIN_ROCK.uv, null)
         this.facing = metadata?.facing === '-X' || metadata?.facing === '+X' || metadata?.facing === '-Z' || metadata?.facing === '+Z'
             ? metadata.facing
             : '+Z'
@@ -379,15 +377,7 @@ export class StoneEntrance extends BaseStaticObject {
     }
 
     render() {
-        this.renderArch()
-        const facingX = this.facing === '+X' ? 1 : this.facing === '-X' ? -1 : 0
-        const facingZ = this.facing === '+Z' ? 1 : this.facing === '-Z' ? -1 : 0
-        const portalDepth = Lights.indoor ? 0.91 : 0.65
-        this.prefab!.matrices.push(Matrix.Scaling(2, 2, 1)
-            .multiply(Matrix.RotationY(facingX === 0 ? 0 : Math.PI / 2))
-            .multiply(Matrix.Translation(this.renderPosition.x + facingX * portalDepth,
-                this.renderPosition.y + 1, this.renderPosition.z + facingZ * portalDepth)))
-        this.prefab!.uvData.push(StaticSurfaceAtlas.portal)
+        if (!Lights.indoor) this.renderArch()
         this.registerLight()
     }
 
@@ -408,7 +398,8 @@ export class StoneEntrance extends BaseStaticObject {
     }
 
     private registerLight() {
-        this.updatePortalLightTransform()
+        const cavernEntrance = Lights.indoor ? TerrainManager.cavernTerrain?.getEntrance(this.position.x, this.position.z) : undefined
+        this.updatePortalLightTransform(Lights.indoor ? cavernEntrance?.approachSign ?? 1 : -1)
         Lights.registerStaticLight(this.getLightId(), this.portalLightPosition, {
             color: PORTAL_LIGHT_COLOR,
             height: 0,
@@ -432,25 +423,22 @@ export class StoneEntrance extends BaseStaticObject {
         return 8 * getStaticLightRangeLevelFactor(this.lightRange)
     }
 
-    private updatePortalLightTransform() {
+    private updatePortalLightTransform(approachDirection: number) {
         const facingX = this.facing === '+X' ? 1 : this.facing === '-X' ? -1 : 0
         const facingZ = this.facing === '+Z' ? 1 : this.facing === '-Z' ? -1 : 0
-        const approachDirection = Lights.indoor ? 1 : -1
+        const approachX = facingX * approachDirection
+        const approachZ = facingZ * approachDirection
         this.portalLightPosition.set(
-            this.renderPosition.x + (facingX * PORTAL_LIGHT_OUTWARD_OFFSET),
+            this.renderPosition.x + approachX * PORTAL_LIGHT_DEPTH,
             this.renderPosition.y + PORTAL_LIGHT_HEIGHT + this.deleteBounceOffset,
-            this.renderPosition.z + (facingZ * PORTAL_LIGHT_OUTWARD_OFFSET),
+            this.renderPosition.z + approachZ * PORTAL_LIGHT_DEPTH,
         )
-        this.portalLightDirection.set(
-            facingX * approachDirection,
-            -0.35,
-            facingZ * approachDirection,
-        ).normalize()
+        this.portalLightDirection.set(approachX, Lights.indoor ? -1.5 : -0.35, approachZ).normalize()
     }
 
     protected onDeleteBounceOffset(offset: number) {
         this.deleteBounceOffset = offset
-        this.updatePortalLightTransform()
+        this.portalLightPosition.y = this.renderPosition.y + PORTAL_LIGHT_HEIGHT + offset
     }
 
     private renderArch() {
@@ -463,14 +451,14 @@ export class StoneEntrance extends BaseStaticObject {
         const cos = Math.cos(turn), sin = Math.sin(turn)
         const variation = createStaticVariation(MyPlayer.worldId, this.position, this.type)
         const {x: cx, y, z: cz} = this.renderPosition
-        const snowy = !Lights.indoor && this.hasSnowInFootprint(map)
+        const snowy = this.hasSnowInFootprint(map)
         let part = 0
         const stone = (side: number, depth: number, bottom: number, width: number, height: number,
             thickness: number, pitch: number, cap = false) => {
             const x = cx + side * cos + depth * sin
             const z = cz - side * sin + depth * cos
             const tile = map[Math.round(x)]?.[Math.round(z)]
-            const terrain = tile?.type && !Lights.indoor
+            const terrain = tile?.type
                 ? TerrainManager.outdoorTerrain?.sampleSurface(x, z) ?? tile.totalHeight : undefined
             const ground = terrain == null ? y : Math.min(y + 0.55, terrain)
             const shape = (part + 2) % STONE_SHAPE_COUNT
@@ -492,21 +480,19 @@ export class StoneEntrance extends BaseStaticObject {
         stone(-0.11, -0.33, 2.14, 1.95, 0.88, 1.25, -0.06, true)
         stone(0.21, 0.76, 2.18, 1.90, 1.03, 1.49, 0.11, true)
         // The rear shoulders merge with the nearby slope. The passage stays clear between them.
-        if (!Lights.indoor) {
-            for (const side of [-1, 1]) {
-                const x = cx + side * 1.62 * cos + 1.22 * sin
-                const z = cz - side * 1.62 * sin + 1.22 * cos
-                const terrain = map[Math.round(x)]?.[Math.round(z)]
-                if (terrain?.type && terrain.height > y + 0.35) {
-                    stone(side * 1.62, 1.22, 0.67, 1.42, Math.min(2.9, terrain.height - y + 0.4),
-                        1.62, side * 0.14, true)
-                }
+        for (const side of [-1, 1]) {
+            const x = cx + side * 1.62 * cos + 1.22 * sin
+            const z = cz - side * 1.62 * sin + 1.22 * cos
+            const terrain = map[Math.round(x)]?.[Math.round(z)]
+            if (terrain?.type && terrain.height > y + 0.35) {
+                stone(side * 1.62, 1.22, 0.67, 1.42, Math.min(2.9, terrain.height - y + 0.4),
+                    1.62, side * 0.14, true)
             }
         }
     }
 
     protected captureAdditionalRenderMatrices() {
-        this.captureMatrixHeights(StoneBatch.prefab, this.rockStart)
+        if (!Lights.indoor) this.captureMatrixHeights(StoneBatch.prefab, this.rockStart)
     }
 
     private hasSnowInFootprint(map: ReturnType<typeof WorldDataManager.getBlockMap>) {

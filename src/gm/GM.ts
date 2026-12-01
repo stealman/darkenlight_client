@@ -12,11 +12,12 @@ import { GMSceneManager } from '@/babylon/gm/GmSceneManager'
 import { WorldDataManager } from '@/data/worldDataManager'
 import { WorldRenderer } from '@/babylon/world/worldRenderer'
 import { WATER_BLOCK_TYPE } from '@/babylon/world/terrainRoofShape'
-import { isCavernGap } from '@game/world/cavernTerrain'
+import { CAVERN_DEFAULT_HEIGHT, isCavernDepths, isCavernGap } from '@game/world/cavernTerrain'
 import { TerrainEnum1 } from '@/babylon/materials'
 import { isTreeSize, type TreeFoliage } from '@game/world/treeAppearance'
 import { DEFAULT_WALKABLE_BLOCK_WIDTH } from '@game/world/statics/walkableBlock'
-import { ref, shallowRef, watch } from 'vue'
+import { cemeteryFenceSize, DEFAULT_CEMETERY_FENCE_CORNER, type CemeteryFenceMetadata } from '@game/world/statics/cemeteryFence'
+import { computed, ref, shallowRef, watch } from 'vue'
 import { Vector3 } from '@babylonjs/core'
 import type { BuildingAppearance } from '@game/world/buildings/buildingAppearance'
 import { GMSpawns } from '@/gm/GmSpawns'
@@ -31,7 +32,7 @@ import { BuildingManager } from '@/babylon/world/buildings/buildingManager'
 import type { BuildingData } from '@/babylon/world/buildings/buildingManager'
 import { GMFoggyAreas } from '@/gm/GmFoggyAreas'
 import type { EquipmentDecorationData } from '@/babylon/world/equipmentDecorationsManager'
-import { VOID_TERRAIN_SELECTION, STONE_PATH_TERRAIN_SELECTION, BEIGE_STONE_PATH_TERRAIN_SELECTION, STONE_ENTRANCE_STATIC_ID, LOG_PILE_STATIC_ID } from './gmObjectTypes'
+import { VOID_TERRAIN_SELECTION, STONE_PATH_TERRAIN_SELECTION, BEIGE_STONE_PATH_TERRAIN_SELECTION, STONE_ENTRANCE_STATIC_ID, LOG_PILE_STATIC_ID, CEMETERY_IRON_FENCE_STATIC_ID } from './gmObjectTypes'
 import { rectangularFootprint, buildingFootprint } from './gmSelectionFootprints'
 
 /**
@@ -165,6 +166,7 @@ export const GMManager = {
     pendingDelete: null as ({type: 'STATIC', x: number, z: number, staticType?: number}
         | {type: 'BUILDING', id: number}) | null,
     editingStatic: shallowRef<StaticObject | null>(null),
+    movingStatic: ref(false),
     selectedStoneWallTiles: shallowRef<Array<{x: number, z: number}>>([]),
     staticHoverActive: false,
     nextSelectionPreviewTime: 0,
@@ -176,7 +178,8 @@ export const GMManager = {
         if (Connector.localGameMode === 'play') {
             this.toggleGmPanel()
         } else if (this.editingStatic.value) {
-            this.clearStaticSelection()
+            if (this.movingStatic.value) this.movingStatic.value = false
+            else this.clearStaticSelection()
         } else if (this.editingBuilding.value) {
             if (this.movingBuilding.value) this.movingBuilding.value = false
             else this.cancelBuildingEdit()
@@ -198,6 +201,19 @@ export const GMManager = {
         } else {
             this.toggleGmPanel()
         }
+    },
+
+    toggleSelectionMove() {
+        if (!this.gmPanelVisible.value || this.pendingDelete) return false
+        if (this.tab === GmTabs.BUILDINGS_EDIT && this.editingBuilding.value) {
+            this.movingBuilding.value = !this.movingBuilding.value
+            return true
+        }
+        if (this.activeStaticTypes && this.editingStatic.value && this.selectedStoneWallTiles.value.length <= 1) {
+            this.movingStatic.value = !this.movingStatic.value
+            return true
+        }
+        return false
     },
 
     toggleGmPanel() {
@@ -240,13 +256,12 @@ export const GMManager = {
             const data = []
             const markerPos = new Vector3(GMSceneManager.hoverBlockMarker!.position.x, 0, GMSceneManager.hoverBlockMarker!.position.z)
             const halfSize = Math.floor(this.affectedSize.value / 2)
-            const lowestHeight = this.getLowestAffectedBlockHeight(markerPos, this.affectedSize.value)
-            const highestHeight = this.getHighestAffectedBlockHeight(markerPos, this.affectedSize.value)
+            const editElevation = this.terrainEditMode.value !== 'minable' && this.selectedTerrain.value === 0
             const sanitizedMinable = this.getSanitizedMinableValue()
             for (let offsetX = -halfSize; offsetX <= halfSize; offsetX++) {
                 for (let offsetZ = -halfSize; offsetZ <= halfSize; offsetZ++) {
                     const block = WorldDataManager.getBlockMap()[markerPos.x + offsetX]?.[markerPos.z + offsetZ]
-                    if (!block) continue
+                    if (!block || (editElevation && this.indoorTerrain.value && isCavernDepths(block.type))) continue
                     let height = block.height
                     let type = block.type
                     let snowed = block.snowed
@@ -256,20 +271,7 @@ export const GMManager = {
 
                     if (this.terrainEditMode.value === 'minable') {
                         minable = sanitizedMinable
-                    } else if (this.selectedTerrain.value === 0) {
-
-                        // For elevation UP, only elevate blocks with lowest height
-                        if (!this.shiftKeyPressed.value) {
-                            if (block.height === lowestHeight) {
-                                height += 1
-                            }
-                        } else {
-                            // For elevation DOWN, only lower blocks with highest height
-                            if (block.height === highestHeight) {
-                                height -= 1
-                            }
-                        }
-                    } else {
+                    } else if (!editElevation) {
                         // Terrain type change
                         if (this.selectedTerrain.value == 100) {
                             snowed = true
@@ -290,7 +292,7 @@ export const GMManager = {
                         } else {
                             type = this.selectedTerrain.value === VOID_TERRAIN_SELECTION ? 0 : this.selectedTerrain.value
                             if (this.indoorTerrain.value) {
-                                if (!isCavernGap(type) && isCavernGap(block.type) && block.height === 0) {
+                                if (!isCavernGap(type) && isCavernGap(block.type) && block.height === CAVERN_DEFAULT_HEIGHT) {
                                     const x = markerPos.x + offsetX, z = markerPos.z + offsetZ
                                     const map = WorldDataManager.getBlockMap()
                                     const neighbors = [map[x - 1]?.[z], map[x + 1]?.[z], map[x]?.[z - 1], map[x]?.[z + 1]]
@@ -312,6 +314,15 @@ export const GMManager = {
                         beigeStonePath: beigeStonePath,
                         minable: minable
                     })
+                }
+            }
+            if (!data.length) return
+            if (editElevation) {
+                const heights = data.map(tile => tile.height)
+                const lower = this.shiftKeyPressed.value
+                const edgeHeight = lower ? Math.max(...heights) : Math.min(...heights)
+                for (const tile of data) {
+                    if (tile.height === edgeHeight) tile.height += lower ? -1 : 1
                 }
             }
             Connector.sendMessage(new GMTerrainChange(data))
@@ -354,6 +365,10 @@ export const GMManager = {
         const staticTypes = this.activeStaticTypes
         if (staticTypes) {
             const {x, z} = GMSceneManager.hoverBlockMarker!.position
+            if (this.movingStatic.value) {
+                this.moveSelectedStatic(x, z)
+                return
+            }
             if (extendSelection && this.tab === GmTabs.WALLS_AND_FENCES_EDIT) {
                 const wall = StaticsManager.getStoneWallAt(x, z)
                 if (wall) this.toggleStoneWallSelection(wall)
@@ -461,7 +476,7 @@ export const GMManager = {
         const staticTypes = this.activeStaticTypes
         StaticsManager.updateSelectionPreview(
             marker?.isEnabled() === true && (deletingStatics
-                || (this.gmPanelVisible.value && staticTypes !== null && this.staticHoverActive && !this.placingStatic)),
+                || (this.gmPanelVisible.value && staticTypes !== null && this.staticHoverActive && !this.placingStatic && !this.movingStatic.value)),
             Math.round(marker?.position.x ?? 0),
             Math.round(marker?.position.z ?? 0),
             actualTime,
@@ -493,6 +508,28 @@ export const GMManager = {
     },
 
     updateStaticMarkerFootprint() {
+        if (!this.activeStaticTypes) return
+
+        const movingObject = this.movingStatic.value ? selectedStaticMarkerObject.value : null
+        if (movingObject) {
+            GMSceneManager.setHoverBlockMarkerFootprint(rectangularFootprint(movingObject.getSizeX(), movingObject.getSizeZ()))
+            return
+        }
+
+        if (this.tab === GmTabs.WALLS_AND_FENCES_EDIT) {
+            const metadata: CemeteryFenceMetadata | undefined = this.selectedWallFence.value === CEMETERY_IRON_FENCE_STATIC_ID && !this.editingStatic.value
+                ? {
+                    orientation: this.palisadeOrientation.value === 'X' ? 'X' : 'Z',
+                    corner: this.cemeteryFenceIsCorner.value ? DEFAULT_CEMETERY_FENCE_CORNER : undefined,
+                    length: 2,
+                }
+                : undefined
+            GMSceneManager.setHoverBlockMarkerFootprint(rectangularFootprint(
+                cemeteryFenceSize(metadata, 'X'), cemeteryFenceSize(metadata, 'Z'),
+            ))
+            return
+        }
+
         const objectInfo = this.editingStatic.value ? undefined : StaticObjectsCodebook.get(this.selectedStatic.value)
         if (!objectInfo) {
             GMSceneManager.setHoverBlockMarkerFootprint([{x: 0, z: 0}])
@@ -581,14 +618,35 @@ watch(() => {
     }
 })
 
-watch(GMManager.selectedStoneWallTiles, tiles => GMSceneManager.showSelectedStaticTiles(tiles))
+const selectedStaticMarkerObject = computed(() => {
+    const selected = GMManager.editingStatic.value
+    if (!selected) return null
+    StaticsManager.objectsRevision.value
+    const {x, z} = selected.position
+    const stack = StaticsManager.staticsByTile.get(`${x};${z}`)
+    return stack ? Array.from(stack).find(object => object.type === selected.type) ?? selected : selected
+})
+
+watch([selectedStaticMarkerObject, GMManager.selectedStoneWallTiles], ([object, walls]) => {
+    if (walls.length > 1 || !object) {
+        GMSceneManager.showSelectedStaticTiles(walls)
+        return
+    }
+    const {x, z} = object.position
+    GMSceneManager.showSelectedStaticTiles(rectangularFootprint(object.getSizeX(), object.getSizeZ())
+        .map(offset => ({x: x + offset.x, z: z + offset.z})))
+})
 
 
 export { selectedStoneWallAttributes } from './gmStaticTools'
 
 watch([
-    GMManager.editingStatic,
+    selectedStaticMarkerObject,
+    GMManager.movingStatic,
     GMManager.selectedStatic,
+    GMManager.selectedWallFence,
+    GMManager.palisadeOrientation,
+    GMManager.cemeteryFenceIsCorner,
     GMManager.campObjectFacing,
     GMManager.logPileLength,
     GMManager.entranceFacing,

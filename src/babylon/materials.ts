@@ -22,7 +22,6 @@ export const Materials = {
     blockMat1: null as PBRCustomMaterial | null,
     blockMatTrans: null as PBRCustomMaterial | null,
 
-    entrancePortalMaterial: null as PBRCustomMaterial | null,
     staticSurfaceMaterial: null as PBRCustomMaterial | null,
     weaponTrailMaterial: null as StandardMaterial | null,
     powerStrikeWeaponTrailMaterial: null as StandardMaterial | null,
@@ -34,7 +33,6 @@ export const Materials = {
         this.blockMatTrans = this.createBlockMatTrans(scene)
         this.staticSurfaceMaterial = this.getPBRCustomMaterial(scene, "staticSurfaces", "/textures/statics/", "static-surfaces.svg", 1 / 16, 1 / 4, true)
         this.staticSurfaceMaterial.albedoTexture!.hasAlpha = true
-        this.entrancePortalMaterial = this.createEntrancePortalMaterial(scene)
         this.weaponTrailMaterial = this.createWeaponTrailMaterial(scene)
         this.powerStrikeWeaponTrailMaterial = this.createPowerStrikeWeaponTrailMaterial(scene)
         this.preciseShotArrowTrailMaterial = this.createPreciseShotArrowTrailMaterial(scene)
@@ -212,41 +210,6 @@ export const Materials = {
         }
 
         return mat
-    },
-
-    createEntrancePortalMaterial(scene: Scene): PBRCustomMaterial {
-        const mat = this.getPBRCustomMaterialFrom(scene, 'staticPortals', '/textures/statics/', 'static-surfaces.svg', 1 / 16, 1 / 4, false,
-            {metallic: 0.6, roughness: 0.4, directIntensity: 1, environmentIntensity: 0.5})
-        mat.albedoTexture!.hasAlpha = true
-        mat.backFaceCulling = false
-        mat.transparencyMode = PBRMaterial.PBRMATERIAL_ALPHABLEND
-        mat.useAlphaFromAlbedoTexture = true
-        mat.name = 'stoneEntrancePortalMaterial'
-        mat.alpha = 0.42
-        mat.emissiveColor = new Color3(0.08, 0.02, 0.08)
-        mat.Vertex_Definitions(`${mat.CustomParts.Vertex_Definitions}
-            varying vec2 vPortalOpening;
-        `)
-        mat.Vertex_Before_PositionUpdated(`${mat.CustomParts.Vertex_Before_PositionUpdated}
-            vPortalOpening = uv;
-        `)
-        mat.Fragment_Definitions('varying vec2 vPortalOpening;')
-        mat.Fragment_Custom_Alpha(`
-            vec2 opening = vec2((vPortalOpening.x - 0.5) * 2.12, max(0.0, vPortalOpening.y - 0.43) * 1.77);
-            float edge = length(opening) + 0.026 * sin(vPortalOpening.y * 27.0 + vPortalOpening.x * 41.0);
-            alpha *= (1.0 - smoothstep(0.87, 1.0, edge)) * smoothstep(0.0, 0.055, vPortalOpening.y);
-        `)
-        return mat
-    },
-
-    onFrame(time: number) {
-        const mat = this.entrancePortalMaterial
-        if (!mat) {
-            return
-        }
-
-        const strength = 0.08 + ((Math.sin(time / 850) + 1) * 0.06)
-        mat.emissiveColor.set(strength, strength * 0.25, strength)
     },
 
 }

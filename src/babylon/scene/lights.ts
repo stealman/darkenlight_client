@@ -17,6 +17,7 @@ import type { StaticLightProfile, StaticLightSlot, StaticLightSource } from '@/b
 import {
     BUILDING_PERSONAL_LIGHT_HEIGHT,
     BUILDING_PERSONAL_LIGHT_TRANSITION_SECONDS,
+    DAY_SUN_COLOR,
     DEFAULT_DAY_NIGHT_CYCLE_DURATION_MS,
     DEFAULT_ENVIRONMENT_INTENSITY,
     getPersonalLightRange,
@@ -128,7 +129,7 @@ export const Lights = {
         this.sunLight.shadowFrustumSize = 96
         this.sunLight.shadowMinZ = 0.1
         this.sunLight.shadowMaxZ = 128
-        this.sunLight.diffuse = new Color3(1, 0.91, 0.78)
+        this.sunLight.diffuse.copyFrom(DAY_SUN_COLOR)
 
         this.personalLight = new SpotLight(
             "personalIndoorLight",

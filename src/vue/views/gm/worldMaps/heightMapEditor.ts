@@ -1,3 +1,5 @@
+import {CAVERN_DEFAULT_HEIGHT} from '@game/world/cavernTerrain'
+
 export const HEIGHT_EDIT_MODES = ['exact', 'up', 'down', 'area']
 export const SQUARE_BRUSH_SIZES = [1, 2, 3]
 export const CIRCLE_BRUSH_SIZES = [4, 6, 8, 10, 12, 16, 20]
@@ -5,11 +7,13 @@ export const CIRCLE_BRUSH_SIZES = [4, 6, 8, 10, 12, 16, 20]
 export const getStoredHeightTool = () => {
     try {
         const tool = JSON.parse(localStorage.getItem('worlds-map-height-tool') || 'null')
-        if (!tool || !Number.isInteger(tool.height) || ![1, 2, 4, 8, 12, 16].includes(tool.brushSize)) {
+        const sizes = tool?.brushShape === 'circle' ? CIRCLE_BRUSH_SIZES : SQUARE_BRUSH_SIZES
+        if (!tool || !Number.isInteger(tool.height) || !sizes.includes(tool.brushSize)) {
             return null
         }
         return {
-            height: Math.max(1, Math.min(31, tool.height)),
+            height: Math.max(0, Math.min(31, tool.height)),
+            indoorHeight: Number.isInteger(tool.indoorHeight) ? Math.max(0, Math.min(31, tool.indoorHeight)) : CAVERN_DEFAULT_HEIGHT,
             brushSize: tool.brushSize,
             brushShape: tool.brushShape === 'circle' ? 'circle' : 'square',
             mode: HEIGHT_EDIT_MODES.includes(tool.mode) ? tool.mode : 'exact',
@@ -129,23 +133,23 @@ export const randomizeAreaEdges = (areaPixels, width, height, strength, density 
     return result
 }
 
-export const getTargetBrushHeight = (brushPixels, mode, exactHeight) => {
+export const getTargetBrushHeight = (brushPixels, mode, exactHeight, minimumHeight) => {
     const minHeight = Math.min(...brushPixels.map((pixel) => pixel.height))
     const maxHeight = Math.max(...brushPixels.map((pixel) => pixel.height))
     if (mode === 'up') {
         return minHeight === maxHeight ? Math.min(31, maxHeight + 1) : maxHeight
     }
     if (mode === 'down') {
-        return minHeight === maxHeight ? Math.max(1, minHeight - 1) : minHeight
+        return minHeight === maxHeight ? Math.max(minimumHeight, minHeight - 1) : minHeight
     }
     return exactHeight
 }
 
-export const getBrushTargetHeight = (brushPixels, mode, exactHeight, getPixelHeight) => {
+export const getBrushTargetHeight = (brushPixels, mode, exactHeight, minimumHeight, getPixelHeight) => {
     if (mode === 'exact' || brushPixels.length === 0) {
         return exactHeight
     }
-    return getTargetBrushHeight(brushPixels.map((pixel) => ({...pixel, height: getPixelHeight(pixel.x, pixel.z)})), mode, exactHeight)
+    return getTargetBrushHeight(brushPixels.map((pixel) => ({...pixel, height: getPixelHeight(pixel.x, pixel.z)})), mode, exactHeight, minimumHeight)
 }
 
 export const createWaterOverlay = (pixelCanvas, pixelContext, seaWaterLevel) => {
@@ -214,7 +218,7 @@ export const drawBrushPreview = (ctx, {bounds, brushPixels, brushShape, previewH
     ctx.stroke()
 }
 
-export const drawImpassableBoundaries = (ctx, {pixelCanvas, pixelContext, panX, panY, zoom, viewportWidth, viewportHeight, rotate180 = false, swapAxes = false}) => {
+export const drawImpassableBoundaries = (ctx, {pixelCanvas, pixelContext, panX, panY, zoom, viewportWidth, viewportHeight, rotate180 = false, swapAxes = false, excludedPixels = null}) => {
     const mapWidth = pixelCanvas.width * zoom
     const mapHeight = pixelCanvas.height * zoom
     const sourcePanX = swapAxes ? panY : panX
@@ -234,16 +238,18 @@ export const drawImpassableBoundaries = (ctx, {pixelCanvas, pixelContext, panX, 
     const regionHeight = maxZ - minZ + 1
     const heights = pixelContext.getImageData(minX, minZ, regionWidth, regionHeight).data
     const getHeight = (x, z) => Math.floor(heights[((z - minZ) * regionWidth + x - minX) * 4] / 8)
+    const isDepths = (x, z) => !!excludedPixels?.[z * pixelCanvas.width + x]
     ctx.strokeStyle = '#ff3030'
     ctx.lineWidth = 1
     ctx.beginPath()
     for (let z = minZ; z <= maxZ; z++) {
         for (let x = minX; x <= maxX; x++) {
             const currentHeight = getHeight(x, z)
+            const depths = isDepths(x, z)
             const screenX = panX + x * zoom
             const screenZ = panY + z * zoom
-            if (x < maxX && Math.abs(currentHeight - getHeight(x + 1, z)) > 1) { ctx.moveTo(screenX + zoom + 0.5, screenZ); ctx.lineTo(screenX + zoom + 0.5, screenZ + zoom) }
-            if (z < maxZ && Math.abs(currentHeight - getHeight(x, z + 1)) > 1) { ctx.moveTo(screenX, screenZ + zoom + 0.5); ctx.lineTo(screenX + zoom, screenZ + zoom + 0.5) }
+            if (x < maxX && (depths !== isDepths(x + 1, z) || (!depths && Math.abs(currentHeight - getHeight(x + 1, z)) > 1))) { ctx.moveTo(screenX + zoom + 0.5, screenZ); ctx.lineTo(screenX + zoom + 0.5, screenZ + zoom) }
+            if (z < maxZ && (depths !== isDepths(x, z + 1) || (!depths && Math.abs(currentHeight - getHeight(x, z + 1)) > 1))) { ctx.moveTo(screenX, screenZ + zoom + 0.5); ctx.lineTo(screenX + zoom, screenZ + zoom + 0.5) }
         }
     }
     ctx.stroke()
@@ -316,15 +322,17 @@ export const getAreaSelection = (path, mapSize) => {
     return boundary
 }
 
-export const getConnectedAreaByHeight = (pixelContext, width, height, start) => {
+export const getConnectedAreaByHeight = (pixelContext, width, height, start, excludedPixels = null) => {
     const pixels = pixelContext.getImageData(0, 0, width, height).data
-    const targetHeight = Math.floor(pixels[(start.z * width + start.x) * 4] / 8)
+    const startIndex = start.z * width + start.x
+    const connected = new Set()
+    if (excludedPixels?.[startIndex]) return connected
+    const targetHeight = Math.floor(pixels[startIndex * 4] / 8)
     const visited = new Uint8Array(width * height)
     const queue = new Int32Array(width * height)
-    const connected = new Set()
     let readIndex = 0
     let writeIndex = 1
-    queue[0] = start.z * width + start.x
+    queue[0] = startIndex
     visited[queue[0]] = 1
     while (readIndex < writeIndex) {
         const index = queue[readIndex++]
@@ -332,7 +340,7 @@ export const getConnectedAreaByHeight = (pixelContext, width, height, start) => 
         const x = index % width
         const z = Math.floor(index / width)
         const tryAdd = (neighborIndex) => {
-            if (!visited[neighborIndex] && Math.floor(pixels[neighborIndex * 4] / 8) === targetHeight) {
+            if (!visited[neighborIndex] && !excludedPixels?.[neighborIndex] && Math.floor(pixels[neighborIndex * 4] / 8) === targetHeight) {
                 visited[neighborIndex] = 1
                 queue[writeIndex++] = neighborIndex
             }
@@ -374,7 +382,7 @@ const getCardinalNeighbors = (index, width) => {
     ]
 }
 
-const blendAreaEdges = (areaPixels, width, heights, outsideHeights, minY, maxY, maxSlope, largeFeatureSize) => {
+const blendAreaEdges = (areaPixels, width, heights, outsideHeights, minY, maxY, maxSlope, largeFeatureSize, excludedPixels) => {
     const distances = new Int32Array(width * width)
     distances.fill(-1)
     const edgeHeights = new Int16Array(width * width)
@@ -382,7 +390,7 @@ const blendAreaEdges = (areaPixels, width, heights, outsideHeights, minY, maxY, 
     const edgeSlope = Math.min(maxSlope, 1)
     for (const index of areaPixels) {
         const outsideValues = getCardinalNeighbors(index, width)
-            .filter((neighbor) => neighbor >= 0 && !areaPixels.has(neighbor))
+            .filter((neighbor) => neighbor >= 0 && neighbor < outsideHeights.length && !excludedPixels?.[neighbor] && !areaPixels.has(neighbor))
             .map((neighbor) => outsideHeights[neighbor])
         if (outsideValues.length === 0) {
             continue
@@ -413,12 +421,13 @@ const blendAreaEdges = (areaPixels, width, heights, outsideHeights, minY, maxY, 
     }
     const blendWidth = Math.max(8, Math.round(largeFeatureSize / 2))
     for (const index of areaPixels) {
+        if (distances[index] < 0) continue
         const blend = smoothStep(Math.min(1, distances[index] / blendWidth))
         heights[index] = Math.round(edgeHeights[index] * (1 - blend) + heights[index] * blend)
     }
 }
 
-export const limitAreaSlope = (areaPixels, width, heights, outsideHeights, minY, maxY, maxSlope) => {
+export const limitAreaSlope = (areaPixels, width, heights, outsideHeights, minY, maxY, maxSlope, excludedPixels = null) => {
     if (maxSlope >= 31) {
         return
     }
@@ -431,7 +440,7 @@ export const limitAreaSlope = (areaPixels, width, heights, outsideHeights, minY,
     // make a queue-based relaxation toggle an edge pixel forever.
     for (const index of areaIndexes) {
         const outsideValues = getCardinalNeighbors(index, width)
-            .filter((neighbor) => neighbor >= 0 && !areaPixels.has(neighbor))
+            .filter((neighbor) => neighbor >= 0 && neighbor < outsideHeights.length && !excludedPixels?.[neighbor] && !areaPixels.has(neighbor))
             .map((neighbor) => outsideHeights[neighbor])
         if (outsideValues.length === 0) {
             continue
@@ -459,7 +468,7 @@ export const limitAreaSlope = (areaPixels, width, heights, outsideHeights, minY,
                 let allowedMin = minY
                 let allowedMax = maxY
                 for (const neighbor of getCardinalNeighbors(index, width)) {
-                    if (neighbor < 0) {
+                    if (neighbor < 0 || neighbor >= outsideHeights.length || excludedPixels?.[neighbor]) {
                         continue
                     }
                     const neighborHeight = areaPixels.has(neighbor) ? heights[neighbor] : outsideHeights[neighbor]
@@ -481,7 +490,7 @@ export const limitAreaSlope = (areaPixels, width, heights, outsideHeights, minY,
     }
 }
 
-export const createRandomizedAreaHeights = (areaPixels, width, outsideHeights, {minY, maxY, largeFeatureSize, detailSize, detailStrength, roughness, maxSlope, seed}) => {
+export const createRandomizedAreaHeights = (areaPixels, width, outsideHeights, {minY, maxY, largeFeatureSize, detailSize, detailStrength, roughness, maxSlope, seed, excludedPixels = null}) => {
     const heights = new Int16Array(width * width)
     const areaIndexes = Array.from(areaPixels)
     const heightRange = maxY - minY
@@ -499,8 +508,8 @@ export const createRandomizedAreaHeights = (areaPixels, width, outsideHeights, {
         const broadHeight = minY + valueNoise(x, z, largeFeatureSize, seed) * heightRange
         heights[index] = Math.max(minY, Math.min(maxY, Math.round(broadHeight + detail)))
     }
-    blendAreaEdges(areaPixels, width, heights, outsideHeights, minY, maxY, maxSlope, largeFeatureSize)
-    limitAreaSlope(areaPixels, width, heights, outsideHeights, minY, maxY, maxSlope)
+    blendAreaEdges(areaPixels, width, heights, outsideHeights, minY, maxY, maxSlope, largeFeatureSize, excludedPixels)
+    limitAreaSlope(areaPixels, width, heights, outsideHeights, minY, maxY, maxSlope, excludedPixels)
     return heights
 }
 

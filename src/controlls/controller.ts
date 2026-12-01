@@ -258,6 +258,15 @@ export const Controller = {
             return
         }
 
+        if (e.key?.toLowerCase() === 'm' || e.code === 'KeyM') {
+            if (e.repeat || e.isComposing || e.defaultPrevented || e.ctrlKey || e.altKey || e.metaKey || e.shiftKey) return
+            if (MyPlayer.myChar?.className !== 'GM' || !GMManager.gmPanelVisible.value) return
+            const dialogOpen = Array.from(document.querySelectorAll('.dialog-backdrop'))
+                .some(dialog => dialog.getClientRects().length > 0)
+            if (!dialogOpen && GMManager.toggleSelectionMove()) e.preventDefault()
+            return
+        }
+
         // G - toggle the GM panel.
         if ((e.key && e.key.toLowerCase() === 'g') || e.code === 'KeyG') {
             if (e.repeat || e.isComposing || e.ctrlKey || e.altKey || e.metaKey) return

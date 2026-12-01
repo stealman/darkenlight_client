@@ -1,4 +1,4 @@
-import {cavernTerrains} from '@game/world/cavernTerrain'
+import {cavernTerrainIdFromRgb, cavernTerrainRows, cavernTerrains, isCavernDepths, isCavernWall} from '@game/world/cavernTerrain'
 
 export const TERRAIN_TYPES = [
     {id: 1, label: 'Dirt', color: [128, 64, 32]},
@@ -10,20 +10,75 @@ export const TERRAIN_TYPES = [
     {id: 0, label: 'Empty', color: [0, 0, 0]},
 ]
 
-export const CAVERN_TERRAIN_TYPES = cavernTerrains.map(({id, name, kind, rgb}) => ({
-    id, label: kind === 'floor' ? name : name + ' · ' + (kind === 'wall' ? 'WALLS' : 'DEPTHS'), color: rgb,
+const cavernTileLabels = {floor: 'Floor', wall: 'Wall', depths: 'Depths'}
+const cavernTerrainTypes = cavernTerrains.map(({id, name, kind, rgb}) => ({
+    id, name, label: cavernTileLabels[kind], color: rgb,
+    previewColor: kind === 'depths' ? [rgb[0] + 28, rgb[1] + 22, rgb[2] + 34] : rgb,
+}))
+const cavernDepthsPreviewColors = new Map<number, readonly number[]>(
+    cavernTerrainTypes.filter(({id}) => isCavernDepths(id)).map(({id, previewColor}) => [id, previewColor]),
+)
+
+export const CAVERN_TERRAIN_GROUPS = cavernTerrainRows.map(({name}) => ({
+    name,
+    tiles: cavernTerrainTypes.filter(terrain => terrain.name === name),
 }))
 
-const allTerrains = [...TERRAIN_TYPES, ...CAVERN_TERRAIN_TYPES]
-export const getTerrainColor = (type: number) => allTerrains.find(terrain => terrain.id === type)?.color ?? [128, 64, 32]
+export const getTerrainColor = (type: number, indoor: boolean) => {
+    const terrains = indoor ? cavernTerrainTypes : TERRAIN_TYPES
+    return terrains.find(terrain => terrain.id === type)?.color ?? terrains[0].color
+}
+
+export const getCavernDepthsPreviewColor = (type: number) => cavernDepthsPreviewColors.get(type)
 
 function getTerrainByColor(red: number, green: number, blue: number, indoor: boolean) {
-    const terrains = indoor ? CAVERN_TERRAIN_TYPES : TERRAIN_TYPES
+    const terrains = indoor ? cavernTerrainTypes : TERRAIN_TYPES
     return terrains.find(({color}) => color[0] === red && color[1] === green && color[2] === blue) ?? terrains[0]
 }
 
 export const getTerrainTypeByColor = (red: number, green: number, blue: number, indoor: boolean) => getTerrainByColor(red, green, blue, indoor).id
-export const getTerrainMapPixelValue = (red: number, green: number, blue: number, indoor: boolean) => getTerrainByColor(red, green, blue, indoor).label
+export const getTerrainMapPixelValue = (red: number, green: number, blue: number, indoor: boolean) => {
+    const terrain = getTerrainByColor(red, green, blue, indoor)
+    return 'name' in terrain ? `${terrain.name} · ${terrain.label}` : terrain.label
+}
+
+export function getCavernMapCenter(pixelContext: CanvasRenderingContext2D, width: number, height: number) {
+    const pixels = pixelContext.getImageData(0, 0, width, height).data
+    let minX = width, minZ = height, maxX = -1, maxZ = -1
+    for (let z = 0; z < height; z++) {
+        for (let x = 0; x < width; x++) {
+            const index = (z * width + x) * 4
+            const type = cavernTerrainIdFromRgb(pixels[index], pixels[index + 1], pixels[index + 2])
+            if (type === undefined || isCavernWall(type)) continue
+            minX = Math.min(minX, x)
+            minZ = Math.min(minZ, z)
+            maxX = Math.max(maxX, x)
+            maxZ = Math.max(maxZ, z)
+        }
+    }
+    return maxX < 0 ? {x: width / 2, z: height / 2} : {x: (minX + maxX + 1) / 2, z: (minZ + maxZ + 1) / 2}
+}
+
+export function createCavernDepthsOverlay(pixelContext: CanvasRenderingContext2D, width: number, height: number) {
+    const terrain = pixelContext.getImageData(0, 0, width, height).data
+    const canvas = document.createElement('canvas')
+    canvas.width = width
+    canvas.height = height
+    const context = canvas.getContext('2d')!
+    const image = context.createImageData(width, height)
+    const mask = new Uint8Array(width * height)
+    for (let index = 0; index < mask.length; index++) {
+        const rgba = index * 4
+        const type = cavernTerrainIdFromRgb(terrain[rgba], terrain[rgba + 1], terrain[rgba + 2])
+        const color = type === undefined ? undefined : getCavernDepthsPreviewColor(type)
+        if (!color) continue
+        mask[index] = 1
+        image.data.set(color, rgba)
+        image.data[rgba + 3] = 255
+    }
+    context.putImageData(image, 0, 0)
+    return {canvas, context, mask}
+}
 
 export const getConnectedAreaByTerrain = (pixelContext: CanvasRenderingContext2D, width: number, height: number, start: {x: number; z: number}) => {
     const pixels = pixelContext.getImageData(0, 0, width, height).data

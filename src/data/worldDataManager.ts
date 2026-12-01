@@ -7,6 +7,7 @@ import { MyPlayer } from '@/data/myPlayer'
 import {loadLocalTerrainRenderData, localWorldMaps} from '@/local/worldBundle'
 import type {TerrainRenderData} from '@/babylon/world/terrainRenderData'
 import {TileFlags, type CompiledMap, type CompiledTile} from '@game/runtime/compiledMap'
+import {CAVERN_DEFAULT_HEIGHT} from '@game/world/cavernTerrain'
 
 type TerrainRenderLoad = {worldId: number, ready: Promise<void>, data?: TerrainRenderData}
 
@@ -20,8 +21,8 @@ export const WorldDataManager = {
         this.terrainRenderLoad = undefined
     },
 
-    replaceWorldData(worldId: number, size: number) {
-        this.worldDataMap.set(worldId, new WorldData(size, localWorldMaps.get(worldId)))
+    replaceWorldData(worldId: number, size: number, indoor = false) {
+        this.worldDataMap.set(worldId, new WorldData(size, localWorldMaps.get(worldId), indoor))
     },
 
     prepareTerrainRenderData(worldId: number, outdoor: boolean) {
@@ -161,7 +162,7 @@ export class WorldData {
         return size > 0 && this.terrainSceneryChunks.has((x - x % size) * this.worldSize + z - z % size)
     }
 
-    constructor(size: number, compiled?: CompiledMap) {
+    constructor(size: number, compiled?: CompiledMap, indoor = false) {
         this.worldSize = size
         if (compiled) {
             if (compiled.width < size || compiled.depth < size) throw new Error('Compiled terrain is smaller than its world')
@@ -174,7 +175,8 @@ export class WorldData {
             this.allChunksLoaded = true
             return
         }
-        this.blockMap = Array.from({ length: size }, () => Array(size).fill(new MapBlock(0, 0)))
+        const defaultHeight = indoor ? CAVERN_DEFAULT_HEIGHT : 0
+        this.blockMap = Array.from({ length: size }, () => Array(size).fill(new MapBlock(defaultHeight, 0)))
         this.planeBlockMap = Array.from({ length: size }, () => Array(size).fill(false))
     }
 

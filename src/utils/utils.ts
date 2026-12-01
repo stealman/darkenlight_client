@@ -94,7 +94,7 @@ export const Utils = {
         if (platformHeight > 0 || buildingFloorHeight > 0) {
             return block.totalHeight + Math.max(platformHeight, buildingFloorHeight)
         }
-        if (Lights.indoor && isCavernGap(block.type)) return 0
+        if (Lights.indoor && isCavernGap(block.type)) return TerrainManager.getIndoorEntranceFloor(x, z) ?? 0
         const terrainHeight = useWaterWalkHeight ? block.walkHeight : block.totalHeight
         return terrainHeight
     },
@@ -188,7 +188,7 @@ export const Utils = {
         if (Lights.indoor) {
             for (const {x, z} of coveredTargetBlocks) {
                 const block = map[x]?.[z]
-                if ((!block || isCavernGap(block.type))
+                if ((!block || (isCavernGap(block.type) && TerrainManager.getIndoorEntranceFloor(x, z) === undefined))
                     && Math.max(Math.abs(x - targetPos.x), Math.abs(z - targetPos.z))
                     <= Math.max(Math.abs(x - charPos.x), Math.abs(z - charPos.z))) {
                     return {x, z}

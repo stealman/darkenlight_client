@@ -14,6 +14,15 @@ import { stoneWallAttributes, stoneWallAttributeValues, validStoneWallBounds } f
 import { GmTabs, GMManager } from './GM'
 
 export const gmStaticTools = {
+    moveSelectedStatic(toX: number, toZ: number) {
+        const object = GMManager.editingStatic.value
+        if (!object || GMManager.pendingDelete) return
+        const {x, z} = object.position
+        if (x === toX && z === toZ) return
+        Connector.sendMessage(new GMStaticObjectChange('MOVE_OBJECT', [{x, z, type: object.type, toX, toZ}]))
+        this.clearStaticSelection()
+    },
+
     deleteSelectedStatic() {
         const object = GMManager.editingStatic.value
         if (!object || GMManager.selectedStoneWallTiles.value.length > 1) return false
@@ -271,6 +280,7 @@ export const gmStaticTools = {
         const object = GMManager.editingStatic.value
         if (!object) return
         GMManager.editingStatic.value = null
+        GMManager.movingStatic.value = false
         if (GMManager.selectedStoneWallTiles.value.length) GMManager.selectedStoneWallTiles.value = []
         this.closeDeleteConfirmation()
         if (object.type === CAMP_FENCE_STATIC_ID) GMManager.campFenceDamaged.value = false

@@ -1,4 +1,4 @@
-import {cavernTerrainForType, isCavernDepths, isCavernGap, isCavernWall} from '@game/world/cavernTerrain'
+import {CAVERN_DEFAULT_HEIGHT, cavernTerrainForType, isCavernDepths, isCavernGap, isCavernWall} from '@game/world/cavernTerrain'
 import type {MapBlock} from '@/data/worldDataManager'
 import type {CavernBounds} from './rockyCavernSurface'
 
@@ -63,16 +63,18 @@ export function createCavernEditHeightField(map: EditTile[][]): EditHeight {
     return (x, z) => {
         const tile = map[x]?.[z]
         if (!tile) return undefined
-        if (isCavernDepths(tile.type)) return tile.height - 1.2
-        if (!isCavernWall(tile.type)) return tile.height
+        const depths = isCavernDepths(tile.type)
+        if (!depths && !isCavernWall(tile.type)) return tile.height
         // Clamping removes the same distance to every floor outside the floor bounds.
         const nearestX = Math.min(maxX, Math.max(minX, x)), nearestZ = Math.min(maxZ, Math.max(minZ, z))
         const index = (nearestX - minX) * sizeZ + nearestZ - minZ
+        if (depths) return (size ? floorHeight[index] : CAVERN_DEFAULT_HEIGHT) - 1
         return (size ? floorHeight[index] : tile.height) + 1
     }
 }
 
-export function buildCavernEditBlockChunk(map: EditTile[][], bounds: CavernBounds, heightAt: EditHeight) {
+export function buildCavernEditBlockChunk(map: EditTile[][], bounds: CavernBounds, heightAt: EditHeight,
+    isEntranceFloor?: (x: number, z: number) => boolean) {
     const minX = Math.max(0, bounds.minX), maxX = Math.min(map.length, bounds.maxX)
     const minZ = Math.max(0, bounds.minZ), maxZ = Math.min(map[0].length, bounds.maxZ)
     const capacity = (maxX - minX) * (maxZ - minZ) * 2
@@ -98,9 +100,9 @@ export function buildCavernEditBlockChunk(map: EditTile[][], bounds: CavernBound
         for (let z = minZ; z < maxZ; z++) {
             const tile = map[x][z], top = heightAt(x, z)!
             const terrain = cavernTerrainForType(tile.type)
-            const depths = terrain?.kind === 'depths'
-            const color = colorsByBiome[terrain?.biome ?? 0][terrain?.kind ?? 'floor']
-            const bottom = top - (depths ? 0.12 : 1)
+            const kind = isEntranceFloor?.(x, z) ? 'floor' : terrain?.kind ?? 'floor'
+            const color = colorsByBiome[terrain?.biome ?? 0][kind]
+            const bottom = top - (kind === 'depths' ? 0.12 : 1)
             addBlock(x, z, bottom, top, 0.96, color, 1)
 
             let lowest = top

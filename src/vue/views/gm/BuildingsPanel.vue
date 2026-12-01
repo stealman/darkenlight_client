@@ -114,7 +114,7 @@
 
         <div v-if="isEditing" class="gm-editor__actions">
             <button class="dialog-button gm-editor__primary" :disabled="!canApply" @click="GMManager.saveBuildingEdit()">Save</button>
-            <button type="button" class="dialog-button" :aria-pressed="moving" @click="moving = !moving">{{ moving ? 'Cancel move' : 'Move' }}</button>
+            <button type="button" class="dialog-button" aria-keyshortcuts="M" :aria-pressed="moving" @click="GMManager.toggleSelectionMove()">{{ moving ? 'Cancel move' : 'Move' }}</button>
             <button type="button" class="dialog-button gm-editor__danger" @click="GMManager.deleteSelectedBuilding()">Delete</button>
             <button type="button" class="dialog-button" @click="GMManager.cancelBuildingEdit()">Close</button>
         </div>

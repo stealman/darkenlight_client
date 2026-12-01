@@ -1,8 +1,9 @@
 import { useWorldMapCanvas } from './useWorldMapCanvas'
 import { computed, ref, watch } from 'vue'
 import { GMManager } from '@/gm/GM'
+import { CAVERN_DEFAULT_HEIGHT } from '@game/world/cavernTerrain'
 import { CIRCLE_BRUSH_SIZES, appendAreaPathSegment, getConnectedAreaByHeight, getStoredHeightTool, getTargetBrushHeight, serializeAreaPixels, SQUARE_BRUSH_SIZES } from './heightMapEditor'
-import { CAVERN_TERRAIN_TYPES, getConnectedAreaByTerrain, getTerrainColor, getTerrainTypeByColor, TERRAIN_TYPES } from './terrainMapEditor'
+import { CAVERN_TERRAIN_GROUPS, getConnectedAreaByTerrain, getTerrainColor, getTerrainTypeByColor, TERRAIN_TYPES } from './terrainMapEditor'
 import { BIOME_PRESETS, clampBiomeDensity, getStoredBiomeTool, storeBiomeTool } from './biomeMapEditor'
 
 export function useWorldMapEditor({
@@ -64,7 +65,7 @@ export function useWorldMapEditor({
 
     const initialBiomeTool = getStoredBiomeTool()
 
-    const mapTypes = [
+    const allMapTypes = [
         {id: 'height', label: 'Height'},
         {id: 'terrain', label: 'Terrain'},
         {id: 'surface', label: 'Surface'},
@@ -72,16 +73,34 @@ export function useWorldMapEditor({
         {id: 'gathering', label: 'Gathering'},
     ]
 
-    const selectedMapType = ref(initialMapView?.mapType ?? 'terrain')
+    const indoorMap = computed(() => worldSettings.value?.environment.type === 'indoor')
+    const minimumHeight = computed(() => indoorMap.value ? 0 : 1)
+    const mapTypes = computed(() => indoorMap.value
+        ? allMapTypes.filter(({id}) => id !== 'surface' && id !== 'biome')
+        : allMapTypes)
+    const requestedMapType = ref(initialMapView?.mapType ?? 'terrain')
+    const selectedMapType = computed({
+        get: () => mapTypes.value.some(({id}) => id === requestedMapType.value) ? requestedMapType.value : 'terrain',
+        set: (type) => { requestedMapType.value = type },
+    })
     const mapZoom = ref(getStoredMapZoom())
     const mapViewportRef = ref(null)
     const mapCanvasRef = ref(null)
     const mapImage = ref(null)
     const mapPanX = ref(initialMapView?.panX ?? 0)
     const mapPanY = ref(initialMapView?.panY ?? 0)
+    const needsCavernFrame = ref(false)
     const mapHoverValue = ref('Move over the map')
     const mapHoverCoordinates = ref(null)
-    const targetHeight = ref(initialHeightTool?.height ?? 1)
+    const outdoorHeight = ref(initialHeightTool?.height ?? 1)
+    const indoorHeight = ref(initialHeightTool?.indoorHeight ?? CAVERN_DEFAULT_HEIGHT)
+    const targetHeight = computed({
+        get: () => indoorMap.value ? indoorHeight.value : outdoorHeight.value,
+        set: (height) => {
+            const target = indoorMap.value ? indoorHeight : outdoorHeight
+            target.value = height
+        },
+    })
 
     const squareBrushSizes = SQUARE_BRUSH_SIZES
 
@@ -91,7 +110,16 @@ export function useWorldMapEditor({
     const brushShape = ref(initialHeightTool?.brushShape ?? 'square')
     const heightEditMode = ref(initialHeightTool?.mode ?? 'exact')
     const terrainEditMode = ref('brush')
-    const selectedTerrainType = ref(1)
+    const terrainTypes = TERRAIN_TYPES.filter(terrain => terrain.id !== 0)
+    const outdoorTerrainType = ref(terrainTypes[0].id)
+    const cavernTerrainType = ref(CAVERN_TERRAIN_GROUPS[0].tiles[0].id)
+    const selectedTerrainType = computed({
+        get: () => indoorMap.value ? cavernTerrainType.value : outdoorTerrainType.value,
+        set: (type) => {
+            const terrainType = indoorMap.value ? cavernTerrainType : outdoorTerrainType
+            terrainType.value = type
+        },
+    })
     const snowEditMode = ref('brush')
     const snowAction = ref('SNOW')
     const snowAreaPickupMode = ref('terrain')
@@ -107,7 +135,7 @@ export function useWorldMapEditor({
     const selectedAreaPixels = ref(new Set())
     const originalAreaPixels = ref(new Set())
     const areaAction = ref('')
-    const areaHistoryByMapType = ref(Object.fromEntries(mapTypes.map((mapType) => [mapType.id, getStoredAreaHistory(mapType.id)])))
+    const areaHistoryByMapType = ref(Object.fromEntries(allMapTypes.map((mapType) => [mapType.id, getStoredAreaHistory(mapType.id)])))
     const selectedAreaHistoryIndex = ref('')
     const randomizeElevationMode = ref(initialRandomizeSettings?.elevationMode ?? 'exact')
     const randomizeMinY = ref(initialRandomizeSettings?.minY ?? 1)
@@ -146,13 +174,11 @@ export function useWorldMapEditor({
     const savingMapData = ref(false)
     const savingMapWorldId = ref(null)
     const savingMapType = ref(null)
-    const selectedMapTypeLabel = computed(() => mapTypes.find((mapType) => mapType.id === selectedMapType.value)?.label ?? '')
+    const selectedMapTypeLabel = computed(() => mapTypes.value.find((mapType) => mapType.id === selectedMapType.value)?.label ?? '')
     const savedAreas = computed(() => Number.isInteger(selectedWorldId.value)
         ? areaHistoryByMapType.value[selectedMapType.value]?.[selectedWorldId.value] ?? [] : [])
 
     const overlayRandomizeActive = computed(() => areaAction.value === 'randomize' && randomizeElevationMode.value === 'overlay')
-    const indoorMap = computed(() => worldSettings.value?.environment.type === 'indoor')
-    const terrainTypes = computed(() => indoorMap.value ? CAVERN_TERRAIN_TYPES : TERRAIN_TYPES.filter(terrain => terrain.id !== 0))
     const isSavableMapType = computed(() => ['height', 'terrain', 'surface'].includes(selectedMapType.value))
     const pendingMapChangeCount = computed(() => selectedMapType.value === 'height'
         ? pendingHeightChangeCount.value
@@ -282,16 +308,16 @@ export function useWorldMapEditor({
         if (event.button === 2 && selectedMapType.value === 'height') {
             event.preventDefault()
             const coords = getMapPixelCoordinates(event)
-            if (!coords || !mapLayers.mapPixelContext) {
+            if (!coords || !mapLayers.mapPixelContext || isHeightDepths(coords)) {
                 return
             }
             if (heightEditMode.value === 'area' && mapLayers.mapPixelCanvas) {
-                selectArea(getConnectedAreaByHeight(mapLayers.mapPixelContext, mapLayers.mapPixelCanvas.width, mapLayers.mapPixelCanvas.height, coords), event.shiftKey)
+                selectArea(getConnectedAreaByHeight(mapLayers.mapPixelContext, mapLayers.mapPixelCanvas.width, mapLayers.mapPixelCanvas.height, coords, mapLayers.heightDepths), event.shiftKey)
                 drawMap()
                 return
             }
             const [r] = mapLayers.mapPixelContext.getImageData(coords.x, coords.z, 1, 1).data
-            targetHeight.value = Math.max(1, Math.min(31, Math.floor(r / 8)))
+            targetHeight.value = Math.max(minimumHeight.value, Math.min(31, Math.floor(r / 8)))
             return
         }
         if (event.button === 2 && selectedMapType.value === 'terrain') {
@@ -397,7 +423,7 @@ export function useWorldMapEditor({
         }
         const [r, g, b] = mapLayers.mapPixelContext.getImageData(coords.x, coords.z, 1, 1).data
         mapHoverCoordinates.value = coords
-        mapHoverValue.value = `X ${coords.x}, Z ${coords.z} — ${getMapPixelValue(r, g, b)}`
+        mapHoverValue.value = `X ${coords.x}, Z ${coords.z} — ${getMapPixelValue(r, g, b, coords)}`
         drawMap()
     }
 
@@ -413,14 +439,8 @@ export function useWorldMapEditor({
         if (!coords) {
             return
         }
-        if (selectedMapType.value === 'height' && heightEditMode.value !== 'area') {
+        if (selectedMapType.value === 'height' && ['up', 'down'].includes(heightEditMode.value)) {
             editMapPixelAt(coords)
-        }
-        if (selectedMapType.value === 'terrain' && terrainEditMode.value === 'brush') {
-            editTerrainPixelAt(coords)
-        }
-        if (selectedMapType.value === 'surface' && snowEditMode.value === 'brush') {
-            editSnowPixelAt(coords)
         }
         if (selectedMapType.value === 'biome' && biomeEditMode.value === 'brush' && mapLayers.mapPixelCanvas) {
             applyBiomePixels(new Set(getBrushPixelCoordinates(coords).map((pixel) => pixel.z * mapLayers.mapPixelCanvas.width + pixel.x)))
@@ -431,23 +451,20 @@ export function useWorldMapEditor({
         if (selectedMapType.value !== 'height' || heightEditMode.value === 'area' || savingMapData.value || !Number.isInteger(selectedWorldId.value) || !mapLayers.mapPixelContext) {
             return
         }
+        const brushPixels = getHeightBrushPixels(coords).map((pixel) => {
+            const [red] = mapLayers.mapPixelContext.getImageData(pixel.x, pixel.z, 1, 1).data
+            return {...pixel, height: Math.floor(red / 8)}
+        })
+        if (brushPixels.length === 0) return
+
         let changes = pendingHeightChangesByWorld.get(selectedWorldId.value)
         if (!changes) {
             changes = new Map()
             pendingHeightChangesByWorld.set(selectedWorldId.value, changes)
         }
-        const brushPixels = []
-        for (const pixel of getBrushPixelCoordinates(coords)) {
-            const [red] = mapLayers.mapPixelContext.getImageData(pixel.x, pixel.z, 1, 1).data
-            brushPixels.push({...pixel, height: Math.floor(red / 8)})
-        }
-        if (brushPixels.length === 0) {
-            return
-        }
-
-        const exactHeight = Math.max(1, Math.min(31, Math.round(targetHeight.value)))
+        const exactHeight = Math.max(minimumHeight.value, Math.min(31, Math.round(targetHeight.value)))
         targetHeight.value = exactHeight
-        const targetBrushHeight = getTargetBrushHeight(brushPixels, heightEditMode.value, exactHeight)
+        const targetBrushHeight = getTargetBrushHeight(brushPixels, heightEditMode.value, exactHeight, minimumHeight.value)
         const gray = targetBrushHeight * 8
         mapLayers.mapPixelContext.fillStyle = `rgb(${gray}, ${gray}, ${gray})`
         for (const pixel of brushPixels) {
@@ -468,17 +485,26 @@ export function useWorldMapEditor({
             changes = new Map()
             pendingTerrainChangesByWorld.set(selectedWorldId.value, changes)
         }
-        const [red, green, blue] = getTerrainColor(selectedTerrainType.value)
+        const [red, green, blue] = getTerrainColor(selectedTerrainType.value, indoorMap.value)
         mapLayers.mapPixelContext.fillStyle = `rgb(${red}, ${green}, ${blue})`
         for (const pixel of getBrushPixelCoordinates(coords)) {
-            changes.set(`${pixel.x};${pixel.z}`, {x: pixel.x, z: pixel.z, type: selectedTerrainType.value})
-            mapLayers.mapPixelContext.fillRect(pixel.x, pixel.z, 1, 1)
+            stageTerrainChange(changes, pixel.x, pixel.z, selectedTerrainType.value)
         }
         pendingTerrainChangeCount.value = changes.size
         drawMap()
     }
 
-    const applyTerrainArea = () => {
+    const stageTerrainChange = (changes, x, z, type, resetHeight = false) => {
+        const key = `${x};${z}`
+        const change = {x, z, type}
+        if (resetHeight || changes.get(key)?.resetHeight) change.resetHeight = true
+        changes.set(key, change)
+        if (!indoorMap.value && type === 0) mapLayers.mapPixelContext.clearRect(x, z, 1, 1)
+        else mapLayers.mapPixelContext.fillRect(x, z, 1, 1)
+        updateTerrainPreviewPixel(x, z, type)
+    }
+
+    const applyTerrainArea = (clear) => {
         if (selectedMapType.value !== 'terrain' || terrainEditMode.value !== 'area' || savingMapData.value || !Number.isInteger(selectedWorldId.value) || !mapLayers.mapPixelContext || !selectedAreaPixels.value.size) {
             return
         }
@@ -487,7 +513,8 @@ export function useWorldMapEditor({
             changes = new Map()
             pendingTerrainChangesByWorld.set(selectedWorldId.value, changes)
         }
-        const [red, green, blue] = getTerrainColor(selectedTerrainType.value)
+        const type = clear ? 0 : selectedTerrainType.value
+        const [red, green, blue] = getTerrainColor(type, indoorMap.value)
         mapLayers.mapPixelContext.fillStyle = `rgb(${red}, ${green}, ${blue})`
         const mapWidth = mapLayers.mapPixelCanvas?.width ?? 0
         const mapHeight = mapLayers.mapPixelCanvas?.height ?? 0
@@ -497,11 +524,11 @@ export function useWorldMapEditor({
             if (x < 0 || z < 0 || x >= mapWidth || z >= mapHeight) {
                 continue
             }
-            changes.set(`${x};${z}`, {x, z, type: selectedTerrainType.value})
-            mapLayers.mapPixelContext.fillRect(x, z, 1, 1)
+            stageTerrainChange(changes, x, z, type, clear)
         }
         pendingTerrainChangeCount.value = changes.size
         saveSelectedAreaHistory()
+        if (clear) createWaterOverlay()
         drawMap()
     }
 
@@ -688,13 +715,13 @@ export function useWorldMapEditor({
     }
 
     const {
-        loadMapImage, clampMapPan, changeMapZoom, drawMap, createWaterOverlay, updateWaterOverlayPixel,
-        getBrushPixelCoordinates, drawAreaSelection, getMapPixelCoordinates, clearRandomizePreview,
+        loadMapImage, clampMapPan, changeMapZoom, drawMap, createWaterOverlay, updateWaterOverlayPixel, updateTerrainPreviewPixel,
+        getBrushPixelCoordinates, getHeightBrushPixels, isHeightDepths, drawAreaSelection, getMapPixelCoordinates, clearRandomizePreview,
         getMapPixelValue, cancelAreaSelection, selectArea, saveSelectedAreaHistory, mapLayers, watchMapImages,
         applyAreaAction, loadSavedArea, previewRandomizeOverlay, randomizeSelectedAreaEdges, rerollRandomizeSeed,
     } = useWorldMapCanvas({
         WORLD_MAP_AREA_HISTORY_LS_PREFIX, worldTab, selectedWorldId, worldSettings, selectedMapType, mapZoom,
-        mapViewportRef, mapCanvasRef, mapImage, mapPanX, mapPanY, mapHoverValue, mapHoverCoordinates, targetHeight,
+        mapViewportRef, mapCanvasRef, mapImage, mapPanX, mapPanY, needsCavernFrame, mapHoverValue, mapHoverCoordinates, targetHeight,
         brushSize, brushShape, heightEditMode, terrainEditMode, selectedTerrainType, snowEditMode, snowAction,
         biomeEditMode, areaEdgeRandomizeStrength, areaEdgeRandomizeDensity, highlightImpassable, selectedAreaPixels,
         originalAreaPixels, areaAction, areaHistoryByMapType, selectedAreaHistoryIndex, randomizeElevationMode,
@@ -702,7 +729,7 @@ export function useWorldMapEditor({
         randomizeRoughness, randomizeMaxSlope, randomizeSeed, hasRandomizePreview, areaDraw, heightPaint,
         terrainPaint, snowPaint, pendingHeightChangesByWorld, pendingHeightChangeCount,
         pendingTerrainChangesByWorld, pendingTerrainChangeCount, pendingSnowChangesByWorld, pendingSnowChangeCount,
-        savingMapData, savingMapWorldId, savingMapType, savedAreas, overlayRandomizeActive, indoorMap,
+        savingMapData, savingMapWorldId, savingMapType, savedAreas, overlayRandomizeActive, indoorMap, minimumHeight,
     })
 
     watch(selectedWorldId, (worldId) => {
@@ -710,8 +737,10 @@ export function useWorldMapEditor({
             GMManager.worldSettings.value = null
             GMManager.loadWorldSettings(worldId)
             const storedMapView = getStoredMapView()
-            mapPanX.value = worldId === storedMapView?.worldId ? storedMapView.panX : 0
-            mapPanY.value = worldId === storedMapView?.worldId ? storedMapView.panY : 0
+            const hasStoredView = worldId === storedMapView?.worldId
+            mapPanX.value = hasStoredView ? storedMapView.panX : 0
+            mapPanY.value = hasStoredView ? storedMapView.panY : 0
+            needsCavernFrame.value = !hasStoredView || (storedMapView.panX === 0 && storedMapView.panY === 0)
             pendingHeightChangeCount.value = pendingHeightChangesByWorld.get(worldId)?.size ?? 0
             pendingTerrainChangeCount.value = pendingTerrainChangesByWorld.get(worldId)?.size ?? 0
             pendingSnowChangeCount.value = pendingSnowChangesByWorld.get(worldId)?.size ?? 0
@@ -719,7 +748,9 @@ export function useWorldMapEditor({
         }
     })
 
-    watch(selectedMapType, () => loadMapImage(true))
+    watch([() => worldSettings.value?.id, selectedMapType], ([worldId], [previousWorldId]) => {
+        if (worldId !== undefined) loadMapImage(worldId === previousWorldId)
+    })
 
     watch(mapZoom, (zoom) => {
         localStorage.setItem(WORLD_MAP_ZOOM_LS_KEY, String(zoom))
@@ -731,10 +762,6 @@ export function useWorldMapEditor({
     watch(highlightImpassable, drawMap)
 
     watch([terrainEditMode, selectedTerrainType], drawMap)
-
-    watch(terrainTypes, (types) => {
-        if (!types.some(terrain => terrain.id === selectedTerrainType.value)) selectedTerrainType.value = types[0].id
-    })
 
     watch([snowEditMode, snowAction], drawMap)
 
@@ -748,13 +775,16 @@ export function useWorldMapEditor({
         drawMap()
     })
 
-    watch([targetHeight, brushSize, brushShape, heightEditMode], ([height, size, shape, mode]) => {
-        const safeHeight = Math.max(1, Math.min(31, Math.round(height)))
+    watch([targetHeight, brushSize, brushShape, heightEditMode, worldSettings], ([height, size, shape, mode, settings]) => {
+        if (!settings) return
+        const safeHeight = Math.max(minimumHeight.value, Math.min(31, Math.round(height)))
         if (safeHeight !== targetHeight.value) {
             targetHeight.value = safeHeight
             return
         }
-        localStorage.setItem('worlds-map-height-tool', JSON.stringify({height: safeHeight, brushSize: size, brushShape: shape, mode}))
+        localStorage.setItem('worlds-map-height-tool', JSON.stringify({
+            height: outdoorHeight.value, indoorHeight: indoorHeight.value, brushSize: size, brushShape: shape, mode,
+        }))
         drawMap()
     })
 
@@ -780,8 +810,8 @@ export function useWorldMapEditor({
         cancelAreaSelection, changeMapZoom, circleBrushSizes, createWaterOverlay, deforestBiomeArea,
         discardMapChanges, drawMap, editMapPixel, getStoredMapView, handleMapPointerDown, handleMapPointerMove,
         handleMapPointerUp, handleMapWheel, hasRandomizePreview, heightEditMode, highlightImpassable,
-        isSavableMapType, loadMapImage, loadSavedArea, mapCanvasRef, mapHoverValue, mapPanX, mapPanY, mapTypes,
-        mapViewportRef, mapZoom, overlayRandomizeActive, pendingMapChangeCount, previewRandomizeOverlay,
+        indoorMap, isSavableMapType, loadMapImage, loadSavedArea, mapCanvasRef, mapHoverValue, mapPanX, mapPanY, mapTypes,
+        mapViewportRef, mapZoom, minimumHeight, overlayRandomizeActive, pendingMapChangeCount, previewRandomizeOverlay,
         randomizeDetailSize, randomizeDetailStrength, randomizeElevationMode, randomizeLargeFeatureSize,
         randomizeMaxSlope, randomizeMaxY, randomizeMinY, randomizeRoughness, randomizeSeed,
         randomizeSelectedAreaEdges, rerollRandomizeSeed, saveMapData, savedAreas, savingMapData, selectBrush,

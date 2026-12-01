@@ -4,6 +4,7 @@ import { GMItemCodebookItem, GMWorldBiomeTreesChangedData, GMWorldMapImageData, 
 import { OnScreenMessageManager } from '@/gui/onScreenMessageManager'
 import { MyPlayer } from '@/data/myPlayer'
 import { ref } from 'vue'
+import type { GMWorldMapTerrainChange } from '@/network/messages'
 
 export const gmWorldCommands = {
     terrainHasUnsavedChanges: ref(false),
@@ -86,7 +87,7 @@ export const gmWorldCommands = {
         Connector.sendMessage(new GMSaveWorldMapHeightChangesMsg(worldId, changes))
     },
 
-    saveWorldMapTerrainChanges(worldId: number, changes: Array<{x: number, z: number, type: number}>) {
+    saveWorldMapTerrainChanges(worldId: number, changes: GMWorldMapTerrainChange[]) {
         Connector.sendMessage(new GMSaveWorldMapTerrainChangesMsg(worldId, changes))
     },
 

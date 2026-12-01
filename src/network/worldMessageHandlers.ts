@@ -75,7 +75,7 @@ export const worldMessageHandlers = {
         Lights.synchronizeDayNightCycle(data.dayNightCycle)
         WeatherManager.setEnabled(environmentType !== 'indoor')
         if (worldChanged) {
-            WorldDataManager.replaceWorldData(data.id, data.size)
+            WorldDataManager.replaceWorldData(data.id, data.size, indoor)
             WorldDataManager.prepareTerrainRenderData(data.id, environmentType !== 'indoor')
             TerrainManager.setSeaWaterLevel(data.seaWaterLevel ?? null)
         }

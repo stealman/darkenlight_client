@@ -1,3 +1,4 @@
+import {CAVERN_DEFAULT_HEIGHT} from '../../../../../server/darkenlight_server/src/world/cavernTerrain'
 import {appendCavernMist, appendLooseCavernRock, cavernRandom} from './cavernDecoration'
 import {CAVERN_GAME_SUBDIVISIONS, type CavernGrid} from './cavernChunks'
 import {cavernBiomes, cavernBiomeVertices, prepareCavernBiomes, type CavernBiomeMap} from './cavernBiomes'
@@ -293,7 +294,7 @@ export function prepareRockyCavern(layout: CavernLayout) {
         }
     }
     const hasCliffs = terraceContours.size > 0
-    const shellBaseY = (Number.isFinite(minFloor) ? minFloor : 0) - SHELL_BASE_DEPTH
+    const shellBaseY = (Number.isFinite(minFloor) ? minFloor : CAVERN_DEFAULT_HEIGHT) - SHELL_BASE_DEPTH
     const biomeAt = prepareCavernBiomes(layout.biomes, layout.seed)
     const prepared = {exterior, continuousWalls, pillars, isFloor, contour, foregroundWall, eastCliffs, northCliffs, hasCliffs, shellBaseY, biomeAt}
     return (detail: CavernDetail, bounds?: CavernBounds, bake = false) => buildCavernWindow(layout, prepared, detail, bounds, bake)
@@ -323,7 +324,7 @@ function buildCavernWindow({tiles, biomes, seed}: CavernLayout, prepared: Prepar
         const distance = Math.max(0, signedDistance)
         const edge = Math.max(0, -signedDistance)
         let nearestFloor = Infinity
-        let closestHeight = 0, heightSum = 0, heightWeight = 0
+        let closestHeight = shellBaseY + SHELL_BASE_DEPTH, heightSum = 0, heightWeight = 0
         let cliffDistance2 = Infinity
         let cliff: TerraceEdge | undefined
         let sinkWeight = 0, wallWeight = 0, exteriorWeight = 0, continuousWallWeight = 0
