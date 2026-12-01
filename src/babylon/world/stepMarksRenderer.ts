@@ -36,7 +36,8 @@ function createCavernDustTexture(scene: Scene) {
 }
 
 function createCavernDust(scene: Scene) {
-    const dust = new ParticleSystem('cavernFootDust', 56, scene)
+    // At most six particles per step mark, with up to four marks per second.
+    const dust = new ParticleSystem('cavernFootDust', 304, scene)
     dust.particleTexture = createCavernDustTexture(scene)
     dust.emitter = new Vector3()
     dust.emitRate = 0
@@ -44,27 +45,32 @@ function createCavernDust(scene: Scene) {
     dust.updateSpeed = 1 / 60
     dust.minEmitBox.set(-0.15, 0, -0.15)
     dust.maxEmitBox.set(0.15, 0.05, 0.15)
-    dust.minLifeTime = 1.05
-    dust.maxLifeTime = 1.55
+    dust.minLifeTime = 8.4
+    dust.maxLifeTime = 12.4
     dust.minEmitPower = 0.50
     dust.maxEmitPower = 0.84
     dust.minInitialRotation = -Math.PI
     dust.maxInitialRotation = Math.PI
-    dust.minAngularSpeed = -0.44
-    dust.maxAngularSpeed = 0.44
+    dust.minAngularSpeed = -0.12
+    dust.maxAngularSpeed = 0.12
     dust.minScaleX = 1.14
     dust.maxScaleX = 1.42
     dust.minScaleY = 0.73
     dust.maxScaleY = 0.90
-    dust.addColorGradient(0, new Color4(0.71, 0.60, 0.45, 0.025))
-    dust.addColorGradient(0.13, new Color4(0.77, 0.67, 0.53, 0.43), new Color4(0.69, 0.58, 0.45, 0.32))
-    dust.addColorGradient(0.48, new Color4(0.74, 0.64, 0.50, 0.23))
+    dust.addColorGradient(0, new Color4(0.71, 0.60, 0.45, 0.00576))
+    dust.addColorGradient(0.04, new Color4(0.77, 0.67, 0.53, 0.1044), new Color4(0.69, 0.58, 0.45, 0.0792))
+    dust.addColorGradient(0.14, new Color4(0.74, 0.64, 0.50, 0.038))
+    dust.addColorGradient(0.43, new Color4(0.70, 0.60, 0.48, 0.017))
+    dust.addColorGradient(0.80, new Color4(0.68, 0.59, 0.47, 0.007))
     dust.addColorGradient(1, new Color4(0.66, 0.58, 0.47, 0))
     dust.addSizeGradient(0, 0.40, 0.57)
-    dust.addSizeGradient(0.38, 0.65, 0.87)
-    dust.addSizeGradient(1, 0.96, 1.18)
+    dust.addSizeGradient(0.15, 1.35, 1.60)
+    dust.addSizeGradient(0.39, 2.12, 2.52)
+    dust.addSizeGradient(1, 2.48, 2.98)
     dust.addDragGradient(0, 0)
-    dust.addDragGradient(1, 0.46)
+    dust.addDragGradient(0.115, 0.79)
+    dust.addDragGradient(0.50, 0.93)
+    dust.addDragGradient(1, 0.96)
     dust.blendMode = ParticleSystem.BLENDMODE_STANDARD
     dust.start()
     return dust
