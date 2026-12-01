@@ -12,7 +12,8 @@ import { GMSceneManager } from '@/babylon/gm/GmSceneManager'
 import { WorldDataManager } from '@/data/worldDataManager'
 import { WorldRenderer } from '@/babylon/world/worldRenderer'
 import { WATER_BLOCK_TYPE } from '@/babylon/world/terrainRoofShape'
-import { CAVERN_DEFAULT_HEIGHT, isCavernDepths, isCavernGap, isCavernWater } from '@game/world/cavernTerrain'
+import { CAVERN_DEFAULT_HEIGHT, cavernTerrainForType, isCavernDepths, isCavernGap, isCavernWater, type CavernBiome } from '@game/world/cavernTerrain'
+import { STONE_OBSTACLE_STATIC_ID, stoneObstacleSize, type StoneObstacleMetadata } from '@game/world/statics/stoneObstacle'
 import { TerrainEnum1 } from '@/babylon/materials'
 import { isTreeSize, type TreeFoliage } from '@game/world/treeAppearance'
 import { DEFAULT_WALKABLE_BLOCK_WIDTH } from '@game/world/statics/walkableBlock'
@@ -150,6 +151,9 @@ export const GMManager = {
     campObjectFacing: ref('+Z'),
     graveSlabDisplaced: ref(false),
     logPileLength: ref(1),
+    currentCavernBiome: ref<CavernBiome>(),
+    stoneObstacleLength: ref<StoneObstacleMetadata['length']>(1),
+    stoneObstacleOrientation: ref<StoneObstacleMetadata['orientation']>('Z'),
     torchFacing: ref('-Z'),
     torchMountHeight: ref(2),
     lightIntensity: ref(5),
@@ -471,6 +475,15 @@ export const GMManager = {
         if (actualTime < this.nextSelectionPreviewTime) return
         this.nextSelectionPreviewTime = actualTime + SELECTION_PREVIEW_INTERVAL_MS
 
+        if (this.tab === GmTabs.STATICS_EDIT) {
+            const pos = MyPlayer.myChar?.pos
+            const block = pos && Renderer.environmentType === 'indoor'
+                ? WorldDataManager.worldDataMap.get(MyPlayer.worldId)?.blockMap[Math.round(pos.x)]?.[Math.round(pos.z)]
+                : undefined
+            this.currentCavernBiome.value = block && !isCavernGap(block.type)
+                ? cavernTerrainForType(block.type)?.biome ?? 0 : undefined
+        }
+
         const deletingStatics = this.gmPanelVisible.value && this.tab === GmTabs.BIOME_EDIT
             && this.selectedTree.value === -1 && this.selectedShrub.value === -1
         const marker = GMSceneManager.hoverBlockMarker
@@ -534,6 +547,14 @@ export const GMManager = {
         const objectInfo = this.editingStatic.value ? undefined : StaticObjectsCodebook.get(this.selectedStatic.value)
         if (!objectInfo) {
             GMSceneManager.setHoverBlockMarkerFootprint([{x: 0, z: 0}])
+            return
+        }
+
+        if (this.selectedStatic.value === STONE_OBSTACLE_STATIC_ID) {
+            const metadata = {length: this.stoneObstacleLength.value, orientation: this.stoneObstacleOrientation.value}
+            GMSceneManager.setHoverBlockMarkerFootprint(rectangularFootprint(
+                stoneObstacleSize(metadata, 'X'), stoneObstacleSize(metadata, 'Z'),
+            ))
             return
         }
 
@@ -650,6 +671,8 @@ watch([
     GMManager.cemeteryFenceIsCorner,
     GMManager.campObjectFacing,
     GMManager.logPileLength,
+    GMManager.stoneObstacleLength,
+    GMManager.stoneObstacleOrientation,
     GMManager.entranceFacing,
 ], () => GMManager.updateStaticMarkerFootprint())
 

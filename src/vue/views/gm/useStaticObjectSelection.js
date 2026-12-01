@@ -1,16 +1,14 @@
 import { watch } from 'vue'
 import { GMManager } from '@/gm/GM'
 
-export function useStaticObjectSelection(objects, selectedObject, selectedObjectType) {
+export function useStaticObjectSelection(objects, selectedObject, selectedObjectType, availableObjects = () => objects) {
     const editingStatic = GMManager.editingStatic
     const selectObjectType = (type) => {
         GMManager.clearStaticSelection()
         selectedObjectType.value = type
 
-        const firstObject = objects.find(s => s.type === type)
-        if (firstObject) {
-            selectedObject.value = firstObject.id
-        }
+        const firstObject = availableObjects().find(s => s.type === type)
+        selectedObject.value = firstObject?.id ?? 0
     }
 
     const selectObject = (id) => {
@@ -25,6 +23,7 @@ export function useStaticObjectSelection(objects, selectedObject, selectedObject
     }
 
     watch(selectedObject, (id) => {
+        if (id === 0 && selectedObjectType.value && !availableObjects().some(s => s.type === selectedObjectType.value)) return
         selectedObjectType.value = objects.find((obj) => obj.id === id)?.type ?? ""
     })
 

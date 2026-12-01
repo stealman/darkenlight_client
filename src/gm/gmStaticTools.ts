@@ -5,6 +5,7 @@ import { GMBuildingChange, GMStaticDeleteInfoRequest, GMStaticObjectChange } fro
 import { GMStaticDeleteInfoData } from '@/network/messageIfs'
 import { DEFAULT_CEMETERY_FENCE_CORNER, isCemeteryFenceCorner } from '@game/world/statics/cemeteryFence'
 import { normalizeWalkableBlockWidth } from '@game/world/statics/walkableBlock'
+import { normalizeStoneObstacle, STONE_OBSTACLE_STATIC_ID } from '@game/world/statics/stoneObstacle'
 import { MyPlayer } from '@/data/myPlayer'
 import { DEFAULT_STONE_WALL_PRECISION, DEFAULT_STONE_WALL_WIDTH } from '@/babylon/world/statics/staticsCodebook'
 import { StaticsManager } from '@/babylon/world/statics/staticsManager'
@@ -128,6 +129,10 @@ export const gmStaticTools = {
             data.meta = {signCount: GMManager.signCount.value}
             GMManager.signDirections.value.forEach((direction, index) => { data.meta![`sign${index + 1}`] = direction })
             GMManager.signTexts.value.forEach((text, index) => { data.meta![`sign${index + 1}Text`] = text })
+            return data
+        }
+        if (type === STONE_OBSTACLE_STATIC_ID) {
+            data.meta = {length: GMManager.stoneObstacleLength.value, orientation: GMManager.stoneObstacleOrientation.value}
             return data
         }
         const lightMetadata = {lightIntensity: GMManager.lightIntensity.value, lightRange: GMManager.lightRange.value}
@@ -262,6 +267,10 @@ export const gmStaticTools = {
         } else if (object.type === LOG_PILE_STATIC_ID) {
             GMManager.campObjectFacing.value = status.facing ?? '+Z'
             GMManager.logPileLength.value = status.length === 2 || status.length === 3 ? status.length : 1
+        } else if (object.type === STONE_OBSTACLE_STATIC_ID) {
+            const {length, orientation} = normalizeStoneObstacle(status)
+            GMManager.stoneObstacleLength.value = length
+            GMManager.stoneObstacleOrientation.value = orientation
         } else if (object.type === CAMP_BENCH_STATIC_ID || object.type === PLANK_PILE_STATIC_ID
             || object.type === SUPPLY_CRATE_STATIC_ID || object.type === CAMP_BARREL_STATIC_ID
             || object.type === STUMP_WITH_AXE_STATIC_ID || object.type === WATER_TROUGH_2X1_STATIC_ID

@@ -1,6 +1,6 @@
 import {Color3, Frustum, Matrix, Mesh, MeshBuilder, MultiMaterial, Plane, StandardMaterial, TransformNode, VertexBuffer, VertexData} from '@babylonjs/core'
 import type {AbstractMesh, Camera, Vector3} from '@babylonjs/core'
-import {cavernTerrainForType, cavernTileForType} from '@game/world/cavernTerrain'
+import {cavernTerrainForType, cavernTileForType, type CavernBiome} from '@game/world/cavernTerrain'
 import type {MapBlock} from '@/data/worldDataManager'
 import {Lights} from '@/babylon/scene/lights'
 import {Settings} from '@/settings/settings'
@@ -367,6 +367,10 @@ export class CavernWorldRenderer {
         }
         if (parts.length) this.waterSurface ??= new CavernWaterSurface(this.parent)
         this.waterSurface?.render(parts, Settings.isShadowsEnabled())
+    }
+
+    getRockMaterial(biome: CavernBiome) {
+        return this.materialsFor(1 << biome).rock
     }
 
     private materialsFor(mask: number) {

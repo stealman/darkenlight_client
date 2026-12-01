@@ -1,3 +1,5 @@
+import {STONE_OBSTACLE_COLLISION_TOLERANCE, STONE_OBSTACLE_STATIC_ID} from '@game/world/statics/stoneObstacle'
+
 export class StaticObjectInfo {
     type: number
     name: string
@@ -95,4 +97,6 @@ export const StaticObjectsCodebook: Map<number, StaticObjectInfo> = new Map([
     [335, new StaticObjectInfo(335, 'FallenCemeteryCross', false, 1, 0, 0, null)],
     [336, new StaticObjectInfo(336, 'FallenCemeteryHeadstone', false, 1, 0, 0, null)],
     [337, new StaticObjectInfo(337, 'CemeteryEmberBowl', true, 1, 0.3, 2, 'CAMPFIRE')],
+    [STONE_OBSTACLE_STATIC_ID, new StaticObjectInfo(STONE_OBSTACLE_STATIC_ID, 'StoneObstacle', true, 1,
+        STONE_OBSTACLE_COLLISION_TOLERANCE, 0, null)],
 ])

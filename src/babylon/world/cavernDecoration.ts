@@ -11,12 +11,14 @@ export function cavernRandom(x: number, z: number, seed: number) {
     return ((bits ^ (bits >>> 15)) >>> 0) / 0x100000000
 }
 
-export function appendLooseCavernRock(positions: number[], indices: number[], surface: number[], seed: number, x: number, y: number, z: number, radius: number, height: number, salt: number) {
-    const sides = 4 + Math.floor(cavernRandom(salt, 174, seed) * 3)
+export function appendLooseCavernRock(positions: number[], indices: number[], surface: number[], seed: number, x: number, y: number, z: number,
+    radius: number, height: number, salt: number, profile?: {sides: number; capWidth: number; lean: number}) {
+    const sides = profile?.sides ?? 4 + Math.floor(cavernRandom(salt, 174, seed) * 3)
     const angle = cavernRandom(salt, 1, seed) * Math.PI * 2
-    const leanX = (cavernRandom(salt, 77, seed) - 0.5) * Math.min(height, radius * 2.2)
-    const leanZ = (cavernRandom(salt, 78, seed) - 0.5) * Math.min(height, radius * 2.2)
-    const capWidth = mix(0.31, 0.71, cavernRandom(salt, 177, seed))
+    const lean = Math.min(height, radius * 2.2) * (profile?.lean ?? 1)
+    const leanX = (cavernRandom(salt, 77, seed) - 0.5) * lean
+    const leanZ = (cavernRandom(salt, 78, seed) - 0.5) * lean
+    const capWidth = profile?.capWidth ?? mix(0.31, 0.71, cavernRandom(salt, 177, seed))
     const rings = [0, 1, 2].map(ring => Array.from({length: sides}, (_, i) => {
         const a = angle + (i + cavernRandom(salt, i, seed + 26) * 0.27) / sides * Math.PI * 2 + ring * 0.10
         const r = radius * [0.90, 1, capWidth][ring] * mix(0.65, 1.24, cavernRandom(salt, i, seed + 25))

@@ -17,14 +17,35 @@
                     <option value="CAMP">Camp Props</option>
                     <option value="CEMETERY">Cemetery</option>
                     <option value="SIGNPOST">Wooden Signpost</option>
+                    <option value="BIOME">Biome</option>
                 </select>
             </label>
-            <label v-if="selectedObjectType && selectedObjectType !== 'SIGNPOST'" class="gm-editor__field">
+            <label v-if="selectedObjectType && selectedObjectType !== 'SIGNPOST' && categoryObjects.length" class="gm-editor__field">
                 Type
                 <select :value="selectedObject" @change="selectObject($event.target.value)">
-                    <option v-for="obj in objects.filter(obj => obj.type === selectedObjectType)" :key="obj.id" :value="obj.id">
+                    <option v-for="obj in categoryObjects" :key="obj.id" :value="obj.id">
                         {{ obj.name }}
                     </option>
+                </select>
+            </label>
+            <small v-if="selectedObjectType === 'BIOME'" class="gm-editor__hint gm-editor__full">
+                {{ cavernBiomeName ?? 'No biome objects available here.' }}
+            </small>
+        </fieldset>
+
+        <fieldset v-if="selectedObject === STONE_OBSTACLE_STATIC_ID" class="gm-editor__fields">
+            <legend>Stone Obstacle</legend>
+            <label class="gm-editor__field">
+                Length
+                <select v-model.number="stoneObstacleLength">
+                    <option v-for="length in 3" :key="length" :value="length">{{ length }}</option>
+                </select>
+            </label>
+            <label class="gm-editor__field">
+                Orientation
+                <select v-model="stoneObstacleOrientation">
+                    <option>X</option>
+                    <option>Z</option>
                 </select>
             </label>
         </fieldset>
@@ -129,8 +150,10 @@
                 <button class="dialog-button" @click="selectNone()">Close</button>
             </div>
             <p v-if="moving" class="gm-editor__hint">Click the destination tile.</p>
-            <p v-else-if="hasCampFacing || hasLightSettings || selectedObjectType === 'SIGNPOST'" class="gm-editor__hint">Changes are saved automatically.</p>
+            <p v-else-if="hasCampFacing || hasLightSettings || selectedObjectType === 'SIGNPOST' || selectedObject === STONE_OBSTACLE_STATIC_ID"
+                class="gm-editor__hint">Changes are saved automatically.</p>
         </template>
+        <p v-else-if="selectedObject === STONE_OBSTACLE_STATIC_ID" class="gm-editor__hint">Click a clear cave floor tile to place the obstacle.</p>
         <p v-else class="gm-editor__hint">
             {{ selectedObject ? 'Click a tile to place the object. Choose None to select an existing object.' : 'Click an existing object to edit it.' }}
         </p>
@@ -146,6 +169,8 @@ import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
 import { SignpostAreaPicker, directionToSignpostTarget } from '@/gm/signpostAreaPicker'
 import { WorldAreaManager } from '@/data/worldAreaManager'
 import { MyPlayer } from '@/data/myPlayer'
+import { cavernTerrainRows } from '@game/world/cavernTerrain'
+import { STONE_OBSTACLE_STATIC_ID } from '@game/world/statics/stoneObstacle'
 
 const selectedObjectType = ref("")
 const selectedObject = GMManager.selectedStatic
@@ -156,6 +181,10 @@ const lightRange = GMManager.lightRange
 const campObjectFacing = GMManager.campObjectFacing
 const graveSlabDisplaced = GMManager.graveSlabDisplaced
 const logPileLength = GMManager.logPileLength
+const stoneObstacleLength = GMManager.stoneObstacleLength
+const stoneObstacleOrientation = GMManager.stoneObstacleOrientation
+const currentCavernBiome = GMManager.currentCavernBiome
+const cavernBiomeName = computed(() => cavernTerrainRows[currentCavernBiome.value]?.name)
 const entranceFacing = GMManager.entranceFacing
 const entranceDestinationWorld = GMManager.entranceDestinationWorld
 const entranceDestinationX = GMManager.entranceDestinationX
@@ -229,8 +258,11 @@ const objects = [
     { type: "CEMETERY", name: "Fallen Stone Cross", id: 335 },
     { type: "CEMETERY", name: "Fallen Headstone", id: 336 },
     { type: "CEMETERY", name: "Ember Bowl", id: 337 },
+    { type: 'BIOME', name: 'Stone Obstacle', id: STONE_OBSTACLE_STATIC_ID, biomes: [0, 1, 2] },
 ]
 
+const availableObjects = computed(() => objects.filter(obj => !obj.biomes || obj.biomes.includes(currentCavernBiome.value)))
+const categoryObjects = computed(() => availableObjects.value.filter(obj => obj.type === selectedObjectType.value))
 const objectName = computed(() => objects.find(obj => obj.id === selectedObject.value)?.name ?? 'static object')
 
 const previouslySelectedObject = objects.find(obj => obj.id === selectedObject.value)
@@ -238,5 +270,9 @@ if (previouslySelectedObject) {
     selectedObjectType.value = previouslySelectedObject.type
 }
 
-const {selectObjectType, selectObject, selectNone} = useStaticObjectSelection(objects, selectedObject, selectedObjectType)
+const {selectObjectType, selectObject, selectNone} = useStaticObjectSelection(objects, selectedObject, selectedObjectType, () => availableObjects.value)
+watch(currentCavernBiome, () => {
+    if (selectedObjectType.value === 'BIOME' && !editingStatic.value
+        && !categoryObjects.value.some(obj => obj.id === selectedObject.value)) selectObjectType('BIOME')
+})
 </script>

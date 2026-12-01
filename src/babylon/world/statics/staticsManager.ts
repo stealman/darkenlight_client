@@ -65,6 +65,16 @@ import type { ContactShadowFootprint, ContactShadowView } from '../terrainContac
 import { taperedBlockBatches } from '../taperedBlockBatch'
 import { masonryBatches } from '@/babylon/world/masonryBatch'
 import { StaticSunShadowBoxes } from '../sunShadowProxyBatch'
+import {TerrainManager} from '../terrainManager'
+import {StoneObstacle, StoneObstacleBatches} from './objects/stoneObstacle'
+import {STONE_OBSTACLE_STATIC_ID, type StoneObstacleMetadata} from '@game/world/statics/stoneObstacle'
+
+type StaticObjectData = {
+    tp: number; x: number; z: number; tmp?: boolean
+    meta?: WallTorchMetadata | TorchStandMetadata | LanternStandMetadata | FireplaceMetadata | CemeteryEmberBowlMetadata
+        | StoneEntranceMetadata | PalisadeMetadata | WalkableBlockMetadata | CampObjectMetadata | CampFenceMetadata
+        | CemeteryObjectMetadata | StoneWallMetadata | StoneObstacleMetadata
+}
 
 type StaticTerrainSurface = {
     surfaceRevision: number
@@ -95,15 +105,17 @@ export const StaticsManager = {
     objectsRevision: ref(0),
     previewTile: null as {x: number, z: number, revision: number, types?: Set<number>} | null,
     deletePreviewStartTime: 0,
+    stoneObstacles: null as StoneObstacleBatches | null,
 
     initialize(scene: Scene) {
+        this.stoneObstacles = new StoneObstacleBatches(WorldRenderer.worldParentNode!)
         this.staticPositions = null
         this.cornerConnectionsDirty = true
         StaticEquipPartsRenderer.initialize(WorldRenderer.worldParentNode!)
         StaticFireBatches.initialize(scene, WorldRenderer.worldParentNode!)
     },
 
-    consumeObjects(data: Array<{ tp: number, x: number, z: number, meta?: WallTorchMetadata | TorchStandMetadata | LanternStandMetadata | FireplaceMetadata | CemeteryEmberBowlMetadata | StoneEntranceMetadata | PalisadeMetadata | WalkableBlockMetadata | CampObjectMetadata | CampFenceMetadata | CemeteryObjectMetadata | StoneWallMetadata, tmp?: boolean }>, finalize = true) {
+    consumeObjects(data: StaticObjectData[], finalize = true) {
         data.forEach(obj => {
             this.addObject(obj, false)
         })
@@ -130,7 +142,7 @@ export const StaticsManager = {
         return selected
     },
 
-    addObject(obj: { tp: number, x: number, z: number, meta?: WallTorchMetadata | TorchStandMetadata | LanternStandMetadata | FireplaceMetadata | CemeteryEmberBowlMetadata | StoneEntranceMetadata | PalisadeMetadata | WalkableBlockMetadata | CampObjectMetadata | CampFenceMetadata | CemeteryObjectMetadata | StoneWallMetadata, tmp?: boolean }, resolveStacking = true) {
+    addObject(obj: StaticObjectData, resolveStacking = true) {
         // Record the ground revision before placing the first object.
         if (this.allStatics.length === 0) this.resolveStackedStaticPositions()
         const y = this.getBaseHeight(obj.x, obj.z, obj.tp, this.staticPositions?.surface)
@@ -145,6 +157,9 @@ export const StaticsManager = {
             case 153:
             case 154:
             case 155: this.allStatics.push(new TerrainDebris(obj.tp, pos)); break;
+            case STONE_OBSTACLE_STATIC_ID:
+                this.allStatics.push(new StoneObstacle(pos, obj.meta as StoneObstacleMetadata))
+                break
             case 404: this.allStatics.push(new WoodenSignpost(obj.tp, pos, obj.meta as SignpostMetadata)); break
             case 403: this.allStatics.push(new StandingBanner(obj.tp, pos, obj.meta as BannerMetadata)); break
             case 101: case 102: case 103: case 104:
@@ -551,6 +566,7 @@ export const StaticsManager = {
     },
 
     renderObjects(visibilityReady = false) {
+        this.stoneObstacles?.clear()
         StaticFireBatches.clear()
         StaticEquipPartsRenderer.clear()
         SpecimenPrefabs.clear()
@@ -565,6 +581,10 @@ export const StaticsManager = {
             if (element instanceof Shrub) continue
             if (element instanceof StumpWithAxe) element.prepareAxe()
             if (element instanceof CemeteryIronFence) element.prepareFenceLayout(fenceGroundHeight)
+            if (element instanceof StoneObstacle) {
+                const terrain = Lights.indoor ? TerrainManager.cavernTerrain : undefined
+                element.prepare(this.stoneObstacles!, terrain ?? undefined, WorldDataManager.getBlockMap())
+            }
             const blockStart = WorldRenderer.block1!.matrices.length
             const prefabStart = element.prefab?.matrices.length ?? 0
             const translucentStart = WorldRenderer.translucentPlane!.matrices.length
@@ -578,6 +598,7 @@ export const StaticsManager = {
 
         StaticEquipPartsRenderer.flush()
         SpecimenPrefabs.flush()
+        this.stoneObstacles?.flush()
     },
 
     resolveConnectingCorners() {
@@ -683,7 +704,7 @@ export const StaticsManager = {
             if ((obj instanceof StoneEntrance && Lights.indoor
                 ? ViewportManager.isPointNearVisibleBounds(obj.renderPosition.x, obj.renderPosition.z, 3)
                 : ViewportManager.isPointInVisibleMatrix(x, z, 2, obj.position.y))
-                || (obj instanceof CemeteryIronFence && obj.getSize() === 2
+                || ((obj instanceof CemeteryIronFence || obj instanceof StoneObstacle) && obj.getSize() > 1
                     && ViewportManager.isPointInVisibleMatrix(x + obj.getSizeX() - 1, z + obj.getSizeZ() - 1, 2, obj.position.y))) {
                 nextVisible.push(obj)
                 if (obj instanceof Shrub) this.visibleShrubs.push(obj)
