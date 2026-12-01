@@ -33,7 +33,6 @@ import type { StaticObject } from '@/babylon/world/statics/objects/baseStaticObj
 import { CharacterActions } from '@/data/actions/characterActions'
 import { characterHeadMatrix, getCharacterHeadType, loadCharacterHead } from './characterHead'
 import { getCharacterBodyMaterial } from './characterMaterial'
-import { BootWeather } from './bootWeather'
 import { isHairHiddenByHeadgear, setCharacterHairAppearance } from './characterHair'
 
 interface CharacterModelAppearance {
@@ -60,7 +59,6 @@ export class CharacterModel implements EquipBearer {
 
     model: AbstractMesh | undefined
     private instantiatedEntries: InstantiatedEntries | null = null
-    private bootWeather: BootWeather | undefined
     private initializationPromise: Promise<void> | null = null
     private bowAimEndObserver: Observer<TargetedAnimation> | null = null
     modelYAngleOffset: number = (Math.PI * 1) / 4
@@ -296,14 +294,12 @@ export class CharacterModel implements EquipBearer {
 
                 // Apply material
                 const material = getCharacterBodyMaterial(scene, this.bodyGender)
-                if (this.parent.isMyChar()) this.bootWeather ??= new BootWeather()
                 this.model.getChildMeshes().forEach((mesh) => {
                     // Visibility is managed by Character.setVisible(). A moving
                     // body excluded by frustum culling when the active list is
                     // frozen would stay missing until the next invalidation.
                     mesh.alwaysSelectAsActiveMesh = true
                     mesh.material = material
-                    mesh.metadata = {...mesh.metadata, bootWeather: this.bootWeather?.values}
                     mesh.receiveShadows = true
                     Lights.addShadowCaster(mesh, true, false, true)
                     Lights.registerActorLightMesh(mesh)
@@ -544,10 +540,6 @@ export class CharacterModel implements EquipBearer {
         this.checkActiveStepSound()
 
         if (!this.isActive()) return
-        if (this.bootWeather) {
-            const {x, z} = this.parent.pos
-            this.bootWeather.update(timeRate, x, this.parent.logicYpos, z, MyPlayer.worldId)
-        }
         if (this.animTransition) {
             this.animTransition.onFrame(timeRate)
             if (this.animTransition.ended) {

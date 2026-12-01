@@ -1,4 +1,4 @@
-import { Color4, Engine, ParticleSystem, Scene, Texture, Vector3 } from '@babylonjs/core'
+import { Color4, DynamicTexture, Engine, ParticleSystem, Scene, Texture, Vector3 } from '@babylonjs/core'
 import { cavernTerrainForType } from '@game/world/cavernTerrain'
 import type { Targetable } from '@/gui/targettingManager'
 import { Settings } from '@/settings/settings'
@@ -15,28 +15,56 @@ import { TERRAIN_STEP_HEIGHT } from './terrainRoofShape'
 import { MAX_SOIL_STEPS, MAX_STEP_MARKS, TerrainStepField } from './terrainStepField'
 import type { TerrainStep } from './terrainStepField'
 
+function createCavernDustTexture(scene: Scene) {
+    const texture = new DynamicTexture('cavernDustCloud', 64, scene, false, Texture.BILINEAR_SAMPLINGMODE)
+    texture.wrapU = texture.wrapV = Texture.CLAMP_ADDRESSMODE
+    const ctx = texture.getContext()
+    // Overlapping wisps give the puff a soft, uneven silhouette at every rotation.
+    for (const [x, y, radius, opacity] of [
+        [29, 34, 26, 0.79], [42, 33, 19, 0.65], [24, 23, 18, 0.56],
+        [17, 40, 14, 0.46], [34, 45, 16, 0.42], [39, 20, 13, 0.35],
+    ]) {
+        const wisp = ctx.createRadialGradient(x, y, 0, x, y, radius)
+        wisp.addColorStop(0, `rgba(255,255,255,${opacity})`)
+        wisp.addColorStop(0.55, `rgba(255,255,255,${opacity * 0.42})`)
+        wisp.addColorStop(1, 'rgba(255,255,255,0)')
+        ctx.fillStyle = wisp
+        ctx.fillRect(x - radius, y - radius, radius * 2, radius * 2)
+    }
+    texture.update()
+    return texture
+}
+
 function createCavernDust(scene: Scene) {
     const dust = new ParticleSystem('cavernFootDust', 56, scene)
-    dust.particleTexture = new Texture('/images/gfx/dust.png', scene)
+    dust.particleTexture = createCavernDustTexture(scene)
     dust.emitter = new Vector3()
     dust.emitRate = 0
     dust.manualEmitCount = 0
     dust.updateSpeed = 1 / 60
-    dust.minEmitBox.set(-0.09, 0, -0.07)
-    dust.maxEmitBox.set(0.09, 0.035, 0.07)
-    dust.minLifeTime = 0.27
-    dust.maxLifeTime = 0.52
-    dust.minEmitPower = 0.36
-    dust.maxEmitPower = 0.76
+    dust.minEmitBox.set(-0.15, 0, -0.15)
+    dust.maxEmitBox.set(0.15, 0.05, 0.15)
+    dust.minLifeTime = 1.05
+    dust.maxLifeTime = 1.55
+    dust.minEmitPower = 0.50
+    dust.maxEmitPower = 0.84
     dust.minInitialRotation = -Math.PI
     dust.maxInitialRotation = Math.PI
-    dust.minAngularSpeed = -1.1
-    dust.maxAngularSpeed = 1.1
-    dust.colorDead = new Color4(0.53, 0.46, 0.37, 0)
-    dust.addSizeGradient(0, 0.11, 0.18)
-    dust.addSizeGradient(1, 0.27, 0.43)
+    dust.minAngularSpeed = -0.44
+    dust.maxAngularSpeed = 0.44
+    dust.minScaleX = 1.14
+    dust.maxScaleX = 1.42
+    dust.minScaleY = 0.73
+    dust.maxScaleY = 0.90
+    dust.addColorGradient(0, new Color4(0.71, 0.60, 0.45, 0.025))
+    dust.addColorGradient(0.13, new Color4(0.77, 0.67, 0.53, 0.43), new Color4(0.69, 0.58, 0.45, 0.32))
+    dust.addColorGradient(0.48, new Color4(0.74, 0.64, 0.50, 0.23))
+    dust.addColorGradient(1, new Color4(0.66, 0.58, 0.47, 0))
+    dust.addSizeGradient(0, 0.40, 0.57)
+    dust.addSizeGradient(0.38, 0.65, 0.87)
+    dust.addSizeGradient(1, 0.96, 1.18)
     dust.addDragGradient(0, 0)
-    dust.addDragGradient(1, 0.17)
+    dust.addDragGradient(1, 0.46)
     dust.blendMode = ParticleSystem.BLENDMODE_STANDARD
     dust.start()
     return dust
@@ -81,15 +109,17 @@ export const StepMarksRenderer = {
     },
 
     addStepMark(side: string, object: Targetable, yPos: number, rot: number, time: number, inCombat: boolean, visible: boolean): boolean {
-        if (Settings.isDetalLevelLow()) return false
         const own = object === MyPlayer.myChar
-        const map = WorldDataManager.getBlockMap()
-        const {x, z} = object.pos
         const indoor = Lights.indoor
+        const marksEnabled = !Settings.isDetalLevelLow()
+        const canKickDust = indoor && own && visible
+        if (!marksEnabled && !canKickDust) return false
+        const {x, z} = object.pos
+        const map = WorldDataManager.getBlockMap()
         const block = indoor ? undefined : map[Math.floor(x)]?.[Math.floor(z)]
         const snow = block?.snowed && !block.shallowWater && !block.deepWater
-        const canLeaveSoilStep = visible && !!this.field
-        if (!snow && !canLeaveSoilStep) return false
+        const canLeaveSoilStep = marksEnabled && visible && !!this.field
+        if (!snow && !canLeaveSoilStep && !canKickDust) return false
         const randomize = inCombat ? 0.2 : 0.1
         const straddle = side === 'L' ? -0.2 : 0.2
         const footX = x + Math.cos(rot + Math.PI / 2) * straddle + (Math.random() * 2 - 1) * randomize
@@ -107,9 +137,11 @@ export const StepMarksRenderer = {
             if (soilHeight === undefined || Math.abs(soilHeight - yPos) > 0.26) return false
             cavern = cavernTerrainForType(tile.type)?.biome ?? 0
             const {footDust} = cavernBiomes[cavern]
-            if (own && footDust > 0) {
+            const dusty = canKickDust && footDust > 0
+            if (dusty) {
                 this.kickUpCavernDust(footX, soilHeight, footZ, rot, footDust, inCombat || MyPlayer.myChar.getMoveType() === 'R')
             }
+            if (!canLeaveSoilStep) return dusty
         } else if (canLeaveSoilStep) {
             soilHeight = this.getSoilStepHeight(map, footX, footZ, yPos)
         }
@@ -146,17 +178,15 @@ export const StepMarksRenderer = {
     kickUpCavernDust(x: number, y: number, z: number, rotation: number, amount: number, vigorous: boolean) {
         if (!this.scene) return
         const dust = this.cavernDust ??= createCavernDust(this.scene)
-        const trail = vigorous ? 0.45 : 0.27
+        const trail = vigorous ? 0.86 : 0.60
         const xBack = -Math.cos(rotation) * trail
         const zBack = Math.sin(rotation) * trail
         const emitter = dust.emitter as Vector3
-        emitter.set(x, y + 0.045, z)
-        dust.direction1.set(xBack - 0.34, 0.20, zBack - 0.34)
-        dust.direction2.set(xBack + 0.34, vigorous ? 0.71 : 0.42, zBack + 0.34)
-        const opacity = (vigorous ? 0.32 : 0.24) * (0.54 + 0.46 * amount)
-        dust.color1.set(0.56, 0.49, 0.39, opacity)
-        dust.color2.set(0.67, 0.60, 0.49, opacity * 0.72)
-        const count = (vigorous ? 7 : 3) * amount * (Settings.isDetalLevelHigh() ? 1 : 0.68)
+        emitter.set(x + xBack * 0.27, y + 0.12, z + zBack * 0.27)
+        dust.direction1.set(xBack - 0.34, 0.29, zBack - 0.34)
+        dust.direction2.set(xBack + 0.34, vigorous ? 0.67 : 0.52, zBack + 0.34)
+        const detailFactor = Settings.isDetalLevelHigh() ? 1 : Settings.isDetalLevelLow() ? 0.50 : 0.78
+        const count = (vigorous ? 6 : 4) * amount * detailFactor
         dust.manualEmitCount += Math.max(1, Math.round(count + Math.random() - 0.5))
     },
 
