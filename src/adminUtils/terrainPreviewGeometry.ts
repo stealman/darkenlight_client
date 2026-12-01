@@ -1,5 +1,4 @@
 import { Matrix, Vector2, Vector3 } from '@babylonjs/core'
-import type { Mesh } from '@babylonjs/core'
 import { TerrainEnum1 } from '@/babylon/materials'
 import { terrainVerticalBevelMask } from '@/babylon/world/beveledTerrain'
 import {

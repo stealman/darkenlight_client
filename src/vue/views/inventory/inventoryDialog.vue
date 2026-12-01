@@ -68,6 +68,7 @@
 </template>
 
 <script setup lang="ts">
+import { useItemInfoOverlayPosition } from './useItemInfoOverlayPosition'
 
 import { computed, nextTick, onMounted, onUnmounted, ref } from 'vue'
 import { MyPlayer } from '@/data/myPlayer'
@@ -123,7 +124,6 @@ const inventorySlotCount = computed(() => Math.max(MIN_INVENTORY_SLOT_COUNT, inv
 const EMPTY_ITEM_IMAGE = '/images/icons/buttons/btn_backpack.png'
 const DOUBLE_CLICK_MS = 250
 const WEAPON_SETUP_HOLD_MS = 500
-const OVERLAY_PADDING = 4
 const OVERLAY_CURSOR_OFFSET_X = 2
 const OVERLAY_CURSOR_OFFSET_Y = 5
 
@@ -236,30 +236,9 @@ const showItemInfoOverlay = (item, pointer, options = {}) => {
     })
 }
 
-const clampItemInfoOverlayPosition = () => {
-    const dialogRect = dialogRef.value?.windowRef?.getBoundingClientRect?.()
-    const overlayRect = itemInfoOverlayRef.value?.getBoundingClientRect?.()
-    if (!dialogRect || !overlayRect) {
-        return
-    }
-
-    const minX = dialogRect.left + OVERLAY_PADDING
-    const minY = dialogRect.top + OVERLAY_PADDING
-    const maxX = dialogRect.right - overlayRect.width - OVERLAY_PADDING
-    const maxY = dialogRect.bottom - overlayRect.height - OVERLAY_PADDING
-
-    itemInfoOverlay.value.x = Math.max(minX, Math.min(itemInfoOverlay.value.x, maxX))
-    itemInfoOverlay.value.y = Math.max(minY, Math.min(itemInfoOverlay.value.y, maxY))
-}
-
-const onItemInfoOverlayContentResized = () => {
-    if (!itemInfoOverlay.value.visible) {
-        return
-    }
-    nextTick(() => {
-        clampItemInfoOverlayPosition()
-    })
-}
+const {clampItemInfoOverlayPosition, onItemInfoOverlayContentResized} = useItemInfoOverlayPosition(
+    itemInfoOverlay, itemInfoOverlayRef, () => dialogRef.value?.windowRef,
+)
 
 const shouldToggleItemInfoOverlayOff = (sourceType, sourceKey) => {
     if (!itemInfoOverlay.value.visible) {

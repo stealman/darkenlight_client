@@ -61,16 +61,6 @@ export function getSettingsSvg(className: string, id: string) {
     </svg>`
 }
 
-// HAMBURGER MENU SVG
-export function getHamburgerMenuSvg(className: string, id: string) {
-    return `
-<svg class="${className} noselect" id="${id}" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
-            <path d="M0 0h512v512H0z" fill="#3c3c3c" fill-opacity="0"></path>
-            <g  transform="translate(34,19)"><path d="M32 96v64h448V96H32zm0 128v64h448v-64H32zm0 128v64h448v-64H32z" fill-opacity="1"></path></g>
-        </svg>
-`
-}
-
 // INSPECT SVG
 export function getInspectSvg(className: string, id: string) {
     return `
@@ -176,5 +166,3 @@ export function getEquipSetLegsSvg(className: string, id: string) {
 </svg>
 `
 }
-
-

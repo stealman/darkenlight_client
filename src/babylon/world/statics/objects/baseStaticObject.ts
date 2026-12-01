@@ -1,4 +1,4 @@
-import { Matrix, Mesh, Vector2, Vector3 } from '@babylonjs/core'
+import { Mesh, Vector2, Vector3 } from '@babylonjs/core'
 import { Prefab, WorldRenderer } from '@/babylon/world/worldRenderer'
 import { StaticObjectInfo, StaticObjectsCodebook } from '@/babylon/world/statics/staticsCodebook'
 import type { ContactShadowFootprint } from '@/babylon/world/terrainContactShadow'

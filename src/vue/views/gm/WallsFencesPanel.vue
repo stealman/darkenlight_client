@@ -193,6 +193,7 @@
 </template>
 
 <script setup>
+import { useStaticObjectSelection } from './useStaticObjectSelection'
 
 import { GMManager, selectedStoneWallAttributes, stoneWallAttributeValues, validStoneWallBounds } from '@/gm/GM'
 import { WALKABLE_BLOCK_WIDTHS } from '@game/world/statics/walkableBlock'
@@ -238,30 +239,7 @@ const objects = [
     { type: "WALL3", name: "Wall3_RED", id: 222 },
 ]
 
-const selectObjectType = (type) => {
-    GMManager.clearStaticSelection()
-    selectedObjectType.value = type
-
-    const firstObject = objects.find(s => s.type === type)
-    if (firstObject) {
-        selectedObject.value = firstObject.id
-    }
-}
-
-const selectObject = (id) => {
-    if (editingStatic.value) return
-    selectedObject.value = parseInt(id)
-}
-
-const selectNone = () => {
-    GMManager.clearStaticSelection()
-    selectedObject.value = 0
-    selectedObjectType.value = ""
-}
-
-watch(selectedObject, (id) => {
-    selectedObjectType.value = objects.find((obj) => obj.id === id)?.type ?? ""
-})
+const {selectObjectType, selectObject, selectNone} = useStaticObjectSelection(objects, selectedObject, selectedObjectType)
 </script>
 
 <style scoped>

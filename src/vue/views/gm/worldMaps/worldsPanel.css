@@ -1,0 +1,288 @@
+.worlds-close { margin-left: auto; }
+.worlds-subtabs { display: flex; gap: 8px; padding: 8px; }
+.dialog-backdrop.worlds-dialog-backdrop {
+    left: 250px;
+    width: calc(100vw - 250px);
+}
+
+.dialog-window.adaptive.worlds-dialog-window {
+    width: 90%;
+    max-width: none;
+    height: 90vh;
+    box-sizing: border-box;
+    max-height: none;
+    min-height: 0;
+}
+
+.worlds-dialog-window > .dialog-surface {
+    height: 100%;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+}
+
+.worlds-dialog-window .dialog-header,
+.worlds-subtabs {
+    flex-shrink: 0;
+}
+
+.worlds-dialog-content {
+    flex: 1;
+    min-height: 0;
+    overflow: hidden;
+    padding: 8px;
+    display: flex;
+    gap: 8px;
+    text-align: left;
+}
+
+.worlds-sidebar {
+    flex: 0 0 20%;
+    min-height: 0;
+    min-width: 180px;
+    box-sizing: border-box;
+    padding: 8px;
+    border: 1px dashed rgba(255, 255, 255, 0.2);
+    background: rgba(255, 255, 255, 0.03);
+    overflow-y: auto;
+}
+
+.worlds-settings {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin-top: 12px;
+}
+
+.worlds-workspace {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    border: 1px dashed rgba(255, 255, 255, 0.2);
+    background: rgba(255, 255, 255, 0.03);
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    padding: 8px;
+}
+
+.worlds-control {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    font-size: 12px;
+}
+
+.worlds-control-row {
+    display: flex;
+    gap: 8px;
+}
+
+.worlds-control-row .worlds-control {
+    flex: 1;
+    min-width: 0;
+}
+
+.worlds-control input,
+.worlds-control select,
+.worlds-control textarea {
+    width: 100%;
+    box-sizing: border-box;
+}
+
+.worlds-control input[readonly] {
+    opacity: 0.7;
+}
+
+.worlds-attributes-control textarea {
+    min-height: 160px;
+    resize: vertical;
+    font-family: monospace;
+}
+
+.worlds-settings-actions {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+    font-size: 11px;
+}
+
+.worlds-teleport-action {
+    margin-top: 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.worlds-teleport-action .dialog-button {
+    width: 100%;
+}
+
+.world-map-viewport--teleport {
+    cursor: crosshair;
+}
+
+.worlds-settings-error {
+    color: #ff8b8b;
+}
+
+.world-map-toolbar {
+    flex-shrink: 0;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 8px;
+}
+
+.world-map-type-buttons,
+.world-map-zoom-controls {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+}
+
+.world-map-info-row {
+    flex-shrink: 0;
+    min-height: 24px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 8px;
+    padding: 0 4px;
+    font-size: 12px;
+}
+
+.world-map-hover-value {
+    text-align: right;
+}
+
+.world-map-height-control {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+}
+
+.world-map-height-mode-controls {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.world-map-height-tool-controls {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 2px;
+}
+
+.world-map-terrain-tool-controls {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 2px;
+}
+
+.world-map-terrain-select {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    font-size: 11px;
+}
+
+.world-map-height-mode-controls label {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+}
+
+.world-map-highlight-control {
+    display: flex;
+    align-items: center;
+    gap: 3px;
+    font-size: 11px;
+}
+
+.world-map-target-height-input {
+    width: 3.5rem;
+}
+
+.world-map-brush-controls {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+}
+
+.world-map-area-actions {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+
+.world-map-area-history {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.world-map-area-field {
+    display: flex;
+    align-items: center;
+    gap: 3px;
+    font-size: 11px;
+    white-space: nowrap;
+}
+
+.world-map-area-field input {
+    width: 3.25rem;
+}
+
+.world-map-circle-brush-button {
+    white-space: nowrap;
+}
+
+.world-map-height-control input {
+    width: 3.5rem;
+}
+
+.world-map-zoom-controls {
+    font-size: 12px;
+}
+
+.world-map-viewport {
+    flex: 1 0 0;
+    min-height: 0;
+    overflow: hidden;
+    background: #0d0d12;
+    cursor: default;
+}
+
+.world-map-viewport:active {
+    cursor: grabbing;
+}
+
+.world-map-canvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+}
+
+.world-map-save-actions {
+    flex-shrink: 0;
+    min-height: 32px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-top: 8px;
+    font-size: 12px;
+}
+
+.world-map-save-buttons {
+    display: flex;
+    gap: 6px;
+}

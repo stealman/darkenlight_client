@@ -1,7 +1,7 @@
 import { MyPlayer } from '@/data/myPlayer'
 import Character from '@/babylon/character/character'
 import { CharacterModel } from '@/babylon/character/characterModel'
-import { type Scene, Vector3 } from '@babylonjs/core'
+import { type Scene } from '@babylonjs/core'
 import { ViewportManager } from '@/utils/viewport'
 import { Utils } from '@/utils/utils'
 import {

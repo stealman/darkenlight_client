@@ -1,3 +1,4 @@
+import { createStatusBarBlocks } from './statusBarBlocks'
 import { MyPlayer } from '@/data/myPlayer'
 import { ClientAffectGroup } from '@/data/affects'
 import { TooltipOverlayContent, TooltipOverlayManager } from '@/gui/tooltipOverlayManager'
@@ -48,24 +49,9 @@ export const MyStatusPanel = {
         this.bodyEl.onmouseleave = () => this.onMyStatusMouseLeave()
         this.bodyEl.onclick = (event) => this.onMyStatusClick(event)
 
-        const hpBlocks = document.createElement('div')
-        hpBlocks.className = 'hpBlocks'
-
-        this.hpBlockEls = []
-        this.hpFillEls = []
-
-        for (let i = 0; i < 10; i++) {
-            const b = document.createElement('div')
-            b.className = 'hpBlock'
-
-            const fill = document.createElement('div')
-            fill.className = 'hpFill'
-            b.appendChild(fill)
-
-            hpBlocks.appendChild(b)
-            this.hpBlockEls.push(b)
-            this.hpFillEls.push(fill)
-        }
+        const {container: hpBlocks, blocks: hpBlockEls, fills: hpFillEls} = createStatusBarBlocks('hpBlocks', 'hpBlock', 'hpFill')
+        this.hpBlockEls = hpBlockEls
+        this.hpFillEls = hpFillEls
 
         this.nameEl = document.createElement('span')
         this.nameEl.className = 'myName ui-text-gradient ui-text-gradient--no-shadow'
@@ -85,48 +71,18 @@ export const MyStatusPanel = {
         stBar.className = 'secondaryBar staminaBar'
         this.stBarEl = stBar
 
-        const stBlocks = document.createElement('div')
-        stBlocks.className = 'secondaryBlocks'
-
-        this.stBlockEls = []
-        this.stFillEls = []
-
-        for (let i = 0; i < 10; i++) {
-            const b = document.createElement('div')
-            b.className = 'secondaryBlock'
-
-            const fill = document.createElement('div')
-            fill.className = 'secondaryBlockFill'
-            b.appendChild(fill)
-
-            stBlocks.appendChild(b)
-            this.stBlockEls.push(b)
-            this.stFillEls.push(fill)
-        }
+        const {container: stBlocks, blocks: stBlockEls, fills: stFillEls} = createStatusBarBlocks('secondaryBlocks', 'secondaryBlock', 'secondaryBlockFill')
+        this.stBlockEls = stBlockEls
+        this.stFillEls = stFillEls
 
         stBar.appendChild(stBlocks)
 
         this.mpBarEl = document.createElement('div')
         this.mpBarEl.className = 'secondaryBar manaBar'
 
-        const mpBlocks = document.createElement('div')
-        mpBlocks.className = 'secondaryBlocks'
-
-        this.mpBlockEls = []
-        this.mpFillEls = []
-
-        for (let i = 0; i < 10; i++) {
-            const b = document.createElement('div')
-            b.className = 'secondaryBlock'
-
-            const fill = document.createElement('div')
-            fill.className = 'secondaryBlockFill'
-            b.appendChild(fill)
-
-            mpBlocks.appendChild(b)
-            this.mpBlockEls.push(b)
-            this.mpFillEls.push(fill)
-        }
+        const {container: mpBlocks, blocks: mpBlockEls, fills: mpFillEls} = createStatusBarBlocks('secondaryBlocks', 'secondaryBlock', 'secondaryBlockFill')
+        this.mpBlockEls = mpBlockEls
+        this.mpFillEls = mpFillEls
 
         this.mpBarEl.appendChild(mpBlocks)
 

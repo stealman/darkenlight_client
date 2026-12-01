@@ -1,16 +1,11 @@
+const {loadTsWithStubs} = require('./loadTsWithStubs.cjs')
 const assert = require('node:assert/strict')
 const {test} = require('node:test')
 const {readFileSync} = require('node:fs')
 const {join} = require('node:path')
-const ts = require('typescript')
 
 function load(file, dependencies) {
-    const exports = {}
-    const compiled = ts.transpileModule(readFileSync(join(__dirname, '../src', file), 'utf8'), {
-        compilerOptions: {module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020},
-    }).outputText
-    new Function('exports', 'require', compiled)(exports, name => dependencies[name] ?? {})
-    return exports
+    return loadTsWithStubs('src/' + file, dependencies, ['./characterModelPool', './characterModelEquipment', './characterEquipment'])
 }
 
 test('heads share one GLB batch, follow separate animated head joints and survive helmet removal', async () => {

@@ -1,10 +1,4 @@
-import {
-    Bone, Color3, Color4, GPUParticleSystem, Matrix,
-    Material, Mesh, ParticleSystem, PBRMaterial,
-    Quaternion,
-    Scene,
-    SceneLoader, Texture, TrailMesh, TransformNode, Vector2, Vector3, VertexData
-} from '@babylonjs/core'
+import { Bone, Color4, GPUParticleSystem, Matrix, Material, Mesh, ParticleSystem, PBRMaterial, Quaternion, Scene, SceneLoader, Texture, TrailMesh, TransformNode, Vector2, Vector3, VertexData } from '@babylonjs/core'
 import { WeaponsCbManager } from '@/babylon/item/codebook/weaponModelsCb'
 import { ArmorsCbManager } from '@/babylon/item/codebook/armorsModelsCb'
 import { EquipCbItem } from '@/babylon/item/codebook/equipCbItem'

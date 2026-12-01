@@ -1,0 +1,313 @@
+import { type StoneWallBounds, type StoneWallAttribute } from './gmStoneWallAttributes'
+import { computed } from 'vue'
+import { Connector } from '@/network/connector'
+import { GMBuildingChange, GMStaticDeleteInfoRequest, GMStaticObjectChange } from '@/network/messages'
+import { GMStaticDeleteInfoData } from '@/network/messageIfs'
+import { DEFAULT_CEMETERY_FENCE_CORNER, isCemeteryFenceCorner } from '@game/world/statics/cemeteryFence'
+import { normalizeWalkableBlockWidth } from '@game/world/statics/walkableBlock'
+import { MyPlayer } from '@/data/myPlayer'
+import { DEFAULT_STONE_WALL_PRECISION, DEFAULT_STONE_WALL_WIDTH } from '@/babylon/world/statics/staticsCodebook'
+import { StaticsManager } from '@/babylon/world/statics/staticsManager'
+import type { StaticObject } from '@/babylon/world/statics/objects/baseStaticObject'
+import { WALL_TORCH_STATIC_ID, TORCH_STAND_STATIC_ID, LANTERN_STAND_STATIC_ID, STONE_ENTRANCE_STATIC_ID, FIREPLACE_SMALL_STATIC_ID, FIREPLACE_LARGE_STATIC_ID, CEMETERY_EMBER_BOWL_STATIC_ID, PALISADE_WALL_2_STATIC_ID, PALISADE_SMALL_STATIC_ID, PALISADE_SPIKED_STATIC_ID, WALKABLE_BLOCK_STATIC_ID, CAMP_FENCE_STATIC_ID, CEMETERY_IRON_FENCE_STATIC_ID, STONE_WALL_STATIC_ID, CAMP_BENCH_STATIC_ID, PLANK_PILE_STATIC_ID, LOG_PILE_STATIC_ID, SUPPLY_CRATE_STATIC_ID, CAMP_BARREL_STATIC_ID, STUMP_WITH_AXE_STATIC_ID, WATER_TROUGH_2X1_STATIC_ID, STONE_FRAME_GRAVE_STATIC_ID, CEMETERY_STATIC_IDS, WALL_FENCE_STATIC_IDS, LIGHT_SOURCE_STATIC_IDS } from './gmObjectTypes'
+import { stoneWallAttributes, stoneWallAttributeValues, validStoneWallBounds } from './gmStoneWallAttributes'
+import { GmTabs, GMManager } from './GM'
+
+export const gmStaticTools = {
+    deleteSelectedStatic() {
+        const object = GMManager.editingStatic.value
+        if (!object || GMManager.selectedStoneWallTiles.value.length > 1) return false
+        this.requestStaticDelete(object.position.x, object.position.z, object.type)
+        return true
+    },
+
+    deleteSelectedWallOrFence() {
+        const object = GMManager.editingStatic.value
+        return GMManager.gmPanelVisible.value && GMManager.tab === GmTabs.WALLS_AND_FENCES_EDIT
+            && !!object && WALL_FENCE_STATIC_IDS.has(object.type)
+            && !GMManager.deleteConfirmationVisible.value && this.deleteSelectedStatic()
+    },
+
+    requestStaticDelete(x: number, z: number, staticType?: number) {
+        const isBarrel = staticType === undefined
+            ? StaticsManager.getObjectsOnTile(x, z).some((obj) => obj.type === CAMP_BARREL_STATIC_ID)
+            : staticType === CAMP_BARREL_STATIC_ID
+        if (!isBarrel) {
+            this.removeStatic(x, z, staticType)
+            this.closeDeleteConfirmation()
+            return
+        }
+        GMManager.deleteConfirmationVisible.value = false
+        GMManager.pendingDelete = {type: 'STATIC', x, z, staticType}
+        Connector.sendMessage(new GMStaticDeleteInfoRequest(x, z, staticType))
+    },
+
+    consumeStaticDeleteInfo(data: GMStaticDeleteInfoData) {
+        if (GMManager.pendingDelete?.type !== 'STATIC'
+            || GMManager.pendingDelete.x !== data.x || GMManager.pendingDelete.z !== data.z
+            || GMManager.pendingDelete.staticType !== data.staticType) return
+        if (data.barrelCount === 0) {
+            if (data.staticType === undefined) this.removeStatic(data.x, data.z)
+            this.closeDeleteConfirmation()
+            return
+        }
+        const itemLabel = data.itemCount === 1 ? 'item' : data.itemCount >= 2 && data.itemCount <= 4 ? 'itemy' : 'itemů'
+        GMManager.deleteConfirmationTitle.value = data.barrelCount === 1 ? 'Smazat barel' : 'Smazat barely'
+        GMManager.deleteConfirmationMessage.value = data.barrelCount === 1
+            ? `Opravdu chcete smazat barel? Obsahuje ${data.itemCount} ${itemLabel}.`
+            : `Opravdu chcete smazat ${data.barrelCount} barely? Celkem obsahují ${data.itemCount} ${itemLabel}.`
+        GMManager.deleteConfirmationVisible.value = true
+    },
+
+    confirmDelete() {
+        if (!GMManager.pendingDelete) return
+        if (GMManager.pendingDelete.type === 'BUILDING') {
+            Connector.sendMessage(new GMBuildingChange('REMOVE', {id: GMManager.pendingDelete.id}))
+            if (GMManager.editingBuilding.value?.id === GMManager.pendingDelete.id) GMManager.cancelBuildingEdit()
+        } else {
+            const {x, z, staticType} = GMManager.pendingDelete
+            this.removeStatic(x, z, staticType)
+        }
+        this.closeDeleteConfirmation()
+    },
+
+    removeStatic(x: number, z: number, staticType?: number) {
+        Connector.sendMessage(new GMStaticObjectChange('REMOVE_ON_TILE', [{x, z, type: staticType}]))
+        const selected = GMManager.editingStatic.value
+        if (selected && selected.type === staticType && selected.position.x === x && selected.position.z === z) {
+            this.clearStaticSelection()
+        }
+    },
+
+    closeDeleteConfirmation() {
+        GMManager.deleteConfirmationVisible.value = false
+        GMManager.pendingDelete = null
+    },
+
+    createWallFenceData(x: number, z: number, type: number) {
+        const data: {x: number, z: number, type: number, meta?: Record<string, number | string | boolean>} = {x, z, type}
+        if (type === PALISADE_WALL_2_STATIC_ID || type === PALISADE_SMALL_STATIC_ID || type === CAMP_FENCE_STATIC_ID
+            || type === CEMETERY_IRON_FENCE_STATIC_ID
+            || type === STONE_WALL_STATIC_ID) {
+            data.meta = {orientation: GMManager.palisadeOrientation.value}
+            if (type === CAMP_FENCE_STATIC_ID) data.meta.damaged = GMManager.campFenceDamaged.value
+            if (type === CEMETERY_IRON_FENCE_STATIC_ID) {
+                data.meta.corner = GMManager.cemeteryFenceIsCorner.value ? DEFAULT_CEMETERY_FENCE_CORNER : ''
+            }
+            if (type === STONE_WALL_STATIC_ID) {
+                data.meta.precision = GMManager.stoneWallPrecision.value
+                data.meta.damage = GMManager.stoneWallDamage.value
+                data.meta.height = GMManager.stoneWallHeight.value
+                data.meta.width = GMManager.stoneWallWidth.value
+            }
+        } else if (type === PALISADE_SPIKED_STATIC_ID) {
+            data.meta = {facing: GMManager.spikedPalisadeFacing.value}
+        } else if (type === WALKABLE_BLOCK_STATIC_ID) {
+            data.meta = {
+                surfaceHeight: GMManager.walkableBlockHeight.value,
+                widthX: GMManager.walkableBlockWidthX.value,
+                widthZ: GMManager.walkableBlockWidthZ.value,
+                material: GMManager.walkableBlockMaterial.value,
+            }
+        }
+        return data
+    },
+
+    createStaticData(x: number, z: number, type: number) {
+        const data: {x: number, z: number, type: number, meta?: Record<string, number | string | boolean>} = {x, z, type}
+        if (type === 404) {
+            data.meta = {signCount: GMManager.signCount.value}
+            GMManager.signDirections.value.forEach((direction, index) => { data.meta![`sign${index + 1}`] = direction })
+            GMManager.signTexts.value.forEach((text, index) => { data.meta![`sign${index + 1}Text`] = text })
+            return data
+        }
+        const lightMetadata = {lightIntensity: GMManager.lightIntensity.value, lightRange: GMManager.lightRange.value}
+        if (type === FIREPLACE_SMALL_STATIC_ID || type === FIREPLACE_LARGE_STATIC_ID || type === CEMETERY_EMBER_BOWL_STATIC_ID) {
+            data.meta = lightMetadata
+        } else if (type === WALL_TORCH_STATIC_ID) {
+            data.meta = {facing: GMManager.torchFacing.value, mountHeight: GMManager.torchMountHeight.value, ...lightMetadata}
+        } else if (type === TORCH_STAND_STATIC_ID || type === LANTERN_STAND_STATIC_ID) {
+            data.meta = {facing: GMManager.torchFacing.value, ...lightMetadata}
+        } else if (type === LOG_PILE_STATIC_ID) {
+            data.meta = {facing: GMManager.campObjectFacing.value, length: GMManager.logPileLength.value}
+        } else if (type === CAMP_BENCH_STATIC_ID || type === PLANK_PILE_STATIC_ID
+            || type === SUPPLY_CRATE_STATIC_ID || type === CAMP_BARREL_STATIC_ID
+            || type === STUMP_WITH_AXE_STATIC_ID || type === WATER_TROUGH_2X1_STATIC_ID
+            || CEMETERY_STATIC_IDS.has(type)) {
+            data.meta = {facing: GMManager.campObjectFacing.value}
+            if (type === STONE_FRAME_GRAVE_STATIC_ID) data.meta.displaced = GMManager.graveSlabDisplaced.value
+        } else if (type === STONE_ENTRANCE_STATIC_ID) {
+            data.meta = {
+                facing: GMManager.entranceFacing.value,
+                destinationWorldId: GMManager.entranceDestinationWorld.value,
+                destinationX: GMManager.entranceDestinationX.value,
+                destinationZ: GMManager.entranceDestinationZ.value,
+                ...lightMetadata,
+            }
+        }
+        return data
+    },
+
+    applyStoneWallBounds(bounds: StoneWallBounds, mode: 'randomize' | 'keepRatio') {
+        const walls = selectedStoneWalls.value
+        const current = selectedStoneWallAttributes.value
+        if (GMManager.tab !== GmTabs.WALLS_AND_FENCES_EDIT || !current || !validStoneWallBounds(bounds)) return
+
+        const data = walls.map(wall => {
+            const {x, z} = wall.position
+            const meta: Record<string, number | string> = {}
+            for (const attribute of stoneWallAttributes) {
+                const values = stoneWallAttributeValues[attribute]
+                const min = values.indexOf(bounds.ranges[attribute].min)
+                const max = values.indexOf(bounds.ranges[attribute].max)
+                const original = current.ranges[attribute]
+                const originalIndex = values.indexOf(wall[attribute])
+                let index: number
+                if (mode === 'randomize') {
+                    index = min + Math.floor(Math.random() * (max - min + 1))
+                } else if (original.min === original.max) {
+                    index = Math.max(min, Math.min(max, originalIndex))
+                } else {
+                    const originalMin = values.indexOf(original.min)
+                    const originalMax = values.indexOf(original.max)
+                    index = min + Math.round((originalIndex - originalMin) * (max - min) / (originalMax - originalMin))
+                }
+                meta[attribute] = values[index]
+            }
+            if (bounds.orientation !== '–') meta.orientation = bounds.orientation
+            return {x, z, type: STONE_WALL_STATIC_ID, meta}
+        })
+        Connector.sendMessage(new GMStaticObjectChange('UPDATE_OBJECT', data))
+    },
+
+    toggleStoneWallSelection(wall: StaticObject) {
+        const {x, z} = wall.position
+        const tiles = GMManager.selectedStoneWallTiles.value
+        if (tiles.length === 0) {
+            this.beginStaticEdit(wall)
+            return
+        }
+        const remaining = tiles.filter(tile => tile.x !== x || tile.z !== z)
+        if (remaining.length === tiles.length) {
+            GMManager.selectedStoneWallTiles.value = [...tiles, {x, z}]
+        } else if (remaining.length > 1) {
+            GMManager.selectedStoneWallTiles.value = remaining
+        } else {
+            this.clearStaticSelection()
+            const tile = remaining[0]
+            const selected = tile && StaticsManager.getStoneWallAt(tile.x, tile.z)
+            if (selected) this.beginStaticEdit(selected)
+        }
+    },
+
+    beginStaticEdit(object: StaticObject) {
+        const selected = GMManager.editingStatic.value
+        if (GMManager.selectedStoneWallTiles.value.length <= 1 && selected && selected.type === object.type
+            && selected.position.x === object.position.x && selected.position.z === object.position.z) return
+        this.clearStaticSelection()
+
+        GMManager.editingStatic.value = object
+        if (GMManager.tab === GmTabs.WALLS_AND_FENCES_EDIT) GMManager.selectedWallFence.value = object.type
+        else GMManager.selectedStatic.value = object.type
+
+        if (object.type === STONE_WALL_STATIC_ID) {
+            const {x, z} = object.position
+            GMManager.selectedStoneWallTiles.value = [{x, z}]
+        }
+        const status = object.status ?? {}
+        if (object.type === 404) {
+            GMManager.signCount.value = status.signCount ?? 4
+            GMManager.signTexts.value = [status.sign1Text ?? '', status.sign2Text ?? '', status.sign3Text ?? '', status.sign4Text ?? '']
+            GMManager.signDirections.value = [status.sign1 ?? '+X', status.sign2 ?? '-X', status.sign3 ?? '+Z', status.sign4 ?? '-Z']
+        }
+        if (LIGHT_SOURCE_STATIC_IDS.has(object.type)) {
+            GMManager.lightIntensity.value = status.lightIntensity ?? 5
+            GMManager.lightRange.value = status.lightRange ?? 5
+        }
+        if (object.type === PALISADE_WALL_2_STATIC_ID || object.type === PALISADE_SMALL_STATIC_ID || object.type === CAMP_FENCE_STATIC_ID
+            || object.type === CEMETERY_IRON_FENCE_STATIC_ID
+            || object.type === STONE_WALL_STATIC_ID) {
+            GMManager.palisadeOrientation.value = status.orientation === 'X' ? 'X' : 'Z'
+            if (object.type === CAMP_FENCE_STATIC_ID) GMManager.campFenceDamaged.value = status.damaged === true
+            if (object.type === CEMETERY_IRON_FENCE_STATIC_ID) {
+                GMManager.cemeteryFenceIsCorner.value = isCemeteryFenceCorner(status.corner)
+            }
+            if (object.type === STONE_WALL_STATIC_ID) {
+                GMManager.stoneWallPrecision.value = status.precision ?? DEFAULT_STONE_WALL_PRECISION
+                GMManager.stoneWallDamage.value = status.damage ?? 1
+                GMManager.stoneWallHeight.value = status.height ?? 1
+                GMManager.stoneWallWidth.value = status.width ?? DEFAULT_STONE_WALL_WIDTH
+            }
+        } else if (object.type === PALISADE_SPIKED_STATIC_ID) {
+            GMManager.spikedPalisadeFacing.value = status.facing ?? '+Z'
+        } else if (object.type === WALKABLE_BLOCK_STATIC_ID) {
+            GMManager.walkableBlockHeight.value = status.surfaceHeight === 0.5 ? 0.5 : 1
+            GMManager.walkableBlockWidthX.value = normalizeWalkableBlockWidth(status.widthX ?? status.width)
+            GMManager.walkableBlockWidthZ.value = normalizeWalkableBlockWidth(status.widthZ ?? status.width)
+            GMManager.walkableBlockMaterial.value = status.material ?? 'WOOD'
+        } else if (object.type === WALL_TORCH_STATIC_ID) {
+            GMManager.torchFacing.value = status.facing ?? '-Z'
+            GMManager.torchMountHeight.value = status.mountHeight ?? 2
+        } else if (object.type === TORCH_STAND_STATIC_ID || object.type === LANTERN_STAND_STATIC_ID) {
+            GMManager.torchFacing.value = status.facing ?? '+Z'
+        } else if (object.type === LOG_PILE_STATIC_ID) {
+            GMManager.campObjectFacing.value = status.facing ?? '+Z'
+            GMManager.logPileLength.value = status.length === 2 || status.length === 3 ? status.length : 1
+        } else if (object.type === CAMP_BENCH_STATIC_ID || object.type === PLANK_PILE_STATIC_ID
+            || object.type === SUPPLY_CRATE_STATIC_ID || object.type === CAMP_BARREL_STATIC_ID
+            || object.type === STUMP_WITH_AXE_STATIC_ID || object.type === WATER_TROUGH_2X1_STATIC_ID
+            || CEMETERY_STATIC_IDS.has(object.type)) {
+            GMManager.campObjectFacing.value = status.facing ?? '+Z'
+            if (object.type === STONE_FRAME_GRAVE_STATIC_ID) GMManager.graveSlabDisplaced.value = status.displaced === true
+        } else if (object.type === STONE_ENTRANCE_STATIC_ID) {
+            GMManager.entranceFacing.value = status.facing ?? '+Z'
+            GMManager.entranceDestinationWorld.value = status.destinationWorldId ?? MyPlayer.worldId
+            GMManager.entranceDestinationX.value = status.destinationX ?? 0
+            GMManager.entranceDestinationZ.value = status.destinationZ ?? 0
+        }
+    },
+
+    clearStaticSelection() {
+        const object = GMManager.editingStatic.value
+        if (!object) return
+        GMManager.editingStatic.value = null
+        if (GMManager.selectedStoneWallTiles.value.length) GMManager.selectedStoneWallTiles.value = []
+        this.closeDeleteConfirmation()
+        if (object.type === CAMP_FENCE_STATIC_ID) GMManager.campFenceDamaged.value = false
+        if (object.type === CEMETERY_IRON_FENCE_STATIC_ID) GMManager.cemeteryFenceIsCorner.value = false
+        if (object.type === STONE_FRAME_GRAVE_STATIC_ID) GMManager.graveSlabDisplaced.value = false
+        if (object.type === STONE_WALL_STATIC_ID) {
+            GMManager.stoneWallPrecision.value = DEFAULT_STONE_WALL_PRECISION
+            GMManager.stoneWallDamage.value = 1
+            GMManager.stoneWallHeight.value = 1
+            GMManager.stoneWallWidth.value = DEFAULT_STONE_WALL_WIDTH
+        }
+        if (GMManager.tab === GmTabs.WALLS_AND_FENCES_EDIT) GMManager.selectedWallFence.value = 0
+        if (GMManager.tab === GmTabs.STATICS_EDIT) GMManager.selectedStatic.value = 0
+    },
+}
+
+const selectedStoneWalls = computed(() => {
+    const tiles = GMManager.selectedStoneWallTiles.value
+    if (tiles.length < 2) return []
+    // Network updates can replace a wall instance at the same tile.
+    StaticsManager.objectsRevision.value
+    return tiles.flatMap(({x, z}) => {
+        const wall = StaticsManager.getStoneWallAt(x, z)
+        return wall ? [wall] : []
+    })
+})
+
+export const selectedStoneWallAttributes = computed<StoneWallBounds | null>(() => {
+    const walls = selectedStoneWalls.value
+    if (walls.length < 2) return null
+    const orientation = walls[0].getOrientation()
+    const range = (attribute: StoneWallAttribute) => {
+        const values = walls.map(wall => wall[attribute])
+        return {min: Math.min(...values), max: Math.max(...values)}
+    }
+    return {
+        orientation: walls.every(wall => wall.getOrientation() === orientation) ? orientation : '–',
+        ranges: {precision: range('precision'), damage: range('damage'), height: range('height'), width: range('width')},
+    }
+})

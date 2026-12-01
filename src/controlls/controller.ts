@@ -121,15 +121,6 @@ export const Controller = {
                     }
                 }
 
-                // MIDDLE MOUSE BUTTON PRESSED
-                if (pointerInfo.event.buttons === 4) {
-                    if (pointerInfo.type === PointerEventTypes.POINTERDOWN) {
-                        if (GMManager.consumeMiddleClickEvents) {
-                            GMManager.onMiddleClickEvent()
-                        }
-                    }
-                }
-
                 // RIGHT MOUSE BUTTON DOWN
                 if (pointerInfo.type === PointerEventTypes.POINTERDOWN && pointerInfo.event.button === 2) {
                     this.movementInputCancelled = false
@@ -438,5 +429,3 @@ export const Controller = {
         this.movementInputCancelled = true
     },
 }
-
-

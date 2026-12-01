@@ -1,3 +1,4 @@
+const {loadTsWithStubs} = require('./loadTsWithStubs.cjs')
 const assert = require('node:assert/strict')
 const {test} = require('node:test')
 const {readFileSync} = require('node:fs')
@@ -7,12 +8,7 @@ const ts = require('typescript')
 const {collectDevelopmentModelLodUrls} = require('../build/modelAssets.cjs')
 
 function load(file, dependencies) {
-    const exports = {}
-    const compiled = ts.transpileModule(readFileSync(join(__dirname, '../src', file), 'utf8'), {
-        compilerOptions: {module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020},
-    }).outputText
-    new Function('exports', 'require', compiled)(exports, name => dependencies[name] ?? {})
-    return exports
+    return loadTsWithStubs('src/' + file, dependencies, ['./characterModelPool','./characterModelEquipment'])
 }
 
 test('high detail shares hairstyles across equipment and viewport changes', () => checkHairRuntime('HIGH', 'M'))

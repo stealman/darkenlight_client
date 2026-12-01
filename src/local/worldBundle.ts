@@ -47,13 +47,6 @@ export async function loadLocalTerrainRenderData(baseUrl: string, worldId: numbe
     return decodeTerrainRenderData(await new Response(stream).arrayBuffer(), width, depth)
 }
 
-export async function loadCompiledWorldMap(baseUrl: string, worldId: number): Promise<CompiledMap> {
-    const {manifest, read} = await openWorldBundle(baseUrl)
-    const path = manifest.terrainMaps[worldId]
-    if (typeof path !== 'string') throw new Error(`Missing terrain for world ${worldId}`)
-    return decodeCompiledMap(await read(path))
-}
-
 export async function loadWorldBundle(baseUrl: string): Promise<LocalWorldBundle> {
     const {manifest, read} = await openWorldBundle(baseUrl)
     const worldJson = new TextDecoder().decode(await read('world.json'))

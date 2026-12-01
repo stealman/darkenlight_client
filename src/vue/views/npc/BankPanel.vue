@@ -69,6 +69,7 @@
 </template>
 
 <script setup lang="ts">
+import { useItemInfoOverlayPosition } from '../inventory/useItemInfoOverlayPosition'
 import {computed, nextTick, onMounted, onUnmounted, ref} from 'vue'
 import Backpack from '@/vue/views/inventory/backpack.vue'
 import ItemInfoOverlay from '@/vue/views/inventory/itemInfoOverlay.vue'
@@ -90,7 +91,6 @@ const props = withDefaults(defineProps<{npcId?: number, storage?: 'bank' | 'cont
 })
 const MIN_INVENTORY_SLOT_COUNT = 24
 const BANK_LEFT_MODE_STORAGE_KEY = 'DARKENLIGHT_BANK_LEFT_MODE'
-const OVERLAY_PADDING = 4
 const OVERLAY_CURSOR_OFFSET_Y = 5
 const actionButtonSize = ref(Settings.actionButtonSize)
 const bankPanelRef = ref<HTMLElement | null>(null)
@@ -169,31 +169,9 @@ const hideItemInfoOverlay = () => {
     itemInfoOverlay.value.visible = false
 }
 
-const clampItemInfoOverlayPosition = () => {
-    const bankPanelRect = bankPanelRef.value?.getBoundingClientRect()
-    const overlayRect = itemInfoOverlayRef.value?.getBoundingClientRect?.()
-    if (!bankPanelRect || !overlayRect) {
-        return
-    }
-
-    const minX = bankPanelRect.left + OVERLAY_PADDING
-    const minY = bankPanelRect.top + OVERLAY_PADDING
-    const maxX = bankPanelRect.right - overlayRect.width - OVERLAY_PADDING
-    const maxY = bankPanelRect.bottom - overlayRect.height - OVERLAY_PADDING
-
-    itemInfoOverlay.value.x = Math.max(minX, Math.min(itemInfoOverlay.value.x, maxX))
-    itemInfoOverlay.value.y = Math.max(minY, Math.min(itemInfoOverlay.value.y, maxY))
-}
-
-const onItemInfoOverlayContentResized = () => {
-    if (!itemInfoOverlay.value.visible) {
-        return
-    }
-
-    nextTick(() => {
-        clampItemInfoOverlayPosition()
-    })
-}
+const {clampItemInfoOverlayPosition, onItemInfoOverlayContentResized} = useItemInfoOverlayPosition(
+    itemInfoOverlay, itemInfoOverlayRef, () => bankPanelRef.value,
+)
 
 const setLeftMode = (mode: 'inventory' | 'equipment') => {
     if (leftMode.value === mode) return

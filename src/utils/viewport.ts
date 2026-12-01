@@ -2,7 +2,7 @@ import { Frustum, Matrix, Vector3, Viewport } from '@babylonjs/core'
 import { Renderer } from '@/babylon/scene/renderer'
 import { MiniMap } from '@/utils/minimap'
 import { MyPlayer } from '@/data/myPlayer'
-import { GuiButtonManager, GuiButtonsManager } from '@/gui/guiButtonsManager'
+import { GuiButtonsManager } from '@/gui/guiButtonsManager'
 import { Settings } from '@/settings/settings'
 
 const cameraSpacePosition = new Vector3()

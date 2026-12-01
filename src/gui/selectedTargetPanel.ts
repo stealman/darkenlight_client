@@ -1,3 +1,4 @@
+import { createStatusBarBlocks } from './statusBarBlocks'
 import { MyPlayer } from '@/data/myPlayer'
 import { Monster } from '@/babylon/monsters/monster'
 import { TargetingManager } from '@/gui/targettingManager'
@@ -39,24 +40,9 @@ export const SelectedTargetPanel = {
         this.panel.onmouseleave = () => this.onPanelMouseLeave()
         this.panel.onclick = (event) => this.onPanelClick(event)
 
-        const hpBlocks = document.createElement('div')
-        hpBlocks.className = 'hpBlocks'
-
-        this.hpBlockEls = []
-        this.hpFillEls = []
-
-        for (let i = 0; i < 10; i++) {
-            const b = document.createElement('div')
-            b.className = 'hpBlock'
-
-            const fill = document.createElement('div')
-            fill.className = 'hpFill'
-            b.appendChild(fill)
-
-            hpBlocks.appendChild(b)
-            this.hpBlockEls.push(b)
-            this.hpFillEls.push(fill)
-        }
+        const {container: hpBlocks, blocks: hpBlockEls, fills: hpFillEls} = createStatusBarBlocks('hpBlocks', 'hpBlock', 'hpFill')
+        this.hpBlockEls = hpBlockEls
+        this.hpFillEls = hpFillEls
 
         this.nameEl = document.createElement('span')
         this.nameEl.className = 'targetName'
@@ -306,4 +292,3 @@ export const SelectedTargetPanel = {
         }
     }
 }
-

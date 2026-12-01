@@ -1,3 +1,5 @@
+import { initializeEquip, changeEquipSet, initializeInventory } from './characterEquipment'
+import { startAutoAttack, finishAutoAttack, breakAutoAttack, startGathering, finishGathering, startCrafting, finishCrafting } from './characterActionEffects'
 import { Attackable } from '@/GameManager'
 import { TransformNode, Vector3 } from '@babylonjs/core'
 import {
@@ -14,7 +16,7 @@ import { Utils } from '@/utils/utils'
 import { Connector } from '@/network/connector'
 import { MyCharMoveMsg, PushThroughRequest } from '@/network/messages'
 import { MyPlayer } from '@/data/myPlayer'
-import { EquipItemSlots, EquipSlotModelsCb, Item, WeaponCategories, WeaponTypes } from '@/data/items/item'
+import { EquipItemSlots, Item, WeaponCategories, WeaponTypes } from '@/data/items/item'
 import { Arrow, ArrowsManager } from '@/babylon/world/arrowsManager'
 import {
     AttackableBasicTO,
@@ -34,14 +36,9 @@ import {
     SkillCapsTO,
     SkillSetTO,
 } from '@/network/messageIfs'
-import { TargetingManager } from '@/gui/targettingManager'
-import { CharacterManager } from '@/babylon/character/characterManager'
-import { InventoryManager } from '@/data/inventoryManager'
-import { OverlayManager } from '@/gui/overlay/overlayManager'
 import { EffectTarget } from '@/babylon/gfx/characterEffect'
 import { GfxManager } from '@/babylon/gfx/gfxManager'
 import { PotionConsumeEffect } from '@/babylon/gfx/potionConsumeEffect'
-import { HitSparkEffect, PreciseShotSparkFountainEffect } from '@/babylon/gfx/hitSparkEffect'
 import { MagicArrowEffect } from '@/babylon/gfx/magicArrowEffect'
 import { MagicArrow } from '@game/game/spells/magicArrow'
 import { HealingSpell } from '@game/game/spells/healingSpell'
@@ -50,11 +47,8 @@ import { WATER_BLOCK_TYPE } from '@/babylon/world/terrainManager'
 import { CharacterActions, CharacterTimedAction } from '@/data/actions/characterActions'
 import { PubliclyVisibleAffect } from '@/data/affects'
 import { GameClass, GameClasses } from '@/data/gameClass'
-import { Monster } from '@/babylon/monsters/monster'
 import type {MonsterKnowledgeTO} from '@/network/messageIfs'
 import { Settings } from '@/settings/settings'
-import { CraftingManager, CraftingTypes } from '@/data/crafting/craftingManager'
-import { StaticsManager } from '@/babylon/world/statics/staticsManager'
 import { resolveCharacterHairAppearance, resolveCharacterHeadTypeId, resolveCharacterGender } from './characterAppearance'
 
 class Character implements Attackable, EffectTarget {
@@ -219,50 +213,15 @@ class Character implements Attackable, EffectTarget {
     }
 
     initializeEquip(equip: any) {
-        if (equip.weapon) {
-            this.equipSet.set(EquipSlotModelsCb.getById(equip.weapon.mId)!.slot, Item.fromData(equip.weapon))
-        }
-        if (equip.shield) {
-            this.equipSet.set(EquipSlotModelsCb.getById(equip.shield.mId)!.slot, Item.fromData(equip.shield))
-        }
-        if (equip.body) {
-            this.equipSet.set(EquipSlotModelsCb.getById(equip.body.mId)!.slot, Item.fromData(equip.body))
-        }
-        if (equip.head) {
-            this.equipSet.set(EquipSlotModelsCb.getById(equip.head.mId)!.slot, Item.fromData(equip.head))
-        }
-        if (equip.arms) {
-            this.equipSet.set(EquipSlotModelsCb.getById(equip.arms.mId)!.slot, Item.fromData(equip.arms))
-        }
-        if (equip.legs) {
-            this.equipSet.set(EquipSlotModelsCb.getById(equip.legs.mId)!.slot, Item.fromData(equip.legs))
-        }
-        if (equip.necklace) {
-            this.equipSet.set('NECKLACE', Item.fromData(equip.necklace))
-        }
-        if (equip.ring1) {
-            this.equipSet.set('L_RING', Item.fromData(equip.ring1))
-        }
-        if (equip.ring2) {
-            this.equipSet.set('R_RING', Item.fromData(equip.ring2))
-        }
-        if (equip.trinket) {
-            this.equipSet.set('TRINKET', Item.fromData(equip.trinket))
-        }
+        return initializeEquip.call(this, equip)
     }
 
     changeEquipSet(equipSet: any) {
-        this.equipSet.clear()
-        this.initializeEquip(equipSet)
-        if (this.model && this.model.initialized) {
-            this.model.clearAllEquippedItems()
-            this.model.assignEquippedItems()
-        }
+        return changeEquipSet.call(this, equipSet)
     }
 
     initializeInventory(items: any[]) {
-        InventoryManager.inventory = items.map(itemData => Item.fromData(itemData))
-        InventoryManager.sortInventory()
+        return initializeInventory.call(this, items)
     }
 
     onFrame(timeRate: number, actualTime: number, myChar: boolean) {
@@ -505,94 +464,15 @@ class Character implements Attackable, EffectTarget {
     }
 
     startAutoAttack(data: AutoAttackMessage) {
-        this.autoAttackMessage = data
-        this.autoAttackTarget = Utils.getAttackTargetByTypeAndId(data.tp, data.tgt)
-        if (!this.autoAttackTarget) {
-            return
-        }
-        if (this.serverMoveStopAtEnd && this.serverMoveTargets.length > 0) {
-            const finalTarget = this.serverMoveTargets[this.serverMoveTargets.length - 1]
-            this.pos.x = finalTarget.x
-            this.pos.z = finalTarget.z
-            this.logicYpos = Utils.calculateCharacterYPos(this.pos.x, this.pos.z, this.getBoxSize())
-            this.stopMovementLocally()
-        }
-        this.markCombatActivity()
-        if (this.autoAttackTarget instanceof Character) {
-            this.autoAttackTarget.markCombatActivity()
-        }
-
-        if (TargetingManager.selectedTarget === null && this === MyPlayer.myChar) {
-            TargetingManager.setSelectedTarget(this.autoAttackTarget)
-        }
-
-        // Ranged weapon attack animation is shorter to account for arrow travel time
-        this.attackAnimationTime = data.dur
-        if (this.isWeaponRanged()) {
-            const dist = Vector3.Distance(this.pos, this.autoAttackTarget.pos)
-            this.attackAnimationTime = data.dur - (100 * dist / 5)
-            this.arrowCreateTime = Date.now() + data.dur * 0.3
-            this.arrowShotTime = Date.now() + this.attackAnimationTime
-        }
-
-        this.autoAttackStart = Date.now()
-        this.autoAttackEnd = this.autoAttackStart + this.attackAnimationTime
-        if (!data.ps && !data.prs) {
-            this.autoAttackCooldownStart = this.autoAttackStart
-            this.autoAttackCooldownEnd = this.autoAttackStart + data.cd
-        }
-
-        const angle = Utils.getAngleBetweenPoints(this.pos, this.autoAttackTarget.pos)
-        this.setLookAngle(angle - Math.PI / 4)
-        this.model?.doAttackAnimation()
-        this.model?.setWeaponTrailEnabled(true, data.ps === true)
+        return startAutoAttack.call(this, data, this.serverMoveStopAtEnd ? this.serverMoveTargets[this.serverMoveTargets.length - 1] : undefined)
     }
 
     breakAutoAttack() {
-        this.autoAttackStart = 0
-        this.autoAttackEnd = 0
-        this.autoAttackCooldownStart = 0
-        this.autoAttackCooldownEnd = 0
-        this.model?.setWeaponTrailEnabled(false)
-        this.model?.stopAnimation()
-        this.arrowCreateTime = 0
-        this.arrowShotTime = 0
-        this.arrow?.dispose()
+        return breakAutoAttack.call(this)
     }
 
     finishAutoAttack(data: AutoAttackResultMessage) {
-        if (!data.sec) {
-            this.model?.setWeaponTrailEnabled(false)
-
-            // Swing sound for melee weapons - ranged weapons have it when arrow is fired
-            if (!this.isWeaponRanged()) AudioManager.playWeaponSwing(this.weaponSoundType, this.pos, this.autoAttackMessage?.ps === true)
-        }
-
-        const target = Utils.getAttackTargetByTypeAndId(data.tp, data.tgt, true)
-        if (!target) {
-            return
-        }
-        if (target instanceof Character) {
-            target.markCombatActivity()
-        }
-        target.hpPercent = data.res.tgt.hpp
-        if (target === MyPlayer.myChar) {
-            MyPlayer.setMyCharHp(data.res.tgt.hp)
-        }
-        if (data.res.h === 'h') {
-            const powerStrike = this.autoAttackMessage?.ps === true
-            const preciseShot = this.autoAttackMessage?.prs === true
-            AudioManager.playWeaponHit(this.weaponSoundType, target.getBodySoundType(), target.pos, powerStrike || preciseShot)
-            if (Settings.isCombatEffectEnabled(this === MyPlayer.myChar || target === MyPlayer.myChar) && target instanceof Monster) {
-                const silverUndead = data.res.fx === 'silverUndead'
-                GfxManager.addEffect(new HitSparkEffect(target, this.pos, silverUndead ? 'silverSmoke' : 'sparks', powerStrike))
-                if (!silverUndead && preciseShot) {
-                    GfxManager.addEffect(new PreciseShotSparkFountainEffect(target))
-                }
-            }
-        } else if (data.res.h === 'b' && target.getParrySoundType()) {
-            AudioManager.playWeaponBlocked(target.getParrySoundType()!, target.pos)
-        }
+        return finishAutoAttack.call(this, data)
     }
 
     startMagicArrow(x: number, z: number) {
@@ -669,39 +549,11 @@ class Character implements Attackable, EffectTarget {
     }
 
     startGathering(data: CharacterGatheringMessage) {
-        this.attackAnimationTime = data.dur
-
-        const angle = Utils.getAngleBetweenPoints(this.pos, new Vector3(data.x, this.pos.y, data.z))
-        this.setLookAngle(angle - Math.PI / 4)
-
-        if (data.gt === 'M') {
-            this.model?.doOreMiningAnimation()
-        }
-        if (data.gt === 'L') {
-            this.model?.doLumberJackingAnimation()
-        }
-        this.model?.setWeaponTrailEnabled(true)
-        this.autoAttackEnd = Date.now() + this.attackAnimationTime
+        return startGathering.call(this, data)
     }
 
     finishGathering(data: CharacterGatheringResultMessage | null) {
-        this.model?.setWeaponTrailEnabled(false)
-        if (data) {
-            if (data.gt === 'M') {
-                AudioManager.playMiningSound(this.pos)
-            }
-            if (data.gt === 'L') {
-                AudioManager.playLumberJackingSound(this.pos)
-            }
-
-            if (this === MyPlayer.myChar && data.g > 0) {
-                if (data.gt === 'S' && data.q > 0) AudioManager.playShearingSound()
-                const items = InventoryManager.getResourceItemsByType(data.g)
-                if (items.length > 0) {
-                    OverlayManager.addCharacterItemGainNumber(this, data.q, items[0])
-                }
-            }
-        }
+        return finishGathering.call(this, data)
     }
 
     startHealing(data: HealingMessage) {
@@ -732,34 +584,11 @@ class Character implements Attackable, EffectTarget {
     }
 
     startCrafting(data: CharacterCraftingMessage) {
-        if (data.type === CraftingTypes.COOKING) {
-            const context = this === MyPlayer.myChar ? CraftingManager.activeCraftingContext : null
-            let fire: { x: number, z: number } | null = context?.type === CraftingTypes.COOKING ? context : null
-            if (!fire) {
-                // Other characters' crafting messages contain no fire coordinates.
-                let distance = 3
-                for (const type of [241, 242]) {
-                    const candidate = StaticsManager.getClosestStaticInDistance(type, this.pos, distance)
-                    if (candidate) {
-                        fire = candidate.position
-                        distance = StaticsManager.getDistanceToStaticFootprint(this.pos, candidate.position, candidate.getSize())
-                    }
-                }
-            }
-            if (fire) {
-                this.startTimedAction(CharacterActions.CRAFTING.name, { ...data, x: fire.x, z: fire.z })
-                return
-            }
-        }
-        this.startTimedAction(CharacterActions.CRAFTING.name, data)
+        return startCrafting.call(this, data)
     }
 
     finishCrafting(data: CharacterCraftingResultMessage) {
-        if (this !== MyPlayer.myChar || data.g <= 0 || data.q <= 0) {
-            return
-        }
-
-        OverlayManager.addCharacterItemGainNumber(this, data.q, Item.fromData(data.item))
+        return finishCrafting.call(this, data)
     }
 
     clearTimedAction() {

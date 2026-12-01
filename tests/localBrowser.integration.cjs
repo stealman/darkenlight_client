@@ -81,6 +81,17 @@ async function main() {
             await Connector.save()
         })
         await page.locator('.gm-panel-button').click({timeout: 15000})
+        await page.getByRole('button', {name: 'Worlds', exact: true}).click()
+        const worldsDialog = page.locator('.worlds-dialog-window')
+        await worldsDialog.locator('.world-map-canvas').waitFor()
+        await worldsDialog.getByRole('button', {name: 'Height', exact: true}).click()
+        await page.waitForFunction(async () => {
+            const {GMManager} = await import('/src/gm/GM.ts')
+            return GMManager.worldMapImage.value?.mapType === 'height'
+                && document.querySelector('.world-map-canvas').getContext('2d').getImageData(0, 0, 1, 1).data[3] > 0
+        })
+        await worldsDialog.getByRole('button', {name: 'Close', exact: true}).click()
+        await worldsDialog.waitFor({state: 'hidden'})
         await page.getByRole('button', {name: 'Biome', exact: true}).click()
         await page.getByRole('button', {name: 'No grass', exact: true}).click()
         await page.waitForFunction(async () => {
@@ -211,7 +222,7 @@ async function main() {
         }), 'GM entered the cavern')
         await page.locator('.gm-panel-button').click()
         await page.getByRole('button', {name: 'Terrain Edit', exact: true}).click()
-        await page.getByRole('button', {name: 'WALLS', exact: true}).waitFor()
+        await page.getByRole('group', {name: 'Rocky Cavern'}).getByRole('button', {name: 'WALLS', exact: true}).waitFor()
         await page.keyboard.press('ControlLeft')
         await waitFor(() => page.evaluate(async () => {
             const {Renderer} = await import('/src/babylon/scene/renderer.ts')

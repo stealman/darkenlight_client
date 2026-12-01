@@ -165,6 +165,7 @@
 </template>
 
 <script setup>
+import { useStaticObjectSelection } from './useStaticObjectSelection'
 import { SIGNPOST_DIRECTIONS } from '@/babylon/world/statics/objects/woodenSignpost'
 import { t } from '@/i18n'
 import { GMManager, STONE_FRAME_GRAVE_STATIC_ID } from '@/gm/GM'
@@ -257,30 +258,7 @@ if (previouslySelectedObject) {
     selectedObjectType.value = previouslySelectedObject.type
 }
 
-const selectObjectType = (type) => {
-    GMManager.clearStaticSelection()
-    selectedObjectType.value = type
-
-    const firstObject = objects.find(s => s.type === type)
-    if (firstObject) {
-        selectedObject.value = firstObject.id
-    }
-}
-
-const selectObject = (id) => {
-    if (editingStatic.value) return
-    selectedObject.value = parseInt(id)
-}
-
-const selectNone = () => {
-    GMManager.clearStaticSelection()
-    selectedObject.value = 0
-    selectedObjectType.value = ""
-}
-
-watch(selectedObject, (id) => {
-    selectedObjectType.value = objects.find((obj) => obj.id === id)?.type ?? ""
-})
+const {selectObjectType, selectObject, selectNone} = useStaticObjectSelection(objects, selectedObject, selectedObjectType)
 </script>
 
 <style scoped>

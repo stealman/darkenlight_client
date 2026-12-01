@@ -1,3 +1,4 @@
+const {loadTsWithStubs} = require('./loadTsWithStubs.cjs')
 const {test} = require('node:test')
 const assert = require('node:assert/strict')
 const {readFileSync} = require('node:fs')
@@ -13,17 +14,6 @@ const hairPalette = require('../src/babylon/character/hairPalette.json')
 
 const filename = 'src/vue/views/gm/NpcDetailsDialog.vue'
 const {descriptor} = parse(readFileSync(join(__dirname, '..', filename), 'utf8'))
-const gmAst = ts.createSourceFile('GM.ts', readFileSync(join(__dirname, '../src/gm/GM.ts'), 'utf8'), ts.ScriptTarget.Latest, true)
-const gmObject = gmAst.statements.filter(ts.isVariableStatement)
-    .flatMap(statement => [...statement.declarationList.declarations])
-    .find(declaration => declaration.name.getText(gmAst) === 'GMManager').initializer
-
-function gmMethod(name, dependencies = {}) {
-    const method = gmObject.properties.find(property => property.name?.getText(gmAst) === name)
-    return new Function(...Object.keys(dependencies), 'return ' + ts.transpileModule('({' + method.getText(gmAst) + '})', {compilerOptions: {target: ts.ScriptTarget.ES2022}}).outputText)(...Object.values(dependencies))[name]
-}
-
-
 const messagesAst = ts.createSourceFile('messages.ts', readFileSync(join(__dirname, '../src/network/messages.ts'), 'utf8'), ts.ScriptTarget.Latest, true)
 const messageClass = messagesAst.statements.find(node => ts.isClassDeclaration(node) && node.name.text === 'GMNpcAction')
 const GMNpcAction = new Function(ts.transpileModule(messageClass.getText(messagesAst).replace(/^export /, ''),
@@ -37,21 +27,17 @@ test('GM crafting editor compiles with level selectors for each enabled category
 
 test('GM selection, dialog editing, save and reopening retain independent levels and default legacy data', () => {
     let saved
-    const manager = {
-        selectedNpc: ref(null),
-        selectNpcForEditing: gmMethod('selectNpcForEditing'),
-        setSelectedNpcDetails: gmMethod('setSelectedNpcDetails'),
-        saveSelectedNpc: gmMethod('saveSelectedNpc', {
-            GMNpcAction,
-            Connector: {sendMessage(message) {
-                // Match the worker boundary: Vue proxies must not reach postMessage.
-                const cloned = structuredClone(message)
-                assert.equal(cloned.t, 1007)
-                assert.equal(cloned.d.action, 'UPDATE')
-                saved = cloned.d.data
-            }},
-        }),
-    }
+    const {gmEntityCommands: manager} = loadTsWithStubs('src/gm/gmEntityCommands.ts', {
+        vue: {ref},
+        '@/network/messages': {GMNpcAction},
+        '@/network/connector': {Connector: {sendMessage(message) {
+            // Match the worker boundary: Vue proxies must not reach postMessage.
+            const cloned = structuredClone(message)
+            assert.equal(cloned.t, 1007)
+            assert.equal(cloned.d.action, 'UPDATE')
+            saved = cloned.d.data
+        }}},
+    })
     const models = new Proxy({}, {get: () => ({modelId: 1})})
     const editor = new Function('ref', 'computed', 'useI18n', 'GMManager', 'EquipSlotModelsCb', 'ArmorsCodebookData', 'ArmorCategories', 'hairPalette', 'defineExpose',
         descriptor.scriptSetup.content.replace(/^import .*$/gm, '') + '\nreturn {openDialog, saveDetails, features, createFeature, npcGender, hairTypeId, hairColorId, vendorIndividualItemOptions}')(

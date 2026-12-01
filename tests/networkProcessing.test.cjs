@@ -1,16 +1,9 @@
+const {loadTsWithStubs} = require('./loadTsWithStubs.cjs')
 const assert = require('node:assert/strict')
 const {test} = require('node:test')
-const {readFileSync} = require('node:fs')
-const {join} = require('node:path')
-const ts = require('typescript')
 
-function loadModule(path, dependencies) {
-    const source = readFileSync(join(__dirname, '../src', path), 'utf8')
-    const exports = {}
-    new Function('exports', 'require', ts.transpileModule(source, {
-        compilerOptions: {module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020},
-    }).outputText)(exports, name => dependencies[name] || {})
-    return exports
+function loadModule(file, dependencies) {
+    return loadTsWithStubs('src/' + file, dependencies, ['./worldMessageHandlers', './characterModelPool', './characterModelEquipment', './characterEquipment'])
 }
 
 test('monster aggro message routes to the private overlay alert', async () => {

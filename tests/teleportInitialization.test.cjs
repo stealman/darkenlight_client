@@ -1,13 +1,10 @@
+const {loadTsWithStubs} = require('./loadTsWithStubs.cjs')
 ﻿const assert = require('node:assert/strict')
 const {test} = require('node:test')
 const {readFileSync} = require('node:fs')
 const ts = require('typescript')
-function load(path, dependencies) {
-    const exports = {}
-    new Function('exports', 'require', ts.transpileModule(readFileSync(path, 'utf8'), {
-        compilerOptions: {module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020},
-    }).outputText)(exports, name => dependencies[name] || {})
-    return exports
+function load(file, dependencies) {
+    return loadTsWithStubs(file, dependencies)
 }
 test('teleport broadcasts before login are harmless and normal teleports still move the player', () => {
     const effects = [], positions = []

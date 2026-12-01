@@ -1,9 +1,6 @@
-import {
-    AbstractMesh, AssetContainer,
-    AnimationGroup, Matrix, Mesh, Quaternion, TargetedAnimation,
-    InstantiatedEntries, Observer, Scene, SceneLoader, Skeleton, Sound, TransformNode,
-    Vector3,
-} from '@babylonjs/core'
+import { assignEquippedItems, clearAllEquippedItems, assignArmor, assignLeftPauldron, assignRightPauldron, assignLeftLeg, assignRightLeg, assignWeapon, assignShield, removeEquippedItem } from './characterModelEquipment'
+import { getContainer, preload, warmUpAppearance, configureBodyTransform, prepareAnimations, instantiate, release } from './characterModelPool'
+import { AbstractMesh, AnimationGroup, Matrix, Mesh, Quaternion, TargetedAnimation, InstantiatedEntries, Observer, Scene, Skeleton, Sound, TransformNode, Vector3 } from '@babylonjs/core'
 import { AudioManager, FootStepSpeeds, FootStepTypes } from '@/babylon/audio/audioManager'
 import { AnimTransition } from '@/babylon/animations/animation'
 import { Lights } from '@/babylon/scene/lights'
@@ -13,18 +10,17 @@ import { WorldDataManager } from '@/data/worldDataManager'
 import { EquipBearer, EquipItem, EquipManager } from '@/babylon/item/equipManager'
 import type { EquipItemType } from '@/babylon/item/equipManager'
 import { BabylonUtils } from '@/babylon/utils'
-import { EquipItemSlots, EquipSlotModelsCb, WeaponCategories, WeaponTypes } from '@/data/items/item'
+import { EquipSlotModelsCb, WeaponCategories, WeaponTypes } from '@/data/items/item'
 import { Utils } from '@/utils/utils'
 import { AudioUtils } from '@/babylon/audio/audioUtils'
 import { getCharacterModelEquipModifier } from '@/babylon/character/characterModelEquipModifiers'
 import { Settings } from '@/settings/settings'
 import { ActiveMeshFreezer } from '@/babylon/scene/activeMeshFreezer'
 import { waitForActorVisualPreparation } from '@/babylon/scene/actorVisualPreparation'
-import { modelAssetUrl } from '@/babylon/modelAssetUrl'
 import type { CharacterGender } from './characterAppearance'
-import { HUMAN_MODEL_FILE, HUMAN_ANIMATION_SPEED, WAND_RELEASE_FRAME, getHumanAnimationRange, prepareHumanSkeleton } from './humanModelRig'
+import { HUMAN_ANIMATION_SPEED, WAND_RELEASE_FRAME, prepareHumanSkeleton } from './humanModelRig'
 import { MagicArrow } from '@game/game/spells/magicArrow'
-import { applyCharacterEquipmentFitting, getCharacterEquipmentSources, preloadCharacterEquipmentFitting } from './characterEquipmentFitting'
+import { applyCharacterEquipmentFitting } from './characterEquipmentFitting'
 import { isLeatherArmorModelId } from '@game/character/items/codebook/armorsCodebook'
 import { StaticsManager } from '@/babylon/world/statics/staticsManager'
 import { BuildingManager } from '@/babylon/world/buildings/buildingManager'
@@ -41,12 +37,6 @@ interface CharacterModelAppearance {
 }
 
 export class CharacterModel implements EquipBearer {
-    private static readonly preparedModelCount = 6
-    private static readonly maxReusableModels = 8
-    private static containerPromises = new WeakMap<Scene, Map<CharacterGender, Promise<AssetContainer>>>()
-    private static preparedModels = new WeakMap<Scene, Map<CharacterGender, InstantiatedEntries[]>>()
-    private static preparedAnimations = new WeakMap<InstantiatedEntries, AnimationGroup[]>()
-
     private readonly gender: CharacterGender
     private readonly bodyGender: CharacterGender
     private readonly renderHelmet: boolean
@@ -127,132 +117,12 @@ export class CharacterModel implements EquipBearer {
         return model
     }
 
-    private static getPool(scene: Scene, gender: CharacterGender): InstantiatedEntries[] {
-        let pools = this.preparedModels.get(scene)
-        if (!pools) { pools = new Map(); this.preparedModels.set(scene, pools) }
-        let pool = pools.get(gender)
-        if (!pool) { pool = []; pools.set(gender, pool) }
-        return pool
-    }
-
     static async preload(scene: Scene) {
-        await Promise.all([
-            ...(['M', 'F'] as const).map(async gender => {
-                const container = await this.getContainer(scene, gender)
-                const pool = this.getPool(scene, gender)
-                const material = getCharacterBodyMaterial(scene, gender)
-                while (pool.length < this.preparedModelCount) {
-                    const entries = container.instantiateModelsToScene(undefined, false, {doNotInstantiate: true})
-                    const body = entries.rootNodes[0] as AbstractMesh
-                    this.configureBodyTransform(body)
-                    body.setEnabled(false)
-                    for (const mesh of body.getChildMeshes()) {
-                        mesh.material = material
-                        mesh.receiveShadows = true
-                    }
-                    if (entries.animationGroups.length > 0) this.prepareAnimations(entries)
-                    // Allocate the bone matrices and their GPU textures before
-                    // several pooled bodies can become visible on one frame.
-                    for (const skeleton of entries.skeletons) skeleton.prepare(true)
-                    pool.push(entries)
-                }
-            }),
-            this.loadAppearanceSources(scene),
-        ])
-    }
-
-    private static loadAppearanceSources(scene: Scene) {
-        return Promise.all([loadCharacterHead(scene), loadCharacterHead(scene, 1, 'F')])
+        return preload(scene)
     }
 
     static async warmUpAppearance(scene: Scene): Promise<void> {
-        const sources = await this.loadAppearanceSources(scene)
-        await EquipManager.warmUpShaders([...sources, ...getCharacterEquipmentSources(scene)])
-        for (const gender of ['M', 'F'] as const) {
-            for (const entries of this.getPool(scene, gender)) {
-                for (const mesh of entries.rootNodes[0]?.getChildMeshes() ?? []) {
-                    // Scene readiness also checks pooled meshes. Give them the
-                    // runtime light layout before their first shader is built.
-                    Lights.registerActorLightMesh(mesh)
-                }
-            }
-        }
-    }
-
-    private static getContainer(scene: Scene, gender: CharacterGender): Promise<AssetContainer> {
-        let containers = this.containerPromises.get(scene)
-        if (!containers) { containers = new Map(); this.containerPromises.set(scene, containers) }
-        let promise = containers.get(gender)
-        if (!promise) {
-            const file = gender === 'F' ? 'human_female.glb' : HUMAN_MODEL_FILE
-            promise = Promise.all([
-                SceneLoader.LoadAssetContainerAsync('', modelAssetUrl('/models/human/' + file, scene), scene),
-                preloadCharacterEquipmentFitting(scene, gender),
-            ]).then(([container]) => container)
-            containers.set(gender, promise)
-        }
-        return promise
-    }
-
-    private static configureBodyTransform(body: AbstractMesh) {
-        // Use the runtime scale in the pool too so Babylon prepares the
-        // same normal transformation in the body shader before activation.
-        // The negative Z scale preserves glTF handedness.
-        body.scaling = new Vector3(0.3, 0.28, -0.3)
-        body.rotation = Vector3.Zero()
-    }
-
-    private static prepareAnimations(entries: InstantiatedEntries): AnimationGroup[] {
-        const existing = this.preparedAnimations.get(entries)
-        if (existing) return existing
-        const source = entries.animationGroups[0]
-        // Unauthored actions keep separate groups but temporarily sample JAB.
-        const animations = [
-            'Idle', 'Walk', 'Run', 'CombatIdle', 'Slash', 'Jab',
-            'LeftSlash', 'RightSlash', 'HighJab', 'Slash2', 'BowAim',
-            'GreatAxeAttack', 'OreMining', 'Death', 'TwoHandedSwordAttack',
-            'TwoHandedSwordAttack2', 'CombatIdleTwoHanded', 'Pickup', 'SittingIdle',
-            'SPELL_CASTING_WAND_1', 'SPELL_RELEASE_WAND_1',
-        ].map(name => ({ name, ...getHumanAnimationRange(name) }))
-
-        const groups = animations.map(({name, startFrame, endFrame}) => {
-            const group = source.clone(name)
-            group.from = startFrame
-            group.to = endFrame
-            return group
-        })
-        entries.animationGroups.push(...groups)
-        this.preparedAnimations.set(entries, groups)
-        return groups
-    }
-
-    private static instantiate(scene: Scene, gender: CharacterGender, container: AssetContainer): InstantiatedEntries {
-        const entries = this.getPool(scene, gender).pop()
-            ?? container.instantiateModelsToScene(undefined, false, {doNotInstantiate: true})
-        entries.rootNodes[0]?.setEnabled(true)
-        return entries
-    }
-
-    private static release(scene: Scene, entries: InstantiatedEntries, gender: CharacterGender) {
-        // Animation observers owned by the outgoing character must be removed
-        // before stopping groups (stop can notify animation-end observers).
-        entries.animationGroups.forEach(animation => {
-            animation.stop()
-            animation.setWeightForAllAnimatables(0)
-            animation.speedRatio = 1
-        })
-        entries.rootNodes.forEach(node => {
-            node.setEnabled(false)
-            node.parent = null
-            if (node instanceof TransformNode) node.position.setAll(0)
-        })
-        const pool = this.getPool(scene, gender)
-        if (!scene.isDisposed && pool.length < this.maxReusableModels) {
-            pool.push(entries)
-        } else {
-            this.preparedAnimations.delete(entries)
-            entries.dispose()
-        }
+        return warmUpAppearance(scene)
     }
 
     initAsync(): Promise<void> {
@@ -276,17 +146,17 @@ export class CharacterModel implements EquipBearer {
         // models are instantiated behind the loading overlay and only enabled
         // when their character first enters the viewport.
         await Promise.all([
-            this.instantiatedEntries ? undefined : CharacterModel.getContainer(scene, this.bodyGender),
+            this.instantiatedEntries ? undefined : getContainer(scene, this.bodyGender),
             this.headSource ?? loadCharacterHead(scene, this.parent.headTypeId, this.bodyGender),
         ])
             .then(async ([container, headType]) => {
                 if (!this.parent.isMyChar()) await waitForActorVisualPreparation(scene)
                 if (this.node.isDisposed() || scene.isDisposed) return
-                const result = this.instantiatedEntries ?? CharacterModel.instantiate(scene, this.bodyGender, container!)
+                const result = this.instantiatedEntries ?? instantiate(scene, this.bodyGender, container!)
                 this.instantiatedEntries = result
                 this.model = result.rootNodes[0] as AbstractMesh
                 this.model.parent = this.node
-                CharacterModel.configureBodyTransform(this.model)
+                configureBodyTransform(this.model)
 
                 this.nameTextNode.parent = this.node
                 this.nameTextNode.position.y = this.parent.getModelHeight()
@@ -310,7 +180,7 @@ export class CharacterModel implements EquipBearer {
                     const animationGroup = result.animationGroups[0] // Assuming there is one animation group
                     animationGroup.stop()
 
-                    const newAnimationGroups = CharacterModel.prepareAnimations(result)
+                    const newAnimationGroups = prepareAnimations(result)
 
                     this.idleAnim = newAnimationGroups[0]
                     this.walkAnim = newAnimationGroups[1]
@@ -383,52 +253,15 @@ export class CharacterModel implements EquipBearer {
     }
 
     assignEquippedItems() {
-        if (this.parent.equipSet.get(EquipItemSlots.R_HAND) && !this.equipSet.get('WEAPON')) {
-            const weapon = this.parent.equipSet.get(EquipItemSlots.R_HAND)!
-            this.assignWeapon(weapon.modelId, weapon.materialId - 1)
-        }
-
-        if (this.parent.equipSet.get(EquipItemSlots.L_HAND) && !this.equipSet.get('SHIELD')) {
-            const shield = this.parent.equipSet.get(EquipItemSlots.L_HAND)!
-            this.assignShield(shield.modelId, shield.materialId - 1)
-        }
-
-        if (this.parent.equipSet.get(EquipItemSlots.BODY) && !this.equipSet.get('BODY')) {
-            const armor = this.parent.equipSet.get(EquipItemSlots.BODY)!
-            this.assignArmor(armor.modelId, armor.materialId - 1)
-        }
-
-        if (this.renderHelmet && this.parent.equipSet.get(EquipItemSlots.HEAD) && !this.equipSet.get('HEAD')) {
-            const helmet = this.parent.equipSet.get(EquipItemSlots.HEAD)!
-            this.assignHelmet(helmet.modelId, helmet.materialId - 1)
-        }
-
-        if (this.parent.equipSet.get(EquipItemSlots.PAULDRONS) && !this.equipSet.get('LEFT_PAULDRON') && !this.equipSet.get('RIGHT_PAULDRON')) {
-            const pauldrons = this.parent.equipSet.get(EquipItemSlots.PAULDRONS)!
-            this.assignLeftPauldron(pauldrons.modelId, pauldrons.materialId - 1)
-            this.assignRightPauldron(pauldrons.modelId, pauldrons.materialId - 1)
-        }
-
-        if (this.parent.equipSet.get(EquipItemSlots.LEGS) && !this.equipSet.get('LEFT_LEG') && !this.equipSet.get('RIGHT_LEG')) {
-            const legs = this.parent.equipSet.get(EquipItemSlots.LEGS)!
-            this.assignLeftLeg(legs.modelId, legs.materialId - 1)
-            this.assignRightLeg(legs.modelId, legs.materialId - 1)
-        }
+        return assignEquippedItems.call(this, this.renderHelmet)
     }
 
     clearAllEquippedItems() {
-        this.equipSet.forEach((item, slot) => {
-            if (slot === 'FACE') return
-            EquipManager.removeEquippedItem(item)
-            item.disposeWeaponTrail()
-            this.equipSet.delete(slot)
-        })
-        this.weaponEquipItem = null
-        this.refreshHairAppearance()
+        return clearAllEquippedItems.call(this)
     }
 
     assignArmor(type: number, matIndex: number) {
-        this.addEquippedItem('BODY', new EquipItem(EquipManager.getItemType(type)!, matIndex, this, this.skeleton!.bones.find((b) => b.id === 'Bone.001')!, null, null, null, getCharacterModelEquipModifier(type)))
+        return assignArmor.call(this, type, matIndex)
     }
 
     assignHelmet(type: number, matIndex: number) {
@@ -438,41 +271,27 @@ export class CharacterModel implements EquipBearer {
     }
 
     assignLeftPauldron(type: number, matIndex: number) {
-        this.addEquippedItem(
-            'LEFT_PAULDRON',
-            new EquipItem(EquipManager.itemTypes.get(type)!, matIndex, this, this.skeleton!.bones.find((b) => b.id === 'Bone.010')!, null, new Vector3(0, -Math.PI / 2, 0), null, getCharacterModelEquipModifier(type, 'left')),
-        )
+        return assignLeftPauldron.call(this, type, matIndex)
     }
 
     assignRightPauldron(type: number, matIndex: number) {
-        const mirrorScale = type === EquipSlotModelsCb.PAULDRONS_PLATE.modelId || type === EquipSlotModelsCb.CHAIN_PAULDRONS.modelId
-            ? new Vector3(1, 1, -1)
-            : null
-        this.addEquippedItem(
-            'RIGHT_PAULDRON',
-            new EquipItem(EquipManager.itemTypes.get(type)!, matIndex, this, this.skeleton!.bones.find((b) => b.id === 'Bone.003')!, mirrorScale, new Vector3(0, Math.PI / 2, 0), new Vector3(0.02, 0, 0.02), getCharacterModelEquipModifier(type, 'right')),
-        )
+        return assignRightPauldron.call(this, type, matIndex)
     }
 
     assignLeftLeg(type: number, matIndex: number) {
-        const mirrorScale = type === EquipSlotModelsCb.LEGS_PLATE.modelId || type === EquipSlotModelsCb.CHAIN_GREAVES.modelId
-            ? new Vector3(1, 1, -1)
-            : null
-        this.addEquippedItem('LEFT_LEG', new EquipItem(EquipManager.getItemType(type)!, matIndex, this, this.skeleton!.bones.find((b) => b.id === 'Bone.008')!, mirrorScale, null, null, getCharacterModelEquipModifier(type)))
+        return assignLeftLeg.call(this, type, matIndex)
     }
 
     assignRightLeg(type: number, matIndex: number) {
-        this.addEquippedItem('RIGHT_LEG', new EquipItem(EquipManager.getItemType(type)!, matIndex, this, this.skeleton!.bones.find((b) => b.id === 'Bone.006')!, null, null, null, getCharacterModelEquipModifier(type)))
+        return assignRightLeg.call(this, type, matIndex)
     }
 
     assignWeapon(type: number, matIndex: number) {
-        this.weaponEquipItem = new EquipItem(EquipManager.itemTypes.get(type)!, matIndex, this, this.skeleton!.bones.find((b) => b.id === 'Bone.009')!, null, null, null, getCharacterModelEquipModifier(type))
-        //this.weaponEquipItem.createSwordParticles(this.rhandNode)
-        this.addEquippedItem('WEAPON', this.weaponEquipItem)
+        return assignWeapon.call(this, type, matIndex)
     }
 
     assignShield(type: number, matIndex: number) {
-        this.addEquippedItem('SHIELD', new EquipItem(EquipManager.itemTypes.get(type)!, matIndex, this, this.skeleton!.bones.find((b) => b.id === 'Bone.012')!, null, null, null, getCharacterModelEquipModifier(type)))
+        return assignShield.call(this, type, matIndex)
     }
 
     addEquippedItem(slot: string, item: EquipItem) {
@@ -488,52 +307,7 @@ export class CharacterModel implements EquipBearer {
     }
 
     removeEquippedItem(slot: string) {
-        const removeModelSlot = (modelSlot: string) => {
-            const item = this.equipSet.get(modelSlot)
-            if (!item) {
-                return
-            }
-            EquipManager.removeEquippedItem(item)
-            this.equipSet.delete(modelSlot)
-        }
-
-        switch (slot) {
-            case 'HEAD': {
-                removeModelSlot('HEAD')
-                this.refreshHairAppearance()
-                break
-            }
-            case 'BODY': {
-                removeModelSlot('BODY')
-                break
-            }
-            case 'R_HAND': {
-                this.setWeaponTrailEnabled(false)
-                this.disposeWeaponTrail()
-                this.weaponEquipItem = null
-                removeModelSlot('WEAPON')
-                break
-            }
-            case 'L_HAND': {
-                removeModelSlot('SHIELD')
-                break
-            }
-            case 'PAULDRONS': {
-                removeModelSlot('LEFT_PAULDRON')
-                removeModelSlot('RIGHT_PAULDRON')
-                break
-            }
-            case 'LEGS': {
-                removeModelSlot('LEFT_LEG')
-                removeModelSlot('RIGHT_LEG')
-                break
-            }
-            case 'NECKLACE':
-            case 'L_RING':
-            case 'R_RING': {
-                break
-            }
-        }
+        return removeEquippedItem.call(this, slot)
     }
 
     onFrame(timeRate: number) {
@@ -697,19 +471,7 @@ export class CharacterModel implements EquipBearer {
         this.actualAnim = this.pickupAnim
     }
 
-    doOreMiningAnimation() {
-        if (!this.isActive()) return
-        if (!this.oreMiningAnim) return
-
-        const speed = 1000 / this.parent.attackAnimationTime
-        if (this.actualAnim !== this.oreMiningAnim) {
-            this.transitionToAnimation(this.oreMiningAnim, 0.15, false, speed)
-            this.actualAnim = this.oreMiningAnim
-        }
-    }
-
-    doLumberJackingAnimation() {
-        // For now, lumberjacking uses the same animation as ore mining
+    playGatheringAnimation() {
         if (!this.isActive()) return
         if (!this.oreMiningAnim) return
 
@@ -1198,7 +960,7 @@ export class CharacterModel implements EquipBearer {
             this.bowAimEndObserver = null
         }
         if (this.instantiatedEntries) {
-            CharacterModel.release(this.node.getScene(), this.instantiatedEntries, this.bodyGender)
+            release(this.node.getScene(), this.instantiatedEntries, this.bodyGender)
         }
         this.instantiatedEntries = null
         this.equipSet.clear()

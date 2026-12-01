@@ -5,9 +5,7 @@ import { PBRCustomMaterial } from '@babylonjs/materials'
 import { Materials } from '@/babylon/materials'
 import { BASE_EQUIP_MATERIAL_PATH } from '@/babylon/item/codebook/armorsModelsCb'
 import { EquipSlotModelsCb } from '@/data/items/item'
-import { BOW_WEAPON_MATERIAL_NAMES, WAND_MATERIAL_ATLAS_TILES } from './vertexColorPalettes/types'
-import { PolearmVertexColorPalettes } from './vertexColorPalettes/polearms'
-import { createVertexColorWeaponMaterial } from './vertexColorPalettes/vertexColorWeaponMaterial'
+import { BOW_WEAPON_MATERIAL_NAMES, WAND_MATERIAL_ATLAS_TILES } from './weaponAtlasMaterials'
 
 const matTexturedBowSize = new Vector2(4, 4)
 const matLongswordSize = new Vector2(4, 4)
@@ -19,7 +17,6 @@ const matBattleAxeSize = new Vector2(4, 4)
 const matGreatAxeSize = new Vector2(4, 4)
 const matLargeBattleAxeSize = new Vector2(4, 4)
 const matWarhammerSize = new Vector2(4, 4)
-const matFutureWeaponSize = new Vector2(5, 1)
 const matHalberdSize = new Vector2(4, 4)
 const matHuntingSpearSize = new Vector2(4, 4)
 const matLightMaceSize = new Vector2(4, 4)
