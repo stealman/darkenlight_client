@@ -1,25 +1,34 @@
 <template>
-    <div>
-        <template v-if="selectedNpc">
-            <label>Selected NPC #{{ selectedNpc.id }}</label>
+    <section class="gm-editor">
+        <header class="gm-editor__header">
+            <strong>{{ selectedNpc ? 'Edit ' + (selectedNpc.name || 'NPC') : 'Place an NPC' }}</strong>
+            <small v-if="selectedNpc">#{{ selectedNpc.id }}</small>
+        </header>
 
-            <button style="margin-top: 1vh;" @click="openNpcDetailsDialog">Detailed settings</button>
-            <button style="margin-top: 1vh;" @click="cancelSelectedNpc">Cancel</button>
-        </template>
+        <div v-if="selectedNpc" class="gm-editor__actions">
+            <button class="dialog-button gm-editor__primary" @click="openNpcDetailsDialog">Detailed settings</button>
+            <button class="dialog-button" @click="cancelSelectedNpc">Cancel</button>
+        </div>
 
         <template v-else>
-            <label>NPC type</label>
-            <select v-model="selectedNpcType">
-                <option value="common">Common</option>
-                <option value="guard">Guard</option>
-            </select>
+            <fieldset class="gm-editor__fields">
+                <legend>NPC</legend>
+                <label class="gm-editor__field">
+                    Type
+                    <select v-model="selectedNpcType">
+                        <option value="common">Common</option>
+                        <option value="guard">Guard</option>
+                    </select>
+                </label>
+                <label class="gm-editor__field">
+                    Name
+                    <input v-model="selectedNpcName" maxlength="32" placeholder="NPC name">
+                </label>
+            </fieldset>
 
-            <label>NPC name</label>
-            <input v-model="selectedNpcName" maxlength="32" placeholder="NPC name" />
-
-            <p style="color: lightblue; font-size: 0.8rem;">Choose a name, then click a free tile to place the NPC. Guards default to "Guard". Click an existing NPC to edit it.</p>
+            <p class="gm-editor__hint">Choose a name, then click a free tile to place the NPC. Click an existing NPC to edit it.</p>
         </template>
-    </div>
+    </section>
 </template>
 
 <script setup>

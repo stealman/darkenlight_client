@@ -39,6 +39,41 @@ function assertWithin(actual, expected, tolerance) {
     }
 }
 
+test('Dark Cavern adds sharper pit and terrace breaks while keeping gradual ramps walkable', () => {
+    const chunks = load('cavernChunks')
+    const decoration = load('cavernDecoration', {'./cavernChunks': chunks})
+    const biomes = load('cavernBiomes', {'./cavernDecoration': decoration})
+    const tiles = Array.from({length: 28}, (_, x) => Array.from({length: 24}, (_, z) => {
+        if (x >= 5 && x <= 10 && z >= 6 && z <= 11) return 'DEPTHS'
+        if (x < 17) return 0
+        return z >= 16 && x < 20 ? 1 : 2
+    }))
+    const layout = {tiles, seed: 97035, biomes: tiles.map(column => column.map(() => 1))}
+    const build = profiles => load('rockyCavernSurface', {
+        './cavernChunks': chunks, './cavernDecoration': decoration, './cavernBiomes': profiles,
+    }).buildRockyCavern(layout, 'HIGH')
+    const original = build({...biomes, cavernBiomes: biomes.cavernBiomes.map(biome => ({...biome, dropRuggedness: 0}))})
+    const fractured = build(biomes)
+    const curvature = ({heightAt}, minX, maxX, minZ, maxZ) => {
+        let total = 0
+        for (let x = minX; x <= maxX; x += 0.18) for (let z = minZ; z <= maxZ; z += 0.18) {
+            const y = heightAt(x, z)
+            total += Math.abs(heightAt(x - 0.14, z) - 2 * y + heightAt(x + 0.14, z))
+                + Math.abs(heightAt(x, z - 0.14) - 2 * y + heightAt(x, z + 0.14))
+        }
+        return total
+    }
+    for (const bounds of [[4, 6.1, 6, 10.75], [15.7, 17.65, 2.1, 11.8]]) {
+        assert.ok(curvature(fractured, ...bounds) > curvature(original, ...bounds) * 1.2)
+    }
+    for (let x = 14; x <= 23; x++) {
+        const height = fractured.walkHeightAt(x, 21)
+        assert.ok(Number.isFinite(height))
+        assert.equal(height, original.walkHeightAt(x, 21))
+    }
+    assert.equal(fractured.walkHeightAt(8, 8), undefined)
+})
+
 test('GM cavern walls follow the nearby floor and taller block sides close gaps across chunks', () => {
     const {createCavernEditHeightField, buildCavernEditBlockChunk} = load('cavernEditBlocks', {
         '@game/world/cavernTerrain': terrainDefinitions,

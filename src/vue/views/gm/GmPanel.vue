@@ -1,92 +1,65 @@
 <template>
-    <div class="gm-panel-content" :class="{ 'gm-panel-content--buildings': actualTab === GMTabs.BUILDINGS_EDIT }">
-        <!-- Action select buttons -->
-        <div class="gm-action-selection" style="margin: 10px 0;">
-            <button :disabled="actualTab === GMTabs.OVERVIEW" @click="selectTab(GMTabs.OVERVIEW)">Overview</button>
-            <template v-if="canEditWorld">
-                <button @click="openWorldsDialog">Worlds</button>
-                <button :disabled="actualTab === GMTabs.TERRAIN_EDIT" @click="selectTab(GMTabs.TERRAIN_EDIT)">Terrain Edit</button>
-                <button :disabled="actualTab === GMTabs.BIOME_EDIT" @click="selectTab(GMTabs.BIOME_EDIT)">Biome</button>
-                <button :disabled="actualTab === GMTabs.WALLS_AND_FENCES_EDIT" @click="selectTab(GMTabs.WALLS_AND_FENCES_EDIT)">Walls & Fences</button>
-                <button :disabled="actualTab === GMTabs.STATICS_EDIT" @click="selectTab(GMTabs.STATICS_EDIT)">Statics</button>
-                <button :disabled="actualTab === GMTabs.EQUIPMENT_DECORATIONS_EDIT" @click="selectTab(GMTabs.EQUIPMENT_DECORATIONS_EDIT)">Equipment Decorations</button>
-                <button :disabled="actualTab === GMTabs.BUILDINGS_EDIT" @click="selectTab(GMTabs.BUILDINGS_EDIT)">Buildings</button>
-                <button :disabled="actualTab === GMTabs.SPAWNS_EDIT" @click="selectTab(GMTabs.SPAWNS_EDIT)">Spawns</button>
-                <button :disabled="actualTab === GMTabs.FOG_EDIT" @click="selectTab(GMTabs.FOG_EDIT)">Fog</button>
-                <button :disabled="actualTab === GMTabs.NPCS_EDIT" @click="selectTab(GMTabs.NPCS_EDIT)">NPCs</button>
-                <button :disabled="actualTab === GMTabs.BOTS_EDIT" @click="selectTab(GMTabs.BOTS_EDIT)">Bots</button>
-            </template>
-            <button @click="openModelRenderDialog">Model Render</button>
-            <button @click="openItemCreationDialog">Item Creation</button>
-            <button v-if="canEditWorld" @click="forceSaveData">Force Save Data</button>
-        </div>
-        <p v-if="!canEditWorld">{{ t('localCharacters.gmBundledTools') }}</p>
+    <div class="gm-panel-content">
+        <div class="gm-console">
+            <nav class="gm-action-selection" aria-label="GM tools">
+                <button class="dialog-button" :aria-current="actualTab === GMTabs.OVERVIEW ? 'page' : undefined" :disabled="actualTab === GMTabs.OVERVIEW" @click="selectTab(GMTabs.OVERVIEW)">Overview</button>
+                <template v-if="canEditWorld">
+                    <button class="dialog-button" @click="openWorldsDialog">Worlds</button>
+                    <button class="dialog-button" :aria-current="actualTab === GMTabs.TERRAIN_EDIT ? 'page' : undefined" :disabled="actualTab === GMTabs.TERRAIN_EDIT" @click="selectTab(GMTabs.TERRAIN_EDIT)">Terrain Edit</button>
+                    <button class="dialog-button" :aria-current="actualTab === GMTabs.BIOME_EDIT ? 'page' : undefined" :disabled="actualTab === GMTabs.BIOME_EDIT" @click="selectTab(GMTabs.BIOME_EDIT)">Biome</button>
+                    <button class="dialog-button" :aria-current="actualTab === GMTabs.WALLS_AND_FENCES_EDIT ? 'page' : undefined" :disabled="actualTab === GMTabs.WALLS_AND_FENCES_EDIT" @click="selectTab(GMTabs.WALLS_AND_FENCES_EDIT)">Walls & Fences</button>
+                    <button class="dialog-button" :aria-current="actualTab === GMTabs.STATICS_EDIT ? 'page' : undefined" :disabled="actualTab === GMTabs.STATICS_EDIT" @click="selectTab(GMTabs.STATICS_EDIT)">Statics</button>
+                    <button class="dialog-button" :aria-current="actualTab === GMTabs.EQUIPMENT_DECORATIONS_EDIT ? 'page' : undefined" :disabled="actualTab === GMTabs.EQUIPMENT_DECORATIONS_EDIT" aria-label="Equipment Decorations" title="Equipment Decorations" @click="selectTab(GMTabs.EQUIPMENT_DECORATIONS_EDIT)">Equipment</button>
+                    <button class="dialog-button" :aria-current="actualTab === GMTabs.BUILDINGS_EDIT ? 'page' : undefined" :disabled="actualTab === GMTabs.BUILDINGS_EDIT" @click="selectTab(GMTabs.BUILDINGS_EDIT)">Buildings</button>
+                    <button class="dialog-button" :aria-current="actualTab === GMTabs.SPAWNS_EDIT ? 'page' : undefined" :disabled="actualTab === GMTabs.SPAWNS_EDIT" @click="selectTab(GMTabs.SPAWNS_EDIT)">Spawns</button>
+                    <button class="dialog-button" :aria-current="actualTab === GMTabs.FOG_EDIT ? 'page' : undefined" :disabled="actualTab === GMTabs.FOG_EDIT" @click="selectTab(GMTabs.FOG_EDIT)">Fog</button>
+                    <button class="dialog-button" :aria-current="actualTab === GMTabs.NPCS_EDIT ? 'page' : undefined" :disabled="actualTab === GMTabs.NPCS_EDIT" @click="selectTab(GMTabs.NPCS_EDIT)">NPCs</button>
+                    <button class="dialog-button" :aria-current="actualTab === GMTabs.BOTS_EDIT ? 'page' : undefined" :disabled="actualTab === GMTabs.BOTS_EDIT" @click="selectTab(GMTabs.BOTS_EDIT)">Bots</button>
+                </template>
+                <button class="dialog-button" @click="openModelRenderDialog">Model Render</button>
+                <button class="dialog-button" @click="openItemCreationDialog">Item Creation</button>
+                <button class="dialog-button" v-if="canEditWorld" @click="forceSaveData">Force Save Data</button>
+            </nav>
+            <p v-if="!canEditWorld" class="gm-editor__hint">{{ t('localCharacters.gmBundledTools') }}</p>
 
-        <!-- Overview -->
-        <div v-if="actualTab === GMTabs.OVERVIEW">
-            <details class="gm-day-night-section">
-                <summary>World time controls</summary>
-                <div class="gm-day-night-controls">
-                    <label>
-                        World time
-                        <input v-model="dayNightTime" type="time" step="60" @keyup.enter="setDayNightTime()" />
-                    </label>
-                    <button @click="setDayNightTime()">SET &amp; FREEZE</button>
-                    <button @click="setDayNightTime('08:00')">SUNRISE</button>
-                    <button @click="setDayNightTime('12:00')">DAY</button>
-                    <button @click="setDayNightTime('18:00')">SUNSET</button>
-                    <button @click="setDayNightTime('00:00')">NIGHT</button>
-                    <button @click="resumeDayNightCycle">NATURAL CYCLE</button>
-                    <button @click="triggerLightning">LIGHTNING</button>
-                </div>
-            </details>
-            <label><input type="checkbox" :checked="GMManager.noAggro.value" @change="GMManager.setNoAggro($event.target.checked)"> Do not aggro</label>
-            <div><label><input type="checkbox" :checked="GMManager.fastMode.value" @change="GMManager.setFastMode($event.target.checked)"> Fast mode</label></div>
-            <div><label><input type="checkbox" :checked="GMManager.blockTerrain.value" @change="GMManager.setBlockTerrain($event.target.checked)"> Block terrain</label></div>
-        </div>
+            <section v-if="actualTab === GMTabs.OVERVIEW" class="gm-editor">
+                <header class="gm-editor__header"><strong>World controls</strong></header>
+                <fieldset class="gm-editor__fields">
+                    <legend>GM options</legend>
+                    <label class="gm-editor__check"><input type="checkbox" :checked="GMManager.noAggro.value" @change="GMManager.setNoAggro($event.target.checked)"> Do not aggro</label>
+                    <label class="gm-editor__check"><input type="checkbox" :checked="GMManager.fastMode.value" @change="GMManager.setFastMode($event.target.checked)"> Fast mode</label>
+                    <label class="gm-editor__check"><input type="checkbox" :checked="GMManager.blockTerrain.value" @change="GMManager.setBlockTerrain($event.target.checked)"> Block terrain</label>
+                </fieldset>
+                <details class="gm-day-night-section">
+                    <summary>World time &amp; weather</summary>
+                    <div class="gm-editor__fields">
+                        <label class="gm-editor__field">
+                            World time
+                            <input v-model="dayNightTime" type="time" step="60" @keyup.enter="setDayNightTime()" />
+                        </label>
+                        <button class="dialog-button" @click="setDayNightTime()">Set &amp; freeze</button>
+                        <div class="gm-editor__actions gm-editor__full">
+                            <button class="dialog-button" @click="setDayNightTime('08:00')">Sunrise</button>
+                            <button class="dialog-button" @click="setDayNightTime('12:00')">Day</button>
+                            <button class="dialog-button" @click="setDayNightTime('18:00')">Sunset</button>
+                            <button class="dialog-button" @click="setDayNightTime('00:00')">Night</button>
+                            <button class="dialog-button" @click="resumeDayNightCycle">Natural cycle</button>
+                            <button class="dialog-button" @click="triggerLightning">Lightning</button>
+                        </div>
+                    </div>
+                </details>
+            </section>
 
-        <!-- Terrain -->
-        <div v-if="actualTab === GMTabs.TERRAIN_EDIT">
-            <TerrainPanel />
-        </div>
-
-        <!-- Biome -->
-        <div v-if="actualTab === GMTabs.BIOME_EDIT">
-            <BiomePanel />
-         </div>
-
-        <!-- Walls and Fences -->
-        <div v-if="actualTab === GMTabs.WALLS_AND_FENCES_EDIT">
-            <WallsFencesPanel />
-        </div>
-
-        <div v-if="actualTab === GMTabs.STATICS_EDIT">
-            <StaticsPanel />
-        </div>
-
-        <div v-if="actualTab === GMTabs.EQUIPMENT_DECORATIONS_EDIT">
-            <EquipmentDecorationsPanel />
-        </div>
-
-        <div v-if="actualTab === GMTabs.BUILDINGS_EDIT">
-            <BuildingsPanel />
-        </div>
-
-        <!-- Spawns -->
-        <div v-if="actualTab === GMTabs.SPAWNS_EDIT">
-            <SpawnPanel />
-        </div>
-
-        <div v-if="actualTab === GMTabs.NPCS_EDIT">
-            <NpcPanel />
-        </div>
-
-        <div v-if="actualTab === GMTabs.BOTS_EDIT">
-            <BotPanel />
-        </div>
-
-        <div v-if="actualTab === GMTabs.FOG_EDIT">
-            <FoggyAreasPanel />
+            <TerrainPanel v-if="actualTab === GMTabs.TERRAIN_EDIT" />
+            <BiomePanel v-if="actualTab === GMTabs.BIOME_EDIT" />
+            <WallsFencesPanel v-if="actualTab === GMTabs.WALLS_AND_FENCES_EDIT" />
+            <StaticsPanel v-if="actualTab === GMTabs.STATICS_EDIT" />
+            <EquipmentDecorationsPanel v-if="actualTab === GMTabs.EQUIPMENT_DECORATIONS_EDIT" />
+            <BuildingsPanel v-if="actualTab === GMTabs.BUILDINGS_EDIT" />
+            <SpawnPanel v-if="actualTab === GMTabs.SPAWNS_EDIT" />
+            <NpcPanel v-if="actualTab === GMTabs.NPCS_EDIT" />
+            <BotPanel v-if="actualTab === GMTabs.BOTS_EDIT" />
+            <FoggyAreasPanel v-if="actualTab === GMTabs.FOG_EDIT" />
         </div>
 
         <GameDialog v-if="pendingTerrainNavigation" window-class="adaptive" content-class="dialog-content--modal"
@@ -214,50 +187,3 @@ const triggerLightning = () => {
     LightningEffect.trigger()
 }
 </script>
-
-<style scoped>
-.gm-panel-content {
-    color: #fff;
-}
-
-#gmPanel.gm-panel-content--buildings {
-    box-sizing: border-box;
-    left: 6px;
-    width: min(400px, calc(100vw - 12px));
-    max-height: calc(100dvh - 56px);
-    overflow: auto;
-    padding: 0.65rem;
-    color: rgb(var(--ui-base));
-    background: rgba(var(--ui-menu-backdrop), 0.92);
-    border: 1px solid var(--ui-field-border);
-}
-
-.gm-panel-content--buildings .gm-action-selection {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(min(100%, 6rem), 1fr));
-    gap: 0.25rem;
-}
-
-.gm-panel-content--buildings .gm-action-selection button {
-    min-width: 0;
-    margin: 0;
-    font-size: 0.8rem;
-}
-
-.gm-day-night-section {
-    margin-top: 12px;
-}
-
-.gm-day-night-section summary {
-    cursor: var(--ui-cursor-pointer);
-    user-select: none;
-}
-
-.gm-day-night-controls {
-    display: flex;
-    align-items: end;
-    flex-wrap: wrap;
-    gap: 8px;
-    margin-top: 12px;
-}
-</style>

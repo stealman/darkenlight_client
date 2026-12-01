@@ -380,33 +380,42 @@ function buildCavernWindow({tiles, biomes, seed}: CavernLayout, prepared: Prepar
         const bedrock = rockPlane(strike * 0.57, dip * 0.67, seed + 193)
         const fault = rockPlane(strike * 1.26 + distance * 0.31, dip * 0.39, seed + 28)
         const crossFault = rockPlane(dip * 1.37 - distance * 0.26, strike * 0.53, seed + 98)
+        const biomes = biomeAt(x, z)
+        const dark = (biomes & 255) / 255, ice = (biomes >>> 8) / 255
+        const ruggedness = 1 + (cavernBiomes[1].wallRuggedness - 1) * dark + (cavernBiomes[2].wallRuggedness - 1) * ice
+        const dropRuggedness = (cavernBiomes[0].dropRuggedness * (1 - dark - ice)
+            + cavernBiomes[1].dropRuggedness * dark + cavernBiomes[2].dropRuggedness * ice) * relief
+        const fracturedDrop = dropRuggedness > 0 && (cliffDistance2 < 3.24 || (pit > 0 && edge < 0.85 && distance < 2.2))
+        // Piecewise planar noise gives the ridges changes of slope without steps in the surface.
+        const blockSize = fracturedDrop ? rockPlane(strike * 1.53 + dip * 0.29, dip * 1.49, seed + 791) : 0.5
+        const shard = fracturedDrop ? rockPlane(dip * 2.35 + strike * 0.16, strike * 1.71 - dip * 0.40, seed + 803) : 0.5
         let terraceFoot = 0
         let terraceFace = 0
         if (cliff && cliffDistance2 < 3.24) {
             // Project the risers onto a warped contour so a diagonal bank does not repeat the tile staircase.
             const u = x + landform * 1.02 + (fault - 0.5) * 0.63
             const v = z + bend * 1.12 + (crossFault - 0.5) * 0.57
-            const rim = -cliff.boundary(u, v)
+            const contourRim = -cliff.boundary(u, v)
+            const rim = contourRim + (1 - smooth(Math.abs(contourRim) / 1.18)) * dropRuggedness
+                * ((blockSize - 0.5) * 0.91 + (shard - 0.5) * 0.46)
             const bedding = rockPlane(strike * 0.77 + dip * 0.23, dip * 0.46, seed + 701)
             const slip = rockPlane(dip * 0.84, strike * 0.57 - dip * 0.13, seed + 717)
             const block = smooth((bedding - 0.21) / 0.63)
             const toe = mix(0.09, 0.32, slip)
-            const ledge = mix(0.42, 0.88, block)
+            const ledge = mix(0.42, 0.88, mix(block, blockSize, dropRuggedness * 0.76))
             const middleRiser = mix(-0.46, -0.06, bedrock)
             const topRiser = mix(-0.02, 0.41, slip)
+            const riserWidth = 1 - dropRuggedness * 0.68
             const shelves = clamp((rim + mix(0.67, 1.12, crossFault)) / mix(0.37, 0.64, fault)) * toe
-                + clamp((rim - middleRiser) / mix(0.16, 0.31, slip)) * (ledge - toe)
-                + clamp((rim - topRiser) / mix(0.16, 0.38, bedding)) * (1 - ledge)
-            const brokenFace = clamp((rim + mix(0.42, 0.66, crossFault)) / mix(0.44, 0.77, bedrock))
-            const profile = mix(brokenFace, shelves, smooth((slip - 0.19) / 0.52))
+                + clamp((rim - middleRiser) / (mix(0.16, 0.31, slip) * riserWidth)) * (ledge - toe)
+                + clamp((rim - topRiser) / (mix(0.16, 0.38, bedding) * riserWidth)) * (1 - ledge)
+            const brokenFace = clamp((rim + mix(0.42, 0.66, crossFault)) / (mix(0.44, 0.77, bedrock) * riserWidth))
+            const profile = mix(brokenFace, shelves, mix(smooth((slip - 0.19) / 0.52), 0.86, dropRuggedness))
             const influence = 1 - smooth((Math.sqrt(cliffDistance2) - 0.67) / 1.13)
             floor = mix(floor, mix(cliff.low, cliff.high, profile), influence)
             terraceFoot = influence * (1 - smooth(Math.abs(rim + 0.82) / 1.01))
             terraceFace = influence * (1 - smooth(Math.abs(rim + 0.13) / 0.72))
         }
-        const biomes = biomeAt(x, z)
-        const dark = (biomes & 255) / 255, ice = (biomes >>> 8) / 255
-        const ruggedness = 1 + (cavernBiomes[1].wallRuggedness - 1) * dark + (cavernBiomes[2].wallRuggedness - 1) * ice
         const seam = clamp(1 - Math.abs(fault - 0.48) * 5.4)
         const split = clamp(1 - Math.abs(crossFault - 0.46) * 4.8)
         const chips = cavernNoise(strike * 3.5 + dip * 0.43, dip * 3.25, seed + 87) - 0.5
@@ -427,21 +436,33 @@ function buildCavernWindow({tiles, biomes, seed}: CavernLayout, prepared: Prepar
         const highBank = pit * smooth((floor - 1.02) / 0.79)
         const parting = rockPlane(strike * 0.63 - dip * 0.14, dip * 0.53, seed + 779)
         const rockStep = clamp((distance - mix(0.04, 0.39, fault)) / mix(0.18, 0.54, crossFault))
-        const drop = mix(smooth((distance - shelfDepth * bedrock) / mix(1.18, 0.57, slump)),
+        let drop = mix(smooth((distance - shelfDepth * bedrock) / mix(1.18, 0.57, slump)),
             clamp((distance - mix(0.22, 0.76, parting)) / mix(0.42, 0.89, fault)), clamp(highBank * ruggedness))
-        const ledge = mix(smooth(distance / 0.52) * mix(0.12, 0.35, bedrock),
+        let ledge = mix(smooth(distance / 0.52) * mix(0.12, 0.35, bedrock),
             rockStep * mix(0.035, 0.39, parting), highBank)
+        if (fracturedDrop && pit > 0) {
+            // Hold the upper shelf until a narrow fracture, then break again lower on the face.
+            const lip = Math.max(0.09, mix(0.13, 0.55, blockSize) + (shard - 0.5) * 0.22)
+            const upperRiser = clamp((distance - lip) / mix(0.10, 0.22, shard))
+            const lowerRiser = clamp((distance - lip - mix(0.32, 0.64, fault)) / mix(0.16, 0.36, blockSize))
+            const fracture = dropRuggedness * pit * (1 - smooth((distance - 1.38) / 0.76))
+            drop = mix(drop, mix(upperRiser, lowerRiser, mix(0.18, 0.36, blockSize)), fracture)
+            ledge = mix(ledge, upperRiser * mix(0.08, 0.27, bedrock), fracture)
+        }
         const fall = (4.02 + landform * 1.26 + bend * 0.82)
             * (drop * (0.80 - bedrock * 0.20) + ledge + smooth(distance / 2.78) * 0.12)
         const rim = 1 - smooth(Math.abs(signedDistance + 0.12) / mix(0.64, 1.63, slump))
         const brokenRim = pit * rim * (fractureOffset * 0.65 + lateral * 0.43
-            + Math.max(0, bedrock - 0.48) * 0.91 - slump * 0.98)
+            + Math.max(0, bedrock - 0.48) * 0.91 - slump * 0.98) * (1 - dropRuggedness * 0.78)
         const chippedRim = highBank * (1 - smooth(Math.abs(signedDistance - 0.07) / 0.63))
             * ((parting - 0.55) * 0.69 + (fault - 0.5) * 0.34)
+        const exposedDrop = mix(terraceFace, clamp(1 - Math.abs(signedDistance - 0.18) / 0.80), pit)
+        const fracturedLip = fracturedDrop ? exposedDrop * dropRuggedness
+            * ((blockSize - 0.5) * 0.84 + (shard - 0.5) * 0.60 - clamp(1 - Math.abs(shard - 0.43) * 5.2) * 0.29) : 0
         const crags = fractureOffset * 0.67 + chips * 0.35
             - seam * mix(0.20, 0.91, bedrock) - split * smooth((fault - 0.36) / 0.48) * 0.45
         const floorRelief = landform * 0.18 + bend * 0.11
-        const y = floor + floorRelief + mix(rise, -fall, pit) + (brokenRim + chippedRim) * ruggedness
+        const y = floor + floorRelief + mix(rise, -fall, pit) + (brokenRim + chippedRim) * ruggedness + fracturedLip
             + relief * ruggedness * (bank * crags + terraceFace * (fractureOffset * 0.56 + chips * 0.19 - seam * 0.25 - split * 0.11))
         const darkness = Math.max(smooth((distance - 1.13) / 1.78) * mix(outerWall, 1, pit),
             smooth((distance - 2.65) / 0.43))

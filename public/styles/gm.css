@@ -1,91 +1,168 @@
 #gmPanel {
     position: absolute;
-    top: 50px;
-    padding: 5px;
-    left: 0;
+    --gm-panel-top: calc(var(--hud-player-panel-height, clamp(42px, 5.1vh, 54px)) + 6px);
+    top: var(--gm-panel-top);
+    left: 6px;
     z-index: 10;
-    width: 240px;
-    background-color: rgba(0, 0, 0, 0.2);
+    width: min(400px, calc(100vw - 12px));
 }
 
-#gmPanel button:not(.dialog-button):not(.danger):not(:disabled) {
+#gmPanel .dialog-backdrop button:not(.dialog-button):not(.danger):not(:disabled) {
     color: rgb(var(--ui-darkest));
 }
 
-div.gm-action-selection button {
-    display: block;
-    width: 100%;
-    margin: 4px 0;
-
-}
-
-div.gm-action-selection button:disabled {
-    color: lightgray;
-    background-color: darkslategray;
-}
-
-.terrain-picker {
-    display: grid;
-    grid-template-columns: repeat(auto-fill, 64px);
-    gap: 6px;
-}
-
-.terrain-tile {
-    width: 64px;
-    height: 64px;
-    background-repeat: no-repeat;
-    border: 1px solid #444;
-    cursor: var(--ui-cursor-pointer);
-}
-
-.terrain-tile.selected {
-    outline: 2px solid #4caf50;
-}
-
-.tree-picker {
-    width: 100%;
-}
-
-.tree-item {
-    display: inline;
-    align-items: center;
-    margin: 4px 4px;
-    cursor: var(--ui-cursor-pointer);
-}
-
-.tree-item.selected {
-    outline: 2px solid #4caf50;
-}
-
-table.gmSpawnTable {
-    width: 100%;
-    table-layout: fixed;
-}
-
-table.gmSpawnTable input {
-    width: 50px;
-    margin-left: 10px;
-}
-
-table.gmSpawnTable input:disabled {
-    background-color: var(--ui-field-bg);
-    color: rgb(var(--ui-darker));
-}
-
-table.gmSpawnTable select {
-    display: block;
-    width: 100%;
+.gm-console {
     box-sizing: border-box;
+    display: grid;
+    gap: 0.75rem;
+    max-height: calc(100dvh - var(--gm-panel-top) - 6px);
+    overflow: auto;
+    padding: 0.65rem;
+    color: rgb(var(--ui-base));
+    background: rgba(var(--ui-menu-backdrop), 0.92);
+    border: 1px solid var(--ui-field-border);
+}
+
+@media (max-width: 600px) {
+    #gmPanel {
+        --gm-panel-top: calc(var(--hud-minimap-size, 100px) + 50px + 36px + 8px);
+    }
+
+    .gm-console {
+        max-height: min(calc(100dvh - var(--gm-panel-top) - 6px), 55dvh);
+    }
+}
+
+.gm-action-selection {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 5rem), 1fr));
+    gap: 0.25rem;
+}
+
+.gm-console :is(.gm-action-selection, .gm-editor) .dialog-button {
+    min-width: 0;
     margin: 0;
+    padding: 0.35rem 0.55rem;
+    font-size: 0.8rem;
+    text-transform: none;
+    overflow-wrap: anywhere;
 }
 
-table.gmSpawnTable select + select {
-    margin-top: 8px;
+.gm-console .gm-action-selection > .dialog-button {
+    padding-inline: 0.25rem;
 }
 
-table.gmSpawnTable select:disabled {
-    background-color: var(--ui-field-bg);
-    color: rgb(var(--ui-darker));
+.gm-console .gm-action-selection .dialog-button[aria-current="page"] {
+    color: rgb(var(--ui-base));
+    background: var(--ui-field-bg);
+    cursor: var(--ui-cursor-default);
+    text-shadow: none;
+    filter: none;
+    opacity: 1;
 }
 
+.gm-console .gm-action-selection .dialog-button[aria-current="page"],
+.gm-console .gm-editor .gm-editor__primary,
+.gm-console .gm-editor .dialog-button[aria-pressed="true"] {
+    border-image: none;
+    border-color: rgb(var(--ui-accent-blue));
+    box-shadow: inset 0 0 0 1px rgb(var(--ui-accent-blue));
+}
 
+.gm-editor {
+    display: grid;
+    gap: 0.65rem;
+    min-width: 0;
+}
+
+.gm-editor__header,
+.gm-editor__actions,
+.gm-editor__range-label {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.35rem 0.65rem;
+}
+
+.gm-editor__header,
+.gm-editor__range-label {
+    justify-content: space-between;
+}
+
+.gm-editor__header {
+    padding: 0.3rem 0;
+    overflow-wrap: anywhere;
+    border-bottom: 1px solid var(--ui-field-border);
+}
+
+.gm-editor__fields {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 7.5rem), 1fr));
+    align-items: end;
+    gap: 0.55rem 0.75rem;
+    min-width: 0;
+    margin: 0;
+    padding: 0.55rem 0.75rem 0.7rem;
+    border: 1px solid var(--ui-field-border);
+}
+
+.gm-editor__fields--compact {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 5rem), 1fr));
+}
+
+.gm-editor__fields legend {
+    padding: 0 0.3rem;
+    font-weight: 600;
+}
+
+.gm-editor__field {
+    display: grid;
+    align-content: start;
+    gap: 0.25rem;
+    min-width: 0;
+}
+
+.gm-editor__field :is(input, select, textarea) {
+    box-sizing: border-box;
+    width: 100%;
+    min-width: 0;
+    padding: 0.25rem 0.35rem;
+    font: inherit;
+}
+
+.gm-editor__field input[type="range"] {
+    padding: 0;
+    accent-color: rgb(var(--ui-accent-blue));
+}
+
+.gm-editor__check {
+    display: flex;
+    align-items: center;
+    align-self: center;
+    gap: 0.35rem;
+}
+
+.gm-editor__full {
+    grid-column: 1 / -1;
+}
+
+.gm-console .gm-editor .gm-editor__danger {
+    border-image: none;
+    border-color: rgb(var(--ui-accent-red));
+}
+
+.gm-editor__hint,
+.gm-editor__header small {
+    margin: 0;
+    color: rgb(var(--ui-dark));
+    font-size: 0.85rem;
+}
+
+.gm-day-night-section summary {
+    cursor: var(--ui-cursor-pointer);
+    user-select: none;
+}
+
+.gm-day-night-section .gm-editor__fields {
+    margin-top: 0.45rem;
+}

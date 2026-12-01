@@ -1,12 +1,14 @@
 <template>
-    <div>
-        <label>Server bot</label>
-        <p style="color: lightblue; font-size: 0.8rem;">
+    <section class="gm-editor">
+        <header class="gm-editor__header"><strong>Place a server bot</strong></header>
+        <p class="gm-editor__hint">
             Click a free tile to place a Fighter named BOT. Its name and origin persist; gameplay state resets after a server restart.
         </p>
-        <button @click="existingBotsDialog?.openDialog()">Existing Bots</button>
-        <ExistingBotsDialog ref="existingBotsDialog" />
-    </div>
+        <div class="gm-editor__actions">
+            <button class="dialog-button" @click="existingBotsDialog?.openDialog()">Existing Bots</button>
+        </div>
+    </section>
+    <ExistingBotsDialog ref="existingBotsDialog" />
 </template>
 
 <script setup lang="ts">

@@ -1,84 +1,88 @@
 <template>
-    <div>
-      <label>Total Spawns: {{ allSpawns.length }}</label>
+    <section class="gm-editor">
+        <header class="gm-editor__header">
+            <strong>{{ editorTitle }}</strong>
+            <small v-if="selectedSpawn">X {{ selectedSpawn.x }} · Z {{ selectedSpawn.z }}</small>
+            <small v-else>{{ allSpawns.length }} spawns</small>
+        </header>
 
-      <div v-if='selectedSpawn !== null' style='margin-top: 2vh;'>
-          <label style="display: block; color: rgb(var(--ui-durability-warning)); font-weight: bold;">{{ selectedSpawnName }}</label>
-          <label style='color: lightblue' v-if='selectedSpawn.id === 0' > -- NEW --</label>
-          <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px;">
-              <label style='font-size: 0.8rem; color: lightblue'>Pos. {{ selectedSpawn.x }} , {{ selectedSpawn.z }}</label>
-              <template v-if="selectedSpawn.id > 0">
-                  <button v-if="selectedSpawnAction === 'COPY_PENDING'" disabled>Copying...</button>
-                  <button v-else-if="selectedSpawnAction === 'MOVE' || selectedSpawnAction === 'COPY'" @click="onClickCancelMove()">Cancel</button>
-                  <button v-else @click="onClickMove()">Move</button>
-              </template>
-          </div>
+        <template v-if="selectedSpawn">
+            <fieldset class="gm-editor__fields" :disabled="fieldsLocked">
+                <legend>Monsters</legend>
+                <label class="gm-editor__field">
+                    Group
+                    <select v-model.number="selectedSpawn.mobGrpId" @change="monsterGroupChanged()">
+                        <option v-for="group in monsterGroups" :key="group.id" :value="group.id">{{ group.name.replace(/_/g, ' ') }}</option>
+                    </select>
+                </label>
+                <label class="gm-editor__field">
+                    Type
+                    <select v-model.number="selectedSpawn.mobTypeId" @change="GMSpawns.saveEditedSpawn()">
+                        <option :value="0">Random type</option>
+                        <option v-for="mobType in monsterTypesInGroup" :key="mobType.id" :value="mobType.id">{{ mobType.name }}</option>
+                    </select>
+                </label>
+                <label class="gm-editor__field">
+                    Max count
+                    <input v-model.number="selectedSpawn.maxCount" type="number" min="1" max="32" @focus="$event.target.select()" @input="GMSpawns.saveEditedSpawn()">
+                </label>
+            </fieldset>
 
-          <table style='margin-top: 2vh;' class='gmSpawnTable'>
-              <tr>
-                  <td colspan='2'>
-                      <select :disabled="selectedSpawn.id > 0 && selectedSpawnAction !=='EDIT'" v-model.number="selectedSpawn.mobGrpId" @change="monsterGroupChanged()">
-                          <option v-for="group in monsterGroups" :key="group.id" :value="group.id">
-                              {{ group.name }}
-                          </option>
-                      </select>
-                      <select :disabled="selectedSpawn.id > 0 && selectedSpawnAction !=='EDIT'" v-model.number="selectedSpawn.mobTypeId" @change="GMSpawns.saveEditedSpawn()" >
-                          <option value='0'>-- Random Type --</option>
-                          <option v-for="mobType in monsterTypesInGroup" :key="mobType.id" :value="mobType.id">
-                              {{ mobType.name }}
-                          </option>
-                      </select>
-                  </td>
-              </tr>
-                <tr>
-                    <td style='padding-top: 2vh;'>Max. Count</td>
-                    <td style='padding-top: 2vh;'><input type='number' @focus="$event.target.select()" :disabled="selectedSpawn.id > 0 && selectedSpawnAction !=='EDIT'" @input="GMSpawns.saveEditedSpawn()" v-model.number='selectedSpawn.maxCount' min='1' max='32' /></td>
-                </tr>
-                <tr>
-                    <td>Respawn Time</td>
-                    <td class="spawn-respawn-time">
-                        <label><input type="number" @focus="$event.target.select()" :disabled="selectedSpawn.id > 0 && selectedSpawnAction !== 'EDIT'" @input="GMSpawns.saveEditedSpawn()" v-model.number="selectedSpawn.respawnDays" min="0" max="3650" /> days</label>
-                        <label><input type="number" @focus="$event.target.select()" :disabled="selectedSpawn.id > 0 && selectedSpawnAction !== 'EDIT'" @input="GMSpawns.saveEditedSpawn()" v-model.number="selectedSpawn.respawnHours" min="0" max="23" /> hours</label>
-                        <small>0 days, 0 hours = one-time mobs</small>
-                    </td>
-                </tr>
-                <tr>
-                    <td>Spawn Rng.</td>
-                    <td><input type='number' @focus="$event.target.select()" :disabled="selectedSpawn.id > 0 && selectedSpawnAction !=='EDIT'" @input="GMSpawns.saveEditedSpawn()" v-model.number='selectedSpawn.spawnRange' min='1' max='32'/></td>
-                </tr>
-                <tr>
-                    <td>Aggro Rng.</td>
-                    <td><input type='number' @focus="$event.target.select()" :disabled="selectedSpawn.id > 0 && selectedSpawnAction !=='EDIT'" @input="GMSpawns.saveEditedSpawn()" v-model.number='selectedSpawn.aggroRange' min='0' max='32' /></td>
-                </tr>
-                <tr>
-                    <td>Pursue Rng.</td>
-                    <td><input type='number' @focus="$event.target.select()" :disabled="selectedSpawn.id > 0 && selectedSpawnAction !=='EDIT'" @input="GMSpawns.saveEditedSpawn()" v-model.number='selectedSpawn.pursueRange' min='1' max='128'/></td>
-                </tr>
-          </table>
+            <fieldset class="gm-editor__fields gm-editor__fields--compact" :disabled="fieldsLocked">
+                <legend>Ranges (tiles)</legend>
+                <label class="gm-editor__field">
+                    Spawn
+                    <input v-model.number="selectedSpawn.spawnRange" type="number" min="1" max="32" @focus="$event.target.select()" @input="GMSpawns.saveEditedSpawn()">
+                </label>
+                <label class="gm-editor__field">
+                    Aggro
+                    <input v-model.number="selectedSpawn.aggroRange" type="number" min="0" max="32" @focus="$event.target.select()" @input="GMSpawns.saveEditedSpawn()">
+                </label>
+                <label class="gm-editor__field">
+                    Pursue
+                    <input v-model.number="selectedSpawn.pursueRange" type="number" min="1" max="128" @focus="$event.target.select()" @input="GMSpawns.saveEditedSpawn()">
+                </label>
+            </fieldset>
 
-          <div style="margin-top: 2vh;">
-              <template v-if='selectedSpawn.id > 0'>
-                  <button :disabled="selectedSpawnAction === 'COPY_PENDING'" @click="GMSpawns.startCopy()">Copy</button>
-                  &nbsp;
-                  <button style='background-color: darkred; color: white' @click="onClickKill()">Kill All</button>
-                    &nbsp;
-                  <button style='background-color: darkred; color: white' @click="onClickDelete()">Delete</button>
-              </template>
+            <fieldset class="gm-editor__fields" :disabled="fieldsLocked">
+                <legend>Respawn time</legend>
+                <label class="gm-editor__field">
+                    Days
+                    <input v-model.number="selectedSpawn.respawnDays" type="number" min="0" max="3650" @focus="$event.target.select()" @input="GMSpawns.saveEditedSpawn()">
+                </label>
+                <label class="gm-editor__field">
+                    Hours
+                    <input v-model.number="selectedSpawn.respawnHours" type="number" min="0" max="23" @focus="$event.target.select()" @input="GMSpawns.saveEditedSpawn()">
+                </label>
+                <small class="gm-editor__hint gm-editor__full">Set both to 0 for one-time mobs.</small>
+            </fieldset>
 
-              <template v-if='selectedSpawn.id === 0'>
-                  <button style='background-color: lightblue; color: black' @click="onClickSaveCreate()">Create</button>
-                  &nbsp;&nbsp;
-                  <button  @click="onClickCancelCreate()">Cancel</button>
-              </template>
-          </div>
-      </div>
-    </div>
+            <div class="gm-editor__actions">
+                <template v-if="selectedSpawn.id > 0">
+                    <button v-if="selectedSpawnAction === 'COPY_PENDING'" class="dialog-button" disabled>Copying…</button>
+                    <button v-else-if="selectedSpawnAction === 'MOVE' || selectedSpawnAction === 'COPY'" class="dialog-button" @click="onClickCancelMove()">Cancel</button>
+                    <button v-else class="dialog-button" @click="onClickMove()">Move</button>
+                    <button class="dialog-button" :disabled="selectedSpawnAction === 'COPY_PENDING'" @click="GMSpawns.startCopy()">Copy</button>
+                    <button class="dialog-button gm-editor__danger" @click="onClickKill()">Kill All</button>
+                    <button class="dialog-button gm-editor__danger" @click="onClickDelete()">Delete</button>
+                </template>
+                <template v-else>
+                    <button class="dialog-button gm-editor__primary" @click="onClickSaveCreate()">Create</button>
+                    <button class="dialog-button" @click="onClickCancelCreate()">Cancel</button>
+                </template>
+            </div>
+            <p v-if="selectedSpawnAction === 'MOVE'" class="gm-editor__hint">Click the destination tile.</p>
+            <p v-else-if="selectedSpawnAction === 'COPY'" class="gm-editor__hint">Click a tile to place the copy.</p>
+            <p v-else-if="selectedSpawnAction === 'EDIT'" class="gm-editor__hint">Changes are saved automatically.</p>
+        </template>
+
+        <p v-else class="gm-editor__hint">Click an empty tile to start a new spawn, or an existing spawn to edit it.</p>
+    </section>
 </template>
 
 <script setup>
 
 import { GMSpawns } from '@/gm/GmSpawns'
-import { GmTabs as GMTabs } from '@/gm/GM'
 import { MonsterGroups } from '@/babylon/monsters/codebook/monsterCodebook'
 import { MonsterCatalog } from '@/data/monsterCatalog'
 import { computed, ref, watch } from 'vue'
@@ -94,7 +98,14 @@ const selectedSpawnName = computed(() => {
         ? MonsterCatalog.get(spawn.mobTypeId)?.name ?? `Monster #${spawn.mobTypeId}`
         : MonsterGroups.getById(spawn.mobGrpId)?.name.replace(/_/g, ' ') ?? `Group #${spawn.mobGrpId}`
 })
-
+const fieldsLocked = computed(() => selectedSpawn.value?.id > 0 && selectedSpawnAction.value !== 'EDIT')
+const editorTitle = computed(() => {
+    if (!selectedSpawn.value) return 'Spawns'
+    if (selectedSpawn.value.id === 0) return 'New spawn'
+    if (selectedSpawnAction.value === 'MOVE') return 'Move ' + selectedSpawnName.value
+    if (selectedSpawnAction.value === 'COPY' || selectedSpawnAction.value === 'COPY_PENDING') return 'Copy ' + selectedSpawnName.value
+    return 'Edit ' + selectedSpawnName.value
+})
 
 watch(() => {
     const spawn = selectedSpawn.value
@@ -143,9 +154,3 @@ const monsterGroupChanged = () => {
 }
 
 </script>
-
-<style scoped>
-.spawn-respawn-time label { display: inline-flex; align-items: center; gap: 4px; margin-right: 8px; }
-.spawn-respawn-time input { width: 60px; }
-.spawn-respawn-time small { display: block; margin-top: 4px; }
-</style>

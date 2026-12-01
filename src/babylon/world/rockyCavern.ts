@@ -36,7 +36,8 @@ export function createCavernRockMaterial(scene: Scene, reveal?: {screen: Vector4
     }
     const sampler = (name: string, kind: string) => `vec3 ${name}(vec2 p, vec2 cell) {
         vec2 dx = vec2(0.0), dy = vec2(0.0);
-        #if __VERSION__ >= 300
+        #ifdef WEBGL2
+            // Use the unwrapped gradients so crossing a repeat boundary doesn't inflate the mip level.
             dx = dFdx(p); dy = dFdy(p);
         #endif
         ${active.length === 1 ? `return rockySample(cavern${kind}${active[0]}, p, cell, dx, dy);` : `
@@ -82,7 +83,7 @@ export function createCavernRockMaterial(scene: Scene, reveal?: {screen: Vector4
             const float gutter = 12.0 / 512.0;
             const vec2 scale = (1.0 - 2.0 * gutter) * grid;
             vec2 uv = (cell + gutter) * grid + fract(p) * scale;
-            #if __VERSION__ >= 300
+            #ifdef WEBGL2
                 return textureGrad(atlas, uv, dx * scale, dy * scale).rgb;
             #else
                 return texture2D(atlas, uv).rgb;
@@ -106,6 +107,17 @@ export function createCavernRockMaterial(scene: Scene, reveal?: {screen: Vector4
             biomeWeights *= vec3(0.56 + blendNoise, 1.56 - blendNoise, 0.65 + blendNoise * 0.73);
             biomeWeights /= max(dot(biomeWeights, vec3(1.0)), 0.001);`}
         cavernIce = biomeWeights.z;
+        float darkFaceting = 0.0;
+        ${active.includes(1) ? `
+            #ifdef WEBGL2
+                // Keep the steep Dark Cavern fractures crisp under moving lights.
+                vec3 facet = cross(dFdx(p), dFdy(p));
+                facet *= inversesqrt(max(dot(facet, facet), 1e-16));
+                facet *= dot(facet, geometricNormalW) < 0.0 ? -1.0 : 1.0;
+                darkFaceting = biomeWeights.y * smoothstep(0.18, 0.58, 1.0 - abs(facet.y));
+                normalW = normalize(mix(normalW, facet, darkFaceting * 0.84));
+            #endif
+        ` : ''}
         float floorCracks = dot(biomeWeights, vec3(${cavernBiomes.map(biome => biome.floorCracks.toFixed(2)).join(', ')}));
         vec3 weights = pow(abs(geometricNormalW), vec3(4.0));
         weights /= max(dot(weights, vec3(1.0)), 0.001);
@@ -184,7 +196,7 @@ export function createCavernRockMaterial(scene: Scene, reveal?: {screen: Vector4
             relief -= normalW * dot(relief, normalW);
             relief /= max(1.0, length(relief) / 1.12);
             normalW = normalize(normalW + relief * (slab ? 0.89 : 1.0) * mix(1.0, 0.65, cavernWet)
-                * mix(1.0, 0.69, cavernIce));
+                * mix(1.0, 0.69, cavernIce) * mix(1.0, 0.65, darkFaceting));
         }
     `)
     material.Fragment_Custom_MetallicRoughness(`

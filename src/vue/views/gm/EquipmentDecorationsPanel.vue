@@ -1,6 +1,11 @@
 <template>
-    <div class="equipment-decorations-panel">
-        <label>
+    <section class="gm-editor">
+        <header class="gm-editor__header">
+            <strong>{{ editorTitle }}</strong>
+            <small v-if="draftTile">X {{ draftTile.x }} · Z {{ draftTile.z }}</small>
+        </header>
+
+        <label class="gm-editor__field">
             Action
             <select v-model="action">
                 <option value="ADD">Place</option>
@@ -10,33 +15,36 @@
         </label>
 
         <template v-if="action !== 'REMOVE_ON_TILE'">
-            <label>
-                Category
-                <select v-model="category">
-                    <option value="WEAPON">Weapon</option>
-                    <option value="ARMOR">Armor</option>
-                </select>
-            </label>
-            <label>
-                Item
-                <select v-model.number="codebookId" :disabled="availableItems.length === 0">
-                    <option v-for="item in availableItems" :key="`${item.type}-${item.id}`" :value="item.id">
-                        {{ item.id }} - {{ getItemName(item) }}
-                    </option>
-                </select>
-            </label>
+            <fieldset class="gm-editor__fields">
+                <legend>Equipment</legend>
+                <label class="gm-editor__field">
+                    Category
+                    <select v-model="category">
+                        <option value="WEAPON">Weapon</option>
+                        <option value="ARMOR">Armor</option>
+                    </select>
+                </label>
+                <label class="gm-editor__field">
+                    Item
+                    <select v-model.number="codebookId" :disabled="availableItems.length === 0">
+                        <option v-for="item in availableItems" :key="item.type + '-' + item.id" :value="item.id">
+                            {{ item.id }} - {{ getItemName(item) }}
+                        </option>
+                    </select>
+                </label>
+            </fieldset>
 
-            <fieldset>
+            <fieldset class="gm-editor__fields gm-editor__fields--compact">
                 <legend>Position offset</legend>
-                <label v-for="axis in axes" :key="`offset-${axis}`">
+                <label v-for="axis in axes" :key="axis" class="gm-editor__field">
                     {{ axis.toUpperCase() }}
                     <input v-model.number="offset[axis]" type="number" step="0.05" min="-16" max="16" @focus="selectInputContent">
                 </label>
             </fieldset>
 
-            <fieldset>
+            <fieldset class="gm-editor__fields gm-editor__fields--compact">
                 <legend>Rotation (degrees)</legend>
-                <label v-for="axis in axes" :key="`rotation-${axis}`">
+                <label v-for="axis in axes" :key="axis" class="gm-editor__field">
                     {{ axis.toUpperCase() }}
                     <input v-model.number="rotation[axis]" type="number" step="5" @focus="selectInputContent">
                 </label>
@@ -44,14 +52,16 @@
         </template>
 
         <template v-if="action !== 'REMOVE_ON_TILE' && draftTile">
-            <p>Editing tile {{ draftTile.x }}, {{ draftTile.z }}. Changes are shown immediately.</p>
-            <div class="equipment-decoration-actions">
-                <button @click="saveDraft">SAVE</button>
-                <button @click="cancelDraft">CANCEL</button>
+            <div class="gm-editor__actions">
+                <button class="dialog-button gm-editor__primary" @click="saveDraft">{{ action === 'ADD' ? 'Place' : 'Save' }}</button>
+                <button class="dialog-button" @click="cancelDraft">Cancel</button>
             </div>
+            <p class="gm-editor__hint">Changes are previewed on the map.</p>
         </template>
-        <p v-else>Click a world tile to {{ action === 'ADD' ? 'start placement' : action === 'EDIT' ? 'edit its first equipment decoration' : 'remove its equipment decorations' }}.</p>
-    </div>
+        <p v-else class="gm-editor__hint">
+            {{ action === 'ADD' ? 'Click a tile to preview the placement.' : action === 'EDIT' ? 'Click a tile to edit its first equipment decoration.' : 'Click a tile to delete all its equipment decorations.' }}
+        </p>
+    </section>
 </template>
 
 <script setup>
@@ -67,6 +77,8 @@ const codebookId = GMManager.equipmentDecorationCodebookId
 const offset = GMManager.equipmentDecorationOffset
 const rotation = GMManager.equipmentDecorationRotation
 const draftTile = GMManager.equipmentDecorationDraftTile
+const actionTitles = {ADD: 'Place equipment', EDIT: 'Edit equipment', REMOVE_ON_TILE: 'Delete equipment from a tile'}
+const editorTitle = computed(() => actionTitles[action.value])
 const availableItems = computed(() => GMManager.itemCodebook.value.filter((item) =>
     item.type === category.value && item.modelId !== undefined && EquipManager.itemTypes.has(item.modelId),
 ))
@@ -97,47 +109,3 @@ watch(action, () => {
 const saveDraft = () => GMManager.saveEquipmentDecorationDraft()
 const cancelDraft = () => GMManager.cancelEquipmentDecorationDraft()
 </script>
-
-<style scoped>
-.equipment-decorations-panel {
-    display: flex;
-    flex-direction: column;
-    gap: 10px;
-    max-width: 430px;
-}
-
-.equipment-decorations-panel > label,
-fieldset label {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 8px;
-}
-
-fieldset {
-    display: grid;
-    grid-template-columns: repeat(3, 72px);
-    gap: 8px;
-    width: max-content;
-    max-width: 100%;
-}
-
-fieldset label {
-    flex-direction: column;
-    align-items: stretch;
-}
-
-fieldset input {
-    width: 72px;
-}
-
-input,
-select {
-    min-width: 0;
-}
-
-.equipment-decoration-actions {
-    display: flex;
-    gap: 8px;
-}
-</style>

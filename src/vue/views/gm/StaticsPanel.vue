@@ -1,167 +1,137 @@
 <template>
-    <div v-if="editingStatic" style="margin-bottom: 1vh; display: flex; align-items: center; gap: 8px">
-        <span>Tile {{ editingStatic.position.x }}, {{ editingStatic.position.z }}</span>
-        <button @click="GMManager.deleteSelectedStatic()">Delete</button>
-    </div>
-    <div>
-        <label class="tree-item" :class="{ selected: selectedObject === 0 }" @click="selectNone()">
-            None
-        </label>
-    </div>
+    <section class="gm-editor">
+        <header class="gm-editor__header">
+            <strong>{{ editingStatic ? 'Edit ' + objectName : 'Place a static object' }}</strong>
+            <small v-if="editingStatic">X {{ editingStatic.position.x }} · Z {{ editingStatic.position.z }}</small>
+        </header>
 
-    <div style="margin-top: 1vh">
-        <div style="margin-top: 1vh">
-            <label class="tree-item" :class="{ selected: 'FIREPLACE' === selectedObjectType }" @click="selectObjectType('FIREPLACE')">Fireplace</label>
-            &nbsp;&nbsp;
-            <select v-if="selectedObjectType === 'FIREPLACE'" :disabled="editingStatic" @change="selectObject($event.target.value)">
-                <option v-for="obj in objects.filter(s => s.type === 'FIREPLACE')" :key="obj.id" :value="obj.id" :selected="obj.id === selectedObject">
-                    {{ obj.name }}
-                </option>
-            </select>
-        </div>
+        <fieldset v-if="!editingStatic" class="gm-editor__fields">
+            <legend>Object</legend>
+            <label class="gm-editor__field">
+                Category
+                <select :value="selectedObjectType" @change="$event.target.value ? selectObjectType($event.target.value) : selectNone()">
+                    <option value="">None · select on map</option>
+                    <option value="FIREPLACE">Fireplace</option>
+                    <option value="ENTRANCE">Entrance</option>
+                    <option value="TORCH">Torch</option>
+                    <option value="CAMP">Camp Props</option>
+                    <option value="CEMETERY">Cemetery</option>
+                    <option value="SIGNPOST">Wooden Signpost</option>
+                </select>
+            </label>
+            <label v-if="selectedObjectType && selectedObjectType !== 'SIGNPOST'" class="gm-editor__field">
+                Type
+                <select :value="selectedObject" @change="selectObject($event.target.value)">
+                    <option v-for="obj in objects.filter(obj => obj.type === selectedObjectType)" :key="obj.id" :value="obj.id">
+                        {{ obj.name }}
+                    </option>
+                </select>
+            </label>
+        </fieldset>
 
-        <div style="margin-top: 1vh">
-            <label class="tree-item" :class="{ selected: 'ENTRANCE' === selectedObjectType }" @click="selectObjectType('ENTRANCE')">Entrance</label>
-            &nbsp;&nbsp;
-            <select v-if="selectedObjectType === 'ENTRANCE'" :disabled="editingStatic" @change="selectObject($event.target.value)">
-                <option v-for="obj in objects.filter(s => s.type === 'ENTRANCE')" :key="obj.id" :value="obj.id" :selected="obj.id === selectedObject">
-                    {{ obj.name }}
-                </option>
-            </select>
-        </div>
-
-        <div style="margin-top: 1vh">
-            <label class="tree-item" :class="{ selected: 'TORCH' === selectedObjectType }" @click="selectObjectType('TORCH')">Torch</label>
-            &nbsp;&nbsp;
-            <select v-if="selectedObjectType === 'TORCH'" :disabled="editingStatic" @change="selectObject($event.target.value)">
-                <option v-for="obj in objects.filter(s => s.type === 'TORCH')" :key="obj.id" :value="obj.id" :selected="obj.id === selectedObject">
-                    {{ obj.name }}
-                </option>
-            </select>
-        </div>
-
-        <div style="margin-top: 1vh">
-            <label class="tree-item" :class="{ selected: 'CAMP' === selectedObjectType }" @click="selectObjectType('CAMP')">Camp Props</label>
-            &nbsp;&nbsp;
-            <select v-if="selectedObjectType === 'CAMP'" :disabled="editingStatic" @change="selectObject($event.target.value)">
-                <option v-for="obj in objects.filter(s => s.type === 'CAMP')" :key="obj.id" :value="obj.id" :selected="obj.id === selectedObject">
-                    {{ obj.name }}
-                </option>
-            </select>
-        </div>
-
-        <div style="margin-top: 1vh">
-            <label class="tree-item" :class="{ selected: 'CEMETERY' === selectedObjectType }" @click="selectObjectType('CEMETERY')">Cemetery</label>
-            &nbsp;&nbsp;
-            <select v-if="selectedObjectType === 'CEMETERY'" :disabled="editingStatic" @change="selectObject($event.target.value)">
-                <option v-for="obj in objects.filter(s => s.type === 'CEMETERY')" :key="obj.id" :value="obj.id" :selected="obj.id === selectedObject">
-                    {{ obj.name }}
-                </option>
-            </select>
-        </div>
-
-        <div v-if="(selectedObjectType === 'CAMP' && selectedObject !== 308 && selectedObject !== 310) || (selectedObjectType === 'CEMETERY' && selectedObject !== 335 && selectedObject !== 336 && selectedObject !== 337)" style="margin-top: 1vh">
-            <label>Direction</label>
-            &nbsp;&nbsp;
-            <select v-model="campObjectFacing">
-                <option value="-X">-X</option>
-                <option value="+X">+X</option>
-                <option value="-Z">-Z</option>
-                <option value="+Z">+Z</option>
-            </select>
-            <template v-if="selectedObject === 303">
-                &nbsp;&nbsp;
-                <label>Log length</label>
-                &nbsp;&nbsp;
+        <fieldset v-if="hasCampFacing || selectedObjectType === 'TORCH' || selectedObjectType === 'ENTRANCE'" class="gm-editor__fields">
+            <legend>Placement</legend>
+            <label class="gm-editor__field">
+                {{ selectedObjectType === 'ENTRANCE' ? 'Wall direction' : 'Direction' }}
+                <select v-if="selectedObjectType === 'TORCH'" v-model="torchFacing">
+                    <option v-for="direction in directions" :key="direction">{{ direction }}</option>
+                </select>
+                <select v-else-if="selectedObjectType === 'ENTRANCE'" v-model="entranceFacing">
+                    <option v-for="direction in directions" :key="direction">{{ direction }}</option>
+                </select>
+                <select v-else v-model="campObjectFacing">
+                    <option v-for="direction in directions" :key="direction">{{ direction }}</option>
+                </select>
+            </label>
+            <label v-if="selectedObject === 303" class="gm-editor__field">
+                Log length
                 <select v-model.number="logPileLength">
-                    <option :value="1">1</option>
-                    <option :value="2">2</option>
-                    <option :value="3">3</option>
-                </select>
-            </template>
-        </div>
-        <div v-if="selectedObject === STONE_FRAME_GRAVE_STATIC_ID" style="margin-top: 1vh">
-            <label><input v-model="graveSlabDisplaced" type="checkbox"> Displaced</label>
-        </div>
-
-        <div v-if="selectedObjectType === 'TORCH'" style="margin-top: 1vh; display: grid; gap: 6px">
-            <label style="display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 8px">
-                Direction
-                <select v-model="torchFacing">
-                    <option value="-X">-X</option>
-                    <option value="+X">+X</option>
-                    <option value="-Z">-Z</option>
-                    <option value="+Z">+Z</option>
+                    <option v-for="length in 3" :key="length" :value="length">{{ length }}</option>
                 </select>
             </label>
-            <label v-if="selectedObject === 261" style="display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 8px">
+            <label v-if="selectedObject === 261" class="gm-editor__field">
                 Height above floor
-                <input v-model.number="torchMountHeight" type="number" min="-10" max="10" step="0.1" style="width: 64px">
+                <input v-model.number="torchMountHeight" type="number" min="-10" max="10" step="0.1">
             </label>
-        </div>
-
-        <div style="margin-top: 1vh">
-            <label class="tree-item" :class="{ selected: selectedObjectType === 'SIGNPOST' }" @click="selectObjectType('SIGNPOST')">Wooden Signpost</label>
-        </div>
-        <div v-if="selectedObjectType === 'SIGNPOST'" style="margin-top: 1vh; display: grid; gap: 6px">
-            <label>Signs
-                <select v-model.number="signCount">
-                    <option v-for="count in 4" :key="count" :value="count">{{ count }}</option>
-                </select>
+            <label v-if="selectedObject === STONE_FRAME_GRAVE_STATIC_ID" class="gm-editor__check">
+                <input v-model="graveSlabDisplaced" type="checkbox"> Displaced slab
             </label>
-            <div class="signpost-area-controls">
-                <span>{{ areaPicker.loading ? 'Loading subareas...' : areaPicker.currentAreaName }}</span>
-                <button class="dialog-button" :disabled="areaPicker.loading" @click="refreshSignpostAreas(true)">Refresh areas</button>
-                <span v-if="areaPicker.error" role="alert">{{ areaPicker.error }}</span>
-            </div>
-            <div v-for="index in signCount" :key="index" style="display: grid; gap: 4px">
-                <strong>Sign {{ index }}</strong>
-                <label>Subarea
-                    <select :value="''" :disabled="areaPicker.loading || !areaPicker.targets.length" @change="selectSignpostArea(index - 1, $event)">
-                        <option value="">{{ areaPicker.loading ? 'Loading...' : areaPicker.targets.length ? 'Select a subarea...' : 'No subareas here' }}</option>
-                        <option v-for="area in areaPicker.targets" :key="area.id" :value="area.id">{{ '\u00a0\u00a0'.repeat(area.depth) }}{{ area.name }}</option>
-                    </select>
-                </label>
-                <select v-model="signDirections[index - 1]" :aria-label="`Sign ${index} direction`">
-                    <option v-for="(direction, value) in SIGNPOST_DIRECTIONS" :key="value" :value="value">{{ t(`signpost.${direction.name}`) }} ({{ value }})</option>
-                </select>
-                <textarea v-model="signTexts[index - 1]" :aria-label="`Sign ${index} text`" rows="2" maxlength="256" style="display: block; width: 100%; box-sizing: border-box"></textarea>
-            </div>
-        </div>
+        </fieldset>
 
-        <div v-if="hasLightSettings" style="margin-top: 1vh; display: grid; gap: 6px">
-            <label style="display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 8px">
-                Light intensity
+        <fieldset v-if="hasLightSettings" class="gm-editor__fields">
+            <legend>Lighting</legend>
+            <label class="gm-editor__field">
+                Intensity
                 <select v-model.number="lightIntensity">
-                    <option v-for="level in lightLevels" :key="level" :value="level">{{ level }}</option>
+                    <option v-for="level in 10" :key="level" :value="level">{{ level }}</option>
                 </select>
             </label>
-            <label style="display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 8px">
-                Light range
+            <label class="gm-editor__field">
+                Range
                 <select v-model.number="lightRange">
-                    <option v-for="level in lightLevels" :key="level" :value="level">{{ level }}</option>
+                    <option v-for="level in 10" :key="level" :value="level">{{ level }}</option>
                 </select>
             </label>
-        </div>
+        </fieldset>
 
-        <div v-if="selectedObjectType === 'ENTRANCE'" style="margin-top: 1vh; display: grid; gap: 6px">
-            <label>Wall direction
-                <select v-model="entranceFacing">
-                    <option value="-X">-X</option>
-                    <option value="+X">+X</option>
-                    <option value="-Z">-Z</option>
-                    <option value="+Z">+Z</option>
-                </select>
-            </label>
-            <label>Destination world
+        <fieldset v-if="selectedObjectType === 'ENTRANCE'" class="gm-editor__fields">
+            <legend>Destination</legend>
+            <label class="gm-editor__field gm-editor__full">
+                World
                 <select v-model.number="entranceDestinationWorld">
                     <option v-for="world in teleportWorlds" :key="world.id" :value="world.id">{{ world.name }} ({{ world.id }})</option>
                 </select>
             </label>
-            <label>Destination X <input v-model.number="entranceDestinationX" type="number" step="1"></label>
-            <label>Destination Z <input v-model.number="entranceDestinationZ" type="number" step="1"></label>
-        </div>
-    </div>
+            <label class="gm-editor__field">X <input v-model.number="entranceDestinationX" type="number" step="1"></label>
+            <label class="gm-editor__field">Z <input v-model.number="entranceDestinationZ" type="number" step="1"></label>
+        </fieldset>
+
+        <template v-if="selectedObjectType === 'SIGNPOST'">
+            <fieldset class="gm-editor__fields">
+                <legend>Signpost</legend>
+                <label class="gm-editor__field">
+                    Signs
+                    <select v-model.number="signCount">
+                        <option v-for="count in 4" :key="count" :value="count">{{ count }}</option>
+                    </select>
+                </label>
+                <button class="dialog-button" :disabled="areaPicker.loading" @click="refreshSignpostAreas(true)">Refresh areas</button>
+                <small class="gm-editor__hint gm-editor__full">{{ areaPicker.loading ? 'Loading subareas...' : areaPicker.currentAreaName }}</small>
+                <small v-if="areaPicker.error" class="gm-editor__full" role="alert">{{ areaPicker.error }}</small>
+            </fieldset>
+            <fieldset v-for="index in signCount" :key="index" class="gm-editor__fields">
+                <legend>Sign {{ index }}</legend>
+                <label class="gm-editor__field">
+                    Subarea
+                    <select :value="''" :disabled="areaPicker.loading || !areaPicker.targets.length" @change="selectSignpostArea(index - 1, $event)">
+                        <option value="">{{ areaPicker.loading ? 'Loading...' : areaPicker.targets.length ? 'Select a subarea...' : 'No subareas here' }}</option>
+                        <option v-for="area in areaPicker.targets" :key="area.id" :value="area.id">{{ '  '.repeat(area.depth) }}{{ area.name }}</option>
+                    </select>
+                </label>
+                <label class="gm-editor__field">
+                    Direction
+                    <select v-model="signDirections[index - 1]">
+                        <option v-for="(direction, value) in SIGNPOST_DIRECTIONS" :key="value" :value="value">{{ t(`signpost.${direction.name}`) }} ({{ value }})</option>
+                    </select>
+                </label>
+                <label class="gm-editor__field gm-editor__full">
+                    Text
+                    <textarea v-model="signTexts[index - 1]" rows="2" maxlength="256"></textarea>
+                </label>
+            </fieldset>
+        </template>
+
+        <template v-if="editingStatic">
+            <div class="gm-editor__actions">
+                <button class="dialog-button gm-editor__danger" @click="GMManager.deleteSelectedStatic()">Delete</button>
+                <button class="dialog-button" @click="selectNone()">Close</button>
+            </div>
+            <p v-if="hasCampFacing || hasLightSettings || selectedObjectType === 'SIGNPOST'" class="gm-editor__hint">Changes are saved automatically.</p>
+        </template>
+        <p v-else class="gm-editor__hint">
+            {{ selectedObject ? 'Click a tile to place the object. Choose None to select an existing object.' : 'Click an existing object to edit it.' }}
+        </p>
+    </section>
 </template>
 
 <script setup>
@@ -189,7 +159,11 @@ const entranceDestinationX = GMManager.entranceDestinationX
 const entranceDestinationZ = GMManager.entranceDestinationZ
 const teleportWorlds = computed(() => GMManager.teleportWorlds.value)
 const editingStatic = GMManager.editingStatic
-const lightLevels = Array.from({length: 10}, (_, index) => index + 1)
+const directions = ['-X', '+X', '-Z', '+Z']
+const hasCampFacing = computed(() =>
+    (selectedObjectType.value === 'CAMP' && ![308, 310].includes(selectedObject.value))
+    || (selectedObjectType.value === 'CEMETERY' && ![335, 336, 337].includes(selectedObject.value)),
+)
 const hasLightSettings = computed(() => selectedObject.value === 241 || selectedObject.value === 242
     || selectedObject.value === 261 || selectedObject.value === 262 || selectedObject.value === 263
     || selectedObject.value === 281 || selectedObject.value === 337)
@@ -253,6 +227,8 @@ const objects = [
     { type: "CEMETERY", name: "Ember Bowl", id: 337 },
 ]
 
+const objectName = computed(() => objects.find(obj => obj.id === selectedObject.value)?.name ?? 'static object')
+
 const previouslySelectedObject = objects.find(obj => obj.id === selectedObject.value)
 if (previouslySelectedObject) {
     selectedObjectType.value = previouslySelectedObject.type
@@ -260,7 +236,3 @@ if (previouslySelectedObject) {
 
 const {selectObjectType, selectObject, selectNone} = useStaticObjectSelection(objects, selectedObject, selectedObjectType)
 </script>
-
-<style scoped>
-.signpost-area-controls { display: grid; gap: 4px; font-size: 12px; }
-</style>
