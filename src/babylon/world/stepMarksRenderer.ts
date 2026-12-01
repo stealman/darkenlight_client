@@ -38,6 +38,9 @@ function createCavernDustTexture(scene: Scene) {
 function createCavernDust(scene: Scene) {
     // At most six particles per step mark, with up to four marks per second.
     const dust = new ParticleSystem('cavernFootDust', 304, scene)
+    // Particles in group 0 draw before the blended rock. Use the finished terrain depth.
+    dust.renderingGroupId = 1
+    scene.setRenderingAutoClearDepthStencil(dust.renderingGroupId, false)
     dust.particleTexture = createCavernDustTexture(scene)
     dust.emitter = new Vector3()
     dust.emitRate = 0
