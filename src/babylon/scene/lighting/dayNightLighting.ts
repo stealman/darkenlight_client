@@ -12,6 +12,7 @@ import {
     BUILDING_PERSONAL_LIGHT_INTENSITY_FACTOR,
     DAY_SUN_COLOR,
     DEFAULT_DAY_NIGHT_CYCLE_DURATION_MS,
+    INDOOR_ENVIRONMENT_INTENSITY_FACTOR,
     INDOOR_PERSONAL_SHADOW_DARKNESS,
     INITIAL_DAY_NIGHT_PHASE,
     NIGHT_ENVIRONMENT_INTENSITY_FACTOR,
@@ -175,7 +176,7 @@ export function updateDayNightLighting(host: DayNightLightingHost) {
     if (host.indoor) {
         host.sunLight.intensity = 0
         host.personalLight.intensity = personalIntensity * buildingLightFactor
-        scene.environmentIntensity = environmentIntensity * NIGHT_ENVIRONMENT_INTENSITY_FACTOR
+        scene.environmentIntensity = environmentIntensity * INDOOR_ENVIRONMENT_INTENSITY_FACTOR
         updateDynamicShadowMode(host, phase)
         return
     }

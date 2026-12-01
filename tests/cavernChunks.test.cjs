@@ -15,6 +15,9 @@ function load(file, dependencies = {}, worker = {}) {
 }
 
 const terrainDefinitions = load('../../server/darkenlight_server/src/world/cavernTerrain')
+const waterLayout = load('cavernWaterLayout', {
+    '../../../../../server/darkenlight_server/src/world/cavernTerrain': terrainDefinitions,
+})
 
 test('cavern entrances open only the middle lanes of the rotated footprint', () => {
     const chunks = load('cavernChunks')
@@ -73,6 +76,7 @@ test('cavern entrances open only the middle lanes of the rotated footprint', () 
 function loadCavernSurface(chunks, decoration) {
     return load('rockyCavernSurface', {'./cavernChunks': chunks, './cavernDecoration': decoration,
         './cavernBiomes': load('cavernBiomes', {'./cavernDecoration': decoration}),
+        './cavernWaterLayout': waterLayout,
         '../../../../../server/darkenlight_server/src/world/cavernTerrain': terrainDefinitions})
 }
 
@@ -106,6 +110,7 @@ test('Dark Cavern adds sharper pit and terrace breaks while keeping gradual ramp
     const layout = {tiles, seed: 97035, biomes: tiles.map(column => column.map(() => 1))}
     const build = profiles => load('rockyCavernSurface', {
         './cavernChunks': chunks, './cavernDecoration': decoration, './cavernBiomes': profiles,
+        './cavernWaterLayout': waterLayout,
         '../../../../../server/darkenlight_server/src/world/cavernTerrain': terrainDefinitions,
     }).buildRockyCavern(layout, 'HIGH')
     const original = build({...biomes, cavernBiomes: biomes.cavernBiomes.map(biome => ({...biome, dropRuggedness: 0}))})
@@ -161,6 +166,45 @@ test('GM cavern walls and depths follow the nearby floor across chunks', () => {
 
     const pitChunk = buildCavernEditBlockChunk(map, {minX: 3, minZ: 1, maxX: 4, maxZ: 2}, heightAt)
     assertWithin([pitChunk.transforms[13] + pitChunk.transforms[5] / 2], [4], 0.00001)
+})
+
+test('cavern pools share the lowest shore level across chunks and have nonwalkable submerged beds', () => {
+    const {CAVERN_WATER} = terrainDefinitions
+    const tiles = Array.from({length: 40}, (_, x) => Array.from({length: 16}, (_, z) => {
+        if (x >= 29 && x <= 34 && z >= 5 && z <= 9) return 'WATER'
+        if (x === 19 && z === 7) return 'WATER'
+        if (x === 35 && z === 6) return 'DEPTHS'
+        return x === 28 && z === 4 ? 1 : x < 25 ? 8 : 10
+    }))
+    const {levelAt, rectangles, surfaceLevelAt} = waterLayout.getCavernWaterLayout(tiles.length, tiles[0].length, (x, z) => tiles[x]?.[z])
+    assert.equal(levelAt(29, 5), 0.5, 'the low corner tile counts as shore')
+    assert.equal(levelAt(34, 9), 0.5, 'the water level extends across a chunk boundary')
+    assert.equal(levelAt(19, 7), 7.5, 'a separate pool has a separate level')
+    assert.equal(levelAt(35, 6), undefined)
+    assert.ok(rectangles.every(r => r.maxX <= 34.5 || r.minX >= 35.5 || r.maxZ <= 5.5 || r.minZ >= 6.5),
+        'the surface fringe never covers adjacent depths')
+    const chunks = load('cavernChunks')
+    const decoration = load('cavernDecoration', {'./cavernChunks': chunks})
+    const cave = loadCavernSurface(chunks, decoration).buildRockyCavern({tiles, seed: 56}, 'HIGH')
+    assert.ok(cave.heightAt(32, 7) < 0.5, 'the bed falls below the water even below a higher shore')
+    assert.equal(cave.walkHeightAt(32, 7), undefined)
+    const water = waterLayout.buildCavernWaterGeometry(cave, surfaceLevelAt)
+    assert.ok(water.depths.some(depth => depth < 0) && water.depths.some(depth => depth > 0),
+        'the water mesh carries signed depths across the shoreline')
+    assert.ok(water.positions.some((value, i) => i % 3 === 1 && value === 0.5))
+    assert.ok(cave.surface.some((damp, i) => {
+        const vertex = (i - 1) / 4
+        const height = cave.positions[vertex * 3 + 1]
+        return i % 4 === 1 && damp > 1 && height > 0.5 && height < 1
+            && cave.positions[vertex * 3] > 28
+    }), 'the rock just above the waterline receives extra dampness')
+
+    const {createCavernEditHeightField} = load('cavernEditBlocks', {'@game/world/cavernTerrain': terrainDefinitions})
+    const edit = createCavernEditHeightField(tiles.map(column => column.map(tile => ({
+        type: tile === 'WATER' ? CAVERN_WATER : tile === 'DEPTHS' ? 52 : 3,
+        height: typeof tile === 'number' ? tile : 16,
+    }))), levelAt)
+    assert.equal(edit(32, 7), 0.5, 'the GM block preview shows the same derived level')
 })
 
 test('baked cavern chunks share terrain heights, collision and lighting normals across their border', () => {

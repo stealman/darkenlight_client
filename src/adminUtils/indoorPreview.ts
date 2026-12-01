@@ -1,12 +1,15 @@
 import {
-    ArcRotateCamera, Color3, Light, Matrix, Mesh, PointLight, PointerEventTypes, Scene, TransformNode, Vector3,
+    ArcRotateCamera, Color3, Light, Matrix, Mesh, PointLight, PointerEventTypes, Scene, TransformNode, Vector3, VertexBuffer,
     type Observer, type PointerInfo,
 } from '@babylonjs/core'
 import type { CharacterModel } from '@/babylon/character/characterModel'
 import { MaterialEnum1 } from '@/babylon/materials'
 import { Lights } from '@/babylon/scene/lights'
+import { setSceneEnvironmentMap } from '@/babylon/scene/environmentMaps'
 import { RockyCavern } from '@/babylon/world/rockyCavern'
 import { cavernBiomes, type CavernBiome } from '@/babylon/world/cavernBiomes'
+import { buildCavernWaterGeometry, getCavernWaterLayout } from '@/babylon/world/cavernWaterLayout'
+import { CavernWaterSurface } from '@/babylon/world/cavernWaterSurface'
 import type { CavernDetail, CavernLayout, CavernTile } from '@/babylon/world/rockyCavernSurface'
 import { StaticFireBatches } from '@/babylon/world/statics/staticFireBatches'
 import { StaticFireParticleManager } from '@/babylon/world/statics/staticFireParticleManager'
@@ -50,11 +53,12 @@ function demoTiles() {
 function readLayout(text: string, seed: number, palette: string): CavernLayout {
     const rows = text.trim().split(/\r?\n/).map(row => row.trim())
     if (!rows[0] || rows.length > 64 || rows[0].length > 64
-        || rows.some(row => row.length !== rows[0].length || /[^.#~0-9]/.test(row))) {
-        throw new Error('Použij obdélníkovou mapu do 64 × 64 polí se znaky . # ~ 0–9.')
+        || rows.some(row => row.length !== rows[0].length || /[^.#~W0-9]/.test(row))) {
+        throw new Error('Použij obdélníkovou mapu do 64 × 64 polí se znaky . # ~ W 0–9.')
     }
     const tiles = Array.from({length: rows[0].length}, (_, x) => rows.map((row): CavernTile => {
         const tile = row[x]
+        if (tile === 'W') return 'WATER'
         return tile === '#' ? 'VOID' : tile === '~' ? 'DEPTHS' : tile === '.' ? 0 : Number(tile)
     }))
     if (!tiles.some(column => column.some(tile => typeof tile === 'number'))) throw new Error('Mapa potřebuje podlahu.')
@@ -111,7 +115,7 @@ export function createIndoorPreview(
         </label>
         <details class="admin-utils__section">
             <summary>Mapa jeskyně</summary>
-            <p><code>.</code> nebo <code>0–9</code> podlaha a výška · <code>#</code> WALLS · <code>~</code> DEPTHS</p>
+            <p><code>.</code> nebo <code>0–9</code> podlaha a výška · <code>#</code> WALLS · <code>~</code> DEPTHS · <code>W</code> WATER</p>
             <label class="admin-utils__field">Podklad
                 <textarea id="indoorTiles" rows="12" wrap="off" spellcheck="false"></textarea>
             </label>
@@ -133,6 +137,7 @@ export function createIndoorPreview(
     const stage = new TransformNode('indoorPreview', scene)
     stage.setEnabled(false)
     let cavern: RockyCavern | undefined
+    let water: CavernWaterSurface | undefined
     const camera = new ArcRotateCamera('indoorPreviewCamera', -Math.PI * 0.75, 0.85, 32, cavePosition(0, 0), scene)
     camera.fov = 0.71
     camera.lowerRadiusLimit = 5
@@ -151,6 +156,10 @@ export function createIndoorPreview(
     let walkHeightAt: ReturnType<RockyCavern['render']>['walkHeightAt'] | undefined
     let route: ReturnType<typeof findIndoorWalkPath> = []
     let nextWaypoint = 0
+    const updateEnvironment = () => {
+        const biome = layout.biomes?.[Math.round(characterPosition.x)]?.[Math.round(characterPosition.z)] ?? 0
+        setSceneEnvironmentMap(scene, cavernBiomes[biome].key)
+    }
     const stopWalk = () => {
         if (route.length && litCharacter) animateCharacter(litCharacter, 'idle')
         route = []
@@ -178,6 +187,7 @@ export function createIndoorPreview(
         }
         character.node.position.copyFrom(characterPosition)
         character.node.computeWorldMatrix(true)
+        updateEnvironment()
         Lights.updateDayNightLighting()
         Lights.personalShadow.getShadowMap?.()?.resetRefreshCounter()
     }
@@ -207,6 +217,7 @@ export function createIndoorPreview(
         }
         litCharacter.node.position.copyFrom(characterPosition)
         litCharacter.node.computeWorldMatrix(true)
+        updateEnvironment()
         if (scene.shadowsEnabled) Lights.personalShadow.getShadowMap?.()?.resetRefreshCounter()
         if (nextWaypoint === route.length) stopWalk()
     }
@@ -311,6 +322,14 @@ export function createIndoorPreview(
             characterPosition.set(position.x, y ?? heightAt(position.x, position.z) ?? position.y, position.z)
         }
         scene.shadowsEnabled = previousShadows && level !== 'LOW'
+        const {rectangles, surfaceLevelAt} = getCavernWaterLayout(layout.tiles.length, layout.tiles[0].length, (x, z) => layout.tiles[x]?.[z])
+        const pool = rectangles.length ? buildCavernWaterGeometry({
+            positions: cavern.rock.getVerticesData(VertexBuffer.PositionKind)!,
+            indices: cavern.rock.getIndices()!,
+            surface: cavern.rock.getVerticesData('cavernSurface')!,
+        }, surfaceLevelAt) : undefined
+        if (pool?.indices.length) water ??= new CavernWaterSurface(stage)
+        water?.render(pool?.indices.length ? [pool] : [], scene.shadowsEnabled)
         refreshCharacter()
         StaticFireBatches.clear()
         removeSmoke()

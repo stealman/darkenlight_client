@@ -5,7 +5,10 @@ const ts = require('typescript')
 const {ref, watch} = require('vue')
 const transpile = file => ts.transpileModule(fs.readFileSync(file, 'utf8'), {compilerOptions: {module: ts.ModuleKind.CommonJS}}).outputText
 const geometry = {exports: {}}
-new Function('exports', 'require', transpile('src/data/worldAreas.ts'))(geometry.exports, require)
+const environmentMaps = {exports: {}}
+new Function('exports', 'require', transpile('../../server/darkenlight_server/src/world/environmentMaps.ts'))(environmentMaps.exports, require)
+new Function('exports', 'require', transpile('src/data/worldAreas.ts'))(geometry.exports, id =>
+    id === '@game/world/environmentMaps' ? environmentMaps.exports : require(id))
 const clone = value => JSON.parse(JSON.stringify(value))
 class Vector3 {
     constructor(x,y,z) {Object.assign(this,{x,y,z})}

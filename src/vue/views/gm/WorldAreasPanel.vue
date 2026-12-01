@@ -27,6 +27,12 @@
                         <option v-for="area in parentChoices" :key="area.id" :value="area.id">{{ area.name }}</option>
                     </select>
                 </label>
+                <label>Environment map
+                    <select v-model="editor.draft.environmentMap">
+                        <option :value="undefined">Inherit / world default</option>
+                        <option v-for="map in environmentMaps" :key="map.id" :value="map.id">{{ map.name }}</option>
+                    </select>
+                </label>
                 <div class="areas-actions">
                     <button class="dialog-button" :disabled="editor.draft.points.length < 6" @click="finishDrawing">Finish polygon</button>
                     <button class="dialog-button" @click="editor.apply(); draw()">Apply changes</button>
@@ -80,6 +86,7 @@ import { GMManager } from '@/gm/GM'
 import { WorldAreaPreview } from '@/gm/worldAreaPreview'
 import { Renderer } from '@/babylon/scene/renderer'
 import { MyPlayer } from '@/data/myPlayer'
+import { environmentMaps } from '@game/world/environmentMaps'
 
 const props = defineProps<{worldId: number | null, worlds: Array<{id: number, name: string}>}>()
 const emit = defineEmits<{(event: 'world-change', id: number): void}>()

@@ -27,6 +27,9 @@
                         :aria-pressed="terrainEditMode === 'terrain' && selectedTerrain === terrain.id"
                         @click="selectTerrain(terrain.id)">{{ terrain.name }}</button>
                 </div>
+                <button type="button" class="dialog-button"
+                    :aria-pressed="terrainEditMode === 'terrain' && selectedTerrain === CAVERN_WATER"
+                    @click="selectTerrain(CAVERN_WATER)">Water</button>
             </div>
             <div v-else class="terrain-picker gm-editor__full">
                 <button v-for="terrain in terrains" :key="terrain.id" type="button" class="terrain-tile"
@@ -63,7 +66,7 @@
 import { BEIGE_STONE_PATH_TERRAIN_SELECTION, GMManager, STONE_PATH_TERRAIN_SELECTION, VOID_TERRAIN_SELECTION } from '@/gm/GM'
 import { muddyDirtPatterns, terrainCoverPatterns, TERRAIN_ATLAS_TILES } from '@/babylon/world/terrainAtlasPlacement'
 import { terrainTextureUrls } from '@/babylon/world/terrainTextureUrls'
-import { CAVERN_VOID, cavernTerrainRows } from '@game/world/cavernTerrain'
+import { CAVERN_VOID, CAVERN_WATER, cavernTerrainRows } from '@game/world/cavernTerrain'
 import { computed } from 'vue'
 
 const terrainHasUnsavedChanges = GMManager.terrainHasUnsavedChanges

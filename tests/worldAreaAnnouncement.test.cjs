@@ -8,7 +8,8 @@ const load = (file, requireModule) => {
     new Function('exports', 'require', code)(mod.exports, requireModule)
     return mod.exports
 }
-const geometry = load('src/data/worldAreas.ts', require)
+const environmentMaps = load('../../server/darkenlight_server/src/world/environmentMaps.ts', require)
+const geometry = load('src/data/worldAreas.ts', id => id === '@game/world/environmentMaps' ? environmentMaps : require(id))
 const {WorldAreaManager: manager} = load('src/data/worldAreaManager.ts', id => id === 'vue' ? require('vue') : geometry)
 const areas = [
     {id: 1, name: 'Island', points: [0,0,20,0,20,20,0,20]},
@@ -64,4 +65,23 @@ test('initial position outside defined areas shows the world name once', () => {
     const first = manager.announcement.value.sequence
     manager.updateLocation(1, 40, 40, 6000)
     assert.equal(manager.announcement.value.sequence, first)
+})
+
+test('environment changes immediately, inherits from parents and responds to edits while stationary', () => {
+    const mapped = [{...areas[0], environmentMap: 'dark-cavern'}, areas[1],
+        {id: 3, name: 'Frozen Vault', parentId: 2, points: [7,7,9,7,9,9,7,9], environmentMap: 'ice-cavern'}]
+    manager.resetLocation()
+    manager.setWorld(1, mapped, 0, 'Continent')
+    manager.updateLocation(1, 1, 1, 0)
+    assert.equal(manager.environmentMap, 'dark-cavern')
+    manager.updateLocation(1, 6, 6, 100)
+    assert.equal(manager.environmentMap, 'dark-cavern')
+    manager.updateLocation(1, 8, 8, 200)
+    assert.equal(manager.environmentMap, 'ice-cavern')
+    assert.equal(manager.announcement.value.name, 'Island')
+    manager.receive({worldId: 1, revision: 1, areas: mapped.slice(0, 2)})
+    manager.updateLocation(1, 8, 8, 300)
+    assert.equal(manager.environmentMap, 'dark-cavern')
+    manager.updateLocation(1, 30, 30, 400)
+    assert.equal(manager.environmentMap, undefined)
 })

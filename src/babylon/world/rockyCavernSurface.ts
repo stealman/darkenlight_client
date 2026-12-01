@@ -2,8 +2,9 @@ import {CAVERN_DEFAULT_HEIGHT} from '../../../../../server/darkenlight_server/sr
 import {appendCavernMist, appendLooseCavernRock, cavernRandom} from './cavernDecoration'
 import {CAVERN_GAME_SUBDIVISIONS, type CavernGrid} from './cavernChunks'
 import {cavernBiomes, cavernBiomeVertices, prepareCavernBiomes, type CavernBiomeMap} from './cavernBiomes'
+import {getCavernWaterLevels} from './cavernWaterLayout'
 
-export type CavernTile = number | 'VOID' | 'DEPTHS'
+export type CavernTile = number | 'VOID' | 'DEPTHS' | 'WATER'
 export type CavernDetail = 'LOW' | 'MEDIUM' | 'HIGH'
 
 export interface CavernLayout {
@@ -258,6 +259,7 @@ type PreparedCavern = {
     northCliffs: (TerraceEdge | undefined)[]
     hasCliffs: boolean
     shellBaseY: number
+    waterLevels: Map<number, number>
 }
 
 export function prepareRockyCavern(layout: CavernLayout) {
@@ -296,13 +298,14 @@ export function prepareRockyCavern(layout: CavernLayout) {
     const hasCliffs = terraceContours.size > 0
     const shellBaseY = (Number.isFinite(minFloor) ? minFloor : CAVERN_DEFAULT_HEIGHT) - SHELL_BASE_DEPTH
     const biomeAt = prepareCavernBiomes(layout.biomes, layout.seed)
-    const prepared = {exterior, continuousWalls, pillars, isFloor, contour, foregroundWall, eastCliffs, northCliffs, hasCliffs, shellBaseY, biomeAt}
+    const waterLevels = getCavernWaterLevels(width, depth, (x, z) => tiles[x]?.[z])
+    const prepared = {exterior, continuousWalls, pillars, isFloor, contour, foregroundWall, eastCliffs, northCliffs, hasCliffs, shellBaseY, biomeAt, waterLevels}
     return (detail: CavernDetail, bounds?: CavernBounds, bake = false) => buildCavernWindow(layout, prepared, detail, bounds, bake)
 }
 
 function buildCavernWindow({tiles, biomes, seed}: CavernLayout, prepared: PreparedCavern, detail: CavernDetail, bounds: CavernBounds | undefined, bake: boolean) {
     const width = tiles.length, depth = tiles[0]?.length ?? 0
-    const {exterior, continuousWalls, pillars, isFloor, contour, foregroundWall, eastCliffs, northCliffs, hasCliffs, shellBaseY, biomeAt} = prepared
+    const {exterior, continuousWalls, pillars, isFloor, contour, foregroundWall, eastCliffs, northCliffs, hasCliffs, shellBaseY, biomeAt, waterLevels} = prepared
     const {subdivisions: previewSubdivisions, relief, rubble, mistLayers} = detailSettings[detail]
     const subdivisions = bake ? CAVERN_GAME_SUBDIVISIONS[detail] : previewSubdivisions
     const minX = Math.max(-SHELL_MARGIN, bounds?.minX ?? -SHELL_MARGIN)
@@ -328,6 +331,7 @@ function buildCavernWindow({tiles, biomes, seed}: CavernLayout, prepared: Prepar
         let cliffDistance2 = Infinity
         let cliff: TerraceEdge | undefined
         let sinkWeight = 0, wallWeight = 0, exteriorWeight = 0, continuousWallWeight = 0
+        let waterWeight = 0, waterLevelSum = 0
         const reach = SHELL_MARGIN + 1
         for (let tx = tileX - reach; tx <= tileX + reach; tx++) {
             const dx = x - tx
@@ -363,7 +367,11 @@ function buildCavernWindow({tiles, biomes, seed}: CavernLayout, prepared: Prepar
                     }
                 } else {
                     const weight = Math.max(0, 1 - ((warpedX - tx) ** 2 + (warpedZ - tz) ** 2) / 4.6) ** 2
-                    if (entry === 'DEPTHS') sinkWeight += weight
+                    if (entry === 'WATER') {
+                        sinkWeight += weight
+                        waterWeight += weight
+                        waterLevelSum += waterLevels.get(tx * depth + tz)! * weight
+                    } else if (entry === 'DEPTHS') sinkWeight += weight
                     else {
                         wallWeight += weight
                         if (entry === undefined || exterior[tx * depth + tz]) exteriorWeight += weight
@@ -463,8 +471,18 @@ function buildCavernWindow({tiles, biomes, seed}: CavernLayout, prepared: Prepar
         const crags = fractureOffset * 0.67 + chips * 0.35
             - seam * mix(0.20, 0.91, bedrock) - split * smooth((fault - 0.36) / 0.48) * 0.45
         const floorRelief = landform * 0.18 + bend * 0.11
-        const y = floor + floorRelief + mix(rise, -fall, pit) + (brokenRim + chippedRim) * ruggedness + fracturedLip
+        let y = floor + floorRelief + mix(rise, -fall, pit) + (brokenRim + chippedRim) * ruggedness + fracturedLip
             + relief * ruggedness * (bank * crags + terraceFace * (fractureOffset * 0.56 + chips * 0.19 - seam * 0.25 - split * 0.11))
+        let shoreDamp = 0
+        if (waterWeight > 0) {
+            // A high bank must drop to the same basin as the lowest shore of this pool.
+            const waterLevel = waterLevelSum / waterWeight
+            const bed = waterLevel - 1.15
+            const basin = smooth(distance / 0.64) * smooth(waterWeight / sinkWeight)
+            y = mix(y, Math.min(y, bed), basin)
+            const band = mix(0.61, 0.92, bedrock)
+            shoreDamp = 1.70 * smooth(waterWeight / 0.48) * (1 - smooth((y - waterLevel - 0.07) / band))
+        }
         const darkness = Math.max(smooth((distance - 1.13) / 1.78) * mix(outerWall, 1, pit),
             smooth((distance - 2.65) / 0.43))
         const damp = smooth((cavernNoise(x * 0.49, z * 0.46, seed + 167) - 0.49) / 0.26)
@@ -472,7 +490,7 @@ function buildCavernWindow({tiles, biomes, seed}: CavernLayout, prepared: Prepar
         const wallFoot = (1 - smooth(edge / 1.47)) * (1 - smooth(distance / 0.55)) * (1 - pit)
         const talus = Math.max(wallFoot, terraceFoot)
         const contact = wallFoot * 0.84 + terraceFoot * 0.48 + bank * seam * relief * 0.33
-        return {y, floor, darkness, damp, contact, pit, distance, edge, talus, terraceFoot, wallReduction}
+        return {y, floor, darkness, damp, shoreDamp, contact, pit, distance, edge, talus, terraceFoot, wallReduction}
     }
 
     const positions: number[] = [], surface: number[] = [], indices: number[] = []
@@ -525,7 +543,7 @@ function buildCavernWindow({tiles, biomes, seed}: CavernLayout, prepared: Prepar
         if (!sample) return vertices[key] = -1
         const index = positions.length / 3
         positions.push(x, sample.y, z)
-        surface.push(sample.darkness, sample.damp, 0, sample.contact)
+        surface.push(sample.darkness, Math.max(sample.damp, sample.shoreDamp), 0, sample.contact)
         if (heights && walkable) {
             heights[key] = sample.y
             walkable[key] = Number(sample.distance <= 0.08 && hasFloorClearance(x, z))
@@ -627,7 +645,8 @@ function buildCavernWindow({tiles, biomes, seed}: CavernLayout, prepared: Prepar
                         x * depth + z + 2753, center.damp * 0.88)
                 }
             }
-            if (ownsDecoration && center.pit > 0.79 && center.distance >= 0.75 && chance < (detail === 'LOW' ? 0.13 : 0.34)) {
+            if (ownsDecoration && tiles[x]?.[z] !== 'WATER' && center.pit > 0.79 && center.distance >= 0.75
+                && chance < (detail === 'LOW' ? 0.13 : 0.34)) {
                 addMist(x, Math.min(center.floor - 0.92, center.y + 1.04), z, 1.24 + chance * 3.6, mistLayers)
             } else if (ownsDecoration && mistLayers === 3 && center.distance < 0.35 && center.edge < 0.85 && center.damp > 0.79 && chance < 0.14) {
                 addMist(x, center.y + 0.14, z, 0.96 + chance * 3, 2)

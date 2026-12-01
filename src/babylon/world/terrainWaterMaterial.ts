@@ -18,13 +18,14 @@ type WaterShore =
     | {field: Texture, size: Vector2}
     | {tiles: {texture: RawTexture, scale: Vector2}}
 
-export function configureTerrainWater(water: Mesh, name: string, shore?: WaterShore) {
+export function configureTerrainWater(water: Mesh, name: string, shore?: WaterShore, cavern = false) {
     const scene = water.getScene()
     const material = new PBRCustomMaterial(name, scene)
     water.material = material
     material.metallic = 0
     material.roughness = 0.32
     material.directIntensity = 0.75
+    if (cavern) material.maxSimultaneousLights = 6
     material.usePhysicalLightFalloff = false
     material.transparencyMode = PBRMaterial.PBRMATERIAL_ALPHABLEND
     // Enable Babylon's blend pass. The shader supplies the per-pixel alpha.
@@ -64,9 +65,14 @@ export function configureTerrainWater(water: Mesh, name: string, shore?: WaterSh
         material.Vertex_MainBegin(tiles
             ? `vPondUV = (uvc + (position.xz + 0.5) * ${WATER_FIELD_RESOLUTION}.0) * pondAtlasScale;`
             : 'vPondUV = position.xz + 0.5;')
+    } else if (cavern) {
+        material.AddAttribute('cavernWaterDepth')
+        material.Vertex_Definitions('attribute float cavernWaterDepth; varying float vCavernWaterDepth;')
+        material.Vertex_MainBegin('vCavernWaterDepth = cavernWaterDepth;')
     }
     material.Fragment_Definitions(`
         ${shore ? 'varying vec2 vPondUV;' : ''}
+        ${cavern ? 'varying float vCavernWaterDepth;' : ''}
         float pondDepth;
         ${terrainNoiseShader}
         ${pondSpillShader}
@@ -75,21 +81,28 @@ export function configureTerrainWater(water: Mesh, name: string, shore?: WaterSh
         vec2 p = ${preview ? 'vPondUV * pondSize' : 'vPositionW.xz'};
         float fromShore = ${shore
             ? `(texture2D(pondDistance, vPondUV).r - 0.5) * ${POND_DISTANCE_RANGE * 2}.0`
-            : `${POND_DISTANCE_RANGE}.0`};
+            : cavern ? 'vCavernWaterDepth' : `${POND_DISTANCE_RANGE}.0`};
         vec2 spill = pondSpill(p);
+        float variation = terrainNoise(p * 1.2 + vec2(3.2, 17.1));
+        ${cavern ? `
+        float shoreline = fromShore;
+        float feather = mix(0.20, 0.36, variation * 0.67 + spill.y * 0.33);
+        pondDepth = smoothstep(0.0, 0.92, fromShore);
+        alpha = smoothstep(0.0, feather, fromShore) * mix(0.49, 0.88, pondDepth);
+        ` : `
         float shoreline = fromShore + spill.x;
         if (shoreline <= 0.0) discard;
-        float variation = terrainNoise(p * 1.2 + vec2(3.2, 17.1));
         float shallows = mix(1.28, 1.82, variation);
         float depthDistance = fromShore + (spill.y - 0.5) * 0.18;
         pondDepth = smoothstep(-0.13, shallows, depthDistance);
         float opacityDepth = smoothstep(0.0, shallows + 0.65, depthDistance);
         float bodyOpacity = mix(0.55, 0.88, opacityDepth);
         alpha = smoothstep(0.0, 0.53, shoreline) * bodyOpacity;
+        `}
     `)
     material.Fragment_Before_Lights(`
         vec3 shallowsColor = vec3(0.082, 0.129, 0.113);
-        vec3 deepColor = vec3(0.042, 0.085, 0.084);
+        vec3 deepColor = ${cavern ? 'vec3(0.040, 0.102, 0.130)' : 'vec3(0.042, 0.085, 0.084)'};
         surfaceAlbedo = mix(shallowsColor, deepColor, pondDepth);
         float rippleFade = smoothstep(0.05, 0.60, shoreline) * mix(0.62, 1.0, pondDepth);
         vec2 along = vec2(0.87, 0.49);

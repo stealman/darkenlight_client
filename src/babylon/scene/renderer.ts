@@ -7,7 +7,7 @@ import {
     Vector3,
     FreeCamera,
     Color3, Color4, SceneInstrumentation,
-    CubeTexture, DracoCompression, Material,
+    DracoCompression, Material,
 } from '@babylonjs/core'
 import '@babylonjs/inspector'
 import { Controller } from '@/controlls/controller'
@@ -46,12 +46,14 @@ import { setSpellGlowEnabled } from '@/babylon/gfx/magicArrowEffect'
 import { StaticsManager } from '@/babylon/world/statics/staticsManager'
 import { TreeManager } from '@/babylon/world/treeManager'
 import { BuildingManager } from '@/babylon/world/buildings/buildingManager'
-import { NIGHT_ENVIRONMENT_INTENSITY_FACTOR } from '@/babylon/scene/lighting/lightConfig'
+import { INDOOR_ENVIRONMENT_INTENSITY_FACTOR } from '@/babylon/scene/lighting/lightConfig'
 import { invoke } from '@tauri-apps/api/core'
 import { FoggyAreaManager } from '@/babylon/world/foggyAreaManager'
 import { ActiveMeshFreezer } from '@/babylon/scene/activeMeshFreezer'
 import { flushActorVisualPreparation, startActorVisualPreparation } from '@/babylon/scene/actorVisualPreparation'
 import { modelAssetUrl, setSceneModelLod } from '@/babylon/modelAssetUrl'
+import { getEnvironmentTexture, setSceneEnvironmentMap } from './environmentMaps'
+import type { EnvironmentMapId } from '@game/world/environmentMaps'
 import { ActorContactShadows } from '@/babylon/world/actorContactShadows'
 import { TerrainManager } from '@/babylon/world/terrainManager'
 
@@ -204,6 +206,9 @@ export const Renderer = {
 
         // The first scene uses the player and the nearby entities from the login frame.
         this.prepareGameView()
+        const {x, z} = MyPlayer.myChar.pos
+        WorldAreaManager.updateLocation(MyPlayer.worldId, x, z)
+        this.setAreaEnvironmentMap(WorldAreaManager.environmentMap)
         WorldRenderer.renderWorld()
         GroundItemsManager.updateVisibleItems()
         GroundItemsManager.renderItems()
@@ -285,7 +290,10 @@ export const Renderer = {
             this.animationSpeedRatio = timeRate * 60
 
             MyPlayer.onFrame(timeRate, actualTime)
-            if (MyPlayer.myChar) WorldAreaManager.updateLocation(MyPlayer.worldId, MyPlayer.myChar.pos.x, MyPlayer.myChar.pos.z, actualTime)
+            if (MyPlayer.myChar) {
+                WorldAreaManager.updateLocation(MyPlayer.worldId, MyPlayer.myChar.pos.x, MyPlayer.myChar.pos.z, actualTime)
+                this.setAreaEnvironmentMap(WorldAreaManager.environmentMap)
+            }
             if (!WorldRenderer.checkRenderWorld()) WorldRenderer.flushMovementRendering()
             StaticsManager.onFrame(timeRate, actualTime)
             BuildingManager.onFrame(timeRate, this.camera)
@@ -397,12 +405,16 @@ export const Renderer = {
         this.scene.fogColor = new Color3(0.2, 0.22, 0.24)
         this.scene.fogEnabled = FOG_ENABLED
 
-        this.scene.environmentTexture = this.createEnvironmentTexture(this.scene)
+        this.setAreaEnvironmentMap()
         this.brightnessChanged()
     },
 
     createEnvironmentTexture(scene: Scene) {
-        return CubeTexture.CreateFromPrefilteredData('environment_specular.env', scene)
+        return getEnvironmentTexture(scene, 'outdoor')
+    },
+
+    setAreaEnvironmentMap(id?: EnvironmentMapId) {
+        setSceneEnvironmentMap(this.scene, id ?? (this.environmentType === 'indoor' ? 'rocky-cavern' : 'outdoor'))
     },
 
     brightnessChanged() {
@@ -411,7 +423,7 @@ export const Renderer = {
         }
         const defaultEnvironmentIntensity = Lights.getEnvironmentIntensity()
         this.scene.environmentIntensity = this.environmentType === 'indoor'
-            ? defaultEnvironmentIntensity * NIGHT_ENVIRONMENT_INTENSITY_FACTOR
+            ? defaultEnvironmentIntensity * INDOOR_ENVIRONMENT_INTENSITY_FACTOR
             : defaultEnvironmentIntensity
         this.scene.fogEnabled = FOG_ENABLED && this.environmentType !== 'indoor'
 
@@ -420,6 +432,7 @@ export const Renderer = {
 
     setWorldEnvironmentType(environmentType: string | null | undefined) {
         this.environmentType = environmentType === 'indoor' ? 'indoor' : 'outdoor'
+        this.setAreaEnvironmentMap()
         AudioManager.setAmbientSoundForEnvironment(this.environmentType)
         this.brightnessChanged()
         Lights.setIndoor(this.environmentType === 'indoor')

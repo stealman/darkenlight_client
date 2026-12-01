@@ -1,4 +1,5 @@
 import { WorldAreaIndex } from './worldAreas'
+import type { EnvironmentMapId } from '@game/world/environmentMaps'
 import type { WorldAreasData } from '@/network/messageIfs'
 import { ref } from 'vue'
 
@@ -8,6 +9,7 @@ export const WorldAreaManager = {
     revision: 0,
     announcement: ref<{name: string, sequence: number} | null>(null),
     currentAreaId: undefined as number | null | undefined,
+    environmentMap: undefined as EnvironmentMapId | undefined,
     announcementSequence: 0,
     lastAnnouncementAt: -Infinity,
     pendingAnnouncement: null as string | null,
@@ -17,6 +19,7 @@ export const WorldAreaManager = {
         if (resetCooldown) this.lastAnnouncementAt = -Infinity
         this.pendingAnnouncement = null
         this.currentAreaId = undefined
+        this.environmentMap = undefined
         this.lastX = this.lastZ = NaN
         this.announcement.value = null
     },
@@ -25,6 +28,7 @@ export const WorldAreaManager = {
         if (x !== this.lastX || z !== this.lastZ) {
             this.lastX = x; this.lastZ = z
             const area = this.index.getAt(x, z)
+            this.environmentMap = this.index.getEnvironmentMap(area)
             if ((area?.id ?? null) !== this.currentAreaId) {
                 this.currentAreaId = area?.id ?? null
                 this.pendingAnnouncement = area?.name ?? (this.worldName || null)

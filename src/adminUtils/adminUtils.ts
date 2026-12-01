@@ -323,6 +323,7 @@ export async function mountAdminUtils() {
     // Renderer is initialized as the root of the existing game module graph.
     // Nothing is mounted and Connector.initialize() is never called here.
     const { Renderer } = await import('@/babylon/scene/renderer')
+    const { restoreSceneEnvironmentTexture } = await import('@/babylon/scene/environmentMaps')
     Renderer.scene = scene
     const [
         { CharacterModel },
@@ -414,9 +415,8 @@ export async function mountAdminUtils() {
                 Lights.personalLight.range = getPersonalLightRange(resolveDeviceType(saved?.deviceType))
                 Lights.personalLight.shadowMaxZ = Lights.personalLight.range
             } catch { /* Use the current settings if storage is unavailable. */ }
-            scene.environmentTexture = getPreviewEnvironment()
         } else {
-            scene.environmentTexture = previousEnvironment
+            restoreSceneEnvironmentTexture(scene, previousEnvironment)
             Settings.brightness = previousBrightness
             Lights.personalLight.range = previousLightRange
             Lights.personalLight.shadowMaxZ = previousShadowMaxZ

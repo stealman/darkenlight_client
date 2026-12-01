@@ -12,7 +12,7 @@ import { GMSceneManager } from '@/babylon/gm/GmSceneManager'
 import { WorldDataManager } from '@/data/worldDataManager'
 import { WorldRenderer } from '@/babylon/world/worldRenderer'
 import { WATER_BLOCK_TYPE } from '@/babylon/world/terrainRoofShape'
-import { CAVERN_DEFAULT_HEIGHT, isCavernDepths, isCavernGap } from '@game/world/cavernTerrain'
+import { CAVERN_DEFAULT_HEIGHT, isCavernDepths, isCavernGap, isCavernWater } from '@game/world/cavernTerrain'
 import { TerrainEnum1 } from '@/babylon/materials'
 import { isTreeSize, type TreeFoliage } from '@game/world/treeAppearance'
 import { DEFAULT_WALKABLE_BLOCK_WIDTH } from '@game/world/statics/walkableBlock'
@@ -261,7 +261,8 @@ export const GMManager = {
             for (let offsetX = -halfSize; offsetX <= halfSize; offsetX++) {
                 for (let offsetZ = -halfSize; offsetZ <= halfSize; offsetZ++) {
                     const block = WorldDataManager.getBlockMap()[markerPos.x + offsetX]?.[markerPos.z + offsetZ]
-                    if (!block || (editElevation && this.indoorTerrain.value && isCavernDepths(block.type))) continue
+                    if (!block || (editElevation && this.indoorTerrain.value
+                        && (isCavernDepths(block.type) || isCavernWater(block.type)))) continue
                     let height = block.height
                     let type = block.type
                     let snowed = block.snowed

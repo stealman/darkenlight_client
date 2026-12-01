@@ -1,9 +1,12 @@
+import {isEnvironmentMapId, type EnvironmentMapId} from '@game/world/environmentMaps'
+
 export interface WorldArea {
     id: number
     name: string
     parentId?: number
     safeSpot?: boolean
     navigationRegion?: boolean
+    environmentMap?: EnvironmentMapId
     /** Alternating world X/Z coordinates; closing vertex is implicit. */
     points: number[]
 }
@@ -130,9 +133,11 @@ export function validateWorldAreas(input: unknown, size: number): WorldArea[] {
         if (Math.abs(signedArea(points)) < 0.0625) throw new Error(`${name}: polygon has no usable area.`)
         if (value.safeSpot !== undefined && typeof value.safeSpot !== 'boolean') throw new Error(`${name}: safe spot must be a boolean.`)
         if (value.navigationRegion !== undefined && typeof value.navigationRegion !== 'boolean') throw new Error(`${name}: navigation region must be a boolean.`)
+        if (value.environmentMap !== undefined && !isEnvironmentMapId(value.environmentMap)) throw new Error(`${name}: unknown environment map.`)
         return {id: value.id, name, ...(value.parentId === undefined ? {} : {parentId: value.parentId}),
             ...(value.safeSpot === true ? {safeSpot: true} : {}),
-            ...(value.navigationRegion === true ? {navigationRegion: true} : {}), points: [...points]}
+            ...(value.navigationRegion === true ? {navigationRegion: true} : {}),
+            ...(value.environmentMap === undefined ? {} : {environmentMap: value.environmentMap}), points: [...points]}
     })
     const byId = new Map(areas.map(a => [a.id, a]))
     for (const area of areas) {
@@ -169,6 +174,13 @@ export class WorldAreaIndex {
             if (x >= entry.minX && x <= entry.maxX && z >= entry.minZ && z <= entry.maxZ && pointInArea(entry.area.points, x, z)) return entry.area
         }
         return null
+    }
+
+    getEnvironmentMap(area: WorldArea | null): EnvironmentMapId | undefined {
+        while (area) {
+            if (area.environmentMap !== undefined) return area.environmentMap
+            area = area.parentId === undefined ? null : this.byId.get(area.parentId) ?? null
+        }
     }
     getChainAt(x: number, z: number): WorldArea[] {
         const result: WorldArea[] = []

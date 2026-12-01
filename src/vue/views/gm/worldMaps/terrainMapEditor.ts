@@ -10,7 +10,7 @@ export const TERRAIN_TYPES = [
     {id: 0, label: 'Empty', color: [0, 0, 0]},
 ]
 
-const cavernTileLabels = {floor: 'Floor', wall: 'Wall', depths: 'Depths'}
+const cavernTileLabels = {floor: 'Floor', wall: 'Wall', depths: 'Depths', water: 'Water'}
 const cavernTerrainTypes = cavernTerrains.map(({id, name, kind, rgb}) => ({
     id, name, label: cavernTileLabels[kind], color: rgb,
     previewColor: kind === 'depths' ? [rgb[0] + 28, rgb[1] + 22, rgb[2] + 34] : rgb,
@@ -19,7 +19,7 @@ const cavernDepthsPreviewColors = new Map<number, readonly number[]>(
     cavernTerrainTypes.filter(({id}) => isCavernDepths(id)).map(({id, previewColor}) => [id, previewColor]),
 )
 
-export const CAVERN_TERRAIN_GROUPS = cavernTerrainRows.map(({name}) => ({
+export const CAVERN_TERRAIN_GROUPS = [...cavernTerrainRows, {name: 'Water'}].map(({name}) => ({
     name,
     tiles: cavernTerrainTypes.filter(terrain => terrain.name === name),
 }))
@@ -39,7 +39,7 @@ function getTerrainByColor(red: number, green: number, blue: number, indoor: boo
 export const getTerrainTypeByColor = (red: number, green: number, blue: number, indoor: boolean) => getTerrainByColor(red, green, blue, indoor).id
 export const getTerrainMapPixelValue = (red: number, green: number, blue: number, indoor: boolean) => {
     const terrain = getTerrainByColor(red, green, blue, indoor)
-    return 'name' in terrain ? `${terrain.name} · ${terrain.label}` : terrain.label
+    return 'name' in terrain && terrain.name !== terrain.label ? `${terrain.name} · ${terrain.label}` : terrain.label
 }
 
 export function getCavernMapCenter(pixelContext: CanvasRenderingContext2D, width: number, height: number) {

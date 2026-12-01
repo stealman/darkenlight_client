@@ -1,4 +1,5 @@
-import {CAVERN_DEFAULT_HEIGHT, cavernTerrainForType, isCavernDepths, isCavernGap, isCavernWall} from '@game/world/cavernTerrain'
+import {CAVERN_DEFAULT_HEIGHT, cavernTerrainForType, isCavernDepths, isCavernGap, isCavernWall, isCavernWater} from '@game/world/cavernTerrain'
+import type {CavernWaterLevel} from './cavernWaterLayout'
 import type {MapBlock} from '@/data/worldDataManager'
 import type {CavernBounds} from './rockyCavernSurface'
 
@@ -16,7 +17,7 @@ function isFloor(tile: EditTile) {
     return !isCavernGap(tile.type)
 }
 
-export function createCavernEditHeightField(map: EditTile[][]): EditHeight {
+export function createCavernEditHeightField(map: EditTile[][], waterAt?: CavernWaterLevel): EditHeight {
     let minX = map.length, minZ = map[0]?.length ?? 0, maxX = -1, maxZ = -1
     for (let x = 0; x < map.length; x++) {
         for (let z = 0; z < map[x].length; z++) {
@@ -63,6 +64,7 @@ export function createCavernEditHeightField(map: EditTile[][]): EditHeight {
     return (x, z) => {
         const tile = map[x]?.[z]
         if (!tile) return undefined
+        if (isCavernWater(tile.type)) return waterAt?.(x, z) ?? CAVERN_DEFAULT_HEIGHT - 0.5
         const depths = isCavernDepths(tile.type)
         if (!depths && !isCavernWall(tile.type)) return tile.height
         // Clamping removes the same distance to every floor outside the floor bounds.
@@ -101,8 +103,8 @@ export function buildCavernEditBlockChunk(map: EditTile[][], bounds: CavernBound
             const tile = map[x][z], top = heightAt(x, z)!
             const terrain = cavernTerrainForType(tile.type)
             const kind = isEntranceFloor?.(x, z) ? 'floor' : terrain?.kind ?? 'floor'
-            const color = colorsByBiome[terrain?.biome ?? 0][kind]
-            const bottom = top - (kind === 'depths' ? 0.12 : 1)
+            const color = kind === 'water' ? [0.12, 0.47, 0.68] : colorsByBiome[terrain?.biome ?? 0][kind]
+            const bottom = top - (kind === 'depths' || kind === 'water' ? 0.12 : 1)
             addBlock(x, z, bottom, top, 0.96, color, 1)
 
             let lowest = top

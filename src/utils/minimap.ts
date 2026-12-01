@@ -1,4 +1,4 @@
-import { isCavernDepths, isCavernWall } from '@game/world/cavernTerrain'
+import { isCavernDepths, isCavernWall, isCavernWater } from '@game/world/cavernTerrain'
 import { ref } from 'vue'
 import { WorldDataManager } from '@/data/worldDataManager'
 import { MyPlayer } from '@/data/myPlayer'
@@ -157,6 +157,7 @@ export const MiniMap = {
         if (this.environmentType === 'indoor') {
             if (isCavernWall(type)) return '#000000'
             if (isCavernDepths(type)) return '#28213b'
+            if (isCavernWater(type)) return '#1c6697'
             return this.rockColorMap[colorHeight]
         }
         // The server sends deep water as effective type 51, while shallow

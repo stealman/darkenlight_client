@@ -1,7 +1,7 @@
 import {createHash} from 'node:crypto'
 import {gzipSync} from 'node:zlib'
 import {decodeCompiledMap} from '../../../server/darkenlight_server/src/runtime/compiledMap'
-import {cavernTerrainForType} from '../../../server/darkenlight_server/src/world/cavernTerrain'
+import {cavernTerrainForType, cavernTileForType} from '../../../server/darkenlight_server/src/world/cavernTerrain'
 import {cavernChunkKey, getCavernLayout} from '../src/babylon/world/cavernChunks'
 import {findCavernChunks, prepareCavernChunks} from '../src/babylon/world/cavernChunkBaker'
 import {CAVERN_DETAILS, cavernIndexName, createCavernIndex, encodeCavernRegion} from '../src/babylon/world/cavernRegionData'
@@ -12,8 +12,7 @@ export function emitCavernRenderAssets(bytes: Uint8Array, worldId: number, build
     const tileAt = (tx: number, tz: number) => palette[indices[tx * depth + tz]]
     const {x, z, layout} = getCavernLayout(width, depth, worldId, (tx, tz) => {
         const tile = tileAt(tx, tz)
-        const kind = cavernTerrainForType(tile.type)?.kind
-        return kind === 'wall' ? 'VOID' : kind === 'depths' ? 'DEPTHS' : tile.height
+        return cavernTileForType(tile.type, tile.height)
     }, (tx, tz) => cavernTerrainForType(tileAt(tx, tz).type)?.biome ?? 0)
     const index = createCavernIndex(x, z)
     const chunks = findCavernChunks(layout)

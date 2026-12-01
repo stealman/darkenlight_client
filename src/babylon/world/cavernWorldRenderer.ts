@@ -1,6 +1,6 @@
 import {Color3, Frustum, Matrix, Mesh, MeshBuilder, MultiMaterial, Plane, StandardMaterial, TransformNode, VertexBuffer, VertexData} from '@babylonjs/core'
 import type {AbstractMesh, Camera, Vector3} from '@babylonjs/core'
-import {cavernTerrainForType} from '@game/world/cavernTerrain'
+import {cavernTerrainForType, cavernTileForType} from '@game/world/cavernTerrain'
 import type {MapBlock} from '@/data/worldDataManager'
 import {Lights} from '@/babylon/scene/lights'
 import {Settings} from '@/settings/settings'
@@ -13,6 +13,8 @@ import {buildCavernEntranceRock, joinCavernEntranceToWall, placeCavernEntrances,
 import type {StoneEntrance} from './statics/objects/walls'
 import {cavernBiomeMask} from './cavernBiomes'
 import {CavernRegionStream} from './cavernRegionStream'
+import {buildCavernWaterGeometry, getCavernWaterLayout, type CavernWaterGeometry} from './cavernWaterLayout'
+import {CavernWaterSurface} from './cavernWaterSurface'
 import {CavernPlayerReveal, CavernRevealChunk} from './cavernReveal'
 import {createCavernMistMaterial, createCavernRockMaterial} from './rockyCavern'
 import {StepMarksRenderer} from './stepMarksRenderer'
@@ -39,6 +41,9 @@ export class CavernWorldRenderer {
     private readonly activeBlocks = new Set<string>()
     private readonly blockTransforms = new WeakMap<AbstractMesh, Float32Array>()
     private editHeightAt?: ReturnType<typeof createCavernEditHeightField>
+    private waterLayout?: ReturnType<typeof getCavernWaterLayout>
+    private waterSurface?: CavernWaterSurface
+    private readonly waterChunks = new WeakMap<CavernChunk, CavernWaterGeometry | null>()
     private readonly origin: TransformNode
     private readonly materials = new Map<number, CavernMaterials>()
     private readonly playerReveal: CavernPlayerReveal
@@ -80,7 +85,7 @@ export class CavernWorldRenderer {
     private usage = 0
     surfaceRevision = 0
 
-    constructor(parent: TransformNode) {
+    constructor(private readonly parent: TransformNode) {
         const scene = parent.getScene()
         this.origin = new TransformNode('cavernTerrainOrigin', scene)
         this.origin.parent = parent
@@ -109,6 +114,7 @@ export class CavernWorldRenderer {
 
     hide(cancelBake = true) {
         this.entranceMesh?.setEnabled(false)
+        this.waterSurface?.mesh.setEnabled(false)
         if (!this.window) return
         for (const entry of this.active) this.setActive(entry, false)
         this.wanted.clear()
@@ -279,10 +285,13 @@ export class CavernWorldRenderer {
         }
         this.updateActiveChunks()
         this.stream?.update(this.wanted, this.center)
+        const worldBounds = {minX: bounds.minX + x, minZ: bounds.minZ + z, maxX: bounds.maxX + x, maxZ: bounds.maxZ + z}
         if (blockMode) {
-            this.renderBlocks(map, {minX: bounds.minX + x, minZ: bounds.minZ + z, maxX: bounds.maxX + x, maxZ: bounds.maxZ + z})
+            this.waterSurface?.mesh.setEnabled(false)
+            this.renderBlocks(map, worldBounds)
         } else {
             this.hideBlocks()
+            this.refreshWater()
         }
     }
 
@@ -304,6 +313,7 @@ export class CavernWorldRenderer {
         const [entry] = this.uploadQueue.splice(nearest, 1)
         this.upload(entry)
         this.setActive(entry, true)
+        this.refreshWater()
         this.renderEntrances()
         this.trimMeshCache()
     }
@@ -336,6 +346,27 @@ export class CavernWorldRenderer {
         meshes.rubble?.setEnabled(enabled)
         meshes.mist?.setEnabled(enabled)
         meshes.shadow?.setEnabled(enabled)
+    }
+
+    private refreshWater() {
+        const layout = this.waterLayout
+        if (this.blockMode || !layout?.rectangles.length) return
+        const parts: CavernWaterGeometry[] = []
+        const {x, z} = this.origin.position
+        for (const {data} of this.active) {
+            let part = this.waterChunks.get(data)
+            if (part === undefined) {
+                const minX = data.x + x - 0.5, minZ = data.z + z - 0.5
+                const intersects = layout.rectangles.some(r => r.maxX > minX && r.minX < minX + CAVERN_CHUNK_SIZE
+                    && r.maxZ > minZ && r.minZ < minZ + CAVERN_CHUNK_SIZE)
+                const geometry = intersects ? buildCavernWaterGeometry(data.rock, layout.surfaceLevelAt, x, z) : undefined
+                part = geometry?.indices.length ? geometry : null
+                this.waterChunks.set(data, part)
+            }
+            if (part) parts.push(part)
+        }
+        if (parts.length) this.waterSurface ??= new CavernWaterSurface(this.parent)
+        this.waterSurface?.render(parts, Settings.isShadowsEnabled())
     }
 
     private materialsFor(mask: number) {
@@ -560,6 +591,10 @@ export class CavernWorldRenderer {
         }
         this.blockMeshes.clear()
         this.editHeightAt = undefined
+        this.waterLayout = getCavernWaterLayout(map.length, map[0]?.length ?? 0, (x, z) => {
+            const tile = map[x]?.[z]
+            return tile && cavernTileForType(tile.type, tile.height)
+        })
         this.complete = false
         this.decorationFailed = false
         this.decorationAhead.x = this.decorationAhead.z = 0
@@ -579,6 +614,7 @@ export class CavernWorldRenderer {
                     if (!entry) return
                     this.disposeMeshes(entry)
                     this.chunks.delete(key)
+                    this.refreshWater()
                 },
                 fail: error => {
                     if (this.stream !== stream) return
@@ -597,8 +633,7 @@ export class CavernWorldRenderer {
     private startWorker(map: MapBlock[][], detail: CavernDetail) {
         const {x, z, layout} = getCavernLayout(map.length, map[0]?.length ?? 0, this.worldId, (tx, tz) => {
             const block = map[tx][tz]
-            const kind = cavernTerrainForType(block.type)?.kind
-            return kind === 'wall' ? this.getEntranceFloor(tx, tz) ?? 'VOID' : kind === 'depths' ? 'DEPTHS' : block.height
+            return this.getEntranceFloor(tx, tz) ?? cavernTileForType(block.type, block.height)
         }, (tx, tz) => cavernTerrainForType(map[tx][tz].type)?.biome ?? 0)
         this.origin.position.set(x, 0, z)
         if (!layout.tiles.length) {
@@ -632,7 +667,7 @@ export class CavernWorldRenderer {
 
     private renderBlocks(map: MapBlock[][], bounds: CavernBounds) {
         if (!this.editHeightAt) {
-            const mapHeight = createCavernEditHeightField(map)
+            const mapHeight = createCavernEditHeightField(map, this.waterLayout?.levelAt)
             this.editHeightAt = (x, z) => this.getEntranceFloor(x, z) ?? mapHeight(x, z)
         }
         const heightAt = this.editHeightAt
