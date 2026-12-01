@@ -414,7 +414,7 @@ test('cavern reveal blends foreground faces back to front and keeps the backgrou
     } finally { engine.dispose() }
 })
 
-test('packed regions preserve seams and walkability at each detail', () => {
+test('packed regions preserve seams, walkability and shadow geometry at each detail', () => {
     const chunks = load('cavernChunks')
     const decoration = load('cavernDecoration', {'./cavernChunks': load('cavernChunks')})
     const surface = loadCavernSurface(chunks, decoration)
@@ -432,6 +432,17 @@ test('packed regions preserve seams and walkability at each detail', () => {
         const source = bake(detail, {x: 0, z: 0})
         const encoded = regions.encodeCavernRegion(source)
         const restored = regions.decodeCavernRegion(encoded, key)
+        const shadowSubdivisions = detail === 'MEDIUM' ? 4 : 3
+        const shadowX = source.grid.startX + 9 + 1 / shadowSubdivisions
+        const shadowZ = source.grid.startZ + 9
+        const center = chunks.CAVERN_CHUNK_SIZE / 2
+        const positions = source.shadow.positions
+        const shadowVertex = positions.findIndex((value, i) => i % 3 === 0
+            && Math.abs(value + center - shadowX) < 0.00001
+            && Math.abs(positions[i + 2] + center - shadowZ) < 0.00001)
+        assert.ok(shadowVertex >= 0, detail + ' shadow mesh contains a vertex within the tile')
+        assert.ok(Math.abs(positions[shadowVertex + 1] + source.shadow.y
+            - chunks.sampleCavernGrid(source.grid, shadowX, shadowZ)) < 0.00001)
         for (const name of ['rock', 'shadow']) {
             assertWithin(restored[name].positions, source[name].positions, 0.00501)
             assert.deepEqual(restored[name].indices, source[name].indices)

@@ -1,5 +1,5 @@
 import {buildCavernNormals} from './cavernDecoration'
-import {CAVERN_CHUNK_SIZE, cavernChunkOrigin, prepareCavernFaces, type CavernChunk, type CavernChunkPosition, type CavernGrid} from './cavernChunks'
+import {CAVERN_CHUNK_SIZE, CAVERN_GAME_SUBDIVISIONS, cavernChunkOrigin, prepareCavernFaces, type CavernChunk, type CavernChunkPosition, type CavernGrid} from './cavernChunks'
 import {CAVERN_SHELL_MARGIN, prepareRockyCavern, type CavernDetail, type CavernLayout} from './rockyCavernSurface'
 
 export function findCavernChunks({tiles}: CavernLayout) {
@@ -22,7 +22,10 @@ export function findCavernChunks({tiles}: CavernLayout) {
 
 function shadowGeometry(grid: CavernGrid, x: number, z: number): CavernChunk['shadow'] {
     const positions: number[] = [], indices: number[] = []
-    const step = grid.subdivisions % 2 === 0 ? grid.subdivisions / 2 : grid.subdivisions
+    // Sample the rendered heights at LOW density where the grids align.
+    // MEDIUM uses its own grid so sampling keeps its actual contours and diagonals.
+    const lowSubdivisions = CAVERN_GAME_SUBDIVISIONS.LOW
+    const step = grid.subdivisions % lowSubdivisions === 0 ? grid.subdivisions / lowSubdivisions : 1
     const heightAtCenter = grid.heights[(grid.columns >> 1) * grid.row + (grid.row >> 1)]
     const y = Number.isFinite(heightAtCenter) ? heightAtCenter : 0
     const row = 1 + (grid.row - 1) / step
@@ -36,8 +39,10 @@ function shadowGeometry(grid: CavernGrid, x: number, z: number): CavernChunk['sh
     for (let ix = 0; ix + step < grid.columns; ix += step) for (let iz = 0; iz + step < grid.row; iz += step) {
         const key = ix / step * row + iz / step
         const a = vertices[key], b = vertices[key + row], c = vertices[key + 1], d = vertices[key + row + 1]
-        if (a >= 0 && b >= 0 && c >= 0) indices.push(a, b, c)
-        if (b >= 0 && d >= 0 && c >= 0) indices.push(b, d, c)
+        const odd = (ix + iz) % 2 !== 0
+        const first = odd ? c : d, second = odd ? b : a
+        if (a >= 0 && b >= 0 && first >= 0) indices.push(a, b, first)
+        if (second >= 0 && d >= 0 && c >= 0) indices.push(second, d, c)
     }
     return {positions: new Float32Array(positions), indices: new Uint16Array(indices), y}
 }

@@ -26,6 +26,7 @@ const EDIT_MESH_CACHE_SIZE = 64
 const EDGE_RESERVE = 3
 const DECORATION_INTERVAL_MS = 80
 const DECORATION_FADE_MS = 380
+const TERRAIN_SHADOW_Y_OFFSET = 0.045
 
 type ChunkMeshes = {
     rock: Mesh; draw: CavernDrawBatch; reveal: CavernRevealChunk; shadow?: Mesh; decorated?: boolean
@@ -434,7 +435,8 @@ export class CavernWorldRenderer {
             mesh.isPickable = false
             // Explicit shadow render lists ignore the main camera's layer mask.
             mesh.layerMask = 0
-            mesh.position.set(x + CAVERN_CHUNK_SIZE / 2, shadow.y, z + CAVERN_CHUNK_SIZE / 2)
+            // Give filtered depth samples room where the shadow grid nearly coincides with the visible floor.
+            mesh.position.set(x + CAVERN_CHUNK_SIZE / 2, shadow.y - TERRAIN_SHADOW_Y_OFFSET, z + CAVERN_CHUNK_SIZE / 2)
             const vertices = new VertexData()
             vertices.positions = shadow.positions
             vertices.indices = shadow.indices

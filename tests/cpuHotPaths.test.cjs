@@ -544,6 +544,22 @@ test('static stacking is reused until terrain, floors, or scenery change', () =>
     assert.equal(lamp.renderPosition.y, 4)
 })
 
+test('personal shadow casters refresh even without static lights', async () => {
+    const core = await import('@babylonjs/core/index.js')
+    const config = loadModule('babylon/scene/lighting/lightConfig.ts', {'@babylonjs/core': core})
+    const {resetStaticLighting, onLightsFrame} = loadModule('babylon/scene/lighting/staticLighting.ts', {
+        '@babylonjs/core': core, '@/babylon/scene/lighting/lightConfig': config,
+    })
+    let updates = 0
+    const host = {staticLights: new Map(), updateDayNightLighting() {}, updateActorStaticShadowCasters() { updates++ }}
+    resetStaticLighting(host)
+    onLightsFrame(host, 0)
+    onLightsFrame(host, config.ACTOR_STATIC_SHADOW_CASTER_UPDATE_SECONDS / 2)
+    assert.equal(updates, 1)
+    onLightsFrame(host, config.ACTOR_STATIC_SHADOW_CASTER_UPDATE_SECONDS / 2)
+    assert.equal(updates, 2)
+})
+
 test('unchanged static lights do not reschedule assignment or invalidate a shadow map', async () => {
     const core = await import('@babylonjs/core/index.js')
     const {registerStaticLight, unregisterStaticLight} = loadModule('babylon/scene/lighting/staticLighting.ts', {

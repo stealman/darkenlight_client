@@ -214,7 +214,12 @@ export function onLightsFrame(host: StaticLightingHost, timeRate: number) {
     }
     host.staticLightFlickerTime += timeRate
     host.updateDayNightLighting()
+    // The cadence also refreshes the personal light's distance-filtered casters.
+    host.actorStaticShadowCasterUpdateTime += timeRate
+    const shadowCastersDue = host.actorStaticShadowCasterUpdateTime >= ACTOR_STATIC_SHADOW_CASTER_UPDATE_SECONDS
+    if (shadowCastersDue) host.actorStaticShadowCasterUpdateTime %= ACTOR_STATIC_SHADOW_CASTER_UPDATE_SECONDS
     if (host.staticLights.size === 0) {
+        if (shadowCastersDue) host.updateActorStaticShadowCasters()
         return
     }
 
@@ -271,11 +276,7 @@ export function onLightsFrame(host: StaticLightingHost, timeRate: number) {
         }
     })
 
-    host.actorStaticShadowCasterUpdateTime += timeRate
-    if (host.actorStaticShadowCasterUpdateTime >= ACTOR_STATIC_SHADOW_CASTER_UPDATE_SECONDS) {
-        host.actorStaticShadowCasterUpdateTime %= ACTOR_STATIC_SHADOW_CASTER_UPDATE_SECONDS
-        host.updateActorStaticShadowCasters()
-    }
+    if (shadowCastersDue) host.updateActorStaticShadowCasters()
 
     host.staticLights.forEach((source, id) => {
         if (!source.visible && !host.staticLightSlots.some(slot => slot.source === source)) {

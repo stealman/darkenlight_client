@@ -117,6 +117,7 @@ export const Lights = {
         resetStaticLighting(this)
         resetMeshLighting(this)
         this.dayNightShadersWarmed = false
+        this.indoor = false
         this.insideBuilding = false
         this.buildingInteriorBlend = 0
         this.personalShadowLightPosition.set(Number.NaN, Number.NaN, Number.NaN)
@@ -153,6 +154,8 @@ export const Lights = {
             personalShadow.trackRenderedTransform = true
             personalShadow.bias = 0.005
             personalShadow.usePoissonSampling = true
+            personalShadow.filteringQuality = Settings.detailLevel.shadowQuality === 2
+                ? ShadowGenerator.QUALITY_HIGH : ShadowGenerator.QUALITY_MEDIUM
             personalShadow.frustumEdgeFalloff = 0.3
             this.personalLight.shadowMinZ = 0.05
             this.personalLight.shadowMaxZ = this.personalLight.range
@@ -344,6 +347,14 @@ export const Lights = {
     },
 
     setIndoor(indoor: boolean) {
+        if (indoor !== this.indoor && Settings.isShadowsEnabled()) {
+            const shadow = this.personalShadow
+            shadow.filter = indoor ? ShadowGenerator.FILTER_PCF : ShadowGenerator.FILTER_POISSONSAMPLING
+            // PCF compares projected hardware depth; keep the offset small at floor level.
+            shadow.bias = shadow.usePercentageCloserFiltering ? 0.00075 : 0.005
+            this.personalLight.shadowMinZ = shadow.usePercentageCloserFiltering ? 0.25 : 0.05
+            shadow.getShadowMap()?.resetRefreshCounter()
+        }
         this.indoor = indoor
         this.staticLightAssignmentsDirty = true
         this.updatePersonalLightPosition()
