@@ -1,21 +1,54 @@
-import { Engine, Scene, Vector3 } from '@babylonjs/core'
+import { Color4, Engine, ParticleSystem, Scene, Texture, Vector3 } from '@babylonjs/core'
+import { cavernTerrainForType } from '@game/world/cavernTerrain'
 import type { Targetable } from '@/gui/targettingManager'
 import { Settings } from '@/settings/settings'
 import { MyPlayer } from '@/data/myPlayer'
 import { WorldDataManager } from '@/data/worldDataManager'
 import { TerrainEnum1 } from '@/babylon/materials'
 import { isPartyTarget } from '@/gui/overlay/partyTarget'
+import { Lights } from '@/babylon/scene/lights'
 import { BuildingManager } from './buildings/buildingManager'
+import { cavernBiomes } from './cavernBiomes'
 import { StaticsManager } from './statics/staticsManager'
+import { TerrainManager } from './terrainManager'
 import { TERRAIN_STEP_HEIGHT } from './terrainRoofShape'
 import { MAX_SOIL_STEPS, MAX_STEP_MARKS, TerrainStepField } from './terrainStepField'
 import type { TerrainStep } from './terrainStepField'
+
+function createCavernDust(scene: Scene) {
+    const dust = new ParticleSystem('cavernFootDust', 56, scene)
+    dust.particleTexture = new Texture('/images/gfx/dust.png', scene)
+    dust.emitter = new Vector3()
+    dust.emitRate = 0
+    dust.manualEmitCount = 0
+    dust.updateSpeed = 1 / 60
+    dust.minEmitBox.set(-0.09, 0, -0.07)
+    dust.maxEmitBox.set(0.09, 0.035, 0.07)
+    dust.minLifeTime = 0.27
+    dust.maxLifeTime = 0.52
+    dust.minEmitPower = 0.36
+    dust.maxEmitPower = 0.76
+    dust.minInitialRotation = -Math.PI
+    dust.maxInitialRotation = Math.PI
+    dust.minAngularSpeed = -1.1
+    dust.maxAngularSpeed = 1.1
+    dust.colorDead = new Color4(0.53, 0.46, 0.37, 0)
+    dust.addSizeGradient(0, 0.11, 0.18)
+    dust.addSizeGradient(1, 0.27, 0.43)
+    dust.addDragGradient(0, 0)
+    dust.addDragGradient(1, 0.17)
+    dust.blendMode = ParticleSystem.BLENDMODE_STANDARD
+    dust.start()
+    return dust
+}
 
 export const StepMarksRenderer = {
     myStepMarks: new Array<TerrainStep>(),
     otherStepMarks: new Array<TerrainStep>(),
     soilStepMarks: new Array<TerrainStep & {priority: boolean}>(),
     field: null as TerrainStepField | null,
+    scene: null as Scene | null,
+    cavernDust: null as ParticleSystem | null,
     dirty: true,
 
     get maxOwnMarks() {
@@ -27,6 +60,8 @@ export const StepMarksRenderer = {
     },
 
     initialize (scene: Scene) {
+        this.scene = scene
+        this.cavernDust = null
         const engine = scene.getEngine()
         this.field = engine instanceof Engine && engine.webGLVersion >= 2 && engine.getCaps().textureFloat
             ? new TerrainStepField(scene, engine) : null
@@ -50,7 +85,8 @@ export const StepMarksRenderer = {
         const own = object === MyPlayer.myChar
         const map = WorldDataManager.getBlockMap()
         const {x, z} = object.pos
-        const block = map[Math.floor(x)]?.[Math.floor(z)]
+        const indoor = Lights.indoor
+        const block = indoor ? undefined : map[Math.floor(x)]?.[Math.floor(z)]
         const snow = block?.snowed && !block.shallowWater && !block.deepWater
         const canLeaveSoilStep = visible && !!this.field
         if (!snow && !canLeaveSoilStep) return false
@@ -58,17 +94,36 @@ export const StepMarksRenderer = {
         const straddle = side === 'L' ? -0.2 : 0.2
         const footX = x + Math.cos(rot + Math.PI / 2) * straddle + (Math.random() * 2 - 1) * randomize
         const footZ = z - Math.sin(rot + Math.PI / 2) * straddle + (Math.random() * 2 - 1) * randomize
+        let cavern: TerrainStep['cavern']
+        let soilHeight: number | undefined
+        if (indoor) {
+            const tileX = Math.round(footX)
+            const tileZ = Math.round(footZ)
+            const tile = map[tileX]?.[tileZ]
+            const terrain = TerrainManager.cavernTerrain
+            if (!tile || !terrain?.isCurrent(MyPlayer.worldId) || BuildingManager.hasFloorAtTile(tileX, tileZ)
+                || StaticsManager.getWalkableHeightAtPoint(footX, footZ) > 0) return false
+            soilHeight = terrain.sampleWalkSurface(footX, footZ)
+            if (soilHeight === undefined || Math.abs(soilHeight - yPos) > 0.26) return false
+            cavern = cavernTerrainForType(tile.type)?.biome ?? 0
+            const {footDust} = cavernBiomes[cavern]
+            if (own && footDust > 0) {
+                this.kickUpCavernDust(footX, soilHeight, footZ, rot, footDust, inCombat || MyPlayer.myChar.getMoveType() === 'R')
+            }
+        } else if (canLeaveSoilStep) {
+            soilHeight = this.getSoilStepHeight(map, footX, footZ, yPos)
+        }
         // Movement follows the highest tile under the character's collision box.
         // Anchor the impression to the terrain under the individual foot.
-        const soilHeight = canLeaveSoilStep ? this.getSoilStepHeight(map, footX, footZ, yPos) : undefined
         const soil = soilHeight !== undefined
         if (!soil && !snow) return false
         const mark: TerrainStep = {
             pos: new Vector3(footX, (soilHeight ?? yPos) + 0.01, footZ),
             rot: -randomize + Math.random() * randomize * 2 + rot + Math.PI / 2,
             creationTime: time,
-            deadTime: time + (soil ? 20000 : own ? 300000 : 60000),
-            soil
+            deadTime: time + (cavern === 2 ? 14500 : soil ? 20000 : own ? 300000 : 60000),
+            soil,
+            cavern
         }
         if (soil) {
             const priority = own || isPartyTarget(object)
@@ -88,6 +143,23 @@ export const StepMarksRenderer = {
         return true
     },
 
+    kickUpCavernDust(x: number, y: number, z: number, rotation: number, amount: number, vigorous: boolean) {
+        if (!this.scene) return
+        const dust = this.cavernDust ??= createCavernDust(this.scene)
+        const trail = vigorous ? 0.45 : 0.27
+        const xBack = -Math.cos(rotation) * trail
+        const zBack = Math.sin(rotation) * trail
+        const emitter = dust.emitter as Vector3
+        emitter.set(x, y + 0.045, z)
+        dust.direction1.set(xBack - 0.34, 0.20, zBack - 0.34)
+        dust.direction2.set(xBack + 0.34, vigorous ? 0.71 : 0.42, zBack + 0.34)
+        const opacity = (vigorous ? 0.32 : 0.24) * (0.54 + 0.46 * amount)
+        dust.color1.set(0.56, 0.49, 0.39, opacity)
+        dust.color2.set(0.67, 0.60, 0.49, opacity * 0.72)
+        const count = (vigorous ? 7 : 3) * amount * (Settings.isDetalLevelHigh() ? 1 : 0.68)
+        dust.manualEmitCount += Math.max(1, Math.round(count + Math.random() - 0.5))
+    },
+
     update(time: number) {
         if (Settings.isDetalLevelLow()) return
         const ownChanged = this.pruneMarks(this.myStepMarks, time, this.maxOwnMarks)
@@ -104,6 +176,10 @@ export const StepMarksRenderer = {
         this.otherStepMarks = []
         this.soilStepMarks = []
         this.dirty = false
+        if (this.cavernDust) {
+            this.cavernDust.manualEmitCount = 0
+            this.cavernDust.reset()
+        }
         localStorage.removeItem('myStepMarks')
         localStorage.removeItem('otherStepMarks')
         this.field?.update(this.myStepMarks, this.otherStepMarks, this.soilStepMarks)

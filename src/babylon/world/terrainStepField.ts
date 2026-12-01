@@ -6,6 +6,7 @@ import { fightSplatShader, MAX_FIGHT_SPLATS } from './fightSplatShader'
 import type { TerrainSplat } from './fightSplatShader'
 import { MAX_TREE_GROUND_TEXTURE_HEIGHT } from './trees/treeGroundSurface'
 import type { TreeGroundTextureRect } from './trees/treeGroundSurface'
+import type { CavernBiome } from '@game/world/cavernTerrain'
 
 export const MAX_STEP_MARKS = 250
 export const MAX_SOIL_STEPS = 100
@@ -26,8 +27,8 @@ const GLOW_START_ROW = STEP_ROWS + SPLAT_ROWS
 const GLOW_ROWS = Math.ceil((BUCKET_COUNT + MAX_TERRAIN_GLOWS * 4 * 2) / TEXTURE_WIDTH)
 const MARK_ROWS = GLOW_START_ROW + GLOW_ROWS
 
-export type TerrainStep = {pos: Vector3, rot: number, creationTime: number, deadTime: number, soil: boolean}
-export type StepCoverage = {snow?: string, soil?: string}
+export type TerrainStep = {pos: Vector3, rot: number, creationTime: number, deadTime: number, soil: boolean, cavern?: CavernBiome}
+export type StepCoverage = {snow?: string, soil?: string, cavern?: boolean}
 type TerrainGlow = {x: number, y: number, z: number, radius: number, color: Color3, intensity: number}
 
 function visitMarkBuckets({x, z}: Pick<Vector3, 'x' | 'z'>, reach: number, visit: (bucket: number) => void, cellSize = 1) {
@@ -312,7 +313,7 @@ export class TerrainStepField {
                     this.data[offset + 4] = sin
                     this.data[offset + 5] = (step.creationTime - this.timeOrigin) / 1000
                     this.data[offset + 6] = (step.deadTime - this.timeOrigin) / 1000
-                    this.data[offset + 7] = Number(step.soil)
+                    this.data[offset + 7] = step.cavern === undefined ? Number(step.soil) : step.cavern + 2
                 })
             }
         }
@@ -360,7 +361,7 @@ export class TerrainStepField {
         return next
     }
 
-    configure(material: PBRCustomMaterial, {snow = '0.0', soil = '0.0'}: StepCoverage = {}) {
+    configure(material: PBRCustomMaterial, {snow = '0.0', soil = '0.0', cavern = false}: StepCoverage = {}) {
         material.AddUniform('terrainStepData', 'highp sampler2D', null)
         material.AddUniform('terrainStepTime', 'float', null)
         material.AddUniform('terrainStepsActive', 'vec2', null)
@@ -378,7 +379,7 @@ export class TerrainStepField {
             effect.setFloat2('terrainStepShadowSize', this.shadowWidth, this.shadowHeight)
             effect.setFloat('terrainStepShadowRow', this.shadowStartRow)
             effect.setFloat('terrainStepWetnessEnabled', Number(this.wetSteps))
-            effect.setFloat('terrainSplatsActive', Number(marksEnabled && this.splatsActive))
+            effect.setFloat('terrainSplatsActive', Number(!cavern && marksEnabled && this.splatsActive))
         }
         material.Fragment_Definitions(`
             ${material.CustomParts.Fragment_Definitions ?? ''}
@@ -423,6 +424,7 @@ export class TerrainStepField {
                     vec3 delta = positionW - stamp.xyz;
                     if (any(greaterThan(abs(delta.xz), vec2(${Math.max(HALF_LENGTH, SOIL_HALF_LENGTH)}))) || abs(delta.y) >= 0.22) continue;
                     vec4 directionLife = terrainMarkTexel(i + 1, 0);
+                    if (directionLife.w ${cavern ? '<' : '>'} 1.5) continue;
                     bool soil = directionLife.w > 0.5;
                     float stepCoverage = soil ? coverage.y : coverage.x;
                     if (stepCoverage <= 0.0) continue;
@@ -437,12 +439,26 @@ export class TerrainStepField {
                     float strength = (1.0 - smoothstep(soil ? 0.20 : 0.35, 1.0, age))
                         * (1.0 - smoothstep(0.12, 0.22, abs(delta.y)));
                     float edge = 1.0 - radius2;
+                    ${cavern ? `
+                        bool ice = directionLife.w > 3.5;
+                        float depth = ice ? 0.003 : (directionLife.w > 2.5 ? 0.0065 : 0.019);
+                        float tread = terrainProceduralNoise(oval * vec2(15.0, 8.0) + stamp.xz);
+                        float arch = 1.0 - smoothstep(0.06, 0.52, abs(oval.x + 0.17));
+                        float sole = edge - arch * 0.30 * abs(oval.y);
+                        float print = smoothstep(0.0, 0.52, sole + (tread - 0.56) * 0.18) * strength;
+                        vec2 gradient = (forward * (oval.x / radii.x) + across * (oval.y / radii.y))
+                            * (depth * edge * strength);
+                        impression.xy += gradient * stepCoverage;
+                        if (ice) impression.z = max(impression.z, print * mix(0.45, 1.0, tread));
+                        else impression.w = max(impression.w, print * (directionLife.w > 2.5 ? 0.42 : 1.0));
+                    ` : `
                     // The derivative of the bowl tilts the lighting normal toward its center.
                     vec2 gradient = (forward * (oval.x / radii.x) + across * (oval.y / radii.y))
                         * ((soil ? 0.0157 : 0.064) * edge * strength);
                     impression.xy += gradient * stepCoverage;
                     if (soil) impression.w = max(impression.w, smoothstep(0.0, 0.72, edge) * strength);
                     else impression.z = max(impression.z, edge * edge * strength);
+                    `}
                 }
                 return impression;
             }
@@ -459,10 +475,19 @@ export class TerrainStepField {
                     * terrainStepsActive * smoothstep(0.65, 0.92, geometricNormalW.y);
                 if (any(greaterThan(stepCoverage, vec2(0.0)))) {
                     vec4 stepImpression = terrainStepImpression(vPositionW, stepCoverage);
+                    ${cavern ? `
+                    vec2 stepStrength = vec2(
+                        max(stepImpression.z, stepImpression.w * (0.65 * cavernIce)),
+                        stepImpression.w * (1.0 - cavernIce)) * stepCoverage.y;
+                    stepWetness = stepStrength;
+                    surfaceAlbedo *= 1.0 - stepStrength.y * 0.27;
+                    surfaceAlbedo = mix(surfaceAlbedo, surfaceAlbedo * 1.24 + vec3(0.025, 0.034, 0.04), stepStrength.x * 0.64);
+                    ` : `
                     vec2 stepStrength = stepImpression.zw * stepCoverage;
                     stepWetness = stepStrength * terrainStepWetnessEnabled * vec2(0.5625, 0.375);
                     surfaceAlbedo *= mix(vec3(1.0), vec3(0.73, 0.79, 0.85), stepStrength.x);
                     surfaceAlbedo *= mix(vec3(1.0), vec3(0.70, 0.66, 0.63), stepStrength.y);
+                    `}
                     vec3 stepSlope = vec3(stepImpression.x, 0.0, stepImpression.y);
                     stepSlope -= geometricNormalW * dot(geometricNormalW, stepSlope);
                     normalW = normalize(normalW - stepSlope / max(1.0, length(stepSlope)));
@@ -471,8 +496,12 @@ export class TerrainStepField {
         `)
         material.Fragment_Custom_MetallicRoughness(`
             ${material.CustomParts.Fragment_Custom_MetallicRoughness ?? ''}
+            ${cavern ? `
+            metallicRoughness.g = mix(metallicRoughness.g, max(metallicRoughness.g, 0.86), stepWetness.x * 0.86);
+            ` : `
             metallicRoughness.g *= 1.0 - max(stepWetness.x * 0.4533, stepWetness.y * 0.46);
             metallicReflectanceFactors.rgb *= 1.0 + max(stepWetness.x * 0.40, stepWetness.y * 0.30);
+            `}
         `)
     }
 }

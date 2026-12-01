@@ -1,9 +1,9 @@
 import {cavernRandom} from './cavernDecoration'
 
 export const cavernBiomes = [
-    {key: 'rocky-cavern', name: 'Rocky Cavern', wallRuggedness: 1, floorCracks: 1, wetness: 1},
-    {key: 'dark-cavern', name: 'Dark Cavern', wallRuggedness: 1.28, floorCracks: 1.09, wetness: 0.79},
-    {key: 'ice-cavern', name: 'Ice Cavern', wallRuggedness: 0.35, floorCracks: 0.55, wetness: 1.36},
+    {key: 'rocky-cavern', name: 'Rocky Cavern', wallRuggedness: 1, floorCracks: 1, wetness: 1, footDust: 1, iceGloss: 0},
+    {key: 'dark-cavern', name: 'Dark Cavern', wallRuggedness: 1.28, floorCracks: 1.09, wetness: 0.79, footDust: 0.38, iceGloss: 0},
+    {key: 'ice-cavern', name: 'Ice Cavern', wallRuggedness: 0.35, floorCracks: 0.55, wetness: 1.36, footDust: 0, iceGloss: 0.5},
 ] as const
 
 export type CavernBiome = 0 | 1 | 2

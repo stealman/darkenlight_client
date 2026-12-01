@@ -13,6 +13,7 @@ import {cavernBiomeMask} from './cavernBiomes'
 import {CavernRegionStream} from './cavernRegionStream'
 import {CavernPlayerReveal, CavernRevealChunk} from './cavernReveal'
 import {createCavernMistMaterial, createCavernRockMaterial} from './rockyCavern'
+import {StepMarksRenderer} from './stepMarksRenderer'
 import type {CavernBounds, CavernDetail} from './rockyCavernSurface'
 
 const MESH_CACHE_SIZE = 16
@@ -299,6 +300,8 @@ export class CavernWorldRenderer {
             effect?.setFloat('cavernDecorationFade', this.decorationFade(mesh))
         })
         const reveal = createCavernRockMaterial(scene, this.playerReveal, mask)
+        StepMarksRenderer.field?.configure(rock, {soil: '1.0', cavern: true})
+        StepMarksRenderer.field?.configure(reveal, {soil: '1.0', cavern: true})
         reveal.onBindObservable.add(() => {
             const effect = reveal.getEffect()
             effect?.setFloat('rockyDetail', this.detail === 'HIGH' ? 2 : this.detail === 'MEDIUM' ? 1 : 0)

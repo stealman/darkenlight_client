@@ -153,7 +153,9 @@ export function createCavernRockMaterial(scene: Scene, reveal?: {screen: Vector4
         frostRoughness = 0.94;
         if (cavernIce > 0.0) {
             float melt = terrainProceduralNoise(vec2(p.x + p.z * 0.61, p.y + p.z * 0.63) * 0.91);
-            float frost = smoothstep(0.34, 0.66, melt * 0.66 + broad * 0.25 + trickles * 0.09);
+            float frostMidpoint = 1.0 - ${cavernBiomes[2].iceGloss.toFixed(2)};
+            float frost = smoothstep(frostMidpoint - 0.16, frostMidpoint + 0.16,
+                melt * 0.66 + broad * 0.25 + trickles * 0.09);
             float glaze = (1.0 - frost) * smoothstep(0.20, 0.73, 0.38 + vCavernSurface.y * 0.45 + melt * 0.35);
             frostRoughness = mix(0.24, 0.84, frost);
             cavernWet = mix(cavernWet, max(cavernWet * 0.45, glaze * 0.92), cavernIce);
