@@ -20,7 +20,7 @@ import { CharacterManager } from '@/babylon/character/characterManager'
 import { WorldMapDataMessage } from '@/network/messageIfs'
 import { GroundItemsManager } from '@/babylon/world/groundItemsManager'
 import { OnScreenMessageManager } from '@/gui/onScreenMessageManager'
-import type { GrassOverrideChange } from '@/network/messageIfs'
+import type { GrassOverrideChange, StoneObstacleMove } from '@/network/messageIfs'
 import { NpcManager } from '@/babylon/npc/npcManager'
 import {GMManager} from '@/gm/GM'
 import {BuildingManager} from '@/babylon/world/buildings/buildingManager'
@@ -202,6 +202,10 @@ export const worldMessageHandlers = {
     processRemoveTree(data) {
         TreeManager.removeTreeAt(data.x, data.z)
         WorldRenderer.renderWorld()
+    },
+
+    processStoneObstacleMoved(data: StoneObstacleMove) {
+        if (data.worldId === MyPlayer.worldId) StaticsManager.moveStoneObstacle(data)
     },
 
     processAddStaticObject(data) {

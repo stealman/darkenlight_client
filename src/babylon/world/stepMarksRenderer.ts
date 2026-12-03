@@ -1,4 +1,4 @@
-import { Color4, DynamicTexture, Engine, ParticleSystem, Scene, Texture, Vector3 } from '@babylonjs/core'
+import { Color4, Engine, ParticleSystem, Scene, Vector3 } from '@babylonjs/core'
 import { cavernTerrainForType } from '@game/world/cavernTerrain'
 import type { Targetable } from '@/gui/targettingManager'
 import { Settings } from '@/settings/settings'
@@ -9,31 +9,12 @@ import { isPartyTarget } from '@/gui/overlay/partyTarget'
 import { Lights } from '@/babylon/scene/lights'
 import { BuildingManager } from './buildings/buildingManager'
 import { cavernBiomes } from './cavernBiomes'
+import { CAVERN_DUST_LIFETIME, getCavernDustTexture } from './cavernDust'
 import { StaticsManager } from './statics/staticsManager'
 import { TerrainManager } from './terrainManager'
 import { TERRAIN_STEP_HEIGHT } from './terrainRoofShape'
 import { MAX_SOIL_STEPS, MAX_STEP_MARKS, TerrainStepField } from './terrainStepField'
 import type { TerrainStep } from './terrainStepField'
-
-function createCavernDustTexture(scene: Scene) {
-    const texture = new DynamicTexture('cavernDustCloud', 64, scene, false, Texture.BILINEAR_SAMPLINGMODE)
-    texture.wrapU = texture.wrapV = Texture.CLAMP_ADDRESSMODE
-    const ctx = texture.getContext()
-    // Overlapping wisps give the puff a soft, uneven silhouette at every rotation.
-    for (const [x, y, radius, opacity] of [
-        [29, 34, 26, 0.79], [42, 33, 19, 0.65], [24, 23, 18, 0.56],
-        [17, 40, 14, 0.46], [34, 45, 16, 0.42], [39, 20, 13, 0.35],
-    ]) {
-        const wisp = ctx.createRadialGradient(x, y, 0, x, y, radius)
-        wisp.addColorStop(0, `rgba(255,255,255,${opacity})`)
-        wisp.addColorStop(0.55, `rgba(255,255,255,${opacity * 0.42})`)
-        wisp.addColorStop(1, 'rgba(255,255,255,0)')
-        ctx.fillStyle = wisp
-        ctx.fillRect(x - radius, y - radius, radius * 2, radius * 2)
-    }
-    texture.update()
-    return texture
-}
 
 function createCavernDust(scene: Scene) {
     // At most six particles per step mark, with up to four marks per second.
@@ -41,15 +22,15 @@ function createCavernDust(scene: Scene) {
     // Particles in group 0 draw before the blended rock. Use the finished terrain depth.
     dust.renderingGroupId = 1
     scene.setRenderingAutoClearDepthStencil(dust.renderingGroupId, false)
-    dust.particleTexture = createCavernDustTexture(scene)
+    dust.particleTexture = getCavernDustTexture(scene)
     dust.emitter = new Vector3()
     dust.emitRate = 0
     dust.manualEmitCount = 0
     dust.updateSpeed = 1 / 60
     dust.minEmitBox.set(-0.15, 0, -0.15)
     dust.maxEmitBox.set(0.15, 0.05, 0.15)
-    dust.minLifeTime = 8.4
-    dust.maxLifeTime = 12.4
+    dust.minLifeTime = CAVERN_DUST_LIFETIME.min
+    dust.maxLifeTime = CAVERN_DUST_LIFETIME.max
     dust.minEmitPower = 0.50
     dust.maxEmitPower = 0.84
     dust.minInitialRotation = -Math.PI

@@ -9,7 +9,6 @@ import {characterGameMode} from './workerProtocol'
 import {GameProcessor} from '@game/processor/gameProcessor'
 import {CharactersManager} from '@game/character/charManager'
 import {CharacterRepo} from '@game/db/repositories/characters'
-import {GameManager} from '@game/game/game'
 import {loadWorldBundle} from './worldBundle'
 import type {RuntimePlatform} from '@game/runtime/platform'
 
@@ -128,7 +127,7 @@ async function start(options: WorkerStart) {
             if (existing.length > 1 || (existing.length === 1 && (existing[0].name !== options.profile.name
                 || (existing[0].class === 'GM') !== options.profile.gm))) throw new Error('Save contains a different character')
             if (!existing.length) {
-                await CharactersManager.createCharacter(options.profile.name, null, GameManager.worlds.get(1)!,
+                await CharactersManager.createCharacter(options.profile.name, null,
                     options.profile.gm ? 'GM' : options.profile.classKey, options.profile.gender ?? 'M')
                 await storage.flush()
             }

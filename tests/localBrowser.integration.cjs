@@ -73,6 +73,8 @@ async function main() {
         const gmProfile = empty.profiles[0]
         const gmSave = EJSON.parse(empty.save)
         assert.equal(gmSave.collections.characters[0].class, 'GM')
+        const {world, x, z} = gmSave.collections.characters[0].gameData
+        assert.deepEqual([world, x, z], [2, 97, 74])
         assert.equal(gmSave.collections.characters[0].inventory.items.length, 0)
         assert.deepEqual(Object.keys(gmSave.collections).sort(), ['characters', 'counters'])
         await page.evaluate(async () => {
@@ -92,6 +94,15 @@ async function main() {
         })
         await worldsDialog.getByRole('button', {name: 'Close', exact: true}).click()
         await worldsDialog.waitFor({state: 'hidden'})
+        await page.evaluate(async () => {
+            const {GMManager} = await import('/src/gm/GM.ts')
+            const {MyPlayer} = await import('/src/data/myPlayer.ts')
+            GMManager.teleport(1, 952, 996, MyPlayer.myChar.id)
+        })
+        await waitFor(() => page.evaluate(async () => {
+            const {MyPlayer} = await import('/src/data/myPlayer.ts')
+            return MyPlayer.worldId === 1 && !MyPlayer.worldTransitionPending
+        }), 'GM entered the outdoor world')
         await page.getByRole('button', {name: 'Biome', exact: true}).click()
         await page.getByRole('button', {name: 'No grass', exact: true}).click()
         await page.waitForFunction(async () => {

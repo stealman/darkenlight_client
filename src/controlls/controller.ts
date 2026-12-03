@@ -11,6 +11,7 @@ import { AudioManager } from '@/babylon/audio/audioManager'
 import { ActionButtonsManager } from '@/gui/actionButtonsManager'
 import { GuiButtonsManager } from '@/gui/guiButtonsManager'
 import { GroundItemsManager } from '@/babylon/world/groundItemsManager'
+import { StaticsManager } from '@/babylon/world/statics/staticsManager'
 import { CharacterManager } from '@/babylon/character/characterManager'
 import { MonsterManager } from '@/babylon/monsters/monsterManager'
 import { NpcManager } from '@/babylon/npc/npcManager'
@@ -68,6 +69,8 @@ export const Controller = {
         }
         const onPointerLeave = () => {
             cancelGmHover()
+            this.hoverPointer = null
+            if (!GuiButtonsManager.stonePointedByTouch) GuiButtonsManager.setPointedStone(null)
             if (!GMManager.staticHoverActive) return
             GMManager.staticHoverActive = false
             GMSceneManager.hoverBlockMarker?.setEnabled(false)
@@ -150,7 +153,10 @@ export const Controller = {
         const pointer = this.hoverPointer
         const canvas = scene.getEngine().getRenderingCanvas()
         if (!pointer || !canvas || !document.hasFocus() || MyPlayer.isDead.value ||
-            GMManager.consumePointerMoveEvents || document.elementFromPoint(pointer.x, pointer.y) !== canvas) return
+            GMManager.consumePointerMoveEvents || document.elementFromPoint(pointer.x, pointer.y) !== canvas) {
+            if (!GuiButtonsManager.stonePointedByTouch) GuiButtonsManager.setPointedStone(null)
+            return
+        }
 
         const rect = canvas.getBoundingClientRect()
         if (rect.width <= 0 || rect.height <= 0) return
@@ -204,6 +210,9 @@ export const Controller = {
             const guard = NpcManager.guards.get(id)
             if (guard?.model?.initialized) checkActor(guard, guard.model.node.position)
         }
+        const stone = StaticsManager.stoneObstacles?.pick(this.hoverRay, nearestDistance) ?? null
+        GuiButtonsManager.setPointedStone(stone)
+        if (stone) return
         if (target) {
             const actor = target as Targetable
             actor.nameDisplayTime = Math.max(actor.nameDisplayTime, time + 600)
@@ -335,7 +344,14 @@ export const Controller = {
         }
     },
 
-    resolveLeftPressed(pointerInfo, scene) {
+    resolveLeftPressed(pointerInfo: PointerInfo, scene: Scene) {
+        if ((pointerInfo.event as PointerEvent).pointerType === 'touch') {
+            this.hoverPointer = null
+            scene.createPickingRayToRef(scene.pointerX, scene.pointerY, this.hoverWorld, this.hoverRay, scene.activeCamera)
+            const stone = StaticsManager.stoneObstacles?.pick(this.hoverRay) ?? null
+            GuiButtonsManager.setPointedStone(stone, stone !== null)
+            if (stone) return
+        }
         const { clientX, clientY } = pointerInfo.event
         const pick = scene.pick(clientX, clientY)
         if (!pick?.ray) return

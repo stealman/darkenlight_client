@@ -67,7 +67,7 @@ import { masonryBatches } from '@/babylon/world/masonryBatch'
 import { StaticSunShadowBoxes } from '../sunShadowProxyBatch'
 import {TerrainManager} from '../terrainManager'
 import {StoneObstacle, StoneObstacleBatches} from './objects/stoneObstacle'
-import {STONE_OBSTACLE_STATIC_ID, type StoneObstacleMetadata} from '@game/world/statics/stoneObstacle'
+import {STONE_OBSTACLE_STATIC_ID, type StoneObstacleMetadata, type StoneObstacleMove} from '@game/world/statics/stoneObstacle'
 
 type StaticObjectData = {
     tp: number; x: number; z: number; tmp?: boolean
@@ -283,12 +283,8 @@ export const StaticsManager = {
             this.objectsRevision.value++
             const added = this.allStatics[this.allStatics.length - 1]
             if (added.type === 241 || added.type === 242) this.fireplaces.add(added)
-            const tile = `${added.position.x};${added.position.z}`
-            let stack = this.staticsByTile.get(tile)
-            if (!stack) this.staticsByTile.set(tile, stack = new Set())
-            stack.add(added)
-            this.dirtyStaticTiles.add(tile)
-            this.cornerConnectionsDirty = true
+            this.indexStaticPosition(added)
+            if (added.type !== STONE_OBSTACLE_STATIC_ID) this.cornerConnectionsDirty = true
             let objects = this.staticsByType.get(added.type)
             if (!objects) {
                 objects = new Set()
@@ -305,13 +301,6 @@ export const StaticsManager = {
                     }
                 }
             }
-            // Full footprint also covers thin fences, connected corners and
-            // the pillars of rotated dungeon entrances. Exact tests stay below.
-            const padding = Math.max(0, -added.getCollisionTolerance())
-            this.collisionGrid.add(added,
-                added.position.x - 0.5 - padding, added.position.z - 0.5 - padding,
-                added.position.x + added.getSizeX() - 0.5 + padding,
-                added.position.z + added.getSizeZ() - 0.5 + padding)
             if (added.getWalkableHeight() !== null) {
                 for (let offsetX = 0; offsetX < added.getSizeX(); offsetX++) {
                     for (let offsetZ = 0; offsetZ < added.getSizeZ(); offsetZ++) {
@@ -320,6 +309,31 @@ export const StaticsManager = {
                 }
             }
             if (resolveStacking) this.resolveStackedStaticPositions()
+        }
+    },
+
+    indexStaticPosition(obj: StaticObject) {
+        const {x, z} = obj.position
+        const tile = `${x};${z}`
+        let stack = this.staticsByTile.get(tile)
+        if (!stack) this.staticsByTile.set(tile, stack = new Set())
+        stack.add(obj)
+        this.dirtyStaticTiles.add(tile)
+        // Full footprint also covers thin fences, connected corners and entrance pillars.
+        const padding = Math.max(0, -obj.getCollisionTolerance())
+        this.collisionGrid.add(obj, x - 0.5 - padding, z - 0.5 - padding,
+            x + obj.getSizeX() - 0.5 + padding, z + obj.getSizeZ() - 0.5 + padding)
+    },
+
+    unindexStaticTile(obj: StaticObject) {
+        const tile = `${obj.position.x};${obj.position.z}`
+        const stack = this.staticsByTile.get(tile)
+        if (!stack) return
+        stack.delete(obj)
+        if (stack.size) this.dirtyStaticTiles.add(tile)
+        else {
+            this.staticsByTile.delete(tile)
+            this.dirtyStaticTiles.delete(tile)
         }
     },
 
@@ -429,17 +443,8 @@ export const StaticsManager = {
                 obj.dispose()
                 this.allStatics.splice(i, 1)
                 this.objectsRevision.value++
-                const tile = `${obj.position.x};${obj.position.z}`
-                const stack = this.staticsByTile.get(tile)
-                if (stack) {
-                    stack.delete(obj)
-                    if (stack.size > 0) this.dirtyStaticTiles.add(tile)
-                    else {
-                        this.staticsByTile.delete(tile)
-                        this.dirtyStaticTiles.delete(tile)
-                    }
-                }
-                this.cornerConnectionsDirty = true
+                this.unindexStaticTile(obj)
+                if (obj.type !== STONE_OBSTACLE_STATIC_ID) this.cornerConnectionsDirty = true
                 if (finalize) {
                     this.resolveStackedStaticPositions()
                     StaticFireParticleManager.flush()
@@ -450,7 +455,37 @@ export const StaticsManager = {
         return false
     },
 
+    moveStoneObstacle({from, to}: StoneObstacleMove) {
+        const batches = this.stoneObstacles
+        if (!batches) return
+        const source = from && this.staticsByTile.get(`${from.x};${from.z}`)
+        const stone = source && Array.from(source).find(obj => obj instanceof StoneObstacle)
+        if (stone && to) {
+            this.unindexStaticTile(stone)
+            const y = this.getBaseHeight(to.x, to.z, stone.type, this.staticPositions?.surface)
+            stone.moveTo(to.x, y, to.z, batches.visible.has(stone))
+            this.indexStaticPosition(stone)
+            this.objectsRevision.value++
+        } else if (to) {
+            this.addObject({x: to.x, z: to.z, tp: STONE_OBSTACLE_STATIC_ID, meta: to.meta}, false)
+        } else if (stone && from) {
+            this.removeObjectAt(from.x, from.z, STONE_OBSTACLE_STATIC_ID, false)
+        } else return
+
+        batches.clear()
+        this.visibleStatics = this.visibleStatics.filter(obj => obj.type !== STONE_OBSTACLE_STATIC_ID)
+        for (const obj of this.staticsByType.get(STONE_OBSTACLE_STATIC_ID) ?? []) {
+            if (obj instanceof StoneObstacle && this.isStaticVisible(obj)) {
+                this.visibleStatics.push(obj)
+                this.renderStoneObstacle(obj)
+            }
+        }
+        batches.flush()
+        if (!stone?.isSliding || !batches.visible.has(stone)) Lights.invalidateStaticShadowMaps()
+    },
+
     clearWorld() {
+        this.stoneObstacles?.clearDust()
         Lights.clearStaticLights()
         StaticFireBatches.clear()
         StaticFireBatches.flush()
@@ -489,6 +524,7 @@ export const StaticsManager = {
     },
 
     onFrame(timeRate: number, time: number) {
+        this.stoneObstacles?.onFrame(time)
         const closest = MyPlayer.myChar
             ? this.getClosestStaticInDistance(305, MyPlayer.myChar.pos, 2)
             : null
@@ -582,8 +618,8 @@ export const StaticsManager = {
             if (element instanceof StumpWithAxe) element.prepareAxe()
             if (element instanceof CemeteryIronFence) element.prepareFenceLayout(fenceGroundHeight)
             if (element instanceof StoneObstacle) {
-                const terrain = Lights.indoor ? TerrainManager.cavernTerrain : undefined
-                element.prepare(this.stoneObstacles!, terrain ?? undefined, WorldDataManager.getBlockMap())
+                this.renderStoneObstacle(element)
+                continue
             }
             const blockStart = WorldRenderer.block1!.matrices.length
             const prefabStart = element.prefab?.matrices.length ?? 0
@@ -599,6 +635,12 @@ export const StaticsManager = {
         StaticEquipPartsRenderer.flush()
         SpecimenPrefabs.flush()
         this.stoneObstacles?.flush()
+    },
+
+    renderStoneObstacle(stone: StoneObstacle) {
+        const terrain = Lights.indoor ? TerrainManager.cavernTerrain : null
+        stone.prepare(this.stoneObstacles!, terrain ?? undefined, WorldDataManager.getBlockMap())
+        stone.render()
     },
 
     resolveConnectingCorners() {
@@ -693,19 +735,24 @@ export const StaticsManager = {
         return footprints
     },
 
+    isStaticVisible(obj: StaticObject) {
+        if (obj instanceof StoneObstacle && obj.isSliding) return true
+        const x = Math.floor(obj.position.x)
+        const z = Math.floor(obj.position.z)
+        return (obj instanceof StoneEntrance && Lights.indoor
+            ? ViewportManager.isPointNearVisibleBounds(obj.renderPosition.x, obj.renderPosition.z, 3)
+            : ViewportManager.isPointInVisibleMatrix(x, z, 2, obj.position.y))
+            || ((obj instanceof CemeteryIronFence || obj instanceof StoneObstacle) && obj.getSize() > 1
+                && ViewportManager.isPointInVisibleMatrix(x + obj.getSizeX() - 1, z + obj.getSizeZ() - 1, 2, obj.position.y))
+    },
+
     updateVisibleObjects() {
         const previousVisible = new Set(this.visibleStatics)
         const nextVisible: StaticObject[] = []
         this.visibleShrubs.length = 0
 
         for (const obj of this.allStatics) {
-            const x = Math.floor(obj.position.x)
-            const z = Math.floor(obj.position.z)
-            if ((obj instanceof StoneEntrance && Lights.indoor
-                ? ViewportManager.isPointNearVisibleBounds(obj.renderPosition.x, obj.renderPosition.z, 3)
-                : ViewportManager.isPointInVisibleMatrix(x, z, 2, obj.position.y))
-                || ((obj instanceof CemeteryIronFence || obj instanceof StoneObstacle) && obj.getSize() > 1
-                    && ViewportManager.isPointInVisibleMatrix(x + obj.getSizeX() - 1, z + obj.getSizeZ() - 1, 2, obj.position.y))) {
+            if (this.isStaticVisible(obj)) {
                 nextVisible.push(obj)
                 if (obj instanceof Shrub) this.visibleShrubs.push(obj)
                 if (!previousVisible.has(obj)) {

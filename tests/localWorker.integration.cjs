@@ -69,7 +69,9 @@ async function main() {
         const messages = current.events.filter(event => event.kind === 'frame' && event.connectionId === 'one').flatMap(event => event.frame)
         const character = login.frame.find(message => message.t === 2).d.char
         assert(character, 'Actual game runtime did not create a character')
-        const initialClock = messages.find(message => message.t === 7).d.dayNightCycle
+        const initialWorld = messages.find(message => message.t === 7).d
+        assert.deepEqual([initialWorld.id, character.x, character.z], [2, 97, 74])
+        const initialClock = initialWorld.dayNightCycle
         assert.equal(initialClock.day, 1)
         assert.equal(initialClock.paused, false)
         assert.ok(initialClock.phase < 0.01, 'New character did not start at midnight')

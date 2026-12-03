@@ -52,6 +52,7 @@ export const MessageProcessor = {
                 staticChangesPending = false
             }
             switch (msg.t) {
+                case 108: this.processStoneObstacleMoved(msg.d); break
                 case 104: this.processMagicArrow(msg.d); break
                 case 105: this.processHealingSpell(msg.d); break
                 case 106: this.processHealerTreatment(msg.d); break

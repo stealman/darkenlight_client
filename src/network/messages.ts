@@ -82,6 +82,15 @@ export class AccountCharacterClaimMsg implements Message {
     }
 }
 
+export class PushStoneObstacleMsg implements Message {
+    t = 50
+    d: {worldId: number, x: number, z: number}
+
+    constructor(worldId: number, x: number, z: number) {
+        this.d = {worldId, x, z}
+    }
+}
+
 export class UseBuildingDoorMsg implements Message {
     t: number = 40
     d: {id: number}

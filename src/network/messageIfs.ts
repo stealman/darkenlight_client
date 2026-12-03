@@ -80,6 +80,8 @@ export interface WorldMapDataMessage {
 
 export type GrassOverrideChange = {worldId: number, tile: number, excluded: boolean, level?: number} | {error: true}
 
+export type {StoneObstacleMove} from '@game/world/statics/stoneObstacle'
+
 export interface FoggyAreaData {
     id: number
     x: number

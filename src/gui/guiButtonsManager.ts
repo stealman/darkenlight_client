@@ -6,7 +6,7 @@ import { MyPlayer } from '@/data/myPlayer'
 import { WorldDataManager } from '@/data/worldDataManager'
 import { WeaponCategories, WeaponTags } from '@/data/items/item'
 import { Connector } from '@/network/connector'
-import { FireArrowsActionMsg, GatheringActionMsg, RequestCookingMsg, RestingActionMsg, UseBuildingDoorMsg } from '@/network/messages'
+import { FireArrowsActionMsg, GatheringActionMsg, PushStoneObstacleMsg, RequestCookingMsg, RestingActionMsg, UseBuildingDoorMsg } from '@/network/messages'
 import { CharacterAction, CharacterActions } from '@/data/actions/characterActions'
 import { TargetingManager } from '@/gui/targettingManager'
 import { GMManager } from '@/gm/GM'
@@ -26,6 +26,8 @@ import {ShearSheepMsg} from '@/network/messages'
 import {Settings} from '@/settings/settings'
 import { SignpostReader } from '@/gui/signpostReader'
 import type { WoodenSignpost } from '@/babylon/world/statics/objects/woodenSignpost'
+import type { StoneObstacle } from '@/babylon/world/statics/objects/stoneObstacle'
+import { STONE_OBSTACLE_PUSH_RANGE, stoneObstacleOffset } from '@game/world/statics/stoneObstacle'
 
 const CAMP_BARREL_STATIC_TYPE = 305
 const SIGNPOST_STATIC_TYPE = 404
@@ -87,6 +89,7 @@ export const GuiOpportunityActions = {
     COOKING: new GuiOpportunityButtonAction("COOKING", "btn_cooking"),
     USE_DOOR: new GuiOpportunityButtonAction("USE_DOOR", "btn_use_door"),
     USE_CHEST: new GuiOpportunityButtonAction("USE_CHEST", "btn_use_chest"),
+    PUSH_STONE: new GuiOpportunityButtonAction('PUSH_STONE', 'btn_push'),
     READ_SIGNPOST: new GuiOpportunityButtonAction('READ_SIGNPOST', 'btn_lupa'),
     NPC_USE: new GuiOpportunityButtonAction("NPC_USE", "btn_chat"),
     NPC_EDIT: new GuiOpportunityButtonAction("NPC_EDIT", "", "NPC"),
@@ -104,9 +107,14 @@ export const GuiButtonsManager = {
     primaryOpportunityButton: null as GuiOpportunityButton | null,
     nextOpportunityUpdateAt: 0,
     opportunityDistances: new Map<string, number>(),
+    pushableStone: null as StoneObstacle | null,
+    pointedStone: null as StoneObstacle | null,
+    stonePointedByTouch: false,
 
     initialize() {
         this.nextOpportunityUpdateAt = 0
+        this.pushableStone = this.pointedStone = null
+        this.stonePointedByTouch = false
         this.btnBackpack = document.getElementById("btn-backpack") as HTMLDivElement
         this.btnCharacter = document.getElementById("btn-character") as HTMLDivElement
         this.opportunityButtonsPanel = document.getElementById("opportunity-action-buttons") as HTMLElement
@@ -130,6 +138,9 @@ export const GuiButtonsManager = {
         this.opportunityButtons.set(GuiOpportunityActions.COOKING.name, new GuiOpportunityButton(GuiOpportunityActions.COOKING))
         this.opportunityButtons.set(GuiOpportunityActions.USE_DOOR.name, new GuiOpportunityButton(GuiOpportunityActions.USE_DOOR))
         this.opportunityButtons.set(GuiOpportunityActions.USE_CHEST.name, new GuiOpportunityButton(GuiOpportunityActions.USE_CHEST))
+        const pushStone = new GuiOpportunityButton(GuiOpportunityActions.PUSH_STONE)
+        pushStone.htmlEl.setAttribute('role', 'button')
+        this.opportunityButtons.set(GuiOpportunityActions.PUSH_STONE.name, pushStone)
         this.opportunityButtons.set(GuiOpportunityActions.NPC_USE.name, new GuiOpportunityButton(GuiOpportunityActions.NPC_USE))
         this.opportunityButtons.set(GuiOpportunityActions.NPC_EDIT.name, new GuiOpportunityButton(GuiOpportunityActions.NPC_EDIT))
         this.opportunityButtons.set(GuiOpportunityActions.BOT_EDIT.name, new GuiOpportunityButton(GuiOpportunityActions.BOT_EDIT))
@@ -174,6 +185,7 @@ export const GuiButtonsManager = {
         if (MyPlayer.isDead.value) {
             this.opportunityButtons.forEach((button) => button.setVisible(false))
             this.setPrimaryOpportunityButton(null)
+            this.setPointedStone(null)
             this.nextOpportunityUpdateAt = 0
             return
         }
@@ -210,6 +222,19 @@ export const GuiButtonsManager = {
         const barrelDistance = barrel
             ? StaticsManager.getDistanceToStaticFootprint(MyPlayer.myChar.pos, barrel.position, barrel.getSize()) : Infinity
         this.opportunityDistances.set(GuiOpportunityActions.USE_CHEST.name, barrelDistance * barrelDistance)
+        if (this.pointedStone && !StaticsManager.stoneObstacles?.visible.has(this.pointedStone)) this.setPointedStone(null)
+        this.pushableStone = this.getPushableStone()
+        const pushStone = this.opportunityButtons.get(GuiOpportunityActions.PUSH_STONE.name)!
+        pushStone.setVisible(this.pushableStone !== null)
+        if (this.pushableStone) {
+            const label = t('stoneObstacle.push')
+            if (pushStone.htmlEl.title !== label) {
+                pushStone.htmlEl.title = label
+                pushStone.htmlEl.setAttribute('aria-label', label)
+            }
+        }
+        this.opportunityDistances.set(GuiOpportunityActions.PUSH_STONE.name,
+            this.pushableStone ? this.getStoneDistanceSquared(this.pushableStone) : Infinity)
         const signpost = this.getClosestReadableSignpost()
         this.opportunityButtons.get(GuiOpportunityActions.READ_SIGNPOST.name)!.setVisible(signpost !== null)
         const signpostDistance = signpost
@@ -244,6 +269,47 @@ export const GuiButtonsManager = {
         )
 
         this.updateOpportunityPriority()
+        this.updateStoneHighlights()
+    },
+
+    setPointedStone(stone: StoneObstacle | null, byTouch = false) {
+        if (this.pointedStone === stone && this.stonePointedByTouch === byTouch) return
+        if (byTouch || this.stonePointedByTouch) this.nextOpportunityUpdateAt = 0
+        this.pointedStone = stone
+        this.stonePointedByTouch = byTouch
+        this.updateStoneHighlights()
+    },
+
+    updateStoneHighlights() {
+        const primary = this.primaryOpportunityButton?.action === GuiOpportunityActions.PUSH_STONE ? this.pushableStone : null
+        StaticsManager.stoneObstacles?.setHighlights(this.pointedStone, primary)
+    },
+
+    getStoneDistanceSquared(stone: StoneObstacle) {
+        const {x, z} = MyPlayer.myChar.pos
+        const {dx, dz} = stoneObstacleOffset(x, z, stone.position.x, stone.position.z, stone.getSizeX(), stone.getSizeZ())
+        return dx * dx + dz * dz
+    },
+
+    getPushableStone() {
+        const visible = StaticsManager.stoneObstacles?.visible
+        if (!visible?.size) return null
+        const rangeSquared = STONE_OBSTACLE_PUSH_RANGE ** 2
+        const pointed = this.pointedStone
+        if (this.stonePointedByTouch && pointed && visible.has(pointed)) {
+            const distance = this.getStoneDistanceSquared(pointed)
+            if (distance > 0 && distance <= rangeSquared) return pointed
+        }
+        let closest: StoneObstacle | null = null
+        let bestDistance = rangeSquared
+        for (const stone of visible) {
+            const distance = this.getStoneDistanceSquared(stone)
+            if (distance > 0 && distance <= bestDistance) {
+                bestDistance = distance
+                closest = stone
+            }
+        }
+        return closest
     },
 
     cacheOpportunityDistance(actionName: string, target: {x: number, z: number} | null | undefined) {
@@ -387,6 +453,11 @@ export const GuiButtonsManager = {
             case GuiOpportunityActions.USE_CHEST.name:
                 this.clickOnUseChestButton()
                 break
+            case GuiOpportunityActions.PUSH_STONE.name: {
+                const stone = this.getPushableStone()
+                if (stone) Connector.sendMessage(new PushStoneObstacleMsg(MyPlayer.worldId, stone.position.x, stone.position.z))
+                break
+            }
             case GuiOpportunityActions.NPC_USE.name:
                 this.clickOnNpcUseButton()
                 break
