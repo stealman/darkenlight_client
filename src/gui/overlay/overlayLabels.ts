@@ -73,7 +73,7 @@ export class OverlayLabels {
     addSpeech(data: CharacterSpeechData) {
         const char = data.id === MyPlayer.myChar?.id ? MyPlayer.myChar : CharacterManager.characters.get(data.id)
         if (!char || typeof data.text !== 'string' || !this.view.ctx) return
-        const text = data.text.slice(0, 100).trim()
+        const text = data.text.trim()
         if (!text) return
         // Measure on the same kind of offscreen canvas used for rasterization.
         // The mobile spacing correction belongs only to direct overlay text.
@@ -102,7 +102,8 @@ export class OverlayLabels {
         if (line) lines.push(line)
         const bubbles = this.speech.get(char) || []
         const color = '#e9dabe'
-        bubbles.push({lines, color, width: 0, height: 0, image: null, expiresAt: Date.now() + 3000 + (text.length - 1) * 3000 / 99})
+        const duration = Math.min(9000, 3000 + (text.length - 1) * 3000 / 99)
+        bubbles.push({lines, color, width: 0, height: 0, image: null, expiresAt: Date.now() + duration})
         this.prepareSpeechBubble(bubbles[bubbles.length - 1])
         this.speech.set(char, bubbles)
     }

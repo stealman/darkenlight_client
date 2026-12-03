@@ -16,7 +16,10 @@
             </button>
             <div ref="actionsMenu" class="party-actions">
                 <button class="party-menu-button" :aria-label="t('party.actions')" :aria-expanded="menuOpen" @click="menuOpen = !menuOpen"><svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 5h12M4 10h12M4 15h12" /></svg></button>
-                <button v-if="menuOpen" class="party-leave dialog-button" @click="leave"><span class="ui-text-gradient--button-state">{{ t('party.leave') }}</span></button>
+                <button v-if="menuOpen" class="party-leave dialog-button" :disabled="state.leaveLocked"
+                    :title="state.leaveLocked ? t('party.leaveLocked') : undefined" @click="leave">
+                    <span class="ui-text-gradient--button-state">{{ t('party.leave') }}</span>
+                </button>
             </div>
         </section>
     </Teleport>

@@ -16,6 +16,7 @@ import { CharacterManager } from '@/babylon/character/characterManager'
 import { MonsterManager } from '@/babylon/monsters/monsterManager'
 import { NpcManager } from '@/babylon/npc/npcManager'
 import type { Targetable } from '@/gui/targettingManager'
+import { StoryManager } from '@/data/storyManager'
 
 const HOVER_AXES = ['x', 'y', 'z'] as const
 const GM_TILE_HOVER_INTERVAL_MS = 50
@@ -81,6 +82,7 @@ export const Controller = {
             canvas?.removeEventListener('pointerleave', onPointerLeave)
         })
         scene.onPointerObservable.add((pointerInfo) => {
+            if (StoryManager.blocked.value) return
             if (pointerInfo.type === PointerEventTypes.POINTERDOWN) cancelGmHover()
             if (WorldAreaPreview.handlePointer(pointerInfo, scene)) return
             if ((pointerInfo.event as PointerEvent).pointerType === 'mouse' &&

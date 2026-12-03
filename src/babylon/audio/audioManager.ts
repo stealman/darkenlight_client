@@ -66,6 +66,7 @@ export const AudioManager = {
     scissorsSound: null as Sound | null,
     doorOpenSound: null as Sound | null,
     doorCloseSound: null as Sound | null,
+    stoneSlideSound: null as Sound | null,
 
     initialize(scene: Scene) {
         this.preloadSpellSounds(scene)
@@ -233,6 +234,11 @@ export const AudioManager = {
             volume: 1,
             playbackRate: 1,
         });
+
+        const stoneSlide = Object.assign(new Sound('stoneSlide', this.BASE_PATH_SFX + 'stone-slide.ogg', scene, () => {
+            stoneSlide.loaded = true
+        }), {loaded: false, defaultVolume: 1})
+        this.stoneSlideSound = stoneSlide
 
         this.deathSound = new Sound("death", AudioManager.BASE_PATH_SFX + "death.ogg", scene, function() {
             AudioManager.deathSound!['loaded'] = true;
@@ -580,6 +586,10 @@ export const AudioManager = {
 
     playDoorCloseSound(position: Vector3) {
         this.playSoundAt(this.doorCloseSound, position)
+    },
+
+    playStoneSlideSound(position: Vector3) {
+        this.playSoundAt(this.stoneSlideSound, position)
     },
 
     playSoundAt(sourceSound: Sound | null, position: Vector3) {

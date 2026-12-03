@@ -89,6 +89,20 @@ async function main() {
             assert.deepEqual(reloads, [], 'Creating or switching characters triggered a development server reload')
             assert.deepEqual(mapRequests, [], 'Ordinary play decoded authoring PNG maps')
             assert.deepEqual(await page.evaluate(() => window.__mapRequests ?? []), [], 'Local play requested terrain chunks from the simulation')
+            const cavern = await page.evaluate(async () => {
+                const {Renderer} = await import('/src/babylon/scene/renderer.ts')
+                const {Lights} = await import('/src/babylon/scene/lights.ts')
+                const {TerrainManager} = await import('/src/babylon/world/terrainManager.ts')
+                const {MyPlayer} = await import('/src/data/myPlayer.ts')
+                return {
+                    environment: Renderer.environmentType,
+                    indoorLighting: Lights.indoor,
+                    terrainReady: TerrainManager.cavernTerrain?.isReadyAt(MyPlayer.myChar.pos.x, MyPlayer.myChar.pos.z),
+                    hasRock: Renderer.scene.meshes.some(mesh => mesh.name === 'rockyCavernChunk' && mesh.isEnabled()),
+                }
+            })
+            assert.deepEqual(cavern, {environment: 'indoor', indoorLighting: true, terrainReady: true, hasRock: true},
+                'The starter cavern must use indoor lighting and rocky terrain after each login')
             assert.equal(await page.evaluate(async () => {
                 const {Renderer} = await import('/src/babylon/scene/renderer.ts')
                 const {EquipManager} = await import('/src/babylon/item/equipManager.ts')
@@ -127,6 +141,33 @@ async function main() {
                 throw new Error('Page reloaded after choosing character class')
             }),
         ])
+        await page.locator('.awakening-prompt button').click()
+        await page.locator('#system-buttons').waitFor()
+        const areaBanner = page.locator('.area-announcement-name:not(.quest-announcement)')
+        const questBanner = page.locator('.quest-announcement')
+        await areaBanner.waitFor()
+        assert.equal(await questBanner.count(), 0, 'The quest announcement must wait for the location title')
+        await questBanner.waitFor()
+        assert.equal(await areaBanner.count(), 0)
+        assert.equal(await page.locator('#btn-character.character-quest-unread').count(), 0)
+        await questBanner.waitFor({state: 'hidden'})
+        const questAlert = page.locator('#btn-character.character-quest-unread')
+        await questAlert.waitFor()
+        assert.equal(await page.locator('#minimap-fps').count(), 0)
+        await questAlert.click()
+        const questTab = page.locator('#story-quests-tab')
+        await questTab.waitFor()
+        assert.equal(await questTab.getAttribute('aria-selected'), 'true')
+        assert.equal(await questAlert.count(), 0)
+        const quest = page.locator('.quest-toggle')
+        assert.equal(await quest.getAttribute('aria-expanded'), 'false')
+        await quest.click()
+        assert.equal(await quest.getAttribute('aria-expanded'), 'true')
+        await page.locator('#story-log-tab').click()
+        await page.locator('#character-dialog-backdrop').evaluate(backdrop => backdrop.click())
+        await page.locator('.quest-tracker').click()
+        assert.equal(await questTab.getAttribute('aria-selected'), 'true')
+        await page.locator('#character-dialog-backdrop').evaluate(backdrop => backdrop.click())
         if (touch) {
             const joystick = page.locator('#joystick-zone .back')
             await joystick.waitFor({state: 'visible'})
@@ -208,6 +249,10 @@ async function main() {
             return {client: {x: MyPlayer.myChar.pos.x, z: MyPlayer.myChar.pos.z}, saved: save.collections.characters[0].gameData}
         })
         assert.ok(Math.hypot(movement.client.x - movement.saved.x, movement.client.z - movement.saved.z) < .1, 'Saved server position differs from the client position')
+        await page.evaluate(async () => {
+            const {ActivityLogManager} = await import('/src/data/activityLogManager.ts')
+            ActivityLogManager.add('CreationHero history')
+        })
         await logout()
         if (process.argv.includes('--movement-only')) {
             console.log('PASS: real renderer/player movement, client collision solver, simulation position update, save and logout')
@@ -218,11 +263,21 @@ async function main() {
         await page.locator('.guest-character-class-option button').nth(1).click()
         await page.locator('.guest-character-creation-continue-action').click()
         await page.locator('#renderCanvas.game-session-canvas--visible').waitFor()
+        await page.locator('.awakening-prompt button').click()
+        await page.locator('#system-buttons').waitFor()
         await renderedFrames()
+        assert.equal(await page.evaluate(async () => {
+            const {ActivityLogManager} = await import('/src/data/activityLogManager.ts')
+            return ActivityLogManager.state.entries.some(entry => entry.text === 'CreationHero history')
+        }), false, 'Second character inherited the first character’s activity log')
         await logout()
         await page.locator('[data-profile-id]').filter({hasText: 'CreationHero'}).click()
         await page.locator('#renderCanvas.game-session-canvas--visible').waitFor()
         await renderedFrames()
+        assert.equal(await page.evaluate(async () => {
+            const {ActivityLogManager} = await import('/src/data/activityLogManager.ts')
+            return ActivityLogManager.state.entries.some(entry => entry.text === 'CreationHero history')
+        }), true, 'Returning to the first character lost its activity log')
         await logout()
         await page.reload()
         await page.locator('[data-profile-id]').filter({hasText: 'SecondHero'}).click()

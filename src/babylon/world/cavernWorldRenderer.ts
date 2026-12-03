@@ -1,14 +1,15 @@
 import {Color3, Frustum, Matrix, Mesh, MeshBuilder, MultiMaterial, Plane, StandardMaterial, TransformNode, VertexBuffer, VertexData} from '@babylonjs/core'
 import type {AbstractMesh, Camera, Vector3} from '@babylonjs/core'
-import {cavernTerrainForType, cavernTileForType, type CavernBiome} from '@game/world/cavernTerrain'
+import {cavernTerrainForType, cavernTileForType, isCavernWall, type CavernBiome} from '@game/world/cavernTerrain'
 import type {MapBlock} from '@/data/worldDataManager'
 import {Lights} from '@/babylon/scene/lights'
 import {Settings} from '@/settings/settings'
 import {ViewportManager} from '@/utils/viewport'
-import {CAVERN_CHUNK_SIZE, cavernChunkKey, cavernChunkOrigin, getCavernLayout, sampleCavernGrid} from './cavernChunks'
+import {CAVERN_CHUNK_SIZE, CAVERN_FACE_RANGE_SIZE, cavernChunkKey, cavernChunkOrigin, getCavernLayout, sampleCavernGrid} from './cavernChunks'
 import type {CavernChunk, CavernDecorations, CavernRockMesh, CavernWorkerRequest, CavernWorkerResult} from './cavernChunks'
 import {buildCavernEditBlockChunk, createCavernEditHeightField} from './cavernEditBlocks'
 import {CavernDrawBatch} from './cavernDrawBatch'
+import {cavernArchwayBankBounds, raiseCavernArchwayBanks, type CavernArchwayBank} from './cavernArchwayBanks'
 import {buildCavernEntranceRock, joinCavernEntranceToWall, placeCavernEntrances, type CavernEntrance} from './cavernEntrances'
 import type {StoneEntrance} from './statics/objects/walls'
 import {cavernBiomeMask} from './cavernBiomes'
@@ -32,7 +33,8 @@ type ChunkMeshes = {
     rock: Mesh; draw: CavernDrawBatch; reveal: CavernRevealChunk; shadow?: Mesh; decorated?: boolean
     rubble?: Mesh; rubbleDraw?: CavernDrawBatch; mist?: Mesh; mistDraw?: CavernDrawBatch
 }
-type ChunkEntry = {data: CavernChunk; meshes?: ChunkMeshes; active: boolean; lastUsed: number}
+type ChunkEntry = {original: CavernChunk; data: CavernChunk; banks: CavernArchwayBank[]; meshes?: ChunkMeshes; active: boolean; lastUsed: number}
+type DecorationTask = {entry: ChunkEntry; chunk: CavernChunk}
 type ChunkPosition = {x: number; z: number}
 type CavernMaterials = {rock: ReturnType<typeof createCavernRockMaterial>; reveal: ReturnType<typeof createCavernRockMaterial>; terrain: MultiMaterial}
 
@@ -61,8 +63,8 @@ export class CavernWorldRenderer {
     private uploadQueue: ChunkEntry[] = []
     private worker?: Worker
     private decorationWorker?: Worker
-    private decorationInFlight?: ChunkEntry
-    private decorationReady?: {entry: ChunkEntry; data: CavernDecorations}
+    private decorationInFlight?: DecorationTask
+    private decorationReady?: DecorationTask & {data: CavernDecorations}
     private decorationAfter = 0
     private decorationFailed = false
     private readonly decorationStarted = new WeakMap<AbstractMesh, number>()
@@ -80,6 +82,7 @@ export class CavernWorldRenderer {
     private entranceTerrainChanged = false
     private entranceMesh?: Mesh
     private entranceMeshKey = ''
+    private archwayBanks = new Map<string, CavernArchwayBank>()
     private center: ChunkPosition = {x: 0, z: 0}
     private worldCenter: ChunkPosition = {x: 0, z: 0}
     private readonly decorationAhead: ChunkPosition = {x: 0, z: 0}
@@ -152,6 +155,48 @@ export class CavernWorldRenderer {
 
     sampleWalkSurface(x: number, z: number) {
         return this.sample(x, z, true)
+    }
+
+    setArchwayBanks(worldId: number, map: MapBlock[][], revision: number, banks: readonly CavernArchwayBank[]) {
+        if (!banks.length && !this.archwayBanks.size) return
+        const next = new Map<string, CavernArchwayBank>()
+        for (const bank of banks) {
+            const key = `${bank.x};${bank.z};${bank.floor};${bank.span};${bank.alongX}`
+            next.set(key, this.archwayBanks.get(key) ?? bank)
+        }
+        if (next.size === this.archwayBanks.size && [...next.keys()].every(key => this.archwayBanks.has(key))) return
+        this.archwayBanks = next
+        if (worldId !== this.worldId || map !== this.source || revision !== this.revision) return
+
+        let changed = false
+        for (const entry of this.chunks.values()) {
+            if (!this.updateArchwayBanks(entry, map)) continue
+            const active = entry.active
+            this.disposeMeshes(entry)
+            if (active) {
+                this.upload(entry)
+                this.setActive(entry, true)
+            }
+            changed = true
+        }
+        if (changed) {
+            this.surfaceRevision++
+            this.refreshWater()
+        }
+    }
+
+    private updateArchwayBanks(entry: ChunkEntry, map: MapBlock[][]) {
+        const {x, z} = this.origin.position
+        const minX = entry.original.x + x - 0.6, minZ = entry.original.z + z - 0.6
+        const banks = [...this.archwayBanks.values()].filter(bank => {
+            const bounds = cavernArchwayBankBounds(bank)
+            return bounds.maxX >= minX && bounds.minX <= minX + CAVERN_CHUNK_SIZE + 0.2
+                && bounds.maxZ >= minZ && bounds.minZ <= minZ + CAVERN_CHUNK_SIZE + 0.2
+        })
+        if (banks.length === entry.banks.length && banks.every((bank, i) => entry.banks[i] === bank)) return false
+        entry.banks = banks
+        entry.data = raiseCavernArchwayBanks(entry.original, x, z, banks, (tx, tz) => isCavernWall(map[tx]?.[tz]?.type ?? -1))
+        return true
     }
 
     setEntrances(map: MapBlock[][], entrances: ReadonlySet<StoneEntrance>) {
@@ -299,7 +344,7 @@ export class CavernWorldRenderer {
     flushUpload() {
         if (!this.uploadQueue.length) {
             this.flushDecorations()
-            return
+            return false
         }
         // Upload one new chunk per frame. Everything else keeps its GPU buffers.
         let nearest = 0, nearestDistance = Infinity
@@ -317,6 +362,7 @@ export class CavernWorldRenderer {
         this.refreshWater()
         this.renderEntrances()
         this.trimMeshCache()
+        return true
     }
 
     private updateActiveChunks() {
@@ -374,6 +420,33 @@ export class CavernWorldRenderer {
         return this.materialsFor(1 << biome).rock
     }
 
+    createArchwayWall(biome: CavernBiome, rock: Omit<CavernRockMesh, 'biomeWeights'>) {
+        const {x, z} = this.origin.position
+        for (let i = 0; i < rock.positions.length; i += 3) {
+            rock.positions[i] -= x
+            rock.positions[i + 2] -= z
+        }
+        for (let i = 0; i < rock.ranges.length; i += CAVERN_FACE_RANGE_SIZE) {
+            rock.ranges[i + 2] -= x
+            rock.ranges[i + 4] -= z
+            rock.ranges[i + 5] -= x
+            rock.ranges[i + 7] -= z
+        }
+        const {mesh, materials} = this.createRockMesh('cavernArchwayWall-' + biome, rock, true, 1 << biome)
+        mesh.material = materials.terrain
+        mesh.isPickable = false
+        const draw = new CavernDrawBatch(mesh, rock.ranges)
+        const reveal = new CavernRevealChunk(mesh, rock, draw, materials.reveal)
+        this.playerReveal.setActive(reveal, true)
+        Lights.addShadowCaster(mesh, true, true, false, true, undefined, true, false)
+        return () => {
+            this.playerReveal.setActive(reveal, false)
+            Lights.removeShadowCaster(mesh, true, true)
+            Lights.unregisterSharedLightMesh(mesh)
+            mesh.dispose()
+        }
+    }
+
     private materialsFor(mask: number) {
         const cached = this.materials.get(mask)
         if (cached) return cached
@@ -399,9 +472,9 @@ export class CavernWorldRenderer {
         return result
     }
 
-    private createRockMesh(name: string, rock: CavernRockMesh, reveal = false) {
+    private createRockMesh(name: string, rock: Omit<CavernRockMesh, 'biomeWeights'> & {biomeWeights?: Uint8Array},
+        reveal = false, mask = rock.biomeWeights ? cavernBiomeMask(rock.biomeWeights) : 1) {
         const scene = this.origin.getScene()
-        const mask = cavernBiomeMask(rock.biomeWeights)
         const materials = this.materialsFor(mask)
         const rockMesh = new Mesh(name, scene)
         rockMesh.parent = this.origin
@@ -413,7 +486,7 @@ export class CavernWorldRenderer {
         rockVertices.applyToMesh(rockMesh)
         rockMesh.setIndices(rock.indices, null, reveal)
         rockMesh.setVerticesData('cavernSurface', rock.surface, false, 4)
-        if (mask & (mask - 1)) rockMesh.setVerticesBuffer(new VertexBuffer(scene.getEngine(), rock.biomeWeights, 'cavernBiome',
+        if (rock.biomeWeights && (mask & (mask - 1))) rockMesh.setVerticesBuffer(new VertexBuffer(scene.getEngine(), rock.biomeWeights, 'cavernBiome',
             {size: 2, stride: 2, type: VertexBuffer.UNSIGNED_BYTE, normalized: true}))
         rockMesh.freezeWorldMatrix()
         Lights.registerSharedLightMesh(rockMesh)
@@ -464,7 +537,7 @@ export class CavernWorldRenderer {
         const ready = this.decorationReady
         if (ready) {
             this.decorationReady = undefined
-            if (ready.entry.active && ready.entry.meshes) this.uploadDecorations(ready.entry.meshes, ready.data)
+            if (ready.entry.active && ready.entry.meshes && ready.entry.data === ready.chunk) this.uploadDecorations(ready.entry.meshes, ready.data)
             return
         }
         if (this.decorationInFlight || performance.now() < this.decorationAfter) return
@@ -478,7 +551,7 @@ export class CavernWorldRenderer {
             if (distance < nearestDistance) { nearest = entry; nearestDistance = distance }
         }
         if (!nearest) return
-        this.decorationInFlight = nearest
+        this.decorationInFlight = {entry: nearest, chunk: nearest.data}
         const {x, z, decorations: recipe} = nearest.data
         this.getDecorationWorker().postMessage({x, z, recipe})
     }
@@ -488,7 +561,7 @@ export class CavernWorldRenderer {
         const worker = this.decorationWorker = new Worker(new URL('./cavernDecoration.worker.ts', import.meta.url), {type: 'module'})
         worker.onmessage = ({data}: MessageEvent<CavernDecorations>) => {
             if (this.decorationWorker !== worker || !this.decorationInFlight) return
-            this.decorationReady = {entry: this.decorationInFlight, data}
+            this.decorationReady = {...this.decorationInFlight, data}
             this.decorationInFlight = undefined
             this.decorationAfter = performance.now() + DECORATION_INTERVAL_MS
         }
@@ -580,7 +653,8 @@ export class CavernWorldRenderer {
     private receiveChunk(chunk: CavernChunk) {
         const key = cavernChunkKey(chunk.x, chunk.z)
         if (this.chunks.has(key)) return
-        const entry: ChunkEntry = {data: chunk, active: false, lastUsed: 0}
+        const entry: ChunkEntry = {original: chunk, data: chunk, banks: [], active: false, lastUsed: 0}
+        if (this.source && this.archwayBanks.size) this.updateArchwayBanks(entry, this.source)
         this.chunks.set(key, entry)
         if (this.wanted.has(key) && chunk.rock.indices.length) this.uploadQueue.push(entry)
         this.surfaceRevision++

@@ -13,6 +13,7 @@ import { getPrismBearingFaces, getWoodBearingFaces, getWoodSupportHeight } from 
 import { createHorizontalWoodMatrix, createWoodShape, type WoodPiece } from '@/babylon/world/statics/staticWoodShape'
 import { MyPlayer } from '@/data/myPlayer'
 import { WorldDataManager } from '@/data/worldDataManager'
+import { cavernTerrainForType } from '@game/world/cavernTerrain'
 import { TerrainEnum1 } from '@/babylon/materials'
 import { Lights } from '@/babylon/scene/lights'
 import type { WoodMoisture } from '@/babylon/world/statics/staticTerrainContact'
@@ -632,12 +633,24 @@ export class CampBarrel extends CampObject {
 
     render() {
         const matrices = (this.prefab ?? WorldRenderer.block1!).matrices
-        const contact = this.getBaseContact()
+        const terrainContact = this.prefab ? StaticPrisms.contact : WorldRenderer.staticTerrainContact
+        const tile = Lights.indoor && WorldDataManager.worldDataMap.get(MyPlayer.worldId)
+            ?.blockMap[this.position.x]?.[this.position.z]
+        const biome = tile ? cavernTerrainForType(tile.type)?.biome : undefined
+        const floor = this.renderPosition.y
+        const contact = biome === 2 ? {height: floor, snowHeight: floor} : this.getBaseContact()
+        const bodyIndex = matrices.length
         this.part(CampBarrel.BASE_WIDTH, 0.82, CampBarrel.BASE_WIDTH, 0, 0.41, 0, this.material, 0, contact, StaticPrisms)
         this.part(0.7, 0.09, 0.7, 0, 0.14, 0, this.accentMaterial, 0, contact, StaticPrisms)
         this.part(0.7, 0.09, 0.7, 0, 0.68, 0, this.accentMaterial, 0, false, StaticPrisms)
         this.lidIndex = matrices.length
         this.part(0.56, 0.08, 0.56, 0, 0.86, 0, this.lidMaterial, 0, false, StaticPrisms)
+        if (terrainContact && (biome === 0 || biome === 1)) {
+            const bodyProfile = biome === 0 ? 'rockyBarrelDust' : 'darkBarrelDust'
+            terrainContact.addDamp(bodyIndex, floor, bodyProfile)
+            terrainContact.addDamp(bodyIndex + 1, floor, bodyProfile)
+            terrainContact.addDamp(this.lidIndex, floor, biome === 0 ? 'rockyBarrelLidDust' : 'darkBarrelLidDust')
+        }
         const lid = matrices[this.lidIndex]
         this.lidBaseY = lid.m[13]
         lid.addTranslationFromFloats(0, this.yOffset, 0)

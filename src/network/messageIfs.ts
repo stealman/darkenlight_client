@@ -6,6 +6,11 @@ export interface CharacterAppearanceData {
     hairColorId?: number
 }
 
+export interface AwakeningResultData {
+    success: boolean
+    escapeQuest?: import('@game/game/storyManager').EscapeQuestProgress
+}
+
 export interface MonsterSpawnData {
     skulls?: number
     woolCooldown?: number
@@ -580,6 +585,7 @@ export interface GMStaticDeleteInfoData {
 
 export interface PartyStateData {
     leaderId: number
+    leaveLocked?: boolean
     members: Array<{
         id: number, name: string, worldId: number, x: number, z: number,
         hp?: number, maxHp?: number, st?: number, maxSt?: number, mp?: number, maxMp?: number,
@@ -600,6 +606,13 @@ export interface CharacterSpeechData {
     text: string
     name: string
     time: number
+    localized?: Record<'cs' | 'en', string>
+}
+
+export interface StoryActorPoseData {
+    id: number
+    worldId: number
+    pose: import('@game/game/storyManager').StoryActorPose | null
 }
 
 export interface MonsterAggroAlertData {

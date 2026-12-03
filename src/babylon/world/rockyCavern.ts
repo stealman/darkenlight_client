@@ -3,6 +3,7 @@ import type { Scene, Vector4 } from '@babylonjs/core'
 import { PBRCustomMaterial } from '@babylonjs/materials'
 import { buildRockyCavern, type CavernDetail, type CavernLayout } from './rockyCavernSurface'
 import { terrainNoiseShader } from './terrainNoiseShader'
+import { terrainContactMossShader } from './terrainSurfaceShader'
 import { cavernBiomes, cavernBiomeMask } from './cavernBiomes'
 
 const cavernAtlases = new WeakMap<Scene, Map<string, Texture>>()
@@ -30,6 +31,7 @@ export function createCavernRockMaterial(scene: Scene, reveal?: {screen: Vector4
     material.usePhysicalLightFalloff = false
     material.maxSimultaneousLights = 6
     const active = cavernBiomes.map((_, i) => i).filter(i => mask & (1 << i))
+    const hasMossBiome = active.some(i => i !== 2)
     for (const i of active) {
         material.AddUniform('cavernColor' + i, 'sampler2D', cavernAtlas(scene, cavernBiomes[i].key + '-albedo', false))
         material.AddUniform('cavernNormal' + i, 'sampler2D', cavernAtlas(scene, cavernBiomes[i].key + '-normal', true))
@@ -71,10 +73,12 @@ export function createCavernRockMaterial(scene: Scene, reveal?: {screen: Vector4
     material.Vertex_MainBegin(`vCavernSurface = cavernSurface; ${active.length > 1 ? 'vCavernBiome = cavernBiome;' : ''}`)
     material.Fragment_Definitions(`
         ${terrainNoiseShader}
+        ${hasMossBiome ? terrainContactMossShader : ''}
         varying vec4 vCavernSurface;
         ${active.length > 1 ? 'varying vec2 vCavernBiome;' : ''}
         vec3 biomeWeights;
         float cavernWet;
+        float cavernMoss;
         float cavernIce;
         float frostRoughness;
         vec3 rockySample(sampler2D atlas, vec2 p, vec2 cell, vec2 dx, vec2 dy) {
@@ -160,8 +164,8 @@ export function createCavernRockMaterial(scene: Scene, reveal?: {screen: Vector4
         if (rockyDetail > 1.5) rock = mix(rock, rockyColor(mantle, vec2(2.0, 1.0)), weathering);
         float trickles = terrainProceduralNoise(vec2((p.x - p.z * 0.78) * 3.1, p.y * 0.58));
         float wetness = dot(biomeWeights, vec3(${cavernBiomes.map(biome => biome.wetness.toFixed(2)).join(', ')}));
-        cavernWet = step(0.5, rockyDetail) * smoothstep(0.56, 0.91,
-            vCavernSurface.y * 0.74 * wetness + trickles * 0.33) * mix(0.27, 1.0, exposed);
+        float dampExposure = vCavernSurface.y * 0.74 * wetness + trickles * 0.33;
+        cavernWet = step(0.5, rockyDetail) * smoothstep(0.56, 0.91, dampExposure) * mix(0.27, 1.0, exposed);
         frostRoughness = 0.94;
         if (cavernIce > 0.0) {
             float melt = terrainProceduralNoise(vec2(p.x + p.z * 0.61, p.y + p.z * 0.63) * 0.91);
@@ -178,6 +182,32 @@ export function createCavernRockMaterial(scene: Scene, reveal?: {screen: Vector4
         float shading = mix(0.87 + broad * 0.24 + mottling * 0.07, 0.82 + broad * 0.30, exposed);
         surfaceAlbedo *= toLinearSpace(rock) * (shading - contact)
             * mix(vec3(1.0), mix(vec3(0.64, 0.76, 0.80), vec3(0.73, 0.88, 0.94), cavernIce), cavernWet);
+        cavernMoss = 0.0;
+        ${hasMossBiome ? `
+            // Colonies spread around damp rock and leave the wettest cores exposed.
+            float wallFace = smoothstep(0.18, 0.72, exposed);
+            float wallFoot = smoothstep(0.12, 0.58, vCavernSurface.w);
+            float rockyShelter = max(wallFace, wallFoot);
+            float rockySpread = biomeWeights.x * rockyShelter;
+            float mossDamp = dampExposure + rockySpread * 0.10;
+            if (!loose && !slab && cavernIce < 1.0 && mossDamp > 0.39) {
+                vec2 mossPosition = p.xz + p.y * vec2(0.59, 0.73);
+                float clusters = terrainProceduralNoise(mossPosition * 2.45 + vec2(14.1, 6.7));
+                float tufts = terrainProceduralNoise(mossPosition * 17.0 + vec2(2.4, 17.9));
+                float habitat = smoothstep(0.39, 0.66, mossDamp)
+                    * (1.0 - 0.78 * smoothstep(0.69, 0.97, dampExposure))
+                    * (1.0 - smoothstep(1.03, 1.46, vCavernSurface.y));
+                float spread = rockySpread * 0.05;
+                float colonies = smoothstep(mix(0.46, 0.41, exposed) - spread, 0.70 - spread,
+                    clusters * 0.69 + tufts * 0.31);
+                float rockyCoverage = mix(0.62, 1.30, rockyShelter);
+                cavernMoss = clamp(colonies * habitat * (1.0 - cavernIce) * mix(1.0, rockyCoverage, biomeWeights.x), 0.0, 1.0);
+                vec3 moss = terrainContactMossColor(smoothstep(0.28, 0.75, tufts)) * mix(vec3(0.92, 0.92, 0.71),
+                    vec3(0.60, 0.68, 0.51), biomeWeights.y);
+                moss *= 1.0 - 0.23 * biomeWeights.x;
+                surfaceAlbedo = mix(surfaceAlbedo, moss * (shading - contact * 0.50), cavernMoss * 0.89);
+            }
+        ` : ''}
         if (rockyDetail > 0.5) {
             vec2 sx = rockySlope(uvX, wall), sz = rockySlope(uvZ, wall);
             vec2 sy = rockySlope(uvFloor, floorCell) * floorLayers.x
@@ -196,12 +226,13 @@ export function createCavernRockMaterial(scene: Scene, reveal?: {screen: Vector4
             relief -= normalW * dot(relief, normalW);
             relief /= max(1.0, length(relief) / 1.12);
             normalW = normalize(normalW + relief * (slab ? 0.89 : 1.0) * mix(1.0, 0.65, cavernWet)
-                * mix(1.0, 0.69, cavernIce) * mix(1.0, 0.65, darkFaceting));
+                * mix(1.0, 0.69, cavernIce) * mix(1.0, 0.65, darkFaceting) * (1.0 - cavernMoss * 0.49));
         }
     `)
     material.Fragment_Custom_MetallicRoughness(`
         metallicRoughness.g = mix(metallicRoughness.g, frostRoughness, cavernIce);
         metallicRoughness.g = mix(metallicRoughness.g, mix(0.36, 0.17, cavernIce), cavernWet);
+        metallicRoughness.g = mix(metallicRoughness.g, 0.92, cavernMoss);
     `)
     material.Fragment_Before_FragColor(`
         ${reveal ? `

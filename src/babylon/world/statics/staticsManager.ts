@@ -58,6 +58,8 @@ import {
     StoneTomb,
 } from '@/babylon/world/statics/objects/cemeteryObjects'
 import { TerrainDebris } from './objects/terrainDebris'
+import { CavernArchway, CavernArchwayBatches, type CavernArchwayMetadata } from './objects/cavernArchway'
+import { CAVERN_ARCHWAY_STATIC_ID } from '@game/world/statics/cavernArchway'
 import { StoneWall } from '@/babylon/world/statics/objects/stoneWall'
 import type { StoneWallMetadata } from './objects/stoneWall'
 import { StoneBatch } from '../stoneBatch'
@@ -73,7 +75,7 @@ type StaticObjectData = {
     tp: number; x: number; z: number; tmp?: boolean
     meta?: WallTorchMetadata | TorchStandMetadata | LanternStandMetadata | FireplaceMetadata | CemeteryEmberBowlMetadata
         | StoneEntranceMetadata | PalisadeMetadata | WalkableBlockMetadata | CampObjectMetadata | CampFenceMetadata
-        | CemeteryObjectMetadata | StoneWallMetadata | StoneObstacleMetadata
+        | CemeteryObjectMetadata | StoneWallMetadata | StoneObstacleMetadata | CavernArchwayMetadata
 }
 
 type StaticTerrainSurface = {
@@ -106,9 +108,11 @@ export const StaticsManager = {
     previewTile: null as {x: number, z: number, revision: number, types?: Set<number>} | null,
     deletePreviewStartTime: 0,
     stoneObstacles: null as StoneObstacleBatches | null,
+    cavernArchways: null as CavernArchwayBatches | null,
 
     initialize(scene: Scene) {
         this.stoneObstacles = new StoneObstacleBatches(WorldRenderer.worldParentNode!)
+        this.cavernArchways = new CavernArchwayBatches()
         this.staticPositions = null
         this.cornerConnectionsDirty = true
         StaticEquipPartsRenderer.initialize(WorldRenderer.worldParentNode!)
@@ -157,6 +161,9 @@ export const StaticsManager = {
             case 153:
             case 154:
             case 155: this.allStatics.push(new TerrainDebris(obj.tp, pos)); break;
+            case CAVERN_ARCHWAY_STATIC_ID:
+                this.allStatics.push(new CavernArchway(pos, obj.meta as CavernArchwayMetadata))
+                break
             case STONE_OBSTACLE_STATIC_ID:
                 this.allStatics.push(new StoneObstacle(pos, obj.meta as StoneObstacleMetadata))
                 break
@@ -309,6 +316,7 @@ export const StaticsManager = {
                 }
             }
             if (resolveStacking) this.resolveStackedStaticPositions()
+            return added
         }
     },
 
@@ -480,6 +488,12 @@ export const StaticsManager = {
                 this.renderStoneObstacle(obj)
             }
         }
+        const cavern = Lights.indoor ? TerrainManager.cavernTerrain : null
+        if (cavern) {
+            for (const obj of this.visibleStatics) {
+                if (obj instanceof TerrainDebris) obj.renderCavern(cavern, batches)
+            }
+        }
         batches.flush()
         if (!stone?.isSliding || !batches.visible.has(stone)) Lights.invalidateStaticShadowMaps()
     },
@@ -591,12 +605,8 @@ export const StaticsManager = {
             && x >= obj.position.x && x < obj.position.x + obj.getSizeX()
             && z >= obj.position.z && z < obj.position.z + obj.getSizeZ())
         if (targets.length === 0 && (!allowedTypes || allowedTypes.has(261))) {
-            targets = this.allStatics.filter((obj) => obj.type === 261 && (
-                (obj.status?.facing === '-X' && obj.position.x - 1 === x && obj.position.z === z)
-                || (obj.status?.facing === '+X' && obj.position.x + 1 === x && obj.position.z === z)
-                || (obj.status?.facing === '-Z' && obj.position.x === x && obj.position.z - 1 === z)
-                || (obj.status?.facing === '+Z' && obj.position.x === x && obj.position.z + 1 === z)
-            ))
+            targets = this.allStatics.filter(obj => obj instanceof WallTorch
+                && Math.round(obj.mountedX) === x && Math.round(obj.mountedZ) === z)
         }
         return targets
     },
@@ -613,12 +623,17 @@ export const StaticsManager = {
         this.resolveConnectingCorners()
         if (!visibilityReady) this.prepareRender()
         const fenceGroundHeight = (x: number, z: number) => this.getBaseHeight(x, z, 208, this.staticPositions?.surface)
+        const cavern = Lights.indoor ? TerrainManager.cavernTerrain : null
         for (const element of this.visibleStatics) {
-            if (element instanceof Shrub) continue
+            if (element instanceof Shrub || element instanceof CavernArchway) continue
             if (element instanceof StumpWithAxe) element.prepareAxe()
             if (element instanceof CemeteryIronFence) element.prepareFenceLayout(fenceGroundHeight)
             if (element instanceof StoneObstacle) {
                 this.renderStoneObstacle(element)
+                continue
+            }
+            if (element instanceof TerrainDebris && Lights.indoor) {
+                if (cavern) element.renderCavern(cavern, this.stoneObstacles!)
                 continue
             }
             const blockStart = WorldRenderer.block1!.matrices.length
@@ -635,6 +650,39 @@ export const StaticsManager = {
         StaticEquipPartsRenderer.flush()
         SpecimenPrefabs.flush()
         this.stoneObstacles?.flush()
+        this.refreshCavernArchways()
+    },
+
+    hasCavernArchways() {
+        return !!this.staticsByType.get(CAVERN_ARCHWAY_STATIC_ID)?.size
+    },
+
+    getCavernArchwayBanks(map: MapBlock[][]) {
+        const banks = []
+        for (const object of this.staticsByType.get(CAVERN_ARCHWAY_STATIC_ID) ?? []) {
+            if (!(object instanceof CavernArchway)) continue
+            const bank = object.wallBank(map)
+            if (bank) banks.push(bank)
+        }
+        return banks
+    },
+
+    refreshCavernArchways() {
+        const batches = this.cavernArchways
+        if (!batches) return
+        const terrain = Lights.indoor ? TerrainManager.cavernTerrain : null
+        if (!terrain || !this.hasCavernArchways()) {
+            batches.render(null, [])
+            return
+        }
+        const map = WorldDataManager.getBlockMap()
+        const walls = []
+        for (const arch of this.visibleStatics) {
+            if (!(arch instanceof CavernArchway)) continue
+            const wall = arch.wallGeometry(terrain, map)
+            if (wall) walls.push(wall)
+        }
+        batches.render(terrain, walls)
     },
 
     renderStoneObstacle(stone: StoneObstacle) {
@@ -737,6 +785,12 @@ export const StaticsManager = {
 
     isStaticVisible(obj: StaticObject) {
         if (obj instanceof StoneObstacle && obj.isSliding) return true
+        if (obj instanceof CavernArchway) {
+            return ViewportManager.isPointNearVisibleBounds(obj.renderPosition.x, obj.renderPosition.z, 3)
+        }
+        if (obj instanceof WallTorch) {
+            return ViewportManager.isPointInVisibleMatrix(Math.round(obj.mountedX), Math.round(obj.mountedZ), 2, obj.mountedY)
+        }
         const x = Math.floor(obj.position.x)
         const z = Math.floor(obj.position.z)
         return (obj instanceof StoneEntrance && Lights.indoor
@@ -766,8 +820,8 @@ export const StaticsManager = {
                 || obj instanceof TorchStand || obj instanceof LanternStand
                 || obj instanceof StoneEntrance) {
                 obj.setLightVisible(ViewportManager.isPointNearVisibleBounds(
-                    obj.renderPosition.x,
-                    obj.renderPosition.z,
+                    obj instanceof WallTorch ? obj.mountedX : obj.renderPosition.x,
+                    obj instanceof WallTorch ? obj.mountedZ : obj.renderPosition.z,
                     obj.getLightVisibilityRadius(),
                 ))
             } else if (obj instanceof CemeteryEmberBowl) {

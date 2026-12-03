@@ -5,7 +5,7 @@
             <small v-if="editingTree">X {{ editingTree.x }} · Z {{ editingTree.z }}</small>
         </header>
 
-        <fieldset v-if="editingTree || selectedTree > 0" class="gm-editor__fields gm-editor__fields--compact">
+        <fieldset v-if="!indoor && (editingTree || selectedTree > 0)" class="gm-editor__fields gm-editor__fields--compact">
             <legend>Tree appearance</legend>
             <label class="gm-editor__field">
                 Level (1–5)
@@ -27,7 +27,7 @@
             </template>
         </fieldset>
 
-        <template v-if="editingTree">
+        <template v-if="!indoor && editingTree">
             <div class="gm-editor__actions">
                 <button class="dialog-button" @click="selectNone()">Close</button>
             </div>
@@ -38,18 +38,18 @@
             <fieldset class="gm-editor__fields gm-editor__fields--compact">
                 <legend>Tools</legend>
                 <button type="button" class="dialog-button" :aria-pressed="!grassTool && selectedTree === 0 && selectedShrub === 0" @click="selectNone()">Select</button>
-                <button type="button" class="dialog-button" :aria-pressed="grassTool === 'exclude'" @click="toggleGrassTool('exclude')">No grass</button>
-                <button type="button" class="dialog-button" :aria-pressed="grassTool === 'force'" @click="toggleGrassTool('force')">Force grass</button>
+                <button v-if="!indoor" type="button" class="dialog-button" :aria-pressed="grassTool === 'exclude'" @click="toggleGrassTool('exclude')">No grass</button>
+                <button v-if="!indoor" type="button" class="dialog-button" :aria-pressed="grassTool === 'force'" @click="toggleGrassTool('force')">Force grass</button>
                 <button type="button" class="dialog-button gm-editor__danger" :aria-pressed="selectedTree === -1 && selectedShrub === -1" @click="selectDelete()">Delete</button>
                 <p v-if="grassTool === 'exclude'" class="gm-editor__hint gm-editor__full">Click a tile to toggle its grass exclusion.</p>
                 <p v-else-if="grassTool === 'force'" class="gm-editor__hint gm-editor__full">Click a tile to cycle through small, medium, large, 3 tufts, 5 tufts, and automatic cover.</p>
                 <p v-else-if="selectedTree === -1" class="gm-editor__hint gm-editor__full">Click an object on the map to delete it.</p>
-                <p v-else class="gm-editor__hint gm-editor__full">
+                <p v-else-if="!indoor" class="gm-editor__hint gm-editor__full">
                     {{ selectedTree > 0 || selectedShrub > 0 ? 'Click a tile to place, or click a tree to edit it.' : 'Click an existing tree to edit it.' }}
                 </p>
             </fieldset>
 
-            <fieldset class="gm-editor__fields gm-editor__fields--compact">
+            <fieldset v-if="!indoor" class="gm-editor__fields gm-editor__fields--compact">
                 <legend>Trees</legend>
                 <button v-for="(types, species) in WORLD_TREE_TYPES" :key="species" type="button"
                     class="dialog-button" :aria-pressed="selectedTree === types.ids[0]" @click="selectTree(types.ids[0])">
@@ -57,7 +57,7 @@
                 </button>
             </fieldset>
 
-            <fieldset class="gm-editor__fields">
+            <fieldset v-if="!indoor" class="gm-editor__fields">
                 <legend>Shrubs</legend>
                 <label class="gm-editor__field">
                     Size
@@ -74,6 +74,35 @@
                         <option v-for="shrub in shrubs.filter(shrub => shrub.type === selectedShrubType)" :key="shrub.id" :value="shrub.id">{{ shrub.name }}</option>
                     </select>
                 </label>
+            </fieldset>
+
+            <fieldset v-if="indoor" class="gm-editor__fields gm-editor__fields--compact">
+                <legend>Cavern features</legend>
+                <button v-if="!editingArchway" type="button" class="dialog-button" :aria-pressed="selectedShrub === CAVERN_ARCHWAY_STATIC_ID"
+                    @click="selectDebris(CAVERN_ARCHWAY_STATIC_ID)">Archway</button>
+                <template v-if="selectedShrub === CAVERN_ARCHWAY_STATIC_ID && !editingArchway">
+                    <label class="gm-editor__field">
+                        Opening width
+                        <select v-model.number="archwayLength">
+                            <option v-for="length in 3" :key="length" :value="length">{{ length }}</option>
+                        </select>
+                    </label>
+                    <label class="gm-editor__field">
+                        Span along
+                        <select v-model="archwayOrientation">
+                            <option>X</option>
+                            <option>Z</option>
+                        </select>
+                    </label>
+                    <p class="gm-editor__hint gm-editor__full">Click the first tile of the opening along the chosen axis. The supports add one tile on either side.</p>
+                </template>
+                <label v-if="editingArchway || selectedShrub === CAVERN_ARCHWAY_STATIC_ID" class="gm-editor__field">
+                    Precision
+                    <select v-model.number="archwayPrecision">
+                        <option v-for="precision in 10" :key="precision" :value="precision">{{ precision === 1 ? '1 · Natural' : precision === 10 ? '10 · Smooth' : precision }}</option>
+                    </select>
+                </label>
+                <button v-if="editingArchway" type="button" class="dialog-button" @click="selectNone()">Close</button>
             </fieldset>
 
             <fieldset class="gm-editor__fields">
@@ -96,6 +125,7 @@ import { TREE_SPECIES, WORLD_TREE_TYPES } from '@/babylon/world/trees/treeSpecie
 import { computed, ref, watch, nextTick } from 'vue'
 import { TreeManager } from '@/babylon/world/treeManager'
 import { defaultTreeFoliage, treeFoliageOptions, TREE_SIZE_MIN, TREE_SIZE_MAX } from '@game/world/treeAppearance'
+import { CAVERN_ARCHWAY_STATIC_ID } from '@game/world/statics/cavernArchway'
 
 const treeLevelInput = ref(null)
 watch(GMManager.editingTree, async (tree) => {
@@ -110,17 +140,24 @@ const selectedTree = GMManager.selectedTree
 const selectedShrubType = ref("")
 const selectedShrub = GMManager.selectedShrub
 const grassTool = GMManager.grassTool
+const indoor = GMManager.indoorTerrain
+const archwayLength = GMManager.cavernArchwayLength
+const archwayOrientation = GMManager.cavernArchwayOrientation
+const archwayPrecision = GMManager.cavernArchwayPrecision
+const editingArchway = computed(() => GMManager.editingStatic.value?.type === CAVERN_ARCHWAY_STATIC_ID)
 const editedTreeType = computed(() => {
     const tree = editingTree.value
     return tree ? TreeManager.getTreeAt(tree.x, tree.z)?.type : selectedTree.value > 0 ? selectedTree.value : undefined
 })
 
 const toolName = computed(() => {
+    if (editingArchway.value) return 'Edit archway'
     if (editingTree.value) return 'Edit tree'
     if (grassTool.value) return 'Paint grass cover'
     if (selectedTree.value === -1) return 'Delete an object'
     if (selectedTree.value > 0) return 'Place a tree'
     if (selectedShrubType.value) return 'Place a shrub'
+    if (selectedShrub.value === CAVERN_ARCHWAY_STATIC_ID) return 'Place an archway'
     if (selectedShrub.value > 0) return 'Place a terrain fragment'
     return 'Biome tools'
 })
@@ -171,6 +208,7 @@ const selectShrub = (id) => {
 }
 
 const selectNone = () => {
+    GMManager.clearStaticSelection()
     grassTool.value = null
     GMManager.editingTree.value = null
     selectedTree.value = 0
@@ -190,10 +228,12 @@ const selectDebris = (type) => {
 }
 
 const selectDelete = () => {
+    GMManager.clearStaticSelection()
     grassTool.value = null
     GMManager.editingTree.value = null
     selectedTree.value = -1
     selectedShrub.value = -1
     selectedShrubType.value = ""
 }
+watch(indoor, selectNone)
 </script>

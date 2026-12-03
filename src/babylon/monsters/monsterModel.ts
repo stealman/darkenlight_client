@@ -57,6 +57,7 @@ export class MonsterModel implements EquipBearer {
     attackAnims: MeshAnimation[] = []
     attackBowAnim: MeshAnimation | undefined
     deadAnim: MeshAnimation | undefined
+    alternateDeadAnim: MeshAnimation | undefined
     activeAnims: Set<MeshAnimation>
     pendingAttackSoundAnim: MeshAnimation | null = null
     idleAnimationFrozen: boolean = false
@@ -369,7 +370,8 @@ export class MonsterModel implements EquipBearer {
         this.idleAnimationFrozen = false
         this.pendingAttackSoundAnim = null
         const deathAnimationSpeed = this.type.deathAnimSpeed
-        this.transitionToAnimation(this.deadAnim!, true, false, deathAnimationSpeed)
+        const animation = this.alternateDeadAnim && Math.random() < 0.5 ? this.alternateDeadAnim : this.deadAnim
+        this.transitionToAnimation(animation, true, false, deathAnimationSpeed)
 
         this.isDying = true
         this.disposeWeaponTrail()

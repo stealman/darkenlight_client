@@ -306,11 +306,13 @@ export const gmTabTools = {
     },
 
     closeTabBiomeEdit() {
+        GMManager.clearStaticSelection()
         GMManager.editingTree.value = null
         GMManager.grassTool.value = null
         WorldRenderer.hideGrassOverrideMarkers()
         GMManager.consumePointerMoveEvents = false
         GMManager.consumeLeftClickEvents = false
+        GMSceneManager.setHoverBlockMarkerSize(1)
         GMSceneManager.hoverBlockMarker?.setEnabled(false)
     },
 

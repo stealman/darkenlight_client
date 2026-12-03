@@ -82,6 +82,19 @@ export const MonsterBonesAnims = {
         model.walkAnim = model.template.getAnimationClip('SheepWalk', 76, 225)
     },
 
+    initGreatSpider(model: MonsterModel) {
+        // The spider faces +Z, while the standard monster yaw assumes +X.
+        model.modelYAngleOffset = 3 * Math.PI / 4
+        model.idleAnim = model.template.getAnimationClip('Idle', 500, 680)
+        model.walkAnim = model.template.getAnimationClip('Walk', 0, 75)
+        model.attackAnims = [
+            model.template.getAnimationClip('Ground Lunge', 100, 175),
+            model.template.getAnimationClip('Rear Strike', 200, 275),
+        ]
+        model.deadAnim = model.template.getAnimationClip('Death Collapse', 300, 375)
+        model.alternateDeadAnim = model.template.getAnimationClip('Death Roll', 400, 475)
+    },
+
     initCat(model: MonsterModel) {
         const animations = [
             { name: "Idle", startFrame: 0, endFrame: 75 },

@@ -133,6 +133,9 @@ export async function installAssetPreview(
         const species = TREE_SPECIES_BY_TYPE.get(Number(saved.choice.slice(5)))
         if (species) saved.choice = 'lowpoly:' + species
     }
+    if (saved.tab === 'Monsters' && saved.choice === 'great-spider') {
+        saved.choice = String(MonsterTypes.GREAT_SPIDER.id)
+    }
     let monster: MonsterModel | null = null
     let clips: [string, MeshAnimation][] = []
     let generation = 0
@@ -202,8 +205,8 @@ export async function installAssetPreview(
         shrubRenderer?.rebuild([])
         proceduralTrees.controls.hidden = true
         parent.rotation.y = 0
+        clips.forEach(([, clip]) => clip.stop())
         if (monster) {
-            clips.forEach(([, clip]) => clip.stop())
             monster.equipSet.forEach(item => EquipManager.removeEquippedItem(item))
             MonsterLoader.monsterTemplates.get(monster.type.templateId)?.freeClone(monster.template)
             monster.nameTextNode.dispose()
@@ -427,7 +430,15 @@ export async function installAssetPreview(
                 monster.initializeModel()
                 monster.node.parent = parent
                 monster.node.setEnabled(true)
-                clips = [['Idle', monster.idleAnim], ['Walk', monster.walkAnim], ...monster.attackAnims.map((a, i) => ['Attack ' + (i + 1), a]), ['Bow', monster.attackBowAnim], ['Death', monster.deadAnim]].filter(v => v[1] != null) as [string, MeshAnimation][]
+                const availableClips: [string, MeshAnimation | undefined][] = [
+                    ['Idle', monster.idleAnim],
+                    ['Walk', monster.walkAnim],
+                    ...monster.attackAnims.map((clip, i): [string, MeshAnimation] => ['Attack ' + (i + 1), clip]),
+                    ['Bow', monster.attackBowAnim],
+                    ['Death', monster.deadAnim],
+                    ['Death 2', monster.alternateDeadAnim],
+                ]
+                clips = availableClips.filter((entry): entry is [string, MeshAnimation] => entry[1] != null)
                 animation.replaceChildren(...clips.map(([name], i) => new Option(name, String(i))))
                 weapon.disabled = !monster.rhandBone
                 weapon.value = String(monster.type.weapon?.ids[0] ?? '')

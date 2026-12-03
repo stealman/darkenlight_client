@@ -1,15 +1,18 @@
 import { Matrix, Vector3 } from '@babylonjs/core'
+import { cavernTerrainForType, isCavernGap } from '@game/world/cavernTerrain'
 import { BaseStaticObject } from './baseStaticObject'
 import { MaterialEnum1, TerrainEnum1 } from '@/babylon/materials'
 import { MapBlock, WorldDataManager } from '@/data/worldDataManager'
 import { WorldRenderer } from '@/babylon/world/worldRenderer'
 import { TerrainManager } from '../../terrainManager'
+import type { CavernWorldRenderer } from '../../cavernWorldRenderer'
 import { BuildingManager } from '../../buildings/buildingManager'
 import type { TerrainPreviewSlopes } from '@/adminUtils/terrainPreviewSlopes'
 import { MyPlayer } from '@/data/myPlayer'
 import { Settings } from '@/settings/settings'
 import { StoneBatch, STONE_SHAPE_COUNT } from '../../stoneBatch'
 import { createStaticVariationSequence } from '../staticVariation'
+import type { StoneObstacleBatches } from './stoneObstacle'
 
 const debrisMaterials = new Map([
     [TerrainEnum1.TERRAIN_DIRT.index, MaterialEnum1.TERRAIN_DIRT.uv],
@@ -36,6 +39,7 @@ const PIECES = [
 export class TerrainDebris extends BaseStaticObject {
     private readonly pieces: {matrix: Matrix, offsetX: number, offsetZ: number, shape: number, snowHeight?: number}[]
     private placement?: {slopes?: TerrainPreviewSlopes, x: number, y: number, z: number, snowHeight?: number}
+    private cavernPlacement?: {terrain: CavernWorldRenderer, revision: number, y: number}
 
     constructor(type: number, position: Vector3) {
         super(type, position, 0, MaterialEnum1.TERRAIN_ROCK.uv, StoneBatch.prefab)
@@ -73,7 +77,32 @@ export class TerrainDebris extends BaseStaticObject {
         return block.snowed && WorldRenderer.snowCoverMask.has(this.position.x * mapSize + this.position.z)
     }
 
+    renderCavern(terrain: CavernWorldRenderer, batches: StoneObstacleBatches) {
+        this.clearRenderMatrixCapture()
+        const block = this.getTerrain()
+        if (!block || isCavernGap(block.type)) return
+
+        const {x, y, z} = this.renderPosition
+        const revision = terrain.surfaceRevision
+        const placement = this.cavernPlacement
+        if (placement?.terrain !== terrain || placement.revision !== revision || placement.y !== y) {
+            for (const piece of this.pieces) {
+                const px = x + piece.offsetX, pz = z + piece.offsetZ
+                const groundY = terrain.sampleSurface(px, pz) ?? y
+                piece.matrix.setTranslationFromFloats(px, groundY, pz)
+            }
+            this.cavernPlacement = {terrain, revision, y}
+            this.placement = undefined
+        }
+
+        const batch = batches.get(terrain, cavernTerrainForType(block.type)?.biome ?? 0)
+        const start = batch.matrices.length
+        for (const {matrix} of this.pieces) batch.matrices.push(matrix)
+        this.captureMatrixHeights(batch, start)
+    }
+
     render() {
+        this.cavernPlacement = undefined
         const block = this.getTerrain()
         if (!block || block.type <= 0) return
         const hideSnow = this.isSnowSuppressed(block)

@@ -1,4 +1,5 @@
 import {STONE_OBSTACLE_COLLISION_TOLERANCE, STONE_OBSTACLE_STATIC_ID} from '@game/world/statics/stoneObstacle'
+import {CAVERN_ARCHWAY_STATIC_ID} from '@game/world/statics/cavernArchway'
 
 export class StaticObjectInfo {
     type: number
@@ -99,4 +100,5 @@ export const StaticObjectsCodebook: Map<number, StaticObjectInfo> = new Map([
     [337, new StaticObjectInfo(337, 'CemeteryEmberBowl', true, 1, 0.3, 2, 'CAMPFIRE')],
     [STONE_OBSTACLE_STATIC_ID, new StaticObjectInfo(STONE_OBSTACLE_STATIC_ID, 'StoneObstacle', true, 1,
         STONE_OBSTACLE_COLLISION_TOLERANCE, 0, null)],
+    [CAVERN_ARCHWAY_STATIC_ID, new StaticObjectInfo(CAVERN_ARCHWAY_STATIC_ID, 'CavernArchway', true, 1, 0, 0, null)],
 ])

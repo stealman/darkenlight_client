@@ -19,6 +19,7 @@ const DAMP_CONTACT = {
     moss: 1, hay: 3, wellBase: 4, wellRim: 5, wellRoofMoss: 7, walkableEdges: 8, mossyWood: 9,
     woodTopWithMoss: 10, woodTopAndGroundMoss: 11, stumpCut: 12, groundWear: 14, groundWearHigh: 15,
     masonryGround: 16, masonrySnow: 17,
+    rockyBarrelDust: 18, darkBarrelDust: 19, rockyBarrelLidDust: 20, darkBarrelLidDust: 21,
 } as const
 export type DampContact = keyof typeof DAMP_CONTACT
 
@@ -74,6 +75,7 @@ export class StaticTerrainContact {
             ${terrainContactSnowShader}
             ${terrainContactMossShader}
             float staticGroundWetness;
+            float staticBarrelDust;
         `)
         configureTerrainNoiseTexture(material, 4)
         material.Fragment_Before_Lights(`
@@ -85,6 +87,7 @@ export class StaticTerrainContact {
             float dampProfile = floor(dampContact + 0.5);
             float staticSnowCover = 0.0;
             staticGroundWetness = 0.0;
+            staticBarrelDust = 0.0;
             if (dampProfile == ${ROOF_SNOW_PROFILE}.0) {
                 float belowLip = max(-snowDistance, 0.0);
                 if (belowLip < 0.28 && geometricNormalW.y > -0.25) {
@@ -108,6 +111,25 @@ export class StaticTerrainContact {
                 }
             }
             ${meshVertices ? '' : `
+                if (dampProfile >= ${DAMP_CONTACT.rockyBarrelDust}.0 && dampProfile <= ${DAMP_CONTACT.darkBarrelLidDust}.0) {
+                    bool lid = dampProfile == ${DAMP_CONTACT.rockyBarrelLidDust}.0
+                        || dampProfile == ${DAMP_CONTACT.darkBarrelLidDust}.0;
+                    bool dark = dampProfile == ${DAMP_CONTACT.darkBarrelDust}.0
+                        || dampProfile == ${DAMP_CONTACT.darkBarrelLidDust}.0;
+                    vec2 dustPosition = mod(vPositionW.xz, 48.0) + vStaticBlockPosition.y * vec2(0.27, 0.39);
+                    float drifts = terrainNoise(dustPosition * 7.7 + vec2(4.5, 6.1));
+                    float grain = terrainNoise(dustPosition * 39.0 + vec2(13.2, 8.6));
+                    float patches = smoothstep(0.32, 0.75, drifts * 0.80 + grain * 0.20);
+                    float aboveGround = max(snowDistance, 0.0);
+                    float base = (1.0 - smoothstep(0.045, mix(0.23, 0.43, drifts), aboveGround))
+                        * mix(0.61, 0.91, grain);
+                    float settles = smoothstep(-0.02, 0.87, geometricNormalW.y);
+                    staticBarrelDust = lid ? mix(0.05, 0.16 + patches * 0.68, settles)
+                        : max(base, patches * mix(0.17, 0.31, settles));
+                    vec3 dustColor = dark ? vec3(0.39, 0.35, 0.32) : vec3(0.60, 0.49, 0.37);
+                    surfaceAlbedo = mix(surfaceAlbedo, toLinearSpace(dustColor * mix(0.80, 1.12, grain)), staticBarrelDust);
+                    normalW = normalize(mix(normalW, geometricNormalW, staticBarrelDust * 0.35));
+                }
                 if (dampProfile == ${DAMP_CONTACT.walkableEdges}.0) {
                     // Two adjacent face planes meet at each edge. The same distance and noise apply on both faces.
                     vec3 faceDistance = max(vec3(0.0), vec3(0.5) - abs(vStaticBlockPosition));
@@ -310,6 +332,8 @@ export class StaticTerrainContact {
         material.Fragment_Custom_MetallicRoughness(`
             ${material.CustomParts.Fragment_Custom_MetallicRoughness ?? ''}
             metallicRoughness.g = mix(metallicRoughness.g, metallicRoughness.g * 0.56, staticGroundWetness);
+            metallicRoughness.r *= 1.0 - staticBarrelDust * 0.80;
+            metallicRoughness.g = mix(metallicRoughness.g, max(0.86, metallicRoughness.g), staticBarrelDust * 0.72);
         `)
     }
 

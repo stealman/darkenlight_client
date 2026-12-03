@@ -25,7 +25,8 @@ import { GroundItemsManager } from '@/babylon/world/groundItemsManager'
 import { InventoryManager } from '@/data/inventoryManager'
 import { EmeraldsManager } from '@/gui/emeraldsManager'
 import { OnScreenMessageManager } from '@/gui/onScreenMessageManager'
-import { t } from '@/i18n'
+import { getLocale, t } from '@/i18n'
+import type { CharacterSpeechData } from '@/network/messageIfs'
 import { CraftingManager } from '@/data/crafting/craftingManager'
 import { AudioManager } from '@/babylon/audio/audioManager'
 import { NpcManager } from '@/babylon/npc/npcManager'
@@ -38,7 +39,9 @@ import { ActionButtonsManager } from '@/gui/actionButtonsManager'
 import { CharacterActions } from '@/data/actions/characterActions'
 import {PartyManager} from '@/data/partyManager'
 import { Utils } from '@/utils/utils'
+import { MiniMap } from '@/utils/minimap'
 import { MonsterCatalog } from '@/data/monsterCatalog'
+import { StoryManager } from '@/data/storyManager'
 
 export const MessageProcessor = {
 
@@ -52,6 +55,9 @@ export const MessageProcessor = {
                 staticChangesPending = false
             }
             switch (msg.t) {
+                case 111: CharacterManager.receiveStoryPose(msg.d); break
+                case 110: StoryManager.receiveEscapeQuestProgress(msg.d); break
+                case 109: StoryManager.receiveAwakeningResult(msg.d); break
                 case 108: this.processStoneObstacleMoved(msg.d); break
                 case 104: this.processMagicArrow(msg.d); break
                 case 105: this.processHealingSpell(msg.d); break
@@ -67,9 +73,12 @@ export const MessageProcessor = {
                 case 97:
                     OverlayManager.addMonsterAggroAlert(msg.d)
                     break
-                case 95:
-                    OverlayManager.addSpeech(msg.d)
+                case 95: {
+                    const speech: CharacterSpeechData = msg.d
+                    const text = speech.localized ? speech.localized[getLocale()] || t(speech.text) : speech.text
+                    OverlayManager.addSpeech({...speech, text})
                     break
+                }
                 case 94:
                     if (MyPlayer.myCharRef.value) MyPlayer.myCharRef.value.monsterKnowledge = msg.d
                     break
@@ -516,6 +525,7 @@ export const MessageProcessor = {
             afterRender.remove(arrivalObserver)
             MyPlayer.stopMovementForTeleport()
             MyPlayer.worldTransitionPending = false
+            MiniMap.updateMiniMap()
         })
     },
 

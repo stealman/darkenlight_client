@@ -1,15 +1,25 @@
 <template>
     <div id="app">
         <canvas id="renderCanvas" ref="canvas" class="renderer noselect game-session-canvas" :class="{ 'game-session-canvas--visible': gameSessionActive }"></canvas>
-        <canvas ref="miniMapCanvas" id="miniMapCanvas" class="noselect game-session-canvas" :class="{ 'game-session-canvas--visible': gameSessionActive }"></canvas>
-        <canvas id="overlayCanvas" class="noselect game-session-canvas" :class="{ 'game-session-canvas--visible': gameSessionActive }"></canvas>
+        <canvas ref="miniMapCanvas" id="miniMapCanvas" class="noselect game-session-canvas" :class="{ 'game-session-canvas--visible': gameHudActive }"></canvas>
+        <canvas id="overlayCanvas" class="noselect game-session-canvas" :class="{ 'game-session-canvas--visible': gameHudActive }"></canvas>
 
-        <div v-show="gameSessionActive">
-            <div id="minimap-fps">
+        <div v-if="gameSessionActive && awakeningPrompt" class="awakening-prompt" :style="awakeningPromptStyle">
+            <p v-if="awakeningPrompt === 'retry'" role="alert">{{ t('story.awakeningSaveFailed') }}</p>
+            <button type="button" class="dialog-button" autofocus @click="StoryManager.standUp()">
+                <span class="ui-text-gradient--button-state">{{ t(awakeningPrompt === 'lying' ? 'story.standUp' : 'story.retrySave') }}</span>
+            </button>
+        </div>
+
+        <div v-show="gameHudActive">
+            <div v-if="myCharRef?.className === 'GM'" id="minimap-fps">
                 <div>FPS {{ miniMapFps }}</div>
                 <div>{{ miniMapRenderStats }}</div>
                 <div>Unfreeze {{ miniMapUnfreezeCount }}</div>
             </div>
+            <button v-if="activeQuest" type="button" class="quest-tracker dialog-button" @click="showCharacterDialog(true)">
+                <span class="ui-text-gradient--button-state">{{ t(activeQuest.title) }}</span>
+            </button>
             <div id="status-panels-host"></div>
             <PartyPanel v-if="gameSessionActive" />
             <div v-show="!gmPanelVisible" id="system-buttons">
@@ -24,12 +34,13 @@
                 <div class="gui-action-button" id="btn-backpack" @click="showInventoryDialog()">
                     <img class="action-icon" src="/images/icons/buttons/btn_backpack.png" />
                 </div>
-                <div class="gui-action-button" id="btn-character" @click="showCharacterDialog()">
+                <div class="gui-action-button" id="btn-character" :class="{ 'character-quest-unread': questUnread && !questAnnouncement }"
+                    @click="showCharacterDialog()">
                     <img class="action-icon" src="/images/icons/buttons/btn_char.png" />
                 </div>
             </div>
 
-            <TouchControllers v-if="gameSessionActive" ref="touchControls" :settings-active="targetLockSettingsActive" />
+            <TouchControllers v-if="gameHudActive" ref="touchControls" :settings-active="targetLockSettingsActive" />
 
             <label id="btn-target-lock" :class="{ 'target-lock--settings-active': targetLockSettingsActive }" style="display: none; position: absolute; width: 64px; height: 64px;" v-html="getTargetLockSvg('touch-target-icon', 'icon-target-lock')" @pointerdown="TargetingManager.onPointerDown()" @pointerup="TargetingManager.onPointerUp()"></label>
 
@@ -49,7 +60,7 @@
             <NpcDetailsDialog ref="npcDetailsDialog" />
             <BotDetailsDialog ref="botDetailsDialog" />
 
-            <AreaAnnouncement v-if="gameSessionActive" />
+            <AreaAnnouncement v-if="gameHudActive" :quest-announcement="questAnnouncement" @quest-dismissed="questAnnouncement = null" />
             <OnScreenMessages />
         </div>
     </div>
@@ -115,7 +126,7 @@
     <CharacterDialog ref="characterDialog" v-show="displayCharacterDialog" :visible="displayCharacterDialog" @close="displayCharacterDialog = false" />
     <CraftingDialog v-if="displayCraftingDialog" ref="craftingDialog" @close="onCloseCraftingMenu" />
     <NpcUseDialog ref="npcUseDialog" v-show="displayNpcUseDialog" @close="displayNpcUseDialog = false" />
-    <SignpostView v-if="gameSessionActive && !isDead && signpostEntries.length" />
+    <SignpostView v-if="gameHudActive && !isDead && signpostEntries.length" />
     <ContainerDialog v-show="displayContainerDialog" :visible="displayContainerDialog" @close="displayContainerDialog = false" />
 
     <div class="dialog-backdrop death-dialog-backdrop" v-if="isDead">
@@ -232,6 +243,8 @@ import { AudioManager } from '@/babylon/audio/audioManager'
 import { useI18n } from '@/i18n'
 import PartyPanel from '@/vue/views/PartyPanel.vue'
 import { miniMapFps, miniMapRenderStats, miniMapUnfreezeCount } from '@/utils/minimap'
+import { StoryManager } from '@/data/storyManager'
+import { WorldAreaManager } from '@/data/worldAreaManager'
 
 const canvas = ref<HTMLCanvasElement | null>(null)
 const miniMapCanvas = ref<HTMLCanvasElement | null>(null)
@@ -260,6 +273,16 @@ const errorDialogMessage = ref('')
 const errorDialogCanRestart = ref(false)
 const loginRequestSentFlag = ref(false)
 const gameSessionActive = ref(false)
+const gameHudActive = computed(() => gameSessionActive.value && !StoryManager.blocked.value)
+watch(gameHudActive, active => {
+    if (!active) return
+    WorldAreaManager.resetLocation()
+    const {x, z} = MyPlayer.myChar.pos
+    WorldAreaManager.updateLocation(MyPlayer.worldId, x, z)
+}, {flush: 'sync'})
+const awakeningPrompt = StoryManager.prompt
+const awakeningPromptStyle = StoryManager.promptStyle
+const {activeQuest, questAnnouncement, questUnread} = StoryManager
 const loadingPhaseKey = ref('app.loadingPreparing')
 const loadingProgress = ref(5)
 
@@ -311,6 +334,7 @@ const onGameStarted = async () => {
     syncAppViewportSize()
     gameLoading.value = false
     gameSessionActive.value = true
+    StoryManager.startAwakening(Renderer.scene)
     loginRequestSentFlag.value = true
     await nextTick()
     if (GameManager.onResize()) WorldRenderer.lastPos = null
@@ -677,6 +701,7 @@ onUnmounted(() => {
 })
 
 const onKeyDown = (event: KeyboardEvent) => {
+    if (StoryManager.blocked.value) return
     if (event.key === 'F11' || (event.altKey && event.key === 'Enter')) {
         event.preventDefault()
         void Renderer.toggleFullscreen()
@@ -729,7 +754,7 @@ const onKeyDown = (event: KeyboardEvent) => {
 }
 
 const onKeyUp = (event: KeyboardEvent) => {
-    if (!gameSessionActive.value) return
+    if (!gameHudActive.value) return
     if (signpostEntries.value.length) return
     Controller.processKeyup(event)
 }
@@ -767,19 +792,19 @@ const showInventoryDialog = () => {
     })
 }
 
-const showCharacterDialog = () => {
+const showCharacterDialog = (quests = questUnread.value) => {
     if (isDead.value) {
         return
     }
     AudioManager.playGuiButtonClick()
     displayCharacterDialog.value = true
     nextTick(() => {
-        characterDialog.value?.openDialog()
+        characterDialog.value?.openDialog(quests)
     })
 }
 
 const onOpenCharacterHotkey = () => {
-    if (!loginRequestSentFlag.value || isDead.value) {
+    if (!gameHudActive.value || isDead.value) {
         return
     }
 
@@ -792,7 +817,7 @@ const onOpenCharacterHotkey = () => {
 }
 
 const onOpenInventoryHotkey = () => {
-    if (!loginRequestSentFlag.value || isDead.value) {
+    if (!gameHudActive.value || isDead.value) {
         return
     }
 
@@ -814,7 +839,7 @@ const onInventoryUpdated = (event: Event) => {
 }
 
 const onOpenCraftingMenu = (event: Event) => {
-    if (!loginRequestSentFlag.value || isDead.value) {
+    if (!gameHudActive.value || isDead.value) {
         return
     }
 
@@ -838,7 +863,7 @@ const onCloseCraftingMenu = (npcId?: number) => {
 }
 
 const onOpenNpcUseMenu = (event: Event) => {
-    if (isDead.value) {
+    if (!gameHudActive.value || isDead.value) {
         return
     }
     const detail = (event as CustomEvent).detail
@@ -852,7 +877,7 @@ const onOpenNpcUseMenu = (event: Event) => {
 }
 
 const onOpenContainer = () => {
-    if (!isDead.value) {
+    if (gameHudActive.value && !isDead.value) {
         displayContainerDialog.value = true
     }
 }
@@ -920,3 +945,54 @@ function resizeEventHandler() {
     scheduleTouchControlsLayout()
 }
 </script>
+
+<style scoped>
+.quest-tracker {
+    position: absolute;
+    top: calc(var(--hud-minimap-size, 100px) + 8px);
+    right: max(4px, env(safe-area-inset-right));
+    max-width: min(180px, 45vw);
+    min-height: 36px;
+    padding: 5px 9px;
+    font-size: 0.75rem;
+    line-height: 1.25;
+}
+
+.character-quest-unread::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border: 2px solid rgb(var(--ui-durability-warning));
+    box-shadow: inset 0 0 8px rgba(var(--ui-durability-warning), 0.65);
+    border-radius: inherit;
+    pointer-events: none;
+    z-index: 3;
+    animation: quest-icon-pulse 1.05s ease-in-out infinite alternate;
+}
+
+@keyframes quest-icon-pulse {
+    from { opacity: 0.25; }
+    to { opacity: 1; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .character-quest-unread::before { animation: none; }
+}
+
+.awakening-prompt {
+    position: fixed;
+    z-index: 4;
+    transform: translate(-50%, 1.65rem);
+    text-align: center;
+}
+
+.awakening-prompt .dialog-button {
+    min-width: 7rem;
+    min-height: 44px;
+}
+
+.awakening-prompt p {
+    color: rgb(var(--ui-base));
+    text-shadow: 0 1px 5px rgb(var(--ui-darkest));
+}
+</style>

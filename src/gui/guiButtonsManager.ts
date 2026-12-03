@@ -28,6 +28,7 @@ import { SignpostReader } from '@/gui/signpostReader'
 import type { WoodenSignpost } from '@/babylon/world/statics/objects/woodenSignpost'
 import type { StoneObstacle } from '@/babylon/world/statics/objects/stoneObstacle'
 import { STONE_OBSTACLE_PUSH_RANGE, stoneObstacleOffset } from '@game/world/statics/stoneObstacle'
+import type Character from '@/babylon/character/character'
 
 const CAMP_BARREL_STATIC_TYPE = 305
 const SIGNPOST_STATIC_TYPE = 404
@@ -241,12 +242,13 @@ export const GuiButtonsManager = {
             ? StaticsManager.getDistanceToStaticFootprint(MyPlayer.myChar.pos, signpost.position, signpost.getSize()) : Infinity
         this.opportunityDistances.set(GuiOpportunityActions.READ_SIGNPOST.name, signpostDistance * signpostDistance)
         const selectedTarget = TargetingManager.selectedTarget
+        const selectedCharacter = selectedTarget?.getObjectType() === 'C' ? selectedTarget as Character : null
         const party = PartyManager.state.value
         this.opportunityButtons.get(GuiOpportunityActions.PARTY_INVITE.name)!.setVisible(
-            selectedTarget?.getObjectType() === 'C' && selectedTarget.id !== MyPlayer.myChar.id
-            && !(selectedTarget as any).dead
+            selectedCharacter !== null && selectedCharacter.id !== MyPlayer.myChar.id
+            && !selectedCharacter.dead && !selectedCharacter.partyInviteBlocked
             && (!party || party.leaderId === MyPlayer.myChar.id)
-            && !party?.members.some(member => member.id === selectedTarget.id)
+            && !party?.members.some(member => member.id === selectedCharacter.id)
         )
         const closestNpc = NpcManager.getClosestNpcInDistance(3)
         const sheep = this.getClosestShearableSheep()

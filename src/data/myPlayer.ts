@@ -99,7 +99,7 @@ export const MyPlayer = {
         this.myChar.pos.y = Utils.calculateCharacterYPos(this.myChar.pos.x, this.myChar.pos.z, this.myChar.getBoxSize())
         this.myChar.logicYpos = this.myChar.pos.y
         this.myCharRef.value = this.myChar
-        ActivityLogManager.initialize(this.myChar.id)
+        ActivityLogManager.initialize(this.myChar.id, Connector.localSaveSlot)
         this.isDead.value = this.myChar.dead
         if (this.isDead.value) {
             const deathAt = Number.isFinite(charData.dat) ? charData.dat : Date.now()
@@ -139,6 +139,7 @@ export const MyPlayer = {
     },
 
     reset() {
+        ActivityLogManager.reset()
         this.worldTransitionPending = false
         this.worldTransitionVersion++
         this.myChar.model = null
@@ -335,6 +336,7 @@ export const MyPlayer = {
             if (!healing) Connector.sendMessage(new CastMagicArrow(selected?.id ?? 0, targetType))
             return
         }
+        if (healing && (target as Character).storyPose?.kind === 'groundSeated') return
 
         if (this.repeatingSpell) this.stopActions()
         this.repeatingSpell = {action, target, nextRequestAt: 0}

@@ -86,6 +86,8 @@ export class CharacterModel implements EquipBearer {
     oreMiningAnim: AnimationGroup | undefined
     deathAnim: AnimationGroup | undefined
     getUpAnim: AnimationGroup | undefined
+    groundSitDownAnim: AnimationGroup | undefined
+    groundStandUpAnim: AnimationGroup | undefined
     pickupAnim: AnimationGroup | undefined
 
     actualAnim: AnimationGroup | undefined
@@ -213,6 +215,8 @@ export class CharacterModel implements EquipBearer {
                     this.spellCastingWandAnim = newAnimationGroups[19]
                     this.spellReleaseWandAnim = newAnimationGroups[20]
                     this.getUpAnim = newAnimationGroups[21]
+                    this.groundSitDownAnim = newAnimationGroups[22]
+                    this.groundStandUpAnim = newAnimationGroups[23]
 
                     this.idleAnim?.start(true, HUMAN_ANIMATION_SPEED.idle)
                     this.actualAnim = this.idleAnim
@@ -241,6 +245,7 @@ export class CharacterModel implements EquipBearer {
         this.assignEquippedItems()
         this.initialized = true
         this.refreshHairAppearance()
+        this.holdStoryPose()
         this.snapToParentPosition()
         if (this.parent.insideView) {
             ActiveMeshFreezer.setSkeletonActive(this.skeleton, true)
@@ -328,7 +333,7 @@ export class CharacterModel implements EquipBearer {
         if (this.parent !== MyPlayer.myChar || this.parent.getMoveAngle() != null || hasPositionDrift || Math.abs(this.parent.pos.y - this.parent.logicYpos) > 0.1) {
             this.moveModel(timeRate)
         }
-        if (this.parent.getLookAngle() != null || this.actualAnim === this.sittingIdleAnim) {
+        if (this.parent.storyPose || this.parent.getLookAngle() != null || this.actualAnim === this.sittingIdleAnim) {
             this.resolveModelRotation(timeRate)
         }
         this.resolveModelHeight(timeRate)
@@ -577,6 +582,8 @@ export class CharacterModel implements EquipBearer {
     }
 
     stopAnimation() {
+        if (this.holdStoryPose()) return
+
         // The server's action timer can end before the full authored clip.
         // Keep its existing playback tempo and finish it before returning to a standing pose.
         // Movement and a new attack can still interrupt it through their normal transitions.
@@ -627,6 +634,23 @@ export class CharacterModel implements EquipBearer {
         }
     }
 
+    private holdStoryPose(): boolean {
+        const animation = this.groundSitDownAnim
+        if (this.parent.storyPose?.kind !== 'groundSeated' || !animation || this.parent.dead) return false
+        if (this.actualAnim === animation && this.idleAnimationFrozen) return true
+
+        this.animTransition?.forceEnd()
+        this.animTransition = null
+        this.actualAnim?.stop()
+        animation.start(false, 1, animation.from, animation.to)
+        animation.goToFrame(animation.to)
+        animation.setWeightForAllAnimatables(1)
+        animation.pause()
+        this.actualAnim = animation
+        this.idleAnimationFrozen = true
+        return true
+    }
+
     private shouldAnimateIdle(): boolean {
         if (this.parent.isMyChar()) return true
         if (Settings.isDetalLevelLow()) return false
@@ -635,6 +659,39 @@ export class CharacterModel implements EquipBearer {
         const dx = this.parent.pos.x - MyPlayer.myChar.pos.x
         const dz = this.parent.pos.z - MyPlayer.myChar.pos.z
         return (dx * dx) + (dz * dz) <= maxDistance * maxDistance
+    }
+
+    playGetUpAnimation(onEnd?: () => void) {
+        const animation = this.getUpAnim
+        if (!animation) {
+            onEnd?.()
+            return
+        }
+        this.animTransition?.forceEnd()
+        this.animTransition = null
+        this.actualAnim?.stop()
+        this.actualAnim = animation
+        this.idleAnimationFrozen = false
+        animation.start(false, 1, animation.from, animation.to)
+        if (onEnd) {
+            animation.onAnimationGroupEndObservable.addOnce(onEnd)
+        } else {
+            animation.goToFrame(animation.from)
+            animation.pause()
+        }
+        animation.setWeightForAllAnimatables(1)
+    }
+
+    playGroundStandUpAnimation() {
+        const animation = this.groundStandUpAnim
+        if (!animation || !this.isActive() || this.parent.dead) return
+        this.animTransition?.forceEnd()
+        this.animTransition = null
+        this.actualAnim?.stop()
+        this.actualAnim = animation
+        this.idleAnimationFrozen = false
+        animation.start(false, 1, animation.from, animation.to)
+        animation.setWeightForAllAnimatables(1)
     }
 
     playDeathAnimation() {
@@ -813,6 +870,7 @@ export class CharacterModel implements EquipBearer {
         this.node.position.y = this.parent.logicYpos
         this.node.position.z = this.parent.pos.z
         this.resolveModelHeight(0)
+        if (this.parent.storyPose && !this.parent.dead) this.resolveModelRotation(0)
         this.node.markAsDirty('position')
         this.node.computeWorldMatrix(true)
         this.model?.computeWorldMatrix(true)
@@ -826,6 +884,10 @@ export class CharacterModel implements EquipBearer {
             return
         }
         const model = this.model!
+        if (this.parent.storyPose && !this.parent.dead) {
+            model.rotation.y = this.modelRotation = -this.parent.storyPose.facing
+            return
+        }
         let lookAngle = this.parent.getLookAngle()
         if (this.actualAnim === this.sittingIdleAnim && this.parent.getMoveAngle() == null) {
             const bench = this.getBenchForSitting()

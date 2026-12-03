@@ -73,12 +73,85 @@ test('cavern entrances open only the middle lanes of the rotated footprint', () 
     }
 })
 
+test('cavern archway walls bury both flanks and preserve a tunnel through the full wall', async () => {
+    const {Ray, Vector3} = await import('@babylonjs/core')
+    const {buildCavernArchwayWall} = load('cavernArchwayWall', {
+        './cavernDecoration': load('cavernDecoration', {'./cavernChunks': load('cavernChunks')}),
+    })
+    for (const span of [1, 2, 3]) for (const alongX of [true, false]) for (const precision of [1, 10]) {
+        const sideOf = (x, z) => alongX ? x : -z
+        const wallAt = (x, z) => Math.abs(sideOf(x, z)) >= span / 2 + 0.6
+        const surfaceAt = (x, z) => wallAt(x, z) ? 2.40 + 0.12 * x - 0.16 * z : 0
+        const {positions, indices} = buildCavernArchwayWall({x: 0, z: 0, floor: 0, alongX, biome: 0,
+            span, precision, wallAt, surfaceAt})
+        const vertex = i => Vector3.FromArray(positions, indices[i] * 3)
+        const hitsRock = (side, y, sign) => {
+            const ray = alongX ? new Ray(new Vector3(side, y, -2 * sign), new Vector3(0, 0, sign))
+                : new Ray(new Vector3(-2 * sign, y, -side), new Vector3(sign, 0, 0))
+            for (let i = 0; i < indices.length; i += 3) {
+                if (ray.intersectsTriangle(vertex(i), vertex(i + 1), vertex(i + 2))) return true
+            }
+            return false
+        }
+        for (const sign of [-1, 1]) {
+            for (const side of [-span / 2, 0, span / 2]) assert.equal(hitsRock(side, 1.9, sign), false)
+            assert.equal(hitsRock(0, 2.50, sign), false)
+            assert.ok(hitsRock(0, 3.40, sign))
+            assert.ok(hitsRock(sign * (span / 2 + 0.5), 1.3, sign))
+            assert.ok(hitsRock(sign * (span / 2 + 1.2), 1.6, sign))
+        }
+        const buried = []
+        for (let i = 0; i < positions.length; i += 3) {
+            const [x, y, z] = positions.subarray(i, i + 3)
+            if (Math.abs(sideOf(x, z)) >= span / 2 + 1.7) buried.push(y - surfaceAt(x, z))
+        }
+        assert.ok(buried.length > 10)
+        assert.ok(buried.every(offset => offset < -0.17))
+    }
+})
+
 function loadCavernSurface(chunks, decoration) {
     return load('rockyCavernSurface', {'./cavernChunks': chunks, './cavernDecoration': decoration,
         './cavernBiomes': load('cavernBiomes', {'./cavernDecoration': decoration}),
         './cavernWaterLayout': waterLayout,
         '../../../../../server/darkenlight_server/src/world/cavernTerrain': terrainDefinitions})
 }
+
+test('archway banks raise real terrain and its shadow across a chunk edge', () => {
+    const chunks = load('cavernChunks')
+    const decoration = load('cavernDecoration', {'./cavernChunks': chunks})
+    const surface = loadCavernSurface(chunks, decoration)
+    const {prepareCavernChunks} = load('cavernChunkBaker', {
+        './rockyCavernSurface': surface, './cavernChunks': chunks, './cavernDecoration': decoration,
+    })
+    const {raiseCavernArchwayBanks} = load('cavernArchwayBanks', {'./cavernChunks': chunks, './cavernDecoration': decoration})
+    const wallAt = (x, z) => x >= 30 && x <= 33 && Math.abs(z - 20.5) > 1 && Math.abs(z - 20.5) <= 5
+    const bake = prepareCavernChunks({seed: 20182, tiles: Array.from({length: 64}, (_, x) =>
+        Array.from({length: 48}, (_, z) => wallAt(x, z) ? 'VOID' : 16))})
+    const {sampleCavernGrid} = chunks
+    const banks = [{x: 31, z: 20.5, floor: 16, span: 2, alongX: false}]
+    for (const detail of ['LOW', 'MEDIUM', 'HIGH']) {
+        const left = bake(detail, {x: 0, z: 0})
+        const right = bake(detail, {x: 32, z: 0})
+        const raisedLeft = raiseCavernArchwayBanks(left, 0, 0, banks, wallAt)
+        const raisedRight = raiseCavernArchwayBanks(right, 0, 0, banks, wallAt)
+        assert.deepEqual(edge(raisedLeft, 31.5), edge(raisedRight, 31.5))
+        for (const z of [18.5, 22.5]) {
+            const base = sampleCavernGrid(left.grid, 31.5, z)
+            const raised = sampleCavernGrid(raisedLeft.grid, 31.5, z)
+            assert.ok(raised > base + 0.4)
+            assert.equal(raised, sampleCavernGrid(raisedRight.grid, 31.5, z))
+            const {positions, y} = raisedLeft.shadow
+            const shadowVertex = positions.findIndex((value, i) => i % 3 === 0 && value === 15.5 && positions[i + 2] === z - 16)
+            assert.ok(shadowVertex >= 0)
+            assert.ok(Math.abs(positions[shadowVertex + 1] + y - raised) < 0.00001)
+        }
+        assert.deepEqual(raisedLeft.grid.walkable, left.grid.walkable)
+        assert.equal(sampleCavernGrid(raisedLeft.grid, 31, 20.5, true), sampleCavernGrid(left.grid, 31, 20.5, true))
+        assert.equal(sampleCavernGrid(raisedRight.grid, 32, 15), sampleCavernGrid(right.grid, 32, 15))
+        assert.equal(raiseCavernArchwayBanks(left, 0, 0, [], wallAt), left)
+    }
+})
 
 function edge(chunk, atX) {
     const vertices = new Map()

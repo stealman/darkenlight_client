@@ -3,6 +3,7 @@ const {createServer} = require('node:http')
 const {resolve, join} = require('node:path')
 const {pathToFileURL} = require('node:url')
 const {readFileSync, readdirSync} = require('node:fs')
+const {createHash} = require('node:crypto')
 const assert = require('node:assert/strict')
 
 async function main() {
@@ -10,9 +11,17 @@ async function main() {
     const workerFile = readdirSync(join(root, 'dist/assets')).find(name => /^game\.worker-.*\.js$/.test(name))
     assert(workerFile, 'Build the desktop frontend before running the worker integration test')
     const files = join(root, 'public')
+    const world = JSON.parse(readFileSync(join(files, 'world/world.json'), 'utf8'))
+    // Keep an inviteable companion near the starter spawn regardless of the authored bot locations.
+    world.bots.find(bot => bot.id === 1).origin = {worldId: 2, x: 99, z: 72}
+    const fixtureWorld = JSON.stringify(world)
+    const manifest = JSON.parse(readFileSync(join(files, 'world/manifest.json'), 'utf8'))
+    manifest.files['world.json'] = createHash('sha256').update(fixtureWorld).digest('hex')
     const server = createServer((request, response) => {
         const path = resolve(files, '.' + new URL(request.url, 'http://localhost').pathname)
         if (!path.startsWith(files + require('node:path').sep)) { response.writeHead(403); response.end(); return }
+        if (path === join(files, 'world/world.json')) { response.end(fixtureWorld); return }
+        if (path === join(files, 'world/manifest.json')) { response.end(JSON.stringify(manifest)); return }
         try { response.end(readFileSync(path)) } catch { response.writeHead(404); response.end() }
     })
     await new Promise(resolve => server.listen(0, '127.0.0.1', resolve))
@@ -69,6 +78,7 @@ async function main() {
         const messages = current.events.filter(event => event.kind === 'frame' && event.connectionId === 'one').flatMap(event => event.frame)
         const character = login.frame.find(message => message.t === 2).d.char
         assert(character, 'Actual game runtime did not create a character')
+        assert.equal(character.awakeningPending, true, 'New character skipped the awakening')
         const initialWorld = messages.find(message => message.t === 7).d
         assert.deepEqual([initialWorld.id, character.x, character.z], [2, 97, 74])
         const initialClock = initialWorld.dayNightCycle
@@ -77,6 +87,14 @@ async function main() {
         assert.ok(initialClock.phase < 0.01, 'New character did not start at midnight')
         assert(messages.findIndex(message => message.t === 7) < messages.findIndex(message => message.t === 2), 'Login preceded map data')
         assert(messages.filter(message => message.t === 7).every(message => message.d.mapChunk === null), 'Local simulation sent static terrain chunks')
+        current.send({kind: 'frame', connectionId: 'one', frame: {t: 43, d: {targetId: -1}}})
+        current.send({kind: 'frame', connectionId: 'one', frame: {t: 51, d: {}}})
+        const awakening = await current.wait(event => event.kind === 'frame' && event.frame.some(message => message.t === 109))
+        assert.equal(awakening.frame.find(message => message.t === 109).d.success, true)
+        assert.equal(awakening.frame.find(message => message.t === 109).d.escapeQuest, 'findExit')
+        assert(!current.events.some(event => event.kind === 'frame' && event.frame.some(message =>
+            message.t === 92 && message.d?.members.some(member => member.id === -1))), 'Unconscious character could invite a companion')
+        assert.equal(JSON.parse(save).collections.characters[0].story.awakening, 'complete')
         current.send({kind: 'frame', connectionId: 'one', frame: {t: 43, d: {targetId: -1}}})
         await current.wait(event => event.kind === 'frame' && event.frame.some(message => message.t === 92 && message.d?.members.some(member => member.id === -1)))
         assert(current.events.filter(event => event.kind === 'frame').every(event => event.frame.every(message => message.t !== 93)), 'Adding a companion sent an obsolete invitation dialog')
@@ -97,7 +115,7 @@ async function main() {
         partialSpawn.respawnAt = []
         const resourceStates = savedDocument.collections.characters[0].resourceStates
         assert.ok(resourceStates?.length > 0, 'No resource progress was saved')
-        const worldDefinition = JSON.parse(readFileSync(join(files, 'world/world.json'), 'utf8')).worlds.find(world => world.id === firstWorld.worldId)
+        const worldDefinition = world.worlds.find(definition => definition.id === firstWorld.worldId)
         const [treeX, treeZ] = worldDefinition.trees[0].split(';').map(Number)
         const resourceState = resourceStates.find(world => world.worldId === firstWorld.worldId)
         resourceState.trees = [{x: treeX, z: treeZ, capacity: 0}]
@@ -110,6 +128,8 @@ async function main() {
         current.send({kind: 'frame', connectionId: 'restored', frame: {t: 1, login: '', password: '', guestName: 'LocalOne'}})
         const restored = await current.wait(event => event.kind === 'frame' && event.frame.some(message => message.t === 2))
         assert.equal(restored.frame.find(message => message.t === 2).d.char?.id, character.id)
+        assert.equal(restored.frame.find(message => message.t === 2).d.char?.awakeningPending, undefined)
+        assert.equal(restored.frame.find(message => message.t === 2).d.char?.escapeQuest, 'findExit')
         const restoredMap = current.events.filter(event => event.kind === 'frame').flatMap(event => event.frame).find(message => message.t === 7)
         assert.equal(restoredMap.d.dayNightCycle.day, 7)
         assert.equal(restoredMap.d.dayNightCycle.paused, false)
@@ -123,7 +143,7 @@ async function main() {
         assert.equal(restoredSpawns.find(spawn => spawn.id === partialSpawn.id).alive, 1, 'Surviving population was not preserved')
         const restoredResources = JSON.parse(save).collections.characters[0].resourceStates.find(world => world.worldId === firstWorld.worldId)
         assert.equal(restoredResources.trees.find(tree => tree.x === treeX && tree.z === treeZ).capacity, 0, 'Exhausted tree was restored after loading')
-        console.log('PASS: bundled game worker, two connection isolation, real character creation, map/login ordering, party, game clock, spawn and resource progress save/restore')
+        console.log('PASS: bundled game worker, two connection isolation, map/login ordering, awakening, party, game clock, spawn and resource progress save/restore')
     } finally {
         if (current) await current.worker.terminate()
         await new Promise(resolve => server.close(resolve))

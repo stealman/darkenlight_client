@@ -1,6 +1,7 @@
 import { MonsterCatalog } from '@/data/monsterCatalog'
 import { MonsterModel } from '@/babylon/monsters/monsterModel'
 import { MonsterBonesAnims } from '@/babylon/monsters/codebook/monsterBonesAnims'
+import { MonsterTemplates } from '@/babylon/monsters/codebook/monsterTemplates'
 import { BabylonUtils, VectorY90 } from '@/babylon/utils'
 import { Vector3 } from '@babylonjs/core'
 import { Utils} from '@/utils/utils'
@@ -38,6 +39,9 @@ export const MonsterCodebook = {
         }
         if (model.type.templateId === 1201) {
             MonsterBonesAnims.initSheep(model)
+        }
+        if (model.template.meshName === MonsterTemplates.GREAT_SPIDER.meshName) {
+            MonsterBonesAnims.initGreatSpider(model)
         }
     },
 
@@ -158,6 +162,7 @@ export const MonsterGroups = {
     WIGHTS: new MonsterGroup(40, 'Wights'),
     KOBOLDS: new MonsterGroup(50, 'Kobolds'),
     KOBOLDS_2: new MonsterGroup(51, 'Kobolds_2'),
+    GREAT_SPIDERS: new MonsterGroup(60, 'Great Spiders'),
     CAT: new MonsterGroup(1000, 'Cat'),
     DEERS: new MonsterGroup(1100, 'Deers', true),
     SHEEPS: new MonsterGroup(1200, 'Sheeps'),
@@ -357,6 +362,9 @@ export const MonsterTypes = {
         MonsterSoundTypes.ZOMBIE,
         null,
     ),
+
+    GREAT_SPIDER: new MonsterType(80, MonsterGroups.GREAT_SPIDERS, MonsterTemplates.GREAT_SPIDER.id, 0.6, 0.91, 1.5, null, null, null, WeaponSoundTypes.BONE, BodySoundTypes.HARD, null, '', null, 1),
+    GREAT_SPIDER_HATCHLING: new MonsterType(81, MonsterGroups.GREAT_SPIDERS, MonsterTemplates.GREAT_SPIDER_HATCHLING.id, 0.336, 0.5096, 1.5 * 0.5 / 0.56, null, null, null, WeaponSoundTypes.BONE, BodySoundTypes.HARD, null, '', null, 1),
 
     // WITHER MELEE
     WITHER: new MonsterType(200, MonsterGroups.WITHER_MELEE, 21, 0.6, 1.8, 3.2, null, null, null, WeaponSoundTypes.BONE, BodySoundTypes.HARD, null, MonsterSoundTypes.SKELETON, null),

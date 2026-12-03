@@ -195,6 +195,9 @@ export const MonsterTemplates = {
     KOBOLD: new MonsterTemplate(41, 'kobold', 'kobold', null, 0.46, null, 1.4),
     KOBOLD_HUNTER: new MonsterTemplate(42, 'kobold', 'kobold_brown', null, 0.46, null, 1.4),
     KOBOLD_2: new MonsterTemplate(43, 'kobold_2', 'kobold_2', null, 0.46, null, 1.4),
+    // At this scale the glTF rig's root offset lowers the rendered body by 0.05 world units.
+    GREAT_SPIDER: new MonsterTemplate(44, 'great-spider', 'great-spider', 'great-spider-normal', 1.76, null),
+    GREAT_SPIDER_HATCHLING: new MonsterTemplate(45, 'great-spider', 'great-spider', 'great-spider-normal', 0.9856, null),
     WIGHT: new MonsterTemplate(31, 'wraith', 'wight', null, 0.6, 'wight_em'),
     // WRAITH: new MonsterTemplate(32, 'wraith', 'wraith', null, 0.6, 'wraith_em', 1, MonsterTemplate.DEFAULT_SELECTED_EMISSIVE_STRENGTH, MonsterPersistentEffectTypes.SPECTRAL_AURA),
     WRAITH: new MonsterTemplate(32, 'wraith', 'wraith', null, 0.6, 'wraith_em'),

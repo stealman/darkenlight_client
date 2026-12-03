@@ -13,12 +13,14 @@ import { WorldDataManager } from '@/data/worldDataManager'
 import { WorldRenderer } from '@/babylon/world/worldRenderer'
 import { WATER_BLOCK_TYPE } from '@/babylon/world/terrainRoofShape'
 import { CAVERN_DEFAULT_HEIGHT, cavernTerrainForType, isCavernDepths, isCavernGap, isCavernWater, type CavernBiome } from '@game/world/cavernTerrain'
-import { STONE_OBSTACLE_STATIC_ID, stoneObstacleSize, type StoneObstacleMetadata } from '@game/world/statics/stoneObstacle'
+import { CAVERN_ARCHWAY_STATIC_ID, normalizeCavernArchway } from '@game/world/statics/cavernArchway'
+import { normalizeStoneObstacleRequirements, STONE_OBSTACLE_STATIC_ID, stoneObstacleSize, type StoneObstacleMetadata } from '@game/world/statics/stoneObstacle'
 import { TerrainEnum1 } from '@/babylon/materials'
 import { isTreeSize, type TreeFoliage } from '@game/world/treeAppearance'
 import { DEFAULT_WALKABLE_BLOCK_WIDTH } from '@game/world/statics/walkableBlock'
+import { WALL_TORCH_OFFSET_LIMIT } from '@game/world/statics/wallTorch'
 import { cemeteryFenceSize, DEFAULT_CEMETERY_FENCE_CORNER, type CemeteryFenceMetadata } from '@game/world/statics/cemeteryFence'
-import { computed, ref, shallowRef, watch } from 'vue'
+import { computed, reactive, ref, shallowRef, watch } from 'vue'
 import { Vector3 } from '@babylonjs/core'
 import type { BuildingAppearance } from '@game/world/buildings/buildingAppearance'
 import { GMSpawns } from '@/gm/GmSpawns'
@@ -33,7 +35,7 @@ import { BuildingManager } from '@/babylon/world/buildings/buildingManager'
 import type { BuildingData } from '@/babylon/world/buildings/buildingManager'
 import { GMFoggyAreas } from '@/gm/GmFoggyAreas'
 import type { EquipmentDecorationData } from '@/babylon/world/equipmentDecorationsManager'
-import { VOID_TERRAIN_SELECTION, STONE_PATH_TERRAIN_SELECTION, BEIGE_STONE_PATH_TERRAIN_SELECTION, STONE_ENTRANCE_STATIC_ID, LOG_PILE_STATIC_ID, CEMETERY_IRON_FENCE_STATIC_ID } from './gmObjectTypes'
+import { VOID_TERRAIN_SELECTION, STONE_PATH_TERRAIN_SELECTION, BEIGE_STONE_PATH_TERRAIN_SELECTION, STONE_ENTRANCE_STATIC_ID, LOG_PILE_STATIC_ID, CEMETERY_IRON_FENCE_STATIC_ID, WALL_TORCH_STATIC_ID } from './gmObjectTypes'
 import { rectangularFootprint, buildingFootprint } from './gmSelectionFootprints'
 
 /**
@@ -57,6 +59,7 @@ export const GmTabs = {
     FOG_EDIT: 'fog_edit'
 }
 const SELECTION_PREVIEW_INTERVAL_MS = 50
+const CAVERN_BIOME_STATIC_IDS = new Set([151, 152, 153, 154, 155, CAVERN_ARCHWAY_STATIC_ID])
 
 export const GMManager = {
     gmPanelVisible: ref(false),
@@ -118,6 +121,9 @@ export const GMManager = {
     treeSize: ref<number | ''>(''),
     treeFoliage: ref<TreeFoliage | null>(null),
     selectedShrub: ref (0),
+    cavernArchwayLength: ref(2),
+    cavernArchwayOrientation: ref<'X' | 'Z'>('X'),
+    cavernArchwayPrecision: ref(10),
 
     selectedWallFence: ref (0),
     palisadeOrientation: ref('Z'),
@@ -154,8 +160,12 @@ export const GMManager = {
     currentCavernBiome: ref<CavernBiome>(),
     stoneObstacleLength: ref<StoneObstacleMetadata['length']>(1),
     stoneObstacleOrientation: ref<StoneObstacleMetadata['orientation']>('Z'),
+    stoneObstacleRequirements: reactive(normalizeStoneObstacleRequirements()),
     torchFacing: ref('-Z'),
     torchMountHeight: ref(2),
+    torchOffset: ref({x: 0, z: 0}),
+    torchRotation: ref({x: 0, y: 0, z: 0}),
+    pendingWallTorch: null as {worldId: number; x: number; z: number} | null,
     lightIntensity: ref(5),
     lightRange: ref(5),
     signCount: ref(4),
@@ -336,6 +346,28 @@ export const GMManager = {
 
         if (this.tab === GmTabs.BIOME_EDIT) {
             const markerPos = new Vector3(GMSceneManager.hoverBlockMarker!.position.x, 0, GMSceneManager.hoverBlockMarker!.position.z)
+            if (this.indoorTerrain.value) {
+                const {x, z} = markerPos
+                const type = this.selectedShrub.value
+                if (type === -1) {
+                    const object = StaticsManager.getObjectsOnTile(x, z, CAVERN_BIOME_STATIC_IDS)[0]
+                    if (object) this.requestStaticDelete(object.position.x, object.position.z, object.type)
+                } else if (type === CAVERN_ARCHWAY_STATIC_ID) {
+                    const meta = normalizeCavernArchway({length: this.cavernArchwayLength.value,
+                        orientation: this.cavernArchwayOrientation.value, precision: this.cavernArchwayPrecision.value})
+                    Connector.sendMessage(new GMStaticObjectChange('ADD_OBJECT', [{
+                        x: x - (meta.orientation === 'X' ? 1 : 0), z: z - (meta.orientation === 'Z' ? 1 : 0), type, meta,
+                    }]))
+                } else if (CAVERN_BIOME_STATIC_IDS.has(type)) {
+                    Connector.sendMessage(new GMStaticObjectChange('ADD_OBJECT', [{x, z, type}]))
+                } else {
+                    const arch = StaticsManager.getObjectsOnTile(x, z, CAVERN_BIOME_STATIC_IDS)
+                        .find(object => object.type === CAVERN_ARCHWAY_STATIC_ID)
+                    if (arch) this.beginStaticEdit(arch)
+                    else this.clearStaticSelection()
+                }
+                return
+            }
             if (this.grassTool.value) {
                 const {x, z} = markerPos
                 const block = WorldDataManager.worldDataMap.get(MyPlayer.worldId)?.blockMap[x]?.[z]
@@ -388,6 +420,15 @@ export const GMManager = {
                 const wallsAndFences = this.tab === GmTabs.WALLS_AND_FENCES_EDIT
                 const type = wallsAndFences ? this.selectedWallFence.value : this.selectedStatic.value
                 if (type > 0) {
+                    if (type === WALL_TORCH_STATIC_ID) {
+                        const existing = StaticsManager.getObjectsOnTile(x, z, staticTypes)
+                            .find(object => object.type === type && object.position.x === x && object.position.z === z)
+                        if (existing) {
+                            this.beginStaticEdit(existing)
+                            return
+                        }
+                        this.pendingWallTorch = {worldId: MyPlayer.worldId, x, z}
+                    }
                     const data = wallsAndFences ? this.createWallFenceData(x, z, type) : this.createStaticData(x, z, type)
                     Connector.sendMessage(new GMStaticObjectChange('ADD_OBJECT', [data]))
                 }
@@ -494,7 +535,7 @@ export const GMManager = {
             Math.round(marker?.position.x ?? 0),
             Math.round(marker?.position.z ?? 0),
             actualTime,
-            staticTypes ?? undefined,
+            deletingStatics && this.indoorTerrain.value ? CAVERN_BIOME_STATIC_IDS : staticTypes ?? undefined,
         )
         TreeManager.updateDeletePreview(
             deletingStatics && marker?.isEnabled() === true,
@@ -611,6 +652,17 @@ watch(GMManager.gmPanelVisible, visible => {
     }
 })
 
+watch([GMManager.indoorTerrain, GMManager.selectedShrub, GMManager.cavernArchwayLength, GMManager.cavernArchwayOrientation],
+    ([indoor, type, length, orientation], [, previousType]) => {
+        if (GMManager.tab !== GmTabs.BIOME_EDIT) return
+        if (indoor && type === CAVERN_ARCHWAY_STATIC_ID) {
+            GMSceneManager.setHoverBlockMarkerFootprint(Array.from({length: length + 2}, (_, i) =>
+                orientation === 'X' ? {x: i - 1, z: 0} : {x: 0, z: i - 1}))
+        } else if (previousType === CAVERN_ARCHWAY_STATIC_ID) {
+            GMSceneManager.setHoverBlockMarkerSize(1)
+        }
+    })
+
 watch(() => {
     const object = GMManager.editingStatic.value
     if (!object || GMManager.selectedStoneWallTiles.value.length > 1) return null
@@ -624,10 +676,15 @@ watch(() => {
     const {meta, ...target} = current.data
     const {destinationWorldId, destinationX, destinationZ, ...attributes} = meta
     const previousMeta = previous.data.meta
-    const changes = Object.fromEntries(Object.entries(attributes).filter(([key, value]) =>
-        value !== previousMeta?.[key]
-        && (key !== 'mountHeight' || (typeof value === 'number' && value >= -10 && value <= 10)),
-    ))
+    const changes = Object.fromEntries(Object.entries(attributes).filter(([key, value]) => {
+        if (value === previousMeta?.[key]) return false
+        if (key === 'mountHeight') return typeof value === 'number' && Math.abs(value) <= 10
+        if (target.type === WALL_TORCH_STATIC_ID) {
+            if (key === 'offsetX' || key === 'offsetZ') return typeof value === 'number' && Math.abs(value) <= WALL_TORCH_OFFSET_LIMIT
+            if (key === 'rotationX' || key === 'rotationY' || key === 'rotationZ') return Number.isFinite(value)
+        }
+        return true
+    }))
     // A destination is validated as a whole, including when its world changes.
     if (target.type === STONE_ENTRANCE_STATIC_ID
         && Number.isInteger(destinationWorldId) && Number.isFinite(destinationX) && Number.isFinite(destinationZ)

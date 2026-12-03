@@ -121,7 +121,7 @@ async function start(options: WorkerStart) {
         const platform = browserPlatform({readFile, writeFile})
         if (loadWorldMap) platform.loadWorldMap = loadWorldMap
         if (loadWorldNavigation) platform.loadWorldNavigation = loadWorldNavigation
-        runtime = await startGameRuntime(platform, storage)
+        runtime = await startGameRuntime(platform, storage, {restoreStoryWorld: staticMaps})
         if (options.profile) {
             const existing = await CharacterRepo.repo!.findAll()
             if (existing.length > 1 || (existing.length === 1 && (existing[0].name !== options.profile.name

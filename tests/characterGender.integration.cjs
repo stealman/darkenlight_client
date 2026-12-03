@@ -54,7 +54,8 @@ async function main() {
             const character = MyPlayer.myChar
             return {gender: character.gender, slots: [...character.model.equipSet.keys()],
                 texture: character.model.model.getChildMeshes().find(mesh => mesh.skeleton).material.albedoTexture.name,
-                armor: character.model.equipSet.get('BODY')?.type.mesh.name}
+                armor: character.model.equipSet.get('BODY')?.type.id,
+                weapon: character.model.equipSet.get('WEAPON')?.type.id}
         })
         const logout = async () => {
             await page.evaluate(() => window.dispatchEvent(new Event('game:session-ended')))
@@ -66,7 +67,7 @@ async function main() {
         await chooseGender('F')
         await chooseGender('M')
         await chooseGender('F')
-        await page.evaluate(async () => {
+        const previewGear = await page.evaluate(async () => {
             const {EquipManager} = await import('/src/babylon/item/equipManager.ts')
             const owners = [...new Set([...EquipManager.equippedItems.values()].flatMap(set => [...set]).map(item => item.parent))]
                 .filter(owner => owner.parent?.id === -9001 || owner.parent?.id === -9002)
@@ -89,6 +90,13 @@ async function main() {
                     throw new Error('Preview body/head must use the shared lit character shader')
                 }
             }
+            return Object.fromEntries(owners.map(owner => [owner.parent.className,
+                Object.fromEntries([...owner.equipSet].filter(([slot]) => slot !== 'FACE' && slot !== 'HAIR')
+                    .map(([slot, item]) => [slot, item.type.id]))]))
+        })
+        assert.deepEqual(previewGear, {
+            FIGHTER: {WEAPON: 10, BODY: 2000, LEFT_LEG: 2300, RIGHT_LEG: 2300},
+            MYSTIC: {WEAPON: 540, BODY: 3000, LEFT_PAULDRON: 3200, RIGHT_PAULDRON: 3200, LEFT_LEG: 3300, RIGHT_LEG: 3300},
         })
         await page.locator('.guest-character-class-option').nth(1).hover()
         if (process.env.GENDER_SCREENSHOT) await page.screenshot({path: process.env.GENDER_SCREENSHOT})
@@ -106,7 +114,8 @@ async function main() {
         assert.equal(state.gender, 'F')
         assert.match(state.texture, /human_female\.png/)
         assert.ok(state.slots.includes('FACE') && state.slots.includes('HAIR') && !state.slots.includes('HEAD'))
-        assert.equal(state.armor, 'character-equipment-F-2000')
+        assert.equal(state.armor, undefined)
+        assert.equal(state.weapon, 150)
         const saved = await page.evaluate(async () => {
             const {Connector} = await import('/src/network/connector.ts')
             const {listProfiles, loadSave} = await import('/src/local/saveStore.ts')
@@ -116,6 +125,9 @@ async function main() {
         })
         assert.equal(saved.profile.gender, 'F')
         assert.equal(saved.character.gender, 'F')
+        assert.deepEqual(saved.character.inventory.items, [])
+        assert.deepEqual(Object.keys(saved.character.equipSet), ['weapon'])
+        assert.equal(saved.character.equipSet.weapon.cbId, 3)
         // A live bot update exercises both pools in the same scene and stable message 89.
         await page.evaluate(async () => {
             const {CharacterManager} = await import('/src/babylon/character/characterManager.ts')
@@ -195,6 +207,8 @@ async function main() {
         assert.equal(state.gender, 'M')
         assert.match(state.texture, /human_male\.png/)
         assert.ok(state.slots.includes('FACE') && state.slots.includes('HAIR'))
+        assert.equal(state.armor, undefined)
+        assert.equal(state.weapon, 150)
         await logout()
         await page.locator('[data-profile-id]').filter({hasText: 'FemaleHero'}).click()
         await waitGame()

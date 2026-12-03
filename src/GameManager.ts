@@ -1,3 +1,4 @@
+import type { GameCharacterTO } from '@game/character/characterTO'
 import { Renderer } from '@/babylon/scene/renderer'
 import { ViewportManager } from '@/utils/viewport'
 import { OverlayManager } from '@/gui/overlay/overlayManager'
@@ -17,6 +18,8 @@ import { UiIconManager } from '@/gui/uiIconManager'
 import {PartyManager} from '@/data/partyManager'
 import { GMManager } from '@/gm/GM'
 import uiImageSettings from '@/gui/uiImageSettings.json'
+import { StoryManager } from '@/data/storyManager'
+import { MiniMap } from '@/utils/minimap'
 
 const UI_IMAGE_PROGRESS_START = 5
 const UI_IMAGE_PROGRESS_END = 30
@@ -65,10 +68,13 @@ export const GameManager = {
         reportLoadingProgress(100, 'app.loadingReady')
     },
 
-    async initializeCharacter(charData) {
+    async initializeCharacter(charData: GameCharacterTO) {
         reportLoadingProgress(35, 'app.loadingCharacter')
         GMManager.blockTerrain.value = false
+        MiniMap.restoreExploration(charData.mapExploration)
         await MyPlayer.initialize(charData)
+        StoryManager.initializeQuests(charData.escapeQuest)
+        if (charData.awakeningPending && !MyPlayer.isDead.value) StoryManager.prepareAwakening(Renderer.scene)
         GMManager.restoreNoAggro(charData.gmNoAggro ?? true)
         GMManager.fastMode.value = MyPlayer.myChar?.className === 'GM' && (charData.gmFastMode ?? false)
         reportLoadingProgress(70, 'app.loadingWorld')
@@ -99,6 +105,7 @@ export const GameManager = {
         await Connector.closeConnection()
         PartyManager.reset()
         MyPlayer.reset()
+        MiniMap.restoreExploration()
         WorldDataManager.reset()
         this.started = false
         await Renderer.gameStopped()

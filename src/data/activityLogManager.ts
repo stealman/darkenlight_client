@@ -17,7 +17,7 @@ function expandHealingHighlight(entry: ActivityEntry): ActivityEntry {
 }
 
 export const ActivityLogManager = {
-    characterId: 0,
+    storageKey: null as string | null,
     lastAttackWeaponName: '',
     lastAttackSkillName: '',
     pendingKills: new Map<number, {timer: ReturnType<typeof setTimeout>; text: string; time: number; kill: NonNullable<ActivityEntry['kill']>}>(),
@@ -25,15 +25,18 @@ export const ActivityLogManager = {
         this.lastAttackWeaponName = weapon?.name || t('activityLog.unarmed')
     },
     state: reactive({entries: [] as ActivityEntry[]}),
-    initialize(id: number) {
-        for (const pending of this.pendingKills.values()) clearTimeout(pending.timer)
-        this.pendingKills.clear()
-        this.characterId = id
+    reset() {
+        for (const targetId of this.pendingKills.keys()) this.flushKill(targetId)
+        this.storageKey = null
         this.lastAttackWeaponName = ''
         this.lastAttackSkillName = ''
         this.state.entries = []
+    },
+    initialize(id: number, saveSlot?: string) {
+        this.reset()
+        this.storageKey = saveSlot === undefined ? `activityLog:${id}` : `activityLog:local:${saveSlot}:${id}`
         try {
-            const saved = JSON.parse(localStorage.getItem(`activityLog:${id}`) || '[]')
+            const saved = JSON.parse(localStorage.getItem(this.storageKey) || '[]')
             if (Array.isArray(saved)) this.state.entries = saved.filter(e => e && Number.isFinite(e.id) && Number.isFinite(e.time) && typeof e.text === 'string' && (!e.color || /^#[0-9a-f]{6}$/i.test(e.color))).slice(-1000).map((entry: ActivityEntry) => {
                 // Retain the new presentation for history written before split damage values.
                 const hit = entry.text.match(/(\d+) \((?:perfect|normal|glance)\)$/)
@@ -67,12 +70,12 @@ export const ActivityLogManager = {
         this.add(pending.text, undefined, pending.time, {kill: pending.kill})
     },
     add(text: string, color?: string, time = Date.now(), details: Pick<ActivityEntry, 'negative' | 'positive' | 'damage' | 'kill' | 'item'> = {}) {
-        if (!this.characterId) return
+        if (!this.storageKey) return
         const last = this.state.entries[this.state.entries.length - 1]
         const id = Math.max(Date.now(), (last?.id || 0) + 1)
         this.state.entries.push(expandHealingHighlight({id, time, text, color, ...details}))
         if (this.state.entries.length > 1000) this.state.entries.splice(0, this.state.entries.length - 1000)
-        try { localStorage.setItem(`activityLog:${this.characterId}`, JSON.stringify(this.state.entries)) } catch { /* Retain the in-memory log. */ }
+        try { localStorage.setItem(this.storageKey, JSON.stringify(this.state.entries)) } catch { /* Retain the in-memory log. */ }
     },
     partyChanged(previous: PartyStateData | null, next: PartyStateData | null, myId: number) {
         const add = (key: string, name = '') => this.add(t(`activityLog.${key}`, {name}), undefined, undefined, {positive: true})

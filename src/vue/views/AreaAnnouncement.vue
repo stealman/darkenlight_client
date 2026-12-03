@@ -1,6 +1,11 @@
 <template>
     <div class="area-announcement" role="status" aria-live="polite" aria-atomic="true">
-        <div v-if="announcement" :key="announcement.sequence" class="area-announcement-name"
+        <div v-if="showQuest && questAnnouncement" class="area-announcement-name quest-announcement"
+            @animationend.self="dismissQuest">
+            <small>{{ t('story.newQuest') }}</small>
+            <span class="ui-text-gradient ui-text-gradient--no-shadow">{{ t(questAnnouncement) }}</span>
+        </div>
+        <div v-else-if="announcement" :key="announcement.sequence" class="area-announcement-name"
             :data-sequence="announcement.sequence" @animationend="dismiss">
             <span class="ui-text-gradient ui-text-gradient--no-shadow">{{ announcement.name }}</span>
         </div>
@@ -10,12 +15,23 @@
 <script setup lang="ts">
 import { onUnmounted, ref, watch } from 'vue'
 import { WorldAreaManager } from '@/data/worldAreaManager'
+import { useI18n } from '@/i18n'
 
-WorldAreaManager.resetLocation()
-const announcement = ref<{name: string, sequence: number} | null>(null)
+const {t} = useI18n()
+const props = defineProps<{questAnnouncement: string | null}>()
+const emit = defineEmits<{questDismissed: []}>()
+const announcement = ref(WorldAreaManager.announcement.value)
+const showQuest = ref(false)
 watch(WorldAreaManager.announcement, value => { announcement.value = value })
+watch([announcement, () => props.questAnnouncement], ([area, quest]) => {
+    if (!area && quest) showQuest.value = true
+}, {immediate: true})
 const dismiss = (event: AnimationEvent) => {
     if ((event.currentTarget as HTMLElement).dataset.sequence === String(announcement.value?.sequence)) announcement.value = null
+}
+const dismissQuest = () => {
+    showQuest.value = false
+    emit('questDismissed')
 }
 onUnmounted(() => WorldAreaManager.resetLocation())
 </script>
@@ -64,7 +80,27 @@ onUnmounted(() => WorldAreaManager.resetLocation())
     8%, 74.074% { opacity: 1; }
     100% { opacity: 0; }
 }
+.quest-announcement {
+    animation: quest-announcement 2.8s both;
+}
+
+.quest-announcement small {
+    display: block;
+    margin-bottom: 5px;
+    color: rgb(var(--ui-durability-warning));
+    font-size: 0.48em;
+    font-weight: 600;
+}
+
+@keyframes quest-announcement {
+    0% { opacity: 0; transform: scale(0.82); }
+    6% { opacity: 1; transform: scale(1.16); }
+    15%, 79% { opacity: 1; transform: scale(1); }
+    100% { opacity: 0; transform: scale(1); }
+}
+
 @media (prefers-reduced-motion: reduce) {
+    .quest-announcement { animation-name: area-announcement; }
     @keyframes area-announcement {
         0%, 74.074% { opacity: 1; }
         100% { opacity: 0; }

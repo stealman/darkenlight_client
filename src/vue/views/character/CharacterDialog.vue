@@ -6,30 +6,31 @@
         @close="closeDialog"
     >
         <template #header>
-            <div
+            <button
                 v-for="tab in tabs"
                 :key="tab.id"
+                type="button"
                 class="tab-item"
-                :class="{
-                    active: tab.id === activeTabId,
-                }"
-                @click="selectTab(tab.id)"
+                :class="{ active: tab.id === activeTabId }"
+                :aria-pressed="tab.id === activeTabId"
+                :disabled="tab.disabled"
+                @click="selectTab(tab)"
             >
-                <label class="noselect ui-text-gradient ui-text-gradient--no-shadow">{{ tab.name }}</label>
-            </div>
+                <span class="noselect ui-text-gradient ui-text-gradient--no-shadow">{{ tab.name }}</span>
+            </button>
         </template>
 
         <div class="inventory-content-shell character-content-shell" :class="{'story-content-shell': activeTabId === 'story'}">
             <CharacterOverviewTab v-if="activeTabId === 'character'" />
             <CharacterActionsTab v-else-if="activeTabId === 'actions'" ref="characterActionsTabRef" />
             <CharacterSkillsTab v-else-if="activeTabId === 'skills'" />
-            <CharacterStoryTab v-else-if="activeTabId === 'story'" :visible="visible" />
+            <CharacterStoryTab v-else-if="activeTabId === 'story'" ref="characterStoryTabRef" :visible="visible" />
         </div>
     </GameDialog>
 </template>
 
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, nextTick, ref } from 'vue'
 import GameDialog from '@/vue/views/GameDialog.vue'
 import CharacterOverviewTab from '@/vue/views/character/CharacterOverviewTab.vue'
 import CharacterActionsTab from '@/vue/views/character/CharacterActionsTab.vue'
@@ -44,25 +45,31 @@ const { t } = useI18n()
 
 const tabs = computed(() => [
     { id: 'character', name: t('character.tabs.character') },
-    { id: 'actions', name: t('character.tabs.actions') },
-    { id: 'skills', name: t('character.tabs.skills') },
+    { id: 'actions', name: t('character.tabs.actions'), disabled: true },
+    { id: 'skills', name: t('character.tabs.skills'), disabled: true },
     { id: 'story', name: t('character.tabs.story') },
 ])
 
 const activeTabId = ref('character')
 const characterActionsTabRef = ref()
+const characterStoryTabRef = ref<InstanceType<typeof CharacterStoryTab>>()
 
-const selectTab = (tabId: string) => {
-    if (activeTabId.value === tabId) {
+const selectTab = (tab: typeof tabs.value[number]) => {
+    if (tab.disabled || activeTabId.value === tab.id) {
         return
     }
 
     AudioManager.playGuiButtonClick()
-    activeTabId.value = tabId
+    activeTabId.value = tab.id
 }
 
-const openDialog = () => {
+const openDialog = async (showQuests = false) => {
     characterActionsTabRef.value?.closeActionSelectionDialog?.()
+    if (showQuests) {
+        activeTabId.value = 'story'
+        await nextTick()
+        characterStoryTabRef.value?.openQuests()
+    }
 }
 
 const closeDialog = () => {
@@ -73,6 +80,10 @@ defineExpose({openDialog})
 </script>
 
 <style scoped>
+.tab-item {
+    font-family: inherit;
+}
+
 :global(.inventory-dialog-window.character-dialog-window > .dialog-surface > .dialog-content) {
     display: flex;
     align-items: center;

@@ -359,8 +359,9 @@ export const StaticFireBatches = {
         const m = body.m
         const horizontal = Math.hypot(m[4], m[6])
         const rotation = horizontal > 0 ? Math.atan2(m[4], m[6]) : Math.atan2(m[8], m[10])
+        const lean = horizontal / Math.max(Math.abs(m[5]), horizontal * 0.78, 0.0001)
         this.addFlame(m[12] + m[4] * 0.5, m[13] + m[5] * 0.5, m[14] + m[6] * 0.5,
-            TORCH_FLAME_HALF_WIDTH, TORCH_FLAME_HEIGHT, rotation, new Vector2(1, horizontal / m[5]))
+            TORCH_FLAME_HALF_WIDTH, TORCH_FLAME_HEIGHT, rotation, new Vector2(1, lean))
     },
 
     addFlame(x: number, y: number, z: number, halfWidth: number, height: number, rotation: number,

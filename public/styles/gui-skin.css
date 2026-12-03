@@ -77,7 +77,7 @@
     border-radius: 4px 4px 0 0;
 }
 :root .dialog-button,
-:root .dialog-header div.tab-item {
+:root .dialog-header .tab-item {
     background: var(--gui-button-surface) center / auto 100%;
     border: 2px solid transparent;
     border-image: var(--gui-button) 18 / 5px / 0 stretch;
@@ -88,9 +88,9 @@
     transition: filter 120ms ease;
 }
 :root .dialog-button.selected,
-:root .dialog-header div.tab-item.active,
+:root .dialog-header .tab-item.active,
 :root .dialog-button:not(:disabled):hover,
-:root .dialog-header div.tab-item:not(.active):hover {
+:root .dialog-header .tab-item:not(.active):not(:disabled):hover {
     background: var(--gui-selected-surface) center / auto 100%;
     border: 2px solid transparent;
     border-image: var(--gui-selected) 18 / 5px / 0 stretch;

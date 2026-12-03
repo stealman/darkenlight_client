@@ -671,6 +671,11 @@ export class MonsterCatalogRequest implements Message {
     constructor(types: number[]) { this.d = {types} }
 }
 
+export class FinishAwakeningMsg implements Message {
+    t = 51
+    d = {}
+}
+
 export class GMFastModeMsg implements Message {
     t = 1027
     constructor(public d: {enabled: boolean}) {}

@@ -26,6 +26,18 @@ test('history caps at 1000, restores time, isolates characters and survives stor
     log.initialize(1)
     assert.equal(log.state.entries[0].time, 128)
     assert.equal(log.state.entries[999].color, '#ffd45c')
+    log.initialize(1, 'char-first')
+    assert.equal(log.state.entries.length, 0)
+    log.add('Only the first local character')
+    log.addKill(5, 'Finished before logout', {before: '', name: 'Skeleton', after: ''})
+    log.reset()
+    log.add('Ignored while logged out')
+    assert.equal(log.state.entries.length, 0)
+    log.initialize(1, 'char-second')
+    assert.deepEqual(log.state.entries, [])
+    log.add('Only the second local character')
+    log.initialize(1, 'char-first')
+    assert.deepEqual(log.state.entries.map(entry => entry.text), ['Only the first local character', 'Finished before logout'])
     saved.set('activityLog:3', 'broken JSON')
     log.initialize(3)
     assert.deepEqual(log.state.entries, [])
@@ -65,6 +77,22 @@ test('activity translations preserve Czech diacritics and event symbols', () => 
         assert.ok(locale.outgoing.includes('\u2192'))
         assert.ok(locale.purchase.includes('\u00d7'))
     }
+})
+
+test('stone failure speech uses the edited message for the current locale or its default', async () => {
+    let locale = 'cs'
+    const messages = []
+    const {loadTsWithStubs} = require('./loadTsWithStubs.cjs')
+    const {MessageProcessor} = loadTsWithStubs('src/network/messageProcessor.ts', {
+        '@/i18n': {getLocale: () => locale, t: key => key},
+        '@/gui/overlay/overlayManager': {OverlayManager: {addSpeech(data) {messages.push(data.text)}}},
+    })
+    const failure = {t: 95, d: {id: 1, name: 'Miner', time: 123,
+        text: 'stoneObstacle.notEnoughMembersSolo', localized: {cs: 'Potřebuješ pomoc.', en: ''}}}
+    await MessageProcessor.processResponse([failure])
+    locale = 'en'
+    await MessageProcessor.processResponse([failure, {t: 95, d: {id: 2, name: 'Doug', time: 124, text: 'Over here!'}}])
+    assert.deepEqual(messages, ['Potřebuješ pomoc.', failure.d.text, 'Over here!'])
 })
 
 test('combat log retains the name of a killed target and identifies guard attackers', () => {

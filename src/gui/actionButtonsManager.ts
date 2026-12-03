@@ -44,6 +44,29 @@ class ActionButtonActionBinding {
     }
 }
 
+const starterActions = [CharacterActions.AUTO_ATTACK, CharacterActions.HEAL]
+const previousMysticActions = ['MAGIC_ARROW', 'AUTO_ATTACK', 'HEALING_SPELL', 'HEAL', 'HEALING_POTION', 'MANA_POTION', 'CAMPING']
+const previousStarterBars = [
+    ['AUTO_ATTACK', 'HEAL', 'HEALING_POTION', 'EQUIP_STORED_WEAPONS', 'STAMINA_POTION', 'CONSUMABLE_ITEM', 'CAMPING'],
+    [...previousMysticActions, 'CONSUMABLE_ITEM'],
+    [...previousMysticActions, 'EQUIP_STORED_WEAPONS', 'CONSUMABLE_ITEM'],
+    [...previousMysticActions, null, 'CONSUMABLE_ITEM'],
+]
+
+function isPreviousStarterBar(bindings: Map<number, ActionButtonActionBinding>) {
+    return previousStarterBars.some(actions =>
+        bindings.size === actions.filter(Boolean).length && actions.every((name, index) => {
+            const binding = bindings.get(index + 1)
+            if (name === null) return !binding
+            if (binding?.name !== name || binding.toggled) return false
+            const data = binding.data as {cbId?: number} | undefined
+            return name === 'CONSUMABLE_ITEM'
+                ? data?.cbId === 351 && Object.keys(data).length === 1
+                : Object.keys(data ?? {}).length === 0
+        }),
+    )
+}
+
 type ActionBindingOption = {
     name: string,
     actions: CharacterAction[],
@@ -301,44 +324,11 @@ export const ActionButtonsManager = {
         this.actionBindingKey = saveSlot === undefined
             ? `DARKENLIGHT_CHARACTER_${characterId}_ACTION_BUTTONS_BINDINGS`
             : `DARKENLIGHT_LOCAL_CHARACTER:${saveSlot}:${encodeURIComponent(characterName)}:ACTION_BUTTONS_BINDINGS`
-        this.bindings.clear()
-
-        const mystic = MyPlayer.myChar?.gameClass === GameClasses.MYSTIC
-        const actions = mystic ? [
-            CharacterActions.MAGIC_ARROW,
-            CharacterActions.AUTO_ATTACK,
-            CharacterActions.HEALING_SPELL,
-            CharacterActions.HEAL,
-            CharacterActions.HEALING_POTION,
-            CharacterActions.MANA_POTION,
-            CharacterActions.CAMPING,
-            CharacterActions.CONSUMABLE_ITEM,
-        ] : [
-            CharacterActions.AUTO_ATTACK,
-            CharacterActions.HEAL,
-            CharacterActions.HEALING_POTION,
-            CharacterActions.EQUIP_STORED_WEAPONS,
-            CharacterActions.STAMINA_POTION,
-            CharacterActions.CONSUMABLE_ITEM,
-            CharacterActions.CAMPING,
-        ]
         const storedBindings = localStorage.getItem(this.actionBindingKey)
-        if (!storedBindings) {
-            actions.forEach((action, index) => {
-                const data = action === CharacterActions.CONSUMABLE_ITEM ? {cbId: 351} : {}
-                this.bindings.set(index + 1, new ActionButtonActionBinding(action.name, data))
-            })
+        this.bindings = new Map<number, ActionButtonActionBinding>(storedBindings ? JSON.parse(storedBindings) : [])
+        if (!storedBindings || isPreviousStarterBar(this.bindings)) {
+            this.bindings = new Map(starterActions.map((action, index) => [index + 1, new ActionButtonActionBinding(action.name, {})]))
             this.storeBindings()
-        } else {
-            this.bindings = new Map<number, ActionButtonActionBinding>(JSON.parse(storedBindings))
-            // Update the previous Mystic defaults while keeping customized bars.
-            if (mystic && this.bindings.size === actions.length + 1
-                && this.bindings.get(8)?.name === CharacterActions.EQUIP_STORED_WEAPONS.name
-                && this.getBoundConsumableCbId(this.bindings.get(9) ?? null) === 351
-                && actions.slice(0, 7).every((action, index) => this.bindings.get(index + 1)?.name === action.name)) {
-                this.bindings.delete(8)
-                this.storeBindings()
-            }
         }
         this.renderActionButtons()
         this.notifyBindingsChanged()
@@ -368,41 +358,24 @@ export const ActionButtonsManager = {
         this.buttonsPanel1.innerHTML = ''
         this.buttonsPanel2.innerHTML = ''
 
-        if (Settings.actionButtonsLayout == '1COLUMN') {
-            this.buttonsPanel2.style.setProperty('display', 'none')
-        } else {
-            this.buttonsPanel2.style.setProperty('display', 'flex')
-        }
+        const layout = Settings.actionButtonsLayout
+        this.buttonsPanel2.style.flexDirection = layout === '2COLUMN' ? 'column' : 'row'
 
-        if (Settings.actionButtonsLayout == '2COLUMN') {
-            this.buttonsPanel2.style.setProperty('flex-direction', 'column')
-        }
-
-        if (Settings.actionButtonsLayout == 'CORNER') {
-            this.buttonsPanel2.style.setProperty('flex-direction', 'row')
-        }
-
-        this.actionButtons.forEach((btn) => {
-            if (parseInt(btn.index) > Settings.actionButtonCount) {
-                btn.htmlEl!.style.setProperty('display', 'none')
-            } else {
-                btn.htmlEl!.style.removeProperty('display')
-            }
-
-            const binding = this.bindings.get(parseInt(btn.index))
+        this.actionButtons.forEach((btn, index) => {
+            const binding = this.bindings.get(index)
             if (binding) {
-               btn.setBinding(binding)
+                btn.setBinding(binding)
             } else {
-               btn.clearBinding()
+                btn.clearBinding()
             }
-
-            let actualPanel = this.buttonsPanel1
-            if ((Settings.actionButtonsLayout == 'CORNER' || Settings.actionButtonsLayout == '2COLUMN') && parseInt(btn.index) > Settings.actionButtonCount / 2) {
-                actualPanel = this.buttonsPanel2
-            }
+            if (index > Settings.actionButtonCount || (!btn.actionBinding && !this.actionButtonCaptureHandler)) return
+            const secondPanel = layout !== '1COLUMN' && index > Settings.actionButtonCount / 2
+            const actualPanel = secondPanel ? this.buttonsPanel2 : this.buttonsPanel1
             actualPanel.appendChild(btn.htmlEl!)
         })
 
+        this.buttonsPanel1.style.display = this.buttonsPanel1.childElementCount ? 'flex' : 'none'
+        this.buttonsPanel2.style.display = this.buttonsPanel2.childElementCount ? 'flex' : 'none'
         this.buttonSizeChanged(Settings.actionButtonSize)
         this.refreshItemsAvailability()
     },
@@ -817,10 +790,13 @@ export const ActionButtonsManager = {
 
     startActionButtonCapture(handler: (index: number) => void) {
         this.actionButtonCaptureHandler = handler
+        this.renderActionButtons()
     },
 
     stopActionButtonCapture() {
+        if (!this.actionButtonCaptureHandler) return
         this.actionButtonCaptureHandler = null
+        this.renderActionButtons()
     },
 
     captureActionButton(index: number): boolean {
@@ -859,14 +835,16 @@ export const ActionButtonsManager = {
             this.buttonsPanel2.style.setProperty('bottom', Settings.actionButtonsYOffset + 'px')
             this.buttonsPanel2.style.setProperty('right', (newSize + panelGap) + 'px')
             this.opportunityButtonsPanel.style.setProperty('bottom', (Settings.actionButtonsYOffset + 1) + 'px')
-            this.opportunityButtonsPanel.style.setProperty('right', (((newSize + panelGap) * 2) + 4) + 'px')
+            const columns = this.buttonsPanel2.childElementCount ? 2 : 1
+            this.opportunityButtonsPanel.style.setProperty('right', ((newSize + panelGap) * columns + 4) + 'px')
         }
 
         if (Settings.actionButtonsLayout == 'CORNER') {
-            this.buttonsPanel1.style.setProperty('bottom', (Settings.actionButtonsYOffset + newSize + panelGap) + 'px')
+            const lowerRowHeight = this.buttonsPanel2.childElementCount ? newSize + panelGap : 0
+            this.buttonsPanel1.style.setProperty('bottom', (Settings.actionButtonsYOffset + lowerRowHeight) + 'px')
             this.buttonsPanel2.style.setProperty('bottom', Settings.actionButtonsYOffset + 'px')
             this.buttonsPanel2.style.setProperty('right', '0px')
-            this.opportunityButtonsPanel.style.setProperty('bottom', (Settings.actionButtonsYOffset + newSize + panelGap + 1) + 'px')
+            this.opportunityButtonsPanel.style.setProperty('bottom', (Settings.actionButtonsYOffset + lowerRowHeight + 1) + 'px')
             this.opportunityButtonsPanel.style.setProperty('right', (newSize + panelGap + 4) + 'px')
         }
 

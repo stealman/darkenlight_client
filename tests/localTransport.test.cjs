@@ -71,8 +71,9 @@ test('local hotkeys stay with their save and character even when game IDs are re
     const profile = {id: 'char-first', name: 'První Mystic'}
     await connector.initialize('play', profile)
     manager.loadBindingsForCharacter(1, profile.name)
-    assert.equal(manager.bindings.get(1).name, 'MAGIC_ARROW')
-    assert.equal(manager.bindings.get(8).name, 'CONSUMABLE_ITEM')
+    const bindingNames = () => [...manager.bindings].map(([index, binding]) => [index, binding.name])
+    const starterBar = [[1, 'AUTO_ATTACK'], [2, 'HEAL']]
+    assert.deepEqual(bindingNames(), starterBar)
     assert.equal(manager.getManaPotionImage(), '/images/items/resources/potions/mana.png')
     const small = {cbType: 'R', cbId: 1011, imgUrl: 'images/items/resources/potions/mana_small.png'}
     const great = {cbType: 'R', cbId: 1013, imgUrl: 'images/items/resources/potions/mana_great.png'}
@@ -82,25 +83,39 @@ test('local hotkeys stay with their save and character even when game IDs are re
     assert.equal(manager.getManaPotionImage(), `/${small.imgUrl}`)
 
     assert.ok(manager.actionBindingKey.includes(encodeURIComponent(profile.name)))
-    manager.bindings.get(1).name = 'AUTO_ATTACK'
+    manager.bindings.get(1).name = 'MAGIC_ARROW'
     manager.bindings.set(8, {name: 'EQUIP_STORED_WEAPONS', data: {}})
     manager.storeBindings()
 
     await connector.initialize('play', {id: 'char-second', name: 'Druhý Mystic'})
     manager.loadBindingsForCharacter(1, 'Druhý Mystic')
-    assert.equal(manager.bindings.get(1).name, 'MAGIC_ARROW')
-    manager.loadBindingsForCharacter(1, profile.name)
-    assert.equal(manager.bindings.get(1).name, 'MAGIC_ARROW')
-    manager.bindings.set(9, manager.bindings.get(8))
-    manager.bindings.set(8, {name: 'EQUIP_STORED_WEAPONS', data: {}})
+    assert.deepEqual(bindingNames(), starterBar)
+    const oldMystic = ['MAGIC_ARROW', 'AUTO_ATTACK', 'HEALING_SPELL', 'HEAL', 'HEALING_POTION', 'MANA_POTION', 'CAMPING']
+    const storeLegacy = names => {
+        manager.bindings = new Map(names.flatMap((name, index) => name
+            ? [[index + 1, {name, data: name === 'CONSUMABLE_ITEM' ? {cbId: 351} : {}}]] : []))
+        manager.storeBindings()
+    }
+    for (const names of [
+        ['AUTO_ATTACK', 'HEAL', 'HEALING_POTION', 'EQUIP_STORED_WEAPONS', 'STAMINA_POTION', 'CONSUMABLE_ITEM', 'CAMPING'],
+        [...oldMystic, 'CONSUMABLE_ITEM'],
+        [...oldMystic, 'EQUIP_STORED_WEAPONS', 'CONSUMABLE_ITEM'],
+        [...oldMystic, null, 'CONSUMABLE_ITEM'],
+    ]) {
+        storeLegacy(names)
+        manager.loadBindingsForCharacter(1, 'Druhý Mystic')
+        assert.deepEqual(bindingNames(), starterBar)
+    }
+    storeLegacy([...oldMystic, 'CONSUMABLE_ITEM'])
+    manager.bindings.get(1).toggled = true
     manager.storeBindings()
-    manager.loadBindingsForCharacter(1, profile.name)
-    assert.equal(manager.bindings.has(8), false)
-    assert.equal(manager.bindings.get(9).name, 'CONSUMABLE_ITEM')
+    manager.loadBindingsForCharacter(1, 'Druhý Mystic')
+    assert.equal(manager.bindings.get(1).toggled, true)
+    assert.equal(manager.bindings.size, 8)
 
     await connector.initialize('play', profile)
     manager.loadBindingsForCharacter(1, profile.name)
-    assert.equal(manager.bindings.get(1).name, 'AUTO_ATTACK')
+    assert.equal(manager.bindings.get(1).name, 'MAGIC_ARROW')
     assert.equal(manager.bindings.get(8).name, 'EQUIP_STORED_WEAPONS')
     await connector.closeConnection()
     assert.equal(connector.localSaveSlot, undefined)
@@ -234,6 +249,7 @@ test('game shutdown closes the runtime before clearing the world or rebuilding t
         }},
         '@/data/partyManager': {PartyManager: {reset() { calls.push('reset party') }}},
         '@/data/myPlayer': {MyPlayer: {reset() { calls.push('reset player') }}},
+        '@/utils/minimap': {MiniMap: {restoreExploration() { calls.push('reset exploration') }}},
         '@/data/worldDataManager': {WorldDataManager: {reset() { calls.push('reset world') }}},
         '@/babylon/scene/renderer': {Renderer: {engine: {stopRenderLoop() { calls.push('stop rendering') }}, async gameStopped() { calls.push('reset renderer') }}},
     }
@@ -245,7 +261,7 @@ test('game shutdown closes the runtime before clearing the world or rebuilding t
         await new Promise(resolve => setImmediate(resolve))
         assert.deepEqual(calls, ['stop rendering', 'close'])
     } finally { release(); await stopping }
-    assert.deepEqual(calls, ['stop rendering', 'close', 'closed', 'reset party', 'reset player', 'reset world', 'reset renderer'])
+    assert.deepEqual(calls, ['stop rendering', 'close', 'closed', 'reset party', 'reset player', 'reset exploration', 'reset world', 'reset renderer'])
 })
 
 test('authoritative broadcasts preserve recipient isolation and snapshot a batch before clearing its queue', async () => {

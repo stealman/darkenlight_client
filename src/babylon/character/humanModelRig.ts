@@ -28,6 +28,8 @@ const authoredRanges: Record<string, { startFrame: number, endFrame: number }> =
     SPELL_CASTING_WAND_1: { startFrame: 2100, endFrame: 2175 },
     SPELL_RELEASE_WAND_1: { startFrame: 2200, endFrame: 2237.5 },
     GetUp: { startFrame: 2250, endFrame: 2462.5 }, // Blender frames 900–985
+    GroundSitDown: { startFrame: 2500, endFrame: 2675 },
+    GroundStandUp: { startFrame: 2700, endFrame: 2875 },
 }
 
 export function getHumanAnimationRange(name: string) {

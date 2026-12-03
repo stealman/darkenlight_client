@@ -7,21 +7,26 @@ import { WorldRenderer } from '@/babylon/world/worldRenderer'
 import { BaseStaticObject } from '@/babylon/world/statics/objects/baseStaticObject'
 import { StaticFireParticleManager } from '@/babylon/world/statics/staticFireParticleManager'
 import { StaticFireBatches } from '../staticFireBatches'
+import { normalizeWallTorchTransform, wallTorchNormal, WALL_TORCH_SURFACE_OFFSET,
+    type WallTorchTransform } from '@game/world/statics/wallTorch'
 
 export type WallTorchFacing = '-X' | '+X' | '-Z' | '+Z'
 
-export interface WallTorchMetadata extends StaticLightMetadata {
+export interface WallTorchMetadata extends StaticLightMetadata, WallTorchTransform {
     facing?: WallTorchFacing
     mountHeight?: number
 }
 
 const TORCH_LIGHT_COLOR = new Color3(1, 0.5, 0.18)
-const WALL_SURFACE_OFFSET = 0.65
 const TORCH_BODY_HEIGHT = 0.65
+const LIGHT_ABOVE_TIP = 0.5 - TORCH_BODY_HEIGHT / 2
 
 export class WallTorch extends BaseStaticObject {
-    private readonly facing: WallTorchFacing
+    private readonly wallNormal: ReturnType<typeof wallTorchNormal>
     private readonly mountHeight: number
+    readonly mountedX: number
+    readonly mountedZ: number
+    private readonly body: Matrix
     private readonly lightIntensity: number
     private readonly lightRange: number
     private readonly lightPosition = new Vector3()
@@ -31,30 +36,30 @@ export class WallTorch extends BaseStaticObject {
 
     constructor(type: number, position: Vector3, material: Vector2, metadata?: WallTorchMetadata) {
         super(type, position, 0, material, StaticFireBatches.torchBodies)
-        this.facing = metadata?.facing === '-X' || metadata?.facing === '+X' || metadata?.facing === '-Z' || metadata?.facing === '+Z'
+        const facing = metadata?.facing === '-X' || metadata?.facing === '+X' || metadata?.facing === '-Z' || metadata?.facing === '+Z'
             ? metadata.facing
             : '-Z'
+        this.wallNormal = wallTorchNormal(facing)
+        const {x, z} = this.wallNormal
+        const transform = normalizeWallTorchTransform(metadata)
+        this.mountedX = position.x + x * WALL_TORCH_SURFACE_OFFSET + transform.offsetX
+        this.mountedZ = position.z + z * WALL_TORCH_SURFACE_OFFSET + transform.offsetZ
+        const radians = Math.PI / 180
+        this.body = Matrix.Scaling(x === 0 ? 0.126 : 0.084, TORCH_BODY_HEIGHT, z === 0 ? 0.126 : 0.084)
+            .multiply(Matrix.RotationYawPitchRoll(transform.rotationY * radians,
+                transform.rotationX * radians, transform.rotationZ * radians))
         this.mountHeight = Number.isFinite(metadata?.mountHeight) ? metadata!.mountHeight! : 2
         this.lightIntensity = getStaticLightLevel(metadata?.lightIntensity)
         this.lightRange = getStaticLightLevel(metadata?.lightRange)
-        this.status = {facing: this.facing, mountHeight: this.mountHeight, lightIntensity: this.lightIntensity, lightRange: this.lightRange}
-    }
-
-    private getWallNormal(): Vector3 {
-        switch (this.facing) {
-            case '-X': return new Vector3(-1, 0, 0)
-            case '+X': return new Vector3(1, 0, 0)
-            case '+Z': return new Vector3(0, 0, 1)
-            default: return new Vector3(0, 0, -1)
-        }
+        this.status = {facing, mountHeight: this.mountHeight, ...transform,
+            lightIntensity: this.lightIntensity, lightRange: this.lightRange}
     }
 
     private updateLightPosition() {
-        const normal = this.getWallNormal()
         this.lightPosition.set(
-            this.renderPosition.x + (normal.x * (WALL_SURFACE_OFFSET + 0.15)),
-            this.renderPosition.y + this.mountHeight,
-            this.renderPosition.z + (normal.z * (WALL_SURFACE_OFFSET + 0.15)),
+            this.torchTipX + this.wallNormal.x * 0.15,
+            this.torchTipY + LIGHT_ABOVE_TIP,
+            this.torchTipZ + this.wallNormal.z * 0.15,
         )
     }
 
@@ -62,11 +67,11 @@ export class WallTorch extends BaseStaticObject {
         return `wall_torch_${this.position.x}_${this.position.z}`
     }
 
-    private getTorchTopY(): number {
-        return this.renderPosition.y
-            + this.mountHeight
-            + TORCH_BODY_HEIGHT / 2 - 0.5
-    }
+    get mountedY() { return this.renderPosition.y + this.mountHeight - 0.5 }
+
+    private get torchTipX() { return this.mountedX + this.body.m[4] * 0.5 }
+    private get torchTipY() { return this.mountedY + this.body.m[5] * 0.5 }
+    private get torchTipZ() { return this.mountedZ + this.body.m[6] * 0.5 }
 
     private registerLight() {
         this.updateLightPosition()
@@ -98,12 +103,7 @@ export class WallTorch extends BaseStaticObject {
             return
         }
 
-        const normal = this.getWallNormal()
-        this.particleEmitter.position.set(
-            this.renderPosition.x + (normal.x * WALL_SURFACE_OFFSET),
-            this.getTorchTopY(),
-            this.renderPosition.z + (normal.z * WALL_SURFACE_OFFSET),
-        )
+        this.particleEmitter.position.set(this.torchTipX, this.torchTipY, this.torchTipZ)
     }
 
     private registerSharedParticles(): boolean {
@@ -111,14 +111,14 @@ export class WallTorch extends BaseStaticObject {
             return false
         }
 
-        const normal = this.getWallNormal()
+        const normal = this.wallNormal
         const width = normal.x === 0 ? 0.18 : 0.12
         const depth = normal.z === 0 ? 0.18 : 0.12
         return StaticFireParticleManager.register(Renderer.scene, this.getLightId(), {
             profile: 'wallTorch',
-            x: this.renderPosition.x + (normal.x * WALL_SURFACE_OFFSET),
-            y: this.getTorchTopY(),
-            z: this.renderPosition.z + (normal.z * WALL_SURFACE_OFFSET),
+            x: this.torchTipX,
+            y: this.torchTipY,
+            z: this.torchTipZ,
             smokeHalfWidth: width,
             smokeHalfDepth: depth,
             smokeMinY: 0.2,
@@ -148,7 +148,7 @@ export class WallTorch extends BaseStaticObject {
         this.particleEmitter.parent = WorldRenderer.worldParentNode
         this.updateParticleEmitterPosition()
 
-        const normal = this.getWallNormal()
+        const normal = this.wallNormal
         const width = normal.x === 0 ? 0.18 : 0.12
         const depth = normal.z === 0 ? 0.18 : 0.12
         const smokeFactor = STATIC_FIRE_SMOKE_PARTICLE_FACTORS[Settings.detailLevel.level - 1]
@@ -198,18 +198,10 @@ export class WallTorch extends BaseStaticObject {
     }
 
     render() {
-        const normal = this.getWallNormal()
-        const width = normal.x === 0 ? 0.126 : 0.084
-        const depth = normal.z === 0 ? 0.126 : 0.084
-        const position = new Vector3(
-            this.renderPosition.x + (normal.x * WALL_SURFACE_OFFSET),
-            this.renderPosition.y + this.mountHeight - 0.5,
-            this.renderPosition.z + (normal.z * WALL_SURFACE_OFFSET),
-        )
-        const matrix = Matrix.Scaling(width, TORCH_BODY_HEIGHT, depth).setTranslation(position)
-        StaticFireBatches.addTorch(matrix, this.material)
+        this.body.setTranslationFromFloats(this.mountedX, this.mountedY, this.mountedZ)
+        StaticFireBatches.addTorch(this.body, this.material)
         this.flameStart = StaticFireBatches.flame!.matrices.length
-        StaticFireBatches.addTorchFlame(matrix)
+        StaticFireBatches.addTorchFlame(this.body)
         this.updateParticleEmitterPosition()
         this.registerLight()
     }

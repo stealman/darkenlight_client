@@ -5,11 +5,13 @@ import { GMBuildingChange, GMStaticDeleteInfoRequest, GMStaticObjectChange } fro
 import { GMStaticDeleteInfoData } from '@/network/messageIfs'
 import { DEFAULT_CEMETERY_FENCE_CORNER, isCemeteryFenceCorner } from '@game/world/statics/cemeteryFence'
 import { normalizeWalkableBlockWidth } from '@game/world/statics/walkableBlock'
-import { normalizeStoneObstacle, STONE_OBSTACLE_STATIC_ID } from '@game/world/statics/stoneObstacle'
+import { normalizeStoneObstacle, normalizeStoneObstacleRequirements, STONE_OBSTACLE_STATIC_ID } from '@game/world/statics/stoneObstacle'
+import { CAVERN_ARCHWAY_STATIC_ID } from '@game/world/statics/cavernArchway'
 import { MyPlayer } from '@/data/myPlayer'
 import { DEFAULT_STONE_WALL_PRECISION, DEFAULT_STONE_WALL_WIDTH } from '@/babylon/world/statics/staticsCodebook'
 import { StaticsManager } from '@/babylon/world/statics/staticsManager'
 import type { StaticObject } from '@/babylon/world/statics/objects/baseStaticObject'
+import type { CavernArchway } from '@/babylon/world/statics/objects/cavernArchway'
 import { WALL_TORCH_STATIC_ID, TORCH_STAND_STATIC_ID, LANTERN_STAND_STATIC_ID, STONE_ENTRANCE_STATIC_ID, FIREPLACE_SMALL_STATIC_ID, FIREPLACE_LARGE_STATIC_ID, CEMETERY_EMBER_BOWL_STATIC_ID, PALISADE_WALL_2_STATIC_ID, PALISADE_SMALL_STATIC_ID, PALISADE_SPIKED_STATIC_ID, WALKABLE_BLOCK_STATIC_ID, CAMP_FENCE_STATIC_ID, CEMETERY_IRON_FENCE_STATIC_ID, STONE_WALL_STATIC_ID, CAMP_BENCH_STATIC_ID, PLANK_PILE_STATIC_ID, LOG_PILE_STATIC_ID, SUPPLY_CRATE_STATIC_ID, CAMP_BARREL_STATIC_ID, STUMP_WITH_AXE_STATIC_ID, WATER_TROUGH_2X1_STATIC_ID, STONE_FRAME_GRAVE_STATIC_ID, CEMETERY_STATIC_IDS, WALL_FENCE_STATIC_IDS, LIGHT_SOURCE_STATIC_IDS } from './gmObjectTypes'
 import { stoneWallAttributes, stoneWallAttributeValues, validStoneWallBounds } from './gmStoneWallAttributes'
 import { GmTabs, GMManager } from './GM'
@@ -125,6 +127,10 @@ export const gmStaticTools = {
 
     createStaticData(x: number, z: number, type: number) {
         const data: {x: number, z: number, type: number, meta?: Record<string, number | string | boolean>} = {x, z, type}
+        if (type === CAVERN_ARCHWAY_STATIC_ID) {
+            data.meta = {precision: GMManager.cavernArchwayPrecision.value}
+            return data
+        }
         if (type === 404) {
             data.meta = {signCount: GMManager.signCount.value}
             GMManager.signDirections.value.forEach((direction, index) => { data.meta![`sign${index + 1}`] = direction })
@@ -132,14 +138,22 @@ export const gmStaticTools = {
             return data
         }
         if (type === STONE_OBSTACLE_STATIC_ID) {
-            data.meta = {length: GMManager.stoneObstacleLength.value, orientation: GMManager.stoneObstacleOrientation.value}
+            data.meta = {
+                length: GMManager.stoneObstacleLength.value,
+                orientation: GMManager.stoneObstacleOrientation.value,
+                ...normalizeStoneObstacleRequirements(GMManager.stoneObstacleRequirements),
+            }
             return data
         }
         const lightMetadata = {lightIntensity: GMManager.lightIntensity.value, lightRange: GMManager.lightRange.value}
         if (type === FIREPLACE_SMALL_STATIC_ID || type === FIREPLACE_LARGE_STATIC_ID || type === CEMETERY_EMBER_BOWL_STATIC_ID) {
             data.meta = lightMetadata
         } else if (type === WALL_TORCH_STATIC_ID) {
-            data.meta = {facing: GMManager.torchFacing.value, mountHeight: GMManager.torchMountHeight.value, ...lightMetadata}
+            const offset = GMManager.torchOffset.value
+            const rotation = GMManager.torchRotation.value
+            data.meta = {facing: GMManager.torchFacing.value, mountHeight: GMManager.torchMountHeight.value,
+                offsetX: offset.x, offsetZ: offset.z, rotationX: rotation.x, rotationY: rotation.y, rotationZ: rotation.z,
+                ...lightMetadata}
         } else if (type === TORCH_STAND_STATIC_ID || type === LANTERN_STAND_STATIC_ID) {
             data.meta = {facing: GMManager.torchFacing.value, ...lightMetadata}
         } else if (type === LOG_PILE_STATIC_ID) {
@@ -214,6 +228,15 @@ export const gmStaticTools = {
         }
     },
 
+    consumePlacedWallTorch(object: StaticObject) {
+        const pending = GMManager.pendingWallTorch
+        if (!pending || object.type !== WALL_TORCH_STATIC_ID || MyPlayer.worldId !== pending.worldId
+            || object.position.x !== pending.x || object.position.z !== pending.z) return
+        GMManager.pendingWallTorch = null
+        if (GMManager.gmPanelVisible.value && GMManager.tab === GmTabs.STATICS_EDIT
+            && GMManager.selectedStatic.value === WALL_TORCH_STATIC_ID) this.beginStaticEdit(object)
+    },
+
     beginStaticEdit(object: StaticObject) {
         const selected = GMManager.editingStatic.value
         if (GMManager.selectedStoneWallTiles.value.length <= 1 && selected && selected.type === object.type
@@ -221,6 +244,10 @@ export const gmStaticTools = {
         this.clearStaticSelection()
 
         GMManager.editingStatic.value = object
+        if (object.type === CAVERN_ARCHWAY_STATIC_ID) {
+            GMManager.cavernArchwayPrecision.value = (object as CavernArchway).status.precision
+            return
+        }
         if (GMManager.tab === GmTabs.WALLS_AND_FENCES_EDIT) GMManager.selectedWallFence.value = object.type
         else GMManager.selectedStatic.value = object.type
 
@@ -262,15 +289,18 @@ export const gmStaticTools = {
         } else if (object.type === WALL_TORCH_STATIC_ID) {
             GMManager.torchFacing.value = status.facing ?? '-Z'
             GMManager.torchMountHeight.value = status.mountHeight ?? 2
+            GMManager.torchOffset.value = {x: status.offsetX ?? 0, z: status.offsetZ ?? 0}
+            GMManager.torchRotation.value = {x: status.rotationX ?? 0, y: status.rotationY ?? 0, z: status.rotationZ ?? 0}
         } else if (object.type === TORCH_STAND_STATIC_ID || object.type === LANTERN_STAND_STATIC_ID) {
             GMManager.torchFacing.value = status.facing ?? '+Z'
         } else if (object.type === LOG_PILE_STATIC_ID) {
             GMManager.campObjectFacing.value = status.facing ?? '+Z'
             GMManager.logPileLength.value = status.length === 2 || status.length === 3 ? status.length : 1
         } else if (object.type === STONE_OBSTACLE_STATIC_ID) {
-            const {length, orientation} = normalizeStoneObstacle(status)
+            const {length, orientation, ...requirements} = normalizeStoneObstacle(status)
             GMManager.stoneObstacleLength.value = length
             GMManager.stoneObstacleOrientation.value = orientation
+            Object.assign(GMManager.stoneObstacleRequirements, requirements)
         } else if (object.type === CAMP_BENCH_STATIC_ID || object.type === PLANK_PILE_STATIC_ID
             || object.type === SUPPLY_CRATE_STATIC_ID || object.type === CAMP_BARREL_STATIC_ID
             || object.type === STUMP_WITH_AXE_STATIC_ID || object.type === WATER_TROUGH_2X1_STATIC_ID
@@ -286,6 +316,7 @@ export const gmStaticTools = {
     },
 
     clearStaticSelection() {
+        GMManager.pendingWallTorch = null
         const object = GMManager.editingStatic.value
         if (!object) return
         GMManager.editingStatic.value = null

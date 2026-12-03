@@ -74,7 +74,7 @@
 .dialog-button.selected .ui-text-gradient--button-state,
 .dialog-button:not(:disabled):hover .ui-text-gradient--button-state,
 .dialog-header .tab-item.active .ui-text-gradient,
-.dialog-header .tab-item:hover .ui-text-gradient {
+.dialog-header .tab-item:not(:disabled):hover .ui-text-gradient {
     text-shadow: none;
 }
 
@@ -272,7 +272,7 @@
 }
 
 #miniMapCanvas.game-session-canvas--visible {
-    opacity: 0.75;
+    opacity: 0.96;
 }
 
 .game-dialog-fade-enter-active {
@@ -332,13 +332,14 @@
     text-shadow: 0 0 3px rgb(var(--ui-darkest));
 }
 
-.dialog-button:disabled {
+.dialog-button:disabled,
+.dialog-header .tab-item:disabled {
     cursor: not-allowed;
     filter: grayscale(0.8) brightness(0.65);
     opacity: 0.6;
 }
 
-.dialog-header div.tab-item {
+.dialog-header .tab-item {
     display: inline-block;
     padding: 5px 10px;
     margin: 0 2px;
@@ -356,11 +357,11 @@
     color: rgb(var(--ui-darkest));
 }
 
-.dialog-header div.tab-item:not(.active) * {
+.dialog-header .tab-item:not(.active):not(:disabled) * {
     cursor: var(--ui-cursor-pointer);
 }
 
-.dialog-header div.tab-item.active {
+.dialog-header .tab-item.active {
     background-image: linear-gradient(rgba(0, 0, 0, 0.5), rgba(0, 0, 0, 0.5)), url('/images/gui/bck_stone1.png');
     background-attachment: fixed;
     border: 2px solid transparent;
@@ -371,7 +372,7 @@
     cursor: var(--ui-cursor-default);
 }
 
-.dialog-header div.tab-item.active * {
+.dialog-header .tab-item.active * {
     cursor: var(--ui-cursor-default);
 }
 

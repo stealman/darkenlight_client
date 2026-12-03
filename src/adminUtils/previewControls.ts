@@ -87,6 +87,8 @@ export function createShell(root: HTMLElement) {
                             <option value="twoHandedSwordAttack2">Útok – two handed sword attack 2</option>
                             <option value="death">Smrt</option>
                             <option value="getUp">Vstávání ze země</option>
+                            <option value="groundSitDown">Sednutí na zem</option>
+                            <option value="groundStandUp">Vstávání ze sedu</option>
                         </select>
                     </label>
                 </section>

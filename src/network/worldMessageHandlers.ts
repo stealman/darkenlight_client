@@ -95,17 +95,14 @@ export const worldMessageHandlers = {
         if (data.forcedGrassTiles) {
             WorldDataManager.worldDataMap.get(data.id)!.forcedGrassTiles = new Map(data.forcedGrassTiles)
         }
-        if (worldChanged && WorldDataManager.worldDataMap.get(data.id)?.allChunksLoaded) MiniMap.redrawLocalWorld()
         if (worldChanged || data.areas) WorldAreaManager.setWorld(data.id, data.areas ?? [], data.areasRevision ?? 0, data.name)
         FoggyAreaManager.setAreas(data.foggyAreas ?? [])
         if (data.mapChunk) {
             WorldDataManager.consumeMapChunk(data.mapChunk)
             if (data.completeTerrain) {
                 WorldDataManager.worldDataMap.get(data.id)!.allChunksLoaded = true
-                MiniMap.redrawLocalWorld()
-            } else {
-                MiniMap.redrawMiniMap(data.mapChunk)
             }
+            MiniMap.redrawMapChunk(data.mapChunk, data.completeTerrain ?? false)
             // A teleport can deliver entity chunk data before its terrain
             // chunk. Re-anchor objects that may have been created from the
             // placeholder height map, then rebuild the now-loaded area.
@@ -208,8 +205,9 @@ export const worldMessageHandlers = {
         if (data.worldId === MyPlayer.worldId) StaticsManager.moveStoneObstacle(data)
     },
 
-    processAddStaticObject(data) {
-        StaticsManager.addObject(data, false)
+    processAddStaticObject(data: Parameters<typeof StaticsManager.addObject>[0]) {
+        const object = StaticsManager.addObject(data, false)
+        if (object) GMManager.consumePlacedWallTorch(object)
     },
 
     processRemoveStaticObject(data) {

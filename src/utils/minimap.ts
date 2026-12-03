@@ -1,4 +1,4 @@
-import { isCavernDepths, isCavernWall, isCavernWater } from '@game/world/cavernTerrain'
+import { EXPLORATION_BLOCK_SIZE, MapExploration, type MapExplorationData } from '@game/world/mapExploration'
 import { ref } from 'vue'
 import { WorldDataManager } from '@/data/worldDataManager'
 import { MyPlayer } from '@/data/myPlayer'
@@ -8,7 +8,8 @@ import { getLocale, t } from '@/i18n'
 import { StaticsManager } from '@/babylon/world/statics/staticsManager'
 import { TerrainManager } from '@/babylon/world/terrainManager'
 import { Lights } from '@/babylon/scene/lights'
-import {PartyManager} from '@/data/partyManager'
+import { PartyManager } from '@/data/partyManager'
+import { MinimapTerrainLayer } from './minimapTerrainLayer'
 
 const countFormat = {cs: new Intl.NumberFormat('cs'), en: new Intl.NumberFormat('en')}
 export const miniMapFps = ref('')
@@ -17,21 +18,13 @@ export const miniMapUnfreezeCount = ref('0')
 
 export const MiniMap = {
     tooltipOwnerKey: 'mini-map' as string,
-    offScreenCanvas: null as HTMLCanvasElement | null,
+    terrain: null as MinimapTerrainLayer | null,
+    exploration: new MapExploration(),
     canvasSize: 100,
     viewSize: 100,
-    mapWidth: 0,
-    mapHeight: 0,
     fpsInfo: '-' as string,
     positionInfo: '-' as string,
 
-    minHeight: 6,
-    maxHeight: 32,
-    grassColorMap: [] as string[],
-    winterGrassColorMap: [] as string[],
-    dirtColorMap: [] as string[],
-    rockColorMap: [] as string[],
-    snowColorMap: [] as string[],
     environmentType: 'outdoor' as 'outdoor' | 'indoor',
     dungeonEntranceColor: '#a484c1' as string,
     partyMarkerColor: '' as string,
@@ -40,18 +33,15 @@ export const MiniMap = {
         this.environmentType = environmentType === 'indoor' ? 'indoor' : 'outdoor'
     },
 
+    restoreExploration(saved?: MapExplorationData) {
+        this.exploration = new MapExploration(saved)
+    },
+
     initialize() {
         miniMapFps.value = ''
         miniMapRenderStats.value = ''
         miniMapUnfreezeCount.value = '0'
-        //const blockMap: MapBlock[][] = WorldDataManager.getBlockMap()
-        this.mapWidth = 1024
-        this.mapHeight = 1024
-
-        // Create an off-screen canvas for the full map
-        this.offScreenCanvas = document.createElement("canvas")
-        this.offScreenCanvas.width = this.mapWidth
-        this.offScreenCanvas.height = this.mapHeight
+        this.terrain = new MinimapTerrainLayer(() => this.updateMiniMap())
 
         const accentPurple = getComputedStyle(document.documentElement).getPropertyValue('--ui-accent-purple').trim()
         this.partyMarkerColor = getComputedStyle(document.documentElement).getPropertyValue('--ui-party-marker').trim()
@@ -60,30 +50,6 @@ export const MiniMap = {
         }
 
         this.initializeTooltip()
-
-        for (let height = this.minHeight; height <= this.maxHeight; height++) {
-            const brightness = (height - this.minHeight) / (this.maxHeight - this.minHeight)
-            const greenValue = Math.round(102 + brightness * (255 - 102))
-            this.grassColorMap[height] = `#00${greenValue.toString(16).padStart(2, '0')}00`
-
-            const winterGrassRed = Math.round(72 + brightness * (176 - 72))
-            const winterGrassGreen = Math.round(90 + brightness * (204 - 90))
-            const winterGrassBlue = Math.round(8 + brightness * (64 - 8))
-            this.winterGrassColorMap[height] = `#${winterGrassRed.toString(16).padStart(2, '0')}${winterGrassGreen.toString(16).padStart(2, '0')}${winterGrassBlue.toString(16).padStart(2, '0')}`
-
-            // Keep the original mid-range colors while making the terrain relief visible.
-            const dirtRed = Math.round(84 + brightness * (196 - 84))
-            const dirtGreen = Math.round(40 + brightness * (98 - 40))
-            const dirtBlue = Math.round(13 + brightness * (25 - 13))
-            this.dirtColorMap[height] = `#${dirtRed.toString(16).padStart(2, '0')}${dirtGreen.toString(16).padStart(2, '0')}${dirtBlue.toString(16).padStart(2, '0')}`
-
-            const rockValue = Math.round(51 + brightness * (153 - 51))
-            this.rockColorMap[height] = `#${rockValue.toString(16).padStart(2, '0')}${rockValue.toString(16).padStart(2, '0')}${rockValue.toString(16).padStart(2, '0')}`
-
-            // snow goes from light gray to white
-            const snowValue = Math.round(128 + brightness * (255 - 128))
-            this.snowColorMap[height] = `#${snowValue.toString(16).padStart(2, '0')}${snowValue.toString(16).padStart(2, '0')}${snowValue.toString(16).padStart(2, '0')}`
-        }
     },
 
     initializeTooltip() {
@@ -151,150 +117,96 @@ export const MiniMap = {
         TooltipOverlayManager.hideOwnerIfNotPinned(this.tooltipOwnerKey)
     },
 
-    getMapColor(height: number, type: number, snowed: boolean, stonePath: boolean, beigeStonePath: boolean): string {
-        const waterColor = "#2222BB"
-        const colorHeight = Math.max(this.minHeight, Math.min(this.maxHeight, height))
-        if (this.environmentType === 'indoor') {
-            if (isCavernWall(type)) return '#000000'
-            if (isCavernDepths(type)) return '#28213b'
-            if (isCavernWater(type)) return '#1c6697'
-            return this.rockColorMap[colorHeight]
-        }
-        // The server sends deep water as effective type 51, while shallow
-        // water remains type 50. Both use the same minimap color.
-        if (height < 5 || type === 50 || type === 51) {
-            return waterColor
-        }
-        if (snowed) {
-            return this.snowColorMap[colorHeight]
-        }
-        if (stonePath) {
-            return '#777777'
-        }
-        if (beigeStonePath) {
-            return '#c0a070'
-        }
-        if (type === 2) {
-            return this.grassColorMap[colorHeight]
-        }
-        if (type === 5) {
-            return this.winterGrassColorMap[colorHeight]
-        }
-        if (type === 3) {
-            return this.rockColorMap[colorHeight]
-        }
-        return this.dirtColorMap[colorHeight]
-    },
-
-    redrawMiniMap(mapChunk) {
-        const blockMap = mapChunk.blockMap
-        const offScreenContext = this.offScreenCanvas!.getContext("2d")
-        if (!offScreenContext) return
-
-        //console.log("Add chunk to minimap...")
-
-        // Draw the entire map once on the off-screen canvas
-        for (let x = 0; x < WorldDataManager.MAP_CHUNK_SIZE; x++) {
-            for (let z = 0; z < WorldDataManager.MAP_CHUNK_SIZE; z++) {
-
-                const data = (blockMap[z][x] as string).split(":")
-                const height = parseInt(data[0])
-                const type = parseInt(data[1])
-                const snowed  = data[3] === "S"
-                const stonePath = data[4] === 'R'
-                const beigeStonePath = data[4] === 'B'
-                offScreenContext.fillStyle = this.getMapColor(height, type, snowed, stonePath, beigeStonePath)
-                offScreenContext.fillRect(mapChunk.z + x, mapChunk.x + z, 1, 1)
-            }
-        }
-    },
-
-    redrawLocalWorld() {
+    redrawMapChunk(chunk: {x: number, z: number, blockMap: string[][]}, complete: boolean) {
         const world = WorldDataManager.worldDataMap.get(MyPlayer.worldId)
-        const context = this.offScreenCanvas?.getContext('2d')
-        if (!world || !context) return
-        const image = context.createImageData(world.worldSize, world.worldSize)
-        const colors = new Map<object, number>()
-        for (let x = 0; x < world.worldSize; x++) for (let z = 0; z < world.worldSize; z++) {
-            const block = world.blockMap[x][z]
-            let color = colors.get(block)
-            if (color === undefined) {
-                color = parseInt(this.getMapColor(block.height, block.type, block.snowed, block.stonePath, block.beigeStonePath).slice(1), 16)
-                colors.set(block, color)
-            }
-            const offset = (x * world.worldSize + z) * 4
-            image.data[offset] = color >> 16
-            image.data[offset + 1] = color >> 8 & 255
-            image.data[offset + 2] = color & 255
-            image.data[offset + 3] = 255
-        }
-        context.clearRect(0, 0, this.mapWidth, this.mapHeight)
-        context.putImageData(image, 0, 0)
+        if (!world) return
+        const width = complete ? world.worldSize : chunk.blockMap.length
+        const depth = complete ? world.worldSize : chunk.blockMap[0]?.length ?? 0
+        this.terrain?.invalidate(world, complete ? 0 : chunk.x, complete ? 0 : chunk.z, width, depth)
+        this.updateMiniMap()
     },
 
-    redrawMapChanges(worldId: number, changes: Array<{x: number, z: number, data: string}>) {
-        if (worldId !== MyPlayer.worldId || !this.offScreenCanvas) {
-            return
-        }
-        const offScreenContext = this.offScreenCanvas.getContext("2d")
-        if (!offScreenContext) {
-            return
-        }
-        for (const change of changes) {
-            const data = change.data.split(":")
-            offScreenContext.fillStyle = this.getMapColor(parseInt(data[0]), parseInt(data[1]), data[3] === "S", data[4] === 'R', data[4] === 'B')
-            offScreenContext.fillRect(change.z, change.x, 1, 1)
-        }
-        if (MyPlayer.myChar) this.updateMiniMap()
+    redrawMapChanges(worldId: number, changes: readonly {x: number, z: number}[]) {
+        const world = WorldDataManager.worldDataMap.get(worldId)
+        if (worldId !== MyPlayer.worldId || !world) return
+        for (const {x, z} of changes) this.terrain?.invalidate(world, x, z, 1, 1)
+        this.updateMiniMap()
     },
 
-    updateMiniMap() {
-        const playerY = MyPlayer.myChar.pos.x
-        const playerX = MyPlayer.myChar.pos.z
+    updateMiniMap(onlyOnDiscovery = false) {
+        const character = MyPlayer.myChar
+        const worldId = MyPlayer.worldId
+        const world = WorldDataManager.worldDataMap.get(worldId)
+        if (!character || MyPlayer.worldTransitionPending || !world || !this.terrain) return
+        const position = character.pos
+        const showFullMap = character.className === 'GM'
+        const discovered = !showFullMap && this.exploration.reveal(worldId, world.worldSize, position.x, position.z)
+        if (onlyOnDiscovery && !discovered) return
 
-        const canvas = document.getElementById("miniMapCanvas") as HTMLCanvasElement
-        const context = canvas.getContext("2d")
+        const canvas = document.getElementById('miniMapCanvas') as HTMLCanvasElement | null
+        const context = canvas?.getContext('2d')
+        if (!canvas || !context) return
 
-        if (!context || !this.offScreenCanvas) return
-        canvas.width = this.canvasSize
-        canvas.height = this.canvasSize
+        const size = this.canvasSize, center = size / 2
+        if (canvas.width !== size) canvas.width = size
+        if (canvas.height !== size) canvas.height = size
+        const indoor = this.environmentType === 'indoor'
+        const view = this.viewSize * (indoor ? 0.68 : 1)
+        const scale = size / view
+        const radius = view * Math.SQRT1_2
+        // The extra half pixel places a whole-number world position at the tile center.
+        const sourceX = position.z + 0.5 - radius
+        const sourceY = position.x + 0.5 - radius
+        const rotation = -3 * Math.PI / 4
 
-        // Keep the viewed map area independent from the canvas size.
-        const extendedViewSize = Math.ceil(Math.sqrt(2) * this.viewSize)
-        const extendedCanvasSize = Math.ceil(Math.sqrt(2) * this.canvasSize)
+        this.terrain.setWorld(world, indoor, indoor ? null : TerrainManager.seaWaterLevel)
+        this.terrain.paintView(sourceY - 1, sourceX - 1, 2 * radius + 2)
+
+        context.fillStyle = '#101216'
+        context.fillRect(0, 0, size, size)
         context.save()
-
-        // Rotate canvas by 135 degrees
-        context.translate(this.canvasSize / 2, this.canvasSize / 2)
-        const mapRotation = -(Math.PI * 3 / 4)
-        context.rotate(mapRotation)  // Rotate by 135 degrees
-
-        // Calculate topleft position of viewport based on player position
-        const startX = Math.max(playerX - Math.floor(extendedViewSize / 2))
-        const startY = Math.max(playerY - Math.floor(extendedViewSize / 2))
-
-        // Draw the larger image on the canvas
-        context.drawImage(
-            this.offScreenCanvas,
-            startX, startY, extendedViewSize, extendedViewSize,  // Source x, y, width, height
-            -extendedCanvasSize / 2, -extendedCanvasSize / 2, extendedCanvasSize, extendedCanvasSize  // Destination x, y, width, height
-        )
-
+        context.translate(center, center)
+        context.rotate(rotation)
+        context.scale(scale, scale)
+        context.translate(-position.z - 0.5, -position.x - 0.5)
+        if (!showFullMap) this.clipExploredTerrain(context, worldId, world.worldSize, sourceY, sourceX, 2 * radius)
+        context.drawImage(this.terrain.canvas, sourceX, sourceY, 2 * radius, 2 * radius,
+            sourceX, sourceY, 2 * radius, 2 * radius)
         context.restore()
-        this.drawDungeonEntrances(context, playerX, playerY, mapRotation)
-        this.drawPartyMembers(context, playerX, playerY, mapRotation)
 
-        // Player position
-        context.fillStyle = "red"
+        this.drawDungeonEntrances(context, position.z, position.x, rotation, scale, showFullMap)
+        this.drawPartyMembers(context, position.z, position.x, rotation, scale)
+
         context.beginPath()
-        context.arc(this.canvasSize / 2, this.canvasSize / 2, 2 * this.canvasSize / this.viewSize, 0, Math.PI * 2)
+        context.arc(center, center, Math.max(2.5, 2 * scale), 0, Math.PI * 2)
+        context.lineWidth = 2
+        context.strokeStyle = '#291d1b'
+        context.stroke()
+        context.fillStyle = '#fa865e'
         context.fill()
     },
 
-    drawPartyMembers(context: CanvasRenderingContext2D, playerX: number, playerY: number, rotation: number) {
+    clipExploredTerrain(context: CanvasRenderingContext2D, worldId: number, worldSize: number, x: number, z: number, span: number) {
+        const block = EXPLORATION_BLOCK_SIZE
+        const minX = Math.floor(Math.max(0, x) / block) * block
+        const minZ = Math.floor(Math.max(0, z) / block) * block
+        const maxX = Math.min(worldSize, x + span)
+        const maxZ = Math.min(worldSize, z + span)
+        context.beginPath()
+        for (let bx = minX; bx < maxX; bx += block) {
+            for (let bz = minZ; bz < maxZ; bz += block) {
+                if (!this.exploration.isRevealed(worldId, bx, bz)) continue
+                const start = bz
+                while (bz + block < maxZ && this.exploration.isRevealed(worldId, bx, bz + block)) bz += block
+                context.rect(start, bx, bz + block - start, block)
+            }
+        }
+        context.clip()
+    },
+
+    drawPartyMembers(context: CanvasRenderingContext2D, playerX: number, playerY: number, rotation: number, scale: number) {
         const state = PartyManager.state.value
         if (!state) return
-        const scale = this.canvasSize / this.viewSize
         const size = Math.max(4, Math.round(3 * scale))
         const cos = Math.cos(rotation), sin = Math.sin(rotation)
         context.fillStyle = this.partyMarkerColor
@@ -307,8 +219,8 @@ export const MiniMap = {
         }
     },
 
-    drawDungeonEntrances(context: CanvasRenderingContext2D, playerX: number, playerY: number, mapRotation: number) {
-        const mapScale = this.canvasSize / this.viewSize
+    drawDungeonEntrances(context: CanvasRenderingContext2D, playerX: number, playerY: number, mapRotation: number,
+        mapScale: number, showFullMap: boolean) {
         const markerSize = Math.max(6, Math.round(9 * mapScale))
         const borderSize = 2
         const halfMarkerSize = markerSize / 2
@@ -316,6 +228,7 @@ export const MiniMap = {
         const rotationSin = Math.sin(mapRotation)
 
         for (const obj of StaticsManager.dungeonEntrances) {
+            if (!showFullMap && !this.exploration.isRevealed(MyPlayer.worldId, Math.round(obj.renderPosition.x), Math.round(obj.renderPosition.z))) continue
             const mapX = (obj.renderPosition.z - playerX) * mapScale
             const mapY = (obj.renderPosition.x - playerY) * mapScale
             const screenX = this.canvasSize / 2 + mapX * rotationCos - mapY * rotationSin
@@ -339,12 +252,15 @@ export const MiniMap = {
         }
     },
 
-    updateCanvasSize(size, viewSize = size) {
+    updateCanvasSize(size: number, viewSize = size) {
         this.canvasSize = size
         this.viewSize = viewSize
         document.documentElement.style.setProperty('--hud-minimap-size', `${size}px`)
-        document.getElementById("miniMapCanvas").style.width = size + "px"
-        document.getElementById("miniMapCanvas").style.height = size + "px"
+        const canvas = document.getElementById('miniMapCanvas')
+        if (canvas) {
+            canvas.style.width = `${size}px`
+            canvas.style.height = `${size}px`
+        }
 
         this.updateMiniMap()
     }

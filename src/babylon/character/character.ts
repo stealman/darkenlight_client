@@ -1,3 +1,4 @@
+import type { StoryActorPose } from '@game/game/storyManager'
 import { initializeEquip, changeEquipSet, initializeInventory } from './characterEquipment'
 import { startAutoAttack, finishAutoAttack, breakAutoAttack, startGathering, finishGathering, startCrafting, finishCrafting } from './characterActionEffects'
 import { Attackable } from '@/GameManager'
@@ -91,6 +92,8 @@ class Character implements Attackable, EffectTarget {
     private lastMovementDirectionAngle = NaN
     private movementDirectionX = 0
     private movementDirectionZ = 0
+    storyPose?: StoryActorPose
+    partyInviteBlocked = false
     private lookAngle: number | null = null
     private combatApproachTarget: Vector3 | null = null
     private serverMoveTargets: Vector3[] = []
@@ -163,6 +166,8 @@ class Character implements Attackable, EffectTarget {
         this.headTypeId = resolveCharacterHeadTypeId(data.headTypeId)
         Object.assign(this, resolveCharacterHairAppearance(data))
         this.isBot = data.bot === true
+        this.storyPose = data.storyPose
+        this.partyInviteBlocked = data.partyInviteBlocked === true
         const gameClassKey = data.gameClass?.key ?? data.cls
         this.gameClass = GameClasses.getByKey(gameClassKey) || GameClasses.FIGHTER
         this.className = this.gameClass.key

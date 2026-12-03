@@ -19,7 +19,7 @@ export type PreviewSlot = 'body' | 'head' | 'pauldrons' | 'legs' | 'shield' | 'w
 type PreviewBodyVariant = 'male' | 'female'
 let previewBodyVariant: PreviewBodyVariant = 'male'
 let previewArmorSources: Awaited<ReturnType<typeof initializePreviewArmorSources>> | null = null
-export type PreviewAnimation = 'idle' | 'walk' | 'run' | 'combatIdle' | 'combatIdleTwoHanded' | 'slash' | 'jab' | 'leftSlash' | 'rightSlash' | 'highJab' | 'slash2' | 'bowAim' | 'greatAxeAttack' | 'oreMining' | 'twoHandedSwordAttack' | 'twoHandedSwordAttack2' | 'death' | 'getUp'
+export type PreviewAnimation = 'idle' | 'walk' | 'run' | 'combatIdle' | 'combatIdleTwoHanded' | 'slash' | 'jab' | 'leftSlash' | 'rightSlash' | 'highJab' | 'slash2' | 'bowAim' | 'greatAxeAttack' | 'oreMining' | 'twoHandedSwordAttack' | 'twoHandedSwordAttack2' | 'death' | 'getUp' | 'groundSitDown' | 'groundStandUp'
 export type AdminUtilsSection = 'materialAtlas' | 'leatherMaterialAtlas' | 'weaponMaterialAtlas' | 'bowMaterialAtlas' | 'equipment'
 type ArmorMaterialFamily = 'plate' | 'chain' | 'leather'
 export type MaterialFamily = ArmorMaterialFamily | 'weapon' | 'bow'
@@ -248,6 +248,8 @@ function playAnimation(model: CharacterModel, animationName: string, loop = true
         twoHandedSwordAttack2: model.twoHandedSwordAttackAnim2,
         death: model.deathAnim,
         getUp: model.getUpAnim,
+        groundSitDown: model.groundSitDownAnim,
+        groundStandUp: model.groundStandUpAnim,
     }
     Object.values(animations).forEach((animation) => animation?.stop())
     const animation = animations[animationName as keyof typeof animations]

@@ -48,7 +48,67 @@
                     <option>Z</option>
                 </select>
             </label>
+            <label class="gm-editor__field gm-editor__full">
+                {{ t('stoneObstacle.requirementMode') }}
+                <select v-model="stoneObstacleRequirements.requirementMode">
+                    <option value="all">{{ t('stoneObstacle.requireAll') }}</option>
+                    <option value="any">{{ t('stoneObstacle.requireAny') }}</option>
+                </select>
+            </label>
         </fieldset>
+
+        <template v-if="selectedObject === STONE_OBSTACLE_STATIC_ID">
+            <fieldset class="gm-editor__fields">
+                <legend>{{ t('stoneObstacle.livingPartyMembers') }}</legend>
+                <label class="gm-editor__check gm-editor__full">
+                    <input v-model="stoneObstacleRequirements.requireLivingPartyMembers" type="checkbox">
+                    {{ t('stoneObstacle.activeRequirement') }}
+                </label>
+                <label class="gm-editor__field gm-editor__full">
+                    {{ t('stoneObstacle.minimum') }}
+                    <input v-model.lazy.number="stoneObstacleRequirements.minimumLivingPartyMembers" type="number" min="1" step="1"
+                        :disabled="!stoneObstacleRequirements.requireLivingPartyMembers"
+                        :placeholder="STONE_OBSTACLE_DEFAULT_REQUIREMENTS.minimumLivingPartyMembers">
+                </label>
+                <label class="gm-editor__field">
+                    {{ t('stoneObstacle.failureCs') }}
+                    <input v-model.lazy.trim="stoneObstacleRequirements.partyMembersFailureCs" type="text"
+                        :disabled="!stoneObstacleRequirements.requireLivingPartyMembers"
+                        :maxlength="STONE_OBSTACLE_FAILURE_TEXT_LIMIT" :placeholder="t('stoneObstacle.defaultFailure')">
+                </label>
+                <label class="gm-editor__field">
+                    {{ t('stoneObstacle.failureEn') }}
+                    <input v-model.lazy.trim="stoneObstacleRequirements.partyMembersFailureEn" type="text"
+                        :disabled="!stoneObstacleRequirements.requireLivingPartyMembers"
+                        :maxlength="STONE_OBSTACLE_FAILURE_TEXT_LIMIT" :placeholder="t('stoneObstacle.defaultFailure')">
+                </label>
+            </fieldset>
+            <fieldset class="gm-editor__fields">
+                <legend>{{ t('stoneObstacle.totalPartyStrength') }}</legend>
+                <label class="gm-editor__check gm-editor__full">
+                    <input v-model="stoneObstacleRequirements.requirePartyStrength" type="checkbox">
+                    {{ t('stoneObstacle.activeRequirement') }}
+                </label>
+                <label class="gm-editor__field gm-editor__full">
+                    {{ t('stoneObstacle.minimum') }}
+                    <input v-model.lazy.number="stoneObstacleRequirements.minimumPartyStrength" type="number" min="0" step="any"
+                        :disabled="!stoneObstacleRequirements.requirePartyStrength"
+                        :placeholder="STONE_OBSTACLE_DEFAULT_REQUIREMENTS.minimumPartyStrength">
+                </label>
+                <label class="gm-editor__field">
+                    {{ t('stoneObstacle.failureCs') }}
+                    <input v-model.lazy.trim="stoneObstacleRequirements.partyStrengthFailureCs" type="text"
+                        :disabled="!stoneObstacleRequirements.requirePartyStrength"
+                        :maxlength="STONE_OBSTACLE_FAILURE_TEXT_LIMIT" :placeholder="t('stoneObstacle.defaultFailure')">
+                </label>
+                <label class="gm-editor__field">
+                    {{ t('stoneObstacle.failureEn') }}
+                    <input v-model.lazy.trim="stoneObstacleRequirements.partyStrengthFailureEn" type="text"
+                        :disabled="!stoneObstacleRequirements.requirePartyStrength"
+                        :maxlength="STONE_OBSTACLE_FAILURE_TEXT_LIMIT" :placeholder="t('stoneObstacle.defaultFailure')">
+                </label>
+            </fieldset>
+        </template>
 
         <fieldset v-if="hasCampFacing || selectedObjectType === 'TORCH' || selectedObjectType === 'ENTRANCE'" class="gm-editor__fields">
             <legend>Placement</legend>
@@ -70,14 +130,32 @@
                     <option v-for="length in 3" :key="length" :value="length">{{ length }}</option>
                 </select>
             </label>
-            <label v-if="selectedObject === 261" class="gm-editor__field">
+            <label v-if="selectedObject === WALL_TORCH_STATIC_ID" class="gm-editor__field">
                 Height above floor
-                <input v-model.number="torchMountHeight" type="number" min="-10" max="10" step="0.1">
+                <input v-model.number="torchMountHeight" type="number" min="-10" max="10" step="0.05" @focus="selectInputContent">
             </label>
             <label v-if="selectedObject === STONE_FRAME_GRAVE_STATIC_ID" class="gm-editor__check">
                 <input v-model="graveSlabDisplaced" type="checkbox"> Displaced slab
             </label>
         </fieldset>
+
+        <template v-if="selectedObject === WALL_TORCH_STATIC_ID">
+            <fieldset class="gm-editor__fields gm-editor__fields--compact">
+                <legend>Position offset</legend>
+                <label v-for="axis in torchOffsetAxes" :key="axis" class="gm-editor__field">
+                    {{ axis.toUpperCase() }}
+                    <input v-model.number="torchOffset[axis]" type="number" step="0.05" :min="-WALL_TORCH_OFFSET_LIMIT"
+                        :max="WALL_TORCH_OFFSET_LIMIT" @focus="selectInputContent">
+                </label>
+            </fieldset>
+            <fieldset class="gm-editor__fields gm-editor__fields--compact">
+                <legend>Rotation (degrees)</legend>
+                <label v-for="axis in torchRotationAxes" :key="axis" class="gm-editor__field">
+                    {{ axis.toUpperCase() }}
+                    <input v-model.number="torchRotation[axis]" type="number" step="5" @focus="selectInputContent">
+                </label>
+            </fieldset>
+        </template>
 
         <fieldset v-if="hasLightSettings" class="gm-editor__fields">
             <legend>Lighting</legend>
@@ -169,13 +247,20 @@ import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
 import { SignpostAreaPicker, directionToSignpostTarget } from '@/gm/signpostAreaPicker'
 import { WorldAreaManager } from '@/data/worldAreaManager'
 import { MyPlayer } from '@/data/myPlayer'
+import { WALL_TORCH_STATIC_ID } from '@/gm/gmObjectTypes'
+import { WALL_TORCH_OFFSET_LIMIT } from '@game/world/statics/wallTorch'
 import { cavernTerrainRows } from '@game/world/cavernTerrain'
-import { STONE_OBSTACLE_STATIC_ID } from '@game/world/statics/stoneObstacle'
+import { STONE_OBSTACLE_DEFAULT_REQUIREMENTS, STONE_OBSTACLE_FAILURE_TEXT_LIMIT, STONE_OBSTACLE_STATIC_ID } from '@game/world/statics/stoneObstacle'
 
 const selectedObjectType = ref("")
 const selectedObject = GMManager.selectedStatic
 const torchFacing = GMManager.torchFacing
 const torchMountHeight = GMManager.torchMountHeight
+const torchOffset = GMManager.torchOffset
+const torchRotation = GMManager.torchRotation
+const torchOffsetAxes = ['x', 'z']
+const torchRotationAxes = ['x', 'y', 'z']
+const selectInputContent = event => event.target.select()
 const lightIntensity = GMManager.lightIntensity
 const lightRange = GMManager.lightRange
 const campObjectFacing = GMManager.campObjectFacing
@@ -183,6 +268,7 @@ const graveSlabDisplaced = GMManager.graveSlabDisplaced
 const logPileLength = GMManager.logPileLength
 const stoneObstacleLength = GMManager.stoneObstacleLength
 const stoneObstacleOrientation = GMManager.stoneObstacleOrientation
+const stoneObstacleRequirements = GMManager.stoneObstacleRequirements
 const currentCavernBiome = GMManager.currentCavernBiome
 const cavernBiomeName = computed(() => cavernTerrainRows[currentCavernBiome.value]?.name)
 const entranceFacing = GMManager.entranceFacing

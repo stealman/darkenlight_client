@@ -4,6 +4,7 @@ import {cavernTerrainForType, isCavernGap, type CavernBiome} from '@game/world/c
 import {normalizeStoneObstacle, STONE_OBSTACLE_STATIC_ID, stoneObstacleHeight, stoneObstacleSize,
     type StoneObstacleMetadata} from '@game/world/statics/stoneObstacle'
 import type {MapBlock} from '@/data/worldDataManager'
+import {AudioManager} from '@/babylon/audio/audioManager'
 import {Lights} from '@/babylon/scene/lights'
 import {Prefab} from '../../worldRenderer'
 import {uploadWorldInstanceMatrixRange} from '../../worldInstanceBuffers'
@@ -14,7 +15,7 @@ import {BaseStaticObject} from './baseStaticObject'
 
 const bodyMin = new Vector3(-0.5, -0.27, -0.5)
 const bodyMax = new Vector3(0.5, 1, 0.5)
-const SLIDE_DURATION_MS = 240
+const SLIDE_DURATION_MS = 480
 
 const profiles = [
     {sides: 7, capWidth: 0.76, lean: 0.32},
@@ -75,7 +76,6 @@ export class StoneObstacleBatches {
         if (!batch) {
             batch = createBatch(this.parent, terrain, biome)
             this.batches.set(biome, batch)
-            this.dust ??= new StoneSlideDust(this.parent.getScene())
         }
         return batch
     }
@@ -101,9 +101,10 @@ export class StoneObstacleBatches {
 
     onFrame(time: number) {
         if (!this.sliding.size) return
+        const dust = this.dust ??= new StoneSlideDust(this.parent.getScene())
         let highlightMoved = false
         for (const stone of this.sliding) {
-            if (!stone.updateSlide(time, this.dust!)) {
+            if (!stone.updateSlide(time, dust)) {
                 this.sliding.delete(stone)
                 stone.prefab!.mesh.thinInstanceRefreshBoundingInfo(false)
                 Lights.invalidateStaticShadowMaps()
@@ -273,7 +274,10 @@ export class StoneObstacle extends BaseStaticObject {
     updateSlide(time: number, dust: StoneSlideDust) {
         const batch = this.prefab!
         const slide = this.slide!
-        slide.startedAt ??= time
+        if (slide.startedAt === undefined) {
+            slide.startedAt = time
+            AudioManager.playStoneSlideSound(this.bodyMatrix.getTranslation())
+        }
         const progress = this.applySlidePose(time)
         const burst = Math.min(2, Math.floor(progress * 3))
         if (slide.dustBurst !== burst) {

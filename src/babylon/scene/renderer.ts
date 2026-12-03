@@ -11,6 +11,7 @@ import {
 } from '@babylonjs/core'
 import '@babylonjs/inspector'
 import { Controller } from '@/controlls/controller'
+import { StoryManager } from '@/data/storyManager'
 import {MyPlayer} from "@/data/myPlayer"
 import screenFull from 'screenfull'
 import {Settings} from "@/settings/settings";
@@ -251,6 +252,7 @@ export const Renderer = {
 
     async gameStopped() {
         this.engine!.stopRenderLoop()
+        StoryManager.reset()
         ArrowsManager.clear()
         MonsterManager.clearWorld()
         GfxManager.clear()
@@ -289,7 +291,8 @@ export const Renderer = {
             // Animation speeds are calculated to 60 FPS base
             this.animationSpeedRatio = timeRate * 60
 
-            MyPlayer.onFrame(timeRate, actualTime)
+            if (StoryManager.blocked.value) MyPlayer.myModel?.onFrame(timeRate)
+            else MyPlayer.onFrame(timeRate, actualTime)
             if (MyPlayer.myChar) {
                 WorldAreaManager.updateLocation(MyPlayer.worldId, MyPlayer.myChar.pos.x, MyPlayer.myChar.pos.z, actualTime)
                 this.setAreaEnvironmentMap(WorldAreaManager.environmentMap)
@@ -340,8 +343,9 @@ export const Renderer = {
             StaticsManager.resolveSounds()
         }
 
-        if (this.frame % 60 === 15) {
-            MiniMap.updateMiniMap()
+        if (this.frame % 10 === 5) {
+            // Reveal as the player moves, with a regular refresh for moving markers.
+            MiniMap.updateMiniMap(this.frame % 60 !== 15)
         }
 
         if (this.frame % 60 === 45) {
@@ -360,7 +364,10 @@ export const Renderer = {
             TerrainManager.cavernTerrain.updateView(this.camera, feet, player?.getModelHeight() ?? 0, timeRate)
         }
         if (MyPlayer.myChar) ActiveMeshFreezer.updateViewPosition(MyPlayer.myChar.pos)
+        const camera = this.camera!
+        StoryManager.beforeRender(timeRate, camera)
         scene.render()
+        StoryManager.afterRender(scene, camera)
         flushActorVisualPreparation(scene, frameStartedAt)
 
         if (this.frame % 10 === 0) {
@@ -390,6 +397,8 @@ export const Renderer = {
     },
 
     createScene(engine: Engine) {
+        // Lights.initialize starts each scene outdoors. Match it so the next world packet reapplies indoor mode.
+        this.environmentType = 'outdoor'
         this.scene = new Scene(engine)
         // Upload equipment after Babylon has evaluated this frame's bone animation.
         this.scene.onBeforeRenderObservable.add(() => EquipManager.onFrame())

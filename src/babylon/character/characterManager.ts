@@ -15,7 +15,7 @@ import {
     CharacterGatheringResultMessage,
     CharacterPickupData,
     CharacterRestingMessage,
-    HealingMessage,
+    HealingMessage, StoryActorPoseData,
     HealingResultMessage, PotionUsedMessage, PubliclyVisibleAffectData, PushThroughMessage,
 } from '@/network/messageIfs'
 import { OverlayManager } from '@/gui/overlay/overlayManager'
@@ -58,6 +58,15 @@ export const CharacterManager = {
         this.visibleCharacters = new Set<number>()
     },
 
+    receiveStoryPose(data: StoryActorPoseData) {
+        if (data.worldId !== MyPlayer.worldId) return
+        const char = this.characters.get(data.id)
+        if (!char) return
+        const stoodUp = char.storyPose?.kind === 'groundSeated' && data.pose?.kind === 'standing'
+        char.storyPose = data.pose ?? undefined
+        if (stoodUp) char.model?.playGroundStandUpAnimation()
+    },
+
     async addCharacter(data) {
         if (this.characters.has(data.id)) {
             const char = this.characters.get(data.id)!
@@ -66,6 +75,8 @@ export const CharacterManager = {
             char!.hp = data.hp
             char.name = data.name
             char.isBot = data.bot === true
+            char.storyPose = data.storyPose
+            char.partyInviteBlocked = data.partyInviteBlocked === true
             await char.changeCharacterAppearance(data)
             char.pos.y = Utils.calculateCharacterYPos(char.pos.x, char.pos.z, char.getBoxSize())
             char.logicYpos = char.pos.y
