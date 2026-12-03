@@ -27,6 +27,7 @@ const authoredRanges: Record<string, { startFrame: number, endFrame: number }> =
     SittingIdle: { startFrame: 2000, endFrame: 2075 },
     SPELL_CASTING_WAND_1: { startFrame: 2100, endFrame: 2175 },
     SPELL_RELEASE_WAND_1: { startFrame: 2200, endFrame: 2237.5 },
+    GetUp: { startFrame: 2250, endFrame: 2462.5 }, // Blender frames 900–985
 }
 
 export function getHumanAnimationRange(name: string) {

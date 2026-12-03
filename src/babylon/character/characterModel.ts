@@ -85,6 +85,7 @@ export class CharacterModel implements EquipBearer {
 
     oreMiningAnim: AnimationGroup | undefined
     deathAnim: AnimationGroup | undefined
+    getUpAnim: AnimationGroup | undefined
     pickupAnim: AnimationGroup | undefined
 
     actualAnim: AnimationGroup | undefined
@@ -211,6 +212,7 @@ export class CharacterModel implements EquipBearer {
                     this.sittingIdleAnim = newAnimationGroups[18]
                     this.spellCastingWandAnim = newAnimationGroups[19]
                     this.spellReleaseWandAnim = newAnimationGroups[20]
+                    this.getUpAnim = newAnimationGroups[21]
 
                     this.idleAnim?.start(true, HUMAN_ANIMATION_SPEED.idle)
                     this.actualAnim = this.idleAnim

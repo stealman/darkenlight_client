@@ -99,7 +99,7 @@ export function prepareAnimations(entries: InstantiatedEntries): AnimationGroup[
         'LeftSlash', 'RightSlash', 'HighJab', 'Slash2', 'BowAim',
         'GreatAxeAttack', 'OreMining', 'Death', 'TwoHandedSwordAttack',
         'TwoHandedSwordAttack2', 'CombatIdleTwoHanded', 'Pickup', 'SittingIdle',
-        'SPELL_CASTING_WAND_1', 'SPELL_RELEASE_WAND_1',
+        'SPELL_CASTING_WAND_1', 'SPELL_RELEASE_WAND_1', 'GetUp',
     ].map(name => ({ name, ...getHumanAnimationRange(name) }))
 
     const groups = animations.map(({name, startFrame, endFrame}) => {
