@@ -14,7 +14,7 @@
             "findHelp": "Východ z dolu je zavalený. Kámen v průchodu se ti nepodařilo odsunout.",
             "passageOpened": "Průchod je volný. Pokračuj chodbou k východu z dolu.",
             "helpHint": "Sehnat pomoc k odblokování průchodu",
-            "clearedHint": "Odblokovat průchod"
+            "ulrikHint": "Pomoct Ulrikovi pomocí obvazů v sudu"
         }
     },
   "stoneObstacle": {

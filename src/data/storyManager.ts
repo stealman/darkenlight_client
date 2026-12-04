@@ -8,7 +8,7 @@ import {t} from '@/i18n'
 import {Connector} from '@/network/connector'
 import {FinishAwakeningMsg} from '@/network/messages'
 import type {AwakeningResultData} from '@/network/messageIfs'
-import type {EscapeQuestProgress} from '@game/game/storyManager'
+import type {EscapeQuestObjectives, EscapeQuestProgress} from '@game/game/storyManager'
 import {MyPlayer} from './myPlayer'
 
 const TREMOR_DURATION = 3.2
@@ -21,6 +21,7 @@ let elapsed = 0
 let reducedMotion = false
 let rumble: Sound | null = null
 const escapeQuest = ref<EscapeQuestProgress>()
+const escapeObjectives = ref<EscapeQuestObjectives>({})
 const questAnnouncement = ref<string | null>(null)
 const questUnread = ref(false)
 const escapeTitle = 'story.escapeMine.title'
@@ -28,13 +29,16 @@ const escapeTitle = 'story.escapeMine.title'
 const quests = computed(() => {
     const progress = escapeQuest.value
     if (!progress) return []
+    const objectives: {text: string, completed: boolean}[] = []
+    const {ulrik, clearedWithUlrik} = escapeObjectives.value
+    if (ulrik) objectives.push({text: 'story.escapeMine.ulrikHint', completed: ulrik === 'helped'})
+    if (progress !== 'findExit') objectives.push({text: 'story.escapeMine.helpHint', completed: clearedWithUlrik === true})
     return [{
         id: 'escapeMine',
         title: escapeTitle,
         active: true,
         description: `story.escapeMine.${progress}`,
-        hint: progress === 'findHelp' ? 'story.escapeMine.helpHint' : progress === 'passageOpened' ? 'story.escapeMine.clearedHint' : null,
-        hintCompleted: progress === 'passageOpened',
+        objectives,
     }]
 })
 
@@ -47,8 +51,9 @@ export const StoryManager = {
     questAnnouncement,
     questUnread,
 
-    initializeQuests(progress?: EscapeQuestProgress) {
+    initializeQuests(progress?: EscapeQuestProgress, objectives: EscapeQuestObjectives = {}) {
         escapeQuest.value = progress
+        escapeObjectives.value = objectives
         questAnnouncement.value = null
         questUnread.value = false
     },
@@ -57,6 +62,14 @@ export const StoryManager = {
         if (escapeQuest.value === progress) return
         escapeQuest.value = progress
         questUnread.value = true
+    },
+
+    receiveEscapeQuestObjectives(update: EscapeQuestObjectives) {
+        const current = escapeObjectives.value
+        const next = {...current, ...update}
+        if (next.ulrik === current.ulrik && next.clearedWithUlrik === current.clearedWithUlrik) return
+        escapeObjectives.value = next
+        if (escapeQuest.value) questUnread.value = true
     },
 
     prepareAwakening(scene: Scene) {

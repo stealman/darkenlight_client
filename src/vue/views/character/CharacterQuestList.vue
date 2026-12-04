@@ -13,10 +13,11 @@
             <div :id="'quest-details-' + quest.id" class="quest-details" :aria-hidden="expandedQuest !== quest.id">
                 <div class="quest-details-clip">
                     <p>{{ t(quest.description) }}</p>
-                    <ul v-if="quest.hint">
-                        <li :class="{ 'quest-hint--completed': quest.hintCompleted }">
-                            <span aria-hidden="true">{{ quest.hintCompleted ? '✓' : '○' }}</span>
-                            {{ t(quest.hint) }}
+                    <ul v-if="quest.objectives.length">
+                        <li v-for="objective in quest.objectives" :key="objective.text"
+                            :class="{ 'quest-hint--completed': objective.completed }">
+                            <span aria-hidden="true">{{ objective.completed ? '●' : '○' }}</span>
+                            {{ t(objective.text) }}
                         </li>
                     </ul>
                 </div>

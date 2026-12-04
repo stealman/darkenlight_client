@@ -73,7 +73,7 @@ export const GameManager = {
         GMManager.blockTerrain.value = false
         MiniMap.restoreExploration(charData.mapExploration)
         await MyPlayer.initialize(charData)
-        StoryManager.initializeQuests(charData.escapeQuest)
+        StoryManager.initializeQuests(charData.escapeQuest, charData.escapeQuestObjectives)
         if (charData.awakeningPending && !MyPlayer.isDead.value) StoryManager.prepareAwakening(Renderer.scene)
         GMManager.restoreNoAggro(charData.gmNoAggro ?? true)
         GMManager.fastMode.value = MyPlayer.myChar?.className === 'GM' && (charData.gmFastMode ?? false)

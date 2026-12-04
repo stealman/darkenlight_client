@@ -55,6 +55,7 @@ export const MessageProcessor = {
                 staticChangesPending = false
             }
             switch (msg.t) {
+                case 112: StoryManager.receiveEscapeQuestObjectives(msg.d); break
                 case 111: CharacterManager.receiveStoryPose(msg.d); break
                 case 110: StoryManager.receiveEscapeQuestProgress(msg.d); break
                 case 109: StoryManager.receiveAwakeningResult(msg.d); break

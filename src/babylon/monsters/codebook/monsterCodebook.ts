@@ -363,8 +363,8 @@ export const MonsterTypes = {
         null,
     ),
 
-    GREAT_SPIDER: new MonsterType(80, MonsterGroups.GREAT_SPIDERS, MonsterTemplates.GREAT_SPIDER.id, 0.6, 0.91, 1.5, null, null, null, WeaponSoundTypes.BONE, BodySoundTypes.HARD, null, '', null, 1),
-    GREAT_SPIDER_HATCHLING: new MonsterType(81, MonsterGroups.GREAT_SPIDERS, MonsterTemplates.GREAT_SPIDER_HATCHLING.id, 0.336, 0.5096, 1.5 * 0.5 / 0.56, null, null, null, WeaponSoundTypes.BONE, BodySoundTypes.HARD, null, '', null, 1),
+    GREAT_SPIDER: new MonsterType(80, MonsterGroups.GREAT_SPIDERS, MonsterTemplates.GREAT_SPIDER.id, 0.6, 0.91, 1.5, null, null, null, WeaponSoundTypes.BONE, BodySoundTypes.HARD, null, MonsterSoundTypes.ZOMBIE, null, 1),
+    GREAT_SPIDER_HATCHLING: new MonsterType(81, MonsterGroups.GREAT_SPIDERS, MonsterTemplates.GREAT_SPIDER_HATCHLING.id, 0.336, 0.5096, 1.5 * 0.5 / 0.56, null, null, null, WeaponSoundTypes.BONE, BodySoundTypes.HARD, null, MonsterSoundTypes.ZOMBIE, null, 1),
 
     // WITHER MELEE
     WITHER: new MonsterType(200, MonsterGroups.WITHER_MELEE, 21, 0.6, 1.8, 3.2, null, null, null, WeaponSoundTypes.BONE, BodySoundTypes.HARD, null, MonsterSoundTypes.SKELETON, null),
