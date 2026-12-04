@@ -37,8 +37,8 @@ export const gmBuildingTools = {
         GMManager.shedHighSide.value = '+Z'
         GMManager.shedSideFills.value = { '+X': '', '-X': '', '+Z': '', '-Z': '' }
         GMManager.buildingAppearance.value = {
-            ...BUILDING_WEAR_DEFAULTS, roofSnow: 'auto', roofTone: 'terracotta',
-            ...(type === 1 ? {chimney: true, porch: false} : type === 2 ? SHELTER_SHAPE_DEFAULTS : {}),
+            ...BUILDING_WEAR_DEFAULTS, roofSnow: 'auto', roofTone: 'terracotta', woodTone: 'weathered',
+            ...(type === 1 ? {chimney: true, porch: false, porchSide: 'left'} : type === 2 ? SHELTER_SHAPE_DEFAULTS : {}),
         }
     },
 

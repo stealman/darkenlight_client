@@ -1,7 +1,7 @@
 import type {GameTransport, GameCommand, GameMessage} from '@/network/transport'
 import type {HostMessage, LocalGameMode, WorkerMessage} from './workerProtocol'
 import {loadSave, writeSave, type CharacterProfile} from './saveStore'
-import {loadWorldBundle, localWorldMaps} from './worldBundle'
+import {loadWorldBundle, localCavernSpiderSpawns, localWorldMaps} from './worldBundle'
 
 declare const __AUTHORING_TOKEN__: string
 
@@ -61,6 +61,7 @@ export class WorkerTransport implements GameTransport {
             }
             void (async () => {
                 localWorldMaps.clear()
+                localCavernSpiderSpawns.clear()
                 const bundle = mode === 'play' ? await loadWorldBundle(document.baseURI) : undefined
                 if (this.closing) return
                 for (const entry of bundle?.maps ?? []) localWorldMaps.set(entry.worldId, entry.map)
@@ -95,6 +96,7 @@ export class WorkerTransport implements GameTransport {
         this.active = false
         this.worker.terminate()
         localWorldMaps.clear()
+        localCavernSpiderSpawns.clear()
     }
     private fail(error: Error) {
         this.active = false

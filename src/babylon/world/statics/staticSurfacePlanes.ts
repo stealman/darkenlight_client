@@ -1,4 +1,4 @@
-import { Mesh, MeshBuilder, Scene, Vector2 } from '@babylonjs/core'
+import { Mesh, Scene, Vector2, VertexData } from '@babylonjs/core'
 import { Materials } from '@/babylon/materials'
 import { Lights } from '@/babylon/scene/lights'
 import { Prefab, WorldRenderer } from '../worldRenderer'
@@ -9,29 +9,64 @@ export const StaticSurfaceAtlas = {
     rows: 4,
     inscriptions: [new Vector2(0, 2), new Vector2(1, 2), new Vector2(2, 2)],
     banner(index: number) { return new Vector2(Number.isInteger(index) && index >= 0 && index < 16 ? index : 0, 3) },
+    tarp: new Vector2(0, 1),
+    fur: new Vector2(1, 1),
+    cobweb: new Vector2(0, 0),
 }
 const scenes = new WeakMap<Scene, Prefab>()
+const cobwebScenes = new WeakMap<Scene, Prefab>()
+
+function createFlexiblePlane(scene: Scene) {
+    const mesh = new Mesh('staticSurfacePlanes', scene)
+    const positions: number[] = [], normals: number[] = [], uvs: number[] = [], indices: number[] = []
+    const divisions = 4
+    for (const normal of [1, -1]) {
+        const base = positions.length / 3
+        for (let y = 0; y <= divisions; y++) for (let x = 0; x <= divisions; x++) {
+            positions.push(x / divisions - 0.5, y / divisions - 0.5, 0)
+            normals.push(0, 0, normal)
+            uvs.push(x / divisions, y / divisions)
+        }
+        for (let y = 0; y < divisions; y++) for (let x = 0; x < divisions; x++) {
+            const a = base + y * (divisions + 1) + x
+            const b = a + 1, c = a + divisions + 1, d = c + 1
+            if (normal > 0) indices.push(a, b, c, b, d, c)
+            else indices.push(a, c, b, b, c, d)
+        }
+    }
+    const data = new VertexData()
+    data.positions = positions
+    data.normals = normals
+    data.uvs = uvs
+    data.indices = indices
+    data.applyToMesh(mesh)
+    return mesh
+}
+
 export const StaticSurfacePlanes = {
     all: new Set<Prefab>(),
-    getPrefab(): Prefab {
-        const parent = WorldRenderer.worldParentNode!
-        const scene = parent.getScene()
-        const existing = scenes.get(scene)
-        if (existing) return existing
-        const mesh = MeshBuilder.CreatePlane('staticSurfacePlanes', {
-            size: 1, sideOrientation: Mesh.DOUBLESIDE,
-        }, scene)
-        mesh.parent = parent
+    createPrefab(scene: Scene, cobweb: boolean) {
+        const mesh = createFlexiblePlane(scene)
+        mesh.parent = WorldRenderer.worldParentNode!
         mesh.material = Materials.staticSurfaceMaterial
         mesh.isPickable = false
         mesh.alwaysSelectAsActiveMesh = true
-        mesh.receiveShadows = true
+        mesh.receiveShadows = !cobweb
         mesh.setEnabled(false)
         const prefab = new Prefab(mesh)
-        scenes.set(scene, prefab)
         this.all.add(prefab)
         scene.onDisposeObservable.addOnce(() => this.all.delete(prefab))
-        Lights.addShadowCaster(mesh, true)
+        if (!cobweb) Lights.addShadowCaster(mesh, true)
+        return prefab
+    },
+    getPrefab(cobweb = false): Prefab {
+        const parent = WorldRenderer.worldParentNode!
+        const scene = parent.getScene()
+        const cache = cobweb ? cobwebScenes : scenes
+        const existing = cache.get(scene)
+        if (existing) return existing
+        const prefab = this.createPrefab(scene, cobweb)
+        cache.set(scene, prefab)
         return prefab
     },
     clear() { this.all.forEach(prefab => prefab.clearMatrices()) },

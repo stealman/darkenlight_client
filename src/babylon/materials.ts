@@ -1,7 +1,7 @@
 import {
     Scene,
     Color3, Constants, DynamicTexture, ShaderMaterial,
-    Texture, Vector2, PBRMaterial, StandardMaterial,
+    Texture, Vector2, PBRMaterial, StandardMaterial, SpotLight, Vector3,
 } from '@babylonjs/core'
 import { PBRCustomMaterial } from '@babylonjs/materials'
 
@@ -31,8 +31,58 @@ export const Materials = {
 
         this.blockMat1 = this.createBlockMat1(scene)
         this.blockMatTrans = this.createBlockMatTrans(scene)
-        this.staticSurfaceMaterial = this.getPBRCustomMaterial(scene, "staticSurfaces", "/textures/statics/", "static-surfaces.svg", 1 / 16, 1 / 4, true)
+        this.staticSurfaceMaterial = this.getPBRCustomMaterial(scene, "staticSurfaces", "/textures/statics/", "static-surfaces.svg?v=3", 1 / 16, 1 / 4, true)
         this.staticSurfaceMaterial.albedoTexture!.hasAlpha = true
+        this.staticSurfaceMaterial.backFaceCulling = false
+        this.staticSurfaceMaterial.alphaCutOff = 0.22
+        this.staticSurfaceMaterial.AddUniform('staticSurfaceTime', 'float', 0)
+        this.staticSurfaceMaterial.AddUniform('staticSurfacePlayerLightPosition', 'vec3', Vector3.Zero())
+        this.staticSurfaceMaterial.AddUniform('staticSurfacePlayerLightRange', 'float', 0)
+        this.staticSurfaceMaterial.AddUniform('staticSurfacePlayerLightStrength', 'float', 0)
+        this.staticSurfaceMaterial.Vertex_Definitions(`${this.staticSurfaceMaterial.CustomParts.Vertex_Definitions}
+            varying float vStaticSurfaceWeb;`)
+        this.staticSurfaceMaterial.Vertex_Before_PositionUpdated(`
+            uvUpdated += uvc;
+            vStaticSurfaceWeb = 1.0 - step(0.5, uvc.y);
+            float flexibleSurface = 1.0 - step(1.5, uvc.y);
+            float standingBanner = step(2.5, uvc.y);
+            vec2 staticSurfaceUV = fract(uvUpdated + vec2(0.0001));
+            float edgeFreedom = flexibleSurface * sin(staticSurfaceUV.x * 3.14159265) * sin(staticSurfaceUV.y * 3.14159265);
+            float bannerFreedom = standingBanner * sin(staticSurfaceUV.x * 3.14159265) * sin(staticSurfaceUV.y * 3.14159265);
+            float phase = staticSurfaceTime * 1.55 + positionUpdated.x * 5.2 + positionUpdated.y * 3.1;
+            positionUpdated.z += (edgeFreedom * 0.035 + bannerFreedom * 0.022) * sin(phase);
+        `)
+        this.staticSurfaceMaterial.Fragment_Definitions(`varying float vStaticSurfaceWeb;`)
+        this.staticSurfaceMaterial.Fragment_Before_FinalColorComposition(`
+            float staticSurfaceLit = 1.0 - vStaticSurfaceWeb;
+            finalDiffuse *= staticSurfaceLit;
+            finalAmbient *= staticSurfaceLit;
+            #ifdef REFLECTION
+                finalIrradiance *= staticSurfaceLit;
+                finalRadianceScaled *= staticSurfaceLit;
+            #endif
+            #ifdef SPECULARTERM
+                finalSpecularScaled *= staticSurfaceLit;
+            #endif
+            float staticSurfacePlayerLightDistance = distance(vPositionW, staticSurfacePlayerLightPosition);
+            float staticSurfacePlayerLightFalloff = 1.0 - smoothstep(
+                staticSurfacePlayerLightRange * 0.25,
+                staticSurfacePlayerLightRange,
+                staticSurfacePlayerLightDistance
+            );
+            float staticSurfaceWebBrightness = 0.055
+                + staticSurfacePlayerLightFalloff * staticSurfacePlayerLightStrength * 0.18;
+            finalEmissive += surfaceAlbedo * vStaticSurfaceWeb * staticSurfaceWebBrightness;
+        `)
+        const personalLight = scene.getLightByName('personalIndoorLight') as SpotLight | null
+        this.staticSurfaceMaterial.onBindObservable.add(() => {
+            const effect = this.staticSurfaceMaterial?.getEffect()
+            effect?.setFloat('staticSurfaceTime', performance.now() * 0.001)
+            effect?.setVector3('staticSurfacePlayerLightPosition', personalLight?.getAbsolutePosition() ?? Vector3.ZeroReadOnly)
+            effect?.setFloat('staticSurfacePlayerLightRange', personalLight?.range ?? 0)
+            effect?.setFloat('staticSurfacePlayerLightStrength', personalLight?.isEnabled()
+                ? Math.min(personalLight.intensity / 3.5, 1) : 0)
+        })
         this.weaponTrailMaterial = this.createWeaponTrailMaterial(scene)
         this.powerStrikeWeaponTrailMaterial = this.createPowerStrikeWeaponTrailMaterial(scene)
         this.preciseShotArrowTrailMaterial = this.createPreciseShotArrowTrailMaterial(scene)

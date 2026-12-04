@@ -5,6 +5,7 @@ import { WorldRenderer } from '@/babylon/world/worldRenderer'
 import { Settings } from '@/settings/settings'
 import { ViewportManager } from '@/utils/viewport'
 import { MyPlayer } from '@/data/myPlayer'
+import { GMSpawns } from '@/gm/GmSpawns'
 import { Lights } from '@/babylon/scene/lights'
 import { SNOW_BLOCK_HEIGHT } from '@/babylon/world/beveledTerrainBlock'
 import type { createOutdoorTerrain } from './outdoorTerrain'
@@ -88,10 +89,12 @@ export const TerrainManager = {
                 load?.worldId === MyPlayer.worldId ? load.data : undefined, world.originalBlocks, world, deferContactShadow, blockTerrain)
         } else {
             this.outdoorTerrain?.setEnabled(false)
+            GMSpawns.ensureCavernSpawns(world)
             this.cavernTerrain ??= new CavernWorldRenderer(WorldRenderer.worldParentNode!)
             this.cavernTerrain.setEntrances(map, StaticsManager.dungeonEntrances)
             this.cavernTerrain.setArchwayBanks(MyPlayer.worldId, map, world.renderRevision, StaticsManager.getCavernArchwayBanks(map))
-            this.cavernTerrain.render(MyPlayer.worldId, map, world.renderRevision, center, blockTerrain, !!world.originalBlocks)
+            this.cavernTerrain.render(MyPlayer.worldId, map, world.renderRevision, center, blockTerrain, !!world.originalBlocks,
+                world.cavernSpiderSpawns)
         }
         StaticsManager.resolveStackedStaticPositions(outdoor ? this.outdoorTerrain : this.cavernTerrain)
         if (outdoor) this.renderWaterArea(map, center, world.renderRevision)

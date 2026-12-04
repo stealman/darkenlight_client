@@ -3,12 +3,9 @@ import { MaterialEnum1 } from '@/babylon/materials'
 import { createStaticVariation } from '../statics/staticVariation'
 import { BUILDING_WEAR_DEFAULTS } from '@game/world/buildings/buildingAppearance'
 import type { BuildingAppearance } from '@game/world/buildings/buildingAppearance'
-import { applyBuildingWear, HOUSE_PART, roofTileToneIndex } from './buildingWear'
+import { applyBuildingWear, buildingWoodStyle, HOUSE_PART, roofTileToneIndex } from './buildingWear'
 import type { BuildingStonePart, BuildingTimberPart } from './buildingWear'
 
-const wallStyles = {
-    wood: {boards: MaterialEnum1.WOOD_2.uv, beams: MaterialEnum1.WOOD_3.uv},
-}
 const foundationStyles = {
     stone: {beige: false, roughness: 0.36},
 }
@@ -19,7 +16,7 @@ export const HUMAN_HOUSE_FLOOR_Y = 0.12
 export const HOUSE_DOOR_OPEN_ANGLE = -Math.PI / 2
 export const humanHouseDefaults = {
     width: HUMAN_HOUSE_WIDTH, depth: HUMAN_HOUSE_DEPTH, facing: '+Z', seed: 1, chimney: true, porch: true, doorOpen: false,
-    foundationMaterial: 'stone', wallMaterial: 'wood', roofSnow: 'auto', roofTone: 'terracotta',
+    foundationMaterial: 'stone', wallMaterial: 'wood', roofSnow: 'auto', roofTone: 'terracotta', woodTone: 'weathered',
     ...BUILDING_WEAR_DEFAULTS,
 } as const
 
@@ -29,7 +26,7 @@ export interface HumanHouseOptions extends BuildingAppearance {
     facing?: '+Z' | '-Z' | '+X' | '-X'
     doorOpen?: boolean
     foundationMaterial?: keyof typeof foundationStyles
-    wallMaterial?: keyof typeof wallStyles
+    wallMaterial?: 'wood'
 }
 
 function dimension(value: number | undefined, fallback: number, min: number, max: number) {
@@ -47,7 +44,7 @@ export function createHumanHouse(options: HumanHouseOptions) {
     const halfExtentZ = (turned ? width : depth) / 2
     const turn = Matrix.RotationY(yaw)
     const variety = createStaticVariation(seed, {x: width, z: depth}, 1)
-    const wood = wallStyles[options.wallMaterial ?? 'wood'] ?? wallStyles.wood
+    const wood = buildingWoodStyle(options.woodTone)
     const stone = foundationStyles[options.foundationMaterial ?? 'stone'] ?? foundationStyles.stone
     const shell: BuildingTimberPart[] = []
     const doorParts: typeof shell = []
@@ -222,27 +219,29 @@ export function createHumanHouse(options: HumanHouseOptions) {
     box(0.14, roofLength + 0.16, 0.22, 0, ridgeY + 0.04, ridgeShift, beam, HOUSE_PART.roofTimber, 0, 0, Math.PI / 2)
 
     if (hasPorch) {
-        const start = left + 0.095, run = 1.26, angle = 0.37, length = run / Math.cos(angle)
+        const side = options.porchSide === 'right' ? 1 : -1
+        const start = side < 0 ? left + 0.095 : right - 0.095
+        const run = 1.26, angle = 0.37, length = run / Math.cos(angle)
         const span = Math.min(depth - 0.18, 2.7)
-        const roofSurface = (across: number, down: number) => new Vector3(start - down * Math.cos(angle),
+        const roofSurface = (across: number, down: number) => new Vector3(start + side * down * Math.cos(angle),
             2.37 - down * Math.sin(angle), 0.15 - across)
-        tiles(span, length, roofSurface, -angle, Math.PI / 2)
+        tiles(span, length, roofSurface, side * angle, Math.PI / 2)
         const roofCenter = roofSurface(0, length / 2)
         porchShadowBoxes.push(Matrix.Scaling(span, 0.10, length)
-            .multiply(Matrix.RotationYawPitchRoll(Math.PI / 2, -angle, 0))
+            .multiply(Matrix.RotationYawPitchRoll(Math.PI / 2, side * angle, 0))
             .setTranslationFromFloats(roofCenter.x, roofCenter.y - 0.045, roofCenter.z).multiply(turn))
         const crossbeam = roofSurface(0, length - 0.09)
         box(0.145, span + 0.05, 0.16, crossbeam.x, crossbeam.y - 0.12, crossbeam.z, beam, HOUSE_PART.roof, Math.PI / 2)
         for (const z of [0.15 - span / 2, 0.15 + span / 2]) {
-            const x = start - run + 0.075
+            const x = start + side * (run - 0.075)
             const beamEnd = roofSurface(0.15 - z, length / 2)
             rock(0.27, 0.20, 0.27, x, 0.10, z, 0, false, true)
             masonry[masonry.length - 1].footing = true
             porchShadowBoxes.push(box(0.15, 1.72, 0.17, x, 1.02, z, beam, HOUSE_PART.timber,
                 0, 0, variety.signed(shell.length, 6) * 0.025))
             shell[shell.length - 1].wearProfile = 'post'
-            box(0.10, 0.50, 0.11, x + 0.15, 1.66, z, beam, HOUSE_PART.timber, 0, 0, -0.73)
-            box(0.11, 0.14, length + 0.06, beamEnd.x, beamEnd.y - 0.02, z, beam, HOUSE_PART.roofTimber, -angle, Math.PI / 2)
+            box(0.10, 0.50, 0.11, x - side * 0.15, 1.66, z, beam, HOUSE_PART.timber, 0, 0, side * 0.73)
+            box(0.11, 0.14, length + 0.06, beamEnd.x, beamEnd.y - 0.02, z, beam, HOUSE_PART.roofTimber, side * angle, Math.PI / 2)
         }
     }
 

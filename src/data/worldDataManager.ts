@@ -6,6 +6,7 @@ import { WorldRenderer } from '@/babylon/world/worldRenderer'
 import { MyPlayer } from '@/data/myPlayer'
 import {loadLocalTerrainRenderData, localWorldMaps} from '@/local/worldBundle'
 import type {TerrainRenderData} from '@/babylon/world/terrainRenderData'
+import type {CavernSpiderSpawn} from '@/babylon/world/rockyCavernSurface'
 import {TileFlags, type CompiledMap, type CompiledTile} from '@game/runtime/compiledMap'
 import {CAVERN_DEFAULT_HEIGHT} from '@game/world/cavernTerrain'
 
@@ -140,6 +141,7 @@ export class WorldData {
     planeBlockMap: (MapBlock | false)[][] = []
     loadedChunkCoords: Vector3[] = []
     renderRevision = 0
+    cavernSpiderSpawns?: readonly CavernSpiderSpawn[]
     terrainSceneryRevision = 0
     terrainSceneryTiles?: Set<number>
     private terrainSceneryChunks = new Set<number>()

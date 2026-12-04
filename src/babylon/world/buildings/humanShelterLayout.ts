@@ -3,7 +3,7 @@ import { MaterialEnum1 } from '@/babylon/materials'
 import { createStaticVariation } from '../statics/staticVariation'
 import { BUILDING_WEAR_DEFAULTS, SHELTER_SHAPE_DEFAULTS } from '@game/world/buildings/buildingAppearance'
 import type { BuildingAppearance } from '@game/world/buildings/buildingAppearance'
-import { applyBuildingWear, HOUSE_PART, roofTileToneIndex } from './buildingWear'
+import { applyBuildingWear, buildingWoodStyle, HOUSE_PART, roofTileToneIndex } from './buildingWear'
 import type { BuildingStonePart, BuildingTimberPart } from './buildingWear'
 import type { HumanHouseOptions } from './humanHouseLayout'
 
@@ -55,8 +55,9 @@ export function createHumanShelter(options: HumanShelterOptions) {
     const shell: BuildingTimberPart[] = []
     const masonry: BuildingStonePart[] = []
     const shadowBoxes: Matrix[] = []
-    const timber = MaterialEnum1.WOOD_3.uv
-    const board = MaterialEnum1.WOOD_2.uv
+    const wood = buildingWoodStyle(options.woodTone)
+    const timber = wood.beams
+    const board = wood.boards
     const box = (w: number, h: number, d: number, x: number, y: number, z: number,
         kind: BuildingTimberPart['kind'], uv = timber, pitch = 0, roll = 0, detail = 0) => {
         const matrix = Matrix.Scaling(w, h, d).multiply(Matrix.RotationYawPitchRoll(0, pitch, roll))

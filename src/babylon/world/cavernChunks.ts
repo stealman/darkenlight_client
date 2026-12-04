@@ -1,4 +1,4 @@
-import type {CavernDetail, CavernLayout, CavernTile} from './rockyCavernSurface'
+import type {CavernDetail, CavernLayout, CavernSpiderSpawn, CavernTile} from './rockyCavernSurface'
 import type {CavernBiome} from './cavernBiomes'
 
 export const CAVERN_CHUNK_SIZE = 32
@@ -9,7 +9,7 @@ export const cavernChunkKey = (x: number, z: number) => `${x}:${z}`
 export type CavernChunkPosition = {x: number; z: number}
 
 export function getCavernLayout(width: number, depth: number, worldId: number, tileAt: (x: number, z: number) => CavernTile,
-    biomeAt?: (x: number, z: number) => CavernBiome) {
+    biomeAt?: (x: number, z: number) => CavernBiome, spiderSpawns?: readonly CavernSpiderSpawn[]) {
     let minX = width, maxX = -1, minZ = depth, maxZ = -1
     let mixed = false
     for (let x = 0; x < width; x++) for (let z = 0; z < depth; z++) {
@@ -27,7 +27,8 @@ export function getCavernLayout(width: number, depth: number, worldId: number, t
     const tiles = Array.from({length: maxX - x + 1}, (_, tx) =>
         Array.from({length: maxZ - z + 1}, (_, tz) => tileAt(x + tx, z + tz)))
     const biomes = mixed ? tiles.map((column, tx) => column.map((_, tz) => biomeAt!(x + tx, z + tz))) : undefined
-    return {x, z, layout: {tiles, biomes, seed: 97035 + worldId * 7919} satisfies CavernLayout}
+    const localSpiderSpawns = spiderSpawns?.map(spawn => ({...spawn, x: spawn.x - x, z: spawn.z - z}))
+    return {x, z, layout: {tiles, biomes, spiderSpawns: localSpiderSpawns, seed: 97035 + worldId * 7919} satisfies CavernLayout}
 }
 
 export type CavernGrid = {
@@ -52,7 +53,11 @@ export type CavernChunk = {
 export type CavernFaceMesh = {positions: Float32Array; indices: Uint16Array | Uint32Array; ranges: Float32Array}
 export type CavernRockMesh = CavernFaceMesh & {normals: Float32Array; surface: Float32Array; biomeWeights: Uint8Array}
 export type CavernDecorationRecipe = {seed: number; rocks: Float32Array; mist: Float32Array}
-export type CavernDecorations = {rocks: CavernRockMesh; mist: CavernFaceMesh & {uvs: Float32Array}}
+export type CavernDecorations = {
+    rocks: CavernRockMesh
+    mist: CavernFaceMesh & {uvs: Float32Array}
+    webs: {positions: Float32Array; lineLengths: Uint16Array}
+}
 
 export function prepareCavernFaces(positions: number[], indices: number[], x: number, z: number, patchSize = CAVERN_CHUNK_SIZE / 2) {
     const half = CAVERN_CHUNK_SIZE / 2

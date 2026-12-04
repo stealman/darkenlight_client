@@ -24,10 +24,11 @@ import type { PavingStone } from '../src/babylon/world/stonePathLayout'
 
 import { appendTerrainSlopeRecord, decodeTerrainSlopes, isSlopeOccupied, packTerrainSlopes, setSlopeOccupied } from '../src/babylon/world/terrainSlopeData'
 import { hasTerrainSlopeSteps, isTerrainSlopeBank, prepareTerrainSlopeField, terrainRampAt, TERRAIN_SLOPE_BORDER, TERRAIN_SLOPE_MAX_STEP } from '../src/babylon/world/terrainSlopeProfiles'
+import {extractCavernSpiderSpawns, type CavernWorldSpawn} from '../src/babylon/world/cavernSpiderSpawns'
 
 const size = TERRAIN_ATLAS_REGION_SIZE
 type TerrainWorld = {id: number, environment?: {type?: string}, staticObjects?: string[], trees?: string[],
-    buildings?: BuildingDocument[]}
+    buildings?: BuildingDocument[], spawns?: CavernWorldSpawn[]}
 
 function terrainOccupancy(width: number, depth: number, world?: TerrainWorld) {
     const occupied = new Uint8Array(Math.ceil(width * depth / 8))
@@ -252,7 +253,8 @@ export function terrainRenderAssets(worldDir: string, buildId: string): Plugin {
                     this.error(`World ${worldId} terrain checksum mismatch`)
                 }
                 if (world?.environment?.type === 'indoor') {
-                    const summary = emitCavernRenderAssets(bytes, world.id, buildId,
+                    const spiderSpawns = extractCavernSpiderSpawns(world.spawns)
+                    const summary = emitCavernRenderAssets(bytes, world.id, buildId, spiderSpawns,
                         (fileName, source) => this.emitFile({type: 'asset', fileName, source}))
                     this.info(`World ${worldId} cavern: ${summary}`)
                     continue

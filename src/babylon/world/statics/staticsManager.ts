@@ -7,7 +7,7 @@ import { WorldRenderer } from '@/babylon/world/worldRenderer'
 import { MaterialEnum1, MaterialEnumTrans } from '@/babylon/materials'
 import { MapBlock, WorldDataManager } from '@/data/worldDataManager'
 import { BuildingManager } from '@/babylon/world/buildings/buildingManager'
-import { StaticPrisms, staticShapeBatches } from '@/babylon/world/staticPrismBatch'
+import { LowDetailDodecagonalPrisms, StaticPrisms, staticShapeBatches } from '@/babylon/world/staticPrismBatch'
 import { resolveCemeteryFenceCorners, type CemeteryFenceMetadata } from '@game/world/statics/cemeteryFence'
 import { WALKABLE_BLOCK_MAX_OVERHANG, walkableBlockMarginDepth } from '@game/world/statics/walkableBlock'
 import { ViewportManager } from '@/utils/viewport'
@@ -70,12 +70,14 @@ import { StaticSunShadowBoxes } from '../sunShadowProxyBatch'
 import {TerrainManager} from '../terrainManager'
 import {StoneObstacle, StoneObstacleBatches} from './objects/stoneObstacle'
 import {STONE_OBSTACLE_STATIC_ID, type StoneObstacleMetadata, type StoneObstacleMove} from '@game/world/statics/stoneObstacle'
+import { Cobweb, type CobwebMetadata } from './objects/cobweb'
 
 type StaticObjectData = {
     tp: number; x: number; z: number; tmp?: boolean
     meta?: WallTorchMetadata | TorchStandMetadata | LanternStandMetadata | FireplaceMetadata | CemeteryEmberBowlMetadata
         | StoneEntranceMetadata | PalisadeMetadata | WalkableBlockMetadata | CampObjectMetadata | CampFenceMetadata
         | CemeteryObjectMetadata | StoneWallMetadata | StoneObstacleMetadata | CavernArchwayMetadata
+        | CobwebMetadata
 }
 
 type StaticTerrainSurface = {
@@ -161,6 +163,7 @@ export const StaticsManager = {
             case 153:
             case 154:
             case 155: this.allStatics.push(new TerrainDebris(obj.tp, pos)); break;
+            case 405: this.allStatics.push(new Cobweb(obj.tp, pos, obj.meta as CobwebMetadata)); break
             case CAVERN_ARCHWAY_STATIC_ID:
                 this.allStatics.push(new CavernArchway(pos, obj.meta as CavernArchwayMetadata))
                 break
@@ -562,7 +565,8 @@ export const StaticsManager = {
             bufferChanged = barrel.onFrame(timeRate, time) || bufferChanged
             if (!barrel.isAnimating()) this.animatingBarrels.delete(barrel)
         }
-        if (bufferChanged) (StaticPrisms.prefab ?? WorldRenderer.block1!).mesh.thinInstanceBufferUpdated('matrix')
+        if (bufferChanged) (LowDetailDodecagonalPrisms.prefab ?? StaticPrisms.prefab ?? WorldRenderer.block1!)
+            .mesh.thinInstanceBufferUpdated('matrix')
     },
 
     updateSelectionPreview(active: boolean, x: number, z: number, time: number, types?: Set<number>) {

@@ -2,11 +2,21 @@ import { Matrix, Vector2, Vector3 } from '@babylonjs/core'
 import { BUILDING_WEAR_DEFAULTS, ROOF_TILE_TONES } from '@game/world/buildings/buildingAppearance'
 import type { BuildingAppearance } from '@game/world/buildings/buildingAppearance'
 import { createStaticVariation } from '../statics/staticVariation'
+import { MaterialEnum1 } from '@/babylon/materials'
 
 export const HOUSE_PART = {board: 0, tile: 1, roof: 2, roofTimber: 3, hardware: 4, timber: 5, tileDebris: 6} as const
 export const roofTileToneLabels = {
     terracotta: 'Terracotta', weatheredClay: 'Weathered clay', smokedClay: 'Smoked clay', paleClay: 'Pale clay',
+    dirtyGray: 'Dirty gray', ashGray: 'Ash gray', slateGray: 'Slate gray',
 } as const
+
+export const buildingWoodToneLabels = {weathered: 'Weathered wood', pale: 'Pale wood', dark: 'Dark wood'} as const
+
+export function buildingWoodStyle(tone: BuildingAppearance['woodTone']) {
+    if (tone === 'pale') return {boards: MaterialEnum1.WOOD_1.uv, beams: MaterialEnum1.WOOD_2.uv}
+    if (tone === 'dark') return {boards: MaterialEnum1.WOOD_PLANKS_DARK.uv, beams: MaterialEnum1.WOOD_3.uv}
+    return {boards: MaterialEnum1.WOOD_2.uv, beams: MaterialEnum1.WOOD_3.uv}
+}
 
 export interface BuildingTimberPart {
     matrix: Matrix

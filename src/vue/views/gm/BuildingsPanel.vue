@@ -56,6 +56,10 @@
                 <template v-if="typeSelection === 1">
                     <label class="gm-editor__check"><input v-model="appearance.chimney" type="checkbox"> Chimney</label>
                     <label class="gm-editor__check"><input v-model="appearance.porch" type="checkbox"> Side lean-to</label>
+                    <label v-if="appearance.porch" class="gm-editor__field">
+                        Lean-to side
+                        <select v-model="appearance.porchSide"><option value="left">Left</option><option value="right">Right</option></select>
+                    </label>
                 </template>
                 <template v-else>
                     <label class="gm-editor__field">
@@ -84,6 +88,12 @@
                     Roof tiles
                     <select v-model="appearance.roofTone">
                         <option v-for="tone in ROOF_TILE_TONES" :key="tone" :value="tone">{{ roofTileToneLabels[tone] }}</option>
+                    </select>
+                </label>
+                <label class="gm-editor__field">
+                    Wood
+                    <select v-model="appearance.woodTone">
+                        <option v-for="tone in BUILDING_WOOD_TONES" :key="tone" :value="tone">{{ buildingWoodToneLabels[tone] }}</option>
                     </select>
                 </label>
                 <label class="gm-editor__field">
@@ -129,8 +139,8 @@
 <script setup>
 import { computed } from 'vue'
 import { GMManager } from '@/gm/GM'
-import { roofTileToneLabels } from '@/babylon/world/buildings/buildingWear'
-import { ROOF_TILE_TONES } from '@game/world/buildings/buildingAppearance'
+import { buildingWoodToneLabels, roofTileToneLabels } from '@/babylon/world/buildings/buildingWear'
+import { BUILDING_WOOD_TONES, ROOF_TILE_TONES } from '@game/world/buildings/buildingAppearance'
 
 const buildingNames = {1: 'Human House · 5 × 3', 2: 'Human Shelter', 3: 'Stone Mausoleum · 4 × 4', 4: 'Cabin · 4 × 3'}
 const directions = ['+Z', '-Z', '+X', '-X']

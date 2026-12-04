@@ -1,6 +1,8 @@
 import {decodeCompiledMap, type CompiledMap} from '@game/runtime/compiledMap'
 import type {CompiledNavigation} from '@game/bot/poiNavigation'
 import {decodeTerrainRenderData, terrainRenderAssetName} from '@/babylon/world/terrainRenderData'
+import type {CavernSpiderSpawn} from '@/babylon/world/rockyCavernSurface'
+import {extractCavernSpiderSpawns, type CavernWorldSpawn} from '@/babylon/world/cavernSpiderSpawns'
 
 export interface LocalWorldBundle {
     contentId: string
@@ -11,6 +13,7 @@ export interface LocalWorldBundle {
 
 /** Main-thread map templates are independent of the simulation and save slot. */
 export const localWorldMaps = new Map<number, CompiledMap>()
+export const localCavernSpiderSpawns = new Map<number, CavernSpiderSpawn[]>()
 
 async function openWorldBundle(baseUrl: string) {
     const base = new URL('./world/', baseUrl)
@@ -50,6 +53,12 @@ export async function loadLocalTerrainRenderData(baseUrl: string, worldId: numbe
 export async function loadWorldBundle(baseUrl: string): Promise<LocalWorldBundle> {
     const {manifest, read} = await openWorldBundle(baseUrl)
     const worldJson = new TextDecoder().decode(await read('world.json'))
+    const definitions = JSON.parse(worldJson) as {worlds?: Array<{id: number; spawns?: CavernWorldSpawn[]}>}
+    localCavernSpiderSpawns.clear()
+    for (const world of definitions.worlds ?? []) {
+        const spawns = extractCavernSpiderSpawns(world.spawns)
+        if (spawns.length) localCavernSpiderSpawns.set(world.id, spawns)
+    }
     const maps: LocalWorldBundle['maps'] = []
     // Sequential decoding bounds temporary memory on mobile devices.
     for (const [id, path] of Object.entries(manifest.terrainMaps)) {

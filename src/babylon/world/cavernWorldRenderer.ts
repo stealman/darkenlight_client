@@ -1,5 +1,5 @@
-import {Color3, Frustum, Matrix, Mesh, MeshBuilder, MultiMaterial, Plane, StandardMaterial, TransformNode, VertexBuffer, VertexData} from '@babylonjs/core'
-import type {AbstractMesh, Camera, Vector3} from '@babylonjs/core'
+import {Color3, Frustum, Matrix, Mesh, MeshBuilder, MultiMaterial, Plane, StandardMaterial, TransformNode, Vector3, VertexBuffer, VertexData} from '@babylonjs/core'
+import type {AbstractMesh, Camera, LinesMesh} from '@babylonjs/core'
 import {cavernTerrainForType, cavernTileForType, isCavernWall, type CavernBiome} from '@game/world/cavernTerrain'
 import type {MapBlock} from '@/data/worldDataManager'
 import {Lights} from '@/babylon/scene/lights'
@@ -19,7 +19,9 @@ import {CavernWaterSurface} from './cavernWaterSurface'
 import {CavernPlayerReveal, CavernRevealChunk} from './cavernReveal'
 import {createCavernMistMaterial, createCavernRockMaterial} from './rockyCavern'
 import {StepMarksRenderer} from './stepMarksRenderer'
-import type {CavernBounds, CavernDetail} from './rockyCavernSurface'
+import type {CavernBounds, CavernDetail, CavernSpiderSpawn} from './rockyCavernSurface'
+import {createCavernWebMaterial} from './cavernWebDecoration'
+import {localCavernSpiderSpawns} from '@/local/worldBundle'
 
 const MESH_CACHE_SIZE = 16
 const EDIT_CHUNK_SIZE = 12
@@ -31,7 +33,7 @@ const TERRAIN_SHADOW_Y_OFFSET = 0.045
 
 type ChunkMeshes = {
     rock: Mesh; draw: CavernDrawBatch; reveal: CavernRevealChunk; shadow?: Mesh; decorated?: boolean
-    rubble?: Mesh; rubbleDraw?: CavernDrawBatch; mist?: Mesh; mistDraw?: CavernDrawBatch
+    rubble?: Mesh; rubbleDraw?: CavernDrawBatch; mist?: Mesh; mistDraw?: CavernDrawBatch; webs?: LinesMesh
 }
 type ChunkEntry = {original: CavernChunk; data: CavernChunk; banks: CavernArchwayBank[]; meshes?: ChunkMeshes; active: boolean; lastUsed: number}
 type DecorationTask = {entry: ChunkEntry; chunk: CavernChunk}
@@ -55,6 +57,7 @@ export class CavernWorldRenderer {
     private readonly previousViewProjection = Matrix.Identity()
     private visibilityDirty = true
     private readonly mistMaterial
+    private readonly webMaterial
     private readonly shadowMaterial
     private readonly pickable = new Set<AbstractMesh>()
     private readonly chunks = new Map<string, ChunkEntry>()
@@ -72,6 +75,7 @@ export class CavernWorldRenderer {
     private complete = false
     private worldId = -1
     private source?: MapBlock[][]
+    private spiderSpawns?: readonly CavernSpiderSpawn[]
     private revision = -1
     private detail?: CavernDetail
     private window = ''
@@ -95,6 +99,7 @@ export class CavernWorldRenderer {
         this.origin.parent = parent
         this.playerReveal = new CavernPlayerReveal(this.origin)
         this.mistMaterial = createCavernMistMaterial(scene)
+        this.webMaterial = createCavernWebMaterial(this.origin, Lights.personalLight)
         this.mistMaterial.onBindObservable.add(mesh => this.mistMaterial.getEffect()?.setFloat('cavernDecorationFade', this.decorationFade(mesh)))
         this.shadowMaterial = new StandardMaterial('cavernShadowMaterial', scene)
         this.shadowMaterial.disableLighting = true
@@ -282,7 +287,8 @@ export class CavernWorldRenderer {
         return this.stream?.isPendingAt(x - this.origin.position.x, z - this.origin.position.z) === true
     }
 
-    render(worldId: number, map: MapBlock[][], revision: number, center: ChunkPosition, blockMode: boolean, bundled: boolean) {
+    render(worldId: number, map: MapBlock[][], revision: number, center: ChunkPosition, blockMode: boolean, bundled: boolean,
+        spiderSpawns?: readonly CavernSpiderSpawn[]) {
         const dx = center.x - this.worldCenter.x, dz = center.z - this.worldCenter.z
         const distance = Math.hypot(dx, dz)
         if (distance > 0 && distance <= CAVERN_CHUNK_SIZE) {
@@ -291,9 +297,11 @@ export class CavernWorldRenderer {
         }
         this.worldCenter = center
         const detail = Settings.detailLevel.name as CavernDetail
-        if (this.worldId !== worldId || this.source !== map || this.revision !== revision || this.detail !== detail || this.entranceTerrainChanged) {
+        if (this.worldId !== worldId || this.source !== map || this.revision !== revision || this.detail !== detail
+            || this.entranceTerrainChanged || this.spiderSpawns !== spiderSpawns) {
             this.worldId = worldId
             this.source = map
+            this.spiderSpawns = spiderSpawns
             this.revision = revision
             this.detail = detail
             this.entranceTerrainChanged = false
@@ -392,6 +400,7 @@ export class CavernWorldRenderer {
         this.playerReveal.setActive(meshes.reveal, enabled)
         meshes.rubble?.setEnabled(enabled)
         meshes.mist?.setEnabled(enabled)
+        meshes.webs?.setEnabled(enabled)
         meshes.shadow?.setEnabled(enabled)
     }
 
@@ -552,8 +561,8 @@ export class CavernWorldRenderer {
         }
         if (!nearest) return
         this.decorationInFlight = {entry: nearest, chunk: nearest.data}
-        const {x, z, decorations: recipe} = nearest.data
-        this.getDecorationWorker().postMessage({x, z, recipe})
+        const {x, z, decorations: recipe, grid} = nearest.data
+        this.getDecorationWorker().postMessage({x, z, recipe, grid})
     }
 
     private getDecorationWorker() {
@@ -574,7 +583,7 @@ export class CavernWorldRenderer {
         return worker
     }
 
-    private uploadDecorations(meshes: ChunkMeshes, {rocks, mist}: CavernDecorations) {
+    private uploadDecorations(meshes: ChunkMeshes, {rocks, mist, webs}: CavernDecorations) {
         const now = performance.now()
         meshes.decorated = true
         this.visibilityDirty = true
@@ -598,6 +607,24 @@ export class CavernWorldRenderer {
             vertices.applyToMesh(mesh)
             mesh.freezeWorldMatrix()
             meshes.mistDraw = new CavernDrawBatch(mesh, mist.ranges)
+            this.decorationStarted.set(mesh, now)
+        }
+        if (webs.lineLengths.length) {
+            const lines: Vector3[][] = []
+            let offset = 0
+            for (const length of webs.lineLengths) {
+                const line: Vector3[] = []
+                for (let i = 0; i < length; i++, offset += 3) {
+                    line.push(new Vector3(webs.positions[offset], webs.positions[offset + 1], webs.positions[offset + 2]))
+                }
+                lines.push(line)
+            }
+            const mesh = meshes.webs = MeshBuilder.CreateLineSystem('rockyCavernWebChunk', {lines}, this.origin.getScene())
+            mesh.parent = this.origin
+            mesh.material = this.webMaterial
+            mesh.isPickable = false
+            mesh.alphaIndex = 9
+            mesh.freezeWorldMatrix()
             this.decorationStarted.set(mesh, now)
         }
     }
@@ -624,6 +651,7 @@ export class CavernWorldRenderer {
             meshes.rubble.dispose()
         }
         meshes.mist?.dispose()
+        meshes.webs?.dispose()
         if (meshes.shadow) {
             Lights.removeShadowCaster(meshes.shadow, true, true)
             meshes.shadow.dispose()
@@ -686,7 +714,7 @@ export class CavernWorldRenderer {
                 origin: (x, z) => {
                     this.origin.position.set(x, 0, z)
                     this.window = ''
-                    this.render(this.worldId, map, this.revision, this.worldCenter, this.blockMode, true)
+                    this.render(this.worldId, map, this.revision, this.worldCenter, this.blockMode, true, this.spiderSpawns)
                 },
                 load: chunk => this.receiveChunk(chunk),
                 evict: ({x, z}) => {
@@ -702,7 +730,7 @@ export class CavernWorldRenderer {
                     this.stream = undefined
                     this.startWorker(map, detail)
                     this.window = ''
-                    this.render(this.worldId, map, this.revision, this.worldCenter, this.blockMode, true)
+                    this.render(this.worldId, map, this.revision, this.worldCenter, this.blockMode, true, this.spiderSpawns)
                 },
             })
         } else {
@@ -714,7 +742,8 @@ export class CavernWorldRenderer {
         const {x, z, layout} = getCavernLayout(map.length, map[0]?.length ?? 0, this.worldId, (tx, tz) => {
             const block = map[tx][tz]
             return this.getEntranceFloor(tx, tz) ?? cavernTileForType(block.type, block.height)
-        }, (tx, tz) => cavernTerrainForType(map[tx][tz].type)?.biome ?? 0)
+        }, (tx, tz) => cavernTerrainForType(map[tx][tz].type)?.biome ?? 0,
+        this.spiderSpawns ?? localCavernSpiderSpawns.get(this.worldId))
         this.origin.position.set(x, 0, z)
         if (!layout.tiles.length) {
             this.complete = true

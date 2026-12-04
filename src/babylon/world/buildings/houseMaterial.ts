@@ -82,10 +82,13 @@ export function createHouseMaterial(scene: Scene, blended = false) {
                 if (tone > 0.0) {
                     float clay = dot(surfaceAlbedo, vec3(0.2126, 0.7152, 0.0722));
                     vec3 tint = tone == 1.0 ? vec3(1.18, 1.01, 0.88)
-                        : tone == 2.0 ? vec3(0.91, 0.86, 0.83) : vec3(1.48, 1.33, 1.09);
+                        : tone == 2.0 ? vec3(0.91, 0.86, 0.83)
+                        : tone == 3.0 ? vec3(1.48, 1.33, 1.09)
+                        : tone == 4.0 ? vec3(0.66, 0.65, 0.61)
+                        : tone == 5.0 ? vec3(0.49, 0.50, 0.50) : vec3(0.36, 0.38, 0.40);
                     float fade = terrainNoise(vHouseLocal.xz * 3.1 + vec2(seed * 41.0, seed * 13.0));
                     float wear = smoothstep(0.32, 0.80, fade);
-                    float colorLoss = tone == 3.0 ? 0.43 : 0.59;
+                    float colorLoss = tone == 3.0 ? 0.43 : tone >= 4.0 ? 0.78 : 0.59;
                     surfaceAlbedo = mix(surfaceAlbedo, clay * tint, colorLoss + wear * 0.22);
                     surfaceAlbedo += tint * wear * (tone == 2.0 ? 0.009 : 0.024);
                 }

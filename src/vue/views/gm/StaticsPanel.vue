@@ -17,6 +17,7 @@
                     <option value="CAMP">Camp Props</option>
                     <option value="CEMETERY">Cemetery</option>
                     <option value="SIGNPOST">Wooden Signpost</option>
+                    <option value="SURFACE">Flexible Surfaces</option>
                     <option value="BIOME">Biome</option>
                 </select>
             </label>
@@ -129,6 +130,12 @@
                 <select v-model.number="logPileLength">
                     <option v-for="length in 3" :key="length" :value="length">{{ length }}</option>
                 </select>
+            </label>
+            <label v-if="selectedObject === 303" class="gm-editor__check">
+                <input v-model="logPileTarp" type="checkbox"> Covering tarp
+            </label>
+            <label v-if="selectedObject === 301" class="gm-editor__check">
+                <input v-model="benchFur" type="checkbox"> Fur on seat
             </label>
             <label v-if="selectedObject === WALL_TORCH_STATIC_ID" class="gm-editor__field">
                 Height above floor
@@ -266,6 +273,8 @@ const lightRange = GMManager.lightRange
 const campObjectFacing = GMManager.campObjectFacing
 const graveSlabDisplaced = GMManager.graveSlabDisplaced
 const logPileLength = GMManager.logPileLength
+const logPileTarp = GMManager.logPileTarp
+const benchFur = GMManager.benchFur
 const stoneObstacleLength = GMManager.stoneObstacleLength
 const stoneObstacleOrientation = GMManager.stoneObstacleOrientation
 const stoneObstacleRequirements = GMManager.stoneObstacleRequirements
@@ -281,6 +290,7 @@ const moving = GMManager.movingStatic
 const directions = ['-X', '+X', '-Z', '+Z']
 const hasCampFacing = computed(() =>
     (selectedObjectType.value === 'CAMP' && ![308, 310].includes(selectedObject.value))
+    || selectedObjectType.value === 'SURFACE'
     || (selectedObjectType.value === 'CEMETERY' && ![335, 336, 337].includes(selectedObject.value)),
 )
 const hasLightSettings = computed(() => selectedObject.value === 241 || selectedObject.value === 242
@@ -317,6 +327,7 @@ const signDirections = GMManager.signDirections
 
 const objects = [
     { type: 'SIGNPOST', name: 'Wooden Signpost', id: 404 },
+    { type: 'SURFACE', name: 'Cobweb', id: 405 },
     { type: "FIREPLACE", name: "Fireplace Small", id: 241 },
     { type: "FIREPLACE", name: "Fireplace Large", id: 242 },
     { type: "TORCH", name: "Wall Torch", id: 261 },

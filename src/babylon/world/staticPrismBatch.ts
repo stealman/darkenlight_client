@@ -130,6 +130,8 @@ function createShapeBatch(name: string, getGeometry: () => VertexData | undefine
 }
 
 const prismBatch = createShapeBatch('staticPrisms', getPrismGeometry, true)
+const lowDetailDodecagonalBatch = createShapeBatch('lowDetailDodecagonalPrisms',
+    () => Settings.isDetalLevelLow() ? dodecagonalGeometry : undefined, true)
 
 export const StaticPrisms = {
     get geometry() { return prismBatch.geometry },
@@ -154,10 +156,17 @@ export const StaticPrisms = {
     },
 }
 
+export const LowDetailDodecagonalPrisms = {
+    get geometry() { return lowDetailDodecagonalBatch.geometry },
+    get prefab() { return this.geometry ? lowDetailDodecagonalBatch.prefab : null },
+    get contact() { return this.geometry ? lowDetailDodecagonalBatch.contact : null },
+}
+
 const pyramidGeometry = createPyramidGeometry()
 export const PyramidalBlocks = createShapeBatch('staticPyramids', () => pyramidGeometry)
 
 export const staticShapeBatches = [
     {batch: prismBatch, castsSunShadow: true},
+    {batch: lowDetailDodecagonalBatch, castsSunShadow: true},
     {batch: PyramidalBlocks, castsSunShadow: true},
 ]

@@ -2,6 +2,7 @@ const assert = require('node:assert/strict')
 const {readFileSync} = require('node:fs')
 const {test} = require('node:test')
 const ts = require('typescript')
+const {loadTsWithStubs} = require('./loadTsWithStubs.cjs')
 
 function load(file, dependencies = {}, worker = {}) {
     const source = readFileSync(file.startsWith('../') ? file + '.ts' : `src/babylon/world/${file}.ts`, 'utf8')
@@ -553,18 +554,63 @@ test('packed regions preserve seams, walkability and shadow geometry at each det
     assert.deepEqual(regions.decodeCavernRegion(regions.encodeCavernRegion(large), key).rock.indices, large.rock.indices)
 })
 
-test('decoration worker expands rock and mist recipes into deterministic meshes', () => {
-    const decoration = load('cavernDecoration', {'./cavernChunks': load('cavernChunks')})
+test('decoration worker expands rock, mist and web recipes into deterministic meshes', () => {
+    const decoration = load('cavernDecoration', {
+        './cavernChunks': load('cavernChunks'), './cavernWebGeometry': load('cavernWebGeometry'),
+    })
     const outputs = []
     const worker = {self: {postMessage: (result, transfer) => outputs.push({result, transfer})}}
     load('cavernDecoration.worker', {'./cavernDecoration': decoration}, worker)
-    const recipe = {seed: 2, rocks: new Float32Array([4.07, 2, 8, 0.3, 0.2, 77, 255 * 256]), mist: new Float32Array([5, 2, 9, 0.8, 2])}
-    worker.self.onmessage({data: {recipe, x: 0, z: 0}})
-    worker.self.onmessage({data: {recipe, x: 0, z: 0}})
+    const recipe = {seed: 2, rocks: new Float32Array([4.07, 2, 8, 0.3, 0.2, 77, 255 * 256]),
+        mist: new Float32Array([5, 2, 9, 0.8, 2, 1, 2, 1, 0.5, -decoration.CAVERN_WEB_RECIPE_YAW_OFFSET])}
+    const grid = {startX: 0, startZ: 0, row: 4, columns: 4, subdivisions: 1,
+        heights: new Float32Array(16).fill(2), walkable: new Uint8Array(16)}
+    worker.self.onmessage({data: {recipe, x: 0, z: 0, grid}})
+    worker.self.onmessage({data: {recipe, x: 0, z: 0, grid}})
     assert.deepEqual(outputs[0], outputs[1])
     const {result, transfer} = outputs[0]
     assert.ok(result.rocks.indices.length > 0)
     assert.equal(result.mist.indices.length, 12)
     assert.equal(result.mist.uvs.length, 16)
-    assert.equal(transfer.length, 10)
+    assert.ok(result.webs.lineLengths.length > 0)
+    assert.ok(result.webs.positions.every(Number.isFinite))
+    assert.equal(result.webs.lineLengths.reduce((sum, length) => sum + length, 0) * 3, result.webs.positions.length)
+    assert.ok(transfer.includes(result.webs.positions.buffer))
+    assert.ok(transfer.includes(result.webs.lineLengths.buffer))
+})
+
+test('GM caverns load live spider spawn definitions with the spawn panel closed', () => {
+    const chunks = load('cavernChunks')
+    const world = {}
+    const requests = [], refreshes = []
+    const {GMSpawns} = loadTsWithStubs('src/gm/GmSpawns.ts', {
+        vue: {ref: value => ({value})},
+        '@/network/connector': {Connector: {localGameMode: 'authoring', sendMessage: message => requests.push(message)}},
+        '@/network/messages': {GMLoadSpawns: class GMLoadSpawns {}},
+        '@/data/myPlayer': {MyPlayer: {worldId: 2, myChar: {className: 'GM'}}},
+        '@/data/worldDataManager': {WorldDataManager: {worldDataMap: new Map([[2, world]])}},
+        '@/babylon/gm/GmSceneManager': {GMSceneManager: {}},
+        '@/babylon/world/terrainManager': {TerrainManager: {usesOutdoorTerrain: () => false,
+            cavernTerrain: {isCurrent: id => id === 2}}},
+        '@/babylon/world/worldRenderer': {WorldRenderer: {requestStreamingRender: () => refreshes.push(world.cavernSpiderSpawns)}},
+        '@/babylon/world/cavernSpiderSpawns': load('cavernSpiderSpawns'),
+    })
+    GMSpawns.ensureCavernSpawns(world)
+    GMSpawns.ensureCavernSpawns(world)
+    assert.equal(requests.length, 1)
+    const spider = {id: 1, x: 70, z: 42, mobGrpId: 60, mobTypeId: 81, spawnRange: 2, maxCount: 2, count: 0}
+    GMSpawns.consumeAllSpawns(1, [spider])
+    assert.equal(refreshes.length, 0)
+    GMSpawns.consumeAllSpawns(2, [spider])
+    assert.deepEqual(refreshes, [[{x: 70, z: 42, range: 2, count: 2}]])
+    const {layout} = chunks.getCavernLayout(96, 64, 2, (x, z) =>
+        x >= 65 && x <= 75 && z >= 38 && z <= 47 ? 16 : 'VOID', undefined, world.cavernSpiderSpawns)
+    assert.deepEqual(layout.spiderSpawns, [{x: 6, z: 10, range: 2, count: 2}])
+    GMSpawns.receiveSpawnStatuses({worldId: 2, spawns: [{...spider, count: 1}]})
+    GMSpawns.consumeAllSpawns(2, [{...spider, count: 1}])
+    assert.equal(refreshes.length, 1)
+    GMSpawns.spawnChange(2, {...spider, x: 72}, false)
+    assert.equal(refreshes[1][0].x, 72)
+    GMSpawns.spawnChange(2, spider, true)
+    assert.deepEqual(refreshes[2], [])
 })

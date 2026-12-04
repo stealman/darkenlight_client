@@ -1,7 +1,11 @@
-import {prepareCavernFaces, type CavernDecorationRecipe} from './cavernChunks'
+import {prepareCavernFaces, sampleCavernGrid, type CavernDecorationRecipe, type CavernGrid} from './cavernChunks'
+import {appendCavernWebCluster, type CavernWebPoint} from './cavernWebGeometry'
 
 export const CAVERN_ROCK_RECIPE_SIZE = 7
 export const CAVERN_MIST_RECIPE_SIZE = 5
+// Reuse the five-float decoration record so existing v6 cavern regions remain readable.
+// Mist levels are positive; values at or below this offset encode a web yaw.
+export const CAVERN_WEB_RECIPE_YAW_OFFSET = 10
 
 const mix = (a: number, b: number, t: number) => a + (b - a) * t
 
@@ -89,10 +93,11 @@ export function buildCavernNormals(positions: number[], indices: number[], edgeN
     return normals
 }
 
-export function buildCavernDecorations(recipe: CavernDecorationRecipe, x: number, z: number) {
+export function buildCavernDecorations(recipe: CavernDecorationRecipe, x: number, z: number, grid?: CavernGrid) {
     const positions: number[] = [], indices: number[] = [], surface: number[] = []
     const weights: number[] = []
     const mistPositions: number[] = [], mistIndices: number[] = [], mistUvs: number[] = []
+    const webLines: CavernWebPoint[][] = []
     const {seed, rocks, mist} = recipe
     for (let i = 0; i < rocks.length; i += CAVERN_ROCK_RECIPE_SIZE) {
         const first = positions.length / 3
@@ -101,11 +106,32 @@ export function buildCavernDecorations(recipe: CavernDecorationRecipe, x: number
         for (let vertex = first; vertex < positions.length / 3; vertex++) weights.push(biome & 255, biome >>> 8)
     }
     for (let i = 0; i < mist.length; i += CAVERN_MIST_RECIPE_SIZE) {
-        appendCavernMist(mistPositions, mistIndices, mistUvs, mist[i], mist[i + 1], mist[i + 2], mist[i + 3], mist[i + 4])
+        if (mist[i + 4] <= -CAVERN_WEB_RECIPE_YAW_OFFSET) {
+            const encoded = -mist[i + 4] - CAVERN_WEB_RECIPE_YAW_OFFSET
+            const boost = Math.floor(encoded / (Math.PI * 2) + 1e-5)
+            const yaw = encoded - boost * Math.PI * 2
+            appendCavernWebCluster(webLines, (wx, wz) => sampleCavernGrid(grid, wx, wz), {
+                x: mist[i], y: mist[i + 1], z: mist[i + 2], scale: mist[i + 3], yaw,
+                density: 1.35 + boost * 0.16, seed, salt: i / CAVERN_MIST_RECIPE_SIZE, fixedScale: true,
+            })
+        } else appendCavernMist(mistPositions, mistIndices, mistUvs, mist[i], mist[i + 1], mist[i + 2], mist[i + 3], mist[i + 4])
+    }
+    const webPositions = new Float32Array(webLines.reduce((total, line) => total + line.length * 3, 0))
+    const webLineLengths = new Uint16Array(webLines.length)
+    let webOffset = 0
+    for (let i = 0; i < webLines.length; i++) {
+        const line = webLines[i]
+        webLineLengths[i] = line.length
+        for (const point of line) {
+            webPositions[webOffset++] = point.x
+            webPositions[webOffset++] = point.y
+            webPositions[webOffset++] = point.z
+        }
     }
     return {
         rocks: {...prepareCavernFaces(positions, indices, x, z),
             normals: buildCavernNormals(positions, indices), surface: new Float32Array(surface), biomeWeights: new Uint8Array(weights)},
         mist: {...prepareCavernFaces(mistPositions, mistIndices, x, z), uvs: new Float32Array(mistUvs)},
+        webs: {positions: webPositions, lineLengths: webLineLengths},
     }
 }

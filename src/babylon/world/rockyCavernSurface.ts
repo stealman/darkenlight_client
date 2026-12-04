@@ -1,5 +1,5 @@
 import {CAVERN_DEFAULT_HEIGHT} from '../../../../../server/darkenlight_server/src/world/cavernTerrain'
-import {appendCavernMist, appendLooseCavernRock, cavernRandom} from './cavernDecoration'
+import {appendCavernMist, appendLooseCavernRock, cavernRandom, CAVERN_WEB_RECIPE_YAW_OFFSET} from './cavernDecoration'
 import {CAVERN_GAME_SUBDIVISIONS, type CavernGrid} from './cavernChunks'
 import {cavernBiomes, cavernBiomeVertices, prepareCavernBiomes, type CavernBiomeMap} from './cavernBiomes'
 import {getCavernWaterLevels} from './cavernWaterLayout'
@@ -11,6 +11,14 @@ export interface CavernLayout {
     readonly tiles: readonly (readonly CavernTile[])[]
     readonly seed: number
     readonly biomes?: CavernBiomeMap
+    readonly spiderSpawns?: readonly CavernSpiderSpawn[]
+}
+
+export interface CavernSpiderSpawn {
+    readonly x: number
+    readonly z: number
+    readonly range: number
+    readonly count: number
 }
 
 export interface CavernBounds {
@@ -247,6 +255,7 @@ function appendRockSlab(
 
 type CavernContour = ReturnType<typeof createCavernContour>
 type TerraceEdge = {low: number; high: number; boundary: CavernContour; lowerSide: number}
+type SpiderWebAnchor = {x: number; z: number; angle: number}
 type PreparedCavern = {
     biomeAt: ReturnType<typeof prepareCavernBiomes>
     exterior: ReturnType<typeof findVoidRegions>['exterior']
@@ -260,6 +269,45 @@ type PreparedCavern = {
     hasCliffs: boolean
     shellBaseY: number
     waterLevels: Map<number, number>
+    spiderWebAnchors: Map<string, SpiderWebAnchor>
+}
+
+function prepareSpiderWebAnchors({tiles, spiderSpawns, seed}: CavernLayout) {
+    const anchors = new Map<string, SpiderWebAnchor>()
+    const directions = [[-1, 0], [1, 0], [0, -1], [0, 1]] as const
+    for (const spawn of spiderSpawns ?? []) {
+        const radius = Math.max(6, spawn.range + 5)
+        const bySector = new Map<number, SpiderWebAnchor & {score: number}>()
+        for (let x = Math.floor(spawn.x - radius); x <= Math.ceil(spawn.x + radius); x++) {
+            for (let z = Math.floor(spawn.z - radius); z <= Math.ceil(spawn.z + radius); z++) {
+                if (typeof tiles[x]?.[z] !== 'number') continue
+                const dx = x - spawn.x, dz = z - spawn.z, distance = Math.hypot(dx, dz)
+                if (distance < 2.5 || distance > radius) continue
+                let wallX = 0, wallZ = 0
+                for (const [ox, oz] of directions) if (typeof tiles[x + ox]?.[z + oz] !== 'number') {
+                    wallX += ox
+                    wallZ += oz
+                }
+                const wallLength = Math.hypot(wallX, wallZ)
+                if (!wallLength) continue
+                wallX /= wallLength
+                wallZ /= wallLength
+                const radialLength = Math.max(0.001, distance)
+                const alignment = (wallX * dx + wallZ * dz) / radialLength
+                if (alignment < 0.18) continue
+                const angle = Math.atan2(dz, dx)
+                const sector = (Math.floor((angle + Math.PI) / (Math.PI / 4)) + 8) % 8
+                const score = alignment * 2 - Math.abs(distance - 4.5) * 0.16
+                    + cavernRandom(x, z, seed + 1961) * 0.35
+                if (score > (bySector.get(sector)?.score ?? -Infinity)) {
+                    bySector.set(sector, {x, z, angle: Math.atan2(wallZ, wallX), score})
+                }
+            }
+        }
+        const selected = [...bySector.values()].sort((a, b) => b.score - a.score).slice(0, 6)
+        for (const {x, z, angle} of selected) anchors.set(`${x}:${z}`, {x, z, angle})
+    }
+    return anchors
 }
 
 export function prepareRockyCavern(layout: CavernLayout) {
@@ -299,13 +347,16 @@ export function prepareRockyCavern(layout: CavernLayout) {
     const shellBaseY = (Number.isFinite(minFloor) ? minFloor : CAVERN_DEFAULT_HEIGHT) - SHELL_BASE_DEPTH
     const biomeAt = prepareCavernBiomes(layout.biomes, layout.seed)
     const waterLevels = getCavernWaterLevels(width, depth, (x, z) => tiles[x]?.[z])
-    const prepared = {exterior, continuousWalls, pillars, isFloor, contour, foregroundWall, eastCliffs, northCliffs, hasCliffs, shellBaseY, biomeAt, waterLevels}
+    const spiderWebAnchors = prepareSpiderWebAnchors(layout)
+    const prepared = {exterior, continuousWalls, pillars, isFloor, contour, foregroundWall, eastCliffs, northCliffs,
+        hasCliffs, shellBaseY, biomeAt, waterLevels, spiderWebAnchors}
     return (detail: CavernDetail, bounds?: CavernBounds, bake = false) => buildCavernWindow(layout, prepared, detail, bounds, bake)
 }
 
-function buildCavernWindow({tiles, biomes, seed}: CavernLayout, prepared: PreparedCavern, detail: CavernDetail, bounds: CavernBounds | undefined, bake: boolean) {
+function buildCavernWindow({tiles, biomes, spiderSpawns, seed}: CavernLayout, prepared: PreparedCavern, detail: CavernDetail, bounds: CavernBounds | undefined, bake: boolean) {
     const width = tiles.length, depth = tiles[0]?.length ?? 0
-    const {exterior, continuousWalls, pillars, isFloor, contour, foregroundWall, eastCliffs, northCliffs, hasCliffs, shellBaseY, biomeAt, waterLevels} = prepared
+    const {exterior, continuousWalls, pillars, isFloor, contour, foregroundWall, eastCliffs, northCliffs, hasCliffs,
+        shellBaseY, biomeAt, waterLevels, spiderWebAnchors} = prepared
     const {subdivisions: previewSubdivisions, relief, rubble, mistLayers} = detailSettings[detail]
     const subdivisions = bake ? CAVERN_GAME_SUBDIVISIONS[detail] : previewSubdivisions
     const minX = Math.max(-SHELL_MARGIN, bounds?.minX ?? -SHELL_MARGIN)
@@ -570,6 +621,20 @@ function buildCavernWindow({tiles, biomes, seed}: CavernLayout, prepared: Prepar
         if (bake) mistRecipe.push(x, y, z, radius, levels)
         else appendCavernMist(mistPositions, mistIndices, mistUvs, x, y, z, radius, levels)
     }
+    const addWeb = (x: number, y: number, z: number, scale: number, yaw: number, spiderBoost: number) => {
+        const angle = ((yaw % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2)
+        if (bake) mistRecipe.push(x, y, z, scale,
+            -CAVERN_WEB_RECIPE_YAW_OFFSET - angle - spiderBoost * Math.PI * 2)
+    }
+    const spiderInfluenceAt = (x: number, z: number) => {
+        let influence = 0
+        for (const spawn of spiderSpawns ?? []) {
+            const radius = 10 + spawn.range * 3
+            const proximity = Math.max(0, 1 - Math.hypot(x - spawn.x, z - spawn.z) / radius)
+            influence = Math.max(influence, proximity * Math.min(2, 0.65 + spawn.count * 0.28))
+        }
+        return influence
+    }
     const ownsTile = (x: number, z: number) => x >= minX && x < maxX && z >= minZ && z < maxZ
     const decorationMargin = bake ? 3 : 0
     for (let x = minX - decorationMargin; x < maxX + decorationMargin; x++) {
@@ -601,6 +666,30 @@ function buildCavernWindow({tiles, biomes, seed}: CavernLayout, prepared: Prepar
             const collection = center.talus > 0.18
             const atTerrace = center.terraceFoot > 0.24
             const scatter = 0.072 + center.talus * mix(0.31, 0.88, deposit) + center.terraceFoot * 0.57
+            const spiderInfluence = spiderInfluenceAt(x, z)
+            const webChance = spiderInfluence > 0
+                ? Math.min(0.80, 0.38 + spiderInfluence * 0.35)
+                : 0.34
+            const locallySeparated = chance <= cavernRandom(x - 1, z, seed + 91)
+                && chance <= cavernRandom(x + 1, z, seed + 91)
+                && chance <= cavernRandom(x, z - 1, seed + 91)
+                && chance <= cavernRandom(x, z + 1, seed + 91)
+            const webClusterAnchor = chance < webChance && (locallySeparated
+                || cavernRandom(x, z, seed + 1891) < (spiderInfluence > 0 ? 0.48 : 0.32))
+            const forcedSpiderWeb = spiderWebAnchors.get(`${x}:${z}`)
+            const naturalWeb = center.damp < 0.28 && center.distance < 0.10
+                && center.edge > 0.06 && center.edge < 0.72 && webClusterAnchor
+            if (ownsDecoration && biomes?.[x]?.[z] !== 2 && isFloor(x, z) && (forcedSpiderWeb || naturalWeb)) {
+                const sizeRoll = cavernRandom(x, z, seed + 1840)
+                let sizeClass = sizeRoll < 0.70 ? mix(0.36, 0.58, cavernRandom(x, z, seed + 1841))
+                    : sizeRoll < 0.92 ? mix(0.62, 0.82, cavernRandom(x, z, seed + 1842))
+                        : mix(0.90, 1.02, cavernRandom(x, z, seed + 1843))
+                if (spiderInfluence > 0.40) sizeClass = Math.max(sizeClass,
+                    mix(0.72, 0.90, cavernRandom(x, z, seed + 1844)))
+                else if (spiderInfluence > 0) sizeClass = Math.max(sizeClass, 0.52)
+                addWeb(x, center.y + 0.04, z, 0.7 * sizeClass, forcedSpiderWeb?.angle ?? wallNormalAngle(x, z),
+                    Math.min(2, Math.floor(spiderInfluence * 2 + 0.3)))
+            }
             if (ownsDecoration && isFloor(x, z) && chance < rubble * scatter) {
                 const count = collection ? Math.round(1 + rubble * (2.0 + deposit * 3.5)) : 1
                 const largest = atTerrace ? 0.56 : collection ? 0.47 : 0.30

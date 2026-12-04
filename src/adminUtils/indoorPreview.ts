@@ -14,6 +14,7 @@ import type { CavernDetail, CavernLayout, CavernTile } from '@/babylon/world/roc
 import { StaticFireBatches } from '@/babylon/world/statics/staticFireBatches'
 import { StaticFireParticleManager } from '@/babylon/world/statics/staticFireParticleManager'
 import { findIndoorWalkPath } from './indoorWalkPath'
+import { CavernWebDecorationPreview } from '@/babylon/world/cavernWebDecoration'
 
 const CENTER = 18
 const SIZE = 37
@@ -113,6 +114,22 @@ export function createIndoorPreview(
         <label class="admin-utils__field">Seed
             <input id="indoorSeed" type="number" min="0" max="2147483647" step="1" value="97035">
         </label>
+        <details class="admin-utils__section" open>
+            <summary>Dekorativní pavučiny</summary>
+            <label class="admin-utils__field"><input id="indoorWebs" type="checkbox" checked> Zobrazit pavučiny</label>
+            <label class="admin-utils__field">Clustery
+                <input id="indoorWebClusters" type="range" min="1" max="20" step="1" value="9">
+                <output id="indoorWebClustersValue">9</output>
+            </label>
+            <label class="admin-utils__field">Velikost
+                <input id="indoorWebScale" type="range" min="0.4" max="1.6" step="0.05" value="0.7">
+                <output id="indoorWebScaleValue">0.70</output>
+            </label>
+            <label class="admin-utils__field">Hustota vláken
+                <input id="indoorWebDensity" type="range" min="0.55" max="2" step="0.05" value="1.35">
+                <output id="indoorWebDensityValue">1.35</output>
+            </label>
+        </details>
         <details class="admin-utils__section">
             <summary>Mapa jeskyně</summary>
             <p><code>.</code> nebo <code>0–9</code> podlaha a výška · <code>#</code> WALLS · <code>~</code> DEPTHS · <code>W</code> WATER</p>
@@ -127,6 +144,13 @@ export function createIndoorPreview(
     const detail = controls.querySelector<HTMLSelectElement>('#indoorDetail')!
     const biome = controls.querySelector<HTMLSelectElement>('#indoorBiome')!
     const seed = controls.querySelector<HTMLInputElement>('#indoorSeed')!
+    const showWebs = controls.querySelector<HTMLInputElement>('#indoorWebs')!
+    const webClusters = controls.querySelector<HTMLInputElement>('#indoorWebClusters')!
+    const webScale = controls.querySelector<HTMLInputElement>('#indoorWebScale')!
+    const webDensity = controls.querySelector<HTMLInputElement>('#indoorWebDensity')!
+    const webClustersValue = controls.querySelector<HTMLOutputElement>('#indoorWebClustersValue')!
+    const webScaleValue = controls.querySelector<HTMLOutputElement>('#indoorWebScaleValue')!
+    const webDensityValue = controls.querySelector<HTMLOutputElement>('#indoorWebDensityValue')!
     const tiles = controls.querySelector<HTMLTextAreaElement>('#indoorTiles')!
     const status = controls.querySelector<HTMLOutputElement>('#indoorStatus')!
     const demo = demoTiles()
@@ -138,6 +162,7 @@ export function createIndoorPreview(
     stage.setEnabled(false)
     let cavern: RockyCavern | undefined
     let water: CavernWaterSurface | undefined
+    const webPreview = new CavernWebDecorationPreview(stage)
     const camera = new ArcRotateCamera('indoorPreviewCamera', -Math.PI * 0.75, 0.85, 32, cavePosition(0, 0), scene)
     camera.fov = 0.71
     camera.lowerRadiusLimit = 5
@@ -156,6 +181,28 @@ export function createIndoorPreview(
     let walkHeightAt: ReturnType<RockyCavern['render']>['walkHeightAt'] | undefined
     let route: ReturnType<typeof findIndoorWalkPath> = []
     let nextWaypoint = 0
+    let cavernHeightAt: ((x: number, z: number) => number | undefined) | undefined
+    let cavernTriangles = 0
+    let renderedWebClusters = 0
+    const updateStatus = () => {
+        status.value = `${cavernTriangles.toLocaleString('cs-CZ')} trojúhelníků · ${renderedWebClusters} clusterů pavučin`
+    }
+    const refreshWebs = () => {
+        webClustersValue.value = webClusters.value
+        webScaleValue.value = webScale.valueAsNumber.toFixed(2)
+        webDensityValue.value = webDensity.valueAsNumber.toFixed(2)
+        if (cavernHeightAt && showWebs.checked) {
+            renderedWebClusters = webPreview.render(layout, cavernHeightAt, {
+                clusters: webClusters.valueAsNumber,
+                scale: webScale.valueAsNumber,
+                strandDensity: webDensity.valueAsNumber,
+            })
+        } else {
+            webPreview.setEnabled(false)
+            renderedWebClusters = 0
+        }
+        updateStatus()
+    }
     const updateEnvironment = () => {
         const biome = layout.biomes?.[Math.round(characterPosition.x)]?.[Math.round(characterPosition.z)] ?? 0
         setSceneEnvironmentMap(scene, cavernBiomes[biome].key)
@@ -260,7 +307,10 @@ export function createIndoorPreview(
             light.intensity = power * (1 + 0.091 * Math.sin(t * 7.3 + index * 9) + 0.042 * Math.sin(t * 17.1 + index))
         }
     })
-    stage.onDisposeObservable.addOnce(() => scene.onPointerObservable.remove(pointerObserver))
+    stage.onDisposeObservable.addOnce(() => {
+        scene.onPointerObservable.remove(pointerObserver)
+        webPreview.dispose()
+    })
 
     const resetCamera = () => {
         camera.alpha = -Math.PI * 0.75
@@ -284,6 +334,7 @@ export function createIndoorPreview(
         stopWalk()
         const surface = cavern.render(layout, level)
         const {heightAt} = surface
+        cavernHeightAt = heightAt
         walkHeightAt = surface.walkHeightAt
         const isDemo = appliedTiles === demo
         const span = floor.max.subtract(floor.min)
@@ -353,7 +404,8 @@ export function createIndoorPreview(
         }
         StaticFireBatches.flush()
         StaticFireParticleManager.flush()
-        status.value = `${(cavern.rock.getTotalIndices() / 3).toLocaleString('cs-CZ')} trojúhelníků`
+        cavernTriangles = cavern.rock.getTotalIndices() / 3
+        refreshWebs()
         return cavern.rock
     }
     const update = (replaceMap = false) => {
@@ -376,6 +428,8 @@ export function createIndoorPreview(
     controls.querySelector<HTMLButtonElement>('#indoorApply')!.onclick = () => update(true)
     controls.querySelector<HTMLButtonElement>('#indoorRestore')!.onclick = () => { tiles.value = demo; update(true) }
     controls.querySelector<HTMLButtonElement>('#indoorFrame')!.onclick = resetCamera
+    showWebs.onchange = refreshWebs
+    webClusters.oninput = webScale.oninput = webDensity.oninput = refreshWebs
     biome.onchange = detail.onchange = seed.onchange = () => update()
     return {
         controls, refreshCharacter,

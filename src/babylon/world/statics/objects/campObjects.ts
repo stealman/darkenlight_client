@@ -3,7 +3,7 @@ import { BaseStaticObject } from '@/babylon/world/statics/objects/baseStaticObje
 import { WorldRenderer } from '@/babylon/world/worldRenderer'
 import { MasonryBatch } from '@/babylon/world/masonryBatch'
 import { TaperedBlockBatch, TaperedBlocksWithoutSun } from '@/babylon/world/taperedBlockBatch'
-import { StaticPrisms } from '@/babylon/world/staticPrismBatch'
+import { LowDetailDodecagonalPrisms, StaticPrisms } from '@/babylon/world/staticPrismBatch'
 import type { StaticBaseContact, StaticBlockContactTarget } from '@/babylon/world/worldRenderer'
 import type { ContactShadowFootprint } from '@/babylon/world/terrainContactShadow'
 import { appendBoxContactShadow } from '@/babylon/world/terrainContactShadow'
@@ -19,6 +19,7 @@ import { Lights } from '@/babylon/scene/lights'
 import type { WoodMoisture } from '@/babylon/world/statics/staticTerrainContact'
 import { Settings } from '@/settings/settings'
 import { WeaponModelsCb } from '@/babylon/item/codebook/weaponModelsCb'
+import { StaticSurfaceAtlas, StaticSurfacePlanes } from '../staticSurfacePlanes'
 
 export type CampObjectFacing = '-X' | '+X' | '-Z' | '+Z'
 export type CampFenceOrientation = 'X' | 'Z'
@@ -27,6 +28,8 @@ export interface CampObjectMetadata {
     facing?: CampObjectFacing
     length?: number
     containerId?: string
+    tarp?: boolean
+    fur?: boolean
 }
 
 export interface CampFenceMetadata {
@@ -150,9 +153,12 @@ abstract class CampObject extends BaseStaticObject {
 export class CampBench extends CampObject {
     private readonly planks: WoodPiece[]
     private readonly legs: WoodPiece[]
+    private readonly fur: boolean
 
     constructor(type: number, position: Vector3, material: Vector2, accentMaterial: Vector2, metadata?: CampObjectMetadata) {
         super(type, position, material, accentMaterial, metadata)
+        this.fur = metadata?.fur === true
+        this.status = {facing: this.facing, fur: this.fur}
         this.prefab = TaperedBlockBatch.prefab
         const variation = createStaticVariation(MyPlayer.worldId, position, type)
         const frame = Matrix.RotationY(this.yaw + variation.signed(0, 70) * 0.055)
@@ -215,6 +221,13 @@ export class CampBench extends CampObject {
         const legWeather = {anchor: this.position, moisture: getWoodMoisture(this.position), upright: true}
         for (const {matrix, shape} of this.legs) {
             TaperedBlockBatch.add(placeStaticPart(matrix, this.renderPosition), this.accentMaterial, shape, legWeather)
+        }
+        if (this.fur) {
+            StaticSurfacePlanes.getPrefab().matrices.push(Matrix.Scaling(1.67, 0.43, 1)
+                .multiply(Matrix.RotationX(Math.PI / 2))
+                .multiply(Matrix.RotationY(this.yaw))
+                .multiply(Matrix.Translation(this.renderPosition.x, this.renderPosition.y + 0.455, this.renderPosition.z)))
+            StaticSurfacePlanes.getPrefab().uvData.push(StaticSurfaceAtlas.fur)
         }
     }
 }
@@ -489,11 +502,13 @@ export class PlankPile extends WoodPile {
 
 export class LogPile extends WoodPile {
     private readonly length: number
+    private readonly tarp: boolean
 
     constructor(type: number, position: Vector3, material: Vector2, accentMaterial: Vector2, metadata?: CampObjectMetadata) {
         super(type, position, material, accentMaterial, metadata)
         this.length = metadata?.length === 2 || metadata?.length === 3 ? metadata.length : 1
-        this.status = {facing: this.facing, length: this.length}
+        this.tarp = metadata?.tarp === true
+        this.status = {facing: this.facing, length: this.length, tarp: this.tarp}
         this.renderPosition.set(
             position.x - 0.5 + this.getSizeX() / 2,
             position.y,
@@ -507,6 +522,16 @@ export class LogPile extends WoodPile {
             [-0.24, 0, -0.14], [0.24, 0, -0.14], [0, 0, 0.18],
             [-0.14, 1, 0], [0.2, 1, 0.04], [0.02, 2, 0.01],
         ])
+    }
+
+    override render() {
+        super.render()
+        if (!this.tarp) return
+        StaticSurfacePlanes.getPrefab().matrices.push(Matrix.Scaling(0.82, this.length - 0.10, 1)
+            .multiply(Matrix.RotationX(Math.PI / 2))
+            .multiply(Matrix.RotationY(this.yaw))
+            .multiply(Matrix.Translation(this.renderPosition.x, this.renderPosition.y + 0.71, this.renderPosition.z)))
+        StaticSurfacePlanes.getPrefab().uvData.push(StaticSurfaceAtlas.tarp)
     }
 
     getSizeX(): number {
@@ -624,7 +649,7 @@ export class CampBarrel extends CampObject {
     constructor(type: number, position: Vector3, material: Vector2, accentMaterial: Vector2, lidMaterial: Vector2, metadata?: CampObjectMetadata) {
         super(type, position, material, accentMaterial, metadata)
         this.lidMaterial = lidMaterial
-        this.prefab = StaticPrisms.prefab
+        this.prefab = LowDetailDodecagonalPrisms.prefab ?? StaticPrisms.prefab
     }
 
     getContactShadowSize() {
@@ -633,18 +658,19 @@ export class CampBarrel extends CampObject {
 
     render() {
         const matrices = (this.prefab ?? WorldRenderer.block1!).matrices
-        const terrainContact = this.prefab ? StaticPrisms.contact : WorldRenderer.staticTerrainContact
+        const prismTarget = LowDetailDodecagonalPrisms.prefab ? LowDetailDodecagonalPrisms : StaticPrisms
+        const terrainContact = this.prefab ? prismTarget.contact : WorldRenderer.staticTerrainContact
         const tile = Lights.indoor && WorldDataManager.worldDataMap.get(MyPlayer.worldId)
             ?.blockMap[this.position.x]?.[this.position.z]
         const biome = tile ? cavernTerrainForType(tile.type)?.biome : undefined
         const floor = this.renderPosition.y
         const contact = biome === 2 ? {height: floor, snowHeight: floor} : this.getBaseContact()
         const bodyIndex = matrices.length
-        this.part(CampBarrel.BASE_WIDTH, 0.82, CampBarrel.BASE_WIDTH, 0, 0.41, 0, this.material, 0, contact, StaticPrisms)
-        this.part(0.7, 0.09, 0.7, 0, 0.14, 0, this.accentMaterial, 0, contact, StaticPrisms)
-        this.part(0.7, 0.09, 0.7, 0, 0.68, 0, this.accentMaterial, 0, false, StaticPrisms)
+        this.part(CampBarrel.BASE_WIDTH, 0.82, CampBarrel.BASE_WIDTH, 0, 0.41, 0, this.material, 0, contact, prismTarget)
+        this.part(0.7, 0.09, 0.7, 0, 0.14, 0, this.accentMaterial, 0, contact, prismTarget)
+        this.part(0.7, 0.09, 0.7, 0, 0.68, 0, this.accentMaterial, 0, false, prismTarget)
         this.lidIndex = matrices.length
-        this.part(0.56, 0.08, 0.56, 0, 0.86, 0, this.lidMaterial, 0, false, StaticPrisms)
+        this.part(0.56, 0.08, 0.56, 0, 0.86, 0, this.lidMaterial, 0, false, prismTarget)
         if (terrainContact && (biome === 0 || biome === 1)) {
             const bodyProfile = biome === 0 ? 'rockyBarrelDust' : 'darkBarrelDust'
             terrainContact.addDamp(bodyIndex, floor, bodyProfile)

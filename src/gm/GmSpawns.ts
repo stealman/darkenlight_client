@@ -5,7 +5,10 @@ import { Color3, InstancedMesh, LinesMesh, MeshBuilder, Vector3 } from '@babylon
 import { ViewportManager } from '@/utils/viewport'
 import { GMSceneManager } from '@/babylon/gm/GmSceneManager'
 import { MyPlayer } from '@/data/myPlayer'
-import { WorldDataManager } from '@/data/worldDataManager'
+import { WorldDataManager, type WorldData } from '@/data/worldDataManager'
+import { WorldRenderer } from '@/babylon/world/worldRenderer'
+import { TerrainManager } from '@/babylon/world/terrainManager'
+import { extractCavernSpiderSpawns } from '@/babylon/world/cavernSpiderSpawns'
 import type { GMSpawnStatusData } from '@/network/messageIfs'
 
 const copyRequestPrefix = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`
@@ -147,6 +150,7 @@ export const GMSpawns = {
     },
 
     consumeAllSpawns(worldId: number, spawnData: any[]) {
+        if (worldId !== MyPlayer.worldId) return
         const enabled = this.rangeMarkersEnabled
         this.removeAllMarkers()
         this.rangeMarkersEnabled = enabled
@@ -154,6 +158,7 @@ export const GMSpawns = {
         this.receiveSpawnStatuses({worldId, spawns: spawnData})
         this.selectedSpawn.value = null
         this.allSpawns.value = spawnData.map(spawn => new Spawn(spawn))
+        this.updateCavernSpawns(worldId)
         this.renderSpawnMarkers()
     },
 
@@ -176,6 +181,7 @@ export const GMSpawns = {
                 if (this.selectedSpawn.value && this.selectedSpawn.value.id === spawnData.id) {
                     this.selectedSpawn.value = null
                 }
+                this.updateCavernSpawns(worldId)
                 this.renderSpawnMarkers()
                 return
             } else {
@@ -196,7 +202,29 @@ export const GMSpawns = {
                 this.selectedSpawnAction.value = 'EDIT'
             }
         }
+        this.updateCavernSpawns(worldId)
         this.renderSpawnMarkers()
+    },
+
+    ensureCavernSpawns(world: WorldData) {
+        if (Connector.localGameMode !== 'authoring' || MyPlayer.myChar?.className !== 'GM' || world.cavernSpiderSpawns) return
+        // Request the authoritative snapshot once per loaded cavern, even with the GM panel closed.
+        world.cavernSpiderSpawns = []
+        Connector.sendMessage(new GMLoadSpawns())
+    },
+
+    updateCavernSpawns(worldId: number) {
+        if (Connector.localGameMode !== 'authoring' || worldId !== MyPlayer.worldId || TerrainManager.usesOutdoorTerrain()) return
+        const world = WorldDataManager.worldDataMap.get(worldId)
+        if (!world) return
+        const spawns = extractCavernSpiderSpawns(this.allSpawns.value.map(spawn => ({
+            x: spawn.x, z: spawn.z, grp: spawn.mobGrpId, mtp: spawn.mobTypeId, spr: spawn.spawnRange, ct: spawn.maxCount,
+        })))
+        const previous = world.cavernSpiderSpawns
+        if (previous?.length === spawns.length && spawns.every(({x, z, range, count}, i) =>
+            previous[i].x === x && previous[i].z === z && previous[i].range === range && previous[i].count === count)) return
+        world.cavernSpiderSpawns = spawns
+        if (TerrainManager.cavernTerrain?.isCurrent(worldId)) WorldRenderer.requestStreamingRender()
     },
 
     receiveSpawnStatuses(data: GMSpawnStatusData) {
