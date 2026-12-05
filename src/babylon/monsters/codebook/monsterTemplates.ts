@@ -187,7 +187,7 @@ export const MonsterTemplates = {
     HIND: new MonsterTemplate(1102, 'hind', 'hind', null, 0.5, null),
     SHEEP: new MonsterTemplate(1201, 'sheep', 'sheep', null, 0.6, null),
     SKELETON: new MonsterTemplate(1, 'skeleton', 'skeleton', null, 0.4, null),
-    SKELETON_UNARMED: new MonsterTemplate(4, 'skeleton-new', 'skeleton-new', 'skeleton-new-normal', new Vector3(0.55, 0.45, 0.55), null),
+    SKELETON_NEW: new MonsterTemplate(4, 'skeleton-new', 'skeleton-new', 'skeleton-new-normal', new Vector3(0.55, 0.45, 0.55), null),
     WITHER: new MonsterTemplate(21, 'skeleton', 'wither', null, 0.4, null),
     ZOMBIE_ROTTEN: new MonsterTemplate(11, 'zombie', 'zombie_rotten', 'zombie_normal', 0.42, null, 1.4),
     ZOMBIE: new MonsterTemplate(12, 'zombie', 'zombie', 'zombie_normal', 0.43, null, 1.4),

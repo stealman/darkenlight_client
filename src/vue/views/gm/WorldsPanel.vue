@@ -55,16 +55,19 @@
                                     <span>Environment Category</span>
                                     <select v-model="environmentCategory" :disabled="environmentType === 'outdoor'">
                                         <option value="" :disabled="environmentType === 'indoor'"></option>
-                                        <option v-if="environmentType === 'indoor'" value="rocky-cavern">Rocky cavern</option>
+                                        <template v-if="environmentType === 'indoor'">
+                                            <option v-for="map in cavernMaps" :key="map.id" :value="map.id">{{ map.name }}</option>
+                                        </template>
                                     </select>
                                 </label>
+                                <CavernRandomizationFields v-if="environmentType === 'indoor'" v-model="cavernRandomization" />
                                 <label class="worlds-control worlds-attributes-control">
                                     <span>Attributes (JSON)</span>
                                     <textarea v-model="attributesJson" spellcheck="false"></textarea>
                                 </label>
                                 <div v-if="attributesError" class="worlds-settings-error">{{ attributesError }}</div>
                                 <div class="worlds-settings-actions">
-                                    <span>Map and environment changes apply after a world reload.</span>
+                                    <span>Cavern randomization applies when saved. Map and environment type changes apply after a world reload.</span>
                                     <button class="dialog-button" @click="saveSettings"><span class="ui-text-gradient--button-state">SAVE SETTINGS</span></button>
                                 </div>
                                 <div class="worlds-teleport-action">
@@ -83,7 +86,8 @@
                             </template>
                         </section>
                     </aside>
-                    <WorldAreasPanel v-if="worldTab === 'areas'" ref="areasPanel" :world-id="selectedWorldId" :worlds="worlds" @world-change="selectedWorldId = $event" />
+                    <WorldAreasPanel v-if="worldTab === 'areas'" ref="areasPanel" :world-id="selectedWorldId" :worlds="worlds"
+                        :world-environment="worldSettings?.environment" @world-change="selectedWorldId = $event" />
                     <section v-show="worldTab === 'maps'" class="worlds-workspace">
                         <div class="world-map-toolbar">
                             <div v-if="worldSettings" class="world-map-type-buttons">
@@ -317,6 +321,9 @@
 </template>
 
 <script setup>
+import CavernRandomizationFields from './CavernRandomizationFields.vue'
+import { environmentMaps, isCavernEnvironmentMapId } from '@game/world/environmentMaps'
+import { normalizeCavernRandomization } from '@game/world/cavernRandomization'
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { GMManager } from '@/gm/GM'
 import { WorldAreaPreview } from '@/gm/worldAreaPreview'
@@ -352,6 +359,8 @@ const mapId = ref(0)
 const seaWaterLevel = ref(null)
 const environmentType = ref('outdoor')
 const environmentCategory = ref('')
+const cavernMaps = environmentMaps.filter(map => isCavernEnvironmentMapId(map.id))
+const cavernRandomization = ref(normalizeCavernRandomization())
 const attributesJson = ref('{}')
 const attributesError = ref('')
 const teleportPicking = ref(false)
@@ -405,6 +414,7 @@ const onDialogKeyDown = (event) => {
     if (!dialogVisible.value || worldTab.value === 'areas') {
         return
     }
+    if (event.target instanceof HTMLInputElement && event.target.type === 'range' && event.key !== 'Escape') return
     if (selectedMapType.value === 'height' && heightEditMode.value === 'exact' && event.key === 'Shift') {
         event.preventDefault()
         targetHeight.value = Math.min(31, targetHeight.value + 1)
@@ -467,6 +477,7 @@ const saveSettings = () => {
         environment: {
             type: environmentType.value,
             ...(environmentCategory.value.trim() ? {category: environmentCategory.value.trim()} : {}),
+            ...(environmentType.value === 'indoor' ? {cavernRandomization: normalizeCavernRandomization(cavernRandomization.value)} : {}),
         },
         attributes,
     })
@@ -504,7 +515,7 @@ const {
 
 watch(environmentType, (type) => {
     environmentCategory.value = type === 'indoor' ? 'rocky-cavern' : ''
-})
+}, {flush: 'sync'})
 
 watch(worldSettings, (settings) => {
     if (!settings) {
@@ -514,7 +525,9 @@ watch(worldSettings, (settings) => {
     mapId.value = settings.mapId
     seaWaterLevel.value = settings.seaWaterLevel
     environmentType.value = settings.environment.type
-    environmentCategory.value = settings.environment.category ?? ''
+    environmentCategory.value = settings.environment.type === 'indoor'
+        ? settings.environment.category || 'rocky-cavern' : ''
+    cavernRandomization.value = normalizeCavernRandomization(settings.environment.cavernRandomization)
     attributesJson.value = JSON.stringify(settings.attributes ?? {}, null, 2)
     attributesError.value = ''
     createWaterOverlay()

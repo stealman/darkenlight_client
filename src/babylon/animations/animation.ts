@@ -1,6 +1,8 @@
 import { AnimationGroup } from '@babylonjs/core'
 import { Renderer } from '@/babylon/scene/renderer'
 
+const FADE_WEIGHT_PER_FRAME = 0.075
+
 export class MeshAnimation {
     animation: AnimationGroup
     fromFrame: number
@@ -60,16 +62,16 @@ export class MeshAnimation {
             this.animation.start(true)
             this.animation.pause()
         }
-        this.animation.goToFrame(this.fromFrame)
-
         this.running = true
-        this.weightChange = 0
-
         if (fadeIn) {
             this.weight = 0
-            this.weightChange = 0.075
+            // A newly started Babylon group has full control until we set
+            // its weight. Let onAnimFrame sample the first weighted pose.
+            this.fadeIn()
         } else {
+            this.animation.goToFrame(this.fromFrame)
             this.weight = 1
+            this.weightChange = 0
         }
         this.animation.setWeightForAllAnimatables(this.weight)
     }
@@ -82,8 +84,12 @@ export class MeshAnimation {
         this.animation.stop(true)
     }
 
+    fadeIn() {
+        this.weightChange = this.weight < 1 ? FADE_WEIGHT_PER_FRAME : 0
+    }
+
     fadeOut() {
-        this.weightChange = -0.075
+        this.weightChange = -FADE_WEIGHT_PER_FRAME
     }
 }
 

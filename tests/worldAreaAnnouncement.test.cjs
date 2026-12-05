@@ -9,7 +9,9 @@ const load = (file, requireModule) => {
     return mod.exports
 }
 const environmentMaps = load('../../server/darkenlight_server/src/world/environmentMaps.ts', require)
-const geometry = load('src/data/worldAreas.ts', id => id === '@game/world/environmentMaps' ? environmentMaps : require(id))
+const cavernRandomization = load('../../server/darkenlight_server/src/world/cavernRandomization.ts', require)
+const dependencies = {'@game/world/environmentMaps': environmentMaps, '@game/world/cavernRandomization': cavernRandomization}
+const geometry = load('src/data/worldAreas.ts', id => dependencies[id] ?? require(id))
 const {WorldAreaManager: manager} = load('src/data/worldAreaManager.ts', id => id === 'vue' ? require('vue') : geometry)
 const areas = [
     {id: 1, name: 'Island', points: [0,0,20,0,20,20,0,20]},

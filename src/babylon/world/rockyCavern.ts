@@ -165,7 +165,9 @@ export function createCavernRockMaterial(scene: Scene, reveal?: {screen: Vector4
         float trickles = terrainProceduralNoise(vec2((p.x - p.z * 0.78) * 3.1, p.y * 0.58));
         float wetness = dot(biomeWeights, vec3(${cavernBiomes.map(biome => biome.wetness.toFixed(2)).join(', ')}));
         float dampExposure = vCavernSurface.y * 0.74 * wetness + trickles * 0.33;
-        cavernWet = step(0.5, rockyDetail) * smoothstep(0.56, 0.91, dampExposure) * mix(0.27, 1.0, exposed);
+        float soakedFloor = smoothstep(0.92, 1.47, vCavernSurface.y) * (1.0 - exposed);
+        float wetRock = smoothstep(0.56, 0.91, dampExposure) * mix(0.27, 1.0, exposed);
+        cavernWet = step(0.5, rockyDetail) * max(wetRock, soakedFloor * 0.67);
         frostRoughness = 0.94;
         if (cavernIce > 0.0) {
             float melt = terrainProceduralNoise(vec2(p.x + p.z * 0.61, p.y + p.z * 0.63) * 0.91);
@@ -258,11 +260,14 @@ export function createCavernMistMaterial(scene: Scene) {
             precision highp float;
             attribute vec3 position;
             attribute vec2 uv;
+            attribute float mistOpacity;
             uniform mat4 worldViewProjection;
             varying vec2 vUV, vFloor;
+            varying float vOpacity;
             void main() {
                 vUV = uv;
                 vFloor = position.xz;
+                vOpacity = mistOpacity;
                 gl_Position = worldViewProjection * vec4(position, 1.0);
             }
         `,
@@ -271,6 +276,7 @@ export function createCavernMistMaterial(scene: Scene) {
             uniform float time;
             uniform float cavernDecorationFade;
             varying vec2 vUV, vFloor;
+            varying float vOpacity;
             ${terrainNoiseShader}
             void main() {
                 float edge = 1.0 - smoothstep(0.02, 1.0, length(vUV * 2.0 - 1.0));
@@ -278,10 +284,10 @@ export function createCavernMistMaterial(scene: Scene) {
                 float bands = terrainProceduralNoise(flow * 0.64 + 15.0);
                 float wisps = terrainProceduralNoise(flow + bands * 0.82 - time * 0.017);
                 float alpha = edge * smoothstep(0.18, 0.87, wisps * 0.75 + bands * 0.25);
-                gl_FragColor = vec4(0.22, 0.33, 0.40, alpha * 0.36 * cavernDecorationFade);
+                gl_FragColor = vec4(0.22, 0.33, 0.40, alpha * 0.36 * vOpacity * cavernDecorationFade);
             }
         `,
-    }, {attributes: ['position', 'uv'], uniforms: ['worldViewProjection', 'time', 'cavernDecorationFade'], needAlphaBlending: true})
+    }, {attributes: ['position', 'uv', 'mistOpacity'], uniforms: ['worldViewProjection', 'time', 'cavernDecorationFade'], needAlphaBlending: true})
     material.backFaceCulling = false
     material.disableDepthWrite = true
     material.setFloat('cavernDecorationFade', 1)
@@ -318,7 +324,7 @@ export class RockyCavern {
 
     applySurface(surfaceData: ReturnType<typeof buildRockyCavern>, detail: CavernDetail) {
         this.detail = detail === 'HIGH' ? 2 : detail === 'MEDIUM' ? 1 : 0
-        const {positions, indices, surface, biomeWeights, mistPositions, mistUvs, mistIndices, heightAt, walkHeightAt} = surfaceData
+        const {positions, indices, surface, biomeWeights, mistPositions, mistUvs, mistIndices, mistOpacity, heightAt, walkHeightAt} = surfaceData
         const mask = cavernBiomeMask(biomeWeights)
         let material = this.materials.get(mask)
         if (!material) {
@@ -344,6 +350,7 @@ export class RockyCavern {
             mist.uvs = mistUvs
             mist.indices = mistIndices
             mist.applyToMesh(this.mist)
+            this.mist.setVerticesData('mistOpacity', mistOpacity, false, 1)
         }
         return {heightAt, walkHeightAt}
     }

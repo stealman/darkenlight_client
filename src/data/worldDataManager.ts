@@ -9,6 +9,9 @@ import type {TerrainRenderData} from '@/babylon/world/terrainRenderData'
 import type {CavernSpiderSpawn} from '@/babylon/world/rockyCavernSurface'
 import {TileFlags, type CompiledMap, type CompiledTile} from '@game/runtime/compiledMap'
 import {CAVERN_DEFAULT_HEIGHT} from '@game/world/cavernTerrain'
+import type {CavernRandomization} from '@game/world/cavernRandomization'
+import {cavernRandomizationConfig, type CavernRandomizationConfig} from '@/babylon/world/cavernRandomization'
+import type {WorldArea} from './worldAreas'
 
 type TerrainRenderLoad = {worldId: number, ready: Promise<void>, data?: TerrainRenderData}
 
@@ -142,6 +145,8 @@ export class WorldData {
     loadedChunkCoords: Vector3[] = []
     renderRevision = 0
     cavernSpiderSpawns?: readonly CavernSpiderSpawn[]
+    cavernLevels?: CavernRandomization
+    cavernRandomization?: CavernRandomizationConfig
     terrainSceneryRevision = 0
     terrainSceneryTiles?: Set<number>
     private terrainSceneryChunks = new Set<number>()
@@ -149,6 +154,14 @@ export class WorldData {
     noGrassTiles = new Set<number>()
     forcedGrassTiles = new Map<number, number>()
     readonly originalBlocks?: WeakSet<MapBlock>
+
+    configureCavernRandomization(levels: CavernRandomization | undefined, areas: readonly WorldArea[]) {
+        this.cavernLevels = levels
+        const config = cavernRandomizationConfig(levels, areas)
+        if (this.cavernRandomization?.key === config?.key) return false
+        this.cavernRandomization = config
+        return true
+    }
 
     updateTerrainSceneryChunk({x, z, size}: {x: number, z: number, size: number}, loaded: boolean) {
         const key = x * this.worldSize + z

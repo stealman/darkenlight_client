@@ -131,9 +131,6 @@
                     <option v-for="length in 3" :key="length" :value="length">{{ length }}</option>
                 </select>
             </label>
-            <label v-if="selectedObject === 303" class="gm-editor__check">
-                <input v-model="logPileTarp" type="checkbox"> Covering tarp
-            </label>
             <label v-if="selectedObject === 301" class="gm-editor__check">
                 <input v-model="benchFur" type="checkbox"> Fur on seat
             </label>
@@ -231,7 +228,7 @@
             <div class="gm-editor__actions">
                 <button type="button" class="dialog-button" aria-keyshortcuts="M" :aria-pressed="moving"
                     @click="GMManager.toggleSelectionMove()">{{ moving ? 'Cancel move' : 'Move' }}</button>
-                <button class="dialog-button gm-editor__danger" @click="GMManager.deleteSelectedStatic()">Delete</button>
+                <button class="dialog-button gm-editor__danger" aria-keyshortcuts="Delete" @click="GMManager.deleteSelectedStatic()">Delete</button>
                 <button class="dialog-button" @click="selectNone()">Close</button>
             </div>
             <p v-if="moving" class="gm-editor__hint">Click the destination tile.</p>
@@ -273,7 +270,6 @@ const lightRange = GMManager.lightRange
 const campObjectFacing = GMManager.campObjectFacing
 const graveSlabDisplaced = GMManager.graveSlabDisplaced
 const logPileLength = GMManager.logPileLength
-const logPileTarp = GMManager.logPileTarp
 const benchFur = GMManager.benchFur
 const stoneObstacleLength = GMManager.stoneObstacleLength
 const stoneObstacleOrientation = GMManager.stoneObstacleOrientation

@@ -3,7 +3,9 @@ import { GMWorldAreasRequest } from '@/network/messages'
 import type { WorldAreasData } from '@/network/messageIfs'
 import { validateWorldAreas, type WorldArea } from '@/data/worldAreas'
 
-const clone = (areas: WorldArea[]) => areas.map(area => ({...area, points: [...area.points]}))
+const clone = (areas: WorldArea[]) => areas.map(area => ({...area, points: [...area.points],
+    ...(area.cavernRandomization ? {cavernRandomization: {...area.cavernRandomization}} : {}),
+}))
 let requestCounter = 0
 
 export class WorldAreasEditor {

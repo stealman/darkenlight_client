@@ -10,5 +10,6 @@ worker.onmessage = ({data: {recipe, x, z, grid}}) => {
     const result = buildCavernDecorations(recipe, x, z, grid)
     const {rocks, mist, webs} = result
     worker.postMessage(result, [rocks.positions.buffer, rocks.indices.buffer, rocks.normals.buffer, rocks.surface.buffer, rocks.ranges.buffer, rocks.biomeWeights.buffer,
-        mist.positions.buffer, mist.indices.buffer, mist.uvs.buffer, mist.ranges.buffer, webs.positions.buffer, webs.lineLengths.buffer])
+        mist.positions.buffer, mist.indices.buffer, mist.uvs.buffer, mist.opacity.buffer, mist.ranges.buffer,
+        webs.positions.buffer, webs.lineLengths.buffer, webs.groups.buffer])
 }

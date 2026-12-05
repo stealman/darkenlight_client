@@ -25,9 +25,12 @@ import type { PavingStone } from '../src/babylon/world/stonePathLayout'
 import { appendTerrainSlopeRecord, decodeTerrainSlopes, isSlopeOccupied, packTerrainSlopes, setSlopeOccupied } from '../src/babylon/world/terrainSlopeData'
 import { hasTerrainSlopeSteps, isTerrainSlopeBank, prepareTerrainSlopeField, terrainRampAt, TERRAIN_SLOPE_BORDER, TERRAIN_SLOPE_MAX_STEP } from '../src/babylon/world/terrainSlopeProfiles'
 import {extractCavernSpiderSpawns, type CavernWorldSpawn} from '../src/babylon/world/cavernSpiderSpawns'
+import {cavernRandomizationConfig} from '../src/babylon/world/cavernRandomization'
+import type {WorldEnvironment} from '../../../server/darkenlight_server/src/db/documents/worldDoc'
+import type {WorldArea} from '../../../server/darkenlight_server/src/world/worldAreas'
 
 const size = TERRAIN_ATLAS_REGION_SIZE
-type TerrainWorld = {id: number, environment?: {type?: string}, staticObjects?: string[], trees?: string[],
+type TerrainWorld = {id: number, environment?: WorldEnvironment, areas?: WorldArea[], staticObjects?: string[], trees?: string[],
     buildings?: BuildingDocument[], spawns?: CavernWorldSpawn[]}
 
 function terrainOccupancy(width: number, depth: number, world?: TerrainWorld) {
@@ -254,7 +257,8 @@ export function terrainRenderAssets(worldDir: string, buildId: string): Plugin {
                 }
                 if (world?.environment?.type === 'indoor') {
                     const spiderSpawns = extractCavernSpiderSpawns(world.spawns)
-                    const summary = emitCavernRenderAssets(bytes, world.id, buildId, spiderSpawns,
+                    const randomization = cavernRandomizationConfig(world.environment.cavernRandomization, world.areas)
+                    const summary = emitCavernRenderAssets(bytes, world.id, buildId, spiderSpawns, randomization,
                         (fileName, source) => this.emitFile({type: 'asset', fileName, source}))
                     this.info(`World ${worldId} cavern: ${summary}`)
                     continue

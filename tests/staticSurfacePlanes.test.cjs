@@ -120,6 +120,13 @@ test('banner UV variants and sign faces share one batch, while entrances render 
         assert.equal(prismPoles.matrices.length, 1)
         assert.equal(new Set(banners.map(banner => banner.prefab)).size, 1)
         assert.equal(signs.prefab, banners[0].prefab)
+        const mesh = signs.prefab.mesh
+        const expectedNormals = []
+        core.VertexData.ComputeNormals(mesh.getVerticesData(core.VertexBuffer.PositionKind), mesh.getIndices(), expectedNormals)
+        const normals = mesh.getVerticesData(core.VertexBuffer.NormalKind)
+        for (let i = 2; i < normals.length; i += 3) {
+            assert.equal(normals[i], expectedNormals[i], 'each side must face its light according to its winding')
+        }
         assert.deepEqual(banners[0].prefab.uvData.slice(0, 10).map(uv => uv.asArray()), Array.from({length: 10}, (_, i) => [i, 3]))
         assert.equal(signs.prefab.matrices.length, 18)
         assert.equal(signs.prefab.uvData.filter(uv => StaticSurfaceAtlas.inscriptions.includes(uv)).length, 8)

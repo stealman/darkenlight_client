@@ -1,8 +1,9 @@
 import {CAVERN_DEFAULT_HEIGHT} from '../../../../../server/darkenlight_server/src/world/cavernTerrain'
-import {appendCavernMist, appendLooseCavernRock, cavernRandom, CAVERN_WEB_RECIPE_YAW_OFFSET} from './cavernDecoration'
-import {CAVERN_GAME_SUBDIVISIONS, type CavernGrid} from './cavernChunks'
+import {appendCavernMist, appendLooseCavernRock, cavernRandom, CAVERN_MIST_BROAD_PROFILE, encodeCavernWeb} from './cavernDecoration'
+import {CAVERN_CHUNK_SIZE, CAVERN_GAME_SUBDIVISIONS, type CavernGrid} from './cavernChunks'
 import {cavernBiomes, cavernBiomeVertices, prepareCavernBiomes, type CavernBiomeMap} from './cavernBiomes'
 import {getCavernWaterLevels} from './cavernWaterLayout'
+import {prepareCavernRandomization, type CavernRandomizationConfig} from './cavernRandomization'
 
 export type CavernTile = number | 'VOID' | 'DEPTHS' | 'WATER'
 export type CavernDetail = 'LOW' | 'MEDIUM' | 'HIGH'
@@ -12,6 +13,7 @@ export interface CavernLayout {
     readonly seed: number
     readonly biomes?: CavernBiomeMap
     readonly spiderSpawns?: readonly CavernSpiderSpawn[]
+    readonly randomization?: {config: CavernRandomizationConfig; originX: number; originZ: number}
 }
 
 export interface CavernSpiderSpawn {
@@ -37,6 +39,10 @@ const SHELL_WIDTH = 3.15
 const SHELL_BASE_DEPTH = 6
 export const CAVERN_SHELL_MARGIN = Math.ceil(SHELL_WIDTH)
 const SHELL_MARGIN = CAVERN_SHELL_MARGIN
+// Align sampling cells with chunk edges so each cell has one owner.
+const WEB_CELLS_PER_CHUNK = 6
+const webCellAt = (tile: number) => Math.floor(tile * WEB_CELLS_PER_CHUNK / CAVERN_CHUNK_SIZE)
+const MIST_CELL_SIZE = 8
 const clamp = (n: number, lo = 0, hi = 1) => Math.max(lo, Math.min(hi, n))
 const smooth = (n: number) => { const t = clamp(n); return t * t * (3 - 2 * t) }
 const mix = (a: number, b: number, t: number) => a + (b - a) * t
@@ -255,9 +261,12 @@ function appendRockSlab(
 
 type CavernContour = ReturnType<typeof createCavernContour>
 type TerraceEdge = {low: number; high: number; boundary: CavernContour; lowerSide: number}
-type SpiderWebAnchor = {x: number; z: number; angle: number}
+type SpiderWebSite = {x: number; z: number; angle: number}
+type SpiderWebAnchor = SpiderWebSite & {minLevel: number; principal: boolean}
+type SpiderWebCandidate = SpiderWebSite & {score: number}
 type PreparedCavern = {
     biomeAt: ReturnType<typeof prepareCavernBiomes>
+    randomization?: ReturnType<typeof prepareCavernRandomization>
     exterior: ReturnType<typeof findVoidRegions>['exterior']
     continuousWalls: Uint8Array
     pillars: ReturnType<typeof findVoidRegions>['pillars']
@@ -272,19 +281,28 @@ type PreparedCavern = {
     spiderWebAnchors: Map<string, SpiderWebAnchor>
 }
 
-function prepareSpiderWebAnchors({tiles, spiderSpawns, seed}: CavernLayout) {
+function prepareSpiderWebAnchors({tiles, biomes, spiderSpawns, seed}: CavernLayout) {
     const anchors = new Map<string, SpiderWebAnchor>()
     const directions = [[-1, 0], [1, 0], [0, -1], [0, 1]] as const
+    const additionalLevels = [6, 7, 7, 9, 10]
+    const addAnchor = (site: SpiderWebSite, minLevel: number, principal: boolean) => {
+        const key = `${site.x}:${site.z}`
+        const previous = anchors.get(key)
+        const iceLevel = biomes?.[site.x]?.[site.z] === 2 ? 6 : 1
+        anchors.set(key, {...site, minLevel: Math.min(previous?.minLevel ?? 10, Math.max(minLevel, iceLevel)),
+            principal: principal || !!previous?.principal})
+    }
     for (const spawn of spiderSpawns ?? []) {
         const radius = Math.max(6, spawn.range + 5)
-        const bySector = new Map<number, SpiderWebAnchor & {score: number}>()
+        const bySector = new Map<number, SpiderWebCandidate>()
+        const candidates: SpiderWebCandidate[] = []
         for (let x = Math.floor(spawn.x - radius); x <= Math.ceil(spawn.x + radius); x++) {
             for (let z = Math.floor(spawn.z - radius); z <= Math.ceil(spawn.z + radius); z++) {
                 if (typeof tiles[x]?.[z] !== 'number') continue
                 const dx = x - spawn.x, dz = z - spawn.z, distance = Math.hypot(dx, dz)
                 if (distance < 2.5 || distance > radius) continue
                 let wallX = 0, wallZ = 0
-                for (const [ox, oz] of directions) if (typeof tiles[x + ox]?.[z + oz] !== 'number') {
+                for (const [ox, oz] of directions) if ((tiles[x + ox]?.[z + oz] ?? 'VOID') === 'VOID') {
                     wallX += ox
                     wallZ += oz
                 }
@@ -299,13 +317,23 @@ function prepareSpiderWebAnchors({tiles, spiderSpawns, seed}: CavernLayout) {
                 const sector = (Math.floor((angle + Math.PI) / (Math.PI / 4)) + 8) % 8
                 const score = alignment * 2 - Math.abs(distance - 4.5) * 0.16
                     + cavernRandom(x, z, seed + 1961) * 0.35
-                if (score > (bySector.get(sector)?.score ?? -Infinity)) {
-                    bySector.set(sector, {x, z, angle: Math.atan2(wallZ, wallX), score})
-                }
+                const candidate = {x, z, angle: Math.atan2(wallZ, wallX), score}
+                if (score > (bySector.get(sector)?.score ?? -Infinity)) bySector.set(sector, candidate)
+                candidates.push(candidate)
             }
         }
-        const selected = [...bySector.values()].sort((a, b) => b.score - a.score).slice(0, 6)
-        for (const {x, z, angle} of selected) anchors.set(`${x}:${z}`, {x, z, angle})
+        const selected = [...bySector.values()].sort((a, b) => b.score - a.score).slice(0, 4)
+        // Thin out the weaker anchors first so a low setting still leaves a nest.
+        for (const [rank, anchor] of selected.entries()) {
+            addAnchor(anchor, 1 + Math.floor(rank * 4 / selected.length), true)
+        }
+        let added = 0
+        for (const candidate of candidates.sort((a, b) => b.score - a.score)) {
+            if (selected.some(anchor => Math.hypot(anchor.x - candidate.x, anchor.z - candidate.z) < 2.6)) continue
+            selected.push(candidate)
+            addAnchor(candidate, additionalLevels[added], false)
+            if (++added === additionalLevels.length) break
+        }
     }
     return anchors
 }
@@ -347,22 +375,27 @@ export function prepareRockyCavern(layout: CavernLayout) {
     const shellBaseY = (Number.isFinite(minFloor) ? minFloor : CAVERN_DEFAULT_HEIGHT) - SHELL_BASE_DEPTH
     const biomeAt = prepareCavernBiomes(layout.biomes, layout.seed)
     const waterLevels = getCavernWaterLevels(width, depth, (x, z) => tiles[x]?.[z])
+    const tuning = layout.randomization
+    const randomization = tuning && prepareCavernRandomization(tuning.config, width, depth, tuning.originX, tuning.originZ, SHELL_MARGIN)
     const spiderWebAnchors = prepareSpiderWebAnchors(layout)
     const prepared = {exterior, continuousWalls, pillars, isFloor, contour, foregroundWall, eastCliffs, northCliffs,
-        hasCliffs, shellBaseY, biomeAt, waterLevels, spiderWebAnchors}
+        hasCliffs, shellBaseY, biomeAt, waterLevels, spiderWebAnchors, randomization}
     return (detail: CavernDetail, bounds?: CavernBounds, bake = false) => buildCavernWindow(layout, prepared, detail, bounds, bake)
 }
 
 function buildCavernWindow({tiles, biomes, spiderSpawns, seed}: CavernLayout, prepared: PreparedCavern, detail: CavernDetail, bounds: CavernBounds | undefined, bake: boolean) {
     const width = tiles.length, depth = tiles[0]?.length ?? 0
     const {exterior, continuousWalls, pillars, isFloor, contour, foregroundWall, eastCliffs, northCliffs, hasCliffs,
-        shellBaseY, biomeAt, waterLevels, spiderWebAnchors} = prepared
+        shellBaseY, biomeAt, waterLevels, spiderWebAnchors, randomization} = prepared
     const {subdivisions: previewSubdivisions, relief, rubble, mistLayers} = detailSettings[detail]
     const subdivisions = bake ? CAVERN_GAME_SUBDIVISIONS[detail] : previewSubdivisions
     const minX = Math.max(-SHELL_MARGIN, bounds?.minX ?? -SHELL_MARGIN)
     const minZ = Math.max(-SHELL_MARGIN, bounds?.minZ ?? -SHELL_MARGIN)
     const maxX = Math.min(width + SHELL_MARGIN, bounds?.maxX ?? width + SHELL_MARGIN)
     const maxZ = Math.min(depth + SHELL_MARGIN, bounds?.maxZ ?? depth + SHELL_MARGIN)
+    const dampAt = (x: number, z: number, edge: number, pit: number, moisture = 0) =>
+        smooth((cavernNoise(x * 0.49, z * 0.46, seed + 167) - 0.49 + moisture * 0.052) / 0.26)
+            * Math.max(1 - smooth(edge / 1.9), pit * 0.64)
     const field = (x: number, z: number) => {
         if (x < -SHELL_MARGIN - 0.5 || z < -SHELL_MARGIN - 0.5
             || x > width + SHELL_MARGIN - 0.5 || z > depth + SHELL_MARGIN - 0.5) return
@@ -371,8 +404,10 @@ function buildCavernWindow({tiles, biomes, spiderSpawns, seed}: CavernLayout, pr
         const bend = cavernNoise(x * 0.27 - z * 0.19, z * 0.29, seed + 4) - 0.5
         const fractureOffset = cavernNoise(x * 1.13 + z * 0.53, z * 0.76, seed + 30) - 0.5
         const lateral = cavernNoise(z * 1.07 - x * 0.24, x * 0.82, seed + 302) - 0.5
-        const warpedX = x + landform * 1.34 + fractureOffset * 0.46
-        const warpedZ = z + bend * 1.47 + lateral * 0.44
+        const roughness = (randomization?.blend(x, z, 'roughness') ?? 5) - 5
+        const warp = 1 + roughness * 0.10
+        const warpedX = x + landform * 1.34 * warp + fractureOffset * 0.46 * warp
+        const warpedZ = z + bend * 1.47 * warp + lateral * 0.44 * warp
         const signedDistance = contour(warpedX, warpedZ)
         if (signedDistance > SHELL_WIDTH) return
         const distance = Math.max(0, signedDistance)
@@ -442,9 +477,10 @@ function buildCavernWindow({tiles, biomes, spiderSpawns, seed}: CavernLayout, pr
         const crossFault = rockPlane(dip * 1.37 - distance * 0.26, strike * 0.53, seed + 98)
         const biomes = biomeAt(x, z)
         const dark = (biomes & 255) / 255, ice = (biomes >>> 8) / 255
-        const ruggedness = 1 + (cavernBiomes[1].wallRuggedness - 1) * dark + (cavernBiomes[2].wallRuggedness - 1) * ice
-        const dropRuggedness = (cavernBiomes[0].dropRuggedness * (1 - dark - ice)
-            + cavernBiomes[1].dropRuggedness * dark + cavernBiomes[2].dropRuggedness * ice) * relief
+        const ruggedness = (1 + (cavernBiomes[1].wallRuggedness - 1) * dark + (cavernBiomes[2].wallRuggedness - 1) * ice)
+            * (1 + roughness * 0.14)
+        const dropRuggedness = Math.min(1.18, (cavernBiomes[0].dropRuggedness * (1 - dark - ice)
+            + cavernBiomes[1].dropRuggedness * dark + cavernBiomes[2].dropRuggedness * ice) * relief * warp)
         const fracturedDrop = dropRuggedness > 0 && (cliffDistance2 < 3.24 || (pit > 0 && edge < 0.85 && distance < 2.2))
         // Piecewise planar noise gives the ridges changes of slope without steps in the surface.
         const blockSize = fracturedDrop ? rockPlane(strike * 1.53 + dip * 0.29, dip * 1.49, seed + 791) : 0.5
@@ -521,7 +557,7 @@ function buildCavernWindow({tiles, biomes, spiderSpawns, seed}: CavernLayout, pr
             * ((blockSize - 0.5) * 0.84 + (shard - 0.5) * 0.60 - clamp(1 - Math.abs(shard - 0.43) * 5.2) * 0.29) : 0
         const crags = fractureOffset * 0.67 + chips * 0.35
             - seam * mix(0.20, 0.91, bedrock) - split * smooth((fault - 0.36) / 0.48) * 0.45
-        const floorRelief = landform * 0.18 + bend * 0.11
+        const floorRelief = (landform * 0.18 + bend * 0.11) * (1 + roughness * 0.18)
         let y = floor + floorRelief + mix(rise, -fall, pit) + (brokenRim + chippedRim) * ruggedness + fracturedLip
             + relief * ruggedness * (bank * crags + terraceFace * (fractureOffset * 0.56 + chips * 0.19 - seam * 0.25 - split * 0.11))
         let shoreDamp = 0
@@ -536,16 +572,17 @@ function buildCavernWindow({tiles, biomes, spiderSpawns, seed}: CavernLayout, pr
         }
         const darkness = Math.max(smooth((distance - 1.13) / 1.78) * mix(outerWall, 1, pit),
             smooth((distance - 2.65) / 0.43))
-        const damp = smooth((cavernNoise(x * 0.49, z * 0.46, seed + 167) - 0.49) / 0.26)
-            * Math.max(1 - smooth(edge / 1.9), pit * 0.64)
+        const moisture = (randomization?.blend(x, z, 'moisture') ?? 5) - 5
+        const damp = dampAt(x, z, edge, pit, moisture)
         const wallFoot = (1 - smooth(edge / 1.47)) * (1 - smooth(distance / 0.55)) * (1 - pit)
         const talus = Math.max(wallFoot, terraceFoot)
         const contact = wallFoot * 0.84 + terraceFoot * 0.48 + bank * seam * relief * 0.33
-        return {y, floor, darkness, damp, shoreDamp, contact, pit, distance, edge, talus, terraceFoot, wallReduction}
+        return {y, floor, darkness, damp, shoreDamp, contact, pit, distance, edge, talus, terraceFoot, wallReduction,
+            warpedX, warpedZ, moisture}
     }
 
     const positions: number[] = [], surface: number[] = [], indices: number[] = []
-    const mistPositions: number[] = [], mistUvs: number[] = [], mistIndices: number[] = []
+    const mistPositions: number[] = [], mistUvs: number[] = [], mistIndices: number[] = [], mistOpacity: number[] = []
     const rockRecipe: number[] = [], mistRecipe: number[] = []
     const slabFootprints: {x: number, z: number, cos: number, sin: number, w: number, d: number}[] = []
     let ownsDecoration = true
@@ -560,10 +597,27 @@ function buildCavernWindow({tiles, biomes, spiderSpawns, seed}: CavernLayout, pr
         contour(x, z + 0.34) - contour(x, z - 0.34),
         contour(x + 0.34, z) - contour(x - 0.34, z),
     )
-    const addTerraceSlab = (x: number, z: number, cliff: TerraceEdge, east: boolean) => {
+    const runoffAt = (x: number, z: number, sample: NonNullable<ReturnType<typeof field>>) => {
+        const {distance, edge, pit, warpedX, warpedZ, moisture} = sample
+        if (edge >= 1.9 || distance >= 1.55 || pit >= 0.42) return 0
+        // Use the same source along the wet wall face and across its foot.
+        const normal = wallNormalAngle(warpedX, warpedZ)
+        const offset = distance - edge
+        const footX = warpedX - Math.cos(normal) * offset
+        const footZ = warpedZ - Math.sin(normal) * offset
+        const seep = cavernNoise(footX * 0.49, footZ * 0.46, seed + 167)
+        const strength = smooth((seep - 0.61 + moisture * 0.028) / 0.21)
+        if (!strength) return 0
+        const spread = mix(0.88, 1.80, cavernNoise(footX * 0.73, footZ * 0.70, seed + 537))
+        const irregularEdge = edge + (cavernNoise(x * 1.63, z * 1.72, seed + 541) - 0.5) * 0.32
+        const floorFade = 1 - smooth((irregularEdge - 0.06) / spread)
+        const wallFade = 1 - smooth((distance - 0.35) / 1.20)
+        return 1.62 * strength * floorFade * wallFade * (1 - smooth(pit / 0.42))
+    }
+    const addTerraceSlab = (x: number, z: number, cliff: TerraceEdge, east: boolean, rubbleDensity: number) => {
         const axis = east ? 0 : 1
         const patch = rockPlane(x * 0.28 + z * 0.11, z * 0.32 - x * 0.09, seed + 721)
-        if (cavernRandom(x, z, seed + 734 + axis) > mix(0.03, 0.57, patch) * rubble) return
+        if (cavernRandom(x, z, seed + 734 + axis) > mix(0.03, 0.57, patch) * rubbleDensity) return
         const size = cavernRandom(x, z, seed + 739 + axis)
         const drift = (cavernRandom(x, z, seed + 751 + axis) - 0.5) * 0.81
         const offset = 0.5 + cliff.lowerSide * mix(0.27, 0.52, size)
@@ -594,7 +648,7 @@ function buildCavernWindow({tiles, biomes, spiderSpawns, seed}: CavernLayout, pr
         if (!sample) return vertices[key] = -1
         const index = positions.length / 3
         positions.push(x, sample.y, z)
-        surface.push(sample.darkness, Math.max(sample.damp, sample.shoreDamp), 0, sample.contact)
+        surface.push(sample.darkness, Math.max(sample.damp, sample.shoreDamp, runoffAt(x, z, sample)), 0, sample.contact)
         if (heights && walkable) {
             heights[key] = sample.y
             walkable[key] = Number(sample.distance <= 0.08 && hasFloorClearance(x, z))
@@ -617,14 +671,50 @@ function buildCavernWindow({tiles, biomes, spiderSpawns, seed}: CavernLayout, pr
         if (bake) rockRecipe.push(x, y, z, radius, height, salt, biomeAt(x, z, y))
         else appendLooseCavernRock(positions, indices, surface, seed, x, y, z, radius, height, salt)
     }
-    const addMist = (x: number, y: number, z: number, radius: number, levels: number) => {
-        if (bake) mistRecipe.push(x, y, z, radius, levels)
-        else appendCavernMist(mistPositions, mistIndices, mistUvs, x, y, z, radius, levels)
+    type MistSite = {x: number; y: number; z: number; radius: number; layers: number; chance: number; broadY: number}
+    const mistSites: MistSite[] = []
+    const broadMistSites = new Map<string, MistSite>()
+    const collectMist = (site: MistSite) => {
+        mistSites.push(site)
+        const cellX = Math.floor(site.x / MIST_CELL_SIZE), cellZ = Math.floor(site.z / MIST_CELL_SIZE)
+        if (cavernRandom(cellX, cellZ, seed + 3011) >= 0.72) return
+        const cell = `${cellX}:${cellZ}`
+        if (site.chance < (broadMistSites.get(cell)?.chance ?? Infinity)) broadMistSites.set(cell, site)
     }
-    const addWeb = (x: number, y: number, z: number, scale: number, yaw: number, spiderBoost: number) => {
-        const angle = ((yaw % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2)
-        if (bake) mistRecipe.push(x, y, z, scale,
-            -CAVERN_WEB_RECIPE_YAW_OFFSET - angle - spiderBoost * Math.PI * 2)
+    const addWeb = (x: number, y: number, z: number, scale: number, yaw: number, boost: number, minLevel: number, nest = false) => {
+        mistRecipe.push(x, y, z, scale, encodeCavernWeb(yaw, boost, minLevel, nest))
+    }
+    type WallWeb = {x: number; y: number; z: number; yaw: number; scale: number; score: number; minIceLevel: number; maxLevel: number; boost: number}
+    const wallWebs = new Map<string, WallWeb>()
+    const rankWallWeb = (x: number, z: number, web: WallWeb) => {
+        const cell = `${webCellAt(x)}:${webCellAt(z)}`
+        const current = wallWebs.get(cell)
+        if (!current || web.minIceLevel < current.minIceLevel || (web.minIceLevel === current.minIceLevel && web.score > current.score)) {
+            wallWebs.set(cell, web)
+        }
+    }
+    const sharesWallWithNestWeb = (x: number, z: number) => {
+        for (let dx = -2; dx <= 2; dx++) for (let dz = -2; dz <= 2; dz++) {
+            if (dx * dx + dz * dz <= 5 && spiderWebAnchors.get(`${x + dx}:${z + dz}`)?.principal) return true
+        }
+        return false
+    }
+    const isSolidWall = (x: number, z: number) => (tiles[x]?.[z] ?? 'VOID') === 'VOID'
+    const collectWallWeb = (x: number, z: number, center: NonNullable<ReturnType<typeof field>>, webDamp: number, minIceLevel: number) => {
+        if (webDamp >= 0.62 || center.shoreDamp >= 0.16 || center.pit >= 0.18 || center.distance >= 0.17) return
+        const wallX = Number(isSolidWall(x + 1, z)) - Number(isSolidWall(x - 1, z))
+        const wallZ = Number(isSolidWall(x, z + 1)) - Number(isSolidWall(x, z - 1))
+        const length = Math.hypot(wallX, wallZ)
+        if (!length) return
+        const dx = wallX / length, dz = wallZ / length
+        const wall = field(x + dx * 1.18, z + dz * 1.18)
+        const rise = wall ? wall.y - center.y : 0
+        if (rise < 0.32) return
+        const score = Math.min(rise, 1.6) * 0.30 + Number(length > 1) * 0.16
+            + (1 - webDamp) * 0.28 + cavernRandom(x, z, seed + 1891) * 0.75
+        const size = cavernRandom(x, z, seed + 1840)
+        rankWallWeb(x, z, {x: x + dx * 0.29, y: center.y + 0.04, z: z + dz * 0.29,
+            yaw: Math.atan2(dz, dx), scale: mix(0.38, 0.54, size), score, minIceLevel, maxLevel: 10, boost: 0})
     }
     const spiderInfluenceAt = (x: number, z: number) => {
         let influence = 0
@@ -657,41 +747,61 @@ function buildCavernWindow({tiles, biomes, spiderSpawns, seed}: CavernLayout, pr
             }
             if (!center) continue
             const chance = cavernRandom(x, z, seed + 91)
+            const levels = randomization?.at(x, z)
+            const rubbleDensity = rubble * (1 + ((levels?.debris ?? 5) - 5) * 0.14)
+            const mistLevel = levels?.mist ?? 5
+            const mistDensity = mistLevel / 5
+            const extraMist = Math.max(0, mistLevel - 5)
             if (isFloor(x, z)) {
                 const east = eastCliffs[x * depth + z], north = northCliffs[x * depth + z]
-                if (east) addTerraceSlab(x, z, east, true)
-                if (north) addTerraceSlab(x, z, north, false)
+                if (east) addTerraceSlab(x, z, east, true, rubbleDensity)
+                if (north) addTerraceSlab(x, z, north, false, rubbleDensity)
             }
             const deposit = rockPlane((x + z * 0.57) * 0.34, (z - x * 0.48) * 0.39, seed + 271)
             const collection = center.talus > 0.18
             const atTerrace = center.terraceFoot > 0.24
             const scatter = 0.072 + center.talus * mix(0.31, 0.88, deposit) + center.terraceFoot * 0.57
-            const spiderInfluence = spiderInfluenceAt(x, z)
-            const webChance = spiderInfluence > 0
-                ? Math.min(0.80, 0.38 + spiderInfluence * 0.35)
-                : 0.34
-            const locallySeparated = chance <= cavernRandom(x - 1, z, seed + 91)
-                && chance <= cavernRandom(x + 1, z, seed + 91)
-                && chance <= cavernRandom(x, z - 1, seed + 91)
-                && chance <= cavernRandom(x, z + 1, seed + 91)
-            const webClusterAnchor = chance < webChance && (locallySeparated
-                || cavernRandom(x, z, seed + 1891) < (spiderInfluence > 0 ? 0.48 : 0.32))
-            const forcedSpiderWeb = spiderWebAnchors.get(`${x}:${z}`)
-            const naturalWeb = center.damp < 0.28 && center.distance < 0.10
-                && center.edge > 0.06 && center.edge < 0.72 && webClusterAnchor
-            if (ownsDecoration && biomes?.[x]?.[z] !== 2 && isFloor(x, z) && (forcedSpiderWeb || naturalWeb)) {
-                const sizeRoll = cavernRandom(x, z, seed + 1840)
-                let sizeClass = sizeRoll < 0.70 ? mix(0.36, 0.58, cavernRandom(x, z, seed + 1841))
-                    : sizeRoll < 0.92 ? mix(0.62, 0.82, cavernRandom(x, z, seed + 1842))
-                        : mix(0.90, 1.02, cavernRandom(x, z, seed + 1843))
-                if (spiderInfluence > 0.40) sizeClass = Math.max(sizeClass,
-                    mix(0.72, 0.90, cavernRandom(x, z, seed + 1844)))
-                else if (spiderInfluence > 0) sizeClass = Math.max(sizeClass, 0.52)
-                addWeb(x, center.y + 0.04, z, 0.7 * sizeClass, forcedSpiderWeb?.angle ?? wallNormalAngle(x, z),
-                    Math.min(2, Math.floor(spiderInfluence * 2 + 0.3)))
+            const ice = biomes?.[x]?.[z] === 2
+            if (bake && ownsDecoration && isFloor(x, z)) {
+                // Wetness tuning changes the rock finish and mist, while nearby
+                // nests and wall webs keep their original habitat distribution.
+                const webDamp = (levels?.moisture ?? 5) === 5 ? center.damp : dampAt(x, z, center.edge, center.pit)
+                const minIceLevel = ice ? 6 + Math.floor(cavernRandom(x, z, seed + 1909) / 0.13) : 1
+                const spiderInfluence = spiderInfluenceAt(x, z)
+                if (spiderInfluence > 0) {
+                    const forcedSpiderWeb = spiderWebAnchors.get(`${x}:${z}`)
+                    const locallySeparated = chance <= cavernRandom(x - 1, z, seed + 91)
+                        && chance <= cavernRandom(x + 1, z, seed + 91)
+                        && chance <= cavernRandom(x, z - 1, seed + 91)
+                        && chance <= cavernRandom(x, z + 1, seed + 91)
+                    const webClusterAnchor = chance < Math.min(0.80, 0.38 + spiderInfluence * 0.35)
+                        && (locallySeparated || cavernRandom(x, z, seed + 1891) < 0.48)
+                    const naturalWeb = minIceLevel <= 10 && webDamp < 0.28 && center.distance < 0.10
+                        && center.edge > 0.06 && center.edge < 0.72 && webClusterAnchor
+                        && !forcedSpiderWeb && !sharesWallWithNestWeb(x, z)
+                    if (forcedSpiderWeb || naturalWeb) {
+                        const sizeRoll = cavernRandom(x, z, seed + 1840)
+                        const sizeClass = sizeRoll < 0.70 ? mix(0.36, 0.58, cavernRandom(x, z, seed + 1841))
+                            : sizeRoll < 0.92 ? mix(0.62, 0.82, cavernRandom(x, z, seed + 1842))
+                                : mix(0.90, 1.02, cavernRandom(x, z, seed + 1843))
+                        const minSize = spiderInfluence > 0.40 ? mix(0.72, 0.90, cavernRandom(x, z, seed + 1844)) : 0.52
+                        const scale = 0.7 * Math.max(sizeClass, minSize)
+                        const boost = Math.min(2, Math.floor(spiderInfluence * 2 + 0.3))
+                        if (forcedSpiderWeb) {
+                            const nestScale = Math.min(0.82, Math.max(0.68, scale * 1.24))
+                            addWeb(x, center.y + 0.04, z, nestScale, forcedSpiderWeb.angle, boost, forcedSpiderWeb.minLevel, true)
+                        } else {
+                            rankWallWeb(x, z, {x, y: center.y + 0.04, z, scale: scale * 0.72,
+                                yaw: wallNormalAngle(x, z), score: spiderInfluence + (1 - webDamp) * 0.32 - chance,
+                                minIceLevel, maxLevel: 5, boost})
+                        }
+                    }
+                } else if (minIceLevel <= 10) {
+                    collectWallWeb(x, z, center, webDamp, minIceLevel)
+                }
             }
-            if (ownsDecoration && isFloor(x, z) && chance < rubble * scatter) {
-                const count = collection ? Math.round(1 + rubble * (2.0 + deposit * 3.5)) : 1
+            if (ownsDecoration && isFloor(x, z) && chance < rubbleDensity * scatter) {
+                const count = collection ? Math.round(1 + rubbleDensity * (2.0 + deposit * 3.5)) : 1
                 const largest = atTerrace ? 0.56 : collection ? 0.47 : 0.30
                 const secondary = atTerrace ? 0.32 : 0.24
                 const smallest = collection ? 0.20 : 0.10
@@ -709,12 +819,12 @@ function buildCavernWindow({tiles, biomes, spiderSpawns, seed}: CavernLayout, pr
                 }
             }
             if (ownsDecoration && center.pit < 0.09 && center.distance < 0.22 && center.edge < 0.66
-                && chance < rubble * 0.095 && cavernRandom(x, z, seed + 29) > 0.4) {
+                && chance < rubbleDensity * 0.095 && cavernRandom(x, z, seed + 29) > 0.4) {
                 const size = cavernRandom(x, z, seed + 19)
                 appendLooseCavernRock(positions, indices, surface, seed, x, center.y - 0.13, z, 0.23 + size * 0.25, 0.54 + size * 1.52, x * depth + z + 287)
             }
             if (tiles[x]?.[z] === 'VOID' && exterior[x * depth + z] && center.pit < 0.2
-                && center.distance > 0.21 && center.distance < 1.24 && chance < 0.29 * rubble) {
+                && center.distance > 0.21 && center.distance < 1.24 && chance < 0.29 * rubbleDensity) {
                 const angle = wallNormalAngle(x, z)
                 const size = cavernRandom(x, z, seed + 462)
                 const heightScale = 1 - center.wallReduction
@@ -724,7 +834,7 @@ function buildCavernWindow({tiles, biomes, spiderSpawns, seed}: CavernLayout, pr
                     angle + (size - 0.5) * 0.74, x * depth + z + 487, center.damp * 0.78)
             }
             if (tiles[x]?.[z] === 'DEPTHS' && center.floor > 1.29 && center.pit > 0.77
-                && center.distance > 0.31 && center.distance < 1.47 && chance < 0.34 * rubble) {
+                && center.distance > 0.31 && center.distance < 1.47 && chance < 0.34 * rubbleDensity) {
                 const size = cavernRandom(x, z, seed + 793)
                 const y = center.y - 0.29
                 const crest = center.floor - mix(0.08, 0.93, size)
@@ -735,12 +845,31 @@ function buildCavernWindow({tiles, biomes, spiderSpawns, seed}: CavernLayout, pr
                 }
             }
             if (ownsDecoration && tiles[x]?.[z] !== 'WATER' && center.pit > 0.79 && center.distance >= 0.75
-                && chance < (detail === 'LOW' ? 0.13 : 0.34)) {
-                addMist(x, Math.min(center.floor - 0.92, center.y + 1.04), z, 1.24 + chance * 3.6, mistLayers)
-            } else if (ownsDecoration && mistLayers === 3 && center.distance < 0.35 && center.edge < 0.85 && center.damp > 0.79 && chance < 0.14) {
-                addMist(x, center.y + 0.14, z, 0.96 + chance * 3, 2)
+                && chance < (detail === 'LOW' ? 0.13 : 0.34) * mistDensity) {
+                collectMist({x, y: Math.min(center.floor - 0.92, center.y + 1.04), z, radius: 1.24 + chance * 3.6,
+                    layers: mistLayers, chance, broadY: Math.min(center.floor - 0.60, center.y + 1.50)})
+            } else if (ownsDecoration && (mistLayers === 3 || extraMist > 0) && center.distance < 0.35 && center.edge < 0.85
+                && center.damp > 0.79 - extraMist * 0.06 && chance < 0.14 * mistDensity) {
+                collectMist({x, y: center.y + 0.14, z, radius: 0.96 + chance * 3, layers: Math.min(2, mistLayers),
+                    chance, broadY: center.y + 0.21})
             }
         }
+    }
+    const broadMist = new Set(broadMistSites.values())
+    for (const site of mistSites) {
+        const broad = broadMist.has(site)
+        const y = broad ? site.broadY : site.y
+        const radius = broad ? clamp(site.radius, 1.38, 1.80) : site.radius
+        const profile = broad ? CAVERN_MIST_BROAD_PROFILE + Math.min(site.layers, 2) : site.layers
+        if (bake) mistRecipe.push(site.x, y, site.z, radius, profile)
+        else appendCavernMist(mistPositions, mistIndices, mistUvs, mistOpacity, site.x, y, site.z, radius, profile, seed)
+    }
+    const wallWebChances = [0.415, 0.48, 0.545, 0.61, 0.675, 0.79, 0.88, 0.93, 0.97, 1]
+    for (const {x, y, z, yaw, scale, minIceLevel, maxLevel, boost} of wallWebs.values()) {
+        // Rank sites once. Near nests the extra anchors provide the increase above level 5.
+        const roll = cavernRandom(Math.round(x), Math.round(z), seed + 1907)
+        const minLevel = 1 + wallWebChances.findIndex(chance => roll < chance)
+        if (minLevel <= maxLevel) addWeb(x, y, z, scale, yaw, boost, Math.max(minIceLevel, minLevel))
     }
     for (const component of pillars) {
         if (bounds && !component.some(key => {
@@ -850,7 +979,7 @@ function buildCavernWindow({tiles, biomes, spiderSpawns, seed}: CavernLayout, pr
     }
     const grid: CavernGrid | undefined = heights && walkable ? {startX, startZ, row, columns, subdivisions, heights, walkable} : undefined
     const biomeWeights = biomes ? cavernBiomeVertices(positions, biomeAt) : new Uint8Array(0)
-    return {positions, indices, surface, biomeWeights, mistPositions, mistUvs, mistIndices, edgeNormals, grid, rockRecipe, mistRecipe,
+    return {positions, indices, surface, biomeWeights, mistPositions, mistUvs, mistIndices, mistOpacity, edgeNormals, grid, rockRecipe, mistRecipe,
         heightAt: (x: number, z: number) => field(x, z)?.y, walkHeightAt}
 }
 

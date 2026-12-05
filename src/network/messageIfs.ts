@@ -76,7 +76,7 @@ export interface WorldMapDataMessage {
     size: number
     mapId: number
     seaWaterLevel?: number | null
-    environment?: {type: 'outdoor' | 'indoor', category?: string}
+    environment?: import('@game/db/documents/worldDoc').WorldEnvironment
     dayNightCycle?: DayNightCycleSync
     mapChunk?: any
     completeTerrain?: boolean
@@ -557,7 +557,7 @@ export interface GMWorldSettingsData {
     size: number
     mapId: number
     seaWaterLevel: number | null
-    environment: {type: 'outdoor' | 'indoor', category?: string}
+    environment: import('@game/db/documents/worldDoc').WorldEnvironment
     attributes: Record<string, unknown>
 }
 
@@ -656,6 +656,7 @@ export interface GMSpawnStatusData {
 }
 
 export interface WorldAreasData {
+    cavernRandomization?: import('@game/world/cavernRandomization').CavernRandomization
     signpostTargets?: {
         currentAreaId: number | null
         currentAreaName: string

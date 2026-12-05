@@ -172,7 +172,7 @@ export const Controller = {
         for (const item of GroundItemsManager.visibleItems) {
             if (item.dropping) continue
             const x = item.pos.x + item.dropOffsetX
-            const y = item.pos.y + item.yOffset
+            const y = item.animatedY
             const z = item.pos.z + item.dropOffsetZ
             // Thin instances stay unpickable; give small loot a forgiving hit area.
             this.hoverMin.set(x - 0.35, y - 0.15, z - 0.35)
@@ -265,7 +265,7 @@ export const Controller = {
         if (e.key === 'Delete' || e.code === 'Delete') {
             if (e.repeat || e.isComposing || e.defaultPrevented || e.ctrlKey || e.altKey || e.metaKey || e.shiftKey) return
             if (MyPlayer.myChar?.className === 'GM'
-                && (GMManager.deleteSelectedWallOrFence() || GMManager.deleteSelectedBuilding())) e.preventDefault()
+                && (GMManager.deleteSelectedStaticFromKeyboard() || GMManager.deleteSelectedBuilding())) e.preventDefault()
             return
         }
 

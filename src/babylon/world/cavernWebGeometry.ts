@@ -11,6 +11,7 @@ export interface CavernWebClusterData {
     seed: number
     salt: number
     fixedScale?: boolean
+    nest?: boolean
 }
 
 export function cavernWebRandom(seed: number, a: number, b: number) {
@@ -109,6 +110,7 @@ function addCornerSheet(lines: CavernWebPoint[][], point: (x: number, y: number,
 }
 
 export function appendCavernWebCluster(lines: CavernWebPoint[][], heightAt: CavernWebHeightAt, data: CavernWebClusterData) {
+    const firstLine = lines.length
     const wallX = Math.cos(data.yaw), wallZ = Math.sin(data.yaw)
     const inwardX = -wallX, inwardZ = -wallZ
     const tangentX = -wallZ, tangentZ = wallX
@@ -118,7 +120,7 @@ export function appendCavernWebCluster(lines: CavernWebPoint[][], heightAt: Cave
             : sizeRoll < 0.91 ? 0.62 + cavernWebRandom(data.seed, data.salt, 47) * 0.20
                 : 0.90 + cavernWebRandom(data.seed, data.salt, 48) * 0.12
     const scale = data.scale * sizeClass * (0.88 + cavernWebRandom(data.seed, data.salt, 41) * 0.25)
-    const width = (2.75 + cavernWebRandom(data.seed, data.salt, 42) * 1.05) * scale
+    const width = (2.75 + cavernWebRandom(data.seed, data.salt, 42) * 1.05) * scale * (data.nest ? 1.2 : 1)
     const height = (1.72 + cavernWebRandom(data.seed, data.salt, 43) * 0.62) * scale
     const originX = data.x + inwardX * 0.32
     const originZ = data.z + inwardZ * 0.32
@@ -135,8 +137,10 @@ export function appendCavernWebCluster(lines: CavernWebPoint[][], heightAt: Cave
         const surfaceY = heightAt(surfaceX, surfaceZ) ?? data.y + y
         const supportY = lowerSurfaceY + (upperSurfaceY - lowerSurfaceY) * climb
         const broadShape = supportY * 0.76 + surfaceY * 0.24
-        const bridgeLift = Math.sin(climb * Math.PI) * (0.10 + 0.10 * scale)
-        const clearance = 0.09
+        const arch = Math.sin(climb * Math.PI)
+        const bridgeLift = arch * (0.10 + 0.10 * scale + (data.nest ? 0.32 : 0))
+        // Nest strands hang into the room while their upper tips stay at the rock.
+        const clearance = 0.09 + (data.nest ? (1 - climb) * 0.58 + arch * 0.28 : 0)
         return {x: surfaceX - wallX * clearance,
             y: Math.max(broadShape + bridgeLift, surfaceY + 0.025) + lift,
             z: surfaceZ - wallZ * clearance}
@@ -170,5 +174,13 @@ export function appendCavernWebCluster(lines: CavernWebPoint[][], heightAt: Cave
             height * 0.06, height * 0.48, data.density * 0.88, salt + 53)
         addOrbWeb(lines, point, width * 0.02, height * 0.32, width * 0.12, height * 0.17, data.density * 0.78, salt + 71)
         lines.push(curvedLine(point(-width * 0.48, height * 0.84), point(width * 0.48, height * 0.71), height * 0.26, 15))
+    }
+
+    // Sample the final strand positions, including sag between the web's anchors.
+    for (let i = firstLine; i < lines.length; i++) {
+        for (const point of lines[i]) {
+            const rock = heightAt(point.x, point.z)
+            if (rock !== undefined) point.y = Math.max(point.y, rock + 0.03)
+        }
     }
 }

@@ -20,7 +20,7 @@ import { CharacterManager } from '@/babylon/character/characterManager'
 import { WorldMapDataMessage } from '@/network/messageIfs'
 import { GroundItemsManager } from '@/babylon/world/groundItemsManager'
 import { OnScreenMessageManager } from '@/gui/onScreenMessageManager'
-import type { GrassOverrideChange, StoneObstacleMove } from '@/network/messageIfs'
+import type { GrassOverrideChange, StoneObstacleMove, WorldAreasData } from '@/network/messageIfs'
 import { NpcManager } from '@/babylon/npc/npcManager'
 import {GMManager} from '@/gm/GM'
 import {BuildingManager} from '@/babylon/world/buildings/buildingManager'
@@ -69,8 +69,8 @@ export const worldMessageHandlers = {
             GMManager.terrainEditMode.value = 'terrain'
         }
         MiniMap.setEnvironmentType(environmentType)
-        if (Renderer.environmentType !== (environmentType === 'indoor' ? 'indoor' : 'outdoor')) {
-            Renderer.setWorldEnvironmentType(environmentType)
+        if ((worldChanged && indoor) || Renderer.environmentType !== (indoor ? 'indoor' : 'outdoor')) {
+            Renderer.setWorldEnvironmentType(environmentType, data.environment?.category)
         }
         Lights.synchronizeDayNightCycle(data.dayNightCycle)
         WeatherManager.setEnabled(environmentType !== 'indoor')
@@ -95,7 +95,11 @@ export const worldMessageHandlers = {
         if (data.forcedGrassTiles) {
             WorldDataManager.worldDataMap.get(data.id)!.forcedGrassTiles = new Map(data.forcedGrassTiles)
         }
-        if (worldChanged || data.areas) WorldAreaManager.setWorld(data.id, data.areas ?? [], data.areasRevision ?? 0, data.name)
+        if (worldChanged || data.areas) {
+            WorldAreaManager.setWorld(data.id, data.areas ?? [], data.areasRevision ?? 0, data.name)
+            if (indoor) WorldDataManager.worldDataMap.get(data.id)?.configureCavernRandomization(data.environment?.cavernRandomization,
+                WorldAreaManager.index.areas)
+        }
         FoggyAreaManager.setAreas(data.foggyAreas ?? [])
         if (data.mapChunk) {
             WorldDataManager.consumeMapChunk(data.mapChunk)
@@ -114,6 +118,16 @@ export const worldMessageHandlers = {
                 WorldRenderer.renderWorld()
             }
         }
+    },
+
+    processWorldAreasChanged(data: WorldAreasData) {
+        const previousRevision = WorldAreaManager.revision
+        WorldAreaManager.receive(data)
+        if (data.error || data.worldId !== MyPlayer.worldId || data.worldId !== WorldAreaManager.worldId || !Lights.indoor
+            || data.revision < previousRevision || (data.revision === previousRevision && !data.cavernRandomization)) return
+        const world = WorldDataManager.worldDataMap.get(data.worldId)
+        if (world?.configureCavernRandomization(data.cavernRandomization ?? world.cavernLevels, WorldAreaManager.index.areas)
+            && MyPlayer.myChar && !MyPlayer.worldTransitionPending && WorldRenderer.block1) WorldRenderer.renderWorld()
     },
 
     processGrassOverrideChange(data: GrassOverrideChange) {

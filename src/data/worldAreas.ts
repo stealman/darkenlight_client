@@ -1,4 +1,5 @@
 import {isEnvironmentMapId, type EnvironmentMapId} from '@game/world/environmentMaps'
+import {normalizeCavernRandomization, type CavernRandomization} from '@game/world/cavernRandomization'
 
 export interface WorldArea {
     id: number
@@ -7,6 +8,7 @@ export interface WorldArea {
     safeSpot?: boolean
     navigationRegion?: boolean
     environmentMap?: EnvironmentMapId
+    cavernRandomization?: CavernRandomization
     /** Alternating world X/Z coordinates; closing vertex is implicit. */
     points: number[]
 }
@@ -137,7 +139,9 @@ export function validateWorldAreas(input: unknown, size: number): WorldArea[] {
         return {id: value.id, name, ...(value.parentId === undefined ? {} : {parentId: value.parentId}),
             ...(value.safeSpot === true ? {safeSpot: true} : {}),
             ...(value.navigationRegion === true ? {navigationRegion: true} : {}),
-            ...(value.environmentMap === undefined ? {} : {environmentMap: value.environmentMap}), points: [...points]}
+            ...(value.environmentMap === undefined ? {} : {environmentMap: value.environmentMap}),
+            ...(value.environmentMap !== 'outdoor' && value.cavernRandomization !== undefined
+                ? {cavernRandomization: normalizeCavernRandomization(value.cavernRandomization)} : {}), points: [...points]}
     })
     const byId = new Map(areas.map(a => [a.id, a]))
     for (const area of areas) {

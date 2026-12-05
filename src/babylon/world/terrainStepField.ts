@@ -344,6 +344,7 @@ export class TerrainStepField {
                 this.splatData[offset + 7] = (splat.creationTime - this.timeOrigin) / 1000
                 this.splatData[offset + 8] = splat.type
                 this.splatData[offset + 9] = splat.seed
+                this.splatData[offset + 10] = splat.surfaceDepth ?? 0
             })
         }
         this.uploadMarkRows(this.splatData, STEP_ROWS, end)
@@ -379,7 +380,7 @@ export class TerrainStepField {
             effect.setFloat2('terrainStepShadowSize', this.shadowWidth, this.shadowHeight)
             effect.setFloat('terrainStepShadowRow', this.shadowStartRow)
             effect.setFloat('terrainStepWetnessEnabled', Number(this.wetSteps))
-            effect.setFloat('terrainSplatsActive', Number(!cavern && marksEnabled && this.splatsActive))
+            effect.setFloat('terrainSplatsActive', Number(marksEnabled && this.splatsActive))
         }
         material.Fragment_Definitions(`
             ${material.CustomParts.Fragment_Definitions ?? ''}

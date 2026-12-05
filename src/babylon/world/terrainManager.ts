@@ -1,6 +1,6 @@
 import { WorldDataManager } from '@/data/worldDataManager'
 import type { MapBlock } from '@/data/worldDataManager'
-import { Color4, ParticleSystem, Scene } from '@babylonjs/core'
+import type { Scene } from '@babylonjs/core'
 import { WorldRenderer } from '@/babylon/world/worldRenderer'
 import { Settings } from '@/settings/settings'
 import { ViewportManager } from '@/utils/viewport'
@@ -94,7 +94,7 @@ export const TerrainManager = {
             this.cavernTerrain.setEntrances(map, StaticsManager.dungeonEntrances)
             this.cavernTerrain.setArchwayBanks(MyPlayer.worldId, map, world.renderRevision, StaticsManager.getCavernArchwayBanks(map))
             this.cavernTerrain.render(MyPlayer.worldId, map, world.renderRevision, center, blockTerrain, !!world.originalBlocks,
-                world.cavernSpiderSpawns)
+                world.cavernSpiderSpawns, world.cavernRandomization)
         }
         StaticsManager.resolveStackedStaticPositions(outdoor ? this.outdoorTerrain : this.cavernTerrain)
         if (outdoor) this.renderWaterArea(map, center, world.renderRevision)
@@ -117,10 +117,14 @@ export const TerrainManager = {
         return outdoor
     },
 
-    sampleIndoorSurface(x: number, z: number) {
+    get currentCavern() {
         if (Lights.indoor && this.cavernTerrain?.isCurrent(MyPlayer.worldId)) {
-            return this.cavernTerrain.sampleSurface(x, z)
+            return this.cavernTerrain
         }
+    },
+
+    sampleIndoorSurface(x: number, z: number) {
+        return this.currentCavern?.sampleSurface(x, z)
     },
 
     getIndoorEntranceFloor(x: number, z: number) {
@@ -144,32 +148,4 @@ export const TerrainManager = {
         }
         this.terrainWater!.render(waterTiles, blockMap, revision)
     },
-
-    setParticleSplashColorByTerrainType(ps: ParticleSystem, block: MapBlock) {
-        if (block.snowed) {
-            ps.color1 = new Color4(0.9, 0.85, 0.9, 1)
-            ps.color2 = new Color4(0.8, 0.85, 0.9, 1)
-            ps.colorDead = new Color4(0.6, 0.6, 0.7, 0.3)
-        } else if (block.type === 3) {
-            // ROCK
-            ps.color1 = new Color4(0.35, 0.32, 0.35, 1)
-            ps.color2 = new Color4(0.3, 0.33, 0.38, 1)
-            ps.colorDead = new Color4(0.2, 0.2, 0.2, 0.3)
-        } else if (block.type === 4) {
-            // MUDDY DIRT
-            ps.color1 = new Color4(0.45, 0.35, 0.25, 1)
-            ps.color2 = new Color4(0.35, 0.25, 0.15, 1)
-            ps.colorDead = new Color4(0.2, 0.2, 0.2, 0.3)
-        } else if (block.type === 50) {
-            // WATER
-            ps.color1 = new Color4(0.2, 0.7, 1, 1)
-            ps.color2 = new Color4(0.1, 0.6, 0.8, 1)
-            ps.colorDead = new Color4(0.1, 0.2, 0.4, 0.3)
-        } else {
-            // DEFAULT DIRT OR GRASS
-            ps.color1 = new Color4(0.6, 0.5, 0.4, 1)
-            ps.color2 = new Color4(0.5, 0.4, 0.3, 1)
-            ps.colorDead = new Color4(0.3, 0.3, 0.3, 0.3)
-        }
-    }
 }

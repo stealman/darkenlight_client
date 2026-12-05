@@ -9,28 +9,29 @@ export const StaticSurfaceAtlas = {
     rows: 4,
     inscriptions: [new Vector2(0, 2), new Vector2(1, 2), new Vector2(2, 2)],
     banner(index: number) { return new Vector2(Number.isInteger(index) && index >= 0 && index < 16 ? index : 0, 3) },
-    tarp: new Vector2(0, 1),
     fur: new Vector2(1, 1),
     cobweb: new Vector2(0, 0),
 }
 const scenes = new WeakMap<Scene, Prefab>()
 const cobwebScenes = new WeakMap<Scene, Prefab>()
 
-function createFlexiblePlane(scene: Scene) {
+function createFlexiblePlane(scene: Scene, cobweb: boolean) {
     const mesh = new Mesh('staticSurfacePlanes', scene)
     const positions: number[] = [], normals: number[] = [], uvs: number[] = [], indices: number[] = []
-    const divisions = 4
+    const horizontalDivisions = cobweb ? 4 : 6
+    const verticalDivisions = cobweb ? 4 : 8
     for (const normal of [1, -1]) {
         const base = positions.length / 3
-        for (let y = 0; y <= divisions; y++) for (let x = 0; x <= divisions; x++) {
-            positions.push(x / divisions - 0.5, y / divisions - 0.5, 0)
+        for (let y = 0; y <= verticalDivisions; y++) for (let x = 0; x <= horizontalDivisions; x++) {
+            const u = x / horizontalDivisions, v = y / verticalDivisions
+            positions.push(u - 0.5, v - 0.5, 0)
             normals.push(0, 0, normal)
-            uvs.push(x / divisions, y / divisions)
+            uvs.push(u, v)
         }
-        for (let y = 0; y < divisions; y++) for (let x = 0; x < divisions; x++) {
-            const a = base + y * (divisions + 1) + x
-            const b = a + 1, c = a + divisions + 1, d = c + 1
-            if (normal > 0) indices.push(a, b, c, b, d, c)
+        for (let y = 0; y < verticalDivisions; y++) for (let x = 0; x < horizontalDivisions; x++) {
+            const a = base + y * (horizontalDivisions + 1) + x
+            const b = a + 1, c = a + horizontalDivisions + 1, d = c + 1
+            if (normal < 0) indices.push(a, b, c, b, d, c)
             else indices.push(a, c, b, b, c, d)
         }
     }
@@ -46,7 +47,7 @@ function createFlexiblePlane(scene: Scene) {
 export const StaticSurfacePlanes = {
     all: new Set<Prefab>(),
     createPrefab(scene: Scene, cobweb: boolean) {
-        const mesh = createFlexiblePlane(scene)
+        const mesh = createFlexiblePlane(scene, cobweb)
         mesh.parent = WorldRenderer.worldParentNode!
         mesh.material = Materials.staticSurfaceMaterial
         mesh.isPickable = false

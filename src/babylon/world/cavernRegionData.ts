@@ -3,8 +3,8 @@ import {CAVERN_MIST_RECIPE_SIZE, CAVERN_ROCK_RECIPE_SIZE} from './cavernDecorati
 import type {CavernDetail} from './rockyCavernSurface'
 
 export const CAVERN_DETAILS = ['LOW', 'MEDIUM', 'HIGH'] as const satisfies readonly CavernDetail[]
-const VERSION = 6
-const MAGIC = 0x36434c44 // DLC6
+const VERSION = 7
+const MAGIC = 0x37434c44 // DLC7
 // Little-endian headers followed by the mesh and collision arrays on 4-byte boundaries.
 const REGION_HEADER = 4
 const CHUNK_HEADER = 68
@@ -18,6 +18,7 @@ export type CavernRegionIndex = {
     version: typeof VERSION
     x: number
     z: number
+    surfaceKey?: string
     regions: Record<CavernDetail, Record<string, string>>
 }
 
@@ -39,7 +40,7 @@ export function decodeCavernIndex(input: unknown, detail: CavernDetail) {
             throw new Error('Invalid cavern region path')
         }
     }
-    return {x: data.x, z: data.z, regions}
+    return {x: data.x, z: data.z, regions, ...(typeof data.surfaceKey === 'string' ? {surfaceKey: data.surfaceKey} : {})}
 }
 
 function packPositions(positions: Float32Array, x = 0, z = 0) {

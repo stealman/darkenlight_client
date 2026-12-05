@@ -4,6 +4,7 @@ import { Color3, Mesh, MeshBuilder, StandardMaterial, Texture, VertexBuffer } fr
 import { MyPlayer } from '@/data/myPlayer'
 import { CharacterActions } from '@/data/actions/characterActions'
 import { isPartyTarget, PARTY_TARGET_COLOR } from '@/gui/overlay/partyTarget'
+import { TerrainManager } from '@/babylon/world/terrainManager'
 
 const INTRO_DURATION = 350
 const CELL_SIZE = 128
@@ -11,6 +12,8 @@ const ATLAS_COLUMNS = 8
 const ATLAS_ROWS = 16
 const FRAME_COUNT = 32
 const FRAME_DURATION = 160
+const MARKER_SIZE = 1.35
+const markerSurface = {min: 0, max: 0}
 const MARKER_COLOURS = ['#56baff', '#f08f56', '#ff4444', PARTY_TARGET_COLOR]
 
 // Precompute the UV sets; animating either marker only uploads eight floats.
@@ -125,7 +128,7 @@ export const TargetSelector = {
         material.backFaceCulling = false
         this.material = material
         const createMarker = (name: string) => {
-            const mesh = MeshBuilder.CreateGround(name, { width: 1.35, height: 1.35, updatable: true }, scene)
+            const mesh = MeshBuilder.CreateGround(name, { width: MARKER_SIZE, height: MARKER_SIZE, updatable: true }, scene)
             mesh.material = material
             // Share the world's depth buffer so scenery can occlude the ring.
             mesh.renderingGroupId = 0
@@ -163,6 +166,12 @@ export const TargetSelector = {
         mesh.setEnabled(visible)
         if (!visible) return
         mesh.position.copyFrom(target.pos)
+        const {x, z} = mesh.position
+        // The visible mark is round, so spinning the transparent plane does not change its reach.
+        const reach = MARKER_SIZE * scale * 0.5
+        if (TerrainManager.currentCavern?.sampleSurfaceRange(x - reach, z - reach, x + reach, z + reach, markerSurface)) {
+            mesh.position.y = Math.max(mesh.position.y, markerSurface.max)
+        }
         mesh.position.y += .025 + heightOffset
         const atlasFrame = cell * FRAME_COUNT + Math.floor(time / FRAME_DURATION) % FRAME_COUNT
         if (mesh.metadata.markerCell !== atlasFrame) {

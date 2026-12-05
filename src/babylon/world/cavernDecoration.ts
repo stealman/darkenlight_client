@@ -3,9 +3,25 @@ import {appendCavernWebCluster, type CavernWebPoint} from './cavernWebGeometry'
 
 export const CAVERN_ROCK_RECIPE_SIZE = 7
 export const CAVERN_MIST_RECIPE_SIZE = 5
-// Reuse the five-float decoration record so existing v6 cavern regions remain readable.
+export const CAVERN_MIST_BROAD_PROFILE = 4 // Added to the layer count in broad mist records.
+// Store webs alongside mist in the five-float decoration record.
 // Mist levels are positive; values at or below this offset encode a web yaw.
 export const CAVERN_WEB_RECIPE_YAW_OFFSET = 10
+// Each group stores its tile position, minimum slider level and exclusive index end.
+export const CAVERN_WEB_GROUP_SIZE = 4
+const WEB_LEVEL_STRIDE = 20 // Three ranges of 2π for strand density, with room for float rounding.
+const NEST_WEB_OFFSET = 10 * WEB_LEVEL_STRIDE
+const FULL_TURN = Math.PI * 2
+
+export function encodeCavernWeb(yaw: number, boost: number, minLevel: number, nest = false) {
+    const angle = ((yaw % FULL_TURN) + FULL_TURN) % FULL_TURN
+    return -CAVERN_WEB_RECIPE_YAW_OFFSET - (nest ? NEST_WEB_OFFSET : 0)
+        - (minLevel - 1) * WEB_LEVEL_STRIDE - boost * FULL_TURN - angle
+}
+
+export function cavernWebMinimumLevel(recipe: number) {
+    return Math.floor(((-recipe - CAVERN_WEB_RECIPE_YAW_OFFSET) % NEST_WEB_OFFSET) / WEB_LEVEL_STRIDE) + 1
+}
 
 const mix = (a: number, b: number, t: number) => a + (b - a) * t
 
@@ -49,15 +65,25 @@ export function appendLooseCavernRock(positions: number[], indices: number[], su
     for (let i = 1; i < sides - 1; i++) indices.push(top[0], top[i], top[i + 1])
 }
 
-export function appendCavernMist(mistPositions: number[], mistIndices: number[], mistUvs: number[], x: number, y: number, z: number, radius: number, levels: number) {
+export function appendCavernMist(mistPositions: number[], mistIndices: number[], mistUvs: number[], mistOpacity: number[],
+    x: number, y: number, z: number, radius: number, profile: number, seed: number) {
+    const broad = profile >= CAVERN_MIST_BROAD_PROFILE
+    const levels = broad ? profile - CAVERN_MIST_BROAD_PROFILE : profile
+    const angle = broad ? cavernRandom(x, z, seed + 3013) * Math.PI : 0
+    const length = broad ? radius * 2.45 : radius
+    const width = broad ? radius * 1.5 : radius
+    const ux = Math.cos(angle) * length, uz = Math.sin(angle) * length
+    const vx = -Math.sin(angle) * width, vz = Math.cos(angle) * width
     for (let layer = 0; layer < levels; layer++) {
         const i = mistPositions.length / 3
-        const cy = y + 0.19 * layer
-        const cx = x - 0.13 * layer
-        const cz = z + 0.14 * layer
-        mistPositions.push(cx - radius, cy, cz - radius, cx + radius, cy, cz - radius,
-            cx - radius, cy, cz + radius, cx + radius, cy, cz + radius)
+        const cy = y + (broad ? 0.13 : 0.19) * layer
+        const cx = x - (broad ? 0.26 : 0.13) * layer
+        const cz = z + (broad ? 0.28 : 0.14) * layer
+        mistPositions.push(cx - ux - vx, cy, cz - uz - vz, cx + ux - vx, cy, cz + uz - vz,
+            cx - ux + vx, cy, cz - uz + vz, cx + ux + vx, cy, cz + uz + vz)
         mistUvs.push(0, 0, 1, 0, 0, 1, 1, 1)
+        const opacity = broad ? 0.45 - 0.09 * layer : 0.80
+        mistOpacity.push(opacity, opacity, opacity, opacity)
         mistIndices.push(i, i + 1, i + 2, i + 1, i + 3, i + 2)
     }
 }
@@ -96,8 +122,10 @@ export function buildCavernNormals(positions: number[], indices: number[], edgeN
 export function buildCavernDecorations(recipe: CavernDecorationRecipe, x: number, z: number, grid?: CavernGrid) {
     const positions: number[] = [], indices: number[] = [], surface: number[] = []
     const weights: number[] = []
-    const mistPositions: number[] = [], mistIndices: number[] = [], mistUvs: number[] = []
+    const mistPositions: number[] = [], mistIndices: number[] = [], mistUvs: number[] = [], mistOpacity: number[] = []
     const webLines: CavernWebPoint[][] = []
+    const webGroups: number[] = []
+    let webIndexEnd = 0
     const {seed, rocks, mist} = recipe
     for (let i = 0; i < rocks.length; i += CAVERN_ROCK_RECIPE_SIZE) {
         const first = positions.length / 3
@@ -107,14 +135,23 @@ export function buildCavernDecorations(recipe: CavernDecorationRecipe, x: number
     }
     for (let i = 0; i < mist.length; i += CAVERN_MIST_RECIPE_SIZE) {
         if (mist[i + 4] <= -CAVERN_WEB_RECIPE_YAW_OFFSET) {
-            const encoded = -mist[i + 4] - CAVERN_WEB_RECIPE_YAW_OFFSET
-            const boost = Math.floor(encoded / (Math.PI * 2) + 1e-5)
-            const yaw = encoded - boost * Math.PI * 2
+            const minLevel = cavernWebMinimumLevel(mist[i + 4])
+            const packed = -mist[i + 4] - CAVERN_WEB_RECIPE_YAW_OFFSET
+            const encoded = packed % WEB_LEVEL_STRIDE
+            const nest = packed >= NEST_WEB_OFFSET
+            const boost = Math.floor(encoded / FULL_TURN + 1e-5)
+            const yaw = encoded - boost * FULL_TURN
+            const x = mist[i], z = mist[i + 2]
+            const salt = Math.floor(cavernRandom(Math.round(x * 100), Math.round(z * 100), seed + 1919) * 0x7fffffff)
+            const firstLine = webLines.length
             appendCavernWebCluster(webLines, (wx, wz) => sampleCavernGrid(grid, wx, wz), {
-                x: mist[i], y: mist[i + 1], z: mist[i + 2], scale: mist[i + 3], yaw,
-                density: 1.35 + boost * 0.16, seed, salt: i / CAVERN_MIST_RECIPE_SIZE, fixedScale: true,
+                x, y: mist[i + 1], z, scale: mist[i + 3], yaw,
+                density: 1.35 + boost * 0.16, seed, salt, fixedScale: true, nest,
             })
-        } else appendCavernMist(mistPositions, mistIndices, mistUvs, mist[i], mist[i + 1], mist[i + 2], mist[i + 3], mist[i + 4])
+            for (let line = firstLine; line < webLines.length; line++) webIndexEnd += (webLines[line].length - 1) * 2
+            webGroups.push(x, z, minLevel, webIndexEnd)
+        } else appendCavernMist(mistPositions, mistIndices, mistUvs, mistOpacity,
+            mist[i], mist[i + 1], mist[i + 2], mist[i + 3], mist[i + 4], seed)
     }
     const webPositions = new Float32Array(webLines.reduce((total, line) => total + line.length * 3, 0))
     const webLineLengths = new Uint16Array(webLines.length)
@@ -131,7 +168,7 @@ export function buildCavernDecorations(recipe: CavernDecorationRecipe, x: number
     return {
         rocks: {...prepareCavernFaces(positions, indices, x, z),
             normals: buildCavernNormals(positions, indices), surface: new Float32Array(surface), biomeWeights: new Uint8Array(weights)},
-        mist: {...prepareCavernFaces(mistPositions, mistIndices, x, z), uvs: new Float32Array(mistUvs)},
-        webs: {positions: webPositions, lineLengths: webLineLengths},
+        mist: {...prepareCavernFaces(mistPositions, mistIndices, x, z), uvs: new Float32Array(mistUvs), opacity: new Float32Array(mistOpacity)},
+        webs: {positions: webPositions, lineLengths: webLineLengths, groups: new Float32Array(webGroups)},
     }
 }

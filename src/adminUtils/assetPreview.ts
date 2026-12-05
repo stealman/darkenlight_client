@@ -252,9 +252,18 @@ export async function installAssetPreview(
             id: String(type.id),
             name: monsterNames[type.id] ?? key.toLowerCase().replace(/(^|_)([a-z])/g, (_, prefix, letter) => (prefix ? ' ' : '') + letter.toUpperCase()),
         }))
-    const play = () => {
+    const play = (blend = false) => {
+        const target = clips[Number(animation.value)]?.[1]
+        if (blend && target && clips.some(([, clip]) => clip.running)) {
+            clips.forEach(([, clip]) => {
+                if (clip !== target && clip.running) clip.fadeOut()
+            })
+            if (target.running) target.fadeIn()
+            else target.start(true, 1, loop.checked)
+            return
+        }
         clips.forEach(([, clip]) => clip.stop())
-        clips[Number(animation.value)]?.[1].start(false, 1, loop.checked)
+        target?.start(false, 1, loop.checked)
     }
     const updateWeapon = () => {
         if (!monster?.rhandBone) return
@@ -289,7 +298,10 @@ export async function installAssetPreview(
             }, null, 2)
             else if (reset && isHumanHouse) parameters.value = JSON.stringify(humanHouseDefaults, null, 2)
             else if (reset && isHumanShelter) parameters.value = JSON.stringify(humanShelterDefaults, null, 2)
-            else if (reset) parameters.value = JSON.stringify(tab === 'Statics' ? { ...StaticObjectsCodebook.get(id), meta: id === 403 ? { bannerIndex: 0 } : { facing: '+Z' } } : tab === 'Buildings' ? { facing: '+Z', doorOpen: false } : { ...Object.values(MonsterTypes).find(v => v.id === id) }, null, 2)
+            else if (reset && tab === 'Statics') {
+                const meta = id === 403 ? { bannerIndex: 0 } : id === 301 ? { facing: '+Z', fur: true } : { facing: '+Z' }
+                parameters.value = JSON.stringify({ ...StaticObjectsCodebook.get(id), meta }, null, 2)
+            } else if (reset) parameters.value = JSON.stringify(tab === 'Buildings' ? { facing: '+Z', doorOpen: false } : { ...Object.values(MonsterTypes).find(v => v.id === id) }, null, 2)
             const data = JSON.parse(parameters.value)
             if (roofTone) {
                 data.roofTone = roofTone
@@ -381,6 +393,8 @@ export async function installAssetPreview(
                         reset || specimen.recenter)
                 } else if (obj?.type === 281) {
                     biomes.frame(1.6, 9, reset, obj.renderPosition.x - obj.position.x, obj.renderPosition.z - obj.position.z)
+                } else if (obj?.type === 301) {
+                    biomes.frame(0.31, 3.2, reset, obj.renderPosition.x - obj.position.x, obj.renderPosition.z - obj.position.z)
                 } else if (isStoneWall) {
                     biomes.frame(0.65, 12, reset, wallAlongX ? -1 : -2, wallAlongX ? -2 : -1)
                 } else {
@@ -433,7 +447,12 @@ export async function installAssetPreview(
                 const availableClips: [string, MeshAnimation | undefined][] = [
                     ['Idle', monster.idleAnim],
                     ['Walk', monster.walkAnim],
-                    ...monster.attackAnims.map((clip, i): [string, MeshAnimation] => ['Attack ' + (i + 1), clip]),
+                    ...monster.attackAnims.map((clip, i): [string, MeshAnimation] => [
+                        type.templateId === MonsterTemplates.SKELETON_NEW.id
+                            ? clip.animation.name.replace(/_\d+$/, '')
+                            : 'Attack ' + (i + 1),
+                        clip,
+                    ]),
                     ['Bow', monster.attackBowAnim],
                     ['Death', monster.deadAnim],
                     ['Death 2', monster.alternateDeadAnim],
@@ -499,7 +518,10 @@ export async function installAssetPreview(
         if (tab === 'Buildings' && (choice.value === '1' || choice.value === '2')) humanHouse?.setView(roof.checked)
         else BuildingManager.buildings.forEach(b => { if ('roofMesh' in b) b.roofMesh.setEnabled(roof.checked) })
     }
-    animation.onchange = play; loop.onchange = play; get('assetPlay').onclick = play; weapon.onchange = updateWeapon
+    animation.onchange = () => play(true)
+    loop.onchange = () => play()
+    get('assetPlay').onclick = () => play()
+    weapon.onchange = updateWeapon
     const savedTab = Array.from(tabs.querySelectorAll('button')).find(b => b.textContent === saved.tab)
     savedTab?.click()
     scene.onBeforeRenderObservable.add(() => {

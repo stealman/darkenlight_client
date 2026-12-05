@@ -12,7 +12,7 @@ import { DEFAULT_STONE_WALL_PRECISION, DEFAULT_STONE_WALL_WIDTH } from '@/babylo
 import { StaticsManager } from '@/babylon/world/statics/staticsManager'
 import type { StaticObject } from '@/babylon/world/statics/objects/baseStaticObject'
 import type { CavernArchway } from '@/babylon/world/statics/objects/cavernArchway'
-import { WALL_TORCH_STATIC_ID, TORCH_STAND_STATIC_ID, LANTERN_STAND_STATIC_ID, STONE_ENTRANCE_STATIC_ID, FIREPLACE_SMALL_STATIC_ID, FIREPLACE_LARGE_STATIC_ID, CEMETERY_EMBER_BOWL_STATIC_ID, PALISADE_WALL_2_STATIC_ID, PALISADE_SMALL_STATIC_ID, PALISADE_SPIKED_STATIC_ID, WALKABLE_BLOCK_STATIC_ID, CAMP_FENCE_STATIC_ID, CEMETERY_IRON_FENCE_STATIC_ID, STONE_WALL_STATIC_ID, CAMP_BENCH_STATIC_ID, PLANK_PILE_STATIC_ID, LOG_PILE_STATIC_ID, SUPPLY_CRATE_STATIC_ID, CAMP_BARREL_STATIC_ID, STUMP_WITH_AXE_STATIC_ID, WATER_TROUGH_2X1_STATIC_ID, STONE_FRAME_GRAVE_STATIC_ID, COBWEB_STATIC_ID, CEMETERY_STATIC_IDS, WALL_FENCE_STATIC_IDS, LIGHT_SOURCE_STATIC_IDS } from './gmObjectTypes'
+import { WALL_TORCH_STATIC_ID, TORCH_STAND_STATIC_ID, LANTERN_STAND_STATIC_ID, STONE_ENTRANCE_STATIC_ID, FIREPLACE_SMALL_STATIC_ID, FIREPLACE_LARGE_STATIC_ID, CEMETERY_EMBER_BOWL_STATIC_ID, PALISADE_WALL_2_STATIC_ID, PALISADE_SMALL_STATIC_ID, PALISADE_SPIKED_STATIC_ID, WALKABLE_BLOCK_STATIC_ID, CAMP_FENCE_STATIC_ID, CEMETERY_IRON_FENCE_STATIC_ID, STONE_WALL_STATIC_ID, CAMP_BENCH_STATIC_ID, PLANK_PILE_STATIC_ID, LOG_PILE_STATIC_ID, SUPPLY_CRATE_STATIC_ID, CAMP_BARREL_STATIC_ID, STUMP_WITH_AXE_STATIC_ID, WATER_TROUGH_2X1_STATIC_ID, STONE_FRAME_GRAVE_STATIC_ID, COBWEB_STATIC_ID, CEMETERY_STATIC_IDS, LIGHT_SOURCE_STATIC_IDS } from './gmObjectTypes'
 import { stoneWallAttributes, stoneWallAttributeValues, validStoneWallBounds } from './gmStoneWallAttributes'
 import { GmTabs, GMManager } from './GM'
 
@@ -33,11 +33,10 @@ export const gmStaticTools = {
         return true
     },
 
-    deleteSelectedWallOrFence() {
+    deleteSelectedStaticFromKeyboard() {
+        if (!GMManager.gmPanelVisible.value || GMManager.pendingDelete || GMManager.deleteConfirmationVisible.value) return false
         const object = GMManager.editingStatic.value
-        return GMManager.gmPanelVisible.value && GMManager.tab === GmTabs.WALLS_AND_FENCES_EDIT
-            && !!object && WALL_FENCE_STATIC_IDS.has(object.type)
-            && !GMManager.deleteConfirmationVisible.value && this.deleteSelectedStatic()
+        return !!object && GMManager.activeStaticTypes?.has(object.type) === true && this.deleteSelectedStatic()
     },
 
     requestStaticDelete(x: number, z: number, staticType?: number) {
@@ -157,8 +156,7 @@ export const gmStaticTools = {
         } else if (type === TORCH_STAND_STATIC_ID || type === LANTERN_STAND_STATIC_ID) {
             data.meta = {facing: GMManager.torchFacing.value, ...lightMetadata}
         } else if (type === LOG_PILE_STATIC_ID) {
-            data.meta = {facing: GMManager.campObjectFacing.value, length: GMManager.logPileLength.value,
-                tarp: GMManager.logPileTarp.value}
+            data.meta = {facing: GMManager.campObjectFacing.value, length: GMManager.logPileLength.value}
         } else if (type === CAMP_BENCH_STATIC_ID || type === PLANK_PILE_STATIC_ID
             || type === SUPPLY_CRATE_STATIC_ID || type === CAMP_BARREL_STATIC_ID
             || type === STUMP_WITH_AXE_STATIC_ID || type === WATER_TROUGH_2X1_STATIC_ID
@@ -300,7 +298,6 @@ export const gmStaticTools = {
         } else if (object.type === LOG_PILE_STATIC_ID) {
             GMManager.campObjectFacing.value = status.facing ?? '+Z'
             GMManager.logPileLength.value = status.length === 2 || status.length === 3 ? status.length : 1
-            GMManager.logPileTarp.value = status.tarp === true
         } else if (object.type === STONE_OBSTACLE_STATIC_ID) {
             const {length, orientation, ...requirements} = normalizeStoneObstacle(status)
             GMManager.stoneObstacleLength.value = length
@@ -334,7 +331,6 @@ export const gmStaticTools = {
         if (object.type === CAMP_FENCE_STATIC_ID) GMManager.campFenceDamaged.value = false
         if (object.type === CEMETERY_IRON_FENCE_STATIC_ID) GMManager.cemeteryFenceIsCorner.value = false
         if (object.type === STONE_FRAME_GRAVE_STATIC_ID) GMManager.graveSlabDisplaced.value = false
-        if (object.type === LOG_PILE_STATIC_ID) GMManager.logPileTarp.value = false
         if (object.type === CAMP_BENCH_STATIC_ID) GMManager.benchFur.value = false
         if (object.type === STONE_WALL_STATIC_ID) {
             GMManager.stoneWallPrecision.value = DEFAULT_STONE_WALL_PRECISION

@@ -184,20 +184,22 @@ export class StoneObstacle extends BaseStaticObject {
     private terrain?: CavernWorldRenderer
     private map?: MapBlock[][]
     private biome?: CavernBiome
-    private readonly seedX: number
-    private readonly seedZ: number
+    readonly rubbleOrigin: {x: number, z: number}
+    private readonly rubbleX: number
+    private readonly rubbleZ: number
     private slide?: {x: number, y: number, z: number, stepX: number, stepZ: number, startedAt?: number, dustBurst?: number}
-    private matrixStart = 0
-    private matrixEnd = 0
+    private bodyMatrixIndex = 0
     private destinationY = 0
 
     constructor(position: Vector3, metadata?: StoneObstacleMetadata) {
         super(STONE_OBSTACLE_STATIC_ID, position, 0, Vector2.Zero(), null)
-        this.seedX = position.x
-        this.seedZ = position.z
         this.status = normalizeStoneObstacle(metadata)
-        this.renderPosition.x = position.x + (this.getSizeX() - 1) / 2
-        this.renderPosition.z = position.z + (this.getSizeZ() - 1) / 2
+        this.rubbleOrigin = this.status.rubbleOrigin ?? {x: position.x, z: position.z}
+        const offsetX = (this.getSizeX() - 1) / 2, offsetZ = (this.getSizeZ() - 1) / 2
+        this.rubbleX = this.rubbleOrigin.x + offsetX
+        this.rubbleZ = this.rubbleOrigin.z + offsetZ
+        this.renderPosition.x = position.x + offsetX
+        this.renderPosition.z = position.z + offsetZ
     }
 
     getSizeX() { return stoneObstacleSize(this.status, 'X') }
@@ -217,10 +219,12 @@ export class StoneObstacle extends BaseStaticObject {
     prepare(batches: StoneObstacleBatches, terrain: CavernWorldRenderer | undefined, map: MapBlock[][]) {
         const {x, z} = this.renderPosition
         const block = map[Math.round(x)]?.[Math.round(z)]
+        const rubbleBlock = map[Math.round(this.rubbleX)]?.[Math.round(this.rubbleZ)]
         this.terrain = terrain
         this.map = map
         this.prefab = terrain && block && !isCavernGap(block.type)
-            ? batches.get(terrain, this.biome ??= cavernTerrainForType(block.type)?.biome ?? 0) : null
+            ? batches.get(terrain, this.biome ??= (rubbleBlock && cavernTerrainForType(rubbleBlock.type)?.biome)
+                ?? cavernTerrainForType(block.type)?.biome ?? 0) : null
         if (this.prefab) batches.visible.add(this)
     }
 
@@ -232,11 +236,11 @@ export class StoneObstacle extends BaseStaticObject {
     render() {
         this.clearRenderMatrixCapture()
         if (!this.prefab) return
-        this.matrixStart = this.prefab.matrices.length
+        this.bodyMatrixIndex = this.prefab.matrices.length
         const {x, y, z} = this.renderPosition
         const {length, orientation} = this.status
         const alongX = orientation === 'X'
-        const random = (salt: number) => cavernRandom(this.seedX, this.seedZ, 7681 + salt)
+        const random = (salt: number) => cavernRandom(this.rubbleOrigin.x, this.rubbleOrigin.z, 7681 + salt)
         const reach = length / 2 - 0.20
         const start = alongX ? this.floorAt(x - reach, z) : this.floorAt(x, z - reach)
         const end = alongX ? this.floorAt(x + reach, z) : this.floorAt(x, z + reach)
@@ -252,23 +256,23 @@ export class StoneObstacle extends BaseStaticObject {
             .setTranslationFromFloats(x, this.destinationY, z)
         this.prefab.matrices.push(this.bodyMatrix)
 
+        const rubbleFloor = this.floorAt(this.rubbleX, this.rubbleZ)
         const count = 3 + Math.floor(random(4) * 2) + length - 1
         for (let i = 0; i < count; i++) {
             const salt = 10 + i * 6
             const along = (random(salt) - 0.5) * (length + 0.43)
             const across = (0.44 + random(salt + 1) * 0.29) * (i % 2 ? -1 : 1)
-            const px = x + (alongX ? along : across), pz = z + (alongX ? across : along)
+            const px = this.rubbleX + (alongX ? along : across), pz = this.rubbleZ + (alongX ? across : along)
             const floor = this.floorAt(px, pz)
-            if (floor === undefined || Math.abs(floor - center) > 0.65) continue
+            if (floor === undefined || rubbleFloor === undefined || Math.abs(floor - rubbleFloor) > 0.65) continue
             const size = 0.15 + random(salt + 2) * 0.23
             this.prefab.matrices.push(Matrix.Scaling(size, size * (0.37 + random(salt + 3) * 0.35), size * 0.88)
                 .multiply(Matrix.RotationY(random(salt + 4) * Math.PI * 2))
                 .setTranslationFromFloats(px, floor - 0.022, pz))
         }
-        this.matrixEnd = this.prefab.matrices.length
         if (this.slide) this.applySlidePose(Date.now())
         else this.bodyMatrix.invertToRef(this.inverseBodyMatrix)
-        this.captureMatrixHeights(this.prefab, this.matrixStart)
+        this.captureMatrixHeights(this.prefab, this.bodyMatrixIndex)
     }
 
     updateSlide(time: number, dust: StoneSlideDust) {
@@ -289,13 +293,11 @@ export class StoneObstacle extends BaseStaticObject {
             const width = stepX ? this.getSizeZ() : this.getSizeX()
             dust.emit(x, this.floorAt(x, z) ?? body[13] + 0.035, z, stepX, stepZ, width)
         }
-        for (let i = this.matrixStart; i < this.matrixEnd; i++) {
-            batch.matrices[i].copyToArray(batch.matrixBuffer, i * 16)
-        }
-        uploadWorldInstanceMatrixRange(batch.mesh, batch.matrixBuffer, this.matrixStart, this.matrixEnd)
+        this.bodyMatrix.copyToArray(batch.matrixBuffer, this.bodyMatrixIndex * 16)
+        uploadWorldInstanceMatrixRange(batch.mesh, batch.matrixBuffer, this.bodyMatrixIndex, this.bodyMatrixIndex + 1)
         if (!this.slide) {
             this.clearRenderMatrixCapture()
-            this.captureMatrixHeights(batch, this.matrixStart)
+            this.captureMatrixHeights(batch, this.bodyMatrixIndex)
         }
         return this.isSliding
     }
@@ -304,14 +306,11 @@ export class StoneObstacle extends BaseStaticObject {
         const slide = this.slide!
         const progress = Math.max(0, Math.min(1, (time - (slide.startedAt ?? time)) / SLIDE_DURATION_MS))
         const fraction = progress * progress * (3 - 2 * progress)
-        const body = this.bodyMatrix.m
-        const dx = slide.x + (this.renderPosition.x - slide.x) * fraction - body[12]
-        const dy = slide.y + (this.destinationY - slide.y) * fraction - body[13]
-        const dz = slide.z + (this.renderPosition.z - slide.z) * fraction - body[14]
-        for (let i = this.matrixStart; i < this.matrixEnd; i++) {
-            const matrix = this.prefab!.matrices[i]
-            matrix.setTranslationFromFloats(matrix.m[12] + dx, matrix.m[13] + dy, matrix.m[14] + dz)
-        }
+        this.bodyMatrix.setTranslationFromFloats(
+            slide.x + (this.renderPosition.x - slide.x) * fraction,
+            slide.y + (this.destinationY - slide.y) * fraction,
+            slide.z + (this.renderPosition.z - slide.z) * fraction,
+        )
         this.bodyMatrix.invertToRef(this.inverseBodyMatrix)
         if (progress === 1) this.slide = undefined
         return progress

@@ -28,11 +28,13 @@
                     </select>
                 </label>
                 <label>Environment map
-                    <select v-model="editor.draft.environmentMap">
+                    <select v-model="editor.draft.environmentMap" @change="clearNonCavernRandomization">
                         <option :value="undefined">Inherit / world default</option>
                         <option v-for="map in environmentMaps" :key="map.id" :value="map.id">{{ map.name }}</option>
                     </select>
                 </label>
+                <CavernRandomizationFields v-if="isCavernEnvironmentMapId(editor.draft.environmentMap)" v-model="areaCavernRandomization" />
+                <p v-if="isCavernEnvironmentMapId(editor.draft.environmentMap) && worldEnvironment?.type === 'outdoor'" class="areas-hint">These levels apply to generated cavern terrain in indoor worlds.</p>
                 <div class="areas-actions">
                     <button class="dialog-button" :disabled="editor.draft.points.length < 6" @click="finishDrawing">Finish polygon</button>
                     <button class="dialog-button" @click="editor.apply(); draw()">Apply changes</button>
@@ -86,9 +88,12 @@ import { GMManager } from '@/gm/GM'
 import { WorldAreaPreview } from '@/gm/worldAreaPreview'
 import { Renderer } from '@/babylon/scene/renderer'
 import { MyPlayer } from '@/data/myPlayer'
-import { environmentMaps } from '@game/world/environmentMaps'
+import { environmentMaps, isCavernEnvironmentMapId } from '@game/world/environmentMaps'
+import { DEFAULT_CAVERN_RANDOMIZATION, type CavernRandomization } from '@game/world/cavernRandomization'
+import type { WorldEnvironment } from '@game/db/documents/worldDoc'
+import CavernRandomizationFields from './CavernRandomizationFields.vue'
 
-const props = defineProps<{worldId: number | null, worlds: Array<{id: number, name: string}>}>()
+const props = defineProps<{worldId: number | null, worlds: Array<{id: number, name: string}>, worldEnvironment?: WorldEnvironment}>()
 const emit = defineEmits<{(event: 'world-change', id: number): void}>()
 const editor = reactive(new WorldAreasEditor())
 const root = ref<HTMLElement | null>(null), canvas = ref<HTMLCanvasElement | null>(null)
@@ -99,6 +104,24 @@ let space = false
 let drag: {kind: 'pan' | 'vertex', id: number, x: number, y: number, original?: number[]} | null = null
 
 const areaIndex = computed(() => new WorldAreaIndex(editor.areas))
+const areaCavernRandomization = computed({
+    get() {
+        let area = editor.draft
+        const visited = new Set<number>()
+        while (area && !visited.has(area.id)) {
+            if (area.cavernRandomization) return area.cavernRandomization
+            visited.add(area.id)
+            area = editor.areas.find(parent => parent.id === area?.parentId) ?? null
+        }
+        return props.worldEnvironment?.cavernRandomization ?? DEFAULT_CAVERN_RANDOMIZATION
+    },
+    set(levels: CavernRandomization) {
+        if (editor.draft) editor.draft.cavernRandomization = levels
+    },
+})
+const clearNonCavernRandomization = () => {
+    if (editor.draft && !isCavernEnvironmentMapId(editor.draft.environmentMap)) delete editor.draft.cavernRandomization
+}
 const treeRows = computed(() => {
     const rows: Array<{area: WorldArea, depth: number}> = []
     const visit = (parentId: number | undefined, depth: number) => {

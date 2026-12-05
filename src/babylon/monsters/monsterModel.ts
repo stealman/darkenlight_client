@@ -18,11 +18,9 @@ import { enqueueActorVisualPreparation } from '@/babylon/scene/actorVisualPrepar
 import { AudioManager, FootStepSpeeds, FootStepTypes } from '@/babylon/audio/audioManager'
 import { AudioUtils } from '@/babylon/audio/audioUtils'
 import { WATER_BLOCK_TYPE } from '@/babylon/world/terrainManager'
-import { TerrainManager } from '@/babylon/world/terrainManager'
 import { Settings } from '@/settings/settings'
 import { Lights } from '@/babylon/scene/lights'
 import { MyPlayer } from '@/data/myPlayer'
-import { GfxManager } from '@/babylon/gfx/gfxManager'
 
 const FAR_LOD_DISTANCE_SQUARED = 30 ** 2
 const NEAR_LOD_DISTANCE_SQUARED = 28 ** 2
@@ -72,7 +70,6 @@ export class MonsterModel implements EquipBearer {
 
     isDying: boolean = false
     fadeOutTimer: number = 0
-    fadeOutStarted: boolean = false
 
     constructor(monsterType: MonsterType, parent: Monster) {
         this.parent = parent
@@ -172,10 +169,6 @@ export class MonsterModel implements EquipBearer {
 
         // Dying fade out
         if (this.isDying && this.fadeOutTimer > 0 && new Date().getTime() > this.fadeOutTimer) {
-            if (!this.fadeOutStarted) {
-                this.createDyingParticleEffect()
-                this.fadeOutStarted = true
-            }
             // burrow into the ground while fading out
             this.node.position.y -= 0.003 * Renderer.animationSpeedRatio
         }
@@ -389,7 +382,9 @@ export class MonsterModel implements EquipBearer {
             }
         })
 
-        if (this.mesh && !this.activeAnims.has(target!)) {
+        if (this.activeAnims.has(target)) {
+            if (target.weightChange < 0) target.fadeIn()
+        } else if (this.mesh) {
             target.start(fadeIn, speed, loop)
             this.activeAnims.add(target)
         }
@@ -531,70 +526,5 @@ export class MonsterModel implements EquipBearer {
 
     isActive(): boolean {
         return this.parent.insideView && this.initialized
-    }
-
-    createDyingParticleEffect() {
-        const highDetail = Settings.isDetalLevelHigh()
-        const particleCount = highDetail ? 200 : Settings.isDetailLevelMedium() ? 64 : 24
-        const particleSizeRatio = highDetail ? 1 : 1.25
-        const ps = GfxManager.getDeathParticleSystem()
-        if (!ps) return
-        ps.color1.set(1, 1, 1, 1)
-        ps.color2.set(1, 1, 1, 1)
-        ps.colorDead.set(0, 0, 0, 1)
-
-        // Set particle color based on terrain type
-        const block = WorldDataManager.getBlockOnPosition(this.parent.pos)
-        if (block) {
-            TerrainManager.setParticleSplashColorByTerrainType(ps, block)
-        }
-
-        // Babylon particles are effectively self-lit, so without this they stay
-        // unnaturally bright outdoors at night. Match their RGB brightness to
-        // the continuous day/night blend while preserving terrain tint/alpha.
-        if (!Lights.indoor) {
-            const brightness = 0.3 + (0.7 * Lights.daylightFactor)
-            ps.color1.r *= brightness
-            ps.color1.g *= brightness
-            ps.color1.b *= brightness
-            ps.color2.r *= brightness
-            ps.color2.g *= brightness
-            ps.color2.b *= brightness
-            ps.colorDead.r *= brightness
-            ps.colorDead.g *= brightness
-            ps.colorDead.b *= brightness
-        }
-
-        const xOff = Math.sin(this.modelRotation + Math.PI / 2) * -0.75
-        const zOff = Math.cos(this.modelRotation + Math.PI / 2) * -0.75
-
-        // Particle positions are emitted in world space; no scene node is needed.
-        ;(ps.emitter as Vector3).copyFrom(this.node.position)
-
-        ps.minEmitBox = new Vector3(-0.7 + xOff  , -0.2, -0.7 + zOff)
-        ps.maxEmitBox = new Vector3(0.7 + xOff, 0.2, 0.7 + zOff)
-
-        // At updateSpeed 0.02 this is ~1.25–2.9 real seconds, covering the
-        // upward burst and fall without a long simulation below the floor.
-        ps.minLifeTime = 1.5
-        ps.maxLifeTime = 3.5
-        ps.minEmitPower = 0.15
-        ps.maxEmitPower = 0.4
-        ps.minSize = 0.1 * particleSizeRatio
-        ps.maxSize = 0.15 * particleSizeRatio
-
-        ps.direction1 = new Vector3(-0.8, 2.5, -0.8)
-        ps.direction2 = new Vector3(0.8, 4.0, 0.8)
-        ps.gravity = new Vector3(0, -1, 0)
-
-        ps.emitRate = 0
-        ps.manualEmitCount = particleCount
-        ps.updateSpeed = 0.02
-
-        // Stop emission after the first rendered batch, then retain the empty
-        // system for reuse. A tiny targetStopDuration could stop before the
-        // first batch on slower frames, discarding the effect immediately.
-        ps.onBeforeDrawParticlesObservable.addOnce(() => ps.stop())
-        ps.start()
     }
 }

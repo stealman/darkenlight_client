@@ -12,6 +12,7 @@ export type TerrainSplat = {
     deadTime: number
     type: number
     seed: number
+    surfaceDepth?: number
 }
 
 export const fightSplatShader = `
@@ -41,13 +42,15 @@ export const fightSplatShader = `
         for (int i = int(range.x); i < int(range.y); i += 3) {
             vec4 stamp = terrainSplatTexel(i);
             vec3 delta = positionW - stamp.xyz;
-            if (abs(delta.y) >= 0.24 || any(greaterThan(abs(delta.xz), vec2(0.46)))) continue;
+            if (delta.y >= 0.24 || any(greaterThan(abs(delta.xz), vec2(0.46)))) continue;
             vec4 profile = terrainSplatTexel(i + 1);
             vec2 axis = vec2(stamp.w, profile.x);
             vec2 p = vec2(dot(delta.xz, axis), dot(delta.xz, vec2(-axis.y, axis.x))) / profile.yz;
             float distance2 = dot(p, p);
             if (distance2 >= 1.0) continue;
-            vec2 kindSeed = terrainSplatTexel(i + 2).xy;
+            vec3 kindSeed = terrainSplatTexel(i + 2).xyz;
+            float surfaceDistance = max(delta.y, -delta.y - kindSeed.z);
+            if (surfaceDistance >= 0.24) continue;
             float age = clamp((terrainStepTime - profile.w) / ${FIGHT_SPLAT_TTL / 1000}.0, 0.0, 1.0);
             float fade = 1.0 - smoothstep(0.16, 1.0, age);
             if (fade <= 0.0) continue;
@@ -70,7 +73,7 @@ export const fightSplatShader = `
             float coverage = max(center * mix(0.70, 1.0, grain), drops * 0.66)
                 * (1.0 - smoothstep(0.84, 1.0, distance2));
             if (kindSeed.x > 5.0) coverage *= smoothstep(0.30, 0.74, grain);
-            float opacity = coverage * fade * facing * (1.0 - smoothstep(0.13, 0.24, abs(delta.y)));
+            float opacity = coverage * fade * facing * (1.0 - smoothstep(0.13, 0.24, surfaceDistance));
             vec3 pigment = splatPigment(kindSeed.x);
             // Keep the underlying grain and lighting while tinting dark and bright terrain alike.
             vec3 stained = albedo * (0.38 + pigment * 0.66) + pigment * 0.16;

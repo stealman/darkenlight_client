@@ -153,7 +153,7 @@ export class CavernWebDecorationPreview {
     }
 
     render(layout: CavernLayout, heightAt: CavernWebHeightAt, options: CavernWebPreviewOptions) {
-        this.mesh?.dispose()
+        this.mesh?.dispose(false, false, true)
         this.mesh = undefined
         if (options.clusters <= 0) return 0
         const lines: CavernWebPoint[][] = []
@@ -168,9 +168,9 @@ export class CavernWebDecorationPreview {
             })
         }
         if (!lines.length) return 0
-        const mesh = this.mesh = MeshBuilder.CreateLineSystem('cavernWebPreview', {lines: toVectorLines(lines)}, this.parent.getScene())
+        const mesh = this.mesh = MeshBuilder.CreateLineSystem('cavernWebPreview',
+            {lines: toVectorLines(lines), material: this.material}, this.parent.getScene())
         mesh.parent = this.parent
-        mesh.material = this.material
         mesh.isPickable = false
         mesh.alphaIndex = 8
         mesh.alwaysSelectAsActiveMesh = true
@@ -178,5 +178,5 @@ export class CavernWebDecorationPreview {
     }
 
     setEnabled(enabled: boolean) { this.mesh?.setEnabled(enabled) }
-    dispose() { this.mesh?.dispose(); this.mesh = undefined; this.material.dispose() }
+    dispose() { this.mesh?.dispose(false, false, true); this.mesh = undefined; this.material.dispose() }
 }

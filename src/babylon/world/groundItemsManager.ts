@@ -11,7 +11,8 @@ import {
     SpriteManager,
     Texture,
     Vector2,
-    Vector3
+    Vector3,
+    VertexData
 } from '@babylonjs/core'
 import { ViewportManager } from '@/utils/viewport'
 import { Item } from '@/data/items/item'
@@ -28,6 +29,10 @@ import { Connector } from '@/network/connector'
 import { PickItemMsg } from '@/network/messages'
 import { PartyManager } from '@/data/partyManager'
 import { CharacterManager } from '@/babylon/character/characterManager'
+import { TerrainManager } from './terrainManager'
+import type { CavernWorldRenderer } from './cavernWorldRenderer'
+
+const groundItemSurface = {min: 0, max: 0}
 
 export const GroundItemsManager = {
     scene: null as Scene | null,
@@ -38,6 +43,7 @@ export const GroundItemsManager = {
     visibleItems: new Array<GroundItem>(),
     visibleItemsDirty: true,
     itemBuffersDirty: true,
+    cavernSurfaceRevision: undefined as number | undefined,
     lastVisiblePlayerX: Number.NaN,
     lastVisiblePlayerZ: Number.NaN,
     viewportWasInitialized: false,
@@ -47,6 +53,8 @@ export const GroundItemsManager = {
     tmpRot: new Matrix(),
     tmpScale: new Matrix(),
     tmpWorld: new Matrix(),
+    tmpFootprintTransform: new Matrix(),
+    tmpFootprintCorner: new Vector3(),
     tmpQuat: Quaternion.Identity(),
     visibleFxItemsById: new Map<number, GroundItem>(),
     activeFxCountByItemId: new Map<number, number>(),
@@ -91,6 +99,7 @@ export const GroundItemsManager = {
         this.visibleItems.length = 0
         this.visibleItemsDirty = true
         this.itemBuffersDirty = true
+        this.cavernSurfaceRevision = undefined
         this.lastVisiblePlayerX = Number.NaN
         this.lastVisiblePlayerZ = Number.NaN
         this.viewportWasInitialized = false
@@ -124,8 +133,8 @@ export const GroundItemsManager = {
 
         const sourceMesh = equipType.mesh
         const groundMesh = new EquipBatchMesh(`ground-item-${modelId}`, scene)
-        const groundGeometry = sourceMesh.geometry?.copy(`ground-item-geo-${modelId}`)
-        groundGeometry?.applyToMesh(groundMesh)
+        // The ground batch supplies its own per-instance UVs.
+        if (sourceMesh.geometry) VertexData.ExtractFromMesh(sourceMesh, false, true).applyToMesh(groundMesh)
         groundMesh.material = sourceMesh.material
         groundMesh.position.copyFrom(sourceMesh.position)
         groundMesh.rotation.copyFrom(sourceMesh.rotation)
@@ -209,6 +218,7 @@ export const GroundItemsManager = {
 
     onFrame(timeRate: number, time: number) {
         this.updateVisibleItems()
+        if (this.cavernSurfaceRevision !== TerrainManager.currentCavern?.surfaceRevision) this.itemBuffersDirty = true
         if (time >= this.hoverNameDisplayTime) this.hoveredItem = null
         this.detectNearestItemProximity(time)
         for (const item of this.animatingItems) {
@@ -263,6 +273,8 @@ export const GroundItemsManager = {
     },
 
     renderItems() {
+        const cavern = TerrainManager.currentCavern
+        this.cavernSurfaceRevision = cavern?.surfaceRevision
         const itemsByType = new Map<GroundItemType, Array<GroundItem>>()
         const flatItemsByType = new Map<GroundFlatItemType, Array<GroundItem>>()
 
@@ -302,12 +314,13 @@ export const GroundItemsManager = {
             Matrix.ScalingToRef(type.scale.x, type.scale.y, type.scale.z, this.tmpScale)
             let i = 0
             for (const item of typeItems) {
-                const itemY = item.pos.y + item.yOffset
-                Matrix.TranslationToRef(item.pos.x + item.dropOffsetX, itemY, item.pos.z + item.dropOffsetZ, this.tmpPos)
+                Matrix.TranslationToRef(item.pos.x, item.pos.y, item.pos.z, this.tmpPos)
                 Quaternion.FromEulerAnglesToRef(this.ITEM_ROTATION_X, item.rotationY, 0, this.tmpQuat)
                 Matrix.FromQuaternionToRef(this.tmpQuat, this.tmpRot)
                 this.tmpRot.multiplyToRef(this.tmpPos, this.tmpWorld)
                 this.tmpScale.multiplyToRef(this.tmpWorld, this.tmpWorld)
+                this.updateCavernItemHeight(item, type.mesh, type.corners, cavern)
+                this.tmpWorld.addTranslationFromFloats(item.dropOffsetX, item.animatedY - item.pos.y, item.dropOffsetZ)
 
                 this.tmpWorld.copyToArray(type.instanceBuffer, i * 16)
                 type.uvBuffer[i * 2] = item.matVector.x
@@ -331,11 +344,12 @@ export const GroundItemsManager = {
             type.ensureThinBuffers(type)
             let i = 0
             for (const item of typeItems) {
-                const itemY = item.pos.y + item.yOffset + this.ITEM_FLAT_Y_LIFT
-                Matrix.TranslationToRef(item.pos.x + item.dropOffsetX, itemY, item.pos.z + item.dropOffsetZ, this.tmpPos)
+                Matrix.TranslationToRef(item.pos.x, item.pos.y + this.ITEM_FLAT_Y_LIFT, item.pos.z, this.tmpPos)
                 Quaternion.FromEulerAnglesToRef(this.ITEM_FLAT_ROTATION_X, item.rotationY, 0, this.tmpQuat)
                 Matrix.FromQuaternionToRef(this.tmpQuat, this.tmpRot)
                 this.tmpRot.multiplyToRef(this.tmpPos, this.tmpWorld)
+                this.updateCavernItemHeight(item, type.mesh, type.corners, cavern)
+                this.tmpWorld.addTranslationFromFloats(item.dropOffsetX, item.animatedY - item.pos.y, item.dropOffsetZ)
                 this.tmpWorld.copyToArray(type.instanceBuffer, i * 16)
                 i++
             }
@@ -346,6 +360,28 @@ export const GroundItemsManager = {
         })
 
         this.itemBuffersDirty = false
+    },
+
+    updateCavernItemHeight(item: GroundItem, mesh: Mesh, corners: readonly Vector3[], cavern?: CavernWorldRenderer) {
+        if (item.cavernRevision === cavern?.surfaceRevision) return
+        item.cavernRevision = cavern?.surfaceRevision
+        item.terrainLift = 0
+        if (!cavern || !corners.length) return
+
+        // Use the resting pose, including the model's rotation and scale, before adding the drop or bounce animation.
+        this.tmpWorld.multiplyToRef(mesh.getWorldMatrix(), this.tmpFootprintTransform)
+        let minX = Infinity, minY = Infinity, minZ = Infinity, maxX = -Infinity, maxZ = -Infinity
+        for (const corner of corners) {
+            const {x, y, z} = Vector3.TransformCoordinatesToRef(corner, this.tmpFootprintTransform, this.tmpFootprintCorner)
+            minX = Math.min(minX, x)
+            minY = Math.min(minY, y)
+            minZ = Math.min(minZ, z)
+            maxX = Math.max(maxX, x)
+            maxZ = Math.max(maxZ, z)
+        }
+        if (cavern.sampleSurfaceRange(minX, minZ, maxX, maxZ, groundItemSurface)) {
+            item.terrainLift = Math.max(0, groundItemSurface.max + 0.02 - minY)
+        }
     },
 
     getOrCreateFlatType(item: GroundItem): GroundFlatItemType | null {
@@ -523,7 +559,7 @@ export const GroundItemsManager = {
 
             particle.position.set(
                 item.pos.x + xOffset,
-                item.pos.y + yOffset,
+                item.renderY + yOffset,
                 item.pos.z + zOffset
             )
 
@@ -637,6 +673,7 @@ class GroundItem {
     dropOffsetZ = 0
     private dropStartTime = 0
     private dropStart: Vector3 | null = null
+    private dropRemaining = 0
 
     static readonly BOUNCE_HEIGHT = 0.175
     static readonly BOUNCE_SPEED = 0.008
@@ -648,6 +685,8 @@ class GroundItem {
     rotationY: number = 0
     bounce: boolean = false
     yOffset: number = 0
+    terrainLift = 0
+    cavernRevision?: number
     nameDisplayTime: number = 0
     nextAutoPickupTime: number = 0
     fxParticleCount: number
@@ -666,10 +705,19 @@ class GroundItem {
         this.fxParticleCount = item.isEquippable() ? 4 : 2
     }
 
+    get renderY() {
+        return this.pos.y + this.terrainLift
+    }
+
+    get animatedY() {
+        return this.renderY + this.yOffset - this.terrainLift * this.dropRemaining
+    }
+
     startDrop(source: { x: number, y: number, z: number }) {
         this.dropStart = new Vector3(source.x, source.y + 0.45, source.z)
         this.dropStartTime = Date.now()
         this.dropping = true
+        this.dropRemaining = 1
         this.dropOffsetX = source.x - this.pos.x
         this.dropOffsetZ = source.z - this.pos.z
         this.yOffset = this.dropStart.y - this.pos.y
@@ -685,7 +733,7 @@ class GroundItem {
     }
 
     getNameTextNodeWorldPosition(): Vector3 {
-        return new Vector3(this.pos.x, this.pos.y + 0.5 + this.yOffset, this.pos.z)
+        return new Vector3(this.pos.x, this.animatedY + 0.5, this.pos.z)
     }
 
     getNameTextNodeScreenPosition(): Vector3 | null {
@@ -696,6 +744,7 @@ class GroundItem {
         if (this.dropping && this.dropStart) {
             const progress = Math.min(1, Math.max(0, (time - this.dropStartTime) / GroundItem.DROP_DURATION))
             const remaining = 1 - progress
+            this.dropRemaining = remaining
             this.dropOffsetX = (this.dropStart.x - this.pos.x) * remaining
             this.dropOffsetZ = (this.dropStart.z - this.pos.z) * remaining
             this.yOffset = (this.dropStart.y - this.pos.y) * remaining + 4 * GroundItem.DROP_HEIGHT * progress * remaining
@@ -738,12 +787,14 @@ class GroundItemType {
     instanceBuffer: Float32Array = new Float32Array(0)
     uvBuffer: Float32Array = new Float32Array(0)
     scale: Vector3
+    readonly corners: readonly Vector3[]
     thinReady: boolean = false
 
     constructor(id: number, mesh: Mesh, scale: Vector3) {
         this.id = id
         this.mesh = mesh
         this.scale = scale
+        this.corners = mesh.getBoundingInfo()?.boundingBox.vectors.map(corner => corner.clone()) ?? []
     }
 
     ensureThinBuffers(type: GroundItemType) {
@@ -783,6 +834,7 @@ class GroundFlatItemType {
     id: string
     mesh: Mesh | null = null
     material: PBRMaterial | null = null
+    readonly corners: readonly Vector3[]
     count: number = -1
     instanceBuffer: Float32Array = new Float32Array(0)
     thinReady: boolean = false
@@ -791,6 +843,7 @@ class GroundFlatItemType {
         this.id = id
         this.mesh = mesh
         this.material = material
+        this.corners = mesh.getBoundingInfo()?.boundingBox.vectors.map(corner => corner.clone()) ?? []
     }
 
     ensureThinBuffers(type: GroundFlatItemType) {

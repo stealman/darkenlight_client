@@ -28,7 +28,6 @@ export interface CampObjectMetadata {
     facing?: CampObjectFacing
     length?: number
     containerId?: string
-    tarp?: boolean
     fur?: boolean
 }
 
@@ -153,12 +152,12 @@ abstract class CampObject extends BaseStaticObject {
 export class CampBench extends CampObject {
     private readonly planks: WoodPiece[]
     private readonly legs: WoodPiece[]
-    private readonly fur: boolean
+    private readonly furMatrix?: Matrix
 
     constructor(type: number, position: Vector3, material: Vector2, accentMaterial: Vector2, metadata?: CampObjectMetadata) {
         super(type, position, material, accentMaterial, metadata)
-        this.fur = metadata?.fur === true
-        this.status = {facing: this.facing, fur: this.fur}
+        const fur = metadata?.fur === true
+        this.status = {facing: this.facing, fur}
         this.prefab = TaperedBlockBatch.prefab
         const variation = createStaticVariation(MyPlayer.worldId, position, type)
         const frame = Matrix.RotationY(this.yaw + variation.signed(0, 70) * 0.055)
@@ -167,6 +166,18 @@ export class CampBench extends CampObject {
         const widthDifference = 0.025 + variation.unit(0, 72) * 0.013
         const skewDirection = variation.unit(0, 73) < 0.5 ? -1 : 1
         const seatSkew = skewDirection * (0.022 + variation.unit(0, 74) * 0.028)
+        if (fur) {
+            this.furMatrix = Matrix.Scaling(1.67, 0.68, 1)
+                .multiply(Matrix.RotationX(Math.PI / 2))
+                .multiply(Matrix.FromValues(
+                    1, 0, seatSkew, 0,
+                    0, 1, 0, 0,
+                    0, 0, 1, 0,
+                    0, 0, 0, 1,
+                ))
+                .setTranslationFromFloats(0, seatHeight + 0.027, wideSide * widthDifference)
+                .multiply(frame)
+        }
         this.planks = [-1, 1].map((side, index) => {
             const thickness = 0.10 + variation.signed(index, 3) * 0.011
             const width = 0.195 + side * wideSide * widthDifference + variation.signed(index, 4) * 0.005
@@ -222,12 +233,10 @@ export class CampBench extends CampObject {
         for (const {matrix, shape} of this.legs) {
             TaperedBlockBatch.add(placeStaticPart(matrix, this.renderPosition), this.accentMaterial, shape, legWeather)
         }
-        if (this.fur) {
-            StaticSurfacePlanes.getPrefab().matrices.push(Matrix.Scaling(1.67, 0.43, 1)
-                .multiply(Matrix.RotationX(Math.PI / 2))
-                .multiply(Matrix.RotationY(this.yaw))
-                .multiply(Matrix.Translation(this.renderPosition.x, this.renderPosition.y + 0.455, this.renderPosition.z)))
-            StaticSurfacePlanes.getPrefab().uvData.push(StaticSurfaceAtlas.fur)
+        if (this.furMatrix) {
+            const surface = StaticSurfacePlanes.getPrefab()
+            surface.matrices.push(placeStaticPart(this.furMatrix, this.renderPosition))
+            surface.uvData.push(StaticSurfaceAtlas.fur)
         }
     }
 }
@@ -502,13 +511,11 @@ export class PlankPile extends WoodPile {
 
 export class LogPile extends WoodPile {
     private readonly length: number
-    private readonly tarp: boolean
 
     constructor(type: number, position: Vector3, material: Vector2, accentMaterial: Vector2, metadata?: CampObjectMetadata) {
         super(type, position, material, accentMaterial, metadata)
         this.length = metadata?.length === 2 || metadata?.length === 3 ? metadata.length : 1
-        this.tarp = metadata?.tarp === true
-        this.status = {facing: this.facing, length: this.length, tarp: this.tarp}
+        this.status = {facing: this.facing, length: this.length}
         this.renderPosition.set(
             position.x - 0.5 + this.getSizeX() / 2,
             position.y,
@@ -522,16 +529,6 @@ export class LogPile extends WoodPile {
             [-0.24, 0, -0.14], [0.24, 0, -0.14], [0, 0, 0.18],
             [-0.14, 1, 0], [0.2, 1, 0.04], [0.02, 2, 0.01],
         ])
-    }
-
-    override render() {
-        super.render()
-        if (!this.tarp) return
-        StaticSurfacePlanes.getPrefab().matrices.push(Matrix.Scaling(0.82, this.length - 0.10, 1)
-            .multiply(Matrix.RotationX(Math.PI / 2))
-            .multiply(Matrix.RotationY(this.yaw))
-            .multiply(Matrix.Translation(this.renderPosition.x, this.renderPosition.y + 0.71, this.renderPosition.z)))
-        StaticSurfacePlanes.getPrefab().uvData.push(StaticSurfaceAtlas.tarp)
     }
 
     getSizeX(): number {

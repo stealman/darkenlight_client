@@ -112,9 +112,16 @@ test('cavern archway walls bury both flanks and preserve a tunnel through the fu
 })
 
 function loadCavernSurface(chunks, decoration) {
+    const levels = load('../../server/darkenlight_server/src/world/cavernRandomization')
+    const worldAreas = load('../../server/darkenlight_server/src/world/worldAreas', {'./cavernRandomization': levels})
+    const randomization = load('cavernRandomization', {
+        '../../../../../server/darkenlight_server/src/world/cavernRandomization': levels,
+        '../../../../../server/darkenlight_server/src/world/worldAreas': worldAreas,
+    })
     return load('rockyCavernSurface', {'./cavernChunks': chunks, './cavernDecoration': decoration,
         './cavernBiomes': load('cavernBiomes', {'./cavernDecoration': decoration}),
         './cavernWaterLayout': waterLayout,
+        './cavernRandomization': randomization,
         '../../../../../server/darkenlight_server/src/world/cavernTerrain': terrainDefinitions})
 }
 
@@ -171,6 +178,155 @@ function assertWithin(actual, expected, tolerance) {
         else assert.ok(Math.abs(actual[i] - expected[i]) <= tolerance, `Sample ${i}: ${expected[i]} became ${actual[i]}`)
     }
 }
+
+test('cavern footprint height includes the highest part of a slope away from its center', () => {
+    const {sampleCavernGrid, sampleCavernGridRange} = load('cavernChunks')
+    const grid = {startX: 2, startZ: 5, columns: 2, row: 2, subdivisions: 1,
+        heights: new Float32Array([10, 0, 0, 10]), walkable: new Uint8Array([1, 1, 1, 1])}
+    const range = {min: Infinity, max: -Infinity}
+    sampleCavernGridRange(grid, 2.25, 5.4, 2.55, 5.7, range)
+    assert.equal(range.max, 10)
+    assert.ok(Math.abs(range.min - 5.5) < 1e-6)
+    assert.ok(sampleCavernGrid(grid, 2.4, 5.55) < range.max)
+    const acrossChunk = {min: Infinity, max: -Infinity}
+    sampleCavernGridRange(grid, 2.95, 4.9, 3.10, 5.1, acrossChunk)
+    assert.ok(Math.abs(acrossChunk.max - 1.5) < 1e-6)
+    assert.equal(acrossChunk.min, 0)
+})
+
+test('cavern randomization preserves the baseline at 5 and controls all five generated features', () => {
+    const chunks = load('cavernChunks')
+    const decoration = load('cavernDecoration', {'./cavernChunks': chunks})
+    const surface = loadCavernSurface(chunks, decoration)
+    const {prepareCavernChunks} = load('cavernChunkBaker', {
+        './rockyCavernSurface': surface, './cavernChunks': chunks, './cavernDecoration': decoration,
+    })
+    const {DEFAULT_CAVERN_RANDOMIZATION: defaults} = load('../../server/darkenlight_server/src/world/cavernRandomization')
+    const layout = {seed: 97035, tiles: Array.from({length: 64}, (_, x) => Array.from({length: 32}, (_, z) => {
+        if (z < 4 || x < 3 || x >= 61) return 'VOID'
+        if (z > 20 && z < 30) return 'DEPTHS'
+        return 2
+    }))}
+    const withLevels = (world, areas = []) => prepareCavernChunks({...layout, randomization: {
+        config: {world, areas, key: ''}, originX: 64, originZ: 32,
+    }})
+    const left = bake => bake('MEDIUM', {x: 0, z: 0})
+    const baseline = left(prepareCavernChunks(layout))
+    assert.deepEqual(left(withLevels(defaults)), baseline)
+    const measure = (key, value) => left(withLevels({...defaults, [key]: value}))
+    const floorVariation = chunk => {
+        const samples = Array.from({length: 16}, (_, i) => chunks.sampleCavernGrid(chunk.grid, i + 8, 12))
+        return Math.max(...samples) - Math.min(...samples)
+    }
+    assert.ok(floorVariation(measure('roughness', 10)) > floorVariation(measure('roughness', 1)))
+    const damp = chunk => chunk.rock.surface.reduce((count, value, i) => count + Number(i % 4 === 1 && value > 0.3), 0)
+    const dry = measure('moisture', 1), wet = measure('moisture', 10)
+    assert.ok(damp(wet) > damp(dry))
+    assert.deepEqual(wet.grid, dry.grid)
+    const wallRunoff = [], floorRunoff = []
+    for (let i = 0; i < wet.rock.positions.length / 3; i++) {
+        const [x, y, z] = wet.rock.positions.subarray(i * 3, i * 3 + 3)
+        if (x < 6 || z > 12 || wet.rock.surface[i * 4 + 2] !== 0 || wet.rock.surface[i * 4 + 1] <= 1) continue
+        assert.ok(z < 6.5, 'runoff stays near the wall')
+        if (y > 2.4) wallRunoff.push([x, z])
+        if (z >= 4.25 && y < 2.2 && chunks.sampleCavernGrid(wet.grid, x, z, true) !== undefined) floorRunoff.push([x, z])
+    }
+    assert.ok(floorRunoff.length > 0, 'moisture reaches the walkable floor')
+    assert.ok(floorRunoff.some(([x, z]) => wallRunoff.some(([wx, wz]) => Math.hypot(x - wx, z - wz) < 1.8)),
+        'floor moisture meets a wet patch on the adjacent wall')
+    const countMist = chunk => chunk.decorations.mist.reduce((count, value, i) =>
+        count + Number(i % decoration.CAVERN_MIST_RECIPE_SIZE === 4 && value >= 0), 0)
+    const countWebs = level => baseline.decorations.mist.reduce((count, value, i) =>
+        count + Number(i % decoration.CAVERN_MIST_RECIPE_SIZE === 4 && value < 0 && decoration.cavernWebMinimumLevel(value) <= level), 0)
+    assert.ok(countWebs(10) > countWebs(1))
+    assert.ok(countWebs(7) > countWebs(5))
+    assert.deepEqual(measure('webs', 7), baseline)
+    assert.ok(countMist(measure('mist', 10)) > countMist(measure('mist', 1)))
+    const broadMistCells = new Set()
+    for (let i = 0; i < baseline.decorations.mist.length; i += decoration.CAVERN_MIST_RECIPE_SIZE) {
+        const [x, , z, , profile] = baseline.decorations.mist.subarray(i, i + decoration.CAVERN_MIST_RECIPE_SIZE)
+        if (profile < decoration.CAVERN_MIST_BROAD_PROFILE) continue
+        const cell = `${Math.floor(x / 8)}:${Math.floor(z / 8)}`
+        assert.ok(!broadMistCells.has(cell))
+        broadMistCells.add(cell)
+    }
+    assert.ok(broadMistCells.size > 0 && broadMistCells.size < countMist(baseline))
+    assert.ok(measure('debris', 10).decorations.rocks.length > measure('debris', 1).decorations.rocks.length)
+
+    const adjusted = withLevels(defaults, [{points: [92, 40, 100, 40, 100, 50, 92, 50], levels: {...defaults, roughness: 10}}])
+    const modified = left(adjusted)
+    const right = adjusted('MEDIUM', {x: 32, z: 0})
+    assert.deepEqual(edge(modified, 31.5), edge(right, 31.5))
+    assert.equal(chunks.sampleCavernGrid(modified.grid, 12, 12), chunks.sampleCavernGrid(baseline.grid, 12, 12))
+    assert.notEqual(chunks.sampleCavernGrid(modified.grid, 30, 12), chunks.sampleCavernGrid(baseline.grid, 30, 12))
+})
+
+test('area web intensity follows the innermost override without changing the terrain key', () => {
+    const randomization = load('../../server/darkenlight_server/src/world/cavernRandomization')
+    const {cavernRandomizationConfig, cavernWebLevelAt, prepareCavernRandomization} = load('cavernRandomization', {
+        '../../../../../server/darkenlight_server/src/world/cavernRandomization': randomization,
+        '../../../../../server/darkenlight_server/src/world/worldAreas': load('../../server/darkenlight_server/src/world/worldAreas'),
+    })
+    const {DEFAULT_CAVERN_RANDOMIZATION: defaults} = randomization
+    const parent = {id: 1, points: [10, 10, 20, 10, 20, 20, 10, 20], cavernRandomization: {...defaults, moisture: 8, webs: 7}}
+    const child = {id: 2, parentId: 1, points: [12, 12, 18, 12, 18, 18, 12, 18], cavernRandomization: {...defaults, webs: 4}}
+    const config = cavernRandomizationConfig({...defaults, webs: 6}, [parent, child])
+    const updated = cavernRandomizationConfig({...defaults, webs: 7}, [parent, {...child, cavernRandomization: {...defaults, webs: 7}}])
+    assert.equal(updated.surfaceKey, config.surfaceKey)
+    assert.notEqual(updated.key, config.key)
+    for (const [x, z, level] of [[4, 4, 6], [11, 11, 7], [14, 14, 4]]) {
+        assert.equal(cavernWebLevelAt(config, x, z), level)
+        assert.equal(prepareCavernRandomization(config, 32, 32, 4, 4, 2).at(x - 4, z - 4).webs, level)
+    }
+    assert.notEqual(cavernRandomizationConfig(defaults, [parent]).surfaceKey, config.surfaceKey)
+    assert.equal(cavernRandomizationConfig(defaults, [child]).surfaceKey, undefined)
+})
+
+test('spider nests keep all existing webs as intensity increases, even on wet rock', () => {
+    const chunks = load('cavernChunks')
+    const decoration = load('cavernDecoration', {'./cavernChunks': chunks})
+    const surface = loadCavernSurface(chunks, decoration)
+    const {prepareCavernChunks} = load('cavernChunkBaker', {
+        './rockyCavernSurface': surface, './cavernChunks': chunks, './cavernDecoration': decoration,
+    })
+    const {DEFAULT_CAVERN_RANDOMIZATION: defaults} = load('../../server/darkenlight_server/src/world/cavernRandomization')
+    const spawn = {x: 15, z: 15, count: 2, range: 3}
+    const tiles = Array.from({length: 32}, (_, x) => Array.from({length: 32}, (_, z) =>
+        x >= 8 && x <= 22 && z >= 8 && z <= 22 ? 5 : 'VOID'))
+    const layout = {tiles, seed: 97035, spiderSpawns: [spawn]}
+    const measure = levels => {
+        const level = levels?.webs ?? 5
+        const randomization = levels && {config: {world: levels, areas: [], key: ''}, originX: 0, originZ: 0}
+        const chunk = prepareCavernChunks({...layout, randomization})('MEDIUM', {x: 0, z: 0})
+        const nest = new Map()
+        for (let i = 0; i < chunk.decorations.mist.length; i += decoration.CAVERN_MIST_RECIPE_SIZE) {
+            const [x, , z, scale, recipe] = chunk.decorations.mist.slice(i, i + decoration.CAVERN_MIST_RECIPE_SIZE)
+            if (recipe < 0 && decoration.cavernWebMinimumLevel(recipe) <= level && Math.hypot(x - spawn.x, z - spawn.z) < 9) {
+                nest.set(`${x}:${z}`, scale)
+            }
+        }
+        return nest
+    }
+    const defaultsInNest = measure(defaults)
+    assert.deepEqual(defaultsInNest, measure())
+    assert.ok(defaultsInNest.size >= 4 && defaultsInNest.size <= 8)
+    assert.deepEqual(measure({...defaults, moisture: 10}), defaultsInNest)
+    const slightlyReduced = measure({...defaults, moisture: 10, webs: 4})
+    const principalSites = [...defaultsInNest].filter(([, size]) => size >= 0.68 && size <= 0.82)
+    assert.equal(principalSites.length, 4)
+    for (const [site, size] of principalSites) assert.equal(slightlyReduced.get(site), size)
+    assert.ok(slightlyReduced.size >= defaultsInNest.size * 0.75)
+    const sparse = measure({...defaults, moisture: 10, webs: 1})
+    assert.ok(sparse.size > 0 && sparse.size < defaultsInNest.size)
+    let previous = sparse
+    for (let level = 2; level <= 10; level++) {
+        const next = measure({...defaults, moisture: 10, webs: level})
+        for (const [site, size] of previous) assert.equal(next.get(site), size, `Web ${site} disappeared at ${level}`)
+        if (level === 7) assert.ok(next.size >= defaultsInNest.size + 2)
+        previous = next
+    }
+    assert.ok(previous.size <= defaultsInNest.size + 5)
+})
 
 test('Dark Cavern adds sharper pit and terrace breaks while keeping gradual ramps walkable', () => {
     const chunks = load('cavernChunks')
@@ -562,9 +718,10 @@ test('decoration worker expands rock, mist and web recipes into deterministic me
     const worker = {self: {postMessage: (result, transfer) => outputs.push({result, transfer})}}
     load('cavernDecoration.worker', {'./cavernDecoration': decoration}, worker)
     const recipe = {seed: 2, rocks: new Float32Array([4.07, 2, 8, 0.3, 0.2, 77, 255 * 256]),
-        mist: new Float32Array([5, 2, 9, 0.8, 2, 1, 2, 1, 0.5, -decoration.CAVERN_WEB_RECIPE_YAW_OFFSET])}
-    const grid = {startX: 0, startZ: 0, row: 4, columns: 4, subdivisions: 1,
-        heights: new Float32Array(16).fill(2), walkable: new Uint8Array(16)}
+        mist: new Float32Array([5, 2, 9, 0.8, 2, 4, 2, 4, 0.5, decoration.encodeCavernWeb(0, 0, 5),
+            7, 2, 4, 0.6, decoration.encodeCavernWeb(0.7, 2, 7)])}
+    const grid = {startX: 0, startZ: 0, row: 12, columns: 12, subdivisions: 1,
+        heights: new Float32Array(144).fill(2), walkable: new Uint8Array(144)}
     worker.self.onmessage({data: {recipe, x: 0, z: 0, grid}})
     worker.self.onmessage({data: {recipe, x: 0, z: 0, grid}})
     assert.deepEqual(outputs[0], outputs[1])
@@ -572,11 +729,57 @@ test('decoration worker expands rock, mist and web recipes into deterministic me
     assert.ok(result.rocks.indices.length > 0)
     assert.equal(result.mist.indices.length, 12)
     assert.equal(result.mist.uvs.length, 16)
+    assert.equal(result.mist.opacity.length, result.mist.positions.length / 3)
+    assert.ok(transfer.includes(result.mist.opacity.buffer))
+    const broadRecord = recipe.mist.slice(0, decoration.CAVERN_MIST_RECIPE_SIZE)
+    broadRecord[4] += decoration.CAVERN_MIST_BROAD_PROFILE
+    const broadMist = decoration.buildCavernDecorations({...recipe, mist: broadRecord}, 0, 0).mist
+    const mistWidth = positions => Math.hypot(positions[3] - positions[0], positions[5] - positions[2])
+    assert.ok(mistWidth(broadMist.positions) > 2 * mistWidth(result.mist.positions))
+    assert.ok(Math.max(...broadMist.opacity) < Math.min(...result.mist.opacity) * 0.6)
     assert.ok(result.webs.lineLengths.length > 0)
     assert.ok(result.webs.positions.every(Number.isFinite))
+    assert.ok(result.webs.positions.every((value, i) => i % 3 !== 1 || value >= 2.029))
+    const withoutMist = {...recipe, mist: recipe.mist.slice(decoration.CAVERN_MIST_RECIPE_SIZE)}
+    assert.deepEqual(decoration.buildCavernDecorations(withoutMist, 0, 0, grid).webs, result.webs)
     assert.equal(result.webs.lineLengths.reduce((sum, length) => sum + length, 0) * 3, result.webs.positions.length)
+    assert.deepEqual([...result.webs.groups.slice(0, 3)], [4, 4, 5])
+    assert.deepEqual([...result.webs.groups.slice(4, 7)], [7, 4, 7])
+    assert.ok(result.webs.groups[3] < result.webs.groups[7])
+    assert.equal(result.webs.groups[7], 2 * result.webs.lineLengths.reduce((sum, length) => sum + length - 1, 0))
+    withoutMist.mist[4] = decoration.encodeCavernWeb(0, 0, 5, true)
+    const nestWebs = decoration.buildCavernDecorations(withoutMist, 0, 0, grid).webs
+    assert.deepEqual(nestWebs.groups, result.webs.groups)
+    assert.deepEqual(nestWebs.lineLengths, result.webs.lineLengths)
+    assert.ok(nestWebs.positions.some((value, i) => i % 3 === 0 && value + 0.3 < result.webs.positions[i]))
     assert.ok(transfer.includes(result.webs.positions.buffer))
     assert.ok(transfer.includes(result.webs.lineLengths.buffer))
+    assert.ok(transfer.includes(result.webs.groups.buffer))
+})
+
+test('cavern web previews retain their shared material when lines are rebuilt', async () => {
+    const babylon = await import('@babylonjs/core')
+    const {CavernWebDecorationPreview} = load('cavernWebDecoration', {
+        '@babylonjs/core': babylon, './cavernWebGeometry': load('cavernWebGeometry'),
+    })
+    const engine = new babylon.NullEngine()
+    const scene = new babylon.Scene(engine)
+    const preview = new CavernWebDecorationPreview(new babylon.TransformNode('preview', scene))
+    const tiles = Array.from({length: 8}, (_, x) => Array.from({length: 8}, (_, z) =>
+        x === 0 || z === 0 || x === 7 || z === 7 ? 'VOID' : 2))
+    const options = {clusters: 1, scale: 0.6, strandDensity: 1.4}
+    try {
+        assert.equal(preview.render({tiles, seed: 2}, () => 2, options), 1)
+        const material = scene.getMeshByName('cavernWebPreview').material
+        assert.equal(preview.render({tiles, seed: 2}, () => 2, options), 1)
+        assert.equal(scene.getMeshByName('cavernWebPreview').material, material)
+        assert.ok(scene.materials.includes(material))
+        assert.ok(material.onBindObservable.hasObservers())
+        preview.dispose()
+        assert.ok(!scene.materials.includes(material))
+    } finally {
+        engine.dispose()
+    }
 })
 
 test('GM caverns load live spider spawn definitions with the spawn panel closed', () => {

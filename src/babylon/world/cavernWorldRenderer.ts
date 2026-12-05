@@ -1,18 +1,21 @@
 import {Color3, Frustum, Matrix, Mesh, MeshBuilder, MultiMaterial, Plane, StandardMaterial, TransformNode, Vector3, VertexBuffer, VertexData} from '@babylonjs/core'
-import type {AbstractMesh, Camera, LinesMesh} from '@babylonjs/core'
+import type {AbstractMesh, Camera, IndicesArray, LinesMesh} from '@babylonjs/core'
 import {cavernTerrainForType, cavernTileForType, isCavernWall, type CavernBiome} from '@game/world/cavernTerrain'
 import type {MapBlock} from '@/data/worldDataManager'
 import {Lights} from '@/babylon/scene/lights'
+import {ActiveMeshFreezer} from '@/babylon/scene/activeMeshFreezer'
 import {Settings} from '@/settings/settings'
 import {ViewportManager} from '@/utils/viewport'
-import {CAVERN_CHUNK_SIZE, CAVERN_FACE_RANGE_SIZE, cavernChunkKey, cavernChunkOrigin, getCavernLayout, sampleCavernGrid} from './cavernChunks'
-import type {CavernChunk, CavernDecorations, CavernRockMesh, CavernWorkerRequest, CavernWorkerResult} from './cavernChunks'
+import {CAVERN_CHUNK_SIZE, CAVERN_FACE_RANGE_SIZE, cavernChunkKey, cavernChunkOrigin, getCavernLayout, sampleCavernGrid, sampleCavernGridRange} from './cavernChunks'
+import type {CavernChunk, CavernDecorations, CavernRockMesh, CavernSurfaceRange, CavernWorkerRequest, CavernWorkerResult} from './cavernChunks'
 import {buildCavernEditBlockChunk, createCavernEditHeightField} from './cavernEditBlocks'
 import {CavernDrawBatch} from './cavernDrawBatch'
 import {cavernArchwayBankBounds, raiseCavernArchwayBanks, type CavernArchwayBank} from './cavernArchwayBanks'
 import {buildCavernEntranceRock, joinCavernEntranceToWall, placeCavernEntrances, type CavernEntrance} from './cavernEntrances'
 import type {StoneEntrance} from './statics/objects/walls'
 import {cavernBiomeMask} from './cavernBiomes'
+import {cavernWebLevelAt, type CavernRandomizationConfig} from './cavernRandomization'
+import {CAVERN_WEB_GROUP_SIZE} from './cavernDecoration'
 import {CavernRegionStream} from './cavernRegionStream'
 import {buildCavernWaterGeometry, getCavernWaterLayout, type CavernWaterGeometry} from './cavernWaterLayout'
 import {CavernWaterSurface} from './cavernWaterSurface'
@@ -33,8 +36,9 @@ const TERRAIN_SHADOW_Y_OFFSET = 0.045
 
 type ChunkMeshes = {
     rock: Mesh; draw: CavernDrawBatch; reveal: CavernRevealChunk; shadow?: Mesh; decorated?: boolean
-    rubble?: Mesh; rubbleDraw?: CavernDrawBatch; mist?: Mesh; mistDraw?: CavernDrawBatch; webs?: LinesMesh
+    rubble?: Mesh; rubbleDraw?: CavernDrawBatch; mist?: Mesh; mistDraw?: CavernDrawBatch; webs?: WebBatch
 }
+type WebBatch = {mesh: LinesMesh; groups: Float32Array; indices: IndicesArray; selected: boolean[]; visible: boolean}
 type ChunkEntry = {original: CavernChunk; data: CavernChunk; banks: CavernArchwayBank[]; meshes?: ChunkMeshes; active: boolean; lastUsed: number}
 type DecorationTask = {entry: ChunkEntry; chunk: CavernChunk}
 type ChunkPosition = {x: number; z: number}
@@ -76,6 +80,7 @@ export class CavernWorldRenderer {
     private worldId = -1
     private source?: MapBlock[][]
     private spiderSpawns?: readonly CavernSpiderSpawn[]
+    private randomization?: CavernRandomizationConfig
     private revision = -1
     private detail?: CavernDetail
     private window = ''
@@ -160,6 +165,23 @@ export class CavernWorldRenderer {
 
     sampleWalkSurface(x: number, z: number) {
         return this.sample(x, z, true)
+    }
+
+    sampleSurfaceRange(minX: number, minZ: number, maxX: number, maxZ: number, range: CavernSurfaceRange) {
+        const {x, z} = this.origin.position
+        minX -= x
+        maxX -= x
+        minZ -= z
+        maxZ -= z
+        range.min = Infinity
+        range.max = -Infinity
+        for (let cx = cavernChunkOrigin(minX + 0.5); cx <= maxX + 0.5; cx += CAVERN_CHUNK_SIZE) {
+            for (let cz = cavernChunkOrigin(minZ + 0.5); cz <= maxZ + 0.5; cz += CAVERN_CHUNK_SIZE) {
+                const chunk = this.chunks.get(cavernChunkKey(cx, cz))
+                if (chunk) sampleCavernGridRange(chunk.data.grid, minX, minZ, maxX, maxZ, range)
+            }
+        }
+        return Number.isFinite(range.max)
     }
 
     setArchwayBanks(worldId: number, map: MapBlock[][], revision: number, banks: readonly CavernArchwayBank[]) {
@@ -288,7 +310,7 @@ export class CavernWorldRenderer {
     }
 
     render(worldId: number, map: MapBlock[][], revision: number, center: ChunkPosition, blockMode: boolean, bundled: boolean,
-        spiderSpawns?: readonly CavernSpiderSpawn[]) {
+        spiderSpawns?: readonly CavernSpiderSpawn[], randomization?: CavernRandomizationConfig) {
         const dx = center.x - this.worldCenter.x, dz = center.z - this.worldCenter.z
         const distance = Math.hypot(dx, dz)
         if (distance > 0 && distance <= CAVERN_CHUNK_SIZE) {
@@ -298,14 +320,20 @@ export class CavernWorldRenderer {
         this.worldCenter = center
         const detail = Settings.detailLevel.name as CavernDetail
         if (this.worldId !== worldId || this.source !== map || this.revision !== revision || this.detail !== detail
-            || this.entranceTerrainChanged || this.spiderSpawns !== spiderSpawns) {
+            || this.entranceTerrainChanged || this.spiderSpawns !== spiderSpawns || this.randomization?.surfaceKey !== randomization?.surfaceKey) {
             this.worldId = worldId
             this.source = map
             this.spiderSpawns = spiderSpawns
+            this.randomization = randomization
             this.revision = revision
             this.detail = detail
             this.entranceTerrainChanged = false
             this.prepare(map, detail, import.meta.env.PROD && bundled && revision === 0 && !this.entranceFloors.size)
+        } else if (this.randomization !== randomization) {
+            this.randomization = randomization
+            for (const entry of this.chunks.values()) {
+                if (entry.meshes?.webs) this.updateWebVisibility(entry.meshes.webs, entry.active)
+            }
         }
         this.renderEntrances()
         const {x, z} = this.origin.position
@@ -400,7 +428,7 @@ export class CavernWorldRenderer {
         this.playerReveal.setActive(meshes.reveal, enabled)
         meshes.rubble?.setEnabled(enabled)
         meshes.mist?.setEnabled(enabled)
-        meshes.webs?.setEnabled(enabled)
+        if (meshes.webs) meshes.webs.mesh.setEnabled(enabled && meshes.webs.visible)
         meshes.shadow?.setEnabled(enabled)
     }
 
@@ -605,6 +633,7 @@ export class CavernWorldRenderer {
             vertices.indices = mist.indices
             vertices.uvs = mist.uvs
             vertices.applyToMesh(mesh)
+            mesh.setVerticesData('mistOpacity', mist.opacity, false, 1)
             mesh.freezeWorldMatrix()
             meshes.mistDraw = new CavernDrawBatch(mesh, mist.ranges)
             this.decorationStarted.set(mesh, now)
@@ -619,14 +648,42 @@ export class CavernWorldRenderer {
                 }
                 lines.push(line)
             }
-            const mesh = meshes.webs = MeshBuilder.CreateLineSystem('rockyCavernWebChunk', {lines}, this.origin.getScene())
+            const mesh = MeshBuilder.CreateLineSystem('rockyCavernWebChunk', {lines, material: this.webMaterial}, this.origin.getScene())
             mesh.parent = this.origin
-            mesh.material = this.webMaterial
             mesh.isPickable = false
             mesh.alphaIndex = 9
             mesh.freezeWorldMatrix()
-            this.decorationStarted.set(mesh, now)
+            meshes.webs = {mesh, groups: webs.groups, indices: mesh.getIndices()!, selected: [], visible: false}
+            this.updateWebVisibility(meshes.webs, true)
         }
+    }
+
+    private updateWebVisibility(batch: WebBatch, active: boolean) {
+        const {groups, indices, mesh, selected} = batch
+        const {x: originX, z: originZ} = this.origin.position
+        let changed = false
+        for (let i = 0; i < groups.length; i += CAVERN_WEB_GROUP_SIZE) {
+            const x = Math.round(groups[i]) + originX, z = Math.round(groups[i + 1]) + originZ
+            const enabled = cavernWebLevelAt(this.randomization, x, z) >= groups[i + 2]
+            const group = i / CAVERN_WEB_GROUP_SIZE
+            if (selected[group] !== enabled) changed = true
+            selected[group] = enabled
+        }
+        if (!changed) return
+
+        const enabledIndices: number[] = []
+        let start = 0
+        for (const [group, enabled] of selected.entries()) {
+            const end = groups[group * CAVERN_WEB_GROUP_SIZE + 3]
+            if (enabled) for (let j = start; j < end; j++) enabledIndices.push(indices[j])
+            start = end
+        }
+        batch.visible = enabledIndices.length > 0
+        if (batch.visible) {
+            mesh.setIndices(enabledIndices)
+            ActiveMeshFreezer.invalidate()
+        }
+        mesh.setEnabled(active && batch.visible)
     }
 
     private trimMeshCache() {
@@ -651,7 +708,8 @@ export class CavernWorldRenderer {
             meshes.rubble.dispose()
         }
         meshes.mist?.dispose()
-        meshes.webs?.dispose()
+        // LinesMesh disposes its material by default. Other chunks still share this shader.
+        meshes.webs?.mesh.dispose(false, false, true)
         if (meshes.shadow) {
             Lights.removeShadowCaster(meshes.shadow, true, true)
             meshes.shadow.dispose()
@@ -714,7 +772,7 @@ export class CavernWorldRenderer {
                 origin: (x, z) => {
                     this.origin.position.set(x, 0, z)
                     this.window = ''
-                    this.render(this.worldId, map, this.revision, this.worldCenter, this.blockMode, true, this.spiderSpawns)
+                    this.render(this.worldId, map, this.revision, this.worldCenter, this.blockMode, true, this.spiderSpawns, this.randomization)
                 },
                 load: chunk => this.receiveChunk(chunk),
                 evict: ({x, z}) => {
@@ -726,13 +784,13 @@ export class CavernWorldRenderer {
                 },
                 fail: error => {
                     if (this.stream !== stream) return
-                    console.warn('Could not load precomputed cavern terrain', error)
+                    if (error) console.warn('Could not load precomputed cavern terrain', error)
                     this.stream = undefined
                     this.startWorker(map, detail)
                     this.window = ''
-                    this.render(this.worldId, map, this.revision, this.worldCenter, this.blockMode, true, this.spiderSpawns)
+                    this.render(this.worldId, map, this.revision, this.worldCenter, this.blockMode, true, this.spiderSpawns, this.randomization)
                 },
-            })
+            }, this.randomization?.surfaceKey)
         } else {
             this.startWorker(map, detail)
         }
@@ -743,7 +801,7 @@ export class CavernWorldRenderer {
             const block = map[tx][tz]
             return this.getEntranceFloor(tx, tz) ?? cavernTileForType(block.type, block.height)
         }, (tx, tz) => cavernTerrainForType(map[tx][tz].type)?.biome ?? 0,
-        this.spiderSpawns ?? localCavernSpiderSpawns.get(this.worldId))
+        this.spiderSpawns ?? localCavernSpiderSpawns.get(this.worldId), this.randomization)
         this.origin.position.set(x, 0, z)
         if (!layout.tiles.length) {
             this.complete = true

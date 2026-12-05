@@ -1,0 +1,57 @@
+<template>
+    <fieldset class="cavern-randomization">
+        <legend>Cavern randomization</legend>
+        <label v-for="{key, label} in fields" :key="key">
+            <span>{{ label }}</span>
+            <output>{{ modelValue[key] }}</output>
+            <input type="range" min="1" max="10" step="1" :value="modelValue[key]"
+                @input="update(key, $event)">
+        </label>
+    </fieldset>
+</template>
+
+<script setup lang="ts">
+import type { CavernRandomization } from '@game/world/cavernRandomization'
+
+const props = defineProps<{modelValue: CavernRandomization}>()
+const emit = defineEmits<{(event: 'update:modelValue', value: CavernRandomization): void}>()
+
+const fields = [
+    {key: 'roughness', label: 'Terrain ruggedness'},
+    {key: 'moisture', label: 'Moisture frequency'},
+    {key: 'webs', label: 'Cobweb amount'},
+    {key: 'mist', label: 'Mist amount'},
+    {key: 'debris', label: 'Ground debris amount'},
+] as const
+
+function update(key: keyof CavernRandomization, event: Event) {
+    emit('update:modelValue', {...props.modelValue, [key]: (event.target as HTMLInputElement).valueAsNumber})
+}
+</script>
+
+<style scoped>
+.cavern-randomization {
+    display: grid;
+    gap: 7px;
+    min-width: 0;
+    margin: 0;
+    padding: 8px;
+}
+
+.cavern-randomization label {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    align-items: center;
+    gap: 2px 8px;
+}
+
+.cavern-randomization input {
+    grid-column: 1 / -1;
+    width: 100%;
+    margin: 0;
+}
+
+.cavern-randomization output {
+    font-variant-numeric: tabular-nums;
+}
+</style>

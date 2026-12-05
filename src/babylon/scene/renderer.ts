@@ -54,7 +54,7 @@ import { ActiveMeshFreezer } from '@/babylon/scene/activeMeshFreezer'
 import { flushActorVisualPreparation, startActorVisualPreparation } from '@/babylon/scene/actorVisualPreparation'
 import { modelAssetUrl, setSceneModelLod } from '@/babylon/modelAssetUrl'
 import { getEnvironmentTexture, setSceneEnvironmentMap } from './environmentMaps'
-import type { EnvironmentMapId } from '@game/world/environmentMaps'
+import { isCavernEnvironmentMapId, type EnvironmentMapId } from '@game/world/environmentMaps'
 import { ActorContactShadows } from '@/babylon/world/actorContactShadows'
 import { TerrainManager } from '@/babylon/world/terrainManager'
 
@@ -135,6 +135,7 @@ export const Renderer = {
     frame: 0 as number,
     animationSpeedRatio: 1 as number,
     environmentType: 'outdoor' as 'outdoor' | 'indoor',
+    worldEnvironmentMap: 'outdoor' as EnvironmentMapId,
 
     inspectorDisplayed: false,
 
@@ -399,6 +400,7 @@ export const Renderer = {
     createScene(engine: Engine) {
         // Lights.initialize starts each scene outdoors. Match it so the next world packet reapplies indoor mode.
         this.environmentType = 'outdoor'
+        this.worldEnvironmentMap = 'outdoor'
         this.scene = new Scene(engine)
         // Upload equipment after Babylon has evaluated this frame's bone animation.
         this.scene.onBeforeRenderObservable.add(() => EquipManager.onFrame())
@@ -423,7 +425,7 @@ export const Renderer = {
     },
 
     setAreaEnvironmentMap(id?: EnvironmentMapId) {
-        setSceneEnvironmentMap(this.scene, id ?? (this.environmentType === 'indoor' ? 'rocky-cavern' : 'outdoor'))
+        setSceneEnvironmentMap(this.scene, id ?? this.worldEnvironmentMap)
     },
 
     brightnessChanged() {
@@ -439,8 +441,10 @@ export const Renderer = {
         this.scene.markAllMaterialsAsDirty(Material.AllDirtyFlag)
     },
 
-    setWorldEnvironmentType(environmentType: string | null | undefined) {
+    setWorldEnvironmentType(environmentType: string | null | undefined, category?: string) {
         this.environmentType = environmentType === 'indoor' ? 'indoor' : 'outdoor'
+        this.worldEnvironmentMap = this.environmentType === 'outdoor' ? 'outdoor'
+            : isCavernEnvironmentMapId(category) ? category : 'rocky-cavern'
         this.setAreaEnvironmentMap()
         AudioManager.setAmbientSoundForEnvironment(this.environmentType)
         this.brightnessChanged()

@@ -3,31 +3,30 @@ import { MonsterCodebook } from '@/babylon/monsters/codebook/monsterCodebook'
 
 export const MonsterBonesAnims = {
 
-    initSkeleton(model: MonsterModel) {
+    initSkeleton(model: MonsterModel, usesNewSkeleton: boolean) {
         model.chestBone = model.skeleton.bones.find(b => b.id === "Bone")!
         model.headBone = model.skeleton.bones.find(b => b.id === "Bone.001")!
         model.lhandBone = model.skeleton.bones.find(b => b.id === "Bone.008")!
         model.rhandBone = model.skeleton.bones.find(b => b.id === "Bone.009")!
         model.lhandNode.attachToBone(model.lhandBone, model.mesh)
 
-        const animations = [
-            { name: "Idle", startFrame: 0, endFrame: 75 },
-            { name: "Walk", startFrame: 76, endFrame: 225 },
-            { name: "Attack", startFrame: 226, endFrame: 300 },
-            { name: "AttackSlash", startFrame: 326, endFrame: 400 },
-            { name: "Dead", startFrame: 426, endFrame: 500 },
-            { name: "BowAim", startFrame: 526, endFrame: 600 }
-        ]
+        const template = model.template
+        model.idleAnim = template.getAnimationClip('Idle', 0, 75)
+        model.walkAnim = template.getAnimationClip('Walk', 76, 225)
+        model.deadAnim = template.getAnimationClip('Dead', 426, 500)
+        model.attackBowAnim = template.getAnimationClip('BowAim', 526, 600)
 
-        const groups = animations.map(({ name, startFrame, endFrame }) => {
-            return model.template.getAnimationClip(name, startFrame, endFrame)
-        });
-
-        model.idleAnim = groups[0]
-        model.walkAnim = groups[1]
-        model.attackAnims = [groups[2], groups[3]]
-        model.deadAnim = groups[4]
-        model.attackBowAnim = groups[5]
+        if (usesNewSkeleton && model.type.weapon) {
+            model.attackAnims = [
+                template.getAnimationClip('Slash 1', 625, 700),
+                template.getAnimationClip('Slash 2', 725, 800),
+            ]
+        } else {
+            model.attackAnims = [
+                template.getAnimationClip(usesNewSkeleton ? 'Attack 1' : 'Attack', 226, 300),
+                template.getAnimationClip(usesNewSkeleton ? 'Attack 2' : 'AttackSlash', 326, 400),
+            ]
+        }
         MonsterCodebook.initEquip(model)
     },
 

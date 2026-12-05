@@ -3,14 +3,17 @@ import { WorldDataManager } from '@/data/worldDataManager'
 import { Settings } from '@/settings/settings'
 import { BuildingManager } from './buildings/buildingManager'
 import { StepMarksRenderer } from './stepMarksRenderer'
+import { TerrainManager } from './terrainManager'
 import { FIGHT_SPLAT_TTL, MAX_FIGHT_SPLATS } from './fightSplatShader'
 import type { TerrainSplat } from './fightSplatShader'
 
 type SplatMessage = {lp: number, x: number | string, z: number | string, tp: number, s: number}
+const splatSurface = {min: 0, max: 0}
 
 export const FightSplatsRenderer = {
     splats: new Array<TerrainSplat>(),
     stainsDirty: true,
+    cavernSurfaceRevision: undefined as number | undefined,
 
     get maxSplats() {
         return Settings.isDetalLevelHigh() ? MAX_FIGHT_SPLATS : 100
@@ -19,6 +22,7 @@ export const FightSplatsRenderer = {
     initialize() {
         this.splats = []
         this.stainsDirty = true
+        this.cavernSurfaceRevision = undefined
     },
     consumeSplats(data: readonly SplatMessage[]) {
         if (Settings.isDetalLevelLow() || !data.length) return
@@ -69,6 +73,7 @@ export const FightSplatsRenderer = {
     clearWorld() {
         this.splats = []
         this.stainsDirty = false
+        this.cavernSurfaceRevision = undefined
         StepMarksRenderer.field?.updateSplats([])
     },
 
@@ -81,6 +86,25 @@ export const FightSplatsRenderer = {
         if (this.splats.length > maxSplats) {
             this.splats.splice(0, this.splats.length - maxSplats)
             this.stainsDirty = true
+        }
+        const cavern = TerrainManager.currentCavern
+        if (cavern && (this.stainsDirty || this.cavernSurfaceRevision !== cavern.surfaceRevision)) {
+            this.cavernSurfaceRevision = cavern.surfaceRevision
+            // Splat messages can arrive before the corresponding cavern geometry.
+            for (const splat of this.splats) {
+                const {pos, rot, scaleX, scaleZ} = splat
+                if (BuildingManager.hasFloorAtTile(Math.round(pos.x), Math.round(pos.z))) continue
+                if (cavern.sampleWalkSurface(pos.x, pos.z) === undefined) continue
+                const cos = Math.cos(rot), sin = Math.sin(rot)
+                const reachX = 0.5 * Math.hypot(scaleX * cos, scaleZ * sin)
+                const reachZ = 0.5 * Math.hypot(scaleX * sin, scaleZ * cos)
+                if (!cavern.sampleSurfaceRange(pos.x - reachX, pos.z - reachZ, pos.x + reachX, pos.z + reachZ, splatSurface)) continue
+                const depth = splatSurface.max - splatSurface.min
+                if (splatSurface.max === pos.y && depth === splat.surfaceDepth) continue
+                pos.y = splatSurface.max
+                splat.surfaceDepth = depth
+                this.stainsDirty = true
+            }
         }
         if (this.stainsDirty) {
             StepMarksRenderer.field?.updateSplats(this.splats)

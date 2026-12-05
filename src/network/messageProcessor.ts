@@ -13,7 +13,6 @@ import { MonsterManager } from '@/babylon/monsters/monsterManager'
 import { WorldRenderer } from '@/babylon/world/worldRenderer'
 import { Renderer } from '@/babylon/scene/renderer'
 import { Lights } from '@/babylon/scene/lights'
-import { WorldAreaManager } from '@/data/worldAreaManager'
 import { TerrainManager } from '@/babylon/world/terrainManager'
 import { GMSpawns } from '@/gm/GmSpawns'
 import { MyPlayer } from '@/data/myPlayer'
@@ -65,7 +64,7 @@ export const MessageProcessor = {
                 case 106: this.processHealerTreatment(msg.d); break
                 case 107: this.processGrassOverrideChange(msg.d); break
                 case 103: CharacterManager.receivePickup(msg.d); break
-                case 102: WorldAreaManager.receive(msg.d); break
+                case 102: this.processWorldAreasChanged(msg.d); break
                 case 101: ActivityLogManager.receive(msg.d); break
                 case 99: MonsterCatalog.receive(msg.d); break
                 case 98:

@@ -6,9 +6,12 @@ const {ref, watch} = require('vue')
 const transpile = file => ts.transpileModule(fs.readFileSync(file, 'utf8'), {compilerOptions: {module: ts.ModuleKind.CommonJS}}).outputText
 const geometry = {exports: {}}
 const environmentMaps = {exports: {}}
+const cavernRandomization = {exports: {}}
 new Function('exports', 'require', transpile('../../server/darkenlight_server/src/world/environmentMaps.ts'))(environmentMaps.exports, require)
+new Function('exports', 'require', transpile('../../server/darkenlight_server/src/world/cavernRandomization.ts'))(cavernRandomization.exports, require)
+const worldAreaDependencies = {'@game/world/environmentMaps': environmentMaps.exports, '@game/world/cavernRandomization': cavernRandomization.exports}
 new Function('exports', 'require', transpile('src/data/worldAreas.ts'))(geometry.exports, id =>
-    id === '@game/world/environmentMaps' ? environmentMaps.exports : require(id))
+    worldAreaDependencies[id] ?? require(id))
 const clone = value => JSON.parse(JSON.stringify(value))
 class Vector3 {
     constructor(x,y,z) {Object.assign(this,{x,y,z})}

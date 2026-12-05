@@ -788,7 +788,11 @@ export const StaticsManager = {
     },
 
     isStaticVisible(obj: StaticObject) {
-        if (obj instanceof StoneObstacle && obj.isSliding) return true
+        if (obj instanceof StoneObstacle) {
+            if (obj.isSliding) return true
+            const {x, z} = obj.rubbleOrigin
+            if ((x !== obj.position.x || z !== obj.position.z) && ViewportManager.isPointNearVisibleBounds(x, z, 3)) return true
+        }
         if (obj instanceof CavernArchway) {
             return ViewportManager.isPointNearVisibleBounds(obj.renderPosition.x, obj.renderPosition.z, 3)
         }
