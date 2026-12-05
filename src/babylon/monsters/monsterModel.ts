@@ -117,7 +117,8 @@ export class MonsterModel implements EquipBearer {
     }
 
     assignRhand(type: number, matIndex: number, scale = Vector3.One(), rotation: Vector3 | null, position: Vector3 | null) {
-        this.weaponEquipItem = new EquipItem(EquipManager.itemTypes.get(type)!, matIndex, this, this.rhandBone, scale, rotation, position)
+        this.weaponEquipItem = new EquipItem(EquipManager.itemTypes.get(type)!, matIndex, this, this.rhandBone, scale, rotation, position,
+            null, this.type.weapon?.trail)
         this.addEquippedItem(this.weaponEquipItem)
     }
 
@@ -514,10 +515,6 @@ export class MonsterModel implements EquipBearer {
 
     getEquipmentDebugLabel(): string {
         return `${this.type.name} / ${this.template.meshName} / ID ${this.parent.id}`
-    }
-
-    getWeaponScale(): Vector3 | undefined {
-        return this.parent.mobType.weapon?.scale
     }
 
     getMasterNode(): Mesh | AbstractMesh | undefined {

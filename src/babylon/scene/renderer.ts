@@ -7,7 +7,7 @@ import {
     Vector3,
     FreeCamera,
     Color3, Color4, SceneInstrumentation,
-    DracoCompression, Material,
+    Material,
 } from '@babylonjs/core'
 import '@babylonjs/inspector'
 import { Controller } from '@/controlls/controller'
@@ -52,7 +52,7 @@ import { invoke } from '@tauri-apps/api/core'
 import { FoggyAreaManager } from '@/babylon/world/foggyAreaManager'
 import { ActiveMeshFreezer } from '@/babylon/scene/activeMeshFreezer'
 import { flushActorVisualPreparation, startActorVisualPreparation } from '@/babylon/scene/actorVisualPreparation'
-import { modelAssetUrl, setSceneModelLod } from '@/babylon/modelAssetUrl'
+import { setSceneModelLod } from '@/babylon/modelAssetUrl'
 import { getEnvironmentTexture, setSceneEnvironmentMap } from './environmentMaps'
 import { isCavernEnvironmentMapId, type EnvironmentMapId } from '@game/world/environmentMaps'
 import { ActorContactShadows } from '@/babylon/world/actorContactShadows'
@@ -148,13 +148,6 @@ export const Renderer = {
         setSceneModelLod(this.scene, Settings.detailLevel.modelLod)
         this.updateSpellGlow()
         this.menuPreviewSceneUsed = false
-
-        DracoCompression.Configuration = {
-            decoder: {
-                wasmUrl: window.location.origin + modelAssetUrl('/models/draco/draco_decoder_gltf.wasm'),
-                fallbackUrl: window.location.origin + modelAssetUrl('/models/draco/draco_decoder_gltf.js'),
-            }
-        };
 
         // Initialize game objects and managers
         this.instrumentation = new SceneInstrumentation(this.scene);

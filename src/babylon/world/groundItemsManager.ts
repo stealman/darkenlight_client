@@ -404,12 +404,10 @@ export const GroundItemsManager = {
 
         mesh.material = material
         mesh.isPickable = false
-        mesh.receiveShadows = true
         mesh.alwaysSelectAsActiveMesh = true
         mesh.thinInstanceCount = 0
         mesh.setEnabled(false)
 
-        Lights.addShadowCaster(mesh)
         Lights.registerDynamicLightMesh(mesh, () => MyPlayer.myChar?.pos || null)
         const type = new GroundFlatItemType(texturePath, mesh, material)
         this.flatItemTypes.set(texturePath, type)

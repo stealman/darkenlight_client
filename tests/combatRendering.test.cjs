@@ -193,6 +193,76 @@ test('weapon trail stays stopped during delay and an interrupted swing cannot st
     }
 })
 
+test('weapon trail follows the rendered tip for item offsets and full bone attachments', async () => {
+    const core = await import('@babylonjs/core/index.js')
+    const {Bone, Matrix, MeshBuilder, NullEngine, Quaternion, Scene, Skeleton, Vector3} = core
+    const engine = new NullEngine()
+    const scene = new Scene(engine)
+    let now = 1000
+    const compactMaterial = new core.StandardMaterial('compact test trail', scene)
+    const {EquipItem, EquipItemType, EquipManager} = loadModule('babylon/item/equipManager.ts', {
+        '@babylonjs/core': core,
+        '@/settings/settings': {Settings: {isDetailLevelMedium: () => false}},
+        '@/babylon/materials': {Materials: {compactWeaponTrailMaterial: compactMaterial}},
+        '@/babylon/scene/activeMeshFreezer': {ActiveMeshFreezer: {invalidate() {}}},
+    }, {now: () => now})
+    try {
+        const mesh = MeshBuilder.CreateBox('weapon geometry', {}, scene)
+        mesh.position.set(1, 0, -0.5)
+        mesh.rotation.y = 0.4
+        mesh.computeWorldMatrix(true)
+        const type = new EquipItemType({id: 1, matCols: 1, matRows: 1, weaponTipPosition: new Vector3(0, 4.609, 0),
+            resolveMaterialAtlasIndex: () => 0})
+        type.mesh = mesh
+        type.weaponTipInMesh = new Vector3(0, 1.106, 0)
+        type.updateCount(1)
+        const skeleton = new Skeleton('test rig', 'test rig', scene)
+        const bone = new Bone('hand', skeleton, null, Matrix.Translation(0, 0.6, 0))
+        const parent = {worldMatrix: Matrix.Translation(2, 1, 3), rotationQuaternion: Quaternion.Identity(),
+            getMasterNode: () => mesh, getOwnerId: () => 1}
+        const item = new EquipItem(type, 0, parent, bone, new Vector3(0.8, 1.1, 0.7), new Vector3(0.4, 0.7, 0.9),
+            new Vector3(0.3, -0.1, 0.2), {position: new Vector3(0.05, 0.15, 0.03),
+                rotation: new Vector3(0.1, 0.8, 0), scale: new Vector3(1, 1.3, 0.7)},
+            {radius: 0.13, samples: 16, fadeDuration: 110})
+        EquipManager.equippedItems.set(type, new Set([item]))
+        skeleton.prepare()
+        item.onFrame()
+        item.setWeaponTrailEnabled(true)
+        assert.equal(item.weaponTrail.material, compactMaterial)
+        assert.equal(item.weaponTrail.diameter, 0.13)
+        assert.equal(item.weaponTrail._segments, 16)
+        now += 160
+        const verifyTrail = () => {
+            EquipManager.onFrame()
+            scene.onBeforeRenderObservable.notifyObservers(scene)
+            const batchMatrix = Matrix.FromArray(type.instanceBuffer).multiply(mesh.getWorldMatrix())
+            const expected = Vector3.TransformCoordinates(type.weaponTipInMesh, batchMatrix)
+            assert.ok(Vector3.Distance(item.weaponTrailTip.position, expected) < 1e-5)
+            const trail = item.weaponTrail, points = trail.getVerticesData('position')
+            const center = Vector3.Zero(), section = trail._sectionPolygonPointsCount
+            for (let i = points.length - 3 * (section + 1); i < points.length - 3; i += 3) {
+                center.addInPlaceFromFloats(points[i], points[i + 1], points[i + 2])
+            }
+            assert.ok(Vector3.Distance(center.scaleInPlace(1 / section), expected) < 1e-5)
+            return expected
+        }
+        const first = verifyTrail()
+        item.attachUsingFullBoneTransform(Matrix.RotationX(0.8).multiply(Matrix.Translation(0.3, 0.2, 0)), false)
+        assert.ok(Vector3.Distance(first, verifyTrail()) > 0.1)
+        now += 111
+        verifyTrail()
+        item.setWeaponTrailEnabled(false)
+        assert.equal(item.weaponTrailFadeEnd, now + 110)
+        now += 110
+        EquipManager.onFrame()
+        assert.equal(item.weaponTrail.isEnabled(), false)
+        item.disposeWeaponTrail()
+    } finally {
+        scene.dispose()
+        engine.dispose()
+    }
+})
+
 test('arrow instances share their source, preserve launch transform and release trail observers', async () => {
     const core = await import('@babylonjs/core/index.js')
     const {Settings} = loadModule('settings/settings.ts', {})

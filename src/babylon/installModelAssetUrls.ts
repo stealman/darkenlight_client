@@ -1,3 +1,4 @@
+import { DracoCompression } from '@babylonjs/core/Meshes/Compression/dracoCompression'
 import { Tools } from '@babylonjs/core/Misc/tools'
 import { modelAssetUrl } from './modelAssetUrl'
 
@@ -7,3 +8,10 @@ const preprocessUrl = Tools.PreprocessUrl
 const preprocessScript = Tools.ScriptPreprocessUrl
 Tools.PreprocessUrl = url => modelAssetUrl(preprocessUrl(url))
 Tools.ScriptPreprocessUrl = url => modelAssetUrl(preprocessScript(url))
+
+DracoCompression.Configuration = {
+    decoder: {
+        wasmUrl: '/models/draco/draco_decoder_gltf.js',
+        wasmBinaryUrl: '/models/draco/draco_decoder_gltf.wasm',
+    },
+}

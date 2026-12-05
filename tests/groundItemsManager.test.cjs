@@ -15,6 +15,7 @@ test('flat and instanced 3D loot clear the cavern surface across their resting f
         const equipType = {mesh: source, cbData: {resolveMaterialAtlasIndex: () => 0}}
         let floor = 1.6
         const footprints = []
+        const shadowCasters = []
         const cavern = {surfaceRevision: 1, sampleSurfaceRange(minX, minZ, maxX, maxZ, range) {
             footprints.push({minX, minZ, maxX, maxZ})
             range.min = 1
@@ -28,7 +29,7 @@ test('flat and instanced 3D loot clear the cavern surface across their resting f
             '@/utils/utils': {Utils: {calculateWalkYPos: () => 1}},
             '@/data/myPlayer': {MyPlayer: {myChar: null}},
             '@/babylon/item/equipManager': {EquipBatchMesh: Mesh, EquipManager: {getItemType: id => id ? equipType : undefined}},
-            '@/babylon/scene/lights': {Lights: {addShadowCaster() {}, registerDynamicLightMesh() {}}},
+            '@/babylon/scene/lights': {Lights: {addShadowCaster: mesh => shadowCasters.push(mesh), registerDynamicLightMesh() {}}},
             '@/babylon/item/codebook/armorsModelsCb': {TEXTURED_ARMOR_MODEL_IDS: new Set()},
             '@/babylon/item/codebook/armorEquipScales': {getArmorEquipScale: () => undefined},
             './terrainManager': {TerrainManager: {currentCavern: cavern}},
@@ -40,6 +41,11 @@ test('flat and instanced 3D loot clear the cavern surface across their resting f
         }})))
         manager.visibleItems.push(...manager.items)
         manager.renderItems()
+        const flatMesh = manager.flatItemTypes.get('item').mesh
+        const modelMesh = manager.itemTypes.get(155).mesh
+        assert.deepEqual(shadowCasters, [modelMesh])
+        assert.equal(flatMesh.receiveShadows, false)
+        assert.equal(modelMesh.receiveShadows, true)
         const checkHeight = () => {
             for (const [type, item] of [[manager.flatItemTypes.get('item'), manager.items[0]], [manager.itemTypes.get(155), manager.items[1]]]) {
                 assert.equal(type.mesh.thinInstanceCount, 1)

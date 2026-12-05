@@ -1,13 +1,17 @@
 import { MonsterModel } from '@/babylon/monsters/monsterModel'
 import { MonsterCodebook } from '@/babylon/monsters/codebook/monsterCodebook'
+import { MonsterTemplates } from '@/babylon/monsters/codebook/monsterTemplates'
 
 export const MonsterBonesAnims = {
 
     initSkeleton(model: MonsterModel, usesNewSkeleton: boolean) {
         model.chestBone = model.skeleton.bones.find(b => b.id === "Bone")!
         model.headBone = model.skeleton.bones.find(b => b.id === "Bone.001")!
-        model.lhandBone = model.skeleton.bones.find(b => b.id === "Bone.008")!
-        model.rhandBone = model.skeleton.bones.find(b => b.id === "Bone.009")!
+        // On the new skeleton models, Bone.008 is on the character's right in the game scene.
+        const arrowHandId = usesNewSkeleton ? "Bone.009" : "Bone.008"
+        const weaponHandId = usesNewSkeleton ? "Bone.008" : "Bone.009"
+        model.lhandBone = model.skeleton.bones.find(b => b.id === arrowHandId)!
+        model.rhandBone = model.skeleton.bones.find(b => b.id === weaponHandId)!
         model.lhandNode.attachToBone(model.lhandBone, model.mesh)
 
         const template = model.template
@@ -16,7 +20,7 @@ export const MonsterBonesAnims = {
         model.deadAnim = template.getAnimationClip('Dead', 426, 500)
         model.attackBowAnim = template.getAnimationClip('BowAim', 526, 600)
 
-        if (usesNewSkeleton && model.type.weapon) {
+        if (usesNewSkeleton && (model.type.weapon || template.id === MonsterTemplates.SKELETON_WARRIOR.id)) {
             model.attackAnims = [
                 template.getAnimationClip('Slash 1', 625, 700),
                 template.getAnimationClip('Slash 2', 725, 800),

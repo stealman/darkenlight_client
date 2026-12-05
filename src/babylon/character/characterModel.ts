@@ -944,10 +944,6 @@ export class CharacterModel implements EquipBearer {
         return this.nameTextNode.getAbsolutePosition()
     }
 
-    getWeaponScale(): Vector3 | undefined {
-        return BabylonUtils.getSymVector(1.5)
-    }
-
     getMasterNode(): Mesh | AbstractMesh | undefined {
         return this.model
     }

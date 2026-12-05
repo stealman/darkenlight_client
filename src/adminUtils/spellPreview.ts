@@ -1,13 +1,13 @@
+import '@/babylon/installModelAssetUrls'
 import '@babylonjs/loaders/glTF'
 import {
     ArcRotateCamera, Color3, Color4, DirectionalLight, DynamicTexture, Engine, HemisphericLight,
-    MeshBuilder, PBRMaterial, Scene, SceneLoader, StandardMaterial, Texture, TransformNode, Vector3,
+    MeshBuilder, Scene, StandardMaterial, Texture, TransformNode, Vector3,
 } from '@babylonjs/core'
 import { MagicArrow } from '@game/game/spells/magicArrow'
 import { HealingSpell } from '@game/game/spells/healingSpell'
 import { HealingSpellEffect } from '@/babylon/gfx/healingSpellEffect'
 import { MAGIC_ARROW_DETAILS, MagicArrowEffect, setSpellGlowEnabled } from '@/babylon/gfx/magicArrowEffect'
-import { modelAssetUrl } from '@/babylon/modelAssetUrl'
 import { createPreviewCharacter, getEquipmentPreviewGender } from './previewCharacter'
 import './styles.css'
 
@@ -76,22 +76,20 @@ function createArena(scene: Scene) {
     return targetShadow
 }
 
-async function createSkeleton(scene: Scene) {
-    const model = await SceneLoader.ImportMeshAsync('', '', modelAssetUrl('/models/monsters/skeleton.gltf'), scene)
-    const skeleton = model.meshes[0]
-    skeleton.scaling.setAll(0.4)
-    skeleton.rotation.set(0, Math.PI, 0)
-    skeleton.rotationQuaternion = null
-    const material = new PBRMaterial('spellTargetBones', scene)
-    material.albedoTexture = new Texture('/models/monsters/skeleton.png', scene, {invertY: false})
-    material.metallic = 0
-    material.roughness = 0.87
-    skeleton.getChildMeshes().forEach(mesh => { mesh.material = material })
-    const idle = model.animationGroups[0]
-    idle?.start(true)
-    idle?.pause()
-    idle?.goToFrame(12)
-    return skeleton
+async function createSpellTarget() {
+    const [{MonsterLoader}, {MonsterTemplates}] = await Promise.all([
+        import('@/babylon/monsters/monsterLoader'),
+        import('@/babylon/monsters/codebook/monsterTemplates'),
+    ])
+    const template = MonsterTemplates.SKELETON_WARRIOR
+    await MonsterLoader.loadMonsterMesh(template)
+    const model = template.clone()
+    model.node.rotationQuaternion = null
+    model.node.rotation.y = Math.PI
+    model.animation.start(true)
+    model.animation.pause()
+    model.animation.goToFrame(12)
+    return model.node
 }
 
 export async function mountSpellPreview() {
@@ -231,10 +229,10 @@ export async function mountSpellPreview() {
     rim.diffuse = new Color3(0.5, 0.82, 1)
     rim.intensity = 1.3
     const targetContact = createArena(scene)
-    const [, , skeleton] = await Promise.all([
+    const [, , targetModel] = await Promise.all([
         WeaponsCbManager.initCrystalWand(EquipManager.itemTypes, scene),
         EquipManager.initializeArmors(scene),
-        createSkeleton(scene),
+        createSpellTarget(),
     ])
     const actor = createPreviewCharacter(getEquipmentPreviewGender())
     actor.pos.set(-2, 0, 0)
@@ -251,7 +249,7 @@ export async function mountSpellPreview() {
     model.stopAnimation()
 
     const target = new TransformNode('spellTarget', scene)
-    skeleton.parent = target
+    targetModel.parent = target
     const impactAt = new Vector3(2, 1.18, 0)
     const updateDistance = () => {
         const tiles = distance.valueAsNumber

@@ -20,6 +20,7 @@ export class MonsterTemplate {
     meshName: string
     textureName: string | null
     normalTextureName: string | null
+    metallicRoughnessTextureName: string | null
     emissiveTextureName: string | null
     environmentIntensity: number
     selectedEmissiveStrength: number
@@ -42,11 +43,19 @@ export class MonsterTemplate {
     private animationClips = new Map<string, MeshAnimation>()
     monster: Monster | null = null
 
-    constructor(id: number, meshName: string, textureName: string | null, normalTextureName: string | null, scale: Vector3 | number, emissiveTextureName: string | null, environmentIntensity: number = 1, selectedEmissiveStrength: number = MonsterTemplate.DEFAULT_SELECTED_EMISSIVE_STRENGTH, persistentEffectType: MonsterPersistentEffectType | null = null) {
+    constructor(id: number, meshName: string, textureName: string | null, normalTextureName: string | null,
+                scale: Vector3 | number, emissiveTextureName: string | null, environmentIntensity: number = 1,
+                selectedEmissiveStrength: number = MonsterTemplate.DEFAULT_SELECTED_EMISSIVE_STRENGTH,
+                persistentEffectType: MonsterPersistentEffectType | null = null, metallicRoughnessTextureName: string | null = null) {
         this.id = id
         this.meshName = MonsterTemplate.withExtension(meshName, MonsterTemplate.MODEL_EXTENSION)
-        this.textureName = textureName ? MonsterTemplate.withExtension(textureName, MonsterTemplate.TEXTURE_EXTENSION) : null
+        this.textureName = textureName && !/\.jpe?g$/i.test(textureName)
+            ? MonsterTemplate.withExtension(textureName, MonsterTemplate.TEXTURE_EXTENSION)
+            : textureName || null
         this.normalTextureName = normalTextureName ? MonsterTemplate.withExtension(normalTextureName, MonsterTemplate.TEXTURE_EXTENSION) : null
+        this.metallicRoughnessTextureName = metallicRoughnessTextureName
+            ? MonsterTemplate.withExtension(metallicRoughnessTextureName, MonsterTemplate.TEXTURE_EXTENSION)
+            : null
         this.emissiveTextureName = emissiveTextureName ? MonsterTemplate.withExtension(emissiveTextureName, MonsterTemplate.TEXTURE_EXTENSION) : null
         this.environmentIntensity = environmentIntensity
         this.selectedEmissiveStrength = selectedEmissiveStrength
@@ -85,7 +94,10 @@ export class MonsterTemplate {
             doNotInstantiate: true,
         })
 
-        const clone = new MonsterTemplate(this.id, this.meshName, this.textureName, this.normalTextureName, this.scale, this.emissiveTextureName, this.environmentIntensity, this.selectedEmissiveStrength, this.persistentEffectType)
+        const clone = new MonsterTemplate(
+            this.id, this.meshName, this.textureName, this.normalTextureName, this.scale, this.emissiveTextureName,
+            this.environmentIntensity, this.selectedEmissiveStrength, this.persistentEffectType, this.metallicRoughnessTextureName,
+        )
         clone.node = entries.rootNodes[0] as Mesh
         clone.node.scaling.copyFrom(this.scale)
         clone.node.rotation = Vector3.Zero()
@@ -181,14 +193,26 @@ export class MonsterTemplate {
     }
 }
 
+const SKELETON_SCALE = new Vector3(0.55, 0.375, 0.55)
+
 export const MonsterTemplates = {
     CAT: new MonsterTemplate(1001, 'cat', 'cat', null, 0.85, null),
     DEER: new MonsterTemplate(1101, 'deer', 'deer', null, 0.5, null),
     HIND: new MonsterTemplate(1102, 'hind', 'hind', null, 0.5, null),
     SHEEP: new MonsterTemplate(1201, 'sheep', 'sheep', null, 0.6, null),
-    SKELETON: new MonsterTemplate(1, 'skeleton', 'skeleton', null, 0.4, null),
-    SKELETON_NEW: new MonsterTemplate(4, 'skeleton-new', 'skeleton-new', 'skeleton-new-normal', new Vector3(0.55, 0.45, 0.55), null),
-    WITHER: new MonsterTemplate(21, 'skeleton', 'wither', null, 0.4, null),
+    SKELETON: new MonsterTemplate(4, 'skeleton', 'skeleton.jpg', 'skeleton-normal', SKELETON_SCALE, null),
+    SKELETON_WARRIOR: new MonsterTemplate(
+        5,
+        'skeleton-warrior',
+        'skeleton-warrior.jpg',
+        'skeleton-warrior-normal',
+        SKELETON_SCALE,
+        null,
+        1,
+        MonsterTemplate.DEFAULT_SELECTED_EMISSIVE_STRENGTH,
+        null,
+        'skeleton-warrior-metalic',
+    ),
     ZOMBIE_ROTTEN: new MonsterTemplate(11, 'zombie', 'zombie_rotten', 'zombie_normal', 0.42, null, 1.4),
     ZOMBIE: new MonsterTemplate(12, 'zombie', 'zombie', 'zombie_normal', 0.43, null, 1.4),
     ZOMBIE_MUTANT: new MonsterTemplate(13, 'zombie', 'zombie_mutant', 'zombie_normal', 0.48, null, 1.4),
@@ -196,8 +220,8 @@ export const MonsterTemplates = {
     KOBOLD_HUNTER: new MonsterTemplate(42, 'kobold', 'kobold_brown', null, 0.46, null, 1.4),
     KOBOLD_2: new MonsterTemplate(43, 'kobold_2', 'kobold_2', null, 0.46, null, 1.4),
     // At this scale the glTF rig's root offset lowers the rendered body by 0.05 world units.
-    GREAT_SPIDER: new MonsterTemplate(44, 'great-spider', 'great-spider', 'great-spider-normal', 1.76, null),
-    GREAT_SPIDER_HATCHLING: new MonsterTemplate(45, 'great-spider', 'great-spider', 'great-spider-normal', 0.9856, null),
+    GREAT_SPIDER: new MonsterTemplate(44, 'great-spider', 'great-spider.jpg', 'great-spider-normal', 1.76, null),
+    GREAT_SPIDER_HATCHLING: new MonsterTemplate(45, 'great-spider', 'great-spider.jpg', 'great-spider-normal', 0.9856, null),
     WIGHT: new MonsterTemplate(31, 'wraith', 'wight', null, 0.6, 'wight_em'),
     // WRAITH: new MonsterTemplate(32, 'wraith', 'wraith', null, 0.6, 'wraith_em', 1, MonsterTemplate.DEFAULT_SELECTED_EMISSIVE_STRENGTH, MonsterPersistentEffectTypes.SPECTRAL_AURA),
     WRAITH: new MonsterTemplate(32, 'wraith', 'wraith', null, 0.6, 'wraith_em'),

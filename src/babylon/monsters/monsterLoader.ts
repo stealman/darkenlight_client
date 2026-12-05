@@ -67,7 +67,7 @@ export const MonsterLoader = {
 
         const albedoPath = mobType.textureName ? "/models/monsters/" + mobType.textureName : null
         const material = Materials.getPBRMaterial(Renderer.scene, mobType.getMaterialName(), albedoPath, true, false, {
-            metallic: 0,
+            metallic: mobType.metallicRoughnessTextureName ? 1 : 0,
             roughness: 1,
             directIntensity: 1,
             environmentIntensity: mobType.environmentIntensity,
@@ -81,6 +81,18 @@ export const MonsterLoader = {
             )
             normalTexture.gammaSpace = false
             material.bumpTexture = normalTexture
+        }
+        if (mobType.metallicRoughnessTextureName) {
+            const metallicRoughnessTexture = new Texture(
+                "/models/monsters/" + mobType.metallicRoughnessTextureName,
+                Renderer.scene,
+                { invertY: false },
+            )
+            metallicRoughnessTexture.gammaSpace = false
+            material.metallicTexture = metallicRoughnessTexture
+            material.useRoughnessFromMetallicTextureAlpha = false
+            material.useRoughnessFromMetallicTextureGreen = true
+            material.useMetallnessFromMetallicTextureBlue = true
         }
 
         // Monster meshes share the regular PBR material, while equipment uses

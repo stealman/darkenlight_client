@@ -16,7 +16,7 @@ const compile = file => ts.transpileModule(fs.readFileSync(path.join(root, file)
 vm.runInNewContext(compile('src/babylon/modelAssetUrl.ts'), context)
 
 test('all model resources use content-hashed URLs, replacing manual dates without changing external URLs', () => {
-    for (const url of ['/models/monsters/skeleton.gltf', '/models/human/human_male.glb', '/models/equip/armors/plate_armor.jpg', '/models/draco/draco_decoder_gltf.wasm']) {
+    for (const url of ['/models/monsters/skeleton-warrior.gltf', '/models/human/human_male.glb', '/models/equip/armors/plate_armor.jpg', '/models/draco/draco_decoder_gltf.wasm']) {
         const target = context.exports.modelAssetUrl(url)
         assert.match(target, /^\/model-assets\/.*\.[a-f0-9]{16}\.[a-z0-9]+$/)
         assert.equal(context.exports.modelAssetUrl(url + '?v=old'), target)
@@ -126,9 +126,17 @@ test('rewriting GLB references preserves chunk lengths, alignment and binary pay
 
 test('Babylon hooks cover implicitly loaded textures and scripts', () => {
     const Tools = { PreprocessUrl: url => url, ScriptPreprocessUrl: url => url }
+    const DracoCompression = {}
     vm.runInNewContext(compile('src/babylon/installModelAssetUrls.ts'), {
-        exports: {}, require: name => name.includes('tools') ? { Tools } : context.exports,
+        exports: {},
+        require: name => ({
+            '@babylonjs/core/Misc/tools': { Tools },
+            '@babylonjs/core/Meshes/Compression/dracoCompression': { DracoCompression },
+            './modelAssetUrl': context.exports,
+        })[name],
     })
-    assert.equal(Tools.PreprocessUrl('/models/monsters/skeleton.png'), assets.urls['/models/monsters/skeleton.png'])
-    assert.equal(Tools.ScriptPreprocessUrl('/models/draco/draco_decoder_gltf.js'), assets.urls['/models/draco/draco_decoder_gltf.js'])
+    assert.equal(Tools.PreprocessUrl('/models/monsters/skeleton-warrior.jpg'), assets.urls['/models/monsters/skeleton-warrior.jpg'])
+    const {wasmUrl, wasmBinaryUrl} = DracoCompression.Configuration.decoder
+    assert.equal(Tools.ScriptPreprocessUrl(wasmUrl), assets.urls['/models/draco/draco_decoder_gltf.js'])
+    assert.equal(Tools.ScriptPreprocessUrl(wasmBinaryUrl), assets.urls['/models/draco/draco_decoder_gltf.wasm'])
 })

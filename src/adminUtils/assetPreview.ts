@@ -6,7 +6,7 @@ import type { Matrix } from '@babylonjs/core'
 import type { CharacterModel } from '@/babylon/character/characterModel'
 import type { Monster } from '@/babylon/monsters/monster'
 import { MonsterModel } from '@/babylon/monsters/monsterModel'
-import { MonsterTypes } from '@/babylon/monsters/codebook/monsterCodebook'
+import { MonsterCodebook, MonsterTypes } from '@/babylon/monsters/codebook/monsterCodebook'
 import { MonsterTemplates } from '@/babylon/monsters/codebook/monsterTemplates'
 import { MonsterLoader } from '@/babylon/monsters/monsterLoader'
 import { WorldRenderer, SymmetricBlock } from '@/babylon/world/worldRenderer'
@@ -112,6 +112,7 @@ export async function installAssetPreview(
         <label><input id="assetRoof" type="checkbox" checked> Zobrazit střechu</label>
         <div id="assetMotion"><label class="admin-utils__field">Animace<select id="assetAnimation"></select></label>
         <label><input id="assetLoop" type="checkbox" checked> Loop</label><button id="assetPlay">Přehrát znovu</button>
+        <label><input id="assetWeaponTrail" type="checkbox" checked> Trail zbraně</label>
         <label class="admin-utils__field">Zbraň<select id="assetWeapon"></select></label></div>
         <p id="assetError" role="status"></p>`
     panel.append(controls)
@@ -123,6 +124,7 @@ export async function installAssetPreview(
     const roof = get<HTMLInputElement>('assetRoof')
     const animation = get<HTMLSelectElement>('assetAnimation')
     const loop = get<HTMLInputElement>('assetLoop')
+    const weaponTrail = get<HTMLInputElement>('assetWeaponTrail')
     const weapon = get<HTMLSelectElement>('assetWeapon')
     const error = get<HTMLParagraphElement>('assetError')
     let tab = 'Postava'
@@ -138,6 +140,8 @@ export async function installAssetPreview(
     }
     let monster: MonsterModel | null = null
     let clips: [string, MeshAnimation][] = []
+    let trailClip: MeshAnimation | null = null
+    let trailFrame = 0
     let generation = 0
     const parent = new TransformNode('assetPreview', scene)
     getCharacter().node.parent = parent
@@ -208,12 +212,14 @@ export async function installAssetPreview(
         clips.forEach(([, clip]) => clip.stop())
         if (monster) {
             monster.equipSet.forEach(item => EquipManager.removeEquippedItem(item))
+            monster.disposeWeaponTrail()
             MonsterLoader.monsterTemplates.get(monster.type.templateId)?.freeClone(monster.template)
             monster.nameTextNode.dispose()
             monster.lhandNode.dispose()
             monster = null
         }
         clips = []
+        trailClip = null
         equipmentEditor.refresh(null)
         staticContact?.clear()
         StoneBatch.clear()
@@ -253,6 +259,8 @@ export async function installAssetPreview(
             name: monsterNames[type.id] ?? key.toLowerCase().replace(/(^|_)([a-z])/g, (_, prefix, letter) => (prefix ? ' ' : '') + letter.toUpperCase()),
         }))
     const play = (blend = false) => {
+        monster?.weaponEquipItem?.setWeaponTrailEnabled(false)
+        trailClip = null
         const target = clips[Number(animation.value)]?.[1]
         if (blend && target && clips.some(([, clip]) => clip.running)) {
             clips.forEach(([, clip]) => {
@@ -269,9 +277,11 @@ export async function installAssetPreview(
         if (!monster?.rhandBone) return
         if (monster.weaponEquipItem) {
             EquipManager.removeEquippedItem(monster.weaponEquipItem)
+            monster.disposeWeaponTrail()
             monster.equipSet.delete(monster.weaponEquipItem)
             monster.weaponEquipItem = null
         }
+        trailClip = null
         if (weapon.value) monster.assignRhand(Number(weapon.value), 0, Vector3.One(), null, null)
         equipmentEditor.refresh(monster)
     }
@@ -448,7 +458,7 @@ export async function installAssetPreview(
                     ['Idle', monster.idleAnim],
                     ['Walk', monster.walkAnim],
                     ...monster.attackAnims.map((clip, i): [string, MeshAnimation] => [
-                        type.templateId === MonsterTemplates.SKELETON_NEW.id
+                        MonsterCodebook.usesNewSkeletonAnimations(type.templateId)
                             ? clip.animation.name.replace(/_\d+$/, '')
                             : 'Attack ' + (i + 1),
                         clip,
@@ -459,6 +469,9 @@ export async function installAssetPreview(
                 ]
                 clips = availableClips.filter((entry): entry is [string, MeshAnimation] => entry[1] != null)
                 animation.replaceChildren(...clips.map(([name], i) => new Option(name, String(i))))
+                if (type === MonsterTypes.SKELETON_FIGHTER) {
+                    animation.value = String(clips.findIndex(([, clip]) => clip === monster?.attackAnims[0]))
+                }
                 weapon.disabled = !monster.rhandBone
                 weapon.value = String(monster.type.weapon?.ids[0] ?? '')
                 equipmentEditor.refresh(monster)
@@ -473,6 +486,9 @@ export async function installAssetPreview(
             .map(v => new Option(v.id.startsWith('lowpoly:') ? v.name : v.id + ' · ' + v.name, v.id)))
         if (tab === 'Buildings' && choice.options.length) choice.selectedIndex = 0
         if (restore && saved.tab === tab && Array.from(choice.options).some(o => o.value === saved.choice)) choice.value = saved.choice!
+        if (restore && tab === 'Monsters' && !(saved.tab === tab && choice.value === saved.choice)) {
+            choice.value = String(MonsterTypes.SKELETON_FIGHTER.id)
+        }
         void show(true)
     }
     for (const name of ['Postava', 'Statics', 'Buildings', 'Monsters', 'Terrain', 'Indoor']) {
@@ -522,15 +538,32 @@ export async function installAssetPreview(
     loop.onchange = () => play()
     get('assetPlay').onclick = () => play()
     weapon.onchange = updateWeapon
+    weaponTrail.onchange = () => {
+        if (weaponTrail.checked) return
+        monster?.weaponEquipItem?.stopWeaponTrailImmediately()
+        trailClip = null
+    }
     const savedTab = Array.from(tabs.querySelectorAll('button')).find(b => b.textContent === saved.tab)
     savedTab?.click()
     scene.onBeforeRenderObservable.add(() => {
         if (!monster) return
         Renderer.animationSpeedRatio = Math.min(scene.getEngine().getDeltaTime(), 100) / (1000 / 60)
         clips.forEach(([, clip]) => clip.onAnimFrame())
+        const clip = clips[Number(animation.value)]?.[1]
+        const item = monster.weaponEquipItem
+        if (weaponTrail.checked && item?.type.cbData.weaponTipPosition && clip?.running && monster.attackAnims.includes(clip)) {
+            const frame = clip.actualFrame % (clip.toFrame - clip.fromFrame)
+            if (trailClip !== clip || frame < trailFrame) item.setWeaponTrailEnabled(true)
+            trailClip = clip
+            trailFrame = frame
+        } else if (trailClip) {
+            item?.setWeaponTrailEnabled(false)
+            trailClip = null
+        }
         monster.mesh.computeWorldMatrix(true)
         monster.worldMatrix.copyFrom(monster.mesh.getWorldMatrix())
         monster.worldMatrix.decompose(undefined, monster.rotationQuaternion, undefined)
+        monster.skeleton.prepare()
         monster.equipSet.forEach(item => item.onFrame())
     })
     return indoor.refreshCharacter

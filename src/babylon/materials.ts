@@ -24,6 +24,7 @@ export const Materials = {
 
     staticSurfaceMaterial: null as PBRCustomMaterial | null,
     weaponTrailMaterial: null as StandardMaterial | null,
+    compactWeaponTrailMaterial: null as StandardMaterial | null,
     powerStrikeWeaponTrailMaterial: null as StandardMaterial | null,
     preciseShotArrowTrailMaterial: null as ShaderMaterial | null,
 
@@ -144,6 +145,7 @@ export const Materials = {
                 ? Math.min(personalLight.intensity / 3.5, 1) : 0)
         })
         this.weaponTrailMaterial = this.createWeaponTrailMaterial(scene)
+        this.compactWeaponTrailMaterial = this.createCompactWeaponTrailMaterial(scene)
         this.powerStrikeWeaponTrailMaterial = this.createPowerStrikeWeaponTrailMaterial(scene)
         this.preciseShotArrowTrailMaterial = this.createPreciseShotArrowTrailMaterial(scene)
     },
@@ -180,6 +182,32 @@ export const Materials = {
         mat.disableLighting = true
         mat.emissiveColor = new Color3(1, 1, 1)
         mat.alpha = 0.25
+        return mat
+    },
+
+    createCompactWeaponTrailMaterial(scene: Scene): StandardMaterial {
+        const opacity = new DynamicTexture('compactWeaponTrailOpacity', {width: 2, height: 64}, scene, false)
+        const context = opacity.getContext()
+        // The newest trail segment is at v = 1, corresponding to the top of the uploaded texture.
+        const fade = context.createLinearGradient(0, 0, 0, 64)
+        fade.addColorStop(0, 'rgba(255,255,255,0.9)')
+        fade.addColorStop(0.35, 'rgba(255,255,255,0.52)')
+        fade.addColorStop(0.75, 'rgba(255,255,255,0.1)')
+        fade.addColorStop(1, 'rgba(255,255,255,0)')
+        context.fillStyle = fade
+        context.fillRect(0, 0, 2, 64)
+        opacity.wrapU = Texture.CLAMP_ADDRESSMODE
+        opacity.wrapV = Texture.CLAMP_ADDRESSMODE
+        opacity.update(true)
+
+        const mat = new StandardMaterial('compactWeaponTrailMat', scene)
+        mat.disableLighting = true
+        mat.diffuseColor = Color3.Black()
+        mat.specularColor = Color3.Black()
+        mat.emissiveColor = new Color3(0.9, 0.94, 1)
+        mat.alpha = 0.21
+        mat.disableDepthWrite = true
+        mat.opacityTexture = opacity
         return mat
     },
 

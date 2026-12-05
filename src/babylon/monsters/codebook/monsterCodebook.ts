@@ -2,11 +2,12 @@ import { MonsterCatalog } from '@/data/monsterCatalog'
 import { MonsterModel } from '@/babylon/monsters/monsterModel'
 import { MonsterBonesAnims } from '@/babylon/monsters/codebook/monsterBonesAnims'
 import { MonsterTemplates } from '@/babylon/monsters/codebook/monsterTemplates'
-import { BabylonUtils, VectorY90 } from '@/babylon/utils'
+import { BabylonUtils } from '@/babylon/utils'
 import { Vector3 } from '@babylonjs/core'
 import { Utils} from '@/utils/utils'
 import { BodySoundTypes, MonsterAttackSoundTypes, MonsterSoundTypes, WeaponSoundTypes } from '@/babylon/audio/audioManager'
 import { EquipSlotModelsCb } from '@/data/items/item'
+import type { WeaponTrailProfile } from '@/babylon/item/equipManager'
 
 export const MonsterCodebook = {
 
@@ -14,9 +15,13 @@ export const MonsterCodebook = {
         return Object.values(MonsterTypes).find((monsterType: MonsterType) => monsterType.id === id)!
     },
 
+    usesNewSkeletonAnimations(templateId: number) {
+        return templateId === MonsterTemplates.SKELETON.id || templateId === MonsterTemplates.SKELETON_WARRIOR.id
+    },
+
     initializeEquipAndAnimations(model: MonsterModel) {
-        const usesNewSkeleton = model.type.templateId === MonsterTemplates.SKELETON_NEW.id
-        if (usesNewSkeleton || [1, 21, 41, 42, 43].includes(model.type.templateId)) {
+        const usesNewSkeleton = this.usesNewSkeletonAnimations(model.type.templateId)
+        if (usesNewSkeleton || [41, 42, 43].includes(model.type.templateId)) {
             MonsterBonesAnims.initSkeleton(model, usesNewSkeleton)
         }
 
@@ -117,7 +122,8 @@ export class MonsterEquipData {
     position: Vector3 | null
     mat: number
 
-    constructor(ids: Array<number>, scale: number | Vector3 | null, rotation: Vector3 | null, position: Vector3 | null, mat: number) {
+    constructor(ids: Array<number>, scale: number | Vector3 | null, rotation: Vector3 | null, position: Vector3 | null,
+                mat: number, readonly trail?: WeaponTrailProfile) {
         this.ids = ids
         this.scale = scale ? (typeof scale === 'number' ? BabylonUtils.getSymVector(scale) : scale) : Vector3.One()
         this.position = position
@@ -192,18 +198,35 @@ export const MonsterAATypes = {
     RANGED_ARROW: 'RANGED_ARROW',
 }
 
+const SKELETON_SWORD_TRAIL: WeaponTrailProfile = {radius: 0.045, samples: 16, fadeDuration: 110}
+
 export const MonsterTypes = {
     // SKELETON MELEE
-    SKELETON: new MonsterType(1, MonsterGroups.SKELETON_MELEE, MonsterTemplates.SKELETON_NEW.id, 0.6, 1.8, 3, null, null, null, WeaponSoundTypes.BONE, BodySoundTypes.HARD, null, MonsterSoundTypes.SKELETON, null),
+    SKELETON: new MonsterType(
+        1,
+        MonsterGroups.SKELETON_MELEE,
+        MonsterTemplates.SKELETON.id,
+        0.6,
+        1.8,
+        3,
+        null,
+        null,
+        null,
+        WeaponSoundTypes.BONE,
+        BodySoundTypes.HARD,
+        null,
+        MonsterSoundTypes.SKELETON,
+        null,
+    ),
 
     SKELETON_FIGHTER: new MonsterType(
         2,
         MonsterGroups.SKELETON_MELEE,
-        MonsterTemplates.SKELETON_NEW.id,
+        MonsterTemplates.SKELETON.id,
         0.6,
         1.8,
         3,
-        new MonsterEquipData([EquipSlotModelsCb.LONGSWORD.modelId], 0.8, null, null, 0),
+        new MonsterEquipData([EquipSlotModelsCb.LONGSWORD.modelId], 0.8, null, new Vector3(-0.01, -0.08, 0), 0, SKELETON_SWORD_TRAIL),
         null,
         null,
         WeaponSoundTypes.SWORD,
@@ -216,13 +239,13 @@ export const MonsterTypes = {
     SKELETON_WARRIOR: new MonsterType(
         3,
         MonsterGroups.SKELETON_MELEE,
-        1,
+        MonsterTemplates.SKELETON_WARRIOR.id,
         0.6,
         1.8,
         3,
-        new MonsterEquipData([EquipSlotModelsCb.LONGSWORD.modelId], 0.8, null, null, 0),
+        new MonsterEquipData([EquipSlotModelsCb.LONGSWORD.modelId], 0.8, null, new Vector3(-0.02, -0.08, 0.02), 0, SKELETON_SWORD_TRAIL),
         null,
-        new MonsterEquipData([EquipSlotModelsCb.CHAIN_MAIL.modelId], new Vector3(1.191, 1.271, 1.211), VectorY90, new Vector3(-0.02, -0.51, 0), 10),
+        null,
         WeaponSoundTypes.SWORD,
         BodySoundTypes.HARD,
         WeaponSoundTypes.SWORD,
@@ -234,11 +257,11 @@ export const MonsterTypes = {
     SKELETON_ARCHER: new MonsterType(
         20,
         MonsterGroups.SKELETON_RANGED,
-        1,
+        MonsterTemplates.SKELETON.id,
         0.6,
         1.8,
         3,
-        new MonsterEquipData([EquipSlotModelsCb.HUNTINGBOW.modelId], 0.8, new Vector3(Math.PI, 0, Math.PI), new Vector3(-0.05, 0.12, 0), 0),
+        new MonsterEquipData([EquipSlotModelsCb.HUNTINGBOW.modelId], 0.8, new Vector3(0, -0.15, 0), new Vector3(0, 0.02, -0.05), 0),
         null,
         null,
         WeaponSoundTypes.SWORD,
@@ -363,20 +386,52 @@ export const MonsterTypes = {
         null,
     ),
 
-    GREAT_SPIDER: new MonsterType(80, MonsterGroups.GREAT_SPIDERS, MonsterTemplates.GREAT_SPIDER.id, 0.6, 0.91, 1.5, null, null, null, WeaponSoundTypes.BONE, BodySoundTypes.HARD, null, MonsterSoundTypes.ZOMBIE, null, 1),
-    GREAT_SPIDER_HATCHLING: new MonsterType(81, MonsterGroups.GREAT_SPIDERS, MonsterTemplates.GREAT_SPIDER_HATCHLING.id, 0.336, 0.5096, 1.5 * 0.5 / 0.56, null, null, null, WeaponSoundTypes.BONE, BodySoundTypes.HARD, null, MonsterSoundTypes.ZOMBIE, null, 1),
+    GREAT_SPIDER: new MonsterType(
+        80,
+        MonsterGroups.GREAT_SPIDERS,
+        MonsterTemplates.GREAT_SPIDER.id,
+        0.6,
+        0.91,
+        1.5,
+        null,
+        null,
+        null,
+        WeaponSoundTypes.BONE,
+        BodySoundTypes.HARD,
+        null,
+        MonsterSoundTypes.ZOMBIE,
+        null,
+        1,
+    ),
+    GREAT_SPIDER_HATCHLING: new MonsterType(
+        81,
+        MonsterGroups.GREAT_SPIDERS,
+        MonsterTemplates.GREAT_SPIDER_HATCHLING.id,
+        0.336,
+        0.5096,
+        (1.5 * 0.5) / 0.56,
+        null,
+        null,
+        null,
+        WeaponSoundTypes.BONE,
+        BodySoundTypes.HARD,
+        null,
+        MonsterSoundTypes.ZOMBIE,
+        null,
+        1,
+    ),
 
     // WITHER MELEE
-    WITHER: new MonsterType(200, MonsterGroups.WITHER_MELEE, 21, 0.6, 1.8, 3.2, null, null, null, WeaponSoundTypes.BONE, BodySoundTypes.HARD, null, MonsterSoundTypes.SKELETON, null),
+    WITHER: new MonsterType(200, MonsterGroups.WITHER_MELEE, MonsterTemplates.SKELETON_WARRIOR.id, 0.6, 1.8, 3.2, null, null, null, WeaponSoundTypes.BONE, BodySoundTypes.HARD, null, MonsterSoundTypes.SKELETON, null),
 
     WITHER_CHAMPION: new MonsterType(
         201,
         MonsterGroups.WITHER_MELEE,
-        21,
+        MonsterTemplates.SKELETON_WARRIOR.id,
         0.6,
         1.8,
         3.2,
-        new MonsterEquipData([EquipSlotModelsCb.LONGSWORD.modelId], 0.8, null, null, 0),
+        new MonsterEquipData([EquipSlotModelsCb.LONGSWORD.modelId], 0.8, null, new Vector3(-0.02, -0.08, 0.02), 0),
         null,
         null,
         WeaponSoundTypes.SWORD,
@@ -389,13 +444,13 @@ export const MonsterTypes = {
     WITHER_KNIGHT: new MonsterType(
         202,
         MonsterGroups.WITHER_MELEE,
-        21,
+        MonsterTemplates.SKELETON_WARRIOR.id,
         0.6,
         1.8,
         3.2,
-        new MonsterEquipData([EquipSlotModelsCb.LONGSWORD.modelId], 0.9, null, null, 2),
+        new MonsterEquipData([EquipSlotModelsCb.LONGSWORD.modelId], 0.9, null, new Vector3(-0.02, -0.08, 0.02), 2),
         null,
-        new MonsterEquipData([EquipSlotModelsCb.ARMOR_PLATE.modelId], new Vector3(0.86, 0.7, 0.95), VectorY90, new Vector3(-0.025, 0.1, -0.01), 6),
+        null,
         WeaponSoundTypes.SWORD,
         BodySoundTypes.HARD,
         WeaponSoundTypes.SWORD,

@@ -576,7 +576,7 @@ export const WeaponModelsCb = {
         'longsword',
         Vector3.Zero(),
         new Vector3(0.24, 0.24, 0.25),
-        new Vector3(0, 2.4, 0),
+        new Vector3(0, 4.609, 0),
         matLongswordSize,
         longswordMaterialAtlasIndices,
         longswordMaterialAtlasIndices.get(0) ?? 12,

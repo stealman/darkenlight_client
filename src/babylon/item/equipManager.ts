@@ -16,6 +16,8 @@ const WEAPON_TRAIL_FADE_DURATION = 180
 const POWER_STRIKE_TRAIL_START_DELAY = 100
 const POWER_STRIKE_TRAIL_FADE_IN = 80
 
+export type WeaponTrailProfile = {radius: number; samples: number; fadeDuration: number}
+
 export class EquipItem {
     parent: EquipBearer
     type: EquipItemType
@@ -42,6 +44,7 @@ export class EquipItem {
     weaponTrailFadeInEnd: number = 0
     weaponTrailFadeEnd: number = 0
     weaponTrailTip: TransformNode | null = null
+    private weaponTrailWorld: Matrix | null = null
     private powerStrikeTrailActive = false
     hasSwordParticles: boolean = false
     particleSystem: GPUParticleSystem | null = null
@@ -50,7 +53,8 @@ export class EquipItem {
     private parentRotMatrix = new Matrix()
     private tmpOffset = new Vector3()
 
-    constructor(type: EquipItemType, matIndex: number, parent: EquipBearer, bone: Bone, scale: Vector3 | null, rotation: Vector3 | null, position: Vector3 | null, modelModifier: EquipModelModifier | null = null) {
+    constructor(type: EquipItemType, matIndex: number, parent: EquipBearer, bone: Bone, scale: Vector3 | null, rotation: Vector3 | null,
+                position: Vector3 | null, modelModifier: EquipModelModifier | null = null, private readonly trailProfile?: WeaponTrailProfile) {
         if (!bone && typeof window !== 'undefined') {
             const message = `Chybí kost: ${parent.getEquipmentDebugLabel?.() ?? `objekt ${parent.getOwnerId()}`}; vybavení ${type.cbData.name} (ID ${type.id})`
             // Report at attachment time, before the anonymous per-frame error.
@@ -120,7 +124,6 @@ export class EquipItem {
     onFrame() {
         if (this.attachmentLocalMatrix) {
             this.updateAttachmentWorldMatrix()
-            this.updateWeaponTrailFade()
             return
         }
         const m = this.bone.getFinalMatrix()
@@ -146,8 +149,6 @@ export class EquipItem {
             Vector3.TransformNormalToRef(this.tmpOffset, this.parentRotMatrix, this.tmpOffset)
             this.position.addInPlace(this.tmpOffset)
         }
-
-        this.updateWeaponTrailFade()
     }
 
     transformMeshPointToRef(local: Vector3, result: Vector3) {
@@ -162,32 +163,37 @@ export class EquipItem {
         result.addInPlace(this.position)
     }
 
-    createWeaponTrail(bone: Bone): TrailMesh {
+    private createWeaponTrail(): TrailMesh {
         const scene = this.parent.getMasterNode()!.getScene()
         const tip = new TransformNode('weaponTip' + this.parent?.getOwnerId(), scene)
-        tip.attachToBone(bone, this.parent!.getMasterNode())
+        tip.rotationQuaternion = Quaternion.Identity()
         this.weaponTrailTip = tip
-
-        // Position the tip at the weapon tip position from the codebook data and scale it according to the weapon scale
-        const p = this.type.cbData.weaponTipPosition!
-        const s = this.parent?.getWeaponScale() ?? Vector3.One()
-
-        tip.position.set(
-            p.x * s.x,
-            p.y * s.y,
-            p.z * s.z
-        )
-        const trail = new TrailMesh('swordTrail', tip, scene, 0.3, 60, false)
-        trail.material = Materials.weaponTrailMaterial
+        this.weaponTrailWorld = Matrix.Identity()
+        const trail = new TrailMesh('swordTrail', tip, scene, this.trailProfile?.radius ?? 0.3, this.trailProfile?.samples ?? 60, false)
         trail.isPickable = false
         trail.setEnabled(false)
         return trail
     }
 
+    updateWeaponTrail(instance: Matrix, meshWorld: Matrix) {
+        const tip = this.weaponTrailTip, point = this.type.weaponTipInMesh
+        if (!tip || !point || (!this.weaponTrail?.isEnabled() && !this.weaponTrailStartDelayEnd)) return
+
+        // Thin instances render with both matrices. Sample the same pose before updating the trail.
+        const world = this.weaponTrailWorld!
+        instance.multiplyToRef(meshWorld, world)
+        Vector3.TransformCoordinatesToRef(point, world, tip.position)
+        world.decompose(undefined, tip.rotationQuaternion!, undefined)
+        // The emitter is unparented now. Keep the actor's scale for the trail width.
+        this.parent.worldMatrix.decompose(tip.scaling)
+        tip.computeWorldMatrix(true)
+        this.updateWeaponTrailFade()
+    }
+
     setWeaponTrailEnabled(enabled: boolean, powerStrike: boolean = false) {
         if (enabled) {
             if (!this.weaponTrail && this.type.cbData.weaponTipPosition) {
-                this.weaponTrail = this.createWeaponTrail(this.bone)
+                this.weaponTrail = this.createWeaponTrail()
             }
             this.startWeaponTrail(powerStrike)
         } else {
@@ -218,6 +224,7 @@ export class EquipItem {
         this.weaponTrail = null
         this.weaponTrailTip?.dispose()
         this.weaponTrailTip = null
+        this.weaponTrailWorld = null
     }
 
     private startWeaponTrail(powerStrike: boolean) {
@@ -229,8 +236,9 @@ export class EquipItem {
         if (this.powerStrikeTrailActive) untrackSpellGlowMesh(trail)
         this.powerStrikeTrailActive = powerStrike
         trail.stop()
-        trail.material = powerStrike ? Materials.powerStrikeWeaponTrailMaterial : Materials.weaponTrailMaterial
-        trail.diameter = powerStrike ? 0.48 : 0.3
+        trail.material = powerStrike ? Materials.powerStrikeWeaponTrailMaterial
+            : this.trailProfile ? Materials.compactWeaponTrailMaterial : Materials.weaponTrailMaterial
+        trail.diameter = powerStrike ? 0.48 : this.trailProfile?.radius ?? 0.3
         this.weaponTrailStartDelayEnd = Date.now() + (powerStrike ? POWER_STRIKE_TRAIL_START_DELAY : WEAPON_TRAIL_START_DELAY)
         this.weaponTrailFadeInEnd = 0
         this.weaponTrailFadeEnd = 0
@@ -254,7 +262,11 @@ export class EquipItem {
         }
 
         trail.stop()
-        this.weaponTrailFadeEnd = Date.now() + WEAPON_TRAIL_FADE_DURATION
+        this.weaponTrailFadeEnd = Date.now() + this.weaponTrailFadeDuration
+    }
+
+    private get weaponTrailFadeDuration() {
+        return this.trailProfile?.fadeDuration ?? WEAPON_TRAIL_FADE_DURATION
     }
 
     private updateWeaponTrailFade() {
@@ -264,7 +276,7 @@ export class EquipItem {
         }
 
         const now = Date.now()
-        const fadeInDuration = this.powerStrikeTrailActive ? POWER_STRIKE_TRAIL_FADE_IN : WEAPON_TRAIL_FADE_DURATION
+        const fadeInDuration = this.powerStrikeTrailActive ? POWER_STRIKE_TRAIL_FADE_IN : this.weaponTrailFadeDuration
         if (this.weaponTrailStartDelayEnd > 0) {
             if (now < this.weaponTrailStartDelayEnd) {
                 return
@@ -307,7 +319,7 @@ export class EquipItem {
             return
         }
 
-        trail.visibility = remaining / WEAPON_TRAIL_FADE_DURATION
+        trail.visibility = remaining / this.weaponTrailFadeDuration
         trail.update()
     }
 
@@ -366,6 +378,7 @@ export interface EquipThinInstance {
     modelModifierMatrix?: Matrix | null
     attachmentWorldMatrix?: Matrix | null
     updateAttachmentWorldMatrix?(): void
+    updateWeaponTrail?(instance: Matrix, meshWorld: Matrix): void
     castsOutdoorShadow?: boolean
 }
 
@@ -394,6 +407,7 @@ export class EquipItemType {
     instanceBuffer: Float32Array = new Float32Array(0)
     uvBuffer: Float32Array = new Float32Array(0)
     cbData: EquipCbItem
+    weaponTipInMesh: Vector3 | null = null
     _thinReady: boolean = false
     uvBufferDirty: boolean = true
     castsShadows: boolean = false
@@ -414,6 +428,10 @@ export class EquipItemType {
         source.position = position
         source.rotation = rotation
         source.scaling = scale
+
+        // MergeMeshes bakes this transform into the model vertices, including the glTF root conversion.
+        const weaponTip = this.cbData.weaponTipPosition
+        this.weaponTipInMesh = weaponTip ? Vector3.TransformCoordinates(weaponTip, source.computeWorldMatrix(true)) : null
 
         this.mesh = Mesh.MergeMeshes([source], true, undefined, new EquipBatchMesh(source.name + '_merged', scene))!
         if (material != null) {
@@ -663,12 +681,12 @@ export const EquipManager = {
             type.ensureThinBuffers(type)
             const updateUvc = type.uvBufferDirty
             const proxyTransform = collectHeadShadows ? type.sunShadowProxyTransform : null
+            const meshWorld = type.mesh.getWorldMatrix()
 
             let i = 0
             items.forEach(item => {
                 if (item.attachmentWorldMatrix) {
                     item.updateAttachmentWorldMatrix?.()
-                    item.attachmentWorldMatrix.copyToArray(type.instanceBuffer, i * 16)
                 } else {
                     Matrix.TranslationToRef(item.position.x, item.position.y, item.position.z, this._tmpPos)
                     Matrix.FromQuaternionToRef(item.quaternion, this._tmpRot)
@@ -680,9 +698,10 @@ export const EquipManager = {
                     } else {
                         item.scaleMatrix.multiplyToRef(this._tmpWorld, this._tmpWorld)
                     }
-
-                    this._tmpWorld.copyToArray(type.instanceBuffer, i * 16)
                 }
+                const instance = item.attachmentWorldMatrix ?? this._tmpWorld
+                instance.copyToArray(type.instanceBuffer, i * 16)
+                item.updateWeaponTrail?.(instance, meshWorld)
 
                 if (updateUvc) {
                     type.uvBuffer[i * 2] = item.matVector.x
@@ -747,7 +766,5 @@ export interface EquipBearer {
     worldMatrix: Matrix
     rotationQuaternion: Quaternion
     getOwnerId(): number
-    getWeaponTipPosition(): Vector3 | null
-    getWeaponScale(): Vector3
-    getMasterNode()
+    getMasterNode(): TransformNode | undefined
 }
