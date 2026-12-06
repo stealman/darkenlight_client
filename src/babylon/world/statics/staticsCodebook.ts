@@ -1,5 +1,6 @@
 import {STONE_OBSTACLE_COLLISION_TOLERANCE, STONE_OBSTACLE_STATIC_ID} from '@game/world/statics/stoneObstacle'
 import {CAVERN_ARCHWAY_STATIC_ID} from '@game/world/statics/cavernArchway'
+import {TIMBER_BEAM_STATIC_ID} from '@game/world/statics/timberBeam'
 
 export class StaticObjectInfo {
     type: number
@@ -79,6 +80,7 @@ export const StaticObjectsCodebook: Map<number, StaticObjectInfo> = new Map([
 
     [301, new StaticObjectInfo(301, 'CampBench', false, 2, 0, 0, null, 1)],
     [302, new StaticObjectInfo(302, 'PlankPile', false, 1, 0, 0, null)],
+    [TIMBER_BEAM_STATIC_ID, new StaticObjectInfo(TIMBER_BEAM_STATIC_ID, 'TimberBeam', false, 1, 0, 0, null)],
     [303, new StaticObjectInfo(303, 'LogPile', true, 1, 0.12, 0, null)],
     [304, new StaticObjectInfo(304, 'SupplyCrate', true, 1, 0.12, 0, null)],
     [305, new StaticObjectInfo(305, 'CampBarrel', true, 1, 0.12, 0, null)],

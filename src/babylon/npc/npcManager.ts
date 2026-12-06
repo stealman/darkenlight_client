@@ -150,6 +150,8 @@ export const NpcManager = {
     applyNpcData(npc: Npc, data: any) {
         this.setNpcPosition(npc, data.x, data.z)
         npc.name = data.name
+        npc.nameKey = data.nameKey
+        npc.storyPose = data.storyPose
         const legacyTitle = data.title ?? ''
         npc.titleCZ = data.titleCZ ?? legacyTitle
         npc.titleEN = data.titleEN ?? legacyTitle

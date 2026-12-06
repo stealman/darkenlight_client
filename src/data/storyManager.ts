@@ -9,11 +9,10 @@ import {Connector} from '@/network/connector'
 import {ConversationReplyMsg, FinishAwakeningMsg} from '@/network/messages'
 import type {AwakeningResultData} from '@/network/messageIfs'
 import type {EscapeQuestObjectives, EscapeQuestProgress} from '@game/game/storyManager'
-import type {ConversationPage} from '@game/game/story/mineExitConversation'
+import type {ConversationPage} from '@game/game/story/conversation'
+import type {NpcQuestMarker, NpcQuestState} from '@game/game/story/npcQuests'
 import {STARTER_MINE_ID, STARTER_MINE_EXIT_WORLD_ID} from '@game/game/story/starterMine'
 import {MyPlayer} from './myPlayer'
-
-export const QUEST_MARKER_STAR = '★'
 
 const TREMOR_DURATION = 3.2
 const phase = ref<'loading' | 'settling' | 'lying' | 'rising' | 'saving' | 'retry' | null>(null)
@@ -25,35 +24,56 @@ let elapsed = 0
 let reducedMotion = false
 let rumble: Sound | null = null
 const escapeQuest = ref<EscapeQuestProgress>()
+const escapeQuestActive = computed(() => !!escapeQuest.value && escapeQuest.value !== 'completed')
+const mineCleanupActive = ref(false)
+const npcQuestMarkers = new Map<number, NpcQuestMarker>()
 const escapeObjectives = ref<EscapeQuestObjectives>({})
-const questAnnouncement = ref<{title: string, kind: 'new' | 'completed'} | null>(null)
+export type QuestAnnouncement = {title: string, kind: 'new' | 'completed', foreground?: true}
+const questAnnouncement = ref<QuestAnnouncement | null>(null)
 const conversation = shallowRef<ConversationPage | null>(null)
+const mineEntranceClosed = ref(false)
 const awaitingReply = ref(false)
 const finishingEscape = ref(false)
 let exitAnnouncementTimer: ReturnType<typeof setTimeout> | undefined
+let arrivalConversation: ConversationPage | undefined
 const questUnread = ref(false)
 const questObjectivesUnread = ref(false)
 const escapeTitle = 'story.escapeMine.title'
 
 type QuestObjective = {text: string, completed: boolean}
+type QuestEntry = {id: string, title: string, active: boolean, description: string, objectives: QuestObjective[]}
+type QuestSection = {id: string, title?: string, quests: QuestEntry[]}
 
-const quests = computed(() => {
+const questSections = computed<QuestSection[]>(() => {
+    const sections: QuestSection[] = []
     const progress = escapeQuest.value
-    if (!progress) return []
-    const objectives: QuestObjective[] = []
-    const {ulrik, clearedWithUlrik} = escapeObjectives.value
-    if (ulrik) objectives.push({text: 'story.escapeMine.objectives.helpUlrik', completed: ulrik === 'helped'})
-    if (progress !== 'findExit') objectives.push({text: 'story.escapeMine.objectives.clearPassage', completed: clearedWithUlrik === true})
-    return [{
-        id: 'escapeMine',
-        title: escapeTitle,
-        active: progress !== 'completed',
-        description: `story.escapeMine.stages.${progress}`,
-        objectives,
-    }]
+    if (progress) {
+        const objectives: QuestObjective[] = []
+        const {ulrik, clearedWithUlrik} = escapeObjectives.value
+        if (ulrik) objectives.push({text: 'story.escapeMine.objectives.helpUlrik', completed: ulrik === 'helped'})
+        if (progress !== 'findExit') objectives.push({text: 'story.escapeMine.objectives.clearPassage', completed: clearedWithUlrik === true})
+        sections.push({
+            id: 'prologue',
+            quests: [{
+                id: 'escapeMine', title: escapeTitle, active: escapeQuestActive.value,
+                description: `story.escapeMine.stages.${progress}`, objectives,
+            }],
+        })
+    }
+    if (progress === 'completed' || mineCleanupActive.value) {
+        const quests: QuestEntry[] = []
+        if (mineCleanupActive.value) {
+            quests.push({
+                id: 'mineCleanup', title: 'story.actOne.mineCleanup.title', active: true,
+                description: 'story.actOne.mineCleanup.description', objectives: [],
+            })
+        }
+        sections.push({id: 'actOne', title: 'story.actOne.title', quests})
+    }
+    return sections
 })
 
-const activeQuest = computed(() => quests.value.find(quest => quest.active))
+const activeQuest = computed(() => questSections.value.flatMap(section => section.quests).find(quest => quest.active))
 
 function notifyObjectiveChanges(previous: QuestObjective[] | undefined) {
     if (!previous) return
@@ -71,25 +91,46 @@ export const StoryManager = {
     blocked: computed(() => phase.value !== null),
     prompt: computed(() => phase.value === 'lying' || phase.value === 'retry' ? phase.value : null),
     promptStyle,
-    quests,
+    questSections,
     activeQuest,
+    escapeQuestCompleted: computed(() => escapeQuest.value === 'completed'),
+    characterProgressionLocked: computed(() => escapeQuestActive.value || phase.value !== null
+        || (escapeQuest.value === 'completed' && conversation.value !== null)),
+    npcQuestMarkers,
     questAnnouncement,
     questUnread,
     questObjectivesUnread,
     conversation,
     awaitingReply,
-    interactionBlocked: computed(() => finishingEscape.value || conversation.value !== null),
+    mineEntranceClosed,
+    interactionBlocked: computed(() => finishingEscape.value || conversation.value !== null || mineEntranceClosed.value),
+
+    showMineEntranceClosed() {
+        MyPlayer.stopMovementForTeleport()
+        mineEntranceClosed.value = true
+    },
 
     tracksMineExit(worldId: number, destinationWorldId?: number) {
-        return !!activeQuest.value && worldId === STARTER_MINE_ID && destinationWorldId === STARTER_MINE_EXIT_WORLD_ID
+        return escapeQuestActive.value && worldId === STARTER_MINE_ID && destinationWorldId === STARTER_MINE_EXIT_WORLD_ID
+    },
+
+    receiveNpcQuestState(state: NpcQuestState) {
+        npcQuestMarkers.clear()
+        for (const marker of state.markers) npcQuestMarkers.set(marker.npcId, marker)
+        mineCleanupActive.value = state.mineCleanupActive
+        if (state.acceptedQuestTitle) {
+            questAnnouncement.value = {title: state.acceptedQuestTitle, kind: 'new', foreground: true}
+            questUnread.value = true
+        }
     },
 
     onWorldReady() {
+        if (arrivalConversation) this.receiveConversation(arrivalConversation)
         clearTimeout(exitAnnouncementTimer)
-        if (MyPlayer.worldId !== STARTER_MINE_EXIT_WORLD_ID || !activeQuest.value || finishingEscape.value
+        if (MyPlayer.worldId !== STARTER_MINE_EXIT_WORLD_ID || !escapeQuestActive.value || finishingEscape.value
             || MyPlayer.isDead.value) return
         exitAnnouncementTimer = setTimeout(() => {
-            if (MyPlayer.worldId !== STARTER_MINE_EXIT_WORLD_ID || !activeQuest.value || MyPlayer.worldTransitionPending
+            if (MyPlayer.worldId !== STARTER_MINE_EXIT_WORLD_ID || !escapeQuestActive.value || MyPlayer.worldTransitionPending
                 || MyPlayer.isDead.value) return
             MyPlayer.stopMove()
             finishingEscape.value = true
@@ -110,6 +151,11 @@ export const StoryManager = {
     },
 
     receiveConversation(page: ConversationPage | null) {
+        if (page && MyPlayer.worldTransitionPending) {
+            arrivalConversation = page
+            return
+        }
+        arrivalConversation = undefined
         conversation.value = page
         awaitingReply.value = false
         if (!page) finishingEscape.value = false
@@ -226,6 +272,9 @@ export const StoryManager = {
     },
 
     reset() {
+        npcQuestMarkers.clear()
+        mineCleanupActive.value = false
+        mineEntranceClosed.value = false
         clearTimeout(exitAnnouncementTimer)
         finishingEscape.value = false
         this.receiveConversation(null)

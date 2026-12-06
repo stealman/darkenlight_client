@@ -23,7 +23,7 @@ export class CavernRegionStream {
     private desired: string[] = []
 
     constructor(private readonly worldId: number, private readonly detail: CavernDetail, private readonly callbacks: RegionCallbacks,
-        private readonly surfaceKey?: string) {
+        private readonly surfaceKey?: string, private readonly variant?: string) {
         void this.open()
     }
 
@@ -62,7 +62,7 @@ export class CavernRegionStream {
 
     private async open() {
         try {
-            const response = await this.fetch(cavernIndexName(this.worldId, __CLIENT_BUILD_ID__))
+            const response = await this.fetch(cavernIndexName(this.worldId, __CLIENT_BUILD_ID__, this.variant))
             this.index = decodeCavernIndex(await response.json(), this.detail)
             if (this.index.surfaceKey !== this.surfaceKey) {
                 this.fail(undefined)

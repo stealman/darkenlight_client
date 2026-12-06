@@ -79,7 +79,8 @@ export const GameManager = {
         GMManager.fastMode.value = MyPlayer.myChar?.className === 'GM' && (charData.gmFastMode ?? false)
         reportLoadingProgress(70, 'app.loadingWorld')
         InventoryManager.initializeWeaponSetupsForCharacter(charData.awakeningPending)
-        ActionButtonsManager.loadBindingsForCharacter(MyPlayer.myChar.id, MyPlayer.myChar.name, charData.awakeningPending)
+        ActionButtonsManager.loadBindingsForCharacter(MyPlayer.myChar.id, MyPlayer.myChar.name,
+            charData.awakeningPending, charData.escapeQuest === 'completed')
         this.onResize(true)
         Renderer.prepareGameView()
     },

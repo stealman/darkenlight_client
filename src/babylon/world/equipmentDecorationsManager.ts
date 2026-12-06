@@ -3,6 +3,7 @@ import { EquipItemType, EquipManager, EquipThinInstance } from '@/babylon/item/e
 import { WorldDataManager } from '@/data/worldDataManager'
 import { BuildingManager } from '@/babylon/world/buildings/buildingManager'
 import { ViewportManager } from '@/utils/viewport'
+import { TerrainManager } from '@/babylon/world/terrainManager'
 
 export interface EquipmentDecorationData {
     id: number
@@ -12,6 +13,7 @@ export interface EquipmentDecorationData {
     materialId: number
     x: number
     z: number
+    alignToTerrain?: boolean
     offset: {x: number, y: number, z: number}
     rotation: {x: number, y: number, z: number}
 }
@@ -39,13 +41,13 @@ class EquipmentDecorationInstance implements EquipThinInstance {
     }
 
     recountPosition() {
-        const block = WorldDataManager.getBlockMap()[this.data.x]?.[this.data.z]
-        const surfaceY = (block?.totalHeight ?? 0) + BuildingManager.getFloorHeightAtTile(this.data.x, this.data.z)
-        this.position.set(
-            this.data.x + this.data.offset.x,
-            surfaceY + this.data.offset.y,
-            this.data.z + this.data.offset.z,
-        )
+        const {x, z, offset, alignToTerrain} = this.data
+        const worldX = x + offset.x
+        const worldZ = z + offset.z
+        const block = WorldDataManager.getBlockMap()[x]?.[z]
+        const surface = alignToTerrain ? TerrainManager.sampleIndoorSurface(worldX, worldZ) : undefined
+        const surfaceY = (surface ?? block?.totalHeight ?? 0) + BuildingManager.getFloorHeightAtTile(x, z)
+        this.position.set(worldX, surfaceY + offset.y, worldZ)
     }
 }
 
@@ -104,6 +106,12 @@ export const EquipmentDecorationsManager = {
 
     recountYPositions() {
         this.decorations.forEach((decoration) => decoration.recountPosition())
+    },
+
+    refreshTerrainHeights() {
+        this.decorations.forEach((decoration) => {
+            if (decoration.data.alignToTerrain) decoration.recountPosition()
+        })
     },
 
     refreshVisibility() {

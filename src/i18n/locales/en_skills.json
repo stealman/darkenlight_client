@@ -49,6 +49,7 @@
     },
     "magic": {"magicArrow": "Magic Arrow"},
     "descriptions": {
+      "healingSpell": "Restores health to the selected character or to yourself.",
       "magicArrow": "Launches an arrow of compressed air.",
       "cooking": "A skill for preparing meals.",
       "hunting": "Hunting animals provides hides and material for bowstrings.",

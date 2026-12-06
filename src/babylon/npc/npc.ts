@@ -23,6 +23,7 @@ export class Npc extends Character {
     bodyType: string
     equipment: NpcEquipment
     wanderingRange: number
+    nameKey?: string
     private movementTarget: Vector3 | null = null
 
     constructor(data: any) {
@@ -105,6 +106,10 @@ export class Npc extends Character {
 
     getObjectType(): string {
         return 'N'
+    }
+
+    override getName(): string {
+        return this.nameKey ? t(this.nameKey) : super.getName()
     }
 
     getTitle(): string {

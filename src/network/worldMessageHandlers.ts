@@ -30,6 +30,7 @@ import { GMFoggyAreas } from '@/gm/GmFoggyAreas'
 import { EquipmentDecorationsManager } from '@/babylon/world/equipmentDecorationsManager'
 import { ViewportManager } from '@/utils/viewport'
 import { StaticFireParticleManager } from '@/babylon/world/statics/staticFireParticleManager'
+import type { WorldMapChangeData } from '@game/world/mapData'
 
 type WorldChunkVisibilityData = {
     terrainBounds?: {x: number, z: number, size: number}
@@ -253,8 +254,8 @@ export const worldMessageHandlers = {
         WorldRenderer.renderWorld()
     },
 
-    processWorldChangedData(data) {
-        WorldDataManager.consumeMapUpdate(data.worldId, data.changes)
+    processWorldChangedData(data: WorldMapChangeData) {
+        WorldDataManager.consumeMapUpdate(data.worldId, data.changes, data.cavernTerrainVariant)
         MiniMap.redrawMapChanges(data.worldId, data.changes)
         EquipmentDecorationsManager.recountYPositions()
     },

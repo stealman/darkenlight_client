@@ -68,6 +68,7 @@ export class CharacterModel implements EquipBearer {
     private spellCastingWandAnim: AnimationGroup | undefined
     private spellReleaseWandAnim: AnimationGroup | undefined
     private cachedBench: StaticObject | null = null
+    private cachedBenchFireYaw?: number
     private benchCheckFrame = -Infinity
     combatIdleAnim: AnimationGroup | undefined
     combatIdleTwoHandedAnim: AnimationGroup | undefined
@@ -556,6 +557,8 @@ export class CharacterModel implements EquipBearer {
         const frame = this.node.getScene().getFrameId()
         if (frame < this.benchCheckFrame || frame - this.benchCheckFrame >= 5) {
             this.cachedBench = StaticsManager.getBenchAtPosition(this.parent.pos.x, this.parent.pos.z)
+            this.cachedBenchFireYaw = this.cachedBench && (this.parent.isBot || this.parent.getObjectType() !== 'C')
+                ? StaticsManager.getBenchFireYaw(this.cachedBench) : undefined
             this.benchCheckFrame = frame
         }
         return this.cachedBench
@@ -565,7 +568,7 @@ export class CharacterModel implements EquipBearer {
         const action = this.parent === MyPlayer.myChar ? MyPlayer.activeAction?.name : null
         const animatedAction = action === CharacterActions.AUTO_ATTACK.name || action === CharacterActions.MINING.name
             || action === CharacterActions.LUMBERJACKING.name
-        if (!this.sittingIdleAnim || this.parent.dead || animatedAction
+        if (!this.sittingIdleAnim || this.parent.dead || this.parent.storyPose?.kind === 'standing' || animatedAction
             || this.parent.getMoveAngle() != null || this.parent.autoAttackEnd > Date.now()) return this.idleAnim
 
         return this.getBenchForSitting() ? this.sittingIdleAnim : this.idleAnim
@@ -579,8 +582,10 @@ export class CharacterModel implements EquipBearer {
         // Movement and a new attack can still interrupt it through their normal transitions.
         if (this.actualAnim?.isPlaying && !this.actualAnim.loopAnimation) return
 
-        const inCombat = this.parent.isRecentlyInCombat()
-        const desiredAnimation = inCombat ? this.getCombatIdleAnimation() : this.getIdleAnimation()
+        const campSeated = this.parent.storyPose?.kind === 'campSeated'
+        const inCombat = !campSeated && this.parent.isRecentlyInCombat()
+        const desiredAnimation = campSeated ? this.sittingIdleAnim ?? this.idleAnim
+            : inCombat ? this.getCombatIdleAnimation() : this.getIdleAnimation()
         const animSpeed = inCombat ? HUMAN_ANIMATION_SPEED.combatIdle : HUMAN_ANIMATION_SPEED.idle
 
         if (!desiredAnimation) return
@@ -633,8 +638,7 @@ export class CharacterModel implements EquipBearer {
 
     private holdStoryPose(): boolean {
         const animation = this.groundSitDownAnim
-        const pose = this.parent.storyPose?.kind
-        if ((pose !== 'groundSeated' && pose !== 'campSeated') || !animation || this.parent.dead) return false
+        if (this.parent.storyPose?.kind !== 'groundSeated' || !animation || this.parent.dead) return false
         if (this.actualAnim === animation && this.idleAnimationFrozen) return true
 
         this.animTransition?.forceEnd()
@@ -876,22 +880,26 @@ export class CharacterModel implements EquipBearer {
             return
         }
         const model = this.model!
-        if (this.parent.storyPose && !this.parent.dead) {
-            model.rotation.y = this.modelRotation = -this.parent.storyPose.facing
+        const isBenchSeated = this.actualAnim === this.sittingIdleAnim && !!this.sittingIdleAnim && this.parent.getMoveAngle() == null
+        const storyPose = this.parent.storyPose
+        const bench = !this.parent.dead && (storyPose?.kind === 'campSeated' || (!storyPose && isBenchSeated))
+            ? this.getBenchForSitting() : null
+        const fireYaw = bench ? this.cachedBenchFireYaw : undefined
+        if (storyPose && !this.parent.dead && fireYaw === undefined) {
+            model.rotation.y = this.modelRotation = -storyPose.facing
             return
         }
         let lookAngle = this.parent.getLookAngle()
-        if (this.actualAnim === this.sittingIdleAnim && this.parent.getMoveAngle() == null) {
-            const bench = this.getBenchForSitting()
-            if (bench) {
-                const axis = bench.getSizeX() >= bench.getSizeZ() ? Math.PI / 2 : 0
-                const action = this.parent.activeTimedAction
-                const reference = action?.x != null && action.z != null && lookAngle != null
-                    ? lookAngle + this.modelYAngleOffset : model.rotation.y
-                const delta = Math.atan2(Math.sin(axis - reference), Math.cos(axis - reference))
-                const nearestDirection = Math.abs(delta) <= Math.PI / 2 ? axis : axis + Math.PI
-                lookAngle = nearestDirection - this.modelYAngleOffset
-            }
+        if (fireYaw !== undefined) {
+            lookAngle = fireYaw - this.modelYAngleOffset
+        } else if (bench) {
+            const axis = bench.getSizeX() >= bench.getSizeZ() ? Math.PI / 2 : 0
+            const action = this.parent.activeTimedAction
+            const reference = action?.x != null && action.z != null && lookAngle != null
+                ? lookAngle + this.modelYAngleOffset : model.rotation.y
+            const delta = Math.atan2(Math.sin(axis - reference), Math.cos(axis - reference))
+            const nearestDirection = Math.abs(delta) <= Math.PI / 2 ? axis : axis + Math.PI
+            lookAngle = nearestDirection - this.modelYAngleOffset
         }
         if (lookAngle == null) return
 

@@ -44,7 +44,8 @@ class ActionButtonActionBinding {
     }
 }
 
-const starterActions = [CharacterActions.AUTO_ATTACK, CharacterActions.HEAL]
+const starterActions = ['AUTO_ATTACK', 'HEAL']
+const mysticIntroCompletedActions = ['MAGIC_ARROW', 'AUTO_ATTACK', 'HEAL']
 const previousMysticActions = ['MAGIC_ARROW', 'AUTO_ATTACK', 'HEALING_SPELL', 'HEAL', 'HEALING_POTION', 'MANA_POTION', 'CAMPING']
 const previousStarterBars = [
     ['AUTO_ATTACK', 'HEAL', 'HEALING_POTION', 'EQUIP_STORED_WEAPONS', 'STAMINA_POTION', 'CONSUMABLE_ITEM', 'CAMPING'],
@@ -53,18 +54,26 @@ const previousStarterBars = [
     [...previousMysticActions, null, 'CONSUMABLE_ITEM'],
 ]
 
-function isPreviousStarterBar(bindings: Map<number, ActionButtonActionBinding>) {
-    return previousStarterBars.some(actions =>
-        bindings.size === actions.filter(Boolean).length && actions.every((name, index) => {
-            const binding = bindings.get(index + 1)
-            if (name === null) return !binding
-            if (binding?.name !== name || binding.toggled) return false
-            const data = binding.data as {cbId?: number} | undefined
-            return name === 'CONSUMABLE_ITEM'
-                ? data?.cbId === 351 && Object.keys(data).length === 1
-                : Object.keys(data ?? {}).length === 0
-        }),
-    )
+function matchesActionBar(bindings: Map<number, ActionButtonActionBinding>, actions: (string | null)[]) {
+    return bindings.size === actions.filter(Boolean).length && actions.every((name, index) => {
+        const binding = bindings.get(index + 1)
+        if (name === null) return !binding
+        if (binding?.name !== name || binding.toggled) return false
+        const data = binding.data as {cbId?: number} | undefined
+        return name === 'CONSUMABLE_ITEM'
+            ? data?.cbId === 351 && Object.keys(data).length === 1
+            : Object.keys(data ?? {}).length === 0
+    })
+}
+
+type StoredBindings = {bindings: [number, ActionButtonActionBinding][], introCompleted: boolean}
+
+function defaultBindings(actions: string[]) {
+    return new Map(actions.map((name, index) => [index + 1, new ActionButtonActionBinding(name, {})]))
+}
+
+function knowsHealingSpell() {
+    return (MyPlayer.myChar?.skillSet?.healingSpell?.rank ?? 0) > 0
 }
 
 type ActionBindingOption = {
@@ -296,6 +305,7 @@ class ActionButton {
 
 export const ActionButtonsManager = {
     actionBindingKey: null as string | null,
+    introCompleted: false,
 
     buttonsPanel1: null as HTMLElement,
     buttonsPanel2: null as HTMLElement,
@@ -319,18 +329,44 @@ export const ActionButtonsManager = {
         this.renderActionButtons()
     },
 
-    loadBindingsForCharacter(characterId: number, characterName: string, startFresh = false) {
+    loadBindingsForCharacter(characterId: number, characterName: string, startFresh = false, escapeCompleted = false) {
         const saveSlot = Connector.localSaveSlot
         this.actionBindingKey = saveSlot === undefined
             ? `DARKENLIGHT_CHARACTER_${characterId}_ACTION_BUTTONS_BINDINGS`
             : `DARKENLIGHT_LOCAL_CHARACTER:${saveSlot}:${encodeURIComponent(characterName)}:ACTION_BUTTONS_BINDINGS`
-        const storedBindings = startFresh ? null : localStorage.getItem(this.actionBindingKey)
-        this.bindings = new Map<number, ActionButtonActionBinding>(storedBindings ? JSON.parse(storedBindings) : [])
-        if (!storedBindings || isPreviousStarterBar(this.bindings)) {
-            this.bindings = new Map(starterActions.map((action, index) => [index + 1, new ActionButtonActionBinding(action.name, {})]))
-            this.storeBindings()
+        const stored = startFresh ? null : localStorage.getItem(this.actionBindingKey)
+        const saved = stored ? JSON.parse(stored) as StoredBindings | StoredBindings['bindings'] : null
+        const record = Array.isArray(saved) ? {bindings: saved, introCompleted: false} : saved
+        this.introCompleted = record?.introCompleted ?? false
+        this.bindings = new Map(record?.bindings)
+        if (!record || (!this.introCompleted && previousStarterBars.some(actions => matchesActionBar(this.bindings, actions)))) {
+            this.bindings = defaultBindings(starterActions)
         }
+        if (escapeCompleted) this.applyIntroCompletion()
+        if (!knowsHealingSpell()) {
+            for (const [index, binding] of this.bindings) {
+                if (binding.name === CharacterActions.HEALING_SPELL.name) this.bindings.delete(index)
+            }
+        }
+        this.storeBindings()
         this.renderActionButtons()
+        this.notifyBindingsChanged()
+    },
+
+    applyIntroCompletion() {
+        if (this.introCompleted) return false
+        this.introCompleted = true
+        if (MyPlayer.myChar?.gameClass === GameClasses.MYSTIC && matchesActionBar(this.bindings, starterActions)) {
+            this.bindings = defaultBindings(mysticIntroCompletedActions)
+        }
+        return true
+    },
+
+    finishIntro() {
+        if (!this.applyIntroCompletion()) return
+        this.storeBindings()
+        this.renderActionButtons()
+        this.setActiveAction(MyPlayer.activeAction)
         this.notifyBindingsChanged()
     },
 
@@ -401,7 +437,7 @@ export const ActionButtonsManager = {
                     break
                 }
                 case CharacterActions.HEALING_SPELL.name: {
-                    if (MyPlayer.myChar?.gameClass !== GameClasses.MYSTIC) break
+                    if (!knowsHealingSpell()) break
                     MyPlayer.toggleRepeatingSpell(CharacterActions.HEALING_SPELL)
                     break
                 }
@@ -625,7 +661,9 @@ export const ActionButtonsManager = {
         if (!this.actionBindingKey) {
             return
         }
-        localStorage.setItem(this.actionBindingKey, JSON.stringify(Array.from(this.bindings.entries())))
+        localStorage.setItem(this.actionBindingKey, JSON.stringify({
+            bindings: [...this.bindings], introCompleted: this.introCompleted,
+        } satisfies StoredBindings))
     },
 
     getBindingIconForIndex(index: number): string | null {
@@ -730,7 +768,7 @@ export const ActionButtonsManager = {
         const hasPowerStrike = (MyPlayer.myChar?.skillSet?.powerStrike?.rank ?? 0) > 0
         const hasPreciseShot = (MyPlayer.myChar?.skillSet?.preciseShot?.rank ?? 0) > 0
         if ((MyPlayer.myChar?.skillSet?.magicArrow?.rank ?? 0) > 0) actions.splice(1, 0, CharacterActions.MAGIC_ARROW)
-        if (MyPlayer.myChar?.gameClass === GameClasses.MYSTIC) actions.splice(1, 0, CharacterActions.HEALING_SPELL)
+        if (knowsHealingSpell()) actions.splice(1, 0, CharacterActions.HEALING_SPELL)
         const options = actions.map(action => ({name: action.name, actions: [action]}))
 
         if (hasPowerStrike && hasPreciseShot) {

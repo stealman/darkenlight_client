@@ -12,6 +12,7 @@ import {CAVERN_DEFAULT_HEIGHT} from '@game/world/cavernTerrain'
 import type {CavernRandomization} from '@game/world/cavernRandomization'
 import {cavernRandomizationConfig, type CavernRandomizationConfig} from '@/babylon/world/cavernRandomization'
 import type {WorldArea} from './worldAreas'
+import type {MapBlockDataChange} from '@game/world/mapData'
 
 type TerrainRenderLoad = {worldId: number, ready: Promise<void>, data?: TerrainRenderData}
 
@@ -84,8 +85,8 @@ export const WorldDataManager = {
         this.worldDataMap.get(MyPlayer.worldId)!.consumeMapChunk(mapChunk)
     },
 
-    consumeMapUpdate(worldId, data) {
-        this.worldDataMap.get(worldId)!.consumeMapUpdate(data)
+    consumeMapUpdate(worldId: number, data: MapBlockDataChange[], cavernTerrainVariant?: string) {
+        this.worldDataMap.get(worldId)!.consumeMapUpdate(data, cavernTerrainVariant)
         if (!MyPlayer.myChar) return
         TreeManager.recountYPositions()
         WorldRenderer.renderWorld()
@@ -154,6 +155,7 @@ export class WorldData {
     noGrassTiles = new Set<number>()
     forcedGrassTiles = new Map<number, number>()
     readonly originalBlocks?: WeakSet<MapBlock>
+    cavernTerrainVariant?: string
 
     configureCavernRandomization(levels: CavernRandomization | undefined, areas: readonly WorldArea[]) {
         this.cavernLevels = levels
@@ -225,8 +227,9 @@ export class WorldData {
         this.loadedChunkCoords.push(new Vector3(mapChunk.x, 0, mapChunk.z))
     }
 
-    consumeMapUpdate(changes) {
+    consumeMapUpdate(changes: MapBlockDataChange[], cavernTerrainVariant?: string) {
         this.renderRevision++
+        this.cavernTerrainVariant = cavernTerrainVariant
         for (const change of changes) {
             const data = change.data.split(":")
             // Keep live map updates identical to the initial chunk load. In

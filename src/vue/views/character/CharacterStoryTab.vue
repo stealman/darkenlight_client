@@ -20,14 +20,15 @@
 <script setup lang="ts">
 import {computed, nextTick, onMounted, ref, watch} from 'vue'
 import {ActivityLogManager} from '@/data/activityLogManager'
-import {QUEST_MARKER_STAR, StoryManager} from '@/data/storyManager'
+import {StoryManager} from '@/data/storyManager'
+import {QUEST_MARKER_STAR} from '@/gui/questMarkers'
 import CharacterQuestList from './CharacterQuestList.vue'
 import {getDamageHeightSuffix, getHeightColorToken} from '@/gui/combatText'
 import {useI18n} from '@/i18n'
 const {t} = useI18n()
-const {questUnread, questObjectivesUnread} = StoryManager
+const {questSections, questUnread, questObjectivesUnread} = StoryManager
 const props = defineProps<{visible?: boolean}>()
-const tab = ref<'quests' | 'log'>(StoryManager.activeQuest.value ? 'quests' : 'log')
+const tab = ref<'quests' | 'log'>(questSections.value.length ? 'quests' : 'log')
 const questList = ref<InstanceType<typeof CharacterQuestList>>()
 function openQuests(questId?: string) {
     tab.value = 'quests'

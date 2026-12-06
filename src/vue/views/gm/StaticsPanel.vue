@@ -161,6 +161,17 @@
             </fieldset>
         </template>
 
+        <template v-if="selectedObject === TIMBER_BEAM_STATIC_ID">
+            <fieldset v-for="group in timberBeamFields" :key="group.label" class="gm-editor__fields gm-editor__fields--compact">
+                <legend>{{ group.label }}</legend>
+                <label v-for="axis in torchRotationAxes" :key="axis" class="gm-editor__field">
+                    {{ axis.toUpperCase() }}
+                    <input v-model.lazy.number="timberBeamTransform[group.prefix + axis.toUpperCase()]"
+                        type="number" :step="group.step" :min="group.min" :max="group.max" @focus="selectInputContent">
+                </label>
+            </fieldset>
+        </template>
+
         <fieldset v-if="hasLightSettings" class="gm-editor__fields">
             <legend>Lighting</legend>
             <label class="gm-editor__field">
@@ -232,7 +243,8 @@
                 <button class="dialog-button" @click="selectNone()">Close</button>
             </div>
             <p v-if="moving" class="gm-editor__hint">Click the destination tile.</p>
-            <p v-else-if="hasCampFacing || hasLightSettings || selectedObjectType === 'SIGNPOST' || selectedObject === STONE_OBSTACLE_STATIC_ID"
+            <p v-else-if="hasCampFacing || hasLightSettings || selectedObjectType === 'SIGNPOST'
+                || selectedObject === STONE_OBSTACLE_STATIC_ID || selectedObject === TIMBER_BEAM_STATIC_ID"
                 class="gm-editor__hint">Changes are saved automatically.</p>
         </template>
         <p v-else-if="selectedObject === STONE_OBSTACLE_STATIC_ID" class="gm-editor__hint">Click a clear cave floor tile to place the obstacle.</p>
@@ -253,6 +265,7 @@ import { WorldAreaManager } from '@/data/worldAreaManager'
 import { MyPlayer } from '@/data/myPlayer'
 import { WALL_TORCH_STATIC_ID } from '@/gm/gmObjectTypes'
 import { WALL_TORCH_OFFSET_LIMIT } from '@game/world/statics/wallTorch'
+import { TIMBER_BEAM_STATIC_ID } from '@game/world/statics/timberBeam'
 import { cavernTerrainRows } from '@game/world/cavernTerrain'
 import { STONE_OBSTACLE_DEFAULT_REQUIREMENTS, STONE_OBSTACLE_FAILURE_TEXT_LIMIT, STONE_OBSTACLE_STATIC_ID } from '@game/world/statics/stoneObstacle'
 
@@ -264,6 +277,12 @@ const torchOffset = GMManager.torchOffset
 const torchRotation = GMManager.torchRotation
 const torchOffsetAxes = ['x', 'z']
 const torchRotationAxes = ['x', 'y', 'z']
+const timberBeamTransform = GMManager.timberBeamTransform
+const timberBeamFields = [
+    {label: 'Position offset', prefix: 'offset', step: 0.05, min: -16, max: 16},
+    {label: 'Rotation (degrees)', prefix: 'rotation', step: 1},
+    {label: 'Scale', prefix: 'scale', step: 0.05, min: 0.05, max: 20},
+]
 const selectInputContent = event => event.target.select()
 const lightIntensity = GMManager.lightIntensity
 const lightRange = GMManager.lightRange
@@ -285,7 +304,7 @@ const editingStatic = GMManager.editingStatic
 const moving = GMManager.movingStatic
 const directions = ['-X', '+X', '-Z', '+Z']
 const hasCampFacing = computed(() =>
-    (selectedObjectType.value === 'CAMP' && ![308, 310].includes(selectedObject.value))
+    (selectedObjectType.value === 'CAMP' && ![308, 310, TIMBER_BEAM_STATIC_ID].includes(selectedObject.value))
     || selectedObjectType.value === 'SURFACE'
     || (selectedObjectType.value === 'CEMETERY' && ![335, 336, 337].includes(selectedObject.value)),
 )
@@ -332,6 +351,7 @@ const objects = [
     { type: "ENTRANCE", name: "Stone Entrance", id: 281 },
     { type: "CAMP", name: "Bench 2x1", id: 301 },
     { type: "CAMP", name: "Plank Pile", id: 302 },
+    { type: "CAMP", name: "Timber Beam", id: TIMBER_BEAM_STATIC_ID },
     { type: "CAMP", name: "Log Pile", id: 303 },
     { type: "CAMP", name: "Supply Crate", id: 304 },
     { type: "CAMP", name: "Barrel", id: 305 },

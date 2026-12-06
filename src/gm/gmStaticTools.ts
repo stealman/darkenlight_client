@@ -5,6 +5,7 @@ import { GMBuildingChange, GMStaticDeleteInfoRequest, GMStaticObjectChange } fro
 import { GMStaticDeleteInfoData } from '@/network/messageIfs'
 import { DEFAULT_CEMETERY_FENCE_CORNER, isCemeteryFenceCorner } from '@game/world/statics/cemeteryFence'
 import { normalizeWalkableBlockWidth } from '@game/world/statics/walkableBlock'
+import { normalizeTimberBeamTransform, TIMBER_BEAM_STATIC_ID } from '@game/world/statics/timberBeam'
 import { normalizeStoneObstacle, normalizeStoneObstacleRequirements, STONE_OBSTACLE_STATIC_ID } from '@game/world/statics/stoneObstacle'
 import { CAVERN_ARCHWAY_STATIC_ID } from '@game/world/statics/cavernArchway'
 import { MyPlayer } from '@/data/myPlayer'
@@ -155,6 +156,8 @@ export const gmStaticTools = {
                 ...lightMetadata}
         } else if (type === TORCH_STAND_STATIC_ID || type === LANTERN_STAND_STATIC_ID) {
             data.meta = {facing: GMManager.torchFacing.value, ...lightMetadata}
+        } else if (type === TIMBER_BEAM_STATIC_ID) {
+            data.meta = normalizeTimberBeamTransform(GMManager.timberBeamTransform)
         } else if (type === LOG_PILE_STATIC_ID) {
             data.meta = {facing: GMManager.campObjectFacing.value, length: GMManager.logPileLength.value}
         } else if (type === CAMP_BENCH_STATIC_ID || type === PLANK_PILE_STATIC_ID
@@ -295,6 +298,8 @@ export const gmStaticTools = {
             GMManager.torchRotation.value = {x: status.rotationX ?? 0, y: status.rotationY ?? 0, z: status.rotationZ ?? 0}
         } else if (object.type === TORCH_STAND_STATIC_ID || object.type === LANTERN_STAND_STATIC_ID) {
             GMManager.torchFacing.value = status.facing ?? '+Z'
+        } else if (object.type === TIMBER_BEAM_STATIC_ID) {
+            Object.assign(GMManager.timberBeamTransform, normalizeTimberBeamTransform(status))
         } else if (object.type === LOG_PILE_STATIC_ID) {
             GMManager.campObjectFacing.value = status.facing ?? '+Z'
             GMManager.logPileLength.value = status.length === 2 || status.length === 3 ? status.length : 1

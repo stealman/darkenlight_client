@@ -1,6 +1,6 @@
 import {Connector} from '@/network/connector'
-import {BankActionMsg, BankOpenMsg, NpcCraftingMenuMsg, NpcLearnSkillMsg, NpcPurchaseMsg, NpcRepairMsg, NpcUseMsg} from '@/network/messages'
-import type {NpcUseData, NpcVendorCatalogItem, SkillKey} from '@/network/messageIfs'
+import {BankActionMsg, BankOpenMsg, NpcCraftingMenuMsg, NpcLearnSkillMsg, NpcPurchaseMsg, NpcQuestReplyMsg, NpcRepairMsg, NpcUseMsg} from '@/network/messages'
+import type {NpcQuestConversationData, NpcUseData, NpcVendorCatalogItem, SkillKey} from '@/network/messageIfs'
 
 export const NpcInteractionManager = {
     preferredFeature: null as {npcId: number, type: string} | null,
@@ -43,5 +43,13 @@ export const NpcInteractionManager = {
         const initialFeature = this.preferredFeature?.npcId === data.id ? this.preferredFeature.type : undefined
         this.preferredFeature = null
         window.dispatchEvent(new CustomEvent('ui:open-npc-use', {detail: {...data, initialFeature}}))
+    },
+
+    replyToQuest(id: number, reply: string) {
+        Connector.sendMessage(new NpcQuestReplyMsg({id, reply}))
+    },
+
+    processQuestConversation(data: NpcQuestConversationData) {
+        window.dispatchEvent(new CustomEvent('ui:npc-quest-conversation', {detail: data}))
     },
 }

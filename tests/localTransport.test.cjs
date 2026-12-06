@@ -68,6 +68,7 @@ test('local hotkeys stay with their save and character even when game IDs are re
     })
     manager.renderActionButtons = () => {}
     manager.notifyBindingsChanged = () => {}
+    manager.setActiveAction = () => {}
     const profile = {id: 'char-first', name: 'První Mystic'}
     await connector.initialize('play', profile)
     manager.loadBindingsForCharacter(1, profile.name)
@@ -111,7 +112,21 @@ test('local hotkeys stay with their save and character even when game IDs are re
     manager.storeBindings()
     manager.loadBindingsForCharacter(1, 'Druhý Mystic')
     assert.equal(manager.bindings.get(1).toggled, true)
-    assert.equal(manager.bindings.size, 8)
+    assert.equal(manager.bindings.size, 7)
+    assert.ok(!bindingNames().some(([, name]) => name === 'HEALING_SPELL'))
+
+    manager.loadBindingsForCharacter(1, 'Druhý Mystic', true)
+    manager.finishIntro()
+    const mysticAfterIntro = [[1, 'MAGIC_ARROW'], [2, 'AUTO_ATTACK'], [3, 'HEAL']]
+    assert.deepEqual(bindingNames(), mysticAfterIntro)
+    manager.loadBindingsForCharacter(1, 'Druhý Mystic', false, true)
+    assert.deepEqual(bindingNames(), mysticAfterIntro)
+    storeLegacy(['AUTO_ATTACK', 'HEAL'])
+    manager.loadBindingsForCharacter(1, 'Druhý Mystic', false, true)
+    assert.deepEqual(bindingNames(), starterBar)
+    settings.set(manager.actionBindingKey, JSON.stringify([...manager.bindings]))
+    manager.loadBindingsForCharacter(1, 'Druhý Mystic', false, true)
+    assert.deepEqual(bindingNames(), mysticAfterIntro)
 
     await connector.initialize('play', profile)
     manager.loadBindingsForCharacter(1, profile.name)

@@ -323,7 +323,7 @@ export class CavernWorldRenderer {
     }
 
     render(worldId: number, map: MapBlock[][], revision: number, center: ChunkPosition, blockMode: boolean, bundled: boolean,
-        spiderSpawns?: readonly CavernSpiderSpawn[], randomization?: CavernRandomizationConfig) {
+        spiderSpawns?: readonly CavernSpiderSpawn[], randomization?: CavernRandomizationConfig, terrainVariant?: string) {
         const dx = center.x - this.worldCenter.x, dz = center.z - this.worldCenter.z
         const distance = Math.hypot(dx, dz)
         if (distance > 0 && distance <= CAVERN_CHUNK_SIZE) {
@@ -341,7 +341,9 @@ export class CavernWorldRenderer {
             this.revision = revision
             this.detail = detail
             this.entranceTerrainChanged = false
-            this.prepare(map, detail, import.meta.env.PROD && bundled && revision === 0 && !this.entranceFloors.size)
+            const useBakedRegions = import.meta.env.PROD && bundled && (revision === 0 || terrainVariant !== undefined)
+                && !this.entranceFloors.size
+            this.prepare(map, detail, useBakedRegions, terrainVariant)
         } else if (this.randomization !== randomization) {
             this.randomization = randomization
             for (const entry of this.chunks.values()) {
@@ -760,7 +762,7 @@ export class CavernWorldRenderer {
         this.surfaceRevision++
     }
 
-    private prepare(map: MapBlock[][], detail: CavernDetail, useBakedRegions: boolean) {
+    private prepare(map: MapBlock[][], detail: CavernDetail, useBakedRegions: boolean, terrainVariant?: string) {
         this.hide(false)
         this.stopLoading()
         for (const entry of this.chunks.values()) this.disposeMeshes(entry)
@@ -786,7 +788,8 @@ export class CavernWorldRenderer {
                 origin: (x, z) => {
                     this.origin.position.set(x, 0, z)
                     this.window = ''
-                    this.render(this.worldId, map, this.revision, this.worldCenter, this.blockMode, true, this.spiderSpawns, this.randomization)
+                    this.render(this.worldId, map, this.revision, this.worldCenter, this.blockMode, true,
+                        this.spiderSpawns, this.randomization, terrainVariant)
                 },
                 load: chunk => this.receiveChunk(chunk),
                 evict: ({x, z}) => {
@@ -802,9 +805,10 @@ export class CavernWorldRenderer {
                     this.stream = undefined
                     this.startWorker(map, detail)
                     this.window = ''
-                    this.render(this.worldId, map, this.revision, this.worldCenter, this.blockMode, true, this.spiderSpawns, this.randomization)
+                    this.render(this.worldId, map, this.revision, this.worldCenter, this.blockMode, true,
+                        this.spiderSpawns, this.randomization, terrainVariant)
                 },
-            }, this.randomization?.surfaceKey)
+            }, this.randomization?.surfaceKey, terrainVariant)
         } else {
             this.startWorker(map, detail)
         }

@@ -71,13 +71,15 @@ import {TerrainManager} from '../terrainManager'
 import {StoneObstacle, StoneObstacleBatches} from './objects/stoneObstacle'
 import {STONE_OBSTACLE_STATIC_ID, type StoneObstacleMetadata, type StoneObstacleMove} from '@game/world/statics/stoneObstacle'
 import { Cobweb, type CobwebMetadata } from './objects/cobweb'
+import { TimberBeam } from './objects/timberBeam'
+import { TIMBER_BEAM_STATIC_ID, type TimberBeamTransform } from '@game/world/statics/timberBeam'
 
 type StaticObjectData = {
     tp: number; x: number; z: number; tmp?: boolean
     meta?: WallTorchMetadata | TorchStandMetadata | LanternStandMetadata | FireplaceMetadata | CemeteryEmberBowlMetadata
         | StoneEntranceMetadata | PalisadeMetadata | WalkableBlockMetadata | CampObjectMetadata | CampFenceMetadata
         | CemeteryObjectMetadata | StoneWallMetadata | StoneObstacleMetadata | CavernArchwayMetadata
-        | CobwebMetadata
+        | CobwebMetadata | TimberBeamTransform
 }
 
 type StaticTerrainSurface = {
@@ -260,6 +262,8 @@ export const StaticsManager = {
                 obj.meta as CampObjectMetadata,
             )); break
             case 311: this.allStatics.push(new Stump(obj.tp, pos, MaterialEnum1.WOOD_3.uv, MaterialEnum1.WOOD_CUT.uv)); break
+            case TIMBER_BEAM_STATIC_ID: this.allStatics.push(
+                new TimberBeam(obj.tp, pos, MaterialEnum1.WOOD_3.uv, obj.meta as TimberBeamTransform)); break
             case 308: this.allStatics.push(new WaterTrough(obj.tp, pos, MaterialEnum1.WOOD_2.uv, MaterialEnumTrans.WATER.uv)); break
             case 309: this.allStatics.push(new WaterTrough(obj.tp, pos, MaterialEnum1.WOOD_2.uv, MaterialEnumTrans.WATER.uv, obj.meta as CampObjectMetadata)); break
             case 310: this.allStatics.push(new StoneWell(
@@ -602,6 +606,25 @@ export const StaticsManager = {
         return this.benchesByTile.get(`${Math.round(x)};${Math.round(z)}`)?.[0] ?? null
     },
 
+    getBenchFireYaw(bench: StaticObject): number | undefined {
+        const x = bench.position.x + (bench.getSizeX() - 1) / 2
+        const z = bench.position.z + (bench.getSizeZ() - 1) / 2
+        const alongX = bench.getSizeX() >= bench.getSizeZ()
+        let nearestDistanceSquared = 4 ** 2
+        let yaw: number | undefined
+        for (const fire of this.fireplaces) {
+            const dx = fire.position.x + (fire.getSizeX() - 1) / 2 - x
+            const dz = fire.position.z + (fire.getSizeZ() - 1) / 2 - z
+            const side = alongX ? dz : dx
+            const distanceSquared = dx * dx + dz * dz
+            if (side === 0 || distanceSquared > nearestDistanceSquared) continue
+            nearestDistanceSquared = distanceSquared
+            // The seated rig faces +X at zero yaw. Turn across the bench toward the fire.
+            yaw = alongX ? (side < 0 ? Math.PI / 2 : -Math.PI / 2) : (side < 0 ? Math.PI : 0)
+        }
+        return yaw
+    },
+
     getStoneWallAt(x: number, z: number): StoneWall | undefined {
         for (const object of this.staticsByTile.get(`${x};${z}`) ?? []) {
             if (object instanceof StoneWall) return object
@@ -673,6 +696,9 @@ export const StaticsManager = {
         // Stones may have been submitted at map height before the cavern surface arrived.
         if (batches && stones) this.rebuildStoneBatches(batches)
         if (archways || stones) Lights.invalidateStaticShadowMaps()
+        if (this.visibleStatics.some(object => object instanceof TimberBeam && object.needsCavernGroundRefresh())) {
+            WorldRenderer.pendingStreamingRender = true
+        }
     },
 
     getCavernArchwayBanks(map: MapBlock[][]) {

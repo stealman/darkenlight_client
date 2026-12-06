@@ -23,8 +23,8 @@ export type CavernRegionIndex = {
 }
 
 export const cavernRegionKey = (x: number, z: number) => cavernChunkKey(cavernChunkOrigin(x), cavernChunkOrigin(z))
-export const cavernIndexName = (worldId: number, buildId: string) =>
-    `caverns/${worldId}/index-${buildId.replace(/[^a-zA-Z0-9]/g, '')}.json`
+export const cavernIndexName = (worldId: number, buildId: string, variant?: string) =>
+    `caverns/${worldId}/index-${buildId.replace(/[^a-zA-Z0-9]/g, '')}${variant ? '-' + variant.replace(/[^a-zA-Z0-9-]/g, '') : ''}.json`
 
 export function createCavernIndex(x: number, z: number): CavernRegionIndex {
     return {version: VERSION, x, z, regions: {LOW: {}, MEDIUM: {}, HIGH: {}}}

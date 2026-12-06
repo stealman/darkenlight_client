@@ -1,7 +1,9 @@
 <template>
     <GameDialog
         v-if="dialogVisible"
-        backdrop-class="inventory-dialog-backdrop"
+        :backdrop-class="selectedFeature?.type === 'quests'
+            ? 'inventory-dialog-backdrop dialog-backdrop--foreground'
+            : 'inventory-dialog-backdrop'"
         window-class="adaptive inventory-dialog-window npc-use-dialog-window"
         :close-on-backdrop="false"
         @backdrop-click="onBackdropClick"
@@ -28,7 +30,9 @@
         </template>
 
         <div class="npc-use-content-shell" @click="hideItemOverlays">
-            <template v-if="selectedFeature?.type === 'vendor' || selectedFeature?.type === 'healer'">
+            <ConversationContent v-if="selectedFeature?.type === 'quests' && questPage" :key="npcData?.id"
+                :page="questPage" :busy="questReplyPending" @reply="replyToQuest" />
+            <template v-else-if="selectedFeature?.type === 'vendor' || selectedFeature?.type === 'healer'">
                 <div v-if="selectedFeature?.type === 'vendor' && vendorCategories.length" class="npc-use-category-tabs">
                     <button
                         v-for="category in vendorCategories"
@@ -247,7 +251,9 @@ import {formatWeaponAttack} from '@/vue/views/inventory/itemTooltip'
 import {computed, nextTick, onMounted, onUnmounted, ref} from 'vue'
 import GameDialog from '@/vue/views/GameDialog.vue'
 import {NpcInteractionManager} from '@/data/npcInteractionManager'
-import type {NpcHealerService, NpcUseData, NpcUseFeatureData, NpcVendorCatalogItem, SkillKey} from '@/network/messageIfs'
+import type {NpcHealerService, NpcQuestConversationData, NpcUseData, NpcUseFeatureData, NpcVendorCatalogItem, SkillKey} from '@/network/messageIfs'
+import type {ConversationPage} from '@game/game/story/conversation'
+import ConversationContent from './ConversationContent.vue'
 import {t} from '@/i18n'
 import {EmeraldsManager} from '@/gui/emeraldsManager'
 import {InventoryManager} from '@/data/inventoryManager'
@@ -263,7 +269,7 @@ import {getResourceDescription} from '@/data/items/resourceDescriptions'
 
 const emit = defineEmits(['close'])
 
-const featureLabels: Record<string, string> = {vendor: 'vendor.vendor', repairer: 'vendor.repairer', crafting: 'vendor.crafting', banker: 'vendor.banker', healer: 'vendor.healer', trainer: 'vendor.trainer'}
+const featureLabels: Record<string, string> = {quests: 'story.journal.quests', vendor: 'vendor.vendor', repairer: 'vendor.repairer', crafting: 'vendor.crafting', banker: 'vendor.banker', healer: 'vendor.healer', trainer: 'vendor.trainer'}
 const categoryLabels: Record<string, string> = {weapons: 'vendor.weapons', bows: 'vendor.bows', stavesAndWands: 'vendor.stavesAndWands', metalArmor: 'vendor.metalArmor', leatherArmor: 'vendor.leatherArmor', jewels: 'vendor.jewels', oreSmelting: 'vendor.oreSmelting', woodProcessing: 'vendor.woodProcessing', leatherProcessing: 'vendor.leatherProcessing', resources: 'vendor.resources', potions: 'vendor.potions', food: 'vendor.food', ingredients: 'vendor.ingredients', trinkets: 'vendor.trinkets'}
 const itemTypeLocalizationSections: Record<string, string> = {W: 'weapons', A: 'armors', J: 'jewels', T: 'trinkets', R: 'resources'}
 const damageTypeLabels: Record<string, string> = {PHYSICAL_SLASH: 'vendor.damageSlash', PHYSICAL_PIERCE: 'vendor.damagePierce', PHYSICAL_BLUNT: 'vendor.damageBlunt'}
@@ -296,6 +302,8 @@ type TrainerTab = 'newSkills' | 'promotion'
 
 const dialogVisible = ref(false)
 const npcData = ref<NpcUseData | null>(null)
+const questPage = ref<ConversationPage | null>(null)
+const questReplyPending = ref(false)
 const selectedFeatureIndex = ref(0)
 const selectedCategory = ref('')
 const selectedTrainerTab = ref<TrainerTab>('newSkills')
@@ -630,7 +638,9 @@ const showItemDetails = (item: NpcVendorCatalogItem, event: MouseEvent | Keyboar
 
 const openDialog = (data: NpcUseData & {initialFeature?: string}) => {
     npcData.value = data
-    const storedFeature = data.initialFeature ?? localStorage.getItem(NPC_FEATURE_TAB_STORAGE_KEY)
+    questPage.value = data.features.find(feature => feature.type === 'quests')?.conversation ?? null
+    questReplyPending.value = false
+    const storedFeature = data.initialFeature ?? (questPage.value ? 'quests' : localStorage.getItem(NPC_FEATURE_TAB_STORAGE_KEY))
     const storedFeatureIndex = data.features.findIndex((feature) => feature.type === storedFeature)
     selectFeature(storedFeatureIndex >= 0 ? storedFeatureIndex : 0, false)
     openedAt.value = Date.now()
@@ -638,11 +648,27 @@ const openDialog = (data: NpcUseData & {initialFeature?: string}) => {
 }
 
 const closeDialog = () => {
+    questPage.value = null
+    questReplyPending.value = false
     hideItemOverlays()
     bankLoading.value = false
     BankManager.clear()
     dialogVisible.value = false
     emit('close')
+}
+
+function replyToQuest(reply: string) {
+    if (!npcData.value || questReplyPending.value) return
+    questReplyPending.value = true
+    NpcInteractionManager.replyToQuest(npcData.value.id, reply)
+}
+
+function onQuestConversation(event: Event) {
+    const {npcId, page} = (event as CustomEvent<NpcQuestConversationData>).detail
+    if (!dialogVisible.value || !questReplyPending.value || npcData.value?.id !== npcId) return
+    questReplyPending.value = false
+    if (page) questPage.value = page
+    else closeDialog()
 }
 
 const onBackdropClick = () => {
@@ -662,11 +688,13 @@ const onBankUpdated = () => {
 }
 
 onMounted(() => {
+    window.addEventListener('ui:npc-quest-conversation', onQuestConversation)
     window.addEventListener('ui:inventory-updated', refreshResourceInventoryCounts)
     window.addEventListener('ui:bank-updated', onBankUpdated)
 })
 
 onUnmounted(() => {
+    window.removeEventListener('ui:npc-quest-conversation', onQuestConversation)
     window.removeEventListener('ui:inventory-updated', refreshResourceInventoryCounts)
     window.removeEventListener('ui:bank-updated', onBankUpdated)
 })

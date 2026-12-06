@@ -4,6 +4,7 @@ import { Builder } from '@/babylon/builder'
 import { Materials } from '@/babylon/materials'
 import { Settings } from '@/settings/settings'
 import { Prefab, WorldRenderer } from './worldRenderer'
+import type { StaticBaseContact } from './worldRenderer'
 import { ALL_STONE_EDGES, configureStaticBlockDamage } from './statics/staticBlockDamage'
 import { StaticTerrainContact } from './statics/staticTerrainContact'
 import type { DampContact, WoodMoisture } from './statics/staticTerrainContact'
@@ -86,13 +87,14 @@ const createTaperedBlockBatch = (name: string) => ({
 
     add(matrix: Matrix, uv: Vector2, shape: TaperedBlockShape | null,
         options?: {damp?: DampContact, anchor?: Vector3, moisture?: WoodMoisture, upright?: boolean,
-            snowReach?: number, blendGroundLighting?: boolean, suppressDamage?: boolean, patina?: boolean, join?: number}) {
+            snowReach?: number, blendGroundLighting?: boolean, suppressDamage?: boolean, patina?: boolean, join?: number,
+            baseContact?: StaticBaseContact, contactPoint?: Vector3}) {
         const target = shape ? this : undefined
         if (options?.anchor) {
             WorldRenderer.addWeatheredBlock(matrix, uv, options.anchor, 0.64, {target, sampleAtCenter: true})
         } else {
             WorldRenderer.addTerrainContactBlock(matrix, uv, options?.blendGroundLighting, options?.snowReach, options?.damp,
-                undefined, target)
+                options?.baseContact, target, options?.contactPoint)
         }
         if (shape) this.shapes.push(shape)
         if (options?.suppressDamage || options?.patina || options?.moisture !== undefined) {

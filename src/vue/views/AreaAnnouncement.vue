@@ -1,7 +1,8 @@
 <template>
-    <div class="area-announcement" role="status" aria-live="polite" aria-atomic="true">
+    <div class="area-announcement" :class="{ 'area-announcement--foreground': showQuest && questAnnouncement?.foreground }"
+        role="status" aria-live="polite" aria-atomic="true">
         <div v-if="showQuest && questAnnouncement" class="area-announcement-name quest-announcement"
-            :key="questAnnouncement.kind"
+            :key="questAnnouncement.kind + questAnnouncement.title"
             @animationstart.self="emit('questShown')" @animationend.self="dismissQuest">
             <small :class="{ 'quest-completion-label': questAnnouncement.kind === 'completed' }">
                 {{ t(questAnnouncement.kind === 'completed' ? 'story.journal.questCompleted' : 'story.journal.newQuest') }}
@@ -18,17 +19,19 @@
 <script setup lang="ts">
 import { onUnmounted, ref, watch } from 'vue'
 import { WorldAreaManager } from '@/data/worldAreaManager'
+import type { QuestAnnouncement } from '@/data/storyManager'
 import { useI18n } from '@/i18n'
 
 const {t} = useI18n()
-const props = defineProps<{questAnnouncement: {title: string, kind: 'new' | 'completed'} | null}>()
+const props = defineProps<{questAnnouncement: QuestAnnouncement | null}>()
 const emit = defineEmits<{questShown: [], questDismissed: []}>()
 const announcement = ref(WorldAreaManager.announcement.value)
 const showQuest = ref(false)
 watch(WorldAreaManager.announcement, value => { announcement.value = value })
 watch([announcement, () => props.questAnnouncement], ([area, quest]) => {
-    if (quest?.kind === 'completed') announcement.value = null
-    showQuest.value = !!quest && (!area || quest.kind === 'completed')
+    const priority = quest?.kind === 'completed' || quest?.foreground === true
+    if (priority) announcement.value = null
+    showQuest.value = !!quest && (!area || priority)
 }, {immediate: true})
 const dismiss = (event: AnimationEvent) => {
     if ((event.currentTarget as HTMLElement).dataset.sequence === String(announcement.value?.sequence)) announcement.value = null
@@ -50,6 +53,7 @@ onUnmounted(() => WorldAreaManager.resetLocation())
     pointer-events: none;
     z-index: 100;
 }
+.area-announcement--foreground { z-index: 2600; }
 .area-announcement-name {
     position: relative;
     max-width: min(80vw, 800px);

@@ -206,7 +206,10 @@ export const WorldRenderer = {
     flushMovementRendering() {
         if (!ViewportManager.viewPortInitialized) return
         if (!TerrainManager.usesOutdoorTerrain()) {
-            if (TerrainManager.cavernTerrain?.flushUpload()) StaticsManager.refreshCavernSurfaceScenery()
+            if (TerrainManager.cavernTerrain?.flushUpload()) {
+                StaticsManager.refreshCavernSurfaceScenery()
+                EquipmentDecorationsManager.refreshTerrainHeights()
+            }
             return
         }
         if (this.pendingOutdoorScenery) {

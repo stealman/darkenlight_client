@@ -3,6 +3,8 @@
         <div class="gm-console">
             <nav class="gm-action-selection" aria-label="GM tools">
                 <button class="dialog-button" :aria-current="actualTab === GMTabs.OVERVIEW ? 'page' : undefined" :disabled="actualTab === GMTabs.OVERVIEW" @click="selectTab(GMTabs.OVERVIEW)">Overview</button>
+                <button class="dialog-button" :aria-current="actualTab === GMTabs.STORY ? 'page' : undefined"
+                    :disabled="actualTab === GMTabs.STORY" @click="selectTab(GMTabs.STORY)">{{ t('story.gmScenarios.title') }}</button>
                 <template v-if="canEditWorld">
                     <button class="dialog-button" @click="openWorldsDialog">Worlds</button>
                     <button class="dialog-button" :aria-current="actualTab === GMTabs.TERRAIN_EDIT ? 'page' : undefined" :disabled="actualTab === GMTabs.TERRAIN_EDIT" @click="selectTab(GMTabs.TERRAIN_EDIT)">Terrain Edit</button>
@@ -59,6 +61,7 @@
             <SpawnPanel v-if="actualTab === GMTabs.SPAWNS_EDIT" />
             <NpcPanel v-if="actualTab === GMTabs.NPCS_EDIT" />
             <BotPanel v-if="actualTab === GMTabs.BOTS_EDIT" />
+            <StoryScenariosPanel v-if="actualTab === GMTabs.STORY" />
             <FoggyAreasPanel v-if="actualTab === GMTabs.FOG_EDIT" />
         </div>
 
@@ -95,6 +98,7 @@ import BuildingsPanel from '@/vue/views/gm/BuildingsPanel.vue'
 import SpawnPanel from '@/vue/views/gm/SpawnPanel.vue'
 import NpcPanel from '@/vue/views/gm/NpcPanel.vue'
 import BotPanel from '@/vue/views/gm/BotPanel.vue'
+import StoryScenariosPanel from '@/vue/views/gm/StoryScenariosPanel.vue'
 import FoggyAreasPanel from '@/vue/views/gm/FoggyAreasPanel.vue'
 import ModelRenderPanel from '@/vue/views/gm/ModelRenderPanel.vue'
 import WorldsPanel from '@/vue/views/gm/WorldsPanel.vue'

@@ -30,7 +30,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, ref } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import GameDialog from '@/vue/views/GameDialog.vue'
 import CharacterOverviewTab from '@/vue/views/character/CharacterOverviewTab.vue'
 import CharacterActionsTab from '@/vue/views/character/CharacterActionsTab.vue'
@@ -38,6 +38,7 @@ import CharacterSkillsTab from '@/vue/views/character/CharacterSkillsTab.vue'
 import CharacterStoryTab from '@/vue/views/character/CharacterStoryTab.vue'
 import { useI18n } from '@/i18n'
 import { AudioManager } from '@/babylon/audio/audioManager'
+import { StoryManager } from '@/data/storyManager'
 
 const emit = defineEmits(['close'])
 defineProps<{visible?: boolean}>()
@@ -45,14 +46,18 @@ const { t } = useI18n()
 
 const tabs = computed(() => [
     { id: 'character', name: t('character.tabs.character') },
-    { id: 'actions', name: t('character.tabs.actions'), disabled: true },
-    { id: 'skills', name: t('character.tabs.skills'), disabled: true },
+    { id: 'actions', name: t('character.tabs.actions'), disabled: StoryManager.characterProgressionLocked.value },
+    { id: 'skills', name: t('character.tabs.skills'), disabled: StoryManager.characterProgressionLocked.value },
     { id: 'story', name: t('story.journal.title') },
 ])
 
 const activeTabId = ref('character')
 const characterActionsTabRef = ref()
 const characterStoryTabRef = ref<InstanceType<typeof CharacterStoryTab>>()
+
+watch(tabs, (availableTabs) => {
+    if (availableTabs.find(tab => tab.id === activeTabId.value)?.disabled) activeTabId.value = 'character'
+})
 
 const selectTab = (tab: typeof tabs.value[number]) => {
     if (tab.disabled || activeTabId.value === tab.id) {

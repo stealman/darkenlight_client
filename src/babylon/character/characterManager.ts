@@ -63,9 +63,11 @@ export const CharacterManager = {
         const char = this.characters.get(data.id)
         if (!char) return
         const previousPose = char.storyPose?.kind
-        const stoodUp = (previousPose === 'groundSeated' || previousPose === 'campSeated') && data.pose?.kind === 'standing'
         char.storyPose = data.pose ?? undefined
-        if (stoodUp) char.model?.playGroundStandUpAnimation()
+        if (data.pose?.kind === 'standing') {
+            if (previousPose === 'groundSeated') char.model?.playGroundStandUpAnimation()
+            if (previousPose === 'campSeated') char.model?.stopAnimation()
+        }
     },
 
     async addCharacter(data) {

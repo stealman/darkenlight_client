@@ -681,6 +681,16 @@ export class ConversationReplyMsg implements Message {
     constructor(public d: {reply: string}) {}
 }
 
+export class NpcQuestReplyMsg implements Message {
+    t = 53
+    constructor(public d: {id: number, reply: string}) {}
+}
+
+export class GMStoryScenarioMsg implements Message {
+    t = 1029
+    constructor(public d: {scenario: 'mineExit' | 'mineCleanup' | 'mineCamp'}) {}
+}
+
 export class GMFastModeMsg implements Message {
     t = 1027
     constructor(public d: {enabled: boolean}) {}

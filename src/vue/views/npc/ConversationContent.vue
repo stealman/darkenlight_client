@@ -1,0 +1,220 @@
+<template>
+    <div class="conversation-layout">
+        <section ref="transcript" class="dialog-content conversation-content" role="log" aria-live="polite">
+            <div v-for="(line, index) in lines" :key="index" class="conversation-line"
+                :class="{ 'conversation-line--player': line.player }">
+                <strong class="conversation-name">{{ line.speaker }}</strong>
+                <p v-if="index === lines.length - 1">
+                    <span class="conversation-readable">{{ spokenText }}</span>
+                    <span aria-hidden="true">{{ revealedText }}<span class="conversation-unrevealed">{{ remainingText }}</span></span>
+                </p>
+                <p v-else>{{ t(line.text) }}</p>
+                <ul v-if="line.items.length" class="conversation-rewards" :class="{
+                    'conversation-rewards--waiting': index === lines.length - 1 && speaking,
+                    'conversation-rewards--reveal': index === lines.length - 1 && !speaking,
+                }">
+                    <li v-for="(item, itemIndex) in line.items" :key="item.id" :style="{ '--reward-index': itemIndex }">
+                        <img :src="getItemImage(item)" alt="" />
+                        <span>{{ item.name }}</span>
+                    </li>
+                </ul>
+                <p v-if="line.items.length && line.equipRewardHint" class="conversation-reward-hint"
+                    :class="{ 'conversation-rewards--waiting': index === lines.length - 1 && speaking }">
+                    {{ t('story.escapeMine.conversation.equipRewardHint') }}
+                    <img src="/images/icons/buttons/btn_backpack.png" alt="" />
+                </p>
+            </div>
+            <p v-if="page.error" class="conversation-error" role="alert">{{ t(page.error) }}</p>
+        </section>
+        <footer ref="replyList" class="conversation-replies">
+            <button v-for="reply in page.replies" :key="reply.id" type="button" class="conversation-reply"
+                :disabled="busy" @click="chooseReply(reply.id)">
+                <span class="quest-star" aria-hidden="true">{{ QUEST_MARKER_STAR }}</span>
+                <span>{{ t(reply.text) }}</span>
+            </button>
+        </footer>
+    </div>
+</template>
+
+<script setup lang="ts">
+import {computed, nextTick, ref, watch} from 'vue'
+import type {ConversationPage} from '@game/game/story/conversation'
+import {Item} from '@/data/items/item'
+import {AudioManager} from '@/babylon/audio/audioManager'
+import {QUEST_MARKER_STAR} from '@/gui/questMarkers'
+import {useI18n} from '@/i18n'
+import {getItemImage} from '@/vue/views/inventory/itemTooltip'
+
+const props = defineProps<{page: ConversationPage, busy: boolean}>()
+const emit = defineEmits<{reply: [id: string]}>()
+const {t} = useI18n()
+const transcript = ref<HTMLElement>()
+const replyList = ref<HTMLElement>()
+const spokenText = computed(() => t(props.page.text))
+const letters = computed(() => Array.from(spokenText.value))
+const visibleCount = ref(0)
+const speaking = computed(() => visibleCount.value < letters.value.length)
+const revealedText = computed(() => letters.value.slice(0, visibleCount.value).join(''))
+const remainingText = computed(() => letters.value.slice(visibleCount.value).join(''))
+const lines = computed(() => [...(props.page.history ?? []), props.page].map(line => ({
+    ...line,
+    items: (line.rewards ?? []).map(item => Item.fromData({...item, atts: new Map(Object.entries(item.atts))})),
+})))
+
+watch([spokenText, () => props.page.history?.length, () => props.page.error], ([, , error], _, onCleanup) => {
+    const length = letters.value.length
+    if (error || window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        visibleCount.value = length
+        return
+    }
+
+    visibleCount.value = 0
+    const duration = Math.min(1100, Math.max(220, length * 14))
+    const start = performance.now()
+    let frame = requestAnimationFrame(function reveal(time) {
+        const progress = Math.max(0, time - start) / duration
+        visibleCount.value = Math.min(length, Math.floor(progress * length))
+        if (visibleCount.value < length) frame = requestAnimationFrame(reveal)
+    })
+    onCleanup(() => cancelAnimationFrame(frame))
+}, {immediate: true})
+
+function chooseReply(id: string) {
+    if (props.busy) return
+    AudioManager.playGuiButtonClick()
+    emit('reply', id)
+}
+
+watch(() => props.page, async page => {
+    if (!page.history?.length) return
+    await nextTick()
+    if (transcript.value) transcript.value.scrollTop = transcript.value.scrollHeight
+})
+
+watch([() => props.page, () => props.busy], async ([, busy]) => {
+    if (busy) return
+    await nextTick()
+    replyList.value?.querySelector('button')?.focus()
+}, {immediate: true})
+</script>
+
+<style scoped>
+.conversation-layout {
+    --conversation-inset: clamp(14px, 3vw, 28px);
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-height: 0;
+    overflow: hidden;
+}
+.conversation-content {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: 22px var(--conversation-inset);
+    text-align: left;
+    font-size: 0.9rem;
+    line-height: 1.65;
+}
+.conversation-content p {
+    margin: 0;
+    overflow-wrap: anywhere;
+}
+.conversation-readable {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+}
+.conversation-unrevealed,
+.conversation-rewards--waiting { visibility: hidden; }
+.conversation-line {
+    padding: 2px 0 3px 14px;
+    border-left: 2px solid rgba(var(--gui-gold), 0.35);
+}
+.conversation-line + .conversation-line { margin-top: 20px; }
+.conversation-name {
+    display: block;
+    color: rgb(var(--gui-gold));
+    font-size: 0.87rem;
+    letter-spacing: 0.03em;
+    text-shadow: 0 1px 2px rgb(var(--ui-darkest));
+    overflow-wrap: anywhere;
+}
+.conversation-line--player {
+    border-left-color: rgba(var(--ui-success), 0.42);
+    color: rgb(var(--ui-success));
+    background: linear-gradient(90deg, rgba(var(--ui-success), 0.06), transparent 75%);
+}
+.conversation-line--player .conversation-name { color: inherit; }
+.conversation-content .conversation-error { margin-top: 12px; }
+.conversation-rewards {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 185px), 1fr));
+    gap: 8px;
+    max-width: 780px;
+    margin: 12px 0 2px;
+    padding: 0;
+    list-style: none;
+}
+.conversation-rewards li {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 4px 8px;
+    border: 1px solid rgba(var(--ui-dark), 0.2);
+    border-radius: 3px;
+    background: rgba(var(--ui-dark), 0.07);
+    font-size: 0.82rem;
+    line-height: 1.4;
+    overflow-wrap: anywhere;
+}
+.conversation-rewards img { width: 42px; height: 42px; object-fit: contain; flex: none; }
+.conversation-content .conversation-reward-hint {
+    margin-top: 6px;
+    color: rgb(var(--ui-dark));
+    font-size: 0.82rem;
+}
+.conversation-reward-hint img {
+    width: 22px;
+    height: 22px;
+    vertical-align: middle;
+}
+.conversation-rewards--reveal li {
+    animation: conversation-reward-in 240ms ease-out both;
+    animation-delay: calc(var(--reward-index) * 70ms);
+}
+@keyframes conversation-reward-in {
+    from { opacity: 0; transform: translateY(3px); }
+    to { opacity: 1; transform: translateY(0); }
+}
+@media (prefers-reduced-motion: reduce) {
+    .conversation-rewards--reveal li { animation: none; }
+}
+.conversation-replies {
+    flex: none;
+    display: grid;
+    gap: 5px;
+    border-top: 1px solid var(--ui-field-border);
+    padding: 10px var(--conversation-inset);
+}
+.conversation-reply {
+    display: flex;
+    align-items: baseline;
+    justify-self: start;
+    gap: 8px;
+    border: 0;
+    padding: 8px 0;
+    background: none;
+    color: rgb(var(--ui-success));
+    font: inherit;
+    text-align: left;
+    cursor: var(--ui-cursor-pointer);
+}
+.conversation-reply:not(:disabled):hover > :last-child { text-decoration: underline; }
+.conversation-reply:focus-visible { outline: 1px solid var(--ui-field-border); outline-offset: 3px; }
+.conversation-reply:disabled { opacity: 0.6; cursor: default; }
+</style>

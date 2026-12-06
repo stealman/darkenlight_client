@@ -6,10 +6,12 @@ import { WorldAreaManager } from '@/data/worldAreaManager'
 import { TooltipOverlayContent, TooltipOverlayManager } from '@/gui/tooltipOverlayManager'
 import { getLocale, t } from '@/i18n'
 import { StaticsManager } from '@/babylon/world/statics/staticsManager'
+import { NpcManager } from '@/babylon/npc/npcManager'
 import { TerrainManager } from '@/babylon/world/terrainManager'
 import { Lights } from '@/babylon/scene/lights'
 import { PartyManager } from '@/data/partyManager'
-import { QUEST_MARKER_STAR, StoryManager } from '@/data/storyManager'
+import { StoryManager } from '@/data/storyManager'
+import { getQuestMarkerColor, QUEST_MARKER_STAR } from '@/gui/questMarkers'
 import { MinimapTerrainLayer } from './minimapTerrainLayer'
 
 const countFormat = {cs: new Intl.NumberFormat('cs'), en: new Intl.NumberFormat('en')}
@@ -29,7 +31,7 @@ export const MiniMap = {
     environmentType: 'outdoor' as 'outdoor' | 'indoor',
     dungeonEntranceColor: '#a484c1' as string,
     partyMarkerColor: '' as string,
-    questMarkerColor: '' as string,
+    exitQuestMarkerColor: '' as string,
 
     setEnvironmentType(environmentType?: string | null) {
         this.environmentType = environmentType === 'indoor' ? 'indoor' : 'outdoor'
@@ -48,7 +50,7 @@ export const MiniMap = {
         const theme = getComputedStyle(document.documentElement)
         const accentPurple = theme.getPropertyValue('--ui-accent-purple').trim()
         this.partyMarkerColor = theme.getPropertyValue('--ui-party-marker').trim()
-        this.questMarkerColor = `rgb(${theme.getPropertyValue('--gui-gold').trim()})`
+        this.exitQuestMarkerColor = `rgb(${theme.getPropertyValue('--gui-gold').trim()})`
         if (accentPurple) {
             this.dungeonEntranceColor = `rgb(${accentPurple})`
         }
@@ -180,6 +182,7 @@ export const MiniMap = {
 
         this.drawDungeonEntrances(context, position.z, position.x, rotation, scale, showFullMap)
         this.drawPartyMembers(context, position.z, position.x, rotation, scale)
+        this.drawNpcQuestMarkers(context, position.z, position.x, rotation, scale, showFullMap)
 
         context.beginPath()
         context.arc(center, center, Math.max(2.5, 2 * scale), 0, Math.PI * 2)
@@ -246,16 +249,7 @@ export const MiniMap = {
             }
 
             if (questTarget) {
-                context.save()
-                context.font = '16px Arial, sans-serif'
-                context.textAlign = 'center'
-                context.textBaseline = 'middle'
-                context.lineWidth = 2
-                context.strokeStyle = '#000000'
-                context.fillStyle = this.questMarkerColor
-                context.strokeText(QUEST_MARKER_STAR, screenX, screenY)
-                context.fillText(QUEST_MARKER_STAR, screenX, screenY)
-                context.restore()
+                this.drawQuestStar(context, screenX, screenY, this.exitQuestMarkerColor)
                 continue
             }
 
@@ -270,6 +264,34 @@ export const MiniMap = {
             context.fillRect(left, top, borderSize, markerSize)
             context.fillRect(left + markerSize - borderSize, top, borderSize, markerSize)
         }
+    },
+
+    drawNpcQuestMarkers(context: CanvasRenderingContext2D, playerX: number, playerY: number, rotation: number,
+        scale: number, showFullMap: boolean) {
+        const cos = Math.cos(rotation), sin = Math.sin(rotation)
+        const center = this.canvasSize / 2
+        for (const marker of StoryManager.npcQuestMarkers.values()) {
+            const {x, z} = NpcManager.npcs.get(marker.npcId)?.pos ?? marker
+            if (!showFullMap && !this.exploration.isRevealed(MyPlayer.worldId, Math.round(x), Math.round(z))) continue
+            const dx = (z - playerX) * scale, dy = (x - playerY) * scale
+            const screenX = center + dx * cos - dy * sin
+            const screenY = center + dx * sin + dy * cos
+            if (screenX < -9 || screenX > this.canvasSize + 9 || screenY < -9 || screenY > this.canvasSize + 9) continue
+            this.drawQuestStar(context, screenX, screenY, getQuestMarkerColor(marker.status))
+        }
+    },
+
+    drawQuestStar(context: CanvasRenderingContext2D, x: number, y: number, color: string) {
+        context.save()
+        context.font = '16px Arial, sans-serif'
+        context.textAlign = 'center'
+        context.textBaseline = 'middle'
+        context.lineWidth = 2
+        context.strokeStyle = '#000000'
+        context.fillStyle = color
+        context.strokeText(QUEST_MARKER_STAR, x, y)
+        context.fillText(QUEST_MARKER_STAR, x, y)
+        context.restore()
     },
 
     updateCanvasSize(size: number, viewSize = size) {

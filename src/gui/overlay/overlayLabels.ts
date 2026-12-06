@@ -12,6 +12,9 @@ import { ViewportManager } from '@/utils/viewport'
 import { TargetSelector } from '@/gui/overlay/targetSelector'
 import { isPartyTarget, PARTY_TARGET_COLOR } from '@/gui/overlay/partyTarget'
 import type { CharacterSpeechData } from '@/network/messageIfs'
+import { StoryManager } from '@/data/storyManager'
+import { getQuestMarkerColor, QUEST_MARKER_STAR } from '@/gui/questMarkers'
+import type { NpcQuestMarker } from '@game/game/story/npcQuests'
 
 interface SpeechBubble {
     color?: string
@@ -71,7 +74,8 @@ export class OverlayLabels {
     }
 
     addSpeech(data: CharacterSpeechData) {
-        const char = data.id === MyPlayer.myChar?.id ? MyPlayer.myChar : CharacterManager.characters.get(data.id)
+        const char = data.speakerType === 'npc' ? NpcManager.npcs.get(data.id)
+            : data.id === MyPlayer.myChar?.id ? MyPlayer.myChar : CharacterManager.characters.get(data.id)
         if (!char || typeof data.text !== 'string' || !this.view.ctx) return
         const text = data.text.trim()
         if (!text) return
@@ -139,11 +143,14 @@ export class OverlayLabels {
         ctx.save()
         this.speech.forEach((bubbles, char) => {
             removeExpiredOverlayEntries(bubbles, time)
-            if (!bubbles.length || (char !== MyPlayer.myChar && CharacterManager.characters.get(char.id) !== char)) {
+            const npc = char.getObjectType() === 'N'
+            const actors = npc ? NpcManager.npcs : CharacterManager.characters
+            const visible = npc ? NpcManager.visibleNpcs : CharacterManager.visibleCharacters
+            if (!bubbles.length || (char !== MyPlayer.myChar && actors.get(char.id) !== char)) {
                 this.speech.delete(char)
                 return
             }
-            if (char !== MyPlayer.myChar && !CharacterManager.visibleCharacters.has(char.id)) return
+            if (char !== MyPlayer.myChar && !visible.has(char.id)) return
             const pos = char.getNameTextNodeScreenPosition()
             if (!pos || !Number.isFinite(pos.x) || !Number.isFinite(pos.y)) return
             let bottom = pos.y - 12
@@ -199,7 +206,8 @@ export class OverlayLabels {
             }
             const pos = npc.getNameTextNodeScreenPosition()
             if (pos) {
-                this.renderNpcLabel(pos, npc.name, npc.getTitle(), tightText, TargetSelector.target === npc)
+                this.renderNpcLabel(pos, npc.getName(), npc.getTitle(), tightText, TargetSelector.target === npc,
+                    StoryManager.npcQuestMarkers.get(id)?.status)
             }
         })
 
@@ -346,31 +354,40 @@ export class OverlayLabels {
         ctx.restore()
     }
 
-    renderNpcLabel(pos: Vector3, name: string, title: string, tightText: boolean, selected: boolean) {
+    renderNpcLabel(pos: Vector3, name: string, title: string, tightText: boolean, selected: boolean, questStatus?: NpcQuestMarker['status']) {
         if (!Number.isFinite(pos.x) || !Number.isFinite(pos.y)) {
             return
         }
         const alpha = selected ? 1 : 0.6
-        if (!title) {
+        if (!title && !questStatus) {
             this.renderOutlinedText(pos.x, pos.y - 6, name, tightText, 'NEUTRAL', this.view.fontSize, pos, alpha, null, true)
             return
         }
 
         const ctx = this.view.ctx!
-        const titleText = `[${title}]`
+        const titleText = title ? `[${title}]` : ''
         const titleFontSize = Math.max(12, this.view.fontSize - 2)
         const spacingFix = this.view.letterSpacingFix
         ctx.font = `${this.view.fontSize}px "Roboto", Arial, sans-serif`
         const nameWidth = CanvasTextUtils.getTextWidth(ctx, name, tightText, spacingFix)
+        const starWidth = questStatus ? CanvasTextUtils.getTextWidth(ctx, QUEST_MARKER_STAR, tightText, spacingFix) : 0
+        const markerWidth = questStatus ? starWidth + 4 : 0
         ctx.font = `${titleFontSize}px "Roboto", Arial, sans-serif`
-        const titleWidth = CanvasTextUtils.getTextWidth(ctx, titleText, tightText, spacingFix)
-        const totalHeight = this.view.fontSize + titleFontSize + 6
+        const titleWidth = title ? CanvasTextUtils.getTextWidth(ctx, titleText, tightText, spacingFix) : 0
+        const totalHeight = this.view.fontSize + (title ? titleFontSize + 6 : 0)
 
-        ViewportManager.movePositionToScreen(pos, Math.max(nameWidth, titleWidth) / 2, totalHeight + 10)
+        ViewportManager.movePositionToScreen(pos, Math.max(nameWidth + markerWidth, titleWidth) / 2, totalHeight + 10)
 
-        const nameY = pos.y - totalHeight + this.view.fontSize / 2
-        this.renderOutlinedText(pos.x, nameY, name, tightText, 'NEUTRAL', this.view.fontSize, undefined, alpha, null, true)
-        this.renderOutlinedText(pos.x, nameY + this.view.fontSize / 2 + titleFontSize / 2 + 6, titleText, tightText, 'NEUTRAL', titleFontSize, undefined, alpha, '#e9dabe', true)
+        const nameY = title ? pos.y - totalHeight + this.view.fontSize / 2 : pos.y - 6
+        if (questStatus) {
+            const starX = pos.x - (nameWidth + markerWidth - starWidth) / 2
+            this.renderOutlinedText(starX, nameY, QUEST_MARKER_STAR, tightText, 'NEUTRAL', this.view.fontSize,
+                undefined, 1, getQuestMarkerColor(questStatus))
+        }
+        this.renderOutlinedText(pos.x + markerWidth / 2, nameY, name, tightText, 'NEUTRAL', this.view.fontSize, undefined, alpha, null, true)
+        if (title) {
+            this.renderOutlinedText(pos.x, nameY + this.view.fontSize / 2 + titleFontSize / 2 + 6, titleText, tightText, 'NEUTRAL', titleFontSize, undefined, alpha, '#e9dabe', true)
+        }
     }
 
     renderOutlinedText(

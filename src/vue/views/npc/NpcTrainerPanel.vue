@@ -111,7 +111,7 @@ const emit = defineEmits<{
 }>()
 
 const trainerTabs: TrainerTab[] = ['newSkills', 'promotion']
-const trainerSkillCategoryOrder: SkillCategoryKey[] = ['weapons', 'armor', 'utility', 'gathering']
+const trainerSkillCategoryOrder: SkillCategoryKey[] = ['weapons', 'magic', 'armor', 'utility', 'gathering']
 
 const skillRankTranslationKeys: Partial<Record<number, string>> = {
     0: 'skills.ranks.untrained',

@@ -436,16 +436,22 @@ abstract class WoodPile extends CampObject {
 
     render() {
         const options = {anchor: this.position, moisture: getWoodMoisture(this.position)}
+        const caveContact = Lights.indoor ? {
+            baseContact: {height: this.renderPosition.y, snowHeight: undefined}, damp: 'mossyWood', patina: true, suppressDamage: true,
+        } as const : undefined
         for (const {matrix, shape} of this.getPieces()) {
             const placed = placeStaticPart(matrix, this.renderPosition)
             if (this.usesPrisms) {
                 const target = StaticPrisms
-                WorldRenderer.addWeatheredBlock(placed, this.material, options.anchor, 0.64, {target, sampleAtCenter: true})
-                if (options.moisture !== undefined && target.contact) {
-                    target.contact.addWoodWeathering(target.prefab!.matrices.length - 1, options.moisture)
+                if (caveContact) {
+                    WorldRenderer.addTerrainContactBlock(placed, this.material, false, 0, caveContact.damp, caveContact.baseContact, target)
+                } else {
+                    WorldRenderer.addWeatheredBlock(placed, this.material, options.anchor, 0.64, {target, sampleAtCenter: true})
                 }
+                const weathering = caveContact ? 'patina' : options.moisture
+                if (weathering !== undefined && target.contact) target.contact.addWoodWeathering(target.prefab!.matrices.length - 1, weathering)
             } else {
-                TaperedBlocksWithoutSun.add(placed, this.material, shape, options)
+                TaperedBlocksWithoutSun.add(placed, this.material, shape, caveContact ?? options)
             }
         }
     }

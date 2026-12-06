@@ -137,7 +137,7 @@ export type ArmorSkillKey = 'leatherArmor' | 'chainArmor' | 'plateArmor' | 'shie
 export type UtilitySkillKey = 'camping' | 'healing' | 'cooking'
 export type GatheringSkillKey = 'mining' | 'lumberjacking' | 'hunting'
 export type CombatSkillKey = 'powerStrike' | 'preciseShot'
-export type SkillKey = PhysicalWeaponSkillKey | ArmorSkillKey | UtilitySkillKey | GatheringSkillKey | CombatSkillKey | 'magicArrow'
+export type SkillKey = PhysicalWeaponSkillKey | ArmorSkillKey | UtilitySkillKey | GatheringSkillKey | CombatSkillKey | 'magicArrow' | 'healingSpell'
 
 export interface SkillProgressTO {
     maxWoodResourceKey?: string
@@ -442,6 +442,7 @@ export interface ClassPromotionOptionData {
 
 export interface NpcUseFeatureData {
     type: string
+    conversation?: import('@game/game/story/conversation').ConversationPage
     categories?: Record<string, NpcVendorCatalogItem[]>
     services?: NpcHealerService[]
     repairItems?: NpcRepairItem[]
@@ -456,6 +457,11 @@ export interface NpcUseData {
     titleCZ: string
     titleEN: string
     features: NpcUseFeatureData[]
+}
+
+export interface NpcQuestConversationData {
+    npcId: number
+    page: import('@game/game/story/conversation').ConversationPage | null
 }
 
 export interface BankStateData {
@@ -606,6 +612,7 @@ export interface CharacterSpeechData {
     text: string
     name: string
     time: number
+    speakerType?: 'npc'
     localized?: Record<'cs' | 'en', string>
 }
 

@@ -57,7 +57,18 @@ export const MessageProcessor = {
                 staticChangesPending = false
             }
             switch (msg.t) {
-                case 113: StoryManager.receiveConversation(msg.d); break
+                case 116:
+                    if (msg.d.worldId === MyPlayer.worldId) {
+                        StoryManager.receiveNpcQuestState(msg.d)
+                        MiniMap.updateMiniMap()
+                    }
+                    break
+                case 115: NpcInteractionManager.processQuestConversation(msg.d); break
+                case 114: StoryManager.showMineEntranceClosed(); break
+                case 113:
+                    StoryManager.receiveConversation(msg.d)
+                    if (!msg.d && StoryManager.escapeQuestCompleted.value) ActionButtonsManager.finishIntro()
+                    break
                 case 112: StoryManager.receiveEscapeQuestObjectives(msg.d); break
                 case 111: CharacterManager.receiveStoryPose(msg.d); break
                 case 110: StoryManager.receiveEscapeQuestProgress(msg.d); break
@@ -553,10 +564,8 @@ export const MessageProcessor = {
                 MyPlayer.stopMovementForTeleport()
                 MyPlayer.worldTransitionPending = false
                 MiniMap.updateMiniMap()
-                if (changingWorld) {
-                    worldLoading.value = false
-                    StoryManager.onWorldReady()
-                }
+                if (changingWorld) worldLoading.value = false
+                StoryManager.onWorldReady()
             })
         }
         const terrainLoad = changingWorld ? WorldDataManager.terrainRenderLoad : undefined

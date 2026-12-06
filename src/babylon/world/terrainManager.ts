@@ -94,7 +94,7 @@ export const TerrainManager = {
             this.cavernTerrain.setEntrances(map, StaticsManager.dungeonEntrances)
             this.cavernTerrain.setArchwayBanks(MyPlayer.worldId, map, world.renderRevision, StaticsManager.getCavernArchwayBanks(map))
             this.cavernTerrain.render(MyPlayer.worldId, map, world.renderRevision, center, blockTerrain, !!world.originalBlocks,
-                world.cavernSpiderSpawns, world.cavernRandomization)
+                world.cavernSpiderSpawns, world.cavernRandomization, world.cavernTerrainVariant)
         }
         StaticsManager.resolveStackedStaticPositions(outdoor ? this.outdoorTerrain : this.cavernTerrain)
         if (outdoor) this.renderWaterArea(map, center, world.renderRevision)

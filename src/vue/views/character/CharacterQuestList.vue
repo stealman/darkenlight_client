@@ -1,29 +1,34 @@
 <template>
     <div id="story-quests" class="quest-list" role="tabpanel" aria-labelledby="story-quests-tab">
-        <p v-if="!quests.length" class="quest-empty">{{ t('story.journal.noQuests') }}</p>
-        <article v-for="quest in quests" :key="quest.id" class="quest-row"
-            :class="{ 'quest-row--expanded': expandedQuest === quest.id }">
-            <button type="button" class="quest-toggle" :aria-expanded="expandedQuest === quest.id"
-                :aria-controls="'quest-details-' + quest.id" @click="toggleQuest(quest.id)">
-                <span class="quest-chevron" aria-hidden="true"></span>
-                <span class="quest-title ui-text-gradient--no-shadow"
-                    :class="quest.active ? 'quest-title--active' : 'ui-text-gradient'">{{ t(quest.title) }}</span>
-                <span v-if="quest.active" class="quest-status">{{ t('story.journal.activeQuest') }}</span>
-                <span v-else class="quest-status">{{ t('story.journal.completed') }}</span>
-            </button>
-            <div :id="'quest-details-' + quest.id" class="quest-details" :aria-hidden="expandedQuest !== quest.id">
-                <div class="quest-details-clip">
-                    <p>{{ t(quest.description) }}</p>
-                    <ul v-if="quest.objectives.length">
-                        <li v-for="objective in quest.objectives" :key="objective.text" class="quest-objective"
-                            :class="{ 'quest-hint--completed': objective.completed }">
-                            <span class="quest-objective-gem" aria-hidden="true"></span>
-                            {{ t(objective.text) }}
-                        </li>
-                    </ul>
+        <p v-if="!questSections.length" class="quest-empty">{{ t('story.journal.noQuests') }}</p>
+        <section v-for="section in questSections" :key="section.id" class="quest-section">
+            <h3 v-if="section.title" class="quest-section-title">
+                <span class="ui-text-gradient">{{ t(section.title) }}</span>
+            </h3>
+            <article v-for="quest in section.quests" :key="quest.id" class="quest-row"
+                :class="{ 'quest-row--expanded': expandedQuest === quest.id }">
+                <button type="button" class="quest-toggle" :aria-expanded="expandedQuest === quest.id"
+                    :aria-controls="'quest-details-' + quest.id" @click="toggleQuest(quest.id)">
+                    <span class="quest-chevron" aria-hidden="true"></span>
+                    <span class="quest-title ui-text-gradient--no-shadow"
+                        :class="quest.active ? 'quest-title--active' : 'ui-text-gradient'">{{ t(quest.title) }}</span>
+                    <span v-if="quest.active" class="quest-status">{{ t('story.journal.activeQuest') }}</span>
+                    <span v-else class="quest-status">{{ t('story.journal.completed') }}</span>
+                </button>
+                <div :id="'quest-details-' + quest.id" class="quest-details" :aria-hidden="expandedQuest !== quest.id">
+                    <div class="quest-details-clip">
+                        <p>{{ t(quest.description) }}</p>
+                        <ul v-if="quest.objectives.length">
+                            <li v-for="objective in quest.objectives" :key="objective.text" class="quest-objective"
+                                :class="{ 'quest-hint--completed': objective.completed }">
+                                <span class="quest-objective-gem" aria-hidden="true"></span>
+                                {{ t(objective.text) }}
+                            </li>
+                        </ul>
+                    </div>
                 </div>
-            </div>
-        </article>
+            </article>
+        </section>
     </div>
 </template>
 
@@ -33,7 +38,7 @@ import {StoryManager} from '@/data/storyManager'
 import {useI18n} from '@/i18n'
 
 const {t} = useI18n()
-const {quests} = StoryManager
+const {questSections} = StoryManager
 const expandedQuest = ref<string | null>(null)
 
 function toggleQuest(id: string) {
@@ -62,6 +67,16 @@ defineExpose({
     padding: 10px 6px;
     font-size: 0.8rem;
 }
+
+.quest-section + .quest-section { margin-top: 14px; }
+.quest-section-title {
+    margin: 0 0 6px;
+    padding: 4px 8px 6px;
+    border-bottom: 1px solid var(--ui-field-border);
+    font-size: 0.95rem;
+    line-height: 1.35;
+}
+.quest-row + .quest-row { margin-top: 6px; }
 
 .quest-row {
     border: 1px solid rgba(var(--ui-base), 0.15);

@@ -20,6 +20,8 @@
     --ui-surface-beige-path: 192, 160, 112;
     --ui-success: 148, 194, 152;
     --ui-party-marker: #58ef83;
+    --ui-quest-marker-available: 174, 178, 186;
+    --ui-quest-marker-active: 255, 213, 91;
     --ui-character-name: 86, 170, 255;
     --ui-ally-target-border: rgba(128, 164, 164, 0.75);
     --ui-hp-fill: linear-gradient(180deg, rgba(36, 196, 196, 0.56) 0%, rgba(12, 96, 96, 0.62) 100%);
@@ -118,6 +120,11 @@
     justify-content: center;
     z-index: 2000;
     animation: fadeIn 0.3s ease;
+}
+
+.dialog-backdrop--foreground {
+    /* Above HUD controls and their tooltips, below full-screen loading. */
+    z-index: 2500;
 }
 
 /* dialog window */

@@ -1,4 +1,5 @@
 import { WALL_FENCE_STATIC_IDS, GENERAL_STATIC_IDS } from './gmObjectTypes'
+import { normalizeTimberBeamTransform } from '@game/world/statics/timberBeam'
 import { gmTabTools } from './gmTabTools'
 import { gmStaticTools } from './gmStaticTools'
 import { gmBuildingTools } from './gmBuildingTools'
@@ -46,6 +47,7 @@ import { rectangularFootprint, buildingFootprint } from './gmSelectionFootprints
  */
 export const GmTabs = {
     OVERVIEW: 'overview',
+    STORY: 'story',
     WORLDS: 'worlds',
     TERRAIN_EDIT: 'terrain_edit',
     BIOME_EDIT: 'biome_edit',
@@ -166,6 +168,7 @@ export const GMManager = {
     torchMountHeight: ref(2),
     torchOffset: ref({x: 0, z: 0}),
     torchRotation: ref({x: 0, y: 0, z: 0}),
+    timberBeamTransform: reactive(normalizeTimberBeamTransform()),
     pendingWallTorch: null as {worldId: number; x: number; z: number} | null,
     lightIntensity: ref(5),
     lightRange: ref(5),

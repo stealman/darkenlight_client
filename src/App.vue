@@ -130,13 +130,21 @@
     <InventoryDialog ref="inventoryDialog" v-show="displayInventoryDialog" @close="displayInventoryDialog = false" />
     <CharacterDialog ref="characterDialog" v-show="displayCharacterDialog" :visible="displayCharacterDialog" @close="displayCharacterDialog = false" />
     <CraftingDialog v-if="displayCraftingDialog" ref="craftingDialog" @close="onCloseCraftingMenu" />
-    <NpcUseDialog ref="npcUseDialog" v-show="displayNpcUseDialog" @close="displayNpcUseDialog = false" />
+    <NpcUseDialog ref="npcUseDialog" v-show="displayNpcUseDialog && !worldLoading" @close="displayNpcUseDialog = false" />
     <ConversationDialog v-if="gameSessionActive && conversation" :page="conversation" :busy="awaitingReply"
         @reply="StoryManager.replyToConversation($event)" />
+    <GameDialog v-if="gameSessionActive && mineEntranceClosed" window-class="adaptive" content-class="dialog-content--modal"
+        role="dialog" aria-modal="true" aria-labelledby="mine-entry-title" @close="mineEntranceClosed = false">
+        <template #header><span id="mine-entry-title" class="ui-text-gradient">{{ t('story.actOne.mineClosed.title') }}</span></template>
+        <p>{{ t('story.actOne.mineClosed.notice') }}</p>
+        <button type="button" class="dialog-button" @click="AudioManager.playGuiButtonClick(); mineEntranceClosed = false">
+            <span class="ui-text-gradient--button-state">{{ t('common.close') }}</span>
+        </button>
+    </GameDialog>
     <SignpostView v-if="gameHudActive && !isDead && signpostEntries.length" />
     <ContainerDialog v-show="displayContainerDialog" :visible="displayContainerDialog" @close="displayContainerDialog = false" />
 
-    <GameDialog v-if="gameSessionActive && isDead" backdrop-class="death-dialog-backdrop" window-class="adaptive"
+    <GameDialog v-if="gameSessionActive && isDead" backdrop-class="death-dialog-backdrop dialog-backdrop--foreground" window-class="adaptive"
         content-class="death-dialog-content" :close-on-backdrop="false" :close-on-escape="false">
         <template #header>
             <span class="ui-text-gradient ui-text-gradient--accent" style="--ui-text-gradient-accent: var(--ui-danger)">{{ t('death.title') }}</span>
@@ -199,7 +207,7 @@
         </div>
     </div>
 
-    <div v-if="displayErrorDialog" class="dialog-backdrop inventory-dialog-backdrop">
+    <div v-if="displayErrorDialog" class="dialog-backdrop inventory-dialog-backdrop dialog-backdrop--foreground">
         <div class="dialog-window adaptive">
             <div class="dialog-surface">
                 <div class="dialog-header text-warning"><span class="ui-text-gradient ui-text-gradient--accent" style="--ui-text-gradient-accent: var(--ui-danger)">{{ t('app.errorTitle') }}</span></div>
@@ -267,7 +275,8 @@ import { AudioManager } from '@/babylon/audio/audioManager'
 import { useI18n } from '@/i18n'
 import PartyPanel from '@/vue/views/PartyPanel.vue'
 import { miniMapFps, miniMapRenderStats, miniMapUnfreezeCount } from '@/utils/minimap'
-import { QUEST_MARKER_STAR, StoryManager } from '@/data/storyManager'
+import { StoryManager } from '@/data/storyManager'
+import { QUEST_MARKER_STAR } from '@/gui/questMarkers'
 import { WorldAreaManager } from '@/data/worldAreaManager'
 
 const canvas = ref<HTMLCanvasElement | null>(null)
@@ -309,7 +318,7 @@ watch(gameHudActive, active => {
 }, {flush: 'sync'})
 const awakeningPrompt = StoryManager.prompt
 const awakeningPromptStyle = StoryManager.promptStyle
-const {activeQuest, questAnnouncement, questUnread, questObjectivesUnread, conversation, awaitingReply} = StoryManager
+const {activeQuest, questAnnouncement, questUnread, questObjectivesUnread, conversation, awaitingReply, mineEntranceClosed} = StoryManager
 const loadingPhaseKey = ref('app.loadingPreparing')
 const loadingProgress = ref(5)
 
