@@ -47,7 +47,7 @@ const tabs = computed(() => [
     { id: 'character', name: t('character.tabs.character') },
     { id: 'actions', name: t('character.tabs.actions'), disabled: true },
     { id: 'skills', name: t('character.tabs.skills'), disabled: true },
-    { id: 'story', name: t('character.tabs.story') },
+    { id: 'story', name: t('story.journal.title') },
 ])
 
 const activeTabId = ref('character')

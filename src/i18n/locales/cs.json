@@ -1,22 +1,4 @@
 {
-    "story": {
-        "standUp": "Vstát",
-        "awakeningLine": "Ty vole, to byla rána. Musím pryč.",
-        "awakeningSaveFailed": "Postup se nepodařilo uložit.",
-        "retrySave": "Zkusit uložit znovu",
-        "newQuest": "Nový úkol",
-        "quests": "Úkoly",
-        "noQuests": "Zatím nemáš žádné úkoly.",
-        "activeQuest": "Aktivní",
-        "escapeMine": {
-            "title": "Zachraň se, kdo můžeš",
-            "findExit": "V dole se něco zřítilo. Najdi cestu ven z Greyveinu.",
-            "findHelp": "Východ z dolu je zavalený. Kámen v průchodu se ti nepodařilo odsunout.",
-            "passageOpened": "Průchod je volný. Pokračuj chodbou k východu z dolu.",
-            "helpHint": "Sehnat pomoc k odblokování průchodu",
-            "ulrikHint": "Pomoct Ulrikovi pomocí obvazů v sudu"
-        }
-    },
   "stoneObstacle": {
     "push": "Odtlačit",
     "livingPartyMembers": "Živí členové party",
@@ -28,11 +10,7 @@
     "minimum": "Minimum",
     "failureCs": "Hláška česky",
     "failureEn": "Hláška anglicky",
-    "defaultFailure": "Výchozí hláška",
-    "notEnoughMembersSolo": "Sakra, tohle sám nezvládnu.",
-    "notEnoughMembersParty": "Sakra, tohle sami nezvládneme.",
-    "notEnoughStrengthSolo": "Uf, na tohle nejsem dost silnej.",
-    "notEnoughStrengthParty": "Uf, na tohle nejsme dost silní."
+    "defaultFailure": "Výchozí hláška"
   },
   "characterGender": {"label": "Pohlaví", "male": "Muž", "female": "Žena"},
   "localCharacters": {"empty": "Zatím nemáš žádnou uloženou postavu.", "continue": "Pokračovat", "new": "Nová postava", "gm": "Vytvořit GM postavu", "authoring": "Použít svět pro úpravy mapy", "authoringMode": "Editor mapy", "bundledMode": "Herní svět", "gmBundledTools": "Pro úpravy mapy vyber GM postavu vytvořenou s volbou Použít svět pro úpravy mapy.", "create": "Vytvořit", "delete": "Smazat", "deleteNamed": "Smazat postavu {name}", "deleteTitle": "Smazat postavu?", "deleteDescription": "Postava {name} a její uložený postup budou trvale smazány. Tuto akci nelze vrátit.", "cancel": "Zrušit"},
@@ -72,8 +50,7 @@
     "leaderOnly": "Postavy m\u016f\u017ee p\u0159id\u00e1vat jen v\u016fdce party.",
     "full": "Skupina je pln\u00e1 (nejv\u00fd\u0161e 6 postav).",
     "unavailable": "Postava ji\u017e nen\u00ed dostupn\u00e1.",
-    "alreadyGrouped": "Tato postava u\u017e je ve skupin\u011b.",
-    "leaveLocked": "Teď partu nemůžeš opustit."
+    "alreadyGrouped": "Tato postava u\u017e je ve skupin\u011b."
   },
   "container": {
     "barrel": "Barel"
@@ -138,9 +115,6 @@
   "death": {
     "title": "Zemřel jsi",
     "description": "Vrať se do světa u nejbližšího léčitele.",
-    "starterMineDescription": "Pokus o útěk skončil. Příští pokus začne znovu probuzením v dole.",
-    "startOver": "Začít znovu",
-    "leave": "Odejít",
     "respawn": "Oživit",
     "respawnLocked": "Oživení bude dostupné za {seconds} s.",
     "autoRespawn": "Automatické oživení za {seconds} s."
@@ -235,8 +209,7 @@
     "tabs": {
       "character": "Postava",
       "actions": "Akce",
-      "skills": "Dovednosti",
-      "story": "Deník"
+      "skills": "Dovednosti"
     },
     "strength": "Síla",
     "agility": "Obratnost",

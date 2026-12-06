@@ -5,9 +5,9 @@
         <canvas id="overlayCanvas" class="noselect game-session-canvas" :class="{ 'game-session-canvas--visible': gameHudActive }"></canvas>
 
         <div v-if="gameSessionActive && awakeningPrompt" class="awakening-prompt" :style="awakeningPromptStyle">
-            <p v-if="awakeningPrompt === 'retry'" role="alert">{{ t('story.awakeningSaveFailed') }}</p>
+            <p v-if="awakeningPrompt === 'retry'" role="alert">{{ t('story.escapeMine.awakening.saveFailed') }}</p>
             <button type="button" class="dialog-button" autofocus @click="StoryManager.standUp()">
-                <span class="ui-text-gradient--button-state">{{ t(awakeningPrompt === 'lying' ? 'story.standUp' : 'story.retrySave') }}</span>
+                <span class="ui-text-gradient--button-state">{{ t(awakeningPrompt === 'lying' ? 'story.escapeMine.awakening.standUp' : 'story.escapeMine.awakening.retrySave') }}</span>
             </button>
         </div>
 
@@ -140,10 +140,10 @@
             <span class="ui-text-gradient ui-text-gradient--accent" style="--ui-text-gradient-accent: var(--ui-danger)">{{ t('death.title') }}</span>
         </template>
         <template v-if="restartStarterMineOnDeath">
-            <div class="death-dialog-message">{{ t('death.starterMineDescription') }}</div>
+            <div class="death-dialog-message">{{ t('story.escapeMine.failedAttempt.description') }}</div>
             <div class="dialog-actions death-dialog-actions">
-                <button type="button" class="dialog-button" @click="restartStarterMine()"><span class="ui-text-gradient--button-state">{{ t('death.startOver') }}</span></button>
-                <button type="button" class="dialog-button" @click="logout()"><span class="ui-text-gradient--button-state">{{ t('death.leave') }}</span></button>
+                <button type="button" class="dialog-button" @click="restartStarterMine()"><span class="ui-text-gradient--button-state">{{ t('story.escapeMine.failedAttempt.startOver') }}</span></button>
+                <button type="button" class="dialog-button" @click="logout()"><span class="ui-text-gradient--button-state">{{ t('story.escapeMine.failedAttempt.leave') }}</span></button>
             </div>
         </template>
         <template v-else>

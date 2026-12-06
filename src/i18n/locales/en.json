@@ -1,22 +1,4 @@
 {
-    "story": {
-        "standUp": "Stand up",
-        "awakeningLine": "Bloody hell, that hit hard. I need to get out.",
-        "awakeningSaveFailed": "Could not save your progress.",
-        "retrySave": "Retry save",
-        "newQuest": "New quest",
-        "quests": "Quests",
-        "noQuests": "You have no quests yet.",
-        "activeQuest": "Active",
-        "escapeMine": {
-            "title": "Get Out While You Can",
-            "findExit": "Something collapsed in the mine. Find a way out of Greyvein.",
-            "findHelp": "The mine exit is blocked. You couldn't move the boulder blocking the passage.",
-            "passageOpened": "The passage is clear. Follow it to the mine exit.",
-            "helpHint": "Find help to clear the passage",
-            "ulrikHint": "Help Ulrik using the bandages in the barrel"
-        }
-    },
   "stoneObstacle": {
     "push": "Push",
     "livingPartyMembers": "Living party members",
@@ -28,11 +10,7 @@
     "minimum": "Minimum",
     "failureCs": "Message in Czech",
     "failureEn": "Message in English",
-    "defaultFailure": "Default message",
-    "notEnoughMembersSolo": "Damn, I can't do this alone.",
-    "notEnoughMembersParty": "Damn, we can't do this on our own.",
-    "notEnoughStrengthSolo": "Oof, I'm not strong enough for this.",
-    "notEnoughStrengthParty": "Oof, we're not strong enough for this."
+    "defaultFailure": "Default message"
   },
   "characterGender": {"label": "Gender", "male": "Male", "female": "Female"},
   "localCharacters": {"empty": "No saved characters yet.", "continue": "Continue", "new": "New character", "gm": "Create a GM character", "authoring": "Use the map authoring world", "authoringMode": "Map editor", "bundledMode": "Game world", "gmBundledTools": "To edit the map, select a GM character created with Use the map authoring world enabled.", "create": "Create", "delete": "Delete", "deleteNamed": "Delete character {name}", "deleteTitle": "Delete character?", "deleteDescription": "Character {name} and their saved progress will be permanently deleted. This cannot be undone.", "cancel": "Cancel"},
@@ -72,8 +50,7 @@
     "leaderOnly": "Only the party leader can add members.",
     "full": "The party is full (maximum 6 characters).",
     "unavailable": "The character is no longer available.",
-    "alreadyGrouped": "This character is already in a party.",
-    "leaveLocked": "You can’t leave the party right now."
+    "alreadyGrouped": "This character is already in a party."
   },
   "container": {
     "barrel": "Barrel"
@@ -138,9 +115,6 @@
   "death": {
     "title": "You died",
     "description": "Return to the world at the respawn point.",
-    "starterMineDescription": "Your escape attempt ended. The next attempt begins with waking up in the mine.",
-    "startOver": "Start over",
-    "leave": "Leave",
     "respawn": "Respawn",
     "respawnLocked": "Respawn will be available in {seconds} s.",
     "autoRespawn": "Automatic respawn in {seconds} s."
@@ -235,8 +209,7 @@
     "tabs": {
       "character": "Character",
       "actions": "Actions",
-      "skills": "Skills",
-      "story": "Journal"
+      "skills": "Skills"
     },
     "strength": "Strength",
     "agility": "Agility",

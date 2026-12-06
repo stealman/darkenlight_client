@@ -2,7 +2,7 @@
     <div class="area-announcement" role="status" aria-live="polite" aria-atomic="true">
         <div v-if="showQuest && questAnnouncement" class="area-announcement-name quest-announcement"
             @animationstart.self="emit('questShown')" @animationend.self="dismissQuest">
-            <small>{{ t('story.newQuest') }}</small>
+            <small>{{ t('story.journal.newQuest') }}</small>
             <span class="ui-text-gradient ui-text-gradient--no-shadow">{{ t(questAnnouncement) }}</span>
         </div>
         <div v-else-if="announcement" :key="announcement.sequence" class="area-announcement-name"

@@ -1,6 +1,6 @@
 <template>
     <div id="story-quests" class="quest-list" role="tabpanel" aria-labelledby="story-quests-tab">
-        <p v-if="!quests.length" class="quest-empty">{{ t('story.noQuests') }}</p>
+        <p v-if="!quests.length" class="quest-empty">{{ t('story.journal.noQuests') }}</p>
         <article v-for="quest in quests" :key="quest.id" class="quest-row"
             :class="{ 'quest-row--expanded': expandedQuest === quest.id }">
             <button type="button" class="quest-toggle" :aria-expanded="expandedQuest === quest.id"
@@ -8,7 +8,7 @@
                 <span class="quest-chevron" aria-hidden="true"></span>
                 <span class="quest-title ui-text-gradient--no-shadow"
                     :class="quest.active ? 'quest-title--active' : 'ui-text-gradient'">{{ t(quest.title) }}</span>
-                <span v-if="quest.active" class="quest-status">{{ t('story.activeQuest') }}</span>
+                <span v-if="quest.active" class="quest-status">{{ t('story.journal.activeQuest') }}</span>
             </button>
             <div :id="'quest-details-' + quest.id" class="quest-details" :aria-hidden="expandedQuest !== quest.id">
                 <div class="quest-details-clip">

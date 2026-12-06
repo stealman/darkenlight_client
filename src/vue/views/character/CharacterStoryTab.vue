@@ -1,9 +1,9 @@
 <template>
     <section class="story-panel" @keydown.stop @keyup.stop @pointerdown.stop @wheel.stop>
-        <nav class="story-tabs" role="tablist" :aria-label="t('character.tabs.story')">
+        <nav class="story-tabs" role="tablist" :aria-label="t('story.journal.title')">
             <button type="button" role="tab" :aria-selected="tab === 'quests'" aria-controls="story-quests" id="story-quests-tab" @click="openQuests()">
                 <span class="quest-star" aria-hidden="true">{{ QUEST_MARKER_STAR }}</span>
-                <span class="ui-text-gradient ui-text-gradient--no-shadow">{{ t('story.quests') }}</span>
+                <span class="ui-text-gradient ui-text-gradient--no-shadow">{{ t('story.journal.quests') }}</span>
             </button>
             <button type="button" role="tab" :aria-selected="tab === 'log'" aria-controls="story-log" id="story-log-tab" @click="tab = 'log'">
                 <span class="ui-text-gradient ui-text-gradient--no-shadow">LOG</span>

@@ -38,13 +38,13 @@ const quests = computed(() => {
     if (!progress) return []
     const objectives: QuestObjective[] = []
     const {ulrik, clearedWithUlrik} = escapeObjectives.value
-    if (ulrik) objectives.push({text: 'story.escapeMine.ulrikHint', completed: ulrik === 'helped'})
-    if (progress !== 'findExit') objectives.push({text: 'story.escapeMine.helpHint', completed: clearedWithUlrik === true})
+    if (ulrik) objectives.push({text: 'story.escapeMine.objectives.helpUlrik', completed: ulrik === 'helped'})
+    if (progress !== 'findExit') objectives.push({text: 'story.escapeMine.objectives.clearPassage', completed: clearedWithUlrik === true})
     return [{
         id: 'escapeMine',
         title: escapeTitle,
         active: true,
-        description: `story.escapeMine.${progress}`,
+        description: `story.escapeMine.stages.${progress}`,
         objectives,
     }]
 })
@@ -184,7 +184,7 @@ export const StoryManager = {
         }
         phase.value = null
         const {id, name} = MyPlayer.myChar
-        OverlayManager.addSpeech({id, name, text: t('story.awakeningLine'), time: Date.now()})
+        OverlayManager.addSpeech({id, name, text: t('story.escapeMine.awakening.line'), time: Date.now()})
     },
 
     reset() {

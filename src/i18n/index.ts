@@ -7,6 +7,8 @@ import en from '@/i18n/locales/en.json'
 import enItems from '@/i18n/locales/en_items.json'
 import enSkills from '@/i18n/locales/en_skills.json'
 import enAffects from '@/i18n/locales/en_affects.json'
+import csStory from '@game/game/story/locales/cs_story.json'
+import enStory from '@game/game/story/locales/en_story.json'
 
 export const supportedLocales = ['cs', 'en'] as const
 export type SupportedLocale = typeof supportedLocales[number]
@@ -29,8 +31,8 @@ const mergeLocaleMessages = (...sources: any[]) => {
 }
 
 const messages = {
-    cs: mergeLocaleMessages(cs, csItems, csSkills, csAffects),
-    en: mergeLocaleMessages(en, enItems, enSkills, enAffects),
+    cs: mergeLocaleMessages(cs, csItems, csSkills, csAffects, csStory),
+    en: mergeLocaleMessages(en, enItems, enSkills, enAffects, enStory),
 } as const
 
 const currentLocale = ref<SupportedLocale>('cs')
