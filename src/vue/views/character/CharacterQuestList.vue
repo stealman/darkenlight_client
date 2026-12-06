@@ -9,6 +9,7 @@
                 <span class="quest-title ui-text-gradient--no-shadow"
                     :class="quest.active ? 'quest-title--active' : 'ui-text-gradient'">{{ t(quest.title) }}</span>
                 <span v-if="quest.active" class="quest-status">{{ t('story.journal.activeQuest') }}</span>
+                <span v-else class="quest-status">{{ t('story.journal.completed') }}</span>
             </button>
             <div :id="'quest-details-' + quest.id" class="quest-details" :aria-hidden="expandedQuest !== quest.id">
                 <div class="quest-details-clip">

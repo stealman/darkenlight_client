@@ -81,7 +81,7 @@ export const Controller = {
             canvas?.removeEventListener('pointerleave', onPointerLeave)
         })
         scene.onPointerObservable.add((pointerInfo) => {
-            if (StoryManager.blocked.value) return
+            if (StoryManager.blocked.value || StoryManager.interactionBlocked.value) return
             if (pointerInfo.type === PointerEventTypes.POINTERDOWN) cancelGmHover()
             if (WorldAreaPreview.handlePointer(pointerInfo, scene)) return
             const event = pointerInfo.event as PointerEvent
@@ -232,6 +232,7 @@ export const Controller = {
     },
 
     processKeydown(e: KeyboardEvent) {
+        if (StoryManager.interactionBlocked.value) return
         if (MyPlayer.isDead.value) {
             return
         }
@@ -397,6 +398,7 @@ export const Controller = {
     },
 
     processJoystick(dx: number, dy: number) {
+        if (StoryManager.interactionBlocked.value) return
         this.lastJoystickVector = { dx, dy }
 
         if (dx === 0 && dy === 0) {
@@ -429,6 +431,10 @@ export const Controller = {
     },
 
     refreshMovementFromHeldInput() {
+        if (StoryManager.interactionBlocked.value) {
+            this.cancelHeldMovement()
+            return
+        }
         if (this.movementInputCancelled) {
             return
         }

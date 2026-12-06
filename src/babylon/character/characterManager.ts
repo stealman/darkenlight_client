@@ -62,7 +62,8 @@ export const CharacterManager = {
         if (data.worldId !== MyPlayer.worldId) return
         const char = this.characters.get(data.id)
         if (!char) return
-        const stoodUp = char.storyPose?.kind === 'groundSeated' && data.pose?.kind === 'standing'
+        const previousPose = char.storyPose?.kind
+        const stoodUp = (previousPose === 'groundSeated' || previousPose === 'campSeated') && data.pose?.kind === 'standing'
         char.storyPose = data.pose ?? undefined
         if (stoodUp) char.model?.playGroundStandUpAnimation()
     },

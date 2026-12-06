@@ -21,6 +21,7 @@ import { WATER_BLOCK_TYPE } from '@/babylon/world/terrainManager'
 import { Settings } from '@/settings/settings'
 import { Lights } from '@/babylon/scene/lights'
 import { MyPlayer } from '@/data/myPlayer'
+import { worldLoading } from '@/gui/worldLoading'
 
 const FAR_LOD_DISTANCE_SQUARED = 30 ** 2
 const NEAR_LOD_DISTANCE_SQUARED = 28 ** 2
@@ -247,7 +248,7 @@ export class MonsterModel implements EquipBearer {
 
     updateFootsteps(moving: boolean) {
         if (!this.type.group.footsteps) return
-        const volumeRatio = moving && this.isActive() && !this.isDying
+        const volumeRatio = !worldLoading.value && moving && this.isActive() && !this.isDying
             ? AudioUtils.getVolumeRatioByDistance(this.parent.pos, 2) : 0
         if (volumeRatio <= 0) {
             this.stopFootsteps()

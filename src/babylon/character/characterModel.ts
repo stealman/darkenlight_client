@@ -30,6 +30,7 @@ import { CharacterActions } from '@/data/actions/characterActions'
 import { characterHeadMatrix, getCharacterHeadType, loadCharacterHead } from './characterHead'
 import { getCharacterBodyMaterial } from './characterMaterial'
 import { isHairHiddenByHeadgear, setCharacterHairAppearance } from './characterHair'
+import { worldLoading } from '@/gui/worldLoading'
 
 interface CharacterModelAppearance {
     renderHelmet?: boolean
@@ -632,7 +633,8 @@ export class CharacterModel implements EquipBearer {
 
     private holdStoryPose(): boolean {
         const animation = this.groundSitDownAnim
-        if (this.parent.storyPose?.kind !== 'groundSeated' || !animation || this.parent.dead) return false
+        const pose = this.parent.storyPose?.kind
+        if ((pose !== 'groundSeated' && pose !== 'campSeated') || !animation || this.parent.dead) return false
         if (this.actualAnim === animation && this.idleAnimationFrozen) return true
 
         this.animTransition?.forceEnd()
@@ -737,8 +739,7 @@ export class CharacterModel implements EquipBearer {
     }
 
     checkActiveStepSound() {
-        // No movement, stop all step sounds
-        if (this.parent.getMoveAngle() == null) {
+        if (worldLoading.value || this.parent.getMoveAngle() == null) {
             this.stopAllStepSounds()
             this.actualStepSound = null
             return

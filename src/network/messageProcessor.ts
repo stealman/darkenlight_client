@@ -57,6 +57,7 @@ export const MessageProcessor = {
                 staticChangesPending = false
             }
             switch (msg.t) {
+                case 113: StoryManager.receiveConversation(msg.d); break
                 case 112: StoryManager.receiveEscapeQuestObjectives(msg.d); break
                 case 111: CharacterManager.receiveStoryPose(msg.d); break
                 case 110: StoryManager.receiveEscapeQuestProgress(msg.d); break
@@ -219,6 +220,7 @@ export const MessageProcessor = {
         if (starting) {
             await GameManager.startGame()
             window.dispatchEvent(new Event('game:started'))
+            StoryManager.onWorldReady()
             console.log('Game started')
         }
     },
@@ -551,7 +553,10 @@ export const MessageProcessor = {
                 MyPlayer.stopMovementForTeleport()
                 MyPlayer.worldTransitionPending = false
                 MiniMap.updateMiniMap()
-                if (changingWorld) worldLoading.value = false
+                if (changingWorld) {
+                    worldLoading.value = false
+                    StoryManager.onWorldReady()
+                }
             })
         }
         const terrainLoad = changingWorld ? WorldDataManager.terrainRenderLoad : undefined

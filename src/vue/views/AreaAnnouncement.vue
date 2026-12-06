@@ -1,9 +1,12 @@
 <template>
     <div class="area-announcement" role="status" aria-live="polite" aria-atomic="true">
         <div v-if="showQuest && questAnnouncement" class="area-announcement-name quest-announcement"
+            :key="questAnnouncement.kind"
             @animationstart.self="emit('questShown')" @animationend.self="dismissQuest">
-            <small>{{ t('story.journal.newQuest') }}</small>
-            <span class="ui-text-gradient ui-text-gradient--no-shadow">{{ t(questAnnouncement) }}</span>
+            <small :class="{ 'quest-completion-label': questAnnouncement.kind === 'completed' }">
+                {{ t(questAnnouncement.kind === 'completed' ? 'story.journal.questCompleted' : 'story.journal.newQuest') }}
+            </small>
+            <span class="ui-text-gradient ui-text-gradient--no-shadow">{{ t(questAnnouncement.title) }}</span>
         </div>
         <div v-else-if="announcement" :key="announcement.sequence" class="area-announcement-name"
             :data-sequence="announcement.sequence" @animationend="dismiss">
@@ -18,13 +21,14 @@ import { WorldAreaManager } from '@/data/worldAreaManager'
 import { useI18n } from '@/i18n'
 
 const {t} = useI18n()
-const props = defineProps<{questAnnouncement: string | null}>()
+const props = defineProps<{questAnnouncement: {title: string, kind: 'new' | 'completed'} | null}>()
 const emit = defineEmits<{questShown: [], questDismissed: []}>()
 const announcement = ref(WorldAreaManager.announcement.value)
 const showQuest = ref(false)
 watch(WorldAreaManager.announcement, value => { announcement.value = value })
 watch([announcement, () => props.questAnnouncement], ([area, quest]) => {
-    if (!area && quest) showQuest.value = true
+    if (quest?.kind === 'completed') announcement.value = null
+    showQuest.value = !!quest && (!area || quest.kind === 'completed')
 }, {immediate: true})
 const dismiss = (event: AnimationEvent) => {
     if ((event.currentTarget as HTMLElement).dataset.sequence === String(announcement.value?.sequence)) announcement.value = null
@@ -91,6 +95,7 @@ onUnmounted(() => WorldAreaManager.resetLocation())
     font-size: 0.48em;
     font-weight: 600;
 }
+.quest-announcement .quest-completion-label { color: rgb(var(--ui-success)); }
 
 @keyframes quest-announcement {
     0% { opacity: 0; transform: scale(0.82); }

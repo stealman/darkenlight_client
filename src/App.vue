@@ -65,7 +65,7 @@
             <BotDetailsDialog ref="botDetailsDialog" />
 
             <AreaAnnouncement v-if="gameHudActive" :quest-announcement="questAnnouncement"
-                @quest-shown="AudioManager.playNewQuest()" @quest-dismissed="questAnnouncement = null" />
+                @quest-shown="AudioManager.playNewQuest()" @quest-dismissed="StoryManager.dismissQuestAnnouncement()" />
             <OnScreenMessages />
         </div>
     </div>
@@ -131,6 +131,8 @@
     <CharacterDialog ref="characterDialog" v-show="displayCharacterDialog" :visible="displayCharacterDialog" @close="displayCharacterDialog = false" />
     <CraftingDialog v-if="displayCraftingDialog" ref="craftingDialog" @close="onCloseCraftingMenu" />
     <NpcUseDialog ref="npcUseDialog" v-show="displayNpcUseDialog" @close="displayNpcUseDialog = false" />
+    <ConversationDialog v-if="gameSessionActive && conversation" :page="conversation" :busy="awaitingReply"
+        @reply="StoryManager.replyToConversation($event)" />
     <SignpostView v-if="gameHudActive && !isDead && signpostEntries.length" />
     <ContainerDialog v-show="displayContainerDialog" :visible="displayContainerDialog" @close="displayContainerDialog = false" />
 
@@ -243,6 +245,7 @@ import InventoryDialog from '@/vue/views/inventory/inventoryDialog.vue'
 import CharacterDialog from '@/vue/views/character/CharacterDialog.vue'
 import CraftingDialog from '@/vue/views/crafting/craftingDialog.vue'
 import NpcUseDialog from '@/vue/views/npc/NpcUseDialog.vue'
+import ConversationDialog from '@/vue/views/npc/ConversationDialog.vue'
 import ContainerDialog from '@/vue/views/container/ContainerDialog.vue'
 import { ContainerManager } from '@/data/containerManager'
 import OnScreenMessages from '@/vue/views/onScreenMessages.vue'
@@ -306,7 +309,7 @@ watch(gameHudActive, active => {
 }, {flush: 'sync'})
 const awakeningPrompt = StoryManager.prompt
 const awakeningPromptStyle = StoryManager.promptStyle
-const {activeQuest, questAnnouncement, questUnread, questObjectivesUnread} = StoryManager
+const {activeQuest, questAnnouncement, questUnread, questObjectivesUnread, conversation, awaitingReply} = StoryManager
 const loadingPhaseKey = ref('app.loadingPreparing')
 const loadingProgress = ref(5)
 
@@ -730,7 +733,7 @@ onUnmounted(() => {
 })
 
 const onKeyDown = (event: KeyboardEvent) => {
-    if (StoryManager.blocked.value) return
+    if (StoryManager.blocked.value || StoryManager.interactionBlocked.value) return
     if (event.key === 'F11' || (event.altKey && event.key === 'Enter')) {
         event.preventDefault()
         void Renderer.toggleFullscreen()

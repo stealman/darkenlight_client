@@ -6,9 +6,11 @@ import {getCavernDustTexture} from '@/babylon/world/cavernDust'
 import {OverlayManager} from '@/gui/overlay/overlayManager'
 import {t} from '@/i18n'
 import {Connector} from '@/network/connector'
-import {FinishAwakeningMsg} from '@/network/messages'
+import {ConversationReplyMsg, FinishAwakeningMsg} from '@/network/messages'
 import type {AwakeningResultData} from '@/network/messageIfs'
 import type {EscapeQuestObjectives, EscapeQuestProgress} from '@game/game/storyManager'
+import type {ConversationPage} from '@game/game/story/mineExitConversation'
+import {STARTER_MINE_ID, STARTER_MINE_EXIT_WORLD_ID} from '@game/game/story/starterMine'
 import {MyPlayer} from './myPlayer'
 
 export const QUEST_MARKER_STAR = '★'
@@ -24,12 +26,14 @@ let reducedMotion = false
 let rumble: Sound | null = null
 const escapeQuest = ref<EscapeQuestProgress>()
 const escapeObjectives = ref<EscapeQuestObjectives>({})
-const questAnnouncement = ref<string | null>(null)
+const questAnnouncement = ref<{title: string, kind: 'new' | 'completed'} | null>(null)
+const conversation = shallowRef<ConversationPage | null>(null)
+const awaitingReply = ref(false)
+const finishingEscape = ref(false)
+let exitAnnouncementTimer: ReturnType<typeof setTimeout> | undefined
 const questUnread = ref(false)
 const questObjectivesUnread = ref(false)
 const escapeTitle = 'story.escapeMine.title'
-const STARTER_MINE_ID = 2
-const MAIN_CONTINENT_ID = 1
 
 type QuestObjective = {text: string, completed: boolean}
 
@@ -43,7 +47,7 @@ const quests = computed(() => {
     return [{
         id: 'escapeMine',
         title: escapeTitle,
-        active: true,
+        active: progress !== 'completed',
         description: `story.escapeMine.stages.${progress}`,
         objectives,
     }]
@@ -72,9 +76,43 @@ export const StoryManager = {
     questAnnouncement,
     questUnread,
     questObjectivesUnread,
+    conversation,
+    awaitingReply,
+    interactionBlocked: computed(() => finishingEscape.value || conversation.value !== null),
 
     tracksMineExit(worldId: number, destinationWorldId?: number) {
-        return escapeQuest.value !== undefined && worldId === STARTER_MINE_ID && destinationWorldId === MAIN_CONTINENT_ID
+        return !!activeQuest.value && worldId === STARTER_MINE_ID && destinationWorldId === STARTER_MINE_EXIT_WORLD_ID
+    },
+
+    onWorldReady() {
+        clearTimeout(exitAnnouncementTimer)
+        if (MyPlayer.worldId !== STARTER_MINE_EXIT_WORLD_ID || !activeQuest.value || finishingEscape.value
+            || MyPlayer.isDead.value) return
+        exitAnnouncementTimer = setTimeout(() => {
+            if (MyPlayer.worldId !== STARTER_MINE_EXIT_WORLD_ID || !activeQuest.value || MyPlayer.worldTransitionPending
+                || MyPlayer.isDead.value) return
+            MyPlayer.stopMove()
+            finishingEscape.value = true
+            questAnnouncement.value = {title: escapeTitle, kind: 'completed'}
+        }, 2000)
+    },
+
+    dismissQuestAnnouncement() {
+        const finished = questAnnouncement.value?.kind === 'completed'
+        questAnnouncement.value = null
+        if (finished) this.replyToConversation('open')
+    },
+
+    replyToConversation(reply: string) {
+        if (awaitingReply.value) return
+        awaitingReply.value = true
+        Connector.sendMessage(new ConversationReplyMsg({reply}))
+    },
+
+    receiveConversation(page: ConversationPage | null) {
+        conversation.value = page
+        awaitingReply.value = false
+        if (!page) finishingEscape.value = false
     },
 
     initializeQuests(progress?: EscapeQuestProgress, objectives: EscapeQuestObjectives = {}) {
@@ -180,7 +218,7 @@ export const StoryManager = {
         }
         if (data.escapeQuest && !escapeQuest.value) {
             this.receiveEscapeQuestProgress(data.escapeQuest)
-            questAnnouncement.value = escapeTitle
+            questAnnouncement.value = {title: escapeTitle, kind: 'new'}
         }
         phase.value = null
         const {id, name} = MyPlayer.myChar
@@ -188,6 +226,9 @@ export const StoryManager = {
     },
 
     reset() {
+        clearTimeout(exitAnnouncementTimer)
+        finishingEscape.value = false
+        this.receiveConversation(null)
         phase.value = null
         this.initializeQuests()
         rumble?.dispose()

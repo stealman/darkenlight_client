@@ -676,6 +676,11 @@ export class FinishAwakeningMsg implements Message {
     d = {}
 }
 
+export class ConversationReplyMsg implements Message {
+    t = 52
+    constructor(public d: {reply: string}) {}
+}
+
 export class GMFastModeMsg implements Message {
     t = 1027
     constructor(public d: {enabled: boolean}) {}

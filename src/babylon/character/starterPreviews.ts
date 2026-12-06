@@ -11,16 +11,10 @@ import {FoliageManager} from '@/babylon/world/foliageManager'
 import {createGrassRenderer} from '@/babylon/world/grassRenderer'
 import {Settings} from '@/settings/settings'
 import {updateWorldInstanceBuffers} from '@/babylon/world/worldInstanceBuffers'
-import {ArmorsCodebookData} from '@game/character/items/codebook/armorsCodebook'
-import {WeaponsCodebookData} from '@game/character/items/codebook/weaponsCodebook'
+import {getClassOutfit} from '@game/character/starterEquipment'
 import {getStarterHairAppearance} from '@game/character/characterAppearance'
 import {MagicArrow} from '@game/game/spells/magicArrow'
 import {CHARACTER_COLLISION_WIDTH} from '@game/game/mechanics/constants'
-
-const previewOutfits = {
-    FIGHTER: {weapon: 100, armor: [8, 11]},
-    MYSTIC: {weapon: 630, armor: [1016, 1001, 1011]},
-} as const
 
 /** Live Babylon views share the already loaded runtime models and equipment. */
 export async function startStarterPreviews(canvases: HTMLCanvasElement[], signal: AbortSignal, activeClass: () => string | null,
@@ -29,16 +23,7 @@ export async function startStarterPreviews(canvases: HTMLCanvasElement[], signal
     const {createSnowBlockMaterial, terrainBlockAtlasUv} = await import('@/adminUtils/terrainAtlasPreview')
     if (signal.aborted) return
     const classKeys = ['FIGHTER', 'MYSTIC'] as const
-    const equipmentByPreview = classKeys.map(classKey => {
-        const {weapon, armor} = previewOutfits[classKey]
-        return [
-            {slot: 'weapon', cbType: 'W' as const, cb: WeaponsCodebookData.find(item => item.id === weapon)!},
-            ...armor.map(id => {
-                const cb = ArmorsCodebookData.find(item => item.id === id)!
-                return {slot: cb.slot, cbType: 'A' as const, cb}
-            }),
-        ]
-    })
+    const equipmentByPreview = classKeys.map(getClassOutfit)
     await Promise.all(equipmentByPreview.flatMap(equipment => equipment.map(({cb}) => EquipManager.requestModel(cb.modelId))))
     if (signal.aborted) return
     const scene = Renderer.scene
