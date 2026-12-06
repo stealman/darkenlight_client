@@ -1,5 +1,5 @@
 import { MonsterModel } from '@/babylon/monsters/monsterModel'
-import { MonsterAATypes, MonsterType } from '@/babylon/monsters/codebook/monsterCodebook'
+import { MonsterAATypes, MonsterType, MonsterTypes } from '@/babylon/monsters/codebook/monsterCodebook'
 import { Utils } from '@/utils/utils'
 import { TransformNode, Vector3 } from '@babylonjs/core'
 import { ViewportManager } from '@/utils/viewport'
@@ -67,10 +67,13 @@ export class Monster implements Attackable, EffectTarget {
 
             if (this.arrowCreateTime > 0 && actualTime >= this.arrowCreateTime && this.autoAttackTarget && (this.insideView || this.autoAttackTarget!.insideView)) {
                 this.arrow = ArrowsManager.addArrow(this, this.autoAttackTarget, this.arrowShotTime, '')
-                if (this.model && this.model.initialized && this.insideView) {
-                    this.arrow.assignHandNode(this.model!.lhandNode, 0.25 / this.model.template.scale.y)
+                const handVisible = this.model.initialized && this.insideView
+                if (this.mobType.id === MonsterTypes.SKELETON_ARCHER.id) {
+                    this.arrow.assignHandNode(handVisible ? this.model.lhandNode : this.model.nameTextNode, 0.25, 'world')
+                } else if (handVisible) {
+                    this.arrow.assignHandNode(this.model.lhandNode, 0.25 / this.model.template.scale.y)
                 } else {
-                    this.arrow.assignHandNode(this.model!.nameTextNode, 1)
+                    this.arrow.assignHandNode(this.model.nameTextNode, 1)
                 }
                 this.arrowCreateTime = 0
             }

@@ -311,6 +311,73 @@ test('arrow instances share their source, preserve launch transform and release 
     }
 })
 
+test('Skeleton Archer arrows follow the scaled rig and keep the original arrow and trail size', async () => {
+    const core = await import('@babylonjs/core/index.js')
+    const engine = new core.NullEngine()
+    const scene = new core.Scene(engine)
+    const arrows = loadModule('babylon/world/arrowsManager.ts', {
+        '@babylonjs/core': core,
+        '@/babylon/scene/renderer': {Renderer: {scene}},
+        '@/babylon/materials': {Materials: {}},
+    })
+    const archerType = {id: 20}
+    const {Monster} = loadModule('babylon/monsters/monster.ts', {
+        '@babylonjs/core': core,
+        '@/babylon/monsters/codebook/monsterCodebook': {MonsterTypes: {SKELETON_ARCHER: archerType}},
+        '@/utils/utils': {Utils: {calculateCharacterYPos: () => 0}},
+        '@/babylon/audio/audioManager': {AudioManager: {monsterIdleSounds: new Map()}},
+        '@/babylon/world/arrowsManager': arrows,
+    })
+    try {
+        arrows.ArrowsManager.initialize()
+        const rig = new core.TransformNode('rig', scene)
+        rig.scaling.set(0.55, 0.375, 0.55)
+        const lhandNode = new core.TransformNode('arrowHand', scene)
+        lhandNode.parent = rig
+        lhandNode.position.set(1, 2, 3)
+        lhandNode.rotation.set(.4, .2, .3)
+        lhandNode.scaling.setAll(4)
+        const archer = new Monster(1, archerType, 0, 0, 100)
+        archer.model = {initialized: true, lhandNode, template: {scale: rig.scaling}, updateFootsteps() {}, onFrame() {}}
+        archer.autoAttackTarget = {pos: new core.Vector3(7, 0, 6), getModelHeight: () => 2}
+        archer.autoAttackEnd = archer.arrowShotTime = 1200
+        archer.arrowCreateTime = 1000
+        archer.onFrame(0, 1000)
+
+        const arrow = archer.arrow
+        const size = new core.Vector3(.25, .25, .25)
+        const worldScale = new core.Vector3()
+        lhandNode.position.z += 1
+        arrows.ArrowsManager.onFrame(0, 1100)
+        arrow.meshInstance.computeWorldMatrix(true).decompose(worldScale)
+        assert.ok(worldScale.equalsWithEpsilon(size))
+        assert.ok(arrow.meshInstance.getAbsolutePosition().equalsWithEpsilon(lhandNode.getAbsolutePosition()))
+
+        lhandNode.position.x += 1
+        const oldHand = new core.TransformNode('oldArrowHand', scene)
+        oldHand.position.copyFrom(lhandNode.computeWorldMatrix(true).getTranslation())
+        const originalArrow = arrows.ArrowsManager.addArrow(archer, archer.autoAttackTarget, 1200, '')
+        originalArrow.heightOffset.copyFrom(arrow.heightOffset)
+        originalArrow.assignHandNode(oldHand, .25)
+        arrows.ArrowsManager.onFrame(0, 1200)
+        assert.ok(arrow.startPos.equalsWithEpsilon(lhandNode.getAbsolutePosition()))
+        const originalScale = new core.Vector3()
+        originalArrow.meshInstance.computeWorldMatrix(true).decompose(originalScale)
+        arrow.meshInstance.computeWorldMatrix(true).decompose(worldScale)
+        assert.ok(worldScale.equalsWithEpsilon(originalScale))
+        arrow.trail.update()
+        originalArrow.trail.update()
+        const positions = arrow.trail.getVerticesData(core.VertexBuffer.PositionKind)
+        const originalPositions = originalArrow.trail.getVerticesData(core.VertexBuffer.PositionKind)
+        assert.equal(positions.length, originalPositions.length)
+        assert.ok(positions.every((value, i) => Math.abs(value - originalPositions[i]) < 1e-5))
+    } finally {
+        arrows.ArrowsManager.clear()
+        scene.dispose()
+        engine.dispose()
+    }
+})
+
 test('Precise Shot tracks its tip and tracer in the glow layer until the arrow is removed', async () => {
     const core = await import('@babylonjs/core/index.js')
     const engine = new core.NullEngine()

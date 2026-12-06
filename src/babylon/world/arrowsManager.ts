@@ -256,6 +256,7 @@ export class Arrow {
     creationTime: number
     flyStartTime: number
     handNode: TransformNode
+    private useWorldHandScale = false
 
     meshInstance: InstancedMesh | null = null
     trail: TrailMesh | null = null
@@ -318,13 +319,26 @@ export class Arrow {
         this.arcHeight = Math.min(2, Math.max(0.2, dist / 12))
     }
 
-    assignHandNode(handNode: TransformNode, scale: number = 1) {
+    assignHandNode(handNode: TransformNode, scale = 1, scaleSpace: 'local' | 'world' = 'local') {
         this.handNode = handNode
-
-        if (this.meshInstance) {
-            this.meshInstance.parent = this.handNode
+        this.useWorldHandScale = scaleSpace === 'world'
+        if (!this.meshInstance) return
+        if (this.useWorldHandScale) {
+            this.meshInstance.parent = null
+            this.meshInstance.scaling.setAll(scale)
+            this.updateWorldHandPose()
+        } else {
+            this.meshInstance.parent = handNode
             this.meshInstance.scaling.scaleInPlace(scale)
         }
+    }
+
+    private updateWorldHandPose() {
+        if (!this.useWorldHandScale || !this.meshInstance) return
+        // Follow the hand without inheriting the animated rig's scale.
+        const rotation = this.meshInstance.rotationQuaternion!
+        this.handNode.computeWorldMatrix(true).decompose(undefined, rotation, this.meshInstance.position)
+        rotation.normalize()
     }
 
     startFlying() {
@@ -332,7 +346,8 @@ export class Arrow {
 
         if (!this.trailTip) return
 
-        // fix start position while still parented to hand
+        // Sample the hand before detaching the arrow.
+        this.updateWorldHandPose()
         this.meshInstance.computeWorldMatrix(true)
         this.startPos = this.meshInstance.getAbsolutePosition().clone()
         this.currentPos = this.startPos.clone()
@@ -391,6 +406,8 @@ export class Arrow {
 
         if (!this.startedFlying && time >= this.flyStartTime) {
             this.startFlying()
+        } else if (!this.startedFlying) {
+            this.updateWorldHandPose()
         }
 
         if (this.startedFlying) {

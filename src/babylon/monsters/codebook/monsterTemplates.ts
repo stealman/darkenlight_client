@@ -193,14 +193,14 @@ export class MonsterTemplate {
     }
 }
 
-const SKELETON_SCALE = new Vector3(0.55, 0.375, 0.55)
+const SKELETON_SCALE = 0.55
 
 export const MonsterTemplates = {
-    CAT: new MonsterTemplate(1001, 'cat', 'cat', null, 0.85, null),
-    DEER: new MonsterTemplate(1101, 'deer', 'deer', null, 0.5, null),
-    HIND: new MonsterTemplate(1102, 'hind', 'hind', null, 0.5, null),
-    SHEEP: new MonsterTemplate(1201, 'sheep', 'sheep', null, 0.6, null),
-    SKELETON: new MonsterTemplate(4, 'skeleton', 'skeleton.jpg', 'skeleton-normal', SKELETON_SCALE, null),
+    CAT: new MonsterTemplate(1001, 'cat', 'cat', null, 0.85, null, 1.4),
+    DEER: new MonsterTemplate(1101, 'deer', 'deer', null, 0.5, null, 1.4),
+    HIND: new MonsterTemplate(1102, 'hind', 'hind', null, 0.5, null, 1.4),
+    SHEEP: new MonsterTemplate(1201, 'sheep', 'sheep', null, 0.6, null, 1.4),
+    SKELETON: new MonsterTemplate(4, 'skeleton', 'skeleton.jpg', 'skeleton-normal', SKELETON_SCALE, null, 1.4),
     SKELETON_WARRIOR: new MonsterTemplate(
         5,
         'skeleton-warrior',
@@ -208,7 +208,7 @@ export const MonsterTemplates = {
         'skeleton-warrior-normal',
         SKELETON_SCALE,
         null,
-        1,
+        1.4,
         MonsterTemplate.DEFAULT_SELECTED_EMISSIVE_STRENGTH,
         null,
         'skeleton-warrior-metalic',
@@ -220,8 +220,8 @@ export const MonsterTemplates = {
     KOBOLD_HUNTER: new MonsterTemplate(42, 'kobold', 'kobold_brown', null, 0.46, null, 1.4),
     KOBOLD_2: new MonsterTemplate(43, 'kobold_2', 'kobold_2', null, 0.46, null, 1.4),
     // At this scale the glTF rig's root offset lowers the rendered body by 0.05 world units.
-    GREAT_SPIDER: new MonsterTemplate(44, 'great-spider', 'great-spider.jpg', 'great-spider-normal', 1.76, null),
-    GREAT_SPIDER_HATCHLING: new MonsterTemplate(45, 'great-spider', 'great-spider.jpg', 'great-spider-normal', 0.9856, null),
+    GREAT_SPIDER: new MonsterTemplate(44, 'great-spider', 'great-spider.jpg', 'great-spider-normal', 1.7, null, 1.4),
+    GREAT_SPIDER_HATCHLING: new MonsterTemplate(45, 'great-spider', 'great-spider.jpg', 'great-spider-normal', 0.9, null, 1.4),
     WIGHT: new MonsterTemplate(31, 'wraith', 'wight', null, 0.6, 'wight_em'),
     // WRAITH: new MonsterTemplate(32, 'wraith', 'wraith', null, 0.6, 'wraith_em', 1, MonsterTemplate.DEFAULT_SELECTED_EMISSIVE_STRENGTH, MonsterPersistentEffectTypes.SPECTRAL_AURA),
     WRAITH: new MonsterTemplate(32, 'wraith', 'wraith', null, 0.6, 'wraith_em'),

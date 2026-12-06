@@ -409,7 +409,7 @@ export const MonsterTypes = {
         MonsterTemplates.GREAT_SPIDER_HATCHLING.id,
         0.336,
         0.5096,
-        (1.5 * 0.5) / 0.56,
+        3,
         null,
         null,
         null,
