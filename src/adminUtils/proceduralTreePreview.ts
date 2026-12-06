@@ -205,7 +205,7 @@ export function createProceduralTreePreview(scene: Scene, parent: TransformNode,
             })
             renderer ??= new TreeRenderer(scene, parent, mesh => Lights.shadow?.addShadowCaster(mesh, false),
                 mesh => Lights.shadow?.removeShadowCaster(mesh, false))
-            renderer.setSurfaceDetail(surfaceDetail, ALL_TREE_SHADER_FEATURES, true, usePrototype ? 'textured' : 'procedural')
+            renderer.setSurfaceDetail(surfaceDetail, ALL_TREE_SHADER_FEATURES, usePrototype ? 'textured' : 'procedural')
             renderer.rebuild(placements)
             revealEnabled.disabled = shadowOnly
             revealAngle.disabled = shadowOnly || !revealEnabled.checked

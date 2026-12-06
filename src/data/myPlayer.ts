@@ -1,4 +1,5 @@
 import {ActivityLogManager} from '@/data/activityLogManager'
+import {worldLoading} from '@/gui/worldLoading'
 import { MagicArrow } from '@game/game/spells/magicArrow'
 import { HealingSpell } from '@game/game/spells/healingSpell'
 import {PartyManager} from '@/data/partyManager'
@@ -60,6 +61,7 @@ export const MyPlayer = {
     myCharRef: ref(null as Character | null),
     resourceVersion: ref(0),
     isDead: ref(false),
+    restartStarterMineOnDeath: ref(false),
     respawnAvailableAt: ref(0),
     autoRespawnAt: ref(0),
 
@@ -99,7 +101,7 @@ export const MyPlayer = {
         this.myChar.pos.y = Utils.calculateCharacterYPos(this.myChar.pos.x, this.myChar.pos.z, this.myChar.getBoxSize())
         this.myChar.logicYpos = this.myChar.pos.y
         this.myCharRef.value = this.myChar
-        ActivityLogManager.initialize(this.myChar.id, Connector.localSaveSlot)
+        ActivityLogManager.initialize(this.myChar.id, Connector.localSaveSlot, charData.awakeningPending)
         this.isDead.value = this.myChar.dead
         if (this.isDead.value) {
             const deathAt = Number.isFinite(charData.dat) ? charData.dat : Date.now()
@@ -140,6 +142,7 @@ export const MyPlayer = {
 
     reset() {
         ActivityLogManager.reset()
+        worldLoading.value = false
         this.worldTransitionPending = false
         this.worldTransitionVersion++
         this.myChar.model = null
@@ -166,6 +169,7 @@ export const MyPlayer = {
         this.healingSpellCooldownEnd = 0
         this.preciseShotQueued = false
         this.isDead.value = false
+        this.restartStarterMineOnDeath.value = false
         this.respawnAvailableAt.value = 0
         this.autoRespawnAt.value = 0
         this.worldId = -1
@@ -512,10 +516,11 @@ export const MyPlayer = {
         this.resourceVersion.value++
     },
 
-    die() {
+    die(restartStarterMine = false) {
         if (!this.isDead.value) {
             AudioManager.playDeath()
         }
+        this.restartStarterMineOnDeath.value = restartStarterMine
         this.isDead.value = true
         this.respawnAvailableAt.value = Date.now() + 20 * 1000
         this.autoRespawnAt.value = Date.now() + 15 * 60 * 1000
@@ -526,7 +531,7 @@ export const MyPlayer = {
     },
 
     requestRespawn() {
-        if (this.isDead.value) {
+        if (this.isDead.value && !this.restartStarterMineOnDeath.value) {
             Connector.sendMessage(new RespawnMsg())
         }
     },
@@ -536,6 +541,7 @@ export const MyPlayer = {
             AudioManager.playRevive()
         }
         this.isDead.value = false
+        this.restartStarterMineOnDeath.value = false
         this.respawnAvailableAt.value = 0
         this.autoRespawnAt.value = 0
         this.myChar.revive()

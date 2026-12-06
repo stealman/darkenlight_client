@@ -453,18 +453,7 @@ export class CharacterModel implements EquipBearer {
         // Hit timing stays server-owned; ranged and special attacks retain their timing.
         const speed = fillAttackInterval ? clipDurationMs / attack.cd
             : baseAnimSpeed / this.parent.attackAnimationTime
-        if (this.actualAnim === anim) {
-            // Consecutive attacks may legitimately use the same clip (notably Power Strike -> AA).
-            // Restart it explicitly; the generic transition guard deliberately ignores the same clip.
-            this.animTransition?.forceEnd()
-            this.animTransition = null
-            anim.stop()
-            anim.start(false, speed, anim.from, anim.to)
-            anim.setWeightForAllAnimatables(1)
-            return
-        }
-
-        this.transitionToAnimation(anim, 0.15, false, speed)
+        this.transitionToAnimation(anim, 0.15, false, speed, true)
         this.actualAnim = anim
     }
 
@@ -595,23 +584,27 @@ export class CharacterModel implements EquipBearer {
 
         if (!desiredAnimation) return
 
-        if (this.animTransition?.toAnimation === desiredAnimation && this.isSpellMotion(this.animTransition.fromAnimation)) return
+        if (this.animTransition?.toAnimation === desiredAnimation
+            && (inCombat || this.isSpellMotion(this.animTransition.fromAnimation))) return
 
         if (this.isSpellMotion(this.actualAnim)) {
             this.finishSpellStance()
             return
         }
 
-        if (!this.shouldAnimateIdle()) {
+        const animateIdle = this.shouldAnimateIdle()
+        if (!animateIdle && (!inCombat || this.actualAnim === desiredAnimation)) {
             if (this.idleAnimationFrozen && this.actualAnim === desiredAnimation) return
 
-            this.animTransition?.forceEnd()
-            this.animTransition = null
-            this.actualAnim?.stop()
-            desiredAnimation.stop()
-            desiredAnimation.start(true, animSpeed, desiredAnimation.from, desiredAnimation.to)
-            desiredAnimation.goToFrame(desiredAnimation.from)
-            desiredAnimation.setWeightForAllAnimatables(1)
+            if (!inCombat || !desiredAnimation.isStarted) {
+                this.animTransition?.forceEnd()
+                this.animTransition = null
+                this.actualAnim?.stop()
+                desiredAnimation.stop()
+                desiredAnimation.start(true, animSpeed, desiredAnimation.from, desiredAnimation.to)
+                desiredAnimation.goToFrame(desiredAnimation.from)
+                desiredAnimation.setWeightForAllAnimatables(1)
+            }
             desiredAnimation.pause()
             this.actualAnim = desiredAnimation
             this.idleAnimationFrozen = true
@@ -626,11 +619,14 @@ export class CharacterModel implements EquipBearer {
         }
 
         if (this.actualAnim !== desiredAnimation) {
-            this.transitionToAnimation(desiredAnimation, desiredAnimation === this.sittingIdleAnim ? 0.4 : 0.25, true, animSpeed)
+            this.transitionToAnimation(desiredAnimation, desiredAnimation === this.sittingIdleAnim ? 0.4 : 0.25,
+                true, animateIdle ? animSpeed : 0)
             this.actualAnim = desiredAnimation
         } else if (!desiredAnimation.isPlaying) {
             desiredAnimation.start(true, animSpeed, desiredAnimation.from, desiredAnimation.to)
             desiredAnimation.setWeightForAllAnimatables(1)
+        } else if (desiredAnimation.speedRatio === 0) {
+            desiredAnimation.speedRatio = animSpeed
         }
     }
 
@@ -806,31 +802,26 @@ export class CharacterModel implements EquipBearer {
         return { speed: speed * stepSpeedRatio, volume: volume * stepSpeedRatio }
     }
 
-    transitionToAnimation(targetAnim: AnimationGroup | undefined, duration: number, loop = false, speed = 1.0) {
+    transitionToAnimation(targetAnim: AnimationGroup | undefined, duration: number, loop = false, speed = 1, attack = false) {
         if (!this.isActive()) return
-        if (!targetAnim || this.actualAnim === targetAnim) return
+        if (!targetAnim || (!attack && this.actualAnim === targetAnim)) return
 
         const sittingTransition = targetAnim === this.sittingIdleAnim || this.actualAnim === this.sittingIdleAnim
-        const standingPose = targetAnim === this.idleAnim || targetAnim === this.combatIdleAnim
-            || targetAnim === this.combatIdleTwoHandedAnim || targetAnim === this.sittingIdleAnim
+        const combatIdle = targetAnim === this.combatIdleAnim || targetAnim === this.combatIdleTwoHandedAnim
+        const standingPose = targetAnim === this.idleAnim || combatIdle || targetAnim === this.sittingIdleAnim
+        const returningToCombatIdle = combatIdle && this.actualAnim != null
+            && (!this.actualAnim.loopAnimation || this.actualAnim === this.bowAimAnim)
         if (!standingPose) {
             this.idleAnimationFrozen = false
         }
 
-        // If there is already an ongoing transition
-        if (this.animTransition) {
-            // Force end the transition if the target animation is different
-            if (this.animTransition.toAnimation !== targetAnim) {
-                this.animTransition.forceEnd()
-            } else {
-                return
-            }
-        }
-        const smoothPoseReturn = sittingTransition
+        const previous = attack || returningToCombatIdle ? this.animTransition ?? undefined : undefined
+        if (!previous) this.animTransition?.forceEnd()
+        const smoothPose = attack || returningToCombatIdle || sittingTransition
             || (standingPose && this.isSpellMotion(this.actualAnim))
             || (targetAnim === this.spellReleaseWandAnim && this.actualAnim === this.spellCastingWandAnim)
         const returningFromAction = standingPose
-            && !smoothPoseReturn && this.actualAnim != null && !this.actualAnim.loopAnimation
+            && !smoothPose && this.actualAnim != null && !this.actualAnim.loopAnimation
         if (returningFromAction) {
             // Temporary comparison: switch directly to the standing pose without blending.
             this.animTransition = null
@@ -839,7 +830,7 @@ export class CharacterModel implements EquipBearer {
             targetAnim.setWeightForAllAnimatables(1)
             return
         }
-        this.animTransition = new AnimTransition(duration, this.actualAnim, targetAnim, loop, speed, smoothPoseReturn)
+        this.animTransition = new AnimTransition(duration, this.actualAnim, targetAnim, loop, speed, smoothPose, previous)
     }
 
     /**
@@ -990,7 +981,7 @@ export class CharacterModel implements EquipBearer {
 
         const animations = new Set<AnimationGroup>()
         if (this.actualAnim) animations.add(this.actualAnim)
-        if (this.animTransition?.fromAnimation) animations.add(this.animTransition.fromAnimation)
+        for (const source of this.animTransition?.outgoing ?? []) animations.add(source.animation)
         if (this.animTransition?.toAnimation) animations.add(this.animTransition.toAnimation)
 
         animations.forEach((animation) => {
@@ -1019,6 +1010,7 @@ export class CharacterModel implements EquipBearer {
             this.bowAimAnim?.onAnimationEndObservable.remove(this.bowAimEndObserver)
             this.bowAimEndObserver = null
         }
+        this.animTransition?.forceEnd()
         if (this.instantiatedEntries) {
             release(this.node.getScene(), this.instantiatedEntries, this.bodyGender)
         }

@@ -633,6 +633,9 @@ export class CampBarrel extends CampObject {
     static readonly BOUNCE_SPEED = 0.008
     static readonly RETURN_TO_GROUND_SPEED = 0.8
     private static readonly BASE_WIDTH = 0.62
+    private static readonly BAND_WIDTH = 0.7
+    private static readonly LID_CENTER = 0.86
+    private static readonly LID_HEIGHT = 0.08
 
     private readonly lidMaterial: Vector2
     private lidIndex = -1
@@ -653,6 +656,15 @@ export class CampBarrel extends CampObject {
         return {width: CampBarrel.BASE_WIDTH, depth: CampBarrel.BASE_WIDTH}
     }
 
+    setPickBounds(min: Vector3, max: Vector3) {
+        const {x, y, z} = this.renderPosition
+        const baseY = y + this.deleteOffset
+        const halfWidth = CampBarrel.BAND_WIDTH / 2
+        const top = baseY + CampBarrel.LID_CENTER + CampBarrel.LID_HEIGHT / 2 + this.yOffset
+        min.set(x - halfWidth, baseY, z - halfWidth)
+        max.set(x + halfWidth, top, z + halfWidth)
+    }
+
     render() {
         const matrices = (this.prefab ?? WorldRenderer.block1!).matrices
         const prismTarget = LowDetailDodecagonalPrisms.prefab ? LowDetailDodecagonalPrisms : StaticPrisms
@@ -664,10 +676,10 @@ export class CampBarrel extends CampObject {
         const contact = biome === 2 ? {height: floor, snowHeight: floor} : this.getBaseContact()
         const bodyIndex = matrices.length
         this.part(CampBarrel.BASE_WIDTH, 0.82, CampBarrel.BASE_WIDTH, 0, 0.41, 0, this.material, 0, contact, prismTarget)
-        this.part(0.7, 0.09, 0.7, 0, 0.14, 0, this.accentMaterial, 0, contact, prismTarget)
-        this.part(0.7, 0.09, 0.7, 0, 0.68, 0, this.accentMaterial, 0, false, prismTarget)
+        this.part(CampBarrel.BAND_WIDTH, 0.09, CampBarrel.BAND_WIDTH, 0, 0.14, 0, this.accentMaterial, 0, contact, prismTarget)
+        this.part(CampBarrel.BAND_WIDTH, 0.09, CampBarrel.BAND_WIDTH, 0, 0.68, 0, this.accentMaterial, 0, false, prismTarget)
         this.lidIndex = matrices.length
-        this.part(0.56, 0.08, 0.56, 0, 0.86, 0, this.lidMaterial, 0, false, prismTarget)
+        this.part(0.56, CampBarrel.LID_HEIGHT, 0.56, 0, CampBarrel.LID_CENTER, 0, this.lidMaterial, 0, false, prismTarget)
         if (terrainContact && (biome === 0 || biome === 1)) {
             const bodyProfile = biome === 0 ? 'rockyBarrelDust' : 'darkBarrelDust'
             terrainContact.addDamp(bodyIndex, floor, bodyProfile)

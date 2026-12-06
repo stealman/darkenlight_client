@@ -138,6 +138,9 @@
   "death": {
     "title": "Zemřel jsi",
     "description": "Vrať se do světa u nejbližšího léčitele.",
+    "starterMineDescription": "Pokus o útěk skončil. Příští pokus začne znovu probuzením v dole.",
+    "startOver": "Začít znovu",
+    "leave": "Odejít",
     "respawn": "Oživit",
     "respawnLocked": "Oživení bude dostupné za {seconds} s.",
     "autoRespawn": "Automatické oživení za {seconds} s."
@@ -205,22 +208,6 @@
     "foggyAreas": "Mlžné oblasti",
     "graphicsHigh": "Vysoká",
     "glowLayer": "Záře kouzel",
-    "trees": "Vykreslovat stromy",
-    "treeShader": {
-      "lighting": "PBR osvětlení stromů",
-      "bark": "Detaily kůry",
-      "relief": "Reliéf kůry",
-      "snow": "Sníh u paty stromů",
-      "reveal": "Průhledné výřezy stromů",
-      "patina": "Patina a mech (MEDIUM/HIGH)"
-    },
-    "treeShadows": "Stíny stromů",
-    "treeLightingProfiler": {
-      "button": "Změřit osvětlení stromů",
-      "running": "Měřím. Zůstaň na místě a nech hru v popředí.",
-      "failed": "Měření se nepodařilo dokončit. Zkus ho znovu během hry.",
-      "result": "Výsledek měření osvětlení stromů"
-    },
     "graphicsMedium": "Střední",
     "graphicsLow": "Nízká",
     "brightness": "Jas",

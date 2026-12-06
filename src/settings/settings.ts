@@ -1,6 +1,5 @@
 import { AudioManager } from '@/babylon/audio/audioManager'
 import { ActionButtonsManager } from '@/gui/actionButtonsManager'
-import { ALL_TREE_SHADER_FEATURES } from '@/babylon/world/trees/treeSpecies'
 
 export const GAME_SETTINGS_STORAGE_KEY = 'DARKENLIGHT_STORED_SETTINGS'
 export const BRIGHTNESS_MIN = 0
@@ -73,9 +72,6 @@ export const Settings = {
     targetMarkerOpacity: 1,
     glowLayerOverride: null as boolean | null,
     foggyAreasOverride: null as boolean | null,
-    treesEnabled: true,
-    treeShaderFeatures: 0,
-    treeShadowsEnabled: true,
 
     hudSize: 1 as number,
     joystickSize: 100 as number,
@@ -111,12 +107,6 @@ export const Settings = {
                 this.detailLevel = DetailLevels.MEDIUM;
         }
         this.detailLevelName = storedSettings.detailLevelName
-        this.foggyAreasOverride = typeof storedSettings.foggyAreasOverride === 'boolean' ? storedSettings.foggyAreasOverride : null
-        this.treesEnabled = storedSettings.treesEnabled !== false
-        this.treeShaderFeatures = Number.isInteger(storedSettings.treeShaderFeatures)
-            ? storedSettings.treeShaderFeatures & ALL_TREE_SHADER_FEATURES
-            : storedSettings.treeShaderEnabled === true ? ALL_TREE_SHADER_FEATURES : 0
-        this.treeShadowsEnabled = storedSettings.treeShadowsEnabled !== false
 
         this.brightness = clampBrightness(parseFloat(storedSettings.brightness))
         const storedCameraDistance = parseFloat(storedSettings.cameraDistance)
@@ -124,6 +114,7 @@ export const Settings = {
         this.limitFps90 = storedSettings.limitFps90 !== false
         this.targetMarkerOpacity = Number.isFinite(parseFloat(storedSettings.targetMarkerOpacity)) ? parseFloat(storedSettings.targetMarkerOpacity) : 1
         this.glowLayerOverride = typeof storedSettings.glowLayerOverride === 'boolean' ? storedSettings.glowLayerOverride : null
+        this.foggyAreasOverride = typeof storedSettings.foggyAreasOverride === 'boolean' ? storedSettings.foggyAreasOverride : null
         this.hudSize = parseFloat(storedSettings.hudSize)
         this.joystickSize = parseInt(storedSettings.joystickSize)
         this.joystickBottom = parseInt(storedSettings.joystickBottom)
@@ -186,9 +177,6 @@ export const Settings = {
             ambientVolume: 1,
             glowLayerOverride: null as boolean | null,
             foggyAreasOverride: null as boolean | null,
-            treesEnabled: true,
-            treeShaderFeatures: 0,
-            treeShadowsEnabled: true,
             targetMarkerOpacity: 1,
             hudSize: 1,
 
@@ -247,7 +235,7 @@ export const Settings = {
     },
 
     isFoggyAreasEnabled(): boolean {
-        return this.foggyAreasOverride ?? (this.deviceType === 'DESKTOP' && this.isDetalLevelHigh())
+        return this.foggyAreasOverride ?? (this.detailLevel.name === 'HIGH')
     },
 
     isShadowsEnabled(): boolean {

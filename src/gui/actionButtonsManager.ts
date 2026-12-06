@@ -319,12 +319,12 @@ export const ActionButtonsManager = {
         this.renderActionButtons()
     },
 
-    loadBindingsForCharacter(characterId: number, characterName: string) {
+    loadBindingsForCharacter(characterId: number, characterName: string, startFresh = false) {
         const saveSlot = Connector.localSaveSlot
         this.actionBindingKey = saveSlot === undefined
             ? `DARKENLIGHT_CHARACTER_${characterId}_ACTION_BUTTONS_BINDINGS`
             : `DARKENLIGHT_LOCAL_CHARACTER:${saveSlot}:${encodeURIComponent(characterName)}:ACTION_BUTTONS_BINDINGS`
-        const storedBindings = localStorage.getItem(this.actionBindingKey)
+        const storedBindings = startFresh ? null : localStorage.getItem(this.actionBindingKey)
         this.bindings = new Map<number, ActionButtonActionBinding>(storedBindings ? JSON.parse(storedBindings) : [])
         if (!storedBindings || isPreviousStarterBar(this.bindings)) {
             this.bindings = new Map(starterActions.map((action, index) => [index + 1, new ActionButtonActionBinding(action.name, {})]))

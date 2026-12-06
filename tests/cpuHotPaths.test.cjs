@@ -727,7 +727,7 @@ test('tree visibility is reused within a camera tile and refreshed after a viewp
         '@/babylon/scene/lights': {Lights: {indoor: false}},
         '@/data/myPlayer': {MyPlayer: {myChar: {pos: playerPosition}}},
         '@/data/worldDataManager': {WorldDataManager: {getBlockMap: () => [[{height: 0, totalHeight: 0}]]}},
-        '@/settings/settings': {Settings: {treesEnabled: true, isShadowsEnabled: () => false,
+        '@/settings/settings': {Settings: {isShadowsEnabled: () => false,
             isPhoneOrTablet: () => false, detailLevel: {name: 'LOW'}}},
         '@/utils/viewport': {ViewportManager: viewport},
         './collisionGrid': loadModule('babylon/world/collisionGrid.ts', {}),
@@ -799,7 +799,7 @@ test('tree reveal and night lighting update without rebuilding geometry', async 
         '@/data/myPlayer': {MyPlayer: myPlayer},
         '@/babylon/scene/lights': {Lights: lights},
         '@/gui/targettingManager': {TargetingManager: targeting},
-        '@/settings/settings': {Settings: {treesEnabled: true, treeShaderFeatures: species.TREE_SHADER.reveal, detailLevel: {name: 'LOW'}}},
+        '@/settings/settings': {Settings: {detailLevel: {name: 'LOW'}}},
     })
     await trees.initialize({onDisposeObservable: {addOnce() {}}}, null)
     trees.onFrame()

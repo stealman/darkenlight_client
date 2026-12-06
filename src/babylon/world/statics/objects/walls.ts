@@ -350,6 +350,7 @@ const PORTAL_LIGHT_HEIGHT = 1
 const PORTAL_LIGHT_DEPTH = -0.45
 
 export class StoneEntrance extends BaseStaticObject {
+    declare status: StoneEntranceMetadata
     readonly facing: StoneEntranceFacing
     private readonly portalLightPosition = new Vector3()
     private readonly portalLightDirection = new Vector3()

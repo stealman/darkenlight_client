@@ -9,6 +9,7 @@ import { StaticsManager } from '@/babylon/world/statics/staticsManager'
 import { TerrainManager } from '@/babylon/world/terrainManager'
 import { Lights } from '@/babylon/scene/lights'
 import { PartyManager } from '@/data/partyManager'
+import { QUEST_MARKER_STAR, StoryManager } from '@/data/storyManager'
 import { MinimapTerrainLayer } from './minimapTerrainLayer'
 
 const countFormat = {cs: new Intl.NumberFormat('cs'), en: new Intl.NumberFormat('en')}
@@ -28,6 +29,7 @@ export const MiniMap = {
     environmentType: 'outdoor' as 'outdoor' | 'indoor',
     dungeonEntranceColor: '#a484c1' as string,
     partyMarkerColor: '' as string,
+    questMarkerColor: '' as string,
 
     setEnvironmentType(environmentType?: string | null) {
         this.environmentType = environmentType === 'indoor' ? 'indoor' : 'outdoor'
@@ -43,8 +45,10 @@ export const MiniMap = {
         miniMapUnfreezeCount.value = '0'
         this.terrain = new MinimapTerrainLayer(() => this.updateMiniMap())
 
-        const accentPurple = getComputedStyle(document.documentElement).getPropertyValue('--ui-accent-purple').trim()
-        this.partyMarkerColor = getComputedStyle(document.documentElement).getPropertyValue('--ui-party-marker').trim()
+        const theme = getComputedStyle(document.documentElement)
+        const accentPurple = theme.getPropertyValue('--ui-accent-purple').trim()
+        this.partyMarkerColor = theme.getPropertyValue('--ui-party-marker').trim()
+        this.questMarkerColor = `rgb(${theme.getPropertyValue('--gui-gold').trim()})`
         if (accentPurple) {
             this.dungeonEntranceColor = `rgb(${accentPurple})`
         }
@@ -228,14 +232,30 @@ export const MiniMap = {
         const rotationSin = Math.sin(mapRotation)
 
         for (const obj of StaticsManager.dungeonEntrances) {
-            if (!showFullMap && !this.exploration.isRevealed(MyPlayer.worldId, Math.round(obj.renderPosition.x), Math.round(obj.renderPosition.z))) continue
+            const questTarget = StoryManager.tracksMineExit(MyPlayer.worldId, obj.status.destinationWorldId)
+            if (!questTarget && !showFullMap && !this.exploration.isRevealed(MyPlayer.worldId, Math.round(obj.renderPosition.x), Math.round(obj.renderPosition.z))) continue
             const mapX = (obj.renderPosition.z - playerX) * mapScale
             const mapY = (obj.renderPosition.x - playerY) * mapScale
             const screenX = this.canvasSize / 2 + mapX * rotationCos - mapY * rotationSin
             const screenY = this.canvasSize / 2 + mapX * rotationSin + mapY * rotationCos
 
-            if (screenX < -halfMarkerSize || screenX > this.canvasSize + halfMarkerSize
-                || screenY < -halfMarkerSize || screenY > this.canvasSize + halfMarkerSize) {
+            const margin = questTarget ? 9 : halfMarkerSize
+            if (screenX < -margin || screenX > this.canvasSize + margin
+                || screenY < -margin || screenY > this.canvasSize + margin) {
+                continue
+            }
+
+            if (questTarget) {
+                context.save()
+                context.font = '16px Arial, sans-serif'
+                context.textAlign = 'center'
+                context.textBaseline = 'middle'
+                context.lineWidth = 2
+                context.strokeStyle = '#000000'
+                context.fillStyle = this.questMarkerColor
+                context.strokeText(QUEST_MARKER_STAR, screenX, screenY)
+                context.fillText(QUEST_MARKER_STAR, screenX, screenY)
+                context.restore()
                 continue
             }
 

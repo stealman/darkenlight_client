@@ -13,6 +13,7 @@ const ATLAS_ROWS = 16
 const FRAME_COUNT = 32
 const FRAME_DURATION = 160
 const MARKER_SIZE = 1.35
+const MAX_TERRAIN_LIFT = 0.15
 const markerSurface = {min: 0, max: 0}
 const MARKER_COLOURS = ['#56baff', '#f08f56', '#ff4444', PARTY_TARGET_COLOR]
 
@@ -166,11 +167,11 @@ export const TargetSelector = {
         mesh.setEnabled(visible)
         if (!visible) return
         mesh.position.copyFrom(target.pos)
-        const {x, z} = mesh.position
+        const {x, y, z} = mesh.position
         // The visible mark is round, so spinning the transparent plane does not change its reach.
         const reach = MARKER_SIZE * scale * 0.5
         if (TerrainManager.currentCavern?.sampleSurfaceRange(x - reach, z - reach, x + reach, z + reach, markerSurface)) {
-            mesh.position.y = Math.max(mesh.position.y, markerSurface.max)
+            mesh.position.y = Math.min(Math.max(y, markerSurface.max), y + MAX_TERRAIN_LIFT)
         }
         mesh.position.y += .025 + heightOffset
         const atlasFrame = cell * FRAME_COUNT + Math.floor(time / FRAME_DURATION) % FRAME_COUNT

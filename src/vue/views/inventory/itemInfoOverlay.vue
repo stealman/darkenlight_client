@@ -152,9 +152,11 @@
             <div class="inventory-item-overlay-split-controls">
                 <span class="inventory-item-overlay-split-value">{{ splitMinQuantity }}</span>
                 <input
+                    ref="splitSliderRef"
                     v-model.number="splitQuantity"
                     class="range-slider inventory-item-overlay-split-slider"
                     type="range"
+                    :aria-label="t('inventory.splitItem')"
                     :min="splitMinQuantity"
                     :max="splitMaxQuantity"
                     :step="splitStep"
@@ -162,6 +164,7 @@
                     @pointerdown.stop
                     @click.stop
                     @input="onSplitSliderInput"
+                    @keydown="onSplitSliderKeydown"
                 />
                 <span class="inventory-item-overlay-split-value">{{ splitMaxQuantity }}</span>
             </div>
@@ -174,6 +177,7 @@
 import { computed, nextTick, ref, watch } from 'vue'
 import { AudioManager } from '@/babylon/audio/audioManager'
 import { useI18n } from '@/i18n'
+import { Settings } from '@/settings/settings'
 import {getArmorCategoryLabel, getWeaponCategoryLabel} from '@/vue/views/inventory/itemTooltip'
 
 const props = defineProps({
@@ -201,7 +205,9 @@ const props = defineProps({
 
 const emit = defineEmits(['close', 'drop-item', 'split-item', 'merge-item', 'create-camp', 'bind-consumable', 'content-resized'])
 const overlayRootRef = ref(null)
+const splitSliderRef = ref(null)
 const showSplitControls = ref(false)
+const keyboardSplitEnabled = Settings.getDeviceType() === 'DESKTOP'
 const { t } = useI18n()
 const damageTypeLabels = { PHYSICAL_SLASH: 'vendor.damageSlash', PHYSICAL_PIERCE: 'vendor.damagePierce', PHYSICAL_BLUNT: 'vendor.damageBlunt' }
 
@@ -314,7 +320,7 @@ const hasVisibleActions = computed(() => {
 
 const splitStep = computed(() => {
     const quantity = Number(props.itemInfo.quantity)
-    if (!Number.isFinite(quantity) || quantity <= 100) {
+    if (keyboardSplitEnabled || !Number.isFinite(quantity) || quantity <= 100) {
         return 1
     }
     if (quantity <= 1000) {
@@ -329,10 +335,12 @@ const splitMinQuantity = computed(() => {
 
 const splitQuantity = ref(splitMinQuantity.value)
 const lastSplitSliderTickAt = ref(0)
+let splitDigits = ''
 
 const resetSplitControls = () => {
     showSplitControls.value = false
     splitQuantity.value = splitMinQuantity.value
+    splitDigits = ''
 }
 
 const onDropItemClick = () => {
@@ -392,13 +400,36 @@ const onSplitCancelClick = () => {
     emit('close')
 }
 
-const onSplitSliderInput = () => {
+const playSplitTick = () => {
     const now = Date.now()
     if (now - lastSplitSliderTickAt.value < 100) {
         return
     }
     lastSplitSliderTickAt.value = now
     AudioManager.playGuiTick()
+}
+
+const onSplitSliderInput = () => {
+    splitDigits = ''
+    playSplitTick()
+}
+
+const onSplitSliderKeydown = (event) => {
+    if (!keyboardSplitEnabled || event.ctrlKey || event.altKey || event.metaKey || event.isComposing) return
+    if (/^[0-9]$/.test(event.key)) {
+        splitDigits += event.key
+    } else if (event.key === 'Backspace' && splitDigits) {
+        splitDigits = splitDigits.slice(0, -1)
+    } else {
+        return
+    }
+
+    event.preventDefault()
+    event.stopPropagation()
+    const quantity = Math.min(splitMaxQuantity.value, Math.max(splitMinQuantity.value, Number(splitDigits)))
+    if (quantity === splitQuantity.value) return
+    splitQuantity.value = quantity
+    playSplitTick()
 }
 
 const onOverlayClick = (event) => {
@@ -422,8 +453,9 @@ watch(canSplitItem, (canSplit) => {
     }
 })
 
-watch(showSplitControls, () => {
+watch(showSplitControls, (visible) => {
     nextTick(() => {
+        if (visible && keyboardSplitEnabled) splitSliderRef.value?.focus({ preventScroll: true })
         emit('content-resized')
     })
 })

@@ -27,10 +27,12 @@ import {Settings} from '@/settings/settings'
 import { SignpostReader } from '@/gui/signpostReader'
 import type { WoodenSignpost } from '@/babylon/world/statics/objects/woodenSignpost'
 import type { StoneObstacle } from '@/babylon/world/statics/objects/stoneObstacle'
+import type { CampBarrel } from '@/babylon/world/statics/objects/campObjects'
 import { STONE_OBSTACLE_PUSH_RANGE, stoneObstacleOffset } from '@game/world/statics/stoneObstacle'
 import type Character from '@/babylon/character/character'
 
 const CAMP_BARREL_STATIC_TYPE = 305
+const BARREL_USE_RANGE = 2
 const SIGNPOST_STATIC_TYPE = 404
 const OPPORTUNITY_UPDATE_INTERVAL = 100
 
@@ -110,12 +112,10 @@ export const GuiButtonsManager = {
     opportunityDistances: new Map<string, number>(),
     pushableStone: null as StoneObstacle | null,
     pointedStone: null as StoneObstacle | null,
-    stonePointedByTouch: false,
 
     initialize() {
         this.nextOpportunityUpdateAt = 0
         this.pushableStone = this.pointedStone = null
-        this.stonePointedByTouch = false
         this.btnBackpack = document.getElementById("btn-backpack") as HTMLDivElement
         this.btnCharacter = document.getElementById("btn-character") as HTMLDivElement
         this.opportunityButtonsPanel = document.getElementById("opportunity-action-buttons") as HTMLElement
@@ -274,11 +274,9 @@ export const GuiButtonsManager = {
         this.updateStoneHighlights()
     },
 
-    setPointedStone(stone: StoneObstacle | null, byTouch = false) {
-        if (this.pointedStone === stone && this.stonePointedByTouch === byTouch) return
-        if (byTouch || this.stonePointedByTouch) this.nextOpportunityUpdateAt = 0
+    setPointedStone(stone: StoneObstacle | null) {
+        if (this.pointedStone === stone) return
         this.pointedStone = stone
-        this.stonePointedByTouch = byTouch
         this.updateStoneHighlights()
     },
 
@@ -296,14 +294,8 @@ export const GuiButtonsManager = {
     getPushableStone() {
         const visible = StaticsManager.stoneObstacles?.visible
         if (!visible?.size) return null
-        const rangeSquared = STONE_OBSTACLE_PUSH_RANGE ** 2
-        const pointed = this.pointedStone
-        if (this.stonePointedByTouch && pointed && visible.has(pointed)) {
-            const distance = this.getStoneDistanceSquared(pointed)
-            if (distance > 0 && distance <= rangeSquared) return pointed
-        }
         let closest: StoneObstacle | null = null
-        let bestDistance = rangeSquared
+        let bestDistance = STONE_OBSTACLE_PUSH_RANGE ** 2
         for (const stone of visible) {
             const distance = this.getStoneDistanceSquared(stone)
             if (distance > 0 && distance <= bestDistance) {
@@ -418,6 +410,16 @@ export const GuiButtonsManager = {
         if (MyPlayer.isDead.value) {
             return
         }
+        if (actionName === GuiOpportunityActions.USE_CHEST.name) {
+            const barrel = this.getClosestUsableBarrel()
+            if (barrel) this.openBarrel(barrel)
+            return
+        }
+        if (actionName === GuiOpportunityActions.PUSH_STONE.name) {
+            const stone = this.getPushableStone()
+            if (stone) this.pushStone(stone)
+            return
+        }
         // The reader owns its opening/closing click sound.
         if (actionName === GuiOpportunityActions.READ_SIGNPOST.name) {
             const signpost = this.getClosestReadableSignpost()
@@ -452,14 +454,6 @@ export const GuiButtonsManager = {
             case GuiOpportunityActions.USE_DOOR.name:
                 this.clickOnUseDoorButton()
                 break
-            case GuiOpportunityActions.USE_CHEST.name:
-                this.clickOnUseChestButton()
-                break
-            case GuiOpportunityActions.PUSH_STONE.name: {
-                const stone = this.getPushableStone()
-                if (stone) Connector.sendMessage(new PushStoneObstacleMsg(MyPlayer.worldId, stone.position.x, stone.position.z))
-                break
-            }
             case GuiOpportunityActions.NPC_USE.name:
                 this.clickOnNpcUseButton()
                 break
@@ -563,11 +557,20 @@ export const GuiButtonsManager = {
         }
     },
 
-    clickOnUseChestButton() {
-        const containerId = this.getClosestUsableBarrel()?.status?.containerId
-        if (typeof containerId === 'string') {
-            ContainerManager.open(containerId)
-        }
+    openBarrel(barrel: CampBarrel) {
+        const containerId = barrel.status?.containerId
+        if (MyPlayer.isDead.value || !MyPlayer.myChar || typeof containerId !== 'string'
+            || StaticsManager.getDistanceToStaticFootprint(MyPlayer.myChar.pos, barrel.position, barrel.getSize()) > BARREL_USE_RANGE) return
+        AudioManager.playGuiButtonClick()
+        ContainerManager.open(containerId)
+    },
+
+    pushStone(stone: StoneObstacle) {
+        if (MyPlayer.isDead.value || !MyPlayer.myChar || !StaticsManager.stoneObstacles?.visible.has(stone)) return
+        const distance = this.getStoneDistanceSquared(stone)
+        if (distance <= 0 || distance > STONE_OBSTACLE_PUSH_RANGE ** 2) return
+        AudioManager.playGuiButtonClick()
+        Connector.sendMessage(new PushStoneObstacleMsg(MyPlayer.worldId, stone.position.x, stone.position.z))
     },
 
     getClosestReadableSignpost(): WoodenSignpost | null {
@@ -575,8 +578,10 @@ export const GuiButtonsManager = {
         return StaticsManager.getClosestStaticInDistance(SIGNPOST_STATIC_TYPE, MyPlayer.myChar.pos, 2) as WoodenSignpost | null
     },
 
-    getClosestUsableBarrel() {
-        return StaticsManager.getClosestStaticInDistance(CAMP_BARREL_STATIC_TYPE, MyPlayer.myChar.pos, 2)
+    getClosestUsableBarrel(): CampBarrel | null {
+        if (!MyPlayer.myChar) return null
+        return StaticsManager.getClosestStaticInDistance(
+            CAMP_BARREL_STATIC_TYPE, MyPlayer.myChar.pos, BARREL_USE_RANGE) as CampBarrel | null
     },
 
     clickOnNpcEditButton() {

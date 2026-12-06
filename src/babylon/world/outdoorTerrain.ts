@@ -1,5 +1,5 @@
 import { BoundingInfo, Frustum, Matrix, TransformNode, Vector3, type AbstractMesh, type Mesh } from '@babylonjs/core'
-import type { Plane } from '@babylonjs/core'
+import type { Observer, Plane } from '@babylonjs/core'
 import { MapBlock } from '@/data/worldDataManager'
 import type { WorldData } from '@/data/worldDataManager'
 import { Lights } from '@/babylon/scene/lights'
@@ -273,6 +273,40 @@ export function createOutdoorTerrain(parent: TransformNode, fixedView?: TerrainV
     return {
         grass,
         prepareFrame,
+        trackViewDraws() {
+            const scene = terrain.getScene()
+            const engine = scene.getEngine()
+            const grassMeshes = new Set<AbstractMesh>(grass?.meshes)
+            const observed = new Map<Mesh, {observer: Observer<Mesh>, frame: number}>()
+            return {
+                isReady() {
+                    if (!ViewportManager.viewPortInitialized || foliageJobs.length || preparePaving || refreshPreparedRegions) return false
+                    const active = scene.getActiveMeshes()
+                    const frame = scene.getFrameId()
+                    let ready = true
+                    for (let i = 0; i < active.length; i++) {
+                        const mesh = active.data[i] as Mesh
+                        if (!mesh.thinInstanceCount || (!batches.has(mesh) && !foliageBatches.has(mesh) && !grassMeshes.has(mesh))) continue
+                        let draw = observed.get(mesh)
+                        if (!draw) {
+                            const tracked = {frame: -1, observer: mesh.onBeforeDrawObservable.add(() => {
+                                // Shadow maps and depth-only passes can draw before the camera's material is ready.
+                                if (engine.currentRenderPassId === scene.activeCamera?.renderPassId && engine.getColorWrite()) {
+                                    tracked.frame = scene.getFrameId()
+                                }
+                            })}
+                            observed.set(mesh, tracked)
+                            draw = tracked
+                        }
+                        if (draw.frame !== frame) ready = false
+                    }
+                    return ready
+                },
+                dispose() {
+                    for (const [mesh, {observer}] of observed) mesh.onBeforeDrawObservable.remove(observer)
+                },
+            }
+        },
         async warmUp(onProgress?: (completed: number, total: number) => void) {
             let prepared = 0
             while (prepareNextRegion?.()) {

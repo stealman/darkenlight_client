@@ -23,6 +23,14 @@ import type { Shrub } from './statics/objects/shrubs'
 import { TREE_SHADER, TREE_SPECIES_BY_TYPE, TREE_VARIANT_COUNT, WORLD_TREE_TYPES } from './trees/treeSpecies'
 import type { TreeShape, TreeSurfaceDetail } from './trees/treeSpecies'
 
+const baseTreeFeatures = TREE_SHADER.lighting | TREE_SHADER.reveal
+const mediumTreeFeatures = baseTreeFeatures | TREE_SHADER.snow | TREE_SHADER.patina
+const treeFeaturesByDetail: Record<TreeSurfaceDetail, number> = {
+    LOW: baseTreeFeatures,
+    MEDIUM: mediumTreeFeatures,
+    HIGH: mediumTreeFeatures | TREE_SHADER.bark | TREE_SHADER.relief,
+}
+
 export interface TreeData {
     x: number
     z: number
@@ -70,8 +78,6 @@ let nextId = 0
 let deletePreviewTree: WorldTree | null = null
 let deletePreviewStartTime = 0
 let deletePreviewYOffset = 0
-export type TreeLightingProfileMode = 'unlit' | 'pbr' | 'active-lights'
-let lightingProfileMode: TreeLightingProfileMode | undefined
 
 export const TreeManager = {
     collisionGrid: new CollisionGrid<WorldTree>(),
@@ -110,7 +116,6 @@ export const TreeManager = {
             if (renderer !== treeRenderer) return
             renderer = undefined
             variants = undefined
-            lightingProfileMode = undefined
             this.clearWorld()
         })
     },
@@ -119,13 +124,8 @@ export const TreeManager = {
         return renderer?.warmUp()
     },
 
-    setLightingProfile(mode?: TreeLightingProfileMode) {
-        lightingProfileMode = mode
-    },
-
     onFrame() {
         treeNightFill.x = Lights.indoor ? 0 : 1 - Lights.daylightFactor
-        if (!Settings.treesEnabled || lightingProfileMode || !(Settings.treeShaderFeatures & TREE_SHADER.reveal)) return
         const node = MyPlayer.myModel?.node
         if (!node || !MyPlayer.myChar) {
             renderer?.setRevealTargets(null)
@@ -262,7 +262,7 @@ export const TreeManager = {
         snowFootprints.length = 0
         this.snowRegion = undefined
         if (!renderer) return snowFootprints
-        if (!ViewportManager.viewPortInitialized || (!Settings.treesEnabled && shrubs.length === 0)) {
+        if (!ViewportManager.viewPortInitialized) {
             renderer.setRevealTargets(null)
             deletePreviewTree = null
             deletePreviewYOffset = 0
@@ -276,11 +276,11 @@ export const TreeManager = {
         placements.length = 0
         const map = WorldDataManager.getBlockMap()
         const detail = Settings.detailLevel.name as TreeSurfaceDetail
-        const sceneShadows = Settings.isShadowsEnabled()
-        const shadows = Settings.treeShadowsEnabled && sceneShadows
+        const features = treeFeaturesByDetail[detail]
+        const shadows = Settings.isShadowsEnabled()
         // Keep shrub buffer offsets stable when trees move between reveal batches.
-        for (const shrub of shrubs) shrub.appendPlacements(placements, detail, sceneShadows)
-        const treeSnowEnabled = Settings.treesEnabled && outdoor && (Settings.treeShaderFeatures & TREE_SHADER.snow) !== 0
+        for (const shrub of shrubs) shrub.appendPlacements(placements, detail, shadows)
+        const treeSnowEnabled = outdoor && (features & TREE_SHADER.snow) !== 0
         const playerPosition = MyPlayer.myChar?.pos
         const camera = Renderer.camera
         const cullByCamera = camera != null && playerPosition != null
@@ -299,7 +299,7 @@ export const TreeManager = {
         }
         const snowRegion = this.snowRegion = treeSnowEnabled && playerPosition
             ? treeSnowRegion(playerPosition.x, playerPosition.z, ViewportManager) : undefined
-        if (Settings.treesEnabled) for (const tree of trees.values()) {
+        for (const tree of trees.values()) {
             const {position: {x, y, z}, placement, shadowPlacement, snowFootprint} = tree
             const visibleTile = ViewportManager.isPointInVisibleMatrix(x, z, 2, y)
             // A nearby trunk can be outside the tile mask while the visible crown crosses the camera plane.
@@ -340,21 +340,14 @@ export const TreeManager = {
             }
             if (castsShadow) placements.push(shadowPlacement)
         }
-        if (!Settings.treesEnabled) renderer.setRevealTargets(null)
-        let features = Settings.treeShaderFeatures
-        if (lightingProfileMode) {
-            features &= ~TREE_SHADER.reveal
-            features = lightingProfileMode === 'unlit' ? features & ~TREE_SHADER.lighting : features | TREE_SHADER.lighting
-        }
-        renderer.setSurfaceDetail(detail, features, lightingProfileMode !== 'pbr', 'textured')
-        renderer.setShadowCasting(shadows || (shrubs.length > 0 && sceneShadows))
+        renderer.setSurfaceDetail(detail, features, 'textured')
+        renderer.setShadowCasting(shadows)
         renderer.rebuild(placements)
         if (deletePreviewTree) renderer.setYOffset(deletePreviewTree.placement.id, deletePreviewYOffset)
         return snowFootprints
     },
 
     updateDeletePreview(active: boolean, x: number, z: number, time: number) {
-        if (!Settings.treesEnabled) return
         const target = active ? this.getTreeAt(x, z) ?? null : null
         if (target !== deletePreviewTree) {
             if (deletePreviewTree) renderer?.setYOffset(deletePreviewTree.placement.id, 0)

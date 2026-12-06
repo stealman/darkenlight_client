@@ -102,6 +102,104 @@ test('sitting shares one bench lookup every five frames and movement interrupts 
     }
 })
 
+test('autoattacks blend into combat idle and back into a new swing even during the return', async () => {
+    const core = await import('@babylonjs/core/index.js')
+    const engine = new core.NullEngine()
+    const animations = loadModule('babylon/animations/animation.ts', {})
+    const rig = loadModule('babylon/character/humanModelRig.ts', {})
+    const {CharacterModel} = loadModule('babylon/character/characterModel.ts', {
+        '@babylonjs/core': core,
+        '@/babylon/animations/animation': animations,
+        './humanModelRig': rig,
+        '@/utils/utils': {Utils: {rollDice: () => 0}},
+        '@/data/items/item': {WeaponTypes: {SWORD: 'sword', TWO_HANDED_SWORD: 'greatsword'}, WeaponCategories: {AXE: 'axe'},
+            EquipSlotModelsCb: {HALBERD: {modelId: 1}}},
+    })
+    try {
+        for (const {shortGap, animateIdle} of [
+            {shortGap: false, animateIdle: true},
+            {shortGap: false, animateIdle: false},
+            {shortGap: true, animateIdle: true},
+        ]) {
+            const scene = new core.Scene(engine)
+            const leg = new core.TransformNode('leg', scene)
+            leg.rotationQuaternion = core.Quaternion.Identity()
+            const makeClip = (name, start, first, last = first) => {
+                const group = new core.AnimationGroup(name, scene)
+                const animation = new core.Animation(name, 'rotationQuaternion', 60, core.Animation.ANIMATIONTYPE_QUATERNION)
+                const rotation = angle => core.Quaternion.RotationAxis(core.Vector3.Right(), angle)
+                animation.setKeys([{frame: start, value: rotation(first)}, {frame: start + 60, value: rotation(last)}])
+                group.addTargetedAnimation(animation, leg)
+                return group
+            }
+            const idle = makeClip('combat idle', 450, 0.6)
+            const attack = makeClip('slash', 550, -0.8, -0.4)
+            const model = Object.assign(Object.create(CharacterModel.prototype), {
+                parent: {
+                    getWeapon: () => ({slotInfo: {weaponType: shortGap ? 'greatsword' : 'sword'},
+                        isTwoHanded: () => shortGap}),
+                    attackAnimationTime: 1000,
+                    autoAttackMessage: {cd: 1000},
+                    isWeaponRanged: () => false,
+                    isRecentlyInCombat: () => true,
+                },
+                combatIdleAnim: shortGap ? undefined : idle,
+                combatIdleTwoHandedAnim: shortGap ? idle : undefined,
+                slashAnim: attack,
+                greatAxeAttackAnim: attack,
+                actualAnim: attack,
+                isActive: () => true,
+                shouldAnimateIdle: () => animateIdle,
+            })
+            function tick(elapsed = 1 / 60) {
+                model.animTransition?.onFrame(elapsed)
+                if (model.animTransition?.ended) model.animTransition = null
+                scene._animate(elapsed * 1000)
+                return leg.rotationQuaternion.toEulerAngles().x
+            }
+            const near = (actual, expected) => assert.ok(Math.abs(actual - expected) < 1e-6, `${actual} should equal ${expected}`)
+            attack.start(false)
+            for (let frame = 0; frame < 63; frame++) tick()
+            assert.equal(attack.isStarted, false)
+            near(tick(), -0.4)
+
+            model.stopAnimation()
+            near(tick(0), -0.4)
+            const returning = tick()
+            assert.ok(returning > -0.4 && returning < 0.6)
+            if (!shortGap) {
+                for (let frame = 0; frame < 17; frame++) {
+                    model.stopAnimation()
+                    tick()
+                }
+                model.stopAnimation()
+                assert.equal(idle.isPlaying, animateIdle)
+                assert.equal(attack.isStarted, false)
+                near(tick(), 0.6)
+            }
+
+            const beforeAttack = shortGap ? returning : 0.6
+            model.doAttackAnimation()
+            near(tick(0), beforeAttack)
+            const entering = tick()
+            assert.ok(entering < beforeAttack && entering > -0.8)
+            let currentPose = entering
+            for (let frame = 0; frame < 10; frame++) currentPose = tick()
+            assert.equal(idle.isStarted, false)
+            if (shortGap) {
+                model.doAttackAnimation()
+                near(tick(0), currentPose)
+                for (let frame = 0; frame < 10; frame++) tick()
+            }
+            assert.deepEqual(scene.animationGroups, [idle, attack])
+            assert.equal(scene._activeAnimatables.length, 1)
+            scene.dispose()
+        }
+    } finally {
+        engine.dispose()
+    }
+})
+
 test('combat detail rules include incoming attacks and exclude unrelated fights on medium', () => {
     const {Settings} = loadModule('settings/settings.ts', {})
     const MyPlayer = {myChar: {}}

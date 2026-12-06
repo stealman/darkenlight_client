@@ -439,9 +439,9 @@ export const InventoryManager = {
         }
     },
 
-    initializeWeaponSetupsForCharacter() {
+    initializeWeaponSetupsForCharacter(startFresh = false) {
         const weaponSetupKey = this.getWeaponSetupKey()
-        if (!weaponSetupKey || localStorage.getItem(weaponSetupKey)) {
+        if (!weaponSetupKey || (!startFresh && localStorage.getItem(weaponSetupKey))) {
             return
         }
 

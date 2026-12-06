@@ -399,9 +399,10 @@ export const MonsterTypes = {
         WeaponSoundTypes.BONE,
         BodySoundTypes.HARD,
         null,
-        MonsterSoundTypes.ZOMBIE,
+        MonsterSoundTypes.SPIDER,
         null,
         1,
+        MonsterAttackSoundTypes.SPIDER,
     ),
     GREAT_SPIDER_HATCHLING: new MonsterType(
         81,
@@ -416,9 +417,10 @@ export const MonsterTypes = {
         WeaponSoundTypes.BONE,
         BodySoundTypes.HARD,
         null,
-        MonsterSoundTypes.ZOMBIE,
+        MonsterSoundTypes.SPIDER,
         null,
         1,
+        MonsterAttackSoundTypes.SPIDER,
     ),
 
     // WITHER MELEE

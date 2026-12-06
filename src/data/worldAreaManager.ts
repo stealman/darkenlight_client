@@ -2,6 +2,7 @@ import { WorldAreaIndex } from './worldAreas'
 import type { EnvironmentMapId } from '@game/world/environmentMaps'
 import type { WorldAreasData } from '@/network/messageIfs'
 import { ref } from 'vue'
+import { worldLoading } from '@/gui/worldLoading'
 
 export const WorldAreaManager = {
     worldId: -1,
@@ -37,7 +38,7 @@ export const WorldAreaManager = {
             }
         }
         // Check the deadline even when standing still after a boundary crossing.
-        if (this.pendingAnnouncement !== null && now - this.lastAnnouncementAt >= 5000) {
+        if (!worldLoading.value && this.pendingAnnouncement !== null && now - this.lastAnnouncementAt >= 5000) {
             this.announcement.value = {name: this.pendingAnnouncement, sequence: ++this.announcementSequence}
             this.lastAnnouncementAt = now
             this.pendingAnnouncement = null

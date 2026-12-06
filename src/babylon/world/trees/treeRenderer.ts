@@ -201,7 +201,6 @@ export class TreeRenderer {
     private readonly revealEntries = new Map<number, TreeRevealEntry>()
     private revealIndex: ReturnType<typeof buildTreeRevealIndex>
     private readonly manualCutoutIds = new Set<number>()
-    private skipInactiveLights = true
     private barkMode: TreeBarkMode = 'procedural'
     private placements: readonly TreePlacement[] = []
     private readonly packedTrees = new Map<TreePlacement, PackedTree>()
@@ -240,25 +239,20 @@ export class TreeRenderer {
             if (!this.cutoutTrees.size) return
             this.projectReveal(camera, this.revealCenter, this.revealRadius, this.reveal)
             this.projectReveal(camera, this.targetRevealCenter, this.targetRevealRadius, this.targetReveal)
-            if (this.usesVertexMask(this.features)) {
-                const engine = this.scene.getEngine()
-                const {x, y, width, height} = camera.viewport
-                const w = engine.getRenderWidth(), h = engine.getRenderHeight()
-                this.vertexMaskProjection.viewport.set((x + width * .5) * w, (y + height * .5) * h, width * .5 * w, height * .5 * h)
-                this.vertexMaskProjection.depth.set(engine.isNDCHalfZRange ? 1 : .5, engine.isNDCHalfZRange ? 0 : .5)
-            }
+            const engine = this.scene.getEngine()
+            const {x, y, width, height} = camera.viewport
+            const w = engine.getRenderWidth(), h = engine.getRenderHeight()
+            this.vertexMaskProjection.viewport.set((x + width * .5) * w, (y + height * .5) * h, width * .5 * w, height * .5 * h)
+            this.vertexMaskProjection.depth.set(engine.isNDCHalfZRange ? 1 : .5, engine.isNDCHalfZRange ? 0 : .5)
         })
     }
 
-    setSurfaceDetail(detail: TreeSurfaceDetail, features = ALL_TREE_SHADER_FEATURES, skipInactiveLights = true,
-        barkMode: TreeBarkMode = 'procedural') {
+    setSurfaceDetail(detail: TreeSurfaceDetail, features = ALL_TREE_SHADER_FEATURES, barkMode: TreeBarkMode = 'procedural') {
         if (detail === 'LOW') features &= ~TREE_SHADER.patina
-        if (detail === this.surfaceDetail && features === this.features && skipInactiveLights === this.skipInactiveLights
-            && barkMode === this.barkMode) return
+        if (detail === this.surfaceDetail && features === this.features && barkMode === this.barkMode) return
         this.surfaceDetail = detail
         this.revealModeChanged ||= !!((this.features ^ features) & TREE_SHADER.reveal)
         this.features = features
-        this.skipInactiveLights = skipInactiveLights
         this.barkMode = barkMode
         for (const {mesh, shape, cutout, shadowOnly} of this.batches.values()) {
             mesh.material = this.getMaterial(cutout, shape, shadowOnly)
@@ -590,30 +584,23 @@ export class TreeRenderer {
         const wood = !shadowOnly && shape.startsWith('wood')
         let features = shadowOnly ? 0 : cutout ? this.features : this.features & ~TREE_SHADER.reveal
         if (!wood) features &= ~TREE_SHADER.snow
-        const vertexMask = this.usesVertexMask(features) ? this.vertexMaskProjection : undefined
+        const vertexMask = features & TREE_SHADER.reveal ? this.vertexMaskProjection : undefined
         const atlas = foliageAtlasForShape(shape)
         const barkMode = wood ? this.barkMode : 'procedural'
         const groundContact = wood && (features & ~TREE_SHADER.reveal) !== 0
         const movement = !shadowOnly && !cutout && (shape === 'foliageCard' || shape === 'wood3') && this.surfaceDetail !== 'LOW'
             ? this.shrubMovement : undefined
-        const baseKey = (features ? `${this.surfaceDetail}:${features}` : 'SIMPLE')
+        const key = (features ? `${this.surfaceDetail}:${features}` : 'SIMPLE')
             + (atlas ? ':' + atlas + '-card' : barkMode !== 'procedural' ? ':' + barkMode : '')
             + (groundContact ? ':ground' : '')
             + (movement ? ':shrub-motion' : '')
-        const skipInactiveLights = this.skipInactiveLights || !(features & TREE_SHADER.lighting)
-        const key = skipInactiveLights ? baseKey : baseKey + ':all-light-slots'
         let material = this.materials.get(key)
         if (!material) {
             material = createTreeMaterial(this.scene, this.surfaceDetail, features, this.reveal, this.targetReveal,
-                vertexMask, skipInactiveLights, atlas, barkMode, groundContact, shadowOnly ? undefined : this.nightFill, movement)
+                vertexMask, atlas, barkMode, groundContact, shadowOnly ? undefined : this.nightFill, movement)
             this.materials.set(key, material)
         }
         return material
-    }
-
-    private usesVertexMask(features: number) {
-        const pbrReveal = TREE_SHADER.lighting | TREE_SHADER.reveal
-        return (features & pbrReveal) === pbrReveal
     }
 
     private key(shape: TreeShape, shadowOnly: boolean, cutout: boolean) {

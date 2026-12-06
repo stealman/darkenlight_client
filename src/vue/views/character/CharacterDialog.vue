@@ -63,12 +63,12 @@ const selectTab = (tab: typeof tabs.value[number]) => {
     activeTabId.value = tab.id
 }
 
-const openDialog = async (showQuests = false) => {
+const openDialog = async (showQuests = false, questId?: string) => {
     characterActionsTabRef.value?.closeActionSelectionDialog?.()
     if (showQuests) {
         activeTabId.value = 'story'
         await nextTick()
-        characterStoryTabRef.value?.openQuests()
+        characterStoryTabRef.value?.openQuests(questId)
     }
 }
 

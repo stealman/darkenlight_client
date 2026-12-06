@@ -94,71 +94,74 @@ export class MeshAnimation {
 }
 
 export class AnimTransition {
-    duration: number
-    fromAnimation?: AnimationGroup
-    toAnimation: AnimationGroup
-    loop: boolean
-    speed: number
-
-    fromWeight: number
-    toWeight: number
-    ended: boolean
+    ended = false
+    private toWeight = 0
     private elapsed = 0
-    private smoothPoseReturn: boolean
+    readonly outgoing: { animation: AnimationGroup, weight: number, temporary?: boolean }[] = []
 
-    constructor(duration: number, fromAnimation: AnimationGroup | undefined, toAnimation: AnimationGroup, loop = false, speed = 1.0, smoothPoseReturn = false) {
-        this.duration = duration
-        this.fromAnimation = fromAnimation
-        this.toAnimation = toAnimation
-        this.loop = loop
-        this.speed = speed
-        this.ended = false
-        this.smoothPoseReturn = smoothPoseReturn
-
-        this.fromWeight = 1
-        this.toWeight = 0
-
-        if (smoothPoseReturn && fromAnimation) {
-            // Keep the outgoing pose contributing throughout the blend. A non-looping
-            // clip otherwise removes its animatables when it ends, causing a snap.
-            if (!fromAnimation.isStarted) {
-                fromAnimation.start(true, 1, fromAnimation.to, fromAnimation.to)
+    constructor(
+        private readonly duration: number,
+        readonly fromAnimation: AnimationGroup | undefined,
+        readonly toAnimation: AnimationGroup,
+        loop = false,
+        speed = 1,
+        private readonly smoothPose = false,
+        previous?: AnimTransition,
+    ) {
+        if (previous) {
+            // Continue from the visible blend when the next attack arrives mid-transition.
+            const remainingWeight = 1 - previous.toWeight
+            for (const source of previous.outgoing) {
+                this.outgoing.push({ ...source, weight: source.weight * remainingWeight })
             }
-            // Keep evaluating weights while holding the frame; pause() would also
-            // stop the outgoing pose from contributing to Babylon's weighted blend.
-            fromAnimation.speedRatio = 0
+            if (previous.toWeight > 0) {
+                this.outgoing.push({ animation: previous.toAnimation, weight: previous.toWeight })
+            } else {
+                previous.toAnimation.stop(true)
+            }
+        } else if (fromAnimation) {
+            this.outgoing.push({ animation: fromAnimation, weight: 1 })
         }
 
-        // Start target animation but set its weight to 0 initially.
-        this.toAnimation.start(loop, speed, this.toAnimation.from, this.toAnimation.to)
-        this.toAnimation.setWeightForAllAnimatables(0)
-        this.fromAnimation?.setWeightForAllAnimatables(1)
+        for (const source of this.outgoing) {
+            const animation = source.animation
+            if (animation === toAnimation) {
+                // A repeated attack needs the old pose while the same clip starts over.
+                const frame = animation.isStarted ? Math.max(animation.from, animation.getCurrentFrame()) : animation.to
+                source.animation = animation.clone(animation.name + ' outgoing pose')
+                source.animation.start(true, 0, frame, frame)
+                source.temporary = true
+                animation.stop(true)
+            } else if (smoothPose) {
+                // Keep evaluating the held pose at its current weight through the blend.
+                if (!animation.isStarted) animation.start(true, 0, animation.to, animation.to)
+                else if (!animation.isPlaying) animation.restart()
+                animation.speedRatio = 0
+            }
+            source.animation.setWeightForAllAnimatables(source.weight)
+        }
+        toAnimation.start(loop, speed, toAnimation.from, toAnimation.to)
+        toAnimation.setWeightForAllAnimatables(0)
     }
 
     onFrame(timeRate: number) {
-        const weightChange = timeRate / this.duration
-
-        if (this.smoothPoseReturn) {
-            this.elapsed += timeRate
-            const progress = Math.min(1, this.elapsed / this.duration)
-            this.toWeight = progress * progress * (3 - 2 * progress)
-            this.fromWeight = 1 - this.toWeight
-        } else {
-            this.fromWeight = Math.max(0, this.fromWeight - weightChange)
-            this.toWeight = Math.min(1, this.toWeight + weightChange)
+        this.elapsed += timeRate
+        const progress = Math.min(1, this.elapsed / this.duration)
+        this.toWeight = this.smoothPose ? progress * progress * (3 - 2 * progress) : progress
+        for (const source of this.outgoing) {
+            source.animation.setWeightForAllAnimatables(source.weight * (1 - this.toWeight))
         }
-
-        this.fromAnimation?.setWeightForAllAnimatables(this.fromWeight)
         this.toAnimation.setWeightForAllAnimatables(this.toWeight)
-
-        if (this.fromWeight === 0 && this.toWeight === 1) {
-            this.fromAnimation?.stop()
-            this.ended = true
-        }
+        if (progress === 1) this.forceEnd()
     }
 
     forceEnd() {
-        this.fromAnimation?.stop()
+        for (const source of this.outgoing) {
+            if (source.temporary) source.animation.dispose()
+            else source.animation.stop()
+        }
+        this.outgoing.length = 0
         this.toAnimation.setWeightForAllAnimatables(1)
+        this.ended = true
     }
 }

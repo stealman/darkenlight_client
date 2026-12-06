@@ -69,6 +69,7 @@ export class CavernWorldRenderer {
     private readonly wanted = new Set<string>()
     private uploadQueue: ChunkEntry[] = []
     private worker?: Worker
+    private pendingWorkerChunks?: Set<string>
     private decorationWorker?: Worker
     private decorationInFlight?: DecorationTask
     private decorationReady?: DecorationTask & {data: CavernDecorations}
@@ -303,6 +304,18 @@ export class CavernWorldRenderer {
         const entry = this.chunkAt(localX, localZ)
         if (entry?.data.rock.indices.length) return !!entry.meshes?.rock.isReady(true)
         return this.stream ? !this.stream.isPendingAt(localX, localZ) : this.complete
+    }
+
+    isVisibleTerrainReady() {
+        if (this.blockMode) return true
+        if (this.uploadQueue.length) return false
+        if (this.stream) return !this.stream.hasPendingRegions()
+        if (this.complete) return true
+        if (!this.pendingWorkerChunks) return false
+        for (const key of this.wanted) {
+            if (this.pendingWorkerChunks.has(key)) return false
+        }
+        return true
     }
 
     isAwaitingRegionAt(x: number, z: number) {
@@ -720,6 +733,7 @@ export class CavernWorldRenderer {
     private stopWorker() {
         this.worker?.terminate()
         this.worker = undefined
+        this.pendingWorkerChunks = undefined
     }
 
     private stopDecorations() {
@@ -810,11 +824,16 @@ export class CavernWorldRenderer {
         const worker = this.worker = new Worker(new URL('./cavernBake.worker.ts', import.meta.url), {type: 'module'})
         worker.onmessage = ({data}: MessageEvent<CavernWorkerResult>) => {
             if (this.worker !== worker) return
+            if (data.type === 'index') {
+                this.pendingWorkerChunks = new Set(data.chunks.map(({x, z}) => cavernChunkKey(x, z)))
+                return
+            }
             if (data.type === 'complete') {
                 this.complete = true
                 this.stopWorker()
                 return
             }
+            this.pendingWorkerChunks?.delete(cavernChunkKey(data.chunk.x, data.chunk.z))
             this.receiveChunk(data.chunk)
         }
         worker.onerror = event => {

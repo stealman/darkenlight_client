@@ -14,9 +14,9 @@
                 <div class="quest-details-clip">
                     <p>{{ t(quest.description) }}</p>
                     <ul v-if="quest.objectives.length">
-                        <li v-for="objective in quest.objectives" :key="objective.text"
+                        <li v-for="objective in quest.objectives" :key="objective.text" class="quest-objective"
                             :class="{ 'quest-hint--completed': objective.completed }">
-                            <span aria-hidden="true">{{ objective.completed ? '●' : '○' }}</span>
+                            <span class="quest-objective-gem" aria-hidden="true"></span>
                             {{ t(objective.text) }}
                         </li>
                     </ul>
@@ -38,6 +38,12 @@ const expandedQuest = ref<string | null>(null)
 function toggleQuest(id: string) {
     expandedQuest.value = expandedQuest.value === id ? null : id
 }
+
+defineExpose({
+    expandQuest(id: string) {
+        expandedQuest.value = id
+    },
+})
 </script>
 
 <style scoped>
@@ -106,9 +112,37 @@ function toggleQuest(id: string) {
 .quest-details p, .quest-details ul { margin: 0; padding: 0 12px 12px 28px; font-size: 0.85rem; line-height: 1.5; }
 .quest-details p { font-size: 0.8rem; }
 .quest-details ul { list-style: none; }
-.quest-details li { color: rgb(var(--ui-dark)); }
-.quest-details li span { margin-right: 5px; }
-.quest-details .quest-hint--completed { color: rgb(var(--ui-success)); }
+
+.quest-objective {
+    display: grid;
+    grid-template-columns: 10px 1fr;
+    align-items: start;
+    gap: 8px;
+    color: rgb(var(--ui-dark));
+}
+
+.quest-objective-gem {
+    --gem-color: var(--ui-danger);
+    --gem-fill-opacity: .3;
+    box-sizing: border-box;
+    width: 9px;
+    height: 9px;
+    margin: calc((1.5em - 9px) / 2) auto 0;
+    border: 1px solid rgba(var(--gem-color), .8);
+    border-radius: 1px;
+    transform: rotate(45deg);
+    background:
+        conic-gradient(rgba(0, 0, 0, .2) 25%, rgba(0, 0, 0, .5) 25% 50%,
+            transparent 50% 75%, rgba(255, 255, 255, .16) 75%),
+        rgba(var(--gem-color), var(--gem-fill-opacity));
+}
+
+.quest-hint--completed { color: rgb(var(--ui-success)); }
+
+.quest-hint--completed .quest-objective-gem {
+    --gem-color: var(--ui-success);
+    --gem-fill-opacity: 1;
+}
 
 @media (prefers-reduced-motion: reduce) {
     .quest-details, .quest-chevron { transition: none; }

@@ -32,6 +32,10 @@ export class CavernRegionStream {
         return !this.index || (this.index.regions.has(key) && !this.loaded.has(key))
     }
 
+    hasPendingRegions() {
+        return !this.index || this.desired.some(key => !this.loaded.has(key))
+    }
+
     update(wanted: ReadonlySet<string>, center: CavernChunkPosition) {
         if (!this.index) return
         const {regions} = this.index

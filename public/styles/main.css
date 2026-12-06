@@ -62,9 +62,6 @@ body {
 }
 
 #minimap-fps {
-    position: absolute;
-    top: calc(var(--hud-minimap-size, 100px) + 8px);
-    right: max(4px, env(safe-area-inset-right));
     padding: 1px 4px;
     border-radius: 3px;
     background: rgba(var(--ui-darkest), 0.8);
@@ -74,7 +71,6 @@ body {
     letter-spacing: 0;
     font-variant-numeric: tabular-nums;
     text-align: right;
-    pointer-events: none;
 }
 
 div#emeralds-info {

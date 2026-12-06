@@ -8,7 +8,6 @@ import type {HostMessage, WorkerMessage, WorkerStart} from './workerProtocol'
 import {characterGameMode} from './workerProtocol'
 import {GameProcessor} from '@game/processor/gameProcessor'
 import {CharactersManager} from '@game/character/charManager'
-import {CharacterRepo} from '@game/db/repositories/characters'
 import {loadWorldBundle} from './worldBundle'
 import type {RuntimePlatform} from '@game/runtime/platform'
 
@@ -117,20 +116,18 @@ async function start(options: WorkerStart) {
     }
 
     try {
+        const profile = options.profile
+        const existing = profile && await storage.execute({collection: 'characters', method: 'findAll', args: []})
+        if (profile && (existing.length > 1 || (existing.length === 1 && (existing[0].name !== profile.name
+            || (existing[0].class === 'GM') !== profile.gm)))) throw new Error('Save contains a different character')
         storageTimer = setInterval(() => { void storage.flush().catch(error => emit({kind: 'save-error', error: String(error)})) }, 2000)
         const platform = browserPlatform({readFile, writeFile})
         if (loadWorldMap) platform.loadWorldMap = loadWorldMap
         if (loadWorldNavigation) platform.loadWorldNavigation = loadWorldNavigation
         runtime = await startGameRuntime(platform, storage, {restoreStoryWorld: staticMaps})
-        if (options.profile) {
-            const existing = await CharacterRepo.repo!.findAll()
-            if (existing.length > 1 || (existing.length === 1 && (existing[0].name !== options.profile.name
-                || (existing[0].class === 'GM') !== options.profile.gm))) throw new Error('Save contains a different character')
-            if (!existing.length) {
-                await CharactersManager.createCharacter(options.profile.name, null,
-                    options.profile.gm ? 'GM' : options.profile.classKey, options.profile.gender ?? 'M')
-                await storage.flush()
-            }
+        if (profile && !existing.length) {
+            await CharactersManager.createCharacter(profile.name, null, profile.gm ? 'GM' : profile.classKey, profile.gender ?? 'M')
+            await storage.flush()
         }
         emit({kind: 'ready'})
     } catch (error) {

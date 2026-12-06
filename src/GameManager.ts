@@ -78,8 +78,8 @@ export const GameManager = {
         GMManager.restoreNoAggro(charData.gmNoAggro ?? true)
         GMManager.fastMode.value = MyPlayer.myChar?.className === 'GM' && (charData.gmFastMode ?? false)
         reportLoadingProgress(70, 'app.loadingWorld')
-        InventoryManager.initializeWeaponSetupsForCharacter()
-        ActionButtonsManager.loadBindingsForCharacter(MyPlayer.myChar.id, MyPlayer.myChar.name)
+        InventoryManager.initializeWeaponSetupsForCharacter(charData.awakeningPending)
+        ActionButtonsManager.loadBindingsForCharacter(MyPlayer.myChar.id, MyPlayer.myChar.name, charData.awakeningPending)
         this.onResize(true)
         Renderer.prepareGameView()
     },

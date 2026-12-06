@@ -11,6 +11,8 @@ import type {AwakeningResultData} from '@/network/messageIfs'
 import type {EscapeQuestObjectives, EscapeQuestProgress} from '@game/game/storyManager'
 import {MyPlayer} from './myPlayer'
 
+export const QUEST_MARKER_STAR = '★'
+
 const TREMOR_DURATION = 3.2
 const phase = ref<'loading' | 'settling' | 'lying' | 'rising' | 'saving' | 'retry' | null>(null)
 const promptStyle = shallowRef({left: '50%', top: '58%'})
@@ -24,12 +26,17 @@ const escapeQuest = ref<EscapeQuestProgress>()
 const escapeObjectives = ref<EscapeQuestObjectives>({})
 const questAnnouncement = ref<string | null>(null)
 const questUnread = ref(false)
+const questObjectivesUnread = ref(false)
 const escapeTitle = 'story.escapeMine.title'
+const STARTER_MINE_ID = 2
+const MAIN_CONTINENT_ID = 1
+
+type QuestObjective = {text: string, completed: boolean}
 
 const quests = computed(() => {
     const progress = escapeQuest.value
     if (!progress) return []
-    const objectives: {text: string, completed: boolean}[] = []
+    const objectives: QuestObjective[] = []
     const {ulrik, clearedWithUlrik} = escapeObjectives.value
     if (ulrik) objectives.push({text: 'story.escapeMine.ulrikHint', completed: ulrik === 'helped'})
     if (progress !== 'findExit') objectives.push({text: 'story.escapeMine.helpHint', completed: clearedWithUlrik === true})
@@ -42,34 +49,58 @@ const quests = computed(() => {
     }]
 })
 
+const activeQuest = computed(() => quests.value.find(quest => quest.active))
+
+function notifyObjectiveChanges(previous: QuestObjective[] | undefined) {
+    if (!previous) return
+    const changed = activeQuest.value?.objectives.some(objective => {
+        const before = previous.find(candidate => candidate.text === objective.text)
+        return !before || (!before.completed && objective.completed)
+    })
+    if (changed) {
+        questObjectivesUnread.value = true
+        AudioManager.playPartyJoin()
+    }
+}
+
 export const StoryManager = {
     blocked: computed(() => phase.value !== null),
     prompt: computed(() => phase.value === 'lying' || phase.value === 'retry' ? phase.value : null),
     promptStyle,
     quests,
-    activeQuest: computed(() => quests.value.find(quest => quest.active)),
+    activeQuest,
     questAnnouncement,
     questUnread,
+    questObjectivesUnread,
+
+    tracksMineExit(worldId: number, destinationWorldId?: number) {
+        return escapeQuest.value !== undefined && worldId === STARTER_MINE_ID && destinationWorldId === MAIN_CONTINENT_ID
+    },
 
     initializeQuests(progress?: EscapeQuestProgress, objectives: EscapeQuestObjectives = {}) {
         escapeQuest.value = progress
         escapeObjectives.value = objectives
         questAnnouncement.value = null
         questUnread.value = false
+        questObjectivesUnread.value = false
     },
 
     receiveEscapeQuestProgress(progress: EscapeQuestProgress) {
         if (escapeQuest.value === progress) return
+        const previous = activeQuest.value?.objectives
         escapeQuest.value = progress
         questUnread.value = true
+        notifyObjectiveChanges(previous)
     },
 
     receiveEscapeQuestObjectives(update: EscapeQuestObjectives) {
         const current = escapeObjectives.value
         const next = {...current, ...update}
         if (next.ulrik === current.ulrik && next.clearedWithUlrik === current.clearedWithUlrik) return
+        const previous = activeQuest.value?.objectives
         escapeObjectives.value = next
-        if (escapeQuest.value) questUnread.value = true
+        if (previous) questUnread.value = true
+        notifyObjectiveChanges(previous)
     },
 
     prepareAwakening(scene: Scene) {

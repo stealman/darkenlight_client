@@ -29,8 +29,9 @@ function bakeNext() {
 worker.onmessage = ({data}) => {
     if (data.type === 'prioritize') { prioritize(data.x, data.z); return }
     detail = data.detail
-    build = prepareCavernChunks(data.layout)
     pending = findCavernChunks(data.layout)
+    worker.postMessage({type: 'index', chunks: pending}, [])
+    build = prepareCavernChunks(data.layout)
     prioritize(data.x, data.z)
     bakeNext()
 }

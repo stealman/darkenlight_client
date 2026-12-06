@@ -12,14 +12,18 @@
         </div>
 
         <div v-show="gameHudActive">
-            <div v-if="myCharRef?.className === 'GM'" id="minimap-fps">
-                <div>FPS {{ miniMapFps }}</div>
-                <div>{{ miniMapRenderStats }}</div>
-                <div>Unfreeze {{ miniMapUnfreezeCount }}</div>
+            <div class="minimap-details">
+                <div v-if="myCharRef?.className === 'GM'" id="minimap-fps">
+                    <div>FPS {{ miniMapFps }}</div>
+                    <div>{{ miniMapRenderStats }}</div>
+                    <div>Unfreeze {{ miniMapUnfreezeCount }}</div>
+                </div>
+                <button v-if="activeQuest" type="button" class="quest-tracker"
+                    :class="{ 'quest-tracker--objectives-unread': questObjectivesUnread }" @click="showCharacterDialog(activeQuest.id)">
+                    <span class="quest-star" aria-hidden="true">{{ QUEST_MARKER_STAR }}</span>
+                    <span class="quest-tracker-title">{{ t(activeQuest.title) }}</span>
+                </button>
             </div>
-            <button v-if="activeQuest" type="button" class="quest-tracker dialog-button" @click="showCharacterDialog(true)">
-                <span class="ui-text-gradient--button-state">{{ t(activeQuest.title) }}</span>
-            </button>
             <div id="status-panels-host"></div>
             <PartyPanel v-if="gameSessionActive" />
             <div v-show="!gmPanelVisible" id="system-buttons">
@@ -60,7 +64,8 @@
             <NpcDetailsDialog ref="npcDetailsDialog" />
             <BotDetailsDialog ref="botDetailsDialog" />
 
-            <AreaAnnouncement v-if="gameHudActive" :quest-announcement="questAnnouncement" @quest-dismissed="questAnnouncement = null" />
+            <AreaAnnouncement v-if="gameHudActive" :quest-announcement="questAnnouncement"
+                @quest-shown="AudioManager.playNewQuest()" @quest-dismissed="questAnnouncement = null" />
             <OnScreenMessages />
         </div>
     </div>
@@ -129,24 +134,38 @@
     <SignpostView v-if="gameHudActive && !isDead && signpostEntries.length" />
     <ContainerDialog v-show="displayContainerDialog" :visible="displayContainerDialog" @close="displayContainerDialog = false" />
 
-    <div class="dialog-backdrop death-dialog-backdrop" v-if="isDead">
-        <div class="dialog-window adaptive">
-            <div class="dialog-surface">
-                <div class="dialog-header text-warning"><span class="ui-text-gradient ui-text-gradient--accent" style="--ui-text-gradient-accent: var(--ui-danger)">{{ t('death.title') }}</span></div>
-                <div class="dialog-content death-dialog-content" style="text-align: center;">
-                    <div>{{ t('death.description') }}</div>
-                    <div class="dialog-actions death-dialog-actions">
-                        <button class="dialog-button" :disabled="respawnDelayRemaining > 0" @click="MyPlayer.requestRespawn()"><span class="ui-text-gradient--button-state">{{ t('death.respawn') }}</span></button>
-                    </div>
-                    <div class="death-dialog-countdown">
-                        {{ respawnDelayRemaining > 0
-                            ? t('death.respawnLocked', { seconds: respawnDelayRemaining })
-                            : t('death.autoRespawn', { seconds: autoRespawnRemaining }) }}
-                    </div>
-                </div>
+    <GameDialog v-if="gameSessionActive && isDead" backdrop-class="death-dialog-backdrop" window-class="adaptive"
+        content-class="death-dialog-content" :close-on-backdrop="false" :close-on-escape="false">
+        <template #header>
+            <span class="ui-text-gradient ui-text-gradient--accent" style="--ui-text-gradient-accent: var(--ui-danger)">{{ t('death.title') }}</span>
+        </template>
+        <template v-if="restartStarterMineOnDeath">
+            <div class="death-dialog-message">{{ t('death.starterMineDescription') }}</div>
+            <div class="dialog-actions death-dialog-actions">
+                <button type="button" class="dialog-button" @click="restartStarterMine()"><span class="ui-text-gradient--button-state">{{ t('death.startOver') }}</span></button>
+                <button type="button" class="dialog-button" @click="logout()"><span class="ui-text-gradient--button-state">{{ t('death.leave') }}</span></button>
             </div>
-        </div>
-    </div>
+        </template>
+        <template v-else>
+            <div class="death-dialog-message">{{ t('death.description') }}</div>
+            <div class="dialog-actions death-dialog-actions">
+                <button type="button" class="dialog-button" :disabled="respawnDelayRemaining > 0" @click="MyPlayer.requestRespawn()"><span class="ui-text-gradient--button-state">{{ t('death.respawn') }}</span></button>
+            </div>
+            <div class="death-dialog-countdown">
+                {{ respawnDelayRemaining > 0
+                    ? t('death.respawnLocked', { seconds: respawnDelayRemaining })
+                    : t('death.autoRespawn', { seconds: autoRespawnRemaining }) }}
+            </div>
+        </template>
+    </GameDialog>
+
+    <Transition name="world-loading">
+        <GameDialog v-if="gameSessionActive && worldLoading && !displayErrorDialog"
+            backdrop-id="world-loading" backdrop-class="world-loading-backdrop" window-class="adaptive"
+            content-class="loading-dialog-content" :close-on-backdrop="false" :close-on-escape="false">
+            <div class="loading-dialog-phase" role="status">{{ t('app.loadingWorld') }}</div>
+        </GameDialog>
+    </Transition>
 
     <div class="dialog-backdrop death-dialog-backdrop" v-if="gmDeleteConfirmationVisible" @click.self="GMManager.closeDeleteConfirmation()">
         <div class="dialog-window adaptive">
@@ -213,6 +232,8 @@ import { Connector } from '@/network/connector'
 import MenuAtmosphere from '@/vue/views/MenuAtmosphere.vue'
 import LocalCharactersDialog from '@/vue/views/LocalCharactersDialog.vue'
 import type {CharacterProfile} from '@/local/saveStore'
+import GameDialog from '@/vue/views/GameDialog.vue'
+import {worldLoading} from '@/gui/worldLoading'
 import {characterGameMode} from '@/local/workerProtocol'
 import {initializeLocalGameLifecycle} from '@/local/lifecycle'
 import GuestCharacterCreationDialog from '@/vue/views/guestCharacterCreationDialog.vue'
@@ -243,7 +264,7 @@ import { AudioManager } from '@/babylon/audio/audioManager'
 import { useI18n } from '@/i18n'
 import PartyPanel from '@/vue/views/PartyPanel.vue'
 import { miniMapFps, miniMapRenderStats, miniMapUnfreezeCount } from '@/utils/minimap'
-import { StoryManager } from '@/data/storyManager'
+import { QUEST_MARKER_STAR, StoryManager } from '@/data/storyManager'
 import { WorldAreaManager } from '@/data/worldAreaManager'
 
 const canvas = ref<HTMLCanvasElement | null>(null)
@@ -254,10 +275,13 @@ const gmDeleteConfirmationTitle = GMManager.deleteConfirmationTitle
 const gmDeleteConfirmationMessage = GMManager.deleteConfirmationMessage
 const myCharRef = MyPlayer.myCharRef
 const isDead = MyPlayer.isDead
+const restartStarterMineOnDeath = MyPlayer.restartStarterMineOnDeath
 const deathDialogTime = ref(Date.now())
 const respawnDelayRemaining = computed(() => Math.max(0, Math.ceil((MyPlayer.respawnAvailableAt.value - deathDialogTime.value) / 1000)))
 const autoRespawnRemaining = computed(() => Math.max(0, Math.ceil((MyPlayer.autoRespawnAt.value - deathDialogTime.value) / 1000)))
 let deathDialogTimer: number | null = null
+let localCharacterProfile: CharacterProfile | undefined
+let endingSession = false
 let touchControlsLayoutTimeout: number | null = null
 
 const gameLoading = ref(true)
@@ -282,7 +306,7 @@ watch(gameHudActive, active => {
 }, {flush: 'sync'})
 const awakeningPrompt = StoryManager.prompt
 const awakeningPromptStyle = StoryManager.promptStyle
-const {activeQuest, questAnnouncement, questUnread} = StoryManager
+const {activeQuest, questAnnouncement, questUnread, questObjectivesUnread} = StoryManager
 const loadingPhaseKey = ref('app.loadingPreparing')
 const loadingProgress = ref(5)
 
@@ -375,6 +399,7 @@ const closeErrorDialog = () => {
 }
 
 const startLocalCharacter = async (profile: CharacterProfile) => {
+    localCharacterProfile = profile
     loginRequestStarted()
     try {
         // Unmount previews before disposing their scene.
@@ -529,7 +554,7 @@ const returnToLoginFromAccountCharacterName = () => {
 }
 
 const onSessionEnded = () => {
-    void logout(false)
+    void logout()
 }
 
 const onLoadingProgress = (event: Event) => {
@@ -607,8 +632,10 @@ watch(isDead, (dead) => {
         return
     }
     SignpostReader.close()
-    deathDialogTime.value = Date.now()
-    deathDialogTimer = window.setInterval(() => deathDialogTime.value = Date.now(), 250)
+    if (!restartStarterMineOnDeath.value) {
+        deathDialogTime.value = Date.now()
+        deathDialogTimer = window.setInterval(() => deathDialogTime.value = Date.now(), 250)
+    }
     displaySettingsDialog.value = false
     displayRestartPrompt.value = false
     displayInventoryDialog.value = false
@@ -649,6 +676,7 @@ onMounted(async () => {
     window.addEventListener('game:account-character-name-check', onAccountCharacterNameCheck as EventListener)
     window.addEventListener('game:session-ended', onSessionEnded)
     window.addEventListener('game:loading-progress', onLoadingProgress)
+    window.addEventListener('contextmenu', onGameContextMenu, true)
     document.addEventListener('keydown', onKeyDown)
     document.addEventListener('keyup', onKeyUp)
     await nextTick()
@@ -696,6 +724,7 @@ onUnmounted(() => {
     window.removeEventListener('game:account-character-name-check', onAccountCharacterNameCheck as EventListener)
     window.removeEventListener('game:session-ended', onSessionEnded)
     window.removeEventListener('game:loading-progress', onLoadingProgress)
+    window.removeEventListener('contextmenu', onGameContextMenu, true)
     document.removeEventListener('keydown', onKeyDown)
     document.removeEventListener('keyup', onKeyUp)
 })
@@ -707,6 +736,7 @@ const onKeyDown = (event: KeyboardEvent) => {
         void Renderer.toggleFullscreen()
         return
     }
+    if (worldLoading.value) return
     if (signpostEntries.value.length) {
         if (event.key === 'Escape') SignpostReader.close()
         event.preventDefault()
@@ -759,6 +789,10 @@ const onKeyUp = (event: KeyboardEvent) => {
     Controller.processKeyup(event)
 }
 
+const onGameContextMenu = (event: MouseEvent) => {
+    if (gameSessionActive.value) event.preventDefault()
+}
+
 const loginRequestSent = () => {
     loadingPhaseKey.value = 'app.loadingConnecting'
     loadingProgress.value = 20
@@ -766,7 +800,6 @@ const loginRequestSent = () => {
     if (Settings.deviceType !== 'DESKTOP') {
         requestFullscreen()
     }
-    document.oncontextmenu = () => false
     displayLoginDialog.value = false
     displayGuestCharacterCreationDialog.value = false
     displayAccountCharacterNameDialog.value = false
@@ -792,14 +825,15 @@ const showInventoryDialog = () => {
     })
 }
 
-const showCharacterDialog = (quests = questUnread.value) => {
+const showCharacterDialog = (questId?: string) => {
     if (isDead.value) {
         return
     }
     AudioManager.playGuiButtonClick()
+    const showQuests = questId !== undefined || questUnread.value
     displayCharacterDialog.value = true
     nextTick(() => {
-        characterDialog.value?.openDialog(quests)
+        characterDialog.value?.openDialog(showQuests, questId)
     })
 }
 
@@ -913,7 +947,13 @@ const reloadPage = async () => {
     window.location.reload()
 }
 
-const logout = async (notifyServer: boolean = true) => {
+const restartStarterMine = () => {
+    if (localCharacterProfile && restartStarterMineOnDeath.value) void logout(localCharacterProfile)
+}
+
+const logout = async (restartProfile?: CharacterProfile) => {
+    if (endingSession) return
+    endingSession = true
     closeGameplayDialogs()
     gameSessionActive.value = false
     loginRequestSentFlag.value = false
@@ -926,9 +966,22 @@ const logout = async (notifyServer: boolean = true) => {
     loadingPhaseKey.value = 'app.loadingDisconnecting'
     loadingProgress.value = 15
     gameLoading.value = true
-    await GameManager.stopGame(false)
-    gameLoading.value = false
-    displayLoginDialog.value = true
+    try {
+        await GameManager.stopGame(false)
+        localCharacterProfile = undefined
+    } catch (error) {
+        gameSessionActive.value = GameManager.started
+        gameLoading.value = false
+        showErrorDialog(String(error), true)
+        return
+    } finally {
+        endingSession = false
+    }
+    if (restartProfile) await startLocalCharacter(restartProfile)
+    else {
+        gameLoading.value = false
+        displayLoginDialog.value = true
+    }
 }
 
 const requestFullscreen = () => {
@@ -947,15 +1000,47 @@ function resizeEventHandler() {
 </script>
 
 <style scoped>
-.quest-tracker {
+.death-dialog-message {
+    text-align: center;
+}
+
+.minimap-details {
     position: absolute;
     top: calc(var(--hud-minimap-size, 100px) + 8px);
-    right: max(4px, env(safe-area-inset-right));
-    max-width: min(180px, 45vw);
-    min-height: 36px;
-    padding: 5px 9px;
-    font-size: 0.75rem;
+    right: env(safe-area-inset-right, 0px);
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 4px;
+    pointer-events: none;
+}
+
+.quest-tracker {
+    display: flex;
+    align-items: flex-start;
+    gap: 6px;
+    padding: 4px;
+    border: 0;
+    background: none;
+    cursor: var(--ui-cursor-pointer);
+    pointer-events: auto;
+    white-space: nowrap;
+    color: rgb(var(--ui-base));
+    text-shadow: 0 1px 3px #000, 0 0 4px #000;
+    font-family: inherit;
+    font-size: 0.875rem;
+    letter-spacing: inherit;
     line-height: 1.25;
+}
+
+.quest-tracker--objectives-unread .quest-tracker-title {
+    color: rgb(var(--gui-gold));
+    animation: quest-title-pulse 1.05s ease-in-out infinite alternate;
+}
+
+@keyframes quest-title-pulse {
+    from { color: rgb(var(--ui-base)); }
+    to { text-shadow: 0 1px 3px #000, 0 0 7px rgba(var(--gui-gold), .8); }
 }
 
 .character-quest-unread::before {
@@ -976,6 +1061,7 @@ function resizeEventHandler() {
 }
 
 @media (prefers-reduced-motion: reduce) {
+    .quest-tracker--objectives-unread .quest-tracker-title,
     .character-quest-unread::before { animation: none; }
 }
 

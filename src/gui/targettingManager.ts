@@ -20,6 +20,7 @@ import { SignpostReader } from '@/gui/signpostReader'
 export const TargetingManager = {
     selectedTarget: null as Targetable | null,
     selectedCharacterId: ref<number | null>(null),
+    selectionClearedByClick: false,
 
     targetCycleIndex: -1,
     lastCycleTime: 0 as number,
@@ -31,6 +32,7 @@ export const TargetingManager = {
     async initialize() {
         this.selectedTarget = null
         this.selectedCharacterId.value = null
+        this.selectionClearedByClick = false
         this.autoTargetingEnabled = Settings.autoTarget
     },
 
@@ -43,6 +45,7 @@ export const TargetingManager = {
 
         if (this.pointerDownTime > -1 && Date.now() - this.pointerDownTime > 1000) {
             this.autoTargetingEnabled = !this.autoTargetingEnabled
+            this.selectionClearedByClick = false
             AudioManager.playGuiButtonToggle(this.autoTargetingEnabled)
             this.pointerDownTime = -1
             Settings.autoTarget = this.autoTargetingEnabled
@@ -54,7 +57,7 @@ export const TargetingManager = {
             )
         }
 
-        if (this.autoTargetingEnabled && this.lastAutoTargetTime + 1000 < actualTime) {
+        if (this.autoTargetingEnabled && !this.selectionClearedByClick && this.lastAutoTargetTime + 1000 < actualTime) {
             if (this.selectedTarget == null) {
                 this.cycleThroughClosestTargets()
                 this.lastAutoTargetTime = actualTime
@@ -184,6 +187,18 @@ export const TargetingManager = {
         })
 
         if (target == null && !useSphere) {
+            const myChar = MyPlayer.myChar
+            if (myChar?.model?.initialized) {
+                const {x, y, z} = myChar.model.node.position
+                const halfSize = Math.max(0.35, myChar.getBoxSize() / 2)
+                const min = new Vector3(x - halfSize, y, z - halfSize)
+                const max = new Vector3(x + halfSize, y + myChar.getModelHeight(), z + halfSize)
+                if (ray.intersectsBoxMinMax(min, max)) {
+                    this.clearSelectionOnClick()
+                    return
+                }
+            }
+
             let closestDistance = Infinity
             let signpost: WoodenSignpost | null = null
             for (const object of StaticsManager.visibleStatics) {
@@ -196,11 +211,15 @@ export const TargetingManager = {
                 return
             }
         }
-        if (!useSphere && (target == null || target === this.selectedTarget)) {
-            this.resolvePickRay(ray, true)
-        } else if (target != null) {
+        if (target != null) {
+            if (target === this.selectedTarget) {
+                this.clearSelectionOnClick()
+                return
+            }
             this.setSelectedTarget(target)
             AudioManager.playGuiButtonClick()
+        } else if (!useSphere) {
+            this.resolvePickRay(ray, true)
         }
     },
 
@@ -211,6 +230,7 @@ export const TargetingManager = {
         if (this.selectedTarget !== target) {
             this.selectedTarget?.setSelectedVisual?.(false)
         }
+        this.selectionClearedByClick = false
         this.selectedTarget = target
         this.selectedCharacterId.value = target.getObjectType() === 'C' ? target.id : null
         target.setSelectedVisual?.(true)
@@ -266,6 +286,21 @@ export const TargetingManager = {
         }
 
         this.requestCombatApproach()
+    },
+
+    clearSelectionOnClick() {
+        const target = this.selectedTarget
+        if (!target || MyPlayer.isDead.value) return
+
+        this.selectionClearedByClick = true
+        const repeat = MyPlayer.repeatingSpell
+        if (target === MyPlayer.myChar?.autoAttackTarget || target === MyPlayer.magicArrowTarget
+            || (repeat?.action === CharacterActions.MAGIC_ARROW && repeat.target === target)) {
+            MyPlayer.stopActions(true)
+        } else {
+            this.unselectTarget()
+        }
+        AudioManager.playGuiButtonClick()
     },
 
     unselectTarget() {

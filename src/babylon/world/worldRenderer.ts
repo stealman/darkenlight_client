@@ -171,10 +171,10 @@ export const WorldRenderer = {
         else this.renderWorld()
     },
 
-    refreshTreeRendering(warmShaders = false) {
+    refreshTreeRendering() {
         this.renderTrees(TerrainManager.usesOutdoorTerrain())
         Lights.invalidateStaticShadowMaps()
-        if (warmShaders) void TreeManager.warmUpShaders()?.catch(error => console.warn('Tree shader warm-up failed', error))
+        void TreeManager.warmUpShaders()?.catch(error => console.warn('Tree shader warm-up failed', error))
     },
 
     renderTrees(outdoor: boolean, deferGround = false) {
@@ -206,10 +206,7 @@ export const WorldRenderer = {
     flushMovementRendering() {
         if (!ViewportManager.viewPortInitialized) return
         if (!TerrainManager.usesOutdoorTerrain()) {
-            if (TerrainManager.cavernTerrain?.flushUpload() && StaticsManager.hasCavernArchways()) {
-                StaticsManager.refreshCavernArchways()
-                Lights.invalidateStaticShadowMaps()
-            }
+            if (TerrainManager.cavernTerrain?.flushUpload()) StaticsManager.refreshCavernSurfaceScenery()
             return
         }
         if (this.pendingOutdoorScenery) {

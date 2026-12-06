@@ -396,9 +396,9 @@ export const CharacterManager = {
         }
     },
 
-    characterDied(id: number) {
+    characterDied(id: number, restartStarterMine?: true) {
         if (id === MyPlayer.myChar.id) {
-            MyPlayer.die()
+            MyPlayer.die(restartStarterMine)
             return
         }
         const char = this.characters.get(id)

@@ -166,7 +166,9 @@ export class StoneObstacleBatches {
                 this.highlightMaterial = material
             }
             const mesh = new Mesh('stoneObstacleHighlight-' + source.mesh.name, this.parent.getScene())
-            source.mesh.geometry!.applyToMesh(mesh)
+            // Babylon attaches thin-instance buffers to the geometry. Keep the
+            // highlight batch's buffer independent of the visible stones.
+            VertexData.ExtractFromMesh(source.mesh).applyToMesh(mesh)
             mesh.parent = this.parent
             mesh.material = this.highlightMaterial
             mesh.isPickable = false

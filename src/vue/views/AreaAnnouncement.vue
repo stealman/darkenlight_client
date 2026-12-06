@@ -1,7 +1,7 @@
 <template>
     <div class="area-announcement" role="status" aria-live="polite" aria-atomic="true">
         <div v-if="showQuest && questAnnouncement" class="area-announcement-name quest-announcement"
-            @animationend.self="dismissQuest">
+            @animationstart.self="emit('questShown')" @animationend.self="dismissQuest">
             <small>{{ t('story.newQuest') }}</small>
             <span class="ui-text-gradient ui-text-gradient--no-shadow">{{ t(questAnnouncement) }}</span>
         </div>
@@ -19,7 +19,7 @@ import { useI18n } from '@/i18n'
 
 const {t} = useI18n()
 const props = defineProps<{questAnnouncement: string | null}>()
-const emit = defineEmits<{questDismissed: []}>()
+const emit = defineEmits<{questShown: [], questDismissed: []}>()
 const announcement = ref(WorldAreaManager.announcement.value)
 const showQuest = ref(false)
 watch(WorldAreaManager.announcement, value => { announcement.value = value })

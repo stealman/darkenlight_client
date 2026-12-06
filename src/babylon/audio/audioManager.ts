@@ -10,6 +10,7 @@ const menuTrackVolumeFactors = new WeakMap<Sound, number>()
 const spellSounds = new WeakMap<Scene, {casting: Sound, healingCasting: Sound, impact: Sound, healing: Sound}>()
 const SPELL_CASTING_REFERENCE_MS = 1000
 const SPELL_VOLUME_FACTOR = 0.7
+let partyJoinSoundQueued = false
 
 export const AudioManager = {
     globalVolume: 0.5,
@@ -39,6 +40,7 @@ export const AudioManager = {
     guiButtonToggleOffSound: null as Sound | null,
     guiTickSound: null as Sound | null,
     guiFailSound: null as Sound | null,
+    newQuestSound: null as Sound | null,
     partyJoinSound: null as Sound | null,
     partyLeaveSound: null as Sound | null,
 
@@ -115,7 +117,9 @@ export const AudioManager = {
         this.loadDeathRattleSound(MonsterSoundTypes.DEER, "death-deer.ogg", scene, { volume: 0.8, playbackRate: 1 } );
         this.loadDeathRattleSound(MonsterSoundTypes.ZOMBIE, "death-zombie.ogg", scene, { volume: 1, playbackRate: 1 } );
         this.loadDeathRattleSound(MonsterSoundTypes.WRAITH, "death-wraith.ogg", scene, { volume: 0.6, playbackRate: 1 } );
+        this.loadDeathRattleSound(MonsterSoundTypes.SPIDER, "death-spider.ogg", scene, { volume: 1, playbackRate: 1 } );
         this.loadMonsterAttackSound(MonsterAttackSoundTypes.WRAITH, "att-wraith.ogg", scene, { volume: 0.75, playbackRate: 1 } );
+        this.loadMonsterAttackSound(MonsterAttackSoundTypes.SPIDER, "att-spider.ogg", scene, { volume: 0.75, playbackRate: 1 } );
 
         // Ambient sounds
         this.loadAmbientSound(AmbientSoundTypes.WINTER_FOREST, "winter-forest.ogg", scene, { volume: AmbientSoundTypes.WINTER_FOREST.defaultVolume, playbackRate: 1, loop: true } );
@@ -186,6 +190,8 @@ export const AudioManager = {
             volume: 0.3,
             playbackRate: 1.25,
         });
+
+        this.newQuestSound = new Sound('newQuest', AudioManager.BASE_PATH_GUI + 'new-quest.ogg', scene)
 
         this.partyJoinSound = new Sound('partyJoin', AudioManager.BASE_PATH_GUI + 'party-join.ogg', scene, undefined, {
             volume: 0.825,
@@ -637,10 +643,21 @@ export const AudioManager = {
         }
     },
 
-    playPartyJoin() {
-        if (this.partyJoinSound?.isReady()) {
-            this.partyJoinSound.play()
+    playNewQuest() {
+        if (this.newQuestSound?.isReady()) {
+            this.newQuestSound.play()
         }
+    },
+
+    playPartyJoin() {
+        const sound = this.partyJoinSound
+        if (!sound?.isReady() || partyJoinSoundQueued) return
+        // Completing a quest objective can also add a companion in the same response.
+        partyJoinSoundQueued = true
+        queueMicrotask(() => {
+            partyJoinSoundQueued = false
+            if (this.partyJoinSound === sound) sound.play()
+        })
     },
 
     playPartyLeave() {
@@ -784,10 +801,12 @@ export const MonsterSoundTypes = {
     SKELETON: 'SKELETON',
     ZOMBIE: 'ZOMBIE',
     WRAITH: 'WRAITH',
+    SPIDER: 'SPIDER',
     CAT: 'CAT',
     DEER: 'DEER',
 }
 
 export const MonsterAttackSoundTypes = {
     WRAITH: 'WRAITH',
+    SPIDER: 'SPIDER',
 }

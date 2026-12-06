@@ -1,6 +1,5 @@
-import { Scene, PointerEventTypes, Vector3, PointerInfo, Matrix, Ray} from '@babylonjs/core'
+import { Scene, PointerEventTypes, Vector3, Matrix, Ray, type PointerInfo} from '@babylonjs/core'
 import {MyPlayer} from "@/data/myPlayer";
-import { Settings } from '@/settings/settings'
 import { ViewportManager } from '@/utils/viewport'
 import { WorldAreaPreview } from '@/gm/worldAreaPreview'
 import { GMSceneManager } from '@/babylon/gm/GmSceneManager'
@@ -12,6 +11,7 @@ import { ActionButtonsManager } from '@/gui/actionButtonsManager'
 import { GuiButtonsManager } from '@/gui/guiButtonsManager'
 import { GroundItemsManager } from '@/babylon/world/groundItemsManager'
 import { StaticsManager } from '@/babylon/world/statics/staticsManager'
+import { CampBarrel } from '@/babylon/world/statics/objects/campObjects'
 import { CharacterManager } from '@/babylon/character/characterManager'
 import { MonsterManager } from '@/babylon/monsters/monsterManager'
 import { NpcManager } from '@/babylon/npc/npcManager'
@@ -22,7 +22,6 @@ const HOVER_AXES = ['x', 'y', 'z'] as const
 const GM_TILE_HOVER_INTERVAL_MS = 50
 
 export const Controller = {
-    leftPressedTime: 0,
     rightMousePressedTime: 0,
 
     lastDragMove: { x: 0, y: 0 },
@@ -71,7 +70,7 @@ export const Controller = {
         const onPointerLeave = () => {
             cancelGmHover()
             this.hoverPointer = null
-            if (!GuiButtonsManager.stonePointedByTouch) GuiButtonsManager.setPointedStone(null)
+            GuiButtonsManager.setPointedStone(null)
             if (!GMManager.staticHoverActive) return
             GMManager.staticHoverActive = false
             GMSceneManager.hoverBlockMarker?.setEnabled(false)
@@ -85,66 +84,50 @@ export const Controller = {
             if (StoryManager.blocked.value) return
             if (pointerInfo.type === PointerEventTypes.POINTERDOWN) cancelGmHover()
             if (WorldAreaPreview.handlePointer(pointerInfo, scene)) return
-            if ((pointerInfo.event as PointerEvent).pointerType === 'mouse' &&
+            const event = pointerInfo.event as PointerEvent
+            if (event.pointerType === 'mouse' &&
                 (pointerInfo.type === PointerEventTypes.POINTERMOVE || pointerInfo.type === PointerEventTypes.POINTERDOWN)) {
-                this.hoverPointer = { x: pointerInfo.event.clientX, y: pointerInfo.event.clientY }
+                this.hoverPointer = { x: event.clientX, y: event.clientY }
             }
             if (MyPlayer.isDead.value) {
                 return
             }
 
-            // Touch device
-            if (Settings.touchEnabled) {
-                if (pointerInfo.type === PointerEventTypes.POINTERDOWN) {
-                    this.leftPressedTime = new Date().getTime()
-                    this.resolveLeftPressed(pointerInfo, scene)
-                }
-                if (pointerInfo.type === PointerEventTypes.POINTERUP) {
-
-                }
-            } else {
-                // NO BUTTONS PRESSED
-                if (pointerInfo.type === PointerEventTypes.POINTERMOVE && pointerInfo.event.buttons === 0
-                    && GMManager.gmPanelVisible.value && GMManager.consumePointerMoveEvents) {
-                    queueGmHover()
-                }
-
-                // LEFT MOUSE PRESSED
-                if (pointerInfo.event.buttons === 1) {
-                    if (pointerInfo.type === PointerEventTypes.POINTERDOWN) {
-                        if (GMManager.gmPanelVisible.value && GMManager.consumeLeftClickEvents) {
-                            const foundTile = this.pickGmTile(scene, true)
-                            if (GMManager.tab === GmTabs.BUILDINGS_EDIT) {
-                                scene.createPickingRayToRef(scene.pointerX, scene.pointerY, this.hoverWorld, this.hoverRay, scene.activeCamera)
-                                GMManager.onBuildingClick(this.hoverRay, foundTile)
-                            } else if (foundTile) {
-                                GMManager.onLeftClickEvent(pointerInfo.event.shiftKey)
-                            }
-                        } else {
-                            this.resolveLeftPressed(pointerInfo, scene)
-                        }
+            const touch = event.pointerType === 'touch'
+            if (pointerInfo.type === PointerEventTypes.POINTERDOWN && (touch || event.buttons === 1)) {
+                if (touch) this.hoverPointer = null
+                if (GMManager.gmPanelVisible.value && GMManager.consumeLeftClickEvents) {
+                    const foundTile = this.pickGmTile(scene, true)
+                    if (GMManager.tab === GmTabs.BUILDINGS_EDIT) {
+                        scene.createPickingRayToRef(scene.pointerX, scene.pointerY, this.hoverWorld, this.hoverRay, scene.activeCamera)
+                        GMManager.onBuildingClick(this.hoverRay, foundTile)
+                    } else if (foundTile) {
+                        GMManager.onLeftClickEvent(event.shiftKey)
                     }
+                } else {
+                    this.resolveLeftPressed(scene)
                 }
+            }
+            if (touch) return
 
-                // RIGHT MOUSE BUTTON DOWN
-                if (pointerInfo.type === PointerEventTypes.POINTERDOWN && pointerInfo.event.button === 2) {
-                    this.movementInputCancelled = false
-                    this.rightMousePressedTime = new Date().getTime()
-                    this.resolveRightPresssed(pointerInfo)
-                }
+            if (pointerInfo.type === PointerEventTypes.POINTERMOVE && event.buttons === 0
+                && GMManager.gmPanelVisible.value && GMManager.consumePointerMoveEvents) {
+                queueGmHover()
+            }
 
-                // RIGHT MOUSE BUTTON UP
-                if (pointerInfo.type === PointerEventTypes.POINTERUP && pointerInfo.event.button === 2) {
-                    MyPlayer.stopMove()
-                    this.rightMousePressedTime = 0
-                    this.lastRightPointerPosition = null
-                    this.movementInputCancelled = false
-                }
-
-                // MOUSE MOVE
-                if (!this.movementInputCancelled && pointerInfo.type === PointerEventTypes.POINTERMOVE && pointerInfo.event.buttons === 2) {
-                    this.resolveRightDrag(pointerInfo);
-                }
+            if (pointerInfo.type === PointerEventTypes.POINTERDOWN && event.button === 2) {
+                this.movementInputCancelled = false
+                this.rightMousePressedTime = Date.now()
+                this.resolveRightPresssed(pointerInfo)
+            }
+            if (pointerInfo.type === PointerEventTypes.POINTERUP && event.button === 2) {
+                MyPlayer.stopMove()
+                this.rightMousePressedTime = 0
+                this.lastRightPointerPosition = null
+                this.movementInputCancelled = false
+            }
+            if (!this.movementInputCancelled && pointerInfo.type === PointerEventTypes.POINTERMOVE && event.buttons === 2) {
+                this.resolveRightDrag(pointerInfo)
             }
         })
     },
@@ -156,7 +139,7 @@ export const Controller = {
         const canvas = scene.getEngine().getRenderingCanvas()
         if (!pointer || !canvas || !document.hasFocus() || MyPlayer.isDead.value ||
             GMManager.consumePointerMoveEvents || document.elementFromPoint(pointer.x, pointer.y) !== canvas) {
-            if (!GuiButtonsManager.stonePointedByTouch) GuiButtonsManager.setPointedStone(null)
+            GuiButtonsManager.setPointedStone(null)
             return
         }
 
@@ -346,18 +329,28 @@ export const Controller = {
         }
     },
 
-    resolveLeftPressed(pointerInfo: PointerInfo, scene: Scene) {
-        if ((pointerInfo.event as PointerEvent).pointerType === 'touch') {
-            this.hoverPointer = null
-            scene.createPickingRayToRef(scene.pointerX, scene.pointerY, this.hoverWorld, this.hoverRay, scene.activeCamera)
-            const stone = StaticsManager.stoneObstacles?.pick(this.hoverRay) ?? null
-            GuiButtonsManager.setPointedStone(stone, stone !== null)
-            if (stone) return
+    resolveLeftPressed(scene: Scene) {
+        scene.createPickingRayToRef(scene.pointerX, scene.pointerY, this.hoverWorld, this.hoverRay, scene.activeCamera)
+
+        let barrel: CampBarrel | null = null
+        let nearestDistance = Infinity
+        for (const object of StaticsManager.visibleStatics) {
+            if (!(object instanceof CampBarrel)) continue
+            object.setPickBounds(this.hoverMin, this.hoverMax)
+            const distance = this.getHoverBoxDistance()
+            if (distance < nearestDistance) {
+                barrel = object
+                nearestDistance = distance
+            }
         }
-        const { clientX, clientY } = pointerInfo.event
-        const pick = scene.pick(clientX, clientY)
-        if (!pick?.ray) return
-        TargetingManager.resolvePickRay(pick.ray)
+        const stone = StaticsManager.stoneObstacles?.pick(this.hoverRay, nearestDistance)
+        if (stone) {
+            GuiButtonsManager.pushStone(stone)
+        } else if (barrel) {
+            GuiButtonsManager.openBarrel(barrel)
+        } else {
+            TargetingManager.resolvePickRay(this.hoverRay)
+        }
     },
 
     resolveRightPresssed(pointerInfo) {

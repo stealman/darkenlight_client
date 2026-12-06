@@ -69,6 +69,78 @@ test('character saves exclude world definitions and reload the unchanged base wo
     assert.throws(() => parseSave(EJSON.stringify({...save, collections: {...save.collections, worlds: base.worlds}}), 'world'), /unsupported/)
 })
 
+test('a failed starter mine run resets on local runtime startup and preserves the same character', async t => {
+    const {startGameRuntime} = require(join(server, 'src/runtime/gameRuntime.ts'))
+    const {CharacterDocument} = require(join(server, 'src/db/documents/characterDoc.ts'))
+    const {GameManager} = require(join(server, 'src/game/game.ts'))
+    const {GameProcessor} = require(join(server, 'src/processor/gameProcessor.ts'))
+    const {BotManager} = require(join(server, 'src/bot/botManager.ts'))
+    const {StoryManager} = require(join(server, 'src/game/storyManager.ts'))
+    const {CharacterDeath} = require(join(server, 'src/network/messages.ts'))
+    const mine = {id: 2, getHighestOccupiedPos: () => 0}
+    const oldMine = GameManager.worlds.get(mine.id)
+    t.after(() => {
+        if (oldMine) GameManager.worlds.set(mine.id, oldMine)
+        else GameManager.worlds.delete(mine.id)
+    })
+    const initializeWorld = t.mock.method(GameManager, 'initialize', async () => GameManager.worlds.set(mine.id, mine))
+    const restoreMine = t.mock.method(StoryManager, 'restoreMineExit', () => {})
+    t.mock.method(BotManager, 'initialize', async () => {})
+    t.mock.method(GameProcessor, 'initialize', () => {})
+
+    const fallen = {
+        _id: new ObjectId(), id: 8, name: 'Test Miner', class: 'MYSTIC', gender: 'F', created: new Date(),
+        gameData: {world: 2, x: 104, z: 82, hp: 0, mp: 0, st: 7, emeralds: 20, deadAt: 1},
+        story: {awakening: 'complete', escapeQuest: 'passageOpened', ulrik: 'helped', mineExitStone: {from: {x: 105, z: 82}, to: {x: 106, z: 82}}},
+        skillSet: {stavesAndWands: {rank: 2, experience: 400}}, equipSet: {}, inventory: {items: [{id: 15}]},
+        bank: {items: [{id: 16}]}, monsterExperience: {Spiders: 10}, companionBotIds: [1], gameTimeMs: 12000,
+        mapExploration: {2: {'0:0': 'mine'}}, spawnStates: [{worldId: 2}], resourceStates: [{worldId: 2}],
+    }
+    const start = async character => {
+        let persisted = null
+        const storage = new LocalGameStorage('intro-test', {characters: [character]}, async value => { persisted = value })
+        await startGameRuntime(nodePlatform, storage, {restoreStoryWorld: true})
+        const [record] = await storage.execute({collection: 'characters', method: 'findAll', args: []})
+        return {record, persisted}
+    }
+
+    const {record, persisted} = await start(fallen)
+    assert.ok(persisted, 'The restart is saved before login')
+    assert.ok(record._id.equals(fallen._id))
+    assert.deepEqual([record.id, record.name, record.class, record.gender], [8, 'Test Miner', 'MYSTIC', 'F'])
+    assert.deepEqual(record.story, {awakening: 'pending'})
+    assert.deepEqual([record.gameData.world, record.gameData.x, record.gameData.z], [2, 97, 74])
+    assert.ok(record.gameData.hp > 0)
+    assert.equal(record.gameData.deadAt, undefined)
+    assert.equal(record.gameData.emeralds, 0)
+    assert.equal(record.skillSet.stavesAndWands.rank, 1)
+    assert.ok(record.equipSet.weapon)
+    assert.deepEqual(record.inventory.items, [])
+    assert.deepEqual(record.bank.items, [])
+    assert.deepEqual(record.monsterExperience, {})
+    assert.deepEqual(record.companionBotIds, [])
+    assert.deepEqual(record.mapExploration, {})
+    assert.equal(record.gameTimeMs, 0)
+    assert.deepEqual(initializeWorld.mock.calls[0].arguments, [undefined, undefined])
+    assert.equal(restoreMine.mock.calls[0].arguments[0], undefined)
+
+    const char = CharacterDocument.toCharacter(record)
+    char.conn = {peer: {staticWorldMaps: true}}
+    char.data.hp = 0
+    assert.deepEqual(new CharacterDeath(char).d, {id: 8, restartStarterMine: true})
+    char.respawn(true)
+    assert.equal(char.data.hp, 0)
+    char.escapedStarterMine = true
+    assert.deepEqual(new CharacterDeath(char).d, {id: 8})
+
+    const revisiting = {...fallen, mapExploration: {1: {'0:0': 'surface'}, ...fallen.mapExploration}}
+    const normalDeath = await start(revisiting)
+    assert.deepEqual(normalDeath.record.story, fallen.story)
+    assert.equal(normalDeath.persisted, null)
+    assert.deepEqual(initializeWorld.mock.calls[1].arguments, [fallen.spawnStates, fallen.resourceStates])
+    assert.deepEqual(restoreMine.mock.calls[1].arguments[0], fallen.story)
+})
+
 test('browser PNG decoding preserves every authored map pixel from the Node decoder', async () => {
     const directory = join(server, 'assets/maps')
     for (const file of readdirSync(directory).filter(name => /_map_(height|terrain|gathering|surface)\.png$/.test(name))) {

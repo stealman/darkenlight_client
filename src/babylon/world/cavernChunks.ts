@@ -99,6 +99,7 @@ export type CavernWorkerRequest =
     | {type: 'prioritize'; x: number; z: number}
 
 export type CavernWorkerResult =
+    | {type: 'index'; chunks: CavernChunkPosition[]}
     | {type: 'chunk'; chunk: CavernChunk}
     | {type: 'complete'}
 

@@ -41,6 +41,9 @@ import { Utils } from '@/utils/utils'
 import { MiniMap } from '@/utils/minimap'
 import { MonsterCatalog } from '@/data/monsterCatalog'
 import { StoryManager } from '@/data/storyManager'
+import { coverWorld, worldLoading } from '@/gui/worldLoading'
+import { WorldDataManager } from '@/data/worldDataManager'
+import { EquipManager } from '@/babylon/item/equipManager'
 
 export const MessageProcessor = {
 
@@ -106,7 +109,13 @@ export const MessageProcessor = {
                     break
                 }
                 case 6: this.charMove(msg.d); break
-                case 7: this.processWorldData(msg.d); break
+                case 7:
+                    if (GameManager.started && MyPlayer.myChar && MyPlayer.worldId !== msg.d.id) {
+                        MyPlayer.beginWorldTransition()
+                        await coverWorld()
+                    }
+                    this.processWorldData(msg.d)
+                    break
                 case 8: this.removeMonster(msg.d); break
                 case 9: this.processWorldChunkData(msg.d, !starting); break
                 case 10: this.monsterMoveStop(msg.d); break
@@ -175,7 +184,11 @@ export const MessageProcessor = {
                 case 91: this.processPushThrough(msg.d); break
                 case 59: this.processCharacterDeath(msg.d); break
                 case 66: this.processCharacterCombatApproach(msg.d); break
-                case 60: this.processCharacterTeleport(msg.d); break
+                case 60: {
+                    const preparation = this.processCharacterTeleport(msg.d)
+                    if (preparation) await preparation
+                    break
+                }
                 case 61: this.processCharacterRespawn(msg.d); break
                 case 62: this.processGMWorlds(msg.d); break
                 case 63: this.processGMItemCodebook(msg.d); break
@@ -500,8 +513,8 @@ export const MessageProcessor = {
         CharacterManager.basicDataChange(data)
     },
 
-    processCharacterDeath(data) {
-        CharacterManager.characterDied(data.id)
+    processCharacterDeath(data: {id: number, restartStarterMine?: true}) {
+        CharacterManager.characterDied(data.id, data.restartStarterMine)
     },
 
     processCharacterTeleport(data: {id: number, x: number, y: number, z: number, fx: number, fy: number, fz: number, departure: boolean}) {
@@ -510,23 +523,40 @@ export const MessageProcessor = {
         CharacterManager.characterTeleported(data)
         if (!ownArrival) return
 
-        // The simulation queues terrain and the destination's entity chunks
-        // before this arrival packet. Rebuild at the final position, then keep
-        // movement locked until that world has actually rendered a frame.
-        WorldRenderer.renderWorld()
+        const changingWorld = worldLoading.value
         const version = MyPlayer.worldTransitionVersion
-        const afterRender = Renderer.scene.onAfterRenderObservable
-        const arrivalObserver = afterRender.add(() => {
-            if (version !== MyPlayer.worldTransitionVersion) {
+        const scene = Renderer.scene
+        const prepareArrival = () => {
+            if (version !== MyPlayer.worldTransitionVersion) return
+            // Terrain and entity chunks precede the arrival. Rebuild from the
+            // final position while the destination is still under the loading screen.
+            if (changingWorld) Renderer.prepareGameView()
+            WorldRenderer.renderWorld()
+            const outdoorView = changingWorld && !Lights.indoor ? TerrainManager.outdoorTerrain?.trackViewDraws() : undefined
+            const afterRender = scene.onAfterRenderObservable
+            const arrivalObserver = afterRender.add(() => {
+                if (version !== MyPlayer.worldTransitionVersion) {
+                    outdoorView?.dispose()
+                    afterRender.remove(arrivalObserver)
+                    return
+                }
+                if (Lights.indoor && TerrainManager.cavernTerrain?.isReadyAt(data.x, data.z) === false) return
+                if (changingWorld && (
+                    (Lights.indoor && !TerrainManager.currentCavern?.isVisibleTerrainReady())
+                    || outdoorView?.isReady() === false
+                    || EquipManager.pendingModels.size > 0
+                )) return
+                outdoorView?.dispose()
                 afterRender.remove(arrivalObserver)
-                return
-            }
-            if (Lights.indoor && TerrainManager.cavernTerrain?.isReadyAt(data.x, data.z) === false) return
-            afterRender.remove(arrivalObserver)
-            MyPlayer.stopMovementForTeleport()
-            MyPlayer.worldTransitionPending = false
-            MiniMap.updateMiniMap()
-        })
+                MyPlayer.stopMovementForTeleport()
+                MyPlayer.worldTransitionPending = false
+                MiniMap.updateMiniMap()
+                if (changingWorld) worldLoading.value = false
+            })
+        }
+        const terrainLoad = changingWorld ? WorldDataManager.terrainRenderLoad : undefined
+        if (terrainLoad) return terrainLoad.ready.then(prepareArrival)
+        prepareArrival()
     },
 
     processGMWorlds(data: GMWorldsData) {

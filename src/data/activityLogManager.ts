@@ -32,10 +32,14 @@ export const ActivityLogManager = {
         this.lastAttackSkillName = ''
         this.state.entries = []
     },
-    initialize(id: number, saveSlot?: string) {
+    initialize(id: number, saveSlot?: string, startFresh = false) {
         this.reset()
         this.storageKey = saveSlot === undefined ? `activityLog:${id}` : `activityLog:local:${saveSlot}:${id}`
         try {
+            if (startFresh) {
+                localStorage.removeItem(this.storageKey)
+                return
+            }
             const saved = JSON.parse(localStorage.getItem(this.storageKey) || '[]')
             if (Array.isArray(saved)) this.state.entries = saved.filter(e => e && Number.isFinite(e.id) && Number.isFinite(e.time) && typeof e.text === 'string' && (!e.color || /^#[0-9a-f]{6}$/i.test(e.color))).slice(-1000).map((entry: ActivityEntry) => {
                 // Retain the new presentation for history written before split damage values.

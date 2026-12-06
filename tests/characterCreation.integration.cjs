@@ -141,6 +141,16 @@ async function main() {
                 throw new Error('Page reloaded after choosing character class')
             }),
         ])
+        await page.evaluate(async () => {
+            const {AudioManager} = await import('/src/babylon/audio/audioManager.ts')
+            const playNewQuest = AudioManager.playNewQuest.bind(AudioManager)
+            window.__questSoundDuringBanner = []
+            AudioManager.playNewQuest = () => {
+                const banner = document.querySelector('.area-announcement-name')
+                window.__questSoundDuringBanner.push(banner?.classList.contains('quest-announcement') ?? false)
+                playNewQuest()
+            }
+        })
         await page.locator('.awakening-prompt button').click()
         await page.locator('#system-buttons').waitFor()
         const areaBanner = page.locator('.area-announcement-name:not(.quest-announcement)')
@@ -151,6 +161,8 @@ async function main() {
         assert.equal(await areaBanner.count(), 0)
         assert.equal(await page.locator('#btn-character.character-quest-unread').count(), 0)
         await questBanner.waitFor({state: 'hidden'})
+        assert.deepEqual(await page.evaluate(() => window.__questSoundDuringBanner), [true],
+            'The new quest sound must start once, during the quest announcement')
         const questAlert = page.locator('#btn-character.character-quest-unread')
         await questAlert.waitFor()
         assert.equal(await page.locator('#minimap-fps').count(), 0)
@@ -158,16 +170,40 @@ async function main() {
         const questTab = page.locator('#story-quests-tab')
         await questTab.waitFor()
         assert.equal(await questTab.getAttribute('aria-selected'), 'true')
+        assert.equal(await questTab.locator('.quest-star').textContent(), '★')
         assert.equal(await questAlert.count(), 0)
         const quest = page.locator('.quest-toggle')
         assert.equal(await quest.getAttribute('aria-expanded'), 'false')
         await quest.click()
         assert.equal(await quest.getAttribute('aria-expanded'), 'true')
+        await quest.click()
+        assert.equal(await quest.getAttribute('aria-expanded'), 'false')
         await page.locator('#story-log-tab').click()
         await page.locator('#character-dialog-backdrop').evaluate(backdrop => backdrop.click())
-        await page.locator('.quest-tracker').click()
-        assert.equal(await questTab.getAttribute('aria-selected'), 'true')
+        const tracker = page.locator('.quest-tracker')
+        await tracker.click()
+        await page.locator('#story-quests-tab[aria-selected="true"]').waitFor()
+        assert.equal(await quest.getAttribute('aria-expanded'), 'true')
         await page.locator('#character-dialog-backdrop').evaluate(backdrop => backdrop.click())
+        assert.equal(await tracker.evaluate(element => getComputedStyle(element).paddingRight), '4px')
+        assert.equal(await tracker.locator('.quest-star').textContent(), '★')
+        await page.waitForFunction(async () => {
+            const {MiniMap} = await import('/src/utils/minimap.ts')
+            const {MyPlayer} = await import('/src/data/myPlayer.ts')
+            const {StaticsManager} = await import('/src/babylon/world/statics/staticsManager.ts')
+            const exit = [...StaticsManager.dungeonEntrances].find(entrance => entrance.status.destinationWorldId === 1)
+            if (!exit) return false
+            const canvas = document.querySelector('#miniMapCanvas')
+            const scale = canvas.width / (MiniMap.viewSize * 0.68)
+            const dx = (exit.renderPosition.z - MyPlayer.myChar.pos.z) * scale
+            const dy = (exit.renderPosition.x - MyPlayer.myChar.pos.x) * scale
+            const x = Math.round(canvas.width / 2 + (dy - dx) * Math.SQRT1_2)
+            const y = Math.round(canvas.height / 2 - (dx + dy) * Math.SQRT1_2)
+            const pixels = canvas.getContext('2d').getImageData(x - 5, y - 5, 11, 11).data
+            const [red, green, blue] = getComputedStyle(document.querySelector('.quest-tracker .quest-star')).color.match(/\d+/g).map(Number)
+            return pixels.some((channel, index) => index % 4 === 0 && channel === red
+                && pixels[index + 1] === green && pixels[index + 2] === blue)
+        }, undefined, {timeout: 10000})
         if (touch) {
             const joystick = page.locator('#joystick-zone .back')
             await joystick.waitFor({state: 'visible'})

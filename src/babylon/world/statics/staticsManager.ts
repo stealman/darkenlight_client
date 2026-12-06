@@ -483,6 +483,11 @@ export const StaticsManager = {
             this.removeObjectAt(from.x, from.z, STONE_OBSTACLE_STATIC_ID, false)
         } else return
 
+        this.rebuildStoneBatches(batches)
+        if (!stone?.isSliding || !batches.visible.has(stone)) Lights.invalidateStaticShadowMaps()
+    },
+
+    rebuildStoneBatches(batches: StoneObstacleBatches) {
         batches.clear()
         this.visibleStatics = this.visibleStatics.filter(obj => obj.type !== STONE_OBSTACLE_STATIC_ID)
         for (const obj of this.staticsByType.get(STONE_OBSTACLE_STATIC_ID) ?? []) {
@@ -498,7 +503,6 @@ export const StaticsManager = {
             }
         }
         batches.flush()
-        if (!stone?.isSliding || !batches.visible.has(stone)) Lights.invalidateStaticShadowMaps()
     },
 
     clearWorld() {
@@ -661,6 +665,16 @@ export const StaticsManager = {
         return !!this.staticsByType.get(CAVERN_ARCHWAY_STATIC_ID)?.size
     },
 
+    refreshCavernSurfaceScenery() {
+        const archways = this.hasCavernArchways()
+        const batches = this.stoneObstacles
+        const stones = !!this.staticsByType.get(STONE_OBSTACLE_STATIC_ID)?.size
+        if (archways) this.refreshCavernArchways()
+        // Stones may have been submitted at map height before the cavern surface arrived.
+        if (batches && stones) this.rebuildStoneBatches(batches)
+        if (archways || stones) Lights.invalidateStaticShadowMaps()
+    },
+
     getCavernArchwayBanks(map: MapBlock[][]) {
         const banks = []
         for (const object of this.staticsByType.get(CAVERN_ARCHWAY_STATIC_ID) ?? []) {
@@ -801,11 +815,14 @@ export const StaticsManager = {
         }
         const x = Math.floor(obj.position.x)
         const z = Math.floor(obj.position.z)
+        const y = obj instanceof StoneObstacle
+            ? TerrainManager.currentCavern?.sampleSurface(x, z) ?? obj.position.y
+            : obj.position.y
         return (obj instanceof StoneEntrance && Lights.indoor
             ? ViewportManager.isPointNearVisibleBounds(obj.renderPosition.x, obj.renderPosition.z, 3)
-            : ViewportManager.isPointInVisibleMatrix(x, z, 2, obj.position.y))
+            : ViewportManager.isPointInVisibleMatrix(x, z, 2, y))
             || ((obj instanceof CemeteryIronFence || obj instanceof StoneObstacle) && obj.getSize() > 1
-                && ViewportManager.isPointInVisibleMatrix(x + obj.getSizeX() - 1, z + obj.getSizeZ() - 1, 2, obj.position.y))
+                && ViewportManager.isPointInVisibleMatrix(x + obj.getSizeX() - 1, z + obj.getSizeZ() - 1, 2, y))
     },
 
     updateVisibleObjects() {

@@ -48,8 +48,7 @@ export const worldMessageHandlers = {
     processWorldData(data: WorldMapDataMessage) {
         const worldChanged = MyPlayer.worldId !== data.id
         if (worldChanged) {
-            if (GameManager.started && MyPlayer.myChar) MyPlayer.beginWorldTransition()
-            else MyPlayer.stopMovementForTeleport()
+            if (!GameManager.started || !MyPlayer.myChar) MyPlayer.stopMovementForTeleport()
             if (MyPlayer.activeAction?.name !== CharacterActions.HEAL.name) {
                 MyPlayer.setAction(null)
             }

@@ -138,6 +138,9 @@
   "death": {
     "title": "You died",
     "description": "Return to the world at the respawn point.",
+    "starterMineDescription": "Your escape attempt ended. The next attempt begins with waking up in the mine.",
+    "startOver": "Start over",
+    "leave": "Leave",
     "respawn": "Respawn",
     "respawnLocked": "Respawn will be available in {seconds} s.",
     "autoRespawn": "Automatic respawn in {seconds} s."
@@ -205,22 +208,6 @@
     "foggyAreas": "Fog areas",
     "graphicsHigh": "High",
     "glowLayer": "Spell glow",
-    "trees": "Render trees",
-    "treeShader": {
-      "lighting": "PBR tree lighting",
-      "bark": "Bark detail",
-      "relief": "Bark relief",
-      "snow": "Snow at tree bases",
-      "reveal": "Tree cutouts",
-      "patina": "Patina and moss (Medium/High)"
-    },
-    "treeShadows": "Tree shadows",
-    "treeLightingProfiler": {
-      "button": "Measure tree lighting",
-      "running": "Measuring. Stay in place and keep the game in the foreground.",
-      "failed": "The measurement could not finish. Try again while playing.",
-      "result": "Tree lighting measurement"
-    },
     "graphicsMedium": "Medium",
     "graphicsLow": "Low",
     "brightness": "Brightness",

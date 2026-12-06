@@ -33,7 +33,7 @@ export function startAutoAttack(this: Character, data: AutoAttackMessage, finalT
         this.autoAttackTarget.markCombatActivity()
     }
 
-    if (TargetingManager.selectedTarget === null && this === MyPlayer.myChar) {
+    if (TargetingManager.selectedTarget === null && !TargetingManager.selectionClearedByClick && this === MyPlayer.myChar) {
         TargetingManager.setSelectedTarget(this.autoAttackTarget)
     }
 

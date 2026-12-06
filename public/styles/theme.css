@@ -87,6 +87,11 @@
     text-shadow: none;
 }
 
+.quest-star {
+    color: rgb(var(--gui-gold));
+    font: 16px / 1 Arial, sans-serif;
+}
+
 .ui-emerald-text-gradient {
     display: inline-block;
     background: linear-gradient(to bottom, #75ff7c, #00bf32);
@@ -232,6 +237,46 @@
 .loading-dialog-phase {
     color: rgb(var(--ui-base));
     font-size: 0.94rem;
+}
+
+.dialog-backdrop.world-loading-backdrop {
+    inset: 0;
+    width: auto;
+    height: auto;
+    background: rgb(var(--ui-menu-backdrop));
+    z-index: 3000;
+    animation: none;
+}
+
+.world-loading-backdrop > .dialog-window {
+    animation: none;
+}
+
+.world-loading-backdrop.world-loading-enter-active {
+    animation: fadeIn 220ms ease-in-out;
+}
+
+.world-loading-leave-active {
+    transition: opacity 320ms ease-in-out;
+    pointer-events: none;
+}
+
+.world-loading-leave-active > .dialog-window {
+    visibility: hidden;
+}
+
+.world-loading-leave-to {
+    opacity: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .world-loading-backdrop.world-loading-enter-active {
+        animation: none;
+    }
+
+    .world-loading-leave-active {
+        transition: none;
+    }
 }
 
 .loading-progress-track {
