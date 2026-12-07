@@ -2,7 +2,8 @@ import { initializeDiagnostics } from './diagnostics'
 
 initializeDiagnostics()
 
-const isAdminUtilsPath = window.location.pathname === '/adminUtils' || window.location.pathname.startsWith('/adminUtils/')
+const appPath = window.location.pathname.slice(import.meta.env.BASE_URL.length - 1)
+const isAdminUtilsPath = appPath === '/adminUtils' || appPath.startsWith('/adminUtils/')
 const showBootError = (label, error) => {
     console.error(`${label} failed to start:`, error)
     const root = document.querySelector('#appWrapper')
@@ -21,11 +22,11 @@ async function boot() {
             return
         }
     }
-    if (window.location.pathname === '/adminUtils/gui') {
+    if (appPath === '/adminUtils/gui') {
         import('./adminUtils/guiPreview')
             .then(({ mountGuiPreview }) => mountGuiPreview())
             .catch((error) => showBootError('GUI preview', error))
-    } else if (window.location.pathname === '/adminUtils/spells') {
+    } else if (appPath === '/adminUtils/spells') {
         import('./adminUtils/spellPreview')
             .then(({ mountSpellPreview }) => mountSpellPreview())
             .catch((error) => showBootError('Kouzla', error))

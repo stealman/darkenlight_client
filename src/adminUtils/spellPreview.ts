@@ -106,9 +106,9 @@ export async function mountSpellPreview() {
                     <p class="admin-utils__eyebrow">Darkenlight · Admin Utils</p>
                     <h1>Kouzla</h1>
                     <nav class="admin-utils__nav" aria-label="Admin Utils">
-                        <a href="/adminUtils">Výbava</a>
-                        <a href="/adminUtils/gui">GUI</a>
-                        <a href="/adminUtils/spells" aria-current="page">Kouzla</a>
+                        <a href="adminUtils">Výbava</a>
+                        <a href="adminUtils/gui">GUI</a>
+                        <a href="adminUtils/spells" aria-current="page">Kouzla</a>
                     </nav>
                 </header>
                 <div class="spell-preview__spell">
@@ -144,7 +144,7 @@ export async function mountSpellPreview() {
                     </label>
                     <button type="button" id="spellPreviewCast" disabled>Seslat kouzlo</button>
                 </div>
-                <a class="admin-utils__back" href="/">← Zpět do hry</a>
+                <a class="admin-utils__back" href="./">← Zpět do hry</a>
             </aside>
         </main>`
 

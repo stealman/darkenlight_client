@@ -67,7 +67,7 @@ yarn.cmd build
 yarn.cmd serve --host 0.0.0.0 --port 4173 --strictPort
 ```
 
-Open `http://<PC-LAN-IP>:4173` on a phone on the same network. This serves the
+Open `http://<PC-LAN-IP>:4173/game/` on a phone on the same network. This serves the
 production `dist`, without the DEV server. Characters are saved on that device
 and browser origin; they are not synchronized between devices.
 

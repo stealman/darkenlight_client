@@ -19,9 +19,9 @@ export function createShell(root: HTMLElement) {
                     <p class="admin-utils__eyebrow">Darkenlight</p>
                     <h1>Admin Utils</h1>
                     <nav class="admin-utils__nav" aria-label="Admin Utils">
-                        <a href="/adminUtils" aria-current="page">Výbava</a>
-                        <a href="/adminUtils/gui">GUI</a>
-                        <a href="/adminUtils/spells">Kouzla</a>
+                        <a href="adminUtils" aria-current="page">Výbava</a>
+                        <a href="adminUtils/gui">GUI</a>
+                        <a href="adminUtils/spells">Kouzla</a>
                     </nav>
                     <p class="admin-utils__intro">Offline laboratoř modelů. Nepřipojuje se k hernímu serveru.</p>
                 </div>
@@ -92,7 +92,7 @@ export function createShell(root: HTMLElement) {
                         </select>
                     </label>
                 </section>
-                <a class="admin-utils__back" href="/">← Zpět do hry</a>
+                <a class="admin-utils__back" href="./">← Zpět do hry</a>
             </aside>
         </main>
     `

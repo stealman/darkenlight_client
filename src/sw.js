@@ -6,11 +6,10 @@ import { ExpirationPlugin } from 'workbox-expiration'
 cleanupOutdatedCaches()
 precacheAndRoute(self.__WB_MANIFEST)
 
-// Darkenlight itself needs an active WebSocket connection, so the application
-// shell is precached but runtime models, textures and sounds remain
-// network-loaded instead of filling the device cache during installation.
-registerRoute(new NavigationRoute(createHandlerBoundToURL('/index.html')))
-registerRoute(({sameOrigin, url}) => sameOrigin && /^\/world\/caverns\/\d+\/(LOW|MEDIUM|HIGH)\/[a-f0-9]+\.dlc$/.test(url.pathname),
+const gameScope = new URL(self.registration.scope)
+registerRoute(new NavigationRoute(createHandlerBoundToURL(new URL('index.html', gameScope).href)))
+registerRoute(({sameOrigin, url}) => sameOrigin && url.pathname.startsWith(gameScope.pathname)
+    && /^world\/caverns\/\d+\/(LOW|MEDIUM|HIGH)\/[a-f0-9]+\.dlc$/.test(url.pathname.slice(gameScope.pathname.length)),
     new CacheFirst({cacheName: 'darkenlight-cavern-regions', plugins: [new ExpirationPlugin({maxEntries: 64})]}))
 
 self.addEventListener('message', (event) => {

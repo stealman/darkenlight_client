@@ -30,6 +30,7 @@ function collectPngEntries(directory, publicPath) {
 
 export default defineConfig(async ({ mode, command }) => {
     const buildId = new Date().toISOString()
+    const base = mode === 'production' ? '/game/' : '/'
     const gmAuthoring = command === 'serve' && loadEnv(mode, __dirname, 'VITE_').VITE_GM_MODE === 'true'
     const isTauriBuild = mode === 'tauri'
     const modelsDir = path.resolve(__dirname, 'public/models')
@@ -52,7 +53,7 @@ export default defineConfig(async ({ mode, command }) => {
         : {urls: {}, files: []}
 
     return {
-    base: '/',
+    base,
     define: {
         __CLIENT_BUILD_ID__: JSON.stringify(buildId),
         __MODEL_ASSET_URLS__: JSON.stringify(modelAssets.urls),
@@ -65,6 +66,18 @@ export default defineConfig(async ({ mode, command }) => {
         adminEquipmentModifiersPlugin(path.resolve(__dirname, 'public/admin-utils/equipment-modifiers.json')),
         adminMonsterNamesPlugin(path.resolve(__dirname, '../../server/darkenlight_server/src/monster/monstersCb.ts')),
         vue(),
+        {
+            name: 'preview-origin-relative-assets',
+            configurePreviewServer(server) {
+                if (base === '/') return
+                const assetRoots = new Set(['assets', 'model-assets', ...fs.readdirSync(path.resolve(__dirname, 'public'))])
+                server.middlewares.use((request, _response, next) => {
+                    const [, root] = request.url.split(/[/?]/, 2)
+                    if (assetRoots.has(root)) request.url = base.slice(0, -1) + request.url
+                    next()
+                })
+            },
+        },
         {
             name: 'versioned-model-assets',
             generateBundle() {
@@ -95,8 +108,7 @@ export default defineConfig(async ({ mode, command }) => {
                 theme_color: '#0b1523',
                 background_color: '#0b1523',
                 display: 'standalone',
-                start_url: '/',
-                scope: '/',
+                id: '/',
                 lang: 'cs',
                 icons: [
                     { src: 'icons/darkenlight-192.png', sizes: '192x192', type: 'image/png' },
