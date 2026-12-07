@@ -186,6 +186,8 @@ export interface  AutoAttackMessage {
     prscd?: number
 }
 
+export type MonsterAttackMessage = Pick<AutoAttackMessage, 'id' | 'tgt' | 'tp' | 'dur'> & {venom?: true}
+
 export interface PowerStrikeQueueStateMessage {
     q: boolean
 }
@@ -655,6 +657,7 @@ export interface CharacterPickupData {
     item: ItemTO
     quantity: number
     time: number
+    plankPile?: string
 }
 
 export interface GMSpawnStatusData {

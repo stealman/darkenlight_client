@@ -193,7 +193,17 @@ export class MonsterTemplate {
     }
 }
 
-const SKELETON_SCALE = 0.55
+const SKELETON_SCALE = 0.5775
+const ZOMBIE_SCALE = 1.89
+
+function createZombieTemplate(id: number, scale: number, albedo = 'zombie.jpg') {
+    return new MonsterTemplate(id, 'zombie', albedo, 'zombie-normal', scale, null, 1.4)
+}
+
+// At the adult scale the glTF rig's root offset lowers the rendered body by 0.05 world units.
+function createGreatSpiderTemplate(id: number, albedo = 'great-spider.jpg', scale = 1.7) {
+    return new MonsterTemplate(id, 'great-spider', albedo, 'great-spider-normal', scale, null, 1.4)
+}
 
 export const MonsterTemplates = {
     CAT: new MonsterTemplate(1001, 'cat', 'cat', null, 0.85, null, 1.4),
@@ -213,15 +223,15 @@ export const MonsterTemplates = {
         null,
         'skeleton-warrior-metalic',
     ),
-    ZOMBIE_ROTTEN: new MonsterTemplate(11, 'zombie', 'zombie_rotten', 'zombie_normal', 0.42, null, 1.4),
-    ZOMBIE: new MonsterTemplate(12, 'zombie', 'zombie', 'zombie_normal', 0.43, null, 1.4),
-    ZOMBIE_MUTANT: new MonsterTemplate(13, 'zombie', 'zombie_mutant', 'zombie_normal', 0.48, null, 1.4),
+    ZOMBIE_ROTTEN: createZombieTemplate(11, ZOMBIE_SCALE, 'zombie-rotten.jpg'),
+    ZOMBIE: createZombieTemplate(12, ZOMBIE_SCALE),
+    ZOMBIE_MUTANT: createZombieTemplate(13, 1.995, 'zombie-mutant.jpg'),
     KOBOLD: new MonsterTemplate(41, 'kobold', 'kobold', null, 0.46, null, 1.4),
     KOBOLD_HUNTER: new MonsterTemplate(42, 'kobold', 'kobold_brown', null, 0.46, null, 1.4),
     KOBOLD_2: new MonsterTemplate(43, 'kobold_2', 'kobold_2', null, 0.46, null, 1.4),
-    // At this scale the glTF rig's root offset lowers the rendered body by 0.05 world units.
-    GREAT_SPIDER: new MonsterTemplate(44, 'great-spider', 'great-spider.jpg', 'great-spider-normal', 1.7, null, 1.4),
-    GREAT_SPIDER_HATCHLING: new MonsterTemplate(45, 'great-spider', 'great-spider.jpg', 'great-spider-normal', 0.9, null, 1.4),
+    GREAT_SPIDER: createGreatSpiderTemplate(44),
+    GREAT_SPIDER_HATCHLING: createGreatSpiderTemplate(45, 'great-spider.jpg', 0.9),
+    VENOMOUS_SPIDER: createGreatSpiderTemplate(46, 'great-spider-venomous.jpg'),
     WIGHT: new MonsterTemplate(31, 'wraith', 'wight', null, 0.6, 'wight_em'),
     // WRAITH: new MonsterTemplate(32, 'wraith', 'wraith', null, 0.6, 'wraith_em', 1, MonsterTemplate.DEFAULT_SELECTED_EMISSIVE_STRENGTH, MonsterPersistentEffectTypes.SPECTRAL_AURA),
     WRAITH: new MonsterTemplate(32, 'wraith', 'wraith', null, 0.6, 'wraith_em'),

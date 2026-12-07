@@ -90,7 +90,10 @@ export const MyPlayer = {
 
     affectGroups: [] as ClientAffectGroup[],
 
+    claimedPlankPiles: new Set<string>(),
+
     async initialize(charData: any) {
+        this.claimedPlankPiles = new Set(charData.claimedPlankPiles)
         console.log("Initializing MyPlayer with charData:", charData)
         this.myChar = new Character(charData, true)
         this.myChar.initializeInventory(charData.inventory.items)
@@ -141,6 +144,7 @@ export const MyPlayer = {
     },
 
     reset() {
+        this.claimedPlankPiles.clear()
         ActivityLogManager.reset()
         worldLoading.value = false
         this.worldTransitionPending = false

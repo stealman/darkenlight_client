@@ -6,7 +6,7 @@ import { MyPlayer } from '@/data/myPlayer'
 import { WorldDataManager } from '@/data/worldDataManager'
 import { WeaponCategories, WeaponTags } from '@/data/items/item'
 import { Connector } from '@/network/connector'
-import { FireArrowsActionMsg, GatheringActionMsg, PushStoneObstacleMsg, RequestCookingMsg, RestingActionMsg, UseBuildingDoorMsg } from '@/network/messages'
+import { CollectPlankPileMsg, FireArrowsActionMsg, GatheringActionMsg, PushStoneObstacleMsg, RequestCookingMsg, RestingActionMsg, UseBuildingDoorMsg } from '@/network/messages'
 import { CharacterAction, CharacterActions } from '@/data/actions/characterActions'
 import { TargetingManager } from '@/gui/targettingManager'
 import { GMManager } from '@/gm/GM'
@@ -28,6 +28,7 @@ import { SignpostReader } from '@/gui/signpostReader'
 import type { WoodenSignpost } from '@/babylon/world/statics/objects/woodenSignpost'
 import type { StoneObstacle } from '@/babylon/world/statics/objects/stoneObstacle'
 import type { CampBarrel } from '@/babylon/world/statics/objects/campObjects'
+import { PLANK_PILE_PICKUP_RANGE, PLANK_PILE_STATIC_ID, plankPileKey } from '@game/world/statics/plankPile'
 import { STONE_OBSTACLE_PUSH_RANGE, stoneObstacleOffset } from '@game/world/statics/stoneObstacle'
 import type Character from '@/babylon/character/character'
 
@@ -194,9 +195,8 @@ export const GuiButtonsManager = {
         if (actualTime < this.nextOpportunityUpdateAt) return
         this.nextOpportunityUpdateAt = actualTime + OPPORTUNITY_UPDATE_INTERVAL
         this.opportunityDistances.clear()
-        // Show pickup button if there's an item nearby
         this.opportunityButtons.get(GuiOpportunityActions.PICKUP_ITEM.name)!.setVisible(
-            GroundItemsManager.nearbyItem !== null && GroundItemsManager.canPickUpItem())
+            GroundItemsManager.canPickUpItem() && (GroundItemsManager.nearbyItem !== null || this.getClosestPlankPile() !== null))
 
         const coveredBlocks = MyPlayer.myChar ? WorldDataManager.getCoveredBlocks(MyPlayer.myChar.pos, MyPlayer.myChar.getBoxSize()) : []
 
@@ -347,7 +347,7 @@ export const GuiButtonsManager = {
                 target = TargetingManager.selectedTarget?.pos
                 break
             case GuiOpportunityActions.PICKUP_ITEM.name:
-                target = GroundItemsManager.nearbyItem?.pos
+                target = GroundItemsManager.nearbyItem?.pos ?? this.getClosestPlankPile()?.position
                 break
             case GuiOpportunityActions.RESTING.name:
             case GuiOpportunityActions.COOKING.name:
@@ -481,7 +481,11 @@ export const GuiButtonsManager = {
     },
 
     clickOnPickupItemButton() {
-        InventoryManager.pickItem()
+        if (GroundItemsManager.nearbyItem) InventoryManager.pickItem()
+        else {
+            const pile = this.getClosestPlankPile()
+            if (pile) this.collectPlankPile(pile)
+        }
     },
 
     getClosestShearableSheep(): Monster | null {
@@ -563,6 +567,24 @@ export const GuiButtonsManager = {
             || StaticsManager.getDistanceToStaticFootprint(MyPlayer.myChar.pos, barrel.position, barrel.getSize()) > BARREL_USE_RANGE) return
         AudioManager.playGuiButtonClick()
         ContainerManager.open(containerId)
+    },
+
+    isPlankPileAvailable({x, z}: {x: number, z: number}) {
+        return !MyPlayer.claimedPlankPiles.has(plankPileKey(MyPlayer.worldId, x, z))
+    },
+
+    getClosestPlankPile() {
+        if (!MyPlayer.myChar) return null
+        return StaticsManager.getClosestStaticInDistance(PLANK_PILE_STATIC_ID, MyPlayer.myChar.pos, PLANK_PILE_PICKUP_RANGE,
+            object => this.isPlankPileAvailable(object.position))
+    },
+
+    collectPlankPile(pile: {position: {x: number, z: number}}) {
+        if (!GroundItemsManager.canPickUpItem() || MyPlayer.worldTransitionPending || !this.isPlankPileAvailable(pile.position)) return
+        const {x, z} = pile.position
+        const pos = MyPlayer.myChar.pos
+        if (Math.hypot(pos.x - x, pos.z - z) > PLANK_PILE_PICKUP_RANGE) return
+        Connector.sendMessage(new CollectPlankPileMsg({worldId: MyPlayer.worldId, x, z}))
     },
 
     pushStone(stone: StoneObstacle) {

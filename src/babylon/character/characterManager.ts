@@ -37,8 +37,17 @@ export const CharacterManager = {
     visibleCharacters: new Set<number>(),
 
     receivePickup(data: CharacterPickupData) {
-        if (data.worldId !== MyPlayer.worldId || data.id === MyPlayer.myChar?.id
-            || !this.visibleCharacters.has(data.id)) return
+        const player = MyPlayer.myChar
+        if (player && data.id === player.id) {
+            if (!data.plankPile || MyPlayer.claimedPlankPiles.has(data.plankPile)) return
+            MyPlayer.claimedPlankPiles.add(data.plankPile)
+            if (data.worldId === MyPlayer.worldId) {
+                if (player.getMoveAngle() == null) player.model?.playPickupAnimation()
+                OverlayManager.addCharacterItemGainNumber(player, data.quantity, Item.fromData(data.item), data.time)
+            }
+            return
+        }
+        if (data.worldId !== MyPlayer.worldId || !this.visibleCharacters.has(data.id)) return
         const character = this.characters.get(data.id)
         if (!character) return
 

@@ -505,6 +505,14 @@ export class PlankPile extends WoodPile {
         super(type, position, material, accentMaterial, metadata, true)
     }
 
+    setPickBounds(min: Vector3, max: Vector3) {
+        const {x, y, z} = this.renderPosition
+        const halfX = this.yaw ? 0.42 : 0.64
+        const halfZ = this.yaw ? 0.64 : 0.42
+        min.set(x - halfX, y - 0.12, z - halfZ)
+        max.set(x + halfX, y + 0.42, z + halfZ)
+    }
+
     protected buildPieces() {
         return this.buildStack(0.82, 0.16, 0.1, true, [
             [-0.2, 0, -0.16, -0.035],

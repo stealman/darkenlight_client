@@ -1,7 +1,7 @@
 <template>
     <GameDialog
         v-if="dialogVisible"
-        :backdrop-class="selectedFeature?.type === 'quests'
+        :backdrop-class="conversationPage
             ? 'inventory-dialog-backdrop dialog-backdrop--foreground'
             : 'inventory-dialog-backdrop'"
         window-class="adaptive inventory-dialog-window npc-use-dialog-window"
@@ -30,8 +30,8 @@
         </template>
 
         <div class="npc-use-content-shell" @click="hideItemOverlays">
-            <ConversationContent v-if="selectedFeature?.type === 'quests' && questPage" :key="npcData?.id"
-                :page="questPage" :busy="questReplyPending" @reply="replyToQuest" />
+            <ConversationContent v-if="conversationPage" :key="npcData?.id"
+                :page="conversationPage" :busy="questReplyPending" :chat="selectedFeature?.type === 'chat'" @reply="replyToConversation" />
             <template v-else-if="selectedFeature?.type === 'vendor' || selectedFeature?.type === 'healer'">
                 <div v-if="selectedFeature?.type === 'vendor' && vendorCategories.length" class="npc-use-category-tabs">
                     <button
@@ -269,7 +269,7 @@ import {getResourceDescription} from '@/data/items/resourceDescriptions'
 
 const emit = defineEmits(['close'])
 
-const featureLabels: Record<string, string> = {quests: 'story.journal.quests', vendor: 'vendor.vendor', repairer: 'vendor.repairer', crafting: 'vendor.crafting', banker: 'vendor.banker', healer: 'vendor.healer', trainer: 'vendor.trainer'}
+const featureLabels: Record<string, string> = {quests: 'story.journal.quests', chat: 'story.actOne.mineCamp.chat', vendor: 'vendor.vendor', repairer: 'vendor.repairer', crafting: 'vendor.crafting', banker: 'vendor.banker', healer: 'vendor.healer', trainer: 'vendor.trainer'}
 const categoryLabels: Record<string, string> = {weapons: 'vendor.weapons', bows: 'vendor.bows', stavesAndWands: 'vendor.stavesAndWands', metalArmor: 'vendor.metalArmor', leatherArmor: 'vendor.leatherArmor', jewels: 'vendor.jewels', oreSmelting: 'vendor.oreSmelting', woodProcessing: 'vendor.woodProcessing', leatherProcessing: 'vendor.leatherProcessing', resources: 'vendor.resources', potions: 'vendor.potions', food: 'vendor.food', ingredients: 'vendor.ingredients', trinkets: 'vendor.trinkets'}
 const itemTypeLocalizationSections: Record<string, string> = {W: 'weapons', A: 'armors', J: 'jewels', T: 'trinkets', R: 'resources'}
 const damageTypeLabels: Record<string, string> = {PHYSICAL_SLASH: 'vendor.damageSlash', PHYSICAL_PIERCE: 'vendor.damagePierce', PHYSICAL_BLUNT: 'vendor.damageBlunt'}
@@ -303,6 +303,8 @@ type TrainerTab = 'newSkills' | 'promotion'
 const dialogVisible = ref(false)
 const npcData = ref<NpcUseData | null>(null)
 const questPage = ref<ConversationPage | null>(null)
+const conversationPage = computed(() => selectedFeature.value?.type === 'quests' ? questPage.value
+    : selectedFeature.value?.type === 'chat' ? selectedFeature.value.conversation : null)
 const questReplyPending = ref(false)
 const selectedFeatureIndex = ref(0)
 const selectedCategory = ref('')
@@ -657,7 +659,11 @@ const closeDialog = () => {
     emit('close')
 }
 
-function replyToQuest(reply: string) {
+function replyToConversation(reply: string) {
+    if (selectedFeature.value?.type === 'chat') {
+        closeDialog()
+        return
+    }
     if (!npcData.value || questReplyPending.value) return
     questReplyPending.value = true
     NpcInteractionManager.replyToQuest(npcData.value.id, reply)

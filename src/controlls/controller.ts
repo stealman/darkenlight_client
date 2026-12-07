@@ -11,7 +11,8 @@ import { ActionButtonsManager } from '@/gui/actionButtonsManager'
 import { GuiButtonsManager } from '@/gui/guiButtonsManager'
 import { GroundItemsManager } from '@/babylon/world/groundItemsManager'
 import { StaticsManager } from '@/babylon/world/statics/staticsManager'
-import { CampBarrel } from '@/babylon/world/statics/objects/campObjects'
+import { TreeManager } from '@/babylon/world/treeManager'
+import { CampBarrel, PlankPile } from '@/babylon/world/statics/objects/campObjects'
 import { CharacterManager } from '@/babylon/character/characterManager'
 import { MonsterManager } from '@/babylon/monsters/monsterManager'
 import { NpcManager } from '@/babylon/npc/npcManager'
@@ -71,7 +72,7 @@ export const Controller = {
             cancelGmHover()
             this.hoverPointer = null
             GuiButtonsManager.setPointedStone(null)
-            if (!GMManager.staticHoverActive) return
+            if (!GMManager.staticHoverActive && GMManager.tab !== GmTabs.BIOME_EDIT) return
             GMManager.staticHoverActive = false
             GMSceneManager.hoverBlockMarker?.setEnabled(false)
         }
@@ -333,22 +334,25 @@ export const Controller = {
     resolveLeftPressed(scene: Scene) {
         scene.createPickingRayToRef(scene.pointerX, scene.pointerY, this.hoverWorld, this.hoverRay, scene.activeCamera)
 
-        let barrel: CampBarrel | null = null
+        let prop: CampBarrel | PlankPile | null = null
         let nearestDistance = Infinity
         for (const object of StaticsManager.visibleStatics) {
-            if (!(object instanceof CampBarrel)) continue
+            if (!(object instanceof CampBarrel)
+                && !(object instanceof PlankPile && GuiButtonsManager.isPlankPileAvailable(object.position))) continue
             object.setPickBounds(this.hoverMin, this.hoverMax)
             const distance = this.getHoverBoxDistance()
             if (distance < nearestDistance) {
-                barrel = object
+                prop = object
                 nearestDistance = distance
             }
         }
         const stone = StaticsManager.stoneObstacles?.pick(this.hoverRay, nearestDistance)
         if (stone) {
             GuiButtonsManager.pushStone(stone)
-        } else if (barrel) {
-            GuiButtonsManager.openBarrel(barrel)
+        } else if (prop instanceof CampBarrel) {
+            GuiButtonsManager.openBarrel(prop)
+        } else if (prop) {
+            GuiButtonsManager.collectPlankPile(prop)
         } else {
             TargetingManager.resolvePickRay(this.hoverRay)
         }
@@ -377,14 +381,19 @@ export const Controller = {
     pickGmTile(scene: Scene, pickClick = false) {
         const staticEditor = GMManager.activeStaticTypes !== null
         const grassTool = GMManager.grassTool.value
+        const biomeEditor = GMManager.tab === GmTabs.BIOME_EDIT
         const cavern = GMManager.tab === GmTabs.TERRAIN_EDIT && !TerrainManager.usesOutdoorTerrain()
             ? TerrainManager.cavernTerrain : null
         const pickResult = scene.pick(scene.pointerX, scene.pointerY, grassTool
             ? mesh => mesh.isEnabled() && mesh.isPickable && mesh.isVisible
                 && TerrainManager.outdoorTerrain?.isSurfaceMesh(mesh) === true
             : cavern ? mesh => mesh.isEnabled() && cavern.isSurfaceMesh(mesh) : undefined)
+        const tree = biomeEditor && !grassTool && !GMManager.indoorTerrain.value && pickResult?.ray
+            ? TreeManager.pickTree(pickResult.ray, pickResult.hit ? pickResult.distance : Infinity) : undefined
         let foundTile = false
-        if (pickResult?.hit && pickResult.pickedPoint) {
+        if (tree) {
+            foundTile = GMSceneManager.updateHoverBlockMarker(tree.position.x, tree.position.z) === true
+        } else if (pickResult?.hit && pickResult.pickedPoint) {
             const tile = cavern?.getEditTileAtPick(pickResult.pickedMesh, pickResult.thinInstanceIndex) ?? pickResult.pickedPoint
             foundTile = GMSceneManager.updateHoverBlockMarker(tile.x, tile.z) === true
         } else if (pickResult?.ray && (!pickClick || !grassTool)) {
@@ -394,6 +403,7 @@ export const Controller = {
             GMManager.staticHoverActive = foundTile
             GMSceneManager.hoverBlockMarker?.setEnabled(foundTile)
         }
+        if (biomeEditor) GMSceneManager.hoverBlockMarker?.setEnabled(foundTile)
         return foundTile
     },
 

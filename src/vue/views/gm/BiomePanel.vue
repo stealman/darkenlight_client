@@ -30,6 +30,7 @@
         <template v-if="!indoor && editingTree">
             <div class="gm-editor__actions">
                 <button class="dialog-button" @click="selectNone()">Close</button>
+                <button type="button" class="dialog-button gm-editor__danger" @click="GMManager.deleteTree(editingTree.x, editingTree.z)">Delete</button>
             </div>
             <p class="gm-editor__hint">Changes are saved automatically.</p>
         </template>

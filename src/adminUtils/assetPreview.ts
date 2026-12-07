@@ -30,6 +30,7 @@ import { WeaponModelsCb } from '@/babylon/item/codebook/weaponModelsCb'
 import { Renderer } from '@/babylon/scene/renderer'
 import { Lights } from '@/babylon/scene/lights'
 import type { MeshAnimation } from '@/babylon/animations/animation'
+import { getVenomSpitAnimationSpeed, VENOM_SPIT_RELEASE_PROGRESS, VenomSpitEffect } from '@/babylon/gfx/venomSpitEffect'
 import { createTerrainPreview } from './terrainPreview'
 import { createIndoorPreview, type IndoorWalkAnimation } from './indoorPreview'
 import { createStaticBiomePreview } from './staticBiomePreview'
@@ -138,10 +139,16 @@ export async function installAssetPreview(
     if (saved.tab === 'Monsters' && saved.choice === 'great-spider') {
         saved.choice = String(MonsterTypes.GREAT_SPIDER.id)
     }
+    if (saved.tab === 'Monsters' && saved.choice === '-14') {
+        saved.choice = String(MonsterTypes.ZOMBIE.id)
+    }
     let monster: MonsterModel | null = null
     let clips: [string, MeshAnimation][] = []
     let trailClip: MeshAnimation | null = null
     let trailFrame = 0
+    const venomPreviewDuration = 800
+    let venomPreviewProgress = 0
+    let venomPreview: VenomSpitEffect | undefined
     let generation = 0
     const parent = new TransformNode('assetPreview', scene)
     getCharacter().node.parent = parent
@@ -210,6 +217,9 @@ export async function installAssetPreview(
         proceduralTrees.controls.hidden = true
         parent.rotation.y = 0
         clips.forEach(([, clip]) => clip.stop())
+        venomPreview?.dispose()
+        venomPreview = undefined
+        venomPreviewProgress = 0
         if (monster) {
             monster.equipSet.forEach(item => EquipManager.removeEquippedItem(item))
             monster.disposeWeaponTrail()
@@ -261,17 +271,28 @@ export async function installAssetPreview(
     const play = (blend = false) => {
         monster?.weaponEquipItem?.setWeaponTrailEnabled(false)
         trailClip = null
+        venomPreview?.dispose()
+        venomPreview = undefined
+        venomPreviewProgress = 0
         const target = clips[Number(animation.value)]?.[1]
+        const previewVenom = target !== undefined && target === monster?.venomSpitAnim
+        const speed = previewVenom ? getVenomSpitAnimationSpeed(target, venomPreviewDuration) : 1
+        if (previewVenom && monster && blend) {
+            // A three-quarter view keeps both the fangs and the end of the short arc in frame.
+            camera.alpha = -Math.PI / 5
+            camera.target.copyFrom(Vector3.TransformCoordinates(new Vector3(0, 0.37, 0.9), monster.node.computeWorldMatrix(true)))
+            camera.radius = 6.1
+        }
         if (blend && target && clips.some(([, clip]) => clip.running)) {
             clips.forEach(([, clip]) => {
                 if (clip !== target && clip.running) clip.fadeOut()
             })
             if (target.running) target.fadeIn()
-            else target.start(true, 1, loop.checked)
+            else target.start(true, speed, loop.checked)
             return
         }
         clips.forEach(([, clip]) => clip.stop())
-        target?.start(false, 1, loop.checked)
+        target?.start(false, speed, loop.checked)
     }
     const updateWeapon = () => {
         if (!monster?.rhandBone) return
@@ -464,6 +485,7 @@ export async function installAssetPreview(
                         clip,
                     ]),
                     ['Bow', monster.attackBowAnim],
+                    ['Venom Spit', monster.venomSpitAnim],
                     ['Death', monster.deadAnim],
                     ['Death 2', monster.alternateDeadAnim],
                 ]
@@ -564,6 +586,16 @@ export async function installAssetPreview(
         monster.worldMatrix.copyFrom(monster.mesh.getWorldMatrix())
         monster.worldMatrix.decompose(undefined, monster.rotationQuaternion, undefined)
         monster.skeleton.prepare()
+        if (clip?.running && clip === monster.venomSpitAnim) {
+            const length = clip.toFrame - clip.fromFrame
+            const progress = (clip.actualFrame % length) / length
+            if (progress >= VENOM_SPIT_RELEASE_PROGRESS && venomPreviewProgress < VENOM_SPIT_RELEASE_PROGRESS) {
+                const impact = Vector3.TransformCoordinates(new Vector3(0, 0.22, 1.9), monster.node.getWorldMatrix())
+                venomPreview = new VenomSpitEffect(scene, monster.getVenomSpitOrigin(impact), impact,
+                    venomPreviewDuration * (1 - VENOM_SPIT_RELEASE_PROGRESS))
+            }
+            venomPreviewProgress = progress
+        }
         monster.equipSet.forEach(item => item.onFrame())
     })
     return indoor.refreshCharacter

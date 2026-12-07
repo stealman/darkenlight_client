@@ -22,6 +22,7 @@ import { Settings } from '@/settings/settings'
 import { Lights } from '@/babylon/scene/lights'
 import { MyPlayer } from '@/data/myPlayer'
 import { worldLoading } from '@/gui/worldLoading'
+import { getVenomSpitAnimationSpeed } from '@/babylon/gfx/venomSpitEffect'
 
 const FAR_LOD_DISTANCE_SQUARED = 30 ** 2
 const NEAR_LOD_DISTANCE_SQUARED = 28 ** 2
@@ -55,6 +56,7 @@ export class MonsterModel implements EquipBearer {
     walkAnim: MeshAnimation | undefined
     attackAnims: MeshAnimation[] = []
     attackBowAnim: MeshAnimation | undefined
+    venomSpitAnim: MeshAnimation | undefined
     deadAnim: MeshAnimation | undefined
     alternateDeadAnim: MeshAnimation | undefined
     activeAnims: Set<MeshAnimation>
@@ -225,23 +227,33 @@ export class MonsterModel implements EquipBearer {
         this.modelRotation = this.node.rotation.y;
     }
 
-    doAttackAnimation() {
-        if (!this.isActive()) return
-        this.idleAnimationFrozen = false
-        const baseAnimSpeed = 1000
-
-        const possibleAnims = []
-        if (!this.parent.isWeaponRanged()) {
-            possibleAnims.push(...this.attackAnims)
-        } else {
-            possibleAnims.push(this.attackBowAnim)
+    getVenomSpitOrigin(impact: Vector3): Vector3 {
+        const origin = this.parent.pos.clone()
+        origin.y += 0.44
+        if (this.initialized && this.headBone) {
+            this.mesh.computeWorldMatrix(true)
+            this.skeleton.prepare()
+            this.headBone.getAbsolutePositionToRef(this.mesh, origin)
         }
 
-        const anim = possibleAnims[Utils.rollDice(possibleAnims.length, true)]
+        // The socket is centered in the head; offset the liquid to the fangs.
+        const dx = impact.x - origin.x, dz = impact.z - origin.z
+        const distance = Math.hypot(dx, dz) || 1
+        origin.addInPlaceFromFloats(dx * 0.14 / distance, -0.035, dz * 0.14 / distance)
+        return origin
+    }
+
+    doAttackAnimation(venom = false) {
+        if (!this.isActive()) return
+        this.idleAnimationFrozen = false
+        const anim = venom ? this.venomSpitAnim : this.parent.isWeaponRanged() ? this.attackBowAnim
+            : this.attackAnims[Utils.rollDice(this.attackAnims.length, true)]
         if (anim == null) {
             return
         }
-        this.transitionToAnimation(anim, true, false, baseAnimSpeed / this.parent.attackAnimationTime)
+        const duration = this.parent.attackAnimationTime
+        const speed = venom ? getVenomSpitAnimationSpeed(anim, duration) : 1000 / duration
+        this.transitionToAnimation(anim, true, false, speed)
         this.pendingAttackSoundAnim = this.type.attackSoundType == null ? null : anim
         this.setWeaponTrailEnabled(true)
     }

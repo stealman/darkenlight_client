@@ -930,14 +930,14 @@ export const StaticsManager = {
         return Math.sqrt(dx * dx + dz * dz)
     },
 
-    getClosestStaticInDistance(type: number, position: Vector3, maxDistance: number): StaticObject | null {
+    getClosestStaticInDistance(type: number, position: Vector3, maxDistance: number, accept?: (object: StaticObject) => boolean): StaticObject | null {
         let closest: StaticObject | null = null
         let closestDistance = maxDistance
         const objects = this.staticsByType.get(type)
         if (!objects) return null
         for (const obj of objects) {
             const distance = this.getDistanceToStaticFootprint(position, obj.position, obj.getSize())
-            if (distance <= closestDistance) {
+            if (distance <= closestDistance && (!accept || accept(obj))) {
                 closest = obj
                 closestDistance = distance
             }

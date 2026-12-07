@@ -32,10 +32,10 @@ test('all model resources use content-hashed URLs, replacing manual dates withou
 })
 
 test('model LOD is scoped to its scene and uses available variants in development and release', () => {
-    const original = '/models/monsters/zombie.gltf'
-    const lod2 = '/models/monsters/zombie_lod2.gltf'
-    const lod3 = '/models/monsters/zombie_lod3.gltf'
-    const texture = '/models/monsters/zombie.png'
+    const original = '/models/monsters/kobold.gltf'
+    const lod2 = '/models/monsters/kobold_lod2.gltf'
+    const lod3 = '/models/monsters/kobold_lod3.gltf'
+    const texture = '/models/monsters/kobold.png'
     const developmentUrls = collectDevelopmentModelLodUrls(path.join(root, 'public/models'))
     assert.equal(developmentUrls[lod2], lod2)
     assert.equal(developmentUrls[lod3], lod3)

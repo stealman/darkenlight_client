@@ -25,7 +25,7 @@ import { InventoryManager } from '@/data/inventoryManager'
 import { EmeraldsManager } from '@/gui/emeraldsManager'
 import { OnScreenMessageManager } from '@/gui/onScreenMessageManager'
 import { getLocale, t } from '@/i18n'
-import type { CharacterSpeechData } from '@/network/messageIfs'
+import type { CharacterSpeechData, MonsterAttackMessage } from '@/network/messageIfs'
 import { CraftingManager } from '@/data/crafting/craftingManager'
 import { AudioManager } from '@/babylon/audio/audioManager'
 import { NpcManager } from '@/babylon/npc/npcManager'
@@ -498,7 +498,7 @@ export const MessageProcessor = {
         new HealingSpellEffect(Renderer.scene, feet => feet.copyFrom(position), 'bloom')
     },
 
-    processMonsterAttack(data: AutoAttackMessage) {
+    processMonsterAttack(data: MonsterAttackMessage) {
         MonsterManager.autoAttack(data)
         TargetingManager.requestCombatApproachOnMonsterAttack(data.id, data.tgt, data.tp)
     },

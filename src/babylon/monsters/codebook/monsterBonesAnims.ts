@@ -94,6 +94,11 @@ export const MonsterBonesAnims = {
             model.template.getAnimationClip('Ground Lunge', 100, 175),
             model.template.getAnimationClip('Rear Strike', 200, 275),
         ]
+        if (model.template.id === MonsterTemplates.VENOMOUS_SPIDER.id) {
+            const rearStrike = model.attackAnims[1]
+            model.venomSpitAnim = model.template.getAnimationClip('Venom Spit', rearStrike.fromFrame, rearStrike.toFrame)
+            model.headBone = model.skeleton.bones.find(bone => bone.name === 'Head')!
+        }
         model.deadAnim = model.template.getAnimationClip('Death Collapse', 300, 375)
         model.alternateDeadAnim = model.template.getAnimationClip('Death Roll', 400, 475)
     },

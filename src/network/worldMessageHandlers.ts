@@ -276,6 +276,7 @@ export const worldMessageHandlers = {
         MonsterManager.clearWorld()
         NpcManager.clearWorld()
         TreeManager.clearWorld()
+        GMManager.editingTree.value = null
         GMManager.clearStaticSelection()
         GMManager.closeDeleteConfirmation()
         StaticsManager.clearWorld()

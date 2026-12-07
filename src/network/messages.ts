@@ -686,6 +686,11 @@ export class NpcQuestReplyMsg implements Message {
     constructor(public d: {id: number, reply: string}) {}
 }
 
+export class CollectPlankPileMsg implements Message {
+    t = 54
+    constructor(public d: {worldId: number, x: number, z: number}) {}
+}
+
 export class GMStoryScenarioMsg implements Message {
     t = 1029
     constructor(public d: {scenario: 'mineExit' | 'mineCleanup' | 'mineCamp'}) {}

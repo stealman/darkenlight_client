@@ -256,7 +256,8 @@ export const GMManager = {
             this.clearStaticSelection()
             this.staticHoverActive = false
             StaticsManager.updateSelectionPreview(false, 0, 0, 0)
-            TreeManager.updateDeletePreview(false, 0, 0, 0)
+            this.editingTree.value = null
+            TreeManager.updateSelectionPreview(null, 0)
             BuildingManager.updateSelectionPreview(false, 0, 0, 0)
             this.closeDeleteConfirmation()
             this.cancelBuildingEdit()
@@ -266,6 +267,12 @@ export const GMManager = {
         if (this.gmPanelVisible.value) {
             this.loadTeleportWorlds()
         }
+    },
+
+    deleteTree(x: number, z: number) {
+        if (MyPlayer.worldTransitionPending || !TreeManager.getTreeAt(x, z)) return
+        Connector.sendMessage(new GMStaticObjectChange('REMOVE_TREE', [{x, z}]))
+        this.editingTree.value = null
     },
 
     onLeftClickEvent(extendSelection = false) {
@@ -384,7 +391,9 @@ export const GMManager = {
             const tree = TreeManager.getTreeAt(markerPos.x, markerPos.z)
             this.editingTree.value = null
             if (this.selectedTree.value === -1 && this.selectedShrub.value === -1) {
-                this.requestStaticDelete(markerPos.x, markerPos.z)
+                const {x, z} = markerPos
+                if (tree) this.deleteTree(x, z)
+                else this.requestStaticDelete(x, z)
             } else if (tree) {
                 this.treeLevel.value = tree.level ?? 1
                 this.treeSize.value = tree.size ?? ''
@@ -529,22 +538,23 @@ export const GMManager = {
                 ? cavernTerrainForType(block.type)?.biome ?? 0 : undefined
         }
 
-        const deletingStatics = this.gmPanelVisible.value && this.tab === GmTabs.BIOME_EDIT
+        const editingBiome = this.gmPanelVisible.value && this.tab === GmTabs.BIOME_EDIT
+        const deletingStatics = editingBiome
             && this.selectedTree.value === -1 && this.selectedShrub.value === -1
         const marker = GMSceneManager.hoverBlockMarker
+        const hoveredTreeTile = deletingStatics && !this.indoorTerrain.value && marker?.isEnabled()
+            && TreeManager.getTreeAt(marker.position.x, marker.position.z) ? marker.position : null
         const staticTypes = this.activeStaticTypes
         StaticsManager.updateSelectionPreview(
-            marker?.isEnabled() === true && (deletingStatics
+            marker?.isEnabled() === true && ((deletingStatics && !hoveredTreeTile)
                 || (this.gmPanelVisible.value && staticTypes !== null && this.staticHoverActive && !this.placingStatic && !this.movingStatic.value)),
             Math.round(marker?.position.x ?? 0),
             Math.round(marker?.position.z ?? 0),
             actualTime,
             deletingStatics && this.indoorTerrain.value ? CAVERN_BIOME_STATIC_IDS : staticTypes ?? undefined,
         )
-        TreeManager.updateDeletePreview(
-            deletingStatics && marker?.isEnabled() === true,
-            Math.round(marker?.position.x ?? 0),
-            Math.round(marker?.position.z ?? 0),
+        TreeManager.updateSelectionPreview(
+            editingBiome && !this.indoorTerrain.value ? hoveredTreeTile ?? this.editingTree.value : null,
             actualTime,
         )
         const previewingBuilding = this.gmPanelVisible.value && this.tab === GmTabs.BUILDINGS_EDIT

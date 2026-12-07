@@ -7,15 +7,17 @@ import { TargetingManager } from '@/gui/targettingManager'
 import { MyPlayer } from '@/data/myPlayer'
 import {
     AttackableBasicTO,
-    AutoAttackMessage,
     AutoAttackResultMessage,
     EffectDamageMessage,
+    MonsterAttackMessage,
     PubliclyVisibleAffectData,
 } from '@/network/messageIfs'
 import { OverlayManager } from '@/gui/overlay/overlayManager'
 import { Utils } from '@/utils/utils'
 import { PubliclyVisibleAffect } from '@/data/affects'
 import { NpcManager } from '@/babylon/npc/npcManager'
+import { clearVenomSpits } from '@/babylon/gfx/venomSpitEffect'
+import { Renderer } from '@/babylon/scene/renderer'
 
 export const MonsterManager = {
     monsters: new Map as Map<number, Monster>,
@@ -116,7 +118,7 @@ export const MonsterManager = {
         }
     },
 
-    autoAttack(data: AutoAttackMessage) {
+    autoAttack(data: MonsterAttackMessage) {
         const guard = NpcManager.guards.get(data.id)
         if (guard) {
             guard.startAutoAttack({...data, cd: data.dur})
@@ -125,7 +127,7 @@ export const MonsterManager = {
         const mob = this.monsters.get(data.id)
         const target = Utils.getAttackTargetByTypeAndId(data.tp, data.tgt)
         if (target) {
-            mob?.doAutoAttack(target, data.dur)
+            mob?.doAutoAttack(target, data.dur, data.venom)
         }
     },
 
@@ -181,6 +183,7 @@ export const MonsterManager = {
     },
 
     clearWorld() {
+        if (Renderer.scene) clearVenomSpits(Renderer.scene)
         Array.from(this.monsters.keys()).forEach((id) => this.removeMonster(id, false))
         this.killedMonsters.forEach((monster) => monster.removeModel())
         this.killedMonsters.clear()

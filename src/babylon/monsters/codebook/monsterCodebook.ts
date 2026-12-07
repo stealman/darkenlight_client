@@ -199,6 +199,28 @@ export const MonsterAATypes = {
 }
 
 const SKELETON_SWORD_TRAIL: WeaponTrailProfile = {radius: 0.045, samples: 16, fadeDuration: 110}
+const SLOW_DEATH_ANIM_SPEED = 1.4
+
+function createGreatSpiderType(id: number, templateId: number, boxSize: number, boxHeight: number, walkAnimSpeed: number) {
+    return new MonsterType(
+        id,
+        MonsterGroups.GREAT_SPIDERS,
+        templateId,
+        boxSize,
+        boxHeight,
+        walkAnimSpeed,
+        null,
+        null,
+        null,
+        WeaponSoundTypes.BONE,
+        BodySoundTypes.HARD,
+        null,
+        MonsterSoundTypes.SPIDER,
+        null,
+        0.7,
+        MonsterAttackSoundTypes.SPIDER,
+    )
+}
 
 export const MonsterTypes = {
     // SKELETON MELEE
@@ -217,6 +239,7 @@ export const MonsterTypes = {
         null,
         MonsterSoundTypes.SKELETON,
         null,
+        SLOW_DEATH_ANIM_SPEED,
     ),
 
     SKELETON_FIGHTER: new MonsterType(
@@ -234,6 +257,7 @@ export const MonsterTypes = {
         WeaponSoundTypes.SWORD,
         MonsterSoundTypes.SKELETON,
         null,
+        SLOW_DEATH_ANIM_SPEED,
     ),
 
     SKELETON_WARRIOR: new MonsterType(
@@ -251,6 +275,7 @@ export const MonsterTypes = {
         WeaponSoundTypes.SWORD,
         MonsterSoundTypes.SKELETON,
         null,
+        SLOW_DEATH_ANIM_SPEED,
     ),
 
     // SKELETON RANGED
@@ -269,12 +294,13 @@ export const MonsterTypes = {
         WeaponSoundTypes.SWORD,
         MonsterSoundTypes.SKELETON,
         MonsterAATypes.RANGED_ARROW,
+        SLOW_DEATH_ANIM_SPEED,
     ),
 
     // ZOMBIE
-    ZOMBIE_ROTTEN: new MonsterType(50, MonsterGroups.ZOMBIE, 11, 0.6, 1.8, 2.2, null, null, null, WeaponSoundTypes.BONE, BodySoundTypes.HARD, null, MonsterSoundTypes.ZOMBIE, null),
-    ZOMBIE: new MonsterType(51, MonsterGroups.ZOMBIE, 12, 0.6, 1.8, 2.2, null, null, null, WeaponSoundTypes.BONE, BodySoundTypes.HARD, null, MonsterSoundTypes.ZOMBIE, null),
-    ZOMBIE_MUTANT: new MonsterType(52, MonsterGroups.ZOMBIE, 13, 0.7, 2, 2, null, null, null, WeaponSoundTypes.BONE, BodySoundTypes.HARD, null, MonsterSoundTypes.ZOMBIE, null),
+    ZOMBIE_ROTTEN: new MonsterType(50, MonsterGroups.ZOMBIE, 11, 0.6, 1.8, 2.2, null, null, null, WeaponSoundTypes.BONE, BodySoundTypes.HARD, null, MonsterSoundTypes.ZOMBIE, null, SLOW_DEATH_ANIM_SPEED),
+    ZOMBIE: new MonsterType(51, MonsterGroups.ZOMBIE, 12, 0.6, 1.8, 2.2, null, null, null, WeaponSoundTypes.BONE, BodySoundTypes.HARD, null, MonsterSoundTypes.ZOMBIE, null, SLOW_DEATH_ANIM_SPEED),
+    ZOMBIE_MUTANT: new MonsterType(52, MonsterGroups.ZOMBIE, 13, 0.7, 2, 2, null, null, null, WeaponSoundTypes.BONE, BodySoundTypes.HARD, null, MonsterSoundTypes.ZOMBIE, null, SLOW_DEATH_ANIM_SPEED),
 
     // WIGHTS
     WIGHT: new MonsterType(
@@ -386,42 +412,9 @@ export const MonsterTypes = {
         null,
     ),
 
-    GREAT_SPIDER: new MonsterType(
-        80,
-        MonsterGroups.GREAT_SPIDERS,
-        MonsterTemplates.GREAT_SPIDER.id,
-        0.6,
-        0.91,
-        1.5,
-        null,
-        null,
-        null,
-        WeaponSoundTypes.BONE,
-        BodySoundTypes.HARD,
-        null,
-        MonsterSoundTypes.SPIDER,
-        null,
-        1,
-        MonsterAttackSoundTypes.SPIDER,
-    ),
-    GREAT_SPIDER_HATCHLING: new MonsterType(
-        81,
-        MonsterGroups.GREAT_SPIDERS,
-        MonsterTemplates.GREAT_SPIDER_HATCHLING.id,
-        0.336,
-        0.5096,
-        3,
-        null,
-        null,
-        null,
-        WeaponSoundTypes.BONE,
-        BodySoundTypes.HARD,
-        null,
-        MonsterSoundTypes.SPIDER,
-        null,
-        1,
-        MonsterAttackSoundTypes.SPIDER,
-    ),
+    GREAT_SPIDER: createGreatSpiderType(80, MonsterTemplates.GREAT_SPIDER.id, 0.6, 0.91, 1.5),
+    GREAT_SPIDER_HATCHLING: createGreatSpiderType(81, MonsterTemplates.GREAT_SPIDER_HATCHLING.id, 0.336, 0.5096, 3),
+    VENOMOUS_SPIDER: createGreatSpiderType(82, MonsterTemplates.VENOMOUS_SPIDER.id, 0.6, 0.91, 1.5),
 
     // WITHER MELEE
     WITHER: new MonsterType(200, MonsterGroups.WITHER_MELEE, MonsterTemplates.SKELETON_WARRIOR.id, 0.6, 1.8, 3.2, null, null, null, WeaponSoundTypes.BONE, BodySoundTypes.HARD, null, MonsterSoundTypes.SKELETON, null),

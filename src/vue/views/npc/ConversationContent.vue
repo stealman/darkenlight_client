@@ -3,7 +3,7 @@
         <section ref="transcript" class="dialog-content conversation-content" role="log" aria-live="polite">
             <div v-for="(line, index) in lines" :key="index" class="conversation-line"
                 :class="{ 'conversation-line--player': line.player }">
-                <strong class="conversation-name">{{ line.speaker }}</strong>
+                <strong class="conversation-name">{{ line.speakerKey ? t(line.speakerKey) : line.speaker }}</strong>
                 <p v-if="index === lines.length - 1">
                     <span class="conversation-readable">{{ spokenText }}</span>
                     <span aria-hidden="true">{{ revealedText }}<span class="conversation-unrevealed">{{ remainingText }}</span></span>
@@ -29,7 +29,7 @@
         <footer ref="replyList" class="conversation-replies">
             <button v-for="reply in page.replies" :key="reply.id" type="button" class="conversation-reply"
                 :disabled="busy" @click="chooseReply(reply.id)">
-                <span class="quest-star" aria-hidden="true">{{ QUEST_MARKER_STAR }}</span>
+                <span v-if="!chat" class="quest-star" aria-hidden="true">{{ QUEST_MARKER_STAR }}</span>
                 <span>{{ t(reply.text) }}</span>
             </button>
         </footer>
@@ -45,7 +45,7 @@ import {QUEST_MARKER_STAR} from '@/gui/questMarkers'
 import {useI18n} from '@/i18n'
 import {getItemImage} from '@/vue/views/inventory/itemTooltip'
 
-const props = defineProps<{page: ConversationPage, busy: boolean}>()
+const props = defineProps<{page: ConversationPage, busy: boolean, chat?: boolean}>()
 const emit = defineEmits<{reply: [id: string]}>()
 const {t} = useI18n()
 const transcript = ref<HTMLElement>()

@@ -1,5 +1,6 @@
 ﻿import { Scene, TransformNode, Vector2, Vector3 } from '@babylonjs/core'
 import { WorldRenderer } from '@/babylon/world/worldRenderer'
+import type { Ray } from '@babylonjs/core'
 import { WorldDataManager } from '@/data/worldDataManager'
 import { MyPlayer } from '@/data/myPlayer'
 import { ViewportManager } from '@/utils/viewport'
@@ -8,6 +9,7 @@ import { Lights } from '@/babylon/scene/lights'
 import { Renderer } from '@/babylon/scene/renderer'
 import { TREE_STATIC_LIGHT_LIMITS } from '@/babylon/scene/lighting/lightConfig'
 import { Settings } from '@/settings/settings'
+import { segmentAabbHitDistance } from '@/babylon/geometryUtils'
 import { CollisionGrid } from './collisionGrid'
 import { outdoorSurfaceHeight } from './terrainRoofShape'
 import { createStaticVariation } from './statics/staticVariation'
@@ -75,9 +77,11 @@ const tileKey = (x: number, z: number) => x + ';' + z
 let renderer: TreeRenderer | undefined
 let variants: TreeVariants | undefined
 let nextId = 0
-let deletePreviewTree: WorldTree | null = null
-let deletePreviewStartTime = 0
-let deletePreviewYOffset = 0
+let previewTree: WorldTree | null = null
+let previewStartTime = 0
+let previewYOffset = 0
+const pickOrigin = Vector3.Zero(), pickDirection = Vector3.Zero()
+const pickMin = Vector3.Zero(), pickMax = Vector3.Zero()
 
 export const TreeManager = {
     collisionGrid: new CollisionGrid<WorldTree>(),
@@ -145,6 +149,36 @@ export const TreeManager = {
 
     getTreeAt(x: number, z: number) {
         return trees.get(tileKey(x, z))
+    },
+
+    pickTree(ray: Ray, maxDistance: number) {
+        let closest: WorldTree | undefined
+        let nearest = Math.min(maxDistance, ray.length)
+        for (const tree of this.visibleTrees) {
+            const {variant, position, size, detail} = tree.placement
+            const cos = Math.cos(variant.yaw), sin = Math.sin(variant.yaw)
+            const dx = ray.origin.x - position.x, dz = ray.origin.z - position.z
+            const offset = tree === previewTree ? previewYOffset : 0
+            // Undo the tree placement so the ray can use the model's cached bounds.
+            pickOrigin.set((cos * dx - sin * dz) / size, (ray.origin.y - position.y - offset) / size,
+                (sin * dx + cos * dz) / size)
+            const {x, y, z} = ray.direction
+            pickDirection.set(cos * x - sin * z, y, sin * x + cos * z)
+            const {min, max, pieces} = getTreeModelBounds(variant.models[detail])
+            if (!Number.isFinite(segmentAabbHitDistance(pickOrigin, pickDirection, nearest / size, min, max))) continue
+            for (const bounds of pieces.values()) {
+                for (let i = 0; i < bounds.length; i += 6) {
+                    pickMin.fromArray(bounds, i)
+                    pickMax.fromArray(bounds, i + 3)
+                    const distance = segmentAabbHitDistance(pickOrigin, pickDirection, nearest / size, pickMin, pickMax) * size
+                    if (distance < nearest) {
+                        closest = tree
+                        nearest = distance
+                    }
+                }
+            }
+        }
+        return closest
     },
 
     consumeTrees(data: readonly TreeData[]) {
@@ -228,9 +262,9 @@ export const TreeManager = {
         const key = tileKey(x, z)
         const tree = trees.get(key)
         if (!tree) return
-        if (deletePreviewTree === tree) {
-            deletePreviewTree = null
-            deletePreviewYOffset = 0
+        if (previewTree === tree) {
+            previewTree = null
+            previewYOffset = 0
         }
         this.collisionGrid.remove(tree)
         trees.delete(key)
@@ -246,8 +280,8 @@ export const TreeManager = {
         snowFootprints.length = 0
         this.snowRegion = undefined
         nextId = 0
-        deletePreviewTree = null
-        deletePreviewYOffset = 0
+        previewTree = null
+        previewYOffset = 0
         renderer?.setRevealTargets(null)
         renderer?.rebuild(placements)
     },
@@ -264,8 +298,8 @@ export const TreeManager = {
         if (!renderer) return snowFootprints
         if (!ViewportManager.viewPortInitialized) {
             renderer.setRevealTargets(null)
-            deletePreviewTree = null
-            deletePreviewYOffset = 0
+            previewTree = null
+            previewYOffset = 0
             if (placements.length) {
                 placements.length = 0
                 renderer.rebuild(placements)
@@ -343,20 +377,22 @@ export const TreeManager = {
         renderer.setSurfaceDetail(detail, features, 'textured')
         renderer.setShadowCasting(shadows)
         renderer.rebuild(placements)
-        if (deletePreviewTree) renderer.setYOffset(deletePreviewTree.placement.id, deletePreviewYOffset)
+        if (previewTree) renderer.setYOffset(previewTree.placement.id, previewYOffset)
         return snowFootprints
     },
 
-    updateDeletePreview(active: boolean, x: number, z: number, time: number) {
-        const target = active ? this.getTreeAt(x, z) ?? null : null
-        if (target !== deletePreviewTree) {
-            if (deletePreviewTree) renderer?.setYOffset(deletePreviewTree.placement.id, 0)
-            deletePreviewTree = target
-            deletePreviewStartTime = time
+    updateSelectionPreview(tile: {x: number, z: number} | null, time: number) {
+        const target = tile ? this.getTreeAt(tile.x, tile.z) ?? null : null
+        if (target !== previewTree) {
+            if (previewTree) renderer?.setYOffset(previewTree.placement.id, 0)
+            previewTree = target
+            previewStartTime = time
         }
         if (target) {
-            deletePreviewYOffset = (Math.sin((time - deletePreviewStartTime) * .008 - Math.PI / 2) + 1) * .175
-            renderer?.setYOffset(target.placement.id, deletePreviewYOffset)
+            previewYOffset = (Math.sin((time - previewStartTime) * .008 - Math.PI / 2) + 1) * .175
+            renderer?.setYOffset(target.placement.id, previewYOffset)
+        } else {
+            previewYOffset = 0
         }
     },
 
