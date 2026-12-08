@@ -77,13 +77,16 @@ import { SPIDER_NEST_STATIC_ID, type SpiderNestMetadata } from '@game/world/stat
 import { cavernTerrainForType, isCavernWall } from '@game/world/cavernTerrain'
 import { SpiderNestBatches, type SpiderNestPlacement } from '../spiderNestBatches'
 import { SpiderNest } from './objects/spiderNest'
+import { TRASH_PILE_STATIC_ID, type TrashPileMetadata } from '@game/world/statics/trashPile'
+import { TrashPileBatches, type TrashPilePlacement } from '../trashPileBatches'
+import { TrashPile } from './objects/trashPile'
 
 type StaticObjectData = {
     tp: number; x: number; z: number; tmp?: boolean
     meta?: WallTorchMetadata | TorchStandMetadata | LanternStandMetadata | FireplaceMetadata | CemeteryEmberBowlMetadata
         | StoneEntranceMetadata | PalisadeMetadata | WalkableBlockMetadata | CampObjectMetadata | CampFenceMetadata
         | CemeteryObjectMetadata | StoneWallMetadata | StoneObstacleMetadata | CavernArchwayMetadata
-        | CobwebMetadata | TimberBeamTransform | SpiderNestMetadata
+        | CobwebMetadata | TimberBeamTransform | SpiderNestMetadata | TrashPileMetadata
 }
 
 type StaticTerrainSurface = {
@@ -118,11 +121,13 @@ export const StaticsManager = {
     stoneObstacles: null as StoneObstacleBatches | null,
     cavernArchways: null as CavernArchwayBatches | null,
     spiderNests: null as SpiderNestBatches | null,
+    trashPiles: null as TrashPileBatches | null,
 
     initialize(scene: Scene) {
         this.stoneObstacles = new StoneObstacleBatches(WorldRenderer.worldParentNode!)
         this.cavernArchways = new CavernArchwayBatches()
         this.spiderNests = new SpiderNestBatches(WorldRenderer.worldParentNode!)
+        this.trashPiles = new TrashPileBatches(WorldRenderer.worldParentNode!)
         this.staticPositions = null
         this.cornerConnectionsDirty = true
         StaticEquipPartsRenderer.initialize(WorldRenderer.worldParentNode!)
@@ -177,6 +182,9 @@ export const StaticsManager = {
                 break
             case SPIDER_NEST_STATIC_ID:
                 this.allStatics.push(new SpiderNest(pos, obj.meta as SpiderNestMetadata))
+                break
+            case TRASH_PILE_STATIC_ID:
+                this.allStatics.push(new TrashPile(pos, obj.meta as TrashPileMetadata))
                 break
             case STONE_OBSTACLE_STATIC_ID:
                 this.allStatics.push(new StoneObstacle(pos, obj.meta as StoneObstacleMetadata))
@@ -676,7 +684,7 @@ export const StaticsManager = {
         const fenceGroundHeight = (x: number, z: number) => this.getBaseHeight(x, z, 208, this.staticPositions?.surface)
         const cavern = Lights.indoor ? TerrainManager.cavernTerrain : null
         for (const element of this.visibleStatics) {
-            if (element instanceof Shrub || element instanceof CavernArchway || element instanceof SpiderNest) continue
+            if (element instanceof Shrub || element instanceof CavernArchway || element instanceof SpiderNest || element instanceof TrashPile) continue
             if (element instanceof StumpWithAxe) element.prepareAxe()
             if (element instanceof CemeteryIronFence) element.prepareFenceLayout(fenceGroundHeight)
             if (element instanceof StoneObstacle) {
@@ -703,6 +711,7 @@ export const StaticsManager = {
         this.stoneObstacles?.flush()
         this.refreshCavernArchways()
         this.refreshSpiderNests()
+        this.refreshTrashPiles()
     },
 
     hasCavernArchways() {
@@ -714,11 +723,13 @@ export const StaticsManager = {
         const batches = this.stoneObstacles
         const stones = !!this.staticsByType.get(STONE_OBSTACLE_STATIC_ID)?.size
         const nests = !!this.staticsByType.get(SPIDER_NEST_STATIC_ID)?.size
+        const trash = !!this.staticsByType.get(TRASH_PILE_STATIC_ID)?.size
         if (archways) this.refreshCavernArchways()
         if (nests) this.refreshSpiderNests()
+        if (trash) this.refreshTrashPiles()
         // Stones may have been submitted at map height before the cavern surface arrived.
         if (batches && stones) this.rebuildStoneBatches(batches)
-        if (archways || stones || nests) Lights.invalidateStaticShadowMaps()
+        if (archways || stones || nests || trash) Lights.invalidateStaticShadowMaps()
         if (this.visibleStatics.some(object => object instanceof TimberBeam && object.needsCavernGroundRefresh())) {
             WorldRenderer.pendingStreamingRender = true
         }
@@ -742,6 +753,24 @@ export const StaticsManager = {
         batch.render(nests, (x, z) => terrain.sampleWalkSurface(x, z),
             (x, z) => terrain.sampleSurface(x, z), (x, z) => isCavernWall(map[x]?.[z]?.type ?? -1),
             (x, z) => cavernTerrainForType(map[Math.round(x)]?.[Math.round(z)]?.type ?? -1)?.biome)
+    },
+
+    refreshTrashPiles() {
+        const batch = this.trashPiles
+        if (!batch) return
+        const terrain = TerrainManager.currentCavern
+        if (!terrain || !this.staticsByType.get(TRASH_PILE_STATIC_ID)?.size) {
+            batch.dispose()
+            return
+        }
+        const map = WorldDataManager.getBlockMap()
+        const tileAt = (x: number, z: number) => cavernTerrainForType(map[Math.round(x)]?.[Math.round(z)]?.type ?? -1)
+        const piles: TrashPilePlacement[] = []
+        for (const object of this.visibleStatics) {
+            if (object instanceof TrashPile) piles.push({x: object.position.x, z: object.position.z, metadata: object.status})
+        }
+        batch.render(piles, (x, z) => terrain.sampleWalkSurface(x, z)
+            ?? (tileAt(x, z)?.kind === 'floor' ? terrain.sampleSurface(x, z) : undefined), (x, z) => tileAt(x, z)?.biome)
     },
 
     getCavernArchwayBanks(map: MapBlock[][]) {
@@ -876,7 +905,7 @@ export const StaticsManager = {
             const {x, z} = obj.rubbleOrigin
             if ((x !== obj.position.x || z !== obj.position.z) && ViewportManager.isPointNearVisibleBounds(x, z, 3)) return true
         }
-        if (obj instanceof CavernArchway || obj instanceof SpiderNest) {
+        if (obj instanceof CavernArchway || obj instanceof SpiderNest || obj instanceof TrashPile) {
             return ViewportManager.isPointNearVisibleBounds(obj.renderPosition.x, obj.renderPosition.z, 3)
         }
         if (obj instanceof WallTorch) {

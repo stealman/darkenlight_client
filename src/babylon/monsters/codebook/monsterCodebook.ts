@@ -52,6 +52,9 @@ export const MonsterCodebook = {
         if (model.template.meshName === MonsterTemplates.GIANT_RAT.meshName) {
             MonsterBonesAnims.initRat(model)
         }
+        if (model.template.meshName === MonsterTemplates.GREAT_BAT.meshName) {
+            MonsterBonesAnims.initBat(model)
+        }
     },
 
     initEquip(model: MonsterModel) {
@@ -175,6 +178,7 @@ export const MonsterGroups = {
     KOBOLDS_2: new MonsterGroup(51, 'Kobolds_2'),
     GREAT_SPIDERS: new MonsterGroup(60, 'Great Spiders'),
     GIANT_RATS: new MonsterGroup(61, 'Giant Rats'),
+    BATS: new MonsterGroup(62, 'Bats'),
     CAT: new MonsterGroup(1000, 'Cat'),
     DEERS: new MonsterGroup(1100, 'Deers', true),
     SHEEPS: new MonsterGroup(1200, 'Sheeps'),
@@ -231,6 +235,13 @@ function createGreatSpiderType(id: number, templateId: number, boxSize: number, 
 function createRatType(id: number, templateId: number, attackEffect?: MonsterAttackEffectKind) {
     const type = new MonsterType(id, MonsterGroups.GIANT_RATS, templateId, 0.6, 0.65, 2.4,
         null, null, null, WeaponSoundTypes.BONE, BodySoundTypes.SOFT, null, '', null, 0.7)
+    type.attackEffect = attackEffect
+    return type
+}
+
+function createBatType(id: number, templateId: number, attackEffect?: MonsterAttackEffectKind) {
+    const type = new MonsterType(id, MonsterGroups.BATS, templateId, 0.6, 1.7, 2.4,
+        null, null, null, WeaponSoundTypes.BONE, BodySoundTypes.SOFT, null, '', null, 1)
     type.attackEffect = attackEffect
     return type
 }
@@ -432,6 +443,9 @@ export const MonsterTypes = {
     GIANT_RAT: createRatType(90, MonsterTemplates.GIANT_RAT.id),
     SHADOW_RAT: createRatType(91, MonsterTemplates.SHADOW_RAT.id),
     FIRE_RAT: createRatType(92, MonsterTemplates.FIRE_RAT.id, 'fireBreath'),
+    GREAT_BAT: createBatType(100, MonsterTemplates.GREAT_BAT.id),
+    VAMPIRE_BAT: createBatType(101, MonsterTemplates.VAMPIRE_BAT.id),
+    LIGHTNING_BAT: createBatType(102, MonsterTemplates.LIGHTNING_BAT.id, 'batLightning'),
 
     // WITHER MELEE
     WITHER: new MonsterType(200, MonsterGroups.WITHER_MELEE, MonsterTemplates.SKELETON_WARRIOR.id, 0.6, 1.8, 3.2, null, null, null, WeaponSoundTypes.BONE, BodySoundTypes.HARD, null, MonsterSoundTypes.SKELETON, null),

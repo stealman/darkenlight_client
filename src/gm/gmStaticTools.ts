@@ -10,6 +10,8 @@ import { normalizeStoneObstacle, normalizeStoneObstacleRequirements, STONE_OBSTA
 import { CAVERN_ARCHWAY_STATIC_ID } from '@game/world/statics/cavernArchway'
 import { normalizeSpiderNestOffset, SPIDER_NEST_STATIC_ID } from '@game/world/statics/spiderNest'
 import type { SpiderNest } from '@/babylon/world/statics/objects/spiderNest'
+import { TRASH_PILE_STATIC_ID } from '@game/world/statics/trashPile'
+import type { TrashPile } from '@/babylon/world/statics/objects/trashPile'
 import { MyPlayer } from '@/data/myPlayer'
 import { DEFAULT_STONE_WALL_PRECISION, DEFAULT_STONE_WALL_WIDTH } from '@/babylon/world/statics/staticsCodebook'
 import { StaticsManager } from '@/babylon/world/statics/staticsManager'
@@ -137,6 +139,10 @@ export const gmStaticTools = {
             data.meta = {nestSize: GMManager.spiderNestSize.value, nestColor: GMManager.spiderNestColor.value,
                 nestTheme: GMManager.spiderNestTheme.value,
                 ...normalizeSpiderNestOffset(GMManager.spiderNestOffset)}
+            return data
+        }
+        if (type === TRASH_PILE_STATIC_ID) {
+            data.meta = {trashSize: GMManager.trashPileSize.value}
             return data
         }
         if (type === 404) {
@@ -267,6 +273,10 @@ export const gmStaticTools = {
             GMManager.spiderNestColor.value = nestColor ?? ''
             GMManager.spiderNestTheme.value = nestTheme
             Object.assign(GMManager.spiderNestOffset, normalizeSpiderNestOffset((object as SpiderNest).status))
+            return
+        }
+        if (object.type === TRASH_PILE_STATIC_ID) {
+            GMManager.trashPileSize.value = (object as TrashPile).status.trashSize
             return
         }
         if (GMManager.tab === GmTabs.WALLS_AND_FENCES_EDIT) GMManager.selectedWallFence.value = object.type

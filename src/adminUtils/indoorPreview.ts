@@ -17,6 +17,7 @@ import { findIndoorWalkPath } from './indoorWalkPath'
 import { CavernWebDecorationPreview } from '@/babylon/world/cavernWebDecoration'
 import { cavernWebRandom } from '@/babylon/world/cavernWebGeometry'
 import { SpiderNestBatches, type SpiderNestPlacement } from '@/babylon/world/spiderNestBatches'
+import { TrashPileBatches, type TrashPilePlacement } from '@/babylon/world/trashPileBatches'
 import { normalizeSpiderNestOffset, SPIDER_NEST_COLORS, SPIDER_NEST_OFFSET_LIMIT, SPIDER_NEST_THEMES,
     type SpiderNestColor, type SpiderNestTheme } from '@game/world/statics/spiderNest'
 
@@ -34,6 +35,7 @@ const DEMO_NESTS = [
 ] as const
 const DEMO_NEST_COLORS = [undefined, 'Jade', 'Ash', 'Amber', 'Ivory'] as const
 const DEMO_NEST_THEME_SHOWCASE = ['Lava', 'Dark', 'Ice', 'Verdant', 'Cavern'] as const
+const DEMO_TRASH_PILES = [[13, 14], [18, 12.8], [22.8, 20.8], [25.2, 15.0], [18.0, 15.9]] as const
 const NEST_THEME_LABELS: Record<SpiderNestTheme, string> = {
     Cavern: 'Cavern · jeskynní', Ice: 'Ice · ledový', Dark: 'Dark · temný', Verdant: 'Verdant · zelený', Lava: 'Lava · lávový',
 }
@@ -182,6 +184,17 @@ export function createIndoorPreview(
             <button id="indoorNestThemes" type="button">Ukázat všech 5 presetů</button>
             <button id="indoorNestReset" type="button">Obnovit ukázková hnízda</button>
         </details>
+        <details class="admin-utils__section" open>
+            <summary>Hromady harampádí</summary>
+            <label class="admin-utils__field"><input id="indoorTrashPiles" type="checkbox" checked> Zobrazit hromady</label>
+            <label class="admin-utils__field">Kliknutí do jeskyně
+                <select id="indoorTrashSize">
+                    <option value="0">Umístění vypnuté</option>
+                    ${DEMO_TRASH_PILES.map((_, i) => `<option value="${i + 1}">Umístit hromadu ${i + 1}</option>`).join('')}
+                </select>
+            </label>
+            <button id="indoorTrashReset" type="button">Obnovit ukázkové hromady</button>
+        </details>
         <details class="admin-utils__section">
             <summary>Mapa jeskyně</summary>
             <p><code>.</code> nebo <code>0–9</code> podlaha a výška · <code>#</code> WALLS · <code>~</code> DEPTHS · <code>W</code> WATER</p>
@@ -211,6 +224,8 @@ export function createIndoorPreview(
     const nestTheme = controls.querySelector<HTMLSelectElement>('#indoorNestTheme')!
     const nestAdjust = controls.querySelector<HTMLSelectElement>('#indoorNestAdjust')!
     const nestThemes = controls.querySelector<HTMLButtonElement>('#indoorNestThemes')!
+    const showTrashPiles = controls.querySelector<HTMLInputElement>('#indoorTrashPiles')!
+    const trashSize = controls.querySelector<HTMLSelectElement>('#indoorTrashSize')!
     const nestOffsetInputs = (['offsetX', 'offsetY', 'offsetZ'] as const).map(key =>
         [key, controls.querySelector<HTMLInputElement>(`#indoorNestOffset${key.at(-1)}`)!] as const)
     let demoNestAppearance = createDemoNestAppearance()
@@ -235,7 +250,9 @@ export function createIndoorPreview(
     let water: CavernWaterSurface | undefined
     const webPreview = new CavernWebDecorationPreview(stage)
     const nestPreview = new SpiderNestBatches(stage)
+    const trashPreview = new TrashPileBatches(stage)
     let placedNests: SpiderNestPlacement[] = []
+    let placedTrashPiles: TrashPilePlacement[] = []
     const camera = new ArcRotateCamera('indoorPreviewCamera', -Math.PI * 0.75, 0.85, 32, cavePosition(0, 0), scene)
     camera.fov = 0.71
     camera.lowerRadiusLimit = 5
@@ -267,6 +284,19 @@ export function createIndoorPreview(
                 ...demoNestAppearance[i]},
         })) : []
         nestPreview.render([...samples, ...placedNests], walkHeightAt, cavernHeightAt, (x, z) => layout.tiles[x]?.[z] === 'VOID',
+            (x, z) => layout.biomes?.[Math.round(x)]?.[Math.round(z)])
+    }
+    const refreshTrashPiles = () => {
+        const heightAt = cavernHeightAt, walkAt = walkHeightAt
+        if (!showTrashPiles.checked || !heightAt || !walkAt) {
+            trashPreview.dispose()
+            return
+        }
+        const samples = appliedTiles === demo ? DEMO_TRASH_PILES.map(([x, z], i): TrashPilePlacement => ({
+            x, z, metadata: {trashSize: i + 1, trashSeed: Math.floor(cavernWebRandom(layout.seed, i, 523) * 0x100000000)},
+        })) : []
+        trashPreview.render([...samples, ...placedTrashPiles], (x, z) => walkAt(x, z)
+            ?? (typeof layout.tiles[Math.round(x)]?.[Math.round(z)] === 'number' ? heightAt(x, z) : undefined),
             (x, z) => layout.biomes?.[Math.round(x)]?.[Math.round(z)])
     }
     const updateStatus = () => {
@@ -361,6 +391,14 @@ export function createIndoorPreview(
         if (!hit) return
         const height = walkHeightAt(hit.x, hit.z)
         if (height === undefined || Math.abs(height - hit.y) > 0.18) return
+        const pileSize = Number(trashSize.value)
+        if (pileSize > 0) {
+            placedTrashPiles.push({x: hit.x, z: hit.z, metadata: {trashSize: pileSize,
+                trashSeed: Math.floor(Math.random() * 0x100000000)}})
+            showTrashPiles.checked = true
+            refreshTrashPiles()
+            return
+        }
         const size = Number(nestSize.value)
         if (size > 0) {
             placedNests.push({x: hit.x, z: hit.z, metadata: {nestSize: size,
@@ -404,6 +442,7 @@ export function createIndoorPreview(
         scene.onPointerObservable.remove(pointerObserver)
         webPreview.dispose()
         nestPreview.dispose()
+        trashPreview.dispose()
     })
 
     const resetCamera = () => {
@@ -501,6 +540,7 @@ export function createIndoorPreview(
         cavernTriangles = cavern.rock.getTotalIndices() / 3
         refreshWebs()
         refreshNests()
+        refreshTrashPiles()
         return cavern.rock
     }
     const update = (replaceMap = false) => {
@@ -516,6 +556,7 @@ export function createIndoorPreview(
             if (replaceMap) {
                 floor = getFloor(layout.tiles)
                 placedNests = []
+                placedTrashPiles = []
                 for (const option of nestAdjust.options) option.disabled = option.value !== '-1' && appliedTiles !== demo
                 nestThemes.disabled = appliedTiles !== demo
                 if (appliedTiles !== demo) nestAdjust.value = '-1'
@@ -532,11 +573,21 @@ export function createIndoorPreview(
     controls.querySelector<HTMLButtonElement>('#indoorFrame')!.onclick = resetCamera
     showWebs.onchange = refreshWebs
     showNests.onchange = refreshNests
+    showTrashPiles.onchange = refreshTrashPiles
     nestAdjust.onchange = syncNestInputs
     nestSize.onchange = () => {
         if (nestSize.value === '0') return
+        trashSize.value = '0'
         nestAdjust.value = '-1'
         syncNestInputs()
+    }
+    trashSize.onchange = () => {
+        if (trashSize.value !== '0') nestSize.value = '0'
+    }
+    controls.querySelector<HTMLButtonElement>('#indoorTrashReset')!.onclick = () => {
+        placedTrashPiles = []
+        showTrashPiles.checked = true
+        refreshTrashPiles()
     }
     const refreshEditedNest = () => {
         syncNestInputs()
@@ -594,6 +645,7 @@ export function createIndoorPreview(
                 pointerObserver = null
                 if (cavern) Lights.removeShadowCaster(cavern.rock)
                 nestPreview.dispose()
+                trashPreview.dispose()
                 scene.shadowsEnabled = previousShadows
                 scene.clearColor.copyFrom(saveColor)
                 removeSmoke()

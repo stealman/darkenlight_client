@@ -1,6 +1,7 @@
 import {STONE_OBSTACLE_COLLISION_TOLERANCE, STONE_OBSTACLE_STATIC_ID} from '@game/world/statics/stoneObstacle'
 import {CAVERN_ARCHWAY_STATIC_ID} from '@game/world/statics/cavernArchway'
 import {SPIDER_NEST_STATIC_ID} from '@game/world/statics/spiderNest'
+import {TRASH_PILE_STATIC_ID} from '@game/world/statics/trashPile'
 import {TIMBER_BEAM_STATIC_ID} from '@game/world/statics/timberBeam'
 
 export class StaticObjectInfo {
@@ -106,4 +107,5 @@ export const StaticObjectsCodebook: Map<number, StaticObjectInfo> = new Map([
         STONE_OBSTACLE_COLLISION_TOLERANCE, 0, null)],
     [CAVERN_ARCHWAY_STATIC_ID, new StaticObjectInfo(CAVERN_ARCHWAY_STATIC_ID, 'CavernArchway', true, 1, 0, 0, null)],
     [SPIDER_NEST_STATIC_ID, new StaticObjectInfo(SPIDER_NEST_STATIC_ID, 'SpiderNest', false, 1, 0, 0, null)],
+    [TRASH_PILE_STATIC_ID, new StaticObjectInfo(TRASH_PILE_STATIC_ID, 'TrashPile', false, 1, 0, 0, null)],
 ])

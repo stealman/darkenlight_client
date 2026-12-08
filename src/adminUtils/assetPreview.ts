@@ -6,9 +6,8 @@ import type { Matrix } from '@babylonjs/core'
 import type { CharacterModel } from '@/babylon/character/characterModel'
 import type { Monster } from '@/babylon/monsters/monster'
 import { MonsterModel } from '@/babylon/monsters/monsterModel'
-import { MonsterCodebook, MonsterGroup, MonsterGroups, MonsterType, MonsterTypes } from '@/babylon/monsters/codebook/monsterCodebook'
-import { MonsterBonesAnims } from '@/babylon/monsters/codebook/monsterBonesAnims'
-import { MonsterTemplate, MonsterTemplates } from '@/babylon/monsters/codebook/monsterTemplates'
+import { MonsterCodebook, MonsterGroups, MonsterTypes } from '@/babylon/monsters/codebook/monsterCodebook'
+import { MonsterTemplates } from '@/babylon/monsters/codebook/monsterTemplates'
 import { MonsterLoader } from '@/babylon/monsters/monsterLoader'
 import { WorldRenderer, SymmetricBlock } from '@/babylon/world/worldRenderer'
 import { Builder } from '@/babylon/builder'
@@ -48,12 +47,6 @@ import type { TreeSnowFootprint } from '@/babylon/world/trees/treeGroundSurface'
 import { createEntranceSnowCoverMask } from '@/babylon/world/snowCoverMask'
 import { Settings } from '@/settings/settings'
 import type { RoofTileTone } from '@game/world/buildings/buildingAppearance'
-
-const batPreviewTemplate = new MonsterTemplate(-1004, 'bat', 'bat.jpg', 'bat-normal', 1.45, null, 1.3)
-const batPreviewType = new MonsterType(
-    batPreviewTemplate.id, new MonsterGroup(-1004, 'Bats'), batPreviewTemplate.id, 0.6, 1.7, 1,
-    null, null, null, '', '', null, '', null, 1,
-)
 
 function countStaticPlotTriangles(
     plots: readonly {x: number, z: number}[],
@@ -153,6 +146,9 @@ export async function installAssetPreview(
     }
     if (saved.tab === 'Monsters' && saved.choice === '-1003') {
         saved.choice = String(MonsterTypes.GIANT_RAT.id)
+    }
+    if (saved.tab === 'Monsters' && saved.choice === '-1004') {
+        saved.choice = String(MonsterTypes.GREAT_BAT.id)
     }
     let monster: MonsterModel | null = null
     let clips: [string, MeshAnimation][] = []
@@ -281,10 +277,10 @@ export async function installAssetPreview(
         ? [...Object.entries(TREE_SPECIES).map(([kind, species]) => ({id: 'lowpoly:' + kind, name: species.name})),
             ...Array.from(StaticObjectsCodebook.values(), v => ({id: String(v.type), name: v.name}))]
         : tab === 'Buildings' ? ['Human House', 'Human Shelter', 'Mausoleum', 'Cabin'].map((name, i) => ({id: String(i + 1), name}))
-        : [...Object.entries(MonsterTypes).map(([key, type]) => ({
+        : Object.entries(MonsterTypes).map(([key, type]) => ({
             id: String(type.id),
             name: monsterNames[type.id] ?? key.toLowerCase().replace(/(^|_)([a-z])/g, (_, prefix, letter) => (prefix ? ' ' : '') + letter.toUpperCase()),
-        })), {id: String(batPreviewType.id), name: 'Bat'}]
+        }))
     const play = (blend = false) => {
         monster?.weaponEquipItem?.setWeaponTrailEnabled(false)
         trailClip = null
@@ -299,7 +295,7 @@ export async function installAssetPreview(
             // A three-quarter view keeps both the fangs and the end of the short arc in frame.
             const profile = MonsterAttackEffects[attackPreviewEffect]
             const center = profile.previewTarget.scale(0.52)
-            center.y = 0.37
+            center.y = Math.max(0.37, profile.previewTarget.y)
             camera.alpha = profile.previewCameraAlpha
             camera.target.copyFrom(Vector3.TransformCoordinates(center, monster.node.computeWorldMatrix(true)))
             camera.radius = profile.previewCameraRadius
@@ -338,7 +334,6 @@ export async function installAssetPreview(
         if (!choice.value) return
         try {
             const id = Number(choice.value)
-            const isBat = tab === 'Monsters' && id === batPreviewType.id
             const isStoneWall = tab === 'Statics' && id === 210
             const isHumanHouse = tab === 'Buildings' && id === 1
             const isHumanShelter = tab === 'Buildings' && id === 2
@@ -355,7 +350,7 @@ export async function installAssetPreview(
                 const meta = id === 403 ? { bannerIndex: 0 } : id === 301 ? { facing: '+Z', fur: true } : { facing: '+Z' }
                 parameters.value = JSON.stringify({ ...StaticObjectsCodebook.get(id), meta }, null, 2)
             } else if (reset) parameters.value = JSON.stringify(tab === 'Buildings' ? { facing: '+Z', doorOpen: false }
-                : { ...(isBat ? batPreviewType : Object.values(MonsterTypes).find(v => v.id === id)) }, null, 2)
+                : { ...Object.values(MonsterTypes).find(v => v.id === id) }, null, 2)
             const data = JSON.parse(parameters.value)
             if (roofTone) {
                 data.roofTone = roofTone
@@ -491,20 +486,16 @@ export async function installAssetPreview(
                     biomes.frame(1.35, 10, reset)
                 }
             } else {
-                const type = isBat ? batPreviewType : MonsterCodebook.getMonsterTypeById(id)
+                const type = MonsterCodebook.getMonsterTypeById(id)
+                const isBat = type.group === MonsterGroups.BATS
                 const isRat = type.group === MonsterGroups.GIANT_RATS
                 if (!MonsterLoader.monsterTemplates.has(type.templateId)) {
-                    const template = isBat ? batPreviewTemplate : Object.values(MonsterTemplates).find(v => v.id === type.templateId)!
+                    const template = Object.values(MonsterTemplates).find(v => v.id === type.templateId)!
                     await MonsterLoader.loadMonsterMesh(template)
-                    if (isBat) {
-                        template.material!.backFaceCulling = false
-                        template.selectedMaterial!.backFaceCulling = false
-                    }
                 }
                 if (current !== generation) return
                 monster = new MonsterModel(type, {id: -1, pos: Vector3.Zero(), getModelHeight: () => type.boxHeight} as unknown as Monster)
                 monster.initializeModel()
-                if (isBat) MonsterBonesAnims.initBat(monster)
                 monster.node.parent = parent
                 monster.node.setEnabled(true)
                 const availableClips: [string, MeshAnimation | undefined][] = [

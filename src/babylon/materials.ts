@@ -4,6 +4,7 @@ import {
     Texture, Vector2, PBRMaterial, StandardMaterial, SpotLight, Vector3,
 } from '@babylonjs/core'
 import { PBRCustomMaterial } from '@babylonjs/materials'
+import { clothSurfaceShader } from './world/clothSurfaceShader'
 
 // The shared block atlas has 16 columns. An extra atlas width flags an emissive top face.
 export const BLOCK_TOP_GLOW_U_OFFSET = 16
@@ -72,45 +73,24 @@ export const Materials = {
         this.staticSurfaceMaterial.Fragment_Definitions(/* glsl */ `
             ${surfaceVaryings}
 
-            float staticFurHash(vec2 cell) {
-                vec3 p = fract(vec3(cell.xyx) * 0.1031);
-                p += dot(p, p.yzx + 33.33);
-                return fract((p.x + p.y) * p.z);
-            }
-
-            float staticFurNoise(vec2 p) {
-                vec2 cell = floor(p);
-                vec2 blend = fract(p);
-                blend = blend * blend * (3.0 - 2.0 * blend);
-                return mix(mix(staticFurHash(cell), staticFurHash(cell + vec2(1.0, 0.0)), blend.x),
-                    mix(staticFurHash(cell + vec2(0.0, 1.0)), staticFurHash(cell + vec2(1.0)), blend.x), blend.y);
-            }
-
-            float staticFurStrands(vec2 p) {
-                float fade = 1.0 - smoothstep(0.55, 1.85, length(fwidth(p)));
-                return (staticFurNoise(p) - 0.5) * fade;
-            }
+            ${clothSurfaceShader}
         `)
         this.staticSurfaceMaterial.Fragment_Before_Lights(/* glsl */ `
             if (vStaticFurUV.x >= 0.0) {
                 vec2 furUV = vStaticFurUV;
-                float coatPatch = staticFurNoise(furUV * vec2(8.0, 5.0));
+                float coatPatch = terrainProceduralNoise(furUV * vec2(8.0, 5.0));
                 // Sweep the tufts towards the sides, with smaller bends between clumps.
                 float sweep = furUV.y + furUV.x * 0.42 * (0.5 - furUV.y) + (coatPatch - 0.5) * 0.15;
-                float tufts = staticFurStrands(vec2(furUV.x * 12.0, sweep * 49.0));
+                float tufts = clothStrands(vec2(furUV.x * 12.0, sweep * 49.0));
                 float strandFlow = sweep + 0.017 * tufts;
-                float coat = staticFurStrands(vec2(furUV.x * 25.0, strandFlow * 100.0));
-                float fibers = staticFurStrands(vec2(furUV.x * 53.0, strandFlow * 190.0));
+                float coat = clothStrands(vec2(furUV.x * 25.0, strandFlow * 100.0));
+                float fibers = clothStrands(vec2(furUV.x * 53.0, strandFlow * 190.0));
                 float guardHairs = max(0.0, coat + 0.6 * fibers - 0.12);
                 surfaceAlbedo *= max(0.25, 0.71 + coatPatch * 0.44 + tufts * 0.51 + coat * 0.85 + fibers * 0.62);
                 surfaceAlbedo += vec3(0.17, 0.11, 0.065) * guardHairs;
 
                 float relief = tufts * 0.0018 + coat * 0.0009 + fibers * 0.00045;
-                vec3 dx = dFdx(vPositionW), dy = dFdy(vPositionW);
-                vec3 crossX = cross(dy, normalW), crossY = cross(normalW, dx);
-                float det = dot(dx, crossX);
-                vec3 slope = sign(det) * (dFdx(relief) * crossX + dFdy(relief) * crossY) / max(abs(det), 1e-8);
-                normalW = normalize(normalW - slope / max(1.0, length(slope) * 1.7));
+                normalW = clothReliefNormal(vPositionW, normalW, relief);
             }
         `)
         this.staticSurfaceMaterial.Fragment_Before_FinalColorComposition(`

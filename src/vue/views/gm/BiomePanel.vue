@@ -138,6 +138,18 @@
                 <p v-else-if="selectedShrub === SPIDER_NEST_STATIC_ID" class="gm-editor__hint gm-editor__full">Click a floor tile to place a nest. Near a wall, silk attaches to the rock.</p>
             </fieldset>
 
+            <fieldset v-if="indoor" class="gm-editor__fields gm-editor__fields--compact">
+                <legend>Pile of trash</legend>
+                <div class="gm-editor__actions gm-editor__full">
+                    <button v-for="size in 5" :key="size" type="button" class="dialog-button"
+                        :aria-label="'Trash pile size ' + size"
+                        :aria-pressed="(selectedShrub === TRASH_PILE_STATIC_ID || editingTrash) && trashSize === size"
+                        @click="selectTrashSize(size)">{{ size }}</button>
+                </div>
+                <button v-if="editingTrash" type="button" class="dialog-button" @click="selectNone()">Close</button>
+                <p v-else-if="selectedShrub === TRASH_PILE_STATIC_ID" class="gm-editor__hint gm-editor__full">Click a floor tile to place a pile.</p>
+            </fieldset>
+
             <fieldset class="gm-editor__fields">
                 <legend>Terrain fragments</legend>
                 <div class="gm-editor__actions gm-editor__full">
@@ -160,6 +172,7 @@ import { TreeManager } from '@/babylon/world/treeManager'
 import { defaultTreeFoliage, treeFoliageOptions, TREE_SIZE_MIN, TREE_SIZE_MAX } from '@game/world/treeAppearance'
 import { CAVERN_ARCHWAY_STATIC_ID } from '@game/world/statics/cavernArchway'
 import { normalizeSpiderNestOffset, SPIDER_NEST_COLORS, SPIDER_NEST_OFFSET_LIMIT, SPIDER_NEST_STATIC_ID, SPIDER_NEST_THEMES } from '@game/world/statics/spiderNest'
+import { TRASH_PILE_STATIC_ID } from '@game/world/statics/trashPile'
 
 const treeLevelInput = ref(null)
 watch(GMManager.editingTree, async (tree) => {
@@ -180,6 +193,8 @@ const archwayOrientation = GMManager.cavernArchwayOrientation
 const archwayPrecision = GMManager.cavernArchwayPrecision
 const editingArchway = computed(() => GMManager.editingStatic.value?.type === CAVERN_ARCHWAY_STATIC_ID)
 const editingNest = computed(() => GMManager.editingStatic.value?.type === SPIDER_NEST_STATIC_ID)
+const editingTrash = computed(() => GMManager.editingStatic.value?.type === TRASH_PILE_STATIC_ID)
+const trashSize = GMManager.trashPileSize
 const nestSize = GMManager.spiderNestSize
 const nestColor = GMManager.spiderNestColor
 const nestTheme = GMManager.spiderNestTheme
@@ -192,6 +207,7 @@ const editedTreeType = computed(() => {
 const toolName = computed(() => {
     if (editingArchway.value) return 'Edit archway'
     if (editingNest.value) return 'Edit spider nest'
+    if (editingTrash.value) return 'Edit trash pile'
     if (editingTree.value) return 'Edit tree'
     if (grassTool.value) return 'Paint grass cover'
     if (selectedTree.value === -1) return 'Delete an object'
@@ -199,6 +215,7 @@ const toolName = computed(() => {
     if (selectedShrubType.value) return 'Place a shrub'
     if (selectedShrub.value === CAVERN_ARCHWAY_STATIC_ID) return 'Place an archway'
     if (selectedShrub.value === SPIDER_NEST_STATIC_ID) return 'Place a spider nest'
+    if (selectedShrub.value === TRASH_PILE_STATIC_ID) return 'Place a trash pile'
     if (selectedShrub.value > 0) return 'Place a terrain fragment'
     return 'Biome tools'
 })
@@ -274,6 +291,11 @@ const selectNestSize = (size) => {
         Object.assign(nestOffset, normalizeSpiderNestOffset())
     }
     nestSize.value = size
+}
+
+const selectTrashSize = (size) => {
+    if (!editingTrash.value && selectedShrub.value !== TRASH_PILE_STATIC_ID) selectDebris(TRASH_PILE_STATIC_ID)
+    trashSize.value = size
 }
 
 const selectDelete = () => {

@@ -140,6 +140,9 @@ export const MonsterBonesAnims = {
 
     initBat(model: MonsterModel) {
         const template = model.template
+        if (model.type.attackEffect === 'batLightning') {
+            model.chestBone = model.skeleton.bones.find(bone => bone.name === 'Chest')!
+        }
         model.idleAnim = template.getAnimationClip('Hover', 500, 680)
         model.walkAnim = template.getAnimationClip('Flight', 0, 75)
         model.attackAnims = [

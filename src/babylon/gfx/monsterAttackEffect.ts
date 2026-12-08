@@ -1,10 +1,11 @@
 import { Vector3, type Observer, type Scene } from '@babylonjs/core'
 import type { MeshAnimation } from '@/babylon/animations/animation'
+import { BatLightningEffect } from './batLightningEffect'
 import { FireBreathEffect } from './fireBreathEffect'
 import { VenomSpitEffect } from './venomSpitEffect'
 
 export interface MonsterAttackParticles {
-    charge?(origin: Vector3): void
+    charge?(origin: Vector3, progress: number): void
     launch(origin: Vector3, target: Vector3, duration: number, direction: Vector3): void
     emit?(progress: number, origin: Vector3, target: Vector3, direction: Vector3): void
     finish(target: Vector3): void
@@ -32,6 +33,11 @@ export const MonsterAttackEffects = {
         release: 0.31, tailDuration: 730, mouthForward: 0.18, mouthHeight: -0.01,
         previewTarget: new Vector3(1.12, 0.27, 0), previewCameraAlpha: -Math.PI / 2.4, previewCameraRadius: 3.8,
         create: scene => new FireBreathEffect(scene),
+    },
+    batLightning: {
+        release: 0.425, tailDuration: 100, mouthForward: 0, mouthHeight: 0,
+        previewTarget: new Vector3(1.18, 0.51, 0), previewCameraAlpha: -Math.PI * 0.29, previewCameraRadius: 4.2,
+        create: scene => new BatLightningEffect(scene),
     },
 } satisfies Record<string, MonsterAttackEffectProfile>
 
@@ -95,7 +101,7 @@ export class MonsterAttackEffect {
             this.positions.target(this.target)
             this.positions.mouth(this.target, this.origin, this.direction)
             if (elapsed < releaseTime) {
-                particles.charge?.(this.origin)
+                particles.charge?.(this.origin, elapsed / releaseTime)
             } else {
                 this.launchedAt = elapsed
                 particles.launch(this.origin, this.target, this.duration - elapsed, this.direction)

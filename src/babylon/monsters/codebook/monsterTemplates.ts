@@ -212,6 +212,10 @@ function createRatTemplate(id: number, albedo: string) {
     return new MonsterTemplate(id, 'rat', albedo, 'rat-normal', 1.4, null, 1.4)
 }
 
+function createBatTemplate(id: number, albedo: string) {
+    return new MonsterTemplate(id, 'bat', albedo, 'bat-normal', 1.45, null, 1.3)
+}
+
 export const MonsterTemplates = {
     CAT: new MonsterTemplate(1001, 'cat', 'cat', null, 0.85, null, 1.4),
     DEER: new MonsterTemplate(1101, 'deer', 'deer', null, 0.5, null, 1.4),
@@ -243,6 +247,9 @@ export const MonsterTemplates = {
     GIANT_RAT: createRatTemplate(47, 'rat.jpg'),
     SHADOW_RAT: createRatTemplate(48, 'rat-shadow.jpg'),
     FIRE_RAT: createRatTemplate(49, 'rat-fire.jpg'),
+    GREAT_BAT: createBatTemplate(51, 'bat.jpg'),
+    VAMPIRE_BAT: createBatTemplate(52, 'bat-vampire.jpg'),
+    LIGHTNING_BAT: createBatTemplate(53, 'bat-lightning.jpg'),
     WIGHT: new MonsterTemplate(31, 'wraith', 'wight', null, 0.6, 'wight_em'),
     // WRAITH: new MonsterTemplate(32, 'wraith', 'wraith', null, 0.6, 'wraith_em', 1, MonsterTemplate.DEFAULT_SELECTED_EMISSIVE_STRENGTH, MonsterPersistentEffectTypes.SPECTRAL_AURA),
     WRAITH: new MonsterTemplate(32, 'wraith', 'wraith', null, 0.6, 'wraith_em'),

@@ -232,6 +232,14 @@ export class MonsterModel implements EquipBearer {
         origin.copyFrom(this.parent.pos)
         origin.y += this.parent.getModelHeight() * 0.48
         direction.setAll(0)
+        if (kind === 'batLightning') {
+            if (this.initialized) {
+                this.mesh.computeWorldMatrix(true)
+                this.skeleton.prepare()
+                this.chestBone.getAbsolutePositionToRef(this.mesh, origin)
+            }
+            return
+        }
         const {mouthForward, mouthHeight} = MonsterAttackEffects[kind]
         if (this.initialized && this.headBone) {
             this.mesh.computeWorldMatrix(true)

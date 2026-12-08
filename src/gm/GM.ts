@@ -16,6 +16,7 @@ import { WATER_BLOCK_TYPE } from '@/babylon/world/terrainRoofShape'
 import { CAVERN_DEFAULT_HEIGHT, cavernTerrainForType, isCavernDepths, isCavernGap, isCavernWater, type CavernBiome } from '@game/world/cavernTerrain'
 import { CAVERN_ARCHWAY_STATIC_ID, normalizeCavernArchway } from '@game/world/statics/cavernArchway'
 import { normalizeSpiderNestOffset, SPIDER_NEST_STATIC_ID, type SpiderNestColor, type SpiderNestTheme } from '@game/world/statics/spiderNest'
+import { TRASH_PILE_STATIC_ID } from '@game/world/statics/trashPile'
 import { normalizeStoneObstacleRequirements, STONE_OBSTACLE_STATIC_ID, stoneObstacleSize, type StoneObstacleMetadata } from '@game/world/statics/stoneObstacle'
 import { TerrainEnum1 } from '@/babylon/materials'
 import { isTreeSize, type TreeFoliage } from '@game/world/treeAppearance'
@@ -62,7 +63,7 @@ export const GmTabs = {
     FOG_EDIT: 'fog_edit'
 }
 const SELECTION_PREVIEW_INTERVAL_MS = 50
-const CAVERN_BIOME_STATIC_IDS = new Set([151, 152, 153, 154, 155, CAVERN_ARCHWAY_STATIC_ID, SPIDER_NEST_STATIC_ID])
+const CAVERN_BIOME_STATIC_IDS = new Set([151, 152, 153, 154, 155, CAVERN_ARCHWAY_STATIC_ID, SPIDER_NEST_STATIC_ID, TRASH_PILE_STATIC_ID])
 
 export const GMManager = {
     gmPanelVisible: ref(false),
@@ -131,6 +132,7 @@ export const GMManager = {
     spiderNestColor: ref<SpiderNestColor | ''>(''),
     spiderNestTheme: ref<SpiderNestTheme>('Cavern'),
     spiderNestOffset: reactive(normalizeSpiderNestOffset()),
+    trashPileSize: ref(1),
 
     selectedWallFence: ref (0),
     palisadeOrientation: ref('Z'),
@@ -375,13 +377,14 @@ export const GMManager = {
                     Connector.sendMessage(new GMStaticObjectChange('ADD_OBJECT', [{
                         x: x - (meta.orientation === 'X' ? 1 : 0), z: z - (meta.orientation === 'Z' ? 1 : 0), type, meta,
                     }]))
-                } else if (type === SPIDER_NEST_STATIC_ID) {
+                } else if (type === SPIDER_NEST_STATIC_ID || type === TRASH_PILE_STATIC_ID) {
                     Connector.sendMessage(new GMStaticObjectChange('ADD_OBJECT', [this.createStaticData(x, z, type)]))
                 } else if (CAVERN_BIOME_STATIC_IDS.has(type)) {
                     Connector.sendMessage(new GMStaticObjectChange('ADD_OBJECT', [{x, z, type}]))
                 } else {
                     const objects = StaticsManager.getObjectsOnTile(x, z, CAVERN_BIOME_STATIC_IDS)
                     const editable = StaticsManager.getSpiderNestAt(x, z)
+                        ?? objects.find(object => object.type === TRASH_PILE_STATIC_ID)
                         ?? objects.find(object => object.type === CAVERN_ARCHWAY_STATIC_ID)
                     if (editable) this.beginStaticEdit(editable)
                     else this.clearStaticSelection()
