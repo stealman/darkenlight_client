@@ -103,6 +103,18 @@ export const MonsterBonesAnims = {
         model.alternateDeadAnim = model.template.getAnimationClip('Death Roll', 400, 475)
     },
 
+    initRat(model: MonsterModel) {
+        const template = model.template
+        model.idleAnim = template.getAnimationClip('Idle', 500, 680)
+        model.walkAnim = template.getAnimationClip('Walk', 0, 75)
+        model.attackAnims = [
+            template.getAnimationClip('Lunging Bite', 100, 175),
+            template.getAnimationClip('Rear and Rake', 200, 275),
+        ]
+        model.deadAnim = template.getAnimationClip('Death Tuck', 300, 375)
+        model.alternateDeadAnim = template.getAnimationClip('Death Splay', 400, 475)
+    },
+
     initCat(model: MonsterModel) {
         const animations = [
             { name: "Idle", startFrame: 0, endFrame: 75 },

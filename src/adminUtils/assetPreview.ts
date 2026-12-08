@@ -142,6 +142,9 @@ export async function installAssetPreview(
     if (saved.tab === 'Monsters' && saved.choice === '-14') {
         saved.choice = String(MonsterTypes.ZOMBIE.id)
     }
+    if (saved.tab === 'Monsters' && saved.choice === '-1003') {
+        saved.choice = String(MonsterTypes.GIANT_RAT.id)
+    }
     let monster: MonsterModel | null = null
     let clips: [string, MeshAnimation][] = []
     let trailClip: MeshAnimation | null = null
@@ -468,8 +471,12 @@ export async function installAssetPreview(
                     biomes.frame(1.35, 10, reset)
                 }
             } else {
-                const type = Object.values(MonsterTypes).find(v => v.id === id)!
-                if (!MonsterLoader.monsterTemplates.has(type.templateId)) await MonsterLoader.loadMonsterMesh(Object.values(MonsterTemplates).find(v => v.id === type.templateId)!)
+                const type = MonsterCodebook.getMonsterTypeById(id)
+                const isRat = type === MonsterTypes.GIANT_RAT
+                if (!MonsterLoader.monsterTemplates.has(type.templateId)) {
+                    const template = Object.values(MonsterTemplates).find(v => v.id === type.templateId)!
+                    await MonsterLoader.loadMonsterMesh(template)
+                }
                 if (current !== generation) return
                 monster = new MonsterModel(type, {id: -1, pos: Vector3.Zero(), getModelHeight: () => type.boxHeight} as unknown as Monster)
                 monster.initializeModel()
@@ -479,15 +486,15 @@ export async function installAssetPreview(
                     ['Idle', monster.idleAnim],
                     ['Walk', monster.walkAnim],
                     ...monster.attackAnims.map((clip, i): [string, MeshAnimation] => [
-                        MonsterCodebook.usesNewSkeletonAnimations(type.templateId)
+                        isRat || MonsterCodebook.usesNewSkeletonAnimations(type.templateId)
                             ? clip.animation.name.replace(/_\d+$/, '')
                             : 'Attack ' + (i + 1),
                         clip,
                     ]),
                     ['Bow', monster.attackBowAnim],
                     ['Venom Spit', monster.venomSpitAnim],
-                    ['Death', monster.deadAnim],
-                    ['Death 2', monster.alternateDeadAnim],
+                    [isRat ? 'Death Tuck' : 'Death', monster.deadAnim],
+                    [isRat ? 'Death Splay' : 'Death 2', monster.alternateDeadAnim],
                 ]
                 clips = availableClips.filter((entry): entry is [string, MeshAnimation] => entry[1] != null)
                 animation.replaceChildren(...clips.map(([name], i) => new Option(name, String(i))))
@@ -498,7 +505,8 @@ export async function installAssetPreview(
                 weapon.value = String(monster.type.weapon?.ids[0] ?? '')
                 equipmentEditor.refresh(monster)
                 play()
-                camera.target.set(0, 1, 0); camera.radius = 5
+                camera.target.set(0, isRat ? 0.35 : 1, 0)
+                camera.radius = isRat ? 2.7 : 5
             }
             if (tab !== 'Statics' && tab !== 'Buildings') rotatePreview()
         } catch (e) { error.textContent = String(e); console.error(e) }

@@ -232,6 +232,7 @@ export const MonsterTemplates = {
     GREAT_SPIDER: createGreatSpiderTemplate(44),
     GREAT_SPIDER_HATCHLING: createGreatSpiderTemplate(45, 'great-spider.jpg', 0.9),
     VENOMOUS_SPIDER: createGreatSpiderTemplate(46, 'great-spider-venomous.jpg'),
+    GIANT_RAT: new MonsterTemplate(47, 'rat', 'rat.jpg', 'rat-normal', 1.4, null, 1.4),
     WIGHT: new MonsterTemplate(31, 'wraith', 'wight', null, 0.6, 'wight_em'),
     // WRAITH: new MonsterTemplate(32, 'wraith', 'wraith', null, 0.6, 'wraith_em', 1, MonsterTemplate.DEFAULT_SELECTED_EMISSIVE_STRENGTH, MonsterPersistentEffectTypes.SPECTRAL_AURA),
     WRAITH: new MonsterTemplate(32, 'wraith', 'wraith', null, 0.6, 'wraith_em'),

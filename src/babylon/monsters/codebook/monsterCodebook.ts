@@ -48,6 +48,9 @@ export const MonsterCodebook = {
         if (model.template.meshName === MonsterTemplates.GREAT_SPIDER.meshName) {
             MonsterBonesAnims.initGreatSpider(model)
         }
+        if (model.type.templateId === MonsterTemplates.GIANT_RAT.id) {
+            MonsterBonesAnims.initRat(model)
+        }
     },
 
     initEquip(model: MonsterModel) {
@@ -169,6 +172,7 @@ export const MonsterGroups = {
     KOBOLDS: new MonsterGroup(50, 'Kobolds'),
     KOBOLDS_2: new MonsterGroup(51, 'Kobolds_2'),
     GREAT_SPIDERS: new MonsterGroup(60, 'Great Spiders'),
+    GIANT_RATS: new MonsterGroup(61, 'Giant Rats'),
     CAT: new MonsterGroup(1000, 'Cat'),
     DEERS: new MonsterGroup(1100, 'Deers', true),
     SHEEPS: new MonsterGroup(1200, 'Sheeps'),
@@ -414,7 +418,9 @@ export const MonsterTypes = {
 
     GREAT_SPIDER: createGreatSpiderType(80, MonsterTemplates.GREAT_SPIDER.id, 0.6, 0.91, 1.5),
     GREAT_SPIDER_HATCHLING: createGreatSpiderType(81, MonsterTemplates.GREAT_SPIDER_HATCHLING.id, 0.336, 0.5096, 3),
-    VENOMOUS_SPIDER: createGreatSpiderType(82, MonsterTemplates.VENOMOUS_SPIDER.id, 0.6, 0.91, 1.5),
+    VENOMOUS_SPIDER: createGreatSpiderType(82, MonsterTemplates.VENOMOUS_SPIDER.id, 0.6, 0.91, 1.75),
+    GIANT_RAT: new MonsterType(90, MonsterGroups.GIANT_RATS, MonsterTemplates.GIANT_RAT.id, 0.6, 0.65, 2.4,
+        null, null, null, WeaponSoundTypes.BONE, BodySoundTypes.SOFT, null, '', null, 0.7),
 
     // WITHER MELEE
     WITHER: new MonsterType(200, MonsterGroups.WITHER_MELEE, MonsterTemplates.SKELETON_WARRIOR.id, 0.6, 1.8, 3.2, null, null, null, WeaponSoundTypes.BONE, BodySoundTypes.HARD, null, MonsterSoundTypes.SKELETON, null),
