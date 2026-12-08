@@ -1,7 +1,7 @@
 import { Vector3 } from '@babylonjs/core'
 import type { CharacterModel } from '@/babylon/character/characterModel'
 import type { EquipModelModifier } from '@/babylon/item/equipManager'
-import { ARMOR_WEATHERING_PRESETS } from './armorWeathering'
+import { ARMOR_WEATHERING_DEFAULT_STRENGTH, ARMOR_WEATHERING_PRESETS } from '@/babylon/item/armorWeathering'
 import { type PreviewSlot, type MaterialFamily, type ModifierComponent, type ModifierAxis, type PauldronSide, type AtlasMaterialParameter } from './adminUtils'
 import { MODIFIER_COMPONENTS, MODIFIER_AXES, slotSelections, populateMaterialSelect, slotOptions, slotLabels, atlasMaterialSettingsByFamily } from './previewEquipmentOptions'
 import { normalizeAtlasParameter } from './generatedEquipmentAtlases'
@@ -40,8 +40,8 @@ export function createShell(root: HTMLElement) {
                         </select>
                     </label>
                     <label class="admin-utils__field">
-                        <span>Intenzita efektu · <output id="adminUtilsArmorWeatheringValue" for="adminUtilsArmorWeatheringStrength">65 %</output></span>
-                        <input id="adminUtilsArmorWeatheringStrength" type="range" min="0" max="100" step="1" value="65" disabled>
+                        <span>Intenzita efektu · <output id="adminUtilsArmorWeatheringValue" for="adminUtilsArmorWeatheringStrength">${ARMOR_WEATHERING_DEFAULT_STRENGTH * 100} %</output></span>
+                        <input id="adminUtilsArmorWeatheringStrength" type="range" min="0" max="100" step="1" value="${ARMOR_WEATHERING_DEFAULT_STRENGTH * 100}" disabled>
                     </label>
                 </section>
                 <details id="adminUtilsMaterialAtlasSection" class="admin-utils__section" open>

@@ -13,6 +13,7 @@ import { PubliclyVisibleAffect } from '@/data/affects'
 import { EffectTarget } from '@/babylon/gfx/characterEffect'
 import { Settings } from '@/settings/settings'
 import { MonsterAttackEffect } from '@/babylon/gfx/monsterAttackEffect'
+import { WorldDataManager } from '@/data/worldDataManager'
 
 export class Monster implements Attackable, EffectTarget {
     woolReadyAt: number = 0
@@ -139,6 +140,11 @@ export class Monster implements Attackable, EffectTarget {
             target: position => position.copyFrom(target.pos).addInPlaceFromFloats(0, target.getModelHeight() * 0.48, 0),
             mouth: (target, position, direction) => this.model.readAttackEffectMouth(effect, target, position, direction),
             visible: () => this.insideView || target.insideView,
+            groundHeight: effect === 'batLightning' && Settings.isDetalLevelHigh()
+                ? (x, z) => WorldDataManager.getBlockMap()[Math.round(x)]?.[Math.round(z)]
+                    ? Utils.calculateWalkYPos(x, z, 1, 0, false, true)
+                    : undefined
+                : undefined,
         }) : undefined
     }
 

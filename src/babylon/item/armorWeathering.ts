@@ -1,6 +1,9 @@
 import { MaterialPluginBase } from '@babylonjs/core'
 import type { PBRMaterial, UniformBuffer } from '@babylonjs/core'
 
+export const ARMOR_WEATHERING_SOOT = 6
+export const ARMOR_WEATHERING_DEFAULT_STRENGTH = 0.65
+
 export const ARMOR_WEATHERING_PRESETS = [
     { id: 'clean', label: 'Původní povrch', mode: 0 },
     { id: 'dust', label: 'Zaprášené', mode: 1 },
@@ -8,13 +11,13 @@ export const ARMOR_WEATHERING_PRESETS = [
     { id: 'mud', label: 'Zacákané blátem', mode: 3 },
     { id: 'wet', label: 'Promoklé', mode: 4 },
     { id: 'patina', label: 'Zašlá patina', mode: 5 },
-    { id: 'soot', label: 'Očazené', mode: 6 },
+    { id: 'soot', label: 'Očazené', mode: ARMOR_WEATHERING_SOOT },
 ] as const
 
 export interface ArmorWeatheringSettings {
     mode: number
     strength: number
-    isCharacterVisible: () => boolean
+    isEnabled: () => boolean
 }
 
 const FRAGMENT_DEFINITIONS = /* glsl */ `
@@ -148,7 +151,7 @@ export class ArmorWeathering extends MaterialPluginBase {
         private readonly minY: number,
         private readonly height: number,
     ) {
-        super(material, 'AdminArmorWeathering', 200, undefined, true, true)
+        super(material, 'ArmorWeathering', 200, undefined, true, true)
     }
 
     getUniforms() {
@@ -167,8 +170,8 @@ export class ArmorWeathering extends MaterialPluginBase {
     }
 
     bindForSubMesh(uniformBuffer: UniformBuffer) {
-        const { mode, strength, isCharacterVisible } = this.settings
-        uniformBuffer.updateFloat4('armorWearParams', mode && isCharacterVisible() ? mode : 0, strength, this.seed, this.splash)
+        const { mode, strength, isEnabled } = this.settings
+        uniformBuffer.updateFloat4('armorWearParams', mode && isEnabled() ? mode : 0, strength, this.seed, this.splash)
         uniformBuffer.updateFloat2('armorWearHeight', -this.minY / this.height, 1 / this.height)
     }
 

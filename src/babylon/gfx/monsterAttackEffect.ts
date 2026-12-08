@@ -9,8 +9,11 @@ export interface MonsterAttackParticles {
     launch(origin: Vector3, target: Vector3, duration: number, direction: Vector3): void
     emit?(progress: number, origin: Vector3, target: Vector3, direction: Vector3): void
     finish(target: Vector3): void
+    updateTail?(elapsedSinceLaunch: number): boolean
     dispose(): void
 }
+
+type GroundHeight = (x: number, z: number) => number | undefined
 
 type MonsterAttackEffectProfile = {
     release: number
@@ -20,7 +23,7 @@ type MonsterAttackEffectProfile = {
     previewTarget: Vector3
     previewCameraAlpha: number
     previewCameraRadius: number
-    create: (scene: Scene) => MonsterAttackParticles
+    create: (scene: Scene, groundHeight?: GroundHeight) => MonsterAttackParticles
 }
 
 export const MonsterAttackEffects = {
@@ -35,9 +38,9 @@ export const MonsterAttackEffects = {
         create: scene => new FireBreathEffect(scene),
     },
     batLightning: {
-        release: 0.425, tailDuration: 100, mouthForward: 0, mouthHeight: 0,
+        release: 0.425, tailDuration: 1150, mouthForward: 0, mouthHeight: 0,
         previewTarget: new Vector3(1.18, 0.51, 0), previewCameraAlpha: -Math.PI * 0.29, previewCameraRadius: 4.2,
-        create: scene => new BatLightningEffect(scene),
+        create: (scene, groundHeight) => new BatLightningEffect(scene, groundHeight),
     },
 } satisfies Record<string, MonsterAttackEffectProfile>
 
@@ -47,6 +50,7 @@ type AttackEffectPositions = {
     target: (position: Vector3) => void
     mouth: (target: Vector3, position: Vector3, direction: Vector3) => void
     visible?: () => boolean
+    groundHeight?: GroundHeight
 }
 
 const activeEffects = new WeakMap<Scene, Set<MonsterAttackEffect>>()
@@ -86,7 +90,12 @@ export class MonsterAttackEffect {
             this.dispose()
             return
         }
-        if (this.finished) return
+        if (this.finished) {
+            if (this.launchedAt !== undefined && this.particles?.updateTail?.(elapsed - this.launchedAt) === false) {
+                this.dispose()
+            }
+            return
+        }
         if (this.launchedAt === undefined) {
             const releaseTime = this.duration * this.profile.release
             const visible = this.positions.visible?.() ?? true
@@ -96,7 +105,7 @@ export class MonsterAttackEffect {
             }
             if (!visible) return
 
-            const particles = this.particles ??= this.profile.create(this.scene)
+            const particles = this.particles ??= this.profile.create(this.scene, this.positions.groundHeight)
             if (elapsed < releaseTime && !particles.charge) return
             this.positions.target(this.target)
             this.positions.mouth(this.target, this.origin, this.direction)

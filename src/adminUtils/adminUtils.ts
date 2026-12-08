@@ -10,7 +10,7 @@ import './styles.css'
 import { bindPreviewEquipment, bindPreviewWeapon, getPreviewPairedModifiers } from './equipmentModifierConfig'
 import { initializePreviewArmorSources } from './previewArmorSources'
 import { preparePreviewSkeleton } from './previewSkeleton'
-import { ARMOR_WEATHERING_PRESETS, type ArmorWeatheringSettings } from './armorWeathering'
+import { ARMOR_WEATHERING_PRESETS, type ArmorWeatheringSettings } from '@/babylon/item/armorWeathering'
 import { PREVIEW_ANIMATIONS, MALE_LEATHER_PRIMARY_TEXTURE, FEMALE_LEATHER_PRIMARY_TEXTURE, LEATHER_PAULDRON_PRIMARY_TEXTURE, LEATHER_LEG_PRIMARY_TEXTURE, LEATHER_HELMET_PRIMARY_TEXTURE, MODEL_IDS, defaultSlotSelections, slotSelections, defaultMaterialSelections, slotMaterialSelections, sectionOpenStates, materialOptions, leatherMaterialOptions, weaponMaterialOptions, bowMaterialOptions, getMaterialOptionsForSlot, populateMaterialSelect, slotOptions, createDefaultAtlasMaterialSettings, createDefaultLeatherAtlasMaterialSettings, plateAtlasMaterialSettings, chainAtlasMaterialSettings, leatherAtlasMaterialSettings, weaponAtlasMaterialSettings, createDefaultBowAtlasMaterialSettings, bowAtlasMaterialSettings } from './previewEquipmentOptions'
 import { loadAtlasLayer, type ArmorAtlasLayers, renderGeneratedArmorAtlas, createGeneratedArmorAtlas, normalizeAtlasParameter, exportAtlasAsJpeg, initializeEquipmentAtlases } from './generatedEquipmentAtlases'
 import { createShell, createMaterialAtlasControls, readMaterialAtlasControls, createEquipmentControls, populateModifierEditor, readModifierEditor, installHeadControls, installHairControls } from './previewControls'
@@ -498,7 +498,7 @@ export async function mountAdminUtils() {
         const weathering: ArmorWeatheringSettings = {
             mode: 0,
             strength: weatheringStrength.valueAsNumber / 100,
-            isCharacterVisible: () => model?.node.isEnabled() ?? false,
+            isEnabled: () => model?.node.isEnabled() ?? false,
         }
         weatheringSelect.addEventListener('change', () => {
             weathering.mode = ARMOR_WEATHERING_PRESETS.find(preset => preset.id === weatheringSelect.value)?.mode ?? 0

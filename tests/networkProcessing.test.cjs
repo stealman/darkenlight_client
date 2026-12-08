@@ -16,6 +16,42 @@ test('monster aggro message routes to the private overlay alert', async () => {
     assert.deepEqual(calls, [data])
 })
 
+test('autoattack retargeting highlights the replacement without sending an attack', async () => {
+    const makeMonster = id => ({id, getObjectType: () => 'M', getRelationToMyPlayer: () => 'ENEMY'})
+    const killed = makeMonster(10)
+    const replacement = makeMonster(11)
+    const myPlayer = {worldId: 7, isDead: {value: false}, myChar: {autoAttackTarget: null}}
+    const selections = [], outgoing = []
+    const dependencies = {
+        vue: {ref: value => ({value})},
+        '@/data/myPlayer': {MyPlayer: myPlayer},
+        '@/gui/overlay/overlayManager': {OverlayManager: {targetSelected: target => selections.push(target)}},
+        '@/gui/actionButtonsManager': {ActionButtonsManager: {isButtonToggled: () => true}},
+        '@/data/actions/characterActions': {CharacterActions: {AUTO_ATTACK: {}}},
+        '@/network/connector': {Connector: {sendMessage: message => outgoing.push(message)}},
+        '@/network/messages': {SelectAutoAttackTarget: class {}},
+        '@/utils/utils': {Utils: {getAttackTargetByTypeAndId: (type, id) => type === 'M' && id === 11 ? replacement : null}},
+    }
+    const {TargetingManager} = loadModule('gui/targettingManager.ts', dependencies)
+    const {MessageProcessor} = loadModule('network/messageProcessor.ts', {...dependencies, '@/gui/targettingManager': {TargetingManager}})
+    const retarget = (worldId = 7) => MessageProcessor.processResponse([{t: 117, d: {worldId, killedId: killed.id, targetId: replacement.id}}])
+
+    TargetingManager.selectedTarget = makeMonster(12)
+    await retarget()
+    TargetingManager.selectedTarget = null
+    await retarget(8)
+    TargetingManager.selectionClearedByClick = true
+    await retarget()
+    assert.deepEqual(selections, [])
+
+    TargetingManager.selectionClearedByClick = false
+    await retarget()
+    assert.equal(TargetingManager.selectedTarget, replacement)
+    assert.deepEqual(selections, [replacement])
+    assert.deepEqual(outgoing, [])
+    assert.equal(myPlayer.myChar.autoAttackTarget, null)
+})
+
 test('danger skull counts arrive with spawns and update only in the current world', async () => {
     const monster = {}
     const {MessageProcessor: processor} = loadModule('network/messageProcessor.ts', {

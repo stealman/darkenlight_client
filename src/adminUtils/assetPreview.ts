@@ -620,6 +620,7 @@ export async function installAssetPreview(
                 new MonsterAttackEffect(scene, kind, attackPreviewDuration, {
                     target: position => Vector3.TransformCoordinatesToRef(previewTarget, model.node.getWorldMatrix(), position),
                     mouth: (target, position, direction) => model.readAttackEffectMouth(kind, target, position, direction),
+                    groundHeight: () => monsterGround?.position.y,
                 }, frame / length * attackPreviewDuration)
             }
             attackPreviewFrame = frame

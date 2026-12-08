@@ -130,3 +130,54 @@ test('character interpolation cannot overshoot even during a long push-through f
         assert.ok(model.node.position.y > 0 && model.node.position.y <= 5)
     }
 })
+
+test('combat approach runs towards a moving target, stops in weapon range and reports a collision stop', async () => {
+    const core = await import('@babylonjs/core/index.js')
+    const CharacterActions = {AUTO_ATTACK: {name: 'AUTO_ATTACK'}}
+    const MyPlayer = {worldId: 1, activeAction: CharacterActions.AUTO_ATTACK}
+    const moves = []
+    let blocked = false
+    const {default: Character} = loadModule('babylon/character/character.ts', {
+        '@babylonjs/core': core,
+        '@/data/myPlayer': {MyPlayer},
+        '@/data/actions/characterActions': {CharacterActions},
+        '@/settings/settings': {Settings: {isDetalLevelLow: () => true}},
+        '@/data/worldDataManager': {WorldDataManager: {worldDataMap: new Map([[1, {worldSize: 64}]])}},
+        '@/network/connector': {Connector: {sendMoveMessage: message => moves.push(message)}},
+        '@/network/messages': {MyCharMoveMsg: class {
+            angle = MyPlayer.myChar.getMoveAngle()
+            type = MyPlayer.myChar.movementType
+        }},
+        '@/utils/utils': {Utils: {
+            roundToTwoDecimals: value => Math.round(value * 100) / 100,
+            calculateCharacterYPos: () => 0,
+            isMovementCollision: () => blocked,
+        }},
+    })
+    const char = Object.create(Character.prototype)
+    const target = {pos: new core.Vector3(15, 0, 10)}
+    Object.assign(char, {pos: new core.Vector3(10, 0, 10), autoAttackTarget: target, moveAngle: null,
+        walkSpeed: 3, runSpeed: 6, serverMoveTargets: []})
+    MyPlayer.myChar = char
+
+    char.startCombatApproach(target, 1.6, 'R')
+    assert.equal(moves[0].type, 'R')
+    assert.ok(Math.abs(moves[0].angle) < 0.01, 'The movement packet uses the world heading')
+    char.onFrame(.25, 1000, true)
+    assert.equal(char.pos.x, 11.5)
+
+    target.pos.set(15, 0, 12)
+    char.onFrame(1, 2000, true)
+    assert.ok(char.pos.z > 10)
+    assert.ok(Math.abs(core.Vector3.Distance(char.pos, target.pos) - 1.57) < 1e-9)
+    assert.equal(moves.at(-1).angle, null)
+    assert.equal(char.combatApproach, null)
+
+    target.pos.x += 2
+    char.startCombatApproach(target, 1.6, 'R')
+    const beforeCollision = char.pos.clone()
+    blocked = true
+    char.onFrame(.1, 2100, true)
+    assert.deepEqual(char.pos.asArray(), beforeCollision.asArray())
+    assert.equal(moves.at(-1).angle, null)
+})

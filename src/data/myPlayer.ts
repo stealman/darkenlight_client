@@ -290,8 +290,7 @@ export const MyPlayer = {
 
     stopMove() {
         if (this.worldTransitionPending) return
-        this.myChar.cancelCombatApproach()
-        this.myChar.stopMove()
+        if (!this.myChar.cancelCombatApproach()) this.myChar.stopMove()
     },
 
     beginWorldTransition() {
@@ -395,6 +394,7 @@ export const MyPlayer = {
             this.startPreciseShotCooldown(data.prscd ?? 0)
             this.clearPreciseShotQueued()
         }
+        this.myChar.cancelCombatApproach()
         this.myChar.startAutoAttack(data)
     },
 
@@ -439,10 +439,13 @@ export const MyPlayer = {
     },
 
     startCombatApproach(data: CombatApproachMessage) {
-        if (this.isDead.value) {
-            return
-        }
-        this.myChar.startCombatApproach(data)
+        if (this.isDead.value || this.worldTransitionPending || this.worldId !== data.worldId
+            || this.activeAction !== CharacterActions.AUTO_ATTACK || this.myChar.getMoveAngle() !== null) return
+
+        const target = this.myChar.autoAttackTarget
+        if (!target || target !== TargetingManager.selectedTarget || target.id !== data.id || target.getObjectType() !== data.tp) return
+
+        this.myChar.startCombatApproach(target, data.range, this.getAllowedMovementType(data.run ? 'R' : 'W'))
     },
 
     finishAutoAttack(data: AutoAttackResultMessage) {

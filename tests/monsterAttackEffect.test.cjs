@@ -28,11 +28,22 @@ function fixture(t) {
         emit(progress, origin, target, direction) { events.push(['emit', progress, origin.x, target.x, direction.y]) }
         finish() { events.push(['finish']) }
     }
+    class BatLightningEffect extends FireBreathEffect {
+        constructor(_scene, groundHeight) {
+            super()
+            this.groundHeight = groundHeight
+        }
+        updateTail(elapsed) {
+            events.push(['tail', elapsed, this.groundHeight?.(2, 0)])
+            return elapsed < 650
+        }
+    }
     const {MonsterAttackEffect, clearMonsterAttackEffects} = loadTsWithStubs('src/babylon/gfx/monsterAttackEffect.ts', {
         '@babylonjs/core': {Vector3}, './venomSpitEffect': {VenomSpitEffect}, './fireBreathEffect': {FireBreathEffect},
+        './batLightningEffect': {BatLightningEffect},
     })
     const play = (kind, visible = () => true) => new MonsterAttackEffect(scene, kind, 800, {
-        visible, target: point => {point.x = targetX},
+        visible, groundHeight: () => 0.25, target: point => {point.x = targetX},
         mouth: (_target, point, direction) => {
             point.x = mouthX
             direction.y = mouthPitch
@@ -72,6 +83,19 @@ test('interrupting a launched breath stops emission and leaves the particles to 
     frame(600)
     frame(1540)
     assert.deepEqual(events, [['launch', 0.5, 2, 500], ['finish'], ['dispose']])
+})
+
+test('lightning updates landed sparks after the attack and disposes when they fade', t => {
+    const {play, frame, events, observers} = fixture(t)
+    play('batLightning')
+    frame(340)
+    frame(800)
+    frame(890)
+    frame(990)
+    assert.deepEqual(events, [
+        ['launch', 0.5, 2, 460], ['finish'], ['tail', 550, 0.25], ['tail', 650, 0.25], ['dispose'],
+    ])
+    assert.equal(observers.size, 0)
 })
 
 test('venom skips charge, and cancellation or world cleanup removes pending attacks', t => {

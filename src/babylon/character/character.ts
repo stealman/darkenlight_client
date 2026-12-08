@@ -25,7 +25,6 @@ import {
     AutoAttackResultMessage,
     CharacterCampingMessage,
     CharacterAppearanceData,
-    CombatApproachMessage,
     CharacterCraftingMessage,
     CharacterCraftingResultMessage,
     CharacterGatheringMessage,
@@ -95,7 +94,7 @@ class Character implements Attackable, EffectTarget {
     storyPose?: StoryActorPose
     partyInviteBlocked = false
     private lookAngle: number | null = null
-    private combatApproachTarget: Vector3 | null = null
+    private combatApproach: {target: Attackable, range: number} | null = null
     private serverMoveTargets: Vector3[] = []
     private serverMoveLookAhead: Vector3 | null = null
     private serverMoveStopAtEnd: boolean = false
@@ -271,6 +270,27 @@ class Character implements Attackable, EffectTarget {
             this.arrowShotTime = 0
         }
 
+        const combatApproach = myChar ? this.combatApproach : null
+        let approachRemaining = Infinity
+        let approachX = 0
+        let approachZ = 0
+        if (combatApproach) {
+            const {target, range} = combatApproach
+            const dx = target.pos.x - this.pos.x
+            const dz = target.pos.z - this.pos.z
+            const distance = Math.hypot(dx, dz)
+            if (target !== this.autoAttackTarget || MyPlayer.activeAction !== CharacterActions.AUTO_ATTACK || distance <= range) {
+                this.cancelCombatApproach()
+            } else {
+                const angle = Math.atan2(-dz, dx)
+                if (Math.abs(angle - this.getMoveAngle()!) >= 0.1) this.startMove(this.movementType, angle - Math.PI / 4)
+                approachX = dx / distance
+                approachZ = dz / distance
+                // Stop slightly inside range to allow for rounding in movement packets.
+                approachRemaining = distance - range + 0.03
+            }
+        }
+
         if (this.getMoveAngle() != null) {
             const serverMoveTarget = !myChar ? this.serverMoveTargets[0] : null
             const waitingForServerMoveTarget = !myChar && !serverMoveTarget
@@ -312,14 +332,11 @@ class Character implements Attackable, EffectTarget {
                 tgtPos.x = serverMoveTarget.x
                 tgtPos.z = serverMoveTarget.z
             }
-            const combatApproaching = myChar && this.combatApproachTarget !== null
-            const reachedCombatApproachTarget = combatApproaching && Math.hypot(
-                this.pos.x - this.combatApproachTarget!.x,
-                this.pos.z - this.combatApproachTarget!.z,
-            ) <= speed * timeRate
-            if (reachedCombatApproachTarget) {
-                tgtPos.x = this.combatApproachTarget!.x
-                tgtPos.z = this.combatApproachTarget!.z
+            const reachedCombatRange = approachRemaining <= speed * timeRate
+            if (combatApproach) {
+                const distance = Math.min(approachRemaining, speed * timeRate)
+                tgtPos.x = this.pos.x + approachX * distance
+                tgtPos.z = this.pos.z + approachZ * distance
             }
 
             // ONLY FOR MY CHAR
@@ -329,17 +346,17 @@ class Character implements Attackable, EffectTarget {
                     !this.isBot && !Settings.isDetalLevelLow() ? actualTime : undefined)
                 : null
             if (myChar && movementCollision) {
+                if (combatApproach) {
+                    this.cancelCombatApproach()
+                    this.model?.onFrame(timeRate)
+                    return
+                }
                 const blockingEntity = Utils.getMovementBlockingEntity(this.getBoxSize(), movementOrigin!, tgtPos)
                 let chargingPushThrough = false
                 if (blockingEntity) {
                     chargingPushThrough = this.updatePushThroughContact(blockingEntity, angle, actualTime)
                 } else {
                     this.pushThroughContact = null
-                }
-                if (combatApproaching) {
-                    this.cancelCombatApproach()
-                    this.model?.onFrame(timeRate)
-                    return
                 }
                 if (chargingPushThrough) {
                     tgtPos.x = this.pos.x
@@ -353,7 +370,7 @@ class Character implements Attackable, EffectTarget {
 
             // ONLY FOR MY CHAR - Check world boundaries
             if (myChar && (tgtPos.x < 1 || tgtPos.z < 1 || tgtPos.x > WorldDataManager.worldDataMap.get(MyPlayer.worldId)!.worldSize - 2 || tgtPos.z > WorldDataManager.worldDataMap.get(MyPlayer.worldId)!.worldSize - 2)) {
-                if (combatApproaching) {
+                if (combatApproach) {
                     this.cancelCombatApproach()
                 } else {
                     this.stopMove()
@@ -381,7 +398,7 @@ class Character implements Attackable, EffectTarget {
                 }
             }
 
-            if (reachedCombatApproachTarget) {
+            if (reachedCombatRange) {
                 this.cancelCombatApproach()
             }
 
@@ -442,7 +459,7 @@ class Character implements Attackable, EffectTarget {
     }
 
     pushThrough(data: PushThroughMessage) {
-        this.combatApproachTarget = null
+        this.combatApproach = null
         this.clearServerMovementTargets()
         this.pos.x = data.x
         this.pos.z = data.z
@@ -626,7 +643,7 @@ class Character implements Attackable, EffectTarget {
         this.autoAttackCooldownEnd = 0
         this.arrowCreateTime = 0
         this.arrowShotTime = 0
-        this.combatApproachTarget = null
+        this.combatApproach = null
         this.pushThroughContact = null
         this.pushThroughVisualEnd = 0
         this.clearServerMovementTargets()
@@ -656,7 +673,7 @@ class Character implements Attackable, EffectTarget {
     }
 
     stopMovementLocally() {
-        this.combatApproachTarget = null
+        this.combatApproach = null
         this.pushThroughContact = null
         this.clearServerMovementTargets()
         this.setMoveAngle(null)
@@ -786,31 +803,20 @@ class Character implements Attackable, EffectTarget {
         this.setMoveAngleAndSpeed(angle, this.movementType === 'R' ? this.runSpeed : this.walkSpeed)
     }
 
-    startCombatApproach(data: CombatApproachMessage) {
-        this.pos.x = data.x
-        this.pos.z = data.z
-        this.logicYpos = Utils.calculateCharacterYPos(this.pos.x, this.pos.z, this.getBoxSize())
-        this.combatApproachTarget = new Vector3(
-            data.x + Math.cos(data.a) * data.d,
-            0,
-            data.z - Math.sin(data.a) * data.d,
-        )
-        this.movementType = 'W'
-        this.setMoveAngle(data.a)
-        this.setActualSpeed(this.walkSpeed)
+    startCombatApproach(target: Attackable, range: number, movementType: string) {
+        const dx = target.pos.x - this.pos.x
+        const dz = target.pos.z - this.pos.z
+        if (Math.hypot(dx, dz) <= range) return
+
+        this.combatApproach = {target, range}
+        this.startMove(movementType, Math.atan2(-dz, dx) - Math.PI / 4)
     }
 
     cancelCombatApproach(): boolean {
-        if (!this.combatApproachTarget) {
-            return false
-        }
+        if (!this.combatApproach) return false
 
-        this.combatApproachTarget = null
-        this.setMoveAngle(null)
-        this.setActualSpeed(0)
-        this.movementType = 'N'
-        this.model?.stopAnimation()
-        this.model?.stopAllStepSounds()
+        this.stopMovementLocally()
+        Connector.sendMoveMessage(new MyCharMoveMsg())
         return true
     }
 

@@ -1,5 +1,7 @@
-import { Matrix, Mesh, Quaternion, SceneLoader, Vector3, VertexData } from '@babylonjs/core'
+import { Matrix, Mesh, Quaternion, SceneLoader, SerializationHelper, Vector3, VertexData } from '@babylonjs/core'
 import type { Scene } from '@babylonjs/core'
+import { PBRCustomMaterial } from '@babylonjs/materials'
+import { ArmorWeathering, ARMOR_WEATHERING_DEFAULT_STRENGTH, ARMOR_WEATHERING_SOOT } from '@/babylon/item/armorWeathering'
 import type { EquipItem, EquipItemType, EquipModelModifier } from '@/babylon/item/equipManager'
 import { modelAssetUrl } from '@/babylon/modelAssetUrl'
 import type { CharacterGender } from './characterAppearance'
@@ -16,6 +18,7 @@ interface EquipmentFitting {
 
 const scenes = new WeakMap<Scene, Map<CharacterGender, { config: EquipmentFitting, sources: Map<number, EquipItemType> }>>()
 const loading = new WeakMap<Scene, Map<CharacterGender, Promise<void>>>()
+const sootMaterials = new WeakMap<PBRCustomMaterial, PBRCustomMaterial>()
 const vector = ({ x, y, z }: Vector) => new Vector3(x, y, z)
 const matrix = (value: Transform) => Matrix.Compose(vector(value.scale), Quaternion.FromEulerVector(vector(value.rotation)), vector(value.position))
 const weaponGripRotation = Matrix.RotationY(Math.PI)
@@ -67,6 +70,7 @@ async function loadCharacterEquipmentFitting(scene: Scene, gender: CharacterGend
         import('@/babylon/item/codebook/armorsModelsCb'), import('@/babylon/item/equipManager'),
         import('@/babylon/scene/lights'), import('@/settings/settings'),
     ])
+    const soot = Settings.isDetalLevelHigh()
     const fitted = new Set([...Object.keys(config.equipment), ...Object.keys(config.pauldrons), ...Object.keys(config.legs ?? {})].map(Number))
     const sources = new Map<number, EquipItemType>()
     await Promise.all([...fitted].filter(id => id >= 1000).map(async id => {
@@ -84,6 +88,28 @@ async function loadCharacterEquipmentFitting(scene: Scene, gender: CharacterGend
         mesh.material = femaleLeather
             ? createLeatherArmorMaterial(scene, 'female-armor-leather', LeatherArmorAssets.female)
             : base.mesh.material
+        if (soot) {
+            const source = mesh.material as PBRCustomMaterial
+            let material = femaleLeather ? undefined : sootMaterials.get(source)
+            if (!material) {
+                material = source
+                if (!femaleLeather) {
+                    // Character batches share textures and atlas UV code with the base equipment.
+                    material = SerializationHelper.Instanciate(() => new PBRCustomMaterial(source.name + '-soot', scene), source)
+                    material.name = source.name + '-soot'
+                    material.AddAttribute('uvc')
+                    Object.assign(material.CustomParts, source.CustomParts)
+                    sootMaterials.set(source, material)
+                }
+                const {minimum, maximum} = mesh.getBoundingInfo().boundingBox
+                new ArmorWeathering(material, {
+                    mode: ARMOR_WEATHERING_SOOT,
+                    strength: ARMOR_WEATHERING_DEFAULT_STRENGTH,
+                    isEnabled: () => Settings.isDetalLevelHigh(),
+                }, id * 0.013, 0, minimum.y, Math.max(0.001, maximum.y - minimum.y))
+            }
+            mesh.material = material
+        }
         mesh.parent = base.mesh.parent
         mesh.receiveShadows = true
         mesh.alwaysSelectAsActiveMesh = true

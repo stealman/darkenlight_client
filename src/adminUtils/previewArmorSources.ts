@@ -2,7 +2,7 @@ import { Material, Mesh } from '@babylonjs/core'
 import type { PBRMaterial, Scene, Texture } from '@babylonjs/core'
 import type { EquipItem, EquipItemType } from '@/babylon/item/equipManager'
 import { loadRawArmorGeometry } from '@/babylon/character/characterEquipmentFitting'
-import { ArmorWeathering, type ArmorWeatheringSettings } from './armorWeathering'
+import { ArmorWeathering, type ArmorWeatheringSettings } from '@/babylon/item/armorWeathering'
 
 export async function initializePreviewArmorSources(
     scene: Scene,

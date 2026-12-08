@@ -122,11 +122,11 @@ export class SelectAutoAttackTarget implements Message {
 }
 
 export class CombatApproachRequest implements Message {
-    t: number = 65
-    d: any
+    t = 65
+    d: {id: number, tp: string, run: boolean}
 
-    constructor(id: number, targetType: string) {
-        this.d = { id: id, tp: targetType }
+    constructor(id: number, targetType: string, run: boolean) {
+        this.d = {id, tp: targetType, run}
     }
 }
 

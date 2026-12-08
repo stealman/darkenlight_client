@@ -25,7 +25,7 @@ import { InventoryManager } from '@/data/inventoryManager'
 import { EmeraldsManager } from '@/gui/emeraldsManager'
 import { OnScreenMessageManager } from '@/gui/onScreenMessageManager'
 import { getLocale, t } from '@/i18n'
-import type { CharacterSpeechData, MonsterAttackMessage } from '@/network/messageIfs'
+import type { AutoAttackRetargetMessage, CharacterSpeechData, MonsterAttackMessage } from '@/network/messageIfs'
 import { CraftingManager } from '@/data/crafting/craftingManager'
 import { AudioManager } from '@/babylon/audio/audioManager'
 import { NpcManager } from '@/babylon/npc/npcManager'
@@ -57,6 +57,7 @@ export const MessageProcessor = {
                 staticChangesPending = false
             }
             switch (msg.t) {
+                case 117: this.processAutoAttackRetarget(msg.d); break
                 case 116:
                     if (msg.d.worldId === MyPlayer.worldId) {
                         StoryManager.receiveNpcQuestState(msg.d)
@@ -395,6 +396,16 @@ export const MessageProcessor = {
 
     processCharacterCombatApproach(data: CombatApproachMessage) {
         MyPlayer.startCombatApproach(data)
+    },
+
+    processAutoAttackRetarget(data: AutoAttackRetargetMessage) {
+        if (data.worldId !== MyPlayer.worldId || MyPlayer.worldTransitionPending || TargetingManager.selectionClearedByClick) return
+
+        const selected = TargetingManager.selectedTarget
+        if (selected && (selected.getObjectType() !== 'M' || selected.id !== data.killedId)) return
+
+        const target = Utils.getAttackTargetByTypeAndId('M', data.targetId)
+        if (target) TargetingManager.setSelectedTarget(target, false)
     },
 
     combatLogName(id: number, monster: boolean): string {

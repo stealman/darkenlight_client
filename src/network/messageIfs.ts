@@ -214,11 +214,18 @@ export interface AutoAttackResultMessage {
     res: AutoAttackResult
 }
 
+export interface AutoAttackRetargetMessage {
+    worldId: number
+    killedId: number
+    targetId: number
+}
+
 export interface CombatApproachMessage {
-    x: number
-    z: number
-    a: number
-    d: number
+    id: number
+    tp: string
+    worldId: number
+    range: number
+    run: boolean
 }
 
 export interface PushThroughMessage {

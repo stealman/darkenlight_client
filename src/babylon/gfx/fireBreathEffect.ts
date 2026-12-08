@@ -2,6 +2,9 @@ import { Color4, ParticleSystem, Texture, Vector3, type Scene } from '@babylonjs
 import type { MonsterAttackParticles } from './monsterAttackEffect'
 
 const textures = new WeakMap<Scene, {flames: Texture, smoke: Texture}>()
+const BREATH_REACH_SCALE = 0.85
+const IMPACT_TRAVEL_MS = 110
+const IMPACT_PARTICLES = 24
 
 function getFireTextures(scene: Scene) {
     let cached = textures.get(scene)
@@ -15,6 +18,19 @@ function getFireTextures(scene: Scene) {
     return cached
 }
 
+function createFlameParticles(scene: Scene, name: string, capacity: number) {
+    const particles = new ParticleSystem(name, capacity, scene, null, true)
+    particles.particleTexture = getFireTextures(scene).flames
+    particles.spriteCellWidth = 128
+    particles.spriteCellHeight = 256
+    particles.endSpriteCellID = 31
+    particles.spriteRandomStartCell = true
+    particles.billboardMode = ParticleSystem.BILLBOARDMODE_STRETCHED
+    particles.blendMode = ParticleSystem.BLENDMODE_ADD
+    particles.updateSpeed = 1 / 60
+    return particles
+}
+
 export class FireBreathEffect implements MonsterAttackParticles {
     private readonly fire: ParticleSystem
     private readonly smoke: ParticleSystem
@@ -22,19 +38,13 @@ export class FireBreathEffect implements MonsterAttackParticles {
     private readonly forward = Vector3.Zero()
     private readonly side = Vector3.Zero()
     private readonly up = Vector3.Zero()
+    private impact?: ParticleSystem
+    private impactProgress = 0
     private reach = 0
 
-    constructor(scene: Scene) {
-        const {flames, smoke: dust} = getFireTextures(scene)
-        const fire = this.fire = new ParticleSystem('monsterBreathFire', 110, scene, null, true)
-        fire.particleTexture = flames
-        fire.spriteCellWidth = 128
-        fire.spriteCellHeight = 256
-        fire.endSpriteCellID = 31
-        fire.spriteRandomStartCell = true
-        fire.billboardMode = ParticleSystem.BILLBOARDMODE_STRETCHED
+    constructor(private readonly scene: Scene) {
+        const fire = this.fire = createFlameParticles(scene, 'monsterBreathFire', 110)
         fire.emitter = this.emitter
-        fire.blendMode = ParticleSystem.BLENDMODE_ADD
         fire.minEmitBox.set(-0.075, -0.045, -0.06)
         fire.maxEmitBox.set(0.075, 0.055, 0.06)
         fire.direction1.set(-0.4, 0.28, -0.4)
@@ -44,14 +54,13 @@ export class FireBreathEffect implements MonsterAttackParticles {
         fire.maxLifeTime = 0.16
         fire.minSize = 0.18
         fire.maxSize = 0.28
-        fire.updateSpeed = 1 / 60
         fire.addColorGradient(0, new Color4(1, 0.83, 0.53, 0.78))
         fire.addColorGradient(0.28, new Color4(1, 0.64, 0.32, 0.66))
         fire.addColorGradient(0.67, new Color4(1, 0.41, 0.17, 0.39))
         fire.addColorGradient(1, new Color4(0.69, 0.28, 0.08, 0))
 
         const smoke = this.smoke = new ParticleSystem('monsterBreathSmoke', 64, scene)
-        smoke.particleTexture = dust
+        smoke.particleTexture = getFireTextures(scene).smoke
         smoke.emitter = this.emitter
         smoke.blendMode = ParticleSystem.BLENDMODE_STANDARD
         smoke.minEmitBox.set(-0.045, 0, -0.045)
@@ -84,14 +93,15 @@ export class FireBreathEffect implements MonsterAttackParticles {
         this.smoke.start()
     }
 
-    launch(origin: Vector3, target: Vector3, _duration: number, direction: Vector3) {
+    launch(origin: Vector3, target: Vector3, duration: number, direction: Vector3) {
         this.charge(origin)
+        this.impactProgress = Math.min(0.38, IMPACT_TRAVEL_MS / duration)
         this.fire.minSize = 0.18
         this.fire.maxSize = 0.32
         this.fire.minScaleY = 1.25
         this.fire.maxScaleY = 1.85
         this.fire.startDirectionFunction = (_matrix, direction, particle) => {
-            const speed = this.reach * (0.48 + Math.random() * 0.87) / particle.lifeTime
+            const speed = this.reach * BREATH_REACH_SCALE * (0.48 + Math.random() * 0.87) / particle.lifeTime
             this.emitDirection(direction, speed, 0.26, 0.16)
         }
         this.smoke.startDirectionFunction = (_matrix, direction) => {
@@ -121,6 +131,35 @@ export class FireBreathEffect implements MonsterAttackParticles {
         this.fire.emitRate = 285 * fade
         const smokeFade = Math.max(0, Math.min(1, (0.79 - progress) / 0.60))
         this.smoke.emitRate = 72 * smokeFade
+
+        if (!this.impact && progress >= this.impactProgress) this.splash(target)
+    }
+
+    private splash(target: Vector3) {
+        const particles = this.impact = createFlameParticles(this.scene, 'monsterBreathImpact', IMPACT_PARTICLES)
+        particles.emitter = target.clone()
+        particles.minEmitBox.set(-0.075, -0.035, -0.075)
+        particles.maxEmitBox.set(0.075, 0.06, 0.075)
+        particles.minLifeTime = 0.17
+        particles.maxLifeTime = 0.35
+        particles.minScaleY = 1.1
+        particles.maxScaleY = 1.65
+        particles.gravity.y = 0.7
+        particles.startDirectionFunction = (_matrix, direction) => {
+            const angle = Math.random() * Math.PI * 2
+            const speed = 0.9 + Math.random() * 1.4
+            direction.set(Math.cos(angle) * speed, 0.2 + Math.random() * 1.15, Math.sin(angle) * speed)
+        }
+        particles.addDragGradient(0, 0)
+        particles.addDragGradient(1, 0.08)
+        particles.addSizeGradient(0, 0.13, 0.24)
+        particles.addSizeGradient(0.25, 0.22, 0.34)
+        particles.addSizeGradient(1, 0.14, 0.23)
+        particles.addColorGradient(0, new Color4(1, 0.85, 0.53, 0.9))
+        particles.addColorGradient(0.34, new Color4(1, 0.59, 0.27, 0.76))
+        particles.addColorGradient(1, new Color4(0.75, 0.23, 0.07, 0))
+        particles.manualEmitCount = IMPACT_PARTICLES
+        particles.start()
     }
 
     private emitDirection(direction: Vector3, speed: number, spread: number, lift: number) {
@@ -143,5 +182,6 @@ export class FireBreathEffect implements MonsterAttackParticles {
     dispose() {
         this.fire.dispose(false)
         this.smoke.dispose(false)
+        this.impact?.dispose(false)
     }
 }

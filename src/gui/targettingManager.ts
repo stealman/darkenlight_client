@@ -223,7 +223,7 @@ export const TargetingManager = {
         }
     },
 
-    setSelectedTarget(target: Targetable) {
+    setSelectedTarget(target: Targetable, allowAutoAttack: boolean = true) {
         if (MyPlayer.isDead.value) {
             return
         }
@@ -237,7 +237,7 @@ export const TargetingManager = {
         OverlayManager.targetSelected(target!)
         target.nameDisplayTime = Date.now() + 1000
 
-        this.checkAutoAttackOnSelectedTarget()
+        if (allowAutoAttack) this.checkAutoAttackOnSelectedTarget()
     },
 
     checkAutoAttackOnSelectedTarget(overrideToggle: boolean = false, requestCombatApproach: boolean = false) {
@@ -252,7 +252,7 @@ export const TargetingManager = {
             MyPlayer.myChar.autoAttackTarget = this.selectedTarget
             Connector.sendMessage(new SelectAutoAttackTarget(this.selectedTarget!.id, this.selectedTarget!.getObjectType()))
             if (requestCombatApproach) {
-                this.requestCombatApproach()
+                this.requestCombatApproach(true)
             }
         }
     },
@@ -262,21 +262,11 @@ export const TargetingManager = {
             || (target.getObjectType() === 'M' && target.getRelationToMyPlayer() === 'NEUTRAL' && target.huntable === true)
     },
 
-    requestCombatApproach() {
+    requestCombatApproach(run: boolean) {
         const target = this.selectedTarget
-        const myChar = MyPlayer.myChar
-        const weapon = myChar?.getWeapon()
-        const weaponRange = Number((weapon?.atts as any)?.range ?? weapon?.atts?.get?.('range'))
-        if (!target || !this.isAttackableTarget(target) || !weapon || myChar.isWeaponRanged() || myChar.getMoveAngle() !== null || !Number.isFinite(weaponRange)) {
-            return
-        }
+        if (!target || !this.isAttackableTarget(target) || MyPlayer.myChar.getMoveAngle() !== null) return
 
-        const distanceOutsideRange = Vector3.Distance(myChar.pos, target.pos) - weaponRange
-        if (distanceOutsideRange <= 0 || distanceOutsideRange >= 0.75) {
-            return
-        }
-
-        Connector.sendMessage(new CombatApproachRequest(target.id, target.getObjectType()))
+        Connector.sendMessage(new CombatApproachRequest(target.id, target.getObjectType(), run))
     },
 
     requestCombatApproachOnMonsterAttack(monsterId: number, targetId: number, targetType: string) {
@@ -285,7 +275,7 @@ export const TargetingManager = {
             return
         }
 
-        this.requestCombatApproach()
+        this.requestCombatApproach(false)
     },
 
     clearSelectionOnClick() {

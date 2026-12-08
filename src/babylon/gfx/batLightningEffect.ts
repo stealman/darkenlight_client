@@ -1,12 +1,27 @@
 import { Constants, Mesh, ShaderMaterial, Vector3, VertexBuffer, type Scene } from '@babylonjs/core'
 import type { MonsterAttackParticles } from './monsterAttackEffect'
 
-const CAPACITY = 48
 const IMPACT = 0.19
 const DISCHARGE_END = 0.27
 const CHARGE_SPARKS = 38
+const DISCHARGE_BOLTS = 3
+const DISCHARGE_STEPS = 7
+const IMPACT_SPARKS = 22
+const GROUND_SPARKS = 6
+const CAPACITY = Math.max(CHARGE_SPARKS, DISCHARGE_BOLTS * DISCHARGE_STEPS + IMPACT_SPARKS + GROUND_SPARKS)
 const TAU = Math.PI * 2
 const clamp = (value: number) => Math.min(1, Math.max(0, value))
+
+type GroundSpark = {
+    x: number
+    y: number
+    z: number
+    lift: number
+    flight: number
+    hold: number
+    fade: number
+    width: number
+}
 
 type SegmentStyle = {joinStart?: boolean, joinEnd?: boolean, warm?: boolean}
 const BOLT_START = {joinEnd: true}
@@ -35,11 +50,13 @@ export class BatLightningEffect implements MonsterAttackParticles {
     private readonly towardCamera = Vector3.Zero()
     private readonly edge = Vector3.Zero()
     private readonly impact = Vector3.Zero()
+    private readonly groundSparks: GroundSpark[] = []
     private readonly seed = Math.floor(Math.random() * 4096)
+    private dischargeDuration = 0
     private hit = false
     private segmentCount = 0
 
-    constructor(private readonly scene: Scene) {
+    constructor(private readonly scene: Scene, private readonly groundHeight?: (x: number, z: number) => number | undefined) {
         this.mesh = new Mesh('batLightning', scene)
         this.mesh.isPickable = false
         this.mesh.alwaysSelectAsActiveMesh = true
@@ -109,20 +126,21 @@ export class BatLightningEffect implements MonsterAttackParticles {
             const dy = noise(seed + 3) * 2 - 1
             const radial = Math.sqrt(1 - dy * dy)
             const dx = Math.cos(angle) * radial, dz = Math.sin(angle) * radial
-            const originRadius = .09 + noise(seed + 4) * .14
-            const reach = .26 + noise(seed + 5) * .42
+            const originRadius = .12 + noise(seed + 4) * .17
+            const reach = .37 + noise(seed + 5) * .56
             const offset = (noise(seed + 6) - .5) * .18
             const front = originRadius + reach * age
-            const back = Math.max(originRadius, front - .065 - noise(seed + 7) * .11)
+            const back = Math.max(originRadius, front - .10 - noise(seed + 7) * .18)
             this.start.set(origin.x + dx * back, origin.y + offset + dy * back * .78, origin.z + dz * back)
             this.end.set(origin.x + dx * front, origin.y + offset + dy * front * .78, origin.z + dz * front)
             const fade = clamp(age * 5) * (1 - age) ** .76
-            this.segment(this.start, this.end, .024 + noise(seed + 8) * .022, fade * (.56 + .48 * progress))
+            this.segment(this.start, this.end, .044 + noise(seed + 8) * .036, fade * (.70 + .51 * progress))
         }
         this.upload()
     }
 
-    launch(origin: Vector3, target: Vector3) {
+    launch(origin: Vector3, target: Vector3, duration: number) {
+        this.dischargeDuration = duration
         this.emit(0, origin, target)
     }
 
@@ -131,6 +149,7 @@ export class BatLightningEffect implements MonsterAttackParticles {
         if (progress >= IMPACT && !this.hit) {
             this.impact.copyFrom(target)
             this.hit = true
+            if (this.groundHeight) this.prepareGroundSparks(this.groundHeight)
         }
         const fade = 1 - clamp((progress - .11) / (DISCHARGE_END - .11))
         const destination = this.hit ? this.impact : target
@@ -144,32 +163,34 @@ export class BatLightningEffect implements MonsterAttackParticles {
             Vector3.CrossToRef(this.forward, this.side, this.up)
             this.discharge(origin, destination, progress, fade)
         }
-        if (this.hit) this.sparks(clamp((progress - IMPACT) / .66))
+        if (this.hit) {
+            this.sparks(clamp((progress - IMPACT) / .66))
+            this.renderGroundSparks((progress - IMPACT) * this.dischargeDuration / 1000)
+        }
         this.upload()
     }
 
     private discharge(origin: Vector3, target: Vector3, progress: number, fade: number) {
         const flash = Math.floor(progress * 21)
-        const steps = 7
-        for (let bolt = 0; bolt < 3; bolt++) {
+        for (let bolt = 0; bolt < DISCHARGE_BOLTS; bolt++) {
             const seed = this.seed + flash * 193 + bolt * 67
             const outer = bolt - 1
-            const width = outer === 0 ? .042 : .027
+            const width = outer === 0 ? .050 : .034
             const opacity = fade * (outer === 0 ? .86 : .52 + noise(seed) * .17)
             this.start.copyFrom(origin).addInPlaceFromFloats(
                 this.side.x * outer * .18, outer * .073, this.side.z * outer * .18,
             )
             this.previous.copyFrom(this.start)
-            for (let i = 1; i <= steps; i++) {
-                const t = i / steps
-                const envelope = i === steps ? 0 : Math.sin(t * Math.PI)
+            for (let i = 1; i <= DISCHARGE_STEPS; i++) {
+                const t = i / DISCHARGE_STEPS
+                const envelope = i === DISCHARGE_STEPS ? 0 : Math.sin(t * Math.PI)
                 const offshoot = outer * envelope * .057
                 const lateral = envelope * (noise(seed + i) - .5) * .21 + offshoot
                 const lift = envelope * (noise(seed + 29 + i) - .5) * .13
                 Vector3.LerpToRef(this.start, target, t, this.next)
                 this.next.addInPlaceFromFloats(this.side.x * lateral + this.up.x * lift,
                     this.side.y * lateral + this.up.y * lift, this.side.z * lateral + this.up.z * lift)
-                const style = i === 1 ? BOLT_START : i === steps ? BOLT_END : BOLT_MIDDLE
+                const style = i === 1 ? BOLT_START : i === DISCHARGE_STEPS ? BOLT_END : BOLT_MIDDLE
                 this.segment(this.previous, this.next, width * (1 - .16 * t), opacity, style)
                 this.previous.copyFrom(this.next)
             }
@@ -177,21 +198,74 @@ export class BatLightningEffect implements MonsterAttackParticles {
     }
 
     private sparks(progress: number) {
-        for (let i = 0; i < 22; i++) {
+        for (let i = 0; i < IMPACT_SPARKS; i++) {
             const seed = this.seed + i * 19
             const life = .56 + noise(seed + 11) * .44
             if (progress >= life) continue
             const angle = i * 2.4 + noise(seed + 12) * .56
             const height = noise(seed + 4) * .88 - .23
-            const speed = .37 + noise(seed + 7) * .53
+            const speed = .55 + noise(seed + 7) * .74
             const dx = Math.cos(angle) * speed, dz = Math.sin(angle) * speed
             const front = .033 + progress
-            const back = Math.max(0, front - .068 - noise(seed + 9) * .094)
+            const back = Math.max(0, front - .115 - noise(seed + 9) * .16)
             this.start.set(this.impact.x + dx * back, this.impact.y + height * back - .34 * back * back, this.impact.z + dz * back)
             this.end.set(this.impact.x + dx * front, this.impact.y + height * front - .34 * front * front, this.impact.z + dz * front)
-            this.segment(this.start, this.end, .022 + noise(seed + 6) * .024,
-                .79 * (1 - progress / life) ** 1.52, IMPACT_SPARK)
+            this.segment(this.start, this.end, .044 + noise(seed + 6) * .038,
+                .92 * (1 - progress / life) ** 1.33, IMPACT_SPARK)
         }
+    }
+
+    private prepareGroundSparks(groundHeight: (x: number, z: number) => number | undefined) {
+        for (let i = 0; i < GROUND_SPARKS; i++) {
+            const seed = this.seed + 53 * i
+            const angle = i * TAU / GROUND_SPARKS + (noise(seed + 9) - .5) * .72
+            const reach = .24 + noise(seed + 10) * .54
+            const x = this.impact.x + Math.cos(angle) * reach
+            const z = this.impact.z + Math.sin(angle) * reach
+            const floor = groundHeight(x, z)
+            if (floor === undefined || floor > this.impact.y + .12) continue
+            const drop = Math.max(0, this.impact.y - floor)
+            this.groundSparks.push({
+                x, y: floor + .035, z,
+                lift: .55 + noise(seed + 11) * .85,
+                flight: Math.min(.72, .24 + Math.sqrt(drop) * .2 + noise(seed + 12) * .19),
+                hold: .10 + noise(seed + 13) * .08,
+                fade: .20 + noise(seed + 14) * .13,
+                width: .037 + noise(seed + 15) * .024,
+            })
+        }
+    }
+
+    private renderGroundSparks(age: number) {
+        let visible = false
+        for (const spark of this.groundSparks) {
+            const rest = age - spark.flight
+            const fade = 1 - clamp((rest - spark.hold) / spark.fade)
+            if (fade <= 0) continue
+            visible = true
+
+            const front = clamp(age / spark.flight)
+            const back = Math.max(0, front - .16)
+            this.groundSparkPosition(spark, front, this.end)
+            this.groundSparkPosition(spark, back, this.start)
+            if (rest >= 0) {
+                const settle = clamp(rest / .07)
+                this.start.x += (spark.x - this.start.x) * settle
+                this.start.y += (spark.y + .09 - this.start.y) * settle
+                this.start.z += (spark.z - this.start.z) * settle
+            }
+            const brightness = .8 * fade * clamp(age / .025) * (1 - .25 * front)
+            this.segment(this.start, this.end, spark.width * (.65 + .35 * fade), brightness, IMPACT_SPARK)
+        }
+        return visible
+    }
+
+    private groundSparkPosition(spark: GroundSpark, t: number, position: Vector3) {
+        position.set(
+            this.impact.x + (spark.x - this.impact.x) * t,
+            this.impact.y + (spark.y - this.impact.y) * t + spark.lift * t * (1 - t),
+            this.impact.z + (spark.z - this.impact.z) * t,
+        )
     }
 
     private segment(a: Vector3, b: Vector3, width: number, opacity: number, style?: SegmentStyle) {
@@ -232,7 +306,14 @@ export class BatLightningEffect implements MonsterAttackParticles {
     }
 
     finish() {
-        this.mesh.setEnabled(false)
+        if (this.groundSparks.length === 0) this.mesh.setEnabled(false)
+    }
+
+    updateTail(elapsedSinceLaunch: number) {
+        this.segmentCount = 0
+        if (!this.renderGroundSparks((elapsedSinceLaunch - IMPACT * this.dischargeDuration) / 1000)) return false
+        this.upload()
+        return true
     }
 
     dispose() {
