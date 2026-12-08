@@ -12,7 +12,7 @@ import { Lights } from '@/babylon/scene/lights'
 import { WATER_BLOCK_TYPE } from '@/babylon/world/terrainManager'
 import { configureTerrainNoiseTexture } from '@/babylon/world/terrainSurfaceShader'
 import { Settings } from '@/settings/settings'
-import { createDirtAtlas, createRockAtlas, createSnowAtlas, createTerrainAtlasPreview, createTerrainPreviewPlane, muddyDirtPatterns, terrainCoverPatterns } from './terrainAtlasPreview'
+import { createDirtAtlas, createGrassAtlas, createRockAtlas, createSnowAtlas, createTerrainPreviewPlane, muddyDirtPatterns, terrainCoverPatterns } from './terrainAtlasPreview'
 import type { TerrainAtlasTileFilter } from './terrainAtlasPreview'
 import { addTerrainPreviewRoof, configureTerrainEdgeLighting, configureMuddyDirtWetness, configureSnowmelt, configureSnowGlints, configureTerrainPreviewBatch, TerrainPreviewBatch } from './terrainPreviewBatch'
 import type { SubmitTerrainBatch } from './terrainPreviewBatch'
@@ -22,7 +22,6 @@ import type { TerrainPreviewSlopes } from './terrainPreviewSlopes'
 import { createTerrainPreviewWater } from './terrainPreviewWater'
 import { createTerrainJunctionMaterial, createTerrainTransitionMaterial, POND_BANK_FLAG, TERRAIN_JUNCTION_BASE_SHIFT, TERRAIN_TRANSITION_REACH } from './terrainTransitionMaterial'
 import type { TerrainJunctionLayer } from './terrainTransitionMaterial'
-import { terrainTextureUrls } from '@/babylon/world/terrainTextureUrls'
 import { getTreeGroundSurface } from '@/babylon/world/trees/treeGroundSurface'
 import type { TerrainStepField } from '@/babylon/world/terrainStepField'
 
@@ -107,10 +106,7 @@ export function createTerrainSurfaceRenderer(scene: Scene, parent: TransformNode
     const dryDirtAtlas = createDirtAtlas(plane, 'adminUtilsDirt', false, false, indexed)
     const grassAtlases = GRASS_TYPES.map(type => {
         const name = type === GRASS ? 'Grass' : 'WinterGrass'
-        const atlas = createTerrainAtlasPreview(plane, type === GRASS ? 'adminUtilsGrassTerrain' : 'adminUtilsWinterGrass', {
-            type, colorUrl: type === GRASS ? terrainTextureUrls.grass : terrainTextureUrls.winterGrass,
-            normal: {url: terrainTextureUrls.winterGrassNormal, strength: 0.75}, patterns: terrainCoverPatterns,
-        }, indexed)
+        const atlas = createGrassAtlas(plane, type === GRASS ? 'adminUtilsGrassTerrain' : 'adminUtilsWinterGrass', type, indexed)
         return {type, name, atlas}
     })
     const grassMaterials = new Set(grassAtlases.map(({atlas}) => atlas.material))

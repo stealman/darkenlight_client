@@ -8,6 +8,8 @@ import { normalizeWalkableBlockWidth } from '@game/world/statics/walkableBlock'
 import { normalizeTimberBeamTransform, TIMBER_BEAM_STATIC_ID } from '@game/world/statics/timberBeam'
 import { normalizeStoneObstacle, normalizeStoneObstacleRequirements, STONE_OBSTACLE_STATIC_ID } from '@game/world/statics/stoneObstacle'
 import { CAVERN_ARCHWAY_STATIC_ID } from '@game/world/statics/cavernArchway'
+import { normalizeSpiderNestOffset, SPIDER_NEST_STATIC_ID } from '@game/world/statics/spiderNest'
+import type { SpiderNest } from '@/babylon/world/statics/objects/spiderNest'
 import { MyPlayer } from '@/data/myPlayer'
 import { DEFAULT_STONE_WALL_PRECISION, DEFAULT_STONE_WALL_WIDTH } from '@/babylon/world/statics/staticsCodebook'
 import { StaticsManager } from '@/babylon/world/statics/staticsManager'
@@ -131,6 +133,12 @@ export const gmStaticTools = {
             data.meta = {precision: GMManager.cavernArchwayPrecision.value}
             return data
         }
+        if (type === SPIDER_NEST_STATIC_ID) {
+            data.meta = {nestSize: GMManager.spiderNestSize.value, nestColor: GMManager.spiderNestColor.value,
+                nestTheme: GMManager.spiderNestTheme.value,
+                ...normalizeSpiderNestOffset(GMManager.spiderNestOffset)}
+            return data
+        }
         if (type === 404) {
             data.meta = {signCount: GMManager.signCount.value}
             GMManager.signDirections.value.forEach((direction, index) => { data.meta![`sign${index + 1}`] = direction })
@@ -251,6 +259,14 @@ export const gmStaticTools = {
         GMManager.editingStatic.value = object
         if (object.type === CAVERN_ARCHWAY_STATIC_ID) {
             GMManager.cavernArchwayPrecision.value = (object as CavernArchway).status.precision
+            return
+        }
+        if (object.type === SPIDER_NEST_STATIC_ID) {
+            const {nestSize, nestColor, nestTheme} = (object as SpiderNest).status
+            GMManager.spiderNestSize.value = nestSize
+            GMManager.spiderNestColor.value = nestColor ?? ''
+            GMManager.spiderNestTheme.value = nestTheme
+            Object.assign(GMManager.spiderNestOffset, normalizeSpiderNestOffset((object as SpiderNest).status))
             return
         }
         if (GMManager.tab === GmTabs.WALLS_AND_FENCES_EDIT) GMManager.selectedWallFence.value = object.type

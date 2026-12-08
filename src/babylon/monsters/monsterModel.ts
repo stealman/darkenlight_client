@@ -22,7 +22,7 @@ import { Settings } from '@/settings/settings'
 import { Lights } from '@/babylon/scene/lights'
 import { MyPlayer } from '@/data/myPlayer'
 import { worldLoading } from '@/gui/worldLoading'
-import { getVenomSpitAnimationSpeed } from '@/babylon/gfx/venomSpitEffect'
+import { getMonsterAttackAnimationSpeed, MonsterAttackEffects, type MonsterAttackEffectKind } from '@/babylon/gfx/monsterAttackEffect'
 
 const FAR_LOD_DISTANCE_SQUARED = 30 ** 2
 const NEAR_LOD_DISTANCE_SQUARED = 28 ** 2
@@ -70,6 +70,7 @@ export class MonsterModel implements EquipBearer {
     rhandBone: Bone
     lhandBone: Bone
     headBone: Bone
+    jawBone?: Bone
 
     isDying: boolean = false
     fadeOutTimer: number = 0
@@ -227,32 +228,38 @@ export class MonsterModel implements EquipBearer {
         this.modelRotation = this.node.rotation.y;
     }
 
-    getVenomSpitOrigin(impact: Vector3): Vector3 {
-        const origin = this.parent.pos.clone()
-        origin.y += 0.44
+    readAttackEffectMouth(kind: MonsterAttackEffectKind, target: Vector3, origin: Vector3, direction: Vector3) {
+        origin.copyFrom(this.parent.pos)
+        origin.y += this.parent.getModelHeight() * 0.48
+        direction.setAll(0)
+        const {mouthForward, mouthHeight} = MonsterAttackEffects[kind]
         if (this.initialized && this.headBone) {
             this.mesh.computeWorldMatrix(true)
             this.skeleton.prepare()
-            this.headBone.getAbsolutePositionToRef(this.mesh, origin)
+            const mouthBone = this.jawBone ?? this.headBone
+            mouthBone.getAbsolutePositionToRef(this.mesh, origin)
+            if (kind === 'fireBreath') {
+                this.headBone.getDirectionToRef(Vector3.LeftHandedForwardReadOnly, this.mesh, direction)
+                origin.addInPlaceFromFloats(direction.x * mouthForward, direction.y * mouthForward + mouthHeight, direction.z * mouthForward)
+                return
+            }
         }
 
-        // The socket is centered in the head; offset the liquid to the fangs.
-        const dx = impact.x - origin.x, dz = impact.z - origin.z
+        const dx = target.x - origin.x, dz = target.z - origin.z
         const distance = Math.hypot(dx, dz) || 1
-        origin.addInPlaceFromFloats(dx * 0.14 / distance, -0.035, dz * 0.14 / distance)
-        return origin
+        origin.addInPlaceFromFloats(dx * mouthForward / distance, mouthHeight, dz * mouthForward / distance)
     }
 
-    doAttackAnimation(venom = false) {
+    doAttackAnimation(effect?: MonsterAttackEffectKind) {
         if (!this.isActive()) return
         this.idleAnimationFrozen = false
-        const anim = venom ? this.venomSpitAnim : this.parent.isWeaponRanged() ? this.attackBowAnim
+        const anim = effect === 'venomSpit' ? this.venomSpitAnim : this.parent.isWeaponRanged() ? this.attackBowAnim
             : this.attackAnims[Utils.rollDice(this.attackAnims.length, true)]
         if (anim == null) {
             return
         }
         const duration = this.parent.attackAnimationTime
-        const speed = venom ? getVenomSpitAnimationSpeed(anim, duration) : 1000 / duration
+        const speed = effect ? getMonsterAttackAnimationSpeed(anim, duration) : 1000 / duration
         this.transitionToAnimation(anim, true, false, speed)
         this.pendingAttackSoundAnim = this.type.attackSoundType == null ? null : anim
         this.setWeaponTrailEnabled(true)

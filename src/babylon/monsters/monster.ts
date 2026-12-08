@@ -12,7 +12,7 @@ import { AttackableBasicTO, AutoAttackResultMessage } from '@/network/messageIfs
 import { PubliclyVisibleAffect } from '@/data/affects'
 import { EffectTarget } from '@/babylon/gfx/characterEffect'
 import { Settings } from '@/settings/settings'
-import { VENOM_SPIT_RELEASE_PROGRESS, VenomSpitEffect } from '@/babylon/gfx/venomSpitEffect'
+import { MonsterAttackEffect } from '@/babylon/gfx/monsterAttackEffect'
 
 export class Monster implements Attackable, EffectTarget {
     woolReadyAt: number = 0
@@ -47,8 +47,7 @@ export class Monster implements Attackable, EffectTarget {
     arrowCreateTime: number = 0
     arrowShotTime: number = 0
     arrow: Arrow | null = null
-    private venomReleaseAt = 0
-    private venomAttack = false
+    private attackEffect?: MonsterAttackEffect
 
     nameDisplayTime: number = 0
     nextIdleSoundAt: number = 0
@@ -66,15 +65,6 @@ export class Monster implements Attackable, EffectTarget {
 
     onFrame(timeRate: number, actualTime: number) {
         this.updateIdleSound(actualTime)
-        if (this.venomReleaseAt && actualTime >= this.venomReleaseAt) {
-            this.venomReleaseAt = 0
-            const target = this.autoAttackTarget
-            if (actualTime < this.autoAttackEnd && target && (this.insideView || target.insideView)) {
-                const impact = target.pos.clone().addInPlaceFromFloats(0, target.getModelHeight() * 0.48, 0)
-                const origin = this.model.getVenomSpitOrigin(impact)
-                new VenomSpitEffect(this.model.nameTextNode.getScene(), origin, impact, this.autoAttackEnd - actualTime)
-            }
-        }
         if (this.autoAttackEnd > actualTime) {
 
             if (this.arrowCreateTime > 0 && actualTime >= this.arrowCreateTime && this.autoAttackTarget && (this.insideView || this.autoAttackTarget!.insideView)) {
@@ -131,9 +121,8 @@ export class Monster implements Attackable, EffectTarget {
         this.autoAttackTarget = target
         this.attackAnimationTime = dur
         const now = Date.now()
-        this.venomAttack = venom
-        this.venomReleaseAt = venom ? now + dur * VENOM_SPIT_RELEASE_PROGRESS : 0
-        if (!venom && this.isWeaponRanged()) {
+        const effect = venom ? 'venomSpit' : this.mobType.attackEffect
+        if (!effect && this.isWeaponRanged()) {
             const dist = Vector3.Distance(this.pos, target.pos)
             this.attackAnimationTime = dur - (100 * dist / 5)
             this.arrowCreateTime = now + dur * 0.3
@@ -144,11 +133,17 @@ export class Monster implements Attackable, EffectTarget {
         this.autoAttackSoundPlayed = false
         const angle = Utils.getAngleBetweenPoints(this.pos, target.pos)
         this.lookAngle = (angle - Math.PI / 4)
-        this.model.doAttackAnimation(venom)
+        this.model.doAttackAnimation(effect)
+        this.attackEffect?.interrupt()
+        this.attackEffect = effect ? new MonsterAttackEffect(this.model.nameTextNode.getScene(), effect, dur, {
+            target: position => position.copyFrom(target.pos).addInPlaceFromFloats(0, target.getModelHeight() * 0.48, 0),
+            mouth: (target, position, direction) => this.model.readAttackEffectMouth(effect, target, position, direction),
+            visible: () => this.insideView || target.insideView,
+        }) : undefined
     }
 
     autoAttackFinished(data: AutoAttackResultMessage) {
-        if (!this.venomAttack) AudioManager.playWeaponSwing(this.getWeaponSoundType(), this.pos)
+        if (!this.attackEffect) AudioManager.playWeaponSwing(this.getWeaponSoundType(), this.pos)
         this.model.setWeaponTrailEnabled(false)
 
         const target = Utils.getAttackTargetByTypeAndId(data.tp, data.tgt)
@@ -268,7 +263,7 @@ export class Monster implements Attackable, EffectTarget {
         this.killedTime = Date.now()
         this.arrowCreateTime = 0
         this.arrowShotTime = 0
-        this.venomReleaseAt = 0
+        this.attackEffect?.interrupt()
         if (this.arrow && !this.arrow.startedFlying) {
             this.arrow.dispose()
             this.arrow = null
@@ -285,6 +280,7 @@ export class Monster implements Attackable, EffectTarget {
     }
 
     removeModel() {
+        this.attackEffect?.interrupt()
         this.model.removeFromScene()
     }
 

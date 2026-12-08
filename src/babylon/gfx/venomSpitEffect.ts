@@ -1,19 +1,11 @@
-import { Color4, DynamicTexture, Observer, ParticleSystem, Scene, Vector3 } from '@babylonjs/core'
-import type { MeshAnimation } from '@/babylon/animations/animation'
-
-export const VENOM_SPIT_RELEASE_PROGRESS = 0.5
-
-export function getVenomSpitAnimationSpeed(clip: MeshAnimation, duration: number) {
-    return (clip.toFrame - clip.fromFrame) / (duration * 0.06)
-}
+import { Color4, DynamicTexture, ParticleSystem, Scene, Vector3 } from '@babylonjs/core'
+import type { MonsterAttackParticles } from './monsterAttackEffect'
 
 const SPRAY_PARTICLES = 68
 const SPLASH_PARTICLES = 56
-const SPLASH_DURATION = 330
 const GRAVITY = -5.5
 
 const textures = new WeakMap<Scene, DynamicTexture>()
-const activeSpits = new WeakMap<Scene, Set<VenomSpitEffect>>()
 
 function getSprayTexture(scene: Scene) {
     const existing = textures.get(scene)
@@ -35,21 +27,13 @@ function getSprayTexture(scene: Scene) {
     return texture
 }
 
-export function clearVenomSpits(scene: Scene) {
-    activeSpits.get(scene)?.forEach(effect => effect.dispose())
-}
+export class VenomSpitEffect implements MonsterAttackParticles {
+    private particles?: ParticleSystem
 
-export class VenomSpitEffect {
-    private readonly particles: ParticleSystem
-    private readonly observer: Observer<Scene>
-    private readonly start = performance.now()
-    private readonly active: Set<VenomSpitEffect>
-    private readonly flightDuration: number
-    private splashed = false
+    constructor(private readonly scene: Scene) {}
 
-    constructor(private readonly scene: Scene, origin: Vector3, private readonly impact: Vector3, flightDuration: number) {
-        this.flightDuration = Math.max(75, flightDuration)
-        const flight = this.flightDuration / 1000
+    launch(origin: Vector3, impact: Vector3, flightDuration: number) {
+        const flight = Math.max(75, flightDuration) / 1000
         const travel = impact.subtract(origin)
         const speed = travel.scale(1 / flight)
         const side = new Vector3(travel.z, 0, -travel.x).normalize()
@@ -57,9 +41,9 @@ export class VenomSpitEffect {
         const up = Vector3.Cross(travel, side).normalize()
         const spread = Math.min(0.34, 0.11 + travel.length() * 0.075) / flight
 
-        const particles = new ParticleSystem('venomSpray', SPRAY_PARTICLES + SPLASH_PARTICLES, scene)
+        const particles = new ParticleSystem('venomSpray', SPRAY_PARTICLES + SPLASH_PARTICLES, this.scene)
         this.particles = particles
-        particles.particleTexture = getSprayTexture(scene)
+        particles.particleTexture = getSprayTexture(this.scene)
         particles.emitter = origin
         particles.startPositionFunction = (matrix, position) => {
             matrix.getTranslationToRef(position)
@@ -98,24 +82,11 @@ export class VenomSpitEffect {
         particles.addColorGradient(1, new Color4(0.54, 0.53, 0.16, 0))
         particles.manualEmitCount = SPRAY_PARTICLES
         particles.start()
-
-        this.active = activeSpits.get(scene) ?? new Set()
-        this.active.add(this)
-        activeSpits.set(scene, this.active)
-        this.observer = scene.onBeforeRenderObservable.add(() => this.update(performance.now() - this.start))
     }
 
-    private update(elapsed: number) {
-        const splashTime = elapsed - this.flightDuration
-        if (splashTime >= SPLASH_DURATION) {
-            this.dispose()
-            return
-        }
-
-        if (splashTime < 0 || this.splashed) return
-        this.splashed = true
-        const particles = this.particles
-        particles.emitter = this.impact
+    finish(position: Vector3) {
+        const particles = this.particles!
+        particles.emitter = position
         particles.startDirectionFunction = (_matrix, direction) => {
             const angle = Math.random() * Math.PI * 2
             const speed = 0.65 + Math.random() * 1.85
@@ -131,8 +102,6 @@ export class VenomSpitEffect {
     }
 
     dispose() {
-        if (!this.active.delete(this)) return
-        this.scene.onBeforeRenderObservable.remove(this.observer)
-        this.particles.dispose(false)
+        this.particles?.dispose(false)
     }
 }

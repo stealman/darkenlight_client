@@ -15,7 +15,7 @@ import {buildCavernEntranceRock, joinCavernEntranceToWall, placeCavernEntrances,
 import type {StoneEntrance} from './statics/objects/walls'
 import {cavernBiomeMask} from './cavernBiomes'
 import {cavernWebLevelAt, type CavernRandomizationConfig} from './cavernRandomization'
-import {CAVERN_WEB_GROUP_SIZE} from './cavernDecoration'
+import {CAVERN_WEB_GROUP_SIZE, cavernRandom} from './cavernDecoration'
 import {CavernRegionStream} from './cavernRegionStream'
 import {buildCavernWaterGeometry, getCavernWaterLayout, type CavernWaterGeometry} from './cavernWaterLayout'
 import {CavernWaterSurface} from './cavernWaterSurface'
@@ -24,6 +24,7 @@ import {createCavernMistMaterial, createCavernRockMaterial} from './rockyCavern'
 import {StepMarksRenderer} from './stepMarksRenderer'
 import type {CavernBounds, CavernDetail, CavernSpiderSpawn} from './rockyCavernSurface'
 import {createCavernWebMaterial} from './cavernWebDecoration'
+import {createWebRemnantMesh, sampleCavernWebRemnants, submitWebRemnants, type WebRemnantInstances} from './cavernWebRemnants'
 import {localCavernSpiderSpawns} from '@/local/worldBundle'
 
 const MESH_CACHE_SIZE = 16
@@ -38,7 +39,10 @@ type ChunkMeshes = {
     rock: Mesh; draw: CavernDrawBatch; reveal: CavernRevealChunk; shadow?: Mesh; decorated?: boolean
     rubble?: Mesh; rubbleDraw?: CavernDrawBatch; mist?: Mesh; mistDraw?: CavernDrawBatch; webs?: WebBatch
 }
-type WebBatch = {mesh: LinesMesh; groups: Float32Array; indices: IndicesArray; selected: boolean[]; visible: boolean}
+type WebBatch = {
+    mesh: LinesMesh; groups: Float32Array; indices: IndicesArray; selected: boolean[]; visible: boolean
+    remnants?: Mesh; remnantGroups: WebRemnantInstances[]
+}
 type ChunkEntry = {original: CavernChunk; data: CavernChunk; banks: CavernArchwayBank[]; meshes?: ChunkMeshes; active: boolean; lastUsed: number}
 type DecorationTask = {entry: ChunkEntry; chunk: CavernChunk}
 type ChunkPosition = {x: number; z: number}
@@ -443,7 +447,11 @@ export class CavernWorldRenderer {
         this.playerReveal.setActive(meshes.reveal, enabled)
         meshes.rubble?.setEnabled(enabled)
         meshes.mist?.setEnabled(enabled)
-        if (meshes.webs) meshes.webs.mesh.setEnabled(enabled && meshes.webs.visible)
+        if (meshes.webs) {
+            meshes.webs.mesh.setEnabled(enabled && meshes.webs.visible)
+            const remnants = meshes.webs.remnants
+            if (remnants) remnants.setEnabled(enabled && remnants.thinInstanceCount > 0)
+        }
         meshes.shadow?.setEnabled(enabled)
     }
 
@@ -655,20 +663,38 @@ export class CavernWorldRenderer {
         }
         if (webs.lineLengths.length) {
             const lines: Vector3[][] = []
-            let offset = 0
-            for (const length of webs.lineLengths) {
-                const line: Vector3[] = []
-                for (let i = 0; i < length; i++, offset += 3) {
-                    line.push(new Vector3(webs.positions[offset], webs.positions[offset + 1], webs.positions[offset + 2]))
+            const remnantGroups: WebRemnantInstances[] = []
+            const {x: originX, z: originZ} = this.origin.position
+            let offset = 0, indexEnd = 0
+            for (let group = 0; group < webs.groups.length; group += CAVERN_WEB_GROUP_SIZE) {
+                const firstLine = lines.length
+                while (indexEnd < webs.groups[group + 3]) {
+                    const length = webs.lineLengths[lines.length]
+                    const line: Vector3[] = []
+                    for (let i = 0; i < length; i++, offset += 3) {
+                        line.push(new Vector3(webs.positions[offset], webs.positions[offset + 1], webs.positions[offset + 2]))
+                    }
+                    lines.push(line)
+                    indexEnd += (length - 1) * 2
                 }
-                lines.push(line)
+                const x = Math.round((originX + webs.groups[group]) * 100), z = Math.round((originZ + webs.groups[group + 1]) * 100)
+                const salt = Math.floor(cavernRandom(x, z, this.worldId) * 0x7fffffff)
+                const instances: WebRemnantInstances = {matrices: [], colors: []}
+                sampleCavernWebRemnants(lines, firstLine, lines.length, this.worldId, salt, instances)
+                remnantGroups.push(instances)
             }
             const mesh = MeshBuilder.CreateLineSystem('rockyCavernWebChunk', {lines, material: this.webMaterial}, this.origin.getScene())
             mesh.parent = this.origin
             mesh.isPickable = false
             mesh.alphaIndex = 9
             mesh.freezeWorldMatrix()
-            meshes.webs = {mesh, groups: webs.groups, indices: mesh.getIndices()!, selected: [], visible: false}
+            const remnants = remnantGroups.some(group => group.matrices.length)
+                ? createWebRemnantMesh(this.origin.getScene(), 'rockyCavernWebRemnants') : undefined
+            if (remnants) {
+                remnants.parent = this.origin
+                remnants.freezeWorldMatrix()
+            }
+            meshes.webs = {mesh, groups: webs.groups, indices: mesh.getIndices()!, selected: [], visible: false, remnants, remnantGroups}
             this.updateWebVisibility(meshes.webs, true)
         }
     }
@@ -687,18 +713,24 @@ export class CavernWorldRenderer {
         if (!changed) return
 
         const enabledIndices: number[] = []
+        const remnants: WebRemnantInstances = {matrices: [], colors: []}
         let start = 0
         for (const [group, enabled] of selected.entries()) {
             const end = groups[group * CAVERN_WEB_GROUP_SIZE + 3]
-            if (enabled) for (let j = start; j < end; j++) enabledIndices.push(indices[j])
+            if (enabled) {
+                for (let j = start; j < end; j++) enabledIndices.push(indices[j])
+                remnants.matrices.push(...batch.remnantGroups[group].matrices)
+                remnants.colors.push(...batch.remnantGroups[group].colors)
+            }
             start = end
         }
         batch.visible = enabledIndices.length > 0
         if (batch.visible) {
             mesh.setIndices(enabledIndices)
-            ActiveMeshFreezer.invalidate()
         }
+        if (batch.remnants) submitWebRemnants(batch.remnants, remnants, active)
         mesh.setEnabled(active && batch.visible)
+        ActiveMeshFreezer.invalidate()
     }
 
     private trimMeshCache() {
@@ -725,6 +757,7 @@ export class CavernWorldRenderer {
         meshes.mist?.dispose()
         // LinesMesh disposes its material by default. Other chunks still share this shader.
         meshes.webs?.mesh.dispose(false, false, true)
+        meshes.webs?.remnants?.dispose(false, false)
         if (meshes.shadow) {
             Lights.removeShadowCaster(meshes.shadow, true, true)
             meshes.shadow.dispose()

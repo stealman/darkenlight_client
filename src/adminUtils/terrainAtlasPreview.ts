@@ -42,6 +42,15 @@ export function createSnowAtlas(plane: Mesh, name: string, indexed = false) {
     return createTerrainAtlasPreview(plane, name, snowAtlas, indexed)
 }
 
+export function createGrassAtlas(plane: Mesh, name: string, type: number, indexed = false) {
+    return createTerrainAtlasPreview(plane, name, {
+        type,
+        colorUrl: type === TerrainEnum1.TERRAIN_GRASS.index ? terrainTextureUrls.grass : terrainTextureUrls.winterGrass,
+        normal: {url: terrainTextureUrls.winterGrassNormal, strength: 0.75},
+        patterns: terrainCoverPatterns,
+    }, indexed)
+}
+
 export function getRockDeposit(block: MapBlock) {
     if (block.minableCoal) return COAL_DEPOSIT
     if (!block.minableOreAvailable) return 0

@@ -1,0 +1,91 @@
+const assert = require('node:assert/strict')
+const {test} = require('node:test')
+const {loadTsWithStubs} = require('./loadTsWithStubs.cjs')
+
+function fixture(t) {
+    let time = 0
+    let mouthX = 0.5
+    let targetX = 2
+    let mouthPitch = 0.2
+    t.mock.method(performance, 'now', () => time)
+    const observers = new Set()
+    const events = []
+    const scene = {onBeforeRenderObservable: {
+        add(callback) { observers.add(callback); return callback },
+        remove(callback) { observers.delete(callback) },
+    }}
+    class Vector3 {
+        constructor(x, y, z) { Object.assign(this, {x, y, z}) }
+        static Zero() { return new Vector3(0, 0, 0) }
+    }
+    class VenomSpitEffect {
+        launch(origin, target, duration) { events.push(['launch', origin.x, target.x, duration]) }
+        finish(target) { events.push(['impact', target.x]) }
+        dispose() { events.push(['dispose']) }
+    }
+    class FireBreathEffect extends VenomSpitEffect {
+        charge(origin) { events.push(['charge', origin.x]) }
+        emit(progress, origin, target, direction) { events.push(['emit', progress, origin.x, target.x, direction.y]) }
+        finish() { events.push(['finish']) }
+    }
+    const {MonsterAttackEffect, clearMonsterAttackEffects} = loadTsWithStubs('src/babylon/gfx/monsterAttackEffect.ts', {
+        '@babylonjs/core': {Vector3}, './venomSpitEffect': {VenomSpitEffect}, './fireBreathEffect': {FireBreathEffect},
+    })
+    const play = (kind, visible = () => true) => new MonsterAttackEffect(scene, kind, 800, {
+        visible, target: point => {point.x = targetX},
+        mouth: (_target, point, direction) => {
+            point.x = mouthX
+            direction.y = mouthPitch
+        },
+    })
+    const frame = value => {
+        time = value
+        observers.forEach(callback => callback())
+    }
+    const move = (mouth, target, pitch) => {
+        mouthX = mouth
+        targetX = target
+        mouthPitch = pitch
+    }
+    return {play, frame, move, events, observers, clear: () => clearMonsterAttackEffects(scene)}
+}
+
+test('fire follows the mouth and target during emission and finishes without an impact', t => {
+    const {play, frame, move, events, observers} = fixture(t)
+    play('fireBreath')
+    frame(80)
+    frame(400)
+    move(0.7, 1.8, 0.4)
+    frame(600)
+    frame(800)
+    frame(830)
+    frame(1540)
+    assert.deepEqual(events, [['charge', 0.5], ['launch', 0.5, 2, 400], ['emit', 0.5, 0.7, 1.8, 0.4], ['finish'], ['dispose']])
+    assert.equal(observers.size, 0)
+})
+
+test('interrupting a launched breath stops emission and leaves the particles to fade', t => {
+    const {play, frame, events} = fixture(t)
+    const fire = play('fireBreath')
+    frame(300)
+    fire.interrupt()
+    frame(600)
+    frame(1540)
+    assert.deepEqual(events, [['launch', 0.5, 2, 500], ['finish'], ['dispose']])
+})
+
+test('venom skips charge, and cancellation or world cleanup removes pending attacks', t => {
+    const {play, frame, events, observers, clear} = fixture(t)
+    const venom = play('venomSpit')
+    frame(100)
+    assert.deepEqual(events, [])
+    frame(400)
+    assert.deepEqual(events, [['launch', 0.5, 2, 400]])
+    venom.interrupt()
+    play('venomSpit', () => false).interrupt()
+    frame(800)
+    assert.deepEqual(events, [['launch', 0.5, 2, 400], ['impact', 2]])
+    clear()
+    assert.equal(observers.size, 0)
+    assert.deepEqual(events.at(-1), ['dispose'])
+})

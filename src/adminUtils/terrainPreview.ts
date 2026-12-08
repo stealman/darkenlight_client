@@ -97,7 +97,6 @@ export function createTerrainPreview(
     scene: Scene,
     parent: TransformNode,
     assetCamera: ArcRotateCamera,
-    ground: Mesh,
     setLighting: (active: boolean) => void,
 ) {
     const controls = document.createElement('section')
@@ -432,7 +431,6 @@ export function createTerrainPreview(
             if (active === !controls.hidden) return
             controls.hidden = !active
             terrain.setEnabled(active)
-            ground.setEnabled(!active)
             setLighting(active)
             if (active) {
                 baseSunIntensity = Lights.sunLight.intensity

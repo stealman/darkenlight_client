@@ -39,7 +39,7 @@ export const FightSplatsRenderer = {
             const creationTime = now - lp / 100 * FIGHT_SPLAT_TTL
             const size = Math.max(1, Math.min(4, s))
             const seed = Math.random()
-            const width = 0.32 + size * 0.04 + Math.random() * 0.09
+            const width = (0.32 + size * 0.04 + Math.random() * 0.09) * 1.5
             this.splats.push({
                 pos: new Vector3(worldX, y, worldZ),
                 type: tp,

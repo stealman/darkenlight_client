@@ -6,8 +6,9 @@ import type { Matrix } from '@babylonjs/core'
 import type { CharacterModel } from '@/babylon/character/characterModel'
 import type { Monster } from '@/babylon/monsters/monster'
 import { MonsterModel } from '@/babylon/monsters/monsterModel'
-import { MonsterCodebook, MonsterTypes } from '@/babylon/monsters/codebook/monsterCodebook'
-import { MonsterTemplates } from '@/babylon/monsters/codebook/monsterTemplates'
+import { MonsterCodebook, MonsterGroup, MonsterGroups, MonsterType, MonsterTypes } from '@/babylon/monsters/codebook/monsterCodebook'
+import { MonsterBonesAnims } from '@/babylon/monsters/codebook/monsterBonesAnims'
+import { MonsterTemplate, MonsterTemplates } from '@/babylon/monsters/codebook/monsterTemplates'
 import { MonsterLoader } from '@/babylon/monsters/monsterLoader'
 import { WorldRenderer, SymmetricBlock } from '@/babylon/world/worldRenderer'
 import { Builder } from '@/babylon/builder'
@@ -30,8 +31,10 @@ import { WeaponModelsCb } from '@/babylon/item/codebook/weaponModelsCb'
 import { Renderer } from '@/babylon/scene/renderer'
 import { Lights } from '@/babylon/scene/lights'
 import type { MeshAnimation } from '@/babylon/animations/animation'
-import { getVenomSpitAnimationSpeed, VENOM_SPIT_RELEASE_PROGRESS, VenomSpitEffect } from '@/babylon/gfx/venomSpitEffect'
+import { clearMonsterAttackEffects, getMonsterAttackAnimationSpeed, MonsterAttackEffect, MonsterAttackEffects,
+    type MonsterAttackEffectKind } from '@/babylon/gfx/monsterAttackEffect'
 import { createTerrainPreview } from './terrainPreview'
+import { createMonsterPreviewGround } from './monsterPreviewGround'
 import { createIndoorPreview, type IndoorWalkAnimation } from './indoorPreview'
 import { createStaticBiomePreview } from './staticBiomePreview'
 import { createProceduralTreePreview } from './proceduralTreePreview'
@@ -45,6 +48,12 @@ import type { TreeSnowFootprint } from '@/babylon/world/trees/treeGroundSurface'
 import { createEntranceSnowCoverMask } from '@/babylon/world/snowCoverMask'
 import { Settings } from '@/settings/settings'
 import type { RoofTileTone } from '@game/world/buildings/buildingAppearance'
+
+const batPreviewTemplate = new MonsterTemplate(-1004, 'bat', 'bat.jpg', 'bat-normal', 1.45, null, 1.3)
+const batPreviewType = new MonsterType(
+    batPreviewTemplate.id, new MonsterGroup(-1004, 'Bats'), batPreviewTemplate.id, 0.6, 1.7, 1,
+    null, null, null, '', '', null, '', null, 1,
+)
 
 function countStaticPlotTriangles(
     plots: readonly {x: number, z: number}[],
@@ -149,9 +158,9 @@ export async function installAssetPreview(
     let clips: [string, MeshAnimation][] = []
     let trailClip: MeshAnimation | null = null
     let trailFrame = 0
-    const venomPreviewDuration = 800
-    let venomPreviewProgress = 0
-    let venomPreview: VenomSpitEffect | undefined
+    const attackPreviewDuration = 800
+    let attackPreviewEffect: MonsterAttackEffectKind | undefined
+    let attackPreviewFrame = -1
     let generation = 0
     const parent = new TransformNode('assetPreview', scene)
     getCharacter().node.parent = parent
@@ -183,15 +192,16 @@ export async function installAssetPreview(
         StoneBatch.prefab!, ...StaticEquipPartsRenderer.prefabs.values(), ...SpecimenPrefabs.all]
     let shrubRenderer: TreeRenderer | undefined
     scene.onDisposeObservable.addOnce(() => shrubRenderer?.dispose())
-    const terrain = createTerrainPreview(scene, parent, camera, ground, setTerrainLighting)
+    const terrain = createTerrainPreview(scene, parent, camera, setTerrainLighting)
     panel.append(terrain.controls)
-    const indoor = createIndoorPreview(scene, camera, ground, getCharacter, setIndoorLighting, animateIndoorCharacter)
+    const indoor = createIndoorPreview(scene, camera, getCharacter, setIndoorLighting, animateIndoorCharacter)
     panel.append(indoor.controls)
-    const biomes = createStaticBiomePreview(scene, camera, ground, setStaticLighting, () => void show(false))
+    const biomes = createStaticBiomePreview(scene, camera, setStaticLighting, () => void show(false))
     controls.prepend(biomes.controls)
     const proceduralTrees = createProceduralTreePreview(scene, parent, parameters, () => void show(false))
     controls.insertBefore(proceduralTrees.controls, parameters.parentElement)
     let humanHouse: ReturnType<typeof createHumanHousePreview> | undefined
+    let monsterGround: TransformNode | undefined
     biomes.setActive(false)
     for (const batch of [StoneBatch.prefab!, ...staticBatchPrefabs]) {
         Lights.addShadowCaster(batch.mesh, false)
@@ -211,6 +221,10 @@ export async function installAssetPreview(
     }
     const clear = () => {
         generation++
+        const showMonsterGround = tab === 'Monsters'
+        if (showMonsterGround) monsterGround ??= createMonsterPreviewGround(scene, ground)
+        monsterGround?.setEnabled(showMonsterGround)
+        ground.setEnabled(tab === 'Postava')
         proceduralTrees.clear()
         if (humanHouse) {
             humanHouse.clear()
@@ -220,9 +234,9 @@ export async function installAssetPreview(
         proceduralTrees.controls.hidden = true
         parent.rotation.y = 0
         clips.forEach(([, clip]) => clip.stop())
-        venomPreview?.dispose()
-        venomPreview = undefined
-        venomPreviewProgress = 0
+        clearMonsterAttackEffects(scene)
+        attackPreviewEffect = undefined
+        attackPreviewFrame = -1
         if (monster) {
             monster.equipSet.forEach(item => EquipManager.removeEquippedItem(item))
             monster.disposeWeaponTrail()
@@ -267,24 +281,28 @@ export async function installAssetPreview(
         ? [...Object.entries(TREE_SPECIES).map(([kind, species]) => ({id: 'lowpoly:' + kind, name: species.name})),
             ...Array.from(StaticObjectsCodebook.values(), v => ({id: String(v.type), name: v.name}))]
         : tab === 'Buildings' ? ['Human House', 'Human Shelter', 'Mausoleum', 'Cabin'].map((name, i) => ({id: String(i + 1), name}))
-        : Object.entries(MonsterTypes).map(([key, type]) => ({
+        : [...Object.entries(MonsterTypes).map(([key, type]) => ({
             id: String(type.id),
             name: monsterNames[type.id] ?? key.toLowerCase().replace(/(^|_)([a-z])/g, (_, prefix, letter) => (prefix ? ' ' : '') + letter.toUpperCase()),
-        }))
+        })), {id: String(batPreviewType.id), name: 'Bat'}]
     const play = (blend = false) => {
         monster?.weaponEquipItem?.setWeaponTrailEnabled(false)
         trailClip = null
-        venomPreview?.dispose()
-        venomPreview = undefined
-        venomPreviewProgress = 0
+        clearMonsterAttackEffects(scene)
+        attackPreviewFrame = -1
         const target = clips[Number(animation.value)]?.[1]
-        const previewVenom = target !== undefined && target === monster?.venomSpitAnim
-        const speed = previewVenom ? getVenomSpitAnimationSpeed(target, venomPreviewDuration) : 1
-        if (previewVenom && monster && blend) {
+        attackPreviewEffect = target && monster
+            ? target === monster.venomSpitAnim ? 'venomSpit' : monster.attackAnims.includes(target) ? monster.type.attackEffect : undefined
+            : undefined
+        const speed = target && attackPreviewEffect ? getMonsterAttackAnimationSpeed(target, attackPreviewDuration) : 1
+        if (attackPreviewEffect && monster && blend) {
             // A three-quarter view keeps both the fangs and the end of the short arc in frame.
-            camera.alpha = -Math.PI / 5
-            camera.target.copyFrom(Vector3.TransformCoordinates(new Vector3(0, 0.37, 0.9), monster.node.computeWorldMatrix(true)))
-            camera.radius = 6.1
+            const profile = MonsterAttackEffects[attackPreviewEffect]
+            const center = profile.previewTarget.scale(0.52)
+            center.y = 0.37
+            camera.alpha = profile.previewCameraAlpha
+            camera.target.copyFrom(Vector3.TransformCoordinates(center, monster.node.computeWorldMatrix(true)))
+            camera.radius = profile.previewCameraRadius
         }
         if (blend && target && clips.some(([, clip]) => clip.running)) {
             clips.forEach(([, clip]) => {
@@ -320,6 +338,7 @@ export async function installAssetPreview(
         if (!choice.value) return
         try {
             const id = Number(choice.value)
+            const isBat = tab === 'Monsters' && id === batPreviewType.id
             const isStoneWall = tab === 'Statics' && id === 210
             const isHumanHouse = tab === 'Buildings' && id === 1
             const isHumanShelter = tab === 'Buildings' && id === 2
@@ -335,7 +354,8 @@ export async function installAssetPreview(
             else if (reset && tab === 'Statics') {
                 const meta = id === 403 ? { bannerIndex: 0 } : id === 301 ? { facing: '+Z', fur: true } : { facing: '+Z' }
                 parameters.value = JSON.stringify({ ...StaticObjectsCodebook.get(id), meta }, null, 2)
-            } else if (reset) parameters.value = JSON.stringify(tab === 'Buildings' ? { facing: '+Z', doorOpen: false } : { ...Object.values(MonsterTypes).find(v => v.id === id) }, null, 2)
+            } else if (reset) parameters.value = JSON.stringify(tab === 'Buildings' ? { facing: '+Z', doorOpen: false }
+                : { ...(isBat ? batPreviewType : Object.values(MonsterTypes).find(v => v.id === id)) }, null, 2)
             const data = JSON.parse(parameters.value)
             if (roofTone) {
                 data.roofTone = roofTone
@@ -471,29 +491,34 @@ export async function installAssetPreview(
                     biomes.frame(1.35, 10, reset)
                 }
             } else {
-                const type = MonsterCodebook.getMonsterTypeById(id)
-                const isRat = type === MonsterTypes.GIANT_RAT
+                const type = isBat ? batPreviewType : MonsterCodebook.getMonsterTypeById(id)
+                const isRat = type.group === MonsterGroups.GIANT_RATS
                 if (!MonsterLoader.monsterTemplates.has(type.templateId)) {
-                    const template = Object.values(MonsterTemplates).find(v => v.id === type.templateId)!
+                    const template = isBat ? batPreviewTemplate : Object.values(MonsterTemplates).find(v => v.id === type.templateId)!
                     await MonsterLoader.loadMonsterMesh(template)
+                    if (isBat) {
+                        template.material!.backFaceCulling = false
+                        template.selectedMaterial!.backFaceCulling = false
+                    }
                 }
                 if (current !== generation) return
                 monster = new MonsterModel(type, {id: -1, pos: Vector3.Zero(), getModelHeight: () => type.boxHeight} as unknown as Monster)
                 monster.initializeModel()
+                if (isBat) MonsterBonesAnims.initBat(monster)
                 monster.node.parent = parent
                 monster.node.setEnabled(true)
                 const availableClips: [string, MeshAnimation | undefined][] = [
-                    ['Idle', monster.idleAnim],
-                    ['Walk', monster.walkAnim],
+                    [isBat ? 'Hover' : 'Idle', monster.idleAnim],
+                    [isBat ? 'Flight' : 'Walk', monster.walkAnim],
                     ...monster.attackAnims.map((clip, i): [string, MeshAnimation] => [
-                        isRat || MonsterCodebook.usesNewSkeletonAnimations(type.templateId)
+                        isRat || isBat || MonsterCodebook.usesNewSkeletonAnimations(type.templateId)
                             ? clip.animation.name.replace(/_\d+$/, '')
                             : 'Attack ' + (i + 1),
                         clip,
                     ]),
                     ['Bow', monster.attackBowAnim],
                     ['Venom Spit', monster.venomSpitAnim],
-                    [isRat ? 'Death Tuck' : 'Death', monster.deadAnim],
+                    [isRat ? 'Death Tuck' : isBat ? 'Fall' : 'Death', monster.deadAnim],
                     [isRat ? 'Death Splay' : 'Death 2', monster.alternateDeadAnim],
                 ]
                 clips = availableClips.filter((entry): entry is [string, MeshAnimation] => entry[1] != null)
@@ -505,8 +530,8 @@ export async function installAssetPreview(
                 weapon.value = String(monster.type.weapon?.ids[0] ?? '')
                 equipmentEditor.refresh(monster)
                 play()
-                camera.target.set(0, isRat ? 0.35 : 1, 0)
-                camera.radius = isRat ? 2.7 : 5
+                camera.target.set(0, isBat ? 0.87 : isRat ? 0.35 : 1, 0)
+                camera.radius = isBat ? 3.45 : isRat ? 2.7 : 5
             }
             if (tab !== 'Statics' && tab !== 'Buildings') rotatePreview()
         } catch (e) { error.textContent = String(e); console.error(e) }
@@ -594,15 +619,19 @@ export async function installAssetPreview(
         monster.worldMatrix.copyFrom(monster.mesh.getWorldMatrix())
         monster.worldMatrix.decompose(undefined, monster.rotationQuaternion, undefined)
         monster.skeleton.prepare()
-        if (clip?.running && clip === monster.venomSpitAnim) {
+        if (clip?.running && attackPreviewEffect) {
             const length = clip.toFrame - clip.fromFrame
-            const progress = (clip.actualFrame % length) / length
-            if (progress >= VENOM_SPIT_RELEASE_PROGRESS && venomPreviewProgress < VENOM_SPIT_RELEASE_PROGRESS) {
-                const impact = Vector3.TransformCoordinates(new Vector3(0, 0.22, 1.9), monster.node.getWorldMatrix())
-                venomPreview = new VenomSpitEffect(scene, monster.getVenomSpitOrigin(impact), impact,
-                    venomPreviewDuration * (1 - VENOM_SPIT_RELEASE_PROGRESS))
+            const frame = clip.actualFrame % length
+            if (attackPreviewFrame < 0 || frame < attackPreviewFrame) {
+                const model = monster
+                const kind = attackPreviewEffect
+                const {previewTarget} = MonsterAttackEffects[kind]
+                new MonsterAttackEffect(scene, kind, attackPreviewDuration, {
+                    target: position => Vector3.TransformCoordinatesToRef(previewTarget, model.node.getWorldMatrix(), position),
+                    mouth: (target, position, direction) => model.readAttackEffectMouth(kind, target, position, direction),
+                }, frame / length * attackPreviewDuration)
             }
-            venomPreviewProgress = progress
+            attackPreviewFrame = frame
         }
         monster.equipSet.forEach(item => item.onFrame())
     })

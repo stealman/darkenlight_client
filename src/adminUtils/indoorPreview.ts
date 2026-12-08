@@ -1,5 +1,5 @@
 import {
-    ArcRotateCamera, Color3, Light, Matrix, Mesh, PointLight, PointerEventTypes, Scene, TransformNode, Vector3, VertexBuffer,
+    ArcRotateCamera, Color3, Light, Matrix, PointLight, PointerEventTypes, Scene, TransformNode, Vector3, VertexBuffer,
     type Observer, type PointerInfo,
 } from '@babylonjs/core'
 import type { CharacterModel } from '@/babylon/character/characterModel'
@@ -15,12 +15,32 @@ import { StaticFireBatches } from '@/babylon/world/statics/staticFireBatches'
 import { StaticFireParticleManager } from '@/babylon/world/statics/staticFireParticleManager'
 import { findIndoorWalkPath } from './indoorWalkPath'
 import { CavernWebDecorationPreview } from '@/babylon/world/cavernWebDecoration'
+import { cavernWebRandom } from '@/babylon/world/cavernWebGeometry'
+import { SpiderNestBatches, type SpiderNestPlacement } from '@/babylon/world/spiderNestBatches'
+import { normalizeSpiderNestOffset, SPIDER_NEST_COLORS, SPIDER_NEST_OFFSET_LIMIT, SPIDER_NEST_THEMES,
+    type SpiderNestColor, type SpiderNestTheme } from '@game/world/statics/spiderNest'
 
 const CENTER = 18
 const SIZE = 37
 const DIAGONAL = Math.SQRT1_2
 const WALK_SPEED = 2.4
 const DEMO_TORCHES = [[1.75, 0.15], [10.1, 6.3]] as const
+const DEMO_NESTS = [
+    {x: 13, z: 9, offsetX: -0.36, offsetZ: 0.02},
+    {x: 19, z: 10, offsetX: 0.36, offsetZ: -0.13},
+    {x: 25, z: 22, offsetX: 0.12, offsetZ: 0.34},
+    {x: 23, z: 19, offsetX: -0.44, offsetZ: -0.35},
+    {x: 19, z: 17, offsetX: 0.35, offsetZ: 0.52},
+] as const
+const DEMO_NEST_COLORS = [undefined, 'Jade', 'Ash', 'Amber', 'Ivory'] as const
+const DEMO_NEST_THEME_SHOWCASE = ['Lava', 'Dark', 'Ice', 'Verdant', 'Cavern'] as const
+const NEST_THEME_LABELS: Record<SpiderNestTheme, string> = {
+    Cavern: 'Cavern · jeskynní', Ice: 'Ice · ledový', Dark: 'Dark · temný', Verdant: 'Verdant · zelený', Lava: 'Lava · lávový',
+}
+const defaultNestAppearance = {...normalizeSpiderNestOffset(), nestTheme: 'Cavern' as SpiderNestTheme,
+    nestColor: undefined as SpiderNestColor | undefined}
+const createDemoNestAppearance = () => DEMO_NESTS.map((nest, i) =>
+    ({...defaultNestAppearance, ...normalizeSpiderNestOffset(nest), nestColor: DEMO_NEST_COLORS[i]}))
 
 export type IndoorWalkAnimation = 'idle' | 'walk' | 'restore'
 
@@ -92,7 +112,6 @@ function getFloor(tiles: CavernLayout['tiles']) {
 export function createIndoorPreview(
     scene: Scene,
     assetCamera: ArcRotateCamera,
-    ground: Mesh,
     getCharacter: () => CharacterModel,
     setLighting: (active: boolean) => void,
     animateCharacter: (character: CharacterModel, mode: IndoorWalkAnimation) => void,
@@ -130,6 +149,39 @@ export function createIndoorPreview(
                 <output id="indoorWebDensityValue">1.35</output>
             </label>
         </details>
+        <details class="admin-utils__section" open>
+            <summary>Pavoučí hnízda</summary>
+            <label class="admin-utils__field"><input id="indoorNests" type="checkbox" checked> Zobrazit hnízda</label>
+            <label class="admin-utils__field">Kliknutí do jeskyně
+                <select id="indoorNestSize">
+                    <option value="0">Pohyb postavy</option>
+                    ${DEMO_NESTS.map((_, i) => `<option value="${i + 1}">Umístit hnízdo ${i + 1}</option>`).join('')}
+                </select>
+            </label>
+            <label class="admin-utils__field">Upravit hnízdo
+                <select id="indoorNestAdjust">
+                    <option value="-1">Další hnízdo</option>
+                    ${DEMO_NESTS.map((_, i) => `<option value="${i}" ${i === DEMO_NESTS.length - 1 ? 'selected' : ''}>Ukázka ${i + 1}</option>`).join('')}
+                </select>
+            </label>
+            <label class="admin-utils__field">Vzhled skořápky
+                <select id="indoorNestTheme">
+                    ${SPIDER_NEST_THEMES.map(theme => `<option value="${theme}">${NEST_THEME_LABELS[theme]}</option>`).join('')}
+                </select>
+            </label>
+            <label class="admin-utils__field">Barva vajíček
+                <select id="indoorNestColor">
+                    <option value="">Náhodná</option>
+                    ${SPIDER_NEST_COLORS.map((color, i) => `<option value="${color}">${['Slonová kost', 'Jantarová', 'Popelavá', 'Nefritová'][i]}</option>`).join('')}
+                </select>
+            </label>
+            ${(['X', 'Y', 'Z'] as const).map(axis => `<label class="admin-utils__field">${axis}
+                <input id="indoorNestOffset${axis}" type="number" step="0.01"
+                    min="-${SPIDER_NEST_OFFSET_LIMIT}" max="${SPIDER_NEST_OFFSET_LIMIT}" value="0">
+            </label>`).join('')}
+            <button id="indoorNestThemes" type="button">Ukázat všech 5 presetů</button>
+            <button id="indoorNestReset" type="button">Obnovit ukázková hnízda</button>
+        </details>
         <details class="admin-utils__section">
             <summary>Mapa jeskyně</summary>
             <p><code>.</code> nebo <code>0–9</code> podlaha a výška · <code>#</code> WALLS · <code>~</code> DEPTHS · <code>W</code> WATER</p>
@@ -153,6 +205,25 @@ export function createIndoorPreview(
     const webDensityValue = controls.querySelector<HTMLOutputElement>('#indoorWebDensityValue')!
     const tiles = controls.querySelector<HTMLTextAreaElement>('#indoorTiles')!
     const status = controls.querySelector<HTMLOutputElement>('#indoorStatus')!
+    const showNests = controls.querySelector<HTMLInputElement>('#indoorNests')!
+    const nestSize = controls.querySelector<HTMLSelectElement>('#indoorNestSize')!
+    const nestColor = controls.querySelector<HTMLSelectElement>('#indoorNestColor')!
+    const nestTheme = controls.querySelector<HTMLSelectElement>('#indoorNestTheme')!
+    const nestAdjust = controls.querySelector<HTMLSelectElement>('#indoorNestAdjust')!
+    const nestThemes = controls.querySelector<HTMLButtonElement>('#indoorNestThemes')!
+    const nestOffsetInputs = (['offsetX', 'offsetY', 'offsetZ'] as const).map(key =>
+        [key, controls.querySelector<HTMLInputElement>(`#indoorNestOffset${key.at(-1)}`)!] as const)
+    let demoNestAppearance = createDemoNestAppearance()
+    let nextNestAppearance = {...defaultNestAppearance}
+    const selectedNestAppearance = () => demoNestAppearance[Number(nestAdjust.value)] ?? nextNestAppearance
+    const syncNestInputs = () => {
+        const selected = selectedNestAppearance()
+        for (const [key, input] of nestOffsetInputs) input.value = String(selected[key])
+        nestTheme.value = selected.nestTheme
+        nestColor.value = selected.nestColor ?? ''
+        nestColor.disabled = selected.nestTheme !== 'Cavern'
+    }
+    syncNestInputs()
     const demo = demoTiles()
     tiles.value = demo
     let appliedTiles = tiles.value
@@ -163,6 +234,8 @@ export function createIndoorPreview(
     let cavern: RockyCavern | undefined
     let water: CavernWaterSurface | undefined
     const webPreview = new CavernWebDecorationPreview(stage)
+    const nestPreview = new SpiderNestBatches(stage)
+    let placedNests: SpiderNestPlacement[] = []
     const camera = new ArcRotateCamera('indoorPreviewCamera', -Math.PI * 0.75, 0.85, 32, cavePosition(0, 0), scene)
     camera.fov = 0.71
     camera.lowerRadiusLimit = 5
@@ -184,6 +257,18 @@ export function createIndoorPreview(
     let cavernHeightAt: ((x: number, z: number) => number | undefined) | undefined
     let cavernTriangles = 0
     let renderedWebClusters = 0
+    const refreshNests = () => {
+        if (!showNests.checked || !walkHeightAt || !cavernHeightAt) {
+            nestPreview.dispose()
+            return
+        }
+        const samples = appliedTiles === demo ? DEMO_NESTS.map(({x, z}, i): SpiderNestPlacement => ({
+            x, z, metadata: {nestSize: i + 1, nestSeed: Math.floor(cavernWebRandom(layout.seed, x, z) * 0x100000000),
+                ...demoNestAppearance[i]},
+        })) : []
+        nestPreview.render([...samples, ...placedNests], walkHeightAt, cavernHeightAt, (x, z) => layout.tiles[x]?.[z] === 'VOID',
+            (x, z) => layout.biomes?.[Math.round(x)]?.[Math.round(z)])
+    }
     const updateStatus = () => {
         status.value = `${cavernTriangles.toLocaleString('cs-CZ')} trojúhelníků · ${renderedWebClusters} clusterů pavučin`
     }
@@ -276,6 +361,14 @@ export function createIndoorPreview(
         if (!hit) return
         const height = walkHeightAt(hit.x, hit.z)
         if (height === undefined || Math.abs(height - hit.y) > 0.18) return
+        const size = Number(nestSize.value)
+        if (size > 0) {
+            placedNests.push({x: hit.x, z: hit.z, metadata: {nestSize: size,
+                nestSeed: Math.floor(Math.random() * 0x100000000), ...nextNestAppearance}})
+            showNests.checked = true
+            refreshNests()
+            return
+        }
         if (Math.hypot(hit.x - characterPosition.x, hit.z - characterPosition.z) < 0.04) {
             stopWalk()
             return
@@ -310,6 +403,7 @@ export function createIndoorPreview(
     stage.onDisposeObservable.addOnce(() => {
         scene.onPointerObservable.remove(pointerObserver)
         webPreview.dispose()
+        nestPreview.dispose()
     })
 
     const resetCamera = () => {
@@ -406,6 +500,7 @@ export function createIndoorPreview(
         StaticFireParticleManager.flush()
         cavernTriangles = cavern.rock.getTotalIndices() / 3
         refreshWebs()
+        refreshNests()
         return cavern.rock
     }
     const update = (replaceMap = false) => {
@@ -418,7 +513,14 @@ export function createIndoorPreview(
             const text = replaceMap ? tiles.value : appliedTiles
             layout = readLayout(text, value, biome.value)
             appliedTiles = text
-            if (replaceMap) floor = getFloor(layout.tiles)
+            if (replaceMap) {
+                floor = getFloor(layout.tiles)
+                placedNests = []
+                for (const option of nestAdjust.options) option.disabled = option.value !== '-1' && appliedTiles !== demo
+                nestThemes.disabled = appliedTiles !== demo
+                if (appliedTiles !== demo) nestAdjust.value = '-1'
+                syncNestInputs()
+            }
             render(replaceMap)
             if (replaceMap) resetCamera()
         } catch (error) {
@@ -429,6 +531,44 @@ export function createIndoorPreview(
     controls.querySelector<HTMLButtonElement>('#indoorRestore')!.onclick = () => { tiles.value = demo; update(true) }
     controls.querySelector<HTMLButtonElement>('#indoorFrame')!.onclick = resetCamera
     showWebs.onchange = refreshWebs
+    showNests.onchange = refreshNests
+    nestAdjust.onchange = syncNestInputs
+    nestSize.onchange = () => {
+        if (nestSize.value === '0') return
+        nestAdjust.value = '-1'
+        syncNestInputs()
+    }
+    const refreshEditedNest = () => {
+        syncNestInputs()
+        if (nestAdjust.value !== '-1') refreshNests()
+    }
+    nestTheme.onchange = () => {
+        selectedNestAppearance().nestTheme = nestTheme.value as SpiderNestTheme
+        refreshEditedNest()
+    }
+    nestColor.onchange = () => {
+        selectedNestAppearance().nestColor = nestColor.value as SpiderNestColor || undefined
+        refreshEditedNest()
+    }
+    for (const [key, input] of nestOffsetInputs) input.onchange = () => {
+        const selected = selectedNestAppearance()
+        Object.assign(selected, normalizeSpiderNestOffset({...selected, [key]: input.valueAsNumber}))
+        refreshEditedNest()
+    }
+    nestThemes.onclick = () => {
+        demoNestAppearance.forEach((nest, i) => { nest.nestTheme = DEMO_NEST_THEME_SHOWCASE[i] })
+        showNests.checked = true
+        syncNestInputs()
+        refreshNests()
+    }
+    controls.querySelector<HTMLButtonElement>('#indoorNestReset')!.onclick = () => {
+        placedNests = []
+        demoNestAppearance = createDemoNestAppearance()
+        nextNestAppearance = {...defaultNestAppearance}
+        syncNestInputs()
+        showNests.checked = true
+        refreshNests()
+    }
     webClusters.oninput = webScale.oninput = webDensity.oninput = refreshWebs
     biome.onchange = detail.onchange = seed.onchange = () => update()
     return {
@@ -439,7 +579,6 @@ export function createIndoorPreview(
             stage.setEnabled(active)
             if (!active) detachCharacter()
             setLighting(active)
-            ground.setEnabled(!active)
             if (active) {
                 previousShadows = scene.shadowsEnabled
                 saveColor.copyFrom(scene.clearColor)
@@ -454,6 +593,7 @@ export function createIndoorPreview(
                 scene.onPointerObservable.remove(pointerObserver)
                 pointerObserver = null
                 if (cavern) Lights.removeShadowCaster(cavern.rock)
+                nestPreview.dispose()
                 scene.shadowsEnabled = previousShadows
                 scene.clearColor.copyFrom(saveColor)
                 removeSmoke()

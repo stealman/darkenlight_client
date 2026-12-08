@@ -136,11 +136,14 @@ export class MonsterTemplate {
         clone.mesh.setEnabled(false)
     }
 
-    getAnimationClip(name: string, fromFrame: number, toFrame: number): MeshAnimation {
+    getAnimationClip(name: string, fromFrame: number, toFrame: number,
+                     configure?: (animation: AnimationGroup) => void): MeshAnimation {
         const key = `${name}:${fromFrame}:${toFrame}`
         let clip = this.animationClips.get(key)
         if (!clip) {
-            clip = new MeshAnimation(this.animation.clone(`${name}_${this.mesh.uniqueId}`, undefined, true), fromFrame, toFrame)
+            const animation = this.animation.clone(`${name}_${this.mesh.uniqueId}`, undefined, true)
+            configure?.(animation)
+            clip = new MeshAnimation(animation, fromFrame, toFrame)
             this.animationClips.set(key, clip)
         }
         return clip
@@ -205,6 +208,10 @@ function createGreatSpiderTemplate(id: number, albedo = 'great-spider.jpg', scal
     return new MonsterTemplate(id, 'great-spider', albedo, 'great-spider-normal', scale, null, 1.4)
 }
 
+function createRatTemplate(id: number, albedo: string) {
+    return new MonsterTemplate(id, 'rat', albedo, 'rat-normal', 1.4, null, 1.4)
+}
+
 export const MonsterTemplates = {
     CAT: new MonsterTemplate(1001, 'cat', 'cat', null, 0.85, null, 1.4),
     DEER: new MonsterTemplate(1101, 'deer', 'deer', null, 0.5, null, 1.4),
@@ -232,7 +239,10 @@ export const MonsterTemplates = {
     GREAT_SPIDER: createGreatSpiderTemplate(44),
     GREAT_SPIDER_HATCHLING: createGreatSpiderTemplate(45, 'great-spider.jpg', 0.9),
     VENOMOUS_SPIDER: createGreatSpiderTemplate(46, 'great-spider-venomous.jpg'),
-    GIANT_RAT: new MonsterTemplate(47, 'rat', 'rat.jpg', 'rat-normal', 1.4, null, 1.4),
+    CAVE_SPIDER: createGreatSpiderTemplate(50, 'great-spider-golden.jpg'),
+    GIANT_RAT: createRatTemplate(47, 'rat.jpg'),
+    SHADOW_RAT: createRatTemplate(48, 'rat-shadow.jpg'),
+    FIRE_RAT: createRatTemplate(49, 'rat-fire.jpg'),
     WIGHT: new MonsterTemplate(31, 'wraith', 'wight', null, 0.6, 'wight_em'),
     // WRAITH: new MonsterTemplate(32, 'wraith', 'wraith', null, 0.6, 'wraith_em', 1, MonsterTemplate.DEFAULT_SELECTED_EMISSIVE_STRENGTH, MonsterPersistentEffectTypes.SPECTRAL_AURA),
     WRAITH: new MonsterTemplate(32, 'wraith', 'wraith', null, 0.6, 'wraith_em'),

@@ -16,7 +16,7 @@ import { OverlayManager } from '@/gui/overlay/overlayManager'
 import { Utils } from '@/utils/utils'
 import { PubliclyVisibleAffect } from '@/data/affects'
 import { NpcManager } from '@/babylon/npc/npcManager'
-import { clearVenomSpits } from '@/babylon/gfx/venomSpitEffect'
+import { clearMonsterAttackEffects } from '@/babylon/gfx/monsterAttackEffect'
 import { Renderer } from '@/babylon/scene/renderer'
 
 export const MonsterManager = {
@@ -183,7 +183,7 @@ export const MonsterManager = {
     },
 
     clearWorld() {
-        if (Renderer.scene) clearVenomSpits(Renderer.scene)
+        if (Renderer.scene) clearMonsterAttackEffects(Renderer.scene)
         Array.from(this.monsters.keys()).forEach((id) => this.removeMonster(id, false))
         this.killedMonsters.forEach((monster) => monster.removeModel())
         this.killedMonsters.clear()

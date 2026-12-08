@@ -1,4 +1,4 @@
-import { ArcRotateCamera, Mesh, Scene, TransformNode, Vector3, Viewport } from '@babylonjs/core'
+import { ArcRotateCamera, Scene, TransformNode, Vector3, Viewport } from '@babylonjs/core'
 import { PBRCustomMaterial } from '@babylonjs/materials'
 import { TerrainEnum1 } from '@/babylon/materials'
 import { Renderer } from '@/babylon/scene/renderer'
@@ -28,7 +28,7 @@ const TYPES = [
 const CENTERS = [[14, 14], [49, 14], [14, 49], [49, 49]] as const
 
 export function createStaticBiomePreview(
-    scene: Scene, camera: ArcRotateCamera, ground: Mesh, setLighting: (phase?: number) => void,
+    scene: Scene, camera: ArcRotateCamera, setLighting: (phase?: number) => void,
     refresh: () => void,
 ) {
     const controls = document.createElement('fieldset')
@@ -37,7 +37,7 @@ export function createStaticBiomePreview(
     const labels = document.createElement('div')
     labels.className = 'admin-utils__static-biomes'
     labels.hidden = true
-    ground.getScene().getEngine().getRenderingCanvas()!.after(labels)
+    scene.getEngine().getRenderingCanvas()!.after(labels)
     const select = (id: string, name: string, options: readonly (readonly [string, string | number])[]) => {
         const field = document.createElement('div')
         field.className = 'admin-utils__field'
@@ -137,7 +137,6 @@ export function createStaticBiomePreview(
             active = value
             labels.hidden = !value
             terrainNode.setEnabled(value)
-            ground.setEnabled(!value)
             if (value) {
                 previous = Settings.detailLevel
                 previousFar = camera.maxZ

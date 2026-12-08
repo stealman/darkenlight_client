@@ -759,8 +759,10 @@ test('decoration worker expands rock, mist and web recipes into deterministic me
 
 test('cavern web previews retain their shared material when lines are rebuilt', async () => {
     const babylon = await import('@babylonjs/core')
+    const geometry = load('cavernWebGeometry')
     const {CavernWebDecorationPreview} = load('cavernWebDecoration', {
-        '@babylonjs/core': babylon, './cavernWebGeometry': load('cavernWebGeometry'),
+        '@babylonjs/core': babylon, './cavernWebGeometry': geometry,
+        './cavernWebRemnants': load('cavernWebRemnants', {'@babylonjs/core': babylon, './cavernWebGeometry': geometry}),
     })
     const engine = new babylon.NullEngine()
     const scene = new babylon.Scene(engine)
@@ -771,12 +773,24 @@ test('cavern web previews retain their shared material when lines are rebuilt', 
     try {
         assert.equal(preview.render({tiles, seed: 2}, () => 2, options), 1)
         const material = scene.getMeshByName('cavernWebPreview').material
+        const remnants = scene.getMeshByName('cavernWebPreviewRemnants')
+        assert.ok(remnants.thinInstanceCount > 0)
+        const matrices = remnants.thinInstanceGetWorldMatrices().map(matrix => Array.from(matrix.m))
         assert.equal(preview.render({tiles, seed: 2}, () => 2, options), 1)
         assert.equal(scene.getMeshByName('cavernWebPreview').material, material)
+        assert.deepEqual(remnants.thinInstanceGetWorldMatrices().map(matrix => Array.from(matrix.m)), matrices)
+        preview.setEnabled(false)
+        assert.equal(remnants.isEnabled(), false)
+        preview.setEnabled(true)
+        assert.equal(remnants.isEnabled(), true)
+        preview.render({tiles, seed: 2}, () => 2, {...options, clusters: 0})
+        preview.setEnabled(true)
+        assert.equal(remnants.isEnabled(), false)
         assert.ok(scene.materials.includes(material))
         assert.ok(material.onBindObservable.hasObservers())
         preview.dispose()
         assert.ok(!scene.materials.includes(material))
+        assert.equal(remnants.isDisposed(), true)
     } finally {
         engine.dispose()
     }

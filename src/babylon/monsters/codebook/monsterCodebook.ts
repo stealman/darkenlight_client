@@ -8,6 +8,7 @@ import { Utils} from '@/utils/utils'
 import { BodySoundTypes, MonsterAttackSoundTypes, MonsterSoundTypes, WeaponSoundTypes } from '@/babylon/audio/audioManager'
 import { EquipSlotModelsCb } from '@/data/items/item'
 import type { WeaponTrailProfile } from '@/babylon/item/equipManager'
+import type { MonsterAttackEffectKind } from '@/babylon/gfx/monsterAttackEffect'
 
 export const MonsterCodebook = {
 
@@ -48,7 +49,7 @@ export const MonsterCodebook = {
         if (model.template.meshName === MonsterTemplates.GREAT_SPIDER.meshName) {
             MonsterBonesAnims.initGreatSpider(model)
         }
-        if (model.type.templateId === MonsterTemplates.GIANT_RAT.id) {
+        if (model.template.meshName === MonsterTemplates.GIANT_RAT.meshName) {
             MonsterBonesAnims.initRat(model)
         }
     },
@@ -91,6 +92,7 @@ export class MonsterType {
     monsterSoundType: string = ''
     attackSoundType: string | null
     attackSoundProgress: number
+    attackEffect?: MonsterAttackEffectKind
 
     aaType: string = MonsterAATypes.MELEE
 
@@ -224,6 +226,13 @@ function createGreatSpiderType(id: number, templateId: number, boxSize: number, 
         0.7,
         MonsterAttackSoundTypes.SPIDER,
     )
+}
+
+function createRatType(id: number, templateId: number, attackEffect?: MonsterAttackEffectKind) {
+    const type = new MonsterType(id, MonsterGroups.GIANT_RATS, templateId, 0.6, 0.65, 2.4,
+        null, null, null, WeaponSoundTypes.BONE, BodySoundTypes.SOFT, null, '', null, 0.7)
+    type.attackEffect = attackEffect
+    return type
 }
 
 export const MonsterTypes = {
@@ -419,8 +428,10 @@ export const MonsterTypes = {
     GREAT_SPIDER: createGreatSpiderType(80, MonsterTemplates.GREAT_SPIDER.id, 0.6, 0.91, 1.5),
     GREAT_SPIDER_HATCHLING: createGreatSpiderType(81, MonsterTemplates.GREAT_SPIDER_HATCHLING.id, 0.336, 0.5096, 3),
     VENOMOUS_SPIDER: createGreatSpiderType(82, MonsterTemplates.VENOMOUS_SPIDER.id, 0.6, 0.91, 1.75),
-    GIANT_RAT: new MonsterType(90, MonsterGroups.GIANT_RATS, MonsterTemplates.GIANT_RAT.id, 0.6, 0.65, 2.4,
-        null, null, null, WeaponSoundTypes.BONE, BodySoundTypes.SOFT, null, '', null, 0.7),
+    CAVE_SPIDER: createGreatSpiderType(83, MonsterTemplates.CAVE_SPIDER.id, 0.6, 0.91, 1.5),
+    GIANT_RAT: createRatType(90, MonsterTemplates.GIANT_RAT.id),
+    SHADOW_RAT: createRatType(91, MonsterTemplates.SHADOW_RAT.id),
+    FIRE_RAT: createRatType(92, MonsterTemplates.FIRE_RAT.id, 'fireBreath'),
 
     // WITHER MELEE
     WITHER: new MonsterType(200, MonsterGroups.WITHER_MELEE, MonsterTemplates.SKELETON_WARRIOR.id, 0.6, 1.8, 3.2, null, null, null, WeaponSoundTypes.BONE, BodySoundTypes.HARD, null, MonsterSoundTypes.SKELETON, null),

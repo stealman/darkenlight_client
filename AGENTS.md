@@ -15,6 +15,9 @@
   Avoid allocations and broad refactors in frame/overlay/entity update paths.
 - Read local `src/babylon/world/AGENTS.md` or `src/babylon/item/AGENTS.md` for
   rendering changes. [Asset workflow](../docs/EQUIPMENT_ASSET_WORKFLOW.md).
+- Author character and monster animation with Bézier curves or equivalent
+  cubic Hermite splines. Sample the curves into glTF or GLB as needed and verify
+  the resulting motion in Babylon.js.
 - Reuse `GameDialog`, existing UI classes and semantic tokens from
   `public/styles/theme.css`. Shared colours belong there, not in local RGB copies.
   Flag unexpectedly bloated CSS before a broader cleanup.

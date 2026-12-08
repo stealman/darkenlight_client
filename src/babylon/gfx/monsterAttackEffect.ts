@@ -1,0 +1,131 @@
+import { Vector3, type Observer, type Scene } from '@babylonjs/core'
+import type { MeshAnimation } from '@/babylon/animations/animation'
+import { FireBreathEffect } from './fireBreathEffect'
+import { VenomSpitEffect } from './venomSpitEffect'
+
+export interface MonsterAttackParticles {
+    charge?(origin: Vector3): void
+    launch(origin: Vector3, target: Vector3, duration: number, direction: Vector3): void
+    emit?(progress: number, origin: Vector3, target: Vector3, direction: Vector3): void
+    finish(target: Vector3): void
+    dispose(): void
+}
+
+type MonsterAttackEffectProfile = {
+    release: number
+    tailDuration: number
+    mouthForward: number
+    mouthHeight: number
+    previewTarget: Vector3
+    previewCameraAlpha: number
+    previewCameraRadius: number
+    create: (scene: Scene) => MonsterAttackParticles
+}
+
+export const MonsterAttackEffects = {
+    venomSpit: {
+        release: 0.5, tailDuration: 330, mouthForward: 0.14, mouthHeight: -0.035,
+        previewTarget: new Vector3(0, 0.22, 1.9), previewCameraAlpha: -Math.PI / 5, previewCameraRadius: 6.1,
+        create: scene => new VenomSpitEffect(scene),
+    },
+    fireBreath: {
+        release: 0.31, tailDuration: 730, mouthForward: 0.18, mouthHeight: -0.01,
+        previewTarget: new Vector3(1.12, 0.27, 0), previewCameraAlpha: -Math.PI / 2.4, previewCameraRadius: 3.8,
+        create: scene => new FireBreathEffect(scene),
+    },
+} satisfies Record<string, MonsterAttackEffectProfile>
+
+export type MonsterAttackEffectKind = keyof typeof MonsterAttackEffects
+
+type AttackEffectPositions = {
+    target: (position: Vector3) => void
+    mouth: (target: Vector3, position: Vector3, direction: Vector3) => void
+    visible?: () => boolean
+}
+
+const activeEffects = new WeakMap<Scene, Set<MonsterAttackEffect>>()
+
+export function clearMonsterAttackEffects(scene: Scene) {
+    activeEffects.get(scene)?.forEach(effect => effect.dispose())
+}
+
+export function getMonsterAttackAnimationSpeed(clip: MeshAnimation, duration: number) {
+    return (clip.toFrame - clip.fromFrame) / (duration * 0.06)
+}
+
+export class MonsterAttackEffect {
+    private readonly profile: MonsterAttackEffectProfile
+    private readonly start: number
+    private readonly active: Set<MonsterAttackEffect>
+    private readonly observer: Observer<Scene>
+    private readonly origin = Vector3.Zero()
+    private readonly target = Vector3.Zero()
+    private readonly direction = Vector3.Zero()
+    private particles?: MonsterAttackParticles
+    private launchedAt: number | undefined
+    private finished = false
+
+    constructor(private readonly scene: Scene, kind: MonsterAttackEffectKind, private readonly duration: number,
+                private readonly positions: AttackEffectPositions, elapsed = 0) {
+        this.profile = MonsterAttackEffects[kind]
+        this.start = performance.now() - elapsed
+        this.active = activeEffects.get(scene) ?? new Set()
+        this.active.add(this)
+        activeEffects.set(scene, this.active)
+        this.observer = scene.onBeforeRenderObservable.add(() => this.update(performance.now() - this.start))
+    }
+
+    private update(elapsed: number) {
+        if (elapsed >= this.duration + this.profile.tailDuration) {
+            this.dispose()
+            return
+        }
+        if (this.finished) return
+        if (this.launchedAt === undefined) {
+            const releaseTime = this.duration * this.profile.release
+            const visible = this.positions.visible?.() ?? true
+            if (elapsed >= this.duration || (!visible && elapsed >= releaseTime)) {
+                this.dispose()
+                return
+            }
+            if (!visible) return
+
+            const particles = this.particles ??= this.profile.create(this.scene)
+            if (elapsed < releaseTime && !particles.charge) return
+            this.positions.target(this.target)
+            this.positions.mouth(this.target, this.origin, this.direction)
+            if (elapsed < releaseTime) {
+                particles.charge?.(this.origin)
+            } else {
+                this.launchedAt = elapsed
+                particles.launch(this.origin, this.target, this.duration - elapsed, this.direction)
+            }
+            return
+        }
+        if (elapsed >= this.duration) {
+            this.finish()
+        } else if (this.particles?.emit) {
+            this.positions.target(this.target)
+            this.positions.mouth(this.target, this.origin, this.direction)
+            const progress = (elapsed - this.launchedAt) / (this.duration - this.launchedAt)
+            this.particles.emit(progress, this.origin, this.target, this.direction)
+        }
+    }
+
+    interrupt() {
+        if (this.launchedAt === undefined) this.dispose()
+        else if (this.particles?.emit) this.finish()
+    }
+
+    private finish() {
+        if (this.finished) return
+        this.finished = true
+        this.particles?.finish(this.target)
+    }
+
+    dispose() {
+        if (!this.active.delete(this)) return
+        this.scene.onBeforeRenderObservable.remove(this.observer)
+        this.particles?.dispose()
+    }
+}

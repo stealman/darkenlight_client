@@ -1,3 +1,4 @@
+import { Quaternion, Scalar, Vector3 } from '@babylonjs/core'
 import { MonsterModel } from '@/babylon/monsters/monsterModel'
 import { MonsterCodebook } from '@/babylon/monsters/codebook/monsterCodebook'
 import { MonsterTemplates } from '@/babylon/monsters/codebook/monsterTemplates'
@@ -105,14 +106,47 @@ export const MonsterBonesAnims = {
 
     initRat(model: MonsterModel) {
         const template = model.template
+        const breathesFire = model.type.attackEffect === 'fireBreath'
+        if (breathesFire) {
+            model.headBone = model.skeleton.bones.find(bone => bone.name === 'Head')!
+            model.jawBone = model.skeleton.bones.find(bone => bone.name === 'Jaw')
+        }
+        const head = model.headBone?.getTransformNode()
+        const attackClip = (name: string, from: number, to: number, lift: number) =>
+            template.getAnimationClip(name, from, to, head ? animation => {
+                const rotation = animation.targetedAnimations.find(track =>
+                    track.target === head && track.animation.targetProperty === 'rotationQuaternion',
+                )?.animation
+                if (!rotation) return
+                rotation.setKeys(rotation.getKeys().map(key => {
+                    if (key.frame <= from || key.frame >= to) return key
+                    const progress = (key.frame - from) / (to - from)
+                    // Lift into the exhale, then ease back into the authored recovery.
+                    const amount = Scalar.SmoothStep(0, 1, (progress - 0.10) / 0.21)
+                        * Scalar.SmoothStep(0, 1, (0.80 - progress) / 0.27)
+                    const pitch = Quaternion.RotationAxis(Vector3.RightReadOnly, -lift * amount)
+                    return { ...key, value: (key.value as Quaternion).multiply(pitch) }
+                }))
+            } : undefined)
         model.idleAnim = template.getAnimationClip('Idle', 500, 680)
         model.walkAnim = template.getAnimationClip('Walk', 0, 75)
         model.attackAnims = [
-            template.getAnimationClip('Lunging Bite', 100, 175),
-            template.getAnimationClip('Rear and Rake', 200, 275),
+            attackClip('Lunging Bite', 100, 175, Math.PI / 12),
+            attackClip('Rear and Rake', 200, 275, Math.PI / 18),
         ]
         model.deadAnim = template.getAnimationClip('Death Tuck', 300, 375)
         model.alternateDeadAnim = template.getAnimationClip('Death Splay', 400, 475)
+    },
+
+    initBat(model: MonsterModel) {
+        const template = model.template
+        model.idleAnim = template.getAnimationClip('Hover', 500, 680)
+        model.walkAnim = template.getAnimationClip('Flight', 0, 75)
+        model.attackAnims = [
+            template.getAnimationClip('Diving Bite', 100, 175),
+            template.getAnimationClip('Talon Strike', 200, 275),
+        ]
+        model.deadAnim = template.getAnimationClip('Fall', 300, 400)
     },
 
     initCat(model: MonsterModel) {

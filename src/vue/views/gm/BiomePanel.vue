@@ -106,6 +106,38 @@
                 <button v-if="editingArchway" type="button" class="dialog-button" @click="selectNone()">Close</button>
             </fieldset>
 
+            <fieldset v-if="indoor" class="gm-editor__fields gm-editor__fields--compact">
+                <legend>Spider nests</legend>
+                <div class="gm-editor__actions gm-editor__full">
+                    <button v-for="size in 5" :key="size" type="button" class="dialog-button"
+                        :aria-label="'Spider nest size ' + size"
+                        :aria-pressed="(selectedShrub === SPIDER_NEST_STATIC_ID || editingNest) && nestSize === size"
+                        @click="selectNestSize(size)">{{ size }}</button>
+                </div>
+                <template v-if="editingNest || selectedShrub === SPIDER_NEST_STATIC_ID">
+                    <label class="gm-editor__field">
+                        Egg theme
+                        <select v-model="nestTheme">
+                            <option v-for="theme in SPIDER_NEST_THEMES" :key="theme">{{ theme }}</option>
+                        </select>
+                    </label>
+                    <label v-if="nestTheme === 'Cavern'" class="gm-editor__field">
+                        Egg color
+                        <select v-model="nestColor">
+                            <option value="">Random</option>
+                            <option v-for="color in SPIDER_NEST_COLORS" :key="color">{{ color }}</option>
+                        </select>
+                    </label>
+                    <label v-for="axis in ['X', 'Y', 'Z']" :key="axis" class="gm-editor__field">
+                        Offset {{ axis }}
+                        <input v-model.lazy.number="nestOffset['offset' + axis]" type="number" step="0.01"
+                            :min="-SPIDER_NEST_OFFSET_LIMIT" :max="SPIDER_NEST_OFFSET_LIMIT">
+                    </label>
+                </template>
+                <button v-if="editingNest" type="button" class="dialog-button" @click="selectNone()">Close</button>
+                <p v-else-if="selectedShrub === SPIDER_NEST_STATIC_ID" class="gm-editor__hint gm-editor__full">Click a floor tile to place a nest. Near a wall, silk attaches to the rock.</p>
+            </fieldset>
+
             <fieldset class="gm-editor__fields">
                 <legend>Terrain fragments</legend>
                 <div class="gm-editor__actions gm-editor__full">
@@ -127,6 +159,7 @@ import { computed, ref, watch, nextTick } from 'vue'
 import { TreeManager } from '@/babylon/world/treeManager'
 import { defaultTreeFoliage, treeFoliageOptions, TREE_SIZE_MIN, TREE_SIZE_MAX } from '@game/world/treeAppearance'
 import { CAVERN_ARCHWAY_STATIC_ID } from '@game/world/statics/cavernArchway'
+import { normalizeSpiderNestOffset, SPIDER_NEST_COLORS, SPIDER_NEST_OFFSET_LIMIT, SPIDER_NEST_STATIC_ID, SPIDER_NEST_THEMES } from '@game/world/statics/spiderNest'
 
 const treeLevelInput = ref(null)
 watch(GMManager.editingTree, async (tree) => {
@@ -146,6 +179,11 @@ const archwayLength = GMManager.cavernArchwayLength
 const archwayOrientation = GMManager.cavernArchwayOrientation
 const archwayPrecision = GMManager.cavernArchwayPrecision
 const editingArchway = computed(() => GMManager.editingStatic.value?.type === CAVERN_ARCHWAY_STATIC_ID)
+const editingNest = computed(() => GMManager.editingStatic.value?.type === SPIDER_NEST_STATIC_ID)
+const nestSize = GMManager.spiderNestSize
+const nestColor = GMManager.spiderNestColor
+const nestTheme = GMManager.spiderNestTheme
+const nestOffset = GMManager.spiderNestOffset
 const editedTreeType = computed(() => {
     const tree = editingTree.value
     return tree ? TreeManager.getTreeAt(tree.x, tree.z)?.type : selectedTree.value > 0 ? selectedTree.value : undefined
@@ -153,12 +191,14 @@ const editedTreeType = computed(() => {
 
 const toolName = computed(() => {
     if (editingArchway.value) return 'Edit archway'
+    if (editingNest.value) return 'Edit spider nest'
     if (editingTree.value) return 'Edit tree'
     if (grassTool.value) return 'Paint grass cover'
     if (selectedTree.value === -1) return 'Delete an object'
     if (selectedTree.value > 0) return 'Place a tree'
     if (selectedShrubType.value) return 'Place a shrub'
     if (selectedShrub.value === CAVERN_ARCHWAY_STATIC_ID) return 'Place an archway'
+    if (selectedShrub.value === SPIDER_NEST_STATIC_ID) return 'Place a spider nest'
     if (selectedShrub.value > 0) return 'Place a terrain fragment'
     return 'Biome tools'
 })
@@ -226,6 +266,14 @@ const toggleGrassTool = (tool) => {
 const selectDebris = (type) => {
     selectNone()
     selectedShrub.value = type
+}
+
+const selectNestSize = (size) => {
+    if (!editingNest.value && selectedShrub.value !== SPIDER_NEST_STATIC_ID) {
+        selectDebris(SPIDER_NEST_STATIC_ID)
+        Object.assign(nestOffset, normalizeSpiderNestOffset())
+    }
+    nestSize.value = size
 }
 
 const selectDelete = () => {

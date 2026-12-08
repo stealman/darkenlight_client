@@ -73,13 +73,17 @@ import {STONE_OBSTACLE_STATIC_ID, type StoneObstacleMetadata, type StoneObstacle
 import { Cobweb, type CobwebMetadata } from './objects/cobweb'
 import { TimberBeam } from './objects/timberBeam'
 import { TIMBER_BEAM_STATIC_ID, type TimberBeamTransform } from '@game/world/statics/timberBeam'
+import { SPIDER_NEST_STATIC_ID, type SpiderNestMetadata } from '@game/world/statics/spiderNest'
+import { cavernTerrainForType, isCavernWall } from '@game/world/cavernTerrain'
+import { SpiderNestBatches, type SpiderNestPlacement } from '../spiderNestBatches'
+import { SpiderNest } from './objects/spiderNest'
 
 type StaticObjectData = {
     tp: number; x: number; z: number; tmp?: boolean
     meta?: WallTorchMetadata | TorchStandMetadata | LanternStandMetadata | FireplaceMetadata | CemeteryEmberBowlMetadata
         | StoneEntranceMetadata | PalisadeMetadata | WalkableBlockMetadata | CampObjectMetadata | CampFenceMetadata
         | CemeteryObjectMetadata | StoneWallMetadata | StoneObstacleMetadata | CavernArchwayMetadata
-        | CobwebMetadata | TimberBeamTransform
+        | CobwebMetadata | TimberBeamTransform | SpiderNestMetadata
 }
 
 type StaticTerrainSurface = {
@@ -113,10 +117,12 @@ export const StaticsManager = {
     deletePreviewStartTime: 0,
     stoneObstacles: null as StoneObstacleBatches | null,
     cavernArchways: null as CavernArchwayBatches | null,
+    spiderNests: null as SpiderNestBatches | null,
 
     initialize(scene: Scene) {
         this.stoneObstacles = new StoneObstacleBatches(WorldRenderer.worldParentNode!)
         this.cavernArchways = new CavernArchwayBatches()
+        this.spiderNests = new SpiderNestBatches(WorldRenderer.worldParentNode!)
         this.staticPositions = null
         this.cornerConnectionsDirty = true
         StaticEquipPartsRenderer.initialize(WorldRenderer.worldParentNode!)
@@ -168,6 +174,9 @@ export const StaticsManager = {
             case 405: this.allStatics.push(new Cobweb(obj.tp, pos, obj.meta as CobwebMetadata)); break
             case CAVERN_ARCHWAY_STATIC_ID:
                 this.allStatics.push(new CavernArchway(pos, obj.meta as CavernArchwayMetadata))
+                break
+            case SPIDER_NEST_STATIC_ID:
+                this.allStatics.push(new SpiderNest(pos, obj.meta as SpiderNestMetadata))
                 break
             case STONE_OBSTACLE_STATIC_ID:
                 this.allStatics.push(new StoneObstacle(pos, obj.meta as StoneObstacleMetadata))
@@ -642,6 +651,17 @@ export const StaticsManager = {
         return targets
     },
 
+    getSpiderNestAt(x: number, z: number) {
+        const nests = this.staticsByType.get(SPIDER_NEST_STATIC_ID)
+        if (!nests) return
+        let anchored: StaticObject | undefined
+        for (const nest of nests) {
+            if (Math.round(nest.renderPosition.x) === x && Math.round(nest.renderPosition.z) === z) return nest
+            if (nest.position.x === x && nest.position.z === z) anchored = nest
+        }
+        return anchored
+    },
+
     renderObjects(visibilityReady = false) {
         this.stoneObstacles?.clear()
         StaticFireBatches.clear()
@@ -656,7 +676,7 @@ export const StaticsManager = {
         const fenceGroundHeight = (x: number, z: number) => this.getBaseHeight(x, z, 208, this.staticPositions?.surface)
         const cavern = Lights.indoor ? TerrainManager.cavernTerrain : null
         for (const element of this.visibleStatics) {
-            if (element instanceof Shrub || element instanceof CavernArchway) continue
+            if (element instanceof Shrub || element instanceof CavernArchway || element instanceof SpiderNest) continue
             if (element instanceof StumpWithAxe) element.prepareAxe()
             if (element instanceof CemeteryIronFence) element.prepareFenceLayout(fenceGroundHeight)
             if (element instanceof StoneObstacle) {
@@ -682,6 +702,7 @@ export const StaticsManager = {
         SpecimenPrefabs.flush()
         this.stoneObstacles?.flush()
         this.refreshCavernArchways()
+        this.refreshSpiderNests()
     },
 
     hasCavernArchways() {
@@ -692,13 +713,35 @@ export const StaticsManager = {
         const archways = this.hasCavernArchways()
         const batches = this.stoneObstacles
         const stones = !!this.staticsByType.get(STONE_OBSTACLE_STATIC_ID)?.size
+        const nests = !!this.staticsByType.get(SPIDER_NEST_STATIC_ID)?.size
         if (archways) this.refreshCavernArchways()
+        if (nests) this.refreshSpiderNests()
         // Stones may have been submitted at map height before the cavern surface arrived.
         if (batches && stones) this.rebuildStoneBatches(batches)
-        if (archways || stones) Lights.invalidateStaticShadowMaps()
+        if (archways || stones || nests) Lights.invalidateStaticShadowMaps()
         if (this.visibleStatics.some(object => object instanceof TimberBeam && object.needsCavernGroundRefresh())) {
             WorldRenderer.pendingStreamingRender = true
         }
+    },
+
+    refreshSpiderNests() {
+        const batch = this.spiderNests
+        if (!batch) return
+        const terrain = TerrainManager.currentCavern
+        if (!terrain || !this.staticsByType.get(SPIDER_NEST_STATIC_ID)?.size) {
+            batch.dispose()
+            return
+        }
+        const map = WorldDataManager.getBlockMap()
+        const nests: SpiderNestPlacement[] = []
+        for (const object of this.visibleStatics) {
+            if (!(object instanceof SpiderNest)) continue
+            const {x, z} = object.position
+            nests.push({x, z, metadata: object.status})
+        }
+        batch.render(nests, (x, z) => terrain.sampleWalkSurface(x, z),
+            (x, z) => terrain.sampleSurface(x, z), (x, z) => isCavernWall(map[x]?.[z]?.type ?? -1),
+            (x, z) => cavernTerrainForType(map[Math.round(x)]?.[Math.round(z)]?.type ?? -1)?.biome)
     },
 
     getCavernArchwayBanks(map: MapBlock[][]) {
@@ -833,7 +876,7 @@ export const StaticsManager = {
             const {x, z} = obj.rubbleOrigin
             if ((x !== obj.position.x || z !== obj.position.z) && ViewportManager.isPointNearVisibleBounds(x, z, 3)) return true
         }
-        if (obj instanceof CavernArchway) {
+        if (obj instanceof CavernArchway || obj instanceof SpiderNest) {
             return ViewportManager.isPointNearVisibleBounds(obj.renderPosition.x, obj.renderPosition.z, 3)
         }
         if (obj instanceof WallTorch) {
