@@ -42,8 +42,8 @@ function fixture(t) {
         '@babylonjs/core': {Vector3}, './venomSpitEffect': {VenomSpitEffect}, './fireBreathEffect': {FireBreathEffect},
         './batLightningEffect': {BatLightningEffect},
     })
-    const play = (kind, visible = () => true) => new MonsterAttackEffect(scene, kind, 800, {
-        visible, groundHeight: () => 0.25, target: point => {point.x = targetX},
+    const play = (kind, visible = () => true, onLaunch) => new MonsterAttackEffect(scene, kind, 800, {
+        visible, onLaunch, groundHeight: () => 0.25, target: point => {point.x = targetX},
         mouth: (_target, point, direction) => {
             point.x = mouthX
             direction.y = mouthPitch
@@ -61,17 +61,20 @@ function fixture(t) {
     return {play, frame, move, events, observers, clear: () => clearMonsterAttackEffects(scene)}
 }
 
-test('fire follows the mouth and target during emission and finishes without an impact', t => {
+test('fire cues sound at release and follows the mouth and target during emission', t => {
     const {play, frame, move, events, observers} = fixture(t)
-    play('fireBreath')
-    frame(80)
-    frame(400)
+    play('fireBreath', undefined, origin => events.push(['sound', origin.x]))
+    frame(247)
+    assert.deepEqual(events, [['charge', 0.5]])
+    frame(248)
     move(0.7, 1.8, 0.4)
-    frame(600)
+    frame(524)
     frame(800)
     frame(830)
     frame(1540)
-    assert.deepEqual(events, [['charge', 0.5], ['launch', 0.5, 2, 400], ['emit', 0.5, 0.7, 1.8, 0.4], ['finish'], ['dispose']])
+    assert.deepEqual(events, [
+        ['charge', 0.5], ['launch', 0.5, 2, 552], ['sound', 0.5], ['emit', 0.5, 0.7, 1.8, 0.4], ['finish'], ['dispose'],
+    ])
     assert.equal(observers.size, 0)
 })
 
@@ -85,15 +88,18 @@ test('interrupting a launched breath stops emission and leaves the particles to 
     assert.deepEqual(events, [['launch', 0.5, 2, 500], ['finish'], ['dispose']])
 })
 
-test('lightning updates landed sparks after the attack and disposes when they fade', t => {
+test('lightning cues sound at release and disposes when landed sparks fade', t => {
     const {play, frame, events, observers} = fixture(t)
-    play('batLightning')
+    play('batLightning', undefined, origin => events.push(['sound', origin.x]))
+    frame(339)
+    assert.deepEqual(events, [['charge', 0.5]])
     frame(340)
     frame(800)
     frame(890)
     frame(990)
     assert.deepEqual(events, [
-        ['launch', 0.5, 2, 460], ['finish'], ['tail', 550, 0.25], ['tail', 650, 0.25], ['dispose'],
+        ['charge', 0.5], ['launch', 0.5, 2, 460], ['sound', 0.5], ['finish'],
+        ['tail', 550, 0.25], ['tail', 650, 0.25], ['dispose'],
     ])
     assert.equal(observers.size, 0)
 })
@@ -106,7 +112,8 @@ test('venom skips charge, and cancellation or world cleanup removes pending atta
     frame(400)
     assert.deepEqual(events, [['launch', 0.5, 2, 400]])
     venom.interrupt()
-    play('venomSpit', () => false).interrupt()
+    play('fireBreath', () => false, () => events.push(['sound']))
+    play('fireBreath', undefined, () => events.push(['sound'])).interrupt()
     frame(800)
     assert.deepEqual(events, [['launch', 0.5, 2, 400], ['impact', 2]])
     clear()

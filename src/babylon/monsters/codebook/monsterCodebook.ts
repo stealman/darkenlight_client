@@ -234,14 +234,14 @@ function createGreatSpiderType(id: number, templateId: number, boxSize: number, 
 
 function createRatType(id: number, templateId: number, attackEffect?: MonsterAttackEffectKind) {
     const type = new MonsterType(id, MonsterGroups.GIANT_RATS, templateId, 0.6, 0.65, 2.4,
-        null, null, null, WeaponSoundTypes.BONE, BodySoundTypes.SOFT, null, '', null, 0.7)
+        null, null, null, WeaponSoundTypes.BONE, BodySoundTypes.HARD, null, MonsterSoundTypes.RAT, null, 0.7, MonsterAttackSoundTypes.RAT)
     type.attackEffect = attackEffect
     return type
 }
 
 function createBatType(id: number, templateId: number, attackEffect?: MonsterAttackEffectKind) {
     const type = new MonsterType(id, MonsterGroups.BATS, templateId, 0.6, 1.7, 2.4,
-        null, null, null, WeaponSoundTypes.BONE, BodySoundTypes.SOFT, null, '', null, 1)
+        null, null, null, WeaponSoundTypes.BONE, BodySoundTypes.HARD, null, MonsterSoundTypes.RAT, null, 1, MonsterAttackSoundTypes.RAT)
     type.attackEffect = attackEffect
     return type
 }

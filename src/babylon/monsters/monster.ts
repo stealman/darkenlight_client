@@ -3,7 +3,7 @@ import { MonsterAATypes, MonsterGroups, MonsterType, MonsterTypes } from '@/baby
 import { Utils } from '@/utils/utils'
 import { TransformNode, Vector3 } from '@babylonjs/core'
 import { ViewportManager } from '@/utils/viewport'
-import { AudioManager } from '@/babylon/audio/audioManager'
+import { AudioManager, MonsterAttackSoundTypes } from '@/babylon/audio/audioManager'
 import { Attackable } from '@/GameManager'
 import { StepMarksRenderer } from '@/babylon/world/stepMarksRenderer'
 import { MyPlayer } from '@/data/myPlayer'
@@ -123,6 +123,8 @@ export class Monster implements Attackable, EffectTarget {
         this.attackAnimationTime = dur
         const now = Date.now()
         const effect = venom ? 'venomSpit' : this.mobType.attackEffect
+        const releaseSound = effect === 'fireBreath' ? MonsterAttackSoundTypes.FLAME
+            : effect === 'batLightning' ? MonsterAttackSoundTypes.LIGHTNING : undefined
         if (!effect && this.isWeaponRanged()) {
             const dist = Vector3.Distance(this.pos, target.pos)
             this.attackAnimationTime = dur - (100 * dist / 5)
@@ -134,11 +136,14 @@ export class Monster implements Attackable, EffectTarget {
         this.autoAttackSoundPlayed = false
         const angle = Utils.getAngleBetweenPoints(this.pos, target.pos)
         this.lookAngle = (angle - Math.PI / 4)
-        this.model.doAttackAnimation(effect)
+        this.model.doAttackAnimation(effect, releaseSound === undefined)
         this.attackEffect?.interrupt()
         this.attackEffect = effect ? new MonsterAttackEffect(this.model.nameTextNode.getScene(), effect, dur, {
             target: position => position.copyFrom(target.pos).addInPlaceFromFloats(0, target.getModelHeight() * 0.48, 0),
             mouth: (target, position, direction) => this.model.readAttackEffectMouth(effect, target, position, direction),
+            onLaunch: releaseSound !== undefined
+                ? origin => AudioManager.playMonsterAttack(releaseSound, origin)
+                : undefined,
             visible: () => this.insideView || target.insideView,
             groundHeight: effect === 'batLightning' && Settings.isDetalLevelHigh()
                 ? (x, z) => WorldDataManager.getBlockMap()[Math.round(x)]?.[Math.round(z)]

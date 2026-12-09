@@ -49,6 +49,7 @@ export type MonsterAttackEffectKind = keyof typeof MonsterAttackEffects
 type AttackEffectPositions = {
     target: (position: Vector3) => void
     mouth: (target: Vector3, position: Vector3, direction: Vector3) => void
+    onLaunch?: (origin: Vector3) => void
     visible?: () => boolean
     groundHeight?: GroundHeight
 }
@@ -114,6 +115,7 @@ export class MonsterAttackEffect {
             } else {
                 this.launchedAt = elapsed
                 particles.launch(this.origin, this.target, this.duration - elapsed, this.direction)
+                this.positions.onLaunch?.(this.origin)
             }
             return
         }

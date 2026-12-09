@@ -118,8 +118,12 @@ export const AudioManager = {
         this.loadDeathRattleSound(MonsterSoundTypes.ZOMBIE, "death-zombie.ogg", scene, { volume: 1, playbackRate: 1 } );
         this.loadDeathRattleSound(MonsterSoundTypes.WRAITH, "death-wraith.ogg", scene, { volume: 0.6, playbackRate: 1 } );
         this.loadDeathRattleSound(MonsterSoundTypes.SPIDER, "death-spider.ogg", scene, { volume: 1, playbackRate: 1 } );
+        this.loadDeathRattleSound(MonsterSoundTypes.RAT, "death-rat.ogg", scene, { volume: 0.75, playbackRate: 1 } );
         this.loadMonsterAttackSound(MonsterAttackSoundTypes.WRAITH, "att-wraith.ogg", scene, { volume: 0.75, playbackRate: 1 } );
         this.loadMonsterAttackSound(MonsterAttackSoundTypes.SPIDER, "att-spider.ogg", scene, { volume: 0.75, playbackRate: 1 } );
+        this.loadMonsterAttackSound(MonsterAttackSoundTypes.RAT, "att-rat.ogg", scene, { volume: 0.75, playbackRate: 1 } );
+        this.loadMonsterAttackSound(MonsterAttackSoundTypes.FLAME, "common-att-flame.ogg", scene, { volume: 0.75, playbackRate: 1 } );
+        this.loadMonsterAttackSound(MonsterAttackSoundTypes.LIGHTNING, "common-att-lightning.ogg", scene, { volume: 0.8625, playbackRate: 1 } );
 
         // Ambient sounds
         this.loadAmbientSound(AmbientSoundTypes.WINTER_FOREST, "winter-forest.ogg", scene, { volume: AmbientSoundTypes.WINTER_FOREST.defaultVolume, playbackRate: 1, loop: true } );
@@ -802,6 +806,7 @@ export const MonsterSoundTypes = {
     ZOMBIE: 'ZOMBIE',
     WRAITH: 'WRAITH',
     SPIDER: 'SPIDER',
+    RAT: 'RAT',
     CAT: 'CAT',
     DEER: 'DEER',
 }
@@ -809,4 +814,7 @@ export const MonsterSoundTypes = {
 export const MonsterAttackSoundTypes = {
     WRAITH: 'WRAITH',
     SPIDER: 'SPIDER',
+    RAT: 'RAT',
+    FLAME: 'FLAME',
+    LIGHTNING: 'LIGHTNING',
 }

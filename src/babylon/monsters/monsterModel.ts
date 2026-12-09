@@ -258,7 +258,7 @@ export class MonsterModel implements EquipBearer {
         origin.addInPlaceFromFloats(dx * mouthForward / distance, mouthHeight, dz * mouthForward / distance)
     }
 
-    doAttackAnimation(effect?: MonsterAttackEffectKind) {
+    doAttackAnimation(effect?: MonsterAttackEffectKind, playAttackSound = true) {
         if (!this.isActive()) return
         this.idleAnimationFrozen = false
         const anim = effect === 'venomSpit' ? this.venomSpitAnim : this.parent.isWeaponRanged() ? this.attackBowAnim
@@ -269,7 +269,7 @@ export class MonsterModel implements EquipBearer {
         const duration = this.parent.attackAnimationTime
         const speed = effect ? getMonsterAttackAnimationSpeed(anim, duration) : 1000 / duration
         this.transitionToAnimation(anim, true, false, speed)
-        this.pendingAttackSoundAnim = this.type.attackSoundType == null ? null : anim
+        this.pendingAttackSoundAnim = playAttackSound && this.type.attackSoundType != null ? anim : null
         this.setWeaponTrailEnabled(true)
     }
 
