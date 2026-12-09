@@ -121,7 +121,7 @@ export const AudioManager = {
         this.loadDeathRattleSound(MonsterSoundTypes.RAT, "death-rat.ogg", scene, { volume: 0.75, playbackRate: 1 } );
         this.loadMonsterAttackSound(MonsterAttackSoundTypes.WRAITH, "att-wraith.ogg", scene, { volume: 0.75, playbackRate: 1 } );
         this.loadMonsterAttackSound(MonsterAttackSoundTypes.SPIDER, "att-spider.ogg", scene, { volume: 0.75, playbackRate: 1 } );
-        this.loadMonsterAttackSound(MonsterAttackSoundTypes.RAT, "att-rat.ogg", scene, { volume: 0.75, playbackRate: 1 } );
+        this.loadMonsterAttackSound(MonsterAttackSoundTypes.RAT, "att-rat.ogg", scene, { volume: 0.51, playbackRate: 1 } );
         this.loadMonsterAttackSound(MonsterAttackSoundTypes.FLAME, "common-att-flame.ogg", scene, { volume: 0.75, playbackRate: 1 } );
         this.loadMonsterAttackSound(MonsterAttackSoundTypes.LIGHTNING, "common-att-lightning.ogg", scene, { volume: 0.8625, playbackRate: 1 } );
 
