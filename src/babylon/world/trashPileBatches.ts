@@ -7,7 +7,7 @@ import { appendLooseCavernRock, buildCavernNormals } from './cavernDecoration'
 import { cavernBiomes } from './cavernBiomes'
 import { cavernWebRandom, type CavernWebHeightAt } from './cavernWebGeometry'
 import { createCavernRockMaterial } from './rockyCavern'
-import { createTrashPileMaterial } from './trashPileMaterials'
+import { configureTrashPileWeather, createTrashPileMaterial } from './trashPileMaterials'
 
 export interface TrashPilePlacement {x: number; z: number; metadata: TrashPileMetadata}
 
@@ -26,8 +26,9 @@ const goldenAngle = Math.PI * (3 - Math.sqrt(5))
 const turn = Math.PI * 2
 const partNames = ['sheet', 'fold', 'roll', 'wood', 'blade', 'strap', 'stone'] as const
 type Part = typeof partNames[number]
-type Batch = {matrices: number[]; tints: number[]; weather: number[]}
+type Batch = {matrices: number[]; tints: number[]; weather: number[]; ground: number[]}
 type Point = {x: number; y: number; z: number}
+type MudAt = (x: number, z: number) => boolean
 
 function ragMesh(mesh: Mesh, profile: number) {
     const positions: number[] = [], indices: number[] = [], uv: number[] = []
@@ -115,14 +116,15 @@ function rockMesh(mesh: Mesh) {
 }
 
 function appendPile(pile: TrashPilePlacement, groundAt: CavernWebHeightAt,
-    biomeAt: (x: number, z: number) => CavernBiome | undefined, batches: Record<Part, Batch>) {
+    biomeAt: (x: number, z: number) => CavernBiome | undefined, mudAt: MudAt | undefined, batches: Record<Part, Batch>) {
     const {x, z} = pile
     const floor = groundAt(x, z)
     if (floor === undefined) return
     const {trashSize, trashSeed} = normalizeTrashPile(pile.metadata)
     const roll = (index: number, salt: number) => cavernWebRandom(trashSeed, index, salt)
     const sizeStep = trashSize - 3
-    const pieceScale = 1.066 * (0.87 + roll(-1, 0) * 0.26)
+    const pileScale = trashSize === 1 ? .60 : trashSize === 2 ? .80 : 1
+    const pieceScale = pileScale * 1.066 * (0.87 + roll(-1, 0) * 0.26)
     const spread = pieceScale * Math.sqrt(1 + sizeStep * 0.22)
     const phase = roll(-1, 1) * turn
     const biome = biomeAt(x, z) ?? 0
@@ -135,13 +137,14 @@ function appendPile(pile: TrashPilePlacement, groundAt: CavernWebHeightAt,
         const xx = x + Math.cos(a) * radius, zz = z + Math.sin(a) * radius
         const y = groundAt(xx, zz)
         if (y === undefined || Math.abs(y - floor) > 0.51) return
-        return {x: xx, y, z: zz}
+        return {x: xx, y, z: zz, groundY: y}
     }
-    const submit = (part: Part, i: number, p: Point, width: number, height: number, length: number, lean: number) => {
+    const submit = (part: Part, i: number, p: Point & {groundY: number}, width: number, height: number, length: number, lean: number) => {
         const yaw = phase + roll(i, 7) * turn
         const rotation = Quaternion.RotationYawPitchRoll(yaw, (roll(i, 8) - 0.5) * lean, (roll(i, 9) - 0.5) * lean)
         const matrix = Matrix.Compose(new Vector3(width, height, length), rotation, new Vector3(p.x, p.y, p.z))
         batches[part].matrices.push(...matrix.m)
+        batches[part].ground.push(p.groundY, mudAt?.(p.x, p.z) ? 1 : 0)
     }
 
     const ragCount = 18 + sizeStep * 5 + Math.floor(roll(-1, 3) * 4)
@@ -211,11 +214,11 @@ export class TrashPileBatches {
     constructor(private readonly parent: TransformNode) {}
 
     render(piles: readonly TrashPilePlacement[], groundAt: CavernWebHeightAt,
-        biomeAt: (x: number, z: number) => CavernBiome | undefined) {
+        biomeAt: (x: number, z: number) => CavernBiome | undefined, mudAt?: MudAt) {
         if (!piles.length && !this.parts.size) return
         const batches = Object.fromEntries(partNames.map((part): [Part, Batch] =>
-            [part, {matrices: [], tints: [], weather: []}])) as Record<Part, Batch>
-        for (const pile of piles) appendPile(pile, groundAt, biomeAt, batches)
+            [part, {matrices: [], tints: [], weather: [], ground: []}])) as Record<Part, Batch>
+        for (const pile of piles) appendPile(pile, groundAt, biomeAt, mudAt, batches)
         for (const part of partNames) {
             const batch = batches[part]
             const existing = this.parts.get(part)
@@ -225,6 +228,7 @@ export class TrashPileBatches {
             }
             const mesh = existing ?? this.createPart(part)
             mesh.thinInstanceSetBuffer('matrix', new Float32Array(batch.matrices), 16)
+            mesh.thinInstanceSetBuffer('trashGround', new Float32Array(batch.ground), 2)
             if (part === 'stone') {
                 mesh.thinInstanceSetBuffer('cavernBiome', new Float32Array(batch.weather), 2)
             } else {
@@ -247,7 +251,7 @@ export class TrashPileBatches {
             mesh.material = this.mattedCloth ??= createTrashPileMaterial(scene, true)
         } else if (part === 'stone') {
             rockMesh(mesh)
-            mesh.material = this.stone ??= createCavernRockMaterial(scene, undefined, 7)
+            mesh.material = this.stone ??= configureTrashPileWeather(createCavernRockMaterial(scene, undefined, 7), .70)
         } else {
             shardMesh(mesh, part)
             mesh.material = this.scrap ??= createTrashPileMaterial(scene, false)

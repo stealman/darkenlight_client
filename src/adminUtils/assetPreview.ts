@@ -35,6 +35,7 @@ import { clearMonsterAttackEffects, getMonsterAttackAnimationSpeed, MonsterAttac
 import { createTerrainPreview } from './terrainPreview'
 import { createMonsterPreviewGround } from './monsterPreviewGround'
 import { createIndoorPreview, type IndoorWalkAnimation } from './indoorPreview'
+import { createPrimitiveCampPreview } from './primitiveCampPreview'
 import { createStaticBiomePreview } from './staticBiomePreview'
 import { createProceduralTreePreview } from './proceduralTreePreview'
 import { createHumanHousePreview } from './humanHousePreview'
@@ -192,6 +193,8 @@ export async function installAssetPreview(
     panel.append(terrain.controls)
     const indoor = createIndoorPreview(scene, camera, getCharacter, setIndoorLighting, animateIndoorCharacter)
     panel.append(indoor.controls)
+    const camp = createPrimitiveCampPreview(scene, camera)
+    panel.append(camp.controls)
     const biomes = createStaticBiomePreview(scene, camera, setStaticLighting, () => void show(false))
     controls.prepend(biomes.controls)
     const proceduralTrees = createProceduralTreePreview(scene, parent, parameters, () => void show(false))
@@ -246,6 +249,8 @@ export async function installAssetPreview(
         equipmentEditor.refresh(null)
         staticContact?.clear()
         StoneBatch.clear()
+        StaticsManager.primitiveCamp?.clear()
+        StaticsManager.primitiveCamp?.flush()
         StaticFireBatches.clear()
         StaticFireBatches.flush()
         for (const batch of staticBatches) {
@@ -397,6 +402,7 @@ export async function installAssetPreview(
                 StaticsManager.resolveStackedStaticPositions()
                 StaticsManager.visibleStatics = StaticsManager.allStatics
                 StaticsManager.renderObjects(true)
+                StaticsManager.primitiveCamp?.flush()
                 const foliage: TreePlacement[] = []
                 const shrubSnow: TreeSnowFootprint[] = []
                 const detail = Settings.detailLevel.name as TreeSurfaceDetail
@@ -537,19 +543,21 @@ export async function installAssetPreview(
         }
         void show(true)
     }
-    for (const name of ['Postava', 'Statics', 'Buildings', 'Monsters', 'Terrain', 'Indoor']) {
+    for (const name of ['Postava', 'Statics', 'Buildings', 'Monsters', 'Terrain', 'Indoor', 'Primitive Camp']) {
         const button = document.createElement('button')
         button.textContent = name
         button.onclick = () => {
             const isIndoor = name === 'Indoor'
-            if (isIndoor && tab === name) return
+            const isCamp = name === 'Primitive Camp'
+            if ((isIndoor || isCamp) && tab === name) return
             indoor.setActive(false)
+            camp.setActive(false)
             tab = name; clear()
             const character = getCharacter()
             const showsCharacter = name === 'Postava' || isIndoor
             character.node.setEnabled(showsCharacter)
             character.equipSet.forEach(item => { if (showsCharacter) EquipManager.addEquippedItem(item); else EquipManager.removeEquippedItem(item) })
-            characterControls.hidden = name !== 'Postava'; controls.hidden = name === 'Postava' || name === 'Terrain' || isIndoor
+            characterControls.hidden = name !== 'Postava'; controls.hidden = name === 'Postava' || name === 'Terrain' || isIndoor || isCamp
             tabs.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b === button)))
             roof.parentElement!.hidden = name !== 'Buildings'
             get('assetMotion').hidden = name !== 'Monsters'
@@ -561,8 +569,10 @@ export async function installAssetPreview(
             terrain.setActive(name === 'Terrain')
             if (usesBiomes) biomes.setActive(true)
             indoor.setActive(isIndoor)
-            rotationControl.hidden = name === 'Terrain' || isIndoor || usesBiomes
+            camp.setActive(isCamp)
+            rotationControl.hidden = name === 'Terrain' || isIndoor || isCamp || usesBiomes
             hint.textContent = name === 'Terrain' ? 'Pravým tlačítkem posouvej · kolečkem přibližuj' : assetHint
+            if (isCamp) hint.textContent = 'Frostmere Isle ? 910 / 975'
             if (isIndoor) hint.textContent = 'Levým kliknutím jdi · tažením otáčej · pravým posouvej · kolečkem přibližuj'
             if (controls.hidden) localStorage.setItem(storageKey, JSON.stringify({tab: name}))
             else list(true)

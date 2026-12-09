@@ -33,7 +33,7 @@
                     </label>
                 </template>
                 <label v-else class="gm-editor__field">
-                    {{ typeSelection === 3 ? 'Entrance facing' : 'Door facing' }}
+                    {{ typeSelection === 3 || isPrimitiveDwelling(typeSelection) ? 'Entrance facing' : 'Door facing' }}
                     <select v-model="facing">
                         <option v-for="side in directions" :key="side">{{ side }}</option>
                     </select>
@@ -51,9 +51,15 @@
                 </label>
             </fieldset>
 
+            <fieldset v-if="isPrimitiveDwelling(typeSelection)" class="gm-editor__fields">
+                <legend>Construction</legend>
+                <label class="gm-editor__check"><input v-model="appearance.lantern" type="checkbox"> Hanging lantern</label>
+            </fieldset>
+
             <fieldset v-if="hasAppearance" class="gm-editor__fields">
                 <legend>Construction</legend>
                 <template v-if="typeSelection === 1">
+                    <label class="gm-editor__check"><input v-model="appearance.lantern" type="checkbox"> Hanging lantern</label>
                     <label class="gm-editor__check"><input v-model="appearance.chimney" type="checkbox"> Chimney</label>
                     <label class="gm-editor__check"><input v-model="appearance.porch" type="checkbox"> Side lean-to</label>
                     <label v-if="appearance.porch" class="gm-editor__field">
@@ -96,17 +102,11 @@
                         <option v-for="tone in BUILDING_WOOD_TONES" :key="tone" :value="tone">{{ buildingWoodToneLabels[tone] }}</option>
                     </select>
                 </label>
-                <label class="gm-editor__field">
-                    Roof snow
-                    <select v-model="snowMode">
-                        <option value="auto">From terrain</option>
-                        <option value="fixed">Fixed</option>
-                    </select>
-                </label>
-                <label v-if="snowMode === 'fixed'" class="gm-editor__field">
-                    Snow coverage
-                    <input v-model.number="appearance.roofSnow" type="number" min="0" max="1" step="0.05">
-                </label>
+            </fieldset>
+
+            <fieldset v-if="hasAppearance || isPrimitiveDwelling(typeSelection)" class="gm-editor__fields">
+                <legend>Weather</legend>
+                <RoofSnowFields v-model="appearance.roofSnow" />
             </fieldset>
 
             <fieldset v-if="hasAppearance" class="gm-editor__fields">
@@ -142,7 +142,10 @@ import { GMManager } from '@/gm/GM'
 import { buildingWoodToneLabels, roofTileToneLabels } from '@/babylon/world/buildings/buildingWear'
 import { BUILDING_WOOD_TONES, ROOF_TILE_TONES } from '@game/world/buildings/buildingAppearance'
 
-const buildingNames = {1: 'Human House · 5 × 3', 2: 'Human Shelter', 3: 'Stone Mausoleum · 4 × 4', 4: 'Cabin · 4 × 3'}
+import { isPrimitiveDwelling, primitiveDwellings } from '@game/world/buildings/primitiveDwelling'
+import RoofSnowFields from './RoofSnowFields.vue'
+
+const buildingNames = {...Object.fromEntries(Object.entries(primitiveDwellings).map(([id, {name}]) => [id, name])), 1: 'Human House · 5 × 3', 2: 'Human Shelter', 3: 'Stone Mausoleum · 4 × 4', 4: 'Cabin · 4 × 3'}
 const directions = ['+Z', '-Z', '+X', '-X']
 const editing = GMManager.editingBuilding
 const isEditing = computed(() => editing.value !== null)
@@ -160,8 +163,4 @@ const shedHighSide = GMManager.shedHighSide
 const shedSideFills = GMManager.shedSideFills
 const appearance = GMManager.buildingAppearance
 const moving = GMManager.movingBuilding
-const snowMode = computed({
-    get: () => appearance.value.roofSnow == null || appearance.value.roofSnow === 'auto' ? 'auto' : 'fixed',
-    set: mode => { appearance.value.roofSnow = mode === 'fixed' ? 0.5 : 'auto' },
-})
 </script>

@@ -2,7 +2,7 @@ import { Texture } from '@babylonjs/core'
 import type { Mesh } from '@babylonjs/core'
 import type { PBRCustomMaterial } from '@babylonjs/materials'
 import { configureTerrainNoiseTexture, terrainContactMossShader, terrainContactSnowShader, terrainFringeShader,
-    terrainNoiseShader } from '@/babylon/world/terrainSurfaceShader'
+    terrainGroundWickingShader, terrainNoiseShader } from '@/babylon/world/terrainSurfaceShader'
 import { terrainTextureUrls } from '@/babylon/world/terrainTextureUrls'
 
 const ATTRIBUTE = 'staticSnowContact'
@@ -72,6 +72,7 @@ export class StaticTerrainContact {
             ${blockPosition}
             ${terrainNoiseShader}
             ${terrainFringeShader}
+            ${terrainGroundWickingShader}
             ${terrainContactSnowShader}
             ${terrainContactMossShader}
             float staticGroundWetness;
@@ -282,14 +283,8 @@ export class StaticTerrainContact {
                     vec2 base = mod(vPositionW.xz, 48.0);
                     vec2 p = base + aboveGround * vec2(0.67, -0.51);
                     float patches = terrainNoise(p * 5.8 + vec2(3.7, 5.2));
-                    // Broad wet spots carry up from the soil, with broken edges and drier gaps.
-                    float pockets = terrainNoise((base + aboveGround * vec2(0.18, -0.12)) * 4.6 + vec2(8.2, 2.6));
-                    float blotches = smoothstep(0.25, 0.72, pockets * 0.74 + patches * 0.26);
-                    float reach = mix(0.16, high ? 0.86 : ${GROUND_WEAR_MEDIUM_HEIGHT}, blotches)
-                        * mix(0.68, 1.0, min(wear, 1.0));
-                    float wetEdge = 1.0 - smoothstep(reach * 0.30, reach, aboveGround);
-                    staticGroundWetness = min(0.9, wetEdge * mix(0.26, 1.0, blotches) * wear * 1.3);
-                    surfaceAlbedo *= mix(vec3(1.0), vec3(0.32, 0.36, 0.38), staticGroundWetness);
+                    staticGroundWetness = terrainGroundWetness(base, aboveGround, patches, high ? 0.86 : ${GROUND_WEAR_MEDIUM_HEIGHT}, wear);
+                    surfaceAlbedo = terrainWetWoodColor(surfaceAlbedo, staticGroundWetness);
 
                     if (masonryGround) {
                         if (aboveGround < 0.40) {

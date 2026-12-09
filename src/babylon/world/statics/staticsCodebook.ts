@@ -4,6 +4,8 @@ import {SPIDER_NEST_STATIC_ID} from '@game/world/statics/spiderNest'
 import {TRASH_PILE_STATIC_ID} from '@game/world/statics/trashPile'
 import {TIMBER_BEAM_STATIC_ID} from '@game/world/statics/timberBeam'
 
+import {primitiveCampProps} from '@game/world/statics/primitiveCamp'
+
 export class StaticObjectInfo {
     type: number
     name: string
@@ -34,6 +36,8 @@ export const DEFAULT_STONE_WALL_PRECISION = 5
 export const DEFAULT_STONE_WALL_WIDTH = 0.5
 
 export const StaticObjectsCodebook: Map<number, StaticObjectInfo> = new Map([
+    ...primitiveCampProps.map(({id, name, solid, width, depth}): [number, StaticObjectInfo] =>
+        [id, new StaticObjectInfo(id, name, solid, width, 0.12, 0, null, depth)]),
     [151, new StaticObjectInfo(151, 'TerrainDebris1', false, 1, 0, 0, null)],
     [152, new StaticObjectInfo(152, 'TerrainDebris2', false, 1, 0, 0, null)],
     [153, new StaticObjectInfo(153, 'TerrainDebris4', false, 1, 0, 0, null)],

@@ -16,11 +16,14 @@ import { projectScreenReveal } from '@/babylon/world/screenReveal'
 import { visitBuildingFloorStones } from '@/babylon/world/stonePathLayout'
 import { appendPavingAttributes, createStonePathRenderer, pavingStoneMatrix, PAVING_INSTANCE_ATTRIBUTE } from '@/babylon/world/stonePathRenderer'
 import type { ContactShadowFootprint } from '@/babylon/world/terrainContactShadow'
+import { registerLanternFlame } from '@/babylon/world/statics/lanternFrame'
+import { StaticFireParticleManager } from '@/babylon/world/statics/staticFireParticleManager'
+import { buildingLanternPosition, PrimitiveCampBatches } from '@/babylon/world/statics/primitiveCampBatches'
 import { Prefab, WorldRenderer } from '@/babylon/world/worldRenderer'
 
 type HouseSlot = {x: number, z: number, view: Camera}
 type ViewMode = 'outside' | 'behind' | 'inside'
-type PreviewOptions = HumanHouseOptions & HumanShelterOptions
+type PreviewOptions = HumanHouseOptions & HumanShelterOptions & {lantern?: boolean}
 type HousePreviewOptions = PreviewOptions & {variants?: PreviewOptions[]}
 
 export function createHumanHousePreview(scene: Scene, parent: TransformNode, refresh: (tone?: RoofTileTone) => void) {
@@ -33,11 +36,15 @@ export function createHumanHousePreview(scene: Scene, parent: TransformNode, ref
         <label class="admin-utils__field">Odstín tašek<select id="houseRoofTone">
         ${ROOF_TILE_TONES.map(tone => `<option value="${tone}">${roofTileToneLabels[tone]}</option>`).join('')}
         </select></label>
-        <label><input type="checkbox"> Čtyři varianty tvaru</label>`
+        <label id="previewHouseLantern"><input type="checkbox"> Z?v?sn? lucerna</label>
+        <label><input id="previewHouseCompare" type="checkbox"> Čtyři varianty tvaru</label>`
     controls.hidden = true
     const viewSelect = controls.querySelector<HTMLSelectElement>('#houseViewMode')!
     const toneSelect = controls.querySelector<HTMLSelectElement>('#houseRoofTone')!
-    const compare = controls.querySelector('input')!
+    const compare = controls.querySelector<HTMLInputElement>('#previewHouseCompare')!
+    const lantern = controls.querySelector<HTMLInputElement>('#previewHouseLantern input')!
+    let lanternOverride: boolean | undefined
+    lantern.onchange = () => { lanternOverride = lantern.checked; refresh() }
     compare.onchange = () => refresh()
     toneSelect.onchange = () => refresh(ROOF_TILE_TONES[toneSelect.selectedIndex])
     const visibility = getHouseVisibility(scene)
@@ -45,8 +52,10 @@ export function createHumanHousePreview(scene: Scene, parent: TransformNode, ref
     let mode: ViewMode = 'outside'
     let houses: (HouseSlot & {layout: HumanBuildingLayout})[] = []
     let showRoof = true
+    const previewLanternIds: string[] = []
     const center = Vector3.Zero(), projected = Vector3.Zero()
 
+    const lanterns = new PrimitiveCampBatches(scene, parent, () => {})
     const batch = new HumanHouseBatch(scene, parent, true)
     const floor = new Prefab(createStonePathRenderer(scene, parent, true).mesh)
     floor.mesh.alwaysSelectAsActiveMesh = true
@@ -93,6 +102,11 @@ export function createHumanHousePreview(scene: Scene, parent: TransformNode, ref
         controls, setView,
         clear() {
             houses = []
+            for (const id of previewLanternIds) StaticFireParticleManager.unregister(id)
+            previewLanternIds.length = 0
+            StaticFireParticleManager.flush()
+            lanterns.clear()
+            lanterns.flush()
             visibility.reset()
             batch.clear()
             batch.flush()
@@ -102,6 +116,8 @@ export function createHumanHousePreview(scene: Scene, parent: TransformNode, ref
         },
         render(options: HousePreviewOptions, plots: readonly HouseSlot[], roof: boolean, shelter: boolean) {
             batch.stone.setTopWeatheringEnabled(Settings.isDetalLevelHigh())
+            lantern.parentElement!.hidden = shelter
+            lantern.checked = lanternOverride ?? options.lantern ?? false
             const variants = Array.isArray(options.variants) ? options.variants : []
             const baseSeed = typeof options.seed === 'number' ? options.seed : 1
             const createLayout = shelter ? createHumanShelter : createHumanHouse
@@ -131,6 +147,13 @@ export function createHumanHousePreview(scene: Scene, parent: TransformNode, ref
                 const opened = variants[index]?.doorOpen ?? options.doorOpen
                 batch.add(layout, new Vector3(x, 0, z), snow, Number(opened === true))
                 if ('doorParts' in layout) {
+                    if (variants[index]?.lantern ?? lantern.checked) {
+                        const anchor = buildingLanternPosition(new Vector3(x, 0, z), depth, yaw)
+                        const id = 'adminHouseLantern_' + index
+                        lanterns.addBuildingLantern(anchor, yaw)
+                        registerLanternFlame(scene, id, anchor)
+                        previewLanternIds.push(id)
+                    }
                     visitBuildingFloorStones({left, right, front, back}, undefined, 0, HUMAN_HOUSE_FLOOR_Y - 0.026, stone => {
                         floor.matrices.push(pavingStoneMatrix(stone, true).multiply(transform))
                         floor.uvData.push(Vector2.Zero())
@@ -153,6 +176,8 @@ export function createHumanHousePreview(scene: Scene, parent: TransformNode, ref
                     + layout.masonry.length * batch.stone.prefab!.mesh.getTotalIndices()) / 3)
             }
             batch.flush()
+            lanterns.flush()
+            StaticFireParticleManager.flush()
             floor.mesh.thinInstanceSetBuffer(PAVING_INSTANCE_ATTRIBUTE, new Float32Array(paving), 4, false)
             floor.setThinInstanceBuffers()
             floor.mesh.setEnabled(floor.matrices.length > 0)

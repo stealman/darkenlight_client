@@ -66,6 +66,19 @@ export const terrainFringeShader = `
         return thickness * (1.0 - smoothstep(max(0.015, reach - feather), reach + feather, edge));
     }
 `
+export const terrainGroundWickingShader = `
+    float terrainGroundWetness(vec2 base, float aboveGround, float patches, float maxReach, float wear) {
+        float pockets = terrainNoise((base + aboveGround * vec2(0.18, -0.12)) * 4.6 + vec2(8.2, 2.6));
+        float blotches = smoothstep(0.25, 0.72, pockets * 0.74 + patches * 0.26);
+        float reach = mix(0.16, maxReach, blotches) * mix(0.68, 1.0, min(wear, 1.0));
+        float wetEdge = 1.0 - smoothstep(reach * 0.30, reach, aboveGround);
+        return min(0.9, wetEdge * mix(0.26, 1.0, blotches) * wear * 1.3);
+    }
+    vec3 terrainWetWoodColor(vec3 color, float wetness) {
+        return color * mix(vec3(1.0), vec3(0.32, 0.36, 0.38), wetness);
+    }
+`
+
 const snowPatch = terrainCoverPatterns[0]
 const [snowU, snowV] = snowPatch.origins[0]
 const snowPatchBottom = TERRAIN_ATLAS_TILES - snowV - snowPatch.size

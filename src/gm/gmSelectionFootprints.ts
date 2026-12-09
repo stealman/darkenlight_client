@@ -1,4 +1,4 @@
-
+import { isPrimitiveDwelling, primitiveDwellings } from '@game/world/buildings/primitiveDwelling'
 
 export const rectangularFootprint = (sizeX: number, sizeZ: number) => {
     const offsets: Array<{x: number, z: number}> = []
@@ -10,6 +10,11 @@ export const rectangularFootprint = (sizeX: number, sizeZ: number) => {
 
 export const buildingFootprint = (type: number, facing: string, width: number, depth: number) => {
     if (type === 2) return rectangularFootprint(Math.max(2, width), Math.max(2, depth))
+    if (isPrimitiveDwelling(type)) {
+        const {width: span, depth: run} = primitiveDwellings[type]
+        const sideways = facing === '+X' || facing === '-X'
+        return rectangularFootprint(sideways ? run : span, sideways ? span : run)
+    }
     if (type === 3) return rectangularFootprint(4, 4)
     if (type === 4) return rectangularFootprint(facing === '+X' || facing === '-X' ? 3 : 4,
         facing === '+X' || facing === '-X' ? 4 : 3)

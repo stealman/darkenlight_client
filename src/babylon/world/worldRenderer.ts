@@ -32,6 +32,7 @@ import { TerrainDebrisManager } from '@/babylon/world/terrainDebrisManager'
 import { StoneBatch } from '@/babylon/world/stoneBatch'
 import { taperedBlockBatches } from '@/babylon/world/taperedBlockBatch'
 import { masonryBatches } from '@/babylon/world/masonryBatch'
+import { StaticFireParticleManager } from './statics/staticFireParticleManager'
 import { staticShapeBatches } from '@/babylon/world/staticPrismBatch'
 import { StaticSunShadowBoxes } from './sunShadowProxyBatch'
 import { isSnowRoof, outdoorSurfaceHeight } from '@/babylon/world/terrainRoofShape'
@@ -250,12 +251,15 @@ export const WorldRenderer = {
 
         // Render statics
         // Visibility and render captures were prepared before terrain contact shadows.
+        StaticsManager.primitiveCamp?.clear()
         StaticsManager.renderObjects(true)
         if (outdoorTerrain) TerrainDebrisManager.render()
         else TerrainDebrisManager.piles.clear()
 
         // Buildings own their meshes so they can later fade independently.
         BuildingManager.renderBuildings()
+        StaticsManager.primitiveCamp?.flush()
+        StaticFireParticleManager.flush()
 
         // Runtime chunks are wider than the visual viewport. Keep loaded
         // equipment decorations in memory, but only submit visible ones to

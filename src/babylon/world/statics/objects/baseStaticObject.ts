@@ -13,7 +13,7 @@ export interface StaticObject {
     secondaryPrefab?: Prefab
 
     render(): void
-    getContactShadowSize?(): {width: number, depth: number}
+    getContactShadowSize?(): {width: number, depth: number} | undefined
     appendContactShadowFootprints?(footprints: ContactShadowFootprint[], height: number): void
     onVisible(): void
     onHidden(): void
@@ -77,6 +77,10 @@ export abstract class BaseStaticObject implements StaticObject {
 
     getCollisionTolerance(): number {
         return this.objectInfo.collisionTolerance
+    }
+
+    protected getCollisionSize(axis: 'x' | 'z'): number {
+        return axis === 'x' ? this.getSizeX() : this.getSizeZ()
     }
 
     getWalkableHeight(): number | null {
@@ -147,9 +151,9 @@ export abstract class BaseStaticObject implements StaticObject {
         const tol = this.getCollisionTolerance()
 
         const objMinX = this.position.x + tol - 0.5
-        const objMaxX = this.position.x + this.getSizeX() - (tol + 0.5)
+        const objMaxX = this.position.x + this.getCollisionSize('x') - (tol + 0.5)
         const objMinZ = this.position.z + tol - 0.5
-        const objMaxZ = this.position.z + this.getSizeZ() - (tol + 0.5)
+        const objMaxZ = this.position.z + this.getCollisionSize('z') - (tol + 0.5)
 
         return (moverMinX < objMaxX && moverMaxX > objMinX && moverMinZ < objMaxZ && moverMaxZ > objMinZ)
     }

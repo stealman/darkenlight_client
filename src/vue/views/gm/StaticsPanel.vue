@@ -15,6 +15,7 @@
                     <option value="ENTRANCE">Entrance</option>
                     <option value="TORCH">Torch</option>
                     <option value="CAMP">Camp Props</option>
+                    <option value="PRIMITIVE_CAMP">Primitive Camp</option>
                     <option value="CEMETERY">Cemetery</option>
                     <option value="SIGNPOST">Wooden Signpost</option>
                     <option value="SURFACE">Flexible Surfaces</option>
@@ -32,6 +33,16 @@
             <small v-if="selectedObjectType === 'BIOME'" class="gm-editor__hint gm-editor__full">
                 {{ cavernBiomeName ?? 'No biome objects available here.' }}
             </small>
+        </fieldset>
+
+        <fieldset v-if="selectedObject === TRASH_PILE_STATIC_ID" class="gm-editor__fields">
+            <legend>Pile of trash</legend>
+            <label class="gm-editor__field">
+                Size
+                <select v-model.number="trashSize">
+                    <option v-for="size in 5" :key="size" :value="size">{{ size }}</option>
+                </select>
+            </label>
         </fieldset>
 
         <fieldset v-if="selectedObject === STONE_OBSTACLE_STATIC_ID" class="gm-editor__fields">
@@ -123,6 +134,30 @@
                 </select>
                 <select v-else v-model="campObjectFacing">
                     <option v-for="direction in directions" :key="direction">{{ direction }}</option>
+                </select>
+            </label>
+            <label v-if="canMountCampLantern" class="gm-editor__check">
+                <input v-model="primitiveCampLantern" type="checkbox"> Hanging lantern
+            </label>
+            <RoofSnowFields v-if="hasPrimitiveCampRoof(selectedObject)" v-model="primitiveCampRoofSnow" />
+            <label v-if="canScalePrimitiveCamp(selectedObject)" class="gm-editor__field">
+                Size
+                <input v-model.number="primitiveCampSize" type="number" :min="PRIMITIVE_CAMP_MIN_SIZE" max="1" step="0.01">
+            </label>
+            <label v-if="selectedObject === PrimitiveCamp.fence" class="gm-editor__field">
+                Fence style
+                <select v-model="primitiveCampFenceStyle">
+                    <option value="stakes">Mixed stakes</option>
+                    <option value="rails">Plank rails</option>
+                    <option value="hide">Hide patch</option>
+                </select>
+            </label>
+            <label v-if="selectedObject === PrimitiveCamp.fence" class="gm-editor__field">
+                Diagonal
+                <select v-model.number="primitiveCampDiagonal">
+                    <option :value="0">Straight</option>
+                    <option :value="-1">?45?</option>
+                    <option :value="1">+45?</option>
                 </select>
             </label>
             <label v-if="selectedObject === 303" class="gm-editor__field">
@@ -265,7 +300,11 @@ import { WorldAreaManager } from '@/data/worldAreaManager'
 import { MyPlayer } from '@/data/myPlayer'
 import { WALL_TORCH_STATIC_ID } from '@/gm/gmObjectTypes'
 import { WALL_TORCH_OFFSET_LIMIT } from '@game/world/statics/wallTorch'
+import { canScalePrimitiveCamp, hasPrimitiveCampRoof, PrimitiveCamp, PRIMITIVE_CAMP_MIN_SIZE,
+    normalizePrimitiveCamp, primitiveCampProps } from '@game/world/statics/primitiveCamp'
+import RoofSnowFields from './RoofSnowFields.vue'
 import { TIMBER_BEAM_STATIC_ID } from '@game/world/statics/timberBeam'
+import { TRASH_PILE_STATIC_ID } from '@game/world/statics/trashPile'
 import { cavernTerrainRows } from '@game/world/cavernTerrain'
 import { STONE_OBSTACLE_DEFAULT_REQUIREMENTS, STONE_OBSTACLE_FAILURE_TEXT_LIMIT, STONE_OBSTACLE_STATIC_ID } from '@game/world/statics/stoneObstacle'
 
@@ -303,8 +342,16 @@ const teleportWorlds = computed(() => GMManager.teleportWorlds.value)
 const editingStatic = GMManager.editingStatic
 const moving = GMManager.movingStatic
 const directions = ['-X', '+X', '-Z', '+Z']
+const primitiveCampLantern = GMManager.primitiveCampLantern
+const primitiveCampRoofSnow = GMManager.primitiveCampRoofSnow
+const primitiveCampSize = GMManager.primitiveCampSize
+const primitiveCampDiagonal = GMManager.primitiveCampDiagonal
+const primitiveCampFenceStyle = GMManager.primitiveCampFenceStyle
+const trashSize = GMManager.trashPileSize
+const canMountCampLantern = computed(() => normalizePrimitiveCamp(selectedObject.value).lantern !== undefined)
 const hasCampFacing = computed(() =>
     (selectedObjectType.value === 'CAMP' && ![308, 310, TIMBER_BEAM_STATIC_ID].includes(selectedObject.value))
+    || (selectedObjectType.value === 'PRIMITIVE_CAMP' && selectedObject.value !== TRASH_PILE_STATIC_ID)
     || selectedObjectType.value === 'SURFACE'
     || (selectedObjectType.value === 'CEMETERY' && ![335, 336, 337].includes(selectedObject.value)),
 )
@@ -349,6 +396,8 @@ const objects = [
     { type: "TORCH", name: "Torch Stand", id: 262 },
     { type: "TORCH", name: "Lantern Stand", id: 263 },
     { type: "ENTRANCE", name: "Stone Entrance", id: 281 },
+    ...primitiveCampProps.map(({id, name}) => ({type: id === PrimitiveCamp.woodScraps ? 'CAMP' : 'PRIMITIVE_CAMP', name, id})),
+    { type: 'PRIMITIVE_CAMP', name: 'Pile of trash', id: TRASH_PILE_STATIC_ID },
     { type: "CAMP", name: "Bench 2x1", id: 301 },
     { type: "CAMP", name: "Plank Pile", id: 302 },
     { type: "CAMP", name: "Timber Beam", id: TIMBER_BEAM_STATIC_ID },
@@ -384,6 +433,12 @@ if (previouslySelectedObject) {
 }
 
 const {selectObjectType, selectObject, selectNone} = useStaticObjectSelection(objects, selectedObject, selectedObjectType, () => availableObjects.value)
+watch(selectedObject, () => {
+    if (!editingStatic.value) {
+        primitiveCampRoofSnow.value = 'auto'
+        primitiveCampSize.value = 1
+    }
+})
 watch(currentCavernBiome, () => {
     if (selectedObjectType.value === 'BIOME' && !editingStatic.value
         && !categoryObjects.value.some(obj => obj.id === selectedObject.value)) selectObjectType('BIOME')

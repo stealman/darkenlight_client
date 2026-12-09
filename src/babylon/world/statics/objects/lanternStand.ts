@@ -1,4 +1,4 @@
-import { Color3, Matrix, Quaternion, Vector2, Vector3 } from '@babylonjs/core'
+import { Matrix, Quaternion, Vector2, Vector3 } from '@babylonjs/core'
 import { BaseStaticObject } from '@/babylon/world/statics/objects/baseStaticObject'
 import { MaterialEnum1 } from '@/babylon/materials'
 import { MasonryBatch } from '@/babylon/world/masonryBatch'
@@ -17,6 +17,7 @@ import {
 } from '@/babylon/scene/lighting/lightConfig'
 import { StaticFireParticleManager } from '@/babylon/world/statics/staticFireParticleManager'
 import { Renderer } from '@/babylon/scene/renderer'
+import { LANTERN_FIRE_DROP, LANTERN_LIGHT_COLOR, registerLanternFlame, visitLanternFrame } from '../lanternFrame'
 
 export type LanternStandFacing = '-X' | '+X' | '-Z' | '+Z'
 
@@ -24,7 +25,6 @@ export interface LanternStandMetadata extends StaticLightMetadata {
     facing?: LanternStandFacing
 }
 
-const LIGHT_COLOR = new Color3(1, 0.5, 0.18)
 const BASE_SIZE = 0.4
 const BASE_HEIGHT = 0.12
 const POLE_WIDTH = 0.14
@@ -33,12 +33,6 @@ const ARM_LENGTH = 0.85
 const ARM_WIDTH = 0.11
 const BRACE_VERTICAL_SPAN = 0.38
 const BRACE_WIDTH = 0.075
-const CHAIN_WIDTH = 0.025
-const CHAIN_LENGTH = 0.25
-const LANTERN_SIZE = 0.2
-const LANTERN_HEIGHT = 0.28
-const FRAME_WIDTH = 0.022
-const FIRE_BOTTOM_OFFSET = 0.045
 const LIGHT_INTENSITY = 2.2
 const LIGHT_RANGE = 10
 const LIGHT_HEIGHT_OFFSET = 0.5
@@ -50,7 +44,7 @@ export class LanternStand extends BaseStaticObject {
     private readonly chainAnchor: Vector3
     private readonly lightIntensity: number
     private readonly lightRange: number
-    private readonly firePosition = new Vector3()
+    private readonly mountedAnchor = new Vector3()
     private readonly lightPosition = new Vector3()
 
     constructor(
@@ -110,8 +104,8 @@ export class LanternStand extends BaseStaticObject {
         for (const matrix of this.wood) StaticPrisms.addWeatheredWood(placeStaticPart(matrix, origin), MaterialEnum1.WOOD_3.uv)
         const x = origin.x + this.chainAnchor.x, z = origin.z + this.chainAnchor.z
         const chainTopY = origin.y + this.chainAnchor.y + 0.5
-        this.renderPart(CHAIN_WIDTH, CHAIN_LENGTH, CHAIN_WIDTH, x, chainTopY - CHAIN_LENGTH / 2, z)
-        this.renderLanternFrame(x, chainTopY - CHAIN_LENGTH - LANTERN_HEIGHT / 2, z)
+        visitLanternFrame((width, height, depth, dx, dy, dz) => this.renderPart(width, height, depth,
+            x + dx, chainTopY + dy, z + dz))
         this.registerFire()
     }
 
@@ -141,24 +135,6 @@ export class LanternStand extends BaseStaticObject {
         return LIGHT_RANGE * getStaticLightRangeLevelFactor(this.lightRange) * OUTDOOR_STATIC_LIGHT_RANGE_FACTOR
     }
 
-    private renderLanternFrame(x: number, y: number, z: number) {
-        const halfSize = LANTERN_SIZE / 2
-        const halfHeight = LANTERN_HEIGHT / 2
-        for (const offsetX of [-halfSize, halfSize]) {
-            for (const offsetZ of [-halfSize, halfSize]) {
-                this.renderPart(FRAME_WIDTH, LANTERN_HEIGHT, FRAME_WIDTH, x + offsetX, y, z + offsetZ)
-            }
-        }
-        for (const offsetY of [-halfHeight, halfHeight]) {
-            for (const offsetZ of [-halfSize, halfSize]) {
-                this.renderPart(LANTERN_SIZE + FRAME_WIDTH, FRAME_WIDTH, FRAME_WIDTH, x, y + offsetY, z + offsetZ)
-            }
-            for (const offsetX of [-halfSize, halfSize]) {
-                this.renderPart(FRAME_WIDTH, FRAME_WIDTH, LANTERN_SIZE + FRAME_WIDTH, x + offsetX, y + offsetY, z)
-            }
-        }
-    }
-
     private renderPart(width: number, height: number, depth: number, x: number, y: number, z: number) {
         const matrix = Matrix.Scaling(width, height, depth).setTranslationFromFloats(x, y, z)
         StaticPrisms.add(matrix, this.material)
@@ -168,29 +144,17 @@ export class LanternStand extends BaseStaticObject {
         if (!Renderer.scene) return
         this.updateFirePosition()
         this.registerLight()
-        StaticFireParticleManager.register(Renderer.scene, this.getLightId(), {
-            profile: 'lantern',
-            x: this.firePosition.x,
-            y: this.firePosition.y,
-            z: this.firePosition.z,
-            fireHalfWidth: 0.025,
-            fireHalfDepth: 0.025,
-            fireMaxY: 0.015,
-            smokeHalfWidth: 0.04,
-            smokeHalfDepth: 0.04,
-            smokeMinY: 0.08,
-            smokeMaxY: 0.12,
-        })
+        registerLanternFlame(Renderer.scene, this.getLightId(), this.mountedAnchor)
     }
 
     private registerLight() {
         this.lightPosition.set(
-            this.firePosition.x + this.forward.x * LIGHT_FORWARD_OFFSET,
-            this.firePosition.y + LIGHT_HEIGHT_OFFSET,
-            this.firePosition.z + this.forward.z * LIGHT_FORWARD_OFFSET,
+            this.mountedAnchor.x + this.forward.x * LIGHT_FORWARD_OFFSET,
+            this.mountedAnchor.y - LANTERN_FIRE_DROP + LIGHT_HEIGHT_OFFSET,
+            this.mountedAnchor.z + this.forward.z * LIGHT_FORWARD_OFFSET,
         )
         Lights.registerStaticLight(this.getLightId(), this.lightPosition, {
-            color: LIGHT_COLOR,
+            color: LANTERN_LIGHT_COLOR,
             height: 0,
             intensity: LIGHT_INTENSITY * getStaticLightIntensityLevelFactor(this.lightIntensity),
             range: LIGHT_RANGE * getStaticLightRangeLevelFactor(this.lightRange),
@@ -202,9 +166,9 @@ export class LanternStand extends BaseStaticObject {
 
     private updateFirePosition() {
         const origin = this.renderPosition
-        this.firePosition.set(
+        this.mountedAnchor.set(
             origin.x + this.chainAnchor.x,
-            origin.y + this.chainAnchor.y - CHAIN_LENGTH - LANTERN_HEIGHT + FIRE_BOTTOM_OFFSET,
+            origin.y + this.chainAnchor.y,
             origin.z + this.chainAnchor.z,
         )
     }

@@ -2,6 +2,37 @@ import { Color3, ShadowDepthWrapper, type Scene } from '@babylonjs/core'
 import { PBRCustomMaterial } from '@babylonjs/materials'
 import { Materials } from '../materials'
 import { clothSurfaceShader } from './clothSurfaceShader'
+import { terrainGroundWickingShader } from './terrainSurfaceShader'
+
+export function configureTrashPileWeather(material: PBRCustomMaterial, saturation: number) {
+    const parts = material.CustomParts
+    material.AddAttribute('trashGround')
+    material.Vertex_Definitions(`
+        ${parts.Vertex_Definitions ?? ''}
+        attribute vec2 trashGround;
+        varying vec2 vTrashGround;
+    `)
+    material.Vertex_MainBegin(`${parts.Vertex_MainBegin ?? ''}\nvTrashGround = trashGround;`)
+    material.Fragment_Definitions(`
+        ${parts.Fragment_Definitions ?? ''}
+        ${terrainGroundWickingShader}
+        varying vec2 vTrashGround;
+    `)
+    material.Fragment_Before_Lights(`
+        ${parts.Fragment_Before_Lights ?? ''}
+        float trashLuma = dot(surfaceAlbedo, vec3(.2126, .7152, .0722));
+        surfaceAlbedo = mix(vec3(trashLuma), surfaceAlbedo, ${saturation.toFixed(2)});
+        float trashAboveGround = max(0., vPositionW.y - vTrashGround.x);
+        if (vTrashGround.y > .5 && trashAboveGround < .27) {
+            vec2 ground = mod(vPositionW.xz, 48.);
+            float patches = terrainNoise((ground + trashAboveGround * vec2(.67, -.51)) * 5.8 + vec2(3.7, 5.2));
+            float wet = terrainGroundWetness(ground, trashAboveGround, patches, .27, 1.);
+            vec3 clay = toLinearSpace(mix(vec3(.28,.205,.148), vec3(.39,.30,.22), patches));
+            surfaceAlbedo = mix(terrainWetWoodColor(surfaceAlbedo, wet * .29), clay, wet * .84);
+        }
+    `)
+    return material
+}
 
 export function createTrashPileMaterial(scene: Scene, cloth: boolean) {
     const material = new PBRCustomMaterial(cloth ? 'trashPileRags' : 'trashPileScrap', scene)
@@ -81,8 +112,6 @@ export function createTrashPileMaterial(scene: Scene, cloth: boolean) {
         float seam = (1.0 - smoothstep(0.007, 0.018, abs(edge - 0.035))) * smoothstep(0.30, 0.64, dye);
         float stitching = smoothstep(0.13, 0.62, sin((vPileUv.x + vPileUv.y) * 207.0)) * seam;
         dyed += stitching * vec3(0.062, 0.045, 0.023);
-        float luma = dot(dyed, vec3(0.2126, 0.7152, 0.0722));
-        dyed = mix(vec3(luma), dyed, 0.40);
         float caked = smoothstep(0.44, 0.81, mottling * 0.68 + grit * 0.32);
         vec3 sediment = mix(vTrashWeather.rgb, vec3(dot(vTrashWeather.rgb, vec3(0.2126, 0.7152, 0.0722))), 0.24);
         vec3 dirt = sediment * mix(0.32 + grit * 0.40 + mottling * 0.24, 0.19 + grit * 0.21, caked);
@@ -119,5 +148,5 @@ export function createTrashPileMaterial(scene: Scene, cloth: boolean) {
         metallicRoughness.g = mix(mix(0.93, 0.53, vTrashWeather.z * (1.0 - trashRust)), 0.34, trashWetness);
     `)
     material.shadowDepthWrapper = new ShadowDepthWrapper(material, scene, {standalone: true})
-    return material
+    return configureTrashPileWeather(material, cloth ? .24 : .44)
 }

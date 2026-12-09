@@ -10,15 +10,21 @@ import { createHumanShelter, SHELTER_FENCE_THICKNESS, SHELTER_POST_SIZE } from '
 import { houseWallMask } from './houseVisibility'
 import { createStaticVariation } from '../statics/staticVariation'
 import { type BuildingData, type BuildingFacing, HOUSE_DEPTH, HUMAN_HOUSE_TYPE, SHED_TYPE, WALL_THICKNESS, DOOR_CENTER_X, SHED_MIN_SIZE, type BuildingFloor } from './buildingGeometry'
+import { registerMountedLantern, unregisterMountedLantern, buildingLanternPosition } from '../statics/primitiveCampBatches'
+import { StaticsManager } from '../statics/staticsManager'
 import { GabledBuildingView } from './gabledBuildingView'
 
 export class HumanHouseView extends GabledBuildingView {
+    private readonly lanternId: string
+    private readonly hasLantern: boolean
     readonly layout: HumanHouseLayout
     instance?: HumanHouseInstance
     private readonly center = Vector3.Zero()
 
     constructor(data: BuildingData, floor: BuildingFloor, private readonly batch: HumanHouseBatch) {
         super(data, floor, HUMAN_HOUSE_WIDTH, DOOR_CENTER_X, WALL_THICKNESS)
+        this.lanternId = `houseLantern_${data.id}`
+        this.hasLantern = data.appearance?.lantern === true
         const seed = createStaticVariation(MyPlayer.worldId, data, HUMAN_HOUSE_TYPE).unit(0) * 0x100000000
         // The optional lean-to is visual and extends outside the collision footprint.
         this.layout = createHumanHouse({facing: this.facing, seed, porch: false, ...data.appearance})
@@ -43,7 +49,10 @@ export class HumanHouseView extends GabledBuildingView {
         return houseWallMask(eye.x - this.center.x, eye.z - this.center.z, this.layout.halfExtentX, this.layout.halfExtentZ)
     }
 
-    setVisible(visible: boolean) { this.visible = visible }
+    setVisible(visible: boolean) {
+        this.visible = visible
+        if (!visible && this.hasLantern) unregisterMountedLantern(this.lanternId)
+    }
     get roofTopY() { return this.center.y + this.layout.ridgeY + (this.layout.chimney?.height ?? 0) + 0.10 }
 
     updateDoorAnimation(timeRate: number) {
@@ -64,10 +73,16 @@ export class HumanHouseView extends GabledBuildingView {
             }
         }
         this.instance = this.batch.add(this.layout, this.center, snow, this.doorProgress)
+        if (this.hasLantern && StaticsManager.primitiveCamp) {
+            const mount = buildingLanternPosition(this.center, this.layout.depth, this.layout.yaw)
+            const batch = StaticsManager.primitiveCamp
+            batch.addBuildingLantern(mount, this.layout.yaw)
+            registerMountedLantern(batch.scene, this.lanternId, mount)
+        }
     }
 
     dispose() {
-        this.visible = false
+        this.setVisible(false)
         this.instance = undefined
     }
 }

@@ -22,12 +22,20 @@ import { appendPavingAttributes, createSimpleHouseFloorPavingMesh, createStonePa
 import { StepMarksRenderer } from '../stepMarksRenderer'
 import { type BuildingData, HOUSE_DEPTH, HUMAN_HOUSE_TYPE, SHED_TYPE, STONE_MAUSOLEUM_TYPE, CABIN_TYPE, MAUSOLEUM_SIZE, MAUSOLEUM_PILLAR_SIZE, MAUSOLEUM_WALL_THICKNESS, FLOOR_HEIGHT, WALL_THICKNESS, PILLAR_SIZE, MAUSOLEUM_SHADOW_HEIGHT, addBuildingShadowCaster, FADED_ALPHA, type BuildingPrefabs, type BuildingFloor, createBuildingFloor } from './buildingGeometry'
 import { GabledBuildingView } from './gabledBuildingView'
+import { PrimitiveCampBuildingView } from './primitiveCampBuildingView'
+import { isPrimitiveDwelling } from '@game/world/buildings/primitiveDwelling'
+import { StaticsManager } from '../statics/staticsManager'
 import { CabinView } from './cabinView'
 import { HumanHouseView, ShedView } from './humanBuildingViews'
 import { MausoleumView } from './mausoleumView'
 import { createCabinPrefab } from './cabinPrefab'
 
-type RenderedBuilding = HumanHouseView | CabinView | ShedView | MausoleumView
+type ModernBuilding = HumanHouseView | ShedView | PrimitiveCampBuildingView
+type RenderedBuilding = ModernBuilding | CabinView | MausoleumView
+
+function isModernBuilding(building: RenderedBuilding): building is ModernBuilding {
+    return building instanceof HumanHouseView || building instanceof ShedView || building instanceof PrimitiveCampBuildingView
+}
 
 const MAX_CACHED_BUILDINGS = 16
 const buildingGeometryKey = (data: BuildingData) => JSON.stringify([
@@ -145,7 +153,7 @@ export const BuildingManager = {
     },
 
     addBuilding(data: BuildingData) {
-        if ((data.tp !== HUMAN_HOUSE_TYPE && data.tp !== SHED_TYPE && data.tp !== STONE_MAUSOLEUM_TYPE && data.tp !== CABIN_TYPE)
+        if ((data.tp !== HUMAN_HOUSE_TYPE && data.tp !== SHED_TYPE && data.tp !== STONE_MAUSOLEUM_TYPE && data.tp !== CABIN_TYPE && !isPrimitiveDwelling(data.tp))
             || this.buildings.has(data.id) || !this.cabinPrefabs || !this.parent || !this.fadeMaterial) {
             return
         }
@@ -157,8 +165,8 @@ export const BuildingManager = {
                 building = undefined
             } else {
                 Object.assign(building.data, data)
-                building.data.doorOpen = data.doorOpen === true
-                if (!(building instanceof HumanHouseView) && !(building instanceof ShedView)) building.shouldOcclusionFade = false
+                building.data.doorOpen = building instanceof PrimitiveCampBuildingView || data.doorOpen === true
+                if (!isModernBuilding(building)) building.shouldOcclusionFade = false
                 building.setPreviewYOffset(0)
                 building.recountYPosition()
                 // Snap to the server's current door/fade state without playing
@@ -166,8 +174,8 @@ export const BuildingManager = {
                 if (building instanceof GabledBuildingView || building instanceof MausoleumView) {
                     building.playCloseSoundWhenClosed = false
                 }
-                building.updateDoorAnimation(1)
-                if (!(building instanceof HumanHouseView) && !(building instanceof ShedView)) building.updateFade(1, false, false)
+                if (!(building instanceof PrimitiveCampBuildingView)) building.updateDoorAnimation(1)
+                if (!isModernBuilding(building)) building.updateFade(1, false, false)
             }
         }
         if (!building && (data.tp === HUMAN_HOUSE_TYPE || data.tp === SHED_TYPE)) {
@@ -180,6 +188,7 @@ export const BuildingManager = {
             building = data.tp === SHED_TYPE ? new ShedView(data, this.humanHouses)
                 : new HumanHouseView(data, this.humanHouseFloor!, this.humanHouses)
         }
+        if (!building && isPrimitiveDwelling(data.tp)) building = new PrimitiveCampBuildingView(data, data.tp)
         building ??= data.tp === STONE_MAUSOLEUM_TYPE ? new MausoleumView(data, this.parent, this.fadeMaterial, this.mausoleumFloor!, this.renderLegacyBuildings)
                 : new CabinView(data, this.cabinPrefabs, this.parent, this.fadeMaterial, this.renderLegacyBuildings)
         this.buildings.set(data.id, building)
@@ -252,7 +261,7 @@ export const BuildingManager = {
             const {x, z} = building.data
             const groundY = building instanceof ShedView ? building.groundY
                 : building instanceof GabledBuildingView ? building.position.y : building.roofMesh.position.y
-            const top = building instanceof HumanHouseView || building instanceof ShedView ? building.roofTopY : groundY + 3.5
+            const top = isModernBuilding(building) ? building.roofTopY : groundY + 3.5
             minimum.set(x - 0.85, groundY, z - 0.85)
             maximum.set(x + building.getWidth() - 0.15, top, z + building.getDepth() - 0.15)
             const distance = segmentAabbHitDistance(ray.origin, ray.direction, maxDistance, minimum, maximum)
@@ -300,6 +309,7 @@ export const BuildingManager = {
         let closestId: number | null = null
         let closestDistanceSquared = maxDistance * maxDistance
         this.buildings.forEach((building) => {
+            if (building instanceof PrimitiveCampBuildingView) return
             const door = building.getDoorPosition()
             if (!door) return
             const dx = position.x - door.x
@@ -314,7 +324,8 @@ export const BuildingManager = {
     },
 
     setDoorOpen(id: number, open: boolean) {
-        this.buildings.get(id)?.setDoorOpen(open)
+        const building = this.buildings.get(id)
+        if (!(building instanceof PrimitiveCampBuildingView)) building?.setDoorOpen(open)
     },
 
     getPointInBuilding(x: number, z: number, size: number, coveredBlocks: {x: number, z: number}[]) {
@@ -352,6 +363,7 @@ export const BuildingManager = {
         }
         let playerInsideBuilding = false
         let rebuildOpaqueBatch = false
+        let hasVisibleDwelling = false
         const house = this.houseVisibility
         house?.interior.set(-2, -2)
         this.buildings.forEach((building) => {
@@ -362,8 +374,9 @@ export const BuildingManager = {
                 && selectedTargetZ != null
                 && building.containsInteriorPoint(selectedTargetX, selectedTargetZ)
             playerInsideBuilding ||= playerInside && building.affectsInteriorLighting()
-            if (building instanceof HumanHouseView || building instanceof ShedView) {
-                building.updateDoorAnimation(timeRate)
+            if (isModernBuilding(building)) {
+                if (building instanceof PrimitiveCampBuildingView) hasVisibleDwelling ||= building.visible
+                else building.updateDoorAnimation(timeRate)
                 const slot = building.renderSlot
                 if (house && camera && slot >= 0 && (playerInside || selectedTargetInside)) {
                     const walls = building.nearWalls(camera)
@@ -383,7 +396,7 @@ export const BuildingManager = {
         })
         if (house) {
             house.player.z = house.target.z = 0
-            if (camera && this.humanHouses?.timber.mesh.thinInstanceCount && MyPlayer.myChar) {
+            if (camera && (hasVisibleDwelling || this.humanHouses?.timber.mesh.thinInstanceCount) && MyPlayer.myChar) {
                 const {houseRevealCenter: center, houseRevealProjection: projection} = this
                 center.copyFrom(MyPlayer.myModel?.node.getAbsolutePosition() ?? MyPlayer.myChar.pos)
                 center.y += MyPlayer.myChar.getModelHeight() * 0.5
@@ -403,7 +416,7 @@ export const BuildingManager = {
     updateOcclusion(camera: Camera | null) {
         if (camera == null || MyPlayer.myModel == null) {
             for (const building of this.buildings.values()) {
-                if (!(building instanceof HumanHouseView) && !(building instanceof ShedView)) building.shouldOcclusionFade = false
+                if (!isModernBuilding(building)) building.shouldOcclusionFade = false
             }
             return
         }
@@ -428,7 +441,7 @@ export const BuildingManager = {
         }).filter(segment => segment.distance > 0)
 
         this.buildings.forEach((building) => {
-            if (building instanceof HumanHouseView || building instanceof ShedView) return
+            if (isModernBuilding(building)) return
             building.shouldOcclusionFade = building.isVisible()
                 && segments.some(segment => building.intersectsOcclusionSegment(
                     cameraPosition,
@@ -462,10 +475,14 @@ export const BuildingManager = {
     renderBuildings() {
         const world = WorldDataManager.worldDataMap.get(MyPlayer.worldId)
         this.humanHouses?.clear()
+        const camp = StaticsManager.primitiveCamp
         this.buildings.forEach((building) => {
-            const modern = building instanceof HumanHouseView || building instanceof ShedView
+            const modern = isModernBuilding(building)
             building.setVisible((this.renderLegacyBuildings || modern) && building.isVisible())
-            if (modern && building.visible) building.appendBatchedHouse(world?.blockMap ?? [])
+            if (!modern || !building.visible) return
+            if (building instanceof PrimitiveCampBuildingView) {
+                if (camp) building.appendBatchedDwelling(camp, world?.blockMap ?? [])
+            } else building.appendBatchedHouse(world?.blockMap ?? [])
         })
         this.humanHouses?.flush()
         this.rebuildOpaqueBatch()
@@ -480,7 +497,7 @@ export const BuildingManager = {
         gables.clear()
         if (!Lights.indoor) {
             for (const building of this.buildings.values()) {
-                if (!building.visible || building instanceof HumanHouseView || building instanceof ShedView) continue
+                if (!building.visible || isModernBuilding(building)) continue
                 if (building instanceof CabinView) {
                     building.appendSunShadowProxies(gables)
                     continue
@@ -507,7 +524,7 @@ export const BuildingManager = {
         const glassMatrices: Matrix[] = []
         const glassUvData: Vector2[] = []
         this.buildings.forEach((building) => {
-            if (!(building instanceof HumanHouseView) && !(building instanceof ShedView)) building.appendBatchedBlocks(matrices, uvData)
+            if (!isModernBuilding(building)) building.appendBatchedBlocks(matrices, uvData)
             if (building instanceof CabinView) building.appendBatchedGlass(glassMatrices, glassUvData)
         })
         updateWorldInstanceBuffers(this.opaqueBatchMesh, matrices, uvData)
@@ -527,7 +544,7 @@ export const BuildingManager = {
             this.floorViews.delete(building)
         }
         for (const building of this.buildings.values()) {
-            if (building instanceof ShedView || !building.visible || this.floorViews.has(building)) continue
+            if (building instanceof ShedView || building instanceof PrimitiveCampBuildingView || !building.visible || this.floorViews.has(building)) continue
             if (!this.floorBatch && this.parent) {
                 const scene = this.parent.getScene()
                 let mesh: Mesh

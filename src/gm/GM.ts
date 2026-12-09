@@ -21,11 +21,12 @@ import { normalizeStoneObstacleRequirements, STONE_OBSTACLE_STATIC_ID, stoneObst
 import { TerrainEnum1 } from '@/babylon/materials'
 import { isTreeSize, type TreeFoliage } from '@game/world/treeAppearance'
 import { DEFAULT_WALKABLE_BLOCK_WIDTH } from '@game/world/statics/walkableBlock'
+import { primitiveCampScale } from '@game/world/statics/primitiveCamp'
 import { WALL_TORCH_OFFSET_LIMIT } from '@game/world/statics/wallTorch'
 import { cemeteryFenceSize, DEFAULT_CEMETERY_FENCE_CORNER, type CemeteryFenceMetadata } from '@game/world/statics/cemeteryFence'
 import { computed, reactive, ref, shallowRef, watch } from 'vue'
 import { Vector3 } from '@babylonjs/core'
-import type { BuildingAppearance } from '@game/world/buildings/buildingAppearance'
+import type { BuildingAppearance, RoofSnow } from '@game/world/buildings/buildingAppearance'
 import { GMSpawns } from '@/gm/GmSpawns'
 import { Renderer } from '@/babylon/scene/renderer'
 import { NpcManager } from '@/babylon/npc/npcManager'
@@ -164,6 +165,11 @@ export const GMManager = {
     buildingAppearance: ref<BuildingAppearance>({}),
     movingBuilding: ref(false),
     campObjectFacing: ref('+Z'),
+    primitiveCampLantern: ref(false),
+    primitiveCampRoofSnow: ref<RoofSnow>('auto'),
+    primitiveCampSize: ref(1),
+    primitiveCampDiagonal: ref<-1 | 0 | 1>(0),
+    primitiveCampFenceStyle: ref<'stakes' | 'rails' | 'hide'>('stakes'),
     graveSlabDisplaced: ref(false),
     logPileLength: ref(1),
     benchFur: ref(false),
@@ -635,7 +641,8 @@ export const GMManager = {
             sizeZ = this.logPileLength.value
         }
         if (facing === '-X' || facing === '+X') [sizeX, sizeZ] = [sizeZ, sizeX]
-        GMSceneManager.setHoverBlockMarkerFootprint(rectangularFootprint(sizeX, sizeZ))
+        const scale = primitiveCampScale(this.selectedStatic.value, this.primitiveCampSize.value)
+        GMSceneManager.setHoverBlockMarkerFootprint(rectangularFootprint(sizeX * scale, sizeZ * scale))
     },
 
     updateBuildingMarkerFootprint() {
@@ -753,6 +760,10 @@ watch([
     GMManager.palisadeOrientation,
     GMManager.cemeteryFenceIsCorner,
     GMManager.campObjectFacing,
+    GMManager.primitiveCampLantern,
+    GMManager.primitiveCampSize,
+    GMManager.primitiveCampDiagonal,
+    GMManager.primitiveCampFenceStyle,
     GMManager.logPileLength,
     GMManager.benchFur,
     GMManager.stoneObstacleLength,

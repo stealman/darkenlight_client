@@ -14,7 +14,8 @@ export abstract class GabledBuildingView {
     private previewYOffset = 0
 
     constructor(readonly data: BuildingData, readonly floor: BuildingFloor,
-        private readonly localWidth: number, private readonly doorCenterX: number, private readonly wallThickness: number) {
+        private readonly localWidth: number, private readonly doorCenterX: number, private readonly wallThickness: number, private readonly localDepth = HOUSE_DEPTH,
+        private readonly entranceWidth = DOOR_COLLISION_WIDTH) {
         this.facing = data.facing === '+X' || data.facing === '-X' || data.facing === '-Z' ? data.facing : '+Z'
         const origin = this.localTileToWorld(0, 0)
         this.position.set(origin.x, 0, origin.z)
@@ -41,17 +42,17 @@ export abstract class GabledBuildingView {
     }
 
     getWidth() {
-        return this.facing === '+X' || this.facing === '-X' ? HOUSE_DEPTH : this.localWidth
+        return this.facing === '+X' || this.facing === '-X' ? this.localDepth : this.localWidth
     }
 
     getDepth() {
-        return this.facing === '+X' || this.facing === '-X' ? this.localWidth : HOUSE_DEPTH
+        return this.facing === '+X' || this.facing === '-X' ? this.localWidth : this.localDepth
     }
 
     localTileToWorld(localX: number, localZ: number) {
         if (this.facing === '+X') return {x: this.data.x + localZ, z: this.data.z + this.localWidth - 1 - localX}
-        if (this.facing === '-Z') return {x: this.data.x + this.localWidth - 1 - localX, z: this.data.z + HOUSE_DEPTH - 1 - localZ}
-        if (this.facing === '-X') return {x: this.data.x + HOUSE_DEPTH - 1 - localZ, z: this.data.z + localX}
+        if (this.facing === '-Z') return {x: this.data.x + this.localWidth - 1 - localX, z: this.data.z + this.localDepth - 1 - localZ}
+        if (this.facing === '-X') return {x: this.data.x + this.localDepth - 1 - localZ, z: this.data.z + localX}
         return {x: this.data.x + localX, z: this.data.z + localZ}
     }
 
@@ -59,15 +60,15 @@ export abstract class GabledBuildingView {
         const dx = worldX - this.data.x
         const dz = worldZ - this.data.z
         if (this.facing === '+X') return {x: this.localWidth - 1 - dz, z: dx}
-        if (this.facing === '-Z') return {x: this.localWidth - 1 - dx, z: HOUSE_DEPTH - 1 - dz}
-        if (this.facing === '-X') return {x: dz, z: HOUSE_DEPTH - 1 - dx}
+        if (this.facing === '-Z') return {x: this.localWidth - 1 - dx, z: this.localDepth - 1 - dz}
+        if (this.facing === '-X') return {x: dz, z: this.localDepth - 1 - dx}
         return {x: dx, z: dz}
     }
 
     getOccupiedTiles() {
         const tiles: {x: number, z: number}[] = []
         for (let dx = 0; dx < this.localWidth; dx++) {
-            for (let dz = 0; dz < HOUSE_DEPTH; dz++) {
+            for (let dz = 0; dz < this.localDepth; dz++) {
                 tiles.push(this.localTileToWorld(dx, dz))
             }
         }
@@ -79,7 +80,7 @@ export abstract class GabledBuildingView {
         return [
             ...this.getOccupiedTiles(),
             ...[this.doorCenterX - 1, this.doorCenterX, this.doorCenterX + 1]
-                .map((localX) => this.localTileToWorld(localX, HOUSE_DEPTH)),
+                .map((localX) => this.localTileToWorld(localX, this.localDepth)),
         ]
     }
 
@@ -96,7 +97,7 @@ export abstract class GabledBuildingView {
             const local = this.worldPointToLocal(tile.x, tile.z)
             const dx = local.x
             const dz = local.z
-            return dx === 0 || dx === this.localWidth - 1 || dz === 0 || dz === HOUSE_DEPTH - 1
+            return dx === 0 || dx === this.localWidth - 1 || dz === 0 || dz === this.localDepth - 1
         })
         for (let dx = -1; dx <= this.getWidth(); dx++) {
             tiles.push({x: this.data.x + dx, z: this.data.z - 1})
@@ -119,14 +120,14 @@ export abstract class GabledBuildingView {
         const minX = -0.5
         const maxX = this.localWidth - 0.5
         const minZ = -0.5
-        const maxZ = HOUSE_DEPTH - 0.5
+        const maxZ = this.localDepth - 0.5
         const intersects = (wallMinX: number, wallMaxX: number, wallMinZ: number, wallMaxZ: number) => {
             return moverMinX < wallMaxX && moverMaxX > wallMinX
                 && moverMinZ < wallMaxZ && moverMaxZ > wallMinZ
         }
         const halfPillar = this.wallThickness / 2
-        const doorMinX = this.doorCenterX - DOOR_COLLISION_WIDTH / 2
-        const doorMaxX = doorMinX + DOOR_COLLISION_WIDTH
+        const doorMinX = this.doorCenterX - this.entranceWidth / 2
+        const doorMaxX = doorMinX + this.entranceWidth
         const hitsPillar = [minX, maxX].some((pillarX) => [minZ, maxZ].some((pillarZ) => {
             return intersects(
                 pillarX - halfPillar,
@@ -148,11 +149,11 @@ export abstract class GabledBuildingView {
     containsInteriorPoint(x: number, z: number) {
         const local = this.worldPointToLocal(x, z)
         return local.x > -0.4 && local.x < this.localWidth - 0.6
-            && local.z > -0.4 && local.z < HOUSE_DEPTH - 0.6
+            && local.z > -0.4 && local.z < this.localDepth - 0.6
     }
 
     getDoorPosition() {
-        return this.localTileToWorld(this.doorCenterX, HOUSE_DEPTH - 0.5)
+        return this.localTileToWorld(this.doorCenterX, this.localDepth - 0.5)
     }
 
     getCollisionCenter() {

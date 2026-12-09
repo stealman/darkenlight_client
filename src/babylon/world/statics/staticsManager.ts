@@ -4,7 +4,7 @@ import { StandingBanner, BannerMetadata, SpecimenPrefabs } from './objects/speci
 import { Scene, Vector3 } from '@babylonjs/core'
 import { ref } from 'vue'
 import { WorldRenderer } from '@/babylon/world/worldRenderer'
-import { MaterialEnum1, MaterialEnumTrans } from '@/babylon/materials'
+import { MaterialEnum1, MaterialEnumTrans, TerrainEnum1 } from '@/babylon/materials'
 import { MapBlock, WorldDataManager } from '@/data/worldDataManager'
 import { BuildingManager } from '@/babylon/world/buildings/buildingManager'
 import { LowDetailDodecagonalPrisms, StaticPrisms, staticShapeBatches } from '@/babylon/world/staticPrismBatch'
@@ -26,6 +26,9 @@ import { StaticObjectsCodebook } from '@/babylon/world/statics/staticsCodebook'
 import { MyPlayer } from '@/data/myPlayer'
 import { AudioManager } from '@/babylon/audio/audioManager'
 import { StaticFireParticleManager } from '@/babylon/world/statics/staticFireParticleManager'
+import { primitiveCampInfo, type PrimitiveCampMetadata } from '@game/world/statics/primitiveCamp'
+import { PrimitiveCampObject } from './objects/primitiveCamp'
+import { PrimitiveCampBatches } from './primitiveCampBatches'
 import { StaticFireBatches } from '@/babylon/world/statics/staticFireBatches'
 import { WalkableBlock, WalkableBlockMetadata } from '@/babylon/world/statics/objects/walkableBlock'
 import { CollisionGrid } from '@/babylon/world/collisionGrid'
@@ -80,6 +83,7 @@ import { SpiderNest } from './objects/spiderNest'
 import { TRASH_PILE_STATIC_ID, type TrashPileMetadata } from '@game/world/statics/trashPile'
 import { TrashPileBatches, type TrashPilePlacement } from '../trashPileBatches'
 import { TrashPile } from './objects/trashPile'
+import { WATER_BLOCK_TYPE } from '../terrainRoofShape'
 
 type StaticObjectData = {
     tp: number; x: number; z: number; tmp?: boolean
@@ -123,7 +127,14 @@ export const StaticsManager = {
     spiderNests: null as SpiderNestBatches | null,
     trashPiles: null as TrashPileBatches | null,
 
+    primitiveCamp: null as PrimitiveCampBatches | null,
+
     initialize(scene: Scene) {
+        this.primitiveCamp = new PrimitiveCampBatches(scene, WorldRenderer.worldParentNode!,
+            mesh => {
+                Lights.registerSharedLightMesh(mesh)
+                Lights.addShadowCaster(mesh, true, true)
+            })
         this.stoneObstacles = new StoneObstacleBatches(WorldRenderer.worldParentNode!)
         this.cavernArchways = new CavernArchwayBatches()
         this.spiderNests = new SpiderNestBatches(WorldRenderer.worldParentNode!)
@@ -306,8 +317,11 @@ export const StaticsManager = {
                 MaterialEnum1.EMBERS.uv,
                 obj.meta as CemeteryEmberBowlMetadata,
             )); break
-            default:
+            default: {
+                const camp = primitiveCampInfo.get(obj.tp)
+                if (camp) this.allStatics.push(new PrimitiveCampObject(camp.id, pos, obj.meta as PrimitiveCampMetadata))
                 break
+            }
         }
 
         if (this.allStatics.length > previousCount) {
@@ -758,19 +772,33 @@ export const StaticsManager = {
     refreshTrashPiles() {
         const batch = this.trashPiles
         if (!batch) return
-        const terrain = TerrainManager.currentCavern
-        if (!terrain || !this.staticsByType.get(TRASH_PILE_STATIC_ID)?.size) {
+        const cavern = TerrainManager.currentCavern
+        const outdoors = TerrainManager.usesOutdoorTerrain() ? TerrainManager.outdoorTerrain : undefined
+        if ((!cavern && !outdoors) || !this.staticsByType.get(TRASH_PILE_STATIC_ID)?.size) {
             batch.dispose()
             return
         }
         const map = WorldDataManager.getBlockMap()
-        const tileAt = (x: number, z: number) => cavernTerrainForType(map[Math.round(x)]?.[Math.round(z)]?.type ?? -1)
+        const tileAt = (x: number, z: number) => map[Math.round(x)]?.[Math.round(z)]
         const piles: TrashPilePlacement[] = []
         for (const object of this.visibleStatics) {
             if (object instanceof TrashPile) piles.push({x: object.position.x, z: object.position.z, metadata: object.status})
         }
-        batch.render(piles, (x, z) => terrain.sampleWalkSurface(x, z)
-            ?? (tileAt(x, z)?.kind === 'floor' ? terrain.sampleSurface(x, z) : undefined), (x, z) => tileAt(x, z)?.biome)
+        if (cavern) {
+            const cavernTileAt = (x: number, z: number) => cavernTerrainForType(tileAt(x, z)?.type ?? -1)
+            batch.render(piles, (x, z) => cavern.sampleWalkSurface(x, z)
+                ?? (cavernTileAt(x, z)?.kind === 'floor' ? cavern.sampleSurface(x, z) : undefined), (x, z) => cavernTileAt(x, z)?.biome)
+        } else if (outdoors) {
+            batch.render(piles, (x, z) => {
+                const tile = tileAt(x, z)
+                if (!tile || tile.type <= 0 || tile.type >= WATER_BLOCK_TYPE) return
+                return outdoors.sampleSurface(x, z) ?? tile.totalHeight
+            }, () => undefined, (x, z) => {
+                const tile = tileAt(x, z)
+                return tile?.type === TerrainEnum1.TERRAIN_MUDDY_DIRT.index
+                    && !tile.snowed && !tile.stonePath && !tile.beigeStonePath
+            })
+        }
     },
 
     getCavernArchwayBanks(map: MapBlock[][]) {
@@ -919,7 +947,7 @@ export const StaticsManager = {
         return (obj instanceof StoneEntrance && Lights.indoor
             ? ViewportManager.isPointNearVisibleBounds(obj.renderPosition.x, obj.renderPosition.z, 3)
             : ViewportManager.isPointInVisibleMatrix(x, z, 2, y))
-            || ((obj instanceof CemeteryIronFence || obj instanceof StoneObstacle) && obj.getSize() > 1
+            || ((obj instanceof CemeteryIronFence || obj instanceof StoneObstacle || obj instanceof PrimitiveCampObject) && obj.getSize() > 1
                 && ViewportManager.isPointInVisibleMatrix(x + obj.getSizeX() - 1, z + obj.getSizeZ() - 1, 2, y))
     },
 
