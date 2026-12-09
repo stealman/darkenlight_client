@@ -121,7 +121,9 @@ function appendPile(pile: TrashPilePlacement, groundAt: CavernWebHeightAt,
     if (floor === undefined) return
     const {trashSize, trashSeed} = normalizeTrashPile(pile.metadata)
     const roll = (index: number, salt: number) => cavernWebRandom(trashSeed, index, salt)
-    const scale = (0.61 + (trashSize - 1) * 0.228) * (0.87 + roll(-1, 0) * 0.26)
+    const sizeStep = trashSize - 3
+    const pieceScale = 1.066 * (0.87 + roll(-1, 0) * 0.26)
+    const spread = pieceScale * Math.sqrt(1 + sizeStep * 0.22)
     const phase = roll(-1, 1) * turn
     const biome = biomeAt(x, z) ?? 0
     const dirt = sediment[biome]
@@ -142,23 +144,23 @@ function appendPile(pile: TrashPilePlacement, groundAt: CavernWebHeightAt,
         batches[part].matrices.push(...matrix.m)
     }
 
-    const ragCount = 9 + trashSize * 3 + Math.floor(roll(-1, 3) * 4)
+    const ragCount = 18 + sizeStep * 5 + Math.floor(roll(-1, 3) * 4)
     const firstHue = Math.floor(roll(-1, 21) * ragColors.length)
     const hueStep = 1 + Math.floor(roll(-1, 22) * (ragColors.length - 1))
     for (let i = 0; i < ragCount; i++) {
         const core = i < 5
-        const reach = i === 0 ? 0 : scale * (core ? 0.12 + i * 0.055 + roll(i, 10) * 0.12
+        const reach = i === 0 ? 0 : spread * (core ? 0.12 + i * 0.055 + roll(i, 10) * 0.12
             : 0.26 + Math.sqrt(i / ragCount) * 0.52 + roll(i, 10) * 0.18)
         const p = at(i, reach)
         if (!p) continue
         const variety = roll(i, 11)
         const part = i === 0 ? 'fold' : i === 1 || variety < 0.42 ? 'sheet' : variety < 0.75 ? 'fold' : 'roll'
         const strip = part === 'sheet' && !core && roll(i, 20) < 0.37
-        const width = scale * (core ? 0.43 + roll(i, 12) * 0.21
+        const width = pieceScale * (core ? 0.43 + roll(i, 12) * 0.21
             : strip ? 0.12 + roll(i, 12) * 0.13 : 0.19 + roll(i, 12) * 0.28)
         const length = width * (strip ? 2.0 + roll(i, 13) * 1.28 : part === 'roll' ? 1.37 + roll(i, 13) * 0.44 : 0.68 + roll(i, 13) * 0.76)
-        const height = scale * (core ? 0.48 + roll(i, 14) * 0.36 : 0.16 + roll(i, 14) * 0.39)
-        p.y += scale * (core ? 0.067 + roll(i, 15) * 0.13 : 0.012 + roll(i, 15) * 0.068)
+        const height = pieceScale * (core ? 0.48 + roll(i, 14) * 0.36 : 0.16 + roll(i, 14) * 0.39)
+        p.y += pieceScale * (core ? 0.067 + roll(i, 15) * 0.13 : 0.012 + roll(i, 15) * 0.068)
         submit(part, i, p, width, height, length, core ? 0.25 : 0.37)
         const hue = ragColors[(firstHue + i * hueStep) % ragColors.length]
         const tint = hue[roll(i, 16) < 0.45 ? 0 : 1]
@@ -167,21 +169,21 @@ function appendPile(pile: TrashPilePlacement, groundAt: CavernWebHeightAt,
         batches[part].weather.push(dustR, dustG, dustB, Math.min(1, wet * (0.60 + roll(i, 19) * 0.58)))
     }
 
-    const scrapCount = 4 + trashSize + Math.floor(roll(-1, 4) * 3)
+    const scrapCount = 7 + sizeStep * 2 + Math.floor(roll(-1, 4) * 3)
     const woodCells = [MaterialEnum1.WOOD_1.uv, MaterialEnum1.WOOD_3.uv, MaterialEnum1.WOOD_PLANKS_DARK.uv]
     for (let i = 0; i < scrapCount; i++) {
         const index = i + 70
-        const reach = scale * (i < 2 ? 0.53 + roll(index, 10) * 0.22 : 0.34 + roll(index, 10) * 0.60)
+        const reach = spread * (i < 2 ? 0.53 + roll(index, 10) * 0.22 : 0.34 + roll(index, 10) * 0.60)
         const p = at(index, reach)
         if (!p) continue
         const material = roll(index, 11)
         const part = i === 0 ? 'wood' : i === 1 ? 'blade' : material < 0.55 ? 'wood' : material < 0.76 ? 'blade' : 'strap'
         const isMetal = part !== 'wood'
-        const size = scale * (0.69 + roll(index, 12) * 0.45)
+        const size = pieceScale * (0.69 + roll(index, 12) * 0.45)
         const width = size * (isMetal ? 0.10 + roll(index, 13) * 0.21 : 0.12 + roll(index, 13) * 0.24) * (i < 2 ? 1.15 : 1)
         const length = size * (isMetal ? 0.22 + roll(index, 14) * 0.39 : 0.38 + roll(index, 14) * 0.43) * (i < 2 ? 1.20 : 1)
         const height = size * (isMetal ? 0.047 + roll(index, 15) * 0.033 : 0.085 + roll(index, 15) * 0.084)
-        p.y += height * 0.44 + scale * (i < 2 ? 0.055 : Math.max(0, 0.53 - reach / scale) * 0.74)
+        p.y += height * 0.44 + pieceScale * (i < 2 ? 0.055 : Math.max(0, 0.53 - reach / spread) * 0.74)
         submit(part, index, p, width, height, length, isMetal ? 0.42 : 0.37)
         const tone = 0.72 + roll(index, 16) * 0.42
         const cell = isMetal ? MaterialEnum1.STEEL_1.uv : woodCells[Math.floor(roll(index, 17) * woodCells.length)]
@@ -191,9 +193,9 @@ function appendPile(pile: TrashPilePlacement, groundAt: CavernWebHeightAt,
 
     const stoneCount = 3 + trashSize + Math.floor(roll(-1, 5) * 5)
     for (let i = 0; i < stoneCount; i++) {
-        const index = i + 140, p = at(index, scale * (0.37 + roll(index, 10) * 0.71))
+        const index = i + 140, p = at(index, spread * (0.37 + roll(index, 10) * 0.71))
         if (!p) continue
-        const size = scale * (0.064 + roll(index, 11) ** 1.4 * 0.204)
+        const size = pieceScale * (0.064 + roll(index, 11) ** 1.4 * 0.204)
         submit('stone', index, p, size, size * (0.62 + roll(index, 12) * 0.58), size * (0.75 + roll(index, 13) * 0.47), 0.69)
         const color = biomeAt(p.x, p.z) ?? biome
         batches.stone.weather.push(Number(color === 1), Number(color === 2))

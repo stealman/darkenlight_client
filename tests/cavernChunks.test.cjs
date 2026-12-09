@@ -796,6 +796,50 @@ test('cavern web previews retain their shared material when lines are rebuilt', 
     }
 })
 
+test('larger trash piles spread more pieces across the floor at the same individual scale', async () => {
+    const babylon = await import('@babylonjs/core')
+    const webGeometry = load('cavernWebGeometry')
+    const decoration = load('cavernDecoration', {'./cavernChunks': load('cavernChunks'), './cavernWebGeometry': webGeometry})
+    const {TrashPileBatches} = load('trashPileBatches', {
+        '@babylonjs/core': babylon,
+        '@game/world/statics/trashPile': load('../../server/darkenlight_server/src/world/statics/trashPile'),
+        '../materials': {MaterialEnum1: Object.fromEntries(['WOOD_1', 'WOOD_3', 'WOOD_PLANKS_DARK', 'STEEL_1']
+            .map(key => [key, {uv: {x: 0, y: 0}}]))},
+        '../scene/lights': {Lights: {addShadowCaster() {}}},
+        './cavernDecoration': decoration,
+        './cavernBiomes': load('cavernBiomes', {'./cavernDecoration': decoration}),
+        './cavernWebGeometry': webGeometry,
+        './rockyCavern': {createCavernRockMaterial() {}},
+        './trashPileMaterials': {createTrashPileMaterial() {}},
+    })
+    const engine = new babylon.NullEngine()
+    const scene = new babylon.Scene(engine)
+    const preview = new TrashPileBatches(new babylon.TransformNode('preview', scene))
+    const snapshot = () => Object.fromEntries(scene.meshes.filter(mesh => mesh.isEnabled())
+        .map(mesh => [mesh.name, mesh.thinInstanceGetWorldMatrices()]))
+    let previous = {}
+    let previousCount = 0, previousRadius = 0
+    try {
+        for (const trashSize of [1, 2, 3, 4, 5]) {
+            preview.render([{x: 0, z: 0, metadata: {trashSize, trashSeed: 4213}}], () => 0, () => 0)
+            const current = snapshot()
+            const pieces = Object.values(current).flat()
+            const radius = Math.max(...pieces.map(({m}) => Math.hypot(m[12], m[14])))
+            assert.ok(pieces.length > previousCount)
+            assert.ok(radius > previousRadius)
+            for (const [part, matrices] of Object.entries(previous)) {
+                assert.deepEqual(current[part].slice(0, matrices.length).map(({m}) => m.slice(0, 12)),
+                    matrices.map(({m}) => m.slice(0, 12)))
+            }
+            previous = current
+            previousCount = pieces.length
+            previousRadius = radius
+        }
+    } finally {
+        engine.dispose()
+    }
+})
+
 test('GM caverns load live spider spawn definitions with the spawn panel closed', () => {
     const chunks = load('cavernChunks')
     const world = {}

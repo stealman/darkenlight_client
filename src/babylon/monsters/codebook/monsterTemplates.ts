@@ -203,8 +203,7 @@ function createZombieTemplate(id: number, scale: number, albedo = 'zombie.jpg') 
     return new MonsterTemplate(id, 'zombie', albedo, 'zombie-normal', scale, null, 1.4)
 }
 
-// At the adult scale the glTF rig's root offset lowers the rendered body by 0.05 world units.
-function createGreatSpiderTemplate(id: number, albedo = 'great-spider.jpg', scale = 1.7) {
+function createGreatSpiderTemplate(id: number, albedo: string, scale: number) {
     return new MonsterTemplate(id, 'great-spider', albedo, 'great-spider-normal', scale, null, 1.4)
 }
 
@@ -240,10 +239,10 @@ export const MonsterTemplates = {
     KOBOLD: new MonsterTemplate(41, 'kobold', 'kobold', null, 0.46, null, 1.4),
     KOBOLD_HUNTER: new MonsterTemplate(42, 'kobold', 'kobold_brown', null, 0.46, null, 1.4),
     KOBOLD_2: new MonsterTemplate(43, 'kobold_2', 'kobold_2', null, 0.46, null, 1.4),
-    GREAT_SPIDER: createGreatSpiderTemplate(44),
+    GREAT_SPIDER: createGreatSpiderTemplate(44, 'great-spider.jpg', 1.4),
     GREAT_SPIDER_HATCHLING: createGreatSpiderTemplate(45, 'great-spider.jpg', 0.9),
-    VENOMOUS_SPIDER: createGreatSpiderTemplate(46, 'great-spider-venomous.jpg'),
-    CAVE_SPIDER: createGreatSpiderTemplate(50, 'great-spider-golden.jpg'),
+    VENOMOUS_SPIDER: createGreatSpiderTemplate(46, 'great-spider-venomous.jpg', 1.55),
+    CAVE_SPIDER: createGreatSpiderTemplate(50, 'great-spider-golden.jpg', 1.7),
     GIANT_RAT: createRatTemplate(47, 'rat.jpg'),
     SHADOW_RAT: createRatTemplate(48, 'rat-shadow.jpg'),
     FIRE_RAT: createRatTemplate(49, 'rat-fire.jpg'),

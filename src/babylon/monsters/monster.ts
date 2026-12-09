@@ -1,5 +1,5 @@
 import { MonsterModel } from '@/babylon/monsters/monsterModel'
-import { MonsterAATypes, MonsterType, MonsterTypes } from '@/babylon/monsters/codebook/monsterCodebook'
+import { MonsterAATypes, MonsterGroups, MonsterType, MonsterTypes } from '@/babylon/monsters/codebook/monsterCodebook'
 import { Utils } from '@/utils/utils'
 import { TransformNode, Vector3 } from '@babylonjs/core'
 import { ViewportManager } from '@/utils/viewport'
@@ -206,7 +206,9 @@ export class Monster implements Attackable, EffectTarget {
                 const idleDistance = Settings.getIdleAnimationDistance()
                 const dx = this.pos.x - MyPlayer.myChar.pos.x
                 const dz = this.pos.z - MyPlayer.myChar.pos.z
-                const animateIdle = !Settings.isDetalLevelLow() && (dx * dx) + (dz * dz) <= idleDistance * idleDistance
+                const animateIdle = !Settings.isDetalLevelLow() && (this.mobType.group === MonsterGroups.BATS
+                    ? this.insideView
+                    : dx * dx + dz * dz <= idleDistance * idleDistance)
                 this.model.doIdle(animateIdle)
             }
         }

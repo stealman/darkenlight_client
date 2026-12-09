@@ -436,9 +436,9 @@ export const MonsterTypes = {
         null,
     ),
 
-    GREAT_SPIDER: createGreatSpiderType(80, MonsterTemplates.GREAT_SPIDER.id, 0.6, 0.91, 1.5),
-    GREAT_SPIDER_HATCHLING: createGreatSpiderType(81, MonsterTemplates.GREAT_SPIDER_HATCHLING.id, 0.336, 0.5096, 3),
-    VENOMOUS_SPIDER: createGreatSpiderType(82, MonsterTemplates.VENOMOUS_SPIDER.id, 0.6, 0.91, 1.75),
+    GREAT_SPIDER: createGreatSpiderType(80, MonsterTemplates.GREAT_SPIDER.id, 0.5, 0.9, 1.5),
+    GREAT_SPIDER_HATCHLING: createGreatSpiderType(81, MonsterTemplates.GREAT_SPIDER_HATCHLING.id, 0.25, 0.5, 3),
+    VENOMOUS_SPIDER: createGreatSpiderType(82, MonsterTemplates.VENOMOUS_SPIDER.id, 0.55, 0.9, 1.75),
     CAVE_SPIDER: createGreatSpiderType(83, MonsterTemplates.CAVE_SPIDER.id, 0.6, 0.91, 1.5),
     GIANT_RAT: createRatType(90, MonsterTemplates.GIANT_RAT.id),
     SHADOW_RAT: createRatType(91, MonsterTemplates.SHADOW_RAT.id),
