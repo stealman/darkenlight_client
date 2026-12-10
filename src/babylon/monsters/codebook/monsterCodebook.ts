@@ -72,8 +72,15 @@ export const MonsterCodebook = {
         const mobType = model.type
 
         if (mobType.weapon) {
-            model.assignRhand(mobType.weapon.ids[0], mobType.weapon.mat, mobType.weapon.scale, mobType.weapon.rotation, mobType.weapon.position)
-       }
+            const {weaponModelId} = model.parent
+            const weapon = mobType.weapon
+            const id = weaponModelId !== undefined && weapon.ids.includes(weaponModelId) ? weaponModelId : weapon.ids[0]
+            this.equipWeapon(model, id, weapon)
+        }
+
+        if (mobType.shield) {
+            model.assignShield(mobType.shield.getRandomId(), mobType.shield.mat, mobType.shield.scale, mobType.shield.rotation, mobType.shield.position)
+        }
 
         if (mobType.armor) {
             model.assignChest(mobType.armor.getRandomId(), mobType.armor.mat, mobType.armor.scale, mobType.armor.rotation, mobType.armor.position)
@@ -82,7 +89,14 @@ export const MonsterCodebook = {
         if (mobType.helmet) {
             model.assignHelmet(mobType.helmet.getRandomId(), mobType.helmet.mat, mobType.helmet.scale, mobType.helmet.rotation, mobType.helmet.position)
         }
-    }
+    },
+
+    equipWeapon(model: MonsterModel, id: number, defaults: MonsterEquipData | null) {
+        const hasSpecificGrip = defaults?.ids.length === 1 && defaults.ids[0] === id
+        const grip = !hasSpecificGrip && this.usesKoboldRig(model.type.templateId) ? KOBOLD_PRIMITIVE_MELEE_GRIPS.get(id) : undefined
+        const rotation = grip ? grip.rotation ?? null : defaults?.rotation ?? null
+        model.assignRhand(id, defaults?.mat ?? 0, defaults?.scale, rotation, grip?.position ?? defaults?.position ?? null)
+    },
 }
 
 export class MonsterType {
@@ -111,7 +125,8 @@ export class MonsterType {
     aaType: string = MonsterAATypes.MELEE
 
     constructor(id: number, group: MonsterGroup, templateId: number, boxSize: number, boxHeight: number, walkAnimSpeed: number, weapon: MonsterEquipData | null, helmet: MonsterEquipData | null, armor: MonsterEquipData | null,
-                weaponSoundType: string, bodySoundType: string, parrySoundType: string | null, monsterSoundType: string, aaType: string | null, deathAnimSpeed: number = 2.5, attackSoundType: string | null = null, attackSoundProgress: number = 0.5) {
+                weaponSoundType: string, bodySoundType: string, parrySoundType: string | null, monsterSoundType: string, aaType: string | null, deathAnimSpeed: number = 2.5, attackSoundType: string | null = null, attackSoundProgress: number = 0.5,
+                public shield?: MonsterEquipData) {
         this.id = id
         this.group = group
         this.templateId = templateId
@@ -181,8 +196,6 @@ export class MonsterGroup {
 export const MonsterGroups = {
     SKELETON_MELEE: new MonsterGroup(1, 'Skeleton_Melee'),
     SKELETON_RANGED: new MonsterGroup(2, 'Skeleton_Ranged'),
-    WITHER_MELEE: new MonsterGroup(20, 'Wither_Melee'),
-    WITHER_RANGED: new MonsterGroup(21, 'Wither_Ranged'),
     ZOMBIE: new MonsterGroup(30, 'Zombie'),
     WIGHTS: new MonsterGroup(40, 'Wights'),
     KOBOLDS: new MonsterGroup(50, 'Kobolds'),
@@ -223,6 +236,12 @@ const SKELETON_SWORD_TRAIL: WeaponTrailProfile = {radius: 0.045, samples: 16, fa
 const koboldTrailScale = Vector3.One()
 Matrix.Scaling(...HUMAN_MODEL_SCALE).decompose(koboldTrailScale)
 const KOBOLD_WEAPON_TRAIL: WeaponTrailProfile = {emitterScale: koboldTrailScale, compact: false}
+const KOBOLD_PRIMITIVE_MELEE_GRIPS = new Map<number, {position: Vector3, rotation?: Vector3}>([
+    [EquipSlotModelsCb.PRIMITIVE_AXE.modelId, {position: new Vector3(-0.01, 0, 0.05)}],
+    [EquipSlotModelsCb.PRIMITIVE_MACE.modelId, {position: new Vector3(-0.01, 0.01, 0)}],
+    [EquipSlotModelsCb.PRIMITIVE_SWORD.modelId, {position: new Vector3(0, -0.01, 0)}],
+    [EquipSlotModelsCb.PRIMITIVE_SPEAR.modelId, {position: new Vector3(-0.02, 0.17, 0.03), rotation: new Vector3(0.26, 0.17, 0.17)}],
+])
 const SLOW_DEATH_ANIM_SPEED = 1.4
 
 function createGreatSpiderType(id: number, templateId: number, boxSize: number, boxHeight: number, walkAnimSpeed: number) {
@@ -406,7 +425,11 @@ export const MonsterTypes = {
         0.6,
         1.8,
         2.1,
-        new MonsterEquipData([EquipSlotModelsCb.HAND_AXE.modelId], 0.49, Vector3.Zero(), new Vector3(0, -0.02, 0), 0, KOBOLD_WEAPON_TRAIL),
+        new MonsterEquipData([
+            EquipSlotModelsCb.PRIMITIVE_AXE.modelId,
+            EquipSlotModelsCb.PRIMITIVE_SPEAR.modelId,
+            EquipSlotModelsCb.PRIMITIVE_MACE.modelId,
+        ], 0.49, Vector3.Zero(), new Vector3(0, -0.02, 0), 0, KOBOLD_WEAPON_TRAIL),
         null,
         null,
         WeaponSoundTypes.BONE,
@@ -423,8 +446,8 @@ export const MonsterTypes = {
         0.6,
         1.8,
         2.1,
-        new MonsterEquipData([EquipSlotModelsCb.HUNTINGBOW.modelId], 0.56,
-            new Vector3(0.7, -0.35, 0), new Vector3(-0.03, -0.06, -0.06), 0),
+        new MonsterEquipData([EquipSlotModelsCb.PRIMITIVE_BOW.modelId], 0.56,
+            new Vector3(0.35, 0.17, 0), new Vector3(0.01, -0.1, 0.02), 0),
         null,
         null,
         WeaponSoundTypes.BONE,
@@ -441,7 +464,8 @@ export const MonsterTypes = {
         0.6,
         1.8,
         2.1,
-        new MonsterEquipData([EquipSlotModelsCb.BROADSWORD.modelId], 0.49, Vector3.Zero(), new Vector3(0, -0.02, 0), 0, KOBOLD_WEAPON_TRAIL),
+        new MonsterEquipData([EquipSlotModelsCb.PRIMITIVE_SWORD.modelId], new Vector3(0.5, 0.65, 0.4),
+            new Vector3(0.35, 0, 0), new Vector3(-0.02, -0.02, 0.02), 0, KOBOLD_WEAPON_TRAIL),
         null,
         null,
         WeaponSoundTypes.SWORD,
@@ -461,45 +485,6 @@ export const MonsterTypes = {
     GREAT_BAT: createBatType(100, MonsterTemplates.GREAT_BAT.id),
     VAMPIRE_BAT: createBatType(101, MonsterTemplates.VAMPIRE_BAT.id),
     LIGHTNING_BAT: createBatType(102, MonsterTemplates.LIGHTNING_BAT.id, 'batLightning'),
-
-    // WITHER MELEE
-    WITHER: new MonsterType(200, MonsterGroups.WITHER_MELEE, MonsterTemplates.SKELETON_WARRIOR.id, 0.6, 1.8, 3.2, null, null, null, WeaponSoundTypes.BONE, BodySoundTypes.HARD, null, MonsterSoundTypes.SKELETON, null),
-
-    WITHER_CHAMPION: new MonsterType(
-        201,
-        MonsterGroups.WITHER_MELEE,
-        MonsterTemplates.SKELETON_WARRIOR.id,
-        0.6,
-        1.8,
-        3.2,
-        new MonsterEquipData([EquipSlotModelsCb.LONGSWORD.modelId], 0.8, null, new Vector3(-0.02, -0.08, 0.02), 0),
-        null,
-        null,
-        WeaponSoundTypes.SWORD,
-        BodySoundTypes.HARD,
-        WeaponSoundTypes.SWORD,
-        MonsterSoundTypes.SKELETON,
-        null,
-    ),
-
-    WITHER_KNIGHT: new MonsterType(
-        202,
-        MonsterGroups.WITHER_MELEE,
-        MonsterTemplates.SKELETON_WARRIOR.id,
-        0.6,
-        1.8,
-        3.2,
-        new MonsterEquipData([EquipSlotModelsCb.LONGSWORD.modelId], 0.9, null, new Vector3(-0.02, -0.08, 0.02), 2),
-        null,
-        null,
-        WeaponSoundTypes.SWORD,
-        BodySoundTypes.HARD,
-        WeaponSoundTypes.SWORD,
-        MonsterSoundTypes.SKELETON,
-        null,
-    ),
-
-    // WITHER RANGED
 
     // CAT TYPES
     HOUSE_CAT: new MonsterType(1001, MonsterGroups.CAT, 1001, 0.6, 1, 6, null, null, null, WeaponSoundTypes.BONE, BodySoundTypes.SOFT, null, MonsterSoundTypes.CAT, null),

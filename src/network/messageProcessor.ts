@@ -250,7 +250,8 @@ export const MessageProcessor = {
 
     addMonster(data: MonsterSpawnData) {
         MonsterCatalog.get(data.tp)
-        const added = MonsterManager.addMonster(data.id, data.tp, { x: data.x, z: data.z }, Number(data.hpp), data.mv, data.paf, data.role, data.alignment, data.guard, data.huntable === true)
+        const added = MonsterManager.addMonster(data.id, data.tp, { x: data.x, z: data.z }, Number(data.hpp),
+            data.mv, data.paf, data.role, data.alignment, data.guard, data.huntable === true, data.weaponModelId)
         const sheep = MonsterManager.monsters.get(data.id)
         if (sheep) {
             sheep.woolReadyAt = Date.now() + (data.woolCooldown ?? 0)

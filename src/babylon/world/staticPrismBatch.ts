@@ -140,6 +140,7 @@ export const StaticPrisms = {
 
     refreshGeometry() {
         prismBatch.refreshGeometry()
+        lowDetailDodecagonalBatch.refreshGeometry()
     },
 
     add(matrix: Matrix, uv: Vector2) {

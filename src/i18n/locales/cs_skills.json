@@ -14,7 +14,7 @@
       "nextLevelProgress": "Postup k další úrovni znalosti monster",
       "damageBonus": "+{percent} % poškození",
       "tags": {"UNDEAD": "Nemrtví", "ANIMAL": "Zvíře"},
-      "categories": {"Sheeps": "Ovce", "Kobolds": "Koboldi", "Skeletons": "Kostlivci", "Withers": "Witherové", "Zombies": "Zombie", "Wights": "Přízraky", "Cats": "Kočky", "Deers": "Jeleni", "Guards": "Stráže", "ARACHNIDS": "Pavoukovci", "RODENTS": "Hlodavci", "BATS": "Netopýři"}
+      "categories": {"Sheeps": "Ovce", "Kobolds": "Koboldi", "Skeletons": "Kostlivci", "Zombies": "Zombie", "Wights": "Přízraky", "Cats": "Kočky", "Deers": "Jeleni", "Guards": "Stráže", "ARACHNIDS": "Pavoukovci", "RODENTS": "Hlodavci", "BATS": "Netopýři"}
     },
     "categories": {
       "magic": "Magie",

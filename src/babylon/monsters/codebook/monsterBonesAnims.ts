@@ -151,11 +151,13 @@ export const MonsterBonesAnims = {
             model.lhandNode.parent = arrow.getTransformNode()
             model.attackBowAnim = template.getAnimationClip('Bow', KOBOLD_BOW.start, KOBOLD_BOW.end)
         } else {
-            const slash = template.id === MonsterTemplates.KOBOLD_PACK_LEADER.id ? 'Slash' : 'Axe Slash'
             model.attackAnims = [
-                template.getAnimationClip(slash + ' 1', 100, 175),
-                template.getAnimationClip(slash + ' 2', 200, 275),
+                template.getAnimationClip('Slash 1', 100, 175),
+                template.getAnimationClip('Slash 2', 200, 275),
             ]
+            if (template.id === MonsterTemplates.KOBOLD.id) {
+                model.spearAttackAnim = template.getAnimationClip('Spear Thrust', 675, 750)
+            }
         }
         model.deadAnim = template.getAnimationClip('Fall Back', 300, 400)
         MonsterCodebook.initEquip(model)

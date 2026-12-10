@@ -56,6 +56,7 @@ export class MonsterModel implements EquipBearer {
     idleAnim: MeshAnimation | undefined
     walkAnim: MeshAnimation | undefined
     attackAnims: MeshAnimation[] = []
+    spearAttackAnim?: MeshAnimation
     attackBowAnim: MeshAnimation | undefined
     venomSpitAnim: MeshAnimation | undefined
     deadAnim: MeshAnimation | undefined
@@ -65,6 +66,7 @@ export class MonsterModel implements EquipBearer {
     idleAnimationFrozen: boolean = false
 
     weaponEquipItem: EquipItem | null = null
+    shieldEquipItem: EquipItem | null = null
     equipSet: Set<EquipItem> = new Set()
 
     chestBone: Bone
@@ -114,12 +116,8 @@ export class MonsterModel implements EquipBearer {
         if (!lod || !camera) return
         if (initial) camera.getViewMatrix()
         const threshold = !initial && this.mesh.geometry === lod.far ? NEAR_LOD_DISTANCE_SQUARED : FAR_LOD_DISTANCE_SQUARED
-        const geometry = Vector3.DistanceSquared(this.parent.pos, camera.globalPosition) >= threshold ? lod.far : lod.near
-        if (this.mesh.geometry === geometry) return
-        // Rebuild the single submesh's index range for both swap directions.
-        this.mesh.releaseSubMeshes()
-        geometry.applyToMesh(this.mesh)
-        ActiveMeshFreezer.invalidate()
+        const useFar = Vector3.DistanceSquared(this.parent.pos, camera.globalPosition) >= threshold
+        if (this.template.applyDistanceLod(useFar)) ActiveMeshFreezer.invalidate()
     }
 
     getRhandBone(weaponId: number) {
@@ -132,15 +130,23 @@ export class MonsterModel implements EquipBearer {
     assignRhand(type: number, matIndex: number, scale = Vector3.One(), rotation: Vector3 | null, position: Vector3 | null) {
         this.weaponEquipItem = new EquipItem(EquipManager.itemTypes.get(type)!, matIndex, this, this.getRhandBone(type), scale, rotation, position,
             null, this.type.weapon?.trail)
-        if (MonsterCodebook.usesKoboldRig(this.type.templateId)) {
-            const item = this.weaponEquipItem
-            item.attachUsingFullBoneTransform(Matrix.Compose(scale, item.itemRotation ?? Quaternion.Identity(), item.itemPosition ?? Vector3.Zero()))
-        }
-        this.addEquippedItem(this.weaponEquipItem)
+        this.addHandEquipment(this.weaponEquipItem)
     }
 
     assignChest(type: number, matIndex: number, scale = Vector3.One(), rotation: Vector3 | null, position: Vector3 | null) {
         this.addEquippedItem(new EquipItem(EquipManager.itemTypes.get(type)!, matIndex, this, this.chestBone, scale, rotation, position))
+    }
+
+    assignShield(type: number, matIndex: number, scale = Vector3.One(), rotation: Vector3 | null, position: Vector3 | null) {
+        this.shieldEquipItem = new EquipItem(EquipManager.itemTypes.get(type)!, matIndex, this, this.lhandBone, scale, rotation, position)
+        this.addHandEquipment(this.shieldEquipItem)
+    }
+
+    private addHandEquipment(item: EquipItem) {
+        if (MonsterCodebook.usesKoboldRig(this.type.templateId)) {
+            item.attachUsingFullBoneTransform(Matrix.Compose(item.scale, item.itemRotation ?? Quaternion.Identity(), item.itemPosition ?? Vector3.Zero()))
+        }
+        this.addEquippedItem(item)
     }
 
     assignHelmet(type: number, matIndex: number, scale = Vector3.One(), rotation: Vector3 | null, position: Vector3 | null) {
@@ -274,8 +280,9 @@ export class MonsterModel implements EquipBearer {
     doAttackAnimation(effect?: MonsterAttackEffectKind, playAttackSound = true) {
         if (!this.isActive()) return
         this.idleAnimationFrozen = false
+        const spearAttack = this.weaponEquipItem?.type.id === EquipSlotModelsCb.PRIMITIVE_SPEAR.modelId ? this.spearAttackAnim : undefined
         const anim = effect === 'venomSpit' ? this.venomSpitAnim : this.parent.isWeaponRanged() ? this.attackBowAnim
-            : this.attackAnims[Utils.rollDice(this.attackAnims.length, true)]
+            : spearAttack ?? this.attackAnims[Utils.rollDice(this.attackAnims.length, true)]
         if (anim == null) {
             return
         }
@@ -538,6 +545,7 @@ export class MonsterModel implements EquipBearer {
         this.equipSet.forEach(item => item.disposeWeaponTrail())
         this.equipSet.clear()
         this.weaponEquipItem = null
+        this.shieldEquipItem = null
         this.pendingAttackSoundAnim = null
         MonsterLoader.monsterTemplates.get(this.template.id)?.freeClone(this.template)
         this.activeAnims.clear()

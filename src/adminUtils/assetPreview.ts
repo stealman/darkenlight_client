@@ -27,6 +27,7 @@ import { humanHouseDefaults } from '@/babylon/world/buildings/humanHouseLayout'
 import { StaticEquipPartsRenderer } from '@/babylon/world/statics/staticEquipPartsRenderer'
 import { EquipManager } from '@/babylon/item/equipManager'
 import { WeaponModelsCb } from '@/babylon/item/codebook/weaponModelsCb'
+import { PrimitiveShieldModel, PrimitiveWeaponModels, registerMonsterEquipmentModels } from '@/babylon/item/codebook/monsterEquipmentModels'
 import { Renderer } from '@/babylon/scene/renderer'
 import { Lights } from '@/babylon/scene/lights'
 import type { MeshAnimation } from '@/babylon/animations/animation'
@@ -121,7 +122,8 @@ export async function installAssetPreview(
         <label><input id="assetLoop" type="checkbox" checked> Loop</label><button id="assetPlay">Přehrát znovu</button>
         <label><input id="assetWeaponTrail" type="checkbox" checked> Trail zbraně</label>
         <label hidden><input id="assetSizeComparison" type="checkbox" checked> Postava pro porovnání velikosti</label>
-        <label class="admin-utils__field">Zbraň<select id="assetWeapon"></select></label></div>
+        <label class="admin-utils__field">Zbraň<select id="assetWeapon"></select></label>
+        <label class="admin-utils__field">Štít<select id="assetShield"></select></label></div>
         <p id="assetError" role="status"></p>`
     panel.append(controls)
     const equipmentEditor = createMonsterEquipmentEditor(controls.querySelector<HTMLElement>('#assetMotion')!)
@@ -135,6 +137,7 @@ export async function installAssetPreview(
     const weaponTrail = get<HTMLInputElement>('assetWeaponTrail')
     const sizeComparison = get<HTMLInputElement>('assetSizeComparison')
     const weapon = get<HTMLSelectElement>('assetWeapon')
+    const shield = get<HTMLSelectElement>('assetShield')
     const error = get<HTMLParagraphElement>('assetError')
     let tab = 'Postava'
     const storageKey = 'darkenlight.adminUtils.preview'
@@ -415,15 +418,35 @@ export async function installAssetPreview(
             const id = Number(weapon.value)
             let grip = null
             if (MonsterCodebook.usesKoboldRig(monster.type.templateId)) {
-                grip = monster.bowRhandBone && monster.getRhandBone(id) === monster.rhandBone
+                grip = !monster.type.weapon?.ids.includes(id) && monster.getRhandBone(id) === monster.rhandBone
                     ? MonsterTypes.KOBOLD.weapon : monster.type.weapon
             }
-            monster.assignRhand(id, 0, grip?.scale ?? Vector3.One(), grip?.rotation ?? null, grip?.position ?? null)
+            MonsterCodebook.equipWeapon(monster, id, grip)
         }
         equipmentEditor.refresh(monster)
     }
+    const updateShield = () => {
+        if (!monster?.lhandBone) return
+        if (monster.shieldEquipItem) {
+            EquipManager.removeEquippedItem(monster.shieldEquipItem)
+            monster.equipSet.delete(monster.shieldEquipItem)
+            monster.shieldEquipItem = null
+        }
+        if (shield.value) {
+            const id = Number(shield.value)
+            const grip = monster.type.shield?.ids.includes(id) ? monster.type.shield : null
+            monster.assignShield(id, grip?.mat ?? 0, grip?.scale ?? Vector3.One(), grip?.rotation ?? null, grip?.position ?? null)
+        }
+        equipmentEditor.refresh(monster)
+    }
+    registerMonsterEquipmentModels(EquipManager.itemTypes, scene)
     weapon.add(new Option('Bez zbraně', ''))
-    Object.values(WeaponModelsCb).forEach(value => weapon.add(new Option(value.model, String(value.id))))
+    for (const model of [...Object.values(WeaponModelsCb), ...PrimitiveWeaponModels]) {
+        weapon.add(new Option(model.model, String(model.id)))
+    }
+    shield.add(new Option('Bez štítu', ''))
+    shield.add(new Option('shield', String(EquipSlotModelsCb.SHIELD.modelId)))
+    shield.add(new Option(PrimitiveShieldModel.model, String(PrimitiveShieldModel.id)))
     const show = async (reset: boolean, roofTone?: RoofTileTone) => {
         clear()
         const current = generation
@@ -609,6 +632,7 @@ export async function installAssetPreview(
                             : 'Attack ' + (i + 1),
                         clip,
                     ]),
+                    ['Spear Thrust', monster.spearAttackAnim],
                     ['Bow', monster.attackBowAnim],
                     ['Venom Spit', monster.venomSpitAnim],
                     [isRat ? 'Death Tuck' : isBat ? 'Fall' : koboldRig ? 'Fall Back' : 'Death', monster.deadAnim],
@@ -620,7 +644,9 @@ export async function installAssetPreview(
                     animation.value = String(clips.findIndex(([, clip]) => clip === monster?.attackAnims[0]))
                 }
                 weapon.disabled = !monster.rhandBone
-                weapon.value = String(monster.type.weapon?.ids[0] ?? '')
+                weapon.value = String(monster.weaponEquipItem?.type.id ?? '')
+                shield.disabled = !monster.lhandBone
+                shield.value = String(monster.shieldEquipItem?.type.id ?? '')
                 equipmentEditor.refresh(monster)
                 play()
                 if (type === MonsterTypes.KOBOLD_HUNTER) camera.alpha = -Math.PI * .33
@@ -692,6 +718,7 @@ export async function installAssetPreview(
     loop.onchange = () => play()
     get('assetPlay').onclick = () => play()
     weapon.onchange = updateWeapon
+    shield.onchange = updateShield
     sizeComparison.onchange = () => void updateSizeComparison()
     weaponTrail.onchange = () => {
         if (weaponTrail.checked) return
@@ -706,7 +733,7 @@ export async function installAssetPreview(
         clips.forEach(([, clip]) => clip.onAnimFrame())
         const clip = clips[Number(animation.value)]?.[1]
         const item = monster.weaponEquipItem
-        if (weaponTrail.checked && item?.type.cbData.weaponTipPosition && clip?.running && monster.attackAnims.includes(clip)) {
+        if (weaponTrail.checked && item?.type.cbData.weaponTipPosition && clip?.running && (clip === monster.spearAttackAnim || monster.attackAnims.includes(clip))) {
             const frame = clip.actualFrame % (clip.toFrame - clip.fromFrame)
             if (trailClip !== clip || frame < trailFrame) item.setWeaponTrailEnabled(true)
             trailClip = clip

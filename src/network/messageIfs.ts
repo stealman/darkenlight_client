@@ -14,6 +14,7 @@ export interface AwakeningResultData {
 export interface MonsterSpawnData {
     skulls?: number
     woolCooldown?: number
+    weaponModelId?: number
     id: number
     tp: number
     x: number

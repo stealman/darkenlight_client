@@ -52,10 +52,19 @@ export const MonsterLoader = {
             const near = nearMeshes[0], far = farMeshes[0]
             const nearBones = near.skeleton?.bones, farBones = far.skeleton?.bones
             if (!near.geometry || !far.geometry || near.subMeshes.length !== 1 || far.subMeshes.length !== 1
-                || near.morphTargetManager || far.morphTargetManager || near.numBoneInfluencers !== far.numBoneInfluencers
+                || near.numBoneInfluencers !== far.numBoneInfluencers
                 || far.getTotalIndices() >= near.getTotalIndices() || !nearBones || !farBones || nearBones.length !== farBones.length
                 || nearBones.some((bone, i) => bone.name !== farBones[i].name || bone.getIndex() !== farBones[i].getIndex())) return
-            template.distanceLod = {near: near.geometry, far: far.geometry}
+            const nearMorphTargets = near.morphTargetManager, farMorphTargets = far.morphTargetManager
+            if (nearMorphTargets || farMorphTargets) {
+                // Vertex-attribute morphs write into shared geometry and cannot be swapped independently per clone.
+                if (!nearMorphTargets?.isUsingTextureForTargets || !farMorphTargets?.isUsingTextureForTargets
+                    || nearMorphTargets.numTargets !== farMorphTargets.numTargets) return
+                for (let i = 0; i < nearMorphTargets.numTargets; i++) {
+                    if (nearMorphTargets.getTarget(i).name !== farMorphTargets.getTarget(i).name) return
+                }
+            }
+            template.distanceLod = {near: near.geometry, far: far.geometry, farMorphTargets}
         } catch (error) {
             console.warn(`Distance LOD unavailable for ${template.meshName}`, error)
         }

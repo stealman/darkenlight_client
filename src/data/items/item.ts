@@ -190,6 +190,12 @@ export const EquipSlotModelsCb = {
     BATTLEBOW: new EquipSlotModel(530, EquipItemSlots.R_HAND, WeaponTypes.BOW),
     CRYSTALWAND: new EquipSlotModel(540, EquipItemSlots.R_HAND, WeaponTypes.WAND),
 
+    PRIMITIVE_SPEAR: new EquipSlotModel(550, EquipItemSlots.R_HAND, WeaponTypes.POLEARM),
+    PRIMITIVE_SWORD: new EquipSlotModel(551, EquipItemSlots.R_HAND, WeaponTypes.SWORD),
+    PRIMITIVE_AXE: new EquipSlotModel(552, EquipItemSlots.R_HAND, WeaponTypes.AXE),
+    PRIMITIVE_MACE: new EquipSlotModel(553, EquipItemSlots.R_HAND, WeaponTypes.MACE),
+    PRIMITIVE_BOW: new EquipSlotModel(554, EquipItemSlots.R_HAND, WeaponTypes.BOW),
+
     ARMOR_PLATE: new EquipSlotModel(1000, EquipItemSlots.BODY, null),
 
     HELM: new EquipSlotModel(1100, EquipItemSlots.HEAD, null),
@@ -199,6 +205,7 @@ export const EquipSlotModelsCb = {
     LEGS_PLATE: new EquipSlotModel(1300, EquipItemSlots.LEGS, null),
 
     SHIELD: new EquipSlotModel(1400, EquipItemSlots.L_HAND, null),
+    PRIMITIVE_SHIELD: new EquipSlotModel(1401, EquipItemSlots.L_HAND, null),
 
     CHAIN_MAIL: new EquipSlotModel(2000, EquipItemSlots.BODY, null),
 

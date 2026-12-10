@@ -54,7 +54,8 @@ export class Monster implements Attackable, EffectTarget {
     nextIdleSoundAt: number = 0
     publiclyVisibleAffects: Map<number, PubliclyVisibleAffect> = new Map<number, PubliclyVisibleAffect>()
 
-    constructor(id: number, mobType: MonsterType, xPos: number, zPos: number, hpp: number, alignment: 'evil' | 'neutral' | 'friendly' = 'evil') {
+    constructor(id: number, mobType: MonsterType, xPos: number, zPos: number, hpp: number,
+                alignment: 'evil' | 'neutral' | 'friendly' = 'evil', readonly weaponModelId?: number) {
         this.id = id
         this.mobType = mobType
         this.hpPercent = hpp

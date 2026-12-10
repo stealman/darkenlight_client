@@ -14,7 +14,7 @@
       "nextLevelProgress": "Progress to the next monster knowledge level",
       "damageBonus": "+{percent}% damage",
       "tags": {"UNDEAD": "Undead", "ANIMAL": "Animal"},
-      "categories": {"Sheeps": "Sheep", "Kobolds": "Kobolds", "Skeletons": "Skeletons", "Withers": "Withers", "Zombies": "Zombies", "Wights": "Wights", "Cats": "Cats", "Deers": "Deer", "Guards": "Guards", "ARACHNIDS": "Arachnids", "RODENTS": "Rodents", "BATS": "Bats"}
+      "categories": {"Sheeps": "Sheep", "Kobolds": "Kobolds", "Skeletons": "Skeletons", "Zombies": "Zombies", "Wights": "Wights", "Cats": "Cats", "Deers": "Deer", "Guards": "Guards", "ARACHNIDS": "Arachnids", "RODENTS": "Rodents", "BATS": "Bats"}
     },
     "categories": {
       "magic": "Magic",

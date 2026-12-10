@@ -98,7 +98,8 @@ export function createMonsterEquipmentEditor(container: HTMLElement) {
                     original.set(item, snapshot(item))
                     edited.set(item, clone(original.get(item)!))
                 }
-                const slot = item === model?.weaponEquipItem ? 'Zbraň' : item.bone === model?.chestBone ? 'Zbroj' : item.bone === model?.headBone ? 'Helma' : item.bone.name
+                const slot = item === model?.weaponEquipItem ? 'Zbraň' : item === model?.shieldEquipItem ? 'Štít'
+                    : item.bone === model?.chestBone ? 'Zbroj' : item.bone === model?.headBone ? 'Helma' : item.bone.name
                 return new Option(`${slot} · ${item.type.cbData.model} (${item.type.id})`, String(index))
             }))
             if (previous && items.includes(previous)) select.value = String(items.indexOf(previous))

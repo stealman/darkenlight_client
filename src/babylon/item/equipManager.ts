@@ -1,7 +1,8 @@
 import { Bone, Color4, GPUParticleSystem, Matrix, Material, Mesh, ParticleSystem, PBRMaterial, Quaternion, Scene, SceneLoader, Texture, TrailMesh, TransformNode, Vector2, Vector3, VertexData } from '@babylonjs/core'
-import { WeaponsCbManager } from '@/babylon/item/codebook/weaponModelsCb'
+import { WeaponModelsCb, WeaponsCbManager } from '@/babylon/item/codebook/weaponModelsCb'
 import { ArmorsCbManager } from '@/babylon/item/codebook/armorsModelsCb'
 import { EquipCbItem } from '@/babylon/item/codebook/equipCbItem'
+import { PrimitiveWeaponModels, registerMonsterEquipmentModels } from '@/babylon/item/codebook/monsterEquipmentModels'
 import { Materials } from '@/babylon/materials'
 import { trackSpellGlowMesh, untrackSpellGlowMesh } from '@/babylon/gfx/spellGlowLayer'
 import { Lights } from '@/babylon/scene/lights'
@@ -437,7 +438,11 @@ export class EquipItemType {
     async initializeMeshGlb(parentNode: TransformNode, scene: Scene, fileName: string, material: PBRMaterial | null, position: Vector3 = Vector3.Zero(), rotation: Vector3 = Vector3.Zero(), scale: Vector3 = Vector3.One(), castsShadows = true) {
         const result = await SceneLoader.ImportMeshAsync('', '', modelAssetUrl('/models/equip/' + fileName, scene), scene)
         if (scene.isDisposed) return
-        const source = result.meshes[0].getChildMeshes()[0] as Mesh
+        this.initializeMesh(parentNode, result.meshes[0].getChildMeshes()[0] as Mesh, material, position, rotation, scale, castsShadows)
+    }
+
+    initializeMesh(parentNode: TransformNode, source: Mesh, material: PBRMaterial | null, position: Vector3, rotation: Vector3, scale: Vector3, castsShadows = true) {
+        const scene = source.getScene()
         source.position = position
         source.rotation = rotation
         source.scaling = scale
@@ -598,6 +603,7 @@ export const EquipManager = {
             this.headSunShadows = null
         }
         WeaponsCbManager.registerModels(this.itemTypes, scene)
+        registerMonsterEquipmentModels(this.itemTypes, scene)
         await this.initializeArmors(scene)
     },
 
@@ -612,10 +618,10 @@ export const EquipManager = {
     async preloadWeapons() {
         // Nearby models may already be loading. Finish the remaining work
         // behind the overlay so walking into a settlement doesn't start it.
-        const types = this.itemTypes.values()
+        const models = [...Object.values(WeaponModelsCb), ...PrimitiveWeaponModels].values()
         await Promise.all(Array.from({length: 4}, async () => {
-            for (const type of types) {
-                if (type.loadMesh) await this.requestModel(type.id)
+            for (const model of models) {
+                await this.requestModel(model.id)
             }
         }))
     },

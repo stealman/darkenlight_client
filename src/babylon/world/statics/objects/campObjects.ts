@@ -589,15 +589,19 @@ export class HayStack extends BaseStaticObject {
 export class Stump extends CampObject {
     private readonly cutMaterial: Vector2
     private static readonly DIAMETER = 0.66
+    private static readonly CUT_DIAMETER = 0.62
+    private readonly prismTarget = LowDetailDodecagonalPrisms.prefab ? LowDetailDodecagonalPrisms : StaticPrisms
+    protected readonly widthScale: number = 0.7
 
     constructor(type: number, position: Vector3, woodMaterial: Vector2, cutMaterial: Vector2, metadata?: CampObjectMetadata) {
         super(type, position, woodMaterial, cutMaterial, metadata)
         this.cutMaterial = cutMaterial
-        this.secondaryPrefab = StaticPrisms.prefab ?? undefined
+        this.secondaryPrefab = this.prismTarget.prefab ?? undefined
     }
 
     getContactShadowSize() {
-        return {width: Stump.DIAMETER, depth: Stump.DIAMETER}
+        const diameter = Stump.DIAMETER * this.widthScale
+        return {width: diameter, depth: diameter}
     }
 
     render() {
@@ -605,13 +609,18 @@ export class Stump extends CampObject {
     }
 
     protected renderStump(weathered: boolean) {
-        this.part(Stump.DIAMETER, 0.54, Stump.DIAMETER, 0, 0.27, 0, this.material, 0,
-            weathered ? 'woodTopWithMoss' : true, StaticPrisms)
-        this.part(0.62, 0.04, 0.62, 0, 0.56, 0, this.cutMaterial, 0, weathered ? 'stumpCut' : false, StaticPrisms)
+        const diameter = Stump.DIAMETER * this.widthScale
+        const cutDiameter = Stump.CUT_DIAMETER * this.widthScale
+        this.part(diameter, 0.54, diameter, 0, 0.27, 0, this.material, 0,
+            weathered ? 'woodTopWithMoss' : true, this.prismTarget)
+        this.part(cutDiameter, 0.04, cutDiameter, 0, 0.56, 0, this.cutMaterial, 0,
+            weathered ? 'stumpCut' : false, this.prismTarget)
     }
 }
 
 export class StumpWithAxe extends Stump {
+    protected override readonly widthScale = 1
+
     prepareAxe() {
         this.prefab ??= StaticEquipPartsRenderer.getPrefab(WeaponModelsCb.HAND_AXE.id) ?? null
     }

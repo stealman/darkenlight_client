@@ -66,6 +66,17 @@ test('danger skull counts arrive with spawns and update only in the current worl
     assert.equal(monster.skulls, 0)
 })
 
+test('monster spawn forwards the server-selected weapon model', async () => {
+    const weapons = []
+    const {MessageProcessor} = loadModule('network/messageProcessor.ts', {
+        '@/babylon/monsters/monsterManager': {MonsterManager: {addMonster(...args) {weapons.push(args.at(-1))}, monsters: new Map()}},
+        '@/data/monsterCatalog': {MonsterCatalog: {get() {}}},
+    })
+    const spawn = {id: 42, tp: 70, x: 2, z: 3, hpp: 100}
+    await MessageProcessor.processResponse([{t: 3, d: {...spawn, weaponModelId: 550}}, {t: 3, d: {...spawn, id: 43, tp: 71}}])
+    assert.deepEqual(weapons, [550, undefined])
+})
+
 test('world mutation messages render once through the complete world renderer', async () => {
     const calls = []
     const TreeManager = {addTree(data) {calls.push('addTree'); return data.levelOnly !== true}, removeTreeAt() {calls.push('removeTree')},

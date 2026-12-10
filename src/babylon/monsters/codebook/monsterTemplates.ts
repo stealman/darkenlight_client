@@ -1,5 +1,5 @@
 import { AnimationGroup, AssetContainer, Mesh, PBRMaterial, Skeleton, Vector3 } from '@babylonjs/core'
-import type { Geometry } from '@babylonjs/core'
+import type { Geometry, MorphTargetManager } from '@babylonjs/core'
 import { BabylonUtils } from '@/babylon/utils'
 import { Monster } from '@/babylon/monsters/monster'
 import { Lights } from '@/babylon/scene/lights'
@@ -32,7 +32,8 @@ export class MonsterTemplate {
 
     // Original GLTF data used as source of clones
     assetContainer?: AssetContainer
-    distanceLod?: Readonly<{near: Geometry, far: Geometry}>
+    distanceLod?: Readonly<{near: Geometry, far: Geometry, farMorphTargets: MorphTargetManager | null}>
+    private distanceMorphs?: {near: MorphTargetManager, far: MorphTargetManager}
     material?: PBRMaterial
     selectedMaterial?: PBRMaterial
 
@@ -147,6 +148,50 @@ export class MonsterTemplate {
             this.animationClips.set(key, clip)
         }
         return clip
+    }
+
+    applyDistanceLod(useFar: boolean): boolean {
+        const lod = this.distanceLod!
+        const mesh = this.mesh
+        const geometry = useFar ? lod.far : lod.near
+        if (mesh.geometry === geometry) return false
+
+        const morphs = lod.farMorphTargets ? this.getDistanceMorphs(lod.farMorphTargets) : undefined
+        if (morphs) mesh.morphTargetManager = null
+        // Rebuild the single submesh's index range for both swap directions.
+        mesh.releaseSubMeshes()
+        geometry.applyToMesh(mesh)
+        if (morphs) {
+            const {near, far} = morphs
+            if (useFar) {
+                far.areUpdatesFrozen = true
+                for (let i = 0; i < near.numTargets; i++) far.getTarget(i).influence = near.getTarget(i).influence
+                far.areUpdatesFrozen = false
+            }
+            mesh.morphTargetManager = useFar ? far : near
+        }
+        return true
+    }
+
+    private getDistanceMorphs(source: MorphTargetManager) {
+        if (this.distanceMorphs) return this.distanceMorphs
+        const mesh = this.mesh
+        const near = mesh.morphTargetManager!
+        const far = source.clone()
+        // Animation groups target the near morphs for the lifetime of the clone.
+        const observers = Array.from({length: near.numTargets}, (_, i) => {
+            const target = near.getTarget(i)
+            const distant = far.getTarget(i)
+            return target.onInfluenceChanged.add(() => {
+                if (mesh.morphTargetManager === far) distant.influence = target.influence
+            })
+        })
+        mesh.onDisposeObservable.addOnce(() => {
+            observers.forEach((observer, i) => near.getTarget(i).onInfluenceChanged.remove(observer))
+            far.dispose()
+            near.dispose()
+        })
+        return this.distanceMorphs = {near, far}
     }
 
     activateClone (clone: MonsterTemplate) {

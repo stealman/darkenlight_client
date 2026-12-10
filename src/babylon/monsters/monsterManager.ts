@@ -35,7 +35,9 @@ export const MonsterManager = {
         await MonsterLoader.prepareRuntimeClones()
     },
 
-    addMonster (id: number, type: number, position: { x: number, z: number }, hpp: number, mv: number[] | undefined, ef: [{tp: number, p: number}] | undefined, role?: string, alignment?: string, guard?: any, huntable: boolean = false) {
+    addMonster (id: number, type: number, position: { x: number, z: number }, hpp: number, mv: number[] | undefined,
+                ef: [{tp: number, p: number}] | undefined, role?: string, alignment?: string, guard?: any,
+                huntable: boolean = false, weaponModelId?: number) {
         if (role === 'guard' && guard) {
             return NpcManager.addGuard({id, tp: type, x: position.x, z: position.z, hpp, mv, paf: ef, role, alignment, guard})
         }
@@ -51,7 +53,8 @@ export const MonsterManager = {
             if (ef) mob!.consumePubliclyVisibleAffects(ef)
         } else {
             const monsterType: MonsterType = MonsterCodebook.getMonsterTypeById(type)
-            const monster = new Monster(id, monsterType, position.x, position.z, hpp, alignment === 'neutral' || alignment === 'friendly' ? alignment : 'evil')
+            const monster = new Monster(id, monsterType, position.x, position.z, hpp,
+                alignment === 'neutral' || alignment === 'friendly' ? alignment : 'evil', weaponModelId)
             monster.huntable = huntable
             const monsterModel = new MonsterModel(monsterType, monster)
             monster.model = monsterModel
