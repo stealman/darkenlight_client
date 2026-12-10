@@ -3,7 +3,7 @@ import { Lights } from '@/babylon/scene/lights'
 import { EquipManager } from '@/babylon/item/equipManager'
 import { modelAssetUrl } from '@/babylon/modelAssetUrl'
 import type { CharacterGender } from './characterAppearance'
-import { HUMAN_MODEL_FILE, getHumanAnimationRange } from './humanModelRig'
+import { HUMAN_MODEL_FILE, HUMAN_MODEL_SCALE, getHumanAnimationRange } from './humanModelRig'
 import { getCharacterEquipmentSources, preloadCharacterEquipmentFitting } from './characterEquipmentFitting'
 import { loadCharacterHead } from './characterHead'
 import { getCharacterBodyMaterial } from './characterMaterial'
@@ -85,7 +85,7 @@ export function configureBodyTransform(body: AbstractMesh) {
     // Use the runtime scale in the pool too so Babylon prepares the
     // same normal transformation in the body shader before activation.
     // The negative Z scale preserves glTF handedness.
-    body.scaling = new Vector3(0.3, 0.28, -0.3)
+    body.scaling = new Vector3(...HUMAN_MODEL_SCALE)
     body.rotation = Vector3.Zero()
 }
 

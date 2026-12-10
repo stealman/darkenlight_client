@@ -1,8 +1,8 @@
 import monsterNames from 'virtual:admin-monster-names'
 import { createMonsterEquipmentEditor } from './monsterEquipmentEditor'
+import { createPreviewCharacter } from './previewCharacter'
 import { SpecimenPrefabs } from '@/babylon/world/statics/objects/specimens'
-import { ArcRotateCamera, Mesh, Scene, TransformNode, Vector3 } from '@babylonjs/core'
-import type { Matrix } from '@babylonjs/core'
+import { ArcRotateCamera, Mesh, Scene, TransformNode, Vector3, type Matrix } from '@babylonjs/core'
 import type { CharacterModel } from '@/babylon/character/characterModel'
 import type { Monster } from '@/babylon/monsters/monster'
 import { MonsterModel } from '@/babylon/monsters/monsterModel'
@@ -47,6 +47,7 @@ import type { TreePlacement } from '@/babylon/world/trees/treeRenderer'
 import type { TreeSnowFootprint } from '@/babylon/world/trees/treeGroundSurface'
 import { createEntranceSnowCoverMask } from '@/babylon/world/snowCoverMask'
 import { Settings } from '@/settings/settings'
+import { EquipSlotModelsCb } from '@/data/items/item'
 import type { RoofTileTone } from '@game/world/buildings/buildingAppearance'
 
 function countStaticPlotTriangles(
@@ -117,6 +118,7 @@ export async function installAssetPreview(
         <div id="assetMotion"><label class="admin-utils__field">Animace<select id="assetAnimation"></select></label>
         <label><input id="assetLoop" type="checkbox" checked> Loop</label><button id="assetPlay">Přehrát znovu</button>
         <label><input id="assetWeaponTrail" type="checkbox" checked> Trail zbraně</label>
+        <label hidden><input id="assetSizeComparison" type="checkbox" checked> Postava pro porovnání velikosti</label>
         <label class="admin-utils__field">Zbraň<select id="assetWeapon"></select></label></div>
         <p id="assetError" role="status"></p>`
     panel.append(controls)
@@ -129,6 +131,7 @@ export async function installAssetPreview(
     const animation = get<HTMLSelectElement>('assetAnimation')
     const loop = get<HTMLInputElement>('assetLoop')
     const weaponTrail = get<HTMLInputElement>('assetWeaponTrail')
+    const sizeComparison = get<HTMLInputElement>('assetSizeComparison')
     const weapon = get<HTMLSelectElement>('assetWeapon')
     const error = get<HTMLParagraphElement>('assetError')
     let tab = 'Postava'
@@ -151,6 +154,9 @@ export async function installAssetPreview(
     if (saved.tab === 'Monsters' && saved.choice === '-1004') {
         saved.choice = String(MonsterTypes.GREAT_BAT.id)
     }
+    if (saved.tab === 'Monsters' && saved.choice === '-1054') {
+        saved.choice = String(MonsterTypes.KOBOLD.id)
+    }
     let monster: MonsterModel | null = null
     let clips: [string, MeshAnimation][] = []
     let trailClip: MeshAnimation | null = null
@@ -161,6 +167,49 @@ export async function installAssetPreview(
     let generation = 0
     const parent = new TransformNode('assetPreview', scene)
     getCharacter().node.parent = parent
+    const comparisonPosition = new Vector3(.65, 0, .41)
+    let comparison: CharacterModel | undefined
+    let comparisonLoad: Promise<CharacterModel> | undefined
+    const loadComparison = async () => {
+        const { CharacterModel } = await import('@/babylon/character/characterModel')
+        const data = createPreviewCharacter('M')
+        data.id = -1055
+        data.insideView = false
+        data.pos.copyFrom(comparisonPosition)
+        const model = await CharacterModel.create(data, true)
+        if (!scene.isDisposed && model.model) {
+            model.node.parent = parent
+            model.assignArmor(EquipSlotModelsCb.CHAIN_MAIL.modelId, 0)
+            model.assignLeftPauldron(EquipSlotModelsCb.CHAIN_PAULDRONS.modelId, 0)
+            model.assignRightPauldron(EquipSlotModelsCb.CHAIN_PAULDRONS.modelId, 0)
+            model.assignLeftLeg(EquipSlotModelsCb.CHAIN_GREAVES.modelId, 0)
+            model.assignRightLeg(EquipSlotModelsCb.CHAIN_GREAVES.modelId, 0)
+            model.removeFromView()
+        }
+        return model
+    }
+    const updateSizeComparison = async () => {
+        const selected = monster
+        if (selected?.type !== MonsterTypes.KOBOLD) return
+        const visible = sizeComparison.checked
+        selected.node.position.set(visible ? -comparisonPosition.x : 0, 0, visible ? -comparisonPosition.z : 0)
+        camera.target.set(0, visible ? .92 : .78, 0)
+        camera.radius = visible ? 4.65 : 3.65
+        if (!visible) {
+            comparison?.removeFromView()
+            return
+        }
+        try {
+            comparison ??= await (comparisonLoad ??= loadComparison())
+            if (!scene.isDisposed && comparison.model && monster === selected && sizeComparison.checked) {
+                await comparison.addToView()
+            }
+        } catch (e) {
+            comparisonLoad = undefined
+            if (monster === selected) error.textContent = String(e)
+            console.error(e)
+        }
+    }
     const rotatePreview = () => {
         parent.rotation.y = Number(rotationSlider.value) * Math.PI / 180
         rotationOutput.value = rotationSlider.value + '°'
@@ -220,6 +269,8 @@ export async function installAssetPreview(
     }
     const clear = () => {
         generation++
+        sizeComparison.parentElement!.hidden = true
+        comparison?.removeFromView()
         const showMonsterGround = tab === 'Monsters'
         if (showMonsterGround) monsterGround ??= createMonsterPreviewGround(scene, ground)
         monsterGround?.setEnabled(showMonsterGround)
@@ -295,7 +346,8 @@ export async function installAssetPreview(
         attackPreviewEffect = target && monster
             ? target === monster.venomSpitAnim ? 'venomSpit' : monster.attackAnims.includes(target) ? monster.type.attackEffect : undefined
             : undefined
-        const speed = target && attackPreviewEffect ? getMonsterAttackAnimationSpeed(target, attackPreviewDuration) : 1
+        const walkSpeed = monster?.type === MonsterTypes.KOBOLD && target === monster.walkAnim ? monster.type.walkAnimSpeed : 1
+        const speed = target && attackPreviewEffect ? getMonsterAttackAnimationSpeed(target, attackPreviewDuration) : walkSpeed
         if (attackPreviewEffect && monster && blend) {
             // A three-quarter view keeps both the fangs and the end of the short arc in frame.
             const profile = MonsterAttackEffects[attackPreviewEffect]
@@ -325,7 +377,10 @@ export async function installAssetPreview(
             monster.weaponEquipItem = null
         }
         trailClip = null
-        if (weapon.value) monster.assignRhand(Number(weapon.value), 0, Vector3.One(), null, null)
+        if (weapon.value) {
+            const grip = monster.type === MonsterTypes.KOBOLD ? monster.type.weapon : null
+            monster.assignRhand(Number(weapon.value), 0, grip?.scale ?? Vector3.One(), grip?.rotation ?? null, grip?.position ?? null)
+        }
         equipmentEditor.refresh(monster)
     }
     weapon.add(new Option('Bez zbraně', ''))
@@ -339,6 +394,7 @@ export async function installAssetPreview(
         if (!choice.value) return
         try {
             const id = Number(choice.value)
+            const isKobold = id === MonsterTypes.KOBOLD.id
             const isStoneWall = tab === 'Statics' && id === 210
             const isHumanHouse = tab === 'Buildings' && id === 1
             const isHumanShelter = tab === 'Buildings' && id === 2
@@ -355,7 +411,7 @@ export async function installAssetPreview(
                 const meta = id === 403 ? { bannerIndex: 0 } : id === 301 ? { facing: '+Z', fur: true } : { facing: '+Z' }
                 parameters.value = JSON.stringify({ ...StaticObjectsCodebook.get(id), meta }, null, 2)
             } else if (reset) parameters.value = JSON.stringify(tab === 'Buildings' ? { facing: '+Z', doorOpen: false }
-                : { ...Object.values(MonsterTypes).find(v => v.id === id) }, null, 2)
+                : { ...MonsterCodebook.getMonsterTypeById(id) }, null, 2)
             const data = JSON.parse(parameters.value)
             if (roofTone) {
                 data.roofTone = roofTone
@@ -508,14 +564,14 @@ export async function installAssetPreview(
                     [isBat ? 'Hover' : 'Idle', monster.idleAnim],
                     [isBat ? 'Flight' : 'Walk', monster.walkAnim],
                     ...monster.attackAnims.map((clip, i): [string, MeshAnimation] => [
-                        isRat || isBat || MonsterCodebook.usesNewSkeletonAnimations(type.templateId)
+                        isRat || isBat || isKobold || MonsterCodebook.usesNewSkeletonAnimations(type.templateId)
                             ? clip.animation.name.replace(/_\d+$/, '')
                             : 'Attack ' + (i + 1),
                         clip,
                     ]),
                     ['Bow', monster.attackBowAnim],
                     ['Venom Spit', monster.venomSpitAnim],
-                    [isRat ? 'Death Tuck' : isBat ? 'Fall' : 'Death', monster.deadAnim],
+                    [isRat ? 'Death Tuck' : isBat ? 'Fall' : isKobold ? 'Fall Back' : 'Death', monster.deadAnim],
                     [isRat ? 'Death Splay' : 'Death 2', monster.alternateDeadAnim],
                 ]
                 clips = availableClips.filter((entry): entry is [string, MeshAnimation] => entry[1] != null)
@@ -529,6 +585,11 @@ export async function installAssetPreview(
                 play()
                 camera.target.set(0, isBat ? 0.87 : isRat ? 0.35 : 1, 0)
                 camera.radius = isBat ? 3.45 : isRat ? 2.7 : 5
+                if (isKobold) {
+                    camera.alpha = -Math.PI * 0.28
+                    sizeComparison.parentElement!.hidden = false
+                    void updateSizeComparison()
+                }
             }
             if (tab !== 'Statics' && tab !== 'Buildings') rotatePreview()
         } catch (e) { error.textContent = String(e); console.error(e) }
@@ -594,6 +655,7 @@ export async function installAssetPreview(
     loop.onchange = () => play()
     get('assetPlay').onclick = () => play()
     weapon.onchange = updateWeapon
+    sizeComparison.onchange = () => void updateSizeComparison()
     weaponTrail.onchange = () => {
         if (weaponTrail.checked) return
         monster?.weaponEquipItem?.stopWeaponTrailImmediately()
@@ -636,6 +698,12 @@ export async function installAssetPreview(
             attackPreviewFrame = frame
         }
         monster.equipSet.forEach(item => item.onFrame())
+        if (comparison?.model?.isEnabled()) {
+            comparison.worldMatrix.copyFrom(comparison.model.computeWorldMatrix(true))
+            comparison.worldMatrix.decompose(undefined, comparison.rotationQuaternion)
+            comparison.skeleton?.prepare()
+            comparison.equipSet.forEach(item => item.onFrame())
+        }
     })
     return indoor.refreshCharacter
 }

@@ -236,7 +236,10 @@ export const MonsterTemplates = {
     ZOMBIE_ROTTEN: createZombieTemplate(11, ZOMBIE_SCALE, 'zombie-rotten.jpg'),
     ZOMBIE: createZombieTemplate(12, ZOMBIE_SCALE),
     ZOMBIE_MUTANT: createZombieTemplate(13, 1.995, 'zombie-mutant.jpg'),
-    KOBOLD: new MonsterTemplate(41, 'kobold', 'kobold', null, 0.46, null, 1.4),
+    KOBOLD: new MonsterTemplate(
+        41, 'kobold-new', 'kobold-new.jpg', 'kobold-new-normal', 1.65, null, 1.4,
+        MonsterTemplate.DEFAULT_SELECTED_EMISSIVE_STRENGTH, null, 'kobold-new-metalic',
+    ),
     KOBOLD_HUNTER: new MonsterTemplate(42, 'kobold', 'kobold_brown', null, 0.46, null, 1.4),
     KOBOLD_2: new MonsterTemplate(43, 'kobold_2', 'kobold_2', null, 0.46, null, 1.4),
     GREAT_SPIDER: createGreatSpiderTemplate(44, 'great-spider.jpg', 1.4),

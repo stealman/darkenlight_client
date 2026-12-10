@@ -1,6 +1,7 @@
 import type { Skeleton } from '@babylonjs/core'
 
 export const HUMAN_MODEL_FILE = 'human_male.glb'
+export const HUMAN_MODEL_SCALE = [0.3, 0.28, -0.3] as const
 export const HUMAN_ANIMATION_SPEED = { idle: 1, walk: 3, run: 3.2, combatIdle: 1 } as const
 export const WAND_RELEASE_FRAME = 2220 // Blender frame 888
 

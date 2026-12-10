@@ -16,7 +16,13 @@ const WEAPON_TRAIL_FADE_DURATION = 180
 const POWER_STRIKE_TRAIL_START_DELAY = 100
 const POWER_STRIKE_TRAIL_FADE_IN = 80
 
-export type WeaponTrailProfile = {radius: number; samples: number; fadeDuration: number}
+export type WeaponTrailProfile = {
+    radius?: number
+    samples?: number
+    fadeDuration?: number
+    emitterScale?: Vector3
+    compact?: boolean
+}
 
 export class EquipItem {
     parent: EquipBearer
@@ -108,6 +114,12 @@ export class EquipItem {
         this.updateAttachmentWorldMatrix()
     }
 
+    refreshAttachmentLocalTransform() {
+        if (!this.attachmentLocalMatrix || !this.itemRotation || !this.itemPosition) return
+        Matrix.ComposeToRef(this.scale, this.itemRotation, this.itemPosition, this.attachmentLocalMatrix)
+        this.updateAttachmentWorldMatrix()
+    }
+
     updateAttachmentWorldMatrix() {
         if (!this.attachmentLocalMatrix || !this.attachmentWorldMatrix) return
         const joint = this.attachmentUsesJoint ? this.bone.getTransformNode() : null
@@ -184,8 +196,9 @@ export class EquipItem {
         instance.multiplyToRef(meshWorld, world)
         Vector3.TransformCoordinatesToRef(point, world, tip.position)
         world.decompose(undefined, tip.rotationQuaternion!, undefined)
-        // The emitter is unparented now. Keep the actor's scale for the trail width.
-        this.parent.worldMatrix.decompose(tip.scaling)
+        const emitterScale = this.trailProfile?.emitterScale
+        if (emitterScale) tip.scaling.copyFrom(emitterScale)
+        else this.parent.worldMatrix.decompose(tip.scaling)
         tip.computeWorldMatrix(true)
         this.updateWeaponTrailFade()
     }
@@ -237,7 +250,7 @@ export class EquipItem {
         this.powerStrikeTrailActive = powerStrike
         trail.stop()
         trail.material = powerStrike ? Materials.powerStrikeWeaponTrailMaterial
-            : this.trailProfile ? Materials.compactWeaponTrailMaterial : Materials.weaponTrailMaterial
+            : this.trailProfile && this.trailProfile.compact !== false ? Materials.compactWeaponTrailMaterial : Materials.weaponTrailMaterial
         trail.diameter = powerStrike ? 0.48 : this.trailProfile?.radius ?? 0.3
         this.weaponTrailStartDelayEnd = Date.now() + (powerStrike ? POWER_STRIKE_TRAIL_START_DELAY : WEAPON_TRAIL_START_DELAY)
         this.weaponTrailFadeInEnd = 0

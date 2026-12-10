@@ -55,6 +55,7 @@ export function createMonsterEquipmentEditor(container: HTMLElement) {
         item.scaleMatrix = Matrix.Scaling(value.scale.x, value.scale.y, value.scale.z)
         item.itemPosition = value.position.clone()
         item.itemRotation = Quaternion.FromEulerVector(value.rotation)
+        item.refreshAttachmentLocalTransform()
         writeCode(value)
     }
     for (const input of inputs) input.addEventListener('input', () => {

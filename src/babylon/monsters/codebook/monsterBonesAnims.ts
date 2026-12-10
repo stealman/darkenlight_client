@@ -138,6 +138,22 @@ export const MonsterBonesAnims = {
         model.alternateDeadAnim = template.getAnimationClip('Death Splay', 400, 475)
     },
 
+    initKobold(model: MonsterModel) {
+        const { template, skeleton } = model
+        model.headBone = skeleton.bones.find(bone => bone.name === 'Head')!
+        model.chestBone = skeleton.bones.find(bone => bone.name === 'Chest')!
+        model.rhandBone = skeleton.bones.find(bone => bone.name === 'Grip.R')!
+        model.lhandBone = skeleton.bones.find(bone => bone.name === 'Hand.L')!
+        model.idleAnim = template.getAnimationClip('Idle', 425, 545)
+        model.walkAnim = template.getAnimationClip('Walk', 0, 75)
+        model.attackAnims = [
+            template.getAnimationClip('Axe Slash 1', 100, 175),
+            template.getAnimationClip('Axe Slash 2', 200, 275),
+        ]
+        model.deadAnim = template.getAnimationClip('Fall Back', 300, 400)
+        MonsterCodebook.initEquip(model)
+    },
+
     initBat(model: MonsterModel) {
         const template = model.template
         if (model.type.attackEffect === 'batLightning') {

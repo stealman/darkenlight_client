@@ -3,7 +3,8 @@ import { MonsterModel } from '@/babylon/monsters/monsterModel'
 import { MonsterBonesAnims } from '@/babylon/monsters/codebook/monsterBonesAnims'
 import { MonsterTemplates } from '@/babylon/monsters/codebook/monsterTemplates'
 import { BabylonUtils } from '@/babylon/utils'
-import { Vector3 } from '@babylonjs/core'
+import { Matrix, Vector3 } from '@babylonjs/core'
+import { HUMAN_MODEL_SCALE } from '@/babylon/character/humanModelRig'
 import { Utils} from '@/utils/utils'
 import { BodySoundTypes, MonsterAttackSoundTypes, MonsterSoundTypes, WeaponSoundTypes } from '@/babylon/audio/audioManager'
 import { EquipSlotModelsCb } from '@/data/items/item'
@@ -22,8 +23,12 @@ export const MonsterCodebook = {
 
     initializeEquipAndAnimations(model: MonsterModel) {
         const usesNewSkeleton = this.usesNewSkeletonAnimations(model.type.templateId)
-        if (usesNewSkeleton || [41, 42, 43].includes(model.type.templateId)) {
+        const templateId = model.type.templateId
+        if (usesNewSkeleton || templateId === MonsterTemplates.KOBOLD_HUNTER.id || templateId === MonsterTemplates.KOBOLD_2.id) {
             MonsterBonesAnims.initSkeleton(model, usesNewSkeleton)
+        }
+        if (templateId === MonsterTemplates.KOBOLD.id) {
+            MonsterBonesAnims.initKobold(model)
         }
 
         // Zombie templates
@@ -209,6 +214,9 @@ export const MonsterAATypes = {
 }
 
 const SKELETON_SWORD_TRAIL: WeaponTrailProfile = {radius: 0.045, samples: 16, fadeDuration: 110}
+const koboldTrailScale = Vector3.One()
+Matrix.Scaling(...HUMAN_MODEL_SCALE).decompose(koboldTrailScale)
+const KOBOLD_AXE_TRAIL: WeaponTrailProfile = {emitterScale: koboldTrailScale, compact: false}
 const SLOW_DEATH_ANIM_SPEED = 1.4
 
 function createGreatSpiderType(id: number, templateId: number, boxSize: number, boxHeight: number, walkAnimSpeed: number) {
@@ -388,11 +396,11 @@ export const MonsterTypes = {
     KOBOLD: new MonsterType(
         70,
         MonsterGroups.KOBOLDS,
-        41,
+        MonsterTemplates.KOBOLD.id,
         0.6,
         1.8,
-        2.8,
-        new MonsterEquipData([EquipSlotModelsCb.LIGHT_MACE.modelId], 0.8, null, new Vector3(-0.15, -0.12, -0.03), 0),
+        2.1,
+        new MonsterEquipData([EquipSlotModelsCb.HAND_AXE.modelId], 0.49, Vector3.Zero(), new Vector3(0, -0.02, 0), 0, KOBOLD_AXE_TRAIL),
         null,
         null,
         WeaponSoundTypes.BONE,

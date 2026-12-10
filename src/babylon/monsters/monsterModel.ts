@@ -8,7 +8,7 @@ import { Monster } from '@/babylon/monsters/monster'
 import { MonsterLoader } from '@/babylon/monsters/monsterLoader'
 import { MonsterCodebook, MonsterType } from '@/babylon/monsters/codebook/monsterCodebook'
 import { MeshAnimation } from '@/babylon/animations/animation'
-import { MonsterTemplate } from '@/babylon/monsters/codebook/monsterTemplates'
+import { MonsterTemplate, MonsterTemplates } from '@/babylon/monsters/codebook/monsterTemplates'
 import { EquipBearer, EquipItem, EquipManager } from '@/babylon/item/equipManager'
 import { Utils } from '@/utils/utils'
 import { Renderer } from '@/babylon/scene/renderer'
@@ -123,6 +123,10 @@ export class MonsterModel implements EquipBearer {
     assignRhand(type: number, matIndex: number, scale = Vector3.One(), rotation: Vector3 | null, position: Vector3 | null) {
         this.weaponEquipItem = new EquipItem(EquipManager.itemTypes.get(type)!, matIndex, this, this.rhandBone, scale, rotation, position,
             null, this.type.weapon?.trail)
+        if (this.type.templateId === MonsterTemplates.KOBOLD.id) {
+            const item = this.weaponEquipItem
+            item.attachUsingFullBoneTransform(Matrix.Compose(scale, item.itemRotation ?? Quaternion.Identity(), item.itemPosition ?? Vector3.Zero()))
+        }
         this.addEquippedItem(this.weaponEquipItem)
     }
 
@@ -267,7 +271,9 @@ export class MonsterModel implements EquipBearer {
             return
         }
         const duration = this.parent.attackAnimationTime
-        const speed = effect ? getMonsterAttackAnimationSpeed(anim, duration) : 1000 / duration
+        const speed = effect || this.type.templateId === MonsterTemplates.KOBOLD.id
+            ? getMonsterAttackAnimationSpeed(anim, duration)
+            : 1000 / duration
         this.transitionToAnimation(anim, true, false, speed)
         this.pendingAttackSoundAnim = playAttackSound && this.type.attackSoundType != null ? anim : null
         this.setWeaponTrailEnabled(true)
@@ -397,7 +403,11 @@ export class MonsterModel implements EquipBearer {
 
         this.isDying = true
         this.disposeWeaponTrail()
-        this.fadeOutTimer = new Date().getTime() + (525 * (2.5 / deathAnimationSpeed))
+        const fadeDelay = 525 * (2.5 / deathAnimationSpeed)
+        const fallDuration = this.type.templateId === MonsterTemplates.KOBOLD.id && animation
+            ? (animation.toFrame - animation.fromFrame) / (0.06 * deathAnimationSpeed)
+            : 0
+        this.fadeOutTimer = Date.now() + Math.max(fadeDelay, fallDuration)
 
         AudioManager.playDeathRattle(this.parent.mobType.monsterSoundType, this.parent.pos)
     }

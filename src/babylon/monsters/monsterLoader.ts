@@ -38,7 +38,7 @@ export const MonsterLoader = {
     async prepareKoboldDistanceLod(template: MonsterTemplate, base: AssetContainer, path: string) {
         const lod = Settings.detailLevel.modelLod
         const isKobold2 = template.meshName === MonsterTemplates.KOBOLD_2.meshName
-        const useLowerLod = lod !== 3 && (isKobold2 || (lod === 1 && template.meshName === MonsterTemplates.KOBOLD.meshName))
+        const useLowerLod = lod !== 3 && (isKobold2 || (lod === 1 && template.meshName === MonsterTemplates.KOBOLD_HUNTER.meshName))
         if (!useLowerLod) return
         const variant = __MODEL_ASSET_URLS__[path.replace(/\.gltf$/, `_lod${lod + 1}.gltf`)]
         if (!variant) return
@@ -101,7 +101,7 @@ export const MonsterLoader = {
         material.twoSidedLighting = true
         // Kobold meshes have inconsistent winding and the bat's wing membranes
         // are single-sided, so these models need both sides rendered.
-        if ([MonsterTemplates.KOBOLD.meshName, MonsterTemplates.KOBOLD_2.meshName, MonsterTemplates.GREAT_BAT.meshName].includes(mobType.meshName)) {
+        if ([MonsterTemplates.KOBOLD_HUNTER.meshName, MonsterTemplates.KOBOLD_2.meshName, MonsterTemplates.GREAT_BAT.meshName].includes(mobType.meshName)) {
             material.backFaceCulling = false
         }
         // Match the equipment materials' range-based attenuation. Babylon's
