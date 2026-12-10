@@ -281,7 +281,7 @@ export function createPrimitiveCampPreview(scene: Scene, assetCamera: ArcRotateC
             const turned = metadata.facing === '+X' || metadata.facing === '-X'
             const scale = metadata.campScale ?? 1
             const position = new Vector3(x - site.x + ((turned ? depth : width) * scale - 1) * .5,
-                height(x - site.x, z - site.z), z - site.z + ((turned ? width : depth) * scale - 1) * .5)
+                height(x - site.x, z - site.z) + groundOffset, z - site.z + ((turned ? width : depth) * scale - 1) * .5)
             const localX = x-site.x, localZ = z-site.z
             const baseSnow = snowAt(localX,localZ) || .29 * Math.max(snowAt(localX+1,localZ),snowAt(localX,localZ+1))
             const roof = hasPrimitiveCampRoof(type) ? fixedSnow ?? (typeof metadata.roofSnow === 'number' ? metadata.roofSnow : .83) : .83
@@ -291,7 +291,7 @@ export function createPrimitiveCampPreview(scene: Scene, assetCamera: ArcRotateC
                     if (Math.abs(getHeight(x, z) - position.y) > .15) return
                     return getSnow(x, z) > .5 ? 'snow' : isCampBoneSoil(getTerrain(x, z)) ? 'soil' : undefined
                 }) : undefined
-            batches.add(type, position, metadata, placement, Number(detail.value), [roof, baseSnow, ground], groundOffset)
+            batches.add(type, position, metadata, placement, Number(detail.value), [roof, baseSnow, ground])
             if (metadata.lantern) {
                 const yaw = campYaw(metadata.facing)
                 const anchor = workshopLanternPosition(position, yaw, scale)
@@ -304,7 +304,7 @@ export function createPrimitiveCampPreview(scene: Scene, assetCamera: ArcRotateC
             const {width, depth} = primitiveDwellings[type]
             const localX = x-site.x, localZ = z-site.z
             const turned = facing === '+X' || facing === '-X'
-            const position = new Vector3(localX+((turned ? depth : width)-1)/2, height(localX,localZ),
+            const position = new Vector3(localX+((turned ? depth : width)-1)/2, height(localX,localZ) + groundOffset,
                 localZ+((turned ? width : depth)-1)/2)
             const yaw = campYaw(facing)
             const lantern = appearance?.lantern === true
@@ -319,7 +319,8 @@ export function createPrimitiveCampPreview(scene: Scene, assetCamera: ArcRotateC
             }
         }
         batches.flush()
-        const props = scene.meshes.filter(mesh => mesh.name.startsWith('primitiveCamp.') && mesh.isEnabled())
+        const props = scene.meshes.filter(mesh => mesh.name.startsWith('primitiveCamp.') &&
+            !mesh.name.endsWith('.cutout') && mesh.isEnabled())
         const count = props.reduce((sum, mesh) => sum + (mesh instanceof Mesh ? mesh.thinInstanceCount : 0), 0)
         status.value = `${count} objektů · ${props.length} dávek geometrie`
     }
@@ -375,7 +376,9 @@ export function createPrimitiveCampPreview(scene: Scene, assetCamera: ArcRotateC
         shadow.darkness = .07
         createGround(scene, stage, getHeight, snowAt, forestRecords)
         addForestFloor(scene, stage, getHeight)
-        batches = new PrimitiveCampBatches(scene, stage, mesh => shadow.addShadowCaster(mesh, false))
+        batches = new PrimitiveCampBatches(scene, stage, (mesh, castsShadows) => {
+            if (castsShadows) shadow.addShadowCaster(mesh, false)
+        }, () => refreshPreviewLights())
         const variants = new TreeVariants()
         trees = new TreeRenderer(scene, stage,
             mesh => shadow.addShadowCaster(mesh, false), mesh => shadow.removeShadowCaster(mesh, false))
@@ -415,7 +418,7 @@ export function createPrimitiveCampPreview(scene: Scene, assetCamera: ArcRotateC
     const refreshPreviewLights = () => {
         const fireMeshes = [StaticFireBatches.logs?.mesh, StaticFireBatches.flame?.mesh, StaticFireBatches.coal?.mesh,
             StaticFireBatches.sparks?.mesh, StoneBatch.prefab?.mesh]
-        const litMeshes = scene.meshes.filter(mesh => mesh.parent === stage || fireMeshes.includes(mesh as Mesh))
+        const litMeshes = scene.meshes.filter(mesh => (mesh.parent === stage && mesh.layerMask !== 0) || fireMeshes.includes(mesh as Mesh))
         for (const light of stageLights) light.includedOnlyMeshes = litMeshes
     }
     const lanternLights: PointLight[] = []
@@ -474,15 +477,17 @@ export function createPrimitiveCampPreview(scene: Scene, assetCamera: ArcRotateC
         const room = view.value === 'interior' ? lodge : view.value === 'teepeeInside' ? teepee : undefined
         house.interior.x = room ? primitiveDwellingSlot(dwellings.indexOf(room)) : -2
         house.player.z = 0
-        if (!room) return
-        const size = room === teepee ? teepeeSize : lodgeSize
-        revealCenter.set(room === teepee ? teepeeX : lodgeX, (height?.(room.x - site.x, room.z - site.z) ?? 0) + 1,
-            room === teepee ? teepeeZ : lodgeZ)
-        const eye = camera.globalPosition
-        const dx = eye.x - revealCenter.x, dz = eye.z - revealCenter.z, yaw = campYaw(room.facing)
-        const sin = Math.sin(yaw), cos = Math.cos(yaw)
-        house.nearWalls.x = houseWallMask(dx*cos - dz*sin, dx*sin + dz*cos, size.width/2, size.depth/2)
-        projectScreenReveal(camera, revealCenter, room === teepee ? 2.2 : 3.1, house.player, projection)
+        if (room) {
+            const size = room === teepee ? teepeeSize : lodgeSize
+            revealCenter.set(room === teepee ? teepeeX : lodgeX, (height?.(room.x - site.x, room.z - site.z) ?? 0) + 1,
+                room === teepee ? teepeeZ : lodgeZ)
+            const eye = camera.globalPosition
+            const dx = eye.x - revealCenter.x, dz = eye.z - revealCenter.z, yaw = campYaw(room.facing)
+            const sin = Math.sin(yaw), cos = Math.cos(yaw)
+            house.nearWalls.x = houseWallMask(dx*cos - dz*sin, dx*sin + dz*cos, size.width/2, size.depth/2)
+            projectScreenReveal(camera, revealCenter, room === teepee ? 2.2 : 3.1, house.player, projection)
+        }
+        batches?.updateCutouts(camera)
     })
     scene.onDisposeObservable.addOnce(() => trees?.dispose())
     let loading: Promise<void> | undefined
@@ -508,6 +513,7 @@ export function createPrimitiveCampPreview(scene: Scene, assetCamera: ArcRotateC
                 StoneBatch.flush()
                 for (let i=0;i<lanternAnchors.length;i++) StaticFireParticleManager.unregister('previewCampLantern' + i)
                 house.reset()
+                batches?.updateCutouts(null)
                 StaticFireParticleManager.flush()
                 stage.setEnabled(false)
                 stageLights.forEach(light => light.setEnabled(false))

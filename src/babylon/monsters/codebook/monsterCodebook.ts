@@ -11,6 +11,8 @@ import { EquipSlotModelsCb } from '@/data/items/item'
 import type { WeaponTrailProfile } from '@/babylon/item/equipManager'
 import type { MonsterAttackEffectKind } from '@/babylon/gfx/monsterAttackEffect'
 
+export const KOBOLD_BOW = { start: 575, grab: 594, release: 635, end: 650, arrowScale: 0.25 } as const
+
 export const MonsterCodebook = {
 
     getMonsterTypeById(id: number): MonsterType {
@@ -21,13 +23,17 @@ export const MonsterCodebook = {
         return templateId === MonsterTemplates.SKELETON.id || templateId === MonsterTemplates.SKELETON_WARRIOR.id
     },
 
+    usesKoboldRig(templateId: number) {
+        return templateId === MonsterTemplates.KOBOLD.id || templateId === MonsterTemplates.KOBOLD_HUNTER.id
+            || templateId === MonsterTemplates.KOBOLD_PACK_LEADER.id
+    },
+
     initializeEquipAndAnimations(model: MonsterModel) {
-        const usesNewSkeleton = this.usesNewSkeletonAnimations(model.type.templateId)
         const templateId = model.type.templateId
-        if (usesNewSkeleton || templateId === MonsterTemplates.KOBOLD_HUNTER.id || templateId === MonsterTemplates.KOBOLD_2.id) {
-            MonsterBonesAnims.initSkeleton(model, usesNewSkeleton)
+        if (this.usesNewSkeletonAnimations(templateId)) {
+            MonsterBonesAnims.initSkeleton(model)
         }
-        if (templateId === MonsterTemplates.KOBOLD.id) {
+        if (this.usesKoboldRig(templateId)) {
             MonsterBonesAnims.initKobold(model)
         }
 
@@ -216,7 +222,7 @@ export const MonsterAATypes = {
 const SKELETON_SWORD_TRAIL: WeaponTrailProfile = {radius: 0.045, samples: 16, fadeDuration: 110}
 const koboldTrailScale = Vector3.One()
 Matrix.Scaling(...HUMAN_MODEL_SCALE).decompose(koboldTrailScale)
-const KOBOLD_AXE_TRAIL: WeaponTrailProfile = {emitterScale: koboldTrailScale, compact: false}
+const KOBOLD_WEAPON_TRAIL: WeaponTrailProfile = {emitterScale: koboldTrailScale, compact: false}
 const SLOW_DEATH_ANIM_SPEED = 1.4
 
 function createGreatSpiderType(id: number, templateId: number, boxSize: number, boxHeight: number, walkAnimSpeed: number) {
@@ -400,7 +406,7 @@ export const MonsterTypes = {
         0.6,
         1.8,
         2.1,
-        new MonsterEquipData([EquipSlotModelsCb.HAND_AXE.modelId], 0.49, Vector3.Zero(), new Vector3(0, -0.02, 0), 0, KOBOLD_AXE_TRAIL),
+        new MonsterEquipData([EquipSlotModelsCb.HAND_AXE.modelId], 0.49, Vector3.Zero(), new Vector3(0, -0.02, 0), 0, KOBOLD_WEAPON_TRAIL),
         null,
         null,
         WeaponSoundTypes.BONE,
@@ -413,11 +419,12 @@ export const MonsterTypes = {
     KOBOLD_HUNTER: new MonsterType(
         71,
         MonsterGroups.KOBOLDS,
-        42,
+        MonsterTemplates.KOBOLD_HUNTER.id,
         0.6,
         1.8,
-        2.8,
-        new MonsterEquipData([EquipSlotModelsCb.HUNTINGBOW.modelId], 0.8, new Vector3(Math.PI, 0, Math.PI), new Vector3(-0.2, -0.05, -0.03), 0),
+        2.1,
+        new MonsterEquipData([EquipSlotModelsCb.HUNTINGBOW.modelId], 0.56,
+            new Vector3(0.7, -0.35, 0), new Vector3(-0.03, -0.06, -0.06), 0),
         null,
         null,
         WeaponSoundTypes.BONE,
@@ -427,14 +434,14 @@ export const MonsterTypes = {
         MonsterAATypes.RANGED_ARROW,
     ),
 
-    KOBOLD_WARRIOR: new MonsterType(
+    KOBOLD_PACK_LEADER: new MonsterType(
         72,
         MonsterGroups.KOBOLDS_2,
-        43,
+        MonsterTemplates.KOBOLD_PACK_LEADER.id,
         0.6,
         1.8,
-        3,
-        new MonsterEquipData([EquipSlotModelsCb.BROADSWORD.modelId], 1, null, new Vector3(-0.15, -0.12, -0.03), 0),
+        2.1,
+        new MonsterEquipData([EquipSlotModelsCb.BROADSWORD.modelId], 0.49, Vector3.Zero(), new Vector3(0, -0.02, 0), 0, KOBOLD_WEAPON_TRAIL),
         null,
         null,
         WeaponSoundTypes.SWORD,

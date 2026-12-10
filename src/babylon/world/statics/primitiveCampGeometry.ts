@@ -6,6 +6,8 @@ import { LEGACY_PRIMITIVE_CAMP_SUPPLIES, PrimitiveCamp, type PrimitiveCampId } f
 
 type Point = readonly [number, number, number]
 type Surface = readonly [string, number]
+const teepeePeak = {x: -.15, z: -.07}
+const teepeeEntranceTop = .594
 const wood: Surface = ['#594334', 0]
 const bark: Surface = ['#413025', 0]
 const paleWood: Surface = ['#926b48', 0]
@@ -443,12 +445,17 @@ function gate(g: CampGeometry) {
     hangingHide(g, 0.76, 2.56, 0.14, 0.58, 0.37, canvas)
 }
 
+function dwellingPeak(type: PrimitiveDwellingType): Point {
+    const {ridge} = primitiveDwellings[type]
+    return type === PRIMITIVE_LODGE ? [-.34, ridge, -.53] : [.21, ridge, -.26]
+}
+
 function dwelling(g: CampGeometry, type: PrimitiveDwellingType) {
     const {width, depth, eave, ridge} = primitiveDwellings[type]
     const w = width / 2, d = depth / 2
     const lodge = type === PRIMITIVE_LODGE
     const door = PRIMITIVE_ENTRANCE_WIDTH / 2
-    const apex: Point = lodge ? [-.34, ridge, -.53] : [.21, ridge, -.26]
+    const apex = dwellingPeak(type)
     // Shared joints keep the roofing and hide panels tied to the same crooked framework.
     const corners = [
         [-w, d], [-door, d], [door, d], [w, d], [w, .20],
@@ -578,9 +585,9 @@ function dwelling(g: CampGeometry, type: PrimitiveDwellingType) {
 
 function teepee(g: CampGeometry) {
     const {ridge} = primitiveDwellings[PRIMITIVE_TEEPEE]
-    const peakX = -.15, peakZ = -.07
+    const {x: peakX, z: peakZ} = teepeePeak
     const shoulder = .41
-    const entranceTop = .594
+    const entranceTop = teepeeEntranceTop
     for (const [i, [ax, az]] of TEEPEE_RING.entries()) {
         const [bx, bz] = TEEPEE_RING[(i + 1) % TEEPEE_RING.length]
         const front = i === TEEPEE_RING.length - 1
@@ -673,12 +680,22 @@ function leanToRoof(g: CampGeometry, w: number, d: number, yAt: (x: number, z: n
     g.part = 0
 }
 
-function roofed(g: CampGeometry, style: 'workshop' | 'leanTo' | 'woodStore') {
-    const workshop = style === 'workshop', storage = style === 'woodStore'
-    const w = workshop ? 1.85 : storage ? 0.94 : 1.41
-    const d = workshop ? 1.37 : 0.91
-    const h = workshop ? 2.10 : storage ? 1.32 : 1.65
-    const yAt = (x: number, z: number) => h + z * (workshop ? 0.15 : 0.23) - x * 0.052
+const roofedCampProfiles = {
+    [PrimitiveCamp.workshop]: {w: 1.85, d: 1.37, h: 2.10, pitch: .15},
+    [PrimitiveCamp.leanTo]: {w: 1.41, d: .91, h: 1.65, pitch: .23},
+    [PrimitiveCamp.woodStore]: {w: .94, d: .91, h: 1.32, pitch: .23},
+} as const
+type RoofedCampType = keyof typeof roofedCampProfiles
+
+function campRoofHeight(type: RoofedCampType, x: number, z: number) {
+    const {h, pitch} = roofedCampProfiles[type]
+    return h + z * pitch - x * .052
+}
+
+function roofed(g: CampGeometry, type: RoofedCampType) {
+    const workshop = type === PrimitiveCamp.workshop, storage = type === PrimitiveCamp.woodStore
+    const {w, d} = roofedCampProfiles[type]
+    const yAt = (x: number, z: number) => campRoofHeight(type, x, z)
     for (const side of [-1, 1]) {
         for (const front of [-1, 1]) {
             const x = side * w * 0.85, z = front * d * 0.82
@@ -903,9 +920,9 @@ export function buildPrimitiveCampGeometry(id: PrimitiveCampId, variant: number,
     switch (id) {
         case PrimitiveCamp.fence: fence(g, variant); break
         case PrimitiveCamp.gate: gate(g); break
-        case PrimitiveCamp.workshop: roofed(g, 'workshop'); break
-        case PrimitiveCamp.leanTo: roofed(g, 'leanTo'); break
-        case PrimitiveCamp.woodStore: roofed(g, 'woodStore'); break
+        case PrimitiveCamp.workshop:
+        case PrimitiveCamp.leanTo:
+        case PrimitiveCamp.woodStore: roofed(g, id); break
         case PrimitiveCamp.rack: rack(g); break
         case PrimitiveCamp.standard: standard(g); break
         case PrimitiveCamp.sacksAndCrock: sacksAndCrock(g); break
@@ -935,6 +952,115 @@ export function buildPrimitiveDwellingGeometry(type: PrimitiveDwellingType, side
         else g.beam([1.13,eave+.09,depth/2-.06],[1.13,eave+.05,depth/2+.49],.052,weatheredPaleWood)
     }
     return g.finish()
+}
+
+function campShadowGeometry() {
+    const positions: number[] = []
+    const indices: number[] = []
+    const panel = (...points: Point[]) => {
+        const start = positions.length / 3
+        for (const point of points) positions.push(...point)
+        // The wall and roof are single sheets. Include both windings for sun and local lights.
+        for (let i = 1; i < points.length - 1; i++) {
+            indices.push(start, start + i, start + i + 1, start, start + i + 1, start + i)
+        }
+    }
+    return {
+        panel,
+        finish() {
+            const geometry = new VertexData()
+            geometry.positions = positions
+            geometry.indices = indices
+            return geometry
+        },
+    }
+}
+
+export function buildPrimitiveDwellingShadowGeometry(type: PrimitiveDwellingType) {
+    const {panel, finish} = campShadowGeometry()
+    const {width, depth, eave, ridge} = primitiveDwellings[type]
+    if (type === PRIMITIVE_TEEPEE) {
+        const peak: Point = [teepeePeak.x, ridge, teepeePeak.z]
+        const baseY = -.06
+        const topY = ridge * teepeeEntranceTop
+        const wallPoint = (x: number, z: number, heightFraction: number, y: number): Point =>
+            [x + (peak[0] - x) * heightFraction, y, z + (peak[2] - z) * heightFraction]
+        for (let i = 0; i < TEEPEE_RING.length - 1; i++) {
+            const [[ax, az], [bx, bz]] = [TEEPEE_RING[i], TEEPEE_RING[i + 1]]
+            panel([ax, baseY, az], [bx, baseY, bz], peak)
+        }
+        const [left, front] = TEEPEE_RING[0]
+        const [right] = TEEPEE_RING[TEEPEE_RING.length - 1]
+        const door = TEEPEE_ENTRANCE_WIDTH / 2
+        const crownLeft = wallPoint(left, front, teepeeEntranceTop, topY)
+        const crownRight = wallPoint(right, front, teepeeEntranceTop, topY)
+        panel([left, baseY, front], [-door, baseY, front], wallPoint(-door, front, teepeeEntranceTop, topY), crownLeft)
+        panel([door, baseY, front], [right, baseY, front], crownRight, wallPoint(door, front, teepeeEntranceTop, topY))
+        panel(crownLeft, crownRight, peak)
+    } else {
+        const w = width / 2, d = depth / 2
+        const wallTop = eave + .06
+        const door = PRIMITIVE_ENTRANCE_WIDTH / 2 + .10
+        const wall = (x: number, z: number, nextX: number, nextZ: number) =>
+            panel([x, -.18, z], [nextX, -.18, nextZ], [nextX, wallTop, nextZ], [x, wallTop, z])
+        wall(-w, -d, w, -d)
+        wall(w, -d, w, d)
+        wall(-w, d, -w, -d)
+        wall(-w, d, -door, d)
+        wall(door, d, w, d)
+
+        const roofX = w + .28, roofZ = d + .27, roofY = eave - .09
+        const rim: Point[] = [[-roofX, roofY, -roofZ], [roofX, roofY, -roofZ],
+            [roofX, roofY, roofZ], [-roofX, roofY, roofZ]]
+        const peak = dwellingPeak(type)
+        for (let i = 0; i < rim.length; i++) panel(rim[i], rim[(i + 1) % rim.length], peak)
+    }
+
+    return finish()
+}
+
+export function buildPrimitiveRoofedPropShadowGeometry(type: RoofedCampType) {
+    const {panel, finish} = campShadowGeometry()
+    const {w, d} = roofedCampProfiles[type]
+    const leanTo = type === PrimitiveCamp.leanTo
+    const workshop = type === PrimitiveCamp.workshop
+    const roofX = w + (leanTo ? .27 : .12)
+    const roofZ = d + .27
+    const roof = (x: number, z: number): Point => [x, campRoofHeight(type, x, z) + (leanTo ? .01 : .17), z]
+    panel(roof(-roofX, -roofZ), roof(roofX, -roofZ), roof(roofX, roofZ), roof(-roofX, roofZ))
+
+    const wall = (x: number, z: number, nextX: number, nextZ: number, bottom: number, top: number) =>
+        panel([x, bottom, z], [nextX, bottom, nextZ], [nextX, top, nextZ], [x, top, z])
+    // Two crossing faces per post leave the open sides of the shelters clear.
+    for (const x of [-w * .85, w * .85]) for (const z of [-d * .82, d * .82]) {
+        const top = campRoofHeight(type, x, z)
+        wall(x - .095, z, x + .095, z, -.23, top)
+        wall(x, z - .095, x, z + .095, -.23, top)
+    }
+
+    if (workshop) {
+        const side = w * .86, rear = -d * .81, front = d * .67
+        wall(-side, rear, side, rear, -.08, 1.61)
+        wall(-side, rear, -side, front, -.08, 1.61)
+        wall(side, rear, side, front, -.08, 1.61)
+        for (const [left, right] of [[-1.04, -.44], [.44, 1.48]]) {
+            wall(left, d * .85, right, d * .85, -.16, Math.min(campRoofHeight(type, left, d), campRoofHeight(type, right, d)))
+        }
+    } else if (leanTo) {
+        const rear = -d * .87
+        for (const x of [-.77, .49]) {
+            const top = campRoofHeight(type, x, -d) - .03
+            wall(x - .52, rear, x + .52, rear, top - 1.20, top)
+        }
+    } else {
+        const left = -.72, right = .72, back = -.73, front = .78, top = .90
+        wall(left, back, right, back, .06, top)
+        wall(left, front, right, front, .06, top)
+        wall(left, back, left, front, .06, top)
+        wall(right, back, right, front, .06, top)
+        panel([left, top, back], [right, top, back], [right, top, front], [left, top, front])
+    }
+    return finish()
 }
 
 export function buildMountedLanternGeometry() {

@@ -1,8 +1,7 @@
-import { Color3, ShadowDepthWrapper, type Scene } from '@babylonjs/core'
+import { Color3, type Scene } from '@babylonjs/core'
 import { PBRCustomMaterial } from '@babylonjs/materials'
 import { Materials } from '../materials'
-import { clothSurfaceShader } from './clothSurfaceShader'
-import { terrainGroundWickingShader } from './terrainSurfaceShader'
+import { configureTerrainNoiseTexture, terrainGroundWickingShader, terrainNoiseShader } from './terrainSurfaceShader'
 
 export function configureTrashPileWeather(material: PBRCustomMaterial, saturation: number) {
     const parts = material.CustomParts
@@ -63,31 +62,25 @@ export function createTrashPileMaterial(scene: Scene, cloth: boolean) {
         ${cloth ? 'vTrashFoldHeight = position.y;' : ''}`)
     material.Fragment_Definitions(`
         ${varyings}
-        ${clothSurfaceShader}
+        ${terrainNoiseShader}
         float trashWetness;
         float trashRust;
     `)
     material.Fragment_Before_Lights(cloth ? /* glsl */ `
         float seed = vTrashTint.a * 71.0;
         vec2 p = vPileUv + vec2(seed, seed * 0.71);
-        float broad = terrainProceduralNoise(p * vec2(3.9, 3.2));
-        float mottling = terrainProceduralNoise(p * 12.3 + broad * 1.8);
-        float grit = terrainProceduralNoise(p * 58.0);
-        float dye = terrainProceduralNoise(p * vec2(3.7, 8.5));
+        float broad = terrainNoise(p * vec2(3.9, 3.2));
+        float mottling = terrainNoise(p * 12.3 + broad * 1.8);
+        float dye = terrainNoise(p * vec2(3.7, 8.5));
         float tide = broad * 0.65 + mottling * 0.35;
         float edge = min(min(vPileUv.x, 1.0 - vPileUv.x), min(vPileUv.y, 1.0 - vPileUv.y));
-        float torn = smoothstep(0.64, 0.87, mottling * 0.55 + grit * 0.37 + dye * 0.21);
-        if (edge < 0.047 && torn > 0.42 || edge > 0.068 && mottling > 0.87 && broad < 0.42) discard;
         float groundContact = 1.0 - smoothstep(0.035, 0.24, vTrashFoldHeight + (mottling - 0.5) * 0.14);
         float soilLine = tide * 0.84 + groundContact * 0.21 + (1.0 - min(edge * 5.2, 1.0)) * 0.10;
         trashWetness = smoothstep(0.51, 0.86, soilLine + vTrashWeather.a * 0.28) * vTrashWeather.a;
-        float mud = smoothstep(0.34, 0.76, soilLine * 0.88 + grit * 0.12);
+        float mud = smoothstep(0.34, 0.76, soilLine * 0.88 + mottling * 0.12);
         float ring = smoothstep(0.40, 0.51, soilLine) * (1.0 - smoothstep(0.52, 0.62, soilLine));
 
         vec2 bent = p + vec2(mottling * 0.022, dye * 0.031);
-        float coarse = clothStrands(bent * vec2(83.0, 17.0));
-        float thread = clothStrands(bent.yx * vec2(109.0, 18.0));
-        float nap = clothStrands(bent * vec2(39.0, 81.0));
         vec2 fleeceUV = (vec2(1.18, 1.18) + vPileUv * 0.64) * vec2(0.0625, 0.25);
         float fleece = texture2D(trashAtlas, fleeceUV).g;
         vec3 dyed = vTrashTint.rgb * (0.66 + dye * 0.42 + fleece * 0.29);
@@ -112,34 +105,29 @@ export function createTrashPileMaterial(scene: Scene, cloth: boolean) {
         float seam = (1.0 - smoothstep(0.007, 0.018, abs(edge - 0.035))) * smoothstep(0.30, 0.64, dye);
         float stitching = smoothstep(0.13, 0.62, sin((vPileUv.x + vPileUv.y) * 207.0)) * seam;
         dyed += stitching * vec3(0.062, 0.045, 0.023);
-        float caked = smoothstep(0.44, 0.81, mottling * 0.68 + grit * 0.32);
+        float caked = smoothstep(0.44, 0.81, mottling);
         vec3 sediment = mix(vTrashWeather.rgb, vec3(dot(vTrashWeather.rgb, vec3(0.2126, 0.7152, 0.0722))), 0.24);
-        vec3 dirt = sediment * mix(0.32 + grit * 0.40 + mottling * 0.24, 0.19 + grit * 0.21, caked);
+        vec3 dirt = sediment * mix(0.32 + mottling * 0.64, 0.19 + mottling * 0.21, caked);
         float dirtCover = clamp(0.13 + mud * (0.46 + pattern * 0.24) + groundContact * 0.18 + ring * 0.14, 0.0, 0.97);
         surfaceAlbedo = mix(dyed, dirt, dirtCover);
-        surfaceAlbedo *= (0.88 + coarse * 0.48 + thread * 0.51 + nap * 0.32) * (1.0 - trashWetness * 0.57);
-        surfaceAlbedo += sediment * smoothstep(0.70, 0.94, grit) * mud * (1.0 - trashWetness) * 0.21;
-        float relief = coarse * 0.0016 + thread * 0.0011 + nap * 0.0007 + caked * mud * grit * 0.0012;
-        normalW = clothReliefNormal(vPositionW, normalW, relief);
+        surfaceAlbedo *= 0.88 * (1.0 - trashWetness * 0.57);
+        surfaceAlbedo += sediment * smoothstep(0.70, 0.94, mottling) * mud * (1.0 - trashWetness) * 0.21;
     ` : /* glsl */ `
         float metal = vTrashWeather.z;
         float seed = vTrashTint.a * 59.0;
         vec2 p = vPileUv + vec2(seed, seed * 0.81);
-        float coarse = terrainProceduralNoise(p * vec2(6.7, 3.8));
-        float crust = terrainProceduralNoise(p * 19.0 + coarse);
-        float grit = terrainProceduralNoise(p * 56.0);
-        float grain = clothStrands(p * vec2(65.0, 8.8));
+        float coarse = terrainNoise(p * vec2(6.7, 3.8));
+        float crust = terrainNoise(p * 19.0 + coarse);
         vec2 tile = (vTrashWeather.xy + (vPileUv - 0.5) * 0.85) / 16.0;
         vec3 atlasColor = toLinearSpace(texture2D(trashAtlas, tile).rgb);
-        trashRust = metal * smoothstep(0.43, 0.73, coarse * 0.58 + crust * 0.34 + grit * 0.17);
+        trashRust = metal * smoothstep(0.43, 0.73, coarse * 0.58 + crust * 0.51);
         trashWetness = smoothstep(0.53, 0.79, coarse * 0.74 + crust * 0.26 + vTrashWeather.w * 0.20) * vTrashWeather.w;
-        vec3 weathered = atlasColor * vTrashTint.rgb * (0.67 + 0.30 * crust + grain * 0.52);
+        vec3 weathered = atlasColor * vTrashTint.rgb * (0.67 + 0.30 * crust);
         weathered = mix(weathered, vec3(0.25, 0.26, 0.25) * (0.48 + 0.43 * crust), metal * 0.40);
-        vec3 oxide = vec3(0.31, 0.105, 0.035) * (0.29 + crust * 0.64 + grit * 0.35);
+        vec3 oxide = vec3(0.31, 0.105, 0.035) * (0.29 + crust * 0.99);
         surfaceAlbedo = mix(weathered, oxide, trashRust) * (1.0 - trashWetness * 0.51);
-        float scratch = (1.0 - smoothstep(0.04, 0.25, abs(sin(223.0 * p.x + 24.0 * p.y)))) * smoothstep(0.61, 0.89, grit);
+        float scratch = (1.0 - smoothstep(0.04, 0.25, abs(sin(223.0 * p.x + 24.0 * p.y)))) * smoothstep(0.61, 0.89, crust);
         surfaceAlbedo += vec3(0.18, 0.18, 0.16) * scratch * metal * (1.0 - trashRust);
-        normalW = clothReliefNormal(vPositionW, normalW, grain * 0.0013 + grit * 0.0008);
     `)
     material.Fragment_Custom_MetallicRoughness(cloth ? `
         metallicRoughness.g = mix(0.96, 0.42, trashWetness);
@@ -147,6 +135,7 @@ export function createTrashPileMaterial(scene: Scene, cloth: boolean) {
         metallicRoughness.r = vTrashWeather.z * mix(0.72, 0.12, trashRust);
         metallicRoughness.g = mix(mix(0.93, 0.53, vTrashWeather.z * (1.0 - trashRust)), 0.34, trashWetness);
     `)
-    material.shadowDepthWrapper = new ShadowDepthWrapper(material, scene, {standalone: true})
-    return configureTrashPileWeather(material, cloth ? .24 : .44)
+    configureTrashPileWeather(material, cloth ? .24 : .44)
+    configureTerrainNoiseTexture(material, 1)
+    return material
 }

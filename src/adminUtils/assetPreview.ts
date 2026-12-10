@@ -6,7 +6,7 @@ import { ArcRotateCamera, Mesh, Scene, TransformNode, Vector3, type Matrix } fro
 import type { CharacterModel } from '@/babylon/character/characterModel'
 import type { Monster } from '@/babylon/monsters/monster'
 import { MonsterModel } from '@/babylon/monsters/monsterModel'
-import { MonsterCodebook, MonsterGroups, MonsterTypes } from '@/babylon/monsters/codebook/monsterCodebook'
+import { KOBOLD_BOW, MonsterCodebook, MonsterGroups, MonsterTypes } from '@/babylon/monsters/codebook/monsterCodebook'
 import { MonsterTemplates } from '@/babylon/monsters/codebook/monsterTemplates'
 import { MonsterLoader } from '@/babylon/monsters/monsterLoader'
 import { WorldRenderer, SymmetricBlock } from '@/babylon/world/worldRenderer'
@@ -48,6 +48,8 @@ import type { TreeSnowFootprint } from '@/babylon/world/trees/treeGroundSurface'
 import { createEntranceSnowCoverMask } from '@/babylon/world/snowCoverMask'
 import { Settings } from '@/settings/settings'
 import { EquipSlotModelsCb } from '@/data/items/item'
+import { Arrow, ArrowsManager } from '@/babylon/world/arrowsManager'
+import type { Attackable } from '@/GameManager'
 import type { RoofTileTone } from '@game/world/buildings/buildingAppearance'
 
 function countStaticPlotTriangles(
@@ -164,10 +166,17 @@ export async function installAssetPreview(
     const attackPreviewDuration = 800
     let attackPreviewEffect: MonsterAttackEffectKind | undefined
     let attackPreviewFrame = -1
+    let bowPreviewFrame = -1
+    let bowArrow: Arrow | undefined
+    const clearBowPreview = () => {
+        bowArrow?.dispose()
+        bowArrow = undefined
+        bowPreviewFrame = -1
+    }
     let generation = 0
     const parent = new TransformNode('assetPreview', scene)
     getCharacter().node.parent = parent
-    const comparisonPosition = new Vector3(.65, 0, .41)
+    const comparisonOffset = new Vector3(.65, 0, .41)
     let comparison: CharacterModel | undefined
     let comparisonLoad: Promise<CharacterModel> | undefined
     const loadComparison = async () => {
@@ -175,7 +184,6 @@ export async function installAssetPreview(
         const data = createPreviewCharacter('M')
         data.id = -1055
         data.insideView = false
-        data.pos.copyFrom(comparisonPosition)
         const model = await CharacterModel.create(data, true)
         if (!scene.isDisposed && model.model) {
             model.node.parent = parent
@@ -190,18 +198,35 @@ export async function installAssetPreview(
     }
     const updateSizeComparison = async () => {
         const selected = monster
-        if (selected?.type !== MonsterTypes.KOBOLD) return
+        if (!selected) return
         const visible = sizeComparison.checked
-        selected.node.position.set(visible ? -comparisonPosition.x : 0, 0, visible ? -comparisonPosition.z : 0)
-        camera.target.set(0, visible ? .92 : .78, 0)
-        camera.radius = visible ? 4.65 : 3.65
+        const type = selected.type
+        const isKobold = type === MonsterTypes.KOBOLD
+        const isHunter = type === MonsterTypes.KOBOLD_HUNTER
+        const isBat = type.group === MonsterGroups.BATS
+        const isRat = type.group === MonsterGroups.GIANT_RATS
+        const targetHeight = isKobold ? .78 : isHunter ? .82 : isBat ? .87 : isRat ? .35 : 1
+        const radius = isKobold ? 3.65 : isHunter ? 3.9 : isBat ? 3.45 : isRat ? 2.7 : 5
         if (!visible) {
+            selected.node.position.x = 0
+            selected.node.position.z = 0
+            camera.target.set(isHunter ? .37 : 0, targetHeight, 0)
+            camera.radius = radius
             comparison?.removeFromView()
             return
         }
+        selected.mesh.computeWorldMatrix(true)
+        const extent = selected.mesh.getBoundingInfo().boundingBox.extendSizeWorld
+        const extraSpacing = Math.max(0, Math.hypot(extent.x, extent.z) - .65) * .5
+        const position = comparisonOffset.scale(1 + extraSpacing)
+        selected.node.position.x = -position.x
+        selected.node.position.z = -position.z
+        camera.target.set(0, Math.max(.92, targetHeight), 0)
+        camera.radius = Math.max(radius, 4.65) + extraSpacing * 2.6
         try {
             comparison ??= await (comparisonLoad ??= loadComparison())
             if (!scene.isDisposed && comparison.model && monster === selected && sizeComparison.checked) {
+                comparison.parent.pos.copyFrom(position)
                 await comparison.addToView()
             }
         } catch (e) {
@@ -269,6 +294,7 @@ export async function installAssetPreview(
     }
     const clear = () => {
         generation++
+        clearBowPreview()
         sizeComparison.parentElement!.hidden = true
         comparison?.removeFromView()
         const showMonsterGround = tab === 'Monsters'
@@ -339,6 +365,7 @@ export async function installAssetPreview(
         }))
     const play = (blend = false) => {
         monster?.weaponEquipItem?.setWeaponTrailEnabled(false)
+        clearBowPreview()
         trailClip = null
         clearMonsterAttackEffects(scene)
         attackPreviewFrame = -1
@@ -346,7 +373,8 @@ export async function installAssetPreview(
         attackPreviewEffect = target && monster
             ? target === monster.venomSpitAnim ? 'venomSpit' : monster.attackAnims.includes(target) ? monster.type.attackEffect : undefined
             : undefined
-        const walkSpeed = monster?.type === MonsterTypes.KOBOLD && target === monster.walkAnim ? monster.type.walkAnimSpeed : 1
+        const walkSpeed = monster && MonsterCodebook.usesKoboldRig(monster.type.templateId) && target === monster.walkAnim
+            ? monster.type.walkAnimSpeed : 1
         const speed = target && attackPreviewEffect ? getMonsterAttackAnimationSpeed(target, attackPreviewDuration) : walkSpeed
         if (attackPreviewEffect && monster && blend) {
             // A three-quarter view keeps both the fangs and the end of the short arc in frame.
@@ -355,7 +383,12 @@ export async function installAssetPreview(
             center.y = Math.max(0.37, profile.previewTarget.y)
             camera.alpha = profile.previewCameraAlpha
             camera.target.copyFrom(Vector3.TransformCoordinates(center, monster.node.computeWorldMatrix(true)))
-            camera.radius = profile.previewCameraRadius
+            if (sizeComparison.checked) {
+                camera.target.y = Math.max(.92, camera.target.y)
+                camera.radius = Math.max(camera.radius, profile.previewCameraRadius)
+            } else {
+                camera.radius = profile.previewCameraRadius
+            }
         }
         if (blend && target && clips.some(([, clip]) => clip.running)) {
             clips.forEach(([, clip]) => {
@@ -370,6 +403,7 @@ export async function installAssetPreview(
     }
     const updateWeapon = () => {
         if (!monster?.rhandBone) return
+        clearBowPreview()
         if (monster.weaponEquipItem) {
             EquipManager.removeEquippedItem(monster.weaponEquipItem)
             monster.disposeWeaponTrail()
@@ -378,8 +412,13 @@ export async function installAssetPreview(
         }
         trailClip = null
         if (weapon.value) {
-            const grip = monster.type === MonsterTypes.KOBOLD ? monster.type.weapon : null
-            monster.assignRhand(Number(weapon.value), 0, grip?.scale ?? Vector3.One(), grip?.rotation ?? null, grip?.position ?? null)
+            const id = Number(weapon.value)
+            let grip = null
+            if (MonsterCodebook.usesKoboldRig(monster.type.templateId)) {
+                grip = monster.bowRhandBone && monster.getRhandBone(id) === monster.rhandBone
+                    ? MonsterTypes.KOBOLD.weapon : monster.type.weapon
+            }
+            monster.assignRhand(id, 0, grip?.scale ?? Vector3.One(), grip?.rotation ?? null, grip?.position ?? null)
         }
         equipmentEditor.refresh(monster)
     }
@@ -549,6 +588,7 @@ export async function installAssetPreview(
                 }
             } else {
                 const type = MonsterCodebook.getMonsterTypeById(id)
+                const koboldRig = MonsterCodebook.usesKoboldRig(type.templateId)
                 const isBat = type.group === MonsterGroups.BATS
                 const isRat = type.group === MonsterGroups.GIANT_RATS
                 if (!MonsterLoader.monsterTemplates.has(type.templateId)) {
@@ -564,14 +604,14 @@ export async function installAssetPreview(
                     [isBat ? 'Hover' : 'Idle', monster.idleAnim],
                     [isBat ? 'Flight' : 'Walk', monster.walkAnim],
                     ...monster.attackAnims.map((clip, i): [string, MeshAnimation] => [
-                        isRat || isBat || isKobold || MonsterCodebook.usesNewSkeletonAnimations(type.templateId)
+                        isRat || isBat || koboldRig || MonsterCodebook.usesNewSkeletonAnimations(type.templateId)
                             ? clip.animation.name.replace(/_\d+$/, '')
                             : 'Attack ' + (i + 1),
                         clip,
                     ]),
                     ['Bow', monster.attackBowAnim],
                     ['Venom Spit', monster.venomSpitAnim],
-                    [isRat ? 'Death Tuck' : isBat ? 'Fall' : isKobold ? 'Fall Back' : 'Death', monster.deadAnim],
+                    [isRat ? 'Death Tuck' : isBat ? 'Fall' : koboldRig ? 'Fall Back' : 'Death', monster.deadAnim],
                     [isRat ? 'Death Splay' : 'Death 2', monster.alternateDeadAnim],
                 ]
                 clips = availableClips.filter((entry): entry is [string, MeshAnimation] => entry[1] != null)
@@ -583,13 +623,10 @@ export async function installAssetPreview(
                 weapon.value = String(monster.type.weapon?.ids[0] ?? '')
                 equipmentEditor.refresh(monster)
                 play()
-                camera.target.set(0, isBat ? 0.87 : isRat ? 0.35 : 1, 0)
-                camera.radius = isBat ? 3.45 : isRat ? 2.7 : 5
-                if (isKobold) {
-                    camera.alpha = -Math.PI * 0.28
-                    sizeComparison.parentElement!.hidden = false
-                    void updateSizeComparison()
-                }
+                if (type === MonsterTypes.KOBOLD_HUNTER) camera.alpha = -Math.PI * .33
+                else if (isKobold || sizeComparison.checked) camera.alpha = -Math.PI * .28
+                sizeComparison.parentElement!.hidden = false
+                void updateSizeComparison()
             }
             if (tab !== 'Statics' && tab !== 'Buildings') rotatePreview()
         } catch (e) { error.textContent = String(e); console.error(e) }
@@ -682,6 +719,21 @@ export async function installAssetPreview(
         monster.worldMatrix.copyFrom(monster.mesh.getWorldMatrix())
         monster.worldMatrix.decompose(undefined, monster.rotationQuaternion, undefined)
         monster.skeleton.prepare()
+        if (monster.type === MonsterTypes.KOBOLD_HUNTER && clip?.running && clip === monster.attackBowAnim
+            && item && item.bone === monster.bowRhandBone) {
+            const frame = clip.fromFrame + clip.actualFrame % (clip.toFrame - clip.fromFrame)
+            if (frame < bowPreviewFrame) clearBowPreview()
+            if (bowPreviewFrame < KOBOLD_BOW.grab && frame >= KOBOLD_BOW.grab) {
+                if (ArrowsManager.mesh?.getScene() !== scene) ArrowsManager.initialize()
+                const pos = Vector3.TransformCoordinates(new Vector3(1.75, .41, 0), monster.node.getWorldMatrix())
+                const target = {pos, getModelHeight: () => 1.4} as Attackable
+                bowArrow = new Arrow(monster.parent, target, Infinity, undefined, false)
+                bowArrow.assignHandNode(monster.lhandNode, KOBOLD_BOW.arrowScale, 'world')
+            }
+            if (bowPreviewFrame < KOBOLD_BOW.release && frame >= KOBOLD_BOW.release) bowArrow?.startFlying()
+            bowPreviewFrame = frame
+        }
+        bowArrow?.onFrame(Date.now(), Renderer.animationSpeedRatio / 60)
         if (clip?.running && attackPreviewEffect) {
             const length = clip.toFrame - clip.fromFrame
             const frame = clip.actualFrame % length

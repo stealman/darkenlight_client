@@ -6,10 +6,11 @@ import {
 } from '@babylonjs/core'
 import { Monster } from '@/babylon/monsters/monster'
 import { MonsterLoader } from '@/babylon/monsters/monsterLoader'
-import { MonsterCodebook, MonsterType } from '@/babylon/monsters/codebook/monsterCodebook'
+import { KOBOLD_BOW, MonsterCodebook, MonsterType } from '@/babylon/monsters/codebook/monsterCodebook'
 import { MeshAnimation } from '@/babylon/animations/animation'
 import { MonsterTemplate, MonsterTemplates } from '@/babylon/monsters/codebook/monsterTemplates'
 import { EquipBearer, EquipItem, EquipManager } from '@/babylon/item/equipManager'
+import { EquipSlotModelsCb, WeaponTypes } from '@/data/items/item'
 import { Utils } from '@/utils/utils'
 import { Renderer } from '@/babylon/scene/renderer'
 import { WorldDataManager } from '@/data/worldDataManager'
@@ -24,8 +25,8 @@ import { MyPlayer } from '@/data/myPlayer'
 import { worldLoading } from '@/gui/worldLoading'
 import { getMonsterAttackAnimationSpeed, MonsterAttackEffects, type MonsterAttackEffectKind } from '@/babylon/gfx/monsterAttackEffect'
 
-const FAR_LOD_DISTANCE_SQUARED = 30 ** 2
-const NEAR_LOD_DISTANCE_SQUARED = 28 ** 2
+const FAR_LOD_DISTANCE_SQUARED = 26 ** 2
+const NEAR_LOD_DISTANCE_SQUARED = 24 ** 2
 
 export class MonsterModel implements EquipBearer {
     private footStepSounds = new Map<string, Sound>()
@@ -68,6 +69,7 @@ export class MonsterModel implements EquipBearer {
 
     chestBone: Bone
     rhandBone: Bone
+    bowRhandBone?: Bone
     lhandBone: Bone
     headBone: Bone
     jawBone?: Bone
@@ -120,10 +122,17 @@ export class MonsterModel implements EquipBearer {
         ActiveMeshFreezer.invalidate()
     }
 
+    getRhandBone(weaponId: number) {
+        if (this.bowRhandBone && EquipSlotModelsCb.getById(weaponId)?.weaponType === WeaponTypes.BOW) {
+            return this.bowRhandBone
+        }
+        return this.rhandBone
+    }
+
     assignRhand(type: number, matIndex: number, scale = Vector3.One(), rotation: Vector3 | null, position: Vector3 | null) {
-        this.weaponEquipItem = new EquipItem(EquipManager.itemTypes.get(type)!, matIndex, this, this.rhandBone, scale, rotation, position,
+        this.weaponEquipItem = new EquipItem(EquipManager.itemTypes.get(type)!, matIndex, this, this.getRhandBone(type), scale, rotation, position,
             null, this.type.weapon?.trail)
-        if (this.type.templateId === MonsterTemplates.KOBOLD.id) {
+        if (MonsterCodebook.usesKoboldRig(this.type.templateId)) {
             const item = this.weaponEquipItem
             item.attachUsingFullBoneTransform(Matrix.Compose(scale, item.itemRotation ?? Quaternion.Identity(), item.itemPosition ?? Vector3.Zero()))
         }
@@ -271,9 +280,12 @@ export class MonsterModel implements EquipBearer {
             return
         }
         const duration = this.parent.attackAnimationTime
-        const speed = effect || this.type.templateId === MonsterTemplates.KOBOLD.id
-            ? getMonsterAttackAnimationSpeed(anim, duration)
-            : 1000 / duration
+        const hunterBow = this.type.templateId === MonsterTemplates.KOBOLD_HUNTER.id && anim === this.attackBowAnim
+        const speed = hunterBow
+            ? (KOBOLD_BOW.release - KOBOLD_BOW.start) / (duration * 0.06)
+            : effect || MonsterCodebook.usesKoboldRig(this.type.templateId)
+                ? getMonsterAttackAnimationSpeed(anim, duration)
+                : 1000 / duration
         this.transitionToAnimation(anim, true, false, speed)
         this.pendingAttackSoundAnim = playAttackSound && this.type.attackSoundType != null ? anim : null
         this.setWeaponTrailEnabled(true)
@@ -404,7 +416,7 @@ export class MonsterModel implements EquipBearer {
         this.isDying = true
         this.disposeWeaponTrail()
         const fadeDelay = 525 * (2.5 / deathAnimationSpeed)
-        const fallDuration = this.type.templateId === MonsterTemplates.KOBOLD.id && animation
+        const fallDuration = MonsterCodebook.usesKoboldRig(this.type.templateId) && animation
             ? (animation.toFrame - animation.fromFrame) / (0.06 * deathAnimationSpeed)
             : 0
         this.fadeOutTimer = Date.now() + Math.max(fadeDelay, fallDuration)

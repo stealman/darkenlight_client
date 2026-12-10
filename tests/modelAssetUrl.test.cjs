@@ -16,7 +16,7 @@ const compile = file => ts.transpileModule(fs.readFileSync(path.join(root, file)
 vm.runInNewContext(compile('src/babylon/modelAssetUrl.ts'), context)
 
 test('all model resources use content-hashed URLs, replacing manual dates without changing external URLs', () => {
-    for (const url of ['/models/monsters/skeleton-warrior.gltf', '/models/human/human_male.glb', '/models/equip/armors/plate_armor.jpg', '/models/draco/draco_decoder_gltf.wasm']) {
+    for (const url of ['/models/monsters/skeletons/skeleton-warrior.gltf', '/models/human/human_male.glb', '/models/equip/armors/plate_armor.jpg', '/models/draco/draco_decoder_gltf.wasm']) {
         const target = context.exports.modelAssetUrl(url)
         assert.match(target, /^\/model-assets\/.*\.[a-f0-9]{16}\.[a-z0-9]+$/)
         assert.equal(context.exports.modelAssetUrl(url + '?v=old'), target)
@@ -32,10 +32,10 @@ test('all model resources use content-hashed URLs, replacing manual dates withou
 })
 
 test('model LOD is scoped to its scene and uses available variants in development and release', () => {
-    const original = '/models/monsters/kobold.gltf'
-    const lod2 = '/models/monsters/kobold_lod2.gltf'
-    const lod3 = '/models/monsters/kobold_lod3.gltf'
-    const texture = '/models/monsters/kobold.png'
+    const original = '/models/monsters/kobolds/kobold-leader.gltf'
+    const lod2 = '/models/monsters/kobolds/kobold-leader_lod2.gltf'
+    const lod3 = '/models/monsters/kobolds/kobold-leader_lod3.gltf'
+    const texture = '/models/monsters/kobolds/kobold-leader.jpg'
     const developmentUrls = collectDevelopmentModelLodUrls(path.join(root, 'public/models'))
     assert.equal(developmentUrls[lod2], lod2)
     assert.equal(developmentUrls[lod3], lod3)
@@ -135,7 +135,7 @@ test('Babylon hooks cover implicitly loaded textures and scripts', () => {
             './modelAssetUrl': context.exports,
         })[name],
     })
-    assert.equal(Tools.PreprocessUrl('/models/monsters/skeleton-warrior.jpg'), assets.urls['/models/monsters/skeleton-warrior.jpg'])
+    assert.equal(Tools.PreprocessUrl('/models/monsters/skeletons/skeleton-warrior.jpg'), assets.urls['/models/monsters/skeletons/skeleton-warrior.jpg'])
     const {wasmUrl, wasmBinaryUrl} = DracoCompression.Configuration.decoder
     assert.equal(Tools.ScriptPreprocessUrl(wasmUrl), assets.urls['/models/draco/draco_decoder_gltf.js'])
     assert.equal(Tools.ScriptPreprocessUrl(wasmBinaryUrl), assets.urls['/models/draco/draco_decoder_gltf.wasm'])

@@ -1,5 +1,5 @@
 import { MonsterModel } from '@/babylon/monsters/monsterModel'
-import { MonsterAATypes, MonsterGroups, MonsterType, MonsterTypes } from '@/babylon/monsters/codebook/monsterCodebook'
+import { KOBOLD_BOW, MonsterAATypes, MonsterGroups, MonsterType, MonsterTypes } from '@/babylon/monsters/codebook/monsterCodebook'
 import { Utils } from '@/utils/utils'
 import { TransformNode, Vector3 } from '@babylonjs/core'
 import { ViewportManager } from '@/utils/viewport'
@@ -73,6 +73,8 @@ export class Monster implements Attackable, EffectTarget {
                 const handVisible = this.model.initialized && this.insideView
                 if (this.mobType.id === MonsterTypes.SKELETON_ARCHER.id) {
                     this.arrow.assignHandNode(handVisible ? this.model.lhandNode : this.model.nameTextNode, 0.25, 'world')
+                } else if (this.mobType.id === MonsterTypes.KOBOLD_HUNTER.id) {
+                    this.arrow.assignHandNode(handVisible ? this.model.lhandNode : this.model.nameTextNode, KOBOLD_BOW.arrowScale, 'world')
                 } else if (handVisible) {
                     this.arrow.assignHandNode(this.model.lhandNode, 0.25 / this.model.template.scale.y)
                 } else {
@@ -128,7 +130,10 @@ export class Monster implements Attackable, EffectTarget {
         if (!effect && this.isWeaponRanged()) {
             const dist = Vector3.Distance(this.pos, target.pos)
             this.attackAnimationTime = dur - (100 * dist / 5)
-            this.arrowCreateTime = now + dur * 0.3
+            const drawLead = this.mobType.id === MonsterTypes.KOBOLD_HUNTER.id
+                ? this.attackAnimationTime * (KOBOLD_BOW.grab - KOBOLD_BOW.start) / (KOBOLD_BOW.release - KOBOLD_BOW.start)
+                : dur * 0.3
+            this.arrowCreateTime = now + drawLead
             this.arrowShotTime = now + this.attackAnimationTime
         }
         this.autoAttackEnd = now + this.attackAnimationTime

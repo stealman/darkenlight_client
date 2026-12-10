@@ -22,13 +22,18 @@ function near(actual, expected, message) {
 test('monster weapon offsets follow the animated hand while preserving rest-pose placement', async () => {
     const core = await import('@babylonjs/core/index.js')
     await import('@babylonjs/loaders/glTF/index.js')
+    core.DracoCompression.Configuration = {decoder: {
+        wasmUrl: 'local', wasmBinaryUrl: 'local',
+        wasmBinary: readFileSync(join(__dirname, '../public/models/draco/draco_decoder_gltf.wasm')),
+        jsModule: require('../public/models/draco/draco_decoder_gltf.js'),
+    }}
     const {EquipItem} = loadEquipment(core)
     const engine = new core.NullEngine()
     const scene = new core.Scene(engine)
     try {
         for (const [name, scale, offsets] of [
             // Include the zero offset used by skeleton weapons.
-            ['kobold', 0.46, [[-0.15, -0.12, -0.03], [-0.2, -0.05, -0.03], [0, 0, 0]]],
+            ['skeletons/skeleton-warrior', 0.5775, [[-0.15, -0.12, -0.03], [-0.2, -0.05, -0.03], [0, 0, 0]]],
         ]) {
             const data = readFileSync(join(__dirname, `../public/models/monsters/${name}.gltf`), 'utf8')
             const container = await core.SceneLoader.LoadAssetContainerAsync('', `data:${data}`, scene, undefined, '.gltf')
@@ -41,7 +46,7 @@ test('monster weapon offsets follow the animated hand while preserving rest-pose
             root.rotation.y = 0.7
             const skeleton = entries.skeletons[0]
             const mesh = root.getChildMeshes().find(mesh => mesh.skeleton === skeleton)
-            const bone = skeleton.bones.find(bone => bone.id === 'Bone.009')
+            const bone = skeleton.bones.find(bone => bone.id === 'Bone.008')
             const animation = entries.animationGroups[0]
             const parent = {worldMatrix: core.Matrix.Identity(), rotationQuaternion: core.Quaternion.Identity()}
             const update = () => {
@@ -75,7 +80,7 @@ test('monster weapon offsets follow the animated hand while preserving rest-pose
                 items.forEach((item, i) => {
                     item.onFrame()
                     near(core.Vector3.TransformCoordinates(item.position, currentWorld.clone().invert()),
-                        localGrips[i], `${name}: grip relative to Bone.009 at frame ${frame}`)
+                        localGrips[i], `${name}: grip relative to ${bone.id} at frame ${frame}`)
                     // Reused monster clones may already be in an attack pose at attachment time.
                     const reattached = makeItem(offsets[i])
                     reattached.onFrame()

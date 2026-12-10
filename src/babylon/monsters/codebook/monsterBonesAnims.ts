@@ -1,18 +1,16 @@
 import { Quaternion, Scalar, Vector3 } from '@babylonjs/core'
 import { MonsterModel } from '@/babylon/monsters/monsterModel'
-import { MonsterCodebook } from '@/babylon/monsters/codebook/monsterCodebook'
+import { KOBOLD_BOW, MonsterCodebook } from '@/babylon/monsters/codebook/monsterCodebook'
 import { MonsterTemplates } from '@/babylon/monsters/codebook/monsterTemplates'
 
 export const MonsterBonesAnims = {
 
-    initSkeleton(model: MonsterModel, usesNewSkeleton: boolean) {
+    initSkeleton(model: MonsterModel) {
         model.chestBone = model.skeleton.bones.find(b => b.id === "Bone")!
         model.headBone = model.skeleton.bones.find(b => b.id === "Bone.001")!
         // On the new skeleton models, Bone.008 is on the character's right in the game scene.
-        const arrowHandId = usesNewSkeleton ? "Bone.009" : "Bone.008"
-        const weaponHandId = usesNewSkeleton ? "Bone.008" : "Bone.009"
-        model.lhandBone = model.skeleton.bones.find(b => b.id === arrowHandId)!
-        model.rhandBone = model.skeleton.bones.find(b => b.id === weaponHandId)!
+        model.lhandBone = model.skeleton.bones.find(b => b.id === "Bone.009")!
+        model.rhandBone = model.skeleton.bones.find(b => b.id === "Bone.008")!
         model.lhandNode.attachToBone(model.lhandBone, model.mesh)
 
         const template = model.template
@@ -21,15 +19,15 @@ export const MonsterBonesAnims = {
         model.deadAnim = template.getAnimationClip('Dead', 426, 500)
         model.attackBowAnim = template.getAnimationClip('BowAim', 526, 600)
 
-        if (usesNewSkeleton && (model.type.weapon || template.id === MonsterTemplates.SKELETON_WARRIOR.id)) {
+        if (model.type.weapon || template.id === MonsterTemplates.SKELETON_WARRIOR.id) {
             model.attackAnims = [
                 template.getAnimationClip('Slash 1', 625, 700),
                 template.getAnimationClip('Slash 2', 725, 800),
             ]
         } else {
             model.attackAnims = [
-                template.getAnimationClip(usesNewSkeleton ? 'Attack 1' : 'Attack', 226, 300),
-                template.getAnimationClip(usesNewSkeleton ? 'Attack 2' : 'AttackSlash', 326, 400),
+                template.getAnimationClip('Attack 1', 226, 300),
+                template.getAnimationClip('Attack 2', 326, 400),
             ]
         }
         MonsterCodebook.initEquip(model)
@@ -140,16 +138,25 @@ export const MonsterBonesAnims = {
 
     initKobold(model: MonsterModel) {
         const { template, skeleton } = model
+        const hunter = template.id === MonsterTemplates.KOBOLD_HUNTER.id
         model.headBone = skeleton.bones.find(bone => bone.name === 'Head')!
         model.chestBone = skeleton.bones.find(bone => bone.name === 'Chest')!
         model.rhandBone = skeleton.bones.find(bone => bone.name === 'Grip.R')!
         model.lhandBone = skeleton.bones.find(bone => bone.name === 'Hand.L')!
         model.idleAnim = template.getAnimationClip('Idle', 425, 545)
         model.walkAnim = template.getAnimationClip('Walk', 0, 75)
-        model.attackAnims = [
-            template.getAnimationClip('Axe Slash 1', 100, 175),
-            template.getAnimationClip('Axe Slash 2', 200, 275),
-        ]
+        if (hunter) {
+            model.bowRhandBone = skeleton.bones.find(bone => bone.name === 'BowGrip.R')!
+            const arrow = skeleton.bones.find(bone => bone.name === 'ArrowGrip.L')!
+            model.lhandNode.parent = arrow.getTransformNode()
+            model.attackBowAnim = template.getAnimationClip('Bow', KOBOLD_BOW.start, KOBOLD_BOW.end)
+        } else {
+            const slash = template.id === MonsterTemplates.KOBOLD_PACK_LEADER.id ? 'Slash' : 'Axe Slash'
+            model.attackAnims = [
+                template.getAnimationClip(slash + ' 1', 100, 175),
+                template.getAnimationClip(slash + ' 2', 200, 275),
+            ]
+        }
         model.deadAnim = template.getAnimationClip('Fall Back', 300, 400)
         MonsterCodebook.initEquip(model)
     },

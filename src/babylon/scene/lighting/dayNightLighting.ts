@@ -56,6 +56,7 @@ const SUN_AZIMUTH_RANGE = 20 * Math.PI / 180
 const SUN_MIN_ELEVATION = 28 * Math.PI / 180
 const SUN_MAX_ELEVATION = 34 * Math.PI / 180
 const SUN_SHADOW_DISTANCE = 64
+const DYNAMIC_SHADOW_REFRESH_INTERVAL = 2
 
 export const FOG_ENABLED = true
 
@@ -235,27 +236,26 @@ function updateDynamicShadowMode(host: DayNightLightingHost, phase: number) {
     const personalShadowActive = host.indoor
         || phase < SUNRISE_SHADOW_SWITCH_PHASE
         || phase >= SUNSET_SHADOW_SWITCH_PHASE
-    const refreshIntervalScale = Settings.isDetailLevelMedium() ? 2 : 1
-    setDynamicShadowActive(host.shadow, !personalShadowActive, host.sunShadowDarkness, refreshIntervalScale)
+    setDynamicShadowActive(host.shadow, !personalShadowActive, host.sunShadowDarkness, DYNAMIC_SHADOW_REFRESH_INTERVAL)
     setDynamicShadowActive(
         host.personalShadow,
         personalShadowActive,
         host.indoor ? INDOOR_PERSONAL_SHADOW_DARKNESS : OUTDOOR_PERSONAL_SHADOW_DARKNESS,
-        personalShadowActive ? getPersonalShadowRefreshRate(host, refreshIntervalScale) : 0,
+        personalShadowActive ? getPersonalShadowRefreshRate(host) : 0,
     )
 }
 
-function getPersonalShadowRefreshRate(host: DayNightLightingHost, refreshIntervalScale: number) {
+function getPersonalShadowRefreshRate(host: DayNightLightingHost) {
     host.personalLight.computeTransformedInformation()
     const lightPosition = host.personalLight.getAbsolutePosition()
     const previous = host.personalShadowLightPosition
     const moved = !Number.isFinite(previous.x) || Vector3.DistanceSquared(lightPosition, previous) > 0.000001
     previous.copyFrom(lightPosition)
-    if (moved) return refreshIntervalScale
+    if (moved) return DYNAMIC_SHADOW_REFRESH_INTERVAL
 
     const currentInterval = host.personalShadow.getShadowMap()?.refreshRate ?? 0
-    return refreshIntervalScale * intermittentShadowRefreshRate(
-        host.personalLight.getScene().getEngine().getFps(), currentInterval / refreshIntervalScale)
+    return DYNAMIC_SHADOW_REFRESH_INTERVAL * intermittentShadowRefreshRate(
+        host.personalLight.getScene().getEngine().getFps(), currentInterval / DYNAMIC_SHADOW_REFRESH_INTERVAL)
 }
 
 function setDynamicShadowActive(shadow: ShadowGenerator, active: boolean, activeDarkness: number, activeRefreshRate: number) {

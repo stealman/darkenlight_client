@@ -450,6 +450,14 @@ function isMeshInLightRange(rangeTest: ActorStaticShadowRangeTest | undefined, m
     return ((dx * dx) + (dy * dy) + (dz * dz)) <= lightRangeSquared
 }
 
+export function isShadowCasterBoundsInRange(mesh: AbstractMesh, position: Vector3, rangeSquared: number) {
+    const {minimumWorld: min, maximumWorld: max} = mesh.getBoundingInfo().boundingBox
+    const dx = Math.max(min.x - position.x, position.x - max.x, 0)
+    const dy = Math.max(min.y - position.y, position.y - max.y, 0)
+    const dz = Math.max(min.z - position.z, position.z - max.z, 0)
+    return dx * dx + dy * dy + dz * dz <= rangeSquared
+}
+
 function setPersonalShadowCaster(host: MeshLightingHost, mesh: AbstractMesh, enabled: boolean) {
     if (enabled === host.activePersonalShadowCasters.has(mesh)) {
         return

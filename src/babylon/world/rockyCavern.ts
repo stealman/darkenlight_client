@@ -22,7 +22,8 @@ function cavernAtlas(scene: Scene, file: string, normal: boolean) {
     return texture
 }
 
-export function createCavernRockMaterial(scene: Scene, reveal?: {screen: Vector4; plane: Vector4}, mask = 1) {
+export function createCavernRockMaterial(scene: Scene, reveal?: {screen: Vector4; plane: Vector4}, mask = 1,
+    decorationFade = true, simpleSurface = false) {
     const material = new PBRCustomMaterial(reveal ? 'rockyCavernReveal' : 'rockyCavern', scene)
     material.albedoColor = Color3.White()
     material.metallic = 0
@@ -34,7 +35,9 @@ export function createCavernRockMaterial(scene: Scene, reveal?: {screen: Vector4
     const hasMossBiome = active.some(i => i !== 2)
     for (const i of active) {
         material.AddUniform('cavernColor' + i, 'sampler2D', cavernAtlas(scene, cavernBiomes[i].key + '-albedo', false))
-        material.AddUniform('cavernNormal' + i, 'sampler2D', cavernAtlas(scene, cavernBiomes[i].key + '-normal', true))
+        if (!simpleSurface) {
+            material.AddUniform('cavernNormal' + i, 'sampler2D', cavernAtlas(scene, cavernBiomes[i].key + '-normal', true))
+        }
     }
     const sampler = (name: string, kind: string) => `vec3 ${name}(vec2 p, vec2 cell) {
         vec2 dx = vec2(0.0), dy = vec2(0.0);
@@ -47,7 +50,7 @@ export function createCavernRockMaterial(scene: Scene, reveal?: {screen: Vector4
             ${active.map(i => `if (biomeWeights[${i}] > 0.0) result += biomeWeights[${i}] * rockySample(cavern${kind}${i}, p, cell, dx, dy);`).join('\n')}
             return result;`}
     }`
-    material.AddUniform('rockyDetail', 'float', 2)
+    if (!simpleSurface) material.AddUniform('rockyDetail', 'float', 2)
     if (reveal) {
         // Keep the opaque lighting calculation and blend the final colour like the house cutout.
         material.customShaderNameResolve = (...args) => {
@@ -63,7 +66,7 @@ export function createCavernRockMaterial(scene: Scene, reveal?: {screen: Vector4
         material.AddUniform('cavernReveal', 'vec4', reveal.screen)
         material.AddUniform('cavernRevealPlane', 'vec4', reveal.plane)
         material.AddUniform('cavernRevealStrength', 'float', 0)
-    } else {
+    } else if (decorationFade) {
         material.AddUniform('cavernDecorationFade', 'float', 1)
     }
     material.AddAttribute('cavernSurface')
@@ -72,6 +75,7 @@ export function createCavernRockMaterial(scene: Scene, reveal?: {screen: Vector4
         ${active.length > 1 ? 'attribute vec2 cavernBiome; varying vec2 vCavernBiome;' : ''}`)
     material.Vertex_MainBegin(`vCavernSurface = cavernSurface; ${active.length > 1 ? 'vCavernBiome = cavernBiome;' : ''}`)
     material.Fragment_Definitions(`
+        ${simpleSurface ? 'const float rockyDetail = 0.0;' : ''}
         ${terrainNoiseShader}
         ${hasMossBiome ? terrainContactMossShader : ''}
         varying vec4 vCavernSurface;
@@ -94,6 +98,7 @@ export function createCavernRockMaterial(scene: Scene, reveal?: {screen: Vector4
             #endif
         }
         ${sampler('rockyColor', 'Color')}
+        ${simpleSurface ? '' : `
         ${sampler('rockyNormal', 'Normal')}
         vec2 rockySlope(vec2 p, vec2 cell) {
             vec3 normal = rockyNormal(p, cell) * 2.0 - 1.0;
@@ -102,6 +107,7 @@ export function createCavernRockMaterial(scene: Scene, reveal?: {screen: Vector4
         vec2 rockyWorldSlope(vec2 slope, mat2 rotation) {
             return vec2(dot(slope, rotation[0]), dot(slope, rotation[1]));
         }
+        `}
     `)
     material.Fragment_Before_Lights(`
         vec3 p = vPositionW;
@@ -210,7 +216,7 @@ export function createCavernRockMaterial(scene: Scene, reveal?: {screen: Vector4
                 surfaceAlbedo = mix(surfaceAlbedo, moss * (shading - contact * 0.50), cavernMoss * 0.89);
             }
         ` : ''}
-        if (rockyDetail > 0.5) {
+        ${simpleSurface ? '' : `if (rockyDetail > 0.5) {
             vec2 sx = rockySlope(uvX, wall), sz = rockySlope(uvZ, wall);
             vec2 sy = rockySlope(uvFloor, floorCell) * floorLayers.x
                 + rockyWorldSlope(rockySlope(uvSlate, vec2(1.0, 0.0)), slateRotation) * floorLayers.y
@@ -229,7 +235,7 @@ export function createCavernRockMaterial(scene: Scene, reveal?: {screen: Vector4
             relief /= max(1.0, length(relief) / 1.12);
             normalW = normalize(normalW + relief * (slab ? 0.89 : 1.0) * mix(1.0, 0.65, cavernWet)
                 * mix(1.0, 0.69, cavernIce) * mix(1.0, 0.65, darkFaceting) * (1.0 - cavernMoss * 0.49));
-        }
+        }`}
     `)
     material.Fragment_Custom_MetallicRoughness(`
         metallicRoughness.g = mix(metallicRoughness.g, frostRoughness, cavernIce);
@@ -247,7 +253,9 @@ export function createCavernRockMaterial(scene: Scene, reveal?: {screen: Vector4
                 float foreground = smoothstep(0.0, 0.82, towardCamera) * smoothstep(0.0, 0.56, aboveFloor);
                 finalColor.a -= cavernRevealStrength * foreground * (1.0 - smoothstep(0.5, 1.0, radius));
             }
-        ` : `if (cavernDecorationFade < 1.0 && terrainHash(floor(gl_FragCoord.xy)) >= cavernDecorationFade) discard;`}
+        ` : decorationFade ? `
+            if (cavernDecorationFade < 1.0 && terrainHash(floor(gl_FragCoord.xy)) >= cavernDecorationFade) discard;
+        ` : ''}
         finalColor.rgb = mix(finalColor.rgb, vec3(0.014, 0.013, 0.014),
             smoothstep(0.02, 0.97, vCavernSurface.x));
     `)

@@ -1,11 +1,13 @@
 import { AssetContainer, Color3, Mesh, PBRMaterial, SceneLoader, Texture } from '@babylonjs/core'
 import { Materials } from '@/babylon/materials'
-import { MonsterType } from '@/babylon/monsters/codebook/monsterCodebook'
+import type { MonsterType } from '@/babylon/monsters/codebook/monsterCodebook'
 import { MonsterTemplate, MonsterTemplates } from '@/babylon/monsters/codebook/monsterTemplates'
 import { Renderer } from '@/babylon/scene/renderer'
 import { Lights } from '@/babylon/scene/lights'
 import { modelAssetUrl } from '@/babylon/modelAssetUrl'
 import { Settings } from '@/settings/settings'
+
+const DISTANCE_LOD_FOLDERS = new Set(['arachnids', 'bats', 'kobolds', 'rodents', 'skeletons', 'zombies'])
 
 export const MonsterLoader = {
     monstersMeshes: [] as Mesh[],
@@ -35,11 +37,9 @@ export const MonsterLoader = {
         return container
     },
 
-    async prepareKoboldDistanceLod(template: MonsterTemplate, base: AssetContainer, path: string) {
+    async prepareDistanceLod(template: MonsterTemplate, base: AssetContainer, path: string) {
         const lod = Settings.detailLevel.modelLod
-        const isKobold2 = template.meshName === MonsterTemplates.KOBOLD_2.meshName
-        const useLowerLod = lod !== 3 && (isKobold2 || (lod === 1 && template.meshName === MonsterTemplates.KOBOLD_HUNTER.meshName))
-        if (!useLowerLod) return
+        if (lod === 3 || !DISTANCE_LOD_FOLDERS.has(template.assetFolder)) return
         const variant = __MODEL_ASSET_URLS__[path.replace(/\.gltf$/, `_lod${lod + 1}.gltf`)]
         if (!variant) return
         try {
@@ -62,20 +62,21 @@ export const MonsterLoader = {
     },
 
     async loadMonsterMesh (mobType: MonsterTemplate) {
-        const path = '/models/monsters/' + mobType.meshName
+        const directory = `/models/monsters/${mobType.assetFolder}/`
+        const path = directory + mobType.meshName
         const assetContainer = await this.getModelContainer(modelAssetUrl(path, Renderer.scene))
 
-        const albedoPath = mobType.textureName ? "/models/monsters/" + mobType.textureName : null
+        const albedoPath = mobType.textureName ? directory + mobType.textureName : null
         const material = Materials.getPBRMaterial(Renderer.scene, mobType.getMaterialName(), albedoPath, true, false, {
             metallic: mobType.metallicRoughnessTextureName ? 1 : 0,
             roughness: 1,
             directIntensity: 1,
             environmentIntensity: mobType.environmentIntensity,
-        }, mobType.emissiveTextureName ? "/models/monsters/" + mobType.emissiveTextureName : null)
+        }, mobType.emissiveTextureName ? directory + mobType.emissiveTextureName : null)
 
         if (mobType.normalTextureName) {
             const normalTexture = new Texture(
-                "/models/monsters/" + mobType.normalTextureName,
+                directory + mobType.normalTextureName,
                 Renderer.scene,
                 { invertY: false },
             )
@@ -84,7 +85,7 @@ export const MonsterLoader = {
         }
         if (mobType.metallicRoughnessTextureName) {
             const metallicRoughnessTexture = new Texture(
-                "/models/monsters/" + mobType.metallicRoughnessTextureName,
+                directory + mobType.metallicRoughnessTextureName,
                 Renderer.scene,
                 { invertY: false },
             )
@@ -101,7 +102,7 @@ export const MonsterLoader = {
         material.twoSidedLighting = true
         // Kobold meshes have inconsistent winding and the bat's wing membranes
         // are single-sided, so these models need both sides rendered.
-        if ([MonsterTemplates.KOBOLD_HUNTER.meshName, MonsterTemplates.KOBOLD_2.meshName, MonsterTemplates.GREAT_BAT.meshName].includes(mobType.meshName)) {
+        if ([MonsterTemplates.KOBOLD_PACK_LEADER.meshName, MonsterTemplates.GREAT_BAT.meshName].includes(mobType.meshName)) {
             material.backFaceCulling = false
         }
         // Match the equipment materials' range-based attenuation. Babylon's
@@ -130,10 +131,10 @@ export const MonsterLoader = {
         }
 
         mobType.setAssetContainer(assetContainer)
-        await this.prepareKoboldDistanceLod(mobType, assetContainer, path)
+        await this.prepareDistanceLod(mobType, assetContainer, path)
         mobType.setMaterials(material, selectedMaterial)
         if (mobType.id === 1201) {
-            const texture = new Texture('/models/monsters/sheep_shaved.png', Renderer.scene, {invertY: false})
+            const texture = new Texture(directory + 'sheep_shaved.png', Renderer.scene, {invertY: false})
             texture.hasAlpha = true
             texture.gammaSpace = true
             this.shavedSheepMaterial = material.clone('sheep_shaved')

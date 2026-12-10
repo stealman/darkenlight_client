@@ -1,14 +1,19 @@
-import { Matrix, Mesh, ShadowDepthWrapper, Texture, Vector2, Vector3, type Scene, type TransformNode } from '@babylonjs/core'
+import { Matrix, Mesh, ShadowDepthWrapper, Texture, Vector2, Vector3, type Camera, type Scene, type TransformNode, type VertexData } from '@babylonjs/core'
 import { PBRCustomMaterial } from '@babylonjs/materials'
 import { primitiveDwellings, PRIMITIVE_TEEPEE, type PrimitiveDwellingType } from '@game/world/buildings/primitiveDwelling'
 import { hasPrimitiveCampRoof, primitiveCampScale, PrimitiveCamp, type PrimitiveCampId, type PrimitiveCampMetadata } from '@game/world/statics/primitiveCamp'
 import { MaterialEnum1, Materials } from '@/babylon/materials'
 import { StaticSurfaceAtlas } from './staticSurfacePlanes'
 import { clothSurfaceShader } from '../clothSurfaceShader'
-import { buildMountedLanternGeometry, buildPrimitiveCampGeometry, buildPrimitiveDwellingGeometry, campFenceVariants,
-    FALLEN_FENCE_WOOD_PART, FIRST_FENCE_POST_PART, LEAN_TO_ROOF_PART, TEEPEE_LANTERN_MOUNT, WIND_CLOTH_PART } from './primitiveCampGeometry'
-import { configureHouseReveal } from '../buildings/houseVisibility'
-import { terrainContactMossShader, terrainContactSnowShader, terrainFringeShader, terrainGroundWickingShader } from '../terrainSurfaceShader'
+import { buildMountedLanternGeometry, buildPrimitiveCampGeometry, buildPrimitiveDwellingGeometry,
+    buildPrimitiveDwellingShadowGeometry, buildPrimitiveRoofedPropShadowGeometry, campFenceVariants, FALLEN_FENCE_WOOD_PART, FIRST_FENCE_POST_PART,
+    LEAN_TO_ROOF_PART, TEEPEE_LANTERN_MOUNT, WIND_CLOTH_PART } from './primitiveCampGeometry'
+import { configureHouseReveal, getHouseVisibility } from '../buildings/houseVisibility'
+import { HouseCutoutQuery } from '../buildings/houseCutoutQuery'
+import { CAMP_CUTOUT_MASK, PrimitiveDwellingCutout } from '../buildings/primitiveDwellingCutout'
+import { SunShadowProxyBatch } from '../sunShadowProxyBatch'
+import { configureTerrainNoiseTexture, terrainContactMossShader, terrainContactSnowShader, terrainFringeShader,
+    terrainGroundWickingShader, terrainNoiseShader } from '../terrainSurfaceShader'
 import { woodPatinaShader } from '../woodPatina'
 import { terrainTextureUrls } from '../terrainTextureUrls'
 import { Lights } from '@/babylon/scene/lights'
@@ -21,12 +26,113 @@ const FENCE_WEATHER_PROFILE = -3
 const ROOFED_WEATHER_PROFILE = -1
 const RACK_WEATHER_PROFILE = -2.25
 const BONE_WEATHER_PROFILE = -.25
+const CAMP_CONTACT_SNOW_LIMIT = .079
 const FENCE_POST_MAX_RISE = .28
 const FENCE_POST_BOUNDS_MARGIN = .30
+const HIGH_DETAIL_WOOD_SIDES = 9
+const testWithoutCampLighting = import.meta.env.DEV && typeof location !== 'undefined'
+    && new URLSearchParams(location.search).get('campTest') === 'unlit'
 type CampWeather = readonly [roofSnow: number, baseSnow: number, ground?: CampGroundContact]
-type CampMaterialKind = 'prop' | 'fence' | 'dwelling'
+type CampMaterialKind = 'prop' | 'fence' | 'dwelling' | 'maskedDwelling' | 'dwellingCutout' | 'lantern'
 
-function createCampMaterial(scene: Scene, snowAtlas: Texture, dwelling: boolean, fence = false) {
+const campSurfaceAtlasShader = /* glsl */ `
+    float campWoodGrain(vec2 uv, bool silveryWood) {
+        // Mirror the tile instead of restarting its grain at each repeat along a pole.
+        vec2 grainUV = 1. - abs(mod(uv * vec2(.93,.65), 2.) - 1.);
+        vec2 barkCell = vec2(${(MaterialEnum1.WOOD_3.uv.x - .5).toFixed(2)}, ${(MaterialEnum1.WOOD_3.uv.y - .5).toFixed(2)});
+        vec2 paleCell = vec2(${(MaterialEnum1.WOOD_1.uv.x - .5).toFixed(2)}, ${(MaterialEnum1.WOOD_1.uv.y - .5).toFixed(2)});
+        return texture2D(campWoodAtlas, ((silveryWood ? paleCell : barkCell) + .08 + grainUV * .84) / 16.).g;
+    }
+    float campFurGrain(vec2 uv) {
+        vec2 furUv = (vec2(${StaticSurfaceAtlas.fur.x}.18, ${StaticSurfaceAtlas.fur.y}.18) + uv * .64)
+            / vec2(${StaticSurfaceAtlas.columns}.0, ${StaticSurfaceAtlas.rows}.0);
+        return texture2D(campFurAtlas, furUv).g;
+    }
+    float campOval(vec2 p, vec2 center, vec2 size) {
+        return 1. - smoothstep(0.82, 1.12, length((p-center)/size));
+    }
+    float campPaw(vec2 uv) {
+        float paw = campOval(uv,vec2(.51,.55),vec2(.19,.132));
+        paw += campOval(uv,vec2(.29,.40),vec2(.059,.080));
+        paw += campOval(uv,vec2(.425,.32),vec2(.064,.090));
+        paw += campOval(uv,vec2(.568,.31),vec2(.063,.088));
+        paw += campOval(uv,vec2(.705,.38),vec2(.057,.080));
+        return paw;
+    }
+`
+
+const campSimpleSurfaceShader = /* glsl */ `
+    vec2 uv = vCampUv;
+    float kind = vCampColor.a;
+    float profile = vCampWeather.z;
+    vec3 base = vCampColor.rgb;
+    bool silveryWood = kind > 5.5;
+    bool timberFace = kind < .5 || silveryWood;
+    bool wood = kind < 1.5 || silveryWood;
+    bool cloth = kind > 1.5 && kind < 3.5;
+    if (timberFace) {
+        base *= .77 + campWoodGrain(uv, silveryWood) * .68;
+    } else if (wood) {
+        float rings = sin(length(uv - vec2(.46,.51)) * 116.);
+        base *= .91 + rings * .085;
+    } else if (cloth) {
+        float edge = min(min(uv.x, 1. - uv.x), min(uv.y, 1. - uv.y));
+        base *= (.62 + campFurGrain(uv) * .76) * mix(.76, 1., smoothstep(.015,.13,edge));
+        if (kind > 2.5) base = mix(base, vec3(.69,.53,.34), clamp(campPaw(uv) * .88, 0., .92));
+    }
+
+    bool fence = profile < ${FENCE_WEATHER_PROFILE + .5};
+    bool rack = abs(profile - ${RACK_WEATHER_PROFILE}) < .1;
+    bool bone = abs(profile - ${BONE_WEATHER_PROFILE}) < .1;
+    bool roofedProp = abs(profile - ${ROOFED_WEATHER_PROFILE}.) < .5;
+    bool exterior = profile < 0. || vCampPart > .5;
+    bool roofOnly = roofedProp || profile >= 0.;
+    bool roofPart = vCampPart > 15.5 || (roofedProp && abs(vCampPart - ${LEAN_TO_ROOF_PART}.) < .5);
+    vec2 world = mod(vPositionW.xz, 48.);
+    float y = max(vCampLocal.y, 0.);
+    float roofSnow = vCampWeather.x;
+    float snow = 0.;
+    if (!fence && (!roofOnly || roofPart) && roofSnow > 0. && y > .18 && (wood || cloth)) {
+        float roofPattern = terrainNoise(world * 4.1 + vPositionW.y * vec2(.88, -.61));
+        float spread = (roofSnow - .83) * .57;
+        snow = smoothstep(.41,.65,roofPattern + spread) * smoothstep(.29,.79,abs(normalW.y)) * min(1., roofSnow * 1.32);
+    }
+
+    float contactHeight = vCampGroundPosition.y;
+    bool fallenWood = wood && fence && vCampPart < ${FALLEN_FENCE_WOOD_PART + .5};
+    bool wetWood = wood && roofOnly && exterior && y < .75 && campTouchesGround(vCampGroundPosition.xz, vCampGround);
+    if ((wood && exterior && (y < .27 || contactHeight < ${CAMP_CONTACT_SNOW_LIMIT} || fallenWood || wetWood))
+        || (bone && contactHeight < .16)) {
+        vec2 ground = bone ? campBoneGround(vCampGroundPosition.xz, vCampGround.xy) : vec2(0.);
+        float groundPattern = terrainNoise((world + y * vec2(.27, -.19)) * 12. + vec2(3.1, 7.3));
+        if (contactHeight < ${CAMP_CONTACT_SNOW_LIMIT} || fallenWood) {
+            float snowStrength = bone ? ground.x : vCampWeather.y;
+            if (rack) snowStrength = campTouchesGround(vCampGroundPosition.xz, vCampGround) ? 1. : 0.;
+            if (snowStrength > 0.) {
+                float edge = mix(.010, .064, groundPattern);
+                snow = max(snow, campContactSnowCoverage(contactHeight, edge, snowStrength));
+                if (fallenWood) snow = max(snow, smoothstep(.08,.70,normalW.y) * mix(.43,.88,groundPattern));
+            }
+        }
+        if (wetWood) {
+            float wet = 1. - smoothstep(.015, mix(.15,.55,groundPattern), y);
+            base *= mix(vec3(1.), vec3(.46,.50,.51), wet);
+        } else if (bone && ground.y > .5) {
+            float mud = (1. - smoothstep(.008,mix(.07,.15,groundPattern),contactHeight)) * groundPattern;
+            base = mix(base, vec3(.135,.083,.055), mud);
+        } else if (wood) {
+            float moss = smoothstep(.49,.81,groundPattern) * (1. - smoothstep(.04,.26,y));
+            base = mix(base, vec3(.058,.071,.034), moss * .73);
+        }
+    }
+    surfaceAlbedo = mix(base, vec3(.65,.73,.85), snow);
+`
+
+function createCampMaterial(scene: Scene, snowAtlas: Texture, kind: CampMaterialKind, simpleSurface: boolean) {
+    const fence = kind === 'fence'
+    const blended = kind === 'dwellingCutout'
+    const masked = kind === 'maskedDwelling' || blended
+    const dwelling = kind === 'dwelling' || masked
     const material = new PBRCustomMaterial('primitiveCampMaterials', scene)
     material.roughness = 0.96
     material.metallic = 0
@@ -36,10 +142,24 @@ function createCampMaterial(scene: Scene, snowAtlas: Texture, dwelling: boolean,
     material.maxSimultaneousLights = 8
     material.backFaceCulling = false
     material.twoSidedLighting = true
+    if (kind === 'lantern') {
+        const color = 'varying vec3 vLanternColor;'
+        material.AddAttribute('campColor')
+        material.Vertex_Definitions(`attribute vec4 campColor; ${color}`)
+        material.Vertex_MainBegin('vLanternColor = campColor.rgb;')
+        material.Fragment_Definitions(color)
+        material.Fragment_Before_Lights('surfaceAlbedo = vLanternColor;')
+        return material
+    }
+    // Isolate surface lighting on mobile without changing geometry, textures or shadow casters.
+    if (simpleSurface && testWithoutCampLighting) {
+        material.unlit = true
+        material.disableLighting = true
+    }
     for (const attr of ['campColor', 'campUv', 'campWeather', 'campPart', 'campGround']) material.AddAttribute(attr)
-    material.AddUniform('campSnowAtlas', 'sampler2D', snowAtlas)
     material.AddUniform('campWoodAtlas', 'sampler2D', Materials.blockMat1!.albedoTexture!)
     material.AddUniform('campFurAtlas', 'sampler2D', Materials.staticSurfaceMaterial!.albedoTexture!)
+    if (!simpleSurface) material.AddUniform('campSnowAtlas', 'sampler2D', snowAtlas)
     const varying = `
         varying vec4 vCampColor;
         varying vec2 vCampUv;
@@ -47,7 +167,7 @@ function createCampMaterial(scene: Scene, snowAtlas: Texture, dwelling: boolean,
         varying vec3 vCampWeather;
         varying float vCampPart;
         varying vec4 vCampGround;
-        varying vec2 vCampGroundXZ;
+        varying vec3 vCampGroundPosition;
     `
     material.Vertex_Definitions(`
         attribute vec4 campColor;
@@ -55,6 +175,7 @@ function createCampMaterial(scene: Scene, snowAtlas: Texture, dwelling: boolean,
         attribute vec3 campWeather;
         attribute float campPart;
         attribute vec4 campGround;
+        ${masked ? `attribute vec2 ${CAMP_CUTOUT_MASK};` : ''}
         ${varying}
     `)
     material.Vertex_MainBegin(`vCampColor = campColor; vCampUv = campUv; vCampLocal = position; vCampWeather = campWeather; vCampPart = campPart;`)
@@ -96,29 +217,23 @@ function createCampMaterial(scene: Scene, snowAtlas: Texture, dwelling: boolean,
     }
     material.Vertex_After_WorldPosComputed(`
         vCampGround = campGround;
-        vCampGroundXZ = worldPos.xz - floor(finalWorld[3].xz);
+        vCampGroundPosition = worldPos.xyz - vec3(floor(finalWorld[3].x), finalWorld[3].y, floor(finalWorld[3].z));
     `)
     material.Fragment_Definitions(`
         ${varying}
+        ${campSurfaceAtlasShader}
+        ${campGroundContactShader}
+        float campContactSnowCoverage(float height, float edge, float reach) {
+            edge *= mix(.42, 1., reach);
+            return 1. - smoothstep(edge, edge + .007, height);
+        }
+        ${simpleSurface ? terrainNoiseShader : `
         ${clothSurfaceShader}
         ${terrainContactMossShader}
         ${terrainContactSnowShader}
         ${terrainFringeShader}
         ${terrainGroundWickingShader}
-        ${campGroundContactShader}
         ${woodPatinaShader}
-        float campOval(vec2 p, vec2 center, vec2 size) {
-            return 1. - smoothstep(0.82, 1.12, length((p-center)/size));
-        }
-        float campSnowBank(vec2 world, float height, float ground, float reach) {
-            vec2 p = mod(world, 48.) + vec2(3.31, 2.17) + ground * vec2(1.17, -.79);
-            float drifts = smoothstep(.17, .86, terrainNoise(p * 2.55));
-            float lobes = terrainNoise(p * 8.2 + vec2(4.7, 9.3));
-            float grains = terrainNoise(p * 24. + vec2(7.1, 2.));
-            // Weather changes how high the bank reaches. The bank itself covers the wood completely.
-            float edge = (.055 + .102 * drifts + .066 * lobes + .028 * grains) * mix(.38, 1., reach);
-            return 1. - smoothstep(edge, edge + .024, height);
-        }
         float campLowContactSnow(vec2 world, float height, float reach) {
             vec2 p = mod(world, 48.) + vec2(3.31, 2.17);
             vec2 teeth = mat2(.8, -.6, .6, .8) * p * 17.;
@@ -127,11 +242,13 @@ function createCampMaterial(scene: Scene, snowAtlas: Texture, dwelling: boolean,
             float ridge = mix(mix(terrainHash(cell), terrainHash(cell + vec2(1., 0.)), f.x),
                 mix(terrainHash(cell + vec2(0., 1.)), terrainHash(cell + vec2(1., 1.)), f.x), f.y);
             float drift = terrainNoise(p * 4.1);
-            float edge = (.009 + .016 * drift + .046 * smoothstep(.18, .83, ridge)) * mix(.42, 1., reach);
-            return 1. - smoothstep(edge, edge + .007, height);
+            float edge = .009 + .016 * drift + .046 * smoothstep(.18, .83, ridge);
+            return campContactSnowCoverage(height, edge, reach);
         }
+        `}
     `)
-    material.Fragment_Before_Lights(/* glsl */ `
+    if (simpleSurface) configureTerrainNoiseTexture(material, 2)
+    material.Fragment_Before_Lights(simpleSurface ? campSimpleSurfaceShader : /* glsl */ `
         vec2 uv = vCampUv;
         float kind = vCampColor.a;
         vec2 world = vPositionW.xz;
@@ -148,22 +265,18 @@ function createCampMaterial(scene: Scene, snowAtlas: Texture, dwelling: boolean,
         bool roofedProp = abs(vCampWeather.z - ${ROOFED_WEATHER_PROFILE}.) < .5;
         bool rack = abs(vCampWeather.z - ${RACK_WEATHER_PROFILE}) < .1;
         bool bone = abs(vCampWeather.z - ${BONE_WEATHER_PROFILE}) < .1;
-        bool lowContactSnow = fence || rack || bone;
         bool exterior = vCampWeather.z < 0. || vCampPart > .5;
         bool leanToRoof = roofedProp && abs(vCampPart - ${LEAN_TO_ROOF_PART}.) < .5;
         bool roofOnly = roofedProp || vCampWeather.z >= 0.;
         // The part ID is interpolated, so a roof tagged 16 can arrive just below 16.
         float roofSnow = !fence && (!roofOnly || vCampPart > 15.5 || leanToRoof) ? vCampWeather.x : 0.;
         float snowSpread = roofOnly ? (roofSnow - .83) * .53 : 0.;
+        const float woodReliefStrength = 1.4;
         if (timberFace) {
             float grain = terrainProceduralNoise(uv * vec2(51., 2.45) + macro * 0.11);
             float splinter = clothStrands(uv * vec2(129., 9.));
             float furrow = smoothstep(0.47, 0.73, terrainProceduralNoise(uv * vec2(27., 1.03)));
-            // Mirror the tile instead of restarting its grain at each repeat along a pole.
-            vec2 grainUV = 1. - abs(mod(uv * vec2(.93,.65), 2.) - 1.);
-            vec2 barkCell = vec2(${(MaterialEnum1.WOOD_3.uv.x - .5).toFixed(2)}, ${(MaterialEnum1.WOOD_3.uv.y - .5).toFixed(2)});
-            vec2 paleCell = vec2(${(MaterialEnum1.WOOD_1.uv.x - .5).toFixed(2)}, ${(MaterialEnum1.WOOD_1.uv.y - .5).toFixed(2)});
-            float atlasGrain = texture2D(campWoodAtlas, ((silveryWood ? paleCell : barkCell) + .08 + grainUV * .84) / 16.).g;
+            float atlasGrain = campWoodGrain(uv, silveryWood);
             if (silveryWood) {
                 base *= (.81 + grain * .37 + splinter * .15) * (1. - furrow * .16);
                 base *= .78 + atlasGrain * .54;
@@ -173,23 +286,19 @@ function createCampMaterial(scene: Scene, snowAtlas: Texture, dwelling: boolean,
             } else {
                 base *= (.64 + grain * .62 + splinter * .22) * (1. - furrow * .27) * (.75 + atlasGrain * .78);
             }
-            relief += grain * .006 + splinter * .003 + atlasGrain * .005;
+            relief += (grain * .006 + splinter * .003 + atlasGrain * .005) * woodReliefStrength;
         } else if (kind < 1.5) {
             float p = length((uv - vec2(.46,.51)) * vec2(1.0,1.14));
             float rings = sin(p * 136. + terrainProceduralNoise(uv * 7.) * 6. + macro * 1.8);
             base *= 0.80 + 0.19 * smoothstep(-0.55,0.87,rings) + fine * 0.31;
-            relief += rings * 0.0007;
+            relief += rings * .0007 * woodReliefStrength;
         } else if (kind < 3.5) {
             float warp = clothStrands(uv * vec2(166., 28.));
             float weft = clothStrands(uv * vec2(34., 142.));
             float stain = terrainProceduralNoise(uv * 6. + macro * 0.7);
             float hem = min(uv.x, 1. - uv.x);
             float edge = min(hem, min(uv.y, 1. - uv.y));
-            float tear = terrainProceduralNoise(vec2(uv.x * 23., uv.y * 5.));
-            if ((uv.y > .91 && tear + uv.y > 1.66) || (hem < .015 && stain > .67)) discard;
-            vec2 furUv = (vec2(${StaticSurfaceAtlas.fur.x}.18, ${StaticSurfaceAtlas.fur.y}.18) + uv * .64)
-                / vec2(${StaticSurfaceAtlas.columns}.0, ${StaticSurfaceAtlas.rows}.0);
-            float nap = texture2D(campFurAtlas, furUv).g;
+            float nap = campFurGrain(uv);
             float tuft = terrainProceduralNoise(uv * vec2(49., 13.) + stain * .55);
             base *= (0.50 + stain * 0.46 + nap * 0.40 + warp * 0.31 + weft * 0.22 + tuft * .18);
             base *= mix(.74, 1., smoothstep(.015,.14,edge));
@@ -197,12 +306,7 @@ function createCampMaterial(scene: Scene, snowAtlas: Texture, dwelling: boolean,
             float stitch = (1. - smoothstep(.008,.025,abs(edge - .041))) * smoothstep(.13,.5,sin((uv.x+uv.y) * 195.));
             base = mix(base, vec3(.24,.17,.105), stitch * .59);
             if (kind > 2.5) {
-                float paw = campOval(uv,vec2(.51,.55),vec2(.19,.132));
-                paw += campOval(uv,vec2(.29,.40),vec2(.059,.080));
-                paw += campOval(uv,vec2(.425,.32),vec2(.064,.090));
-                paw += campOval(uv,vec2(.568,.31),vec2(.063,.088));
-                paw += campOval(uv,vec2(.705,.38),vec2(.057,.080));
-                base = mix(base, vec3(.69,.53,.34), clamp(paw * (0.9 + fine * 0.45), 0., 0.92));
+                base = mix(base, vec3(.69,.53,.34), clamp(campPaw(uv) * (0.9 + fine * 0.45), 0., 0.92));
             }
             relief += warp * .003 + weft * .002 + stitch * .002;
         } else if (kind < 4.5) {
@@ -236,7 +340,7 @@ function createCampMaterial(scene: Scene, snowAtlas: Texture, dwelling: boolean,
             base = mix(base, terrainContactMossColor(colonies), moss);
             base = mix(base, terrainContactLichenColor(colonies), lichen * .61);
             relief += (moss *.012 + lichen *.008) * colonies;
-            if (roofOnly && exterior && y < .86 && campTouchesGround(vCampGroundXZ, vCampGround)) {
+            if (roofOnly && exterior && y < .86 && campTouchesGround(vCampGroundPosition.xz, vCampGround)) {
                 vec2 ground = mod(world, 48.);
                 float patches = terrainNoise((ground + y * vec2(.67, -.51)) * 5.8 + vec2(3.7, 5.2));
                 base = terrainWetWoodColor(base, terrainGroundWetness(ground, y, patches, .86, 1.));
@@ -255,9 +359,9 @@ function createCampMaterial(scene: Scene, snowAtlas: Texture, dwelling: boolean,
         }
         if ((kind > 3.5 && !silveryWood) || (timberFace && vCampLocal.y < .38)) snow = 0.;
         float bottomSnow = 0.;
-        float contactHeight = vCampLocal.y - (fence ? vCampWeather.x : vCampWeather.y);
+        float contactHeight = vCampGroundPosition.y;
         if (bone && contactHeight < .16) {
-            vec2 ground = campBoneGround(vCampGroundXZ, vCampGround.xy);
+            vec2 ground = campBoneGround(vCampGroundPosition.xz, vCampGround.xy);
             float underside = 1. - smoothstep(.15, .84, geometricNormalW.y);
             // Snow gathers against the sides of low bones and leaves more of the top exposed.
             if (ground.x > .5 && contactHeight < .10)
@@ -269,18 +373,19 @@ function createCampMaterial(scene: Scene, snowAtlas: Texture, dwelling: boolean,
                 float mud = (1. - smoothstep(.008, rise, contactHeight)) * mix(.31, 1., underside) * mix(.24, .69, deposits);
                 base = mix(base, toLinearSpace(vec3(.39, .30, .22)), mud);
             }
-        } else if (wood && rack && contactHeight < .079 && campTouchesGround(vCampGroundXZ, vCampGround)) {
-            bottomSnow = campLowContactSnow(world, contactHeight, 1.);
-        } else if (wood && exterior && !rack && vCampWeather.y > 0.) {
-            if (fence && contactHeight < .079) bottomSnow = campLowContactSnow(world, contactHeight, vCampWeather.y);
-            else if (!fence && y < .28) bottomSnow = campSnowBank(world, y, vPositionW.y - vCampLocal.y, vCampWeather.y);
-            if (fence && vCampPart < ${FALLEN_FENCE_WOOD_PART + .5}) {
+        } else if (wood && exterior) {
+            float snowStrength = vCampWeather.y;
+            if (rack) snowStrength = contactHeight < ${CAMP_CONTACT_SNOW_LIMIT}
+                && campTouchesGround(vCampGroundPosition.xz, vCampGround) ? 1. : 0.;
+            if (snowStrength > 0. && contactHeight < ${CAMP_CONTACT_SNOW_LIMIT})
+                bottomSnow = campLowContactSnow(world, contactHeight, snowStrength);
+            if (snowStrength > 0. && fence && vCampPart < ${FALLEN_FENCE_WOOD_PART + .5}) {
                 // Wind leaves powder on the exposed faces of broken rails resting in the snow.
                 vec2 p = mod(world, 48.) + vec2(3.31, 2.17);
                 float upward = smoothstep(.07, .67, normalW.y);
                 float tufts = terrainNoise(p * 15.) * .76 + terrainNoise(p * 48. + vec2(5.7, 9.1)) * .24;
                 float powder = mix(.43, .99, smoothstep(.27, .65, tufts));
-                bottomSnow = max(bottomSnow, upward * powder * mix(.26, 1., vCampWeather.y));
+                bottomSnow = max(bottomSnow, upward * powder * mix(.26, 1., snowStrength));
             }
         }
         vec3 snowTexel = texture2D(campSnowAtlas, terrainContactSnowUV(world, y)).rgb;
@@ -290,18 +395,30 @@ function createCampMaterial(scene: Scene, snowAtlas: Texture, dwelling: boolean,
         normalW = clothReliefNormal(vPositionW, normalW, relief * (1. - snow * .7) * (1. - bottomSnow));
         if (bottomSnow > 0.) {
             // Match the softer, cooler light under the fence at its contact with the ground.
-            float groundShade = lowContactSnow ? .93 : mix(.82, .96, smoothstep(.015, .24, y));
-            surfaceAlbedo = mix(surfaceAlbedo, snowColor * groundShade * (.98 + fine * .12), bottomSnow);
-            float groundLight = lowContactSnow ? 1. : mix(.94, .68, smoothstep(.02, .25, y));
-            normalW = normalize(mix(normalW, vec3(0., 1., 0.), bottomSnow * groundLight));
+            surfaceAlbedo = mix(surfaceAlbedo, snowColor * .93 * (.98 + fine * .12), bottomSnow);
+            normalW = normalize(mix(normalW, vec3(0., 1., 0.), bottomSnow));
         }
     `)
-    if (dwelling) configureHouseReveal(material, '(vCampWeather.z + 1.) * 16. + mod(vCampPart, 16.)', 'vCampPart >= 16.', true)
+    if (dwelling) configureHouseReveal(material, '(vCampWeather.z + 1.) * 16. + mod(vCampPart, 16.)', 'vCampPart >= 16.', blended)
+    if (masked) {
+        material.AddAttribute(CAMP_CUTOUT_MASK)
+        material.Vertex_MainEnd(`
+            ${material.CustomParts.Vertex_MainEnd ?? ''}
+            vec2 cutoutMask = ${CAMP_CUTOUT_MASK};
+            if (cutoutMask.x + cutoutMask.y > 0.) {
+                float partBit = exp2(mod(campPart, 16.));
+                float partMask = campPart < 16. ? cutoutMask.x : cutoutMask.y;
+                bool selectedPart = mod(floor(partMask / partBit), 2.) > .5;
+                if (selectedPart != ${blended}) gl_Position = vec4(2., 2., 2., 1.);
+            }
+        `)
+    }
     return material
 }
 
 type CampBatch = {
     mesh: Mesh
+    cutout?: PrimitiveDwellingCutout
     next: number[]
     weatherData: number[]
     groundData: number[]
@@ -321,41 +438,70 @@ function fenceLateralOffset(x: number, z: number) {
 
 export class PrimitiveCampBatches {
     private readonly batches = new Map<string, CampBatch>()
-    private material?: PBRCustomMaterial
-    private fenceMaterial?: PBRCustomMaterial
-    private dwellingMaterial?: PBRCustomMaterial
+    private readonly shadowBatches = new Map<string, SunShadowProxyBatch>()
+    private readonly visibleDwellingCutouts: PrimitiveDwellingCutout[] = []
+    private readonly cutoutQuery = new HouseCutoutQuery()
+    private readonly materials = new Map<string, PBRCustomMaterial>()
     private snowAtlas?: Texture
 
     constructor(readonly scene: Scene, private readonly parent: TransformNode,
-        private readonly addShadow: (mesh: Mesh) => void) {}
+        private readonly registerMesh: (mesh: Mesh, castsShadows: boolean) => void,
+        private readonly registerCutout: (mesh: Mesh) => void = () => {},
+        private readonly shadowOptions: {enabled?: boolean; mergeWithWorld?: boolean} = {}) {}
+
+    private getMaterial(kind: CampMaterialKind, simpleSurface: boolean) {
+        if (!this.snowAtlas) {
+            this.snowAtlas = new Texture(terrainTextureUrls.snow, this.scene)
+            this.snowAtlas.wrapU = this.snowAtlas.wrapV = Texture.CLAMP_ADDRESSMODE
+        }
+        const key = simpleSurface ? `simple.${kind}` : kind
+        let material = this.materials.get(key)
+        if (!material) {
+            material = createCampMaterial(this.scene, this.snowAtlas, kind, simpleSurface)
+            this.materials.set(key, material)
+        }
+        return material
+    }
+
+    private createMesh(name: string, geometry: ReturnType<typeof buildPrimitiveCampGeometry>) {
+        const mesh = new Mesh('primitiveCamp.' + name, this.scene)
+        mesh.parent = this.parent
+        mesh.isPickable = false
+        mesh.receiveShadows = true
+        geometry.data.applyToMesh(mesh)
+        mesh.setVerticesData('campColor', geometry.colors, false, 4)
+        mesh.setVerticesData('campUv', geometry.uvs, false, 2)
+        mesh.setVerticesData('campPart', geometry.parts, false, 1)
+        return mesh
+    }
 
     private submit(key: string, create: () => ReturnType<typeof buildPrimitiveCampGeometry>, matrix: Matrix,
-        weather: readonly [number, number, number], kind: CampMaterialKind, ground = NO_CAMP_GROUND_CONTACT) {
+        weather: readonly [number, number, number], kind: CampMaterialKind, ground = NO_CAMP_GROUND_CONTACT,
+        simpleSurface = false, castsShadows = kind !== 'dwelling') {
         let batch = this.batches.get(key)
         if (!batch) {
-            const mesh = new Mesh('primitiveCamp.' + key, this.scene)
-            mesh.parent = this.parent
-            mesh.isPickable = false
-            mesh.receiveShadows = true
-            if (!this.snowAtlas) {
-                this.snowAtlas = new Texture(terrainTextureUrls.snow, this.scene)
-                this.snowAtlas.wrapU = this.snowAtlas.wrapV = Texture.CLAMP_ADDRESSMODE
-            }
-            mesh.material = kind === 'fence'
-                ? this.fenceMaterial ??= createCampMaterial(this.scene, this.snowAtlas, false, true)
-                : kind === 'dwelling'
-                    ? this.dwellingMaterial ??= createCampMaterial(this.scene, this.snowAtlas, true)
-                    : this.material ??= createCampMaterial(this.scene, this.snowAtlas, false)
             const geometry = create()
-            geometry.data.applyToMesh(mesh)
+            const mesh = this.createMesh(key, geometry)
+            mesh.material = this.getMaterial(kind, simpleSurface)
             // Pad the source geometry so every thin-instance bounds refresh includes the shader offsets.
             if (kind === 'fence' && mesh.geometry) mesh.geometry.boundingBias = new Vector2(0, FENCE_POST_BOUNDS_MARGIN)
-            mesh.setVerticesData('campColor', geometry.colors, false, 4)
-            mesh.setVerticesData('campUv', geometry.uvs, false, 2)
-            mesh.setVerticesData('campPart', geometry.parts, false, 1)
-            this.addShadow(mesh)
+            this.registerMesh(mesh, castsShadows)
             batch = {mesh, next: [], weatherData: [], groundData: [], matrices: new Float32Array(0),
                 weatherBuffer: new Float32Array(0), groundBuffer: new Float32Array(0), count: 0}
+            if (kind === 'dwelling') {
+                batch.cutout = new PrimitiveDwellingCutout(mesh, geometry.data.positions!, geometry.parts,
+                    () => this.getMaterial('maskedDwelling', simpleSurface),
+                    () => {
+                        // Keep independent thin-instance buffers on the two meshes.
+                        const alpha = this.createMesh(key + '.cutout', geometry)
+                        alpha.setEnabled(false)
+                        // The cutout query already established that it overlaps an active reveal.
+                        alpha.alwaysSelectAsActiveMesh = true
+                        alpha.material = this.getMaterial('dwellingCutout', simpleSurface)
+                        this.registerCutout(alpha)
+                        return alpha
+                    })
+            }
             this.batches.set(key, batch)
         }
         for (const value of matrix.m) batch.next.push(value)
@@ -364,7 +510,7 @@ export class PrimitiveCampBatches {
     }
 
     add(type: PrimitiveCampId, position: Vector3, metadata: PrimitiveCampMetadata, tile: {x: number, z: number},
-        sides: number, [roofSnow, baseSnow, ground]: CampWeather, groundOffset = 0) {
+        sides: number, [roofSnow, baseSnow, ground]: CampWeather) {
         const yaw = campYaw(metadata.facing) + (metadata.diagonal ?? 0) * Math.PI / 4
         const span = metadata.diagonal ? Math.SQRT2 : 1
         const scale = primitiveCampScale(type, metadata.campScale)
@@ -390,30 +536,51 @@ export class PrimitiveCampBatches {
             transform.setTranslationFromFloats(position.x + offset * sin, position.y, position.z + offset * cos)
         }
         const lantern = metadata.lantern === true
-        // Fences use the roof channel for their ground offset and pack their lean seed into the profile.
-        // Racks and bones use tile masks and keep the ground offset in the base channel.
+        // Fences pack their lean seed into the profile. Racks and bones get contact snow from tile masks.
         const fenceWeather = fence || type === PrimitiveCamp.gate
         const rack = type === PrimitiveCamp.rack
         const bone = isPrimitiveCampBone(type)
+        const roofed = hasPrimitiveCampRoof(type)
         const profile = fenceWeather ? FENCE_WEATHER_PROFILE - fenceHeightSeed
-            : rack ? RACK_WEATHER_PROFILE : bone ? BONE_WEATHER_PROFILE : hasPrimitiveCampRoof(type) ? ROOFED_WEATHER_PROFILE : -2
+            : rack ? RACK_WEATHER_PROFILE : bone ? BONE_WEATHER_PROFILE : roofed ? ROOFED_WEATHER_PROFILE : -2
         this.submit(`${type}.${variant}.${sides}.${+lantern}`,
             () => buildPrimitiveCampGeometry(type, variant, sides, lantern), transform,
-            [fenceWeather ? groundOffset : roofSnow, rack || bone ? groundOffset : baseSnow, profile], fence ? 'fence' : 'prop', ground)
+            [roofSnow, baseSnow, profile],
+            fence ? 'fence' : 'prop', ground, sides < HIGH_DETAIL_WOOD_SIDES, !roofed)
+        if (roofed) this.submitShadow(`primitiveCampPropShadow.${type}`, transform, () => buildPrimitiveRoofedPropShadowGeometry(type))
     }
 
     addDwelling(type: PrimitiveDwellingType, position: Vector3, yaw: number, sides: number, lantern: boolean,
         [roofSnow, baseSnow, ground]: CampWeather, slot: number) {
+        const transform = Matrix.RotationY(yaw).setTranslation(position)
         this.submit(`dwelling.${type}.${sides}.${+lantern}`, () => buildPrimitiveDwellingGeometry(type, sides, lantern),
-            Matrix.RotationY(yaw).setTranslation(position), [roofSnow, baseSnow, slot], 'dwelling', ground)
+            transform, [roofSnow, baseSnow, slot], 'dwelling', ground, sides < HIGH_DETAIL_WOOD_SIDES)
+        this.submitShadow(`primitiveDwellingShadow.${type}`, transform, () => buildPrimitiveDwellingShadowGeometry(type))
+    }
+
+    private submitShadow(key: string, transform: Matrix, build: () => VertexData) {
+        if (this.shadowOptions.enabled === false) return
+        let batch = this.shadowBatches.get(key)
+        if (!batch) {
+            const mesh = new Mesh(key, this.scene)
+            build().applyToMesh(mesh)
+            batch = new SunShadowProxyBatch(mesh, this.parent, {
+                registerCaster: caster => this.registerMesh(caster, true),
+                trackBounds: true,
+                mergeWithWorldLights: this.shadowOptions.mergeWithWorld ? true : undefined,
+            })
+            this.shadowBatches.set(key, batch)
+        }
+        batch.add(transform)
     }
 
     addBuildingLantern(anchor: Vector3, yaw: number, scale = 1) {
         this.submit('mountedLantern', buildMountedLanternGeometry,
-            Matrix.Scaling(scale, scale, scale).multiply(Matrix.RotationY(yaw)).setTranslation(anchor), [0, 0, -2], 'prop')
+            Matrix.Scaling(scale, scale, scale).multiply(Matrix.RotationY(yaw)).setTranslation(anchor), [0, 0, -2], 'lantern')
     }
 
     clear() {
+        for (const batch of this.shadowBatches.values()) batch.clear()
         for (const batch of this.batches.values()) {
             batch.next.length = 0
             batch.weatherData.length = 0
@@ -421,11 +588,34 @@ export class PrimitiveCampBatches {
         }
     }
 
+    updateCutouts(camera: Camera | null) {
+        if (!this.visibleDwellingCutouts.length) return
+        if (!camera) {
+            this.cutoutQuery.invalidate()
+            this.visibleDwellingCutouts.forEach(cutout => cutout.reset())
+            return
+        }
+        const visibility = getHouseVisibility(this.scene)
+        const changed = this.cutoutQuery.update(camera, visibility)
+        for (const cutout of this.visibleDwellingCutouts) {
+            if (changed) cutout.select(this.cutoutQuery, visibility)
+            cutout.apply()
+        }
+    }
+
     flush() {
+        this.visibleDwellingCutouts.length = 0
         for (const batch of this.batches.values()) {
-            const {mesh, next, weatherData, groundData, matrices, weatherBuffer, groundBuffer, count} = batch
-            mesh.setEnabled(weatherData.length > 0)
-            if (!weatherData.length || count * 3 === weatherData.length && weatherData.every((n, i) => Math.fround(n) === weatherBuffer[i])
+            const {mesh, cutout, next, weatherData, groundData, matrices, weatherBuffer, groundBuffer, count} = batch
+            const enabled = weatherData.length > 0
+            if (cutout && mesh.isEnabled(false) !== enabled) this.cutoutQuery.invalidate()
+            mesh.setEnabled(enabled)
+            if (!enabled) {
+                cutout?.reset()
+                continue
+            }
+            if (cutout) this.visibleDwellingCutouts.push(cutout)
+            if (count * 3 === weatherData.length && weatherData.every((n, i) => Math.fround(n) === weatherBuffer[i])
                 && next.every((n, i) => Math.fround(n) === matrices[i]) && groundData.every((n, i) => n === groundBuffer[i])) continue
             batch.matrices = Float32Array.from(next)
             batch.weatherBuffer = Float32Array.from(weatherData)
@@ -434,7 +624,12 @@ export class PrimitiveCampBatches {
             mesh.thinInstanceSetBuffer('matrix', batch.matrices, 16, true)
             mesh.thinInstanceSetBuffer('campWeather', batch.weatherBuffer, 3, true)
             mesh.thinInstanceSetBuffer('campGround', batch.groundBuffer, 4, true)
+            if (cutout) {
+                cutout.setInstances(batch.matrices, batch.weatherBuffer, batch.groundBuffer)
+                this.cutoutQuery.invalidate()
+            }
         }
+        for (const batch of this.shadowBatches.values()) batch.flush()
     }
 }
 

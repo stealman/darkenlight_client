@@ -411,6 +411,7 @@ export const BuildingManager = {
         if (rebuildOpaqueBatch) this.rebuildOpaqueBatch()
         Lights.setInsideBuilding(playerInsideBuilding)
         this.humanHouses?.updateCutouts(camera)
+        StaticsManager.primitiveCamp?.updateCutouts(camera)
     },
 
     updateOcclusion(camera: Camera | null) {

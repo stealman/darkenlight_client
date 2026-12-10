@@ -11,7 +11,9 @@ import { LowDetailDodecagonalPrisms, StaticPrisms, staticShapeBatches } from '@/
 import { resolveCemeteryFenceCorners, type CemeteryFenceMetadata } from '@game/world/statics/cemeteryFence'
 import { WALKABLE_BLOCK_MAX_OVERHANG, walkableBlockMarginDepth } from '@game/world/statics/walkableBlock'
 import { ViewportManager } from '@/utils/viewport'
+import { Settings } from '@/settings/settings'
 import { Lights } from '@/babylon/scene/lights'
+import { isShadowCasterBoundsInRange } from '@/babylon/scene/lighting/meshLighting'
 import { StaticObject } from '@/babylon/world/statics/objects/baseStaticObject'
 import { FireplaceLarge, FireplaceMetadata, FireplaceSmall } from '@/babylon/world/statics/objects/fireplace'
 import { Shrub, SHRUB_VARIANT_COUNT } from '@/babylon/world/statics/objects/shrubs'
@@ -131,10 +133,16 @@ export const StaticsManager = {
 
     initialize(scene: Scene) {
         this.primitiveCamp = new PrimitiveCampBatches(scene, WorldRenderer.worldParentNode!,
-            mesh => {
+            (mesh, castsShadows) => {
+                if (mesh.layerMask !== 0) Lights.registerSharedLightMesh(mesh)
+                if (!castsShadows) return
+                // Thin instances are placed in world space while the source mesh stays at the origin.
+                Lights.addShadowCaster(mesh, true, true, false, true,
+                    (position, rangeSquared) => isShadowCasterBoundsInRange(mesh, position, rangeSquared))
+            }, mesh => {
                 Lights.registerSharedLightMesh(mesh)
-                Lights.addShadowCaster(mesh, true, true)
-            })
+                mesh.onDisposeObservable.addOnce(() => Lights.unregisterSharedLightMesh(mesh))
+            }, {enabled: Settings.isShadowsEnabled(), mergeWithWorld: true})
         this.stoneObstacles = new StoneObstacleBatches(WorldRenderer.worldParentNode!)
         this.cavernArchways = new CavernArchwayBatches()
         this.spiderNests = new SpiderNestBatches(WorldRenderer.worldParentNode!)

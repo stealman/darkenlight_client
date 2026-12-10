@@ -26,9 +26,15 @@ const goldenAngle = Math.PI * (3 - Math.sqrt(5))
 const turn = Math.PI * 2
 const partNames = ['sheet', 'fold', 'roll', 'wood', 'blade', 'strap', 'stone'] as const
 type Part = typeof partNames[number]
+type Surface = 'cloth' | 'scrap' | 'stone'
+type PileMaterial = ReturnType<typeof createTrashPileMaterial>
 type Batch = {matrices: number[]; tints: number[]; weather: number[]; ground: number[]}
 type Point = {x: number; y: number; z: number}
 type MudAt = (x: number, z: number) => boolean
+
+function isCloth(part: Part): part is 'sheet' | 'fold' | 'roll' {
+    return part === 'sheet' || part === 'fold' || part === 'roll'
+}
 
 function ragMesh(mesh: Mesh, profile: number) {
     const positions: number[] = [], indices: number[] = [], uv: number[] = []
@@ -207,9 +213,7 @@ function appendPile(pile: TrashPilePlacement, groundAt: CavernWebHeightAt,
 
 export class TrashPileBatches {
     private readonly parts = new Map<Part, Mesh>()
-    private mattedCloth?: ReturnType<typeof createTrashPileMaterial>
-    private scrap?: ReturnType<typeof createTrashPileMaterial>
-    private stone?: ReturnType<typeof createCavernRockMaterial>
+    private readonly materials = new Map<Surface, PileMaterial>()
 
     constructor(private readonly parent: TransformNode) {}
 
@@ -240,22 +244,28 @@ export class TrashPileBatches {
         }
     }
 
+    private getMaterial(surface: Surface) {
+        let material = this.materials.get(surface)
+        if (!material) {
+            const scene = this.parent.getScene()
+            material = surface === 'stone'
+                ? configureTrashPileWeather(createCavernRockMaterial(scene, undefined, 7, false, true), .70)
+                : createTrashPileMaterial(scene, surface === 'cloth')
+            this.materials.set(surface, material)
+        }
+        return material
+    }
+
     private createPart(part: Part) {
         const scene = this.parent.getScene()
         const mesh = new Mesh('trashPile-' + part, scene)
         mesh.parent = this.parent
         mesh.isPickable = false
         mesh.receiveShadows = true
-        if (part === 'sheet' || part === 'fold' || part === 'roll') {
-            ragMesh(mesh, partNames.indexOf(part))
-            mesh.material = this.mattedCloth ??= createTrashPileMaterial(scene, true)
-        } else if (part === 'stone') {
-            rockMesh(mesh)
-            mesh.material = this.stone ??= configureTrashPileWeather(createCavernRockMaterial(scene, undefined, 7), .70)
-        } else {
-            shardMesh(mesh, part)
-            mesh.material = this.scrap ??= createTrashPileMaterial(scene, false)
-        }
+        if (isCloth(part)) ragMesh(mesh, partNames.indexOf(part))
+        else if (part === 'stone') rockMesh(mesh)
+        else shardMesh(mesh, part)
+        mesh.material = this.getMaterial(part === 'stone' ? 'stone' : isCloth(part) ? 'cloth' : 'scrap')
         Lights.addShadowCaster(mesh, true, true, false, false, undefined, false, false)
         this.parts.set(part, mesh)
         return mesh
@@ -267,9 +277,7 @@ export class TrashPileBatches {
             mesh.dispose(false, false)
         }
         this.parts.clear()
-        this.mattedCloth?.dispose()
-        this.scrap?.dispose()
-        this.stone?.dispose()
-        this.mattedCloth = this.scrap = this.stone = undefined
+        for (const material of this.materials.values()) material.dispose()
+        this.materials.clear()
     }
 }

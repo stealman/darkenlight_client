@@ -43,7 +43,7 @@ export class MonsterTemplate {
     private animationClips = new Map<string, MeshAnimation>()
     monster: Monster | null = null
 
-    constructor(id: number, meshName: string, textureName: string | null, normalTextureName: string | null,
+    constructor(id: number, readonly assetFolder: string, meshName: string, textureName: string | null, normalTextureName: string | null,
                 scale: Vector3 | number, emissiveTextureName: string | null, environmentIntensity: number = 1,
                 selectedEmissiveStrength: number = MonsterTemplate.DEFAULT_SELECTED_EMISSIVE_STRENGTH,
                 persistentEffectType: MonsterPersistentEffectType | null = null, metallicRoughnessTextureName: string | null = null) {
@@ -95,7 +95,7 @@ export class MonsterTemplate {
         })
 
         const clone = new MonsterTemplate(
-            this.id, this.meshName, this.textureName, this.normalTextureName, this.scale, this.emissiveTextureName,
+            this.id, this.assetFolder, this.meshName, this.textureName, this.normalTextureName, this.scale, this.emissiveTextureName,
             this.environmentIntensity, this.selectedEmissiveStrength, this.persistentEffectType, this.metallicRoughnessTextureName,
         )
         clone.node = entries.rootNodes[0] as Mesh
@@ -200,29 +200,35 @@ const SKELETON_SCALE = 0.5775
 const ZOMBIE_SCALE = 1.89
 
 function createZombieTemplate(id: number, scale: number, albedo = 'zombie.jpg') {
-    return new MonsterTemplate(id, 'zombie', albedo, 'zombie-normal', scale, null, 1.4)
+    return new MonsterTemplate(id, 'zombies', 'zombie', albedo, 'zombie-normal', scale, null, 1.4)
 }
 
 function createGreatSpiderTemplate(id: number, albedo: string, scale: number) {
-    return new MonsterTemplate(id, 'great-spider', albedo, 'great-spider-normal', scale, null, 1.4)
+    return new MonsterTemplate(id, 'arachnids', 'great-spider', albedo, 'great-spider-normal', scale, null, 1.4)
 }
 
 function createRatTemplate(id: number, albedo: string) {
-    return new MonsterTemplate(id, 'rat', albedo, 'rat-normal', 1.4, null, 1.4)
+    return new MonsterTemplate(id, 'rodents', 'rat', albedo, 'rat-normal', 1.4, null, 1.4)
 }
 
 function createBatTemplate(id: number, albedo: string) {
-    return new MonsterTemplate(id, 'bat', albedo, 'bat-normal', 1.45, null, 1.3)
+    return new MonsterTemplate(id, 'bats', 'bat', albedo, 'bat-normal', 1.45, null, 1.3)
+}
+
+function createKoboldTemplate(id: number, albedo: string) {
+    return new MonsterTemplate(id, 'kobolds', 'kobold', albedo, 'kobold-normal', 1.65, null, 1.4,
+        MonsterTemplate.DEFAULT_SELECTED_EMISSIVE_STRENGTH, null, 'kobold-metalic')
 }
 
 export const MonsterTemplates = {
-    CAT: new MonsterTemplate(1001, 'cat', 'cat', null, 0.85, null, 1.4),
-    DEER: new MonsterTemplate(1101, 'deer', 'deer', null, 0.5, null, 1.4),
-    HIND: new MonsterTemplate(1102, 'hind', 'hind', null, 0.5, null, 1.4),
-    SHEEP: new MonsterTemplate(1201, 'sheep', 'sheep', null, 0.6, null, 1.4),
-    SKELETON: new MonsterTemplate(4, 'skeleton', 'skeleton.jpg', 'skeleton-normal', SKELETON_SCALE, null, 1.4),
+    CAT: new MonsterTemplate(1001, 'cats', 'cat', 'cat', null, 0.85, null, 1.4),
+    DEER: new MonsterTemplate(1101, 'deers', 'deer', 'deer', null, 0.5, null, 1.4),
+    HIND: new MonsterTemplate(1102, 'deers', 'hind', 'hind', null, 0.5, null, 1.4),
+    SHEEP: new MonsterTemplate(1201, 'sheeps', 'sheep', 'sheep', null, 0.6, null, 1.4),
+    SKELETON: new MonsterTemplate(4, 'skeletons', 'skeleton', 'skeleton.jpg', 'skeleton-normal', SKELETON_SCALE, null, 1.4),
     SKELETON_WARRIOR: new MonsterTemplate(
         5,
+        'skeletons',
         'skeleton-warrior',
         'skeleton-warrior.jpg',
         'skeleton-warrior-normal',
@@ -236,12 +242,10 @@ export const MonsterTemplates = {
     ZOMBIE_ROTTEN: createZombieTemplate(11, ZOMBIE_SCALE, 'zombie-rotten.jpg'),
     ZOMBIE: createZombieTemplate(12, ZOMBIE_SCALE),
     ZOMBIE_MUTANT: createZombieTemplate(13, 1.995, 'zombie-mutant.jpg'),
-    KOBOLD: new MonsterTemplate(
-        41, 'kobold-new', 'kobold-new.jpg', 'kobold-new-normal', 1.65, null, 1.4,
-        MonsterTemplate.DEFAULT_SELECTED_EMISSIVE_STRENGTH, null, 'kobold-new-metalic',
-    ),
-    KOBOLD_HUNTER: new MonsterTemplate(42, 'kobold', 'kobold_brown', null, 0.46, null, 1.4),
-    KOBOLD_2: new MonsterTemplate(43, 'kobold_2', 'kobold_2', null, 0.46, null, 1.4),
+    KOBOLD: createKoboldTemplate(41, 'kobold.jpg'),
+    KOBOLD_HUNTER: createKoboldTemplate(42, 'kobold-hunter.jpg'),
+    KOBOLD_PACK_LEADER: new MonsterTemplate(43, 'kobolds', 'kobold-leader', 'kobold-leader.jpg', 'kobold-leader-normal', 1.75, null, 1.4,
+        MonsterTemplate.DEFAULT_SELECTED_EMISSIVE_STRENGTH, null, 'kobold-leader-metalic'),
     GREAT_SPIDER: createGreatSpiderTemplate(44, 'great-spider.jpg', 1.4),
     GREAT_SPIDER_HATCHLING: createGreatSpiderTemplate(45, 'great-spider.jpg', 0.9),
     VENOMOUS_SPIDER: createGreatSpiderTemplate(46, 'great-spider-venomous.jpg', 1.55),
@@ -252,11 +256,12 @@ export const MonsterTemplates = {
     GREAT_BAT: createBatTemplate(51, 'bat.jpg'),
     VAMPIRE_BAT: createBatTemplate(52, 'bat-vampire.jpg'),
     LIGHTNING_BAT: createBatTemplate(53, 'bat-lightning.jpg'),
-    WIGHT: new MonsterTemplate(31, 'wraith', 'wight', null, 0.6, 'wight_em'),
-    // WRAITH: new MonsterTemplate(32, 'wraith', 'wraith', null, 0.6, 'wraith_em', 1, MonsterTemplate.DEFAULT_SELECTED_EMISSIVE_STRENGTH, MonsterPersistentEffectTypes.SPECTRAL_AURA),
-    WRAITH: new MonsterTemplate(32, 'wraith', 'wraith', null, 0.6, 'wraith_em'),
+    WIGHT: new MonsterTemplate(31, 'wights', 'wraith', 'wight', null, 0.6, 'wight_em'),
+    // WRAITH: new MonsterTemplate(32, 'wights', 'wraith', 'wraith', null, 0.6, 'wraith_em', 1, MonsterTemplate.DEFAULT_SELECTED_EMISSIVE_STRENGTH, MonsterPersistentEffectTypes.SPECTRAL_AURA),
+    WRAITH: new MonsterTemplate(32, 'wights', 'wraith', 'wraith', null, 0.6, 'wraith_em'),
     WRAITH_LORD: new MonsterTemplate(
         33,
+        'wights',
         'wraith',
         'wraith_lord',
         null,
