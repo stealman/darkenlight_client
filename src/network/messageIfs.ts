@@ -25,6 +25,7 @@ export interface MonsterSpawnData {
     role?: string
     alignment?: 'evil' | 'neutral' | 'friendly'
     huntable?: boolean
+    hasAggro?: true
     guard?: any
 }
 
@@ -635,6 +636,12 @@ export interface StoryActorPoseData {
 export interface MonsterAggroAlertData {
     id: number
     worldId: number
+}
+
+export interface MonsterAggroChangedData {
+    id: number
+    worldId: number
+    hasAggro: boolean
 }
 
 export interface MonsterDangerChangedData {

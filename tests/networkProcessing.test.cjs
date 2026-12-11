@@ -66,15 +66,31 @@ test('danger skull counts arrive with spawns and update only in the current worl
     assert.equal(monster.skulls, 0)
 })
 
-test('monster spawn forwards the server-selected weapon model', async () => {
-    const weapons = []
+test('monster spawn forwards initial aggro and the server-selected weapon model', async () => {
+    const renderData = []
     const {MessageProcessor} = loadModule('network/messageProcessor.ts', {
-        '@/babylon/monsters/monsterManager': {MonsterManager: {addMonster(...args) {weapons.push(args.at(-1))}, monsters: new Map()}},
+        '@/babylon/monsters/monsterManager': {MonsterManager: {addMonster(...args) {renderData.push(args.slice(-2))}, monsters: new Map()}},
         '@/data/monsterCatalog': {MonsterCatalog: {get() {}}},
     })
     const spawn = {id: 42, tp: 70, x: 2, z: 3, hpp: 100}
-    await MessageProcessor.processResponse([{t: 3, d: {...spawn, weaponModelId: 550}}, {t: 3, d: {...spawn, id: 43, tp: 71}}])
-    assert.deepEqual(weapons, [550, undefined])
+    await MessageProcessor.processResponse([
+        {t: 3, d: {...spawn, weaponModelId: 550, hasAggro: true}}, {t: 3, d: {...spawn, id: 43, tp: 71}},
+    ])
+    assert.deepEqual(renderData, [[550, true], [undefined, false]])
+})
+
+test('aggro changes update the monster model only in the current world', async () => {
+    const model = {setHasAggro(value) {this.hasAggro = value}}
+    const {MessageProcessor} = loadModule('network/messageProcessor.ts', {
+        '@/babylon/monsters/monsterManager': {MonsterManager: {monsters: new Map([[42, {model}]])}},
+        '@/data/myPlayer': {MyPlayer: {worldId: 7}},
+    })
+    const send = (worldId, hasAggro) => MessageProcessor.processResponse([{t: 118, d: {id: 42, worldId, hasAggro}}])
+    await send(7, true)
+    await send(8, false)
+    assert.equal(model.hasAggro, true)
+    await send(7, false)
+    assert.equal(model.hasAggro, false)
 })
 
 test('world mutation messages render once through the complete world renderer', async () => {

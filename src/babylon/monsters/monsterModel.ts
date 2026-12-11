@@ -29,6 +29,10 @@ import type { MonsterIdleBodyBatch, MonsterIdleModel } from './monsterIdleModel'
 
 const FAR_LOD_DISTANCE_SQUARED = 26 ** 2
 const NEAR_LOD_DISTANCE_SQUARED = 24 ** 2
+const POST_ATTACK_CATCH_UP_WINDOW_MS = 350
+const POST_ATTACK_CATCH_UP_START_DISTANCE = 0.25
+const POST_ATTACK_CATCH_UP_END_DISTANCE = 0.025
+const POST_ATTACK_CATCH_UP_MIN_SPEED = 1.5
 
 export class MonsterModel implements EquipBearer {
     private footStepSounds = new Map<string, Sound>()
@@ -41,7 +45,10 @@ export class MonsterModel implements EquipBearer {
     private idleSunShadow?: MonsterIdleSunShadow
     private idleModel?: MonsterIdleModel
     private idleBodyBatch?: MonsterIdleBodyBatch
+    private hasAggro = false
     private originalLayerMask = 0
+    private postAttackCatchUpUntil = 0
+    private catchingUpAfterAttack = false
     selected: boolean = false
     selectedMaterialApplied: boolean = false
     node: Mesh
@@ -165,16 +172,19 @@ export class MonsterModel implements EquipBearer {
         EquipManager.addEquippedItem(item)
     }
 
-    onFrame(timeRate: number) {
-        if (!this.isActive()) return
+    onFrame(timeRate: number, actualTime: number, walking?: boolean): boolean {
+        if (!this.isActive()) return false
 
         if (this.selected || this.type.id === 1201) this.refreshSelectedMaterial()
-        this.resolveMovement(timeRate)
+        const catchingUp = this.resolveMovement(timeRate, actualTime, walking)
+        if (walking || catchingUp) this.doWalk()
+        else if (walking === false) this.doIdle()
         this.worldMatrix = this.mesh.getWorldMatrix()
         this.worldMatrix.decompose(undefined, this.rotationQuaternion, undefined)
 
         // Shared bone attachments are sampled during EquipManager's render upload.
         if (!this.idleBodyBatch) this.equipSet.forEach(item => item.onFrame())
+        return catchingUp
     }
 
     onAnimFrame() {
@@ -200,9 +210,10 @@ export class MonsterModel implements EquipBearer {
         if (this.mesh.isEnabled() && !this.isDying) {
             const settledIdle = this.idleBodyBatch !== undefined
                 || (this.activeAnims.size === 1 && this.idleAnim?.running === true && this.idleAnim.weight === 1)
-            if (settledIdle && this.idleAnim) this.idleSunShadow?.useIdleCaster(this.mesh, this.idleAnim)
-            if (settledIdle && this.idleAnim && this.idleModel && !this.selected) {
-                this.updateIdleBody(this.idleModel, this.idleAnim)
+            const sharedIdle = settledIdle && !this.hasAggro ? this.idleAnim : undefined
+            if (sharedIdle) this.idleSunShadow?.useIdleCaster(this.mesh, sharedIdle)
+            if (sharedIdle && this.idleModel && !this.selected) {
+                this.updateIdleBody(this.idleModel, sharedIdle)
             } else {
                 this.leaveIdleBody()
             }
@@ -215,19 +226,41 @@ export class MonsterModel implements EquipBearer {
         }
     }
 
-    resolveMovement(timeRate: number) {
+    beginPostAttackCatchUp(actualTime: number) {
+        this.postAttackCatchUpUntil = actualTime + POST_ATTACK_CATCH_UP_WINDOW_MS
+    }
+
+    private resolveMovement(timeRate: number, actualTime: number, walking?: boolean): boolean {
         // Clamp the blend so long frames cannot overshoot the authoritative position.
-        const positionBlend = Math.min(1, 15 * timeRate)
+        let catchingUp = false
         if (!this.isDying) {
-            this.node.position.x += (this.parent.pos.x - this.node.position.x) * positionBlend
-            this.node.position.z += (this.parent.pos.z - this.node.position.z) * positionBlend
+            const dx = this.parent.pos.x - this.node.position.x
+            const dz = this.parent.pos.z - this.node.position.z
+            let positionBlend = Math.min(1, 15 * timeRate)
+            let lookAngle = this.parent.lookAngle
+
+            if (walking !== undefined && this.walkAnim && (this.catchingUpAfterAttack || actualTime < this.postAttackCatchUpUntil)) {
+                const threshold = this.catchingUpAfterAttack && !walking
+                    ? POST_ATTACK_CATCH_UP_END_DISTANCE : POST_ATTACK_CATCH_UP_START_DISTANCE
+                const distanceSquared = dx * dx + dz * dz
+                if (distanceSquared > threshold * threshold) {
+                    catchingUp = true
+                    const speed = Math.max(POST_ATTACK_CATCH_UP_MIN_SPEED, this.parent.runSpeed * 1.15)
+                    positionBlend = Math.min(positionBlend, speed * timeRate / Math.sqrt(distanceSquared))
+                    lookAngle = Math.atan2(-dz, dx) - Math.PI / 4
+                }
+            }
+            this.node.position.x += dx * positionBlend
+            this.node.position.z += dz * positionBlend
 
             this.resolveModelYpos(timeRate)
-            this.resolveModelRotation(timeRate)
+            this.resolveModelRotation(timeRate, lookAngle)
         }
+        this.catchingUpAfterAttack = catchingUp
 
         // Actualize the world matrix immediately for equpped items to move with the model correctly
         this.mesh.computeWorldMatrix(true)
+        return catchingUp
     }
 
     /**
@@ -241,14 +274,14 @@ export class MonsterModel implements EquipBearer {
     /**
      * Approximate model rotation to the move angle
      */
-    resolveModelRotation(timeRate: number) {
-        if (this.parent.lookAngle == null) {
+    resolveModelRotation(timeRate: number, lookAngle: number | null) {
+        if (lookAngle == null) {
             return
         }
 
         const myAngle = this.node.rotation.y - this.modelYAngleOffset
 
-        let angleDifference = this.parent.lookAngle - myAngle;
+        let angleDifference = lookAngle - myAngle;
         const rotationSpeed = this.parent.rotationSpeed * timeRate;
         if (angleDifference > Math.PI) {
             angleDifference -= 2 * Math.PI;
@@ -257,7 +290,7 @@ export class MonsterModel implements EquipBearer {
         }
 
         if (Math.abs(angleDifference) < rotationSpeed) {
-            this.node.rotation.y = this.parent.lookAngle + this.modelYAngleOffset;
+            this.node.rotation.y = lookAngle + this.modelYAngleOffset;
         } else {
             this.node.rotation.y += Math.sign(angleDifference) * rotationSpeed;
         }
@@ -417,6 +450,14 @@ export class MonsterModel implements EquipBearer {
         return this.idleBodyBatch ? this.idleModel?.getBoneMatrix(bone) : undefined
     }
 
+    setHasAggro(hasAggro: boolean) {
+        this.hasAggro = hasAggro
+        if (hasAggro && this.initialized) {
+            this.leaveIdleBody()
+            this.idleSunShadow?.useAnimatedCaster(this.mesh)
+        }
+    }
+
     setSelectedVisual(selected: boolean) {
         this.selected = selected
         if (!this.initialized) return
@@ -501,7 +542,7 @@ export class MonsterModel implements EquipBearer {
             if (target.weightChange < 0) target.fadeIn()
         } else if (this.mesh) {
             target.start(fadeIn, speed, loop)
-            const sharedFrame = target === this.idleAnim ? this.idleModel?.frame : undefined
+            const sharedFrame = target === this.idleAnim && !this.hasAggro ? this.idleModel?.frame : undefined
             if (sharedFrame !== undefined) target.actualFrame = Math.max(0, sharedFrame - target.fromFrame)
             this.activeAnims.add(target)
         }
@@ -573,6 +614,8 @@ export class MonsterModel implements EquipBearer {
         this.stopFootsteps()
         this.viewRequested = false
         this.pendingAttackSoundAnim = null
+        this.postAttackCatchUpUntil = 0
+        this.catchingUpAfterAttack = false
         if (this.initialized) {
             this.leaveIdleBody(false)
             this.idleSunShadow?.useAnimatedCaster(this.mesh)

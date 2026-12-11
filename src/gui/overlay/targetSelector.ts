@@ -166,7 +166,7 @@ export const TargetSelector = {
         const visible = TargetingManager.isTargetVisible(target)
         mesh.setEnabled(visible)
         if (!visible) return
-        mesh.position.copyFrom(target.pos)
+        mesh.position.copyFrom(target.getTargetMarkerPosition?.() ?? target.pos)
         const {x, y, z} = mesh.position
         // The visible mark is round, so spinning the transparent plane does not change its reach.
         const reach = MARKER_SIZE * scale * 0.5

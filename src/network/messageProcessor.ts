@@ -25,7 +25,7 @@ import { InventoryManager } from '@/data/inventoryManager'
 import { EmeraldsManager } from '@/gui/emeraldsManager'
 import { OnScreenMessageManager } from '@/gui/onScreenMessageManager'
 import { getLocale, t } from '@/i18n'
-import type { AutoAttackRetargetMessage, CharacterSpeechData, MonsterAttackMessage } from '@/network/messageIfs'
+import type { AutoAttackRetargetMessage, CharacterSpeechData, MonsterAggroChangedData, MonsterAttackMessage } from '@/network/messageIfs'
 import { CraftingManager } from '@/data/crafting/craftingManager'
 import { AudioManager } from '@/babylon/audio/audioManager'
 import { NpcManager } from '@/babylon/npc/npcManager'
@@ -57,6 +57,7 @@ export const MessageProcessor = {
                 staticChangesPending = false
             }
             switch (msg.t) {
+                case 118: this.processMonsterAggroChanged(msg.d); break
                 case 117: this.processAutoAttackRetarget(msg.d); break
                 case 116:
                     if (msg.d.worldId === MyPlayer.worldId) {
@@ -251,7 +252,7 @@ export const MessageProcessor = {
     addMonster(data: MonsterSpawnData) {
         MonsterCatalog.get(data.tp)
         const added = MonsterManager.addMonster(data.id, data.tp, { x: data.x, z: data.z }, Number(data.hpp),
-            data.mv, data.paf, data.role, data.alignment, data.guard, data.huntable === true, data.weaponModelId)
+            data.mv, data.paf, data.role, data.alignment, data.guard, data.huntable === true, data.weaponModelId, data.hasAggro === true)
         const sheep = MonsterManager.monsters.get(data.id)
         if (sheep) {
             sheep.woolReadyAt = Date.now() + (data.woolCooldown ?? 0)
@@ -266,6 +267,11 @@ export const MessageProcessor = {
             const monster = MonsterManager.monsters.get(entry.id)
             if (monster) monster.skulls = entry.skulls
         }
+    },
+
+    processMonsterAggroChanged(data: MonsterAggroChangedData) {
+        if (data.worldId !== MyPlayer.worldId) return
+        MonsterManager.monsters.get(data.id)?.model.setHasAggro(data.hasAggro)
     },
 
     monsterMove(data) {

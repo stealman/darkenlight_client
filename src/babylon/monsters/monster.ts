@@ -67,7 +67,8 @@ export class Monster implements Attackable, EffectTarget {
 
     onFrame(timeRate: number, actualTime: number) {
         this.updateIdleSound(actualTime)
-        if (this.autoAttackEnd > actualTime) {
+        const attacking = this.autoAttackEnd > actualTime
+        if (attacking) {
 
             if (this.arrowCreateTime > 0 && actualTime >= this.arrowCreateTime && this.autoAttackTarget && (this.insideView || this.autoAttackTarget!.insideView)) {
                 this.arrow = ArrowsManager.addArrow(this, this.autoAttackTarget, this.arrowShotTime, '')
@@ -87,6 +88,7 @@ export class Monster implements Attackable, EffectTarget {
             if (this.autoAttackEnd > 0) {
                 this.autoAttackEnd = 0
                 this.model.setWeaponTrailEnabled(false)
+                if (this.insideView) this.model.beginPostAttackCatchUp(actualTime)
             }
             if (this.arrowShotTime > 0 && Date.now() >= this.arrowShotTime) {
                 if (this == MyPlayer.myChar || this.insideView) AudioManager.playWeaponSwing(this.getWeaponSoundType(), this.pos)
@@ -96,10 +98,9 @@ export class Monster implements Attackable, EffectTarget {
             this.resolveMovement(timeRate, actualTime)
         }
 
-        this.model.updateFootsteps(this.moveAngle !== null && this.autoAttackEnd <= actualTime && !this.killedTime)
-        if (this.insideView) {
-            this.model.onFrame(timeRate)
-        }
+        const walking = !attacking && this.moveAngle !== null
+        const catchingUp = this.insideView && this.model.onFrame(timeRate, actualTime, attacking ? undefined : walking)
+        this.model.updateFootsteps((walking || catchingUp) && !this.killedTime)
     }
 
     onAnimFrame() {
@@ -211,9 +212,6 @@ export class Monster implements Attackable, EffectTarget {
                 this.pos.x += (Math.cos(this.moveAngle + Math.PI / 4) * stepSize)
                 this.pos.z -= (Math.sin(this.moveAngle + Math.PI / 4) * stepSize)
             }
-            if (this.model.initialized) this.model.doWalk()
-        } else if (this.model.initialized) {
-            this.model.doIdle()
         }
 
         this.logicYpos = Utils.calculateCharacterYPos(this.pos.x, this.pos.z, 0.4)
@@ -297,6 +295,11 @@ export class Monster implements Attackable, EffectTarget {
 
     getPositionOnScreen(): Vector3 | null {
         return ViewportManager.getPositionOnScreen(this.pos)
+    }
+
+    getTargetMarkerPosition(): Vector3 | undefined {
+        const node = this.model.getMasterNode()
+        return node?.isEnabled() ? node.getAbsolutePosition() : undefined
     }
 
     getDistanceFromMyPlayer(): number {

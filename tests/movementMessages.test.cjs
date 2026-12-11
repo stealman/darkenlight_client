@@ -61,6 +61,62 @@ test('monster confirmations reuse points, preserve progress and handle look-ahea
     assert.equal(mob.nextTargetPoint, null)
 })
 
+test('a monster walks its rendered body to a position correction after an attack', async () => {
+    const core = await import('@babylonjs/core/index.js')
+    const dependencies = {
+        '@babylonjs/core': core,
+        '@/utils/utils': {Utils: {calculateCharacterYPos: () => 0}},
+        '@/babylon/npc/npcManager': {NpcManager: {guards: new Map()}},
+        '@/babylon/audio/audioManager': {AudioManager: {monsterIdleSounds: new Map()}},
+        '@/babylon/scene/renderer': {Renderer: {animationSpeedRatio: 1}},
+    }
+    const {Monster} = loadModule('babylon/monsters/monster.ts', dependencies)
+    const {MonsterModel} = loadModule('babylon/monsters/monsterModel.ts', dependencies)
+    const {MonsterManager} = loadModule('babylon/monsters/monsterManager.ts', dependencies)
+    const {MeshAnimation} = loadModule('babylon/animations/animation.ts', dependencies)
+    const clip = () => new MeshAnimation({isStarted: false,
+        start() {this.isStarted = true}, stop() {this.isStarted = false},
+        pause() {}, goToFrame() {}, setWeightForAllAnimatables() {},
+    }, 0, 60)
+    const mobType = {id: 70, boxSize: 0.7, walkAnimSpeed: 1}
+    const mob = new Monster(1, mobType, 17, 16, 100)
+    const model = Object.assign(Object.create(MonsterModel.prototype), {
+        parent: mob, type: mobType, initialized: true, modelYAngleOffset: Math.PI / 4,
+        node: {position: mob.pos.clone(), rotation: core.Vector3.Zero()},
+        mesh: {computeWorldMatrix() {}, getWorldMatrix: () => core.Matrix.IdentityReadOnly, isEnabled: () => true},
+        rotationQuaternion: core.Quaternion.Identity(),
+        walkAnim: clip(), idleAnim: clip(), activeAnims: new Set(), equipSet: new Set(),
+        setWeaponTrailEnabled() {}, updateFootsteps() {},
+    })
+    mob.model = model
+    MonsterManager.monsters.set(mob.id, mob)
+    mob.autoAttackEnd = 1800
+    const frameDuration = 1 / 60
+    const frame = time => {
+        mob.onFrame(frameDuration, time)
+        mob.onAnimFrame()
+    }
+    frame(1790)
+    assert.equal(model.walkAnim.running, false)
+    frame(1800)
+    MonsterManager.monsterMoveStop([mob.id, 16, 16])
+    assert.equal(mob.pos.x, 16)
+    assert.equal(mob.targetPoint, null)
+    assert.equal(model.node.position.x, 17)
+    frame(1817)
+    assert.ok(model.node.position.x < 17 && model.node.position.x > 16.95)
+    assert.ok(model.walkAnim.running && model.walkAnim.weight > 0)
+    assert.equal(mob.pos.x, 16)
+
+    for (let i = 2; i <= 30; i++) frame(1800 + i * 1000 / 60)
+    assert.ok(model.node.position.x > 16.1)
+    assert.equal(model.walkAnim.running, true, 'the correction continues after the activation window')
+    for (let i = 31; i <= 100; i++) frame(1800 + i * 1000 / 60)
+    assert.ok(Math.abs(model.node.position.x - 16) < 0.001)
+    assert.equal(model.walkAnim.running, false)
+    assert.equal(model.idleAnim.running, true)
+})
+
 test('NPC movement reuses its target and guard teleports snap the model', async () => {
     const core = await import('@babylonjs/core/index.js')
     class Character {

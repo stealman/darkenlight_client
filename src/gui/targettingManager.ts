@@ -311,6 +311,7 @@ export interface Targetable {
     id: number
     nameDisplayTime: number
     getPositionOnScreen(): { x: number; y: number } | null
+    getTargetMarkerPosition?(): Vector3 | undefined
     getBoxSize(): number
     getName(): string
     getModelHeight(): number
