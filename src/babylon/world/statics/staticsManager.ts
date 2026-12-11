@@ -1,7 +1,7 @@
 import { createStaticVariation } from './staticVariation'
 import { WoodenSignpost, SignpostMetadata } from './objects/woodenSignpost'
 import { StandingBanner, BannerMetadata, SpecimenPrefabs } from './objects/specimens'
-import { Scene, Vector3 } from '@babylonjs/core'
+import { Scene, Vector3, type ParticleSystem } from '@babylonjs/core'
 import { ref } from 'vue'
 import { WorldRenderer } from '@/babylon/world/worldRenderer'
 import { FrostmereCampWood, MaterialEnum1, MaterialEnumTrans, TerrainEnum1 } from '@/babylon/materials'
@@ -26,6 +26,7 @@ import { LanternStand, LanternStandMetadata } from '@/babylon/world/statics/obje
 import { CemeteryEmberBowl, CemeteryEmberBowlMetadata } from '@/babylon/world/statics/objects/cemeteryEmberBowl'
 import { StaticObjectsCodebook } from '@/babylon/world/statics/staticsCodebook'
 import { MyPlayer } from '@/data/myPlayer'
+import { StoryManager } from '@/data/storyManager'
 import { AudioManager } from '@/babylon/audio/audioManager'
 import { StaticFireParticleManager } from '@/babylon/world/statics/staticFireParticleManager'
 import { primitiveCampInfo, type PrimitiveCampMetadata } from '@game/world/statics/primitiveCamp'
@@ -88,6 +89,8 @@ import { TRASH_PILE_STATIC_ID, type TrashPileMetadata } from '@game/world/static
 import { TrashPileBatches, type TrashPilePlacement } from '../trashPileBatches'
 import { TrashPile } from './objects/trashPile'
 import { WATER_BLOCK_TYPE } from '../terrainRoofShape'
+import { createCavernDustBurst } from '../cavernDust'
+import type { MineNestTarget } from '@game/game/story/mineCleanupNests'
 
 type StaticObjectData = {
     tp: number; x: number; z: number; tmp?: boolean
@@ -130,6 +133,7 @@ export const StaticsManager = {
     cavernArchways: null as CavernArchwayBatches | null,
     spiderNests: null as SpiderNestBatches | null,
     trashPiles: null as TrashPileBatches | null,
+    mineNestDust: new Set<ParticleSystem>(),
 
     primitiveCamp: null as PrimitiveCampBatches | null,
 
@@ -563,6 +567,7 @@ export const StaticsManager = {
 
     clearWorld() {
         this.stoneObstacles?.clearDust()
+        for (const dust of this.mineNestDust) dust.dispose(false)
         Lights.clearStaticLights()
         StaticFireBatches.clear()
         StaticFireBatches.flush()
@@ -783,7 +788,8 @@ export const StaticsManager = {
         for (const object of this.visibleStatics) {
             if (!(object instanceof SpiderNest)) continue
             const {x, z} = object.position
-            nests.push({x, z, metadata: object.status})
+            const destroyed = object.status.nestSize === 5 && StoryManager.isMineNestDestroyed(object.type, x, z)
+            nests.push({x, z, metadata: object.status, destroyed})
         }
         batch.render(nests, (x, z) => terrain.sampleWalkSurface(x, z),
             (x, z) => terrain.sampleSurface(x, z), (x, z) => isCavernWall(map[x]?.[z]?.type ?? -1),
@@ -803,7 +809,10 @@ export const StaticsManager = {
         const tileAt = (x: number, z: number) => map[Math.round(x)]?.[Math.round(z)]
         const piles: TrashPilePlacement[] = []
         for (const object of this.visibleStatics) {
-            if (object instanceof TrashPile) piles.push({x: object.position.x, z: object.position.z, metadata: object.status})
+            if (!(object instanceof TrashPile)) continue
+            const {x, z} = object.position
+            const destroyed = object.status.trashSize === 5 && StoryManager.isMineNestDestroyed(object.type, x, z)
+            piles.push({x, z, metadata: destroyed ? {...object.status, trashSize: 2} : object.status})
         }
         if (cavern) {
             const cavernTileAt = (x: number, z: number) => cavernTerrainForType(tileAt(x, z)?.type ?? -1)
@@ -820,6 +829,17 @@ export const StaticsManager = {
                     && !tile.snowed && !tile.stonePath && !tile.beigeStonePath
             })
         }
+    },
+
+    showMineNestDestruction({centerX, centerZ, offsetY, x, z}: MineNestTarget) {
+        const scene = WorldRenderer.worldParentNode?.getScene()
+        const terrain = TerrainManager.currentCavern
+        const height = terrain?.sampleWalkSurface(centerX, centerZ) ?? terrain?.sampleWalkSurface(x, z)
+            ?? terrain?.sampleSurface(centerX, centerZ)
+        if (!scene || height === undefined) return
+        const dust = createCavernDustBurst(scene, centerX, height + offsetY, centerZ)
+        this.mineNestDust.add(dust)
+        dust.onDisposeObservable.addOnce(() => this.mineNestDust.delete(dust))
     },
 
     getCavernArchwayBanks(map: MapBlock[][]) {

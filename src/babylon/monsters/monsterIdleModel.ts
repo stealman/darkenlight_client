@@ -1,5 +1,5 @@
 import { Matrix, Mesh } from '@babylonjs/core'
-import type { Bone, Geometry, Light, TransformNode } from '@babylonjs/core'
+import type { Bone, Geometry, Light, Material, TransformNode } from '@babylonjs/core'
 import { MeshAnimation } from '@/babylon/animations/animation'
 import { updateWorldInstanceBuffers } from '@/babylon/world/worldInstanceBuffers'
 import { ActiveMeshFreezer } from '@/babylon/scene/activeMeshFreezer'
@@ -23,8 +23,8 @@ export class MonsterIdleBodyBatch {
 
     get size() { return this.matrices.size }
 
-    matches(body: Mesh) {
-        return this.sourceGeometry === body.geometry && this.mesh.material === body.material
+    matches(body: Mesh, geometry = body.geometry, material = body.material) {
+        return this.sourceGeometry === geometry && this.mesh.material === material
             && sameLights(this.lights, body.lightSources)
     }
 
@@ -100,14 +100,13 @@ export class MonsterIdleModel {
         return this.skeleton.getTransformMatrices(this.getRig().mesh)
     }
 
-    getBatch(body: Mesh): MonsterIdleBodyBatch | undefined {
-        const geometry = body.geometry
+    getBatch(body: Mesh, geometry = body.geometry, material: Material | null = body.material): MonsterIdleBodyBatch | undefined {
         if (this.skeleton.needInitialSkinMatrix || !geometry || body.morphTargetManager?.numInfluencers) return
-        let batch = this.batches.find(candidate => candidate.matches(body))
+        let batch = this.batches.find(candidate => candidate.matches(body, geometry, material))
         if (!batch) {
             batch = this.batches.find(candidate => candidate.size === 0 && candidate.ready && candidate.sourceGeometry === geometry)
             if (batch) {
-                batch.mesh.material = body.material
+                batch.mesh.material = material
                 batch.setLights(body.lightSources)
             } else {
                 const mesh = new Mesh(`${this.template.meshName}:idle-body`, body.getScene())
@@ -116,7 +115,7 @@ export class MonsterIdleModel {
                 mesh.numBoneInfluencers = body.numBoneInfluencers
                 mesh.sideOrientation = body.sideOrientation
                 mesh.receiveShadows = body.receiveShadows
-                mesh.material = body.material
+                mesh.material = material
                 mesh.isPickable = false
                 mesh.alwaysSelectAsActiveMesh = true
                 mesh.doNotSyncBoundingInfo = true

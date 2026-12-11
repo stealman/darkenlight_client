@@ -96,6 +96,7 @@
 <script setup>
 import { ArcRotateCamera, Color3, Color4, CubeTexture, DirectionalLight, Engine, Mesh, Scene, SceneLoader, Texture, Vector2, Vector3 } from '@babylonjs/core'
 import { BOW_WEAPON_MATERIAL_NAMES, WAND_MATERIAL_ATLAS_TILES } from '@/babylon/item/codebook/weaponAtlasMaterials'
+import { getMedievalSwordMaterial, loadMedievalSwordMeshes } from '@/babylon/item/codebook/medievalSwords'
 import { WeaponModelsCb } from '@/babylon/item/codebook/weaponModelsCb'
 import { ArmorModelsCb, BASE_EQUIP_MATERIAL_PATH, TEXTURED_ARMOR_ASSETS, createLeatherArmorMaterial } from '@/babylon/item/codebook/armorsModelsCb'
 import { LeatherArmorMaterials } from '@game/character/items/codebook/armorsCodebook'
@@ -115,9 +116,9 @@ const WEAPON_MATERIAL_OPTIONS = ['Steel', 'Pyroxide', 'Geonite', 'Mythril', 'Cha
     .map((label, index) => ({ index, label }))
 const BOW_MATERIAL_OPTIONS = BOW_WEAPON_MATERIAL_NAMES.map((label, index) => ({ index, label }))
 const WEAPON_OPTIONS = [
-    { key: 'LONGSWORD', modelFile: 'longsword.glb', atlasFile: 'longsword.jpg', inventoryBaseName: 'longsword' },
-    { key: 'BROADSWORD', modelFile: 'broadsword.glb', atlasFile: 'broadsword.jpg', inventoryBaseName: 'broadsword' },
-    { key: 'GREATSWORD', modelFile: 'greatsword.glb', atlasFile: 'greatsword.jpg', inventoryBaseName: 'greatsword' },
+    { key: 'LONGSWORD', medievalSword: true, inventoryBaseName: 'longsword' },
+    { key: 'BROADSWORD', medievalSword: true, inventoryBaseName: 'broadsword' },
+    { key: 'GREATSWORD', medievalSword: true, inventoryBaseName: 'greatsword' },
     { key: 'LARGE_BATTLE_AXE', modelFile: 'large-battleaxe.glb', atlasFile: 'large_battleaxe.jpg', inventoryBaseName: 'large-battle-axe' },
     { key: 'GREATAXE', modelFile: 'greataxe.glb', atlasFile: 'greataxe.jpg', inventoryBaseName: 'great-axe' },
     { key: 'HALBERD', modelFile: 'halberd.glb', atlasFile: 'halberd.jpg', inventoryBaseName: 'halberd' },
@@ -182,7 +183,10 @@ const selectedPreviewItem = computed(() => {
 })
 const selectedArmorAsset = computed(() => TEXTURED_ARMOR_ASSETS.get(selectedPreviewItem.value?.id ?? -1) ?? null)
 const isLeatherArmor = computed(() => selectedPreviewOption.value?.key.startsWith('LEATHER_'))
-const defaultMetallic = computed(() => isLeatherArmor.value ? 0.375 : 0.75)
+const defaultMetallic = computed(() => {
+    if (selectedPreviewOption.value?.medievalSword) return 1
+    return isLeatherArmor.value ? 0.375 : 0.75
+})
 const currentMaterialOptions = computed(() => previewCategory.value === 'ARMOR'
     ? isLeatherArmor.value ? LEATHER_MATERIAL_OPTIONS : ARMOR_MATERIAL_OPTIONS
     : selectedPreviewOption.value?.materialOptions ?? WEAPON_MATERIAL_OPTIONS)
@@ -276,6 +280,7 @@ const persistSettingsForCurrentSelection = () => {
 }
 
 const disposeScene = () => {
+    previewLoadId++
     if (scene) {
         scene.dispose()
         scene = null
@@ -374,6 +379,12 @@ const applyMaterialIndexToPreview = (materialIndex) => {
     if (previewMatIndex.value !== ALL_MATERIAL_INDEX && safeIndex !== previewMatIndex.value) {
         previewMatIndex.value = safeIndex
     }
+    if (selectedPreviewOption.value?.medievalSword) {
+        previewMaterial = getMedievalSwordMaterial(scene, safeIndex)
+        previewMesh.material = previewMaterial
+        applyPreviewMaterialSettings()
+        return
+    }
     const atlasIndex = previewItem.materialAtlasIndices?.get(safeIndex) ?? previewItem.materialAtlasFallbackIndex
     applyAtlasIndexToMesh(previewMesh, previewItem.matCols, previewItem.matRows, atlasIndex)
 }
@@ -432,7 +443,18 @@ const loadPreview = async () => {
         return
     }
     let mesh
-    if (leatherArmor) {
+    if (isWeapon && weaponAsset.medievalSword) {
+        const container = await loadMedievalSwordMeshes(scene)
+        try {
+            if (loadId !== previewLoadId) return
+            const source = container.meshes.find(mesh => mesh.name === previewItem.model)
+            if (!(source instanceof Mesh)) return
+            source.position.setAll(0)
+            mesh = Mesh.MergeMeshes([source], true, true)
+        } finally {
+            container.dispose()
+        }
+    } else if (leatherArmor) {
         const geometry = await loadRawArmorGeometry(scene, armorAsset.modelFile)
         if (loadId !== previewLoadId) return
         mesh = new Mesh(previewItem.model, scene)
@@ -462,7 +484,9 @@ const loadPreview = async () => {
     previewBaseScaling = mesh.scaling.clone()
     loadSettingsForCurrentSelection()
 
-    if (isWeapon) {
+    if (isWeapon && weaponAsset.medievalSword) {
+        previewMaterial = getMedievalSwordMaterial(scene, previewMatIndex.value)
+    } else if (isWeapon) {
         previewMaterial = Materials.getPBRCustomMaterialFrom(
             scene,
             `modelRenderMaterial-${previewCategory.value}-${previewItem.model}`,
@@ -521,8 +545,9 @@ const initScene = async () => {
         return
     }
 
-    engine = new Engine(canvas, true, { preserveDrawingBuffer: true, stencil: true })
-    scene = new Scene(engine)
+    const previewEngine = new Engine(canvas, true, { preserveDrawingBuffer: true, stencil: true })
+    engine = previewEngine
+    scene = new Scene(previewEngine)
     scene.clearColor = new Color4(0, 0, 0, 1)
     scene.imageProcessingConfiguration.exposure = 1.2
     scene.environmentTexture = CubeTexture.CreateFromPrefilteredData('environment_specular.env', scene)
@@ -539,6 +564,7 @@ const initScene = async () => {
     light.intensity = 1.5
 
     await loadPreview()
+    if (engine !== previewEngine) return
 
     engine.runRenderLoop(() => {
         scene?.render()
@@ -615,12 +641,20 @@ const downloadCanvasPng = async () => {
     const suffix = imageVariant.value === 'DROP' ? '_drop' : ''
     const exportMaterialIndexes = getExportMaterialIndexes()
     const restoredMaterialIndex = previewMatIndex.value === ALL_MATERIAL_INDEX ? 0 : previewMatIndex.value
+    const renderScene = scene
+    const sword = selectedPreviewOption.value?.medievalSword
+    let disposeObserver
+    const sceneClosed = sword && renderScene && new Promise(resolve => {
+        disposeObserver = renderScene.onDisposeObservable.addOnce(resolve)
+    })
 
     savingMaterials.value = true
     try {
         for (const materialIndex of exportMaterialIndexes) {
             applyMaterialIndexToPreview(materialIndex)
-            scene?.render()
+            if (sceneClosed) await Promise.race([renderScene.whenReadyAsync(), sceneClosed])
+            if (scene !== renderScene) return
+            renderScene?.render()
 
             const blob = await canvasToPngBlobWithTransparentColor(canvas)
             if (!blob) {
@@ -635,8 +669,11 @@ const downloadCanvasPng = async () => {
             downloadBlob(blob, `${imageBaseName}${suffix}.png`)
         }
     } finally {
-        applyMaterialIndexToPreview(restoredMaterialIndex)
-        scene?.render()
+        if (disposeObserver) renderScene.onDisposeObservable.remove(disposeObserver)
+        if (scene === renderScene) {
+            applyMaterialIndexToPreview(restoredMaterialIndex)
+            scene?.render()
+        }
         savingMaterials.value = false
     }
 }

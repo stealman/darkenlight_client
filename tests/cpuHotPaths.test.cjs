@@ -472,7 +472,7 @@ test('the individual sun shadow stays until the idle batch can draw its first po
         let shaderReady = false
         let poseFrame
         let shaderChecks = 0
-        const idleShadow = new MonsterIdleSunShadow({modelPath: 'monster.gltf', meshName: 'monster.gltf'}, scene, sun)
+        const idleShadow = new MonsterIdleSunShadow('monster.gltf', scene, sun)
         const [proxy] = map.renderList
         sun.isReady = (subMesh, instances) => {
             assert.equal(subMesh.getMesh(), proxy)

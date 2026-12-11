@@ -499,5 +499,5 @@ export const MonsterTypes = {
 
     DEER: new MonsterType(1101, MonsterGroups.DEERS, 1101, 1, 1.8, 1.8, null, null, null, WeaponSoundTypes.BONE, BodySoundTypes.HARD, null, MonsterSoundTypes.DEER, null),
     HIND: new MonsterType(1102, MonsterGroups.DEERS, 1102, 1, 1.8, 1.8, null, null, null, WeaponSoundTypes.BONE, BodySoundTypes.HARD, null, MonsterSoundTypes.DEER, null),
-    SHEEP: new MonsterType(1201, MonsterGroups.SHEEPS, 1201, 0.6, 1, 4, null, null, null, WeaponSoundTypes.BONE, BodySoundTypes.SOFT, null, '', null),
+    SHEEP: new MonsterType(1201, MonsterGroups.SHEEPS, 1201, 0.6, 1, 2.5, null, null, null, WeaponSoundTypes.BONE, BodySoundTypes.SOFT, null, '', null),
 }

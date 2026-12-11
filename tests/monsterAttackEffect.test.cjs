@@ -105,6 +105,31 @@ test('lightning cues sound at release and disposes when landed sparks fade', t =
     assert.equal(observers.size, 0)
 })
 
+test('lightning impact sparks continue after the discharge without ground sparks', async () => {
+    const core = await import('@babylonjs/core/index.js')
+    const {BatLightningEffect} = loadTsWithStubs('src/babylon/gfx/batLightningEffect.ts', {'@babylonjs/core': core})
+    const engine = new core.NullEngine()
+    const scene = new core.Scene(engine)
+    scene.activeCamera = new core.FreeCamera('camera', new core.Vector3(2, 2, 5), scene)
+    scene.activeCamera.getViewMatrix()
+    const effect = new BatLightningEffect(scene)
+    const origin = new core.Vector3(0, 0.6, 0)
+    const target = new core.Vector3(1, 0.5, 0)
+    try {
+        effect.launch(origin, target, 180)
+        effect.emit(0.5, origin, target)
+        effect.finish()
+        assert.equal(effect.mesh.isEnabled(), true)
+        assert.equal(effect.updateTail(205), true)
+        assert.ok(effect.segmentCount > 0)
+        assert.equal(effect.updateTail(330), false)
+    } finally {
+        effect.dispose()
+        scene.dispose()
+        engine.dispose()
+    }
+})
+
 test('venom skips charge, and cancellation or world cleanup removes pending attacks', t => {
     const {play, frame, events, observers, clear} = fixture(t)
     const venom = play('venomSpit')

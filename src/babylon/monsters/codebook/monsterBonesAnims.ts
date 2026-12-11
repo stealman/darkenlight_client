@@ -79,7 +79,8 @@ export const MonsterBonesAnims = {
 
     initSheep(model: MonsterModel) {
         model.idleAnim = model.template.getIdleClip('SheepIdle')
-        model.walkAnim = model.template.getAnimationClip('SheepWalk', 76, 225)
+        model.walkAnim = model.template.getAnimationClip('SheepWalk', 155, 230)
+        model.deadAnim = model.template.getAnimationClip('SheepDeath', 235, 310)
     },
 
     initWolf(model: MonsterModel) {

@@ -11,6 +11,7 @@ import {getDamagePositionSuffix} from '@/gui/combatText'
 import { OverlayManager } from '@/gui/overlay/overlayManager'
 import { MonsterManager } from '@/babylon/monsters/monsterManager'
 import { WorldRenderer } from '@/babylon/world/worldRenderer'
+import { StaticsManager } from '@/babylon/world/statics/staticsManager'
 import { Renderer } from '@/babylon/scene/renderer'
 import { Lights } from '@/babylon/scene/lights'
 import { TerrainManager } from '@/babylon/world/terrainManager'
@@ -61,7 +62,13 @@ export const MessageProcessor = {
                 case 117: this.processAutoAttackRetarget(msg.d); break
                 case 116:
                     if (msg.d.worldId === MyPlayer.worldId) {
-                        StoryManager.receiveNpcQuestState(msg.d)
+                        if (StoryManager.receiveNpcQuestState(msg.d)) {
+                            StaticsManager.refreshSpiderNests()
+                            StaticsManager.refreshTrashPiles()
+                            Lights.invalidateStaticShadowMaps()
+                            const nest = msg.d.nestDestroyed
+                            if (nest && typeof nest === 'object') StaticsManager.showMineNestDestruction(nest)
+                        }
                         MiniMap.updateMiniMap()
                     }
                     break

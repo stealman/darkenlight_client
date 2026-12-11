@@ -28,6 +28,43 @@ export function getCavernDustTexture(scene: Scene) {
     return texture
 }
 
+export function createCavernDustBurst(scene: Scene, x: number, y: number, z: number) {
+    const count = Settings.isDetalLevelLow() ? 18 : 34
+    const dust = new ParticleSystem('cavernDustBurst', count, scene)
+    dust.renderingGroupId = 1
+    scene.setRenderingAutoClearDepthStencil(dust.renderingGroupId, false)
+    dust.particleTexture = getCavernDustTexture(scene)
+    dust.emitter = new Vector3(x, y, z)
+    dust.minEmitBox.set(-0.49, 0.06, -0.49)
+    dust.maxEmitBox.set(0.49, 0.25, 0.49)
+    dust.direction1.set(-0.86, 0.16, -0.86)
+    dust.direction2.set(0.86, 0.65, 0.86)
+    dust.minEmitPower = 0.7
+    dust.maxEmitPower = 1.3
+    dust.minLifeTime = 0.65
+    dust.maxLifeTime = 1.45
+    dust.minInitialRotation = -Math.PI
+    dust.maxInitialRotation = Math.PI
+    dust.minAngularSpeed = -0.7
+    dust.maxAngularSpeed = 0.7
+    dust.blendMode = ParticleSystem.BLENDMODE_STANDARD
+    dust.addSizeGradient(0, 0.21, 0.42)
+    dust.addSizeGradient(0.36, 0.64, 1.05)
+    dust.addSizeGradient(1, 0.96, 1.4)
+    dust.addColorGradient(0, new Color4(0.66, 0.55, 0.43, 0.36))
+    dust.addColorGradient(0.16, new Color4(0.69, 0.59, 0.47, 0.48))
+    dust.addColorGradient(0.55, new Color4(0.63, 0.55, 0.44, 0.18))
+    dust.addColorGradient(1, new Color4(0.63, 0.55, 0.44, 0))
+    dust.addVelocityGradient(0, 1)
+    dust.addVelocityGradient(1, 0.18)
+    dust.updateSpeed = 1 / 60
+    dust.manualEmitCount = count
+    dust.disposeOnStop = true
+    dust.onAnimationEnd = () => { dust.particleTexture = null }
+    dust.start()
+    return dust
+}
+
 const STONE_DUST_CAPACITY = 384
 
 export class StoneSlideDust {

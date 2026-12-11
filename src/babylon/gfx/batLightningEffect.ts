@@ -3,11 +3,12 @@ import type { MonsterAttackParticles } from './monsterAttackEffect'
 
 const IMPACT = 0.19
 const DISCHARGE_END = 0.27
-const CHARGE_SPARKS = 38
+const CHARGE_SPARKS = 48
 const DISCHARGE_BOLTS = 3
 const DISCHARGE_STEPS = 7
-const IMPACT_SPARKS = 22
-const GROUND_SPARKS = 6
+const IMPACT_SPARKS = 42
+const IMPACT_SPARK_DURATION = 270
+const GROUND_SPARKS = 8
 const CAPACITY = Math.max(CHARGE_SPARKS, DISCHARGE_BOLTS * DISCHARGE_STEPS + IMPACT_SPARKS + GROUND_SPARKS)
 const TAU = Math.PI * 2
 const clamp = (value: number) => Math.min(1, Math.max(0, value))
@@ -85,14 +86,16 @@ export class BatLightningEffect implements MonsterAttackParticles {
                 varying float brightness;
                 varying vec2 style;
                 void main() {
-                    float edge = abs(across);
-                    float core = 1.0 - smoothstep(.12, .29, edge);
-                    float halo = pow(max(0.0, 1.0 - edge), 2.0);
-                    float taper = smoothstep(0.0, .40, along) * (1.0 - smoothstep(.80, 1.0, along));
-                    vec3 glowColor = mix(vec3(.25, .48, .96), vec3(.99, .86, .56), style.y);
-                    vec3 coreColor = mix(vec3(.77, .87, 1.0), vec3(1.0, .96, .80), style.y);
+                    float joined = style.x * style.x;
+                    float profile = mix(.38 + .62 * sin(along * 3.141593), 1.0, joined);
+                    float edge = abs(across) / profile;
+                    float core = 1.0 - smoothstep(.13, .33, edge);
+                    float halo = pow(max(0.0, 1.0 - edge), 1.6);
+                    float taper = smoothstep(0.0, .30, along) * (1.0 - smoothstep(.76, 1.0, along));
+                    vec3 glowColor = mix(vec3(.24, .52, 1.0), vec3(.50, .65, .95), style.y);
+                    vec3 coreColor = mix(vec3(.85, .92, 1.0), vec3(1.0, .97, .80), style.y);
                     vec3 tint = mix(glowColor, coreColor, core);
-                    gl_FragColor = vec4(tint, brightness * mix(taper, 1.0, style.x * style.x) * max(core, .72 * halo));
+                    gl_FragColor = vec4(tint, brightness * mix(taper, 1.0, joined) * max(core, .84 * halo));
                 }`,
         }, {attributes: ['position', 'uv', 'color'], uniforms: ['worldViewProjection'], needAlphaBlending: true})
         this.material.alphaMode = Constants.ALPHA_ADD
@@ -117,8 +120,8 @@ export class BatLightningEffect implements MonsterAttackParticles {
         for (let i = 0; i < CHARGE_SPARKS; i++) {
             const seed = this.seed + i * 29
             // Births cluster toward release but each spark keeps its original heading.
-            const birth = (i / (CHARGE_SPARKS - 1)) ** .52 * .99 - .05
-            const lifespan = .21 + noise(seed + 1) * .13
+            const birth = (i / (CHARGE_SPARKS - 1)) ** .64 * .97 - .075
+            const lifespan = .24 + noise(seed + 1) * .13
             const age = (progress - birth) / lifespan
             if (age <= 0 || age >= 1) continue
 
@@ -127,14 +130,14 @@ export class BatLightningEffect implements MonsterAttackParticles {
             const radial = Math.sqrt(1 - dy * dy)
             const dx = Math.cos(angle) * radial, dz = Math.sin(angle) * radial
             const originRadius = .12 + noise(seed + 4) * .17
-            const reach = .37 + noise(seed + 5) * .56
+            const reach = .43 + noise(seed + 5) * .58
             const offset = (noise(seed + 6) - .5) * .18
             const front = originRadius + reach * age
-            const back = Math.max(originRadius, front - .10 - noise(seed + 7) * .18)
+            const back = Math.max(originRadius, front - .14 - noise(seed + 7) * .24)
             this.start.set(origin.x + dx * back, origin.y + offset + dy * back * .78, origin.z + dz * back)
             this.end.set(origin.x + dx * front, origin.y + offset + dy * front * .78, origin.z + dz * front)
             const fade = clamp(age * 5) * (1 - age) ** .76
-            this.segment(this.start, this.end, .044 + noise(seed + 8) * .036, fade * (.70 + .51 * progress))
+            this.segment(this.start, this.end, .062 + noise(seed + 8) * .046, fade * (.84 + .47 * progress))
         }
         this.upload()
     }
@@ -164,8 +167,9 @@ export class BatLightningEffect implements MonsterAttackParticles {
             this.discharge(origin, destination, progress, fade)
         }
         if (this.hit) {
-            this.sparks(clamp((progress - IMPACT) / .66))
-            this.renderGroundSparks((progress - IMPACT) * this.dischargeDuration / 1000)
+            const age = (progress - IMPACT) * this.dischargeDuration
+            this.renderImpactSparks(age)
+            this.renderGroundSparks(age / 1000)
         }
         this.upload()
     }
@@ -175,7 +179,7 @@ export class BatLightningEffect implements MonsterAttackParticles {
         for (let bolt = 0; bolt < DISCHARGE_BOLTS; bolt++) {
             const seed = this.seed + flash * 193 + bolt * 67
             const outer = bolt - 1
-            const width = outer === 0 ? .050 : .034
+            const width = outer === 0 ? .057 : .039
             const opacity = fade * (outer === 0 ? .86 : .52 + noise(seed) * .17)
             this.start.copyFrom(origin).addInPlaceFromFloats(
                 this.side.x * outer * .18, outer * .073, this.side.z * outer * .18,
@@ -197,22 +201,26 @@ export class BatLightningEffect implements MonsterAttackParticles {
         }
     }
 
-    private sparks(progress: number) {
+    private renderImpactSparks(age: number) {
+        const progress = age / IMPACT_SPARK_DURATION
+        let visible = false
         for (let i = 0; i < IMPACT_SPARKS; i++) {
             const seed = this.seed + i * 19
-            const life = .56 + noise(seed + 11) * .44
+            const life = .61 + noise(seed + 11) * .39
             if (progress >= life) continue
+            visible = true
             const angle = i * 2.4 + noise(seed + 12) * .56
-            const height = noise(seed + 4) * .88 - .23
-            const speed = .55 + noise(seed + 7) * .74
+            const height = noise(seed + 4) * 1.05 - .22
+            const speed = .66 + noise(seed + 7) * .94
             const dx = Math.cos(angle) * speed, dz = Math.sin(angle) * speed
-            const front = .033 + progress
-            const back = Math.max(0, front - .115 - noise(seed + 9) * .16)
+            const front = .065 + noise(seed + 2) * .085 + progress
+            const back = Math.max(0, front - .16 - noise(seed + 9) * .20)
             this.start.set(this.impact.x + dx * back, this.impact.y + height * back - .34 * back * back, this.impact.z + dz * back)
             this.end.set(this.impact.x + dx * front, this.impact.y + height * front - .34 * front * front, this.impact.z + dz * front)
-            this.segment(this.start, this.end, .044 + noise(seed + 6) * .038,
-                .92 * (1 - progress / life) ** 1.33, IMPACT_SPARK)
+            this.segment(this.start, this.end, .058 + noise(seed + 6) * .050,
+                .94 * (1 - progress / life) ** 1.33, IMPACT_SPARK)
         }
+        return visible
     }
 
     private prepareGroundSparks(groundHeight: (x: number, z: number) => number | undefined) {
@@ -231,7 +239,7 @@ export class BatLightningEffect implements MonsterAttackParticles {
                 flight: Math.min(.72, .24 + Math.sqrt(drop) * .2 + noise(seed + 12) * .19),
                 hold: .10 + noise(seed + 13) * .08,
                 fade: .20 + noise(seed + 14) * .13,
-                width: .037 + noise(seed + 15) * .024,
+                width: .045 + noise(seed + 15) * .031,
             })
         }
     }
@@ -306,12 +314,16 @@ export class BatLightningEffect implements MonsterAttackParticles {
     }
 
     finish() {
-        if (this.groundSparks.length === 0) this.mesh.setEnabled(false)
+        if (!this.hit) this.mesh.setEnabled(false)
     }
 
     updateTail(elapsedSinceLaunch: number) {
+        if (!this.hit) return false
         this.segmentCount = 0
-        if (!this.renderGroundSparks((elapsedSinceLaunch - IMPACT * this.dischargeDuration) / 1000)) return false
+        const age = elapsedSinceLaunch - IMPACT * this.dischargeDuration
+        const airborne = this.renderImpactSparks(age)
+        const grounded = this.renderGroundSparks(age / 1000)
+        if (!airborne && !grounded) return false
         this.upload()
         return true
     }

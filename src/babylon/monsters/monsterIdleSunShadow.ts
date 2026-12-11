@@ -4,7 +4,6 @@ import type { MeshAnimation } from '@/babylon/animations/animation'
 import { SunShadowProxyBatch } from '@/babylon/world/sunShadowProxyBatch'
 import geometry from './codebook/monsterIdleShadowGeometry.json'
 import type { MonsterIdleModel } from './monsterIdleModel'
-import type { MonsterTemplate } from './codebook/monsterTemplates'
 
 type IdleShadowGeometry = (typeof geometry)[keyof typeof geometry]
 const shadowGeometry: Readonly<Record<string, IdleShadowGeometry>> = geometry
@@ -21,10 +20,10 @@ export class MonsterIdleSunShadow {
     private renderedFrame?: number
     private dirty = false
 
-    constructor(template: MonsterTemplate, scene: Scene, private readonly sun: ShadowGenerator) {
-        const name = template.meshName.replace(/\.gltf$/, '')
+    constructor(modelPath: string, scene: Scene, private readonly sun: ShadowGenerator) {
+        const name = modelPath.slice(modelPath.lastIndexOf('/') + 1).replace(/\.gltf$/, '')
         const mesh = this.mesh = new Mesh(`${name}:idle-sun-shadow`, scene)
-        const { positions, indices, minimum, maximum } = this.geometry = shadowGeometry[template.modelPath]
+        const { positions, indices, minimum, maximum } = this.geometry = shadowGeometry[modelPath]
         this.posedPositions = new Float32Array(positions)
         const data = new VertexData()
         data.positions = this.posedPositions

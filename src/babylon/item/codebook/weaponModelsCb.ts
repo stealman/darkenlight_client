@@ -5,12 +5,10 @@ import { PBRCustomMaterial } from '@babylonjs/materials'
 import { Materials } from '@/babylon/materials'
 import { BASE_EQUIP_MATERIAL_PATH } from '@/babylon/item/codebook/armorsModelsCb'
 import { EquipSlotModelsCb } from '@/data/items/item'
+import { registerMedievalSwordModels } from './medievalSwords'
 import { BOW_WEAPON_MATERIAL_NAMES, WAND_MATERIAL_ATLAS_TILES } from './weaponAtlasMaterials'
 
 const matTexturedBowSize = new Vector2(4, 4)
-const matLongswordSize = new Vector2(4, 4)
-const matBroadswordSize = new Vector2(4, 4)
-const matGreatswordSize = new Vector2(4, 4)
 const matPickaxeSize = new Vector2(4, 4)
 const matHandAxeSize = new Vector2(4, 4)
 const matBattleAxeSize = new Vector2(4, 4)
@@ -25,10 +23,7 @@ const matWarmaceSize = new Vector2(4, 4)
 // Change this when a weapon GLB is replaced. The URL revision prevents an
 // installed PWA from combining a newly deployed shader with an old HTTP-cached model.
 export const WEAPON_MODEL_CACHE_VERSION = '20260930-battlebow-v1'
-const LONGSWORD_ASSET_CACHE_VERSION = '20261103-silver-atlas-v1'
 const LARGE_BATTLE_AXE_ASSET_CACHE_VERSION = '20261112-material-atlas-v1'
-const GREATSWORD_ASSET_CACHE_VERSION = '20261112-material-atlas-v1'
-const BROADSWORD_ASSET_CACHE_VERSION = '20261103-silver-atlas-v1'
 const GREATAXE_ASSET_CACHE_VERSION = '20261103-silver-atlas-v1'
 const GREATAXE_NORMAL_CACHE_VERSION = '20261022-single-tile-v1'
 const HALBERD_ASSET_CACHE_VERSION = '20261103-silver-atlas-v1'
@@ -57,10 +52,7 @@ const bowMaterialAtlasIndices = new Map<number, number>(
     ]),
 )
 const wandMaterialAtlasIndices = new Map(WAND_MATERIAL_ATLAS_TILES.map((tile, index) => [index, bowMaterialAtlasIndices.get(tile)!]))
-const longswordMaterialAtlasIndices = createWeaponMaterialAtlasIndices(matLongswordSize)
 const largeBattleAxeMaterialAtlasIndices = createWeaponMaterialAtlasIndices(matLargeBattleAxeSize)
-const greatswordMaterialAtlasIndices = createWeaponMaterialAtlasIndices(matGreatswordSize)
-const broadswordMaterialAtlasIndices = createWeaponMaterialAtlasIndices(matBroadswordSize)
 const greataxeMaterialAtlasIndices = createWeaponMaterialAtlasIndices(matGreatAxeSize)
 const halberdMaterialAtlasIndices = createWeaponMaterialAtlasIndices(matHalberdSize)
 const pickaxeMaterialAtlasIndices = createWeaponMaterialAtlasIndices(matPickaxeSize)
@@ -93,9 +85,6 @@ export const WeaponsCbManager = {
             [WeaponModelsCb.RECURVE_BOW, this.initRecurveBow],
             [WeaponModelsCb.BATTLEBOW, this.initBattleBow],
             [WeaponModelsCb.CRYSTALWAND, this.initCrystalWand],
-            [WeaponModelsCb.LONGSWORD, this.initLongsword],
-            [WeaponModelsCb.BROADSWORD, this.initBroadsword],
-            [WeaponModelsCb.GREATSWORD, this.initGreatsword],
             [WeaponModelsCb.LARGE_BATTLE_AXE, this.initLargeBattleAxe],
             [WeaponModelsCb.GREATAXE, this.initGreatAxe],
             [WeaponModelsCb.HALBERD, this.initHalberd],
@@ -110,11 +99,12 @@ export const WeaponsCbManager = {
         for (const [data, load] of loaders) {
             map.set(data.id, new EquipItemType(data, () => load.call(this, map, scene)))
         }
-        return loaders
+        registerMedievalSwordModels(map, scene, [WeaponModelsCb.LONGSWORD, WeaponModelsCb.BROADSWORD, WeaponModelsCb.GREATSWORD])
     },
 
     async initMelee(map: Map<number, EquipItemType>, scene: Scene) {
-        for (const [, load] of this.registerModels(map, scene)) await load.call(this, map, scene)
+        this.registerModels(map, scene)
+        for (const model of Object.values(WeaponModelsCb)) await map.get(model.id)?.loadMesh?.()
     },
 
     async initHuntingBow(map: Map<number, EquipItemType>, scene: Scene) {
@@ -190,90 +180,6 @@ export const WeaponsCbManager = {
             false,
         )
         map.set(WeaponModelsCb.CRYSTALWAND.id, await this.getItem(map, scene, WeaponModelsCb.CRYSTALWAND, material))
-    },
-
-    async initLongsword(map: Map<number, EquipItemType>, scene: Scene) {
-        const material = Materials.getPBRCustomMaterialFrom(
-            scene,
-            'longswordMaterialAtlas',
-            BASE_EQUIP_MATERIAL_PATH + this.BASE_WEAPONS_PATH,
-            `longsword.jpg?v=${LONGSWORD_ASSET_CACHE_VERSION}`,
-            1 / matLongswordSize.x,
-            1 / matLongswordSize.y,
-            false,
-            {
-                metallic: 0.5,
-                roughness: 0.9,
-                directIntensity: 1.5,
-                environmentIntensity: 1.2,
-            },
-            false,
-        )
-        material.backFaceCulling = false
-        material.twoSidedLighting = false
-        material.usePhysicalLightFalloff = false
-        map.set(WeaponModelsCb.LONGSWORD.id, await this.getItem(
-            map, scene,
-            WeaponModelsCb.LONGSWORD,
-            material,
-            `longsword.glb?v=${LONGSWORD_ASSET_CACHE_VERSION}`,
-        ))
-    },
-
-    async initBroadsword(map: Map<number, EquipItemType>, scene: Scene) {
-        const material = Materials.getPBRCustomMaterialFrom(
-            scene,
-            'broadswordMaterialAtlas',
-            BASE_EQUIP_MATERIAL_PATH + this.BASE_WEAPONS_PATH,
-            `broadsword.jpg?v=${BROADSWORD_ASSET_CACHE_VERSION}`,
-            1 / matBroadswordSize.x,
-            1 / matBroadswordSize.y,
-            false,
-            {
-                metallic: 0.5,
-                roughness: 0.9,
-                directIntensity: 1.5,
-                environmentIntensity: 1.2,
-            },
-            false,
-        )
-        material.backFaceCulling = false
-        material.twoSidedLighting = false
-        material.usePhysicalLightFalloff = false
-        map.set(WeaponModelsCb.BROADSWORD.id, await this.getItem(
-            map, scene,
-            WeaponModelsCb.BROADSWORD,
-            material,
-            `broadsword.glb?v=${BROADSWORD_ASSET_CACHE_VERSION}`,
-        ))
-    },
-
-    async initGreatsword(map: Map<number, EquipItemType>, scene: Scene) {
-        const material = Materials.getPBRCustomMaterialFrom(
-            scene,
-            'greatswordMaterialAtlas',
-            BASE_EQUIP_MATERIAL_PATH + this.BASE_WEAPONS_PATH,
-            `greatsword.jpg?v=${GREATSWORD_ASSET_CACHE_VERSION}`,
-            1 / matGreatswordSize.x,
-            1 / matGreatswordSize.y,
-            false,
-            {
-                metallic: 0.5,
-                roughness: 0.9,
-                directIntensity: 1.5,
-                environmentIntensity: 1.2,
-            },
-            false,
-        )
-        material.backFaceCulling = false
-        material.twoSidedLighting = false
-        material.usePhysicalLightFalloff = false
-        map.set(WeaponModelsCb.GREATSWORD.id, await this.getItem(
-            map, scene,
-            WeaponModelsCb.GREATSWORD,
-            material,
-            `greatsword.glb?v=${GREATSWORD_ASSET_CACHE_VERSION}`,
-        ))
     },
 
     async initLargeBattleAxe(map: Map<number, EquipItemType>, scene: Scene) {
@@ -575,33 +481,27 @@ export const WeaponModelsCb = {
         EquipSlotModelsCb.LONGSWORD.modelId,
         'longsword',
         Vector3.Zero(),
-        new Vector3(0.24, 0.24, 0.25),
-        new Vector3(0, 4.609, 0),
-        matLongswordSize,
-        longswordMaterialAtlasIndices,
-        longswordMaterialAtlasIndices.get(0) ?? 12,
+        Vector3.One(),
+        new Vector3(0.005745, 1.100078, 0.001336),
+        null,
     ),
 
     BROADSWORD: new EquipCbItem(
         EquipSlotModelsCb.BROADSWORD.modelId,
         'broadsword',
         Vector3.Zero(),
-        new Vector3(0.22, 0.24, 0.25),
-        new Vector3(0, 2, 0),
-        matBroadswordSize,
-        broadswordMaterialAtlasIndices,
-        broadswordMaterialAtlasIndices.get(0) ?? 12,
+        Vector3.One(),
+        new Vector3(-0.000241, 1.000369, 0.000892),
+        null,
     ),
 
     GREATSWORD: new EquipCbItem(
         EquipSlotModelsCb.GREATSWORD.modelId,
         'greatsword',
-        new Vector3(0, -0.1, 0),
-        new Vector3(0.2, 0.28, 0.18),
-        new Vector3(0, 3.2, 0),
-        matGreatswordSize,
-        greatswordMaterialAtlasIndices,
-        greatswordMaterialAtlasIndices.get(0) ?? 12,
+        Vector3.Zero(),
+        Vector3.One(),
+        new Vector3(-0.001462, 1.226646, -0.000373),
+        null,
     ),
 
     HAND_AXE: new EquipCbItem(

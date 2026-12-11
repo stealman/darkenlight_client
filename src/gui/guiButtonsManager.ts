@@ -6,7 +6,7 @@ import { MyPlayer } from '@/data/myPlayer'
 import { WorldDataManager } from '@/data/worldDataManager'
 import { WeaponCategories, WeaponTags } from '@/data/items/item'
 import { Connector } from '@/network/connector'
-import { CollectPlankPileMsg, FireArrowsActionMsg, GatheringActionMsg, PushStoneObstacleMsg, RequestCookingMsg, RestingActionMsg, UseBuildingDoorMsg } from '@/network/messages'
+import { CollectPlankPileMsg, DestroyMineNestMsg, FireArrowsActionMsg, GatheringActionMsg, PushStoneObstacleMsg, RequestCookingMsg, RestingActionMsg, UseBuildingDoorMsg } from '@/network/messages'
 import { CharacterAction, CharacterActions } from '@/data/actions/characterActions'
 import { TargetingManager } from '@/gui/targettingManager'
 import { GMManager } from '@/gm/GM'
@@ -31,6 +31,9 @@ import type { CampBarrel } from '@/babylon/world/statics/objects/campObjects'
 import { PLANK_PILE_PICKUP_RANGE, PLANK_PILE_STATIC_ID, plankPileKey } from '@game/world/statics/plankPile'
 import { STONE_OBSTACLE_PUSH_RANGE, stoneObstacleOffset } from '@game/world/statics/stoneObstacle'
 import type Character from '@/babylon/character/character'
+import { StoryManager } from '@/data/storyManager'
+import { MINE_NEST_REACH, type MineNestTarget } from '@game/game/story/mineCleanupNests'
+import { showMineNestHighlight } from '@/babylon/world/statics/mineNestHighlight'
 
 const CAMP_BARREL_STATIC_TYPE = 305
 const BARREL_USE_RANGE = 2
@@ -94,6 +97,7 @@ export const GuiOpportunityActions = {
     USE_DOOR: new GuiOpportunityButtonAction("USE_DOOR", "btn_use_door"),
     USE_CHEST: new GuiOpportunityButtonAction("USE_CHEST", "btn_use_chest"),
     PUSH_STONE: new GuiOpportunityButtonAction('PUSH_STONE', 'btn_push'),
+    DESTROY_NEST: new GuiOpportunityButtonAction('DESTROY_NEST', 'btn_attack_axe'),
     READ_SIGNPOST: new GuiOpportunityButtonAction('READ_SIGNPOST', 'btn_lupa'),
     NPC_USE: new GuiOpportunityButtonAction("NPC_USE", "btn_chat"),
     NPC_EDIT: new GuiOpportunityButtonAction("NPC_EDIT", "", "NPC"),
@@ -113,10 +117,13 @@ export const GuiButtonsManager = {
     opportunityDistances: new Map<string, number>(),
     pushableStone: null as StoneObstacle | null,
     pointedStone: null as StoneObstacle | null,
+    pointedMineNest: null as MineNestTarget | null,
 
     initialize() {
         this.nextOpportunityUpdateAt = 0
         this.pushableStone = this.pointedStone = null
+        this.pointedMineNest = null
+        showMineNestHighlight(null)
         this.btnBackpack = document.getElementById("btn-backpack") as HTMLDivElement
         this.btnCharacter = document.getElementById("btn-character") as HTMLDivElement
         this.opportunityButtonsPanel = document.getElementById("opportunity-action-buttons") as HTMLElement
@@ -143,6 +150,9 @@ export const GuiButtonsManager = {
         const pushStone = new GuiOpportunityButton(GuiOpportunityActions.PUSH_STONE)
         pushStone.htmlEl.setAttribute('role', 'button')
         this.opportunityButtons.set(GuiOpportunityActions.PUSH_STONE.name, pushStone)
+        const destroyNest = new GuiOpportunityButton(GuiOpportunityActions.DESTROY_NEST)
+        destroyNest.htmlEl.setAttribute('role', 'button')
+        this.opportunityButtons.set(GuiOpportunityActions.DESTROY_NEST.name, destroyNest)
         this.opportunityButtons.set(GuiOpportunityActions.NPC_USE.name, new GuiOpportunityButton(GuiOpportunityActions.NPC_USE))
         this.opportunityButtons.set(GuiOpportunityActions.NPC_EDIT.name, new GuiOpportunityButton(GuiOpportunityActions.NPC_EDIT))
         this.opportunityButtons.set(GuiOpportunityActions.BOT_EDIT.name, new GuiOpportunityButton(GuiOpportunityActions.BOT_EDIT))
@@ -188,6 +198,8 @@ export const GuiButtonsManager = {
             this.opportunityButtons.forEach((button) => button.setVisible(false))
             this.setPrimaryOpportunityButton(null)
             this.setPointedStone(null)
+            this.pointedMineNest = null
+            showMineNestHighlight(null)
             this.nextOpportunityUpdateAt = 0
             return
         }
@@ -236,6 +248,19 @@ export const GuiButtonsManager = {
         }
         this.opportunityDistances.set(GuiOpportunityActions.PUSH_STONE.name,
             this.pushableStone ? this.getStoneDistanceSquared(this.pushableStone) : Infinity)
+        const nest = this.getReachableMineNest()
+        const destroyNest = this.opportunityButtons.get(GuiOpportunityActions.DESTROY_NEST.name)!
+        destroyNest.setVisible(nest !== null)
+        if (nest) {
+            const label = t('story.actOne.mineCleanup.destroyNest')
+            if (destroyNest.htmlEl.title !== label) {
+                destroyNest.htmlEl.title = label
+                destroyNest.htmlEl.setAttribute('aria-label', label)
+            }
+        }
+        this.opportunityDistances.set(GuiOpportunityActions.DESTROY_NEST.name, nest ? this.getNestDistanceSquared(nest) : Infinity)
+        const pointed = this.pointedMineNest
+        showMineNestHighlight(pointed && StoryManager.mineNestTargets.includes(pointed) ? pointed : nest)
         const signpost = this.getClosestReadableSignpost()
         this.opportunityButtons.get(GuiOpportunityActions.READ_SIGNPOST.name)!.setVisible(signpost !== null)
         const signpostDistance = signpost
@@ -420,6 +445,11 @@ export const GuiButtonsManager = {
             if (stone) this.pushStone(stone)
             return
         }
+        if (actionName === GuiOpportunityActions.DESTROY_NEST.name) {
+            const nest = this.getReachableMineNest()
+            if (nest) this.destroyMineNest(nest)
+            return
+        }
         // The reader owns its opening/closing click sound.
         if (actionName === GuiOpportunityActions.READ_SIGNPOST.name) {
             const signpost = this.getClosestReadableSignpost()
@@ -593,6 +623,32 @@ export const GuiButtonsManager = {
         if (distance <= 0 || distance > STONE_OBSTACLE_PUSH_RANGE ** 2) return
         AudioManager.playGuiButtonClick()
         Connector.sendMessage(new PushStoneObstacleMsg(MyPlayer.worldId, stone.position.x, stone.position.z))
+    },
+
+    getNestDistanceSquared(nest: MineNestTarget) {
+        const {x, z} = MyPlayer.myChar.pos
+        return (x - nest.centerX) ** 2 + (z - nest.centerZ) ** 2
+    },
+
+    getReachableMineNest() {
+        if (!MyPlayer.myChar || MyPlayer.worldTransitionPending || StoryManager.interactionBlocked.value) return null
+        let closest: MineNestTarget | null = null
+        let bestDistance = MINE_NEST_REACH ** 2
+        for (const nest of StoryManager.mineNestTargets) {
+            const distance = this.getNestDistanceSquared(nest)
+            if (distance > bestDistance) continue
+            closest = nest
+            bestDistance = distance
+        }
+        return closest
+    },
+
+    destroyMineNest(nest: MineNestTarget) {
+        if (!MyPlayer.myChar || MyPlayer.isDead.value || MyPlayer.worldTransitionPending || StoryManager.interactionBlocked.value
+            || !StoryManager.mineNestTargets.includes(nest) || this.getNestDistanceSquared(nest) > MINE_NEST_REACH ** 2) return
+        AudioManager.playGuiButtonClick()
+        const {type, x, z} = nest
+        Connector.sendMessage(new DestroyMineNestMsg({worldId: MyPlayer.worldId, type, x, z}))
     },
 
     getClosestReadableSignpost(): WoodenSignpost | null {

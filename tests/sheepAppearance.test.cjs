@@ -5,42 +5,57 @@ const {join} = require('node:path')
 const ts = require('typescript')
 const vm = require('node:vm')
 
-test('sheared sheep use their own shared texture, including selection, and regrow wool', () => {
-    const loader = {shavedSheepMaterial: {}, selectedShavedSheepMaterial: {}}
+test('shearing uses the shorn mesh and selected material when available, and regrowth restores the woolly mesh', () => {
     const Lights = {daylightFactor: 0.5}
+    const Renderer = {camera: null}
     let now = 1000
     const exports = {}
     const source = readFileSync(join(__dirname, '../src/babylon/monsters/monsterModel.ts'), 'utf8')
     vm.runInNewContext(ts.transpileModule(source, {
         compilerOptions: {module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020},
     }).outputText, {exports, Date: {now: () => now}, require: name => ({
-        '@/babylon/monsters/monsterLoader': {MonsterLoader: loader},
+        '@/babylon/scene/renderer': {Renderer},
         '@/babylon/scene/lights': {Lights},
+        '@/babylon/scene/activeMeshFreezer': {ActiveMeshFreezer: {invalidate() {}}},
     }[name] || {})})
-    const template = {material: {}, selectedMaterial: {}}
-    const makeModel = (id, woolReadyAt) => {
+    const woollyLod = {near: {}, far: {}}
+    const makeModel = (woolReadyAt, shornAppearance) => {
         const model = Object.create(exports.MonsterModel.prototype)
-        Object.assign(model, {type: {id}, parent: {woolReadyAt}, template,
-            mesh: {material: template.material}, selected: false, selectedMaterialApplied: false})
+        const template = {material: {}, selectedMaterial: {}, shornAppearance,
+            applyDistanceLod(useFar, lod) {
+                const geometry = useFar ? lod.far : lod.near
+                if (model.mesh.geometry === geometry) return false
+                model.mesh.geometry = geometry
+                return true
+            }}
+        Object.assign(model, {initialized: true, parent: {woolReadyAt}, template,
+            mesh: {material: template.material, geometry: woollyLod.near}, selected: false, selectedMaterialApplied: false})
         model.node = {getChildMeshes: () => [model.mesh]}
         return model
     }
-    const sheep = makeModel(1201, 2000)
-    const otherSheep = makeModel(1201, 0)
-    sheep.refreshSelectedMaterial()
-    assert.equal(sheep.mesh.material, loader.shavedSheepMaterial)
-    otherSheep.refreshSelectedMaterial()
-    assert.equal(otherSheep.mesh.material, template.material)
+    const shorn = {woollyLod, lod: {near: {}, far: {}}, material: {}, selectedMaterial: {}}
+    const sheep = makeModel(2000, shorn)
+    const otherSheep = makeModel(2000)
+    let appearanceReady = false
+    sheep.isAppearanceReady = () => appearanceReady
+    sheep.updateDistanceLod()
+    assert.equal(sheep.mesh.geometry, woollyLod.near)
+    assert.equal(sheep.mesh.material, sheep.template.material)
+    appearanceReady = true
+    sheep.updateDistanceLod()
+    assert.equal(sheep.mesh.geometry, shorn.lod.near)
+    assert.equal(sheep.mesh.material, shorn.material)
+    otherSheep.updateDistanceLod()
+    assert.equal(otherSheep.mesh.geometry, woollyLod.near)
+    assert.equal(otherSheep.mesh.material, otherSheep.template.material)
     sheep.selected = true
     sheep.refreshSelectedMaterial()
-    assert.equal(sheep.mesh.material, loader.selectedShavedSheepMaterial)
+    assert.equal(sheep.mesh.material, shorn.selectedMaterial)
     now = 2000
-    sheep.refreshSelectedMaterial()
-    assert.equal(sheep.mesh.material, template.selectedMaterial)
+    sheep.updateDistanceLod()
+    assert.equal(sheep.mesh.geometry, woollyLod.near)
+    assert.equal(sheep.mesh.material, sheep.template.selectedMaterial)
     sheep.selected = false
     sheep.refreshSelectedMaterial()
-    assert.equal(sheep.mesh.material, template.material)
-    const deer = makeModel(1101, 5000)
-    deer.refreshSelectedMaterial()
-    assert.equal(deer.mesh.material, template.material)
+    assert.equal(sheep.mesh.material, sheep.template.material)
 })

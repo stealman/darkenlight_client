@@ -25,6 +25,7 @@ import {
     INITIAL_DAY_NIGHT_PHASE,
     OUTDOOR_PERSONAL_LIGHT_HEIGHT,
     PERSONAL_LIGHT_DIRECTION,
+    PERSONAL_LIGHT_INTENSITY_FACTOR,
     PERSONAL_LIGHT_POSITION,
     PERSONAL_LIGHT_X_OFFSET,
     PERSONAL_LIGHT_Z_OFFSET,
@@ -140,9 +141,9 @@ export const Lights = {
             1,
             scene,
         )
-        this.personalLight.diffuse = new Color3(1, 0.82, 0.58)
-        this.personalLight.specular = new Color3(1, 0.82, 0.58)
-        this.personalLight.intensity = 3.5
+        this.personalLight.diffuse.set(1, 0.75, 0.50)
+        this.personalLight.specular.copyFrom(this.personalLight.diffuse)
+        this.personalLight.intensity = 3.5 * PERSONAL_LIGHT_INTENSITY_FACTOR
         this.personalLight.range = getPersonalLightRange(Settings.deviceType)
 
         if (Settings.isShadowsEnabled()) {

@@ -69,7 +69,7 @@ export class EquipItem {
             window.dispatchEvent(new CustomEvent('game:equipment-bone-error', { detail: { message } }))
             console.error(message)
         }
-        this.type = type
+        this.type = type.materialBatches?.get(matIndex) ?? type
         this.parent = parent
         this.bone = bone
         this.scale = scale ? scale : Vector3.One()
@@ -84,8 +84,9 @@ export class EquipItem {
             }
             this.inverseRestMatrix.invert()
         }
-        const atlasMatIndex = type.cbData.resolveMaterialAtlasIndex(matIndex)
-        this.matVector = this.getAtlasUvcOffsets(type.cbData.matCols, type.cbData.matRows, atlasMatIndex)
+        this.matVector = this.type.usesInstanceUvs === false
+            ? Vector2.Zero()
+            : this.getAtlasUvcOffsets(type.cbData.matCols, type.cbData.matRows, type.cbData.resolveMaterialAtlasIndex(matIndex))
         this.scaleMatrix = Matrix.Scaling(this.scale.x, this.scale.y, this.scale.z)
         if (modelModifier) {
             this.modelModifierMatrix = Matrix.Compose(
@@ -424,7 +425,7 @@ export class EquipBatchMesh extends Mesh {
     }
 }
 
-/** The shared thin-instance batch for one equipment model. */
+/** A shared thin-instance batch for an equipment model and its material. */
 export class EquipItemType {
     id: number
     name: string = ""
@@ -434,16 +435,18 @@ export class EquipItemType {
     instanceBuffer: Float32Array = new Float32Array(0)
     uvBuffer: Float32Array = new Float32Array(0)
     cbData: EquipCbItem
+    materialBatches?: ReadonlyMap<number, EquipItemType>
     weaponTipInMesh: Vector3 | null = null
     _thinReady: boolean = false
-    uvBufferDirty: boolean = true
+    uvBufferDirty: boolean
     castsShadows: boolean = false
     sunShadowEnabled: boolean = false
     sunShadowProxyTransform: Matrix | null = null
 
-    constructor(data: EquipCbItem, readonly loadMesh?: () => Promise<void>) {
+    constructor(data: EquipCbItem, readonly loadMesh?: () => Promise<void>, readonly usesInstanceUvs = true) {
         this.id = data.id
         this.cbData = data
+        this.uvBufferDirty = usesInstanceUvs
         this.ensureThinBuffers(this)
     }
 
@@ -464,15 +467,19 @@ export class EquipItemType {
         const weaponTip = this.cbData.weaponTipPosition
         this.weaponTipInMesh = weaponTip ? Vector3.TransformCoordinates(weaponTip, source.computeWorldMatrix(true)) : null
 
-        this.mesh = Mesh.MergeMeshes([source], true, undefined, new EquipBatchMesh(source.name + '_merged', scene))!
+        const mesh = Mesh.MergeMeshes([source], true, undefined, new EquipBatchMesh(source.name + '_merged', scene))!
         if (material != null) {
-            this.mesh.material = material
+            mesh.material = material
         }
+        this.initializeBatchMesh(parentNode, mesh, castsShadows)
+    }
 
-        this.mesh.setEnabled(false)
-        this.mesh.alwaysSelectAsActiveMesh = true
-        this.mesh.parent = parentNode
-        this.mesh.receiveShadows = true
+    initializeBatchMesh(parentNode: TransformNode, mesh: Mesh, castsShadows = true) {
+        this.mesh = mesh
+        mesh.setEnabled(false)
+        mesh.alwaysSelectAsActiveMesh = true
+        mesh.parent = parentNode
+        mesh.receiveShadows = true
         this.castsShadows = castsShadows
         this.sunShadowEnabled = castsShadows && !Settings.isDetailLevelMedium()
         if (castsShadows) {
@@ -528,11 +535,13 @@ export class EquipItemType {
 
         if (type.instanceBuffer.length === 0) {
             type.instanceBuffer = new Float32Array(8 * 16)
-            type.uvBuffer = new Float32Array(8 * 2)
+            if (type.usesInstanceUvs) type.uvBuffer = new Float32Array(8 * 2)
         }
         type.mesh.thinInstanceSetBuffer("matrix", type.instanceBuffer, 16, false) // dynamic
-        type.mesh.thinInstanceRegisterAttribute("uvc", 2)
-        type.mesh.thinInstanceSetBuffer("uvc", type.uvBuffer, 2, false) // dynamic
+        if (type.usesInstanceUvs) {
+            type.mesh.thinInstanceRegisterAttribute("uvc", 2)
+            type.mesh.thinInstanceSetBuffer("uvc", type.uvBuffer, 2, false) // dynamic
+        }
         type.mesh.thinInstanceCount = type.count
 
         type._thinReady = true
@@ -546,7 +555,7 @@ export class EquipItemType {
         if (this.count === count) {
             // Membership may still have changed (one item replaced another),
             // but the existing GPU buffers already have the right capacity.
-            this.uvBufferDirty = true
+            this.uvBufferDirty = this.usesInstanceUvs
             return
         }
         this.count = count
@@ -556,10 +565,10 @@ export class EquipItemType {
             // batch. Only growing the high-water mark replaces GPU buffers.
             const nextCapacity = Math.max(8, count, capacity * 2)
             this.instanceBuffer = new Float32Array(16 * nextCapacity)
-            this.uvBuffer = new Float32Array(2 * nextCapacity)
+            if (this.usesInstanceUvs) this.uvBuffer = new Float32Array(2 * nextCapacity)
             this._thinReady = false
         }
-        this.uvBufferDirty = true
+        this.uvBufferDirty = this.usesInstanceUvs
 
         if (!this.mesh) return
 
@@ -624,8 +633,9 @@ export const EquipManager = {
         await ArmorsCbManager.initArmors(this.itemTypes, scene)
     },
 
-    getItemType(modelId: number): EquipItemType | undefined {
-        return this.itemTypes.get(modelId)
+    getItemType(modelId: number, materialIndex = 0): EquipItemType | undefined {
+        const type = this.itemTypes.get(modelId)
+        return type?.materialBatches?.get(materialIndex) ?? type
     },
 
     async preloadWeapons() {
@@ -639,8 +649,8 @@ export const EquipManager = {
         }))
     },
 
-    requestModel(modelId: number): Promise<void> | undefined {
-        const type = this.itemTypes.get(modelId)
+    requestModel(model: number | EquipItemType, materialIndex = 0): Promise<void> | undefined {
+        const type = typeof model === 'number' ? this.getItemType(model, materialIndex) : model
         if (!type?.loadMesh) return
         const pending = this.pendingModels
         const existing = pending.get(type)
@@ -653,7 +663,7 @@ export const EquipManager = {
                 type.updateOutdoorShadows()
             }
         }).catch(error => {
-            if (this.pendingModels === pending) console.warn(`Could not load equipment model ${modelId}`, error)
+            if (this.pendingModels === pending) console.warn(`Could not load equipment model ${type.id}`, error)
         }).finally(() => pending.delete(type))
         pending.set(type, request)
         return request
@@ -673,7 +683,7 @@ export const EquipManager = {
         if (items.size !== previousSize) {
             this.dirtyItemTypes.add(item.type)
             item.type.updateOutdoorShadows()
-            if (previousSize === 0 && !item.type.mesh) void this.requestModel(item.type.id)
+            if (previousSize === 0 && !item.type.mesh) void this.requestModel(item.type)
         }
     },
 
@@ -689,6 +699,7 @@ export const EquipManager = {
     removeThinInstance(item: EquipThinInstance) {
         const items = this.equippedItems.get(item.type)
         if (items?.delete(item)) {
+            if (!items.size && !item.type.usesInstanceUvs) this.equippedItems.delete(item.type)
             this.dirtyItemTypes.add(item.type)
             item.type.updateOutdoorShadows()
         }
@@ -760,7 +771,13 @@ export const EquipManager = {
 
     async warmUpShaders(appearanceTypes: readonly EquipItemType[] = []) {
         const batches = new Map<Material, EquipItemType[]>()
-        for (const type of [...this.itemTypes.values(), ...appearanceTypes]) {
+        const types: EquipItemType[] = []
+        for (const type of this.itemTypes.values()) {
+            types.push(type)
+            if (type.materialBatches) types.push(...type.materialBatches.values())
+        }
+        types.push(...appearanceTypes)
+        for (const type of types) {
             const mesh = type.mesh
             if (mesh?.material == null || mesh.isDisposed()) continue
             let batch = batches.get(mesh.material)

@@ -14,7 +14,7 @@ function* listModelAssets(directory, prefix = '/models') {
 function collectDevelopmentModelLodUrls(directory) {
     return Object.fromEntries(
         Array.from(listModelAssets(directory), ({ url }) => url)
-            .filter(url => /_lod[23]\.(glb|gltf)$/i.test(url))
+            .filter(url => /_lod[23]\.(glb|gltf)$/i.test(url) || url === '/models/monsters/sheeps/sheep-shaved.gltf')
             .map(url => [url, url]),
     )
 }

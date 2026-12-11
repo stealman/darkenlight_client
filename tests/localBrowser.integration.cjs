@@ -24,6 +24,7 @@ async function main() {
     const database = mongo.db(databaseName)
     let vite, browser, page
     const browserErrors = []
+    const shaderErrors = []
     const gameSockets = []
     try {
         const sourceWorld = EJSON.parse(await fs.readFile(join(root, 'public/world/world.json'), 'utf8'))
@@ -48,7 +49,11 @@ async function main() {
         page = await browser.newPage({viewport: {width: 1280, height: 800}})
         page.setDefaultTimeout(90000)
         page.on('pageerror', error => browserErrors.push(error.stack || String(error)))
-        page.on('console', message => { if (message.type() === 'error' || /Character|INIT|runtime|Public character|Game started/.test(message.text())) console.error('Browser console:', message.text()) })
+        page.on('console', message => {
+            const text = message.text()
+            if (/Unable to compile effect|Equipment shader warm-up failed/.test(text)) shaderErrors.push(text)
+            if (message.type() === 'error' || /Character|INIT|runtime|Public character|Game started/.test(text)) console.error('Browser console:', text)
+        })
         page.on('websocket', socket => { if (/:3000(?:\/|$)|\/ws(?:\?|$)/.test(socket.url())) gameSockets.push(socket.url()) })
         await page.goto(url)
         await page.locator('#local-character-name').waitFor({state: 'visible'})
@@ -61,6 +66,7 @@ async function main() {
         await page.locator('form button').click()
         await page.locator('.gm-panel-button').waitFor({state: 'visible'})
         await page.waitForFunction(async () => (await import('/src/GameManager.ts')).GameManager.started)
+        assert.deepEqual(shaderErrors, [], 'Shader compilation during GM login')
         assert.equal(await database.collection('characters').countDocuments(), 0, 'GM character must not be stored in Mongo')
         const empty = await page.evaluate(async () => {
             const {MyPlayer} = await import('/src/data/myPlayer.ts')

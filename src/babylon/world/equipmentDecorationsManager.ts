@@ -26,8 +26,8 @@ class EquipmentDecorationInstance implements EquipThinInstance {
     scaleMatrix = Matrix.Identity()
 
     constructor(public data: EquipmentDecorationData) {
-        this.type = EquipManager.itemTypes.get(data.modelId)!
         const materialIndex = Math.max(0, data.materialId - 1)
+        this.type = EquipManager.getItemType(data.modelId, materialIndex)!
         const tileX = materialIndex % this.type.cbData.matCols
         const tileY = Math.floor(materialIndex / this.type.cbData.matCols)
         this.matVector = new Vector2(tileX, this.type.cbData.matRows - tileY - 1)

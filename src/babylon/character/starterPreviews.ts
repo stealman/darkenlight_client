@@ -24,7 +24,7 @@ export async function startStarterPreviews(canvases: HTMLCanvasElement[], signal
     if (signal.aborted) return
     const classKeys = ['FIGHTER', 'MYSTIC'] as const
     const equipmentByPreview = classKeys.map(getClassOutfit)
-    await Promise.all(equipmentByPreview.flatMap(equipment => equipment.map(({cb}) => EquipManager.requestModel(cb.modelId))))
+    await Promise.all(equipmentByPreview.flatMap(equipment => equipment.map(({cb}) => EquipManager.requestModel(cb.modelId, cb.materialId - 1))))
     if (signal.aborted) return
     const scene = Renderer.scene
     Renderer.menuPreviewSceneUsed = true

@@ -2,6 +2,7 @@ import { Color3, Matrix, Mesh, Quaternion, TransformNode, Vector3, VertexData } 
 import type { CavernBiome } from '@game/world/cavernTerrain'
 import { normalizeSpiderNest, SPIDER_NEST_COLORS, SPIDER_NEST_THEMES,
     type SpiderNestColor, type SpiderNestMetadata, type SpiderNestTheme } from '@game/world/statics/spiderNest'
+import { ActiveMeshFreezer } from '../scene/activeMeshFreezer'
 import { Lights } from '../scene/lights'
 import { createCavernWebMaterial } from './cavernWebDecoration'
 import { appendCavernWebCluster, cavernWebRandom, type CavernWebHeightAt, type CavernWebPoint } from './cavernWebGeometry'
@@ -13,6 +14,7 @@ export interface SpiderNestPlacement {
     x: number
     z: number
     metadata: SpiderNestMetadata
+    destroyed?: boolean
 }
 
 const shellColors: Record<SpiderNestColor, Color3> = {
@@ -170,6 +172,7 @@ function appendNest(nest: SpiderNestPlacement, floorAt: CavernWebHeightAt, surfa
     }
     const colorIndex = Math.floor(roll(-1, 1) * SPIDER_NEST_COLORS.length)
     const count = 2 + nestSize + Math.floor(roll(-1, 0) * (nestSize * 0.7 + 2))
+    const destroyed = nest.destroyed === true
     const remnantCount = (nestSize <= 2 ? 2 : 3) + Math.floor(roll(-1, 500) * 2)
         + Number(nestSize >= 4 && roll(-1, 501) < 0.66)
     const eggFootprints: {x: number; z: number; radius: number; top: number}[] = []
@@ -196,7 +199,7 @@ function appendNest(nest: SpiderNestPlacement, floorAt: CavernWebHeightAt, surfa
         const px = eggX + offsetX, pz = eggZ + offsetZ
         const sy = radius * (0.99 + roll(i, 4) * 0.37)
         eggFootprints.push({x: px, z: pz, radius, top: ground + offsetY + sy * 1.77})
-        const broken = i >= breakAt
+        const broken = destroyed || i >= breakAt
         if (broken) breakAt = count
         const batch = broken ? eggs.broken : eggs.intact
         const rotation = Quaternion.RotationYawPitchRoll(roll(i, 5) * tau, (roll(i, 6) - 0.5) * (broken ? 1.10 : 0.65),
@@ -207,7 +210,9 @@ function appendNest(nest: SpiderNestPlacement, floorAt: CavernWebHeightAt, surfa
         const color = palette ? palette[Math.floor(roll(i, 12) * palette.length)]
             : shellColors[nestColor ?? SPIDER_NEST_COLORS[(colorIndex + (roll(i, 11) < 0.19 ? 1 : 0)) % SPIDER_NEST_COLORS.length]]
         const tint = 0.74 + roll(i, 9) * 0.50
-        batch.styles.push(color.r * tint, color.g * tint, color.b * tint, roll(i, 10))
+        // Negative seeds select the slime coating while keeping the shell's variation.
+        const seed = roll(i, 10)
+        batch.styles.push(color.r * tint, color.g * tint, color.b * tint, destroyed ? -1 - seed : seed)
         batch.dust.push(sediment.r, sediment.g, sediment.b, themeIndex)
         if (i === 0) hub = {x: px, y: ground + offsetY + sy * 1.41, z: pz}
         const restingHeight = silkFloorAt(px, pz)
@@ -333,7 +338,7 @@ export class SpiderNestBatches {
         const remnants: WebRemnantInstances = {matrices: [], colors: []}
         const silk = new NestSilk()
         for (const nest of nests) appendNest(nest, floorAt, surfaceAt, wallAt, biomeAt, eggs, silk, remnants)
-        if (!eggs.intact.matrices.length) {
+        if (!eggs.intact.matrices.length && !eggs.broken.matrices.length) {
             this.dispose()
             return
         }
@@ -367,6 +372,8 @@ export class SpiderNestBatches {
         vertices.applyToMesh(this.webs)
         this.webs.setVerticesData('webCoverage', silk.coverage, false, 1)
         this.webs.setVerticesData('webSediment', silk.tints, false, 4)
+        // Applying new indices replaces the submesh cached by the frozen render list.
+        ActiveMeshFreezer.invalidate()
     }
 
     private submitEggs(mesh: Mesh, batch: ReturnType<typeof eggInstances>) {

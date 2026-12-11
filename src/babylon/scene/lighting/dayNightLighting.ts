@@ -17,6 +17,7 @@ import {
     INITIAL_DAY_NIGHT_PHASE,
     NIGHT_ENVIRONMENT_INTENSITY_FACTOR,
     OUTDOOR_PERSONAL_SHADOW_DARKNESS,
+    PERSONAL_LIGHT_INTENSITY_FACTOR,
     intermittentShadowRefreshRate,
 } from '@/babylon/scene/lighting/lightConfig'
 import { LightningEffect } from '@/babylon/scene/lighting/lightningEffect'
@@ -167,7 +168,7 @@ export function updateDayNightLighting(host: DayNightLightingHost) {
 
     const brightnessFactor = getBrightnessIntensityFactor(Settings.brightness)
     const sunIntensity = DEFAULT_SUN_INTENSITY * brightnessFactor
-    const personalIntensity = DEFAULT_PERSONAL_LIGHT_INTENSITY * brightnessFactor
+    const personalIntensity = DEFAULT_PERSONAL_LIGHT_INTENSITY * PERSONAL_LIGHT_INTENSITY_FACTOR * brightnessFactor
     const buildingLightFactor = 1
         + ((BUILDING_PERSONAL_LIGHT_INTENSITY_FACTOR - 1) * host.buildingInteriorBlend)
     const environmentIntensity = host.getEnvironmentIntensity()

@@ -796,6 +796,75 @@ test('cavern web previews retain their shared material when lines are rebuilt', 
     }
 })
 
+test('spider nest silk draws the current indices after rebuilding a frozen batch', async () => {
+    const babylon = await import('@babylonjs/core')
+    const {ActiveMeshFreezer} = loadTsWithStubs('src/babylon/scene/activeMeshFreezer.ts', {'@babylonjs/core': babylon})
+    const geometry = load('cavernWebGeometry')
+    const remnants = load('cavernWebRemnants', {'@babylonjs/core': babylon, './cavernWebGeometry': geometry})
+    const {SpiderNestBatches} = load('spiderNestBatches', {
+        '@babylonjs/core': babylon,
+        '@game/world/statics/spiderNest': load('../../server/darkenlight_server/src/world/statics/spiderNest'),
+        '../scene/activeMeshFreezer': {ActiveMeshFreezer},
+        '../scene/lights': {Lights: {addShadowCaster() {}, removeShadowCaster() {}}},
+        './cavernWebDecoration': load('cavernWebDecoration', {
+            '@babylonjs/core': babylon, './terrainNoiseShader': load('terrainNoiseShader'),
+        }),
+        './cavernWebGeometry': geometry,
+        './cavernWebRemnants': remnants,
+        './spiderEggMaterial': {
+            createSpiderEggMesh: scene => babylon.MeshBuilder.CreateSphere('eggs', {}, scene),
+            createBrokenSpiderEggMesh: source => babylon.MeshBuilder.CreateSphere('brokenEggs', {}, source.getScene()),
+            spiderEggBreakRim: () => 0,
+        },
+    })
+    const engine = new babylon.NullEngine()
+    const scene = new babylon.Scene(engine)
+    const camera = new babylon.FreeCamera('camera', new babylon.Vector3(2, 8, -8), scene)
+    camera.setTarget(babylon.Vector3.Zero())
+    const batch = new SpiderNestBatches(new babylon.TransformNode('nests', scene))
+    const nest = {x: 0, z: 0, metadata: {nestSize: 5, nestSeed: 7}}
+    const ledge = (x, z) => Math.hypot(x - Math.round(x / 2) * 2, z) < 0.19 ? 0 : undefined
+    const render = nests => batch.render(nests, ledge, ledge, () => false, () => 0)
+    try {
+        render([nest, {...nest, x: 2}])
+        ActiveMeshFreezer.initialize(scene)
+        ActiveMeshFreezer.start()
+        ActiveMeshFreezer.lastChangeAt = -Infinity
+        scene.render()
+        assert.ok(ActiveMeshFreezer.frozen)
+
+        const silk = scene.getMeshByName('spiderNestSilk')
+        const draws = []
+        const draw = silk.render.bind(silk)
+        silk.render = (submesh, ...args) => {
+            draws.push(submesh.indexCount)
+            return draw(submesh, ...args)
+        }
+        const previousCount = silk.getTotalIndices()
+        render([nest])
+        assert.ok(silk.getTotalIndices() < previousCount)
+        scene.render()
+        assert.deepEqual(draws, [silk.getTotalIndices()])
+
+        const eggs = scene.getMeshByName('eggs')
+        const intactCount = eggs.thinInstanceCount
+        assert.ok(intactCount > 0)
+        assert.equal(scene.getMeshByName('brokenEggs'), null)
+        render([{...nest, destroyed: true}])
+        const shells = scene.getMeshByName('brokenEggs')
+        assert.equal(eggs.isEnabled(), false)
+        assert.ok(shells.isEnabled())
+        assert.equal(shells.thinInstanceCount, intactCount)
+        const crushedStyles = Array.from(shells.getVertexBuffer('eggStyle').getData())
+        assert.ok(crushedStyles.filter((_, i) => i % 4 === 3).every(seed => seed <= -1))
+        render([{...nest, destroyed: true}])
+        assert.deepEqual(Array.from(shells.getVertexBuffer('eggStyle').getData()), crushedStyles)
+    } finally {
+        batch.dispose()
+        engine.dispose()
+    }
+})
+
 test('larger trash piles spread more pieces across the floor at the same individual scale', async () => {
     const babylon = await import('@babylonjs/core')
     const webGeometry = load('cavernWebGeometry')

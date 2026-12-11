@@ -126,6 +126,7 @@ export async function installAssetPreview(
         <label><input id="assetLoop" type="checkbox" checked> Loop</label><button id="assetPlay">Přehrát znovu</button>
         <label><input id="assetWeaponTrail" type="checkbox" checked> Trail zbraně</label>
         <label hidden><input id="assetSizeComparison" type="checkbox" checked> Postava pro porovnání velikosti</label>
+        <label hidden><input id="assetShornSheep" type="checkbox"> Ostříhaná ovce</label>
         <label class="admin-utils__field">Zbraň<select id="assetWeapon"></select></label>
         <label class="admin-utils__field">Štít<select id="assetShield"></select></label></div>
         <p id="assetError" role="status"></p>`
@@ -140,6 +141,7 @@ export async function installAssetPreview(
     const loop = get<HTMLInputElement>('assetLoop')
     const weaponTrail = get<HTMLInputElement>('assetWeaponTrail')
     const sizeComparison = get<HTMLInputElement>('assetSizeComparison')
+    const shornSheep = get<HTMLInputElement>('assetShornSheep')
     const weapon = get<HTMLSelectElement>('assetWeapon')
     const shield = get<HTMLSelectElement>('assetShield')
     const error = get<HTMLParagraphElement>('assetError')
@@ -306,6 +308,7 @@ export async function installAssetPreview(
         generation++
         clearBowPreview()
         sizeComparison.parentElement!.hidden = true
+        shornSheep.parentElement!.hidden = true
         comparison?.removeFromView()
         const showMonsterGround = tab === 'Monsters'
         if (showMonsterGround) monsterGround ??= createMonsterPreviewGround(scene, ground)
@@ -384,7 +387,8 @@ export async function installAssetPreview(
             ? target === monster.venomSpitAnim ? 'venomSpit' : monster.attackAnims.includes(target) ? monster.type.attackEffect : undefined
             : undefined
         const walkSpeed = monster && target === monster.walkAnim
-            && (MonsterCodebook.usesKoboldRig(monster.type.templateId) || monster.type.group === MonsterGroups.DEERS || monster.type.group === MonsterGroups.WOLVES)
+            && (MonsterCodebook.usesKoboldRig(monster.type.templateId) || monster.type.group === MonsterGroups.DEERS
+                || monster.type.group === MonsterGroups.WOLVES || monster.type.group === MonsterGroups.SHEEPS)
             ? monster.type.walkAnimSpeed : 1
         const speed = target && attackPreviewEffect ? getMonsterAttackAnimationSpeed(target, attackPreviewDuration) : walkSpeed
         if (attackPreviewEffect && monster && blend) {
@@ -664,6 +668,8 @@ export async function installAssetPreview(
                 if (type === MonsterTypes.KOBOLD_HUNTER) camera.alpha = -Math.PI * .33
                 else if (isKobold || sizeComparison.checked) camera.alpha = -Math.PI * .28
                 sizeComparison.parentElement!.hidden = false
+                shornSheep.checked = false
+                shornSheep.parentElement!.hidden = !monster.template.shornAppearance
                 void updateSizeComparison()
             }
             if (tab !== 'Statics' && tab !== 'Buildings') rotatePreview()
@@ -732,6 +738,10 @@ export async function installAssetPreview(
     weapon.onchange = updateWeapon
     shield.onchange = updateShield
     sizeComparison.onchange = () => void updateSizeComparison()
+    shornSheep.onchange = () => {
+        if (!monster?.template.shornAppearance) return
+        monster.parent.woolReadyAt = shornSheep.checked ? Infinity : 0
+    }
     weaponTrail.onchange = () => {
         if (weaponTrail.checked) return
         monster?.weaponEquipItem?.stopWeaponTrailImmediately()
@@ -741,6 +751,7 @@ export async function installAssetPreview(
     savedTab?.click()
     scene.onBeforeRenderObservable.add(() => {
         if (!monster) return
+        if (monster.template.shornAppearance) monster.updateDistanceLod()
         Renderer.animationSpeedRatio = Math.min(scene.getEngine().getDeltaTime(), 100) / (1000 / 60)
         clips.forEach(([, clip]) => clip.onAnimFrame())
         const clip = clips[Number(animation.value)]?.[1]

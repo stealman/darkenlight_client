@@ -22,7 +22,7 @@
                             <li v-for="objective in quest.objectives" :key="objective.text" class="quest-objective"
                                 :class="{ 'quest-hint--completed': objective.completed }">
                                 <span class="quest-objective-gem" aria-hidden="true"></span>
-                                {{ t(objective.text) }}
+                                {{ t(objective.text, {remaining: objective.remaining ?? 0}) }}
                             </li>
                         </ul>
                     </div>

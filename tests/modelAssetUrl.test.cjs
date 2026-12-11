@@ -62,7 +62,7 @@ test('model LOD is scoped to its scene and uses available variants in developmen
             assert.equal(manifest[`${hair}_lod3.glb`], undefined)
             assert.equal(modelAssetUrl(`${hair}.glb`, game), manifest[`${hair}.glb`] ?? `${hair}.glb`)
         }
-        for (const item of ['armors/male-armor-plate', 'weapons/broadsword']) {
+        for (const item of ['armors/male-armor-plate', 'weapons/swords/medieval-swords']) {
             const equipment = `/models/equip/${item}`
             assert.ok(manifest[`${equipment}_lod2.glb`])
             assert.equal(modelAssetUrl(`${equipment}.glb?v=old`, game), manifest[`${equipment}_lod2.glb`])
@@ -72,6 +72,34 @@ test('model LOD is scoped to its scene and uses available variants in developmen
         assert.equal(modelAssetUrl(original, game), base)
         setSceneModelLod(game, 1)
         assert.equal(modelAssetUrl(original, game), base)
+    }
+})
+
+test('medieval sword assets keep six individually usable meshes within the triangle budget', () => {
+    const directory = '/models/equip/weapons/swords/'
+    const names = ['broadsword', 'falchion', 'greatsword', 'longsword', 'saber', 'two-handed-sword']
+    for (const [file, budget] of [['medieval-swords.glb', 1000], ['medieval-swords_lod2.glb', 560]]) {
+        const url = assets.urls[directory + file]
+        const {source} = assets.files.find(asset => asset.url === url)
+        const gltf = JSON.parse(source.subarray(20, 20 + source.readUInt32LE(12)))
+        assert.deepEqual(gltf.nodes.map(node => node.name).sort(), names)
+        const material = gltf.materials[0]
+        for (const [texture, filename] of [
+            [material.pbrMetallicRoughness.baseColorTexture, 'steel.jpg'],
+            [material.normalTexture, 'normal.jpg'],
+            [material.pbrMetallicRoughness.metallicRoughnessTexture, 'metallic-roughness.jpg'],
+        ]) {
+            const image = gltf.images[gltf.textures[texture.index].source]
+            assert.equal(new URL(image.uri, `https://assets.test${url}`).pathname, assets.urls[directory + filename])
+        }
+        for (const node of gltf.nodes) {
+            const mesh = gltf.meshes[node.mesh]
+            assert.equal(mesh.primitives.length, 1, node.name)
+            const [primitive] = mesh.primitives
+            const count = gltf.accessors[primitive.indices].count
+            assert.ok(count > 0 && count % 3 === 0 && count / 3 <= budget, node.name)
+            assert.ok(gltf.accessors[primitive.attributes.TEXCOORD_0], node.name)
+        }
     }
 })
 

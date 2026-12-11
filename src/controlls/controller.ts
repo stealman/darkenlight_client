@@ -18,6 +18,7 @@ import { MonsterManager } from '@/babylon/monsters/monsterManager'
 import { NpcManager } from '@/babylon/npc/npcManager'
 import type { Targetable } from '@/gui/targettingManager'
 import { StoryManager } from '@/data/storyManager'
+import type { MineNestTarget } from '@game/game/story/mineCleanupNests'
 
 const HOVER_AXES = ['x', 'y', 'z'] as const
 const GM_TILE_HOVER_INTERVAL_MS = 50
@@ -72,6 +73,7 @@ export const Controller = {
             cancelGmHover()
             this.hoverPointer = null
             GuiButtonsManager.setPointedStone(null)
+            GuiButtonsManager.pointedMineNest = null
             if (!GMManager.staticHoverActive && GMManager.tab !== GmTabs.BIOME_EDIT) return
             GMManager.staticHoverActive = false
             GMSceneManager.hoverBlockMarker?.setEnabled(false)
@@ -141,6 +143,7 @@ export const Controller = {
         if (!pointer || !canvas || !document.hasFocus() || MyPlayer.isDead.value ||
             GMManager.consumePointerMoveEvents || document.elementFromPoint(pointer.x, pointer.y) !== canvas) {
             GuiButtonsManager.setPointedStone(null)
+            GuiButtonsManager.pointedMineNest = null
             return
         }
 
@@ -196,9 +199,11 @@ export const Controller = {
             const guard = NpcManager.guards.get(id)
             if (guard?.model?.initialized) checkActor(guard, guard.model.node.position)
         }
-        const stone = StaticsManager.stoneObstacles?.pick(this.hoverRay, nearestDistance) ?? null
+        const nest = this.pickMineNest(nearestDistance)
+        const stone = StaticsManager.stoneObstacles?.pick(this.hoverRay, nest?.distance ?? nearestDistance) ?? null
         GuiButtonsManager.setPointedStone(stone)
-        if (stone) return
+        GuiButtonsManager.pointedMineNest = stone ? null : nest?.target ?? null
+        if (stone || nest) return
         if (target) {
             const actor = target as Targetable
             actor.nameDisplayTime = Math.max(actor.nameDisplayTime, time + 600)
@@ -230,6 +235,24 @@ export const Controller = {
             }
         }
         return near
+    },
+
+    pickMineNest(maxDistance: number) {
+        const terrain = TerrainManager.currentCavern
+        if (!terrain) return null
+        let closest: MineNestTarget | null = null
+        for (const nest of StoryManager.mineNestTargets) {
+            const {centerX: x, centerZ: z, offsetY} = nest
+            const floor = terrain.sampleWalkSurface(x, z) ?? terrain.sampleSurface(x, z)
+            if (floor === undefined) continue
+            this.hoverMin.set(x - 0.85, floor + Math.min(0, offsetY) - .1, z - .85)
+            this.hoverMax.set(x + 0.85, floor + Math.max(0, offsetY) + .75, z + .85)
+            const distance = this.getHoverBoxDistance()
+            if (distance >= maxDistance) continue
+            maxDistance = distance
+            closest = nest
+        }
+        return closest ? {target: closest, distance: maxDistance} : null
     },
 
     processKeydown(e: KeyboardEvent) {
@@ -346,9 +369,12 @@ export const Controller = {
                 nearestDistance = distance
             }
         }
-        const stone = StaticsManager.stoneObstacles?.pick(this.hoverRay, nearestDistance)
+        const nest = this.pickMineNest(nearestDistance)
+        const stone = StaticsManager.stoneObstacles?.pick(this.hoverRay, nest?.distance ?? nearestDistance)
         if (stone) {
             GuiButtonsManager.pushStone(stone)
+        } else if (nest) {
+            GuiButtonsManager.destroyMineNest(nest.target)
         } else if (prop instanceof CampBarrel) {
             GuiButtonsManager.openBarrel(prop)
         } else if (prop) {

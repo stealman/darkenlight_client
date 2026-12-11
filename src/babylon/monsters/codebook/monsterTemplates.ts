@@ -8,6 +8,8 @@ import { MeshAnimation } from '@/babylon/animations/animation'
 import { MonsterPersistentEffectType, MonsterPersistentEffectTypes } from '@/babylon/gfx/monsterPersistentEffectTypes'
 import idleClips from './monsterIdleClips.json'
 
+export type MonsterDistanceLod = Readonly<{near: Geometry, far: Geometry, farMorphTargets: MorphTargetManager | null}>
+
 export class MonsterTemplate {
     static readonly MODEL_EXTENSION = '.gltf'
     static readonly TEXTURE_EXTENSION = '.png'
@@ -33,7 +35,13 @@ export class MonsterTemplate {
 
     // Original GLTF data used as source of clones
     assetContainer?: AssetContainer
-    distanceLod?: Readonly<{near: Geometry, far: Geometry, farMorphTargets: MorphTargetManager | null}>
+    distanceLod?: MonsterDistanceLod
+    shornAppearance?: Readonly<{
+        woollyLod: MonsterDistanceLod
+        lod: MonsterDistanceLod
+        material: PBRMaterial
+        selectedMaterial: PBRMaterial
+    }>
     private distanceMorphs?: {near: MorphTargetManager, far: MorphTargetManager}
     material?: PBRMaterial
     selectedMaterial?: PBRMaterial
@@ -84,6 +92,7 @@ export class MonsterTemplate {
         this.clonesToReuse = []
         this.assetContainer = assetContainer
         this.distanceLod = undefined
+        this.shornAppearance = undefined
         this.assetContainer.animationGroups[0].pause()
     }
 
@@ -122,6 +131,7 @@ export class MonsterTemplate {
         clone.material = this.material
         clone.selectedMaterial = this.selectedMaterial
         clone.distanceLod = this.distanceLod
+        clone.shornAppearance = this.shornAppearance
 
         clone.node.getChildMeshes().forEach(mesh => {
             clone.mesh = mesh as Mesh
@@ -161,8 +171,7 @@ export class MonsterTemplate {
         return clip
     }
 
-    applyDistanceLod(useFar: boolean): boolean {
-        const lod = this.distanceLod!
+    applyDistanceLod(useFar: boolean, lod = this.distanceLod!): boolean {
         const mesh = this.mesh
         const geometry = useFar ? lod.far : lod.near
         if (mesh.geometry === geometry) return false
@@ -280,7 +289,7 @@ export const MonsterTemplates = {
     CAT: new MonsterTemplate(1001, 'cats', 'cat', 'cat', null, 0.85, null, 1.4),
     DEER: new MonsterTemplate(1101, 'deers', 'deer', 'deer.jpg', 'deer-normal', 1.65, null, 1.4),
     HIND: new MonsterTemplate(1102, 'deers', 'hind', 'hind.jpg', 'hind-normal', 1.4, null, 1.4),
-    SHEEP: new MonsterTemplate(1201, 'sheeps', 'sheep', 'sheep', null, 0.6, null, 1.4),
+    SHEEP: new MonsterTemplate(1201, 'sheeps', 'sheep', 'sheep.jpg', null, 1.2, null, 1.4),
     SKELETON: new MonsterTemplate(4, 'skeletons', 'skeleton', 'skeleton.jpg', 'skeleton-normal', SKELETON_SCALE, null, 1.4),
     SKELETON_WARRIOR: new MonsterTemplate(
         5,

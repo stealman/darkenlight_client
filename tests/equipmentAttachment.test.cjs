@@ -4,15 +4,57 @@ const {readFileSync} = require('node:fs')
 const {join} = require('node:path')
 const ts = require('typescript')
 
-function loadEquipment(core) {
+function loadEquipment(core, dependencies = {}) {
     const source = readFileSync(join(__dirname, '../src/babylon/item/equipManager.ts'), 'utf8')
     const compiled = ts.transpileModule(source, {
         compilerOptions: {module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020},
     }).outputText
     const exports = {}
-    new Function('exports', 'require', compiled)(exports, name => name === '@babylonjs/core' ? core : {})
+    new Function('exports', 'require', compiled)(exports, name => name === '@babylonjs/core' ? core : dependencies[name] ?? {})
     return exports
 }
+
+test('fixed-metal equipment uses one matrix-only batch per visible metal', async () => {
+    const core = await import('@babylonjs/core/index.js')
+    const {EquipItem, EquipItemType, EquipManager} = loadEquipment(core, {
+        '@/settings/settings': {Settings: {isDetailLevelMedium: () => false}},
+    })
+    const engine = new core.NullEngine()
+    const scene = new core.Scene(engine)
+    try {
+        const data = {id: 10, resolveMaterialAtlasIndex: index => index}
+        const loads = []
+        const createBatch = metal => {
+            const type = new EquipItemType(data, async () => {
+                loads.push(metal)
+                type.mesh = core.MeshBuilder.CreateBox(metal, {}, scene)
+                type.mesh.setEnabled(false)
+            }, false)
+            return type
+        }
+        const steel = createBatch('steel')
+        const silver = createBatch('silver')
+        steel.materialBatches = new Map([[6, silver]])
+        EquipManager.itemTypes.set(data.id, steel)
+        const parent = {worldMatrix: core.Matrix.Identity(), rotationQuaternion: core.Quaternion.Identity()}
+        const equipped = [0, 0, 6].map(index => new EquipItem(steel, index, parent, null, null, null, null))
+        equipped.forEach(item => EquipManager.addThinInstance(item))
+        await Promise.all(EquipManager.pendingModels.values())
+        EquipManager.onFrame()
+
+        assert.deepEqual(loads, ['steel', 'silver'])
+        assert.deepEqual([steel.mesh.thinInstanceCount, silver.mesh.thinInstanceCount], [2, 1])
+        assert.deepEqual([steel.uvBuffer.length, silver.uvBuffer.length], [0, 0])
+        assert.equal(EquipManager.getItemType(data.id, 5), steel)
+
+        equipped.slice(0, 2).forEach(item => EquipManager.removeThinInstance(item))
+        EquipManager.onFrame()
+        assert.equal(steel.mesh.isEnabled(), false)
+        assert.deepEqual([...EquipManager.equippedItems.keys()], [silver])
+    } finally {
+        engine.dispose()
+    }
+})
 
 function near(actual, expected, message) {
     assert.ok(actual.subtract(expected).length() < 0.0001,

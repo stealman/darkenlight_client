@@ -106,6 +106,21 @@ export function createSpiderEggMesh(scene: Scene) {
         varying vec3 vEggLocal;
         varying float vEggSurface;
 
+        float shellSeed() {
+            return vEggStyle.a < 0.0 ? -1.0 - vEggStyle.a : vEggStyle.a;
+        }
+
+        float slimeCoverage() {
+            if (vEggStyle.a >= 0.0) return 0.0;
+            vec3 p = vEggLocal;
+            float seed = shellSeed() * 27.0;
+            vec2 streak = vec2(p.x + p.z * 0.65, p.z - p.x * 0.29) * 4.1 + seed;
+            float flow = terrainProceduralNoise(streak);
+            if (vEggSurface > 1.5) return mix(0.52, 0.96, flow);
+            if (vEggSurface > 0.5) return mix(0.76, 1.0, flow);
+            return smoothstep(0.39, 0.63, flow) * smoothstep(-0.88, 0.03, p.y + (flow - 0.5) * 0.86);
+        }
+
         vec2 shellCell(vec2 p) {
             return fract(sin(vec2(dot(p, vec2(127.1, 311.7)), dot(p, vec2(269.5, 183.3)))) * 43758.5453);
         }
@@ -126,18 +141,20 @@ export function createSpiderEggMesh(scene: Scene) {
     `)
     material.Fragment_Custom_MetallicRoughness(`
         if (vEggDust.w == EGG_ICE) {
-            float frost = terrainProceduralNoise(vEggLocal.xy * 5.2 + vEggStyle.a * 19.0);
+            float frost = terrainProceduralNoise(vEggLocal.xy * 5.2 + shellSeed() * 19.0);
             metallicRoughness.g = mix(0.25, 0.68, frost);
         } else if (vEggDust.w == EGG_DARK) {
             metallicRoughness.g = 0.76;
         }
+        metallicRoughness.g = mix(metallicRoughness.g, 0.28, slimeCoverage());
     `)
     material.Fragment_Before_Lights(`
         vec3 p = vEggLocal;
         float eggTheme = vEggDust.w;
         vec3 eggEmission = vec3(0.0);
         vec3 dustColor = vEggDust.rgb;
-        float seed = vEggStyle.a * 69.0;
+        float styleSeed = shellSeed();
+        float seed = styleSeed * 69.0;
         vec2 shell = vec2(p.x + p.z * 0.37 + p.y * 0.15, p.y - p.z * 0.63) + vec2(seed, seed * 0.73);
         float stain = terrainProceduralNoise(shell * 2.8);
         float dust = terrainProceduralNoise(shell * 12.5);
@@ -150,7 +167,7 @@ export function createSpiderEggMesh(scene: Scene) {
         float base = 1.0 - smoothstep(-0.71, 0.09, p.y + (deposit - 0.5) * 0.85);
         float dustPatch = smoothstep(0.29, 0.77, deposit * 0.48 + dust * 0.34 + grit * 0.18);
         float grime = smoothstep(0.40, 0.69, deposit * 0.58 + stain * 0.31 + dust * 0.11);
-        float soil = clamp(base * (0.38 + dustPatch * 0.45) + grime * (0.33 + 0.37 * vEggStyle.a), 0.0, 0.96);
+        float soil = clamp(base * (0.38 + dustPatch * 0.45) + grime * (0.33 + 0.37 * styleSeed), 0.0, 0.96);
         vec3 shellColor = vEggStyle.rgb * (0.44 + stain * 0.53 + dust * 0.24 + grit * 0.18);
         vec3 sediment = dustColor * mix(0.28 + 0.50 * dustPatch, 0.18 + 0.35 * grit, grime);
         shellColor = mix(shellColor, sediment, soil);
@@ -217,6 +234,11 @@ export function createSpiderEggMesh(scene: Scene) {
                 * (0.21 + cavity * 0.57 + grit * 0.12);
             eggEmission *= cavity * 0.14;
         }
+        float slime = slimeCoverage();
+        vec3 slimeColor = mix(vec3(0.033, 0.16, 0.009), vec3(0.24, 0.47, 0.031),
+            smoothstep(0.19, 0.85, stain * 0.48 + dust * 0.52));
+        surfaceAlbedo = mix(surfaceAlbedo, slimeColor, slime);
+        eggEmission = mix(eggEmission, slimeColor * 0.14, slime);
     `)
     material.Fragment_Before_FinalColorComposition('finalEmissive += eggEmission;')
     egg.material = material

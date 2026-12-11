@@ -17,7 +17,7 @@ import {
 import { ViewportManager } from '@/utils/viewport'
 import { Item } from '@/data/items/item'
 import { Utils } from '@/utils/utils'
-import { EquipBatchMesh, EquipManager } from '@/babylon/item/equipManager'
+import { EquipBatchMesh, EquipManager, type EquipItemType } from '@/babylon/item/equipManager'
 import { Lights } from '@/babylon/scene/lights'
 import { MyPlayer } from '@/data/myPlayer'
 import { GroundItemTO } from '@/network/messageIfs'
@@ -36,8 +36,9 @@ const groundItemSurface = {min: 0, max: 0}
 
 export const GroundItemsManager = {
     scene: null as Scene | null,
-    itemTypes: new Map<number, GroundItemType>(),
-    pendingTypes: new Set<number>(),
+    itemTypes: new Map<EquipItemType, GroundItemType>(),
+    activeTypes: new Set<GroundItemType>(),
+    pendingTypes: new Set<EquipItemType>(),
     flatItemTypes: new Map<string, GroundFlatItemType>(),
     items: new Array<GroundItem>(),
     visibleItems: new Array<GroundItem>(),
@@ -92,6 +93,7 @@ export const GroundItemsManager = {
         this.scene = scene
         this.flatItemTypes.forEach(type => type.dispose())
         this.itemTypes.clear()
+        this.activeTypes.clear()
         this.pendingTypes.clear()
         this.flatItemTypes.clear()
         this.fxParticles = []
@@ -110,20 +112,18 @@ export const GroundItemsManager = {
         this.initializeItemFx(scene)
     },
 
-    getOrCreate3DType(modelId: number): GroundItemType | undefined {
-        const existing = this.itemTypes.get(modelId)
+    getOrCreate3DType(equipType: EquipItemType): GroundItemType | undefined {
+        const existing = this.itemTypes.get(equipType)
         if (existing) return existing
         const scene = this.scene!
-        const equipType = EquipManager.getItemType(modelId)
-        if (!equipType) return
         if (!equipType.mesh) {
-            if (!this.pendingTypes.has(modelId)) {
-                const pending = EquipManager.requestModel(modelId)
+            if (!this.pendingTypes.has(equipType)) {
+                const pending = EquipManager.requestModel(equipType)
                 if (pending) {
-                    this.pendingTypes.add(modelId)
+                    this.pendingTypes.add(equipType)
                     void pending.then(() => {
                         if (this.scene !== scene || scene.isDisposed) return
-                        this.pendingTypes.delete(modelId)
+                        this.pendingTypes.delete(equipType)
                         if (equipType.mesh) this.itemBuffersDirty = true
                     })
                 }
@@ -131,9 +131,11 @@ export const GroundItemsManager = {
             return
         }
 
+        const modelId = equipType.id
         const sourceMesh = equipType.mesh
-        const groundMesh = new EquipBatchMesh(`ground-item-${modelId}`, scene)
-        // The ground batch supplies its own per-instance UVs.
+        const name = equipType.usesInstanceUvs ? `ground-item-${modelId}` : `ground-item-${modelId}-${sourceMesh.name}`
+        const groundMesh = new EquipBatchMesh(name, scene)
+        // The ground batch supplies its own thin-instance buffers.
         if (sourceMesh.geometry) VertexData.ExtractFromMesh(sourceMesh, false, true).applyToMesh(groundMesh)
         groundMesh.material = sourceMesh.material
         groundMesh.position.copyFrom(sourceMesh.position)
@@ -153,8 +155,8 @@ export const GroundItemsManager = {
             Lights.addShadowCaster(groundMesh)
         }
         Lights.registerDynamicLightMesh(groundMesh, () => MyPlayer.myChar?.pos || null)
-        const type = new GroundItemType(modelId, groundMesh, getArmorEquipScale(modelId) ?? Vector3.One())
-        this.itemTypes.set(modelId, type)
+        const type = new GroundItemType(modelId, groundMesh, getArmorEquipScale(modelId) ?? Vector3.One(), equipType.usesInstanceUvs)
+        this.itemTypes.set(equipType, type)
         return type
     },
 
@@ -292,7 +294,7 @@ export const GroundItemsManager = {
                 continue
             }
 
-            const type = this.getOrCreate3DType(item.item.modelId)
+            const type = item.equipmentType && this.getOrCreate3DType(item.equipmentType)
             if (!type) {
                 continue
             }
@@ -303,10 +305,15 @@ export const GroundItemsManager = {
             itemsByType.get(type)!.push(item)
         }
 
-        this.itemTypes.forEach((type) => {
-            const typeItems = itemsByType.get(type) || []
+        for (const type of this.activeTypes) {
+            if (itemsByType.has(type)) continue
+            type.updateCount(0)
+            this.activeTypes.delete(type)
+        }
+        itemsByType.forEach((typeItems, type) => {
+            this.activeTypes.add(type)
             type.updateCount(typeItems.length)
-            if (!type.mesh || typeItems.length === 0) {
+            if (!type.mesh) {
                 return
             }
 
@@ -323,14 +330,16 @@ export const GroundItemsManager = {
                 this.tmpWorld.addTranslationFromFloats(item.dropOffsetX, item.animatedY - item.pos.y, item.dropOffsetZ)
 
                 this.tmpWorld.copyToArray(type.instanceBuffer, i * 16)
-                type.uvBuffer[i * 2] = item.matVector.x
-                type.uvBuffer[i * 2 + 1] = item.matVector.y
+                if (type.usesInstanceUvs) {
+                    type.uvBuffer[i * 2] = item.matVector.x
+                    type.uvBuffer[i * 2 + 1] = item.matVector.y
+                }
                 i++
             }
 
             type.mesh.thinInstanceCount = i
             type.mesh.thinInstanceBufferUpdated('matrix')
-            type.mesh.thinInstanceBufferUpdated('uvc')
+            if (type.usesInstanceUvs) type.mesh.thinInstanceBufferUpdated('uvc')
             type.mesh.thinInstanceRefreshBoundingInfo()
         })
 
@@ -680,6 +689,7 @@ class GroundItem {
     item: Item
     pos: Vector3
     matVector: Vector2
+    readonly equipmentType: EquipItemType | undefined
     rotationY: number = 0
     bounce: boolean = false
     yOffset: number = 0
@@ -695,10 +705,12 @@ class GroundItem {
         this.item = item
         this.pos = pos
 
-        const type = EquipManager.getItemType(item.modelId)
         const matIndex = Math.max((item.materialId || 1) - 1, 0)
+        const type = this.equipmentType = EquipManager.getItemType(item.modelId, matIndex)
         const atlasMatIndex = type?.cbData.resolveMaterialAtlasIndex(matIndex) ?? matIndex
-        this.matVector = this.getAtlasUvcOffsets(type?.cbData.matCols || 1, type?.cbData.matRows || 1, atlasMatIndex)
+        this.matVector = type?.usesInstanceUvs === false
+            ? Vector2.Zero()
+            : this.getAtlasUvcOffsets(type?.cbData.matCols || 1, type?.cbData.matRows || 1, atlasMatIndex)
         this.rotationY = item.is3DModel() ? Math.random() * Math.PI * 2 : Math.PI / 4
         this.fxParticleCount = item.isEquippable() ? 4 : 2
     }
@@ -788,7 +800,7 @@ class GroundItemType {
     readonly corners: readonly Vector3[]
     thinReady: boolean = false
 
-    constructor(id: number, mesh: Mesh, scale: Vector3) {
+    constructor(id: number, mesh: Mesh, scale: Vector3, readonly usesInstanceUvs: boolean) {
         this.id = id
         this.mesh = mesh
         this.scale = scale
@@ -800,8 +812,10 @@ class GroundItemType {
         if (type.thinReady) return
 
         type.mesh.thinInstanceSetBuffer('matrix', type.instanceBuffer, 16, false)
-        type.mesh.thinInstanceRegisterAttribute('uvc', 2)
-        type.mesh.thinInstanceSetBuffer('uvc', type.uvBuffer, 2, false)
+        if (type.usesInstanceUvs) {
+            type.mesh.thinInstanceRegisterAttribute('uvc', 2)
+            type.mesh.thinInstanceSetBuffer('uvc', type.uvBuffer, 2, false)
+        }
         type.thinReady = true
     }
 
@@ -812,7 +826,7 @@ class GroundItemType {
 
         this.count = count
         this.instanceBuffer = new Float32Array(16 * count)
-        this.uvBuffer = new Float32Array(2 * count)
+        if (this.usesInstanceUvs) this.uvBuffer = new Float32Array(2 * count)
 
         if (!this.mesh) return
         if (count === 0) {

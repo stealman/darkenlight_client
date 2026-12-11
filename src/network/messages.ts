@@ -691,6 +691,11 @@ export class CollectPlankPileMsg implements Message {
     constructor(public d: {worldId: number, x: number, z: number}) {}
 }
 
+export class DestroyMineNestMsg implements Message {
+    t = 79
+    constructor(public d: {worldId: number, type: number, x: number, z: number}) {}
+}
+
 export class GMStoryScenarioMsg implements Message {
     t = 1029
     constructor(public d: {scenario: 'mineExit' | 'mineCleanup' | 'mineCamp'}) {}

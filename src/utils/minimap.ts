@@ -183,6 +183,7 @@ export const MiniMap = {
         this.drawDungeonEntrances(context, position.z, position.x, rotation, scale, showFullMap)
         this.drawPartyMembers(context, position.z, position.x, rotation, scale)
         this.drawNpcQuestMarkers(context, position.z, position.x, rotation, scale, showFullMap)
+        this.drawMineNestMarkers(context, position.z, position.x, rotation, scale)
 
         context.beginPath()
         context.arc(center, center, Math.max(2.5, 2 * scale), 0, Math.PI * 2)
@@ -279,6 +280,40 @@ export const MiniMap = {
             if (screenX < -9 || screenX > this.canvasSize + 9 || screenY < -9 || screenY > this.canvasSize + 9) continue
             this.drawQuestStar(context, screenX, screenY, getQuestMarkerColor(marker.status))
         }
+    },
+
+    drawMineNestMarkers(context: CanvasRenderingContext2D, playerX: number, playerY: number, rotation: number, scale: number) {
+        const nests = StoryManager.mineNestTargets
+        if (!nests.length) return
+        const cos = Math.cos(rotation), sin = Math.sin(rotation)
+        const center = this.canvasSize / 2
+        context.save()
+        context.fillStyle = this.exitQuestMarkerColor
+        context.strokeStyle = '#292019'
+        context.lineWidth = 1.5
+        for (const {centerX, centerZ} of nests) {
+            const dx = (centerZ - playerX) * scale, dy = (centerX - playerY) * scale
+            const x = center + dx * cos - dy * sin, y = center + dx * sin + dy * cos
+            if (x < -6 || y < -6 || x > this.canvasSize + 6 || y > this.canvasSize + 6) continue
+            context.beginPath()
+            context.moveTo(x, y - 6)
+            context.lineTo(x + 6, y)
+            context.lineTo(x, y + 6)
+            context.lineTo(x - 6, y)
+            context.closePath()
+            context.fill()
+            context.stroke()
+            context.beginPath()
+            context.moveTo(x, y - 4.5)
+            context.lineTo(x + 4.5, y)
+            context.lineTo(x, y)
+            context.closePath()
+            context.save()
+            context.fillStyle = 'rgba(255, 255, 255, .28)'
+            context.fill()
+            context.restore()
+        }
+        context.restore()
     },
 
     drawQuestStar(context: CanvasRenderingContext2D, x: number, y: number, color: string) {

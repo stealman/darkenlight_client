@@ -1,10 +1,11 @@
 import { Color4, ParticleSystem, Texture, Vector3, type Scene } from '@babylonjs/core'
 import type { MonsterAttackParticles } from './monsterAttackEffect'
 
-const textures = new WeakMap<Scene, {flames: Texture, smoke: Texture}>()
+const textures = new WeakMap<Scene, {flames: Texture, smoke: Texture, embers: Texture}>()
 const BREATH_REACH_SCALE = 0.85
 const IMPACT_TRAVEL_MS = 110
-const IMPACT_PARTICLES = 24
+const IMPACT_FLAMES = 42
+const IMPACT_EMBERS = 34
 
 function getFireTextures(scene: Scene) {
     let cached = textures.get(scene)
@@ -12,6 +13,7 @@ function getFireTextures(scene: Scene) {
         cached = {
             flames: new Texture('images/gfx/flames_sprite.png', scene),
             smoke: new Texture('images/gfx/dust.png', scene),
+            embers: new Texture('images/gfx/flare-star.png', scene),
         }
         textures.set(scene, cached)
     }
@@ -31,14 +33,31 @@ function createFlameParticles(scene: Scene, name: string, capacity: number) {
     return particles
 }
 
+function createEmbers(scene: Scene, name: string, capacity: number) {
+    const particles = new ParticleSystem(name, capacity, scene)
+    particles.particleTexture = getFireTextures(scene).embers
+    particles.blendMode = ParticleSystem.BLENDMODE_ADD
+    particles.billboardMode = ParticleSystem.BILLBOARDMODE_STRETCHED
+    particles.updateSpeed = 1 / 60
+    particles.minInitialRotation = -Math.PI
+    particles.maxInitialRotation = Math.PI
+    particles.addColorGradient(0, new Color4(1, 0.93, 0.67, 1))
+    particles.addColorGradient(0.35, new Color4(1, 0.65, 0.26, 0.86))
+    particles.addColorGradient(0.78, new Color4(1, 0.34, 0.08, 0.46))
+    particles.addColorGradient(1, new Color4(0.85, 0.18, 0.05, 0))
+    return particles
+}
+
 export class FireBreathEffect implements MonsterAttackParticles {
     private readonly fire: ParticleSystem
     private readonly smoke: ParticleSystem
+    private readonly embers: ParticleSystem
     private readonly emitter = Vector3.Zero()
     private readonly forward = Vector3.Zero()
     private readonly side = Vector3.Zero()
     private readonly up = Vector3.Zero()
-    private impact?: ParticleSystem
+    private impactFlames?: ParticleSystem
+    private impactEmbers?: ParticleSystem
     private impactProgress = 0
     private reach = 0
 
@@ -49,11 +68,10 @@ export class FireBreathEffect implements MonsterAttackParticles {
         fire.maxEmitBox.set(0.075, 0.055, 0.06)
         fire.direction1.set(-0.4, 0.28, -0.4)
         fire.direction2.set(0.4, 0.85, 0.4)
-        fire.emitRate = 98
         fire.minLifeTime = 0.09
         fire.maxLifeTime = 0.16
-        fire.minSize = 0.18
-        fire.maxSize = 0.28
+        fire.minSize = 0.21
+        fire.maxSize = 0.34
         fire.addColorGradient(0, new Color4(1, 0.83, 0.53, 0.78))
         fire.addColorGradient(0.28, new Color4(1, 0.64, 0.32, 0.66))
         fire.addColorGradient(0.67, new Color4(1, 0.41, 0.17, 0.39))
@@ -84,20 +102,37 @@ export class FireBreathEffect implements MonsterAttackParticles {
         smoke.addColorGradient(0.2, new Color4(0.46, 0.43, 0.4, 0.44))
         smoke.addColorGradient(0.7, new Color4(0.36, 0.35, 0.35, 0.20))
         smoke.addColorGradient(1, new Color4(0.36, 0.35, 0.35, 0))
+
+        const embers = this.embers = createEmbers(scene, 'monsterBreathEmbers', 48)
+        embers.emitter = this.emitter
+        embers.minEmitBox.set(-0.085, -0.035, -0.085)
+        embers.maxEmitBox.set(0.085, 0.07, 0.085)
+        embers.direction1.set(-0.62, 0.48, -0.62)
+        embers.direction2.set(0.62, 1.24, 0.62)
+        embers.minEmitPower = 0.55
+        embers.maxEmitPower = 1.12
+        embers.minLifeTime = 0.14
+        embers.maxLifeTime = 0.27
+        embers.minSize = 0.13
+        embers.maxSize = 0.25
+        embers.gravity.y = -0.7
     }
 
-    charge(origin: Vector3) {
+    charge(origin: Vector3, progress = 1) {
         this.emitter.copyFrom(origin)
+        this.fire.emitRate = 112 + 80 * progress
+        this.embers.emitRate = 40 + 84 * progress
         if (this.fire.isStarted()) return
         this.fire.start()
         this.smoke.start()
+        this.embers.start()
     }
 
     launch(origin: Vector3, target: Vector3, duration: number, direction: Vector3) {
         this.charge(origin)
         this.impactProgress = Math.min(0.38, IMPACT_TRAVEL_MS / duration)
-        this.fire.minSize = 0.18
-        this.fire.maxSize = 0.32
+        this.fire.minSize = 0.20
+        this.fire.maxSize = 0.34
         this.fire.minScaleY = 1.25
         this.fire.maxScaleY = 1.85
         this.fire.startDirectionFunction = (_matrix, direction, particle) => {
@@ -112,6 +147,9 @@ export class FireBreathEffect implements MonsterAttackParticles {
                 0.28 + Math.random() * 0.36,
                 this.forward.z * drift + this.side.z * sideways,
             )
+        }
+        this.embers.startDirectionFunction = (_matrix, direction) => {
+            this.emitDirection(direction, 1.2 + Math.random() * 1.2, 0.58, 0.9)
         }
         this.emit(0, origin, target, direction)
     }
@@ -129,15 +167,17 @@ export class FireBreathEffect implements MonsterAttackParticles {
 
         const fade = Math.max(0, Math.min(1, (0.67 - progress) / 0.48))
         this.fire.emitRate = 285 * fade
+        this.embers.emitRate = 108 * fade
         const smokeFade = Math.max(0, Math.min(1, (0.79 - progress) / 0.60))
         this.smoke.emitRate = 72 * smokeFade
 
-        if (!this.impact && progress >= this.impactProgress) this.splash(target)
+        if (!this.impactFlames && progress >= this.impactProgress) this.splash(target)
     }
 
     private splash(target: Vector3) {
-        const particles = this.impact = createFlameParticles(this.scene, 'monsterBreathImpact', IMPACT_PARTICLES)
-        particles.emitter = target.clone()
+        const particles = this.impactFlames = createFlameParticles(this.scene, 'monsterBreathImpact', IMPACT_FLAMES)
+        const burstOrigin = target.clone()
+        particles.emitter = burstOrigin
         particles.minEmitBox.set(-0.075, -0.035, -0.075)
         particles.maxEmitBox.set(0.075, 0.06, 0.075)
         particles.minLifeTime = 0.17
@@ -152,14 +192,33 @@ export class FireBreathEffect implements MonsterAttackParticles {
         }
         particles.addDragGradient(0, 0)
         particles.addDragGradient(1, 0.08)
-        particles.addSizeGradient(0, 0.13, 0.24)
-        particles.addSizeGradient(0.25, 0.22, 0.34)
-        particles.addSizeGradient(1, 0.14, 0.23)
+        particles.addSizeGradient(0, 0.16, 0.26)
+        particles.addSizeGradient(0.25, 0.25, 0.38)
+        particles.addSizeGradient(1, 0.16, 0.24)
         particles.addColorGradient(0, new Color4(1, 0.85, 0.53, 0.9))
         particles.addColorGradient(0.34, new Color4(1, 0.59, 0.27, 0.76))
         particles.addColorGradient(1, new Color4(0.75, 0.23, 0.07, 0))
-        particles.manualEmitCount = IMPACT_PARTICLES
+        particles.emitRate = 0
+        particles.manualEmitCount = IMPACT_FLAMES
         particles.start()
+
+        const embers = this.impactEmbers = createEmbers(this.scene, 'monsterBreathImpactEmbers', IMPACT_EMBERS)
+        embers.emitter = burstOrigin
+        embers.minEmitBox.set(-0.105, -0.06, -0.105)
+        embers.maxEmitBox.set(0.105, 0.085, 0.105)
+        embers.minLifeTime = 0.24
+        embers.maxLifeTime = 0.49
+        embers.gravity.y = -4.8
+        embers.startDirectionFunction = (_matrix, direction) => {
+            const angle = Math.random() * Math.PI * 2
+            const speed = 1.3 + Math.random() * 2.45
+            direction.set(Math.cos(angle) * speed, 0.25 + Math.random() * 2.2, Math.sin(angle) * speed)
+        }
+        embers.addSizeGradient(0, 0.16, 0.31)
+        embers.addSizeGradient(1, 0.035, 0.075)
+        embers.emitRate = 0
+        embers.manualEmitCount = IMPACT_EMBERS
+        embers.start()
     }
 
     private emitDirection(direction: Vector3, speed: number, spread: number, lift: number) {
@@ -177,11 +236,14 @@ export class FireBreathEffect implements MonsterAttackParticles {
     finish() {
         this.fire.stop()
         this.smoke.stop()
+        this.embers.stop()
     }
 
     dispose() {
         this.fire.dispose(false)
         this.smoke.dispose(false)
-        this.impact?.dispose(false)
+        this.embers.dispose(false)
+        this.impactFlames?.dispose(false)
+        this.impactEmbers?.dispose(false)
     }
 }

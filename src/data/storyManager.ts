@@ -10,7 +10,8 @@ import {ConversationReplyMsg, FinishAwakeningMsg} from '@/network/messages'
 import type {AwakeningResultData} from '@/network/messageIfs'
 import type {EscapeQuestObjectives, EscapeQuestProgress} from '@game/game/storyManager'
 import type {ConversationPage} from '@game/game/story/conversation'
-import type {NpcQuestMarker, NpcQuestState} from '@game/game/story/npcQuests'
+import type {MineCleanupState, NpcQuestMarker, NpcQuestState} from '@game/game/story/npcQuests'
+import {mineNestKey, type MineNestTarget} from '@game/game/story/mineCleanupNests'
 import {STARTER_MINE_ID, STARTER_MINE_EXIT_WORLD_ID} from '@game/game/story/starterMine'
 import {MyPlayer} from './myPlayer'
 
@@ -26,6 +27,10 @@ let rumble: Sound | null = null
 const escapeQuest = ref<EscapeQuestProgress>()
 const escapeQuestActive = computed(() => !!escapeQuest.value && escapeQuest.value !== 'completed')
 const mineCleanupActive = ref(false)
+const mineCleanup = shallowRef<MineCleanupState>()
+const destroyedMineNests = new Set<string>()
+const mineCleanupText = 'story.actOne.mineCleanup.'
+const noMineNests = [] as const
 const npcQuestMarkers = new Map<number, NpcQuestMarker>()
 const escapeObjectives = ref<EscapeQuestObjectives>({})
 export type QuestAnnouncement = {title: string, kind: 'new' | 'completed', foreground?: true}
@@ -40,7 +45,7 @@ const questUnread = ref(false)
 const questObjectivesUnread = ref(false)
 const escapeTitle = 'story.escapeMine.title'
 
-type QuestObjective = {text: string, completed: boolean}
+type QuestObjective = {text: string, completed: boolean, remaining?: number}
 type QuestEntry = {id: string, title: string, active: boolean, description: string, objectives: QuestObjective[]}
 type QuestSection = {id: string, title?: string, quests: QuestEntry[]}
 
@@ -60,12 +65,20 @@ const questSections = computed<QuestSection[]>(() => {
             }],
         })
     }
-    if (progress === 'completed' || mineCleanupActive.value) {
+    const cleanup = mineCleanup.value
+    if (progress === 'completed' || mineCleanupActive.value || cleanup) {
         const quests: QuestEntry[] = []
-        if (mineCleanupActive.value) {
+        if (mineCleanupActive.value || cleanup) {
+            const objectives: QuestObjective[] = cleanup ? [
+                {text: mineCleanupText + 'spiderNests', remaining: cleanup.spiders, completed: cleanup.spiders === 0},
+                {text: mineCleanupText + 'ratNests', remaining: cleanup.rats, completed: cleanup.rats === 0},
+            ] : []
+            if (cleanup?.canReport || cleanup?.status === 'completed') {
+                objectives.push({text: mineCleanupText + 'reportObjective', completed: cleanup.status === 'completed'})
+            }
             quests.push({
-                id: 'mineCleanup', title: 'story.actOne.mineCleanup.title', active: true,
-                description: 'story.actOne.mineCleanup.description', objectives: [],
+                id: 'mineCleanup', title: mineCleanupText + 'title', active: mineCleanupActive.value,
+                description: mineCleanupText + 'description', objectives,
             })
         }
         sections.push({id: 'actOne', title: 'story.actOne.title', quests})
@@ -97,6 +110,12 @@ export const StoryManager = {
     characterProgressionLocked: computed(() => escapeQuestActive.value || phase.value !== null
         || (escapeQuest.value === 'completed' && conversation.value !== null)),
     npcQuestMarkers,
+    get mineNestTargets(): readonly MineNestTarget[] {
+        return MyPlayer.worldId === STARTER_MINE_ID ? mineCleanup.value?.targets ?? noMineNests : noMineNests
+    },
+    isMineNestDestroyed(type: number, x: number, z: number) {
+        return MyPlayer.worldId === STARTER_MINE_ID && destroyedMineNests.has(mineNestKey(type, x, z))
+    },
     questAnnouncement,
     questUnread,
     questObjectivesUnread,
@@ -118,10 +137,26 @@ export const StoryManager = {
         npcQuestMarkers.clear()
         for (const marker of state.markers) npcQuestMarkers.set(marker.npcId, marker)
         mineCleanupActive.value = state.mineCleanupActive
+        mineCleanup.value = state.mineCleanup
+        const destroyed = state.mineCleanup?.destroyed ?? noMineNests
+        const changed = destroyedMineNests.size !== destroyed.length || destroyed.some(key => !destroyedMineNests.has(key))
+        if (changed) {
+            destroyedMineNests.clear()
+            for (const key of destroyed) destroyedMineNests.add(key)
+        }
         if (state.acceptedQuestTitle) {
             questAnnouncement.value = {title: state.acceptedQuestTitle, kind: 'new', foreground: true}
             questUnread.value = true
         }
+        if (state.nestDestroyed) {
+            questObjectivesUnread.value = true
+            AudioManager.playPartyJoin()
+        }
+        if (state.completedQuestTitle) {
+            questAnnouncement.value = {title: state.completedQuestTitle, kind: 'completed', foreground: true}
+            questUnread.value = true
+        }
+        return changed && state.worldId === STARTER_MINE_ID
     },
 
     onWorldReady() {
@@ -139,7 +174,7 @@ export const StoryManager = {
     },
 
     dismissQuestAnnouncement() {
-        const finished = questAnnouncement.value?.kind === 'completed'
+        const finished = questAnnouncement.value?.kind === 'completed' && questAnnouncement.value.title === escapeTitle
         questAnnouncement.value = null
         if (finished) this.replyToConversation('open')
     },
@@ -274,6 +309,8 @@ export const StoryManager = {
     reset() {
         npcQuestMarkers.clear()
         mineCleanupActive.value = false
+        mineCleanup.value = undefined
+        destroyedMineNests.clear()
         mineEntranceClosed.value = false
         clearTimeout(exitAnnouncementTimer)
         finishingEscape.value = false

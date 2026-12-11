@@ -2,8 +2,9 @@ import {
     AbstractMesh,
     AnimationGroup, Bone, Matrix,
     Mesh, Quaternion,
-    Skeleton, Sound, TransformNode, Vector3,
+    Skeleton, Sound, SubMesh, TransformNode, Vector3,
 } from '@babylonjs/core'
+import type { Geometry, PBRMaterial } from '@babylonjs/core'
 import { Monster } from '@/babylon/monsters/monster'
 import { MonsterLoader } from '@/babylon/monsters/monsterLoader'
 import { KOBOLD_BOW, MonsterCodebook, MonsterType } from '@/babylon/monsters/codebook/monsterCodebook'
@@ -45,6 +46,7 @@ export class MonsterModel implements EquipBearer {
     preparingFirstView: boolean = false
     private queuedFirstView = false
     private idleSunShadow?: MonsterIdleSunShadow
+    private shornIdleSunShadow?: MonsterIdleSunShadow
     private idleModel?: MonsterIdleModel
     private idleBodyBatch?: MonsterIdleBodyBatch
     private hasAggro = false
@@ -105,6 +107,7 @@ export class MonsterModel implements EquipBearer {
     initializeModel() {
         this.template = MonsterLoader.getMonsterClone(this.type)
         this.idleSunShadow = MonsterLoader.idleSunShadows.get(this.template.id)
+        this.shornIdleSunShadow = this.template.shornAppearance ? MonsterLoader.shornIdleSunShadow : undefined
         this.idleModel = MonsterLoader.idleModels.get(this.template.id)
         this.template.monster = this.parent
         this.node = this.template.node
@@ -125,13 +128,34 @@ export class MonsterModel implements EquipBearer {
 
     updateDistanceLod(initial = false) {
         if (!this.initialized || this.preparingFirstView) return
-        const lod = this.template.distanceLod
+        const appearance = this.template.shornAppearance
+        const wantsShorn = !!appearance && this.parent.woolReadyAt > Date.now()
+        const lod = wantsShorn ? appearance.lod : this.template.distanceLod ?? appearance?.woollyLod
         const camera = Renderer.camera
-        if (!lod || !camera) return
-        if (initial) camera.getViewMatrix()
+        if (!lod) return
+        if (initial) camera?.getViewMatrix()
         const threshold = !initial && this.mesh.geometry === lod.far ? NEAR_LOD_DISTANCE_SQUARED : FAR_LOD_DISTANCE_SQUARED
-        const useFar = Vector3.DistanceSquared(this.parent.pos, camera.globalPosition) >= threshold
-        if (this.template.applyDistanceLod(useFar)) ActiveMeshFreezer.invalidate()
+        const useFar = camera != null && Vector3.DistanceSquared(this.parent.pos, camera.globalPosition) >= threshold
+        if (!initial && appearance && wantsShorn !== this.hasShornGeometry) {
+            const source = wantsShorn ? appearance : this.template
+            const selected = this.selected && Lights.daylightFactor < 1
+            const material = selected ? source.selectedMaterial : source.material
+            // Hold the current pose and appearance while Babylon prepares the next draw.
+            if (material && !this.isAppearanceReady(useFar ? lod.far : lod.near, material)) return
+        }
+        if (this.template.applyDistanceLod(useFar, lod)) ActiveMeshFreezer.invalidate()
+        if (appearance) this.refreshSelectedMaterial()
+    }
+
+    private isAppearanceReady(geometry: Geometry, material: PBRMaterial): boolean {
+        if (this.idleBodyBatch) return !!this.idleModel?.getBatch(this.mesh, geometry, material)
+
+        const mesh = this.mesh
+        // Check the shader against the current actor lights without replacing the live submesh's effect.
+        const probe = new SubMesh(0, 0, mesh.getTotalVertices(), 0, mesh.getTotalIndices(), mesh, mesh, false, false)
+        const ready = material.isReadyForSubMesh(mesh, probe, false)
+        probe.resetDrawCache()
+        return ready
     }
 
     getRhandBone(weaponId: number) {
@@ -175,7 +199,7 @@ export class MonsterModel implements EquipBearer {
     onFrame(timeRate: number, walking?: boolean): boolean {
         if (!this.isActive()) return false
 
-        if (this.selected || this.type.id === 1201) this.refreshSelectedMaterial()
+        if (this.selected) this.refreshSelectedMaterial()
         const catchingUp = this.resolveMovement(timeRate, walking)
         if (walking || catchingUp) this.doWalk()
         else if (walking === false) this.doIdle()
@@ -215,7 +239,15 @@ export class MonsterModel implements EquipBearer {
             const settledIdle = this.idleBodyBatch !== undefined
                 || (this.activeAnims.size === 1 && this.idleAnim?.running === true && this.idleAnim.weight === 1)
             const sharedIdle = settledIdle && !this.hasAggro ? this.idleAnim : undefined
-            if (sharedIdle) this.idleSunShadow?.useIdleCaster(this.mesh, sharedIdle)
+            if (sharedIdle) {
+                if (this.hasShornGeometry) {
+                    this.idleSunShadow?.useAnimatedCaster(this.mesh)
+                    this.shornIdleSunShadow?.useIdleCaster(this.mesh, sharedIdle)
+                } else {
+                    this.shornIdleSunShadow?.useAnimatedCaster(this.mesh)
+                    this.idleSunShadow?.useIdleCaster(this.mesh, sharedIdle)
+                }
+            }
             if (sharedIdle && this.idleModel && !this.selected) {
                 this.updateIdleBody(this.idleModel, sharedIdle)
             } else {
@@ -446,6 +478,11 @@ export class MonsterModel implements EquipBearer {
         ActiveMeshFreezer.setSkeletonActive(this.skeleton, true)
     }
 
+    private useAnimatedSunCaster() {
+        this.idleSunShadow?.useAnimatedCaster(this.mesh)
+        this.shornIdleSunShadow?.useAnimatedCaster(this.mesh)
+    }
+
     getSharedAttachmentJoint(bone: Bone): Matrix | undefined {
         return this.idleBodyBatch ? this.idleModel?.getJoint(bone) : undefined
     }
@@ -458,7 +495,7 @@ export class MonsterModel implements EquipBearer {
         this.hasAggro = hasAggro
         if (hasAggro && this.initialized) {
             this.leaveIdleBody()
-            this.idleSunShadow?.useAnimatedCaster(this.mesh)
+            this.useAnimatedSunCaster()
         }
     }
 
@@ -479,11 +516,14 @@ export class MonsterModel implements EquipBearer {
         this.selectedMaterialApplied = shouldApplySelectedMaterial
     }
 
+    private get hasShornGeometry() {
+        const lod = this.template.shornAppearance?.lod
+        return !!lod && (this.mesh.geometry === lod.near || this.mesh.geometry === lod.far)
+    }
+
     private getBodyMaterial(selected: boolean) {
-        if (this.type.id === 1201 && this.parent.woolReadyAt > Date.now()) {
-            return selected ? MonsterLoader.selectedShavedSheepMaterial : MonsterLoader.shavedSheepMaterial
-        }
-        return selected ? this.template.selectedMaterial : this.template.material
+        const appearance = this.hasShornGeometry ? this.template.shornAppearance! : this.template
+        return selected ? appearance.selectedMaterial : appearance.material
     }
 
     private applySelectedMaterial(selected: boolean) {
@@ -533,7 +573,7 @@ export class MonsterModel implements EquipBearer {
         if (!this.isActive() || target == null) return
         if (target !== this.idleAnim) {
             this.leaveIdleBody()
-            this.idleSunShadow?.useAnimatedCaster(this.mesh)
+            this.useAnimatedSunCaster()
         }
 
         this.activeAnims.forEach(anim => {
@@ -619,7 +659,7 @@ export class MonsterModel implements EquipBearer {
         this.catchingUpMovement = false
         if (this.initialized) {
             this.leaveIdleBody(false)
-            this.idleSunShadow?.useAnimatedCaster(this.mesh)
+            this.useAnimatedSunCaster()
             ActiveMeshFreezer.setSkeletonActive(this.skeleton, false)
             // The base group is only a source for the actual animation clips.
             // Paused clip animatables otherwise remain in Babylon's per-frame
