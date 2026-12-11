@@ -12,14 +12,21 @@ export function getCharacterBodyMaterial(scene: Scene, gender: CharacterGender):
     }
     let material = materials.get(gender)
     if (!material) {
-        const body = gender === 'F' ? 'human_female' : 'human_male'
-        material = createCharacterMaterial(scene, `${body}-body`, `/models/human/${body}.png`)
+        if (gender === 'F') {
+            material = createCharacterMaterial(scene, 'human_female-body', '/models/human/human_female.png')
+        } else {
+            const skin = new PBRMaterial('human_male-body', scene)
+            material = createCharacterMaterial(scene, skin.name, '/models/human/human_male.jpg', skin)
+            const normal = new Texture('/models/human/human_male_normal.png', scene, { invertY: false })
+            normal.gammaSpace = false
+            material.bumpTexture = normal
+        }
         materials.set(gender, material)
     }
     return material
 }
 
-// Body and detachable heads use the same colour and lighting response.
+// Shared colour and lighting settings for bodies and detachable heads.
 export function createCharacterMaterial(scene: Scene, name: string, albedoPath?: string,
     material?: PBRMaterial): PBRMaterial {
     if (!material) {

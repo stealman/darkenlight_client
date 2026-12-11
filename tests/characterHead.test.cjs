@@ -113,8 +113,8 @@ test('heads share one GLB batch, follow separate animated head joints and surviv
         assert.equal(finalHead.mesh.name, 'human-male-head1')
         assert.equal(finalHead.mesh.material.albedoTexture.invertY, false)
         assert.equal(finalHead.mesh.material.backFaceCulling, false)
-        const {createCharacterMaterial} = load('babylon/character/characterMaterial.ts', dependencies)
-        const bodyMaterial = createCharacterMaterial(scene, 'body', '/models/human/human_male.png')
+        const {getCharacterBodyMaterial} = load('babylon/character/characterMaterial.ts', dependencies)
+        const bodyMaterial = getCharacterBodyMaterial(scene, 'M')
         for (const property of ['metallic', 'roughness', 'directIntensity', 'environmentIntensity',
             'backFaceCulling', 'twoSidedLighting', 'usePhysicalLightFalloff']) {
             assert.equal(finalHead.mesh.material[property], bodyMaterial[property], property)

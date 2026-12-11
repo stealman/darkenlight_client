@@ -29,6 +29,7 @@ async function main() {
             const owners = [...new Set(items.map(item => item.parent))].filter(owner => owner.node?.isEnabled())
             return owners.map(owner => ({
                 texture: owner.model.getChildMeshes().find(mesh => mesh.skeleton)?.material.albedoTexture.name,
+                normalTexture: owner.model.getChildMeshes().find(mesh => mesh.skeleton)?.material.bumpTexture?.name,
                 bodyUnlit: owner.model.getChildMeshes().find(mesh => mesh.skeleton)?.material.unlit,
                 bodyLights: owner.model.getChildMeshes().find(mesh => mesh.skeleton)?.lightSources.map(light => [light.name, light.intensity]),
                 slots: [...owner.equipSet.keys()],
@@ -46,7 +47,8 @@ async function main() {
         })
         const male = await snapshot()
         assert.equal(male.length, 1)
-        assert.match(male[0].texture, /human_male\.png/)
+        assert.match(male[0].texture, /human_male\.jpg/)
+        assert.match(male[0].normalTexture, /human_male_normal\.png/)
         assert.match(male[0].head.texture, /human_male_head_1\.png/)
         assert.equal(male[0].head.bone, 'Head')
         assert.ok(!male[0].slots.includes('HAIR'))

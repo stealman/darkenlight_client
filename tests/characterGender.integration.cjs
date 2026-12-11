@@ -38,7 +38,7 @@ async function main() {
             await waitPreviews()
             const textures = await previewTextures()
             assert.equal(textures.length, 2)
-            assert.ok(textures.every(texture => texture.includes(gender === 'F' ? 'human_female.png' : 'human_male.png')))
+            assert.ok(textures.every(texture => texture.includes(gender === 'F' ? 'human_female.png' : 'human_male.jpg')))
         }
         const waitGame = async () => {
             await page.evaluate(async () => {
@@ -144,7 +144,7 @@ async function main() {
             for (const gender of ['M', 'F', 'M', 'F']) {
                 await MessageProcessor.processResponse([{t: 89, d: {id, name: 'Test bot', gender}}])
                 const texture = bot.model.model.getChildMeshes().find(mesh => mesh.skeleton).material.albedoTexture.name
-                if (!texture.includes(gender === 'F' ? 'human_female.png' : 'human_male.png')) throw new Error('Gender pool mixed body meshes')
+                if (!texture.includes(gender === 'F' ? 'human_female.png' : 'human_male.jpg')) throw new Error('Gender pool mixed body meshes')
                 if (!bot.model.equipSet.has('FACE')) throw new Error('Wrong detachable head for gender')
             }
             CharacterManager.removeCharacter(id)
@@ -205,7 +205,7 @@ async function main() {
         await waitGame()
         state = await appearance()
         assert.equal(state.gender, 'M')
-        assert.match(state.texture, /human_male\.png/)
+        assert.match(state.texture, /human_male\.jpg/)
         assert.ok(state.slots.includes('FACE') && state.slots.includes('HAIR'))
         assert.equal(state.armor, undefined)
         assert.equal(state.weapon, 150)
