@@ -32,11 +32,13 @@ export const ViewportManager = {
             return new Vector3(0, 0, 0)
         }
 
+        Renderer.camera.viewport.toGlobalToRef(this.viewportWidth, this.viewportHeight, projectionViewport)
         return Vector3.Project(
             mesh.getAbsolutePosition(),
-            Matrix.Identity(),
+            Matrix.IdentityReadOnly,
             Renderer.scene.getTransformMatrix(),
-            Renderer.camera.viewport.toGlobal(Renderer.engine.getRenderWidth(), Renderer.engine.getRenderHeight()));
+            projectionViewport
+        )
     },
 
     onResize(force = true) {
@@ -278,7 +280,6 @@ export const ViewportManager = {
 
     getPositionOnScreen(pos: Vector3): Vector3 | null {
         const scene = Renderer.scene
-        const engine = Renderer.engine!
         const camera = Renderer.camera!
 
         Vector3.TransformCoordinatesToRef(pos, camera.getViewMatrix(), cameraSpacePosition)
@@ -286,8 +287,8 @@ export const ViewportManager = {
             return null
         }
 
-        // Babylon returns the original viewport and writes the pixel dimensions into the reference.
-        camera.viewport.toGlobalToRef(engine.getRenderWidth(), engine.getRenderHeight(), projectionViewport)
+        // Overlay coordinates use CSS pixels.
+        camera.viewport.toGlobalToRef(this.viewportWidth, this.viewportHeight, projectionViewport)
         return Vector3.Project(pos, Matrix.IdentityReadOnly, scene.getTransformMatrix(), projectionViewport)
     },
 

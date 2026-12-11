@@ -317,7 +317,6 @@ import { Lights } from '@/babylon/scene/lights'
 import { FoggyAreaManager } from '@/babylon/world/foggyAreaManager'
 import { WorldRenderer } from '@/babylon/world/worldRenderer'
 import { ActionButtonsManager } from '@/gui/actionButtonsManager'
-import { TargetingManager } from '@/gui/targettingManager'
 import { ViewportManager } from '@/utils/viewport'
 import { getFullScreenSvg, getRestoreDefaultsSvg } from '@/vue/icons/icons'
 import { setLocale, useI18n } from '@/i18n'
@@ -464,7 +463,6 @@ const ambientVolumeChanged = () => {
 
 const targetMarkerOpacityChanged = () => {
     Settings.setTargetMarkerOpacity(Number(storedSettings.value.targetMarkerOpacity))
-    TargetingManager.prepareTargetSprites()
     storeSettings()
 }
 
@@ -536,7 +534,6 @@ const restoreDefaultSettings = () => {
     ViewportManager.onResize()
     Settings.deviceTypeChanged()
     ActionButtonsManager.renderActionButtons()
-    TargetingManager.prepareTargetSprites()
     emit('touchColtrolsChanged')
     graphicSettingsChanged.value = graphicSettingsChanged.value || detailLevelChanged
     resetConfirmationVisible.value = false
