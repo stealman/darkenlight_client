@@ -33,7 +33,7 @@ export const Materials = {
 
         this.blockMat1 = this.createBlockMat1(scene)
         this.blockMatTrans = this.createBlockMatTrans(scene)
-        this.staticSurfaceMaterial = this.getPBRCustomMaterial(scene, "staticSurfaces", "/textures/statics/", "static-surfaces.svg?v=5", 1 / 16, 1 / 4, true)
+        this.staticSurfaceMaterial = this.getPBRCustomMaterial(scene, "staticSurfaces", "/textures/statics/", "static-surfaces.svg?v=6", 1 / 16, 1 / 4, true)
         this.staticSurfaceMaterial.albedoTexture!.hasAlpha = true
         this.staticSurfaceMaterial.alphaCutOff = 0.22
         this.staticSurfaceMaterial.AddUniform('staticSurfaceTime', 'float', 0)
@@ -47,8 +47,9 @@ export const Materials = {
         this.staticSurfaceMaterial.Vertex_Definitions(`${this.staticSurfaceMaterial.CustomParts.Vertex_Definitions}
             ${surfaceVaryings}`)
         this.staticSurfaceMaterial.Vertex_Before_PositionUpdated(`
-            bool benchFur = abs(uvc.y - 1.0) < 0.5 && abs(uvc.x - 1.0) < 0.5;
-            vStaticFurUV = benchFur ? uvUpdated : vec2(-1.0);
+            bool originalBenchFur = abs(uvc.x - 1.0) < 0.5;
+            bool benchFur = abs(uvc.y - 1.0) < 0.5 && (originalBenchFur || abs(uvc.x - 2.0) < 0.5);
+            vStaticFurUV = benchFur && originalBenchFur ? uvUpdated : vec2(-1.0);
             uvUpdated += uvc;
             vStaticSurfaceWeb = 1.0 - step(0.5, uvc.y);
             float standingBanner = step(2.5, uvc.y);
@@ -373,6 +374,12 @@ export const MaterialEnum1 = {
     getMaterialByIndex(index: number): Vector2 {
         return Object.values(MaterialEnum1).find(item => item.index === index)?.uv;
     }
+}
+
+export const FrostmereCampWood = {
+    pale: new Vector2(12.5, 12.5),
+    dark: new Vector2(14.5, 12.5),
+    cut: new Vector2(4.5, 6.5),
 }
 
 export const TerrainEnum1 = {

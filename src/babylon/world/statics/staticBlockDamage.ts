@@ -1,6 +1,6 @@
 import type { PBRCustomMaterial } from '@babylonjs/materials'
 import type { Matrix, Vector2 } from '@babylonjs/core'
-import { BLOCK_TOP_GLOW_U_OFFSET, MaterialEnum1 } from '@/babylon/materials'
+import { BLOCK_TOP_GLOW_U_OFFSET, FrostmereCampWood, MaterialEnum1 } from '@/babylon/materials'
 import { Settings } from '@/settings/settings'
 import { woodPatinaShader } from '../woodPatina'
 import { WOOD_PATINA_ONLY, WOOD_WEATHERING_MOISTURE_LEVELS } from './staticTerrainContact'
@@ -13,8 +13,7 @@ const stone = [
 const wood = [
     'WOOD_1', 'WOOD_2', 'WOOD_3', 'WOOD_PLANKS', 'WOOD_PLANKS_DARK', 'WOOD_CUT',
 ] as const
-const matchesAtlasCells = (cells: readonly (typeof stone[number] | typeof wood[number])[]) => cells
-    .map(cell => MaterialEnum1[cell].uv)
+const matchesAtlasCells = (cells: readonly Vector2[]) => cells
     .map(uv => `distance(blockAtlasOffset, vec2(${uv.x}, ${uv.y})) < 0.01`).join(' || ')
 
 export const ALL_STONE_EDGES = 0xfff
@@ -121,7 +120,8 @@ export function configureStaticBlockDamage(material: PBRCustomMaterial, includeB
         float damageKind = 0.0;
         vStaticDamageSizeSeed = vec4(0.0);
         if (staticJoinedEdges < ${ALL_STONE_EDGES}.0) {
-            damageKind = (${matchesAtlasCells(stone)}) ? 1.0 : (${matchesAtlasCells(wood)}) ? 2.0 : 0.0;
+            damageKind = (${matchesAtlasCells(stone.map(cell => MaterialEnum1[cell].uv))}) ? 1.0
+                : (${matchesAtlasCells([...wood.map(cell => MaterialEnum1[cell].uv), ...Object.values(FrostmereCampWood)])}) ? 2.0 : 0.0;
             if (damageKind > 0.0) {
                 vec3 damageSize = vec3(length(world[0].xyz), length(world[1].xyz), length(world[2].xyz));
                 float damageSeed = dot(world[3].xyz, vec3(0.735, 1.137, 0.491));

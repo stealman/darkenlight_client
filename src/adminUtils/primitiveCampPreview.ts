@@ -6,7 +6,7 @@ import {
 import { PBRCustomMaterial } from '@babylonjs/materials'
 import { FROSTMERE_CAMP, FROSTMERE_HEARTH, frostmereCampDwellings, frostmereCampPlacements } from '@game/world/statics/frostmereCamp'
 import { hasPrimitiveCampRoof, normalizePrimitiveCamp, PrimitiveCamp, primitiveCampInfo } from '@game/world/statics/primitiveCamp'
-import { PrimitiveCampBatches, buildingLanternPosition, campYaw, workshopLanternPosition } from '@/babylon/world/statics/primitiveCampBatches'
+import { HIGH_DETAIL_WOOD_SIDES, PrimitiveCampBatches, buildingLanternPosition, campYaw, workshopLanternPosition } from '@/babylon/world/statics/primitiveCampBatches'
 import { isCampBoneSoil, isPrimitiveCampBone, packCampBoneGround, packCampGroundContact } from '@/babylon/world/statics/primitiveCampGround'
 import { StaticFireParticleManager } from '@/babylon/world/statics/staticFireParticleManager'
 import { TreeRenderer } from '@/babylon/world/trees/treeRenderer'
@@ -467,6 +467,7 @@ export function createPrimitiveCampPreview(scene: Scene, assetCamera: ArcRotateC
         StaticFireParticleManager.flush()
     }
     detail.onchange = () => {
+        roofSnow.disabled = Number(detail.value) < HIGH_DETAIL_WOOD_SIDES
         submit()
         refreshPreviewLights()
     }

@@ -154,7 +154,8 @@ export class CampBench extends CampObject {
     private readonly legs: WoodPiece[]
     private readonly furMatrix?: Matrix
 
-    constructor(type: number, position: Vector3, material: Vector2, accentMaterial: Vector2, metadata?: CampObjectMetadata) {
+    constructor(type: number, position: Vector3, material: Vector2, accentMaterial: Vector2, metadata?: CampObjectMetadata,
+        private readonly furMaterial = StaticSurfaceAtlas.fur) {
         super(type, position, material, accentMaterial, metadata)
         const fur = metadata?.fur === true
         this.status = {facing: this.facing, fur}
@@ -236,7 +237,7 @@ export class CampBench extends CampObject {
         if (this.furMatrix) {
             const surface = StaticSurfacePlanes.getPrefab()
             surface.matrices.push(placeStaticPart(this.furMatrix, this.renderPosition))
-            surface.uvData.push(StaticSurfaceAtlas.fur)
+            surface.uvData.push(this.furMaterial)
         }
     }
 }

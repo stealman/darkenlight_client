@@ -142,7 +142,8 @@ function addFineGrowth(model: TreeModel, budget: number, seed: number, behindCam
                 rotation.multiplyInPlace(Quaternion.RotationYawPitchRoll(yaw, range(-.38, .34), range(-.42, .42)))
                 addModelPiece(model, {
                     ...anchor, matrix: Matrix.Compose(scale, rotation, position), length: scale.z,
-                    tint: anchor.tint * range(.87, 1.16), taper: range(.78, 1.08), grain: anchor.grain + range(0, 37),
+                    tint: anchor.tint * (leaf ? range(.87, 1.16) : range(.97, 1.05)),
+                    taper: range(.78, 1.08), grain: anchor.grain + range(0, 37),
                 }, shape)
             } else {
                 const along = range(.21, .88)
@@ -254,7 +255,7 @@ export function generateTree(kind: TreeSpecies, seed: number, budgetMultiplier: 
         const vary = (min: number, max: number) => min + (max - min) * random()
         return {
             matrix: Matrix.Compose(scale, Quaternion.RotationYawPitchRoll(Math.PI / 2 - angle, tilt, vary(-.39, .39)), at),
-            palette: species.foliage, tint: tint * vary(.68, 1.24), taper: vary(.76, 1.10),
+            palette: species.foliage, tint: tint * (leaf ? vary(.68, 1.24) : vary(.91, 1.01)), taper: vary(.76, 1.10),
             length: scale.z, grain: random() * 37, shape: leaf ? 'leaf' : 'needles', radius: 0,
         }
     }

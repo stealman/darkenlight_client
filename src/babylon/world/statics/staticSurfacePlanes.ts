@@ -10,6 +10,7 @@ export const StaticSurfaceAtlas = {
     inscriptions: [new Vector2(0, 2), new Vector2(1, 2), new Vector2(2, 2)],
     banner(index: number) { return new Vector2(Number.isInteger(index) && index >= 0 && index < 16 ? index : 0, 3) },
     fur: new Vector2(1, 1),
+    campFur: new Vector2(2, 1),
     cobweb: new Vector2(0, 0),
 }
 const scenes = new WeakMap<Scene, Prefab>()

@@ -4,7 +4,7 @@ import { StandingBanner, BannerMetadata, SpecimenPrefabs } from './objects/speci
 import { Scene, Vector3 } from '@babylonjs/core'
 import { ref } from 'vue'
 import { WorldRenderer } from '@/babylon/world/worldRenderer'
-import { MaterialEnum1, MaterialEnumTrans, TerrainEnum1 } from '@/babylon/materials'
+import { FrostmereCampWood, MaterialEnum1, MaterialEnumTrans, TerrainEnum1 } from '@/babylon/materials'
 import { MapBlock, WorldDataManager } from '@/data/worldDataManager'
 import { BuildingManager } from '@/babylon/world/buildings/buildingManager'
 import { LowDetailDodecagonalPrisms, StaticPrisms, staticShapeBatches } from '@/babylon/world/staticPrismBatch'
@@ -29,8 +29,10 @@ import { MyPlayer } from '@/data/myPlayer'
 import { AudioManager } from '@/babylon/audio/audioManager'
 import { StaticFireParticleManager } from '@/babylon/world/statics/staticFireParticleManager'
 import { primitiveCampInfo, type PrimitiveCampMetadata } from '@game/world/statics/primitiveCamp'
+import { FROSTMERE_CAMP } from '@game/world/statics/frostmereCamp'
 import { PrimitiveCampObject } from './objects/primitiveCamp'
 import { PrimitiveCampBatches } from './primitiveCampBatches'
+import { StaticSurfaceAtlas } from './staticSurfacePlanes'
 import { StaticFireBatches } from '@/babylon/world/statics/staticFireBatches'
 import { WalkableBlock, WalkableBlockMetadata } from '@/babylon/world/statics/objects/walkableBlock'
 import { CollisionGrid } from '@/babylon/world/collisionGrid'
@@ -188,6 +190,9 @@ export const StaticsManager = {
         const variation = createStaticVariation(MyPlayer.worldId, pos, obj.tp)
         const rotation = Math.floor(variation.unit(0) * 4) * Math.PI / 2
         const previousCount = this.allStatics.length
+        const campFinish = MyPlayer.worldId === FROSTMERE_CAMP.worldId
+            && obj.x >= FROSTMERE_CAMP.x - 13 && obj.x <= FROSTMERE_CAMP.x + 11
+            && obj.z >= FROSTMERE_CAMP.z - 10 && obj.z <= FROSTMERE_CAMP.z + 7
 
         switch (obj.tp) {
             case 151:
@@ -263,7 +268,8 @@ export const StaticsManager = {
             case 222: this.allStatics.push(new Wall3(obj.tp, pos, rotation, MaterialEnum1.BRICK_RED.uv)); break
 
             case 241: this.allStatics.push(new FireplaceSmall(obj.tp, pos, rotation, MaterialEnum1.WOOD_1.uv, obj.tmp !== true, obj.meta as FireplaceMetadata)); break
-            case 242: this.allStatics.push(new FireplaceLarge(obj.tp, pos, rotation, MaterialEnum1.WOOD_1.uv, obj.tmp !== true, obj.meta as FireplaceMetadata)); break
+            case 242: this.allStatics.push(new FireplaceLarge(obj.tp, pos, rotation,
+                campFinish ? FrostmereCampWood.pale : MaterialEnum1.WOOD_1.uv, obj.tmp !== true, obj.meta as FireplaceMetadata)); break
             case 261: this.allStatics.push(new WallTorch(obj.tp, pos, MaterialEnum1.WOOD_1.uv, obj.meta as WallTorchMetadata)); break
             case 262: this.allStatics.push(new TorchStand(
                 obj.tp,
@@ -284,8 +290,13 @@ export const StaticsManager = {
                 this.dungeonEntrances.add(entrance)
                 break
             }
-            case 301: this.allStatics.push(new CampBench(obj.tp, pos, MaterialEnum1.WOOD_1.uv, MaterialEnum1.WOOD_3.uv, obj.meta as CampObjectMetadata)); break
-            case 302: this.allStatics.push(new PlankPile(obj.tp, pos, MaterialEnum1.WOOD_2.uv, MaterialEnum1.WOOD_3.uv, obj.meta as CampObjectMetadata)); break
+            case 301: this.allStatics.push(new CampBench(obj.tp, pos,
+                campFinish ? FrostmereCampWood.pale : MaterialEnum1.WOOD_1.uv,
+                campFinish ? FrostmereCampWood.dark : MaterialEnum1.WOOD_3.uv,
+                obj.meta as CampObjectMetadata, campFinish ? StaticSurfaceAtlas.campFur : undefined)); break
+            case 302: this.allStatics.push(new PlankPile(obj.tp, pos,
+                campFinish ? FrostmereCampWood.pale : MaterialEnum1.WOOD_2.uv,
+                MaterialEnum1.WOOD_3.uv, obj.meta as CampObjectMetadata)); break
             case 303: this.allStatics.push(new LogPile(obj.tp, pos, MaterialEnum1.WOOD_3.uv, MaterialEnum1.WOOD_1.uv, obj.meta as CampObjectMetadata)); break
             case 304: this.allStatics.push(new SupplyCrate(obj.tp, pos, MaterialEnum1.WOOD_2.uv, MaterialEnum1.WOOD_3.uv, obj.meta as CampObjectMetadata)); break
             case 305: this.allStatics.push(new CampBarrel(obj.tp, pos, MaterialEnum1.WOOD_1.uv, MaterialEnum1.STEEL_1.uv, MaterialEnum1.WOOD_2.uv, obj.meta as CampObjectMetadata)); break
@@ -293,11 +304,13 @@ export const StaticsManager = {
             case 307: this.allStatics.push(new StumpWithAxe(
                 obj.tp,
                 pos,
-                MaterialEnum1.WOOD_3.uv,
-                MaterialEnum1.WOOD_CUT.uv,
+                campFinish ? FrostmereCampWood.dark : MaterialEnum1.WOOD_3.uv,
+                campFinish ? FrostmereCampWood.cut : MaterialEnum1.WOOD_CUT.uv,
                 obj.meta as CampObjectMetadata,
             )); break
-            case 311: this.allStatics.push(new Stump(obj.tp, pos, MaterialEnum1.WOOD_3.uv, MaterialEnum1.WOOD_CUT.uv)); break
+            case 311: this.allStatics.push(new Stump(obj.tp, pos,
+                campFinish ? FrostmereCampWood.dark : MaterialEnum1.WOOD_3.uv,
+                campFinish ? FrostmereCampWood.cut : MaterialEnum1.WOOD_CUT.uv)); break
             case TIMBER_BEAM_STATIC_ID: this.allStatics.push(
                 new TimberBeam(obj.tp, pos, MaterialEnum1.WOOD_3.uv, obj.meta as TimberBeamTransform)); break
             case 308: this.allStatics.push(new WaterTrough(obj.tp, pos, MaterialEnum1.WOOD_2.uv, MaterialEnumTrans.WATER.uv)); break

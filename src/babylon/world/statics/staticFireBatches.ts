@@ -1,7 +1,7 @@
 import { Constants, Matrix, Mesh, Scene, ShaderMaterial, ShadowDepthWrapper, TransformNode,
     Vector2, Vector3, VertexData } from '@babylonjs/core'
 import { PBRCustomMaterial } from '@babylonjs/materials'
-import { MaterialEnum1, Materials } from '@/babylon/materials'
+import { FrostmereCampWood, MaterialEnum1, Materials } from '@/babylon/materials'
 import { Lights } from '@/babylon/scene/lights'
 import { Settings } from '@/settings/settings'
 import { Prefab } from '../worldRenderer'
@@ -78,7 +78,9 @@ function createWoodBody(mesh: Mesh, torch = false) {
     const cut = MaterialEnum1.WOOD_CUT.uv
     material.Vertex_Definitions('attribute vec2 uvc; varying vec3 vLog;')
     material.Vertex_Before_PositionUpdated(`
-        vec2 cell = uv.x > 1.0 ? vec2(${cut.x}, ${cut.y}) : uvc;
+        bool campWood = distance(uvc, vec2(${FrostmereCampWood.pale.x}, ${FrostmereCampWood.pale.y})) < 0.01;
+        vec2 cutCell = campWood ? vec2(${FrostmereCampWood.cut.x}, ${FrostmereCampWood.cut.y}) : vec2(${cut.x}, ${cut.y});
+        vec2 cell = uv.x > 1.0 ? cutCell : uvc;
         uvUpdated = cell + vec2(0.07) + vec2(uv.x > 1.0 ? uv.x - 2.0 : uv.x, uv.y) * 0.86;
         vLog = position;
     `)

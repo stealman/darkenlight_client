@@ -20,10 +20,12 @@ const rope: Surface = ['#ae8960', 4]
 const metal: Surface = ['#373033', 5]
 const bone: Surface = ['#ddd2af', 5]
 const dark: Surface = ['#2d2420', 5]
-const brickHide: Surface = ['#735047', 2]
-const canvas: Surface = ['#9b8067', 2]
+export const CAMP_LEATHER_SURFACE = 2.25
+export const CAMP_CERAMIC_SURFACE = 5.25
+const brickHide: Surface = ['#735047', CAMP_LEATHER_SURFACE]
+const canvas: Surface = ['#9b8067', CAMP_LEATHER_SURFACE]
 const fur: Surface = ['#665448', 2]
-const hides = [brickHide, canvas, fur, ['#ab947c', 2], ['#695247', 2], ['#9a7354', 2]] as const
+const hides = [brickHide, canvas, fur, ['#ab947c', 2], ['#695247', 2], ['#9a7354', CAMP_LEATHER_SURFACE]] as const
 const TAU = Math.PI * 2
 const dwellingHideDetail = {
     high: {
@@ -856,7 +858,7 @@ function bench(g: CampGeometry, x: number, z: number, w: number) {
 
 function crock(g: CampGeometry, x: number, z: number, scale: number) {
     const profile: Point[] = [[0, 0.26, 0], [0.1, 0.38, 0], [0.47, 0.44, 0], [0.78, 0.33, 0], [0.86, 0.22, 0], [0.94, 0.245, 0], [0.94, 0.17, 0], [0.74, 0.145, 0]]
-    g.lathe(x, -0.01, z, profile.map(([a, b, c]) => [a * scale, b * scale, c]), ['#795842', 5])
+    g.lathe(x, -0.01, z, profile.map(([a, b, c]) => [a * scale, b * scale, c]), ['#795842', CAMP_CERAMIC_SURFACE])
     g.bind([x, scale * 0.85, z], scale * 0.255, scale * 0.255, 2)
 }
 

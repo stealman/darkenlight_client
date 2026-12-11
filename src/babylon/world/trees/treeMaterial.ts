@@ -193,14 +193,8 @@ export function createTreeMaterial(scene: Scene, detail: TreeSurfaceDetail, feat
         material.twoSidedLighting = true
         material.AddUniform('treeFoliageAtlas', 'sampler2D', atlas)
         material.Fragment_MainBegin(`
-            vec4 treeFoliageSample = texture2D(treeFoliageAtlas, vTreeFoliageUV.xy);
-            ${foliageAtlas === 'birch' ? 'if (treeFoliageSample.a < 0.51) discard;' : `
-            float needleCard = vTreeFoliageUV.z;
-            if (treeFoliageSample.a < mix(0.23, 0.31, needleCard)) discard;
-            // Filtered pixels at the alpha edge can still contain the bright texture fringe.
-            float needleCoverage = smoothstep(0.31, 0.68, treeFoliageSample.a);
-            treeFoliageSample.rgb *= mix(1.0, 0.82 * mix(0.71, 1.0, needleCoverage), needleCard);
-            `}
+            vec4 treeFoliageSample = texture2D(treeFoliageAtlas, vTreeFoliage.xy);
+            if (treeFoliageSample.a < vTreeFoliage.z) discard;
         `)
     }
     if (texturedBark) {
@@ -281,7 +275,7 @@ export function createTreeMaterial(scene: Scene, detail: TreeSurfaceDetail, feat
     }
     const varying = `
         varying vec3 vTreeColor;
-        ${cards ? 'varying vec3 vTreeFoliageUV;' : ''}
+        ${cards ? 'varying vec3 vTreeFoliage;' : ''}
         ${limitBark ? 'varying float vTreeBarkLimit;' : ''}
         ${mappedRelief ? 'varying vec3 vTreeBarkTangent;' : ''}
         ${hasSurface ? 'varying vec4 vTreeSurface; varying vec3 vTreeWeather;' : ''}
@@ -305,8 +299,12 @@ export function createTreeMaterial(scene: Scene, detail: TreeSurfaceDetail, feat
         ${foliageAtlas === 'birch' ? `
         float tileIndex = floor(fract(treeShape.z * .37) * 4.0);
         vec2 tile = vec2(mod(tileIndex, 2.0), floor(tileIndex * .5));
+        float foliageCutoff = 0.51;
         ` : `
         bool shrubCard = treeStyle.x >= 7.5;
+        float needleCard = step(3.5, treeStyle.x) * (1.0 - step(7.5, treeStyle.x));
+        float foliageCutoff = mix(0.23, 0.31, needleCard);
+        vTreeColor *= mix(1.0, 0.82, needleCard);
         if (shrubCard) {
             vTreeColor *= treeStyle.x < 8.5 ? vec3(.40, .80, .60)
                 : treeStyle.x < 9.5 ? vec3(.27, .57, .39)
@@ -319,8 +317,7 @@ export function createTreeMaterial(scene: Scene, detail: TreeSurfaceDetail, feat
         if (shrubCard) tile = vec2(1.0, 0.0);
         `}
         vec2 uv = vec2(treeSurface.y * .8, treeSurface.x / 1.76 + .5);
-        vTreeFoliageUV = vec3((tile + mix(vec2(.002), vec2(.998), uv)) * .5,
-            ${foliageAtlas === 'birch' ? '0.0' : 'step(3.5, treeStyle.x) * (1.0 - step(7.5, treeStyle.x))'});
+        vTreeFoliage = vec3((tile + mix(vec2(.002), vec2(.998), uv)) * .5, foliageCutoff);
         ` : 'vTreeColor = treePalette(treeStyle.x) * treeStyle.y;'}
         ${limitBark ? 'vTreeBarkLimit = treeBarkLimit;' : ''}
         ${vertexMask ? 'vTreeOpacity = treeOpacity;' : ''}
