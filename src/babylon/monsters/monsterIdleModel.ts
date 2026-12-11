@@ -1,6 +1,6 @@
 import { Matrix, Mesh } from '@babylonjs/core'
 import type { Bone, Geometry, Light, TransformNode } from '@babylonjs/core'
-import type { MeshAnimation } from '@/babylon/animations/animation'
+import { MeshAnimation } from '@/babylon/animations/animation'
 import { updateWorldInstanceBuffers } from '@/babylon/world/worldInstanceBuffers'
 import { ActiveMeshFreezer } from '@/babylon/scene/activeMeshFreezer'
 import { sameLights } from '@/babylon/scene/lighting/meshLighting'
@@ -68,6 +68,7 @@ export class MonsterIdleBodyBatch {
 
 export class MonsterIdleModel {
     private rig?: MonsterTemplate
+    private idleAnimation?: MeshAnimation
     private inverseBody?: Matrix
     private skeletonFrame = -1
     private readonly batches: MonsterIdleBodyBatch[] = []
@@ -81,15 +82,17 @@ export class MonsterIdleModel {
         const rig = this.rig = this.template.createVisualClone()
         rig.node.setEnabled(false)
         this.inverseBody = rig.mesh.computeWorldMatrix(true).clone().invert()
+        const scene = rig.mesh.getScene()
+        scene.onBeforeAnimationsObservable.add(() => this.idleAnimation?.onAnimFrame())
         // Publish batch visibility before ActiveMeshFreezer checks its active mesh list.
-        rig.mesh.getScene().onBeforeRenderObservable.add(() => this.flush(rig), -1, true)
+        scene.onBeforeRenderObservable.add(() => this.flush(), -1, true)
         return rig
     }
 
     get skeleton() { return this.getRig().skeleton }
 
     get frame(): number | undefined {
-        return this.rig?.animation.isStarted ? this.rig.animation.getCurrentFrame() : undefined
+        return this.idleAnimation?.running ? this.idleAnimation.animation.getCurrentFrame() : undefined
     }
 
     getSkinMatrices(): Float32Array {
@@ -132,11 +135,16 @@ export class MonsterIdleModel {
     }
 
     start(idle: MeshAnimation) {
-        const {animation} = this.getRig()
-        if (animation.isStarted) return
-        animation.start(true, 1, idle.fromFrame, idle.toFrame)
-        animation.goToFrame(idle.fromFrame + idle.actualFrame % (idle.toFrame - idle.fromFrame))
+        if (this.idleAnimation?.running) return
+        // A native loop started and sought before its first tick can apply the clip's start frame twice.
+        const animation = this.idleAnimation ??= new MeshAnimation(this.getRig().animation, idle.fromFrame, idle.toFrame)
+        animation.start(false, 1, true)
+        animation.actualFrame = Math.max(0, idle.animation.getCurrentFrame() - idle.fromFrame)
         ActiveMeshFreezer.setSkeletonActive(this.skeleton, true)
+    }
+
+    synchronize(idle: MeshAnimation) {
+        if (this.idleAnimation?.running) idle.actualFrame = this.idleAnimation.actualFrame
     }
 
     getBoneMatrix(bone: Bone): Matrix | undefined {
@@ -175,10 +183,10 @@ export class MonsterIdleModel {
         return joint.matrix
     }
 
-    private flush(rig: MonsterTemplate) {
+    private flush() {
         for (const batch of this.batches) batch.flush()
-        if (rig.animation.isStarted && !this.needsShadowPose() && this.batches.every(batch => batch.size === 0)) {
-            rig.animation.stop(true)
+        if (this.idleAnimation?.running && !this.needsShadowPose() && this.batches.every(batch => batch.size === 0)) {
+            this.idleAnimation.stop()
             ActiveMeshFreezer.setSkeletonActive(this.skeleton, false)
         }
     }

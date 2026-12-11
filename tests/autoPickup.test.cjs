@@ -69,7 +69,7 @@ test('opening settings refreshes checkbox state after settings were loaded outsi
 test('auto pickup respects proximity, falling animation, category, death and request throttling', async () => {
     const core = await import('@babylonjs/core/index.js')
     const settings = {autoPickupIngredients: true, autoPickupPurity: false}
-    const player = {myChar: {pos: core.Vector3.Zero()}, isDead: {value: false}}
+    const player = {myChar: {pos: core.Vector3.Zero(), getMoveAngle: () => null}, isDead: {value: false}}
     const sent = []
     const {GroundItemsManager: manager} = load('babylon/world/groundItemsManager.ts', {
         '@babylonjs/core': core,
@@ -128,7 +128,7 @@ test('only animated drops from visible party member positions are locally exclud
     const characters = new Map([[2, {insideView: true, pos: {x: 10, z: 20}}],
         [3, {insideView: true, pos: {x: 30, z: 40}}]])
     const {GroundItemsManager: manager} = load('babylon/world/groundItemsManager.ts', {
-        '@babylonjs/core': {Matrix: class {}, Quaternion: {Identity: () => ({})}, Color4: class {}},
+        '@babylonjs/core': {Matrix: class {}, Vector3: class {}, Quaternion: {Identity: () => ({})}, Color4: class {}},
         '@/data/partyManager': {PartyManager: party},
         '@/babylon/character/characterManager': {CharacterManager: {characters}},
     })

@@ -18,6 +18,7 @@
 - Author character and monster animation with Bézier curves or equivalent
   cubic Hermite splines. Sample the curves into glTF or GLB as needed and verify
   the resulting motion in Babylon.js.
+- For new or replaced monster assets, follow the [monster model workflow](docs/MONSTER_MODEL_WORKFLOW.md).
 - Reuse `GameDialog`, existing UI classes and semantic tokens from
   `public/styles/theme.css`. Shared colours belong there, not in local RGB copies.
   Flag unexpectedly bloated CSS before a broader cleanup.

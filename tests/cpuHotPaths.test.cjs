@@ -397,6 +397,56 @@ test('switching idle light batches updates the active mesh list in the same fram
     }
 })
 
+test('the first shared idle frame preserves the pose of a clip starting after frame zero', async () => {
+    const core = await import('@babylonjs/core/index.js')
+    const engine = new core.NullEngine()
+    const scene = new core.Scene(engine)
+    const animations = loadModule('babylon/animations/animation.ts', {
+        '@/babylon/scene/renderer': {Renderer: {animationSpeedRatio: 1}},
+    })
+    const {MonsterIdleModel} = loadModule('babylon/monsters/monsterIdleModel.ts', {
+        '@babylonjs/core': core,
+        '@/babylon/animations/animation': animations,
+        '@/babylon/scene/activeMeshFreezer': {ActiveMeshFreezer: {setSkeletonActive() {}}},
+    })
+    try {
+        scene.activeCamera = new core.FreeCamera('camera', new core.Vector3(0, 0, -6), scene)
+        const makeGroup = node => {
+            const animation = new core.Animation('frames', 'position.x', 60, core.Animation.ANIMATIONTYPE_FLOAT)
+            animation.setKeys([{frame: 0, value: 0}, {frame: 600, value: 600}])
+            const group = new core.AnimationGroup(node.name, scene)
+            group.addTargetedAnimation(animation, node)
+            return group
+        }
+        const individualNode = new core.TransformNode('individual', scene)
+        const sharedNode = new core.TransformNode('shared', scene)
+        const idle = new animations.MeshAnimation(makeGroup(individualNode), 425, 545)
+        const shared = new MonsterIdleModel({createVisualClone() {
+            return {
+                node: sharedNode,
+                mesh: new core.Mesh('rig body', scene),
+                skeleton: new core.Skeleton('rig', 'rig', scene),
+                animation: makeGroup(sharedNode),
+            }
+        }}, () => true)
+        idle.start(false, 1, true)
+        idle.actualFrame = 13
+        idle.onAnimFrame()
+        shared.start(idle)
+        scene.render()
+        assert.deepEqual([shared.frame, individualNode.position.x, sharedNode.position.x], [438, 438, 438])
+
+        idle.actualFrame = 80
+        shared.synchronize(idle)
+        idle.onAnimFrame()
+        scene.render()
+        assert.deepEqual([shared.frame, individualNode.position.x, sharedNode.position.x], [439, 439, 439])
+    } finally {
+        scene.dispose()
+        engine.dispose()
+    }
+})
+
 test('actor preparation processes one job per frame and releases waiters on scene disposal', async () => {
     const visual = loadModule('babylon/scene/actorVisualPreparation.ts', {})
     let dispose

@@ -1,5 +1,6 @@
 import { readFile, writeFile } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
+import { parseArgs } from 'node:util'
 import { FreeCamera, Matrix, NullEngine, Scene, SceneLoader, Vector3, VertexBuffer } from '@babylonjs/core'
 import '@babylonjs/loaders/glTF/index.js'
 import { NodeIO } from '@gltf-transform/core'
@@ -10,6 +11,9 @@ import { MeshoptSimplifier } from 'meshoptimizer'
 const MAX_TRIANGLES = 200
 const codebook = new URL('../src/babylon/monsters/codebook/', import.meta.url)
 const idleClips = JSON.parse(await readFile(new URL('monsterIdleClips.json', codebook), 'utf8'))
+const { values } = parseArgs({options: {model: {type: 'string'}}})
+const model = values.model?.replaceAll('\\', '/')
+if (model !== undefined && !Object.hasOwn(idleClips, model)) throw new Error(`No idle clip registered for ${model}`)
 const decoder = await draco.createDecoderModule()
 await MeshoptSimplifier.ready
 const io = new NodeIO().registerExtensions([KHRDracoMeshCompression]).registerDependencies({'draco3d.decoder': decoder})
@@ -133,13 +137,14 @@ async function bakeIdleShadow(name, [firstFrame, lastFrame]) {
 }
 
 try {
-    const shadows = {}
-    for (const [name, clip] of Object.entries(idleClips)) {
+    const output = new URL('monsterIdleShadowGeometry.json', codebook)
+    const shadows = model === undefined ? {} : JSON.parse(await readFile(output, 'utf8'))
+    const clips = model === undefined ? Object.entries(idleClips) : [[model, idleClips[model]]]
+    for (const [name, clip] of clips) {
         const proxy = await bakeIdleShadow(name, clip)
         shadows[name] = proxy
         console.log(`${name}: ${proxy.indices.length / 3} shadow triangles`)
     }
-    const output = new URL('monsterIdleShadowGeometry.json', codebook)
     const entries = Object.entries(shadows).map(([name, proxy]) => `  ${JSON.stringify(name)}: ${JSON.stringify(proxy)}`)
     await writeFile(output, `{\n${entries.join(',\n')}\n}\n`)
 } finally {

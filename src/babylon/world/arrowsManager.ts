@@ -224,8 +224,9 @@ export const ArrowsManager = {
         this.preciseShotTip = tip
     },
 
-    addArrow(attacker: Attackable, target: Attackable, flyStartTime: number, effect: string | null | undefined, preciseShot: boolean = false): Arrow {
-        const arrow = new Arrow(attacker, target, flyStartTime, effect, preciseShot)
+    addArrow(attacker: Attackable, target: Attackable, flyStartTime: number, effect: string | null | undefined,
+             preciseShot = false, impactTime?: number): Arrow {
+        const arrow = new Arrow(attacker, target, flyStartTime, effect, preciseShot, impactTime)
         this.arrows.push(arrow)
         return arrow
     },
@@ -247,6 +248,7 @@ export const ArrowsManager = {
 }
 
 export class Arrow {
+    static readonly SPEED = 22
     static readonly FIRE_EFFECT_LEAD_TIME_MS = 100
     static readonly PRECISE_SHOT_SPEED_MULTIPLIER = 1.25
     static readonly PRECISE_SHOT_ARC_HEIGHT_MULTIPLIER = 0.5
@@ -275,7 +277,6 @@ export class Arrow {
     startPos = Vector3.Zero()
     currentPos = Vector3.Zero()
 
-    speed = 22// units per second
     heightOffset = Vector3.Zero()
 
     arcHeight = 1
@@ -290,7 +291,8 @@ export class Arrow {
     hasEffect = false
     preciseShot: boolean
 
-    constructor(attacker: Attackable, target: Attackable, flyStartTime: number, effect: string | null | undefined, preciseShot: boolean) {
+    constructor(attacker: Attackable, target: Attackable, flyStartTime: number, effect: string | null | undefined,
+                preciseShot: boolean, private readonly impactTime?: number) {
         this.attacker = attacker
         this.target = target
         this.preciseShot = preciseShot
@@ -363,8 +365,9 @@ export class Arrow {
             this.endPosFixed = end.clone()
 
             const dist = Vector3.Distance(this.startPosFixed, this.endPosFixed)
-            const flightSpeed = this.preciseShot ? this.speed * Arrow.PRECISE_SHOT_SPEED_MULTIPLIER : this.speed
-            this.flightDuration = Math.max(0.001, dist / flightSpeed) // konstantní rychlost
+            const flightSpeed = this.preciseShot ? Arrow.SPEED * Arrow.PRECISE_SHOT_SPEED_MULTIPLIER : Arrow.SPEED
+            this.flightDuration = Math.max(0.001, this.impactTime === undefined
+                ? dist / flightSpeed : (this.impactTime - this.flyStartTime) / 1000)
             this.flightTime = 0
 
             this.lastPos.copyFrom(this.currentPos)
@@ -416,7 +419,8 @@ export class Arrow {
                 return
             }
 
-            this.flightTime += timeRate
+            this.flightTime = this.impactTime === undefined
+                ? this.flightTime + timeRate : (time - this.flyStartTime) / 1000
             const t = Math.max(0, Math.min(1, this.flightTime / this.flightDuration))
 
             Vector3.LerpToRef(this.startPosFixed, this.endPosFixed, t, this.currentPos)

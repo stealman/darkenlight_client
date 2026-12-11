@@ -24,7 +24,7 @@
         </div>
         <div class="dialog-actions guest-character-creation-actions">
             <div v-for="classKey in ['FIGHTER', 'MYSTIC'] as const" :key="classKey" class="guest-character-class-option"
-                :class="{ 'guest-character-class-option--active': activePreview === classKey }"
+                :class="{ 'guest-character-class-option--active': selectedClass === classKey || activePreview === classKey }"
                 @pointerenter="hoverPreview(classKey, $event)"
                 @pointerleave="event => { if (event.pointerType !== 'touch') hoveredClass = null }"
                 @focusin="focusedClass = classKey" @focusout="focusedClass = null">

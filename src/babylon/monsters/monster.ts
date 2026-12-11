@@ -14,6 +14,7 @@ import { EffectTarget } from '@/babylon/gfx/characterEffect'
 import { Settings } from '@/settings/settings'
 import { MonsterAttackEffect } from '@/babylon/gfx/monsterAttackEffect'
 import { WorldDataManager } from '@/data/worldDataManager'
+import { MONSTER_ATTACK_IMPACT_PROGRESS } from '@game/game/mechanics/constants'
 
 export class Monster implements Attackable, EffectTarget {
     woolReadyAt: number = 0
@@ -47,6 +48,7 @@ export class Monster implements Attackable, EffectTarget {
 
     arrowCreateTime: number = 0
     arrowShotTime: number = 0
+    private arrowImpactTime?: number
     arrow: Arrow | null = null
     private attackEffect?: MonsterAttackEffect
 
@@ -71,7 +73,7 @@ export class Monster implements Attackable, EffectTarget {
         if (attacking) {
 
             if (this.arrowCreateTime > 0 && actualTime >= this.arrowCreateTime && this.autoAttackTarget && (this.insideView || this.autoAttackTarget!.insideView)) {
-                this.arrow = ArrowsManager.addArrow(this, this.autoAttackTarget, this.arrowShotTime, '')
+                this.arrow = ArrowsManager.addArrow(this, this.autoAttackTarget, this.arrowShotTime, '', false, this.arrowImpactTime)
                 const handVisible = this.model.initialized && this.insideView
                 if (this.mobType.id === MonsterTypes.SKELETON_ARCHER.id) {
                     this.arrow.assignHandNode(handVisible ? this.model.lhandNode : this.model.nameTextNode, 0.25, 'world')
@@ -88,18 +90,18 @@ export class Monster implements Attackable, EffectTarget {
             if (this.autoAttackEnd > 0) {
                 this.autoAttackEnd = 0
                 this.model.setWeaponTrailEnabled(false)
-                if (this.insideView) this.model.beginPostAttackCatchUp(actualTime)
             }
-            if (this.arrowShotTime > 0 && Date.now() >= this.arrowShotTime) {
-                if (this == MyPlayer.myChar || this.insideView) AudioManager.playWeaponSwing(this.getWeaponSoundType(), this.pos)
-                this.arrowShotTime = 0
-            }
-
             this.resolveMovement(timeRate, actualTime)
         }
 
+        if (this.arrowShotTime > 0 && actualTime >= this.arrowShotTime) {
+            if (this.insideView) AudioManager.playWeaponSwing(this.getWeaponSoundType(), this.pos)
+            this.arrowShotTime = 0
+            this.arrowCreateTime = 0
+        }
+
         const walking = !attacking && this.moveAngle !== null
-        const catchingUp = this.insideView && this.model.onFrame(timeRate, actualTime, attacking ? undefined : walking)
+        const catchingUp = this.insideView && this.model.onFrame(timeRate, attacking ? undefined : walking)
         this.model.updateFootsteps((walking || catchingUp) && !this.killedTime)
     }
 
@@ -122,23 +124,25 @@ export class Monster implements Attackable, EffectTarget {
 
     doAutoAttack(target: Attackable, dur: number, venom = false) {
         this.resetTargetPoint()
-        // Ranged weapon attack animation is shorter to account for arrow travel time
         this.autoAttackTarget = target
         this.attackAnimationTime = dur
         const now = Date.now()
+        const impactDuration = dur * MONSTER_ATTACK_IMPACT_PROGRESS
         const effect = venom ? 'venomSpit' : this.mobType.attackEffect
         const releaseSound = effect === 'fireBreath' ? MonsterAttackSoundTypes.FLAME
             : effect === 'batLightning' ? MonsterAttackSoundTypes.LIGHTNING : undefined
         if (!effect && this.isWeaponRanged()) {
             const dist = Vector3.Distance(this.pos, target.pos)
-            this.attackAnimationTime = dur - (100 * dist / 5)
-            const drawLead = this.mobType.id === MonsterTypes.KOBOLD_HUNTER.id
-                ? this.attackAnimationTime * (KOBOLD_BOW.grab - KOBOLD_BOW.start) / (KOBOLD_BOW.release - KOBOLD_BOW.start)
-                : dur * 0.3
-            this.arrowCreateTime = now + drawLead
+            // Draw and launch early enough for the projectile to reach the target at impact.
+            this.attackAnimationTime = Math.max(1, impactDuration - 1000 * dist / Arrow.SPEED)
+            const grabProgress = this.mobType.id === MonsterTypes.KOBOLD_HUNTER.id
+                ? (KOBOLD_BOW.grab - KOBOLD_BOW.start) / (KOBOLD_BOW.release - KOBOLD_BOW.start)
+                : 0.3
+            this.arrowCreateTime = now + this.attackAnimationTime * grabProgress
             this.arrowShotTime = now + this.attackAnimationTime
+            this.arrowImpactTime = now + impactDuration
         }
-        this.autoAttackEnd = now + this.attackAnimationTime
+        this.autoAttackEnd = now + dur
 
         this.autoAttackSoundPlayed = false
         const angle = Utils.getAngleBetweenPoints(this.pos, target.pos)
@@ -161,7 +165,7 @@ export class Monster implements Attackable, EffectTarget {
     }
 
     autoAttackFinished(data: AutoAttackResultMessage) {
-        if (!this.attackEffect) AudioManager.playWeaponSwing(this.getWeaponSoundType(), this.pos)
+        if (!this.attackEffect && !this.isWeaponRanged()) AudioManager.playWeaponSwing(this.getWeaponSoundType(), this.pos)
         this.model.setWeaponTrailEnabled(false)
 
         const target = Utils.getAttackTargetByTypeAndId(data.tp, data.tgt)
@@ -181,17 +185,17 @@ export class Monster implements Attackable, EffectTarget {
     }
 
     resolveMovement(timeRate: number, actualTime: number) {
-        const stepSize = this.runSpeed * timeRate
-        let reachedTarget = false
-        if (this.targetPoint != null) {
+        const target = this.targetPoint
+        if (target != null) {
             this.model.setWeaponTrailEnabled(false)
-            const dx = Math.abs(this.targetPoint.x - this.pos.x)
-            const dz = Math.abs(this.targetPoint.z - this.pos.z)
+            const stepSize = this.runSpeed * timeRate
+            const dx = target.x - this.pos.x
+            const dz = target.z - this.pos.z
+            const distanceSquared = dx * dx + dz * dz
 
-            if (dx <= stepSize && dz <= stepSize) {
-                reachedTarget = true
-                this.pos.x = this.targetPoint.x
-                this.pos.z = this.targetPoint.z
+            if (distanceSquared <= stepSize * stepSize) {
+                this.pos.x = target.x
+                this.pos.z = target.z
                 if (this.nextTargetPoint) {
                     const nextTargetPoint = this.nextTargetPoint
                     this.nextTargetPoint = null
@@ -201,20 +205,19 @@ export class Monster implements Attackable, EffectTarget {
                     this.targetPoint = null
                     this.moveAngle = null
                 }
+            } else {
+                const step = stepSize / Math.sqrt(distanceSquared)
+                this.pos.x += dx * step
+                this.pos.z += dz * step
             }
-
-            this.resolveStepMark(actualTime, false)
         }
 
         if (this.moveAngle != null) {
             this.lookAngle = this.moveAngle
-            if (!reachedTarget) {
-                this.pos.x += (Math.cos(this.moveAngle + Math.PI / 4) * stepSize)
-                this.pos.z -= (Math.sin(this.moveAngle + Math.PI / 4) * stepSize)
-            }
         }
 
         this.logicYpos = Utils.calculateCharacterYPos(this.pos.x, this.pos.z, 0.4)
+        if (target != null) this.resolveStepMark(actualTime, false)
     }
 
     resolveStepMark(time: number, inCombat: boolean = false) {

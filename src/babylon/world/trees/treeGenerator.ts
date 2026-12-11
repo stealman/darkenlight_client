@@ -279,7 +279,8 @@ export function generateTree(kind: TreeSpecies, seed: number, budgetMultiplier: 
 
     const evergreen = kind === 'evergreen'
     const bent = kind === 'twisted' || evergreen
-    const conical = kind === 'spruce' || kind === 'fir'
+    const fir = kind === 'fir'
+    const conical = kind === 'spruce' || fir
     const base = new Vector3(0, -.10, 0)
     const trunk = [base]
     const trunkRadii = [rootRadius * 1.25]
@@ -293,7 +294,7 @@ export function generateTree(kind: TreeSpecies, seed: number, budgetMultiplier: 
         [.70, .20, .31], [.83, .33, .30], [.93, .41, .44], [1, .50, .39],
     ]
     for (const [fraction, forward, sideways] of trunks) {
-        const leanScale = bent ? (evergreen ? .89 : .75) : (kind === 'spruce' ? 1.2 : .67)
+        const leanScale = bent ? (evergreen ? .89 : .75) : (fir ? .40 : kind === 'spruce' ? 1.2 : .67)
         const at = spread(base, lean, (forward * bend + range(-.12, .12)) * leanScale, height * fraction + .10)
         trunk.push(spread(at, lean + turn * Math.PI / 2, (sideways + range(-.12, .12)) * leanScale, 0))
         trunkRadii.push(rootRadius * Math.max(.035, (1 - fraction) ** (conical ? 1.02 : .83)) * range(.91, 1.11))
@@ -404,22 +405,26 @@ export function generateTree(kind: TreeSpecies, seed: number, budgetMultiplier: 
         }
     } else {
         const ragged = kind === 'spruce'
-        const tiers = ragged ? 6 : 7
+        // Pack shorter whorls closer near the leader.
+        const firTiers = [1.3, 2.2, 3.15, 4.1, 5, 5.75, 6.4, 7, 7.6]
+        const tiers = ragged ? 6 : firTiers.length
         for (let tier = 0; tier < tiers; tier++) {
             const fraction = tier / (tiers - 1)
-            const position = (ragged ? 1.65 : 1.25) + fraction * (ragged ? 6.15 : 6.65)
+            const position = ragged ? 1.65 + fraction * 6.15 : firTiers[tier]
             const i = Math.floor(position)
             const tierBase = Vector3.Lerp(trunk[i], trunk[i + 1], position - i)
             const count = tier === tiers - 1 ? 3 : ragged ? 4 : 5
             const phase = bearing + tier * SPIRAL + range(-.57, .57)
-            const tierWidth = width * (1 - fraction * .92) ** (ragged ? .89 : .70)
+            // Taper by actual height because the trunk spans are shorter near the tip.
+            const tierWidth = width * (ragged ? (1 - fraction * .92) ** .89 : Math.max(.085, (1 - tierBase.y / height) / .86))
             const gap = Math.floor(next() * count)
             for (let j = 0; j < count; j++) {
                 const angle = phase + TAU * j / count + range(-.29, .29)
-                const distance = tierWidth * range(ragged ? .65 : .86, 1.19) * (ragged && j === gap ? .76 : 1)
+                const distance = tierWidth * (ragged ? range(.65, 1.19) * (j === gap ? .76 : 1) : range(.90, 1.14))
                 const a = tierBase.add(new Vector3(0, range(-.14, .12), 0))
                 const b = spread(a, angle, distance * .53, range(.02, .18) * tierWidth)
-                const end = spread(b, angle + range(-.32, .32), distance * .46, -distance * range(.10, .29))
+                const end = spread(b, angle + range(-.32, .32), distance * .46,
+                    distance * (ragged ? -range(.10, .29) : fraction * .30 - range(.07, .19)))
                 const radius = Math.max(.018, trunkRadii[i] * range(.24, .42))
                 const castsLimbShadow = tier % 2 === 0 && j === tier % count
                 const limb = path([a, b, end], [radius, radius * .58, .005], ragged || j === gap ? 0 : 1, castsLimbShadow, core)
@@ -428,14 +433,19 @@ export function generateTree(kind: TreeSpecies, seed: number, budgetMultiplier: 
                     continue
                 }
                 const primary = !ragged ? j !== (tier + 2) % count || tier === tiers - 1 : j !== (tier + 1) % count
-                add([foliage(spread(a, angle, distance * .06, Math.max(.10, distance * .25)), angle,
-                    new Vector3(distance * (ragged ? .49 : .62), distance * .53, distance * .99), range(.05, .28))],
+                const sprayHeight = ragged ? Math.max(.10, distance * .25) : Math.max(.05, distance * .22)
+                const sprayScale = ragged ? new Vector3(distance * .49, distance * .53, distance * .99)
+                    : new Vector3(distance * .50, distance * .46 + .12 * fraction, distance * .91)
+                const pitch = ragged ? range(.05, .28) : range(.04, .16) - fraction ** 2 * .64
+                add([foliage(spread(a, angle, distance * .06, sprayHeight), angle, sprayScale, pitch)],
                     primary ? 0 : 1, j === tier % count || j === (tier + 2) % count || (!ragged && primary && tier < 5), core)
                 const flank = angle + range(.43, .73) * turn
-                add([foliage(spread(b, flank, distance * .06, distance * .14), flank,
-                    new Vector3(distance * .29, distance * .41, distance * .54), .11)], 1, false, limb)
-                add([foliage(spread(b, angle - .48 * turn, distance * .15, distance * .14), angle - .48 * turn,
-                    new Vector3(distance * .27, distance * .36, distance * .55), .16)], 2, false, limb)
+                const flankBase = ragged ? b : Vector3.Lerp(a, b, .38)
+                const flankHeight = distance * .14 + (ragged ? 0 : .24)
+                add([foliage(spread(flankBase, flank, distance * .06, flankHeight), flank,
+                    new Vector3(distance * .29, distance * .41, distance * .54), ragged ? .11 : .48)], 1, false, limb)
+                add([foliage(spread(flankBase, angle - .48 * turn, distance * .15, flankHeight), angle - .48 * turn,
+                    new Vector3(distance * .27, distance * .36, distance * .55), ragged ? .16 : .40)], 2, false, limb)
             }
         }
     }
@@ -465,6 +475,24 @@ export function generateTree(kind: TreeSpecies, seed: number, budgetMultiplier: 
         roundConiferFoliage(models.LOW)
         roundConiferFoliage(models.MEDIUM)
         roundConiferFoliage(models.HIGH)
+    }
+    if (fir) {
+        // Scale the finished tree so growth and LOD selection keep the same proportions.
+        const scale = 1.2
+        const transform = Matrix.Scaling(scale, scale, scale)
+        for (const model of Object.values(models)) {
+            for (const pieces of model.shapes.values()) {
+                for (const piece of pieces) {
+                    piece.matrix = piece.matrix.multiply(transform)
+                    piece.length *= scale
+                    if (piece.radius > 0) {
+                        piece.radius *= scale
+                        piece.grain *= scale
+                    }
+                }
+            }
+        }
+        return {height: height * scale, rootRadius: rootRadius * scale, yaw, spread: width * scale, models}
     }
     return {height, rootRadius, yaw, spread: width, models}
 }

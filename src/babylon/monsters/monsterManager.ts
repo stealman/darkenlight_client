@@ -182,7 +182,7 @@ export const MonsterManager = {
             mob.pos.y = mob.logicYpos
             mob.resetTargetPoint()
             if (data[3] === true && mob.model.initialized) {
-                mob.model.node.position.copyFrom(mob.pos)
+                mob.model.snapToPosition()
             }
         }
     },
@@ -239,7 +239,7 @@ export const MonsterManager = {
         })
 
         this.killedMonsters.forEach(monster => {
-            monster.model.onFrame(timeRate, actualTime)
+            monster.model.onFrame(timeRate)
             if (actualTime - monster.killedTime > 4000) {
                 monster.removeModel()
                 this.killedMonsters.delete(monster)

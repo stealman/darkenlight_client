@@ -7,7 +7,7 @@ import type { CharacterModel } from '@/babylon/character/characterModel'
 import type { Monster } from '@/babylon/monsters/monster'
 import { MonsterModel } from '@/babylon/monsters/monsterModel'
 import { KOBOLD_BOW, MonsterCodebook, MonsterGroups, MonsterTypes } from '@/babylon/monsters/codebook/monsterCodebook'
-import { MonsterTemplates } from '@/babylon/monsters/codebook/monsterTemplates'
+import { MonsterTemplate, MonsterTemplates } from '@/babylon/monsters/codebook/monsterTemplates'
 import { MonsterLoader } from '@/babylon/monsters/monsterLoader'
 import { WorldRenderer, SymmetricBlock } from '@/babylon/world/worldRenderer'
 import { Builder } from '@/babylon/builder'
@@ -52,6 +52,10 @@ import { EquipSlotModelsCb } from '@/data/items/item'
 import { Arrow, ArrowsManager } from '@/babylon/world/arrowsManager'
 import type { Attackable } from '@/GameManager'
 import type { RoofTileTone } from '@game/world/buildings/buildingAppearance'
+
+const wightPreviewTemplate = new MonsterTemplate(-60, 'wights', 'wight-new', 'wight-new.jpg', 'wight-new-normal',
+    2.28, null, 1, MonsterTemplate.DEFAULT_SELECTED_EMISSIVE_STRENGTH, null, 'wight-new-metallic')
+const wightPreviewType = { ...MonsterTypes.WIGHT, id: -60, name: 'Wight (new)', templateId: wightPreviewTemplate.id }
 
 function countStaticPlotTriangles(
     plots: readonly {x: number, z: number}[],
@@ -161,6 +165,9 @@ export async function installAssetPreview(
     }
     if (saved.tab === 'Monsters' && saved.choice === '-1054') {
         saved.choice = String(MonsterTypes.KOBOLD.id)
+    }
+    if (saved.tab === 'Monsters' && saved.choice === '-1101') {
+        saved.choice = String(MonsterTypes.DEER.id)
     }
     let monster: MonsterModel | null = null
     let clips: [string, MeshAnimation][] = []
@@ -362,10 +369,10 @@ export async function installAssetPreview(
         ? [...Object.entries(TREE_SPECIES).map(([kind, species]) => ({id: 'lowpoly:' + kind, name: species.name})),
             ...Array.from(StaticObjectsCodebook.values(), v => ({id: String(v.type), name: v.name}))]
         : tab === 'Buildings' ? ['Human House', 'Human Shelter', 'Mausoleum', 'Cabin'].map((name, i) => ({id: String(i + 1), name}))
-        : Object.entries(MonsterTypes).map(([key, type]) => ({
+        : [...Object.entries(MonsterTypes).map(([key, type]) => ({
             id: String(type.id),
             name: monsterNames[type.id] ?? key.toLowerCase().replace(/(^|_)([a-z])/g, (_, prefix, letter) => (prefix ? ' ' : '') + letter.toUpperCase()),
-        }))
+        })), {id: String(wightPreviewType.id), name: wightPreviewType.name}]
     const play = (blend = false) => {
         monster?.weaponEquipItem?.setWeaponTrailEnabled(false)
         clearBowPreview()
@@ -376,7 +383,8 @@ export async function installAssetPreview(
         attackPreviewEffect = target && monster
             ? target === monster.venomSpitAnim ? 'venomSpit' : monster.attackAnims.includes(target) ? monster.type.attackEffect : undefined
             : undefined
-        const walkSpeed = monster && MonsterCodebook.usesKoboldRig(monster.type.templateId) && target === monster.walkAnim
+        const walkSpeed = monster && target === monster.walkAnim
+            && (MonsterCodebook.usesKoboldRig(monster.type.templateId) || monster.type.group === MonsterGroups.DEERS)
             ? monster.type.walkAnimSpeed : 1
         const speed = target && attackPreviewEffect ? getMonsterAttackAnimationSpeed(target, attackPreviewDuration) : walkSpeed
         if (attackPreviewEffect && monster && blend) {
@@ -456,6 +464,8 @@ export async function installAssetPreview(
         if (!choice.value) return
         try {
             const id = Number(choice.value)
+            const monsterType = tab === 'Monsters'
+                ? (id === wightPreviewType.id ? wightPreviewType : MonsterCodebook.getMonsterTypeById(id)) : undefined
             const isKobold = id === MonsterTypes.KOBOLD.id
             const isStoneWall = tab === 'Statics' && id === 210
             const isHumanHouse = tab === 'Buildings' && id === 1
@@ -473,7 +483,7 @@ export async function installAssetPreview(
                 const meta = id === 403 ? { bannerIndex: 0 } : id === 301 ? { facing: '+Z', fur: true } : { facing: '+Z' }
                 parameters.value = JSON.stringify({ ...StaticObjectsCodebook.get(id), meta }, null, 2)
             } else if (reset) parameters.value = JSON.stringify(tab === 'Buildings' ? { facing: '+Z', doorOpen: false }
-                : { ...MonsterCodebook.getMonsterTypeById(id) }, null, 2)
+                : { ...monsterType }, null, 2)
             const data = JSON.parse(parameters.value)
             if (roofTone) {
                 data.roofTone = roofTone
@@ -610,12 +620,13 @@ export async function installAssetPreview(
                     biomes.frame(1.35, 10, reset)
                 }
             } else {
-                const type = MonsterCodebook.getMonsterTypeById(id)
+                const type = monsterType!
                 const koboldRig = MonsterCodebook.usesKoboldRig(type.templateId)
                 const isBat = type.group === MonsterGroups.BATS
                 const isRat = type.group === MonsterGroups.GIANT_RATS
+                const isDeer = type.group === MonsterGroups.DEERS
                 if (!MonsterLoader.monsterTemplates.has(type.templateId)) {
-                    const template = Object.values(MonsterTemplates).find(v => v.id === type.templateId)!
+                    const template = type === wightPreviewType ? wightPreviewTemplate : Object.values(MonsterTemplates).find(v => v.id === type.templateId)!
                     await MonsterLoader.loadMonsterMesh(template)
                 }
                 if (current !== generation) return
@@ -625,14 +636,14 @@ export async function installAssetPreview(
                 monster.node.setEnabled(true)
                 const availableClips: [string, MeshAnimation | undefined][] = [
                     [isBat ? 'Hover' : 'Idle', monster.idleAnim],
-                    [isBat ? 'Flight' : 'Walk', monster.walkAnim],
-                    ...monster.attackAnims.map((clip, i): [string, MeshAnimation] => [
+                    [isBat ? 'Flight' : isDeer ? 'Run' : 'Walk', monster.walkAnim],
+                    ...(isDeer ? [] : monster.attackAnims).map((clip, i): [string, MeshAnimation] => [
                         isRat || isBat || koboldRig || MonsterCodebook.usesNewSkeletonAnimations(type.templateId)
                             ? clip.animation.name.replace(/_\d+$/, '')
                             : 'Attack ' + (i + 1),
                         clip,
                     ]),
-                    ['Spear Thrust', monster.spearAttackAnim],
+                    ...monster.spearAttackAnims.map((clip): [string, MeshAnimation] => [clip.animation.name.replace(/_\d+$/, ''), clip]),
                     ['Bow', monster.attackBowAnim],
                     ['Venom Spit', monster.venomSpitAnim],
                     [isRat ? 'Death Tuck' : isBat ? 'Fall' : koboldRig ? 'Fall Back' : 'Death', monster.deadAnim],
@@ -733,7 +744,8 @@ export async function installAssetPreview(
         clips.forEach(([, clip]) => clip.onAnimFrame())
         const clip = clips[Number(animation.value)]?.[1]
         const item = monster.weaponEquipItem
-        if (weaponTrail.checked && item?.type.cbData.weaponTipPosition && clip?.running && (clip === monster.spearAttackAnim || monster.attackAnims.includes(clip))) {
+        if (weaponTrail.checked && item?.type.cbData.weaponTipPosition && clip?.running
+            && (monster.attackAnims.includes(clip) || monster.spearAttackAnims.includes(clip))) {
             const frame = clip.actualFrame % (clip.toFrame - clip.fromFrame)
             if (trailClip !== clip || frame < trailFrame) item.setWeaponTrailEnabled(true)
             trailClip = clip

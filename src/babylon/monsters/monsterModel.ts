@@ -6,7 +6,7 @@ import {
 } from '@babylonjs/core'
 import { Monster } from '@/babylon/monsters/monster'
 import { MonsterLoader } from '@/babylon/monsters/monsterLoader'
-import { KOBOLD_BOW, MonsterCodebook, MonsterType } from '@/babylon/monsters/codebook/monsterCodebook'
+import { KOBOLD_BOW, MonsterCodebook, MonsterGroups, MonsterType } from '@/babylon/monsters/codebook/monsterCodebook'
 import { MeshAnimation } from '@/babylon/animations/animation'
 import { MonsterTemplate, MonsterTemplates } from '@/babylon/monsters/codebook/monsterTemplates'
 import { EquipBearer, EquipItem, EquipManager } from '@/babylon/item/equipManager'
@@ -19,6 +19,7 @@ import { enqueueActorVisualPreparation } from '@/babylon/scene/actorVisualPrepar
 import { AudioManager, FootStepSpeeds, FootStepTypes } from '@/babylon/audio/audioManager'
 import { AudioUtils } from '@/babylon/audio/audioUtils'
 import { WATER_BLOCK_TYPE } from '@/babylon/world/terrainManager'
+import { WorldRenderer } from '@/babylon/world/worldRenderer'
 import { Settings } from '@/settings/settings'
 import { Lights } from '@/babylon/scene/lights'
 import { MyPlayer } from '@/data/myPlayer'
@@ -29,10 +30,11 @@ import type { MonsterIdleBodyBatch, MonsterIdleModel } from './monsterIdleModel'
 
 const FAR_LOD_DISTANCE_SQUARED = 26 ** 2
 const NEAR_LOD_DISTANCE_SQUARED = 24 ** 2
-const POST_ATTACK_CATCH_UP_WINDOW_MS = 350
-const POST_ATTACK_CATCH_UP_START_DISTANCE = 0.25
-const POST_ATTACK_CATCH_UP_END_DISTANCE = 0.025
-const POST_ATTACK_CATCH_UP_MIN_SPEED = 1.5
+const POSITION_BLEND_RATE = 15
+const MAX_CORRECTION_SPEED_MULTIPLIER = 1.25
+const MIN_CORRECTION_SPEED = 1.5
+const CATCH_UP_START_DISTANCE = 0.18
+const CATCH_UP_END_DISTANCE = 0.025
 
 export class MonsterModel implements EquipBearer {
     private footStepSounds = new Map<string, Sound>()
@@ -47,8 +49,7 @@ export class MonsterModel implements EquipBearer {
     private idleBodyBatch?: MonsterIdleBodyBatch
     private hasAggro = false
     private originalLayerMask = 0
-    private postAttackCatchUpUntil = 0
-    private catchingUpAfterAttack = false
+    private catchingUpMovement = false
     selected: boolean = false
     selectedMaterialApplied: boolean = false
     node: Mesh
@@ -69,7 +70,7 @@ export class MonsterModel implements EquipBearer {
     idleAnim: MeshAnimation | undefined
     walkAnim: MeshAnimation | undefined
     attackAnims: MeshAnimation[] = []
-    spearAttackAnim?: MeshAnimation
+    spearAttackAnims: MeshAnimation[] = []
     attackBowAnim: MeshAnimation | undefined
     venomSpitAnim: MeshAnimation | undefined
     deadAnim: MeshAnimation | undefined
@@ -118,8 +119,7 @@ export class MonsterModel implements EquipBearer {
         this.initialized = true
         this.updateDistanceLod(true)
 
-        this.node.position.x = this.parent.pos.x
-        this.node.position.z = this.parent.pos.z
+        this.snapToPosition()
         this.parent.nameDisplayTime = Date.now() + 3000
     }
 
@@ -172,11 +172,11 @@ export class MonsterModel implements EquipBearer {
         EquipManager.addEquippedItem(item)
     }
 
-    onFrame(timeRate: number, actualTime: number, walking?: boolean): boolean {
+    onFrame(timeRate: number, walking?: boolean): boolean {
         if (!this.isActive()) return false
 
         if (this.selected || this.type.id === 1201) this.refreshSelectedMaterial()
-        const catchingUp = this.resolveMovement(timeRate, actualTime, walking)
+        const catchingUp = this.resolveMovement(timeRate, walking)
         if (walking || catchingUp) this.doWalk()
         else if (walking === false) this.doIdle()
         this.worldMatrix = this.mesh.getWorldMatrix()
@@ -190,6 +190,10 @@ export class MonsterModel implements EquipBearer {
     onAnimFrame() {
         if (!this.isActive()) return
 
+        // The individual pose blends into the same sample the shared rig will use on this frame.
+        if (this.idleAnim?.running && this.idleAnim.weightChange >= 0 && !this.hasAggro && !this.selected) {
+            this.idleModel?.synchronize(this.idleAnim)
+        }
         if (this.activeAnims.size > 0) {
             this.activeAnims.forEach(anim => {
                 anim.onAnimFrame()
@@ -226,49 +230,51 @@ export class MonsterModel implements EquipBearer {
         }
     }
 
-    beginPostAttackCatchUp(actualTime: number) {
-        this.postAttackCatchUpUntil = actualTime + POST_ATTACK_CATCH_UP_WINDOW_MS
-    }
-
-    private resolveMovement(timeRate: number, actualTime: number, walking?: boolean): boolean {
-        // Clamp the blend so long frames cannot overshoot the authoritative position.
+    private resolveMovement(timeRate: number, walking?: boolean): boolean {
         let catchingUp = false
         if (!this.isDying) {
             const dx = this.parent.pos.x - this.node.position.x
             const dz = this.parent.pos.z - this.node.position.z
-            let positionBlend = Math.min(1, 15 * timeRate)
+            const positionBlend = -Math.expm1(-POSITION_BLEND_RATE * timeRate)
             let lookAngle = this.parent.lookAngle
 
-            if (walking !== undefined && this.walkAnim && (this.catchingUpAfterAttack || actualTime < this.postAttackCatchUpUntil)) {
-                const threshold = this.catchingUpAfterAttack && !walking
-                    ? POST_ATTACK_CATCH_UP_END_DISTANCE : POST_ATTACK_CATCH_UP_START_DISTANCE
-                const distanceSquared = dx * dx + dz * dz
-                if (distanceSquared > threshold * threshold) {
+            const distanceSquared = dx * dx + dz * dz
+            if (distanceSquared > 0) {
+                const distance = Math.sqrt(distanceSquared)
+                const maxSpeed = Math.max(MIN_CORRECTION_SPEED, this.parent.runSpeed * MAX_CORRECTION_SPEED_MULTIPLIER)
+                // A route correction can move the simulation position by more than one visible step.
+                const step = Math.min(positionBlend, maxSpeed * timeRate / distance)
+                this.node.position.x += dx * step
+                this.node.position.z += dz * step
+
+                const threshold = this.catchingUpMovement ? CATCH_UP_END_DISTANCE : CATCH_UP_START_DISTANCE
+                if (walking === false && this.walkAnim && distance > threshold) {
                     catchingUp = true
-                    const speed = Math.max(POST_ATTACK_CATCH_UP_MIN_SPEED, this.parent.runSpeed * 1.15)
-                    positionBlend = Math.min(positionBlend, speed * timeRate / Math.sqrt(distanceSquared))
                     lookAngle = Math.atan2(-dz, dx) - Math.PI / 4
                 }
             }
-            this.node.position.x += dx * positionBlend
-            this.node.position.z += dz * positionBlend
 
-            this.resolveModelYpos(timeRate)
+            this.parent.pos.y += (this.parent.logicYpos - this.parent.pos.y) * positionBlend
+            this.updateModelGroundHeight()
             this.resolveModelRotation(timeRate, lookAngle)
         }
-        this.catchingUpAfterAttack = catchingUp
+        this.catchingUpMovement = catchingUp
 
         // Actualize the world matrix immediately for equpped items to move with the model correctly
         this.mesh.computeWorldMatrix(true)
         return catchingUp
     }
 
-    /**
-     * Approximate model Y position to the player Y position
-     */
-    resolveModelYpos(timeRate: number) {
-        this.parent.pos.y += (this.parent.logicYpos - this.parent.pos.y) * Math.min(1, 15 * timeRate)
-        this.node.position.y = this.parent.pos.y
+    snapToPosition() {
+        this.node.position.copyFrom(this.parent.pos)
+        this.updateModelGroundHeight()
+    }
+
+    private updateModelGroundHeight() {
+        const { position } = this.node
+        const sinkingInSnow = this.type.group === MonsterGroups.DEERS
+            && WorldRenderer.getSnowSurfaceHeight(Math.round(position.x), Math.round(position.z)) !== undefined
+        position.y = this.parent.pos.y - (sinkingInSnow ? 0.1 : 0)
     }
 
     /**
@@ -329,9 +335,10 @@ export class MonsterModel implements EquipBearer {
 
     doAttackAnimation(effect?: MonsterAttackEffectKind, playAttackSound = true) {
         if (!this.isActive()) return
-        const spearAttack = this.weaponEquipItem?.type.id === EquipSlotModelsCb.PRIMITIVE_SPEAR.modelId ? this.spearAttackAnim : undefined
+        const meleeAnims = this.spearAttackAnims.length > 0 && this.weaponEquipItem?.type.id === EquipSlotModelsCb.PRIMITIVE_SPEAR.modelId
+            ? this.spearAttackAnims : this.attackAnims
         const anim = effect === 'venomSpit' ? this.venomSpitAnim : this.parent.isWeaponRanged() ? this.attackBowAnim
-            : spearAttack ?? this.attackAnims[Utils.rollDice(this.attackAnims.length, true)]
+            : meleeAnims[Utils.rollDice(meleeAnims.length, true)]
         if (anim == null) {
             return
         }
@@ -339,9 +346,7 @@ export class MonsterModel implements EquipBearer {
         const hunterBow = this.type.templateId === MonsterTemplates.KOBOLD_HUNTER.id && anim === this.attackBowAnim
         const speed = hunterBow
             ? (KOBOLD_BOW.release - KOBOLD_BOW.start) / (duration * 0.06)
-            : effect || MonsterCodebook.usesKoboldRig(this.type.templateId)
-                ? getMonsterAttackAnimationSpeed(anim, duration)
-                : 1000 / duration
+            : getMonsterAttackAnimationSpeed(anim, duration)
         this.transitionToAnimation(anim, true, false, speed)
         this.pendingAttackSoundAnim = playAttackSound && this.type.attackSoundType != null ? anim : null
         this.setWeaponTrailEnabled(true)
@@ -542,8 +547,6 @@ export class MonsterModel implements EquipBearer {
             if (target.weightChange < 0) target.fadeIn()
         } else if (this.mesh) {
             target.start(fadeIn, speed, loop)
-            const sharedFrame = target === this.idleAnim && !this.hasAggro ? this.idleModel?.frame : undefined
-            if (sharedFrame !== undefined) target.actualFrame = Math.max(0, sharedFrame - target.fromFrame)
             this.activeAnims.add(target)
         }
     }
@@ -614,8 +617,7 @@ export class MonsterModel implements EquipBearer {
         this.stopFootsteps()
         this.viewRequested = false
         this.pendingAttackSoundAnim = null
-        this.postAttackCatchUpUntil = 0
-        this.catchingUpAfterAttack = false
+        this.catchingUpMovement = false
         if (this.initialized) {
             this.leaveIdleBody(false)
             this.idleSunShadow?.useAnimatedCaster(this.mesh)

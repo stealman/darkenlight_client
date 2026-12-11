@@ -41,6 +41,7 @@ function fixture(t) {
     const {MonsterAttackEffect, clearMonsterAttackEffects} = loadTsWithStubs('src/babylon/gfx/monsterAttackEffect.ts', {
         '@babylonjs/core': {Vector3}, './venomSpitEffect': {VenomSpitEffect}, './fireBreathEffect': {FireBreathEffect},
         './batLightningEffect': {BatLightningEffect},
+        '@game/game/mechanics/constants': loadTsWithStubs('../../server/darkenlight_server/src/game/mechanics/constants.ts'),
     })
     const play = (kind, visible = () => true, onLaunch) => new MonsterAttackEffect(scene, kind, 800, {
         visible, onLaunch, groundHeight: () => 0.25, target: point => {point.x = targetX},
@@ -68,12 +69,12 @@ test('fire cues sound at release and follows the mouth and target during emissio
     assert.deepEqual(events, [['charge', 0.5]])
     frame(248)
     move(0.7, 1.8, 0.4)
-    frame(524)
-    frame(800)
-    frame(830)
-    frame(1540)
+    frame(384)
+    frame(520)
+    frame(550)
+    frame(1250)
     assert.deepEqual(events, [
-        ['charge', 0.5], ['launch', 0.5, 2, 552], ['sound', 0.5], ['emit', 0.5, 0.7, 1.8, 0.4], ['finish'], ['dispose'],
+        ['charge', 0.5], ['launch', 0.5, 2, 272], ['sound', 0.5], ['emit', 0.5, 0.7, 1.8, 0.4], ['finish'], ['dispose'],
     ])
     assert.equal(observers.size, 0)
 })
@@ -84,8 +85,8 @@ test('interrupting a launched breath stops emission and leaves the particles to 
     frame(300)
     fire.interrupt()
     frame(600)
-    frame(1540)
-    assert.deepEqual(events, [['launch', 0.5, 2, 500], ['finish'], ['dispose']])
+    frame(1250)
+    assert.deepEqual(events, [['launch', 0.5, 2, 220], ['finish'], ['dispose']])
 })
 
 test('lightning cues sound at release and disposes when landed sparks fade', t => {
@@ -94,11 +95,11 @@ test('lightning cues sound at release and disposes when landed sparks fade', t =
     frame(339)
     assert.deepEqual(events, [['charge', 0.5]])
     frame(340)
-    frame(800)
+    frame(520)
     frame(890)
     frame(990)
     assert.deepEqual(events, [
-        ['charge', 0.5], ['launch', 0.5, 2, 460], ['sound', 0.5], ['finish'],
+        ['charge', 0.5], ['launch', 0.5, 2, 180], ['sound', 0.5], ['finish'],
         ['tail', 550, 0.25], ['tail', 650, 0.25], ['dispose'],
     ])
     assert.equal(observers.size, 0)
@@ -110,12 +111,12 @@ test('venom skips charge, and cancellation or world cleanup removes pending atta
     frame(100)
     assert.deepEqual(events, [])
     frame(400)
-    assert.deepEqual(events, [['launch', 0.5, 2, 400]])
+    assert.deepEqual(events, [['launch', 0.5, 2, 120]])
     venom.interrupt()
     play('fireBreath', () => false, () => events.push(['sound']))
     play('fireBreath', undefined, () => events.push(['sound'])).interrupt()
     frame(800)
-    assert.deepEqual(events, [['launch', 0.5, 2, 400], ['impact', 2]])
+    assert.deepEqual(events, [['launch', 0.5, 2, 120], ['impact', 2]])
     clear()
     assert.equal(observers.size, 0)
     assert.deepEqual(events.at(-1), ['dispose'])

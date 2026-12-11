@@ -17,7 +17,6 @@ export class MonsterIdleSunShadow {
     private readonly posedPositions: Float32Array
     private readonly instances = new Map<Mesh, Matrix>()
     private idleModel?: MonsterIdleModel
-    private idleClip?: MeshAnimation
     private renderedFrame?: number
     private dirty = false
 
@@ -65,7 +64,7 @@ export class MonsterIdleSunShadow {
     }
 
     useIdleCaster(body: Mesh, idle: MeshAnimation) {
-        if (this.idleModel) this.idleClip ??= idle
+        if (this.sun.getDarkness() < 1) this.idleModel?.start(idle)
         const matrix = body.getWorldMatrix()
         const previous = this.instances.get(body)
         if (previous) {
@@ -85,8 +84,6 @@ export class MonsterIdleSunShadow {
     }
 
     private flush() {
-        if (this.needsAnimatedPose && this.idleClip) this.idleModel?.start(this.idleClip)
-        this.idleClip = undefined
         if (!this.dirty) return
         this.batch.clear()
         for (const matrix of this.instances.values()) this.batch.add(matrix)

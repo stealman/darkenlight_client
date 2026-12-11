@@ -409,7 +409,7 @@ test('arrow instances share their source, preserve launch transform and release 
     }
 })
 
-test('Skeleton Archer arrows follow the scaled rig and keep the original arrow and trail size', async () => {
+test('Skeleton Archer arrows preserve their scale and fly until the scheduled impact', async () => {
     const core = await import('@babylonjs/core/index.js')
     const engine = new core.NullEngine()
     const scene = new core.Scene(engine)
@@ -440,6 +440,7 @@ test('Skeleton Archer arrows follow the scaled rig and keep the original arrow a
         archer.autoAttackTarget = {pos: new core.Vector3(7, 0, 6), getModelHeight: () => 2}
         archer.autoAttackEnd = archer.arrowShotTime = 1200
         archer.arrowCreateTime = 1000
+        archer.arrowImpactTime = 1500
         archer.onFrame(0, 1000)
 
         const arrow = archer.arrow
@@ -469,6 +470,12 @@ test('Skeleton Archer arrows follow the scaled rig and keep the original arrow a
         const originalPositions = originalArrow.trail.getVerticesData(core.VertexBuffer.PositionKind)
         assert.equal(positions.length, originalPositions.length)
         assert.ok(positions.every((value, i) => Math.abs(value - originalPositions[i]) < 1e-5))
+
+        arrow.onFrame(1350, 0)
+        assert.equal(arrow.flightTime, 0.15)
+        assert.equal(arrow.disposed, false)
+        arrow.onFrame(1500, 0)
+        assert.equal(arrow.disposed, true)
     } finally {
         arrows.ArrowsManager.clear()
         scene.dispose()

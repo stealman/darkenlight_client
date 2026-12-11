@@ -154,7 +154,10 @@ export const MonsterBonesAnims = {
                 template.getAnimationClip('Slash 2', 200, 275),
             ]
             if (template.id === MonsterTemplates.KOBOLD.id) {
-                model.spearAttackAnim = template.getAnimationClip('Spear Thrust', 675, 750)
+                model.spearAttackAnims = [
+                    template.getAnimationClip('Spear Thrust', 675, 750),
+                    template.getAnimationClip('High Spear Thrust', 775, 850),
+                ]
             }
         }
         model.deadAnim = template.getAnimationClip('Fall Back', 300, 400)

@@ -3,7 +3,7 @@ export const TREE_SPECIES = {
     birch: {name: 'Birch Winter Tree', height: 6.6, radius: 0.21, spread: 1.92, bark: 1, foliage: 0},
     autumn: {name: 'Sparse Leaf Tree', height: 5.8, radius: 0.36, spread: 2.86, bark: 0, foliage: 2},
     spruce: {name: 'Ragged Spruce', height: 6.8, radius: 0.29, spread: 2.13, bark: 3, foliage: 4},
-    fir: {name: 'Dark Fir', height: 6.5, radius: 0.34, spread: 2.48, bark: 3, foliage: 5},
+    fir: {name: 'Dark Fir', height: 6.5, radius: 0.34, spread: 2.25, bark: 3, foliage: 5},
     evergreen: {name: 'Gnarly Evergreen', height: 5.3, radius: 0.41, spread: 2.30, bark: 0, foliage: 6},
 } as const
 

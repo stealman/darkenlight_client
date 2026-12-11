@@ -3,6 +3,7 @@ import type { MeshAnimation } from '@/babylon/animations/animation'
 import { BatLightningEffect } from './batLightningEffect'
 import { FireBreathEffect } from './fireBreathEffect'
 import { VenomSpitEffect } from './venomSpitEffect'
+import { MONSTER_ATTACK_IMPACT_PROGRESS } from '@game/game/mechanics/constants'
 
 export interface MonsterAttackParticles {
     charge?(origin: Vector3, progress: number): void
@@ -67,6 +68,8 @@ export function getMonsterAttackAnimationSpeed(clip: MeshAnimation, duration: nu
 export class MonsterAttackEffect {
     private readonly profile: MonsterAttackEffectProfile
     private readonly start: number
+    private readonly impactTime: number
+    private readonly releaseTime: number
     private readonly active: Set<MonsterAttackEffect>
     private readonly observer: Observer<Scene>
     private readonly origin = Vector3.Zero()
@@ -76,9 +79,11 @@ export class MonsterAttackEffect {
     private launchedAt: number | undefined
     private finished = false
 
-    constructor(private readonly scene: Scene, kind: MonsterAttackEffectKind, private readonly duration: number,
+    constructor(private readonly scene: Scene, kind: MonsterAttackEffectKind, duration: number,
                 private readonly positions: AttackEffectPositions, elapsed = 0) {
         this.profile = MonsterAttackEffects[kind]
+        this.impactTime = duration * MONSTER_ATTACK_IMPACT_PROGRESS
+        this.releaseTime = duration * this.profile.release
         this.start = performance.now() - elapsed
         this.active = activeEffects.get(scene) ?? new Set()
         this.active.add(this)
@@ -87,7 +92,7 @@ export class MonsterAttackEffect {
     }
 
     private update(elapsed: number) {
-        if (elapsed >= this.duration + this.profile.tailDuration) {
+        if (elapsed >= this.impactTime + this.profile.tailDuration) {
             this.dispose()
             return
         }
@@ -98,33 +103,32 @@ export class MonsterAttackEffect {
             return
         }
         if (this.launchedAt === undefined) {
-            const releaseTime = this.duration * this.profile.release
             const visible = this.positions.visible?.() ?? true
-            if (elapsed >= this.duration || (!visible && elapsed >= releaseTime)) {
+            if (elapsed >= this.impactTime || (!visible && elapsed >= this.releaseTime)) {
                 this.dispose()
                 return
             }
             if (!visible) return
 
             const particles = this.particles ??= this.profile.create(this.scene, this.positions.groundHeight)
-            if (elapsed < releaseTime && !particles.charge) return
+            if (elapsed < this.releaseTime && !particles.charge) return
             this.positions.target(this.target)
             this.positions.mouth(this.target, this.origin, this.direction)
-            if (elapsed < releaseTime) {
-                particles.charge?.(this.origin, elapsed / releaseTime)
+            if (elapsed < this.releaseTime) {
+                particles.charge?.(this.origin, elapsed / this.releaseTime)
             } else {
                 this.launchedAt = elapsed
-                particles.launch(this.origin, this.target, this.duration - elapsed, this.direction)
+                particles.launch(this.origin, this.target, this.impactTime - elapsed, this.direction)
                 this.positions.onLaunch?.(this.origin)
             }
             return
         }
-        if (elapsed >= this.duration) {
+        if (elapsed >= this.impactTime) {
             this.finish()
         } else if (this.particles?.emit) {
             this.positions.target(this.target)
             this.positions.mouth(this.target, this.origin, this.direction)
-            const progress = (elapsed - this.launchedAt) / (this.duration - this.launchedAt)
+            const progress = (elapsed - this.launchedAt) / (this.impactTime - this.launchedAt)
             this.particles.emit(progress, this.origin, this.target, this.direction)
         }
     }

@@ -42,7 +42,7 @@ export const MonsterCodebook = {
             MonsterBonesAnims.initZombie(model)
         }
 
-        if ([31, 32, 33].includes(model.type.templateId)) {
+        if (model.template.assetFolder === 'wights') {
             MonsterBonesAnims.initWight(model)
         }
 
@@ -491,7 +491,7 @@ export const MonsterTypes = {
 
     WILD_CAT: new MonsterType(1002, MonsterGroups.CAT, 1001, 0.6, 1, 6, null, null, null, WeaponSoundTypes.BONE, BodySoundTypes.SOFT, null, MonsterSoundTypes.CAT, null),
 
-    DEER: new MonsterType(1101, MonsterGroups.DEERS, 1101, 1, 1.8, 2.8, null, null, null, WeaponSoundTypes.BONE, BodySoundTypes.HARD, null, MonsterSoundTypes.DEER, null),
-    HIND: new MonsterType(1102, MonsterGroups.DEERS, 1102, 1, 1.8, 2.8, null, null, null, WeaponSoundTypes.BONE, BodySoundTypes.HARD, null, MonsterSoundTypes.DEER, null),
+    DEER: new MonsterType(1101, MonsterGroups.DEERS, 1101, 1, 1.8, 1.8, null, null, null, WeaponSoundTypes.BONE, BodySoundTypes.HARD, null, MonsterSoundTypes.DEER, null),
+    HIND: new MonsterType(1102, MonsterGroups.DEERS, 1102, 1, 1.8, 1.8, null, null, null, WeaponSoundTypes.BONE, BodySoundTypes.HARD, null, MonsterSoundTypes.DEER, null),
     SHEEP: new MonsterType(1201, MonsterGroups.SHEEPS, 1201, 0.6, 1, 4, null, null, null, WeaponSoundTypes.BONE, BodySoundTypes.SOFT, null, '', null),
 }

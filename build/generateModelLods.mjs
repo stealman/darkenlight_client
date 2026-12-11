@@ -71,12 +71,13 @@ async function main() {
     const { values } = parseArgs({
         options: {
             help: { type: 'boolean', short: 'h' },
+            model: { type: 'string' },
             output: { type: 'string' },
             error: { type: 'string' },
         },
     })
     if (values.help) {
-        console.log('Usage: yarn generate:lod [--output <directory>] [--error <0–1>]')
+        console.log('Usage: node build/generateModelLods.mjs [--model <path within public/models>] [--output <directory>] [--error <0–1>]')
         console.log(`Reads GLB and glTF files in public/models recursively. Defaults to writing beside the sources, with error ${defaultError}.`)
         return
     }
@@ -104,6 +105,7 @@ async function main() {
     let failures = 0
     for await (const source of findModels(modelsDir)) {
         const relative = path.relative(modelsDir, source)
+        if (values.model !== undefined && path.normalize(values.model) !== relative) continue
         const { dir, name, ext } = path.parse(relative)
         // All character detail settings use the full-detail hairstyle geometry.
         if (dir === 'human' && /^human_(male|female)_hair_/i.test(name)) continue
@@ -125,6 +127,7 @@ async function main() {
             }
         }
     }
+    if (values.model !== undefined && !models) throw new Error(`No LOD source found for ${values.model}`)
     console.log(`${models} models, ${variants} variants written, ${failures} failed.`)
     if (failures) process.exitCode = 1
 }

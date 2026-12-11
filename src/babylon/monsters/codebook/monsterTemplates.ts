@@ -278,8 +278,8 @@ function createKoboldTemplate(id: number, albedo: string) {
 
 export const MonsterTemplates = {
     CAT: new MonsterTemplate(1001, 'cats', 'cat', 'cat', null, 0.85, null, 1.4),
-    DEER: new MonsterTemplate(1101, 'deers', 'deer', 'deer', null, 0.5, null, 1.4),
-    HIND: new MonsterTemplate(1102, 'deers', 'hind', 'hind', null, 0.5, null, 1.4),
+    DEER: new MonsterTemplate(1101, 'deers', 'deer', 'deer.jpg', 'deer-normal', 1.65, null, 1.4),
+    HIND: new MonsterTemplate(1102, 'deers', 'hind', 'hind.jpg', 'hind-normal', 1.4, null, 1.4),
     SHEEP: new MonsterTemplate(1201, 'sheeps', 'sheep', 'sheep', null, 0.6, null, 1.4),
     SKELETON: new MonsterTemplate(4, 'skeletons', 'skeleton', 'skeleton.jpg', 'skeleton-normal', SKELETON_SCALE, null, 1.4),
     SKELETON_WARRIOR: new MonsterTemplate(

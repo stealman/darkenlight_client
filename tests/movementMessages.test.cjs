@@ -34,7 +34,8 @@ test('monster confirmations reuse points, preserve progress and handle look-ahea
     })
     const mob = Object.create(Monster.prototype)
     Object.assign(mob, {pos: core.Vector3.Zero(), targetPoint: null, nextTargetPoint: null,
-        mobType: {boxSize: .8}, model: {initialized: false, setWeaponTrailEnabled() {}, node: {position: core.Vector3.Zero()}}})
+        mobType: {boxSize: .8}, model: {initialized: false, setWeaponTrailEnabled() {}, node: {position: core.Vector3.Zero()},
+            snapToPosition() {this.node.position.copyFrom(mob.pos)}}})
     mob.resolveStepMark = () => {}
     manager.monsters.set(1, mob)
     manager.monsterMove([1, 0, 0, 5, 0, 1, 6, 0])
@@ -59,6 +60,81 @@ test('monster confirmations reuse points, preserve progress and handle look-ahea
     manager.monsterMove([1, 20, 4, 21, 4, 2])
     assert.equal(mob.targetPoint.x, 21)
     assert.equal(mob.nextTargetPoint, null)
+
+    manager.monsterMove([1, 20, 4, 20.3, 4.3, 3.2])
+    mob.resolveMovement(0.1, 100)
+    assert.ok(Math.abs(Math.hypot(mob.pos.x - 20, mob.pos.z - 4) - 0.32) < 1e-8)
+    assert.equal(mob.targetPoint.x, 20.3)
+    mob.resolveMovement(0.1, 200)
+    assert.deepEqual([mob.pos.x, mob.pos.z], [20.3, 4.3])
+    assert.equal(mob.targetPoint, null)
+})
+
+test('deer and hind sink visually into snow at the rendered position', () => {
+    const DEERS = {}
+    const {MonsterModel} = loadModule('babylon/monsters/monsterModel.ts', {
+        '@/babylon/monsters/codebook/monsterCodebook': {MonsterGroups: {DEERS}},
+        '@/babylon/world/worldRenderer': {WorldRenderer: {getSnowSurfaceHeight: (x, z) => x === 4 && z === 2 ? 0 : undefined}},
+    })
+    for (const id of [1101, 1102, 70]) {
+        const model = Object.create(MonsterModel.prototype)
+        const deer = id !== 70
+        const position = {x: 0, y: 0, z: 0, copyFrom(pos) {Object.assign(this, pos)}}
+        const pos = {x: 3.8, y: 2, z: 2.2}
+        Object.assign(model, {type: {id, group: deer ? DEERS : {}}, parent: {pos, logicYpos: 2, runSpeed: 3.2, lookAngle: null},
+            node: {position}, mesh: {computeWorldMatrix() {}}})
+        model.snapToPosition()
+        assert.equal(position.y, deer ? 1.9 : 2)
+
+        // The network position has crossed the boundary while the visible body is still on snow.
+        pos.x = 5
+        model.resolveMovement(0)
+        assert.equal(position.y, deer ? 1.9 : 2)
+        position.x = 4.6
+        model.resolveMovement(0)
+        assert.equal(position.y, 2)
+        assert.equal(pos.y, 2)
+    }
+})
+
+test('reroutes and ordinary stops keep the visible step bounded at different frame rates', async () => {
+    const core = await import('@babylonjs/core/index.js')
+    const dependencies = {
+        '@babylonjs/core': core,
+        '@/utils/utils': {Utils: {calculateCharacterYPos: () => 0}},
+        '@/babylon/monsters/codebook/monsterCodebook': {MonsterGroups: {DEERS: {}}},
+        '@/babylon/npc/npcManager': {NpcManager: {guards: new Map()}},
+    }
+    const {Monster} = loadModule('babylon/monsters/monster.ts', dependencies)
+    const {MonsterModel} = loadModule('babylon/monsters/monsterModel.ts', dependencies)
+    const {MonsterManager} = loadModule('babylon/monsters/monsterManager.ts', dependencies)
+    const type = {id: 1101, boxSize: 1}
+    const mob = new Monster(1, type, 0, 0, 100)
+    const model = Object.assign(Object.create(MonsterModel.prototype), {
+        type, parent: mob, initialized: true, modelYAngleOffset: Math.PI / 4,
+        node: {position: core.Vector3.Zero(), rotation: core.Vector3.Zero()},
+        mesh: {computeWorldMatrix() {}, getWorldMatrix: () => core.Matrix.IdentityReadOnly},
+        rotationQuaternion: core.Quaternion.Identity(), equipSet: new Set(), walkAnim: {},
+        doWalk() {this.walking = true}, doIdle() {this.walking = false},
+    })
+    mob.model = model
+    MonsterManager.monsters.set(mob.id, mob)
+    const frame = (dt, walking) => {
+        const before = model.node.position.clone()
+        model.onFrame(dt, walking)
+        assert.ok(core.Vector3.Distance(before, model.node.position) <= 4 * dt + 1e-8)
+    }
+    MonsterManager.monsterMove([mob.id, 0.9, 0.1, 1, 1, 3.2])
+    assert.equal(model.node.position.x, 0)
+    frame(1 / 60, true)
+    frame(0.1, true)
+
+    MonsterManager.monsterMoveStop([mob.id, 0.9, 0.75])
+    frame(1 / 60, false)
+    assert.equal(model.walking, true)
+    for (let i = 0; i < 60; i++) frame(1 / 60, false)
+    assert.equal(model.walking, false)
+    assert.ok(core.Vector3.Distance(model.node.position, mob.pos) < .001)
 })
 
 test('a monster walks its rendered body to a position correction after an attack', async () => {
@@ -66,6 +142,7 @@ test('a monster walks its rendered body to a position correction after an attack
     const dependencies = {
         '@babylonjs/core': core,
         '@/utils/utils': {Utils: {calculateCharacterYPos: () => 0}},
+        '@/babylon/monsters/codebook/monsterCodebook': {MonsterGroups: {DEERS: {}}},
         '@/babylon/npc/npcManager': {NpcManager: {guards: new Map()}},
         '@/babylon/audio/audioManager': {AudioManager: {monsterIdleSounds: new Map()}},
         '@/babylon/scene/renderer': {Renderer: {animationSpeedRatio: 1}},
