@@ -447,6 +447,118 @@ test('the first shared idle frame preserves the pose of a clip starting after fr
     }
 })
 
+test('the individual sun shadow stays until the idle batch can draw its first pose', async () => {
+    const core = await import('@babylonjs/core/index.js')
+    const engine = new core.NullEngine()
+    engine.getCaps().instancedArrays = true
+    const scene = new core.Scene(engine)
+    const batch = loadModule('babylon/world/sunShadowProxyBatch.ts', {'@babylonjs/core': core})
+    const {MonsterIdleSunShadow} = loadModule('babylon/monsters/monsterIdleSunShadow.ts', {
+        '@babylonjs/core': core,
+        '@/babylon/world/sunShadowProxyBatch': batch,
+        './codebook/monsterIdleShadowGeometry.json': {default: {
+            'monster.gltf': {
+                positions: [0, 0, 0, 1, 0, 0, 0, 1, 0], indices: [0, 1, 2],
+                minimum: [0, 0, 0], maximum: [1, 1, 0],
+                bindPositions: [0, 0, 0, 1, 0, 0, 0, 1, 0], bones: Array(12).fill(0),
+                weights: [1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0],
+            },
+        }},
+    })
+    try {
+        const sun = new core.ShadowGenerator(128, new core.DirectionalLight('sun', core.Vector3.Down(), scene))
+        const map = sun.getShadowMap()
+        map.refreshRate = 2
+        let shaderReady = false
+        let poseFrame
+        let shaderChecks = 0
+        const idleShadow = new MonsterIdleSunShadow({modelPath: 'monster.gltf', meshName: 'monster.gltf'}, scene, sun)
+        const [proxy] = map.renderList
+        sun.isReady = (subMesh, instances) => {
+            assert.equal(subMesh.getMesh(), proxy)
+            assert.equal(instances, true)
+            assert.equal(proxy.thinInstanceCount, 1)
+            assert.equal(engine.currentRenderPassId, map.renderPassId)
+            shaderChecks++
+            return shaderReady
+        }
+        idleShadow.setIdleModel({
+            get frame() { return poseFrame },
+            start() {},
+            getSkinMatrices: () => core.Matrix.Translation(0, 1, 0).m,
+        })
+        const body = core.MeshBuilder.CreateBox('body', {}, scene)
+        sun.addShadowCaster(body, false)
+        const renderShadow = () => {
+            assert.equal(map._shouldRender(), true)
+            map.onBeforeBindObservable.notifyObservers(map)
+        }
+        const assertIndividualCaster = () => {
+            assert.ok(map.renderList.includes(body))
+            assert.equal(proxy.thinInstanceCount, 0)
+        }
+
+        idleShadow.useIdleCaster(body, {})
+        assertIndividualCaster()
+        renderShadow()
+        assertIndividualCaster()
+        assert.equal(shaderChecks, 0)
+
+        poseFrame = 10
+        assert.equal(map._shouldRender(), false)
+        renderShadow()
+        assertIndividualCaster()
+        assert.equal(shaderChecks, 1)
+
+        shaderReady = true
+        assert.equal(map._shouldRender(), false)
+        renderShadow()
+        assert.ok(!map.renderList.includes(body))
+        assert.equal(proxy.thinInstanceCount, 1)
+        assert.equal(proxy.getVerticesData(core.VertexBuffer.PositionKind)[1], 1)
+
+        idleShadow.useAnimatedCaster(body)
+        assert.equal(map._shouldRender(), false)
+        renderShadow()
+        assertIndividualCaster()
+    } finally {
+        scene.dispose()
+        engine.dispose()
+    }
+})
+
+test('adding a caster to an occupied shadow batch uploads its matrix before drawing', async t => {
+    const core = await import('@babylonjs/core/index.js')
+    const engine = new core.NullEngine()
+    engine.getCaps().instancedArrays = true
+    const scene = new core.Scene(engine)
+    const {SunShadowProxyBatch} = loadModule('babylon/world/sunShadowProxyBatch.ts', {'@babylonjs/core': core})
+    try {
+        const mesh = core.MeshBuilder.CreateBox('shadow proxy', {}, scene)
+        const batch = new SunShadowProxyBatch(mesh, undefined, {registerCaster() {}, trackBounds: true})
+        const first = core.Matrix.Translation(-2, 0, 0)
+        const second = core.Matrix.Translation(3, 0, 1)
+        batch.add(first)
+        batch.flush()
+        const buffer = mesh.getVertexBuffer('world0').getBuffer()
+        const upload = t.mock.method(engine, 'updateDynamicVertexBuffer', () => {})
+
+        batch.add(second)
+        batch.flush()
+
+        assert.equal(mesh.thinInstanceCount, 2)
+        assert.equal(mesh.getVertexBuffer('world0').getBuffer(), buffer)
+        const [destination, data, offset, length] = upload.mock.calls[0].arguments
+        assert.equal(destination, buffer)
+        assert.equal(offset, 0)
+        assert.equal(length, 32 * Float32Array.BYTES_PER_ELEMENT)
+        assert.deepEqual(data.slice(16, 32), second.m)
+    } finally {
+        scene.dispose()
+        engine.dispose()
+    }
+})
+
 test('actor preparation processes one job per frame and releases waiters on scene disposal', async () => {
     const visual = loadModule('babylon/scene/actorVisualPreparation.ts', {})
     let dispose

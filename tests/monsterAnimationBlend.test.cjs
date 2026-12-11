@@ -28,7 +28,7 @@ test('switching from walk to attack keeps the previous pose and blends over seve
             const walk = makeClip('Walk', 0.65)
             const attack = makeClip('Attack', -0.7)
             const model = Object.assign(Object.create(MonsterModel.prototype), {
-                activeAnims: new Set(), mesh: {}, isActive: () => true,
+                activeAnims: new Set(), mesh: {isEnabled: () => true}, isActive: () => true,
             })
             const pose = () => leg.rotationQuaternion.toEulerAngles().x
             const tick = () => {

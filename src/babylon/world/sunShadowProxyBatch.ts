@@ -76,19 +76,19 @@ export class SunShadowProxyBatch {
             this.bufferChanged = false
             return
         }
-        if (count > 0) {
-            if (this.bufferChanged) {
-                const skipBounds = mesh.doNotSyncBoundingInfo
-                mesh.doNotSyncBoundingInfo = true
-                mesh.thinInstanceSetBuffer('matrix', this.matrices, 16, false)
-                mesh.doNotSyncBoundingInfo = skipBounds
-                this.bufferChanged = false
-            } else {
-                mesh.thinInstanceBufferUpdated('matrix')
-            }
+        if (count > 0 && this.bufferChanged) {
+            const skipBounds = mesh.doNotSyncBoundingInfo
+            mesh.doNotSyncBoundingInfo = true
+            mesh.thinInstanceSetBuffer('matrix', this.matrices, 16, false)
+            mesh.doNotSyncBoundingInfo = skipBounds
         }
+        // Babylon uses the current instance count to size an update of the existing buffer.
         mesh.thinInstanceCount = count
-        if (count > 0 && !mesh.doNotSyncBoundingInfo) mesh.thinInstanceRefreshBoundingInfo()
+        if (count > 0) {
+            if (!this.bufferChanged) mesh.thinInstanceBufferUpdated('matrix')
+            this.bufferChanged = false
+            if (!mesh.doNotSyncBoundingInfo) mesh.thinInstanceRefreshBoundingInfo()
+        }
         if ((count > 0) !== (this.uploadedCount > 0)) mesh.setEnabled(count > 0)
         this.uploadedCount = count
     }

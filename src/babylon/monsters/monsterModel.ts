@@ -6,7 +6,7 @@ import {
 } from '@babylonjs/core'
 import { Monster } from '@/babylon/monsters/monster'
 import { MonsterLoader } from '@/babylon/monsters/monsterLoader'
-import { KOBOLD_BOW, MonsterCodebook, MonsterGroups, MonsterType } from '@/babylon/monsters/codebook/monsterCodebook'
+import { KOBOLD_BOW, MonsterCodebook, MonsterType } from '@/babylon/monsters/codebook/monsterCodebook'
 import { MeshAnimation } from '@/babylon/animations/animation'
 import { MonsterTemplate, MonsterTemplates } from '@/babylon/monsters/codebook/monsterTemplates'
 import { EquipBearer, EquipItem, EquipManager } from '@/babylon/item/equipManager'
@@ -272,8 +272,7 @@ export class MonsterModel implements EquipBearer {
 
     private updateModelGroundHeight() {
         const { position } = this.node
-        const sinkingInSnow = this.type.group === MonsterGroups.DEERS
-            && WorldRenderer.getSnowSurfaceHeight(Math.round(position.x), Math.round(position.z)) !== undefined
+        const sinkingInSnow = WorldRenderer.getSnowSurfaceHeight(Math.round(position.x), Math.round(position.z)) !== undefined
         position.y = this.parent.pos.y - (sinkingInSnow ? 0.1 : 0)
     }
 

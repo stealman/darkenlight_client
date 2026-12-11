@@ -384,7 +384,7 @@ export async function installAssetPreview(
             ? target === monster.venomSpitAnim ? 'venomSpit' : monster.attackAnims.includes(target) ? monster.type.attackEffect : undefined
             : undefined
         const walkSpeed = monster && target === monster.walkAnim
-            && (MonsterCodebook.usesKoboldRig(monster.type.templateId) || monster.type.group === MonsterGroups.DEERS)
+            && (MonsterCodebook.usesKoboldRig(monster.type.templateId) || monster.type.group === MonsterGroups.DEERS || monster.type.group === MonsterGroups.WOLVES)
             ? monster.type.walkAnimSpeed : 1
         const speed = target && attackPreviewEffect ? getMonsterAttackAnimationSpeed(target, attackPreviewDuration) : walkSpeed
         if (attackPreviewEffect && monster && blend) {
@@ -625,6 +625,7 @@ export async function installAssetPreview(
                 const isBat = type.group === MonsterGroups.BATS
                 const isRat = type.group === MonsterGroups.GIANT_RATS
                 const isDeer = type.group === MonsterGroups.DEERS
+                const isWolf = type.group === MonsterGroups.WOLVES
                 if (!MonsterLoader.monsterTemplates.has(type.templateId)) {
                     const template = type === wightPreviewType ? wightPreviewTemplate : Object.values(MonsterTemplates).find(v => v.id === type.templateId)!
                     await MonsterLoader.loadMonsterMesh(template)
@@ -636,9 +637,9 @@ export async function installAssetPreview(
                 monster.node.setEnabled(true)
                 const availableClips: [string, MeshAnimation | undefined][] = [
                     [isBat ? 'Hover' : 'Idle', monster.idleAnim],
-                    [isBat ? 'Flight' : isDeer ? 'Run' : 'Walk', monster.walkAnim],
+                    [isBat ? 'Flight' : isDeer ? 'Run' : isWolf ? 'Trot' : 'Walk', monster.walkAnim],
                     ...(isDeer ? [] : monster.attackAnims).map((clip, i): [string, MeshAnimation] => [
-                        isRat || isBat || koboldRig || MonsterCodebook.usesNewSkeletonAnimations(type.templateId)
+                        isRat || isBat || isWolf || koboldRig || MonsterCodebook.usesNewSkeletonAnimations(type.templateId)
                             ? clip.animation.name.replace(/_\d+$/, '')
                             : 'Attack ' + (i + 1),
                         clip,

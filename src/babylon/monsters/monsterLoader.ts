@@ -12,7 +12,7 @@ import { MonsterIdleModel } from './monsterIdleModel'
 // Independent A/B switches for idle bodies and sun shadow animation.
 const SHARED_MONSTER_IDLE_MODELS_ENABLED = true
 const ANIMATED_MONSTER_IDLE_SUN_SHADOWS_ENABLED = true
-const DISTANCE_LOD_FOLDERS = new Set(['arachnids', 'bats', 'deers', 'kobolds', 'rodents', 'skeletons', 'zombies'])
+const DISTANCE_LOD_FOLDERS = new Set(['arachnids', 'bats', 'deers', 'kobolds', 'rodents', 'skeletons', 'wolves', 'zombies'])
 
 export const MonsterLoader = {
     monstersMeshes: [] as Mesh[],
@@ -128,8 +128,9 @@ export const MonsterLoader = {
         // a two-sided lighting setup. Keep back-facing body polygons from
         // becoming unnaturally black under the close, downward indoor light.
         material.twoSidedLighting = true
-        // The kobold's winding, the bat's membranes and the wight's torn robe need both sides rendered.
-        if ([MonsterTemplates.KOBOLD_PACK_LEADER.meshName, MonsterTemplates.GREAT_BAT.meshName, 'wight-new.gltf'].includes(mobType.meshName)) {
+        // Thin surfaces such as the bat's membranes and the wolf's fur need both sides rendered.
+        if ([MonsterTemplates.KOBOLD_PACK_LEADER.meshName, MonsterTemplates.GREAT_BAT.meshName,
+            MonsterTemplates.GRAY_WOLF.meshName, 'wight-new.gltf'].includes(mobType.meshName)) {
             material.backFaceCulling = false
         }
         // Match the equipment materials' range-based attenuation. Babylon's

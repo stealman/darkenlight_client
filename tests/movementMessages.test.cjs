@@ -70,26 +70,23 @@ test('monster confirmations reuse points, preserve progress and handle look-ahea
     assert.equal(mob.targetPoint, null)
 })
 
-test('deer and hind sink visually into snow at the rendered position', () => {
-    const DEERS = {}
+test('all monster models sink visually into snow at the rendered position', () => {
     const {MonsterModel} = loadModule('babylon/monsters/monsterModel.ts', {
-        '@/babylon/monsters/codebook/monsterCodebook': {MonsterGroups: {DEERS}},
         '@/babylon/world/worldRenderer': {WorldRenderer: {getSnowSurfaceHeight: (x, z) => x === 4 && z === 2 ? 0 : undefined}},
     })
-    for (const id of [1101, 1102, 70]) {
+    for (const id of [1101, 1102, 110, 70]) {
         const model = Object.create(MonsterModel.prototype)
-        const deer = id !== 70
         const position = {x: 0, y: 0, z: 0, copyFrom(pos) {Object.assign(this, pos)}}
         const pos = {x: 3.8, y: 2, z: 2.2}
-        Object.assign(model, {type: {id, group: deer ? DEERS : {}}, parent: {pos, logicYpos: 2, runSpeed: 3.2, lookAngle: null},
+        Object.assign(model, {type: {id}, parent: {pos, logicYpos: 2, runSpeed: 3.2, lookAngle: null},
             node: {position}, mesh: {computeWorldMatrix() {}}})
         model.snapToPosition()
-        assert.equal(position.y, deer ? 1.9 : 2)
+        assert.equal(position.y, 1.9)
 
         // The network position has crossed the boundary while the visible body is still on snow.
         pos.x = 5
         model.resolveMovement(0)
-        assert.equal(position.y, deer ? 1.9 : 2)
+        assert.equal(position.y, 1.9)
         position.x = 4.6
         model.resolveMovement(0)
         assert.equal(position.y, 2)
@@ -102,7 +99,7 @@ test('reroutes and ordinary stops keep the visible step bounded at different fra
     const dependencies = {
         '@babylonjs/core': core,
         '@/utils/utils': {Utils: {calculateCharacterYPos: () => 0}},
-        '@/babylon/monsters/codebook/monsterCodebook': {MonsterGroups: {DEERS: {}}},
+        '@/babylon/world/worldRenderer': {WorldRenderer: {getSnowSurfaceHeight: () => undefined}},
         '@/babylon/npc/npcManager': {NpcManager: {guards: new Map()}},
     }
     const {Monster} = loadModule('babylon/monsters/monster.ts', dependencies)
@@ -142,7 +139,7 @@ test('a monster walks its rendered body to a position correction after an attack
     const dependencies = {
         '@babylonjs/core': core,
         '@/utils/utils': {Utils: {calculateCharacterYPos: () => 0}},
-        '@/babylon/monsters/codebook/monsterCodebook': {MonsterGroups: {DEERS: {}}},
+        '@/babylon/world/worldRenderer': {WorldRenderer: {getSnowSurfaceHeight: () => undefined}},
         '@/babylon/npc/npcManager': {NpcManager: {guards: new Map()}},
         '@/babylon/audio/audioManager': {AudioManager: {monsterIdleSounds: new Map()}},
         '@/babylon/scene/renderer': {Renderer: {animationSpeedRatio: 1}},

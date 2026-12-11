@@ -66,6 +66,9 @@ export const MonsterCodebook = {
         if (model.template.meshName === MonsterTemplates.GREAT_BAT.meshName) {
             MonsterBonesAnims.initBat(model)
         }
+        if (templateId === MonsterTemplates.GRAY_WOLF.id) {
+            MonsterBonesAnims.initWolf(model)
+        }
     },
 
     initEquip(model: MonsterModel) {
@@ -203,6 +206,7 @@ export const MonsterGroups = {
     GREAT_SPIDERS: new MonsterGroup(60, 'Great Spiders'),
     GIANT_RATS: new MonsterGroup(61, 'Giant Rats'),
     BATS: new MonsterGroup(62, 'Bats'),
+    WOLVES: new MonsterGroup(63, 'Wolves', true),
     CAT: new MonsterGroup(1000, 'Cat'),
     DEERS: new MonsterGroup(1100, 'Deers', true),
     SHEEPS: new MonsterGroup(1200, 'Sheeps'),
@@ -485,6 +489,8 @@ export const MonsterTypes = {
     GREAT_BAT: createBatType(100, MonsterTemplates.GREAT_BAT.id),
     VAMPIRE_BAT: createBatType(101, MonsterTemplates.VAMPIRE_BAT.id),
     LIGHTNING_BAT: createBatType(102, MonsterTemplates.LIGHTNING_BAT.id, 'batLightning'),
+    GRAY_WOLF: new MonsterType(110, MonsterGroups.WOLVES, MonsterTemplates.GRAY_WOLF.id, 0.5, 1.15, 2.4,
+        null, null, null, WeaponSoundTypes.BONE, BodySoundTypes.SOFT, null, '', null),
 
     // CAT TYPES
     HOUSE_CAT: new MonsterType(1001, MonsterGroups.CAT, 1001, 0.6, 1, 6, null, null, null, WeaponSoundTypes.BONE, BodySoundTypes.SOFT, null, MonsterSoundTypes.CAT, null),

@@ -11,13 +11,17 @@ const compiled = ts.transpileModule(source, {
     compilerOptions: {module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020},
 }).outputText
 const exportsObject = {}
-vm.runInNewContext(compiled, {exports: exportsObject, require: () => ({})})
+vm.runInNewContext(compiled, {
+    exports: exportsObject,
+    require: name => name === '@/babylon/world/worldRenderer'
+        ? {WorldRenderer: {getSnowSurfaceHeight: () => undefined}} : {},
+})
 const {MonsterModel} = exportsObject
 
 test('monster position converges without overshooting, including a 100 ms frame', () => {
     for (const delta of [1 / 60, 1 / 30, 0.08, 0.1]) {
         const model = Object.create(MonsterModel.prototype)
-        model.parent = {pos: {x: 12, y: 2, z: 7}, logicYpos: 3}
+        model.parent = {pos: {x: 12, y: 2, z: 7}, logicYpos: 3, runSpeed: 3.2}
         model.node = {position: {x: 10, y: 2, z: 10}}
         model.mesh = {computeWorldMatrix() {}}
         model.resolveModelRotation = () => {}

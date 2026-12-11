@@ -1,5 +1,5 @@
 import { BoundingInfo, Material, Matrix, Mesh, StandardMaterial, Vector3, VertexBuffer, VertexData } from '@babylonjs/core'
-import type { Scene, ShadowGenerator } from '@babylonjs/core'
+import type { RenderTargetTexture, Scene, ShadowGenerator } from '@babylonjs/core'
 import type { MeshAnimation } from '@/babylon/animations/animation'
 import { SunShadowProxyBatch } from '@/babylon/world/sunShadowProxyBatch'
 import geometry from './codebook/monsterIdleShadowGeometry.json'
@@ -16,6 +16,7 @@ export class MonsterIdleSunShadow {
     private readonly geometry: IdleShadowGeometry
     private readonly posedPositions: Float32Array
     private readonly instances = new Map<Mesh, Matrix>()
+    private readonly pendingIdleCasters = new Set<Mesh>()
     private idleModel?: MonsterIdleModel
     private renderedFrame?: number
     private dirty = false
@@ -51,12 +52,11 @@ export class MonsterIdleSunShadow {
         this.batch.flush()
         this.batch.clear()
         this.batch.flush()
-        scene.onBeforeRenderObservable.add(() => this.flush())
+        sun.getShadowMap()?.onBeforeBindObservable.add(map => this.prepareShadowPass(map))
     }
 
     setIdleModel(model: MonsterIdleModel) {
         this.idleModel = model
-        this.sun.getShadowMap()?.onBeforeBindObservable.add(() => this.updatePose())
     }
 
     get needsAnimatedPose() {
@@ -72,29 +72,64 @@ export class MonsterIdleSunShadow {
             previous.copyFrom(matrix)
         } else {
             this.instances.set(body, matrix.clone())
-            this.sun.removeShadowCaster(body, false)
+            this.pendingIdleCasters.add(body)
         }
         this.dirty = true
     }
 
     useAnimatedCaster(body: Mesh) {
         if (!this.instances.delete(body)) return
-        this.sun.addShadowCaster(body, false)
+        if (!this.pendingIdleCasters.delete(body)) this.sun.addShadowCaster(body, false)
         this.dirty = true
+    }
+
+    private prepareShadowPass(map: RenderTargetTexture) {
+        if (this.instances.size > 0 && this.sun.getDarkness() < 1) {
+            const poseReady = this.updatePose()
+            // Babylon clears the map before drawing. Keep the individual caster until
+            // the replacement can draw in this pass.
+            if (this.pendingIdleCasters.size > 0 && poseReady && this.isBatchReady(map)) {
+                for (const body of this.pendingIdleCasters) this.sun.removeShadowCaster(body, false)
+                this.pendingIdleCasters.clear()
+                this.dirty = true
+            }
+        }
+        this.flush()
+    }
+
+    private isBatchReady(map: RenderTargetTexture) {
+        const mesh = this.mesh
+        const engine = mesh.getEngine()
+        if (!engine.getCaps().instancedArrays) return false
+
+        const count = mesh.thinInstanceCount
+        const previousPass = engine.currentRenderPassId
+        // Compile the actual instanced variant even when the batch is still empty.
+        if (count === 0) mesh.thinInstanceCount = 1
+        engine.currentRenderPassId = map.renderPassId
+        try {
+            return this.sun.isReady(mesh.subMeshes[0], true, false)
+        } finally {
+            engine.currentRenderPassId = previousPass
+            if (count === 0) mesh.thinInstanceCount = 0
+        }
     }
 
     private flush() {
         if (!this.dirty) return
         this.batch.clear()
-        for (const matrix of this.instances.values()) this.batch.add(matrix)
+        for (const [body, matrix] of this.instances) {
+            if (!this.pendingIdleCasters.has(body)) this.batch.add(matrix)
+        }
         this.batch.flush()
         this.dirty = false
     }
 
     private updatePose() {
-        if (!this.needsAnimatedPose || !this.idleModel) return
+        if (!this.idleModel) return true
         const frame = this.idleModel.frame
-        if (frame === undefined || frame === this.renderedFrame) return
+        if (frame === undefined) return false
+        if (frame === this.renderedFrame) return true
 
         // Skin one low-poly mesh per template. All instances use the updated vertex buffer.
         const matrices = this.idleModel.getSkinMatrices()
@@ -116,5 +151,6 @@ export class MonsterIdleSunShadow {
         }
         this.mesh.updateVerticesData(VertexBuffer.PositionKind, this.posedPositions)
         this.renderedFrame = frame
+        return true
     }
 }
