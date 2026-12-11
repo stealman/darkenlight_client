@@ -603,6 +603,10 @@ function ensureMaterialLightCapacity(mesh: AbstractMesh, requiredCapacity: numbe
     }
 }
 
-function sameLights(current: readonly unknown[], selected: readonly unknown[]): boolean {
-    return current.length === selected.length && current.every((light, index) => light === selected[index])
+export function sameLights(current: readonly unknown[], selected: readonly unknown[]): boolean {
+    if (current.length !== selected.length) return false
+    for (let i = 0; i < current.length; i++) {
+        if (current[i] !== selected[i]) return false
+    }
+    return true
 }

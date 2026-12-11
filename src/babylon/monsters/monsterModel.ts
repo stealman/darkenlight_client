@@ -24,6 +24,8 @@ import { Lights } from '@/babylon/scene/lights'
 import { MyPlayer } from '@/data/myPlayer'
 import { worldLoading } from '@/gui/worldLoading'
 import { getMonsterAttackAnimationSpeed, MonsterAttackEffects, type MonsterAttackEffectKind } from '@/babylon/gfx/monsterAttackEffect'
+import type { MonsterIdleSunShadow } from './monsterIdleSunShadow'
+import type { MonsterIdleBodyBatch, MonsterIdleModel } from './monsterIdleModel'
 
 const FAR_LOD_DISTANCE_SQUARED = 26 ** 2
 const NEAR_LOD_DISTANCE_SQUARED = 24 ** 2
@@ -36,6 +38,10 @@ export class MonsterModel implements EquipBearer {
     viewRequested: boolean = false
     preparingFirstView: boolean = false
     private queuedFirstView = false
+    private idleSunShadow?: MonsterIdleSunShadow
+    private idleModel?: MonsterIdleModel
+    private idleBodyBatch?: MonsterIdleBodyBatch
+    private originalLayerMask = 0
     selected: boolean = false
     selectedMaterialApplied: boolean = false
     node: Mesh
@@ -91,6 +97,8 @@ export class MonsterModel implements EquipBearer {
      */
     initializeModel() {
         this.template = MonsterLoader.getMonsterClone(this.type)
+        this.idleSunShadow = MonsterLoader.idleSunShadows.get(this.template.id)
+        this.idleModel = MonsterLoader.idleModels.get(this.template.id)
         this.template.monster = this.parent
         this.node = this.template.node
         this.mesh = this.template.mesh
@@ -167,7 +175,8 @@ export class MonsterModel implements EquipBearer {
         this.worldMatrix.decompose(undefined, this.rotationQuaternion, undefined)
 
         this.equipSet.forEach(item => {
-            item.onFrame()
+            // Full bone attachments are sampled during EquipManager's render upload.
+            if (!this.idleBodyBatch || !item.attachmentWorldMatrix) item.onFrame()
         })
     }
 
@@ -189,6 +198,17 @@ export class MonsterModel implements EquipBearer {
                     this.activeAnims.delete(anim)
                 }
             })
+        }
+
+        if (this.idleSunShadow && this.mesh.isEnabled() && !this.isDying) {
+            const settledIdle = this.idleBodyBatch !== undefined
+                || (this.activeAnims.size === 1 && this.idleAnim?.running === true && this.idleAnim.weight === 1)
+            if ((settledIdle || this.idleAnimationFrozen) && this.idleAnim) this.idleSunShadow.useIdleCaster(this.mesh, this.idleAnim)
+            if (settledIdle && this.idleAnim && this.idleModel && !this.selected && !Lights.indoor && Lights.daylightFactor === 1) {
+                this.updateIdleBody(this.idleModel, this.idleAnim)
+            } else {
+                this.leaveIdleBody()
+            }
         }
 
         // Dying fade out
@@ -350,6 +370,7 @@ export class MonsterModel implements EquipBearer {
         this.pendingAttackSoundAnim = null
 
         if (!animate) {
+            this.leaveIdleBody(false)
             if (this.idleAnimationFrozen) return
 
             this.activeAnims.forEach(anim => anim.stop())
@@ -361,12 +382,59 @@ export class MonsterModel implements EquipBearer {
         }
 
         this.idleAnimationFrozen = false
-        this.transitionToAnimation(this.idleAnim!, true, true, 1.0)
+        if (!this.idleBodyBatch) this.transitionToAnimation(this.idleAnim!, true, true, 1.0)
+    }
+
+    private updateIdleBody(model: MonsterIdleModel, idle: MeshAnimation) {
+        const current = this.idleBodyBatch
+        const next = current?.matches(this.mesh) ? current : model.getBatch(this.mesh)
+        if (!next) {
+            this.leaveIdleBody()
+            return
+        }
+        if (next !== current) {
+            if (current) {
+                current.remove(this.mesh)
+            } else {
+                model.start(idle)
+                idle.stop()
+                this.activeAnims.delete(idle)
+                this.originalLayerMask = this.mesh.layerMask
+                // Keep the individual mesh in local shadow lists with the shared pose.
+                this.mesh.layerMask = 0
+                this.mesh.skeleton = model.skeleton
+                ActiveMeshFreezer.setSkeletonActive(this.skeleton, false)
+            }
+            this.idleBodyBatch = next
+        }
+        next.use(this.mesh)
+    }
+
+    private leaveIdleBody(resumeAnimation = true) {
+        if (!this.idleBodyBatch) return
+        this.idleBodyBatch.remove(this.mesh)
+        this.idleBodyBatch = undefined
+        this.mesh.layerMask = this.originalLayerMask
+        this.mesh.skeleton = this.skeleton
+        if (resumeAnimation && this.idleAnim) {
+            const idle = this.idleAnim
+            const frame = this.idleModel?.frame ?? idle.fromFrame
+            idle.start(false, 1, true)
+            idle.actualFrame = Math.max(0, frame - idle.fromFrame)
+            idle.animation.goToFrame(frame)
+            this.activeAnims.add(idle)
+        }
+        ActiveMeshFreezer.setSkeletonActive(this.skeleton, true)
+    }
+
+    getSharedAttachmentJoint(bone: Bone): Matrix | undefined {
+        return this.idleBodyBatch ? this.idleModel?.getJoint(bone) : undefined
     }
 
     setSelectedVisual(selected: boolean) {
         this.selected = selected
         if (!this.initialized) return
+        if (selected) this.leaveIdleBody()
 
         this.refreshSelectedMaterial()
     }
@@ -433,6 +501,10 @@ export class MonsterModel implements EquipBearer {
 
     transitionToAnimation(target: MeshAnimation | undefined, fadeIn: boolean = false, loop = false, speed = 1.0) {
         if (!this.isActive() || target == null) return
+        if (target !== this.idleAnim) {
+            this.leaveIdleBody()
+            this.idleSunShadow?.useAnimatedCaster(this.mesh)
+        }
 
         this.activeAnims.forEach(anim => {
             if (anim !== target) {
@@ -444,6 +516,8 @@ export class MonsterModel implements EquipBearer {
             if (target.weightChange < 0) target.fadeIn()
         } else if (this.mesh) {
             target.start(fadeIn, speed, loop)
+            const sharedFrame = target === this.idleAnim ? this.idleModel?.frame : undefined
+            if (sharedFrame !== undefined) target.actualFrame = Math.max(0, sharedFrame - target.fromFrame)
             this.activeAnims.add(target)
         }
     }
@@ -515,6 +589,8 @@ export class MonsterModel implements EquipBearer {
         this.viewRequested = false
         this.pendingAttackSoundAnim = null
         if (this.initialized) {
+            this.leaveIdleBody(false)
+            this.idleSunShadow?.useAnimatedCaster(this.mesh)
             ActiveMeshFreezer.setSkeletonActive(this.skeleton, false)
             // The base group is only a source for the actual animation clips.
             // Paused clip animatables otherwise remain in Babylon's per-frame

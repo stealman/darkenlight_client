@@ -91,6 +91,14 @@ export class MonsterTemplate {
             this.activateClone(clone)
             return clone
         }
+        const clone = this.createVisualClone()
+        this.clonesAct.push(clone)
+        Lights.addShadowCaster(clone.mesh, true, false, true)
+        Lights.registerActorLightMesh(clone.mesh)
+        return clone
+    }
+
+    createVisualClone(): MonsterTemplate {
         const entries = this.assetContainer!.instantiateModelsToScene(undefined, false, {
             doNotInstantiate: true,
         })
@@ -118,13 +126,8 @@ export class MonsterTemplate {
 
         clone.skeleton = entries.skeletons[0]
         clone.mesh!.skeleton = entries.skeletons[0]
-            clone.mesh!.isPickable = true
-
+        clone.mesh!.isPickable = true
         clone.animation = entries.animationGroups[0]
-
-        this.clonesAct.push(clone)
-        Lights.addShadowCaster(clone.mesh, true, false, true)
-        Lights.registerActorLightMesh(clone.mesh)
         return clone
     }
 

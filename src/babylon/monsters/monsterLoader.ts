@@ -6,13 +6,20 @@ import { Renderer } from '@/babylon/scene/renderer'
 import { Lights } from '@/babylon/scene/lights'
 import { modelAssetUrl } from '@/babylon/modelAssetUrl'
 import { Settings } from '@/settings/settings'
+import { MonsterIdleSunShadow } from './monsterIdleSunShadow'
+import { MonsterIdleModel } from './monsterIdleModel'
 
+// Independent A/B switches for idle bodies and sun shadow animation.
+const SHARED_MONSTER_IDLE_MODELS_ENABLED = true
+const ANIMATED_MONSTER_IDLE_SUN_SHADOWS_ENABLED = true
 const DISTANCE_LOD_FOLDERS = new Set(['arachnids', 'bats', 'kobolds', 'rodents', 'skeletons', 'zombies'])
 
 export const MonsterLoader = {
     monstersMeshes: [] as Mesh[],
     monsterTemplates: new Map<number, MonsterTemplate>(),
     modelContainers: new Map<string, AssetContainer>(),
+    idleSunShadows: new Map<number, MonsterIdleSunShadow>(),
+    idleModels: new Map<number, MonsterIdleModel>(),
     shavedSheepMaterial: null as PBRMaterial | null,
     selectedShavedSheepMaterial: null as PBRMaterial | null,
 
@@ -20,6 +27,12 @@ export const MonsterLoader = {
         this.monstersMeshes = []
         this.monsterTemplates.clear()
         this.modelContainers.clear()
+        this.idleSunShadows.clear()
+        this.idleModels.clear()
+        if (Settings.isShadowsEnabled()) {
+            this.idleSunShadows.set(MonsterTemplates.KOBOLD.id, new MonsterIdleSunShadow('kobold', Renderer.scene, Lights.shadow))
+            this.idleSunShadows.set(MonsterTemplates.KOBOLD_PACK_LEADER.id, new MonsterIdleSunShadow('kobold-leader', Renderer.scene, Lights.shadow))
+        }
         this.shavedSheepMaterial = null
         this.selectedShavedSheepMaterial = null
         for (const key in MonsterTemplates) {
@@ -142,6 +155,15 @@ export const MonsterLoader = {
         mobType.setAssetContainer(assetContainer)
         await this.prepareDistanceLod(mobType, assetContainer, path)
         mobType.setMaterials(material, selectedMaterial)
+        const idleShadow = this.idleSunShadows.get(mobType.id)
+        if (idleShadow) {
+            const useSharedIdleBody = SHARED_MONSTER_IDLE_MODELS_ENABLED && Renderer.scene.getEngine().getCaps().instancedArrays
+            if (useSharedIdleBody || ANIMATED_MONSTER_IDLE_SUN_SHADOWS_ENABLED) {
+                const idleModel = new MonsterIdleModel(mobType, () => idleShadow.needsAnimatedPose)
+                if (useSharedIdleBody) this.idleModels.set(mobType.id, idleModel)
+                if (ANIMATED_MONSTER_IDLE_SUN_SHADOWS_ENABLED) idleShadow.setIdleModel(idleModel)
+            }
+        }
         if (mobType.id === 1201) {
             const texture = new Texture(directory + 'sheep_shaved.png', Renderer.scene, {invertY: false})
             texture.hasAlpha = true

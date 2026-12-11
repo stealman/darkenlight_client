@@ -124,7 +124,11 @@ export class EquipItem {
     updateAttachmentWorldMatrix() {
         if (!this.attachmentLocalMatrix || !this.attachmentWorldMatrix) return
         const joint = this.attachmentUsesJoint ? this.bone.getTransformNode() : null
-        if (joint) {
+        const sharedJoint = joint && this.parent.getSharedAttachmentJoint?.(this.bone)
+        if (sharedJoint) {
+            this.attachmentLocalMatrix.multiplyToRef(sharedJoint, this.attachmentBoneWorld)
+            this.attachmentBoneWorld.multiplyToRef(this.parent.worldMatrix, this.attachmentWorldMatrix)
+        } else if (joint) {
             this.attachmentLocalMatrix.multiplyToRef(joint.computeWorldMatrix(true), this.attachmentWorldMatrix)
         } else {
             this.bone.getSkeleton().prepare()
@@ -782,6 +786,7 @@ export const EquipManager = {
 
 export interface EquipBearer {
     getEquipmentDebugLabel?(): string
+    getSharedAttachmentJoint?(bone: Bone): Matrix | undefined
     worldMatrix: Matrix
     rotationQuaternion: Quaternion
     getOwnerId(): number
