@@ -1,0 +1,15 @@
+{
+  "arachnids/great-spider.gltf": [500, 680],
+  "bats/bat.gltf": [500, 680],
+  "cats/cat.gltf": [0, 75],
+  "deers/deer.gltf": [0, 75],
+  "deers/hind.gltf": [0, 75],
+  "kobolds/kobold.gltf": [425, 545],
+  "kobolds/kobold-leader.gltf": [425, 545],
+  "rodents/rat.gltf": [500, 680],
+  "sheeps/sheep.gltf": [0, 75],
+  "skeletons/skeleton.gltf": [0, 75],
+  "skeletons/skeleton-warrior.gltf": [0, 75],
+  "wights/wraith.gltf": [0, 75],
+  "zombies/zombie.gltf": [0, 75]
+}

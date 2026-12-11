@@ -143,7 +143,15 @@ export class EquipItem {
             this.updateAttachmentWorldMatrix()
             return
         }
-        const m = this.bone.getFinalMatrix()
+        this.updateBonePose(this.bone.getFinalMatrix())
+    }
+
+    updateSharedBoneAttachment() {
+        const matrix = this.parent.getSharedAttachmentBoneMatrix?.(this.bone)
+        if (matrix) this.updateBonePose(matrix)
+    }
+
+    private updateBonePose(m: Matrix) {
         m.getTranslationToRef(this.localPosition)
         Quaternion.FromRotationMatrixToRef(m, this.boneRotationQuaternion)
 
@@ -396,6 +404,7 @@ export interface EquipThinInstance {
     modelModifierMatrix?: Matrix | null
     attachmentWorldMatrix?: Matrix | null
     updateAttachmentWorldMatrix?(): void
+    updateSharedBoneAttachment?(): void
     updateWeaponTrail?(instance: Matrix, meshWorld: Matrix): void
     castsOutdoorShadow?: boolean
 }
@@ -711,6 +720,7 @@ export const EquipManager = {
                 if (item.attachmentWorldMatrix) {
                     item.updateAttachmentWorldMatrix?.()
                 } else {
+                    item.updateSharedBoneAttachment?.()
                     Matrix.TranslationToRef(item.position.x, item.position.y, item.position.z, this._tmpPos)
                     Matrix.FromQuaternionToRef(item.quaternion, this._tmpRot)
 
@@ -787,6 +797,7 @@ export const EquipManager = {
 export interface EquipBearer {
     getEquipmentDebugLabel?(): string
     getSharedAttachmentJoint?(bone: Bone): Matrix | undefined
+    getSharedAttachmentBoneMatrix?(bone: Bone): Matrix | undefined
     worldMatrix: Matrix
     rotationQuaternion: Quaternion
     getOwnerId(): number

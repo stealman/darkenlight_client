@@ -1,5 +1,5 @@
 import { MonsterModel } from '@/babylon/monsters/monsterModel'
-import { KOBOLD_BOW, MonsterAATypes, MonsterGroups, MonsterType, MonsterTypes } from '@/babylon/monsters/codebook/monsterCodebook'
+import { KOBOLD_BOW, MonsterAATypes, MonsterType, MonsterTypes } from '@/babylon/monsters/codebook/monsterCodebook'
 import { Utils } from '@/utils/utils'
 import { TransformNode, Vector3 } from '@babylonjs/core'
 import { ViewportManager } from '@/utils/viewport'
@@ -212,16 +212,8 @@ export class Monster implements Attackable, EffectTarget {
                 this.pos.z -= (Math.sin(this.moveAngle + Math.PI / 4) * stepSize)
             }
             if (this.model.initialized) this.model.doWalk()
-        } else {
-            if (this.model.initialized) {
-                const idleDistance = Settings.getIdleAnimationDistance()
-                const dx = this.pos.x - MyPlayer.myChar.pos.x
-                const dz = this.pos.z - MyPlayer.myChar.pos.z
-                const animateIdle = !Settings.isDetalLevelLow() && (this.mobType.group === MonsterGroups.BATS
-                    ? this.insideView
-                    : dx * dx + dz * dz <= idleDistance * idleDistance)
-                this.model.doIdle(animateIdle)
-            }
+        } else if (this.model.initialized) {
+            this.model.doIdle()
         }
 
         this.logicYpos = Utils.calculateCharacterYPos(this.pos.x, this.pos.z, 0.4)

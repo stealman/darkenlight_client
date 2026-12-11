@@ -6,6 +6,7 @@ import { Lights } from '@/babylon/scene/lights'
 import { Settings } from '@/settings/settings'
 import { MeshAnimation } from '@/babylon/animations/animation'
 import { MonsterPersistentEffectType, MonsterPersistentEffectTypes } from '@/babylon/gfx/monsterPersistentEffectTypes'
+import idleClips from './monsterIdleClips.json'
 
 export class MonsterTemplate {
     static readonly MODEL_EXTENSION = '.gltf'
@@ -66,6 +67,13 @@ export class MonsterTemplate {
 
     static withExtension(name: string, extension: string): string {
         return name.endsWith(extension) ? name : `${name}${extension}`
+    }
+
+    get modelPath(): string { return `${this.assetFolder}/${this.meshName}` }
+
+    getIdleClip(name = 'Idle'): MeshAnimation {
+        const [from, to] = (idleClips as Record<string, number[]>)[this.modelPath]
+        return this.getAnimationClip(name, from, to)
     }
 
     setAssetContainer (assetContainer: AssetContainer) {

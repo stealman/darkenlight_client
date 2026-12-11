@@ -1,5 +1,5 @@
 import { Matrix, Mesh } from '@babylonjs/core'
-import type { Bone, Light, TransformNode } from '@babylonjs/core'
+import type { Bone, Geometry, Light, TransformNode } from '@babylonjs/core'
 import type { MeshAnimation } from '@/babylon/animations/animation'
 import { updateWorldInstanceBuffers } from '@/babylon/world/worldInstanceBuffers'
 import { ActiveMeshFreezer } from '@/babylon/scene/activeMeshFreezer'
@@ -13,7 +13,10 @@ export class MonsterIdleBodyBatch {
     private lights: readonly Light[] = []
     ready = false
 
-    constructor(readonly mesh: Mesh, lights: readonly Light[]) {
+    constructor(readonly mesh: Mesh, readonly sourceGeometry: Geometry, lights: readonly Light[]) {
+        sourceGeometry.applyToMesh(mesh)
+        // Babylon stores thin-instance buffers on the geometry. Isolate this batch before binding them.
+        mesh.makeGeometryUnique()
         updateWorldInstanceBuffers(mesh, [Matrix.Identity()], [], false)
         this.setLights(lights)
     }
@@ -21,7 +24,8 @@ export class MonsterIdleBodyBatch {
     get size() { return this.matrices.size }
 
     matches(body: Mesh) {
-        return this.mesh.geometry === body.geometry && sameLights(this.lights, body.lightSources)
+        return this.sourceGeometry === body.geometry && this.mesh.material === body.material
+            && sameLights(this.lights, body.lightSources)
     }
 
     setLights(lights: readonly Light[]) {
@@ -63,49 +67,57 @@ export class MonsterIdleBodyBatch {
 }
 
 export class MonsterIdleModel {
-    private readonly rig: MonsterTemplate
-    private readonly inverseBody: Matrix
+    private rig?: MonsterTemplate
+    private inverseBody?: Matrix
+    private skeletonFrame = -1
     private readonly batches: MonsterIdleBodyBatch[] = []
+    private readonly bones = new Map<string, Bone>()
     private readonly joints = new Map<string, {node: TransformNode, matrix: Matrix, frame: number}>()
 
-    constructor(template: MonsterTemplate, private readonly needsShadowPose: () => boolean) {
-        this.rig = template.createVisualClone()
-        this.rig.node.setEnabled(false)
-        this.inverseBody = this.rig.mesh.computeWorldMatrix(true).clone().invert()
-        this.rig.mesh.getScene().onBeforeRenderObservable.add(() => this.flush())
+    constructor(private readonly template: MonsterTemplate, private readonly needsShadowPose: () => boolean) {}
+
+    private getRig(): MonsterTemplate {
+        if (this.rig) return this.rig
+        const rig = this.rig = this.template.createVisualClone()
+        rig.node.setEnabled(false)
+        this.inverseBody = rig.mesh.computeWorldMatrix(true).clone().invert()
+        // Publish batch visibility before ActiveMeshFreezer checks its active mesh list.
+        rig.mesh.getScene().onBeforeRenderObservable.add(() => this.flush(rig), -1, true)
+        return rig
     }
 
-    get skeleton() { return this.rig.skeleton }
+    get skeleton() { return this.getRig().skeleton }
 
     get frame(): number | undefined {
-        return this.rig.animation.isStarted ? this.rig.animation.getCurrentFrame() : undefined
+        return this.rig?.animation.isStarted ? this.rig.animation.getCurrentFrame() : undefined
     }
 
     getSkinMatrices(): Float32Array {
         this.skeleton.prepare()
-        return this.skeleton.getTransformMatrices(this.rig.mesh)
+        return this.skeleton.getTransformMatrices(this.getRig().mesh)
     }
 
     getBatch(body: Mesh): MonsterIdleBodyBatch | undefined {
-        if (this.skeleton.needInitialSkinMatrix || !body.geometry) return
+        const geometry = body.geometry
+        if (this.skeleton.needInitialSkinMatrix || !geometry || body.morphTargetManager?.numInfluencers) return
         let batch = this.batches.find(candidate => candidate.matches(body))
         if (!batch) {
-            batch = this.batches.find(candidate => candidate.size === 0 && candidate.ready && candidate.mesh.geometry === body.geometry)
+            batch = this.batches.find(candidate => candidate.size === 0 && candidate.ready && candidate.sourceGeometry === geometry)
             if (batch) {
+                batch.mesh.material = body.material
                 batch.setLights(body.lightSources)
             } else {
-                const mesh = new Mesh(`${this.rig.meshName}:idle-body`, body.getScene())
-                body.geometry.applyToMesh(mesh)
+                const mesh = new Mesh(`${this.template.meshName}:idle-body`, body.getScene())
                 mesh.setEnabled(false)
                 mesh.skeleton = this.skeleton
                 mesh.numBoneInfluencers = body.numBoneInfluencers
                 mesh.sideOrientation = body.sideOrientation
                 mesh.receiveShadows = body.receiveShadows
-                mesh.material = this.rig.material ?? null
+                mesh.material = body.material
                 mesh.isPickable = false
                 mesh.alwaysSelectAsActiveMesh = true
                 mesh.doNotSyncBoundingInfo = true
-                batch = new MonsterIdleBodyBatch(mesh, body.lightSources)
+                batch = new MonsterIdleBodyBatch(mesh, geometry, body.lightSources)
                 this.batches.push(batch)
             }
         }
@@ -120,32 +132,53 @@ export class MonsterIdleModel {
     }
 
     start(idle: MeshAnimation) {
-        if (this.rig.animation.isStarted) return
-        this.rig.animation.start(true, 1, idle.fromFrame, idle.toFrame)
-        this.rig.animation.goToFrame(idle.fromFrame + idle.actualFrame % (idle.toFrame - idle.fromFrame))
+        const {animation} = this.getRig()
+        if (animation.isStarted) return
+        animation.start(true, 1, idle.fromFrame, idle.toFrame)
+        animation.goToFrame(idle.fromFrame + idle.actualFrame % (idle.toFrame - idle.fromFrame))
         ActiveMeshFreezer.setSkeletonActive(this.skeleton, true)
+    }
+
+    getBoneMatrix(bone: Bone): Matrix | undefined {
+        const sharedBone = this.getSharedBone(bone)
+        if (!sharedBone) return
+        const frame = this.skeleton.getScene().getFrameId()
+        if (this.skeletonFrame !== frame) {
+            this.skeleton.prepare(true)
+            this.skeletonFrame = frame
+        }
+        return sharedBone.getFinalMatrix()
+    }
+
+    private getSharedBone(bone: Bone): Bone | undefined {
+        let sharedBone = this.bones.get(bone.name)
+        if (!sharedBone) {
+            sharedBone = this.skeleton.bones.find(candidate => candidate.name === bone.name)
+            if (sharedBone) this.bones.set(bone.name, sharedBone)
+        }
+        return sharedBone
     }
 
     getJoint(bone: Bone): Matrix | undefined {
         let joint = this.joints.get(bone.name)
         if (!joint) {
-            const node = this.skeleton.bones.find(candidate => candidate.name === bone.name)?.getTransformNode()
+            const node = this.getSharedBone(bone)?.getTransformNode()
             if (!node) return
             joint = {node, matrix: Matrix.Identity(), frame: -1}
             this.joints.set(bone.name, joint)
         }
         const frame = joint.node.getScene().getFrameId()
         if (joint.frame !== frame) {
-            joint.node.computeWorldMatrix(true).multiplyToRef(this.inverseBody, joint.matrix)
+            joint.node.computeWorldMatrix(true).multiplyToRef(this.inverseBody!, joint.matrix)
             joint.frame = frame
         }
         return joint.matrix
     }
 
-    private flush() {
+    private flush(rig: MonsterTemplate) {
         for (const batch of this.batches) batch.flush()
-        if (this.rig.animation.isStarted && !this.needsShadowPose() && this.batches.every(batch => batch.size === 0)) {
-            this.rig.animation.stop(true)
+        if (rig.animation.isStarted && !this.needsShadowPose() && this.batches.every(batch => batch.size === 0)) {
+            rig.animation.stop(true)
             ActiveMeshFreezer.setSkeletonActive(this.skeleton, false)
         }
     }

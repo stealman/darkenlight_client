@@ -14,7 +14,7 @@ export const MonsterBonesAnims = {
         model.lhandNode.attachToBone(model.lhandBone, model.mesh)
 
         const template = model.template
-        model.idleAnim = template.getAnimationClip('Idle', 0, 75)
+        model.idleAnim = template.getIdleClip()
         model.walkAnim = template.getAnimationClip('Walk', 76, 225)
         model.deadAnim = template.getAnimationClip('Dead', 426, 500)
         model.attackBowAnim = template.getAnimationClip('BowAim', 526, 600)
@@ -35,7 +35,6 @@ export const MonsterBonesAnims = {
 
     initZombie(model: MonsterModel) {
         const animations = [
-            { name: 'Idle', startFrame: 0, endFrame: 75 },
             { name: 'Walk', startFrame: 76, endFrame: 225 },
             { name: 'Attack', startFrame: 226, endFrame: 300 },
             { name: 'AttackSlash', startFrame: 326, endFrame: 400 },
@@ -46,15 +45,14 @@ export const MonsterBonesAnims = {
             return model.template.getAnimationClip(name, startFrame, endFrame)
         });
 
-        model.idleAnim = groups[0]
-        model.walkAnim = groups[1]
-        model.attackAnims = [groups[2], groups[3]]
-        model.deadAnim = groups[4]
+        model.idleAnim = model.template.getIdleClip()
+        model.walkAnim = groups[0]
+        model.attackAnims = [groups[1], groups[2]]
+        model.deadAnim = groups[3]
     },
 
     initWight(model: MonsterModel) {
         const animations = [
-            { name: 'Idle', startFrame: 0, endFrame: 75 },
             { name: 'Walk', startFrame: 76, endFrame: 225 },
             { name: 'Attack1', startFrame: 226, endFrame: 300 },
             { name: 'Attack2', startFrame: 326, endFrame: 400 },
@@ -65,14 +63,14 @@ export const MonsterBonesAnims = {
             return model.template.getAnimationClip(name, startFrame, endFrame)
         })
 
-        model.idleAnim = groups[0]
-        model.walkAnim = groups[1]
-        model.attackAnims = [groups[2], groups[3]]
-        model.deadAnim = groups[4]
+        model.idleAnim = model.template.getIdleClip()
+        model.walkAnim = groups[0]
+        model.attackAnims = [groups[1], groups[2]]
+        model.deadAnim = groups[3]
     },
 
     initDeer(model: MonsterModel) {
-        model.idleAnim = model.template.getAnimationClip('DeerIdle', 0, 75)
+        model.idleAnim = model.template.getIdleClip('DeerIdle')
         model.walkAnim = model.template.getAnimationClip('DeerWalk', 76, 225)
         // Huntable deer flee instead of attacking; keep the unused attack slot valid.
         model.attackAnims = [model.template.getAnimationClip('DeerAttack', 0, 75)]
@@ -80,14 +78,14 @@ export const MonsterBonesAnims = {
     },
 
     initSheep(model: MonsterModel) {
-        model.idleAnim = model.template.getAnimationClip('SheepIdle', 0, 75)
+        model.idleAnim = model.template.getIdleClip('SheepIdle')
         model.walkAnim = model.template.getAnimationClip('SheepWalk', 76, 225)
     },
 
     initGreatSpider(model: MonsterModel) {
         // The spider faces +Z, while the standard monster yaw assumes +X.
         model.modelYAngleOffset = 3 * Math.PI / 4
-        model.idleAnim = model.template.getAnimationClip('Idle', 500, 680)
+        model.idleAnim = model.template.getIdleClip()
         model.walkAnim = model.template.getAnimationClip('Walk', 0, 75)
         model.attackAnims = [
             model.template.getAnimationClip('Ground Lunge', 100, 175),
@@ -126,7 +124,7 @@ export const MonsterBonesAnims = {
                     return { ...key, value: (key.value as Quaternion).multiply(pitch) }
                 }))
             } : undefined)
-        model.idleAnim = template.getAnimationClip('Idle', 500, 680)
+        model.idleAnim = template.getIdleClip()
         model.walkAnim = template.getAnimationClip('Walk', 0, 75)
         model.attackAnims = [
             attackClip('Lunging Bite', 100, 175, Math.PI / 12),
@@ -143,7 +141,7 @@ export const MonsterBonesAnims = {
         model.chestBone = skeleton.bones.find(bone => bone.name === 'Chest')!
         model.rhandBone = skeleton.bones.find(bone => bone.name === 'Grip.R')!
         model.lhandBone = skeleton.bones.find(bone => bone.name === 'Hand.L')!
-        model.idleAnim = template.getAnimationClip('Idle', 425, 545)
+        model.idleAnim = template.getIdleClip()
         model.walkAnim = template.getAnimationClip('Walk', 0, 75)
         if (hunter) {
             model.bowRhandBone = skeleton.bones.find(bone => bone.name === 'BowGrip.R')!
@@ -168,7 +166,7 @@ export const MonsterBonesAnims = {
         if (model.type.attackEffect === 'batLightning') {
             model.chestBone = model.skeleton.bones.find(bone => bone.name === 'Chest')!
         }
-        model.idleAnim = template.getAnimationClip('Hover', 500, 680)
+        model.idleAnim = template.getIdleClip('Hover')
         model.walkAnim = template.getAnimationClip('Flight', 0, 75)
         model.attackAnims = [
             template.getAnimationClip('Diving Bite', 100, 175),
@@ -179,7 +177,6 @@ export const MonsterBonesAnims = {
 
     initCat(model: MonsterModel) {
         const animations = [
-            { name: "Idle", startFrame: 0, endFrame: 75 },
             { name: "Walk", startFrame: 76, endFrame: 225 },
             { name: "Attack", startFrame: 226, endFrame: 300 },
             { name: "Dead", startFrame: 326, endFrame: 400 },
@@ -189,9 +186,9 @@ export const MonsterBonesAnims = {
             return model.template.getAnimationClip(name, startFrame, endFrame)
         });
 
-        model.idleAnim = groups[0]
-        model.walkAnim = groups[1]
-        model.attackAnims = [groups[2]]
-        model.deadAnim = groups[3]
+        model.idleAnim = model.template.getIdleClip()
+        model.walkAnim = groups[0]
+        model.attackAnims = [groups[1]]
+        model.deadAnim = groups[2]
     }
 }

@@ -326,6 +326,77 @@ test('the active mesh list only refreezes after movement stops', () => {
     assert.equal(freezer.unfreezeCount, 1)
 })
 
+test('switching idle light batches updates the active mesh list in the same frame', async () => {
+    const core = await import('@babylonjs/core/index.js')
+    const engine = new core.NullEngine()
+    const scene = new core.Scene(engine)
+    const {ActiveMeshFreezer: freezer} = loadModule('babylon/scene/activeMeshFreezer.ts', {'@babylonjs/core': core})
+    const buffers = loadModule('babylon/world/worldInstanceBuffers.ts', {'@babylonjs/core': core})
+    const {MonsterIdleModel} = loadModule('babylon/monsters/monsterIdleModel.ts', {
+        '@babylonjs/core': core,
+        '@/babylon/scene/activeMeshFreezer': {ActiveMeshFreezer: freezer},
+        '@/babylon/world/worldInstanceBuffers': buffers,
+        '@/babylon/scene/lighting/meshLighting': {
+            sameLights: (a, b) => a.length === b.length && a.every((light, index) => light === b[index]),
+        },
+    })
+    try {
+        scene.activeCamera = new core.FreeCamera('camera', new core.Vector3(0, 0, -6), scene)
+        const body = core.MeshBuilder.CreateBox('body', {}, scene)
+        body.material = new core.StandardMaterial('body', scene)
+        body.material.isReadyForSubMesh = () => true
+        body.layerMask = 0
+        const firstLight = new core.HemisphericLight('first', core.Vector3.Up(), scene)
+        const secondLight = new core.HemisphericLight('second', core.Vector3.Up(), scene)
+        freezer.initialize(scene)
+        freezer.start()
+        const idle = new MonsterIdleModel({
+            meshName: 'monster',
+            createVisualClone() {
+                const node = new core.TransformNode('rig', scene)
+                return {
+                    node,
+                    mesh: body.clone('rig body', node),
+                    skeleton: new core.Skeleton('rig', 'rig', scene),
+                    animation: new core.AnimationGroup('idle', scene),
+                }
+            },
+        }, () => false)
+        body._lightSources = [firstLight]
+        const first = idle.getBatch(body)
+        const firstMatrixBuffer = first.mesh.getVertexBuffer('world0')
+        first.use(body)
+        body._lightSources = [secondLight]
+        const second = idle.getBatch(body)
+        assert.notEqual(first, second)
+        assert.ok(first.mesh.getVertexBuffer('world0') === firstMatrixBuffer, 'creating a second batch must preserve existing matrices')
+        assert.notEqual(second.mesh.getVertexBuffer('world0'), firstMatrixBuffer)
+        assert.ok(!body.isVerticesDataPresent('world0'))
+        assert.equal(idle.getBatch(body), second)
+
+        scene.render()
+        freezer.lastChangeAt = -Infinity
+        freezer.afterRender()
+        assert.equal(freezer.frozen, true)
+        assert.equal(second.mesh.isEnabled(), false)
+
+        first.remove(body)
+        second.use(body)
+        scene.render()
+
+        const active = scene.getActiveMeshes()
+        const visible = active.data.slice(0, active.length)
+        assert.ok(visible.includes(second.mesh))
+        assert.ok(!visible.includes(first.mesh))
+
+        body._lightSources = []
+        assert.equal(idle.getBatch(body), first)
+    } finally {
+        scene.dispose()
+        engine.dispose()
+    }
+})
+
 test('actor preparation processes one job per frame and releases waiters on scene disposal', async () => {
     const visual = loadModule('babylon/scene/actorVisualPreparation.ts', {})
     let dispose

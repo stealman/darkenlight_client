@@ -2,13 +2,18 @@ import { BoundingInfo, Material, Matrix, Mesh, StandardMaterial, Vector3, Vertex
 import type { Scene, ShadowGenerator } from '@babylonjs/core'
 import type { MeshAnimation } from '@/babylon/animations/animation'
 import { SunShadowProxyBatch } from '@/babylon/world/sunShadowProxyBatch'
-import geometry from './codebook/koboldIdleShadowGeometry.json'
+import geometry from './codebook/monsterIdleShadowGeometry.json'
 import type { MonsterIdleModel } from './monsterIdleModel'
+import type { MonsterTemplate } from './codebook/monsterTemplates'
+
+type IdleShadowGeometry = (typeof geometry)[keyof typeof geometry]
+const shadowGeometry: Readonly<Record<string, IdleShadowGeometry>> = geometry
+const shadowMaterials = new WeakMap<Scene, StandardMaterial>()
 
 export class MonsterIdleSunShadow {
     private readonly batch: SunShadowProxyBatch
     private readonly mesh: Mesh
-    private readonly geometry: (typeof geometry)[keyof typeof geometry]
+    private readonly geometry: IdleShadowGeometry
     private readonly posedPositions: Float32Array
     private readonly instances = new Map<Mesh, Matrix>()
     private idleModel?: MonsterIdleModel
@@ -16,9 +21,10 @@ export class MonsterIdleSunShadow {
     private renderedFrame?: number
     private dirty = false
 
-    constructor(name: keyof typeof geometry, scene: Scene, private readonly sun: ShadowGenerator) {
+    constructor(template: MonsterTemplate, scene: Scene, private readonly sun: ShadowGenerator) {
+        const name = template.meshName.replace(/\.gltf$/, '')
         const mesh = this.mesh = new Mesh(`${name}:idle-sun-shadow`, scene)
-        const { positions, indices, minimum, maximum } = this.geometry = geometry[name]
+        const { positions, indices, minimum, maximum } = this.geometry = shadowGeometry[template.modelPath]
         this.posedPositions = new Float32Array(positions)
         const data = new VertexData()
         data.positions = this.posedPositions
@@ -30,8 +36,12 @@ export class MonsterIdleSunShadow {
         mesh.rawBoundingInfo = new BoundingInfo(min, max)
         mesh.setBoundingInfo(new BoundingInfo(min, max))
         mesh.sideOrientation = Material.ClockWiseSideOrientation
-        const material = new StandardMaterial(`${name}:idle-sun-shadow`, scene)
-        material.backFaceCulling = false
+        let material = shadowMaterials.get(scene)
+        if (!material) {
+            material = new StandardMaterial('monster-idle-sun-shadow', scene)
+            material.backFaceCulling = false
+            shadowMaterials.set(scene, material)
+        }
         mesh.material = material
         this.batch = new SunShadowProxyBatch(mesh, undefined, {
             registerCaster: caster => sun.addShadowCaster(caster, false),

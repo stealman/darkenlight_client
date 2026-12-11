@@ -69,7 +69,6 @@ export class MonsterModel implements EquipBearer {
     alternateDeadAnim: MeshAnimation | undefined
     activeAnims: Set<MeshAnimation>
     pendingAttackSoundAnim: MeshAnimation | null = null
-    idleAnimationFrozen: boolean = false
 
     weaponEquipItem: EquipItem | null = null
     shieldEquipItem: EquipItem | null = null
@@ -174,10 +173,8 @@ export class MonsterModel implements EquipBearer {
         this.worldMatrix = this.mesh.getWorldMatrix()
         this.worldMatrix.decompose(undefined, this.rotationQuaternion, undefined)
 
-        this.equipSet.forEach(item => {
-            // Full bone attachments are sampled during EquipManager's render upload.
-            if (!this.idleBodyBatch || !item.attachmentWorldMatrix) item.onFrame()
-        })
+        // Shared bone attachments are sampled during EquipManager's render upload.
+        if (!this.idleBodyBatch) this.equipSet.forEach(item => item.onFrame())
     }
 
     onAnimFrame() {
@@ -200,11 +197,11 @@ export class MonsterModel implements EquipBearer {
             })
         }
 
-        if (this.idleSunShadow && this.mesh.isEnabled() && !this.isDying) {
+        if (this.mesh.isEnabled() && !this.isDying) {
             const settledIdle = this.idleBodyBatch !== undefined
                 || (this.activeAnims.size === 1 && this.idleAnim?.running === true && this.idleAnim.weight === 1)
-            if ((settledIdle || this.idleAnimationFrozen) && this.idleAnim) this.idleSunShadow.useIdleCaster(this.mesh, this.idleAnim)
-            if (settledIdle && this.idleAnim && this.idleModel && !this.selected && !Lights.indoor && Lights.daylightFactor === 1) {
+            if (settledIdle && this.idleAnim) this.idleSunShadow?.useIdleCaster(this.mesh, this.idleAnim)
+            if (settledIdle && this.idleAnim && this.idleModel && !this.selected) {
                 this.updateIdleBody(this.idleModel, this.idleAnim)
             } else {
                 this.leaveIdleBody()
@@ -299,7 +296,6 @@ export class MonsterModel implements EquipBearer {
 
     doAttackAnimation(effect?: MonsterAttackEffectKind, playAttackSound = true) {
         if (!this.isActive()) return
-        this.idleAnimationFrozen = false
         const spearAttack = this.weaponEquipItem?.type.id === EquipSlotModelsCb.PRIMITIVE_SPEAR.modelId ? this.spearAttackAnim : undefined
         const anim = effect === 'venomSpit' ? this.venomSpitAnim : this.parent.isWeaponRanged() ? this.attackBowAnim
             : spearAttack ?? this.attackAnims[Utils.rollDice(this.attackAnims.length, true)]
@@ -362,27 +358,12 @@ export class MonsterModel implements EquipBearer {
 
     doWalk() {
         this.pendingAttackSoundAnim = null
-        this.idleAnimationFrozen = false
         this.transitionToAnimation(this.walkAnim!, true, true, this.parent.mobType.walkAnimSpeed)
     }
 
-    doIdle(animate: boolean) {
+    doIdle() {
         this.pendingAttackSoundAnim = null
-
-        if (!animate) {
-            this.leaveIdleBody(false)
-            if (this.idleAnimationFrozen) return
-
-            this.activeAnims.forEach(anim => anim.stop())
-            this.activeAnims.clear()
-            this.idleAnim?.start(false, 1, true)
-            this.idleAnim?.stop()
-            this.idleAnimationFrozen = true
-            return
-        }
-
-        this.idleAnimationFrozen = false
-        if (!this.idleBodyBatch) this.transitionToAnimation(this.idleAnim!, true, true, 1.0)
+        if (!this.idleBodyBatch) this.transitionToAnimation(this.idleAnim, true, true)
     }
 
     private updateIdleBody(model: MonsterIdleModel, idle: MeshAnimation) {
@@ -411,8 +392,9 @@ export class MonsterModel implements EquipBearer {
     }
 
     private leaveIdleBody(resumeAnimation = true) {
-        if (!this.idleBodyBatch) return
-        this.idleBodyBatch.remove(this.mesh)
+        const batch = this.idleBodyBatch
+        if (!batch) return
+        batch.remove(this.mesh)
         this.idleBodyBatch = undefined
         this.mesh.layerMask = this.originalLayerMask
         this.mesh.skeleton = this.skeleton
@@ -429,6 +411,10 @@ export class MonsterModel implements EquipBearer {
 
     getSharedAttachmentJoint(bone: Bone): Matrix | undefined {
         return this.idleBodyBatch ? this.idleModel?.getJoint(bone) : undefined
+    }
+
+    getSharedAttachmentBoneMatrix(bone: Bone): Matrix | undefined {
+        return this.idleBodyBatch ? this.idleModel?.getBoneMatrix(bone) : undefined
     }
 
     setSelectedVisual(selected: boolean) {
@@ -482,7 +468,6 @@ export class MonsterModel implements EquipBearer {
     doDie() {
         this.stopFootsteps()
         if (!this.isActive()) return
-        this.idleAnimationFrozen = false
         this.pendingAttackSoundAnim = null
         const deathAnimationSpeed = this.type.deathAnimSpeed
         const animation = this.alternateDeadAnim && Math.random() < 0.5 ? this.alternateDeadAnim : this.deadAnim
@@ -597,7 +582,6 @@ export class MonsterModel implements EquipBearer {
             // active list after their monster leaves the viewport.
             this.activeAnims.forEach(anim => anim.stop())
             this.activeAnims.clear()
-            this.idleAnimationFrozen = false
             this.animation.stop()
             MonsterLoader.monsterTemplates.get(this.template.id)?.deactivateClone(this.template)
         }
