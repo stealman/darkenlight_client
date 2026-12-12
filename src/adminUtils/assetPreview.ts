@@ -50,8 +50,8 @@ import { createEntranceSnowCoverMask } from '@/babylon/world/snowCoverMask'
 import { Settings } from '@/settings/settings'
 import { EquipSlotModelsCb } from '@/data/items/item'
 import { Arrow, ArrowsManager } from '@/babylon/world/arrowsManager'
-import type { Attackable } from '@/GameManager'
 import type { RoofTileTone } from '@game/world/buildings/buildingAppearance'
+import type { createWeaponEffectsPreview } from './weaponEffectsPreview'
 
 const wightPreviewTemplate = new MonsterTemplate(-60, 'wights', 'wight-new', 'wight-new.jpg', 'wight-new-normal',
     2.28, null, 1, MonsterTemplate.DEFAULT_SELECTED_EMISSIVE_STRENGTH, null, 'wight-new-metallic')
@@ -98,6 +98,7 @@ export async function installAssetPreview(
     setStaticLighting: (phase?: number) => void,
     setIndoorLighting: (active: boolean) => void,
     animateIndoorCharacter: (character: CharacterModel, mode: IndoorWalkAnimation) => void,
+    weaponEffects: ReturnType<typeof createWeaponEffectsPreview>,
 ) {
     const panel = root.querySelector<HTMLElement>('.admin-utils__panel')!
     const hint = root.querySelector<HTMLElement>('.admin-utils__hint')!
@@ -105,6 +106,7 @@ export async function installAssetPreview(
     const characterControls = document.createElement('div')
     while (panel.children.length > 1) characterControls.append(panel.children[1])
     panel.append(characterControls)
+    panel.append(weaponEffects.controls)
     const tabs = document.createElement('nav')
     tabs.className = 'admin-utils__tabs'
     tabs.setAttribute('aria-label', 'Náhledy')
@@ -310,7 +312,7 @@ export async function installAssetPreview(
         sizeComparison.parentElement!.hidden = true
         shornSheep.parentElement!.hidden = true
         comparison?.removeFromView()
-        const showMonsterGround = tab === 'Monsters'
+        const showMonsterGround = tab === 'Monsters' || tab === 'Weapon Effects'
         if (showMonsterGround) monsterGround ??= createMonsterPreviewGround(scene, ground)
         monsterGround?.setEnabled(showMonsterGround)
         ground.setEnabled(tab === 'Postava')
@@ -685,21 +687,23 @@ export async function installAssetPreview(
         }
         void show(true)
     }
-    for (const name of ['Postava', 'Statics', 'Buildings', 'Monsters', 'Terrain', 'Indoor', 'Primitive Camp']) {
+    for (const name of ['Postava', 'Weapon Effects', 'Statics', 'Buildings', 'Monsters', 'Terrain', 'Indoor', 'Primitive Camp']) {
         const button = document.createElement('button')
         button.textContent = name
         button.onclick = () => {
             const isIndoor = name === 'Indoor'
             const isCamp = name === 'Primitive Camp'
+            const isWeaponEffects = name === 'Weapon Effects'
             if ((isIndoor || isCamp) && tab === name) return
+            if (!isWeaponEffects) weaponEffects.setActive(false)
             indoor.setActive(false)
             camp.setActive(false)
             tab = name; clear()
             const character = getCharacter()
-            const showsCharacter = name === 'Postava' || isIndoor
+            const showsCharacter = name === 'Postava' || isIndoor || isWeaponEffects
             character.node.setEnabled(showsCharacter)
             character.equipSet.forEach(item => { if (showsCharacter) EquipManager.addEquippedItem(item); else EquipManager.removeEquippedItem(item) })
-            characterControls.hidden = name !== 'Postava'; controls.hidden = name === 'Postava' || name === 'Terrain' || isIndoor || isCamp
+            characterControls.hidden = name !== 'Postava'; controls.hidden = name === 'Postava' || name === 'Terrain' || isIndoor || isCamp || isWeaponEffects
             tabs.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b === button)))
             roof.parentElement!.hidden = name !== 'Buildings'
             get('assetMotion').hidden = name !== 'Monsters'
@@ -710,9 +714,10 @@ export async function installAssetPreview(
             if (!usesBiomes) biomes.setActive(false)
             terrain.setActive(name === 'Terrain')
             if (usesBiomes) biomes.setActive(true)
+            if (isWeaponEffects) weaponEffects.setActive(true)
             indoor.setActive(isIndoor)
             camp.setActive(isCamp)
-            rotationControl.hidden = name === 'Terrain' || isIndoor || isCamp || usesBiomes
+            rotationControl.hidden = name === 'Terrain' || isIndoor || isCamp || usesBiomes || isWeaponEffects
             hint.textContent = name === 'Terrain' ? 'Pravým tlačítkem posouvej · kolečkem přibližuj' : assetHint
             if (isCamp) hint.textContent = 'Frostmere Isle ? 910 / 975'
             if (isIndoor) hint.textContent = 'Levým kliknutím jdi · tažením otáčej · pravým posouvej · kolečkem přibližuj'
@@ -777,7 +782,7 @@ export async function installAssetPreview(
             if (bowPreviewFrame < KOBOLD_BOW.grab && frame >= KOBOLD_BOW.grab) {
                 if (ArrowsManager.mesh?.getScene() !== scene) ArrowsManager.initialize()
                 const pos = Vector3.TransformCoordinates(new Vector3(1.75, .41, 0), monster.node.getWorldMatrix())
-                const target = {pos, getModelHeight: () => 1.4} as Attackable
+                const target = {pos, getModelHeight: () => 1.4}
                 bowArrow = new Arrow(monster.parent, target, Infinity, undefined, false)
                 bowArrow.assignHandNode(monster.lhandNode, KOBOLD_BOW.arrowScale, 'world')
             }

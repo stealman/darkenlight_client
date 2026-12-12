@@ -12,7 +12,16 @@
         <CharacterQuestList v-show="tab === 'quests'" ref="questList" />
         <div v-show="tab === 'log'" id="story-log" ref="log" class="story-log" role="log" aria-labelledby="story-log-tab" @scroll="onScroll">
             <div v-if="!activityEntries.length" class="story-empty">{{ t('activityLog.empty') }}</div>
-            <div v-for="entry in activityEntries" :key="entry.id" class="activity-entry" :class="{'activity-entry--negative': entry.negative, 'activity-entry--positive': entry.positive, 'activity-entry--kill': !!entry.kill}" :title="new Date(entry.time).toLocaleString()"><template v-if="entry.kill">{{ entry.kill.before }}<span class="activity-kill-name" :style="{color: entry.kill.color}">{{ entry.kill.name }}</span>{{ entry.kill.after }}</template><template v-else-if="entry.damage">{{ entry.damage.before }}<span :style="{color: entry.color}">{{ entry.damage.heightBlocks ? entry.damage.value.slice(0, -getDamageHeightSuffix(entry.damage.heightBlocks).length) : entry.damage.value }}<span v-if="entry.damage.heightBlocks" :style="{color: `rgb(var(${getHeightColorToken(entry.damage.heightBlocks)}))`}">{{ getDamageHeightSuffix(entry.damage.heightBlocks) }}</span></span>{{ entry.damage.after }}</template><template v-else-if="entry.item">{{ entry.item.before }}<strong class="activity-item-name">{{ entry.item.name }}{{ entry.item.after }}</strong></template><template v-else>{{ entry.text }}</template></div>
+            <div v-for="entry in activityEntries" :key="entry.id" class="activity-entry"
+                :class="{'activity-entry--negative': entry.negative, 'activity-entry--positive': entry.positive, 'activity-entry--kill': !!entry.kill}"
+                :title="new Date(entry.time).toLocaleString()">
+                <template v-if="entry.kill">{{ entry.kill.before }}<span class="activity-kill-name" :style="{color: entry.kill.color}">{{ entry.kill.name }}</span>{{ entry.kill.after }}</template>
+                <template v-else-if="entry.damage">
+                    {{ entry.damage.before }}<span :style="{color: entry.color}">{{ entry.damage.heightBlocks ? entry.damage.value.slice(0, -getDamageHeightSuffix(entry.damage.heightBlocks).length) : entry.damage.value }}<span v-if="entry.damage.heightBlocks" :style="{color: `rgb(var(${getHeightColorToken(entry.damage.heightBlocks)}))`}">{{ getDamageHeightSuffix(entry.damage.heightBlocks) }}</span></span><span v-if="entry.damage.drain" class="activity-entry--positive">{{ entry.damage.drain }}</span>{{ entry.damage.after }}
+                </template>
+                <template v-else-if="entry.item">{{ entry.item.before }}<strong class="activity-item-name">{{ entry.item.name }}{{ entry.item.after }}</strong></template>
+                <template v-else>{{ entry.text }}</template>
+            </div>
         </div>
     </section>
 </template>

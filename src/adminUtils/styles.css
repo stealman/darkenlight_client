@@ -407,6 +407,18 @@ select {
     font-size: 12px;
 }
 
+.admin-utils__checkbox {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.admin-utils__checkbox input[type="checkbox"] {
+    width: 16px;
+    min-height: 16px;
+    margin: 0;
+}
+
 .admin-utils select,
 .admin-utils input {
     width: 100%;

@@ -2,6 +2,7 @@ import type { ItemTO } from '@/network/messageIfs'
 import { ConsumablesCodebook } from './consumablesCodebook'
 import { t } from '@/i18n'
 import { LeatherArmorModelIds } from '@game/character/items/codebook/armorsCodebook'
+import type {EquipmentRarity} from '@game/character/items/enchantments'
 
 const itemTypeLocalizationSections: Record<string, string> = {
     W: 'weapons',
@@ -9,6 +10,21 @@ const itemTypeLocalizationSections: Record<string, string> = {
     J: 'jewels',
     T: 'trinkets',
     R: 'resources',
+}
+
+export function getLocalizedItemName(itemType: string, name: string): string {
+    const section = itemTypeLocalizationSections[itemType]
+    if (section) {
+        const key = `items.${section}.${name}`
+        const localized = t(key)
+        if (localized !== key) return localized
+    }
+    return t(name)
+}
+
+export function getItemRarity(attributes: Map<string, number | string> | Record<string, number | string> | undefined): EquipmentRarity | undefined {
+    const rarity = attributes instanceof Map ? attributes.get('rarity') : attributes?.rarity
+    return rarity === 'green' || rarity === 'blue' ? rarity : undefined
 }
 
 export class Item {
@@ -56,16 +72,11 @@ export class Item {
             return null
         }
 
-        const section = itemTypeLocalizationSections[this.cbType]
-        const fullLocalizationKey = section ? `items.${section}.${this.nameKey}` : this.nameKey
-        const localizedName = t(fullLocalizationKey)
+        return this.withQualityPrefix(getLocalizedItemName(this.cbType, this.nameKey))
+    }
 
-        if (localizedName !== fullLocalizationKey) {
-            return this.withQualityPrefix(localizedName)
-        }
-
-        const directLocalizedName = t(this.nameKey)
-        return this.withQualityPrefix(directLocalizedName === this.nameKey ? this.nameKey : directLocalizedName)
+    get rarity(): EquipmentRarity | undefined {
+        return getItemRarity(this.atts)
     }
 
     private withQualityPrefix(name: string): string {

@@ -5,6 +5,8 @@ import { EquipCbItem } from '@/babylon/item/codebook/equipCbItem'
 import { PrimitiveWeaponModels, registerMonsterEquipmentModels } from '@/babylon/item/codebook/monsterEquipmentModels'
 import { Materials } from '@/babylon/materials'
 import { trackSpellGlowMesh, untrackSpellGlowMesh } from '@/babylon/gfx/spellGlowLayer'
+import { createElementalWeaponTrail } from '@/babylon/gfx/elementalWeaponEffect'
+import type {WeaponElementalDamage} from '@game/game/mechanics/constants'
 import { Lights } from '@/babylon/scene/lights'
 import { Settings } from '@/settings/settings'
 import { BabylonUtils } from '@/babylon/utils'
@@ -53,6 +55,8 @@ export class EquipItem {
     weaponTrailTip: TransformNode | null = null
     private weaponTrailWorld: Matrix | null = null
     private powerStrikeTrailActive = false
+    private elementalSwing?: WeaponElementalDamage
+    private elementalTrailParticles?: ParticleSystem
     hasSwordParticles: boolean = false
     particleSystem: GPUParticleSystem | null = null
 
@@ -215,10 +219,15 @@ export class EquipItem {
         else this.parent.worldMatrix.decompose(tip.scaling)
         tip.computeWorldMatrix(true)
         this.updateWeaponTrailFade()
+        if (this.elementalSwing && !this.elementalTrailParticles && this.weaponTrail?.isEnabled()) {
+            this.elementalTrailParticles = createElementalWeaponTrail(tip.getScene(), tip.position, this.elementalSwing)
+        }
     }
 
-    setWeaponTrailEnabled(enabled: boolean, powerStrike: boolean = false) {
+    setWeaponTrailEnabled(enabled: boolean, powerStrike: boolean = false, elementalSwing?: WeaponElementalDamage) {
+        this.stopElementalSwing()
         if (enabled) {
+            this.elementalSwing = elementalSwing
             if (!this.weaponTrail && this.type.cbData.weaponTipPosition) {
                 this.weaponTrail = this.createWeaponTrail()
             }
@@ -229,6 +238,7 @@ export class EquipItem {
     }
 
     stopWeaponTrailImmediately() {
+        this.stopElementalSwing()
         const trail = this.weaponTrail
         if (!trail) {
             return
@@ -243,6 +253,12 @@ export class EquipItem {
         trail.setEnabled(false)
         trail.visibility = 1
         trail.reset()
+    }
+
+    private stopElementalSwing() {
+        this.elementalSwing = undefined
+        this.elementalTrailParticles?.stop()
+        this.elementalTrailParticles = undefined
     }
 
     disposeWeaponTrail() {

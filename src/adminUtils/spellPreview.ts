@@ -9,6 +9,7 @@ import { HealingSpell } from '@game/game/spells/healingSpell'
 import { HealingSpellEffect } from '@/babylon/gfx/healingSpellEffect'
 import { MAGIC_ARROW_DETAILS, MagicArrowEffect, setSpellGlowEnabled } from '@/babylon/gfx/magicArrowEffect'
 import { createPreviewCharacter, getEquipmentPreviewGender } from './previewCharacter'
+import { createSkeletonPreviewTarget } from './previewSkeleton'
 import './styles.css'
 
 const STAGE_LABELS = {charge: 'Sesílání', flight: 'Let šípu', impact: 'Dopad'}
@@ -74,22 +75,6 @@ function createArena(scene: Scene) {
     casterShadow.position.set(-2, 0.012, 0)
     targetShadow.position.set(2, 0.012, 0)
     return targetShadow
-}
-
-async function createSpellTarget() {
-    const [{MonsterLoader}, {MonsterTemplates}] = await Promise.all([
-        import('@/babylon/monsters/monsterLoader'),
-        import('@/babylon/monsters/codebook/monsterTemplates'),
-    ])
-    const template = MonsterTemplates.SKELETON_WARRIOR
-    await MonsterLoader.loadMonsterMesh(template)
-    const model = template.clone()
-    model.node.rotationQuaternion = null
-    model.node.rotation.y = Math.PI
-    model.animation.start(true)
-    model.animation.pause()
-    model.animation.goToFrame(12)
-    return model.node
 }
 
 export async function mountSpellPreview() {
@@ -232,7 +217,7 @@ export async function mountSpellPreview() {
     const [, , targetModel] = await Promise.all([
         WeaponsCbManager.initCrystalWand(EquipManager.itemTypes, scene),
         EquipManager.initializeArmors(scene),
-        createSpellTarget(),
+        createSkeletonPreviewTarget(),
     ])
     const actor = createPreviewCharacter(getEquipmentPreviewGender())
     actor.pos.set(-2, 0, 0)
@@ -249,7 +234,7 @@ export async function mountSpellPreview() {
     model.stopAnimation()
 
     const target = new TransformNode('spellTarget', scene)
-    targetModel.parent = target
+    targetModel.node.parent = target
     const impactAt = new Vector3(2, 1.18, 0)
     const updateDistance = () => {
         const tiles = distance.valueAsNumber

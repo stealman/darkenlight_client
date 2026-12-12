@@ -1,4 +1,5 @@
 import {getRelationColor} from '@/gui/combatColors'
+import {itemRarityColorTokens} from '@/gui/itemRarityColors'
 import { Vector3 } from '@babylonjs/core'
 import { CanvasTextUtils, createOverlayRaster, removeExpiredOverlayEntries } from '@/gui/canvasTextUtils'
 import type { OverlayCanvasView } from '@/gui/canvasTextUtils'
@@ -16,6 +17,7 @@ import { StoryManager } from '@/data/storyManager'
 import { getQuestMarkerColor, QUEST_MARKER_STAR } from '@/gui/questMarkers'
 import { t } from '@/i18n'
 import type { NpcQuestMarker } from '@game/game/story/npcQuests'
+import type {EquipmentRarity} from '@game/character/items/enchantments'
 
 interface SpeechBubble {
     color?: string
@@ -35,10 +37,17 @@ export class OverlayLabels {
     temporaryNameFadeStates = new WeakMap<object, TemporaryNameFadeState>()
     speech = new Map<Character, SpeechBubble[]>()
     private fontListenerInitialized = false
+    private groundItemRarityColors: Partial<Record<EquipmentRarity, string>> = {}
 
     constructor(private readonly view: OverlayCanvasView) {}
 
     initialize() {
+        const theme = getComputedStyle(document.documentElement)
+        // Canvas colors need resolved CSS values. Read them outside the render loop.
+        for (const rarity of ['green', 'blue'] as const) {
+            const channels = theme.getPropertyValue(itemRarityColorTokens[rarity]).trim()
+            this.groundItemRarityColors[rarity] = channels ? `rgb(${channels})` : undefined
+        }
         if (!this.fontListenerInitialized && document.fonts) {
             document.fonts.addEventListener('loadingdone', () => this.invalidateTextRasters())
             this.fontListenerInitialized = true
@@ -252,7 +261,9 @@ export class OverlayLabels {
                     }
                 }
                 const alpha = this.getTemporaryNameAlpha(item, displayUntil, time)
-                this.renderName(pos, displayName, tightText, 'NEUTRAL', true, 1, alpha)
+                const rarity = item.item?.rarity
+                const color = rarity ? this.groundItemRarityColors[rarity] ?? null : null
+                this.renderName(pos, displayName, tightText, 'NEUTRAL', !color, 1, alpha, color)
             }
         }
     }
@@ -319,15 +330,16 @@ export class OverlayLabels {
         useGradient: boolean = false,
         scale: number = 1,
         alpha: number = 1,
+        color: string | null = null,
     ) {
         if (!Number.isFinite(pos.x) || !Number.isFinite(pos.y)) {
             return
         }
         if (scale === 1 && alpha === 1) {
-            this.renderOutlinedText(pos.x, pos.y - 6, name, tightText, relation, this.view.fontSize, pos, 1, null, useGradient)
+            this.renderOutlinedText(pos.x, pos.y - 6, name, tightText, relation, this.view.fontSize, pos, 1, color, useGradient)
             return
         }
-        this.renderScaledOutlinedText(pos.x, pos.y - 6, name, tightText, relation, this.view.fontSize, scale, alpha, useGradient)
+        this.renderScaledOutlinedText(pos.x, pos.y - 6, name, tightText, relation, this.view.fontSize, scale, alpha, useGradient, color)
     }
 
     renderScaledOutlinedText(

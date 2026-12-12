@@ -203,10 +203,18 @@ export const GroundItemsManager = {
             const lift = gold ? 0.006 : this.ITEM_Y_OFFSET
             const y = Utils.calculateWalkYPos(gitem.pos.x, gitem.pos.z, boxSize, 0, true, gold) + lift
             const item = new GroundItem(gitem, new Vector3(gitem.pos.x, y, gitem.pos.z))
-            if (gitem.dropFrom && (gold || (ViewportManager.viewPortInitialized &&
-                ViewportManager.isPointInVisibleMatrix(Math.floor(gitem.dropFrom.x), Math.floor(gitem.dropFrom.z), 0, gitem.dropFrom.y)))) {
-                item.startDrop(gitem.dropFrom, this.scene?.activeCamera?.globalPosition)
-                this.animatingItems.add(item)
+            if (gitem.dropFrom) {
+                const {x, y, z} = gitem.dropFrom
+                if (gold || (ViewportManager.viewPortInitialized &&
+                    ViewportManager.isPointInVisibleMatrix(Math.floor(x), Math.floor(z), 0, y))) {
+                    item.startDrop(gitem.dropFrom, this.scene?.activeCamera?.globalPosition)
+                    this.animatingItems.add(item)
+                }
+                if (item.item?.isEquippable()) {
+                    AudioManager.playDropFullItemSound(new Vector3(x, y, z))
+                } else if (item.item?.isStackable()) {
+                    AudioManager.playDropSmallItemSound(new Vector3(x, y, z))
+                }
             }
             this.items.push(item)
             changed = true

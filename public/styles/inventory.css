@@ -520,20 +520,35 @@
 }
 
 .inventory-item-overlay-bonuses {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    gap: 4px;
-    margin: 0;
-    padding: 6px 0 0;
+    width: 100%;
+    border-collapse: collapse;
     border-top: 1px solid rgba(var(--ui-dark), 0.3);
-    list-style: none;
 }
 
-.inventory-item-overlay-bonuses > li {
+.inventory-item-overlay-bonuses tr {
     color: rgb(var(--item-bonus-color));
 }
 
-.inventory-item-overlay-bonuses strong {
+.inventory-item-overlay-bonuses th,
+.inventory-item-overlay-bonuses td {
+    padding: 2px 0;
+    vertical-align: baseline;
+}
+
+.inventory-item-overlay-bonuses tr:first-child > * {
+    padding-top: 6px;
+}
+
+.inventory-item-overlay-bonuses th {
+    text-align: left;
+    font-weight: normal;
+}
+
+.inventory-item-overlay-bonuses td {
+    padding-left: 12px;
+    text-align: right;
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
     font-weight: 600;
 }
 

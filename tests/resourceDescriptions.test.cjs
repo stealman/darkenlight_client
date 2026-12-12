@@ -16,13 +16,8 @@ function loadModule(path, dependencies) {
 }
 
 test('every resource has a localized description and potion tooltips show exact recovery amounts', () => {
-    const resources = [1, 51, 52, 53, 119, 301, 351,
-        ...Array.from({length: 12}, (_, i) => 101 + i),
-        ...Array.from({length: 12}, (_, i) => 120 + i),
-        ...Array.from({length: 6}, (_, i) => 201 + i),
-        ...Array.from({length: 6}, (_, i) => 221 + i),
-        231, 232, 233,
-        1001, 1002, 1003, 1011, 1012, 1013, 1021, 1022, 1023]
+    const {ResourcesCodebookData} = loadModule('../../server/darkenlight_server/src/character/items/codebook/resourcesCodebook.ts', {})
+    const resources = ResourcesCodebookData.map(item => item.id)
     for (const locale of ['cs', 'en']) {
         const messages = JSON.parse(fs.readFileSync(`src/i18n/locales/${locale}_items.json`, 'utf8'))
         const t = (key, params = {}) => {
@@ -30,9 +25,17 @@ test('every resource has a localized description and potion tooltips show exact 
             assert.equal(typeof value, 'string', `Missing ${locale} translation: ${key}`)
             return value.replace(/\{(\w+)\}/g, (_, name) => String(params[name]))
         }
-        const descriptions = loadModule('src/data/items/resourceDescriptions.ts', {'@/i18n': {t}})
+        const i18n = {t, getLocale: () => locale}
+        const descriptions = loadModule('src/data/items/resourceDescriptions.ts', {'@/i18n': i18n})
+        const item = loadModule('src/data/items/item.ts', {
+            '@/i18n': i18n, './consumablesCodebook': {},
+            '@game/character/items/codebook/armorsCodebook': {LeatherArmorModelIds: {body: 1, head: 2, arms: 3, legs: 4}},
+        })
         const tooltip = loadModule('src/vue/views/inventory/itemTooltip.ts', {
-            '@/i18n': {t}, '@/data/items/resourceDescriptions': descriptions,
+            '@/i18n': i18n, '@/data/items/item': item, '@/data/items/resourceDescriptions': descriptions,
+            '@/data/items/mealBonuses': loadModule('src/data/items/mealBonuses.ts', {'@/i18n': i18n}),
+            '@game/game/mechanics/constants': loadModule('../../server/darkenlight_server/src/game/mechanics/constants.ts', {}),
+            '@game/character/items/enchantments': {},
         })
         for (const id of resources) {
             const description = descriptions.getResourceDescription(id)

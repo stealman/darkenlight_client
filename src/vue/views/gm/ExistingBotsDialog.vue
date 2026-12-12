@@ -89,6 +89,7 @@
 import { onUnmounted, ref } from 'vue'
 import type { GMBotStatusData } from '@/network/messageIfs'
 import { GMManager } from '@/gm/GM'
+import { getLocalizedItemName } from '@/data/items/item'
 import GameDialog from '@/vue/views/GameDialog.vue'
 
 const dialogVisible = ref(false)
@@ -122,8 +123,12 @@ const point = (position: {x: number, z: number}) => `${Math.round(position.x)}/$
 const point3 = (position: {x: number, y: number, z: number}) => `${Math.round(position.x)} / ${Math.round(position.y)} / ${Math.round(position.z)}`
 const duration = (seconds: number) => `${Math.floor(seconds / 60)}m ${seconds % 60}s`
 const formatTime = (timestamp: number) => new Date(timestamp).toLocaleTimeString()
+const equipmentItemTypes: Record<string, string> = {weapon: 'W', ring1: 'J', ring2: 'J', necklace: 'J', trinket: 'T'}
 const equipment = (items: NonNullable<GMBotStatusData['equipment']>) => items
-    .map((item) => `${item.slot}: ${item.name}${item.durability === null ? '' : ` ${item.durability}/${item.maxDurability}`}`)
+    .map((item) => {
+        const name = getLocalizedItemName(equipmentItemTypes[item.slot] ?? 'A', item.name)
+        return `${item.slot}: ${name}${item.durability === null ? '' : ` ${item.durability}/${item.maxDurability}`}`
+    })
     .join(', ')
 
 onUnmounted(stopRefreshing)

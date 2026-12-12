@@ -298,8 +298,10 @@ test('weapon trail follows the rendered tip for item offsets and full bone attac
     const scene = new Scene(engine)
     let now = 1000
     const compactMaterial = new core.StandardMaterial('compact test trail', scene)
+    const elemental = loadModule('babylon/gfx/elementalWeaponEffect.ts', {'@babylonjs/core': core})
     const {EquipItem, EquipItemType, EquipManager} = loadModule('babylon/item/equipManager.ts', {
         '@babylonjs/core': core,
+        '@/babylon/gfx/elementalWeaponEffect': elemental,
         '@/settings/settings': {Settings: {isDetailLevelMedium: () => false}},
         '@/babylon/materials': {Materials: {compactWeaponTrailMaterial: compactMaterial}},
         '@/babylon/scene/activeMeshFreezer': {ActiveMeshFreezer: {invalidate() {}}},
@@ -325,7 +327,9 @@ test('weapon trail follows the rendered tip for item offsets and full bone attac
         EquipManager.equippedItems.set(type, new Set([item]))
         skeleton.prepare()
         item.onFrame()
-        item.setWeaponTrailEnabled(true)
+        item.setWeaponTrailEnabled(true, false, {element: 'fire', percent: 18})
+        EquipManager.onFrame()
+        assert.ok(!scene.particleSystems.some(system => system.name === 'elementalWeaponTrail'))
         assert.equal(item.weaponTrail.material, compactMaterial)
         assert.equal(item.weaponTrail.diameter, 0.13)
         assert.equal(item.weaponTrail._segments, 16)
@@ -345,17 +349,163 @@ test('weapon trail follows the rendered tip for item offsets and full bone attac
             return expected
         }
         const first = verifyTrail()
+        const sparks = scene.particleSystems.find(system => system.name === 'elementalWeaponTrail')
+        assert.ok(sparks.emitter.equalsWithEpsilon(first))
+        let stopped = 0
+        sparks.onStoppedObservable.add(() => { stopped++ })
         item.attachUsingFullBoneTransform(Matrix.RotationX(0.8).multiply(Matrix.Translation(0.3, 0.2, 0)), false)
-        assert.ok(Vector3.Distance(first, verifyTrail()) > 0.1)
+        const transformed = verifyTrail()
+        assert.ok(Vector3.Distance(first, transformed) > 0.1)
+        assert.ok(sparks.emitter.equalsWithEpsilon(transformed))
         now += 111
         verifyTrail()
         item.setWeaponTrailEnabled(false)
+        assert.equal(stopped, 1)
         assert.equal(item.weaponTrailFadeEnd, now + 110)
         now += 110
         EquipManager.onFrame()
         assert.equal(item.weaponTrail.isEnabled(), false)
         item.disposeWeaponTrail()
     } finally {
+        scene.dispose()
+        engine.dispose()
+    }
+})
+
+test('elemental particles have distinct palettes and both trails and splashes grow with the enchant', async () => {
+    const core = await import('@babylonjs/core/index.js')
+    const {createElementalWeaponTrail, ElementalWeaponImpactEffect} =
+        loadModule('babylon/gfx/elementalWeaponEffect.ts', {'@babylonjs/core': core})
+    const engine = new core.NullEngine()
+    const scene = new core.Scene(engine)
+    try {
+        const colors = new Set()
+        for (const element of ['fire', 'ice', 'lightning', 'poison']) {
+            const trail = createElementalWeaponTrail(scene, core.Vector3.Zero(), {element, percent: 5})
+            colors.add([...trail.getColorGradients()[1].color1.asArray()].join(','))
+        }
+        assert.equal(colors.size, 4)
+        const weak = createElementalWeaponTrail(scene, core.Vector3.Zero(), {element: 'ice', percent: 5})
+        const strong = createElementalWeaponTrail(scene, core.Vector3.Zero(), {element: 'ice', percent: 20})
+        const stacked = createElementalWeaponTrail(scene, core.Vector3.Zero(), {element: 'ice', percent: 35})
+        assert.ok(strong.emitRate > weak.emitRate)
+        assert.ok(strong.maxSize > weak.maxSize)
+        assert.ok(stacked.emitRate > strong.emitRate)
+        assert.ok(strong.emitRate * strong.maxLifeTime < strong.getCapacity())
+
+        const target = {pos: new core.Vector3(5, 1, 0), getBoxSize: () => 1, getModelHeight: () => 2,
+            isEffectVisible: includeDying => includeDying}
+        const splash = percent => {
+            const effect = new ElementalWeaponImpactEffect(scene, target, core.Vector3.Zero(), {element: 'ice', percent})
+            effect.onStart(1000)
+            return {effect, system: scene.particleSystems.at(-1)}
+        }
+        const lowImpact = splash(5)
+        const highImpact = splash(20)
+        assert.ok(highImpact.system.manualEmitCount > lowImpact.system.manualEmitCount)
+        assert.ok(highImpact.system.maxEmitPower > lowImpact.system.maxEmitPower)
+        assert.ok(highImpact.system.emitter.x < target.pos.x)
+        assert.ok(highImpact.system.emitter.y > target.pos.y)
+        assert.ok(highImpact.system.direction1.x < 0 && highImpact.system.direction2.x > 0)
+        highImpact.system.animate(true)
+        assert.equal(highImpact.system.particles.length, highImpact.system.getCapacity())
+        assert.equal(highImpact.effect.isFinished(1900), true)
+        highImpact.effect.onEnd()
+        assert.ok(!scene.particleSystems.includes(highImpact.system))
+    } finally {
+        scene.dispose()
+        engine.dispose()
+    }
+})
+
+test('elemental splashes are triggered by confirmed enchanted hits on characters and monsters', async () => {
+    const core = await import('@babylonjs/core/index.js')
+    class Character {
+        pos = new core.Vector3(2, 0, 0)
+        markCombatActivity() {}
+        getBodySoundType() {}
+        getParrySoundType() {}
+    }
+    class Monster {
+        pos = new core.Vector3(2, 0, 0)
+        getBodySoundType() {}
+        getParrySoundType() {}
+    }
+    class ElementalWeaponImpactEffect {
+        constructor(_scene, target, _position, enchant) {
+            this.target = target
+            this.enchant = enchant
+        }
+    }
+    const effects = []
+    const actor = {pos: core.Vector3.Zero(), isWeaponRanged: () => false}
+    let target
+    const {finishAutoAttack} = loadModule('babylon/character/characterActionEffects.ts', {
+        '@babylonjs/core': core,
+        './character': {default: Character},
+        '@/babylon/monsters/monster': {Monster},
+        '@/babylon/audio/audioManager': {AudioManager: {playWeaponSwing() {}, playWeaponHit() {}}},
+        '@/data/myPlayer': {MyPlayer: {myChar: actor}},
+        '@/utils/utils': {Utils: {getAttackTargetByTypeAndId: () => target}},
+        '@/settings/settings': {Settings: {isCombatEffectEnabled: involved => involved}},
+        '@/babylon/gfx/gfxManager': {GfxManager: {scene: {}, addEffect: effect => effects.push(effect)}},
+        '@/babylon/gfx/elementalWeaponEffect': {ElementalWeaponImpactEffect},
+        '@/babylon/gfx/hitSparkEffect': {HitSparkEffect: class {}},
+    })
+    const enchant = {element: 'ice', percent: 18}
+    for (const entity of [new Character(), new Monster()]) {
+        target = entity
+        const splashCount = () => effects.filter(effect => effect instanceof ElementalWeaponImpactEffect).length
+        const before = splashCount()
+        for (const h of ['m', 'b']) {
+            finishAutoAttack.call(actor, {res: {h, el: enchant, tgt: {hpp: 90}}})
+        }
+        finishAutoAttack.call(actor, {res: {h: 'h', ed: {elements: {ice: 8}}, tgt: {hpp: 90}}})
+        assert.equal(splashCount(), before)
+        finishAutoAttack.call(actor, {res: {h: 'h', el: enchant, tgt: {hpp: 80}}})
+        assert.equal(splashCount(), before + 1)
+        const splash = effects.findLast(effect => effect instanceof ElementalWeaponImpactEffect)
+        assert.equal(splash.target, target)
+        assert.equal(splash.enchant, enchant)
+    }
+})
+
+test('elemental bow particles follow the nocked arrow and its flight, then stop at impact', async () => {
+    const core = await import('@babylonjs/core/index.js')
+    const engine = new core.NullEngine()
+    const scene = new core.Scene(engine)
+    const elemental = loadModule('babylon/gfx/elementalWeaponEffect.ts', {'@babylonjs/core': core})
+    const {ArrowsManager} = loadModule('babylon/world/arrowsManager.ts', {
+        '@babylonjs/core': core,
+        '@/babylon/scene/renderer': {Renderer: {scene}},
+        '@/babylon/materials': {Materials: {}},
+        '@/babylon/gfx/elementalWeaponEffect': elemental,
+    }, {now: () => 1000})
+    try {
+        ArrowsManager.initialize()
+        const hand = new core.TransformNode('bowHand', scene)
+        hand.position.set(1, 2, 3)
+        const attacker = {pos: core.Vector3.Zero()}
+        const target = {pos: new core.Vector3(7, 0, 3), getModelHeight: () => 2}
+        const arrow = ArrowsManager.addArrow(attacker, target, 1200, '', false, 1500, {element: 'lightning', percent: 18})
+        arrow.assignHandNode(hand, 1, 'world')
+        arrow.onFrame(1050, 0)
+        assert.equal(scene.particleSystems.length, 0)
+        arrow.onFrame(1100, 0)
+        const system = scene.particleSystems.find(system => system.name === 'elementalWeaponTrail')
+        let stopped = 0
+        system.onStoppedObservable.add(() => { stopped++ })
+        const before = system.emitter.clone()
+        arrow.onFrame(1200, 0)
+        arrow.onFrame(1350, 0)
+        const tip = core.Vector3.TransformCoordinates(new core.Vector3(0, 0.7, 0), arrow.meshInstance.computeWorldMatrix(true))
+        assert.ok(system.emitter.equalsWithEpsilon(tip))
+        assert.ok(core.Vector3.Distance(system.emitter, before) > 1)
+        arrow.onFrame(1500, 0)
+        assert.equal(arrow.disposed, true)
+        assert.equal(stopped, 1)
+    } finally {
+        ArrowsManager.clear()
         scene.dispose()
         engine.dispose()
     }
@@ -858,6 +1008,54 @@ test('speech reuses rasters while NPC names, combat names and healing draw direc
     assert.ok(overlay.speech.get(char)[0].image)
 })
 
+
+test('ground item labels use rarity colors at full opacity and during fades', () => {
+    const palette = loadModule('gui/itemRarityColors.ts', {})
+    const channels = {'--ui-success': '148, 194, 152', '--ui-item-quality-prefix': '145, 205, 255'}
+    let styleReads = 0
+    const {Item} = loadModule('data/items/item.ts', {
+        '@/i18n': {t: key => key},
+        '@game/character/items/codebook/armorsCodebook': {LeatherArmorModelIds: {body: 1, head: 2, arms: 3, legs: 4}},
+    }, Date, {Map})
+    const {OverlayLabels} = loadModule('gui/overlay/overlayLabels.ts', {
+        '@/gui/itemRarityColors': palette,
+        '@/i18n': {t: (_, {amount}) => `${amount} gold`},
+    }, Date, {
+        document: {documentElement: {}},
+        getComputedStyle() {
+            styleReads++
+            return {getPropertyValue: token => channels[token] ?? ''}
+        },
+    })
+    const itemData = {id: 1, cb: 425, tp: 'W', mId: 330, matId: 7, name: 'Silver Halberd', img: ''}
+    const position = {x: 100, y: 120}
+    const onGround = item => ({item, getNameTextNodeScreenPosition: () => position})
+    const blue = onGround(Item.fromData({...itemData, atts: {rarity: 'blue'}}))
+    const green = onGround(Item.fromData({...itemData, atts: new Map([['rarity', 'green']])}))
+    const plain = onGround(Item.fromData({...itemData, atts: {}}))
+    const gold = {...onGround(null), gold: 12}
+
+    const overlay = new OverlayLabels({fontSize: 14})
+    overlay.initialize()
+    let alpha = 1
+    overlay.getTemporaryNameAlpha = () => alpha
+    const drawn = []
+    overlay.renderOutlinedText = (_x, _y, text, _tight, relation, _size, _pos, alpha, color, gradient) =>
+        drawn.push({text, relation, alpha, color, gradient})
+    overlay.renderGroundItemName(blue, 1000, 100, false)
+    alpha = 0.4
+    overlay.renderGroundItemName(green, 1000, 100, true)
+    overlay.renderGroundItemName(plain, 1000, 100, false)
+    overlay.renderGroundItemName(gold, 1000, 100, false)
+    overlay.renderGroundItemName(blue, 99, 100, false)
+    assert.deepEqual(drawn, [
+        {text: 'Silver Halberd', relation: 'NEUTRAL', alpha: 1, color: 'rgb(145, 205, 255)', gradient: false},
+        {text: 'Silver Halberd', relation: 'NEUTRAL', alpha: 0.4, color: 'rgb(148, 194, 152)', gradient: false},
+        {text: 'Silver Halberd', relation: 'NEUTRAL', alpha: 0.4, color: null, gradient: true},
+        {text: '12 gold', relation: 'NEUTRAL', alpha: 0.4, color: null, gradient: true},
+    ])
+    assert.equal(styleReads, 1)
+})
 
 test('overlay manager shares its view, routes events and preserves frame and reset ordering', async () => {
     const calls = []

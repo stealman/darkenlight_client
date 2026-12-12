@@ -1,5 +1,6 @@
 
-import type {ElementalResistances} from '@game/game/mechanics/constants'
+import type {ElementalResistances, WeaponElementalDamage} from '@game/game/mechanics/constants'
+import type {AttackDamageBreakdown} from '@game/game/mechanics/autoAttack'
 
 export interface CharacterAppearanceData {
     gender?: 'M' | 'F'
@@ -185,6 +186,7 @@ export interface  AutoAttackMessage {
     dur: number
     cd: number
     ef?: string | null // GFX
+    el?: WeaponElementalDamage
     ps?: boolean
     pcd?: number
     prs?: boolean
@@ -207,8 +209,11 @@ export interface AutoAttackResult {
     q: 'P' | 'N' | 'G' | null
     tgt: AttackableBasicTO
     fx?: 'silverUndead'
+    el?: WeaponElementalDamage
     a?: 's' | 'b'
     v?: number
+    ed?: AttackDamageBreakdown
+    ld?: number
 }
 
 export interface AutoAttackResultMessage {

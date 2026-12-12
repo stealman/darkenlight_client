@@ -71,11 +71,14 @@
             >
         </div>
 
-        <ul v-if="itemInfo.bonusRows?.length" class="inventory-item-overlay-bonuses" role="list">
-            <li v-for="bonus in itemInfo.bonusRows" :key="bonus.kind" :style="{'--item-bonus-color': `var(${bonus.color})`}">
-                {{ bonus.label }} <strong>{{ bonus.value }}</strong>
-            </li>
-        </ul>
+        <table v-if="itemInfo.bonusRows?.length" class="inventory-item-overlay-bonuses">
+            <tbody>
+                <tr v-for="bonus in itemInfo.bonusRows" :key="bonus.kind" :style="{'--item-bonus-color': `var(${bonus.color})`}">
+                    <th scope="row">{{ bonus.label }}</th>
+                    <td>{{ bonus.value }}</td>
+                </tr>
+            </tbody>
+        </table>
 
         <div v-if="hasVisibleActions" class="inventory-item-overlay-interactive inventory-item-overlay-actions">
             <button
@@ -179,6 +182,7 @@ import { computed, nextTick, ref, watch } from 'vue'
 import { AudioManager } from '@/babylon/audio/audioManager'
 import { useI18n } from '@/i18n'
 import { Settings } from '@/settings/settings'
+import {itemRarityColorTokens} from '@/gui/itemRarityColors'
 import {getArmorCategoryLabel, getWeaponCategoryLabel} from '@/vue/views/inventory/itemTooltip'
 
 const props = defineProps({
@@ -254,9 +258,8 @@ const displayItemName = computed(() => {
 })
 
 const rarityStyle = computed(() => {
-    if (props.itemInfo.rarity === 'blue') return {'--ui-text-gradient-accent': 'var(--ui-item-quality-prefix)'}
-    if (props.itemInfo.rarity === 'green') return {'--ui-text-gradient-accent': 'var(--ui-success)'}
-    return undefined
+    const token = itemRarityColorTokens[props.itemInfo.rarity]
+    return token ? {'--ui-text-gradient-accent': `var(${token})`} : undefined
 })
 
 const displayItemQualityPrefix = computed(() => {

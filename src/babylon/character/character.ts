@@ -241,8 +241,12 @@ class Character implements Attackable, EffectTarget {
             this.model?.onFrame(timeRate)
 
             if (this.arrowCreateTime > 0 && Date.now() >= this.arrowCreateTime && this.autoAttackTarget && (this.insideView || this.autoAttackTarget!.insideView)) {
+                const attack = this.autoAttackMessage
+                const elemental = attack?.el && Settings.isCombatEffectEnabled(myChar || this.autoAttackTarget === MyPlayer.myChar)
+                    ? attack.el : undefined
+                const impactTime = elemental && attack ? this.autoAttackStart + attack.dur : undefined
                 this.arrow = ArrowsManager.addArrow(this, this.autoAttackTarget, this.arrowShotTime,
-                    this.autoAttackMessage?.ef, this.autoAttackMessage?.prs === true)
+                    attack?.ef, attack?.prs === true, impactTime, elemental)
                 if (this.model && this.model.initialized && this.insideView) {
                     this.arrow.assignHandNode(this.model.lhandNode)
                 } else {

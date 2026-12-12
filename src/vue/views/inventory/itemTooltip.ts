@@ -1,4 +1,4 @@
-import type {Item} from '@/data/items/item'
+import {getItemRarity, type Item} from '@/data/items/item'
 import type {ItemTO} from '@/network/messageIfs'
 import {getLocale, t} from '@/i18n'
 import {getResourceDescription} from '@/data/items/resourceDescriptions'
@@ -73,8 +73,14 @@ function getItemBonusRows(item: ItemTooltipSource, itemType: string) {
         rows.push({kind, label: t(`items.enchantments.${kind}`), value, color: enchantmentColors[kind]})
     }
 
-    const damageElement = getAttribute(item, 'elementalDamageElement')
     if (itemType === 'W') {
+        for (const [attribute, label] of [['undeadDamageBonusPercent', 'undeadDamageBonus'], ['animalPrecisionBonusPercent', 'animalPrecisionBonusPercent']]) {
+            const amount = Number(getAttribute(item, attribute))
+            if (Number.isFinite(amount) && amount !== 0) {
+                rows.push({kind: attribute, label: t(`inventory.${label}`), value: number.format(amount) + percent, color: '--ui-item-special-stat'})
+            }
+        }
+        const damageElement = getAttribute(item, 'elementalDamageElement')
         const element = ELEMENTAL_RESISTANCE_KEYS.find(element => element === damageElement)
         if (element) addEnchantment(`${element}Damage`, Number(getAttribute(item, 'elementalDamagePercent')))
     }
@@ -86,14 +92,6 @@ function getItemBonusRows(item: ItemTooltipSource, itemType: string) {
     }
     for (const element of ELEMENTAL_RESISTANCE_KEYS) {
         addEnchantment(`${element}Resistance`, Number(getAttribute(item, `${element}Resistance`)))
-    }
-    if (itemType === 'W') {
-        for (const [attribute, label] of [['undeadDamageBonusPercent', 'undeadDamageBonus'], ['animalPrecisionBonusPercent', 'animalPrecisionBonusPercent']]) {
-            const amount = Number(getAttribute(item, attribute))
-            if (Number.isFinite(amount) && amount !== 0) {
-                rows.push({kind: attribute, label: t(`inventory.${label}`), value: number.format(amount) + percent, color: '--ui-item-special-stat'})
-            }
-        }
     }
     return rows
 }
@@ -125,11 +123,10 @@ export const formatWeaponAttack = (value: number | string | null | undefined): n
 export const getItemTooltipData = (item: ItemTooltipSource) => {
     const itemType = getItemType(item)
     const cbId = (item as Item).cbId ?? (item as ItemTO).cb
-    const rarity = getAttribute(item, 'rarity')
 
     return {
     name: item.name || t('inventory.unknownItem'),
-    rarity: rarity === 'green' || rarity === 'blue' ? rarity : null,
+    rarity: getItemRarity(item.atts) ?? null,
     bonusRows: getItemBonusRows(item, itemType),
     description: itemType === 'R' && getAttribute(item, 'meal_duration')
         ? t('affects.mealDescription')

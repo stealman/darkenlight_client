@@ -9,6 +9,7 @@ import { InventoryManager } from '@/data/inventoryManager'
 import { OverlayManager } from '@/gui/overlay/overlayManager'
 import { GfxManager } from '@/babylon/gfx/gfxManager'
 import { HitSparkEffect, PreciseShotSparkFountainEffect } from '@/babylon/gfx/hitSparkEffect'
+import { ElementalWeaponImpactEffect } from '@/babylon/gfx/elementalWeaponEffect'
 import { CharacterActions } from '@/data/actions/characterActions'
 import { Monster } from '@/babylon/monsters/monster'
 import { Settings } from '@/settings/settings'
@@ -39,7 +40,8 @@ export function startAutoAttack(this: Character, data: AutoAttackMessage, finalT
 
     // Ranged weapon attack animation is shorter to account for arrow travel time
     this.attackAnimationTime = data.dur
-    if (this.isWeaponRanged()) {
+    const ranged = this.isWeaponRanged()
+    if (ranged) {
         const dist = Vector3.Distance(this.pos, this.autoAttackTarget.pos)
         this.attackAnimationTime = data.dur - (100 * dist / 5)
         this.arrowCreateTime = Date.now() + data.dur * 0.3
@@ -56,7 +58,7 @@ export function startAutoAttack(this: Character, data: AutoAttackMessage, finalT
     const angle = Utils.getAngleBetweenPoints(this.pos, this.autoAttackTarget.pos)
     this.setLookAngle(angle - Math.PI / 4)
     this.model?.doAttackAnimation()
-    this.model?.setWeaponTrailEnabled(true, data.ps === true)
+    this.model?.setWeaponTrailEnabled(true, data.ps === true, ranged ? undefined : data.el)
 }
 
 export function breakAutoAttack(this: Character) {
@@ -94,7 +96,11 @@ export function finishAutoAttack(this: Character, data: AutoAttackResultMessage)
         const powerStrike = this.autoAttackMessage?.ps === true
         const preciseShot = this.autoAttackMessage?.prs === true
         AudioManager.playWeaponHit(this.weaponSoundType, target.getBodySoundType(), target.pos, powerStrike || preciseShot)
-        if (Settings.isCombatEffectEnabled(this === MyPlayer.myChar || target === MyPlayer.myChar) && target instanceof Monster) {
+        if (!Settings.isCombatEffectEnabled(this === MyPlayer.myChar || target === MyPlayer.myChar)) return
+        if (data.res.el && GfxManager.scene && (target instanceof Character || target instanceof Monster)) {
+            GfxManager.addEffect(new ElementalWeaponImpactEffect(GfxManager.scene, target, this.pos, data.res.el))
+        }
+        if (target instanceof Monster) {
             const silverUndead = data.res.fx === 'silverUndead'
             GfxManager.addEffect(new HitSparkEffect(target, this.pos, silverUndead ? 'silverSmoke' : 'sparks', powerStrike))
             if (!silverUndead && preciseShot) {

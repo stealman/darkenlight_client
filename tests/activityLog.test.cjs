@@ -110,7 +110,7 @@ test('combat log retains the name of a killed target and identifies guard attack
         '@/data/inventoryManager': {InventoryManager: {inventory: []}},
         '@/data/activityLogManager': {ActivityLogManager: {lastAttackWeaponName: '', flushKill() {}, rememberAttackWeapon(weapon) {this.lastAttackWeaponName = weapon?.name || 'Bare hands'}, add(text, color, time, details) {entries.push({text, color, ...details})}}},
         '@/gui/combatColors': {getDamageColor: () => '#ffd45c'},
-        '@/gui/combatText': {getDamagePositionSuffix: () => ''},
+        '@/gui/combatText': {getDamagePositionSuffix: () => '', getAttackDamageLogText: hit => String(Math.round(hit.d))},
         '@/i18n': {t: (key, params = {}) => key === 'items.weapons.steel-sword' ? 'Steel Sword' : key === 'activityLog.unarmed' ? 'Bare hands' : `${key}: ${params.name || ''}: ${params.result || params.amount || ''}`} ,
     }
     const exports = {}
@@ -172,6 +172,61 @@ test('combat log retains the name of a killed target and identifies guard attack
     processor.processCharacterAttack({id: 1})
     processor.logAttack(hit, false)
     assert.equal(entries[count + 2].text.includes('skills.weapons.'), false)
+})
+
+test('attack log formats elemental damage and actual Life Drain and keeps them after reloading history', () => {
+    const {loadTsWithStubs} = require('./loadTsWithStubs.cjs')
+    const locales = Object.fromEntries(['cs', 'en'].map(locale =>
+        [locale, JSON.parse(fs.readFileSync(`src/i18n/locales/${locale}.json`, 'utf8'))]))
+    let locale = 'cs'
+    const i18n = {getLocale: () => locale, t: (key, params = {}) => {
+        const label = key.split('.').reduce((entry, part) => entry?.[part], locales[locale]) ?? key
+        return label.replace(/\{(\w+)\}/g, (_, part) => params[part])
+    }}
+    const saved = new Map()
+    const storage = {getItem: key => saved.get(key), setItem: (key, value) => saved.set(key, value)}
+    const source = ts.transpileModule(fs.readFileSync('src/data/activityLogManager.ts', 'utf8'), {
+        compilerOptions: {module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020},
+    }).outputText
+    const exports = {}
+    new Function('exports', 'require', 'localStorage', source)(exports, name => ({
+        vue: {reactive: state => state}, '@/i18n': i18n, '@/data/items/item': {},
+    }[name]), storage)
+    const log = exports.ActivityLogManager
+    log.initialize(1)
+    const {MessageProcessor} = loadTsWithStubs('src/network/messageProcessor.ts', {
+        '@/i18n': i18n,
+        '@/gui/combatText': loadTsWithStubs('src/gui/combatText.ts', {'@/i18n': i18n}),
+        '@/gui/combatColors': {getDamageColor: (_, color) => color},
+        '@/data/activityLogManager': {ActivityLogManager: log},
+        '@/data/myPlayer': {MyPlayer: {myChar: {id: 1, getWeapon: () => ({name: 'Halapartna'})}}},
+        '@/babylon/monsters/monsterManager': {MonsterManager: {monsters: new Map([[7, {getName: () => 'Krysa'}]])}},
+    })
+    const hit = {id: 1, tgt: 7, tp: 'M', res: {h: 'h', d: 62, q: 'N', ed: {base: 52, elements: {ice: 10}}, ld: 2.3}}
+    MessageProcessor.logAttack(hit, false)
+    const [outgoing] = log.state.entries
+    assert.equal(outgoing.text, 'Ty → Krysa: 52 + 10 led +2,3 HP (Halapartna)')
+    assert.equal(outgoing.damage.value, '52 + 10 led')
+    assert.equal(outgoing.damage.drain, ' +2,3 HP')
+    assert.equal(outgoing.damage.after, ' (Halapartna)')
+
+    MessageProcessor.logAttack({id: 7, tgt: 1, tp: 'C', res: {h: 'h', d: 12.5, q: 'N',
+        ed: {base: 0, elements: {fire: 12.5}}}}, true)
+    assert.equal(log.state.entries[1].text, 'Krysa → ty: 12,5 oheň')
+    assert.equal(log.state.entries[1].negative, true)
+    assert.equal(log.state.entries[1].damage.drain, undefined)
+
+    locale = 'en'
+    MessageProcessor.logAttack({...hit, res: {...hit.res, a: 's', v: 1}}, false)
+    const ranged = log.state.entries[2]
+    assert.equal(ranged.damage.value, '52 + 10 ice > ▣')
+    assert.equal(ranged.damage.heightBlocks, 1)
+    assert.equal(ranged.damage.drain, ' +2.3 HP')
+
+    const originalTexts = log.state.entries.map(entry => entry.text)
+    log.initialize(1)
+    assert.deepEqual(log.state.entries.map(entry => entry.text), originalTexts)
+    assert.equal(log.state.entries[0].damage.drain, ' +2,3 HP')
 })
 
 test('received effects and confirmed potion uses are logged without expiration spam or duplicates', () => {

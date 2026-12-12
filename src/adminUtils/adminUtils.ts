@@ -11,7 +11,7 @@ import { bindPreviewEquipment, bindPreviewWeapon, getPreviewPairedModifiers } fr
 import { initializePreviewArmorSources } from './previewArmorSources'
 import { preparePreviewSkeleton } from './previewSkeleton'
 import { ARMOR_WEATHERING_PRESETS, type ArmorWeatheringSettings } from '@/babylon/item/armorWeathering'
-import { PREVIEW_ANIMATIONS, MALE_LEATHER_PRIMARY_TEXTURE, FEMALE_LEATHER_PRIMARY_TEXTURE, LEATHER_PAULDRON_PRIMARY_TEXTURE, LEATHER_LEG_PRIMARY_TEXTURE, LEATHER_HELMET_PRIMARY_TEXTURE, MODEL_IDS, defaultSlotSelections, slotSelections, defaultMaterialSelections, slotMaterialSelections, sectionOpenStates, materialOptions, leatherMaterialOptions, weaponMaterialOptions, bowMaterialOptions, getMaterialOptionsForSlot, populateMaterialSelect, slotOptions, createDefaultAtlasMaterialSettings, createDefaultLeatherAtlasMaterialSettings, plateAtlasMaterialSettings, chainAtlasMaterialSettings, leatherAtlasMaterialSettings, weaponAtlasMaterialSettings, createDefaultBowAtlasMaterialSettings, bowAtlasMaterialSettings } from './previewEquipmentOptions'
+import { PREVIEW_ANIMATIONS, meleeAttackAnimations, MALE_LEATHER_PRIMARY_TEXTURE, FEMALE_LEATHER_PRIMARY_TEXTURE, LEATHER_PAULDRON_PRIMARY_TEXTURE, LEATHER_LEG_PRIMARY_TEXTURE, LEATHER_HELMET_PRIMARY_TEXTURE, MODEL_IDS, defaultSlotSelections, slotSelections, defaultMaterialSelections, slotMaterialSelections, sectionOpenStates, materialOptions, leatherMaterialOptions, weaponMaterialOptions, bowMaterialOptions, getMaterialOptionsForSlot, populateMaterialSelect, slotOptions, createDefaultAtlasMaterialSettings, createDefaultLeatherAtlasMaterialSettings, plateAtlasMaterialSettings, chainAtlasMaterialSettings, leatherAtlasMaterialSettings, weaponAtlasMaterialSettings, createDefaultBowAtlasMaterialSettings, bowAtlasMaterialSettings } from './previewEquipmentOptions'
 import { loadAtlasLayer, type ArmorAtlasLayers, renderGeneratedArmorAtlas, createGeneratedArmorAtlas, normalizeAtlasParameter, exportAtlasAsJpeg, initializeEquipmentAtlases } from './generatedEquipmentAtlases'
 import { createShell, createMaterialAtlasControls, readMaterialAtlasControls, createEquipmentControls, populateModifierEditor, readModifierEditor, installHeadControls, installHairControls } from './previewControls'
 
@@ -253,8 +253,7 @@ function playAnimation(model: CharacterModel, animationName: string, loop = true
     }
     Object.values(animations).forEach((animation) => animation?.stop())
     const animation = animations[animationName as keyof typeof animations]
-    const attack = animationName === 'slash' || animationName === 'jab'
-        || animationName === 'leftSlash' || animationName === 'rightSlash' || animationName === 'highJab' || animationName === 'slash2' || animationName === 'greatAxeAttack' || animationName === 'twoHandedSwordAttack' || animationName === 'twoHandedSwordAttack2'
+    const attack = meleeAttackAnimations.has(animationName)
     const speed = animationName === 'combatIdleTwoHanded' ? HUMAN_ANIMATION_SPEED.combatIdle : attack ? 1000 / 900
         : HUMAN_ANIMATION_SPEED[animationName as keyof typeof HUMAN_ANIMATION_SPEED] ?? HUMAN_ANIMATION_SPEED.idle
     animation?.start(loop, speed)
@@ -687,8 +686,17 @@ export async function mountAdminUtils() {
             })
         })
 
+        const loopControl = document.createElement('label')
+        loopControl.innerHTML = '<input type="checkbox" checked> Loop'
+        animationSelect.after(loopControl)
+        const replay = document.createElement('button')
+        replay.textContent = 'Přehrát znovu'
+        loopControl.after(replay)
+        const play = () => playAnimation(model, animationSelect.value, loopControl.querySelector('input')!.checked)
+        replay.onclick = play
+        loopControl.onchange = play
+
         equipmentSelects.forEach((select) => {
-            select.disabled = false
             select.addEventListener('change', () => {
                 const value = select.value === '' ? null : Number(select.value)
                 const slot = select.dataset.slot as PreviewSlot
@@ -752,21 +760,14 @@ export async function mountAdminUtils() {
             })
         })
 
-        const loopControl = document.createElement('label')
-        loopControl.innerHTML = '<input type="checkbox" checked> Loop'
-        animationSelect.after(loopControl)
-        const replay = document.createElement('button')
-        replay.textContent = 'Přehrát znovu'
-        loopControl.after(replay)
-        const play = () => playAnimation(model, animationSelect.value, loopControl.querySelector('input')!.checked)
-        replay.onclick = play
-        loopControl.onchange = play
         const { installAssetPreview } = await import('./assetPreview')
+        const { createWeaponEffectsPreview } = await import('./weaponEffectsPreview')
+        const weaponEffects = createWeaponEffectsPreview(scene, camera, () => model, play)
         const refreshIndoorCharacter = await installAssetPreview(root, scene, camera, ground, () => model,
             setTerrainLighting, setStaticLighting, setIndoorLighting, (character, mode) => {
                 if (mode === 'restore') playAnimation(character, animationSelect.value, loopControl.querySelector('input')!.checked)
                 else playAnimation(character, mode)
-            })
+            }, weaponEffects)
         const bodyVariantSelect = root.querySelector<HTMLSelectElement>('#adminUtilsBodyVariant')!
         const switchBodyVariant = async (variant: PreviewBodyVariant) => {
             if (variant === previewBodyVariant) return
@@ -816,7 +817,8 @@ export async function mountAdminUtils() {
                     if (!mesh.lightSources.includes(backLight)) mesh.lightSources.push(backLight)
                     mesh._markSubMeshesAsLightDirty()
                 })
-                if (!Lights.indoor) play()
+                if (weaponEffects.isActive()) weaponEffects.refreshCharacter()
+                else if (!Lights.indoor) play()
                 bodyVariantSelect.value = variant
                 saveAdminUtilsSettings(animationSelect.value)
             } finally {
@@ -836,7 +838,8 @@ export async function mountAdminUtils() {
         bodyVariantSelect.disabled = false
         animationSelect.disabled = false
         weatheringSelect.disabled = false
-        if (!Lights.indoor) playAnimation(model, savedSettings.animation)
+        equipmentSelects.forEach(select => { select.disabled = false })
+        if (!Lights.indoor && !weaponEffects.isActive()) play()
         animationSelect.addEventListener('change', () => {
             play()
             saveAdminUtilsSettings(animationSelect.value)
@@ -854,6 +857,7 @@ export async function mountAdminUtils() {
             }
             model.skeleton?.prepare()
             model.equipSet.forEach((item) => item.onFrame())
+            weaponEffects.onFrame(Date.now(), Math.min(0.1, engine.getDeltaTime() / 1000))
             EquipManager.onFrame()
         })
         engine.runRenderLoop(() => scene.render())

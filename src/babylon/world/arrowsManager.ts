@@ -14,9 +14,14 @@ import {
 } from '@babylonjs/core'
 import { trackSpellGlowMesh, untrackSpellGlowMesh } from '@/babylon/gfx/spellGlowLayer'
 import { Renderer } from '@/babylon/scene/renderer'
-import { Attackable } from '@/GameManager'
+import type { Attackable } from '@/GameManager'
 import { Materials } from '@/babylon/materials'
 import { Settings } from '@/settings/settings'
+import { createElementalWeaponTrail } from '@/babylon/gfx/elementalWeaponEffect'
+import type {WeaponElementalDamage} from '@game/game/mechanics/constants'
+
+type ArrowSource = Pick<Attackable, 'pos'>
+type ArrowTarget = Pick<Attackable, 'pos' | 'getModelHeight'>
 
 type ParticleGradient = {
     step: number,
@@ -225,8 +230,8 @@ export const ArrowsManager = {
     },
 
     addArrow(attacker: Attackable, target: Attackable, flyStartTime: number, effect: string | null | undefined,
-             preciseShot = false, impactTime?: number): Arrow {
-        const arrow = new Arrow(attacker, target, flyStartTime, effect, preciseShot, impactTime)
+             preciseShot = false, impactTime?: number, elementalDamage?: WeaponElementalDamage): Arrow {
+        const arrow = new Arrow(attacker, target, flyStartTime, effect, preciseShot, impactTime, elementalDamage)
         this.arrows.push(arrow)
         return arrow
     },
@@ -253,8 +258,8 @@ export class Arrow {
     static readonly PRECISE_SHOT_SPEED_MULTIPLIER = 1.25
     static readonly PRECISE_SHOT_ARC_HEIGHT_MULTIPLIER = 0.5
 
-    attacker: Attackable
-    target: Attackable
+    attacker: ArrowSource
+    target: ArrowTarget
     creationTime: number
     flyStartTime: number
     handNode: TransformNode
@@ -266,6 +271,8 @@ export class Arrow {
     effectTip: TransformNode | null = null
     fireParticles: ParticleSystem | null = null
     smokeParticles: ParticleSystem | null = null
+    private elementalParticles?: ParticleSystem
+    private elementalEmitter?: Vector3
     private preciseShotTip: Mesh | null = null
     fireEffectStarted = false
     pendingEffectSystems = 0
@@ -291,8 +298,8 @@ export class Arrow {
     hasEffect = false
     preciseShot: boolean
 
-    constructor(attacker: Attackable, target: Attackable, flyStartTime: number, effect: string | null | undefined,
-                preciseShot: boolean, private readonly impactTime?: number) {
+    constructor(attacker: ArrowSource, target: ArrowTarget, flyStartTime: number, effect: string | null | undefined,
+                preciseShot: boolean, private readonly impactTime?: number, private readonly elementalDamage?: WeaponElementalDamage) {
         this.attacker = attacker
         this.target = target
         this.preciseShot = preciseShot
@@ -442,7 +449,14 @@ export class Arrow {
 
             if (t >= 1) {
                 this.dispose()
+                return
             }
+        }
+
+        if (this.elementalDamage && Renderer.scene && time >= this.flyStartTime - Arrow.FIRE_EFFECT_LEAD_TIME_MS) {
+            const tip = this.elementalEmitter ??= Vector3.Zero()
+            Vector3.TransformCoordinatesFromFloatsToRef(0, 0.7, 0, this.meshInstance.computeWorldMatrix(true), tip)
+            this.elementalParticles ??= createElementalWeaponTrail(Renderer.scene, tip, this.elementalDamage, true)
         }
 
         if (this.creationTime < time - 1500) {
@@ -454,6 +468,8 @@ export class Arrow {
         if (this.disposed) return
         this.disposed = true
 
+        this.elementalParticles?.stop()
+        this.elementalParticles = undefined
         this.releaseArrowEffect()
         if (this.preciseShotTip) {
             untrackSpellGlowMesh(this.preciseShotTip)

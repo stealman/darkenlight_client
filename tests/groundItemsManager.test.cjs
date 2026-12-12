@@ -2,6 +2,52 @@ const assert = require('node:assert/strict')
 const {test} = require('node:test')
 const {loadTsWithStubs} = require('./loadTsWithStubs.cjs')
 
+test('equipment and stackable drops play immediately at the throw position', async () => {
+    const babylon = await import('@babylonjs/core')
+    const itemSounds = []
+    const goldSounds = []
+    const {GroundItemsManager: manager} = loadTsWithStubs('src/babylon/world/groundItemsManager.ts', {
+        '@babylonjs/core': babylon,
+        '@/utils/viewport': {ViewportManager: {viewPortInitialized: true, isPointInVisibleMatrix: x => x < 10}},
+        '@/data/items/item': {Item: {fromData: item => item}},
+        '@/utils/utils': {Utils: {calculateWalkYPos: () => 1}},
+        '@/data/partyManager': {PartyManager: {state: {value: null}}},
+        '@/babylon/item/equipManager': {EquipBatchMesh: babylon.Mesh, EquipManager: {getItemType: () => undefined}},
+        '@/babylon/audio/audioManager': {AudioManager: {
+            playDropSmallItemSound: (position, ...args) => itemSounds.push(['small', position.x, ...args]),
+            playDropFullItemSound: (position, ...args) => itemSounds.push(['full', position.x, ...args]),
+            playDropGoldSound: position => goldSounds.push(position.x),
+        }},
+        './goldDropMeshes': {GoldDropAnimation: class { constructor(source) { this.source = source } }},
+        '@game/game/mechanics/constants': {GOLD_PILE_FOOTPRINT: 1, GOLD_DROP_DURATION_MS: 850},
+    })
+    const dropFrom = {x: 4, y: 1, z: 8}
+    const itemDrop = (id, {stackable = false, equippable = false}, from) => ({
+        pos: {x: id, z: 8}, dropFrom: from,
+        item: {id, is3DModel: () => equippable, isEquippable: () => equippable, isStackable: () => stackable},
+    })
+    manager.addItems([
+        itemDrop(1, {stackable: true}, dropFrom),
+        itemDrop(2, {equippable: true}, {...dropFrom, x: 5}),
+        itemDrop(3, {stackable: true}),
+        itemDrop(4, {equippable: true}),
+        itemDrop(5, {}, dropFrom),
+        itemDrop(7, {stackable: true}, {...dropFrom, x: 12}),
+        {id: -1, pos: {x: 6, z: 8}, dropFrom, gold: 10},
+    ])
+    assert.deepEqual(itemSounds, [['small', 4], ['full', 5], ['small', 12]])
+    assert.equal(manager.items[0].dropping, true)
+    assert.equal(manager.items[1].dropping, true)
+    assert.equal(manager.items.find(item => item.id === 7).dropping, false)
+    assert.deepEqual(goldSounds, [])
+    const afterLanding = Date.now() + 1000
+    manager.items[0].onFrame(1, afterLanding)
+    manager.items[1].onFrame(1, afterLanding)
+    assert.equal(itemSounds.length, 3)
+    manager.items.at(-1).onFrame(1, 1000)
+    assert.deepEqual(goldSounds, [4])
+})
+
 test('flat and instanced 3D loot clear the cavern surface across their resting footprints', async () => {
     const babylon = await import('@babylonjs/core')
     const {Matrix, Mesh, MeshBuilder, NullEngine, Scene, Texture, Vector3} = babylon

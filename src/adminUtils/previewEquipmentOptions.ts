@@ -3,6 +3,9 @@ import { LeatherArmorMaterials, LeatherArmorModelIds, isLeatherArmorModelId } fr
 import { type PreviewSlot, type PreviewAnimation, type AdminUtilsSection, type MaterialFamily, type ModifierComponent, type ModifierAxis, type GeneratedArmorMaterialParameters } from './adminUtils'
 
 export const PREVIEW_ANIMATIONS: PreviewAnimation[] = ['idle', 'walk', 'run', 'combatIdle', 'combatIdleTwoHanded', 'slash', 'jab', 'leftSlash', 'rightSlash', 'highJab', 'slash2', 'bowAim', 'greatAxeAttack', 'oreMining', 'twoHandedSwordAttack', 'twoHandedSwordAttack2', 'death', 'getUp', 'groundSitDown', 'groundStandUp']
+export const meleeAttackAnimations = new Set([
+    'slash', 'jab', 'leftSlash', 'rightSlash', 'highJab', 'slash2', 'greatAxeAttack', 'twoHandedSwordAttack', 'twoHandedSwordAttack2',
+])
 export const MODIFIER_COMPONENTS: ModifierComponent[] = ['scale', 'position', 'rotation']
 export const MODIFIER_AXES: ModifierAxis[] = ['x', 'y', 'z']
 export const GENERATED_ARMOR_ATLAS_SIZE = 1024

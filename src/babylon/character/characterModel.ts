@@ -11,6 +11,7 @@ import { EquipBearer, EquipItem, EquipManager } from '@/babylon/item/equipManage
 import type { EquipItemType } from '@/babylon/item/equipManager'
 import { BabylonUtils } from '@/babylon/utils'
 import { EquipSlotModelsCb, WeaponCategories, WeaponTypes } from '@/data/items/item'
+import type { Item } from '@/data/items/item'
 import { Utils } from '@/utils/utils'
 import { AudioUtils } from '@/babylon/audio/audioUtils'
 import { getCharacterModelEquipModifier } from '@/babylon/character/characterModelEquipModifiers'
@@ -20,6 +21,7 @@ import { waitForActorVisualPreparation } from '@/babylon/scene/actorVisualPrepar
 import type { CharacterGender } from './characterAppearance'
 import { HUMAN_ANIMATION_SPEED, WAND_RELEASE_FRAME, prepareHumanSkeleton } from './humanModelRig'
 import { MagicArrow } from '@game/game/spells/magicArrow'
+import type {WeaponElementalDamage} from '@game/game/mechanics/constants'
 import { applyCharacterEquipmentFitting } from './characterEquipmentFitting'
 import { isLeatherArmorModelId } from '@game/character/items/codebook/armorsCodebook'
 import { StaticsManager } from '@/babylon/world/statics/staticsManager'
@@ -376,74 +378,42 @@ export class CharacterModel implements EquipBearer {
         }
     }
 
-    doAttackAnimation() {
-        if (!this.isActive()) return
-        let baseAnimSpeed = 1000
-        const possibleAnims = []
-        const weapon = this.parent.getWeapon()
-        if (weapon != null) {
-            const weaponType = weapon.slotInfo?.weaponType
-            const usesHeavyTwoHandedAnimations =
-                weaponType === WeaponTypes.TWO_HANDED_SWORD ||
-                weaponType === WeaponTypes.TWO_HANDED_POLEARM ||
-                weaponType === WeaponTypes.TWO_HANDED_MACE ||
-                (weapon.weaponCategory === WeaponCategories.AXE && weapon.isTwoHanded() && weaponType !== WeaponTypes.PICKAXE)
+    getWeaponAttackAnimations(weapon: Pick<Item, 'slotInfo' | 'weaponCategory' | 'isTwoHanded' | 'modelId'>) {
+        const weaponType = weapon.slotInfo?.weaponType
+        const usesHeavyTwoHandedAnimations =
+            weaponType === WeaponTypes.TWO_HANDED_SWORD ||
+            weaponType === WeaponTypes.TWO_HANDED_POLEARM ||
+            weaponType === WeaponTypes.TWO_HANDED_MACE ||
+            (weapon.weaponCategory === WeaponCategories.AXE && weapon.isTwoHanded() && weaponType !== WeaponTypes.PICKAXE)
 
-            if (usesHeavyTwoHandedAnimations) {
-                if (weapon.modelId !== EquipSlotModelsCb.HALBERD.modelId) {
-                    possibleAnims.push(this.greatAxeAttackAnim)
-                }
-                possibleAnims.push(this.twoHandedSwordAttackAnim)
-                possibleAnims.push(this.twoHandedSwordAttackAnim2)
-            } else {
-                switch (weaponType) {
-                    case WeaponTypes.SWORD: {
-                        possibleAnims.push(this.slashAnim)
-                        possibleAnims.push(this.slashAnim2)
-                        possibleAnims.push(this.leftSlashAnim)
-                        possibleAnims.push(this.rightSlashAnim)
-                        possibleAnims.push(this.jabAnim)
-                        possibleAnims.push(this.highJabAnim)
-                        break
-                    }
-                    case WeaponTypes.WAND:
-                    case WeaponTypes.MACE: {
-                        possibleAnims.push(this.slashAnim)
-                        possibleAnims.push(this.slashAnim2)
-                        possibleAnims.push(this.leftSlashAnim)
-                        possibleAnims.push(this.rightSlashAnim)
-                        break
-                    }
-                    case WeaponTypes.POLEARM: {
-                        possibleAnims.push(this.jabAnim)
-                        possibleAnims.push(this.highJabAnim)
-                        possibleAnims.push(this.rightSlashAnim)
-                        break
-                    }
-                    case WeaponTypes.AXE: {
-                        possibleAnims.push(this.slashAnim)
-                        possibleAnims.push(this.slashAnim2)
-                        possibleAnims.push(this.leftSlashAnim)
-                        possibleAnims.push(this.rightSlashAnim)
-                        break
-                    }
-                    case WeaponTypes.PICKAXE: {
-                        possibleAnims.push(this.greatAxeAttackAnim)
-                        break
-                    }
-                    case WeaponTypes.BOW: {
-                        possibleAnims.push(this.bowAimAnim)
-                        baseAnimSpeed = 1150
-                        break
-                    }
-                    default: {
-                        possibleAnims.push(this.slashAnim)
-                        break
-                    }
-                }
-            }
+        if (usesHeavyTwoHandedAnimations) {
+            const swordAttacks = [this.twoHandedSwordAttackAnim, this.twoHandedSwordAttackAnim2]
+            return weapon.modelId === EquipSlotModelsCb.HALBERD.modelId ? swordAttacks : [this.greatAxeAttackAnim, ...swordAttacks]
         }
 
+        switch (weaponType) {
+            case WeaponTypes.SWORD:
+                return [this.slashAnim, this.slashAnim2, this.leftSlashAnim, this.rightSlashAnim, this.jabAnim, this.highJabAnim]
+            case WeaponTypes.WAND:
+            case WeaponTypes.MACE:
+            case WeaponTypes.AXE:
+                return [this.slashAnim, this.slashAnim2, this.leftSlashAnim, this.rightSlashAnim]
+            case WeaponTypes.POLEARM:
+                return [this.jabAnim, this.highJabAnim, this.rightSlashAnim]
+            case WeaponTypes.PICKAXE:
+                return [this.greatAxeAttackAnim]
+            case WeaponTypes.BOW:
+                return [this.bowAimAnim]
+            default:
+                return [this.slashAnim]
+        }
+    }
+
+    doAttackAnimation() {
+        if (!this.isActive()) return
+        const weapon = this.parent.getWeapon()
+        if (!weapon) return
+        const possibleAnims = this.getWeaponAttackAnimations(weapon)
         const anim = possibleAnims[Utils.rollDice(possibleAnims.length, true)]
         if (!anim) return
 
@@ -453,6 +423,7 @@ export class CharacterModel implements EquipBearer {
         const clipDurationMs = (anim.to - anim.from) / anim.targetedAnimations[0].animation.framePerSecond * 1000
         // Let a normal melee swing occupy the full start-to-start interval.
         // Hit timing stays server-owned; ranged and special attacks retain their timing.
+        const baseAnimSpeed = weapon.slotInfo?.weaponType === WeaponTypes.BOW ? 1150 : 1000
         const speed = fillAttackInterval ? clipDurationMs / attack.cd
             : baseAnimSpeed / this.parent.attackAnimationTime
         this.transitionToAnimation(anim, 0.15, false, speed, true)
@@ -917,11 +888,11 @@ export class CharacterModel implements EquipBearer {
         this.modelRotation = model.rotation.y
     }
 
-    setWeaponTrailEnabled(enabled: boolean, powerStrike: boolean = false) {
+    setWeaponTrailEnabled(enabled: boolean, powerStrike: boolean = false, elementalSwing?: WeaponElementalDamage) {
         if (enabled && !Settings.isCombatEffectEnabled(this.parent === MyPlayer.myChar || this.parent.autoAttackTarget === MyPlayer.myChar)) {
             return
         }
-        this.weaponEquipItem?.setWeaponTrailEnabled(enabled, powerStrike)
+        this.weaponEquipItem?.setWeaponTrailEnabled(enabled, powerStrike, elementalSwing)
     }
 
     stopWeaponTrailImmediately() {
