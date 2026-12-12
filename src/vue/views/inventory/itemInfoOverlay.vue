@@ -13,7 +13,7 @@
         @click="onOverlayClick"
     >
         <div class="inventory-item-overlay-name">
-            <span class="inventory-item-overlay-name-text"><span v-if="displayItemQualityPrefix" class="inventory-item-overlay-quality-prefix">{{ displayItemQualityPrefix + ' ' }}</span><span class="ui-text-gradient">{{ displayItemBaseName }}</span></span>
+            <span class="inventory-item-overlay-name-text"><span v-if="displayItemQualityPrefix" class="inventory-item-overlay-quality-prefix">{{ displayItemQualityPrefix + ' ' }}</span><span class="ui-text-gradient" :class="{'ui-text-gradient--accent': itemInfo.rarity}" :style="rarityStyle">{{ displayItemBaseName }}</span></span>
             <span v-if="displayItemQuantity" class="inventory-item-overlay-name-quantity">({{ displayItemQuantity }})</span>
         </div>
 
@@ -34,10 +34,6 @@
             <span
                 >{{ t('vendor.attackType') }} <strong class="ui-text-gradient">{{ formatDamageTypes(itemInfo.weaponDamageTypes) }}</strong></span
             >
-            <span v-if="itemInfo.weaponElementalDamageElement && isNonZero(itemInfo.weaponElementalDamage)">
-                {{ t('inventory.elementalDamage', {element: t(`character.resistances.${itemInfo.weaponElementalDamageElement}`)}) }}
-                <strong class="ui-text-gradient">{{ formatModifier(itemInfo.weaponElementalDamage) }}%</strong>
-            </span>
             <span
                 >{{ t('vendor.speed') }} <strong class="ui-text-gradient">{{ formatSpeed(itemInfo.weaponSpeed) }}</strong></span
             >
@@ -47,11 +43,6 @@
             <span v-if="isNonZero(itemInfo.weaponDefense)"
                 >{{ t('inventory.defense') }} <strong class="ui-text-gradient">{{ formatModifier(itemInfo.weaponDefense) }}%</strong></span
             >
-        </div>
-
-        <div v-if="itemInfo.weaponAttack !== null && (isNonZero(itemInfo.weaponUndeadDamageBonusPercent) || isNonZero(itemInfo.weaponAnimalPrecisionBonusPercent))" class="inventory-item-overlay-special-stats">
-            <span v-if="isNonZero(itemInfo.weaponUndeadDamageBonusPercent)">{{ t('inventory.undeadDamageBonus') }} <strong>+{{ itemInfo.weaponUndeadDamageBonusPercent }}%</strong></span>
-            <span v-if="isNonZero(itemInfo.weaponAnimalPrecisionBonusPercent)">{{ t('inventory.animalPrecisionBonusPercent') }} <strong>+{{ itemInfo.weaponAnimalPrecisionBonusPercent }}%</strong></span>
         </div>
 
         <div v-if="itemInfo.armorStats" class="inventory-item-overlay-stats">
@@ -80,12 +71,11 @@
             >
         </div>
 
-        <div v-if="itemInfo.resistances?.length" class="inventory-item-overlay-stats">
-            <span v-for="resistance in itemInfo.resistances" :key="resistance.element">
-                {{ t('character.resistances.bonus', {element: t(`character.resistances.${resistance.element}`)}) }}
-                <strong class="ui-text-gradient">{{ formatModifier(resistance.value) }}%</strong>
-            </span>
-        </div>
+        <ul v-if="itemInfo.bonusRows?.length" class="inventory-item-overlay-bonuses" role="list">
+            <li v-for="bonus in itemInfo.bonusRows" :key="bonus.kind" :style="{'--item-bonus-color': `var(${bonus.color})`}">
+                {{ bonus.label }} <strong>{{ bonus.value }}</strong>
+            </li>
+        </ul>
 
         <div v-if="hasVisibleActions" class="inventory-item-overlay-interactive inventory-item-overlay-actions">
             <button
@@ -261,6 +251,12 @@ const shouldShowDropButton = computed(() => {
 
 const displayItemName = computed(() => {
     return props.itemInfo?.name ?? t('inventory.unknownItem')
+})
+
+const rarityStyle = computed(() => {
+    if (props.itemInfo.rarity === 'blue') return {'--ui-text-gradient-accent': 'var(--ui-item-quality-prefix)'}
+    if (props.itemInfo.rarity === 'green') return {'--ui-text-gradient-accent': 'var(--ui-success)'}
+    return undefined
 })
 
 const displayItemQualityPrefix = computed(() => {

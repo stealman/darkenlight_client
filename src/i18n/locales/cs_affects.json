@@ -1,5 +1,11 @@
 {
   "affects": {
+    "poisonedName": "Otrava",
+    "poisonedDescription": "Způsobuje poškození jedem v průběhu času",
+    "bleedingName": "Krvácení",
+    "bleedingDescription": "Zdraví v průběhu času klesá",
+    "clumsinessName": "Neobratnost",
+    "clumsinessDescription": "Snižuje rychlost pohybu a přesnost",
     "manaCost": "Spotřeba many",
     "mealDescription": "Dobré jídlo dodá sílu na další cestu.",
     "duration": "Doba trvání",

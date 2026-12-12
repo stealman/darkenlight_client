@@ -239,7 +239,6 @@
       "ice": "Ice",
       "lightning": "Lightning",
       "poison": "Poison",
-      "bonus": "{element} resistance",
       "total": "{element} – total resistance {value}%"
     }
   },
@@ -324,7 +323,6 @@
     "defense": "Defense",
     "maxHealth": "Max health",
     "magicInterference": "Interference",
-    "elementalDamage": "Elemental damage ({element})",
     "dropItem": "Drop item",
     "splitItem": "Split item",
     "mergeItem": "Merge item",

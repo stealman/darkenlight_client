@@ -1,9 +1,10 @@
 import type {Item} from '@/data/items/item'
 import type {ItemTO} from '@/network/messageIfs'
-import {t} from '@/i18n'
+import {getLocale, t} from '@/i18n'
 import {getResourceDescription} from '@/data/items/resourceDescriptions'
 import {getMealBonusRows, mealBonusKeys} from '@/data/items/mealBonuses'
 import {ELEMENTAL_RESISTANCE_KEYS} from '@game/game/mechanics/constants'
+import {clumsinessPrecisionPenalty, type EnchantmentKind} from '@game/character/items/enchantments'
 
 type ItemTooltipSource = Item | ItemTO
 
@@ -14,6 +15,88 @@ const getArmorCategory = (item: ItemTooltipSource) => (item as Item).armorCatego
 const getWeaponDamageTypes = (item: ItemTooltipSource) => (item as Item).damageTypes ?? (item as ItemTO).dmgTypes ?? []
 const weaponCategoryLabels: Record<string, string> = {SWORD: 'skills.weapons.swords', AXE: 'skills.weapons.axes', MACE: 'skills.weapons.maces', POLEARM: 'skills.weapons.polearms', BOW: 'skills.weapons.bows', WAND: 'skills.weapons.stavesAndWands'}
 const armorCategoryLabels: Record<string, string> = {PLATE: 'skills.armor.plateArmor', CHAIN: 'skills.armor.chainArmor', LEATHER: 'skills.armor.leatherArmor', SHIELD: 'skills.armor.shields'}
+const flatEnchantments = new Set(['precision', 'defense', 'reinforced', 'vitality', 'manaReserve', 'guarding', 'bracing'])
+const reductionEnchantments = new Set(['skillCooldown', 'weaponDurability'])
+const enchantmentColors: Record<EnchantmentKind, string> = {
+    fireDamage: '--ui-accent-red',
+    iceDamage: '--ui-item-quality-prefix',
+    lightningDamage: '--gui-gold',
+    poisonDamage: '--ui-success',
+    fireResistance: '--ui-accent-red',
+    iceResistance: '--ui-item-quality-prefix',
+    lightningResistance: '--gui-gold',
+    poisonResistance: '--ui-success',
+    piercing: '--ui-accent-red',
+    precision: '--gui-gold',
+    defense: '--ui-accent-blue',
+    perfectHitDamage: '--gui-gold',
+    flanking: '--ui-accent-purple',
+    lifeDrain: '--ui-danger',
+    poisonOnHit: '--ui-success',
+    bleeding: '--ui-danger',
+    clumsiness: '--ui-accent-purple',
+    skillCooldown: '--ui-accent-purple',
+    weaponDurability: '--ui-base',
+    highGround: '--gui-gold',
+    reinforced: '--ui-base',
+    vitality: '--ui-accent-red',
+    manaReserve: '--ui-item-quality-prefix',
+    healthRegeneration: '--ui-accent-red',
+    staminaRegeneration: '--ui-durability-danger',
+    manaRegeneration: '--ui-item-quality-prefix',
+    incomingHealing: '--ui-success',
+    guarding: '--ui-accent-blue',
+    bracing: '--ui-accent-blue',
+    tenacity: '--ui-base',
+    awareness: '--ui-accent-purple',
+}
+
+function getItemBonusRows(item: ItemTooltipSource, itemType: string) {
+    const locale = getLocale()
+    const number = new Intl.NumberFormat(locale, {maximumFractionDigits: 1, signDisplay: 'always'})
+    const percent = locale === 'cs' ? '\u00a0%' : '%'
+    const rows: {kind: string, label: string, value: string, color: string}[] = []
+
+    const addEnchantment = (kind: EnchantmentKind, amount: number) => {
+        if (!Number.isFinite(amount) || amount === 0) return
+        let value = number.format(reductionEnchantments.has(kind) ? -amount : amount)
+        if (kind === 'clumsiness') {
+            value = t('items.enchantments.clumsinessValue', {
+                speed: number.format(-amount) + percent,
+                precision: number.format(-clumsinessPrecisionPenalty(amount)),
+            })
+        } else if (kind === 'vitality' || kind === 'manaReserve') {
+            value += kind === 'vitality' ? '\u00a0HP' : '\u00a0MP'
+        } else if (!flatEnchantments.has(kind)) {
+            value += percent
+        }
+        rows.push({kind, label: t(`items.enchantments.${kind}`), value, color: enchantmentColors[kind]})
+    }
+
+    const damageElement = getAttribute(item, 'elementalDamageElement')
+    if (itemType === 'W') {
+        const element = ELEMENTAL_RESISTANCE_KEYS.find(element => element === damageElement)
+        if (element) addEnchantment(`${element}Damage`, Number(getAttribute(item, 'elementalDamagePercent')))
+    }
+    const attributes = item.atts instanceof Map ? item.atts : Object.entries(item.atts ?? {})
+    for (const [key, value] of attributes) {
+        if (!key.startsWith('enchant_')) continue
+        const kind = key.slice('enchant_'.length) as EnchantmentKind
+        if (Object.prototype.hasOwnProperty.call(enchantmentColors, kind)) addEnchantment(kind, Number(value))
+    }
+    for (const element of ELEMENTAL_RESISTANCE_KEYS) {
+        addEnchantment(`${element}Resistance`, Number(getAttribute(item, `${element}Resistance`)))
+    }
+    if (itemType === 'W') {
+        for (const [attribute, label] of [['undeadDamageBonusPercent', 'undeadDamageBonus'], ['animalPrecisionBonusPercent', 'animalPrecisionBonusPercent']]) {
+            const amount = Number(getAttribute(item, attribute))
+            if (Number.isFinite(amount) && amount !== 0) {
+                rows.push({kind: attribute, label: t(`inventory.${label}`), value: number.format(amount) + percent, color: '--ui-item-special-stat'})
+            }
+        }
+    }
+    return rows
+}
 
 export type ItemDurabilityStatus = 'worn' | 'warning' | 'danger' | 'critical'
 
@@ -42,9 +125,12 @@ export const formatWeaponAttack = (value: number | string | null | undefined): n
 export const getItemTooltipData = (item: ItemTooltipSource) => {
     const itemType = getItemType(item)
     const cbId = (item as Item).cbId ?? (item as ItemTO).cb
+    const rarity = getAttribute(item, 'rarity')
 
     return {
     name: item.name || t('inventory.unknownItem'),
+    rarity: rarity === 'green' || rarity === 'blue' ? rarity : null,
+    bonusRows: getItemBonusRows(item, itemType),
     description: itemType === 'R' && getAttribute(item, 'meal_duration')
         ? t('affects.mealDescription')
         : itemType === 'R' ? getResourceDescription(cbId) : null,
@@ -64,16 +150,8 @@ export const getItemTooltipData = (item: ItemTooltipSource) => {
     weaponDamageTypes: itemType === 'W' ? getWeaponDamageTypes(item) : [],
     weaponSpeed: itemType === 'W' ? getAttribute(item, 'speed') : null,
     weaponRange: itemType === 'W' ? getAttribute(item, 'range') : null,
-    weaponUndeadDamageBonusPercent: itemType === 'W' ? getAttribute(item, 'undeadDamageBonusPercent') ?? 0 : null,
-    weaponAnimalPrecisionBonusPercent: itemType === 'W' ? getAttribute(item, 'animalPrecisionBonusPercent') ?? 0 : null,
     weaponPrecision: itemType === 'W' ? getAttribute(item, 'precision') ?? 0 : null,
     weaponDefense: itemType === 'W' ? getAttribute(item, 'defense') ?? 0 : null,
-    weaponElementalDamage: itemType === 'W' ? getAttribute(item, 'elementalDamagePercent') : null,
-    weaponElementalDamageElement: itemType === 'W' ? getAttribute(item, 'elementalDamageElement') : null,
-    resistances: ELEMENTAL_RESISTANCE_KEYS.flatMap(element => {
-        const value = Number(getAttribute(item, `${element}Resistance`))
-        return value ? [{element, value}] : []
-    }),
     armorStats: itemType === 'A' ? {
         pdef: getAttribute(item, 'pdef') ?? 0,
         precision: getAttribute(item, 'precision') ?? 0,

@@ -171,4 +171,7 @@ export const AffectGroups = {
     6: new AffectGroupDefinition(6, 'burning', 'buttons/btn_burning_flames', true),
     7: new AffectGroupDefinition(7, 'damagedWeapon', 'affects/damaged_weapon', true, false),
     8: new AffectGroupDefinition(8, 'damagedArmor', 'affects/damaged_armor', true, false),
+    9: new AffectGroupDefinition(9, 'poisoned', 'attributes/physical_pierce-weakness', true),
+    10: new AffectGroupDefinition(10, 'bleeding', 'attributes/physical_slash-weakness', true),
+    11: new AffectGroupDefinition(11, 'clumsiness', 'affects/slow', true),
 }

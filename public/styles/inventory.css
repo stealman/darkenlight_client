@@ -519,19 +519,21 @@
     font-weight: 600;
 }
 
-.inventory-item-overlay-special-stats {
-    margin-top: 6px;
-    color: rgb(var(--ui-item-special-stat));
+.inventory-item-overlay-bonuses {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 4px;
+    margin: 0;
+    padding: 6px 0 0;
+    border-top: 1px solid rgba(var(--ui-dark), 0.3);
+    list-style: none;
 }
 
-.inventory-item-overlay-special-stats > span {
-    display: flex;
-    justify-content: space-between;
-    gap: 8px;
+.inventory-item-overlay-bonuses > li {
+    color: rgb(var(--item-bonus-color));
 }
 
-.inventory-item-overlay-special-stats strong {
-    color: inherit;
+.inventory-item-overlay-bonuses strong {
     font-weight: 600;
 }
 

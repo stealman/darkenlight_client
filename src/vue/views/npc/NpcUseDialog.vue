@@ -336,7 +336,7 @@ const repairItemInfoOverlay = ref({
     weaponDamageTypes: [],
     weaponSpeed: null,
     weaponRange: null,
-    weaponUndeadDamageBonusPercent: null,
+    bonusRows: [],
     weaponPrecision: null,
     weaponDefense: null,
     armorStats: null,

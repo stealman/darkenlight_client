@@ -239,7 +239,6 @@
       "ice": "Led",
       "lightning": "Blesk",
       "poison": "Jed",
-      "bonus": "{element} – odolnost",
       "total": "{element} – celková odolnost {value} %"
     }
   },
@@ -324,7 +323,6 @@
     "defense": "Obrana",
     "maxHealth": "Maximum zdraví",
     "magicInterference": "Interference",
-    "elementalDamage": "Elementální poškození ({element})",
     "dropItem": "Zahodit předmět",
     "splitItem": "Rozdělit předmět",
     "mergeItem": "Sloučit předmět",

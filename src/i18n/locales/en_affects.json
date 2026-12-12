@@ -1,5 +1,11 @@
 {
   "affects": {
+    "poisonedName": "Poisoned",
+    "poisonedDescription": "Takes poison damage over time",
+    "bleedingName": "Bleeding",
+    "bleedingDescription": "Loses health over time",
+    "clumsinessName": "Clumsiness",
+    "clumsinessDescription": "Reduced movement speed and Precision",
     "manaCost": "Mana cost",
     "mealDescription": "A good meal gives you strength for the journey ahead.",
     "duration": "Duration",
