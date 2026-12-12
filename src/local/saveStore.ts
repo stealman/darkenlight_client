@@ -70,7 +70,7 @@ export async function deleteProfile(id: string): Promise<void> {
 }
 
 export async function createProfile(name: string, gm: boolean, classKey: CharacterProfile['classKey'],
-    gender: 'M' | 'F' = 'M', authoring = false): Promise<CharacterProfile> {
+    gender: 'M' | 'F' = 'M', authoring = false, initialSave?: string): Promise<CharacterProfile> {
     if (gender !== 'M' && gender !== 'F') throw new Error('Invalid character gender')
     name = name.trim()
     if (name.length < 3 || name.length > 40) throw new Error('Character name must contain 3–40 characters')
@@ -80,7 +80,22 @@ export async function createProfile(name: string, gm: boolean, classKey: Charact
     const bytes = crypto.getRandomValues(new Uint8Array(16))
     const profile = {id: 'char-' + Array.from(bytes, value => value.toString(16).padStart(2, '0')).join(''),
         name, gm, ...(gm ? {authoring} : {}), classKey, gender, createdAt: Date.now()}
-    if ('__TAURI_INTERNALS__' in window) await invoke('write_character_profile', {profile})
-    else await stored('profiles', true, store => store.add(profile, profile.id))
+    if ('__TAURI_INTERNALS__' in window) {
+        if (initialSave !== undefined) throw new Error('Checkpoint restore requires the local development browser')
+        await invoke('write_character_profile', {profile})
+    } else if (initialSave === undefined) {
+        await stored('profiles', true, store => store.add(profile, profile.id))
+    } else {
+        const db = await database()
+        try {
+            await new Promise<void>((resolve, reject) => {
+                const tx = db.transaction(['profiles', 'saves'], 'readwrite')
+                tx.objectStore('profiles').add(profile, profile.id)
+                tx.objectStore('saves').add(initialSave, profile.id)
+                tx.oncomplete = () => resolve()
+                tx.onabort = () => reject(tx.error || new Error('Checkpoint restore aborted'))
+            })
+        } finally { db.close() }
+    }
     return profile
 }

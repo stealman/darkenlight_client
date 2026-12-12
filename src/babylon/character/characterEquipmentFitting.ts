@@ -23,6 +23,10 @@ const vector = ({ x, y, z }: Vector) => new Vector3(x, y, z)
 const matrix = (value: Transform) => Matrix.Compose(vector(value.scale), Quaternion.FromEulerVector(vector(value.rotation)), vector(value.position))
 const weaponGripRotation = Matrix.RotationY(Math.PI)
 
+export function getCharacterWeaponScale(scene: Scene, modelId: number) {
+    return scenes.get(scene)?.get('M')?.config.equipment[modelId]?.scale
+}
+
 export function getCharacterHairFitting(scene: Scene, gender: CharacterGender): EquipModelModifier {
     const fitting = scenes.get(scene)?.get(gender)?.config.hair?.[1]
     return fitting

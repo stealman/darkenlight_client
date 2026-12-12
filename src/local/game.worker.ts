@@ -1,7 +1,7 @@
 import {EJSON} from 'bson'
 import {startGameRuntime} from '@game/runtime/gameRuntime'
 import {Connector, type Connection} from '@game/network/connector'
-import {LocalGameStorage, parseSave, restoreCharacterSave, type GameCollections} from '@game/db/localStorage'
+import {AUTHORING_SAVE_CONTENT_ID, LocalGameStorage, parseSave, restoreCharacterSave, type GameCollections} from '@game/db/localStorage'
 import type {GameStorage, StorageRequest} from '@game/db/storage'
 import {browserPlatform} from './browserPlatform'
 import type {HostMessage, WorkerMessage, WorkerStart} from './workerProtocol'
@@ -72,7 +72,7 @@ async function start(options: WorkerStart) {
         }
         const pending = new Set<Promise<unknown>>()
         const saved = await hostIO('load-save', options.slot)
-        const characterStorage = new LocalGameStorage('gm-character-v1', saved ? parseSave(saved, 'gm-character-v1') : {},
+        const characterStorage = new LocalGameStorage(AUTHORING_SAVE_CONTENT_ID, saved ? parseSave(saved, AUTHORING_SAVE_CONTENT_ID) : {},
             async value => { await hostIO('write-save', options.slot, value) })
         storage = {
             execute: (value: StorageRequest) => {

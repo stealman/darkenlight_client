@@ -145,7 +145,7 @@ export async function startStarterPreviews(canvases: HTMLCanvasElement[], signal
                 }
             }
             if (index === 0 && enteredFighter) {
-                const attacks = [model.slashAnim, model.slashAnim2, model.rightSlashAnim, model.jabAnim, model.highJabAnim]
+                const attacks = [model.slashAnim, model.slashAnim2, model.leftSlashAnim, model.rightSlashAnim]
                     .filter(animation => animation != null)
                 const attack = attacks[Math.floor(Math.random() * attacks.length)]
                 if (attack) {
@@ -167,10 +167,10 @@ export async function startStarterPreviews(canvases: HTMLCanvasElement[], signal
                 } else {
                     const progress = (attack.getCurrentFrame() - attack.from) / (attack.to - attack.from)
                     if (fighterAttackPhase === 'swing' && progress >= 0.72) {
-                        AudioManager.playPreviewSwordSound('swing')
+                        AudioManager.playPreviewWeaponSound('swing')
                         fighterAttackPhase = 'hit'
                     } else if (fighterAttackPhase === 'hit' && progress >= 0.87) {
-                        AudioManager.playPreviewSwordSound('hit')
+                        AudioManager.playPreviewWeaponSound('hit')
                         fighterAttackPhase = 'recovery'
                     }
                 }

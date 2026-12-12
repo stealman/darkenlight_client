@@ -56,7 +56,7 @@
                             <span>HP {{ value(bot.vitals.hp) }}/{{ value(bot.vitals.maxHp) }} ({{ percent(bot.vitals.hp, bot.vitals.maxHp) }}%) · ST {{ value(bot.vitals.stamina) }}/{{ value(bot.vitals.maxStamina) }} ({{ percent(bot.vitals.stamina, bot.vitals.maxStamina) }}%)</span>
                             <span v-if="bot.vitals.maxMp > 0">MP {{ value(bot.vitals.mp) }}/{{ value(bot.vitals.maxMp) }}</span>
                             <small>{{ bot.vitals.tired ? 'Tired' : 'Not tired' }}</small>
-                            <small>Bandages {{ bot.supplies?.bandages ?? '?' }} · Emeralds {{ bot.supplies?.emeralds ?? '?' }}</small>
+                            <small>Bandages {{ bot.supplies?.bandages ?? '?' }} · Gold {{ bot.supplies?.gold ?? '?' }}</small>
                             <small v-if="bot.equipment?.length">Gear: {{ equipment(bot.equipment) }}</small>
                         </td>
                         <td>

@@ -228,18 +228,19 @@ const getSkillBonusValue = (skill: SkillDefinition, rank: number, progress?: Ski
         : powerStrikeDamageBonus ? progress?.powerStrikeDamageBonusPercent
         : preciseShotDamageBonus ? progress?.preciseShotDamageBonusPercent
         : armorBonus ? progress?.armorBonusPercent : progress?.weaponAttackBonusPercent
-    const bonusPercentPerRank = campingRestingRegenBonus
+    const bonusPercentPerRank = (campingRestingRegenBonus
         ? progress?.restingRegenBonusPercentPerRank
         : powerStrikeDamageBonus ? progress?.powerStrikeDamageBonusPercentPerRank
         : preciseShotDamageBonus ? progress?.preciseShotDamageBonusPercentPerRank
-        : armorBonus ? progress?.armorBonusPercentPerRank : progress?.weaponAttackBonusPercentPerRank
+        : armorBonus ? progress?.armorBonusPercentPerRank : progress?.weaponAttackBonusPercentPerRank)
+        ?? (campingRestingRegenBonus ? 25 : preciseShotDamageBonus ? 7.5 : 15)
     return {
         percentage: bandageHealingBonus
             ? `${progress?.bandageHealingAmountMinimum ?? rank}–${progress?.bandageHealingAmountMaximum ?? rank * 2}`
-            : `+${bonusPercent ?? rank * (campingRestingRegenBonus ? 25 : powerStrikeDamageBonus ? 15 : preciseShotDamageBonus ? 7.5 : 5)}%`,
+            : `+${bonusPercent ?? rank * bonusPercentPerRank}%`,
         perRank: bandageHealingBonus
             ? `${progress?.bandageHealingAmountMinimumPerRank ?? 1}–${progress?.bandageHealingAmountMaximumPerRank ?? 2}`
-            : bonusPercentPerRank ?? (campingRestingRegenBonus ? 25 : powerStrikeDamageBonus ? 15 : preciseShotDamageBonus ? 7.5 : 5),
+            : bonusPercentPerRank,
         target: skill.bonusTargetTranslationKey ? t(skill.bonusTargetTranslationKey) : undefined,
         effectTranslationKey: bandageHealingBonus
             ? 'skills.bonuses.healedHealth'

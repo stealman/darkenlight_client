@@ -912,17 +912,16 @@ test('overlay manager shares its view, routes events and preserves frame and res
     assert.equal(canvas.height, 1200)
     assert.equal(labels.view.letterSpacingFix, -2)
     assert.equal(overlay.letterSpacingFix, -2)
-    for (const [method, label] of [['renderDamageNumbers', 'damage'], ['renderEmeraldGainNumbers', 'emerald'], ['renderItemGainNumbers', 'items']]) {
+    for (const [method, label] of [['renderDamageNumbers', 'damage'], ['renderItemGainNumbers', 'items']]) {
         overlay[method] = () => calls.push(label)
     }
     calls.length = 0
     overlay.onFrame(1 / 60, 1000)
-    assert.deepEqual(calls, ['clear', 'names', 'damage', 'emerald', 'items', 'hp', 'aggro', 'healing', 'speech', 'gm', 'tree-levels', 'spawn-counts'])
+    assert.deepEqual(calls, ['clear', 'names', 'damage', 'items', 'hp', 'aggro', 'healing', 'speech', 'gm', 'tree-levels', 'spawn-counts'])
     overlay.damageNumbers.push({})
-    overlay.emeraldGainNumbers.push({})
     overlay.itemGainNumbers.push({})
     calls.length = 0
     overlay.reset()
-    assert.equal(overlay.damageNumbers.length + overlay.emeraldGainNumbers.length + overlay.itemGainNumbers.length, 0)
+    assert.equal(overlay.damageNumbers.length + overlay.itemGainNumbers.length, 0)
     assert.deepEqual(calls, ['labels:reset', 'indicators:reset', 'targets:reset'])
 })

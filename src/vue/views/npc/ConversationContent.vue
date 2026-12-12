@@ -18,10 +18,10 @@
                         <span>{{ item.name }}</span>
                     </li>
                 </ul>
-                <p v-if="line.items.length && line.equipRewardHint" class="conversation-reward-hint"
+                <p v-if="line.hint" class="conversation-hint"
                     :class="{ 'conversation-rewards--waiting': index === lines.length - 1 && speaking }">
-                    {{ t('story.escapeMine.conversation.equipRewardHint') }}
-                    <img src="/images/icons/buttons/btn_backpack.png" alt="" />
+                    {{ t(line.hint.text) }}
+                    <img :src="line.hint.icon" alt="" />
                 </p>
             </div>
             <p v-if="page.error" class="conversation-error" role="alert">{{ t(page.error) }}</p>
@@ -56,10 +56,15 @@ const visibleCount = ref(0)
 const speaking = computed(() => visibleCount.value < letters.value.length)
 const revealedText = computed(() => letters.value.slice(0, visibleCount.value).join(''))
 const remainingText = computed(() => letters.value.slice(visibleCount.value).join(''))
-const lines = computed(() => [...(props.page.history ?? []), props.page].map(line => ({
-    ...line,
-    items: (line.rewards ?? []).map(item => Item.fromData({...item, atts: new Map(Object.entries(item.atts))})),
-})))
+const lines = computed(() => [...(props.page.history ?? []), props.page].map(line => {
+    const items = (line.rewards ?? []).map(item => Item.fromData({...item, atts: new Map(Object.entries(item.atts))}))
+    const hint = line.partyInviteHint
+        ? {text: line.partyInviteHint, icon: '/images/icons/buttons/btn_party_invite.png'}
+        : line.equipRewardHint && items.length
+            ? {text: 'story.escapeMine.conversation.equipRewardHint', icon: '/images/icons/buttons/btn_backpack.png'}
+            : undefined
+    return {...line, items, hint}
+}))
 
 watch([spokenText, () => props.page.history?.length, () => props.page.error], ([, , error], _, onCleanup) => {
     const length = letters.value.length
@@ -173,12 +178,12 @@ watch([() => props.page, () => props.busy], async ([, busy]) => {
     overflow-wrap: anywhere;
 }
 .conversation-rewards img { width: 42px; height: 42px; object-fit: contain; flex: none; }
-.conversation-content .conversation-reward-hint {
+.conversation-content .conversation-hint {
     margin-top: 6px;
     color: rgb(var(--ui-dark));
     font-size: 0.82rem;
 }
-.conversation-reward-hint img {
+.conversation-hint img {
     width: 22px;
     height: 22px;
     vertical-align: middle;

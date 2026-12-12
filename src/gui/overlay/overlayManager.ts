@@ -10,7 +10,7 @@ import { Attackable } from '@/GameManager'
 import { Item } from '@/data/items/item'
 import { TargetSelector } from '@/gui/overlay/targetSelector'
 import { DamageNumber } from '@/gui/overlay/damageNumber'
-import { EmeraldGainNumber } from '@/gui/overlay/emeraldGainNumber'
+import { GOLD_ICON_URL } from '@/gui/goldManager'
 import { ItemGainNumber } from '@/gui/overlay/itemGainNumber'
 import { GmOreTierOverlay } from '@/gui/gm/oreTierOverlay'
 import { TreeLevelOverlay } from '@/gui/gm/treeLevelOverlay'
@@ -33,9 +33,7 @@ export const OverlayManager = {
     get fontSize() { return view.fontSize },
     get letterSpacingFix() { return view.letterSpacingFix },
     damageNumbers: [] as DamageNumber[],
-    emeraldGainNumbers: [] as EmeraldGainNumber[],
     itemGainNumbers: [] as ItemGainNumber[],
-    emeraldGainIcon: null as HTMLImageElement | null,
     itemGainIcons: new Map<string, HTMLImageElement>(),
 
     async initialize() {
@@ -44,8 +42,7 @@ export const OverlayManager = {
         view.ctx!.lineWidth = 1
         view.fontSize = window.devicePixelRatio > 1 ? 14 : 18
         indicators.initialize()
-        this.emeraldGainIcon = new Image()
-        this.emeraldGainIcon.src = UiIconManager.getUrl('/images/icons/emerald.png')
+        this.getItemGainIcon(GOLD_ICON_URL)
         labels.initialize()
         this.reset()
         TargetSelector.initialize()
@@ -55,7 +52,6 @@ export const OverlayManager = {
         labels.reset()
         indicators.reset()
         this.damageNumbers = []
-        this.emeraldGainNumbers = []
         this.itemGainNumbers = []
         TargetSelector.unselectTarget()
     },
@@ -92,7 +88,6 @@ export const OverlayManager = {
 
         labels.renderNames(time, Math.abs(this.letterSpacingFix) > 0)
         this.renderDamageNumbers(time)
-        this.renderEmeraldGainNumbers(time)
         this.renderItemGainNumbers(time)
         indicators.renderDamagedBars(time)
         indicators.renderMonsterAggroAlerts(time)
@@ -177,16 +172,8 @@ export const OverlayManager = {
         this.damageNumbers.push(damageNumber)
     },
 
-    addMonsterEmeraldNumber(monsterId: number, emeraldGain: number, time: number = Date.now()) {
-        const monster = MonsterManager.monsters.get(monsterId)
-        if (!monster) {
-            return
-        }
-        const emeraldNumber = EmeraldGainNumber.fromMonster(monster, emeraldGain, time)
-        if (!emeraldNumber) {
-            return
-        }
-        this.emeraldGainNumbers.push(emeraldNumber)
+    addCharacterGoldGainNumber(char: Character, quantity: number) {
+        this.itemGainNumbers.push(new ItemGainNumber(char, `+${quantity}`, GOLD_ICON_URL, Date.now(), '#ffd36b'))
     },
 
     addCharacterItemGainNumber(char: Character, quantity: number, item: Item, time: number = Date.now()) {
@@ -210,25 +197,6 @@ export const OverlayManager = {
         ctx.textBaseline = 'middle'
 
         this.damageNumbers.forEach((item) => {
-            item.render(ctx)
-        })
-
-        ctx.restore()
-    },
-
-    renderEmeraldGainNumbers(time: number) {
-        removeExpiredOverlayEntries(this.emeraldGainNumbers, time)
-        if (this.emeraldGainNumbers.length === 0) {
-            return
-        }
-
-        const ctx = this.overlayCtx!
-        ctx.save()
-        ctx.font = `${this.fontSize + 6}px "Roboto", Arial, sans-serif`
-        ctx.textAlign = 'center'
-        ctx.textBaseline = 'middle'
-
-        this.emeraldGainNumbers.forEach((item) => {
             item.render(ctx)
         })
 

@@ -34,6 +34,10 @@
             <span
                 >{{ t('vendor.attackType') }} <strong class="ui-text-gradient">{{ formatDamageTypes(itemInfo.weaponDamageTypes) }}</strong></span
             >
+            <span v-if="itemInfo.weaponElementalDamageElement && isNonZero(itemInfo.weaponElementalDamage)">
+                {{ t('inventory.elementalDamage', {element: t(`character.resistances.${itemInfo.weaponElementalDamageElement}`)}) }}
+                <strong class="ui-text-gradient">{{ formatModifier(itemInfo.weaponElementalDamage) }}%</strong>
+            </span>
             <span
                 >{{ t('vendor.speed') }} <strong class="ui-text-gradient">{{ formatSpeed(itemInfo.weaponSpeed) }}</strong></span
             >
@@ -74,6 +78,13 @@
             <span v-if="isNonZero(itemInfo.armorStats.maxHp)"
                 >{{ t('inventory.maxHealth') }} <strong class="ui-text-gradient">{{ formatModifier(itemInfo.armorStats.maxHp) }}</strong></span
             >
+        </div>
+
+        <div v-if="itemInfo.resistances?.length" class="inventory-item-overlay-stats">
+            <span v-for="resistance in itemInfo.resistances" :key="resistance.element">
+                {{ t('character.resistances.bonus', {element: t(`character.resistances.${resistance.element}`)}) }}
+                <strong class="ui-text-gradient">{{ formatModifier(resistance.value) }}%</strong>
+            </span>
         </div>
 
         <div v-if="hasVisibleActions" class="inventory-item-overlay-interactive inventory-item-overlay-actions">

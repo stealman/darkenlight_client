@@ -41,10 +41,21 @@
             <button class="dialog-button guest-character-creation-back-action" @click="goBack">
                 <span class="ui-text-gradient--button-state">{{ t('login.guestCreationBack') }}</span>
             </button>
-            <button v-if="selectedClass" class="dialog-button guest-character-creation-continue-action" :disabled="creating || previewsLoading" @click="selectClass">
-                <span class="ui-text-gradient--button-state">{{ t('localCharacters.continue') }}</span>
+            <button v-if="selectedClass || checkpointId" class="dialog-button guest-character-creation-continue-action"
+                :disabled="creating || (!checkpointId && previewsLoading)" @click="continueCreation">
+                <span class="ui-text-gradient--button-state">{{ t(checkpointId ? 'checkpoints.load' : 'localCharacters.continue') }}</span>
             </button>
         </div>
+        <label v-if="checkpoints" class="guest-character-checkpoints">
+            {{ t('checkpoints.label') }}
+            <select v-model="checkpointId" :disabled="creating || !checkpoints.length">
+                <option value="">{{ t(checkpoints.length ? 'checkpoints.choose' : 'checkpoints.empty') }}</option>
+                <option v-for="checkpoint in checkpoints" :key="checkpoint.id" :value="checkpoint.id">
+                    {{ checkpointOption(checkpoint) }}
+                </option>
+            </select>
+        </label>
+        <p v-if="checkpointError" role="alert">{{ checkpointError }}</p>
     </GameDialog>
 </template>
 
@@ -55,14 +66,24 @@ import GameDialog from '@/vue/views/GameDialog.vue'
 import { useI18n } from '@/i18n'
 import { Settings } from '@/settings/settings'
 import { AudioManager } from '@/babylon/audio/audioManager'
+import {listCheckpoints, type CheckpointInfo} from '@/local/checkpoints'
 
-defineProps<{name: string}>()
+const props = defineProps<{name: string, allowCheckpoints?: boolean}>()
 const useMobileLoginLayout = Settings.isPhoneOrTablet()
 const emit = defineEmits<{
     create: [classKey: 'FIGHTER' | 'MYSTIC', gender: 'M' | 'F']
+    restoreCheckpoint: [id: string]
     back: []
 }>()
-const { t } = useI18n()
+const { t, locale } = useI18n()
+const checkpoints = ref<CheckpointInfo[]>()
+const checkpointError = ref('')
+const checkpointId = ref('')
+const checkpointDate = computed(() => new Intl.DateTimeFormat(locale.value, {dateStyle: 'short', timeStyle: 'medium'}))
+function checkpointOption(checkpoint: CheckpointInfo) {
+    const name = checkpoint.questTitle ? `${t(checkpoint.questTitle)} · ${checkpoint.characterName}` : checkpoint.characterName
+    return `${name} · ${checkpointDate.value.format(checkpoint.createdAt)}`
+}
 const previewCanvases: Record<string, HTMLCanvasElement> = {}
 const previewsLoading = ref(true)
 type StarterClass = 'FIGHTER' | 'MYSTIC'
@@ -109,14 +130,26 @@ function refreshPreviews() {
     })
 }
 onMounted(refreshPreviews)
+watch(() => props.allowCheckpoints, async (available, _previous, onCleanup) => {
+    if (!available) return
+    let active = true
+    onCleanup(() => { active = false })
+    try {
+        const list = await listCheckpoints()
+        if (active) checkpoints.value = list
+    } catch (error) {
+        if (active) checkpointError.value = String(error)
+    }
+}, {immediate: true})
 watch(gender, refreshPreviews)
 onUnmounted(() => previewAbort.abort())
 
-const selectClass = () => {
-    if (!selectedClass.value || creating.value) return
+const continueCreation = () => {
+    if (creating.value || (!checkpointId.value && !selectedClass.value)) return
     creating.value = true
     AudioManager.playGuiButtonClick()
-    emit('create', selectedClass.value, gender.value)
+    if (checkpointId.value) emit('restoreCheckpoint', checkpointId.value)
+    else if (selectedClass.value) emit('create', selectedClass.value, gender.value)
 }
 
 const goBack = () => {
@@ -172,6 +205,15 @@ const goBack = () => {
 .guest-character-gender { display: flex; justify-content: center; gap: 8px; position: relative; z-index: 2; margin: 8px 0; }
 .guest-character-gender .dialog-button { min-width: 44px; padding: 3px 12px; font-size: 1.5rem; line-height: 1.2; }
 .guest-character-gender [aria-pressed="true"] { color: rgb(var(--ui-base)); outline: 1px solid currentColor; }
+.guest-character-checkpoints {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    margin-top: 16px;
+}
+.guest-character-checkpoints select { max-width: 100%; color-scheme: dark; }
 
 .guest-character-creation-actions {
     position: relative;

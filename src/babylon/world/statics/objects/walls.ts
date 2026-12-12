@@ -5,6 +5,7 @@ import { WorldDataManager } from '@/data/worldDataManager'
 import { WorldRenderer } from '@/babylon/world/worldRenderer'
 import { isSnowRoof } from '@/babylon/world/terrainRoofShape'
 import { TerrainManager } from '@/babylon/world/terrainManager'
+import { CAVERN_ENTRANCE_RECESSED_FRONT_DEPTH } from '@/babylon/world/cavernEntrances'
 import { StoneBatch, STONE_SHAPE_COUNT } from '@/babylon/world/stoneBatch'
 import { BaseStaticObject } from '@/babylon/world/statics/objects/baseStaticObject'
 import { createOrientedStaticVariation, createStaticVariation } from '@/babylon/world/statics/staticVariation'
@@ -510,6 +511,11 @@ export class StoneEntrance extends BaseStaticObject {
 
     isObjectInCollision(tgtX: number, tgtZ: number, size: number): boolean {
         const moverHalf = size / 2
+        const entrance = TerrainManager.currentCavern?.getEntrance(this.position.x, this.position.z)
+        if (entrance?.rearWallDistance !== undefined) {
+            const depth = ((tgtX - entrance.x) * entrance.dx + (tgtZ - entrance.z) * entrance.dz) * entrance.approachSign
+            if (depth - moverHalf >= CAVERN_ENTRANCE_RECESSED_FRONT_DEPTH) return false
+        }
         const runsAlongX = this.getSizeX() > this.getSizeZ()
         return [0, 3].some((width) => {
             return [0, 1].some((depth) => {

@@ -2,7 +2,7 @@ import { Color4, DynamicTexture, ParticleSystem, Scene, Vector3 } from '@babylon
 import type { MonsterAttackParticles } from './monsterAttackEffect'
 
 const SPRAY_PARTICLES = 68
-const SPLASH_PARTICLES = 56
+const SPLASH_PARTICLES = 88
 const GRAVITY = -5.5
 
 const textures = new WeakMap<Scene, DynamicTexture>()
@@ -69,17 +69,17 @@ export class VenomSpitEffect implements MonsterAttackParticles {
         particles.updateSpeed = 1 / 60
         particles.billboardMode = ParticleSystem.BILLBOARDMODE_STRETCHED
         particles.blendMode = ParticleSystem.BLENDMODE_STANDARD
-        particles.minSize = 0.033
-        particles.maxSize = 0.075
+        particles.minSize = 0.055
+        particles.maxSize = 0.12
         particles.minScaleX = 0.65
         particles.maxScaleX = 0.9
         particles.minScaleY = 1.25
         particles.maxScaleY = 2.05
         particles.minLifeTime = flight * 0.84
         particles.maxLifeTime = flight * 1.13
-        particles.addColorGradient(0, new Color4(0.92, 0.86, 0.38, 0.95), new Color4(0.71, 0.7, 0.24, 0.63))
-        particles.addColorGradient(0.58, new Color4(0.82, 0.78, 0.28, 0.82), new Color4(0.64, 0.64, 0.19, 0.5))
-        particles.addColorGradient(1, new Color4(0.54, 0.53, 0.16, 0))
+        particles.addColorGradient(0, new Color4(0.93, 1, 0.39, 1), new Color4(0.68, 0.86, 0.24, 0.78))
+        particles.addColorGradient(0.58, new Color4(0.79, 0.9, 0.28, 0.86), new Color4(0.57, 0.73, 0.17, 0.6))
+        particles.addColorGradient(1, new Color4(0.46, 0.57, 0.12, 0))
         particles.manualEmitCount = SPRAY_PARTICLES
         particles.start()
     }
@@ -89,13 +89,13 @@ export class VenomSpitEffect implements MonsterAttackParticles {
         particles.emitter = position
         particles.startDirectionFunction = (_matrix, direction) => {
             const angle = Math.random() * Math.PI * 2
-            const speed = 0.65 + Math.random() * 1.85
-            direction.set(Math.cos(angle) * speed, 0.38 + Math.random() * 1.62, Math.sin(angle) * speed)
+            const speed = 0.95 + Math.random() * 2.2
+            direction.set(Math.cos(angle) * speed, 0.55 + Math.random() * 1.7, Math.sin(angle) * speed)
         }
-        particles.minLifeTime = 0.16
-        particles.maxLifeTime = 0.31
-        particles.minSize = 0.044
-        particles.maxSize = 0.092
+        particles.minLifeTime = 0.24
+        particles.maxLifeTime = 0.46
+        particles.minSize = 0.075
+        particles.maxSize = 0.16
         particles.minScaleY = 1
         particles.maxScaleY = 1.7
         particles.manualEmitCount = SPLASH_PARTICLES

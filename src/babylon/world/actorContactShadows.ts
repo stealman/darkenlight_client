@@ -9,6 +9,7 @@ import { MyPlayer } from '@/data/myPlayer'
 import { WorldDataManager } from '@/data/worldDataManager'
 import { Utils } from '@/utils/utils'
 import { BuildingManager } from './buildings/buildingManager'
+import { ACTOR_CONTACT_SHADOW_OPACITY, actorContactShadowFalloffShader, actorContactShadowRadius } from './actorContactShadowProfile'
 
 const vertexSource = `
     precision highp float;
@@ -33,8 +34,9 @@ const fragmentSource = `
     uniform vec2 fogRange;
     varying vec2 shadowUV;
     varying vec3 viewPosition;
+    ${actorContactShadowFalloffShader}
     void main() {
-        float opacity = 0.34 * (1.0 - smoothstep(0.15, 1.0, dot(shadowUV, shadowUV)));
+        float opacity = ${ACTOR_CONTACT_SHADOW_OPACITY} * actorContactShadowFalloff(dot(shadowUV, shadowUV));
         if (fogRange.y > fogRange.x) {
             opacity *= clamp((fogRange.y - length(viewPosition)) / (fogRange.y - fogRange.x), 0.0, 1.0);
         }
@@ -113,7 +115,7 @@ export class ActorContactShadows {
         const tileX = Math.round(x), tileZ = Math.round(z)
         if (!map[tileX]?.[tileZ]) return
         const floorY = Utils.getWalkHeightAtTile(tileX, tileZ, false)
-        const radius = Math.max(0.36, actor.getBoxSize() * 0.65)
+        const radius = actorContactShadowRadius(actor.getBoxSize())
         let shadowX = x, shadowZ = z
         if ((this.offsetX || this.offsetZ) && !BuildingManager.hasFloorAtTile(tileX, tileZ)) {
             const shiftedX = x + this.offsetX, shiftedZ = z + this.offsetZ

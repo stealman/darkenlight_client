@@ -34,7 +34,7 @@ import {
 import { AudioManager } from '@/babylon/audio/audioManager'
 import { ActionButtonsManager } from '@/gui/actionButtonsManager'
 import { Attackable } from '@/GameManager'
-import { EmeraldsManager } from '@/gui/emeraldsManager'
+import { GoldManager } from '@/gui/goldManager'
 import { InventoryManager } from '@/data/inventoryManager'
 import { GuiButtonsManager } from '@/gui/guiButtonsManager'
 import { CharacterAction, CharacterActions } from '@/data/actions/characterActions'
@@ -140,7 +140,7 @@ export const MyPlayer = {
 
         MyStatusPanel.setMyName(this.myChar.name)
         MyStatusPanel.refreshAffectGroups()
-        EmeraldsManager.setMyEmeralds(charData.emeralds, true, charData.emeralds, null)
+        GoldManager.setMyGold(charData.emeralds, true)
     },
 
     reset() {

@@ -39,7 +39,15 @@ Create/select local characters by name, without accounts or passwords. Each has
 its own save; the menu also supports deleting a character and its save. Browser
 saves use IndexedDB; desktop saves use the native app data directory. Saves hold
 character state, spawn and resource progress, and counters, not the authored world definition.
-Migration between changed source worlds remains undecided.
+Regular character saves are tied to the source world version.
+
+On the development PC with GM authoring enabled, use **Settings → Account →
+Save checkpoint** while playing, then select a checkpoint on the class screen
+under a new character name. Files live in `server/darkenlight_server/checkpoints/`
+(under `DARKENLIGHT_AUTHORING_ROOT` when set). Restore copies the saved progress
+onto the current game world. Copy the files to the same directory on another
+development PC to use them there. When changing the save schema or removing
+persistent IDs, maintain the corresponding save migrations for existing checkpoints.
 
 A new GM starts without equipment. Authoring sessions load the authored world
 with saved spawn and resource progress. GM world edits are saved to local

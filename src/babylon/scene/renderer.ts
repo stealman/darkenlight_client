@@ -41,13 +41,15 @@ import { Inspector } from '@babylonjs/inspector'
 import { ActionButtonsManager } from '@/gui/actionButtonsManager'
 import { GuiButtonsManager } from '@/gui/guiButtonsManager'
 import { GroundItemsManager } from '@/babylon/world/groundItemsManager'
-import { EmeraldsManager } from '@/gui/emeraldsManager'
+import { GoldManager } from '@/gui/goldManager'
 import { GfxManager } from '@/babylon/gfx/gfxManager'
 import { setSpellGlowEnabled } from '@/babylon/gfx/magicArrowEffect'
 import { StaticsManager } from '@/babylon/world/statics/staticsManager'
 import { TreeManager } from '@/babylon/world/treeManager'
 import { BuildingManager } from '@/babylon/world/buildings/buildingManager'
 import { INDOOR_ENVIRONMENT_INTENSITY_FACTOR } from '@/babylon/scene/lighting/lightConfig'
+import { initializePartyLighting, updatePartyLighting } from '@/babylon/scene/lighting/partyLighting'
+import { PartyManager } from '@/data/partyManager'
 import { invoke } from '@tauri-apps/api/core'
 import { FoggyAreaManager } from '@/babylon/world/foggyAreaManager'
 import { ActiveMeshFreezer } from '@/babylon/scene/activeMeshFreezer'
@@ -155,6 +157,13 @@ export const Renderer = {
         this.instrumentation.captureActiveMeshesEvaluationTime = true
 
         Lights.initialize(this.scene, {terrainSunShadows: true})
+        const scene = this.scene
+        initializePartyLighting(scene)
+        scene.onBeforeRenderObservable.add(() => {
+            const strength = MyPlayer.worldTransitionPending ? 0 : Lights.personalLightFactor
+            updatePartyLighting(scene, strength, MyPlayer.myChar?.id, MyPlayer.worldId,
+                PartyManager.state.value?.members, CharacterManager.characters)
+        })
         this.actorContactShadows = Settings.isDetalLevelLow() ? new ActorContactShadows(this.scene) : null
         AudioManager.initialize(this.scene)
         MiniMap.initialize()
@@ -172,12 +181,12 @@ export const Renderer = {
         await WorldRenderer.initialize(this.scene)
         WeatherManager.initialize()
         FightSplatsRenderer.initialize()
-        GroundItemsManager.initialize(this.scene)
+        await GroundItemsManager.initialize(this.scene)
         ArrowsManager.initialize()
         SelectedTargetPanel.initialize()
         OnScreenMessageManager.initialize()
         MyStatusPanel.initialize()
-        EmeraldsManager.initialize()
+        GoldManager.initialize()
         ActionButtonsManager.initialize()
         GuiButtonsManager.initialize()
         ActiveMeshFreezer.initialize(this.scene)
@@ -325,7 +334,7 @@ export const Renderer = {
             MyStatusPanel.onFrame(actualTime)
             ActionButtonsManager.onFrame(actualTime)
             GuiButtonsManager.onFrame(actualTime)
-            EmeraldsManager.onFrame(actualTime)
+            GoldManager.onFrame(actualTime)
         }
 
         if (this.frame % 10 === 2) {

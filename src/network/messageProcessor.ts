@@ -20,10 +20,10 @@ import { MyPlayer } from '@/data/myPlayer'
 import { FightSplatsRenderer } from '@/babylon/world/fightSplatsRenderer'
 import { GameManager } from '@/GameManager'
 import { CharacterManager } from '@/babylon/character/characterManager'
-import { AffectGroupData, MonsterSpawnData, AttackableBasicTO, AttackableCombatTO, AutoAttackMessage, AutoAttackResultMessage, CharacterCampingMessage, HealerTreatmentMessage, HealingSpellCastMessage, MagicArrowCastMessage, CombatApproachMessage, CharacterCraftingMessage, CharacterCraftingResultMessage, CharacterGatheringMessage, CharacterGatheringResultMessage, CharacterRestingMessage, EmeraldsChangeMessage, EffectDamageMessage, HealingMessage, HealingResultMessage, PlaySoundMessage, PotionUsedMessage, PubliclyVisibleAffectData, TextMessage, CraftingInitMenuData, GMItemCodebookItem, GMWorldSettingsData, GMWorldsData, GMWorldMapImageData, GMWorldBiomeTreesChangedData, GMStaticDeleteInfoData, GMNpcDetailsData, GMBotDetailsData, GMExistingBotsData, GuestCharacterNameCheckData, AccountCharacterNameCheckData, PlayerRegistrationData, NpcUseData, BankStateData, ContainerStateData, SkillSetTO, PowerStrikeQueueStateMessage, PreciseShotQueueStateMessage, PushThroughMessage, MonsterDangerChangedData } from '@/network/messageIfs'
+import { AffectGroupData, MonsterSpawnData, AttackableBasicTO, AttackableCombatTO, AutoAttackMessage, AutoAttackResultMessage, CharacterCampingMessage, HealerTreatmentMessage, HealingSpellCastMessage, MagicArrowCastMessage, CombatApproachMessage, CharacterCraftingMessage, CharacterCraftingResultMessage, CharacterGatheringMessage, CharacterGatheringResultMessage, CharacterRestingMessage, GoldChangeMessage, EffectDamageMessage, HealingMessage, HealingResultMessage, PlaySoundMessage, PotionUsedMessage, PubliclyVisibleAffectData, TextMessage, CraftingInitMenuData, GMItemCodebookItem, GMWorldSettingsData, GMWorldsData, GMWorldMapImageData, GMWorldBiomeTreesChangedData, GMStaticDeleteInfoData, GMNpcDetailsData, GMBotDetailsData, GMExistingBotsData, GuestCharacterNameCheckData, AccountCharacterNameCheckData, PlayerRegistrationData, NpcUseData, BankStateData, ContainerStateData, SkillSetTO, PowerStrikeQueueStateMessage, PreciseShotQueueStateMessage, PushThroughMessage, MonsterDangerChangedData } from '@/network/messageIfs'
 import { GroundItemsManager } from '@/babylon/world/groundItemsManager'
 import { InventoryManager } from '@/data/inventoryManager'
-import { EmeraldsManager } from '@/gui/emeraldsManager'
+import { GoldManager } from '@/gui/goldManager'
 import { OnScreenMessageManager } from '@/gui/onScreenMessageManager'
 import { getLocale, t } from '@/i18n'
 import type { AutoAttackRetargetMessage, CharacterSpeechData, MonsterAggroChangedData, MonsterAttackMessage } from '@/network/messageIfs'
@@ -170,7 +170,7 @@ export const MessageProcessor = {
                 case 32: this.processRemoveGroundItem(msg.d); break
                 case 33: this.processAddItemsToInventory(msg.d); break
                 case 34: this.processRemoveItemsFromInventory(msg.d); break
-                case 35: this.processEmeraldsChange(msg.d); break
+                case 35: this.processGoldChange(msg.d); break
                 case 36: this.processChangeItemsInInventory(msg.d); break
                 case 37: this.processCharacterGathering(msg.d); break
                 case 38: this.processCharacterGatheringFinished(msg.d); break
@@ -700,8 +700,12 @@ export const MessageProcessor = {
         this.emitInventoryUpdated('change', changedItemIds)
     },
 
-    processEmeraldsChange(data: EmeraldsChangeMessage) {
-        EmeraldsManager.setMyEmeralds(data.em, false, data.ch, data.mobId)
+    processGoldChange(data: GoldChangeMessage) {
+        GoldManager.setMyGold(data.em)
+        if (data.ch > 0 && MyPlayer.myChar) {
+            AudioManager.playCollectGoldSound()
+            OverlayManager.addCharacterGoldGainNumber(MyPlayer.myChar, data.ch)
+        }
     },
 
     processCharacterGathering(data: CharacterGatheringMessage) {

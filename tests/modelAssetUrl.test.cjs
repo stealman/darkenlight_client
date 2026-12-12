@@ -62,7 +62,7 @@ test('model LOD is scoped to its scene and uses available variants in developmen
             assert.equal(manifest[`${hair}_lod3.glb`], undefined)
             assert.equal(modelAssetUrl(`${hair}.glb`, game), manifest[`${hair}.glb`] ?? `${hair}.glb`)
         }
-        for (const item of ['armors/male-armor-plate', 'weapons/swords/medieval-swords', 'weapons/axes/medieval-axes', 'weapons/maces/medieval-maces']) {
+        for (const item of ['armors/male-armor-plate', 'weapons/swords/medieval-swords', 'weapons/axes/medieval-axes', 'weapons/maces/medieval-maces', 'weapons/polearms/medieval-polearms', 'weapons/bows/medieval-bows']) {
             const equipment = `/models/equip/${item}`
             assert.ok(manifest[`${equipment}_lod2.glb`])
             assert.equal(modelAssetUrl(`${equipment}.glb?v=old`, game), manifest[`${equipment}_lod2.glb`])
@@ -79,10 +79,15 @@ for (const [set, names] of Object.entries({
     swords: ['broadsword', 'falchion', 'greatsword', 'longsword', 'saber', 'two-handed-sword'],
     axes: ['battleaxe', 'bearded-hand-axe', 'double-bit-hand-axe', 'greataxe', 'handaxe', 'large-battleaxe'],
     maces: ['lightmace', 'priest-crown-mace', 'priest-flanged-mace', 'priest-warhammer', 'warhammer', 'warmace'],
-})) test(`medieval ${set} keep six individually usable meshes within the triangle budget`, () => {
+    polearms: ['bardiche', 'guard-spear', 'halberd', 'huntingspear'],
+    bows: ['battlebow', 'huntingbow', 'rangerbow', 'recurvebow'],
+})) test(`medieval ${set} keep ${names.length} individually usable meshes within the triangle budget`, () => {
     const directory = `/models/equip/weapons/${set}/`
-    for (const metal of ['steel', 'pyroxide', 'geonite', 'mythril', 'chaotite', 'silver']) {
-        assert.ok(assets.urls[`${directory}${metal}.jpg`])
+    const materials = set === 'bows'
+        ? ['wooden', 'cherrywood', 'mahogany', 'ebony', 'elven', 'ethereal']
+        : ['steel', 'pyroxide', 'geonite', 'mythril', 'chaotite', 'silver']
+    for (const material of materials) {
+        assert.ok(assets.urls[`${directory}${material}.jpg`])
     }
     for (const [suffix, budget] of [['', 1000], ['_lod2', 560]]) {
         const url = assets.urls[`${directory}medieval-${set}${suffix}.glb`]
@@ -90,11 +95,21 @@ for (const [set, names] of Object.entries({
         const gltf = JSON.parse(source.subarray(20, 20 + source.readUInt32LE(12)))
         assert.deepEqual(gltf.nodes.map(node => node.name).sort(), names)
         const material = gltf.materials[0]
-        for (const [texture, filename] of [
-            [material.pbrMetallicRoughness.baseColorTexture, 'steel.jpg'],
+        const pbr = material.pbrMetallicRoughness
+        const textures = [
+            [pbr.baseColorTexture, materials[0] + '.jpg'],
             [material.normalTexture, 'normal.jpg'],
-            [material.pbrMetallicRoughness.metallicRoughnessTexture, 'metallic-roughness.jpg'],
-        ]) {
+        ]
+        if (set === 'bows') {
+            assert.equal(assets.urls[directory + 'metallic-roughness.jpg'], undefined)
+            assert.equal(pbr.metallicRoughnessTexture, undefined)
+            assert.equal(pbr.metallicFactor, 0)
+            assert.equal(pbr.roughnessFactor, 1)
+            assert.equal(gltf.textures.length, 2)
+        } else {
+            textures.push([pbr.metallicRoughnessTexture, 'metallic-roughness.jpg'])
+        }
+        for (const [texture, filename] of textures) {
             const image = gltf.images[gltf.textures[texture.index].source]
             assert.equal(new URL(image.uri, `https://assets.test${url}`).pathname, assets.urls[directory + filename])
         }

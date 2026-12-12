@@ -138,6 +138,13 @@
                 <button class="dialog-button" :disabled="!featureTypeToAdd" @click="addFeature"><span class="ui-text-gradient--button-state">Add</span></button>
             </div>
 
+            <label v-if="npcType !== 'guard' && features.some(feature => feature.type === 'crafting' || feature.type === 'repairer')" class="npc-details-control">
+                <span>{{ t('vendor.artisanTier') }}</span>
+                <select v-model.number="artisanTier">
+                    <option v-for="tier in 4" :key="tier" :value="tier">T{{ tier }}</option>
+                </select>
+            </label>
+
             <div v-if="npcType !== 'guard'" class="npc-features-list">
             <div v-for="(feature, index) in features" :key="feature.type" class="npc-feature">
                 <div class="npc-feature-heading">
@@ -145,9 +152,9 @@
                     <button class="dialog-button" @click="removeFeature(index)"><span class="ui-text-gradient--button-state">Remove</span></button>
                 </div>
 
-                <template v-if="feature.type === 'vendor' || feature.type === 'repairer'">
+                <template v-if="feature.type === 'vendor'">
                     <div class="npc-feature-checkboxes">
-                        <label v-for="category in getFeatureCategories(feature)" :key="category.value" class="npc-feature-checkbox" :class="{ 'npc-feature-checkbox-selected': feature.settings.itemCategories.includes(category.value) }">
+                        <label v-for="category in vendorCategories" :key="category.value" class="npc-feature-checkbox" :class="{ 'npc-feature-checkbox-selected': feature.settings.itemCategories.includes(category.value) }">
                             <input v-model="feature.settings.itemCategories" type="checkbox" :value="category.value" />
                             <span>{{ category.label }}</span>
                         </label>
@@ -266,19 +273,13 @@
                     </template>
                 </template>
 
-                <template v-else-if="feature.type === 'crafting'">
+                <template v-else-if="feature.type === 'crafting' || feature.type === 'repairer'">
                     <div class="npc-feature-checkboxes">
-                        <div v-for="category in craftingCategories" :key="category.value" class="npc-crafting-level-row">
-                            <label class="npc-feature-checkbox" :class="{ 'npc-feature-checkbox-selected': feature.settings.itemCategories.includes(category.value) }">
-                                <input v-model="feature.settings.itemCategories" type="checkbox" :value="category.value" />
-                                <span>{{ category.label }}</span>
-                            </label>
-                            <select v-if="feature.settings.itemCategories.includes(category.value)"
-                                v-model.number="feature.settings.categoryLevels[category.value]"
-                                :aria-label="category.label + ': ' + t('vendor.craftingLevel')">
-                                <option v-for="level in 10" :key="level" :value="level">{{ level }}</option>
-                            </select>
-                        </div>
+                        <label v-for="category in feature.type === 'repairer' ? repairerCategories : craftingCategories" :key="category.value"
+                            class="npc-feature-checkbox" :class="{ 'npc-feature-checkbox-selected': feature.settings.itemCategories.includes(category.value) }">
+                            <input v-model="feature.settings.itemCategories" type="checkbox" :value="category.value" />
+                            <span>{{ category.label }}</span>
+                        </label>
                     </div>
                 </template>
 
@@ -539,6 +540,7 @@ const bodySelection = ref('')
 const weaponSelection = ref('')
 const shieldSelection = ref('')
 const features = ref([])
+const artisanTier = ref(1)
 const featureTypeToAdd = ref('')
 const vendorItemSelections = ref({weapons: null, bows: null, stavesAndWands: null, metalArmor: null, leatherArmor: null, resources: null, potions: null, food: null, ingredients: null})
 const availableFeatureTypes = computed(() => featureTypes.filter((featureType) => !features.value.some((feature) => feature.type === featureType.value)))
@@ -554,10 +556,10 @@ const itemFromSelection = (selection) => {
 
 const createFeature = (type) => ({
     type,
-    settings: type === 'vendor' || type === 'repairer'
+    settings: type === 'vendor'
         ? { itemCategories: [], weaponMaterials: [], armorMaterials: [], leatherArmorMaterials: [], bowMaterials: [], wandMaterials: [], individualItems: {weapons: [], bows: [], stavesAndWands: [], metalArmor: [], leatherArmor: [], resources: [], potions: [], food: [], ingredients: []} }
-        : type === 'crafting'
-            ? {itemCategories: [], categoryLevels: Object.fromEntries(craftingCategories.value.map(category => [category.value, 1]))}
+        : type === 'crafting' || type === 'repairer'
+            ? {itemCategories: []}
         : type === 'healer'
             ? {potionTiers: healerPotionTiers.map((tier) => tier.value)}
         : {},
@@ -574,8 +576,6 @@ const addFeature = () => {
 const removeFeature = (index) => {
     features.value.splice(index, 1)
 }
-
-const getFeatureCategories = (feature) => feature.type === 'repairer' ? repairerCategories : vendorCategories
 
 const addVendorIndividualItem = (feature, category) => {
     const itemId = vendorItemSelections.value[category]
@@ -619,9 +619,10 @@ const openDialog = () => {
     bodySelection.value = selectionFromItem(npc?.equipment?.body)
     weaponSelection.value = selectionFromItem(npc?.equipment?.weapon)
     shieldSelection.value = selectionFromItem(npc?.equipment?.shield)
+    artisanTier.value = npc.artisanTier ?? 1
     features.value = (npc?.features ?? []).map((feature) => ({
         type: feature.type,
-        settings: feature.type === 'vendor' || feature.type === 'repairer'
+        settings: feature.type === 'vendor'
             ? {
                 itemCategories: [...(feature.settings?.itemCategories ?? [])],
                 weaponMaterials: [...(feature.settings?.weaponMaterials ?? [])],
@@ -641,8 +642,8 @@ const openDialog = () => {
                     ingredients: [...(feature.settings?.individualItems?.ingredients ?? [])],
                 },
             }
-            : feature.type === 'crafting'
-                ? {itemCategories: [...(feature.settings?.itemCategories ?? [])], categoryLevels: Object.fromEntries(craftingCategories.value.map(category => [category.value, feature.settings?.categoryLevels?.[category.value] ?? 1]))}
+            : feature.type === 'crafting' || feature.type === 'repairer'
+                ? {itemCategories: [...(feature.settings?.itemCategories ?? [])]}
                 : feature.type === 'healer'
                     ? {potionTiers: [...(feature.settings?.potionTiers ?? healerPotionTiers.map((tier) => tier.value))]}
                 : {},
@@ -688,7 +689,7 @@ const saveDetails = () => {
         pursueRange: guardPursueRange.value,
         respawnSeconds: guardRespawnSeconds.value,
         patrolPoints,
-    }, {x: spawnX.value, z: spawnZ.value}, npcGender.value, hairTypeId.value, hairColorId.value)
+    }, {x: spawnX.value, z: spawnZ.value}, npcGender.value, hairTypeId.value, hairColorId.value, artisanTier.value)
     GMManager.saveSelectedNpc()
     closeDialog()
 }
@@ -863,5 +864,4 @@ defineExpose({
 .npc-delete-button {
     color: #b84848;
 }
-.npc-crafting-level-row { display: flex; align-items: center; gap: 12px; }
 </style>

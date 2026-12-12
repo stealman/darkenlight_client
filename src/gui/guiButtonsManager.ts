@@ -97,7 +97,7 @@ export const GuiOpportunityActions = {
     USE_DOOR: new GuiOpportunityButtonAction("USE_DOOR", "btn_use_door"),
     USE_CHEST: new GuiOpportunityButtonAction("USE_CHEST", "btn_use_chest"),
     PUSH_STONE: new GuiOpportunityButtonAction('PUSH_STONE', 'btn_push'),
-    DESTROY_NEST: new GuiOpportunityButtonAction('DESTROY_NEST', 'btn_attack_axe'),
+    DESTROY_NEST: new GuiOpportunityButtonAction('DESTROY_NEST', 'btn_destroy_nest'),
     READ_SIGNPOST: new GuiOpportunityButtonAction('READ_SIGNPOST', 'btn_lupa'),
     NPC_USE: new GuiOpportunityButtonAction("NPC_USE", "btn_chat"),
     NPC_EDIT: new GuiOpportunityButtonAction("NPC_EDIT", "", "NPC"),

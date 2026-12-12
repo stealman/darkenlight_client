@@ -50,8 +50,7 @@ function foliageAtlasForShape(shape: TreeShape) {
     return undefined
 }
 const ALL_SHAPES = Object.values(SHAPE_BITS).reduce((mask, bit) => mask | bit, 0)
-const REVEAL_START_RADIUS = .55
-const REVEAL_KEEP_RADIUS = .65
+const TREE_REVEAL_RADIUS = 2.2
 
 class TreeBatch {
     private spans = new Map<number, Span>()
@@ -212,7 +211,6 @@ export class TreeRenderer {
     private readonly reveal = Vector4.Zero()
     private readonly revealCenter = Vector3.Zero()
     private readonly targetReveal = Vector4.Zero()
-    private readonly vertexMaskProjection = {viewport: Vector4.Zero(), depth: Vector2.Zero()}
     private readonly targetRevealCenter = Vector3.Zero()
     private readonly revealProjection = Vector3.Zero()
     private revealRadius = 0
@@ -239,11 +237,6 @@ export class TreeRenderer {
             if (!this.cutoutTrees.size) return
             this.projectReveal(camera, this.revealCenter, this.revealRadius, this.reveal)
             this.projectReveal(camera, this.targetRevealCenter, this.targetRevealRadius, this.targetReveal)
-            const engine = this.scene.getEngine()
-            const {x, y, width, height} = camera.viewport
-            const w = engine.getRenderWidth(), h = engine.getRenderHeight()
-            this.vertexMaskProjection.viewport.set((x + width * .5) * w, (y + height * .5) * h, width * .5 * w, height * .5 * h)
-            this.vertexMaskProjection.depth.set(engine.isNDCHalfZRange ? 1 : .5, engine.isNDCHalfZRange ? 0 : .5)
         })
     }
 
@@ -399,9 +392,9 @@ export class TreeRenderer {
         for (const batch of this.batches.values()) batch.setYOffset(id, offsetY)
     }
 
-    setRevealTargets(center: Vector3 | null, target: Vector3 | null = null, camera?: Camera, radius = 1.3, targetRadius = radius) {
-        this.revealRadius = center ? radius : 0
-        this.targetRevealRadius = target ? targetRadius : 0
+    setRevealTargets(center: Vector3 | null, target: Vector3 | null = null, camera?: Camera, targetRadius = 0) {
+        this.revealRadius = center ? TREE_REVEAL_RADIUS : 0
+        this.targetRevealRadius = target ? Math.max(TREE_REVEAL_RADIUS, targetRadius) : 0
         this.revealCamera = camera
         if (center) this.revealCenter.copyFrom(center)
         if (target) this.targetRevealCenter.copyFrom(target)
@@ -455,9 +448,8 @@ export class TreeRenderer {
         previousQueryViewport.set(radiusX, radiusY, Number(reverseDepth), 0)
 
         this.candidates.length = 0
-        const margin = this.cutoutTrees.size ? REVEAL_KEEP_RADIUS : REVEAL_START_RADIUS
-        this.revealFrustum.update(this.viewProjection, this.revealNdc, radiusX * margin, radiusY * margin, reverseDepth)
-        this.targetFrustum.update(this.viewProjection, this.targetNdc, radiusX * margin, radiusY * margin, reverseDepth)
+        this.revealFrustum.update(this.viewProjection, this.revealNdc, radiusX, radiusY, reverseDepth)
+        this.targetFrustum.update(this.viewProjection, this.targetNdc, radiusX, radiusY, reverseDepth)
         collectTreeRevealCandidates(this.revealIndex, this.revealFrustum, this.targetFrustum, this.candidates)
         for (const entry of this.candidates) {
             const id = entry.placement.id
@@ -493,29 +485,13 @@ export class TreeRenderer {
         }
         transform.multiplyToRef(this.viewProjection, this.treeProjection)
         const {pieces} = getTreeModelBounds(placement.variant.models[placement.detail])
-        const margin = this.cutoutTrees.has(placement.id) ? REVEAL_KEEP_RADIUS : REVEAL_START_RADIUS
-        // Outer falloff stays available once a branch actually overlaps the actor's screen-space area.
-        if (!this.hasOverlappingPiece(pieces, radiusX * margin, radiusY * margin, reverseDepth)) return
-
-        this.updatePieceFrusta(radiusX, radiusY, reverseDepth)
+        this.localRevealFrustum.update(this.treeProjection, this.revealNdc, radiusX, radiusY, reverseDepth)
+        this.localTargetFrustum.update(this.treeProjection, this.targetNdc, radiusX, radiusY, reverseDepth)
         let mask = 0
         for (const [shape, packed] of pieces) {
             if (this.overlapsAnyPiece(packed, radiusX, radiusY, reverseDepth)) mask |= SHAPE_BITS[shape]
         }
         if (mask) this.nextCutoutTrees.set(placement.id, mask)
-    }
-
-    private hasOverlappingPiece(pieces: ReadonlyMap<TreeShape, Float32Array>, radiusX: number, radiusY: number, reverseDepth: boolean) {
-        this.updatePieceFrusta(radiusX, radiusY, reverseDepth)
-        for (const packed of pieces.values()) {
-            if (this.overlapsAnyPiece(packed, radiusX, radiusY, reverseDepth)) return true
-        }
-        return false
-    }
-
-    private updatePieceFrusta(radiusX: number, radiusY: number, reverseDepth: boolean) {
-        this.localRevealFrustum.update(this.treeProjection, this.revealNdc, radiusX, radiusY, reverseDepth)
-        this.localTargetFrustum.update(this.treeProjection, this.targetNdc, radiusX, radiusY, reverseDepth)
     }
 
     private overlapsAnyPiece(packed: Float32Array, radiusX: number, radiusY: number, reverseDepth: boolean) {
@@ -534,7 +510,8 @@ export class TreeRenderer {
 
     private projectReveal(camera: Camera, center: Vector3, radius: number, reveal: Vector4) {
         if (this.revealCamera && this.revealCamera !== camera) reveal.z = 0
-        else projectScreenReveal(camera, center, radius, reveal, this.revealProjection)
+        // A crown can overlap the feet or sides of the model past its center depth.
+        else projectScreenReveal(camera, center, radius, reveal, this.revealProjection, radius * .45)
     }
 
     getStats() {
@@ -584,7 +561,6 @@ export class TreeRenderer {
         const wood = !shadowOnly && shape.startsWith('wood')
         let features = shadowOnly ? 0 : cutout ? this.features : this.features & ~TREE_SHADER.reveal
         if (!wood) features &= ~TREE_SHADER.snow
-        const vertexMask = features & TREE_SHADER.reveal ? this.vertexMaskProjection : undefined
         const atlas = foliageAtlasForShape(shape)
         const barkMode = wood ? this.barkMode : 'procedural'
         const groundContact = wood && (features & ~TREE_SHADER.reveal) !== 0
@@ -597,7 +573,7 @@ export class TreeRenderer {
         let material = this.materials.get(key)
         if (!material) {
             material = createTreeMaterial(this.scene, this.surfaceDetail, features, this.reveal, this.targetReveal,
-                vertexMask, atlas, barkMode, groundContact, shadowOnly ? undefined : this.nightFill, movement)
+                atlas, barkMode, groundContact, shadowOnly ? undefined : this.nightFill, movement)
             this.materials.set(key, material)
         }
         return material

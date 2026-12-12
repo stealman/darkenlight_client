@@ -1,4 +1,5 @@
 import {Constants, GlowLayer, Mesh, Scene} from '@babylonjs/core'
+import type {Color3} from '@babylonjs/core'
 
 class SpellGlowLayer extends GlowLayer {
     private declare spellMeshes: Mesh[]
@@ -10,9 +11,9 @@ class SpellGlowLayer extends GlowLayer {
         this._mainTexture.forceLayerMaskCheck = true
     }
 
-    track(mesh: Mesh) {
+    track(mesh: Mesh, emissiveOnly: boolean) {
         this.spellMeshes.push(mesh)
-        this.referenceMeshToUseItsOwnMaterial(mesh)
+        if (!emissiveOnly) this.referenceMeshToUseItsOwnMaterial(mesh)
     }
 
     untrack(mesh: Mesh) {
@@ -24,7 +25,7 @@ class SpellGlowLayer extends GlowLayer {
 }
 
 class SceneSpellGlow {
-    readonly meshes = new Set<Mesh>()
+    readonly meshes = new Map<Mesh, Color3 | undefined>()
     layer: SpellGlowLayer | null = null
     enabled = false
     transparent = false
@@ -41,7 +42,12 @@ class SceneSpellGlow {
             })
             if (this.transparent) layer.neutralColor.a = 0
             layer.intensity = 0.75
-            for (const mesh of this.meshes) layer.track(mesh)
+            layer.customEmissiveColorSelector = (mesh, _subMesh, _material, result) => {
+                const color = this.meshes.get(mesh)
+                if (color) result.set(color.r, color.g, color.b, 1)
+                else result.set(0, 0, 0, 0)
+            }
+            for (const [mesh, color] of this.meshes) layer.track(mesh, color !== undefined)
             this.layer = layer
         }
         if (this.layer) this.layer.isEnabled = enabled
@@ -70,11 +76,11 @@ export function configureSpellGlowLayer(scene: Scene, enabled: boolean, transpar
     state.refresh()
 }
 
-export function trackSpellGlowMesh(mesh: Mesh) {
+export function trackSpellGlowMesh(mesh: Mesh, emissiveColor?: Color3) {
     const state = getState(mesh.getScene())
     if (!state.meshes.has(mesh)) {
-        state.meshes.add(mesh)
-        state.layer?.track(mesh)
+        state.meshes.set(mesh, emissiveColor)
+        state.layer?.track(mesh, emissiveColor !== undefined)
         state.refresh()
     }
 }

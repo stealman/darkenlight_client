@@ -29,7 +29,9 @@ type MonsterAttackEffectProfile = {
 
 export const MonsterAttackEffects = {
     venomSpit: {
-        release: 0.5, tailDuration: 330, mouthForward: 0.14, mouthHeight: -0.035,
+        // Start the longer flight earlier so the splash still lands at the combat impact.
+        release: MONSTER_ATTACK_IMPACT_PROGRESS - (MONSTER_ATTACK_IMPACT_PROGRESS - 0.5) / 0.7,
+        tailDuration: 500, mouthForward: 0.14, mouthHeight: -0.035,
         previewTarget: new Vector3(0, 0.22, 1.9), previewCameraAlpha: -Math.PI / 5, previewCameraRadius: 6.1,
         create: scene => new VenomSpitEffect(scene),
     },

@@ -130,18 +130,24 @@ test('lightning impact sparks continue after the discharge without ground sparks
     }
 })
 
-test('venom skips charge, and cancellation or world cleanup removes pending attacks', t => {
+test('venom releases earlier for a 30% slower flight and splashes at combat impact', t => {
     const {play, frame, events, observers, clear} = fixture(t)
     const venom = play('venomSpit')
-    frame(100)
+    const impact = 520
+    const launch = impact - 120 / 0.7
+    frame(launch - 1)
     assert.deepEqual(events, [])
-    frame(400)
-    assert.deepEqual(events, [['launch', 0.5, 2, 120]])
+    frame(launch)
+    assert.deepEqual(events, [['launch', 0.5, 2, impact - launch]])
     venom.interrupt()
+    frame(impact - 1)
+    assert.equal(events.length, 1)
+    frame(impact)
+    assert.deepEqual(events.at(-1), ['impact', 2])
     play('fireBreath', () => false, () => events.push(['sound']))
     play('fireBreath', undefined, () => events.push(['sound'])).interrupt()
     frame(800)
-    assert.deepEqual(events, [['launch', 0.5, 2, 120], ['impact', 2]])
+    assert.deepEqual(events, [['launch', 0.5, 2, impact - launch], ['impact', 2]])
     clear()
     assert.equal(observers.size, 0)
     assert.deepEqual(events.at(-1), ['dispose'])

@@ -69,6 +69,8 @@ export const AudioManager = {
     doorOpenSound: null as Sound | null,
     doorCloseSound: null as Sound | null,
     stoneSlideSound: null as Sound | null,
+    dropGoldSound: null as Sound | null,
+    collectGoldSound: null as Sound | null,
 
     initialize(scene: Scene) {
         this.preloadSpellSounds(scene)
@@ -249,6 +251,8 @@ export const AudioManager = {
             stoneSlide.loaded = true
         }), {loaded: false, defaultVolume: 1})
         this.stoneSlideSound = stoneSlide
+        this.dropGoldSound = new Sound('dropGold', this.BASE_PATH_SFX + 'drop-gold.ogg', scene, undefined, {volume: 0.65, playbackRate: 0.9})
+        this.collectGoldSound = new Sound('collectGold', this.BASE_PATH_SFX + 'collect-gold.ogg', scene, undefined, {volume: 0.75, playbackRate: 0.9})
 
         this.deathSound = new Sound("death", AudioManager.BASE_PATH_SFX + "death.ogg", scene, function() {
             AudioManager.deathSound!['loaded'] = true;
@@ -431,7 +435,7 @@ export const AudioManager = {
         }
     },
 
-    playPreviewSwordSound(phase: 'swing' | 'hit') {
+    playPreviewWeaponSound(phase: 'swing' | 'hit') {
         this.playRandomSound(phase === 'swing' ? this.swordSwingSounds : this.boneHitSounds)
     },
 
@@ -602,13 +606,23 @@ export const AudioManager = {
         this.playSoundAt(this.stoneSlideSound, position)
     },
 
-    playSoundAt(sourceSound: Sound | null, position: Vector3) {
-        if (!sourceSound || !sourceSound['loaded']) return
+    playDropGoldSound(position: Vector3) {
+        this.playSoundAt(this.dropGoldSound, position, 0.25)
+    },
+
+    playCollectGoldSound() {
+        if (this.collectGoldSound?.isReady()) this.collectGoldSound.play()
+    },
+
+    playSoundAt(sourceSound: (Sound & {defaultVolume?: number}) | null, position: Vector3, delaySeconds = 0) {
+        if (!sourceSound?.isReady()) return
+        const volume = (sourceSound.defaultVolume ?? sourceSound.getVolume()) * AudioUtils.getVolumeRatioByDistance(position)
+        if (volume <= 0) return
         const sound = sourceSound.clone()
         if (!sound) return
-        sound.setVolume(sourceSound.defaultVolume * AudioUtils.getVolumeRatioByDistance(position))
+        sound.setVolume(volume)
         sound.onEndedObservable.addOnce(() => sound.dispose())
-        sound.play()
+        sound.play(delaySeconds)
     },
 
     playDeathRattle(type: string, position: Vector3) {

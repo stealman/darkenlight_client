@@ -1,5 +1,6 @@
 import { AssetContainer, Color3, Mesh, PBRMaterial, SceneLoader, Texture } from '@babylonjs/core'
 import { Materials } from '@/babylon/materials'
+import { addPartyLighting } from '@/babylon/scene/lighting/partyLighting'
 import type { MonsterType } from '@/babylon/monsters/codebook/monsterCodebook'
 import { MonsterTemplate, MonsterTemplates } from '@/babylon/monsters/codebook/monsterTemplates'
 import { Renderer } from '@/babylon/scene/renderer'
@@ -139,6 +140,8 @@ export const MonsterLoader = {
                 woollyLod: template.distanceLod ?? {near: woollyBody.geometry!, far: woollyBody.geometry!, farMorphTargets: null},
                 lod: {near: near.geometry, far, farMorphTargets: null}, material, selectedMaterial,
             }
+            addPartyLighting(material)
+            addPartyLighting(selectedMaterial)
         } catch (error) {
             console.warn('Shorn sheep model unavailable', error)
         }
@@ -216,6 +219,8 @@ export const MonsterLoader = {
         mobType.setAssetContainer(assetContainer)
         await this.prepareDistanceLod(mobType, assetContainer, path)
         mobType.setMaterials(material, selectedMaterial)
+        addPartyLighting(material)
+        addPartyLighting(selectedMaterial)
         if (mobType === MonsterTemplates.SHEEP) await this.prepareShornAppearance(mobType, assetContainer)
         this.monsterTemplates.set(mobType.id, mobType)
     },

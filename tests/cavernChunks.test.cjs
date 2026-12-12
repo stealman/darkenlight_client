@@ -74,6 +74,37 @@ test('cavern entrances open only the middle lanes of the rotated footprint', () 
     }
 })
 
+test('wall-joined dungeon exits leave floor in front of both jambs walkable', async () => {
+    const core = await import('@babylonjs/core')
+    const TerrainManager = {currentCavern: undefined}
+    const {StoneEntrance} = loadTsWithStubs('src/babylon/world/statics/objects/walls.ts', {
+        '@babylonjs/core': core,
+        '@/babylon/world/statics/objects/baseStaticObject': {BaseStaticObject: class {}},
+        '@/babylon/world/terrainManager': {TerrainManager},
+        '@/babylon/world/cavernEntrances': load('cavernEntrances'),
+    })
+    for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        const x = 4 + (dx ? 0.5 : 1.5), z = 4 + (dx ? 1.5 : 0.5)
+        const entrance = Object.assign(Object.create(StoneEntrance.prototype), {
+            position: {x: 4, z: 4}, renderPosition: {x, z},
+            getSizeX: () => dx ? 2 : 4, getSizeZ: () => dz ? 2 : 4,
+        })
+        const collides = (side, depth) =>
+            entrance.isObjectInCollision(x + side * dz + depth * dx, z - side * dx + depth * dz, 0.8)
+        for (const approachSign of [1, -1]) {
+            const placement = {x, z, dx, dz, approachSign}
+            TerrainManager.currentCavern = {getEntrance: () => placement}
+            for (const side of [-1.5, 1.5]) assert.ok(collides(side, 0.5 * approachSign))
+            placement.rearWallDistance = 2.5
+            for (const side of [-1.5, 1.5]) {
+                assert.equal(collides(side, 0.5 * approachSign), false)
+                assert.ok(collides(side, -0.5 * approachSign))
+            }
+            assert.equal(collides(0, 0), false)
+        }
+    }
+})
+
 test('cavern archway walls bury both flanks and preserve a tunnel through the full wall', async () => {
     const {Ray, Vector3} = await import('@babylonjs/core')
     const {buildCavernArchwayWall} = load('cavernArchwayWall', {

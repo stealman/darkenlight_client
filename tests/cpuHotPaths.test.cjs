@@ -1005,7 +1005,8 @@ test('tree visibility is reused within a camera tile and refreshed after a viewp
 test('tree reveal and night lighting update without rebuilding geometry', async () => {
     const core = await import('@babylonjs/core/index.js')
     const player = {getModelHeight: () => 2}
-    const target = {getModelHeight: () => 3, pos: new core.Vector3(8, 1, 9)}
+    const target = {getModelHeight: () => 3, getBoxSize: () => 4, pos: new core.Vector3(8, 1, 9),
+        getTargetMarkerPosition: () => new core.Vector3(8.5, 1.5, 9)}
     const myPlayer = {myChar: player, myModel: {node: {getAbsolutePosition: () => new core.Vector3(2, 0, 3)}}}
     const targeting = {selectedTarget: target}
     const species = loadModule('babylon/world/trees/treeSpecies.ts', {})
@@ -1040,8 +1041,8 @@ test('tree reveal and night lighting update without rebuilding geometry', async 
     assert.deepEqual(casters, [[false, false], [true, true], [true, true]])
     assert.deepEqual(nightFill.asArray(), [0, .05])
     assert.deepEqual(reveals[0].asArray(), [2, 1.1, 3])
-    assert.deepEqual(reveals[1].asArray(), [8, 1 + 3 * .55, 9])
-    assert.equal(reveals[4], 3 * .60)
+    assert.deepEqual(reveals[1].asArray(), [8.5, 1.5 + 3 * .55, 9])
+    assert.equal(reveals[3], 4 * .8)
     targeting.selectedTarget = player
     lights.daylightFactor = 0
     trees.onFrame()

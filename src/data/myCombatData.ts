@@ -1,5 +1,6 @@
 import { AttackableCombatTO } from '@/network/messageIfs'
 import { reactive } from 'vue'
+import { ZERO_ELEMENTAL_RESISTANCES } from '@game/game/mechanics/constants'
 
 export const MyCombatData = reactive({
     str: 0,
@@ -13,6 +14,7 @@ export const MyCombatData = reactive({
     precision: 0,
     defense: 0,
     arcaneInterference: 0,
+    elementalResistances: {...ZERO_ELEMENTAL_RESISTANCES},
 
     consumeData(data: AttackableCombatTO) {
         if (data.str != null) {
@@ -44,6 +46,9 @@ export const MyCombatData = reactive({
         }
         if (data.arcaneInterference != null) {
             this.arcaneInterference = data.arcaneInterference
+        }
+        if (data.elementalResistances) {
+            this.elementalResistances = data.elementalResistances
         }
 
         console.log("Updated combat data:", data)

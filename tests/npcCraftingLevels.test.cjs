@@ -19,13 +19,13 @@ const messageClass = messagesAst.statements.find(node => ts.isClassDeclaration(n
 const GMNpcAction = new Function(ts.transpileModule(messageClass.getText(messagesAst).replace(/^export /, ''),
     {compilerOptions: {target: ts.ScriptTarget.ES2022}}).outputText + ';return GMNpcAction')()
 
-test('GM crafting editor compiles with level selectors for each enabled category', () => {
+test('GM artisan editor compiles with a shared tier selector', () => {
     compileScript(descriptor, {id: 'npc-crafting-levels'})
     assert.deepEqual(compileTemplate({source: descriptor.template.content, filename, id: 'npc-crafting-levels'}).errors, [])
     for (const style of descriptor.styles) assert.deepEqual(compileStyle({source: style.content, filename, id: 'npc-crafting-levels'}).errors, [])
 })
 
-test('GM selection, dialog editing, save and reopening retain independent levels and default legacy data', () => {
+test('GM selection, dialog editing, save and reopening retain the artisan tier and default missing tiers to one', () => {
     let saved
     const {gmEntityCommands: manager} = loadTsWithStubs('src/gm/gmEntityCommands.ts', {
         vue: {ref},
@@ -40,15 +40,15 @@ test('GM selection, dialog editing, save and reopening retain independent levels
     })
     const models = new Proxy({}, {get: () => ({modelId: 1})})
     const editor = new Function('ref', 'computed', 'useI18n', 'GMManager', 'EquipSlotModelsCb', 'ArmorsCodebookData', 'ArmorCategories', 'hairPalette', 'defineExpose',
-        descriptor.scriptSetup.content.replace(/^import .*$/gm, '') + '\nreturn {openDialog, saveDetails, features, createFeature, npcGender, hairTypeId, hairColorId, vendorIndividualItemOptions}')(
+        descriptor.scriptSetup.content.replace(/^import .*$/gm, '') + '\nreturn {openDialog, saveDetails, features, artisanTier, createFeature, npcGender, hairTypeId, hairColorId, vendorIndividualItemOptions}')(
         ref, computed, () => ({t: key => key}), manager, models, ArmorsCodebookData, ArmorCategories, hairPalette, () => {})
     assert.equal(editor.vendorIndividualItemOptions.leatherArmor.length, 20)
     assert.ok(editor.vendorIndividualItemOptions.metalArmor.every(option => !option.isLeather))
-    const original = {id: 1, name: 'Artisan', spawn: {x: 5, z: 5}, type: 'common',
+    const original = {id: 1, name: 'Artisan', spawn: {x: 5, z: 5}, type: 'common', artisanTier: 3,
         features: [
-            {type: 'crafting', settings: {itemCategories: ['weapons', 'potions'], categoryLevels: {weapons: 8, potions: 3}}},
+            {type: 'crafting', settings: {itemCategories: ['weapons', 'potions']}},
             {type: 'vendor', settings: {itemCategories: ['leatherArmor'], leatherArmorMaterials: ['wolf-leather']}},
-            {type: 'repairer', settings: {itemCategories: ['leatherArmor'], individualItems: {leatherArmor: [1001]}}},
+            {type: 'repairer', settings: {itemCategories: ['leatherArmor']}},
         ]}
     manager.selectNpcForEditing(original)
     editor.openDialog()
@@ -59,50 +59,46 @@ test('GM selection, dialog editing, save and reopening retain independent levels
     editor.hairTypeId.value = 4
     editor.hairColorId.value = 8
     const settings = editor.features.value[0].settings
-    assert.equal(settings.categoryLevels.weapons, 8)
-    assert.equal(settings.categoryLevels.potions, 3)
-    assert.equal(settings.categoryLevels.bows, 1)
+    assert.equal(editor.artisanTier.value, 3)
+    assert.deepEqual(settings, {itemCategories: ['weapons', 'potions']})
     assert.deepEqual(editor.features.value[1].settings.leatherArmorMaterials, ['wolf-leather'])
-    assert.deepEqual(editor.features.value[2].settings.leatherArmorMaterials, [])
+    assert.deepEqual(editor.features.value[2].settings, {itemCategories: ['leatherArmor']})
     editor.features.value[1].settings.leatherArmorMaterials.push('common-leather')
-    editor.features.value[2].settings.leatherArmorMaterials.push('dragon-leather')
-    settings.categoryLevels.weapons = 10
-    settings.categoryLevels.potions = 7
-    assert.equal(original.features[0].settings.categoryLevels.weapons, 8)
+    editor.features.value[2].settings.itemCategories.push('bows')
+    editor.artisanTier.value = 4
+    assert.deepEqual(original.features[2].settings.itemCategories, ['leatherArmor'])
     editor.saveDetails()
     assert.equal(saved.gender, 'F')
     assert.equal(saved.hairTypeId, 4)
     assert.equal(saved.hairColorId, 8)
-    assert.equal(saved.features[0].settings.categoryLevels.weapons, 10)
-    assert.equal(saved.features[0].settings.categoryLevels.potions, 7)
+    assert.equal(saved.artisanTier, 4)
+    assert.deepEqual(saved.features[0].settings, {itemCategories: ['weapons', 'potions']})
     assert.deepEqual(saved.features[1].settings.leatherArmorMaterials, ['wolf-leather', 'common-leather'])
-    assert.deepEqual(saved.features[2].settings.leatherArmorMaterials, ['dragon-leather'])
-    assert.deepEqual(saved.features[2].settings.individualItems.leatherArmor, [1001])
+    assert.deepEqual(saved.features[2].settings, {itemCategories: ['leatherArmor', 'bows']})
     manager.selectNpcForEditing(saved)
     editor.openDialog()
     assert.equal(editor.npcGender.value, 'F')
     assert.equal(editor.hairTypeId.value, 4)
     assert.equal(editor.hairColorId.value, 8)
-    assert.equal(editor.features.value[0].settings.categoryLevels.weapons, 10)
-    assert.equal(editor.features.value[0].settings.categoryLevels.potions, 7)
-    assert.deepEqual(editor.features.value[2].settings.leatherArmorMaterials, ['dragon-leather'])
-    delete original.features[0].settings.categoryLevels
+    assert.equal(editor.artisanTier.value, 4)
+    assert.deepEqual(editor.features.value[2].settings, {itemCategories: ['leatherArmor', 'bows']})
+    delete original.artisanTier
     manager.selectNpcForEditing(original)
     editor.openDialog()
-    assert.equal(editor.features.value[0].settings.categoryLevels.weapons, 1)
-    assert.equal(editor.createFeature('crafting').settings.categoryLevels.potions, 1)
+    assert.equal(editor.artisanTier.value, 1)
+    assert.deepEqual(editor.createFeature('crafting').settings, {itemCategories: []})
 })
 
 test('NPC commands snapshot nested reactive data before it is sent to the worker', () => {
     const source = ref({id: 7, name: 'Renamed', equipment: {head: {modelId: 1, materialId: 2}},
-        features: [{type: 'crafting', settings: {itemCategories: ['bows'], categoryLevels: {bows: 8}}}],
+        features: [{type: 'crafting', settings: {itemCategories: ['bows']}}],
         guard: {patrolPoints: [{x: 5, z: 6}]}})
     const command = new GMNpcAction('UPDATE', source.value)
     const snapshot = structuredClone(command)
     source.value.name = 'Later edit'
-    source.value.features[0].settings.categoryLevels.bows = 1
+    source.value.features[0].settings.itemCategories.push('potions')
     assert.equal(snapshot.d.data.name, 'Renamed')
-    assert.equal(snapshot.d.data.features[0].settings.categoryLevels.bows, 8)
+    assert.deepEqual(snapshot.d.data.features[0].settings.itemCategories, ['bows'])
     assert.equal(command.d.data.name, 'Renamed')
     assert.deepEqual(snapshot.d.data.guard.patrolPoints, [{x: 5, z: 6}])
 })

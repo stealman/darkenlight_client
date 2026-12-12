@@ -14,6 +14,7 @@ import { isPartyTarget, PARTY_TARGET_COLOR } from '@/gui/overlay/partyTarget'
 import type { CharacterSpeechData } from '@/network/messageIfs'
 import { StoryManager } from '@/data/storyManager'
 import { getQuestMarkerColor, QUEST_MARKER_STAR } from '@/gui/questMarkers'
+import { t } from '@/i18n'
 import type { NpcQuestMarker } from '@game/game/story/npcQuests'
 
 interface SpeechBubble {
@@ -241,14 +242,13 @@ export class OverlayLabels {
     renderGroundItemName(item: NonNullable<typeof GroundItemsManager.nearbyItem>, displayUntil: number, time: number, tightText: boolean) {
         if (displayUntil > time) {
             const pos = item.getNameTextNodeScreenPosition()
-            const itemName = item.item.name
-            if (pos && itemName) {
-                let displayName = itemName
-                if (item.item.isStackable()) {
+            let displayName = item.gold ? t('currency.goldPile', {amount: item.gold}) : item.item?.name
+            if (pos && displayName) {
+                if (item.item?.isStackable()) {
                     const qtyRaw = (item.item.atts as any)?.qty
                     const qty = Number(qtyRaw)
                     if (!Number.isNaN(qty) && qty > 0) {
-                        displayName = `${qty}x  ${itemName}`
+                        displayName = `${qty}x  ${displayName}`
                     }
                 }
                 const alpha = this.getTemporaryNameAlpha(item, displayUntil, time)

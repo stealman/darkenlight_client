@@ -25,6 +25,7 @@ import {
     INDOOR_PERSONAL_LIGHT_HEIGHT,
     INITIAL_DAY_NIGHT_PHASE,
     OUTDOOR_PERSONAL_LIGHT_HEIGHT,
+    PERSONAL_LIGHT_COLOR,
     PERSONAL_LIGHT_DIRECTION,
     PERSONAL_LIGHT_INTENSITY_FACTOR,
     PERSONAL_LIGHT_POSITION,
@@ -112,6 +113,7 @@ export const Lights = {
     dayNightPaused: false,
     daylightFactor: 1,
     localLightFactor: 0,
+    personalLightFactor: 0,
     indoor: false,
     insideBuilding: false,
     buildingInteriorBlend: 0,
@@ -147,7 +149,7 @@ export const Lights = {
             3, // Fade the angular falloff close to zero before the cone cutoff.
             scene,
         )
-        this.personalLight.diffuse.set(1, 0.75, 0.50)
+        this.personalLight.diffuse.copyFrom(PERSONAL_LIGHT_COLOR)
         this.personalLight.specular.copyFrom(this.personalLight.diffuse)
         this.personalLight.intensity = 3.5 * PERSONAL_LIGHT_INTENSITY_FACTOR
         this.personalLight.range = getPersonalLightRange(Settings.deviceType)

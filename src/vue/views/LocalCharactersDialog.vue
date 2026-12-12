@@ -1,5 +1,6 @@
 <template>
-    <GuestCharacterCreationDialog v-if="chooseClass" :name="name.trim()" @create="create" @back="chooseClass = false" />
+    <GuestCharacterCreationDialog v-if="chooseClass" :name="name.trim()" :allow-checkpoints="checkpointAvailable"
+        @restore-checkpoint="restore" @create="create" @back="chooseClass = false" />
     <GameDialog v-else backdrop-class="login-screen-backdrop" window-class="adaptive local-characters-dialog-window" :close-on-backdrop="false" :close-on-escape="false">
         <template #header><span class="ui-text-gradient">Darkenlight</span></template>
         <div class="local-characters">
@@ -65,6 +66,7 @@ import GameDialog from './GameDialog.vue'
 import GuestCharacterCreationDialog from './guestCharacterCreationDialog.vue'
 import {createProfile, deleteProfile, listProfiles, loadSave, type CharacterProfile} from '@/local/saveStore'
 import {canAuthorLocalWorld} from '@/local/authoring'
+import {restoreCheckpoint} from '@/local/checkpoints'
 import {characterGameMode} from '@/local/workerProtocol'
 import {useI18n} from '@/i18n'
 import {EJSON} from 'bson'
@@ -75,6 +77,7 @@ const emit = defineEmits<{start: [profile: CharacterProfile], enter: []}>()
 const {t} = useI18n()
 const profiles = ref<CharacterProfile[]>([])
 const authoringAvailable = ref(false)
+const checkpointAvailable = computed(() => authoringAvailable.value && new URLSearchParams(location.search).get('transport') !== 'websocket')
 const authoring = ref(true)
 const visibleProfiles = computed(() => profiles.value.filter(profile => characterGameMode(profile) === 'play' || authoringAvailable.value))
 const summaries = ref<Record<string, {classKey: string, gameTimeMs: number}>>({})
@@ -141,6 +144,18 @@ async function create(classKey: 'FIGHTER' | 'MYSTIC', gender: 'M' | 'F' = 'M') {
         chooseClass.value = false
         emit('start', profile)
     } catch (value) { error.value = String(value); chooseClass.value = false; busy.value = false }
+}
+async function restore(id: string) {
+    busy.value = true
+    try {
+        const profile = await restoreCheckpoint(id, name.value)
+        chooseClass.value = false
+        emit('start', profile)
+    } catch (value) {
+        error.value = String(value)
+        chooseClass.value = false
+        busy.value = false
+    }
 }
 function beginCreation() {
     if (!canCreate.value) return

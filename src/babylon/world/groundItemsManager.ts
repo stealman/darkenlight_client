@@ -19,6 +19,7 @@ import { Item } from '@/data/items/item'
 import { Utils } from '@/utils/utils'
 import { EquipBatchMesh, EquipManager, type EquipItemType } from '@/babylon/item/equipManager'
 import { Lights } from '@/babylon/scene/lights'
+import { AudioManager } from '@/babylon/audio/audioManager'
 import { MyPlayer } from '@/data/myPlayer'
 import { GroundItemTO } from '@/network/messageIfs'
 import { UiIconManager } from '@/gui/uiIconManager'
@@ -28,11 +29,18 @@ import { Settings } from '@/settings/settings'
 import { Connector } from '@/network/connector'
 import { PickItemMsg } from '@/network/messages'
 import { PartyManager } from '@/data/partyManager'
+import { CharacterActions } from '@/data/actions/characterActions'
 import { CharacterManager } from '@/babylon/character/characterManager'
+import { MonsterManager } from '@/babylon/monsters/monsterManager'
 import { TerrainManager } from './terrainManager'
 import type { CavernWorldRenderer } from './cavernWorldRenderer'
+import { createGoldDropMeshes, GOLD_COINS_PER_DROP, GOLD_GLINT_START_ATTRIBUTE, GoldDropAnimation } from './goldDropMeshes'
+import { warmUpWorldInstanceMaterials } from './worldInstanceBuffers'
+import { trackSpellGlowMesh, untrackSpellGlowMesh } from '@/babylon/gfx/spellGlowLayer'
+import { GOLD_DROP_DURATION_MS, GOLD_PICKUP_DELAY_MS, GOLD_PILE_FOOTPRINT } from '@game/game/mechanics/constants'
 
 const groundItemSurface = {min: 0, max: 0}
+const goldGlowColor = new Color3(.085, .052, .021)
 
 export const GroundItemsManager = {
     scene: null as Scene | null,
@@ -40,6 +48,8 @@ export const GroundItemsManager = {
     activeTypes: new Set<GroundItemType>(),
     pendingTypes: new Set<EquipItemType>(),
     flatItemTypes: new Map<string, GroundFlatItemType>(),
+    goldTypes: null as {pile: GroundItemType, coin: GroundItemType, shadow: GroundItemType, glint: Mesh} | null,
+    goldGlintStarts: new Float32Array(0),
     items: new Array<GroundItem>(),
     visibleItems: new Array<GroundItem>(),
     visibleItemsDirty: true,
@@ -82,14 +92,18 @@ export const GroundItemsManager = {
     FX_FADE_OUT_RATIO: 0.5,
     FX_PARTICLE_SIZE: 0.4,
     yellow_fx: new Color4(0.8, 0.6, 0.3, 1),
-    PROXIMITY_RANGE_XZ: 1,
+    PICKUP_RANGE: 1,
     nearbyItem: null as GroundItem | null,
     hoveredItem: null as GroundItem | null,
     hoverNameDisplayTime: 0,
     nextAutoPickupTime: 0,
     ignoredAutoPickupItemIds: new Set<number>(),
 
-    initialize(scene: Scene) {
+    async initialize(scene: Scene) {
+        this.goldTypes?.pile.mesh?.dispose(false, true)
+        this.goldTypes?.coin.mesh?.dispose(false, true)
+        this.goldTypes?.shadow.mesh?.dispose(false, true)
+        this.goldTypes?.glint.dispose(false, true)
         this.scene = scene
         this.flatItemTypes.forEach(type => type.dispose())
         this.itemTypes.clear()
@@ -110,6 +124,24 @@ export const GroundItemsManager = {
         this.activeFxCountByItemId.clear()
 
         this.initializeItemFx(scene)
+        const {pile, coin, shadow, glint} = createGoldDropMeshes(scene)
+        this.goldGlintStarts = new Float32Array(1)
+        glint.thinInstanceSetBuffer(GOLD_GLINT_START_ATTRIBUTE, this.goldGlintStarts, 1, false)
+        for (const mesh of [pile, coin]) {
+            Lights.registerSharedLightMesh(mesh)
+            mesh.onEnabledStateChangedObservable.add(enabled => {
+                if (enabled) trackSpellGlowMesh(mesh, goldGlowColor)
+                else untrackSpellGlowMesh(mesh)
+            })
+            mesh.onDisposeObservable.addOnce(() => untrackSpellGlowMesh(mesh))
+        }
+        this.goldTypes = {
+            pile: new GroundItemType(pile, Vector3.One(), false),
+            coin: new GroundItemType(coin, Vector3.One(), false),
+            shadow: new GroundItemType(shadow, Vector3.One(), false),
+            glint,
+        }
+        await warmUpWorldInstanceMaterials([coin, pile, glint])
     },
 
     getOrCreate3DType(equipType: EquipItemType): GroundItemType | undefined {
@@ -155,7 +187,7 @@ export const GroundItemsManager = {
             Lights.addShadowCaster(groundMesh)
         }
         Lights.registerDynamicLightMesh(groundMesh, () => MyPlayer.myChar?.pos || null)
-        const type = new GroundItemType(modelId, groundMesh, getArmorEquipScale(modelId) ?? Vector3.One(), equipType.usesInstanceUvs)
+        const type = new GroundItemType(groundMesh, getArmorEquipScale(modelId) ?? Vector3.One(), equipType.usesInstanceUvs)
         this.itemTypes.set(equipType, type)
         return type
     },
@@ -163,13 +195,17 @@ export const GroundItemsManager = {
     addItems(data: GroundItemTO[]) {
         let changed = false
         for (const gitem of data) {
-            if (this.isVisiblePartyDrop(gitem)) this.ignoredAutoPickupItemIds.add(gitem.item.id)
+            const gold = 'gold' in gitem
+            const id = gold ? gitem.id : gitem.item.id
+            if (this.isVisiblePartyDrop(gitem)) this.ignoredAutoPickupItemIds.add(id)
 
-            const y = Utils.calculateWalkYPos(gitem.pos.x, gitem.pos.z, this.ITEM_BOX_SIZE) + this.ITEM_Y_OFFSET
-            const item = new GroundItem(Item.fromData(gitem.item), new Vector3(gitem.pos.x, y, gitem.pos.z))
-            if (gitem.dropFrom && ViewportManager.viewPortInitialized &&
-                ViewportManager.isPointInVisibleMatrix(Math.floor(gitem.dropFrom.x), Math.floor(gitem.dropFrom.z), 0, gitem.dropFrom.y)) {
-                item.startDrop(gitem.dropFrom)
+            const boxSize = gold ? GOLD_PILE_FOOTPRINT : this.ITEM_BOX_SIZE
+            const lift = gold ? 0.006 : this.ITEM_Y_OFFSET
+            const y = Utils.calculateWalkYPos(gitem.pos.x, gitem.pos.z, boxSize, 0, true, gold) + lift
+            const item = new GroundItem(gitem, new Vector3(gitem.pos.x, y, gitem.pos.z))
+            if (gitem.dropFrom && (gold || (ViewportManager.viewPortInitialized &&
+                ViewportManager.isPointInVisibleMatrix(Math.floor(gitem.dropFrom.x), Math.floor(gitem.dropFrom.z), 0, gitem.dropFrom.y)))) {
+                item.startDrop(gitem.dropFrom, this.scene?.activeCamera?.globalPosition)
                 this.animatingItems.add(item)
             }
             this.items.push(item)
@@ -184,7 +220,7 @@ export const GroundItemsManager = {
         let changed = false
         for (const id of data) {
             this.ignoredAutoPickupItemIds.delete(id)
-            const index = this.items.findIndex(i => i.item.id === id)
+            const index = this.items.findIndex(i => i.id === id)
             if (index !== -1) {
                 const item = this.items[index]
                 this.items.splice(index, 1)
@@ -224,15 +260,17 @@ export const GroundItemsManager = {
         if (time >= this.hoverNameDisplayTime) this.hoveredItem = null
         this.detectNearestItemProximity(time)
         for (const item of this.animatingItems) {
+            const goldDrop = item.goldDrop
             if (item.onFrame(timeRate, time)) {
                 this.itemBuffersDirty = true
             }
+            if (goldDrop && !item.goldDrop) this.visibleItemsDirty = true
             if (!item.dropping && !item.bounce && item.yOffset <= 0) {
                 this.animatingItems.delete(item)
             }
         }
         if (this.itemBuffersDirty) {
-            this.renderItems()
+            this.renderItems(time)
         }
         this.updateItemFx(time)
     },
@@ -255,7 +293,9 @@ export const GroundItemsManager = {
 
         let visibleCount = 0
         for (const item of this.items) {
-            if (ViewportManager.isPointInVisibleMatrix(Math.floor(item.pos.x), Math.floor(item.pos.z), 2, item.pos.y)) {
+            const source = item.goldDrop?.source
+            if (ViewportManager.isPointInVisibleMatrix(Math.floor(item.pos.x), Math.floor(item.pos.z), 2, item.pos.y)
+                || (source && ViewportManager.isPointInVisibleMatrix(Math.floor(source.x), Math.floor(source.z), 2, source.y))) {
                 if (this.visibleItems[visibleCount] !== item) {
                     this.itemBuffersDirty = true
                 }
@@ -274,13 +314,14 @@ export const GroundItemsManager = {
         if (this.hoveredItem && !this.visibleItems.includes(this.hoveredItem)) this.hoveredItem = null
     },
 
-    renderItems() {
+    renderItems(time = Date.now()) {
         const cavern = TerrainManager.currentCavern
         this.cavernSurfaceRevision = cavern?.surfaceRevision
         const itemsByType = new Map<GroundItemType, Array<GroundItem>>()
         const flatItemsByType = new Map<GroundFlatItemType, Array<GroundItem>>()
 
         for (const item of this.visibleItems) {
+            if (!item.item) continue
             if (!item.item.is3DModel()) {
                 const flatType = this.getOrCreateFlatType(item)
                 if (!flatType) {
@@ -368,7 +409,65 @@ export const GroundItemsManager = {
             type.mesh.thinInstanceRefreshBoundingInfo()
         })
 
+        this.renderGold(cavern, time)
         this.itemBuffersDirty = false
+    },
+
+    renderGold(cavern: CavernWorldRenderer | undefined, time: number) {
+        if (!this.goldTypes) return
+        let piles = 0, flights = 0
+        for (const item of this.visibleItems) {
+            if (!item.gold) continue
+            if (item.goldDrop) flights++
+            else piles++
+        }
+
+        const {pile, coin, shadow, glint} = this.goldTypes
+        const pileCountChanged = piles !== pile.count
+        pile.updateCount(piles)
+        shadow.updateCount(piles)
+        coin.updateCount(flights * GOLD_COINS_PER_DROP)
+        glint.setEnabled(piles > 0)
+        if (piles === 0) glint.thinInstanceCount = 0
+        if (piles + flights === 0) return
+
+        if (piles > 0 && pileCountChanged) {
+            glint.thinInstanceSetBuffer('matrix', pile.instanceBuffer, 16, false)
+        }
+        if (piles > this.goldGlintStarts.length) {
+            this.goldGlintStarts = new Float32Array(Math.max(piles, this.goldGlintStarts.length * 2))
+            glint.thinInstanceSetBuffer(GOLD_GLINT_START_ATTRIBUTE, this.goldGlintStarts, 1, false)
+        }
+        let pileIndex = 0, coinIndex = 0
+        for (const item of this.visibleItems) {
+            if (!item.gold) continue
+            Matrix.RotationYToRef(item.rotationY, this.tmpWorld)
+            this.tmpWorld.addTranslationFromFloats(item.pos.x, item.pos.y, item.pos.z)
+            this.updateCavernItemHeight(item, pile.mesh!, pile.corners, cavern)
+            if (item.goldDrop) {
+                coinIndex = item.goldDrop.writeCoins(item.pos, item.renderY, item.rotationY, time,
+                    this.tmpWorld, coin.instanceBuffer, coinIndex)
+            } else {
+                this.tmpWorld.addTranslationFromFloats(0, item.terrainLift, 0)
+                this.tmpWorld.copyToArray(pile.instanceBuffer, pileIndex * 16)
+                this.tmpWorld.copyToArray(shadow.instanceBuffer, pileIndex * 16)
+                this.goldGlintStarts[pileIndex] = item.goldGlintStart
+                pileIndex++
+            }
+        }
+
+        if (pileIndex > 0) {
+            glint.thinInstanceBufferUpdated('matrix')
+            glint.thinInstanceBufferUpdated(GOLD_GLINT_START_ATTRIBUTE)
+        }
+        for (const [type, count] of [[pile, pileIndex], [shadow, pileIndex], [coin, coinIndex]] as const) {
+            const mesh = type.mesh!
+            mesh.setEnabled(count > 0)
+            if (count === 0) continue
+            mesh.thinInstanceCount = count
+            mesh.thinInstanceBufferUpdated('matrix')
+            mesh.thinInstanceRefreshBoundingInfo()
+        }
     },
 
     updateCavernItemHeight(item: GroundItem, mesh: Mesh, corners: readonly Vector3[], cavern?: CavernWorldRenderer) {
@@ -394,7 +493,7 @@ export const GroundItemsManager = {
     },
 
     getOrCreateFlatType(item: GroundItem): GroundFlatItemType | null {
-        if (!this.scene) {
+        if (!this.scene || !item.item) {
             return null
         }
         const scene = this.scene
@@ -488,8 +587,8 @@ export const GroundItemsManager = {
         this.activeFxCountByItemId.clear()
         let requestedParticles = 0
         for (const item of this.visibleItems) {
-            if (item.dropping) continue
-            this.visibleFxItemsById.set(item.item.id, item)
+            if (item.dropping || !item.fxParticleCount) continue
+            this.visibleFxItemsById.set(item.id, item)
             requestedParticles += item.fxParticleCount
         }
 
@@ -509,14 +608,14 @@ export const GroundItemsManager = {
 
         if (poolRatio > 0) {
             for (const item of this.visibleItems) {
-                if (item.dropping) continue
+                if (item.dropping || !item.fxParticleCount) continue
                 const requestedCount = item.fxParticleCount
                 let targetPerItem = Math.floor(requestedCount * poolRatio)
                 if (requestedCount > 0 && targetPerItem === 0) {
                     targetPerItem = 1
                 }
 
-                let toSpawn = targetPerItem - (this.activeFxCountByItemId.get(item.item.id) || 0)
+                let toSpawn = targetPerItem - (this.activeFxCountByItemId.get(item.id) || 0)
                 while (toSpawn > 0) {
                     if (!this.spawnFxParticle(item)) {
                         break
@@ -559,7 +658,7 @@ export const GroundItemsManager = {
             const yOffset = this.FX_SPAWN_Y_MIN + Math.random() * (this.FX_SPAWN_Y_MAX - this.FX_SPAWN_Y_MIN)
 
             particle.active = true
-            particle.ownerItemId = item.item.id
+            particle.ownerItemId = item.id
             particle.maxLife = this.FX_LIFE_MIN + Math.random() * (this.FX_LIFE_MAX - this.FX_LIFE_MIN)
             particle.life = particle.maxLife
             particle.baseColor.set(this.yellow_fx.r, this.yellow_fx.g, this.yellow_fx.b, this.yellow_fx.a)
@@ -586,9 +685,23 @@ export const GroundItemsManager = {
             && (character.getMoveAngle() == null || character.getActualSpeed() <= 0)
     },
 
+    canAutoPickUpItem(time: number): boolean {
+        const character = MyPlayer.myChar
+        if (!this.canPickUpItem() || MyPlayer.worldTransitionPending || character.autoAttackTarget
+            || character.autoAttackEnd > time || MyPlayer.magicArrowTarget
+            || MyPlayer.repeatingSpell?.action === CharacterActions.MAGIC_ARROW
+            || MyPlayer.activeAction === CharacterActions.HEALING_SPELL || character.healingActive) {
+            return false
+        }
+        for (const monster of MonsterManager.monsters.values()) {
+            if (monster.autoAttackTarget === character && monster.autoAttackEnd > time) return false
+        }
+        return true
+    },
+
     pickItem(item: GroundItem): boolean {
         if (!this.canPickUpItem()) return false
-        Connector.sendMessage(new PickItemMsg(item.item.id))
+        Connector.sendMessage(new PickItemMsg(item.id))
         MyPlayer.myChar.model?.playPickupAnimation()
         return true
     },
@@ -604,26 +717,27 @@ export const GroundItemsManager = {
         let nearestDist = 9999
         let autoPickup: GroundItem | null = null
         let autoPickupDist = Infinity
-        const canAutoPickup = this.canPickUpItem() && time >= this.nextAutoPickupTime
+        const autoPickupReady = time >= this.nextAutoPickupTime
 
         for (const item of this.items) {
             if (item.dropping) continue
             const dist = Vector3.Distance(myPos, item.pos)
-            if (dist <= 1 && dist < nearestDist) {
+            if (dist > this.PICKUP_RANGE) continue
+            if (!item.gold && dist < nearestDist) {
                 nearestDist = dist
                 nearest = item
             }
-            if (canAutoPickup && dist <= 1 && dist < autoPickupDist && time >= item.nextAutoPickupTime
-                && !this.ignoredAutoPickupItemIds.has(item.item.id)
-                && item.item.cbType === 'R'
-                && ((Settings.autoPickupIngredients && item.item.cbId >= 401 && item.item.cbId <= 410)
-                    || (Settings.autoPickupPurity && item.item.cbId >= 51 && item.item.cbId <= 53))) {
+            if (autoPickupReady && dist < autoPickupDist && time >= item.nextAutoPickupTime
+                && !this.ignoredAutoPickupItemIds.has(item.id)
+                && (item.gold || (item.item?.cbType === 'R'
+                    && ((Settings.autoPickupIngredients && item.item.cbId >= 401 && item.item.cbId <= 410)
+                        || (Settings.autoPickupPurity && item.item.cbId >= 51 && item.item.cbId <= 53))))) {
                 autoPickup = item
                 autoPickupDist = dist
             }
         }
 
-        if (autoPickup && this.pickItem(autoPickup)) {
+        if (autoPickup && this.canAutoPickUpItem(time) && this.pickItem(autoPickup)) {
             // Allow the server response to arrive before retrying the same stack.
             autoPickup.nextAutoPickupTime = time + 2000
             this.nextAutoPickupTime = time + 1000
@@ -640,7 +754,7 @@ export const GroundItemsManager = {
     isVisiblePartyDrop(data: GroundItemTO): boolean {
         // Monster loot has temporary negative IDs. Existing items arriving with no
         // drop animation carry no local exclusion when we return to the area.
-        if (!data.dropFrom || data.item.id <= 0) return false
+        if (!('item' in data) || !data.dropFrom || data.item.id <= 0) return false
         for (const member of PartyManager.state.value?.members ?? []) {
             const character = CharacterManager.characters.get(member.id)
             if (!character?.insideView) continue
@@ -666,8 +780,8 @@ export const GroundItemsManager = {
 
         this.nearbyItem = item
         if (this.nearbyItem) {
-            this.nearbyItem.bounce = true
             this.nearbyItem.nameDisplayTime = time + 2000
+            this.nearbyItem.bounce = true
             this.animatingItems.add(this.nearbyItem)
         }
     },
@@ -686,7 +800,11 @@ class GroundItem {
     static readonly BOUNCE_SPEED = 0.008
     static readonly RETURN_TO_GROUND_SPEED = 0.8
 
-    item: Item
+    readonly item?: Item
+    readonly id: number
+    readonly gold: number
+    goldDrop: GoldDropAnimation | null = null
+    goldGlintStart = 0
     pos: Vector3
     matVector: Vector2
     readonly equipmentType: EquipItemType | undefined
@@ -701,10 +819,22 @@ class GroundItem {
     private wasBouncing: boolean = false
     private bounceStartTime: number = 0
 
-    constructor(item: Item, pos: Vector3) {
-        this.item = item
+    constructor(data: GroundItemTO, pos: Vector3) {
         this.pos = pos
+        if ('gold' in data) {
+            this.gold = data.gold
+            this.id = data.id
+            this.goldGlintStart = performance.now() * .001
+            if (data.pickupDelayMs) this.nextAutoPickupTime = Date.now() + data.pickupDelayMs
+            this.rotationY = Math.random() * Math.PI * 2
+            this.matVector = Vector2.Zero()
+            this.fxParticleCount = 0
+            return
+        }
 
+        const item = this.item = Item.fromData(data.item)
+        this.gold = 0
+        this.id = item.id
         const matIndex = Math.max((item.materialId || 1) - 1, 0)
         const type = this.equipmentType = EquipManager.getItemType(item.modelId, matIndex)
         const atlasMatIndex = type?.cbData.resolveMaterialAtlasIndex(matIndex) ?? matIndex
@@ -723,10 +853,14 @@ class GroundItem {
         return this.renderY + this.yOffset - this.terrainLift * this.dropRemaining
     }
 
-    startDrop(source: { x: number, y: number, z: number }) {
+    startDrop(source: { x: number, y: number, z: number }, cameraPosition?: Vector3) {
+        this.dropping = true
+        if (this.gold) {
+            this.goldDrop = new GoldDropAnimation(source, cameraPosition)
+            return
+        }
         this.dropStart = new Vector3(source.x, source.y + 0.45, source.z)
         this.dropStartTime = Date.now()
-        this.dropping = true
         this.dropRemaining = 1
         this.dropOffsetX = source.x - this.pos.x
         this.dropOffsetZ = source.z - this.pos.z
@@ -751,6 +885,20 @@ class GroundItem {
     }
 
     onFrame(timeRate: number, time: number): boolean {
+        if (this.goldDrop) {
+            if (this.goldDrop.startTime === undefined) {
+                this.goldDrop.startTime = time
+                const {x, y, z} = this.goldDrop.source
+                AudioManager.playDropGoldSound(new Vector3(x, y, z))
+            }
+            if (time - this.goldDrop.startTime >= GOLD_DROP_DURATION_MS) {
+                this.dropping = false
+                this.goldDrop = null
+                this.goldGlintStart = performance.now() * .001
+                this.nextAutoPickupTime = time + GOLD_PICKUP_DELAY_MS
+            }
+            return true
+        }
         if (this.dropping && this.dropStart) {
             const progress = Math.min(1, Math.max(0, (time - this.dropStartTime) / GroundItem.DROP_DURATION))
             const remaining = 1 - progress
@@ -790,7 +938,6 @@ class GroundItem {
 }
 
 class GroundItemType {
-    id: number
     mesh: Mesh | null = null
     count: number = -1
 
@@ -800,8 +947,7 @@ class GroundItemType {
     readonly corners: readonly Vector3[]
     thinReady: boolean = false
 
-    constructor(id: number, mesh: Mesh, scale: Vector3, readonly usesInstanceUvs: boolean) {
-        this.id = id
+    constructor(mesh: Mesh, scale: Vector3, readonly usesInstanceUvs: boolean) {
         this.mesh = mesh
         this.scale = scale
         this.corners = mesh.getBoundingInfo()?.boundingBox.vectors.map(corner => corner.clone()) ?? []

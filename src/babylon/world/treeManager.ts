@@ -140,8 +140,8 @@ export const TreeManager = {
         const target = TargetingManager.selectedTarget
         if (target && target !== MyPlayer.myChar) {
             const height = target.getModelHeight()
-            targetCenter.copyFrom(target.pos).addInPlaceFromFloats(0, height * .55, 0)
-            renderer?.setRevealTargets(playerCenter, targetCenter, undefined, 1.3, Math.max(1.3, height * .60))
+            targetCenter.copyFrom(target.getTargetMarkerPosition?.() ?? target.pos).addInPlaceFromFloats(0, height * .55, 0)
+            renderer?.setRevealTargets(playerCenter, targetCenter, undefined, Math.max(height * .9, target.getBoxSize() * .8))
         } else {
             renderer?.setRevealTargets(playerCenter)
         }

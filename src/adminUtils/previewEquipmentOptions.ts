@@ -1,4 +1,4 @@
-import { BOW_WEAPON_MATERIAL_NAMES, WAND_MATERIAL_ATLAS_TILES } from '@/babylon/item/codebook/weaponAtlasMaterials'
+import { WOODEN_WEAPON_ATLAS_MATERIAL_NAMES, WAND_MATERIAL_ATLAS_TILES } from '@/babylon/item/codebook/weaponAtlasMaterials'
 import { LeatherArmorMaterials, LeatherArmorModelIds, isLeatherArmorModelId } from '@game/character/items/codebook/armorsCodebook'
 import { type PreviewSlot, type PreviewAnimation, type AdminUtilsSection, type MaterialFamily, type ModifierComponent, type ModifierAxis, type GeneratedArmorMaterialParameters } from './adminUtils'
 
@@ -101,13 +101,13 @@ export const weaponMaterialOptions: Array<{ label: string, value: number, atlasT
     { label: 'Silver', value: 7, atlasTile: 5 },
 ]
 
-export const bowMaterialOptions = BOW_WEAPON_MATERIAL_NAMES.map((label, index) => ({
+export const bowMaterialOptions = WOODEN_WEAPON_ATLAS_MATERIAL_NAMES.map((label, index) => ({
     label,
     value: index + 1,
     atlasTile: index,
 }))
 
-const wandMaterialOptions = WAND_MATERIAL_ATLAS_TILES.map((tile, index) => ({
+const woodenWeaponMaterialOptions = WAND_MATERIAL_ATLAS_TILES.map((tile, index) => ({
     ...bowMaterialOptions[tile],
     value: index + 1,
 }))
@@ -115,9 +115,9 @@ const wandMaterialOptions = WAND_MATERIAL_ATLAS_TILES.map((tile, index) => ({
 export function getMaterialOptionsForSlot(slot: PreviewSlot, modelId = slotSelections[slot]) {
     if (isLeatherArmorModelId(modelId)) return leatherMaterialOptions
     if (slot !== 'weapon') return materialOptions
-    if (modelId === MODEL_IDS.crystalWand) return wandMaterialOptions
-    return modelId === MODEL_IDS.huntingBow || modelId === MODEL_IDS.recurveBow || modelId === MODEL_IDS.battleBow
-        ? bowMaterialOptions
+    return modelId === MODEL_IDS.crystalWand || modelId === MODEL_IDS.huntingBow ||
+        modelId === MODEL_IDS.recurveBow || modelId === MODEL_IDS.battleBow
+        ? woodenWeaponMaterialOptions
         : weaponMaterialOptions
 }
 

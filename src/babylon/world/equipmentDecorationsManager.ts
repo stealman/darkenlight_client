@@ -1,4 +1,7 @@
 import { Matrix, Quaternion, Vector2, Vector3 } from '@babylonjs/core'
+import { getCharacterWeaponScale } from '@/babylon/character/characterEquipmentFitting'
+import { getCharacterModelEquipModifier } from '@/babylon/character/characterModelEquipModifiers'
+import { getArmorEquipScale } from '@/babylon/item/codebook/armorEquipScales'
 import { EquipItemType, EquipManager, EquipThinInstance } from '@/babylon/item/equipManager'
 import { WorldDataManager } from '@/data/worldDataManager'
 import { BuildingManager } from '@/babylon/world/buildings/buildingManager'
@@ -24,6 +27,7 @@ class EquipmentDecorationInstance implements EquipThinInstance {
     position = Vector3.Zero()
     quaternion: Quaternion
     scaleMatrix = Matrix.Identity()
+    private scaleSet = false
 
     constructor(public data: EquipmentDecorationData) {
         const materialIndex = Math.max(0, data.materialId - 1)
@@ -38,6 +42,28 @@ class EquipmentDecorationInstance implements EquipThinInstance {
             data.rotation.z * radians,
         )
         this.recountPosition()
+    }
+
+    show() {
+        EquipManager.addThinInstance(this)
+        if (this.scaleSet) return
+        if (this.type.mesh) {
+            this.setModelScale()
+        } else {
+            void EquipManager.requestModel(this.type)?.then(() => this.setModelScale())
+        }
+    }
+
+    private setModelScale() {
+        const mesh = this.type.mesh
+        if (this.scaleSet || !mesh || mesh.isDisposed()) return
+        this.scaleSet = true
+
+        const {category, modelId} = this.data
+        const scale = category === 'ARMOR'
+            ? getArmorEquipScale(modelId)
+            : getCharacterWeaponScale(mesh.getScene(), modelId) ?? getCharacterModelEquipModifier(modelId)?.scale
+        if (scale) Matrix.ScalingToRef(scale.x, scale.y, scale.z, this.scaleMatrix)
     }
 
     recountPosition() {
@@ -65,7 +91,7 @@ export const EquipmentDecorationsManager = {
         const decoration = new EquipmentDecorationInstance(data)
         this.decorations.set(data.id, decoration)
         if (this.isVisible(decoration)) {
-            EquipManager.addThinInstance(decoration)
+            decoration.show()
             this.visibleDecorationIds.add(data.id)
         }
     },
@@ -121,7 +147,7 @@ export const EquipmentDecorationsManager = {
             if (visible === wasVisible) return
 
             if (visible) {
-                EquipManager.addThinInstance(decoration)
+                decoration.show()
                 this.visibleDecorationIds.add(id)
             } else {
                 EquipManager.removeThinInstance(decoration)

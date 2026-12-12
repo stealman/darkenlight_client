@@ -70,6 +70,10 @@ const wallSurround = [[-2.28, -0.28], [-2.13, 0.66], [-1.67, 1.85], [-1.03, 2.53
 type WallJoin = {depth: number; inner: number[]; outer: number[]}
 type EntranceRock = CavernEntrance & {join?: WallJoin}
 
+const RECESSED_LIP_DEPTH = -0.06
+const ENTRANCE_DEPTH_JITTER = 0.14
+export const CAVERN_ENTRANCE_RECESSED_FRONT_DEPTH = RECESSED_LIP_DEPTH + ENTRANCE_DEPTH_JITTER
+
 export function joinCavernEntranceToWall(entrance: CavernEntrance, surfaceAt: (x: number, z: number) => number | undefined): EntranceRock {
     const {x, y, z, dx, dz, approachSign, rearWallDistance} = entrance
     if (rearWallDistance === undefined) return entrance
@@ -105,9 +109,10 @@ export function buildCavernEntranceRock(entrances: readonly EntranceRock[], orig
         const point = (side: number, height: number, depth: number) =>
             [x - originX + side * dz + depth * dx, y + height, z - originZ - side * dx + depth * dz]
         const brokenDepth = (i: number, depth: number) =>
-            depth + (cavernRandom(i, depth < 0 ? 123 : 71, seed) - 0.5) * 0.28
+            depth + (cavernRandom(i, depth < 0 ? 123 : 71, seed) - 0.5) * (2 * ENTRANCE_DEPTH_JITTER)
         const shoulders = join ? wallSurround : surround
-        const inner = opening.map(([side, height], i) => point(side, height, brokenDepth(i, join ? -0.06 : 0.87)))
+        const inner = opening.map(([side, height], i) => point(side, height,
+            brokenDepth(i, join ? RECESSED_LIP_DEPTH : 0.87)))
         const outer = shoulders.map(([side, height], i) => point(side, height,
             brokenDepth(i + 9, join ? -0.60 - Math.max(0, Math.abs(side) - 1.1) * 0.34 : 0.55)))
         const innerRear = opening.map(([side, height], i) => point(side, height, brokenDepth(i, -0.88)))

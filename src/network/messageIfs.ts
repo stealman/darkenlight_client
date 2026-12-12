@@ -1,4 +1,6 @@
 
+import type {ElementalResistances} from '@game/game/mechanics/constants'
+
 export interface CharacterAppearanceData {
     gender?: 'M' | 'F'
     headTypeId?: number
@@ -58,6 +60,7 @@ export interface AttackableCombatTO {
     precision?: number
     defense?: number
     arcaneInterference?: number
+    elementalResistances?: ElementalResistances
 }
 
 export interface DayNightCycleSync {
@@ -290,16 +293,14 @@ export interface ItemTO {
     slot?: string
 }
 
-export interface GroundItemTO {
+export type GroundItemTO = {
     dropFrom?: { x: number, y: number, z: number }
-    item: ItemTO
     pos: { x: number, z: number }
-}
+} & ({item: ItemTO} | {id: number, gold: number, pickupDelayMs?: number})
 
-export interface EmeraldsChangeMessage {
+export interface GoldChangeMessage {
     em: number
     ch: number
-    mobId: number
 }
 
 export interface PotionUsedMessage {
@@ -432,6 +433,7 @@ export interface NpcHealerService {
 export interface NpcRepairItem {
     id: number
     price: number
+    material: {id: number, name: string, quantity: number, unitPrice: number}
 }
 
 export interface ClassPromotionRequirementData {
@@ -495,6 +497,7 @@ export interface GMNpcDetailsData extends CharacterAppearanceData {
     bodyType: string
     equipment: Record<string, {modelId: number, materialId: number}>
     features: any[]
+    artisanTier: number
     wanderingRange: number
     guard?: {
         level: number
@@ -542,7 +545,7 @@ export interface GMBotStatusData {
         failedPlans: number
         trailPoints: number
     }
-    supplies?: {bandages: number, emeralds: number}
+    supplies?: {bandages: number, gold: number}
     equipment?: Array<{slot: string, name: string, cbId: number, durability: number | null, maxDurability: number | null}>
     home?: {
         healerId: number | null

@@ -22,9 +22,9 @@
                         <label class="noselect ui-text-gradient ui-text-gradient--no-shadow">{{ getFeatureLabel(feature.type) }}</label>
                     </div>
                 </div>
-                <div class="npc-use-emeralds">
-                    <img src="/images/icons/emerald.png" alt="Emerald" />
-                    <span class="ui-emerald-text-gradient">{{ formattedEmeralds }}</span>
+                <div class="npc-use-gold">
+                    <img src="/images/icons/gold-coin.png" :alt="t('currency.gold')" />
+                    <span class="ui-gold-text-gradient">{{ formattedGold }}</span>
                 </div>
             </div>
         </template>
@@ -58,8 +58,8 @@
                         <img class="npc-vendor-item-icon" :src="getServiceImage(service)" :alt="service.name" />
                         <span class="npc-vendor-item-name">{{ service.name }}</span>
                         <span class="npc-vendor-item-price">
-                            <span class="ui-emerald-text-gradient">{{ service.price }}</span>
-                            <img src="/images/icons/emerald.png" alt="Emerald" />
+                            <span class="ui-gold-text-gradient">{{ service.price }}</span>
+                            <img src="/images/icons/gold-coin.png" :alt="t('currency.gold')" />
                         </span>
                     </button>
                     <div
@@ -77,8 +77,8 @@
                             <span v-if="item.tp === 'R'" class="npc-vendor-item-owned">({{ getOwnedResourceCount(item) }})</span>
                         </span>
                         <span class="npc-vendor-item-price">
-                            <span class="ui-emerald-text-gradient">{{ getTotalPrice(item) }}</span>
-                            <img src="/images/icons/emerald.png" alt="Emerald" />
+                            <span class="ui-gold-text-gradient">{{ getTotalPrice(item) }}</span>
+                            <img src="/images/icons/gold-coin.png" :alt="t('currency.gold')" />
                         </span>
                         <div class="npc-vendor-buy-actions" @mouseover="previewVendorPriceFromButton(item, $event)" @mouseleave="clearVendorPricePreview(item)">
                             <button class="dialog-button npc-vendor-buy-button npc-vendor-purchase-button" @mouseenter="previewVendorPrice(item, 1)" @mouseleave="clearVendorPricePreview(item)" @click.stop="buyItem(item, 1, $event)">
@@ -115,7 +115,10 @@
                             <div :class="['npc-repairer-item-icon', repairItem.durabilityStatus ? `item-durability--${repairItem.durabilityStatus}` : null]">
                                 <img :class="['npc-vendor-item-icon', { 'npc-vendor-item-icon--tooltip-active': repairItemInfoOverlay.visible && repairItemInfoOverlay.sourceItemId === repairItem.item.id }]" :src="getRepairItemImage(repairItem.item)" :alt="repairItem.item.name ?? ''" />
                             </div>
-                            <span class="npc-vendor-item-name"><span class="ui-text-gradient">{{ repairItem.item.name }}</span></span>
+                            <span class="npc-vendor-item-name">
+                                <span class="ui-text-gradient">{{ repairItem.item.name }}</span>
+                                <small v-if="repairItem.materialLabel">{{ repairItem.materialLabel }}</small>
+                            </span>
                             <span :class="['npc-repairer-durability', repairItem.durabilityStatus ? `item-durability--${repairItem.durabilityStatus}` : null]">
                                 <span class="npc-repairer-durability-value">{{ getItemDurability(repairItem.item) }} / {{ getItemMaxDurability(repairItem.item) }}</span>
                                 <span class="npc-repairer-durability-track">
@@ -123,8 +126,8 @@
                                 </span>
                             </span>
                             <span class="npc-vendor-item-price">
-                                <span class="ui-emerald-text-gradient">{{ repairItem.price }}</span>
-                                <img src="/images/icons/emerald.png" alt="Emerald" />
+                                <span class="ui-gold-text-gradient">{{ repairItem.price }}</span>
+                                <img src="/images/icons/gold-coin.png" :alt="t('currency.gold')" />
                             </span>
                             <button class="dialog-button npc-vendor-buy-button npc-vendor-purchase-button" @click.stop="repairSelectedItem(repairItem, $event)">
                                 <span class="ui-text-gradient--button-state">{{ t('vendor.repair') }}</span>
@@ -145,7 +148,10 @@
                         <div :class="['npc-repairer-item-icon', repairItem.durabilityStatus ? `item-durability--${repairItem.durabilityStatus}` : null]">
                             <img :class="['npc-vendor-item-icon', { 'npc-vendor-item-icon--tooltip-active': repairItemInfoOverlay.visible && repairItemInfoOverlay.sourceItemId === repairItem.item.id }]" :src="getRepairItemImage(repairItem.item)" :alt="repairItem.item.name ?? ''" />
                         </div>
-                        <span class="npc-vendor-item-name"><span class="ui-text-gradient">{{ repairItem.item.name }}</span></span>
+                        <span class="npc-vendor-item-name">
+                            <span class="ui-text-gradient">{{ repairItem.item.name }}</span>
+                            <small v-if="repairItem.materialLabel">{{ repairItem.materialLabel }}</small>
+                        </span>
                         <span :class="['npc-repairer-durability', repairItem.durabilityStatus ? `item-durability--${repairItem.durabilityStatus}` : null]">
                             <span class="npc-repairer-durability-value">{{ getItemDurability(repairItem.item) }} / {{ getItemMaxDurability(repairItem.item) }}</span>
                             <span class="npc-repairer-durability-track">
@@ -153,8 +159,8 @@
                             </span>
                         </span>
                         <span class="npc-vendor-item-price">
-                            <span class="ui-emerald-text-gradient">{{ repairItem.price }}</span>
-                            <img src="/images/icons/emerald.png" alt="Emerald" />
+                            <span class="ui-gold-text-gradient">{{ repairItem.price }}</span>
+                            <img src="/images/icons/gold-coin.png" :alt="t('currency.gold')" />
                         </span>
                         <button class="dialog-button npc-vendor-buy-button npc-vendor-purchase-button" @click.stop="repairSelectedItem(repairItem, $event)">
                             <span class="ui-text-gradient--button-state">{{ t('vendor.repair') }}</span>
@@ -255,7 +261,7 @@ import type {NpcHealerService, NpcQuestConversationData, NpcUseData, NpcUseFeatu
 import type {ConversationPage} from '@game/game/story/conversation'
 import ConversationContent from './ConversationContent.vue'
 import {t} from '@/i18n'
-import {EmeraldsManager} from '@/gui/emeraldsManager'
+import {GoldManager} from '@/gui/goldManager'
 import {InventoryManager} from '@/data/inventoryManager'
 import {NpcManager} from '@/babylon/npc/npcManager'
 import {BankManager} from '@/data/bankManager'
@@ -290,6 +296,7 @@ type RepairItem = {
     item: Item
     price: number
     durabilityStatus: ItemDurabilityStatus | null
+    materialLabel: string
 }
 
 type VendorPricePreview = {
@@ -362,10 +369,22 @@ const selectedCategoryItems = computed(() => {
 })
 const repairItems = computed(() => {
     resourceInventoryVersion.value
-    const repairPrices = new Map((selectedFeature.value?.repairItems ?? []).map((repairItem) => [repairItem.id, repairItem.price]))
+    const quotes = new Map((selectedFeature.value?.repairItems ?? []).map(quote => [quote.id, quote]))
     const getRepairItems = (items: Item[]): RepairItem[] => items
-        .map((item) => ({item, price: repairPrices.get(item.id), durabilityStatus: getItemDurabilityStatus(item)}))
-        .filter((repairItem): repairItem is RepairItem => repairItem.price !== undefined && getItemDurability(repairItem.item) < getItemMaxDurability(repairItem.item))
+        .flatMap(item => {
+            const quote = quotes.get(item.id)
+            if (!quote || getItemDurability(item) >= getItemMaxDurability(item)) return []
+            const {material} = quote
+            const owned = material ? Math.min(material.quantity, InventoryManager.getTotalResourceItemCountByType(material.id)) : 0
+            return [{
+                item,
+                price: quote.price + (material ? (material.quantity - owned) * material.unitPrice : 0),
+                durabilityStatus: getItemDurabilityStatus(item),
+                materialLabel: material ? t('vendor.repairMaterial', {
+                    owned, quantity: material.quantity, material: t('items.resources.' + material.name),
+                }) : '',
+            }]
+        })
         .sort((first, second) => first.price - second.price || (first.item.name ?? '').localeCompare(second.item.name ?? ''))
     return {
         equipment: getRepairItems(Array.from(MyPlayer.myChar?.equipSet?.values?.() ?? [])),
@@ -393,7 +412,7 @@ const detailWeaponDurabilityStatus = computed<ItemDurabilityStatus | null>(() =>
     if (durability < 25) return 'warning'
     return 'worn'
 })
-const formattedEmeralds = computed(() => EmeraldsManager.formatEmeraldAmount(EmeraldsManager.emeralds.value))
+const formattedGold = computed(() => GoldManager.formatGoldAmount(GoldManager.gold.value))
 
 const getFeatureLabel = (type: string) => t(featureLabels[type] ?? type)
 const getCategoryLabel = (category: string) => t(categoryLabels[category] ?? category)
@@ -546,12 +565,12 @@ const buyItem = (item: NpcVendorCatalogItem, quantity: number, event: MouseEvent
     }
 
     const totalPrice = item.price * quantity
-    if (EmeraldsManager.myEmeralds < totalPrice) {
-        addPurchaseEffect(t('vendor.notEnoughEmeralds'), event, true)
+    if (GoldManager.myGold < totalPrice) {
+        addPurchaseEffect(t('vendor.notEnoughGold'), event, true)
         return
     }
 
-    addPurchaseEffect(`-${EmeraldsManager.formatEmeraldAmount(totalPrice)}`, event)
+    addPurchaseEffect(`-${GoldManager.formatGoldAmount(totalPrice)}`, event)
     if (npcData.value) {
         NpcInteractionManager.purchase(npcData.value.id, item, quantity)
     }
@@ -566,12 +585,12 @@ const buyHealerService = (service: NpcHealerService, event: MouseEvent) => {
     if (service.price < 1) {
         return
     }
-    if (EmeraldsManager.myEmeralds < service.price) {
-        addPurchaseEffect(t('vendor.notEnoughEmeralds'), event, true)
+    if (GoldManager.myGold < service.price) {
+        addPurchaseEffect(t('vendor.notEnoughGold'), event, true)
         return
     }
 
-    addPurchaseEffect(`-${EmeraldsManager.formatEmeraldAmount(service.price)}`, event)
+    addPurchaseEffect(`-${GoldManager.formatGoldAmount(service.price)}`, event)
     if (npcData.value) {
         NpcInteractionManager.purchaseHealerService(npcData.value.id)
         service.price = 0
@@ -585,12 +604,12 @@ const repairSelectedItem = (repairItem: RepairItem, event: MouseEvent) => {
         addPurchaseEffect(t('messages.npcUseOutOfRange'), event, true)
         return
     }
-    if (EmeraldsManager.myEmeralds < repairItem.price) {
-        addPurchaseEffect(t('vendor.notEnoughEmeralds'), event, true)
+    if (GoldManager.myGold < repairItem.price) {
+        addPurchaseEffect(t('vendor.notEnoughGold'), event, true)
         return
     }
 
-    addPurchaseEffect(`-${EmeraldsManager.formatEmeraldAmount(repairItem.price)}`, event)
+    addPurchaseEffect(`-${GoldManager.formatGoldAmount(repairItem.price)}`, event)
     if (npcData.value) {
         NpcInteractionManager.repair(npcData.value.id, repairItem.item.id)
     }
@@ -604,12 +623,12 @@ const learnSkill = (skill: SkillKey, event: MouseEvent) => {
     }
 
     const price = selectedFeature.value?.skillLearningPrice ?? 0
-    if (EmeraldsManager.myEmeralds < price) {
-        addPurchaseEffect(t('vendor.notEnoughEmeralds'), event, true)
+    if (GoldManager.myGold < price) {
+        addPurchaseEffect(t('vendor.notEnoughGold'), event, true)
         return
     }
 
-    addPurchaseEffect(`-${EmeraldsManager.formatEmeraldAmount(price)}`, event)
+    addPurchaseEffect(`-${GoldManager.formatGoldAmount(price)}`, event)
     NpcInteractionManager.learnSkill(npcData.value!.id, skill)
 }
 
@@ -712,9 +731,9 @@ defineExpose({openDialog})
 .npc-use-dialog-window .dialog-content { display: block; }
 .npc-use-header { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .npc-use-feature-tabs { display: flex; min-width: 0; overflow-x: auto; }
-.npc-use-emeralds { display: inline-flex; flex: 0 0 auto; align-self: stretch; align-items: center; gap: 4px; margin-left: auto; padding: 0 6px; background: rgba(0, 0, 0, 0.25); color: #7ef58e; font-size: 14px; text-shadow: 0 0 3px #000; white-space: nowrap; }
-.npc-use-emeralds .ui-emerald-text-gradient { text-shadow: none; }
-.npc-use-emeralds img { width: 18px; height: 18px; object-fit: contain; }
+.npc-use-gold { display: inline-flex; flex: 0 0 auto; align-self: stretch; align-items: center; gap: 4px; margin-left: auto; padding: 0 6px; background: rgba(0, 0, 0, 0.25); font-size: 14px; text-shadow: 0 0 3px #000; white-space: nowrap; }
+.npc-use-gold .ui-gold-text-gradient { text-shadow: none; }
+.npc-use-gold img { width: 18px; height: 18px; object-fit: contain; }
 .npc-use-content-shell { display: flex; flex-direction: column; width: 100%; height: min(600px, calc(85vh - 48px)); box-sizing: border-box; padding: 10px; gap: 10px; overflow: hidden; }
 .npc-use-category-tabs { display: flex; flex-wrap: wrap; gap: 6px; flex: 0 0 auto; }
 .npc-use-tab { min-width: 82px; }
@@ -744,6 +763,7 @@ defineExpose({openDialog})
 .npc-repairer-durability-fill.item-durability--warning { --ui-progress-gradient-left: var(--ui-durability-warning-bg); --ui-progress-gradient-right: var(--ui-durability-warning); }
 .npc-repairer-durability-fill.item-durability--danger { --ui-progress-gradient-left: var(--ui-durability-danger-bg); --ui-progress-gradient-right: var(--ui-durability-danger); }
 .npc-repairer-durability-fill.item-durability--critical { --ui-progress-gradient-left: var(--ui-durability-critical-bg); --ui-progress-gradient-right: var(--ui-danger); }
+.npc-repairer-item-row .npc-vendor-item-name small { display: block; white-space: normal; }
 .npc-repairer-item-row .npc-vendor-item-price { justify-self: end; }
 .npc-repairer-durability.item-durability--worn { color: rgb(var(--ui-attribute-agility)); }
 .npc-repairer-durability.item-durability--warning { color: rgb(var(--ui-durability-warning)); }
@@ -769,7 +789,7 @@ defineExpose({openDialog})
 .npc-vendor-item-icon--tooltip-active { animation: inventory-tooltip-item-image-pulse 1.2s ease-in-out infinite; }
 .npc-vendor-item-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; text-align: left; font-size: 14px; font-weight: 700; }
 .npc-vendor-item-owned { margin-left: 4px; color: rgb(var(--ui-dark)); font-weight: 400; white-space: nowrap; }
-.npc-vendor-item-price { display: inline-flex; align-items: center; gap: 4px; color: #7ef58e; white-space: nowrap; font-size: 15px; }
+.npc-vendor-item-price { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; font-size: 15px; }
 .npc-vendor-item-price img { width: 19px; height: 19px; object-fit: contain; }
 .npc-vendor-catalog-list .npc-vendor-item-row:hover .npc-vendor-item-price,
 .npc-healer-service-list .npc-vendor-item-row:hover .npc-vendor-item-price { transform-origin: center; animation: npc-vendor-price-pulse 1.2s ease-in-out infinite; }

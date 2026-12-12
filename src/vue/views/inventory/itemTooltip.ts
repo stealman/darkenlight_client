@@ -3,6 +3,7 @@ import type {ItemTO} from '@/network/messageIfs'
 import {t} from '@/i18n'
 import {getResourceDescription} from '@/data/items/resourceDescriptions'
 import {getMealBonusRows, mealBonusKeys} from '@/data/items/mealBonuses'
+import {ELEMENTAL_RESISTANCE_KEYS} from '@game/game/mechanics/constants'
 
 type ItemTooltipSource = Item | ItemTO
 
@@ -67,6 +68,12 @@ export const getItemTooltipData = (item: ItemTooltipSource) => {
     weaponAnimalPrecisionBonusPercent: itemType === 'W' ? getAttribute(item, 'animalPrecisionBonusPercent') ?? 0 : null,
     weaponPrecision: itemType === 'W' ? getAttribute(item, 'precision') ?? 0 : null,
     weaponDefense: itemType === 'W' ? getAttribute(item, 'defense') ?? 0 : null,
+    weaponElementalDamage: itemType === 'W' ? getAttribute(item, 'elementalDamagePercent') : null,
+    weaponElementalDamageElement: itemType === 'W' ? getAttribute(item, 'elementalDamageElement') : null,
+    resistances: ELEMENTAL_RESISTANCE_KEYS.flatMap(element => {
+        const value = Number(getAttribute(item, `${element}Resistance`))
+        return value ? [{element, value}] : []
+    }),
     armorStats: itemType === 'A' ? {
         pdef: getAttribute(item, 'pdef') ?? 0,
         precision: getAttribute(item, 'precision') ?? 0,

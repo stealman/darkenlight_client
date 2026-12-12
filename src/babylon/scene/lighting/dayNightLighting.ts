@@ -76,6 +76,7 @@ export interface DayNightLightingHost {
     dayNightPaused: boolean
     daylightFactor: number
     localLightFactor: number
+    personalLightFactor: number
     indoor: boolean
     buildingInteriorBlend: number
     getEnvironmentIntensity(): number
@@ -91,6 +92,7 @@ export function resetDayNightLighting(host: DayNightLightingHost) {
     host.dayNightPaused = false
     host.daylightFactor = 1
     host.localLightFactor = 0
+    host.personalLightFactor = 0
 }
 
 export function synchronizeDayNightCycle(host: DayNightLightingHost, sync: DayNightCycleSync | null | undefined) {
@@ -164,7 +166,7 @@ export function updateDayNightLighting(host: DayNightLightingHost) {
 
     host.daylightFactor = daylightFactor
     host.localLightFactor = 1 - daylightFactor
-    const personalLightFactor = getPersonalLightFactor(phase)
+    host.personalLightFactor = host.indoor ? 1 : getPersonalLightFactor(phase)
     updateLightEnabledState(host)
 
     const brightnessFactor = getBrightnessIntensityFactor(Settings.brightness)
@@ -185,7 +187,7 @@ export function updateDayNightLighting(host: DayNightLightingHost) {
     }
 
     host.sunLight.intensity = sunIntensity * (NIGHT_SUN_INTENSITY_FACTOR + ((1 - NIGHT_SUN_INTENSITY_FACTOR) * daylightFactor))
-    host.personalLight.intensity = personalIntensity * OUTDOOR_PERSONAL_LIGHT_FACTOR * personalLightFactor * buildingLightFactor
+    host.personalLight.intensity = personalIntensity * OUTDOOR_PERSONAL_LIGHT_FACTOR * host.personalLightFactor * buildingLightFactor
     scene.environmentIntensity = environmentIntensity * (NIGHT_ENVIRONMENT_INTENSITY_FACTOR + ((1 - NIGHT_ENVIRONMENT_INTENSITY_FACTOR) * daylightFactor))
 
     setBlendedColor(host.sunLight.diffuse, NIGHT_SUN_COLOR, DAY_SUN_COLOR, TWILIGHT_SUN_COLOR, daylightFactor, twilightFactor, 0.72)

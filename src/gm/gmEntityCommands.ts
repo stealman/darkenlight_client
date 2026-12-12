@@ -42,9 +42,10 @@ export const gmEntityCommands = {
             hairTypeId: npc.hairTypeId ?? 1,
             hairColorId: npc.hairColorId ?? 1,
             equipment: {...(npc.equipment ?? {})},
+            artisanTier: npc.artisanTier ?? 1,
             features: (npc.features ?? []).map((feature: any) => ({
                 type: feature.type,
-                settings: feature.type === 'vendor' || feature.type === 'repairer' ? {
+                settings: feature.type === 'vendor' ? {
                     itemCategories: [...(feature.settings?.itemCategories ?? [])],
                     weaponMaterials: [...(feature.settings?.weaponMaterials ?? [])],
                     armorMaterials: [...(feature.settings?.armorMaterials ?? [])],
@@ -62,8 +63,8 @@ export const gmEntityCommands = {
                         food: [...(feature.settings?.individualItems?.food ?? [])],
                         ingredients: [...(feature.settings?.individualItems?.ingredients ?? [])],
                     },
-                } : feature.type === 'crafting'
-                    ? {itemCategories: [...(feature.settings?.itemCategories ?? [])], categoryLevels: {...(feature.settings?.categoryLevels ?? {})}}
+                } : feature.type === 'crafting' || feature.type === 'repairer'
+                    ? {itemCategories: [...(feature.settings?.itemCategories ?? [])]}
                     : feature.type === 'healer'
                         ? {potionTiers: [...(feature.settings?.potionTiers ?? ['small', 'normal', 'great'])]}
                     : {}
@@ -132,7 +133,7 @@ export const gmEntityCommands = {
         this.selectedNpcName.value = ''
     },
 
-    setSelectedNpcDetails(name: string, titleCZ: string, titleEN: string, bodyType: string, equipment: any, features: any[], wanderingRange: number, guard: any, spawn: {x: number, z: number}, gender: 'M' | 'F' = 'M', hairTypeId = 1, hairColorId = 1) {
+    setSelectedNpcDetails(name: string, titleCZ: string, titleEN: string, bodyType: string, equipment: any, features: any[], wanderingRange: number, guard: any, spawn: {x: number, z: number}, gender: 'M' | 'F' = 'M', hairTypeId = 1, hairColorId = 1, artisanTier = 1) {
         if (this.selectedNpc.value) {
             this.selectedNpc.value.name = name
             this.selectedNpc.value.spawn = {...spawn}
@@ -144,6 +145,7 @@ export const gmEntityCommands = {
             this.selectedNpc.value.hairColorId = hairColorId
             this.selectedNpc.value.equipment = equipment
             this.selectedNpc.value.features = features
+            this.selectedNpc.value.artisanTier = artisanTier
             this.selectedNpc.value.wanderingRange = wanderingRange
             this.selectedNpc.value.guard = guard
         }

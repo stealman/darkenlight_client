@@ -112,9 +112,9 @@ div#myStatusPanel {
 }
 
 #my-status-currency-host { position: relative; z-index: 2; min-width: 0; }
-#my-status-currency-host #emeralds-info { position: static; display: flex; align-items: center; justify-content: flex-end; gap: 2px; padding: 0; width: auto; max-width: 100%; line-height: 1; }
-#my-status-currency-host #emeralds-info-count { font-size: var(--hud-currency-font-size, clamp(9px, 1.3vh, 12px)); letter-spacing: 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-#my-status-currency-host #emeralds-info-icon { width: var(--hud-currency-icon-size, 10px); height: var(--hud-currency-icon-size, 10px); flex-shrink: 0; }
+#my-status-currency-host #gold-info { position: static; display: flex; align-items: center; justify-content: flex-end; gap: 2px; padding: 0; width: auto; max-width: 100%; line-height: 1; }
+#my-status-currency-host #gold-info-count { font-size: var(--hud-currency-font-size, clamp(9px, 1.3vh, 12px)); letter-spacing: 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#my-status-currency-host #gold-info-icon { width: var(--hud-currency-icon-size, 10px); height: var(--hud-currency-icon-size, 10px); flex-shrink: 0; }
 
 #myStatusPanel .hpBlocks{
     position: absolute;

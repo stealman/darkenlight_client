@@ -93,8 +93,8 @@
                                         v-if="Number(recipe.price) > 0"
                                         :class="['crafting-ingredient-chip', 'crafting-price-chip', { 'crafting-price-chip--selected': selectedRecipeIndex === index }]"
                                     >
-                                        <span class="crafting-price-value ui-emerald-text-gradient">{{ getDisplayedRecipePrice(recipe, index) }}</span>
-                                        <img class="crafting-price-icon" src="/images/icons/emerald.png" alt="Emerald" />
+                                        <span class="crafting-price-value ui-gold-text-gradient">{{ getDisplayedRecipePrice(recipe, index) }}</span>
+                                        <img class="crafting-price-icon" src="/images/icons/gold-coin.png" :alt="t('currency.gold')" />
                                     </div>
                                 </div>
                             </template>

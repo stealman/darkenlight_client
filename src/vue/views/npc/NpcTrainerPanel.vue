@@ -21,8 +21,8 @@
                         <span class="npc-trainer-skill-name"><span class="ui-text-gradient">{{ t(skill.translationKey) }}</span></span>
                         <span class="npc-trainer-skill-description">{{ t(skill.descriptionTranslationKey) }}</span>
                         <span class="npc-trainer-skill-price">
-                            <span class="ui-emerald-text-gradient">{{ trainerSkillLearningPrice }}</span>
-                            <img src="/images/icons/emerald.png" alt="Emerald" />
+                            <span class="ui-gold-text-gradient">{{ trainerSkillLearningPrice }}</span>
+                            <img src="/images/icons/gold-coin.png" :alt="t('currency.gold')" />
                         </span>
                         <button class="dialog-button npc-trainer-action-button" @click.stop="emit('learn-skill', skill.key, $event)">
                             <span class="ui-text-gradient--button-state">{{ t('vendor.learnSkill') }}</span>
@@ -179,7 +179,7 @@ const getPromotionRequirementSkillName = (requirement: ClassPromotionRequirement
 .npc-trainer-skill-description { min-width: 0; color: rgb(var(--ui-dark)); font-size: 12px; line-height: 1.2; text-align: left; }
 .npc-trainer-skill-row:hover { background: rgba(255, 255, 255, 0.06); }
 .npc-trainer-skill-row:hover .npc-trainer-skill-price { transform-origin: center; animation: npc-trainer-price-pulse 1.2s ease-in-out infinite; }
-.npc-trainer-skill-price { display: inline-flex; align-items: center; gap: 4px; color: #7ef58e; white-space: nowrap; font-size: 15px; }
+.npc-trainer-skill-price { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; font-size: 15px; }
 .npc-trainer-skill-price img { width: 19px; height: 19px; object-fit: contain; }
 .npc-trainer-action-button { padding: 5px 10px; font-size: 0.9rem; line-height: 1; white-space: nowrap; }
 .npc-trainer-promotion-list { display: flex; flex: 1 1 auto; min-height: 0; flex-direction: column; gap: 8px; overflow-y: auto; }

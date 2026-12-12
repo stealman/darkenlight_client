@@ -94,9 +94,9 @@
     font: 16px / 1 Arial, sans-serif;
 }
 
-.ui-emerald-text-gradient {
+.ui-gold-text-gradient {
     display: inline-block;
-    background: linear-gradient(to bottom, #75ff7c, #00bf32);
+    background: linear-gradient(to bottom, #ffe9a1, #dca144);
     background-clip: text;
     -webkit-background-clip: text;
     color: transparent;

@@ -16,7 +16,7 @@
                     <div class="statusRow statusRowMain">
                         <div class="hpBlocks"><div v-for="n in 10" :key="n" class="hpBlock"><div class="hpFill" :style="{ width: segment(hp, n, 10) }"></div></div></div>
                         <span class="myName ui-text-gradient ui-text-gradient--no-shadow">{{ longName ? 'Ace Stealman Dlouhé příjmení' : 'Ace Stealman' }}</span>
-                        <div id="my-status-currency-host"><div id="emeralds-info"><span id="emeralds-info-count" class="ui-emerald-text-gradient">35 153</span><img id="emeralds-info-icon" src="/images/icons/emerald.png" alt=""></div></div>
+                        <div id="my-status-currency-host"><div id="gold-info"><span id="gold-info-count" class="ui-gold-text-gradient">35 153</span><img id="gold-info-icon" src="/images/icons/gold-coin.png" alt=""></div></div>
                     </div>
                     <div class="statusRow statusRowSecondary">
                         <div v-for="resource in mana ? ['stamina', 'mana'] : ['stamina']" :key="resource" class="secondaryBar" :class="[resource + 'Bar', mana ? 'halfSegments' : 'fullWidth']">

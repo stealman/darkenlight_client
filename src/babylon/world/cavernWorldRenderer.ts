@@ -3,6 +3,7 @@ import type {AbstractMesh, Camera, IndicesArray, LinesMesh} from '@babylonjs/cor
 import {cavernTerrainForType, cavernTileForType, isCavernWall, type CavernBiome} from '@game/world/cavernTerrain'
 import type {MapBlock} from '@/data/worldDataManager'
 import {Lights} from '@/babylon/scene/lights'
+import {addPartyLighting} from '@/babylon/scene/lighting/partyLighting'
 import {ActiveMeshFreezer} from '@/babylon/scene/activeMeshFreezer'
 import {Settings} from '@/settings/settings'
 import {ViewportManager} from '@/utils/viewport'
@@ -518,6 +519,7 @@ export class CavernWorldRenderer {
             effect?.setFloat('cavernDecorationFade', this.decorationFade(mesh))
         })
         const reveal = createCavernRockMaterial(scene, this.playerReveal, mask)
+        addPartyLighting(reveal)
         StepMarksRenderer.field?.configure(rock, {soil: '1.0', cavern: true})
         StepMarksRenderer.field?.configure(reveal, {soil: '1.0', cavern: true})
         reveal.onBindObservable.add(() => {

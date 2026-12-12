@@ -127,11 +127,14 @@ export default defineConfig(async ({ mode, command }) => {
         host: true,
         // Revalidate dev modules after the dependency optimizer changes its graph.
         headers: { 'Cache-Control': 'no-cache' },
-        fs: {allow: [__dirname, path.resolve(__dirname, '../../server/darkenlight_server')]},
+        fs: {
+            allow: [__dirname, path.resolve(__dirname, '../../server/darkenlight_server')],
+            deny: ['.env', '.env.*', '*.{crt,pem}', '**/checkpoints/**'],
+        },
         historyApiFallback: true,
         watch: {
             // Tauri writes generated Rust files while running; they are not frontend sources.
-            ignored: ['**/src-tauri/**', '**/public/admin-utils/equipment-modifiers.json*'],
+            ignored: ['**/src-tauri/**', '**/public/admin-utils/equipment-modifiers.json*', '**/checkpoints/**'],
         },
     },
     worker: {format: 'es'},

@@ -1,4 +1,8 @@
 {
+  "currency": {
+    "gold": "Zlaťáky",
+    "goldPile": "Zlaťáky × {amount}"
+  },
   "stoneObstacle": {
     "push": "Odtlačit",
     "livingPartyMembers": "Živí členové party",
@@ -15,6 +19,14 @@
   "characterGender": {"label": "Pohlaví", "male": "Muž", "female": "Žena"},
   "localCharacters": {"empty": "Zatím nemáš žádnou uloženou postavu.", "continue": "Pokračovat", "new": "Nová postava", "gm": "Vytvořit GM postavu", "authoring": "Použít svět pro úpravy mapy", "authoringMode": "Editor mapy", "bundledMode": "Herní svět", "gmBundledTools": "Pro úpravy mapy vyber GM postavu vytvořenou s volbou Použít svět pro úpravy mapy.", "create": "Vytvořit", "delete": "Smazat", "deleteNamed": "Smazat postavu {name}", "deleteTitle": "Smazat postavu?", "deleteDescription": "Postava {name} a její uložený postup budou trvale smazány. Tuto akci nelze vrátit.", "cancel": "Zrušit"},
   "signpost": {"northEast": "Severovýchod", "southEast": "Jihovýchod", "southWest": "Jihozápad", "northWest": "Severozápad", "title": "Rozcestník", "north": "Sever", "south": "Jih", "east": "Východ", "west": "Západ", "blank": "—", "read": "Přečíst rozcestník"},
+  "checkpoints": {
+    "label": "Checkpoint",
+    "save": "Uložit checkpoint",
+    "saved": "Checkpoint uložen: {name}",
+    "choose": "Vyber checkpoint",
+    "empty": "Žádné uložené checkpointy",
+    "load": "Načíst checkpoint"
+  },
   "activityLog": {
     "partyCreated": "Založil jsi partu.",
     "partyJoined": "Připojil ses do party.",
@@ -220,7 +232,16 @@
     "undeadDamageBonus": "Po\u0161kozen\u00ed proti nemrtv\u00fdm",
     "precision": "Přesnost",
     "defense": "Obrana",
-    "interference": "Interference"
+    "interference": "Interference",
+    "resistances": {
+      "title": "Elementální odolnosti",
+      "fire": "Oheň",
+      "ice": "Led",
+      "lightning": "Blesk",
+      "poison": "Jed",
+      "bonus": "{element} – odolnost",
+      "total": "{element} – celková odolnost {value} %"
+    }
   },
   "classes": {
     "gm": "GM",
@@ -303,6 +324,7 @@
     "defense": "Obrana",
     "maxHealth": "Maximum zdraví",
     "magicInterference": "Interference",
+    "elementalDamage": "Elementální poškození ({element})",
     "dropItem": "Zahodit předmět",
     "splitItem": "Rozdělit předmět",
     "mergeItem": "Sloučit předmět",
@@ -366,7 +388,7 @@
       "fullyRested": "Jsi plně odpočatý",
     "npcUseOutOfRange": "NPC je příliš daleko",
     "npcUseBlocked": "Cestu k NPC blokuje překážka",
-      "notEnoughEmeralds": "Nedostatek emeraldů",
+      "notEnoughGold": "Nedostatek zlaťáků",
       "itemBrokenCannotEquip": "Poškozený předmět musíš nejdřív opravit",
       "weaponSkillRequired": {
         "swords": "Tato zbraň vyžaduje dovednost Meče",
@@ -384,7 +406,8 @@
       }
   },
   "vendor": {
-    "craftingLevel": "Úroveň výroby",
+    "artisanTier": "Tier řemeslníka",
+    "repairMaterial": "Z batohu {owned}/{quantity} × {material}",
       "vendor": "Obchod",
       "repairer": "Oprava",
       "crafting": "Výroba",
@@ -424,6 +447,6 @@
     "damageSlash": "Sečné",
     "damagePierce": "Bodné",
     "damageBlunt": "Drtivé",
-    "notEnoughEmeralds": "Nedostatek emeraldů"
+    "notEnoughGold": "Nedostatek zlaťáků"
   }
 }

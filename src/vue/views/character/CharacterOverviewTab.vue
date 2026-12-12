@@ -39,6 +39,17 @@
                     <div v-else class="character-overview-derived-placeholder"></div>
                 </section>
             </div>
+            <span class="character-overview-derived-label">{{ t('character.resistances.title') }}</span>
+            <div class="character-overview-attributes" role="group" :aria-label="t('character.resistances.title')">
+                <div v-for="resistance in resistances" :key="resistance.key" class="character-overview-attribute">
+                    <div class="character-overview-derived-stats">
+                        <div class="character-overview-derived-stat" :title="resistance.title">
+                            <span class="character-overview-derived-label">{{ resistance.label }}</span>
+                            <span class="character-overview-derived-value ui-text-gradient">{{ resistance.value }}</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
         </div>
     </div>
 </template>
@@ -48,6 +59,8 @@ import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { MyPlayer } from '@/data/myPlayer'
 import { MyCombatData } from '@/data/myCombatData'
 import { useI18n } from '@/i18n'
+import { CombatMath } from '@game/game/mechanics/combatMath'
+import { ELEMENTAL_RESISTANCE_KEYS, MAX_CHARACTER_ELEMENTAL_RESISTANCE } from '@game/game/mechanics/constants'
 
 const { t } = useI18n()
 
@@ -83,6 +96,17 @@ const manaValue = computed(() => {
 })
 
 const autoAttackCooldownSeconds = computed(() => (MyCombatData.aaCd / 1000).toFixed(2))
+const resistances = computed(() => ELEMENTAL_RESISTANCE_KEYS.map(key => {
+    const raw = MyCombatData.elementalResistances[key]
+    const effective = CombatMath.getEffectiveElementalResistance(raw, MAX_CHARACTER_ELEMENTAL_RESISTANCE)
+    const label = t(`character.resistances.${key}`)
+    return {
+        key,
+        label,
+        value: `${effective}%`,
+        title: t('character.resistances.total', {element: label, value: raw}),
+    }
+}))
 const damageTypeLabels: Record<string, string> = {
     PHYSICAL_SLASH: 'vendor.damageSlash',
     PHYSICAL_PIERCE: 'vendor.damagePierce',

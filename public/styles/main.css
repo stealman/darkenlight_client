@@ -73,7 +73,7 @@ body {
     text-align: right;
 }
 
-div#emeralds-info {
+div#gold-info {
     position: absolute;
     top: 4vh;
     right: 0px;
@@ -84,7 +84,7 @@ div#emeralds-info {
     width: max-content;
 }
 
-#emeralds-info-count {
+#gold-info-count {
     font-size: 24px;
 }
 
