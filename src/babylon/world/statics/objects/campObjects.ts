@@ -639,16 +639,11 @@ export class StumpWithAxe extends Stump {
         const sin = Math.sin(facingYaw)
         const x = this.renderPosition.x + localX * cos + localZ * sin
         const z = this.renderPosition.z - localX * sin + localZ * cos
-        const axeMatrix = Matrix.Scaling(0.95, 0.95, 0.95)
+        this.prefab.matrices.push(Matrix.Scaling(0.95, 0.95, 0.95)
             .multiply(Matrix.RotationZ(-0.72))
             .multiply(Matrix.RotationZ(-Math.PI / 2))
             .multiply(Matrix.RotationY(facingYaw))
-            .multiply(Matrix.Translation(x, this.renderPosition.y + localY, z))
-        StaticEquipPartsRenderer.addPart(
-            this.prefab,
-            WeaponModelsCb.HAND_AXE.resolveMaterialAtlasIndex(0),
-            axeMatrix,
-        )
+            .multiply(Matrix.Translation(x, this.renderPosition.y + localY, z)))
     }
 }
 

@@ -1,19 +1,15 @@
-import { Scene, Texture, TransformNode, Vector2, Vector3 } from '@babylonjs/core'
+import { Scene, TransformNode, Vector2, Vector3 } from '@babylonjs/core'
 import { EquipItemType } from '@/babylon/item/equipManager'
 import { EquipCbItem } from '@/babylon/item/codebook/equipCbItem'
 import { PBRCustomMaterial } from '@babylonjs/materials'
 import { Materials } from '@/babylon/materials'
 import { BASE_EQUIP_MATERIAL_PATH } from '@/babylon/item/codebook/armorsModelsCb'
 import { EquipSlotModelsCb } from '@/data/items/item'
-import { registerMedievalSwordModels } from './medievalSwords'
+import { registerMedievalWeaponModels } from './medievalWeapons'
 import { BOW_WEAPON_MATERIAL_NAMES, WAND_MATERIAL_ATLAS_TILES } from './weaponAtlasMaterials'
 
 const matTexturedBowSize = new Vector2(4, 4)
 const matPickaxeSize = new Vector2(4, 4)
-const matHandAxeSize = new Vector2(4, 4)
-const matBattleAxeSize = new Vector2(4, 4)
-const matGreatAxeSize = new Vector2(4, 4)
-const matLargeBattleAxeSize = new Vector2(4, 4)
 const matWarhammerSize = new Vector2(4, 4)
 const matHalberdSize = new Vector2(4, 4)
 const matHuntingSpearSize = new Vector2(4, 4)
@@ -23,13 +19,8 @@ const matWarmaceSize = new Vector2(4, 4)
 // Change this when a weapon GLB is replaced. The URL revision prevents an
 // installed PWA from combining a newly deployed shader with an old HTTP-cached model.
 export const WEAPON_MODEL_CACHE_VERSION = '20260930-battlebow-v1'
-const LARGE_BATTLE_AXE_ASSET_CACHE_VERSION = '20261112-material-atlas-v1'
-const GREATAXE_ASSET_CACHE_VERSION = '20261103-silver-atlas-v1'
-const GREATAXE_NORMAL_CACHE_VERSION = '20261022-single-tile-v1'
 const HALBERD_ASSET_CACHE_VERSION = '20261103-silver-atlas-v1'
 const PICKAXE_ASSET_CACHE_VERSION = '20261103-silver-atlas-v1'
-const HANDAXE_ASSET_CACHE_VERSION = '20261103-silver-atlas-v1'
-const BATTLEAXE_ASSET_CACHE_VERSION = '20261103-silver-atlas-v1'
 const HUNTINGSPEAR_ASSET_CACHE_VERSION = '20261103-silver-atlas-v1'
 const LIGHTMACE_ASSET_CACHE_VERSION = '20261103-silver-atlas-v1'
 const WARHAMMER_ASSET_CACHE_VERSION = '20261118-draco-atlas-v3'
@@ -52,28 +43,12 @@ const bowMaterialAtlasIndices = new Map<number, number>(
     ]),
 )
 const wandMaterialAtlasIndices = new Map(WAND_MATERIAL_ATLAS_TILES.map((tile, index) => [index, bowMaterialAtlasIndices.get(tile)!]))
-const largeBattleAxeMaterialAtlasIndices = createWeaponMaterialAtlasIndices(matLargeBattleAxeSize)
-const greataxeMaterialAtlasIndices = createWeaponMaterialAtlasIndices(matGreatAxeSize)
 const halberdMaterialAtlasIndices = createWeaponMaterialAtlasIndices(matHalberdSize)
 const pickaxeMaterialAtlasIndices = createWeaponMaterialAtlasIndices(matPickaxeSize)
-const handaxeMaterialAtlasIndices = createWeaponMaterialAtlasIndices(matHandAxeSize)
-const battleaxeMaterialAtlasIndices = createWeaponMaterialAtlasIndices(matBattleAxeSize)
 const huntingspearMaterialAtlasIndices = createWeaponMaterialAtlasIndices(matHuntingSpearSize)
 const lightmaceMaterialAtlasIndices = createWeaponMaterialAtlasIndices(matLightMaceSize)
 const warhammerMaterialAtlasIndices = createWeaponMaterialAtlasIndices(matWarhammerSize)
 const warmaceMaterialAtlasIndices = createWeaponMaterialAtlasIndices(matWarmaceSize)
-
-function createWeaponNormalTexture(scene: Scene, fileName: string, cacheVersion: string): Texture {
-    const texture = new Texture(
-        `${BASE_EQUIP_MATERIAL_PATH}weapons/${fileName}?v=${cacheVersion}`,
-        scene,
-        { invertY: false },
-    )
-    texture.gammaSpace = false
-    texture.wrapU = Texture.WRAP_ADDRESSMODE
-    texture.wrapV = Texture.WRAP_ADDRESSMODE
-    return texture
-}
 
 export const WeaponsCbManager = {
     BASE_WEAPONS_PATH: 'weapons/',
@@ -85,12 +60,8 @@ export const WeaponsCbManager = {
             [WeaponModelsCb.RECURVE_BOW, this.initRecurveBow],
             [WeaponModelsCb.BATTLEBOW, this.initBattleBow],
             [WeaponModelsCb.CRYSTALWAND, this.initCrystalWand],
-            [WeaponModelsCb.LARGE_BATTLE_AXE, this.initLargeBattleAxe],
-            [WeaponModelsCb.GREATAXE, this.initGreatAxe],
             [WeaponModelsCb.HALBERD, this.initHalberd],
             [WeaponModelsCb.PICKAXE, this.initPickaxe],
-            [WeaponModelsCb.HAND_AXE, this.initHandAxe],
-            [WeaponModelsCb.BATTLE_AXE, this.initBattleAxe],
             [WeaponModelsCb.HUNTING_SPEAR, this.initHuntingSpear],
             [WeaponModelsCb.LIGHT_MACE, this.initLightMace],
             [WeaponModelsCb.WARMACE, this.initWarmace],
@@ -99,7 +70,8 @@ export const WeaponsCbManager = {
         for (const [data, load] of loaders) {
             map.set(data.id, new EquipItemType(data, () => load.call(this, map, scene)))
         }
-        registerMedievalSwordModels(map, scene, [WeaponModelsCb.LONGSWORD, WeaponModelsCb.BROADSWORD, WeaponModelsCb.GREATSWORD])
+        registerMedievalWeaponModels(map, scene, 'swords', [WeaponModelsCb.LONGSWORD, WeaponModelsCb.BROADSWORD, WeaponModelsCb.GREATSWORD])
+        registerMedievalWeaponModels(map, scene, 'axes', [WeaponModelsCb.HAND_AXE, WeaponModelsCb.BATTLE_AXE, WeaponModelsCb.GREATAXE, WeaponModelsCb.LARGE_BATTLE_AXE])
     },
 
     async initMelee(map: Map<number, EquipItemType>, scene: Scene) {
@@ -182,63 +154,6 @@ export const WeaponsCbManager = {
         map.set(WeaponModelsCb.CRYSTALWAND.id, await this.getItem(map, scene, WeaponModelsCb.CRYSTALWAND, material))
     },
 
-    async initLargeBattleAxe(map: Map<number, EquipItemType>, scene: Scene) {
-        const material = Materials.getPBRCustomMaterialFrom(
-            scene,
-            'largeBattleAxeMaterialAtlas',
-            BASE_EQUIP_MATERIAL_PATH + this.BASE_WEAPONS_PATH,
-            `large_battleaxe.jpg?v=${LARGE_BATTLE_AXE_ASSET_CACHE_VERSION}`,
-            1 / matLargeBattleAxeSize.x,
-            1 / matLargeBattleAxeSize.y,
-            false,
-            {
-                metallic: 0.5,
-                roughness: 0.9,
-                directIntensity: 1.5,
-                environmentIntensity: 1.2,
-            },
-            false,
-        )
-        material.backFaceCulling = false
-        material.twoSidedLighting = false
-        material.usePhysicalLightFalloff = false
-        map.set(WeaponModelsCb.LARGE_BATTLE_AXE.id, await this.getItem(
-            map, scene,
-            WeaponModelsCb.LARGE_BATTLE_AXE,
-            material,
-            `large-battleaxe.glb?v=${LARGE_BATTLE_AXE_ASSET_CACHE_VERSION}`,
-        ))
-    },
-
-    async initGreatAxe(map: Map<number, EquipItemType>, scene: Scene) {
-        const material = Materials.getPBRCustomMaterialFrom(
-            scene,
-            'greataxeMaterialAtlas',
-            BASE_EQUIP_MATERIAL_PATH + this.BASE_WEAPONS_PATH,
-            `greataxe.jpg?v=${GREATAXE_ASSET_CACHE_VERSION}`,
-            1 / matGreatAxeSize.x,
-            1 / matGreatAxeSize.y,
-            false,
-            {
-                metallic: 0.5,
-                roughness: 0.9,
-                directIntensity: 1.5,
-                environmentIntensity: 1.2,
-            },
-            false,
-        )
-        material.backFaceCulling = false
-        material.twoSidedLighting = false
-        material.usePhysicalLightFalloff = false
-        material.bumpTexture = createWeaponNormalTexture(scene, 'greataxe_normal.png', GREATAXE_NORMAL_CACHE_VERSION)
-        map.set(WeaponModelsCb.GREATAXE.id, await this.getItem(
-            map, scene,
-            WeaponModelsCb.GREATAXE,
-            material,
-            `greataxe.glb?v=${GREATAXE_ASSET_CACHE_VERSION}`,
-        ))
-    },
-
     async initHalberd(map: Map<number, EquipItemType>, scene: Scene) {
         const material = Materials.getPBRCustomMaterialFrom(
             scene,
@@ -292,62 +207,6 @@ export const WeaponsCbManager = {
             WeaponModelsCb.PICKAXE,
             material,
             `pickaxe.glb?v=${PICKAXE_ASSET_CACHE_VERSION}`,
-        ))
-    },
-
-    async initHandAxe(map: Map<number, EquipItemType>, scene: Scene) {
-        const material = Materials.getPBRCustomMaterialFrom(
-            scene,
-            'handaxeMaterialAtlas',
-            BASE_EQUIP_MATERIAL_PATH + this.BASE_WEAPONS_PATH,
-            `handaxe.jpg?v=${HANDAXE_ASSET_CACHE_VERSION}`,
-            1 / matHandAxeSize.x,
-            1 / matHandAxeSize.y,
-            false,
-            {
-                metallic: 0.5,
-                roughness: 0.9,
-                directIntensity: 1.5,
-                environmentIntensity: 1.2,
-            },
-            false,
-        )
-        material.backFaceCulling = false
-        material.twoSidedLighting = false
-        material.usePhysicalLightFalloff = false
-        map.set(WeaponModelsCb.HAND_AXE.id, await this.getItem(
-            map, scene,
-            WeaponModelsCb.HAND_AXE,
-            material,
-            `handaxe.glb?v=${HANDAXE_ASSET_CACHE_VERSION}`,
-        ))
-    },
-
-    async initBattleAxe(map: Map<number, EquipItemType>, scene: Scene) {
-        const material = Materials.getPBRCustomMaterialFrom(
-            scene,
-            'battleaxeMaterialAtlas',
-            BASE_EQUIP_MATERIAL_PATH + this.BASE_WEAPONS_PATH,
-            `battleaxe.jpg?v=${BATTLEAXE_ASSET_CACHE_VERSION}`,
-            1 / matBattleAxeSize.x,
-            1 / matBattleAxeSize.y,
-            false,
-            {
-                metallic: 0.5,
-                roughness: 0.9,
-                directIntensity: 1.5,
-                environmentIntensity: 1.2,
-            },
-            false,
-        )
-        material.backFaceCulling = false
-        material.twoSidedLighting = false
-        material.usePhysicalLightFalloff = false
-        map.set(WeaponModelsCb.BATTLE_AXE.id, await this.getItem(
-            map, scene,
-            WeaponModelsCb.BATTLE_AXE,
-            material,
-            `battleaxe.glb?v=${BATTLEAXE_ASSET_CACHE_VERSION}`,
         ))
     },
 
@@ -508,36 +367,37 @@ export const WeaponModelsCb = {
         EquipSlotModelsCb.HAND_AXE.modelId,
         'handaxe',
         Vector3.Zero(),
-        new Vector3(0.25, 0.28, 0.25),
-        new Vector3(0, 2, 0),
-        matHandAxeSize,
-        handaxeMaterialAtlasIndices,
-        handaxeMaterialAtlasIndices.get(0) ?? 12,
+        Vector3.One(),
+        new Vector3(-0.28609, 0.587673, 0.00063),
+        null,
     ),
 
     BATTLE_AXE: new EquipCbItem(
         EquipSlotModelsCb.BATTLE_AXE.modelId,
         'battleaxe',
         Vector3.Zero(),
-        new Vector3(0.25, 0.28, 0.25),
-        new Vector3(0, 2.2, 0),
-        matBattleAxeSize,
-        battleaxeMaterialAtlasIndices,
-        battleaxeMaterialAtlasIndices.get(0) ?? 12,
+        Vector3.One(),
+        new Vector3(-0.228442, 0.61315, 0.000682),
+        null,
     ),
 
     GREATAXE: new EquipCbItem(
         EquipSlotModelsCb.GREATAXE.modelId,
         'greataxe',
         Vector3.Zero(),
-        new Vector3(0.25, 0.24, 0.25),
-        new Vector3(0, 2.5, 0),
-        matGreatAxeSize,
-        greataxeMaterialAtlasIndices,
-        greataxeMaterialAtlasIndices.get(0) ?? 12,
+        Vector3.One(),
+        new Vector3(-0.213253, 0.551842, -0.00042),
+        null,
     ),
 
-    LARGE_BATTLE_AXE: new EquipCbItem(EquipSlotModelsCb.LARGE_BATTLE_AXE.modelId, 'largebattlexe', new Vector3(0, -0.075, 0), new Vector3(0.22, 0.24, 0.24), new Vector3(0, 2.5, 0), matLargeBattleAxeSize, largeBattleAxeMaterialAtlasIndices, largeBattleAxeMaterialAtlasIndices.get(0) ?? 12),
+    LARGE_BATTLE_AXE: new EquipCbItem(
+        EquipSlotModelsCb.LARGE_BATTLE_AXE.modelId,
+        'large-battleaxe',
+        Vector3.Zero(),
+        Vector3.One(),
+        new Vector3(-0.232986, 0.469044, 0.002534),
+        null,
+    ),
 
     PICKAXE: new EquipCbItem(
         EquipSlotModelsCb.PICKAXE.modelId,

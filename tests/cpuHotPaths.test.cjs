@@ -232,7 +232,8 @@ test('medium doubles sun and personal shadow intervals when graphics detail chan
             sunLight: new babylon.DirectionalLight('sun', new babylon.Vector3(1, -1, 0), scene),
             personalLight: new babylon.SpotLight('personal', babylon.Vector3.Zero(), babylon.Vector3.Down(), Math.PI / 2, 1, scene),
             shadow: mockShadow(), personalShadow: mockShadow(), sunShadowDarkness: 0, indoor: false,
-            personalShadowLightPosition: new babylon.Vector3(NaN, NaN, NaN), buildingInteriorBlend: 0,
+            personalShadowLightPosition: new babylon.Vector3(NaN, NaN, NaN), personalShadowLightDirection: babylon.Vector3.Zero(),
+            buildingInteriorBlend: 0,
             getEnvironmentIntensity: () => 1, updateSharedLightMeshes() {}, updateActorLightMeshes() {},
         }
         const synchronize = phase => lighting.synchronizeDayNightCycle(host, {day: 1, phase, cycleDurationMs: 3600000, paused: true})

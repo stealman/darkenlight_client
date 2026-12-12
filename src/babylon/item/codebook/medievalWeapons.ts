@@ -3,40 +3,48 @@ import { EquipBatchMesh, EquipItemType } from '@/babylon/item/equipManager'
 import { modelAssetUrl } from '@/babylon/modelAssetUrl'
 import type { EquipCbItem } from './equipCbItem'
 
-const swordPath = '/models/equip/weapons/swords/'
+export type MedievalWeaponSet = 'swords' | 'axes'
+
+const equipmentPath = '/models/equip/weapons/'
 const metals = new Map([
     [0, 'steel'], [1, 'pyroxide'], [2, 'geonite'],
     [3, 'mythril'], [4, 'chaotite'], [6, 'silver'],
 ])
-const sceneMaterials = new WeakMap<Scene, {
+type WeaponSetMaterials = {
     normal: Texture
     metallicRoughness: Texture
     materials: Map<string, PBRMaterial>
-}>()
+}
+const sceneMaterials = new WeakMap<Scene, Partial<Record<MedievalWeaponSet, WeaponSetMaterials>>>()
 
-export function loadMedievalSwordMeshes(scene: Scene) {
-    return loadAssetContainerAsync(modelAssetUrl(`${swordPath}medieval-swords.glb`, scene), scene, {
+export function loadMedievalWeaponMeshes(scene: Scene, set: MedievalWeaponSet) {
+    return loadAssetContainerAsync(modelAssetUrl(`${equipmentPath}${set}/medieval-${set}.glb`, scene), scene, {
         pluginOptions: { gltf: { skipMaterials: true } },
     })
 }
 
-export function getMedievalSwordMaterial(scene: Scene, materialIndex = 0): PBRMaterial {
-    const texture = (file: string) => new Texture(modelAssetUrl(swordPath + file, scene), scene, { invertY: false })
-    let source = sceneMaterials.get(scene)
+export function getMedievalWeaponMaterial(scene: Scene, set: MedievalWeaponSet, materialIndex = 0): PBRMaterial {
+    const texture = (file: string) => new Texture(modelAssetUrl(`${equipmentPath}${set}/${file}`, scene), scene, { invertY: false })
+    let sets = sceneMaterials.get(scene)
+    if (!sets) {
+        sets = {}
+        sceneMaterials.set(scene, sets)
+    }
+    let source = sets[set]
     if (!source) {
         const normal = texture('normal.jpg')
         const metallicRoughness = texture('metallic-roughness.jpg')
         normal.gammaSpace = false
         metallicRoughness.gammaSpace = false
         source = {normal, metallicRoughness, materials: new Map()}
-        sceneMaterials.set(scene, source)
+        sets[set] = source
     }
 
     const metal = metals.get(materialIndex) ?? 'steel'
     const existing = source.materials.get(metal)
     if (existing) return existing
 
-    const material = new PBRMaterial(`medievalSword-${metal}`, scene)
+    const material = new PBRMaterial(`medieval-${set}-${metal}`, scene)
     material.albedoTexture = texture(`${metal}.jpg`)
     material.bumpTexture = source.normal
     material.invertNormalMapX = !scene.useRightHandedSystem
@@ -57,7 +65,7 @@ export function getMedievalSwordMaterial(scene: Scene, materialIndex = 0): PBRMa
     return material
 }
 
-export function registerMedievalSwordModels(map: Map<number, EquipItemType>, scene: Scene, models: EquipCbItem[]) {
+export function registerMedievalWeaponModels(map: Map<number, EquipItemType>, scene: Scene, set: MedievalWeaponSet, models: EquipCbItem[]) {
     let loading: Promise<void> | undefined
     const load = () => loading ??= loadModels().catch(error => {
         loading = undefined
@@ -75,7 +83,7 @@ export function registerMedievalSwordModels(map: Map<number, EquipItemType>, sce
                 const mesh = new EquipBatchMesh(`${data.model}-${metal}`, scene)
                 // Independent thin-instance buffers need independent geometry/VAO state.
                 VertexData.ExtractFromMesh(source, true, true).applyToMesh(mesh)
-                mesh.material = getMedievalSwordMaterial(scene, index)
+                mesh.material = getMedievalWeaponMaterial(scene, set, index)
                 batch.weaponTipInMesh = base.weaponTipInMesh
                 batch.initializeBatchMesh(source.parent as TransformNode, mesh)
             }, false)
@@ -87,16 +95,16 @@ export function registerMedievalSwordModels(map: Map<number, EquipItemType>, sce
     })
 
     async function loadModels() {
-        const container = await loadMedievalSwordMeshes(scene)
+        const container = await loadMedievalWeaponMeshes(scene, set)
         try {
             if (scene.isDisposed) return
             const sources = types.map(type => {
                 const source = container.meshes.find(mesh => mesh.name === type.cbData.model)
-                if (!(source instanceof Mesh)) throw new Error(`Missing medieval sword mesh ${type.cbData.model}`)
+                if (!(source instanceof Mesh)) throw new Error(`Missing medieval weapon mesh ${type.cbData.model}`)
                 return source
             })
-            const material = getMedievalSwordMaterial(scene)
-            const parent = new TransformNode('medievalSwordSources', scene)
+            const material = getMedievalWeaponMaterial(scene, set)
+            const parent = new TransformNode(`medieval-${set}-sources`, scene)
             for (const [index, type] of types.entries()) {
                 if (type.mesh) continue
                 const source = sources[index]

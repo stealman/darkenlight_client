@@ -62,7 +62,7 @@ test('model LOD is scoped to its scene and uses available variants in developmen
             assert.equal(manifest[`${hair}_lod3.glb`], undefined)
             assert.equal(modelAssetUrl(`${hair}.glb`, game), manifest[`${hair}.glb`] ?? `${hair}.glb`)
         }
-        for (const item of ['armors/male-armor-plate', 'weapons/swords/medieval-swords']) {
+        for (const item of ['armors/male-armor-plate', 'weapons/swords/medieval-swords', 'weapons/axes/medieval-axes']) {
             const equipment = `/models/equip/${item}`
             assert.ok(manifest[`${equipment}_lod2.glb`])
             assert.equal(modelAssetUrl(`${equipment}.glb?v=old`, game), manifest[`${equipment}_lod2.glb`])
@@ -75,11 +75,16 @@ test('model LOD is scoped to its scene and uses available variants in developmen
     }
 })
 
-test('medieval sword assets keep six individually usable meshes within the triangle budget', () => {
-    const directory = '/models/equip/weapons/swords/'
-    const names = ['broadsword', 'falchion', 'greatsword', 'longsword', 'saber', 'two-handed-sword']
-    for (const [file, budget] of [['medieval-swords.glb', 1000], ['medieval-swords_lod2.glb', 560]]) {
-        const url = assets.urls[directory + file]
+for (const [set, names] of Object.entries({
+    swords: ['broadsword', 'falchion', 'greatsword', 'longsword', 'saber', 'two-handed-sword'],
+    axes: ['battleaxe', 'bearded-hand-axe', 'double-bit-hand-axe', 'greataxe', 'handaxe', 'large-battleaxe'],
+})) test(`medieval ${set} keep six individually usable meshes within the triangle budget`, () => {
+    const directory = `/models/equip/weapons/${set}/`
+    for (const metal of ['steel', 'pyroxide', 'geonite', 'mythril', 'chaotite', 'silver']) {
+        assert.ok(assets.urls[`${directory}${metal}.jpg`])
+    }
+    for (const [suffix, budget] of [['', 1000], ['_lod2', 560]]) {
+        const url = assets.urls[`${directory}medieval-${set}${suffix}.glb`]
         const {source} = assets.files.find(asset => asset.url === url)
         const gltf = JSON.parse(source.subarray(20, 20 + source.readUInt32LE(12)))
         assert.deepEqual(gltf.nodes.map(node => node.name).sort(), names)

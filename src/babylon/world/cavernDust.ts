@@ -3,7 +3,6 @@ import type { Scene } from '@babylonjs/core'
 import { Settings } from '@/settings/settings'
 
 const dustTextures = new WeakMap<Scene, DynamicTexture>()
-export const CAVERN_DUST_LIFETIME = {min: 8.4, max: 12.4} as const
 
 export function getCavernDustTexture(scene: Scene) {
     const shared = dustTextures.get(scene)
@@ -81,8 +80,8 @@ export class StoneSlideDust {
         dust.emitRate = 0
         dust.manualEmitCount = 0
         dust.updateSpeed = 1 / 60
-        dust.minLifeTime = CAVERN_DUST_LIFETIME.min
-        dust.maxLifeTime = CAVERN_DUST_LIFETIME.max
+        dust.minLifeTime = 8.4
+        dust.maxLifeTime = 12.4
         dust.minEmitPower = 0.72
         dust.maxEmitPower = 1.15
         dust.direction1.set(-0.65, 0.32, -0.65)

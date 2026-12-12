@@ -78,7 +78,7 @@ export function uploadWorldInstanceMatrixRange(mesh: Mesh, matrices: Float32Arra
     mesh.getEngine().updateDynamicVertexBuffer(buffer, matrices.subarray(offset, end * 16), offset * Float32Array.BYTES_PER_ELEMENT)
 }
 
-export function updateWorldInstanceBuffers(mesh: Mesh, matrices: Matrix[], uvData: Vector2[], refreshBounds = true): Float32Array {
+export function updateWorldInstanceBuffers(mesh: Mesh, matrices: Matrix[], uvData: Vector2[] | null, refreshBounds = true): Float32Array {
     let buffers = buffersByMesh.get(mesh)
     if (!buffers) {
         buffers = {matrices: new Float32Array(0), uv: new Float32Array(0)}
@@ -90,10 +90,10 @@ export function updateWorldInstanceBuffers(mesh: Mesh, matrices: Matrix[], uvDat
     if (grow) {
         const nextCapacity = Math.max(16, count, capacity * 2)
         buffers.matrices = new Float32Array(nextCapacity * 16)
-        buffers.uv = new Float32Array(nextCapacity * 2)
+        if (uvData) buffers.uv = new Float32Array(nextCapacity * 2)
         matrices.forEach((matrix, index) => matrix.copyToArray(buffers!.matrices, index * 16))
     }
-    uvData.forEach((uv, index) => {
+    uvData?.forEach((uv, index) => {
         buffers!.uv[index * 2] = uv.x
         buffers!.uv[index * 2 + 1] = uv.y
     })
@@ -104,7 +104,7 @@ export function updateWorldInstanceBuffers(mesh: Mesh, matrices: Matrix[], uvDat
         mesh.doNotSyncBoundingInfo = true
         try {
             mesh.thinInstanceSetBuffer('matrix', buffers.matrices, 16, false)
-            mesh.thinInstanceSetBuffer('uvc', buffers.uv, 2, false)
+            if (uvData) mesh.thinInstanceSetBuffer('uvc', buffers.uv, 2, false)
         } finally {
             mesh.doNotSyncBoundingInfo = skipBounds
         }
@@ -118,7 +118,7 @@ export function updateWorldInstanceBuffers(mesh: Mesh, matrices: Matrix[], uvDat
             matrices.forEach((matrix, index) => mesh.thinInstanceSetMatrixAt(index, matrix, false))
         }
         mesh.thinInstanceBufferUpdated('matrix')
-        mesh.thinInstanceBufferUpdated('uvc')
+        if (uvData) mesh.thinInstanceBufferUpdated('uvc')
     }
     if (count > 0 && refreshBounds) mesh.thinInstanceRefreshBoundingInfo(false)
     return buffers.matrices

@@ -215,7 +215,7 @@ export const Renderer = {
         EquipManager.onFrame()
         WorldDataManager.fetchWorldDataIfNeeded()
         WorldRenderer.lastPos = MyPlayer.myChar.getPositionRounded()
-        Lights.onFrame(0)
+        Lights.onFrame(0, MyPlayer.myModel?.model?.rotation.y)
 
         onWarmupProgress?.('terrain', 0, 1)
         await WorldRenderer.warmUpOcclusionFadeShaders((completed, total) => onWarmupProgress?.('terrain', completed, total))
@@ -294,7 +294,7 @@ export const Renderer = {
             if (!WorldRenderer.checkRenderWorld()) WorldRenderer.flushMovementRendering()
             StaticsManager.onFrame(timeRate, actualTime)
             BuildingManager.onFrame(timeRate, this.camera)
-            Lights.onFrame(timeRate)
+            Lights.onFrame(timeRate, MyPlayer.myModel?.model?.rotation.y)
             StepMarksRenderer.field?.onFrame(actualTime, Lights.indoor ? 1 : Lights.localLightFactor)
             FoggyAreaManager.onFrame()
             CharacterManager.onFrame(timeRate, actualTime, this.frame)

@@ -9,7 +9,7 @@ import { isPartyTarget } from '@/gui/overlay/partyTarget'
 import { Lights } from '@/babylon/scene/lights'
 import { BuildingManager } from './buildings/buildingManager'
 import { cavernBiomes } from './cavernBiomes'
-import { CAVERN_DUST_LIFETIME, getCavernDustTexture } from './cavernDust'
+import { getCavernDustTexture } from './cavernDust'
 import { StaticsManager } from './statics/staticsManager'
 import { TerrainManager } from './terrainManager'
 import { TERRAIN_STEP_HEIGHT } from './terrainRoofShape'
@@ -29,8 +29,8 @@ function createCavernDust(scene: Scene) {
     dust.updateSpeed = 1 / 60
     dust.minEmitBox.set(-0.15, 0, -0.15)
     dust.maxEmitBox.set(0.15, 0.05, 0.15)
-    dust.minLifeTime = CAVERN_DUST_LIFETIME.min
-    dust.maxLifeTime = CAVERN_DUST_LIFETIME.max
+    dust.minLifeTime = 2.1
+    dust.maxLifeTime = 3.1
     dust.minEmitPower = 0.50
     dust.maxEmitPower = 0.84
     dust.minInitialRotation = -Math.PI

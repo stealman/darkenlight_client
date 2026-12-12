@@ -526,7 +526,7 @@ export class Prefab {
     uvData: Vector2[] = []
     matrixBuffer: Float32Array = new Float32Array(0)
 
-    constructor(mesh: Mesh) {
+    constructor(mesh: Mesh, readonly usesInstanceUvs = true) {
         this.mesh = mesh
         this.mesh.doNotSyncBoundingInfo = true
     }
@@ -537,7 +537,7 @@ export class Prefab {
     }
 
     setThinInstanceBuffers() {
-        this.matrixBuffer = updateWorldInstanceBuffers(this.mesh, this.matrices, this.uvData)
+        this.matrixBuffer = updateWorldInstanceBuffers(this.mesh, this.matrices, this.usesInstanceUvs ? this.uvData : null)
     }
 }
 

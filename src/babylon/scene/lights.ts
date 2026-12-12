@@ -4,6 +4,7 @@ import {
     DirectionalLight,
     Material,
     Mesh,
+    Scalar,
     Scene,
     ShadowGenerator,
     SpotLight,
@@ -29,6 +30,8 @@ import {
     PERSONAL_LIGHT_POSITION,
     PERSONAL_LIGHT_X_OFFSET,
     PERSONAL_LIGHT_Z_OFFSET,
+    PLAYER_LIGHT_DIRECTION,
+    PLAYER_LIGHT_TURN_SPEED,
 } from '@/babylon/scene/lighting/lightConfig'
 import {
     FOG_ENABLED,
@@ -112,7 +115,9 @@ export const Lights = {
     indoor: false,
     insideBuilding: false,
     buildingInteriorBlend: 0,
+    personalLightYaw: undefined as number | undefined,
     personalShadowLightPosition: new Vector3(Number.NaN, Number.NaN, Number.NaN),
+    personalShadowLightDirection: Vector3.Zero(),
 
     initialize(scene: Scene, {terrainSunShadows = false} = {}) {
         resetStaticLighting(this)
@@ -121,6 +126,7 @@ export const Lights = {
         this.indoor = false
         this.insideBuilding = false
         this.buildingInteriorBlend = 0
+        this.personalLightYaw = undefined
         this.personalShadowLightPosition.set(Number.NaN, Number.NaN, Number.NaN)
         resetDayNightLighting(this)
         this.sunLight = new DirectionalLight("sunLight", new Vector3(-0.75, -0.75, 0.3), scene)
@@ -138,7 +144,7 @@ export const Lights = {
             PERSONAL_LIGHT_POSITION.clone(),
             PERSONAL_LIGHT_DIRECTION.clone(),
             Math.PI * 0.96,
-            1,
+            3, // Fade the angular falloff close to zero before the cone cutoff.
             scene,
         )
         this.personalLight.diffuse.set(1, 0.75, 0.50)
@@ -212,7 +218,20 @@ export const Lights = {
         })
     },
 
-    onFrame(timeRate: number) {
+    onFrame(timeRate: number, playerYaw?: number) {
+        if (playerYaw != null && playerYaw !== this.personalLightYaw) {
+            const currentYaw = this.personalLightYaw ?? playerYaw
+            const turn = Scalar.NormalizeRadians(playerYaw - currentYaw)
+            const maxTurn = PLAYER_LIGHT_TURN_SPEED * timeRate
+            const yaw = Math.abs(turn) <= maxTurn ? playerYaw : currentYaw + Math.sign(turn) * maxTurn
+            this.personalLightYaw = yaw
+            // The character model faces +X at zero yaw.
+            this.personalLight.direction.set(
+                PLAYER_LIGHT_DIRECTION.x * Math.cos(yaw),
+                PLAYER_LIGHT_DIRECTION.y,
+                -PLAYER_LIGHT_DIRECTION.x * Math.sin(yaw),
+            )
+        }
         const targetBlend = this.insideBuilding ? 1 : 0
         if (this.buildingInteriorBlend !== targetBlend) {
             const step = timeRate / BUILDING_PERSONAL_LIGHT_TRANSITION_SECONDS
@@ -317,6 +336,7 @@ export const Lights = {
 
     attachPersonalLight(parent: TransformNode) {
         this.personalLight.parent = parent
+        this.personalLightYaw = undefined
         this.updatePersonalLightPosition()
         this.personalLight.direction.copyFrom(PERSONAL_LIGHT_DIRECTION)
     },

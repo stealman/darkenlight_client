@@ -47,7 +47,7 @@ const TWILIGHT_SUN_COLOR = new Color3(1, 0.32, 0.1)
 const NIGHT_SUN_COLOR = new Color3(0.3, 0.4, 0.68)
 const DAY_FOG_COLOR = new Color3(0.2, 0.22, 0.24)
 const TWILIGHT_FOG_COLOR = new Color3(0.16, 0.075, 0.045)
-const NIGHT_FOG_COLOR = new Color3(0.018, 0.028, 0.055)
+const NIGHT_FOG_COLOR = new Color3(0.01, 0.02, 0.045)
 const DAY_FOG_START = 20
 const DAY_FOG_END = 50
 const NIGHT_FOG_START = 25
@@ -68,6 +68,7 @@ export interface DayNightLightingHost {
     personalLight: SpotLight
     personalShadow: ShadowGenerator
     personalShadowLightPosition: Vector3
+    personalShadowLightDirection: Vector3
     dayNightDayAtSync: number
     dayNightPhaseAtSync: number
     dayNightCycleDurationMs: number
@@ -249,10 +250,14 @@ function updateDynamicShadowMode(host: DayNightLightingHost, phase: number) {
 function getPersonalShadowRefreshRate(host: DayNightLightingHost) {
     host.personalLight.computeTransformedInformation()
     const lightPosition = host.personalLight.getAbsolutePosition()
-    const previous = host.personalShadowLightPosition
-    const moved = !Number.isFinite(previous.x) || Vector3.DistanceSquared(lightPosition, previous) > 0.000001
-    previous.copyFrom(lightPosition)
-    if (moved) return DYNAMIC_SHADOW_REFRESH_INTERVAL
+    const lightDirection = host.personalLight.getShadowDirection()
+    const previousPosition = host.personalShadowLightPosition
+    const previousDirection = host.personalShadowLightDirection
+    const moved = !Number.isFinite(previousPosition.x) || Vector3.DistanceSquared(lightPosition, previousPosition) > 0.000001
+    const turned = Vector3.DistanceSquared(lightDirection, previousDirection) > 0.000001
+    previousPosition.copyFrom(lightPosition)
+    previousDirection.copyFrom(lightDirection)
+    if (moved || turned) return DYNAMIC_SHADOW_REFRESH_INTERVAL
 
     const currentInterval = host.personalShadow.getShadowMap()?.refreshRate ?? 0
     return DYNAMIC_SHADOW_REFRESH_INTERVAL * intermittentShadowRefreshRate(

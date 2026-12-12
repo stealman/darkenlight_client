@@ -183,16 +183,10 @@ const equipmentAtlases: EquipmentAtlasDefinition[] = [
         primary: '/models/equip/armors/chain_pauldron_primary.png?v=20261020-generated-atlas', secondary: '/models/equip/armors/chain_pauldron_secondary.png?v=20261020-generated-atlas'},
     {id: MODEL_IDS.chainGreaves, family: 'chain', name: 'adminUtilsGeneratedChainLegAtlas', filename: 'chain_leg.jpg',
         primary: '/models/equip/armors/chain_legs_primary.png?v=20261020-generated-atlas', secondary: '/models/equip/armors/chain_legs_secondary.png?v=20261020-generated-atlas'},
-    {id: MODEL_IDS.greataxe, family: 'weapon', name: 'adminUtilsGeneratedGreataxeAtlas', filename: 'greataxe.jpg',
-        primary: '/models/equip/weapons/greataxe_primary.png?v=20261022-generated-atlas', secondary: '/models/equip/weapons/greataxe_secondary.png?v=20261022-generated-atlas'},
     {id: MODEL_IDS.halberd, family: 'weapon', name: 'adminUtilsGeneratedHalberdAtlas', filename: 'halberd.jpg',
         primary: '/models/equip/weapons/halberd_primary.png?v=20261022-generated-atlas', secondary: '/models/equip/weapons/halberd_secondary.png?v=20261022-generated-atlas'},
     {id: MODEL_IDS.pickaxe, family: 'weapon', name: 'adminUtilsGeneratedPickaxeAtlas', filename: 'pickaxe.jpg',
         primary: '/models/equip/weapons/pickaxe_primary.png?v=20261022-generated-atlas', secondary: '/models/equip/weapons/pickaxe_secondary.png?v=20261022-generated-atlas'},
-    {id: MODEL_IDS.handAxe, family: 'weapon', name: 'adminUtilsGeneratedHandAxeAtlas', filename: 'handaxe.jpg',
-        primary: '/models/equip/weapons/handaxe_primary.png?v=20261022-generated-atlas', secondary: '/models/equip/weapons/handaxe_secondary.png?v=20261022-generated-atlas'},
-    {id: MODEL_IDS.battleAxe, family: 'weapon', name: 'adminUtilsGeneratedBattleAxeAtlas', filename: 'battleaxe.jpg',
-        primary: '/models/equip/weapons/battleaxe_primary.png?v=20261022-generated-atlas', secondary: '/models/equip/weapons/battleaxe_secondary.png?v=20261022-generated-atlas'},
     {id: MODEL_IDS.huntingSpear, family: 'weapon', name: 'adminUtilsGeneratedHuntingSpearAtlas', filename: 'huntingspear.jpg',
         primary: '/models/equip/weapons/huntingspear_primary.png?v=20261022-generated-atlas', secondary: '/models/equip/weapons/huntingspear_secondary.png?v=20261022-generated-atlas'},
     {id: MODEL_IDS.lightMace, family: 'weapon', name: 'adminUtilsGeneratedLightMaceAtlas', filename: 'lightmace.jpg',
@@ -201,8 +195,6 @@ const equipmentAtlases: EquipmentAtlasDefinition[] = [
         primary: '/models/equip/weapons/warmace_primary.png?v=20261022-generated-atlas', secondary: '/models/equip/weapons/warmace_secondary.png?v=20261022-generated-atlas'},
     {id: MODEL_IDS.warhammer, family: 'weapon', name: 'adminUtilsGeneratedWarhammerAtlas', filename: 'warhammer.jpg',
         primary: '/models/equip/weapons/warhammer_primary.png?v=20261118-generated-atlas', secondary: '/models/equip/weapons/warhammer_secondary.png?v=20261118-generated-atlas'},
-    {id: MODEL_IDS.largeBattleAxe, family: 'weapon', name: 'adminUtilsGeneratedLargeBattleAxeAtlas', filename: 'large_battleaxe.jpg',
-        primary: '/models/equip/weapons/large_battleaxe_primary.png?v=20261112-generated-atlas', secondary: '/models/equip/weapons/large_battleaxe_secondary.png?v=20261112-generated-atlas'},
 ]
 
 export async function initializeEquipmentAtlases(scene: Scene, equipManager: typeof EquipManager) {

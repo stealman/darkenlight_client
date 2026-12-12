@@ -1,4 +1,4 @@
-import { Matrix, TransformNode, Vector2, VertexData } from '@babylonjs/core'
+import { TransformNode, VertexData } from '@babylonjs/core'
 import { EquipBatchMesh, EquipManager } from '@/babylon/item/equipManager'
 import { Lights } from '@/babylon/scene/lights'
 import { Prefab, WorldRenderer } from '@/babylon/world/worldRenderer'
@@ -56,7 +56,7 @@ export const StaticEquipPartsRenderer = {
         mesh.doNotSyncBoundingInfo = true
         mesh.receiveShadows = true
 
-        const prefab = new Prefab(mesh)
+        const prefab = new Prefab(mesh, false)
         this.prefabs.set(modelId, prefab)
         if (!TEXTURED_ARMOR_MODEL_IDS.has(modelId)) {
             Lights.addShadowCaster(mesh, true, true)
@@ -67,11 +67,6 @@ export const StaticEquipPartsRenderer = {
 
     clear() {
         this.prefabs.forEach((prefab) => prefab.clearMatrices())
-    },
-
-    addPart(prefab: Prefab, materialIndex: number, matrix: Matrix) {
-        prefab.matrices.push(matrix)
-        prefab.uvData.push(new Vector2(materialIndex, 0))
     },
 
     flush() {

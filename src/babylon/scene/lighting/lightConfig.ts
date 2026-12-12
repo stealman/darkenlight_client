@@ -43,10 +43,12 @@ export const BUILDING_PERSONAL_LIGHT_INTENSITY_FACTOR = 0.8
 export const BUILDING_PERSONAL_LIGHT_TRANSITION_SECONDS = 0.3
 export const INDOOR_PERSONAL_LIGHT_HEIGHT = 3.5
 export const OUTDOOR_PERSONAL_LIGHT_HEIGHT = 3.5
-export const INDOOR_PERSONAL_SHADOW_DARKNESS = 0.15
-export const OUTDOOR_PERSONAL_SHADOW_DARKNESS = 0.25
+export const INDOOR_PERSONAL_SHADOW_DARKNESS = 0.1
+export const OUTDOOR_PERSONAL_SHADOW_DARKNESS = 0.1
 export const PERSONAL_LIGHT_POSITION = new Vector3(PERSONAL_LIGHT_X_OFFSET, OUTDOOR_PERSONAL_LIGHT_HEIGHT, PERSONAL_LIGHT_Z_OFFSET)
 export const PERSONAL_LIGHT_DIRECTION = new Vector3(0.25, -2.5, 0.25).normalize()
+export const PLAYER_LIGHT_DIRECTION = new Vector3(1, -2, 0).normalize()
+export const PLAYER_LIGHT_TURN_SPEED = Math.PI // Radians per second.
 
 export function getPersonalLightRange(deviceType: string) {
     return deviceType === 'PHONE' ? 12 : deviceType === 'TABLET' ? 13 : 15

@@ -29,6 +29,8 @@ const FOG_ALPHA_FADE_DEFINE = '#define FOGGY_AREA_ALPHA_FADE'
 const GROUND_FOG_DEFINE = '#define FOGGY_AREA_GROUND'
 const GROUND_FOG_TOP = 1.35
 const NIGHT_PARTICLE_COLOR_FACTOR = 0.75
+const MAX_PARTICLE_LIFETIME = 9
+const PARTICLE_UPDATE_SPEED = 0.01
 let fogAlphaFadeShaderInstalled = false
 
 function installFogAlphaFadeShader(): boolean {
@@ -107,6 +109,8 @@ export const FoggyAreaManager = {
     systems: new Map<number, {key: string, particles: GPUParticleSystem}>(),
     texture: null as Texture | null,
     lastLightingFactor: -1,
+    emissionPaused: false,
+    drainRemaining: 0,
 
     initialize(scene: Scene) {
         this.disposeResources()
@@ -133,10 +137,16 @@ export const FoggyAreaManager = {
     },
 
     refreshVisibleAreas() {
+        const canEmit = Lights.indoor || Lights.daylightFactor > 0
+        if (canEmit && this.emissionPaused) {
+            this.emissionPaused = false
+            this.disposeSystems()
+        }
         if (!Settings.isFoggyAreasEnabled()) {
             this.disposeSystems()
             return
         }
+        if (!canEmit && !this.systems.size) return
         const camera = this.scene?.activeCamera
         if (!this.scene || !camera || !ViewportManager.viewPortInitialized) return
         // Terrain's viewport includes tall objects and lower height layers.
@@ -147,13 +157,15 @@ export const FoggyAreaManager = {
         const terrainRevision = WorldDataManager.getTerrainRevision()
         const activeIds = new Set<number>()
         for (const area of this.areas) {
+            const existing = this.systems.get(area.id)
+            if (!canEmit && !existing) continue
             if (!this.isAreaVisible(area, planes)) continue
             activeIds.add(area.id)
             const key = `${area.x}:${area.z}:${area.width}:${area.depth}:${area.rotation}:${area.intensity}:${area.ground ? terrainRevision : 'air'}`
-            const existing = this.systems.get(area.id)
             if (existing?.key === key) continue
             existing?.particles.dispose(false)
             this.systems.delete(area.id)
+            if (!canEmit) continue
             const particles = this.createSystem({...area})
             if (particles) this.systems.set(area.id, {key, particles})
         }
@@ -163,7 +175,7 @@ export const FoggyAreaManager = {
                 this.systems.delete(id)
             }
         }
-        this.updateParticleColors(true)
+        if (canEmit) this.updateParticleColors(true)
     },
 
     isAreaVisible(area: FoggyAreaData, planes: Plane[]): boolean {
@@ -260,11 +272,11 @@ export const FoggyAreaManager = {
         particles.emitter = Vector3.Zero()
         particles.particleEmitterType = emitter
         particles.minLifeTime = 6
-        particles.maxLifeTime = 9
+        particles.maxLifeTime = MAX_PARTICLE_LIFETIME
         particles.emitRate = Math.min(capacity / 5, weightedArea * 0.03)
         particles.minAngularSpeed = -0.08
         particles.maxAngularSpeed = 0.08
-        particles.updateSpeed = 0.01
+        particles.updateSpeed = PARTICLE_UPDATE_SPEED
         particles.blendMode = ParticleSystem.BLENDMODE_STANDARD
         // GPU size gradients are absolute world sizes and override minSize/maxSize.
         particles.addSizeGradient(0, 5.5)
@@ -305,6 +317,22 @@ export const FoggyAreaManager = {
     },
 
     onFrame() {
+        if (!Lights.indoor && Lights.daylightFactor <= 0) {
+            if (!this.emissionPaused) {
+                this.emissionPaused = true
+                for (const {particles} of this.systems.values()) {
+                    // Stop the GPU from recycling expired particles and growing the buffer.
+                    particles.stop()
+                    particles.emitRate = 0
+                }
+                this.drainRemaining = this.systems.size ? MAX_PARTICLE_LIFETIME : 0
+            } else if (this.drainRemaining > 0 && this.scene) {
+                this.drainRemaining -= PARTICLE_UPDATE_SPEED * (this.scene.getAnimationRatio() || 1)
+                if (this.drainRemaining <= 0) this.disposeSystems()
+            }
+            return
+        }
+        if (this.emissionPaused) this.refreshVisibleAreas()
         this.updateParticleColors(false)
     },
 
@@ -320,8 +348,8 @@ export const FoggyAreaManager = {
         const blue = 0.75 * colorFactor
         const alpha = 0.06732 - daylight * 0.00732
         // Without a GPU color gradient, color1/color2 are captured by each
-        // particle when it is emitted. Existing clouds retain their shade and
-        // naturally fade out while new clouds adopt the current day/night tint.
+        // particle when it is emitted. Existing clouds retain their shade as
+        // new clouds adopt the current daylight tint.
         for (const {particles} of this.systems.values()) {
             particles.color1.set(red, green, blue, alpha)
             particles.color2.set(red * 0.9, green * 0.92, blue, alpha * 0.8)
@@ -333,6 +361,7 @@ export const FoggyAreaManager = {
         for (const {particles} of this.systems.values()) particles.dispose(false)
         this.systems.clear()
         this.lastLightingFactor = -1
+        this.drainRemaining = 0
     },
 
     clearWorld() {

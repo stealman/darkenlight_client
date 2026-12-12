@@ -96,7 +96,7 @@
 <script setup>
 import { ArcRotateCamera, Color3, Color4, CubeTexture, DirectionalLight, Engine, Mesh, Scene, SceneLoader, Texture, Vector2, Vector3 } from '@babylonjs/core'
 import { BOW_WEAPON_MATERIAL_NAMES, WAND_MATERIAL_ATLAS_TILES } from '@/babylon/item/codebook/weaponAtlasMaterials'
-import { getMedievalSwordMaterial, loadMedievalSwordMeshes } from '@/babylon/item/codebook/medievalSwords'
+import { getMedievalWeaponMaterial, loadMedievalWeaponMeshes } from '@/babylon/item/codebook/medievalWeapons'
 import { WeaponModelsCb } from '@/babylon/item/codebook/weaponModelsCb'
 import { ArmorModelsCb, BASE_EQUIP_MATERIAL_PATH, TEXTURED_ARMOR_ASSETS, createLeatherArmorMaterial } from '@/babylon/item/codebook/armorsModelsCb'
 import { LeatherArmorMaterials } from '@game/character/items/codebook/armorsCodebook'
@@ -116,15 +116,15 @@ const WEAPON_MATERIAL_OPTIONS = ['Steel', 'Pyroxide', 'Geonite', 'Mythril', 'Cha
     .map((label, index) => ({ index, label }))
 const BOW_MATERIAL_OPTIONS = BOW_WEAPON_MATERIAL_NAMES.map((label, index) => ({ index, label }))
 const WEAPON_OPTIONS = [
-    { key: 'LONGSWORD', medievalSword: true, inventoryBaseName: 'longsword' },
-    { key: 'BROADSWORD', medievalSword: true, inventoryBaseName: 'broadsword' },
-    { key: 'GREATSWORD', medievalSword: true, inventoryBaseName: 'greatsword' },
-    { key: 'LARGE_BATTLE_AXE', modelFile: 'large-battleaxe.glb', atlasFile: 'large_battleaxe.jpg', inventoryBaseName: 'large-battle-axe' },
-    { key: 'GREATAXE', modelFile: 'greataxe.glb', atlasFile: 'greataxe.jpg', inventoryBaseName: 'great-axe' },
+    { key: 'LONGSWORD', weaponSet: 'swords', inventoryBaseName: 'longsword' },
+    { key: 'BROADSWORD', weaponSet: 'swords', inventoryBaseName: 'broadsword' },
+    { key: 'GREATSWORD', weaponSet: 'swords', inventoryBaseName: 'greatsword' },
+    { key: 'LARGE_BATTLE_AXE', weaponSet: 'axes', inventoryBaseName: 'large-battle-axe' },
+    { key: 'GREATAXE', weaponSet: 'axes', inventoryBaseName: 'great-axe' },
     { key: 'HALBERD', modelFile: 'halberd.glb', atlasFile: 'halberd.jpg', inventoryBaseName: 'halberd' },
     { key: 'PICKAXE', modelFile: 'pickaxe.glb', atlasFile: 'pickaxe.jpg', inventoryBaseName: 'pickaxe' },
-    { key: 'HAND_AXE', modelFile: 'handaxe.glb', atlasFile: 'handaxe.jpg', inventoryBaseName: 'hand-axe' },
-    { key: 'BATTLE_AXE', modelFile: 'battleaxe.glb', atlasFile: 'battleaxe.jpg', inventoryBaseName: 'battle-axe' },
+    { key: 'HAND_AXE', weaponSet: 'axes', inventoryBaseName: 'hand-axe' },
+    { key: 'BATTLE_AXE', weaponSet: 'axes', inventoryBaseName: 'battle-axe' },
     { key: 'HUNTING_SPEAR', modelFile: 'huntingspear.glb', atlasFile: 'huntingspear.jpg', inventoryBaseName: 'hunting-spear' },
     { key: 'LIGHT_MACE', modelFile: 'lightmace.glb', atlasFile: 'lightmace.jpg', inventoryBaseName: 'lightmace' },
     { key: 'WARMACE', modelFile: 'warmace.glb', atlasFile: 'warmace.jpg', inventoryBaseName: 'warmace' },
@@ -184,7 +184,7 @@ const selectedPreviewItem = computed(() => {
 const selectedArmorAsset = computed(() => TEXTURED_ARMOR_ASSETS.get(selectedPreviewItem.value?.id ?? -1) ?? null)
 const isLeatherArmor = computed(() => selectedPreviewOption.value?.key.startsWith('LEATHER_'))
 const defaultMetallic = computed(() => {
-    if (selectedPreviewOption.value?.medievalSword) return 1
+    if (selectedPreviewOption.value?.weaponSet) return 1
     return isLeatherArmor.value ? 0.375 : 0.75
 })
 const currentMaterialOptions = computed(() => previewCategory.value === 'ARMOR'
@@ -379,8 +379,9 @@ const applyMaterialIndexToPreview = (materialIndex) => {
     if (previewMatIndex.value !== ALL_MATERIAL_INDEX && safeIndex !== previewMatIndex.value) {
         previewMatIndex.value = safeIndex
     }
-    if (selectedPreviewOption.value?.medievalSword) {
-        previewMaterial = getMedievalSwordMaterial(scene, safeIndex)
+    const weaponSet = selectedPreviewOption.value?.weaponSet
+    if (weaponSet) {
+        previewMaterial = getMedievalWeaponMaterial(scene, weaponSet, safeIndex)
         previewMesh.material = previewMaterial
         applyPreviewMaterialSettings()
         return
@@ -443,8 +444,8 @@ const loadPreview = async () => {
         return
     }
     let mesh
-    if (isWeapon && weaponAsset.medievalSword) {
-        const container = await loadMedievalSwordMeshes(scene)
+    if (isWeapon && weaponAsset.weaponSet) {
+        const container = await loadMedievalWeaponMeshes(scene, weaponAsset.weaponSet)
         try {
             if (loadId !== previewLoadId) return
             const source = container.meshes.find(mesh => mesh.name === previewItem.model)
@@ -484,8 +485,8 @@ const loadPreview = async () => {
     previewBaseScaling = mesh.scaling.clone()
     loadSettingsForCurrentSelection()
 
-    if (isWeapon && weaponAsset.medievalSword) {
-        previewMaterial = getMedievalSwordMaterial(scene, previewMatIndex.value)
+    if (isWeapon && weaponAsset.weaponSet) {
+        previewMaterial = getMedievalWeaponMaterial(scene, weaponAsset.weaponSet, previewMatIndex.value)
     } else if (isWeapon) {
         previewMaterial = Materials.getPBRCustomMaterialFrom(
             scene,
@@ -642,9 +643,9 @@ const downloadCanvasPng = async () => {
     const exportMaterialIndexes = getExportMaterialIndexes()
     const restoredMaterialIndex = previewMatIndex.value === ALL_MATERIAL_INDEX ? 0 : previewMatIndex.value
     const renderScene = scene
-    const sword = selectedPreviewOption.value?.medievalSword
+    const weaponSet = selectedPreviewOption.value?.weaponSet
     let disposeObserver
-    const sceneClosed = sword && renderScene && new Promise(resolve => {
+    const sceneClosed = weaponSet && renderScene && new Promise(resolve => {
         disposeObserver = renderScene.onDisposeObservable.addOnce(resolve)
     })
 
