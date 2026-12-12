@@ -3,7 +3,7 @@ import { EquipBatchMesh, EquipItemType } from '@/babylon/item/equipManager'
 import { modelAssetUrl } from '@/babylon/modelAssetUrl'
 import type { EquipCbItem } from './equipCbItem'
 
-export type MedievalWeaponSet = 'swords' | 'axes'
+export type MedievalWeaponSet = 'swords' | 'axes' | 'maces'
 
 const equipmentPath = '/models/equip/weapons/'
 const metals = new Map([

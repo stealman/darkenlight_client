@@ -5,6 +5,7 @@ import { MyPlayer } from '@/data/myPlayer'
 import { CharacterActions } from '@/data/actions/characterActions'
 import { isPartyTarget, PARTY_TARGET_COLOR } from '@/gui/overlay/partyTarget'
 import { TerrainManager } from '@/babylon/world/terrainManager'
+import { WorldRenderer } from '@/babylon/world/worldRenderer'
 
 const INTRO_DURATION = 350
 const CELL_SIZE = 128
@@ -14,6 +15,7 @@ const FRAME_COUNT = 32
 const FRAME_DURATION = 160
 const MARKER_SIZE = 1.35
 const MAX_TERRAIN_LIFT = 0.15
+const MAX_SNOW_LIFT = 0.25
 const markerSurface = {min: 0, max: 0}
 const MARKER_COLOURS = ['#56baff', '#f08f56', '#ff4444', PARTY_TARGET_COLOR]
 
@@ -172,6 +174,11 @@ export const TargetSelector = {
         const reach = MARKER_SIZE * scale * 0.5
         if (TerrainManager.currentCavern?.sampleSurfaceRange(x - reach, z - reach, x + reach, z + reach, markerSurface)) {
             mesh.position.y = Math.min(Math.max(y, markerSurface.max), y + MAX_TERRAIN_LIFT)
+        } else {
+            const snowHeight = WorldRenderer.getSnowSurfaceHeight(Math.round(x), Math.round(z))
+            if (snowHeight !== undefined) {
+                mesh.position.y = Math.min(Math.max(y, snowHeight), y + MAX_SNOW_LIFT)
+            }
         }
         mesh.position.y += .025 + heightOffset
         const atlasFrame = cell * FRAME_COUNT + Math.floor(time / FRAME_DURATION) % FRAME_COUNT

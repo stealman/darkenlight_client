@@ -62,7 +62,7 @@ test('model LOD is scoped to its scene and uses available variants in developmen
             assert.equal(manifest[`${hair}_lod3.glb`], undefined)
             assert.equal(modelAssetUrl(`${hair}.glb`, game), manifest[`${hair}.glb`] ?? `${hair}.glb`)
         }
-        for (const item of ['armors/male-armor-plate', 'weapons/swords/medieval-swords', 'weapons/axes/medieval-axes']) {
+        for (const item of ['armors/male-armor-plate', 'weapons/swords/medieval-swords', 'weapons/axes/medieval-axes', 'weapons/maces/medieval-maces']) {
             const equipment = `/models/equip/${item}`
             assert.ok(manifest[`${equipment}_lod2.glb`])
             assert.equal(modelAssetUrl(`${equipment}.glb?v=old`, game), manifest[`${equipment}_lod2.glb`])
@@ -78,6 +78,7 @@ test('model LOD is scoped to its scene and uses available variants in developmen
 for (const [set, names] of Object.entries({
     swords: ['broadsword', 'falchion', 'greatsword', 'longsword', 'saber', 'two-handed-sword'],
     axes: ['battleaxe', 'bearded-hand-axe', 'double-bit-hand-axe', 'greataxe', 'handaxe', 'large-battleaxe'],
+    maces: ['lightmace', 'priest-crown-mace', 'priest-flanged-mace', 'priest-warhammer', 'warhammer', 'warmace'],
 })) test(`medieval ${set} keep six individually usable meshes within the triangle budget`, () => {
     const directory = `/models/equip/weapons/${set}/`
     for (const metal of ['steel', 'pyroxide', 'geonite', 'mythril', 'chaotite', 'silver']) {

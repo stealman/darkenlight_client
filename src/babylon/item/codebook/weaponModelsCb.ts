@@ -10,11 +10,8 @@ import { BOW_WEAPON_MATERIAL_NAMES, WAND_MATERIAL_ATLAS_TILES } from './weaponAt
 
 const matTexturedBowSize = new Vector2(4, 4)
 const matPickaxeSize = new Vector2(4, 4)
-const matWarhammerSize = new Vector2(4, 4)
 const matHalberdSize = new Vector2(4, 4)
 const matHuntingSpearSize = new Vector2(4, 4)
-const matLightMaceSize = new Vector2(4, 4)
-const matWarmaceSize = new Vector2(4, 4)
 
 // Change this when a weapon GLB is replaced. The URL revision prevents an
 // installed PWA from combining a newly deployed shader with an old HTTP-cached model.
@@ -22,12 +19,9 @@ export const WEAPON_MODEL_CACHE_VERSION = '20260930-battlebow-v1'
 const HALBERD_ASSET_CACHE_VERSION = '20261103-silver-atlas-v1'
 const PICKAXE_ASSET_CACHE_VERSION = '20261103-silver-atlas-v1'
 const HUNTINGSPEAR_ASSET_CACHE_VERSION = '20261103-silver-atlas-v1'
-const LIGHTMACE_ASSET_CACHE_VERSION = '20261103-silver-atlas-v1'
-const WARHAMMER_ASSET_CACHE_VERSION = '20261118-draco-atlas-v3'
 const BATTLEBOW_ASSET_CACHE_VERSION = '20261118-material-atlas-v1'
 const RECURVEBOW_ASSET_CACHE_VERSION = '20261118-material-atlas-v1'
 const HUNTINGBOW_ASSET_CACHE_VERSION = '20261118-material-atlas-v1'
-const WARMACE_ASSET_CACHE_VERSION = '20261103-silver-atlas-v1'
 
 const createWeaponMaterialAtlasIndices = (atlasSize: Vector2) => new Map<number, number>(
     // Silver uses materialId 7 (index 6); index 5 remains reserved for Diamond.
@@ -46,9 +40,6 @@ const wandMaterialAtlasIndices = new Map(WAND_MATERIAL_ATLAS_TILES.map((tile, in
 const halberdMaterialAtlasIndices = createWeaponMaterialAtlasIndices(matHalberdSize)
 const pickaxeMaterialAtlasIndices = createWeaponMaterialAtlasIndices(matPickaxeSize)
 const huntingspearMaterialAtlasIndices = createWeaponMaterialAtlasIndices(matHuntingSpearSize)
-const lightmaceMaterialAtlasIndices = createWeaponMaterialAtlasIndices(matLightMaceSize)
-const warhammerMaterialAtlasIndices = createWeaponMaterialAtlasIndices(matWarhammerSize)
-const warmaceMaterialAtlasIndices = createWeaponMaterialAtlasIndices(matWarmaceSize)
 
 export const WeaponsCbManager = {
     BASE_WEAPONS_PATH: 'weapons/',
@@ -63,15 +54,13 @@ export const WeaponsCbManager = {
             [WeaponModelsCb.HALBERD, this.initHalberd],
             [WeaponModelsCb.PICKAXE, this.initPickaxe],
             [WeaponModelsCb.HUNTING_SPEAR, this.initHuntingSpear],
-            [WeaponModelsCb.LIGHT_MACE, this.initLightMace],
-            [WeaponModelsCb.WARMACE, this.initWarmace],
-            [WeaponModelsCb.WARHAMMER, this.initWarhammer],
         ] as const
         for (const [data, load] of loaders) {
             map.set(data.id, new EquipItemType(data, () => load.call(this, map, scene)))
         }
         registerMedievalWeaponModels(map, scene, 'swords', [WeaponModelsCb.LONGSWORD, WeaponModelsCb.BROADSWORD, WeaponModelsCb.GREATSWORD])
         registerMedievalWeaponModels(map, scene, 'axes', [WeaponModelsCb.HAND_AXE, WeaponModelsCb.BATTLE_AXE, WeaponModelsCb.GREATAXE, WeaponModelsCb.LARGE_BATTLE_AXE])
+        registerMedievalWeaponModels(map, scene, 'maces', [WeaponModelsCb.LIGHT_MACE, WeaponModelsCb.WARMACE, WeaponModelsCb.WARHAMMER])
     },
 
     async initMelee(map: Map<number, EquipItemType>, scene: Scene) {
@@ -238,90 +227,6 @@ export const WeaponsCbManager = {
         ))
     },
 
-    async initLightMace(map: Map<number, EquipItemType>, scene: Scene) {
-        const material = Materials.getPBRCustomMaterialFrom(
-            scene,
-            'lightmaceMaterialAtlas',
-            BASE_EQUIP_MATERIAL_PATH + this.BASE_WEAPONS_PATH,
-            `lightmace.jpg?v=${LIGHTMACE_ASSET_CACHE_VERSION}`,
-            1 / matLightMaceSize.x,
-            1 / matLightMaceSize.y,
-            false,
-            {
-                metallic: 0.5,
-                roughness: 0.9,
-                directIntensity: 1.5,
-                environmentIntensity: 1.2,
-            },
-            false,
-        )
-        material.backFaceCulling = false
-        material.twoSidedLighting = false
-        material.usePhysicalLightFalloff = false
-        map.set(WeaponModelsCb.LIGHT_MACE.id, await this.getItem(
-            map, scene,
-            WeaponModelsCb.LIGHT_MACE,
-            material,
-            `lightmace.glb?v=${LIGHTMACE_ASSET_CACHE_VERSION}`,
-        ))
-    },
-
-    async initWarmace(map: Map<number, EquipItemType>, scene: Scene) {
-        const material = Materials.getPBRCustomMaterialFrom(
-            scene,
-            'warmaceMaterialAtlas',
-            BASE_EQUIP_MATERIAL_PATH + this.BASE_WEAPONS_PATH,
-            `warmace.jpg?v=${WARMACE_ASSET_CACHE_VERSION}`,
-            1 / matWarmaceSize.x,
-            1 / matWarmaceSize.y,
-            false,
-            {
-                metallic: 0.5,
-                roughness: 0.9,
-                directIntensity: 1.5,
-                environmentIntensity: 1.2,
-            },
-            false,
-        )
-        material.backFaceCulling = false
-        material.twoSidedLighting = false
-        material.usePhysicalLightFalloff = false
-        map.set(WeaponModelsCb.WARMACE.id, await this.getItem(
-            map, scene,
-            WeaponModelsCb.WARMACE,
-            material,
-            `warmace.glb?v=${WARMACE_ASSET_CACHE_VERSION}`,
-        ))
-    },
-
-    async initWarhammer(map: Map<number, EquipItemType>, scene: Scene) {
-        const material = Materials.getPBRCustomMaterialFrom(
-            scene,
-            'warhammerMaterialAtlas',
-            BASE_EQUIP_MATERIAL_PATH + this.BASE_WEAPONS_PATH,
-            `warhammer.jpg?v=${WARHAMMER_ASSET_CACHE_VERSION}`,
-            1 / matWarhammerSize.x,
-            1 / matWarhammerSize.y,
-            false,
-            {
-                metallic: 0.5,
-                roughness: 0.9,
-                directIntensity: 1.5,
-                environmentIntensity: 1.2,
-            },
-            false,
-        )
-        material.backFaceCulling = false
-        material.twoSidedLighting = false
-        material.usePhysicalLightFalloff = false
-        map.set(WeaponModelsCb.WARHAMMER.id, await this.getItem(
-            map, scene,
-            WeaponModelsCb.WARHAMMER,
-            material,
-            `warhammer.glb?v=${WARHAMMER_ASSET_CACHE_VERSION}`,
-        ))
-    },
-
     async getItem(map: Map<number, EquipItemType>, scene: Scene, data: EquipCbItem, material: PBRCustomMaterial, fileName = data.model + ".glb?v=" + WEAPON_MODEL_CACHE_VERSION): Promise<EquipItemType> {
         let parent = this.sourceParents.get(scene)
         if (!parent) {
@@ -414,25 +319,28 @@ export const WeaponModelsCb = {
         EquipSlotModelsCb.LIGHT_MACE.modelId,
         'lightmace',
         Vector3.Zero(),
-        new Vector3(0.28, 0.26, 0.28),
-        new Vector3(0, 2, 0),
-        matLightMaceSize,
-        lightmaceMaterialAtlasIndices,
-        lightmaceMaterialAtlasIndices.get(0) ?? 12,
+        Vector3.One(),
+        new Vector3(0, 0.665, 0),
+        null,
     ),
 
     WARMACE: new EquipCbItem(
         EquipSlotModelsCb.WARMACE.modelId,
         'warmace',
         Vector3.Zero(),
-        new Vector3(0.22, 0.24, 0.22),
-        new Vector3(0, 2.2, 0),
-        matWarmaceSize,
-        warmaceMaterialAtlasIndices,
-        warmaceMaterialAtlasIndices.get(0) ?? 12,
+        Vector3.One(),
+        new Vector3(0, 0.745, 0),
+        null,
     ),
 
-    WARHAMMER: new EquipCbItem(EquipSlotModelsCb.WARHAMMER.modelId, 'warhammer', Vector3.Zero(), new Vector3(0.24, 0.24, 0.24), new Vector3(0, 2.5, 0), matWarhammerSize, warhammerMaterialAtlasIndices, warhammerMaterialAtlasIndices.get(0) ?? 12),
+    WARHAMMER: new EquipCbItem(
+        EquipSlotModelsCb.WARHAMMER.modelId,
+        'warhammer',
+        Vector3.Zero(),
+        Vector3.One(),
+        new Vector3(-0.217276, 0.689553, 0.051321),
+        null,
+    ),
 
     HUNTING_SPEAR: new EquipCbItem(
         EquipSlotModelsCb.HUNTING_SPEAR.modelId,

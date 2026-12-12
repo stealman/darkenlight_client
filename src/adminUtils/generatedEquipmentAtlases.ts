@@ -189,12 +189,6 @@ const equipmentAtlases: EquipmentAtlasDefinition[] = [
         primary: '/models/equip/weapons/pickaxe_primary.png?v=20261022-generated-atlas', secondary: '/models/equip/weapons/pickaxe_secondary.png?v=20261022-generated-atlas'},
     {id: MODEL_IDS.huntingSpear, family: 'weapon', name: 'adminUtilsGeneratedHuntingSpearAtlas', filename: 'huntingspear.jpg',
         primary: '/models/equip/weapons/huntingspear_primary.png?v=20261022-generated-atlas', secondary: '/models/equip/weapons/huntingspear_secondary.png?v=20261022-generated-atlas'},
-    {id: MODEL_IDS.lightMace, family: 'weapon', name: 'adminUtilsGeneratedLightMaceAtlas', filename: 'lightmace.jpg',
-        primary: '/models/equip/weapons/lightmace_primary.png?v=20261022-generated-atlas', secondary: '/models/equip/weapons/lightmace_secondary.png?v=20261022-generated-atlas'},
-    {id: MODEL_IDS.warmace, family: 'weapon', name: 'adminUtilsGeneratedWarmaceAtlas', filename: 'warmace.jpg',
-        primary: '/models/equip/weapons/warmace_primary.png?v=20261022-generated-atlas', secondary: '/models/equip/weapons/warmace_secondary.png?v=20261022-generated-atlas'},
-    {id: MODEL_IDS.warhammer, family: 'weapon', name: 'adminUtilsGeneratedWarhammerAtlas', filename: 'warhammer.jpg',
-        primary: '/models/equip/weapons/warhammer_primary.png?v=20261118-generated-atlas', secondary: '/models/equip/weapons/warhammer_secondary.png?v=20261118-generated-atlas'},
 ]
 
 export async function initializeEquipmentAtlases(scene: Scene, equipManager: typeof EquipManager) {
