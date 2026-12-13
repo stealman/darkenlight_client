@@ -359,6 +359,9 @@ export const ActionButtonsManager = {
         if (MyPlayer.myChar?.gameClass === GameClasses.MYSTIC && matchesActionBar(this.bindings, starterActions)) {
             this.bindings = defaultBindings(mysticIntroCompletedActions)
         }
+        if (MyPlayer.myChar?.gameClass === GameClasses.FIGHTER && InventoryManager.initializeFighterMineExitWeapons()) {
+            this.bindings.set(4, new ActionButtonActionBinding(CharacterActions.EQUIP_STORED_WEAPONS.name, {}))
+        }
         return true
     },
 

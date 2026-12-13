@@ -3,6 +3,7 @@ const assert = require('node:assert/strict')
 const {readFileSync} = require('node:fs')
 const {join, resolve} = require('node:path')
 const ts = require('typescript')
+const {loadTsWithStubs} = require('./loadTsWithStubs.cjs')
 
 function loadConnector(processResponse = async () => {}, clock = Date, player = {}) {
     const transports = []
@@ -134,6 +135,70 @@ test('local hotkeys stay with their save and character even when game IDs are re
     assert.equal(manager.bindings.get(8).name, 'EQUIP_STORED_WEAPONS')
     await connector.closeConnection()
     assert.equal(connector.localSaveSlot, undefined)
+})
+
+test('finishing the Fighter introduction binds F4 to the rewarded axe and bow', t => {
+    const savedStorage = globalThis.localStorage
+    const stored = new Map()
+    globalThis.localStorage = {getItem: key => stored.get(key), setItem: (key, value) => stored.set(key, value)}
+    t.after(() => { globalThis.localStorage = savedStorage })
+
+    const classes = loadTsWithStubs('src/data/gameClass.ts')
+    const char = {id: 1, name: 'Fighter', gameClass: classes.GameClasses.FIGHTER, equipSet: new Map()}
+    const MyPlayer = {myChar: char, isDead: {value: false}}
+    const Connector = {localSaveSlot: 'first-fighter'}
+    const dependencies = {'@/data/myPlayer': {MyPlayer}, '@/network/connector': {Connector}, '@/data/items/item': {
+        EquipItemSlots: {R_HAND: 'R_HAND'},
+        WeaponCategories: {SWORD: 'SWORD', AXE: 'AXE', POLEARM: 'POLEARM', MACE: 'MACE', WAND: 'WAND'},
+    }}
+    const {InventoryManager} = loadTsWithStubs('src/data/inventoryManager.ts', dependencies)
+    const {ActionButtonsManager: manager} = loadTsWithStubs('src/gui/actionButtonsManager.ts', {
+        ...dependencies,
+        '@/data/gameClass': classes,
+        '@/data/actions/characterActions': loadTsWithStubs('src/data/actions/characterActions.ts'),
+        '@/data/inventoryManager': {InventoryManager},
+        '@/babylon/audio/audioManager': {AudioManager: {playGuiButtonClick() {}}},
+    })
+    manager.renderActionButtons = () => {}
+    manager.notifyBindingsChanged = () => {}
+    manager.setActiveAction = () => {}
+    InventoryManager.initializeWeaponSetupsForCharacter(true)
+    manager.loadBindingsForCharacter(char.id, char.name, true)
+    assert.equal(manager.bindings.has(4), false)
+
+    const axe = {id: 10, cbType: 'W', nameKey: 'steel-hand-axe'}
+    const bow = {id: 11, cbType: 'W', nameKey: 'wooden-hunting-bow'}
+    const pickaxe = {id: 2, cbType: 'W', nameKey: 'pickaxe'}
+    InventoryManager.inventory = [axe, bow]
+    char.equipSet.set('R_HAND', pickaxe)
+    manager.finishIntro()
+    const binding = manager.bindings.get(4)
+    assert.equal(binding.name, 'EQUIP_STORED_WEAPONS')
+    assert.deepEqual(InventoryManager.getStoredWeaponSetups(), {
+        primary: {rhand: axe.id, lhand: null}, secondary: {rhand: bow.id, lhand: null},
+    })
+
+    InventoryManager.unequipSlot = slot => {
+        InventoryManager.inventory.push(char.equipSet.get(slot))
+        char.equipSet.delete(slot)
+    }
+    InventoryManager.equipItem = item => {
+        char.equipSet.set('R_HAND', item)
+        InventoryManager.inventory = InventoryManager.inventory.filter(candidate => candidate !== item)
+    }
+    manager.actionButtons.set(4, {actionBinding: binding})
+    for (const weapon of [axe, bow, axe]) {
+        manager.onclickActionButton(4)
+        assert.equal(char.equipSet.get('R_HAND'), weapon)
+    }
+
+    Connector.localSaveSlot = 'other-fighter'
+    InventoryManager.initializeWeaponSetupsForCharacter(true)
+    assert.equal(InventoryManager.getStoredWeaponSetups().primary.rhand, null)
+    Connector.localSaveSlot = 'first-fighter'
+    manager.loadBindingsForCharacter(char.id, char.name, false, true)
+    assert.equal(manager.bindings.get(4).name, binding.name)
+    assert.equal(InventoryManager.getStoredWeaponSetups().secondary.rhand, bow.id)
 })
 
 test('movement stays blocked throughout world loading, including deferred packets', () => {

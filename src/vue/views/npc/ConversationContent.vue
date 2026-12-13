@@ -18,10 +18,10 @@
                         <span>{{ item.name }}</span>
                     </li>
                 </ul>
-                <p v-if="line.hint" class="conversation-hint"
+                <p v-for="hint in line.hints" :key="hint.text" class="conversation-hint"
                     :class="{ 'conversation-rewards--waiting': index === lines.length - 1 && speaking }">
-                    {{ t(line.hint.text) }}
-                    <img :src="line.hint.icon" alt="" />
+                    {{ t(hint.text) }}
+                    <img :src="hint.icon" alt="" />
                 </p>
             </div>
             <p v-if="page.error" class="conversation-error" role="alert">{{ t(page.error) }}</p>
@@ -40,6 +40,7 @@
 import {computed, nextTick, ref, watch} from 'vue'
 import type {ConversationPage} from '@game/game/story/conversation'
 import {Item} from '@/data/items/item'
+import {CharacterActions} from '@/data/actions/characterActions'
 import {AudioManager} from '@/babylon/audio/audioManager'
 import {QUEST_MARKER_STAR} from '@/gui/questMarkers'
 import {useI18n} from '@/i18n'
@@ -58,12 +59,18 @@ const revealedText = computed(() => letters.value.slice(0, visibleCount.value).j
 const remainingText = computed(() => letters.value.slice(visibleCount.value).join(''))
 const lines = computed(() => [...(props.page.history ?? []), props.page].map(line => {
     const items = (line.rewards ?? []).map(item => Item.fromData({...item, atts: new Map(Object.entries(item.atts))}))
-    const hint = line.partyInviteHint
-        ? {text: line.partyInviteHint, icon: '/images/icons/buttons/btn_party_invite.png'}
-        : line.equipRewardHint && items.length
-            ? {text: 'story.escapeMine.conversation.equipRewardHint', icon: '/images/icons/buttons/btn_backpack.png'}
-            : undefined
-    return {...line, items, hint}
+    const hints: {text: string, icon: string}[] = []
+    if (line.partyInviteHint) {
+        hints.push({text: line.partyInviteHint, icon: '/images/icons/buttons/btn_party_invite.png'})
+    }
+    if (line.equipRewardHint && items.length) {
+        hints.push({text: 'story.escapeMine.conversation.equipRewardHint', icon: '/images/icons/buttons/btn_backpack.png'})
+    }
+    if (line.switchRewardWeaponsHint) {
+        hints.push({text: 'story.escapeMine.conversation.switchRewardWeaponsHint',
+            icon: `/images/icons/buttons/${CharacterActions.EQUIP_STORED_WEAPONS.image}.png`})
+    }
+    return {...line, items, hints}
 }))
 
 watch([spokenText, () => props.page.history?.length, () => props.page.error], ([, , error], _, onCleanup) => {

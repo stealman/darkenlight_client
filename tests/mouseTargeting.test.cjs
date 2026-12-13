@@ -1,0 +1,146 @@
+const assert = require('node:assert/strict')
+const {test} = require('node:test')
+const {ref} = require('vue')
+const core = require('babylonjs')
+const {loadTsWithStubs} = require('./loadTsWithStubs.cjs')
+
+function fixture(t) {
+    const engine = new core.NullEngine({renderWidth: 800, renderHeight: 600})
+    t.after(() => engine.dispose())
+    const scene = new core.Scene(engine)
+    const camera = new core.FreeCamera('camera', new core.Vector3(0, 0, -10), scene)
+    camera.setTarget(core.Vector3.Zero())
+    const monsters = new Map()
+    const visibleMonsters = new Set()
+    const surfaces = new Set()
+    const dependencies = {
+        '@babylonjs/core': core,
+        'vue': {ref},
+        '@/babylon/monsters/monsterManager': {MonsterManager: {monsters, visibleMonsters}},
+        '@/babylon/character/characterManager': {CharacterManager: {characters: new Map(), visibleCharacters: new Set()}},
+        '@/babylon/npc/npcManager': {NpcManager: {npcs: new Map(), guards: new Map(), visibleNpcs: new Set(), visibleGuards: new Set()}},
+        '@/babylon/world/statics/staticsManager': {StaticsManager: {visibleStatics: []}},
+        '@/babylon/world/statics/objects/campObjects': {CampBarrel: class {}, PlankPile: class {}},
+        '@/babylon/world/terrainManager': {TerrainManager: {currentCavern: {isSurfaceMesh: mesh => surfaces.has(mesh)}}},
+        '@/data/myPlayer': {MyPlayer: {isDead: {value: false}}},
+        '@/gui/overlay/overlayManager': {OverlayManager: {targetSelected() {}, unselectTarget() {}}},
+        '@/gui/actionButtonsManager': {ActionButtonsManager: {isButtonToggled: () => false}},
+        '@/data/actions/characterActions': {CharacterActions: {}},
+        '@/babylon/audio/audioManager': {AudioManager: {playGuiButtonClick() {}}},
+        '@/data/storyManager': {StoryManager: {blocked: {value: false}, interactionBlocked: {value: false}, mineNestTargets: []}},
+        '@/gm/worldAreaPreview': {WorldAreaPreview: {handlePointer: () => false}},
+        '@/gm/GM': {GMManager: {gmPanelVisible: {value: false}}},
+    }
+    const {TargetingManager} = loadTsWithStubs('src/gui/targettingManager.ts', dependencies)
+    const {Controller} = loadTsWithStubs('src/controlls/controller.ts', {
+        ...dependencies, '@/gui/targettingManager': {TargetingManager},
+    })
+    Controller.initializeController(scene)
+    const addMonster = (id, x, z) => {
+        const mesh = core.MeshBuilder.CreateSphere(`rat-${id}`, {diameter: 1}, scene)
+        mesh.position.set(x, 0, z)
+        mesh.computeWorldMatrix(true)
+        const monster = {id, model: {mesh}, getObjectType: () => 'M', getRelationToMyPlayer: () => 'ENEMY'}
+        monsters.set(id, monster)
+        visibleMonsters.add(id)
+        return monster
+    }
+    const click = (x, y, z) => {
+        scene.render()
+        const screen = core.Vector3.Project(new core.Vector3(x, y, z), core.Matrix.Identity(), scene.getTransformMatrix(),
+            camera.viewport.toGlobal(800, 600))
+        scene.pointerX = screen.x
+        scene.pointerY = screen.y
+        scene.onPointerObservable.notifyObservers({type: core.PointerEventTypes.POINTERDOWN,
+            event: {pointerType: 'mouse', button: 0, buttons: 1, clientX: screen.x, clientY: screen.y}})
+        return TargetingManager.selectedTarget?.id ?? null
+    }
+    return {scene, surfaces, addMonster, click}
+}
+
+test('click selects the foremost monster where silhouettes overlap and hits either exposed side', t => {
+    const {addMonster, click} = fixture(t)
+    const nearer = addMonster(1, -0.3, 0)
+    const farther = addMonster(2, 0.3, 2)
+    assert.equal(click(0, 0, 0), nearer.id)
+    assert.equal(click(0.55, 0, 2), farther.id)
+    assert.equal(click(-0.55, 0, 0), nearer.id)
+})
+
+test('a miss within 20 pixels selects the monster while clicks outside the margin do not', t => {
+    const {addMonster, click} = fixture(t)
+    const rat = addMonster(1, 0, 0)
+    assert.equal(click(0.57, 0.57, 0), null)
+    assert.equal(click(0.8, 0, 0), null)
+    assert.equal(click(0, 1, 0), null)
+    assert.equal(click(0.77, 0, 0), rat.id)
+})
+
+test('a direct hit takes priority over a near miss on a closer monster', t => {
+    const {addMonster, click} = fixture(t)
+    addMonster(1, 0, 0)
+    const farther = addMonster(2, 0.68, 2)
+    assert.equal(click(0.68, 0, 2), farther.id)
+})
+
+test('a click between two monsters selects the silhouette closest to the pointer', t => {
+    const {addMonster, click} = fixture(t)
+    const foreground = addMonster(1, -0.55, 0)
+    const background = addMonster(2, 0.53, 2)
+
+    assert.equal(click(0, 0, 0), background.id)
+    assert.equal(click(-0.02, 0, 0), foreground.id)
+})
+
+test('click does not select a monster behind opaque terrain', t => {
+    const {scene, surfaces, addMonster, click} = fixture(t)
+    addMonster(1, 0, 1)
+    const wall = core.MeshBuilder.CreateBox('wall', {size: 1}, scene)
+    wall.position.z = -1
+    surfaces.add(wall)
+    assert.equal(click(0, 0, 0), null)
+    assert.equal(click(0.58, 0, 1), null)
+})
+
+test('revealed cavern faces allow picking through them while opaque faces in the same mesh still block', t => {
+    const {scene, surfaces, addMonster, click} = fixture(t)
+    const rat = addMonster(1, 0, 1)
+    const wall = new core.Mesh('cavern chunk', scene)
+    wall.setVerticesData(core.VertexBuffer.PositionKind, [
+        -1, -1, -2, 1, -1, -2, 1, 1, -2, -1, 1, -2,
+        -1, -1, -1, 1, -1, -1, 1, 1, -1, -1, 1, -1,
+    ])
+    wall.setIndices([0, 1, 2, 0, 2, 3, 4, 5, 6, 4, 6, 7])
+    const materials = new core.MultiMaterial('cavern materials', scene)
+    const opaque = new core.StandardMaterial('rock', scene)
+    const revealed = new core.StandardMaterial('revealed rock', scene)
+    revealed.alpha = 0.3
+    materials.subMaterials = [opaque, revealed]
+    wall.material = materials
+    wall.releaseSubMeshes()
+    new core.SubMesh(1, 0, 4, 0, 6, wall)
+    const opaqueFaces = new core.SubMesh(0, 4, 4, 6, 6, wall)
+    surfaces.add(wall)
+
+    assert.equal(click(0, 0, 0), null)
+    opaqueFaces.indexCount = 0
+    assert.equal(click(0, 0, 0), rat.id)
+})
+
+test('click follows the current skinned pose of the rendered monster', t => {
+    const {scene, addMonster, click} = fixture(t)
+    const rat = addMonster(1, 0, 0)
+    const mesh = rat.model.mesh
+    const skeleton = new core.Skeleton('rat skeleton', 'rat', scene)
+    const bone = new core.Bone('body', skeleton)
+    const indices = new Float32Array(mesh.getTotalVertices() * 4)
+    const weights = indices.slice()
+    for (let i = 0; i < weights.length; i += 4) weights[i] = 1
+    mesh.setVerticesData(core.VertexBuffer.MatricesIndicesKind, indices)
+    mesh.setVerticesData(core.VertexBuffer.MatricesWeightsKind, weights)
+    mesh.skeleton = skeleton
+    bone.setPosition(new core.Vector3(0.65, 0, 0))
+
+    assert.equal(click(-0.2, 0, 0), null)
+    assert.equal(click(0.85, 0, 0), rat.id)
+})

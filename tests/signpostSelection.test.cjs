@@ -48,7 +48,7 @@ test('clicking a signpost opens its reading view without selecting a target or s
         '@/network/connector': {Connector: {sendMessage: message => sent.push(message)}},
         '@/babylon/monsters/monsterManager': {MonsterManager: {monsters: new Map(), visibleMonsters: new Set()}},
         '@/babylon/character/characterManager': {CharacterManager: {characters: new Map(), visibleCharacters: new Set()}},
-        '@/babylon/npc/npcManager': {NpcManager: {npcs: new Map(), guards: new Map()}},
+        '@/babylon/npc/npcManager': {NpcManager: {npcs: new Map(), guards: new Map(), visibleNpcs: new Set(), visibleGuards: new Set()}},
         '@/babylon/audio/audioManager': {AudioManager: audio},
     })
     const {TargetingManager: targeting} = load('gui/targettingManager.ts', dependencies)

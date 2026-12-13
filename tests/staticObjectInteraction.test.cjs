@@ -43,7 +43,8 @@ test('mouse and touch activate the hit barrel or stone through the opportunity a
         '@/babylon/world/statics/staticsManager': {StaticsManager: statics},
         '@/babylon/audio/audioManager': {AudioManager: {playGuiButtonClick() {}}},
         '@/data/myPlayer': {MyPlayer: player},
-        '@/data/storyManager': {StoryManager: {blocked: {value: false}}},
+        '@/data/storyManager': {StoryManager: {blocked: {value: false}, interactionBlocked: {value: false}}},
+        '@/babylon/world/terrainManager': {TerrainManager: {currentCavern: null}},
         '@/data/containerManager': {ContainerManager: {open: id => opened.push(id)}},
         '@/network/connector': {Connector: {sendMessage: message => pushed.push(message.d)}},
         '@/network/messages': {PushStoneObstacleMsg: class {

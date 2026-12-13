@@ -122,9 +122,7 @@ export const AudioManager = {
         this.loadDeathRattleSound(MonsterSoundTypes.SPIDER, "death-spider.ogg", scene, { volume: 1, playbackRate: 1 } );
         this.loadDeathRattleSound(MonsterSoundTypes.RAT, "death-rat.ogg", scene, { volume: 0.75, playbackRate: 1 } );
         this.loadMonsterAttackSound(MonsterAttackSoundTypes.WRAITH, "att-wraith.ogg", scene, { volume: 0.75, playbackRate: 1 } );
-        this.loadMonsterAttackSound(MonsterAttackSoundTypes.SPIDER, "att-spider.ogg", scene, { volume: 0.75, playbackRate: 1 } );
         this.loadMonsterAttackSound(MonsterAttackSoundTypes.RAT, "att-rat.ogg", scene, { volume: 0.51, playbackRate: 1 } );
-        this.loadMonsterAttackSound(MonsterAttackSoundTypes.FLAME, "common-att-flame.ogg", scene, { volume: 0.75, playbackRate: 1 } );
 
         // Ambient sounds
         this.loadAmbientSound(AmbientSoundTypes.WINTER_FOREST, "winter-forest.ogg", scene, { volume: AmbientSoundTypes.WINTER_FOREST.defaultVolume, playbackRate: 1, loop: true } );
@@ -360,6 +358,8 @@ export const AudioManager = {
         this.loadSoundArray(this.swordHitMetalSounds, ['hit-sword-metal1.ogg'], 'swordHitMetalSound', scene, {volume: 0.5, playbackRate: 1})
         this.loadSoundArray(this.swordHitHardSounds, ['hit-sword-hard1.ogg', 'hit-sword-hard2.ogg'], 'swordHitHardSound', scene, {volume: 0.6, playbackRate: 1.1})
         this.loadSoundArray(this.boneHitSounds, ['hit-bone1.ogg'], 'boneHitSound', scene, {volume: 0.6, playbackRate: 1})
+        this.loadMonsterAttackSound(MonsterAttackSoundTypes.FLAME, 'common-att-flame.ogg', scene, {volume: 0.75, playbackRate: 1})
+        this.loadMonsterAttackSound(MonsterAttackSoundTypes.SPIDER, 'att-spider.ogg', scene, {volume: 0.75, playbackRate: 1})
         this.loadMonsterAttackSound(MonsterAttackSoundTypes.LIGHTNING, 'common-att-lightning.ogg', scene, {volume: 1.035, playbackRate: 1})
     },
 
@@ -468,7 +468,8 @@ export const AudioManager = {
                 this.playRandomSound(this.boneHitSounds, volumeRatio, playbackRateMultiplier, volumeMultiplier)
                 break
         }
-        if (element === 'lightning') this.playMonsterAttack(MonsterAttackSoundTypes.LIGHTNING, position)
+        const elementalSound = element && weaponHitElementSounds[element]
+        if (elementalSound) this.playMonsterAttack(elementalSound, position)
     },
 
     playWeaponBlocked(targetType: string, position: Vector3) {
@@ -849,4 +850,10 @@ export const MonsterAttackSoundTypes = {
     RAT: 'RAT',
     FLAME: 'FLAME',
     LIGHTNING: 'LIGHTNING',
+}
+
+const weaponHitElementSounds: Partial<Record<DamageElement, string>> = {
+    fire: MonsterAttackSoundTypes.FLAME,
+    lightning: MonsterAttackSoundTypes.LIGHTNING,
+    poison: MonsterAttackSoundTypes.SPIDER,
 }

@@ -23,6 +23,7 @@ test('autoattack retargeting highlights the replacement without sending an attac
     const myPlayer = {worldId: 7, isDead: {value: false}, myChar: {autoAttackTarget: null}}
     const selections = [], outgoing = []
     const dependencies = {
+        '@babylonjs/core': require('babylonjs'),
         vue: {ref: value => ({value})},
         '@/data/myPlayer': {MyPlayer: myPlayer},
         '@/gui/overlay/overlayManager': {OverlayManager: {targetSelected: target => selections.push(target)}},

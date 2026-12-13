@@ -444,6 +444,13 @@ export const InventoryManager = {
         if (!weaponSetupKey || (!startFresh && localStorage.getItem(weaponSetupKey))) {
             return
         }
+        if (!startFresh && Connector.localSaveSlot !== undefined) {
+            const previous = localStorage.getItem(`DARKENLIGHT_CHARACTER_${MyPlayer.myChar.id}_WEAPON_SETUP`)
+            if (previous) {
+                localStorage.setItem(weaponSetupKey, previous)
+                return
+            }
+        }
 
         const equippedStarterSword = MyPlayer.myChar?.equipSet?.get(EquipItemSlots.R_HAND)
         const starterGreatAxe = this.inventory.find(item => item.cbType === 'W' && item.cbId === 220)
@@ -462,6 +469,22 @@ export const InventoryManager = {
         localStorage.setItem(weaponSetupKey, JSON.stringify(initialSetups))
     },
 
+    initializeFighterMineExitWeapons() {
+        const key = this.getWeaponSetupKey()
+        if (!key) return false
+
+        const items = [...MyPlayer.myChar.equipSet.values(), ...this.inventory]
+        const axe = items.find(item => item.cbType === 'W' && item.nameKey === 'steel-hand-axe')
+        const bow = items.find(item => item.cbType === 'W' && item.nameKey === 'wooden-hunting-bow')
+        if (!axe || !bow) return false
+
+        localStorage.setItem(key, JSON.stringify({
+            primary: {rhand: axe.id, lhand: null},
+            secondary: {rhand: bow.id, lhand: null},
+        } satisfies StoredWeaponSetups))
+        return true
+    },
+
     updateWeaponSetup(setupType: 'primary' | 'secondary') {
         const weaponSetupKey = this.getWeaponSetupKey()
         if (!weaponSetupKey) {
@@ -474,10 +497,13 @@ export const InventoryManager = {
     },
 
     getWeaponSetupKey(): string | null {
-        const characterId = MyPlayer.myChar?.id
-        if (!Number.isInteger(characterId)) {
+        const char = MyPlayer.myChar
+        if (!char || !Number.isInteger(char.id)) {
             return null
         }
-        return `DARKENLIGHT_CHARACTER_${characterId}_WEAPON_SETUP`
+        const saveSlot = Connector.localSaveSlot
+        return saveSlot === undefined
+            ? `DARKENLIGHT_CHARACTER_${char.id}_WEAPON_SETUP`
+            : `DARKENLIGHT_LOCAL_CHARACTER:${saveSlot}:${encodeURIComponent(char.name)}:WEAPON_SETUP`
     },
 }

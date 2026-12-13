@@ -37,7 +37,7 @@ import type { CavernWorldRenderer } from './cavernWorldRenderer'
 import { createGoldDropMeshes, GOLD_COINS_PER_DROP, GOLD_GLINT_START_ATTRIBUTE, GoldDropAnimation } from './goldDropMeshes'
 import { warmUpWorldInstanceMaterials } from './worldInstanceBuffers'
 import { trackSpellGlowMesh, untrackSpellGlowMesh } from '@/babylon/gfx/spellGlowLayer'
-import { GOLD_DROP_DURATION_MS, GOLD_PICKUP_DELAY_MS, GOLD_PILE_FOOTPRINT } from '@game/game/mechanics/constants'
+import { GOLD_DROP_DURATION_MS, GOLD_PICKUP_DELAY_MS, GOLD_PICKUP_RANGE, GOLD_PILE_FOOTPRINT } from '@game/game/mechanics/constants'
 
 const groundItemSurface = {min: 0, max: 0}
 const goldGlowColor = new Color3(.085, .052, .021)
@@ -703,9 +703,9 @@ export const GroundItemsManager = {
             && (character.getMoveAngle() == null || character.getActualSpeed() <= 0)
     },
 
-    canAutoPickUpItem(time: number): boolean {
+    canAnimateAutoPickup(time: number): boolean {
         const character = MyPlayer.myChar
-        if (!this.canPickUpItem() || MyPlayer.worldTransitionPending || character.autoAttackTarget
+        if ((character.autoAttackTarget && MyPlayer.activeAction === CharacterActions.AUTO_ATTACK)
             || character.autoAttackEnd > time || MyPlayer.magicArrowTarget
             || MyPlayer.repeatingSpell?.action === CharacterActions.MAGIC_ARROW
             || MyPlayer.activeAction === CharacterActions.HEALING_SPELL || character.healingActive) {
@@ -717,47 +717,55 @@ export const GroundItemsManager = {
         return true
     },
 
-    pickItem(item: GroundItem): boolean {
+    pickItem(item: GroundItem, playAnimation = true): boolean {
         if (!this.canPickUpItem()) return false
         Connector.sendMessage(new PickItemMsg(item.id))
-        MyPlayer.myChar.model?.playPickupAnimation()
+        if (playAnimation) MyPlayer.myChar.model?.playPickupAnimation()
         return true
     },
 
     detectNearestItemProximity(time: number) {
-        const myPos = MyPlayer.myChar?.pos
-        if (!myPos || this.items.length === 0) {
+        const character = MyPlayer.myChar
+        if (!character || this.items.length === 0) {
             this.setNearbyItem(null, time)
             return
         }
+        const myPos = character.pos
 
         let nearest: GroundItem | null = null
-        let nearestDist = 9999
+        let nearestDist = Infinity
         let autoPickup: GroundItem | null = null
         let autoPickupDist = Infinity
-        const autoPickupReady = time >= this.nextAutoPickupTime
+        let canAnimatePickup: boolean | undefined
+        const autoPickupReady = time >= this.nextAutoPickupTime && !MyPlayer.worldTransitionPending && this.canPickUpItem()
+        const pickupRangeSquared = this.PICKUP_RANGE ** 2
 
         for (const item of this.items) {
             if (item.dropping) continue
-            const dist = Vector3.Distance(myPos, item.pos)
-            if (dist > this.PICKUP_RANGE) continue
+            // The simulation checks gold against the walkable height. Rendered cave heights can differ.
+            const dist = item.gold ? (myPos.x - item.pos.x) ** 2 + (myPos.z - item.pos.z) ** 2
+                : Vector3.DistanceSquared(myPos, item.pos)
+            if (dist > (item.gold ? GOLD_PICKUP_RANGE ** 2 : pickupRangeSquared)) continue
             if (!item.gold && dist < nearestDist) {
                 nearestDist = dist
                 nearest = item
             }
-            if (autoPickupReady && dist < autoPickupDist && time >= item.nextAutoPickupTime
+            if (autoPickupReady && time >= item.autoPickupAvailableAt && time - item.lastAutoPickupAttemptAt >= 2000
                 && !this.ignoredAutoPickupItemIds.has(item.id)
+                && (!autoPickup || item.lastAutoPickupAttemptAt < autoPickup.lastAutoPickupAttemptAt
+                    || (item.lastAutoPickupAttemptAt === autoPickup.lastAutoPickupAttemptAt && dist < autoPickupDist))
                 && (item.gold || (item.item?.cbType === 'R'
                     && ((Settings.autoPickupIngredients && item.item.cbId >= 401 && item.item.cbId <= 410)
-                        || (Settings.autoPickupPurity && item.item.cbId >= 51 && item.item.cbId <= 53))))) {
+                        || (Settings.autoPickupPurity && item.item.cbId >= 51 && item.item.cbId <= 53))
+                    && (canAnimatePickup ??= this.canAnimateAutoPickup(time))))) {
                 autoPickup = item
                 autoPickupDist = dist
             }
         }
 
-        if (autoPickup && this.canAutoPickUpItem(time) && this.pickItem(autoPickup)) {
+        if (autoPickup && this.pickItem(autoPickup, canAnimatePickup ?? this.canAnimateAutoPickup(time))) {
             // Allow the server response to arrive before retrying the same stack.
-            autoPickup.nextAutoPickupTime = time + 2000
+            autoPickup.lastAutoPickupAttemptAt = time
             this.nextAutoPickupTime = time + 1000
         }
 
@@ -833,7 +841,8 @@ class GroundItem {
     terrainLift = 0
     cavernRevision?: number
     nameDisplayTime: number = 0
-    nextAutoPickupTime: number = 0
+    autoPickupAvailableAt = 0
+    lastAutoPickupAttemptAt = -Infinity
     fxParticleCount: number
     private wasBouncing: boolean = false
     private bounceStartTime: number = 0
@@ -844,7 +853,7 @@ class GroundItem {
             this.gold = data.gold
             this.id = data.id
             this.goldGlintStart = performance.now() * .001
-            if (data.pickupDelayMs) this.nextAutoPickupTime = Date.now() + data.pickupDelayMs
+            if (data.pickupDelayMs) this.autoPickupAvailableAt = Date.now() + data.pickupDelayMs
             this.rotationY = Math.random() * Math.PI * 2
             this.matVector = Vector2.Zero()
             this.fxParticleCount = 0
@@ -924,7 +933,7 @@ class GroundItem {
                 this.dropping = false
                 this.goldDrop = null
                 this.goldGlintStart = performance.now() * .001
-                this.nextAutoPickupTime = time + GOLD_PICKUP_DELAY_MS
+                this.autoPickupAvailableAt = time + GOLD_PICKUP_DELAY_MS
             }
             return true
         }

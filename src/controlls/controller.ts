@@ -380,7 +380,7 @@ export const Controller = {
         } else if (prop) {
             GuiButtonsManager.collectPlankPile(prop)
         } else {
-            TargetingManager.resolvePickRay(this.hoverRay)
+            TargetingManager.resolvePickRay(this.hoverRay, scene)
         }
     },
 

@@ -750,7 +750,7 @@ test('weapon lightning builds to impact and sends staggered arcs to the terrain 
     }
 })
 
-test('confirmed enchanted hits trigger elemental splashes and reuse the bat sound for lightning', async () => {
+test('confirmed enchanted hits trigger elemental splashes and reuse monster attack sounds', async () => {
     const core = await import('@babylonjs/core/index.js')
     class Character {
         pos = new core.Vector3(2, 0, 0)
@@ -771,11 +771,11 @@ test('confirmed enchanted hits trigger elemental splashes and reuse the bat soun
     }
     const effects = []
     const sounds = []
-    const {AudioManager, MonsterAttackSoundTypes} = loadModule('babylon/audio/audioManager.ts', {
+    const {AudioManager, MonsterAttackSoundTypes, WeaponSoundTypes, BodySoundTypes} = loadModule('babylon/audio/audioManager.ts', {
+        '@babylonjs/core': {Sound: class { constructor(_name, url) { this.url = url } }},
         '@/babylon/audio/audioUtils': {AudioUtils: {getVolumeRatioByDistance: () => 1}},
     })
-    const lightningSound = {}
-    AudioManager.monsterAttackSounds.set(MonsterAttackSoundTypes.LIGHTNING, lightningSound)
+    AudioManager.loadCombatSounds({})
     AudioManager.playSoundAt = (sound, position) => sounds.push({sound, position})
     let effectsEnabled = true
     const actor = {pos: core.Vector3.Zero(), isWeaponRanged: () => false}
@@ -811,14 +811,28 @@ test('confirmed enchanted hits trigger elemental splashes and reuse the bat soun
     assert.deepEqual(sounds, [])
 
     effectsEnabled = false
-    const lightning = {element: 'lightning', percent: 18}
-    for (const ranged of [false, true]) {
-        actor.isWeaponRanged = () => ranged
-        sounds.length = 0
-        for (const [h, sec] of [['m', false], ['b', false], ['h', true], ['h', false]]) {
-            finishAutoAttack.call(actor, {sec, res: {h, el: lightning, tgt: {hpp: 80}}})
+    for (const [element, type, filename] of [
+        ['fire', MonsterAttackSoundTypes.FLAME, 'common-att-flame.ogg'],
+        ['poison', MonsterAttackSoundTypes.SPIDER, 'att-spider.ogg'],
+        ['lightning', MonsterAttackSoundTypes.LIGHTNING, 'common-att-lightning.ogg'],
+    ]) {
+        const sound = AudioManager.monsterAttackSounds.get(type)
+        assert.equal(sound.url, `./sounds/monster/${filename}`)
+        for (const ranged of [false, true]) {
+            actor.isWeaponRanged = () => ranged
+            sounds.length = 0
+            for (const [h, sec] of [['m', false], ['b', false], ['h', true], ['h', false]]) {
+                finishAutoAttack.call(actor, {sec, res: {h, el: {element, percent: 18}, tgt: {hpp: 80}}})
+            }
+            assert.deepEqual(sounds, [{sound, position: target.pos}])
         }
-        assert.deepEqual(sounds, [{sound: lightningSound, position: target.pos}])
+
+        const physicalHits = []
+        AudioManager.playRandomSound = bank => physicalHits.push(bank)
+        sounds.length = 0
+        AudioManager.playWeaponHit(WeaponSoundTypes.SWORD, BodySoundTypes.HARD, undefined, true, element)
+        assert.deepEqual(physicalHits, [AudioManager.swordHitHardSounds])
+        assert.deepEqual(sounds, [{sound, position: undefined}])
     }
 })
 
