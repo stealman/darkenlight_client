@@ -1,11 +1,13 @@
-import { Bone, Color4, GPUParticleSystem, Matrix, Material, Mesh, ParticleSystem, PBRMaterial, Quaternion, Scene, SceneLoader, Texture, TrailMesh, TransformNode, Vector2, Vector3, VertexData } from '@babylonjs/core'
+import { Bone, BoundingBox, Color4, GPUParticleSystem, Matrix, Material, Mesh, ParticleSystem, PBRMaterial, Quaternion, Scene, SceneLoader, Texture, TrailMesh, TransformNode, Vector2, Vector3, VertexData } from '@babylonjs/core'
 import { WeaponModelsCb, WeaponsCbManager } from '@/babylon/item/codebook/weaponModelsCb'
 import { ArmorsCbManager } from '@/babylon/item/codebook/armorsModelsCb'
 import { EquipCbItem } from '@/babylon/item/codebook/equipCbItem'
 import { PrimitiveWeaponModels, registerMonsterEquipmentModels } from '@/babylon/item/codebook/monsterEquipmentModels'
 import { Materials } from '@/babylon/materials'
 import { trackSpellGlowMesh, untrackSpellGlowMesh } from '@/babylon/gfx/spellGlowLayer'
-import { createElementalWeaponTrail } from '@/babylon/gfx/elementalWeaponEffect'
+import { ElementalWeaponAura } from '@/babylon/gfx/elementalWeaponParticles'
+import { WeaponLightningAura, weaponElementalCharge } from '@/babylon/gfx/weaponLightningEffect'
+import { elementalEffectStrength } from '@/babylon/gfx/enchantmentEffectStrength'
 import type {WeaponElementalDamage} from '@game/game/mechanics/constants'
 import { Lights } from '@/babylon/scene/lights'
 import { Settings } from '@/settings/settings'
@@ -55,8 +57,11 @@ export class EquipItem {
     weaponTrailTip: TransformNode | null = null
     private weaponTrailWorld: Matrix | null = null
     private powerStrikeTrailActive = false
-    private elementalSwing?: WeaponElementalDamage
-    private elementalTrailParticles?: ParticleSystem
+    private elementalEnchant?: WeaponElementalDamage
+    private elementalProgress?: number
+    private elementalPose?: { base: Vector3, point: Vector3, boundsWorld?: Matrix }
+    private elementalAura?: ElementalWeaponAura
+    private lightning?: WeaponLightningAura
     hasSwordParticles: boolean = false
     particleSystem: GPUParticleSystem | null = null
 
@@ -207,27 +212,84 @@ export class EquipItem {
 
     updateWeaponTrail(instance: Matrix, meshWorld: Matrix) {
         const tip = this.weaponTrailTip, point = this.type.weaponTipInMesh
-        if (!tip || !point || (!this.weaponTrail?.isEnabled() && !this.weaponTrailStartDelayEnd)) return
+        const trailActive = tip && point && (this.weaponTrail?.isEnabled() || this.weaponTrailStartDelayEnd > 0)
+        if (!trailActive && !this.elementalEnchant) return
 
         // Thin instances render with both matrices. Sample the same pose before updating the trail.
-        const world = this.weaponTrailWorld!
+        const world = this.weaponTrailWorld ??= Matrix.Identity()
         instance.multiplyToRef(meshWorld, world)
-        Vector3.TransformCoordinatesToRef(point, world, tip.position)
-        world.decompose(undefined, tip.rotationQuaternion!, undefined)
-        const emitterScale = this.trailProfile?.emitterScale
-        if (emitterScale) tip.scaling.copyFrom(emitterScale)
-        else this.parent.worldMatrix.decompose(tip.scaling)
-        tip.computeWorldMatrix(true)
-        this.updateWeaponTrailFade()
-        if (this.elementalSwing && !this.elementalTrailParticles && this.weaponTrail?.isEnabled()) {
-            this.elementalTrailParticles = createElementalWeaponTrail(tip.getScene(), tip.position, this.elementalSwing)
+        if (trailActive) {
+            Vector3.TransformCoordinatesToRef(point, world, tip.position)
+            world.decompose(undefined, tip.rotationQuaternion!, undefined)
+            const emitterScale = this.trailProfile?.emitterScale
+            if (emitterScale) tip.scaling.copyFrom(emitterScale)
+            else this.parent.worldMatrix.decompose(tip.scaling)
+            tip.computeWorldMatrix(true)
+            this.updateWeaponTrailFade()
+        }
+        if (this.elementalEnchant && this.type.mesh) {
+            this.updateElementalEffect(this.type.mesh.getScene(), world, point, this.elementalEnchant)
         }
     }
 
+    private updateElementalEffect(scene: Scene, world: Matrix, tip: Vector3 | null, enchant: WeaponElementalDamage) {
+        const pose = this.elementalPose ??= { base: Vector3.Zero(), point: Vector3.Zero() }
+        const bounds = this.type.weaponBoundsInMesh ?? undefined
+        let boundsWorld: Matrix | undefined
+        if (bounds) {
+            // Preserve the authored orientation, including the rotated polearm boxes.
+            boundsWorld = pose.boundsWorld ??= Matrix.Identity()
+            bounds.getWorldMatrix().multiplyToRef(world, boundsWorld)
+        }
+        if (tip) {
+            Vector3.TransformCoordinatesToRef(tip, world, pose.point)
+            if (!bounds) {
+                world.getTranslationToRef(pose.base)
+                const length = Vector3.Distance(pose.point, pose.base)
+                Vector3.LerpToRef(pose.point, pose.base, Math.min(0.8, 0.49 / Math.max(0.01, length)), pose.base)
+            }
+        } else {
+            Vector3.TransformCoordinatesFromFloatsToRef(0, 0.07, 0, world, pose.base)
+            Vector3.TransformCoordinatesFromFloatsToRef(0, 0.36, 0, world, pose.point)
+        }
+        const charge = weaponElementalCharge(this.elementalProgress)
+        if (enchant.element === 'lightning') {
+            const lightning = this.lightning ??= new WeaponLightningAura(scene)
+            const time = Date.now()
+            if (bounds && boundsWorld && this.elementalProgress === undefined) {
+                lightning.updateIdle(bounds, boundsWorld, time, enchant.percent)
+            } else {
+                lightning.update(pose.base, pose.point, time, enchant.percent, charge, bounds, boundsWorld)
+            }
+        } else {
+            const aura = this.elementalAura ??= new ElementalWeaponAura(scene, enchant.element)
+            aura.update(pose.base, pose.point, elementalEffectStrength(enchant.percent), charge, bounds, boundsWorld,
+                this.elementalProgress !== undefined)
+        }
+    }
+
+    setWeaponElementalEffect(enchant?: WeaponElementalDamage, progress?: number) {
+        const next = enchant && enchant.percent > 0 ? enchant : undefined
+        if (next?.element !== this.elementalEnchant?.element) {
+            this.lightning?.dispose()
+            this.lightning = undefined
+            this.elementalAura?.dispose()
+            this.elementalAura = undefined
+        }
+        this.elementalEnchant = next
+        this.elementalProgress = progress
+    }
+
+    getLightningOrigin() {
+        return this.lightning && this.elementalPose?.point
+    }
+
     setWeaponTrailEnabled(enabled: boolean, powerStrike: boolean = false, elementalSwing?: WeaponElementalDamage) {
-        this.stopElementalSwing()
         if (enabled) {
-            this.elementalSwing = elementalSwing
+            if (elementalSwing && !powerStrike) {
+                this.stopWeaponTrailImmediately()
+                return
+            }
             if (!this.weaponTrail && this.type.cbData.weaponTipPosition) {
                 this.weaponTrail = this.createWeaponTrail()
             }
@@ -238,7 +300,6 @@ export class EquipItem {
     }
 
     stopWeaponTrailImmediately() {
-        this.stopElementalSwing()
         const trail = this.weaponTrail
         if (!trail) {
             return
@@ -253,12 +314,6 @@ export class EquipItem {
         trail.setEnabled(false)
         trail.visibility = 1
         trail.reset()
-    }
-
-    private stopElementalSwing() {
-        this.elementalSwing = undefined
-        this.elementalTrailParticles?.stop()
-        this.elementalTrailParticles = undefined
     }
 
     disposeWeaponTrail() {
@@ -453,6 +508,7 @@ export class EquipItemType {
     cbData: EquipCbItem
     materialBatches?: ReadonlyMap<number, EquipItemType>
     weaponTipInMesh: Vector3 | null = null
+    weaponBoundsInMesh: BoundingBox | null = null
     _thinReady: boolean = false
     uvBufferDirty: boolean
     castsShadows: boolean = false
@@ -481,7 +537,12 @@ export class EquipItemType {
 
         // MergeMeshes bakes this transform into the model vertices, including the glTF root conversion.
         const weaponTip = this.cbData.weaponTipPosition
-        this.weaponTipInMesh = weaponTip ? Vector3.TransformCoordinates(weaponTip, source.computeWorldMatrix(true)) : null
+        const bounds = this.cbData.weaponBounds
+        const sourceWorld = source.computeWorldMatrix(true)
+        this.weaponTipInMesh = weaponTip ? Vector3.TransformCoordinates(weaponTip, sourceWorld) : null
+        this.weaponBoundsInMesh = bounds
+            ? new BoundingBox(bounds.minimum, bounds.maximum, bounds.getWorldMatrix().multiply(sourceWorld))
+            : null
 
         const mesh = Mesh.MergeMeshes([source], true, undefined, new EquipBatchMesh(source.name + '_merged', scene))!
         if (material != null) {
@@ -705,6 +766,7 @@ export const EquipManager = {
 
     removeEquippedItem(item: EquipItem) {
         item.stopWeaponTrailImmediately()
+        item.setWeaponElementalEffect()
         if (item.particleSystem) {
             item.particleSystem.stop()
             item.particleSystem.dispose()

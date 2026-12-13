@@ -4,6 +4,7 @@ import {cavernTerrainForType, cavernTileForType, isCavernWall, type CavernBiome}
 import type {MapBlock} from '@/data/worldDataManager'
 import {Lights} from '@/babylon/scene/lights'
 import {addPartyLighting} from '@/babylon/scene/lighting/partyLighting'
+import {addImpactLighting} from '@/babylon/scene/lighting/impactLighting'
 import {ActiveMeshFreezer} from '@/babylon/scene/activeMeshFreezer'
 import {Settings} from '@/settings/settings'
 import {ViewportManager} from '@/utils/viewport'
@@ -520,6 +521,7 @@ export class CavernWorldRenderer {
         })
         const reveal = createCavernRockMaterial(scene, this.playerReveal, mask)
         addPartyLighting(reveal)
+        addImpactLighting(reveal)
         StepMarksRenderer.field?.configure(rock, {soil: '1.0', cavern: true})
         StepMarksRenderer.field?.configure(reveal, {soil: '1.0', cavern: true})
         reveal.onBindObservable.add(() => {

@@ -43,8 +43,8 @@ function fixture(t) {
         './batLightningEffect': {BatLightningEffect},
         '@game/game/mechanics/constants': loadTsWithStubs('../../server/darkenlight_server/src/game/mechanics/constants.ts'),
     })
-    const play = (kind, visible = () => true, onLaunch) => new MonsterAttackEffect(scene, kind, 800, {
-        visible, onLaunch, groundHeight: () => 0.25, target: point => {point.x = targetX},
+    const play = (kind, visible = () => true, onLaunch, onImpact) => new MonsterAttackEffect(scene, kind, 800, {
+        visible, onLaunch, onImpact, groundHeight: () => 0.25, target: point => {point.x = targetX},
         mouth: (_target, point, direction) => {
             point.x = mouthX
             direction.y = mouthPitch
@@ -91,7 +91,7 @@ test('interrupting a launched breath stops emission and leaves the particles to 
 
 test('lightning cues sound at release and disposes when landed sparks fade', t => {
     const {play, frame, events, observers} = fixture(t)
-    play('batLightning', undefined, origin => events.push(['sound', origin.x]))
+    play('batLightning', undefined, origin => events.push(['sound', origin.x]), target => events.push(['hit sound', target.x]))
     frame(339)
     assert.deepEqual(events, [['charge', 0.5]])
     frame(340)
@@ -99,32 +99,119 @@ test('lightning cues sound at release and disposes when landed sparks fade', t =
     frame(890)
     frame(990)
     assert.deepEqual(events, [
-        ['charge', 0.5], ['launch', 0.5, 2, 180], ['sound', 0.5], ['finish'],
+        ['charge', 0.5], ['launch', 0.5, 2, 180], ['sound', 0.5], ['finish'], ['hit sound', 2],
         ['tail', 550, 0.25], ['tail', 650, 0.25], ['dispose'],
     ])
     assert.equal(observers.size, 0)
 })
 
+function loadBatLightning(core) {
+    const glow = loadTsWithStubs('src/babylon/gfx/spellGlowLayer.ts', {'@babylonjs/core': core})
+    const ribbons = loadTsWithStubs('src/babylon/gfx/lightningRibbons.ts', {'@babylonjs/core': core, './spellGlowLayer': glow})
+    const lighting = loadTsWithStubs('src/babylon/scene/lighting/impactLighting.ts', {'@babylonjs/core': core})
+    const dependencies = {'@babylonjs/core': core, './lightningRibbons': ribbons, './spellGlowLayer': glow,
+        '@/babylon/scene/lighting/impactLighting': lighting}
+    const lightningImpact = loadTsWithStubs('src/babylon/gfx/lightningImpact.ts', dependencies, ['./lightningGroundSparks', './lightningScorchMarks'])
+    const {BatLightningEffect} = loadTsWithStubs('src/babylon/gfx/batLightningEffect.ts', {
+        ...dependencies, './lightningImpact': lightningImpact,
+    })
+    return {BatLightningEffect, glow, lighting}
+}
+
 test('lightning impact sparks continue after the discharge without ground sparks', async () => {
     const core = await import('@babylonjs/core/index.js')
-    const {BatLightningEffect} = loadTsWithStubs('src/babylon/gfx/batLightningEffect.ts', {'@babylonjs/core': core})
+    const {BatLightningEffect, glow} = loadBatLightning(core)
     const engine = new core.NullEngine()
     const scene = new core.Scene(engine)
     scene.activeCamera = new core.FreeCamera('camera', new core.Vector3(2, 2, 5), scene)
     scene.activeCamera.getViewMatrix()
+    glow.configureSpellGlowLayer(scene, true, false)
     const effect = new BatLightningEffect(scene)
     const origin = new core.Vector3(0, 0.6, 0)
     const target = new core.Vector3(1, 0.5, 0)
     try {
         effect.launch(origin, target, 180)
         effect.emit(0.5, origin, target)
-        effect.finish()
-        assert.equal(effect.mesh.isEnabled(), true)
+        effect.finish(target)
+        const mesh = scene.getMeshByName('batLightning')
+        const [layer] = scene.effectLayers
+        assert.ok(layer._mainTexture.renderList.includes(mesh) && layer._useMeshMaterial(mesh))
+        assert.equal(mesh.isEnabled(), true)
         assert.equal(effect.updateTail(205), true)
-        assert.ok(effect.segmentCount > 0)
-        assert.equal(effect.updateTail(330), false)
+        assert.ok(mesh.getVerticesData(core.VertexBuffer.ColorKind).some((value, i) => i % 4 === 3 && value > 0))
+        assert.equal(effect.updateTail(370), false)
     } finally {
         effect.dispose()
+        scene.dispose()
+        engine.dispose()
+    }
+})
+
+test('bat lightning flashes and sends glowing arcs around the target even when the impact frame is skipped', async t => {
+    const core = await import('@babylonjs/core/index.js')
+    const {BatLightningEffect, glow, lighting} = loadBatLightning(core)
+    const {MonsterAttackEffect} = loadTsWithStubs('src/babylon/gfx/monsterAttackEffect.ts', {
+        '@babylonjs/core': core, './batLightningEffect': {BatLightningEffect},
+        '@game/game/mechanics/constants': loadTsWithStubs('../../server/darkenlight_server/src/game/mechanics/constants.ts'),
+    })
+    const engine = new core.NullEngine()
+    const scene = new core.Scene(engine)
+    scene.activeCamera = new core.FreeCamera('camera', new core.Vector3(2, 2, 5), scene)
+    scene.activeCamera.getViewMatrix()
+    glow.configureSpellGlowLayer(scene, true, false)
+    const receiver = new core.PBRMaterial('impact receiver', scene)
+    lighting.addImpactLighting(receiver)
+    const plugin = receiver.pluginManager.getPlugin('ImpactLighting')
+    const lightStrength = () => {
+        let strength = 0
+        plugin.hardBindForSubMesh({updateFloat4: (_name, _x, _y, _z, power) => { strength = Math.max(strength, power) }})
+        return strength
+    }
+    const target = new core.Vector3(1.7, 0.9, 0.3)
+    let time = 0
+    t.mock.method(performance, 'now', () => time)
+    const frame = value => {
+        time = value
+        scene.onBeforeRenderObservable.notifyObservers(scene)
+    }
+    try {
+        new MonsterAttackEffect(scene, 'batLightning', 800, {
+            target: point => point.copyFrom(target),
+            mouth: (_target, point, direction) => {
+                point.set(0, 0.7, 0)
+                direction.set(1, 0, 0)
+            },
+            groundHeight: (x, z) => x + z > 1.8 ? 0.1 : 0,
+        })
+        frame(320)
+        const [layer] = scene.effectLayers
+        const inGlow = mesh => layer._mainTexture.renderList.includes(mesh) && layer._useMeshMaterial(mesh)
+        const bolt = scene.getMeshByName('batLightning')
+        assert.ok(inGlow(bolt))
+        const joined = bolt.getVerticesData(core.VertexBuffer.ColorKind)
+        assert.ok(joined.some((value, i) => i % 4 === 3 && value > 0.15))
+        assert.ok(joined.every((value, i) => i % 4 !== 3 || value === 0 || joined[i - 3] === 1), 'charge draws only the linked arcs')
+        frame(340)
+        assert.equal(lightStrength(), 0)
+        frame(520)
+        assert.ok(lightStrength() > 1)
+        const arcs = scene.getMeshByName('lightningDischarge')
+        const marks = scene.getMeshByName('lightningGroundEmbers')
+        assert.ok(inGlow(arcs) && inGlow(scene.getMeshByName('lightningImpactFlash')))
+        const positions = marks.getVerticesData(core.VertexBuffer.PositionKind)
+        const landings = Array.from({length: 8}, (_, i) => core.Vector3.FromArray(positions, (i * 9 + 4) * 3))
+        for (const axis of ['x', 'z']) {
+            assert.ok(landings.some(end => end[axis] < target[axis] - 0.2))
+            assert.ok(landings.some(end => end[axis] > target[axis] + 0.2))
+        }
+        assert.ok(landings.every(end => Math.abs(end.y - (end.x + end.z > 1.8 ? 0.124 : 0.024)) < 0.00001))
+        frame(765)
+        assert.equal(lightStrength(), 0)
+        assert.ok(arcs.getVerticesData(core.VertexBuffer.ColorKind).some((value, i) => i % 4 === 3 && value > 0.2))
+        frame(1790)
+        assert.ok(arcs.isDisposed() && marks.isDisposed())
+        assert.equal(layer.isEnabled, false)
+    } finally {
         scene.dispose()
         engine.dispose()
     }

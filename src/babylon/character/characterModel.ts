@@ -22,6 +22,7 @@ import type { CharacterGender } from './characterAppearance'
 import { HUMAN_ANIMATION_SPEED, WAND_RELEASE_FRAME, prepareHumanSkeleton } from './humanModelRig'
 import { MagicArrow } from '@game/game/spells/magicArrow'
 import type {WeaponElementalDamage} from '@game/game/mechanics/constants'
+import { BOW_LIGHTNING_RELEASE_PROGRESS } from '@/babylon/gfx/weaponLightningEffect'
 import { applyCharacterEquipmentFitting } from './characterEquipmentFitting'
 import { isLeatherArmorModelId } from '@game/character/items/codebook/armorsCodebook'
 import { StaticsManager } from '@/babylon/world/statics/staticsManager'
@@ -347,6 +348,18 @@ export class CharacterModel implements EquipBearer {
             this.worldMatrix.decompose(undefined, this.rotationQuaternion, undefined)
         }
 
+        if (this.weaponEquipItem) {
+            const now = Date.now()
+            const {autoAttackStart, autoAttackEnd} = this.parent
+            const attacking = !this.parent.dead && autoAttackEnd > now
+            const enchant = (attacking ? this.parent.autoAttackMessage?.el : undefined) ?? this.parent.getWeapon()?.elementalEnchant
+            const show = !this.parent.dead && Settings.isCombatEffectEnabled(this.parent === MyPlayer.myChar ||
+                (attacking && this.parent.autoAttackTarget === MyPlayer.myChar))
+            const progress = show && enchant && attacking && autoAttackStart > 0 && autoAttackEnd > autoAttackStart
+                ? (now - autoAttackStart) / (autoAttackEnd - autoAttackStart) * (this.parent.isWeaponRanged() ? BOW_LIGHTNING_RELEASE_PROGRESS : 1)
+                : undefined
+            this.weaponEquipItem.setWeaponElementalEffect(show ? enchant : undefined, progress)
+        }
         this.equipSet.forEach((item) => {
             item.onFrame()
         })

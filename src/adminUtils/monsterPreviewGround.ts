@@ -6,6 +6,7 @@ import { MapBlock } from '@/data/worldDataManager'
 import { createGrassAtlas } from './terrainAtlasPreview'
 import { createTerrainFoliageRenderer } from './terrainFoliageRenderer'
 import { createTerrainPreviewGeometry } from './terrainPreviewGeometry'
+import { addImpactLighting } from '@/babylon/scene/lighting/impactLighting'
 
 export function createMonsterPreviewGround(scene: Scene, ground: Mesh) {
     const radius = 12
@@ -18,6 +19,7 @@ export function createMonsterPreviewGround(scene: Scene, ground: Mesh) {
     stage.position.set(-radius, 0, -radius)
 
     const surface = createGrassAtlas(ground, 'monsterPreviewGrassSurface', type)
+    addImpactLighting(surface.material)
     surface.mesh.parent = stage
     surface.render(createTerrainPreviewGeometry([type]).render(map, undefined, undefined, 0, 0, false))
 

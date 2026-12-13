@@ -2,8 +2,9 @@ import monsterNames from 'virtual:admin-monster-names'
 import { createMonsterEquipmentEditor } from './monsterEquipmentEditor'
 import { createPreviewCharacter } from './previewCharacter'
 import { SpecimenPrefabs } from '@/babylon/world/statics/objects/specimens'
-import { ArcRotateCamera, Mesh, Scene, TransformNode, Vector3, type Matrix } from '@babylonjs/core'
+import { ArcRotateCamera, Color3, Engine, LinesMesh, Mesh, Scene, TransformNode, Vector3, VertexBuffer, VertexData, type Matrix } from '@babylonjs/core'
 import type { CharacterModel } from '@/babylon/character/characterModel'
+import { AudioManager, BodySoundTypes, MonsterAttackSoundTypes } from '@/babylon/audio/audioManager'
 import type { Monster } from '@/babylon/monsters/monster'
 import { MonsterModel } from '@/babylon/monsters/monsterModel'
 import { KOBOLD_BOW, MonsterCodebook, MonsterGroups, MonsterTypes } from '@/babylon/monsters/codebook/monsterCodebook'
@@ -35,6 +36,7 @@ import { clearMonsterAttackEffects, getMonsterAttackAnimationSpeed, MonsterAttac
     type MonsterAttackEffectKind } from '@/babylon/gfx/monsterAttackEffect'
 import { createTerrainPreview } from './terrainPreview'
 import { createMonsterPreviewGround } from './monsterPreviewGround'
+import { configureSpellGlowLayer } from '@/babylon/gfx/spellGlowLayer'
 import { createIndoorPreview, type IndoorWalkAnimation } from './indoorPreview'
 import { createPrimitiveCampPreview } from './primitiveCampPreview'
 import { createStaticBiomePreview } from './staticBiomePreview'
@@ -105,6 +107,11 @@ export async function installAssetPreview(
     const assetHint = hint.textContent
     const characterControls = document.createElement('div')
     while (panel.children.length > 1) characterControls.append(panel.children[1])
+    const weaponBoundsControl = document.createElement('label')
+    weaponBoundsControl.className = 'admin-utils__checkbox'
+    weaponBoundsControl.innerHTML = '<input type="checkbox" id="adminUtilsWeaponBounds"> Zobrazit box zbraně'
+    characterControls.prepend(weaponBoundsControl)
+    const showWeaponBounds = weaponBoundsControl.querySelector('input')!
     panel.append(characterControls)
     panel.append(weaponEffects.controls)
     const tabs = document.createElement('nav')
@@ -149,9 +156,20 @@ export async function installAssetPreview(
     const error = get<HTMLParagraphElement>('assetError')
     let tab = 'Postava'
     const storageKey = 'darkenlight.adminUtils.preview'
-    let saved: {tab?: string, choice?: string} = {}
-    try { saved = JSON.parse(localStorage.getItem(storageKey) || '{}') } catch { /* Ignore old sandbox settings. */ }
-    if (saved.choice?.startsWith('tree:')) {
+    let saved: {tab?: string, choice?: string, weaponBounds?: boolean, rotation?: number} = {}
+    try { saved = JSON.parse(localStorage.getItem(storageKey) ?? 'null') ?? {} } catch { /* Ignore old sandbox settings. */ }
+    if (typeof saved.weaponBounds === 'boolean') showWeaponBounds.checked = saved.weaponBounds
+    if (typeof saved.rotation === 'number' && Number.isFinite(saved.rotation)) rotationSlider.valueAsNumber = saved.rotation
+    const savePreview = () => {
+        try {
+            localStorage.setItem(storageKey, JSON.stringify({
+                tab, choice: controls.hidden ? undefined : choice.value,
+                weaponBounds: showWeaponBounds.checked, rotation: rotationSlider.valueAsNumber,
+            }))
+        } catch { /* The preview also works without storage. */ }
+    }
+    showWeaponBounds.addEventListener('change', savePreview)
+    if (typeof saved.choice === 'string' && saved.choice.startsWith('tree:')) {
         const species = TREE_SPECIES_BY_TYPE.get(Number(saved.choice.slice(5)))
         if (species) saved.choice = 'lowpoly:' + species
     }
@@ -253,7 +271,10 @@ export async function installAssetPreview(
         parent.rotation.y = Number(rotationSlider.value) * Math.PI / 180
         rotationOutput.value = rotationSlider.value + '°'
     }
-    rotationSlider.addEventListener('input', rotatePreview)
+    rotationSlider.addEventListener('input', () => {
+        rotatePreview()
+        savePreview()
+    })
     WorldRenderer.worldParentNode = parent
     const contactMaterial = WorldRenderer.createStaticBlockMaterial(scene, true)
     const staticContact = WorldRenderer.staticTerrainContact
@@ -464,7 +485,7 @@ export async function installAssetPreview(
     const show = async (reset: boolean, roofTone?: RoofTileTone) => {
         clear()
         const current = generation
-        localStorage.setItem(storageKey, JSON.stringify({tab, choice: choice.value}))
+        savePreview()
         error.textContent = ''
         if (tab === 'Statics' || tab === 'Buildings') biomes.labelPlots()
         if (!choice.value) return
@@ -695,7 +716,10 @@ export async function installAssetPreview(
             const isCamp = name === 'Primitive Camp'
             const isWeaponEffects = name === 'Weapon Effects'
             if ((isIndoor || isCamp) && tab === name) return
-            if (!isWeaponEffects) weaponEffects.setActive(false)
+            if (!isWeaponEffects) {
+                weaponEffects.setActive(false)
+                configureSpellGlowLayer(scene, name === 'Monsters', false)
+            }
             indoor.setActive(false)
             camp.setActive(false)
             tab = name; clear()
@@ -721,7 +745,7 @@ export async function installAssetPreview(
             hint.textContent = name === 'Terrain' ? 'Pravým tlačítkem posouvej · kolečkem přibližuj' : assetHint
             if (isCamp) hint.textContent = 'Frostmere Isle ? 910 / 975'
             if (isIndoor) hint.textContent = 'Levým kliknutím jdi · tažením otáčej · pravým posouvej · kolečkem přibližuj'
-            if (controls.hidden) localStorage.setItem(storageKey, JSON.stringify({tab: name}))
+            if (controls.hidden) savePreview()
             else list(true)
             if (name === 'Postava') {camera.target.set(0, 1.05, 0); camera.radius = 3.45; rotatePreview()}
         }
@@ -737,9 +761,15 @@ export async function installAssetPreview(
         if (tab === 'Buildings' && (choice.value === '1' || choice.value === '2')) humanHouse?.setView(roof.checked)
         else BuildingManager.buildings.forEach(b => { if ('roofMesh' in b) b.roofMesh.setEnabled(roof.checked) })
     }
-    animation.onchange = () => play(true)
+    animation.onchange = () => {
+        Engine.audioEngine?.unlock()
+        play(true)
+    }
     loop.onchange = () => play()
-    get('assetPlay').onclick = () => play()
+    get('assetPlay').onclick = () => {
+        Engine.audioEngine?.unlock()
+        play()
+    }
     weapon.onchange = updateWeapon
     shield.onchange = updateShield
     sizeComparison.onchange = () => void updateSizeComparison()
@@ -754,6 +784,41 @@ export async function installAssetPreview(
     }
     const savedTab = Array.from(tabs.querySelectorAll('button')).find(b => b.textContent === saved.tab)
     savedTab?.click()
+    rotationOutput.value = rotationSlider.value + '°'
+    let weaponBoundsMesh: LinesMesh | undefined
+    const weaponBoundsPositions = new Float32Array(8 * 3)
+    const weaponBoundsCorner = Vector3.Zero()
+    scene.onBeforeActiveMeshesEvaluationObservable.add(() => {
+        const item = tab === 'Postava' && showWeaponBounds.checked ? getCharacter().weaponEquipItem : null
+        const mesh = item?.type.mesh
+        const bounds = item?.type.weaponBoundsInMesh
+        if (!item || !mesh?.isEnabled() || !bounds) {
+            weaponBoundsMesh?.setEnabled(false)
+            return
+        }
+
+        const meshWorld = mesh.getWorldMatrix()
+        for (const [index, corner] of bounds.vectorsWorld.entries()) {
+            item.transformMeshPointToRef(corner, weaponBoundsCorner)
+            Vector3.TransformCoordinatesToRef(weaponBoundsCorner, meshWorld, weaponBoundsCorner)
+            weaponBoundsCorner.toArray(weaponBoundsPositions, index * 3)
+        }
+
+        if (!weaponBoundsMesh) {
+            weaponBoundsMesh = new LinesMesh('characterWeaponBounds', scene)
+            weaponBoundsMesh.color = new Color3(0.25, 1, 0.8)
+            weaponBoundsMesh.isPickable = false
+            weaponBoundsMesh.alwaysSelectAsActiveMesh = true
+            const data = new VertexData()
+            data.positions = weaponBoundsPositions
+            // Edges in Babylon's BoundingBox.vectorsWorld corner order.
+            data.indices = [0, 2, 2, 5, 5, 3, 3, 0, 4, 7, 7, 1, 1, 6, 6, 4, 0, 4, 2, 7, 5, 1, 3, 6]
+            data.applyToMesh(weaponBoundsMesh, true)
+        } else {
+            weaponBoundsMesh.updateVerticesData(VertexBuffer.PositionKind, weaponBoundsPositions)
+            weaponBoundsMesh.setEnabled(true)
+        }
+    })
     scene.onBeforeRenderObservable.add(() => {
         if (!monster) return
         if (monster.template.shornAppearance) monster.updateDistanceLod()
@@ -796,10 +861,22 @@ export async function installAssetPreview(
             if (attackPreviewFrame < 0 || frame < attackPreviewFrame) {
                 const model = monster
                 const kind = attackPreviewEffect
+                const isLightning = kind === 'batLightning'
                 const {previewTarget} = MonsterAttackEffects[kind]
                 new MonsterAttackEffect(scene, kind, attackPreviewDuration, {
-                    target: position => Vector3.TransformCoordinatesToRef(previewTarget, model.node.getWorldMatrix(), position),
+                    target: position => {
+                        if (isLightning && comparison?.model?.isEnabled()) {
+                            position.copyFrom(comparison.node.getAbsolutePosition())
+                                .addInPlaceFromFloats(0, comparison.parent.getModelHeight() * 0.48, 0)
+                        } else {
+                            Vector3.TransformCoordinatesToRef(previewTarget, model.node.getWorldMatrix(), position)
+                        }
+                    },
                     mouth: (target, position, direction) => model.readAttackEffectMouth(kind, target, position, direction),
+                    onLaunch: isLightning ? () => AudioManager.playMonsterAttack(MonsterAttackSoundTypes.LIGHTNING) : undefined,
+                    onImpact: isLightning ? () => {
+                        if (comparison?.model?.isEnabled()) AudioManager.playWeaponHit(model.type.weaponSoundType, BodySoundTypes.HARD)
+                    } : undefined,
                     groundHeight: () => monsterGround?.position.y,
                 }, frame / length * attackPreviewDuration)
             }

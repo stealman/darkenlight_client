@@ -15,6 +15,37 @@ function loadModule(path, dependencies, clock = Date, globals = {}) {
     return exports
 }
 
+function loadWeaponEffects(core) {
+    const strength = loadModule('babylon/gfx/enchantmentEffectStrength.ts', {})
+    const glow = loadModule('babylon/gfx/spellGlowLayer.ts', {'@babylonjs/core': core})
+    const ribbons = loadModule('babylon/gfx/lightningRibbons.ts', {'@babylonjs/core': core, './spellGlowLayer': glow})
+    const groundSparks = loadModule('babylon/gfx/lightningGroundSparks.ts', {'@babylonjs/core': core, './lightningRibbons': ribbons})
+    const impactLighting = loadModule('babylon/scene/lighting/impactLighting.ts', {'@babylonjs/core': core})
+    const scorchMarks = loadModule('babylon/gfx/lightningScorchMarks.ts', {'@babylonjs/core': core, './lightningRibbons': ribbons})
+    const lightning = loadModule('babylon/gfx/weaponLightningEffect.ts', {
+        '@babylonjs/core': core, './lightningRibbons': ribbons, './enchantmentEffectStrength': strength,
+    })
+    const lightningImpact = loadModule('babylon/gfx/lightningImpact.ts', {
+        '@babylonjs/core': core, './lightningRibbons': ribbons,
+        './lightningGroundSparks': groundSparks, './lightningScorchMarks': scorchMarks, './spellGlowLayer': glow,
+        '@/babylon/scene/lighting/impactLighting': impactLighting,
+    })
+    const enchantWisps = loadModule('babylon/gfx/elementalWeaponWisps.ts', {'@babylonjs/core': core, './lightningRibbons': ribbons})
+    const flameWake = loadModule('babylon/gfx/weaponFlameWake.ts', {'@babylonjs/core': core, './spellGlowLayer': glow})
+    const enchantParticles = loadModule('babylon/gfx/elementalWeaponParticles.ts', {
+        '@babylonjs/core': core, './elementalWeaponWisps': enchantWisps, './weaponFlameWake': flameWake,
+    })
+    const elementalGroundImpact = loadModule('babylon/gfx/elementalGroundImpact.ts', {
+        '@babylonjs/core': core, './elementalWeaponParticles': enchantParticles,
+    })
+    const elemental = loadModule('babylon/gfx/elementalWeaponEffect.ts', {
+        '@babylonjs/core': core, './lightningImpact': lightningImpact, './enchantmentEffectStrength': strength,
+        './elementalGroundImpact': elementalGroundImpact, './elementalWeaponParticles': enchantParticles,
+        '@/babylon/scene/lighting/impactLighting': impactLighting,
+    })
+    return {elemental, enchantParticles, flameWake, lightning, impactLighting, glow, strength}
+}
+
 test('aggro alert pulses above the HP bar for five seconds and ignores other worlds', () => {
     const MyPlayer = {worldId: 7}
     const monster = {hpPercent: 100, getNameTextNodeScreenPosition: () => ({x: 100, y: 80})}
@@ -296,12 +327,16 @@ test('weapon trail follows the rendered tip for item offsets and full bone attac
     const {Bone, Matrix, MeshBuilder, NullEngine, Quaternion, Scene, Skeleton, Vector3} = core
     const engine = new NullEngine()
     const scene = new Scene(engine)
+    scene.activeCamera = new core.FreeCamera('camera', new Vector3(3, 5, 6), scene)
+    scene.activeCamera.getViewMatrix()
     let now = 1000
     const compactMaterial = new core.StandardMaterial('compact test trail', scene)
-    const elemental = loadModule('babylon/gfx/elementalWeaponEffect.ts', {'@babylonjs/core': core})
+    const {enchantParticles, lightning, strength} = loadWeaponEffects(core)
     const {EquipItem, EquipItemType, EquipManager} = loadModule('babylon/item/equipManager.ts', {
         '@babylonjs/core': core,
-        '@/babylon/gfx/elementalWeaponEffect': elemental,
+        '@/babylon/gfx/elementalWeaponParticles': enchantParticles,
+        '@/babylon/gfx/enchantmentEffectStrength': strength,
+        '@/babylon/gfx/weaponLightningEffect': lightning,
         '@/settings/settings': {Settings: {isDetailLevelMedium: () => false}},
         '@/babylon/materials': {Materials: {compactWeaponTrailMaterial: compactMaterial}},
         '@/babylon/scene/activeMeshFreezer': {ActiveMeshFreezer: {invalidate() {}}},
@@ -327,9 +362,9 @@ test('weapon trail follows the rendered tip for item offsets and full bone attac
         EquipManager.equippedItems.set(type, new Set([item]))
         skeleton.prepare()
         item.onFrame()
-        item.setWeaponTrailEnabled(true, false, {element: 'fire', percent: 18})
+        item.setWeaponTrailEnabled(true)
         EquipManager.onFrame()
-        assert.ok(!scene.particleSystems.some(system => system.name === 'elementalWeaponTrail'))
+        assert.ok(!scene.particleSystems.some(system => system.name.startsWith('elementalWeaponAura')))
         assert.equal(item.weaponTrail.material, compactMaterial)
         assert.equal(item.weaponTrail.diameter, 0.13)
         assert.equal(item.weaponTrail._segments, 16)
@@ -349,22 +384,93 @@ test('weapon trail follows the rendered tip for item offsets and full bone attac
             return expected
         }
         const first = verifyTrail()
-        const sparks = scene.particleSystems.find(system => system.name === 'elementalWeaponTrail')
-        assert.ok(sparks.emitter.equalsWithEpsilon(first))
-        let stopped = 0
-        sparks.onStoppedObservable.add(() => { stopped++ })
         item.attachUsingFullBoneTransform(Matrix.RotationX(0.8).multiply(Matrix.Translation(0.3, 0.2, 0)), false)
         const transformed = verifyTrail()
         assert.ok(Vector3.Distance(first, transformed) > 0.1)
-        assert.ok(sparks.emitter.equalsWithEpsilon(transformed))
         now += 111
         verifyTrail()
         item.setWeaponTrailEnabled(false)
-        assert.equal(stopped, 1)
         assert.equal(item.weaponTrailFadeEnd, now + 110)
         now += 110
         EquipManager.onFrame()
         assert.equal(item.weaponTrail.isEnabled(), false)
+        const bounds = new core.BoundingBox(new Vector3(-0.15, 0.41, -0.035), new Vector3(0.13, 1.03, 0.045),
+            Matrix.RotationZ(-0.47).multiply(Matrix.Translation(0.12, -0.04, 0.028)))
+        type.weaponBoundsInMesh = bounds
+        item.setWeaponElementalEffect({element: 'lightning', percent: 20})
+        EquipManager.onFrame()
+        assert.ok(item.getLightningOrigin().equalsWithEpsilon(transformed))
+        const aura = scene.getMeshByName('weaponLightningCharge')
+        const sampleCenters = new Set()
+        let longestArc = 0
+        for (let frame = 0; frame < 40; frame++) {
+            now += 34
+            bone.setPosition(new Vector3(0.1 * frame, 0.6, -0.03 * frame))
+            skeleton.prepare()
+            EquipManager.onFrame()
+            const meshToWorld = Matrix.FromArray(type.instanceBuffer).multiply(mesh.getWorldMatrix())
+            const worldToBox = bounds.getWorldMatrix().multiply(meshToWorld).invert()
+            const vertices = aura.getVerticesData(core.VertexBuffer.PositionKind)
+            const colors = aura.getVerticesData(core.VertexBuffer.ColorKind)
+            let minY = Infinity, maxY = -Infinity
+            for (let i = 0; i < vertices.length / 3; i += 2) {
+                // Each idle arc has four quads of four vertices each.
+                if (i % 16 === 0) {
+                    minY = Infinity
+                    maxY = -Infinity
+                }
+                if (colors[i * 4 + 3] <= 0.01) continue
+                const center = Vector3.Center(Vector3.FromArray(vertices, i * 3), Vector3.FromArray(vertices, i * 3 + 3))
+                Vector3.TransformCoordinatesToRef(center, worldToBox, center)
+                for (const axis of ['x', 'y', 'z']) {
+                    assert.ok(center[axis] >= bounds.minimum[axis] - 1e-5 && center[axis] <= bounds.maximum[axis] + 1e-5)
+                }
+                sampleCenters.add(center.y.toFixed(2))
+                minY = Math.min(minY, center.y)
+                maxY = Math.max(maxY, center.y)
+                longestArc = Math.max(longestArc, maxY - minY)
+            }
+        }
+        assert.ok(sampleCenters.size > 6, 'idle arcs sample different parts of the rotating blade box')
+        assert.ok(longestArc > (bounds.maximum.y - bounds.minimum.y) * 0.5, 'idle arcs can span over half the blade box length')
+        item.setWeaponElementalEffect({element: 'lightning', percent: 20}, 0.4)
+        const sparkBands = new Set(), sparkFaces = new Set()
+        for (let frame = 0; frame < 80; frame++) {
+            now += 19
+            bone.setPosition(new Vector3(4, 0.6 + frame * 0.02, -1.2))
+            skeleton.prepare()
+            EquipManager.onFrame()
+            const meshToWorld = Matrix.FromArray(type.instanceBuffer).multiply(mesh.getWorldMatrix())
+            const worldToBox = bounds.getWorldMatrix().multiply(meshToWorld).invert()
+            const vertices = aura.getVerticesData(core.VertexBuffer.PositionKind)
+            const colors = aura.getVerticesData(core.VertexBuffer.ColorKind)
+            for (let i = 0; i < vertices.length / 3; i += 4) {
+                if (colors[i * 4] !== 0 || colors[i * 4 + 3] <= 0.015) continue
+                const rear = Vector3.Center(Vector3.FromArray(vertices, i * 3), Vector3.FromArray(vertices, i * 3 + 3))
+                Vector3.TransformCoordinatesToRef(rear, worldToBox, rear)
+                const face = Math.abs(rear.z - bounds.minimum.z) < 1e-5 ? 'near' : Math.abs(rear.z - bounds.maximum.z) < 1e-5 ? 'far' : undefined
+                if (!face) continue
+                const along = (rear.y - bounds.minimum.y) / (bounds.maximum.y - bounds.minimum.y)
+                if (along < 0 || along >= 1) continue
+                sparkFaces.add(face)
+                sparkBands.add(Math.floor(along * 4))
+            }
+        }
+        assert.equal(sparkBands.size, 4, 'charged sparks start in every quarter of the rotating blade box')
+        assert.equal(sparkFaces.size, 2, 'charged sparks break away from both faces')
+        item.setWeaponElementalEffect({element: 'fire', percent: 20}, 0.82)
+        assert.equal(aura.isDisposed(), true)
+        EquipManager.onFrame()
+        const flame = scene.particleSystems.find(system => system.name === 'elementalWeaponAura-fire-flame')
+        const origin = Vector3.Zero()
+        flame.startPositionFunction(Matrix.Identity(), origin)
+        const meshToWorld = Matrix.FromArray(type.instanceBuffer).multiply(mesh.getWorldMatrix())
+        const worldToBox = bounds.getWorldMatrix().multiply(meshToWorld).invert()
+        const onBlade = Vector3.TransformCoordinates(origin, worldToBox)
+        assert.ok(onBlade.y >= bounds.minimum.y && onBlade.y <= bounds.maximum.y)
+        assert.ok(onBlade.z < bounds.minimum.z || onBlade.z > bounds.maximum.z)
+        item.setWeaponElementalEffect()
+        assert.ok(!scene.particleSystems.includes(flame))
         item.disposeWeaponTrail()
     } finally {
         scene.dispose()
@@ -372,53 +478,279 @@ test('weapon trail follows the rendered tip for item offsets and full bone attac
     }
 })
 
-test('elemental particles have distinct palettes and both trails and splashes grow with the enchant', async () => {
+test('elemental visual strength has a half-strength floor and grows more slowly toward the cap', () => {
+    const {elementalEffectStrength: strength} = loadModule('babylon/gfx/enchantmentEffectStrength.ts', {})
+    assert.equal(strength(0), 0)
+    assert.equal(strength(2), 0.5)
+    assert.equal(strength(5), 0.5)
+    assert.equal(strength(20), 1)
+    assert.equal(strength(35), 1)
+    assert.ok(strength(10) - strength(5) > strength(20) - strength(15))
+})
+
+test('elemental weapon auras ramp along the blade and hits layer distinct bursts, light and ground effects', async () => {
     const core = await import('@babylonjs/core/index.js')
-    const {createElementalWeaponTrail, ElementalWeaponImpactEffect} =
-        loadModule('babylon/gfx/elementalWeaponEffect.ts', {'@babylonjs/core': core})
+    const {elemental: {ElementalWeaponImpactEffect}, enchantParticles: {ElementalWeaponAura}, impactLighting} = loadWeaponEffects(core)
     const engine = new core.NullEngine()
     const scene = new core.Scene(engine)
     try {
-        const colors = new Set()
-        for (const element of ['fire', 'ice', 'lightning', 'poison']) {
-            const trail = createElementalWeaponTrail(scene, core.Vector3.Zero(), {element, percent: 5})
-            colors.add([...trail.getColorGradients()[1].color1.asArray()].join(','))
-        }
-        assert.equal(colors.size, 4)
-        const weak = createElementalWeaponTrail(scene, core.Vector3.Zero(), {element: 'ice', percent: 5})
-        const strong = createElementalWeaponTrail(scene, core.Vector3.Zero(), {element: 'ice', percent: 20})
-        const stacked = createElementalWeaponTrail(scene, core.Vector3.Zero(), {element: 'ice', percent: 35})
-        assert.ok(strong.emitRate > weak.emitRate)
-        assert.ok(strong.maxSize > weak.maxSize)
-        assert.ok(stacked.emitRate > strong.emitRate)
-        assert.ok(strong.emitRate * strong.maxLifeTime < strong.getCapacity())
-
         const target = {pos: new core.Vector3(5, 1, 0), getBoxSize: () => 1, getModelHeight: () => 2,
             isEffectVisible: includeDying => includeDying}
-        const splash = percent => {
-            const effect = new ElementalWeaponImpactEffect(scene, target, core.Vector3.Zero(), {element: 'ice', percent})
+        const receiver = new core.PBRMaterial('impact receiver', scene)
+        impactLighting.addImpactLighting(receiver)
+        const plugin = receiver.pluginManager.getPlugin('ImpactLighting')
+        const tints = new Set()
+        const base = core.Vector3.Zero(), tip = new core.Vector3(0, 1, 0)
+        for (const [element, primary] of [['fire', 'flame'], ['ice', 'shard'], ['poison', 'venom']]) {
+            const aura = new ElementalWeaponAura(scene, element)
+            aura.update(base, tip, .5, .12)
+            const layers = scene.particleSystems.filter(system => system.name.startsWith('elementalWeaponAura'))
+            assert.equal(layers.length, 2)
+            const idleRates = layers.map(layer => layer.emitRate)
+            aura.update(base, tip, .5, 1)
+            const weakRates = layers.map(layer => layer.emitRate)
+            aura.update(base, tip, 1, 1)
+            assert.ok(layers.every((layer, i) => layer.emitRate === weakRates[i] * 2 && weakRates[i] > idleRates[i]))
+            aura.dispose()
+            assert.equal(scene.particleSystems.length, 0)
+
+            const effect = new ElementalWeaponImpactEffect(scene, target, core.Vector3.Zero(), {element, percent: 20}, undefined, () => 1)
             effect.onStart(1000)
-            return {effect, system: scene.particleSystems.at(-1)}
+            const spray = scene.particleSystems.find(system => system.name === `elementalImpact-${element}-${primary}`)
+            assert.ok(spray.emitter.x < target.pos.x && spray.emitter.y > target.pos.y)
+            assert.ok(scene.particleSystems.length >= 3)
+            assert.ok(spray.manualEmitCount >= 30)
+            const surface = scene.getMeshByName(`elementalImpactGround-${element}`)
+            assert.ok(surface)
+            const groundFlames = scene.particleSystems.find(system => system.name === 'elementalImpactGround-fire-flames')
+            assert.equal(!!groundFlames, element === 'fire')
+            if (groundFlames) {
+                const flameOrigin = core.Vector3.Zero()
+                groundFlames.startPositionFunction(core.Matrix.Identity(), flameOrigin)
+                assert.equal(flameOrigin.y, 1.13)
+                assert.ok(core.Vector3.Distance(flameOrigin, target.pos) > .15)
+            }
+            plugin.hardBindForSubMesh({updateFloat4: (name, r, g, b) => { if (name.endsWith('Tint')) tints.add([r, g, b].join()) }})
+            effect.onUpdate(1350)
+            assert.ok(!effect.isFinished(1350))
+            assert.ok(effect.isFinished(2000))
+            effect.onEnd()
+            assert.ok(surface.isDisposed())
+            assert.equal(scene.particleSystems.length, 0)
         }
-        const lowImpact = splash(5)
-        const highImpact = splash(20)
-        assert.ok(highImpact.system.manualEmitCount > lowImpact.system.manualEmitCount)
-        assert.ok(highImpact.system.maxEmitPower > lowImpact.system.maxEmitPower)
-        assert.ok(highImpact.system.emitter.x < target.pos.x)
-        assert.ok(highImpact.system.emitter.y > target.pos.y)
-        assert.ok(highImpact.system.direction1.x < 0 && highImpact.system.direction2.x > 0)
-        highImpact.system.animate(true)
-        assert.equal(highImpact.system.particles.length, highImpact.system.getCapacity())
-        assert.equal(highImpact.effect.isFinished(1900), true)
-        highImpact.effect.onEnd()
-        assert.ok(!scene.particleSystems.includes(highImpact.system))
+        assert.equal(tints.size, 3)
     } finally {
         scene.dispose()
         engine.dispose()
     }
 })
 
-test('elemental splashes are triggered by confirmed enchanted hits on characters and monsters', async () => {
+test('elemental fire wake stitches blade poses together and fades after the swing', async () => {
+    const core = await import('@babylonjs/core/index.js')
+    const {flameWake: {WeaponFlameWake}} = loadWeaponEffects(core)
+    const engine = new core.NullEngine()
+    const scene = new core.Scene(engine)
+    try {
+        const trail = new WeaponFlameWake(scene)
+        const mesh = scene.getMeshByName('elementalWeaponFlameWake')
+        const base = core.Vector3.Zero(), tip = new core.Vector3(0, 1, 0)
+        const bounds = new core.BoundingBox(new core.Vector3(-.06, 0, -.02), new core.Vector3(.06, 1, .02))
+        trail.update(1000, base, tip, 0, bounds, core.Matrix.Identity())
+        assert.ok(!mesh.isEnabled())
+        trail.update(1016, base, tip, .8, bounds, core.Matrix.Identity())
+        trail.update(1032, base, tip, .8, bounds, core.Matrix.Translation(.13, 0, 0))
+        trail.update(1048, base, tip, .8, bounds, core.Matrix.Translation(.52, 0, 0))
+        assert.ok(mesh.isEnabled())
+        const positions = mesh.getVerticesData(core.VertexBuffer.PositionKind)
+        assert.ok(positions[0] > positions[6] && positions[6] > positions[12])
+        assert.ok(Math.abs(positions[4] - 1.07) < 1e-6)
+        assert.deepEqual(Array.from(mesh.getIndices().slice(0, 12)), [0, 1, 2, 2, 1, 3, 2, 3, 4, 4, 3, 5])
+        const colors = mesh.getVerticesData(core.VertexBuffer.ColorKind)
+        const peak = colors[3]
+        assert.ok(peak > colors[11] && colors[11] > 0)
+        trail.update(1100, base, tip, 0)
+        assert.ok(mesh.isEnabled() && mesh.getVerticesData(core.VertexBuffer.ColorKind)[3] < peak)
+        trail.update(1200, base, tip, 0)
+        assert.ok(!mesh.isEnabled())
+        trail.dispose()
+        assert.ok(mesh.isDisposed())
+    } finally {
+        scene.dispose()
+        engine.dispose()
+    }
+})
+
+test('weapon lightning builds to impact and sends staggered arcs to the terrain around the target', async () => {
+    const core = await import('@babylonjs/core/index.js')
+    const {elemental: {ElementalWeaponImpactEffect}, lightning, impactLighting, glow} = loadWeaponEffects(core)
+    const {WeaponLightningAura, weaponElementalCharge} = lightning
+    const engine = new core.NullEngine()
+    const scene = new core.Scene(engine)
+    scene.activeCamera = new core.FreeCamera('camera', new core.Vector3(-12, 12, -12), scene)
+    scene.activeCamera.getViewMatrix()
+    const alphaTotal = mesh => Array.from(mesh.getVerticesData(core.VertexBuffer.ColorKind))
+        .reduce((sum, value, i) => i % 4 === 3 ? sum + value : sum, 0)
+    try {
+        const charge = [undefined, 0.2, 0.4, 0.7, 0.95, 1].map(weaponElementalCharge)
+        assert.ok(charge.slice(1).every((strength, i) => strength > charge[i]))
+        assert.equal(charge.at(-1), 1)
+        const base = new core.Vector3(1, 0.9, 0)
+        const tip = new core.Vector3(1.7, 0.9, 0)
+        const aura = new WeaponLightningAura(scene)
+        const chargeMesh = scene.getMeshByName('weaponLightningCharge')
+        assert.equal(scene.effectLayers.length, 0)
+        glow.configureSpellGlowLayer(scene, true, false)
+        const [glowLayer] = scene.effectLayers
+        const glows = mesh => glowLayer._mainTexture.renderList.includes(mesh) && glowLayer._useMeshMaterial(mesh)
+        assert.ok(glowLayer.isEnabled && glows(chargeMesh))
+        const sample = (percent, phase) => {
+            aura.update(base, tip, 1040, percent, weaponElementalCharge(phase))
+            return alphaTotal(chargeMesh)
+        }
+        const idle = sample(20)
+        const weak = sample(5, 1)
+        const strong = sample(20, 1)
+        assert.ok(idle > 0 && strong > idle)
+        assert.ok(Math.abs(weak / strong - 0.5) < 0.01)
+        assert.ok(chargeMesh.getVerticesData(core.VertexBuffer.PositionKind)[0] >= base.x - 0.2)
+
+        const sparkReach = (phase, startTime) => {
+            let farthest = 0
+            for (let frame = 0; frame < 32; frame++) {
+                aura.update(base, tip, startTime + frame * 16, 5, weaponElementalCharge(phase))
+                const positions = chargeMesh.getVerticesData(core.VertexBuffer.PositionKind)
+                const colors = chargeMesh.getVerticesData(core.VertexBuffer.ColorKind)
+                for (let vertex = 0; vertex < positions.length / 3; vertex++) {
+                    if (colors[vertex * 4 + 3] < 0.04) continue
+                    const [x, y, z] = positions.slice(vertex * 3, vertex * 3 + 3)
+                    const closestX = Math.min(tip.x, Math.max(base.x, x))
+                    farthest = Math.max(farthest, Math.hypot(x - closestX, y - base.y, z - base.z))
+                }
+            }
+            return farthest
+        }
+        const idleReach = sparkReach(undefined, 1100)
+        const windupReach = sparkReach(0.65, 1700)
+        assert.ok(idleReach < 0.3 && windupReach > 0.45 && windupReach > idleReach * 1.8)
+
+        const target = {pos: new core.Vector3(2.4, 0, 0), getBoxSize: () => 0.6, getModelHeight: () => 1.8,
+            isEffectVisible: () => true}
+        const receiverMaterial = new core.PBRMaterial('impact receiver', scene)
+        impactLighting.addImpactLighting(receiverMaterial)
+        const lightingPlugin = receiverMaterial.pluginManager.getPlugin('ImpactLighting')
+        const flashStrength = () => {
+            let max = 0
+            lightingPlugin.hardBindForSubMesh({updateFloat4: (_name, _x, _y, _z, strength) => { max = Math.max(max, strength) }})
+            return max
+        }
+        const hit = new ElementalWeaponImpactEffect(scene, target, core.Vector3.Zero(), {element: 'lightning', percent: 20}, tip)
+        hit.onStart(1200)
+        const discharge = scene.getMeshByName('lightningDischarge')
+        const flash = scene.getMeshByName('lightningImpactFlash')
+        assert.ok(glows(discharge) && glows(flash))
+        const dischargeStart = alphaTotal(discharge)
+        assert.ok(dischargeStart > 0 && flash.position.x > tip.x)
+        assert.ok(Math.abs(discharge.getVerticesData(core.VertexBuffer.PositionKind)[0] - tip.x) < 0.1)
+        const peakLight = flashStrength()
+        assert.ok(peakLight > 1)
+        hit.onUpdate(1270)
+        assert.ok(flashStrength() > 0 && flashStrength() < peakLight)
+        hit.onUpdate(1350)
+        assert.equal(flashStrength(), 0)
+        assert.equal(alphaTotal(discharge), 0, 'secondary discharges require a terrain destination')
+        hit.onUpdate(1400)
+        assert.ok(!flash.isEnabled() && !glows(flash))
+        assert.equal(hit.isFinished(1560), true)
+        hit.onEnd()
+
+        const sampledFloors = []
+        const groundedHit = new ElementalWeaponImpactEffect(scene, target, core.Vector3.Zero(), {element: 'lightning', percent: 20}, tip, (x, z) => {
+            const floor = x < target.pos.x ? 0.1 : 0.25
+            sampledFloors.push(new core.Vector3(x, floor, z))
+            return floor
+        })
+        groundedHit.onStart(2000)
+        const groundMesh = scene.getMeshByName('lightningDischarge')
+        assert.ok(sampledFloors.length > 16, 'scorch geometry samples the terrain around each ground strike')
+        const sparkFloors = sampledFloors.slice(0, 8)
+        const arcFloors = sampledFloors.slice(8, 16)
+        const arcTargets = arcFloors.map(floor => floor.add(new core.Vector3(0, 0.045, 0)))
+        const marks = scene.getMeshByName('lightningGroundEmbers')
+        assert.ok(glows(groundMesh) && !glows(marks))
+        assert.equal(marks.material.alphaMode, core.Constants.ALPHA_ADD)
+        const markPositions = marks.getVerticesData(core.VertexBuffer.PositionKind)
+        const markProfiles = marks.getVerticesData(core.VertexBuffer.ColorKind)
+        assert.equal(markPositions.length, arcFloors.length * 9 * 3)
+        let lastScorchStart = 0
+        for (let i = 0; i < arcFloors.length; i++) {
+            const center = core.Vector3.FromArray(markPositions, (i * 9 + 4) * 3)
+            const expected = arcFloors[i].add(new core.Vector3(0, 0.024, 0))
+            assert.ok(center.equalsWithEpsilon(expected, 1e-5), `${center} should match ground strike ${expected}`)
+            const edge = core.Vector3.FromArray(markPositions, (i * 9 + 5) * 3)
+            const radius = Math.hypot(edge.x - center.x, edge.z - center.z)
+            assert.ok(radius >= 0.09 - 1e-6 && radius <= 0.14 + 1e-6)
+            lastScorchStart = Math.max(lastScorchStart, markProfiles[i * 9 * 4])
+        }
+        assert.ok(arcTargets.every(end => {
+            const radius = Math.hypot(end.x - target.pos.x, end.z - target.pos.z)
+            return radius >= 0.67 && radius <= 1.12
+        }))
+        for (const destinations of [arcTargets, sparkFloors]) {
+            for (const axis of ['x', 'z']) {
+                assert.ok(destinations.some(end => end[axis] < target.pos[axis] - 0.2))
+                assert.ok(destinations.some(end => end[axis] > target.pos[axis] + 0.2))
+            }
+        }
+        const peakBrightness = new Array(arcTargets.length).fill(0)
+        const arcOrigins = new Array(arcTargets.length).fill(null)
+        let lastArcTime = 0
+        for (let age = 40; age <= 630; age += 10) {
+            groundedHit.onUpdate(2000 + age)
+            const vertices = groundMesh.getVerticesData(core.VertexBuffer.PositionKind)
+            const colors = groundMesh.getVerticesData(core.VertexBuffer.ColorKind)
+            for (let i = 0; i < vertices.length / 12; i++) {
+                const brightness = colors[i * 16 + 3]
+                if (brightness < 0.03) continue
+                const end = core.Vector3.Center(core.Vector3.FromArray(vertices, i * 12 + 6), core.Vector3.FromArray(vertices, i * 12 + 9))
+                const arcIndex = arcTargets.findIndex(point => end.equalsWithEpsilon(point, 1e-5))
+                if (arcIndex >= 0) {
+                    const firstSegment = (i - 6) * 12
+                    arcOrigins[arcIndex] ??= core.Vector3.Center(core.Vector3.FromArray(vertices, firstSegment),
+                        core.Vector3.FromArray(vertices, firstSegment + 3))
+                    lastArcTime = age
+                    peakBrightness[arcIndex] = Math.max(peakBrightness[arcIndex], brightness)
+                }
+            }
+        }
+        assert.ok(peakBrightness.every(value => value > 0.3))
+        assert.ok(Math.max(...peakBrightness) - Math.min(...peakBrightness) > 0.015)
+        assert.ok(arcOrigins.every(origin => origin && origin.y > 0.5 && origin.y < 1.1))
+        assert.equal(new Set(arcOrigins.map(origin => origin.asArray().map(coordinate => coordinate.toFixed(3)).join(','))).size, 8)
+        assert.ok(lastArcTime > 400, 'secondary bolts remain visible past the previous midair burst')
+
+        assert.ok(!groundedHit.isFinished(2360))
+        groundedHit.onUpdate(2640)
+        const vertices = groundMesh.getVerticesData(core.VertexBuffer.PositionKind)
+        const colors = groundMesh.getVerticesData(core.VertexBuffer.ColorKind)
+        for (let i = 0; i < sparkFloors.length; i++) {
+            assert.ok(colors[i * 16 + 3] > 0)
+            const end = core.Vector3.Center(core.Vector3.FromArray(vertices, i * 12 + 6), core.Vector3.FromArray(vertices, i * 12 + 9))
+            assert.ok(end.equalsWithEpsilon(sparkFloors[i].add(new core.Vector3(0, 0.035, 0)), 1e-5))
+        }
+        assert.equal(groundedHit.isFinished(2000 + lastScorchStart + 620), false)
+        assert.equal(groundedHit.isFinished(3200), true)
+        groundedHit.onEnd()
+        aura.dispose()
+        assert.ok(discharge.isDisposed() && flash.isDisposed() && groundMesh.isDisposed() && chargeMesh.isDisposed() && marks.isDisposed())
+        assert.equal(glowLayer._mainTexture.renderList.length, 0)
+        assert.equal(glowLayer.isEnabled, false)
+    } finally {
+        scene.dispose()
+        engine.dispose()
+    }
+})
+
+test('confirmed enchanted hits trigger elemental splashes and reuse the bat sound for lightning', async () => {
     const core = await import('@babylonjs/core/index.js')
     class Character {
         pos = new core.Vector3(2, 0, 0)
@@ -438,16 +770,24 @@ test('elemental splashes are triggered by confirmed enchanted hits on characters
         }
     }
     const effects = []
+    const sounds = []
+    const {AudioManager, MonsterAttackSoundTypes} = loadModule('babylon/audio/audioManager.ts', {
+        '@/babylon/audio/audioUtils': {AudioUtils: {getVolumeRatioByDistance: () => 1}},
+    })
+    const lightningSound = {}
+    AudioManager.monsterAttackSounds.set(MonsterAttackSoundTypes.LIGHTNING, lightningSound)
+    AudioManager.playSoundAt = (sound, position) => sounds.push({sound, position})
+    let effectsEnabled = true
     const actor = {pos: core.Vector3.Zero(), isWeaponRanged: () => false}
     let target
     const {finishAutoAttack} = loadModule('babylon/character/characterActionEffects.ts', {
         '@babylonjs/core': core,
         './character': {default: Character},
         '@/babylon/monsters/monster': {Monster},
-        '@/babylon/audio/audioManager': {AudioManager: {playWeaponSwing() {}, playWeaponHit() {}}},
+        '@/babylon/audio/audioManager': {AudioManager},
         '@/data/myPlayer': {MyPlayer: {myChar: actor}},
         '@/utils/utils': {Utils: {getAttackTargetByTypeAndId: () => target}},
-        '@/settings/settings': {Settings: {isCombatEffectEnabled: involved => involved}},
+        '@/settings/settings': {Settings: {isCombatEffectEnabled: involved => effectsEnabled && involved}},
         '@/babylon/gfx/gfxManager': {GfxManager: {scene: {}, addEffect: effect => effects.push(effect)}},
         '@/babylon/gfx/elementalWeaponEffect': {ElementalWeaponImpactEffect},
         '@/babylon/gfx/hitSparkEffect': {HitSparkEffect: class {}},
@@ -468,18 +808,32 @@ test('elemental splashes are triggered by confirmed enchanted hits on characters
         assert.equal(splash.target, target)
         assert.equal(splash.enchant, enchant)
     }
+    assert.deepEqual(sounds, [])
+
+    effectsEnabled = false
+    const lightning = {element: 'lightning', percent: 18}
+    for (const ranged of [false, true]) {
+        actor.isWeaponRanged = () => ranged
+        sounds.length = 0
+        for (const [h, sec] of [['m', false], ['b', false], ['h', true], ['h', false]]) {
+            finishAutoAttack.call(actor, {sec, res: {h, el: lightning, tgt: {hpp: 80}}})
+        }
+        assert.deepEqual(sounds, [{sound: lightningSound, position: target.pos}])
+    }
 })
 
-test('elemental bow particles follow the nocked arrow and its flight, then stop at impact', async () => {
+test('elemental bow particles follow the arrow, charging the lightning until impact', async () => {
     const core = await import('@babylonjs/core/index.js')
     const engine = new core.NullEngine()
     const scene = new core.Scene(engine)
-    const elemental = loadModule('babylon/gfx/elementalWeaponEffect.ts', {'@babylonjs/core': core})
+    const {enchantParticles, lightning, strength} = loadWeaponEffects(core)
     const {ArrowsManager} = loadModule('babylon/world/arrowsManager.ts', {
         '@babylonjs/core': core,
         '@/babylon/scene/renderer': {Renderer: {scene}},
         '@/babylon/materials': {Materials: {}},
-        '@/babylon/gfx/elementalWeaponEffect': elemental,
+        '@/babylon/gfx/elementalWeaponParticles': enchantParticles,
+        '@/babylon/gfx/enchantmentEffectStrength': strength,
+        '@/babylon/gfx/weaponLightningEffect': lightning,
     }, {now: () => 1000})
     try {
         ArrowsManager.initialize()
@@ -487,23 +841,44 @@ test('elemental bow particles follow the nocked arrow and its flight, then stop 
         hand.position.set(1, 2, 3)
         const attacker = {pos: core.Vector3.Zero()}
         const target = {pos: new core.Vector3(7, 0, 3), getModelHeight: () => 2}
-        const arrow = ArrowsManager.addArrow(attacker, target, 1200, '', false, 1500, {element: 'lightning', percent: 18})
+        const arrow = ArrowsManager.addArrow(attacker, target, 1200, '', false, 1500, {element: 'ice', percent: 18})
+        const chargedArrow = ArrowsManager.addArrow(attacker, target, 1200, '', false, 1500, {element: 'lightning', percent: 18})
+        const charge = []
+        const updateAura = lightning.WeaponLightningAura.prototype.update
+        lightning.WeaponLightningAura.prototype.update = function (base, tip, time, percent, strength) {
+            charge.push(strength)
+            return updateAura.call(this, base, tip, time, percent, strength)
+        }
         arrow.assignHandNode(hand, 1, 'world')
+        chargedArrow.assignHandNode(hand, 1, 'world')
         arrow.onFrame(1050, 0)
         assert.equal(scene.particleSystems.length, 0)
         arrow.onFrame(1100, 0)
-        const system = scene.particleSystems.find(system => system.name === 'elementalWeaponTrail')
+        chargedArrow.onFrame(1100, 0)
+        const arcs = scene.getMeshByName('arrowLightningCharge')
+        const nockedTip = chargedArrow.getLightningOrigin().clone()
+        const system = scene.particleSystems.find(system => system.name === 'elementalWeaponAura-ice-frost')
         let stopped = 0
         system.onStoppedObservable.add(() => { stopped++ })
-        const before = system.emitter.clone()
+        const before = arrow.elementalEmitter.clone()
         arrow.onFrame(1200, 0)
         arrow.onFrame(1350, 0)
+        chargedArrow.onFrame(1150, 0)
+        chargedArrow.onFrame(1200, 0)
+        chargedArrow.onFrame(1350, 0)
+        chargedArrow.onFrame(1499, 0)
         const tip = core.Vector3.TransformCoordinates(new core.Vector3(0, 0.7, 0), arrow.meshInstance.computeWorldMatrix(true))
-        assert.ok(system.emitter.equalsWithEpsilon(tip))
-        assert.ok(core.Vector3.Distance(system.emitter, before) > 1)
+        assert.ok(arrow.elementalEmitter.equalsWithEpsilon(tip))
+        assert.ok(core.Vector3.Distance(arrow.elementalEmitter, before) > 1)
+        assert.ok(core.Vector3.Distance(chargedArrow.getLightningOrigin(), nockedTip) > 1)
+        assert.equal(charge.length, 5)
+        assert.ok(charge.slice(1).every((strength, i) => strength > charge[i]))
+        assert.ok(charge.at(-1) > 0.998)
         arrow.onFrame(1500, 0)
+        chargedArrow.onFrame(1500, 0)
         assert.equal(arrow.disposed, true)
         assert.equal(stopped, 1)
+        assert.ok(arcs.isDisposed() && chargedArrow.getLightningOrigin())
     } finally {
         ArrowsManager.clear()
         scene.dispose()

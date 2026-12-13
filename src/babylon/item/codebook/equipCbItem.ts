@@ -1,4 +1,4 @@
-import { Vector2, Vector3 } from '@babylonjs/core'
+import { Vector2, Vector3, type BoundingBox } from '@babylonjs/core'
 
 export class EquipCbItem {
     id: number
@@ -13,6 +13,7 @@ export class EquipCbItem {
     materialAtlasIndices: Map<number, number> | null = null
     materialAtlasFallbackIndex: number = 0
     weaponTipPosition: Vector3 | null = null
+    weaponBounds?: BoundingBox
 
     constructor(id: number, model: string, pos: Vector3, scale: Vector3, weaponTipPosition: Vector3 | null, matSize: Vector2 | null,
                 materialAtlasIndices: Map<number, number> | null = null, materialAtlasFallbackIndex: number = 0) {

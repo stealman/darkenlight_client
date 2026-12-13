@@ -80,6 +80,10 @@
             </tbody>
         </table>
 
+        <div v-if="itemInfo.openEnchantSlots > 0" class="inventory-item-overlay-stats">
+            <span>{{ t('items.enchantments.openSlots') }} <strong class="ui-text-gradient">{{ itemInfo.openEnchantSlots }}</strong></span>
+        </div>
+
         <div v-if="hasVisibleActions" class="inventory-item-overlay-interactive inventory-item-overlay-actions">
             <button
                 v-if="shouldShowDropButton"

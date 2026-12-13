@@ -376,7 +376,7 @@ export const GroundItemsManager = {
                 this.tmpRot.multiplyToRef(this.tmpPos, this.tmpWorld)
                 this.tmpScale.multiplyToRef(this.tmpWorld, this.tmpWorld)
                 this.updateCavernItemHeight(item, type.mesh, type.corners, cavern)
-                this.tmpWorld.addTranslationFromFloats(item.dropOffsetX, item.animatedY - item.pos.y, item.dropOffsetZ)
+                this.applyItemAnimation(item)
 
                 this.tmpWorld.copyToArray(type.instanceBuffer, i * 16)
                 if (type.usesInstanceUvs) {
@@ -407,7 +407,7 @@ export const GroundItemsManager = {
                 Matrix.FromQuaternionToRef(this.tmpQuat, this.tmpRot)
                 this.tmpRot.multiplyToRef(this.tmpPos, this.tmpWorld)
                 this.updateCavernItemHeight(item, type.mesh, type.corners, cavern)
-                this.tmpWorld.addTranslationFromFloats(item.dropOffsetX, item.animatedY - item.pos.y, item.dropOffsetZ)
+                this.applyItemAnimation(item, this.ITEM_FLAT_Y_LIFT)
                 this.tmpWorld.copyToArray(type.instanceBuffer, i * 16)
                 i++
             }
@@ -419,6 +419,16 @@ export const GroundItemsManager = {
 
         this.renderGold(cavern, time)
         this.itemBuffersDirty = false
+    },
+
+    applyItemAnimation(item: GroundItem, visualLift = 0) {
+        const spin = item.dropSpinAngle
+        if (spin !== 0) {
+            Matrix.RotationYToRef(spin, this.tmpRot)
+            this.tmpWorld.setTranslationFromFloats(0, 0, 0)
+            this.tmpWorld.multiplyToRef(this.tmpRot, this.tmpWorld)
+        }
+        this.tmpWorld.setTranslationFromFloats(item.pos.x + item.dropOffsetX, item.animatedY + visualLift, item.pos.z + item.dropOffsetZ)
     },
 
     renderGold(cavern: CavernWorldRenderer | undefined, time: number) {
@@ -800,6 +810,7 @@ class GroundItem {
     dropping = false
     dropOffsetX = 0
     dropOffsetZ = 0
+    private dropSpinDirection = 0
     private dropStartTime = 0
     private dropStart: Vector3 | null = null
     private dropRemaining = 0
@@ -861,6 +872,13 @@ class GroundItem {
         return this.renderY + this.yOffset - this.terrainLift * this.dropRemaining
     }
 
+    get dropSpinAngle() {
+        if (this.dropSpinDirection === 0) return 0
+        const progress = 1 - this.dropRemaining
+        // Ease the full turn to zero angular speed at release and landing.
+        return this.dropSpinDirection * 2 * Math.PI * progress * progress * (3 - 2 * progress)
+    }
+
     startDrop(source: { x: number, y: number, z: number }, cameraPosition?: Vector3) {
         this.dropping = true
         if (this.gold) {
@@ -873,6 +891,9 @@ class GroundItem {
         this.dropOffsetX = source.x - this.pos.x
         this.dropOffsetZ = source.z - this.pos.z
         this.yOffset = this.dropStart.y - this.pos.y
+        if (this.item?.isEquippable()) {
+            this.dropSpinDirection = Math.random() < 0.5 ? -1 : 1
+        }
     }
 
     getAtlasUvcOffsets(matCols: number, matRows: number, matIndex: number, pad = 0) {
@@ -917,6 +938,7 @@ class GroundItem {
             if (progress === 1) {
                 this.dropping = false
                 this.dropStart = null
+                this.dropSpinDirection = 0
             }
             return true
         }

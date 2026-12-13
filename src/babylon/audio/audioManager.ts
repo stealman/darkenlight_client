@@ -2,6 +2,7 @@ import { Engine, Scene, Sound, Vector3 } from '@babylonjs/core'
 import { Utils } from '@/utils/utils'
 import { Settings } from '@/settings/settings'
 import { AudioUtils } from '@/babylon/audio/audioUtils'
+import type { DamageElement } from '@game/game/mechanics/constants'
 
 const CAMPFIRE_VOLUME = 1.75
 const MENU_CAMPFIRE_VOLUME = CAMPFIRE_VOLUME * 0.8
@@ -109,11 +110,8 @@ export const AudioManager = {
         }))
 
         // Battle sounds
-        this.loadSoundArray(this.swordSwingSounds, ["swing1.ogg", "swing2.ogg", "swing3.ogg"], "swordSwingSound", scene, { volume: 1, playbackRate: 1 } );
-        this.loadSoundArray(this.swordHitMetalSounds, ["hit-sword-metal1.ogg"], "swordHitMetalSound", scene, { volume: 0.5, playbackRate: 1 } );
-        this.loadSoundArray(this.swordHitHardSounds, ["hit-sword-hard1.ogg", "hit-sword-hard2.ogg"], "swordHitHardSound", scene, { volume: 0.6, playbackRate: 1.1 } );
+        this.loadCombatSounds(scene)
         this.loadSoundArray(this.swordBlockSounds, ["block-sword1.ogg", "block-sword2.ogg"], "swordBlockSound", scene, { volume: 0.5, playbackRate: 0.9 } );
-        this.loadSoundArray(this.boneHitSounds, ["hit-bone1.ogg"], "boneHitSound", scene, { volume: 0.6, playbackRate: 1 } );
 
         // Death rattles
         this.loadDeathRattleSound(MonsterSoundTypes.SKELETON, "death-skeleton.ogg", scene, { volume: 0.7, playbackRate: 0.85 } );
@@ -127,7 +125,6 @@ export const AudioManager = {
         this.loadMonsterAttackSound(MonsterAttackSoundTypes.SPIDER, "att-spider.ogg", scene, { volume: 0.75, playbackRate: 1 } );
         this.loadMonsterAttackSound(MonsterAttackSoundTypes.RAT, "att-rat.ogg", scene, { volume: 0.51, playbackRate: 1 } );
         this.loadMonsterAttackSound(MonsterAttackSoundTypes.FLAME, "common-att-flame.ogg", scene, { volume: 0.75, playbackRate: 1 } );
-        this.loadMonsterAttackSound(MonsterAttackSoundTypes.LIGHTNING, "common-att-lightning.ogg", scene, { volume: 0.8625, playbackRate: 1 } );
 
         // Ambient sounds
         this.loadAmbientSound(AmbientSoundTypes.WINTER_FOREST, "winter-forest.ogg", scene, { volume: AmbientSoundTypes.WINTER_FOREST.defaultVolume, playbackRate: 1, loop: true } );
@@ -358,6 +355,14 @@ export const AudioManager = {
         }
     },
 
+    loadCombatSounds(scene: Scene) {
+        this.loadSoundArray(this.swordSwingSounds, ['swing1.ogg', 'swing2.ogg', 'swing3.ogg'], 'swordSwingSound', scene, {volume: 1, playbackRate: 1})
+        this.loadSoundArray(this.swordHitMetalSounds, ['hit-sword-metal1.ogg'], 'swordHitMetalSound', scene, {volume: 0.5, playbackRate: 1})
+        this.loadSoundArray(this.swordHitHardSounds, ['hit-sword-hard1.ogg', 'hit-sword-hard2.ogg'], 'swordHitHardSound', scene, {volume: 0.6, playbackRate: 1.1})
+        this.loadSoundArray(this.boneHitSounds, ['hit-bone1.ogg'], 'boneHitSound', scene, {volume: 0.6, playbackRate: 1})
+        this.loadMonsterAttackSound(MonsterAttackSoundTypes.LIGHTNING, 'common-att-lightning.ogg', scene, {volume: 1.035, playbackRate: 1})
+    },
+
     loadSoundArray(targetArray: Sound[], fileNames: string[], soundName: string, scene: Scene, options: { volume: number, playbackRate: number }): void {
         // Scene teardown disposes the old sounds; never keep them in random selection.
         targetArray.length = 0
@@ -426,8 +431,8 @@ export const AudioManager = {
         this.staticObjectSounds.set(type, sound);
     },
 
-    playWeaponSwing(type: string, position: Vector3, emphasized: boolean = false) {
-        const volumeRatio = AudioUtils.getVolumeRatioByDistance(position)
+    playWeaponSwing(type: string, position?: Vector3, emphasized: boolean = false) {
+        const volumeRatio = position ? AudioUtils.getVolumeRatioByDistance(position) : 1
         const volumeMultiplier = emphasized ? 1.4 : 1
         switch (type) {
             case WeaponSoundTypes.SWORD:
@@ -443,8 +448,8 @@ export const AudioManager = {
         this.playRandomSound(phase === 'swing' ? this.swordSwingSounds : this.boneHitSounds)
     },
 
-    playWeaponHit(weaponType: string, targetType: string, position: Vector3, emphasized: boolean = false) {
-        const volumeRatio = AudioUtils.getVolumeRatioByDistance(position)
+    playWeaponHit(weaponType: string, targetType: string, position?: Vector3, emphasized = false, element?: DamageElement) {
+        const volumeRatio = position ? AudioUtils.getVolumeRatioByDistance(position) : 1
         const playbackRateMultiplier = emphasized ? 0.6 : 1
         const volumeMultiplier = emphasized ? 1.6 : 1
         switch (weaponType) {
@@ -463,6 +468,7 @@ export const AudioManager = {
                 this.playRandomSound(this.boneHitSounds, volumeRatio, playbackRateMultiplier, volumeMultiplier)
                 break
         }
+        if (element === 'lightning') this.playMonsterAttack(MonsterAttackSoundTypes.LIGHTNING, position)
     },
 
     playWeaponBlocked(targetType: string, position: Vector3) {
@@ -626,9 +632,9 @@ export const AudioManager = {
         if (this.collectGoldSound?.isReady()) this.collectGoldSound.play()
     },
 
-    playSoundAt(sourceSound: (Sound & {defaultVolume?: number}) | null, position: Vector3, delaySeconds = 0) {
+    playSoundAt(sourceSound: (Sound & {defaultVolume?: number}) | null, position?: Vector3, delaySeconds = 0) {
         if (!sourceSound?.isReady()) return
-        const volume = (sourceSound.defaultVolume ?? sourceSound.getVolume()) * AudioUtils.getVolumeRatioByDistance(position)
+        const volume = (sourceSound.defaultVolume ?? sourceSound.getVolume()) * (position ? AudioUtils.getVolumeRatioByDistance(position) : 1)
         if (volume <= 0) return
         const sound = sourceSound.clone()
         if (!sound) return
@@ -708,7 +714,7 @@ export const AudioManager = {
         }
     },
 
-    playMonsterAttack(type: string | null, position: Vector3) {
+    playMonsterAttack(type: string | null, position?: Vector3) {
         if (type == null) return
         this.playSoundAt(this.monsterAttackSounds.get(type) ?? null, position)
     },

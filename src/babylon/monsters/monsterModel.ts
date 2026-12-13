@@ -344,6 +344,7 @@ export class MonsterModel implements EquipBearer {
                 this.skeleton.prepare()
                 this.chestBone.getAbsolutePositionToRef(this.mesh, origin)
             }
+            target.subtractToRef(origin, direction).normalize()
             return
         }
         const {mouthForward, mouthHeight} = MonsterAttackEffects[kind]

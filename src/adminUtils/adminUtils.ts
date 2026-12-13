@@ -10,7 +10,7 @@ import './styles.css'
 import { bindPreviewEquipment, bindPreviewWeapon, getPreviewPairedModifiers } from './equipmentModifierConfig'
 import { initializePreviewArmorSources } from './previewArmorSources'
 import { preparePreviewSkeleton } from './previewSkeleton'
-import { ARMOR_WEATHERING_PRESETS, type ArmorWeatheringSettings } from '@/babylon/item/armorWeathering'
+import { ARMOR_WEATHERING_DEFAULT_STRENGTH, ARMOR_WEATHERING_PRESETS, type ArmorWeatheringSettings } from '@/babylon/item/armorWeathering'
 import { PREVIEW_ANIMATIONS, meleeAttackAnimations, MALE_LEATHER_PRIMARY_TEXTURE, FEMALE_LEATHER_PRIMARY_TEXTURE, LEATHER_PAULDRON_PRIMARY_TEXTURE, LEATHER_LEG_PRIMARY_TEXTURE, LEATHER_HELMET_PRIMARY_TEXTURE, MODEL_IDS, defaultSlotSelections, slotSelections, defaultMaterialSelections, slotMaterialSelections, sectionOpenStates, materialOptions, leatherMaterialOptions, weaponMaterialOptions, bowMaterialOptions, getMaterialOptionsForSlot, populateMaterialSelect, slotOptions, createDefaultAtlasMaterialSettings, createDefaultLeatherAtlasMaterialSettings, plateAtlasMaterialSettings, chainAtlasMaterialSettings, leatherAtlasMaterialSettings, weaponAtlasMaterialSettings, createDefaultBowAtlasMaterialSettings, bowAtlasMaterialSettings } from './previewEquipmentOptions'
 import { loadAtlasLayer, type ArmorAtlasLayers, renderGeneratedArmorAtlas, createGeneratedArmorAtlas, normalizeAtlasParameter, exportAtlasAsJpeg, initializeEquipmentAtlases } from './generatedEquipmentAtlases'
 import { createShell, createMaterialAtlasControls, readMaterialAtlasControls, createEquipmentControls, populateModifierEditor, readModifierEditor, installHeadControls, installHairControls } from './previewControls'
@@ -47,6 +47,9 @@ interface AdminUtilsSettings {
     bowAtlasMaterials: Record<string, GeneratedArmorMaterialParameters>
     sections: Record<AdminUtilsSection, boolean>
     animation: PreviewAnimation
+    animationLoop: boolean
+    armorWeathering: string
+    armorWeatheringStrength: number
 }
 
 function loadAdminUtilsSettings(): AdminUtilsSettings {
@@ -61,6 +64,9 @@ function loadAdminUtilsSettings(): AdminUtilsSettings {
         bowAtlasMaterials: createDefaultBowAtlasMaterialSettings(),
         sections: { materialAtlas: true, leatherMaterialAtlas: true, weaponMaterialAtlas: true, bowMaterialAtlas: true, equipment: true },
         animation: 'idle',
+        animationLoop: true,
+        armorWeathering: ARMOR_WEATHERING_PRESETS[0].id,
+        armorWeatheringStrength: ARMOR_WEATHERING_DEFAULT_STRENGTH * 100,
     }
 
     try {
@@ -153,6 +159,12 @@ function loadAdminUtilsSettings(): AdminUtilsSettings {
         if (PREVIEW_ANIMATIONS.includes(stored.animation as PreviewAnimation)) {
             settings.animation = stored.animation as PreviewAnimation
         }
+        if (typeof stored.animationLoop === 'boolean') settings.animationLoop = stored.animationLoop
+        const preset = ARMOR_WEATHERING_PRESETS.find(option => option.id === stored.armorWeathering)
+        if (preset) settings.armorWeathering = preset.id
+        if (typeof stored.armorWeatheringStrength === 'number' && Number.isFinite(stored.armorWeatheringStrength)) {
+            settings.armorWeatheringStrength = Math.max(0, Math.min(100, stored.armorWeatheringStrength))
+        }
     } catch (error) {
         console.warn('Stored admin utils settings could not be loaded:', error)
     }
@@ -160,7 +172,7 @@ function loadAdminUtilsSettings(): AdminUtilsSettings {
     return settings
 }
 
-function saveAdminUtilsSettings(animation: string) {
+function saveAdminUtilsSettings(choices: Pick<AdminUtilsSettings, 'animationLoop' | 'armorWeathering' | 'armorWeatheringStrength'> & { animation: string }) {
     try {
         localStorage.setItem(ADMIN_UTILS_STORAGE_KEY, JSON.stringify({
             equipment: slotSelections,
@@ -172,7 +184,7 @@ function saveAdminUtilsSettings(animation: string) {
             weaponAtlasMaterials: weaponAtlasMaterialSettings,
             bowAtlasMaterials: bowAtlasMaterialSettings,
             sections: sectionOpenStates,
-            animation,
+            ...choices,
         }))
     } catch (error) {
         console.warn('Admin utils settings could not be saved:', error)
@@ -293,6 +305,7 @@ export async function mountAdminUtils() {
     const canvas = root.querySelector<HTMLCanvasElement>('#adminUtilsCanvas')!
     const status = root.querySelector<HTMLElement>('#adminUtilsStatus')!
     const animationSelect = root.querySelector<HTMLSelectElement>('#adminUtilsAnimation')!
+    const animationLoop = root.querySelector<HTMLInputElement>('#adminUtilsAnimationLoop')!
     const weatheringSelect = root.querySelector<HTMLSelectElement>('#adminUtilsArmorWeathering')!
     const weatheringStrength = root.querySelector<HTMLInputElement>('#adminUtilsArmorWeatheringStrength')!
     const weatheringValue = root.querySelector<HTMLOutputElement>('#adminUtilsArmorWeatheringValue')!
@@ -310,11 +323,19 @@ export async function mountAdminUtils() {
     const modifierToggles = Array.from(root.querySelectorAll<HTMLButtonElement>('[data-modifier-toggle]'))
     const modifierEditors = Array.from(root.querySelectorAll<HTMLElement>('[data-modifier-editor]'))
     animationSelect.value = savedSettings.animation
+    animationLoop.checked = savedSettings.animationLoop
+    weatheringSelect.value = savedSettings.armorWeathering
+    weatheringStrength.valueAsNumber = savedSettings.armorWeatheringStrength
+    weatheringValue.value = `${weatheringStrength.value} %`
+    const saveSettings = () => saveAdminUtilsSettings({
+        animation: animationSelect.value, animationLoop: animationLoop.checked,
+        armorWeathering: weatheringSelect.value, armorWeatheringStrength: weatheringStrength.valueAsNumber,
+    })
     collapsibleSections.forEach(([section, details]) => {
         details.open = sectionOpenStates[section]
         details.addEventListener('toggle', () => {
             sectionOpenStates[section] = details.open
-            saveAdminUtilsSettings(animationSelect.value)
+            saveSettings()
         })
     })
 
@@ -333,6 +354,7 @@ export async function mountAdminUtils() {
         { WeaponsCbManager },
         { Materials },
         { Lights },
+        { AudioManager },
         { getPersonalLightRange },
         { Settings, GAME_SETTINGS_STORAGE_KEY, clampBrightness, resolveDeviceType },
         { CharacterModelEquipModifiers, CharacterModelPauldronModifiers },
@@ -342,6 +364,7 @@ export async function mountAdminUtils() {
         import('@/babylon/item/codebook/weaponModelsCb'),
         import('@/babylon/materials'),
         import('@/babylon/scene/lights'),
+        import('@/babylon/audio/audioManager'),
         import('@/babylon/scene/lighting/lightConfig'),
         import('@/settings/settings'),
         import('@/babylon/character/characterModelEquipModifiers'),
@@ -356,6 +379,8 @@ export async function mountAdminUtils() {
     camera.panningSensibility = 0
     camera.attachControl(canvas, true)
 
+    AudioManager.loadCombatSounds(scene)
+    AudioManager.setGlobalVolume(Settings.volume)
     Lights.initialize(scene)
     Materials.initialize(scene)
     const setPreviewTime = (phase: number) => Lights.synchronizeDayNightCycle({
@@ -494,18 +519,21 @@ export async function mountAdminUtils() {
             createLeatherAtlas(LEATHER_HELMET_PRIMARY_TEXTURE, 'adminUtilsLeatherHelmetAtlas'),
         ])
         let model: CharacterModel
+        const weatheringMode = () => ARMOR_WEATHERING_PRESETS.find(preset => preset.id === weatheringSelect.value)?.mode ?? 0
         const weathering: ArmorWeatheringSettings = {
-            mode: 0,
+            mode: weatheringMode(),
             strength: weatheringStrength.valueAsNumber / 100,
             isEnabled: () => model?.node.isEnabled() ?? false,
         }
         weatheringSelect.addEventListener('change', () => {
-            weathering.mode = ARMOR_WEATHERING_PRESETS.find(preset => preset.id === weatheringSelect.value)?.mode ?? 0
+            weathering.mode = weatheringMode()
             weatheringStrength.disabled = weathering.mode === 0
+            saveSettings()
         })
         weatheringStrength.addEventListener('input', () => {
             weathering.strength = weatheringStrength.valueAsNumber / 100
             weatheringValue.value = `${weatheringStrength.value} %`
+            saveSettings()
         })
         previewArmorSources = await initializePreviewArmorSources(scene, EquipManager.itemTypes,
             {
@@ -686,29 +714,31 @@ export async function mountAdminUtils() {
             })
         })
 
-        const loopControl = document.createElement('label')
-        loopControl.innerHTML = '<input type="checkbox" checked> Loop'
-        animationSelect.after(loopControl)
         const replay = document.createElement('button')
         replay.textContent = 'Přehrát znovu'
-        loopControl.after(replay)
-        const play = () => playAnimation(model, animationSelect.value, loopControl.querySelector('input')!.checked)
+        animationLoop.parentElement!.after(replay)
+        const play = () => playAnimation(model, animationSelect.value, animationLoop.checked)
         replay.onclick = play
-        loopControl.onchange = play
+        animationLoop.onchange = () => {
+            play()
+            saveSettings()
+        }
 
-        equipmentSelects.forEach((select) => {
-            select.addEventListener('change', () => {
-                const value = select.value === '' ? null : Number(select.value)
-                const slot = select.dataset.slot as PreviewSlot
-                const options = getMaterialOptionsForSlot(slot, value)
-                if (!options.some((option) => option.value === slotMaterialSelections[slot])) {
-                    slotMaterialSelections[slot] = options[0].value
-                }
-                setEquipmentSlot(model, slot, value, slotMaterialSelections[slot] - 1)
-                if (slot === 'head') refreshHair[previewBodyVariant]?.()
-                refreshModifierControl(slot)
-                saveAdminUtilsSettings(animationSelect.value)
-            })
+        const changeEquipmentSlot = (slot: PreviewSlot, value: number | null) => {
+            const options = getMaterialOptionsForSlot(slot, value)
+            if (!options.some(option => option.value === slotMaterialSelections[slot])) {
+                slotMaterialSelections[slot] = options[0].value
+            }
+            setEquipmentSlot(model, slot, value, slotMaterialSelections[slot] - 1)
+            const select = equipmentSelects.find(control => control.dataset.slot === slot)!
+            select.value = value?.toString() ?? ''
+            if (slot === 'head') refreshHair[previewBodyVariant]?.()
+            refreshModifierControl(slot)
+            saveSettings()
+        }
+        equipmentSelects.forEach(select => {
+            const slot = select.dataset.slot as PreviewSlot
+            select.addEventListener('change', () => changeEquipmentSlot(slot, select.value === '' ? null : Number(select.value)))
         })
 
         materialSelects.forEach((select) => {
@@ -717,7 +747,7 @@ export async function mountAdminUtils() {
                 const materialId = Number(select.value)
                 slotMaterialSelections[slot] = materialId
                 setEquipmentSlot(model, slot, slotSelections[slot], materialId - 1)
-                saveAdminUtilsSettings(animationSelect.value)
+                saveSettings()
             })
         })
 
@@ -734,7 +764,7 @@ export async function mountAdminUtils() {
                 } else {
                     equipmentAtlases.redraw(family)
                 }
-                saveAdminUtilsSettings(animationSelect.value)
+                saveSettings()
                 button.textContent = 'hotovo'
                 window.setTimeout(() => button.textContent = 'potvrdit', 900)
             })
@@ -762,10 +792,10 @@ export async function mountAdminUtils() {
 
         const { installAssetPreview } = await import('./assetPreview')
         const { createWeaponEffectsPreview } = await import('./weaponEffectsPreview')
-        const weaponEffects = createWeaponEffectsPreview(scene, camera, () => model, play)
+        const weaponEffects = createWeaponEffectsPreview(scene, camera, () => model, play, modelId => changeEquipmentSlot('weapon', modelId))
         const refreshIndoorCharacter = await installAssetPreview(root, scene, camera, ground, () => model,
             setTerrainLighting, setStaticLighting, setIndoorLighting, (character, mode) => {
-                if (mode === 'restore') playAnimation(character, animationSelect.value, loopControl.querySelector('input')!.checked)
+                if (mode === 'restore') playAnimation(character, animationSelect.value, animationLoop.checked)
                 else playAnimation(character, mode)
             }, weaponEffects)
         const bodyVariantSelect = root.querySelector<HTMLSelectElement>('#adminUtilsBodyVariant')!
@@ -820,7 +850,7 @@ export async function mountAdminUtils() {
                 if (weaponEffects.isActive()) weaponEffects.refreshCharacter()
                 else if (!Lights.indoor) play()
                 bodyVariantSelect.value = variant
-                saveAdminUtilsSettings(animationSelect.value)
+                saveSettings()
             } finally {
                 bodyVariantSelect.value = previewBodyVariant
                 bodyVariantSelect.disabled = false
@@ -837,12 +867,14 @@ export async function mountAdminUtils() {
         await switchBodyVariant(savedSettings.bodyVariant)
         bodyVariantSelect.disabled = false
         animationSelect.disabled = false
+        animationLoop.disabled = false
         weatheringSelect.disabled = false
+        weatheringStrength.disabled = weathering.mode === 0
         equipmentSelects.forEach(select => { select.disabled = false })
         if (!Lights.indoor && !weaponEffects.isActive()) play()
         animationSelect.addEventListener('change', () => {
             play()
-            saveAdminUtilsSettings(animationSelect.value)
+            saveSettings()
         })
 
         status.textContent = 'Model připraven'

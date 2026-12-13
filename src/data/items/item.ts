@@ -3,6 +3,7 @@ import { ConsumablesCodebook } from './consumablesCodebook'
 import { t } from '@/i18n'
 import { LeatherArmorModelIds } from '@game/character/items/codebook/armorsCodebook'
 import type {EquipmentRarity} from '@game/character/items/enchantments'
+import type {WeaponElementalDamage} from '@game/game/mechanics/constants'
 
 const itemTypeLocalizationSections: Record<string, string> = {
     W: 'weapons',
@@ -43,6 +44,7 @@ export class Item {
     damageTypes: string[] = []
 
     atts: Map<string, number | string> = new Map()
+    readonly elementalEnchant?: WeaponElementalDamage
 
     constructor(id: number, cbId: number, cbType: string, modelId: number, matId: number, name: string | null, imgUrl: string, atts: Map<string, number | string>,
                 weaponCategory: string | null = null, handsRequired: number | null = null, weaponTags: string[] = [], damageTypes: string[] = [], slot: string | null = null,
@@ -57,6 +59,12 @@ export class Item {
         const clientSlot = slot === 'ring' ? 'L_RING' : slot === 'necklace' ? 'NECKLACE' : slot === 'trinket' ? 'TRINKET' : slot
         this.slotInfo = EquipSlotModelsCb.getById(modelId) || (clientSlot ? new EquipSlotModel(modelId, clientSlot, null) : null)
         this.atts = atts
+        const attributes = atts as Map<string, number | string> | Record<string, number | string> | undefined
+        const element = attributes instanceof Map ? attributes.get('elementalDamageElement') : attributes?.elementalDamageElement
+        const percent = Number(attributes instanceof Map ? attributes.get('elementalDamagePercent') : attributes?.elementalDamagePercent)
+        if ((element === 'fire' || element === 'ice' || element === 'poison' || element === 'lightning') && Number.isFinite(percent) && percent > 0) {
+            this.elementalEnchant = { element, percent }
+        }
         this.weaponCategory = weaponCategory
         this.armorCategory = armorCategory
         this.handsRequired = handsRequired

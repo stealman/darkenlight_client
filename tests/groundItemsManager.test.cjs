@@ -40,6 +40,8 @@ test('equipment and stackable drops play immediately at the throw position', asy
     assert.equal(manager.items[1].dropping, true)
     assert.equal(manager.items.find(item => item.id === 7).dropping, false)
     assert.deepEqual(goldSounds, [])
+    manager.items[0].onFrame(1, Date.now() + 200)
+    assert.equal(manager.items[0].dropSpinAngle, 0)
     const afterLanding = Date.now() + 1000
     manager.items[0].onFrame(1, afterLanding)
     manager.items[1].onFrame(1, afterLanding)
@@ -48,7 +50,7 @@ test('equipment and stackable drops play immediately at the throw position', asy
     assert.deepEqual(goldSounds, [4])
 })
 
-test('flat and instanced 3D loot clear the cavern surface across their resting footprints', async () => {
+test('flat and 3D equipment spin around Y and land in the resting pose above the cavern surface', async (t) => {
     const babylon = await import('@babylonjs/core')
     const {Matrix, Mesh, MeshBuilder, NullEngine, Scene, Texture, Vector3} = babylon
     const engine = new NullEngine()
@@ -58,7 +60,7 @@ test('flat and instanced 3D loot clear the cavern surface across their resting f
         source.thinInstanceSetBuffer('matrix', Float32Array.from(Matrix.Identity().m), 16, false)
         source.thinInstanceRegisterAttribute('uvc', 2)
         source.thinInstanceSetBuffer('uvc', new Float32Array(2), 2, false)
-        const equipType = {mesh: source, cbData: {resolveMaterialAtlasIndex: () => 0}}
+        const equipType = {id: 155, mesh: source, usesInstanceUvs: true, cbData: {resolveMaterialAtlasIndex: () => 0}}
         let floor = 1.6
         const footprints = []
         const shadowCasters = []
@@ -83,22 +85,23 @@ test('flat and instanced 3D loot clear the cavern surface across their resting f
         manager.scene = scene
         manager.createFlatItemTexture = () => new Texture(null, scene)
         manager.addItems([1, 2].map(id => ({pos: {x: 3, z: 8}, item: {
-            id, modelId: id === 1 ? 0 : 155, materialId: 1, imgUrl: 'item', is3DModel: () => id === 2, isEquippable: () => false,
+            id, modelId: id === 1 ? 0 : 155, materialId: 1, imgUrl: 'item', is3DModel: () => id === 2, isEquippable: () => true,
         }})))
         manager.visibleItems.push(...manager.items)
         manager.renderItems()
-        const flatMesh = manager.flatItemTypes.get('item').mesh
-        const modelMesh = manager.itemTypes.get(155).mesh
-        assert.deepEqual(shadowCasters, [modelMesh])
-        assert.equal(flatMesh.receiveShadows, false)
-        assert.equal(modelMesh.receiveShadows, true)
+        const flatType = manager.flatItemTypes.get('item')
+        const modelType = manager.itemTypes.get(equipType)
+        const types = [flatType, modelType]
+        assert.deepEqual(shadowCasters, [modelType.mesh])
+        assert.equal(flatType.mesh.receiveShadows, false)
+        assert.equal(modelType.mesh.receiveShadows, true)
         const checkHeight = () => {
-            for (const [type, item] of [[manager.flatItemTypes.get('item'), manager.items[0]], [manager.itemTypes.get(155), manager.items[1]]]) {
+            for (const [index, type] of types.entries()) {
                 assert.equal(type.mesh.thinInstanceCount, 1)
                 const matrix = Matrix.FromArray(type.instanceBuffer).multiply(type.mesh.getWorldMatrix())
                 const minY = Math.min(...type.corners.map(corner => Vector3.TransformCoordinates(corner, matrix).y))
                 assert.ok(Math.abs(minY - floor - 0.02) < 1e-5)
-                assert.equal(item.pos.y, 1.15)
+                assert.equal(manager.items[index].pos.y, 1.15)
             }
         }
         checkHeight()
@@ -109,6 +112,32 @@ test('flat and instanced 3D loot clear the cavern surface across their resting f
         floor += 0.25
         cavern.surfaceRevision++
         manager.onFrame(1, Date.now())
+        assert.equal(footprints.length, 4)
+        checkHeight()
+
+        const restingTransforms = types.map(type => Matrix.FromArray(type.instanceBuffer))
+        const start = Date.now()
+        t.mock.method(Date, 'now', () => start)
+        for (const item of manager.items) {
+            item.startDrop({x: 2, y: 1.5, z: 7})
+            manager.animatingItems.add(item)
+        }
+        manager.onFrame(1, start + 325)
+        const expectedHalfTurn = Matrix.RotationY(Math.PI).m.slice(0, 12)
+        for (const [index, type] of types.entries()) {
+            const halfTurn = Matrix.Invert(restingTransforms[index]).multiply(Matrix.FromArray(type.instanceBuffer))
+            assert.ok(expectedHalfTurn.every((value, i) => Math.abs(value - halfTurn.m[i]) < 1e-5))
+        }
+        manager.onFrame(1, start + 649)
+        for (const [index, type] of types.entries()) {
+            const restingRotation = restingTransforms[index].m.slice(0, 12)
+            assert.ok(restingRotation.every((value, i) => Math.abs(value - type.instanceBuffer[i]) < 0.0001))
+        }
+        manager.onFrame(1, start + 650)
+        for (const [index, type] of types.entries()) {
+            assert.deepEqual(type.instanceBuffer, restingTransforms[index].m)
+        }
+        assert.equal(manager.animatingItems.size, 0)
         assert.equal(footprints.length, 4)
         checkHeight()
     } finally {

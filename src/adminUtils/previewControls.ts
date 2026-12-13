@@ -91,6 +91,7 @@ export function createShell(root: HTMLElement) {
                             <option value="groundStandUp">Vstávání ze sedu</option>
                         </select>
                     </label>
+                    <label class="admin-utils__checkbox"><input id="adminUtilsAnimationLoop" type="checkbox" checked disabled> Loop</label>
                 </section>
                 <a class="admin-utils__back" href="./">← Zpět do hry</a>
             </aside>

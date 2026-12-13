@@ -15,5 +15,5 @@ export async function createSkeletonPreviewTarget() {
     model.animation.start(true)
     model.animation.pause()
     model.animation.goToFrame(12)
-    return { node: model.node, getBoxSize: () => type.boxSize, getModelHeight: () => type.boxHeight }
+    return { node: model.node, getBoxSize: () => type.boxSize, getModelHeight: () => type.boxHeight, getBodySoundType: () => type.bodySoundType }
 }

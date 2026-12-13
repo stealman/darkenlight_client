@@ -16,6 +16,7 @@ import {
 } from '@/babylon/scene/lighting/lightConfig'
 import type { StaticLightSlot } from '@/babylon/scene/lighting/lightTypes'
 import { addPartyLighting } from '@/babylon/scene/lighting/partyLighting'
+import { addImpactLighting } from '@/babylon/scene/lighting/impactLighting'
 import { getActorStaticLightLimit, getStaticLightLimit, invalidateStaticShadowSlot } from '@/babylon/scene/lighting/staticLighting'
 
 export type ActorStaticShadowRangeTest = (lightPosition: Vector3, lightRangeSquared: number) => boolean
@@ -61,6 +62,7 @@ export function resetMeshLighting(host: MeshLightingHost) {
 
 export function registerSharedLightMesh(host: MeshLightingHost, mesh: AbstractMesh, staticLightLimit?: number) {
     addPartyLighting(mesh.material)
+    addImpactLighting(mesh.material)
     const capacity = (staticLightLimit ?? STATIC_LIGHT_LIMITS[Settings.detailLevel.level - 1]) + 2
     ensureMaterialLightCapacity(mesh, capacity, staticLightLimit !== undefined)
     host.sharedLightMeshes.set(mesh, staticLightLimit)
@@ -103,6 +105,7 @@ export function updateSharedLightMesh(host: MeshLightingHost, mesh: AbstractMesh
 
 export function registerActorLightMesh(host: MeshLightingHost, mesh: AbstractMesh) {
     addPartyLighting(mesh.material)
+    addImpactLighting(mesh.material)
     ensureMaterialLightCapacity(mesh, ACTOR_STATIC_LIGHT_LIMIT + 1)
     host.actorLightMeshes.add(mesh)
     updateActorLightMesh(host, mesh)

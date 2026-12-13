@@ -11,9 +11,7 @@ import { Arrow, ArrowsManager } from '@/babylon/world/arrowsManager'
 import { AttackableBasicTO, AutoAttackResultMessage } from '@/network/messageIfs'
 import { PubliclyVisibleAffect } from '@/data/affects'
 import { EffectTarget } from '@/babylon/gfx/characterEffect'
-import { Settings } from '@/settings/settings'
 import { MonsterAttackEffect } from '@/babylon/gfx/monsterAttackEffect'
-import { WorldDataManager } from '@/data/worldDataManager'
 import { MONSTER_ATTACK_IMPACT_PROGRESS } from '@game/game/mechanics/constants'
 
 export class Monster implements Attackable, EffectTarget {
@@ -156,11 +154,7 @@ export class Monster implements Attackable, EffectTarget {
                 ? origin => AudioManager.playMonsterAttack(releaseSound, origin)
                 : undefined,
             visible: () => this.insideView || target.insideView,
-            groundHeight: effect === 'batLightning' && Settings.isDetalLevelHigh()
-                ? (x, z) => WorldDataManager.getBlockMap()[Math.round(x)]?.[Math.round(z)]
-                    ? Utils.calculateWalkYPos(x, z, 1, 0, false, true)
-                    : undefined
-                : undefined,
+            groundHeight: effect === 'batLightning' ? Utils.sampleLoadedGroundY : undefined,
         }) : undefined
     }
 

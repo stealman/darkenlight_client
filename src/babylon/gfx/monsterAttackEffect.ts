@@ -4,17 +4,16 @@ import { BatLightningEffect } from './batLightningEffect'
 import { FireBreathEffect } from './fireBreathEffect'
 import { VenomSpitEffect } from './venomSpitEffect'
 import { MONSTER_ATTACK_IMPACT_PROGRESS } from '@game/game/mechanics/constants'
+import type { GroundHeight } from './lightningGroundSparks'
 
 export interface MonsterAttackParticles {
-    charge?(origin: Vector3, progress: number): void
+    charge?(origin: Vector3, progress: number, direction: Vector3): void
     launch(origin: Vector3, target: Vector3, duration: number, direction: Vector3): void
     emit?(progress: number, origin: Vector3, target: Vector3, direction: Vector3): void
-    finish(target: Vector3): void
+    finish(target: Vector3, elapsedSinceLaunch?: number): void
     updateTail?(elapsedSinceLaunch: number): boolean
     dispose(): void
 }
-
-type GroundHeight = (x: number, z: number) => number | undefined
 
 type MonsterAttackEffectProfile = {
     release: number
@@ -41,7 +40,7 @@ export const MonsterAttackEffects = {
         create: scene => new FireBreathEffect(scene),
     },
     batLightning: {
-        release: 0.425, tailDuration: 1150, mouthForward: 0, mouthHeight: 0,
+        release: 0.425, tailDuration: 1250, mouthForward: 0, mouthHeight: 0,
         previewTarget: new Vector3(1.18, 0.51, 0), previewCameraAlpha: -Math.PI * 0.29, previewCameraRadius: 4.2,
         create: (scene, groundHeight) => new BatLightningEffect(scene, groundHeight),
     },
@@ -53,6 +52,7 @@ type AttackEffectPositions = {
     target: (position: Vector3) => void
     mouth: (target: Vector3, position: Vector3, direction: Vector3) => void
     onLaunch?: (origin: Vector3) => void
+    onImpact?: (target: Vector3) => void
     visible?: () => boolean
     groundHeight?: GroundHeight
 }
@@ -117,7 +117,7 @@ export class MonsterAttackEffect {
             this.positions.target(this.target)
             this.positions.mouth(this.target, this.origin, this.direction)
             if (elapsed < this.releaseTime) {
-                particles.charge?.(this.origin, elapsed / this.releaseTime)
+                particles.charge?.(this.origin, elapsed / this.releaseTime, this.direction)
             } else {
                 this.launchedAt = elapsed
                 particles.launch(this.origin, this.target, this.impactTime - elapsed, this.direction)
@@ -126,7 +126,9 @@ export class MonsterAttackEffect {
             return
         }
         if (elapsed >= this.impactTime) {
-            this.finish()
+            if (this.particles?.emit) this.positions.target(this.target)
+            this.finish(elapsed - this.launchedAt)
+            this.positions.onImpact?.(this.target)
         } else if (this.particles?.emit) {
             this.positions.target(this.target)
             this.positions.mouth(this.target, this.origin, this.direction)
@@ -140,10 +142,10 @@ export class MonsterAttackEffect {
         else if (this.particles?.emit) this.finish()
     }
 
-    private finish() {
+    private finish(elapsedSinceLaunch?: number) {
         if (this.finished) return
         this.finished = true
-        this.particles?.finish(this.target)
+        this.particles?.finish(this.target, elapsedSinceLaunch)
     }
 
     dispose() {

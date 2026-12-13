@@ -92,6 +92,7 @@ export function registerMedievalWeaponModels(map: Map<number, EquipItemType>, sc
                 VertexData.ExtractFromMesh(source, true, true).applyToMesh(mesh)
                 mesh.material = getMedievalWeaponMaterial(scene, set, index)
                 batch.weaponTipInMesh = base.weaponTipInMesh
+                batch.weaponBoundsInMesh = base.weaponBoundsInMesh
                 batch.initializeBatchMesh(source.parent as TransformNode, mesh)
             }, false)
             batches.set(index, batch)

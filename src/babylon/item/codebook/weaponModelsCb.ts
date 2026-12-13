@@ -1,4 +1,4 @@
-import { Scene, TransformNode, Vector2, Vector3 } from '@babylonjs/core'
+import { BoundingBox, Matrix, Scene, TransformNode, Vector2, Vector3 } from '@babylonjs/core'
 import { EquipItemType } from '@/babylon/item/equipManager'
 import { EquipCbItem } from '@/babylon/item/codebook/equipCbItem'
 import { PBRCustomMaterial } from '@babylonjs/materials'
@@ -104,161 +104,129 @@ export const WeaponsCbManager = {
 
 }
 
+class PlayerWeaponModel extends EquipCbItem {
+    constructor(
+        id: number, model: string, trailPoint: Vector3 | null, readonly weaponBounds: BoundingBox,
+        position = Vector3.Zero(), scale = Vector3.One(), atlasSize: Vector2 | null = null,
+        atlasIndices: Map<number, number> | null = null, atlasFallback = 0,
+    ) {
+        super(id, model, position, scale, trailPoint, atlasSize, atlasIndices, atlasFallback)
+    }
+}
+
+function bounds(minimum: [number, number, number], maximum: [number, number, number], rotationZ = 0) {
+    return new BoundingBox(new Vector3(...minimum), new Vector3(...maximum), Matrix.RotationZ(rotationZ))
+}
+
+// Coordinates are authored against the GLB meshes before the equipment transforms are baked in.
+// Polearm boxes follow the slanted shafts. All three bow meshes have their grip at the origin.
+const polearmAngle = -27 * Math.PI / 180
+const bowGripBounds = bounds([-0.1955, -0.221, -0.0935], [0.1955, 0.221, 0.0935])
+
 export const WeaponModelsCb = {
-    LONGSWORD: new EquipCbItem(
-        EquipSlotModelsCb.LONGSWORD.modelId,
-        'longsword',
-        Vector3.Zero(),
-        Vector3.One(),
+    LONGSWORD: new PlayerWeaponModel(
+        EquipSlotModelsCb.LONGSWORD.modelId, 'longsword',
         new Vector3(0.005745, 1.100078, 0.001336),
-        null,
+        bounds([-0.132, 0.098, -0.042], [0.140, 1.101, 0.044]),
     ),
 
-    BROADSWORD: new EquipCbItem(
-        EquipSlotModelsCb.BROADSWORD.modelId,
-        'broadsword',
-        Vector3.Zero(),
-        Vector3.One(),
+    BROADSWORD: new PlayerWeaponModel(
+        EquipSlotModelsCb.BROADSWORD.modelId, 'broadsword',
         new Vector3(-0.000241, 1.000369, 0.000892),
-        null,
+        bounds([-0.148, 0.085, -0.041], [0.146, 1.001, 0.043]),
     ),
 
-    GREATSWORD: new EquipCbItem(
-        EquipSlotModelsCb.GREATSWORD.modelId,
-        'greatsword',
-        Vector3.Zero(),
-        Vector3.One(),
+    GREATSWORD: new PlayerWeaponModel(
+        EquipSlotModelsCb.GREATSWORD.modelId, 'greatsword',
         new Vector3(-0.001462, 1.226646, -0.000373),
-        null,
+        bounds([-0.148, 0.056, -0.041], [0.146, 1.227, 0.039]),
     ),
 
-    HAND_AXE: new EquipCbItem(
-        EquipSlotModelsCb.HAND_AXE.modelId,
-        'handaxe',
-        Vector3.Zero(),
-        Vector3.One(),
-        new Vector3(-0.28609, 0.587673, 0.00063),
-        null,
+    HAND_AXE: new PlayerWeaponModel(
+        EquipSlotModelsCb.HAND_AXE.modelId, 'handaxe',
+        new Vector3(-0.247, 0.558, 0.001),
+        bounds([-0.287, 0.385, -0.074], [0.080, 0.729, 0.075]),
     ),
 
-    BATTLE_AXE: new EquipCbItem(
-        EquipSlotModelsCb.BATTLE_AXE.modelId,
-        'battleaxe',
-        Vector3.Zero(),
-        Vector3.One(),
-        new Vector3(-0.228442, 0.61315, 0.000682),
-        null,
+    BATTLE_AXE: new PlayerWeaponModel(
+        EquipSlotModelsCb.BATTLE_AXE.modelId, 'battleaxe',
+        new Vector3(-0.194, 0.596, 0.001),
+        bounds([-0.229, 0.363, -0.059], [0.225, 0.821, 0.059]),
     ),
 
-    GREATAXE: new EquipCbItem(
-        EquipSlotModelsCb.GREATAXE.modelId,
-        'greataxe',
-        Vector3.Zero(),
-        Vector3.One(),
-        new Vector3(-0.213253, 0.551842, -0.00042),
-        null,
+    GREATAXE: new PlayerWeaponModel(
+        EquipSlotModelsCb.GREATAXE.modelId, 'greataxe',
+        new Vector3(-0.180, 0.503, 0),
+        bounds([-0.214, 0.289, -0.050], [0.046, 0.683, 0.051]),
     ),
 
-    LARGE_BATTLE_AXE: new EquipCbItem(
-        EquipSlotModelsCb.LARGE_BATTLE_AXE.modelId,
-        'large-battleaxe',
-        Vector3.Zero(),
-        Vector3.One(),
-        new Vector3(-0.232986, 0.469044, 0.002534),
-        null,
+    LARGE_BATTLE_AXE: new PlayerWeaponModel(
+        EquipSlotModelsCb.LARGE_BATTLE_AXE.modelId, 'large-battleaxe',
+        new Vector3(-0.197, 0.437, 0.003),
+        bounds([-0.233, 0.224, -0.061], [0.236, 0.650, 0.061]),
     ),
 
-    PICKAXE: new EquipCbItem(
-        EquipSlotModelsCb.PICKAXE.modelId,
-        'pickaxe',
-        Vector3.Zero(),
-        new Vector3(0.25, 0.22, 0.3),
-        new Vector3(0, 2.2, 0),
-        matPickaxeSize,
-        pickaxeMaterialAtlasIndices,
-        pickaxeMaterialAtlasIndices.get(0) ?? 12,
+    PICKAXE: new PlayerWeaponModel(
+        EquipSlotModelsCb.PICKAXE.modelId, 'pickaxe',
+        new Vector3(-1.65, 3.14, 0),
+        bounds([-1.831, 2.77, -0.300], [1.625, 3.796, 0.300]),
+        Vector3.Zero(), new Vector3(0.25, 0.22, 0.3),
+        matPickaxeSize, pickaxeMaterialAtlasIndices, pickaxeMaterialAtlasIndices.get(0) ?? 12,
     ),
 
-    LIGHT_MACE: new EquipCbItem(
-        EquipSlotModelsCb.LIGHT_MACE.modelId,
-        'lightmace',
-        Vector3.Zero(),
-        Vector3.One(),
-        new Vector3(0, 0.665, 0),
-        null,
+    LIGHT_MACE: new PlayerWeaponModel(
+        EquipSlotModelsCb.LIGHT_MACE.modelId, 'lightmace',
+        new Vector3(-0.004, 0.542, 0),
+        bounds([-0.144, 0.326, -0.169], [0.137, 0.703, 0.169]),
     ),
 
-    WARMACE: new EquipCbItem(
-        EquipSlotModelsCb.WARMACE.modelId,
-        'warmace',
-        Vector3.Zero(),
-        Vector3.One(),
-        new Vector3(0, 0.745, 0),
-        null,
+    WARMACE: new PlayerWeaponModel(
+        EquipSlotModelsCb.WARMACE.modelId, 'warmace',
+        new Vector3(0.001, 0.582, 0),
+        bounds([-0.199, 0.343, -0.189], [0.205, 0.783, 0.189]),
     ),
 
-    WARHAMMER: new EquipCbItem(
-        EquipSlotModelsCb.WARHAMMER.modelId,
-        'warhammer',
-        Vector3.Zero(),
-        Vector3.One(),
-        new Vector3(-0.217276, 0.689553, 0.051321),
-        null,
+    WARHAMMER: new PlayerWeaponModel(
+        EquipSlotModelsCb.WARHAMMER.modelId, 'warhammer',
+        new Vector3(-0.003, 0.621, 0),
+        bounds([-0.218, 0.441, -0.090], [0.214, 0.757, 0.090]),
     ),
 
-    HUNTING_SPEAR: new EquipCbItem(
-        EquipSlotModelsCb.HUNTING_SPEAR.modelId,
-        'huntingspear',
-        Vector3.Zero(),
-        Vector3.One(),
-        new Vector3(0.470669, 0.905745, 0.000449),
-        null,
+    HUNTING_SPEAR: new PlayerWeaponModel(
+        EquipSlotModelsCb.HUNTING_SPEAR.modelId, 'huntingspear',
+        new Vector3(0.3844, 0.804, 0),
+        bounds([-0.160, 0.580, -0.040], [0.179, 1.021, 0.041], polearmAngle),
     ),
 
-    HALBERD: new EquipCbItem(
-        EquipSlotModelsCb.HALBERD.modelId,
-        'halberd',
-        Vector3.Zero(),
-        Vector3.One(),
-        new Vector3(0.278742, 0.985848, -0.000104),
-        null,
+    HALBERD: new PlayerWeaponModel(
+        EquipSlotModelsCb.HALBERD.modelId, 'halberd',
+        new Vector3(0.264, 0.964, 0),
+        bounds([-0.200, 0.884, -0.042], [0.157, 1.404, 0.042], polearmAngle),
     ),
 
-    HUNTINGBOW: new EquipCbItem(
-        EquipSlotModelsCb.HUNTINGBOW.modelId,
-        'huntingbow',
+    HUNTINGBOW: new PlayerWeaponModel(
+        EquipSlotModelsCb.HUNTINGBOW.modelId, 'huntingbow', null,
+        bowGripBounds,
         new Vector3(-0.129, 0, -0.012),
-        Vector3.One(),
-        null,
-        null,
     ),
 
-    CRYSTALWAND: new EquipCbItem(
-        EquipSlotModelsCb.CRYSTALWAND.modelId,
-        'crystalwand',
-        Vector3.Zero(),
-        new Vector3(0.27, 0.27, 0.27),
+    CRYSTALWAND: new PlayerWeaponModel(
+        EquipSlotModelsCb.CRYSTALWAND.modelId, 'crystalwand',
         new Vector3(0.03, 2.37, 0),
-        matCrystalWandSize,
-        wandMaterialAtlasIndices,
-        wandMaterialAtlasIndices.get(0),
+        bounds([-0.176, 1.57, -0.200], [0.223, 2.626, 0.200]),
+        Vector3.Zero(), new Vector3(0.27, 0.27, 0.27),
+        matCrystalWandSize, wandMaterialAtlasIndices, wandMaterialAtlasIndices.get(0),
     ),
 
-    RECURVE_BOW: new EquipCbItem(
-        EquipSlotModelsCb.RECURVE_BOW.modelId,
-        'recurvebow',
+    RECURVE_BOW: new PlayerWeaponModel(
+        EquipSlotModelsCb.RECURVE_BOW.modelId, 'recurvebow', null,
+        bowGripBounds,
         new Vector3(-0.076, 0, 0.014),
-        Vector3.One(),
-        null,
-        null,
     ),
 
-    BATTLEBOW: new EquipCbItem(
-        EquipSlotModelsCb.BATTLEBOW.modelId,
-        'battlebow',
+    BATTLEBOW: new PlayerWeaponModel(
+        EquipSlotModelsCb.BATTLEBOW.modelId, 'battlebow', null,
+        bowGripBounds,
         new Vector3(-0.070, 0, 0.011),
-        Vector3.One(),
-        null,
-        null,
     ),
 }

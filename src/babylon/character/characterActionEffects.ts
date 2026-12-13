@@ -95,10 +95,15 @@ export function finishAutoAttack(this: Character, data: AutoAttackResultMessage)
     if (data.res.h === 'h') {
         const powerStrike = this.autoAttackMessage?.ps === true
         const preciseShot = this.autoAttackMessage?.prs === true
-        AudioManager.playWeaponHit(this.weaponSoundType, target.getBodySoundType(), target.pos, powerStrike || preciseShot)
+        AudioManager.playWeaponHit(this.weaponSoundType, target.getBodySoundType(), target.pos, powerStrike || preciseShot,
+            data.sec ? undefined : data.res.el?.element)
         if (!Settings.isCombatEffectEnabled(this === MyPlayer.myChar || target === MyPlayer.myChar)) return
         if (data.res.el && GfxManager.scene && (target instanceof Character || target instanceof Monster)) {
-            GfxManager.addEffect(new ElementalWeaponImpactEffect(GfxManager.scene, target, this.pos, data.res.el))
+            const lightningOrigin = data.res.el.element === 'lightning' && !data.sec
+                ? (this.isWeaponRanged() ? this.arrow?.getLightningOrigin() : this.model?.weaponEquipItem?.getLightningOrigin())
+                : undefined
+            GfxManager.addEffect(new ElementalWeaponImpactEffect(GfxManager.scene, target, this.pos, data.res.el,
+                lightningOrigin, Utils.sampleLoadedGroundY))
         }
         if (target instanceof Monster) {
             const silverUndead = data.res.fx === 'silverUndead'

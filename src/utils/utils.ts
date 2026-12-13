@@ -84,6 +84,11 @@ export const Utils = {
         return Utils.calculateWalkYPos(x, z, boxSize, 0, true, true)
     },
 
+    sampleLoadedGroundY(x: number, z: number): number | undefined {
+        if (!WorldDataManager.getBlockMap()[Math.round(x)]?.[Math.round(z)]) return undefined
+        return Utils.calculateWalkYPos(x, z, 1, 0, false, true)
+    },
+
     getWalkHeightAtTile(x: number, z: number, useWaterWalkHeight: boolean = true,
         platformHeight = StaticsManager.getWalkableHeightAtTile(x, z)): number {
         const block = WorldDataManager.getBlockMap()[x]?.[z]

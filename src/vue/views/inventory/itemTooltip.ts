@@ -127,6 +127,7 @@ export const getItemTooltipData = (item: ItemTooltipSource) => {
     return {
     name: item.name || t('inventory.unknownItem'),
     rarity: getItemRarity(item.atts) ?? null,
+    openEnchantSlots: Number(getAttribute(item, 'openEnchantSlots') ?? 0),
     bonusRows: getItemBonusRows(item, itemType),
     description: itemType === 'R' && getAttribute(item, 'meal_duration')
         ? t('affects.mealDescription')
