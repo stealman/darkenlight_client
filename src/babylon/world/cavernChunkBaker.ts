@@ -22,10 +22,8 @@ export function findCavernChunks({tiles}: CavernLayout) {
 
 function shadowGeometry(grid: CavernGrid, x: number, z: number): CavernChunk['shadow'] {
     const positions: number[] = [], indices: number[] = []
-    // Sample the rendered heights at LOW density where the grids align.
-    // MEDIUM uses its own grid so sampling keeps its actual contours and diagonals.
-    const lowSubdivisions = CAVERN_GAME_SUBDIVISIONS.LOW
-    const step = grid.subdivisions % lowSubdivisions === 0 ? grid.subdivisions / lowSubdivisions : 1
+    // Sample every half tile on shadow-enabled presets using points from the rendered grid.
+    const step = grid.subdivisions === CAVERN_GAME_SUBDIVISIONS.LOW ? 1 : grid.subdivisions / 2
     const heightAtCenter = grid.heights[(grid.columns >> 1) * grid.row + (grid.row >> 1)]
     const y = Number.isFinite(heightAtCenter) ? heightAtCenter : 0
     const row = 1 + (grid.row - 1) / step

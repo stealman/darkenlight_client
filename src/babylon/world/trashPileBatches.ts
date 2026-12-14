@@ -249,7 +249,7 @@ export class TrashPileBatches {
         if (!material) {
             const scene = this.parent.getScene()
             material = surface === 'stone'
-                ? configureTrashPileWeather(createCavernRockMaterial(scene, undefined, 7, false, true), .70)
+                ? configureTrashPileWeather(createCavernRockMaterial(scene, 7, 'simple'), .70)
                 : createTrashPileMaterial(scene, surface === 'cloth')
             this.materials.set(surface, material)
         }

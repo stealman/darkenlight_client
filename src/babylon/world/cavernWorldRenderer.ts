@@ -34,7 +34,7 @@ const EDIT_CHUNK_SIZE = 12
 const EDIT_MESH_CACHE_SIZE = 64
 const EDGE_RESERVE = 3
 const DECORATION_INTERVAL_MS = 80
-const DECORATION_FADE_MS = 380
+const MIST_FADE_MS = 380
 const TERRAIN_SHADOW_Y_OFFSET = 0.045
 
 type ChunkMeshes = {
@@ -60,7 +60,7 @@ export class CavernWorldRenderer {
     private waterSurface?: CavernWaterSurface
     private readonly waterChunks = new WeakMap<CavernChunk, CavernWaterGeometry | null>()
     private readonly origin: TransformNode
-    private readonly materials = new Map<number, CavernMaterials>()
+    private readonly materials = new Map<string, CavernMaterials>()
     private readonly playerReveal: CavernPlayerReveal
     private readonly frustum = Array.from({length: 6}, () => new Plane(0, 0, 0, 0))
     private readonly viewProjection = Matrix.Identity()
@@ -81,7 +81,7 @@ export class CavernWorldRenderer {
     private decorationReady?: DecorationTask & {data: CavernDecorations}
     private decorationAfter = 0
     private decorationFailed = false
-    private readonly decorationStarted = new WeakMap<AbstractMesh, number>()
+    private readonly mistStarted = new WeakMap<AbstractMesh, number>()
     private stream?: CavernRegionStream
     private complete = false
     private worldId = -1
@@ -112,7 +112,11 @@ export class CavernWorldRenderer {
         this.playerReveal = new CavernPlayerReveal(this.origin)
         this.mistMaterial = createCavernMistMaterial(scene)
         this.webMaterial = createCavernWebMaterial(this.origin, Lights.personalLight)
-        this.mistMaterial.onBindObservable.add(mesh => this.mistMaterial.getEffect()?.setFloat('cavernDecorationFade', this.decorationFade(mesh)))
+        this.mistMaterial.onBindObservable.add(mesh => {
+            const started = this.mistStarted.get(mesh)
+            const opacity = started === undefined ? 1 : Math.min(1, (performance.now() - started) / MIST_FADE_MS)
+            this.mistMaterial.getEffect()?.setFloat('cavernDecorationFade', opacity)
+        })
         this.shadowMaterial = new StandardMaterial('cavernShadowMaterial', scene)
         this.shadowMaterial.disableLighting = true
 
@@ -510,29 +514,24 @@ export class CavernWorldRenderer {
     }
 
     private materialsFor(mask: number) {
-        const cached = this.materials.get(mask)
+        const detail = Settings.detailLevel.name as CavernDetail
+        const key = `${detail}:${mask}`
+        const cached = this.materials.get(key)
         if (cached) return cached
         const scene = this.origin.getScene()
-        const rock = createCavernRockMaterial(scene, undefined, mask)
-        rock.onBindObservable.add(mesh => {
-            const effect = rock.getEffect()
-            effect?.setFloat('rockyDetail', this.detail === 'HIGH' ? 2 : this.detail === 'MEDIUM' ? 1 : 0)
-            effect?.setFloat('cavernDecorationFade', this.decorationFade(mesh))
-        })
-        const reveal = createCavernRockMaterial(scene, this.playerReveal, mask)
+        const rock = createCavernRockMaterial(scene, mask, detail)
+        const reveal = createCavernRockMaterial(scene, mask, detail, this.playerReveal)
         addPartyLighting(reveal)
         addImpactLighting(reveal)
         StepMarksRenderer.field?.configure(rock, {soil: '1.0', cavern: true})
         StepMarksRenderer.field?.configure(reveal, {soil: '1.0', cavern: true})
         reveal.onBindObservable.add(() => {
-            const effect = reveal.getEffect()
-            effect?.setFloat('rockyDetail', this.detail === 'HIGH' ? 2 : this.detail === 'MEDIUM' ? 1 : 0)
-            effect?.setFloat('cavernRevealStrength', this.playerReveal.strength)
+            reveal.getEffect()?.setFloat('cavernRevealStrength', this.playerReveal.strength)
         })
         const terrain = new MultiMaterial('cavernTerrainPasses-' + mask, scene)
         terrain.subMaterials.push(rock, reveal)
         const result = {rock, reveal, terrain}
-        this.materials.set(mask, result)
+        this.materials.set(key, result)
         return result
     }
 
@@ -591,11 +590,6 @@ export class CavernWorldRenderer {
         entry.meshes = meshes
     }
 
-    private decorationFade(mesh: AbstractMesh) {
-        const started = this.decorationStarted.get(mesh)
-        return started === undefined ? 1 : Math.min(1, (performance.now() - started) / DECORATION_FADE_MS)
-    }
-
     private flushDecorations() {
         if (this.blockMode || this.decorationFailed) return
         const ready = this.decorationReady
@@ -639,7 +633,6 @@ export class CavernWorldRenderer {
     }
 
     private uploadDecorations(meshes: ChunkMeshes, {rocks, mist, webs}: CavernDecorations) {
-        const now = performance.now()
         meshes.decorated = true
         this.visibilityDirty = true
         if (rocks.indices.length) {
@@ -647,7 +640,6 @@ export class CavernWorldRenderer {
             meshes.rubble = mesh
             mesh.isPickable = false
             meshes.rubbleDraw = new CavernDrawBatch(mesh, rocks.ranges)
-            this.decorationStarted.set(mesh, now)
         }
         if (mist.indices.length) {
             const mesh = meshes.mist = new Mesh('rockyCavernMistChunk', this.origin.getScene())
@@ -663,7 +655,7 @@ export class CavernWorldRenderer {
             mesh.setVerticesData('mistOpacity', mist.opacity, false, 1)
             mesh.freezeWorldMatrix()
             meshes.mistDraw = new CavernDrawBatch(mesh, mist.ranges)
-            this.decorationStarted.set(mesh, now)
+            this.mistStarted.set(mesh, performance.now())
         }
         if (webs.lineLengths.length) {
             const lines: Vector3[][] = []

@@ -693,7 +693,10 @@ test('packed regions preserve seams, walkability and shadow geometry at each det
         const source = bake(detail, {x: 0, z: 0})
         const encoded = regions.encodeCavernRegion(source)
         const restored = regions.decodeCavernRegion(encoded, key)
-        const shadowSubdivisions = detail === 'MEDIUM' ? 4 : 3
+        const shadowSubdivisions = detail === 'LOW' ? 3 : 2
+        const step = source.grid.subdivisions / shadowSubdivisions
+        const maxShadowQuads = (source.grid.columns - 1) / step * (source.grid.row - 1) / step
+        assert.ok(source.shadow.indices.length <= maxShadowQuads * 6, detail + ' shadow mesh uses the coarser grid')
         const shadowX = source.grid.startX + 9 + 1 / shadowSubdivisions
         const shadowZ = source.grid.startZ + 9
         const center = chunks.CAVERN_CHUNK_SIZE / 2
