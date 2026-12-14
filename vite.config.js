@@ -33,7 +33,9 @@ export default defineConfig(async ({ mode, command }) => {
     const base = mode === 'production' ? '/game/' : '/'
     const gmAuthoring = command === 'serve' && loadEnv(mode, __dirname, 'VITE_').VITE_GM_MODE === 'true'
     const isTauriBuild = mode === 'tauri'
-    const modelsDir = path.resolve(__dirname, 'public/models')
+    const publicDir = path.resolve(__dirname, 'public')
+    const worldDir = path.join(publicDir, 'world')
+    const modelsDir = path.join(publicDir, 'models')
     const modelAssets = command === 'build'
         ? collectModelAssets(modelsDir)
         : { urls: collectDevelopmentModelLodUrls(modelsDir), files: [] }
@@ -54,6 +56,7 @@ export default defineConfig(async ({ mode, command }) => {
 
     return {
     base,
+    build: {copyPublicDir: false},
     define: {
         __CLIENT_BUILD_ID__: JSON.stringify(buildId),
         __MODEL_ASSET_URLS__: JSON.stringify(modelAssets.urls),
@@ -62,7 +65,15 @@ export default defineConfig(async ({ mode, command }) => {
     },
     plugins: [
         localGamePlugin(path.resolve(__dirname, '../../server/darkenlight_server'), gmAuthoring),
-        terrainRenderAssets(path.resolve(__dirname, 'public/world'), buildId),
+        {
+            name: 'copy-public-game-assets',
+            apply: 'build',
+            generateBundle({dir}, _bundle, isWrite) {
+                // The world plugin emits the assets needed for play from the authoring export.
+                if (isWrite) fs.cpSync(publicDir, dir, {recursive: true, dereference: true, filter: source => source !== worldDir})
+            },
+        },
+        terrainRenderAssets(worldDir, buildId),
         adminEquipmentModifiersPlugin(path.resolve(__dirname, 'public/admin-utils/equipment-modifiers.json')),
         adminMonsterNamesPlugin(path.resolve(__dirname, '../../server/darkenlight_server/src/monster/monstersCb.ts')),
         vue(),
@@ -70,7 +81,7 @@ export default defineConfig(async ({ mode, command }) => {
             name: 'preview-origin-relative-assets',
             configurePreviewServer(server) {
                 if (base === '/') return
-                const assetRoots = new Set(['assets', 'model-assets', ...fs.readdirSync(path.resolve(__dirname, 'public'))])
+                const assetRoots = new Set(['assets', 'model-assets', ...fs.readdirSync(publicDir)])
                 server.middlewares.use((request, _response, next) => {
                     const [, root] = request.url.split(/[/?]/, 2)
                     if (assetRoots.has(root)) request.url = base.slice(0, -1) + request.url
@@ -117,9 +128,9 @@ export default defineConfig(async ({ mode, command }) => {
                 ],
             },
             injectManifest: {
-                globPatterns: ['**/*.{js,css,html,json,woff,woff2,ttf,eot}', 'world/**/*.{png,dlm,dlr}'],
-                globIgnores: ['assets/adminUtils-*', 'model-assets/**', 'models/**'],
-                maximumFileSizeToCacheInBytes: 12 * 1024 * 1024,
+                globPatterns: ['**/*.{js,css,html,json,woff,woff2,ttf,eot}', 'world/**/*.{dlm,dlr}'],
+                globIgnores: ['model-assets/**', 'models/**'],
+                maximumFileSizeToCacheInBytes: 14 * 1024 * 1024,
             },
         }),
     ].filter(Boolean),

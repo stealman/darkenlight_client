@@ -244,17 +244,25 @@ export function terrainRenderAssets(worldDir: string, buildId: string): Plugin {
         apply: 'build',
         generateBundle() {
             const manifest = JSON.parse(readFileSync(resolve(worldDir, 'manifest.json'), 'utf8'))
-            const {worlds} = JSON.parse(readFileSync(resolve(worldDir, 'world.json'), 'utf8')) as {
+            const releasePaths = ['world.json', ...Object.values<string>(manifest.terrainMaps), ...Object.values<string>(manifest.navigationMaps)]
+            const releaseFiles = Object.fromEntries(releasePaths.map(path => [path, manifest.files[path]]))
+            this.emitFile({type: 'asset', fileName: 'world/manifest.json', source: JSON.stringify({...manifest, files: releaseFiles}, null, 2) + '\n'})
+            const sources = new Map(releasePaths.map(path => {
+                const bytes = readFileSync(resolve(worldDir, path))
+                if (createHash('sha256').update(bytes).digest('hex') !== releaseFiles[path]) {
+                    this.error(`World asset checksum mismatch: ${path}`)
+                }
+                this.emitFile({type: 'asset', fileName: `world/${path}`, source: bytes})
+                return [path, bytes] as const
+            }))
+            const {worlds} = JSON.parse(sources.get('world.json')!.toString('utf8')) as {
                 worlds: TerrainWorld[]
             }
             const byId = new Map(worlds.map(world => [world.id, world]))
             for (const [worldId, path] of Object.entries<string>(manifest.terrainMaps)) {
                 const world = byId.get(Number(worldId))
-                const expected = manifest.files[path]
-                const bytes = readFileSync(resolve(worldDir, path))
-                if (createHash('sha256').update(bytes).digest('hex') !== expected) {
-                    this.error(`World ${worldId} terrain checksum mismatch`)
-                }
+                const expected = releaseFiles[path]
+                const bytes = sources.get(path)!
                 if (world?.environment?.type === 'indoor') {
                     const spiderSpawns = extractCavernSpiderSpawns(world.spawns)
                     const randomization = cavernRandomizationConfig(world.environment.cavernRandomization, world.areas)

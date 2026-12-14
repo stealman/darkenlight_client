@@ -27,6 +27,7 @@ function adminMonsterNamesPlugin(sourcePath) {
     const resolved = '\0' + id
     return {
         name: 'admin-monster-names',
+        apply: 'serve',
         resolveId(request) {
             if (request === id) return resolved
         },

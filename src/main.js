@@ -2,8 +2,6 @@ import { initializeDiagnostics } from './diagnostics'
 
 initializeDiagnostics()
 
-const appPath = window.location.pathname.slice(import.meta.env.BASE_URL.length - 1)
-const isAdminUtilsPath = appPath === '/adminUtils' || appPath.startsWith('/adminUtils/')
 const showBootError = (label, error) => {
     console.error(`${label} failed to start:`, error)
     const root = document.querySelector('#appWrapper')
@@ -22,23 +20,25 @@ async function boot() {
             return
         }
     }
-    if (appPath === '/adminUtils/gui') {
-        import('./adminUtils/guiPreview')
-            .then(({ mountGuiPreview }) => mountGuiPreview())
-            .catch((error) => showBootError('GUI preview', error))
-    } else if (appPath === '/adminUtils/spells') {
-        import('./adminUtils/spellPreview')
-            .then(({ mountSpellPreview }) => mountSpellPreview())
-            .catch((error) => showBootError('Kouzla', error))
-    } else if (isAdminUtilsPath) {
-        import('./adminUtils/adminUtils')
-            .then(({ mountAdminUtils }) => mountAdminUtils())
-            .catch((error) => showBootError('Admin utils', error))
-    } else {
-        import('./gameMain')
-            .then(({ mountGame }) => mountGame())
-            .catch((error) => showBootError('Hru', error))
+    if (import.meta.env.DEV) {
+        const appPath = window.location.pathname.slice(import.meta.env.BASE_URL.length - 1)
+        if (appPath === '/adminUtils/gui') {
+            return import('./adminUtils/guiPreview')
+                .then(({ mountGuiPreview }) => mountGuiPreview())
+                .catch((error) => showBootError('GUI preview', error))
+        }
+        if (appPath === '/adminUtils/spells') {
+            return import('./adminUtils/spellPreview')
+                .then(({ mountSpellPreview }) => mountSpellPreview())
+                .catch((error) => showBootError('Kouzla', error))
+        }
+        if (appPath === '/adminUtils' || appPath.startsWith('/adminUtils/')) {
+            return import('./adminUtils/adminUtils')
+                .then(({ mountAdminUtils }) => mountAdminUtils())
+                .catch((error) => showBootError('Admin utils', error))
+        }
     }
-
+    const {mountGame} = await import('./gameMain')
+    return mountGame()
 }
 boot().catch(error => showBootError('Hru', error))
