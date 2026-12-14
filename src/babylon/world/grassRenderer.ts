@@ -349,7 +349,7 @@ export function createGrassRenderer(scene: Scene, parent: TransformNode, contact
                 batch.mesh.setEnabled(batch.matrices.length > 0)
             }
             shade?.render(shadeMatrices, shadeStyles)
-            return {triangles, count, blades: count * BLADES_PER_TUFT, budget}
+            return {triangles, count, budget}
         },
     }
 }

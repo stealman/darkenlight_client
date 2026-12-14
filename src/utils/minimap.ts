@@ -72,8 +72,6 @@ export const MiniMap = {
 
     buildTooltipContent(): TooltipOverlayContent {
         const gameTime = Lights.getGameTimeInfo()
-        const grass = TerrainManager.outdoorTerrain?.getGrassStats()
-        const format = countFormat[getLocale()]
         return {
             title: (MyPlayer.myChar && WorldAreaManager.index.getAt(MyPlayer.myChar.pos.x, MyPlayer.myChar.pos.z)?.name) || MyPlayer.worldName || t('settings.miniMapSize'),
             topRightText: t('dayNight.dateTime', {day: gameTime.day, time: gameTime.time}),
@@ -81,9 +79,6 @@ export const MiniMap = {
             rows: [
                 { label: 'FPS', value: this.fpsInfo },
                 { label: t('common.position'), value: this.positionInfo },
-                { label: t('minimap.grassTufts'), value: format.format(grass?.count ?? 0) },
-                { label: t('minimap.grassBlades'), value: format.format(grass?.blades ?? 0) },
-                { label: t('minimap.grassTriangles'), value: grass ? `${format.format(grass.triangles)} / ${format.format(grass.budget)}` : '0' },
             ],
         }
     },

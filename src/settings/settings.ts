@@ -258,8 +258,8 @@ export const Settings = {
         return this.detailLevel === DetailLevels.MEDIUM
     },
 
-    isCombatEffectEnabled(playerInvolved: boolean): boolean {
-        return this.isDetalLevelHigh() || (this.isDetailLevelMedium() && playerInvolved)
+    isCombatEffectEnabled(playerInvolved: boolean, elementalAttack = false): boolean {
+        return this.isDetalLevelHigh() || (playerInvolved && (elementalAttack || this.isDetailLevelMedium()))
     },
 
     getDeviceType(): string {

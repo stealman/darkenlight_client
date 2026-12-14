@@ -231,7 +231,7 @@ test('autoattacks blend into combat idle and back into a new swing even during t
     }
 })
 
-test('combat detail rules include incoming attacks and exclude unrelated fights on medium', () => {
+test('low shows elemental attacks involving the player and medium also shows ordinary combat effects', () => {
     const {Settings} = loadModule('settings/settings.ts', {})
     const MyPlayer = {myChar: {}}
     const dependencies = {'@/settings/settings': {Settings}, '@/data/myPlayer': {MyPlayer}}
@@ -242,6 +242,7 @@ test('combat detail rules include incoming attacks and exclude unrelated fights 
         for (const involved of [false, true]) {
             const expected = level === 'HIGH' || (level === 'MEDIUM' && involved)
             assert.equal(Settings.isCombatEffectEnabled(involved), expected)
+            assert.equal(Settings.isCombatEffectEnabled(involved, true), level === 'HIGH' || involved)
             for (const Model of [CharacterModel, MonsterModel]) {
                 const model = Object.create(Model.prototype)
                 model.parent = {autoAttackTarget: involved ? MyPlayer.myChar : {}}
@@ -777,7 +778,8 @@ test('confirmed enchanted hits trigger elemental splashes and reuse monster atta
     })
     AudioManager.loadCombatSounds({})
     AudioManager.playSoundAt = (sound, position) => sounds.push({sound, position})
-    let effectsEnabled = true
+    const {Settings} = loadModule('settings/settings.ts', {})
+    Settings.setDetailLevel('MEDIUM')
     const actor = {pos: core.Vector3.Zero(), isWeaponRanged: () => false}
     let target
     const {finishAutoAttack} = loadModule('babylon/character/characterActionEffects.ts', {
@@ -787,7 +789,7 @@ test('confirmed enchanted hits trigger elemental splashes and reuse monster atta
         '@/babylon/audio/audioManager': {AudioManager},
         '@/data/myPlayer': {MyPlayer: {myChar: actor}},
         '@/utils/utils': {Utils: {getAttackTargetByTypeAndId: () => target}},
-        '@/settings/settings': {Settings: {isCombatEffectEnabled: involved => effectsEnabled && involved}},
+        '@/settings/settings': {Settings},
         '@/babylon/gfx/gfxManager': {GfxManager: {scene: {}, addEffect: effect => effects.push(effect)}},
         '@/babylon/gfx/elementalWeaponEffect': {ElementalWeaponImpactEffect},
         '@/babylon/gfx/hitSparkEffect': {HitSparkEffect: class {}},
@@ -810,7 +812,13 @@ test('confirmed enchanted hits trigger elemental splashes and reuse monster atta
     }
     assert.deepEqual(sounds, [])
 
-    effectsEnabled = false
+    Settings.setDetailLevel('LOW')
+    const before = effects.length
+    finishAutoAttack.call(actor, {res: {h: 'h', tgt: {hpp: 80}}})
+    assert.equal(effects.length, before, 'low skips ordinary hit sparks')
+    finishAutoAttack.call(actor, {res: {h: 'h', el: enchant, tgt: {hpp: 70}}})
+    assert.equal(effects.length, before + 1, 'low shows the elemental impact')
+    assert.ok(effects.at(-1) instanceof ElementalWeaponImpactEffect)
     for (const [element, type, filename] of [
         ['fire', MonsterAttackSoundTypes.FLAME, 'common-att-flame.ogg'],
         ['poison', MonsterAttackSoundTypes.SPIDER, 'att-spider.ogg'],

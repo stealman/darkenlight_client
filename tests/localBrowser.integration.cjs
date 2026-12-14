@@ -113,7 +113,7 @@ async function main() {
         await page.getByRole('button', {name: 'No grass', exact: true}).click()
         await page.waitForFunction(async () => {
             const {TerrainManager} = await import('/src/babylon/world/terrainManager.ts')
-            return TerrainManager.outdoorTerrain?.getGrassStats()?.count > 0
+            return TerrainManager.outdoorTerrain?.grass?.meshes.some(mesh => mesh.isEnabled() && mesh.thinInstanceCount > 0)
         }, undefined, {timeout: 10000})
         const [grassTile, forcedTile] = await page.evaluate(async () => {
             const {Renderer} = await import('/src/babylon/scene/renderer.ts')

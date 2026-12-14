@@ -97,15 +97,16 @@ export function finishAutoAttack(this: Character, data: AutoAttackResultMessage)
         const preciseShot = this.autoAttackMessage?.prs === true
         AudioManager.playWeaponHit(this.weaponSoundType, target.getBodySoundType(), target.pos, powerStrike || preciseShot,
             data.sec ? undefined : data.res.el?.element)
-        if (!Settings.isCombatEffectEnabled(this === MyPlayer.myChar || target === MyPlayer.myChar)) return
-        if (data.res.el && GfxManager.scene && (target instanceof Character || target instanceof Monster)) {
+        const playerInvolved = this === MyPlayer.myChar || target === MyPlayer.myChar
+        if (data.res.el && Settings.isCombatEffectEnabled(playerInvolved, true)
+            && GfxManager.scene && (target instanceof Character || target instanceof Monster)) {
             const lightningOrigin = data.res.el.element === 'lightning' && !data.sec
                 ? (this.isWeaponRanged() ? this.arrow?.getLightningOrigin() : this.model?.weaponEquipItem?.getLightningOrigin())
                 : undefined
             GfxManager.addEffect(new ElementalWeaponImpactEffect(GfxManager.scene, target, this.pos, data.res.el,
                 lightningOrigin, Utils.sampleLoadedGroundY))
         }
-        if (target instanceof Monster) {
+        if (target instanceof Monster && Settings.isCombatEffectEnabled(playerInvolved)) {
             const silverUndead = data.res.fx === 'silverUndead'
             GfxManager.addEffect(new HitSparkEffect(target, this.pos, silverUndead ? 'silverSmoke' : 'sparks', powerStrike))
             if (!silverUndead && preciseShot) {

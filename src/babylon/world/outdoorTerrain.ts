@@ -158,7 +158,6 @@ export function createOutdoorTerrain(parent: TransformNode, fixedView?: TerrainV
     const grassTufts: GrassTuft[] = []
     const grassFrustum = grass ? Frustum.GetPlanes(Matrix.Identity()) : []
     const grassDetail = lowDetail ? 'low' : highDetail ? 'high' : 'medium'
-    let grassStats: ReturnType<ReturnType<typeof createGrassRenderer>['render']> | undefined
     let grassCenterX = 0, grassCenterZ = 0
     let grassOverrides: GrassOverrides | undefined
     let terrainRevision: number | undefined
@@ -227,7 +226,7 @@ export function createOutdoorTerrain(parent: TransformNode, fixedView?: TerrainV
             } else if (placed) collect(placed)
         }
         grass.setTufts(grassTufts)
-        grassStats = grass.render(grassCenterX, grassCenterZ, grassDetail, 1, camera)
+        grass.render(grassCenterX, grassCenterZ, grassDetail, 1, camera)
     }
     const flushBatches = (list: Iterable<OutdoorInstanceBatch>, upper: Vector3) => {
         for (const batch of list) {
@@ -342,7 +341,6 @@ export function createOutdoorTerrain(parent: TransformNode, fixedView?: TerrainV
         getSurfaceRegion,
         sampleSurface,
         get surfaceRevision() { return surfaceRevision },
-        getGrassStats() { return terrain.isEnabled() ? grassStats : undefined },
         setEnabled(enabled: boolean) { terrain.setEnabled(enabled) },
         refreshGrassOverrides(overrides: GrassOverrides, tile: number) {
             grassOverrides = overrides

@@ -34,6 +34,7 @@ import { characterHeadMatrix, getCharacterHeadType, loadCharacterHead } from './
 import { getCharacterBodyMaterial } from './characterMaterial'
 import { isHairHiddenByHeadgear, setCharacterHairAppearance } from './characterHair'
 import { worldLoading } from '@/gui/worldLoading'
+import { isPartyTarget } from '@/gui/overlay/partyTarget'
 
 interface CharacterModelAppearance {
     renderHelmet?: boolean
@@ -353,9 +354,9 @@ export class CharacterModel implements EquipBearer {
             const {autoAttackStart, autoAttackEnd} = this.parent
             const attacking = !this.parent.dead && autoAttackEnd > now
             const enchant = (attacking ? this.parent.autoAttackMessage?.el : undefined) ?? this.parent.getWeapon()?.elementalEnchant
-            const show = !this.parent.dead && Settings.isCombatEffectEnabled(this.parent === MyPlayer.myChar ||
-                (attacking && this.parent.autoAttackTarget === MyPlayer.myChar))
-            const progress = show && enchant && attacking && autoAttackStart > 0 && autoAttackEnd > autoAttackStart
+            const playerInvolved = this.parent === MyPlayer.myChar || (attacking && this.parent.autoAttackTarget === MyPlayer.myChar)
+            const show = enchant && !this.parent.dead && Settings.isCombatEffectEnabled(playerInvolved, attacking)
+            const progress = show && attacking && autoAttackStart > 0 && autoAttackEnd > autoAttackStart
                 ? (now - autoAttackStart) / (autoAttackEnd - autoAttackStart) * (this.parent.isWeaponRanged() ? BOW_LIGHTNING_RELEASE_PROGRESS : 1)
                 : undefined
             this.weaponEquipItem.setWeaponElementalEffect(show ? enchant : undefined, progress)
@@ -727,7 +728,10 @@ export class CharacterModel implements EquipBearer {
     }
 
     checkActiveStepSound() {
-        if (worldLoading.value || this.parent.getMoveAngle() == null) {
+        const player = MyPlayer.myChar
+        if (worldLoading.value || this.parent.getMoveAngle() == null
+            || (player && player.id !== this.parent.id && player.getMoveAngle() != null
+                && player.getActualSpeed() > 0 && isPartyTarget(this.parent))) {
             this.stopAllStepSounds()
             this.actualStepSound = null
             return
