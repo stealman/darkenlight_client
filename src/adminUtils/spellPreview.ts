@@ -8,7 +8,8 @@ import { MagicArrow } from '@game/game/spells/magicArrow'
 import { HealingSpell } from '@game/game/spells/healingSpell'
 import { BurningFlames } from '@game/game/spells/burningFlames'
 import { spellTime } from '@game/game/spells/spellTiming'
-import { WeaponCategories } from '@/data/items/item'
+import { magicWeaponModels } from '@/data/items/item'
+import { WOODEN_WEAPON_MATERIAL_NAMES } from '@/babylon/item/codebook/weaponAtlasMaterials'
 import { BurningFlamesCharge } from '@/babylon/gfx/burningFlamesCharge'
 import type { BurningEffect } from '@/babylon/gfx/burningEffect'
 import { HealingSpellEffect } from '@/babylon/gfx/healingSpellEffect'
@@ -122,8 +123,13 @@ export async function mountSpellPreview() {
                     <label class="admin-utils__field">
                         <span>Magická zbraň</span>
                         <select id="spellPreviewWeapon" disabled>
-                            <option value="WAND">Křišťálová hůlka</option>
-                            <option value="STAFF">Křišťálová hůl</option>
+                            ${magicWeaponModels.map(({label, modelId}) => `<option value="${modelId}">${label}</option>`).join('')}
+                        </select>
+                    </label>
+                    <label class="admin-utils__field">
+                        <span>Dřevo</span>
+                        <select id="spellPreviewWood" disabled>
+                            ${WOODEN_WEAPON_MATERIAL_NAMES.map(name => `<option>${name}</option>`).join('')}
                         </select>
                     </label>
                     <label class="admin-utils__field">
@@ -160,6 +166,11 @@ export async function mountSpellPreview() {
     const detail = root.querySelector<HTMLSelectElement>('#spellPreviewDetail')!
     const spellSelect = root.querySelector<HTMLSelectElement>('#spellPreviewSpell')!
     const weaponSelect = root.querySelector<HTMLSelectElement>('#spellPreviewWeapon')!
+    const woodSelect = root.querySelector<HTMLSelectElement>('#spellPreviewWood')!
+    const selectedWeapon = () => magicWeaponModels[weaponSelect.selectedIndex]
+    const setControlsDisabled = (disabled: boolean) => {
+        for (const control of [distance, speed, detail, spellSelect, weaponSelect, woodSelect]) control.disabled = disabled
+    }
     const icon = root.querySelector<HTMLImageElement>('#spellPreviewIcon')!
     const stats = root.querySelector<HTMLElement>('#spellPreviewStats')!
     const glowToggle = root.querySelector<HTMLInputElement>('#spellPreviewGlow')!
@@ -170,6 +181,8 @@ export async function mountSpellPreview() {
         if (Array.from(detail.options).some(option => option.value === saved?.detail)) detail.value = saved.detail
         if (typeof saved?.glow === 'boolean') glowToggle.checked = saved.glow
         if (Array.from(spellSelect.options).some(option => option.value === saved?.spell)) spellSelect.value = saved.spell
+        if (magicWeaponModels.some(model => model.modelId === saved?.weapon)) weaponSelect.value = String(saved.weapon)
+        if (WOODEN_WEAPON_MATERIAL_NAMES.includes(saved?.wood)) woodSelect.value = saved.wood
     } catch {
         // Keep the preview usable if browser storage is unavailable.
     }
@@ -179,6 +192,7 @@ export async function mountSpellPreview() {
         try {
             localStorage.setItem(SPELL_PREVIEW_STORAGE_KEY, JSON.stringify({
                 distance: distance.valueAsNumber, speed: speed.value, detail: detail.value, glow: glowToggle.checked, spell: spellSelect.value,
+                weapon: selectedWeapon().modelId, wood: woodSelect.value,
             }))
         } catch {
             // The current controls still work without storage.
@@ -188,6 +202,8 @@ export async function mountSpellPreview() {
     speed.addEventListener('change', saveSettings)
     detail.addEventListener('change', saveSettings)
     spellSelect.addEventListener('change', saveSettings)
+    weaponSelect.addEventListener('change', saveSettings)
+    woodSelect.addEventListener('change', saveSettings)
     const engine = new Engine(canvas, true, {preserveDrawingBuffer: true, stencil: true})
     const scene = new Scene(engine)
     setSpellGlowEnabled(scene, glowToggle.checked)
@@ -214,7 +230,7 @@ export async function mountSpellPreview() {
     // Set the scene before loading game model modules. The preview never starts a transport.
     const {Renderer} = await import('@/babylon/scene/renderer')
     Renderer.scene = scene
-    const [{CharacterModel}, {EquipManager}, {WeaponsCbManager, WeaponModelsCb}, {ArmorModelsCb},
+    const [{CharacterModel}, {EquipManager}, {WeaponsCbManager}, {ArmorModelsCb},
         {Lights}, {Materials}, {AudioManager}, {BurningEffect}] = await Promise.all([
         import('@/babylon/character/characterModel'), import('@/babylon/item/equipManager'),
         import('@/babylon/item/codebook/weaponModelsCb'), import('@/babylon/item/codebook/armorsModelsCb'),
@@ -244,11 +260,11 @@ export async function mountSpellPreview() {
     rim.diffuse = new Color3(0.5, 0.82, 1)
     rim.intensity = 1.3
     const targetContact = createArena(scene)
+    WeaponsCbManager.registerMagicWeapons(EquipManager.itemTypes, scene)
     const [, , targetModel] = await Promise.all([
-        WeaponsCbManager.initCrystalWand(EquipManager.itemTypes, scene),
+        EquipManager.requestModel(selectedWeapon().modelId, woodSelect.selectedIndex),
         EquipManager.initializeArmors(scene),
         createSkeletonPreviewTarget(),
-        WeaponsCbManager.initCrystalStaff(EquipManager.itemTypes, scene),
     ])
     const actor = createPreviewCharacter(getEquipmentPreviewGender())
     actor.pos.set(-2, 0, 0)
@@ -284,7 +300,7 @@ export async function mountSpellPreview() {
     const updateSpell = () => {
         const {stats: spell, icon: iconName, power, label} = SPELLS[spellSelect.value as keyof typeof SPELLS]
         icon.src = `/images/icons/buttons/btn_${iconName}.png`
-        const category = weaponSelect.value
+        const category = selectedWeapon().category
         const cooldown = 'cooldown' in spell ? `${(spellTime(spell.cooldown, category) / 1000).toLocaleString('cs')} s` : 'Bez cooldownu'
         stats.innerHTML = `
             <div><dt>Mana</dt><dd>${spell.manaCost}</dd></div>
@@ -297,11 +313,12 @@ export async function mountSpellPreview() {
     }
     const updateWeapon = () => {
         model.removeEquippedItem('R_HAND')
-        model.assignWeapon(weaponSelect.value === WeaponCategories.STAFF ? WeaponModelsCb.CRYSTALSTAFF.id : WeaponModelsCb.CRYSTALWAND.id, 0)
+        model.assignWeapon(selectedWeapon().modelId, woodSelect.selectedIndex)
         updateSpell()
     }
     updateWeapon()
     weaponSelect.addEventListener('change', updateWeapon)
+    woodSelect.addEventListener('change', updateWeapon)
     spellSelect.addEventListener('change', updateSpell)
     distance.addEventListener('input', updateDistance)
     let releaseAt = 0
@@ -314,7 +331,8 @@ export async function mountSpellPreview() {
         feet.copyFrom(actor.pos)
         model.getSpellOriginToRef(feet, wand)
     }
-    cast.disabled = distance.disabled = speed.disabled = detail.disabled = spellSelect.disabled = weaponSelect.disabled = false
+    cast.disabled = false
+    setControlsDisabled(false)
     status.textContent = 'Připraveno'
     cast.addEventListener('click', () => {
         effect?.dispose()
@@ -329,7 +347,7 @@ export async function mountSpellPreview() {
         Engine.audioEngine?.unlock()
         const healing = spellSelect.value === 'heal'
         const fire = spellSelect.value === 'burn'
-        const duration = castDurationMs = spellTime(SPELLS[spellSelect.value as keyof typeof SPELLS].stats.castDuration, weaponSelect.value)
+        const duration = castDurationMs = spellTime(SPELLS[spellSelect.value as keyof typeof SPELLS].stats.castDuration, selectedWeapon().category)
         const castDuration = duration / playbackSpeed
         stopCastingSound = AudioManager.playSpellCastingSound(scene, castDuration, undefined, healing, fire)
         recoilStartedAt = 0
@@ -346,7 +364,7 @@ export async function mountSpellPreview() {
             effect = new MagicArrowEffect(scene, readSpellPosition, MAGIC_ARROW_DETAILS[detail.selectedIndex], playbackSpeed, undefined, duration)
         }
         releaseAt = performance.now() + castDuration
-        distance.disabled = speed.disabled = detail.disabled = spellSelect.disabled = weaponSelect.disabled = true
+        setControlsDisabled(true)
     })
 
     engine.runRenderLoop(() => {
@@ -394,7 +412,7 @@ export async function mountSpellPreview() {
             burning.onEnd()
             burningUntil = -1
             status.textContent = 'Připraveno'
-            distance.disabled = speed.disabled = detail.disabled = spellSelect.disabled = weaponSelect.disabled = false
+            setControlsDisabled(false)
         }
         if (burningCharge?.isDisposed) burningCharge = null
         if (recoilStartedAt) {
@@ -405,14 +423,14 @@ export async function mountSpellPreview() {
         if (healingBloom?.isDisposed) {
             healingBloom = null
             status.textContent = 'Připraveno'
-            distance.disabled = speed.disabled = detail.disabled = spellSelect.disabled = weaponSelect.disabled = false
+            setControlsDisabled(false)
         }
         if (!effect) return
         if (effect.isDisposed) {
             effect = null
             lastPhase = ''
             status.textContent = 'Připraveno'
-            distance.disabled = speed.disabled = detail.disabled = spellSelect.disabled = weaponSelect.disabled = false
+            setControlsDisabled(false)
         } else if (lastPhase !== effect.phase) {
             lastPhase = effect.phase
             status.textContent = STAGE_LABELS[effect.phase]

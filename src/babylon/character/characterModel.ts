@@ -10,7 +10,7 @@ import { WorldDataManager } from '@/data/worldDataManager'
 import { EquipBearer, EquipItem, EquipManager } from '@/babylon/item/equipManager'
 import type { EquipItemType } from '@/babylon/item/equipManager'
 import { BabylonUtils } from '@/babylon/utils'
-import { EquipSlotModelsCb, WeaponCategories, WeaponTypes } from '@/data/items/item'
+import { EquipSlotModelsCb, isMagicWeaponModel, WeaponCategories, WeaponTypes } from '@/data/items/item'
 import type { Item } from '@/data/items/item'
 import { Utils } from '@/utils/utils'
 import { AudioUtils } from '@/babylon/audio/audioUtils'
@@ -309,8 +309,7 @@ export class CharacterModel implements EquipBearer {
 
     addEquippedItem(slot: string, item: EquipItem) {
         const modelId = item.type.id
-        const usesBodyFitting = isLeatherArmorModelId(modelId) || modelId === EquipSlotModelsCb.CRYSTALWAND.modelId ||
-            modelId === EquipSlotModelsCb.CRYSTALSTAFF.modelId
+        const usesBodyFitting = isLeatherArmorModelId(modelId) || isMagicWeaponModel(modelId)
         const fittingGender = usesBodyFitting ? this.bodyGender : this.gender
         applyCharacterEquipmentFitting(this.node.getScene(), slot, item, fittingGender)
         item.castsOutdoorShadow = this.parent.isMyChar() && (slot === 'WEAPON' || slot === 'SHIELD')
@@ -495,8 +494,7 @@ export class CharacterModel implements EquipBearer {
         if (!swing.isStarted) swing.start(false, swing.speedRatio, WAND_RELEASE_FRAME, swing.to)
         swing.goToFrame(WAND_RELEASE_FRAME)
         swing.setWeightForAllAnimatables(1)
-        if (this.weaponEquipItem?.type.id === EquipSlotModelsCb.CRYSTALWAND.modelId ||
-            this.weaponEquipItem?.type.id === EquipSlotModelsCb.CRYSTALSTAFF.modelId) {
+        if (this.weaponEquipItem && isMagicWeaponModel(this.weaponEquipItem.type.id)) {
             this.weaponEquipItem.updateAttachmentWorldMatrix()
         }
     }
@@ -515,12 +513,8 @@ export class CharacterModel implements EquipBearer {
 
     getSpellOriginToRef(feet: Vector3, result: Vector3) {
         const item = this.weaponEquipItem
-        if (item?.type.id === EquipSlotModelsCb.CRYSTALSTAFF.modelId && item.type.weaponTipInMesh) {
+        if (item && isMagicWeaponModel(item.type.id) && item.type.weaponTipInMesh) {
             item.transformMeshPointToRef(item.type.weaponTipInMesh, result)
-        } else if (item?.type.id === EquipSlotModelsCb.CRYSTALWAND.modelId) {
-            const shape = item.type.cbData
-            shape.weaponTipPosition!.multiplyToRef(shape.scale, result)
-            item.transformMeshPointToRef(result, result)
         } else {
             result.copyFrom(feet).addInPlaceFromFloats(0, 1.22, 0)
         }

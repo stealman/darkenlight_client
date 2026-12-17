@@ -4,7 +4,9 @@ import { modelAssetUrl } from '@/babylon/modelAssetUrl'
 import type { EquipCbItem } from './equipCbItem'
 import { WOODEN_WEAPON_MATERIAL_NAMES } from './weaponAtlasMaterials'
 
-export type MedievalWeaponSet = 'swords' | 'axes' | 'maces' | 'polearms' | 'bows'
+export type MedievalWeaponSet = 'swords' | 'axes' | 'maces' | 'polearms' | 'bows' | 'magic'
+
+export const isWoodenWeaponSet = (set: MedievalWeaponSet) => set === 'bows' || set === 'magic'
 
 const equipmentPath = '/models/equip/weapons/'
 const metals = new Map([
@@ -36,14 +38,14 @@ export function getMedievalWeaponMaterial(scene: Scene, set: MedievalWeaponSet, 
     let source = sets[set]
     if (!source) {
         const normal = texture('normal.jpg')
-        const metallicRoughness = set === 'bows' ? null : texture('metallic-roughness.jpg')
+        const metallicRoughness = isWoodenWeaponSet(set) ? null : texture('metallic-roughness.jpg')
         normal.gammaSpace = false
         if (metallicRoughness) metallicRoughness.gammaSpace = false
         source = {normal, metallicRoughness, materials: new Map()}
         sets[set] = source
     }
 
-    const palette = set === 'bows' ? woods : metals
+    const palette = isWoodenWeaponSet(set) ? woods : metals
     const variant = palette.get(materialIndex) ?? palette.get(0)!
     const existing = source.materials.get(variant)
     if (existing) return existing
@@ -77,7 +79,7 @@ export function registerMedievalWeaponModels(map: Map<number, EquipItemType>, sc
         loading = undefined
         throw error
     })
-    const palette = set === 'bows' ? woods : metals
+    const palette = isWoodenWeaponSet(set) ? woods : metals
     const types = models.map(data => {
         const base = new EquipItemType(data, load, false)
         const batches = new Map<number, EquipItemType>()

@@ -35,7 +35,7 @@
                             </option>
                         </select>
                     </label>
-                    <label v-if="!isBow" class="model-render-control">
+                    <label v-if="!isWoodenWeapon" class="model-render-control">
                         <span>Metallic: {{ materialMetallic.toFixed(isLeatherArmor ? 3 : 2) }}</span>
                         <input v-model.number="materialMetallic" type="range" min="0" max="1" :step="isLeatherArmor ? 0.005 : 0.01" @input="applyPreviewMaterialSettings">
                     </label>
@@ -96,7 +96,8 @@
 <script setup>
 import { ArcRotateCamera, Color3, Color4, CubeTexture, DirectionalLight, Engine, Mesh, Scene, SceneLoader, Texture, Vector2, Vector3 } from '@babylonjs/core'
 import { WOODEN_WEAPON_MATERIAL_NAMES } from '@/babylon/item/codebook/weaponAtlasMaterials'
-import { getMedievalWeaponMaterial, loadMedievalWeaponMeshes } from '@/babylon/item/codebook/medievalWeapons'
+import { magicWeaponModels } from '@/data/items/item'
+import { getMedievalWeaponMaterial, isWoodenWeaponSet, loadMedievalWeaponMeshes } from '@/babylon/item/codebook/medievalWeapons'
 import { WeaponModelsCb } from '@/babylon/item/codebook/weaponModelsCb'
 import { ArmorModelsCb, BASE_EQUIP_MATERIAL_PATH, TEXTURED_ARMOR_ASSETS, createLeatherArmorMaterial } from '@/babylon/item/codebook/armorsModelsCb'
 import { LeatherArmorMaterials } from '@game/character/items/codebook/armorsCodebook'
@@ -126,17 +127,18 @@ const WEAPON_OPTIONS = [
     { key: 'HAND_AXE', weaponSet: 'axes', inventoryBaseName: 'hand-axe' },
     { key: 'BATTLE_AXE', weaponSet: 'axes', inventoryBaseName: 'battle-axe' },
     { key: 'HUNTING_SPEAR', weaponSet: 'polearms', inventoryBaseName: 'hunting-spear' },
-    { key: 'LIGHT_MACE', weaponSet: 'maces', inventoryBaseName: 'lightmace' },
+    { key: 'LIGHT_MACE', weaponSet: 'maces', inventoryBaseName: 'light-mace' },
     { key: 'WARMACE', weaponSet: 'maces', inventoryBaseName: 'warmace' },
     { key: 'WARHAMMER', weaponSet: 'maces', inventoryBaseName: 'warhammer' },
     { key: 'HUNTINGBOW', weaponSet: 'bows', inventoryBaseName: 'hunting-bow', materialOptions: WOODEN_WEAPON_MATERIAL_OPTIONS },
     { key: 'RECURVE_BOW', weaponSet: 'bows', inventoryBaseName: 'recurve-bow', materialOptions: WOODEN_WEAPON_MATERIAL_OPTIONS },
-    { key: 'CRYSTALWAND', modelFile: 'crystalwand.glb', atlasFile: 'crystalwand.jpg', inventoryBaseName: 'crystalwand', materialOptions: WOODEN_WEAPON_MATERIAL_OPTIONS },
-    { key: 'CRYSTALSTAFF', modelFile: 'crystalstaff.glb', atlasFile: 'crystalwand.jpg', inventoryBaseName: 'crystalstaff', materialOptions: WOODEN_WEAPON_MATERIAL_OPTIONS },
     { key: 'BATTLEBOW', weaponSet: 'bows', inventoryBaseName: 'battle-bow', materialOptions: WOODEN_WEAPON_MATERIAL_OPTIONS },
+    ...magicWeaponModels.map(({key, label}) => ({
+        key, label, weaponSet: 'magic', inventoryBaseName: key.toLowerCase(), materialOptions: WOODEN_WEAPON_MATERIAL_OPTIONS,
+    })),
 ].map((weapon) => {
     const item = WeaponModelsCb[weapon.key]
-    return { ...weapon, item, label: `${weapon.key} (${item.model})` }
+    return { ...weapon, item, label: weapon.label ?? `${weapon.key} (${item.model})` }
 })
 const ARMOR_OPTIONS = Object.entries(ArmorModelsCb).map(([key, item]) => ({ key, item, label: `${key} (${item.model})` }))
 const ARMOR_MATERIAL_OPTIONS = ArmorMaterialCatalog.materialNames.map((label, index) => ({ index, label }))
@@ -184,9 +186,9 @@ const selectedPreviewItem = computed(() => {
 })
 const selectedArmorAsset = computed(() => TEXTURED_ARMOR_ASSETS.get(selectedPreviewItem.value?.id ?? -1) ?? null)
 const isLeatherArmor = computed(() => selectedPreviewOption.value?.key.startsWith('LEATHER_'))
-const isBow = computed(() => selectedPreviewOption.value?.weaponSet === 'bows')
+const isWoodenWeapon = computed(() => isWoodenWeaponSet(selectedPreviewOption.value?.weaponSet))
 const defaultMetallic = computed(() => {
-    if (isBow.value) return 0
+    if (isWoodenWeapon.value) return 0
     if (selectedPreviewOption.value?.weaponSet) return 1
     return isLeatherArmor.value ? 0.375 : 0.75
 })
@@ -399,7 +401,7 @@ const applyCurrentMaterialIndex = () => {
 }
 
 const applyPreviewMaterialSettings = () => {
-    const safeMetallic = isBow.value ? 0 : clamp(materialMetallic.value ?? defaultMetallic.value, 0, 1)
+    const safeMetallic = isWoodenWeapon.value ? 0 : clamp(materialMetallic.value ?? defaultMetallic.value, 0, 1)
     const safeRoughness = clamp(materialRoughness.value ?? 1, 0, 1)
     const safeDirectIntensity = clamp(materialDirectIntensity.value ?? 1.5, 0, 3)
     const safeEnvironmentIntensity = clamp(materialEnvironmentIntensity.value ?? 1, 0, 5)

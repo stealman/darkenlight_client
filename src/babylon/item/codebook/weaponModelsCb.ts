@@ -4,11 +4,9 @@ import { EquipCbItem } from '@/babylon/item/codebook/equipCbItem'
 import { PBRCustomMaterial } from '@babylonjs/materials'
 import { Materials } from '@/babylon/materials'
 import { BASE_EQUIP_MATERIAL_PATH } from '@/babylon/item/codebook/armorsModelsCb'
-import { EquipSlotModelsCb } from '@/data/items/item'
+import { EquipSlotModelsCb, magicWeaponModels } from '@/data/items/item'
 import { registerMedievalWeaponModels } from './medievalWeapons'
-import { WAND_MATERIAL_ATLAS_TILES } from './weaponAtlasMaterials'
 
-const matCrystalWandSize = new Vector2(4, 4)
 const matPickaxeSize = new Vector2(4, 4)
 
 // Change this when a weapon GLB is replaced. The URL revision prevents an
@@ -16,11 +14,6 @@ const matPickaxeSize = new Vector2(4, 4)
 export const WEAPON_MODEL_CACHE_VERSION = '20260930-battlebow-v1'
 const PICKAXE_ASSET_CACHE_VERSION = '20261103-silver-atlas-v1'
 
-const wandMaterialAtlasIndices = new Map<number, number>(
-    WAND_MATERIAL_ATLAS_TILES.map((tile, index) => [
-        index, (matCrystalWandSize.y - 1 - Math.floor(tile / matCrystalWandSize.x)) * matCrystalWandSize.x + tile % matCrystalWandSize.x,
-    ]),
-)
 // Silver uses materialId 7 (index 6); index 5 remains reserved for Diamond.
 const pickaxeMaterialAtlasIndices = new Map([[0, 12], [1, 13], [2, 14], [3, 15], [4, 8], [6, 9]])
 
@@ -29,14 +22,9 @@ export const WeaponsCbManager = {
     sourceParents: new WeakMap<Scene, TransformNode>(),
 
     registerModels(map: Map<number, EquipItemType>, scene: Scene) {
-        const loaders = [
-            [WeaponModelsCb.CRYSTALWAND, this.initCrystalWand],
-            [WeaponModelsCb.CRYSTALSTAFF, this.initCrystalStaff],
-            [WeaponModelsCb.PICKAXE, this.initPickaxe],
-        ] as const
-        for (const [data, load] of loaders) {
-            map.set(data.id, new EquipItemType(data, () => load.call(this, map, scene)))
-        }
+        const pickaxe = WeaponModelsCb.PICKAXE
+        map.set(pickaxe.id, new EquipItemType(pickaxe, () => this.initPickaxe(map, scene)))
+        this.registerMagicWeapons(map, scene)
         registerMedievalWeaponModels(map, scene, 'swords', [WeaponModelsCb.LONGSWORD, WeaponModelsCb.BROADSWORD, WeaponModelsCb.GREATSWORD])
         registerMedievalWeaponModels(map, scene, 'axes', [WeaponModelsCb.HAND_AXE, WeaponModelsCb.BATTLE_AXE, WeaponModelsCb.GREATAXE, WeaponModelsCb.LARGE_BATTLE_AXE])
         registerMedievalWeaponModels(map, scene, 'maces', [WeaponModelsCb.LIGHT_MACE, WeaponModelsCb.WARMACE, WeaponModelsCb.WARHAMMER])
@@ -49,27 +37,8 @@ export const WeaponsCbManager = {
         for (const model of Object.values(WeaponModelsCb)) await map.get(model.id)?.loadMesh?.()
     },
 
-    async initCrystalWand(map: Map<number, EquipItemType>, scene: Scene) {
-        await this.initCrystalWeapon(map, scene, WeaponModelsCb.CRYSTALWAND)
-    },
-
-    async initCrystalStaff(map: Map<number, EquipItemType>, scene: Scene) {
-        await this.initCrystalWeapon(map, scene, WeaponModelsCb.CRYSTALSTAFF)
-    },
-
-    async initCrystalWeapon(map: Map<number, EquipItemType>, scene: Scene, model: PlayerWeaponModel) {
-        const material = Materials.getPBRCustomMaterialFrom(
-            scene,
-            'crystalWandMaterialAtlas',
-            BASE_EQUIP_MATERIAL_PATH + this.BASE_WEAPONS_PATH,
-            'crystalwand.jpg',
-            1 / matCrystalWandSize.x,
-            1 / matCrystalWandSize.y,
-            false,
-            { metallic: 0.25, roughness: 1, directIntensity: 1.5, environmentIntensity: 1 },
-            false,
-        )
-        map.set(model.id, await this.getItem(map, scene, model, material))
+    registerMagicWeapons(map: Map<number, EquipItemType>, scene: Scene) {
+        registerMedievalWeaponModels(map, scene, 'magic', magicWeaponModels.map(({key}) => WeaponModelsCb[key]))
     },
 
     async initPickaxe(map: Map<number, EquipItemType>, scene: Scene) {
@@ -220,19 +189,44 @@ export const WeaponModelsCb = {
     ),
 
     CRYSTALWAND: new PlayerWeaponModel(
-        EquipSlotModelsCb.CRYSTALWAND.modelId, 'crystalwand',
-        new Vector3(0.03, 2.37, 0),
-        bounds([-0.176, 1.57, -0.200], [0.223, 2.626, 0.200]),
-        Vector3.Zero(), new Vector3(0.27, 0.27, 0.27),
-        matCrystalWandSize, wandMaterialAtlasIndices, wandMaterialAtlasIndices.get(0),
+        EquipSlotModelsCb.CRYSTALWAND.modelId, 'crystalwand', new Vector3(0.008, 0.64, 0),
+        bounds([-0.06, 0.424, -0.055], [0.06, 0.71, 0.055]),
     ),
-
     CRYSTALSTAFF: new PlayerWeaponModel(
-        EquipSlotModelsCb.CRYSTALSTAFF.modelId, 'crystalstaff',
-        new Vector3(0, 1.11, 0),
-        bounds([-0.177, 0.75, -0.114], [0.177, 1.29, 0.114]),
-        Vector3.Zero(), new Vector3(0.74, 0.89, 0.74),
-        matCrystalWandSize, wandMaterialAtlasIndices, wandMaterialAtlasIndices.get(0),
+        EquipSlotModelsCb.CRYSTALSTAFF.modelId, 'crystalstaff', new Vector3(0, 0.988, 0),
+        bounds([-0.132, 0.68, -0.087], [0.132, 1.15, 0.087]),
+    ),
+    FIREWAND: new PlayerWeaponModel(
+        EquipSlotModelsCb.FIREWAND.modelId, 'firewand', new Vector3(0.005, 0.602, 0),
+        bounds([-0.087, 0.452, -0.056], [0.087, 0.73, 0.056]),
+    ),
+    FIRESTAFF: new PlayerWeaponModel(
+        EquipSlotModelsCb.FIRESTAFF.modelId, 'firestaff', new Vector3(0.01, 0.944, 0),
+        bounds([-0.148, 0.68, -0.095], [0.148, 1.16, 0.095]),
+    ),
+    AIRWAND: new PlayerWeaponModel(
+        EquipSlotModelsCb.AIRWAND.modelId, 'airwand', new Vector3(0, 0.613, 0),
+        bounds([-0.107, 0.452, -0.046], [0.107, 0.715, 0.046]),
+    ),
+    AIRSTAFF: new PlayerWeaponModel(
+        EquipSlotModelsCb.AIRSTAFF.modelId, 'airstaff', new Vector3(0, 0.963, 0),
+        bounds([-0.18, 0.68, -0.077], [0.18, 1.14, 0.077]),
+    ),
+    EARTHWAND: new PlayerWeaponModel(
+        EquipSlotModelsCb.EARTHWAND.modelId, 'earthwand', new Vector3(0, 0.594, 0),
+        bounds([-0.097, 0.452, -0.062], [0.097, 0.695, 0.062]),
+    ),
+    EARTHSTAFF: new PlayerWeaponModel(
+        EquipSlotModelsCb.EARTHSTAFF.modelId, 'earthstaff', new Vector3(0, 0.931, 0),
+        bounds([-0.164, 0.68, -0.105], [0.164, 1.1, 0.105]),
+    ),
+    LIGHTWAND: new PlayerWeaponModel(
+        EquipSlotModelsCb.LIGHTWAND.modelId, 'lightwand', new Vector3(0, 0.603, 0),
+        bounds([-0.114, 0.452, -0.042], [0.114, 0.724, 0.042]),
+    ),
+    LIGHTSTAFF: new PlayerWeaponModel(
+        EquipSlotModelsCb.LIGHTSTAFF.modelId, 'lightstaff', new Vector3(0, 0.946, 0),
+        bounds([-0.193, 0.68, -0.063], [0.193, 1.15, 0.063]),
     ),
 
     RECURVE_BOW: new PlayerWeaponModel(

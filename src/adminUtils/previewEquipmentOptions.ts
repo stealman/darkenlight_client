@@ -1,4 +1,5 @@
-import { WOODEN_WEAPON_ATLAS_MATERIAL_NAMES, WAND_MATERIAL_ATLAS_TILES } from '@/babylon/item/codebook/weaponAtlasMaterials'
+import { WOODEN_WEAPON_MATERIAL_NAMES } from '@/babylon/item/codebook/weaponAtlasMaterials'
+import { isMagicWeaponModel, magicWeaponModels } from '@/data/items/item'
 import { LeatherArmorMaterials, LeatherArmorModelIds, isLeatherArmorModelId } from '@game/character/items/codebook/armorsCodebook'
 import { type PreviewSlot, type PreviewAnimation, type AdminUtilsSection, type MaterialFamily, type ModifierComponent, type ModifierAxis, type GeneratedArmorMaterialParameters } from './adminUtils'
 
@@ -33,8 +34,6 @@ export const MODEL_IDS = {
     largeBattleAxe: 165,
     huntingBow: 510,
     recurveBow: 520,
-    crystalWand: 540,
-    crystalStaff: 541,
     battleBow: 530,
     armorPlate: 1000,
     leatherTorso: LeatherArmorModelIds.body,
@@ -74,7 +73,6 @@ export const sectionOpenStates: Record<AdminUtilsSection, boolean> = {
     materialAtlas: true,
     leatherMaterialAtlas: true,
     weaponMaterialAtlas: true,
-    bowMaterialAtlas: true,
     equipment: true,
 }
 
@@ -105,21 +103,14 @@ export const weaponMaterialOptions: Array<{ label: string, value: number, atlasT
     { label: 'Silver', value: 7, atlasTile: 5 },
 ]
 
-export const bowMaterialOptions = WOODEN_WEAPON_ATLAS_MATERIAL_NAMES.map((label, index) => ({
-    label,
-    value: index + 1,
-    atlasTile: index,
-}))
-
-const woodenWeaponMaterialOptions = WAND_MATERIAL_ATLAS_TILES.map((tile, index) => ({
-    ...bowMaterialOptions[tile],
-    value: index + 1,
+const woodenWeaponMaterialOptions = WOODEN_WEAPON_MATERIAL_NAMES.map((label, index) => ({
+    label, value: index + 1, atlasTile: index,
 }))
 
 export function getMaterialOptionsForSlot(slot: PreviewSlot, modelId = slotSelections[slot]) {
     if (isLeatherArmorModelId(modelId)) return leatherMaterialOptions
     if (slot !== 'weapon') return materialOptions
-    return modelId === MODEL_IDS.crystalWand || modelId === MODEL_IDS.crystalStaff || modelId === MODEL_IDS.huntingBow ||
+    return (modelId != null && isMagicWeaponModel(modelId)) || modelId === MODEL_IDS.huntingBow ||
         modelId === MODEL_IDS.recurveBow || modelId === MODEL_IDS.battleBow
         ? woodenWeaponMaterialOptions
         : weaponMaterialOptions
@@ -181,9 +172,8 @@ export const slotOptions: Record<PreviewSlot, Array<{ label: string, value: numb
         { label: 'Hunting spear', value: MODEL_IDS.huntingSpear },
         { label: 'Hunting bow', value: MODEL_IDS.huntingBow },
         { label: 'Recurve bow', value: MODEL_IDS.recurveBow },
-        { label: 'Crystal wand', value: MODEL_IDS.crystalWand },
-        { label: 'Crystal staff', value: MODEL_IDS.crystalStaff },
         { label: 'Battle bow', value: MODEL_IDS.battleBow },
+        ...magicWeaponModels.map(({label, modelId}) => ({label, value: modelId})),
     ],
 }
 
@@ -225,22 +215,9 @@ export const plateAtlasMaterialSettings = createDefaultAtlasMaterialSettings()
 export const chainAtlasMaterialSettings = createDefaultAtlasMaterialSettings()
 export const leatherAtlasMaterialSettings = createDefaultLeatherAtlasMaterialSettings()
 export const weaponAtlasMaterialSettings = createDefaultAtlasMaterialSettings(weaponMaterialOptions)
-export function createDefaultBowAtlasMaterialSettings() {
-    // RGB offsets sampled from the shipped bow atlas in tile order.
-    const offsets = [[27, -13, -38], [38, -26, -38], [38, 26, -26], [-38, 0, -39], [51, 51, 51], [-39, -76, -102]]
-    const settings = createDefaultAtlasMaterialSettings(bowMaterialOptions)
-    bowMaterialOptions.forEach(({value, atlasTile}) => {
-        const [red, green, blue] = offsets[atlasTile]
-        Object.assign(settings[value], {hueR: red / 2.55, hueG: green / 2.55, hueB: blue / 2.55})
-    })
-    return settings
-}
-
-export const bowAtlasMaterialSettings = createDefaultBowAtlasMaterialSettings()
 export const atlasMaterialSettingsByFamily: Record<MaterialFamily, Record<string, GeneratedArmorMaterialParameters>> = {
     plate: plateAtlasMaterialSettings,
     chain: chainAtlasMaterialSettings,
     leather: leatherAtlasMaterialSettings,
     weapon: weaponAtlasMaterialSettings,
-    bow: bowAtlasMaterialSettings,
 }

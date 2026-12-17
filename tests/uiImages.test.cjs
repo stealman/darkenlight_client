@@ -65,7 +65,11 @@ test('production startup maps smooth URLs without converting images', async t =>
     global.window = {location: {href: 'https://example.test/'}}
     t.after(() => { global.window = originalWindow })
     const url = '/assets/ui-images/smooth.png'
-    new Function('exports', '__UI_IMAGE_URLS__', '__UI_IMAGE_PATHS__', code)(exports, {'/images/icons/test.png': url}, ['/images/icons/test.png'])
+    const bowUrl = '/assets/ui-images/bow.png'
+    new Function('exports', '__UI_IMAGE_URLS__', '__UI_IMAGE_PATHS__', code)(exports, {
+        '/images/icons/test.png': url,
+        '/images/items/bows/wooden-hunting-bow.png': bowUrl,
+    }, ['/images/icons/test.png'])
     const manager = exports.UiIconManager
     manager.applyToSubtree = () => {}
     manager.startDomObserver = () => {}
@@ -75,5 +79,6 @@ test('production startup maps smooth URLs without converting images', async t =>
     await manager.initialize()
     assert.equal(manager.getUrl('/images/icons/test.png'), url)
     assert.equal(manager.getUrl(`https://example.test/images/icons/test.png`), url)
+    assert.equal(manager.getUrl('images/items/bows/wooden-hunting-bow.png'), bowUrl)
     assert.equal(manager.getUrl(url), url)
 })

@@ -3,6 +3,7 @@ const UI_IMAGE_PATH_PREFIXES = [
     '/images/items/resources/',
     '/images/items/armor/',
     '/images/items/weapons/',
+    '/images/items/bows/',
 ]
 const ARMOR_IMAGE_PATH_PREFIX = '/images/items/armor/'
 const IMAGE_URL_PATTERN = /url\(\s*(['"]?)(.*?)\1\s*\)/g

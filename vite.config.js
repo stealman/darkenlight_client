@@ -50,8 +50,10 @@ export default defineConfig(async ({ mode, command }) => {
     ]
     const uiImagePaths = uiImageEntries.map(({ imagePath }) => imagePath)
     const uiImages = command === 'build'
-        ? await collectUiImages(path.resolve(__dirname, 'public'), uiImageEntries,
-            collectPngEntries(path.resolve(__dirname, 'public/images/items/weapons'), '/images/items/weapons'))
+        ? await collectUiImages(path.resolve(__dirname, 'public'), uiImageEntries, [
+            ...collectPngEntries(path.resolve(__dirname, 'public/images/items/weapons'), '/images/items/weapons'),
+            ...collectPngEntries(path.resolve(__dirname, 'public/images/items/bows'), '/images/items/bows'),
+        ])
         : {urls: {}, files: []}
 
     return {

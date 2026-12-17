@@ -34,7 +34,10 @@ async function withEquipmentBatch(run) {
         '@babylonjs/core': core,
         '@/settings/settings': {Settings},
         '@/babylon/item/equipManager': {EquipManager},
-        '@/data/items/item': {EquipSlotModelsCb: {CRYSTALWAND: {modelId: -1}}},
+        '@/data/items/item': {isMagicWeaponModel: () => false},
+        './characterModelEquipment': loadModule('babylon/character/characterModelEquipment.ts', {
+            '@/babylon/item/equipManager': {EquipManager},
+        }),
         '@game/character/items/codebook/armorsCodebook': {isLeatherArmorModelId: () => false},
         './characterEquipmentFitting': {applyCharacterEquipmentFitting() {}},
         '@/babylon/scene/activeMeshFreezer': {ActiveMeshFreezer: {setSkeletonActive() {}}},

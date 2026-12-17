@@ -56,10 +56,6 @@ export function createShell(root: HTMLElement) {
                     <summary><h2>Materiál Zbraní</h2></summary>
                     <div id="adminUtilsWeaponMaterialAtlas" class="admin-utils__atlas-materials"></div>
                 </details>
-                <details id="adminUtilsBowMaterialAtlasSection" class="admin-utils__section" open>
-                    <summary><h2>Materiály luků a hůlek</h2></summary>
-                    <div id="adminUtilsBowMaterialAtlas" class="admin-utils__atlas-materials"></div>
-                </details>
                 <details id="adminUtilsEquipmentSection" class="admin-utils__section" open>
                     <summary><h2>Výbava postavy</h2></summary>
                     <div id="adminUtilsEquipment" class="admin-utils__controls"></div>

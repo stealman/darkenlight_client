@@ -11,7 +11,7 @@ import { bindPreviewEquipment, bindPreviewWeapon, getPreviewPairedModifiers } fr
 import { initializePreviewArmorSources } from './previewArmorSources'
 import { preparePreviewSkeleton } from './previewSkeleton'
 import { ARMOR_WEATHERING_DEFAULT_STRENGTH, ARMOR_WEATHERING_PRESETS, type ArmorWeatheringSettings } from '@/babylon/item/armorWeathering'
-import { PREVIEW_ANIMATIONS, meleeAttackAnimations, MALE_LEATHER_PRIMARY_TEXTURE, FEMALE_LEATHER_PRIMARY_TEXTURE, LEATHER_PAULDRON_PRIMARY_TEXTURE, LEATHER_LEG_PRIMARY_TEXTURE, LEATHER_HELMET_PRIMARY_TEXTURE, MODEL_IDS, defaultSlotSelections, slotSelections, defaultMaterialSelections, slotMaterialSelections, sectionOpenStates, materialOptions, leatherMaterialOptions, weaponMaterialOptions, bowMaterialOptions, getMaterialOptionsForSlot, populateMaterialSelect, slotOptions, createDefaultAtlasMaterialSettings, createDefaultLeatherAtlasMaterialSettings, plateAtlasMaterialSettings, chainAtlasMaterialSettings, leatherAtlasMaterialSettings, weaponAtlasMaterialSettings, createDefaultBowAtlasMaterialSettings, bowAtlasMaterialSettings } from './previewEquipmentOptions'
+import { PREVIEW_ANIMATIONS, meleeAttackAnimations, MALE_LEATHER_PRIMARY_TEXTURE, FEMALE_LEATHER_PRIMARY_TEXTURE, LEATHER_PAULDRON_PRIMARY_TEXTURE, LEATHER_LEG_PRIMARY_TEXTURE, LEATHER_HELMET_PRIMARY_TEXTURE, MODEL_IDS, defaultSlotSelections, slotSelections, defaultMaterialSelections, slotMaterialSelections, sectionOpenStates, materialOptions, leatherMaterialOptions, weaponMaterialOptions, getMaterialOptionsForSlot, populateMaterialSelect, slotOptions, createDefaultAtlasMaterialSettings, createDefaultLeatherAtlasMaterialSettings, plateAtlasMaterialSettings, chainAtlasMaterialSettings, leatherAtlasMaterialSettings, weaponAtlasMaterialSettings } from './previewEquipmentOptions'
 import { loadAtlasLayer, type ArmorAtlasLayers, renderGeneratedArmorAtlas, createGeneratedArmorAtlas, normalizeAtlasParameter, exportAtlasAsJpeg, initializeEquipmentAtlases } from './generatedEquipmentAtlases'
 import { createShell, createMaterialAtlasControls, readMaterialAtlasControls, createEquipmentControls, populateModifierEditor, readModifierEditor, installHeadControls, installHairControls } from './previewControls'
 
@@ -20,9 +20,9 @@ type PreviewBodyVariant = 'male' | 'female'
 let previewBodyVariant: PreviewBodyVariant = 'male'
 let previewArmorSources: Awaited<ReturnType<typeof initializePreviewArmorSources>> | null = null
 export type PreviewAnimation = 'idle' | 'walk' | 'run' | 'combatIdle' | 'combatIdleTwoHanded' | 'slash' | 'jab' | 'leftSlash' | 'rightSlash' | 'highJab' | 'slash2' | 'bowAim' | 'greatAxeAttack' | 'oreMining' | 'twoHandedSwordAttack' | 'twoHandedSwordAttack2' | 'death' | 'getUp' | 'groundSitDown' | 'groundStandUp'
-export type AdminUtilsSection = 'materialAtlas' | 'leatherMaterialAtlas' | 'weaponMaterialAtlas' | 'bowMaterialAtlas' | 'equipment'
+export type AdminUtilsSection = 'materialAtlas' | 'leatherMaterialAtlas' | 'weaponMaterialAtlas' | 'equipment'
 type ArmorMaterialFamily = 'plate' | 'chain' | 'leather'
-export type MaterialFamily = ArmorMaterialFamily | 'weapon' | 'bow'
+export type MaterialFamily = ArmorMaterialFamily | 'weapon'
 export type ModifierComponent = 'scale' | 'position' | 'rotation'
 export type ModifierAxis = 'x' | 'y' | 'z'
 export type PauldronSide = 'left' | 'right'
@@ -44,7 +44,6 @@ interface AdminUtilsSettings {
     chainAtlasMaterials: Record<string, GeneratedArmorMaterialParameters>
     leatherAtlasMaterials: Record<string, GeneratedArmorMaterialParameters>
     weaponAtlasMaterials: Record<string, GeneratedArmorMaterialParameters>
-    bowAtlasMaterials: Record<string, GeneratedArmorMaterialParameters>
     sections: Record<AdminUtilsSection, boolean>
     animation: PreviewAnimation
     animationLoop: boolean
@@ -61,8 +60,7 @@ function loadAdminUtilsSettings(): AdminUtilsSettings {
         chainAtlasMaterials: createDefaultAtlasMaterialSettings(),
         leatherAtlasMaterials: createDefaultLeatherAtlasMaterialSettings(),
         weaponAtlasMaterials: createDefaultAtlasMaterialSettings(weaponMaterialOptions),
-        bowAtlasMaterials: createDefaultBowAtlasMaterialSettings(),
-        sections: { materialAtlas: true, leatherMaterialAtlas: true, weaponMaterialAtlas: true, bowMaterialAtlas: true, equipment: true },
+        sections: { materialAtlas: true, leatherMaterialAtlas: true, weaponMaterialAtlas: true, equipment: true },
         animation: 'idle',
         animationLoop: true,
         armorWeathering: ARMOR_WEATHERING_PRESETS[0].id,
@@ -127,18 +125,6 @@ function loadAdminUtilsSettings(): AdminUtilsSettings {
                 }
             }
         })
-        bowMaterialOptions.forEach((option) => {
-            const storedParameters = stored.bowAtlasMaterials?.[String(option.value)]
-            if (storedParameters != null) {
-                settings.bowAtlasMaterials[String(option.value)] = {
-                    brightness: normalizeAtlasParameter(storedParameters.brightness),
-                    contrast: normalizeAtlasParameter(storedParameters.contrast),
-                    hueR: normalizeAtlasParameter(storedParameters.hueR),
-                    hueG: normalizeAtlasParameter(storedParameters.hueG),
-                    hueB: normalizeAtlasParameter(storedParameters.hueB),
-                }
-            }
-        })
 
         if (typeof stored.sections?.materialAtlas === 'boolean') {
             settings.sections.materialAtlas = stored.sections.materialAtlas
@@ -148,9 +134,6 @@ function loadAdminUtilsSettings(): AdminUtilsSettings {
         }
         if (typeof stored.sections?.weaponMaterialAtlas === 'boolean') {
             settings.sections.weaponMaterialAtlas = stored.sections.weaponMaterialAtlas
-        }
-        if (typeof stored.sections?.bowMaterialAtlas === 'boolean') {
-            settings.sections.bowMaterialAtlas = stored.sections.bowMaterialAtlas
         }
         if (typeof stored.sections?.equipment === 'boolean') {
             settings.sections.equipment = stored.sections.equipment
@@ -182,7 +165,6 @@ function saveAdminUtilsSettings(choices: Pick<AdminUtilsSettings, 'animationLoop
             chainAtlasMaterials: chainAtlasMaterialSettings,
             leatherAtlasMaterials: leatherAtlasMaterialSettings,
             weaponAtlasMaterials: weaponAtlasMaterialSettings,
-            bowAtlasMaterials: bowAtlasMaterialSettings,
             sections: sectionOpenStates,
             ...choices,
         }))
@@ -288,10 +270,6 @@ export async function mountAdminUtils() {
         Object.assign(weaponAtlasMaterialSettings[String(option.value)], savedSettings.weaponAtlasMaterials[String(option.value)])
     })
 
-    bowMaterialOptions.forEach((option) => {
-        Object.assign(bowAtlasMaterialSettings[String(option.value)], savedSettings.bowAtlasMaterials[String(option.value)])
-    })
-
     Object.assign(leatherAtlasMaterialSettings, savedSettings.leatherAtlasMaterials)
 
     document.title = 'Admin Utils · Darkenlight'
@@ -299,7 +277,6 @@ export async function mountAdminUtils() {
     createMaterialAtlasControls(root.querySelector('#adminUtilsMaterialAtlas')!, materialOptions, ['plate', 'chain'])
     createMaterialAtlasControls(root.querySelector('#adminUtilsLeatherMaterialAtlas')!, leatherMaterialOptions, ['leather'])
     createMaterialAtlasControls(root.querySelector('#adminUtilsWeaponMaterialAtlas')!, weaponMaterialOptions, ['weapon'])
-    createMaterialAtlasControls(root.querySelector('#adminUtilsBowMaterialAtlas')!, bowMaterialOptions, ['bow'])
     createEquipmentControls(root.querySelector('#adminUtilsEquipment')!)
 
     const canvas = root.querySelector<HTMLCanvasElement>('#adminUtilsCanvas')!
@@ -313,7 +290,6 @@ export async function mountAdminUtils() {
         ['materialAtlas', root.querySelector<HTMLDetailsElement>('#adminUtilsMaterialAtlasSection')!],
         ['leatherMaterialAtlas', root.querySelector<HTMLDetailsElement>('#adminUtilsLeatherMaterialAtlasSection')!],
         ['weaponMaterialAtlas', root.querySelector<HTMLDetailsElement>('#adminUtilsWeaponMaterialAtlasSection')!],
-        ['bowMaterialAtlas', root.querySelector<HTMLDetailsElement>('#adminUtilsBowMaterialAtlasSection')!],
         ['equipment', root.querySelector<HTMLDetailsElement>('#adminUtilsEquipmentSection')!],
     ]
     const equipmentSelects = Array.from(root.querySelectorAll<HTMLSelectElement>('[data-slot]'))
@@ -655,7 +631,7 @@ export async function mountAdminUtils() {
             toggle.title = ''
             populateMaterialSelect(materialSelect, slot)
             materialSelect.disabled = modelId == null
-            const canExportAtlas = isLeatherArmorModelId(modelId) || modelId === MODEL_IDS.crystalWand || modelId === MODEL_IDS.crystalStaff || modelId === MODEL_IDS.pickaxe || modelId === MODEL_IDS.armorPlate || modelId === MODEL_IDS.helm || modelId === MODEL_IDS.pauldronsPlate || modelId === MODEL_IDS.legsPlate || modelId === MODEL_IDS.shield || modelId === MODEL_IDS.chainMail || modelId === MODEL_IDS.chainCoif || modelId === MODEL_IDS.chainPauldrons || modelId === MODEL_IDS.chainGreaves
+            const canExportAtlas = isLeatherArmorModelId(modelId) || modelId === MODEL_IDS.pickaxe || modelId === MODEL_IDS.armorPlate || modelId === MODEL_IDS.helm || modelId === MODEL_IDS.pauldronsPlate || modelId === MODEL_IDS.legsPlate || modelId === MODEL_IDS.shield || modelId === MODEL_IDS.chainMail || modelId === MODEL_IDS.chainCoif || modelId === MODEL_IDS.chainPauldrons || modelId === MODEL_IDS.chainGreaves
             exportLink.setAttribute('aria-disabled', String(!canExportAtlas))
             exportLink.tabIndex = canExportAtlas ? 0 : -1
             exportLink.title = canExportAtlas ? '' : 'Export atlasu není pro tento typ výbavy dostupný'

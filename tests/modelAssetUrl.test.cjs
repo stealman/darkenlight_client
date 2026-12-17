@@ -62,7 +62,7 @@ test('model LOD is scoped to its scene and uses available variants in developmen
             assert.equal(manifest[`${hair}_lod3.glb`], undefined)
             assert.equal(modelAssetUrl(`${hair}.glb`, game), manifest[`${hair}.glb`] ?? `${hair}.glb`)
         }
-        for (const item of ['armors/male-armor-plate', 'weapons/swords/medieval-swords', 'weapons/axes/medieval-axes', 'weapons/maces/medieval-maces', 'weapons/polearms/medieval-polearms', 'weapons/bows/medieval-bows']) {
+        for (const item of ['armors/male-armor-plate', 'weapons/swords/medieval-swords', 'weapons/axes/medieval-axes', 'weapons/maces/medieval-maces', 'weapons/polearms/medieval-polearms', 'weapons/bows/medieval-bows', 'weapons/magic/medieval-magic']) {
             const equipment = `/models/equip/${item}`
             assert.ok(manifest[`${equipment}_lod2.glb`])
             assert.equal(modelAssetUrl(`${equipment}.glb?v=old`, game), manifest[`${equipment}_lod2.glb`])
@@ -80,10 +80,12 @@ for (const [set, names] of Object.entries({
     axes: ['battleaxe', 'bearded-hand-axe', 'double-bit-hand-axe', 'greataxe', 'handaxe', 'large-battleaxe'],
     maces: ['lightmace', 'priest-crown-mace', 'priest-flanged-mace', 'priest-warhammer', 'warhammer', 'warmace'],
     polearms: ['bardiche', 'guard-spear', 'halberd', 'huntingspear'],
+    magic: ['airstaff', 'airwand', 'crystalstaff', 'crystalwand', 'earthstaff', 'earthwand', 'firestaff', 'firewand', 'lightstaff', 'lightwand'],
     bows: ['battlebow', 'huntingbow', 'rangerbow', 'recurvebow'],
 })) test(`medieval ${set} keep ${names.length} individually usable meshes within the triangle budget`, () => {
     const directory = `/models/equip/weapons/${set}/`
-    const materials = set === 'bows'
+    const wooden = set === 'bows' || set === 'magic'
+    const materials = wooden
         ? ['wooden', 'cherrywood', 'mahogany', 'ebony', 'elven', 'ethereal']
         : ['steel', 'pyroxide', 'geonite', 'mythril', 'chaotite', 'silver']
     for (const material of materials) {
@@ -100,7 +102,7 @@ for (const [set, names] of Object.entries({
             [pbr.baseColorTexture, materials[0] + '.jpg'],
             [material.normalTexture, 'normal.jpg'],
         ]
-        if (set === 'bows') {
+        if (wooden) {
             assert.equal(assets.urls[directory + 'metallic-roughness.jpg'], undefined)
             assert.equal(pbr.metallicRoughnessTexture, undefined)
             assert.equal(pbr.metallicFactor, 0)

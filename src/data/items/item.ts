@@ -187,6 +187,34 @@ export const WeaponTags = {
     WOODCUTTING_TOOL: "WOODCUTTING_TOOL",
 }
 
+function magicWeaponSlot(modelId: number, school: string, category: string) {
+    const type = category === WeaponCategories.WAND ? WeaponTypes.WAND : WeaponTypes.TWO_HANDED_POLEARM
+    return Object.assign(new EquipSlotModel(modelId, EquipItemSlots.R_HAND, type), {school, category})
+}
+
+const MagicWeaponSlots = {
+    CRYSTALWAND: magicWeaponSlot(540, 'Water', WeaponCategories.WAND),
+    CRYSTALSTAFF: magicWeaponSlot(541, 'Water', WeaponCategories.STAFF),
+    FIREWAND: magicWeaponSlot(542, 'Fire', WeaponCategories.WAND),
+    FIRESTAFF: magicWeaponSlot(543, 'Fire', WeaponCategories.STAFF),
+    AIRWAND: magicWeaponSlot(544, 'Air', WeaponCategories.WAND),
+    AIRSTAFF: magicWeaponSlot(545, 'Air', WeaponCategories.STAFF),
+    EARTHWAND: magicWeaponSlot(546, 'Earth', WeaponCategories.WAND),
+    EARTHSTAFF: magicWeaponSlot(547, 'Earth', WeaponCategories.STAFF),
+    LIGHTWAND: magicWeaponSlot(548, 'Light', WeaponCategories.WAND),
+    LIGHTSTAFF: magicWeaponSlot(549, 'Light', WeaponCategories.STAFF),
+}
+
+export const magicWeaponModels = Object.entries(MagicWeaponSlots).map(([key, slot]) => ({
+    key: key as keyof typeof MagicWeaponSlots,
+    modelId: slot.modelId,
+    category: slot.category,
+    label: slot.school + (slot.category === WeaponCategories.WAND ? ' wand' : ' staff'),
+}))
+
+const magicWeaponIds = new Set(magicWeaponModels.map(model => model.modelId))
+export const isMagicWeaponModel = (modelId: number) => magicWeaponIds.has(modelId)
+
 export const EquipSlotModelsCb = {
     LONGSWORD: new EquipSlotModel(10, EquipItemSlots.R_HAND, WeaponTypes.SWORD),
     BROADSWORD: new EquipSlotModel(20, EquipItemSlots.R_HAND, WeaponTypes.SWORD),
@@ -208,8 +236,7 @@ export const EquipSlotModelsCb = {
     HUNTINGBOW: new EquipSlotModel(510, EquipItemSlots.R_HAND, WeaponTypes.BOW),
     RECURVE_BOW: new EquipSlotModel(520, EquipItemSlots.R_HAND, WeaponTypes.BOW),
     BATTLEBOW: new EquipSlotModel(530, EquipItemSlots.R_HAND, WeaponTypes.BOW),
-    CRYSTALWAND: new EquipSlotModel(540, EquipItemSlots.R_HAND, WeaponTypes.WAND),
-    CRYSTALSTAFF: new EquipSlotModel(541, EquipItemSlots.R_HAND, WeaponTypes.TWO_HANDED_POLEARM),
+    ...MagicWeaponSlots,
 
     PRIMITIVE_SPEAR: new EquipSlotModel(550, EquipItemSlots.R_HAND, WeaponTypes.POLEARM),
     PRIMITIVE_SWORD: new EquipSlotModel(551, EquipItemSlots.R_HAND, WeaponTypes.SWORD),

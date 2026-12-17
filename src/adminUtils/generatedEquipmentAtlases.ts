@@ -1,7 +1,7 @@
 import type { EquipManager } from '@/babylon/item/equipManager'
 import { DynamicTexture, PBRMaterial, Scene, Texture } from '@babylonjs/core'
 import { type MaterialFamily, type GeneratedArmorMaterialParameters } from './adminUtils'
-import { GENERATED_ARMOR_ATLAS_SIZE, GENERATED_ARMOR_ATLAS_COLUMNS, GENERATED_ARMOR_TILE_SIZE, MODEL_IDS, materialOptions, weaponMaterialOptions, bowMaterialOptions, atlasMaterialSettingsByFamily } from './previewEquipmentOptions'
+import { GENERATED_ARMOR_ATLAS_SIZE, GENERATED_ARMOR_ATLAS_COLUMNS, GENERATED_ARMOR_TILE_SIZE, MODEL_IDS, materialOptions, weaponMaterialOptions, atlasMaterialSettingsByFamily } from './previewEquipmentOptions'
 
 export function loadAtlasLayer(path: string): Promise<HTMLImageElement> {
     return new Promise((resolve, reject) => {
@@ -157,8 +157,6 @@ interface EquipmentAtlasDefinition {
 }
 
 const equipmentAtlases: EquipmentAtlasDefinition[] = [
-    {id: MODEL_IDS.crystalWand, family: 'bow', name: 'adminUtilsGeneratedCrystalWandAtlas', filename: 'crystalwand.jpg',
-        primary: '/models/equip/weapons/crystalwand_primary.png', secondary: '/models/equip/weapons/crystalwand_secondary.png'},
     {id: MODEL_IDS.armorPlate, family: 'plate', name: 'adminUtilsGeneratedPlateArmorAtlas', filename: 'plate_armor.jpg',
         primary: '/models/equip/armors/plate_armor_primary.png?v=20261020-generated-atlas', secondary: '/models/equip/armors/plate_armor_secondary.png?v=20261020-generated-atlas'},
     {id: MODEL_IDS.helm, family: 'plate', name: 'adminUtilsGeneratedPlateHelmetAtlas', filename: 'plate_helmet.jpg',
@@ -182,7 +180,7 @@ const equipmentAtlases: EquipmentAtlasDefinition[] = [
 ]
 
 export async function initializeEquipmentAtlases(scene: Scene, equipManager: typeof EquipManager) {
-    const options = {plate: materialOptions, chain: materialOptions, weapon: weaponMaterialOptions, bow: bowMaterialOptions}
+    const options = {plate: materialOptions, chain: materialOptions, weapon: weaponMaterialOptions}
     const atlases = new Map<number, {definition: EquipmentAtlasDefinition, atlas: DynamicTexture, layers: ArmorAtlasLayers}>()
     const getMaterial = (definition: EquipmentAtlasDefinition) => {
         const type = equipManager.getItemType(definition.id)
@@ -203,24 +201,14 @@ export async function initializeEquipmentAtlases(scene: Scene, equipManager: typ
         material.albedoTexture = atlas
     }
 
-    for (const definition of equipmentAtlases.filter(({family}) => family === 'bow')) {
-        const layers = await loadArmorAtlasLayers(definition.primary, definition.secondary)
-        const atlas = createAtlas(definition, layers)
-        installAtlas(getMaterial(definition).material, atlas)
-        if (definition.id === MODEL_IDS.crystalWand) {
-            installAtlas(getMaterial({...definition, id: MODEL_IDS.crystalStaff}).material, atlas)
-        }
-    }
-
-    const remaining = equipmentAtlases.filter(({family}) => family !== 'bow')
-    const targets = remaining.map(getMaterial)
-    remaining.forEach(({family}, index) => {
+    const targets = equipmentAtlases.map(getMaterial)
+    equipmentAtlases.forEach(({family}, index) => {
         for (const option of options[family]) {
             targets[index].type.cbData.materialAtlasIndices?.set(option.value - 1, getEquipAtlasIndex(option.atlasTile))
         }
     })
-    const layers = await Promise.all(remaining.map(({primary, secondary}) => loadArmorAtlasLayers(primary, secondary)))
-    const textures = remaining.map((definition, index) => createAtlas(definition, layers[index]))
+    const layers = await Promise.all(equipmentAtlases.map(({primary, secondary}) => loadArmorAtlasLayers(primary, secondary)))
+    const textures = equipmentAtlases.map((definition, index) => createAtlas(definition, layers[index]))
     targets.forEach(({material}, index) => installAtlas(material, textures[index]))
 
     return {
@@ -232,7 +220,7 @@ export async function initializeEquipmentAtlases(scene: Scene, equipManager: typ
             }
         },
         export(modelId: number | null) {
-            const entry = modelId == null ? undefined : atlases.get(modelId === MODEL_IDS.crystalStaff ? MODEL_IDS.crystalWand : modelId)
+            const entry = modelId == null ? undefined : atlases.get(modelId)
             if (entry) exportAtlasAsJpeg(entry.atlas, entry.definition.filename)
         },
     }
