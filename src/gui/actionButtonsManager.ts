@@ -741,6 +741,7 @@ export const ActionButtonsManager = {
         if (actionName === CharacterActions.MAGIC_ARROW.name) {
             return action.descLoc + ' ' + t('actions.magicArrowStats', {
                 ...MagicArrow,
+                airPercent: MagicArrow.airShare * 100,
                 castTime: seconds(MagicArrow.castDuration),
                 cooldownTime: seconds(MagicArrow.cooldown),
             })

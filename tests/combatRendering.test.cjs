@@ -133,6 +133,25 @@ test('sitting shares one bench lookup every five frames and movement interrupts 
     }
 })
 
+test('every wand uses light mace swings and every staff uses warhammer swings', () => {
+    const items = loadModule('data/items/item.ts', {
+        '@game/character/items/codebook/armorsCodebook': {LeatherArmorModelIds: {}},
+    })
+    const {CharacterModel} = loadModule('babylon/character/characterModel.ts', {'@/data/items/item': items})
+    const {EquipSlotModelsCb: slots, WeaponCategories} = items
+    const model = Object.assign(Object.create(CharacterModel.prototype), {
+        slashAnim: 'slash', slashAnim2: 'slash2', leftSlashAnim: 'left', rightSlashAnim: 'right',
+        greatAxeAttackAnim: 'heavy', twoHandedSwordAttackAnim: 'two-handed', twoHandedSwordAttackAnim2: 'two-handed2',
+    })
+    const swings = (modelId, weaponCategory) => model.getWeaponAttackAnimations({
+        modelId, weaponCategory, slotInfo: slots.getById(modelId),
+    })
+    for (const {modelId, category} of items.magicWeaponModels) {
+        const reference = category === WeaponCategories.WAND ? slots.LIGHT_MACE : slots.WARHAMMER
+        assert.deepEqual(swings(modelId, category), swings(reference.modelId, WeaponCategories.MACE))
+    }
+})
+
 test('autoattacks blend into combat idle and back into a new swing even during the return', async () => {
     const core = await import('@babylonjs/core/index.js')
     const engine = new core.NullEngine()
@@ -398,7 +417,7 @@ test('weapon trail follows the rendered tip for item offsets and full bone attac
         const bounds = new core.BoundingBox(new Vector3(-0.15, 0.41, -0.035), new Vector3(0.13, 1.03, 0.045),
             Matrix.RotationZ(-0.47).multiply(Matrix.Translation(0.12, -0.04, 0.028)))
         type.weaponBoundsInMesh = bounds
-        item.setWeaponElementalEffect({element: 'lightning', percent: 20})
+        item.setWeaponElementalEffect({element: 'air', percent: 20})
         EquipManager.onFrame()
         assert.ok(item.getLightningOrigin().equalsWithEpsilon(transformed))
         const aura = scene.getMeshByName('weaponLightningCharge')
@@ -434,7 +453,7 @@ test('weapon trail follows the rendered tip for item offsets and full bone attac
         }
         assert.ok(sampleCenters.size > 6, 'idle arcs sample different parts of the rotating blade box')
         assert.ok(longestArc > (bounds.maximum.y - bounds.minimum.y) * 0.5, 'idle arcs can span over half the blade box length')
-        item.setWeaponElementalEffect({element: 'lightning', percent: 20}, 0.4)
+        item.setWeaponElementalEffect({element: 'air', percent: 20}, 0.4)
         const sparkBands = new Set(), sparkFaces = new Set()
         for (let frame = 0; frame < 80; frame++) {
             now += 19
@@ -502,7 +521,7 @@ test('elemental weapon auras ramp along the blade and hits layer distinct bursts
         const plugin = receiver.pluginManager.getPlugin('ImpactLighting')
         const tints = new Set()
         const base = core.Vector3.Zero(), tip = new core.Vector3(0, 1, 0)
-        for (const [element, primary] of [['fire', 'flame'], ['ice', 'shard'], ['poison', 'venom']]) {
+        for (const [element, primary] of [['fire', 'flame'], ['water', 'shard'], ['nature', 'venom']]) {
             const aura = new ElementalWeaponAura(scene, element)
             aura.update(base, tip, .5, .12)
             const layers = scene.particleSystems.filter(system => system.name.startsWith('elementalWeaponAura'))
@@ -581,6 +600,50 @@ test('elemental fire wake stitches blade poses together and fades after the swin
     }
 })
 
+test('poison follows the player, other characters and monsters, then fades or cleans up on culling', async () => {
+    const core = await import('@babylonjs/core/index.js')
+    const engine = new core.NullEngine()
+    const scene = new core.Scene(engine)
+    const timers = []
+    const deps = {'@babylonjs/core': core, '@/babylon/scene/renderer': {Renderer: {scene}}}
+    const anchored = loadModule('babylon/gfx/characterEffect.ts', deps, Date, {
+        window: {setTimeout(fn) {return timers.push(fn)}, clearTimeout() {}},
+    })
+    const poison = loadModule('babylon/gfx/poisonEffect.ts', {
+        ...deps, './characterEffect': anchored,
+        './elementalWeaponParticles': loadWeaponEffects(core).enchantParticles,
+        '@/settings/settings': {Settings: {isDetalLevelLow: () => false}},
+    })
+    const target = id => ({id, pos: core.Vector3.Zero(), killedTime: 0, publiclyVisibleAffects: new Map([[9, {}]]),
+        isEffectVisible: () => true, getModelHeight: () => 1.8, getBoxSize: () => .75})
+    const player = target(1), other = target(2), monster = target(3)
+    const MyPlayer = {myChar: player, affectGroups: [{id: 9}]}
+    const {GfxManager: gfx} = loadModule('babylon/gfx/gfxManager.ts', {
+        '@/babylon/gfx/poisonEffect': poison, '@/data/myPlayer': {MyPlayer},
+        '@/babylon/character/characterManager': {CharacterManager: {visibleCharacters: new Set([2]), characters: new Map([[2, other]])}},
+        '@/babylon/monsters/monsterManager': {MonsterManager: {visibleMonsters: new Set([3]), monsters: new Map([[3, monster]])}},
+    })
+    try {
+        gfx.onFrame(0)
+        player.pos.set(5, 1, 7)
+        gfx.onFrame(950)
+        assert.equal(scene.particleSystems.length, 9)
+        const bubbles = scene.particleSystems.find(p => p.name === 'poisonBubbles')
+        assert.ok(bubbles.emitter.equals(player.pos))
+        const rate = bubbles.emitRate
+        gfx.onFrame(1000)
+        assert.ok(bubbles.emitRate > rate)
+        MyPlayer.affectGroups.length = 0
+        other.isEffectVisible = () => false
+        monster.publiclyVisibleAffects.clear()
+        gfx.onFrame(1050)
+        assert.equal(gfx.activeCharacterAffects.size + gfx.activeMonsterAffects.size, 0)
+        assert.equal(scene.particleSystems.length, 6)
+        timers.forEach(fn => fn())
+        assert.equal(scene.particleSystems.length, 0)
+    } finally { scene.dispose(); engine.dispose() }
+})
+
 test('weapon lightning builds to impact and sends staggered arcs to the terrain around the target', async () => {
     const core = await import('@babylonjs/core/index.js')
     const {elemental: {ElementalWeaponImpactEffect}, lightning, impactLighting, glow} = loadWeaponEffects(core)
@@ -644,7 +707,7 @@ test('weapon lightning builds to impact and sends staggered arcs to the terrain 
             lightingPlugin.hardBindForSubMesh({updateFloat4: (_name, _x, _y, _z, strength) => { max = Math.max(max, strength) }})
             return max
         }
-        const hit = new ElementalWeaponImpactEffect(scene, target, core.Vector3.Zero(), {element: 'lightning', percent: 20}, tip)
+        const hit = new ElementalWeaponImpactEffect(scene, target, core.Vector3.Zero(), {element: 'air', percent: 20}, tip)
         hit.onStart(1200)
         const discharge = scene.getMeshByName('lightningDischarge')
         const flash = scene.getMeshByName('lightningImpactFlash')
@@ -665,7 +728,7 @@ test('weapon lightning builds to impact and sends staggered arcs to the terrain 
         hit.onEnd()
 
         const sampledFloors = []
-        const groundedHit = new ElementalWeaponImpactEffect(scene, target, core.Vector3.Zero(), {element: 'lightning', percent: 20}, tip, (x, z) => {
+        const groundedHit = new ElementalWeaponImpactEffect(scene, target, core.Vector3.Zero(), {element: 'air', percent: 20}, tip, (x, z) => {
             const floor = x < target.pos.x ? 0.1 : 0.25
             sampledFloors.push(new core.Vector3(x, floor, z))
             return floor
@@ -794,7 +857,7 @@ test('confirmed enchanted hits trigger elemental splashes and reuse monster atta
         '@/babylon/gfx/elementalWeaponEffect': {ElementalWeaponImpactEffect},
         '@/babylon/gfx/hitSparkEffect': {HitSparkEffect: class {}},
     })
-    const enchant = {element: 'ice', percent: 18}
+    const enchant = {element: 'water', percent: 18}
     for (const entity of [new Character(), new Monster()]) {
         target = entity
         const splashCount = () => effects.filter(effect => effect instanceof ElementalWeaponImpactEffect).length
@@ -802,7 +865,7 @@ test('confirmed enchanted hits trigger elemental splashes and reuse monster atta
         for (const h of ['m', 'b']) {
             finishAutoAttack.call(actor, {res: {h, el: enchant, tgt: {hpp: 90}}})
         }
-        finishAutoAttack.call(actor, {res: {h: 'h', ed: {elements: {ice: 8}}, tgt: {hpp: 90}}})
+        finishAutoAttack.call(actor, {res: {h: 'h', ed: {elements: {water: 8}}, tgt: {hpp: 90}}})
         assert.equal(splashCount(), before)
         finishAutoAttack.call(actor, {res: {h: 'h', el: enchant, tgt: {hpp: 80}}})
         assert.equal(splashCount(), before + 1)
@@ -821,8 +884,8 @@ test('confirmed enchanted hits trigger elemental splashes and reuse monster atta
     assert.ok(effects.at(-1) instanceof ElementalWeaponImpactEffect)
     for (const [element, type, filename] of [
         ['fire', MonsterAttackSoundTypes.FLAME, 'common-att-flame.ogg'],
-        ['poison', MonsterAttackSoundTypes.SPIDER, 'att-spider.ogg'],
-        ['lightning', MonsterAttackSoundTypes.LIGHTNING, 'common-att-lightning.ogg'],
+        ['nature', MonsterAttackSoundTypes.SPIDER, 'att-spider.ogg'],
+        ['air', MonsterAttackSoundTypes.LIGHTNING, 'common-att-lightning.ogg'],
     ]) {
         const sound = AudioManager.monsterAttackSounds.get(type)
         assert.equal(sound.url, `./sounds/monster/${filename}`)
@@ -863,8 +926,8 @@ test('elemental bow particles follow the arrow, charging the lightning until imp
         hand.position.set(1, 2, 3)
         const attacker = {pos: core.Vector3.Zero()}
         const target = {pos: new core.Vector3(7, 0, 3), getModelHeight: () => 2}
-        const arrow = ArrowsManager.addArrow(attacker, target, 1200, '', false, 1500, {element: 'ice', percent: 18})
-        const chargedArrow = ArrowsManager.addArrow(attacker, target, 1200, '', false, 1500, {element: 'lightning', percent: 18})
+        const arrow = ArrowsManager.addArrow(attacker, target, 1200, '', false, 1500, {element: 'water', percent: 18})
+        const chargedArrow = ArrowsManager.addArrow(attacker, target, 1200, '', false, 1500, {element: 'air', percent: 18})
         const charge = []
         const updateAura = lightning.WeaponLightningAura.prototype.update
         lightning.WeaponLightningAura.prototype.update = function (base, tip, time, percent, strength) {
@@ -879,7 +942,7 @@ test('elemental bow particles follow the arrow, charging the lightning until imp
         chargedArrow.onFrame(1100, 0)
         const arcs = scene.getMeshByName('arrowLightningCharge')
         const nockedTip = chargedArrow.getLightningOrigin().clone()
-        const system = scene.particleSystems.find(system => system.name === 'elementalWeaponAura-ice-frost')
+        const system = scene.particleSystems.find(system => system.name === 'elementalWeaponAura-water-frost')
         let stopped = 0
         system.onStoppedObservable.add(() => { stopped++ })
         const before = arrow.elementalEmitter.clone()

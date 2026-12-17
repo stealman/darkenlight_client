@@ -4,8 +4,8 @@ import type { GroundHeight } from './lightningGroundSparks'
 
 const groundProfiles = {
     fire: {style: 0, reach: 1.08, duration: 620},
-    ice: {style: 1, reach: 1.04, duration: 820},
-    poison: {style: 2, reach: 1.33, duration: 980},
+    water: {style: 1, reach: 1.04, duration: 820},
+    nature: {style: 2, reach: 1.33, duration: 980},
 }
 const GRID_SIZE = 5
 
@@ -108,7 +108,7 @@ export function createElementalGroundImpact(scene: Scene, element: ParticleEleme
                 gl_FragColor = vec4(color, alpha * smoothstep(.0, .065, progress) * power);
             }`,
     }, {attributes: ['position', 'uv'], uniforms: ['worldViewProjection', 'progress', 'power', 'seed'], needAlphaBlending: true})
-    material.alphaMode = element === 'poison' ? Constants.ALPHA_COMBINE : Constants.ALPHA_ADD
+    material.alphaMode = element === 'nature' ? Constants.ALPHA_COMBINE : Constants.ALPHA_ADD
     material.backFaceCulling = false
     material.disableDepthWrite = true
     material.setFloat('progress', 0)

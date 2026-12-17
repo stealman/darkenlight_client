@@ -1,7 +1,7 @@
 {
   "affects": {
     "poisonedName": "Poisoned",
-    "poisonedDescription": "Takes poison damage over time",
+    "poisonedDescription": "Poison deals Nature damage over time.",
     "bleedingName": "Bleeding",
     "bleedingDescription": "Loses health over time",
     "clumsinessName": "Clumsiness",

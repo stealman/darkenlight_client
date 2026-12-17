@@ -212,12 +212,12 @@ export const WeaponModelsCb = {
         EquipSlotModelsCb.AIRSTAFF.modelId, 'airstaff', new Vector3(0, 0.963, 0),
         bounds([-0.18, 0.68, -0.077], [0.18, 1.14, 0.077]),
     ),
-    EARTHWAND: new PlayerWeaponModel(
-        EquipSlotModelsCb.EARTHWAND.modelId, 'earthwand', new Vector3(0, 0.594, 0),
+    NATUREWAND: new PlayerWeaponModel(
+        EquipSlotModelsCb.NATUREWAND.modelId, 'earthwand', new Vector3(0, 0.594, 0),
         bounds([-0.097, 0.452, -0.062], [0.097, 0.695, 0.062]),
     ),
-    EARTHSTAFF: new PlayerWeaponModel(
-        EquipSlotModelsCb.EARTHSTAFF.modelId, 'earthstaff', new Vector3(0, 0.931, 0),
+    NATURESTAFF: new PlayerWeaponModel(
+        EquipSlotModelsCb.NATURESTAFF.modelId, 'earthstaff', new Vector3(0, 0.931, 0),
         bounds([-0.164, 0.68, -0.105], [0.164, 1.1, 0.105]),
     ),
     LIGHTWAND: new PlayerWeaponModel(

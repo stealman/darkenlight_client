@@ -864,6 +864,6 @@ export const MonsterAttackSoundTypes = {
 
 const weaponHitElementSounds: Partial<Record<DamageElement, string>> = {
     fire: MonsterAttackSoundTypes.FLAME,
-    lightning: MonsterAttackSoundTypes.LIGHTNING,
-    poison: MonsterAttackSoundTypes.SPIDER,
+    air: MonsterAttackSoundTypes.LIGHTNING,
+    nature: MonsterAttackSoundTypes.SPIDER,
 }

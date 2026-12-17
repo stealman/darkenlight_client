@@ -100,7 +100,7 @@ export function finishAutoAttack(this: Character, data: AutoAttackResultMessage)
         const playerInvolved = this === MyPlayer.myChar || target === MyPlayer.myChar
         if (data.res.el && Settings.isCombatEffectEnabled(playerInvolved, true)
             && GfxManager.scene && (target instanceof Character || target instanceof Monster)) {
-            const lightningOrigin = data.res.el.element === 'lightning' && !data.sec
+            const lightningOrigin = data.res.el.element === 'air' && !data.sec
                 ? (this.isWeaponRanged() ? this.arrow?.getLightningOrigin() : this.model?.weaponEquipItem?.getLightningOrigin())
                 : undefined
             GfxManager.addEffect(new ElementalWeaponImpactEffect(GfxManager.scene, target, this.pos, data.res.el,

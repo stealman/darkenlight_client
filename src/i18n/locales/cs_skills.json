@@ -51,7 +51,7 @@
     "magic": {"magicArrow": "Magický šíp"},
     "descriptions": {
       "healingSpell": "Obnovuje zdraví vybrané postavě nebo tobě.",
-      "magicArrow": "Vyšle šíp ze stlačeného vzduchu.",
+      "magicArrow": "Vyšle šíp ze stlačeného vzduchu. Magická obrana tlumí celý zásah, odolnost proti vzduchu jen jeho vzdušnou část.",
       "cooking": "Dovednost pro přípravu jídel.",
       "hunting": "Lovem zvířat lze získávat kůže a materiál pro tětivy luků.",
       "lumberjacking": "Umožňuje získávat různé druhy dřeva podle úrovně dovednosti a vzácnosti stromu.",

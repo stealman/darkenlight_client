@@ -4,11 +4,11 @@ import { ElementalWeaponWisps } from './elementalWeaponWisps'
 import type { GroundHeight } from './lightningGroundSparks'
 import { WeaponFlameWake } from './weaponFlameWake'
 
-export type ParticleElement = Exclude<DamageElement, 'lightning'>
+export type ParticleElement = Exclude<DamageElement, 'air'>
 
 const clamp = (value: number) => Math.min(1, Math.max(0, value))
 const TAU = Math.PI * 2
-type TextureName = 'flames' | 'dust' | 'spark' | 'flash' | 'ice' | 'iceGlint' | 'venom'
+type TextureName = 'flames' | 'dust' | 'spark' | 'flash' | 'ice' | 'iceGlint' | 'venom' | 'bubble' | 'fume'
 type ParticleColor = [number, number, number, number]
 type LayerStyle = {texture: TextureName, colors: [ParticleColor, ParticleColor, ParticleColor], additive: boolean, gravity: number}
 
@@ -22,6 +22,8 @@ const styles = {
     glitter: {texture: 'iceGlint', colors: [[1, 1, 1, 1], [.85, .95, 1, .85], [.59, .81, 1, 0]], additive: true, gravity: -1.65},
     venom: {texture: 'venom', colors: [[.85, 1, .34, 1], [.48, .82, .11, .95], [.21, .53, .05, 0]], additive: false, gravity: -4.5},
     mist: {texture: 'dust', colors: [[.34, .6, .13, 0], [.53, .78, .16, .60], [.20, .40, .15, 0]], additive: false, gravity: -.10},
+    bubble: {texture: 'bubble', colors: [[.8, 1, .4, .45], [1, 1, .85, 1], [.55, .97, .35, 0]], additive: false, gravity: .54},
+    fume: {texture: 'fume', colors: [[.48, .85, .09, 0], [.53, .93, .12, .48], [.08, .68, .28, 0]], additive: true, gravity: .1},
 } satisfies Record<string, LayerStyle>
 
 type StyleName = keyof typeof styles
@@ -31,11 +33,11 @@ const auraLayers: Record<ParticleElement, AuraLayer[]> = {
         {style: 'flame', rate: [16, 70], size: .33, lifetime: .26, lift: .49},
         {style: 'ember', rate: [11, 69], size: .13, lifetime: .30, lift: .91},
     ],
-    ice: [
+    water: [
         {style: 'frost', rate: [12, 88], size: .43, lifetime: .34, lift: .22},
         {style: 'shard', rate: [8, 84], size: .18, lifetime: .32, lift: .68},
     ],
-    poison: [
+    nature: [
         {style: 'mist', rate: [10, 106], size: .50, lifetime: .38, lift: .20},
         {style: 'venom', rate: [7, 76], size: .19, lifetime: .38, lift: .30},
     ],
@@ -52,7 +54,20 @@ function detailTexture(scene: Scene, texture: TextureName) {
         for (let i = 0; i < size; i++) {
             const x = (i + .5) / size * 2 - 1
             const offset = (j * size + i) * 4
-            if (texture === 'ice') {
+            if (texture === 'fume') {
+                const r = Math.hypot(x, y)
+                const angle = Math.atan2(y, x) + 4 * r
+                const wisp = .66 + .21 * Math.sin(3 * angle) + .13 * Math.cos(5 * angle + 2 * r)
+                data.set([255, 255, 255, 255 * Math.exp(-4.8 * r * r) * wisp * clamp((1 - r) * 5)], offset)
+            } else if (texture === 'bubble') {
+                const r = Math.hypot(x, y)
+                const rim = Math.exp(-170 * (r - .75) ** 2)
+                const glint = Math.exp(-30 * ((x + .34) ** 2 + (y - .38) ** 2))
+                const glow = Math.exp(-8 * (x * x + (y + .48) ** 2))
+                data.set([255 * clamp(.14 + .55 * rim + .9 * glint + .45 * glow),
+                    255 * clamp(.54 + .46 * rim + glint + .44 * glow), 255 * clamp(.08 + .19 * rim + glint),
+                    255 * clamp(.3 + rim + glint + .5 * glow) * clamp((.9 - r) * 12)], offset)
+            } else if (texture === 'ice') {
                 const slope = x + y * .21
                 const edge = Math.abs(slope) / .64 + Math.abs(y) / .92
                 const center = 1 - clamp((edge - .24) / .72)
@@ -89,7 +104,7 @@ function particleTexture(scene: Scene, name: TextureName) {
     return texture.clone()
 }
 
-function makeLayer(scene: Scene, name: string, styleName: StyleName, emitter: Vector3, capacity: number) {
+export function createElementalLayer(scene: Scene, name: string, styleName: StyleName, emitter: Vector3, capacity: number) {
     const style = styles[styleName]
     const flames = style.texture === 'flames'
     const particles = new ParticleSystem(name, capacity, scene, null, flames)
@@ -126,11 +141,6 @@ function makeLayer(scene: Scene, name: string, styleName: StyleName, emitter: Ve
     return particles
 }
 
-export function createFireParticleLayer(scene: Scene, name: string, style: 'flame' | 'ember' | 'smoke',
-                                        center: Vector3, capacity: number) {
-    return makeLayer(scene, name, style, center, capacity)
-}
-
 export class ElementalWeaponAura {
     private readonly layers: {particles: ParticleSystem, profile: AuraLayer}[]
     private readonly wisps: ElementalWeaponWisps
@@ -147,7 +157,7 @@ export class ElementalWeaponAura {
         this.wisps = new ElementalWeaponWisps(scene, element, projectile)
         if (element === 'fire' && !projectile) this.flameWake = new WeaponFlameWake(scene)
         this.layers = auraLayers[element].map(profile => {
-            const particles = makeLayer(scene, `elementalWeaponAura-${element}-${profile.style}`, profile.style, this.origin, 80)
+            const particles = createElementalLayer(scene, `elementalWeaponAura-${element}-${profile.style}`, profile.style, this.origin, 80)
             const slowFlame = profile.style === 'flame' && !projectile
             if (slowFlame) {
                 particles.spriteCellChangeSpeed = .24
@@ -226,7 +236,7 @@ export function createGroundFire(scene: Scene, center: Vector3, floor: number, e
     }
     if (!sources.length) return undefined
 
-    const flames = makeLayer(scene, 'elementalImpactGround-fire-flames', 'groundFlame', center, 48)
+    const flames = createElementalLayer(scene, 'elementalImpactGround-fire-flames', 'groundFlame', center, 48)
     const size = .40 + .16 * power
     flames.minScaleY = 1.35
     flames.maxScaleY = 2.45
@@ -258,25 +268,25 @@ const bursts: Record<ParticleElement, BurstLayer[]> = {
         {style: 'ember', count: 42, size: .19, lifetime: .58, speed: 3.25, lift: 1.00},
         {style: 'smoke', count: 10, size: .69, lifetime: .71, speed: .68, lift: .84},
     ],
-    ice: [
+    water: [
         {style: 'shard', count: 38, size: .30, lifetime: .58, speed: 2.85, lift: .76},
         {style: 'frost', count: 25, size: .75, lifetime: .64, speed: 1.50, lift: .24},
         {style: 'glitter', count: 23, size: .18, lifetime: .42, speed: 2.50, lift: .55},
     ],
-    poison: [
+    nature: [
         {style: 'venom', count: 40, size: .28, lifetime: .57, speed: 2.65, lift: 1.02},
         {style: 'mist', count: 23, size: .83, lifetime: .81, speed: 1.03, lift: .05},
     ],
 }
 
 export const elementalFlashTints: Record<ParticleElement, Color3> = {
-    fire: new Color3(1, .47, .12), ice: new Color3(.38, .79, 1), poison: new Color3(.48, .86, .15),
+    fire: new Color3(1, .47, .12), water: new Color3(.38, .79, 1), nature: new Color3(.48, .86, .15),
 }
 
 export function createElementalBurst(scene: Scene, element: ParticleElement, position: Vector3, outward: Vector3, power: number) {
     const systems = bursts[element].map(profile => {
         const count = Math.round(profile.count * power)
-        const particles = makeLayer(scene, `elementalImpact-${element}-${profile.style}`, profile.style, position, count)
+        const particles = createElementalLayer(scene, `elementalImpact-${element}-${profile.style}`, profile.style, position, count)
         const size = profile.size * (.58 + .42 * power)
         const speed = profile.speed * (.56 + .44 * power)
         particles.minEmitBox.set(-.11, -.12, -.11)
@@ -306,13 +316,13 @@ export function createElementalBurst(scene: Scene, element: ParticleElement, pos
     flash.particleTexture = particleTexture(scene, 'flash')
     flash.blendMode = ParticleSystem.BLENDMODE_ADD
     flash.updateSpeed = 1 / 60
-    flash.minLifeTime = flash.maxLifeTime = element === 'poison' ? .10 : .15
-    flash.minSize = flash.maxSize = (element === 'poison' ? .62 : 1.18) * (.7 + .30 * power)
+    flash.minLifeTime = flash.maxLifeTime = element === 'nature' ? .10 : .15
+    flash.minSize = flash.maxSize = (element === 'nature' ? .62 : 1.18) * (.7 + .30 * power)
     flash.minEmitPower = flash.maxEmitPower = 0
     flash.minEmitBox.setAll(0)
     flash.maxEmitBox.setAll(0)
     const tint = elementalFlashTints[element]
-    flash.addColorGradient(0, new Color4(.93, 1, .93, element === 'poison' ? .56 : .97))
+    flash.addColorGradient(0, new Color4(.93, 1, .93, element === 'nature' ? .56 : .97))
     flash.addColorGradient(.37, new Color4(tint.r, tint.g, tint.b, .64))
     flash.addColorGradient(1, new Color4(tint.r, tint.g, tint.b, 0))
     flash.manualEmitCount = 1

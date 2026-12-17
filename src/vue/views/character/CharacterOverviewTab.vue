@@ -104,7 +104,7 @@ const resistances = computed(() => ELEMENTAL_RESISTANCE_KEYS.map(key => {
         key,
         label,
         value: `${effective}%`,
-        title: t('character.resistances.total', {element: label, value: raw}),
+        title: t('character.resistances.total', {element: label, value: raw}) + '\n' + t(`character.resistances.coverage.${key}`),
     }
 }))
 const damageTypeLabels: Record<string, string> = {

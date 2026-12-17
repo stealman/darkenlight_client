@@ -6,8 +6,8 @@ const STRAND_STEPS = 7
 const STRANDS = 3
 const styles = {
     fire: {id: 0, width: .083, lift: .16, speed: .38, idleWidth: .43, idleBrightness: .21},
-    ice: {id: 1, width: .046, lift: .035, speed: 1, idleWidth: .43, idleBrightness: .19},
-    poison: {id: 2, width: .080, lift: .085, speed: 1, idleWidth: 0, idleBrightness: 0},
+    water: {id: 1, width: .046, lift: .035, speed: 1, idleWidth: .43, idleBrightness: .19},
+    nature: {id: 2, width: .080, lift: .085, speed: 1, idleWidth: 0, idleBrightness: 0},
 }
 
 function wispShader(style: number) {

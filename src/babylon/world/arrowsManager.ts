@@ -398,7 +398,7 @@ export class Arrow {
         this.meshInstance.computeWorldMatrix(true)
         if (this.preciseShot) this.trailTip.rotation.x = Math.PI / 2
         this.trailTip.computeWorldMatrix(true)
-        if (this.elementalDamage?.element !== 'lightning' || this.preciseShot) {
+        if (this.elementalDamage?.element !== 'air' || this.preciseShot) {
             this.trail = new TrailMesh('arrowTrail', this.trailTip, Renderer.scene,
                 this.preciseShot ? 0.24 : 0.35, this.preciseShot ? 22 : 75, false)
             this.trail.material = this.preciseShot ? Materials.preciseShotArrowTrailMaterial : Materials.weaponTrailMaterial
@@ -471,7 +471,7 @@ export class Arrow {
                     * (1 - (this.flyStartTime - time) / Arrow.FIRE_EFFECT_LEAD_TIME_MS)
             const charge = weaponElementalCharge(progress)
             const {element, percent} = this.elementalDamage
-            if (element === 'lightning') {
+            if (element === 'air') {
                 const lightning = this.lightning ??= new WeaponLightningAura(Renderer.scene, 'arrowLightningCharge')
                 lightning.update(base, tip, time, percent, charge)
             } else {
@@ -519,7 +519,7 @@ export class Arrow {
     }
 
     getLightningOrigin() {
-        return this.elementalDamage?.element === 'lightning' ? this.elementalEmitter : undefined
+        return this.elementalDamage?.element === 'air' ? this.elementalEmitter : undefined
     }
 
     private createArrowEffect() {

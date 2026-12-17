@@ -202,11 +202,11 @@ test('attack log formats elemental damage and actual Life Drain and keeps them a
         '@/data/myPlayer': {MyPlayer: {myChar: {id: 1, getWeapon: () => ({name: 'Halapartna'})}}},
         '@/babylon/monsters/monsterManager': {MonsterManager: {monsters: new Map([[7, {getName: () => 'Krysa'}]])}},
     })
-    const hit = {id: 1, tgt: 7, tp: 'M', res: {h: 'h', d: 62, q: 'N', ed: {base: 52, elements: {ice: 10}}, ld: 2.3}}
+    const hit = {id: 1, tgt: 7, tp: 'M', res: {h: 'h', d: 62, q: 'N', ed: {base: 52, elements: {water: 10}}, ld: 2.3}}
     MessageProcessor.logAttack(hit, false)
     const [outgoing] = log.state.entries
-    assert.equal(outgoing.text, 'Ty → Krysa: 52 + 10 led +2,3 HP (Halapartna)')
-    assert.equal(outgoing.damage.value, '52 + 10 led')
+    assert.equal(outgoing.text, 'Ty → Krysa: 52 + 10 voda +2,3 HP (Halapartna)')
+    assert.equal(outgoing.damage.value, '52 + 10 voda')
     assert.equal(outgoing.damage.drain, ' +2,3 HP')
     assert.equal(outgoing.damage.after, ' (Halapartna)')
 
@@ -219,7 +219,7 @@ test('attack log formats elemental damage and actual Life Drain and keeps them a
     locale = 'en'
     MessageProcessor.logAttack({...hit, res: {...hit.res, a: 's', v: 1}}, false)
     const ranged = log.state.entries[2]
-    assert.equal(ranged.damage.value, '52 + 10 ice > ▣')
+    assert.equal(ranged.damage.value, '52 + 10 water > ▣')
     assert.equal(ranged.damage.heightBlocks, 1)
     assert.equal(ranged.damage.drain, ' +2.3 HP')
 

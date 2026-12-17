@@ -62,7 +62,7 @@ export class Item {
         const attributes = atts as Map<string, number | string> | Record<string, number | string> | undefined
         const element = attributes instanceof Map ? attributes.get('elementalDamageElement') : attributes?.elementalDamageElement
         const percent = Number(attributes instanceof Map ? attributes.get('elementalDamagePercent') : attributes?.elementalDamagePercent)
-        if ((element === 'fire' || element === 'ice' || element === 'poison' || element === 'lightning') && Number.isFinite(percent) && percent > 0) {
+        if ((element === 'fire' || element === 'water' || element === 'nature' || element === 'air') && Number.isFinite(percent) && percent > 0) {
             this.elementalEnchant = { element, percent }
         }
         this.weaponCategory = weaponCategory
@@ -199,8 +199,8 @@ const MagicWeaponSlots = {
     FIRESTAFF: magicWeaponSlot(543, 'Fire', WeaponCategories.STAFF),
     AIRWAND: magicWeaponSlot(544, 'Air', WeaponCategories.WAND),
     AIRSTAFF: magicWeaponSlot(545, 'Air', WeaponCategories.STAFF),
-    EARTHWAND: magicWeaponSlot(546, 'Earth', WeaponCategories.WAND),
-    EARTHSTAFF: magicWeaponSlot(547, 'Earth', WeaponCategories.STAFF),
+    NATUREWAND: magicWeaponSlot(546, 'Nature', WeaponCategories.WAND),
+    NATURESTAFF: magicWeaponSlot(547, 'Nature', WeaponCategories.STAFF),
     LIGHTWAND: magicWeaponSlot(548, 'Light', WeaponCategories.WAND),
     LIGHTSTAFF: magicWeaponSlot(549, 'Light', WeaponCategories.STAFF),
 }

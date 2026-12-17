@@ -1,6 +1,6 @@
 import { Color3, Constants, Mesh, MeshBuilder, ParticleSystem, Scene, StandardMaterial, Texture, Vector3 } from '@babylonjs/core'
 import { AnchoredEffect, type EffectTarget } from '@/babylon/gfx/characterEffect'
-import { createFireParticleLayer } from '@/babylon/gfx/elementalWeaponParticles'
+import { createElementalLayer } from '@/babylon/gfx/elementalWeaponParticles'
 import type { FireEffectDetail } from '@/babylon/gfx/burningFlamesCharge'
 import { Renderer } from '@/babylon/scene/renderer'
 import { createImpactFlash } from '@/babylon/scene/lighting/impactLighting'
@@ -45,7 +45,7 @@ export class BurningEffect extends AnchoredEffect {
         this.startedAt = time
         this.flash = createImpactFlash(this.scene, this.center.add(new Vector3(0, this.height * .44, 0)), .76, ignitionTint)
         const size = Math.min(1.7, Math.max(.75, Math.sqrt(this.height / 1.6)))
-        this.flames = createFireParticleLayer(this.scene, 'statusBurningFlames', 'flame', this.center, this.detail === 'LOW' ? 45 : 96)
+        this.flames = createElementalLayer(this.scene, 'statusBurningFlames', 'flame', this.center, this.detail === 'LOW' ? 45 : 96)
         this.flames.minLifeTime = .26
         this.flames.maxLifeTime = .52
         this.flames.minSize = .26 * size
@@ -57,7 +57,7 @@ export class BurningEffect extends AnchoredEffect {
         this.flames.gravity.y = .84
         this.placeAroundTarget(this.flames, .05, .49, .85, .19, 1.04)
 
-        this.embers = createFireParticleLayer(this.scene, 'statusBurningEmbers', 'ember', this.center, this.detail === 'LOW' ? 32 : 82)
+        this.embers = createElementalLayer(this.scene, 'statusBurningEmbers', 'ember', this.center, this.detail === 'LOW' ? 32 : 82)
         this.embers.minLifeTime = .37
         this.embers.maxLifeTime = .76
         this.embers.minSize = .045 * size
@@ -66,7 +66,7 @@ export class BurningEffect extends AnchoredEffect {
         this.placeAroundTarget(this.embers, .09, .66, .90, .60, 1.72)
 
         if (this.detail !== 'LOW') {
-            this.smoke = createFireParticleLayer(this.scene, 'statusBurningSmoke', 'smoke', this.center, this.detail === 'HIGH' ? 32 : 18)
+            this.smoke = createElementalLayer(this.scene, 'statusBurningSmoke', 'smoke', this.center, this.detail === 'HIGH' ? 32 : 18)
             this.smoke.minLifeTime = .68
             this.smoke.maxLifeTime = 1.12
             this.smoke.minSize = .37 * size

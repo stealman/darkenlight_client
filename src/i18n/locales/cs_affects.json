@@ -1,7 +1,7 @@
 {
   "affects": {
     "poisonedName": "Otrava",
-    "poisonedDescription": "Způsobuje poškození jedem v průběhu času",
+    "poisonedDescription": "Jed způsobuje průběžné přírodní poškození.",
     "bleedingName": "Krvácení",
     "bleedingDescription": "Zdraví v průběhu času klesá",
     "clumsinessName": "Neobratnost",

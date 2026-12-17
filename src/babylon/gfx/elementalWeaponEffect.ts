@@ -1,4 +1,4 @@
-﻿import {Vector3, type ParticleSystem, type Scene} from '@babylonjs/core'
+import {Vector3, type ParticleSystem, type Scene} from '@babylonjs/core'
 import type {WeaponElementalDamage} from '@game/game/mechanics/constants'
 import { createImpactFlash } from '@/babylon/scene/lighting/impactLighting'
 import type {CharacterEffect, EffectTarget} from './characterEffect'
@@ -8,7 +8,7 @@ import { createElementalBurst, elementalFlashTints } from './elementalWeaponPart
 import { createElementalGroundImpact } from './elementalGroundImpact'
 import type { GroundHeight } from './lightningGroundSparks'
 
-const flashStrength = {fire: .83, ice: .64, poison: .24}
+const flashStrength = {fire: .83, water: .64, nature: .24}
 
 export class ElementalWeaponImpactEffect implements CharacterEffect {
     readonly positionOffset = Vector3.Zero()
@@ -26,7 +26,7 @@ export class ElementalWeaponImpactEffect implements CharacterEffect {
                 private readonly enchant: WeaponElementalDamage, strikeOrigin?: Vector3, private readonly groundHeight?: GroundHeight) {
         this.position = target.pos.clone()
         this.position.y += target.getModelHeight() * 0.47
-        const lightning = enchant.element === 'lightning'
+        const lightning = enchant.element === 'air'
         let dx = attackerPosition.x - this.position.x
         let dz = attackerPosition.z - this.position.z
         let distance = Math.hypot(dx, dz)
@@ -56,7 +56,7 @@ export class ElementalWeaponImpactEffect implements CharacterEffect {
         const intensity = elementalEffectStrength(this.enchant.percent)
         if (!intensity || !this.target.isEffectVisible(true)) return
         const {element} = this.enchant
-        if (element === 'lightning') {
+        if (element === 'air') {
             this.lightning = new LightningImpact(this.scene, this.position, this.target.pos, intensity, this.groundHeight, this.origin)
             return
         }

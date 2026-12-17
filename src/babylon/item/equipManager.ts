@@ -253,7 +253,7 @@ export class EquipItem {
             Vector3.TransformCoordinatesFromFloatsToRef(0, 0.36, 0, world, pose.point)
         }
         const charge = weaponElementalCharge(this.elementalProgress)
-        if (enchant.element === 'lightning') {
+        if (enchant.element === 'air') {
             const lightning = this.lightning ??= new WeaponLightningAura(scene)
             const time = Date.now()
             if (bounds && boundsWorld && this.elementalProgress === undefined) {

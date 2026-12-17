@@ -311,6 +311,7 @@ import { GMManager } from '@/gm/GM'
 import GameDialog from '@/vue/views/GameDialog.vue'
 import {useI18n} from '@/i18n'
 import { EquipSlotModelsCb } from '@/data/items/item'
+import { isSpellWeapon, WeaponsCodebookData } from '@game/character/items/codebook/weaponsCodebook'
 import { ArmorsCodebookData, ArmorCategories, LeatherArmorMaterials } from '@game/character/items/codebook/armorsCodebook'
 
 const featureTypes = [
@@ -420,7 +421,7 @@ const weaponNames = {
     HAND_AXE: 'Hand axe', BATTLE_AXE: 'Battle axe', GREATAXE: 'Great axe', PICKAXE: 'Pickaxe',
     LIGHT_MACE: 'Light mace', WARMACE: 'Warmace', WARHAMMER: 'Warhammer',
     HUNTING_SPEAR: 'Hunting spear', HALBERD: 'Halberd',
-    HUNTINGBOW: 'Hunting bow', RECURVE_BOW: 'Recurve bow', BATTLEBOW: 'Battle bow', CRYSTALWAND: 'Crystal wand', CRYSTALSTAFF: 'Crystal staff',
+    HUNTINGBOW: 'Hunting bow', RECURVE_BOW: 'Recurve bow', BATTLEBOW: 'Battle bow',
 }
 const metalMaterials = [[1, 'Steel'], [2, 'Pyroxide'], [3, 'Geonite'], [4, 'Mythril'], [5, 'Chaotite']]
 const bowMaterials = [[1, 'Wooden'], [2, 'Cherrywood'], [3, 'Mahogany'], [6, 'Ebony'], [4, 'Elven'], [5, 'Ethereal']]
@@ -430,7 +431,7 @@ const weaponCodebookBaseIds = {
     HAND_AXE: 200, BATTLE_AXE: 210, GREATAXE: 220,
     LIGHT_MACE: 300, WARMACE: 310, WARHAMMER: 320,
     HUNTING_SPEAR: 400, HALBERD: 420,
-    HUNTINGBOW: 600, RECURVE_BOW: 610, BATTLEBOW: 620, CRYSTALWAND: 630, CRYSTALSTAFF: 640,
+    HUNTINGBOW: 600, RECURVE_BOW: 610, BATTLEBOW: 620,
 }
 const pickaxeCodebookIds = { 1: 3, 2: 5, 3: 6, 4: 7, 5: 8, 6: 4 }
 const resourceOptions = [
@@ -495,16 +496,20 @@ const weaponOptions = [
     ...Object.entries(weaponNames).flatMap(([key, name]) => {
         const modelId = EquipSlotModelsCb[key].modelId
         const isBow = key.endsWith('BOW')
-        const isSpellWeapon = key === 'CRYSTALWAND' || key === 'CRYSTALSTAFF'
-        const materials = key === 'PICKAXE' ? pickaxeMaterials : (isBow || isSpellWeapon) ? bowMaterials : metalMaterials
-        return materials.map(([codebookOffset, material], index) => ({
+        const materials = key === 'PICKAXE' ? pickaxeMaterials : isBow ? bowMaterials : metalMaterials
+        return materials.map(([codebookOffset, material]) => ({
             label: `${material} ${name}`,
-            value: optionValue(modelId, isSpellWeapon ? index + 1 : codebookOffset),
+            value: optionValue(modelId, codebookOffset),
             codebookId: key === 'PICKAXE' ? pickaxeCodebookIds[codebookOffset] : weaponCodebookBaseIds[key] + codebookOffset - 1,
             isBow,
-            isSpellWeapon,
         }))
     }),
+    ...WeaponsCodebookData.filter(weapon => isSpellWeapon(weapon.category)).map(weapon => ({
+        label: t(`items.weapons.${weapon.name}`),
+        value: optionValue(weapon.modelId, weapon.materialId),
+        codebookId: weapon.id,
+        isSpellWeapon: true,
+    })),
 ]
 const vendorIndividualItemOptions = {
     weapons: weaponOptions.filter((option) => option.codebookId && !option.isBow && !option.isSpellWeapon),

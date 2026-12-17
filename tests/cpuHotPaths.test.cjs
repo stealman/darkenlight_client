@@ -875,8 +875,7 @@ test('effect synchronization visits visible entities and ends effects when entit
     })
     let starts = 0, updates = 0, ends = 0
     const effect = target => ({target, onStart() {starts++}, onUpdate() {updates++}, onEnd() {ends++}})
-    gfx.createCharacterAffectEffect = effect
-    gfx.createMonsterAffectEffect = effect
+    gfx.createAffectEffect = effect
     const keys = [gfx.characterAffectKeys, gfx.monsterAffectKeys]
     gfx.syncCharacterAffects(0); gfx.syncMonsterAffects(0); gfx.syncMonsterPersistentEffects(0)
     assert.equal(starts, 2); assert.equal(updates, 2)

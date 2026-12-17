@@ -1,6 +1,6 @@
 import { Color3, Constants, Mesh, MeshBuilder, Observer, Scene, ShaderMaterial, StandardMaterial, Vector3, VertexBuffer, VertexData } from '@babylonjs/core'
 import { BurningFlames } from '@game/game/spells/burningFlames'
-import { createFireParticleLayer } from './elementalWeaponParticles'
+import { createElementalLayer } from './elementalWeaponParticles'
 import { trackSpellGlowMesh, untrackSpellGlowMesh } from './spellGlowLayer'
 
 const FADE_MS = 430
@@ -16,8 +16,8 @@ export class BurningFlamesCharge {
     private readonly center = Vector3.Zero()
     private readonly startedAt = performance.now()
     private readonly observer: Observer<Scene>
-    private readonly flame: ReturnType<typeof createFireParticleLayer>
-    private readonly embers: ReturnType<typeof createFireParticleLayer>
+    private readonly flame: ReturnType<typeof createElementalLayer>
+    private readonly embers: ReturnType<typeof createElementalLayer>
     private readonly core: Mesh
     private readonly coreMaterial: StandardMaterial
     private readonly material: ShaderMaterial
@@ -89,7 +89,7 @@ export class BurningFlamesCharge {
         this.core.isPickable = false
         trackSpellGlowMesh(this.core, CHARGE_TINT)
 
-        this.flame = createFireParticleLayer(scene, 'burningFlamesChargeFlame', 'flame', this.center, 55)
+        this.flame = createElementalLayer(scene, 'burningFlamesChargeFlame', 'flame', this.center, 55)
         this.flame.minEmitBox.set(-.07, -.06, -.07)
         this.flame.maxEmitBox.set(.07, .04, .07)
         this.flame.direction1.set(-.30, .65, -.30)
@@ -99,7 +99,7 @@ export class BurningFlamesCharge {
         this.flame.emitRate = 0
         this.flame.updateSpeed *= speed
 
-        this.embers = createFireParticleLayer(scene, 'burningFlamesChargeEmbers', 'ember', this.center, 60)
+        this.embers = createElementalLayer(scene, 'burningFlamesChargeEmbers', 'ember', this.center, 60)
         this.embers.minEmitBox.setAll(-.08)
         this.embers.maxEmitBox.setAll(.08)
         this.embers.direction1.set(-1.3, .50, -1.3)

@@ -16,7 +16,7 @@ import { slotOptions } from './previewEquipmentOptions'
 import { createSkeletonPreviewTarget } from './previewSkeleton'
 
 const enchantElements: Record<DamageElement, string> = {
-    fire: 'Oheň', ice: 'Led', lightning: 'Blesk', poison: 'Jed',
+    fire: 'Oheň', water: 'Voda', air: 'Vzduch', nature: 'Příroda',
 }
 const STORAGE_KEY = 'darkenlight.adminUtils.weaponEffects'
 const MELEE_SWING_SOUND_PHASE = 0.4

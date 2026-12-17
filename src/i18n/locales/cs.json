@@ -233,9 +233,15 @@
     "resistances": {
       "title": "Elementální odolnosti",
       "fire": "Oheň",
-      "ice": "Led",
-      "lightning": "Blesk",
-      "poison": "Jed",
+      "water": "Voda",
+      "air": "Vzduch",
+      "nature": "Příroda",
+      "coverage": {
+        "fire": "Tlumí poškození ohněm včetně hoření.",
+        "water": "Tlumí poškození vodou a ledem.",
+        "air": "Tlumí poškození větrem a blesky.",
+        "nature": "Tlumí poškození zemní magií a jedem včetně průběžného poškození při otravě."
+      },
       "total": "{element} – celková odolnost {value} %"
     }
   },
@@ -280,7 +286,7 @@
     }
   },
   "actions": {
-    "magicArrowStats": "{manaCost} mana · základ {damage} magického poškození · sesílání {castTime} s · cooldown {cooldownTime} s · dosah {range} polí",
+    "magicArrowStats": "{manaCost} mana · základ {damage} poškození ({airPercent} % vzduch) · sesílání {castTime} s · cooldown {cooldownTime} s · dosah {range} polí",
     "magicArrowName": "Magický šíp",
     "burningFlamesName": "Spalující plameny",
     "burningFlamesDescription": "Zapálí vybraný cíl. Další seslání obnoví hoření na plnou dobu.",

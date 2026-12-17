@@ -3,12 +3,14 @@ import { CharacterEffect, EffectTarget, MonsterEffect } from '@/babylon/gfx/char
 import { CharacterManager } from '@/babylon/character/characterManager'
 import { MonsterManager } from '@/babylon/monsters/monsterManager'
 import { BurningEffect } from '@/babylon/gfx/burningEffect'
+import { PoisonEffect } from '@/babylon/gfx/poisonEffect'
 import { SlowEffect } from '@/babylon/gfx/slowEffect'
 import { MyPlayer } from '@/data/myPlayer'
 import { MonsterPersistentEffect } from '@/babylon/gfx/monsterPersistentEffect'
 
 export const GfxManager = {
     BURNING_AFFECT_ID: 6,
+    POISON_AFFECT_ID: 9,
     SLOWING_AFFECT_ID: 5,
 
     scene: null as Scene | null,
@@ -97,6 +99,7 @@ export const GfxManager = {
         const myChar = MyPlayer.myChar
         if (myChar) {
             this.syncCharacterAffect(myChar, this.BURNING_AFFECT_ID, MyPlayer.affectGroups.some(group => group.id === this.BURNING_AFFECT_ID), activeKeys, actualTime)
+            this.syncCharacterAffect(myChar, this.POISON_AFFECT_ID, MyPlayer.affectGroups.some(group => group.id === this.POISON_AFFECT_ID), activeKeys, actualTime)
             this.syncCharacterAffect(myChar, this.SLOWING_AFFECT_ID, MyPlayer.affectGroups.some(group => group.id === this.SLOWING_AFFECT_ID
                 && group.af.some(affect => typeof affect.data[1] === 'number' && Number.isFinite(affect.data[1]) && affect.data[1] > 0)), activeKeys, actualTime)
         }
@@ -105,6 +108,7 @@ export const GfxManager = {
             const character = CharacterManager.characters.get(id)
             if (!character) return
             this.syncCharacterAffect(character, this.BURNING_AFFECT_ID, character.publiclyVisibleAffects.has(this.BURNING_AFFECT_ID), activeKeys, actualTime)
+            this.syncCharacterAffect(character, this.POISON_AFFECT_ID, character.publiclyVisibleAffects.has(this.POISON_AFFECT_ID), activeKeys, actualTime)
             this.syncCharacterAffect(character, this.SLOWING_AFFECT_ID, character.publiclyVisibleAffects.get(this.SLOWING_AFFECT_ID)?.timed === true, activeKeys, actualTime)
         })
 
@@ -119,6 +123,7 @@ export const GfxManager = {
             const monster = MonsterManager.monsters.get(id)
             if (!monster) return
             this.syncMonsterAffect(monster, this.BURNING_AFFECT_ID, monster.publiclyVisibleAffects.has(this.BURNING_AFFECT_ID), activeKeys, actualTime)
+            this.syncMonsterAffect(monster, this.POISON_AFFECT_ID, monster.publiclyVisibleAffects.has(this.POISON_AFFECT_ID), activeKeys, actualTime)
             this.syncMonsterAffect(monster, this.SLOWING_AFFECT_ID, monster.publiclyVisibleAffects.has(this.SLOWING_AFFECT_ID), activeKeys, actualTime)
         })
 
@@ -168,7 +173,7 @@ export const GfxManager = {
 
         let effect = this.activeCharacterAffects.get(key)
         if (!effect) {
-            effect = this.createCharacterAffectEffect(target, affectId)
+            effect = this.createAffectEffect(target, affectId)
             if (!effect) {
                 return
             }
@@ -190,7 +195,7 @@ export const GfxManager = {
 
         let effect = this.activeMonsterAffects.get(key)
         if (!effect) {
-            effect = this.createMonsterAffectEffect(target, affectId)
+            effect = this.createAffectEffect(target, affectId)
             if (!effect) {
                 return
             }
@@ -234,25 +239,14 @@ export const GfxManager = {
         return `${targetId}_${affectId}`
     },
 
-    createCharacterAffectEffect(target: EffectTarget, affectId: number): CharacterEffect | null {
+    createAffectEffect(target: EffectTarget, affectId: number): CharacterEffect | undefined {
         switch (affectId) {
+        case this.POISON_AFFECT_ID:
+            return new PoisonEffect(target)
         case this.BURNING_AFFECT_ID:
             return new BurningEffect(target)
         case this.SLOWING_AFFECT_ID:
             return new SlowEffect(target)
-        default:
-            return null
-        }
-    },
-
-    createMonsterAffectEffect(target: EffectTarget, affectId: number): MonsterEffect | null {
-        switch (affectId) {
-        case this.BURNING_AFFECT_ID:
-            return new BurningEffect(target)
-        case this.SLOWING_AFFECT_ID:
-            return new SlowEffect(target)
-        default:
-            return null
         }
     },
 }

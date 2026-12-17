@@ -233,9 +233,15 @@
     "resistances": {
       "title": "Elemental resistances",
       "fire": "Fire",
-      "ice": "Ice",
-      "lightning": "Lightning",
-      "poison": "Poison",
+      "water": "Water",
+      "air": "Air",
+      "nature": "Nature",
+      "coverage": {
+        "fire": "Reduces fire damage, including burning.",
+        "water": "Reduces water and ice damage.",
+        "air": "Reduces wind and lightning damage.",
+        "nature": "Reduces damage from earth magic and poison, including poison damage over time."
+      },
       "total": "{element} – total resistance {value}%"
     }
   },
@@ -280,7 +286,7 @@
     }
   },
   "actions": {
-    "magicArrowStats": "{manaCost} mana · {damage} base magic damage · {castTime} s cast · {cooldownTime} s cooldown · {range} tiles of range",
+    "magicArrowStats": "{manaCost} mana · {damage} base damage ({airPercent}% Air) · {castTime} s cast · {cooldownTime} s cooldown · {range} tiles of range",
     "magicArrowName": "Magic Arrow",
     "burningFlamesName": "Burning Flames",
     "burningFlamesDescription": "Sets the selected target on fire. Recasting resets the burn to its full duration.",
