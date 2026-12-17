@@ -12,7 +12,9 @@ import { t } from '@/i18n'
 import { Connector } from '@/network/connector'
 import { PowerStrike, PreciseShot } from '@/network/messages'
 import { MagicArrow } from '@game/game/spells/magicArrow'
+import { BurningFlames } from '@game/game/spells/burningFlames'
 import { HealingSpell } from '@game/game/spells/healingSpell'
+import { spellTime } from '@game/game/spells/spellTiming'
 import { GameClasses } from '@/data/gameClass'
 import { WeaponCategories } from '@/data/items/item'
 import type { Attackable } from '@/GameManager'
@@ -30,6 +32,7 @@ const autoAttackIconByWeaponCategory: Partial<Record<string, string>> = {
     [WeaponCategories.POLEARM]: 'btn_attack_spear',
     [WeaponCategories.MACE]: 'btn_attack_mace',
     [WeaponCategories.WAND]: 'btn_attack_mace',
+    [WeaponCategories.STAFF]: 'btn_attack_mace',
     [WeaponCategories.BOW]: 'btn_attack_ranged',
 }
 
@@ -439,6 +442,9 @@ export const ActionButtonsManager = {
                     MyPlayer.toggleRepeatingSpell(CharacterActions.MAGIC_ARROW)
                     break
                 }
+                case CharacterActions.BURNING_FLAMES.name:
+                    if ((MyPlayer.myChar?.skillSet?.burningFlames?.rank ?? 0) > 0) MyPlayer.castBurningFlames()
+                    break
                 case CharacterActions.HEALING_SPELL.name: {
                     if (!knowsHealingSpell()) break
                     MyPlayer.toggleRepeatingSpell(CharacterActions.HEALING_SPELL)
@@ -729,19 +735,28 @@ export const ActionButtonsManager = {
     getActionDescription(actionName: string): string {
         const action = CharacterActions.getActionByName(actionName)
         if (!action) return ''
+        const category = MyPlayer.myChar?.getWeapon()?.weaponCategory
+        const locale = document.documentElement.lang || undefined
+        const seconds = (baseTime: number) => (spellTime(baseTime, category) / 1000).toLocaleString(locale)
         if (actionName === CharacterActions.MAGIC_ARROW.name) {
             return action.descLoc + ' ' + t('actions.magicArrowStats', {
                 ...MagicArrow,
-                castTime: (MagicArrow.castDuration / 1000).toLocaleString(document.documentElement.lang || undefined),
-                cooldownTime: (MagicArrow.cooldown / 1000).toLocaleString(document.documentElement.lang || undefined),
+                castTime: seconds(MagicArrow.castDuration),
+                cooldownTime: seconds(MagicArrow.cooldown),
             })
         }
         if (actionName === CharacterActions.HEALING_SPELL.name) {
-            const locale = document.documentElement.lang || undefined
             return action.descLoc + ' ' + t('actions.healingSpellStats', {
                 ...HealingSpell,
-                castTime: (HealingSpell.castDuration / 1000).toLocaleString(locale),
-                cooldownTime: (HealingSpell.cooldown / 1000).toLocaleString(locale),
+                castTime: seconds(HealingSpell.castDuration),
+                cooldownTime: seconds(HealingSpell.cooldown),
+            })
+        }
+        if (actionName === CharacterActions.BURNING_FLAMES.name) {
+            return action.descLoc + ' ' + t('actions.burningFlamesStats', {
+                ...BurningFlames,
+                castTime: seconds(BurningFlames.castDuration),
+                duration: BurningFlames.duration.toLocaleString(locale),
             })
         }
         if (actionName !== CharacterActions.POWER_STRIKE.name && actionName !== CharacterActions.PRECISE_SHOT.name) return action.descLoc
@@ -771,6 +786,7 @@ export const ActionButtonsManager = {
         const hasPowerStrike = (MyPlayer.myChar?.skillSet?.powerStrike?.rank ?? 0) > 0
         const hasPreciseShot = (MyPlayer.myChar?.skillSet?.preciseShot?.rank ?? 0) > 0
         if ((MyPlayer.myChar?.skillSet?.magicArrow?.rank ?? 0) > 0) actions.splice(1, 0, CharacterActions.MAGIC_ARROW)
+        if ((MyPlayer.myChar?.skillSet?.burningFlames?.rank ?? 0) > 0) actions.splice(1, 0, CharacterActions.BURNING_FLAMES)
         if (knowsHealingSpell()) actions.splice(1, 0, CharacterActions.HEALING_SPELL)
         const options = actions.map(action => ({name: action.name, actions: [action]}))
 

@@ -1,8 +1,6 @@
 import { worldMessageHandlers } from './worldMessageHandlers'
 import {AffectGroups} from '@/data/affects'
 import { Vector3 } from '@babylonjs/core'
-import { MagicArrow } from '@game/game/spells/magicArrow'
-import { HealingSpell } from '@game/game/spells/healingSpell'
 import { HealingSpellEffect } from '@/babylon/gfx/healingSpellEffect'
 import {ActivityLogManager} from '@/data/activityLogManager'
 import {getDamageColor, getRelationColor} from '@/gui/combatColors'
@@ -26,7 +24,7 @@ import { InventoryManager } from '@/data/inventoryManager'
 import { GoldManager } from '@/gui/goldManager'
 import { OnScreenMessageManager } from '@/gui/onScreenMessageManager'
 import { getLocale, t } from '@/i18n'
-import type { AutoAttackRetargetMessage, CharacterSpeechData, MonsterAggroChangedData, MonsterAttackMessage } from '@/network/messageIfs'
+import type { AutoAttackRetargetMessage, BurningFlamesCastMessage, CharacterSpeechData, MonsterAggroChangedData, MonsterAttackMessage } from '@/network/messageIfs'
 import { CraftingManager } from '@/data/crafting/craftingManager'
 import { AudioManager } from '@/babylon/audio/audioManager'
 import { NpcManager } from '@/babylon/npc/npcManager'
@@ -59,6 +57,7 @@ export const MessageProcessor = {
             }
             switch (msg.t) {
                 case 118: this.processMonsterAggroChanged(msg.d); break
+                case 119: this.processBurningFlames(msg.d); break
                 case 117: this.processAutoAttackRetarget(msg.d); break
                 case 116:
                     if (msg.d.worldId === MyPlayer.worldId) {
@@ -462,22 +461,51 @@ export const MessageProcessor = {
         const caster = player.id === data.id ? player : CharacterManager.characters.get(data.id)
         const event = data.event
         if (event.phase === 'charge') {
-            caster?.startMagicArrow(event.x, event.z)
+            if (caster === player) {
+                MyPlayer.magicArrowCooldownDuration = event.cooldown
+                MyPlayer.magicArrowCooldownEnd = Date.now() + event.cooldown
+            }
+            caster?.startMagicArrow(event.x, event.z, event.duration)
             return
         }
 
         const target = Utils.getAttackTargetByTypeAndId(data.tp, data.tgt, true)
         if (event.phase === 'release') {
-            if (caster === player) MyPlayer.magicArrowCooldownEnd = Date.now() + MagicArrow.cooldown
             const height = (target?.getModelHeight() ?? 1.8) * 0.63
             const destination = new Vector3(event.x, event.y + height, event.z)
             caster?.releaseMagicArrow(destination, target, event.flightMs)
             return
         }
-        const {res} = event
-        this.logAttack({...data, res}, false, t('skills.magic.magicArrow'))
+        this.processOffensiveSpellHit({...data, res: event.res}, target, caster, t('skills.magic.magicArrow'), true)
+    },
+
+    processBurningFlames(data: BurningFlamesCastMessage) {
+        const player = MyPlayer.myChar
+        if (!player || data.worldId !== MyPlayer.worldId) return
+        const caster = player.id === data.id ? player : CharacterManager.characters.get(data.id)
+        const {event} = data
+        if (event.phase === 'charge') {
+            caster?.startBurningFlames(event.x, event.z, event.duration)
+            return
+        }
+        const target = Utils.getAttackTargetByTypeAndId(data.tp, data.tgt, true)
+        if (event.phase === 'apply') {
+            caster?.finishBurningFlames()
+            const local = caster === player || target === player
+            const position = target?.pos ?? caster?.pos
+            if (local || position) AudioManager.playBurningFlamesSound(Renderer.scene, local ? undefined : position)
+            return
+        }
+        this.processOffensiveSpellHit({...data, res: event.res}, target, caster, t('actions.burningFlamesName'), false)
+    },
+
+    processOffensiveSpellHit(data: AutoAttackResultMessage, target: ReturnType<typeof Utils.getAttackTargetByTypeAndId>,
+                             caster: ReturnType<typeof CharacterManager.characters.get>, name: string, playImpactSound: boolean) {
+        this.logAttack(data, false, name)
         if (!target) return
-        if (res.h === 'h') AudioManager.playSpellImpactSound(Renderer.scene, target === player ? undefined : target.pos)
+        const player = MyPlayer.myChar
+        const {res} = data
+        if (playImpactSound && res.h === 'h') AudioManager.playSpellImpactSound(Renderer.scene, target === player ? undefined : target.pos)
         target.hpPercent = res.tgt.hpp
         if (target === player) {
             MyPlayer.setMyCharHp(res.tgt.hp)
@@ -494,12 +522,15 @@ export const MessageProcessor = {
         const caster = player.id === data.id ? player : CharacterManager.characters.get(data.id)
         const event = data.event
         if (event.phase === 'charge') {
-            caster?.startHealingSpell(event.x, event.z, data.targetId === data.id)
+            if (caster === player) {
+                MyPlayer.healingSpellCooldownDuration = event.cooldown
+                MyPlayer.healingSpellCooldownEnd = Date.now() + event.cooldown
+            }
+            caster?.startHealingSpell(event.x, event.z, data.targetId === data.id, event.duration)
             return
         }
 
         caster?.finishHealingSpell()
-        if (caster === player) MyPlayer.healingSpellCooldownEnd = Date.now() + HealingSpell.cooldown
         const target = player.id === data.targetId ? player : CharacterManager.characters.get(data.targetId)
         if (target) target.hpPercent = event.hpPercent
         if (target?.insideView || target === player || (!target && caster === player)) {
@@ -641,7 +672,8 @@ export const MessageProcessor = {
     },
 
     processCharacterActionChange(data: {type: string | null, tgt?: number, tp?: string}) {
-        const target = data.type === CharacterActions.MAGIC_ARROW.name && data.tp && data.tgt != null
+        const offensiveSpell = data.type === CharacterActions.MAGIC_ARROW.name || data.type === CharacterActions.BURNING_FLAMES.name
+        const target = offensiveSpell && data.tp && data.tgt != null
             ? Utils.getAttackTargetByTypeAndId(data.tp, data.tgt) : null
         MyPlayer.setAction(data.type, target)
     },
@@ -756,7 +788,15 @@ export const MessageProcessor = {
 
     processCharacterSkillSetChange(data: SkillSetTO) {
         if (MyPlayer.myCharRef.value) {
+            const learnedBurningFlames = (data.burningFlames?.rank ?? 0) > 0 && !MyPlayer.myCharRef.value.skillSet?.burningFlames?.rank
             MyPlayer.myCharRef.value.skillSet = data
+            if (learnedBurningFlames) {
+                const slot = [...ActionButtonsManager.actionButtons.keys()].find(index => !ActionButtonsManager.bindings.has(index))
+                if (slot !== undefined) {
+                    ActionButtonsManager.setBindingForIndex(slot, CharacterActions.BURNING_FLAMES.name)
+                    return
+                }
+            }
             ActionButtonsManager.notifyBindingsChanged()
         }
     },

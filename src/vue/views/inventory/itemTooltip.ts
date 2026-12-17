@@ -5,6 +5,7 @@ import {getResourceDescription} from '@/data/items/resourceDescriptions'
 import {getMealBonusRows, mealBonusKeys} from '@/data/items/mealBonuses'
 import {ELEMENTAL_RESISTANCE_KEYS} from '@game/game/mechanics/constants'
 import {clumsinessPrecisionPenalty, type EnchantmentKind} from '@game/character/items/enchantments'
+import {WAND_CASTING_SPEED_BONUS} from '@game/game/spells/spellTiming'
 
 type ItemTooltipSource = Item | ItemTO
 
@@ -13,7 +14,7 @@ const getItemType = (item: ItemTooltipSource) => (item as Item).cbType ?? (item 
 const getWeaponCategory = (item: ItemTooltipSource) => (item as Item).weaponCategory ?? (item as ItemTO).wCat ?? null
 const getArmorCategory = (item: ItemTooltipSource) => (item as Item).armorCategory ?? (item as ItemTO).aCat ?? null
 const getWeaponDamageTypes = (item: ItemTooltipSource) => (item as Item).damageTypes ?? (item as ItemTO).dmgTypes ?? []
-const weaponCategoryLabels: Record<string, string> = {SWORD: 'skills.weapons.swords', AXE: 'skills.weapons.axes', MACE: 'skills.weapons.maces', POLEARM: 'skills.weapons.polearms', BOW: 'skills.weapons.bows', WAND: 'skills.weapons.stavesAndWands'}
+const weaponCategoryLabels: Record<string, string> = {SWORD: 'skills.weapons.swords', AXE: 'skills.weapons.axes', MACE: 'skills.weapons.maces', POLEARM: 'skills.weapons.polearms', BOW: 'skills.weapons.bows', WAND: 'skills.weapons.wands', STAFF: 'skills.weapons.staves'}
 const armorCategoryLabels: Record<string, string> = {PLATE: 'skills.armor.plateArmor', CHAIN: 'skills.armor.chainArmor', LEATHER: 'skills.armor.leatherArmor', SHIELD: 'skills.armor.shields'}
 const flatEnchantments = new Set(['precision', 'defense', 'reinforced', 'vitality', 'manaReserve', 'guarding', 'bracing'])
 const reductionEnchantments = new Set(['skillCooldown', 'weaponDurability'])
@@ -74,6 +75,13 @@ function getItemBonusRows(item: ItemTooltipSource, itemType: string) {
     }
 
     if (itemType === 'W') {
+        const magicAttack = Number(getAttribute(item, 'matk'))
+        if (magicAttack > 0) {
+            rows.push({kind: 'matk', label: t('character.magicAttack'), value: number.format(magicAttack), color: '--ui-item-special-stat'})
+        }
+        if (getWeaponCategory(item) === 'WAND') {
+            rows.push({kind: 'castingSpeed', label: t('character.castingSpeed'), value: number.format(WAND_CASTING_SPEED_BONUS) + percent, color: '--ui-item-special-stat'})
+        }
         for (const [attribute, label] of [['undeadDamageBonusPercent', 'undeadDamageBonus'], ['animalPrecisionBonusPercent', 'animalPrecisionBonusPercent']]) {
             const amount = Number(getAttribute(item, attribute))
             if (Number.isFinite(amount) && amount !== 0) {

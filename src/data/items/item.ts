@@ -95,7 +95,7 @@ export class Item {
         const tier = quality >= 98 ? 'perfect' : quality >= 95 ? 'superior' : 'fine'
         let gender = 'masculine'
         if (this.cbType === 'W') {
-            if (this.weaponCategory === WeaponCategories.WAND ||
+            if (this.weaponCategory === WeaponCategories.WAND || this.weaponCategory === WeaponCategories.STAFF ||
                 (this.nameKey?.endsWith('axe') && !this.nameKey.endsWith('pickaxe')) || this.nameKey?.endsWith('halberd')) gender = 'feminine'
             else if (this.nameKey?.endsWith('spear') || this.nameKey?.endsWith('warhammer')) gender = 'neuter'
         } else {
@@ -177,6 +177,7 @@ export const WeaponCategories = {
     POLEARM: "POLEARM",
     BOW: "BOW",
     WAND: "WAND",
+    STAFF: "STAFF",
 }
 
 export const WeaponTags = {
@@ -208,6 +209,7 @@ export const EquipSlotModelsCb = {
     RECURVE_BOW: new EquipSlotModel(520, EquipItemSlots.R_HAND, WeaponTypes.BOW),
     BATTLEBOW: new EquipSlotModel(530, EquipItemSlots.R_HAND, WeaponTypes.BOW),
     CRYSTALWAND: new EquipSlotModel(540, EquipItemSlots.R_HAND, WeaponTypes.WAND),
+    CRYSTALSTAFF: new EquipSlotModel(541, EquipItemSlots.R_HAND, WeaponTypes.TWO_HANDED_POLEARM),
 
     PRIMITIVE_SPEAR: new EquipSlotModel(550, EquipItemSlots.R_HAND, WeaponTypes.POLEARM),
     PRIMITIVE_SWORD: new EquipSlotModel(551, EquipItemSlots.R_HAND, WeaponTypes.SWORD),

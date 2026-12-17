@@ -34,6 +34,7 @@ export const MODEL_IDS = {
     huntingBow: 510,
     recurveBow: 520,
     crystalWand: 540,
+    crystalStaff: 541,
     battleBow: 530,
     armorPlate: 1000,
     leatherTorso: LeatherArmorModelIds.body,
@@ -118,7 +119,7 @@ const woodenWeaponMaterialOptions = WAND_MATERIAL_ATLAS_TILES.map((tile, index) 
 export function getMaterialOptionsForSlot(slot: PreviewSlot, modelId = slotSelections[slot]) {
     if (isLeatherArmorModelId(modelId)) return leatherMaterialOptions
     if (slot !== 'weapon') return materialOptions
-    return modelId === MODEL_IDS.crystalWand || modelId === MODEL_IDS.huntingBow ||
+    return modelId === MODEL_IDS.crystalWand || modelId === MODEL_IDS.crystalStaff || modelId === MODEL_IDS.huntingBow ||
         modelId === MODEL_IDS.recurveBow || modelId === MODEL_IDS.battleBow
         ? woodenWeaponMaterialOptions
         : weaponMaterialOptions
@@ -181,6 +182,7 @@ export const slotOptions: Record<PreviewSlot, Array<{ label: string, value: numb
         { label: 'Hunting bow', value: MODEL_IDS.huntingBow },
         { label: 'Recurve bow', value: MODEL_IDS.recurveBow },
         { label: 'Crystal wand', value: MODEL_IDS.crystalWand },
+        { label: 'Crystal staff', value: MODEL_IDS.crystalStaff },
         { label: 'Battle bow', value: MODEL_IDS.battleBow },
     ],
 }

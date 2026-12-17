@@ -20,7 +20,7 @@
     "restingRegenerationValue": "+{total}%",
     "mealStaminaCostValue": "-{total}%",
     "flameArrowsName": "Flame Arrows",
-    "flameArrowsDescription": "On hit, may set the target on fire",
+    "flameArrowsDescription": "Arrow hits set the target on fire for 5 seconds. Each second deals 20% of the hit's damage as fire damage before fire resistance.",
     "burningName": "Flames",
     "burningDescription": "Causes fire damage over time",
     "tiredName": "Tired",

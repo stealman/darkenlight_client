@@ -325,7 +325,7 @@ const featureLabels = Object.fromEntries(featureTypes.map((featureType) => [feat
 const vendorCategories = [
     { value: 'weapons', label: 'Weapons' },
     { value: 'bows', label: 'Bows' },
-    { value: 'stavesAndWands', label: 'Staves and Wands' },
+    { value: 'stavesAndWands', label: 'Wands and Staves' },
     { value: 'metalArmor', label: 'Metal armor' },
     { value: 'leatherArmor', label: 'Leather armor' },
     { value: 'jewels', label: 'Jewels' },
@@ -338,7 +338,7 @@ const vendorCategories = [
 const resourceVendorCategories = vendorCategories.filter(category => ['resources', 'potions', 'food', 'ingredients'].includes(category.value))
 const woodenWeaponVendorGroups = [
     { category: 'bows', label: 'Bows', materials: 'bowMaterials' },
-    { category: 'stavesAndWands', label: 'Staves and Wands', materials: 'wandMaterials' },
+    { category: 'stavesAndWands', label: 'Wands and Staves', materials: 'wandMaterials' },
 ]
 const repairerCategories = vendorCategories.filter((category) => ['weapons', 'bows', 'stavesAndWands', 'metalArmor', 'leatherArmor'].includes(category.value))
 const {t} = useI18n()
@@ -420,7 +420,7 @@ const weaponNames = {
     HAND_AXE: 'Hand axe', BATTLE_AXE: 'Battle axe', GREATAXE: 'Great axe', PICKAXE: 'Pickaxe',
     LIGHT_MACE: 'Light mace', WARMACE: 'Warmace', WARHAMMER: 'Warhammer',
     HUNTING_SPEAR: 'Hunting spear', HALBERD: 'Halberd',
-    HUNTINGBOW: 'Hunting bow', RECURVE_BOW: 'Recurve bow', BATTLEBOW: 'Battle bow', CRYSTALWAND: 'Crystal wand',
+    HUNTINGBOW: 'Hunting bow', RECURVE_BOW: 'Recurve bow', BATTLEBOW: 'Battle bow', CRYSTALWAND: 'Crystal wand', CRYSTALSTAFF: 'Crystal staff',
 }
 const metalMaterials = [[1, 'Steel'], [2, 'Pyroxide'], [3, 'Geonite'], [4, 'Mythril'], [5, 'Chaotite']]
 const bowMaterials = [[1, 'Wooden'], [2, 'Cherrywood'], [3, 'Mahogany'], [6, 'Ebony'], [4, 'Elven'], [5, 'Ethereal']]
@@ -430,7 +430,7 @@ const weaponCodebookBaseIds = {
     HAND_AXE: 200, BATTLE_AXE: 210, GREATAXE: 220,
     LIGHT_MACE: 300, WARMACE: 310, WARHAMMER: 320,
     HUNTING_SPEAR: 400, HALBERD: 420,
-    HUNTINGBOW: 600, RECURVE_BOW: 610, BATTLEBOW: 620, CRYSTALWAND: 630,
+    HUNTINGBOW: 600, RECURVE_BOW: 610, BATTLEBOW: 620, CRYSTALWAND: 630, CRYSTALSTAFF: 640,
 }
 const pickaxeCodebookIds = { 1: 3, 2: 5, 3: 6, 4: 7, 5: 8, 6: 4 }
 const resourceOptions = [
@@ -495,21 +495,21 @@ const weaponOptions = [
     ...Object.entries(weaponNames).flatMap(([key, name]) => {
         const modelId = EquipSlotModelsCb[key].modelId
         const isBow = key.endsWith('BOW')
-        const isWand = key === 'CRYSTALWAND'
-        const materials = key === 'PICKAXE' ? pickaxeMaterials : (isBow || isWand) ? bowMaterials : metalMaterials
+        const isSpellWeapon = key === 'CRYSTALWAND' || key === 'CRYSTALSTAFF'
+        const materials = key === 'PICKAXE' ? pickaxeMaterials : (isBow || isSpellWeapon) ? bowMaterials : metalMaterials
         return materials.map(([codebookOffset, material], index) => ({
             label: `${material} ${name}`,
-            value: optionValue(modelId, isWand ? index + 1 : codebookOffset),
+            value: optionValue(modelId, isSpellWeapon ? index + 1 : codebookOffset),
             codebookId: key === 'PICKAXE' ? pickaxeCodebookIds[codebookOffset] : weaponCodebookBaseIds[key] + codebookOffset - 1,
             isBow,
-            isWand,
+            isSpellWeapon,
         }))
     }),
 ]
 const vendorIndividualItemOptions = {
-    weapons: weaponOptions.filter((option) => option.codebookId && !option.isBow && !option.isWand),
+    weapons: weaponOptions.filter((option) => option.codebookId && !option.isBow && !option.isSpellWeapon),
     bows: weaponOptions.filter((option) => option.codebookId && option.isBow),
-    stavesAndWands: weaponOptions.filter((option) => option.codebookId && option.isWand),
+    stavesAndWands: weaponOptions.filter((option) => option.codebookId && option.isSpellWeapon),
     metalArmor: [...headOptions, ...armsOptions, ...legsOptions, ...bodyOptions].filter(option => option.codebookId && !option.isLeather),
     leatherArmor: leatherArmorOptions,
     resources: resourceOptions,

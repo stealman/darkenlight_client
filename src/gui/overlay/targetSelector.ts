@@ -195,8 +195,8 @@ export const TargetSelector = {
     onFrame(time: number, opacity: number) {
         if (!this.selectedMesh || !this.attackMesh) return
         const repeat = MyPlayer.repeatingSpell
-        const spellTarget = MyPlayer.activeAction === CharacterActions.MAGIC_ARROW ? MyPlayer.magicArrowTarget
-            : !MyPlayer.activeAction && repeat?.action === CharacterActions.MAGIC_ARROW ? repeat.target : null
+        const spellTarget = MyPlayer.offensiveSpellTarget
+            ?? (!MyPlayer.activeAction && repeat?.action === CharacterActions.MAGIC_ARROW ? repeat.target : null)
         const attackTarget = spellTarget ?? MyPlayer.myChar?.autoAttackTarget
         if (this.target) {
             const attacking = (spellTarget || MyPlayer.activeAction === CharacterActions.AUTO_ATTACK)

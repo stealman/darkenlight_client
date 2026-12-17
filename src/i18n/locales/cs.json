@@ -223,6 +223,8 @@
     "intelligence": "Inteligence",
     "wisdom": "Moudrost",
     "physicalAttack": "Fyzický útok",
+    "magicAttack": "Magický útok",
+    "castingSpeed": "Rychlost sesílání",
     "physicalDefense": "Brnění",
     "undeadDamageBonus": "Po\u0161kozen\u00ed proti nemrtv\u00fdm",
     "precision": "Přesnost",
@@ -278,11 +280,14 @@
     }
   },
   "actions": {
-    "magicArrowStats": "{manaCost} mana · {damage} poškození · sesílání {castTime} s · cooldown {cooldownTime} s · dosah {range} polí",
+    "magicArrowStats": "{manaCost} mana · základ {damage} magického poškození · sesílání {castTime} s · cooldown {cooldownTime} s · dosah {range} polí",
     "magicArrowName": "Magický šíp",
+    "burningFlamesName": "Spalující plameny",
+    "burningFlamesDescription": "Zapálí vybraný cíl. Další seslání obnoví hoření na plnou dobu.",
+    "burningFlamesStats": "{manaCost} mana · základ {damage} poškození za {duration} s · sesílání {castTime} s · dosah {range} polí",
     "healingSpellName": "Léčivé světlo",
     "healingSpellDescription": "Opakovaně léčí vybranou postavu nebo tebe, pokud žádnou nevybereš. Dalším stiskem vypneš.",
-    "healingSpellStats": "{manaCost} mana · obnoví až {healing} HP · sesílání {castTime} s · cooldown {cooldownTime} s · dosah {range} polí",
+    "healingSpellStats": "{manaCost} mana · základ léčení {healing} HP · sesílání {castTime} s · cooldown {cooldownTime} s · dosah {range} polí",
     "magicArrowDescription": "Vysílá šípy ze stlačeného vzduchu na stejný cíl. Dalším stiskem vypneš.",
     "noneTitle": "Nevybráno",
     "noneDescription": "Na tomto tlačítku nebude přiřazena žádná akce.",
@@ -329,7 +334,7 @@
     "categoryInfo": {
       "weapons": "Výroba kovových zbraní.",
       "bows": "Výroba luků.",
-      "stavesAndWands": "Výroba holí a hůlek ze dřeva.",
+      "stavesAndWands": "Výroba hůlek a holí ze dřeva.",
       "potions": "Míchání lektvarů a elixírů z bylin a dalších přísad.",
       "metalArmor": "Výroba kovového brnění.",
       "leatherArmor": "Výroba brnění ze surových kůží.",
@@ -350,6 +355,9 @@
   },
   "messages": {
     "magicArrowRequiresTarget": "Vyber cíl pro Magický šíp.",
+    "magicArrowRequiresWeapon": "Pro Magický šíp si nasaď kouzelnou hůlku nebo hůl.",
+    "burningFlamesRequiresTarget": "Vyber cíl pro Spalující plameny.",
+    "burningFlamesRequiresWeapon": "Pro Spalující plameny si nasaď kouzelnou hůlku nebo hůl.",
     "droppedItemProtected": "Tento p\u0159edm\u011bt lze sebrat a\u017e za {seconds} s.",
       "noBandages": "Nemáš žádné obvazy",
       "noHealthPotions": "Nemáš žádné lektvary zdraví",
@@ -389,7 +397,8 @@
         "maces": "Tato zbraň vyžaduje dovednost Palcáty",
         "polearms": "Tato zbraň vyžaduje dovednost Tyčové zbraně",
         "bows": "Tato zbraň vyžaduje dovednost Luky",
-        "stavesAndWands": "Tato zbraň vyžaduje dovednost Hole a Hůlky"
+        "wands": "Tato zbraň vyžaduje dovednost Hůlky",
+        "staves": "Tato zbraň vyžaduje dovednost Hole"
       },
       "armorSkillRequired": {
         "leatherArmor": "Toto brnění vyžaduje dovednost Kožené brnění",
@@ -416,7 +425,7 @@
     "noNewSkills": "Všechny dovednosti dostupné pro tvé povolání už ovládáš.",
     "weapons": "Zbraně",
     "bows": "Luky",
-    "stavesAndWands": "Hole a Hůlky",
+    "stavesAndWands": "Hůlky a hole",
     "metalArmor": "Kovové Brnění",
     "leatherArmor": "Kožené Brnění",
     "jewels": "Šperky",

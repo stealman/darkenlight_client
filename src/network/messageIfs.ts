@@ -125,25 +125,32 @@ export interface AccountCharacterNameCheckData {
 
 export type MagicArrowCastMessage = {
     id: number, tgt: number, tp: string, worldId: number,
-    event: {phase: 'charge', x: number, y: number, z: number}
+    event: {phase: 'charge', x: number, y: number, z: number, duration: number, cooldown: number}
         | {phase: 'release', x: number, y: number, z: number, flightMs: number}
         | {phase: 'impact', res: AutoAttackResult}
 }
 
+export type BurningFlamesCastMessage = {
+    id: number, tgt: number, tp: string, worldId: number,
+    event: {phase: 'charge', x: number, z: number, duration: number}
+        | {phase: 'apply'}
+        | {phase: 'tick', res: AutoAttackResult}
+}
+
 export type HealingSpellCastMessage = {
     id: number, targetId: number, worldId: number,
-    event: {phase: 'charge', x: number, z: number}
+    event: {phase: 'charge', x: number, z: number, duration: number, cooldown: number}
         | {phase: 'heal', x: number, y: number, z: number, amount: number, hpPercent: number}
 }
 
 export type HealerTreatmentMessage = {id: number, worldId: number}
 
-export type PhysicalWeaponSkillKey = 'swords' | 'axes' | 'maces' | 'polearms' | 'bows' | 'stavesAndWands'
+export type PhysicalWeaponSkillKey = 'swords' | 'axes' | 'maces' | 'polearms' | 'bows' | 'wands' | 'staves'
 export type ArmorSkillKey = 'leatherArmor' | 'chainArmor' | 'plateArmor' | 'shields'
 export type UtilitySkillKey = 'camping' | 'healing' | 'cooking'
 export type GatheringSkillKey = 'mining' | 'lumberjacking' | 'hunting'
 export type CombatSkillKey = 'powerStrike' | 'preciseShot'
-export type SkillKey = PhysicalWeaponSkillKey | ArmorSkillKey | UtilitySkillKey | GatheringSkillKey | CombatSkillKey | 'magicArrow' | 'healingSpell'
+export type SkillKey = PhysicalWeaponSkillKey | ArmorSkillKey | UtilitySkillKey | GatheringSkillKey | CombatSkillKey | 'magicArrow' | 'burningFlames' | 'healingSpell'
 
 export interface SkillProgressTO {
     maxWoodResourceKey?: string

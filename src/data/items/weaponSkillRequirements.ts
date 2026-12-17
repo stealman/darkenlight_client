@@ -8,7 +8,8 @@ const requiredSkillByWeaponCategory: Partial<Record<string, PhysicalWeaponSkillK
     MACE: 'maces',
     POLEARM: 'polearms',
     BOW: 'bows',
-    WAND: 'stavesAndWands',
+    WAND: 'wands',
+    STAFF: 'staves',
 }
 
 const SteelMaterialId = 1

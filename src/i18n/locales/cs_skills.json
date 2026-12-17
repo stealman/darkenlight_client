@@ -29,7 +29,8 @@
       "maces": "Palcáty",
       "polearms": "Tyčové Zbraně",
       "bows": "Luky",
-      "stavesAndWands": "Hole a Hůlky",
+      "wands": "Hůlky",
+      "staves": "Hole",
       "powerStrike": "Silný úder",
       "preciseShot": "Přesný výstřel"
     },
@@ -61,7 +62,8 @@
       "maces": "Umožňuje nosit a účinně používat Palcáty v boji",
       "polearms": "Umožňuje nosit a účinně používat Tyčové zbraně v boji",
       "bows": "Umožňuje nosit a účinně používat Luky v boji",
-      "stavesAndWands": "Umožňuje nosit a účinně používat hole a hůlky v boji",
+      "wands": "Umožňuje používat kouzelné hůlky a zvyšuje jejich magický útok.",
+      "staves": "Umožňuje používat kouzelné hole a zvyšuje jejich magický útok.",
       "powerStrike": "Rychlý silný úder zbraní, jehož bonusový útok roste o 15 % za každou úroveň dovednosti",
       "preciseShot": "Výstřel z luku, který vždy zasáhne jako perfektní zásah a jehož bonusový útok roste o 7,5 % za každou úroveň dovednosti",
       "leatherArmor": "Umožňuje nosit a účinně používat Kožené brnění",
@@ -117,6 +119,9 @@
       "halvesShieldPrecisionPenalty": "Snižuje postih štítu k přesnosti na polovinu",
       "eliminatesShieldPrecisionPenalty": "Zcela odstraňuje postih štítu k přesnosti",
       "weaponAttackOfType": "útok zbraní typu",
+      "magicAttack": "k magickému útoku vybavené zbraně",
+      "spellPower": "k základu kouzla",
+      "magicBonusPerRank": " ({percent}% za rank nad prvním)",
       "powerStrikeDamage": "bonusový útok Silného úderu",
       "preciseShotDamage": "bonusový útok Přesného výstřelu",
       "alwaysPerfectHitEmphasis": "Perfektní",
@@ -132,7 +137,8 @@
         "maces": "Palcát",
         "polearms": "Tyčová zbraň",
         "bows": "Luk",
-        "stavesAndWands": "Hole a Hůlky"
+        "wands": "Hůlky",
+        "staves": "Hole"
       }
     }
   }

@@ -339,7 +339,8 @@ export class MagicArrowEffect {
     get phase() { return this.impacted ? 'impact' : this.releasedAt === null ? 'charge' : 'flight' }
 
     constructor(private readonly scene: Scene, private readonly readOrigin: ReadOrigin,
-                detail: MagicArrowDetail, private readonly previewSpeed = 1, private readonly layerMask?: number) {
+                detail: MagicArrowDetail, private readonly previewSpeed = 1, private readonly layerMask?: number,
+                private readonly castDuration: number = MagicArrow.castDuration) {
         const spells = getResources(scene)
         const {spark, point, flash} = spells
         this.profile = detailProfiles[detail]
@@ -498,7 +499,7 @@ export class MagicArrowEffect {
         }
         if (this.releasedAt === null) {
             const elapsed = (time - this.bornAt) * this.previewSpeed
-            if (elapsed > MagicArrow.castDuration + 500) {
+            if (elapsed > this.castDuration + 500) {
                 this.dispose()
                 return
             }
@@ -513,7 +514,7 @@ export class MagicArrowEffect {
 
     private updateCharge(elapsed: number) {
         this.readOrigin(this.feet, this.crystal)
-        const progress = clamp01(elapsed / MagicArrow.castDuration)
+        const progress = clamp01(elapsed / this.castDuration)
         this.sparks.emitRate = sparksProfile.chargeRate * (0.26 + 0.74 * progress * progress) * (this.layerMask === undefined ? 1 : 1.5)
         this.drawFlash(this.crystal, 0.22 + 0.41 * progress, progress ** 1.6 * (0.59 + 0.22 * Math.sin(elapsed * 0.037)))
         this.updateChargeRibbons(elapsed)
@@ -521,7 +522,7 @@ export class MagicArrowEffect {
 
     private updateChargeRibbons(elapsed: number, fadeElapsed = 0) {
         const ribbons = this.chargeRibbons!
-        const progress = clamp01(elapsed / MagicArrow.castDuration)
+        const progress = clamp01(elapsed / this.castDuration)
         const fade = fadeElapsed / CHARGE_FADE_MS
         const strength = clamp01(elapsed / 180) * (0.55 + 0.45 * progress) * (1 - fade) ** 2
         const motionTime = elapsed + fadeElapsed * (1 - 0.5 * fade)

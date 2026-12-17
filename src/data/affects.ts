@@ -79,7 +79,7 @@ export class ClientAffectGroup {
     getPowerLabel() {
         const nameKey = this.getDefinition()?.nameKey
         if (nameKey === 'meal') return ''
-        if (nameKey === 'resting') {
+        if (nameKey === 'resting' || nameKey === 'burning') {
             const level = this.getIconBadgeLabel()
             return level === null ? '' : `(${level})`
         }
@@ -100,8 +100,9 @@ export class ClientAffectGroup {
             case 'slow':
             case 'meal':
             case 'flameArrows':
-            case 'burning':
                 return String(power)
+            case 'burning':
+                return this.p < 0.1 ? '<0.1' : String(power)
             default:
                 return null
         }

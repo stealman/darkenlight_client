@@ -20,7 +20,7 @@
     "restingRegenerationValue": "+{total} %",
     "mealStaminaCostValue": "-{total} %",
     "flameArrowsName": "Zápalné šípy",
-    "flameArrowsDescription": "Při zásahu mohou zapálit cíl",
+    "flameArrowsDescription": "Zásah šípem zapálí cíl na 5 sekund. Každou sekundu způsobí ohnivé poškození ve výši 20 % zásahu před započtením ohnivé odolnosti.",
     "burningName": "Plameny",
     "burningDescription": "Způsobuje poškození ohněm v průběhu času",
     "tiredName": "Unavený",

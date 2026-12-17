@@ -13,6 +13,7 @@ import { TargetingManager } from '@/gui/targettingManager'
 import { Connector } from '@/network/connector'
 import {
     AutoAttackBreak,
+    CastBurningFlames,
     CastHealingSpell,
     CastMagicArrow,
     HealingSelfAction,
@@ -36,6 +37,7 @@ import { ActionButtonsManager } from '@/gui/actionButtonsManager'
 import { Attackable } from '@/GameManager'
 import { GoldManager } from '@/gui/goldManager'
 import { InventoryManager } from '@/data/inventoryManager'
+import { isSpellWeapon } from '@game/character/items/codebook/weaponsCodebook'
 import { GuiButtonsManager } from '@/gui/guiButtonsManager'
 import { CharacterAction, CharacterActions } from '@/data/actions/characterActions'
 import { OverlayManager } from '@/gui/overlay/overlayManager'
@@ -73,7 +75,7 @@ export const MyPlayer = {
     heartBeatSoundTime: 0 as number,
 
     activeAction: null as CharacterAction | null,
-    magicArrowTarget: null as Attackable | null,
+    offensiveSpellTarget: null as Attackable | null,
     repeatingSpell: null as {action: CharacterAction, target: Attackable, nextRequestAt: number} | null,
 
     lastPotionUseTime: 0 as number,
@@ -85,6 +87,8 @@ export const MyPlayer = {
     preciseShotCooldownEnd: 0 as number,
     magicArrowCooldownEnd: 0,
     healingSpellCooldownEnd: 0,
+    magicArrowCooldownDuration: MagicArrow.cooldown as number,
+    healingSpellCooldownDuration: HealingSpell.cooldown as number,
     preciseShotQueued: false as boolean,
     nearFireplace: null as { x: number, z: number } | null,
 
@@ -137,6 +141,8 @@ export const MyPlayer = {
             ? Date.now() + charData.magicArrowCd : 0
         this.healingSpellCooldownEnd = Number.isFinite(charData.healingSpellCd) && charData.healingSpellCd > 0
             ? Date.now() + charData.healingSpellCd : 0
+        this.magicArrowCooldownDuration = charData.magicArrowCdDuration ?? MagicArrow.cooldown
+        this.healingSpellCooldownDuration = charData.healingSpellCdDuration ?? HealingSpell.cooldown
 
         MyStatusPanel.setMyName(this.myChar.name)
         MyStatusPanel.refreshAffectGroups()
@@ -157,7 +163,7 @@ export const MyPlayer = {
         this.myChar.autoAttackTarget = null
         this.myModel = null
         this.activeAction = null
-        this.magicArrowTarget = null
+        this.offensiveSpellTarget = null
         this.repeatingSpell = null
         this.affectGroups = []
         this.nearFireplace = null
@@ -307,9 +313,9 @@ export const MyPlayer = {
     },
 
     setAction(type: string | null, target: Attackable | null = null) {
-        const isMagicArrow = type === CharacterActions.MAGIC_ARROW.name
-        this.magicArrowTarget = isMagicArrow ? target : null
-        if (isMagicArrow) this.myChar.autoAttackTarget = null
+        const offensiveSpell = type === CharacterActions.MAGIC_ARROW.name || type === CharacterActions.BURNING_FLAMES.name
+        this.offensiveSpellTarget = offensiveSpell ? target : null
+        if (offensiveSpell) this.myChar.autoAttackTarget = null
         if (type !== CharacterActions.AUTO_ATTACK.name) {
             this.powerStrikeQueued = false
             this.preciseShotQueued = false
@@ -322,6 +328,14 @@ export const MyPlayer = {
 
         ActionButtonsManager.setActiveAction(this.activeAction)
         GuiButtonsManager.setActiveAction(this.activeAction)
+    },
+
+    castBurningFlames() {
+        if (this.isDead.value || this.worldTransitionPending) return
+        if (!TargetingManager.selectedTarget) TargetingManager.cycleThroughClosestTargets()
+        const target = TargetingManager.selectedTarget
+        this.clearRepeatingSpell()
+        Connector.sendMessage(new CastBurningFlames(target?.id ?? 0, target?.getObjectType() ?? ''))
     },
 
     toggleRepeatingSpell(action: CharacterAction) {
@@ -344,6 +358,10 @@ export const MyPlayer = {
             return
         }
         if (healing && (target as Character).storyPose?.kind === 'groundSeated') return
+        if (!healing && !isSpellWeapon(this.myChar.getWeapon()?.weaponCategory)) {
+            Connector.sendMessage(new CastMagicArrow(target.id, targetType))
+            return
+        }
 
         if (this.repeatingSpell) this.stopActions()
         this.repeatingSpell = {action, target, nextRequestAt: 0}
@@ -367,7 +385,8 @@ export const MyPlayer = {
         if (healing) {
             if (time < this.healingSpellCooldownEnd || this.myChar.mp < HealingSpell.manaCost || (target as Character).dead ||
                 (target === this.myChar ? this.myChar.hp >= this.myChar.maxHp : target.hpPercent >= 100)) return
-        } else if (time < this.magicArrowCooldownEnd || this.myChar.mp < MagicArrow.manaCost) {
+        } else if (!isSpellWeapon(this.myChar.getWeapon()?.weaponCategory) ||
+            time < this.magicArrowCooldownEnd || this.myChar.mp < MagicArrow.manaCost) {
             return
         }
 
@@ -621,7 +640,8 @@ export const MyPlayer = {
         }
         this.clearRepeatingSpell()
         MyPlayer.myChar.autoAttackTarget = null
-        if (this.activeAction === CharacterActions.MAGIC_ARROW || this.activeAction === CharacterActions.HEALING_SPELL) this.setAction(null)
+        if (this.activeAction === CharacterActions.MAGIC_ARROW || this.activeAction === CharacterActions.HEALING_SPELL ||
+            this.activeAction === CharacterActions.BURNING_FLAMES) this.setAction(null)
         this.clearPowerStrikeQueued()
         this.clearPreciseShotQueued()
         MyPlayer.myChar.cancelCombatApproach()
@@ -710,9 +730,9 @@ export const MyPlayer = {
             }
             case CharacterActions.MAGIC_ARROW.name:
             case CharacterActions.HEALING_SPELL.name: {
-                const healing = action === CharacterActions.HEALING_SPELL
+                const healing = action.name === CharacterActions.HEALING_SPELL.name
                 const end = healing ? this.healingSpellCooldownEnd : this.magicArrowCooldownEnd
-                const cooldown = healing ? HealingSpell.cooldown : MagicArrow.cooldown
+                const cooldown = healing ? this.healingSpellCooldownDuration : this.magicArrowCooldownDuration
                 if (actualTime < end) {
                     return this.getCooldownPercent(actualTime, end - cooldown, end)
                 }

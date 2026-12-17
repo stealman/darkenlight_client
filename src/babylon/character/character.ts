@@ -41,7 +41,7 @@ import { GfxManager } from '@/babylon/gfx/gfxManager'
 import { PotionConsumeEffect } from '@/babylon/gfx/potionConsumeEffect'
 import { MagicArrowEffect } from '@/babylon/gfx/magicArrowEffect'
 import { MagicArrow } from '@game/game/spells/magicArrow'
-import { HealingSpell } from '@game/game/spells/healingSpell'
+import { BurningFlamesCharge } from '@/babylon/gfx/burningFlamesCharge'
 import { HealingSpellEffect } from '@/babylon/gfx/healingSpellEffect'
 import { WATER_BLOCK_TYPE } from '@/babylon/world/terrainManager'
 import { CharacterActions, CharacterTimedAction } from '@/data/actions/characterActions'
@@ -134,8 +134,10 @@ class Character implements Attackable, EffectTarget {
 
     activeTimedAction: CharacterTimedAction | null = null
     private magicArrowEffect: MagicArrowEffect | null = null
+    private burningFlamesCharge: BurningFlamesCharge | null = null
     private healingSpellCharge: HealingSpellEffect | null = null
     private stopSpellCastingSound?: () => void
+    private spellCastDuration: number = MagicArrow.castDuration
     publiclyVisibleAffects: Map<number, PubliclyVisibleAffect> = new Map<number, PubliclyVisibleAffect>()
 
     constructor(data: CharacterAppearanceData & Record<string, any>, myChar: boolean = false, previewPosition?: Vector3) {
@@ -415,7 +417,7 @@ class Character implements Attackable, EffectTarget {
             }
             if (this.activeTimedAction && this.isSpellCast(this.activeTimedAction.type)) {
                 this.model?.updateSpellStance(actualTime - this.activeTimedAction.startedAt, 1,
-                    this.getSpellCastDuration(this.activeTimedAction.type))
+                    this.spellCastDuration)
             } else {
                 this.model?.stopAnimation()
             }
@@ -501,19 +503,34 @@ class Character implements Attackable, EffectTarget {
         return finishAutoAttack.call(this, data)
     }
 
-    startMagicArrow(x: number, z: number) {
-        this.startSpellCasting(CharacterActions.MAGIC_ARROW.name, {x, z, dur: MagicArrow.castDuration})
+    startMagicArrow(x: number, z: number, duration: number) {
+        this.startSpellCasting(CharacterActions.MAGIC_ARROW.name, {x, z, dur: duration})
         if (this.insideView) this.magicArrowEffect = this.createMagicArrowEffect()
     }
 
-    startHealingSpell(x: number, z: number, self: boolean) {
+    startHealingSpell(x: number, z: number, self: boolean, duration: number) {
         this.startSpellCasting(CharacterActions.HEALING_SPELL.name,
-            {x: self ? undefined : x, z: self ? undefined : z, dur: HealingSpell.castDuration})
+            {x: self ? undefined : x, z: self ? undefined : z, dur: duration})
         const scene = this.model?.node.getScene()
         if (scene && this.insideView) {
             this.healingSpellCharge = new HealingSpellEffect(scene, (feet, wand) => this.readSpellPosition(feet, wand),
-                'charge')
+                'charge', 1, duration)
         }
+    }
+
+    startBurningFlames(x: number, z: number, duration: number) {
+        this.startSpellCasting(CharacterActions.BURNING_FLAMES.name, {x, z, dur: duration})
+        const scene = this.model?.node.getScene()
+        if (scene && this.insideView) {
+            this.burningFlamesCharge = new BurningFlamesCharge(scene, (feet, wand) => this.readSpellPosition(feet, wand),
+                Settings.isDetalLevelLow() ? 'LOW' : Settings.isDetalLevelHigh() ? 'HIGH' : 'MEDIUM', 1, duration)
+        }
+    }
+
+    finishBurningFlames() {
+        this.finishSpellCasting(CharacterActions.BURNING_FLAMES.name)
+        this.burningFlamesCharge?.finishCharge()
+        this.burningFlamesCharge = null
     }
 
     finishHealingSpell() {
@@ -523,21 +540,20 @@ class Character implements Attackable, EffectTarget {
     }
 
     private isSpellCast(type: string) {
-        return type === CharacterActions.MAGIC_ARROW.name || type === CharacterActions.HEALING_SPELL.name
-    }
-
-    private getSpellCastDuration(type: string) {
-        return type === CharacterActions.HEALING_SPELL.name ? HealingSpell.castDuration : MagicArrow.castDuration
+        return type === CharacterActions.MAGIC_ARROW.name || type === CharacterActions.HEALING_SPELL.name ||
+            type === CharacterActions.BURNING_FLAMES.name
     }
 
     private startSpellCasting(type: string, data: CharacterTimedActionData & {dur: number}) {
         this.breakAutoAttack()
         this.markCombatActivity()
         this.startTimedAction(type, data)
+        this.spellCastDuration = data.dur
         const scene = this.model?.node.getScene()
         if (scene) {
             this.stopSpellCastingSound = AudioManager.playSpellCastingSound(scene, data.dur,
-                this.isMyChar() ? undefined : this.pos, type === CharacterActions.HEALING_SPELL.name)
+                this.isMyChar() ? undefined : this.pos, type === CharacterActions.HEALING_SPELL.name,
+                type === CharacterActions.BURNING_FLAMES.name)
         }
         this.model?.updateSpellStance(0, 1, data.dur)
     }
@@ -545,7 +561,7 @@ class Character implements Attackable, EffectTarget {
     private finishSpellCasting(type: string) {
         this.stopSpellCastingSound = undefined
         if (this.activeTimedAction?.type === type) this.activeTimedAction = null
-        this.model?.releaseSpellStance(1, this.getSpellCastDuration(type))
+        this.model?.releaseSpellStance(1, this.spellCastDuration)
     }
 
     releaseMagicArrow(destination: Vector3, target: Attackable | null, flightMs: number) {
@@ -565,7 +581,7 @@ class Character implements Attackable, EffectTarget {
         const scene = this.model?.node.getScene()
         if (!scene) return null
         return new MagicArrowEffect(scene, (feet, wand) => this.readSpellPosition(feet, wand),
-            Settings.isDetalLevelLow() ? 'LOW' : Settings.isDetalLevelHigh() ? 'HIGH' : 'MEDIUM')
+            Settings.isDetalLevelLow() ? 'LOW' : Settings.isDetalLevelHigh() ? 'HIGH' : 'MEDIUM', 1, undefined, this.spellCastDuration)
     }
 
     private readSpellPosition(feet: Vector3, wand: Vector3) {
@@ -618,7 +634,7 @@ class Character implements Attackable, EffectTarget {
     }
 
     clearTimedAction() {
-        if (this.stopSpellCastingSound || this.magicArrowEffect || this.healingSpellCharge ||
+        if (this.stopSpellCastingSound || this.magicArrowEffect || this.healingSpellCharge || this.burningFlamesCharge ||
             (this.activeTimedAction && this.isSpellCast(this.activeTimedAction.type))) {
             this.model?.finishSpellStance()
         }
@@ -629,6 +645,8 @@ class Character implements Attackable, EffectTarget {
         this.magicArrowEffect = null
         this.healingSpellCharge?.dispose()
         this.healingSpellCharge = null
+        this.burningFlamesCharge?.dispose()
+        this.burningFlamesCharge = null
     }
 
     die() {
@@ -745,7 +763,7 @@ class Character implements Attackable, EffectTarget {
 
         if (this.activeTimedAction.tryFinish(actualTime)) {
             if (this.isSpellCast(this.activeTimedAction.type)) {
-                const elapsed = this.getSpellCastDuration(this.activeTimedAction.type)
+                const elapsed = this.spellCastDuration
                 this.model?.updateSpellStance(elapsed, 1, elapsed)
             }
             this.activeTimedAction = null

@@ -14,6 +14,7 @@ import {updateWorldInstanceBuffers} from '@/babylon/world/worldInstanceBuffers'
 import {getClassOutfit} from '@game/character/starterEquipment'
 import {getStarterHairAppearance} from '@game/character/characterAppearance'
 import {MagicArrow} from '@game/game/spells/magicArrow'
+import {spellTime} from '@game/game/spells/spellTiming'
 import {CHARACTER_COLLISION_WIDTH} from '@game/game/mechanics/constants'
 
 /** Live Babylon views share the already loaded runtime models and equipment. */
@@ -100,6 +101,7 @@ export async function startStarterPreviews(canvases: HTMLCanvasElement[], signal
     let lastMysticCastRequest = mysticCastRequests()
     let mysticSpell: MagicArrowEffect | null = null
     let castStartedAt: number | null = null
+    const mysticCastDuration = spellTime(MagicArrow.castDuration, 'WAND')
     let stopMysticCastingSound: (() => void) | undefined
     let fighterAttackPhase: 'swing' | 'hit' | 'recovery' | null = null
     const render = () => {
@@ -118,22 +120,22 @@ export async function startStarterPreviews(canvases: HTMLCanvasElement[], signal
                     lastMysticCastRequest = castRequest
                     castStartedAt = performance.now()
                     stopMysticCastingSound?.()
-                    stopMysticCastingSound = AudioManager.playSpellCastingSound(scene, MagicArrow.castDuration)
-                    model.updateSpellStance()
+                    stopMysticCastingSound = AudioManager.playSpellCastingSound(scene, mysticCastDuration)
+                    model.updateSpellStance(0, 1, mysticCastDuration)
                     mysticSpell = new MagicArrowEffect(scene, (feet, crystal) => {
                         feet.copyFrom(character.pos)
                         model.getSpellOriginToRef(feet, crystal)
-                    }, 'HIGH', 1, spellMask)
+                    }, 'HIGH', 1, spellMask, mysticCastDuration)
                 }
                 if (mysticSpell && !mysticSpell.isDisposed) {
                     if (castStartedAt !== null) {
                         const elapsed = performance.now() - castStartedAt
-                        if (elapsed >= MagicArrow.castDuration) {
-                            model.releaseSpellStance()
+                        if (elapsed >= mysticCastDuration) {
+                            model.releaseSpellStance(1, mysticCastDuration)
                             mysticSpell.finishCharge()
                             castStartedAt = null
                         } else {
-                            model.updateSpellStance(elapsed)
+                            model.updateSpellStance(elapsed, 1, mysticCastDuration)
                         }
                         continue
                     }

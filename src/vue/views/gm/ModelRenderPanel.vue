@@ -132,6 +132,7 @@ const WEAPON_OPTIONS = [
     { key: 'HUNTINGBOW', weaponSet: 'bows', inventoryBaseName: 'hunting-bow', materialOptions: WOODEN_WEAPON_MATERIAL_OPTIONS },
     { key: 'RECURVE_BOW', weaponSet: 'bows', inventoryBaseName: 'recurve-bow', materialOptions: WOODEN_WEAPON_MATERIAL_OPTIONS },
     { key: 'CRYSTALWAND', modelFile: 'crystalwand.glb', atlasFile: 'crystalwand.jpg', inventoryBaseName: 'crystalwand', materialOptions: WOODEN_WEAPON_MATERIAL_OPTIONS },
+    { key: 'CRYSTALSTAFF', modelFile: 'crystalstaff.glb', atlasFile: 'crystalwand.jpg', inventoryBaseName: 'crystalstaff', materialOptions: WOODEN_WEAPON_MATERIAL_OPTIONS },
     { key: 'BATTLEBOW', weaponSet: 'bows', inventoryBaseName: 'battle-bow', materialOptions: WOODEN_WEAPON_MATERIAL_OPTIONS },
 ].map((weapon) => {
     const item = WeaponModelsCb[weapon.key]

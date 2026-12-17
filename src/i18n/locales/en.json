@@ -223,6 +223,8 @@
     "intelligence": "Intelligence",
     "wisdom": "Wisdom",
     "physicalAttack": "Physical attack",
+    "magicAttack": "Magic attack",
+    "castingSpeed": "Casting speed",
     "physicalDefense": "Armor",
     "undeadDamageBonus": "Damage against undead",
     "precision": "Precision",
@@ -278,11 +280,14 @@
     }
   },
   "actions": {
-    "magicArrowStats": "{manaCost} mana · {damage} damage · {castTime} s cast · {cooldownTime} s cooldown · {range} tiles of range",
+    "magicArrowStats": "{manaCost} mana · {damage} base magic damage · {castTime} s cast · {cooldownTime} s cooldown · {range} tiles of range",
     "magicArrowName": "Magic Arrow",
+    "burningFlamesName": "Burning Flames",
+    "burningFlamesDescription": "Sets the selected target on fire. Recasting resets the burn to its full duration.",
+    "burningFlamesStats": "{manaCost} mana · {damage} base damage over {duration} s · {castTime} s cast · {range} tiles of range",
     "healingSpellName": "Healing Light",
     "healingSpellDescription": "Repeatedly heals the selected character, or yourself if none is selected. Press again to stop.",
-    "healingSpellStats": "{manaCost} mana · restores up to {healing} HP · {castTime} s cast · {cooldownTime} s cooldown · {range} tiles of range",
+    "healingSpellStats": "{manaCost} mana · {healing} base healing · {castTime} s cast · {cooldownTime} s cooldown · {range} tiles of range",
     "magicArrowDescription": "Launches arrows of compressed air at the same target. Press again to stop.",
     "noneTitle": "Unassigned",
     "noneDescription": "No action will be assigned to this button.",
@@ -329,7 +334,7 @@
     "categoryInfo": {
       "weapons": "Crafting metal weapons.",
       "bows": "Crafting bows.",
-      "stavesAndWands": "Crafting staves and wands from wood.",
+      "stavesAndWands": "Crafting wands and staves from wood.",
       "potions": "Brewing potions and elixirs from herbs and other ingredients.",
       "metalArmor": "Crafting metal armor.",
       "leatherArmor": "Crafting armour from raw hides.",
@@ -350,6 +355,9 @@
   },
   "messages": {
     "magicArrowRequiresTarget": "Select a target for Magic Arrow.",
+    "magicArrowRequiresWeapon": "Equip a wand or staff to cast Magic Arrow.",
+    "burningFlamesRequiresTarget": "Select a target for Burning Flames.",
+    "burningFlamesRequiresWeapon": "Equip a wand or staff to cast Burning Flames.",
     "droppedItemProtected": "You can pick up this item in {seconds} s.",
     "noBandages": "You have no bandages",
     "noHealthPotions": "You have no health potions",
@@ -390,7 +398,8 @@
         "maces": "This weapon requires the Maces skill",
         "polearms": "This weapon requires the Polearms skill",
         "bows": "This weapon requires the Bows skill",
-        "stavesAndWands": "This weapon requires the Staves and Wands skill"
+        "wands": "This weapon requires the Wands skill",
+        "staves": "This weapon requires the Staves skill"
       },
       "armorSkillRequired": {
         "leatherArmor": "This armor requires the Leather Armor skill",
@@ -417,7 +426,7 @@
     "noNewSkills": "You already know every skill available to your class.",
     "weapons": "Weapons",
     "bows": "Bows",
-    "stavesAndWands": "Staves and Wands",
+    "stavesAndWands": "Wands and Staves",
     "metalArmor": "Metal armor",
     "leatherArmor": "Leather armor",
     "jewels": "Jewels",

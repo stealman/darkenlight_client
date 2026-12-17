@@ -220,6 +220,7 @@
                 </div>
                 <div v-if="detailItem.tp === 'W'" class="npc-vendor-overlay-stats">
                     <span>{{ t('vendor.attack') }} <strong class="ui-text-gradient">{{ formatWeaponAttack(detailItem.atts?.patk) }}</strong></span>
+                    <span v-if="isNonZero(detailItem.atts?.matk)">{{ t('character.magicAttack') }} <strong class="ui-text-gradient">{{ detailItem.atts?.matk }}</strong></span>
                     <span>{{ t('vendor.attackType') }} <strong class="ui-text-gradient">{{ formatDamageTypes(detailItem) }}</strong></span>
                     <span>{{ t('vendor.speed') }} <strong class="ui-text-gradient">{{ formatSpeed(detailItem.atts?.speed) }}</strong></span>
                     <span v-if="isNonZero(detailItem.atts?.precision)">{{ t('inventory.precision') }} <strong class="ui-text-gradient">{{ formatModifier(detailItem.atts?.precision) }}%</strong></span>

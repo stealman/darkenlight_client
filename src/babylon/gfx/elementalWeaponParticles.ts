@@ -126,6 +126,11 @@ function makeLayer(scene: Scene, name: string, styleName: StyleName, emitter: Ve
     return particles
 }
 
+export function createFireParticleLayer(scene: Scene, name: string, style: 'flame' | 'ember' | 'smoke',
+                                        center: Vector3, capacity: number) {
+    return makeLayer(scene, name, style, center, capacity)
+}
+
 export class ElementalWeaponAura {
     private readonly layers: {particles: ParticleSystem, profile: AuraLayer}[]
     private readonly wisps: ElementalWeaponWisps

@@ -449,7 +449,7 @@ export const TargetingManager = {
 
         this.selectionClearedByClick = true
         const repeat = MyPlayer.repeatingSpell
-        if (target === MyPlayer.myChar?.autoAttackTarget || target === MyPlayer.magicArrowTarget
+        if (target === MyPlayer.myChar?.autoAttackTarget || target === MyPlayer.offensiveSpellTarget
             || (repeat?.action === CharacterActions.MAGIC_ARROW && repeat.target === target)) {
             MyPlayer.stopActions(true)
         } else {

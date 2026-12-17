@@ -430,6 +430,15 @@ export class CastHealingSpell implements Message {
     }
 }
 
+export class CastBurningFlames implements Message {
+    t = 80
+    d: {id: number, tp: string}
+
+    constructor(id: number, tp: string) {
+        this.d = {id, tp}
+    }
+}
+
 export class PreciseShot implements Message {
     t: number = 73
 

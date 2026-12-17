@@ -103,6 +103,8 @@ export const CharacterActions = {
 
     MAGIC_ARROW: new CharacterAction('MAGIC_ARROW', 'btn_magic_arrow', false, 'actions.magicArrowName',
         'actions.magicArrowDescription'),
+    BURNING_FLAMES: new CharacterAction('BURNING_FLAMES', 'btn_burning_flames', false,
+        'actions.burningFlamesName', 'actions.burningFlamesDescription'),
     HEALING_SPELL: new CharacterAction('HEALING_SPELL', 'btn_healing_spell', false, 'actions.healingSpellName',
         'actions.healingSpellDescription'),
 
@@ -142,6 +144,7 @@ export const CharacterActions = {
             this.POWER_STRIKE,
             this.PRECISE_SHOT,
             this.MAGIC_ARROW,
+            this.BURNING_FLAMES,
             this.HEALING_SPELL,
             this.WEAPON_SPECIAL_ATTACK,
             this.HEAL,

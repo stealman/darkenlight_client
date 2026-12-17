@@ -135,7 +135,8 @@ export class HealingSpellEffect {
     isDisposed = false
 
     constructor(private readonly scene: Scene, private readonly readPosition: (feet: Vector3, wand: Vector3) => void,
-                private readonly kind: 'charge' | 'bloom', private readonly speed = 1) {
+                private readonly kind: 'charge' | 'bloom', private readonly speed = 1,
+                private readonly castDuration: number = HealingSpell.castDuration) {
         const bloom = kind === 'bloom'
         const particles = this.particles = new ParticleSystem(bloom ? 'healingDescentSparks' : 'healingRiseSparks', 160, scene)
         particles.particleTexture = getSparkTexture(scene)
@@ -208,7 +209,7 @@ export class HealingSpellEffect {
 
         const elapsed = (now - this.startedAt) * this.speed
         const bloom = this.kind === 'bloom'
-        const progress = Math.min(1, elapsed / (bloom ? descentDuration : HealingSpell.castDuration))
+        const progress = Math.min(1, elapsed / (bloom ? descentDuration : this.castDuration))
         if (progress === 1) {
             this.stopEmission(now)
             return

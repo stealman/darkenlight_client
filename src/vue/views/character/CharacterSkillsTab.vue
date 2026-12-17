@@ -181,6 +181,7 @@ import type {MonsterKnowledgeTO, SkillKey, SkillProgressTO} from '@/network/mess
 import {SkillDefinitions} from '@/data/skills/skillDefinitions'
 import type {SkillCategoryKey, SkillDefinition} from '@/data/skills/skillDefinitions'
 import { TooltipOverlayManager } from '@/gui/tooltipOverlayManager'
+import { MAGIC_WEAPON_BONUS_PER_RANK, SPELL_BASE_BONUS_PER_RANK } from '@game/game/mechanics/magic'
 
 const { locale, t } = useI18n()
 const productionBonusParts = (skill: string) => t(`skills.bonuses.${skill}`, {percent: '{percent}'}).split('{percent}')
@@ -216,6 +217,14 @@ const skillRankTranslationKeys: Partial<Record<number, string>> = {
 const getSkillBonusValue = (skill: SkillDefinition, rank: number, progress?: SkillProgressTO) => {
     if (!skill.bonusKind || skill.bonusKind === 'mining') {
         return null
+    }
+
+    if (skill.bonusKind === 'magicAttack' || skill.bonusKind === 'spellPower') {
+        const weapon = skill.bonusKind === 'magicAttack'
+        const perRank = 100 * (weapon ? MAGIC_WEAPON_BONUS_PER_RANK : SPELL_BASE_BONUS_PER_RANK)
+        return {percentage: `+${Math.max(0, rank - 1) * perRank}%`, perRank, target: undefined,
+            effectTranslationKey: weapon ? 'skills.bonuses.magicAttack' : 'skills.bonuses.spellPower',
+            perRankTranslationKey: 'skills.bonuses.magicBonusPerRank'}
     }
 
     const armorBonus = skill.bonusKind === 'armor'

@@ -31,6 +31,7 @@ export const WeaponsCbManager = {
     registerModels(map: Map<number, EquipItemType>, scene: Scene) {
         const loaders = [
             [WeaponModelsCb.CRYSTALWAND, this.initCrystalWand],
+            [WeaponModelsCb.CRYSTALSTAFF, this.initCrystalStaff],
             [WeaponModelsCb.PICKAXE, this.initPickaxe],
         ] as const
         for (const [data, load] of loaders) {
@@ -49,6 +50,14 @@ export const WeaponsCbManager = {
     },
 
     async initCrystalWand(map: Map<number, EquipItemType>, scene: Scene) {
+        await this.initCrystalWeapon(map, scene, WeaponModelsCb.CRYSTALWAND)
+    },
+
+    async initCrystalStaff(map: Map<number, EquipItemType>, scene: Scene) {
+        await this.initCrystalWeapon(map, scene, WeaponModelsCb.CRYSTALSTAFF)
+    },
+
+    async initCrystalWeapon(map: Map<number, EquipItemType>, scene: Scene, model: PlayerWeaponModel) {
         const material = Materials.getPBRCustomMaterialFrom(
             scene,
             'crystalWandMaterialAtlas',
@@ -60,7 +69,7 @@ export const WeaponsCbManager = {
             { metallic: 0.25, roughness: 1, directIntensity: 1.5, environmentIntensity: 1 },
             false,
         )
-        map.set(WeaponModelsCb.CRYSTALWAND.id, await this.getItem(map, scene, WeaponModelsCb.CRYSTALWAND, material))
+        map.set(model.id, await this.getItem(map, scene, model, material))
     },
 
     async initPickaxe(map: Map<number, EquipItemType>, scene: Scene) {
@@ -215,6 +224,14 @@ export const WeaponModelsCb = {
         new Vector3(0.03, 2.37, 0),
         bounds([-0.176, 1.57, -0.200], [0.223, 2.626, 0.200]),
         Vector3.Zero(), new Vector3(0.27, 0.27, 0.27),
+        matCrystalWandSize, wandMaterialAtlasIndices, wandMaterialAtlasIndices.get(0),
+    ),
+
+    CRYSTALSTAFF: new PlayerWeaponModel(
+        EquipSlotModelsCb.CRYSTALSTAFF.modelId, 'crystalstaff',
+        new Vector3(0, 1.11, 0),
+        bounds([-0.177, 0.75, -0.114], [0.177, 1.29, 0.114]),
+        Vector3.Zero(), new Vector3(0.74, 0.89, 0.74),
         matCrystalWandSize, wandMaterialAtlasIndices, wandMaterialAtlasIndices.get(0),
     ),
 

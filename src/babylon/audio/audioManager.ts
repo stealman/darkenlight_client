@@ -8,7 +8,7 @@ const CAMPFIRE_VOLUME = 1.75
 const MENU_CAMPFIRE_VOLUME = CAMPFIRE_VOLUME * 0.8
 const MENU_MUSIC_VOLUME_FACTOR = 1.2
 const menuTrackVolumeFactors = new WeakMap<Sound, number>()
-const spellSounds = new WeakMap<Scene, {casting: Sound, healingCasting: Sound, impact: Sound, healing: Sound}>()
+const spellSounds = new WeakMap<Scene, {casting: Sound, healingCasting: Sound, impact: Sound, healing: Sound, burningFlames: Sound}>()
 const SPELL_CASTING_REFERENCE_MS = 1000
 const SPELL_VOLUME_FACTOR = 0.7
 let partyJoinSoundQueued = false
@@ -518,13 +518,16 @@ export const AudioManager = {
                 healingCasting: new Sound('spellHealingCasting', '/sounds/spells/spell_casting_2.ogg', scene, undefined, {volume: 0.96}),
                 impact: new Sound('spellImpact', '/sounds/spells/spell_impact_2.ogg', scene, undefined, {volume: 0.576}),
                 healing: new Sound('spellHealing', '/sounds/spells/spell_healing.ogg', scene, undefined, {volume: 0.5103}),
+                burningFlames: new Sound('spellBurningFlames', '/sounds/spells/spell_burning_flame.ogg', scene, undefined, {volume: 0.576}),
             })
         }
     },
 
-    playSpellCastingSound(scene: Scene, castDurationMs: number, position?: Vector3, healing = false): (() => void) | undefined {
+    playSpellCastingSound(scene: Scene, castDurationMs: number, position?: Vector3, healing = false,
+                          fadeBeforeRelease = false): (() => void) | undefined {
         return this.playSpellSound(spellSounds.get(scene)?.[healing ? 'healingCasting' : 'casting'],
-            position, SPELL_CASTING_REFERENCE_MS / castDurationMs)
+            position, SPELL_CASTING_REFERENCE_MS / castDurationMs,
+            fadeBeforeRelease ? {delay: castDurationMs * .72, duration: castDurationMs * .16 / 1000} : undefined)
     },
 
     playSpellImpactSound(scene: Scene, position?: Vector3) {
@@ -535,7 +538,12 @@ export const AudioManager = {
         this.playSpellSound(spellSounds.get(scene)?.healing, position)
     },
 
-    playSpellSound(source: Sound | undefined, position?: Vector3, playbackRate = 1): (() => void) | undefined {
+    playBurningFlamesSound(scene: Scene, position?: Vector3) {
+        this.playSpellSound(spellSounds.get(scene)?.burningFlames, position)
+    },
+
+    playSpellSound(source: Sound | undefined, position?: Vector3, playbackRate = 1,
+                   fade?: {delay: number, duration: number}): (() => void) | undefined {
         if (!source?.isReady()) return
         const volume = source.getVolume() * SPELL_VOLUME_FACTOR * (position ? AudioUtils.getVolumeRatioByDistance(position) : 1)
         if (volume <= 0) return
@@ -543,10 +551,12 @@ export const AudioManager = {
         if (!sound) return
         sound.setVolume(volume)
         sound.setPlaybackRate(playbackRate)
+        const fadeTimer = fade ? window.setTimeout(() => sound.setVolume(0, fade.duration), fade.delay) : undefined
         let disposed = false
         const dispose = () => {
             if (disposed) return
             disposed = true
+            if (fadeTimer !== undefined) window.clearTimeout(fadeTimer)
             sound.dispose()
         }
         sound.onEndedObservable.addOnce(dispose)

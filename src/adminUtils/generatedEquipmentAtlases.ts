@@ -207,6 +207,9 @@ export async function initializeEquipmentAtlases(scene: Scene, equipManager: typ
         const layers = await loadArmorAtlasLayers(definition.primary, definition.secondary)
         const atlas = createAtlas(definition, layers)
         installAtlas(getMaterial(definition).material, atlas)
+        if (definition.id === MODEL_IDS.crystalWand) {
+            installAtlas(getMaterial({...definition, id: MODEL_IDS.crystalStaff}).material, atlas)
+        }
     }
 
     const remaining = equipmentAtlases.filter(({family}) => family !== 'bow')
@@ -229,7 +232,7 @@ export async function initializeEquipmentAtlases(scene: Scene, equipManager: typ
             }
         },
         export(modelId: number | null) {
-            const entry = modelId == null ? undefined : atlases.get(modelId)
+            const entry = modelId == null ? undefined : atlases.get(modelId === MODEL_IDS.crystalStaff ? MODEL_IDS.crystalWand : modelId)
             if (entry) exportAtlasAsJpeg(entry.atlas, entry.definition.filename)
         },
     }

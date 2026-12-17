@@ -8,7 +8,7 @@ export type SkillDefinition = {
     translationKey: string
     descriptionTranslationKey: string
     bonusDescriptionTranslationKey?: string
-    bonusKind?: 'weaponAttack' | 'powerStrikeDamage' | 'preciseShotDamage' | 'armor' | 'campingRestingRegen' | 'bandageHealing' | 'mining'
+    bonusKind?: 'weaponAttack' | 'magicAttack' | 'spellPower' | 'powerStrikeDamage' | 'preciseShotDamage' | 'armor' | 'campingRestingRegen' | 'bandageHealing' | 'mining'
     bonusTargetTranslationKey?: string
 }
 
@@ -18,7 +18,8 @@ export const PhysicalWeaponSkillDefinitions: SkillDefinition[] = [
     {key: 'maces', category: 'weapons', translationKey: 'skills.weapons.maces', descriptionTranslationKey: 'skills.descriptions.maces', bonusKind: 'weaponAttack', bonusTargetTranslationKey: 'skills.bonuses.weaponTypes.maces'},
     {key: 'polearms', category: 'weapons', translationKey: 'skills.weapons.polearms', descriptionTranslationKey: 'skills.descriptions.polearms', bonusKind: 'weaponAttack', bonusTargetTranslationKey: 'skills.bonuses.weaponTypes.polearms'},
     {key: 'bows', category: 'weapons', translationKey: 'skills.weapons.bows', descriptionTranslationKey: 'skills.descriptions.bows', bonusKind: 'weaponAttack', bonusTargetTranslationKey: 'skills.bonuses.weaponTypes.bows'},
-    {key: 'stavesAndWands', category: 'weapons', translationKey: 'skills.weapons.stavesAndWands', descriptionTranslationKey: 'skills.descriptions.stavesAndWands', bonusKind: 'weaponAttack', bonusTargetTranslationKey: 'skills.bonuses.weaponTypes.stavesAndWands'},
+    {key: 'wands', category: 'weapons', translationKey: 'skills.weapons.wands', descriptionTranslationKey: 'skills.descriptions.wands', bonusKind: 'magicAttack'},
+    {key: 'staves', category: 'weapons', translationKey: 'skills.weapons.staves', descriptionTranslationKey: 'skills.descriptions.staves', bonusKind: 'magicAttack'},
     {key: 'powerStrike', category: 'weapons', translationKey: 'skills.weapons.powerStrike', descriptionTranslationKey: 'skills.descriptions.powerStrike', bonusKind: 'powerStrikeDamage'},
     {key: 'preciseShot', category: 'weapons', translationKey: 'skills.weapons.preciseShot', descriptionTranslationKey: 'skills.descriptions.preciseShot', bonusKind: 'preciseShotDamage'},
 ]
@@ -44,8 +45,9 @@ export const GatheringSkillDefinitions: SkillDefinition[] = [
 
 export const SkillDefinitions: SkillDefinition[] = [
     ...PhysicalWeaponSkillDefinitions,
-    {key: 'magicArrow', category: 'magic', translationKey: 'skills.magic.magicArrow', descriptionTranslationKey: 'skills.descriptions.magicArrow'},
-    {key: 'healingSpell', category: 'magic', translationKey: 'actions.healingSpellName', descriptionTranslationKey: 'skills.descriptions.healingSpell'},
+    {key: 'magicArrow', category: 'magic', translationKey: 'skills.magic.magicArrow', descriptionTranslationKey: 'skills.descriptions.magicArrow', bonusKind: 'spellPower'},
+    {key: 'burningFlames', category: 'magic', translationKey: 'actions.burningFlamesName', descriptionTranslationKey: 'actions.burningFlamesDescription', bonusKind: 'spellPower'},
+    {key: 'healingSpell', category: 'magic', translationKey: 'actions.healingSpellName', descriptionTranslationKey: 'skills.descriptions.healingSpell', bonusKind: 'spellPower'},
     ...ArmorSkillDefinitions,
     ...UtilitySkillDefinitions,
     ...GatheringSkillDefinitions,
