@@ -23,9 +23,17 @@ function setup(t) {
     const targeting = {selectedTarget: null, isAttackableTarget: () => true}
     const targets = new Map()
     const sent = []
+    const combat = {arcaneInterference: 0}
+    const messages = []
     const noop = () => {}
     const {MyPlayer: player} = load('src/data/myPlayer.ts', {
         vue: {ref: value => ({value})},
+        '@/data/myCombatData': {MyCombatData: combat},
+        '@game/game/spells/spellTiming': timing,
+        '@/i18n': {t: key => key},
+        '@/gui/onScreenMessageManager': {
+            OnScreenMessageManager: {addMessage: text => messages.push(text)}, OnScreenMessageSeverities: {ERROR: 'ERROR'},
+        },
         '@game/game/spells/magicArrow': {MagicArrow},
         '@game/game/spells/healingSpell': {HealingSpell},
         '@/data/actions/characterActions': {CharacterActions},
@@ -47,8 +55,51 @@ function setup(t) {
     player.myChar = Object.assign(addTarget('C', 1), {
         hp: 100, maxHp: 100, mp: 10, getWeapon: () => ({weaponCategory: 'WAND'}), cancelCombatApproach: noop,
     })
-    return {player, targeting, sent, addTarget, targets, CharacterActions}
+    return {player, targeting, sent, addTarget, targets, CharacterActions, combat, messages}
 }
+
+test('repeating spells wait for the full MP cost and stop when interference blocks casting', t => {
+    const {player, targeting, sent, addTarget, CharacterActions: actions, combat, messages} = setup(t)
+    combat.arcaneInterference = 25
+    targeting.selectedTarget = addTarget('M', 2)
+    player.toggleRepeatingSpell(actions.MAGIC_ARROW)
+    assert.equal(sent.length, 0)
+    player.myChar.mp = 10.5
+    player.repeatSpell(1010)
+    assert.equal(sent.length, 1)
+    combat.arcaneInterference = 50
+    player.repeatSpell(3000)
+    player.repeatSpell(5000)
+    assert.equal(player.repeatingSpell, null)
+    assert.deepEqual(messages, ['messages.castingBlockedByInterference'])
+    player.castBurningFlames()
+    assert.equal(sent.length, 1)
+    combat.arcaneInterference = 25
+    player.myChar.hp = 50
+    player.toggleRepeatingSpell(actions.HEALING_SPELL)
+    assert.equal(sent.length, 1)
+    player.myChar.mp = 12
+    player.repeatSpell(6000)
+    assert.equal(sent.length, 2)
+})
+
+test('auto-repeat sends an arrow or heal as soon as the discounted price is available', t => {
+    const {player, targeting, sent, addTarget, CharacterActions: actions, combat} = setup(t)
+    combat.arcaneInterference = 25
+    player.myChar.getWeapon = () => ({weaponCategory: 'STAFF', manaEfficiency: 15})
+    targeting.selectedTarget = addTarget('M', 2)
+    player.myChar.mp = 8.924
+    player.toggleRepeatingSpell(actions.MAGIC_ARROW)
+    assert.equal(sent.length, 0)
+    player.myChar.mp = 8.925
+    player.repeatSpell(1010)
+    assert.equal(sent.length, 1)
+    player.clearRepeatingSpell()
+    player.myChar.hp = 50
+    player.myChar.mp = 10.2
+    player.toggleRepeatingSpell(actions.HEALING_SPELL)
+    assert.equal(sent.length, 2)
+})
 
 test('Burning Flames casts once per press and uses the newly selected target', t => {
     const {player, targeting, sent, addTarget, CharacterActions: actions} = setup(t)

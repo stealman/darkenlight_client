@@ -2,6 +2,9 @@ import {ActivityLogManager} from '@/data/activityLogManager'
 import {worldLoading} from '@/gui/worldLoading'
 import { MagicArrow } from '@game/game/spells/magicArrow'
 import { HealingSpell } from '@game/game/spells/healingSpell'
+import { CASTING_INTERFERENCE_LIMIT, spellManaCost } from '@game/game/spells/spellTiming'
+import { OnScreenMessageManager, OnScreenMessageSeverities } from '@/gui/onScreenMessageManager'
+import { t } from '@/i18n'
 import {PartyManager} from '@/data/partyManager'
 import { Vector3 } from '@babylonjs/core'
 import { Utils } from '@/utils/utils'
@@ -48,6 +51,12 @@ import { Controller } from '@/controlls/controller'
 import { MyCombatData } from '@/data/myCombatData'
 
 const SPELL_REQUEST_RETRY_DELAY = 1000
+function castingBlocked() {
+    if (MyCombatData.arcaneInterference < CASTING_INTERFERENCE_LIMIT) return false
+    OnScreenMessageManager.addMessage(t('messages.castingBlockedByInterference'), OnScreenMessageSeverities.ERROR)
+    return true
+}
+
 const fireplaceCheck = {x: NaN, z: NaN, currentX: NaN, currentZ: NaN, boxSize: NaN, staticsRevision: -1}
 
 /**
@@ -331,7 +340,7 @@ export const MyPlayer = {
     },
 
     castBurningFlames() {
-        if (this.isDead.value || this.worldTransitionPending) return
+        if (this.isDead.value || this.worldTransitionPending || castingBlocked()) return
         if (!TargetingManager.selectedTarget) TargetingManager.cycleThroughClosestTargets()
         const target = TargetingManager.selectedTarget
         this.clearRepeatingSpell()
@@ -345,6 +354,7 @@ export const MyPlayer = {
             return
         }
 
+        if (castingBlocked()) return
         const healing = action === CharacterActions.HEALING_SPELL
         if (!healing && !TargetingManager.selectedTarget) TargetingManager.cycleThroughClosestTargets()
         const selected = TargetingManager.selectedTarget
@@ -372,6 +382,10 @@ export const MyPlayer = {
     repeatSpell(time: number, starting = false) {
         const repeat = this.repeatingSpell
         if (!repeat || this.isDead.value || this.worldTransitionPending) return
+        if (castingBlocked()) {
+            this.clearRepeatingSpell()
+            return
+        }
 
         const healing = repeat.action === CharacterActions.HEALING_SPELL
         const targetType = repeat.target.getObjectType()
@@ -382,11 +396,13 @@ export const MyPlayer = {
         }
         if (!target || this.activeAction === repeat.action || (!starting && this.activeAction) || time < repeat.nextRequestAt) return
 
+        const spell = healing ? HealingSpell : MagicArrow
+        const weapon = this.myChar.getWeapon()
+        if (this.myChar.mp < spellManaCost(spell.manaCost, MyCombatData.arcaneInterference, weapon?.manaEfficiency)) return
         if (healing) {
-            if (time < this.healingSpellCooldownEnd || this.myChar.mp < HealingSpell.manaCost || (target as Character).dead ||
+            if (time < this.healingSpellCooldownEnd || (target as Character).dead ||
                 (target === this.myChar ? this.myChar.hp >= this.myChar.maxHp : target.hpPercent >= 100)) return
-        } else if (!isSpellWeapon(this.myChar.getWeapon()?.weaponCategory) ||
-            time < this.magicArrowCooldownEnd || this.myChar.mp < MagicArrow.manaCost) {
+        } else if (!isSpellWeapon(weapon?.weaponCategory) || time < this.magicArrowCooldownEnd) {
             return
         }
 

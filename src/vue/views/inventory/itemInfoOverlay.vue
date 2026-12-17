@@ -51,7 +51,7 @@
                 >{{ t('inventory.armor') }} <strong class="ui-text-gradient">{{ itemInfo.armorStats.pdef }}</strong></span
             >
             <span v-if="isNonZero(itemInfo.armorStats.arcaneInterference)"
-                >{{ t('inventory.magicInterference') }} <strong class="ui-text-gradient">{{ itemInfo.armorStats.arcaneInterference }}%</strong></span
+                >{{ t('inventory.magicInterference') }} <strong class="ui-text-gradient">{{ itemInfo.armorStats.arcaneInterference }}</strong></span
             >
             <span v-if="isNonZero(itemInfo.armorStats.str)"
                 >{{ t('character.strength') }} <strong class="ui-text-gradient">{{ formatModifier(itemInfo.armorStats.str) }}</strong></span

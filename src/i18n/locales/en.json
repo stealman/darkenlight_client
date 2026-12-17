@@ -367,6 +367,7 @@
   },
   "messages": {
     "magicArrowRequiresTarget": "Select a target for Magic Arrow.",
+    "castingBlockedByInterference": "Interference is too high to cast spells.",
     "magicArrowRequiresWeapon": "Equip a wand or staff to cast Magic Arrow.",
     "burningFlamesRequiresTarget": "Select a target for Burning Flames.",
     "burningFlamesRequiresWeapon": "Equip a wand or staff to cast Burning Flames.",

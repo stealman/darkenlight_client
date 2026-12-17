@@ -30,6 +30,38 @@ test('all four schools have localized resistance and enchant labels and reach th
     }
 })
 
+test('wand and staff spell enchantments show localized bonuses for wire and inventory items', () => {
+    const weapons = loadTsWithStubs('../../server/darkenlight_server/src/character/items/codebook/weaponsCodebook.ts')
+    const atts = {enchant_skillCooldown: 35, enchant_manaEfficiency: 12, enchant_healingPower: 25, enchant_manaDrain: 2.5,
+        enchant_magicPenetration: 12.5}
+    assert.equal(fromWire(100, atts).skillCooldownReduction, 35)
+    assert.equal(fromWire(100, atts).manaEfficiency, 12)
+    for (const locale of ['cs', 'en']) {
+        const labels = require(`../src/i18n/locales/${locale}_items.json`)
+        const {getItemBonusRows} = loadTsWithStubs('src/vue/views/inventory/itemTooltip.ts', {
+            '@/i18n': {getLocale: () => locale, t: key => key.split('.').reduce((value, part) => value[part], labels)},
+            '@game/game/mechanics/constants': loadTsWithStubs('../../server/darkenlight_server/src/game/mechanics/constants.ts'),
+            '@game/character/items/codebook/weaponsCodebook': weapons,
+        })
+        const [reduction] = getItemBonusRows({wCat: 'STAFF', atts: {enchant_interferenceReduction: 10}}, 'W')
+        assert.equal(reduction.label, 'Interference')
+        assert.equal(reduction.value, '-10')
+        const [armorReduction] = getItemBonusRows({aCat: 'PLATE', atts: {enchant_interferenceReduction: 3}}, 'A')
+        assert.equal(armorReduction.label, 'Interference')
+        assert.equal(armorReduction.value, '-3')
+        for (const wCat of ['STAFF', 'WAND', 'AXE']) {
+            const [bonus, ...spells] = getItemBonusRows({wCat, atts: wCat === 'AXE' ? {enchant_skillCooldown: 35} : atts}, 'W')
+            assert.equal(bonus.label, labels.items.enchantments[wCat === 'AXE' ? 'skillCooldown' : 'spellCooldown'])
+            assert.equal(bonus.value, locale === 'cs' ? '-35\u00a0%' : '-35%')
+            if (wCat === 'AXE') continue
+            assert.deepEqual(spells.map(row => row.label), ['manaEfficiency', 'healingPower', 'manaDrain', 'magicPenetration']
+                .map(key => labels.items.enchantments[key]))
+            assert.deepEqual(spells.map(row => row.value), locale === 'cs'
+                ? ['+12\u00a0%', '+25\u00a0%', '+2,5\u00a0%', '+12,5\u00a0%'] : ['+12%', '+25%', '+2.5%', '+12.5%'])
+        }
+    }
+})
+
 test('inventory and vendor list power and wand speed first, with only elemental specialization as a bonus', () => {
     const {WeaponsCodebookData, getWeaponMagicAttributes} = loadTsWithStubs('../../server/darkenlight_server/src/character/items/codebook/weaponsCodebook.ts')
     for (const locale of ['cs', 'en']) {
@@ -41,6 +73,9 @@ test('inventory and vendor list power and wand speed first, with only elemental 
             '@game/game/spells/spellTiming': {WAND_CASTING_SPEED_BONUS: 20},
         })
         assert.deepEqual(getWeaponMagicStats({atts: {}, wCat: 'MACE'}), [])
+        const perfect = {atts: {matk: 12 * 1.15, qual: 98}, wCat: 'WAND'}
+        assert.equal(getWeaponMagicStats(perfect)[0].value, '14')
+        assert.equal(getWeaponMagicStats({atts: new Map(Object.entries(perfect.atts)), weaponCategory: 'WAND'})[0].value, '14')
         for (const cb of WeaponsCodebookData.filter(cb => cb.magicPower)) {
             const atts = getWeaponMagicAttributes(cb)
             const vendor = {atts, wCat: cb.category}

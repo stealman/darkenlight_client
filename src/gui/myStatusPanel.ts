@@ -294,7 +294,7 @@ export const MyStatusPanel = {
         if ((myChar?.maxMp ?? 0) > 0) {
             rows.splice(1, 0, {
                 label: t('common.mana'),
-                value: `${Math.max(0, myChar?.mp ?? 0)} / ${Math.max(0, myChar?.maxMp ?? 0)}`,
+                value: `${Math.round(Math.max(0, myChar?.mp ?? 0))} / ${Math.round(Math.max(0, myChar?.maxMp ?? 0))}`,
             })
         }
 

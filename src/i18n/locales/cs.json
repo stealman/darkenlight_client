@@ -367,6 +367,7 @@
   },
   "messages": {
     "magicArrowRequiresTarget": "Vyber cíl pro Magický šíp.",
+    "castingBlockedByInterference": "Příliš vysoká interference brání sesílání kouzel.",
     "magicArrowRequiresWeapon": "Pro Magický šíp si nasaď kouzelnou hůlku nebo hůl.",
     "burningFlamesRequiresTarget": "Vyber cíl pro Spalující plameny.",
     "burningFlamesRequiresWeapon": "Pro Spalující plameny si nasaď kouzelnou hůlku nebo hůl.",

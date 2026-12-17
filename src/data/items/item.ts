@@ -87,6 +87,19 @@ export class Item {
         return getItemRarity(this.atts)
     }
 
+    private enchantmentValue(key: string): number {
+        const attributes = this.atts as Map<string, number | string> | Record<string, number | string>
+        return Number((attributes instanceof Map ? attributes.get(key) : attributes?.[key]) ?? 0)
+    }
+
+    get skillCooldownReduction(): number {
+        return this.enchantmentValue('enchant_skillCooldown')
+    }
+
+    get manaEfficiency(): number {
+        return this.enchantmentValue('enchant_manaEfficiency')
+    }
+
     private withQualityPrefix(name: string): string {
         if (this.cbType !== 'W' && this.cbType !== 'A') return name
         const attributes = this.atts as Map<string, number | string> | Record<string, number | string>

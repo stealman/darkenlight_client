@@ -14,7 +14,8 @@ import { PowerStrike, PreciseShot } from '@/network/messages'
 import { MagicArrow } from '@game/game/spells/magicArrow'
 import { BurningFlames } from '@game/game/spells/burningFlames'
 import { HealingSpell } from '@game/game/spells/healingSpell'
-import { spellTime } from '@game/game/spells/spellTiming'
+import { getSpellCast } from '@game/game/spells/spellTiming'
+import { MyCombatData } from '@/data/myCombatData'
 import { GameClasses } from '@/data/gameClass'
 import { WeaponCategories } from '@/data/items/item'
 import type { Attackable } from '@/GameManager'
@@ -735,36 +736,32 @@ export const ActionButtonsManager = {
     getActionDescription(actionName: string): string {
         const action = CharacterActions.getActionByName(actionName)
         if (!action) return ''
-        const category = MyPlayer.myChar?.getWeapon()?.weaponCategory
-        const locale = document.documentElement.lang || undefined
-        const seconds = (baseTime: number) => (spellTime(baseTime, category) / 1000).toLocaleString(locale)
-        if (actionName === CharacterActions.MAGIC_ARROW.name) {
+        const spell = actionName === CharacterActions.MAGIC_ARROW.name ? MagicArrow
+            : actionName === CharacterActions.HEALING_SPELL.name ? HealingSpell
+            : actionName === CharacterActions.BURNING_FLAMES.name ? BurningFlames : null
+        if (spell) {
+            const weapon = MyPlayer.myChar?.getWeapon()
+            const cast = getSpellCast(spell, weapon?.weaponCategory, MyCombatData.arcaneInterference,
+                weapon?.skillCooldownReduction, weapon?.manaEfficiency)
+            if (!cast) return action.descLoc + ' ' + t('messages.castingBlockedByInterference')
+            const locale = document.documentElement.lang || undefined
+            const stats = {
+                manaCost: spell.manaCost.toLocaleString(locale),
+                castTime: (cast.duration / 1000).toLocaleString(locale),
+                range: spell.range,
+            }
+            if ('duration' in spell) {
+                return action.descLoc + ' ' + t('actions.burningFlamesStats', {
+                    ...stats, damage: spell.damage, firePercent: spell.effectShares.fire * 100,
+                    duration: spell.duration.toLocaleString(locale),
+                })
+            }
+            const cooldownTime = (cast.cooldown / 1000).toLocaleString(locale)
+            if ('healing' in spell) {
+                return action.descLoc + ' ' + t('actions.healingSpellStats', {...stats, cooldownTime, healing: spell.healing})
+            }
             return action.descLoc + ' ' + t('actions.magicArrowStats', {
-                manaCost: MagicArrow.manaCost,
-                damage: MagicArrow.damage,
-                range: MagicArrow.range,
-                airPercent: MagicArrow.effectShares.air * 100,
-                castTime: seconds(MagicArrow.castDuration),
-                cooldownTime: seconds(MagicArrow.cooldown),
-            })
-        }
-        if (actionName === CharacterActions.HEALING_SPELL.name) {
-            return action.descLoc + ' ' + t('actions.healingSpellStats', {
-                manaCost: HealingSpell.manaCost,
-                healing: HealingSpell.healing,
-                range: HealingSpell.range,
-                castTime: seconds(HealingSpell.castDuration),
-                cooldownTime: seconds(HealingSpell.cooldown),
-            })
-        }
-        if (actionName === CharacterActions.BURNING_FLAMES.name) {
-            return action.descLoc + ' ' + t('actions.burningFlamesStats', {
-                manaCost: BurningFlames.manaCost,
-                damage: BurningFlames.damage,
-                range: BurningFlames.range,
-                firePercent: BurningFlames.effectShares.fire * 100,
-                castTime: seconds(BurningFlames.castDuration),
-                duration: BurningFlames.duration.toLocaleString(locale),
+                ...stats, cooldownTime, damage: spell.damage, airPercent: spell.effectShares.air * 100,
             })
         }
         if (actionName !== CharacterActions.POWER_STRIKE.name && actionName !== CharacterActions.PRECISE_SHOT.name) return action.descLoc

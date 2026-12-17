@@ -6,6 +6,7 @@ import {getMealBonusRows, mealBonusKeys} from '@/data/items/mealBonuses'
 import {ELEMENTAL_RESISTANCE_KEYS} from '@game/game/mechanics/constants'
 import {clumsinessPrecisionPenalty, type EnchantmentKind} from '@game/character/items/enchantments'
 import {WAND_CASTING_SPEED_BONUS} from '@game/game/spells/spellTiming'
+import {isSpellWeapon} from '@game/character/items/codebook/weaponsCodebook'
 
 type ItemTooltipSource = Item | ItemTO
 type BonusSource = ItemTooltipSource | NpcVendorCatalogItem
@@ -17,8 +18,8 @@ const getArmorCategory = (item: ItemTooltipSource) => (item as Item).armorCatego
 const getWeaponDamageTypes = (item: ItemTooltipSource) => (item as Item).damageTypes ?? (item as ItemTO).dmgTypes ?? []
 const weaponCategoryLabels: Record<string, string> = {SWORD: 'skills.weapons.swords', AXE: 'skills.weapons.axes', MACE: 'skills.weapons.maces', POLEARM: 'skills.weapons.polearms', BOW: 'skills.weapons.bows', WAND: 'skills.weapons.wands', STAFF: 'skills.weapons.staves'}
 const armorCategoryLabels: Record<string, string> = {PLATE: 'skills.armor.plateArmor', CHAIN: 'skills.armor.chainArmor', LEATHER: 'skills.armor.leatherArmor', SHIELD: 'skills.armor.shields'}
-const flatEnchantments = new Set(['precision', 'defense', 'reinforced', 'vitality', 'manaReserve', 'guarding', 'bracing'])
-const reductionEnchantments = new Set(['skillCooldown', 'weaponDurability'])
+const flatEnchantments = new Set(['precision', 'defense', 'reinforced', 'vitality', 'manaReserve', 'guarding', 'bracing', 'interferenceReduction'])
+const reductionEnchantments = new Set(['skillCooldown', 'weaponDurability', 'interferenceReduction'])
 const enchantmentColors: Record<EnchantmentKind, string> = {
     fireDamage: '--ui-accent-red',
     waterDamage: '--ui-item-quality-prefix',
@@ -38,6 +39,11 @@ const enchantmentColors: Record<EnchantmentKind, string> = {
     bleeding: '--ui-danger',
     clumsiness: '--ui-accent-purple',
     skillCooldown: '--ui-accent-purple',
+    manaEfficiency: '--ui-item-quality-prefix',
+    healingPower: '--ui-success',
+    manaDrain: '--ui-accent-purple',
+    magicPenetration: '--ui-accent-purple',
+    interferenceReduction: '--ui-accent-purple',
     weaponDurability: '--ui-base',
     highGround: '--gui-gold',
     reinforced: '--ui-base',
@@ -56,7 +62,7 @@ const enchantmentColors: Record<EnchantmentKind, string> = {
 export function getWeaponMagicStats(item: BonusSource) {
     const power = Number(getAttribute(item, 'matk'))
     if (!power) return []
-    const stats = [{label: t('character.magicPower'), value: String(power)}]
+    const stats = [{label: t('character.magicPower'), value: String(Math.round(power))}]
     if (getWeaponCategory(item) === 'WAND') {
         const percent = getLocale() === 'cs' ? '\u00a0%' : '%'
         stats.push({label: t('character.magicSpeed'), value: '+' + WAND_CASTING_SPEED_BONUS + percent})
@@ -83,7 +89,8 @@ export function getItemBonusRows(item: BonusSource, itemType: string) {
         } else if (!flatEnchantments.has(kind)) {
             value += percent
         }
-        rows.push({kind, label: t(`items.enchantments.${kind}`), value, color: enchantmentColors[kind]})
+        const label = kind === 'skillCooldown' && isSpellWeapon(getWeaponCategory(item)) ? 'spellCooldown' : kind
+        rows.push({kind, label: t(`items.enchantments.${label}`), value, color: enchantmentColors[kind]})
     }
 
     if (itemType === 'W') {

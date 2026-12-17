@@ -179,9 +179,9 @@ const attributes = computed(() => [
         key: 'int',
         label: t('character.intelligence'),
         value: MyCombatData.int,
-        stats: [
+        stats: gameClassKey.value === 'fighter' ? magicPowerStats.value : [
             ...magicPowerStats.value,
-            { key: 'interference', label: t('character.interference'), value: `${MyCombatData.arcaneInterference}%` },
+            { key: 'interference', label: t('character.interference'), value: MyCombatData.arcaneInterference },
         ],
     },
     {
