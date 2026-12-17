@@ -193,16 +193,16 @@ function magicWeaponSlot(modelId: number, school: string, category: string) {
 }
 
 const MagicWeaponSlots = {
-    CRYSTALWAND: magicWeaponSlot(540, 'Water', WeaponCategories.WAND),
-    CRYSTALSTAFF: magicWeaponSlot(541, 'Water', WeaponCategories.STAFF),
+    WATERWAND: magicWeaponSlot(540, 'Water', WeaponCategories.WAND),
+    WATERSTAFF: magicWeaponSlot(541, 'Water', WeaponCategories.STAFF),
     FIREWAND: magicWeaponSlot(542, 'Fire', WeaponCategories.WAND),
     FIRESTAFF: magicWeaponSlot(543, 'Fire', WeaponCategories.STAFF),
     AIRWAND: magicWeaponSlot(544, 'Air', WeaponCategories.WAND),
     AIRSTAFF: magicWeaponSlot(545, 'Air', WeaponCategories.STAFF),
     NATUREWAND: magicWeaponSlot(546, 'Nature', WeaponCategories.WAND),
     NATURESTAFF: magicWeaponSlot(547, 'Nature', WeaponCategories.STAFF),
-    LIGHTWAND: magicWeaponSlot(548, 'Light', WeaponCategories.WAND),
-    LIGHTSTAFF: magicWeaponSlot(549, 'Light', WeaponCategories.STAFF),
+    ARCANEWAND: magicWeaponSlot(548, 'Arcane', WeaponCategories.WAND),
+    ARCANESTAFF: magicWeaponSlot(549, 'Arcane', WeaponCategories.STAFF),
 }
 
 export const magicWeaponModels = Object.entries(MagicWeaponSlots).map(([key, slot]) => ({

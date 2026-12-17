@@ -508,6 +508,14 @@
     color: rgb(var(--ui-dark));
 }
 
+.inventory-item-overlay-magic {
+    grid-template-columns: auto auto;
+}
+
+.inventory-item-overlay-stats > .weapon-attack {
+    grid-column: 1;
+}
+
 .inventory-item-overlay-stats > span {
     display: flex;
     justify-content: space-between;

@@ -45,9 +45,9 @@ test('GM selection, dialog editing, save and reopening retain the artisan tier a
         ref, computed, () => ({t: key => key}), manager, models, ArmorsCodebookData, ArmorCategories, WeaponsCodebookData, isSpellWeapon, hairPalette, () => {})
     const magic = editor.vendorIndividualItemOptions.stavesAndWands
     assert.equal(new Set(magic.map(option => option.value)).size, 60)
-    const lightStaff = magic.find(option => option.label === 'items.weapons.ebony-lightstaff')
-    assert.equal(lightStaff.value, '549:4')
-    assert.equal(lightStaff.codebookId, 725)
+    const arcaneStaff = magic.find(option => option.label === 'items.weapons.ebony-arcanestaff')
+    assert.equal(arcaneStaff.value, '549:4')
+    assert.equal(arcaneStaff.codebookId, 725)
     assert.equal(editor.vendorIndividualItemOptions.leatherArmor.length, 20)
     assert.ok(editor.vendorIndividualItemOptions.metalArmor.every(option => !option.isLeather))
     const original = {id: 1, name: 'Artisan', spawn: {x: 5, z: 5}, type: 'common', artisanTier: 3,
@@ -71,7 +71,7 @@ test('GM selection, dialog editing, save and reopening retain the artisan tier a
     assert.deepEqual(editor.features.value[2].settings, {itemCategories: ['leatherArmor']})
     editor.features.value[1].settings.leatherArmorMaterials.push('common-leather')
     editor.features.value[1].settings.itemCategories.push('stavesAndWands')
-    editor.features.value[1].settings.individualItems.stavesAndWands.push(lightStaff.codebookId)
+    editor.features.value[1].settings.individualItems.stavesAndWands.push(arcaneStaff.codebookId)
     editor.features.value[2].settings.itemCategories.push('bows')
     editor.artisanTier.value = 4
     assert.deepEqual(original.features[2].settings.itemCategories, ['leatherArmor'])

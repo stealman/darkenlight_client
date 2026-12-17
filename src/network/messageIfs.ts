@@ -1,5 +1,5 @@
 
-import type {ElementalResistances, WeaponElementalDamage} from '@game/game/mechanics/constants'
+import type {DamageElement, ElementalResistances, WeaponElementalDamage} from '@game/game/mechanics/constants'
 import type {AttackDamageBreakdown} from '@game/game/mechanics/autoAttack'
 
 export interface CharacterAppearanceData {
@@ -56,6 +56,8 @@ export interface AttackableCombatTO {
     wis?: number
 
     patk?: number
+    magicPower?: number
+    specializedMagicPower?: {school: DamageElement, power: number} | null
     aaCd?: number
     armor?: number
     precision?: number

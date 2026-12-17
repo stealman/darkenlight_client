@@ -27,10 +27,9 @@
             <span v-if="equipmentCategoryLabel" class="inventory-item-overlay-weapon-category">{{ equipmentCategoryLabel }}</span>
         </div>
 
-        <div v-if="itemInfo.weaponAttack !== null" class="inventory-item-overlay-stats">
-            <span
-                >{{ t('vendor.attack') }} <strong class="ui-text-gradient">{{ itemInfo.weaponAttack }}</strong></span
-            >
+        <div v-if="itemInfo.weaponAttack !== null" class="inventory-item-overlay-stats" :class="{'inventory-item-overlay-magic': itemInfo.weaponMagicStats?.length}">
+            <span v-for="stat in itemInfo.weaponMagicStats" :key="stat.label">{{ stat.label }} <strong class="ui-text-gradient">{{ stat.value }}</strong></span>
+            <span class="weapon-attack">{{ t('vendor.attack') }} <strong class="ui-text-gradient">{{ itemInfo.weaponAttack }}</strong></span>
             <span
                 >{{ t('vendor.attackType') }} <strong class="ui-text-gradient">{{ formatDamageTypes(itemInfo.weaponDamageTypes) }}</strong></span
             >

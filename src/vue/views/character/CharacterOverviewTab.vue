@@ -31,9 +31,10 @@
                         <span class="character-overview-attribute-value ui-text-gradient ui-text-gradient--accent">{{ attribute.value }}</span>
                     </div>
                     <div v-if="attribute.stats.length" class="character-overview-derived-stats">
-                        <div v-for="stat in attribute.stats" :key="stat.key" class="character-overview-derived-stat">
-                            <span class="character-overview-derived-label">{{ stat.label }}</span>
-                            <span class="character-overview-derived-value ui-text-gradient">{{ stat.value }}</span>
+                        <div v-for="stat in attribute.stats" :key="stat.key" class="character-overview-derived-stat"
+                             :class="'element' in stat ? ['character-overview-element', `character-overview-element--${stat.element}`] : null">
+                            <span class="character-overview-derived-label" :title="stat.label">{{ stat.label }}</span>
+                            <span class="character-overview-derived-value" :class="{'ui-text-gradient': !('element' in stat)}">{{ stat.value }}</span>
                         </div>
                     </div>
                     <div v-else class="character-overview-derived-placeholder"></div>
@@ -41,11 +42,12 @@
             </div>
             <span class="character-overview-derived-label">{{ t('character.resistances.title') }}</span>
             <div class="character-overview-attributes" role="group" :aria-label="t('character.resistances.title')">
-                <div v-for="resistance in resistances" :key="resistance.key" class="character-overview-attribute">
+                <div v-for="resistance in resistances" :key="resistance.key"
+                     :class="['character-overview-attribute', 'character-overview-element', `character-overview-element--${resistance.key}`]">
                     <div class="character-overview-derived-stats">
                         <div class="character-overview-derived-stat" :title="resistance.title">
                             <span class="character-overview-derived-label">{{ resistance.label }}</span>
-                            <span class="character-overview-derived-value ui-text-gradient">{{ resistance.value }}</span>
+                            <span class="character-overview-derived-value">{{ resistance.value }}</span>
                         </div>
                     </div>
                 </div>
@@ -60,7 +62,7 @@ import { MyPlayer } from '@/data/myPlayer'
 import { MyCombatData } from '@/data/myCombatData'
 import { useI18n } from '@/i18n'
 import { CombatMath } from '@game/game/mechanics/combatMath'
-import { ELEMENTAL_RESISTANCE_KEYS, MAX_CHARACTER_ELEMENTAL_RESISTANCE } from '@game/game/mechanics/constants'
+import { type DamageElement, MAX_CHARACTER_ELEMENTAL_RESISTANCE } from '@game/game/mechanics/constants'
 
 const { t } = useI18n()
 
@@ -96,7 +98,8 @@ const manaValue = computed(() => {
 })
 
 const autoAttackCooldownSeconds = computed(() => (MyCombatData.aaCd / 1000).toFixed(2))
-const resistances = computed(() => ELEMENTAL_RESISTANCE_KEYS.map(key => {
+const resistanceOrder: readonly DamageElement[] = ['fire', 'nature', 'air', 'water']
+const resistances = computed(() => resistanceOrder.map(key => {
     const raw = MyCombatData.elementalResistances[key]
     const effective = CombatMath.getEffectiveElementalResistance(raw, MAX_CHARACTER_ELEMENTAL_RESISTANCE)
     const label = t(`character.resistances.${key}`)
@@ -134,6 +137,19 @@ onUnmounted(() => {
     window.removeEventListener('ui:inventory-updated', refreshEquippedWeaponDamageType)
 })
 
+const magicPowerStats = computed(() => {
+    if (!MyCombatData.magicPower) return []
+    const base = {key: 'magicPower', label: t('character.magicPower'), value: Math.round(MyCombatData.magicPower)}
+    const bonus = MyCombatData.specializedMagicPower
+    if (!bonus) return [base]
+    return [base, {
+        key: 'specializedMagicPower',
+        element: bonus.school,
+        label: t(`character.schoolPower.${bonus.school}`),
+        value: Math.round(bonus.power),
+    }]
+})
+
 const attributes = computed(() => [
     {
         key: 'str',
@@ -164,6 +180,7 @@ const attributes = computed(() => [
         label: t('character.intelligence'),
         value: MyCombatData.int,
         stats: [
+            ...magicPowerStats.value,
             { key: 'interference', label: t('character.interference'), value: `${MyCombatData.arcaneInterference}%` },
         ],
     },
@@ -287,11 +304,13 @@ const attributes = computed(() => [
     box-shadow: inset 0 2px 0 rgba(var(--character-attribute-accent), 0.7);
 }
 
-.character-overview-attribute--str {
+.character-overview-attribute--str,
+.character-overview-element--fire {
     --character-attribute-accent: var(--ui-accent-red);
 }
 
-.character-overview-attribute--agi {
+.character-overview-attribute--agi,
+.character-overview-element--nature {
     --character-attribute-accent: var(--ui-attribute-agility);
 }
 
@@ -299,7 +318,12 @@ const attributes = computed(() => [
     --character-attribute-accent: var(--ui-accent-purple);
 }
 
-.character-overview-attribute--wis {
+.character-overview-element--air {
+    --character-attribute-accent: var(--ui-item-special-stat);
+}
+
+.character-overview-attribute--wis,
+.character-overview-element--water {
     --character-attribute-accent: var(--ui-accent-blue);
 }
 
@@ -317,8 +341,13 @@ const attributes = computed(() => [
     color: rgb(var(--ui-dark));
 }
 
+.character-overview-element .character-overview-derived-label,
+.character-overview-element .character-overview-derived-value,
 .character-overview-attribute-label {
     color: rgb(var(--character-attribute-accent));
+}
+
+.character-overview-attribute-label {
     overflow: hidden;
     font-size: clamp(10px, 1.45vh, 13px);
     line-height: 1.15;
@@ -361,6 +390,10 @@ const attributes = computed(() => [
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+}
+
+.character-overview-attribute--int .character-overview-derived-label {
+    white-space: normal;
 }
 
 .character-overview-derived-value {

@@ -85,10 +85,6 @@ defineExpose({openDialog})
 </script>
 
 <style scoped>
-.tab-item {
-    font-family: inherit;
-}
-
 :global(.inventory-dialog-window.character-dialog-window > .dialog-surface > .dialog-content) {
     display: flex;
     align-items: center;

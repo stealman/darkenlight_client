@@ -30,19 +30,58 @@ test('all four schools have localized resistance and enchant labels and reach th
     }
 })
 
+test('inventory and vendor list power and wand speed first, with only elemental specialization as a bonus', () => {
+    const {WeaponsCodebookData, getWeaponMagicAttributes} = loadTsWithStubs('../../server/darkenlight_server/src/character/items/codebook/weaponsCodebook.ts')
+    for (const locale of ['cs', 'en']) {
+        const labels = require(`../src/i18n/locales/${locale}.json`)
+        const {getWeaponMagicStats, getItemBonusRows, getItemTooltipData} = loadTsWithStubs('src/vue/views/inventory/itemTooltip.ts', {
+            '@/data/items/item': {getItemRarity: () => null},
+            '@/i18n': {getLocale: () => locale, t: key => key.split('.').reduce((value, part) => value[part], labels)},
+            '@game/game/mechanics/constants': loadTsWithStubs('../../server/darkenlight_server/src/game/mechanics/constants.ts'),
+            '@game/game/spells/spellTiming': {WAND_CASTING_SPEED_BONUS: 20},
+        })
+        assert.deepEqual(getWeaponMagicStats({atts: {}, wCat: 'MACE'}), [])
+        for (const cb of WeaponsCodebookData.filter(cb => cb.magicPower)) {
+            const atts = getWeaponMagicAttributes(cb)
+            const vendor = {atts, wCat: cb.category}
+            const inventory = getItemTooltipData({cbType: 'W', name: cb.name, atts: new Map(Object.entries(atts)), weaponCategory: cb.category})
+            const stats = [{label: labels.character.magicPower, value: String(cb.magicPower)}]
+            const percent = locale === 'cs' ? '+20\u00a0%' : '+20%'
+            if (cb.category === 'WAND') stats.push({label: labels.character.magicSpeed, value: percent})
+            assert.deepEqual(inventory.weaponMagicStats, stats)
+            assert.deepEqual(getWeaponMagicStats(vendor), stats)
+            const rows = getItemBonusRows(vendor, 'W')
+            assert.deepEqual(inventory.bonusRows, rows)
+            if (cb.magicPowerSchool === 'arcane') {
+                assert.deepEqual(rows, [])
+            } else {
+                assert.equal(rows.length, 1)
+                assert.equal(rows[0].label, labels.character.schoolPower[cb.magicPowerSchool])
+                assert.equal(rows[0].value, percent)
+            }
+        }
+    }
+})
+
 test('every wand and staff has an inventory icon, localized names and the matching equipment model', () => {
     const {WeaponsCodebookData, isSpellWeapon} = loadTsWithStubs('../../server/darkenlight_server/src/character/items/codebook/weaponsCodebook.ts')
     const cs = require('../src/i18n/locales/cs_items.json')
     const variants = WeaponsCodebookData.filter(cb => isSpellWeapon(cb.category))
     assert.equal(variants.length, 60)
+    assert.equal(new Set(variants.map(cb => cb.name)).size, 60)
+    const schoolNames = {fire: 'Ohně', air: 'Vzduchu', water: 'Vody', nature: 'Přírody'}
     for (const cb of variants) {
         const model = magicWeaponModels.find(model => model.modelId === cb.modelId)
         assert.equal(model.category, cb.category)
+        assert.equal(model.label.split(' ')[0].toLowerCase(), cb.magicPowerSchool)
         assert.ok(cb.name.endsWith('-' + model.key.toLowerCase()), cb.name)
         const item = Item.fromData({id: 1, cb: cb.id, tp: 'W', mId: cb.modelId, matId: cb.materialId,
             name: cb.name, img: cb.url, wCat: cb.category, hReq: cb.handsRequired, atts: {qual: 100}})
         assert.equal(item.slotInfo.modelId, cb.modelId)
         assert.ok(cs.items.weapons[cb.name] && messages.items.weapons[cb.name], cb.name)
+        const type = cb.category === 'WAND' ? 'Hůlka' : 'Hůl'
+        const name = cb.magicPowerSchool === 'arcane' ? 'Kouzelná ' + type : type + ' ' + schoolNames[cb.magicPowerSchool]
+        assert.ok(cs.items.weapons[cb.name].endsWith(' ' + name), cb.name)
         assert.equal(item.name, 'Perfect ' + messages.items.weapons[cb.name])
         assert.ok(readFileSync(join(__dirname, '../public', item.imgUrl)).length > 0)
     }

@@ -36,6 +36,7 @@ test('every resource has a localized description and potion tooltips show exact 
             '@/data/items/mealBonuses': loadModule('src/data/items/mealBonuses.ts', {'@/i18n': i18n}),
             '@game/game/mechanics/constants': loadModule('../../server/darkenlight_server/src/game/mechanics/constants.ts', {}),
             '@game/character/items/enchantments': {},
+            '@game/game/spells/spellTiming': {WAND_CASTING_SPEED_BONUS: 20},
         })
         for (const id of resources) {
             const description = descriptions.getResourceDescription(id)

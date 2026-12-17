@@ -740,22 +740,29 @@ export const ActionButtonsManager = {
         const seconds = (baseTime: number) => (spellTime(baseTime, category) / 1000).toLocaleString(locale)
         if (actionName === CharacterActions.MAGIC_ARROW.name) {
             return action.descLoc + ' ' + t('actions.magicArrowStats', {
-                ...MagicArrow,
-                airPercent: MagicArrow.airShare * 100,
+                manaCost: MagicArrow.manaCost,
+                damage: MagicArrow.damage,
+                range: MagicArrow.range,
+                airPercent: MagicArrow.effectShares.air * 100,
                 castTime: seconds(MagicArrow.castDuration),
                 cooldownTime: seconds(MagicArrow.cooldown),
             })
         }
         if (actionName === CharacterActions.HEALING_SPELL.name) {
             return action.descLoc + ' ' + t('actions.healingSpellStats', {
-                ...HealingSpell,
+                manaCost: HealingSpell.manaCost,
+                healing: HealingSpell.healing,
+                range: HealingSpell.range,
                 castTime: seconds(HealingSpell.castDuration),
                 cooldownTime: seconds(HealingSpell.cooldown),
             })
         }
         if (actionName === CharacterActions.BURNING_FLAMES.name) {
             return action.descLoc + ' ' + t('actions.burningFlamesStats', {
-                ...BurningFlames,
+                manaCost: BurningFlames.manaCost,
+                damage: BurningFlames.damage,
+                range: BurningFlames.range,
+                firePercent: BurningFlames.effectShares.fire * 100,
                 castTime: seconds(BurningFlames.castDuration),
                 duration: BurningFlames.duration.toLocaleString(locale),
             })

@@ -188,12 +188,12 @@ export const WeaponModelsCb = {
         new Vector3(-0.129, 0, -0.012),
     ),
 
-    CRYSTALWAND: new PlayerWeaponModel(
-        EquipSlotModelsCb.CRYSTALWAND.modelId, 'crystalwand', new Vector3(0.008, 0.64, 0),
+    WATERWAND: new PlayerWeaponModel(
+        EquipSlotModelsCb.WATERWAND.modelId, 'crystalwand', new Vector3(0.008, 0.64, 0),
         bounds([-0.06, 0.424, -0.055], [0.06, 0.71, 0.055]),
     ),
-    CRYSTALSTAFF: new PlayerWeaponModel(
-        EquipSlotModelsCb.CRYSTALSTAFF.modelId, 'crystalstaff', new Vector3(0, 0.988, 0),
+    WATERSTAFF: new PlayerWeaponModel(
+        EquipSlotModelsCb.WATERSTAFF.modelId, 'crystalstaff', new Vector3(0, 0.988, 0),
         bounds([-0.132, 0.68, -0.087], [0.132, 1.15, 0.087]),
     ),
     FIREWAND: new PlayerWeaponModel(
@@ -220,12 +220,12 @@ export const WeaponModelsCb = {
         EquipSlotModelsCb.NATURESTAFF.modelId, 'earthstaff', new Vector3(0, 0.931, 0),
         bounds([-0.164, 0.68, -0.105], [0.164, 1.1, 0.105]),
     ),
-    LIGHTWAND: new PlayerWeaponModel(
-        EquipSlotModelsCb.LIGHTWAND.modelId, 'lightwand', new Vector3(0, 0.603, 0),
+    ARCANEWAND: new PlayerWeaponModel(
+        EquipSlotModelsCb.ARCANEWAND.modelId, 'lightwand', new Vector3(0, 0.603, 0),
         bounds([-0.114, 0.452, -0.042], [0.114, 0.724, 0.042]),
     ),
-    LIGHTSTAFF: new PlayerWeaponModel(
-        EquipSlotModelsCb.LIGHTSTAFF.modelId, 'lightstaff', new Vector3(0, 0.946, 0),
+    ARCANESTAFF: new PlayerWeaponModel(
+        EquipSlotModelsCb.ARCANESTAFF.modelId, 'lightstaff', new Vector3(0, 0.946, 0),
         bounds([-0.193, 0.68, -0.063], [0.193, 1.15, 0.063]),
     ),
 

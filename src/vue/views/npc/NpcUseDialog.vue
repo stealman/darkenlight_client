@@ -218,13 +218,16 @@
                     <span v-if="detailWeaponDurability" :class="['npc-vendor-overlay-durability', detailWeaponDurabilityStatus ? `item-durability--${detailWeaponDurabilityStatus}` : null]">{{ t('inventory.durability') }}: <strong>{{ detailWeaponDurability }}</strong></span>
                     <span v-if="detailEquipmentCategoryLabel" class="inventory-item-overlay-weapon-category">{{ detailEquipmentCategoryLabel }}</span>
                 </div>
-                <div v-if="detailItem.tp === 'W'" class="npc-vendor-overlay-stats">
-                    <span>{{ t('vendor.attack') }} <strong class="ui-text-gradient">{{ formatWeaponAttack(detailItem.atts?.patk) }}</strong></span>
-                    <span v-if="isNonZero(detailItem.atts?.matk)">{{ t('character.magicAttack') }} <strong class="ui-text-gradient">{{ detailItem.atts?.matk }}</strong></span>
+                <div v-if="detailItem.tp === 'W'" class="npc-vendor-overlay-stats" :class="{'npc-vendor-overlay-magic': detailWeaponMagicStats.length}">
+                    <span v-for="stat in detailWeaponMagicStats" :key="stat.label">{{ stat.label }} <strong class="ui-text-gradient">{{ stat.value }}</strong></span>
+                    <span class="weapon-attack">{{ t('vendor.attack') }} <strong class="ui-text-gradient">{{ formatWeaponAttack(detailItem.atts?.patk) }}</strong></span>
                     <span>{{ t('vendor.attackType') }} <strong class="ui-text-gradient">{{ formatDamageTypes(detailItem) }}</strong></span>
                     <span>{{ t('vendor.speed') }} <strong class="ui-text-gradient">{{ formatSpeed(detailItem.atts?.speed) }}</strong></span>
                     <span v-if="isNonZero(detailItem.atts?.precision)">{{ t('inventory.precision') }} <strong class="ui-text-gradient">{{ formatModifier(detailItem.atts?.precision) }}%</strong></span>
                     <span v-if="isNonZero(detailItem.atts?.defense)">{{ t('inventory.defense') }} <strong class="ui-text-gradient">{{ formatModifier(detailItem.atts?.defense) }}%</strong></span>
+                    <span v-for="row in detailWeaponBonuses" :key="row.kind" class="npc-vendor-weapon-bonus" :style="{color: `rgb(var(${row.color}))`}">
+                        {{ row.label }} <strong>{{ row.value }}</strong>
+                    </span>
                 </div>
                 <div v-else-if="detailItem.tp === 'A'" class="npc-vendor-overlay-stats">
                     <span v-if="isNonZero(detailItem.atts?.precision)">{{ t('inventory.precision') }} <strong class="ui-text-gradient">{{ formatModifier(detailItem.atts?.precision) }}%</strong></span>
@@ -254,7 +257,7 @@
 </template>
 
 <script setup lang="ts">
-import {formatWeaponAttack} from '@/vue/views/inventory/itemTooltip'
+import {formatWeaponAttack, getItemBonusRows, getWeaponMagicStats} from '@/vue/views/inventory/itemTooltip'
 import {computed, nextTick, onMounted, onUnmounted, ref} from 'vue'
 import GameDialog from '@/vue/views/GameDialog.vue'
 import {NpcInteractionManager} from '@/data/npcInteractionManager'
@@ -395,6 +398,8 @@ const repairItems = computed(() => {
 const detailOverlayStyle = computed(() => ({left: `${detailOverlayPosition.value.x}px`, top: `${detailOverlayPosition.value.y}px`}))
 const detailResourceDescription = computed(() => detailItem.value?.tp === 'R' ? getResourceDescription(detailItem.value.cb) : null)
 const detailWeaponCategoryLabel = computed(() => detailItem.value?.tp === 'W' ? getWeaponCategoryLabel(detailItem.value.wCat) : null)
+const detailWeaponMagicStats = computed(() => detailItem.value?.tp === 'W' ? getWeaponMagicStats(detailItem.value) : [])
+const detailWeaponBonuses = computed(() => detailItem.value?.tp === 'W' ? getItemBonusRows(detailItem.value, 'W') : [])
 const detailArmorCategoryLabel = computed(() => detailItem.value?.tp === 'A' ? getArmorCategoryLabel(detailItem.value.aCat) : null)
 const detailEquipmentCategoryLabel = computed(() => detailWeaponCategoryLabel.value || detailArmorCategoryLabel.value)
 const detailWeaponDurability = computed(() => {
@@ -653,9 +658,10 @@ const showItemDetails = (item: NpcVendorCatalogItem, event: MouseEvent | Keyboar
         return
     }
     detailItem.value = item
+    const height = 160 + detailWeaponBonuses.value.length * 20 + (detailWeaponMagicStats.value.length ? 24 : 0)
     detailOverlayPosition.value = event instanceof MouseEvent
-        ? {x: Math.max(8, Math.min(event.clientX + 8, window.innerWidth - 280)), y: Math.max(8, Math.min(event.clientY + 8, window.innerHeight - 160))}
-        : {x: Math.max(12, window.innerWidth / 2 - 135), y: Math.max(12, window.innerHeight / 2 - 80)}
+        ? {x: Math.max(8, Math.min(event.clientX + 8, window.innerWidth - 280)), y: Math.max(8, Math.min(event.clientY + 8, window.innerHeight - height))}
+        : {x: Math.max(12, window.innerWidth / 2 - 135), y: Math.max(12, (window.innerHeight - height) / 2)}
 }
 
 const openDialog = (data: NpcUseData & {initialFeature?: string}) => {
@@ -814,8 +820,14 @@ defineExpose({openDialog})
 .npc-vendor-overlay-durability.item-durability--danger { color: rgb(var(--ui-durability-danger)); }
 .npc-vendor-overlay-durability.item-durability--critical { color: rgb(var(--ui-danger)); }
 .npc-vendor-overlay-stats { display: grid; grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr); gap: 5px 10px; margin-top: 9px; font-size: 12px; color: rgb(var(--ui-dark)); }
+.npc-vendor-overlay-magic { grid-template-columns: auto auto; }
+.npc-vendor-overlay-stats > .weapon-attack { grid-column: 1; }
 .npc-vendor-overlay-stats > span { display: flex; justify-content: space-between; gap: 8px; }
+.npc-vendor-overlay-magic > span { gap: 4px; }
 .npc-vendor-overlay-stats strong { color: rgb(var(--ui-base)); }
+.npc-vendor-weapon-bonus { grid-column: 1 / -1; }
+.npc-vendor-overlay-stats > span:not(.npc-vendor-weapon-bonus) + .npc-vendor-weapon-bonus { border-top: 1px solid rgba(var(--ui-dark), 0.3); padding-top: 6px; }
+.npc-vendor-overlay-stats .npc-vendor-weapon-bonus strong { color: inherit; white-space: nowrap; }
 .npc-vendor-overlay-muted { margin-top: 8px; color: rgb(var(--ui-dark)); font-size: 12px; }
 .npc-purchase-effect { position: fixed; z-index: 2101; pointer-events: none; color: #ff6262; font-size: 21px; font-weight: 700; line-height: 1; text-shadow: 0 2px 3px #000; animation: npc-purchase-float 750ms ease-out forwards; }
 .npc-purchase-effect-error { color: #ff8a63; font-size: 14px; }
