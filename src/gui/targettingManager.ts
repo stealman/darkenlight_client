@@ -448,9 +448,7 @@ export const TargetingManager = {
         if (!target || MyPlayer.isDead.value) return
 
         this.selectionClearedByClick = true
-        const repeat = MyPlayer.repeatingSpell
-        if (target === MyPlayer.myChar?.autoAttackTarget || target === MyPlayer.offensiveSpellTarget
-            || (repeat?.action === CharacterActions.MAGIC_ARROW && repeat.target === target)) {
+        if (target === MyPlayer.myChar?.autoAttackTarget || target === MyPlayer.offensiveSpellTarget) {
             MyPlayer.stopActions(true)
         } else {
             this.unselectTarget()

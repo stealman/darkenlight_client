@@ -43,7 +43,7 @@ import { GuiButtonsManager } from '@/gui/guiButtonsManager'
 import { GroundItemsManager } from '@/babylon/world/groundItemsManager'
 import { GoldManager } from '@/gui/goldManager'
 import { GfxManager } from '@/babylon/gfx/gfxManager'
-import { setSpellGlowEnabled } from '@/babylon/gfx/magicArrowEffect'
+import { configureSpellGlowLayer } from '@/babylon/gfx/spellGlowLayer'
 import { StaticsManager } from '@/babylon/world/statics/staticsManager'
 import { TreeManager } from '@/babylon/world/treeManager'
 import { BuildingManager } from '@/babylon/world/buildings/buildingManager'
@@ -396,7 +396,7 @@ export const Renderer = {
     },
 
     updateSpellGlow() {
-        if (this.scene) setSpellGlowEnabled(this.scene, Settings.isGlowLayerEnabled())
+        if (this.scene) configureSpellGlowLayer(this.scene, Settings.isGlowLayerEnabled())
     },
 
     createScene(engine: Engine) {

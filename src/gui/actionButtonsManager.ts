@@ -10,12 +10,8 @@ import { ConsumableHelper } from '@/data/items/consumableHelper'
 import { CharacterAction, CharacterActions } from '@/data/actions/characterActions'
 import { t } from '@/i18n'
 import { Connector } from '@/network/connector'
+import type { SkillSetTO } from '@/network/messageIfs'
 import { PowerStrike, PreciseShot } from '@/network/messages'
-import { MagicArrow } from '@game/game/spells/magicArrow'
-import { BurningFlames } from '@game/game/spells/burningFlames'
-import { HealingSpell } from '@game/game/spells/healingSpell'
-import { getSpellCast } from '@game/game/spells/spellTiming'
-import { MyCombatData } from '@/data/myCombatData'
 import { GameClasses } from '@/data/gameClass'
 import { WeaponCategories } from '@/data/items/item'
 import type { Attackable } from '@/GameManager'
@@ -48,8 +44,7 @@ class ActionButtonActionBinding {
     }
 }
 
-const starterActions = ['AUTO_ATTACK', 'HEAL']
-const mysticIntroCompletedActions = ['MAGIC_ARROW', 'AUTO_ATTACK', 'HEAL']
+const maxActionButtons = 10
 const previousMysticActions = ['MAGIC_ARROW', 'AUTO_ATTACK', 'HEALING_SPELL', 'HEAL', 'HEALING_POTION', 'MANA_POTION', 'CAMPING']
 const previousStarterBars = [
     ['AUTO_ATTACK', 'HEAL', 'HEALING_POTION', 'EQUIP_STORED_WEAPONS', 'STAMINA_POTION', 'CONSUMABLE_ITEM', 'CAMPING'],
@@ -72,7 +67,14 @@ function matchesActionBar(bindings: Map<number, ActionButtonActionBinding>, acti
 
 type StoredBindings = {bindings: [number, ActionButtonActionBinding][], introCompleted: boolean}
 
-function defaultBindings(actions: string[]) {
+function defaultBindings() {
+    const actions = ['AUTO_ATTACK', 'HEAL']
+    if (MyPlayer.myChar?.gameClass === GameClasses.MYSTIC) {
+        const skills = MyPlayer.myChar.skillSet
+        if (skills.magicArrow?.rank) actions.unshift('MAGIC_ARROW')
+        if (skills.burningFlames?.rank) actions.unshift('BURNING_FLAMES')
+        if (knowsHealingSpell()) actions.push('HEALING_SPELL')
+    }
     return new Map(actions.map((name, index) => [index + 1, new ActionButtonActionBinding(name, {})]))
 }
 
@@ -326,7 +328,7 @@ export const ActionButtonsManager = {
         this.opportunityButtonsPanel = document.getElementById('opportunity-action-buttons') as HTMLElement
         this.stopButton = document.getElementById('btn-action-stop') as HTMLElement
 
-        for (let i = 1; i <= 10; i++) {
+        for (let i = 1; i <= maxActionButtons; i++) {
             this.actionButtons.set(i, new ActionButton(i.toString()))
         }
 
@@ -344,7 +346,7 @@ export const ActionButtonsManager = {
         this.introCompleted = record?.introCompleted ?? false
         this.bindings = new Map(record?.bindings)
         if (!record || (!this.introCompleted && previousStarterBars.some(actions => matchesActionBar(this.bindings, actions)))) {
-            this.bindings = defaultBindings(starterActions)
+            this.bindings = defaultBindings()
         }
         if (escapeCompleted) this.applyIntroCompletion()
         if (!knowsHealingSpell()) {
@@ -360,13 +362,43 @@ export const ActionButtonsManager = {
     applyIntroCompletion() {
         if (this.introCompleted) return false
         this.introCompleted = true
-        if (MyPlayer.myChar?.gameClass === GameClasses.MYSTIC && matchesActionBar(this.bindings, starterActions)) {
-            this.bindings = defaultBindings(mysticIntroCompletedActions)
-        }
         if (MyPlayer.myChar?.gameClass === GameClasses.FIGHTER && InventoryManager.initializeFighterMineExitWeapons()) {
             this.bindings.set(4, new ActionButtonActionBinding(CharacterActions.EQUIP_STORED_WEAPONS.name, {}))
         }
         return true
+    },
+
+    onSkillsChanged(previous: SkillSetTO, skills: SkillSetTO) {
+        let changed = false
+        if (MyPlayer.myChar?.gameClass === GameClasses.MYSTIC) {
+            const bound = (name: string) => [...this.bindings.values()].some(binding => binding.name === name)
+            if (skills.magicArrow?.rank && !previous.magicArrow?.rank && !bound('MAGIC_ARROW')) {
+                let free = 2
+                while (free <= maxActionButtons && this.bindings.has(free)) free++
+                if (free <= maxActionButtons) {
+                    for (let i = free; i > 2; i--) this.bindings.set(i, this.bindings.get(i - 1)!)
+                    this.bindings.set(2, new ActionButtonActionBinding('MAGIC_ARROW', {}))
+                    changed = true
+                }
+            }
+            if (skills.healingSpell?.rank && !previous.healingSpell?.rank && !bound('HEALING_SPELL')) {
+                let free = Math.max(0, ...this.bindings.keys()) + 1
+                if (free > maxActionButtons) {
+                    free = maxActionButtons
+                    while (this.bindings.has(free)) free--
+                }
+                if (free > 0) {
+                    this.bindings.set(free, new ActionButtonActionBinding('HEALING_SPELL', {}))
+                    changed = true
+                }
+            }
+        }
+        if (changed) {
+            this.storeBindings()
+            this.renderActionButtons()
+            this.setActiveAction(MyPlayer.activeAction)
+        }
+        this.notifyBindingsChanged()
     },
 
     finishIntro() {
@@ -440,15 +472,15 @@ export const ActionButtonsManager = {
                     break
                 case CharacterActions.MAGIC_ARROW.name: {
                     if ((MyPlayer.myChar?.skillSet?.magicArrow?.rank ?? 0) < 1) break
-                    MyPlayer.toggleRepeatingSpell(CharacterActions.MAGIC_ARROW)
+                    MyPlayer.castOffensiveSpell('magicArrow')
                     break
                 }
                 case CharacterActions.BURNING_FLAMES.name:
-                    if ((MyPlayer.myChar?.skillSet?.burningFlames?.rank ?? 0) > 0) MyPlayer.castBurningFlames()
+                    if ((MyPlayer.myChar?.skillSet?.burningFlames?.rank ?? 0) > 0) MyPlayer.castOffensiveSpell('burningFlames')
                     break
                 case CharacterActions.HEALING_SPELL.name: {
                     if (!knowsHealingSpell()) break
-                    MyPlayer.toggleRepeatingSpell(CharacterActions.HEALING_SPELL)
+                    MyPlayer.toggleHealingSpell()
                     break
                 }
                 case CharacterActions.PRECISE_SHOT.name:
@@ -485,7 +517,7 @@ export const ActionButtonsManager = {
     setActiveAction(action: CharacterAction | null) {
         this.actionButtons.forEach((btn) => {
             if (btn.actionBinding && (btn.actionBinding.name === action?.name ||
-                btn.actionBinding.name === MyPlayer.repeatingSpell?.action.name ||
+                (MyPlayer.repeatingHeal && btn.actionBinding.name === CharacterActions.HEALING_SPELL.name) ||
                 (action?.name === CharacterActions.AUTO_ATTACK.name && MyPlayer.powerStrikeQueued && btn.actionBinding.name === CharacterActions.POWER_STRIKE.name) ||
                 (action?.name === CharacterActions.AUTO_ATTACK.name && MyPlayer.preciseShotQueued && btn.actionBinding.name === CharacterActions.PRECISE_SHOT.name) ||
                 (action?.name === CharacterActions.AUTO_ATTACK.name && (MyPlayer.powerStrikeQueued || MyPlayer.preciseShotQueued) &&
@@ -701,10 +733,6 @@ export const ActionButtonsManager = {
         return [actionButton.resolveImagePath(imageSrc)]
     },
 
-    getBindingDescriptionForIndex(index: number): string {
-        return this.getBindingDescriptionsForIndex(index)[0] ?? ''
-    },
-
     getBindingDescriptionsForIndex(index: number): string[] {
         const binding = this.bindings.get(index)
         if (!binding) return []
@@ -736,34 +764,6 @@ export const ActionButtonsManager = {
     getActionDescription(actionName: string): string {
         const action = CharacterActions.getActionByName(actionName)
         if (!action) return ''
-        const spell = actionName === CharacterActions.MAGIC_ARROW.name ? MagicArrow
-            : actionName === CharacterActions.HEALING_SPELL.name ? HealingSpell
-            : actionName === CharacterActions.BURNING_FLAMES.name ? BurningFlames : null
-        if (spell) {
-            const weapon = MyPlayer.myChar?.getWeapon()
-            const cast = getSpellCast(spell, weapon?.weaponCategory, MyCombatData.arcaneInterference,
-                weapon?.skillCooldownReduction, weapon?.manaEfficiency)
-            if (!cast) return action.descLoc + ' ' + t('messages.castingBlockedByInterference')
-            const locale = document.documentElement.lang || undefined
-            const stats = {
-                manaCost: spell.manaCost.toLocaleString(locale),
-                castTime: (cast.duration / 1000).toLocaleString(locale),
-                range: spell.range,
-            }
-            if ('duration' in spell) {
-                return action.descLoc + ' ' + t('actions.burningFlamesStats', {
-                    ...stats, damage: spell.damage, firePercent: spell.effectShares.fire * 100,
-                    duration: spell.duration.toLocaleString(locale),
-                })
-            }
-            const cooldownTime = (cast.cooldown / 1000).toLocaleString(locale)
-            if ('healing' in spell) {
-                return action.descLoc + ' ' + t('actions.healingSpellStats', {...stats, cooldownTime, healing: spell.healing})
-            }
-            return action.descLoc + ' ' + t('actions.magicArrowStats', {
-                ...stats, cooldownTime, damage: spell.damage, airPercent: spell.effectShares.air * 100,
-            })
-        }
         if (actionName !== CharacterActions.POWER_STRIKE.name && actionName !== CharacterActions.PRECISE_SHOT.name) return action.descLoc
 
         const preciseShot = actionName === CharacterActions.PRECISE_SHOT.name

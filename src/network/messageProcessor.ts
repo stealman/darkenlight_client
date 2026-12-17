@@ -788,16 +788,9 @@ export const MessageProcessor = {
 
     processCharacterSkillSetChange(data: SkillSetTO) {
         if (MyPlayer.myCharRef.value) {
-            const learnedBurningFlames = (data.burningFlames?.rank ?? 0) > 0 && !MyPlayer.myCharRef.value.skillSet?.burningFlames?.rank
+            const previous = MyPlayer.myCharRef.value.skillSet
             MyPlayer.myCharRef.value.skillSet = data
-            if (learnedBurningFlames) {
-                const slot = [...ActionButtonsManager.actionButtons.keys()].find(index => !ActionButtonsManager.bindings.has(index))
-                if (slot !== undefined) {
-                    ActionButtonsManager.setBindingForIndex(slot, CharacterActions.BURNING_FLAMES.name)
-                    return
-                }
-            }
-            ActionButtonsManager.notifyBindingsChanged()
+            ActionButtonsManager.onSkillsChanged(previous, data)
         }
     },
 

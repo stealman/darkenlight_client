@@ -21,6 +21,7 @@ test('reloading gathering sound banks replaces disposed sounds and every random 
     const exports = {}
     const dependencies = {
         '@babylonjs/core': {Sound},
+        './combatSoundTypes': loadTsWithStubs('src/babylon/audio/combatSoundTypes.ts'),
         '@/utils/utils': {Utils: {rollDice: () => selected}},
         '@/babylon/audio/audioUtils': {AudioUtils: {getVolumeRatioByDistance: () => 1}},
     }

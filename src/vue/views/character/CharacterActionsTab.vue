@@ -33,7 +33,7 @@
                         :key="descriptionIndex"
                         class="action-slot-description-line"
                     >
-                        <strong v-if="description.title" class="ui-text-gradient">{{ description.title }}</strong><span>{{ description.rest }}</span>
+                        <strong v-if="description.title" :class="actionTitleClass(getSelectedActionName(slotIndex))">{{ description.title }}</strong><span>{{ description.rest }}</span>
                     </div>
                 </div>
             </div>
@@ -86,7 +86,7 @@
                                         class="action-option-icon"
                                     />
                                     <div class="action-option-text">
-                                        <strong class="ui-text-gradient">{{ action.nameLoc }}</strong>
+                                        <strong :class="actionTitleClass(action.name)">{{ action.nameLoc }}</strong>
                                         <span>{{ getActionDescription(action.name) }}</span>
                                     </div>
                                 </div>
@@ -113,6 +113,15 @@ const availableActions = computed(() => {
 })
 const actionSelectionContentRef = ref<HTMLElement | null>(null)
 const { t } = useI18n()
+
+const actionTitleClass = (name: string | null) => {
+    switch (name) {
+        case 'BURNING_FLAMES': return 'spell-title--fire'
+        case 'MAGIC_ARROW': return 'spell-title--air'
+        case 'HEALING_SPELL': return 'spell-title--light'
+        default: return 'ui-text-gradient'
+    }
+}
 
 const getBindingIcons = (index: number) => {
     bindingsRevision.value
@@ -345,6 +354,18 @@ defineExpose({
 
 .action-slot-description span {
     color: rgb(var(--ui-dark));
+}
+
+.spell-title--fire {
+    color: rgb(var(--ui-accent-red));
+}
+
+.spell-title--air {
+    color: rgb(var(--ui-item-special-stat));
+}
+
+.spell-title--light {
+    color: rgb(var(--gui-gold));
 }
 
 .action-slot-description-line + .action-slot-description-line {

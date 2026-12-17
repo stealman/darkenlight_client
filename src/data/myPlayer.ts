@@ -40,7 +40,6 @@ import { ActionButtonsManager } from '@/gui/actionButtonsManager'
 import { Attackable } from '@/GameManager'
 import { GoldManager } from '@/gui/goldManager'
 import { InventoryManager } from '@/data/inventoryManager'
-import { isSpellWeapon } from '@game/character/items/codebook/weaponsCodebook'
 import { GuiButtonsManager } from '@/gui/guiButtonsManager'
 import { CharacterAction, CharacterActions } from '@/data/actions/characterActions'
 import { OverlayManager } from '@/gui/overlay/overlayManager'
@@ -50,7 +49,7 @@ import { ClientAffectGroup } from '@/data/affects'
 import { Controller } from '@/controlls/controller'
 import { MyCombatData } from '@/data/myCombatData'
 
-const SPELL_REQUEST_RETRY_DELAY = 1000
+const HEALING_REQUEST_RETRY_DELAY = 1000
 function castingBlocked() {
     if (MyCombatData.arcaneInterference < CASTING_INTERFERENCE_LIMIT) return false
     OnScreenMessageManager.addMessage(t('messages.castingBlockedByInterference'), OnScreenMessageSeverities.ERROR)
@@ -85,7 +84,7 @@ export const MyPlayer = {
 
     activeAction: null as CharacterAction | null,
     offensiveSpellTarget: null as Attackable | null,
-    repeatingSpell: null as {action: CharacterAction, target: Attackable, nextRequestAt: number} | null,
+    repeatingHeal: null as {targetId: number, nextRequestAt: number} | null,
 
     lastPotionUseTime: 0 as number,
     nextPotionUseTime: 0 as number,
@@ -173,7 +172,7 @@ export const MyPlayer = {
         this.myModel = null
         this.activeAction = null
         this.offensiveSpellTarget = null
-        this.repeatingSpell = null
+        this.repeatingHeal = null
         this.affectGroups = []
         this.nearFireplace = null
         fireplaceCheck.staticsRevision = -1
@@ -232,7 +231,7 @@ export const MyPlayer = {
 
         // Resolve common character onFrame logic
         this.myChar.onFrame(timeRate, actualTime, true)
-        this.repeatSpell(actualTime)
+        this.repeatHeal(actualTime)
 
         // Resolve heartbeat sound
         this.resolveLowHealthStatus(actualTime)
@@ -311,7 +310,7 @@ export const MyPlayer = {
     beginWorldTransition() {
         this.worldTransitionPending = true
         this.worldTransitionVersion++
-        this.clearRepeatingSpell()
+        this.clearRepeatingHeal()
         this.stopMovementForTeleport()
     },
 
@@ -339,81 +338,50 @@ export const MyPlayer = {
         GuiButtonsManager.setActiveAction(this.activeAction)
     },
 
-    castBurningFlames() {
+    castOffensiveSpell(spell: 'magicArrow' | 'burningFlames') {
         if (this.isDead.value || this.worldTransitionPending || castingBlocked()) return
         if (!TargetingManager.selectedTarget) TargetingManager.cycleThroughClosestTargets()
         const target = TargetingManager.selectedTarget
-        this.clearRepeatingSpell()
-        Connector.sendMessage(new CastBurningFlames(target?.id ?? 0, target?.getObjectType() ?? ''))
+        this.clearRepeatingHeal()
+        const Cast = spell === 'magicArrow' ? CastMagicArrow : CastBurningFlames
+        Connector.sendMessage(new Cast(target?.id ?? 0, target?.getObjectType() ?? ''))
     },
 
-    toggleRepeatingSpell(action: CharacterAction) {
+    toggleHealingSpell() {
         if (this.isDead.value || this.worldTransitionPending) return
-        if (this.repeatingSpell?.action === action || this.activeAction === action) {
+        if (this.repeatingHeal || this.activeAction === CharacterActions.HEALING_SPELL) {
             this.stopActions()
             return
         }
-
         if (castingBlocked()) return
-        const healing = action === CharacterActions.HEALING_SPELL
-        if (!healing && !TargetingManager.selectedTarget) TargetingManager.cycleThroughClosestTargets()
         const selected = TargetingManager.selectedTarget
-        const targetType = selected?.getObjectType() ?? ''
-        const target = healing && targetType !== 'C' ? this.myChar
-            : selected && Utils.getAttackTargetByTypeAndId(targetType, selected.id)
-        if (!target || (!healing && (target === this.myChar ||
-            (targetType === 'C' ? (target as Character).isBot || (target as Character).dead
-                : !TargetingManager.isAttackableTarget(target))))) {
-            if (!healing) Connector.sendMessage(new CastMagicArrow(selected?.id ?? 0, targetType))
-            return
-        }
-        if (healing && (target as Character).storyPose?.kind === 'groundSeated') return
-        if (!healing && !isSpellWeapon(this.myChar.getWeapon()?.weaponCategory)) {
-            Connector.sendMessage(new CastMagicArrow(target.id, targetType))
-            return
-        }
-
-        if (this.repeatingSpell) this.stopActions()
-        this.repeatingSpell = {action, target, nextRequestAt: 0}
+        const target = selected?.getObjectType() === 'C'
+            ? Utils.getAttackTargetByTypeAndId('C', selected.id) as Character | null : this.myChar
+        if (!target || target.storyPose?.kind === 'groundSeated') return
+        this.repeatingHeal = {targetId: target.id, nextRequestAt: 0}
         ActionButtonsManager.setActiveAction(this.activeAction)
-        this.repeatSpell(Date.now(), true)
+        this.repeatHeal(Date.now(), true)
     },
 
-    repeatSpell(time: number, starting = false) {
-        const repeat = this.repeatingSpell
+    repeatHeal(time: number, starting = false) {
+        const repeat = this.repeatingHeal
         if (!repeat || this.isDead.value || this.worldTransitionPending) return
         if (castingBlocked()) {
-            this.clearRepeatingSpell()
+            this.clearRepeatingHeal()
             return
         }
-
-        const healing = repeat.action === CharacterActions.HEALING_SPELL
-        const targetType = repeat.target.getObjectType()
-        const target = Utils.getAttackTargetByTypeAndId(targetType, repeat.target.id)
-        if (!healing && (target !== repeat.target || (targetType === 'C' && (target as Character).dead))) {
-            this.clearRepeatingSpell()
-            return
-        }
-        if (!target || this.activeAction === repeat.action || (!starting && this.activeAction) || time < repeat.nextRequestAt) return
-
-        const spell = healing ? HealingSpell : MagicArrow
-        const weapon = this.myChar.getWeapon()
-        if (this.myChar.mp < spellManaCost(spell.manaCost, MyCombatData.arcaneInterference, weapon?.manaEfficiency)) return
-        if (healing) {
-            if (time < this.healingSpellCooldownEnd || (target as Character).dead ||
-                (target === this.myChar ? this.myChar.hp >= this.myChar.maxHp : target.hpPercent >= 100)) return
-        } else if (!isSpellWeapon(weapon?.weaponCategory) || time < this.magicArrowCooldownEnd) {
-            return
-        }
-
-        // The simulation holds an accepted cast while the caster is moving or lacks range or line of sight.
-        repeat.nextRequestAt = time + SPELL_REQUEST_RETRY_DELAY
-        Connector.sendMessage(healing ? new CastHealingSpell(target.id) : new CastMagicArrow(target.id, targetType))
+        if (this.activeAction === CharacterActions.HEALING_SPELL || (!starting && this.activeAction)
+            || time < repeat.nextRequestAt || time < this.healingSpellCooldownEnd) return
+        const target = Utils.getAttackTargetByTypeAndId('C', repeat.targetId) as Character | null
+        if (!target || target.dead || (target === this.myChar ? this.myChar.hp >= this.myChar.maxHp : target.hpPercent >= 100)) return
+        if (this.myChar.mp < spellManaCost(HealingSpell.manaCost, MyCombatData.arcaneInterference, this.myChar.getWeapon()?.manaEfficiency)) return
+        repeat.nextRequestAt = time + HEALING_REQUEST_RETRY_DELAY
+        Connector.sendMessage(new CastHealingSpell(target.id))
     },
 
-    clearRepeatingSpell() {
-        if (!this.repeatingSpell) return
-        this.repeatingSpell = null
+    clearRepeatingHeal() {
+        if (!this.repeatingHeal) return
+        this.repeatingHeal = null
         ActionButtonsManager.setActiveAction(this.activeAction)
     },
 
@@ -566,7 +534,7 @@ export const MyPlayer = {
         this.isDead.value = true
         this.respawnAvailableAt.value = Date.now() + 20 * 1000
         this.autoRespawnAt.value = Date.now() + 15 * 60 * 1000
-        this.repeatingSpell = null
+        this.repeatingHeal = null
         this.setAction(null)
         this.myChar.die()
         TargetingManager.unselectTarget()
@@ -654,7 +622,7 @@ export const MyPlayer = {
         if (this.isDead.value) {
             return
         }
-        this.clearRepeatingSpell()
+        this.clearRepeatingHeal()
         MyPlayer.myChar.autoAttackTarget = null
         if (this.activeAction === CharacterActions.MAGIC_ARROW || this.activeAction === CharacterActions.HEALING_SPELL ||
             this.activeAction === CharacterActions.BURNING_FLAMES) this.setAction(null)

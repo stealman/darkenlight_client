@@ -3,7 +3,7 @@ import {
     Quaternion, Scene, ShaderMaterial, StandardMaterial, Texture, Vector3, VertexBuffer, VertexData,
 } from '@babylonjs/core'
 import { getMagicArrowFlightDuration, MagicArrow } from '@game/game/spells/magicArrow'
-import { configureSpellGlowLayer, trackSpellGlowMesh, untrackSpellGlowMesh } from '@/babylon/gfx/spellGlowLayer'
+import { trackSpellGlowMesh, untrackSpellGlowMesh } from '@/babylon/gfx/spellGlowLayer'
 
 const TAU = 2 * Math.PI
 const IMPACT_MS = 480
@@ -31,25 +31,6 @@ type ReadOrigin = (feet: Vector3, crystal: Vector3) => void
 const resources = new WeakMap<Scene, {
     wind: ShaderMaterial, spark: DynamicTexture, point: SpellMeshBatch, flash: SpellMeshBatch,
 }>()
-const transparentPreviewScenes = new WeakSet<Scene>()
-
-function spellAlphaMode(scene: Scene) {
-    // Additive blending leaves destination alpha unchanged on transparent canvases.
-    return transparentPreviewScenes.has(scene) ? Constants.ALPHA_LAYER_ACCUMULATE : Constants.ALPHA_ADD
-}
-
-export function setSpellGlowEnabled(scene: Scene, enabled: boolean, transparentPreview = false) {
-    if (transparentPreview !== transparentPreviewScenes.has(scene)) {
-        if (transparentPreview) transparentPreviewScenes.add(scene)
-        else transparentPreviewScenes.delete(scene)
-        const spells = resources.get(scene)
-        if (spells) {
-            spells.wind.alphaMode = spellAlphaMode(scene)
-            spells.flash.mesh.material!.alphaMode = spellAlphaMode(scene)
-        }
-    }
-    configureSpellGlowLayer(scene, enabled, transparentPreview)
-}
 
 function getResources(scene: Scene) {
     const existing = resources.get(scene)
@@ -81,7 +62,7 @@ function getResources(scene: Scene) {
                     vColor.a * tips * (feather * .74 + filament * .26));
             }`,
     }, {attributes: ['position', 'uv', 'color'], uniforms: ['worldViewProjection'], needAlphaBlending: true})
-    wind.alphaMode = spellAlphaMode(scene)
+    wind.alphaMode = Constants.ALPHA_ADD
     wind.backFaceCulling = false
     wind.disableDepthWrite = true
 
@@ -117,7 +98,7 @@ function getResources(scene: Scene) {
     const flash = new StandardMaterial('magicArrowFlash', scene)
     flash.disableLighting = true
     flash.disableDepthWrite = true
-    flash.alphaMode = spellAlphaMode(scene)
+    flash.alphaMode = Constants.ALPHA_ADD
     flash.diffuseTexture = spark
     flash.useAlphaFromDiffuseTexture = true
     flash.emissiveColor = FOAM
@@ -253,7 +234,7 @@ function createSparks(scene: Scene, texture: Texture, emitter: Vector3, capacity
     const sparks = new ParticleSystem('magicArrowSparks', capacity, scene)
     sparks.particleTexture = texture
     sparks.emitter = emitter
-    sparks.blendMode = transparentPreviewScenes.has(scene) ? ParticleSystem.BLENDMODE_STANDARD : ParticleSystem.BLENDMODE_ADD
+    sparks.blendMode = ParticleSystem.BLENDMODE_ADD
     sparks.minEmitBox.setAll(-0.025)
     sparks.maxEmitBox.setAll(0.025)
     sparks.direction1.set(-1, -0.55, -1)
@@ -327,7 +308,6 @@ export class MagicArrowEffect {
     private readonly flightUp = Vector3.Zero()
     private readonly bornAt = performance.now()
     private releasedAt: number | null = null
-    private chargeEndedAt: number | null = null
     private flightMs: number = 0
     private impactDistance = DEFAULT_IMPACT_DISTANCE_FROM_CENTER
     private trackTarget?: (position: Vector3) => void
@@ -339,7 +319,7 @@ export class MagicArrowEffect {
     get phase() { return this.impacted ? 'impact' : this.releasedAt === null ? 'charge' : 'flight' }
 
     constructor(private readonly scene: Scene, private readonly readOrigin: ReadOrigin,
-                detail: MagicArrowDetail, private readonly previewSpeed = 1, private readonly layerMask?: number,
+                detail: MagicArrowDetail, private readonly previewSpeed = 1,
                 private readonly castDuration: number = MagicArrow.castDuration) {
         const spells = getResources(scene)
         const {spark, point, flash} = spells
@@ -350,22 +330,6 @@ export class MagicArrowEffect {
         this.windMotes = detail === 'HIGH'
             ? createWindMotes(scene, spark, this.feet, sparksProfile.windMoteRate, previewSpeed)
             : null
-        if (layerMask !== undefined) {
-            this.sparks.layerMask = layerMask
-            // Draw larger particles above the character in the small preview card.
-            this.sparks.renderingGroupId = 1
-            this.sparks.minSize *= 1.5
-            this.sparks.maxSize *= 1.5
-            if (this.windMotes) {
-                this.windMotes.layerMask = layerMask
-                this.windMotes.renderingGroupId = 1
-                this.windMotes.minSize *= 1.5
-                this.windMotes.maxSize *= 1.5
-                this.windMotes.emitRate *= 1.5
-            }
-            point.mesh.layerMask |= layerMask
-            flash.mesh.layerMask |= layerMask
-        }
         this.point.scale.set(1.13, 1.13, 1.18)
         point.instances.add(this.point)
         flash.instances.add(this.flash)
@@ -373,13 +337,6 @@ export class MagicArrowEffect {
         trackSpellGlowMesh(flash.mesh)
         // Publish each spell's transforms before the scene batches upload them.
         this.observer = scene.onBeforeRenderObservable.add(() => this.update(performance.now()), -1, true)
-    }
-
-    finishCharge() {
-        this.chargeEndedAt = performance.now()
-        this.flash.color.a = 0
-        this.sparks.stop()
-        this.windMotes?.stop()
     }
 
     release(target: Vector3, flightMs?: number, trackTarget?: (position: Vector3) => void,
@@ -400,7 +357,6 @@ export class MagicArrowEffect {
         this.impactDistance = impactDistance
         this.updateContactPoint()
         this.releasedAt = performance.now()
-        this.chargeEndedAt = this.releasedAt
         this.projectileRibbons = this.createRibbons(this.profile.ribbons)
         this.launchSparks = this.emitLaunchSparks()
         this.sparks.emitRate = sparksProfile.flightRate
@@ -464,7 +420,6 @@ export class MagicArrowEffect {
     private createRibbons(count: number) {
         const {wind} = getResources(this.scene)
         const strips = new WindRibbons(this.scene, wind, count, this.profile.segments)
-        if (this.layerMask !== undefined) strips.mesh.layerMask = this.layerMask
         trackSpellGlowMesh(strips.mesh)
         return strips
     }
@@ -482,21 +437,6 @@ export class MagicArrowEffect {
     }
 
     private update(time: number) {
-        if (this.chargeEndedAt !== null) {
-            const fadeElapsed = (time - this.chargeEndedAt) * this.previewSpeed
-            if (this.chargeRibbons) {
-                if (fadeElapsed < CHARGE_FADE_MS) {
-                    this.updateChargeRibbons((this.chargeEndedAt - this.bornAt) * this.previewSpeed, fadeElapsed)
-                } else {
-                    this.disposeRibbons(this.chargeRibbons)
-                    this.chargeRibbons = null
-                }
-            }
-            if (this.releasedAt === null) {
-                if (fadeElapsed >= IMPACT_MS) this.dispose()
-                return
-            }
-        }
         if (this.releasedAt === null) {
             const elapsed = (time - this.bornAt) * this.previewSpeed
             if (elapsed > this.castDuration + 500) {
@@ -507,6 +447,14 @@ export class MagicArrowEffect {
             return
         }
         const elapsed = (time - this.releasedAt) * this.previewSpeed
+        if (this.chargeRibbons) {
+            if (elapsed < CHARGE_FADE_MS) {
+                this.updateChargeRibbons((this.releasedAt - this.bornAt) * this.previewSpeed, elapsed)
+            } else {
+                this.disposeRibbons(this.chargeRibbons)
+                this.chargeRibbons = null
+            }
+        }
         if (elapsed < this.flightMs) this.updateFlight(elapsed)
         else if (elapsed < this.flightMs + IMPACT_MS) this.updateImpact(elapsed - this.flightMs)
         else this.dispose()
@@ -515,7 +463,7 @@ export class MagicArrowEffect {
     private updateCharge(elapsed: number) {
         this.readOrigin(this.feet, this.crystal)
         const progress = clamp01(elapsed / this.castDuration)
-        this.sparks.emitRate = sparksProfile.chargeRate * (0.26 + 0.74 * progress * progress) * (this.layerMask === undefined ? 1 : 1.5)
+        this.sparks.emitRate = sparksProfile.chargeRate * (0.26 + 0.74 * progress * progress)
         this.drawFlash(this.crystal, 0.22 + 0.41 * progress, progress ** 1.6 * (0.59 + 0.22 * Math.sin(elapsed * 0.037)))
         this.updateChargeRibbons(elapsed)
     }

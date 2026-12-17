@@ -65,7 +65,7 @@ function getState(scene: Scene) {
     return state
 }
 
-export function configureSpellGlowLayer(scene: Scene, enabled: boolean, transparent: boolean) {
+export function configureSpellGlowLayer(scene: Scene, enabled: boolean, transparent = false) {
     const state = getState(scene)
     if (state.transparent !== transparent) {
         state.transparent = transparent

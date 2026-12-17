@@ -56,7 +56,7 @@ export const ConsumableHelper = {
             Connector.sendMessage(new ConsumeItemMsg(cbId))
         }
 
-        if (this.getManaPotionIds().includes(cbId) && MyPlayer.myChar.mpPercent < 100) {
+        if (this.getManaPotionIds().includes(cbId) && MyPlayer.myChar.mp < MyPlayer.myChar.maxMp) {
             Connector.sendMessage(new ConsumeItemMsg(cbId))
         }
 

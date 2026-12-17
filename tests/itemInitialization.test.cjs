@@ -38,7 +38,7 @@ test('item definitions initialize without player, networking or rendering depend
             ...ConsumablesCodebook.staminaPotionIds, ...ConsumablesCodebook.foodIds]) {
             const item = new Item(id, id, 'R', 0, null, null, null, new Map())
             assert.equal(item.isConsumable(), true)
-            assert.equal(ConsumablesCodebook.isItemPotion(id), id !== 351)
+            assert.equal(ConsumablesCodebook.isItemPotion(id), !ConsumablesCodebook.foodIds.includes(id))
         }
         for (const id of [...ConsumablesCodebook.woodIds, 9999]) {
             const item = new Item(id, id, 'R', 0, null, null, null, new Map())

@@ -34,6 +34,36 @@ function loadConnector(processResponse = async () => {}, clock = Date, player = 
     return {connector: exports.Connector, transports}
 }
 
+test('mana potion hotbar and inventory use current MP after casting and respect the shared cooldown', () => {
+    const sent = []
+    const player = {myChar: {mp: 50, maxMp: 50}, isDead: {value: false}, nextPotionUseTime: 0}
+    const deps = {
+        '@/data/myPlayer': {MyPlayer: player},
+        '@/data/inventoryManager': {InventoryManager: {getTotalResourceItemCountByType: id => [1011, 1013].includes(id) ? 1 : 0}},
+        '@/network/connector': {Connector: {sendMessage: msg => sent.push(msg)}},
+        '@/network/messages': loadTsWithStubs('src/network/messages.ts'),
+        '@/gui/onScreenMessageManager': {OnScreenMessageManager: {addMessage() {}}},
+        '@/i18n': {t: key => key},
+    }
+    const consumables = loadTsWithStubs('src/data/items/consumableHelper.ts', deps, ['./consumablesCodebook'])
+    const {ActionButtonsManager: manager} = loadTsWithStubs('src/gui/actionButtonsManager.ts', {
+        ...deps,
+        '@/data/items/consumableHelper': consumables,
+        '@/data/items/item': {WeaponCategories: {}},
+        '@/data/actions/characterActions': loadTsWithStubs('src/data/actions/characterActions.ts'),
+        '@/babylon/audio/audioManager': {AudioManager: {playGuiButtonClick() {}}},
+    })
+    manager.actionButtons.set(6, {actionBinding: {name: 'MANA_POTION'}})
+    manager.onclickActionButton(6)
+    assert.equal(sent.length, 0)
+    player.myChar.mp = 42.5
+    manager.onclickActionButton(6)
+    consumables.ConsumableHelper.clickOnConsumeItem(1011)
+    player.nextPotionUseTime = Date.now() + 10000
+    manager.onclickActionButton(6)
+    assert.deepEqual(sent.map(msg => [msg.t, msg.d.cbId]), [[19, 1013], [19, 1011]])
+})
+
 test('local hotkeys stay with their save and character even when game IDs are reused', async t => {
     const savedWindow = globalThis.window
     const savedStorage = globalThis.localStorage
@@ -58,13 +88,15 @@ test('local hotkeys stay with their save and character even when game IDs are re
         './consumablesCodebook': load('data/items/consumablesCodebook.ts'),
         '@/data/inventoryManager': inventoryModule,
     })
+    const starterSkills = {burningFlames: {rank: 1}}
+    const char = {gameClass: classes.GameClasses.MYSTIC, skillSet: starterSkills}
     const {ActionButtonsManager: manager} = load('gui/actionButtonsManager.ts', {
         '@/data/actions/characterActions': load('data/actions/characterActions.ts'),
         '@/data/gameClass': classes,
         '@/data/inventoryManager': inventoryModule,
         '@/data/items/consumableHelper': consumables,
         '@/data/items/item': {WeaponCategories: {SWORD: 'SWORD', AXE: 'AXE', POLEARM: 'POLEARM', MACE: 'MACE', WAND: 'WAND'}},
-        '@/data/myPlayer': {MyPlayer: {myChar: {gameClass: classes.GameClasses.MYSTIC}}},
+        '@/data/myPlayer': {MyPlayer: {myChar: char}},
         '@/network/connector': {Connector: connector},
     })
     manager.renderActionButtons = () => {}
@@ -74,7 +106,7 @@ test('local hotkeys stay with their save and character even when game IDs are re
     await connector.initialize('play', profile)
     manager.loadBindingsForCharacter(1, profile.name)
     const bindingNames = () => [...manager.bindings].map(([index, binding]) => [index, binding.name])
-    const starterBar = [[1, 'AUTO_ATTACK'], [2, 'HEAL']]
+    const starterBar = [[1, 'BURNING_FLAMES'], [2, 'AUTO_ATTACK'], [3, 'HEAL']]
     assert.deepEqual(bindingNames(), starterBar)
     assert.equal(manager.getManaPotionImage(), '/images/items/resources/potions/mana.png')
     const small = {cbType: 'R', cbId: 1011, imgUrl: 'images/items/resources/potions/mana_small.png'}
@@ -118,16 +150,41 @@ test('local hotkeys stay with their save and character even when game IDs are re
 
     manager.loadBindingsForCharacter(1, 'Druhý Mystic', true)
     manager.finishIntro()
-    const mysticAfterIntro = [[1, 'MAGIC_ARROW'], [2, 'AUTO_ATTACK'], [3, 'HEAL']]
-    assert.deepEqual(bindingNames(), mysticAfterIntro)
-    manager.loadBindingsForCharacter(1, 'Druhý Mystic', false, true)
-    assert.deepEqual(bindingNames(), mysticAfterIntro)
-    storeLegacy(['AUTO_ATTACK', 'HEAL'])
+    assert.deepEqual(bindingNames(), starterBar)
     manager.loadBindingsForCharacter(1, 'Druhý Mystic', false, true)
     assert.deepEqual(bindingNames(), starterBar)
-    settings.set(manager.actionBindingKey, JSON.stringify([...manager.bindings]))
+    storeLegacy(['AUTO_ATTACK', 'HEAL'])
     manager.loadBindingsForCharacter(1, 'Druhý Mystic', false, true)
-    assert.deepEqual(bindingNames(), mysticAfterIntro)
+    assert.deepEqual(bindingNames(), [[1, 'AUTO_ATTACK'], [2, 'HEAL']])
+
+    const learn = skill => {
+        const previous = char.skillSet
+        char.skillSet = {...previous, [skill]: {rank: 1}}
+        manager.onSkillsChanged(previous, char.skillSet)
+    }
+    for (const first of ['magicArrow', 'healingSpell']) {
+        char.skillSet = starterSkills
+        manager.loadBindingsForCharacter(1, 'Druhý Mystic', true, true)
+        learn(first)
+        const withArrow = [[1, 'BURNING_FLAMES'], [2, 'MAGIC_ARROW'], [3, 'AUTO_ATTACK'], [4, 'HEAL']]
+        assert.deepEqual(bindingNames(), first === 'magicArrow' ? withArrow : [...starterBar, [4, 'HEALING_SPELL']])
+        learn(first === 'magicArrow' ? 'healingSpell' : 'magicArrow')
+        manager.loadBindingsForCharacter(1, 'Druhý Mystic', false, true)
+        assert.deepEqual(bindingNames(), [...withArrow, [5, 'HEALING_SPELL']])
+        manager.bindings.delete(2)
+        learn('magicArrow')
+        assert.equal(manager.bindings.has(2), false)
+    }
+    char.skillSet = starterSkills
+    manager.loadBindingsForCharacter(1, 'Druhý Mystic', true, true)
+    const item = {name: 'CONSUMABLE_ITEM', data: {cbId: 351}}
+    manager.bindings.set(4, item)
+    manager.bindings.set(7, {name: 'CAMPING', data: {}})
+    learn('magicArrow')
+    assert.equal(manager.bindings.get(5), item)
+    assert.equal(manager.bindings.get(7).name, 'CAMPING')
+    learn('healingSpell')
+    assert.equal(manager.bindings.get(8).name, 'HEALING_SPELL')
 
     await connector.initialize('play', profile)
     manager.loadBindingsForCharacter(1, profile.name)

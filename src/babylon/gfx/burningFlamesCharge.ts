@@ -1,6 +1,6 @@
-import { Color3, Constants, Mesh, MeshBuilder, Observer, Scene, ShaderMaterial, StandardMaterial, Vector3, VertexBuffer, VertexData } from '@babylonjs/core'
+import { Color3, Constants, Mesh, MeshBuilder, Observer, ParticleSystem, Scene, ShaderMaterial, StandardMaterial, Vector3, VertexBuffer, VertexData } from '@babylonjs/core'
 import { BurningFlames } from '@game/game/spells/burningFlames'
-import { createElementalLayer } from './elementalWeaponParticles'
+import { createElementalBurst, createElementalLayer } from './elementalWeaponParticles'
 import { trackSpellGlowMesh, untrackSpellGlowMesh } from './spellGlowLayer'
 
 const FADE_MS = 430
@@ -18,6 +18,8 @@ export class BurningFlamesCharge {
     private readonly observer: Observer<Scene>
     private readonly flame: ReturnType<typeof createElementalLayer>
     private readonly embers: ReturnType<typeof createElementalLayer>
+    private readonly cinders: ReturnType<typeof createElementalLayer>
+    private burst: ReturnType<typeof createElementalBurst> = []
     private readonly core: Mesh
     private readonly coreMaterial: StandardMaterial
     private readonly material: ShaderMaterial
@@ -26,7 +28,8 @@ export class BurningFlamesCharge {
     isDisposed = false
 
     constructor(private readonly scene: Scene, private readonly readOrigin: (feet: Vector3, crystal: Vector3) => void,
-                detail: FireEffectDetail, private readonly speed = 1, private readonly castDuration: number = BurningFlames.castDuration) {
+                private readonly detail: FireEffectDetail, private readonly speed = 1,
+                private readonly castDuration: number = BurningFlames.castDuration, layerMask?: number) {
         readOrigin(this.feet, this.crystal)
         this.center.copyFrom(this.crystal)
         const strands = detail === 'LOW' ? 2 : 3
@@ -54,7 +57,7 @@ export class BurningFlamesCharge {
         }, {attributes: ['position', 'uv'], uniforms: ['worldViewProjection', 'strength'], needAlphaBlending: true})
         this.material.backFaceCulling = false
         this.material.disableDepthWrite = true
-        this.material.alphaMode = Constants.ALPHA_ADD
+        this.material.alphaMode = layerMask === undefined ? Constants.ALPHA_ADD : Constants.ALPHA_LAYER_ACCUMULATE
         this.material.setFloat('strength', .0)
         const uvs: number[] = []
         const indices: number[] = []
@@ -66,7 +69,7 @@ export class BurningFlamesCharge {
                 indices.push(vertex, vertex + 1, vertex + 2, vertex + 1, vertex + 3, vertex + 2)
             }
         }
-        this.ribbons = Array.from({length: strands}, () => {
+        this.ribbons = Array.from({length: strands + 1}, () => {
             const positions = new Float32Array(SAMPLES * 6)
             const mesh = new Mesh('burningFlamesFilament', scene)
             const geometry = new VertexData()
@@ -110,22 +113,59 @@ export class BurningFlamesCharge {
         this.embers.maxSize = .095
         this.embers.emitRate = 0
         this.embers.updateSpeed *= speed
+        this.cinders = createElementalLayer(scene, 'burningFlamesCinders', 'ember', this.feet, 36)
+        this.cinders.startPositionFunction = (_, position) => {
+            const angle = Math.random() * TAU
+            const r = .32 + .26 * Math.random()
+            position.copyFrom(this.feet).addInPlaceFromFloats(r * Math.cos(angle), .08 + Math.random() * .45, r * Math.sin(angle))
+        }
+        this.cinders.direction1.set(-.42, 1.25, -.42)
+        this.cinders.direction2.set(.42, 2.45, .42)
+        this.cinders.minLifeTime = .32
+        this.cinders.maxLifeTime = .68
+        this.cinders.minSize = .032
+        this.cinders.maxSize = .084
+        this.cinders.emitRate = 0
+        this.cinders.updateSpeed *= speed
+        if (layerMask !== undefined) {
+            for (const {mesh} of this.ribbons) mesh.layerMask = layerMask
+            this.core.layerMask = layerMask
+            for (const particles of [this.flame, this.embers, this.cinders]) {
+                particles.layerMask = layerMask
+                particles.blendMode = ParticleSystem.BLENDMODE_STANDARD
+            }
+        }
+        this.cinders.start()
         this.flame.start()
         this.embers.start()
         this.observer = scene.onBeforeRenderObservable.add(() => this.update(performance.now()))
     }
 
     finishCharge() {
+        if (this.isDisposed || this.releasedAt !== null) return
         this.releasedAt = performance.now()
-        this.embers.manualEmitCount = 14
-        this.embers.emitRate = 0
+        this.readOrigin(this.feet, this.crystal)
+        this.center.copyFrom(this.crystal).addInPlaceFromFloats(0, .06, 0)
+        this.cinders.stop()
+        this.embers.stop()
         this.flame.stop()
+        const outward = this.center.subtract(this.feet)
+        outward.y = 0
+        this.burst = createElementalBurst(this.scene, 'fire', this.center, outward.normalize(),
+            this.detail === 'LOW' ? .42 : this.detail === 'MEDIUM' ? .66 : .85)
+        for (const particles of this.burst) {
+            particles.layerMask = this.core.layerMask
+            if (this.flame.blendMode === ParticleSystem.BLENDMODE_STANDARD) particles.blendMode = ParticleSystem.BLENDMODE_STANDARD
+            particles.updateSpeed *= this.speed
+        }
     }
 
     dispose() {
         if (this.isDisposed) return
         this.isDisposed = true
         this.scene.onBeforeRenderObservable.remove(this.observer)
+        for (const particles of this.burst) particles.dispose()
+        this.cinders.dispose()
         this.embers.dispose()
         this.flame.dispose()
         for (const {mesh} of this.ribbons) {
@@ -140,9 +180,12 @@ export class BurningFlamesCharge {
 
     private update(now: number) {
         const elapsed = (now - this.startedAt) * this.speed
-        const fade = this.releasedAt === null ? 0 : (now - this.releasedAt) * this.speed / FADE_MS
+        const released = this.releasedAt === null ? 0 : (now - this.releasedAt) * this.speed
+        const fade = released / FADE_MS
         if (fade >= 1) {
-            this.dispose()
+            this.core.setEnabled(false)
+            for (const {mesh} of this.ribbons) mesh.setEnabled(false)
+            if (released >= 720) this.dispose()
             return
         }
         const progress = Math.min(1, elapsed / this.castDuration)
@@ -154,15 +197,17 @@ export class BurningFlamesCharge {
             this.flame.minSize = .20 + progress * .08
             this.flame.maxSize = .32 + progress * .13
             this.embers.emitRate = rise * (22 + 41 * progress)
+            this.cinders.emitRate = rise * (this.detail === 'LOW' ? 23 : 47)
         }
         const radius = (.14 + .26 * progress + .31 * fade) * (.96 + .07 * Math.sin(elapsed / 49))
         const spin = TAU * (elapsed / 470 + progress * progress * .38)
         this.core.position.copyFrom(this.center)
         this.core.scaling.setAll((.068 + progress * .068) * rise * (1 - fade) ** 2)
         this.material.setFloat('strength', .76 * rise * (1 - fade) ** 1.7)
-        for (let strand = 0; strand < this.ribbons.length; strand++) {
+        const strands = this.ribbons.length - 1
+        for (let strand = 0; strand < strands; strand++) {
             const {positions, mesh} = this.ribbons[strand]
-            const phase = spin + strand / this.ribbons.length * TAU
+            const phase = spin + strand / strands * TAU
             for (let i = 0; i < SAMPLES; i++) {
                 const u = i / (SAMPLES - 1)
                 const angle = phase - 3.9 * (1 - u)
@@ -183,5 +228,22 @@ export class BurningFlamesCharge {
             }
             mesh.updateVerticesData(VertexBuffer.PositionKind, positions, false)
         }
+        // A thin rising spiral draws the eye up from the caster to the staff.
+        const {positions, mesh} = this.ribbons[strands]
+        for (let i = 0; i < SAMPLES; i++) {
+            const u = i / (SAMPLES - 1)
+            const angle = spin * .46 + u * TAU * 1.12
+            const r = .57 - .16 * u + .04 * Math.sin(3 * angle)
+            const x = this.feet.x + r * Math.cos(angle)
+            const z = this.feet.z + r * Math.sin(angle)
+            const y = this.feet.y + .08 + u * (.54 + progress * .94) + .46 * fade
+            const width = .034 * Math.sin(Math.PI * u) * (1 - fade)
+            const vertex = i * 6
+            positions[vertex] = positions[vertex + 3] = x
+            positions[vertex + 1] = y - width
+            positions[vertex + 4] = y + width
+            positions[vertex + 2] = positions[vertex + 5] = z
+        }
+        mesh.updateVerticesData(VertexBuffer.PositionKind, positions, false)
     }
 }

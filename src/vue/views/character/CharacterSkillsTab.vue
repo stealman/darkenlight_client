@@ -75,7 +75,7 @@
                                     <span class="skill-detail-label">{{ t('skills.details.classMaximumRank') }}</span>
                                     <strong class="skill-detail-value">{{ getSkillRankName(skill.cap) }}</strong>
                                 </div>
-                                <div v-if="skill.category !== 'magic'" class="skill-bonus-list">
+                                <div class="skill-bonus-list">
                                     <div v-if="skill.key === 'preciseShot'" class="skill-bonus-row">
                                         <span
                                             class="skill-bonus-label"
@@ -103,41 +103,43 @@
                                         </span>
                                         <strong v-else class="skill-bonus-value skill-bonus-value--unknown">{{ unknownBonusLabel }}</strong>
                                     </div>
-                                    <div class="skill-bonus-row">
-                                        <span
-                                            class="skill-bonus-label"
-                                            :class="{ 'skill-bonus-label--active': skill.expertBonusUnlocked, 'skill-bonus-label--unknown': skill.cap < 4 || (skill.key !== 'shields' && skill.key !== 'bows' && skill.key !== 'hunting' && skill.key !== 'mining' && skill.key !== 'lumberjacking' && skill.key !== 'cooking') }"
-                                        >{{ t('skills.bonuses.expertBonus') }}</span>
-                                        <span v-if="skill.cap >= 4 && skill.key === 'cooking'" class="skill-bonus-value" :class="{ 'skill-bonus-value--pending': !skill.expertBonusUnlocked }">{{ t('skills.bonuses.cookingSavings', {percent: 10}) }}</span>
-                                        <span v-else-if="skill.cap >= 4 && skill.key === 'hunting'" class="skill-bonus-value" :class="{ 'skill-bonus-value--pending': !skill.expertBonusUnlocked }">{{ t('skills.bonuses.huntingExtraMaterial', { percent: 25 }) }}</span>
-                                        <span v-else-if="skill.cap >= 4 && (skill.key === 'mining' || skill.key === 'lumberjacking')" class="skill-bonus-value" :class="{ 'skill-bonus-value--pending': !skill.expertBonusUnlocked }">{{ t(skill.key === 'lumberjacking' ? 'skills.bonuses.lumberjackingStaminaReduction' : 'skills.bonuses.miningStaminaReduction', { percent: 15 }) }}</span>
-                                        <span v-else-if="skill.cap >= 4 && skill.key === 'shields'" class="skill-bonus-value" :class="{ 'skill-bonus-value--pending': !skill.expertBonusUnlocked }">{{ t('skills.bonuses.halvesShieldPrecisionPenalty') }}</span>
-                                        <span v-else-if="skill.cap >= 4 && skill.key === 'bows'" class="skill-bonus-value" :class="{ 'skill-bonus-value--pending': !skill.expertBonusUnlocked }">{{ t('skills.bonuses.eliminatesLongRangePenalty') }}</span>
-                                        <strong v-else class="skill-bonus-value skill-bonus-value--unknown">{{ unknownBonusLabel }}</strong>
-                                    </div>
-                                    <div class="skill-bonus-row">
-                                        <span
-                                            class="skill-bonus-label"
-                                            :class="{ 'skill-bonus-label--active': skill.masterBonusUnlocked, 'skill-bonus-label--unknown': skill.cap < 7 || (skill.key !== 'shields' && skill.key !== 'bows' && skill.key !== 'hunting' && skill.key !== 'mining' && skill.key !== 'lumberjacking' && skill.key !== 'cooking') }"
-                                        >{{ t('skills.bonuses.masterBonus') }}</span>
-                                        <span v-if="skill.cap >= 7 && skill.key === 'cooking'" class="skill-bonus-value" :class="{ 'skill-bonus-value--pending': !skill.masterBonusUnlocked }">{{ t('skills.bonuses.cookingSavings', {percent: 20}) }}</span>
-                                        <span v-else-if="skill.cap >= 7 && skill.key === 'hunting'" class="skill-bonus-value" :class="{ 'skill-bonus-value--pending': !skill.masterBonusUnlocked }">{{ t('skills.bonuses.huntingExtraMaterial', { percent: 50 }) }}</span>
-                                        <span v-else-if="skill.cap >= 7 && (skill.key === 'mining' || skill.key === 'lumberjacking')" class="skill-bonus-value" :class="{ 'skill-bonus-value--pending': !skill.masterBonusUnlocked }">{{ t(skill.key === 'lumberjacking' ? 'skills.bonuses.lumberjackingStaminaReduction' : 'skills.bonuses.miningStaminaReduction', { percent: 30 }) }}</span>
-                                        <span v-else-if="skill.cap >= 7 && skill.key === 'shields'" class="skill-bonus-value" :class="{ 'skill-bonus-value--pending': !skill.masterBonusUnlocked }">{{ t('skills.bonuses.eliminatesShieldPrecisionPenalty') }}</span>
-                                        <span v-else-if="skill.cap >= 7 && skill.key === 'bows'" class="skill-bonus-value" :class="{ 'skill-bonus-value--pending': !skill.masterBonusUnlocked }">{{ t('skills.bonuses.halvesShortRangePenalty') }}</span>
-                                        <strong v-else class="skill-bonus-value skill-bonus-value--unknown">{{ unknownBonusLabel }}</strong>
-                                    </div>
-                                    <div class="skill-bonus-row">
-                                        <span
-                                            class="skill-bonus-label"
-                                            :class="{ 'skill-bonus-label--active': skill.grandmasterBonusUnlocked, 'skill-bonus-label--unknown': skill.cap < 10 || (skill.key !== 'bows' && skill.key !== 'hunting' && skill.key !== 'mining' && skill.key !== 'lumberjacking' && skill.key !== 'cooking') }"
-                                        >{{ t('skills.bonuses.grandmasterBonus') }}</span>
-                                        <span v-if="skill.cap >= 10 && skill.key === 'cooking'" class="skill-bonus-value" :class="{ 'skill-bonus-value--pending': !skill.grandmasterBonusUnlocked }">{{ t('skills.bonuses.cookingSavings', {percent: 30}) }}</span>
-                                        <span v-else-if="skill.cap >= 10 && skill.key === 'hunting'" class="skill-bonus-value" :class="{ 'skill-bonus-value--pending': !skill.grandmasterBonusUnlocked }">{{ t('skills.bonuses.huntingExtraMaterial', { percent: 75 }) }}</span>
-                                        <span v-else-if="skill.cap >= 10 && (skill.key === 'mining' || skill.key === 'lumberjacking')" class="skill-bonus-value" :class="{ 'skill-bonus-value--pending': !skill.grandmasterBonusUnlocked }">{{ t(skill.key === 'lumberjacking' ? 'skills.bonuses.lumberjackingStaminaReduction' : 'skills.bonuses.miningStaminaReduction', { percent: 45 }) }}</span>
-                                        <span v-else-if="skill.cap >= 10 && skill.key === 'bows'" class="skill-bonus-value" :class="{ 'skill-bonus-value--pending': !skill.grandmasterBonusUnlocked }">{{ t('skills.bonuses.eliminatesShortRangePenalty') }}</span>
-                                        <strong v-else class="skill-bonus-value skill-bonus-value--unknown">{{ unknownBonusLabel }}</strong>
-                                    </div>
+                                    <template v-if="skill.category !== 'magic'">
+                                        <div class="skill-bonus-row">
+                                            <span
+                                                class="skill-bonus-label"
+                                                :class="{ 'skill-bonus-label--active': skill.expertBonusUnlocked, 'skill-bonus-label--unknown': skill.cap < 4 || (skill.key !== 'shields' && skill.key !== 'bows' && skill.key !== 'hunting' && skill.key !== 'mining' && skill.key !== 'lumberjacking' && skill.key !== 'cooking') }"
+                                            >{{ t('skills.bonuses.expertBonus') }}</span>
+                                            <span v-if="skill.cap >= 4 && skill.key === 'cooking'" class="skill-bonus-value" :class="{ 'skill-bonus-value--pending': !skill.expertBonusUnlocked }">{{ t('skills.bonuses.cookingSavings', {percent: 10}) }}</span>
+                                            <span v-else-if="skill.cap >= 4 && skill.key === 'hunting'" class="skill-bonus-value" :class="{ 'skill-bonus-value--pending': !skill.expertBonusUnlocked }">{{ t('skills.bonuses.huntingExtraMaterial', { percent: 25 }) }}</span>
+                                            <span v-else-if="skill.cap >= 4 && (skill.key === 'mining' || skill.key === 'lumberjacking')" class="skill-bonus-value" :class="{ 'skill-bonus-value--pending': !skill.expertBonusUnlocked }">{{ t(skill.key === 'lumberjacking' ? 'skills.bonuses.lumberjackingStaminaReduction' : 'skills.bonuses.miningStaminaReduction', { percent: 15 }) }}</span>
+                                            <span v-else-if="skill.cap >= 4 && skill.key === 'shields'" class="skill-bonus-value" :class="{ 'skill-bonus-value--pending': !skill.expertBonusUnlocked }">{{ t('skills.bonuses.halvesShieldPrecisionPenalty') }}</span>
+                                            <span v-else-if="skill.cap >= 4 && skill.key === 'bows'" class="skill-bonus-value" :class="{ 'skill-bonus-value--pending': !skill.expertBonusUnlocked }">{{ t('skills.bonuses.eliminatesLongRangePenalty') }}</span>
+                                            <strong v-else class="skill-bonus-value skill-bonus-value--unknown">{{ unknownBonusLabel }}</strong>
+                                        </div>
+                                        <div class="skill-bonus-row">
+                                            <span
+                                                class="skill-bonus-label"
+                                                :class="{ 'skill-bonus-label--active': skill.masterBonusUnlocked, 'skill-bonus-label--unknown': skill.cap < 7 || (skill.key !== 'shields' && skill.key !== 'bows' && skill.key !== 'hunting' && skill.key !== 'mining' && skill.key !== 'lumberjacking' && skill.key !== 'cooking') }"
+                                            >{{ t('skills.bonuses.masterBonus') }}</span>
+                                            <span v-if="skill.cap >= 7 && skill.key === 'cooking'" class="skill-bonus-value" :class="{ 'skill-bonus-value--pending': !skill.masterBonusUnlocked }">{{ t('skills.bonuses.cookingSavings', {percent: 20}) }}</span>
+                                            <span v-else-if="skill.cap >= 7 && skill.key === 'hunting'" class="skill-bonus-value" :class="{ 'skill-bonus-value--pending': !skill.masterBonusUnlocked }">{{ t('skills.bonuses.huntingExtraMaterial', { percent: 50 }) }}</span>
+                                            <span v-else-if="skill.cap >= 7 && (skill.key === 'mining' || skill.key === 'lumberjacking')" class="skill-bonus-value" :class="{ 'skill-bonus-value--pending': !skill.masterBonusUnlocked }">{{ t(skill.key === 'lumberjacking' ? 'skills.bonuses.lumberjackingStaminaReduction' : 'skills.bonuses.miningStaminaReduction', { percent: 30 }) }}</span>
+                                            <span v-else-if="skill.cap >= 7 && skill.key === 'shields'" class="skill-bonus-value" :class="{ 'skill-bonus-value--pending': !skill.masterBonusUnlocked }">{{ t('skills.bonuses.eliminatesShieldPrecisionPenalty') }}</span>
+                                            <span v-else-if="skill.cap >= 7 && skill.key === 'bows'" class="skill-bonus-value" :class="{ 'skill-bonus-value--pending': !skill.masterBonusUnlocked }">{{ t('skills.bonuses.halvesShortRangePenalty') }}</span>
+                                            <strong v-else class="skill-bonus-value skill-bonus-value--unknown">{{ unknownBonusLabel }}</strong>
+                                        </div>
+                                        <div class="skill-bonus-row">
+                                            <span
+                                                class="skill-bonus-label"
+                                                :class="{ 'skill-bonus-label--active': skill.grandmasterBonusUnlocked, 'skill-bonus-label--unknown': skill.cap < 10 || (skill.key !== 'bows' && skill.key !== 'hunting' && skill.key !== 'mining' && skill.key !== 'lumberjacking' && skill.key !== 'cooking') }"
+                                            >{{ t('skills.bonuses.grandmasterBonus') }}</span>
+                                            <span v-if="skill.cap >= 10 && skill.key === 'cooking'" class="skill-bonus-value" :class="{ 'skill-bonus-value--pending': !skill.grandmasterBonusUnlocked }">{{ t('skills.bonuses.cookingSavings', {percent: 30}) }}</span>
+                                            <span v-else-if="skill.cap >= 10 && skill.key === 'hunting'" class="skill-bonus-value" :class="{ 'skill-bonus-value--pending': !skill.grandmasterBonusUnlocked }">{{ t('skills.bonuses.huntingExtraMaterial', { percent: 75 }) }}</span>
+                                            <span v-else-if="skill.cap >= 10 && (skill.key === 'mining' || skill.key === 'lumberjacking')" class="skill-bonus-value" :class="{ 'skill-bonus-value--pending': !skill.grandmasterBonusUnlocked }">{{ t(skill.key === 'lumberjacking' ? 'skills.bonuses.lumberjackingStaminaReduction' : 'skills.bonuses.miningStaminaReduction', { percent: 45 }) }}</span>
+                                            <span v-else-if="skill.cap >= 10 && skill.key === 'bows'" class="skill-bonus-value" :class="{ 'skill-bonus-value--pending': !skill.grandmasterBonusUnlocked }">{{ t('skills.bonuses.eliminatesShortRangePenalty') }}</span>
+                                            <strong v-else class="skill-bonus-value skill-bonus-value--unknown">{{ unknownBonusLabel }}</strong>
+                                        </div>
+                                    </template>
                                 </div>
                                 <p class="skill-description">{{ t(skill.descriptionTranslationKey) }}</p>
                             </div>
@@ -223,8 +225,9 @@ const getSkillBonusValue = (skill: SkillDefinition, rank: number, progress?: Ski
         const weapon = skill.bonusKind === 'magicPower'
         const perRank = weapon ? magicWeaponBonusPercent(1) : 100 * SPELL_BASE_BONUS_PER_RANK
         const bonus = weapon ? magicWeaponBonusPercent(rank) : Math.max(0, rank - 1) * perRank
-        return {percentage: `+${bonus}%`, perRank, target: undefined,
-            effectTranslationKey: weapon ? 'skills.bonuses.magicPower' : 'skills.bonuses.spellPower',
+        return {percentage: `+${bonus.toLocaleString(locale.value)}%`, perRank: perRank.toLocaleString(locale.value), target: undefined,
+            effectTranslationKey: weapon ? 'skills.bonuses.magicPower'
+                : skill.key === 'healingSpell' ? 'skills.bonuses.spellHealing' : 'skills.bonuses.spellDamage',
             perRankTranslationKey: weapon ? 'skills.bonuses.bonusPerRank' : 'skills.bonuses.magicBonusPerRank'}
     }
 

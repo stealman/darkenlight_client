@@ -2,6 +2,7 @@ import { Engine, Scene, Sound, Vector3 } from '@babylonjs/core'
 import { Utils } from '@/utils/utils'
 import { Settings } from '@/settings/settings'
 import { AudioUtils } from '@/babylon/audio/audioUtils'
+import { BodySoundTypes, MonsterAttackSoundTypes, MonsterSoundTypes, WeaponSoundTypes } from './combatSoundTypes'
 import type { DamageElement } from '@game/game/mechanics/constants'
 
 const CAMPFIRE_VOLUME = 1.75
@@ -523,11 +524,9 @@ export const AudioManager = {
         }
     },
 
-    playSpellCastingSound(scene: Scene, castDurationMs: number, position?: Vector3, healing = false,
-                          fadeBeforeRelease = false): (() => void) | undefined {
+    playSpellCastingSound(scene: Scene, castDurationMs: number, position?: Vector3, healing = false): (() => void) | undefined {
         return this.playSpellSound(spellSounds.get(scene)?.[healing ? 'healingCasting' : 'casting'],
-            position, SPELL_CASTING_REFERENCE_MS / castDurationMs,
-            fadeBeforeRelease ? {delay: castDurationMs * .72, duration: castDurationMs * .16 / 1000} : undefined)
+            position, SPELL_CASTING_REFERENCE_MS / castDurationMs)
     },
 
     playSpellImpactSound(scene: Scene, position?: Vector3) {
@@ -542,8 +541,7 @@ export const AudioManager = {
         this.playSpellSound(spellSounds.get(scene)?.burningFlames, position)
     },
 
-    playSpellSound(source: Sound | undefined, position?: Vector3, playbackRate = 1,
-                   fade?: {delay: number, duration: number}): (() => void) | undefined {
+    playSpellSound(source: Sound | undefined, position?: Vector3, playbackRate = 1): (() => void) | undefined {
         if (!source?.isReady()) return
         const volume = source.getVolume() * SPELL_VOLUME_FACTOR * (position ? AudioUtils.getVolumeRatioByDistance(position) : 1)
         if (volume <= 0) return
@@ -551,12 +549,10 @@ export const AudioManager = {
         if (!sound) return
         sound.setVolume(volume)
         sound.setPlaybackRate(playbackRate)
-        const fadeTimer = fade ? window.setTimeout(() => sound.setVolume(0, fade.duration), fade.delay) : undefined
         let disposed = false
         const dispose = () => {
             if (disposed) return
             disposed = true
-            if (fadeTimer !== undefined) window.clearTimeout(fadeTimer)
             sound.dispose()
         }
         sound.onEndedObservable.addOnce(dispose)
@@ -831,35 +827,6 @@ export const FootStepSpeeds = {
     DIRT_RUN: 0.78,
     WATER_WALK: 0.75,
     WATER_RUN: 0.85,
-}
-
-export const WeaponSoundTypes = {
-    SWORD: 'SWORD',
-    BONE: 'BONE',
-}
-
-export const BodySoundTypes = {
-    HARD: 'HARD',
-    SOFT: 'SOFT',
-    METAL: 'METAL',
-}
-
-export const MonsterSoundTypes = {
-    SKELETON: 'SKELETON',
-    ZOMBIE: 'ZOMBIE',
-    WRAITH: 'WRAITH',
-    SPIDER: 'SPIDER',
-    RAT: 'RAT',
-    CAT: 'CAT',
-    DEER: 'DEER',
-}
-
-export const MonsterAttackSoundTypes = {
-    WRAITH: 'WRAITH',
-    SPIDER: 'SPIDER',
-    RAT: 'RAT',
-    FLAME: 'FLAME',
-    LIGHTNING: 'LIGHTNING',
 }
 
 const weaponHitElementSounds: Partial<Record<DamageElement, string>> = {

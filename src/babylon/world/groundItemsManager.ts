@@ -707,7 +707,6 @@ export const GroundItemsManager = {
         const character = MyPlayer.myChar
         if ((character.autoAttackTarget && MyPlayer.activeAction === CharacterActions.AUTO_ATTACK)
             || character.autoAttackEnd > time || MyPlayer.offensiveSpellTarget
-            || MyPlayer.repeatingSpell?.action === CharacterActions.MAGIC_ARROW
             || MyPlayer.activeAction === CharacterActions.HEALING_SPELL || character.healingActive) {
             return false
         }

@@ -223,7 +223,7 @@ const goBack = () => {
     gap: clamp(64px, 10vw, 80px);
 }
 .guest-character-class-option { position: relative; flex: 1; min-width: 0; max-width: 280px; padding-bottom: 42px; }
-.guest-character-class-label { position: absolute; top: 24px; left: 0; width: 100%; padding: 4px; border: 0; background: none; font: inherit; font-weight: 700; cursor: var(--ui-cursor-pointer); }
+.guest-character-class-label { position: absolute; top: 14px; left: 0; width: 100%; padding: 4px; border: 0; background: none; font: inherit; font-weight: 700; cursor: var(--ui-cursor-pointer); }
 .guest-character-class-label > span {
     filter: grayscale(1);
     transform: scale(1);

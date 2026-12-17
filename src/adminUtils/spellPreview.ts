@@ -13,7 +13,8 @@ import { WOODEN_WEAPON_MATERIAL_NAMES } from '@/babylon/item/codebook/weaponAtla
 import { BurningFlamesCharge } from '@/babylon/gfx/burningFlamesCharge'
 import type { BurningEffect } from '@/babylon/gfx/burningEffect'
 import { HealingSpellEffect } from '@/babylon/gfx/healingSpellEffect'
-import { MAGIC_ARROW_DETAILS, MagicArrowEffect, setSpellGlowEnabled } from '@/babylon/gfx/magicArrowEffect'
+import { MAGIC_ARROW_DETAILS, MagicArrowEffect } from '@/babylon/gfx/magicArrowEffect'
+import { configureSpellGlowLayer } from '@/babylon/gfx/spellGlowLayer'
 import { createPreviewCharacter, getEquipmentPreviewGender } from './previewCharacter'
 import { createSkeletonPreviewTarget } from './previewSkeleton'
 import './styles.css'
@@ -206,7 +207,7 @@ export async function mountSpellPreview() {
     woodSelect.addEventListener('change', saveSettings)
     const engine = new Engine(canvas, true, {preserveDrawingBuffer: true, stencil: true})
     const scene = new Scene(engine)
-    setSpellGlowEnabled(scene, glowToggle.checked)
+    configureSpellGlowLayer(scene, glowToggle.checked)
     let effect: MagicArrowEffect | null = null
     let healingCharge: HealingSpellEffect | null = null
     let healingBloom: HealingSpellEffect | null = null
@@ -214,7 +215,7 @@ export async function mountSpellPreview() {
     let burning: BurningEffect | null = null
     let burningUntil = 0
     glowToggle.addEventListener('change', () => {
-        setSpellGlowEnabled(scene, glowToggle.checked)
+        configureSpellGlowLayer(scene, glowToggle.checked)
         saveSettings()
     })
     scene.clearColor = new Color4(0.029, 0.051, 0.07, 1)
@@ -349,7 +350,7 @@ export async function mountSpellPreview() {
         const fire = spellSelect.value === 'burn'
         const duration = castDurationMs = spellTime(SPELLS[spellSelect.value as keyof typeof SPELLS].stats.castDuration, selectedWeapon().category)
         const castDuration = duration / playbackSpeed
-        stopCastingSound = AudioManager.playSpellCastingSound(scene, castDuration, undefined, healing, fire)
+        stopCastingSound = AudioManager.playSpellCastingSound(scene, castDuration, undefined, healing)
         recoilStartedAt = 0
         lastPhase = ''
         model.finishSpellStance()
@@ -361,7 +362,7 @@ export async function mountSpellPreview() {
             burningCharge = new BurningFlamesCharge(scene, readSpellPosition, MAGIC_ARROW_DETAILS[detail.selectedIndex], playbackSpeed, duration)
             status.textContent = STAGE_LABELS.charge
         } else {
-            effect = new MagicArrowEffect(scene, readSpellPosition, MAGIC_ARROW_DETAILS[detail.selectedIndex], playbackSpeed, undefined, duration)
+            effect = new MagicArrowEffect(scene, readSpellPosition, MAGIC_ARROW_DETAILS[detail.selectedIndex], playbackSpeed, duration)
         }
         releaseAt = performance.now() + castDuration
         setControlsDisabled(true)

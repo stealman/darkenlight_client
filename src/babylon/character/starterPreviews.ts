@@ -5,7 +5,8 @@ import {HUMAN_ANIMATION_SPEED} from './humanModelRig'
 import {Renderer} from '@/babylon/scene/renderer'
 import {EquipManager} from '@/babylon/item/equipManager'
 import {AudioManager} from '@/babylon/audio/audioManager'
-import {MagicArrowEffect, setSpellGlowEnabled} from '@/babylon/gfx/magicArrowEffect'
+import {configureSpellGlowLayer} from '@/babylon/gfx/spellGlowLayer'
+import {BurningFlamesCharge} from '@/babylon/gfx/burningFlamesCharge'
 import {Builder} from '@/babylon/builder'
 import {FoliageManager} from '@/babylon/world/foliageManager'
 import {createGrassRenderer} from '@/babylon/world/grassRenderer'
@@ -13,7 +14,7 @@ import {Settings} from '@/settings/settings'
 import {updateWorldInstanceBuffers} from '@/babylon/world/worldInstanceBuffers'
 import {getClassOutfit} from '@game/character/starterEquipment'
 import {getStarterHairAppearance} from '@game/character/characterAppearance'
-import {MagicArrow} from '@game/game/spells/magicArrow'
+import {BurningFlames} from '@game/game/spells/burningFlames'
 import {spellTime} from '@game/game/spells/spellTiming'
 import {CHARACTER_COLLISION_WIDTH} from '@game/game/mechanics/constants'
 
@@ -99,9 +100,9 @@ export async function startStarterPreviews(canvases: HTMLCanvasElement[], signal
     })
     let previousActive: string | null = null
     let lastMysticCastRequest = mysticCastRequests()
-    let mysticSpell: MagicArrowEffect | null = null
+    let mysticSpell: BurningFlamesCharge | null = null
     let castStartedAt: number | null = null
-    const mysticCastDuration = spellTime(MagicArrow.castDuration, 'WAND')
+    const mysticCastDuration = spellTime(BurningFlames.castDuration, 'STAFF')
     let stopMysticCastingSound: (() => void) | undefined
     let fighterAttackPhase: 'swing' | 'hit' | 'recovery' | null = null
     const render = () => {
@@ -122,10 +123,10 @@ export async function startStarterPreviews(canvases: HTMLCanvasElement[], signal
                     stopMysticCastingSound?.()
                     stopMysticCastingSound = AudioManager.playSpellCastingSound(scene, mysticCastDuration)
                     model.updateSpellStance(0, 1, mysticCastDuration)
-                    mysticSpell = new MagicArrowEffect(scene, (feet, crystal) => {
+                    mysticSpell = new BurningFlamesCharge(scene, (feet, crystal) => {
                         feet.copyFrom(character.pos)
                         model.getSpellOriginToRef(feet, crystal)
-                    }, 'HIGH', 1, spellMask, mysticCastDuration)
+                    }, 'HIGH', 1, mysticCastDuration, spellMask)
                 }
                 if (mysticSpell && !mysticSpell.isDisposed) {
                     if (castStartedAt !== null) {
@@ -133,6 +134,7 @@ export async function startStarterPreviews(canvases: HTMLCanvasElement[], signal
                         if (elapsed >= mysticCastDuration) {
                             model.releaseSpellStance(1, mysticCastDuration)
                             mysticSpell.finishCharge()
+                            AudioManager.playBurningFlamesSound(scene)
                             castStartedAt = null
                         } else {
                             model.updateSpellStance(elapsed, 1, mysticCastDuration)
@@ -243,9 +245,10 @@ export async function startStarterPreviews(canvases: HTMLCanvasElement[], signal
                 if (item.type.mesh) include(item.type.mesh, slot !== 'HAIR' || item.type.castsShadows)
             })
             const camera = new FreeCamera('starterPreviewCamera'+index, position.add(new Vector3(3, 2.4, -5)), scene)
-            camera.setTarget(position.add(new Vector3(0, 0.55, 0)))
+            // Keep both platforms aligned and leave room for the raised staff and its flames.
+            camera.setTarget(position.add(new Vector3(0, 1, 0)))
             model.model!.rotation.y = Math.atan2(position.z - camera.position.z, camera.position.x - position.x)
-            camera.fov = 0.6
+            camera.fov = 0.71
             camera.layerMask = previewMask | (classKey === 'MYSTIC' ? spellMask : fighterTrailMask)
             cameras.push(camera)
         }
@@ -253,7 +256,7 @@ export async function startStarterPreviews(canvases: HTMLCanvasElement[], signal
         scene.clearColor = new Color4(0, 0, 0, 0)
         scene.autoClear = true
         scene.autoClearDepthAndStencil = true
-        setSpellGlowEnabled(scene, true, true)
+        configureSpellGlowLayer(scene, true, true)
         canvases.forEach((canvas, index) => engine.registerView(canvas, cameras[index], true))
         engine.runRenderLoop(render)
     } catch (error) {

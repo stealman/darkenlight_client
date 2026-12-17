@@ -292,15 +292,12 @@
     }
   },
   "actions": {
-    "magicArrowStats": "{manaCost} mana · {damage} base damage ({airPercent}% Air) · {castTime} s cast · {cooldownTime} s cooldown · {range} tiles of range",
     "magicArrowName": "Magic Arrow",
     "burningFlamesName": "Burning Flames",
-    "burningFlamesDescription": "Ignites the selected target with Fire magic. Recasting resets the burn to its full duration.",
-    "burningFlamesStats": "{manaCost} mana · {damage} base damage over {duration} s ({firePercent}% Fire) · {castTime} s cast · {range} tiles of range",
+    "burningFlamesDescription": "Sets the target on fire, dealing damage over time. Casting again refreshes the burn.",
     "healingSpellName": "Healing Light",
     "healingSpellDescription": "Light magic repeatedly heals the selected character, or yourself if none is selected. Press again to stop.",
-    "healingSpellStats": "{manaCost} mana · {healing} base healing · {castTime} s cast · {cooldownTime} s cooldown · {range} tiles of range",
-    "magicArrowDescription": "Repeatedly fires arrows of compressed air at the same target. Press again to stop.",
+    "magicArrowDescription": "Fires an arrow of compressed air at the target.",
     "noneTitle": "Unassigned",
     "noneDescription": "No action will be assigned to this button.",
     "autoAttackName": "Auto-Attack",

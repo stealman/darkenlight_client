@@ -835,7 +835,10 @@ test('confirmed enchanted hits trigger elemental splashes and reuse monster atta
     }
     const effects = []
     const sounds = []
-    const {AudioManager, MonsterAttackSoundTypes, WeaponSoundTypes, BodySoundTypes} = loadModule('babylon/audio/audioManager.ts', {
+    const soundTypes = loadModule('babylon/audio/combatSoundTypes.ts', {})
+    const {MonsterAttackSoundTypes, WeaponSoundTypes, BodySoundTypes} = soundTypes
+    const {AudioManager} = loadModule('babylon/audio/audioManager.ts', {
+        './combatSoundTypes': soundTypes,
         '@babylonjs/core': {Sound: class { constructor(_name, url) { this.url = url } }},
         '@/babylon/audio/audioUtils': {AudioUtils: {getVolumeRatioByDistance: () => 1}},
     })

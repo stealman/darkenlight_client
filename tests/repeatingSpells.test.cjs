@@ -18,9 +18,9 @@ function setup(t) {
     const timing = load('../../server/darkenlight_server/src/game/spells/spellTiming.ts', {'../../character/items/codebook/weaponsCodebook': weapons})
     const {MagicArrow} = load('../../server/darkenlight_server/src/game/spells/magicArrow.ts', {'./spellTiming': timing})
     const {HealingSpell} = load('../../server/darkenlight_server/src/game/spells/healingSpell.ts', {'./spellTiming': timing})
-    const CharacterActions = Object.fromEntries(['MAGIC_ARROW', 'BURNING_FLAMES', 'HEALING_SPELL', 'AUTO_ATTACK'].map(name => [name, {name}]))
+    const CharacterActions = Object.fromEntries(['MAGIC_ARROW', 'BURNING_FLAMES', 'HEALING_SPELL', 'AUTO_ATTACK', 'MINING', 'LUMBERJACKING', 'CAMPING'].map(name => [name, {name}]))
     CharacterActions.getActionByName = name => CharacterActions[name]
-    const targeting = {selectedTarget: null, isAttackableTarget: () => true}
+    const targeting = {selectedTarget: null, cycleThroughClosestTargets() {}}
     const targets = new Map()
     const sent = []
     const combat = {arcaneInterference: 0}
@@ -40,11 +40,12 @@ function setup(t) {
         '@/gui/targettingManager': {TargetingManager: targeting},
         '@/gui/actionButtonsManager': {ActionButtonsManager: {setActiveAction: noop}},
         '@/gui/guiButtonsManager': {GuiButtonsManager: {setActiveAction: noop}},
-        '@game/character/items/codebook/weaponsCodebook': weapons,
         '@/network/connector': {Connector: {sendMessage: message => sent.push(message)}},
         '@/network/messages': load('src/network/messages.ts'),
         '@/utils/utils': {Utils: {getAttackTargetByTypeAndId: (type, id) => targets.get(`${type}:${id}`)}},
     })
+    player.resolveLowHealthStatus = noop
+    player.updateNearbyFireplace = noop
     player.clearPowerStrikeQueued = noop
     player.clearPreciseShotQueued = noop
     function addTarget(type, id, hpPercent = 100) {
@@ -53,142 +54,116 @@ function setup(t) {
         return target
     }
     player.myChar = Object.assign(addTarget('C', 1), {
+        pos: {x: 0, z: 0}, getBoxSize: () => 1, onFrame: noop,
         hp: 100, maxHp: 100, mp: 10, getWeapon: () => ({weaponCategory: 'WAND'}), cancelCombatApproach: noop,
     })
-    return {player, targeting, sent, addTarget, targets, CharacterActions, combat, messages}
+    return {player, targeting, sent, addTarget, CharacterActions, combat, messages}
 }
 
-test('repeating spells wait for the full MP cost and stop when interference blocks casting', t => {
-    const {player, targeting, sent, addTarget, CharacterActions: actions, combat, messages} = setup(t)
-    combat.arcaneInterference = 25
-    targeting.selectedTarget = addTarget('M', 2)
-    player.toggleRepeatingSpell(actions.MAGIC_ARROW)
-    assert.equal(sent.length, 0)
-    player.myChar.mp = 10.5
-    player.repeatSpell(1010)
-    assert.equal(sent.length, 1)
-    combat.arcaneInterference = 50
-    player.repeatSpell(3000)
-    player.repeatSpell(5000)
-    assert.equal(player.repeatingSpell, null)
-    assert.deepEqual(messages, ['messages.castingBlockedByInterference'])
-    player.castBurningFlames()
-    assert.equal(sent.length, 1)
-    combat.arcaneInterference = 25
-    player.myChar.hp = 50
-    player.toggleRepeatingSpell(actions.HEALING_SPELL)
-    assert.equal(sent.length, 1)
-    player.myChar.mp = 12
-    player.repeatSpell(6000)
-    assert.equal(sent.length, 2)
-})
-
-test('auto-repeat sends an arrow or heal as soon as the discounted price is available', t => {
-    const {player, targeting, sent, addTarget, CharacterActions: actions, combat} = setup(t)
-    combat.arcaneInterference = 25
-    player.myChar.getWeapon = () => ({weaponCategory: 'STAFF', manaEfficiency: 15})
-    targeting.selectedTarget = addTarget('M', 2)
-    player.myChar.mp = 8.924
-    player.toggleRepeatingSpell(actions.MAGIC_ARROW)
-    assert.equal(sent.length, 0)
-    player.myChar.mp = 8.925
-    player.repeatSpell(1010)
-    assert.equal(sent.length, 1)
-    player.clearRepeatingSpell()
-    player.myChar.hp = 50
-    player.myChar.mp = 10.2
-    player.toggleRepeatingSpell(actions.HEALING_SPELL)
-    assert.equal(sent.length, 2)
-})
-
-test('Burning Flames casts once per press and uses the newly selected target', t => {
+test('one press casts one offensive spell even after cooldown and mana recovery', t => {
     const {player, targeting, sent, addTarget, CharacterActions: actions} = setup(t)
-    targeting.selectedTarget = addTarget('M', 2)
-    player.toggleRepeatingSpell(actions.MAGIC_ARROW)
-    targeting.selectedTarget = addTarget('M', 3)
-    player.castBurningFlames()
-    player.repeatSpell(2200)
-    assert.equal(player.repeatingSpell, null)
-    assert.deepEqual(sent.map(message => [message.t, message.d.id]), [[77, 2], [80, 3]])
-    player.setAction(actions.BURNING_FLAMES.name, targeting.selectedTarget)
-    assert.equal(player.offensiveSpellTarget, targeting.selectedTarget)
-
+    player.toggleHealingSpell()
+    const first = targeting.selectedTarget = addTarget('M', 2)
+    player.castOffensiveSpell('magicArrow')
+    assert.equal(player.repeatingHeal, null)
+    player.setAction(actions.MAGIC_ARROW.name, first)
+    assert.equal(player.offensiveSpellTarget, first)
+    player.magicArrowCooldownEnd = 3000
     player.setAction(null)
-    targeting.selectedTarget = addTarget('M', 4)
-    player.castBurningFlames()
-    assert.deepEqual(sent.map(message => [message.t, message.d.id]), [[77, 2], [80, 3], [80, 4]])
-})
-
-test('Magic Arrow repeats at cooldown on its original target and stops when that target dies', t => {
-    const {player, targeting, sent, addTarget, targets, CharacterActions: actions} = setup(t)
-    const target = targeting.selectedTarget = addTarget('M', 2)
-    player.toggleRepeatingSpell(actions.MAGIC_ARROW)
-    player.repeatSpell(1100)
+    assert.equal(player.offensiveSpellTarget, null)
+    player.myChar.mp = 0
+    player.onFrame(1, 3000)
+    player.myChar.mp = 50
+    player.myChar.hp = 80
+    player.onFrame(1, 5000)
     assert.deepEqual(sent.map(message => message.d), [{id: 2, tp: 'M'}])
 
-    player.setAction(actions.MAGIC_ARROW.name, target)
-    player.repeatSpell(2100)
-    assert.equal(sent.length, 1)
-    player.magicArrowCooldownEnd = 4200
-    player.setAction(null)
     targeting.selectedTarget = addTarget('M', 3)
-    player.repeatSpell(4199)
-    assert.equal(sent.length, 1)
-    player.repeatSpell(4200)
-    assert.deepEqual(sent.map(message => message.d), [{id: 2, tp: 'M'}, {id: 2, tp: 'M'}])
+    player.castOffensiveSpell('magicArrow')
+    player.setAction(actions.MAGIC_ARROW.name, targeting.selectedTarget)
+    player.setAction(null)
+    targeting.selectedTarget = addTarget('M', 4)
+    player.castOffensiveSpell('burningFlames')
+    player.setAction(actions.BURNING_FLAMES.name, targeting.selectedTarget)
+    assert.equal(player.offensiveSpellTarget, targeting.selectedTarget)
+    player.setAction(null)
+    player.onFrame(1, 9000)
+    assert.deepEqual(sent.map(message => [message.t, message.d.id]), [[77, 2], [77, 3], [80, 4]])
+})
 
-    targets.delete('M:2')
-    player.repeatSpell(4300)
-    player.repeatSpell(8000)
-    assert.equal(player.repeatingSpell, null)
-    assert.equal(sent.length, 2)
+test('blocked casts do not restart once interference drops', t => {
+    const {player, targeting, sent, addTarget, combat, messages} = setup(t)
+    targeting.selectedTarget = addTarget('M', 2)
+    player.toggleHealingSpell()
+    combat.arcaneInterference = 50
+    player.onFrame(1, 3000)
+    assert.equal(player.repeatingHeal, null)
+    player.castOffensiveSpell('magicArrow')
+    player.castOffensiveSpell('burningFlames')
+    assert.deepEqual(messages, Array(3).fill('messages.castingBlockedByInterference'))
+    combat.arcaneInterference = 0
+    player.onFrame(1, 5000)
+    assert.equal(sent.length, 0)
+})
+
+test('healing waits for the full MP cost after interference and mana efficiency', t => {
+    const {player, sent, combat} = setup(t)
+    combat.arcaneInterference = 25
+    player.myChar.getWeapon = () => ({weaponCategory: 'STAFF', manaEfficiency: 15})
+    player.myChar.hp = 50
+    player.myChar.mp = 10.199
+    player.toggleHealingSpell()
+    assert.equal(sent.length, 0)
+    player.myChar.mp = 10.2
+    player.repeatHeal(1010)
+    assert.equal(sent.length, 1)
 })
 
 test('healing repeats after cooldown and waits for missing health and mana on the same character', t => {
     const {player, targeting, sent, addTarget, CharacterActions: actions} = setup(t)
     const target = targeting.selectedTarget = addTarget('C', 2, 80)
-    player.toggleRepeatingSpell(actions.HEALING_SPELL)
+    player.toggleHealingSpell()
     player.setAction(actions.HEALING_SPELL.name)
     player.healingSpellCooldownEnd = 3000
-    player.repeatSpell(2000)
+    player.repeatHeal(2000)
     assert.equal(sent.length, 1)
     player.setAction(null)
-    player.repeatSpell(2999)
+    player.repeatHeal(2999)
     assert.equal(sent.length, 1)
-    player.repeatSpell(3000)
+    player.repeatHeal(3000)
     assert.equal(sent.length, 2)
     target.hpPercent = 100
     targeting.selectedTarget = addTarget('C', 3, 40)
-    player.repeatSpell(5000)
+    player.repeatHeal(5000)
     assert.equal(sent.length, 2)
 
     target.hpPercent = 90
     player.myChar.mp = 0
-    player.repeatSpell(5100)
+    player.repeatHeal(5100)
     assert.equal(sent.length, 2)
     player.myChar.mp = 8
-    player.repeatSpell(5200)
+    player.repeatHeal(5200)
     assert.deepEqual(sent.map(message => message.d), [{id: 2}, {id: 2}, {id: 2}])
 
-    player.toggleRepeatingSpell(actions.HEALING_SPELL)
+    player.toggleHealingSpell()
     player.setAction(null)
-    player.repeatSpell(8000)
-    assert.equal(player.repeatingSpell, null)
+    player.repeatHeal(8000)
+    assert.equal(player.repeatingHeal, null)
     assert.deepEqual(sent.map(message => message.t), [78, 78, 78, 9])
 })
 
 test('self-healing armed at full health resumes after taking damage and clears on world transition', t => {
-    const {player, sent, CharacterActions: actions} = setup(t)
+    const {player, sent} = setup(t)
     player.stopMovementForTeleport = () => {}
-    player.toggleRepeatingSpell(actions.HEALING_SPELL)
+    player.toggleHealingSpell()
     assert.equal(sent.length, 0)
     player.myChar.hp = 99
-    player.repeatSpell(1200)
+    player.repeatHeal(1200)
     assert.deepEqual(sent.map(message => message.d), [{id: player.myChar.id}])
 
     player.beginWorldTransition()
     player.worldTransitionPending = false
-    player.repeatSpell(4000)
-    assert.equal(player.repeatingSpell, null)
+    player.repeatHeal(4000)
+    assert.equal(player.repeatingHeal, null)
     assert.equal(sent.length, 1)
 })

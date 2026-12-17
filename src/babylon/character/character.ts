@@ -3,12 +3,8 @@ import { initializeEquip, changeEquipSet, initializeInventory } from './characte
 import { startAutoAttack, finishAutoAttack, breakAutoAttack, startGathering, finishGathering, startCrafting, finishCrafting } from './characterActionEffects'
 import { Attackable } from '@/GameManager'
 import { TransformNode, Vector3 } from '@babylonjs/core'
-import {
-    AudioManager,
-    BodySoundTypes,
-    FootStepTypes,
-    WeaponSoundTypes,
-} from '@/babylon/audio/audioManager'
+import { AudioManager, FootStepTypes } from '@/babylon/audio/audioManager'
+import { BodySoundTypes, WeaponSoundTypes } from '@/babylon/audio/combatSoundTypes'
 import { WorldDataManager } from '@/data/worldDataManager'
 import { StepMarksRenderer } from '@/babylon/world/stepMarksRenderer'
 import { ViewportManager } from '@/utils/viewport'
@@ -62,7 +58,6 @@ class Character implements Attackable, EffectTarget {
     dead: boolean = false
     mp: number = 100
     maxMp: number = 100
-    mpPercent: number = 100
     st: number = 100
     maxSt: number = 100
     stPercent: number = 100
@@ -153,7 +148,6 @@ class Character implements Attackable, EffectTarget {
             this.maxHp = data.mhp
             this.hpPercent = (this.hp / this.maxHp) * 100
             this.maxMp = data.mmp
-            this.mpPercent = (this.mp / this.maxMp) * 100
             this.maxSt = data.mst
             this.stPercent = (this.st / this.maxSt) * 100
 
@@ -552,8 +546,7 @@ class Character implements Attackable, EffectTarget {
         const scene = this.model?.node.getScene()
         if (scene) {
             this.stopSpellCastingSound = AudioManager.playSpellCastingSound(scene, data.dur,
-                this.isMyChar() ? undefined : this.pos, type === CharacterActions.HEALING_SPELL.name,
-                type === CharacterActions.BURNING_FLAMES.name)
+                this.isMyChar() ? undefined : this.pos, type === CharacterActions.HEALING_SPELL.name)
         }
         this.model?.updateSpellStance(0, 1, data.dur)
     }
@@ -581,7 +574,7 @@ class Character implements Attackable, EffectTarget {
         const scene = this.model?.node.getScene()
         if (!scene) return null
         return new MagicArrowEffect(scene, (feet, wand) => this.readSpellPosition(feet, wand),
-            Settings.isDetalLevelLow() ? 'LOW' : Settings.isDetalLevelHigh() ? 'HIGH' : 'MEDIUM', 1, undefined, this.spellCastDuration)
+            Settings.isDetalLevelLow() ? 'LOW' : Settings.isDetalLevelHigh() ? 'HIGH' : 'MEDIUM', 1, this.spellCastDuration)
     }
 
     private readSpellPosition(feet: Vector3, wand: Vector3) {

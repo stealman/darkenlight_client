@@ -292,15 +292,12 @@
     }
   },
   "actions": {
-    "magicArrowStats": "{manaCost} mana · základ {damage} poškození ({airPercent} % vzduch) · sesílání {castTime} s · cooldown {cooldownTime} s · dosah {range} polí",
     "magicArrowName": "Magický šíp",
     "burningFlamesName": "Spalující plameny",
-    "burningFlamesDescription": "Ohnivou magií zapálíš vybraný cíl. Další seslání obnoví hoření na plnou dobu.",
-    "burningFlamesStats": "{manaCost} mana · základ {damage} poškození za {duration} s ({firePercent} % oheň) · sesílání {castTime} s · dosah {range} polí",
+    "burningFlamesDescription": "Zapálíš cíl, který pak postupně ztrácí zdraví. Při dalším seslání začne doba hoření běžet znovu.",
     "healingSpellName": "Léčivé světlo",
     "healingSpellDescription": "Magií světla opakovaně léčíš vybranou postavu nebo sebe. Dalším stiskem léčení zastavíš.",
-    "healingSpellStats": "{manaCost} mana · základ léčení {healing} HP · sesílání {castTime} s · cooldown {cooldownTime} s · dosah {range} polí",
-    "magicArrowDescription": "Opakovaně vysíláš šípy ze stlačeného vzduchu na stejný cíl. Dalším stiskem sesílání zastavíš.",
+    "magicArrowDescription": "Vystřelíš na cíl šíp ze stlačeného vzduchu.",
     "noneTitle": "Nevybráno",
     "noneDescription": "Na tomto tlačítku nebude přiřazena žádná akce.",
     "autoAttackName": "Auto-Útok",
