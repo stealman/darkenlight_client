@@ -452,9 +452,9 @@
       "small-stamina-potion": "Small Stamina Potion",
       "stamina-potion": "Stamina Potion",
       "great-stamina-potion": "Great Stamina Potion",
-      "small-empty-potion": "Small Empty Potion Bottle",
-      "empty-potion": "Empty Potion Bottle",
-      "great-empty-potion": "Great Empty Potion Bottle"
+      "small-empty-potion": "Small Potion Bottle",
+      "empty-potion": "Potion Bottle",
+      "great-empty-potion": "Great Potion Bottle"
     }
   }
 }

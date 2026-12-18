@@ -295,7 +295,7 @@
 }
 
 @media (hover: hover) {
-    .inventory-item-slot:hover,
+    .inventory-item-slot:not(:disabled):hover,
     .equip-slot:hover {
         border-image-source: var(--gui-slot-selected);
     }

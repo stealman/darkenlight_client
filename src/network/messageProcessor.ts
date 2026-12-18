@@ -55,6 +55,7 @@ export const MessageProcessor = {
                 staticChangesPending = false
             }
             switch (msg.t) {
+                case 120: NpcInteractionManager.processSellResult(msg.d); break
                 case 118: this.processMonsterAggroChanged(msg.d); break
                 case 119: this.processBurningFlames(msg.d); break
                 case 117: this.processAutoAttackRetarget(msg.d); break
@@ -457,6 +458,10 @@ export const MessageProcessor = {
     processMagicArrow(data: MagicArrowCastMessage) {
         const player = MyPlayer.myChar
         if (!player || data.worldId !== MyPlayer.worldId) return
+        if (data.event.phase === 'cancel') {
+            if (data.id === player.id) MyPlayer.magicArrowCooldownEnd = 0
+            return
+        }
         const caster = player.id === data.id ? player : CharacterManager.characters.get(data.id)
         const event = data.event
         if (event.phase === 'charge') {
@@ -518,6 +523,10 @@ export const MessageProcessor = {
     processHealingSpell(data: HealingSpellCastMessage) {
         const player = MyPlayer.myChar
         if (!player || data.worldId !== MyPlayer.worldId) return
+        if (data.event.phase === 'cancel') {
+            if (data.id === player.id) MyPlayer.healingSpellCooldownEnd = 0
+            return
+        }
         const caster = player.id === data.id ? player : CharacterManager.characters.get(data.id)
         const event = data.event
         if (event.phase === 'charge') {
@@ -732,7 +741,9 @@ export const MessageProcessor = {
 
     processGoldChange(data: GoldChangeMessage) {
         GoldManager.setMyGold(data.em)
-        if (data.ch > 0 && MyPlayer.myChar) {
+        if (data.ch < 0) {
+            AudioManager.playSpendGoldSound()
+        } else if (data.ch > 0 && MyPlayer.myChar) {
             AudioManager.playCollectGoldSound()
             OverlayManager.addCharacterGoldGainNumber(MyPlayer.myChar, data.ch)
         }

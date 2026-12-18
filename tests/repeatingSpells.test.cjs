@@ -18,7 +18,10 @@ function setup(t) {
     const timing = load('../../server/darkenlight_server/src/game/spells/spellTiming.ts', {'../../character/items/codebook/weaponsCodebook': weapons})
     const {MagicArrow} = load('../../server/darkenlight_server/src/game/spells/magicArrow.ts', {'./spellTiming': timing})
     const {HealingSpell} = load('../../server/darkenlight_server/src/game/spells/healingSpell.ts', {'./spellTiming': timing})
-    const CharacterActions = Object.fromEntries(['MAGIC_ARROW', 'BURNING_FLAMES', 'HEALING_SPELL', 'AUTO_ATTACK', 'MINING', 'LUMBERJACKING', 'CAMPING'].map(name => [name, {name}]))
+    const CharacterActions = Object.fromEntries([
+        'MAGIC_ARROW', 'BURNING_FLAMES', 'HEALING_SPELL', 'AUTO_ATTACK', 'MINING', 'LUMBERJACKING', 'CAMPING',
+        'HEAL', 'HEALING_POTION', 'MANA_POTION', 'STAMINA_POTION', 'POWER_STRIKE', 'PRECISE_SHOT',
+    ].map(name => [name, {name}]))
     CharacterActions.getActionByName = name => CharacterActions[name]
     const targeting = {selectedTarget: null, cycleThroughClosestTargets() {}}
     const targets = new Map()
@@ -115,6 +118,29 @@ test('healing waits for the full MP cost after interference and mana efficiency'
     assert.equal(sent.length, 0)
     player.castHealingSpell()
     assert.equal(sent.length, 1)
+})
+
+test('cast cancellation clears only the matching player cooldown and immediately allows a new heal', t => {
+    const {player, sent, CharacterActions: actions} = setup(t)
+    const {MessageProcessor} = load('src/network/messageProcessor.ts', {'@/data/myPlayer': {MyPlayer: player}})
+    player.worldId = 1
+    player.myChar.hp = 80
+    player.myChar.startMagicArrow = player.myChar.startHealingSpell = () => {}
+    const charge = {id: 1, worldId: 1, event: {phase: 'charge', duration: 1000, cooldown: 2000}}
+    const cancel = {...charge, event: {phase: 'cancel'}}
+    MessageProcessor.processMagicArrow(charge)
+    MessageProcessor.processHealingSpell(charge)
+    MessageProcessor.processHealingSpell({...cancel, id: 2})
+    MessageProcessor.processMagicArrow({...cancel, worldId: 2})
+    player.castHealingSpell()
+    assert.equal(sent.length, 0)
+    MessageProcessor.processHealingSpell(cancel)
+    assert.equal(player.getActionCooldownPercent(actions.HEALING_SPELL, 1100), 100)
+    assert.equal(player.magicArrowCooldownEnd, 3000)
+    player.castHealingSpell()
+    assert.equal(sent.length, 1)
+    MessageProcessor.processMagicArrow(cancel)
+    assert.equal(player.getActionCooldownPercent(actions.MAGIC_ARROW, 1100), 100)
 })
 
 test('Healing Light sends one request per press and never repeats after cooldown', t => {

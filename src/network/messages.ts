@@ -1,5 +1,6 @@
 import { Utils } from '@/utils/utils'
 import { MyPlayer } from '@/data/myPlayer'
+import type { NpcSaleOffer } from './messageIfs'
 
 export interface Message {
     t: number
@@ -475,6 +476,15 @@ export class NpcPurchaseMsg implements Message {
 
     constructor(id: number, type: string, codebookId: number, quantity: number) {
         this.d = {id: id, tp: type, cb: codebookId, qty: quantity}
+    }
+}
+
+export class NpcSellMsg implements Message {
+    t = 81
+    d: {id: number, requestId: number, items?: NpcSaleOffer[]}
+
+    constructor(id: number, requestId: number, items?: readonly NpcSaleOffer[]) {
+        this.d = {id, requestId, items: items?.map(({id, quantity, price}) => ({id, quantity, price}))}
     }
 }
 

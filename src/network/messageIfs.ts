@@ -129,6 +129,7 @@ export interface AccountCharacterNameCheckData {
 export type MagicArrowCastMessage = {
     id: number, tgt: number, tp: string, worldId: number,
     event: {phase: 'charge', x: number, y: number, z: number, duration: number, cooldown: number}
+        | {phase: 'cancel'}
         | {phase: 'release', x: number, y: number, z: number, flightMs: number}
         | {phase: 'impact', res: AutoAttackResult}
 }
@@ -143,6 +144,7 @@ export type BurningFlamesCastMessage = {
 export type HealingSpellCastMessage = {
     id: number, targetId: number, worldId: number,
     event: {phase: 'charge', x: number, z: number, duration: number, cooldown: number}
+        | {phase: 'cancel'}
         | {phase: 'heal', x: number, y: number, z: number, amount: number, hpPercent: number}
 }
 
@@ -449,6 +451,19 @@ export interface NpcRepairItem {
     id: number
     price: number
     material: {id: number, name: string, quantity: number, unitPrice: number}
+}
+
+export interface NpcSaleOffer {
+    id: number
+    quantity: number
+    price: number
+}
+
+export interface NpcSellResultData {
+    npcId: number
+    requestId: number
+    offers: NpcSaleOffer[]
+    sold: boolean
 }
 
 export interface ClassPromotionRequirementData {

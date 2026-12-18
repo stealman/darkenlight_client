@@ -643,6 +643,10 @@ export const AudioManager = {
         this.playSoundAt(this.dropGoldSound, position, 0.25)
     },
 
+    playSpendGoldSound() {
+        this.playSoundAt(this.dropGoldSound)
+    },
+
     playCollectGoldSound() {
         if (this.collectGoldSound?.isReady()) this.collectGoldSound.play()
     },

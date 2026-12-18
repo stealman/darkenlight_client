@@ -33,7 +33,7 @@
             <ConversationContent v-if="conversationPage" :key="npcData?.id"
                 :page="conversationPage" :busy="questReplyPending" :chat="selectedFeature?.type === 'chat'" @reply="replyToConversation" />
             <template v-else-if="selectedFeature?.type === 'vendor' || selectedFeature?.type === 'healer'">
-                <div v-if="selectedFeature?.type === 'vendor' && vendorCategories.length" class="npc-use-category-tabs">
+                <div v-if="selectedFeature?.type === 'vendor' && vendorCategories.length > 1" class="npc-use-category-tabs">
                     <button
                         v-for="category in vendorCategories"
                         :key="category.key"
@@ -100,6 +100,8 @@
                 <BankPanel v-if="npcData && !bankLoading" :npc-id="npcData.id" />
                 <div v-else class="npc-use-empty-state">{{ t('vendor.bankLoading') }}</div>
             </template>
+
+            <NpcSellPanel v-else-if="selectedFeature?.type === 'sell' && npcData" :key="`${npcData.id}:${openedAt}`" :npc-id="npcData.id" />
 
             <template v-else-if="selectedFeature?.type === 'repairer'">
                 <div v-if="repairItems.equipment.length || repairItems.inventory.length" class="npc-vendor-item-list npc-repairer-item-list">
@@ -272,6 +274,7 @@ import {InventoryManager} from '@/data/inventoryManager'
 import {NpcManager} from '@/babylon/npc/npcManager'
 import {BankManager} from '@/data/bankManager'
 import BankPanel from '@/vue/views/npc/BankPanel.vue'
+import NpcSellPanel from '@/vue/views/npc/NpcSellPanel.vue'
 import NpcTrainerPanel from '@/vue/views/npc/NpcTrainerPanel.vue'
 import {MyPlayer} from '@/data/myPlayer'
 import type {Item} from '@/data/items/item'
@@ -281,7 +284,7 @@ import {getResourceDescription} from '@/data/items/resourceDescriptions'
 
 const emit = defineEmits(['close'])
 
-const featureLabels: Record<string, string> = {quests: 'story.journal.quests', chat: 'story.actOne.mineCamp.chat', vendor: 'vendor.vendor', repairer: 'vendor.repairer', crafting: 'vendor.crafting', banker: 'vendor.banker', healer: 'vendor.healer', trainer: 'vendor.trainer'}
+const featureLabels: Record<string, string> = {quests: 'story.journal.quests', chat: 'story.actOne.mineCamp.chat', vendor: 'vendor.vendor', sell: 'vendor.sell', repairer: 'vendor.repairer', crafting: 'vendor.crafting', banker: 'vendor.banker', healer: 'vendor.healer', trainer: 'vendor.trainer'}
 const categoryLabels: Record<string, string> = {weapons: 'vendor.weapons', bows: 'vendor.bows', stavesAndWands: 'vendor.stavesAndWands', armor: 'vendor.armor', metalArmor: 'vendor.metalArmor', leatherArmor: 'vendor.leatherArmor', jewels: 'vendor.jewels', resources: 'vendor.resources', potions: 'vendor.potions', food: 'vendor.food', ingredients: 'vendor.ingredients', trinkets: 'vendor.trinkets'}
 const itemTypeLocalizationSections: Record<string, string> = {W: 'weapons', A: 'armors', J: 'jewels', T: 'trinkets', R: 'resources'}
 const damageTypeLabels: Record<string, string> = {PHYSICAL_SLASH: 'vendor.damageSlash', PHYSICAL_PIERCE: 'vendor.damagePierce', PHYSICAL_BLUNT: 'vendor.damageBlunt'}
@@ -359,7 +362,16 @@ const purchaseEffects = ref<PurchaseEffect[]>([])
 const bankLoading = ref(false)
 let nextPurchaseEffectId = 0
 
-const features = computed(() => npcData.value?.features ?? [])
+const features = computed(() => {
+    const availableFeatures = npcData.value?.features ?? []
+    const vendor = availableFeatures.find(feature => feature.type === 'vendor')
+    const sell = availableFeatures.find(feature => feature.type === 'sell')
+    if (!vendor || !sell) return availableFeatures
+
+    const orderedFeatures = availableFeatures.filter(feature => feature !== sell)
+    orderedFeatures.splice(orderedFeatures.indexOf(vendor) + 1, 0, sell)
+    return orderedFeatures
+})
 const selectedFeature = computed<NpcUseFeatureData | null>(() => features.value[selectedFeatureIndex.value] ?? null)
 const vendorCategories = computed(() => {
     const {weapons = [], bows = [], stavesAndWands = [], metalArmor = [], leatherArmor = [], ...categories} = selectedFeature.value?.categories ?? {}
@@ -691,7 +703,7 @@ const openDialog = (data: NpcUseData & {initialFeature?: string}) => {
     questPage.value = data.features.find(feature => feature.type === 'quests')?.conversation ?? null
     questReplyPending.value = false
     const storedFeature = data.initialFeature ?? (questPage.value ? 'quests' : localStorage.getItem(NPC_FEATURE_TAB_STORAGE_KEY))
-    const storedFeatureIndex = data.features.findIndex((feature) => feature.type === storedFeature)
+    const storedFeatureIndex = features.value.findIndex(feature => feature.type === storedFeature)
     selectFeature(storedFeatureIndex >= 0 ? storedFeatureIndex : 0, false)
     openedAt.value = Date.now()
     dialogVisible.value = true

@@ -1,4 +1,3 @@
-import { AudioManager } from '@/babylon/audio/audioManager'
 import { t } from '@/i18n'
 import { ref } from 'vue'
 
@@ -67,7 +66,6 @@ export const GoldManager = {
             this.displayedGold = this.myGold
         }
 
-        if (difference < 0) AudioManager.playGuiTick()
         if (this.goldInfoCount) this.goldInfoCount.textContent = this.formatGoldAmount(this.displayedGold)
         this.lastActializationTime = time
     },

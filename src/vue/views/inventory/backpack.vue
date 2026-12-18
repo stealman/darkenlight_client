@@ -2,9 +2,13 @@
     <div class="inventory-panel">
         <div ref="scrollViewport" class="inventory-grid-wrapper" @scroll="onScroll">
             <div ref="slotGrid" class="inventory-grid" :style="{'--inventory-grid-columns': columnCount}">
-                <div
+                <component
                     v-for="slotIndex in slotCount"
+                    :is="getSlotActionLabel ? 'button' : 'div'"
                     :key="slotIndex"
+                    :type="getSlotActionLabel ? 'button' : undefined"
+                    :disabled="getSlotActionLabel ? !getSlotActionLabel(slotIndex - 1) : undefined"
+                    :aria-label="getSlotActionLabel?.(slotIndex - 1)"
                     :data-rarity="items[slotIndex - 1]?.rarity"
                     :class="[
                         'inventory-item-slot',
@@ -15,6 +19,7 @@
                     @pointermove="onSlotPointerMove($event)"
                     @pointerup="onSlotPointerUp(slotIndex - 1, $event)"
                     @pointercancel="cancelSlotPointer"
+                    @click="getSlotActionLabel && emit('slot-activate', slotIndex - 1)"
                 >
                     <template v-if="slotImages[slotIndex - 1]">
                         <img :src="slotImages[slotIndex - 1]" alt="Inventory item" class="inventory-item-image" draggable="false" />
@@ -36,8 +41,9 @@
                             :alt="`${marker} weapon setup marker`"
                             :class="['weapon-setup-marker', `weapon-setup-marker-${marker}`]"
                         />
+                        <slot name="item-badge" :index="slotIndex - 1" />
                     </template>
-                </div>
+                </component>
             </div>
         </div>
     </div>
@@ -49,7 +55,7 @@ import type {EquipmentRarity} from '@game/character/items/enchantments'
 
 type WeaponMarker = 'primary' | 'secondary'
 
-defineProps<{
+const props = defineProps<{
     slotCount: number
     columnCount?: number
     slotImages: Array<string | null>
@@ -59,11 +65,12 @@ defineProps<{
     getDurabilityStatus: (index: number) => string | null
     getDurabilityPercent: (index: number) => number | null
     tooltipActiveSlotIndex?: number | null
+    getSlotActionLabel?: (index: number) => string | undefined
 }>()
 
 const TAP_MOVE_TOLERANCE = 8
 
-const emit = defineEmits(['slot-pointerdown', 'scroll'])
+const emit = defineEmits(['slot-pointerdown', 'slot-activate', 'scroll'])
 
 const scrollViewport = ref<HTMLDivElement | null>(null)
 const slotGrid = ref<HTMLDivElement | null>(null)
@@ -107,6 +114,8 @@ let touchStartY = 0
 let touchMoved = false
 
 const onSlotPointerDown = (slotIndex: number, event: PointerEvent) => {
+    if (props.getSlotActionLabel) return
+
     if (event.pointerType !== 'touch') {
         emit('slot-pointerdown', slotIndex, event)
         return
@@ -165,6 +174,11 @@ const getWeaponSetupMarkerImage = (setupType: WeaponMarker) => {
 .inventory-item-slot {
     position: relative;
 }
+
+button.inventory-item-slot { -webkit-tap-highlight-color: transparent; }
+button.inventory-item-slot:focus-visible { outline: 2px solid rgb(var(--gui-gold)); outline-offset: -2px; }
+button.inventory-item-slot:disabled { cursor: var(--ui-cursor-default); }
+button.inventory-item-slot:disabled .inventory-item-image { opacity: 0.45; }
 
 .weapon-setup-marker {
     position: absolute;

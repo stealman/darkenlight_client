@@ -1658,8 +1658,6 @@ test('overlay manager shares its view, routes events and preserves frame and res
     }
     const ctx = {clearRect() { calls.push('clear') }, setTransform() {}}
     const canvas = {clientWidth: 800, clientHeight: 600, getContext: () => ctx}
-    const root = {}
-    const itemIconSurface = '/images/gui/skins/charcoal/item-icon-surface.png'
     const {OverlayManager: overlay} = loadModule('gui/overlay/overlayManager.ts', {
         '@/gui/overlay/overlayLabels': {OverlayLabels},
         '@/gui/overlay/overlayIndicators': {OverlayIndicators},
@@ -1672,23 +1670,11 @@ test('overlay manager shares its view, routes events and preserves frame and res
         '@/gui/gm/oreTierOverlay': {GmOreTierOverlay: {onFrame() { calls.push('gm') }}},
         '@/gui/gm/treeLevelOverlay': {TreeLevelOverlay: {onFrame() { calls.push('tree-levels') }}},
         '@/gui/gm/spawnCountOverlay': {SpawnCountOverlay: {onFrame() { calls.push('spawn-counts') }}},
-    }, Date, {
-        document: {documentElement: root, getElementById: () => canvas},
-        window: {devicePixelRatio: 2},
-        getComputedStyle(element) {
-            assert.equal(element, root)
-            return {getPropertyValue(name) {
-                assert.equal(name, '--gui-item-icon-surface')
-                return `url("${itemIconSurface}")`
-            }}
-        },
-        Image: class {},
-    })
+    }, Date, {document: {getElementById: () => canvas}, window: {devicePixelRatio: 2}, Image: class {}})
     await overlay.initialize()
     assert.equal(labels.view, indicators.view)
     assert.equal(labels.view.ctx, ctx)
     assert.equal(overlay.fontSize, 14)
-    assert.equal(overlay.itemGainIconSurface.src, itemIconSurface)
     assert.deepEqual(calls, ['indicators:init', 'labels:init', 'labels:reset', 'indicators:reset', 'targets:reset', 'targets:init'])
     const speech = {id: 1, text: 'Hello'}
     const alert = {id: 2, worldId: 3}

@@ -133,7 +133,7 @@
                 <span>Features</span>
                 <select v-model="featureTypeToAdd">
                     <option value="">Add feature</option>
-                    <option v-for="featureType in availableFeatureTypes" :key="featureType.value" :value="featureType.value">{{ featureType.label }}</option>
+                    <option v-for="featureType in availableFeatureTypes" :key="featureType.value" :value="featureType.value">{{ t(featureType.label) }}</option>
                 </select>
                 <button class="dialog-button" :disabled="!featureTypeToAdd" @click="addFeature"><span class="ui-text-gradient--button-state">Add</span></button>
             </div>
@@ -148,7 +148,7 @@
             <div v-if="npcType !== 'guard'" class="npc-features-list">
             <div v-for="(feature, index) in features" :key="feature.type" class="npc-feature">
                 <div class="npc-feature-heading">
-                    <span>{{ featureLabels[feature.type] }}</span>
+                    <span>{{ t(featureLabels[feature.type]) }}</span>
                     <button class="dialog-button" @click="removeFeature(index)"><span class="ui-text-gradient--button-state">Remove</span></button>
                 </div>
 
@@ -316,6 +316,7 @@ import { ArmorsCodebookData, ArmorCategories, LeatherArmorMaterials } from '@gam
 
 const featureTypes = [
     { value: 'vendor', label: 'Vendor' },
+    { value: 'sell', label: 'vendor.sell' },
     { value: 'repairer', label: 'Repairer' },
     { value: 'crafting', label: 'Crafting' },
     { value: 'banker', label: 'Banker' },

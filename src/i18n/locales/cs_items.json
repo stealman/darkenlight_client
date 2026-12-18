@@ -452,9 +452,9 @@
             "small-stamina-potion": "Malý Lektvar Výdrže",
             "stamina-potion": "Lektvar Výdrže",
             "great-stamina-potion": "Velký Lektvar Výdrže",
-            "small-empty-potion": "Malá Prázdná Lahvička",
-            "empty-potion": "Prázdná Lahvička",
-            "great-empty-potion": "Velká Prázdná Lahvička"
+            "small-empty-potion": "Malá Lahvička",
+            "empty-potion": "Lahvička",
+            "great-empty-potion": "Velká Lahvička"
         }
     }
 }

@@ -1,6 +1,8 @@
 import {Connector} from '@/network/connector'
-import {BankActionMsg, BankOpenMsg, NpcCraftingMenuMsg, NpcLearnSkillMsg, NpcPurchaseMsg, NpcQuestReplyMsg, NpcRepairMsg, NpcUseMsg} from '@/network/messages'
-import type {NpcQuestConversationData, NpcUseData, NpcVendorCatalogItem, SkillKey} from '@/network/messageIfs'
+import {BankActionMsg, BankOpenMsg, NpcCraftingMenuMsg, NpcLearnSkillMsg, NpcPurchaseMsg, NpcQuestReplyMsg, NpcRepairMsg, NpcSellMsg, NpcUseMsg} from '@/network/messages'
+import type {NpcQuestConversationData, NpcSaleOffer, NpcSellResultData, NpcUseData, NpcVendorCatalogItem, SkillKey} from '@/network/messageIfs'
+
+let nextSaleRequestId = 0
 
 export const NpcInteractionManager = {
     preferredFeature: null as {npcId: number, type: string} | null,
@@ -12,6 +14,16 @@ export const NpcInteractionManager = {
 
     purchase(npcId: number, item: NpcVendorCatalogItem, quantity: number) {
         Connector.sendMessage(new NpcPurchaseMsg(npcId, item.tp, item.cb, quantity))
+    },
+
+    requestSale(npcId: number, items?: readonly NpcSaleOffer[]) {
+        const requestId = ++nextSaleRequestId
+        Connector.sendMessage(new NpcSellMsg(npcId, requestId, items))
+        return requestId
+    },
+
+    processSellResult(data: NpcSellResultData) {
+        window.dispatchEvent(new CustomEvent('ui:npc-sell-result', {detail: data}))
     },
 
     purchaseHealerService(npcId: number) {
