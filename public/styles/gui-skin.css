@@ -5,6 +5,7 @@
     --gui-surface: url('/images/gui/skins/charcoal/surface.png');
     --gui-button: url('/images/gui/skins/charcoal/button.png');
     --gui-button-surface: url('/images/gui/skins/charcoal/button-surface.png');
+    --gui-item-icon-surface: url('/images/gui/skins/charcoal/item-icon-surface.png');
     --gui-selected: url('/images/gui/skins/charcoal/button-selected.png');
     --gui-selected-surface: url('/images/gui/skins/charcoal/selected-surface.png');
     --gui-pressed: url('/images/gui/skins/charcoal/button-pressed.png');
@@ -36,6 +37,16 @@
     --dialog-bg: transparent;
     --dialog-bg-darker: rgba(0, 0, 0, .15);
 }
+
+.item-icon-frame {
+    box-sizing: border-box;
+    border: 0 solid transparent;
+    border-image: var(--gui-slot) 18 / var(--item-icon-frame-width, 3px) / 0 stretch;
+    border-radius: 4px;
+    background: var(--gui-item-icon-surface) center / 100% 100% no-repeat;
+}
+
+img.item-icon-frame { padding: 2px; }
 
 /* The chosen control mode takes precedence over physical screen/touch support. */
 @media (min-width: 1280px) and (min-height: 600px) {

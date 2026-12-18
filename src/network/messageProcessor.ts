@@ -131,7 +131,7 @@ export const MessageProcessor = {
                 case 7:
                     if (GameManager.started && MyPlayer.myChar && MyPlayer.worldId !== msg.d.id) {
                         MyPlayer.beginWorldTransition()
-                        await coverWorld()
+                        await coverWorld(msg.d)
                     }
                     this.processWorldData(msg.d)
                     break

@@ -12,7 +12,9 @@ const environmentMaps = load('../../server/darkenlight_server/src/world/environm
 const cavernRandomization = load('../../server/darkenlight_server/src/world/cavernRandomization.ts', require)
 const dependencies = {'@game/world/environmentMaps': environmentMaps, '@game/world/cavernRandomization': cavernRandomization}
 const geometry = load('src/data/worldAreas.ts', id => dependencies[id] ?? require(id))
-const {WorldAreaManager: manager} = load('src/data/worldAreaManager.ts', id => id === 'vue' ? require('vue') : geometry)
+const worldLoading = load('src/gui/worldLoading.ts', require)
+const {WorldAreaManager: manager} = load('src/data/worldAreaManager.ts', id =>
+    id === './worldAreas' ? geometry : id === '@/gui/worldLoading' ? worldLoading : require(id))
 const areas = [
     {id: 1, name: 'Island', points: [0,0,20,0,20,20,0,20]},
     {id: 2, name: 'Town', parentId: 1, points: [5,5,10,5,10,10,5,10]},

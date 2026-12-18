@@ -138,6 +138,7 @@ test('players, bots, NPCs and guards use final head ID 1 for default and legacy 
     const dependencies = {
         '@babylonjs/core': core,
         '@/babylon/audio/combatSoundTypes': load('babylon/audio/combatSoundTypes.ts', {}),
+        '@game/game/spells/magicArrow': {MagicArrow: {castDuration: 1000}},
         '@/data/gameClass': {GameClasses: {FIGHTER: {key: 'FIGHTER'}, getByKey: () => ({key: 'FIGHTER'})}},
         '@/utils/utils': {Utils: {calculateCharacterYPos: () => 0}},
         './characterAppearance': load('babylon/character/characterAppearance.ts', {}),

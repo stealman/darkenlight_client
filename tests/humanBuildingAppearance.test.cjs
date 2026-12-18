@@ -18,7 +18,9 @@ function load(path, dependencies = {}) {
 }
 
 const appearanceModule = '@game/world/buildings/buildingAppearance'
-const appearance = load('../../server/darkenlight_server/src/world/buildings/buildingAppearance.ts')
+const appearance = load('../../server/darkenlight_server/src/world/buildings/buildingAppearance.ts', {
+    './primitiveDwelling': load('../../server/darkenlight_server/src/world/buildings/primitiveDwelling.ts'),
+})
 
 test('building appearance accepts the editable fields and clamps the stored ranges', () => {
     const {normalizeBuildingAppearance} = appearance

@@ -1,7 +1,7 @@
 <template>
     <div class="area-announcement" :class="{ 'area-announcement--foreground': showQuest && questAnnouncement?.foreground }"
         role="status" aria-live="polite" aria-atomic="true">
-        <div v-if="showQuest && questAnnouncement" class="area-announcement-name quest-announcement"
+        <div v-if="showQuest && questAnnouncement" class="ui-area-title area-announcement-name quest-announcement"
             :key="questAnnouncement.kind + questAnnouncement.title"
             @animationstart.self="emit('questShown')" @animationend.self="dismissQuest">
             <small :class="{ 'quest-completion-label': questAnnouncement.kind === 'completed' }">
@@ -9,7 +9,7 @@
             </small>
             <span class="ui-text-gradient ui-text-gradient--no-shadow">{{ t(questAnnouncement.title) }}</span>
         </div>
-        <div v-else-if="announcement" :key="announcement.sequence" class="area-announcement-name"
+        <div v-else-if="announcement" :key="announcement.sequence" class="ui-area-title area-announcement-name"
             :data-sequence="announcement.sequence" @animationend="dismiss">
             <span class="ui-text-gradient ui-text-gradient--no-shadow">{{ announcement.name }}</span>
         </div>
@@ -55,33 +55,7 @@ onUnmounted(() => WorldAreaManager.resetLocation())
 }
 .area-announcement--foreground { z-index: 2600; }
 .area-announcement-name {
-    position: relative;
-    max-width: min(80vw, 800px);
-    box-sizing: border-box;
-    padding: 0 30px 12px;
-    color: rgb(var(--ui-base));
-    font-size: clamp(24px, 3.2vw, 42px);
-    font-weight: 500;
-    text-align: center;
-    overflow-wrap: anywhere;
-    text-shadow: 0 1px 3px rgb(var(--ui-darkest));
     animation: area-announcement 2.7s ease-out both;
-}
-.area-announcement-name > .ui-text-gradient {
-    -webkit-text-stroke: 0.5px var(--ui-field-border);
-    paint-order: stroke fill;
-}
-.area-announcement-name::after {
-    content: '';
-    position: absolute;
-    left: 0;
-    right: 0;
-    bottom: 0;
-    border-style: solid;
-    border-color: transparent;
-    border-width: 0 0 8px;
-    border-image: var(--gui-panel) 24 / 0 0 8px 0 / 0 stretch;
-    opacity: 0.4;
 }
 @keyframes area-announcement {
     0% { opacity: 0; }

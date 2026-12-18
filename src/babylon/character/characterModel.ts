@@ -326,7 +326,11 @@ export class CharacterModel implements EquipBearer {
     onFrame(timeRate: number) {
         this.checkActiveStepSound()
 
-        if (!this.isActive()) return
+        if (!this.isActive()) {
+            // The camera follows this node even when picture mode hides the local body.
+            if (this.parent === MyPlayer.myChar && this.initialized) this.moveModel(timeRate)
+            return
+        }
         if (this.animTransition) {
             this.animTransition.onFrame(timeRate)
             if (this.animTransition.ended) {

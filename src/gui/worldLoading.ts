@@ -1,8 +1,15 @@
 import {nextTick, ref} from 'vue'
+import type {WorldMapDataMessage} from '@/network/messageIfs'
 
 export const worldLoading = ref(false)
+export const worldLoadingArea = ref<{key: string, name?: string}>()
 
-export async function coverWorld() {
+export async function coverWorld({id, entryAreaId, areas}: WorldMapDataMessage) {
+    // Area IDs are local to a world. The arrival packet comes after the map.
+    worldLoadingArea.value = entryAreaId == null ? undefined : {
+        key: `${id}:${entryAreaId}`,
+        name: areas?.find(area => area.id === entryAreaId)?.name,
+    }
     worldLoading.value = true
     await nextTick()
     // Let the outgoing view fade out before the message queue replaces it.

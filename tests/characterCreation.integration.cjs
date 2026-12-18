@@ -120,6 +120,17 @@ async function main() {
             assert.deepEqual(errors, [], 'Logout raised an error')
             assert.equal(await page.evaluate(async () => (await import('/src/network/connector.ts')).Connector.transport === null), true)
         }
+        await page.waitForFunction(async () => {
+            const {Renderer} = await import('/src/babylon/scene/renderer.ts')
+            const cameras = Renderer.scene.cameras.filter(camera => camera.name.startsWith('starterPreviewCamera'))
+            if (cameras.length !== 2 || Renderer.scene.getFrameId() < 2) return false
+            window.__starterCameras = cameras
+            return true
+        })
+        assert.equal(await page.evaluate(async () => {
+            const {Renderer} = await import('/src/babylon/scene/renderer.ts')
+            return Renderer.engine.activeRenderLoops.length
+        }), 0, 'Hidden previews must not keep rendering behind the menu')
         await page.locator('#local-character-name').fill('CreationHero')
         await page.locator('form button').click()
         await page.waitForFunction(() => {
@@ -127,6 +138,10 @@ async function main() {
             return button && !button.disabled
         })
         assert.equal(await page.locator('.guest-character-preview canvas').count(), 2)
+        assert.equal(await page.evaluate(async () => {
+            const {Renderer} = await import('/src/babylon/scene/renderer.ts')
+            return window.__starterCameras.every(camera => Renderer.engine.views.some(view => view.camera === camera))
+        }), true, 'Class selection must reuse both prepared previews')
         assert.deepEqual(errors, [], 'Starter previews raised an error')
         await page.evaluate(async () => {
             const {Renderer} = await import('/src/babylon/scene/renderer.ts')

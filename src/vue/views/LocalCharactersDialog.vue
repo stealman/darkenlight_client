@@ -1,5 +1,5 @@
 <template>
-    <GuestCharacterCreationDialog v-if="chooseClass" :name="name.trim()" :allow-checkpoints="checkpointAvailable"
+    <GuestCharacterCreationDialog v-if="chooseClass" :name="name.trim()" :allow-checkpoints="checkpointAvailable" :prepared-previews="previews"
         @restore-checkpoint="restore" @create="create" @back="chooseClass = false" />
     <GameDialog v-else backdrop-class="login-screen-backdrop" window-class="adaptive local-characters-dialog-window" :close-on-backdrop="false" :close-on-escape="false">
         <template #header><span class="ui-text-gradient">Darkenlight</span></template>
@@ -39,7 +39,7 @@
                 <form @submit.prevent="beginCreation">
                     <label class="login-field" for="local-character-name">
                         <span class="local-character-new-label">{{ t('localCharacters.new') }}</span>
-                        <input id="local-character-name" v-model="name" type="text" :disabled="busy" :aria-invalid="nameTaken" :aria-describedby="nameTaken ? 'local-character-name-error' : undefined" maxlength="40" autocomplete="off" />
+                        <input id="local-character-name" v-model="name" type="text" :disabled="busy" :aria-invalid="nameTaken" :aria-describedby="nameTaken ? 'local-character-name-error' : undefined" maxlength="40" autocomplete="off" @focus="preparePreviews" />
                     </label>
                     <p v-if="nameTaken" id="local-character-name-error" class="local-character-name-error" role="alert">{{ t('login.accountCharacterNameTaken') }}</p>
                     <label class="local-character-gm" for="local-character-gm">
@@ -60,7 +60,7 @@
 </template>
 
 <script setup lang="ts">
-import {computed, onMounted, ref} from 'vue'
+import {computed, onBeforeUnmount, onMounted, ref, watch} from 'vue'
 import Checkbox from 'primevue/checkbox'
 import GameDialog from './GameDialog.vue'
 import GuestCharacterCreationDialog from './guestCharacterCreationDialog.vue'
@@ -72,6 +72,7 @@ import {useI18n} from '@/i18n'
 import {EJSON} from 'bson'
 import {OUTDOOR_DAY_NIGHT_CYCLE_DURATION_MS} from '@game/world/dayNightCycle'
 import {AudioManager} from '@/babylon/audio/audioManager'
+import {preloadStarterAssets, prepareStarterPreviews} from '@/babylon/character/starterPreviews'
 
 const emit = defineEmits<{start: [profile: CharacterProfile], enter: []}>()
 const {t} = useI18n()
@@ -99,7 +100,17 @@ const chooseClass = ref(false)
 const busy = ref(false)
 const error = ref('')
 const pendingDelete = ref<CharacterProfile | null>(null)
+let previews: ReturnType<typeof prepareStarterPreviews> | undefined
+function preparePreviews() {
+    if (!previews || previews.controller.signal.aborted) previews = prepareStarterPreviews()
+}
+// Keep the scene ready for a direct resume until the player starts a new character.
+watch(() => profilesLoaded.value && !visibleProfiles.value.length, empty => {
+    if (empty) preparePreviews()
+})
+onBeforeUnmount(() => previews?.controller.abort())
 onMounted(async () => {
+    void preloadStarterAssets().catch(error => console.warn('Could not preload starter assets', error))
     try {
         const [available, savedProfiles] = await Promise.all([canAuthorLocalWorld(), listProfiles()])
         authoringAvailable.value = available

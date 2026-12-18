@@ -6,6 +6,43 @@ function load(file, dependencies) {
     return loadTsWithStubs(file, dependencies, ['./worldMessageHandlers'])
 }
 
+test('loading backdrop and title use the destination area before map replacement and clear stale names', async t => {
+    const loading = load('src/gui/worldLoading.ts', {vue: require('vue')})
+    const previousDocument = globalThis.document
+    globalThis.document = {getElementById: () => null}
+    t.after(() => {
+        if (previousDocument === undefined) delete globalThis.document
+        else globalThis.document = previousDocument
+    })
+    const player = {worldId: 1, myChar: {}, beginWorldTransition() {}}
+    const {MessageProcessor: processor} = load('src/network/messageProcessor.ts', {
+        '@/GameManager': {GameManager: {started: true}},
+        '@/data/myPlayer': {MyPlayer: player},
+        '@/gui/worldLoading': loading,
+    })
+    const covers = []
+    processor.processWorldData = map => {
+        assert.equal(loading.worldLoading.value, true)
+        covers.push(loading.worldLoadingArea.value)
+        player.worldId = map.id
+        loading.worldLoading.value = false
+    }
+    for (const d of [
+        {id: 2, entryAreaId: 1, areas: [{id: 1, name: 'Greyvein Mines'}]},
+        {id: 1, entryAreaId: 2, areas: [{id: 1, name: 'Frostmere Isle'}, {id: 2, name: 'Greyvein Camp'}]},
+        {id: 2, entryAreaId: 1},
+        {id: 1},
+    ]) {
+        await processor.processResponse([{t: 7, d}])
+    }
+    assert.deepEqual(covers, [
+        {key: '2:1', name: 'Greyvein Mines'},
+        {key: '1:2', name: 'Greyvein Camp'},
+        {key: '2:1', name: undefined},
+        undefined,
+    ])
+})
+
 test('world transition blocks held input and movement until destination data and its first rendered frame', async () => {
     const calls = [], afterRender = []
     const noop = () => {}

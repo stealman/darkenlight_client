@@ -12,21 +12,22 @@ test('neutral preview equipment follows authored bones with no additional rotati
         const compiled = ts.transpileModule(readFileSync(join(__dirname, '../' + file), 'utf8'), {
             compilerOptions: {module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020},
         }).outputText
-        new Function('exports', 'require', compiled)(exports, name => name === '@babylonjs/core' ? core : {})
+        new Function('exports', 'require', compiled)(exports, name => name === '@babylonjs/core' ? core
+            : name === '@/settings/settings' ? {Settings: {isDetailLevelMedium: () => false}}
+            : name === '@/babylon/character/characterEquipmentFitting' ? load('src/babylon/character/characterEquipmentFitting.ts') : {})
         return exports
     }
     const {bindPreviewEquipment, bindPreviewWeapon, loadEquipmentModifierConfig} = load('src/adminUtils/equipmentModifierConfig.ts')
     const {EquipItem, EquipManager} = load('src/babylon/item/equipManager.ts')
     const {Matrix, Quaternion, Vector3} = core
     const config = JSON.parse(readFileSync(join(__dirname, '../public/admin-utils/equipment-modifiers.json'), 'utf8'))
-    const {weaponAttachment, ...armorConfig} = config
-    assert.deepEqual(armorConfig, {equipment: {}, pauldrons: {}})
+    const {weaponAttachment} = config
     const nonNeutral = () => ({position: Vector3.One(), rotation: Vector3.One(), scale: Vector3.One().scale(2)})
     const equipment = new Map([[2300, nonNeutral()]])
     const pauldrons = new Map([[2200, {left: nonNeutral(), right: nonNeutral()}]])
     const originalFetch = global.fetch
     try {
-        global.fetch = async () => ({ok: true, json: async () => config})
+        global.fetch = async () => ({ok: true, json: async () => ({equipment: {}, pauldrons: {}, weaponAttachment})})
         await loadEquipmentModifierConfig(equipment, pauldrons)
     } finally {
         global.fetch = originalFetch
@@ -49,10 +50,10 @@ test('neutral preview equipment follows authored bones with no additional rotati
         const parent = {worldMatrix: Matrix.Identity(), rotationQuaternion: Quaternion.Identity()}
         const type = {
             count: 8, cbData: {matCols: 1, matRows: 1, resolveMaterialAtlasIndex: () => 0},
-            mesh: {thinInstanceBufferUpdated() {}}, instanceBuffer: new Float32Array(8 * 16),
+            mesh: {thinInstanceBufferUpdated() {}, getWorldMatrix: () => Matrix.IdentityReadOnly}, instanceBuffer: new Float32Array(8 * 16),
             uvBufferDirty: false, ensureThinBuffers() {},
         }
-        const names = ['Body', 'Head', 'LA', 'RA', 'LH', 'RH', 'LL', 'RL']
+        const names = ['Body', 'Head', 'Arm.L', 'Arm.R', 'Hand.L', 'Hand.R', 'UpperLeg.L', 'UpperLeg.R']
         const items = names.map(name => {
             const item = new EquipItem(type, 0, parent, skeleton.bones.find(bone => bone.name === name),
                 new Vector3(1, 1, -1), new Vector3(0, Math.PI / 2, 0), Vector3.One(), equipment.get(2300))
@@ -79,24 +80,21 @@ test('neutral preview equipment follows authored bones with no additional rotati
                     `${names[i]}: direct bone transform at frame ${frame}`)
             })
         }
-        // Weapon restoration must preserve the previous world size/orientation,
-        // while the armor assertions above continue to use raw bone transforms.
+        // The weapon uses the authored grip rotation and the saved correction.
         animation.goToFrame(0)
         scene.incrementRenderId()
         mesh.computeWorldMatrix(true)
         skeleton.prepare()
         parent.worldMatrix.copyFrom(root.getWorldMatrix())
         parent.worldMatrix.decompose(undefined, parent.rotationQuaternion)
-        const hand = skeleton.bones.find(bone => bone.name === 'RH')
+        const hand = skeleton.bones.find(bone => bone.name === 'Hand.R')
         const weaponType = {...type, count: 1, instanceBuffer: new Float32Array(16)}
         const weapon = new EquipItem(weaponType, 0, parent, hand, null, null, null)
-        weapon.onFrame()
-        const before = Matrix.Compose(Vector3.One(), weapon.quaternion, weapon.position)
         bindPreviewWeapon(weapon, parent)
         EquipManager.equippedItems.clear()
         EquipManager.equippedItems.set(weaponType, new Set([weapon]))
         const near = (a, b, label) => assert(Math.max(...a.asArray().map((v, i) => Math.abs(v - b.asArray()[i]))) < 0.00001, label)
-        const local = before.multiply(hand.getFinalMatrix().multiply(parent.worldMatrix).invert())
+        const local = Matrix.RotationY(Math.PI).multiply(Matrix.FromArray(weaponAttachment.correction))
         for (const frame of [0, 100, 150, 200, 250, 350, 480]) {
             animation.goToFrame(frame)
             scene.incrementRenderId()
@@ -105,11 +103,9 @@ test('neutral preview equipment follows authored bones with no additional rotati
             weapon.onFrame()
             EquipManager.onFrame()
             const actual = Matrix.FromArray(weaponType.instanceBuffer)
-            if (frame === 0) near(actual, before, 'Weapon world size/orientation restored')
-            near(actual.multiply(hand.getFinalMatrix().multiply(parent.worldMatrix).invert()), local,
-                `Restored weapon stays attached to RH, frame ${frame}`)
+            near(actual, local.multiply(hand.getFinalMatrix()).multiply(parent.worldMatrix),
+                `Corrected grip stays attached to Hand.R, frame ${frame}`)
         }
-        assert(weaponAttachment, 'Weapon correction retained separately from armor')
         entries.dispose()
         container.dispose()
     } finally {

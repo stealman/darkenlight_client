@@ -71,7 +71,9 @@
                         @click.stop="showItemDetails(item, $event)"
                         @keydown.enter="showItemDetails(item, $event)"
                         >
-                        <img :class="['npc-vendor-item-icon', { 'npc-vendor-item-icon--tooltip-active': detailItem?.tp === item.tp && detailItem?.cb === item.cb }]" :src="getItemImage(item)" :alt="getItemName(item)" />
+                        <span class="item-icon-frame npc-vendor-item-frame">
+                            <img :class="['npc-vendor-item-icon', { 'npc-vendor-item-icon--tooltip-active': detailItem?.tp === item.tp && detailItem?.cb === item.cb }]" :src="getItemImage(item)" :alt="getItemName(item)" />
+                        </span>
                         <span class="npc-vendor-item-name">
                             <span class="ui-text-gradient">{{ getItemName(item) }}</span>
                             <span v-if="item.tp === 'R'" class="npc-vendor-item-owned">({{ getOwnedResourceCount(item) }})</span>
@@ -112,7 +114,7 @@
                             @click.stop="showRepairItemDetails(repairItem.item, $event)"
                             @keydown.enter="showRepairItemDetails(repairItem.item, $event)"
                         >
-                            <div :class="['npc-repairer-item-icon', repairItem.durabilityStatus ? `item-durability--${repairItem.durabilityStatus}` : null]">
+                            <div :class="['item-icon-frame', 'npc-vendor-item-frame', 'npc-repairer-item-icon', repairItem.durabilityStatus ? `item-durability--${repairItem.durabilityStatus}` : null]">
                                 <img :class="['npc-vendor-item-icon', { 'npc-vendor-item-icon--tooltip-active': repairItemInfoOverlay.visible && repairItemInfoOverlay.sourceItemId === repairItem.item.id }]" :src="getRepairItemImage(repairItem.item)" :alt="repairItem.item.name ?? ''" />
                             </div>
                             <span class="npc-vendor-item-name">
@@ -145,7 +147,7 @@
                             @click.stop="showRepairItemDetails(repairItem.item, $event)"
                             @keydown.enter="showRepairItemDetails(repairItem.item, $event)"
                         >
-                        <div :class="['npc-repairer-item-icon', repairItem.durabilityStatus ? `item-durability--${repairItem.durabilityStatus}` : null]">
+                        <div :class="['item-icon-frame', 'npc-vendor-item-frame', 'npc-repairer-item-icon', repairItem.durabilityStatus ? `item-durability--${repairItem.durabilityStatus}` : null]">
                             <img :class="['npc-vendor-item-icon', { 'npc-vendor-item-icon--tooltip-active': repairItemInfoOverlay.visible && repairItemInfoOverlay.sourceItemId === repairItem.item.id }]" :src="getRepairItemImage(repairItem.item)" :alt="repairItem.item.name ?? ''" />
                         </div>
                         <span class="npc-vendor-item-name">
@@ -181,18 +183,18 @@
 
             <template v-else-if="selectedFeature?.type === 'crafting'">
                 <div v-if="craftingCategories.length" class="npc-crafting-categories">
-                    <div
+                    <button
                         v-for="category in craftingCategories"
                         :key="category"
                         class="npc-crafting-category"
+                        type="button"
+                        @click="openCrafting(category, $event)"
                     >
-                        <button class="dialog-button npc-use-tab" @click="openCrafting(category, $event)">
-                            <span class="ui-text-gradient--button-state">{{ getCategoryLabel(category) }}</span>
-                        </button>
-                        <p v-if="craftingDescriptions[category]" class="npc-crafting-description">
-                            {{ t(craftingDescriptions[category]) }}
-                        </p>
-                    </div>
+                        <span class="item-icon-frame npc-crafting-icon">
+                            <img :src="craftingCategoryIcons[category] ?? '/images/icons/buttons/btn_backpack.png'" width="128" height="128" alt="" />
+                        </span>
+                        <span class="ui-text-gradient">{{ getCategoryLabel(category) }}</span>
+                    </button>
                 </div>
                 <div v-else class="npc-use-empty-state">{{ t('vendor.emptyCategory') }}</div>
             </template>
@@ -280,13 +282,19 @@ import {getResourceDescription} from '@/data/items/resourceDescriptions'
 const emit = defineEmits(['close'])
 
 const featureLabels: Record<string, string> = {quests: 'story.journal.quests', chat: 'story.actOne.mineCamp.chat', vendor: 'vendor.vendor', repairer: 'vendor.repairer', crafting: 'vendor.crafting', banker: 'vendor.banker', healer: 'vendor.healer', trainer: 'vendor.trainer'}
-const categoryLabels: Record<string, string> = {weapons: 'vendor.weapons', bows: 'vendor.bows', stavesAndWands: 'vendor.stavesAndWands', metalArmor: 'vendor.metalArmor', leatherArmor: 'vendor.leatherArmor', jewels: 'vendor.jewels', resources: 'vendor.resources', potions: 'vendor.potions', food: 'vendor.food', ingredients: 'vendor.ingredients', trinkets: 'vendor.trinkets'}
+const categoryLabels: Record<string, string> = {weapons: 'vendor.weapons', bows: 'vendor.bows', stavesAndWands: 'vendor.stavesAndWands', armor: 'vendor.armor', metalArmor: 'vendor.metalArmor', leatherArmor: 'vendor.leatherArmor', jewels: 'vendor.jewels', resources: 'vendor.resources', potions: 'vendor.potions', food: 'vendor.food', ingredients: 'vendor.ingredients', trinkets: 'vendor.trinkets'}
 const itemTypeLocalizationSections: Record<string, string> = {W: 'weapons', A: 'armors', J: 'jewels', T: 'trinkets', R: 'resources'}
 const damageTypeLabels: Record<string, string> = {PHYSICAL_SLASH: 'vendor.damageSlash', PHYSICAL_PIERCE: 'vendor.damagePierce', PHYSICAL_BLUNT: 'vendor.damageBlunt'}
 const IGNORE_BACKDROP_CLICK_AFTER_OPEN_MS = 350
 const NPC_PURCHASE_DISTANCE = 4
 const NPC_FEATURE_TAB_STORAGE_KEY = 'DARKENLIGHT_NPC_FEATURE_TAB'
 const NPC_VENDOR_CATEGORY_TAB_STORAGE_KEY = 'DARKENLIGHT_NPC_VENDOR_CATEGORY_TAB'
+const legacyVendorCategoryTabs = new Map([
+    ['bows', 'weapons'],
+    ['stavesAndWands', 'weapons'],
+    ['metalArmor', 'armor'],
+    ['leatherArmor', 'armor'],
+])
 
 type PurchaseEffect = {
     id: number
@@ -353,15 +361,29 @@ let nextPurchaseEffectId = 0
 
 const features = computed(() => npcData.value?.features ?? [])
 const selectedFeature = computed<NpcUseFeatureData | null>(() => features.value[selectedFeatureIndex.value] ?? null)
-const vendorCategories = computed(() => Object.entries(selectedFeature.value?.categories ?? {}).map(([key, items]) => ({key, items})).filter((category) => category.items.length > 0))
+const vendorCategories = computed(() => {
+    const {weapons = [], bows = [], stavesAndWands = [], metalArmor = [], leatherArmor = [], ...categories} = selectedFeature.value?.categories ?? {}
+    const weaponsById = new Map([...weapons, ...bows, ...stavesAndWands].map(item => [item.cb, item]))
+    return Object.entries({weapons: [...weaponsById.values()], armor: [...metalArmor, ...leatherArmor], ...categories})
+        .filter(([, items]) => items.length > 0)
+        .map(([key, items]) => ({key, items}))
+})
 const craftingCategoryOrder: Record<string, number> = {weapons: 0, bows: 1, stavesAndWands: 2, metalArmor: 3, leatherArmor: 4, jewels: 5}
-const craftingDescriptions: Record<string, string> = Object.fromEntries(
-    ['weapons', 'bows', 'stavesAndWands', 'metalArmor', 'leatherArmor', 'potions', 'resources'].map((key) => [key, `crafting.categoryInfo.${key}`]))
+const craftingCategoryIcons: Record<string, string> = {
+    weapons: '/images/items/weapons/steel-longsword.png',
+    bows: '/images/items/bows/cherrywood-recurve-bow.png',
+    stavesAndWands: '/images/items/weapons/cherrywood-arcanestaff.png',
+    metalArmor: '/images/items/armor/steel-plate-armor.png',
+    leatherArmor: '/images/items/armor/hard-leather-armor.png',
+    jewels: '/images/items/resources/purity/purity_crystal.png',
+    potions: '/images/items/resources/potions/heal_great.png',
+    resources: '/images/items/resources/wood/wood_log.png',
+}
 const craftingCategories = computed(() => [...(selectedFeature.value?.craftingCategories ?? [])]
     .sort((first, second) => (craftingCategoryOrder[first] ?? Number.MAX_SAFE_INTEGER) - (craftingCategoryOrder[second] ?? Number.MAX_SAFE_INTEGER)))
 const selectedCategoryItems = computed(() => {
-    const items = [...(selectedFeature.value?.categories?.[selectedCategory.value] ?? [])]
-    if (selectedCategory.value === 'metalArmor' || selectedCategory.value === 'weapons') {
+    const items = [...(vendorCategories.value.find(category => category.key === selectedCategory.value)?.items ?? [])]
+    if (selectedCategory.value === 'armor' || selectedCategory.value === 'weapons') {
         return items
     }
     return items.sort((first, second) => {
@@ -474,12 +496,12 @@ const getOwnedResourceCount = (item: NpcVendorCatalogItem) => {
     return InventoryManager.getTotalResourceItemCountByType(item.cb)
 }
 
-const getPreferredVendorCategory = (feature: NpcUseFeatureData | undefined) => {
-    const categories = Object.entries(feature?.categories ?? {}).filter(([, items]) => items.length > 0)
-    const storedCategory = localStorage.getItem(NPC_VENDOR_CATEGORY_TAB_STORAGE_KEY)
-    return categories.some(([category]) => category === storedCategory)
-        ? storedCategory!
-        : categories[0]?.[0] ?? ''
+const getPreferredVendorCategory = () => {
+    const storedCategory = localStorage.getItem(NPC_VENDOR_CATEGORY_TAB_STORAGE_KEY) ?? ''
+    const preferredCategory = legacyVendorCategoryTabs.get(storedCategory) ?? storedCategory
+    return vendorCategories.value.some(category => category.key === preferredCategory)
+        ? preferredCategory
+        : vendorCategories.value[0]?.key ?? ''
 }
 
 const selectFeature = (index: number, remember: boolean = true) => {
@@ -489,7 +511,7 @@ const selectFeature = (index: number, remember: boolean = true) => {
     }
 
     selectedFeatureIndex.value = index
-    selectedCategory.value = getPreferredVendorCategory(feature)
+    selectedCategory.value = getPreferredVendorCategory()
     if (feature.type === 'banker' && npcData.value) {
         BankManager.clear()
         bankLoading.value = true
@@ -744,10 +766,55 @@ defineExpose({openDialog})
 .npc-use-content-shell { display: flex; flex-direction: column; width: 100%; height: min(600px, calc(85vh - 48px)); box-sizing: border-box; padding: 10px; gap: 10px; overflow: hidden; }
 .npc-use-category-tabs { display: flex; flex-wrap: wrap; gap: 6px; flex: 0 0 auto; }
 .npc-use-tab { min-width: 82px; }
-.npc-crafting-categories { display: grid; grid-template-columns: max-content minmax(0, 1fr); align-content: start; gap: 24px 12px; min-height: 0; overflow-y: auto; }
-.npc-crafting-category { display: grid; grid-template-columns: subgrid; grid-column: 1 / -1; align-items: center; gap: 6px 12px; text-align: left; }
-.npc-crafting-category > .npc-use-tab { align-self: start; }
-.npc-crafting-description { grid-column: 1 / -1; margin: 0; color: rgb(var(--ui-dark)); font-size: inherit; font-weight: 400; line-height: 1.3; text-align: left; }
+.npc-crafting-categories {
+    display: flex;
+    flex-wrap: wrap;
+    align-self: center;
+    align-content: flex-start;
+    justify-content: center;
+    gap: 20px 16px;
+    box-sizing: border-box;
+    width: 100%;
+    max-width: 624px;
+    min-height: 0;
+    overflow-y: auto;
+    padding: 16px 8px;
+}
+.npc-crafting-category {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+    width: min(136px, calc((100% - 16px) / 2));
+    padding: 0;
+    border: 0;
+    background: none;
+    font: inherit;
+    font-weight: 600;
+    line-height: 1.25;
+    text-align: center;
+    overflow-wrap: anywhere;
+    cursor: var(--ui-cursor-pointer);
+}
+.npc-crafting-icon {
+    --item-icon-frame-width: 5px;
+    display: grid;
+    place-items: center;
+    width: min(128px, 100%);
+    aspect-ratio: 1;
+}
+.npc-crafting-icon img {
+    display: block;
+    width: 88%;
+    height: 88%;
+    object-fit: contain;
+    filter: drop-shadow(0 4px 5px rgba(var(--ui-menu-backdrop), .8));
+}
+.npc-crafting-category:is(:hover, :focus-visible) .npc-crafting-icon {
+    border-image-source: var(--gui-selected);
+}
+.npc-crafting-category:active .npc-crafting-icon { border-image-source: var(--gui-pressed); }
+.npc-crafting-category:focus-visible { outline: 2px solid rgb(var(--gui-gold)); outline-offset: 3px; }
 .npc-use-tab.selected,
 .npc-use-tab:not(:disabled):hover {
     background-image: var(--gui-selected-surface);
@@ -776,13 +843,15 @@ defineExpose({openDialog})
 .npc-repairer-durability.item-durability--warning { color: rgb(var(--ui-durability-warning)); }
 .npc-repairer-durability.item-durability--danger { color: rgb(var(--ui-durability-danger)); }
 .npc-repairer-durability.item-durability--critical { color: rgb(var(--ui-danger)); }
-.npc-repairer-item-icon { position: relative; width: 40px; height: 40px; }
-.npc-repairer-item-icon:is(.item-durability--warning, .item-durability--danger, .item-durability--critical) { display: flex; align-items: center; justify-content: center; background-image: url('/images/gui/bck_stone1.png'); background-repeat: repeat; background-attachment: fixed; }
-.npc-repairer-item-icon::before { content: ''; position: absolute; inset: 0; pointer-events: none; z-index: 0; }
+.npc-vendor-item-frame { display: grid; place-items: center; width: 40px; height: 40px; }
+.npc-vendor-item-frame .npc-vendor-item-icon { width: 88%; height: 88%; }
+.npc-vendor-item-frame:has(.npc-vendor-item-icon--tooltip-active) { border-image-source: var(--gui-slot-selected); }
+.npc-repairer-item-icon { position: relative; }
+.npc-repairer-item-icon::before { content: ''; position: absolute; inset: 2px; border-radius: 2px; pointer-events: none; }
 .npc-repairer-item-icon.item-durability--warning::before { background: rgba(var(--ui-durability-warning-bg), 0.86); }
 .npc-repairer-item-icon.item-durability--danger::before { background: rgba(var(--ui-durability-danger-bg), 0.86); }
 .npc-repairer-item-icon.item-durability--critical::before { background: rgba(var(--ui-durability-critical-bg), 0.86); }
-.npc-repairer-item-icon .npc-vendor-item-icon { position: relative; z-index: 1; width: 100%; height: 100%; }
+.npc-repairer-item-icon .npc-vendor-item-icon { position: relative; }
 .npc-repairer-item-list { border-top: 0; }
 .npc-repairer-section-title { margin: 0 0 5px; padding: 0 2px; color: rgb(var(--ui-base)); font-size: clamp(14px, 2vh, 17px); font-weight: 700; line-height: 1.15; text-align: center; text-transform: none; }
 .npc-repairer-section-title:not(:first-child) { margin-top: 16px; }
@@ -837,6 +906,6 @@ defineExpose({openDialog})
     .npc-vendor-item-row { grid-template-columns: 54px minmax(0, 1fr) max-content auto; min-height: 58px; padding-block: 5px; }
     .npc-repairer-item-row { grid-template-columns: 54px minmax(0, 1fr) 128px 80px auto; }
     .npc-vendor-item-icon { width: 48px; height: 48px; }
-    .npc-repairer-item-icon { width: 48px; height: 48px; }
+    .npc-vendor-item-frame { width: 48px; height: 48px; }
 }
 </style>

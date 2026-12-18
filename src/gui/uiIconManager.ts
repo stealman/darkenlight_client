@@ -8,6 +8,10 @@ const UI_IMAGE_PATH_PREFIXES = [
 const ARMOR_IMAGE_PATH_PREFIX = '/images/items/armor/'
 const IMAGE_URL_PATTERN = /url\(\s*(['"]?)(.*?)\1\s*\)/g
 
+export function isItemIconUrl(url: string): boolean {
+    return url.startsWith('/images/items/') || url.startsWith('images/items/')
+}
+
 export const UiIconManager = {
     smoothUrls: new Map<string, string>(),
     sourcePathsByProcessedUrl: new Map<string, string>(),

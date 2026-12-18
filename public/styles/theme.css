@@ -1,5 +1,6 @@
 :root {
     --ui-menu-backdrop: 5, 7, 9;
+    --greyvein-camp-background: url('/images/screen/greyvein-camp.webp');
     --ui-cursor-default: url('/images/cursor.png') 3 3, auto;
     --ui-cursor-pointer: url('/images/cursor-hover.png') 3 3, pointer;
     /* Basic colors */
@@ -89,6 +90,37 @@
     text-shadow: none;
 }
 
+.ui-area-title {
+    position: relative;
+    max-width: min(80vw, 800px);
+    box-sizing: border-box;
+    padding: 0 30px 12px;
+    color: rgb(var(--ui-base));
+    font-size: clamp(24px, 3.2vw, 42px);
+    font-weight: 500;
+    text-align: center;
+    overflow-wrap: anywhere;
+    text-shadow: 0 1px 3px rgb(var(--ui-darkest));
+}
+
+.ui-area-title > .ui-text-gradient {
+    -webkit-text-stroke: 0.5px var(--ui-field-border);
+    paint-order: stroke fill;
+}
+
+.ui-area-title::after {
+    content: '';
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    border-style: solid;
+    border-color: transparent;
+    border-width: 0 0 8px;
+    border-image: var(--gui-panel) 24 / 0 0 8px 0 / 0 stretch;
+    opacity: 0.4;
+}
+
 .quest-star {
     color: rgb(var(--gui-gold));
     font: 16px / 1 Arial, sans-serif;
@@ -127,13 +159,51 @@
     z-index: 2500;
 }
 
+.menu-atmosphere::before,
+.world-loading-backdrop::before {
+    content: '';
+    position: absolute;
+    inset: -8px;
+    z-index: -1;
+    pointer-events: none;
+    background:
+        linear-gradient(rgba(var(--ui-menu-backdrop), 0.8), transparent 35%),
+        var(--loading-background, var(--greyvein-camp-background)) center / cover no-repeat;
+    filter: saturate(0.38) blur(1px);
+}
+
+.world-loading-backdrop[data-loading-area="1:2"] {
+    --loading-background: var(--greyvein-camp-background);
+}
+
+.world-loading-backdrop[data-loading-area="2:1"] {
+    --loading-background: url('/images/screen/greyvein-mines.webp');
+}
+
 /* dialog window */
 .dialog-backdrop.login-screen-backdrop {
     background: transparent;
+    flex-direction: column;
     isolation: isolate;
     overflow: hidden;
     backdrop-filter: none;
     -webkit-backdrop-filter: none;
+}
+
+/* Equal space above and below keeps the dialog centered as its content changes. */
+.login-screen-backdrop::before,
+.login-screen-backdrop::after {
+    content: '';
+    flex: 1;
+    margin-block: 1vh;
+    pointer-events: none;
+}
+
+.login-screen-backdrop:not(:has(> .login-dialog-window--mobile))::before {
+    z-index: 1;
+    width: min(86vw, max(40vw, 430px), 72vh);
+    background: url('/images/screen/darkenlight.webp') center 20% / contain no-repeat;
+    filter: drop-shadow(0 3px 6px rgb(var(--ui-menu-backdrop)));
 }
 
 .dialog-window.local-characters-dialog-window,
@@ -250,6 +320,9 @@
     inset: 0;
     width: auto;
     height: auto;
+    flex-direction: column-reverse;
+    gap: clamp(14px, 3vh, 28px);
+    overflow: hidden;
     background: rgb(var(--ui-menu-backdrop));
     z-index: 3000;
     animation: none;
@@ -257,6 +330,11 @@
 
 .world-loading-backdrop > .dialog-window {
     animation: none;
+    --gui-panel-shadow: 0 4px 22px 6px rgb(var(--ui-menu-backdrop)), 0 0 70px 20px rgba(var(--ui-menu-backdrop), 0.85);
+}
+
+.world-loading-backdrop > .ui-area-title {
+    filter: drop-shadow(0 2px 3px rgb(var(--ui-menu-backdrop))) drop-shadow(0 0 10px rgb(var(--ui-menu-backdrop)));
 }
 
 .world-loading-backdrop.world-loading-enter-active {
@@ -268,7 +346,8 @@
     pointer-events: none;
 }
 
-.world-loading-leave-active > .dialog-window {
+.world-loading-leave-active > .dialog-window,
+.world-loading-leave-active > .ui-area-title {
     visibility: hidden;
 }
 

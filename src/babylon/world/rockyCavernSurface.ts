@@ -818,10 +818,12 @@ function buildCavernWindow({tiles, biomes, spiderSpawns, seed}: CavernLayout, pr
                     addRubble(tx, sample.y - radius * 0.13, tz, radius, height, (x * depth + z) * 13 + i)
                 }
             }
-            if (ownsDecoration && center.pit < 0.09 && center.distance < 0.22 && center.edge < 0.66
+            // Keep even the leaning tips of non-blocking rocks inside the wall tile.
+            if (ownsDecoration && isSolidWall(x, z) && center.pit < 0.09 && center.distance >= 0.12 && center.distance < 0.22
                 && chance < rubbleDensity * 0.095 && cavernRandom(x, z, seed + 29) > 0.4) {
                 const size = cavernRandom(x, z, seed + 19)
-                appendLooseCavernRock(positions, indices, surface, seed, x, center.y - 0.13, z, 0.23 + size * 0.25, 0.54 + size * 1.52, x * depth + z + 287)
+                appendLooseCavernRock(positions, indices, surface, seed, x, center.y - 0.13, z,
+                    mix(0.14, 0.24, size), mix(0.42, 1.10, size), x * depth + z + 287)
             }
             if (tiles[x]?.[z] === 'VOID' && exterior[x * depth + z] && center.pit < 0.2
                 && center.distance > 0.21 && center.distance < 1.24 && chance < 0.29 * rubbleDensity) {

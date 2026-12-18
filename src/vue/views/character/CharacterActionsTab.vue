@@ -24,6 +24,7 @@
                             :src="icon"
                             :alt="`Action button ${slotIndex}`"
                             class="action-slot-icon"
+                            :class="{ 'action-slot-item-icon': isItemIconUrl(icon) }"
                         />
                     </div>
                 </button>
@@ -84,6 +85,7 @@
                                         :src="getActionImage(action.image)"
                                         :alt="action.nameLoc"
                                         class="action-option-icon"
+                                        :class="{ 'item-icon-frame': isItemIconUrl(action.image) }"
                                     />
                                     <div class="action-option-text">
                                         <strong :class="actionTitleClass(action.name)">{{ action.nameLoc }}</strong>
@@ -102,6 +104,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { ActionButtonsManager } from '@/gui/actionButtonsManager'
+import { isItemIconUrl } from '@/gui/uiIconManager'
 import { useI18n } from '@/i18n'
 
 const actionButtonIndexes = Array.from({ length: 10 }, (_, index) => index + 1)
@@ -309,6 +312,10 @@ defineExpose({
 .action-slot-icon-shell.selected {
     border-image-source: var(--gui-slot-selected);
     background-image: var(--gui-selected-surface);
+}
+
+.action-slot-icon-shell:has(.action-slot-item-icon) {
+    background: var(--gui-item-icon-surface) center / 100% 100% no-repeat;
 }
 
 .action-slot-icon-shell:focus-visible {

@@ -544,6 +544,27 @@ test('cavern walls occlude low views from outside without adding walls along chu
     }
 })
 
+test('non-blocking cavern spires stay within wall tiles even when leaning', () => {
+    const chunks = load('cavernChunks')
+    const decoration = load('cavernDecoration', {'./cavernChunks': chunks})
+    const {prepareRockyCavern} = loadCavernSurface(chunks, decoration)
+    const tiles = Array.from({length: 16}, (_, x) => Array.from({length: 16}, (_, z) =>
+        x < 3 || x > 12 || z < 3 || z > 12 ? 'VOID' : 0))
+    const build = prepareRockyCavern({tiles, seed: 15})
+    for (const detail of ['LOW', 'MEDIUM', 'HIGH']) {
+        // Baking separates floor rubble into a recipe, leaving only spires as loose rocks in the terrain mesh.
+        const {positions, surface} = build(detail, {minX: 0, maxX: 16, minZ: 0, maxZ: 16}, true)
+        let vertices = 0
+        for (let i = 0; i < positions.length / 3; i++) {
+            if (surface[i * 4 + 2] !== 1) continue
+            const x = Math.round(positions[i * 3]), z = Math.round(positions[i * 3 + 2])
+            assert.equal(tiles[x][z], 'VOID', `${detail}: spire reaches floor at ${x},${z}`)
+            vertices++
+        }
+        assert.ok(vertices > 0, `${detail}: wall spires are still present`)
+    }
+})
+
 test('cavern walls on the camera side are lower in narrow passages and detached pillars stay tall', () => {
     const chunks = load('cavernChunks')
     const decoration = load('cavernDecoration', {'./cavernChunks': load('cavernChunks')})
@@ -899,7 +920,7 @@ test('spider nest silk draws the current indices after rebuilding a frozen batch
     }
 })
 
-test('larger trash piles spread more pieces across the floor at the same individual scale', async () => {
+test('trash piles grow in count and spread, with smaller pieces only in the two smallest sizes', async () => {
     const babylon = await import('@babylonjs/core')
     const webGeometry = load('cavernWebGeometry')
     const decoration = load('cavernDecoration', {'./cavernChunks': load('cavernChunks'), './cavernWebGeometry': webGeometry})
@@ -913,7 +934,7 @@ test('larger trash piles spread more pieces across the floor at the same individ
         './cavernBiomes': load('cavernBiomes', {'./cavernDecoration': decoration}),
         './cavernWebGeometry': webGeometry,
         './rockyCavern': {createCavernRockMaterial() {}},
-        './trashPileMaterials': {createTrashPileMaterial() {}},
+        './trashPileMaterials': {createTrashPileMaterial() {}, configureTrashPileWeather() {}},
     })
     const engine = new babylon.NullEngine()
     const scene = new babylon.Scene(engine)
@@ -931,8 +952,13 @@ test('larger trash piles spread more pieces across the floor at the same individ
             assert.ok(pieces.length > previousCount)
             assert.ok(radius > previousRadius)
             for (const [part, matrices] of Object.entries(previous)) {
-                assert.deepEqual(current[part].slice(0, matrices.length).map(({m}) => m.slice(0, 12)),
-                    matrices.map(({m}) => m.slice(0, 12)))
+                const growth = trashSize === 2 ? 4 / 3 : trashSize === 3 ? 5 / 4 : 1
+                matrices.forEach(({m}, i) => {
+                    const next = current[part][i].m
+                    for (let k = 0; k < 12; k++) {
+                        assert.ok(Math.abs(next[k] - m[k] * growth) < 1e-6, `${part} piece ${i} at size ${trashSize}`)
+                    }
+                })
             }
             previous = current
             previousCount = pieces.length

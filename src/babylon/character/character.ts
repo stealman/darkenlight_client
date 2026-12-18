@@ -775,7 +775,8 @@ class Character implements Attackable, EffectTarget {
 
     resolveStepMark(time: number, inCombat: boolean = false) {
         if (this.lastStepMarkTime >= time - 250 || !this.model) return
-        const visible = this.model.initialized && (this.insideView || this === MyPlayer.myChar)
+        if (!this.insideView && this === MyPlayer.myChar) return
+        const visible = this.model.initialized && this.insideView
         this.lastStepMarkTime = time
         const side = this.stepMarkSide === 'L' ? 'R' : 'L'
         if (StepMarksRenderer.addStepMark(side, this, this.logicYpos, this.model.modelRotation, time, inCombat, visible)) {

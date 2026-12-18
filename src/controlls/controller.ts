@@ -98,6 +98,7 @@ export const Controller = {
 
             const touch = event.pointerType === 'touch'
             if (pointerInfo.type === PointerEventTypes.POINTERDOWN && (touch || event.buttons === 1)) {
+                if (GMManager.pictureMode.value) return
                 if (touch) this.hoverPointer = null
                 if (GMManager.gmPanelVisible.value && GMManager.consumeLeftClickEvents) {
                     const foundTile = this.pickGmTile(scene, true)

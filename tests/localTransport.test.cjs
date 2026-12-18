@@ -401,9 +401,19 @@ test('game shutdown closes the runtime before clearing the world or rebuilding t
     assert.deepEqual(calls, ['stop rendering', 'close', 'closed', 'reset party', 'reset player', 'reset exploration', 'reset world', 'reset renderer'])
 })
 
-test('authoritative broadcasts preserve recipient isolation and snapshot a batch before clearing its queue', async () => {
+// Use the worker's entry point before importing modules that depend on each other.
+let runtimeRoot
+function loadServerRuntime() {
+    if (runtimeRoot) return runtimeRoot
     const server = resolve(__dirname, '../../../server/darkenlight_server')
     require(join(server, 'node_modules/ts-node')).register({project: join(server, 'tsconfig.json'), transpileOnly: true})
+    require(join(server, 'src/runtime/gameRuntime.ts'))
+    runtimeRoot = server
+    return server
+}
+
+test('authoritative broadcasts preserve recipient isolation and snapshot a batch before clearing its queue', async () => {
+    const server = loadServerRuntime()
     const {Connector} = require(join(server, 'src/network/connector.ts'))
     const {GameManager} = require(join(server, 'src/game/game.ts'))
     const frames = [[], []]
@@ -419,8 +429,7 @@ test('authoritative broadcasts preserve recipient isolation and snapshot a batch
 })
 
 test('WebSocket and local peers deliver identical setup frames to the same authoritative dispatcher', async () => {
-    const serverRoot = resolve(__dirname, '../../../server/darkenlight_server')
-    require(join(serverRoot, 'node_modules/ts-node')).register({project: join(serverRoot, 'tsconfig.json'), transpileOnly: true})
+    const serverRoot = loadServerRuntime()
     const {Repository} = require(join(serverRoot, 'src/db/repo.ts'))
     const {LocalGameStorage} = require(join(serverRoot, 'src/db/localStorage.ts'))
     const {Connector} = require(join(serverRoot, 'src/network/connector.ts'))
@@ -449,8 +458,7 @@ test('WebSocket and local peers deliver identical setup frames to the same autho
 
 
 test('player movement skips static neighborhoods while gathering queries nearby world tiles', () => {
-    const server = resolve(__dirname, '../../../server/darkenlight_server')
-    require(join(server, 'node_modules/ts-node')).register({project: join(server, 'tsconfig.json'), transpileOnly: true})
+    const server = loadServerRuntime()
     const {CharacterVisibility} = require(join(server, 'src/character/characterVisibility.ts'))
     const {LumberJackingAction} = require(join(server, 'src/game/actions/lumberJackingAction.ts'))
     const {CampingAction} = require(join(server, 'src/game/actions/campingAction.ts'))

@@ -60,6 +60,7 @@ test('characters follow the shallow ramp while collision heights and bridge supp
     const map = [[land], [shallow], [shallow], [shallow]]
     let bridge = 0
     const {Utils} = loadModule('utils/utils.ts', {
+        '@/babylon/scene/lights': {Lights: {indoor: false}},
         '@/data/worldDataManager': {WorldDataManager: {getBlockMap: () => map}},
         '@/babylon/world/statics/staticsManager': {StaticsManager: {
             getWalkableHeightAtTile: (x, z, dx, dz, reach) =>

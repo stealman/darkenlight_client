@@ -73,6 +73,8 @@ export const AudioManager = {
     stoneSlideSound: null as Sound | null,
     dropSmallItemSound: null as Sound | null,
     dropFullItemSound: null as Sound | null,
+    smallItemLandingSound: null as Sound | null,
+    equipmentLandingSound: null as Sound | null,
     dropGoldSound: null as Sound | null,
     collectGoldSound: null as Sound | null,
 
@@ -251,6 +253,8 @@ export const AudioManager = {
         this.stoneSlideSound = stoneSlide
         this.dropSmallItemSound = new Sound('dropSmallItem', this.BASE_PATH_SFX + 'drop-item-small.ogg', scene)
         this.dropFullItemSound = new Sound('dropFullItem', this.BASE_PATH_SFX + 'drop-item-full.ogg', scene)
+        this.smallItemLandingSound = new Sound('smallItemLanding', this.BASE_PATH_SFX + 'land-item-small.ogg', scene)
+        this.equipmentLandingSound = new Sound('equipmentLanding', this.BASE_PATH_SFX + 'land-item-full.ogg', scene)
         this.dropGoldSound = new Sound('dropGold', this.BASE_PATH_SFX + 'drop-gold.ogg', scene, undefined, {volume: 0.65, playbackRate: 0.9})
         this.collectGoldSound = new Sound('collectGold', this.BASE_PATH_SFX + 'collect-gold.ogg', scene, undefined, {volume: 0.75, playbackRate: 0.9})
 
@@ -629,6 +633,10 @@ export const AudioManager = {
 
     playDropFullItemSound(position: Vector3) {
         this.playSoundAt(this.dropFullItemSound, position)
+    },
+
+    playItemLandingSound(position: Vector3, equippable: boolean) {
+        this.playSoundAt(equippable ? this.equipmentLandingSound : this.smallItemLandingSound, position)
     },
 
     playDropGoldSound(position: Vector3) {

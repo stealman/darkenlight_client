@@ -1,5 +1,5 @@
 <template>
-    <div id="app">
+    <div id="app" :class="{ 'picture-mode': pictureMode }">
         <canvas id="renderCanvas" ref="canvas" class="renderer noselect game-session-canvas" :class="{ 'game-session-canvas--visible': gameSessionActive }"></canvas>
         <canvas ref="miniMapCanvas" id="miniMapCanvas" class="noselect game-session-canvas" :class="{ 'game-session-canvas--visible': gameHudActive }"></canvas>
         <canvas id="overlayCanvas" class="noselect game-session-canvas" :class="{ 'game-session-canvas--visible': gameHudActive }"></canvas>
@@ -11,7 +11,7 @@
             </button>
         </div>
 
-        <div v-show="gameHudActive">
+        <div v-show="gameHudActive && !pictureMode">
             <div class="minimap-details">
                 <div v-if="myCharRef?.className === 'GM'" id="minimap-fps">
                     <div>FPS {{ miniMapFps }}</div>
@@ -141,7 +141,7 @@
             <span class="ui-text-gradient--button-state">{{ t('common.close') }}</span>
         </button>
     </GameDialog>
-    <SignpostView v-if="gameHudActive && !isDead && signpostEntries.length" />
+    <SignpostView v-if="gameHudActive && !pictureMode && !isDead && signpostEntries.length" />
     <ContainerDialog v-show="displayContainerDialog" :visible="displayContainerDialog" @close="displayContainerDialog = false" />
 
     <GameDialog v-if="gameSessionActive && isDead" backdrop-class="death-dialog-backdrop dialog-backdrop--foreground" window-class="adaptive"
@@ -171,9 +171,14 @@
 
     <Transition name="world-loading">
         <GameDialog v-if="gameSessionActive && worldLoading && !displayErrorDialog"
-            backdrop-id="world-loading" backdrop-class="world-loading-backdrop" window-class="adaptive"
-            content-class="loading-dialog-content" :close-on-backdrop="false" :close-on-escape="false">
-            <div class="loading-dialog-phase" role="status">{{ t('app.loadingWorld') }}</div>
+            backdrop-id="world-loading" backdrop-class="world-loading-backdrop" :data-loading-area="worldLoadingArea?.key" window-class="adaptive"
+            content-class="loading-dialog-content" :close-on-backdrop="false" :close-on-escape="false" role="status">
+            <div class="loading-dialog-phase">{{ t('app.loadingWorld') }}</div>
+            <template #overlay>
+                <div v-if="worldLoadingArea?.name" class="ui-area-title">
+                    <span class="ui-text-gradient ui-text-gradient--no-shadow">{{ worldLoadingArea.name }}</span>
+                </div>
+            </template>
         </GameDialog>
     </Transition>
 
@@ -243,7 +248,7 @@ import MenuAtmosphere from '@/vue/views/MenuAtmosphere.vue'
 import LocalCharactersDialog from '@/vue/views/LocalCharactersDialog.vue'
 import type {CharacterProfile} from '@/local/saveStore'
 import GameDialog from '@/vue/views/GameDialog.vue'
-import {worldLoading} from '@/gui/worldLoading'
+import {worldLoading, worldLoadingArea} from '@/gui/worldLoading'
 import {characterGameMode} from '@/local/workerProtocol'
 import {initializeLocalGameLifecycle} from '@/local/lifecycle'
 import GuestCharacterCreationDialog from '@/vue/views/guestCharacterCreationDialog.vue'
@@ -282,6 +287,10 @@ import { WorldAreaManager } from '@/data/worldAreaManager'
 const canvas = ref<HTMLCanvasElement | null>(null)
 const miniMapCanvas = ref<HTMLCanvasElement | null>(null)
 const gmPanelVisible = GMManager.gmPanelVisible
+const pictureMode = GMManager.pictureMode
+watch(worldLoading, loading => {
+    if (loading) GMManager.setPictureMode(false)
+})
 const gmDeleteConfirmationVisible = GMManager.deleteConfirmationVisible
 const gmDeleteConfirmationTitle = GMManager.deleteConfirmationTitle
 const gmDeleteConfirmationMessage = GMManager.deleteConfirmationMessage
@@ -742,13 +751,19 @@ onUnmounted(() => {
 })
 
 const onKeyDown = (event: KeyboardEvent) => {
+    if (pictureMode.value && event.key === 'Escape') {
+        event.preventDefault()
+        event.stopPropagation()
+        GMManager.setPictureMode(false)
+        return
+    }
     if (StoryManager.blocked.value || StoryManager.interactionBlocked.value) return
     if (event.key === 'F11' || (event.altKey && event.key === 'Enter')) {
         event.preventDefault()
         void Renderer.toggleFullscreen()
         return
     }
-    if (worldLoading.value) return
+    if (worldLoading.value || pictureMode.value) return
     if (signpostEntries.value.length) {
         if (event.key === 'Escape') SignpostReader.close()
         event.preventDefault()
@@ -1012,6 +1027,16 @@ function resizeEventHandler() {
 </script>
 
 <style scoped>
+.picture-mode #renderCanvas {
+    cursor: none;
+}
+
+.picture-mode #miniMapCanvas,
+.picture-mode #overlayCanvas {
+    visibility: hidden;
+    transition: none;
+}
+
 .death-dialog-message {
     text-align: center;
 }

@@ -243,6 +243,7 @@ test('snow contact composes the stone shader without pre-existing fragment defin
             '@/babylon/world/terrainSurfaceShader': {
                 configureTerrainNoiseTexture() {},
                 terrainNoiseShader: '', terrainFringeShader: '', terrainContactSnowShader: '', terrainContactMossShader: '',
+                terrainGroundWickingShader: '',
             },
         }
         new Function('exports', 'require', code)(exports, name => dependencies[name])

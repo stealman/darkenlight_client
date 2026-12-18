@@ -136,7 +136,7 @@
 
             <button
                 v-if="showSplitControls"
-                class="action-button inventory-action-button inventory-text-action-button"
+                class="dialog-button inventory-action-button"
                 type="button"
                 @pointerdown.prevent.stop
                 @click.stop="onSplitConfirmClick"
@@ -146,7 +146,7 @@
 
             <button
                 v-if="showSplitControls"
-                class="action-button inventory-action-button inventory-text-action-button"
+                class="dialog-button inventory-action-button"
                 type="button"
                 @pointerdown.prevent.stop
                 @click.stop="onSplitCancelClick"

@@ -2,9 +2,12 @@ const assert = require('node:assert/strict')
 const {test} = require('node:test')
 const {loadTsWithStubs} = require('./loadTsWithStubs.cjs')
 
-test('equipment and stackable drops play immediately at the throw position', async () => {
+test('drops sound at release and animated items land once at their destination', async (t) => {
     const babylon = await import('@babylonjs/core')
+    const start = Date.now()
+    t.mock.method(Date, 'now', () => start)
     const itemSounds = []
+    const landings = []
     const goldSounds = []
     const {GroundItemsManager: manager} = loadTsWithStubs('src/babylon/world/groundItemsManager.ts', {
         '@babylonjs/core': babylon,
@@ -16,6 +19,7 @@ test('equipment and stackable drops play immediately at the throw position', asy
         '@/babylon/audio/audioManager': {AudioManager: {
             playDropSmallItemSound: (position, ...args) => itemSounds.push(['small', position.x, ...args]),
             playDropFullItemSound: (position, ...args) => itemSounds.push(['full', position.x, ...args]),
+            playItemLandingSound: (position, equippable) => landings.push([position.x, equippable]),
             playDropGoldSound: position => goldSounds.push(position.x),
         }},
         './goldDropMeshes': {GoldDropAnimation: class { constructor(source) { this.source = source } }},
@@ -40,13 +44,14 @@ test('equipment and stackable drops play immediately at the throw position', asy
     assert.equal(manager.items[1].dropping, true)
     assert.equal(manager.items.find(item => item.id === 7).dropping, false)
     assert.deepEqual(goldSounds, [])
-    manager.items[0].onFrame(1, Date.now() + 200)
+    for (const item of manager.items) item.onFrame(1, start + 649)
     assert.equal(manager.items[0].dropSpinAngle, 0)
-    const afterLanding = Date.now() + 1000
-    manager.items[0].onFrame(1, afterLanding)
-    manager.items[1].onFrame(1, afterLanding)
+    assert.deepEqual(landings, [])
+    for (const item of manager.items) item.onFrame(1, start + 650)
+    assert.deepEqual(landings, [[1, false], [2, true], [5, false]])
+    for (const item of manager.items) item.onFrame(1, start + 1600)
+    assert.equal(landings.length, 3)
     assert.equal(itemSounds.length, 3)
-    manager.items.at(-1).onFrame(1, 1000)
     assert.deepEqual(goldSounds, [4])
 })
 
@@ -202,6 +207,7 @@ test('flat and 3D equipment spin around Y and land in the resting pose above the
         const {GroundItemsManager: manager} = loadTsWithStubs('src/babylon/world/groundItemsManager.ts', {
             '@babylonjs/core': babylon,
             '@/utils/viewport': {ViewportManager: {viewPortInitialized: false}},
+            '@/babylon/audio/audioManager': {AudioManager: {playItemLandingSound() {}}},
             '@/data/items/item': {Item: {fromData: item => item}},
             '@/utils/utils': {Utils: {calculateWalkYPos: () => 1}},
             '@/data/myPlayer': {MyPlayer: {myChar: null}},

@@ -113,6 +113,7 @@ export default defineConfig(async ({ mode, command }) => {
                 'icons/darkenlight-192.png',
                 'icons/darkenlight-512.png',
                 'icons/darkenlight-maskable-512.png',
+                'images/gui/skins/charcoal/item-icon-surface.png',
             ],
             manifest: {
                 name: 'Darkenlight',
@@ -130,7 +131,7 @@ export default defineConfig(async ({ mode, command }) => {
                 ],
             },
             injectManifest: {
-                globPatterns: ['**/*.{js,css,html,json,woff,woff2,ttf,eot}', 'world/**/*.{dlm,dlr}'],
+                globPatterns: ['**/*.{js,css,html,json,woff,woff2,ttf,eot}', 'world/**/*.{dlm,dlr}', 'images/screen/*.webp'],
                 globIgnores: ['model-assets/**', 'models/**'],
                 maximumFileSizeToCacheInBytes: 14 * 1024 * 1024,
             },

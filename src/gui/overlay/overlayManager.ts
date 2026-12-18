@@ -35,6 +35,7 @@ export const OverlayManager = {
     damageNumbers: [] as DamageNumber[],
     itemGainNumbers: [] as ItemGainNumber[],
     itemGainIcons: new Map<string, HTMLImageElement>(),
+    itemGainIconSurface: null as HTMLImageElement | null,
 
     async initialize() {
         view.canvas = document.getElementById('overlayCanvas') as HTMLCanvasElement
@@ -43,6 +44,9 @@ export const OverlayManager = {
         view.fontSize = window.devicePixelRatio > 1 ? 14 : 18
         indicators.initialize()
         this.getItemGainIcon(GOLD_ICON_URL)
+        const itemIconSurface = getComputedStyle(document.documentElement).getPropertyValue('--gui-item-icon-surface').trim()
+        const surfaceUrl = /^url\((['"]?)(.*?)\1\)$/.exec(itemIconSurface)?.[2]
+        this.itemGainIconSurface = this.getItemGainIcon(surfaceUrl ?? null)
         labels.initialize()
         this.reset()
         TargetSelector.initialize()

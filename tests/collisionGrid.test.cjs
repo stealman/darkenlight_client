@@ -1,7 +1,7 @@
 const assert = require('node:assert/strict')
 const {test} = require('node:test')
 const {readFileSync} = require('node:fs')
-const {join} = require('node:path')
+const {join, posix} = require('node:path')
 const ts = require('typescript')
 
 function createLoader(core) {
@@ -9,24 +9,46 @@ function createLoader(core) {
     const material = new Proxy({}, {get: (_target, key) => key === 'uv' ? new core.Vector2() : material})
     const dependencies = {
         '@babylonjs/core': core,
-        '@/babylon/materials': {MaterialEnum1: material,
+        vue: require('vue'),
+        '@/data/myPlayer': {MyPlayer: {worldId: 1}},
+        '@/babylon/world/terrainManager': {TerrainManager: {currentCavern: null}},
+        '../staticSurfacePlanes': {StaticSurfaceAtlas: {fur: new core.Vector2()}},
+        '@/settings/settings': {Settings: {isDetalLevelLow: () => false, isDetailLevelMedium: () => false}},
+        '@/babylon/world/statics/staticFireBatches': {StaticFireBatches: {clear() {}, flush() {}}},
+        '../sunShadowProxyBatch': {StaticSunShadowBoxes: {walls: [], flush() {}}},
+        '@/babylon/world/taperedBlockBatch': {
+            taperedBlockBatches: [], TaperedBlockBatch: {prefab: null}, TaperedBlocksWithoutSun: {prefab: null},
+        },
+        '@/babylon/world/staticPrismBatch': {staticShapeBatches: [], StaticPrisms: {prefab: null}},
+        '../stoneBatch': {StoneBatch: {clear() {}, flush() {}}},
+        '@/babylon/materials': {MaterialEnum1: material, TerrainEnum1: material,
             MaterialEnumTrans: material, Materials: material},
         '@/babylon/scene/lights': {Lights: new Proxy({}, {get: () => () => {}})},
-        '@/babylon/world/masonryBatch': {MasonryBatch: {prefab: null, clear() {}, flush() {}}},
+        '@/babylon/world/masonryBatch': {masonryBatches: [], MasonryWithoutSun: {prefab: null}, MasonryBatch: {prefab: null}},
         '@game/world/treeAppearance': require('../../../server/darkenlight_server/src/world/treeAppearance.ts'),
     }
     const load = (name, extra = '') => {
         if (cache.has(name)) return cache.get(name)
-        const source = readFileSync(join(__dirname, '../src', name.slice(2) + '.ts'), 'utf8') + extra
+        const path = name.startsWith('@game/') ? '../../../server/darkenlight_server/src/' + name.slice(6) : '../src/' + name.slice(2)
+        const source = readFileSync(join(__dirname, path + '.ts'), 'utf8') + extra
         const compiled = ts.transpileModule(source, {
             compilerOptions: {module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020},
         }).outputText
         const exports = {}
         cache.set(name, exports)
-        new Function('exports', 'require', compiled)(exports, dependency => dependencies[dependency]
-            || (dependency === './baseStaticObject' ? load('@/babylon/world/statics/objects/baseStaticObject') : undefined)
-            || (dependency === '@/babylon/world/trees/treeSpecies' ? load(dependency) : undefined)
-            || (/^@\/babylon\/world\/(collisionGrid|statics\/objects\/|statics\/staticsCodebook)/.test(dependency) ? load(dependency) : {}))
+        new Function('exports', 'require', compiled)(exports, dependency => {
+            if (dependencies[dependency]) return dependencies[dependency]
+            const id = dependency.startsWith('.') ? posix.join(name, '..', dependency) : dependency
+            if (dependencies[id]) return dependencies[id]
+            if (id.startsWith('@game/world/')) return load(id)
+            const world = id.slice('@/babylon/world/'.length)
+            if (id.startsWith('@/babylon/world/') && (
+                (name.startsWith('@/babylon/world/buildings/') && world.startsWith('buildings/')) || world.startsWith('statics/objects/')
+                || ['collisionGrid', 'statics/staticsCodebook', 'statics/staticVariation', 'statics/staticWoodShape',
+                    'statics/woodPileSupport', 'statics/palisadeWoodJoin', 'trees/treeSpecies', 'trees/treeGroundSurface'].includes(world)
+            )) return load(id)
+            return {}
+        })
         return exports
     }
     return {load, dependencies}
@@ -259,6 +281,13 @@ test('existing building index covers rotated houses, large sheds, mausoleums and
     const world = Array.from({length: 100}, () => Array.from({length: 100}, () => ({totalHeight: 0})))
     dependencies['@/data/worldDataManager'] = {WorldDataManager: {getBlockMap: () => world}}
     dependencies['@/babylon/audio/audioManager'] = {AudioManager: new Proxy({}, {get: () => () => {}})}
+    dependencies['../statics/staticVariation'] = load('@/babylon/world/statics/staticVariation')
+    dependencies['./houseVisibility'] = {getHouseVisibility: () => ({reset() {}})}
+    dependencies['../stonePathLayout'] = {visitBuildingFloorStones() {}}
+    dependencies['./humanHouseBatch'] = {HumanHouseBatch: class {
+        timber = {}; glass = {}; stone = {prefab: {}}
+    }}
+    dependencies['./primitiveCampBuildingView'] = {PrimitiveCampBuildingView: class {}}
     const {BuildingManager: manager} = load('@/babylon/world/buildings/buildingManager')
     const {Utils} = load('@/utils/utils')
     let seed = 91

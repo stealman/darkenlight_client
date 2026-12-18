@@ -133,6 +133,10 @@ div.action-button:has(> img.action-icon)::before {
     opacity: var(--gui-hud-bound-button-opacity);
 }
 
+div.action-button--item::before {
+    background: var(--gui-item-icon-surface) center / 100% 100% no-repeat;
+}
+
 div.action-button img.action-icon {
     position: relative;
     z-index: 1;

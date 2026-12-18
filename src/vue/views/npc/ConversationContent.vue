@@ -14,7 +14,7 @@
                     'conversation-rewards--reveal': index === lines.length - 1 && !speaking,
                 }">
                     <li v-for="(item, itemIndex) in line.items" :key="item.id" :style="{ '--reward-index': itemIndex }">
-                        <img :src="getItemImage(item)" alt="" />
+                        <img class="item-icon-frame" :src="getItemImage(item)" alt="" />
                         <span>{{ item.name }}</span>
                     </li>
                 </ul>

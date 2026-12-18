@@ -31,6 +31,9 @@
                     <label class="gm-editor__check"><input type="checkbox" :checked="GMManager.noAggro.value" @change="GMManager.setNoAggro($event.target.checked)"> Do not aggro</label>
                     <label class="gm-editor__check"><input type="checkbox" :checked="GMManager.fastMode.value" @change="GMManager.setFastMode($event.target.checked)"> Fast mode</label>
                     <label class="gm-editor__check"><input type="checkbox" :checked="GMManager.blockTerrain.value" @change="GMManager.setBlockTerrain($event.target.checked)"> Block terrain</label>
+                    <button type="button" class="dialog-button" @click="GMManager.setPictureMode(true)">
+                        <span>Picture mode<br><small>Esc to exit</small></span>
+                    </button>
                 </fieldset>
                 <details class="gm-day-night-section">
                     <summary>World time &amp; weather</summary>
@@ -118,6 +121,7 @@ const dayNightTime = ref(Lights.getGameTimeInfo().time)
 let terrainShortcutKey
 const clearTerrainShortcut = () => { terrainShortcutKey = undefined }
 const onTerrainShortcutDown = (event) => {
+    if (GMManager.pictureMode.value) return clearTerrainShortcut()
     if (event.key === 'Control' && event.repeat) return
     terrainShortcutKey = event.key === 'Control' && !event.shiftKey && !event.altKey && !event.metaKey && !event.isComposing
         ? event.code : undefined

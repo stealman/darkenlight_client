@@ -285,6 +285,10 @@ div#myStatusPanel {
     margin-left: 0;
 }
 
+#myStatusPanel .affectIcon.affectIcon--item {
+    background: var(--gui-item-icon-surface) center / 100% 100% no-repeat;
+}
+
 :is(#myStatusPanel, #selectedTargetPanel) .affectIconImage {
     display: block;
     width: 100%;

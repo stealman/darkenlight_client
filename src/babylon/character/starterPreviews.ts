@@ -18,15 +18,35 @@ import {BurningFlames} from '@game/game/spells/burningFlames'
 import {spellTime} from '@game/game/spells/spellTiming'
 import {CHARACTER_COLLISION_WIDTH} from '@game/game/mechanics/constants'
 
-/** Live Babylon views share the already loaded runtime models and equipment. */
-export async function startStarterPreviews(canvases: HTMLCanvasElement[], signal: AbortSignal, activeClass: () => string | null,
-                                          mysticCastRequests: () => number, gender: 'M' | 'F' = 'M'): Promise<void> {
+const classKeys = ['FIGHTER', 'MYSTIC'] as const
+const equipmentByPreview = classKeys.map(getClassOutfit)
+
+type PreviewViews = {
+    canvases: HTMLCanvasElement[]
+    activeClass: () => string | null
+    mysticCastRequests: () => number
+}
+
+export async function preloadStarterAssets() {
+    const [atlas] = await Promise.all([
+        import('@/adminUtils/terrainAtlasPreview'),
+        ...equipmentByPreview.flatMap(equipment => equipment.map(({cb}) => EquipManager.requestModel(cb.modelId, cb.materialId - 1))),
+    ] as const)
+    return atlas
+}
+
+export function prepareStarterPreviews(gender: 'M' | 'F' = 'M') {
+    const controller = new AbortController()
+    const ready = buildStarterPreviews(controller.signal, gender).catch(error => {
+        if (!controller.signal.aborted) console.error('Could not render starter previews', error)
+    })
+    return {controller, ready}
+}
+
+/** Build the preview scene once. Only run animations while the class chooser is visible. */
+async function buildStarterPreviews(signal: AbortSignal, gender: 'M' | 'F') {
     if (signal.aborted) return
-    const {createSnowBlockMaterial, terrainBlockAtlasUv} = await import('@/adminUtils/terrainAtlasPreview')
-    if (signal.aborted) return
-    const classKeys = ['FIGHTER', 'MYSTIC'] as const
-    const equipmentByPreview = classKeys.map(getClassOutfit)
-    await Promise.all(equipmentByPreview.flatMap(equipment => equipment.map(({cb}) => EquipManager.requestModel(cb.modelId, cb.materialId - 1))))
+    const {createSnowBlockMaterial, terrainBlockAtlasUv} = await preloadStarterAssets()
     if (signal.aborted) return
     const scene = Renderer.scene
     Renderer.menuPreviewSceneUsed = true
@@ -98,8 +118,10 @@ export async function startStarterPreviews(canvases: HTMLCanvasElement[], signal
         shadow.addShadowCaster(platforms, false)
         for (const mesh of grass.meshes) if (mesh.isEnabled()) shadow.addShadowCaster(mesh, false)
     })
+    let views: PreviewViews | undefined
+    let warmup: number | undefined
     let previousActive: string | null = null
-    let lastMysticCastRequest = mysticCastRequests()
+    let lastMysticCastRequest = 0
     let mysticSpell: BurningFlamesCharge | null = null
     let castStartedAt: number | null = null
     const mysticCastDuration = spellTime(BurningFlames.castDuration, 'STAFF')
@@ -107,9 +129,9 @@ export async function startStarterPreviews(canvases: HTMLCanvasElement[], signal
     let fighterAttackPhase: 'swing' | 'hit' | 'recovery' | null = null
     const render = () => {
         if (signal.aborted) return
-        const active = activeClass()
+        const active = views?.activeClass() ?? null
         const enteredFighter = active === 'FIGHTER' && previousActive !== active
-        const castRequest = mysticCastRequests()
+        const castRequest = views?.mysticCastRequests() ?? 0
         previousActive = active
         lights.forEach((light, index) => { light.intensity = active === classKeys[index] ? 4.2 : 3.2 })
         for (const [index, character] of characters.entries()) {
@@ -192,18 +214,19 @@ export async function startStarterPreviews(canvases: HTMLCanvasElement[], signal
             for (const character of characters) {
                 character.model!.model!.computeWorldMatrix(true)
                 character.model!.skeleton!.prepare()
-                character.model!.onFrame(Math.min(engine.getDeltaTime(), 50) / 1000 / canvases.length)
+                character.model!.onFrame(Math.min(engine.getDeltaTime(), 50) / 1000 / classKeys.length)
             }
             EquipManager.onFrame()
         })
         scene.render()
     }
     const cleanup = () => {
+        if (warmup !== undefined) cancelAnimationFrame(warmup)
         engine.stopRenderLoop(render)
         stopMysticCastingSound?.()
         mysticSpell?.dispose()
         Renderer.updateSpellGlow()
-        for (const canvas of canvases) engine.unRegisterView(canvas)
+        views?.canvases.forEach(canvas => engine.unRegisterView(canvas))
         for (const character of characters) character.model?.removeFromScene()
         EquipManager.onFrame()
         layers.forEach((mask, mesh) => { if (!mesh.isDisposed()) mesh.layerMask = mask })
@@ -240,6 +263,7 @@ export async function startStarterPreviews(canvases: HTMLCanvasElement[], signal
             if (signal.aborted) { character.model?.removeFromScene(); return }
             const model = character.model!
             await model.addToView()
+            if (signal.aborted) return
             model.model!.getChildMeshes().forEach(mesh => include(mesh))
             model.equipSet.forEach((item, slot) => {
                 if (item.type.mesh) include(item.type.mesh, slot !== 'HAIR' || item.type.castsShadows)
@@ -256,9 +280,29 @@ export async function startStarterPreviews(canvases: HTMLCanvasElement[], signal
         scene.clearColor = new Color4(0, 0, 0, 0)
         scene.autoClear = true
         scene.autoClearDepthAndStencil = true
-        configureSpellGlowLayer(scene, true, true)
-        canvases.forEach((canvas, index) => engine.registerView(canvas, cameras[index], true))
-        engine.runRenderLoop(render)
+        configureSpellGlowLayer(scene, true, cameras[classKeys.indexOf('MYSTIC')])
+        // Compile the actual preview materials and shadows on the hidden game canvas.
+        // Attaching the views immediately skips this pass when the chooser is already open.
+        warmup = requestAnimationFrame(() => {
+            warmup = undefined
+            try {
+                engine.setSize(280, 340)
+                for (const camera of cameras) {
+                    scene.activeCamera = camera
+                    render()
+                }
+            } finally {
+                scene.activeCamera = originalCamera
+            }
+        })
+        return (targets: PreviewViews) => {
+            if (warmup !== undefined) cancelAnimationFrame(warmup)
+            if (signal.aborted) return
+            views = targets
+            lastMysticCastRequest = views.mysticCastRequests()
+            views.canvases.forEach((canvas, index) => engine.registerView(canvas, cameras[index], true))
+            engine.runRenderLoop(render)
+        }
     } catch (error) {
         signal.removeEventListener('abort', cleanup)
         cleanup()

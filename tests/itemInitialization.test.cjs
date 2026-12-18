@@ -1,16 +1,9 @@
 const assert = require('node:assert/strict')
 const {test} = require('node:test')
-const {createServer} = require('vite')
-const {mkdtemp, rm} = require('node:fs/promises')
-const {tmpdir} = require('node:os')
-const {join} = require('node:path')
+const {withModuleServer} = require('./withModuleServer.cjs')
 
 test('item definitions initialize without player, networking or rendering dependencies', async () => {
-    // Never let a module test replace a running dev server's optimized dependencies.
-    const cacheDir = await mkdtemp(join(tmpdir(), 'darkenlight-item-test-'))
-    const server = await createServer({cacheDir, optimizeDeps: {noDiscovery: true, include: []},
-        server: {middlewareMode: true}, appType: 'custom', logLevel: 'silent'})
-    try {
+    await withModuleServer(async server => {
         const {Item, EquipSlotModel, EquipSlotModelsCb} = await server.ssrLoadModule('/src/data/items/item.ts')
         const {ConsumablesCodebook} = await server.ssrLoadModule('/src/data/items/consumablesCodebook.ts')
         const {PartyManager} = await server.ssrLoadModule('/src/data/partyManager.ts')
@@ -45,8 +38,5 @@ test('item definitions initialize without player, networking or rendering depend
             assert.equal(item.isConsumable(), false)
             assert.equal(ConsumablesCodebook.isItemCampWood(item), id !== 9999)
         }
-    } finally {
-        await server.close()
-        await rm(cacheDir, {recursive: true, force: true})
-    }
+    })
 })

@@ -282,7 +282,7 @@ export function createWeaponEffectsPreview(scene: Scene, camera: ArcRotateCamera
         setActive(next: boolean) {
             if (next === active) return
             active = next
-            configureSpellGlowLayer(scene, active, false)
+            configureSpellGlowLayer(scene, active)
             controls.hidden = !active
             if (active) {
                 characterView = { alpha: camera.alpha, beta: camera.beta }

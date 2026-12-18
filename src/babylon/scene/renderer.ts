@@ -318,7 +318,7 @@ export const Renderer = {
             ArrowsManager.onFrame(timeRate, actualTime)
             TargetingManager.onFrame(timeRate, actualTime)
             TreeManager.onFrame()
-            OverlayManager.updateTargetMarkers(actualTime, Settings.targetMarkerOpacity)
+            OverlayManager.updateTargetMarkers(actualTime, GMManager.pictureMode.value ? 0 : Settings.targetMarkerOpacity)
             OnScreenMessageManager.onFrame(actualTime)
             if (!Settings.isDetalLevelLow()) {
                 OverlayManager.onFrame(timeRate, actualTime)

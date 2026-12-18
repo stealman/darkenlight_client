@@ -32,7 +32,6 @@
                     <canvas :ref="element => { if (element) previewCanvases[classKey] = element as HTMLCanvasElement }" :aria-label="t(`classes.${classKey.toLowerCase()}`)"
                         role="button" tabindex="0" :aria-pressed="selectedClass === classKey" :aria-disabled="previewsLoading"
                         @click="activatePreview(classKey, $event)" @keydown.enter.prevent="activatePreview(classKey)" @keydown.space.prevent="activatePreview(classKey)" />
-                    <span v-if="previewsLoading">{{ t('common.loading') }}</span>
                 </div>
                 <button type="button" class="guest-character-class-label" :disabled="previewsLoading" :aria-pressed="selectedClass === classKey" @click="activatePreview(classKey, $event)">
                     <span :class="['ui-text-gradient', 'ui-text-gradient--accent', 'ui-text-gradient--no-shadow', `guest-character-creation-class--${classKey.toLowerCase()}`]">{{ t(`classes.${classKey.toLowerCase()}`) }}</span>
@@ -61,14 +60,14 @@
 
 <script setup lang="ts">
 import {computed, onMounted, onUnmounted, ref, watch} from 'vue'
-import {startStarterPreviews} from '@/babylon/character/starterPreviews'
+import {prepareStarterPreviews} from '@/babylon/character/starterPreviews'
 import GameDialog from '@/vue/views/GameDialog.vue'
 import { useI18n } from '@/i18n'
 import { Settings } from '@/settings/settings'
 import { AudioManager } from '@/babylon/audio/audioManager'
 import {listCheckpoints, type CheckpointInfo} from '@/local/checkpoints'
 
-const props = defineProps<{name: string, allowCheckpoints?: boolean}>()
+const props = defineProps<{name: string, allowCheckpoints?: boolean, preparedPreviews?: ReturnType<typeof prepareStarterPreviews>}>()
 const useMobileLoginLayout = Settings.isPhoneOrTablet()
 const emit = defineEmits<{
     create: [classKey: 'FIGHTER' | 'MYSTIC', gender: 'M' | 'F']
@@ -111,23 +110,19 @@ function activatePreview(classKey: StarterClass, event?: MouseEvent) {
     const alreadyHovered = event instanceof PointerEvent && event.pointerType === 'mouse' && hoveredClass.value === 'MYSTIC'
     if (classKey === 'MYSTIC' && !alreadyHovered) mysticCastRequests.value++
 }
-let previewAbort = new AbortController()
-let previewJob: Promise<void> = Promise.resolve()
-function refreshPreviews() {
-    previewAbort.abort()
-    const controller = new AbortController()
-    previewAbort = controller
-    const selectedGender = gender.value
+let previews = props.preparedPreviews
+async function refreshPreviews() {
+    if (!previews || previews.controller.signal.aborted) previews = prepareStarterPreviews(gender.value)
+    const {controller, ready} = previews
     previewsLoading.value = true
-    previewJob = previewJob.then(async () => {
-        if (controller.signal.aborted) return
-        try {
-            await startStarterPreviews([previewCanvases.FIGHTER, previewCanvases.MYSTIC], controller.signal,
-                () => activePreview.value, () => mysticCastRequests.value, selectedGender)
-        }
-        catch (error) { console.error('Could not render starter previews', error) }
-        finally { if (!controller.signal.aborted) previewsLoading.value = false }
+    const attach = await ready
+    if (controller.signal.aborted) return
+    if (attach) attach({
+        canvases: [previewCanvases.FIGHTER, previewCanvases.MYSTIC],
+        activeClass: () => activePreview.value,
+        mysticCastRequests: () => mysticCastRequests.value,
     })
+    previewsLoading.value = false
 }
 onMounted(refreshPreviews)
 watch(() => props.allowCheckpoints, async (available, _previous, onCleanup) => {
@@ -141,8 +136,11 @@ watch(() => props.allowCheckpoints, async (available, _previous, onCleanup) => {
         if (active) checkpointError.value = String(error)
     }
 }, {immediate: true})
-watch(gender, refreshPreviews)
-onUnmounted(() => previewAbort.abort())
+watch(gender, () => {
+    previews?.controller.abort()
+    void refreshPreviews()
+})
+onUnmounted(() => previews?.controller.abort())
 
 const continueCreation = () => {
     if (creating.value || (!checkpointId.value && !selectedClass.value)) return
@@ -236,10 +234,9 @@ const goBack = () => {
 @media (prefers-reduced-motion: reduce) {
     .guest-character-class-label > span { transition: none; }
 }
-.guest-character-preview { position: relative; transform: translateY(clamp(18px, 3.5vh, 28px)); height: clamp(120px, 42vh, 340px); display: flex; justify-content: center; align-items: center; }
+.guest-character-preview { transform: translateY(clamp(18px, 3.5vh, 28px)); height: clamp(120px, 42vh, 340px); }
 .guest-character-preview canvas { width: 100%; height: 100%; display: block; cursor: var(--ui-cursor-pointer); filter: grayscale(1); transition: filter 200ms ease; }
 .guest-character-class-option--active .guest-character-preview canvas { filter: grayscale(0); }
-.guest-character-preview > span { position: absolute; }
 
 
 :root .guest-character-creation-actions .dialog-button {

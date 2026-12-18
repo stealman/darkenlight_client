@@ -68,6 +68,15 @@ const CAVERN_BIOME_STATIC_IDS = new Set([151, 152, 153, 154, 155, CAVERN_ARCHWAY
 
 export const GMManager = {
     gmPanelVisible: ref(false),
+    pictureMode: ref(false),
+
+    setPictureMode(enabled: boolean) {
+        const player = MyPlayer.myChar
+        if (enabled === this.pictureMode.value || (enabled && player?.className !== 'GM')) return
+        this.pictureMode.value = enabled
+        if (player?.className === 'GM' && player.model) player.setVisible(!enabled)
+    },
+
     pendingTerrainNavigation: ref<(() => void) | null>(null),
 
     deferTerrainNavigation(action: () => void): boolean {
@@ -680,6 +689,7 @@ export const GMManager = {
 
 watch(GMManager.gmPanelVisible, visible => {
     if (!visible) {
+        GMManager.setPictureMode(false)
         GMManager.grassTool.value = null
         WorldRenderer.hideGrassOverrideMarkers()
     }

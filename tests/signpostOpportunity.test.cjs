@@ -24,13 +24,15 @@ test('read-signpost opportunity uses the nearest sign within two tiles and reche
     const near = makeSign(1), edge = makeSign(2)
     statics.staticsByType = new Map([[404, new Set([edge, near])]])
     const player = {isDead: {value: false}, nearFireplace: null, myChar: {id: 1, className: 'Warrior', pos: {x: 0, z: 0}, getBoxSize: () => 1}}
-    const ground = {nearbyItem: null}
+    const ground = {nearbyItem: null, canPickUpItem: () => true}
     let clicks = 0
     const opened = []
     const audio = {playGuiButtonClick: () => clicks++}
     const document = {createElement: () => ({style: {}, attributes: {}, setAttribute(name, value) {this.attributes[name] = value}})}
     const dependencies = {
         '@/data/myPlayer': {MyPlayer: player},
+        '@/data/storyManager': {StoryManager: {interactionBlocked: {value: false}, mineNestTargets: []}},
+        '@/babylon/world/statics/mineNestHighlight': {showMineNestHighlight() {}},
         '@/babylon/world/statics/staticsManager': {StaticsManager: statics},
         '@/babylon/world/groundItemsManager': {GroundItemsManager: ground},
         '@/data/worldDataManager': {WorldDataManager: {getCoveredBlocks: () => []}},

@@ -1,10 +1,9 @@
 const assert = require('node:assert/strict')
 const {test} = require('node:test')
-const {createServer} = require('vite')
+const {withModuleServer} = require('./withModuleServer.cjs')
 
 test('procedural trees reuse a deterministic pool within each mesh budget', async () => {
-    const server = await createServer({configFile: false, server: {middlewareMode: true}, appType: 'custom', logLevel: 'silent'})
-    try {
+    await withModuleServer(async server => {
         const {TreeVariants} = await server.ssrLoadModule('/src/babylon/world/trees/treeGenerator.ts')
         const {TREE_SPECIES, TREE_VARIANT_COUNT, TREE_SHAPE_FACES, TREE_FACE_BUDGET, TREE_BUDGET_MULTIPLIER,
             TREE_PROTOTYPE_FACE_BUDGET, ROUNDED_CONIFER_FACE_INCREASE} =
@@ -224,5 +223,5 @@ test('procedural trees reuse a deterministic pool within each mesh budget', asyn
                 assert.ok(larger > base * 4 - largestPiece && larger <= base * 4)
             }
         }
-    } finally { await server.close() }
+    })
 })

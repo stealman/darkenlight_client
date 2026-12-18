@@ -1,9 +1,10 @@
 const {loadTsWithStubs} = require('./loadTsWithStubs.cjs')
+const {humanModelFixture, humanEntries} = require('./humanModelFixture.cjs')
 const assert = require('node:assert/strict')
 const {test} = require('node:test')
 
 function loadModule(file, dependencies) {
-    return loadTsWithStubs('src/' + file, dependencies, ['./worldMessageHandlers', './characterModelPool', './characterModelEquipment', './characterEquipment'])
+    return loadTsWithStubs('src/' + file, dependencies, ['./worldMessageHandlers'])
 }
 
 test('monster aggro message routes to the private overlay alert', async () => {
@@ -56,6 +57,7 @@ test('autoattack retargeting highlights the replacement without sending an attac
 test('danger skull counts arrive with spawns and update only in the current world', async () => {
     const monster = {}
     const {MessageProcessor: processor} = loadModule('network/messageProcessor.ts', {
+        '@/data/monsterCatalog': {MonsterCatalog: {get() {}}},
         '@/babylon/monsters/monsterManager': {MonsterManager: {addMonster() {}, monsters: new Map([[42, monster]])}},
         '@/data/myPlayer': {MyPlayer: {worldId: 7}},
     })
@@ -119,7 +121,9 @@ test('world mutation messages render once through the complete world renderer', 
 })
 
 test('map-before-login ordering and the asynchronous login barrier remain intact', async () => {
-    const {MessageProcessor: processor} = loadModule('network/messageProcessor.ts', {})
+    const {MessageProcessor: processor} = loadModule('network/messageProcessor.ts', {
+        '@/GameManager': {GameManager: {started: false}},
+    })
     const calls = []
     let resolveLogin
     processor.processWorldData = () => calls.push('map')
@@ -140,6 +144,7 @@ test('streaming chunks update collisions before scheduling scenery and render wo
         '@/GameManager': {GameManager: {started: true}},
         '@/data/myPlayer': {MyPlayer: player},
         '@/babylon/world/treeManager': {TreeManager: {consumeTrees: noop}},
+        '@/babylon/scene/lights': {Lights: {indoor: false}},
         '@/babylon/world/statics/staticsManager': {StaticsManager: {
             consumeObjects() {calls.push('collisions')}, resolveStackedStaticPositions: noop,
         }},
@@ -173,6 +178,7 @@ test('initial nearby equipment data is processed before the first render', async
             async initializeCharacter() { calls.push('character') },
             async startGame() { calls.push('render') },
         }},
+        '@/data/storyManager': {StoryManager: {onWorldReady() {}}},
     })
     processor.processWorldData = () => calls.push('map')
     processor.processWorldChunkData = (_, render) => calls.push(render ? 'live chunk' : 'initial chunk')
@@ -234,9 +240,9 @@ test('interrupted bow attacks keep one animation-end observer and cannot restart
     const core = await import('@babylonjs/core/index.js')
     const engine = new core.NullEngine()
     const scene = new core.Scene(engine)
-    const {CharacterModel} = loadModule('babylon/character/characterModel.ts', {
-        '@babylonjs/core': core,
-        '@/babylon/materials': {Materials: {getPBRMaterial: () => new core.PBRMaterial('human', scene)}},
+    const {CharacterModel} = humanModelFixture(core, scene, () => ({
+        instantiateModelsToScene: () => humanEntries(core, scene),
+    }), {
         '@/data/items/item': {EquipItemSlots: {}, WeaponTypes: {BOW: 'bow'}, WeaponCategories: {AXE: 'axe'},
             EquipSlotModelsCb: {HALBERD: {modelId: 42}}},
         '@/utils/utils': {Utils: {rollDice: () => 0}},
@@ -244,20 +250,8 @@ test('interrupted bow attacks keep one animation-end observer and cannot restart
             constructor(_duration, _from, to) {to.start(false)}
             forceEnd() {}
         }},
-        '@/babylon/scene/activeMeshFreezer': {ActiveMeshFreezer: {setSkeletonActive() {}}},
     })
     try {
-        const entries = new core.InstantiatedEntries()
-        const root = new core.Mesh('human', scene)
-        const skeleton = new core.Skeleton('humanSkeleton', 'humanSkeleton', scene)
-        new core.Bone('Bone.012', skeleton, null, core.Matrix.Identity())
-        new core.Bone('Bone.009', skeleton, null, core.Matrix.Identity())
-        const source = new core.AnimationGroup('source', scene)
-        const animation = new core.Animation('position', 'position.x', 30, core.Animation.ANIMATIONTYPE_FLOAT)
-        animation.setKeys([{frame: 0, value: 0}, {frame: 1800, value: 1}])
-        source.addTargetedAnimation(animation, root)
-        entries.rootNodes.push(root); entries.skeletons.push(skeleton); entries.animationGroups.push(source)
-        CharacterModel.instantiate = async () => entries
         const model = new CharacterModel({id: 1, pos: core.Vector3.Zero(), insideView: true, equipSet: new Map(),
             getModelHeight: () => 2, isMyChar: () => false, attackAnimationTime: 1000,
             getWeapon: () => ({modelId: 99, slotInfo: {weaponType: 'bow'}})})
@@ -266,6 +260,7 @@ test('interrupted bow attacks keep one animation-end observer and cannot restart
         const bow = model.bowAimAnim
         for (let i = 0; i < 200; i++) {
             model.doAttackAnimation()
+            assert.equal(model.actualAnim, bow)
             assert.equal(bow.onAnimationEndObservable.observers.length, 1)
         }
         model.actualAnim = model.idleAnim
@@ -273,7 +268,7 @@ test('interrupted bow attacks keep one animation-end observer and cannot restart
         bow.onAnimationEndObservable.notifyObservers(bow)
         assert.equal(bow.isPlaying, false)
         model.removeFromScene()
-        assert.equal(bow.onAnimationEndObservable.observers.length, 0)
+        assert.equal(bow.onAnimationEndObservable.hasObservers(), false)
     } finally {
         scene.dispose(); engine.dispose()
     }
@@ -294,6 +289,7 @@ test('NPC and guard spawn continuations release models removed before assignment
             '@/gui/targettingManager': {TargetingManager: {selectedTarget: null}},
         })
         manager.applyNpcData = () => {}
+        await manager.initialize()
         manager.setNpcPosition = () => {}
         const adding = guard ? manager.addGuard({id: 1}) : manager.addNpc({id: 1})
         if (guard) manager.removeGuard(1, false)

@@ -22,7 +22,8 @@
                                     @click="selectRecipe(index)"
                                 >
                                     <button
-                                        class="crafting-result-icon-button"
+                                        class="item-icon-frame crafting-result-icon-button"
+                                        :class="{ 'crafting-result-icon-button--selected': selectedRecipeIndex === index }"
                                         type="button"
                                         @pointerdown.stop
                                         @click.stop="onResultIconClick(recipe.item, index, $event)"
@@ -56,7 +57,7 @@
                                             class="crafting-ingredient-chip"
                                         >
                                             <img
-                                                class="crafting-ingredient-icon"
+                                                class="item-icon-frame crafting-ingredient-icon"
                                                 :src="resolveItemImage(ingredient.res)"
                                                 :alt="resolveItemName(ingredient.res)"
                                             />
@@ -140,33 +141,21 @@
                                     <div class="crafting-selection-current"><span class="ui-text-gradient">{{ selectedRecipeQuantity }}</span></div>
                                 </div>
                                 <button
-                                    class="action-button inventory-action-button crafting-selection-action-button"
+                                    class="dialog-button inventory-action-button crafting-selection-action-button"
                                     type="button"
-                                    :style="{ backgroundImage: `url('/images/icons/buttons/btn_background.png')` }"
                                     @pointerdown.prevent.stop
                                     @click.stop="onConfirmSelectedRecipe"
                                 >
-                                    <img class="action-icon" src="/images/icons/buttons/btn_ok.png" alt="OK" />
-                                </button>
-                                <button
-                                    class="action-button inventory-action-button crafting-selection-action-button"
-                                    type="button"
-                                    :style="{ backgroundImage: `url('/images/icons/buttons/btn_background.png')` }"
-                                    @pointerdown.prevent.stop
-                                    @click.stop="onCancelSelectionAction"
-                                >
-                                    <img class="action-icon" src="/images/icons/buttons/btn_stop.png" alt="Cancel" />
+                                    <img class="action-icon" src="/images/icons/buttons/btn_ok.png" :alt="t('crafting.confirmCraft')" />
                                 </button>
                             </template>
                             <button
-                                v-else
-                                class="action-button inventory-action-button crafting-selection-action-button"
+                                class="dialog-button inventory-action-button crafting-selection-action-button"
                                 type="button"
-                                :style="{ backgroundImage: `url('/images/icons/buttons/btn_background.png')` }"
                                 @pointerdown.prevent.stop
                                 @click.stop="onCancelSelectionAction"
                             >
-                                <img class="action-icon" src="/images/icons/buttons/btn_stop.png" alt="Cancel" />
+                                <img class="action-icon" src="/images/icons/buttons/btn_stop.png" :alt="t(selectedRecipe ? 'crafting.cancelSelection' : 'common.close')" />
                             </button>
                         </div>
                     </div>
@@ -608,14 +597,11 @@ defineExpose({
     height: 40px;
     margin: 0;
     padding: 0;
-    border: none;
-    border-radius: 0;
-    background: transparent;
     cursor: var(--ui-cursor-pointer);
 }
 
-.crafting-result-icon-button:hover { background: transparent; }
-.crafting-result-icon { width: 40px; height: 40px; object-fit: contain; pointer-events: none; }
+.crafting-result-icon-button:is(:hover, :focus-visible, .crafting-result-icon-button--selected) { border-image-source: var(--gui-slot-selected); }
+.crafting-result-icon { width: 88%; height: 88%; object-fit: contain; pointer-events: none; }
 .crafting-result-icon--selected { animation: inventory-tooltip-item-image-pulse 1.2s ease-in-out infinite; }
 .crafting-ingredients { display: flex; flex-wrap: wrap; gap: 5px 10px; align-items: center; justify-content: center; }
 .crafting-ingredient-chip { display: inline-flex; align-items: center; gap: 5px; color: rgb(var(--ui-base)); }
@@ -652,10 +638,15 @@ defineExpose({
 .crafting-selection-slider-row { display: flex; align-items: center; gap: 10px; }
 .crafting-selection-slider { flex: 1 1 auto; }
 
+@media (max-width: 600px) {
+    .crafting-selection-row { flex-direction: column; align-items: stretch; gap: 8px; }
+    .crafting-selection-controls { justify-content: flex-end; }
+    .crafting-selection-slider { min-width: 0; }
+}
+
 @media (min-height: 700px) {
     .crafting-recipe-row { grid-template-columns: 54px minmax(160px, 1fr) minmax(0, 1.6fr) max-content; min-height: 58px; padding-block: 5px; }
     .crafting-result-icon-button { width: 48px; height: 48px; }
-    .crafting-result-icon { width: 48px; height: 48px; }
     .crafting-ingredient-icon { width: 24px; height: 24px; }
 }
 </style>

@@ -1,5 +1,5 @@
 import {Constants, GlowLayer, Mesh, Scene} from '@babylonjs/core'
-import type {Color3} from '@babylonjs/core'
+import type {Camera, Color3} from '@babylonjs/core'
 
 class SpellGlowLayer extends GlowLayer {
     private declare spellMeshes: Mesh[]
@@ -28,7 +28,7 @@ class SceneSpellGlow {
     readonly meshes = new Map<Mesh, Color3 | undefined>()
     layer: SpellGlowLayer | null = null
     enabled = false
-    transparent = false
+    previewCamera: Camera | null = null
 
     constructor(private readonly scene: Scene) {}
 
@@ -36,12 +36,15 @@ class SceneSpellGlow {
         if (this.scene.isDisposed) return
         const enabled = this.enabled && this.meshes.size > 0
         if (enabled && !this.layer) {
+            // Keep thin filaments at full resolution on the small transparent character canvas.
+            const preview = this.previewCamera !== null
             const layer = new SpellGlowLayer('spellGlow', this.scene, {
-                mainTextureRatio: 0.5, blurKernelSize: 32,
-                alphaBlendingMode: this.transparent ? Constants.ALPHA_PREMULTIPLIED_PORTERDUFF : Constants.ALPHA_ADD,
+                camera: this.previewCamera,
+                mainTextureRatio: preview ? 1 : 0.5, blurKernelSize: preview ? 38 : 32,
+                alphaBlendingMode: preview ? Constants.ALPHA_SCREENMODE : Constants.ALPHA_ADD,
             })
-            if (this.transparent) layer.neutralColor.a = 0
-            layer.intensity = 0.75
+            if (preview) layer.neutralColor.a = 0
+            layer.intensity = preview ? 1 : 0.75
             layer.customEmissiveColorSelector = (mesh, _subMesh, _material, result) => {
                 const color = this.meshes.get(mesh)
                 if (color) result.set(color.r, color.g, color.b, 1)
@@ -65,10 +68,10 @@ function getState(scene: Scene) {
     return state
 }
 
-export function configureSpellGlowLayer(scene: Scene, enabled: boolean, transparent = false) {
+export function configureSpellGlowLayer(scene: Scene, enabled: boolean, previewCamera: Camera | null = null) {
     const state = getState(scene)
-    if (state.transparent !== transparent) {
-        state.transparent = transparent
+    if (state.previewCamera !== previewCamera) {
+        state.previewCamera = previewCamera
         state.layer?.dispose()
         state.layer = null
     }

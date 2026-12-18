@@ -35,12 +35,16 @@ test('GM tile hover coalesces pointer moves and clicks pick their tile immediate
         },
     }
     const GMManager = {
+        pictureMode: {value: false},
         gmPanelVisible: {value: true}, tab: 'terrain_edit', consumePointerMoveEvents: true, consumeLeftClickEvents: true,
         grassTool: {value: null}, activeStaticTypes: null, onLeftClickEvent() {editedTiles.push(tile)},
     }
+    const buttons = {pointedStone: {}, pointedMineNest: {}, setPointedStone(stone) {this.pointedStone = stone}}
     const {Controller} = loadModule('controlls/controller.ts', {
+        '@/gui/guiButtonsManager': {GuiButtonsManager: buttons},
         '@babylonjs/core': babylon,
         '@/data/myPlayer': {MyPlayer: {worldId: 1, isDead: {value: false}}},
+        '@/data/storyManager': {StoryManager: {blocked: {value: false}, interactionBlocked: {value: false}}},
         '@/settings/settings': {Settings: {touchEnabled: false}},
         '@/gm/worldAreaPreview': {WorldAreaPreview: {handlePointer: () => false}},
         '@/gm/GM': {GMManager, GmTabs: {BUILDINGS_EDIT: 'buildings_edit'}},
@@ -68,6 +72,8 @@ test('GM tile hover coalesces pointer moves and clicks pick their tile immediate
     assert.deepEqual(editedTiles, [[50, 20]])
     pointer(60, 20)
     canvas.dispatchEvent(new Event('pointerleave'))
+    assert.equal(buttons.pointedStone, null)
+    assert.equal(buttons.pointedMineNest, null)
     mock.timers.tick(50)
     assert.deepEqual(picks, [[10, 10], [30, 10], [50, 20]])
 })
@@ -111,6 +117,8 @@ test('overlay positions use pixel coordinates in the camera viewport', async () 
             '@/babylon/scene/renderer': {Renderer: {scene, engine, camera}},
         })
 
+        ViewportManager.viewportWidth = engine.getRenderWidth()
+        ViewportManager.viewportHeight = engine.getRenderHeight()
         const position = ViewportManager.getPositionOnScreen(new Vector3(0, 0, 10))
         assert.equal(position.x, 640)
         assert.equal(position.y, 400)
@@ -195,7 +203,7 @@ test('an intermittent moving shadow samples the transform that rendered its map'
 
 test('shadow cadence stays stable near a refresh threshold', () => {
     const {intermittentShadowRefreshRate: refreshRate} = loadModule('babylon/scene/lighting/lightConfig.ts', {
-        '@babylonjs/core': {Vector3: class {normalize() {return this}}},
+        '@babylonjs/core': require('babylonjs'),
     })
     assert.equal(refreshRate(60, 0), 2)
     assert.equal(refreshRate(165, 2), 5)
@@ -206,7 +214,7 @@ test('shadow cadence stays stable near a refresh threshold', () => {
     assert.equal(refreshRate(NaN, 5), 2)
 })
 
-test('medium doubles sun and personal shadow intervals when graphics detail changes', () => {
+test('high and medium refresh moving shadows every other frame and throttle stationary personal shadows', () => {
     const babylon = require('babylonjs')
     const engine = new babylon.NullEngine()
     const scene = new babylon.Scene(engine)
@@ -240,7 +248,7 @@ test('medium doubles sun and personal shadow intervals when graphics detail chan
         const rates = () => [host.shadow.getShadowMap().refreshRate, host.personalShadow.getShadowMap().refreshRate]
 
         synchronize(lighting.dayNightPreviewPhases.DAY)
-        assert.deepEqual(rates(), [1, 0])
+        assert.deepEqual(rates(), [2, 0])
         detail = 'MEDIUM'
         lighting.updateDayNightLighting(host)
         assert.deepEqual(rates(), [2, 0])
@@ -251,10 +259,10 @@ test('medium doubles sun and personal shadow intervals when graphics detail chan
         assert.deepEqual(rates(), [0, 10])
         detail = 'HIGH'
         lighting.updateDayNightLighting(host)
-        assert.deepEqual(rates(), [0, 5])
+        assert.deepEqual(rates(), [0, 10])
         host.personalLight.position.x++
         lighting.updateDayNightLighting(host)
-        assert.deepEqual(rates(), [0, 1])
+        assert.deepEqual(rates(), [0, 2])
     } finally {
         scene.dispose()
         engine.dispose()
@@ -691,9 +699,20 @@ test('type index follows addition, removal and clearing, preserving closest-obje
     const {StaticsManager: manager} = loadModule('babylon/world/statics/staticsManager.ts', {
         '@babylonjs/core': core,
         '@/babylon/world/statics/objects/campObjects': {CampBarrel},
+        '@/data/myPlayer': {MyPlayer: {worldId: 1}},
+        './staticVariation': loadModule('babylon/world/statics/staticVariation.ts', {}),
+        '@game/world/statics/frostmereCamp': {FROSTMERE_CAMP: {worldId: 2}},
+        vue: require('vue'),
+        '@/babylon/world/statics/objects/shrubs': {Shrub: class {}},
+        '@/babylon/world/statics/objects/walls': {StoneEntrance: class {}},
         '@/babylon/materials': {MaterialEnum1: {WOOD_1: {}, STEEL_1: {}, WOOD_2: {}}},
         '@/babylon/scene/lights': {Lights: {clearStaticLights() {}}},
+        '@/babylon/world/statics/staticFireBatches': {StaticFireBatches: {clear() {}, flush() {}}},
         '@/babylon/world/statics/staticFireParticleManager': {StaticFireParticleManager: {flush() {}}},
+        '../sunShadowProxyBatch': {StaticSunShadowBoxes: {walls: [], flush() {}}},
+        '../taperedBlockBatch': {taperedBlockBatches: []},
+        '@/babylon/world/masonryBatch': {masonryBatches: []},
+        '@/babylon/world/staticPrismBatch': {staticShapeBatches: []},
         '../stoneBatch': {StoneBatch: {clear() {}, flush() {}}},
     })
     manager.getBaseHeight = () => 0
@@ -727,6 +746,7 @@ test('static stacking is reused until terrain, floors, or scenery change', () =>
         }},
         '@/babylon/world/buildings/buildingManager': {BuildingManager: floors},
         '@/babylon/world/statics/objects/campObjects': {CampBarrel: class {}},
+        '@/babylon/world/statics/objects/walls': {StoneEntrance: class {}},
         '@/babylon/world/statics/objects/shrubs': {Shrub: class {}},
         '@/babylon/world/statics/objects/cemeteryEmberBowl': {CemeteryEmberBowl: class {}},
         '@/babylon/world/statics/objects/cemeteryObjects': {CemeteryPedestal: class {}},
@@ -832,7 +852,7 @@ test('name overlay uses visible IDs and tolerates IDs removed before the next vi
     const position = {x: 1, y: 1}
     const entity = {nameDisplayTime: 100, getNameTextNodeScreenPosition: () => position,
         mobType: {name: 'monster'}, name: 'npc', getRelationToMyPlayer: () => 'NEUTRAL',
-        getName: () => 'guard', getTitle: () => 'title'}
+        getName() {return this.name}, getTitle: () => 'title'}
     const makeManager = (mapKey, setKey) => {
         const map = new Map([[1, entity]])
         map.forEach = () => {throw new Error('scanned all loaded entities')}
@@ -841,7 +861,9 @@ test('name overlay uses visible IDs and tolerates IDs removed before the next vi
     const MonsterManager = makeManager('monsters', 'visibleMonsters')
     const CharacterManager = makeManager('characters', 'visibleCharacters')
     const NpcManager = {...makeManager('npcs', 'visibleNpcs'), ...makeManager('guards', 'visibleGuards')}
+    NpcManager.guards.set(1, {...entity, name: 'guard'})
     const {OverlayLabels} = loadModule('gui/overlay/overlayLabels.ts', {
+        '@/data/storyManager': {StoryManager: {npcQuestMarkers: new Map()}},
         '@babylonjs/core': core,
         '@/babylon/monsters/monsterManager': {MonsterManager},
         '@/babylon/character/characterManager': {CharacterManager},
@@ -907,7 +929,7 @@ test('tree camera culling skips offscreen trees and keeps a margin at the edge',
     assert.equal(frustum.intersects(model, position, 1), false)
 })
 
-test('sun shadow boxes share one mesh and gables stay out of the camera pass', async () => {
+test('sun shadow boxes and gables merge per chunk and stay out of the camera pass', async () => {
     const core = await import('@babylonjs/core/index.js')
     const engine = new core.NullEngine()
     const scene = new core.Scene(engine)
@@ -915,12 +937,17 @@ test('sun shadow boxes share one mesh and gables stay out of the camera pass', a
         new core.FreeCamera('camera', new core.Vector3(0, 2, -6), scene).setTarget(core.Vector3.Zero())
         const sun = new core.DirectionalLight('sun', new core.Vector3(-1, -1, 0), scene)
         const shadow = new core.ShadowGenerator(128, sun)
-        const {StaticSunShadowBoxes: boxes, createSunShadowGable} = loadModule('babylon/world/sunShadowProxyBatch.ts', {
-            '@babylonjs/core': core,
-            '@/babylon/scene/lights': {Lights: {addShadowCaster(mesh, personal) {
+        const Lights = {
+            addShadowCaster(mesh, personal) {
                 assert.equal(personal, false)
                 shadow.addShadowCaster(mesh)
-            }}},
+            },
+            removeShadowCaster(mesh) {shadow.removeShadowCaster(mesh)},
+        }
+        const deps = {'@babylonjs/core': core, '@/babylon/scene/lights': {Lights}}
+        const {StaticSunShadowBoxes: boxes, createSunShadowGable} = loadModule('babylon/world/sunShadowProxyBatch.ts', {
+            ...deps,
+            './mergedSunShadowProxies': loadModule('babylon/world/mergedSunShadowProxies.ts', deps),
         })
         const parent = new core.TransformNode('world', scene)
         boxes.initialize(scene, parent)
@@ -930,18 +957,19 @@ test('sun shadow boxes share one mesh and gables stay out of the camera pass', a
         boxes.flush()
         gables.add(core.Matrix.Translation(2, 1, 0))
         gables.flush()
-        const [box, roof] = shadow.getShadowMap().renderList
-        assert.equal(box.thinInstanceCount, 2)
-        assert.equal(roof.thinInstanceCount, 1)
-        assert.equal(box.getTotalIndices() / 3, 12)
-        assert.equal(roof.getTotalIndices() / 3, 8)
         scene.render()
+        const casters = shadow.getShadowMap().renderList
+        assert.deepEqual(casters.map(mesh => mesh.getTotalIndices() / 3).sort((a, b) => a - b), [12, 12 + 8])
         assert.equal(scene.getActiveMeshes().length, 0)
         boxes.walls.length = 0
         boxes.buildings.length = 0
         boxes.flush()
-        assert.equal(box.thinInstanceCount, 0)
-        assert.equal(box.isEnabled(), false)
+        scene.render()
+        assert.deepEqual(casters.map(mesh => mesh.getTotalIndices() / 3), [8])
+        gables.clear()
+        gables.flush()
+        scene.render()
+        assert.equal(casters.length, 0)
     } finally {
         engine.dispose()
     }

@@ -136,6 +136,5 @@ onBeforeUnmount(() => {
 
 <style scoped>
 .menu-atmosphere { position: fixed; inset: 0; z-index: 1999; overflow: hidden; isolation: isolate; pointer-events: none; background: rgb(var(--ui-menu-backdrop)); }
-.menu-atmosphere::before { content: ''; position: absolute; inset: -8px; z-index: -1; background: url('/images/screen/splash1.jpg') center / cover no-repeat; filter: blur(1px); }
 .menu-atmosphere canvas { display: block; width: 100%; height: 100%; }
 </style>

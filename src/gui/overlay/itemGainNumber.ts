@@ -4,11 +4,13 @@ import { MyPlayer } from '@/data/myPlayer'
 import { CharacterManager } from '@/babylon/character/characterManager'
 import { CanvasTextUtils } from '@/gui/canvasTextUtils'
 import { OverlayManager } from '@/gui/overlay/overlayManager'
+import { isItemIconUrl } from '@/gui/uiIconManager'
 
 export class ItemGainNumber {
     tgtCharacter: Character
     text: string
     iconUrl: string | null
+    private readonly hasItemIcon: boolean
     bottomColor: string
     createdAt: number
     expiresAt: number
@@ -18,6 +20,7 @@ export class ItemGainNumber {
         this.tgtCharacter = character
         this.text = text
         this.iconUrl = iconUrl
+        this.hasItemIcon = !!iconUrl && isItemIconUrl(iconUrl)
         this.bottomColor = CanvasTextUtils.getDarkenedColor(color)
         this.createdAt = startTime
         this.expiresAt = startTime + ItemGainNumber.ttl
@@ -74,7 +77,15 @@ export class ItemGainNumber {
         ctx.globalAlpha = alpha
 
         if (hasIcon) {
-            ctx.drawImage(icon, blockStartX, -2 - iconSize / 2, iconSize, iconSize)
+            const iconTop = -2 - iconSize / 2
+            const surface = this.hasItemIcon ? OverlayManager.itemGainIconSurface : null
+            if (surface?.complete && surface.naturalWidth > 0) {
+                const padding = iconSize * 0.06
+                ctx.drawImage(surface, blockStartX, iconTop, iconSize, iconSize)
+                ctx.drawImage(icon, blockStartX + padding, iconTop + padding, iconSize - 2 * padding, iconSize - 2 * padding)
+            } else {
+                ctx.drawImage(icon, blockStartX, iconTop, iconSize, iconSize)
+            }
         }
 
         if (tightText) {

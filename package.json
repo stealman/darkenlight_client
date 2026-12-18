@@ -81,6 +81,7 @@
     "format": "prettier --write .",
     "export:world": "node build/exportWorld.cjs",
     "generate:lod": "node build/generateModelLods.mjs",
+    "test": "node --test --test-concurrency=4 \"tests/*.test.cjs\"",
     "test:runtime": "node --test tests/localRuntime.test.cjs tests/localTransport.test.cjs",
     "test:runtime:worker": "node tests/localWorker.integration.cjs",
     "test:runtime:gm": "node tests/localBrowser.integration.cjs",

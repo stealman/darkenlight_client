@@ -146,6 +146,7 @@ async function main() {
         assert.ok(events.canceledOutsideRoot)
         assert.equal(await cover.evaluate(node => getComputedStyle(node).opacity), '1')
         assert.equal(await page.evaluate(() => window.snapshot().firstOutdoorDraw), 0)
+        assert.equal(await cover.locator('.ui-area-title').innerText(), 'Greyvein Camp')
         assert.equal(await page.locator('.area-announcement-name').filter({hasText: 'Greyvein Camp'}).count(), 0)
         await page.evaluate(() => { window.holdOutdoorDraw = false })
         try {

@@ -2,6 +2,7 @@ import { createStatusBarBlocks } from './statusBarBlocks'
 import { MyPlayer } from '@/data/myPlayer'
 import { ClientAffectGroup } from '@/data/affects'
 import { TooltipOverlayContent, TooltipOverlayManager } from '@/gui/tooltipOverlayManager'
+import { isItemIconUrl } from '@/gui/uiIconManager'
 import { t } from '@/i18n'
 import {getMealBonusRows} from '@/data/items/mealBonuses'
 
@@ -216,8 +217,10 @@ export const MyStatusPanel = {
 
         const imageEl = iconEl.querySelector('.affectIconImage') as HTMLImageElement | null
         if (imageEl) {
-            imageEl.src = affectGroup.getImageUrl()
-            imageEl.style.display = affectGroup.getImageUrl() ? 'block' : 'none'
+            const iconUrl = affectGroup.getImageUrl()
+            imageEl.src = iconUrl
+            imageEl.style.display = iconUrl ? 'block' : 'none'
+            iconEl.classList.toggle('affectIcon--item', isItemIconUrl(iconUrl))
         }
 
         let countEl = iconEl.querySelector('.affectIconCount') as HTMLSpanElement | null

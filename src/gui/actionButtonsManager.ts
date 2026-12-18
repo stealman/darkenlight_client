@@ -15,6 +15,7 @@ import { PowerStrike, PreciseShot } from '@/network/messages'
 import { GameClasses } from '@/data/gameClass'
 import { WeaponCategories } from '@/data/items/item'
 import type { Attackable } from '@/GameManager'
+import { isItemIconUrl } from '@/gui/uiIconManager'
 
 const powerStrikeIconSuffixByWeaponCategory: Partial<Record<string, string>> = {
     [WeaponCategories.SWORD]: 'sword',
@@ -171,6 +172,7 @@ class ActionButton {
         this.htmlEl!.innerHTML = ''
         this.htmlEl!.classList.remove('toggled')
         this.htmlEl!.classList.remove('unavailable')
+        this.htmlEl!.classList.remove('action-button--item')
         this.htmlEl!.appendChild(this.cooldownOverlayEl!)
         this.setCooldownPercent(100)
     }
@@ -183,7 +185,9 @@ class ActionButton {
             img.draggable = false
             this.htmlEl!.appendChild(img)
         }
-        img.src = directPath ? imageSrc : this.resolveImagePath(imageSrc)
+        const iconUrl = directPath ? imageSrc : this.resolveImagePath(imageSrc)
+        this.htmlEl!.classList.toggle('action-button--item', directPath || isItemIconUrl(iconUrl))
+        img.src = iconUrl
     }
 
     setItemsAvailabilityState() {

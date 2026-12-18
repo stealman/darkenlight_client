@@ -49,6 +49,7 @@ test('Biome clicks select and delete a tree by its crown beyond the trunk tile',
             constructor(changeType, data) { this.d = {changeType, data} }
         }},
         '@game/world/statics/stoneObstacle': {normalizeStoneObstacleRequirements: () => ({})},
+        '@game/world/statics/spiderNest': require('../../../server/darkenlight_server/src/world/statics/spiderNest.ts'),
         '@game/world/statics/timberBeam': {normalizeTimberBeamTransform: () => ({})},
     }
     const {GMManager, GmTabs} = loadTsWithStubs('src/gm/GM.ts', dependencies)

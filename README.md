@@ -94,6 +94,7 @@ Production hosting serves the complete `dist`; see the
 Tests are run explicitly; ordinary development, builds and play do not launch them.
 
 ```powershell
+yarn.cmd test
 yarn.cmd test:runtime
 yarn.cmd test:runtime:gm
 yarn.cmd test:runtime:worker

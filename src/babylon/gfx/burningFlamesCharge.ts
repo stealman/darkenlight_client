@@ -6,7 +6,7 @@ import { trackSpellGlowMesh, untrackSpellGlowMesh } from './spellGlowLayer'
 const FADE_MS = 430
 const SAMPLES = 26
 const TAU = Math.PI * 2
-const CHARGE_TINT = new Color3(1, .34, .075)
+const CHARGE_TINT = new Color3(1, .55, .14)
 
 export type FireEffectDetail = 'LOW' | 'MEDIUM' | 'HIGH'
 
@@ -50,8 +50,8 @@ export class BurningFlamesCharge {
                 void main() {
                     float edge = 1.0 - abs(vUV.x * 2.0 - 1.0);
                     float along = smoothstep(0.0, 0.19, vUV.y) * (1.0 - smoothstep(0.77, 1.0, vUV.y));
-                    float hot = pow(edge, 4.5) * smoothstep(0.15, 0.85, vUV.y);
-                    vec3 tint = mix(vec3(1.0, 0.19, 0.023), vec3(1.0, 0.79, 0.42), hot);
+                    float hot = pow(edge, 2.8) * smoothstep(0.05, 0.75, vUV.y);
+                    vec3 tint = mix(vec3(1.0, 0.45, 0.085), vec3(1.0, 0.91, 0.57), hot);
                     gl_FragColor = vec4(tint, pow(edge, 1.4) * along * strength);
                 }`,
         }, {attributes: ['position', 'uv'], uniforms: ['worldViewProjection', 'strength'], needAlphaBlending: true})

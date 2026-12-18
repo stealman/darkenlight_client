@@ -13,6 +13,7 @@ function fixture(t) {
     const monsters = new Map()
     const visibleMonsters = new Set()
     const surfaces = new Set()
+    const pictureMode = ref(false)
     const dependencies = {
         '@babylonjs/core': core,
         'vue': {ref},
@@ -29,7 +30,7 @@ function fixture(t) {
         '@/babylon/audio/audioManager': {AudioManager: {playGuiButtonClick() {}}},
         '@/data/storyManager': {StoryManager: {blocked: {value: false}, interactionBlocked: {value: false}, mineNestTargets: []}},
         '@/gm/worldAreaPreview': {WorldAreaPreview: {handlePointer: () => false}},
-        '@/gm/GM': {GMManager: {gmPanelVisible: {value: false}}},
+        '@/gm/GM': {GMManager: {gmPanelVisible: {value: false}, pictureMode}},
     }
     const {TargetingManager} = loadTsWithStubs('src/gui/targettingManager.ts', dependencies)
     const {Controller} = loadTsWithStubs('src/controlls/controller.ts', {
@@ -55,8 +56,19 @@ function fixture(t) {
             event: {pointerType: 'mouse', button: 0, buttons: 1, clientX: screen.x, clientY: screen.y}})
         return TargetingManager.selectedTarget?.id ?? null
     }
-    return {scene, surfaces, addMonster, click}
+    return {scene, surfaces, addMonster, click, pictureMode}
 }
+
+test('picture mode preserves the selected target until normal clicks resume', t => {
+    const {addMonster, click, pictureMode} = fixture(t)
+    const first = addMonster(1, -1, 0)
+    const second = addMonster(2, 1, 0)
+    assert.equal(click(-1, 0, 0), first.id)
+    pictureMode.value = true
+    assert.equal(click(1, 0, 0), first.id)
+    pictureMode.value = false
+    assert.equal(click(1, 0, 0), second.id)
+})
 
 test('click selects the foremost monster where silhouettes overlap and hits either exposed side', t => {
     const {addMonster, click} = fixture(t)

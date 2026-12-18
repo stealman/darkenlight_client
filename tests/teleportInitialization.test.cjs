@@ -2,7 +2,6 @@ const {loadTsWithStubs} = require('./loadTsWithStubs.cjs')
 ﻿const assert = require('node:assert/strict')
 const {test} = require('node:test')
 const {readFileSync} = require('node:fs')
-const ts = require('typescript')
 function load(file, dependencies) {
     return loadTsWithStubs(file, dependencies)
 }
@@ -25,16 +24,15 @@ test('teleport broadcasts before login are harmless and normal teleports still m
     manager.characterTeleported({...data, departure: true})
     assert.deepEqual(effects, [[2, 3, 4], [5, 6, 7]])
 })
-test('chat and activity packets use distinct routes and wire IDs', async () => {
+test('activity log retains wire ID 101 and ignores the retired chat packet', async () => {
     const calls = []
     const {MessageProcessor: processor} = load('src/network/messageProcessor.ts', {
         '@/data/activityLogManager': {ActivityLogManager: {receive(data) {calls.push(['log', data])}}},
-        '@/data/chatManager': {ChatManager: {receive(data) {calls.push(['chat', data]); return false}}},
     })
     const chat = {history: []}, log = {event: 'campfire'}
     await processor.processResponse([{t: 100, d: chat}, {t: 101, d: log}])
-    assert.deepEqual(calls, [['chat', chat], ['log', log]])
+    assert.deepEqual(calls, [['log', log]])
     const server = readFileSync('../../server/darkenlight_server/src/network/messages.ts', 'utf8')
-    assert.match(server, /class ChatPacket implements Message\s*{\s*t = 100/)
+    assert.doesNotMatch(server, /\bt\s*=\s*100\b/)
     assert.match(server, /class ActivityLog implements Message\s*{\s*t = 101/)
 })

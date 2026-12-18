@@ -51,7 +51,7 @@ test('mouse and touch activate the hit barrel or stone through the opportunity a
             constructor(worldId, x, z) { this.d = {worldId, x, z} }
         }},
         '@/gm/worldAreaPreview': {WorldAreaPreview: {handlePointer: () => false}},
-        '@/gm/GM': {GMManager: {gmPanelVisible: {value: false}}},
+        '@/gm/GM': {GMManager: {gmPanelVisible: {value: false}, pictureMode: {value: false}}},
     }
     const gui = loadTsWithStubs('src/gui/guiButtonsManager.ts', dependencies)
     const {Controller} = loadTsWithStubs('src/controlls/controller.ts', {

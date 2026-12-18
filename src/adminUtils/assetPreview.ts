@@ -719,7 +719,7 @@ export async function installAssetPreview(
             if ((isIndoor || isCamp) && tab === name) return
             if (!isWeaponEffects) {
                 weaponEffects.setActive(false)
-                configureSpellGlowLayer(scene, name === 'Monsters', false)
+                configureSpellGlowLayer(scene, name === 'Monsters')
             }
             indoor.setActive(false)
             camp.setActive(false)

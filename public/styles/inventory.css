@@ -258,6 +258,16 @@
     z-index: 0;
 }
 
+.equip-slot:where(:has(> .equip-item-image:not(.weapon-setup-image))),
+.inventory-item-slot:where(:has(> .inventory-item-image)) {
+    background: var(--gui-item-icon-surface) center / 100% 100% no-repeat;
+}
+
+.equip-slot:where(:has(> .equip-item-image:not(.weapon-setup-image)))::before,
+.inventory-item-slot:where(:has(> .inventory-item-image))::before {
+    background: transparent;
+}
+
 .inventory-item-slot[data-rarity="green"]::before,
 .equip-slot[data-rarity="green"]::before {
     --slot-glow: var(--ui-success);
@@ -411,7 +421,7 @@
     pointer-events: none;
 }
 
-.inventory-action-button::after {
+.inventory-action-button:not(.dialog-button)::after {
     content: '';
     position: absolute;
     inset: 0;
@@ -420,7 +430,7 @@
     transition: opacity 0.2s;
 }
 
-.inventory-action-button:hover::after {
+.inventory-action-button:not(.dialog-button):hover::after {
     opacity: 1;
 }
 

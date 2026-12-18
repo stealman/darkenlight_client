@@ -29,6 +29,9 @@
   "bundle": {
     "active": true,
     "targets": "nsis",
+    "resources": {
+      "icons/icon.ico": "darkenlight-dl.ico"
+    },
     "icon": [
       "icons/32x32.png",
       "icons/128x128.png",
@@ -36,6 +39,13 @@
       "icons/icon.icns",
       "icons/icon.ico"
     ],
+    "windows": {
+      "nsis": {
+        "installerHooks": "installer-hooks.nsh",
+        "installerIcon": "icons/icon.ico",
+        "uninstallerIcon": "icons/icon.ico"
+      }
+    },
     "android": {
       "debugApplicationIdSuffix": ".debug"
     }

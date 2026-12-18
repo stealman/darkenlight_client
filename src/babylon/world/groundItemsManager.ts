@@ -964,6 +964,7 @@ class GroundItem {
                 this.dropping = false
                 this.dropStart = null
                 this.dropSpinDirection = 0
+                if (this.item) AudioManager.playItemLandingSound(this.pos, this.item.isEquippable())
             }
             return true
         }

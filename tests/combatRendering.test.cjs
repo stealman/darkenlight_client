@@ -3,6 +3,7 @@ const {test} = require('node:test')
 const {readFileSync} = require('node:fs')
 const {join} = require('node:path')
 const vm = require('node:vm')
+const {humanModelFixture, humanEntries} = require('./humanModelFixture.cjs')
 const ts = require('typescript')
 
 function loadModule(path, dependencies, clock = Date, globals = {}) {
@@ -88,6 +89,7 @@ test('sitting shares one bench lookup every five frames and movement interrupts 
     scene.getFrameId = () => frame
     let moving = false
     const parent = {id: 1, pos: new core.Vector3(4, 0, 4), autoAttackEnd: 0,
+        getObjectType: () => 'C',
         getMoveAngle: () => moving ? 0 : null, getLookAngle: () => 0}
     const bench = {getSizeX: () => 2, getSizeZ: () => 1}
     let currentBench = bench
@@ -318,7 +320,7 @@ test('weapon trail stays stopped during delay and an interrupted swing cannot st
         assert.equal(updates, 1)
         assert.equal(trail.isEnabled(), false)
 
-        glow.configureSpellGlowLayer(scene, true, false)
+        glow.configureSpellGlowLayer(scene, true)
         item.setWeaponTrailEnabled(true, true)
         assert.equal(scene.effectLayers.length, 0)
         now += 100
@@ -743,7 +745,7 @@ test('weapon lightning builds to impact and sends staggered arcs to the terrain 
         const aura = new WeaponLightningAura(scene)
         const chargeMesh = scene.getMeshByName('weaponLightningCharge')
         assert.equal(scene.effectLayers.length, 0)
-        glow.configureSpellGlowLayer(scene, true, false)
+        glow.configureSpellGlowLayer(scene, true)
         const [glowLayer] = scene.effectLayers
         const glows = mesh => glowLayer._mainTexture.renderList.includes(mesh) && glowLayer._useMeshMaterial(mesh)
         assert.ok(glowLayer.isEnabled && glows(chargeMesh))
@@ -1054,7 +1056,7 @@ test('elemental bow particles follow the arrow, charging the lightning until imp
     }
 })
 
-test('arrow instances share their source, preserve launch transform and release trail observers', async () => {
+test('arrow instances preserve launch position and scale, follow the arc and release trail observers', async () => {
     const core = await import('@babylonjs/core/index.js')
     const {Settings} = loadModule('settings/settings.ts', {})
     const engine = new core.NullEngine()
@@ -1086,7 +1088,13 @@ test('arrow instances share their source, preserve launch transform and release 
                 const before = arrow.meshInstance.computeWorldMatrix(true).clone()
                 arrow.startFlying()
                 const after = arrow.meshInstance.computeWorldMatrix(true)
-                before.asArray().forEach((value, index) => assert.ok(Math.abs(value - after.asArray()[index]) < 1e-5))
+                assert.ok(before.getTranslation().equalsWithEpsilon(after.getTranslation(), 1e-5))
+                assert.ok(arrow.meshInstance.scaling.equalsWithEpsilon(core.Vector3.One().scale(.25), 1e-5))
+                const tangent = arrow.endPosFixed.subtract(arrow.startPosFixed)
+                tangent.y += 4 * arrow.arcHeight
+                assert.ok(arrow.flightDirection.equalsWithEpsilon(tangent.normalize(), 1e-5))
+                const tip = core.Vector3.TransformNormal(core.Vector3.Up(), after)
+                assert.ok(core.Vector3.Dot(tip, tangent) > 0, 'arrow points forward after detaching')
                 assert.equal(arrow.trail.getTotalVertices(), 76 * 5)
                 arrow.onFrame(Date.now(), arrow.flightDuration / 2)
                 assert.ok(Number.isFinite(arrow.meshInstance.position.y))
@@ -1176,6 +1184,34 @@ test('Skeleton Archer arrows preserve their scale and fly until the scheduled im
     }
 })
 
+test('Burning Flames glows only in the Mystic preview camera and releases it on return to gameplay', async () => {
+    const core = await import('@babylonjs/core/index.js')
+    const engine = new core.NullEngine()
+    const scene = new core.Scene(engine)
+    const {glow, enchantParticles} = loadWeaponEffects(core)
+    const {BurningFlamesCharge} = loadModule('babylon/gfx/burningFlamesCharge.ts', {
+        '@babylonjs/core': core, './elementalWeaponParticles': enchantParticles, './spellGlowLayer': glow,
+    }, Date, {performance})
+    try {
+        scene.activeCamera = new core.FreeCamera('fighter', core.Vector3.Zero(), scene)
+        const mystic = new core.FreeCamera('mystic', core.Vector3.Zero(), scene)
+        glow.configureSpellGlowLayer(scene, true, mystic)
+        const charge = new BurningFlamesCharge(scene, () => {}, 'HIGH', 1, 1250, 0x20000000)
+        const [layer] = scene.effectLayers
+        assert.equal(layer.camera, mystic)
+        assert.equal(layer.neutralColor.a, 0)
+        assert.ok(layer._mainTexture.renderList.some(mesh => mesh.name === 'burningFlamesFilament'))
+        assert.ok(layer._mainTexture.renderList.some(mesh => mesh.name === 'burningFlamesCore'))
+        charge.dispose()
+        assert.equal(layer.isEnabled, false)
+        glow.configureSpellGlowLayer(scene, true)
+        assert.equal(scene.effectLayers.length, 0)
+    } finally {
+        scene.dispose()
+        engine.dispose()
+    }
+})
+
 test('Precise Shot tracks its tip and tracer in the glow layer until the arrow is removed', async () => {
     const core = await import('@babylonjs/core/index.js')
     const engine = new core.NullEngine()
@@ -1204,16 +1240,16 @@ test('Precise Shot tracks its tip and tracer in the glow layer until the arrow i
         assert.equal(scene.particleSystems.length, 1)
         assert.equal(scene.effectLayers.length, 0)
 
-        glow.configureSpellGlowLayer(scene, true, false)
+        glow.configureSpellGlowLayer(scene, true)
         const [layer] = scene.effectLayers
         const tip = scene.getMeshByName('preciseShotArrowhead')
         assert.ok(tip?.isEnabled())
         assert.ok(layer.isEnabled)
         assert.ok(layer.hasMesh(tip))
         assert.ok(layer.hasMesh(arrow.trail))
-        glow.configureSpellGlowLayer(scene, false, false)
+        glow.configureSpellGlowLayer(scene, false)
         assert.equal(layer.isEnabled, false)
-        glow.configureSpellGlowLayer(scene, true, false)
+        glow.configureSpellGlowLayer(scene, true)
         assert.equal(layer.isEnabled, true)
 
         arrow.onFrame(now + 700, arrow.flightDuration)
@@ -1268,33 +1304,20 @@ test('cancelling an arrow before its particles start releases both systems and t
     }
 })
 
-test('removing human models releases all animation clips, skeletons and footstep sounds', async () => {
+test('reusing a human body preserves one rig and releases per-character playback, observers and sounds', async () => {
     const core = await import('@babylonjs/core/index.js')
     const engine = new core.NullEngine()
     const scene = new core.Scene(engine)
-    const material = new core.PBRMaterial('shared', scene)
-    const {CharacterModel} = loadModule('babylon/character/characterModel.ts', {
-        '@babylonjs/core': core,
-        '@/babylon/materials': {Materials: {getPBRMaterial: () => material}},
-        '@/data/items/item': {EquipItemSlots: {}},
-        '@/babylon/scene/activeMeshFreezer': {ActiveMeshFreezer: {setSkeletonActive() {}}},
-    })
+    let instantiations = 0
+    const {CharacterModel} = humanModelFixture(core, scene, () => ({
+        instantiateModelsToScene() {
+            instantiations++
+            return humanEntries(core, scene)
+        },
+    }))
     try {
+        let clipCount
         for (let i = 0; i < 25; i++) {
-            const entries = new core.InstantiatedEntries()
-            const root = new core.Mesh('human', scene)
-            const skeleton = new core.Skeleton('humanSkeleton', 'humanSkeleton', scene)
-            new core.Bone('Bone.012', skeleton, null, core.Matrix.Identity())
-            new core.Bone('Bone.009', skeleton, null, core.Matrix.Identity())
-            const source = new core.AnimationGroup('humanAnimation', scene)
-            const animation = new core.Animation('position', 'position.x', 30, core.Animation.ANIMATIONTYPE_FLOAT)
-            animation.setKeys([{frame: 0, value: 0}, {frame: 1800, value: 1}])
-            source.addTargetedAnimation(animation, root)
-            entries.rootNodes.push(root)
-            entries.skeletons.push(skeleton)
-            entries.animationGroups.push(source)
-            let instantiations = 0
-            CharacterModel.instantiate = async () => {instantiations++; return entries}
             const model = new CharacterModel({id: i, pos: core.Vector3.Zero(), insideView: true,
                 isMyChar: () => false, getModelHeight: () => 2, equipSet: new Map()})
             model.snapToParentPosition = () => {}
@@ -1303,16 +1326,21 @@ test('removing human models releases all animation clips, skeletons and footstep
             await loading
             await model.initAsync()
             assert.equal(instantiations, 1)
-            assert.equal(scene.animationGroups.length, 18)
+            assert.ok(model.bowAimAnim && model.idleAnim.isPlaying)
+            clipCount ??= scene.animationGroups.length
+            assert.equal(scene.animationGroups.length, clipCount)
+            const bowEnd = model.bowAimAnim.onAnimationEndObservable
             let soundDisposed = false
             model.footStepSounds.set('dirt', {isPlaying: false, dispose() {soundDisposed = true}})
             model.removeFromScene()
-            assert.equal(scene.animationGroups.length, 0)
+            assert.equal(scene.animationGroups.length, clipCount)
+            assert.equal(bowEnd.hasObservers(), false)
             assert.equal(scene._activeAnimatables.length, 0)
-            assert.equal(scene.skeletons.length, 0)
+            assert.equal(scene.skeletons.length, 1)
             assert.equal(soundDisposed, true)
             assert.equal(scene.transformNodes.length, 0)
-            assert.equal(scene.meshes.length, 0)
+            assert.equal(scene.meshes.length, 1)
+            assert.equal(scene.meshes[0].isEnabled(), false)
         }
     } finally {
         scene.dispose()
@@ -1320,7 +1348,7 @@ test('removing human models releases all animation clips, skeletons and footstep
     }
 })
 
-test('removing monsters releases per-monster clips and nodes while preserving the reusable model', async () => {
+test('removing monsters resets reusable animation clips and releases per-monster nodes', async () => {
     const core = await import('@babylonjs/core/index.js')
     const engine = new core.NullEngine()
     const scene = new core.Scene(engine)
@@ -1330,24 +1358,32 @@ test('removing monsters releases per-monster clips and nodes while preserving th
     const animation = new core.Animation('position', 'position.x', 30, core.Animation.ANIMATIONTYPE_FLOAT)
     animation.setKeys([{frame: 0, value: 0}, {frame: 600, value: 1}])
     source.addTargetedAnimation(animation, node)
+    const {MonsterTemplate} = loadModule('babylon/monsters/codebook/monsterTemplates.ts', {
+        '@babylonjs/core': core,
+        '@/babylon/utils': {BabylonUtils: {getSymVector: n => core.Vector3.One().scale(n)}},
+        '@/babylon/animations/animation': loadModule('babylon/animations/animation.ts', {'@babylonjs/core': core}),
+        '@/babylon/gfx/monsterPersistentEffectTypes': {MonsterPersistentEffectTypes: {}},
+    })
+    const pool = new MonsterTemplate(1, 'test', 'body', null, null, 1, null)
+    const clone = Object.assign(new MonsterTemplate(1, 'test', 'body', null, null, 1, null),
+        {node, mesh: node, animation: source, skeleton})
     const {MonsterModel} = loadModule('babylon/monsters/monsterModel.ts', {
         '@babylonjs/core': core,
         '@/babylon/scene/activeMeshFreezer': {ActiveMeshFreezer: {setSkeletonActive() {}}},
-        '@/babylon/monsters/monsterLoader': {MonsterLoader: {monsterTemplates: new Map([[1, {
-            deactivateClone() {node.setEnabled(false)}, freeClone() {node.setEnabled(false)},
-        }]])}},
+        '@/babylon/monsters/monsterLoader': {MonsterLoader: {monsterTemplates: new Map([[1, pool]])}},
     })
     try {
         for (let i = 0; i < 25; i++) {
             const model = new MonsterModel({}, {insideView: true})
-            Object.assign(model, {node, mesh: node, skeleton, animation: source, template: {id: 1}, initialized: true})
+            if (i) assert.equal(pool.clone(), clone)
+            Object.assign(model, {node, mesh: node, skeleton, animation: source, template: clone, initialized: true})
             model.nameTextNode.parent = node
             model.lhandNode.parent = node
-            const clips = Array.from({length: 6}, (_, index) => ({animation: source.clone(`clip${index}`)}))
-            ;[model.idleAnim, model.walkAnim, model.deadAnim, model.attackBowAnim, ...model.attackAnims] = clips
-            for (const clip of clips) {clip.animation.start(true); clip.animation.pause()}
+            const clips = Array.from({length: 6}, (_, index) => clone.getAnimationClip('clip' + index, 0, 60))
+            for (const clip of clips) clip.start(false, 2, true)
             model.removeFromScene()
-            assert.equal(scene.animationGroups.length, 1)
+            assert.equal(scene.animationGroups.length, 1 + clips.length)
+            assert.ok(clips.every(clip => !clip.running && !clip.loop && clip.weight === 0 && clip.speed === 1))
             assert.equal(scene._activeAnimatables.length, 0)
             assert.equal(scene.skeletons.length, 1)
             assert.equal(scene.meshes.length, 1)
@@ -1363,23 +1399,20 @@ test('removing monsters releases per-monster clips and nodes while preserving th
     }
 })
 
-test('a human model removed while loading disposes the late result without activating it', async () => {
+test('a human removed during loading never instantiates the late container', async () => {
     const core = await import('@babylonjs/core/index.js')
     const engine = new core.NullEngine()
     const scene = new core.Scene(engine)
-    const {CharacterModel} = loadModule('babylon/character/characterModel.ts', {'@babylonjs/core': core})
+    const {promise, resolve} = Promise.withResolvers()
+    const {CharacterModel} = humanModelFixture(core, scene, () => promise)
     try {
-        const entries = new core.InstantiatedEntries()
-        entries.rootNodes.push(new core.Mesh('lateHuman', scene))
-        entries.skeletons.push(new core.Skeleton('lateSkeleton', 'lateSkeleton', scene))
-        entries.animationGroups.push(new core.AnimationGroup('lateAnimation', scene))
-        let resolveLoad
-        CharacterModel.instantiate = () => new Promise(resolve => { resolveLoad = resolve })
-        const model = new CharacterModel({id: 1, pos: core.Vector3.Zero()})
+        const model = new CharacterModel({id: 1, pos: core.Vector3.Zero(), isMyChar: () => false})
         const loading = model.initAsync()
         model.removeFromScene()
-        resolveLoad(entries)
+        let instantiations = 0
+        resolve({instantiateModelsToScene() {instantiations++; return humanEntries(core, scene)}})
         await loading
+        assert.equal(instantiations, 0)
         assert.equal(model.initialized, false)
         assert.equal(scene.animationGroups.length, 0)
         assert.equal(scene.skeletons.length, 0)
@@ -1488,10 +1521,11 @@ test('speech reuses rasters while NPC names, combat names and healing draw direc
     const document = {createElement() { allocations++; return {getContext: () => makeContext()} }}
     const globals = {document, window: {devicePixelRatio: 2}}
     const canvasUtils = loadModule('gui/canvasTextUtils.ts', {}, Date, globals)
-    const char = {id: 1, getNameTextNodeScreenPosition: () => ({x: 150, y: 250})}
+    const char = {id: 1, getObjectType: () => 'C', getNameTextNodeScreenPosition: () => ({x: 150, y: 250})}
     const dependencies = {
         '@/data/myPlayer': {MyPlayer: {myChar: char}},
         '@/gui/canvasTextUtils': canvasUtils,
+        '@/babylon/character/characterManager': {CharacterManager: {characters: new Map(), visibleCharacters: new Set()}},
         '@/gui/combatColors': loadModule('gui/combatColors.ts'),
         '@/utils/viewport': {ViewportManager: {movePositionToScreen() {}}},
     }
@@ -1624,6 +1658,8 @@ test('overlay manager shares its view, routes events and preserves frame and res
     }
     const ctx = {clearRect() { calls.push('clear') }, setTransform() {}}
     const canvas = {clientWidth: 800, clientHeight: 600, getContext: () => ctx}
+    const root = {}
+    const itemIconSurface = '/images/gui/skins/charcoal/item-icon-surface.png'
     const {OverlayManager: overlay} = loadModule('gui/overlay/overlayManager.ts', {
         '@/gui/overlay/overlayLabels': {OverlayLabels},
         '@/gui/overlay/overlayIndicators': {OverlayIndicators},
@@ -1636,11 +1672,23 @@ test('overlay manager shares its view, routes events and preserves frame and res
         '@/gui/gm/oreTierOverlay': {GmOreTierOverlay: {onFrame() { calls.push('gm') }}},
         '@/gui/gm/treeLevelOverlay': {TreeLevelOverlay: {onFrame() { calls.push('tree-levels') }}},
         '@/gui/gm/spawnCountOverlay': {SpawnCountOverlay: {onFrame() { calls.push('spawn-counts') }}},
-    }, Date, {document: {getElementById: () => canvas}, window: {devicePixelRatio: 2}, Image: class {}})
+    }, Date, {
+        document: {documentElement: root, getElementById: () => canvas},
+        window: {devicePixelRatio: 2},
+        getComputedStyle(element) {
+            assert.equal(element, root)
+            return {getPropertyValue(name) {
+                assert.equal(name, '--gui-item-icon-surface')
+                return `url("${itemIconSurface}")`
+            }}
+        },
+        Image: class {},
+    })
     await overlay.initialize()
     assert.equal(labels.view, indicators.view)
     assert.equal(labels.view.ctx, ctx)
     assert.equal(overlay.fontSize, 14)
+    assert.equal(overlay.itemGainIconSurface.src, itemIconSurface)
     assert.deepEqual(calls, ['indicators:init', 'labels:init', 'labels:reset', 'indicators:reset', 'targets:reset', 'targets:init'])
     const speech = {id: 1, text: 'Hello'}
     const alert = {id: 2, worldId: 3}

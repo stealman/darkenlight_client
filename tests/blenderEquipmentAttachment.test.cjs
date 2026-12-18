@@ -4,9 +4,14 @@ const {readFileSync} = require('node:fs')
 const {join} = require('node:path')
 const ts = require('typescript')
 
-test('Blender chain mail thin instance matches exported geometry and placement throughout animations', async () => {
+test('Blender chain mail thin instance matches the rigid joint hierarchy throughout animations', async () => {
     const core = await import('@babylonjs/core/index.js')
     await import('@babylonjs/loaders/glTF/index.js')
+    core.DracoCompression.Configuration = {decoder: {
+        wasmUrl: 'local', wasmBinaryUrl: 'local',
+        wasmBinary: readFileSync(join(__dirname, '../public/models/draco/draco_decoder_gltf.wasm')),
+        jsModule: require('../public/models/draco/draco_decoder_gltf.js'),
+    }}
     const compile = (file, requireModule) => {
         const exports = {}
         const compiled = ts.transpileModule(readFileSync(join(__dirname, '../' + file), 'utf8'), {
@@ -15,14 +20,31 @@ test('Blender chain mail thin instance matches exported geometry and placement t
         new Function('exports', 'require', compiled)(exports, requireModule)
         return exports
     }
-    const {EquipItem, EquipItemType, EquipManager} = compile('src/babylon/item/equipManager.ts', name => name === '@babylonjs/core' ? core : {})
+    const {EquipItem, EquipItemType, EquipManager} = compile('src/babylon/item/equipManager.ts', name => name === '@babylonjs/core' ? core
+        : name === '@/settings/settings' ? {Settings: {isDetailLevelMedium: () => false}} : {})
     const engine = new core.NullEngine()
     const scene = new core.Scene(engine)
     const read = name => core.SceneLoader.LoadAssetContainerAsync('',
         `data:;base64,${readFileSync(join(__dirname, '../public/models/human/' + name)).toString('base64')}`, scene, undefined, '.glb')
+    // Reproduce a Blender rigid attachment with the shipped rig and chain mail.
+    // The intermediate node ensures the importer must resolve the entire joint path.
+    const equippedRig = async () => {
+        const rig = await read('human_male.glb')
+        const armor = await read('../equip/armors/male-armor-chain.glb')
+        const joint = rig.skeletons[0].bones.find(bone => bone.name === 'Body').getTransformNode()
+        const mount = new core.TransformNode('armor-mount', scene)
+        mount.parent = joint
+        mount.rotation.set(.1, -.2, .3)
+        mount.position.set(.03, .15, -.04)
+        rig.transformNodes.push(mount)
+        const mesh = armor.meshes.find(mesh => mesh.getTotalVertices() > 0)
+        mesh.parent = mount
+        rig.meshes.push(mesh)
+        return rig
+    }
     try {
-        const reference = await read('chain_mail_attachment_test.glb')
-        const importContainer = await read('chain_mail_attachment_test.glb')
+        const reference = await equippedRig()
+        const importContainer = await equippedRig()
         const authored = compile('src/adminUtils/blenderEquipmentAttachment.ts', name => {
             if (name === '@babylonjs/core') return {...core, SceneLoader: {LoadAssetContainerAsync: async () => importContainer}}
             if (name === '@/babylon/modelAssetUrl') return {modelAssetUrl: url => url}
