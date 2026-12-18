@@ -88,6 +88,7 @@ export const Lights = {
     personalShadow: {} as ShadowGenerator,
     staticShadowGenerators: [] as ShadowGenerator[],
     staticLights: new Map<string, StaticLightSource>(),
+    shaderLights: [] as StaticLightSource[],
     staticLightSlots: [] as StaticLightSlot[],
     sharedLightMeshes: new Map<AbstractMesh, number | undefined>(),
     actorLightMeshes: new Set<AbstractMesh>(),

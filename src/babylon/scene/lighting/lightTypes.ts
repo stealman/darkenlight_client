@@ -25,6 +25,12 @@ export interface StaticLightSource {
     registeredProfile: StaticLightProfile
     visible: boolean
     flickerPhase: number
+    shaderWanted: boolean
+    shaderWeight: number
+    shaderIntensity: number
+    shaderRange: number
+    shaderDirection: Vector3
+    shaderCutoff: number
 }
 
 export interface StaticLightSlot {
@@ -35,8 +41,7 @@ export interface StaticLightSlot {
     source: StaticLightSource | null
     active: boolean
     shadowActive: boolean
-    targetIntensity: number
-    currentIntensity: number
+    weight: number
     flickerOffset: Vector3
     actorShadowCasters: Set<AbstractMesh>
     staticShadowCasters: Set<AbstractMesh>

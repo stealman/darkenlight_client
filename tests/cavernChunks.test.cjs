@@ -686,6 +686,8 @@ test('cavern reveal blends foreground faces back to front and keeps the backgrou
         const reveal = {frustum, plane, viewDepth}
         assert.equal(chunk.apply(reveal), true)
         assert.deepEqual(mesh.subMeshes.map(part => [part.materialIndex, part.indexStart, part.indexCount]), [[0, 0, 9], [1, 9, 6]])
+        const revealOrder = mesh.subMeshes[1].getMesh().alphaIndex
+        assert.ok(revealOrder > 5 && revealOrder < 8, 'blended rock must write depth after water and before both silk batches')
         assert.deepEqual([...mesh.getIndices()], [3, 4, 5, 6, 7, 8, 12, 13, 14, 9, 10, 11, 0, 1, 2])
         viewDepth.z = -1
         chunk.apply(reveal)
@@ -765,6 +767,126 @@ test('packed regions preserve seams, walkability and shadow geometry at each det
     assert.deepEqual(regions.decodeCavernRegion(regions.encodeCavernRegion(large), key).rock.indices, large.rock.indices)
 })
 
+test('stone texture origin survives a slide and stays off debris reusing the same instance slot', async () => {
+    const babylon = await import('@babylonjs/core')
+    const {Vector3, Matrix, NullEngine, Scene, TransformNode} = babylon
+    const core = {'@babylonjs/core': babylon}
+    const buffers = load('worldInstanceBuffers', core)
+    const {StoneObstacle, StoneObstacleBatches} = loadTsWithStubs('src/babylon/world/statics/objects/stoneObstacle.ts', {
+        ...core,
+        '@game/world/cavernTerrain': terrainDefinitions,
+        '@game/world/statics/stoneObstacle': load('../../server/darkenlight_server/src/world/statics/stoneObstacle'),
+        '@/babylon/scene/lights': {Lights: {registerSharedLightMesh() {}, unregisterSharedLightMesh() {},
+            addShadowCaster() {}, removeShadowCaster() {}}},
+        '@/babylon/audio/audioManager': {AudioManager: {playStoneSlideSound() {}}},
+        '@/babylon/world/statics/staticsCodebook': {StaticObjectsCodebook: new Map()},
+        '../../worldRenderer': load('worldRenderer', {...core, '@/babylon/world/worldInstanceBuffers': buffers}),
+        '../../worldInstanceBuffers': buffers,
+        '../../cavernDecoration': load('cavernDecoration'),
+    }, ['./baseStaticObject'])
+    const engine = new NullEngine()
+    try {
+        const scene = new Scene(engine)
+        const batches = new StoneObstacleBatches(new TransformNode('stones', scene))
+        const terrain = {sampleSurface: x => 0.02 * x, getRockMaterial: () => null}
+        const map = Array.from({length: 10}, () => Array(10).fill({type: terrainDefinitions.CAVERN_FLOOR}))
+        const stone = new StoneObstacle(new Vector3(3, 0, 4), {length: 2, orientation: 'X'})
+        const render = (object, debrisFirst = false) => {
+            batches.clear()
+            object.prepare(batches, terrain, map)
+            if (debrisFirst) object.prefab.matrices.push(Matrix.Identity())
+            object.render()
+            batches.flush()
+        }
+        render(stone)
+        const uv = () => [...stone.prefab.mesh.getVertexBuffer('uvc').getData().slice(0, 4)]
+        const start = uv()
+        assert.deepEqual(start, [4, 4.5, 0, 0])
+        stone.moveTo(4, 0, 4, true)
+        render(stone)
+        for (const time of [0, 240, 480]) {
+            stone.updateSlide(time, {emit() {}})
+            assert.equal(stone.bodyMatrix.m[12], 3.5 + time / 480)
+            assert.deepEqual(uv(), start)
+        }
+        const restored = new StoneObstacle(stone.position.clone(), {...stone.status, rubbleOrigin: stone.rubbleOrigin})
+        render(restored, true)
+        assert.deepEqual(uv(), [0, 0, 4, 4.5])
+    } finally { engine.dispose() }
+})
+
+test('each orb and corner sheet hangs from its highest tip with a second separate rock anchor', () => {
+    const {appendCavernWebCluster, cavernWebRandom} = load('cavernWebGeometry')
+    const variants = new Set()
+    const rock = (x, z) => 2 + Math.max(0, x - 0.3) * 1.8 + 0.12 * Math.sin(z * 4)
+    const site = {x: 0, y: 2, z: 0, yaw: 0, scale: 0.65, density: 1.4, salt: 0, fixedScale: true}
+    for (let seed = 0; seed < 24; seed++) {
+        const variant = Math.floor(cavernWebRandom(seed, site.salt, 45) * 4)
+        variants.add(variant)
+        const lines = []
+        appendCavernWebCluster(lines, rock, {...site, seed, nest: seed % 2 === 0})
+        const hubs = new Map()
+        const contacts = new Set()
+        for (const line of lines) {
+            const touches = p => p.y === rock(p.x, p.z)
+            const body = line.slice(touches(line[0]) ? 3 : 0, touches(line.at(-1)) ? -3 : undefined)
+            // Spokes share their hub, including the fan whose apex extends to rock.
+            const hub = body[0]
+            const key = [hub.x, hub.y, hub.z].join(',')
+            if (!hubs.has(key)) hubs.set(key, {count: 0, anchors: [], highest: -Infinity})
+            const group = hubs.get(key)
+            // Count the spokes without their rock extensions or the long drapes between webs.
+            if (body.length === 4 || body.length === 6) {
+                group.count++
+                group.highest = Math.max(group.highest, body[0].y, body.at(-1).y)
+            }
+            for (const [i, p] of line.entries()) {
+                if (touches(p)) {
+                    assert.ok(i === 0 || i === line.length - 1)
+                    const contact = [p.x, p.y, p.z].join(',')
+                    assert.ok(!contacts.has(contact), 'only one strand should run to each rock contact')
+                    contacts.add(contact)
+                    group.anchors.push({rock: p, tip: i === 0 ? body[0] : body.at(-1)})
+                } else {
+                    assert.ok(p.y >= rock(p.x, p.z) + 0.029)
+                }
+            }
+        }
+        const webs = [...hubs.values()].filter(group => group.count >= 5)
+        assert.equal(webs.length, variant === 3 ? 3 : 2)
+        for (const {anchors, highest} of webs) {
+            for (const {rock, tip} of anchors) {
+                assert.ok(Math.hypot(rock.x - tip.x, rock.y - tip.y, rock.z - tip.z) <= 1.4)
+            }
+            const upper = anchors.find(a => a.tip.y === highest && a.rock.y > highest + 0.05)
+            assert.ok(upper, `Missing upward support at seed ${seed}`)
+            assert.ok(anchors.some(a => Math.hypot(a.rock.x - upper.rock.x, a.rock.z - upper.rock.z) > 0.2))
+        }
+    }
+    assert.equal(variants.size, 4)
+    const clipped = []
+    const withinNest = p => p.y < 3.2 && Math.hypot(p.x, p.z) <= 1.24
+    appendCavernWebCluster(clipped, rock, {...site, seed: 1, nest: true, withinNest})
+    assert.ok(clipped.length > 0)
+    for (const line of clipped) {
+        if (line.every(withinNest)) continue
+        // Only a support running up to the wall may leave the nest.
+        const end = withinNest(line[0]) ? line.at(-1) : line[0]
+        assert.equal(end.y, rock(end.x, end.z))
+        assert.ok(end.y > line[Math.floor(line.length / 2)].y)
+    }
+    const contacts = clipped.flat().filter(p => p.y === rock(p.x, p.z))
+    assert.ok(contacts.length >= 2)
+
+    // At a chunk boundary a single tiny patch of known terrain cannot support a web.
+    const unsupported = []
+    const patch = (x, z) => Math.hypot(x - contacts[0].x, z - contacts[0].z) < 0.05 ? rock(x, z) : undefined
+    appendCavernWebCluster(unsupported, patch, {...site, seed: 1, nest: true})
+    assert.equal(unsupported.length, 0)
+    appendCavernWebCluster(unsupported, () => 2, {...site, seed: 1})
+    assert.equal(unsupported.length, 0, 'floor contacts alone cannot support the upper edge')
+})
+
 test('decoration worker expands rock, mist and web recipes into deterministic meshes', () => {
     const decoration = load('cavernDecoration', {
         './cavernChunks': load('cavernChunks'), './cavernWebGeometry': load('cavernWebGeometry'),
@@ -776,7 +898,7 @@ test('decoration worker expands rock, mist and web recipes into deterministic me
         mist: new Float32Array([5, 2, 9, 0.8, 2, 4, 2, 4, 0.5, decoration.encodeCavernWeb(0, 0, 5),
             7, 2, 4, 0.6, decoration.encodeCavernWeb(0.7, 2, 7)])}
     const grid = {startX: 0, startZ: 0, row: 12, columns: 12, subdivisions: 1,
-        heights: new Float32Array(144).fill(2), walkable: new Uint8Array(144)}
+        heights: Float32Array.from({length: 144}, (_, i) => 2 + Math.floor(i / 12) * 0.8), walkable: new Uint8Array(144)}
     worker.self.onmessage({data: {recipe, x: 0, z: 0, grid}})
     worker.self.onmessage({data: {recipe, x: 0, z: 0, grid}})
     assert.deepEqual(outputs[0], outputs[1])
@@ -794,8 +916,15 @@ test('decoration worker expands rock, mist and web recipes into deterministic me
     assert.ok(Math.max(...broadMist.opacity) < Math.min(...result.mist.opacity) * 0.6)
     assert.ok(result.webs.lineLengths.length > 0)
     assert.ok(result.webs.positions.every(Number.isFinite))
-    assert.ok(result.webs.positions.every((value, i) => i % 3 !== 1 || value >= 2.029))
+    const gaps = []
+    for (let i = 0; i < result.webs.positions.length; i += 3) {
+        gaps.push(result.webs.positions[i + 1] - (2 + 0.8 * result.webs.positions[i]))
+    }
+    assert.ok(gaps.some(gap => Math.abs(gap) < 1e-5))
+    assert.ok(gaps.every(gap => gap >= -1e-5))
+    assert.ok(gaps.some(gap => gap > 0.1))
     const withoutMist = {...recipe, mist: recipe.mist.slice(decoration.CAVERN_MIST_RECIPE_SIZE)}
+    assert.equal(decoration.buildCavernDecorations(withoutMist, 0, 0).webs.groups.length, 0)
     assert.deepEqual(decoration.buildCavernDecorations(withoutMist, 0, 0, grid).webs, result.webs)
     assert.equal(result.webs.lineLengths.reduce((sum, length) => sum + length, 0) * 3, result.webs.positions.length)
     assert.deepEqual([...result.webs.groups.slice(0, 3)], [4, 4, 5])
@@ -804,12 +933,45 @@ test('decoration worker expands rock, mist and web recipes into deterministic me
     assert.equal(result.webs.groups[7], 2 * result.webs.lineLengths.reduce((sum, length) => sum + length - 1, 0))
     withoutMist.mist[4] = decoration.encodeCavernWeb(0, 0, 5, true)
     const nestWebs = decoration.buildCavernDecorations(withoutMist, 0, 0, grid).webs
-    assert.deepEqual(nestWebs.groups, result.webs.groups)
-    assert.deepEqual(nestWebs.lineLengths, result.webs.lineLengths)
-    assert.ok(nestWebs.positions.some((value, i) => i % 3 === 0 && value + 0.3 < result.webs.positions[i]))
+    // A wide nest can lose its optional third support to the length limit.
+    assert.deepEqual(nestWebs.groups.filter((_, i) => i % 4 !== 3), result.webs.groups.filter((_, i) => i % 4 !== 3))
+    assert.equal(nestWebs.groups[7], 2 * nestWebs.lineLengths.reduce((sum, length) => sum + length - 1, 0))
+    assert.equal(nestWebs.lineLengths.length, result.webs.lineLengths.length)
+    const minX = webs => Math.min(...webs.positions.filter((_, i) => i % 3 === 0))
+    assert.ok(minX(nestWebs) + 0.3 < minX(result.webs))
     assert.ok(transfer.includes(result.webs.positions.buffer))
     assert.ok(transfer.includes(result.webs.lineLengths.buffer))
     assert.ok(transfer.includes(result.webs.groups.buffer))
+})
+
+test('cavern silk follows the spotlight cone in world space and preserves point lights', async () => {
+    const babylon = await import('@babylonjs/core')
+    const {createCavernWebMaterial} = load('cavernWebDecoration', {
+        '@babylonjs/core': babylon, './terrainNoiseShader': load('terrainNoiseShader'),
+    })
+    const engine = new babylon.NullEngine()
+    try {
+        const scene = new babylon.Scene(engine)
+        const parent = new babylon.TransformNode('player', scene)
+        const mesh = new babylon.Mesh('silk', scene)
+        const spot = new babylon.SpotLight('personal', babylon.Vector3.Up(), babylon.Vector3.Right(), Math.PI / 2, 3, scene)
+        spot.parent = parent
+        spot.range = 15
+        new babylon.PointLight('torch', babylon.Vector3.Zero(), scene)
+        const uniforms = {}
+        const material = createCavernWebMaterial(parent, spot)
+        material.getEffect = () => ({setVector4(name, v) { uniforms[name] = v.asArray() }})
+        material.onBindObservable.notifyObservers(mesh)
+        assert.deepEqual(uniforms.webCone0, [1, 0, 0, Math.cos(Math.PI / 4)])
+        assert.equal(uniforms.webLightColor0[3], 3)
+        assert.equal(uniforms.webLightColor1[3], 0)
+        parent.rotation.y = Math.PI
+        parent.computeWorldMatrix(true)
+        material.onBindObservable.notifyObservers(mesh)
+        assert.ok(uniforms.webCone0[0] < -0.99)
+    } finally {
+        engine.dispose()
+    }
 })
 
 test('cavern web previews retain their shared material when lines are rebuilt', async () => {
@@ -825,20 +987,21 @@ test('cavern web previews retain their shared material when lines are rebuilt', 
     const tiles = Array.from({length: 8}, (_, x) => Array.from({length: 8}, (_, z) =>
         x === 0 || z === 0 || x === 7 || z === 7 ? 'VOID' : 2))
     const options = {clusters: 1, scale: 0.6, strandDensity: 1.4}
+    const wall = (x, z) => 2 + Math.max(0, 1 - x, 1 - z, x - 6, z - 6)
     try {
-        assert.equal(preview.render({tiles, seed: 2}, () => 2, options), 1)
+        assert.equal(preview.render({tiles, seed: 2}, wall, options), 1)
         const material = scene.getMeshByName('cavernWebPreview').material
         const remnants = scene.getMeshByName('cavernWebPreviewRemnants')
         assert.ok(remnants.thinInstanceCount > 0)
         const matrices = remnants.thinInstanceGetWorldMatrices().map(matrix => Array.from(matrix.m))
-        assert.equal(preview.render({tiles, seed: 2}, () => 2, options), 1)
+        assert.equal(preview.render({tiles, seed: 2}, wall, options), 1)
         assert.equal(scene.getMeshByName('cavernWebPreview').material, material)
         assert.deepEqual(remnants.thinInstanceGetWorldMatrices().map(matrix => Array.from(matrix.m)), matrices)
         preview.setEnabled(false)
         assert.equal(remnants.isEnabled(), false)
         preview.setEnabled(true)
         assert.equal(remnants.isEnabled(), true)
-        preview.render({tiles, seed: 2}, () => 2, {...options, clusters: 0})
+        preview.render({tiles, seed: 2}, wall, {...options, clusters: 0})
         preview.setEnabled(true)
         assert.equal(remnants.isEnabled(), false)
         assert.ok(scene.materials.includes(material))

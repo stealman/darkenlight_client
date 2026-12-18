@@ -32,6 +32,9 @@ export class CavernRevealChunk {
 
     constructor(private readonly mesh: Mesh, {positions, indices, ranges}: CavernFaceMesh, private readonly batch: CavernDrawBatch,
         private readonly revealMaterial: PBRMaterial) {
+        // The reveal pass writes depth and is opaque outside the player cutout.
+        // Draw it after water (5) but before nest silk (8), webs (9) and mist (10).
+        mesh.alphaIndex = 7
         this.positions = positions
         this.indices = indices
         for (let i = 0; i < ranges.length; i += CAVERN_FACE_RANGE_SIZE) {

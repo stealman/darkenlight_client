@@ -814,6 +814,80 @@ test('personal shadow casters refresh even without static lights', async () => {
     assert.equal(updates, 2)
 })
 
+test('static lights share intensity during handoff and respect both budgets', async () => {
+    const core = await import('@babylonjs/core/index.js')
+    const config = loadModule('babylon/scene/lighting/lightConfig.ts', {'@babylonjs/core': core})
+    for (const [level, real, extra] of [[1, 3, 2], [2, 4, 3], [3, 5, 5]]) {
+        const engine = new core.NullEngine()
+        const scene = new core.Scene(engine)
+        const pos = core.Vector3.Zero()
+        const Settings = {detailLevel: {level}, isDetalLevelHigh: () => level === 3,
+            isPhoneOrTablet: () => false, isShadowsEnabled: () => false}
+        const deps = {'@babylonjs/core': core, './lightConfig': config,
+            '@/babylon/scene/lighting/lightConfig': config, '@/data/myPlayer': {MyPlayer: {myChar: {pos}}},
+            '@/settings/settings': {Settings, getBrightnessIntensityFactor: () => 1},
+            '@/babylon/materials': {Materials: {blockMat1: {}}}}
+        const shader = loadModule('babylon/scene/lighting/staticShaderLighting.ts', deps)
+        const lighting = loadModule('babylon/scene/lighting/staticLighting.ts', {...deps, './staticShaderLighting': shader})
+        const host = {staticLights: new Map(), indoor: true, sunLight: {getScene: () => scene},
+            updateDayNightLighting() {}, updateActorLightMeshes() {}, updateActorStaticShadowCasters() {}, updateSharedLightMeshes() {}}
+        lighting.resetStaticLighting(host)
+        lighting.configureStaticLightMaterials(host)
+        const register = i => lighting.registerStaticLight(host, String(i), new core.Vector3(i, 0, 0),
+            {color: core.Color3.White(), height: 2, intensity: 1, range: 10})
+        for (let i = 0; i <= real; i++) register(i)
+        const tick = () => lighting.onLightsFrame(host, 0.05)
+        for (let i = 0; i < 10; i++) tick()
+        assert.equal(host.shaderLights[0].id, String(real))
+        const material = new core.PBRMaterial('receiver', scene)
+        shader.addStaticShaderLighting(material)
+        const plugin = material.pluginManager.getPlugin('StaticShaderLighting')
+        const mesh = {lightSources: [null, ...host.staticLightSlots.map(s => s.light)]}
+        const uniforms = {}
+        const bind = () => plugin.hardBindForSubMesh({
+            updateFloat4: (name, ...values) => { uniforms[name] = values },
+        }, scene, engine, {getRenderingMesh: () => mesh})
+        bind()
+        assert.deepEqual(uniforms.staticPos0, [real, 2, 0, 10])
+        assert.equal(uniforms.staticPos1[3], 0)
+        const omitted = mesh.lightSources.pop()
+        bind()
+        assert.deepEqual(uniforms.staticPos1, [omitted.position.x, 2, 0, 10])
+        mesh.lightSources.push(omitted)
+        bind()
+        assert.equal(uniforms.staticPos1[3], 0)
+        pos.x = real
+        let blended = false
+        for (let i = 0; i < 20; i++) {
+            tick()
+            for (const source of host.staticLights.values()) {
+                const spot = host.staticLightSlots.find(s => s.source === source)
+                const total = (spot?.light.intensity ?? 0) + source.shaderIntensity
+                assert.ok(Math.abs(total - config.STATIC_LIGHT_DEFAULT_BRIGHTNESS_FACTOR) < 1e-6)
+                if (spot?.light.intensity && source.shaderIntensity) blended = true
+            }
+        }
+        assert.ok(blended)
+        assert.equal(host.shaderLights[0].id, '0')
+        for (let i = real + 1; i < real + extra + 3; i++) register(i)
+        for (const x of [0, real + extra, 1]) {
+            pos.x = x
+            for (let i = 0; i < 50; i++) {
+                tick()
+                assert.ok(host.shaderLights.length <= extra)
+            }
+            assert.equal(host.shaderLights.length, extra)
+            assert.equal(host.staticLightSlots.filter(s => s.active && s.weight === 1).length, real)
+            assert.ok(host.staticLightSlots.some(s => s.source.id === String(x)))
+        }
+        for (const id of host.staticLights.keys()) lighting.unregisterStaticLight(host, id)
+        for (let i = 0; i < 10; i++) tick()
+        assert.equal(host.staticLights.size, 0)
+        assert.equal(host.shaderLights.length, 0)
+        engine.dispose()
+    }
+})
+
 test('unchanged static lights do not reschedule assignment or invalidate a shadow map', async () => {
     const core = await import('@babylonjs/core/index.js')
     const {registerStaticLight, unregisterStaticLight} = loadModule('babylon/scene/lighting/staticLighting.ts', {

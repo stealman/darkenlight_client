@@ -6,6 +6,7 @@ import {
     SpotLight,
     Vector3,
 } from '@babylonjs/core'
+import { initializeStaticShaderLighting } from './staticShaderLighting'
 import { Materials } from '@/babylon/materials'
 import { GameShadowGenerator } from '@/babylon/scene/lighting/gameShadowGenerator'
 import { MyPlayer } from '@/data/myPlayer'
@@ -24,6 +25,7 @@ import {
     STATIC_LIGHT_FADE_SECONDS,
     STATIC_LIGHT_ASSIGNMENT_UPDATE_SECONDS,
     STATIC_LIGHT_LIMITS,
+    STATIC_SHADER_LIGHT_LIMITS,
     STATIC_LIGHT_PULSE_AMPLITUDE,
     STATIC_LIGHT_PULSE_PERIOD_SECONDS,
     STATIC_SHADOW_LIGHT_LIMITS,
@@ -41,6 +43,7 @@ export interface StaticLightingHost {
     staticShadowGenerators: ShadowGenerator[]
     staticLights: Map<string, StaticLightSource>
     staticLightSlots: StaticLightSlot[]
+    shaderLights: StaticLightSource[]
     staticLightFlickerTime: number
     actorStaticShadowCasterUpdateTime: number
     staticLightAssignmentUpdateTime: number
@@ -60,6 +63,7 @@ const DEFAULT_STATIC_LIGHT_PRIORITY = 1
 export function resetStaticLighting(host: StaticLightingHost) {
     host.staticLights.clear()
     host.staticLightSlots = []
+    host.shaderLights = []
     host.staticShadowGenerators = []
     host.staticLightFlickerTime = 0
     host.actorStaticShadowCasterUpdateTime = ACTOR_STATIC_SHADOW_CASTER_UPDATE_SECONDS
@@ -68,6 +72,7 @@ export function resetStaticLighting(host: StaticLightingHost) {
 }
 
 export function configureStaticLightMaterials(host: StaticLightingHost) {
+    initializeStaticShaderLighting(host.sunLight.getScene(), host)
     const staticLightLimit = STATIC_LIGHT_LIMITS[Settings.detailLevel.level - 1]
     const useStaticShadows = STATIC_SHADOW_LIGHT_LIMITS[Settings.detailLevel.level - 1] > 0
         && Settings.isShadowsEnabled()
@@ -119,8 +124,7 @@ export function configureStaticLightMaterials(host: StaticLightingHost) {
             source: null,
             active: false,
             shadowActive: false,
-            targetIntensity: 0,
-            currentIntensity: 0,
+            weight: 0,
             flickerOffset: new Vector3(),
             actorShadowCasters: new Set<AbstractMesh>(),
             staticShadowCasters: new Set<AbstractMesh>(),
@@ -159,6 +163,12 @@ export function registerStaticLight(host: StaticLightingHost, id: string, positi
             registeredProfile,
             visible: true,
             flickerPhase: getStaticLightFlickerPhase(id),
+            shaderWanted: false,
+            shaderWeight: 0,
+            shaderIntensity: 0,
+            shaderRange: 0,
+            shaderDirection: Vector3.Zero(),
+            shaderCutoff: 0,
         }
         host.staticLights.set(id, source)
     } else {
@@ -189,12 +199,12 @@ export function unregisterStaticLight(host: StaticLightingHost, id: string) {
 
 export function clearStaticLights(host: StaticLightingHost) {
     host.staticLights.clear()
+    host.shaderLights.length = 0
     host.staticLightSlots.forEach(slot => {
         slot.source = null
         slot.active = false
         slot.shadowActive = false
-        slot.currentIntensity = 0
-        slot.targetIntensity = 0
+        slot.weight = 0
         slot.light.intensity = 0
         if (slot.shadow != null) setStaticShadowGeneratorActive(slot.shadow, false)
     })
@@ -231,55 +241,73 @@ export function onLightsFrame(host: StaticLightingHost, timeRate: number) {
         updateStaticLightAssignments(host)
     }
 
+    const step = timeRate / STATIC_LIGHT_FADE_SECONDS
+    const brightness = getStaticLightBrightnessFactor() * getLocalLightFactor(host)
     host.staticLightSlots.forEach(slot => {
-        const active = slot.active
-        updateStaticSlotShadowState(host, slot, active || slot.currentIntensity > 0.001)
-        const animatedIntensity = active
-            ? getStaticLightAnimatedIntensity(host, slot.source!)
-            : 1
-        slot.targetIntensity = active
-            ? getStaticLightIntensity(host, slot.source!) * getStaticLightBrightnessFactor() * getLocalLightFactor(host) * animatedIntensity
-            : 0
-
-        if (slot.source != null) {
+        const source = slot.source
+        if (source != null) {
+            // Keep the outgoing spot until its shader slot is available.
+            const waiting = source.shaderWanted && !host.shaderLights.includes(source)
+            if (slot.active) slot.weight = Math.min(1, slot.weight + step)
+            else if (!waiting) slot.weight = Math.max(0, slot.weight - step)
+            slot.light.intensity = animatedIntensity(host, source, brightness) * slot.weight
+            updateStaticSlotShadowState(host, slot, slot.weight > 0)
             const flickerPosition = slot.flickerOffset
             // A moving light changes its shadow projection and forces a full
             // shadow-map redraw. Shadow-casting static lights therefore keep a
             // fixed position; their intensity can still flicker normally.
-            if (shouldFlicker(slot.source)
-                && slot.source.profile.flickerPosition !== false
-                && slot.source.profile.castsShadows === false) {
-                updateStaticLightFlickerPosition(host, slot.source, flickerPosition)
+            if (shouldFlicker(source)
+                && source.profile.flickerPosition !== false
+                && source.profile.castsShadows === false) {
+                updateStaticLightFlickerPosition(host, source, flickerPosition)
             } else {
                 flickerPosition.set(0, 0, 0)
             }
             slot.light.position.set(
-                slot.source.position.x + flickerPosition.x,
-                slot.source.position.y + slot.source.profile.height + flickerPosition.y,
-                slot.source.position.z + flickerPosition.z,
+                source.position.x + flickerPosition.x,
+                source.position.y + source.profile.height + flickerPosition.y,
+                source.position.z + flickerPosition.z,
             )
-            slot.light.direction.copyFrom(slot.source.profile.direction ?? DEFAULT_STATIC_LIGHT_DIRECTION)
-            const angle = slot.source.profile.angle ?? DEFAULT_STATIC_LIGHT_ANGLE
+            slot.light.direction.copyFrom(source.profile.direction ?? DEFAULT_STATIC_LIGHT_DIRECTION)
+            const angle = source.profile.angle ?? DEFAULT_STATIC_LIGHT_ANGLE
             if (slot.light.angle !== angle) slot.light.angle = angle
-            slot.light.range = getStaticLightRange(host, slot.source)
+            slot.light.range = getStaticLightRange(host, source)
             if (slot.shadow != null && slot.light.shadowMaxZ !== slot.light.range) {
                 slot.light.shadowMaxZ = slot.light.range
             }
-        }
-
-        slot.currentIntensity = moveTowards(slot.currentIntensity, slot.targetIntensity, timeRate / STATIC_LIGHT_FADE_SECONDS)
-        slot.light.intensity = slot.currentIntensity
-
-        if (!active && slot.currentIntensity === 0 && slot.targetIntensity === 0) {
-            slot.source = null
-            slot.active = false
+            if (!slot.active && slot.weight === 0) {
+                slot.source = null
+                slot.shadowActive = false
+                host.staticLightAssignmentsDirty = true
+            }
         }
     })
+
+    for (let i = host.shaderLights.length - 1; i >= 0; i--) {
+        const source = host.shaderLights[i]
+        let spotWeight = 0
+        for (const slot of host.staticLightSlots) {
+            if (slot.source === source) spotWeight = slot.weight
+        }
+        source.shaderWeight = source.shaderWanted
+            ? Math.min(1 - spotWeight, source.shaderWeight + step)
+            : Math.min(1 - spotWeight, Math.max(0, source.shaderWeight - step))
+        if (!source.shaderWanted && source.shaderWeight === 0) {
+            source.shaderIntensity = 0
+            host.shaderLights.splice(i, 1)
+            host.staticLightAssignmentsDirty = true
+            continue
+        }
+        source.shaderIntensity = animatedIntensity(host, source, brightness) * source.shaderWeight
+        source.shaderRange = getStaticLightRange(host, source)
+        source.shaderDirection.copyFrom(source.profile.direction ?? DEFAULT_STATIC_LIGHT_DIRECTION).normalize()
+        source.shaderCutoff = Math.cos((source.profile.angle ?? DEFAULT_STATIC_LIGHT_ANGLE) / 2)
+    }
 
     if (shadowCastersDue) host.updateActorStaticShadowCasters()
 
     host.staticLights.forEach((source, id) => {
-        if (!source.visible && !host.staticLightSlots.some(slot => slot.source === source)) {
+        if (!source.visible && !host.shaderLights.includes(source) && !host.staticLightSlots.some(slot => slot.source === source)) {
             host.staticLights.delete(id)
         }
     })
@@ -294,6 +322,7 @@ function updateStaticLightAssignments(host: StaticLightingHost) {
     const playerPosition = MyPlayer.myChar?.pos
     const staticLightLimit = getStaticLightLimit(host)
     const usableSlots = host.staticLightSlots.slice(0, staticLightLimit)
+    const incumbents = new Set(usableSlots.filter(slot => slot.active).map(slot => slot.source))
     const candidates = Array.from(host.staticLights.values())
         .filter(source => source.visible)
         .sort((a, b) => {
@@ -301,15 +330,13 @@ function updateStaticLightAssignments(host: StaticLightingHost) {
                 - (a.profile.priority ?? DEFAULT_STATIC_LIGHT_PRIORITY)
             if (priorityDifference !== 0) return priorityDifference
             if (playerPosition == null) return 0
-            return Vector3.DistanceSquared(a.position, playerPosition) - Vector3.DistanceSquared(b.position, playerPosition)
+            // A small distance advantage keeps near-ties from repeatedly swapping.
+            const da = Vector3.DistanceSquared(a.position, playerPosition)
+            const db = Vector3.DistanceSquared(b.position, playerPosition)
+            return da * (incumbents.has(a) ? 0.9 : 1) - db * (incumbents.has(b) ? 0.9 : 1)
         })
     const activeCandidates = candidates.slice(0, staticLightLimit)
     const activeSources = new Set(activeCandidates)
-
-    for (let index = 0; index < host.staticLightSlots.length; index++) {
-        const slot = host.staticLightSlots[index]
-        slot.active = index < staticLightLimit && slot.source != null && activeSources.has(slot.source)
-    }
 
     assignUnslottedStaticLightSources(host, usableSlots, activeCandidates, LARGE_CAMPFIRE_SHADOW_MAP_SIZE)
     assignUnslottedStaticLightSources(host, usableSlots, activeCandidates, STATIC_SHADOW_MAP_SIZE)
@@ -318,13 +345,31 @@ function updateStaticLightAssignments(host: StaticLightingHost) {
         const slot = host.staticLightSlots[index]
         slot.active = index < staticLightLimit && slot.source != null && activeSources.has(slot.source)
     }
+    updateShaderLightAssignments(host, candidates, usableSlots)
     const shadowSources = new Set(activeCandidates
         .filter(source => source.profile.castsShadows !== false)
         .slice(0, getStaticShadowLightLimit()))
     host.staticLightSlots.forEach(slot => {
-        slot.shadowActive = slot.active && slot.source != null && shadowSources.has(slot.source)
+        // Keep shadows on a departing spot until its contribution reaches zero.
+        if (slot.active) slot.shadowActive = slot.source != null && shadowSources.has(slot.source)
     })
     host.staticLightAssignmentsDirty = false
+}
+
+function updateShaderLightAssignments(host: StaticLightingHost, candidates: StaticLightSource[], usableSlots: StaticLightSlot[]) {
+    const shaderLimit = STATIC_SHADER_LIGHT_LIMITS[Settings.detailLevel.level - 1]
+    const fallback = candidates.slice(0, usableSlots.length + shaderLimit)
+        .filter(source => !usableSlots.some(slot => slot.active && slot.source === source))
+    // At saturation reserve space for the outgoing spot and its replacement.
+    const outgoing = fallback.findIndex(source => usableSlots.some(slot => slot.source === source))
+    if (outgoing >= shaderLimit) fallback.splice(1, 0, ...fallback.splice(outgoing, 1))
+    for (const source of host.staticLights.values()) source.shaderWanted = false
+    for (const source of fallback.slice(0, shaderLimit)) {
+        source.shaderWanted = true
+        if (host.shaderLights.length < shaderLimit && !host.shaderLights.includes(source)) {
+            host.shaderLights.push(source)
+        }
+    }
 }
 
 export function getStaticLightLimit(host: Pick<StaticLightingHost, 'indoor'>): number {
@@ -393,8 +438,7 @@ function assignStaticLightSlot(host: StaticLightingHost, slot: StaticLightSlot, 
         ? slot.largeCampfireShadow ?? slot.standardShadow
         : slot.standardShadow)
     slot.source = source
-    slot.currentIntensity = 0
-    slot.targetIntensity = 0
+    slot.weight = 0
     slot.light.position.set(source.position.x, source.position.y + source.profile.height, source.position.z)
     slot.light.direction.copyFrom(source.profile.direction ?? DEFAULT_STATIC_LIGHT_DIRECTION)
     slot.light.angle = source.profile.angle ?? DEFAULT_STATIC_LIGHT_ANGLE
@@ -433,17 +477,16 @@ function assignUnslottedStaticLightSources(host: StaticLightingHost, usableSlots
 
 function findAvailableStaticLightSlot(slots: StaticLightSlot[], shadowMapSize: number): StaticLightSlot | null {
     if (shadowMapSize === LARGE_CAMPFIRE_SHADOW_MAP_SIZE) {
-        return slots.find(slot => slot.source == null && slot.currentIntensity === 0 && slot.largeCampfireShadow != null) ?? null
+        return slots.find(slot => slot.source == null && slot.largeCampfireShadow != null) ?? null
     }
 
-    return slots.find(slot => slot.source == null && slot.currentIntensity === 0 && slot.largeCampfireShadow == null)
-        ?? slots.find(slot => slot.source == null && slot.currentIntensity === 0)
+    return slots.find(slot => slot.source == null && slot.largeCampfireShadow == null)
+        ?? slots.find(slot => slot.source == null)
         ?? null
 }
 
 function moveStandardSourceOutOfLargeCampfireSlot(host: StaticLightingHost, slots: StaticLightSlot[]): StaticLightSlot | null {
     const targetSlot = slots.find(slot => slot.source == null
-        && slot.currentIntensity === 0
         && slot.largeCampfireShadow == null)
     const sourceSlot = slots.find(slot => slot.largeCampfireShadow != null
         && slot.source != null
@@ -452,16 +495,12 @@ function moveStandardSourceOutOfLargeCampfireSlot(host: StaticLightingHost, slot
         return null
     }
 
-    const currentIntensity = sourceSlot.currentIntensity
-    const targetIntensity = sourceSlot.targetIntensity
     assignStaticLightSlot(host, targetSlot, sourceSlot.source)
-    targetSlot.currentIntensity = currentIntensity
-    targetSlot.targetIntensity = targetIntensity
-    targetSlot.light.intensity = currentIntensity
+    targetSlot.weight = sourceSlot.weight
+    targetSlot.light.intensity = sourceSlot.light.intensity
 
     sourceSlot.source = null
-    sourceSlot.currentIntensity = 0
-    sourceSlot.targetIntensity = 0
+    sourceSlot.weight = 0
     sourceSlot.light.intensity = 0
     return sourceSlot
 }
@@ -522,10 +561,8 @@ export function invalidateStaticShadowSlot(slot: StaticLightSlot) {
     if (shadow && shadow.getDarkness() < 1) shadow.getShadowMap()?.resetRefreshCounter()
 }
 
-function moveTowards(current: number, target: number, amount: number): number {
-    if (current < target) return Math.min(current + amount * target, target)
-    if (current > target) return Math.max(current - amount, target)
-    return current
+function animatedIntensity(host: StaticLightingHost, source: StaticLightSource, brightness: number) {
+    return getStaticLightIntensity(host, source) * brightness * getStaticLightAnimatedIntensity(host, source)
 }
 
 function getStaticLightBrightnessFactor(): number {

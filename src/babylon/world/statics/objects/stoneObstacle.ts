@@ -15,6 +15,7 @@ import {BaseStaticObject} from './baseStaticObject'
 
 const bodyMin = new Vector3(-0.5, -0.27, -0.5)
 const bodyMax = new Vector3(0.5, 1, 0.5)
+const worldProjection = Vector2.Zero()
 const SLIDE_DURATION_MS = 480
 
 const profiles = [
@@ -92,6 +93,9 @@ export class StoneObstacleBatches {
 
     flush() {
         for (const batch of this.batches.values()) {
+            // Rubble and terrain debris share the batch. Clear their UV slots
+            // even when a moving stone occupied the same buffer index before.
+            for (let i = 0; i < batch.matrices.length; i++) batch.uvData[i] ??= worldProjection
             batch.setThinInstanceBuffers()
             batch.mesh.setEnabled(batch.matrices.length > 0)
         }
@@ -200,6 +204,8 @@ export class StoneObstacle extends BaseStaticObject {
         const offsetX = (this.getSizeX() - 1) / 2, offsetZ = (this.getSizeZ() - 1) / 2
         this.rubbleX = this.rubbleOrigin.x + offsetX
         this.rubbleZ = this.rubbleOrigin.z + offsetZ
+        // Tile centres keep (0, 0) reserved for world-projected debris.
+        this.material.set(this.rubbleX + 0.5, this.rubbleZ + 0.5)
         this.renderPosition.x = position.x + offsetX
         this.renderPosition.z = position.z + offsetZ
     }
@@ -257,6 +263,7 @@ export class StoneObstacle extends BaseStaticObject {
             .multiply(Matrix.RotationYawPitchRoll(bodyYaw, tilt * flip, (random(3) - 0.5) * 0.15))
             .setTranslationFromFloats(x, this.destinationY, z)
         this.prefab.matrices.push(this.bodyMatrix)
+        this.prefab.uvData[this.bodyMatrixIndex] = this.material
 
         const rubbleFloor = this.floorAt(this.rubbleX, this.rubbleZ)
         const count = 3 + Math.floor(random(4) * 2) + length - 1

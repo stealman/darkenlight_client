@@ -296,16 +296,18 @@ function appendNest(nest: SpiderNestPlacement, floorAt: CavernWebHeightAt, surfa
     if (wall && wall.distance <= 0.88 + scale * 1.13) {
         const wallLines: CavernWebPoint[][] = []
         const wallReach = Math.max(0, wall.distance - 0.86)
+        const top = hub.y + scale * (0.72 + roll(-1, 271) * 0.27)
+        const reach = scale * 1.26
+        const withinNest = (p: CavernWebPoint) => p.y <= top && Math.hypot(p.x - hub.x, p.z - hub.z) <= reach
         appendCavernWebCluster(wallLines, surfaceAt, {
             x: originX + Math.cos(wall.yaw) * wallReach, y: floor, z: originZ + Math.sin(wall.yaw) * wallReach,
             yaw: wall.yaw, scale: scale * 0.62, density: 1.41 + roll(-1, 6) * 0.57,
             seed: nestSeed, salt: 0, fixedScale: true, nest: true,
+            withinNest,
         })
         for (const [i, line] of wallLines.entries()) {
-            const top = hub.y + scale * (0.72 + roll(i, 271) * 0.27)
-            const reach = scale * 1.26
-            if (line.some(point => point.y > top || Math.hypot(point.x - hub.x, point.z - hub.z) > reach)) continue
             silk.strand(line, scale * (0.005 + roll(i, 268) ** 2 * 0.025), 0.52 + roll(i, 269) * 0.38)
+            if (!line.every(withinNest)) continue
             if (i % 3 === 0) addRemnantAnchor(line, 0.25 + roll(i, 272) * 0.50, true)
             if (i % 4 !== 0) continue
             const anchor = line[Math.floor(line.length * 0.55)]
@@ -364,7 +366,7 @@ export class SpiderNestBatches {
             webs.parent = this.parent
             webs.isPickable = false
             webs.alphaIndex = 8
-            webs.material = createCavernWebMaterial(this.parent, undefined, true)
+            webs.material = createCavernWebMaterial(this.parent, Lights.personalLight, true)
         }
         const vertices = new VertexData()
         vertices.positions = silk.positions

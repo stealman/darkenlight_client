@@ -148,6 +148,7 @@ export function buildCavernDecorations(recipe: CavernDecorationRecipe, x: number
                 x, y: mist[i + 1], z, scale: mist[i + 3], yaw,
                 density: 1.35 + boost * 0.16, seed, salt, fixedScale: true, nest,
             })
+            if (firstLine === webLines.length) continue
             for (let line = firstLine; line < webLines.length; line++) webIndexEnd += (webLines[line].length - 1) * 2
             webGroups.push(x, z, minLevel, webIndexEnd)
         } else appendCavernMist(mistPositions, mistIndices, mistUvs, mistOpacity,

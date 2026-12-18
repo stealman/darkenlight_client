@@ -2,6 +2,7 @@ import { AssetContainer, Color3, Mesh, PBRMaterial, SceneLoader, Texture } from 
 import { Materials } from '@/babylon/materials'
 import { addPartyLighting } from '@/babylon/scene/lighting/partyLighting'
 import { addImpactLighting } from '@/babylon/scene/lighting/impactLighting'
+import { addStaticShaderLighting } from '@/babylon/scene/lighting/staticShaderLighting'
 import type { MonsterType } from '@/babylon/monsters/codebook/monsterCodebook'
 import { MonsterTemplate, MonsterTemplates } from '@/babylon/monsters/codebook/monsterTemplates'
 import { Renderer } from '@/babylon/scene/renderer'
@@ -144,7 +145,9 @@ export const MonsterLoader = {
             addPartyLighting(material)
             addPartyLighting(selectedMaterial)
             addImpactLighting(material)
+            addStaticShaderLighting(material)
             addImpactLighting(selectedMaterial)
+            addStaticShaderLighting(selectedMaterial)
         } catch (error) {
             console.warn('Shorn sheep model unavailable', error)
         }
@@ -225,7 +228,9 @@ export const MonsterLoader = {
         addPartyLighting(material)
         addPartyLighting(selectedMaterial)
         addImpactLighting(material)
+        addStaticShaderLighting(material)
         addImpactLighting(selectedMaterial)
+        addStaticShaderLighting(selectedMaterial)
         if (mobType === MonsterTemplates.SHEEP) await this.prepareShornAppearance(mobType, assetContainer)
         this.monsterTemplates.set(mobType.id, mobType)
     },

@@ -71,7 +71,33 @@ export function createCavernRockMaterial(scene: Scene, mask: number, detail: Cav
     }
     material.AddAttribute('cavernSurface')
     if (active.length > 1) material.AddAttribute('cavernBiome')
+    // Only the single-biome material is shared with the movable stone batches.
+    const stoneVaryings = active.length === 1 ? `
+        #ifdef THIN_INSTANCES
+            #define CAVERN_STONE_INSTANCES
+            varying vec3 vStonePosition;
+            varying mat3 vStoneAxes;
+        #endif
+    ` : ''
+    if (active.length === 1) {
+        material.AddAttribute('uvc')
+        material.Vertex_After_WorldPosComputed(`
+            #ifdef CAVERN_STONE_INSTANCES
+                vStonePosition = worldPos.xyz;
+                vStoneAxes = mat3(1.0);
+                if (any(notEqual(uvc, vec2(0.0)))) {
+                    vec3 size = vec3(length(finalWorld[0].xyz), length(finalWorld[1].xyz), length(finalWorld[2].xyz));
+                    vStonePosition = position * size + vec3(uvc.x, 0.0, uvc.y);
+                    vStoneAxes = mat3(finalWorld[0].xyz / size.x, finalWorld[1].xyz / size.y, finalWorld[2].xyz / size.z);
+                }
+            #endif
+        `)
+    }
     material.Vertex_Definitions(`attribute vec4 cavernSurface; varying vec4 vCavernSurface;
+        ${stoneVaryings}
+        #ifdef CAVERN_STONE_INSTANCES
+            attribute vec2 uvc;
+        #endif
         ${active.length > 1 ? 'attribute vec2 cavernBiome; varying vec2 vCavernBiome;' : ''}`)
     material.Vertex_MainBegin(`vCavernSurface = cavernSurface; ${active.length > 1 ? 'vCavernBiome = cavernBiome;' : ''}`)
     material.Fragment_Definitions(`
@@ -79,6 +105,7 @@ export function createCavernRockMaterial(scene: Scene, mask: number, detail: Cav
         ${terrainNoiseShader}
         ${hasMoss ? terrainContactMossShader : ''}
         varying vec4 vCavernSurface;
+        ${stoneVaryings}
         ${active.length > 1 ? 'varying vec2 vCavernBiome;' : ''}
         vec3 biomeWeights;
         float cavernWet;
@@ -110,7 +137,13 @@ export function createCavernRockMaterial(scene: Scene, mask: number, detail: Cav
         ` : ''}
     `)
     material.Fragment_Before_Lights(`
-        vec3 p = vPositionW;
+        #ifdef CAVERN_STONE_INSTANCES
+            vec3 p = vStonePosition;
+            vec3 projectionNormal = geometricNormalW * vStoneAxes;
+        #else
+            vec3 p = vPositionW;
+            vec3 projectionNormal = geometricNormalW;
+        #endif
         ${active.length === 1 ? `biomeWeights = vec3(${[0, 1, 2].map(i => i === active[0] ? '1.0' : '0.0').join(', ')});` : `
             biomeWeights = max(vec3(0.0), vec3(1.0 - vCavernBiome.x - vCavernBiome.y, vCavernBiome));
             float blendNoise = terrainProceduralNoise(p.xz * 1.31 + p.y * vec2(0.51, 0.43));
@@ -121,7 +154,7 @@ export function createCavernRockMaterial(scene: Scene, mask: number, detail: Cav
         ${active.includes(1) ? `
             #ifdef WEBGL2
                 // Keep the steep Dark Cavern fractures crisp under moving lights.
-                vec3 facet = cross(dFdx(p), dFdy(p));
+                vec3 facet = cross(dFdx(vPositionW), dFdy(vPositionW));
                 facet *= inversesqrt(max(dot(facet, facet), 1e-16));
                 facet *= dot(facet, geometricNormalW) < 0.0 ? -1.0 : 1.0;
                 darkFaceting = biomeWeights.y * smoothstep(0.18, 0.58, 1.0 - abs(facet.y));
@@ -129,7 +162,7 @@ export function createCavernRockMaterial(scene: Scene, mask: number, detail: Cav
             #endif
         ` : ''}
         float floorCracks = dot(biomeWeights, vec3(${cavernBiomes.map(biome => biome.floorCracks.toFixed(2)).join(', ')}));
-        vec3 weights = pow(abs(geometricNormalW), vec3(4.0));
+        vec3 weights = pow(abs(projectionNormal), vec3(4.0));
         weights /= max(dot(weights, vec3(1.0)), 0.001);
         vec2 grain = vec2(p.x + p.z * 0.57, p.z - p.x * 0.48);
         float broad = terrainProceduralNoise(grain * 0.27);
@@ -240,6 +273,9 @@ export function createCavernRockMaterial(scene: Scene, mask: number, detail: Cav
                 vec2 weather = rockySlope(mantle, vec2(2.0, 1.0));
                 relief = mix(relief, vec3(-weather.x * 0.49, weather.y, weather.x * 0.87 - weather.y * 0.26) * wallStrength, weathering);
             }
+            #ifdef CAVERN_STONE_INSTANCES
+                relief = vStoneAxes * relief;
+            #endif
             relief -= normalW * dot(relief, normalW);
             relief /= max(1.0, length(relief) / 1.12);
             normalW = normalize(normalW + relief * (slab ? 0.89 : 1.0) * mix(1.0, 0.65, cavernWet)
