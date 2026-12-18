@@ -1,6 +1,7 @@
 import {
     Color3,
     Color4,
+    Constants,
     Matrix,
     Mesh,
     MeshBuilder,
@@ -25,7 +26,6 @@ import { GroundItemTO } from '@/network/messageIfs'
 import { UiIconManager } from '@/gui/uiIconManager'
 import { TEXTURED_ARMOR_MODEL_IDS } from '@/babylon/item/codebook/armorsModelsCb'
 import { getArmorEquipScale } from '@/babylon/item/codebook/armorEquipScales'
-import { Settings } from '@/settings/settings'
 import { Connector } from '@/network/connector'
 import { PickItemMsg } from '@/network/messages'
 import { PartyManager } from '@/data/partyManager'
@@ -36,15 +36,29 @@ import { TerrainManager } from './terrainManager'
 import type { CavernWorldRenderer } from './cavernWorldRenderer'
 import { createGoldDropMeshes, GOLD_COINS_PER_DROP, GOLD_GLINT_START_ATTRIBUTE, GoldDropAnimation } from './goldDropMeshes'
 import { warmUpWorldInstanceMaterials } from './worldInstanceBuffers'
+import { groundPotion, loadPotionMeshes } from './groundPotions'
 import { trackSpellGlowMesh, untrackSpellGlowMesh } from '@/babylon/gfx/spellGlowLayer'
 import { GOLD_DROP_DURATION_MS, GOLD_PICKUP_DELAY_MS, GOLD_PICKUP_RANGE, GOLD_PILE_FOOTPRINT } from '@game/game/mechanics/constants'
 
 const groundItemSurface = {min: 0, max: 0}
 const goldGlowColor = new Color3(.085, .052, .021)
+const normalSpark = new Color3(.8, .6, .3)
+const raritySparks = {
+    green: new Color3(.24, 1, .42),
+    blue: new Color3(.24, .64, 1),
+}
+
+function shouldAutoPickup(item: GroundItem) {
+    if (item.gold) return true
+    if (item.item?.cbType !== 'R') return false
+    const id = item.item.cbId
+    return (id >= 401 && id <= 410) || (id >= 51 && id <= 53)
+}
 
 export const GroundItemsManager = {
     scene: null as Scene | null,
     itemTypes: new Map<EquipItemType, GroundItemType>(),
+    potionTypes: new Map<number, GroundItemType>(),
     activeTypes: new Set<GroundItemType>(),
     pendingTypes: new Set<EquipItemType>(),
     flatItemTypes: new Map<string, GroundFlatItemType>(),
@@ -82,24 +96,19 @@ export const GroundItemsManager = {
     ITEM_FLAT_Y_LIFT: 0.1,
 
     FX_POOL_LIMIT: 250,
-    FX_TARGET_PER_ITEM: 5,
-    FX_LIFE_MIN: 0.75,
-    FX_LIFE_MAX: 1.5,
-    FX_SPAWN_XZ_RANGE: 0.4,
-    FX_SPAWN_Y_MIN: 0.2,
-    FX_SPAWN_Y_MAX: 0.6,
-    FX_FADE_IN_RATIO: 0.5,
-    FX_FADE_OUT_RATIO: 0.5,
+    FX_LIFE_MIN: 1.05,
+    FX_LIFE_MAX: 1.65,
     FX_PARTICLE_SIZE: 0.4,
-    yellow_fx: new Color4(0.8, 0.6, 0.3, 1),
     PICKUP_RANGE: 1,
     nearbyItem: null as GroundItem | null,
     hoveredItem: null as GroundItem | null,
     hoverNameDisplayTime: 0,
-    nextAutoPickupTime: 0,
+    pendingAutoPickup: null as GroundItem | null,
     ignoredAutoPickupItemIds: new Set<number>(),
 
     async initialize(scene: Scene) {
+        this.potionTypes.forEach(type => type.mesh?.dispose(false, true))
+        this.potionTypes.clear()
         this.goldTypes?.pile.mesh?.dispose(false, true)
         this.goldTypes?.coin.mesh?.dispose(false, true)
         this.goldTypes?.shadow.mesh?.dispose(false, true)
@@ -141,7 +150,20 @@ export const GroundItemsManager = {
             shadow: new GroundItemType(shadow, Vector3.One(), false),
             glint,
         }
-        await warmUpWorldInstanceMaterials([coin, pile, glint])
+        await Promise.all([warmUpWorldInstanceMaterials([coin, pile, glint]), this.initializePotions(scene)])
+    },
+
+    async initializePotions(scene: Scene) {
+        const meshes = await loadPotionMeshes(scene).catch(error => {
+            console.warn('Potion models unavailable, using item icons', error)
+        })
+        if (!meshes || this.scene !== scene || scene.isDisposed) return
+        for (const [size, mesh] of meshes) {
+            Lights.addShadowCaster(mesh)
+            Lights.registerSharedLightMesh(mesh)
+            this.potionTypes.set(size, new GroundItemType(mesh, Vector3.One(), true))
+        }
+        await warmUpWorldInstanceMaterials([...meshes.values()])
     },
 
     getOrCreate3DType(equipType: EquipItemType): GroundItemType | undefined {
@@ -233,6 +255,7 @@ export const GroundItemsManager = {
                 const item = this.items[index]
                 this.items.splice(index, 1)
                 this.animatingItems.delete(item)
+                if (this.pendingAutoPickup === item) this.pendingAutoPickup = null
                 if (this.nearbyItem === item) {
                     this.nearbyItem = null
                 }
@@ -246,7 +269,7 @@ export const GroundItemsManager = {
     },
 
     clearWorld() {
-        this.nextAutoPickupTime = 0
+        this.pendingAutoPickup = null
         this.ignoredAutoPickupItemIds.clear()
         this.items.length = 0
         this.visibleItems.length = 0
@@ -330,7 +353,8 @@ export const GroundItemsManager = {
 
         for (const item of this.visibleItems) {
             if (!item.item) continue
-            if (!item.item.is3DModel()) {
+            const potion = item.potionSize ? this.potionTypes.get(item.potionSize) : undefined
+            if (!potion && !item.item.is3DModel()) {
                 const flatType = this.getOrCreateFlatType(item)
                 if (!flatType) {
                     continue
@@ -343,7 +367,7 @@ export const GroundItemsManager = {
                 continue
             }
 
-            const type = item.equipmentType && this.getOrCreate3DType(item.equipmentType)
+            const type = potion ?? (item.equipmentType && this.getOrCreate3DType(item.equipmentType))
             if (!type) {
                 continue
             }
@@ -370,13 +394,16 @@ export const GroundItemsManager = {
             Matrix.ScalingToRef(type.scale.x, type.scale.y, type.scale.z, this.tmpScale)
             let i = 0
             for (const item of typeItems) {
-                Matrix.TranslationToRef(item.pos.x, item.pos.y, item.pos.z, this.tmpPos)
-                Quaternion.FromEulerAnglesToRef(this.ITEM_ROTATION_X, item.rotationY, 0, this.tmpQuat)
+                // Bottles stand upright with their origin at the base. Keep the pickup position unchanged.
+                const lift = item.potionSize ? .006 - this.ITEM_Y_OFFSET : 0
+                Matrix.TranslationToRef(item.pos.x, item.pos.y + lift, item.pos.z, this.tmpPos)
+                Quaternion.FromEulerAnglesToRef(item.potionSize ? 0 : this.ITEM_ROTATION_X, item.rotationY, 0, this.tmpQuat)
                 Matrix.FromQuaternionToRef(this.tmpQuat, this.tmpRot)
                 this.tmpRot.multiplyToRef(this.tmpPos, this.tmpWorld)
                 this.tmpScale.multiplyToRef(this.tmpWorld, this.tmpWorld)
                 this.updateCavernItemHeight(item, type.mesh, type.corners, cavern)
-                this.applyItemAnimation(item)
+                item.fxModel = type
+                this.applyItemAnimation(item, type.mesh, lift)
 
                 this.tmpWorld.copyToArray(type.instanceBuffer, i * 16)
                 if (type.usesInstanceUvs) {
@@ -407,7 +434,7 @@ export const GroundItemsManager = {
                 Matrix.FromQuaternionToRef(this.tmpQuat, this.tmpRot)
                 this.tmpRot.multiplyToRef(this.tmpPos, this.tmpWorld)
                 this.updateCavernItemHeight(item, type.mesh, type.corners, cavern)
-                this.applyItemAnimation(item, this.ITEM_FLAT_Y_LIFT)
+                this.applyItemAnimation(item, type.mesh, this.ITEM_FLAT_Y_LIFT)
                 this.tmpWorld.copyToArray(type.instanceBuffer, i * 16)
                 i++
             }
@@ -421,7 +448,7 @@ export const GroundItemsManager = {
         this.itemBuffersDirty = false
     },
 
-    applyItemAnimation(item: GroundItem, visualLift = 0) {
+    applyItemAnimation(item: GroundItem, mesh: Mesh, visualLift = 0) {
         const spin = item.dropSpinAngle
         if (spin !== 0) {
             Matrix.RotationYToRef(spin, this.tmpRot)
@@ -429,6 +456,7 @@ export const GroundItemsManager = {
             this.tmpWorld.multiplyToRef(this.tmpRot, this.tmpWorld)
         }
         this.tmpWorld.setTranslationFromFloats(item.pos.x + item.dropOffsetX, item.animatedY + visualLift, item.pos.z + item.dropOffsetZ)
+        this.tmpWorld.multiplyToRef(mesh.getWorldMatrix(), item.fxWorld)
     },
 
     renderGold(cavern: CavernWorldRenderer | undefined, time: number) {
@@ -577,13 +605,13 @@ export const GroundItemsManager = {
             36,
             scene
         )
-        this.spriteManager.blendMode = 1
+        this.spriteManager.blendMode = Constants.ALPHA_ADD
+        this.spriteManager.disableDepthWrite = true
 
         for (let i = 0; i < this.FX_POOL_LIMIT; i++) {
             const sprite = new Sprite(`ground-item-fx-${i}`, this.spriteManager)
             sprite.isVisible = false
-            sprite.size = this.FX_PARTICLE_SIZE
-            sprite.color = new Color4(this.yellow_fx.r, this.yellow_fx.g, this.yellow_fx.b, this.yellow_fx.a)
+            sprite.color = new Color4()
             this.fxParticles.push(new GroundItemFxParticle(sprite))
         }
     },
@@ -605,7 +633,7 @@ export const GroundItemsManager = {
         this.activeFxCountByItemId.clear()
         let requestedParticles = 0
         for (const item of this.visibleItems) {
-            if (item.dropping || !item.fxParticleCount) continue
+            if (item.dropping || !item.fxParticleCount || (item.equipmentType && !item.fxModel)) continue
             this.visibleFxItemsById.set(item.id, item)
             requestedParticles += item.fxParticleCount
         }
@@ -615,18 +643,21 @@ export const GroundItemsManager = {
                 continue
             }
 
-            if (!this.visibleFxItemsById.has(particle.ownerItemId)) {
-                particle.life = 0
+            const item = this.visibleFxItemsById.get(particle.ownerItemId)
+            particle.age += dt
+            if (!item || particle.age >= particle.duration) {
+                particle.deactivate()
                 continue
             }
 
+            particle.update(item)
             this.activeFxCountByItemId.set(particle.ownerItemId, (this.activeFxCountByItemId.get(particle.ownerItemId) || 0) + 1)
         }
         const poolRatio = requestedParticles > 0 ? Math.min(1, this.FX_POOL_LIMIT / requestedParticles) : 0
 
         if (poolRatio > 0) {
             for (const item of this.visibleItems) {
-                if (item.dropping || !item.fxParticleCount) continue
+                if (!this.visibleFxItemsById.has(item.id)) continue
                 const requestedCount = item.fxParticleCount
                 let targetPerItem = Math.floor(requestedCount * poolRatio)
                 if (requestedCount > 0 && targetPerItem === 0) {
@@ -635,63 +666,43 @@ export const GroundItemsManager = {
 
                 let toSpawn = targetPerItem - (this.activeFxCountByItemId.get(item.id) || 0)
                 while (toSpawn > 0) {
-                    if (!this.spawnFxParticle(item)) {
+                    if (!this.spawnFxParticle(item, (toSpawn - 1) * .14)) {
                         break
                     }
                     toSpawn--
                 }
             }
         }
-
-        for (const particle of this.fxParticles) {
-            if (!particle.active) {
-                continue
-            }
-
-            particle.life -= dt
-            if (particle.life <= 0) {
-                particle.deactivate()
-                continue
-            }
-
-            const lifeRatio = particle.life / particle.maxLife
-            const ageRatio = 1 - lifeRatio
-
-            const fadeIn = this.FX_FADE_IN_RATIO > 0 ? Math.min(1, ageRatio / this.FX_FADE_IN_RATIO) : 1
-            const fadeOut = this.FX_FADE_OUT_RATIO > 0 ? Math.min(1, lifeRatio / this.FX_FADE_OUT_RATIO) : 1
-            const alphaFactor = Math.min(fadeIn, fadeOut)
-
-            particle.sprite.color.a = particle.baseColor.a * alphaFactor
-        }
     },
 
-    spawnFxParticle(item: GroundItem): boolean {
+    spawnFxParticle(item: GroundItem, delay: number): boolean {
         for (const particle of this.fxParticles) {
             if (particle.active) {
                 continue
             }
 
-            const xOffset = (Math.random() * 2 - 1) * this.FX_SPAWN_XZ_RANGE
-            const zOffset = (Math.random() * 2 - 1) * this.FX_SPAWN_XZ_RANGE
-            const yOffset = this.FX_SPAWN_Y_MIN + Math.random() * (this.FX_SPAWN_Y_MAX - this.FX_SPAWN_Y_MIN)
-
             particle.active = true
             particle.ownerItemId = item.id
-            particle.maxLife = this.FX_LIFE_MIN + Math.random() * (this.FX_LIFE_MAX - this.FX_LIFE_MIN)
-            particle.life = particle.maxLife
-            particle.baseColor.set(this.yellow_fx.r, this.yellow_fx.g, this.yellow_fx.b, this.yellow_fx.a)
-
-            particle.position.set(
-                item.pos.x + xOffset,
-                item.renderY + yOffset,
-                item.pos.z + zOffset
-            )
-
-            particle.sprite.position.copyFrom(particle.position)
-            particle.sprite.isVisible = true
-            particle.sprite.color.set(particle.baseColor.r, particle.baseColor.g, particle.baseColor.b, 0)
-            particle.sprite.size = this.FX_PARTICLE_SIZE
-            particle.sprite.angle = Math.random() * Math.PI * 2
+            particle.duration = this.FX_LIFE_MIN + Math.random() * (this.FX_LIFE_MAX - this.FX_LIFE_MIN)
+            particle.age = -delay
+            // Sample the model in local space so off-centre weapons still sparkle along their length.
+            const model = item.fxModel
+            if (model?.vertices?.length) {
+                const vertices = model.vertices
+                const i = Math.floor(Math.random() * (vertices.length / 3)) * 3
+                particle.localPoint.set(vertices[i], vertices[i + 1], vertices[i + 2])
+                Vector3.LerpToRef(particle.localPoint, model.center, .08 + Math.random() * .24, particle.localPoint)
+            } else {
+                const span = this.ITEM_FLAT_SIZE * .46
+                particle.localPoint.set((Math.random() - .5) * span, (Math.random() - .5) * span, 0)
+            }
+            const rarity = item.item?.rarity
+            const tint = rarity ? raritySparks[rarity] : normalSpark
+            particle.rise = .25 + Math.random() * .2
+            particle.peakSize = this.FX_PARTICLE_SIZE * (rarity ? 1.3 : 1) * (.8 + Math.random() * .2)
+            particle.angle = Math.random() * Math.PI * 2
+            particle.sprite.color.set(tint.r, tint.g, tint.b, 0)
+            particle.update(item)
             return true
         }
         return false
@@ -735,8 +746,9 @@ export const GroundItemsManager = {
         let nearestDist = Infinity
         let autoPickup: GroundItem | null = null
         let autoPickupDist = Infinity
-        let canAnimatePickup: boolean | undefined
-        const autoPickupReady = time >= this.nextAutoPickupTime && !MyPlayer.worldTransitionPending && this.canPickUpItem()
+        // Continue as soon as the previous drop disappears, even when several land together.
+        const autoPickupReady = (!this.pendingAutoPickup || time - this.pendingAutoPickup.lastAutoPickupAttemptAt >= 1000)
+            && !MyPlayer.worldTransitionPending && this.canPickUpItem()
         const pickupRangeSquared = this.PICKUP_RANGE ** 2
 
         for (const item of this.items) {
@@ -750,22 +762,17 @@ export const GroundItemsManager = {
                 nearest = item
             }
             if (autoPickupReady && time >= item.autoPickupAvailableAt && time - item.lastAutoPickupAttemptAt >= 2000
-                && !this.ignoredAutoPickupItemIds.has(item.id)
+                && !this.ignoredAutoPickupItemIds.has(item.id) && shouldAutoPickup(item)
                 && (!autoPickup || item.lastAutoPickupAttemptAt < autoPickup.lastAutoPickupAttemptAt
-                    || (item.lastAutoPickupAttemptAt === autoPickup.lastAutoPickupAttemptAt && dist < autoPickupDist))
-                && (item.gold || (item.item?.cbType === 'R'
-                    && ((Settings.autoPickupIngredients && item.item.cbId >= 401 && item.item.cbId <= 410)
-                        || (Settings.autoPickupPurity && item.item.cbId >= 51 && item.item.cbId <= 53))
-                    && (canAnimatePickup ??= this.canAnimateAutoPickup(time))))) {
+                    || (item.lastAutoPickupAttemptAt === autoPickup.lastAutoPickupAttemptAt && dist < autoPickupDist))) {
                 autoPickup = item
                 autoPickupDist = dist
             }
         }
 
-        if (autoPickup && this.pickItem(autoPickup, canAnimatePickup ?? this.canAnimateAutoPickup(time))) {
-            // Allow the server response to arrive before retrying the same stack.
+        if (autoPickup && this.pickItem(autoPickup, this.canAnimateAutoPickup(time))) {
             autoPickup.lastAutoPickupAttemptAt = time
-            this.nextAutoPickupTime = time + 1000
+            this.pendingAutoPickup = autoPickup
         }
 
         if (!nearest) {
@@ -834,6 +841,7 @@ class GroundItem {
     pos: Vector3
     matVector: Vector2
     readonly equipmentType: EquipItemType | undefined
+    readonly potionSize?: number
     rotationY: number = 0
     bounce: boolean = false
     yOffset: number = 0
@@ -843,6 +851,8 @@ class GroundItem {
     autoPickupAvailableAt = 0
     lastAutoPickupAttemptAt = -Infinity
     fxParticleCount: number
+    readonly fxWorld = Matrix.Identity()
+    fxModel?: GroundItemType
     private wasBouncing: boolean = false
     private bounceStartTime: number = 0
 
@@ -862,6 +872,14 @@ class GroundItem {
         const item = this.item = Item.fromData(data.item)
         this.gold = 0
         this.id = item.id
+        this.fxParticleCount = item.rarity ? 6 : item.isEquippable() ? 4 : 2
+        const potion = item.cbType === 'R' && groundPotion(item.cbId)
+        if (potion) {
+            this.potionSize = potion.size
+            this.matVector = potion.offset
+            this.rotationY = Math.random() * Math.PI * 2
+            return
+        }
         const matIndex = Math.max((item.materialId || 1) - 1, 0)
         const type = this.equipmentType = EquipManager.getItemType(item.modelId, matIndex)
         const atlasMatIndex = type?.cbData.resolveMaterialAtlasIndex(matIndex) ?? matIndex
@@ -869,7 +887,6 @@ class GroundItem {
             ? Vector2.Zero()
             : this.getAtlasUvcOffsets(type?.cbData.matCols || 1, type?.cbData.matRows || 1, atlasMatIndex)
         this.rotationY = item.is3DModel() ? Math.random() * Math.PI * 2 : Math.PI / 4
-        this.fxParticleCount = item.isEquippable() ? 4 : 2
     }
 
     get renderY() {
@@ -982,12 +999,16 @@ class GroundItemType {
     instanceBuffer: Float32Array = new Float32Array(0)
     uvBuffer: Float32Array = new Float32Array(0)
     scale: Vector3
+    readonly vertices: ArrayLike<number> | null
+    readonly center: Vector3
     readonly corners: readonly Vector3[]
     thinReady: boolean = false
 
     constructor(mesh: Mesh, scale: Vector3, readonly usesInstanceUvs: boolean) {
         this.mesh = mesh
         this.scale = scale
+        this.vertices = mesh.getVerticesData('position')
+        this.center = mesh.getBoundingInfo().boundingBox.center.clone()
         this.corners = mesh.getBoundingInfo()?.boundingBox.vectors.map(corner => corner.clone()) ?? []
     }
 
@@ -1082,20 +1103,38 @@ class GroundItemFxParticle {
     sprite: Sprite
     active: boolean = false
     ownerItemId: number = -1
-    position: Vector3 = Vector3.Zero()
-    life: number = 0
-    maxLife: number = 0
-    baseColor: Color4 = new Color4(0.8, 0.6, 0.3, 1)
+    readonly localPoint = Vector3.Zero()
+    age = 0
+    duration = 0
+    rise = 0
+    peakSize = 0
+    angle = 0
 
     constructor(sprite: Sprite) {
         this.sprite = sprite
     }
 
+    update(item: GroundItem) {
+        const sprite = this.sprite
+        sprite.isVisible = this.age >= 0
+        if (!sprite.isVisible) return
+
+        // Rise in world space from the same point on the moving model.
+        const t = this.age / this.duration
+        Vector3.TransformCoordinatesToRef(this.localPoint, item.fxWorld, sprite.position)
+        sprite.position.y += .035 + this.rise * t
+        sprite.angle = this.angle + .7 * t
+
+        // Brief glint near the surface, then a longer, smooth fade as the star shrinks.
+        const envelope = Math.min(t / .23, (1 - t) / .77)
+        const glow = envelope * envelope * (3 - 2 * envelope)
+        sprite.size = this.peakSize * (.38 + .62 * glow)
+        sprite.color.a = glow
+    }
+
     deactivate() {
         this.active = false
         this.ownerItemId = -1
-        this.life = 0
-        this.maxLife = 0
         this.sprite.isVisible = false
     }
 }

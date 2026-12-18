@@ -50,6 +50,135 @@ test('equipment and stackable drops play immediately at the throw position', asy
     assert.deepEqual(goldSounds, [4])
 })
 
+test('loot stars rise and fade relative to bouncing off-centre models and reset when the pool is reused', async () => {
+    const core = await import('@babylonjs/core')
+    const {Mesh, MeshBuilder, NullEngine, Scene, Matrix, Vector3} = core
+    const engine = new NullEngine()
+    try {
+        const scene = new Scene(engine)
+        const source = MeshBuilder.CreateBox('staff', {width: .08, depth: .08, height: 1.4}, scene)
+        source.bakeTransformIntoVertices(Matrix.Translation(0, .9, 0))
+        const equipType = {id: 549, mesh: source, usesInstanceUvs: false, cbData: {resolveMaterialAtlasIndex: () => 0}}
+        const {GroundItemsManager: manager} = loadTsWithStubs('src/babylon/world/groundItemsManager.ts', {
+            '@babylonjs/core': core,
+            '@/data/items/item': {Item: {fromData: item => item}},
+            '@/utils/utils': {Utils: {calculateWalkYPos: () => 1}},
+            '@/babylon/item/equipManager': {EquipBatchMesh: Mesh, EquipManager: {getItemType: () => equipType}},
+            '@/babylon/scene/lights': {Lights: {addShadowCaster() {}, registerDynamicLightMesh() {}}},
+            '@/babylon/item/codebook/armorsModelsCb': {TEXTURED_ARMOR_MODEL_IDS: new Set()},
+            '@/babylon/item/codebook/armorEquipScales': {getArmorEquipScale: () => undefined},
+            './terrainManager': {TerrainManager: {}},
+        })
+        manager.scene = scene
+        manager.initializeItemFx(scene)
+        manager.updateItemFx(10)
+        let time = 20
+        for (const rarity of ['green', 'blue', undefined]) {
+            manager.addItems([{pos: {x: 4, z: 7}, item: {
+                id: -1, modelId: 549, rarity, is3DModel: () => true, isEquippable: () => true,
+            }}])
+            const item = manager.items[0]
+            manager.visibleItems.push(item)
+            manager.renderItems()
+            manager.updateItemFx(time)
+            const stars = manager.fxParticles.filter(p => p.active)
+            assert.equal(stars.length, rarity ? 6 : 4)
+            assert.equal(stars.filter(p => p.sprite.isVisible).length, 1)
+            for (let frame = 0; frame < 4; frame++) manager.updateItemFx(time += 180)
+            assert.ok(stars.every(p => p.sprite.isVisible))
+            const batch = manager.itemTypes.get(equipType)
+            const resting = Matrix.FromArray(batch.instanceBuffer).multiply(batch.mesh.getWorldMatrix())
+            const local = Matrix.Invert(resting)
+            const before = stars.map(({sprite}) => sprite.position.clone())
+            for (const {sprite, age, duration, rise, peakSize} of stars) {
+                const lift = .035 + rise * age / duration
+                const point = Vector3.TransformCoordinates(sprite.position.subtract(new Vector3(0, lift, 0)), local)
+                assert.ok(Math.abs(point.x) <= .041 && Math.abs(point.z) <= .041 && point.y >= .2 && point.y <= 1.6)
+                const {r, g, b} = sprite.color
+                assert.ok(rarity === 'green' ? g > r && g > b : rarity === 'blue' ? b > r && b > g : r > g && g > b)
+                assert.equal(peakSize > manager.FX_PARTICLE_SIZE, !!rarity)
+            }
+            item.yOffset = .17
+            manager.renderItems()
+            manager.updateItemFx(time)
+            const raised = Matrix.FromArray(batch.instanceBuffer).multiply(batch.mesh.getWorldMatrix())
+            assert.ok(Math.abs(raised.m[13] - resting.m[13] - .17) < 1e-5)
+            assert.ok(item.fxWorld.equalsWithEpsilon(raised, 1e-5))
+            stars.forEach(({sprite}, i) => assert.ok(sprite.position.equalsWithEpsilon(before[i].addInPlaceFromFloats(0, .17, 0), 1e-5)))
+            const oldest = stars.find(p => p.age > .7)
+            const {sprite} = oldest
+            const height = sprite.position.y, alpha = sprite.color.a, size = sprite.size
+            manager.updateItemFx(time += 150)
+            assert.ok(sprite.position.y > height)
+            assert.ok(sprite.color.a < alpha && sprite.size < size)
+            manager.removeItems([-1])
+            manager.visibleItems.length = 0
+            manager.updateItemFx(++time)
+            assert.ok(stars.every(p => !p.sprite.isVisible))
+        }
+    } finally {
+        engine.dispose()
+    }
+})
+
+test('ground potions share a batch per size and land upright with the right atlas cell', async () => {
+    const core = await import('@babylonjs/core')
+    await import('@babylonjs/loaders/glTF/index.js')
+    const engine = new core.NullEngine()
+    const scene = new core.Scene(engine)
+    try {
+        const {readFileSync} = require('node:fs')
+        const {join} = require('node:path')
+        const deps = {
+            '@babylonjs/core': {...core, SceneLoader: {ImportMeshAsync: (names, root, path) => {
+                const bytes = readFileSync(join(__dirname, '../public', path))
+                return core.SceneLoader.ImportMeshAsync(names, root, 'data:;base64,' + bytes.toString('base64'), scene, undefined, '.glb')
+            }}},
+            '@/babylon/modelAssetUrl': {modelAssetUrl: path => path},
+            '@/babylon/materials': {Materials: {getPBRCustomMaterialFrom: () => {
+                const material = new core.PBRMaterial('potions', scene)
+                material.albedoTexture = new core.Texture(null, scene)
+                material.Fragment_Before_FinalColorComposition = () => {}
+                return material
+            }}},
+            '@/babylon/item/equipManager': {EquipBatchMesh: core.Mesh},
+            '@/babylon/scene/lights': {Lights: {addShadowCaster() {}, registerSharedLightMesh() {}}},
+            '@/data/items/item': {Item: {fromData: item => item}},
+            '@/utils/utils': {Utils: {calculateWalkYPos: () => 1}},
+            './worldInstanceBuffers': {warmUpWorldInstanceMaterials() {}},
+            './terrainManager': {TerrainManager: {currentCavern: {surfaceRevision: 1,
+                sampleSurfaceRange(x1, z1, x2, z2, range) { range.max = 1.4; return true },
+            }}},
+        }
+        const {GroundItemsManager: manager} = loadTsWithStubs('src/babylon/world/groundItemsManager.ts', deps, ['./groundPotions'])
+        manager.scene = scene
+        await manager.initializePotions(scene)
+        const ids = [1031, 1011, 1021, 1001].flatMap(first => [first, first + 1, first + 2, first + 3])
+        manager.addItems(ids.map(id => ({pos: {x: 2, z: 3}, item: {
+            id, cbId: id, cbType: 'R', is3DModel: () => false, isEquippable: () => false,
+        }})))
+        manager.visibleItems.push(...manager.items)
+        manager.renderItems()
+        assert.equal(manager.flatItemTypes.size, 0)
+        assert.equal(manager.potionTypes.size, 4)
+        for (const [size, type] of manager.potionTypes) {
+            assert.equal(type.mesh.thinInstanceCount, 4)
+            assert.deepEqual([...type.uvBuffer], [0, 0, 1, 0, 0, 1, 1, 1])
+            const item = manager.items[size - 1]
+            assert.equal(item.fxModel, type)
+            assert.equal(item.pos.y, 1.15)
+            assert.ok(Math.abs(item.fxWorld.m[13] - 1.42) < 1e-5)
+            assert.equal(item.fxWorld.m[5], 1)
+            assert.equal(Math.min(...type.corners.map(p => p.y)), 0)
+        }
+        manager.visibleItems.length = 0
+        manager.renderItems()
+        for (const type of manager.potionTypes.values()) assert.equal(type.mesh.isEnabled(), false)
+    } finally {
+        engine.dispose()
+    }
+})
+
 test('flat and 3D equipment spin around Y and land in the resting pose above the cavern surface', async (t) => {
     const babylon = await import('@babylonjs/core')
     const {Matrix, Mesh, MeshBuilder, NullEngine, Scene, Texture, Vector3} = babylon

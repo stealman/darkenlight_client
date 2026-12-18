@@ -48,7 +48,7 @@ import { StaticsManager } from '@/babylon/world/statics/staticsManager'
 import { TreeManager } from '@/babylon/world/treeManager'
 import { BuildingManager } from '@/babylon/world/buildings/buildingManager'
 import { INDOOR_ENVIRONMENT_INTENSITY_FACTOR } from '@/babylon/scene/lighting/lightConfig'
-import { initializePartyLighting, updatePartyLighting } from '@/babylon/scene/lighting/partyLighting'
+import { initializePartyLighting, updateBurningLighting, updatePartyLighting } from '@/babylon/scene/lighting/partyLighting'
 import { PartyManager } from '@/data/partyManager'
 import { invoke } from '@tauri-apps/api/core'
 import { FoggyAreaManager } from '@/babylon/world/foggyAreaManager'
@@ -163,6 +163,7 @@ export const Renderer = {
             const strength = MyPlayer.worldTransitionPending ? 0 : Lights.personalLightFactor
             updatePartyLighting(scene, strength, MyPlayer.myChar?.id, MyPlayer.worldId,
                 PartyManager.state.value?.members, CharacterManager.characters)
+            updateBurningLighting(scene, MyPlayer.worldTransitionPending ? undefined : GfxManager.burningMonsters, MyPlayer.myChar?.pos)
         })
         this.actorContactShadows = Settings.isDetalLevelLow() ? new ActorContactShadows(this.scene) : null
         AudioManager.initialize(this.scene)

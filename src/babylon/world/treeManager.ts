@@ -374,7 +374,7 @@ export const TreeManager = {
             }
             if (castsShadow) placements.push(shadowPlacement)
         }
-        renderer.setSurfaceDetail(detail, features, 'textured')
+        renderer.setSurfaceDetail(detail, features)
         renderer.setShadowCasting(shadows)
         renderer.rebuild(placements)
         if (previewTree) renderer.setYOffset(previewTree.placement.id, previewYOffset)

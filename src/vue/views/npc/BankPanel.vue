@@ -15,6 +15,7 @@
                 :tooltip-active-slot-index="activeInventoryTooltipIndex"
                 :column-count="4"
                 :slot-images="inventorySlotImages"
+                :items="InventoryManager.inventory"
                 :get-markers="emptyMarkers"
                 :get-stack-count="getInventoryStackCount"
                 :get-durability-status="getInventoryDurabilityStatus"
@@ -41,6 +42,7 @@
                 :tooltip-active-slot-index="activeBankTooltipIndex"
                 :column-count="4"
                 :slot-images="bankSlotImages"
+                :items="storageItems"
                 :get-markers="emptyMarkers"
                 :get-stack-count="getBankStackCount"
                 :get-durability-status="getBankDurabilityStatus"
@@ -150,7 +152,8 @@ const equipSlots = computed(() => {
     const getEquipItem = (slot: string) => MyPlayer.myChar?.equipSet?.get(slot)
     const createSlot = (key: string, className: string, emptyHtml: string) => {
         const item = getEquipItem(key)
-        return {key, className, image: item ? getItemImage(item) : null, emptyHtml, markers: [], durabilityStatus: getItemDurabilityStatus(item), durabilityPercent: getItemDurabilityPercent(item)}
+        return {key, className, image: item ? getItemImage(item) : null, rarity: item?.rarity,
+            emptyHtml, markers: [], durabilityStatus: getItemDurabilityStatus(item), durabilityPercent: getItemDurabilityPercent(item)}
     }
     return [
         createSlot('HEAD', 'slot-helmet', getEquipSetHelmetSvg('icon-equipset icon-equipset-slot', 'icon-helmet')),

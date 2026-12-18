@@ -11,6 +11,7 @@ const embersTint = new Color3(1, .31, .06)
 const ignitionTint = new Color3(1, .49, .15)
 
 export class BurningEffect extends AnchoredEffect {
+    lightIntensity = 0
     private readonly center = Vector3.Zero()
     private flames?: ParticleSystem
     private embers?: ParticleSystem
@@ -96,6 +97,7 @@ export class BurningEffect extends AnchoredEffect {
         }
         const ignition = Math.max(0, 1 - age / .48) ** 2
         const flicker = .93 + .14 * Math.sin(age * 20) + .075 * Math.sin(age * 47 + .4)
+        this.lightIntensity = .5 + .5 * flicker
         const quality = this.detail === 'LOW' ? .61 : this.detail === 'HIGH' ? 1 : .85
         const body = Math.min(1.7, .82 + this.radius * .46)
         this.phase = age * 3.2
@@ -137,6 +139,7 @@ export class BurningEffect extends AnchoredEffect {
     }
 
     protected disposeParticleSystems() {
+        this.lightIntensity = 0
         this.flames?.dispose()
         this.embers?.dispose()
         this.smoke?.dispose()
@@ -149,6 +152,7 @@ export class BurningEffect extends AnchoredEffect {
     }
 
     protected stopParticleSystems() {
+        this.lightIntensity = 0
         this.flames?.stop()
         this.embers?.stop()
         this.smoke?.stop()

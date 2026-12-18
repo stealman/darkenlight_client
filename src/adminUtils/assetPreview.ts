@@ -572,7 +572,7 @@ export async function installAssetPreview(
                     shrubRenderer ??= new TreeRenderer(scene, parent,
                         (mesh, _, shadowOnly) => { if (shadowOnly) Lights.shadow?.addShadowCaster(mesh, false) },
                         (mesh, _, shadowOnly) => { if (shadowOnly) Lights.shadow?.removeShadowCaster(mesh, false) })
-                    shrubRenderer.setSurfaceDetail(detail, ALL_TREE_SHADER_FEATURES & ~TREE_SHADER.reveal, 'textured')
+                    shrubRenderer.setSurfaceDetail(detail, ALL_TREE_SHADER_FEATURES & ~TREE_SHADER.reveal)
                     shrubRenderer.rebuild(foliage)
                 }
                 const obj = StaticsManager.allStatics[0]

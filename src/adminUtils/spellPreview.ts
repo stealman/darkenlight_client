@@ -12,6 +12,7 @@ import { magicWeaponModels } from '@/data/items/item'
 import { WOODEN_WEAPON_MATERIAL_NAMES } from '@/babylon/item/codebook/weaponAtlasMaterials'
 import { BurningFlamesCharge } from '@/babylon/gfx/burningFlamesCharge'
 import type { BurningEffect } from '@/babylon/gfx/burningEffect'
+import { addPartyLighting, initializePartyLighting, updateBurningLighting } from '@/babylon/scene/lighting/partyLighting'
 import { HealingSpellEffect } from '@/babylon/gfx/healingSpellEffect'
 import { MAGIC_ARROW_DETAILS, MagicArrowEffect } from '@/babylon/gfx/magicArrowEffect'
 import { configureSpellGlowLayer } from '@/babylon/gfx/spellGlowLayer'
@@ -53,6 +54,7 @@ function createArena(scene: Scene) {
     texture.vScale = 30
     texture.anisotropicFilteringLevel = 8
     const material = new StandardMaterial('spellArenaSlate', scene)
+    addPartyLighting(material)
     material.diffuseTexture = texture
     material.specularColor.setAll(0.05)
     floor.material = material
@@ -207,12 +209,14 @@ export async function mountSpellPreview() {
     woodSelect.addEventListener('change', saveSettings)
     const engine = new Engine(canvas, true, {preserveDrawingBuffer: true, stencil: true})
     const scene = new Scene(engine)
+    initializePartyLighting(scene)
     configureSpellGlowLayer(scene, glowToggle.checked)
     let effect: MagicArrowEffect | null = null
     let healingCharge: HealingSpellEffect | null = null
     let healingBloom: HealingSpellEffect | null = null
     let burningCharge: BurningFlamesCharge | null = null
     let burning: BurningEffect | null = null
+    const burningLights: BurningEffect[] = []
     let burningUntil = 0
     glowToggle.addEventListener('change', () => {
         configureSpellGlowLayer(scene, glowToggle.checked)
@@ -380,6 +384,7 @@ export async function mountSpellPreview() {
                 AudioManager.playBurningFlamesSound(scene)
                 burning = new BurningEffect(burnTarget, scene, MAGIC_ARROW_DETAILS[detail.selectedIndex], playbackSpeed)
                 burning.onStart(now)
+                burningLights[0] = burning
                 burningUntil = now + BurningFlames.duration * 1000 / playbackSpeed
                 recoilStartedAt = now
                 status.textContent = 'Cíl hoří'
@@ -420,6 +425,7 @@ export async function mountSpellPreview() {
             const recoil = Math.min(1, (now - recoilStartedAt) * playbackSpeed / 350)
             target.rotation.z = -0.13 * Math.sin(Math.PI * recoil)
         } else target.rotation.z = 0
+        updateBurningLighting(scene, burningUntil > 0 ? burningLights : undefined)
         scene.render()
         if (healingBloom?.isDisposed) {
             healingBloom = null

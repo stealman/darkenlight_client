@@ -24,6 +24,7 @@
                     :slot-count="inventorySlotCount"
                     :tooltip-active-slot-index="activeInventoryTooltipIndex"
                     :slot-images="inventorySlotImages"
+                    :items="InventoryManager.inventory"
                     :get-markers="getWeaponSetupMarkersForInventorySlot"
                     :get-stack-count="getStackCountForInventorySlot"
                     :get-durability-status="getDurabilityStatusForInventorySlot"
@@ -82,6 +83,7 @@ import {
     getEquipSetNecklaceSvg, getEquipSetRingSvg,
 } from '@/vue/icons/icons'
 import { InventoryManager } from '@/data/inventoryManager'
+import type {EquipmentRarity} from '@game/character/items/enchantments'
 import { Settings } from '@/settings/settings'
 import ItemInfoOverlay from '@/vue/views/inventory/itemInfoOverlay.vue'
 import { t } from '@/i18n'
@@ -96,6 +98,7 @@ type WeaponSetupType = 'primary' | 'secondary'
 type WeaponSetupMarker = WeaponSetupType
 type DurabilityStatus = 'worn' | 'warning' | 'danger' | 'critical'
 type EquipSlotView = {
+    rarity?: EquipmentRarity
     key: string
     className: string
     image: string | null
@@ -517,7 +520,10 @@ const buildEquipSlots = (): EquipSlotView[] => ([
         durabilityStatus: getDurabilityStatusForEquipSlot('LEGS'),
         durabilityPercent: getDurabilityPercentForEquipSlot('LEGS'),
     },
-])
+]).map(slot => ({
+    ...slot,
+    rarity: MyPlayer.myChar?.equipSet?.get(resolveEffectiveEquipSlot(slot.key))?.rarity,
+}))
 
 const weaponSetupImages = {
     get primary() {

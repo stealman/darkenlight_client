@@ -613,7 +613,7 @@ export function getTreeGroundSurface(scene: Scene) {
 }
 
 export const treeRootGroundShader = (snow: boolean) => `
-    if (isBark && treeGroundTexel.x > 0.0 && vTreeWeather.x > 0.5 && y < 0.38) {
+    if (treeGroundTexel.x > 0.0 && vTreeWeather.x > 0.5 && y < 0.38) {
         // Interpolated integral values can land just below the integer.
         float groundType = floor(vTreeWeather.x + 0.125);
         float aboveGround = max(0.0, y);

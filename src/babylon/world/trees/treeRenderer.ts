@@ -7,7 +7,6 @@ import { createTreeGeometry } from './treeGeometry'
 import type { TreeVariant } from './treeGenerator'
 import { getTreeInstanceTemplates, placeTreeShape } from './treeInstanceTemplates'
 import { createTreeMaterial } from './treeMaterial'
-import type { TreeBarkMode } from './treeMaterial'
 import { buildTreeRevealIndex, collectTreeRevealCandidates, getTreeModelBounds, overlapsTreeReveal,
     projectTreeBounds, TreeRevealFrustum } from './treeRevealBounds'
 import type { TreeBounds, TreeRevealEntry } from './treeRevealBounds'
@@ -200,7 +199,6 @@ export class TreeRenderer {
     private readonly revealEntries = new Map<number, TreeRevealEntry>()
     private revealIndex: ReturnType<typeof buildTreeRevealIndex>
     private readonly manualCutoutIds = new Set<number>()
-    private barkMode: TreeBarkMode = 'procedural'
     private placements: readonly TreePlacement[] = []
     private readonly packedTrees = new Map<TreePlacement, PackedTree>()
     private readonly previousPlacements: TreePlacement[] = []
@@ -240,13 +238,12 @@ export class TreeRenderer {
         })
     }
 
-    setSurfaceDetail(detail: TreeSurfaceDetail, features = ALL_TREE_SHADER_FEATURES, barkMode: TreeBarkMode = 'procedural') {
+    setSurfaceDetail(detail: TreeSurfaceDetail, features = ALL_TREE_SHADER_FEATURES) {
         if (detail === 'LOW') features &= ~TREE_SHADER.patina
-        if (detail === this.surfaceDetail && features === this.features && barkMode === this.barkMode) return
+        if (detail === this.surfaceDetail && features === this.features) return
         this.surfaceDetail = detail
         this.revealModeChanged ||= !!((this.features ^ features) & TREE_SHADER.reveal)
         this.features = features
-        this.barkMode = barkMode
         for (const {mesh, shape, cutout, shadowOnly} of this.batches.values()) {
             mesh.material = this.getMaterial(cutout, shape, shadowOnly)
             if (!shadowOnly) this.setSharedLighting?.(mesh, true)
@@ -562,18 +559,15 @@ export class TreeRenderer {
         let features = shadowOnly ? 0 : cutout ? this.features : this.features & ~TREE_SHADER.reveal
         if (!wood) features &= ~TREE_SHADER.snow
         const atlas = foliageAtlasForShape(shape)
-        const barkMode = wood ? this.barkMode : 'procedural'
-        const groundContact = wood && (features & ~TREE_SHADER.reveal) !== 0
         const movement = !shadowOnly && !cutout && (shape === 'foliageCard' || shape === 'wood3') && this.surfaceDetail !== 'LOW'
             ? this.shrubMovement : undefined
         const key = (features ? `${this.surfaceDetail}:${features}` : 'SIMPLE')
-            + (atlas ? ':' + atlas + '-card' : barkMode !== 'procedural' ? ':' + barkMode : '')
-            + (groundContact ? ':ground' : '')
+            + (atlas ? ':' + atlas + '-card' : wood ? ':wood' : '')
             + (movement ? ':shrub-motion' : '')
         let material = this.materials.get(key)
         if (!material) {
             material = createTreeMaterial(this.scene, this.surfaceDetail, features, this.reveal, this.targetReveal,
-                atlas, barkMode, groundContact, shadowOnly ? undefined : this.nightFill, movement)
+                atlas, wood, shadowOnly ? undefined : this.nightFill, movement)
             this.materials.set(key, material)
         }
         return material

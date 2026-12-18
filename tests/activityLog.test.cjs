@@ -70,7 +70,7 @@ test('activity translations preserve Czech diacritics and event symbols', () => 
     const cs = JSON.parse(fs.readFileSync('src/i18n/locales/cs.json', 'utf8')).activityLog
     const en = JSON.parse(fs.readFileSync('src/i18n/locales/en.json', 'utf8')).activityLog
     assert.equal(cs.empty, 'Zat\u00edm \u017e\u00e1dn\u00e9 ud\u00e1losti.')
-    assert.equal(cs.campfire, 'Rozd\u011blal jsi ohe\u0148.')
+    assert.equal(cs.campfire, 'Ohe\u0148 rozd\u011bl\u00e1n.')
     assert.equal(cs.pickup, 'Sebr\u00e1no: {item} \u00d7{quantity}')
     for (const locale of [cs, en]) {
         for (const value of Object.values(locale)) assert.equal(value.includes('?'), false)

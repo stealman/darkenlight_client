@@ -176,7 +176,7 @@ test('tree manager indexes scaled trunks and updates its grid through removal an
     dependencies['./trees/treeGroundSurface'] = load('@/babylon/world/trees/treeGroundSurface')
     dependencies['./trees/treeRenderer'] = {TreeRenderer: class {
         setRevealTargets() {}
-        setSurfaceDetail(detail, features, barkMode) {surface = {detail, features, barkMode}}
+        setSurfaceDetail(detail, features) {surface = {detail, features}}
         setShadowCasting(enabled) {shadowCasting = enabled}
         rebuild(placements) {batches.push(placements.map(tree => [tree.id, tree.detail, tree.shadowOnly === true]))}
     }}
@@ -192,7 +192,7 @@ test('tree manager indexes scaled trunks and updates its grid through removal an
     const mediumFeatures = lowFeatures | TREE_SHADER.snow | TREE_SHADER.patina
     const highFeatures = mediumFeatures | TREE_SHADER.bark | TREE_SHADER.relief
     assert.deepEqual(manager.renderTrees(false), [])
-    assert.deepEqual(surface, {detail: 'HIGH', features: highFeatures, barkMode: 'textured'})
+    assert.deepEqual(surface, {detail: 'HIGH', features: highFeatures})
     assert.equal(shadowCasting, true)
     assert.deepEqual(batches.at(-1), [
         [0, 'HIGH', false], [0, 'SHADOW', true],
@@ -207,11 +207,11 @@ test('tree manager indexes scaled trunks and updates its grid through removal an
     assert.deepEqual(batches.at(-1), batches[0])
     settings.setDetailLevel('MEDIUM')
     assert.deepEqual(manager.renderTrees(true).map(({x, z}) => [x, z]), [[4, 4], [8, 8]])
-    assert.deepEqual(surface, {detail: 'MEDIUM', features: mediumFeatures, barkMode: 'textured'})
+    assert.deepEqual(surface, {detail: 'MEDIUM', features: mediumFeatures})
     assert.equal(shadowCasting, true)
     settings.setDetailLevel('LOW')
     assert.deepEqual(manager.renderTrees(true), [])
-    assert.deepEqual(surface, {detail: 'LOW', features: lowFeatures, barkMode: 'textured'})
+    assert.deepEqual(surface, {detail: 'LOW', features: lowFeatures})
     assert.equal(shadowCasting, false)
     assert.deepEqual(batches.at(-1), [[0, 'LOW', false], [1, 'LOW', false], [4, 'LOW', false]])
     for (let x = 0; x <= 15; x += .17) for (let z = 0; z <= 15; z += .19) {

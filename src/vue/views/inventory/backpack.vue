@@ -5,6 +5,7 @@
                 <div
                     v-for="slotIndex in slotCount"
                     :key="slotIndex"
+                    :data-rarity="items[slotIndex - 1]?.rarity"
                     :class="[
                         'inventory-item-slot',
                         getDurabilityStatus(slotIndex - 1) ? `item-durability--${getDurabilityStatus(slotIndex - 1)}` : null,
@@ -44,6 +45,7 @@
 
 <script setup lang="ts">
 import { onMounted, onUnmounted, ref } from 'vue'
+import type {EquipmentRarity} from '@game/character/items/enchantments'
 
 type WeaponMarker = 'primary' | 'secondary'
 
@@ -51,6 +53,7 @@ defineProps<{
     slotCount: number
     columnCount?: number
     slotImages: Array<string | null>
+    items: readonly {rarity?: EquipmentRarity}[]
     getMarkers: (index: number) => WeaponMarker[]
     getStackCount: (index: number) => number | null
     getDurabilityStatus: (index: number) => string | null

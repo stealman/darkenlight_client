@@ -28,11 +28,11 @@
     "load": "Načíst checkpoint"
   },
   "activityLog": {
-    "partyCreated": "Založil jsi partu.",
-    "partyJoined": "Připojil ses do party.",
+    "partyCreated": "Parta založena.",
+    "partyJoined": "Teď jsi v partě.",
     "partyLeft": "Už nejsi v partě.",
-    "partyMemberJoined": "Do party se připojil: {name}",
-    "partyMemberLeft": "Partu opustil: {name}",
+    "partyMemberJoined": "{name} je teď v partě.",
+    "partyMemberLeft": "{name} už není v partě.",
     "worldChanged": "Změna světa: {from} → {to}",
     "affect": "Získán afekt: {name}",
     "potionHP": "Použita léčivá lahev: +{amount} HP",
@@ -43,13 +43,13 @@
     "healIncoming": "{name} → ty: léčení +{amount} HP",
     "healSelf": "Obnoveno +{amount} HP",
     "empty": "Zatím žádné události.",
-    "otherPickup": "{name} sebral(a): {item} ×{quantity}",
+    "otherPickup": "{name} · Sebráno: {item} ×{quantity}",
     "pickup": "Sebráno: {item} ×{quantity}",
     "purchase": "Koupeno: {item} ×{quantity}",
     "craft": "Vyrobeno: {item} ×{quantity}",
     "drop": "Zahozeno: {item} ×{quantity}",
-    "campfire": "Rozdělal jsi oheň.",
-    "kill": "Zabil jsi: {name}",
+    "campfire": "Oheň rozdělán.",
+    "kill": "Zabito: {name}",
     "outgoing": "Ty → {name}: {result}",
     "incoming": "{name} → ty: {result}"
 },
@@ -120,7 +120,7 @@
     "loadingDisconnecting": "Odpojování"
   },
   "death": {
-    "title": "Zemřel jsi",
+    "title": "Smrt postavy",
     "description": "Vrať se do světa u nejbližšího léčitele.",
     "respawn": "Oživit",
     "respawnLocked": "Oživení bude dostupné za {seconds} s.",
@@ -169,9 +169,6 @@
     "missingCredentials": "Zadejte přihlašovací jméno a heslo, nebo jméno postavy hosta"
   },
   "settings": {
-    "autoPickup": "Autosběr",
-    "autoPickupIngredients": "Ingredience",
-    "autoPickupPurity": "Kameny Čistoty",
     "tabs": {
       "controls": "Ovládání",
       "graphics": "Grafika",
@@ -307,9 +304,9 @@
     "preciseShotName": "Přesný výstřel",
     "preciseShotDescription": "Výstřel, který vždy zasáhne jako perfektní zásah – bonusový útok {bonus} %.",
     "healName": "Léčba",
-    "healDescription": "Použiješ obvaz ke svému vyléčení. Pokud nejsi zraněn a je vybrána jiná postava, použiješ obvaz na ni.",
+    "healDescription": "Obvaz použiješ na vlastní zranění. Pokud žádné nemáš a máš vybranou jinou postavu, použiješ ho na ni.",
     "healingPotionName": "Lektvar Zdraví",
-    "healingPotionDescription": "Použiješ Lektvar zdraví pokud je v inventáři a jsi zraněn. Použije se vždy nejsilnější dostupný lektvar.",
+    "healingPotionDescription": "Lektvar zdraví použiješ, pokud ho máš v inventáři a chybí ti zdraví. Použije se vždy nejsilnější dostupný lektvar.",
     "manaPotionName": "Lektvar Many",
     "manaPotionDescription": "Použiješ Lektvar many pokud je v inventáři a nemáš plnou manu. Použije se vždy nejsilnější dostupný lektvar.",
     "staminaPotionName": "Lektvar Výdrže",
@@ -396,7 +393,7 @@
       "treeDepleted": "Tento strom je již vytěžený",
       "notEnoughMana": "Nemáš dostatek many",
       "notEnoughHealth": "Nemáš dostatek zdraví",
-      "fullyRested": "Jsi plně odpočatý",
+      "fullyRested": "Další odpočinek nepotřebuješ",
     "npcUseOutOfRange": "NPC je příliš daleko",
     "npcUseBlocked": "Cestu k NPC blokuje překážka",
       "notEnoughGold": "Nedostatek zlaťáků",

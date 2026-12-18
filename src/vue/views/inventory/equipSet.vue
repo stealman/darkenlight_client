@@ -4,6 +4,7 @@
             <div
                 v-for="slot in equipSlots"
                 :key="slot.key"
+                :data-rarity="slot.rarity"
                 :class="['equip-slot', slot.className, slot.durabilityStatus ? `item-durability--${slot.durabilityStatus}` : null, { 'equip-slot--tooltip-active': activeSlotKey === slot.key }]"
                 @pointerdown="emit('slot-pointerdown', slot.key, $event)"
             >
@@ -51,10 +52,13 @@
 </template>
 
 <script setup lang="ts">
+import type {EquipmentRarity} from '@game/character/items/enchantments'
+
 type WeaponSetupType = 'primary' | 'secondary'
 type WeaponMarker = WeaponSetupType
 
 type EquipSlotView = {
+    rarity?: EquipmentRarity
     key: string
     className: string
     image: string | null

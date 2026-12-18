@@ -18,31 +18,6 @@ function load(path, dependencies) {
     return exports
 }
 
-test('old settings enable ingredients by default and preserve explicit checkbox choices', (t) => {
-    const previousWindow = globalThis.window
-    globalThis.window = {innerWidth: 1280, innerHeight: 720}
-    t.after(() => {
-        if (previousWindow === undefined) delete globalThis.window
-        else globalThis.window = previousWindow
-    })
-    const {Settings} = load('settings/settings.ts', {
-        '@/babylon/audio/audioManager': {AudioManager: {setGlobalVolume() {}, setAmbientSoundVolume() {}}},
-    })
-    Settings.initialize({})
-    assert.equal(Settings.autoPickupIngredients, true)
-    assert.equal(Settings.autoPickupPurity, false)
-    Settings.initialize({autoPickupIngredients: false, autoPickupPurity: true})
-    assert.equal(Settings.autoPickupIngredients, false)
-    assert.equal(Settings.autoPickupPurity, true)
-    const saved = JSON.parse(JSON.stringify(Settings))
-    Settings.initialize(saved)
-    assert.equal(Settings.autoPickupIngredients, false)
-    assert.equal(Settings.autoPickupPurity, true)
-    const defaults = Settings.getDefaultSettings()
-    assert.equal(defaults.autoPickupIngredients, true)
-    assert.equal(defaults.autoPickupPurity, false)
-})
-
 test('opening settings refreshes checkbox state after settings were loaded outside the Vue proxy', () => {
     const {ref, computed, triggerRef} = require('vue')
     const {parse} = require('@vue/compiler-sfc')
@@ -51,36 +26,30 @@ test('opening settings refreshes checkbox state after settings were loaded outsi
     const declaration = ast.statements.filter(ts.isVariableStatement)
         .flatMap(statement => [...statement.declarationList.declarations])
         .find(declaration => declaration.name.getText(ast) === 'openDialog')
-    const settings = {autoPickupIngredients: true, autoPickupPurity: false}
+    const settings = {limitFps90: true}
     const storedSettings = ref(settings)
-    const ingredientCheckbox = computed(() => storedSettings.value.autoPickupIngredients)
-    const purityCheckbox = computed(() => storedSettings.value.autoPickupPurity)
-    assert.equal(ingredientCheckbox.value, true)
-    assert.equal(purityCheckbox.value, false)
-    settings.autoPickupIngredients = false
-    settings.autoPickupPurity = true
-    assert.equal(ingredientCheckbox.value, true, 'reproduces the stale checkbox before refresh')
+    const limitCheckbox = computed(() => storedSettings.value.limitFps90)
+    assert.equal(limitCheckbox.value, true)
+    settings.limitFps90 = false
+    assert.equal(limitCheckbox.value, true, 'reproduces the stale checkbox before refresh')
     const open = new Function('triggerRef', 'storedSettings', 'graphicSettingsChanged', 'syncSelectedDeviceType',
         'return ' + ts.transpileModule(declaration.initializer.getText(ast), {}).outputText)(
         triggerRef, storedSettings, {value: false}, () => {})
     open()
-    assert.equal(ingredientCheckbox.value, settings.autoPickupIngredients)
-    assert.equal(purityCheckbox.value, settings.autoPickupPurity)
-    storedSettings.value.autoPickupIngredients = true
-    assert.equal(settings.autoPickupIngredients, true, 'checkbox still changes the setting used by auto pickup')
+    assert.equal(limitCheckbox.value, false)
+    storedSettings.value.limitFps90 = true
+    assert.equal(settings.limitFps90, true)
 })
 
 test('auto pickup respects proximity, falling animation, category, death and request throttling', async () => {
     const core = await import('@babylonjs/core/index.js')
     const {CharacterActions} = load('data/actions/characterActions.ts', {})
-    const settings = {autoPickupIngredients: true, autoPickupPurity: false}
     const player = {myChar: {pos: core.Vector3.Zero(), getMoveAngle: () => null}, isDead: {value: false}}
     const sent = []
     const {GroundItemsManager: manager} = load('babylon/world/groundItemsManager.ts', {
         '@babylonjs/core': core,
         '@/data/actions/characterActions': {CharacterActions},
         '@/babylon/monsters/monsterManager': {MonsterManager: {monsters: new Map()}},
-        '@/settings/settings': {Settings: settings},
         '@/data/myPlayer': {MyPlayer: player},
         '@/network/connector': {Connector: {sendMessage: message => sent.push(message)}},
         '@/network/messages': {PickItemMsg: class {constructor(id) {this.t = 15; this.d = {id}}}},
@@ -91,19 +60,19 @@ test('auto pickup respects proximity, falling animation, category, death and req
     })
     const ingredient = item(1, 401, 1, {item: {id: 1, cbId: 401, cbType: 'R', atts: new Map([['qty', 2]])}})
     const purity = item(2, 51, 0.1)
-    manager.items = [purity, ingredient]
+    const potion = item(7, 1001, 0)
+    manager.items = [potion, purity, ingredient]
     manager.detectNearestItemProximity(100)
-    assert.equal(manager.nearbyItem, purity, 'manual pickup target stays nearest')
-    assert.deepEqual(sent.map(m => m.d.id), [1], 'unselected nearest item does not block auto pickup')
+    assert.equal(manager.nearbyItem, potion, 'manual pickup target stays nearest')
+    assert.deepEqual(sent.map(m => m.d.id), [2], 'a nearer manual pickup does not block purity powder')
     manager.detectNearestItemProximity(200)
     manager.detectNearestItemProximity(400)
     assert.equal(sent.length, 1, 'same stack waits for server confirmation')
-    settings.autoPickupPurity = true
     manager.detectNearestItemProximity(500)
     manager.detectNearestItemProximity(1099)
     assert.equal(sent.length, 1, 'other nearby stacks also wait one full second')
     manager.detectNearestItemProximity(1100)
-    assert.deepEqual(sent.map(m => m.d.id), [1, 2])
+    assert.deepEqual(sent.map(m => m.d.id), [2, 1])
     manager.items = [item(3, 402, 1.01), item(4, 403, 0.2, {dropping: true}),
         item(5, 1001, 0.1), item(6, 401, 0.1, {item: {id: 6, cbId: 401, cbType: 'W'}})]
     manager.detectNearestItemProximity(2200)
@@ -115,10 +84,10 @@ test('auto pickup respects proximity, falling animation, category, death and req
     player.isDead.value = false
     manager.detectNearestItemProximity(3100)
     assert.equal(sent.length, 3, 'unconfirmed stack can be retried')
-    settings.autoPickupIngredients = false
+    player.worldTransitionPending = true
     manager.detectNearestItemProximity(6000)
     assert.equal(sent.length, 3)
-    settings.autoPickupIngredients = true
+    player.worldTransitionPending = false
     manager.ignoredAutoPickupItemIds.add(1)
     manager.detectNearestItemProximity(7000)
     assert.equal(sent.length, 3, 'locally excluded drops remain available for manual pickup only')
@@ -174,10 +143,12 @@ test('gold auto pickup uses horizontal proximity and leaves attack animations al
     assert.equal(pickupAnimations, 1, 'stale attack target does not prevent animation after combat')
 })
 
-test('a stationary character collects landed gold while bandaging, even with a closer ingredient', async () => {
+test('a stationary character picks up ingredients, gold and purity during healing and combat', async () => {
     const core = await import('@babylonjs/core/index.js')
     const {CharacterActions} = load('data/actions/characterActions.ts', {})
-    const character = {pos: core.Vector3.Zero(), getMoveAngle: () => null, healingActive: true}
+    let animations = 0
+    const character = {pos: core.Vector3.Zero(), getMoveAngle: () => null, healingActive: true,
+        model: {playPickupAnimation: () => animations++}}
     const player = {myChar: character, isDead: {value: false}, activeAction: CharacterActions.HEAL}
     const sent = []
     const {GroundItemsManager: manager} = load('babylon/world/groundItemsManager.ts', {
@@ -185,7 +156,6 @@ test('a stationary character collects landed gold while bandaging, even with a c
         '@/data/actions/characterActions': {CharacterActions},
         '@/data/myPlayer': {MyPlayer: player},
         '@/babylon/monsters/monsterManager': {MonsterManager: {monsters: new Map()}},
-        '@/settings/settings': {Settings: {autoPickupIngredients: true}},
         '@/network/connector': {Connector: {sendMessage: message => sent.push(message.id)}},
         '@/network/messages': {PickItemMsg: class {constructor(id) {this.id = id}}},
     })
@@ -195,17 +165,42 @@ test('a stationary character collects landed gold while bandaging, even with a c
         autoPickupAvailableAt: 1450, lastAutoPickupAttemptAt: -Infinity}
     manager.items = [ingredient, gold]
 
-    manager.detectNearestItemProximity(1449)
+    ingredient.dropping = true
+    manager.detectNearestItemProximity(1400)
     assert.deepEqual(sent, [])
+    ingredient.dropping = false
+    manager.detectNearestItemProximity(1420)
+    assert.equal(manager.nearbyItem, ingredient)
+    assert.deepEqual(sent, [-1], 'ingredient lands at the feet of a bandaging player')
+    manager.removeItems([-1])
+    manager.detectNearestItemProximity(1449)
+    assert.deepEqual(sent, [-1], 'gold still has its own pickup delay')
     manager.detectNearestItemProximity(1450)
-    assert.deepEqual(sent, [-2])
-
+    assert.deepEqual(sent, [-1, -2])
     manager.removeItems([-2])
-    manager.detectNearestItemProximity(2450)
-    assert.deepEqual(sent, [-2])
     character.healingActive = false
-    manager.detectNearestItemProximity(2451)
-    assert.deepEqual(sent, [-2, -1])
+
+    const resources = [51, 52, 53, 410].map((cbId, i) => ({...ingredient, id: -3 - i,
+        item: {cbType: 'R', cbId}, lastAutoPickupAttemptAt: -Infinity}))
+    manager.items = [...resources]
+    player.activeAction = CharacterActions.BURNING_FLAMES
+    player.offensiveSpellTarget = {}
+    manager.detectNearestItemProximity(1500)
+    manager.removeItems([-3])
+    player.offensiveSpellTarget = null
+    player.activeAction = CharacterActions.HEALING_SPELL
+    manager.detectNearestItemProximity(1550)
+    manager.removeItems([-4])
+    player.activeAction = CharacterActions.AUTO_ATTACK
+    character.autoAttackTarget = {}
+    manager.detectNearestItemProximity(1600)
+    manager.removeItems([-5])
+    assert.deepEqual(sent, [-1, -2, -3, -4, -5])
+    assert.equal(animations, 0, 'pickup never interrupts another animation')
+    player.activeAction = null
+    manager.detectNearestItemProximity(1650)
+    assert.deepEqual(sent, [-1, -2, -3, -4, -5, -6])
+    assert.equal(animations, 1, 'idle pickup still plays its animation')
 })
 
 test('a gold pile in range gets an attempt even when two closer pickups keep being rejected', async () => {

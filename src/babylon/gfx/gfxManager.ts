@@ -18,6 +18,7 @@ export const GfxManager = {
     activeMonsterEffects: [] as MonsterEffect[],
     activeCharacterAffects: new Map<string, CharacterEffect>(),
     activeMonsterAffects: new Map<string, MonsterEffect>(),
+    burningMonsters: [] as BurningEffect[],
     activeMonsterPersistentEffects: new Map<number, MonsterEffect>(),
     characterAffectKeys: new Set<string>(),
     monsterAffectKeys: new Set<string>(),
@@ -59,6 +60,7 @@ export const GfxManager = {
         this.activeMonsterEffects = []
         this.activeCharacterAffects.clear()
         this.activeMonsterAffects.clear()
+        this.burningMonsters.length = 0
         this.activeMonsterPersistentEffects.clear()
         this.characterAffectKeys.clear()
         this.monsterAffectKeys.clear()
@@ -118,11 +120,13 @@ export const GfxManager = {
     syncMonsterAffects(actualTime: number) {
         const activeKeys = this.monsterAffectKeys
         activeKeys.clear()
+        this.burningMonsters.length = 0
 
         MonsterManager.visibleMonsters.forEach(id => {
             const monster = MonsterManager.monsters.get(id)
             if (!monster) return
-            this.syncMonsterAffect(monster, this.BURNING_AFFECT_ID, monster.publiclyVisibleAffects.has(this.BURNING_AFFECT_ID), activeKeys, actualTime)
+            const burn = this.syncMonsterAffect(monster, this.BURNING_AFFECT_ID, monster.publiclyVisibleAffects.has(this.BURNING_AFFECT_ID), activeKeys, actualTime)
+            if (burn && burn instanceof BurningEffect) this.burningMonsters.push(burn)
             this.syncMonsterAffect(monster, this.POISON_AFFECT_ID, monster.publiclyVisibleAffects.has(this.POISON_AFFECT_ID), activeKeys, actualTime)
             this.syncMonsterAffect(monster, this.SLOWING_AFFECT_ID, monster.publiclyVisibleAffects.has(this.SLOWING_AFFECT_ID), activeKeys, actualTime)
         })
@@ -205,6 +209,7 @@ export const GfxManager = {
         }
 
         effect.onUpdate(actualTime)
+        return effect
     },
 
     cleanupInactiveCharacterAffects(activeKeys: Set<string>, actualTime: number) {

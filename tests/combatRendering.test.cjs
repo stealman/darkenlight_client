@@ -600,6 +600,86 @@ test('elemental fire wake stitches blade poses together and fades after the swin
     }
 })
 
+test('only visible live burning monsters light the surroundings, independently of party light', async () => {
+    const core = await import('@babylonjs/core/index.js')
+    const engine = new core.NullEngine()
+    const scene = new core.Scene(engine)
+    const timers = []
+    const deps = {'@babylonjs/core': core, '@/babylon/scene/renderer': {Renderer: {scene}}}
+    const lighting = loadModule('babylon/scene/lighting/partyLighting.ts', {
+        ...deps,
+        '@/babylon/scene/lighting/lightConfig': loadModule('babylon/scene/lighting/lightConfig.ts', deps),
+        '@/babylon/world/actorContactShadowProfile': loadModule('babylon/world/actorContactShadowProfile.ts', {}),
+    })
+    const particles = loadWeaponEffects(core)
+    const burning = loadModule('babylon/gfx/burningEffect.ts', {
+        ...deps,
+        '@/babylon/gfx/characterEffect': loadModule('babylon/gfx/characterEffect.ts', deps, Date, {
+            window: {setTimeout(fn) {return timers.push(fn)}, clearTimeout() {}},
+        }),
+        '@/babylon/gfx/elementalWeaponParticles': particles.enchantParticles,
+        '@/babylon/scene/lighting/impactLighting': particles.impactLighting,
+        '@/settings/settings': {Settings: {isDetalLevelLow: () => true}},
+    })
+    const target = id => ({id, pos: new core.Vector3(id, 1, 0), killedTime: 0, publiclyVisibleAffects: new Map([[6, {}]]),
+        isEffectVisible: () => true, getModelHeight: () => 1.8, getBoxSize: () => .75})
+    const monsters = new Map([5, 4, 3, 2, 1].map(id => [id, target(id)]))
+    const visibleMonsters = new Set(monsters.keys())
+    const player = target(99)
+    const {GfxManager: gfx} = loadModule('babylon/gfx/gfxManager.ts', {
+        '@/babylon/gfx/burningEffect': burning,
+        '@/data/myPlayer': {MyPlayer: {myChar: player, affectGroups: [{id: 6}]}},
+        '@/babylon/character/characterManager': {CharacterManager: {visibleCharacters: new Set()}},
+        '@/babylon/monsters/monsterManager': {MonsterManager: {visibleMonsters, monsters}},
+    })
+    try {
+        lighting.initializePartyLighting(scene)
+        const material = new core.PBRMaterial('cave', scene)
+        lighting.addPartyLighting(material)
+        const plugin = material.pluginManager.getPlugin('PartyLighting')
+        const values = {}
+        const read = () => plugin.hardBindForSubMesh({
+            updateFloat4(name, ...v) { values[name] = v },
+            updateFloat2(name, ...v) { values[name] = v },
+        })
+        const frame = time => {
+            gfx.onFrame(time)
+            lighting.updateBurningLighting(scene, gfx.burningMonsters, core.Vector3.Zero())
+            read()
+        }
+        frame(0)
+        assert.equal(values.partyLightSource0[3], 0)
+        assert.deepEqual([0, 1, 2, 3].map(i => values['burningLightSource' + i][0]).sort(), [1, 2, 3, 4])
+        visibleMonsters.delete(5)
+        monsters.get(4).killedTime = 125
+        monsters.get(3).publiclyVisibleAffects.clear()
+        monsters.get(2).isEffectVisible = () => false
+        monsters.get(1).pos.set(7, 2, 3)
+        const ally = {...target(8), insideView: true, model: {initialized: true, node: {
+            isEnabled: () => true, getAbsolutePosition: () => new core.Vector3(8, 1, 0),
+        }}}
+        lighting.updatePartyLighting(scene, 1, player.id, 1, [{id: 8, worldId: 1}], new Map([[8, ally]]))
+        frame(800)
+        assert.equal(gfx.burningMonsters.length, 1)
+        const [x, y, z, intensity] = values.burningLightSource0
+        assert.ok(x === 7 && y > 2 && y < 3 && z === 3)
+        assert.equal(values.burningLightContact0[0], 2)
+        assert.ok(intensity > values.partyLightSource0[3] && values.partyLightSource0[3] > 0)
+        assert.equal(values.burningLightSource1[3], 0)
+        frame(920)
+        assert.notEqual(values.burningLightSource0[3], intensity)
+        monsters.get(1).publiclyVisibleAffects.clear()
+        frame(1100)
+        assert.equal(values.burningLightSource0[3], 0)
+        assert.ok(values.partyLightSource0[3] > 0)
+    } finally {
+        gfx.clear()
+        timers.forEach(fn => fn())
+        scene.dispose()
+        engine.dispose()
+    }
+})
+
 test('poison follows the player, other characters and monsters, then fades or cleans up on culling', async () => {
     const core = await import('@babylonjs/core/index.js')
     const engine = new core.NullEngine()
