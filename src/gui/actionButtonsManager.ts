@@ -480,7 +480,7 @@ export const ActionButtonsManager = {
                     break
                 case CharacterActions.HEALING_SPELL.name: {
                     if (!knowsHealingSpell()) break
-                    MyPlayer.toggleHealingSpell()
+                    MyPlayer.castHealingSpell()
                     break
                 }
                 case CharacterActions.PRECISE_SHOT.name:
@@ -517,7 +517,6 @@ export const ActionButtonsManager = {
     setActiveAction(action: CharacterAction | null) {
         this.actionButtons.forEach((btn) => {
             if (btn.actionBinding && (btn.actionBinding.name === action?.name ||
-                (MyPlayer.repeatingHeal && btn.actionBinding.name === CharacterActions.HEALING_SPELL.name) ||
                 (action?.name === CharacterActions.AUTO_ATTACK.name && MyPlayer.powerStrikeQueued && btn.actionBinding.name === CharacterActions.POWER_STRIKE.name) ||
                 (action?.name === CharacterActions.AUTO_ATTACK.name && MyPlayer.preciseShotQueued && btn.actionBinding.name === CharacterActions.PRECISE_SHOT.name) ||
                 (action?.name === CharacterActions.AUTO_ATTACK.name && (MyPlayer.powerStrikeQueued || MyPlayer.preciseShotQueued) &&

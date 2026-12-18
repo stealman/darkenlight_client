@@ -155,7 +155,7 @@ test('a monster walks its rendered body to a position correction after an attack
     const mobType = {id: 70, boxSize: 0.7, walkAnimSpeed: 1}
     const mob = new Monster(1, mobType, 17, 16, 100)
     const model = Object.assign(Object.create(MonsterModel.prototype), {
-        parent: mob, type: mobType, initialized: true, modelYAngleOffset: Math.PI / 4,
+        parent: mob, type: mobType, template: {}, initialized: true, modelYAngleOffset: Math.PI / 4,
         node: {position: mob.pos.clone(), rotation: core.Vector3.Zero()},
         mesh: {computeWorldMatrix() {}, getWorldMatrix: () => core.Matrix.IdentityReadOnly, isEnabled: () => true},
         rotationQuaternion: core.Quaternion.Identity(),
@@ -309,5 +309,25 @@ test('combat approach runs towards a moving target, stops in weapon range and re
     blocked = true
     char.onFrame(.1, 2100, true)
     assert.deepEqual(char.pos.asArray(), beforeCollision.asArray())
+    assert.equal(moves.at(-1).angle, null)
+
+    blocked = false
+    char.autoAttackTarget = null
+    MyPlayer.activeAction = {name: 'HEALING_SPELL'}
+    MyPlayer.spellTarget = target
+    target.pos.set(char.pos.x + 9, 0, char.pos.z)
+    char.startCombatApproach(target, 6, 'R')
+    char.onFrame(1, 3100, true)
+    assert.ok(Math.abs(target.pos.x - char.pos.x - 5.97) < 1e-9)
+    assert.equal(moves.at(-1).angle, null)
+    assert.equal(char.combatApproach, null)
+
+    target.pos.x += 3
+    char.startCombatApproach(target, 6, 'R')
+    MyPlayer.spellTarget = null
+    MyPlayer.activeAction = null
+    const beforeCancel = char.pos.clone()
+    char.onFrame(.1, 3200, true)
+    assert.deepEqual(char.pos.asArray(), beforeCancel.asArray())
     assert.equal(moves.at(-1).angle, null)
 })

@@ -45,9 +45,9 @@ export const GatheringSkillDefinitions: SkillDefinition[] = [
 
 export const SkillDefinitions: SkillDefinition[] = [
     ...PhysicalWeaponSkillDefinitions,
-    {key: 'magicArrow', category: 'magic', translationKey: 'skills.magic.magicArrow', descriptionTranslationKey: 'skills.descriptions.magicArrow', bonusKind: 'spellPower'},
+    {key: 'magicArrow', category: 'magic', translationKey: 'skills.magic.magicArrow', descriptionTranslationKey: 'actions.magicArrowDescription', bonusKind: 'spellPower'},
     {key: 'burningFlames', category: 'magic', translationKey: 'actions.burningFlamesName', descriptionTranslationKey: 'actions.burningFlamesDescription', bonusKind: 'spellPower'},
-    {key: 'healingSpell', category: 'magic', translationKey: 'actions.healingSpellName', descriptionTranslationKey: 'skills.descriptions.healingSpell', bonusKind: 'spellPower'},
+    {key: 'healingSpell', category: 'magic', translationKey: 'actions.healingSpellName', descriptionTranslationKey: 'actions.healingSpellDescription', bonusKind: 'spellPower'},
     ...ArmorSkillDefinitions,
     ...UtilitySkillDefinitions,
     ...GatheringSkillDefinitions,

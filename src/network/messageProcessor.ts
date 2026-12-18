@@ -34,7 +34,6 @@ import {BankManager} from '@/data/bankManager'
 import {ContainerManager} from '@/data/containerManager'
 import { TargetingManager } from '@/gui/targettingManager'
 import { ActionButtonsManager } from '@/gui/actionButtonsManager'
-import { CharacterActions } from '@/data/actions/characterActions'
 import {PartyManager} from '@/data/partyManager'
 import { Utils } from '@/utils/utils'
 import { MiniMap } from '@/utils/minimap'
@@ -672,8 +671,7 @@ export const MessageProcessor = {
     },
 
     processCharacterActionChange(data: {type: string | null, tgt?: number, tp?: string}) {
-        const offensiveSpell = data.type === CharacterActions.MAGIC_ARROW.name || data.type === CharacterActions.BURNING_FLAMES.name
-        const target = offensiveSpell && data.tp && data.tgt != null
+        const target = data.tp && data.tgt != null
             ? Utils.getAttackTargetByTypeAndId(data.tp, data.tgt) : null
         MyPlayer.setAction(data.type, target)
     },

@@ -448,7 +448,7 @@ export const TargetingManager = {
         if (!target || MyPlayer.isDead.value) return
 
         this.selectionClearedByClick = true
-        if (target === MyPlayer.myChar?.autoAttackTarget || target === MyPlayer.offensiveSpellTarget) {
+        if (target === MyPlayer.myChar?.autoAttackTarget || target === MyPlayer.spellTarget) {
             MyPlayer.stopActions(true)
         } else {
             this.unselectTarget()

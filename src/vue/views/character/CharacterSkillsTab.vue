@@ -183,7 +183,7 @@ import type {MonsterKnowledgeTO, SkillKey, SkillProgressTO} from '@/network/mess
 import {SkillDefinitions} from '@/data/skills/skillDefinitions'
 import type {SkillCategoryKey, SkillDefinition} from '@/data/skills/skillDefinitions'
 import { TooltipOverlayManager } from '@/gui/tooltipOverlayManager'
-import { magicWeaponBonusPercent, SPELL_BASE_BONUS_PER_RANK } from '@game/game/mechanics/magic'
+import { magicWeaponBonusPercent, spellBaseBonusPercent } from '@game/game/mechanics/magic'
 
 const { locale, t } = useI18n()
 const productionBonusParts = (skill: string) => t(`skills.bonuses.${skill}`, {percent: '{percent}'}).split('{percent}')
@@ -223,12 +223,13 @@ const getSkillBonusValue = (skill: SkillDefinition, rank: number, progress?: Ski
 
     if (skill.bonusKind === 'magicPower' || skill.bonusKind === 'spellPower') {
         const weapon = skill.bonusKind === 'magicPower'
-        const perRank = weapon ? magicWeaponBonusPercent(1) : 100 * SPELL_BASE_BONUS_PER_RANK
-        const bonus = weapon ? magicWeaponBonusPercent(rank) : Math.max(0, rank - 1) * perRank
+        const bonusPercent = weapon ? magicWeaponBonusPercent : spellBaseBonusPercent
+        const perRank = bonusPercent(1)
+        const bonus = bonusPercent(rank)
         return {percentage: `+${bonus.toLocaleString(locale.value)}%`, perRank: perRank.toLocaleString(locale.value), target: undefined,
             effectTranslationKey: weapon ? 'skills.bonuses.magicPower'
                 : skill.key === 'healingSpell' ? 'skills.bonuses.spellHealing' : 'skills.bonuses.spellDamage',
-            perRankTranslationKey: weapon ? 'skills.bonuses.bonusPerRank' : 'skills.bonuses.magicBonusPerRank'}
+            perRankTranslationKey: 'skills.bonuses.bonusPerRank'}
     }
 
     const armorBonus = skill.bonusKind === 'armor'

@@ -1,7 +1,6 @@
 const {loadTsWithStubs} = require('./loadTsWithStubs.cjs')
 const {test} = require('node:test')
 const assert = require('node:assert/strict')
-const ts = require('typescript')
 
 function load(file, dependencies) {
     return loadTsWithStubs(file, dependencies, ['./worldMessageHandlers'])
@@ -12,6 +11,8 @@ test('world transition blocks held input and movement until destination data and
     const noop = () => {}
     const {MyPlayer: player} = load('src/data/myPlayer.ts', {
         vue: {ref: value => ({value})},
+        '@game/game/spells/magicArrow': {MagicArrow: {cooldown: 2000}},
+        '@game/game/spells/healingSpell': {HealingSpell: {cooldown: 2000}},
         '@/controlls/controller': {Controller: {cancelHeldMovement() {calls.push('cancel input')}}},
         '@/network/connector': {Connector: {cancelPendingMoveMessage() {calls.push('cancel packet')}}},
     })
@@ -27,7 +28,10 @@ test('world transition blocks held input and movement until destination data and
     const {MessageProcessor: processor} = load('src/network/messageProcessor.ts', {
         '@/data/myPlayer': {MyPlayer: player},
         '@/GameManager': {GameManager: {started: true}},
-        '@/babylon/scene/renderer': {Renderer: {environmentType: 'outdoor', scene: {
+        '@/gui/worldLoading': {coverWorld: noop, worldLoading: {value: true}},
+        '@/data/storyManager': {StoryManager: {onWorldReady: noop}},
+        '@/babylon/item/equipManager': {EquipManager: {pendingModels: new Set()}},
+        '@/babylon/scene/renderer': {Renderer: {environmentType: 'outdoor', prepareGameView: noop, scene: {
             onAfterRenderObservable: {add(callback) { afterRender.push(callback); return callback }, remove: noop},
         }}},
         '@/babylon/world/worldRenderer': {WorldRenderer: worldRenderer},
@@ -35,7 +39,7 @@ test('world transition blocks held input and movement until destination data and
         '@/gm/GM': {GMManager: {indoorTerrain: {value: false}}},
         '@/babylon/world/weather/weatherManager': {WeatherManager: {setEnabled: noop}},
         '@/babylon/world/terrainManager': {TerrainManager: {setSeaWaterLevel: noop, cavernTerrain: {isReadyAt: () => cavernReady}}},
-        '@/utils/minimap': {MiniMap: {setEnvironmentType: noop}},
+        '@/utils/minimap': {MiniMap: {setEnvironmentType: noop, updateMiniMap: noop}},
         '@/data/worldDataManager': {WorldDataManager: {replaceWorldData: noop, prepareTerrainRenderData: noop, worldDataMap: new Map()}},
         '@/data/worldAreaManager': {WorldAreaManager: {setWorld: noop}},
         '@/babylon/world/foggyAreaManager': {FoggyAreaManager: {setAreas: noop}},
@@ -55,6 +59,8 @@ test('world transition blocks held input and movement until destination data and
         {t: 60, d: {id: 1, x: 966, y: 0, z: 1004, departure: false}},
     ])
     assert.equal(player.worldTransitionPending, true)
+    await Promise.resolve() // Finish covering the old world before NPC loading pauses the response.
+    player.startCombatApproach({worldId: 1, id: 2, tp: 'M', range: 6, run: true})
     player.startMove('R', 0)
     player.stopMove()
     player.onFrame(2, Date.now())

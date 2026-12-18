@@ -291,9 +291,9 @@
   "actions": {
     "magicArrowName": "Magic Arrow",
     "burningFlamesName": "Burning Flames",
-    "burningFlamesDescription": "Sets the target on fire, dealing damage over time. Casting again refreshes the burn.",
+    "burningFlamesDescription": "Sets the target on fire, dealing damage over time.",
     "healingSpellName": "Healing Light",
-    "healingSpellDescription": "Light magic repeatedly heals the selected character, or yourself if none is selected. Press again to stop.",
+    "healingSpellDescription": "Light magic heals your wounds or those of the selected character.",
     "magicArrowDescription": "Fires an arrow of compressed air at the target.",
     "noneTitle": "Unassigned",
     "noneDescription": "No action will be assigned to this button.",

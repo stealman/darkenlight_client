@@ -279,7 +279,8 @@ class Character implements Attackable, EffectTarget {
             const dx = target.pos.x - this.pos.x
             const dz = target.pos.z - this.pos.z
             const distance = Math.hypot(dx, dz)
-            if (target !== this.autoAttackTarget || MyPlayer.activeAction !== CharacterActions.AUTO_ATTACK || distance <= range) {
+            const activeTarget = MyPlayer.activeAction === CharacterActions.AUTO_ATTACK ? this.autoAttackTarget : MyPlayer.spellTarget
+            if (target !== activeTarget || distance <= range) {
                 this.cancelCombatApproach()
             } else {
                 const angle = Math.atan2(-dz, dx)

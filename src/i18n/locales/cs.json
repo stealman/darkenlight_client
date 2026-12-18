@@ -291,9 +291,9 @@
   "actions": {
     "magicArrowName": "Magický šíp",
     "burningFlamesName": "Spalující plameny",
-    "burningFlamesDescription": "Zapálíš cíl, který pak postupně ztrácí zdraví. Při dalším seslání začne doba hoření běžet znovu.",
+    "burningFlamesDescription": "Zapálíš cíl, který pak postupně ztrácí zdraví.",
     "healingSpellName": "Léčivé světlo",
-    "healingSpellDescription": "Magií světla opakovaně léčíš vybranou postavu nebo sebe. Dalším stiskem léčení zastavíš.",
+    "healingSpellDescription": "Magií světla zahojíš zranění sobě nebo vybrané postavě.",
     "magicArrowDescription": "Vystřelíš na cíl šíp ze stlačeného vzduchu.",
     "noneTitle": "Nevybráno",
     "noneDescription": "Na tomto tlačítku nebude přiřazena žádná akce.",

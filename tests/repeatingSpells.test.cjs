@@ -62,10 +62,8 @@ function setup(t) {
 
 test('one press casts one offensive spell even after cooldown and mana recovery', t => {
     const {player, targeting, sent, addTarget, CharacterActions: actions} = setup(t)
-    player.toggleHealingSpell()
     const first = targeting.selectedTarget = addTarget('M', 2)
     player.castOffensiveSpell('magicArrow')
-    assert.equal(player.repeatingHeal, null)
     player.setAction(actions.MAGIC_ARROW.name, first)
     assert.equal(player.offensiveSpellTarget, first)
     player.magicArrowCooldownEnd = 3000
@@ -94,10 +92,8 @@ test('one press casts one offensive spell even after cooldown and mana recovery'
 test('blocked casts do not restart once interference drops', t => {
     const {player, targeting, sent, addTarget, combat, messages} = setup(t)
     targeting.selectedTarget = addTarget('M', 2)
-    player.toggleHealingSpell()
     combat.arcaneInterference = 50
-    player.onFrame(1, 3000)
-    assert.equal(player.repeatingHeal, null)
+    player.castHealingSpell()
     player.castOffensiveSpell('magicArrow')
     player.castOffensiveSpell('burningFlames')
     assert.deepEqual(messages, Array(3).fill('messages.castingBlockedByInterference'))
@@ -112,58 +108,65 @@ test('healing waits for the full MP cost after interference and mana efficiency'
     player.myChar.getWeapon = () => ({weaponCategory: 'STAFF', manaEfficiency: 15})
     player.myChar.hp = 50
     player.myChar.mp = 10.199
-    player.toggleHealingSpell()
+    player.castHealingSpell()
     assert.equal(sent.length, 0)
     player.myChar.mp = 10.2
-    player.repeatHeal(1010)
+    player.onFrame(1, 1010)
+    assert.equal(sent.length, 0)
+    player.castHealingSpell()
     assert.equal(sent.length, 1)
 })
 
-test('healing repeats after cooldown and waits for missing health and mana on the same character', t => {
+test('Healing Light sends one request per press and never repeats after cooldown', t => {
     const {player, targeting, sent, addTarget, CharacterActions: actions} = setup(t)
     const target = targeting.selectedTarget = addTarget('C', 2, 80)
-    player.toggleHealingSpell()
-    player.setAction(actions.HEALING_SPELL.name)
+    player.castHealingSpell()
+    player.setAction(actions.HEALING_SPELL.name, target)
+    assert.equal(player.offensiveSpellTarget, null)
+    player.castHealingSpell()
     player.healingSpellCooldownEnd = 3000
-    player.repeatHeal(2000)
-    assert.equal(sent.length, 1)
     player.setAction(null)
-    player.repeatHeal(2999)
-    assert.equal(sent.length, 1)
-    player.repeatHeal(3000)
-    assert.equal(sent.length, 2)
-    target.hpPercent = 100
+    player.castHealingSpell()
+    Date.now.mock.mockImplementation(() => 4000)
+    player.onFrame(1, 4000)
+    assert.deepEqual(sent.map(message => [message.t, message.d.id]), [[78, 2]])
     targeting.selectedTarget = addTarget('C', 3, 40)
-    player.repeatHeal(5000)
-    assert.equal(sent.length, 2)
-
-    target.hpPercent = 90
-    player.myChar.mp = 0
-    player.repeatHeal(5100)
-    assert.equal(sent.length, 2)
-    player.myChar.mp = 8
-    player.repeatHeal(5200)
-    assert.deepEqual(sent.map(message => message.d), [{id: 2}, {id: 2}, {id: 2}])
-
-    player.toggleHealingSpell()
-    player.setAction(null)
-    player.repeatHeal(8000)
-    assert.equal(player.repeatingHeal, null)
-    assert.deepEqual(sent.map(message => message.t), [78, 78, 78, 9])
+    player.castHealingSpell()
+    assert.deepEqual(sent.map(message => [message.t, message.d.id]), [[78, 2], [78, 3]])
 })
 
-test('self-healing armed at full health resumes after taking damage and clears on world transition', t => {
+test('pressing Healing Light at full health never arms a later self-heal', t => {
     const {player, sent} = setup(t)
-    player.stopMovementForTeleport = () => {}
-    player.toggleHealingSpell()
-    assert.equal(sent.length, 0)
+    player.castHealingSpell()
     player.myChar.hp = 99
-    player.repeatHeal(1200)
+    player.onFrame(1, 1200)
+    assert.equal(sent.length, 0)
+    player.castHealingSpell()
     assert.deepEqual(sent.map(message => message.d), [{id: player.myChar.id}])
+})
 
-    player.beginWorldTransition()
-    player.worldTransitionPending = false
-    player.repeatHeal(4000)
-    assert.equal(player.repeatingHeal, null)
-    assert.equal(sent.length, 1)
+test('spell approaches require a matching active target and never enable auto-attack', async t => {
+    const {player, targeting, addTarget, CharacterActions: actions} = setup(t)
+    const {MessageProcessor} = load('src/network/messageProcessor.ts', {
+        '@/data/myPlayer': {MyPlayer: player},
+        '@/utils/utils': {Utils: {getAttackTargetByTypeAndId: (type, id) =>
+            type === targeting.selectedTarget.getObjectType() && id === targeting.selectedTarget.id ? targeting.selectedTarget : null}},
+    })
+    const approaches = []
+    player.myChar.getMoveAngle = () => null
+    player.myChar.startCombatApproach = (...args) => approaches.push(args)
+    for (const action of [actions.MAGIC_ARROW, actions.BURNING_FLAMES, actions.HEALING_SPELL]) {
+        const tp = action === actions.HEALING_SPELL ? 'C' : 'M'
+        const target = targeting.selectedTarget = addTarget(tp, 2, 60)
+        const request = {worldId: player.worldId, range: 6, run: true, id: 2, tp}
+        await MessageProcessor.processResponse([
+            {t: 28, d: {type: action.name, tgt: target.id, tp}},
+            {t: 66, d: {...request, id: 3}},
+            {t: 66, d: request},
+        ])
+        assert.equal(player.myChar.autoAttackTarget, null)
+        player.setAction(null)
+        player.startCombatApproach(request)
+        assert.deepEqual(approaches.splice(0), [[target, 6, 'R']])
+    }
 })
