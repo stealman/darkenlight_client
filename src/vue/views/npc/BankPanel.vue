@@ -153,6 +153,7 @@ const equipSlots = computed(() => {
     const createSlot = (key: string, className: string, emptyHtml: string) => {
         const item = getEquipItem(key)
         return {key, className, image: item ? getItemImage(item) : null, rarity: item?.rarity,
+            openEnchantSlots: item?.openEnchantSlots, customEnchantments: item?.customEnchantments,
             emptyHtml, markers: [], durabilityStatus: getItemDurabilityStatus(item), durabilityPercent: getItemDurabilityPercent(item)}
     }
     return [

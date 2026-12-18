@@ -1,6 +1,6 @@
 <template>
     <GameDialog
-        v-if="dialogVisible"
+        v-if="dialogVisible && !enchantingService"
         :backdrop-class="conversationPage
             ? 'inventory-dialog-backdrop dialog-backdrop--foreground'
             : 'inventory-dialog-backdrop'"
@@ -73,6 +73,7 @@
                         >
                         <span class="item-icon-frame npc-vendor-item-frame">
                             <img :class="['npc-vendor-item-icon', { 'npc-vendor-item-icon--tooltip-active': detailItem?.tp === item.tp && detailItem?.cb === item.cb }]" :src="getItemImage(item)" :alt="getItemName(item)" />
+                            <ItemSlotPips :count="getOpenEnchantSlots(item.atts)" :custom="getCustomEnchantments(item.atts)" />
                         </span>
                         <span class="npc-vendor-item-name">
                             <span class="ui-text-gradient">{{ getItemName(item) }}</span>
@@ -118,6 +119,7 @@
                         >
                             <div :class="['item-icon-frame', 'npc-vendor-item-frame', 'npc-repairer-item-icon', repairItem.durabilityStatus ? `item-durability--${repairItem.durabilityStatus}` : null]">
                                 <img :class="['npc-vendor-item-icon', { 'npc-vendor-item-icon--tooltip-active': repairItemInfoOverlay.visible && repairItemInfoOverlay.sourceItemId === repairItem.item.id }]" :src="getRepairItemImage(repairItem.item)" :alt="repairItem.item.name ?? ''" />
+                                <ItemSlotPips :count="repairItem.item.openEnchantSlots" :custom="repairItem.item.customEnchantments" />
                             </div>
                             <span class="npc-vendor-item-name">
                                 <span class="ui-text-gradient">{{ repairItem.item.name }}</span>
@@ -151,6 +153,7 @@
                         >
                         <div :class="['item-icon-frame', 'npc-vendor-item-frame', 'npc-repairer-item-icon', repairItem.durabilityStatus ? `item-durability--${repairItem.durabilityStatus}` : null]">
                             <img :class="['npc-vendor-item-icon', { 'npc-vendor-item-icon--tooltip-active': repairItemInfoOverlay.visible && repairItemInfoOverlay.sourceItemId === repairItem.item.id }]" :src="getRepairItemImage(repairItem.item)" :alt="repairItem.item.name ?? ''" />
+                                <ItemSlotPips :count="repairItem.item.openEnchantSlots" :custom="repairItem.item.customEnchantments" />
                         </div>
                         <span class="npc-vendor-item-name">
                             <span class="ui-text-gradient">{{ repairItem.item.name }}</span>
@@ -200,6 +203,21 @@
                 </div>
                 <div v-else class="npc-use-empty-state">{{ t('vendor.emptyCategory') }}</div>
             </template>
+
+            <div v-else-if="selectedFeature?.type === 'enchanting'" class="npc-crafting-categories">
+                <button class="npc-crafting-category" type="button" @click="openEnchantingService('purification')">
+                    <span class="item-icon-frame npc-crafting-icon">
+                        <img v-if="selectedFeature.purificationImage" :src="`/images/items/${selectedFeature.purificationImage}.png`" width="128" height="128" alt="" />
+                    </span>
+                    <span class="ui-text-gradient">{{ t('purification.title') }}</span>
+                </button>
+                <button class="npc-crafting-category" type="button" @click="openEnchantingService('enchanting')">
+                    <span class="item-icon-frame npc-crafting-icon">
+                        <img src="/images/icons/buttons/btn_enchanting.png" width="128" height="128" alt="" />
+                    </span>
+                    <span class="ui-text-gradient">{{ t('vendor.enchanting') }}</span>
+                </button>
+            </div>
 
             <div v-else-if="selectedFeature" class="npc-use-empty-state">{{ t('vendor.featureNotAvailable') }}</div>
             <div v-else class="npc-use-empty-state">{{ t('vendor.noFeatures') }}</div>
@@ -258,11 +276,14 @@
             />
         </template>
     </GameDialog>
+    <NpcPurificationDialog v-else-if="dialogVisible && npcData && enchantingService && active" ref="purificationDialog"
+        :npc-id="npcData.id" :mode="enchantingService" @close="closeEnchantingService" />
 </template>
 
 <script setup lang="ts">
 import {formatWeaponAttack, getItemBonusRows, getWeaponMagicStats} from '@/vue/views/inventory/itemTooltip'
 import {computed, nextTick, onMounted, onUnmounted, ref} from 'vue'
+import {AudioManager} from '@/babylon/audio/audioManager'
 import GameDialog from '@/vue/views/GameDialog.vue'
 import {NpcInteractionManager} from '@/data/npcInteractionManager'
 import type {NpcHealerService, NpcQuestConversationData, NpcUseData, NpcUseFeatureData, NpcVendorCatalogItem, SkillKey} from '@/network/messageIfs'
@@ -275,16 +296,19 @@ import {NpcManager} from '@/babylon/npc/npcManager'
 import {BankManager} from '@/data/bankManager'
 import BankPanel from '@/vue/views/npc/BankPanel.vue'
 import NpcSellPanel from '@/vue/views/npc/NpcSellPanel.vue'
+import NpcPurificationDialog from '@/vue/views/npc/NpcPurificationDialog.vue'
 import NpcTrainerPanel from '@/vue/views/npc/NpcTrainerPanel.vue'
 import {MyPlayer} from '@/data/myPlayer'
-import type {Item} from '@/data/items/item'
+import {getCustomEnchantments, getOpenEnchantSlots, type Item} from '@/data/items/item'
 import ItemInfoOverlay from '@/vue/views/inventory/itemInfoOverlay.vue'
+import ItemSlotPips from '@/vue/views/inventory/ItemSlotPips.vue'
 import {getArmorCategoryLabel, getItemDurabilityStatus, getItemTooltipData, getWeaponCategoryLabel, type ItemDurabilityStatus} from '@/vue/views/inventory/itemTooltip'
 import {getResourceDescription} from '@/data/items/resourceDescriptions'
 
 const emit = defineEmits(['close'])
+withDefaults(defineProps<{active?: boolean}>(), {active: true})
 
-const featureLabels: Record<string, string> = {quests: 'story.journal.quests', chat: 'story.actOne.mineCamp.chat', vendor: 'vendor.vendor', sell: 'vendor.sell', repairer: 'vendor.repairer', crafting: 'vendor.crafting', banker: 'vendor.banker', healer: 'vendor.healer', trainer: 'vendor.trainer'}
+const featureLabels: Record<string, string> = {quests: 'story.journal.quests', chat: 'story.actOne.mineCamp.chat', vendor: 'vendor.vendor', sell: 'vendor.sell', repairer: 'vendor.repairer', crafting: 'vendor.crafting', enchanting: 'vendor.enchanting', banker: 'vendor.banker', healer: 'vendor.healer', trainer: 'vendor.trainer'}
 const categoryLabels: Record<string, string> = {weapons: 'vendor.weapons', bows: 'vendor.bows', stavesAndWands: 'vendor.stavesAndWands', armor: 'vendor.armor', metalArmor: 'vendor.metalArmor', leatherArmor: 'vendor.leatherArmor', jewels: 'vendor.jewels', resources: 'vendor.resources', potions: 'vendor.potions', food: 'vendor.food', ingredients: 'vendor.ingredients', trinkets: 'vendor.trinkets'}
 const itemTypeLocalizationSections: Record<string, string> = {W: 'weapons', A: 'armors', J: 'jewels', T: 'trinkets', R: 'resources'}
 const damageTypeLabels: Record<string, string> = {PHYSICAL_SLASH: 'vendor.damageSlash', PHYSICAL_PIERCE: 'vendor.damagePierce', PHYSICAL_BLUNT: 'vendor.damageBlunt'}
@@ -323,6 +347,8 @@ type VendorPricePreview = {
 type TrainerTab = 'newSkills' | 'promotion'
 
 const dialogVisible = ref(false)
+const enchantingService = ref<'purification' | 'enchanting' | null>(null)
+const purificationDialog = ref<InstanceType<typeof NpcPurificationDialog> | null>(null)
 const npcData = ref<NpcUseData | null>(null)
 const questPage = ref<ConversationPage | null>(null)
 const conversationPage = computed(() => selectedFeature.value?.type === 'quests' ? questPage.value
@@ -682,8 +708,14 @@ const openCrafting = (category: string, event: MouseEvent) => {
     if (!npcData.value) {
         return
     }
+    AudioManager.playGuiButtonClick()
     closeDialog()
     NpcInteractionManager.openCrafting(npcData.value.id, category)
+}
+
+function openEnchantingService(service: 'purification' | 'enchanting') {
+    AudioManager.playGuiButtonClick()
+    enchantingService.value = service
 }
 
 const showItemDetails = (item: NpcVendorCatalogItem, event: MouseEvent | KeyboardEvent) => {
@@ -699,6 +731,8 @@ const showItemDetails = (item: NpcVendorCatalogItem, event: MouseEvent | Keyboar
 }
 
 const openDialog = (data: NpcUseData & {initialFeature?: string}) => {
+    if (purificationDialog.value?.pendingAttempt) return
+    enchantingService.value = null
     npcData.value = data
     questPage.value = data.features.find(feature => feature.type === 'quests')?.conversation ?? null
     questReplyPending.value = false
@@ -709,7 +743,13 @@ const openDialog = (data: NpcUseData & {initialFeature?: string}) => {
     dialogVisible.value = true
 }
 
+function closeEnchantingService() {
+    enchantingService.value = null
+    openedAt.value = Date.now()
+}
+
 const closeDialog = () => {
+    enchantingService.value = null
     questPage.value = null
     questReplyPending.value = false
     hideItemOverlays()
@@ -855,10 +895,9 @@ defineExpose({openDialog})
 .npc-repairer-durability.item-durability--warning { color: rgb(var(--ui-durability-warning)); }
 .npc-repairer-durability.item-durability--danger { color: rgb(var(--ui-durability-danger)); }
 .npc-repairer-durability.item-durability--critical { color: rgb(var(--ui-danger)); }
-.npc-vendor-item-frame { display: grid; place-items: center; width: 40px; height: 40px; }
+.npc-vendor-item-frame { position: relative; display: grid; place-items: center; width: 40px; height: 40px; --item-slot-pip-size: 7px; }
 .npc-vendor-item-frame .npc-vendor-item-icon { width: 88%; height: 88%; }
 .npc-vendor-item-frame:has(.npc-vendor-item-icon--tooltip-active) { border-image-source: var(--gui-slot-selected); }
-.npc-repairer-item-icon { position: relative; }
 .npc-repairer-item-icon::before { content: ''; position: absolute; inset: 2px; border-radius: 2px; pointer-events: none; }
 .npc-repairer-item-icon.item-durability--warning::before { background: rgba(var(--ui-durability-warning-bg), 0.86); }
 .npc-repairer-item-icon.item-durability--danger::before { background: rgba(var(--ui-durability-danger-bg), 0.86); }

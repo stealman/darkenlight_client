@@ -1,6 +1,7 @@
 <template>
     <div class="npc-sell-panel">
         <div class="npc-sell-summary">
+            <h3 class="ui-text-gradient">{{ t('vendor.inventory') }}</h3>
             <div class="npc-sell-total" aria-live="polite">
                 <span>{{ t('vendor.saleTotal') }}</span>
                 <strong class="ui-gold-text-gradient">{{ formatGoldAmount(total) }}</strong>
@@ -11,8 +12,7 @@
             </button>
         </div>
         <div class="npc-sell-columns">
-            <section>
-                <h3 class="ui-text-gradient">{{ t('vendor.inventory') }}</h3>
+            <section :aria-label="t('vendor.inventory')">
                 <Backpack
                     :slot-count="Math.max(24, availableItems.length)"
                     :column-count="4"
@@ -32,8 +32,7 @@
                     </template>
                 </Backpack>
             </section>
-            <section>
-                <h3 class="ui-text-gradient">{{ t('vendor.saleSelection') }}</h3>
+            <section :aria-label="t('vendor.saleSelection')">
                 <Backpack
                     :slot-count="Math.max(24, saleItems.length)"
                     :column-count="4"
@@ -165,13 +164,13 @@ onUnmounted(() => {
 
 <style scoped>
 .npc-sell-panel { display: flex; flex-direction: column; gap: 10px; height: 100%; min-height: 0; }
-.npc-sell-summary { display: flex; justify-content: flex-end; align-items: center; flex-wrap: wrap; gap: 8px 14px; }
+.npc-sell-summary { display: flex; justify-content: flex-end; align-items: center; flex-wrap: wrap; gap: 8px clamp(4px, 2vw, 14px); }
+.npc-sell-summary h3 { margin: 0 auto 0 0; font-size: 0.9rem; }
 .npc-sell-total { display: flex; align-items: center; gap: 6px; color: rgb(var(--ui-base)); }
 .npc-sell-total img { width: 18px; height: 18px; }
 .npc-sell-summary .dialog-button { padding: 6px 12px; }
 .npc-sell-columns { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; flex: 1 1 auto; min-height: 0; }
 .npc-sell-columns section { display: flex; flex-direction: column; min-height: 0; min-width: 0; }
-.npc-sell-columns h3 { margin: 0 0 6px; font-size: 0.9rem; text-align: center; }
 .npc-sell-columns :deep(.inventory-panel) { width: 100%; flex: 1 1 auto; min-height: 0; padding: 0; }
 .npc-sale-slot-price {
     position: absolute;

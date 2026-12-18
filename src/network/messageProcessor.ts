@@ -56,6 +56,8 @@ export const MessageProcessor = {
             }
             switch (msg.t) {
                 case 120: NpcInteractionManager.processSellResult(msg.d); break
+                case 121: NpcInteractionManager.processPurificationResult(msg.d); break
+                case 122: NpcInteractionManager.processEnchantingResult(msg.d); break
                 case 118: this.processMonsterAggroChanged(msg.d); break
                 case 119: this.processBurningFlames(msg.d); break
                 case 117: this.processAutoAttackRetarget(msg.d); break

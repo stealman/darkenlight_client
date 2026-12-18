@@ -1,9 +1,12 @@
 import { Engine, Scene, Sound, Vector3 } from '@babylonjs/core'
 import { Utils } from '@/utils/utils'
 import { Settings } from '@/settings/settings'
+import type { Item } from '@/data/items/item'
 import { AudioUtils } from '@/babylon/audio/audioUtils'
 import { BodySoundTypes, MonsterAttackSoundTypes, MonsterSoundTypes, WeaponSoundTypes } from './combatSoundTypes'
 import type { DamageElement } from '@game/game/mechanics/constants'
+import { ArmorCategories } from '@game/character/items/codebook/armorsCodebook'
+import { usesWoodenWeaponMaterials, type WeaponCategory } from '@game/character/items/codebook/weaponsCodebook'
 
 const CAMPFIRE_VOLUME = 1.75
 const MENU_CAMPFIRE_VOLUME = CAMPFIRE_VOLUME * 0.8
@@ -42,6 +45,10 @@ export const AudioManager = {
     guiButtonToggleOffSound: null as Sound | null,
     guiTickSound: null as Sound | null,
     guiFailSound: null as Sound | null,
+    enchantProcessSound: null as Sound | null,
+    enchantSuccessSound: null as Sound | null,
+    enchantFailedSound: null as Sound | null,
+    skillUpSound: null as Sound | null,
     newQuestSound: null as Sound | null,
     partyJoinSound: null as Sound | null,
     partyLeaveSound: null as Sound | null,
@@ -63,6 +70,7 @@ export const AudioManager = {
 
     miningSounds: [] as Sound[],
     lumberJackingSounds: [] as Sound[],
+    craftingSounds: new Map<string, Sound>(),
 
     campingSound: null as Sound | null,
     potionUseSound: null as Sound | null,
@@ -75,6 +83,10 @@ export const AudioManager = {
     dropFullItemSound: null as Sound | null,
     smallItemLandingSound: null as Sound | null,
     equipmentLandingSound: null as Sound | null,
+    metalArmorLandingSound: null as Sound | null,
+    leatherArmorLandingSound: null as Sound | null,
+    metalWeaponLandingSound: null as Sound | null,
+    woodenWeaponLandingSound: null as Sound | null,
     dropGoldSound: null as Sound | null,
     collectGoldSound: null as Sound | null,
 
@@ -197,7 +209,24 @@ export const AudioManager = {
             playbackRate: 1.25,
         });
 
+        this.skillUpSound = new Sound('skillUp', this.BASE_PATH_GUI + 'skillup.ogg', scene)
         this.newQuestSound = new Sound('newQuest', AudioManager.BASE_PATH_GUI + 'new-quest.ogg', scene)
+        this.enchantProcessSound = new Sound('enchantProcess', this.BASE_PATH_GUI + 'enchant-process.ogg', scene, undefined, {volume: 1.2})
+        this.enchantSuccessSound = new Sound('enchantSuccess', this.BASE_PATH_GUI + 'enchant-success.ogg', scene)
+        this.enchantFailedSound = new Sound('enchantFailed', this.BASE_PATH_GUI + 'enchant-failed.ogg', scene)
+
+        const blacksmith = new Sound('blacksmith', this.BASE_PATH_GUI + 'blacksmith.ogg', scene)
+        const carpenter = new Sound('carpenter', this.BASE_PATH_GUI + 'carpenter.ogg', scene)
+        const leatherwork = new Sound('leatherwork', this.BASE_PATH_GUI + 'leatherwork.ogg', scene)
+        const alchemy = new Sound('alchemy', this.BASE_PATH_GUI + 'alchemy.ogg', scene)
+        this.craftingSounds = new Map([
+            ['NPC_WEAPONS', blacksmith],
+            ['NPC_METAL_ARMOR', blacksmith],
+            ['NPC_BOWS', carpenter],
+            ['NPC_STAVES_AND_WANDS', carpenter],
+            ['NPC_LEATHER_ARMOR', leatherwork],
+            ['NPC_POTIONS', alchemy],
+        ])
 
         this.partyJoinSound = new Sound('partyJoin', AudioManager.BASE_PATH_GUI + 'party-join.ogg', scene, undefined, {
             volume: 0.825,
@@ -255,6 +284,11 @@ export const AudioManager = {
         this.dropFullItemSound = new Sound('dropFullItem', this.BASE_PATH_SFX + 'drop-item-full.ogg', scene)
         this.smallItemLandingSound = new Sound('smallItemLanding', this.BASE_PATH_SFX + 'land-item-small.ogg', scene)
         this.equipmentLandingSound = new Sound('equipmentLanding', this.BASE_PATH_SFX + 'land-item-full.ogg', scene)
+        this.metalArmorLandingSound = new Sound('metalArmorLanding', this.BASE_PATH_SFX + 'drop-armor.ogg', scene)
+        this.leatherArmorLandingSound = null
+        void this.loadLeatherArmorLandingSound(scene, this.equipmentLandingSound)
+        this.metalWeaponLandingSound = new Sound('metalWeaponLanding', this.BASE_PATH_SFX + 'drop-metal-weapon.ogg', scene)
+        this.woodenWeaponLandingSound = new Sound('woodenWeaponLanding', this.BASE_PATH_SFX + 'drop-wooden-weapon.ogg', scene)
         this.dropGoldSound = new Sound('dropGold', this.BASE_PATH_SFX + 'drop-gold.ogg', scene, undefined, {volume: 0.65, playbackRate: 0.9})
         this.collectGoldSound = new Sound('collectGold', this.BASE_PATH_SFX + 'collect-gold.ogg', scene, undefined, {volume: 0.75, playbackRate: 0.9})
 
@@ -635,8 +669,30 @@ export const AudioManager = {
         this.playSoundAt(this.dropFullItemSound, position)
     },
 
-    playItemLandingSound(position: Vector3, equippable: boolean) {
-        this.playSoundAt(equippable ? this.equipmentLandingSound : this.smallItemLandingSound, position)
+    async loadLeatherArmorLandingSound(scene: Scene, equipmentSound: Sound) {
+        try {
+            const response = await fetch(this.BASE_PATH_SFX + 'drop-leather-armor.ogg')
+            if (!response.ok) return
+            const bytes = await response.arrayBuffer()
+            // Some hosts serve the application page for missing public assets.
+            if (bytes.byteLength < 4 || new DataView(bytes).getUint32(0) !== 0x4f676753) return
+            if (scene.isDisposed || this.equipmentLandingSound !== equipmentSound) return
+            this.leatherArmorLandingSound = new Sound('leatherArmorLanding', bytes, scene)
+        } catch {
+            // Leather armor uses the generic equipment impact until its clip is available.
+        }
+    },
+
+    playItemLandingSound(position: Vector3, item: Item) {
+        let sound: Sound | null = null
+        if (item.cbType === 'A') {
+            sound = item.armorCategory === ArmorCategories.LEATHER ? this.leatherArmorLandingSound : this.metalArmorLandingSound
+        } else if (item.cbType === 'W') {
+            const wooden = usesWoodenWeaponMaterials(item.weaponCategory as WeaponCategory)
+            sound = wooden ? this.woodenWeaponLandingSound : this.metalWeaponLandingSound
+        }
+        const fallback = item.isEquippable() ? this.equipmentLandingSound : this.smallItemLandingSound
+        this.playSoundAt(sound?.isReady() ? sound : fallback, position)
     },
 
     playDropGoldSound(position: Vector3) {
@@ -651,15 +707,26 @@ export const AudioManager = {
         if (this.collectGoldSound?.isReady()) this.collectGoldSound.play()
     },
 
-    playSoundAt(sourceSound: (Sound & {defaultVolume?: number}) | null, position?: Vector3, delaySeconds = 0) {
+    playCraftingSound(type: string, position?: Vector3) {
+        return this.playSoundAt(this.craftingSounds.get(type) ?? null, position)
+    },
+
+    playSoundAt(sourceSound: (Sound & {defaultVolume?: number}) | null, position?: Vector3, delaySeconds = 0): (() => void) | undefined {
         if (!sourceSound?.isReady()) return
         const volume = (sourceSound.defaultVolume ?? sourceSound.getVolume()) * (position ? AudioUtils.getVolumeRatioByDistance(position) : 1)
         if (volume <= 0) return
         const sound = sourceSound.clone()
         if (!sound) return
         sound.setVolume(volume)
-        sound.onEndedObservable.addOnce(() => sound.dispose())
+        let disposed = false
+        const dispose = () => {
+            if (disposed) return
+            disposed = true
+            sound.dispose()
+        }
+        sound.onEndedObservable.addOnce(dispose)
         sound.play(delaySeconds)
+        return dispose
     },
 
     playDeathRattle(type: string, position: Vector3) {
@@ -696,6 +763,21 @@ export const AudioManager = {
         if (this.guiFailSound && this.guiFailSound['loaded']) {
             this.guiFailSound.play();
         }
+    },
+
+    playPurificationProcess(): (() => void) | undefined {
+        const sound = this.enchantProcessSound
+        if (!sound?.isReady()) return
+        sound.play()
+        return () => sound.stop()
+    },
+
+    playPurificationResult(openedSlots: number) {
+        this.playSoundAt(openedSlots > 0 ? this.enchantSuccessSound : this.enchantFailedSound)
+    },
+
+    playSkillUp() {
+        if (this.skillUpSound?.isReady()) this.skillUpSound.play()
     },
 
     playNewQuest() {

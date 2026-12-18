@@ -2,7 +2,7 @@ const assert = require('node:assert/strict')
 const {test} = require('node:test')
 const {loadTsWithStubs} = require('./loadTsWithStubs.cjs')
 
-test('drops sound at release and animated items land once at their destination', async (t) => {
+test('visible equipment drops sound at release and land once at their destination', async (t) => {
     const babylon = await import('@babylonjs/core')
     const start = Date.now()
     t.mock.method(Date, 'now', () => start)
@@ -18,8 +18,8 @@ test('drops sound at release and animated items land once at their destination',
         '@/babylon/item/equipManager': {EquipBatchMesh: babylon.Mesh, EquipManager: {getItemType: () => undefined}},
         '@/babylon/audio/audioManager': {AudioManager: {
             playDropSmallItemSound: (position, ...args) => itemSounds.push(['small', position.x, ...args]),
-            playDropFullItemSound: (position, ...args) => itemSounds.push(['full', position.x, ...args]),
-            playItemLandingSound: (position, equippable) => landings.push([position.x, equippable]),
+            playDropFullItemSound: position => itemSounds.push(['full', position.x]),
+            playItemLandingSound: (position, item) => landings.push([position.x, item.id]),
             playDropGoldSound: position => goldSounds.push(position.x),
         }},
         './goldDropMeshes': {GoldDropAnimation: class { constructor(source) { this.source = source } }},
@@ -37,6 +37,7 @@ test('drops sound at release and animated items land once at their destination',
         itemDrop(4, {equippable: true}),
         itemDrop(5, {}, dropFrom),
         itemDrop(7, {stackable: true}, {...dropFrom, x: 12}),
+        itemDrop(8, {equippable: true}, {...dropFrom, x: 12}),
         {id: -1, pos: {x: 6, z: 8}, dropFrom, gold: 10},
     ])
     assert.deepEqual(itemSounds, [['small', 4], ['full', 5], ['small', 12]])
@@ -46,11 +47,11 @@ test('drops sound at release and animated items land once at their destination',
     assert.deepEqual(goldSounds, [])
     for (const item of manager.items) item.onFrame(1, start + 649)
     assert.equal(manager.items[0].dropSpinAngle, 0)
-    assert.deepEqual(landings, [])
+    assert.deepEqual(landings, [[8, 8]])
     for (const item of manager.items) item.onFrame(1, start + 650)
-    assert.deepEqual(landings, [[1, false], [2, true], [5, false]])
+    assert.deepEqual(landings, [[8, 8], [1, 1], [2, 2], [5, 5]])
     for (const item of manager.items) item.onFrame(1, start + 1600)
-    assert.equal(landings.length, 3)
+    assert.equal(landings.length, 4)
     assert.equal(itemSounds.length, 3)
     assert.deepEqual(goldSounds, [4])
 })
@@ -179,6 +180,32 @@ test('ground potions share a batch per size and land upright with the right atla
         manager.visibleItems.length = 0
         manager.renderItems()
         for (const type of manager.potionTypes.values()) assert.equal(type.mesh.isEnabled(), false)
+    } finally {
+        engine.dispose()
+    }
+})
+
+test('dropped essences use the transparent inventory sprite without masking dark details again', async () => {
+    const core = await import('@babylonjs/core')
+    const engine = new core.NullEngine()
+    try {
+        const {GroundItemsManager: manager} = loadTsWithStubs('src/babylon/world/groundItemsManager.ts', {
+            '@babylonjs/core': core,
+            '@/babylon/scene/lights': {Lights: {registerDynamicLightMesh() {}}},
+            '@/gui/uiIconManager': {UiIconManager: {getUrl: url => url}},
+        })
+        manager.scene = new core.Scene(engine)
+        const imgUrl = 'images/items/resources/essences/essence-fireDamage-1.png'
+        const drop = {item: {imgUrl}}
+        const type = manager.getOrCreateFlatType(drop)
+        assert.equal(manager.getOrCreateFlatType(drop), type)
+        assert.equal(type.material.albedoTexture.url, imgUrl)
+        assert.equal(type.material.opacityTexture, null)
+        assert.equal(type.material.albedoTexture.getAlphaFromRGB, false)
+        assert.equal(type.material.useAlphaFromAlbedoTexture, true)
+        assert.equal(type.material.transparencyMode, core.PBRMaterial.PBRMATERIAL_ALPHABLEND)
+        const other = manager.getOrCreateFlatType({item: {imgUrl: 'images/items/resources/cloth.png'}})
+        assert.equal(other.material.transparencyMode, core.PBRMaterial.PBRMATERIAL_ALPHABLEND)
     } finally {
         engine.dispose()
     }

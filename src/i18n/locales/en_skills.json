@@ -1,5 +1,6 @@
 {
   "skills": {
+    "increased": "Skill increased",
     "monsterKnowledge": {
       "defenseTypes": {"DEFENSE_MELEE": "Melee defense", "DEFENSE_MISSILE": "Missile defense"},
       "damageReceived": {"PHYSICAL_PIERCE": "Pierce damage taken", "PHYSICAL_SLASH": "Slash damage taken", "PHYSICAL_BLUNT": "Blunt damage taken"},

@@ -3,6 +3,7 @@ const {test} = require('node:test')
 const fs = require('node:fs')
 const vm = require('node:vm')
 const ts = require('typescript')
+const {loadTsWithStubs} = require('./loadTsWithStubs.cjs')
 
 function loadModule(path, dependencies) {
     const context = {exports: {}, require: name => {
@@ -14,6 +15,22 @@ function loadModule(path, dependencies) {
     }).outputText, context)
     return context.exports
 }
+
+test('only equal essence rolls merge and the strongest roll sorts first', () => {
+    const {Item} = loadTsWithStubs('src/data/items/item.ts', {
+        '@game/character/items/codebook/armorsCodebook': {LeatherArmorModelIds: {}},
+    })
+    const {InventoryManager: inv} = loadTsWithStubs('src/data/inventoryManager.ts', {
+        '@/data/items/consumablesCodebook': {ConsumablesCodebook: {isItemPotion: () => false}},
+    })
+    const essence = (id, value) => Item.fromData({id, tp: 'R', cb: 2101, atts: {essenceValue: value, qty: 1}})
+    const weak = essence(1, 5), strong = essence(2, 7)
+    inv.inventory = [weak, strong]
+    inv.sortInventory()
+    assert.equal(inv.inventory[0], strong)
+    assert.equal(inv.canMergeResourceItem(weak), false)
+    assert.equal(inv.canMergeResourceItem(weak, [weak, strong, essence(3, 5)]), true)
+})
 
 test('every resource has a localized description and potion tooltips show exact recovery amounts', () => {
     const {ResourcesCodebookData} = loadModule('../../server/darkenlight_server/src/character/items/codebook/resourcesCodebook.ts', {})
@@ -33,12 +50,31 @@ test('every resource has a localized description and potion tooltips show exact 
         })
         const tooltip = loadModule('src/vue/views/inventory/itemTooltip.ts', {
             '@/i18n': i18n, '@/data/items/item': item, '@/data/items/resourceDescriptions': descriptions,
+            '@/data/items/enchantmentColors': loadModule('src/data/items/enchantmentColors.ts', {}),
             '@/data/items/mealBonuses': loadModule('src/data/items/mealBonuses.ts', {'@/i18n': i18n}),
             '@game/game/mechanics/constants': loadModule('../../server/darkenlight_server/src/game/mechanics/constants.ts', {}),
-            '@game/character/items/enchantments': {},
+            '@game/character/items/enchantments': {clumsinessPrecisionPenalty: () => 1},
             '@game/character/items/codebook/weaponsCodebook': loadModule('../../server/darkenlight_server/src/character/items/codebook/weaponsCodebook.ts', {}),
             '@game/game/spells/spellTiming': {WAND_CASTING_SPEED_BONUS: 20},
         })
+        const essences = Object.keys(messages.items.resources).filter(key => key.startsWith('essence-'))
+        assert.equal(essences.length, 108)
+        for (const key of essences) {
+            const [, kind] = key.split('-')
+            const drop = {id: 1, tp: 'R', name: key, img: 'resources/essences/' + key,
+                atts: {essenceKind: kind, essenceValue: 6.5, qty: 1}}
+            const resource = item.Item.fromData(drop)
+            assert.equal(resource.name, messages.items.resources[key])
+            assert.equal(resource.essenceValue, 6.5)
+            const info = tooltip.getItemTooltipData(resource)
+            assert.equal(info.name, messages.items.resources[key])
+            assert.ok(fs.existsSync('public/' + resource.imgUrl), key)
+            assert.equal(info.description, messages.items.essenceDescriptions[kind])
+            assert.doesNotMatch(info.description, /tier|\bT[1-3]\b|\{.*\}/i)
+            assert.equal(info.bonusRows.length, 1)
+            assert.equal(info.bonusRows[0].kind, kind)
+            if (kind === 'fireDamage') assert.equal(info.bonusRows[0].value, locale === 'cs' ? '+6,5\u00a0%' : '+6.5%')
+        }
         for (const id of resources) {
             const description = descriptions.getResourceDescription(id)
             assert.ok(description?.length > 10, `${locale} resource ${id}`)

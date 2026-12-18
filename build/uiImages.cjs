@@ -5,6 +5,7 @@ const {createCanvas, loadImage} = require('@napi-rs/canvas')
 const settings = require('../src/gui/uiImageSettings.json')
 
 async function collectUiImages(publicDirectory, entries, originalEntries = []) {
+    const {prepareUiIcon} = await import('../src/gui/uiImagePixels.mjs')
     if (!Number.isFinite(settings.saturation) || settings.saturation < 0) throw new Error('UI saturation must be zero or greater')
     const urls = {}
     const files = new Map()
@@ -20,19 +21,7 @@ async function collectUiImages(publicDirectory, entries, originalEntries = []) {
         const canvas = createCanvas(image.width, image.height)
         const context = canvas.getContext('2d')
         context.drawImage(image, 0, 0)
-        const saturation = imagePath.startsWith('/images/items/armor/') ? 1 : settings.saturation
-        if (saturation !== 1) {
-            const imageData = context.getImageData(0, 0, canvas.width, canvas.height)
-            const data = imageData.data
-            for (let index = 0; index < data.length; index += 4) {
-                const red = data[index], green = data[index + 1], blue = data[index + 2]
-                const luminance = red * 0.2126 + green * 0.7152 + blue * 0.0722
-                data[index] = luminance + (red - luminance) * saturation
-                data[index + 1] = luminance + (green - luminance) * saturation
-                data[index + 2] = luminance + (blue - luminance) * saturation
-            }
-            context.putImageData(imageData, 0, 0)
-        }
+        prepareUiIcon(context, imagePath, settings.saturation)
         urls[imagePath] = emit(await canvas.encode('png'))
     }
     for (const {imagePath} of originalEntries) {

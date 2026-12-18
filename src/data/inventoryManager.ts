@@ -90,8 +90,10 @@ export const InventoryManager = {
             return cbIdA - cbIdB
         }
 
-        // For resources of the same type/codebook, keep bigger stacks first.
+        // Show stronger rolls first, then bigger stacks of identical resources.
         if (isResourcePair) {
+            const strengthDiff = b.essenceValue - a.essenceValue
+            if (strengthDiff) return strengthDiff
             const qtyDiff = this.getItemQuantity(b) - this.getItemQuantity(a)
             if (qtyDiff !== 0) {
                 return qtyDiff
@@ -127,17 +129,13 @@ export const InventoryManager = {
         return totalCount
     },
 
-    canMergeResourceItem(item: Item | null | undefined): boolean {
+    canMergeResourceItem(item: Item | null | undefined, items?: Item[]): boolean {
         if (!item || item.cbType !== 'R') {
             return false
         }
 
-        const resourceItems = this.getResourceItemsByType(item.cbId)
-        if (resourceItems.length < 2) {
-            return false
-        }
-
-        const nonFullStacks = resourceItems.filter(resourceItem => this.getItemQuantity(resourceItem) < 999)
+        const nonFullStacks = (items ?? this.inventory).filter(candidate => candidate.cbType === 'R' && candidate.cbId === item.cbId
+            && candidate.essenceValue === item.essenceValue && this.getItemQuantity(candidate) < 999)
         return nonFullStacks.length >= 2
     },
 

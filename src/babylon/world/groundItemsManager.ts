@@ -231,10 +231,14 @@ export const GroundItemsManager = {
                     ViewportManager.isPointInVisibleMatrix(Math.floor(x), Math.floor(z), 0, y))) {
                     item.startDrop(gitem.dropFrom, this.scene?.activeCamera?.globalPosition)
                     this.animatingItems.add(item)
+                    if (item.item?.isEquippable()) {
+                        AudioManager.playDropFullItemSound(new Vector3(x, y, z))
+                    }
+                } else if (item.item?.isEquippable()) {
+                    // Offscreen drops are placed directly at the landing point.
+                    AudioManager.playItemLandingSound(item.pos, item.item)
                 }
-                if (item.item?.isEquippable()) {
-                    AudioManager.playDropFullItemSound(new Vector3(x, y, z))
-                } else if (item.item?.isStackable()) {
+                if (item.item?.isStackable()) {
                     AudioManager.playDropSmallItemSound(new Vector3(x, y, z))
                 }
             }
@@ -964,7 +968,7 @@ class GroundItem {
                 this.dropping = false
                 this.dropStart = null
                 this.dropSpinDirection = 0
-                if (this.item) AudioManager.playItemLandingSound(this.pos, this.item.isEquippable())
+                if (this.item) AudioManager.playItemLandingSound(this.pos, this.item)
             }
             return true
         }

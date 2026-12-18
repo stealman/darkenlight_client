@@ -33,6 +33,7 @@
                                             :src="resolveItemImage(recipe.item)"
                                             :alt="resolveItemName(recipe.item)"
                                         />
+                                        <ItemSlotPips :count="getOpenEnchantSlots(recipe.item.atts)" :custom="getCustomEnchantments(recipe.item.atts)" />
                                     </button>
 
                                     <div class="crafting-result-summary">
@@ -57,7 +58,7 @@
                                             class="crafting-ingredient-chip"
                                         >
                                             <img
-                                                class="item-icon-frame crafting-ingredient-icon"
+                                                class="crafting-ingredient-icon"
                                                 :src="resolveItemImage(ingredient.res)"
                                                 :alt="resolveItemName(ingredient.res)"
                                             />
@@ -193,6 +194,8 @@ import { CraftingManager } from '@/data/crafting/craftingManager'
 import { Settings } from '@/settings/settings'
 import CraftingItemOverlay from '@/vue/views/crafting/craftingItemOverlay.vue'
 import ItemInfoOverlay from '@/vue/views/inventory/itemInfoOverlay.vue'
+import ItemSlotPips from '@/vue/views/inventory/ItemSlotPips.vue'
+import {getCustomEnchantments, getOpenEnchantSlots} from '@/data/items/item'
 import { getItemTooltipData } from '@/vue/views/inventory/itemTooltip'
 import GameDialog from '@/vue/views/GameDialog.vue'
 
@@ -375,6 +378,7 @@ const selectRecipe = (recipeIndex: number) => {
         return
     }
 
+    AudioManager.playGuiButtonClick()
     if (selectedRecipeIndex.value !== recipeIndex) {
         hideItemInfoOverlay()
     }
@@ -590,6 +594,8 @@ defineExpose({
 .crafting-ingredient-owned-missing { color: rgb(var(--ui-danger)); }
 
 .crafting-result-icon-button {
+    position: relative;
+    --item-slot-pip-size: 7px;
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -605,7 +611,7 @@ defineExpose({
 .crafting-result-icon--selected { animation: inventory-tooltip-item-image-pulse 1.2s ease-in-out infinite; }
 .crafting-ingredients { display: flex; flex-wrap: wrap; gap: 5px 10px; align-items: center; justify-content: center; }
 .crafting-ingredient-chip { display: inline-flex; align-items: center; gap: 5px; color: rgb(var(--ui-base)); }
-.crafting-ingredient-icon { width: 22px; height: 22px; object-fit: contain; flex: 0 0 auto; }
+.crafting-ingredient-icon { width: 28px; height: 28px; object-fit: contain; flex: 0 0 auto; }
 .crafting-price-chip { justify-self: end; gap: 4px; }
 .crafting-price-chip--selected { transform-origin: center; animation: crafting-selected-price-pulse 1.2s ease-in-out infinite; }
 .crafting-price-value { font-size: 15px; }
@@ -647,6 +653,6 @@ defineExpose({
 @media (min-height: 700px) {
     .crafting-recipe-row { grid-template-columns: 54px minmax(160px, 1fr) minmax(0, 1.6fr) max-content; min-height: 58px; padding-block: 5px; }
     .crafting-result-icon-button { width: 48px; height: 48px; }
-    .crafting-ingredient-icon { width: 24px; height: 24px; }
+    .crafting-ingredient-icon { width: 30px; height: 30px; }
 }
 </style>

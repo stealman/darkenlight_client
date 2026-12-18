@@ -3,7 +3,7 @@ export const createPointerDoubleClickHandler = (singleClick: (key: any, pointer:
     let lastKey: any = null
     let singleTimer: ReturnType<typeof setTimeout> | null = null
 
-    const handler = (key: any, event?: PointerEvent) => {
+    const handler = (key: any, event?: MouseEvent) => {
         event?.preventDefault()
         const pointer = {clientX: event?.clientX ?? 0, clientY: event?.clientY ?? 0}
         const now = Date.now()

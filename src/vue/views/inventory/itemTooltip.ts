@@ -1,3 +1,4 @@
+import {enchantmentColors} from '@/data/items/enchantmentColors'
 import {getItemRarity, type Item} from '@/data/items/item'
 import type {ItemTO, NpcVendorCatalogItem} from '@/network/messageIfs'
 import {getLocale, t} from '@/i18n'
@@ -20,45 +21,6 @@ const weaponCategoryLabels: Record<string, string> = {SWORD: 'skills.weapons.swo
 const armorCategoryLabels: Record<string, string> = {PLATE: 'skills.armor.plateArmor', CHAIN: 'skills.armor.chainArmor', LEATHER: 'skills.armor.leatherArmor', SHIELD: 'skills.armor.shields'}
 const flatEnchantments = new Set(['precision', 'defense', 'reinforced', 'vitality', 'manaReserve', 'guarding', 'bracing', 'interferenceReduction'])
 const reductionEnchantments = new Set(['skillCooldown', 'weaponDurability', 'interferenceReduction'])
-const enchantmentColors: Record<EnchantmentKind, string> = {
-    fireDamage: '--ui-accent-red',
-    waterDamage: '--ui-item-quality-prefix',
-    airDamage: '--ui-item-special-stat',
-    natureDamage: '--ui-success',
-    fireResistance: '--ui-accent-red',
-    waterResistance: '--ui-item-quality-prefix',
-    airResistance: '--ui-item-special-stat',
-    natureResistance: '--ui-success',
-    piercing: '--ui-accent-red',
-    precision: '--gui-gold',
-    defense: '--ui-accent-blue',
-    perfectHitDamage: '--gui-gold',
-    flanking: '--ui-accent-purple',
-    lifeDrain: '--ui-danger',
-    poisonOnHit: '--ui-success',
-    bleeding: '--ui-danger',
-    clumsiness: '--ui-accent-purple',
-    skillCooldown: '--ui-accent-purple',
-    manaEfficiency: '--ui-item-quality-prefix',
-    healingPower: '--ui-success',
-    manaDrain: '--ui-accent-purple',
-    magicPenetration: '--ui-accent-purple',
-    interferenceReduction: '--ui-accent-purple',
-    weaponDurability: '--ui-base',
-    highGround: '--gui-gold',
-    reinforced: '--ui-base',
-    vitality: '--ui-accent-red',
-    manaReserve: '--ui-item-quality-prefix',
-    healthRegeneration: '--ui-accent-red',
-    staminaRegeneration: '--ui-durability-danger',
-    manaRegeneration: '--ui-item-quality-prefix',
-    incomingHealing: '--ui-success',
-    guarding: '--ui-accent-blue',
-    bracing: '--ui-accent-blue',
-    tenacity: '--ui-base',
-    awareness: '--ui-accent-purple',
-}
-
 export function getWeaponMagicStats(item: BonusSource) {
     const power = Number(getAttribute(item, 'matk'))
     if (!power) return []
@@ -70,6 +32,26 @@ export function getWeaponMagicStats(item: BonusSource) {
     return stats
 }
 
+export function formatEnchantment(kind: EnchantmentKind, amount: number, weaponCategory?: string | null) {
+    const locale = getLocale()
+    const number = new Intl.NumberFormat(locale, {maximumFractionDigits: 2, signDisplay: 'always'})
+    const percent = locale === 'cs' ? '\u00a0%' : '%'
+    if (!Number.isFinite(amount) || amount === 0) return
+    let value = number.format(reductionEnchantments.has(kind) ? -amount : amount)
+    if (kind === 'clumsiness') {
+        value = t('items.enchantments.clumsinessValue', {
+            speed: number.format(-amount) + percent,
+            precision: number.format(-clumsinessPrecisionPenalty(amount)),
+        })
+    } else if (kind === 'vitality' || kind === 'manaReserve') {
+        value += kind === 'vitality' ? '\u00a0HP' : '\u00a0MP'
+    } else if (!flatEnchantments.has(kind)) {
+        value += percent
+    }
+    const label = kind === 'skillCooldown' && isSpellWeapon(weaponCategory) ? 'spellCooldown' : kind
+    return {kind, label: t(`items.enchantments.${label}`), value, color: enchantmentColors[kind]}
+}
+
 export function getItemBonusRows(item: BonusSource, itemType: string) {
     const locale = getLocale()
     const number = new Intl.NumberFormat(locale, {maximumFractionDigits: 1, signDisplay: 'always'})
@@ -77,20 +59,8 @@ export function getItemBonusRows(item: BonusSource, itemType: string) {
     const rows: {kind: string, label: string, value: string, color: string}[] = []
 
     const addEnchantment = (kind: EnchantmentKind, amount: number) => {
-        if (!Number.isFinite(amount) || amount === 0) return
-        let value = number.format(reductionEnchantments.has(kind) ? -amount : amount)
-        if (kind === 'clumsiness') {
-            value = t('items.enchantments.clumsinessValue', {
-                speed: number.format(-amount) + percent,
-                precision: number.format(-clumsinessPrecisionPenalty(amount)),
-            })
-        } else if (kind === 'vitality' || kind === 'manaReserve') {
-            value += kind === 'vitality' ? '\u00a0HP' : '\u00a0MP'
-        } else if (!flatEnchantments.has(kind)) {
-            value += percent
-        }
-        const label = kind === 'skillCooldown' && isSpellWeapon(getWeaponCategory(item)) ? 'spellCooldown' : kind
-        rows.push({kind, label: t(`items.enchantments.${label}`), value, color: enchantmentColors[kind]})
+        const row = formatEnchantment(kind, amount, getWeaponCategory(item))
+        if (row) rows.push(row)
     }
 
     if (itemType === 'W') {
@@ -110,6 +80,10 @@ export function getItemBonusRows(item: BonusSource, itemType: string) {
         const damageElement = getAttribute(item, 'elementalDamageElement')
         const element = ELEMENTAL_RESISTANCE_KEYS.find(element => element === damageElement)
         if (element) addEnchantment(`${element}Damage`, Number(getAttribute(item, 'elementalDamagePercent')))
+    }
+    const essence = getAttribute(item, 'essenceKind') as EnchantmentKind | null
+    if (essence && Object.prototype.hasOwnProperty.call(enchantmentColors, essence)) {
+        addEnchantment(essence, Number(getAttribute(item, 'essenceValue')))
     }
     const attributes = item.atts instanceof Map ? item.atts : Object.entries(item.atts ?? {})
     for (const [key, value] of attributes) {
@@ -150,13 +124,14 @@ export const formatWeaponAttack = (value: number | string | null | undefined): n
 export const getItemTooltipData = (item: ItemTooltipSource) => {
     const itemType = getItemType(item)
     const cbId = (item as Item).cbId ?? (item as ItemTO).cb
+    const essenceKind = itemType === 'R' && getAttribute(item, 'essenceKind')
 
     return {
     name: item.name || t('inventory.unknownItem'),
     rarity: getItemRarity(item.atts) ?? null,
-    openEnchantSlots: Number(getAttribute(item, 'openEnchantSlots') ?? 0),
     bonusRows: getItemBonusRows(item, itemType),
-    description: itemType === 'R' && getAttribute(item, 'meal_duration')
+    description: essenceKind ? t(`items.essenceDescriptions.${essenceKind}`)
+        : itemType === 'R' && getAttribute(item, 'meal_duration')
         ? t('affects.mealDescription')
         : itemType === 'R' ? getResourceDescription(cbId) : null,
     mealRows: itemType === 'R' ? getMealBonusRows({

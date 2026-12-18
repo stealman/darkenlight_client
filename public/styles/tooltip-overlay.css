@@ -192,6 +192,10 @@
     text-align: right;
 }
 
+.ui-tooltip-row--health > span { color: rgb(var(--ui-accent-red)); }
+.ui-tooltip-row--mana > span { color: rgb(var(--ui-accent-blue)); }
+.ui-tooltip-row--stamina > span { color: rgb(var(--ui-durability-danger)); }
+
 .ui-tooltip-row--huntable .ui-tooltip-row-value,
 .ui-tooltip-row--experience .ui-tooltip-row-label,
 .ui-tooltip-row--meal-experience .ui-tooltip-row-label,

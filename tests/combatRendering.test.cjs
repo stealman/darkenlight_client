@@ -1610,6 +1610,8 @@ test('ground item labels use rarity colors at full opacity and during fades', ()
     const blue = onGround(Item.fromData({...itemData, atts: {rarity: 'blue'}}))
     const green = onGround(Item.fromData({...itemData, atts: new Map([['rarity', 'green']])}))
     const plain = onGround(Item.fromData({...itemData, atts: {}}))
+    const essence = onGround(Item.fromData({id: 2, cb: 2101, tp: 'R', mId: 0, matId: 0, name: 'Fire Shard',
+        img: 'resources/essences/essence-fireDamage-1', atts: {qty: 1, essenceKind: 'fireDamage', essenceValue: 6.5}}))
     const gold = {...onGround(null), gold: 12}
 
     const overlay = new OverlayLabels({fontSize: 14})
@@ -1623,12 +1625,14 @@ test('ground item labels use rarity colors at full opacity and during fades', ()
     alpha = 0.4
     overlay.renderGroundItemName(green, 1000, 100, true)
     overlay.renderGroundItemName(plain, 1000, 100, false)
+    overlay.renderGroundItemName(essence, 1000, 100, false)
     overlay.renderGroundItemName(gold, 1000, 100, false)
     overlay.renderGroundItemName(blue, 99, 100, false)
     assert.deepEqual(drawn, [
         {text: 'Silver Halberd', relation: 'NEUTRAL', alpha: 1, color: 'rgb(145, 205, 255)', gradient: false},
         {text: 'Silver Halberd', relation: 'NEUTRAL', alpha: 0.4, color: 'rgb(148, 194, 152)', gradient: false},
         {text: 'Silver Halberd', relation: 'NEUTRAL', alpha: 0.4, color: null, gradient: true},
+        {text: '1x  Fire Shard', relation: 'NEUTRAL', alpha: 0.4, color: null, gradient: true},
         {text: '12 gold', relation: 'NEUTRAL', alpha: 0.4, color: null, gradient: true},
     ])
     assert.equal(styleReads, 1)

@@ -3,10 +3,11 @@ const {test} = require('node:test')
 const {readFileSync} = require('node:fs')
 const {join} = require('node:path')
 const {loadTsWithStubs} = require('./loadTsWithStubs.cjs')
+const enchantmentColors = loadTsWithStubs('src/data/items/enchantmentColors.ts')
 
 const messages = JSON.parse(readFileSync(join(__dirname, '../src/i18n/locales/en_items.json'), 'utf8'))
 const t = key => key.split('.').reduce((value, part) => value?.[part], messages) ?? key
-const {Item, magicWeaponModels} = loadTsWithStubs('src/data/items/item.ts', {
+const {Item, getOpenEnchantSlots, magicWeaponModels} = loadTsWithStubs('src/data/items/item.ts', {
     '@/i18n': {t},
     '@game/character/items/codebook/armorsCodebook': loadTsWithStubs('../../server/darkenlight_server/src/character/items/codebook/armorsCodebook.ts'),
 })
@@ -15,6 +16,18 @@ const fromWire = (quality, attributes = {}) => Item.fromData(JSON.parse(JSON.str
     id: 1, cb: 100, tp: 'W', mId: 0, matId: 1, name: 'steel-longsword', img: '', slot: 'weapon',
     atts: {qual: quality, dur: 10, durM: 150, ...attributes},
 })))
+
+test('item icons can read open enchantment slots from wire data and live items', () => {
+    const item = fromWire(25, {openEnchantSlots: 2, customEnchantments: 'fireDamage,piercing'})
+    assert.equal(item.openEnchantSlots, 2)
+    assert.deepEqual(item.customEnchantments, ['fireDamage', 'piercing'])
+    item.atts = new Map([['openEnchantSlots', 3], ['customEnchantments', 'lifeDrain']])
+    assert.equal(item.openEnchantSlots, 3)
+    assert.deepEqual(item.customEnchantments, ['lifeDrain'])
+    assert.equal(fromWire(25).openEnchantSlots, 0)
+    assert.deepEqual(fromWire(25).customEnchantments, [])
+    assert.equal(getOpenEnchantSlots({openEnchantSlots: 'invalid'}), 0)
+})
 
 test('all four schools have localized resistance and enchant labels and reach the weapon effects', () => {
     const {ELEMENTAL_RESISTANCE_KEYS} = loadTsWithStubs('../../server/darkenlight_server/src/game/mechanics/constants.ts')
@@ -39,6 +52,7 @@ test('wand and staff spell enchantments show localized bonuses for wire and inve
     for (const locale of ['cs', 'en']) {
         const labels = require(`../src/i18n/locales/${locale}_items.json`)
         const {getItemBonusRows} = loadTsWithStubs('src/vue/views/inventory/itemTooltip.ts', {
+            '@/data/items/enchantmentColors': enchantmentColors,
             '@/i18n': {getLocale: () => locale, t: key => key.split('.').reduce((value, part) => value[part], labels)},
             '@game/game/mechanics/constants': loadTsWithStubs('../../server/darkenlight_server/src/game/mechanics/constants.ts'),
             '@game/character/items/codebook/weaponsCodebook': weapons,
@@ -67,6 +81,7 @@ test('inventory and vendor list power and wand speed first, with only elemental 
     for (const locale of ['cs', 'en']) {
         const labels = require(`../src/i18n/locales/${locale}.json`)
         const {getWeaponMagicStats, getItemBonusRows, getItemTooltipData} = loadTsWithStubs('src/vue/views/inventory/itemTooltip.ts', {
+            '@/data/items/enchantmentColors': enchantmentColors,
             '@/data/items/item': {getItemRarity: () => null},
             '@/i18n': {getLocale: () => locale, t: key => key.split('.').reduce((value, part) => value[part], labels)},
             '@game/game/mechanics/constants': loadTsWithStubs('../../server/darkenlight_server/src/game/mechanics/constants.ts'),

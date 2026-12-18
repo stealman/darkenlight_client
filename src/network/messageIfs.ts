@@ -42,6 +42,7 @@ export interface AttackableBasicTO {
     mpp?: number
     st?: number
     mst?: number
+    regen?: {hp: number, mp: number, st: number}
     stp?: number
 }
 
@@ -466,6 +467,28 @@ export interface NpcSellResultData {
     sold: boolean
 }
 
+export interface NpcPurificationQuote {
+    id: number
+    capacity: number
+    chance: number
+    gold: number
+    material: {id: number, name: string, img: string, quantity: number}
+}
+
+export interface NpcPurificationResultData {
+    npcId: number
+    requestId: number
+    itemId?: number
+    eligibleItemIds: number[]
+    quote?: NpcPurificationQuote
+    error?: string
+    openedSlots?: number
+}
+
+export type NpcEnchantingResultData =
+    Pick<NpcPurificationResultData, 'npcId' | 'requestId' | 'itemId' | 'eligibleItemIds'>
+    & import('@game/npc/npcEnchanting').NpcEnchantingState
+
 export interface ClassPromotionRequirementData {
     labelKey: string
     met: boolean
@@ -490,6 +513,7 @@ export interface NpcUseFeatureData {
     services?: NpcHealerService[]
     repairItems?: NpcRepairItem[]
     craftingCategories?: string[]
+    purificationImage?: string
     skillLearningPrice?: number
     promotions?: ClassPromotionOptionData[]
 }

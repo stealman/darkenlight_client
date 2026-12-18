@@ -57,6 +57,45 @@ test('build emits deterministic smooth PNGs, retaining transparency and the armo
     await assert.rejects(collectUiImages(directory, [{imagePath: '/missing.png'}]))
 })
 
+test('all essence icons have clear edges and an opaque motif in the inventory and on the ground', async () => {
+    const root = path.resolve(__dirname, '../public')
+    const prefix = '/images/items/resources/essences/'
+    const entries = fs.readdirSync(path.join(root, prefix)).filter(name => name.endsWith('.png'))
+        .map(name => ({imagePath: prefix + name}))
+    const {files} = await collectUiImages(root, entries)
+    assert.equal(files.length, 108)
+    for (const {source, fileName} of files) {
+        const image = await loadImage(source)
+        const {width, height} = image
+        const ctx = createCanvas(width, height).getContext('2d')
+        ctx.drawImage(image, 0, 0)
+        const {data} = ctx.getImageData(0, 0, width, height)
+        let opaque = 0
+        for (let i = 0; i < width * height; i++) {
+            if (!data[i * 4 + 3]) continue
+            opaque++
+            if (i < width || i >= (height - 1) * width || i % width === 0 || i % width === width - 1) {
+                assert.fail('Opaque border in ' + fileName)
+            }
+        }
+        assert.ok(opaque > width * height * 0.1 && opaque < width * height * 0.9, fileName)
+    }
+})
+
+test('essence backdrop masking preserves enclosed shadows even with saturation disabled', async () => {
+    const {prepareUiIcon} = await import('../src/gui/uiImagePixels.mjs')
+    const ctx = createCanvas(7, 7).getContext('2d')
+    ctx.fillStyle = '#06070b'
+    ctx.fillRect(0, 0, 7, 7)
+    ctx.fillStyle = '#641607'
+    ctx.fillRect(1, 1, 5, 5)
+    ctx.fillStyle = '#06070b'
+    ctx.fillRect(2, 2, 3, 3)
+    prepareUiIcon(ctx, '/images/items/resources/essences/test.png', 1)
+    assert.equal(ctx.getImageData(0, 0, 1, 1).data[3], 0)
+    assert.deepEqual([...ctx.getImageData(3, 3, 1, 1).data], [6, 7, 11, 255])
+})
+
 test('production startup maps smooth URLs without converting images', async t => {
     const source = fs.readFileSync(path.join(__dirname, '../src/gui/uiIconManager.ts'), 'utf8').replaceAll('import.meta.env.PROD', 'true')
     const code = ts.transpileModule(source, {compilerOptions: {module: ts.ModuleKind.CommonJS}}).outputText
@@ -66,7 +105,8 @@ test('production startup maps smooth URLs without converting images', async t =>
     t.after(() => { global.window = originalWindow })
     const url = '/assets/ui-images/smooth.png'
     const bowUrl = '/assets/ui-images/bow.png'
-    new Function('exports', '__UI_IMAGE_URLS__', '__UI_IMAGE_PATHS__', code)(exports, {
+    const pixels = await import('../src/gui/uiImagePixels.mjs')
+    new Function('exports', 'require', '__UI_IMAGE_URLS__', '__UI_IMAGE_PATHS__', code)(exports, () => pixels, {
         '/images/icons/test.png': url,
         '/images/items/bows/wooden-hunting-bow.png': bowUrl,
     }, ['/images/icons/test.png'])

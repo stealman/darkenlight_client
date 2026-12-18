@@ -11,6 +11,7 @@
                 <div v-if="!slot.image" v-html="slot.emptyHtml"></div>
                 <template v-if="slot.image">
                     <img :src="slot.image" :alt="`${slot.key} item`" class="equip-item-image" />
+                    <ItemSlotPips :count="slot.openEnchantSlots" :custom="slot.customEnchantments" />
                     <span
                         v-if="slot.durabilityStatus"
                         class="item-durability-indicator"
@@ -52,13 +53,16 @@
 </template>
 
 <script setup lang="ts">
-import type {EquipmentRarity} from '@game/character/items/enchantments'
+import type {EnchantmentKind, EquipmentRarity} from '@game/character/items/enchantments'
+import ItemSlotPips from './ItemSlotPips.vue'
 
 type WeaponSetupType = 'primary' | 'secondary'
 type WeaponMarker = WeaponSetupType
 
 type EquipSlotView = {
     rarity?: EquipmentRarity
+    openEnchantSlots?: number
+    customEnchantments?: readonly EnchantmentKind[]
     key: string
     className: string
     image: string | null

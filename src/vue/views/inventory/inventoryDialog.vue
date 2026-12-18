@@ -83,7 +83,7 @@ import {
     getEquipSetNecklaceSvg, getEquipSetRingSvg,
 } from '@/vue/icons/icons'
 import { InventoryManager } from '@/data/inventoryManager'
-import type {EquipmentRarity} from '@game/character/items/enchantments'
+import type {EnchantmentKind, EquipmentRarity} from '@game/character/items/enchantments'
 import { Settings } from '@/settings/settings'
 import ItemInfoOverlay from '@/vue/views/inventory/itemInfoOverlay.vue'
 import { t } from '@/i18n'
@@ -99,6 +99,8 @@ type WeaponSetupMarker = WeaponSetupType
 type DurabilityStatus = 'worn' | 'warning' | 'danger' | 'critical'
 type EquipSlotView = {
     rarity?: EquipmentRarity
+    openEnchantSlots?: number
+    customEnchantments?: readonly EnchantmentKind[]
     key: string
     className: string
     image: string | null
@@ -520,10 +522,10 @@ const buildEquipSlots = (): EquipSlotView[] => ([
         durabilityStatus: getDurabilityStatusForEquipSlot('LEGS'),
         durabilityPercent: getDurabilityPercentForEquipSlot('LEGS'),
     },
-]).map(slot => ({
-    ...slot,
-    rarity: MyPlayer.myChar?.equipSet?.get(resolveEffectiveEquipSlot(slot.key))?.rarity,
-}))
+]).map(slot => {
+    const item = MyPlayer.myChar?.equipSet?.get(resolveEffectiveEquipSlot(slot.key))
+    return {...slot, rarity: item?.rarity, openEnchantSlots: item?.openEnchantSlots, customEnchantments: item?.customEnchantments}
+})
 
 const weaponSetupImages = {
     get primary() {

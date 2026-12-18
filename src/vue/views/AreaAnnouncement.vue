@@ -1,5 +1,5 @@
 <template>
-    <div class="area-announcement" :class="{ 'area-announcement--foreground': showQuest && questAnnouncement?.foreground }"
+    <div class="area-announcement" :class="{ 'area-announcement--foreground': (showQuest && questAnnouncement?.foreground) || showSkill }"
         role="status" aria-live="polite" aria-atomic="true">
         <div v-if="showQuest && questAnnouncement" class="ui-area-title area-announcement-name quest-announcement"
             :key="questAnnouncement.kind + questAnnouncement.title"
@@ -13,20 +13,48 @@
             :data-sequence="announcement.sequence" @animationend="dismiss">
             <span class="ui-text-gradient ui-text-gradient--no-shadow">{{ announcement.name }}</span>
         </div>
+        <div v-else-if="skill" :key="skill.title + skill.rank" class="ui-area-title area-announcement-name quest-announcement"
+            @animationstart.self="playSkillSound" @animationend.self="skillQueue.shift()">
+            <small>{{ t('skills.increased') }}</small>
+            <span class="ui-text-gradient ui-text-gradient--no-shadow">{{ t(skill.title) }} – {{ t(skill.rankTitle, {rank: skill.rank}) }}</span>
+        </div>
     </div>
 </template>
 
 <script setup lang="ts">
-import { onUnmounted, ref, watch } from 'vue'
+import { MyPlayer } from '@/data/myPlayer'
+import { SkillDefinitions, skillRankTranslationKeys } from '@/data/skills/skillDefinitions'
+import { computed, onUnmounted, ref, watch } from 'vue'
 import { WorldAreaManager } from '@/data/worldAreaManager'
 import type { QuestAnnouncement } from '@/data/storyManager'
 import { useI18n } from '@/i18n'
 
 const {t} = useI18n()
 const props = defineProps<{questAnnouncement: QuestAnnouncement | null}>()
-const emit = defineEmits<{questShown: [], questDismissed: []}>()
+const emit = defineEmits<{skillShown: [], questShown: [], questDismissed: []}>()
 const announcement = ref(WorldAreaManager.announcement.value)
 const showQuest = ref(false)
+const skillQueue = ref<{title: string, rank: number, rankTitle: string, played?: boolean}[]>([])
+const skill = computed(() => skillQueue.value[0])
+const playSkillSound = () => {
+    if (!skill.value || skill.value.played) return
+    skill.value.played = true
+    emit('skillShown')
+}
+const showSkill = computed(() => !showQuest.value && !announcement.value && !!skill.value)
+watch([MyPlayer.myCharRef, () => MyPlayer.myCharRef.value?.skillSet], ([character, current], [previousCharacter, previous]) => {
+    if (character !== previousCharacter) {
+        skillQueue.value = []
+        return
+    }
+    if (!current || !previous) return
+    for (const {key, translationKey} of SkillDefinitions) {
+        const rank = current[key]?.rank ?? 0
+        if (rank > (previous[key]?.rank ?? 0)) {
+            skillQueue.value.push({title: translationKey, rank, rankTitle: skillRankTranslationKeys[rank] ?? 'skills.ranks.fallback'})
+        }
+    }
+}, {flush: 'sync'})
 watch(WorldAreaManager.announcement, value => { announcement.value = value })
 watch([announcement, () => props.questAnnouncement], ([area, quest]) => {
     const priority = quest?.kind === 'completed' || quest?.foreground === true

@@ -138,7 +138,7 @@
                 <button class="dialog-button" :disabled="!featureTypeToAdd" @click="addFeature"><span class="ui-text-gradient--button-state">Add</span></button>
             </div>
 
-            <label v-if="npcType !== 'guard' && features.some(feature => feature.type === 'crafting' || feature.type === 'repairer')" class="npc-details-control">
+            <label v-if="npcType !== 'guard' && features.some(feature => ['crafting', 'repairer', 'enchanting'].includes(feature.type))" class="npc-details-control">
                 <span>{{ t('vendor.artisanTier') }}</span>
                 <select v-model.number="artisanTier">
                     <option v-for="tier in 4" :key="tier" :value="tier">T{{ tier }}</option>
@@ -319,6 +319,7 @@ const featureTypes = [
     { value: 'sell', label: 'vendor.sell' },
     { value: 'repairer', label: 'Repairer' },
     { value: 'crafting', label: 'Crafting' },
+    { value: 'enchanting', label: 'vendor.enchanting' },
     { value: 'banker', label: 'Banker' },
     { value: 'healer', label: 'Healer' },
     { value: 'trainer', label: 'Trainer' },

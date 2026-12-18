@@ -1,3 +1,5 @@
+import {prepareUiIcon} from './uiImagePixels.mjs'
+
 const UI_IMAGE_PATH_PREFIXES = [
     '/images/icons/',
     '/images/items/resources/',
@@ -5,7 +7,6 @@ const UI_IMAGE_PATH_PREFIXES = [
     '/images/items/weapons/',
     '/images/items/bows/',
 ]
-const ARMOR_IMAGE_PATH_PREFIX = '/images/items/armor/'
 const IMAGE_URL_PATTERN = /url\(\s*(['"]?)(.*?)\1\s*\)/g
 
 export function isItemIconUrl(url: string): boolean {
@@ -43,8 +44,7 @@ export const UiIconManager = {
         const results = await Promise.allSettled(
             __UI_IMAGE_PATHS__.map(async (imagePath) => {
                 try {
-                    const imageSaturation = imagePath.startsWith(ARMOR_IMAGE_PATH_PREFIX) ? 1 : saturation
-                    this.storeProcessedPngUrls(imagePath, await this.createProcessedPngUrls(imagePath, imageSaturation))
+                    this.storeProcessedPngUrls(imagePath, await this.createProcessedPngUrls(imagePath, saturation))
                 } finally {
                     completedWorkUnits++
                     onProgress?.(completedWorkUnits, totalWorkUnits)
@@ -87,7 +87,7 @@ export const UiIconManager = {
 
         try {
             const image = await this.loadImage(sourceObjectUrl)
-            return URL.createObjectURL(await this.createProcessedPngBlobFromImage(image, saturation))
+            return URL.createObjectURL(await this.createProcessedPngBlobFromImage(image, iconPath, saturation))
         } finally {
             URL.revokeObjectURL(sourceObjectUrl)
         }
@@ -95,6 +95,7 @@ export const UiIconManager = {
 
     async createProcessedPngBlobFromImage(
         image: HTMLImageElement,
+        iconPath: string,
         saturation: number,
     ): Promise<Blob> {
         const canvas = document.createElement('canvas')
@@ -109,11 +110,7 @@ export const UiIconManager = {
         context.clearRect(0, 0, canvas.width, canvas.height)
         context.drawImage(image, 0, 0)
 
-        if (saturation !== 1) {
-            const imageData = context.getImageData(0, 0, canvas.width, canvas.height)
-            this.adjustSaturationRgba(imageData.data, saturation)
-            context.putImageData(imageData, 0, 0)
-        }
+        prepareUiIcon(context, iconPath, saturation)
         return this.createPngBlob(canvas)
     },
 
@@ -127,19 +124,6 @@ export const UiIconManager = {
                 }
             }, 'image/png')
         })
-    },
-
-    adjustSaturationRgba(data: Uint8ClampedArray, saturation: number) {
-        for (let index = 0; index < data.length; index += 4) {
-            const red = data[index]
-            const green = data[index + 1]
-            const blue = data[index + 2]
-            const luminance = red * 0.2126 + green * 0.7152 + blue * 0.0722
-
-            data[index] = luminance + (red - luminance) * saturation
-            data[index + 1] = luminance + (green - luminance) * saturation
-            data[index + 2] = luminance + (blue - luminance) * saturation
-        }
     },
 
     loadImage(source: string): Promise<HTMLImageElement> {

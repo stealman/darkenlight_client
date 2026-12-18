@@ -180,7 +180,7 @@ import { computed, ref } from 'vue'
 import { MyPlayer } from '@/data/myPlayer'
 import { useI18n } from '@/i18n'
 import type {MonsterKnowledgeTO, SkillKey, SkillProgressTO} from '@/network/messageIfs'
-import {SkillDefinitions} from '@/data/skills/skillDefinitions'
+import {SkillDefinitions, skillRankTranslationKeys} from '@/data/skills/skillDefinitions'
 import type {SkillCategoryKey, SkillDefinition} from '@/data/skills/skillDefinitions'
 import { TooltipOverlayManager } from '@/gui/tooltipOverlayManager'
 import { magicWeaponBonusPercent, spellBaseBonusPercent } from '@game/game/mechanics/magic'
@@ -201,20 +201,6 @@ const monsterCategoryName = (category: string) => {
     return name === key ? category : name
 }
 const expandedSkillKey = ref<SkillKey | null>(null)
-
-const skillRankTranslationKeys: Partial<Record<number, string>> = {
-    0: 'skills.ranks.untrained',
-    1: 'skills.ranks.novice',
-    2: 'skills.ranks.neophyte',
-    3: 'skills.ranks.apprentice',
-    4: 'skills.ranks.expert',
-    5: 'skills.ranks.journeyman',
-    6: 'skills.ranks.veteran',
-    7: 'skills.ranks.master',
-    8: 'skills.ranks.highMaster',
-    9: 'skills.ranks.exemplar',
-    10: 'skills.ranks.grandmaster',
-}
 
 const getSkillBonusValue = (skill: SkillDefinition, rank: number, progress?: SkillProgressTO) => {
     if (!skill.bonusKind || skill.bonusKind === 'mining') {

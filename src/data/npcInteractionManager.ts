@@ -1,8 +1,10 @@
+import {AudioManager} from '@/babylon/audio/audioManager'
 import {Connector} from '@/network/connector'
-import {BankActionMsg, BankOpenMsg, NpcCraftingMenuMsg, NpcLearnSkillMsg, NpcPurchaseMsg, NpcQuestReplyMsg, NpcRepairMsg, NpcSellMsg, NpcUseMsg} from '@/network/messages'
-import type {NpcQuestConversationData, NpcSaleOffer, NpcSellResultData, NpcUseData, NpcVendorCatalogItem, SkillKey} from '@/network/messageIfs'
+import {BankActionMsg, BankOpenMsg, NpcCraftingMenuMsg, NpcEnchantingMsg, NpcLearnSkillMsg, NpcPurchaseMsg, NpcPurificationMsg, NpcQuestReplyMsg, NpcRepairMsg, NpcSellMsg, NpcUseMsg} from '@/network/messages'
+import type {NpcEnchantingResultData, NpcPurificationResultData, NpcQuestConversationData, NpcSaleOffer, NpcSellResultData, NpcUseData, NpcVendorCatalogItem, SkillKey} from '@/network/messageIfs'
 
 let nextSaleRequestId = 0
+let nextEnchantingRequestId = 0
 
 export const NpcInteractionManager = {
     preferredFeature: null as {npcId: number, type: string} | null,
@@ -24,6 +26,28 @@ export const NpcInteractionManager = {
 
     processSellResult(data: NpcSellResultData) {
         window.dispatchEvent(new CustomEvent('ui:npc-sell-result', {detail: data}))
+    },
+
+    requestPurification(npcId: number, itemId?: number, quoteId?: number) {
+        const requestId = ++nextEnchantingRequestId
+        Connector.sendMessage(new NpcPurificationMsg({id: npcId, requestId, itemId, quoteId}))
+        return requestId
+    },
+
+    processPurificationResult(data: NpcPurificationResultData) {
+        if (data.openedSlots !== undefined) AudioManager.playPurificationResult(data.openedSlots)
+        window.dispatchEvent(new CustomEvent('ui:npc-purification-result', {detail: data}))
+    },
+
+    requestEnchanting(npcId: number, itemId?: number, quoteId?: number, essenceId?: number) {
+        const requestId = ++nextEnchantingRequestId
+        Connector.sendMessage(new NpcEnchantingMsg({id: npcId, requestId, itemId, quoteId, essenceId}))
+        return requestId
+    },
+
+    processEnchantingResult(data: NpcEnchantingResultData) {
+        if (data.applied) AudioManager.playPurificationResult(1)
+        window.dispatchEvent(new CustomEvent('ui:npc-enchanting-result', {detail: data}))
     },
 
     purchaseHealerService(npcId: number) {

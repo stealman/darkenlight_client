@@ -21,7 +21,7 @@ import { TerrainManager } from '@/babylon/world/terrainManager'
 const pickInverseWorld = Matrix.Identity()
 const pickLocalRay = Ray.Zero()
 const pickVertexA = Vector3.Zero(), pickVertexB = Vector3.Zero(), pickVertexC = Vector3.Zero()
-const monsterPickMargin = 20 // CSS pixels
+const actorPickMargin = 26 // CSS pixels
 const offsetPickRay = Ray.Zero()
 const pickWorld = Matrix.Identity()
 const pickViewProjection = Matrix.Identity()
@@ -96,8 +96,8 @@ function pointerNearMeshBounds(mesh: AbstractMesh, viewport: Viewport): boolean 
         top = Math.min(top, screenY)
         bottom = Math.max(bottom, screenY)
     }
-    return pickPointer.x >= left - monsterPickMargin && pickPointer.x <= right + monsterPickMargin
-        && pickPointer.y >= top - monsterPickMargin && pickPointer.y <= bottom + monsterPickMargin
+    return pickPointer.x >= left - actorPickMargin && pickPointer.x <= right + actorPickMargin
+        && pickPointer.y >= top - actorPickMargin && pickPointer.y <= bottom + actorPickMargin
 }
 
 function projectClippedEdge(a: Vector4, b: Vector4, viewport: Viewport, minDepth: number): boolean {
@@ -165,7 +165,7 @@ function closestProjectedEdge(mesh: AbstractMesh, viewport: Viewport, minDepth: 
     return closest
 }
 
-function pickMonsterNearPointer(scene: Scene, clickRay: Ray): Targetable | null {
+function pickActorNearPointer(scene: Scene, clickRay: Ray): Targetable | null {
     const camera = scene.activeCamera
     if (!camera) return null
     const engine = scene.getEngine()
@@ -179,13 +179,11 @@ function pickMonsterNearPointer(scene: Scene, clickRay: Ray): Targetable | null 
     const minDepth = engine.isNDCHalfZRange ? 0 : -1
 
     let target: Targetable | null = null
-    let closest = monsterPickMargin ** 2
+    let closest = actorPickMargin ** 2
     let closestDepth = clickRay.length
-    for (const id of MonsterManager.visibleMonsters) {
-        const monster = MonsterManager.monsters.get(id)
-        if (!monster?.model?.mesh) continue
-        const distanceSquared = closestProjectedEdge(monster.model.mesh, viewport, minDepth, engine.useReverseDepthBuffer, closest)
-        if (distanceSquared > closest) continue
+    const checkMesh = (actor: Targetable, mesh: AbstractMesh) => {
+        const distanceSquared = closestProjectedEdge(mesh, viewport, minDepth, engine.useReverseDepthBuffer, closest)
+        if (distanceSquared > closest) return
 
         // Unproject the nearest edge point for the same terrain checks as a direct hit.
         const {x, y, z} = pickScreenPoint
@@ -194,11 +192,27 @@ function pickMonsterNearPointer(scene: Scene, clickRay: Ray): Targetable | null 
         scene.createPickingRayToRef(viewport.x + x, top + y, pickWorld, offsetPickRay, camera)
         const depth = Vector3.Distance(offsetPickRay.origin, pickWorldPoint)
         if (depth >= clickRay.length || (distanceSquared === closest && depth >= closestDepth)
-            || isTerrainBlocking(scene, offsetPickRay, depth) || isTerrainBlocking(scene, clickRay, depth)) continue
+            || isTerrainBlocking(scene, offsetPickRay, depth) || isTerrainBlocking(scene, clickRay, depth)) return
 
-        target = monster
+        target = actor
         closest = distanceSquared
         closestDepth = depth
+    }
+    const checkHumanoid = (actor: Targetable, model?: AbstractMesh) => {
+        if (!model?.isEnabled()) return
+        for (const mesh of model.getChildMeshes()) checkMesh(actor, mesh)
+    }
+    for (const id of MonsterManager.visibleMonsters) {
+        const monster = MonsterManager.monsters.get(id)
+        if (monster?.model?.mesh) checkMesh(monster, monster.model.mesh)
+    }
+    for (const id of NpcManager.visibleNpcs) {
+        const npc = NpcManager.npcs.get(id)
+        if (npc) checkHumanoid(npc, npc.model?.model)
+    }
+    for (const id of NpcManager.visibleGuards) {
+        const guard = NpcManager.guards.get(id)
+        if (guard) checkHumanoid(guard, guard.model?.model)
     }
     return target
 }
@@ -374,8 +388,8 @@ export const TargetingManager = {
                 return
             }
 
-            if (scene && MonsterManager.visibleMonsters.size > 0) {
-                target = pickMonsterNearPointer(scene, ray)
+            if (scene && (MonsterManager.visibleMonsters.size || NpcManager.visibleNpcs.size || NpcManager.visibleGuards.size)) {
+                target = pickActorNearPointer(scene, ray)
             }
         }
         if (target != null) {

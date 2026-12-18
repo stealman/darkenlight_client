@@ -14,7 +14,10 @@
                     'conversation-rewards--reveal': index === lines.length - 1 && !speaking,
                 }">
                     <li v-for="(item, itemIndex) in line.items" :key="item.id" :style="{ '--reward-index': itemIndex }">
-                        <img class="item-icon-frame" :src="getItemImage(item)" alt="" />
+                        <span class="item-icon-frame conversation-reward-icon">
+                            <img :src="getItemImage(item)" alt="" />
+                            <ItemSlotPips :count="item.openEnchantSlots" :custom="item.customEnchantments" />
+                        </span>
                         <span>{{ item.name }}</span>
                     </li>
                 </ul>
@@ -45,6 +48,7 @@ import {AudioManager} from '@/babylon/audio/audioManager'
 import {QUEST_MARKER_STAR} from '@/gui/questMarkers'
 import {useI18n} from '@/i18n'
 import {getItemImage} from '@/vue/views/inventory/itemTooltip'
+import ItemSlotPips from '@/vue/views/inventory/ItemSlotPips.vue'
 
 const props = defineProps<{page: ConversationPage, busy: boolean, chat?: boolean}>()
 const emit = defineEmits<{reply: [id: string]}>()
@@ -184,7 +188,8 @@ watch([() => props.page, () => props.busy], async ([, busy]) => {
     line-height: 1.4;
     overflow-wrap: anywhere;
 }
-.conversation-rewards img { width: 42px; height: 42px; object-fit: contain; flex: none; }
+.conversation-reward-icon { position: relative; display: grid; place-items: center; width: 42px; height: 42px; flex: none; --item-slot-pip-size: 7px; }
+.conversation-reward-icon img { width: 88%; height: 88%; object-fit: contain; }
 .conversation-content .conversation-hint {
     margin-top: 6px;
     color: rgb(var(--ui-dark));

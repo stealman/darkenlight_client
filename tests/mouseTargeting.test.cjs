@@ -12,6 +12,8 @@ function fixture(t) {
     camera.setTarget(core.Vector3.Zero())
     const monsters = new Map()
     const visibleMonsters = new Set()
+    const npcs = new Map(), guards = new Map()
+    const visibleNpcs = new Set(), visibleGuards = new Set()
     const surfaces = new Set()
     const pictureMode = ref(false)
     const dependencies = {
@@ -19,7 +21,7 @@ function fixture(t) {
         'vue': {ref},
         '@/babylon/monsters/monsterManager': {MonsterManager: {monsters, visibleMonsters}},
         '@/babylon/character/characterManager': {CharacterManager: {characters: new Map(), visibleCharacters: new Set()}},
-        '@/babylon/npc/npcManager': {NpcManager: {npcs: new Map(), guards: new Map(), visibleNpcs: new Set(), visibleGuards: new Set()}},
+        '@/babylon/npc/npcManager': {NpcManager: {npcs, guards, visibleNpcs, visibleGuards}},
         '@/babylon/world/statics/staticsManager': {StaticsManager: {visibleStatics: []}},
         '@/babylon/world/statics/objects/campObjects': {CampBarrel: class {}, PlankPile: class {}},
         '@/babylon/world/terrainManager': {TerrainManager: {currentCavern: {isSurfaceMesh: mesh => surfaces.has(mesh)}}},
@@ -46,6 +48,18 @@ function fixture(t) {
         visibleMonsters.add(id)
         return monster
     }
+    const addNpc = (id, x, z, guard = false) => {
+        const root = new core.Mesh(`npc-${id}`, scene)
+        const body = core.MeshBuilder.CreateSphere(`npc-body-${id}`, {diameter: 1}, scene)
+        root.position.set(x, 0, z)
+        body.parent = root
+        const npc = {id, model: {model: root}, getObjectType: () => guard ? 'M' : 'N', getRelationToMyPlayer: () => 'ALLY'}
+        const actors = guard ? guards : npcs
+        const visibleActors = guard ? visibleGuards : visibleNpcs
+        actors.set(id, npc)
+        visibleActors.add(id)
+        return npc
+    }
     const click = (x, y, z) => {
         scene.render()
         const screen = core.Vector3.Project(new core.Vector3(x, y, z), core.Matrix.Identity(), scene.getTransformMatrix(),
@@ -56,7 +70,7 @@ function fixture(t) {
             event: {pointerType: 'mouse', button: 0, buttons: 1, clientX: screen.x, clientY: screen.y}})
         return TargetingManager.selectedTarget?.id ?? null
     }
-    return {scene, surfaces, addMonster, click, pictureMode}
+    return {scene, surfaces, addMonster, addNpc, click, pictureMode}
 }
 
 test('picture mode preserves the selected target until normal clicks resume', t => {
@@ -79,13 +93,22 @@ test('click selects the foremost monster where silhouettes overlap and hits eith
     assert.equal(click(-0.55, 0, 0), nearer.id)
 })
 
-test('a miss within 20 pixels selects the monster while clicks outside the margin do not', t => {
+test('a miss within 26 pixels selects the monster while clicks outside the margin do not', t => {
     const {addMonster, click} = fixture(t)
     const rat = addMonster(1, 0, 0)
-    assert.equal(click(0.57, 0.57, 0), null)
-    assert.equal(click(0.8, 0, 0), null)
+    assert.equal(click(0.67, 0.67, 0), null)
+    assert.equal(click(0.9, 0, 0), null)
     assert.equal(click(0, 1, 0), null)
-    assert.equal(click(0.77, 0, 0), rat.id)
+    assert.equal(click(0.85, 0, 0), rat.id)
+})
+
+test('near clicks select visible NPCs and guards', t => {
+    const {addNpc, click} = fixture(t)
+    const npc = addNpc(1, 0, 0)
+    const guard = addNpc(2, 2, 0, true)
+    assert.equal(click(0.92, 0, 0), null)
+    assert.equal(click(0.82, 0, 0), npc.id)
+    assert.equal(click(2.82, 0, 0), guard.id)
 })
 
 test('a direct hit takes priority over a near miss on a closer monster', t => {
@@ -95,23 +118,26 @@ test('a direct hit takes priority over a near miss on a closer monster', t => {
     assert.equal(click(0.68, 0, 2), farther.id)
 })
 
-test('a click between two monsters selects the silhouette closest to the pointer', t => {
-    const {addMonster, click} = fixture(t)
-    const foreground = addMonster(1, -0.55, 0)
+test('a click between a monster and an NPC selects the silhouette closest to the pointer', t => {
+    const {addNpc, addMonster, click} = fixture(t)
+    const foreground = addNpc(1, -0.55, 0)
     const background = addMonster(2, 0.53, 2)
 
     assert.equal(click(0, 0, 0), background.id)
     assert.equal(click(-0.02, 0, 0), foreground.id)
 })
 
-test('click does not select a monster behind opaque terrain', t => {
-    const {scene, surfaces, addMonster, click} = fixture(t)
+test('opaque terrain blocks direct and near clicks on monsters and NPCs', t => {
+    const {scene, surfaces, addMonster, addNpc, click} = fixture(t)
     addMonster(1, 0, 1)
-    const wall = core.MeshBuilder.CreateBox('wall', {size: 1}, scene)
+    addNpc(2, 1.6, 1)
+    const wall = core.MeshBuilder.CreateBox('wall', {width: 5, height: 1, depth: 1}, scene)
     wall.position.z = -1
     surfaces.add(wall)
     assert.equal(click(0, 0, 0), null)
     assert.equal(click(0.58, 0, 1), null)
+    assert.equal(click(1.6, 0, 1), null)
+    assert.equal(click(2.38, 0, 1), null)
 })
 
 test('revealed cavern faces allow picking through them while opaque faces in the same mesh still block', t => {
@@ -153,6 +179,6 @@ test('click follows the current skinned pose of the rendered monster', t => {
     mesh.skeleton = skeleton
     bone.setPosition(new core.Vector3(0.65, 0, 0))
 
-    assert.equal(click(-0.2, 0, 0), null)
+    assert.equal(click(-0.33, 0, 0), null)
     assert.equal(click(0.85, 0, 0), rat.id)
 })

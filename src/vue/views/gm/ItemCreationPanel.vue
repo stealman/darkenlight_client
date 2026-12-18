@@ -137,8 +137,6 @@ const createItem = () => {
         const safeQuality = Math.max(0, toSafeNumber(quality.value, 0))
         GMManager.createItem(itemType.value, safeCodebookId, null, safeQuality)
     }
-
-    closeDialog()
 }
 
 const onDialogKeyDown = (event) => {

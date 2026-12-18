@@ -19,10 +19,12 @@
                     @pointermove="onSlotPointerMove($event)"
                     @pointerup="onSlotPointerUp(slotIndex - 1, $event)"
                     @pointercancel="cancelSlotPointer"
-                    @click="getSlotActionLabel && emit('slot-activate', slotIndex - 1)"
+                    @click="getSlotActionLabel && emit('slot-activate', slotIndex - 1, $event)"
                 >
                     <template v-if="slotImages[slotIndex - 1]">
                         <img :src="slotImages[slotIndex - 1]" alt="Inventory item" class="inventory-item-image" draggable="false" />
+                        <ItemSlotPips v-if="items[slotIndex - 1]?.openEnchantSlots || items[slotIndex - 1]?.customEnchantments?.length"
+                            :count="items[slotIndex - 1].openEnchantSlots" :custom="items[slotIndex - 1].customEnchantments" />
                         <span
                             v-if="getDurabilityStatus(slotIndex - 1)"
                             class="item-durability-indicator"
@@ -51,7 +53,8 @@
 
 <script setup lang="ts">
 import { onMounted, onUnmounted, ref } from 'vue'
-import type {EquipmentRarity} from '@game/character/items/enchantments'
+import type {EnchantmentKind, EquipmentRarity} from '@game/character/items/enchantments'
+import ItemSlotPips from './ItemSlotPips.vue'
 
 type WeaponMarker = 'primary' | 'secondary'
 
@@ -59,7 +62,7 @@ const props = defineProps<{
     slotCount: number
     columnCount?: number
     slotImages: Array<string | null>
-    items: readonly {rarity?: EquipmentRarity}[]
+    items: readonly {rarity?: EquipmentRarity, openEnchantSlots?: number, customEnchantments?: readonly EnchantmentKind[]}[]
     getMarkers: (index: number) => WeaponMarker[]
     getStackCount: (index: number) => number | null
     getDurabilityStatus: (index: number) => string | null

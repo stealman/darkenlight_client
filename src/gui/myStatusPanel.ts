@@ -3,7 +3,7 @@ import { MyPlayer } from '@/data/myPlayer'
 import { ClientAffectGroup } from '@/data/affects'
 import { TooltipOverlayContent, TooltipOverlayManager } from '@/gui/tooltipOverlayManager'
 import { isItemIconUrl } from '@/gui/uiIconManager'
-import { t } from '@/i18n'
+import { getLocale, t } from '@/i18n'
 import {getMealBonusRows} from '@/data/items/mealBonuses'
 
 export const MyStatusPanel = {
@@ -279,6 +279,8 @@ export const MyStatusPanel = {
     },
     buildMyStatusTooltipContent(): TooltipOverlayContent {
         const myChar = MyPlayer.myChar
+        const regen = (rate?: number) => rate == null ? '' :
+            ' (+' + (myChar.dead ? 0 : rate).toLocaleString(getLocale(), {maximumFractionDigits: 2}) + '/s)'
         const gameClass = myChar?.gameClass
         const gameClassKey = gameClass?.key.toLowerCase() ?? ''
         const classLocalizationKey = gameClassKey ? `classes.${gameClassKey}` : ''
@@ -286,26 +288,27 @@ export const MyStatusPanel = {
         const rows = [
             {
                 label: t('common.health'),
-                value: `${Math.max(0, myChar?.hp ?? 0)} / ${Math.max(0, myChar?.maxHp ?? 0)}`,
+                className: 'ui-tooltip-row--health',
+                value: `${Math.max(0, myChar?.hp ?? 0)} / ${Math.max(0, myChar?.maxHp ?? 0)}${regen(myChar?.regen?.hp)}`,
             },
             {
                 label: t('common.stamina'),
-                value: `${Math.max(0, myChar?.st ?? 0)} / ${Math.max(0, myChar?.maxSt ?? 0)}`,
+                className: 'ui-tooltip-row--stamina',
+                value: `${Math.max(0, myChar?.st ?? 0)} / ${Math.max(0, myChar?.maxSt ?? 0)}${regen(myChar?.regen?.st)}`,
             },
         ]
 
         if ((myChar?.maxMp ?? 0) > 0) {
             rows.splice(1, 0, {
                 label: t('common.mana'),
-                value: `${Math.round(Math.max(0, myChar?.mp ?? 0))} / ${Math.round(Math.max(0, myChar?.maxMp ?? 0))}`,
+                className: 'ui-tooltip-row--mana',
+                value: `${Math.round(Math.max(0, myChar?.mp ?? 0))} / ${Math.round(Math.max(0, myChar?.maxMp ?? 0))}${regen(myChar?.regen?.mp)}`,
             })
         }
 
         return {
-            title: myChar?.name ?? '',
-            titleMeta: gameClass ? (localizedClassName === classLocalizationKey ? gameClass.name : localizedClassName) : null,
-            titleClassName: 'ui-tooltip-title--character-name ui-text-gradient',
-            titleMetaClassName: gameClassKey
+            title: gameClass ? (localizedClassName === classLocalizationKey ? gameClass.name : localizedClassName) : '',
+            titleClassName: gameClassKey
                 ? `ui-tooltip-title-meta--character-class ui-text-gradient ui-text-gradient--accent ui-tooltip-title-meta--${gameClassKey}`
                 : null,
             rows,

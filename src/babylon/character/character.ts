@@ -60,6 +60,7 @@ class Character implements Attackable, EffectTarget {
     maxMp: number = 100
     st: number = 100
     maxSt: number = 100
+    regen?: AttackableBasicTO['regen']
     stPercent: number = 100
 
     name: string = "Player"
@@ -132,6 +133,7 @@ class Character implements Attackable, EffectTarget {
     private burningFlamesCharge: BurningFlamesCharge | null = null
     private healingSpellCharge: HealingSpellEffect | null = null
     private stopSpellCastingSound?: () => void
+    private stopCraftingSound?: () => void
     private spellCastDuration: number = MagicArrow.castDuration
     publiclyVisibleAffects: Map<number, PubliclyVisibleAffect> = new Map<number, PubliclyVisibleAffect>()
 
@@ -145,6 +147,7 @@ class Character implements Attackable, EffectTarget {
             this.hp = data.hp
             this.mp = data.mp
             this.st = data.st
+            this.regen = data.regen
             this.maxHp = data.mhp
             this.hpPercent = (this.hp / this.maxHp) * 100
             this.maxMp = data.mmp
@@ -620,11 +623,18 @@ class Character implements Attackable, EffectTarget {
     }
 
     startCrafting(data: CharacterCraftingMessage) {
-        return startCrafting.call(this, data)
+        startCrafting.call(this, data)
+        this.stopCraftingSound = AudioManager.playCraftingSound(data.type, this.isMyChar() ? undefined : this.pos)
     }
 
     finishCrafting(data: CharacterCraftingResultMessage) {
+        this.clearCraftingSound()
         return finishCrafting.call(this, data)
+    }
+
+    private clearCraftingSound() {
+        this.stopCraftingSound?.()
+        this.stopCraftingSound = undefined
     }
 
     clearTimedAction() {
@@ -634,6 +644,7 @@ class Character implements Attackable, EffectTarget {
         }
         this.stopSpellCastingSound?.()
         this.stopSpellCastingSound = undefined
+        this.clearCraftingSound()
         this.activeTimedAction = null
         this.magicArrowEffect?.dispose()
         this.magicArrowEffect = null
@@ -760,6 +771,7 @@ class Character implements Attackable, EffectTarget {
                 const elapsed = this.spellCastDuration
                 this.model?.updateSpellStance(elapsed, 1, elapsed)
             }
+            this.clearCraftingSound()
             this.activeTimedAction = null
         }
     }
@@ -785,6 +797,7 @@ class Character implements Attackable, EffectTarget {
     }
 
     basicDataChange(data: AttackableBasicTO) {
+        if (data.regen) this.regen = data.regen
         this.hpPercent = data.hpp
         if (data.hp != null) {
             this.hp = data.hp

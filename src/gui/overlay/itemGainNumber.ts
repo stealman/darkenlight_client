@@ -1,9 +1,35 @@
 import Character from '@/babylon/character/character'
 import { Item } from '@/data/items/item'
+import {getSocketGemColor} from '@/data/items/enchantmentColors'
 import { MyPlayer } from '@/data/myPlayer'
 import { CharacterManager } from '@/babylon/character/characterManager'
 import { CanvasTextUtils } from '@/gui/canvasTextUtils'
 import { OverlayManager } from '@/gui/overlay/overlayManager'
+
+const gemSprites = new Map<string, HTMLCanvasElement>()
+
+function getGemSprite(color: string): HTMLImageElement | HTMLCanvasElement | undefined {
+    const cached = gemSprites.get(color)
+    if (cached) return cached
+    const texture = OverlayManager.getItemGainIcon('/images/icons/enchant-socket.png')
+    if (!texture?.complete || !texture.naturalWidth) return
+    if (color === 'transparent') return texture
+
+    const sprite = document.createElement('canvas')
+    const size = texture.naturalWidth
+    sprite.width = sprite.height = size
+    const ctx = sprite.getContext('2d')
+    if (!ctx) return
+    ctx.drawImage(texture, 0, 0)
+    // The outer 10% of the socket is the gold bezel.
+    ctx.globalCompositeOperation = 'color'
+    ctx.fillStyle = color
+    ctx.beginPath()
+    ctx.arc(size / 2, size / 2, size * 0.4, 0, Math.PI * 2)
+    ctx.fill()
+    gemSprites.set(color, sprite)
+    return sprite
+}
 
 export class ItemGainNumber {
     tgtCharacter: Character
@@ -14,7 +40,8 @@ export class ItemGainNumber {
     expiresAt: number
     static ttl: number = 2000
 
-    constructor(character: Character, text: string, iconUrl: string | null, startTime: number, readonly color = '#f0f0f0') {
+    constructor(character: Character, text: string, iconUrl: string | null, startTime: number, readonly color = '#f0f0f0',
+                readonly openEnchantSlots = 0, private readonly filledSlotColors: readonly string[] = []) {
         this.tgtCharacter = character
         this.text = text
         this.iconUrl = iconUrl
@@ -29,7 +56,14 @@ export class ItemGainNumber {
         }
         const itemWithImageUrl = item as Item & { imageUrl?: string | null }
         const itemIconUrl = itemWithImageUrl.imageUrl || item.imgUrl || null
-        return new ItemGainNumber(character, `${Math.floor(quantity)}`, itemIconUrl, time)
+        const customEnchantments = item.customEnchantments
+        const theme = customEnchantments.length ? getComputedStyle(document.documentElement) : null
+        const filledSlotColors = customEnchantments.map(kind => {
+            const token = getSocketGemColor(kind)
+            const channels = token && theme?.getPropertyValue(token).trim()
+            return channels ? `rgb(${channels})` : 'transparent'
+        })
+        return new ItemGainNumber(character, `${Math.floor(quantity)}`, itemIconUrl, time, undefined, item.openEnchantSlots, filledSlotColors)
     }
 
     render(ctx: CanvasRenderingContext2D) {
@@ -75,6 +109,28 @@ export class ItemGainNumber {
 
         if (hasIcon) {
             ctx.drawImage(icon, blockStartX, -2 - iconSize / 2, iconSize, iconSize)
+            if (this.openEnchantSlots || this.filledSlotColors.length) {
+                ctx.save()
+                const radius = Math.max(2, iconSize * 0.08)
+                ctx.lineWidth = 1
+                for (let slot = 0; slot < this.openEnchantSlots + this.filledSlotColors.length; slot++) {
+                    const px = blockStartX + radius + slot * (2 * radius + 1)
+                    const py = -2 + iconSize / 2 - radius
+                    const color = this.filledSlotColors[slot]
+                    const gem = color ? getGemSprite(color) : undefined
+                    if (gem) {
+                        ctx.drawImage(gem, px - radius, py - radius, 2 * radius, 2 * radius)
+                        continue
+                    }
+                    ctx.beginPath()
+                    ctx.arc(px, py, radius, 0, Math.PI * 2)
+                    ctx.strokeStyle = color ? '#151515' : '#c9a868'
+                    ctx.fillStyle = color ?? '#151515'
+                    ctx.fill()
+                    ctx.stroke()
+                }
+                ctx.restore()
+            }
         }
 
         if (tightText) {

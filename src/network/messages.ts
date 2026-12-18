@@ -488,6 +488,16 @@ export class NpcSellMsg implements Message {
     }
 }
 
+export class NpcPurificationMsg implements Message {
+    t = 82
+    constructor(public d: {id: number, requestId: number, itemId?: number, quoteId?: number}) {}
+}
+
+export class NpcEnchantingMsg implements Message {
+    t = 83
+    constructor(public d: {id: number, requestId: number, itemId?: number, quoteId?: number, essenceId?: number}) {}
+}
+
 export class BankOpenMsg implements Message {
     t: number = 27
     d: any

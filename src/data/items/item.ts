@@ -2,7 +2,7 @@ import type { ItemTO } from '@/network/messageIfs'
 import { ConsumablesCodebook } from './consumablesCodebook'
 import { t } from '@/i18n'
 import { LeatherArmorModelIds } from '@game/character/items/codebook/armorsCodebook'
-import type {EquipmentRarity} from '@game/character/items/enchantments'
+import type {EnchantmentKind, EquipmentRarity} from '@game/character/items/enchantments'
 import type {WeaponElementalDamage} from '@game/game/mechanics/constants'
 
 const itemTypeLocalizationSections: Record<string, string> = {
@@ -26,6 +26,16 @@ export function getLocalizedItemName(itemType: string, name: string): string {
 export function getItemRarity(attributes: Map<string, number | string> | Record<string, number | string> | undefined): EquipmentRarity | undefined {
     const rarity = attributes instanceof Map ? attributes.get('rarity') : attributes?.rarity
     return rarity === 'green' || rarity === 'blue' ? rarity : undefined
+}
+
+export function getOpenEnchantSlots(attributes?: Map<string, number | string> | Record<string, number | string>): number {
+    const count = Number(attributes instanceof Map ? attributes.get('openEnchantSlots') : attributes?.openEnchantSlots)
+    return Number.isSafeInteger(count) && count > 0 ? count : 0
+}
+
+export function getCustomEnchantments(attributes?: Map<string, number | string> | Record<string, number | string>): EnchantmentKind[] {
+    const kinds = attributes instanceof Map ? attributes.get('customEnchantments') : attributes?.customEnchantments
+    return typeof kinds === 'string' && kinds ? kinds.split(',') as EnchantmentKind[] : []
 }
 
 export class Item {
@@ -85,6 +95,18 @@ export class Item {
 
     get rarity(): EquipmentRarity | undefined {
         return getItemRarity(this.atts)
+    }
+
+    get openEnchantSlots(): number {
+        return getOpenEnchantSlots(this.atts)
+    }
+
+    get customEnchantments(): EnchantmentKind[] {
+        return getCustomEnchantments(this.atts)
+    }
+
+    get essenceValue(): number {
+        return this.enchantmentValue('essenceValue')
     }
 
     private enchantmentValue(key: string): number {

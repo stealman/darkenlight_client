@@ -65,6 +65,7 @@
             <BotDetailsDialog ref="botDetailsDialog" />
 
             <AreaAnnouncement v-if="gameHudActive" :quest-announcement="questAnnouncement"
+                @skill-shown="AudioManager.playSkillUp()"
                 @quest-shown="AudioManager.playNewQuest()" @quest-dismissed="StoryManager.dismissQuestAnnouncement()" />
             <OnScreenMessages />
         </div>
@@ -130,7 +131,7 @@
     <InventoryDialog ref="inventoryDialog" v-show="displayInventoryDialog" @close="displayInventoryDialog = false" />
     <CharacterDialog ref="characterDialog" v-show="displayCharacterDialog" :visible="displayCharacterDialog" @close="displayCharacterDialog = false" />
     <CraftingDialog v-if="displayCraftingDialog" ref="craftingDialog" @close="onCloseCraftingMenu" />
-    <NpcUseDialog ref="npcUseDialog" v-show="displayNpcUseDialog && !worldLoading" @close="displayNpcUseDialog = false" />
+    <NpcUseDialog ref="npcUseDialog" v-show="npcUseDialogActive" :active="npcUseDialogActive" @close="displayNpcUseDialog = false" />
     <ConversationDialog v-if="gameSessionActive && conversation" :page="conversation" :busy="awaitingReply"
         @reply="StoryManager.replyToConversation($event)" />
     <GameDialog v-if="gameSessionActive && mineEntranceClosed" window-class="adaptive" content-class="dialog-content--modal"
@@ -339,6 +340,7 @@ const displayInventoryDialog = ref(false)
 const displayCharacterDialog = ref(false)
 const displayCraftingDialog = ref(false)
 const displayNpcUseDialog = ref(false)
+const npcUseDialogActive = computed(() => displayNpcUseDialog.value && !worldLoading.value)
 const displayContainerDialog = ref(false)
 const signpostEntries = SignpostReader.entries
 const autoLoginTemporarilyDisabled = true

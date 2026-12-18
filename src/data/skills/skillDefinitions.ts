@@ -1,5 +1,19 @@
 import type {SkillKey} from '@/network/messageIfs'
 
+export const skillRankTranslationKeys: Partial<Record<number, string>> = {
+    0: 'skills.ranks.untrained',
+    1: 'skills.ranks.novice',
+    2: 'skills.ranks.neophyte',
+    3: 'skills.ranks.apprentice',
+    4: 'skills.ranks.expert',
+    5: 'skills.ranks.journeyman',
+    6: 'skills.ranks.veteran',
+    7: 'skills.ranks.master',
+    8: 'skills.ranks.highMaster',
+    9: 'skills.ranks.exemplar',
+    10: 'skills.ranks.grandmaster',
+}
+
 export type SkillCategoryKey = 'weapons' | 'armor' | 'utility' | 'gathering' | 'magic'
 
 export type SkillDefinition = {
