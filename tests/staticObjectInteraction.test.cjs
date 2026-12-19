@@ -3,6 +3,47 @@ const {test} = require('node:test')
 const core = require('babylonjs')
 const {loadTsWithStubs} = require('./loadTsWithStubs.cjs')
 
+test('two barrels share the body and lid batches and only the active lid moves', () => {
+    const {Vector2, Vector3} = core
+    const makeBatch = () => ({prefab: {matrices: [], uvData: [], matrixBuffer: new Float32Array(32)}})
+    const BarrelBodies = makeBatch(), BarrelLids = makeBatch()
+    const WorldRenderer = {
+        getSnowContactHeight: () => undefined,
+        addTerrainContactBlock(matrix, uv, blend, reach, damp, contact, target) {
+            target.prefab.matrices.push(matrix)
+        },
+    }
+    const deps = {
+        '@babylonjs/core': core,
+        '@/babylon/world/staticPrismBatch': {BarrelBodies, BarrelLids},
+        '@/babylon/world/worldRenderer': {WorldRenderer},
+        '@/babylon/materials': {MaterialEnum1: {WOOD_1: {uv: Vector2.Zero()}, WOOD_2: {uv: Vector2.Zero()}}},
+        '@/babylon/scene/lights': {Lights: {indoor: false}},
+        '@/babylon/world/statics/staticsCodebook': {StaticObjectsCodebook: new Map([[305, {sizeX: 1, sizeZ: 1}]])},
+    }
+    deps['@/babylon/world/statics/objects/baseStaticObject'] = loadTsWithStubs(
+        'src/babylon/world/statics/objects/baseStaticObject.ts', deps)
+    const {CampBarrel} = loadTsWithStubs('src/babylon/world/statics/objects/campObjects.ts', deps)
+    const barrels = [0, 1].map(x => new CampBarrel(305, new Vector3(x, 0, 0)))
+    for (const barrel of barrels) barrel.render()
+    for (const {prefab} of [BarrelBodies, BarrelLids]) {
+        assert.equal(prefab.matrices.length, 2)
+        prefab.matrices.forEach((m, i) => prefab.matrixBuffer.set(m.m, i * 16))
+    }
+    const lids = BarrelLids.prefab.matrixBuffer
+    const bodies = BarrelBodies.prefab.matrixBuffer.slice()
+    const rest = lids[13]
+    barrels[1].setBounce(true, 0)
+    barrels[1].onFrame(1, 0)
+    assert(barrels[1].onFrame(1, Math.PI / CampBarrel.BOUNCE_SPEED))
+    assert.equal(lids[13], rest)
+    assert(Math.abs(lids[29] - rest - CampBarrel.BOUNCE_HEIGHT) < 1e-6)
+    assert.deepEqual(BarrelBodies.prefab.matrixBuffer, bodies)
+    barrels[1].setBounce(false, 400)
+    barrels[1].onFrame(1, 420)
+    assert.equal(lids[29], rest)
+})
+
 test('mouse and touch activate the hit barrel or stone through the opportunity actions', () => {
     const {Observable, PointerEventTypes, Vector2, Vector3} = core
     const player = {worldId: 7, myChar: {pos: Vector3.Zero()}, isDead: {value: false}}
@@ -19,11 +60,11 @@ test('mouse and touch activate the hit barrel or stone through the opportunity a
             getSizeX() { return 1 }
             getSizeZ() { return 1 }
         }},
-        '@/babylon/world/staticPrismBatch': {LowDetailDodecagonalPrisms: {}, StaticPrisms: {}},
+        '@/babylon/world/staticPrismBatch': {BarrelBodies: {}, BarrelLids: {}},
+        '@/babylon/materials': {MaterialEnum1: {WOOD_1: {uv: Vector2.Zero()}, WOOD_2: {uv: Vector2.Zero()}}},
     })
-    const uv = Vector2.Zero()
-    const nearestBarrel = new CampBarrel(305, new Vector3(1, 0, 0), uv, uv, uv, {containerId: 'near'})
-    const hitBarrel = new CampBarrel(305, new Vector3(2, 0, 0), uv, uv, uv, {containerId: 'hit'})
+    const nearestBarrel = new CampBarrel(305, new Vector3(1, 0, 0), {containerId: 'near'})
+    const hitBarrel = new CampBarrel(305, new Vector3(2, 0, 0), {containerId: 'hit'})
     const makeStone = z => ({position: new Vector3(0, 0, z), getSizeX: () => 1, getSizeZ: () => 1})
     const nearestStone = makeStone(1)
     const hitStone = makeStone(1.5)

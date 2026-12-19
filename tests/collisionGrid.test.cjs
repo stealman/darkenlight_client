@@ -6,7 +6,6 @@ const ts = require('typescript')
 
 function createLoader(core) {
     const cache = new Map()
-    const material = new Proxy({}, {get: (_target, key) => key === 'uv' ? new core.Vector2() : material})
     const dependencies = {
         '@babylonjs/core': core,
         vue: require('vue'),
@@ -21,8 +20,6 @@ function createLoader(core) {
         },
         '@/babylon/world/staticPrismBatch': {staticShapeBatches: [], StaticPrisms: {prefab: null}},
         '../stoneBatch': {StoneBatch: {clear() {}, flush() {}}},
-        '@/babylon/materials': {MaterialEnum1: material, TerrainEnum1: material,
-            MaterialEnumTrans: material, Materials: material},
         '@/babylon/scene/lights': {Lights: new Proxy({}, {get: () => () => {}})},
         '@/babylon/world/masonryBatch': {masonryBatches: [], MasonryWithoutSun: {prefab: null}, MasonryBatch: {prefab: null}},
         '@game/world/treeAppearance': require('../../../server/darkenlight_server/src/world/treeAppearance.ts'),
@@ -51,6 +48,7 @@ function createLoader(core) {
         })
         return exports
     }
+    dependencies['@/babylon/materials'] = load('@/babylon/materials')
     return {load, dependencies}
 }
 

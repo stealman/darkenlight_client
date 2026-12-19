@@ -203,7 +203,9 @@ test('dropped essences use the transparent inventory sprite without masking dark
         assert.equal(type.material.opacityTexture, null)
         assert.equal(type.material.albedoTexture.getAlphaFromRGB, false)
         assert.equal(type.material.useAlphaFromAlbedoTexture, true)
-        assert.equal(type.material.transparencyMode, core.PBRMaterial.PBRMATERIAL_ALPHABLEND)
+        assert.equal(type.material.transparencyMode, core.PBRMaterial.PBRMATERIAL_ALPHATEST)
+        assert.equal(type.material.needAlphaTesting(), true)
+        assert.equal(type.material.needAlphaBlending(), false)
         const other = manager.getOrCreateFlatType({item: {imgUrl: 'images/items/resources/cloth.png'}})
         assert.equal(other.material.transparencyMode, core.PBRMaterial.PBRMATERIAL_ALPHABLEND)
     } finally {

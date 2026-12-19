@@ -1,7 +1,7 @@
 import { Constants, Matrix, Mesh, Scene, ShaderMaterial, ShadowDepthWrapper, TransformNode,
     Vector2, Vector3, VertexData } from '@babylonjs/core'
 import { PBRCustomMaterial } from '@babylonjs/materials'
-import { FrostmereCampWood, MaterialEnum1, Materials } from '@/babylon/materials'
+import { FROSTMERE_WOOD_ALBEDO, FrostmereCampWood, MaterialEnum1, Materials } from '@/babylon/materials'
 import { Lights } from '@/babylon/scene/lights'
 import { Settings } from '@/settings/settings'
 import { Prefab } from '../worldRenderer'
@@ -76,15 +76,15 @@ function createWoodBody(mesh: Mesh, torch = false) {
     material.maxSimultaneousLights = block.maxSimultaneousLights
     material.AddAttribute('uvc')
     const cut = MaterialEnum1.WOOD_CUT.uv
-    material.Vertex_Definitions('attribute vec2 uvc; varying vec3 vLog;')
+    material.Vertex_Definitions('attribute vec2 uvc; varying vec4 vLog;')
     material.Vertex_Before_PositionUpdated(`
         bool campWood = distance(uvc, vec2(${FrostmereCampWood.pale.x}, ${FrostmereCampWood.pale.y})) < 0.01;
         vec2 cutCell = campWood ? vec2(${FrostmereCampWood.cut.x}, ${FrostmereCampWood.cut.y}) : vec2(${cut.x}, ${cut.y});
         vec2 cell = uv.x > 1.0 ? cutCell : uvc;
         uvUpdated = cell + vec2(0.07) + vec2(uv.x > 1.0 ? uv.x - 2.0 : uv.x, uv.y) * 0.86;
-        vLog = position;
+        vLog = vec4(position, campWood ? ${FROSTMERE_WOOD_ALBEDO} : 1.0);
     `)
-    material.Fragment_Definitions(`varying vec3 vLog; ${terrainNoiseShader}`)
+    material.Fragment_Definitions(`varying vec4 vLog; ${terrainNoiseShader}`)
     material.Fragment_Before_Lights(torch ? `
         float torchChar = 0.0;
         if (torchHighDetail > 0.5) {
@@ -95,7 +95,7 @@ function createWoodBody(mesh: Mesh, torch = false) {
     ` : `
         float edge = terrainProceduralNoise(vLog.xz * 9.0 + vLog.y * 7.0);
         float charcoal = smoothstep(-0.12, 0.41, vLog.y + edge * 0.26);
-        surfaceAlbedo *= mix(vec3(0.72, 0.63, 0.54), vec3(0.13, 0.10, 0.085), charcoal);
+        surfaceAlbedo *= mix(vec3(0.72, 0.63, 0.54) * vLog.w, vec3(0.13, 0.10, 0.085), charcoal);
     `)
     if (torch) {
         material.AddUniform('torchHighDetail', 'float', 1)

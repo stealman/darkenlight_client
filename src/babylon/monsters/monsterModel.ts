@@ -21,6 +21,7 @@ import { AudioManager, FootStepSpeeds, FootStepTypes } from '@/babylon/audio/aud
 import { AudioUtils } from '@/babylon/audio/audioUtils'
 import { WATER_BLOCK_TYPE } from '@/babylon/world/terrainManager'
 import { WorldRenderer } from '@/babylon/world/worldRenderer'
+import { StepMarksRenderer } from '@/babylon/world/stepMarksRenderer'
 import { Settings } from '@/settings/settings'
 import { Lights } from '@/babylon/scene/lights'
 import { MyPlayer } from '@/data/myPlayer'
@@ -28,6 +29,10 @@ import { worldLoading } from '@/gui/worldLoading'
 import { getMonsterAttackAnimationSpeed, MonsterAttackEffects, type MonsterAttackEffectKind } from '@/babylon/gfx/monsterAttackEffect'
 import type { MonsterIdleSunShadow } from './monsterIdleSunShadow'
 import type { MonsterIdleBodyBatch, MonsterIdleModel } from './monsterIdleModel'
+import type { MonsterFall } from './codebook/monsterBonesAnims'
+import { bodyContacts, type BodyContact } from './monsterGroundBlend'
+
+export const MONSTER_CORPSE_MS = 4000
 
 const FAR_LOD_DISTANCE_SQUARED = 26 ** 2
 const NEAR_LOD_DISTANCE_SQUARED = 24 ** 2
@@ -75,8 +80,8 @@ export class MonsterModel implements EquipBearer {
     spearAttackAnims: MeshAnimation[] = []
     attackBowAnim: MeshAnimation | undefined
     venomSpitAnim: MeshAnimation | undefined
-    deadAnim: MeshAnimation | undefined
-    alternateDeadAnim: MeshAnimation | undefined
+    deadAnim: MonsterFall | undefined
+    alternateDeadAnim: MonsterFall | undefined
     activeAnims: Set<MeshAnimation>
     pendingAttackSoundAnim: MeshAnimation | null = null
 
@@ -92,7 +97,10 @@ export class MonsterModel implements EquipBearer {
     jawBone?: Bone
 
     isDying: boolean = false
-    fadeOutTimer: number = 0
+    private pendingImpact?: MonsterFall
+    private contact?: BodyContact
+    private sinkAt = 0
+    private fallOriginY = 0
 
     constructor(monsterType: MonsterType, parent: Monster) {
         this.parent = parent
@@ -257,16 +265,39 @@ export class MonsterModel implements EquipBearer {
             }
         }
 
-        // Dying fade out
-        if (this.isDying && this.fadeOutTimer > 0 && new Date().getTime() > this.fadeOutTimer) {
-            // burrow into the ground while fading out
-            this.node.position.y -= 0.003 * Renderer.animationSpeedRatio
+        const fall = this.pendingImpact
+        if (fall && (!fall.running || fall.fromFrame + fall.actualFrame >= fall.impactFrame)) {
+            this.pendingImpact = undefined
+            // Some rigs fall a whole tile away from their standing position.
+            const bone = this.skeleton.bones.find(b => b.name === fall.impactBone)
+            this.skeleton.prepare()
+            const {x, z} = bone?.getAbsolutePosition(this.mesh) ?? this.node.position
+            const surface = StepMarksRenderer.addBodyImpact(x, this.fallOriginY, z, this.type.boxHeight)
+            if (surface) {
+                this.contact = {...surface, depth: 0}
+                bodyContacts.set(this.mesh, this.contact)
+            }
         }
+    }
+
+    private updateSink() {
+        if (this.deadAnim?.running || this.alternateDeadAnim?.running) return
+        const now = Date.now()
+        if (!this.sinkAt) this.sinkAt = now + 120
+        if (now <= this.sinkAt) return
+        // Ease in after the last pose and bury even tall folded limbs before the clone is released.
+        const duration = Math.max(1, this.parent.killedTime + MONSTER_CORPSE_MS - this.sinkAt)
+        const t = Math.min(1, (now - this.sinkAt) / duration)
+        const depth = 0.9 * t * t
+        this.node.position.y = this.fallOriginY - depth
+        if (this.contact) this.contact.depth = depth
     }
 
     private resolveMovement(timeRate: number, walking?: boolean): boolean {
         let catchingUp = false
-        if (!this.isDying) {
+        if (this.isDying) {
+            this.updateSink()
+        } else {
             const dx = this.parent.pos.x - this.node.position.x
             const dz = this.parent.pos.z - this.node.position.z
             const positionBlend = -Math.expm1(-POSITION_BLEND_RATE * timeRate)
@@ -563,11 +594,8 @@ export class MonsterModel implements EquipBearer {
 
         this.isDying = true
         this.disposeWeaponTrail()
-        const fadeDelay = 525 * (2.5 / deathAnimationSpeed)
-        const fallDuration = MonsterCodebook.usesKoboldRig(this.type.templateId) && animation
-            ? (animation.toFrame - animation.fromFrame) / (0.06 * deathAnimationSpeed)
-            : 0
-        this.fadeOutTimer = Date.now() + Math.max(fadeDelay, fallDuration)
+        this.fallOriginY = this.node.position.y
+        this.pendingImpact = animation
 
         AudioManager.playDeathRattle(this.parent.mobType.monsterSoundType, this.parent.pos)
     }
@@ -689,6 +717,7 @@ export class MonsterModel implements EquipBearer {
         }
 
         this.removeFromView()
+        if (this.contact) bodyContacts.delete(this.mesh)
         this.equipSet.forEach(item => item.disposeWeaponTrail())
         this.equipSet.clear()
         this.weaponEquipItem = null

@@ -197,8 +197,11 @@ export const UiIconManager = {
         }
 
         try {
-            const pathName = new URL(iconUrl, window.location.href).pathname
-            return UI_IMAGE_PATH_PREFIXES.some((prefix) => pathName.startsWith(prefix)) ? pathName : null
+            // The manifest is rooted at /images even when the game runs under /game/.
+            const path = new URL(iconUrl, document.baseURI || window.location.href).pathname
+            const base = import.meta.env.BASE_URL
+            const key = base !== '/' && path.startsWith(base) ? path.slice(base.length - 1) : path
+            return UI_IMAGE_PATH_PREFIXES.some(prefix => key.startsWith(prefix)) ? key : null
         } catch {
             return null
         }

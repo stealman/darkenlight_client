@@ -5,7 +5,7 @@ import { hasPrimitiveCampRoof, primitiveCampScale, PrimitiveCamp, type Primitive
 import { clothSurfaceShader } from '../clothSurfaceShader'
 import { buildMountedLanternGeometry, buildPrimitiveCampGeometry, buildPrimitiveDwellingGeometry,
     buildPrimitiveDwellingShadowGeometry, buildPrimitiveRoofedPropShadowGeometry, campFenceVariants, CAMP_CERAMIC_SURFACE, CAMP_LEATHER_SURFACE,
-    FALLEN_FENCE_WOOD_PART, FIRST_FENCE_POST_PART,
+    CAMP_PAINTED_LEATHER, FALLEN_FENCE_WOOD_PART, FIRST_FENCE_POST_PART,
     LEAN_TO_ROOF_PART, TEEPEE_LANTERN_MOUNT, WIND_CLOTH_PART } from './primitiveCampGeometry'
 import { configureHouseReveal, getHouseVisibility } from '../buildings/houseVisibility'
 import { HouseCutoutQuery } from '../buildings/houseCutoutQuery'
@@ -63,14 +63,38 @@ const campSurfaceAtlasShader = /* glsl */ `
         vec3 neutral = leather ? vec3(.198,.128,.081) : vec3(.127,.087,.055);
         return toLinearSpace(texel) * mix(vec3(1.), tint / neutral, .7);
     }
+    // Iron oxide and chalk follow the cut of each pelt. Use the existing hide grain
+    // to wear through the paint without sampling a second texture.
+    vec3 campPaint(vec3 hide, vec2 uv, float grain) {
+        float y = uv.y + (grain - .44) * .046;
+        float band = abs(y - .76);
+        float x = abs(fract(uv.x * 3.) - .5);
+        float diamond = x + band * 3.6;
+        float border = 1. - smoothstep(.124, .143, band);
+        float chalk = 1. - smoothstep(.025, .060, abs(diamond - .31));
+        chalk = max(chalk, 1. - smoothstep(.005, .014, abs(band - .111)));
+        chalk = max(chalk, 1. - smoothstep(.065, .11, diamond));
+        vec3 pigment = mix(vec3(.145, .025, .012), vec3(.71, .55, .33), chalk);
+        pigment *= .37 + grain * 1.18;
+        return mix(hide, pigment, border * (.30 + .55 * smoothstep(.29, .51, grain)));
+    }
     vec3 campCeramicSample(vec2 uv) {
         // Mirrored coordinates keep the color continuous where the clay wraps around.
         vec2 clayUV = vec2(1. - abs(2. * uv.x - 1.), uv.y) * .88 + .06;
         return campAtlasColor(vec2(768.,0.), vec2(256.,512.), clayUV);
     }
-    vec3 campCeramicColor(vec3 texel, vec3 tint, float v) {
-        float wornLip = smoothstep(.66,.75,v) * (1. - smoothstep(.85,.94,v));
-        return toLinearSpace(texel) * (.72 + tint * 1.65) * (1. + .17 * wornLip);
+    vec3 campCeramicColor(vec3 texel, vec3 tint, vec2 uv) {
+        // The clay grain breaks up the slip along the shoulder and around the rim.
+        float y = uv.y + (texel.g - .32) * .034;
+        float band = abs(y - .465);
+        float lozenge = abs(fract(uv.x * 10.) - .5) + band * 4.1;
+        float chalk = 1. - smoothstep(.04, .095, abs(lozenge - .31));
+        chalk = max(chalk, 1. - smoothstep(.008, .016, abs(band - .111)));
+        float slip = max(1. - smoothstep(.12, .13, band), smoothstep(.87,.89,y));
+        vec3 pigment = mix(vec3(.061,.024,.016), vec3(.79,.58,.32), chalk);
+        float grain = .43 + texel.g * 1.53;
+        vec3 clay = toLinearSpace(texel) * vec3(2.9,6.6,14.);
+        return tint * mix(clay, pigment * vec3(2.8,7.2,17.) * grain, slip * .85);
     }
     float campOval(vec2 p, vec2 center, vec2 size) {
         return 1. - smoothstep(0.82, 1.12, length((p-center)/size));
@@ -85,7 +109,7 @@ const campSurfaceAtlasShader = /* glsl */ `
     }
 `
 
-const campSimpleSurfaceShader = (topSnow: boolean) => /* glsl */ `
+const campSimpleSurfaceShader = (topSnow: boolean, dwelling: boolean) => /* glsl */ `
     vec2 uv = vCampUv;
     float kind = vCampColor.a;
     float profile = vCampWeather.z;
@@ -102,9 +126,10 @@ const campSimpleSurfaceShader = (topSnow: boolean) => /* glsl */ `
         bool leather = kind >= ${CAMP_LEATHER_SURFACE};
         float edge = min(min(uv.x, 1. - uv.x), min(uv.y, 1. - uv.y));
         base = campTintedHide(campHideSample(uv, base, leather), base, leather) * mix(.76, 1., smoothstep(.015,.13,edge));
+        ${dwelling ? `if (abs(kind - ${CAMP_PAINTED_LEATHER}) < .05) base = campPaint(base, uv, sqrt(base.g));` : ''}
         if (kind > 2.5) base = mix(base, vec3(.69,.53,.34), clamp(campPaw(uv) * .88, 0., .92));
     } else if (abs(kind - ${CAMP_CERAMIC_SURFACE}) < .1) {
-        base = campCeramicColor(campCeramicSample(uv), base, uv.y);
+        base = campCeramicColor(campCeramicSample(uv), base, uv);
     }
 
     bool fence = profile < ${FENCE_WEATHER_PROFILE + .5};
@@ -274,7 +299,7 @@ function createCampMaterial(scene: Scene, albedoAtlas: Texture, snowAtlas: Textu
         `}
     `)
     if (simpleSurface) configureTerrainNoiseTexture(material, 2)
-    material.Fragment_Before_Lights(simpleSurface ? campSimpleSurfaceShader(kind === 'prop') : /* glsl */ `
+    material.Fragment_Before_Lights(simpleSurface ? campSimpleSurfaceShader(kind === 'prop', dwelling) : /* glsl */ `
         vec2 uv = vCampUv;
         float kind = vCampColor.a;
         vec2 world = vPositionW.xz;
@@ -329,6 +354,7 @@ function createCampMaterial(scene: Scene, albedoAtlas: Texture, snowAtlas: Textu
             float nap = texel.g;
             float tuft = terrainProceduralNoise(uv * vec2(49., 13.) + stain * .55);
             base = campTintedHide(texel, base, leather);
+            ${dwelling ? `if (abs(kind - ${CAMP_PAINTED_LEATHER}) < .05) base = campPaint(base, uv, nap + .28 * (tuft-.5));` : ''}
             base *= (.87 + stain * .17 + warp * .14 + weft * .12 + tuft * .13);
             base *= mix(.74, 1., smoothstep(.015,.14,edge));
             relief += nap * .009 + tuft * .007;
@@ -344,7 +370,7 @@ function createCampMaterial(scene: Scene, albedoAtlas: Texture, snowAtlas: Textu
             relief += twist * .002;
         } else if (abs(kind - ${CAMP_CERAMIC_SURFACE}) < .1) {
             vec3 texel = campCeramicSample(uv);
-            base = campCeramicColor(texel, base, uv.y);
+            base = campCeramicColor(texel, base, uv);
             relief += (texel.g - .5) * .005;
         } else {
             float chips = terrainProceduralNoise(world * 14. + vPositionW.y * 9.);
@@ -549,7 +575,8 @@ export class PrimitiveCampBatches {
 
     add(type: PrimitiveCampId, position: Vector3, metadata: PrimitiveCampMetadata, tile: {x: number, z: number},
         sides: number, [roofSnow, baseSnow, ground]: CampWeather) {
-        const yaw = campYaw(metadata.facing) + (metadata.diagonal ?? 0) * Math.PI / 4
+        const scatter = type === PrimitiveCamp.boneFragments ? createStaticVariation(0, tile, type).signed(0) : 0
+        const yaw = campYaw(metadata.facing) + (metadata.diagonal ?? 0) * Math.PI / 4 + scatter * .74
         const span = metadata.diagonal ? Math.SQRT2 : 1
         const scale = primitiveCampScale(type, metadata.campScale)
         const transform = Matrix.Scaling(span * scale, scale, scale).multiply(Matrix.RotationY(yaw)).setTranslation(position)

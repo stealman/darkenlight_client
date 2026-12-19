@@ -1,6 +1,7 @@
 import { Mesh, VertexData } from '@babylonjs/core'
 import type { Matrix, Scene, TransformNode, Vector2 } from '@babylonjs/core'
-import { Materials } from '@/babylon/materials'
+import { barrelGeometry } from './statics/campProps'
+import { Materials, MaterialEnum1 } from '@/babylon/materials'
 import { Settings } from '@/settings/settings'
 import { Prefab, WorldRenderer } from './worldRenderer'
 import { WOOD_POST_TOP_MOISTURE } from './statics/palisadeWoodJoin'
@@ -69,7 +70,7 @@ function createPyramidGeometry() {
     return data
 }
 
-function createShapeBatch(name: string, getGeometry: () => VertexData | undefined, woodWeathering = false) {
+function createShapeBatch(name: string, getGeometry: () => VertexData | undefined, prism = false) {
     return {
         prefab: null as Prefab | null,
         contact: null as StaticTerrainContact | null,
@@ -100,10 +101,10 @@ function createShapeBatch(name: string, getGeometry: () => VertexData | undefine
         setTerrainContactEnabled(enabled: boolean) {
             const mesh = this.prefab!.mesh
             if (enabled && !this.variant) {
-                const material = Materials.createBlockMat1(mesh.getScene())
+                const material = Materials.createBlockMat1(mesh.getScene(), prism)
                 material.maxSimultaneousLights = Materials.blockMat1!.maxSimultaneousLights
                 const contact = new StaticTerrainContact(material)
-                if (woodWeathering) configureStaticBlockDamage(material, false)
+                if (prism) configureStaticBlockDamage(material, false)
                 this.variant = {material, contact}
             }
             mesh.material = enabled ? this.variant!.material : Materials.blockMat1!
@@ -163,11 +164,25 @@ export const LowDetailDodecagonalPrisms = {
     get contact() { return this.geometry ? lowDetailDodecagonalBatch.contact : null },
 }
 
+function createBarrelBatch(part: 'barrel' | 'lid') {
+    let data: VertexData | undefined
+    return createShapeBatch('campBarrel.' + part, () => {
+        const wood = part === 'lid' ? MaterialEnum1.WOOD_2.uv : MaterialEnum1.WOOD_1.uv
+        const iron = MaterialEnum1.STEEL_1.uv
+        return data ??= barrelGeometry(part, iron.x - wood.x, iron.y - wood.y)
+    })
+}
+
+export const BarrelBodies = createBarrelBatch('barrel')
+export const BarrelLids = createBarrelBatch('lid')
+
 const pyramidGeometry = createPyramidGeometry()
 export const PyramidalBlocks = createShapeBatch('staticPyramids', () => pyramidGeometry)
 
 export const staticShapeBatches = [
     {batch: prismBatch, castsSunShadow: true},
     {batch: lowDetailDodecagonalBatch, castsSunShadow: true},
+    {batch: BarrelBodies, castsSunShadow: true},
+    {batch: BarrelLids, castsSunShadow: true},
     {batch: PyramidalBlocks, castsSunShadow: true},
 ]

@@ -1,4 +1,4 @@
-import { Color4, Engine, ParticleSystem, Scene, Vector3 } from '@babylonjs/core'
+import { Color3, Color4, Engine, ParticleSystem, Scene, Vector3 } from '@babylonjs/core'
 import { cavernTerrainForType } from '@game/world/cavernTerrain'
 import type { Targetable } from '@/gui/targettingManager'
 import { Settings } from '@/settings/settings'
@@ -9,12 +9,23 @@ import { isPartyTarget } from '@/gui/overlay/partyTarget'
 import { Lights } from '@/babylon/scene/lights'
 import { BuildingManager } from './buildings/buildingManager'
 import { cavernBiomes } from './cavernBiomes'
-import { getCavernDustTexture } from './cavernDust'
+import { BodyImpactDust, getCavernDustTexture } from './cavernDust'
 import { StaticsManager } from './statics/staticsManager'
 import { TerrainManager } from './terrainManager'
+import { WorldRenderer } from './worldRenderer'
 import { TERRAIN_STEP_HEIGHT } from './terrainRoofShape'
 import { MAX_SOIL_STEPS, MAX_STEP_MARKS, TerrainStepField } from './terrainStepField'
 import type { TerrainStep } from './terrainStepField'
+
+// Average albedo of the atlas patches, in linear space for the body material.
+const albedo = (r: number, g: number, b: number) => Color3.FromInts(r, g, b).toLinearSpace()
+const cavernColors = [albedo(115, 104, 90), albedo(77, 74, 69), albedo(137, 168, 178)]
+const snowColor = albedo(218, 232, 250)
+const dirtColor = albedo(76, 61, 39)
+const mudColor = albedo(93, 77, 56)
+const grassColor = albedo(70, 86, 44)
+const winterGrassColor = albedo(83, 93, 54)
+const rockColor = albedo(75, 76, 78)
 
 function createCavernDust(scene: Scene) {
     // At most six particles per step mark, with up to four marks per second.
@@ -67,6 +78,8 @@ export const StepMarksRenderer = {
     field: null as TerrainStepField | null,
     scene: null as Scene | null,
     cavernDust: null as ParticleSystem | null,
+    bodyDust: null as BodyImpactDust | null,
+    bodySnow: null as BodyImpactDust | null,
     dirty: true,
 
     get maxOwnMarks() {
@@ -80,6 +93,7 @@ export const StepMarksRenderer = {
     initialize (scene: Scene) {
         this.scene = scene
         this.cavernDust = null
+        this.bodyDust = this.bodySnow = null
         const engine = scene.getEngine()
         this.field = engine instanceof Engine && engine.webGLVersion >= 2 && engine.getCaps().textureFloat
             ? new TerrainStepField(scene, engine) : null
@@ -165,6 +179,41 @@ export const StepMarksRenderer = {
         return true
     },
 
+    addBodyImpact(x: number, y: number, z: number, size: number) {
+        const tx = Math.round(x), tz = Math.round(z)
+        const tile = WorldDataManager.getBlockMap()[tx]?.[tz]
+        if (!this.scene || !tile || tile.deepWater || tile.shallowWater || BuildingManager.hasFloorAtTile(tx, tz)
+            || StaticsManager.getWalkableHeightAtPoint(x, z) > 0) return
+
+        if (Lights.indoor) {
+            const height = TerrainManager.currentCavern?.sampleWalkSurface(x, z)
+            const terrain = cavernTerrainForType(tile.type)
+            if (height === undefined || Math.abs(height - y) > 0.26 || (terrain && terrain.kind !== 'floor')) return
+            const biome = terrain?.biome ?? 0
+            const amount = cavernBiomes[biome].footDust
+            if (amount > 0) {
+                this.bodyDust ??= new BodyImpactDust(this.scene, false)
+                this.bodyDust.emit(x, height, z, size, amount)
+            }
+            return {height, color: cavernColors[biome]}
+        }
+
+        const height = TerrainManager.outdoorTerrain?.sampleSurface(x, z) ?? tile.totalHeight
+        if (Math.abs(height - y) > 0.26 || tile.stonePath || tile.beigeStonePath) return
+        if (WorldRenderer.getSnowSurfaceHeight(tx, tz) !== undefined) {
+            this.bodySnow ??= new BodyImpactDust(this.scene, true)
+            this.bodySnow.emit(x, height, z, size, 1)
+            return {height, color: snowColor}
+        }
+        switch (tile.type) {
+            case TerrainEnum1.TERRAIN_DIRT.index: return {height, color: dirtColor}
+            case TerrainEnum1.TERRAIN_MUDDY_DIRT.index: return {height, color: mudColor}
+            case TerrainEnum1.TERRAIN_GRASS.index: return {height, color: grassColor}
+            case TerrainEnum1.TERRAIN_GRASS_WINTER.index: return {height, color: winterGrassColor}
+            case TerrainEnum1.TERRAIN_ROCK.index: return {height, color: rockColor}
+        }
+    },
+
     kickUpCavernDust(x: number, y: number, z: number, rotation: number, amount: number, vigorous: boolean) {
         if (!this.scene) return
         const dust = this.cavernDust ??= createCavernDust(this.scene)
@@ -196,6 +245,8 @@ export const StepMarksRenderer = {
         this.otherStepMarks = []
         this.soilStepMarks = []
         this.dirty = false
+        this.bodyDust?.clear()
+        this.bodySnow?.clear()
         if (this.cavernDust) {
             this.cavernDust.manualEmitCount = 0
             this.cavernDust.reset()

@@ -1,6 +1,6 @@
 import { Monster } from '@/babylon/monsters/monster'
 import { MonsterLoader } from '@/babylon/monsters/monsterLoader'
-import { MonsterModel } from '@/babylon/monsters/monsterModel'
+import { MONSTER_CORPSE_MS, MonsterModel } from '@/babylon/monsters/monsterModel'
 import { MonsterCodebook, MonsterType } from '@/babylon/monsters/codebook/monsterCodebook'
 import { ViewportManager } from '@/utils/viewport'
 import { TargetingManager } from '@/gui/targettingManager'
@@ -240,22 +240,22 @@ export const MonsterManager = {
 
         this.killedMonsters.forEach(monster => {
             monster.model.onFrame(timeRate)
-            if (actualTime - monster.killedTime > 4000) {
+            if (actualTime - monster.killedTime > MONSTER_CORPSE_MS) {
                 monster.removeModel()
                 this.killedMonsters.delete(monster)
             }
         })
 
-        this.onAnimFrame(timeRate)
+        this.onAnimFrame()
     },
 
-    onAnimFrame(timeRate: number) {
+    onAnimFrame() {
         this.monsters.forEach(monster => {
-            monster.onAnimFrame(timeRate)
+            monster.onAnimFrame()
         })
 
         this.killedMonsters.forEach(monster => {
-            monster.onAnimFrame(timeRate)
+            monster.onAnimFrame()
         })
     },
 

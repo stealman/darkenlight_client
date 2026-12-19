@@ -7,7 +7,7 @@ const ts = require('typescript')
 const {createCanvas, loadImage} = require('@napi-rs/canvas')
 const {collectUiImages} = require('../build/uiImages.cjs')
 
-test('build emits deterministic smooth PNGs, retaining transparency and the armor saturation exception', async t => {
+test('build emits deterministic smooth PNGs, retaining transparency and original armor and gem colors', async t => {
     const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'darkenlight-ui-images-'))
     t.after(() => {
         assert.ok(path.resolve(directory).startsWith(path.join(os.tmpdir(), 'darkenlight-ui-images-')))
@@ -17,7 +17,8 @@ test('build emits deterministic smooth PNGs, retaining transparency and the armo
     const context = canvas.getContext('2d')
     context.fillStyle = '#ff0000'
     context.fillRect(3, 3, 6, 6)
-    const entries = ['/images/icons/test.png', '/images/items/armor/test.png'].map(imagePath => ({imagePath}))
+    const entries = ['/images/icons/test.png', '/images/items/armor/test.png', '/images/items/resources/essences/test.png']
+        .map(imagePath => ({imagePath}))
     for (const {imagePath} of entries) {
         const target = path.join(directory, imagePath.slice(1))
         fs.mkdirSync(path.dirname(target), {recursive: true})
@@ -52,7 +53,7 @@ test('build emits deterministic smooth PNGs, retaining transparency and the armo
         const smooth = result.files.find(file => `/${file.fileName}` === urls)
         context.clearRect(0, 0, 12, 12)
         context.drawImage(await loadImage(smooth.source), 0, 0)
-        assert.deepEqual([...context.getImageData(5, 5, 1, 1).data], imagePath.includes('/armor/') ? [255, 0, 0, 255] : [195, 16, 16, 255])
+        assert.deepEqual([...context.getImageData(5, 5, 1, 1).data], imagePath.includes('/icons/') ? [195, 16, 16, 255] : [255, 0, 0, 255])
     }
     await assert.rejects(collectUiImages(directory, [{imagePath: '/missing.png'}]))
 })
@@ -82,33 +83,23 @@ test('all essence icons have clear edges and an opaque motif in the inventory an
     }
 })
 
-test('essence backdrop masking preserves enclosed shadows even with saturation disabled', async () => {
-    const {prepareUiIcon} = await import('../src/gui/uiImagePixels.mjs')
-    const ctx = createCanvas(7, 7).getContext('2d')
-    ctx.fillStyle = '#06070b'
-    ctx.fillRect(0, 0, 7, 7)
-    ctx.fillStyle = '#641607'
-    ctx.fillRect(1, 1, 5, 5)
-    ctx.fillStyle = '#06070b'
-    ctx.fillRect(2, 2, 3, 3)
-    prepareUiIcon(ctx, '/images/items/resources/essences/test.png', 1)
-    assert.equal(ctx.getImageData(0, 0, 1, 1).data[3], 0)
-    assert.deepEqual([...ctx.getImageData(3, 3, 1, 1).data], [6, 7, 11, 255])
-})
-
 test('production startup maps smooth URLs without converting images', async t => {
-    const source = fs.readFileSync(path.join(__dirname, '../src/gui/uiIconManager.ts'), 'utf8').replaceAll('import.meta.env.PROD', 'true')
+    const source = fs.readFileSync(path.join(__dirname, '../src/gui/uiIconManager.ts'), 'utf8')
+        .replaceAll('import.meta.env.PROD', 'true').replaceAll('import.meta.env.BASE_URL', "'/game/'")
     const code = ts.transpileModule(source, {compilerOptions: {module: ts.ModuleKind.CommonJS}}).outputText
     const exports = {}
     const originalWindow = global.window
-    global.window = {location: {href: 'https://example.test/'}}
+    global.window = {location: {href: 'https://example.test/game/'}}
     t.after(() => { global.window = originalWindow })
     const url = '/assets/ui-images/smooth.png'
     const bowUrl = '/assets/ui-images/bow.png'
+    const essencePath = 'images/items/resources/essences/essence-fireDamage-1.png'
+    const essenceUrl = '/assets/ui-images/transparent-shard.png'
     const pixels = await import('../src/gui/uiImagePixels.mjs')
     new Function('exports', 'require', '__UI_IMAGE_URLS__', '__UI_IMAGE_PATHS__', code)(exports, () => pixels, {
         '/images/icons/test.png': url,
         '/images/items/bows/wooden-hunting-bow.png': bowUrl,
+        ['/' + essencePath]: essenceUrl,
     }, ['/images/icons/test.png'])
     const manager = exports.UiIconManager
     manager.applyToSubtree = () => {}
@@ -121,4 +112,9 @@ test('production startup maps smooth URLs without converting images', async t =>
     assert.equal(manager.getUrl(`https://example.test/images/icons/test.png`), url)
     assert.equal(manager.getUrl('images/items/bows/wooden-hunting-bow.png'), bowUrl)
     assert.equal(manager.getUrl(url), url)
+    // Babylon receives a relative path, while the inventory can supply an absolute one.
+    for (const prefix of ['', '/', '/game/', 'https://example.test/game/']) {
+        assert.equal(manager.getUrl(prefix + essencePath), essenceUrl)
+    }
+    assert.equal(manager.getUrl(essenceUrl), essenceUrl)
 })

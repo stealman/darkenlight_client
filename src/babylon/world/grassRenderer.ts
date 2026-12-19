@@ -1,10 +1,9 @@
-import { Matrix, Mesh, Vector2, Vector4, VertexData } from '@babylonjs/core'
+import { Matrix, Mesh, RawTexture, Texture, Vector2, Vector4, VertexData } from '@babylonjs/core'
 import type { Camera, Scene, TransformNode, Vector3 } from '@babylonjs/core'
 import { PBRCustomMaterial } from '@babylonjs/materials'
 import { FoliageManager, GRASS_ROOT_INSET } from '@/babylon/world/foliageManager'
 import { updateWorldInstanceBuffers } from '@/babylon/world/worldInstanceBuffers'
 import { createGrassContactShade, GRASS_CONTACT_TRIANGLES } from './grassContactShade'
-import { terrainNoiseShader } from './terrainNoiseShader'
 import { FOLIAGE_BEND_IN_SECONDS, FOLIAGE_TRAIL_SECONDS } from './foliageMotion'
 
 export type GrassTuft = {matrix: Matrix, tone: 0 | 1 | 2, snowed?: boolean, forced?: boolean}
@@ -22,6 +21,30 @@ const SHAPES = [
     {height: 0.81, width: 0.125, bend: 0.42, spread: 0.26},
     {height: 1.07, width: 0.079, bend: 0.34, spread: 0.29},
 ]
+
+// Bake the fold, central rib and broken longitudinal fibres once. Mipmaps filter
+// the fine strands while the two halves stay distinct on narrow blades.
+function createBladeTexture(scene: Scene) {
+    const width = 32, height = 128
+    const pixels = new Uint8ClampedArray(width * height)
+    for (let y = 0; y < height; y++) {
+        const drift = 0.6 * Math.sin(y * 0.075) + 0.28 * Math.sin(y * 0.19)
+        for (let x = 0; x < width; x++) {
+            const across = x + 0.5 - width / 2 + drift
+            const rib = Math.max(0, 1 - Math.abs(across) / 2.4)
+            const edge = Math.max(0, Math.abs(across) - 13) / 3
+            const strand = Math.round(x + drift)
+            const fibre = FoliageManager.roll(strand, 0, 342) * 55
+                + FoliageManager.roll(strand, y >> 4, 343) * 44 + FoliageManager.roll(x, y, 344) * 24
+            pixels[y * width + x] = (across < 0 ? 35 : 85) + fibre + 90 * rib + 52 * edge
+        }
+    }
+    const texture = RawTexture.CreateLuminanceTexture(new Uint8Array(pixels.buffer), width, height, scene,
+        true, false, Texture.TRILINEAR_SAMPLINGMODE)
+    texture.wrapU = texture.wrapV = Texture.CLAMP_ADDRESSMODE
+    texture.gammaSpace = false
+    return texture
+}
 
 function createGrassMesh(scene: Scene, parent: TransformNode, material: PBRCustomMaterial, variant: number, lod: number,
     roots?: Vector2[]) {
@@ -89,6 +112,9 @@ export function createGrassRenderer(scene: Scene, parent: TransformNode, contact
     material.roughness = 0.89
     // Match terrain attenuation for player and campfire spotlights.
     material.usePhysicalLightFalloff = false
+    const bladeTexture = createBladeTexture(scene)
+    material.AddUniform('grassFibres', 'sampler2D', bladeTexture)
+    material.onDisposeObservable.addOnce(() => bladeTexture.dispose())
     let grainRelief = 0
     material.AddUniform('grassGrainRelief', 'float', undefined)
     material.onBindObservable.add(() => material.getEffect()?.setFloat('grassGrainRelief', grainRelief))
@@ -112,7 +138,7 @@ export function createGrassRenderer(scene: Scene, parent: TransformNode, contact
         attribute vec4 grassBladeUV;
         attribute vec2 uvc;
         varying vec4 vGrassStyle;
-        varying float vGrassSnowRim;
+        varying float vBladeSeed;
         ${contacts.length ? `vec3 grassContact(vec3 root, vec4 start, vec4 end) {
             if (end.w <= 0.0) return vec3(0.0);
             ${usesTimedContacts ? `float age = grassInteractionClock.x - start.w;
@@ -150,7 +176,7 @@ export function createGrassRenderer(scene: Scene, parent: TransformNode, contact
     `)
     material.Vertex_MainBegin(`
         vGrassStyle = vec4(grassBladeUV.xy, uvc);
-        vGrassSnowRim = uvc.x > 3.5 ? 0.14 + 0.10 * fract(dot(grassBladeUV.zw, vec2(7.7, 13.1)) + uvc.y) : 0.0;
+        vBladeSeed = fract(dot(grassBladeUV.zw, vec2(7.7, 13.1)) + uvc.y);
     `)
     if (contacts.length) material.Vertex_After_WorldPosComputed(`
         if (grassBladeUV.y > 0.0${usesTimedContacts ? ' && grassInteractionClock.x < grassInteractionClock.y' : ''}) {
@@ -175,8 +201,7 @@ export function createGrassRenderer(scene: Scene, parent: TransformNode, contact
     `)
     material.Fragment_Definitions(`
         varying vec4 vGrassStyle;
-        varying float vGrassSnowRim;
-        ${terrainNoiseShader}
+        varying float vBladeSeed;
     `)
     material.Fragment_Before_Lights(`
         float bladeHeight = vGrassStyle.y;
@@ -192,24 +217,21 @@ export function createGrassRenderer(scene: Scene, parent: TransformNode, contact
             tip = vec3(0.43, 0.35, 0.135);
         }
         if (tone > 2.5) {
-            root = vec3(0.21, 0.19, 0.13);
-            tip = vec3(0.46, 0.39, 0.22);
+            root = vec3(0.088, 0.067, 0.036);
+            tip = vec3(0.48, 0.39, 0.205);
         }
-        float fiber = sin(vGrassStyle.x * 28.0 + sin(bladeHeight * 8.0) + vGrassStyle.w * 6.0);
-        float vein = 1.0 - smoothstep(0.0, 0.15, abs(vGrassStyle.x - 0.5));
-        float contrast = 1.0 - smoothstep(0.2, 0.95, fwidth(vGrassStyle.x) * 9.0);
-        vec2 grainUV = vGrassStyle.xy * vec2(6.0, 22.0) + vGrassStyle.w * vec2(17.0, 23.0);
-        vec2 grainFootprint = fwidth(grainUV);
-        float grainDetail = 1.0 - smoothstep(0.45, 1.1, max(grainFootprint.x, grainFootprint.y));
-        float grain = terrainNoise(grainUV) - 0.5;
-        surfaceAlbedo *= mix(root, tip, smoothstep(0.0, 1.0, bladeHeight)) *
-            (0.85 + vGrassStyle.w * 0.30 + contrast * (0.05 * fiber + 0.09 * vein) + 0.18 * grain * grainDetail);
+        float u = vBladeSeed < 0.5 ? vGrassStyle.x : 1.0 - vGrassStyle.x;
+        float grain = texture2D(grassFibres, vec2(u, bladeHeight * 0.68 + vBladeSeed * 0.32)).r - 0.5;
+        float dry = smoothstep(0.53, 1.0, bladeHeight + 0.36 * (vBladeSeed - 0.5) + 0.22 * grain);
+        vec3 blade = mix(root, tip, smoothstep(0.0, 0.88, bladeHeight));
+        blade = mix(blade, vec3(0.62, 0.45, 0.19), dry * (tone > 1.5 ? 0.80 : 0.38));
+        surfaceAlbedo *= blade * (0.64 + vGrassStyle.w * 0.28 + vBladeSeed * 0.44 + grain * 1.24);
         float snowCover = 0.0;
         if (tone > 3.5 && bladeHeight < 0.30) {
             // Use blade-local coordinates so the coating bends with the blade.
-            float rim = vGrassSnowRim + 0.022 * sin(vGrassStyle.x * 15.0 + vGrassSnowRim * 33.0);
+            float rim = 0.14 + 0.10 * vBladeSeed + 0.07 * grain;
             snowCover = (1.0 - smoothstep(rim - 0.055, rim + 0.035, bladeHeight)) * 0.88;
-            vec3 snow = vec3(0.66, 0.72, 0.80) * (0.96 + 0.04 * fiber * contrast);
+            vec3 snow = vec3(0.66, 0.72, 0.80) * (0.96 + 0.12 * grain);
             surfaceAlbedo = mix(surfaceAlbedo, snow, snowCover);
         }
 
@@ -222,7 +244,7 @@ export function createGrassRenderer(scene: Scene, parent: TransformNode, contact
             float bladeDet = dot(bladeDx, acrossX);
             vec3 grainSlope = 0.0018 * sign(bladeDet) * (grainGradient.x * acrossX + grainGradient.y * acrossY)
                 / max(abs(bladeDet), 1e-8);
-            bladeNormal -= grainDetail * (1.0 - snowCover) * grainSlope / max(1.0, length(grainSlope) * 5.0);
+            bladeNormal -= (1.0 - snowCover) * grainSlope / max(1.0, length(grainSlope) * 5.0);
         }
         normalW = normalize(bladeNormal);
     `)

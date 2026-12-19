@@ -4,10 +4,10 @@ import { StandingBanner, BannerMetadata, SpecimenPrefabs } from './objects/speci
 import { Scene, Vector3, type ParticleSystem } from '@babylonjs/core'
 import { ref } from 'vue'
 import { WorldRenderer } from '@/babylon/world/worldRenderer'
-import { FrostmereCampWood, MaterialEnum1, MaterialEnumTrans, TerrainEnum1 } from '@/babylon/materials'
+import { fittedBlockUV, FrostmereCampWood, MaterialEnum1, MaterialEnumTrans, TerrainEnum1 } from '@/babylon/materials'
 import { MapBlock, WorldDataManager } from '@/data/worldDataManager'
 import { BuildingManager } from '@/babylon/world/buildings/buildingManager'
-import { LowDetailDodecagonalPrisms, StaticPrisms, staticShapeBatches } from '@/babylon/world/staticPrismBatch'
+import { BarrelLids, staticShapeBatches } from '@/babylon/world/staticPrismBatch'
 import { resolveCemeteryFenceCorners, type CemeteryFenceMetadata } from '@game/world/statics/cemeteryFence'
 import { WALKABLE_BLOCK_MAX_OVERHANG, walkableBlockMarginDepth } from '@game/world/statics/walkableBlock'
 import { ViewportManager } from '@/utils/viewport'
@@ -33,7 +33,6 @@ import { primitiveCampInfo, type PrimitiveCampMetadata } from '@game/world/stati
 import { FROSTMERE_CAMP } from '@game/world/statics/frostmereCamp'
 import { PrimitiveCampObject } from './objects/primitiveCamp'
 import { PrimitiveCampBatches } from './primitiveCampBatches'
-import { StaticSurfaceAtlas } from './staticSurfacePlanes'
 import { StaticFireBatches } from '@/babylon/world/statics/staticFireBatches'
 import { WalkableBlock, WalkableBlockMetadata } from '@/babylon/world/statics/objects/walkableBlock'
 import { CollisionGrid } from '@/babylon/world/collisionGrid'
@@ -238,14 +237,14 @@ export const StaticsManager = {
             case 204: this.allStatics.push(new PalisadeWall2(
                 obj.tp,
                 pos,
-                MaterialEnum1.WOOD_3.uv,
-                MaterialEnum1.WOOD_1.uv,
+                fittedBlockUV(FrostmereCampWood.dark),
+                fittedBlockUV(FrostmereCampWood.pale),
                 obj.meta as PalisadeMetadata,
             )); break
             case 205: this.allStatics.push(new SpikedPalisade(
                 obj.tp,
                 pos,
-                MaterialEnum1.WOOD_1.uv,
+                fittedBlockUV(FrostmereCampWood.dark),
                 obj.meta as SpikedPalisadeMetadata,
             )); break
             case 206: {
@@ -254,7 +253,7 @@ export const StaticsManager = {
                     ? MaterialEnum1.BRICK_GRAY.uv
                     : metadata?.material === 'STONE_RED'
                         ? MaterialEnum1.BRICK_RED.uv
-                        : MaterialEnum1.WOOD_1.uv
+                        : FrostmereCampWood.dark
                 this.allStatics.push(new WalkableBlock(obj.tp, pos, material, metadata))
                 break
             }
@@ -297,13 +296,13 @@ export const StaticsManager = {
             case 301: this.allStatics.push(new CampBench(obj.tp, pos,
                 campFinish ? FrostmereCampWood.pale : MaterialEnum1.WOOD_1.uv,
                 campFinish ? FrostmereCampWood.dark : MaterialEnum1.WOOD_3.uv,
-                obj.meta as CampObjectMetadata, campFinish ? StaticSurfaceAtlas.campFur : undefined)); break
+                obj.meta as CampObjectMetadata)); break
             case 302: this.allStatics.push(new PlankPile(obj.tp, pos,
-                campFinish ? FrostmereCampWood.pale : MaterialEnum1.WOOD_2.uv,
-                MaterialEnum1.WOOD_3.uv, obj.meta as CampObjectMetadata)); break
-            case 303: this.allStatics.push(new LogPile(obj.tp, pos, MaterialEnum1.WOOD_3.uv, MaterialEnum1.WOOD_1.uv, obj.meta as CampObjectMetadata)); break
+                fittedBlockUV(FrostmereCampWood.pale), fittedBlockUV(FrostmereCampWood.dark), obj.meta as CampObjectMetadata)); break
+            case 303: this.allStatics.push(new LogPile(obj.tp, pos,
+                fittedBlockUV(FrostmereCampWood.dark), fittedBlockUV(FrostmereCampWood.pale), obj.meta as CampObjectMetadata)); break
             case 304: this.allStatics.push(new SupplyCrate(obj.tp, pos, MaterialEnum1.WOOD_2.uv, MaterialEnum1.WOOD_3.uv, obj.meta as CampObjectMetadata)); break
-            case 305: this.allStatics.push(new CampBarrel(obj.tp, pos, MaterialEnum1.WOOD_1.uv, MaterialEnum1.STEEL_1.uv, MaterialEnum1.WOOD_2.uv, obj.meta as CampObjectMetadata)); break
+            case 305: this.allStatics.push(new CampBarrel(obj.tp, pos, obj.meta as CampObjectMetadata)); break
             case 306: this.allStatics.push(new HayStack(obj.tp, pos, MaterialEnum1.HAY.uv)); break
             case 307: this.allStatics.push(new StumpWithAxe(
                 obj.tp,
@@ -317,8 +316,8 @@ export const StaticsManager = {
                 campFinish ? FrostmereCampWood.cut : MaterialEnum1.WOOD_CUT.uv)); break
             case TIMBER_BEAM_STATIC_ID: this.allStatics.push(
                 new TimberBeam(obj.tp, pos, MaterialEnum1.WOOD_3.uv, obj.meta as TimberBeamTransform)); break
-            case 308: this.allStatics.push(new WaterTrough(obj.tp, pos, MaterialEnum1.WOOD_2.uv, MaterialEnumTrans.WATER.uv)); break
-            case 309: this.allStatics.push(new WaterTrough(obj.tp, pos, MaterialEnum1.WOOD_2.uv, MaterialEnumTrans.WATER.uv, obj.meta as CampObjectMetadata)); break
+            case 308: this.allStatics.push(new WaterTrough(obj.tp, pos, FrostmereCampWood.dark, MaterialEnumTrans.WATER.uv)); break
+            case 309: this.allStatics.push(new WaterTrough(obj.tp, pos, FrostmereCampWood.dark, MaterialEnumTrans.WATER.uv, obj.meta as CampObjectMetadata)); break
             case 310: this.allStatics.push(new StoneWell(
                 obj.tp,
                 pos,
@@ -630,8 +629,7 @@ export const StaticsManager = {
             bufferChanged = barrel.onFrame(timeRate, time) || bufferChanged
             if (!barrel.isAnimating()) this.animatingBarrels.delete(barrel)
         }
-        if (bufferChanged) (LowDetailDodecagonalPrisms.prefab ?? StaticPrisms.prefab ?? WorldRenderer.block1!)
-            .mesh.thinInstanceBufferUpdated('matrix')
+        if (bufferChanged) BarrelLids.prefab!.mesh.thinInstanceBufferUpdated('matrix')
     },
 
     updateSelectionPreview(active: boolean, x: number, z: number, time: number, types?: Set<number>) {

@@ -64,6 +64,75 @@ export function createCavernDustBurst(scene: Scene, x: number, y: number, z: num
     return dust
 }
 
+// Simultaneous falls share one system per surface. Babylon emits on the next
+// render, so keep each origin until its particles have actually spawned.
+export class BodyImpactDust {
+    private readonly particles: ParticleSystem
+    private readonly pending: {x: number, y: number, z: number, radius: number, count: number}[] = []
+
+    constructor(scene: Scene, snow: boolean) {
+        const dust = this.particles = new ParticleSystem(snow ? 'bodySnow' : 'bodyDust', 192, scene)
+        dust.renderingGroupId = 1
+        scene.setRenderingAutoClearDepthStencil(1, false)
+        dust.particleTexture = getCavernDustTexture(scene)
+        dust.emitter = Vector3.Zero()
+        dust.emitRate = dust.manualEmitCount = 0
+        dust.updateSpeed = 1 / 60
+        dust.blendMode = ParticleSystem.BLENDMODE_STANDARD
+        dust.minLifeTime = snow ? 0.52 : 0.8
+        dust.maxLifeTime = snow ? 0.95 : 1.45
+        dust.minScaleY = 0.58
+        dust.maxScaleY = 0.82
+        dust.minInitialRotation = -0.5
+        dust.maxInitialRotation = 0.5
+        dust.minAngularSpeed = -0.75
+        dust.maxAngularSpeed = 0.75
+        dust.minEmitPower = 0.65
+        dust.maxEmitPower = 1.35
+        dust.addVelocityGradient(0, 1)
+        dust.addVelocityGradient(0.35, 0.42)
+        dust.addVelocityGradient(1, 0.08)
+        dust.addSizeGradient(0, 0.22, 0.4)
+        dust.addSizeGradient(0.25, 0.68, 0.98)
+        dust.addSizeGradient(1, 1.16, 1.68)
+        const tint = (alpha: number) => snow ? new Color4(0.86, 0.92, 1, alpha) : new Color4(0.74, 0.64, 0.5, alpha)
+        dust.addColorGradient(0, tint(0.04))
+        dust.addColorGradient(0.09, tint(0.26))
+        dust.addColorGradient(0.4, tint(0.105))
+        dust.addColorGradient(1, tint(0))
+        if (snow) dust.gravity.y = -1.6
+        dust.startPositionFunction = (_matrix, position) => {
+            const burst = this.pending[this.pending.length - 1]
+            const angle = Math.random() * Math.PI * 2
+            const radius = burst.radius * (0.25 + 0.75 * Math.random())
+            position.set(burst.x + Math.cos(angle) * radius, burst.y + 0.12, burst.z + Math.sin(angle) * radius)
+        }
+        dust.startDirectionFunction = (_matrix, direction, particle) => {
+            const burst = this.pending[this.pending.length - 1]
+            direction.set(particle.position.x - burst.x, 0, particle.position.z - burst.z).normalize()
+            direction.y = (snow ? 0.48 : 0.22) + Math.random() * 0.44
+            if (--burst.count === 0) this.pending.pop()
+        }
+        dust.start()
+    }
+
+    emit(x: number, y: number, z: number, size: number, amount: number) {
+        const dust = this.particles
+        const radius = Math.max(0.2, Math.min(0.56, size * 0.28))
+        const count = Math.min(Math.round((8 + radius * 20) * amount * (Settings.isDetalLevelLow() ? 0.55 : 1)),
+            dust.getCapacity() - dust.getActiveCount() - dust.manualEmitCount)
+        if (count <= 0) return
+        this.pending.push({x, y, z, radius, count})
+        dust.manualEmitCount += count
+    }
+
+    clear() {
+        this.pending.length = 0
+        this.particles.manualEmitCount = 0
+        this.particles.reset()
+    }
+}
+
 const STONE_DUST_CAPACITY = 384
 
 export class StoneSlideDust {

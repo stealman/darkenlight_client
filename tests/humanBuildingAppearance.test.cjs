@@ -176,3 +176,63 @@ test('human houses and shelters retain their default shape and generate determin
     assert(slats.length > 2 && slats.every(({matrix}) => skewed(matrix)))
     assert(new Set(slats.map(({matrix:{m}}) => Math.round(Math.hypot(m[4],m[5],m[6])*100))).size > 2)
 })
+
+async function loadCampGeometry() {
+    const core = await import('@babylonjs/core/index.js')
+    const server = '../../server/darkenlight_server/src/world/'
+    const dwellings = load(server + 'buildings/primitiveDwelling.ts')
+    const geometry = load('src/babylon/world/statics/primitiveCampGeometry.ts', {
+        '@babylonjs/core': core,
+        '@game/world/buildings/primitiveDwelling': dwellings,
+        '@game/world/statics/primitiveCamp': load(server + 'statics/primitiveCamp.ts', {'../buildings/buildingAppearance': appearance}),
+        './lanternFrame': {},
+        './campProps': load('src/babylon/world/statics/campProps.ts', {
+            '@babylonjs/core': core,
+            './campProps.json': {default: require('../src/babylon/world/statics/campProps.json')},
+        }),
+    })
+    return {...geometry, core, dwellings}
+}
+
+test('camp props have aligned vertex attributes, valid faces and a bounded cost per instance', async () => {
+    const {buildPrimitiveCampGeometry, CAMP_CERAMIC_SURFACE, core} = await loadCampGeometry()
+    for (const [type, budget] of [[361, 800], [362, 500], [363, 300], [364, 500], [365, 160], [367, 650], [368, 2000]]) {
+        const {data, colors, uvs, parts} = buildPrimitiveCampGeometry(type, 0, 9, false)
+        assert(data.indices.length > 0 && data.indices.length <= 3 * budget)
+        assert.equal(data.positions.length, parts.length * 3)
+        assert.equal(uvs.length, parts.length * 2)
+        assert.equal(colors.length, parts.length * 4)
+        assert(data.normals.every(Number.isFinite) && uvs.every(Number.isFinite) && colors.every(Number.isFinite))
+        if (type === 367) assert(colors.some((value, i) => i % 4 === 3 && value === CAMP_CERAMIC_SURFACE))
+        for (let i = 0; i < data.indices.length; i += 3) {
+            const [a, b, c] = data.indices.slice(i, i + 3).map(index => core.Vector3.FromArray(data.positions, 3 * index))
+            assert(core.Vector3.Cross(b.subtract(a), c.subtract(a)).lengthSquared() > 1e-14)
+        }
+    }
+})
+
+test('camp skins stay in their cutout groups and use less geometry at lower detail', async () => {
+    const {buildPrimitiveDwellingGeometry, CAMP_PAINTED_LEATHER, core, dwellings} = await loadCampGeometry()
+    for (const type of [dwellings.PRIMITIVE_LODGE, dwellings.PRIMITIVE_TENT, dwellings.PRIMITIVE_TEEPEE]) {
+        let budget = type === dwellings.PRIMITIVE_TEEPEE ? 3500 : 10500
+        for (const sides of [9, 6, 4]) {
+            const {data, parts, colors, uvs} = buildPrimitiveDwellingGeometry(type, sides, true)
+            assert(data.indices.length / 3 < budget)
+            budget = data.indices.length / 3
+            assert.equal(data.positions.length, parts.length * 3)
+            assert.equal(colors.length, parts.length * 4)
+            assert.equal(uvs.length, parts.length * 2)
+            assert(data.normals.every(Number.isFinite))
+            assert(parts.includes(0) && parts.includes(8) && parts.includes(16))
+            assert(parts.some((part, i) => part >= 16 && colors[i*4+3] === CAMP_PAINTED_LEATHER))
+            for (let i = 0; i < data.indices.length; i += 3) {
+                const [a, b, c] = data.indices.slice(i, i + 3)
+                assert(parts[a] >= 0 && parts[a] < 32 && parts[a] === parts[b] && parts[a] === parts[c])
+                const p = core.Vector3.FromArray(data.positions, 3*a)
+                const u = core.Vector3.FromArray(data.positions, 3*b).subtractInPlace(p)
+                const v = core.Vector3.FromArray(data.positions, 3*c).subtractInPlace(p)
+                assert(core.Vector3.Cross(u, v).lengthSquared() > 1e-14, 'degenerate dwelling triangle')
+            }
+        }
+    }
+})

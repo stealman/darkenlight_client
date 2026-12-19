@@ -2,6 +2,14 @@ import { Quaternion, Scalar, Vector3 } from '@babylonjs/core'
 import { MonsterModel } from '@/babylon/monsters/monsterModel'
 import { KOBOLD_BOW, MonsterCodebook } from '@/babylon/monsters/codebook/monsterCodebook'
 import { MonsterTemplates } from '@/babylon/monsters/codebook/monsterTemplates'
+import type { MeshAnimation } from '@/babylon/animations/animation'
+
+// Mark the first heavy contact in the authored clip, before the body settles.
+function fall(clip: MeshAnimation, impactFrame: number, impactBone: string) {
+    return Object.assign(clip, {impactFrame, impactBone})
+}
+
+export type MonsterFall = ReturnType<typeof fall>
 
 export const MonsterBonesAnims = {
 
@@ -16,7 +24,7 @@ export const MonsterBonesAnims = {
         const template = model.template
         model.idleAnim = template.getIdleClip()
         model.walkAnim = template.getAnimationClip('Walk', 76, 225)
-        model.deadAnim = template.getAnimationClip('Dead', 426, 500)
+        model.deadAnim = fall(template.getAnimationClip('Dead', 426, 500), 477, 'Bone')
         model.attackBowAnim = template.getAnimationClip('BowAim', 526, 600)
 
         if (model.type.weapon || template.id === MonsterTemplates.SKELETON_WARRIOR.id) {
@@ -48,7 +56,7 @@ export const MonsterBonesAnims = {
         model.idleAnim = model.template.getIdleClip()
         model.walkAnim = groups[0]
         model.attackAnims = [groups[1], groups[2]]
-        model.deadAnim = groups[3]
+        model.deadAnim = fall(groups[3], 474, 'Bone')
     },
 
     initWight(model: MonsterModel) {
@@ -66,7 +74,7 @@ export const MonsterBonesAnims = {
         model.idleAnim = model.template.getIdleClip()
         model.walkAnim = groups[0]
         model.attackAnims = [groups[1], groups[2]]
-        model.deadAnim = groups[3]
+        model.deadAnim = fall(groups[3], 491, 'Bone.001')
     },
 
     initDeer(model: MonsterModel) {
@@ -74,13 +82,13 @@ export const MonsterBonesAnims = {
         model.walkAnim = model.template.getAnimationClip('DeerWalk', 76, 225)
         // Huntable deer flee instead of attacking; keep the unused attack slot valid.
         model.attackAnims = [model.template.getAnimationClip('DeerAttack', 0, 75)]
-        model.deadAnim = model.template.getAnimationClip('DeerDead', 226, 375)
+        model.deadAnim = fall(model.template.getAnimationClip('DeerDead', 226, 375), 341, 'Chest')
     },
 
     initSheep(model: MonsterModel) {
         model.idleAnim = model.template.getIdleClip('SheepIdle')
         model.walkAnim = model.template.getAnimationClip('SheepWalk', 155, 230)
-        model.deadAnim = model.template.getAnimationClip('SheepDeath', 235, 310)
+        model.deadAnim = fall(model.template.getAnimationClip('SheepDeath', 235, 310), 279, 'Body')
     },
 
     initWolf(model: MonsterModel) {
@@ -91,7 +99,7 @@ export const MonsterBonesAnims = {
             template.getAnimationClip('Lunge Bite', 225, 300),
             template.getAnimationClip('Pouncing Bite', 325, 400),
         ]
-        model.deadAnim = template.getAnimationClip('Death', 425, 575)
+        model.deadAnim = fall(template.getAnimationClip('Death', 425, 575), 518, 'Chest')
     },
 
     initGreatSpider(model: MonsterModel) {
@@ -108,8 +116,8 @@ export const MonsterBonesAnims = {
             model.venomSpitAnim = model.template.getAnimationClip('Venom Spit', rearStrike.fromFrame, rearStrike.toFrame)
             model.headBone = model.skeleton.bones.find(bone => bone.name === 'Head')!
         }
-        model.deadAnim = model.template.getAnimationClip('Death Collapse', 300, 375)
-        model.alternateDeadAnim = model.template.getAnimationClip('Death Roll', 400, 475)
+        model.deadAnim = fall(model.template.getAnimationClip('Death Collapse', 300, 375), 346, 'Body')
+        model.alternateDeadAnim = fall(model.template.getAnimationClip('Death Roll', 400, 475), 437, 'Body')
     },
 
     initRat(model: MonsterModel) {
@@ -143,8 +151,8 @@ export const MonsterBonesAnims = {
             attackClip('Lunging Bite', 100, 175, Math.PI / 12),
             attackClip('Rear and Rake', 200, 275, Math.PI / 18),
         ]
-        model.deadAnim = template.getAnimationClip('Death Tuck', 300, 375)
-        model.alternateDeadAnim = template.getAnimationClip('Death Splay', 400, 475)
+        model.deadAnim = fall(template.getAnimationClip('Death Tuck', 300, 375), 323, 'Chest')
+        model.alternateDeadAnim = fall(template.getAnimationClip('Death Splay', 400, 475), 429, 'Chest')
     },
 
     initKobold(model: MonsterModel) {
@@ -173,7 +181,7 @@ export const MonsterBonesAnims = {
                 ]
             }
         }
-        model.deadAnim = template.getAnimationClip('Fall Back', 300, 400)
+        model.deadAnim = fall(template.getAnimationClip('Fall Back', 300, 400), 367, 'Spine')
         MonsterCodebook.initEquip(model)
     },
 
@@ -188,7 +196,7 @@ export const MonsterBonesAnims = {
             template.getAnimationClip('Diving Bite', 100, 175),
             template.getAnimationClip('Talon Strike', 200, 275),
         ]
-        model.deadAnim = template.getAnimationClip('Fall', 300, 400)
+        model.deadAnim = fall(template.getAnimationClip('Fall', 300, 400), 365, 'Body')
     },
 
     initCat(model: MonsterModel) {
@@ -205,6 +213,6 @@ export const MonsterBonesAnims = {
         model.idleAnim = model.template.getIdleClip()
         model.walkAnim = groups[0]
         model.attackAnims = [groups[1]]
-        model.deadAnim = groups[2]
+        model.deadAnim = fall(groups[2], 385, 'Bone.004')
     }
 }

@@ -584,9 +584,11 @@ export const GroundItemsManager = {
         material.roughness = 1
         material.directIntensity = 1.5
         material.environmentIntensity = 1.5
-        material.transparencyMode = PBRMaterial.PBRMATERIAL_ALPHABLEND
+        // Discard the transparent parts of gem sprites before lighting.
+        const cutout = texturePath.includes('/items/resources/essences/')
+        material.transparencyMode = cutout ? PBRMaterial.PBRMATERIAL_ALPHATEST : PBRMaterial.PBRMATERIAL_ALPHABLEND
         material.useAlphaFromAlbedoTexture = true
-        material.forceAlphaTest = false
+        material.forceAlphaTest = cutout
         material.backFaceCulling = false
         material.twoSidedLighting = true
         material.usePhysicalLightFalloff = false

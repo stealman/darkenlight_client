@@ -12,6 +12,7 @@ import { modelAssetUrl } from '@/babylon/modelAssetUrl'
 import { Settings } from '@/settings/settings'
 import { MonsterIdleSunShadow } from './monsterIdleSunShadow'
 import { MonsterIdleModel } from './monsterIdleModel'
+import { MonsterGroundBlend } from './monsterGroundBlend'
 
 // Independent A/B switches for idle bodies and sun shadow animation.
 const SHARED_MONSTER_IDLE_MODELS_ENABLED = true
@@ -22,6 +23,13 @@ const SHORN_SHEEP_MODEL_PATH = 'sheeps/sheep-shaved.gltf'
 const bodyMeshes = (container: AssetContainer) => container.meshes.filter(
     (mesh): mesh is Mesh => mesh instanceof Mesh && mesh.geometry !== null,
 )
+
+function prepareBodyMaterial(material: PBRMaterial) {
+    addPartyLighting(material)
+    addImpactLighting(material)
+    addStaticShaderLighting(material)
+    new MonsterGroundBlend(material)
+}
 
 export const MonsterLoader = {
     monstersMeshes: [] as Mesh[],
@@ -143,12 +151,8 @@ export const MonsterLoader = {
                 woollyLod: template.distanceLod ?? {near: woollyBody.geometry!, far: woollyBody.geometry!, farMorphTargets: null},
                 lod: {near: near.geometry, far, farMorphTargets: null}, material, selectedMaterial,
             }
-            addPartyLighting(material)
-            addPartyLighting(selectedMaterial)
-            addImpactLighting(material)
-            addStaticShaderLighting(material)
-            addImpactLighting(selectedMaterial)
-            addStaticShaderLighting(selectedMaterial)
+            prepareBodyMaterial(material)
+            prepareBodyMaterial(selectedMaterial)
         } catch (error) {
             console.warn('Shorn sheep model unavailable', error)
         }
@@ -226,12 +230,8 @@ export const MonsterLoader = {
         mobType.setAssetContainer(assetContainer)
         await this.prepareDistanceLod(mobType, assetContainer, path)
         mobType.setMaterials(material, selectedMaterial)
-        addPartyLighting(material)
-        addPartyLighting(selectedMaterial)
-        addImpactLighting(material)
-        addStaticShaderLighting(material)
-        addImpactLighting(selectedMaterial)
-        addStaticShaderLighting(selectedMaterial)
+        prepareBodyMaterial(material)
+        prepareBodyMaterial(selectedMaterial)
         if (mobType === MonsterTemplates.SHEEP) await this.prepareShornAppearance(mobType, assetContainer)
         this.monsterTemplates.set(mobType.id, mobType)
     },

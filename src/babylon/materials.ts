@@ -4,10 +4,15 @@ import {
     Texture, Vector2, PBRMaterial, StandardMaterial, SpotLight, Vector3,
 } from '@babylonjs/core'
 import { PBRCustomMaterial } from '@babylonjs/materials'
-import { clothSurfaceShader } from './world/clothSurfaceShader'
 
 // The shared block atlas has 16 columns. An extra atlas width flags an emissive top face.
 export const BLOCK_TOP_GLOW_U_OFFSET = 16
+export const FROSTMERE_WOOD_ALBEDO = 0.78
+
+// Negative V requests a face-sized crop within the atlas cell on wrapped blocks.
+export function fittedBlockUV(cell: Vector2) {
+    return new Vector2(cell.x, -cell.y)
+}
 
 export interface PBRBasicAtts {
     metallic: number
@@ -33,7 +38,7 @@ export const Materials = {
 
         this.blockMat1 = this.createBlockMat1(scene)
         this.blockMatTrans = this.createBlockMatTrans(scene)
-        this.staticSurfaceMaterial = this.getPBRCustomMaterial(scene, "staticSurfaces", "/textures/statics/", "static-surfaces.svg?v=6", 1 / 16, 1 / 4, true)
+        this.staticSurfaceMaterial = this.getPBRCustomMaterial(scene, "staticSurfaces", "/textures/statics/", "static-surfaces.svg?v=7", 1 / 16, 1 / 4, true)
         this.staticSurfaceMaterial.albedoTexture!.hasAlpha = true
         this.staticSurfaceMaterial.alphaCutOff = 0.22
         this.staticSurfaceMaterial.AddUniform('staticSurfaceTime', 'float', 0)
@@ -42,14 +47,14 @@ export const Materials = {
         this.staticSurfaceMaterial.AddUniform('staticSurfacePlayerLightStrength', 'float', 0)
         const surfaceVaryings = `
             varying float vStaticSurfaceWeb;
-            varying vec2 vStaticFurUV;
+            varying float vBenchFurAcross;
         `
         this.staticSurfaceMaterial.Vertex_Definitions(`${this.staticSurfaceMaterial.CustomParts.Vertex_Definitions}
             ${surfaceVaryings}`)
         this.staticSurfaceMaterial.Vertex_Before_PositionUpdated(`
-            bool originalBenchFur = abs(uvc.x - 1.0) < 0.5;
-            bool benchFur = abs(uvc.y - 1.0) < 0.5 && (originalBenchFur || abs(uvc.x - 2.0) < 0.5);
-            vStaticFurUV = benchFur && originalBenchFur ? uvUpdated : vec2(-1.0);
+            bool benchFur = abs(uvc.y - 1.0) < 0.5 && abs(uvc.x - 1.0) < 0.5;
+            vBenchFurAcross = benchFur ? position.y + 0.5 : -1.0;
+            if (benchFur) uvUpdated = mix(vec2(0.01), vec2(0.99), uvUpdated);
             uvUpdated += uvc;
             vStaticSurfaceWeb = 1.0 - step(0.5, uvc.y);
             float standingBanner = step(2.5, uvc.y);
@@ -71,27 +76,14 @@ export const Materials = {
                 }
             #endif
         `)
-        this.staticSurfaceMaterial.Fragment_Definitions(/* glsl */ `
-            ${surfaceVaryings}
-
-            ${clothSurfaceShader}
-        `)
+        this.staticSurfaceMaterial.Fragment_Definitions(surfaceVaryings)
         this.staticSurfaceMaterial.Fragment_Before_Lights(/* glsl */ `
-            if (vStaticFurUV.x >= 0.0) {
-                vec2 furUV = vStaticFurUV;
-                float coatPatch = terrainProceduralNoise(furUV * vec2(8.0, 5.0));
-                // Sweep the tufts towards the sides, with smaller bends between clumps.
-                float sweep = furUV.y + furUV.x * 0.42 * (0.5 - furUV.y) + (coatPatch - 0.5) * 0.15;
-                float tufts = clothStrands(vec2(furUV.x * 12.0, sweep * 49.0));
-                float strandFlow = sweep + 0.017 * tufts;
-                float coat = clothStrands(vec2(furUV.x * 25.0, strandFlow * 100.0));
-                float fibers = clothStrands(vec2(furUV.x * 53.0, strandFlow * 190.0));
-                float guardHairs = max(0.0, coat + 0.6 * fibers - 0.12);
-                surfaceAlbedo *= max(0.25, 0.71 + coatPatch * 0.44 + tufts * 0.51 + coat * 0.85 + fibers * 0.62);
-                surfaceAlbedo += vec3(0.17, 0.11, 0.065) * guardHairs;
-
-                float relief = tufts * 0.0018 + coat * 0.0009 + fibers * 0.00045;
-                normalW = clothReliefNormal(vPositionW, normalW, relief);
+            if (vBenchFurAcross >= 0.0) {
+                // Use the pelt's own markings to break up the darker spine and pale flanks.
+                float nap = smoothstep(0.055, 0.28, surfaceAlbedo.g);
+                float flank = smoothstep(0.025, 0.39, abs(vBenchFurAcross - 0.5) + (nap - 0.5) * 0.19);
+                surfaceAlbedo *= mix(vec3(0.48, 0.42, 0.39), vec3(1.33, 1.36, 1.41), flank);
+                surfaceAlbedo += vec3(0.10, 0.085, 0.065) * nap * nap;
             }
         `)
         this.staticSurfaceMaterial.Fragment_Before_FinalColorComposition(`
@@ -131,16 +123,39 @@ export const Materials = {
         this.preciseShotArrowTrailMaterial = this.createPreciseShotArrowTrailMaterial(scene)
     },
 
-    createBlockMat1(scene: Scene): PBRCustomMaterial {
+    createBlockMat1(scene: Scene, prism = false): PBRCustomMaterial {
         const material = this.getPBRCustomMaterial(scene, "sym_block_mats1", this.BASE_PATH, 'block_materials1.png', 1 / 16, 1 / 16, false)
-        const varyings = 'varying float vBlockTopGlow;'
+        const varyings = 'varying float vBlockTopGlow; varying float vBlockAlbedoScale;'
         material.Vertex_Definitions(`${material.CustomParts.Vertex_Definitions}\n${varyings}`)
         material.Vertex_Before_PositionUpdated(`
             vBlockTopGlow = step(${BLOCK_TOP_GLOW_U_OFFSET}.0, uvc.x);
-            vec2 blockAtlasOffset = vec2(uvc.x - vBlockTopGlow * ${BLOCK_TOP_GLOW_U_OFFSET}.0, uvc.y);
+            vec2 blockAtlasOffset = vec2(uvc.x - vBlockTopGlow * ${BLOCK_TOP_GLOW_U_OFFSET}.0, abs(uvc.y));
+            bool campWood = blockAtlasOffset.y == ${FrostmereCampWood.dark.y}
+                && (blockAtlasOffset.x == ${FrostmereCampWood.pale.x} || blockAtlasOffset.x == ${FrostmereCampWood.dark.x});
+            bool campCut = all(equal(blockAtlasOffset, vec2(${FrostmereCampWood.cut.x}, ${FrostmereCampWood.cut.y})));
+            vBlockAlbedoScale = campWood || campCut ? ${FROSTMERE_WOOD_ALBEDO} : 1.0;
+            #if defined(THIN_INSTANCES) && defined(NORMAL)
+            if (uvc.y < 0.0) {
+                vec3 size = vec3(length(world0.xyz), length(world1.xyz), length(world2.xyz));
+                vec2 face = abs(normal.y) > 0.5 ? size.xz : (abs(normal.x) > 0.5 ? size.zy : size.xy);
+                if (campWood) {
+                    // The long axis is local Y. Only the two ends expose growth rings.
+                    bool endGrain = abs(normal.y) > 0.5;
+                    if (endGrain) blockAtlasOffset = vec2(${FrostmereCampWood.cut.x}, ${FrostmereCampWood.cut.y});
+                    // Prism U runs around the whole perimeter, so every facet needs the same crop.
+                    ${prism ? 'else face.x = 1.57 * (size.x + size.z);' : ''}
+                    vec2 span = min(face * (endGrain ? vec2(1.6) : vec2(1.45, 0.83)), vec2(0.96));
+                    vec2 seed = fract(world3.xz * vec2(7.31, 5.79) + world3.zx * vec2(3.13, 2.67));
+                    uvUpdated = 0.02 + seed * (0.96 - span) + uvUpdated * span;
+                } else {
+                    uvUpdated *= face / max(1.0, max(size.x, size.z));
+                }
+            }
+            #endif
             uvUpdated += blockAtlasOffset;
         `)
         material.Fragment_Definitions(varyings)
+        material.Fragment_Before_Lights('surfaceAlbedo *= vBlockAlbedoScale;')
         material.Fragment_Before_FinalColorComposition(`
             float blockTopGlow = vBlockTopGlow * smoothstep(0.75, 0.95, geometricNormalW.y);
             finalEmissive += vec3(0.55, 0.18, 0.045) * (vec3(0.035) + surfaceAlbedo) * blockTopGlow;
