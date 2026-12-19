@@ -16,16 +16,19 @@ import { HOUSE_ATLAS_ROW_STRIDE, HOUSE_GROUND_HEIGHT_STEPS } from './houseGround
 import { HouseCutoutBatch } from './houseCutoutBatch'
 import { HouseCutoutQuery } from './houseCutoutQuery'
 import { getHouseVisibility, houseWallMask, packHousePlacement } from './houseVisibility'
-import { HOUSE_DOOR_OPEN_ANGLE } from './humanHouseLayout'
+import { setDoorTransform } from './humanHouseLayout'
+import type { createMausoleum } from './mausoleumLayout'
 import type { createHumanHouse } from './humanHouseLayout'
 import type { createHumanShelter } from './humanShelterLayout'
 import { HumanHouseShadows } from './humanHouseShadows'
 
 export type HumanHouseLayout = ReturnType<typeof createHumanHouse>
 export type HumanShelterLayout = ReturnType<typeof createHumanShelter>
-export type HumanBuildingLayout = HumanHouseLayout | HumanShelterLayout
+export type MausoleumLayout = ReturnType<typeof createMausoleum>
+export type DoorBuildingLayout = HumanHouseLayout | MausoleumLayout
+export type HumanBuildingLayout = DoorBuildingLayout | HumanShelterLayout
 
-export type HumanHouseInstance = HumanBuildingInstance<HumanHouseLayout>
+export type HumanHouseInstance = HumanBuildingInstance<DoorBuildingLayout>
 
 export interface HumanBuildingInstance<Layout extends HumanBuildingLayout = HumanBuildingLayout> {
     readonly slot: number
@@ -158,17 +161,27 @@ export class HumanHouseBatch {
         }
         if ('doorParts' in layout) {
             const doorWall = wallAt(layout.doorHinge.x, layout.doorHinge.z)
-            this.updateDoorTransform(center, layout, doorProgress)
-            for (const part of layout.doorParts) append(part, this.doorTransform, doorWall)
+            setDoorTransform(this.doorTransform, center, layout, doorProgress, false, 0.5)
+            for (let i = 0; i < layout.doorParts.length; i++) {
+                if ('secondHinge' in layout && i === layout.doorParts.length / 2) {
+                    setDoorTransform(this.doorTransform, center, layout, doorProgress, true, 0.5)
+                }
+                append(layout.doorParts[i], this.doorTransform, doorWall)
+            }
             for (const window of layout.windows) {
                 glass.matrices.push(window.multiply(place))
                 glass.uvData.push(MaterialEnumTrans.GLASS.uv)
             }
         }
+        const collectSnow = 'collectSnow' in layout.stone && layout.stone.collectSnow
         for (const part of layout.masonry) {
             const index = this.stone.add(part.matrix.multiply(translate), center, part.seed, layout.stone.beige,
-                layout.stone.roughness, part.exposed && !part.roof)
-            // Whole rows of eight cells carry placement and the chimney flag.
+                part.dressed ? .10 : layout.stone.roughness, part.exposed && (!part.roof || collectSnow),
+                false, part.dressed ? 'graveFrame' : undefined)
+            if (collectSnow && snow > 0 && part.exposed && this.stone.topWeathering) {
+                this.stone.topExposure[index] *= -1
+            }
+            // Whole rows of eight cells carry placement and the roof flag.
             const walls = wallAt(part.matrix.m[12], part.matrix.m[14])
             masonry.uvData[index].x += (placement(walls) * 2 + Number(part.roof)) * 8
             masonry.uvData[index].y += height
@@ -233,12 +246,13 @@ export class HumanHouseBatch {
                     for (let i = instance.panelStart; i < instance.panelStart + layout.panels.length; i++) {
                         if (this.partOccludes(this.panels, i, playerOverlaps, targetOverlaps)) panelCutout.candidates.push(i)
                     }
-                    // Footings, foundations and steps form the opaque ground at the base of the cutout.
-                    for (let i = stoneStart; i < stoneStart + layout.masonry.length; i++) {
-                        if (!layout.masonry[i - stoneStart].roof) continue
-                        if (this.partOccludes(masonry, i, playerOverlaps, targetOverlaps, nearWalls)) {
-                            stoneCutout.candidates.push(i)
-                        }
+                }
+                // Floors, foundations and steps remain opaque in a cutout.
+                for (let i = stoneStart; i < stoneStart + layout.masonry.length; i++) {
+                    const part = layout.masonry[i - stoneStart]
+                    if (part.roof ? roofHidden : !part.wall) continue
+                    if (this.partOccludes(masonry, i, playerOverlaps, targetOverlaps, nearWalls)) {
+                        stoneCutout.candidates.push(i)
                     }
                 }
             }
@@ -260,17 +274,14 @@ export class HumanHouseBatch {
         return (playerOverlaps && query.player.intersects(query.bounds)) || (targetOverlaps && query.target.intersects(query.bounds))
     }
 
-    private updateDoorTransform(origin: Vector3, layout: HumanHouseLayout, progress: number) {
-        const hinge = layout.doorHinge
-        Matrix.RotationYToRef(progress * HOUSE_DOOR_OPEN_ANGLE, this.doorTransform)
-        this.doorTransform.setTranslationFromFloats(origin.x + hinge.x, origin.y + hinge.y + 0.5, origin.z + hinge.z)
-    }
-
     animateDoor(instance: HumanHouseInstance, progress: number) {
         if (this.getSlot(instance) < 0) return
-        this.updateDoorTransform(instance.origin, instance.layout, progress)
+        setDoorTransform(this.doorTransform, instance.origin, instance.layout, progress, false, 0.5)
         const {doorStart, layout} = instance
         for (const [offset, part] of layout.doorParts.entries()) {
+            if ('secondHinge' in layout && offset === layout.doorParts.length / 2) {
+                setDoorTransform(this.doorTransform, instance.origin, layout, progress, true, 0.5)
+            }
             part.matrix.multiplyToRef(this.doorTransform, this.timber.matrices[doorStart + offset])
         }
         this.timberCutout.updateSourceTransforms(doorStart, layout.doorParts.length)

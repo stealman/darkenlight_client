@@ -387,12 +387,10 @@ export const WorldRenderer = {
         const m = matrix.m
         const foot = contactPoint?.y ?? (m[13] - m[5] * 0.5 - 0.5) // The wrapped mesh sits half a unit lower.
         const groundMossWithTop = damp === 'woodTopAndGroundMoss'
-        const woodTop = groundMossWithTop ? 'woodTopWithMoss'
-            : damp === 'woodTopWithMoss' || damp === 'stumpCut' ? damp : undefined
+        const woodTop = groundMossWithTop ? 'woodTopWithMoss' : undefined
         // The top weathers even when the foot has no contact with soil or snow.
         if (woodTop) {
             contact.addDamp(index, foot, woodTop)
-            if (snowReach <= 0 && !groundMossWithTop) return
         }
         if (damp === 'wellRoofMoss') {
             // The eave is the low end of the panel's local X axis on its upper face.
@@ -414,7 +412,7 @@ export const WorldRenderer = {
                 woodTop ?? edgeDamp)
         } else if (edgeDamp) {
             contact.addDamp(index, foot, edgeDamp)
-        } else if (damp && (!woodTop || groundMossWithTop) && snowHeight === undefined && !Lights.indoor) {
+        } else if (damp && snowHeight === undefined && !Lights.indoor) {
             const tile = WorldDataManager.getBlockMap()[x]?.[z]
             if (!tile || tile.type <= 0 || tile.type >= WATER_BLOCK_TYPE) return
             const type = tile.type
@@ -500,10 +498,14 @@ export const WorldRenderer = {
     async warmUpOcclusionFadeShaders(onProgress?: (completed: number, total: number) => void) {
         try {
             const meshes = [this.block1?.mesh, this.translucentPlane?.mesh,
-                BuildingManager.opaqueBatchMesh, BuildingManager.glassBatchMesh, TerrainManager.terrainWater?.mesh,
+                BuildingManager.floorBatch?.mesh, TerrainManager.terrainWater?.mesh,
                 TerrainManager.seaWaterLevel === null ? undefined : TerrainManager.seaWater?.mesh]
             const houses = BuildingManager.humanHouses
-            if (houses?.timber.mesh.thinInstanceCount) meshes.push(houses.timber.mesh, houses.glass.mesh)
+            if (houses) {
+                for (const batch of [houses.timber, houses.glass, houses.panels, houses.stone.prefab]) {
+                    if (batch?.mesh.thinInstanceCount) meshes.push(batch.mesh)
+                }
+            }
             for (const {batch} of staticShapeBatches) {
                 const mesh = batch.prefab?.mesh
                 if (mesh?.thinInstanceCount) meshes.push(mesh)
@@ -516,7 +518,6 @@ export const WorldRenderer = {
                     onProgress?.(completed, total + sharedTotal)
                 }),
                 TreeManager.warmUpShaders(),
-                BuildingManager.warmUpFadeShader(),
             ])
             await warmUpWorldInstanceMaterials(meshes, (completed, total) => onProgress?.(terrainTotal + completed, terrainTotal + total))
         } catch (error) {

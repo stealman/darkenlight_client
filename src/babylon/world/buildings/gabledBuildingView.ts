@@ -2,7 +2,7 @@ import { Vector3 } from '@babylonjs/core'
 import { WorldDataManager } from '@/data/worldDataManager'
 import { ViewportManager } from '@/utils/viewport'
 import { AudioManager } from '@/babylon/audio/audioManager'
-import { type BuildingData, type BuildingFacing, HOUSE_DEPTH, CABIN_TYPE, FLOOR_HEIGHT, DOOR_COLLISION_WIDTH, DOOR_HEIGHT, DOOR_ANIMATION_DURATION, type BuildingFloor } from './buildingGeometry'
+import { type BuildingData, type BuildingFacing, HOUSE_DEPTH, HUMAN_HOUSE_TYPE, STONE_MAUSOLEUM_TYPE, MAUSOLEUM_PILLAR_SIZE, FLOOR_HEIGHT, DOOR_COLLISION_WIDTH, DOOR_HEIGHT, DOOR_ANIMATION_DURATION, type BuildingFloor } from './buildingGeometry'
 
 export abstract class GabledBuildingView {
     readonly facing: BuildingFacing
@@ -27,8 +27,6 @@ export abstract class GabledBuildingView {
         const block = WorldDataManager.getBlockMap()[this.data.x]?.[this.data.z]
         this.position.y = (block?.totalHeight ?? 0) + this.previewYOffset
     }
-
-    get floorTransform() { return this }
 
     setPreviewYOffset(offset: number) {
         if (this.previewYOffset === offset) return false
@@ -76,7 +74,7 @@ export abstract class GabledBuildingView {
     }
 
     getFloorTiles() {
-        if (this.data.tp === CABIN_TYPE) return this.getOccupiedTiles()
+        if (this.data.tp !== HUMAN_HOUSE_TYPE) return this.getOccupiedTiles()
         return [
             ...this.getOccupiedTiles(),
             ...[this.doorCenterX - 1, this.doorCenterX, this.doorCenterX + 1]
@@ -125,7 +123,7 @@ export abstract class GabledBuildingView {
             return moverMinX < wallMaxX && moverMaxX > wallMinX
                 && moverMinZ < wallMaxZ && moverMaxZ > wallMinZ
         }
-        const halfPillar = this.wallThickness / 2
+        const halfPillar = (this.data.tp === STONE_MAUSOLEUM_TYPE ? MAUSOLEUM_PILLAR_SIZE : this.wallThickness) / 2
         const doorMinX = this.doorCenterX - this.entranceWidth / 2
         const doorMaxX = doorMinX + this.entranceWidth
         const hitsPillar = [minX, maxX].some((pillarX) => [minZ, maxZ].some((pillarZ) => {
@@ -148,6 +146,9 @@ export abstract class GabledBuildingView {
 
     containsInteriorPoint(x: number, z: number) {
         const local = this.worldPointToLocal(x, z)
+        if (this.data.tp === STONE_MAUSOLEUM_TYPE) {
+            return local.x > -0.35 && local.x < 3.35 && local.z > -0.35 && local.z < 3.65
+        }
         return local.x > -0.4 && local.x < this.localWidth - 0.6
             && local.z > -0.4 && local.z < this.localDepth - 0.6
     }
@@ -157,7 +158,7 @@ export abstract class GabledBuildingView {
     }
 
     getCollisionCenter() {
-        return this.localTileToWorld(this.doorCenterX, 1)
+        return this.localTileToWorld(this.doorCenterX, (this.localDepth - 1) / 2)
     }
 
     setDoorOpen(open: boolean) {

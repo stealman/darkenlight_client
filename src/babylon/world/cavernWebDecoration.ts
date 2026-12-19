@@ -32,7 +32,7 @@ export function createCavernWebMaterial(parent: TransformNode, priorityLight?: P
             uniform mat4 worldViewProjection;
             varying vec3 vPositionW;
             varying float vWebDust;
-            ${ribbons ? 'attribute float webCoverage; attribute vec4 webSediment; varying float vWebCoverage; varying vec4 vWebSediment;' : ''}
+            ${ribbons ? 'attribute vec2 webCoverage; attribute vec4 webSediment; varying vec2 vWebCoverage; varying vec4 vWebSediment;' : ''}
             void main() {
                 ${ribbons ? 'vWebCoverage = webCoverage; vWebSediment = webSediment;' : ''}
                 vPositionW = (world * vec4(position, 1.0)).xyz;
@@ -48,7 +48,7 @@ export function createCavernWebMaterial(parent: TransformNode, priorityLight?: P
             precision highp float;
             varying vec3 vPositionW;
             varying float vWebDust;
-            ${ribbons ? `varying float vWebCoverage; varying vec4 vWebSediment; ${terrainNoiseShader}` : ''}
+            ${ribbons ? `varying vec2 vWebCoverage; varying vec4 vWebSediment; ${terrainNoiseShader}` : ''}
             ${Array.from({length: WEB_LIGHT_COUNT}, (_, i) => `
                 uniform vec4 webLight${i};
                 uniform vec4 webLightColor${i};
@@ -96,8 +96,8 @@ export function createCavernWebMaterial(parent: TransformNode, priorityLight?: P
                 float brightness = illumination + 0.68 * indirect;
                 float visibility = illumination + 0.35 * indirect;
                 ${ribbons ? `
-                    if (vWebCoverage < 0.0) {
-                        gl_FragColor = vec4(0.018, 0.013, 0.011, -vWebCoverage);
+                    if (vWebCoverage.x < 0.0) {
+                        gl_FragColor = vec4(0.018, 0.013, 0.011, -vWebCoverage.x);
                     } else {
                         vec2 silkSurface = vPositionW.xz + vPositionW.y * vec2(0.61, 0.73)
                             + vWebSediment.a * vec2(43.1, 21.7);
@@ -109,8 +109,9 @@ export function createCavernWebMaterial(parent: TransformNode, priorityLight?: P
                             0.38 + grime * 0.60);
                         vec3 dustySilk = thread * (0.21 + brightness * 0.98) * (0.77 + grit * 0.44);
                         float tears = smoothstep(0.09, 0.69, clumps * 0.55 + grit * 0.45);
+                        float coverage = vWebCoverage.x * (1.0 - abs(vWebCoverage.y));
                         gl_FragColor = vec4(dustySilk,
-                            vWebCoverage * (0.12 + visibility * 0.64) * (0.38 + tears * 0.45 + grime * 0.17));
+                            coverage * (0.12 + visibility * 0.64) * (0.38 + tears * 0.45 + grime * 0.17));
                     }` : `
                     vec3 silk = mix(vec3(0.66, 0.64, 0.60), vec3(0.53, 0.51, 0.47), vWebDust);
                     vec3 tint = mix(vec3(1.0), coloredLighting / max(0.01, luminance), 0.18 * illumination);

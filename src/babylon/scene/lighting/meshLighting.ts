@@ -307,8 +307,7 @@ export async function warmUpShadowCasterShaders(host: MeshLightingHost) {
                     const colorWrite = engine.getColorWrite()
                     engine.currentRenderPassId = map.renderPassId
                     try {
-                        // Match ShadowGenerator's depth-only PCF pass. Standalone
-                        // shadow wrappers compile a different base effect for it.
+                        // Enter readiness checks with the same state as the actual shadow pass.
                         if (generator.usePercentageCloserFiltering) engine.setColorWrite(false)
                         const instanced = engine.getCaps().instancedArrays && (mesh.hasThinInstances || mesh.instances.length > 0)
                         return generator.isReady(subMesh, instanced, transparent)
@@ -455,6 +454,8 @@ export function updateActorStaticShadowCasters(host: MeshLightingHost) {
 }
 
 function updatePersonalShadowCasters(host: MeshLightingHost) {
+    // The light follows the player. Resolve its world position before filtering by distance.
+    host.personalLight.computeTransformedInformation()
     const lightPosition = host.personalLight.getAbsolutePosition()
     const lightRangeSquared = host.personalLight.range * host.personalLight.range
     for (const mesh of host.filteredPersonalShadowCasters) {

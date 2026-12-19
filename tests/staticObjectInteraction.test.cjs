@@ -3,6 +3,63 @@ const {test} = require('node:test')
 const core = require('babylonjs')
 const {loadTsWithStubs} = require('./loadTsWithStubs.cjs')
 
+test('stumps replay their profile and rotation, with a level axe seat for every facing', () => {
+    const {Vector2, Vector3} = core
+    const stump = loadTsWithStubs('src/babylon/world/statics/stumpPrefabs.ts', {'@babylonjs/core': core})
+    const StumpBatches = Array.from({length: stump.STUMP_COUNT}, () => ({prefab: {matrices: []}}))
+    for (let i = 0; i < StumpBatches.length; i++) {
+        const mesh = stump.stumpGeometry(i, -10, -6)
+        assert.ok(mesh.indices.length / 3 <= 480)
+        assert.ok(mesh.indices.every(n => n >= 0 && n < mesh.positions.length / 3))
+        assert.ok(mesh.normals.every(Number.isFinite))
+        for (let j = 0; j < mesh.uvs.length / 2; j++) {
+            if (mesh.uvs[2 * j] < 0) assert.equal(mesh.positions[3 * j + 1], .5)
+        }
+    }
+    const deps = {
+        '@babylonjs/core': core, '../stumpPrefabs': stump,
+        '@/babylon/world/staticPrismBatch': {StumpBatches},
+        '@/babylon/world/statics/staticVariation': loadTsWithStubs('src/babylon/world/statics/staticVariation.ts'),
+        '@/babylon/world/worldRenderer': {WorldRenderer: {
+            addTerrainContactBlock(matrix, uv, blend, reach, damp, contact, target) {
+                target.prefab.matrices.push(matrix)
+            },
+        }},
+        '@/data/myPlayer': {MyPlayer: {worldId: 1}},
+        '@/babylon/materials': {FrostmereCampWood: {dark: Vector2.Zero(), cut: new Vector2(-10, -6)}},
+        '@/babylon/world/statics/staticsCodebook': {StaticObjectsCodebook: new Map([307, 311].map(id => [id, {sizeX: 1, sizeZ: 1}]))},
+    }
+    deps['@/babylon/world/statics/objects/baseStaticObject'] = loadTsWithStubs(
+        'src/babylon/world/statics/objects/baseStaticObject.ts', deps)
+    const {Stump, StumpWithAxe} = loadTsWithStubs('src/babylon/world/statics/objects/campObjects.ts', deps)
+    for (const axe of [false, true]) {
+        const profiles = new Set(), widths = new Set(), heights = new Set(), angles = new Set()
+        for (let x = 0; x < 64; x++) {
+            const create = () => axe ? new StumpWithAxe(307, new Vector3(x, 3, 47), {facing: ['+X', '-X', '+Z', '-Z'][x % 4]})
+                : new Stump(311, new Vector3(x, 3, 47))
+            const a = create(), b = create()
+            if (axe) a.prefab = {matrices: []}
+            a.render()
+            b.render()
+            assert.equal(a.secondaryPrefab, b.secondaryPrefab)
+            const matrices = a.secondaryPrefab.matrices
+            const m = matrices.at(-1).m
+            assert.deepEqual(m, matrices.at(-2).m)
+            profiles.add(a.secondaryPrefab)
+            widths.add(Math.hypot(m[0], m[2]))
+            heights.add(m[5])
+            angles.add(Math.atan2(m[2], m[0]))
+            if (axe) {
+                assert.ok(Math.abs(m[13] + m[5] / 2 - .5 - 3.58) < 1e-6)
+                assert.ok(Math.abs(a.prefab.matrices[0].m[13] - 4.1) < 1e-6)
+            }
+        }
+        assert.equal(profiles.size, stump.STUMP_COUNT)
+        assert.ok(widths.size > 1 && angles.size > 1)
+        assert.equal(heights.size === 1, axe)
+    }
+})
+
 test('two barrels share the body and lid batches and only the active lid moves', () => {
     const {Vector2, Vector3} = core
     const makeBatch = () => ({prefab: {matrices: [], uvData: [], matrixBuffer: new Float32Array(32)}})

@@ -735,6 +735,51 @@ test('only visible live burning monsters light the surroundings, independently o
     }
 })
 
+test('potion trails follow the character and release particles and glow on completion or culling', async () => {
+    const core = await import('@babylonjs/core/index.js')
+    const engine = new core.NullEngine()
+    const scene = new core.Scene(engine)
+    const deps = {'@babylonjs/core': core, '@/babylon/scene/renderer': {Renderer: {scene}}}
+    const glow = loadModule('babylon/gfx/spellGlowLayer.ts', deps)
+    const {PotionConsumeEffect} = loadModule('babylon/gfx/potionConsumeEffect.ts', {
+        ...deps, '@/babylon/gfx/spellGlowLayer': glow,
+        '@/babylon/gfx/characterEffect': loadModule('babylon/gfx/characterEffect.ts', deps),
+    })
+    try {
+        glow.configureSpellGlowLayer(scene, true)
+        const anchor = new core.TransformNode('character', scene)
+        const target = {getEffectAnchorNode: () => anchor, isEffectVisible: () => true}
+        const effect = new PotionConsumeEffect(target, 'HP')
+        effect.onStart(1000)
+        const swirl = scene.getMeshByName('potionSwirl')
+        const layer = scene.effectLayers[0]
+        assert.ok(layer.isEnabled && !swirl.isPickable)
+        assert.ok(scene.particleSystems.length > 0 && scene.particleSystems.every(p => p.isLocal && p.emitter === swirl))
+        anchor.position.set(6, 0, 3)
+        effect.onUpdate(1500)
+        assert.equal(swirl.computeWorldMatrix(true).getTranslation().x, 6)
+        assert.ok(!effect.isFinished(1500))
+        let stopped = 0
+        for (const p of scene.particleSystems) p.onStoppedObservable.addOnce(() => stopped++)
+        effect.onUpdate(2000)
+        assert.equal(stopped, scene.particleSystems.length)
+        assert.ok(effect.isFinished(2500))
+        effect.onEnd()
+        assert.ok(swirl.isDisposed() && !layer.isEnabled)
+        assert.equal(scene.particleSystems.length, 0)
+
+        const nearby = new PotionConsumeEffect(target, '')
+        nearby.onStart(3000)
+        assert.ok(layer.isEnabled)
+        target.isEffectVisible = () => false
+        nearby.onUpdate(3100)
+        assert.equal(scene.particleSystems.length, 0)
+        assert.equal(layer._mainTexture.renderList.length, 0)
+        assert.equal(scene.transformNodes.length, 1)
+        nearby.onEnd()
+    } finally { scene.dispose(); engine.dispose() }
+})
+
 test('poison follows the player, other characters and monsters, then fades or cleans up on culling', async () => {
     const core = await import('@babylonjs/core/index.js')
     const engine = new core.NullEngine()
@@ -943,6 +988,52 @@ test('weapon lightning builds to impact and sends staggered arcs to the terrain 
         assert.ok(discharge.isDisposed() && flash.isDisposed() && groundMesh.isDisposed() && chargeMesh.isDisposed() && marks.isDisposed())
         assert.equal(glowLayer._mainTexture.renderList.length, 0)
         assert.equal(glowLayer.isEnabled, false)
+    } finally {
+        scene.dispose()
+        engine.dispose()
+    }
+})
+
+test('only confirmed monster hits on the player emit sparks at the struck side on medium detail', async () => {
+    const core = await import('@babylonjs/core/index.js')
+    const engine = new core.NullEngine()
+    const scene = new core.Scene(engine)
+    const {Settings} = loadModule('settings/settings.ts', {})
+    const player = {
+        id: 1, pos: new core.Vector3(2, 0, 0), getBoxSize: () => 0.8, getModelHeight: () => 2,
+        getBodySoundType() {}, getParrySoundType() {}, isEffectVisible: () => true,
+    }
+    const other = {...player, id: 2}
+    const sparks = loadModule('babylon/gfx/hitSparkEffect.ts', {
+        '@babylonjs/core': core, '@/babylon/scene/renderer': {Renderer: {scene}},
+    })
+    const {Monster} = loadModule('babylon/monsters/monster.ts', {
+        '@babylonjs/core': core,
+        '@/babylon/monsters/codebook/monsterCodebook': {MonsterAATypes: {RANGED_ARROW: 'arrow'}},
+        '@/babylon/audio/audioManager': {AudioManager: {playWeaponSwing() {}, playWeaponHit() {}}},
+        '@/data/myPlayer': {MyPlayer: {myChar: player, setMyCharHp() {}}},
+        '@/utils/utils': {Utils: {calculateCharacterYPos: () => 0, getAttackTargetByTypeAndId: (_, id) => id === 1 ? player : other}},
+        '@/settings/settings': {Settings},
+        '@/babylon/gfx/gfxManager': {GfxManager: {addEffect: effect => effect.onStart(1000)}},
+        '@/babylon/gfx/hitSparkEffect': sparks,
+    })
+    try {
+        const mob = new Monster(3, {}, 0, 0, 100)
+        mob.model = {setWeaponTrailEnabled() {}}
+        const attack = (h, tgt = player.id) => mob.autoAttackFinished({tp: 'C', tgt, res: {h, tgt: {hp: 80, hpp: 80}}})
+        Settings.setDetailLevel('LOW')
+        attack('h')
+        Settings.setDetailLevel('MEDIUM')
+        attack('m')
+        attack('b')
+        attack('h', other.id)
+        assert.equal(scene.particleSystems.length, 0)
+        attack('h')
+        assert.equal(scene.particleSystems.length, 1)
+        const burst = scene.particleSystems[0]
+        assert.ok(burst.manualEmitCount > 0)
+        assert.ok(burst.emitter.x > mob.pos.x && burst.emitter.x < player.pos.x)
+        assert.ok(burst.emitter.y > 0 && burst.emitter.y < player.getModelHeight())
     } finally {
         scene.dispose()
         engine.dispose()

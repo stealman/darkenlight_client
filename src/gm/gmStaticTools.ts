@@ -1,3 +1,4 @@
+import { WOODEN_PIER_STATIC_ID, normalizeWoodenPier } from '@game/world/statics/woodenPier'
 import { type StoneWallBounds, type StoneWallAttribute } from './gmStoneWallAttributes'
 import { computed } from 'vue'
 import { Connector } from '@/network/connector'
@@ -119,6 +120,8 @@ export const gmStaticTools = {
             }
         } else if (type === PALISADE_SPIKED_STATIC_ID) {
             data.meta = {facing: GMManager.spikedPalisadeFacing.value}
+        } else if (type === WOODEN_PIER_STATIC_ID) {
+            data.meta = normalizeWoodenPier({length: GMManager.pierLength.value, orientation: GMManager.pierOrientation.value})
         } else if (type === WALKABLE_BLOCK_STATIC_ID) {
             data.meta = {
                 surfaceHeight: GMManager.walkableBlockHeight.value,
@@ -323,6 +326,10 @@ export const gmStaticTools = {
             }
         } else if (object.type === PALISADE_SPIKED_STATIC_ID) {
             GMManager.spikedPalisadeFacing.value = status.facing ?? '+Z'
+        } else if (object.type === WOODEN_PIER_STATIC_ID) {
+            const pier = normalizeWoodenPier(status)
+            GMManager.pierLength.value = pier.length
+            GMManager.pierOrientation.value = pier.orientation
         } else if (object.type === WALKABLE_BLOCK_STATIC_ID) {
             GMManager.walkableBlockHeight.value = status.surfaceHeight === 0.5 ? 0.5 : 1
             GMManager.walkableBlockWidthX.value = normalizeWalkableBlockWidth(status.widthX ?? status.width)

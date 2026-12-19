@@ -79,6 +79,28 @@ test('human houses and shelters retain their default shape and generate determin
             assert(damaged.masonry.filter(part => part.roof).length < original.masonry.filter(part => part.roof).length)
         }
     }
+    for (const facing of ['+X', '-X', '+Z', '-Z']) {
+        const cabin = createHumanHouse({...preset, facing, width: 4, logWalls: true, roofTone: 'slateGray'})
+        assert.equal(cabin.width, 4)
+        assert.equal(cabin.depth, 3)
+        assert.equal(cabin.door.x, 0)
+        assert(cabin.chimney && cabin.windows.length && cabin.panels.length)
+        const logs = cabin.shell.filter(part => part.kind === HOUSE_PART.log)
+        assert(logs.length > 0)
+        for (let i = 0; i < logs.length; i += 2) {
+            assert.equal(logs[i].seed, logs[i + 1].seed)
+            assert.equal(logs[i].detail, -logs[i + 1].detail)
+            assert(logs[i].matrix.determinant() > 0)
+            for (const part of [logs[i], logs[i + 1]]) {
+                for (const x of [-0.5, 0.5]) for (const y of [-0.5, 0.5]) for (const z of [-0.5, 0.5]) {
+                    const v = Vector3.TransformCoordinates(new Vector3(x, y, z), part.matrix)
+                    const run = Math.abs(facing.endsWith('X') ? v.x : v.z)
+                    const roof = cabin.ridgeY - run * (cabin.ridgeY - cabin.eaveY) / (cabin.depth / 2)
+                    assert(v.y < roof, 'log corners must stay under the roof')
+                }
+            }
+        }
+    }
     const panel = require('../src/babylon/world/buildings/slatePanel.json')
     assert.equal(panel.positions.length, panel.exposure.length * 3)
     assert.equal(panel.uvs.length, panel.exposure.length * 2)

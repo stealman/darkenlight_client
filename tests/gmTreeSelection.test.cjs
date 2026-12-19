@@ -15,6 +15,7 @@ test('Biome clicks select and delete a tree by its crown beyond the trunk tile',
     const {TreeManager} = load('treeManager.ts', {
         '@/babylon/geometryUtils': loadTsWithStubs('src/babylon/geometryUtils.ts', babylon),
         '@/data/myPlayer': {MyPlayer: {worldId: 1}},
+        '@/data/worldAreaManager': {WorldAreaManager: {worldId: -1}},
         '@/data/worldDataManager': {WorldDataManager: {getBlockMap: () => []}},
         '@/settings/settings': {Settings: {detailLevel: {name: 'LOW'}}},
         '@game/world/treeAppearance': treeAppearance,

@@ -1,3 +1,4 @@
+import {WOODEN_PIER_STATIC_ID} from '@game/world/statics/woodenPier'
 import {STONE_OBSTACLE_COLLISION_TOLERANCE, STONE_OBSTACLE_STATIC_ID} from '@game/world/statics/stoneObstacle'
 import {CAVERN_ARCHWAY_STATIC_ID} from '@game/world/statics/cavernArchway'
 import {SPIDER_NEST_STATIC_ID} from '@game/world/statics/spiderNest'
@@ -69,6 +70,7 @@ export const StaticObjectsCodebook: Map<number, StaticObjectInfo> = new Map([
     [204, new StaticObjectInfo(204, 'PalisadeSmall', true, 1, 0.41, 0, null)],
     [205, new StaticObjectInfo(205, 'PalisadeSpiked', true, 1, 0, 0, null)],
     [206, new StaticObjectInfo(206, 'WalkableBlock', false, 1, 0, 0, null, 1, true)],
+    [WOODEN_PIER_STATIC_ID, new StaticObjectInfo(WOODEN_PIER_STATIC_ID, 'Wooden Pier', false, 1, 0, 0, null, 1, true)],
     [207, new StaticObjectInfo(207, 'CampFence', true, 1, 0.39, 0, null)],
     [208, new StaticObjectInfo(208, 'CemeteryIronFence', true, 1, 0.44, 0, null)],
     [210, new StaticObjectInfo(210, 'StoneWall', true, 1, 0.25, 0, null)],

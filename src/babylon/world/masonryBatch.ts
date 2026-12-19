@@ -156,7 +156,9 @@ function createMaterial(scene: Scene, weathering: boolean, topWeathering: boolea
         ${houseInstances ? `
             vec2 house = floor(cell / vec2(8.0, ${HOUSE_ATLAS_ROW_STRIDE}.0));
             vMasonryHouse = vec2(house.x, house.y / ${HOUSE_GROUND_HEIGHT_STEPS}.0);
-            cell -= house * vec2(8.0, ${HOUSE_ATLAS_ROW_STRIDE}.0);` : ''}
+            cell -= house * vec2(8.0, ${HOUSE_ATLAS_ROW_STRIDE}.0);
+            // Building stone has no glowing tops. Use that bit for the cemetery's dressed finish.
+            if (cell.y >= ${TOP_GLOW_ROW_OFFSET}.0) cell.y += ${GRAVE_ROW_OFFSET - TOP_GLOW_ROW_OFFSET}.0;` : ''}
         float polished = step(${POLISHED_ROW_OFFSET}.0, cell.y);
         cell.y -= polished * ${POLISHED_ROW_OFFSET}.0;
         float grave = floor(cell.y / ${GRAVE_ROW_OFFSET}.0);
@@ -304,6 +306,7 @@ function createMaterial(scene: Scene, weathering: boolean, topWeathering: boolea
     material.Fragment_Before_Lights(`
         ${material.CustomParts.Fragment_Before_Lights ?? ''}
         surfaceAlbedo *= 1.0 - 0.08 * masonryEdgeShade;
+        ${houseInstances ? 'surfaceAlbedo *= mix(vec3(1.0), vec3(0.66, 0.70, 0.76), masonryGrave);' : ''}
     `)
     material.Fragment_Before_FinalColorComposition(`
         float topGlow = vMasonryTopGlow * smoothstep(0.75, 0.95, geometricNormalW.y);
@@ -368,7 +371,8 @@ function createMasonryBatch(shape: MasonryShape, castsSunShadow = true, houseIns
             const row = pedestal ? pedestal.row + PEDESTAL_ROW_OFFSET : stoneAtlasRow(beige, seed)
             const glow = pedestal?.glowTop ? TOP_GLOW_ROW_OFFSET : 0
             const headstone = appearance === 'headstone' ? HEADSTONE_ROW_OFFSET : 0
-            const grave = appearance === 'graveCover' ? 2 * GRAVE_ROW_OFFSET : appearance === 'graveFrame' ? GRAVE_ROW_OFFSET : 0
+            const grave = appearance === 'graveCover' ? 2 * GRAVE_ROW_OFFSET : appearance === 'graveFrame'
+                ? (houseInstances ? TOP_GLOW_ROW_OFFSET : GRAVE_ROW_OFFSET) : 0
             const uv = new Vector2(Math.floor(seed * 413) % 8 + shape,
                 row + glow + headstone + grave + (polished ? POLISHED_ROW_OFFSET : 0) + seed * 0.5)
             const batch = this.prefab!

@@ -1014,6 +1014,13 @@ test('cavern web previews retain their shared material when lines are rebuilt', 
     }
 })
 
+function loadNestPrefabs(babylon) {
+    return load('nestPrefabs', {
+        '@babylonjs/core': babylon,
+        './nestPrefabs.json': {default: require('../src/babylon/world/nestPrefabs.json')},
+    })
+}
+
 test('spider nest silk draws the current indices after rebuilding a frozen batch', async () => {
     const babylon = await import('@babylonjs/core')
     const {ActiveMeshFreezer} = loadTsWithStubs('src/babylon/scene/activeMeshFreezer.ts', {'@babylonjs/core': babylon})
@@ -1029,11 +1036,13 @@ test('spider nest silk draws the current indices after rebuilding a frozen batch
         }),
         './cavernWebGeometry': geometry,
         './cavernWebRemnants': remnants,
-        './spiderEggMaterial': {
-            createSpiderEggMesh: scene => babylon.MeshBuilder.CreateSphere('eggs', {}, scene),
-            createBrokenSpiderEggMesh: source => babylon.MeshBuilder.CreateSphere('brokenEggs', {}, source.getScene()),
-            spiderEggBreakRim: () => 0,
-        },
+        './nestPrefabs': loadNestPrefabs(babylon),
+        './spiderEggMaterial': load('spiderEggMaterial', {
+            '@babylonjs/core': babylon,
+            '@babylonjs/materials': await import('@babylonjs/materials'),
+            '@game/world/statics/spiderNest': load('../../server/darkenlight_server/src/world/statics/spiderNest'),
+            './terrainNoiseShader': load('terrainNoiseShader'),
+        }),
     })
     const engine = new babylon.NullEngine()
     const scene = new babylon.Scene(engine)
@@ -1064,19 +1073,38 @@ test('spider nest silk draws the current indices after rebuilding a frozen batch
         scene.render()
         assert.deepEqual(draws, [silk.getTotalIndices()])
 
-        const eggs = scene.getMeshByName('eggs')
-        const intactCount = eggs.thinInstanceCount
+        const eggs = scene.getMeshByName('spiderNest-cocoon')
+        const closed = scene.getMeshByName('spiderNest-closed')
+        const intactCount = eggs.thinInstanceCount + (closed?.isEnabled() ? closed.thinInstanceCount : 0)
         assert.ok(intactCount > 0)
-        assert.equal(scene.getMeshByName('brokenEggs'), null)
+        assert.equal(scene.getMeshByName('spiderNest-broken'), null)
         render([{...nest, destroyed: true}])
-        const shells = scene.getMeshByName('brokenEggs')
+        const shells = scene.getMeshByName('spiderNest-broken')
         assert.equal(eggs.isEnabled(), false)
+        assert.ok(!closed?.isEnabled())
         assert.ok(shells.isEnabled())
+        assert.equal(eggs.material, shells.material)
         assert.equal(shells.thinInstanceCount, intactCount)
         const crushedStyles = Array.from(shells.getVertexBuffer('eggStyle').getData())
         assert.ok(crushedStyles.filter((_, i) => i % 4 === 3).every(seed => seed <= -1))
         render([{...nest, destroyed: true}])
         assert.deepEqual(Array.from(shells.getVertexBuffer('eggStyle').getData()), crushedStyles)
+        batch.render([nest], () => 0, () => 0, () => false, () => 0)
+        const sealed = scene.getMeshByName('spiderNest-closed')
+        assert.ok(sealed.isEnabled())
+        assert.equal(sealed.material, eggs.material)
+        assert.ok(sealed.getTotalIndices() < eggs.getTotalIndices())
+        for (const mesh of [eggs, sealed, shells]) {
+            assert.equal(mesh.getVertexBuffer('eggSurface').getSize(), 2)
+            assert.ok(mesh.getVerticesData('normal').every(Number.isFinite))
+        }
+        batch.render([{...nest, metadata: {nestSize: 5, nestSeed: 4213}}], () => 0, () => 0, () => false, () => 0)
+        const coverage = silk.getVerticesData('webCoverage')
+        assert.equal(coverage.length, silk.getTotalVertices() * 2)
+        assert.ok(coverage.includes(-1) && coverage.includes(1))
+        const triangles = scene.meshes.filter(mesh => mesh.isEnabled()).reduce((sum, mesh) =>
+            sum + mesh.getTotalIndices() / 3 * (mesh.thinInstanceCount || 1), 0)
+        assert.ok(triangles < 6000, `large open-floor nest drew ${triangles} triangles`)
     } finally {
         batch.dispose()
         engine.dispose()
@@ -1097,7 +1125,8 @@ function loadTrashPileBatches(babylon, lights) {
         './cavernBiomes': load('cavernBiomes', {'./cavernDecoration': decoration}),
         './cavernWebGeometry': webGeometry,
         './rockyCavern': {createCavernRockMaterial: material},
-        './trashPileMaterials': {createTrashPileMaterial: material, configureTrashPileWeather: mat => mat},
+        './nestPrefabs': loadNestPrefabs(babylon),
+        './trashPileMaterials': {createTrashPileMaterial: material, createBeddingMaterial: material, configureTrashPileWeather: mat => mat},
     }).TrashPileBatches
 }
 
@@ -1116,7 +1145,7 @@ test('rat nest batches share torch lighting in game and keep scene lights in the
     try {
         const scene = new babylon.Scene(engine)
         const parent = new babylon.TransformNode('mine', scene)
-        const render = batch => batch.render([{x: 0, z: 0, metadata: {trashSize: 5, trashSeed: 4213}}], () => 0, () => 0)
+        const render = batch => batch.render([{x: 0, z: 0, metadata: {trashSize: 5, trashSeed: 4213}}], () => 0, () => 0, 'HIGH')
         const game = new TrashPileBatches(parent)
         render(game)
         render(game)
@@ -1133,6 +1162,41 @@ test('rat nest batches share torch lighting in game and keep scene lights in the
     }
 })
 
+test('rat nest detail changes preserve placement and replace the old geometry within budget', async () => {
+    const babylon = await import('@babylonjs/core')
+    const shadows = new Set()
+    const TrashPileBatches = loadTrashPileBatches(babylon, {
+        addShadowCaster(mesh) { shadows.add(mesh) },
+        removeShadowCaster(mesh) { assert.ok(shadows.delete(mesh)) },
+    })
+    const engine = new babylon.NullEngine()
+    const scene = new babylon.Scene(engine)
+    const batch = new TrashPileBatches(new babylon.TransformNode('mine', scene), 'scene')
+    const limits = {HIGH: 5000, MEDIUM: 2800, LOW: 1900}
+    try {
+        for (const trashSize of [1, 2, 3, 4, 5]) {
+            const pile = {x: 0, z: 0, metadata: {trashSize, trashSeed: 4213}}
+            let placement, previous = Infinity
+            for (const detail of ['HIGH', 'MEDIUM', 'LOW']) {
+                batch.render([pile], () => 0, () => 0, detail, () => true)
+                assert.deepEqual(shadows, new Set(scene.meshes))
+                const meshes = scene.meshes.filter(mesh => mesh.isEnabled())
+                const triangles = meshes.reduce((sum, mesh) => sum + mesh.getTotalIndices() / 3 * mesh.thinInstanceCount, 0)
+                assert.ok(triangles > 0 && triangles < previous && triangles <= limits[detail], `${detail} size ${trashSize}: ${triangles}`)
+                previous = triangles
+                const matrices = Object.fromEntries(meshes.map(mesh =>
+                    [mesh.name, mesh.thinInstanceGetWorldMatrices().map(matrix => matrix.m)]))
+                if (placement) assert.deepEqual(matrices, placement)
+                else placement = matrices
+            }
+        }
+    } finally {
+        batch.dispose()
+        engine.dispose()
+    }
+    assert.equal(shadows.size, 0)
+})
+
 test('trash piles grow in count and spread, with smaller pieces only in the two smallest sizes', async () => {
     const babylon = await import('@babylonjs/core')
     const TrashPileBatches = loadTrashPileBatches(babylon, {registerSharedLightMesh() {}})
@@ -1145,8 +1209,11 @@ test('trash piles grow in count and spread, with smaller pieces only in the two 
     let previousCount = 0, previousRadius = 0
     try {
         for (const trashSize of [1, 2, 3, 4, 5]) {
-            preview.render([{x: 0, z: 0, metadata: {trashSize, trashSeed: 4213}}], () => 0, () => 0)
+            preview.render([{x: 0, z: 0, metadata: {trashSize, trashSeed: 4213}}], () => 0, () => 0, 'HIGH')
             const current = snapshot()
+            assert.equal(current['trashPile-burrow']?.length ?? 0, Number(trashSize >= 3))
+            assert.ok(current['trashPile-straw'].length > 0)
+            assert.ok(current['trashPile-bones'].length > 0)
             const pieces = Object.values(current).flat()
             const radius = Math.max(...pieces.map(({m}) => Math.hypot(m[12], m[14])))
             assert.ok(pieces.length > previousCount)

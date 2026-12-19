@@ -1,4 +1,4 @@
-import { Matrix, Vector2, Vector3 } from '@babylonjs/core'
+import { Matrix, Quaternion, Vector2, Vector3 } from '@babylonjs/core'
 import { BuildingManager } from '@/babylon/world/buildings/buildingManager'
 import { MasonryWithoutSun } from '@/babylon/world/masonryBatch'
 import { StaticSunShadowBoxes } from '../../sunShadowProxyBatch'
@@ -196,8 +196,8 @@ export class StoneWall extends OrientedWall {
         const narrowWallScale = Math.min(1, widthScale)
         const lowDetail = Settings.isDetalLevelLow()
         const extraCourses = wallHeight >= 2 ? 2 : wallHeight >= 1.5 ? 1 : 0
-        const baseCourses = lowDetail ? 2 : 4
-        const courseCount = Math.max(1, Math.round(shortWallScale * baseCourses)) + extraCourses * (baseCourses / 2)
+        const baseCourses = lowDetail ? 2 : Settings.isDetailLevelMedium() ? 3 : 4
+        const courseCount = Math.max(1, Math.round((shortWallScale + extraCourses * 0.5) * baseCourses))
         const courseStep = 1.28 / courseCount
         const courseHeight = courseStep - 0.007
         const candidates = this.damage > 1 ? [] as WallStone[] : null
@@ -211,6 +211,7 @@ export class StoneWall extends OrientedWall {
         let index = 0
         let damageTier = -1
         let layer = 0
+        const scale = new Vector3(), rotation = new Quaternion(), translation = new Vector3()
         const stone = (length: number, height: number, thickness: number, x: number, y: number, z: number,
             alongX: boolean, span?: WallSpan, center?: {x: number, z: number}) => {
             const part = index++
@@ -222,15 +223,16 @@ export class StoneWall extends OrientedWall {
             const depth = thickness * (1 + sample(3) * (crown ? 0.38 : 0.22))
             const wallYaw = (alongX ? 0 : Math.PI / 2) + (span?.yaw ?? 0)
             const yaw = wallYaw + sample(4) * 0.24 * narrowWallScale
-            const matrix = Matrix.Scaling(width, blockHeight, depth)
-                .multiply(Matrix.RotationYawPitchRoll(yaw, sample(5) * 0.21 * shortWallScale, sample(6) * 0.24 * shortWallScale))
+            scale.set(width, blockHeight, depth)
+            Quaternion.RotationYawPitchRollToRef(yaw, sample(5) * 0.21 * shortWallScale, sample(6) * 0.24 * shortWallScale, rotation)
             const across = sample(7) * 0.075 * narrowWallScale
             const localX = alongX ? x * spanScale : x + across
             const localZ = alongX ? z + across : z * spanScale
             const worldX = span ? localX * span.cos + localZ * span.sin : localX
             const worldZ = span ? localZ * span.cos - localX * span.sin : localZ
-            matrix.setTranslationFromFloats((center?.x ?? origin.x + this.segmentX) + worldX,
+            translation.set((center?.x ?? origin.x + this.segmentX) + worldX,
                 baseY + y * heightScale + sample(8) * 0.047 * shortWallScale, (center?.z ?? origin.z + this.segmentZ) + worldZ)
+            const matrix = Matrix.Compose(scale, rotation, translation)
             const seed = variation.unit(part)
             if (candidates && damageTier >= 0) {
                 candidates.push({matrix, part, layer, seed, priority: damageTier + variation.unit(part, 12),

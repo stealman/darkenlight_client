@@ -17,7 +17,7 @@ export const WOOD_PATINA_ONLY = 2 * WOOD_WEATHERING_MOISTURE_LEVELS + 1
 export type WoodMoisture = 0 | 1 | 2 | 3
 const DAMP_CONTACT = {
     moss: 1, hay: 3, wellBase: 4, wellRim: 5, wellRoofMoss: 7, walkableEdges: 8, mossyWood: 9,
-    woodTopWithMoss: 10, woodTopAndGroundMoss: 11, stumpCut: 12, groundWear: 14, groundWearHigh: 15,
+    woodTopWithMoss: 10, woodTopAndGroundMoss: 11, groundWear: 14, groundWearHigh: 15,
     masonryGround: 16, masonrySnow: 17,
     rockyBarrelDust: 18, darkBarrelDust: 19, rockyBarrelLidDust: 20, darkBarrelLidDust: 21,
 } as const
@@ -30,7 +30,12 @@ export class StaticTerrainContact {
     private readonly snow: Texture
     private buffer = new Float32Array(0)
 
-    constructor(material: PBRCustomMaterial, scatterOnTop = false) {
+    constructor(material: PBRCustomMaterial | StaticTerrainContact, scatterOnTop = false) {
+        // Meshes sharing a configured material still need independent instance buffers.
+        if (material instanceof StaticTerrainContact) {
+            this.snow = material.snow
+            return
+        }
         this.snow = new Texture(terrainTextureUrls.snow, material.getScene())
         this.snow.wrapU = this.snow.wrapV = Texture.CLAMP_ADDRESSMODE
         material.onDisposeObservable.addOnce(() => this.snow.dispose())
@@ -148,8 +153,7 @@ export class StaticTerrainContact {
                 }
                 bool woodTopMoss = dampProfile == ${DAMP_CONTACT.woodTopWithMoss}.0
                     || dampProfile == ${DAMP_CONTACT.woodTopAndGroundMoss}.0;
-                bool stumpCut = dampProfile == ${DAMP_CONTACT.stumpCut}.0;
-                if (woodTopMoss || stumpCut) {
+                if (woodTopMoss) {
                     float fromTop = max(0.0, 0.5 - vStaticBlockPosition.y);
                     if (fromTop < 0.44) {
                         vec2 woodPosition = mod(vPositionW.xz, 48.0);
@@ -157,14 +161,9 @@ export class StaticTerrainContact {
                         float grain = terrainNoise(woodPosition * 31.0 + vec2(2.3, fromTop * 3.0));
                         float reach = mix(0.12, 0.44, runoff);
                         float wet = 1.0 - smoothstep(0.0, reach, fromTop);
-                        if (stumpCut) {
-                            vec2 localXZ = abs(vStaticBlockPosition.xz);
-                            float fromEdge = 0.5 - max(localXZ.x, localXZ.y);
-                            wet *= 1.0 - smoothstep(0.02, mix(0.07, 0.19, runoff), fromEdge);
-                        }
                         surfaceAlbedo *= 1.0 - wet * mix(0.33, 0.66, runoff * 0.7 + grain * 0.3);
 
-                        if (woodTopMoss && geometricNormalW.x < -0.55) {
+                        if (geometricNormalW.x < -0.55) {
                             float mossReach = mix(0.08, 0.34, runoff);
                             float moss = 1.0 - smoothstep(0.01, mossReach, fromTop);
                             moss *= smoothstep(0.29, 0.65, runoff * 0.76 + grain * 0.24);

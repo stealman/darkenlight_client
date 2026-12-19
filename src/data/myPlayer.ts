@@ -473,7 +473,7 @@ export const MyPlayer = {
     },
 
     potionUsed(data: PotionUsedMessage) {
-        this.myChar.potionUsed()
+        this.myChar.potionUsed(data.add)
         this.lastPotionUseTime = new Date().getTime()
         this.nextPotionUseTime = new Date().getTime() + data.cd
         if (data.add === 'HP') {

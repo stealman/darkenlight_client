@@ -12,11 +12,13 @@ import type { TreeSnowFootprint } from '@/babylon/world/trees/treeGroundSurface'
 import { getTreeModelBounds } from '@/babylon/world/trees/treeRevealBounds'
 import { TreeRenderer } from '@/babylon/world/trees/treeRenderer'
 import type { TreePlacement } from '@/babylon/world/trees/treeRenderer'
-import { ALL_TREE_SHADER_FEATURES, normalizeTreeBudgetMultiplier, TREE_BUDGET_MULTIPLIER,
-    TREE_DEFAULT_SEED, TREE_PROTOTYPE_FACE_BUDGET, TREE_VARIANT_COUNT } from '@/babylon/world/trees/treeSpecies'
+import { ALL_TREE_SHADER_FEATURES, castsLocalTreeShadow, normalizeTreeBudgetMultiplier, TREE_BUDGET_MULTIPLIER,
+    TREE_DEFAULT_SEED, TREE_PROTOTYPE_FACE_BUDGET, TREE_VARIANT_COUNT, WORLD_TREE_TYPES } from '@/babylon/world/trees/treeSpecies'
 import type { TreeDetail, TreeSpecies, TreeSurfaceDetail } from '@/babylon/world/trees/treeSpecies'
 import { WorldDataManager } from '@/data/worldDataManager'
 import { Settings } from '@/settings/settings'
+import { defaultTreeFoliage, isTreeFoliage } from '@game/world/treeAppearance'
+import { isConifer, TREE_PREFAB_COUNT, treePrefab } from '@/babylon/world/trees/treePrefabs'
 
 const STORAGE_KEY = 'darkenlight.adminUtils.proceduralTrees'
 type Parameters = {size: number, seed: number, variant: number, budgetMultiplier: number}
@@ -54,6 +56,21 @@ export function createProceduralTreePreview(scene: Scene, parent: TransformNode,
     controls.className = 'admin-utils__tree-controls'
     controls.hidden = true
     controls.innerHTML = `<legend>Procedurální strom</legend>
+        <label class="admin-utils__field">Model<select id="treeMode">
+            <option value="current">Původní generátor</option>
+            <option value="compare">Původní vlevo · Frostmere vpravo</option>
+            <option value="prefab" selected>Frostmere · prefaby z Blenderu</option>
+        </select></label>
+        <label class="admin-utils__field">Sníh na větvích<select id="treeSnow">
+            <option value="auto">Podle terénu</option>
+            <option value="on">Vždy</option>
+            <option value="off" selected>Nikdy</option>
+        </select></label>
+        <label class="admin-utils__field">Olistění prefabu<select id="treeFoliage">
+            <option value="HIGH">Husté</option>
+            <option value="LOW">Řídké</option>
+            <option value="NONE">Bez listí</option>
+        </select></label>
         <div class="admin-utils__tree-actions">
             <button type="button" id="treeNext">Další 4 varianty</button>
             <button type="button" id="treeSeed">Nový seed</button>
@@ -66,19 +83,23 @@ export function createProceduralTreePreview(scene: Scene, parent: TransformNode,
         <label class="admin-utils__field">Násobek rozpočtu trojúhelníků
             <input type="number" id="treeBudgetMultiplier" min="${TREE_BUDGET_MULTIPLIER.min}" max="${TREE_BUDGET_MULTIPLIER.max}" step="0.1">
         </label>
-        <label><input type="checkbox" id="treePrototype" checked>
+        <label class="admin-utils__checkbox"><input type="checkbox" id="treePrototype" checked>
             Prototyp stromu (HIGH, ${TREE_PROTOTYPE_FACE_BUDGET.HIGH.toLocaleString('cs-CZ')} △)
         </label>
         <label class="admin-utils__field">Krytí levého horního stromu <output id="treeOpacityValue">100 %</output>
             <input type="range" id="treeOpacity" min="0" max="100" value="100">
         </label>
-        <label><input type="checkbox" id="treeRevealEnabled"> Výřez kolem postavy</label>
+        <label class="admin-utils__checkbox"><input type="checkbox" id="treeRevealEnabled"> Výřez kolem postavy</label>
         <label class="admin-utils__field">Poloha postavy kolem stromu
             <input type="range" id="treeRevealAngle" min="-180" max="180" value="0" disabled>
         </label>
         <output id="treeStats" role="status"></output>`
     const get = <T extends HTMLElement>(id: string) => controls.querySelector<T>('#' + id)!
     const pass = get<HTMLSelectElement>('treePass')
+    const mode = get<HTMLSelectElement>('treeMode')
+    const crownSnow = get<HTMLSelectElement>('treeSnow')
+    const foliage = get<HTMLSelectElement>('treeFoliage')
+    let previewPrefabs = false
     const budget = get<HTMLInputElement>('treeBudgetMultiplier')
     const prototype = get<HTMLInputElement>('treePrototype')
     const opacity = get<HTMLInputElement>('treeOpacity')
@@ -86,6 +107,7 @@ export function createProceduralTreePreview(scene: Scene, parent: TransformNode,
     const revealAngle = get<HTMLInputElement>('treeRevealAngle')
     const stats = get<HTMLOutputElement>('treeStats')
     let renderer: TreeRenderer | undefined
+    let activePlots: readonly Plot[] = []
     let mannequin: Mesh | undefined
     let revealPlot: {position: Vector3, distance: number, view: ArcRotateCamera} | undefined
     const revealCenter = Vector3.Zero()
@@ -98,7 +120,8 @@ export function createProceduralTreePreview(scene: Scene, parent: TransformNode,
 
     const write = (data: Parameters) => { parameters.value = JSON.stringify(data, null, 2) }
     get('treeNext').onclick = () => {
-        write({...current, variant: (current.variant + 4) % TREE_VARIANT_COUNT})
+        const step = previewPrefabs && mode.value === 'compare' ? 1 : 4
+        write({...current, variant: (current.variant + step) % (previewPrefabs ? TREE_PREFAB_COUNT : TREE_VARIANT_COUNT)})
         refresh()
     }
     get('treeSeed').onclick = () => {
@@ -106,6 +129,7 @@ export function createProceduralTreePreview(scene: Scene, parent: TransformNode,
         refresh()
     }
     pass.onchange = refresh
+    mode.onchange = crownSnow.onchange = foliage.onchange = refresh
     prototype.onchange = refresh
     budget.onchange = () => {
         write({...current, budgetMultiplier: normalizeTreeBudgetMultiplier(budget.valueAsNumber)})
@@ -123,6 +147,33 @@ export function createProceduralTreePreview(scene: Scene, parent: TransformNode,
         revealAngle.disabled = !revealEnabled.checked
         if (!revealEnabled.checked) hideMannequin()
     }
+    // The light follows the player in game. Keep it beside the trunk for the
+    // isolated shadow view and move it with the mannequin during a walk-around.
+    scene.onBeforeCameraRenderObservable.add(camera => {
+        if (!activePlots.some(plot => plot.view === camera)) return
+        const light = Lights.personalLight
+        const map = Lights.personalShadow?.getShadowMap?.()
+        if (!map) return
+        // Babylon gathers scene shadow maps once, before the first viewport.
+        // Refresh the local map at each plot only while the light casts shadows.
+        const active = scene.shadowsEnabled && light.shadowEnabled && light.intensity > 0
+            && Lights.personalShadow.getDarkness() < 1
+        if (camera !== activePlots[0].view) {
+            const targets = camera.customRenderTargets
+            const index = targets.indexOf(map)
+            if (active && index < 0) targets.push(map)
+            if (!active && index >= 0) targets.splice(index, 1)
+        }
+        if (!active) return
+        if (revealPlot && revealEnabled.checked && mannequin) {
+            light.position.x += mannequin.position.x - revealPlot.position.x
+            light.position.z += mannequin.position.z - revealPlot.position.z
+        } else {
+            light.position.x -= 2.2
+            light.position.z -= 1.5
+        }
+        map.resetRefreshCounter()
+    })
     scene.onBeforeRenderObservable.add(() => {
         if (!revealPlot || !revealEnabled.checked || !renderer) return
         const {position, distance, view} = revealPlot
@@ -138,13 +189,27 @@ export function createProceduralTreePreview(scene: Scene, parent: TransformNode,
 
     return {
         controls,
-        restore(kind: TreeSpecies) { write({...DEFAULTS, ...saved[kind]}) },
+        get comparing() {
+            return mode.value === 'compare'
+        },
+        restore(kind: TreeSpecies) {
+            write({...DEFAULTS, ...saved[kind]})
+            foliage.value = defaultTreeFoliage(WORLD_TREE_TYPES[kind].ids[0])
+            foliage.querySelector<HTMLOptionElement>('[value="NONE"]')!.disabled = isConifer(kind)
+        },
         clear() {
+            const map = Lights.personalShadow?.getShadowMap?.()
+            if (map) for (const {view} of activePlots.slice(1)) {
+                const index = view.customRenderTargets.indexOf(map)
+                if (index >= 0) view.customRenderTargets.splice(index, 1)
+            }
+            activePlots = []
             revealPlot = undefined
             hideMannequin()
             renderer?.rebuild([])
         },
         render(kind: TreeSpecies, data: Partial<Parameters>, plots: readonly Plot[]) {
+            activePlots = plots
             const valid = (value: number | undefined, fallback: number, min: number, max: number) =>
                 typeof value === 'number' && Number.isFinite(value) ? Math.max(min, Math.min(max, value)) : fallback
             current = {
@@ -157,12 +222,25 @@ export function createProceduralTreePreview(scene: Scene, parent: TransformNode,
             if (data.budgetMultiplier !== current.budgetMultiplier) write(current)
             saved[kind] = current
             localStorage.setItem(STORAGE_KEY, JSON.stringify(saved))
-            const nextFrameKey = `${kind}:${current.size}:${current.seed}:${current.variant}`
+            const experimental = mode.value !== 'current'
+            const paired = experimental && mode.value === 'compare'
+            const density = isTreeFoliage(foliage.value) ? foliage.value : 'HIGH'
+            const conifer = isConifer(kind)
+            foliage.parentElement!.hidden = !experimental
+            crownSnow.parentElement!.hidden = !experimental || !conifer || pass.value !== 'color'
+            get('treeNext').textContent = paired ? 'Další dvojice' : 'Další 4 varianty'
+            if (experimental !== previewPrefabs) {
+                renderer?.dispose()
+                renderer = undefined
+                previewPrefabs = experimental
+            }
+            const nextFrameKey = `${kind}:${current.size}:${current.seed}:${current.variant}:${experimental}:${paired}`
             const recenter = nextFrameKey !== frameKey
             frameKey = nextFrameKey
-            const canShowPrototype = pass.value === 'color'
-            const usePrototype = canShowPrototype && prototype.checked
+            const canShowPrototype = !experimental && pass.value === 'color'
+            const usePrototype = experimental || (canShowPrototype && prototype.checked)
             prototype.closest('label')!.hidden = !canShowPrototype
+            budget.parentElement!.hidden = experimental
             budget.disabled = usePrototype
             const nextPoolKey = `${current.seed}:${current.budgetMultiplier}:${usePrototype}`
             if (!variants || nextPoolKey !== poolKey) {
@@ -174,15 +252,24 @@ export function createProceduralTreePreview(scene: Scene, parent: TransformNode,
             }
             const pool = variants
             const shadowOnly = pass.value === 'shadow'
-            const surfaceDetail = usePrototype ? 'HIGH' : Settings.detailLevel.name as TreeSurfaceDetail
+            const surfaceDetail = usePrototype && !experimental ? 'HIGH' : Settings.detailLevel.name as TreeSurfaceDetail
             const detail: TreeDetail = pass.value === 'color' ? surfaceDetail : 'SHADOW'
             const map = WorldDataManager.getBlockMap()
             const footprints: ContactShadowFootprint[] = []
             const snowFootprints: TreeSnowFootprint[] = []
+            const labels: string[] = []
             const placements: TreePlacement[] = plots.map(({x, z}, i) => {
                 const block = map[x][z]
-                const variant = pool.get(kind, current.variant + i)
                 const groundType = treeGroundType(block)
+                const snowGround = groundType && isSnowRoof(block) && !WorldRenderer.snowCoverMask.has(x * map.length + z)
+                const snowy = conifer ? crownSnow.value === 'on' || (crownSnow.value === 'auto' && !!snowGround)
+                    : block.snowed
+                const prefab = experimental && (!paired || i % 2 === 1)
+                const index = (current.variant + (paired ? 0 : i)) % (experimental ? TREE_PREFAB_COUNT : TREE_VARIANT_COUNT)
+                const variant = prefab ? treePrefab(kind, index, current.seed, snowy, density)
+                    : pool.get(kind, index, !conifer && snowy ? 'NONE' : undefined)
+                const label = prefab ? 'Prefab ' : paired ? 'Původní ' : ''
+                labels.push(`${label}#${index + 1} · ${variant.models[detail].triangles.toLocaleString('cs-CZ')} △`)
                 let snow = 0
                 for (const [type, dx, dz] of [[151, -1, 1], [154, 1, 0], [155, 0, -1]]) {
                     StaticsManager.addObject({tp: type, x: x + dx, z: z + dz, tmp: true}, false)
@@ -191,8 +278,9 @@ export function createProceduralTreePreview(scene: Scene, parent: TransformNode,
                     const radius = variant.rootRadius * current.size
                     footprints.push({minX: x - radius, maxX: x + radius, minZ: z - radius, maxZ: z + radius,
                         height: block.height, reach: Math.max(.22, radius * .75)})
-                    if (groundType && isSnowRoof(block) && !WorldRenderer.snowCoverMask.has(x * map.length + z)) {
-                        const variation = createStaticVariation(current.seed, {x, z}, current.variant + i)
+                    if (snowGround) {
+                        const variation = paired ? createStaticVariation(current.seed, plots[i - i % 2], index)
+                            : createStaticVariation(current.seed, {x, z}, current.variant + i)
                         const foot = createTreeSnowFootprint(kind, x, z, block.height, radius,
                             variation.unit(0, 1), variation.unit(0, 2), variation.unit(0, 3))
                         snow = foot.rootSnow
@@ -203,10 +291,19 @@ export function createProceduralTreePreview(scene: Scene, parent: TransformNode,
                     snow, groundType, detail, shadowOnly, fullBarkDetail: kind === 'twisted',
                     opacity: i === 0 ? Number(opacity.value) / 100 : 1}
             })
-            renderer ??= new TreeRenderer(scene, parent, mesh => Lights.shadow?.addShadowCaster(mesh, false),
-                mesh => Lights.shadow?.removeShadowCaster(mesh, false))
+            renderer ??= new TreeRenderer(scene, parent, (mesh, shape, onlyShadow) => {
+                if (experimental && !onlyShadow) return
+                Lights.shadow?.addShadowCaster(mesh, false)
+                if (castsLocalTreeShadow(shape)) Lights.personalShadow?.addShadowCaster?.(mesh, false)
+            }, mesh => {
+                Lights.shadow?.removeShadowCaster(mesh, false)
+                Lights.personalShadow?.removeShadowCaster?.(mesh, false)
+            })
             renderer.setSurfaceDetail(surfaceDetail, ALL_TREE_SHADER_FEATURES)
-            renderer.rebuild(placements)
+            const drawProxy = experimental && !shadowOnly && scene.shadowsEnabled
+            const proxies: TreePlacement[] = drawProxy ? placements.map(p =>
+                ({...p, detail: 'SHADOW', shadowOnly: true, opacity: 1})) : []
+            renderer.rebuild([...placements, ...proxies])
             revealEnabled.disabled = shadowOnly
             revealAngle.disabled = shadowOnly || !revealEnabled.checked
             const first = placements[0]
@@ -215,14 +312,16 @@ export function createProceduralTreePreview(scene: Scene, parent: TransformNode,
                     view: plots[0].view}
             }
             const {colorBatches, casterBatches, triangles} = renderer.getStats()
-            const shadows = scene.shadowsEnabled ? `${casterBatches} pro stín` : 'stíny vypnuté'
-            stats.value = `${triangles.toLocaleString('cs-CZ')} trojúhelníků ve 4 variantách · ${colorBatches} dávek pro obraz · ${shadows}`
+            const proxyFaces = proxies.reduce((sum, p) => sum + p.variant.models.SHADOW.triangles, 0)
+            const shadows = scene.shadowsEnabled
+                ? `${casterBatches - (experimental ? colorBatches : 0)} pro stín` : 'stíny vypnuté'
+            stats.value = `${detail} · ${(triangles - proxyFaces).toLocaleString('cs-CZ')} △ · ${colorBatches} dávek pro obraz · ${shadows}`
+                + (proxyFaces ? ` (${proxyFaces.toLocaleString('cs-CZ')} △)` : '')
             return {
                 footprints,
                 snowFootprints,
-                labels: placements.map(({variant}, i) =>
-                    `#${(current.variant + i) % TREE_VARIANT_COUNT + 1} · ${variant.models[detail].triangles.toLocaleString('cs-CZ')} △`),
-                height: Math.max(...placements.map(({variant}) => usePrototype ? getTreeModelBounds(variant.models.HIGH).max.y
+                labels,
+                height: Math.max(...placements.map(({variant}) => usePrototype ? getTreeModelBounds(variant.models[detail]).max.y
                     : variant.height)) * current.size,
                 width: Math.max(...placements.map(({variant}) => variant.spread)) * current.size,
                 recenter,

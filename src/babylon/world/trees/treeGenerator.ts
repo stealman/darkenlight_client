@@ -47,7 +47,7 @@ export interface TreeVariant {
     spread: number
 }
 
-function randomStream(seed: number) {
+export function randomStream(seed: number) {
     let state = seed >>> 0
     return () => {
         state = (state + 0x6d2b79f5) >>> 0
@@ -61,7 +61,7 @@ function spread(origin: Vector3, angle: number, distance: number, rise: number) 
     return new Vector3(origin.x + Math.cos(angle) * distance, origin.y + rise, origin.z + Math.sin(angle) * distance)
 }
 
-function makeWoodSpans(points: Vector3[], radii: number[], palette: number, tint: number,
+export function makeWoodSpans(points: Vector3[], radii: number[], palette: number, tint: number,
     range: (a: number, b: number) => number,
 ): Piece[] {
     let grain = range(0, 37)
@@ -93,7 +93,7 @@ function shapeFor(piece: Piece, detail: TreeDetail): TreeShape {
     return piece.radius >= [0.055, 0.038, 0.024][level] ? 'wood6' : 'wood3'
 }
 
-function addModelPiece(model: TreeModel, piece: Omit<TreePiece, 'shape'>, shape: TreeShape) {
+export function addModelPiece(model: TreeModel, piece: Omit<TreePiece, 'shape'>, shape: TreeShape) {
     let batch = model.shapes.get(shape)
     if (!batch) model.shapes.set(shape, batch = [])
     batch.push({...piece, shape})

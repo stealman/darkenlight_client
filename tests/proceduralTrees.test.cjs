@@ -2,6 +2,108 @@ const assert = require('node:assert/strict')
 const {test} = require('node:test')
 const {withModuleServer} = require('./withModuleServer.cjs')
 
+test('tree prefabs keep wood, foliage and snow within the shared mesh budgets', async () => {
+    await withModuleServer(async server => {
+        const {treePrefab, TREE_PREFAB_COUNT} = await server.ssrLoadModule('/src/babylon/world/trees/treePrefabs.ts')
+        const {TREE_SHAPE_FACES, TREE_SPECIES, TREE_PROTOTYPE_FACE_BUDGET} =
+            await server.ssrLoadModule('/src/babylon/world/trees/treeSpecies.ts')
+        assert.equal(TREE_PREFAB_COUNT, 6)
+        for (const kind of Object.keys(TREE_SPECIES)) {
+            const tiered = kind === 'fir' || kind === 'spruce'
+            const needles = tiered || kind === 'evergreen'
+            const card = needles ? 'coniferCard' : kind === 'autumn' ? 'foliageCard' : 'birchCard'
+            const limits = tiered ? {LOW: 1800, MEDIUM: 3100, HIGH: 4900, SHADOW: 660}
+                : {...TREE_PROTOTYPE_FACE_BUDGET, SHADOW: 880}
+            const silhouettes = new Set()
+            for (let slot = 0; slot < TREE_PREFAB_COUNT; slot++) {
+                const build = (snow, density) => treePrefab(kind, slot, 671439, snow, density)
+                const dry = build(false, 'HIGH')
+                silhouettes.add(dry.height)
+                for (const snow of [false, true]) {
+                    const full = build(snow, 'HIGH')
+                    for (const density of ['HIGH', 'LOW', 'NONE']) {
+                        const variant = density === 'HIGH' ? full : build(snow, density)
+                        const hasFoliage = density !== 'NONE' && (needles || !snow)
+                        assert.equal(variant.yaw, dry.yaw)
+                        for (const [detail, limit] of Object.entries(limits)) {
+                            const {shapes, triangles} = variant.models[detail]
+                            const shadow = detail === 'SHADOW'
+                            assert.ok(triangles <= limit && triangles > 0)
+                            assert.ok(shapes.size <= (shadow ? 3 : 5))
+                            assert.equal(shapes.has('snowCap'), snow && needles && hasFoliage && !shadow)
+                            assert.equal(shapes.has(card), (!shadow || !needles) && hasFoliage)
+                            assert.equal(shapes.has('boughShadow'), shadow && needles && hasFoliage)
+                            if (shadow && hasFoliage) assert.ok(shapes.get(needles ? 'boughShadow' : card).length >= 15)
+                            if (!hasFoliage) assert.ok([...shapes.keys()].every(shape => shape.startsWith('wood')))
+                            if (!shadow && hasFoliage && density === 'LOW') {
+                                assert.ok(shapes.get(card).length < full.models[detail].shapes.get(card).length)
+                            }
+                            let faces = 0
+                            for (const [shape, parts] of shapes) {
+                                faces += parts.length * TREE_SHAPE_FACES[shape]
+                                assert.ok(parts.every(p => p.length > 0 && p.matrix.m.every(Number.isFinite)))
+                                if ((!shadow && shape.startsWith('wood')) || (shadow && density === 'HIGH' && hasFoliage)) {
+                                    assert.deepEqual(parts.map(p => p.matrix.m), dry.models[detail].shapes.get(shape).map(p => p.matrix.m))
+                                }
+                            }
+                            assert.equal(triangles, faces)
+                        }
+                    }
+                }
+            }
+            assert.equal(silhouettes.size, TREE_PREFAB_COUNT)
+        }
+    })
+})
+
+test('Frostmere trees share geometry but pack the selected rotation for both passes', async () => {
+    await withModuleServer(async server => {
+        const {worldTreePrefab} = await server.ssrLoadModule('/src/babylon/world/trees/treePrefabs.ts')
+        const {getTreeInstanceTemplates} = await server.ssrLoadModule('/src/babylon/world/trees/treeInstanceTemplates.ts')
+        const a = worldTreePrefab('fir', 0, 0, true, 'HIGH')
+        const b = worldTreePrefab('fir', 0, 1, true, 'HIGH')
+        assert.equal(a.models, b.models)
+        assert.equal(b, worldTreePrefab('fir', 0, 1, true, 'HIGH'))
+        assert.equal(b.yaw - a.yaw, Math.PI / 2)
+        for (const [detail, shape] of [['MEDIUM', 'coniferCard'], ['SHADOW', 'boughShadow']]) {
+            const first = getTreeInstanceTemplates(a, detail).get(shape).matrix
+            const second = getTreeInstanceTemplates(b, detail).get(shape).matrix
+            assert.notDeepEqual(first, second)
+            assert.equal(first, getTreeInstanceTemplates(a, detail).get(shape).matrix)
+        }
+        assert.equal(worldTreePrefab('birch', 2, 1, true, 'HIGH'), worldTreePrefab('birch', 2, 1, false, 'NONE'))
+        for (const kind of ['fir', 'spruce', 'evergreen']) {
+            const winter = worldTreePrefab(kind, 0, 0, true, 'HIGH')
+            assert.equal(winter, worldTreePrefab(kind, 0, 0, false, 'HIGH'))
+            for (const detail of ['LOW', 'MEDIUM', 'HIGH']) {
+                assert.ok(winter.models[detail].shapes.has('coniferCard'))
+                assert.ok(!winter.models[detail].shapes.has('snowCap'))
+            }
+        }
+    })
+})
+
+test('tree reveal feathers only the padded depth behind the target in either depth direction', async () => {
+    await withModuleServer(async server => {
+        const {projectScreenReveal} = await server.ssrLoadModule('/src/babylon/world/screenReveal.ts')
+        const {Camera, Matrix, Vector3, Vector4} = await import('@babylonjs/core')
+        for (const reverse of [false, true]) for (const halfZ of [false, true]) {
+            const engine = {useReverseDepthBuffer: reverse, isNDCHalfZRange: halfZ,
+                getRenderWidth: () => 800, getRenderHeight: () => 600}
+            const projection = Matrix.PerspectiveFovLH(1, 4 / 3, reverse ? 100 : .1, reverse ? .1 : 100, halfZ)
+            const camera = {minZ: .1, maxZ: 100, mode: Camera.PERSPECTIVE_CAMERA,
+                viewport: {x: 0, y: 0, width: 1, height: 1}, getViewMatrix: () => Matrix.Identity(),
+                getProjectionMatrix: () => projection, getScene: () => ({getEngine: () => engine})}
+            const center = new Vector3(0, 0, 10), tmp = Vector3.Zero()
+            const exact = Vector4.Zero(), padded = Vector4.Zero()
+            projectScreenReveal(camera, center, 2, exact, tmp)
+            const feather = projectScreenReveal(camera, center, 2, padded, tmp, .9)
+            assert.ok(feather > 0 && Math.abs(padded.w - exact.w - feather) < 1e-7)
+            assert.deepEqual(padded.asArray().slice(0, 3), exact.asArray().slice(0, 3))
+        }
+    })
+})
+
 test('procedural trees reuse a deterministic pool within each mesh budget', async () => {
     await withModuleServer(async server => {
         const {TreeVariants} = await server.ssrLoadModule('/src/babylon/world/trees/treeGenerator.ts')
@@ -98,9 +200,22 @@ test('procedural trees reuse a deterministic pool within each mesh budget', asyn
                 const mesh = new Mesh(shape, scene)
                 createTreeGeometry(mesh, shape)
                 assert.equal(mesh.getTotalIndices(), triangles * 3)
-                if (shape === 'foliageCard' || shape === 'birchCard') assert.equal(mesh.getTotalVertices(), 9)
+                if (['foliageCard', 'birchCard', 'coniferCard'].includes(shape)) assert.equal(mesh.getTotalVertices(), 9)
                 if (shape === 'roundedFoliageCard') assert.equal(mesh.getTotalVertices(), 15)
-                if (!['leaf', 'needles', 'foliageCard', 'birchCard', 'roundedFoliageCard'].includes(shape)) continue
+                if (shape === 'boughShadow') {
+                    const uv = mesh.getVerticesData('treeSurface')
+                    for (let i = 0; i < uv.length; i += 3) {
+                        assert.ok(Math.abs(uv[i]) <= .881 && uv[i + 1] >= 0 && uv[i + 1] <= 1.25)
+                    }
+                }
+                if (shape === 'snowCap') {
+                    const surface = mesh.getVerticesData('treeSurface')
+                    for (let i = 2; i < surface.length; i += 9) {
+                        const triangle = [surface[i], surface[i + 3], surface[i + 6]]
+                        assert.ok(triangle.includes(1) && triangle.includes(2))
+                    }
+                }
+                if (!['leaf', 'needles', 'foliageCard', 'birchCard', 'roundedFoliageCard', 'coniferCard', 'snowCap'].includes(shape)) continue
                 const positions = mesh.getVerticesData('position')
                 const surface = mesh.getVerticesData('treeSurface')
                 for (let i = 0; i < positions.length; i += 3) {

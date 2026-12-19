@@ -29,12 +29,6 @@ export class PrimitiveCampBuildingView extends GabledBuildingView {
         this.recountYPosition()
     }
 
-    override getFloorTiles() { return this.getOccupiedTiles() }
-
-    override getCollisionCenter() {
-        return this.localTileToWorld((this.shape.width - 1) / 2, (this.shape.depth - 1) / 2)
-    }
-
     override isPointInCollision(x: number, z: number, size: number) {
         if (this.type !== PRIMITIVE_TEEPEE) return super.isPointInCollision(x, z, size)
         const local = this.worldPointToLocal(x, z)

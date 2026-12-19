@@ -297,7 +297,7 @@ export function createIndoorPreview(
         })) : []
         trashPreview.render([...samples, ...placedTrashPiles], (x, z) => walkAt(x, z)
             ?? (typeof layout.tiles[Math.round(x)]?.[Math.round(z)] === 'number' ? heightAt(x, z) : undefined),
-            (x, z) => layout.biomes?.[Math.round(x)]?.[Math.round(z)])
+            (x, z) => layout.biomes?.[Math.round(x)]?.[Math.round(z)], detail.value as CavernDetail)
     }
     const updateStatus = () => {
         status.value = `${cavernTriangles.toLocaleString('cs-CZ')} trojúhelníků · ${renderedWebClusters} clusterů pavučin`

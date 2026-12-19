@@ -1,82 +1,11 @@
-import { Color3, Mesh, MeshBuilder, VertexBuffer, VertexData, type Scene } from '@babylonjs/core'
+import { Color3, type Scene } from '@babylonjs/core'
 import { PBRCustomMaterial } from '@babylonjs/materials'
 import { SPIDER_NEST_THEMES } from '@game/world/statics/spiderNest'
 import { terrainNoiseShader } from './terrainNoiseShader'
 
 const eggThemeConstants = SPIDER_NEST_THEMES.map((name, index) => `const float EGG_${name.toUpperCase()} = ${index}.0;`).join('\n')
 
-function eggPoint(x: number, y: number, z: number) {
-    const taper = 1 - y * 0.18 + Math.sin(y * 7 + x * 3 + z * 4) * 0.025
-    return [x * taper + y * y * 0.045, y, z * taper]
-}
-
-export function spiderEggBreakRim(angle: number) {
-    return 0.03 + Math.sin(angle * 2 + 0.7) * 0.18 + Math.sin(angle * 5 + 2.8) * 0.105
-        + Math.sin(angle * 11 + 0.65) * 0.064 + Math.cos(angle * 15) * 0.052
-}
-
-export function createBrokenSpiderEggMesh(source: Mesh) {
-    const mesh = new Mesh('spiderNestBrokenEggs', source.getScene())
-    const positions: number[] = [], indices: number[] = [], layers: number[] = []
-    const segments = 36, rings = 10
-    const layerStride = (rings + 1) * segments
-    // Both surfaces have a real opening. The last ring is joined to form the thickness of the rim.
-    for (let layer = 0; layer < 2; layer++) {
-        const thickness = layer === 0 ? 1 : 0.90
-        for (let ring = 0; ring <= rings; ring++) for (let column = 0; column < segments; column++) {
-            const angle = column / segments * Math.PI * 2
-            const top = spiderEggBreakRim(angle)
-            const fraction = ring / rings
-            const y = Math.cos(Math.PI - fraction * (Math.PI - Math.acos(top)))
-            const radial = Math.sqrt(1 - y * y)
-            positions.push(...eggPoint(Math.cos(angle) * radial * thickness,
-                layer === 0 ? y : y * 0.94 + 0.022, Math.sin(angle) * radial * thickness))
-            layers.push(layer)
-            if (ring === rings) continue
-            const a = layer * layerStride + ring * segments + column
-            const b = layer * layerStride + ring * segments + (column + 1) % segments
-            const c = a + segments, d = b + segments
-            if (layer === 0) indices.push(a, b, c, b, d, c)
-            else indices.push(a, c, b, b, c, d)
-        }
-    }
-    const rim = positions.length / 3
-    for (let column = 0; column < segments; column++) {
-        for (let layer = 0; layer < 2; layer++) {
-            const offset = (layer * layerStride + rings * segments + column) * 3
-            positions.push(positions[offset], positions[offset + 1], positions[offset + 2])
-            layers.push(2)
-        }
-        const a = rim + column * 2, b = rim + (column + 1) % segments * 2
-        indices.push(a, b, a + 1, b, b + 1, a + 1)
-    }
-    const geometry = new VertexData()
-    geometry.positions = positions
-    geometry.indices = indices
-    geometry.normals = []
-    VertexData.ComputeNormals(positions, indices, geometry.normals)
-    geometry.applyToMesh(mesh)
-    mesh.setVerticesData('eggSurface', layers, false, 1)
-    mesh.material = source.material
-    mesh.isPickable = false
-    mesh.receiveShadows = true
-    return mesh
-}
-
-export function createSpiderEggMesh(scene: Scene) {
-    const egg = MeshBuilder.CreateSphere('spiderNestEggs', {diameter: 2, segments: 18}, scene)
-    const positions = egg.getVerticesData(VertexBuffer.PositionKind)!
-    const normals = egg.getVerticesData(VertexBuffer.NormalKind)!
-    for (let i = 0; i < positions.length; i += 3) {
-        const [x, , z] = eggPoint(positions[i], positions[i + 1], positions[i + 2])
-        positions[i] = x
-        positions[i + 2] = z
-    }
-    VertexData.ComputeNormals(positions, egg.getIndices()!, normals)
-    egg.setVerticesData(VertexBuffer.PositionKind, positions)
-    egg.setVerticesData(VertexBuffer.NormalKind, normals)
-    egg.setVerticesData('eggSurface', new Float32Array(positions.length / 3), false, 1)
-
+export function createSpiderEggMaterial(scene: Scene) {
     const material = new PBRCustomMaterial('spiderEggShell', scene)
     material.albedoColor = Color3.White()
     material.metallic = 0
@@ -91,11 +20,11 @@ export function createSpiderEggMesh(scene: Scene) {
     material.Vertex_Definitions(`
         attribute vec4 eggStyle;
         attribute vec4 eggDust;
-        attribute float eggSurface;
+        attribute vec2 eggSurface;
         varying vec4 vEggStyle;
         varying vec4 vEggDust;
         varying vec3 vEggLocal;
-        varying float vEggSurface;
+        varying vec2 vEggSurface;
     `)
     material.Vertex_MainBegin('vEggStyle = eggStyle; vEggDust = eggDust; vEggLocal = position; vEggSurface = eggSurface;')
     material.Fragment_Definitions(`
@@ -104,7 +33,7 @@ export function createSpiderEggMesh(scene: Scene) {
         varying vec4 vEggStyle;
         varying vec4 vEggDust;
         varying vec3 vEggLocal;
-        varying float vEggSurface;
+        varying vec2 vEggSurface;
 
         float shellSeed() {
             return vEggStyle.a < 0.0 ? -1.0 - vEggStyle.a : vEggStyle.a;
@@ -116,8 +45,8 @@ export function createSpiderEggMesh(scene: Scene) {
             float seed = shellSeed() * 27.0;
             vec2 streak = vec2(p.x + p.z * 0.65, p.z - p.x * 0.29) * 4.1 + seed;
             float flow = terrainProceduralNoise(streak);
-            if (vEggSurface > 1.5) return mix(0.52, 0.96, flow);
-            if (vEggSurface > 0.5) return mix(0.76, 1.0, flow);
+            if (vEggSurface.x > 1.5) return mix(0.52, 0.96, flow);
+            if (vEggSurface.x > 0.5) return mix(0.76, 1.0, flow);
             return smoothstep(0.39, 0.63, flow) * smoothstep(-0.88, 0.03, p.y + (flow - 0.5) * 0.86);
         }
 
@@ -146,6 +75,7 @@ export function createSpiderEggMesh(scene: Scene) {
         } else if (vEggDust.w == EGG_DARK) {
             metallicRoughness.g = 0.76;
         }
+        if (vEggSurface.x < -1.5) metallicRoughness.g = 0.26;
         metallicRoughness.g = mix(metallicRoughness.g, 0.28, slimeCoverage());
     `)
     material.Fragment_Before_Lights(`
@@ -225,10 +155,17 @@ export function createSpiderEggMesh(scene: Scene) {
         surfaceAlbedo = mix(shellColor, dustySilk * (0.57 + dust * 0.48 + grit * 0.16 - grime * 0.25),
             silkCover);
         eggEmission *= (1.0 - silkCover * 0.70) * (1.0 - base * 0.64);
-        if (vEggSurface > 1.5) {
+        // Brood pearls and raised silk share the shell's palette and instance lighting.
+        if (vEggSurface.x < -1.5) {
+            surfaceAlbedo = mix(vEggStyle.rgb, rimTint, 0.27) * (1.07 + stain * 0.58);
+            eggEmission += vEggStyle.rgb * 0.085;
+        } else if (vEggSurface.x < -0.5) {
+            surfaceAlbedo = mix(silkTint, dustySilk, 0.46) * (0.76 + dust * 0.54);
+            eggEmission *= 0.14;
+        } else if (vEggSurface.x > 1.5) {
             surfaceAlbedo = mix(vEggStyle.rgb, rimTint, 0.42) * (0.58 + dust * 0.36);
             eggEmission *= 0.40;
-        } else if (vEggSurface > 0.5) {
+        } else if (vEggSurface.x > 0.5) {
             float cavity = smoothstep(-0.88, 0.25, p.y);
             surfaceAlbedo = mix(vEggStyle.rgb * 0.42, dustColor * 0.31, dust * 0.62)
                 * (0.21 + cavity * 0.57 + grit * 0.12);
@@ -237,12 +174,9 @@ export function createSpiderEggMesh(scene: Scene) {
         float slime = slimeCoverage();
         vec3 slimeColor = mix(vec3(0.033, 0.16, 0.009), vec3(0.24, 0.47, 0.031),
             smoothstep(0.19, 0.85, stain * 0.48 + dust * 0.52));
-        surfaceAlbedo = mix(surfaceAlbedo, slimeColor, slime);
+        surfaceAlbedo = mix(surfaceAlbedo, slimeColor, slime) * vEggSurface.y;
         eggEmission = mix(eggEmission, slimeColor * 0.14, slime);
     `)
     material.Fragment_Before_FinalColorComposition('finalEmissive += eggEmission;')
-    egg.material = material
-    egg.isPickable = false
-    egg.receiveShadows = true
-    return egg
+    return material
 }

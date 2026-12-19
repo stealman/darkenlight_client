@@ -1,5 +1,5 @@
 import { ShadowGenerator } from '@babylonjs/core'
-import type { Effect, Matrix, Scene } from '@babylonjs/core'
+import type { Effect, Material, Matrix, Scene, SubMesh } from '@babylonjs/core'
 
 type ShadowBinding = {
     generator: ShadowGenerator
@@ -12,6 +12,7 @@ type ShadowBinding = {
 const bindingsByScene = new WeakMap<Scene, Map<string, ShadowBinding>>()
 
 export class GameShadowGenerator extends ShadowGenerator {
+    static readonly twoSidedCasters = new WeakSet<Material>()
     trackRenderedTransform = false
     private renderedTransform?: Matrix
     private bindingRenderedTransform = false
@@ -28,6 +29,38 @@ export class GameShadowGenerator extends ShadowGenerator {
             if (this.renderedTransform) this.renderedTransform.copyFrom(transform)
             else this.renderedTransform = transform.clone()
         })
+    }
+
+    protected override _renderSubMeshForShadowMap(subMesh: SubMesh, isTransparent?: boolean) {
+        // Babylon's forceBackFacesOnly overrides the material even on open foliage cards.
+        if (!this.forceBackFacesOnly || !GameShadowGenerator.twoSidedCasters.has(subMesh.getMaterial()!)) {
+            return super._renderSubMeshForShadowMap(subMesh, isTransparent)
+        }
+        this.forceBackFacesOnly = false
+        try {
+            super._renderSubMeshForShadowMap(subMesh, isTransparent)
+        } finally {
+            this.forceBackFacesOnly = true
+        }
+    }
+
+    override isReady(subMesh: SubMesh, useInstances: boolean, isTransparent: boolean) {
+        // Standalone ShadowDepthWrapper caches one base effect per submesh across
+        // all lights. A PCF-only DEPTHPREPASS variant would evict every light's
+        // depth shader whenever the camera or a campfire checks the same material.
+        if (!this.usePercentageCloserFiltering || !subMesh.getMaterial()?.shadowDepthWrapper?.standalone) {
+            return super.isReady(subMesh, useInstances, isTransparent)
+        }
+        const engine = this.getLight().getScene().getEngine()
+        const colorWrite = engine.getColorWrite()
+        // Only normalize the material readiness check. Babylon still generates
+        // SM_DEPTHTEXTURE for PCF and draws into the depth attachment alone.
+        engine.setColorWrite(true)
+        try {
+            return super.isReady(subMesh, useInstances, isTransparent)
+        } finally {
+            engine.setColorWrite(colorWrite)
+        }
     }
 
     override getTransformMatrix() {
@@ -57,11 +90,15 @@ export class GameShadowGenerator extends ShadowGenerator {
             // need rebinding. Other filters may require extra textures.
             if (this.shadowUniformRenderId === renderId) {
                 effect.setMatrix("lightMatrix" + lightIndex, this.getTransformMatrix())
-                effect.setTexture("shadowTexture" + lightIndex, this.getShadowMapForRendering())
+                const sampler = "shadowTexture" + lightIndex
+                const map = this.getShadowMapForRendering()
+                if (this.filter === ShadowGenerator.FILTER_PCF) effect.setDepthStencilTexture(sampler, map)
+                else effect.setTexture(sampler, map)
             } else {
                 super.bindShadowLight(lightIndex, effect)
                 const light = this.getLight()
-                if (light._uniformBuffer?.useUbo && this.filter === ShadowGenerator.FILTER_POISSONSAMPLING
+                if (light._uniformBuffer?.useUbo
+                    && (this.filter === ShadowGenerator.FILTER_POISSONSAMPLING || this.filter === ShadowGenerator.FILTER_PCF)
                     && !light.needCube() && this.getShadowMap() && scene.activeCamera) {
                     this.shadowUniformRenderId = renderId
                 }

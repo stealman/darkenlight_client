@@ -1,8 +1,8 @@
 import { Matrix, MeshBuilder } from '@babylonjs/core'
 import type { Scene, TransformNode, Vector3 } from '@babylonjs/core'
 import { createSunShadowGable, SunShadowProxyBatch } from '../sunShadowProxyBatch'
-import type { HumanBuildingLayout, HumanHouseLayout } from './humanHouseBatch'
-import { HOUSE_DOOR_OPEN_ANGLE } from './humanHouseLayout'
+import type { HumanBuildingLayout, DoorBuildingLayout, HumanHouseLayout, MausoleumLayout } from './humanHouseBatch'
+import { HOUSE_DOOR_OPEN_ANGLE, setDoorTransform } from './humanHouseLayout'
 
 interface HumanBuildingShadow {
     wallStart: number
@@ -19,7 +19,7 @@ export class HumanHouseShadows {
 
     constructor(scene: Scene, parent: TransformNode) {
         this.walls = new SunShadowProxyBatch(MeshBuilder.CreateBox('humanHouseShadowBoxes', {size: 1}, scene), parent, true)
-        this.roofs = createSunShadowGable(scene, parent, true)
+        this.roofs = createSunShadowGable(scene, parent)
     }
 
     clear() {
@@ -37,7 +37,11 @@ export class HumanHouseShadows {
         if ('shadowBoxes' in layout) {
             const place = Matrix.Translation(origin.x, origin.y, origin.z)
             for (const matrix of layout.shadowBoxes) this.walls.add(matrix.multiply(place))
-            return {wallStart, wallCount: layout.shadowBoxes.length}
+            const doorIndex = this.walls.length
+            if ('gateBars' in layout) {
+                for (const i of layout.gateBars) this.walls.add(this.gateMatrix(layout, i, origin, doorProgress))
+            }
+            return {wallStart, wallCount: this.walls.length - wallStart, doorIndex}
         }
         const {width, depth, yaw, eaveY, ridgeY, roofLength, chimney, door, win} = layout
         const left = -width / 2, right = width / 2, front = depth / 2
@@ -75,8 +79,17 @@ export class HumanHouseShadows {
         return {wallStart, wallCount: this.walls.length - wallStart, roof, doorIndex}
     }
 
-    animateDoor(index: number, layout: HumanHouseLayout, origin: Vector3, progress: number) {
-        this.walls.set(index, this.doorMatrix(layout, origin, progress))
+    animateDoor(index: number, layout: DoorBuildingLayout, origin: Vector3, progress: number) {
+        if ('gateBars' in layout) {
+            for (const i of layout.gateBars) this.walls.set(index++, this.gateMatrix(layout, i, origin, progress))
+        } else this.walls.set(index, this.doorMatrix(layout, origin, progress))
+    }
+
+    private gateMatrix(layout: MausoleumLayout, index: number, origin: Vector3, progress: number) {
+        const right = index >= layout.doorParts.length / 2
+        setDoorTransform(this.hinge, origin, layout, progress, right)
+        layout.doorParts[index].matrix.multiplyToRef(this.hinge, this.door)
+        return this.door
     }
 
     raise({wallStart, wallCount, roof}: HumanBuildingShadow, height: number) {

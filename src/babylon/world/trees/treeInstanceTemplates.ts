@@ -13,7 +13,7 @@ type TreeShapeTemplate = {
     trunk: Uint8Array
 }
 
-const templates = new WeakMap<TreeModel, Map<TreeShape, TreeShapeTemplate>>()
+const templates = new WeakMap<TreeVariant, Map<TreeModel, Map<TreeShape, TreeShapeTemplate>>>()
 
 function prepareShape(parts: readonly TreePiece[], rotation: Matrix): TreeShapeTemplate {
     const count = parts.length
@@ -42,12 +42,14 @@ function prepareShape(parts: readonly TreePiece[], rotation: Matrix): TreeShapeT
 
 export function getTreeInstanceTemplates(variant: TreeVariant, detail: TreeDetail) {
     const model = variant.models[detail]
-    let shapes = templates.get(model)
+    let byModel = templates.get(variant)
+    if (!byModel) templates.set(variant, byModel = new Map())
+    let shapes = byModel.get(model)
     if (shapes) return shapes
     shapes = new Map()
     const rotation = Matrix.RotationY(variant.yaw)
     for (const [shape, parts] of model.shapes) shapes.set(shape, prepareShape(parts, rotation))
-    templates.set(model, shapes)
+    byModel.set(model, shapes)
     return shapes
 }
 

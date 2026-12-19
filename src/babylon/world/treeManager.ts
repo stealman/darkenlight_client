@@ -2,6 +2,7 @@
 import { WorldRenderer } from '@/babylon/world/worldRenderer'
 import type { Ray } from '@babylonjs/core'
 import { WorldDataManager } from '@/data/worldDataManager'
+import { WorldAreaManager } from '@/data/worldAreaManager'
 import { MyPlayer } from '@/data/myPlayer'
 import { ViewportManager } from '@/utils/viewport'
 import { TargetingManager } from '@/gui/targettingManager'
@@ -14,6 +15,7 @@ import { CollisionGrid } from './collisionGrid'
 import { outdoorSurfaceHeight } from './terrainRoofShape'
 import { createStaticVariation } from './statics/staticVariation'
 import { TreeVariants } from './trees/treeGenerator'
+import { TREE_PREFAB_COUNT, worldTreePrefab } from './trees/treePrefabs'
 import { getTreeInstanceTemplates } from './trees/treeInstanceTemplates'
 import { getTreeModelBounds, TreeCameraFrustum } from './trees/treeRevealBounds'
 import { defaultTreeFoliage, isTreeSize, treeFoliageOptions, type TreeFoliage } from '@game/world/treeAppearance'
@@ -22,8 +24,8 @@ import type { TreeSnowFootprint, TreeSnowRegion } from './trees/treeGroundSurfac
 import { clearShrubPressure, shrubMotion } from './foliageMotion'
 import type { TreePlacement, TreeRenderer } from './trees/treeRenderer'
 import type { Shrub } from './statics/objects/shrubs'
-import { TREE_SHADER, TREE_SPECIES_BY_TYPE, TREE_VARIANT_COUNT, WORLD_TREE_TYPES } from './trees/treeSpecies'
-import type { TreeShape, TreeSurfaceDetail } from './trees/treeSpecies'
+import { castsLocalTreeShadow, TREE_SHADER, TREE_SPECIES_BY_TYPE, TREE_VARIANT_COUNT, WORLD_TREE_TYPES } from './trees/treeSpecies'
+import type { TreeSurfaceDetail } from './trees/treeSpecies'
 
 const baseTreeFeatures = TREE_SHADER.lighting | TREE_SHADER.reveal
 const mediumTreeFeatures = baseTreeFeatures | TREE_SHADER.snow | TREE_SHADER.patina
@@ -52,6 +54,8 @@ interface WorldTree {
     position: Vector3
     visualHeight: number
     variantSlot: number
+    prefabTurn?: number
+    snowy: boolean
     placement: TreePlacement
     shadowPlacement: TreePlacement
     snowFootprint: TreeSnowFootprint
@@ -64,7 +68,6 @@ const snowFootprints: TreeSnowFootprint[] = []
 const playerCenter = Vector3.Zero()
 const targetCenter = Vector3.Zero()
 const treeNightFill = new Vector2(0, 0.05)
-const castsLocalTreeShadow = (shape: TreeShape) => shape === 'wood6' || !shape.startsWith('wood')
 const treeCameraFrustum = new TreeCameraFrustum()
 const treeCameraTile = Vector3.Zero()
 const treeCameraPosition = Vector3.Zero()
@@ -204,9 +207,14 @@ export const TreeManager = {
         if (previous) this.removeTreeAt(x, z)
         const tile = WorldDataManager.getBlockMap()[x]?.[z]
         const position = new Vector3(x, (tile?.height ?? 0) + .5, z)
-        const preferredSlot = Math.floor(variation.unit(0) * TREE_VARIANT_COUNT)
+        // Include subareas (settlement, camp) inside Frostmere Isle.
+        const frost = WorldAreaManager.worldId === 1 && WorldAreaManager.index.getChainAt(x, z).some(area => area.id === 1)
+        const prefabTurn = frost ? Math.floor(variation.unit(0, 5) * 4) : undefined
+        const snowy = !!tile?.snowed
+        const count = frost ? TREE_PREFAB_COUNT : TREE_VARIANT_COUNT
+        const preferredSlot = Math.floor(variation.unit(0) * count)
         let variantSlot = preferredSlot
-        if (previous && TREE_SPECIES_BY_TYPE.get(previous.type) === species) variantSlot = previous.variantSlot
+        if (previous && TREE_SPECIES_BY_TYPE.get(previous.type) === species && previous.variantSlot < count) variantSlot = previous.variantSlot
         else {
             nearbyVariantDistances.fill(Infinity)
             const reach = TREE_VARIANT_NEIGHBORHOOD
@@ -219,13 +227,14 @@ export const TreeManager = {
                 }
             })
             // Keep the choice for the lifetime of the tree. If all slots are used, repeat the farthest.
-            for (let offset = 0; offset < TREE_VARIANT_COUNT; offset++) {
-                const slot = (preferredSlot + offset) % TREE_VARIANT_COUNT
+            for (let offset = 0; offset < count; offset++) {
+                const slot = (preferredSlot + offset) % count
                 if (nearbyVariantDistances[slot] > nearbyVariantDistances[variantSlot]) variantSlot = slot
                 if (nearbyVariantDistances[variantSlot] === Infinity) break
             }
         }
-        const variant = variants.get(species, variantSlot, foliage === defaultFoliage ? undefined : foliage)
+        const variant = prefabTurn !== undefined ? worldTreePrefab(species, variantSlot, prefabTurn, snowy, foliage)
+            : variants.get(species, variantSlot, foliage === defaultFoliage ? undefined : foliage)
         const visualSize = scale * WORLD_TREE_TYPES[species].scale
         const model = variant.models[Settings.detailLevel.name as TreeSurfaceDetail]
         const cameraReachSquared = (getTreeModelBounds(model).radius * visualSize + 6) ** 2
@@ -236,7 +245,7 @@ export const TreeManager = {
         const snowFootprint = createTreeSnowFootprint(species, x, z, tile?.height ?? 0, variant.rootRadius * visualSize,
             variation.unit(0, 1), variation.unit(0, 2), variation.unit(0, 3))
         const tree: WorldTree = {type, level, scale, size, foliage, cameraReachSquared, position, visualHeight: variant.height * visualSize, variantSlot,
-            placement, shadowPlacement, snowFootprint}
+            placement, shadowPlacement, snowFootprint, prefabTurn, snowy}
         trees.set(tileKey(x, z), tree)
         const half = scale * .75 / 2
         this.collisionGrid.add(tree, x - half, z - half, x + half, z + half)
@@ -245,11 +254,22 @@ export const TreeManager = {
 
     recountYPositions() {
         const map = WorldDataManager.getBlockMap()
-        for (const {position, snowFootprint} of trees.values()) {
+        for (const tree of trees.values()) {
+            const {position, snowFootprint, prefabTurn, placement} = tree
             const tile = map[position.x]?.[position.z]
             if (tile) {
                 position.y = tile.height + .5
                 snowFootprint.height = tile.height
+                if (prefabTurn !== undefined && tree.snowy !== tile.snowed) {
+                    tree.snowy = tile.snowed
+                    const kind = TREE_SPECIES_BY_TYPE.get(tree.type)!
+                    const variant = worldTreePrefab(kind, tree.variantSlot, prefabTurn, tree.snowy, tree.foliage)
+                    if (placement.variant === variant) continue
+                    placement.variant = tree.shadowPlacement.variant = variant
+                    const model = variant.models[Settings.detailLevel.name as TreeSurfaceDetail]
+                    tree.cameraReachSquared = (getTreeModelBounds(model).radius * placement.size + 6) ** 2
+                    tree.cameraVisibility = undefined
+                }
             }
         }
     },

@@ -15,6 +15,8 @@ import { cemeteryFenceArms, cemeteryFenceSize, intersectsCemeteryFenceCorner, is
 import { WorldRenderer } from '@/babylon/world/worldRenderer'
 import { createStaticVariation, placeStaticPart } from '@/babylon/world/statics/staticVariation'
 import { MyPlayer } from '@/data/myPlayer'
+import { Settings } from '@/settings/settings'
+import type { CavernDetail } from '../../rockyCavernSurface'
 
 export type CemeteryFacing = '-X' | '+X' | '-Z' | '+Z'
 
@@ -460,6 +462,13 @@ export class StoneFrameGrave extends MasonryCemeteryObject {
     }
 }
 
+// Course tops and stones per tile. Preserve the railing, post and corner anchors at every detail.
+const fenceProfiles = {
+    HIGH: {tops: [0.155, 0.302, 0.44], blocks: 2},
+    MEDIUM: {tops: [0.22, 0.44], blocks: 2},
+    LOW: {tops: [0.22, 0.44], blocks: 1},
+} as const
+
 export class CemeteryIronFence extends OrientedWall {
     readonly legacy: boolean
     private resolvedCorner?: CemeteryFenceCorner
@@ -544,7 +553,7 @@ export class CemeteryIronFence extends OrientedWall {
             size / 2, 0.5 - this.getCollisionTolerance()) : super.isObjectInCollision(x, z, size)
     }
 
-    private buildLayout() {
+    private buildLayout(detail: CavernDetail) {
         const variation = createStaticVariation(MyPlayer.worldId, this.position, this.type)
         const stones: {matrix: Matrix, seed: number, top: boolean, dressed?: {row: number, glowTop: false}}[] = []
         const rails: Matrix[] = [], tips: Matrix[] = []
@@ -597,7 +606,7 @@ export class CemeteryIronFence extends OrientedWall {
         const axis = this.orientation === 'X' ? {x: 1, z: 0} : {x: 0, z: 1}
         const yaw = axis.x ? 0 : Math.PI / 2
         const span = this.getSize()
-        const courses = [0.155, 0.302, 0.44]
+        const {tops: courses, blocks} = fenceProfiles[detail]
         for (const [row, top] of courses.entries()) {
             const foot = courses[row - 1] ?? -0.024
             const y = (foot + top) / 2
@@ -625,10 +634,10 @@ export class CemeteryIronFence extends OrientedWall {
                     }
                 }
                 if (this.spanRise) {
-                    course(-1, 0, 3 + row % 2, 0)
-                    course(0, 1, 3 + (row + 1) % 2, this.spanRise)
+                    course(-1, 0, blocks + row % 2, 0)
+                    course(0, 1, blocks + (row + 1) % 2, this.spanRise)
                 } else {
-                    course(-span / 2, span / 2, span * 3 + row % 2, 0)
+                    course(-span / 2, span / 2, span * blocks + row % 2, 0)
                 }
             }
         }
@@ -660,11 +669,13 @@ export class CemeteryIronFence extends OrientedWall {
                 grille(axis, start, end, span === 2 ? 7 : 3, 0, startGap, endGap)
             }
         }
-        return {stones, rails, tips}
+        return {detail, stones, rails, tips}
     }
 
     render() {
-        const {stones, rails, tips} = this.layout ??= this.buildLayout()
+        const detail = Settings.detailLevel.name as CavernDetail
+        if (this.layout?.detail !== detail) this.layout = this.buildLayout(detail)
+        const {stones, rails, tips} = this.layout
         const origin = this.renderPosition
         const alongX = this.orientation === 'X'
         const endAnchor = this.spanRise ? new Vector3(this.position.x + Number(alongX), origin.y + this.spanRise,

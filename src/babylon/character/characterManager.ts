@@ -491,7 +491,7 @@ export const CharacterManager = {
         } else {
             const char = this.characters.get(data.id)
             if (char) {
-               char.potionUsed()
+                char.potionUsed(data.add)
             }
         }
     },

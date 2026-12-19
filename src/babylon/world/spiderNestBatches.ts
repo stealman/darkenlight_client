@@ -6,7 +6,8 @@ import { ActiveMeshFreezer } from '../scene/activeMeshFreezer'
 import { Lights } from '../scene/lights'
 import { createCavernWebMaterial } from './cavernWebDecoration'
 import { appendCavernWebCluster, cavernWebRandom, type CavernWebHeightAt, type CavernWebPoint } from './cavernWebGeometry'
-import { createBrokenSpiderEggMesh, createSpiderEggMesh, spiderEggBreakRim } from './spiderEggMaterial'
+import { applyNestPrefab, eggParts, type EggPart } from './nestPrefabs'
+import { createSpiderEggMaterial } from './spiderEggMaterial'
 import { appendWebRemnant, createWebRemnantMesh, submitWebRemnants, webRemnantsAreSeparated,
     type WebRemnantInstances, type WebRemnantRoll } from './cavernWebRemnants'
 
@@ -71,23 +72,23 @@ class NestSilk {
     sedimentSeed = 0
 
     contact(x: number, y: number, z: number, radius: number, floorAt: CavernWebHeightAt) {
-        const first = this.coverage.length
+        const first = this.positions.length / 3
         this.positions.push(x, y + 0.012, z)
-        this.coverage.push(-0.74)
+        this.coverage.push(-0.74, 0)
         const {r, g, b} = this.sediment
         this.tints.push(r, g, b, this.sedimentSeed)
         for (let i = 0; i < 12; i++) {
             const angle = i * tau / 12
             const px = x + Math.cos(angle) * radius, pz = z + Math.sin(angle) * radius
             this.positions.push(px, (floorAt(px, pz) ?? y) + 0.014, pz)
-            this.coverage.push(0)
+            this.coverage.push(0, 0)
             this.tints.push(r, g, b, this.sedimentSeed)
             this.indices.push(first, first + 1 + i, first + 1 + (i + 1) % 12)
         }
     }
 
     strand(points: readonly CavernWebPoint[], width: number, opacity: number) {
-        const first = this.coverage.length
+        const first = this.positions.length / 3
         const {r, g, b} = this.sediment
         for (let i = 0; i < points.length; i++) {
             const point = points[i], previous = points[Math.max(0, i - 1)], next = points[Math.min(i + 1, points.length - 1)]
@@ -96,14 +97,15 @@ class NestSilk {
             const sideX = dz + dy * 0.32, sideZ = -dx, sideY = -dx * 0.32
             const half = width * (0.25 + 0.75 * Math.sin(Math.PI * i / (points.length - 1))) /
                 (Math.hypot(sideX, sideY, sideZ) || 1)
-            for (const edge of [-1, 0, 1]) {
+            // Interpolate the signed distance across the ribbon instead of adding a centre strip.
+            for (const edge of [-1, 1]) {
                 this.positions.push(point.x + sideX * half * edge, point.y + sideY * half * edge, point.z + sideZ * half * edge)
-                this.coverage.push(edge === 0 ? opacity : 0)
+                this.coverage.push(opacity, edge)
                 this.tints.push(r, g, b, this.sedimentSeed)
             }
             if (i === 0) continue
-            const n = first + i * 3
-            this.indices.push(n - 3, n, n - 2, n - 2, n, n + 1, n - 2, n + 1, n - 1, n - 1, n + 1, n + 2)
+            const n = first + i * 2
+            this.indices.push(n - 2, n, n - 1, n - 1, n, n + 1)
         }
     }
 }
@@ -145,7 +147,7 @@ function appendRemnants(anchors: readonly RemnantAnchor[], count: number, roll: 
 
 function appendNest(nest: SpiderNestPlacement, floorAt: CavernWebHeightAt, surfaceAt: CavernWebHeightAt,
     wallAt: (x: number, z: number) => boolean, biomeAt: CavernBiomeAt,
-    eggs: {intact: ReturnType<typeof eggInstances>; broken: ReturnType<typeof eggInstances>}, silk: NestSilk,
+    eggs: Record<EggPart, ReturnType<typeof eggInstances>>, silk: NestSilk,
     remnants: WebRemnantInstances) {
     const groundPoint = findNestFloor(nest.x, nest.z, floorAt)
     if (!groundPoint) return
@@ -201,7 +203,8 @@ function appendNest(nest: SpiderNestPlacement, floorAt: CavernWebHeightAt, surfa
         eggFootprints.push({x: px, z: pz, radius, top: ground + offsetY + sy * 1.77})
         const broken = destroyed || i >= breakAt
         if (broken) breakAt = count
-        const batch = broken ? eggs.broken : eggs.intact
+        const brood = i === 0 || roll(i, 13) < 0.22
+        const batch = broken ? eggs.broken : brood ? eggs.cocoon : eggs.closed
         const rotation = Quaternion.RotationYawPitchRoll(roll(i, 5) * tau, (roll(i, 6) - 0.5) * (broken ? 1.10 : 0.65),
             (roll(i, 7) - 0.5) * (broken ? 0.97 : 0.63))
         const matrix = Matrix.Compose(new Vector3(radius * (0.87 + roll(i, 8) * 0.2), sy, radius),
@@ -220,35 +223,18 @@ function appendNest(nest: SpiderNestPlacement, floorAt: CavernWebHeightAt, surfa
             silk.contact(px, restingHeight, pz, radius * 1.35, silkFloorAt)
         }
 
-        const wraps = i === 0 ? 44 : 18
-        for (let j = 0; j < wraps; j++) {
-            const start = roll(i, 20 + j) * tau
-            const reach = 1.8 + roll(i, 70 + j) * 4.2
-            const lower = j % 3 !== 0
-            if (broken && !lower) continue
-            const latitude = lower ? -0.75 + roll(i, 120 + j) * 0.72 : (roll(i, 120 + j) - 0.29) * 1.66
-            const tilt = (roll(i, 170 + j) - 0.5) * (lower ? 0.78 : 1.24)
-            const points = Array.from({length: 13}, (_, k) => {
-                const a = start + reach * k / 12
-                const top = broken ? spiderEggBreakRim(a) - 0.06 : 0.94
-                const y = Math.max(-0.88, Math.min(top, latitude + Math.sin(a + j) * tilt + Math.sin(a * 6 + i) * 0.055))
-                const width = Math.sqrt(1 - y * y) * (1.044 - y * 0.18 + Math.sin(a * 2 + j) * 0.027)
-                return Vector3.TransformCoordinates(new Vector3(Math.cos(a) * width + y * y * 0.045,
-                    y * 1.02, Math.sin(a) * width), matrix)
-            })
-            silk.strand(points, radius * (lower ? 0.014 + roll(i, 220 + j) ** 2 * 0.054 : 0.009 + roll(i, 220 + j) ** 2 * 0.03), 0.72)
-        }
         for (let j = 0; j < (i === 0 ? 18 : 6); j++) {
             const angle = j * goldenAngle + roll(i, 360 + j) * tau
             const reach = radius * (1.24 + roll(i, 380 + j) * 1.28)
             const gx = px + Math.cos(angle) * reach, gz = pz + Math.sin(angle) * reach
             const floorY = silkFloorAt(gx, gz)
             if (floorY === undefined || Math.abs(ground + offsetY - floorY) > scale * 1.3) continue
-            const startY = -0.59 + roll(i, 400 + j) * 0.55
-            const start = Vector3.TransformCoordinates(new Vector3(Math.cos(angle) * 1.07,
-                broken ? Math.min(startY, spiderEggBreakRim(angle) - 0.07) : startY, Math.sin(angle) * 1.07), matrix)
-            const points = Array.from({length: 7}, (_, k): CavernWebPoint => {
-                const t = k / 6
+            // Start inside the shell, below the lowest tear on broken sacs.
+            const startY = -0.59 + roll(i, 400 + j) * (broken ? 0.22 : 0.55)
+            const start = Vector3.TransformCoordinates(new Vector3(Math.cos(angle) * 0.87,
+                startY, Math.sin(angle) * 0.87), matrix)
+            const points = Array.from({length: 4}, (_, k): CavernWebPoint => {
+                const t = k / 3
                 const qx = start.x + (gx - start.x) * t, qz = start.z + (gz - start.z) * t
                 const drape = start.y + (floorY + 0.036 - start.y) * t - Math.sin(t * Math.PI) * radius * 0.37
                 return {x: qx, y: Math.max(drape, (silkFloorAt(qx, qz) ?? floorY) + 0.028), z: qz}
@@ -259,13 +245,14 @@ function appendNest(nest: SpiderNestPlacement, floorAt: CavernWebHeightAt, surfa
     }
 
     // The mat fans out from under the eggs. Outer strands follow the actual floor contours.
-    for (let i = 0; i < 44 + nestSize * 8; i++) {
+    for (let i = 0; i < 22 + nestSize * 9; i++) {
         const angle = startAngle + goldenAngle * i + roll(i, 251) * 0.48
         const reach = scale * (0.32 + roll(i, 252) * 1.03)
         const bend = (roll(i, 253) - 0.5) * 0.95
         const points: CavernWebPoint[] = []
-        for (let j = 0; j <= 10; j++) {
-            const t = j / 10
+        const segments = 3 + Math.round(reach * 1.5)
+        for (let j = 0; j <= segments; j++) {
+            const t = j / segments
             const a = angle + bend * (1 - t)
             const gx = originX + Math.cos(a) * reach * t, gz = originZ + Math.sin(a) * reach * t
             const y = silkFloorAt(gx, gz)
@@ -273,22 +260,23 @@ function appendNest(nest: SpiderNestPlacement, floorAt: CavernWebHeightAt, surfa
             points.push({x: gx, y: y + 0.022 + Math.sin(t * Math.PI) * scale * (0.035 + roll(i, 254) * 0.13), z: gz})
         }
         if (points.length > 1) silk.strand(points, scale * (0.009 + roll(i, 255) ** 2 * 0.070), 0.47 + roll(i, 256) * 0.46)
-        if (points.length >= 9 && reach > scale * 0.86 && Math.cos(angle - baseYaw) < -0.22) {
+        if (points.length - 1 >= segments * 0.8 && reach > scale * 0.86 && Math.cos(angle - baseYaw) < -0.22) {
             addRemnantAnchor(points, 0.80, false, true)
         } else addRemnantAnchor(points, 0.50 + roll(i, 257) * 0.37, false)
     }
-    for (let i = 0; i < 36 + nestSize * 9; i++) {
+    for (let i = 0; i < 18 + nestSize * 9; i++) {
         const angle = startAngle + goldenAngle * i + roll(i, 320) * 0.7
         const reach = scale * (0.19 + roll(i, 321) * 1.02)
         const arc = 0.33 + roll(i, 322) * 2.14
         const points: CavernWebPoint[] = []
-        for (let j = 0; j <= 12; j++) {
-            const a = angle + arc * j / 12
+        const segments = 2 + Math.round(arc * (1 + 1.8 * reach))
+        for (let j = 0; j <= segments; j++) {
+            const a = angle + arc * j / segments
             const r = reach * (0.89 + Math.sin(a * 3 + i) * 0.10 + Math.sin(a * 7 + i) * 0.045)
             const gx = originX + Math.cos(a) * r, gz = originZ + Math.sin(a) * r
             const y = silkFloorAt(gx, gz)
             if (y === undefined) break
-            points.push({x: gx, y: y + 0.024 + Math.sin(Math.PI * j / 12) * scale * 0.10, z: gz})
+            points.push({x: gx, y: y + 0.024 + Math.sin(Math.PI * j / segments) * scale * 0.10, z: gz})
         }
         if (points.length > 1) silk.strand(points, scale * (0.007 + roll(i, 323) ** 2 * 0.050), 0.62)
         if (i % 3 === 0) addRemnantAnchor(points, 0.19 + roll(i, 324) * 0.63, false)
@@ -327,8 +315,8 @@ function appendNest(nest: SpiderNestPlacement, floorAt: CavernWebHeightAt, surfa
 }
 
 export class SpiderNestBatches {
-    private egg?: Mesh
-    private brokenEgg?: Mesh
+    private readonly shells = new Map<EggPart, Mesh>()
+    private shellMaterial?: ReturnType<typeof createSpiderEggMaterial>
     private remnants?: Mesh
     private webs?: Mesh
 
@@ -336,26 +324,38 @@ export class SpiderNestBatches {
 
     render(nests: readonly SpiderNestPlacement[], floorAt: CavernWebHeightAt, surfaceAt: CavernWebHeightAt,
         wallAt: (x: number, z: number) => boolean, biomeAt: CavernBiomeAt) {
-        const eggs = {intact: eggInstances(), broken: eggInstances()}
+        const eggs = {cocoon: eggInstances(), closed: eggInstances(), broken: eggInstances()}
         const remnants: WebRemnantInstances = {matrices: [], colors: []}
         const silk = new NestSilk()
         for (const nest of nests) appendNest(nest, floorAt, surfaceAt, wallAt, biomeAt, eggs, silk, remnants)
-        if (!eggs.intact.matrices.length && !eggs.broken.matrices.length) {
+        if (!eggParts.some(part => eggs[part].matrices.length)) {
             this.dispose()
             return
         }
-        if (!this.egg) {
-            const egg = this.egg = createSpiderEggMesh(this.parent.getScene())
-            egg.parent = this.parent
-            Lights.addShadowCaster(egg, true, true, false, false, undefined, false, false)
+        for (const part of eggParts) {
+            const batch = eggs[part]
+            let mesh = this.shells.get(part)
+            if (!batch.matrices.length) {
+                mesh?.setEnabled(false)
+                continue
+            }
+            if (!mesh) {
+                mesh = new Mesh('spiderNest-' + part, this.parent.getScene())
+                applyNestPrefab(mesh, part)
+                mesh.parent = this.parent
+                this.shellMaterial ??= createSpiderEggMaterial(mesh.getScene())
+                mesh.material = this.shellMaterial
+                mesh.isPickable = false
+                mesh.receiveShadows = true
+                Lights.addShadowCaster(mesh, true, true, false, false, undefined, false, false)
+                this.shells.set(part, mesh)
+            }
+            mesh.setEnabled(true)
+            mesh.thinInstanceSetBuffer('matrix', new Float32Array(batch.matrices), 16)
+            mesh.thinInstanceSetBuffer('eggStyle', new Float32Array(batch.styles), 4)
+            mesh.thinInstanceSetBuffer('eggDust', new Float32Array(batch.dust), 4)
+            mesh.thinInstanceRefreshBoundingInfo()
         }
-        this.submitEggs(this.egg, eggs.intact)
-        if (eggs.broken.matrices.length && !this.brokenEgg) {
-            const egg = this.brokenEgg = createBrokenSpiderEggMesh(this.egg)
-            egg.parent = this.parent
-            Lights.addShadowCaster(egg, true, true, false, false, undefined, false, false)
-        }
-        if (this.brokenEgg) this.submitEggs(this.brokenEgg, eggs.broken)
         if (remnants.matrices.length && !this.remnants) {
             this.remnants = createWebRemnantMesh(this.parent.getScene(), 'spiderNestRemnants')
             this.remnants.parent = this.parent
@@ -372,28 +372,22 @@ export class SpiderNestBatches {
         vertices.positions = silk.positions
         vertices.indices = silk.indices
         vertices.applyToMesh(this.webs)
-        this.webs.setVerticesData('webCoverage', silk.coverage, false, 1)
+        this.webs.setVerticesData('webCoverage', silk.coverage, false, 2)
         this.webs.setVerticesData('webSediment', silk.tints, false, 4)
         // Applying new indices replaces the submesh cached by the frozen render list.
         ActiveMeshFreezer.invalidate()
     }
 
-    private submitEggs(mesh: Mesh, batch: ReturnType<typeof eggInstances>) {
-        mesh.setEnabled(batch.matrices.length > 0)
-        if (!batch.matrices.length) return
-        mesh.thinInstanceSetBuffer('matrix', new Float32Array(batch.matrices), 16)
-        mesh.thinInstanceSetBuffer('eggStyle', new Float32Array(batch.styles), 4)
-        mesh.thinInstanceSetBuffer('eggDust', new Float32Array(batch.dust), 4)
-        mesh.thinInstanceRefreshBoundingInfo()
-    }
-
     dispose() {
-        if (this.brokenEgg) Lights.removeShadowCaster(this.brokenEgg, true, true)
-        this.brokenEgg?.dispose(false, false)
-        if (this.egg) Lights.removeShadowCaster(this.egg, true, true)
-        this.egg?.dispose(false, true)
+        for (const mesh of this.shells.values()) {
+            Lights.removeShadowCaster(mesh, true, true)
+            mesh.dispose(false, false)
+        }
+        this.shells.clear()
+        this.shellMaterial?.dispose()
+        this.shellMaterial = undefined
         this.webs?.dispose(false, true)
         this.remnants?.dispose(false, false)
-        this.egg = this.brokenEgg = this.webs = this.remnants = undefined
+        this.webs = this.remnants = undefined
     }
 }

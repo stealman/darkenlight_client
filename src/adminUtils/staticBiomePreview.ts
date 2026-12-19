@@ -88,6 +88,8 @@ export function createStaticBiomePreview(
     let renderedTerrain = ''
     let terrainKey = ''
     let terrainRevision = 0
+    let paired = false
+    const terrainInput = (i: number) => slots[paired ? (i < 2 ? 0 : 3) : i].input
     const updateLight = () => setLighting(TIMES[time.value as keyof typeof TIMES])
     const applyDetail = () => {
         Settings.detailLevel = DetailLevels[detail.value as keyof typeof DetailLevels]
@@ -131,6 +133,10 @@ export function createStaticBiomePreview(
 
     return {
         controls, slots,
+        pairRows(value: boolean) {
+            paired = value
+            slots[1].input.parentElement!.hidden = slots[2].input.parentElement!.hidden = value
+        },
         setActive(value: boolean) {
             controls.hidden = !value
             if (value === active) return
@@ -168,13 +174,13 @@ export function createStaticBiomePreview(
             }
         },
         prepareTerrain() {
-            const next = slots.map(({input}) => input.value).join(',')
+            const next = slots.map((_, i) => terrainInput(i).value).join(',')
             if (next === terrainKey) return
             terrainKey = next
             terrainRevision++
             const map = WorldDataManager.getBlockMap()
-            for (const {x, z, input} of slots) {
-                const type = Number(input.value)
+            for (const [index, {x, z}] of slots.entries()) {
+                const type = Number(terrainInput(index).value)
                 const block = new MapBlock(0, type > 100 ? type - 100 : type)
                 block.snowed = type > 100
                 block.computeData()
@@ -184,8 +190,8 @@ export function createStaticBiomePreview(
             }
         },
         labelPlots(specimens?: readonly string[]) {
-            slots.forEach(({input, label}, i) => {
-                const terrain = input.selectedOptions[0].textContent
+            slots.forEach(({label}, i) => {
+                const terrain = terrainInput(i).selectedOptions[0].textContent
                 label.textContent = specimens ? terrain + ' · ' + specimens[i] : terrain
             })
         },

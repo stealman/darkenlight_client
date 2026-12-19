@@ -1,6 +1,7 @@
 import { Color3, Material, PBRMaterialDefines, Scene, ShaderStore, ShadowDepthWrapper, Texture } from '@babylonjs/core'
 import type { Vector2, Vector4 } from '@babylonjs/core'
 import { CustomMaterial, PBRCustomMaterial } from '@babylonjs/materials'
+import { GameShadowGenerator } from '../../scene/lighting/gameShadowGenerator'
 import { terrainNoiseShader } from '../terrainNoiseShader'
 import { configureTerrainNoiseTexture, terrainContactMossShader } from '../terrainSurfaceShader'
 import { woodPatinaShader } from '../woodPatina'
@@ -8,12 +9,12 @@ import { SHRUB_MAX_BEND, SHRUB_TRAIL_SECONDS } from '../foliageMotion'
 import type { shrubMotion } from '../foliageMotion'
 import { getTreeGroundSurface, treeGroundContourShader, treeRootGroundShader } from './treeGroundSurface'
 import { TREE_SHADER, TREE_SPECIES } from './treeSpecies'
+import { treeBarkTextures } from './treeBark'
 import type { TreeSurfaceDetail } from './treeSpecies'
 
 const PALETTE = ['#695741', '#ded1b5', '#cc933a', '#71503a', '#626b46', '#566348', '#677148']
-type FoliageAtlas = 'standard' | 'birch'
+type FoliageAtlas = 'standard' | 'birch' | 'conifer'
 const foliageAtlases = new WeakMap<Scene, Partial<Record<FoliageAtlas, Texture>>>()
-const barkTextures = new WeakMap<Scene, {color: Texture, normal?: Texture}>()
 const CARD_COLOR = 'clamp(treeFoliageSample.rgb * vTreeColor, 0.0, 1.0)'
 const SHAPE_ATTRIBUTES = ['treeSurface', 'treeStyle', 'treeShape', 'treeJointA', 'treeJointB']
 const SHAPE_DEFINITIONS = `
@@ -55,13 +56,15 @@ const DEFORM_NORMAL = `
     #endif
 `
 const TREE_REVEAL_COVERAGE = `
-    float treeRevealCoverage(vec4 reveal) {
-        if (reveal.z <= 0.0 || gl_FragCoord.z * sign(reveal.w) >= reveal.w) return 1.0;
+    float treeRevealCoverage(vec4 reveal, float feather) {
+        float gap = reveal.w - gl_FragCoord.z * sign(reveal.w);
+        if (reveal.z <= 0.0 || gap <= 0.0) return 1.0;
         vec2 pixelOffset = gl_FragCoord.xy - reveal.xy;
         float radiusSquared = dot(pixelOffset, pixelOffset) * reveal.z;
         if (radiusSquared >= 1.0) return 1.0;
         float radius = sqrt(radiusSquared);
-        return 0.20 + 0.40 * smoothstep(0.0, 0.90, radius) + 0.40 * smoothstep(0.90, 1.0, radius);
+        float opacity = 0.20 + 0.40 * smoothstep(0.0, 0.90, radius) + 0.40 * smoothstep(0.75, 1.0, radius);
+        return mix(1.0, opacity, smoothstep(0.0, max(feather * .7, 1e-7), gap));
     }
 `
 
@@ -129,15 +132,8 @@ function addShadowDepth(material: Material, scene: Scene) {
     material.onDisposeObservable.addOnce(() => shadowDepth.dispose())
 }
 
-function loadBarkTexture(scene: Scene, file: string) {
-    const texture = new Texture('/textures/' + file, scene, false, true, Texture.TRILINEAR_SAMPLINGMODE)
-    texture.wrapU = Texture.WRAP_ADDRESSMODE
-    texture.wrapV = Texture.CLAMP_ADDRESSMODE
-    return texture
-}
-
 export function createTreeMaterial(scene: Scene, detail: TreeSurfaceDetail, features: number, reveal: Vector4, targetReveal: Vector4,
-    foliageAtlas?: FoliageAtlas, wood = false, nightFill?: Vector2, movement?: typeof shrubMotion) {
+    revealFeather: Vector2, foliageAtlas?: FoliageAtlas, wood = false, nightFill?: Vector2, movement?: typeof shrubMotion, snowCap = false) {
     const lighting = (features & TREE_SHADER.lighting) !== 0
     const cutout = lighting && (features & TREE_SHADER.reveal) !== 0
     const cards = foliageAtlas !== undefined
@@ -149,9 +145,9 @@ export function createTreeMaterial(scene: Scene, detail: TreeSurfaceDetail, feat
     const foliageGrain = !wood && (bark || relief)
     const detailedGrain = detail !== 'LOW' && foliageGrain
     const high = detail === 'HIGH'
-    const hasSurface = wood || foliageGrain
+    const hasSurface = wood || foliageGrain || snowCap
     const name = 'proceduralTreeSurface:' + (features ? `${detail}:${features}` : 'SIMPLE')
-        + (foliageAtlas ? ':' + foliageAtlas + '-card' : wood ? ':wood' : '')
+        + (snowCap ? ':snowCap' : foliageAtlas ? ':' + foliageAtlas + '-card' : wood ? ':wood' : '')
     const material = lighting ? new PBRCustomMaterial(name, scene) : new CustomMaterial(name, scene)
     if (material instanceof PBRCustomMaterial) {
         material.metallic = 0
@@ -179,12 +175,13 @@ export function createTreeMaterial(scene: Scene, detail: TreeSurfaceDetail, feat
         if (!atlases) foliageAtlases.set(scene, atlases = {})
         let atlas = atlases[foliageAtlas]
         if (!atlas) {
-            const file = foliageAtlas === 'birch' ? 'birch-foliage-atlas.png' : 'tree-foliage-atlas.png'
+            const file = (foliageAtlas === 'standard' ? 'tree' : foliageAtlas) + '-foliage-atlas.png'
             atlas = new Texture('/textures/' + file, scene, false, true, Texture.TRILINEAR_SAMPLINGMODE)
             atlas.wrapU = atlas.wrapV = Texture.CLAMP_ADDRESSMODE
             atlases[foliageAtlas] = atlas
         }
         material.backFaceCulling = false
+        if (!lighting) GameShadowGenerator.twoSidedCasters.add(material)
         material.twoSidedLighting = true
         material.AddUniform('treeFoliageAtlas', 'sampler2D', atlas)
         material.Fragment_MainBegin(`
@@ -193,17 +190,9 @@ export function createTreeMaterial(scene: Scene, detail: TreeSurfaceDetail, feat
         `)
     }
     if (wood) {
-        let textures = barkTextures.get(scene)
-        if (!textures) {
-            textures = {color: loadBarkTexture(scene, 'tree-bark-albedo-atlas.webp')}
-            barkTextures.set(scene, textures)
-        }
+        const textures = treeBarkTextures(scene, mappedRelief)
         material.AddUniform('treeBarkTexture', 'sampler2D', textures.color)
-        if (mappedRelief) {
-            textures.normal ??= loadBarkTexture(scene, 'tree-bark-normal-atlas.webp')
-            textures.normal.gammaSpace = false
-            material.AddUniform('treeBarkNormal', 'sampler2D', textures.normal)
-        }
+        if (mappedRelief) material.AddUniform('treeBarkNormal', 'sampler2D', textures.normal!)
     }
     const limitBark = wood && (bark || relief || weathering)
     if (limitBark) material.AddAttribute('treeBarkLimit')
@@ -218,6 +207,7 @@ export function createTreeMaterial(scene: Scene, detail: TreeSurfaceDetail, feat
         material.forceDepthWrite = true
         material.AddUniform('treeReveal', 'vec4', reveal)
         material.AddUniform('treeTargetReveal', 'vec4', targetReveal)
+        material.AddUniform('treeRevealFeather', 'vec2', revealFeather)
         material.AddAttribute('treeOpacity')
     }
     for (const attribute of SHAPE_ATTRIBUTES) material.AddAttribute(attribute)
@@ -281,7 +271,7 @@ export function createTreeMaterial(scene: Scene, detail: TreeSurfaceDetail, feat
         ${limitBark ? 'attribute float treeBarkLimit;' : ''}
         ${cutout ? 'attribute float treeOpacity;' : ''}
         ${varying}
-        ${cards ? '' : paletteShader(material instanceof PBRCustomMaterial)}
+        ${cards || snowCap ? '' : paletteShader(material instanceof PBRCustomMaterial)}
         ${movement ? SHRUB_CONTACT_VERTEX : ''}
     `)
     material.Vertex_Before_PositionUpdated(`
@@ -289,7 +279,12 @@ export function createTreeMaterial(scene: Scene, detail: TreeSurfaceDetail, feat
         ${cards ? `
         vTreeColor = vec3(treeStyle.y);
         // The original atlas is oriented with the stem on the left of each cell.
-        ${foliageAtlas === 'birch' ? `
+        ${foliageAtlas === 'conifer' ? `
+        vec2 tile = vec2(step(.5, fract(treeShape.z)), step(4.5, treeStyle.x));
+        float foliageCutoff = ${lighting ? '.28' : '.18'};
+        vTreeColor *= mix(.78, 1.18, smoothstep(.0, 1.14, position.z));
+        vTreeColor -= .66 * max(vTreeColor - 1.24, vec3(0.0));
+        ` : foliageAtlas === 'birch' ? `
         float tileIndex = floor(fract(treeShape.z * .37) * 4.0);
         vec2 tile = vec2(mod(tileIndex, 2.0), floor(tileIndex * .5));
         float foliageCutoff = 0.51;
@@ -311,6 +306,12 @@ export function createTreeMaterial(scene: Scene, detail: TreeSurfaceDetail, feat
         `}
         vec2 uv = vec2(treeSurface.y * .8, treeSurface.x / 1.76 + .5);
         vTreeFoliage = vec3((tile + mix(vec2(.002), vec2(.998), uv)) * .5, foliageCutoff);
+        ` : snowCap ? `
+        float ripple = sin(treeShape.z + position.z * 12.0 + position.x * 5.0);
+        positionUpdated.xz += vec2(.095 * ripple, .061 * sin(treeShape.z * 2.3 + position.x * 7.0 + position.z * 9.0));
+        positionUpdated.y += .045 * ripple;
+        vTreeColor = treeStyle.y * mix(vec3(.39, .48, .64), vec3(.87, .92, 1.0),
+            smoothstep(-.48, .62, normal.y + ripple * .14)) * mix(.65, 1.0, smoothstep(-.28, .18, position.y));
         ` : 'vTreeColor = treePalette(treeStyle.x) * treeStyle.y;'}
         ${limitBark ? 'vTreeBarkLimit = treeBarkLimit;' : ''}
         ${cutout ? 'vTreeOpacity = treeOpacity;' : ''}
@@ -319,7 +320,8 @@ export function createTreeMaterial(scene: Scene, detail: TreeSurfaceDetail, feat
             float radius = treeShape.w * treeShape.y * mix(1.0, treeShape.x, position.y);
             vTreeSurface.xyz = vec3(treeSurface.x, treeSurface.y * treeShape.y + treeShape.z, radius);
             vTreeWeather = vec3(treeStyle.zw, treeStyle.x);
-        ` : foliageGrain ? 'vTreeSurface = vec4(treeSurface, treeShape.z);' : ''}
+        ` : snowCap ? 'vTreeSurface = vec4(position.x, treeSurface.z - 1.0, position.z, treeShape.z);'
+            : foliageGrain ? 'vTreeSurface = vec4(treeSurface, treeShape.z);' : ''}
     `)
     material.Vertex_Before_NormalUpdated(DEFORM_NORMAL)
     material.Vertex_MainEnd(`
@@ -381,7 +383,15 @@ export function createTreeMaterial(scene: Scene, detail: TreeSurfaceDetail, feat
     const surfaceFunction = hasSurface ? `
         vec3 treeSurfaceColor(vec3 p, vec3 geometricNormalW, inout vec3 normalW, vec3 baseTint) {
         vec3 tint = baseTint;
-        ${wood ? `
+        ${snowCap ? `
+            // Break up the rim without moving the snow relative to its supporting branch.
+            vec2 uv = vTreeSurface.xz;
+            float clumps = terrainNoise(uv * vec2(5.5, 9.0) + vTreeSurface.w);
+            float dust = terrainNoise(uv * 27.0 + vTreeSurface.w);
+            float rim = vTreeSurface.y + .43 * clumps + .11 * dust - .39;
+            if (rim < 0.0) discard;
+            tint *= (.83 + .18 * clumps + .12 * dust) * mix(.72, 1.0, smoothstep(0.0, .22, rim));
+        ` : wood ? `
             float y = p.y - vTreeWeather.y;
             bool birch = abs(vTreeWeather.z - ${TREE_SPECIES.birch.bark}.0) < .5;
             float axial = vTreeSurface.y;
@@ -496,14 +506,15 @@ export function createTreeMaterial(scene: Scene, detail: TreeSurfaceDetail, feat
             : `surfaceAlbedo *= ${inputTint};`)
         if (cutout) material.Fragment_Before_FragColor(`
             #ifndef SM_NORMALBIAS
-            finalColor.a = vTreeOpacity * min(treeRevealCoverage(treeReveal), treeRevealCoverage(treeTargetReveal));
+            finalColor.a = vTreeOpacity * min(treeRevealCoverage(treeReveal, treeRevealFeather.x),
+                treeRevealCoverage(treeTargetReveal, treeRevealFeather.y));
             #endif
         `)
     } else {
         material.Fragment_Before_FragColor('result.rgb = vTreeColor;')
     }
     const surfaceSamplers = wood ? 2 + Number(mappedRelief) : 0 // Bark, ground contact and optional normal map
-    if (weathering || detailedGrain) configureTerrainNoiseTexture(material, surfaceSamplers)
+    if (weathering || detailedGrain || snowCap) configureTerrainNoiseTexture(material, surfaceSamplers)
     addShadowDepth(material, scene)
     return material
 }

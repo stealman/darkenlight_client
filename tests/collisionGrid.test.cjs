@@ -176,6 +176,7 @@ test('tree manager indexes scaled trunks and updates its grid through removal an
     map[4][4].snowed = true
     dependencies['@/data/worldDataManager'] = {WorldDataManager: {getBlockMap: () => map}}
     dependencies['@/data/myPlayer'] = {MyPlayer: {worldId: 1, myChar: {pos: new core.Vector3(4, 0, 4)}}}
+    dependencies['@/data/worldAreaManager'] = {WorldAreaManager: {worldId: 1, index: {getChainAt: () => []}}}
     dependencies['@/babylon/scene/renderer'] = {Renderer: {camera: null}}
     dependencies['@/settings/settings'] = {Settings: settings}
     dependencies['@/utils/viewport'] = {ViewportManager: {viewPortInitialized: true,
@@ -265,6 +266,31 @@ test('tree manager indexes scaled trunks and updates its grid through removal an
     assert.equal(manager.getTreeAt(0, 0).variantSlot, slot)
 })
 
+test('mausoleum gates and their shadow bars swing out of the doorway on all four facings', async () => {
+    const core = await import('@babylonjs/core/index.js')
+    const {load} = createLoader(core)
+    const {createMausoleum} = load('@/babylon/world/buildings/mausoleumLayout')
+    const {setDoorTransform} = load('@/babylon/world/buildings/humanHouseLayout')
+    const hinge = core.Matrix.Identity()
+    for (const facing of ['+X', '-X', '+Z', '-Z']) {
+        const layout = createMausoleum(facing, 37)
+        const {masonry, doorParts, gateBars, yaw} = layout
+        assert.ok(masonry.some(p => p.wall) && masonry.some(p => p.roof && p.exposed))
+        for (const {matrix} of [...masonry, ...doorParts]) assert.ok(matrix.determinant() > 0)
+        const local = core.Matrix.RotationY(-yaw)
+        const bars = progress => gateBars.map(i => {
+            const right = i >= doorParts.length / 2
+            setDoorTransform(hinge, core.Vector3.Zero(), layout, progress, right)
+            return doorParts[i].matrix.multiply(hinge).multiply(local).getTranslation()
+        })
+        const closed = bars(0), open = bars(1)
+        assert.ok(closed.some(p => Math.abs(p.x) < .1))
+        assert.ok(closed.every(p => Math.abs(p.z - 2.11) < .05))
+        assert.ok(open.every(p => Math.abs(p.x) > .70 && p.z > 2.11))
+        assert.ok(open.some(p => p.x > 0) && open.some(p => p.x < 0))
+    }
+})
+
 test('existing building index covers rotated houses, large sheds, mausoleums and open doors', async () => {
     const core = await import('@babylonjs/core/index.js')
     const {load, dependencies} = createLoader(core)
@@ -300,6 +326,17 @@ test('existing building index covers rotated houses, large sheds, mausoleums and
             for (const open of [false, true]) {
                 building.setDoorOpen(open)
                 building.updateDoorAnimation(1)
+                if (tp === 3) {
+                    const {x, z} = building.getDoorPosition()
+                    assert.equal(building.isPointInCollision(x, z, .6), !open)
+                    assert.equal(building.doorProgress, Number(open))
+                    assert.equal(building.getFloorTiles().length, 16)
+                    assert.ok(building.containsInteriorPoint(11.5, 11.5))
+                    const {doorHinge, secondHinge} = building.layout
+                    assert.equal(core.Vector3.Distance(doorHinge, secondHinge), 1.5)
+                    assert.ok(Math.abs((doorHinge.x + secondHinge.x) / 2 + 11.5 - x) < .12)
+                    assert.ok(Math.abs((doorHinge.z + secondHinge.z) / 2 + 11.5 - z) < .12)
+                }
                 for (let i = 0; i < 1500; i++) {
                     const x = 8 + random() * (building.getWidth() + 4)
                     const z = 8 + random() * (building.getDepth() + 4)

@@ -1,3 +1,4 @@
+import { WOODEN_PIER_STATIC_ID, woodenPierSize } from '@game/world/statics/woodenPier'
 import { WALL_FENCE_STATIC_IDS, GENERAL_STATIC_IDS } from './gmObjectTypes'
 import { normalizeTimberBeamTransform } from '@game/world/statics/timberBeam'
 import { gmTabTools } from './gmTabTools'
@@ -153,6 +154,8 @@ export const GMManager = {
     stoneWallHeight: ref(1),
     stoneWallWidth: ref(DEFAULT_STONE_WALL_WIDTH),
     spikedPalisadeFacing: ref('+Z'),
+    pierLength: ref(4),
+    pierOrientation: ref<'X' | 'Z'>('Z'),
     walkableBlockHeight: ref(1),
     walkableBlockWidthX: ref(DEFAULT_WALKABLE_BLOCK_WIDTH),
     walkableBlockWidthZ: ref(DEFAULT_WALKABLE_BLOCK_WIDTH),
@@ -613,6 +616,11 @@ export const GMManager = {
         }
 
         if (this.tab === GmTabs.WALLS_AND_FENCES_EDIT) {
+            if (this.selectedWallFence.value === WOODEN_PIER_STATIC_ID && !this.editingStatic.value) {
+                const meta = {length: this.pierLength.value, orientation: this.pierOrientation.value}
+                GMSceneManager.setHoverBlockMarkerFootprint(rectangularFootprint(woodenPierSize(meta, 'X'), woodenPierSize(meta, 'Z')))
+                return
+            }
             const metadata: CemeteryFenceMetadata | undefined = this.selectedWallFence.value === CEMETERY_IRON_FENCE_STATIC_ID && !this.editingStatic.value
                 ? {
                     orientation: this.palisadeOrientation.value === 'X' ? 'X' : 'Z',
@@ -776,6 +784,8 @@ watch([
     GMManager.primitiveCampFenceStyle,
     GMManager.logPileLength,
     GMManager.benchFur,
+    GMManager.pierLength,
+    GMManager.pierOrientation,
     GMManager.stoneObstacleLength,
     GMManager.stoneObstacleOrientation,
     GMManager.entranceFacing,

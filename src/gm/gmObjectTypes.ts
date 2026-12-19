@@ -1,3 +1,4 @@
+import {WOODEN_PIER_STATIC_ID} from '@game/world/statics/woodenPier'
 import {STONE_OBSTACLE_STATIC_ID} from '@game/world/statics/stoneObstacle'
 import {primitiveCampInfo} from '@game/world/statics/primitiveCamp'
 import {TIMBER_BEAM_STATIC_ID} from '@game/world/statics/timberBeam'
@@ -33,7 +34,7 @@ export const COBWEB_STATIC_ID = 405
 export const STONE_FRAME_GRAVE_STATIC_ID = 329
 export const CEMETERY_STATIC_IDS = new Set([321, 322, 323, 324, STONE_FRAME_GRAVE_STATIC_ID, 333, 334])
 
-export const WALL_FENCE_STATIC_IDS = new Set([201, 202, 203, 204, 205, 206, 207, 208, 209, 210, 221, 222])
+export const WALL_FENCE_STATIC_IDS = new Set([201, 202, 203, 204, 205, 206, 207, 208, 209, 210, WOODEN_PIER_STATIC_ID, 221, 222])
 export const GENERAL_STATIC_IDS = new Set([...primitiveCampInfo.keys(), TRASH_PILE_STATIC_ID, 404, 405, 241, 242, 261, 262, 263, 281, 301,
     302, 303, 304, 305, 306, 307, WATER_TROUGH_1X1_STATIC_ID, 309, STONE_WELL_STATIC_ID, TIMBER_BEAM_STATIC_ID, ...CEMETERY_STATIC_IDS,
     335, 336, 337, STONE_OBSTACLE_STATIC_ID])

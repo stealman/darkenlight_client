@@ -5,7 +5,7 @@ import { createStaticVariation } from '../statics/staticVariation'
 import { MaterialEnum1 } from '@/babylon/materials'
 
 export const HOUSE_PART = {board: 0, roof: 1, roofTimber: 2, hardware: 3, timber: 4, tileDebris: 5,
-    plaster: 6, fieldstone: 7, planks: 8, shutter: 9, floor: 10, foundation: 11, roofPlaster: 12, roofWindow: 13, ridge: 14} as const
+    plaster: 6, fieldstone: 7, planks: 8, shutter: 9, floor: 10, foundation: 11, log: 12, roofPlaster: 13, roofWindow: 14, ridge: 15} as const
 export const roofTileToneLabels = {
     terracotta: 'Terracotta', weatheredClay: 'Weathered clay', smokedClay: 'Smoked clay', paleClay: 'Pale clay',
     dirtyGray: 'Dirty gray', ashGray: 'Ash gray', slateGray: 'Slate gray',
@@ -34,6 +34,8 @@ export interface BuildingStonePart {
     roof: boolean
     exposed: boolean
     footing?: boolean
+    wall?: boolean
+    dressed?: boolean
 }
 
 export function roofTileToneIndex(tone: BuildingAppearance['roofTone']) {

@@ -15,6 +15,17 @@ export const HUMAN_HOUSE_WIDTH = 5
 export const HUMAN_HOUSE_DEPTH = 3
 export const HUMAN_HOUSE_FLOOR_Y = 0.12
 export const HOUSE_DOOR_OPEN_ANGLE = -Math.PI / 2
+
+// Door pieces already include the building's yaw. Both the visible leaf and its shadow
+// rotate around the same world-space hinge, with opposite rotations for a paired gate.
+export function setDoorTransform(out: Matrix, origin: Vector3, layout: {doorHinge: Vector3, secondHinge?: Vector3},
+    progress: number, right: boolean, offsetY = 0) {
+    const hinge = right && layout.secondHinge ? layout.secondHinge : layout.doorHinge
+    Matrix.RotationYToRef((right ? -1 : 1) * progress * HOUSE_DOOR_OPEN_ANGLE, out)
+    out.setTranslationFromFloats(origin.x + hinge.x, origin.y + hinge.y + offsetY, origin.z + hinge.z)
+    return out
+}
+
 export const humanHouseDefaults = {
     width: HUMAN_HOUSE_WIDTH, depth: HUMAN_HOUSE_DEPTH, facing: '+Z', seed: 1, chimney: true, porch: true, doorOpen: false,
     foundationMaterial: 'stone', roofSnow: 'auto', roofTone: 'terracotta', woodTone: 'weathered',
@@ -25,6 +36,7 @@ export interface HumanHouseOptions extends BuildingAppearance {
     width?: number
     depth?: number
     facing?: '+Z' | '-Z' | '+X' | '-X'
+    logWalls?: boolean
     doorOpen?: boolean
     foundationMaterial?: keyof typeof foundationStyles
 }
@@ -53,15 +65,15 @@ export function createHumanHouse(options: HumanHouseOptions) {
     const detailShadows: Matrix[] = []
     const left = -width / 2, right = width / 2, back = -depth / 2, front = depth / 2
     const sill = 0.39
-    const style = (seed - 1) & 3
+    const style = options.logWalls ? 3 : (seed - 1) & 3
     const eaveY = [2.59, 2.54, 2.60, 2.63][style] + variety.signed(0) * 0.055
-    const pitch = [0.655, 0.64, 0.59, 0.555][style] + variety.signed(1) * 0.055
+    const pitch = options.logWalls ? 0.635 : [0.655, 0.64, 0.59, 0.555][style] + variety.signed(1) * 0.055
     const roofRise = Math.tan(pitch)
-    const ridgeShift = variety.signed(2) * 0.085
+    const ridgeShift = options.logWalls ? 0 : variety.signed(2) * 0.085
     const ridgeY = eaveY + roofRise * front
     const wallTop = (z: number) => ridgeY - Math.abs(z - ridgeShift) * roofRise - 0.085
     const door = {x: 0, y: HUMAN_HOUSE_FLOOR_Y, width: 1.30, height: 1.84}
-    const win = {x: Math.max(1.26, width * 0.285), y: 1.1, width: 0.85, height: 0.81}
+    const win = options.logWalls ? {x: 1.31, y: 1.075, width: 0.72, height: 0.73} : {x: Math.max(1.26, width * 0.285), y: 1.1, width: 0.85, height: 0.81}
     const doorLeft = door.x - door.width / 2, doorRight = door.x + door.width / 2
     const winLeft = win.x - win.width / 2, winRight = win.x + win.width / 2
     const hasPorch = options.porch ?? humanHouseDefaults.porch
@@ -125,61 +137,120 @@ export function createHumanHouse(options: HumanHouseOptions) {
         fixed(width / 2, HUMAN_HOUSE_FLOOR_Y + 0.08, depth, width * sign / 4, HUMAN_HOUSE_FLOOR_Y / 2 - 0.04, 0, HOUSE_PART.floor)
     }
     const low = sill - 0.05
-    for (const z of [front, back]) {
-        const outside = z + Math.sign(z) * 0.096
-        const high = wallTop(z) - 0.048
-        if (z === front) {
-            panel(left, doorLeft, z, low, high, wall)
-            panel(doorLeft, doorRight, z, door.y + door.height, high, HOUSE_PART.planks)
-            panel(doorRight, winLeft, z, low, high, wall)
-            panel(winLeft, winRight, z, low, win.y, wall)
-            panel(winLeft, winRight, z, win.y + win.height, high, wall)
-            panel(winRight, right, z, low, high, wall)
-        } else {
-            for (let i = 0; i < 3; i++) panel(left + i * width / 3, left + (i + 1) * width / 3, z, low, high, wall)
-            for (const sign of [-1, 1]) {
-                post(sign * width / 6, outside, low, high - 0.15)
-                brace(sign * width / 3, 1.41, outside, sign * (width / 3 - 0.18), 1.62)
+    if (options.logWalls) {
+        // Paired trapezoids form a hewn log, with shared grain and end rings across the seam.
+        const course = (eaveY - 0.145 - low) / 9
+        const log = (a: number, b: number, y: number, across: number, side = false) => {
+            const grain = variety.unit(shell.length, 23)
+            const radius = 0.153 + variety.signed(shell.length, 22) * 0.009
+            const mid = (a + b) / 2
+            for (const half of [-1, 1]) {
+                box(course / 2, b - a, 2 * radius, side ? across : mid, y + half * course / 4,
+                    side ? mid : across, plank, HOUSE_PART.log, 0, side ? Math.PI / 2 : 0, Math.PI / 2, half)
+                const part = shell[shell.length - 1]
+                part.wearProfile = 'fixed'
+                part.seed = grain
             }
         }
-        rail(0, high - 0.253, outside, width + 0.38, 0.18, 0.2)
+        for (let i = 0; i < 9; i++) {
+            const y = low + (i + 0.5) * course
+            const end = right + 0.26 + variety.signed(i, 17) * 0.046
+            log(-end, end, y, back)
+            const opening = y > win.y && y < win.y + win.height
+            if (y < door.y + door.height) {
+                log(-end, doorLeft, y, front)
+                if (opening) {
+                    log(doorRight, winLeft, y, front)
+                    log(winRight, end, y, front)
+                } else log(doorRight, end, y, front)
+            } else log(-end, end, y, front)
+        }
         for (const sign of [-1, 1]) {
-            const end = sign * right
-            const from = z === front ? door.width / 2 : 0
-            rail(sign * (right + from) / 2, sill + 0.05, outside, right - from + 0.13)
-            post(end, z, low, high - 0.135, 0.31)
-            brace(end - sign * 0.31, high - 0.56, outside + Math.sign(z) * 0.02, sign * 0.51, -0.62)
+            // Stagger the corner joints by half a course. Shorter upper logs follow the pitch.
+            for (let i = 0; ; i++) {
+                const y = low + i * course
+                const run = (ridgeY - y - course / 2 - 0.025) / roofRise
+                if (run < 0.08) break
+                const end = front + 0.27 + variety.signed(i, 19) * 0.045
+                log(Math.max(-end, ridgeShift - run), Math.min(end, ridgeShift + run), y, right * sign, true)
+            }
+            // Recessed planks close the triangular gaps between the saw cuts and the rafters.
+            const bottom = eaveY - 0.42
+            for (const dir of [-1, 1]) {
+                const h = ridgeY - front * roofRise / 2 - bottom - 0.08
+                fixed(front, h, 0.12, sign * right, bottom + h / 2, dir * front / 2,
+                    HOUSE_PART.planks, 0, Math.PI / 2, 0, dir * front * roofRise / h)
+            }
+            const out = sign * (right + 0.153)
+            rail(out, eaveY - 0.23, 0, depth + 0.25, 0.14, 0.15, Math.PI / 2)
+            post(out, ridgeShift, eaveY + 0.32, ridgeY - 0.11, 0.13)
+            const vent = eaveY + 0.09
+            fixed(0.52, 0.46, 0.05, out, vent, 0, HOUSE_PART.hardware, 0, Math.PI / 2)
+            for (const dir of [-1, 1]) post(out, dir * 0.28, vent - 0.24, vent + 0.25, 0.078)
+            for (let j = -2; j <= 2; j++) rail(out + sign * 0.042, vent + j * 0.087, 0,
+                0.5, 0.043, 0.064, Math.PI / 2)
+            rail(out, vent + 0.24, 0, 0.71, 0.07, 0.15, Math.PI / 2)
+            for (const dir of [-1, 1]) brace(out, eaveY + 0.012, ridgeShift + dir * 0.63,
+                dir * 0.62, 0.46, Math.PI / 2, 0.095)
+        }
+    } else {
+        for (const z of [front, back]) {
+            const outside = z + Math.sign(z) * 0.096
+            const high = wallTop(z) - 0.048
+            if (z === front) {
+                panel(left, doorLeft, z, low, high, wall)
+                panel(doorLeft, doorRight, z, door.y + door.height, high, HOUSE_PART.planks)
+                panel(doorRight, winLeft, z, low, high, wall)
+                panel(winLeft, winRight, z, low, win.y, wall)
+                panel(winLeft, winRight, z, win.y + win.height, high, wall)
+                panel(winRight, right, z, low, high, wall)
+            } else {
+                for (let i = 0; i < 3; i++) panel(left + i * width / 3, left + (i + 1) * width / 3, z, low, high, wall)
+                for (const sign of [-1, 1]) {
+                    post(sign * width / 6, outside, low, high - 0.15)
+                    brace(sign * width / 3, 1.41, outside, sign * (width / 3 - 0.18), 1.62)
+                }
+            }
+            rail(0, high - 0.253, outside, width + 0.38, 0.18, 0.2)
+            for (const sign of [-1, 1]) {
+                const end = sign * right
+                const from = z === front ? door.width / 2 : 0
+                rail(sign * (right + from) / 2, sill + 0.05, outside, right - from + 0.13)
+                post(end, z, low, high - 0.135, 0.31)
+                brace(end - sign * 0.31, high - 0.56, outside + Math.sign(z) * 0.02, sign * 0.51, -0.62)
+            }
+        }
+
+        // Half-timbered gables with a recessed louvred attic vent.
+        for (const sign of [-1, 1]) {
+            const x = right * sign, out = x + sign * 0.115
+            for (const [a, b] of [[back, ridgeShift], [ridgeShift, front]]) {
+                const high = (wallTop(a) + wallTop(b)) / 2 + 0.055
+                fixed(b - a, high - low, 0.19, x, (high + low) / 2, (a + b) / 2,
+                    wall, 0, Math.PI / 2, 0, (wallTop(a) - wallTop(b)) / (high - low))
+                const mid = (a + b) / 2
+                brace(out, 1.4, mid, -Math.sign(mid) * (b - a - 0.15), 1.68, Math.PI / 2, 0.15)
+                post(out, mid, eaveY - 0.3, high - 0.128, 0.105)
+            }
+            rail(out, sill + 0.05, 0, depth + 0.33, 0.16, 0.18, Math.PI / 2)
+            rail(out, eaveY - 0.28, 0, depth + 0.08, 0.16, 0.18, Math.PI / 2)
+            post(out, 0, low, eaveY - 0.18)
+            const ventY = eaveY + 0.23
+            fixed(0.52, 0.55, 0.055, out, ventY, 0, HOUSE_PART.hardware, 0, Math.PI / 2)
+            for (const z of [-0.29, 0.29]) post(out, z, ventY - 0.31, ventY + 0.32, 0.084)
+            for (let i = -2; i <= 2; i++) rail(out + sign * 0.05, ventY + i * 0.103, 0, 0.53, 0.056, 0.072, Math.PI / 2)
+            rail(out, ventY - 0.29, 0, 0.79, 0.085, 0.23, Math.PI / 2)
         }
     }
 
-    // Half-timbered gables with a recessed louvred attic vent.
-    for (const sign of [-1, 1]) {
-        const x = right * sign, out = x + sign * 0.115
-        for (const [a, b] of [[back, ridgeShift], [ridgeShift, front]]) {
-            const high = (wallTop(a) + wallTop(b)) / 2 + 0.055
-            fixed(b - a, high - low, 0.19, x, (high + low) / 2, (a + b) / 2,
-                wall, 0, Math.PI / 2, 0, (wallTop(a) - wallTop(b)) / (high - low))
-            const mid = (a + b) / 2
-            brace(out, 1.4, mid, -Math.sign(mid) * (b - a - 0.15), 1.68, Math.PI / 2, 0.15)
-            post(out, mid, eaveY - 0.3, high - 0.128, 0.105)
-        }
-        rail(out, sill + 0.05, 0, depth + 0.33, 0.16, 0.18, Math.PI / 2)
-        rail(out, eaveY - 0.28, 0, depth + 0.08, 0.16, 0.18, Math.PI / 2)
-        post(out, 0, low, eaveY - 0.18)
-        const ventY = eaveY + 0.23
-        fixed(0.52, 0.55, 0.055, out, ventY, 0, HOUSE_PART.hardware, 0, Math.PI / 2)
-        for (const z of [-0.29, 0.29]) post(out, z, ventY - 0.31, ventY + 0.32, 0.084)
-        for (let i = -2; i <= 2; i++) rail(out + sign * 0.05, ventY + i * 0.103, 0, 0.53, 0.056, 0.072, Math.PI / 2)
-        rail(out, ventY - 0.29, 0, 0.79, 0.085, 0.23, Math.PI / 2)
-    }
-
+    const trim = options.logWalls ? 0.055 : 0
     const winY = win.y + win.height / 2
     for (const side of [-1, 1]) {
         post(side * (door.width / 2 + 0.055), front + 0.095, door.y, wallTop(front) - 0.186, 0.16)
-        post(win.x + side * (win.width / 2 + 0.026), front + 0.1, win.y - 0.07, win.y + win.height + 0.07, 0.11)
+        post(win.x + side * (win.width / 2 + 0.026), front + trim + 0.1, win.y - 0.07, win.y + win.height + 0.07, 0.11)
         const sx = win.x + side * (win.width / 2 + 0.243)
-        fixed(0.305, win.height + 0.05, 0.07, sx, winY, front + 0.145, HOUSE_PART.shutter, 0, -side * 0.18)
-        for (const h of [-0.217, 0.217]) rail(sx, winY + h, front + 0.2, 0.31, 0.046, 0.043)
+        fixed(0.305, win.height + 0.05, 0.07, sx, winY, front + trim + 0.145, HOUSE_PART.shutter, 0, -side * 0.18)
+        for (const h of [-0.217, 0.217]) rail(sx, winY + h, front + trim + 0.2, 0.31, 0.046, 0.043)
     }
     rail(0, door.y + door.height + 0.063, front + 0.128, 1.79, 0.18, 0.24)
     rail(win.x, win.y - 0.055, front + 0.16, 1.2, 0.11, 0.32)
@@ -199,15 +270,15 @@ export function createHumanHouse(options: HumanHouseOptions) {
         const apex = wallTop(front) - 0.29
         post(blank, front + 0.107, 1.05, apex, 0.13)
         for (const sign of [-1, 1]) brace(blank + sign * (doorLeft - left) * 0.22, (1.06 + apex) / 2,
-            front + 0.1, -sign * (doorLeft - left) * 0.44, apex - 1.06)
+            front + trim + 0.1, -sign * (doorLeft - left) * 0.44, apex - 1.06)
     } else {
         // Closed pair of shutters over a deep-set opening.
         fixed(1.05, 0.99, 0.09, blank, 1.45, front + 0.11, HOUSE_PART.hardware)
         for (const side of [-1, 1]) {
             const x = blank + side * 0.236
-            fixed(0.45, 0.85, 0.105, x, 1.45, front + 0.15, HOUSE_PART.shutter)
+            fixed(0.45, 0.85, 0.105, x, 1.45, front + trim + 0.15, HOUSE_PART.shutter)
             brace(x, 1.45, front + 0.22, side * 0.36, 0.57, 0, 0.058)
-            for (const y of [1.13, 1.77]) rail(x, y, front + 0.225, 0.46, 0.064, 0.05)
+            for (const y of [1.13, 1.77]) rail(x, y, front + trim + 0.225, 0.46, 0.064, 0.05)
         }
         rail(blank, 0.95, front + 0.17, 1.25, 0.12, 0.29)
         rail(blank, 1.95, front + 0.17, 1.21, 0.115, 0.23)
@@ -245,7 +316,7 @@ export function createHumanHouse(options: HumanHouseOptions) {
     }
 
     const roofLength = width + (style === 3 ? 1.04 : 0.84)
-    const overhang = style === 1 ? 0.22 : 0.33
+    const overhang = options.logWalls ? 0.44 : style === 1 ? 0.22 : 0.33
     for (const sign of [-1, 1]) {
         const run = front + overhang - ridgeShift * sign
         const length = run / Math.cos(pitch)
@@ -253,7 +324,7 @@ export function createHumanHouse(options: HumanHouseOptions) {
         cover(roofLength, length, 0, y, z, pitch, sign > 0 ? 0 : Math.PI, 2)
         for (const side of [-1, 1]) {
             const x = side * roofLength / 2
-            fixed(0.165, 0.21, length + (style === 3 ? 0.58 : 0.17), x, y - 0.015, z,
+            fixed(0.165, 0.21, length + (style === 3 && !options.logWalls ? 0.58 : 0.17), x, y - 0.015, z,
                 HOUSE_PART.roofTimber, sign * pitch)
             fixed(0.115, 0.12, length + 0.04, x - side * 0.19, y - 0.15, z, HOUSE_PART.roof, sign * pitch)
             if (sign > 0) fixed(0.14, 0.42, 0.16, x, ridgeY + 0.11, ridgeShift, HOUSE_PART.roofTimber, 0, 0, -side * 0.14)
@@ -350,7 +421,7 @@ export function createHumanHouse(options: HumanHouseOptions) {
 
     let chimney: {center: Vector3, height: number} | undefined
     if (options.chimney ?? humanHouseDefaults.chimney) {
-        const x = left + width * ((style === 1 || style === 2 ? 0.78 : 0.20) + variety.signed(2, 7) * 0.035)
+        const x = left + width * ((options.logWalls || style === 1 || style === 2 ? 0.78 : 0.20) + variety.signed(2, 7) * 0.035)
         const z = ridgeShift - front * 0.32
         const base = ridgeY - Math.abs(z - ridgeShift) * roofRise - 0.38
         const height = (style === 1 ? 1.66 : 1.32) + variety.unit(3, 7) * 0.13

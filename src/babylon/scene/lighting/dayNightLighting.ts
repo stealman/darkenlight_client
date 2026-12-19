@@ -4,7 +4,6 @@ import {
     RenderTargetTexture,
     ShadowGenerator,
     SpotLight,
-    Vector3,
 } from '@babylonjs/core'
 import { getBrightnessIntensityFactor, Settings } from '@/settings/settings'
 import type { DayNightCycleSync } from '@/network/messageIfs'
@@ -57,7 +56,7 @@ const SUN_AZIMUTH_RANGE = 20 * Math.PI / 180
 const SUN_MIN_ELEVATION = 28 * Math.PI / 180
 const SUN_MAX_ELEVATION = 34 * Math.PI / 180
 const SUN_SHADOW_DISTANCE = 64
-const DYNAMIC_SHADOW_REFRESH_INTERVAL = 2
+const SUN_SHADOW_REFRESH_INTERVAL = 2
 
 export const FOG_ENABLED = true
 
@@ -67,8 +66,6 @@ export interface DayNightLightingHost {
     sunLight: DirectionalLight
     personalLight: SpotLight
     personalShadow: ShadowGenerator
-    personalShadowLightPosition: Vector3
-    personalShadowLightDirection: Vector3
     dayNightDayAtSync: number
     dayNightPhaseAtSync: number
     dayNightCycleDurationMs: number
@@ -240,7 +237,7 @@ function updateDynamicShadowMode(host: DayNightLightingHost, phase: number) {
     const personalShadowActive = host.indoor
         || phase < SUNRISE_SHADOW_SWITCH_PHASE
         || phase >= SUNSET_SHADOW_SWITCH_PHASE
-    setDynamicShadowActive(host.shadow, !personalShadowActive, host.sunShadowDarkness, DYNAMIC_SHADOW_REFRESH_INTERVAL)
+    setDynamicShadowActive(host.shadow, !personalShadowActive, host.sunShadowDarkness, SUN_SHADOW_REFRESH_INTERVAL)
     setDynamicShadowActive(
         host.personalShadow,
         personalShadowActive,
@@ -250,20 +247,10 @@ function updateDynamicShadowMode(host: DayNightLightingHost, phase: number) {
 }
 
 function getPersonalShadowRefreshRate(host: DayNightLightingHost) {
-    host.personalLight.computeTransformedInformation()
-    const lightPosition = host.personalLight.getAbsolutePosition()
-    const lightDirection = host.personalLight.getShadowDirection()
-    const previousPosition = host.personalShadowLightPosition
-    const previousDirection = host.personalShadowLightDirection
-    const moved = !Number.isFinite(previousPosition.x) || Vector3.DistanceSquared(lightPosition, previousPosition) > 0.000001
-    const turned = Vector3.DistanceSquared(lightDirection, previousDirection) > 0.000001
-    previousPosition.copyFrom(lightPosition)
-    previousDirection.copyFrom(lightDirection)
-    if (moved || turned) return DYNAMIC_SHADOW_REFRESH_INTERVAL
-
-    const currentInterval = host.personalShadow.getShadowMap()?.refreshRate ?? 0
-    return DYNAMIC_SHADOW_REFRESH_INTERVAL * intermittentShadowRefreshRate(
-        host.personalLight.getScene().getEngine().getFps(), currentInterval / DYNAMIC_SHADOW_REFRESH_INTERVAL)
+    // Even when the player stands still, animated casters move through this light.
+    const fps = host.personalLight.getScene().getEngine().getFps()
+    const interval = host.personalShadow.getShadowMap()?.refreshRate ?? 0
+    return intermittentShadowRefreshRate(fps, interval)
 }
 
 function setDynamicShadowActive(shadow: ShadowGenerator, active: boolean, activeDarkness: number, activeRefreshRate: number) {

@@ -4,12 +4,13 @@ import { ViewportManager } from '@/utils/viewport'
 import { Lights } from '@/babylon/scene/lights'
 import { MyPlayer } from '@/data/myPlayer'
 import { HumanHouseBatch, houseSnowAmount, isDampGround } from './humanHouseBatch'
-import type { HumanBuildingInstance, HumanHouseInstance, HumanHouseLayout, HumanShelterLayout } from './humanHouseBatch'
+import type { HumanBuildingInstance, HumanHouseInstance, DoorBuildingLayout, HumanShelterLayout } from './humanHouseBatch'
+import { createMausoleum } from './mausoleumLayout'
 import { createHumanHouse, HUMAN_HOUSE_WIDTH } from './humanHouseLayout'
 import { createHumanShelter, SHELTER_FENCE_THICKNESS, SHELTER_POST_SIZE } from './humanShelterLayout'
 import { houseWallMask } from './houseVisibility'
 import { createStaticVariation } from '../statics/staticVariation'
-import { type BuildingData, type BuildingFacing, HOUSE_DEPTH, HUMAN_HOUSE_TYPE, SHED_TYPE, WALL_THICKNESS, DOOR_CENTER_X, SHED_MIN_SIZE, type BuildingFloor } from './buildingGeometry'
+import { type BuildingData, type BuildingFacing, HOUSE_DEPTH, STONE_MAUSOLEUM_TYPE, MAUSOLEUM_SIZE, MAUSOLEUM_ENTRANCE_CENTER_X, MAUSOLEUM_ENTRANCE_COLLISION_WIDTH, MAUSOLEUM_WALL_THICKNESS, DOOR_COLLISION_WIDTH, CABIN_TYPE, CABIN_WIDTH, CABIN_WALL_THICKNESS, SHED_TYPE, WALL_THICKNESS, DOOR_CENTER_X, SHED_MIN_SIZE, type BuildingFloor } from './buildingGeometry'
 import { registerMountedLantern, unregisterMountedLantern, buildingLanternPosition } from '../statics/primitiveCampBatches'
 import { StaticsManager } from '../statics/staticsManager'
 import { GabledBuildingView } from './gabledBuildingView'
@@ -17,17 +18,26 @@ import { GabledBuildingView } from './gabledBuildingView'
 export class HumanHouseView extends GabledBuildingView {
     private readonly lanternId: string
     private readonly hasLantern: boolean
-    readonly layout: HumanHouseLayout
+    readonly layout: DoorBuildingLayout
     instance?: HumanHouseInstance
     private readonly center = Vector3.Zero()
 
     constructor(data: BuildingData, floor: BuildingFloor, private readonly batch: HumanHouseBatch) {
-        super(data, floor, HUMAN_HOUSE_WIDTH, DOOR_CENTER_X, WALL_THICKNESS)
+        const cabin = data.tp === CABIN_TYPE
+        const mausoleum = data.tp === STONE_MAUSOLEUM_TYPE
+        super(data, floor, mausoleum ? MAUSOLEUM_SIZE : cabin ? CABIN_WIDTH : HUMAN_HOUSE_WIDTH,
+            mausoleum ? MAUSOLEUM_ENTRANCE_CENTER_X : cabin ? (CABIN_WIDTH - 1) / 2 : DOOR_CENTER_X,
+            mausoleum ? MAUSOLEUM_WALL_THICKNESS : cabin ? CABIN_WALL_THICKNESS : WALL_THICKNESS,
+            mausoleum ? MAUSOLEUM_SIZE : HOUSE_DEPTH, mausoleum ? MAUSOLEUM_ENTRANCE_COLLISION_WIDTH : DOOR_COLLISION_WIDTH)
         this.lanternId = `houseLantern_${data.id}`
         this.hasLantern = data.appearance?.lantern === true
-        const seed = createStaticVariation(MyPlayer.worldId, data, HUMAN_HOUSE_TYPE).unit(0) * 0x100000000
+        const seed = createStaticVariation(MyPlayer.worldId, data, data.tp).unit(0) * 0x100000000
         // The optional lean-to is visual and extends outside the collision footprint.
-        this.layout = createHumanHouse({facing: this.facing, seed, porch: false, ...data.appearance})
+        this.layout = mausoleum ? createMausoleum(this.facing, seed) : createHumanHouse({
+            facing: this.facing, seed, porch: false, logWalls: cabin,
+            width: cabin ? CABIN_WIDTH : HUMAN_HOUSE_WIDTH, roofTone: cabin ? 'slateGray' : undefined,
+            ...data.appearance,
+        })
         const center = this.getCollisionCenter()
         this.center.set(center.x, 0, center.z)
         this.recountYPosition()
@@ -53,7 +63,7 @@ export class HumanHouseView extends GabledBuildingView {
         this.visible = visible
         if (!visible && this.hasLantern) unregisterMountedLantern(this.lanternId)
     }
-    get roofTopY() { return this.center.y + this.layout.ridgeY + (this.layout.chimney?.height ?? 0) + 0.10 }
+    get roofTopY() { return this.center.y + this.layout.ridgeY + ('chimney' in this.layout ? this.layout.chimney?.height ?? 0 : 0) + 0.10 }
 
     updateDoorAnimation(timeRate: number) {
         if (this.advanceDoor(timeRate) && this.renderSlot >= 0) {
@@ -65,8 +75,8 @@ export class HumanHouseView extends GabledBuildingView {
     appendBatchedHouse(map: WorldData['blockMap']) {
         let snow = this.layout.roofSnow === 'auto' ? 0 : this.layout.roofSnow
         if (this.layout.roofSnow === 'auto' && !Lights.indoor) {
-            for (let x = 0; x < HUMAN_HOUSE_WIDTH; x++) {
-                for (const z of [-1, 0, HOUSE_DEPTH - 1, HOUSE_DEPTH]) {
+            for (let x = 0; x < this.layout.width; x++) {
+                for (const z of [-1, 0, this.layout.depth - 1, this.layout.depth]) {
                     const edge = this.localTileToWorld(x, z)
                     snow = Math.max(snow, houseSnowAmount(map[edge.x]?.[edge.z]))
                 }

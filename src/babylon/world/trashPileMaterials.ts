@@ -33,6 +33,21 @@ export function configureTrashPileWeather(material: PBRCustomMaterial, saturatio
     return material
 }
 
+export function createBeddingMaterial(scene: Scene) {
+    const material = new PBRCustomMaterial('ratNestBedding', scene)
+    material.roughness = 0.96
+    material.metallic = 0
+    material.specularIntensity = 0.24
+    material.usePhysicalLightFalloff = false
+    material.maxSimultaneousLights = 6
+    material.Fragment_Definitions(terrainNoiseShader)
+    material.Fragment_Before_Lights(`
+        vec2 fibers = vPositionW.xz + vPositionW.y * vec2(.52, -.83);
+        surfaceAlbedo *= .62 + .64 * terrainNoise(fibers * 43.);
+    `)
+    return configureTrashPileWeather(material, .78)
+}
+
 export function createTrashPileMaterial(scene: Scene, cloth: boolean) {
     const material = new PBRCustomMaterial(cloth ? 'trashPileRags' : 'trashPileScrap', scene)
     material.albedoColor = Color3.White()

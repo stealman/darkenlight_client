@@ -6,6 +6,7 @@ import type { ContactShadowFootprint } from '@/babylon/world/terrainContactShado
 type MatrixCapture = {prefab: Prefab, start: number, baseY: number[]}
 
 export interface StaticObject {
+    readonly status?: BaseStaticObject['status']
     type: number
     position: Vector3
     renderPosition: Vector3

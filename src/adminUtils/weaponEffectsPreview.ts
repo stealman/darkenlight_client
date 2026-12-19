@@ -227,7 +227,7 @@ export function createWeaponEffectsPreview(scene: Scene, camera: ArcRotateCamera
         }
         if (attack.enchant) startEffect(new ElementalWeaponImpactEffect(scene, skeleton, attacker.pos, attack.enchant,
             lightningOrigin, () => targetPos.y))
-        if (attack.mode !== 'normal') startEffect(new HitSparkEffect(skeleton, attacker.pos, 'sparks', attack.mode === 'powerStrike'))
+        startEffect(new HitSparkEffect(skeleton, attacker.pos, 'sparks', attack.mode === 'powerStrike'))
         if (attack.mode === 'preciseShot') startEffect(new PreciseShotSparkFountainEffect(skeleton))
     }
     const saveSettings = () => {

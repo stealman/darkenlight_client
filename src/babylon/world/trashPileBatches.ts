@@ -7,7 +7,9 @@ import { appendLooseCavernRock, buildCavernNormals } from './cavernDecoration'
 import { cavernBiomes } from './cavernBiomes'
 import { cavernWebRandom, type CavernWebHeightAt } from './cavernWebGeometry'
 import { createCavernRockMaterial } from './rockyCavern'
-import { configureTrashPileWeather, createTrashPileMaterial } from './trashPileMaterials'
+import type { CavernDetail } from './rockyCavernSurface'
+import { applyNestPrefab, type BeddingPart } from './nestPrefabs'
+import { configureTrashPileWeather, createBeddingMaterial, createTrashPileMaterial } from './trashPileMaterials'
 
 export interface TrashPilePlacement {x: number; z: number; metadata: TrashPileMetadata}
 
@@ -24,21 +26,29 @@ const ragColors = [
 const sediment = colors(['#8B7358', '#665952', '#859499'])
 const goldenAngle = Math.PI * (3 - Math.sqrt(5))
 const turn = Math.PI * 2
-const partNames = ['sheet', 'fold', 'roll', 'wood', 'blade', 'strap', 'stone'] as const
+const partNames = ['sheet', 'fold', 'roll', 'wood', 'blade', 'strap', 'stone', 'burrow', 'straw', 'bones'] as const
 type Part = typeof partNames[number]
-type Surface = 'cloth' | 'scrap' | 'stone'
+type Surface = 'cloth' | 'scrap' | 'stone' | 'bedding'
 type PileMaterial = ReturnType<typeof createTrashPileMaterial>
 type Batch = {matrices: number[]; tints: number[]; weather: number[]; ground: number[]}
 type Point = {x: number; y: number; z: number}
 type MudAt = (x: number, z: number) => boolean
 
+function isBedding(part: Part): part is BeddingPart {
+    return part === 'burrow' || part === 'straw' || part === 'bones'
+}
+
 function isCloth(part: Part): part is 'sheet' | 'fold' | 'roll' {
     return part === 'sheet' || part === 'fold' || part === 'roll'
 }
 
-function ragMesh(mesh: Mesh, profile: number) {
+const ragGrid = {HIGH: [6, 8], MEDIUM: [5, 5], LOW: [3, 4]} as const
+
+function ragMesh(mesh: Mesh, profile: number, detail: CavernDetail) {
     const positions: number[] = [], indices: number[] = [], uv: number[] = []
-    const columns = 14, rows = 12
+    // Sample across the folds on sheets, around the circumference on rolls.
+    const [short, long] = ragGrid[detail]
+    const columns = profile === 2 ? long : short, rows = profile === 2 ? short : long
     for (let row = 0; row <= rows; row++) for (let column = 0; column <= columns; column++) {
         const u = column / columns, v = row / rows
         const x = u - 0.5, z = v - 0.5
@@ -153,13 +163,32 @@ function appendPile(pile: TrashPilePlacement, groundAt: CavernWebHeightAt,
         batches[part].ground.push(p.groundY, mudAt?.(p.x, p.z) ? 1 : 0)
     }
 
-    const ragCount = 18 + sizeStep * 5 + Math.floor(roll(-1, 3) * 4)
+    const hasBurrow = trashSize >= 3
+    if (hasBurrow) {
+        submit('burrow', 200, {x, y: floor, z, groundY: floor}, pieceScale, pieceScale, pieceScale, 0)
+    }
+    for (let i = 0; i < 2 + trashSize; i++) {
+        const index = 210 + i
+        const p = at(index, spread * (0.49 + roll(index, 10) * 0.42))
+        if (!p) continue
+        const size = pieceScale * (0.69 + roll(index, 11) * 0.56)
+        submit('straw', index, p, size, size, size, 0.13)
+    }
+    for (let i = 0; i < (trashSize >= 4 ? 2 : 1); i++) {
+        const index = 230 + i
+        const p = at(index, spread * (0.93 + roll(index, 10) * 0.08))
+        if (!p) continue
+        const size = pieceScale * (0.71 + roll(index, 11) * 0.32)
+        submit('bones', index, p, size, size, size, 0.09)
+    }
+
+    const ragCount = 10 + sizeStep * 2 + Math.floor(roll(-1, 3) * 3)
     const firstHue = Math.floor(roll(-1, 21) * ragColors.length)
     const hueStep = 1 + Math.floor(roll(-1, 22) * (ragColors.length - 1))
     for (let i = 0; i < ragCount; i++) {
-        const core = i < 5
-        const reach = i === 0 ? 0 : spread * (core ? 0.12 + i * 0.055 + roll(i, 10) * 0.12
-            : 0.26 + Math.sqrt(i / ragCount) * 0.52 + roll(i, 10) * 0.18)
+        const core = i < 3
+        const reach = core && !hasBurrow ? spread * i * 0.16
+            : spread * (0.44 + Math.sqrt(i / ragCount) * 0.31 + roll(i, 10) * 0.12)
         const p = at(i, reach)
         if (!p) continue
         const variety = roll(i, 11)
@@ -169,7 +198,7 @@ function appendPile(pile: TrashPilePlacement, groundAt: CavernWebHeightAt,
             : strip ? 0.12 + roll(i, 12) * 0.13 : 0.19 + roll(i, 12) * 0.28)
         const length = width * (strip ? 2.0 + roll(i, 13) * 1.28 : part === 'roll' ? 1.37 + roll(i, 13) * 0.44 : 0.68 + roll(i, 13) * 0.76)
         const height = pieceScale * (core ? 0.48 + roll(i, 14) * 0.36 : 0.16 + roll(i, 14) * 0.39)
-        p.y += pieceScale * (core ? 0.067 + roll(i, 15) * 0.13 : 0.012 + roll(i, 15) * 0.068)
+        p.y += pieceScale * (core && !hasBurrow ? 0.036 + roll(i, 15) * 0.075 : roll(i, 15) * 0.032)
         submit(part, i, p, width, height, length, core ? 0.25 : 0.37)
         const hue = ragColors[(firstHue + i * hueStep) % ragColors.length]
         const tint = hue[roll(i, 16) < 0.45 ? 0 : 1]
@@ -182,7 +211,8 @@ function appendPile(pile: TrashPilePlacement, groundAt: CavernWebHeightAt,
     const woodCells = [MaterialEnum1.WOOD_1.uv, MaterialEnum1.WOOD_3.uv, MaterialEnum1.WOOD_PLANKS_DARK.uv]
     for (let i = 0; i < scrapCount; i++) {
         const index = i + 70
-        const reach = spread * (i < 2 ? 0.53 + roll(index, 10) * 0.22 : 0.34 + roll(index, 10) * 0.60)
+        const reach = spread * (hasBurrow ? 0.58 + roll(index, 10) * 0.33
+            : i < 2 ? 0.53 + roll(index, 10) * 0.22 : 0.34 + roll(index, 10) * 0.60)
         const p = at(index, reach)
         if (!p) continue
         const material = roll(index, 11)
@@ -214,12 +244,17 @@ function appendPile(pile: TrashPilePlacement, groundAt: CavernWebHeightAt,
 export class TrashPileBatches {
     private readonly parts = new Map<Part, Mesh>()
     private readonly materials = new Map<Surface, PileMaterial>()
+    private detail: CavernDetail = 'HIGH'
 
     constructor(private readonly parent: TransformNode, private readonly lighting: 'shared' | 'scene' = 'shared') {}
 
     render(piles: readonly TrashPilePlacement[], groundAt: CavernWebHeightAt,
-        biomeAt: (x: number, z: number) => CavernBiome | undefined, mudAt?: MudAt) {
+        biomeAt: (x: number, z: number) => CavernBiome | undefined, detail: CavernDetail, mudAt?: MudAt) {
         if (!piles.length && !this.parts.size) return
+        if (detail !== this.detail) {
+            this.dispose()
+            this.detail = detail
+        }
         const batches = Object.fromEntries(partNames.map((part): [Part, Batch] =>
             [part, {matrices: [], tints: [], weather: [], ground: []}])) as Record<Part, Batch>
         for (const pile of piles) appendPile(pile, groundAt, biomeAt, mudAt, batches)
@@ -235,7 +270,7 @@ export class TrashPileBatches {
             mesh.thinInstanceSetBuffer('trashGround', new Float32Array(batch.ground), 2)
             if (part === 'stone') {
                 mesh.thinInstanceSetBuffer('cavernBiome', new Float32Array(batch.weather), 2)
-            } else {
+            } else if (!isBedding(part)) {
                 mesh.thinInstanceSetBuffer('trashTint', new Float32Array(batch.tints), 4)
                 mesh.thinInstanceSetBuffer('trashWeather', new Float32Array(batch.weather), 4)
             }
@@ -250,6 +285,7 @@ export class TrashPileBatches {
             const scene = this.parent.getScene()
             material = surface === 'stone'
                 ? configureTrashPileWeather(createCavernRockMaterial(scene, 7, 'simple'), .70)
+                : surface === 'bedding' ? createBeddingMaterial(scene)
                 : createTrashPileMaterial(scene, surface === 'cloth')
             this.materials.set(surface, material)
         }
@@ -262,10 +298,11 @@ export class TrashPileBatches {
         mesh.parent = this.parent
         mesh.isPickable = false
         mesh.receiveShadows = true
-        if (isCloth(part)) ragMesh(mesh, partNames.indexOf(part))
+        if (isCloth(part)) ragMesh(mesh, partNames.indexOf(part), this.detail)
+        else if (isBedding(part)) applyNestPrefab(mesh, part, this.detail)
         else if (part === 'stone') rockMesh(mesh)
         else shardMesh(mesh, part)
-        mesh.material = this.getMaterial(part === 'stone' ? 'stone' : isCloth(part) ? 'cloth' : 'scrap')
+        mesh.material = this.getMaterial(part === 'stone' ? 'stone' : isBedding(part) ? 'bedding' : isCloth(part) ? 'cloth' : 'scrap')
         if (this.lighting === 'shared') Lights.registerSharedLightMesh(mesh)
         Lights.addShadowCaster(mesh, true, true, false, false, undefined, false, false)
         this.parts.set(part, mesh)

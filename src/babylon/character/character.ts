@@ -780,9 +780,9 @@ class Character implements Attackable, EffectTarget {
         this.healingActive = false
     }
 
-    potionUsed() {
+    potionUsed(attribute: string) {
         AudioManager.playPotionSound(this.pos)
-        GfxManager.addEffect(new PotionConsumeEffect(this))
+        GfxManager.addEffect(new PotionConsumeEffect(this, attribute))
     }
 
     resolveStepMark(time: number, inCombat: boolean = false) {

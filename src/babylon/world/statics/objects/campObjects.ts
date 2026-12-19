@@ -3,7 +3,8 @@ import { BaseStaticObject } from '@/babylon/world/statics/objects/baseStaticObje
 import { WorldRenderer } from '@/babylon/world/worldRenderer'
 import { MasonryBatch } from '@/babylon/world/masonryBatch'
 import { TaperedBlockBatch, TaperedBlocksWithoutSun } from '@/babylon/world/taperedBlockBatch'
-import { BarrelBodies, BarrelLids, LowDetailDodecagonalPrisms, StaticPrisms } from '@/babylon/world/staticPrismBatch'
+import { BarrelBodies, BarrelLids, StaticPrisms, StumpBatches } from '@/babylon/world/staticPrismBatch'
+import { STUMP_AXE_HEIGHT } from '../stumpPrefabs'
 import type { StaticBaseContact, StaticBlockContactTarget } from '@/babylon/world/worldRenderer'
 import type { ContactShadowFootprint } from '@/babylon/world/terrainContactShadow'
 import { appendBoxContactShadow } from '@/babylon/world/terrainContactShadow'
@@ -55,7 +56,7 @@ function getWoodMoisture(position: Vector3): WoodMoisture | undefined {
     return tile.type === TerrainEnum1.TERRAIN_GRASS_WINTER.index ? 2 : 0
 }
 
-type PartContact = boolean | Vector3 | StaticBaseContact | 'stumpCut' | 'woodTopWithMoss'
+type PartContact = Vector3 | StaticBaseContact | false
 
 function addPart(width: number, height: number, depth: number, x: number, y: number, z: number, material: Vector2,
     yaw = 0, roll = 0, contact: PartContact = false, target?: StaticBlockContactTarget) {
@@ -67,16 +68,7 @@ function addPart(width: number, height: number, depth: number, x: number, y: num
             WorldRenderer.addWeatheredBlock(matrix, material, contact, 0.64, target ? {target} : undefined)
             return
         }
-        if (typeof contact === 'object') {
-            WorldRenderer.addTerrainContactBlock(matrix, material, false, undefined, 'mossyWood', contact, target)
-            return
-        }
-        if (contact === 'stumpCut') {
-            WorldRenderer.addTerrainContactBlock(matrix, material, false, 0, contact, undefined, target)
-            return
-        }
-        const damp = contact === 'woodTopWithMoss' ? contact : undefined
-        WorldRenderer.addTerrainContactBlock(matrix, material, false, undefined, damp, undefined, target)
+        WorldRenderer.addTerrainContactBlock(matrix, material, false, undefined, 'mossyWood', contact, target)
         return
     }
     const prefab = target?.prefab ?? WorldRenderer.block1!
@@ -88,7 +80,7 @@ abstract class CampObject extends BaseStaticObject {
     protected readonly facing: CampObjectFacing
     protected readonly accentMaterial: Vector2
 
-    protected constructor(type: number, position: Vector3, material: Vector2, accentMaterial: Vector2, metadata?: CampObjectMetadata) {
+    constructor(type: number, position: Vector3, material: Vector2, accentMaterial: Vector2, metadata?: CampObjectMetadata) {
         super(type, position, 0, material, null)
         this.facing = metadata?.facing === '-X' || metadata?.facing === '+X'
             || metadata?.facing === '-Z' || metadata?.facing === '+Z'
@@ -616,52 +608,48 @@ export class HayStack extends BaseStaticObject {
 }
 
 export class Stump extends CampObject {
-    private readonly cutMaterial: Vector2
-    private static readonly DIAMETER = 0.66
-    private static readonly CUT_DIAMETER = 0.62
-    private readonly prismTarget = LowDetailDodecagonalPrisms.prefab ? LowDetailDodecagonalPrisms : StaticPrisms
-    protected readonly widthScale: number = 0.7
+    private readonly batch: typeof StumpBatches[number]
+    private readonly shape: Matrix
+    private readonly diameter: number
+    private readonly height: number
 
-    constructor(type: number, position: Vector3, woodMaterial: Vector2, cutMaterial: Vector2, metadata?: CampObjectMetadata) {
-        super(type, position, woodMaterial, cutMaterial, metadata)
-        this.cutMaterial = cutMaterial
-        this.secondaryPrefab = this.prismTarget.prefab ?? undefined
+    constructor(type: number, position: Vector3, metadata?: CampObjectMetadata) {
+        super(type, position, FrostmereCampWood.dark, FrostmereCampWood.cut, metadata)
+        const variation = createStaticVariation(MyPlayer.worldId, position, type)
+        this.batch = StumpBatches[Math.floor(variation.unit(0) * StumpBatches.length)]
+        this.secondaryPrefab = this.batch.prefab!
+        const axe = this instanceof StumpWithAxe
+        this.diameter = axe ? .63 + .12 * variation.unit(1) : .42 + .23 * variation.unit(1)
+        this.height = axe ? STUMP_AXE_HEIGHT : .28 + .32 * variation.unit(2)
+        this.shape = Matrix.Scaling(this.diameter, this.height, this.diameter)
+            .multiply(Matrix.RotationY(variation.unit(3) * Math.PI * 2))
     }
 
     getContactShadowSize() {
-        const diameter = Stump.DIAMETER * this.widthScale
-        return {width: diameter, depth: diameter}
+        return {width: this.diameter, depth: this.diameter}
     }
 
     render() {
-        this.renderStump(false)
-    }
-
-    protected renderStump(weathered: boolean) {
-        const diameter = Stump.DIAMETER * this.widthScale
-        const cutDiameter = Stump.CUT_DIAMETER * this.widthScale
-        this.part(diameter, 0.54, diameter, 0, 0.27, 0, this.material, 0,
-            weathered ? 'woodTopWithMoss' : true, this.prismTarget)
-        this.part(cutDiameter, 0.04, cutDiameter, 0, 0.56, 0, this.cutMaterial, 0,
-            weathered ? 'stumpCut' : false, this.prismTarget)
+        const {x, y, z} = this.renderPosition
+        const matrix = this.shape.clone()
+        matrix.setTranslationFromFloats(x, y + .5 + this.height / 2, z)
+        WorldRenderer.addTerrainContactBlock(matrix, this.material, true, .43, 'moss', undefined, this.batch)
     }
 }
 
 export class StumpWithAxe extends Stump {
-    protected override readonly widthScale = 1
-
     prepareAxe() {
         this.prefab ??= StaticEquipPartsRenderer.getPrefab(WeaponModelsCb.HAND_AXE.id) ?? null
     }
 
     render() {
-        this.renderStump(true)
+        super.render()
         if (!this.prefab) return
         const facingYaw = this.facing === '+X' ? Math.PI / 2
             : this.facing === '-Z' ? Math.PI
                 : this.facing === '-X' ? -Math.PI / 2 : 0
         const localX = -0.4
-        const localY = 1.1
+        const localY = STUMP_AXE_HEIGHT + .52
         const localZ = 0
         const cos = Math.cos(facingYaw)
         const sin = Math.sin(facingYaw)

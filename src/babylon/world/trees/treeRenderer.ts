@@ -42,10 +42,12 @@ type PackedTree = TreeRevealEntry & {
 }
 
 const SHAPE_BITS = {wood3: 1, wood6: 2, wood16: 4, leaf: 8, needles: 16, needlesShadow: 32,
-    foliageCard: 64, birchCard: 128, roundedFoliageCard: 256} satisfies Record<TreeShape, number>
+    foliageCard: 64, birchCard: 128, roundedFoliageCard: 256, coniferCard: 512, snowCap: 1024,
+    boughShadow: 2048} satisfies Record<TreeShape, number>
 function foliageAtlasForShape(shape: TreeShape) {
     if (shape === 'foliageCard' || shape === 'roundedFoliageCard') return 'standard'
     if (shape === 'birchCard') return 'birch'
+    if (shape === 'coniferCard' || shape === 'boughShadow') return 'conifer'
     return undefined
 }
 const ALL_SHAPES = Object.values(SHAPE_BITS).reduce((mask, bit) => mask | bit, 0)
@@ -211,6 +213,7 @@ export class TreeRenderer {
     private readonly targetReveal = Vector4.Zero()
     private readonly targetRevealCenter = Vector3.Zero()
     private readonly revealProjection = Vector3.Zero()
+    private readonly revealFeather = Vector2.Zero()
     private revealRadius = 0
     private targetRevealRadius = 0
     private revealCamera?: Camera
@@ -233,8 +236,8 @@ export class TreeRenderer {
         })
         this.revealObserver = scene.onBeforeCameraRenderObservable.add(camera => {
             if (!this.cutoutTrees.size) return
-            this.projectReveal(camera, this.revealCenter, this.revealRadius, this.reveal)
-            this.projectReveal(camera, this.targetRevealCenter, this.targetRevealRadius, this.targetReveal)
+            this.revealFeather.x = this.projectReveal(camera, this.revealCenter, this.revealRadius, this.reveal)
+            this.revealFeather.y = this.projectReveal(camera, this.targetRevealCenter, this.targetRevealRadius, this.targetReveal)
         })
     }
 
@@ -506,9 +509,12 @@ export class TreeRenderer {
     }
 
     private projectReveal(camera: Camera, center: Vector3, radius: number, reveal: Vector4) {
-        if (this.revealCamera && this.revealCamera !== camera) reveal.z = 0
+        if (this.revealCamera && this.revealCamera !== camera) {
+            reveal.z = 0
+            return 0
+        }
         // A crown can overlap the feet or sides of the model past its center depth.
-        else projectScreenReveal(camera, center, radius, reveal, this.revealProjection, radius * .45)
+        return projectScreenReveal(camera, center, radius, reveal, this.revealProjection, radius * .45) ?? 0
     }
 
     getStats() {
@@ -528,7 +534,8 @@ export class TreeRenderer {
         const representatives = new Map(active.map(batch => [batch.mesh.material, batch]))
         // Prepare the same light layout and thin-instance defines the draw will use.
         // Birch can enter the viewport later even if only conifers surround the spawn.
-        for (const shape of ['wood16', 'foliageCard', 'birchCard'] as const) {
+        for (const shape of ['wood16', 'foliageCard', 'birchCard', 'coniferCard', 'snowCap'] as const) {
+            if ((shape === 'coniferCard' || shape === 'snowCap') && !active.some(batch => batch.shape === shape)) continue
             for (const cutout of this.features & TREE_SHADER.reveal ? [false, true] : [false]) {
                 const material = this.getMaterial(cutout, shape)
                 if (representatives.has(material)) continue
@@ -559,15 +566,17 @@ export class TreeRenderer {
         let features = shadowOnly ? 0 : cutout ? this.features : this.features & ~TREE_SHADER.reveal
         if (!wood) features &= ~TREE_SHADER.snow
         const atlas = foliageAtlasForShape(shape)
+        const snowCap = shape === 'snowCap'
+        if (snowCap) features &= ~(TREE_SHADER.bark | TREE_SHADER.relief)
         const movement = !shadowOnly && !cutout && (shape === 'foliageCard' || shape === 'wood3') && this.surfaceDetail !== 'LOW'
             ? this.shrubMovement : undefined
         const key = (features ? `${this.surfaceDetail}:${features}` : 'SIMPLE')
-            + (atlas ? ':' + atlas + '-card' : wood ? ':wood' : '')
+            + (snowCap ? ':snowCap' : atlas ? ':' + atlas + '-card' : wood ? ':wood' : '')
             + (movement ? ':shrub-motion' : '')
         let material = this.materials.get(key)
         if (!material) {
             material = createTreeMaterial(this.scene, this.surfaceDetail, features, this.reveal, this.targetReveal,
-                atlas, wood, shadowOnly ? undefined : this.nightFill, movement)
+                this.revealFeather, atlas, wood, shadowOnly ? undefined : this.nightFill, movement, snowCap)
             this.materials.set(key, material)
         }
         return material
@@ -585,6 +594,9 @@ export class TreeRenderer {
         mesh.isPickable = false
         mesh.doNotSyncBoundingInfo = true
         mesh.receiveShadows = !shadowOnly
+        // Cutouts write depth. Camera distance to a whole batch can swap as nearby
+        // trees enter it, so always draw the outer snow first, then foliage, then wood.
+        if (cutout) mesh.alphaIndex = ALL_SHAPES - SHAPE_BITS[shape]
         if (shadowOnly) mesh.layerMask = 0
         mesh.setEnabled(false)
         if (this.castsShadows) this.addShadowCaster(mesh, shape, shadowOnly)

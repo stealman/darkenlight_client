@@ -16,6 +16,14 @@ const NEEDLE_SECTIONS: CrownSection[] = [
     [.85, -.51, -.23, .65, -.34, -.09, .01, -.42],
     [1.03, -.35, -.38, .29, -.27, .02, -.14, -.45],
 ]
+// Spend the cap's triangles on its outline in the overhead camera. Both sides
+// share the same scalloped rim, joined by a short ridge between the two lobes.
+const SNOW_RIM: Point[] = [
+    [.04, .02, 0], [-.46, .01, .07], [-.79, -.07, .27], [-.72, -.09, .51],
+    [-.85, -.16, .65], [-.56, -.21, .86], [-.47, -.28, 1.03], [-.11, -.31, 1.14],
+    [.32, -.25, 1.05], [.76, -.22, .84], [.68, -.14, .56], [.87, -.08, .41],
+    [.67, -.05, .18], [.41, -.01, .06],
+]
 const LEAF_SECTIONS: CrownSection[] = [
     [-.09, -.48, -.01, .43, -.06, .04, .18, -.16],
     [.28, -.47, -.09, .39, -.14, -.02, .10, -.23],
@@ -48,6 +56,16 @@ function crownFaces(base: Point, tip: Point, sections: CrownSection[], upper: bo
     return triangles
 }
 
+function snowFaces(upper: boolean): Triangle[] {
+    const near: Point = [-.07, upper ? .35 : -.24, .33]
+    const far: Point = [.06, upper ? .20 : -.38, .77]
+    const triangles = SNOW_RIM.map((p, i): Triangle =>
+        [p, SNOW_RIM[(i + 1) % SNOW_RIM.length], i >= 3 && i < 10 ? far : near])
+    triangles.push([SNOW_RIM[3], far, near], [SNOW_RIM[10], near, far])
+    if (!upper) for (const triangle of triangles) [triangle[1], triangle[2]] = [triangle[2], triangle[1]]
+    return triangles
+}
+
 export function createTreeGeometry(mesh: Mesh, shape: TreeShape) {
     const positions: number[] = []
     const normals: number[] = []
@@ -63,16 +81,20 @@ export function createTreeGeometry(mesh: Mesh, shape: TreeShape) {
             const n = shade?.(point, normal) ?? normal
             normals.push(n.x, n.y, n.z)
             if (type === 0) surfaces.push(coord, cap ? -1 : point[1], 0)
-            else surfaces.push(point[0], point[2], type)
+            // Snow uses the last component as a continuous rim (1) to ridge (2) coordinate.
+            else surfaces.push(point[0], point[2], shape === 'snowCap' && SNOW_RIM.includes(point) ? 1 : type)
         }
     }
-    if (shape === 'foliageCard' || shape === 'birchCard' || shape === 'roundedFoliageCard') {
+    if (shape === 'foliageCard' || shape === 'birchCard' || shape === 'roundedFoliageCard'
+        || shape === 'coniferCard' || shape === 'boughShadow') {
         // A bent, double-sided surface with an indexed ridge. The alpha atlas defines its outline.
         const rounded = shape === 'roundedFoliageCard'
         const rows = rounded ? [[0, .12], [.275, .195], [.55, .17], [.90, -.008], [1.25, -.35]]
             : [[0, .12], [.55, .17], [1.25, -.35]]
         for (const [z, drop] of rows) {
-            for (const x of [-.88, 0, .88]) {
+            // Trim transparent atlas margins at the stem and tip. UVs stay in the original card space.
+            const halfWidth = shape === 'coniferCard' ? (z === 0 ? .54 : z === .55 ? .78 : .40) : .88
+            for (const x of [-halfWidth, 0, halfWidth]) {
                 positions.push(x, drop - Math.abs(x) * .21, z)
                 const normal = new Vector3(x * .19, 1, rounded ? (1.334 * z - .458) * .42 : z * .19).normalize()
                 normals.push(normal.x, normal.y, normal.z)
@@ -85,12 +107,26 @@ export function createTreeGeometry(mesh: Mesh, shape: TreeShape) {
                 indices.push(a, b, c, b, d, c)
             }
         }
-    } else if (shape === 'leaf' || shape === 'needles') {
+        if (shape === 'boughShadow') {
+            // Cross the main spray with a second, nearly vertical one for grazing light.
+            // Both use the same needle mask and share a single draw.
+            const start = positions.length / 3
+            for (const [z, drop] of rows) {
+                for (const x of [-.88, .88]) {
+                    positions.push(x * .24, drop * .65 + x * .38, z)
+                    normals.push(-.85, .53, 0)
+                    surfaces.push(x, z, 2)
+                }
+            }
+            for (const i of [start, start + 2]) indices.push(i, i + 1, i + 2, i + 1, i + 3, i + 2)
+        }
+    } else if (shape === 'leaf' || shape === 'needles' || shape === 'snowCap') {
         const leaf = shape === 'leaf'
         const base: Point = leaf ? [0, -.07, -.49] : [-.06, .17, 0]
         const tip: Point = leaf ? [.09, -.18, .74] : [.10, -.43, 1.25]
         for (const upper of [true, false]) {
-            const triangles = crownFaces(base, tip, leaf ? LEAF_SECTIONS : NEEDLE_SECTIONS, upper)
+            const triangles = shape === 'snowCap' ? snowFaces(upper)
+                : crownFaces(base, tip, leaf ? LEAF_SECTIONS : NEEDLE_SECTIONS, upper)
             const smooth = new Map<Point, Vector3>()
             for (const triangle of triangles) {
                 const normal = faceNormal(triangle)

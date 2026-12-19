@@ -123,7 +123,13 @@ export function createHouseMaterial(scene: Scene, blended = false) {
         vec2 face = abs(normal.y) > 0.5 ? position.xz : (abs(normal.x) > 0.5 ? position.zy : position.xy);
         vec2 cell = vec2(0.0, 1.0);
         vec2 sampleUV = face + 0.5;
-        if (surface == ${part.plaster}.0 || surface == ${part.roofPlaster}.0) {
+        if (surface == ${part.log}.0) {
+            float halfSign = vHouseSurface.z;
+            float across = (position.x + halfSign * 0.5) * 0.5;
+            positionUpdated.z *= 1.0 - 0.82 * abs(across);
+            vHouseLocal = vec3(across, position.y, positionUpdated.z);
+            sampleUV = vec2(0.1 + vHouseSurface.y * 0.8 + across * 0.14, position.y + 0.5);
+        } else if (surface == ${part.plaster}.0 || surface == ${part.roofPlaster}.0) {
             cell = vec2(1.0, 1.0);
         } else if (surface == ${part.fieldstone}.0 || surface == ${part.foundation}.0) {
             cell = vec2(1.0, 0.0);
@@ -151,8 +157,24 @@ export function createHouseMaterial(scene: Scene, blended = false) {
         float seed = vHouseSurface.y;
         vec3 p = vPositionW;
         float tone = floor((vHouseSurface.w + 0.25) * 0.5);
-        if (kind == ${part.hardware}.0) {
-            surfaceAlbedo = vec3(0.026, 0.021, 0.016);
+        if (kind == ${part.log}.0) {
+            vec2 cut = vHouseLocal.xz;
+            if (abs(vHouseLocal.y) > 0.4999) {
+                float radius = length(cut + vec2(seed - 0.5, 0.3 - seed) * 0.11);
+                float rings = sin(radius * 65.0 + seed * 6.28);
+                surfaceAlbedo = mix(surfaceAlbedo, vec3(0.43, 0.235, 0.10), 0.65)
+                    * (0.87 + rings * 0.13) * (1.0 - 0.56 * smoothstep(0.425, 0.51, radius));
+            } else {
+                float bevel = 1.0 - smoothstep(0.16, 0.53, abs(cut.x));
+                surfaceAlbedo *= vec3(1.09, 1.0, 0.92) * (0.7 + seed * 0.46) * (0.51 + bevel * 0.49);
+                normalW = normalize(normalW + vec3(0.0, cut.x * 1.45, 0.0));
+            }
+        } else if (kind == ${part.hardware}.0) {
+            if (vHouseSurface.z > 0.5) {
+                float edge = smoothstep(0.37, 0.49, min(abs(vHouseLocal.x), abs(vHouseLocal.z)));
+                surfaceAlbedo = mix(vec3(0.057, 0.065, 0.079), vec3(0.18, 0.14, 0.093), step(1.5, vHouseSurface.z))
+                    * (0.78 + seed * 0.37 + edge * 0.45);
+            } else surfaceAlbedo = vec3(0.026, 0.021, 0.016);
         } else if (kind == ${part.roofWindow}.0) {
             surfaceAlbedo = vec3(0.052, 0.136, 0.154) * (1.0 + vHouseLocal.y * 0.7);
         } else if (kind == ${part.tileDebris}.0 || kind == ${part.ridge}.0) {

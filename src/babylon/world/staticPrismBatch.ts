@@ -1,7 +1,9 @@
 import { Mesh, VertexData } from '@babylonjs/core'
 import type { Matrix, Scene, TransformNode, Vector2 } from '@babylonjs/core'
 import { barrelGeometry } from './statics/campProps'
-import { Materials, MaterialEnum1 } from '@/babylon/materials'
+import { FrostmereCampWood, Materials, MaterialEnum1 } from '@/babylon/materials'
+import { configureStumpSurface, STUMP_COUNT, stumpGeometry } from './statics/stumpPrefabs'
+import { treeBarkTextures } from './trees/treeBark'
 import { Settings } from '@/settings/settings'
 import { Prefab, WorldRenderer } from './worldRenderer'
 import { WOOD_POST_TOP_MOISTURE } from './statics/palisadeWoodJoin'
@@ -70,7 +72,10 @@ function createPyramidGeometry() {
     return data
 }
 
-function createShapeBatch(name: string, getGeometry: () => VertexData | undefined, prism = false) {
+const stumpMaterials = new WeakMap<Scene, {material: ReturnType<typeof Materials.createBlockMat1>, contact: StaticTerrainContact}>()
+const lowStumpMaterials = new WeakMap<Scene, ReturnType<typeof Materials.createBlockMat1>>()
+
+function createShapeBatch(name: string, getGeometry: () => VertexData | undefined, style?: 'prism' | 'stump') {
     return {
         prefab: null as Prefab | null,
         contact: null as StaticTerrainContact | null,
@@ -100,12 +105,28 @@ function createShapeBatch(name: string, getGeometry: () => VertexData | undefine
 
         setTerrainContactEnabled(enabled: boolean) {
             const mesh = this.prefab!.mesh
+            const scene = mesh.getScene()
+            if (!enabled && style === 'stump') {
+                let material = lowStumpMaterials.get(scene)
+                if (!material) {
+                    material = Materials.createBlockMat1(scene)
+                    material.maxSimultaneousLights = Materials.blockMat1!.maxSimultaneousLights
+                    configureStumpSurface(material, treeBarkTextures(scene).color)
+                    lowStumpMaterials.set(scene, material)
+                }
+                mesh.material = material
+                this.contact = null
+                return
+            }
             if (enabled && !this.variant) {
-                const material = Materials.createBlockMat1(mesh.getScene(), prism)
+                const shared = style === 'stump' ? stumpMaterials.get(scene) : undefined
+                const material = shared?.material ?? Materials.createBlockMat1(scene, style === 'prism')
                 material.maxSimultaneousLights = Materials.blockMat1!.maxSimultaneousLights
-                const contact = new StaticTerrainContact(material)
-                if (prism) configureStaticBlockDamage(material, false)
+                if (style === 'stump' && !shared) configureStumpSurface(material, treeBarkTextures(scene).color)
+                const contact = new StaticTerrainContact(shared?.contact ?? material)
+                if (style === 'prism') configureStaticBlockDamage(material, false)
                 this.variant = {material, contact}
+                if (style === 'stump' && !shared) stumpMaterials.set(scene, this.variant)
             }
             mesh.material = enabled ? this.variant!.material : Materials.blockMat1!
             this.contact = enabled ? this.variant!.contact : null
@@ -130,9 +151,7 @@ function createShapeBatch(name: string, getGeometry: () => VertexData | undefine
     }
 }
 
-const prismBatch = createShapeBatch('staticPrisms', getPrismGeometry, true)
-const lowDetailDodecagonalBatch = createShapeBatch('lowDetailDodecagonalPrisms',
-    () => Settings.isDetalLevelLow() ? dodecagonalGeometry : undefined, true)
+const prismBatch = createShapeBatch('staticPrisms', getPrismGeometry, 'prism')
 
 export const StaticPrisms = {
     get geometry() { return prismBatch.geometry },
@@ -141,7 +160,6 @@ export const StaticPrisms = {
 
     refreshGeometry() {
         prismBatch.refreshGeometry()
-        lowDetailDodecagonalBatch.refreshGeometry()
     },
 
     add(matrix: Matrix, uv: Vector2) {
@@ -158,11 +176,13 @@ export const StaticPrisms = {
     },
 }
 
-export const LowDetailDodecagonalPrisms = {
-    get geometry() { return lowDetailDodecagonalBatch.geometry },
-    get prefab() { return this.geometry ? lowDetailDodecagonalBatch.prefab : null },
-    get contact() { return this.geometry ? lowDetailDodecagonalBatch.contact : null },
-}
+export const StumpBatches = Array.from({length: STUMP_COUNT}, (_, slot) => {
+    let data: VertexData | undefined
+    return createShapeBatch('stump.' + slot, () => {
+        const {cut, dark} = FrostmereCampWood
+        return data ??= stumpGeometry(slot, cut.x - dark.x, cut.y - dark.y)
+    }, 'stump')
+})
 
 function createBarrelBatch(part: 'barrel' | 'lid') {
     let data: VertexData | undefined
@@ -181,7 +201,7 @@ export const PyramidalBlocks = createShapeBatch('staticPyramids', () => pyramidG
 
 export const staticShapeBatches = [
     {batch: prismBatch, castsSunShadow: true},
-    {batch: lowDetailDodecagonalBatch, castsSunShadow: true},
+    ...StumpBatches.map(batch => ({batch, castsSunShadow: true})),
     {batch: BarrelBodies, castsSunShadow: true},
     {batch: BarrelLids, castsSunShadow: true},
     {batch: PyramidalBlocks, castsSunShadow: true},

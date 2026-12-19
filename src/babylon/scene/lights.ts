@@ -121,8 +121,6 @@ export const Lights = {
     insideBuilding: false,
     buildingInteriorBlend: 0,
     personalLightYaw: undefined as number | undefined,
-    personalShadowLightPosition: new Vector3(Number.NaN, Number.NaN, Number.NaN),
-    personalShadowLightDirection: Vector3.Zero(),
 
     initialize(scene: Scene, {terrainSunShadows = false} = {}) {
         resetStaticLighting(this)
@@ -133,7 +131,6 @@ export const Lights = {
         this.insideBuilding = false
         this.buildingInteriorBlend = 0
         this.personalLightYaw = undefined
-        this.personalShadowLightPosition.set(Number.NaN, Number.NaN, Number.NaN)
         resetDayNightLighting(this)
         this.sunLight = new DirectionalLight("sunLight", new Vector3(-0.75, -0.75, 0.3), scene)
         this.sunLight.position = new Vector3(30, 30, 30);
@@ -165,12 +162,17 @@ export const Lights = {
             shadow.forceBackFacesOnly = true
             const personalShadow = this.personalShadow = new GameShadowGenerator(Settings.detailLevel.shadowQuality == 2 ? 2048 : 1024, this.personalLight, false)
             personalShadow.trackRenderedTransform = true
-            personalShadow.bias = 0.005
-            personalShadow.usePoissonSampling = true
+            // A 156-degree projection spreads the PCF kernel over a wider patch of
+            // ground while keeping the dim outer edge of the light out of the map.
+            this.personalLight.shadowAngleScale = (156 * Math.PI / 180) / this.personalLight.angle
+            personalShadow.frustumEdgeFalloff = .22
+            personalShadow.usePercentageCloserFiltering = true
             personalShadow.filteringQuality = Settings.detailLevel.shadowQuality === 2
                 ? ShadowGenerator.QUALITY_HIGH : ShadowGenerator.QUALITY_MEDIUM
-            personalShadow.frustumEdgeFalloff = 0.3
-            this.personalLight.shadowMinZ = 0.05
+            // Babylon falls back to Poisson on devices without comparison samplers.
+            const pcf = personalShadow.usePercentageCloserFiltering
+            personalShadow.bias = pcf ? .00075 : .002
+            this.personalLight.shadowMinZ = pcf ? .25 : .05
             this.personalLight.shadowMaxZ = this.personalLight.range
             this.personalLight.shadowEnabled = true
         }
@@ -385,14 +387,7 @@ export const Lights = {
             this.actorMaterialWarmups = new WeakMap()
             this.localPlayerLightWarmups = new WeakMap()
             this.destinationShadersPending = this.dayNightShadersWarmed
-        }
-        if (indoor !== this.indoor && Settings.isShadowsEnabled()) {
-            const shadow = this.personalShadow
-            shadow.filter = indoor ? ShadowGenerator.FILTER_PCF : ShadowGenerator.FILTER_POISSONSAMPLING
-            // PCF compares projected hardware depth; keep the offset small at floor level.
-            shadow.bias = shadow.usePercentageCloserFiltering ? 0.00075 : 0.005
-            this.personalLight.shadowMinZ = shadow.usePercentageCloserFiltering ? 0.25 : 0.05
-            shadow.getShadowMap()?.resetRefreshCounter()
+            if (Settings.isShadowsEnabled()) this.personalShadow.getShadowMap()?.resetRefreshCounter()
         }
         this.indoor = indoor
         this.staticLightAssignmentsDirty = true

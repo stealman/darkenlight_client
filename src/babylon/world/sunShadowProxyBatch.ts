@@ -96,18 +96,15 @@ export class SunShadowProxyBatch {
 
 export const StaticSunShadowBoxes = {
     walls: [] as Matrix[],
-    buildings: [] as Matrix[],
     batch: null as SunShadowProxyBatch | null,
 
     initialize(scene: Scene, parent: TransformNode) {
         this.walls.length = 0
-        this.buildings.length = 0
         const batch = this.batch = new SunShadowProxyBatch(MeshBuilder.CreateBox('staticSunShadowBoxes', {size: 1}, scene), parent)
         scene.onDisposeObservable.addOnce(() => {
             if (this.batch !== batch) return
             this.batch = null
             this.walls.length = 0
-            this.buildings.length = 0
         })
     },
 
@@ -116,13 +113,12 @@ export const StaticSunShadowBoxes = {
         if (!batch) return
         batch.clear()
         for (const matrix of this.walls) batch.add(matrix)
-        for (const matrix of this.buildings) batch.add(matrix)
         batch.flush()
     },
 }
 
-export function createSunShadowGable(scene: Scene, parent: TransformNode, allLights = false) {
-    const mesh = new Mesh(allLights ? 'humanHouseShadowRoofs' : 'buildingGableSunShadows', scene)
+export function createSunShadowGable(scene: Scene, parent: TransformNode) {
+    const mesh = new Mesh('humanHouseShadowRoofs', scene)
     const positions = [-.5, 0, -.5, -.5, 0, .5, -.5, 1, 0, .5, 0, -.5, .5, 0, .5, .5, 1, 0]
     const indices = [0, 2, 1, 3, 4, 5, 0, 1, 4, 0, 4, 3, 0, 3, 5, 0, 5, 2, 1, 2, 5, 1, 5, 4]
     const normals: number[] = []
@@ -132,5 +128,5 @@ export function createSunShadowGable(scene: Scene, parent: TransformNode, allLig
     geometry.indices = indices
     geometry.normals = normals
     geometry.applyToMesh(mesh)
-    return new SunShadowProxyBatch(mesh, parent, allLights)
+    return new SunShadowProxyBatch(mesh, parent, true)
 }

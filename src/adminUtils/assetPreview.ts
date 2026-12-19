@@ -294,7 +294,7 @@ export async function installAssetPreview(
     origin.computeData()
     WorldDataManager.getBlockMap()[0][0] = origin
     StaticsManager.initialize(scene)
-    BuildingManager.initialize(scene, parent, true)
+    BuildingManager.initialize(scene, parent)
     const buffers = () => [WorldRenderer.block1!, WorldRenderer.translucentPlane!,
         StoneBatch.prefab!, ...StaticEquipPartsRenderer.prefabs.values(), ...SpecimenPrefabs.all]
     let shrubRenderer: TreeRenderer | undefined
@@ -316,11 +316,7 @@ export async function installAssetPreview(
         Lights.addShadowCaster(batch.mesh, false)
     }
     const refreshBuildingBatches = () => {
-        BuildingManager.rebuildOpaqueBatch()
-        // Babylon renders the source box/plane when a thin-instance batch is empty.
-        for (const mesh of [BuildingManager.opaqueBatchMesh, BuildingManager.glassBatchMesh]) {
-            mesh?.setEnabled(mesh.thinInstanceCount > 0)
-        }
+        BuildingManager.renderBuildings(true)
         const floor = BuildingManager.floorBatch?.mesh
         if (floor) {
             // The asset viewer uses its own fill and back lights.
@@ -488,7 +484,10 @@ export async function installAssetPreview(
         const current = generation
         savePreview()
         error.textContent = ''
-        if (tab === 'Statics' || tab === 'Buildings') biomes.labelPlots()
+        if (tab === 'Statics' || tab === 'Buildings') {
+            biomes.pairRows(tab === 'Statics' && choice.value.startsWith('lowpoly:') && proceduralTrees.comparing)
+            biomes.labelPlots()
+        }
         if (!choice.value) return
         try {
             const id = Number(choice.value)
@@ -606,6 +605,8 @@ export async function installAssetPreview(
                     biomes.frame(1.6, 9, reset, obj.renderPosition.x - obj.position.x, obj.renderPosition.z - obj.position.z)
                 } else if (obj?.type === 301) {
                     biomes.frame(0.31, 3.2, reset, obj.renderPosition.x - obj.position.x, obj.renderPosition.z - obj.position.z)
+                } else if (obj?.type === 307 || obj?.type === 311) {
+                    biomes.frame(obj.type === 307 ? .47 : .24, obj.type === 307 ? 2.45 : 1.95, reset)
                 } else if (isStoneWall) {
                     biomes.frame(0.65, 12, reset, wallAlongX ? -1 : -2, wallAlongX ? -2 : -1)
                 } else {
@@ -636,13 +637,7 @@ export async function installAssetPreview(
                             x: x - Math.floor(((turned ? depth : width) - 1) / 2),
                             z: z - Math.floor(((turned ? width : depth) - 1) / 2)})
                     }
-                    for (const b of BuildingManager.buildings.values()) {
-                        b.setVisible(true)
-                        if ('roofMesh' in b) {
-                            b.shouldOcclusionFade = true
-                            b.roofMesh.setEnabled(roof.checked)
-                        }
-                    }
+                    BuildingManager.houseVisibility!.view.x = roof.checked ? 0 : 1
                     refreshBuildingBatches()
                     biomes.renderTerrain()
                     biomes.frame(1.35, 10, reset)
@@ -760,7 +755,7 @@ export async function installAssetPreview(
     get('assetApply').onclick = () => void show(false)
     roof.onchange = () => {
         if (tab === 'Buildings' && (choice.value === '1' || choice.value === '2')) humanHouse?.setView(roof.checked)
-        else BuildingManager.buildings.forEach(b => { if ('roofMesh' in b) b.roofMesh.setEnabled(roof.checked) })
+        else BuildingManager.houseVisibility!.view.x = roof.checked ? 0 : 1
     }
     animation.onchange = () => {
         Engine.audioEngine?.unlock()

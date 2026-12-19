@@ -12,7 +12,10 @@ import { Arrow, ArrowsManager } from '@/babylon/world/arrowsManager'
 import { AttackableBasicTO, AutoAttackResultMessage } from '@/network/messageIfs'
 import { PubliclyVisibleAffect } from '@/data/affects'
 import { EffectTarget } from '@/babylon/gfx/characterEffect'
+import { GfxManager } from '@/babylon/gfx/gfxManager'
+import { HitSparkEffect } from '@/babylon/gfx/hitSparkEffect'
 import { MonsterAttackEffect } from '@/babylon/gfx/monsterAttackEffect'
+import { Settings } from '@/settings/settings'
 import { MONSTER_ATTACK_IMPACT_PROGRESS } from '@game/game/mechanics/constants'
 
 export class Monster implements Attackable, EffectTarget {
@@ -174,6 +177,9 @@ export class Monster implements Attackable, EffectTarget {
 
         if (data.res.h === 'h') {
             AudioManager.playWeaponHit(this.getWeaponSoundType(), target.getBodySoundType(), target.pos)
+            if (target === MyPlayer.myChar && Settings.isCombatEffectEnabled(true)) {
+                GfxManager.addEffect(new HitSparkEffect(MyPlayer.myChar, this.pos))
+            }
         } else if (data.res.h === 'b' && target.getParrySoundType()) {
             AudioManager.playWeaponBlocked(target.getParrySoundType()!, target.pos)
         }

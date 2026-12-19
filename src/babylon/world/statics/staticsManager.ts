@@ -1,3 +1,5 @@
+import { WOODEN_PIER_STATIC_ID, type WoodenPierMetadata } from '@game/world/statics/woodenPier'
+import { WoodenPier } from './objects/woodenPier'
 import { createStaticVariation } from './staticVariation'
 import { WoodenSignpost, SignpostMetadata } from './objects/woodenSignpost'
 import { StandingBanner, BannerMetadata, SpecimenPrefabs } from './objects/specimens'
@@ -86,6 +88,7 @@ import { SpiderNestBatches, type SpiderNestPlacement } from '../spiderNestBatche
 import { SpiderNest } from './objects/spiderNest'
 import { TRASH_PILE_STATIC_ID, type TrashPileMetadata } from '@game/world/statics/trashPile'
 import { TrashPileBatches, type TrashPilePlacement } from '../trashPileBatches'
+import type { CavernDetail } from '../rockyCavernSurface'
 import { TrashPile } from './objects/trashPile'
 import { WATER_BLOCK_TYPE } from '../terrainRoofShape'
 import { createCavernDustBurst } from '../cavernDust'
@@ -94,7 +97,7 @@ import type { MineNestTarget } from '@game/game/story/mineCleanupNests'
 type StaticObjectData = {
     tp: number; x: number; z: number; tmp?: boolean
     meta?: WallTorchMetadata | TorchStandMetadata | LanternStandMetadata | FireplaceMetadata | CemeteryEmberBowlMetadata
-        | StoneEntranceMetadata | PalisadeMetadata | WalkableBlockMetadata | CampObjectMetadata | CampFenceMetadata
+        | StoneEntranceMetadata | PalisadeMetadata | WalkableBlockMetadata | WoodenPierMetadata | CampObjectMetadata | CampFenceMetadata
         | CemeteryObjectMetadata | StoneWallMetadata | StoneObstacleMetadata | CavernArchwayMetadata
         | CobwebMetadata | TimberBeamTransform | SpiderNestMetadata | TrashPileMetadata
 }
@@ -247,6 +250,9 @@ export const StaticsManager = {
                 fittedBlockUV(FrostmereCampWood.dark),
                 obj.meta as SpikedPalisadeMetadata,
             )); break
+            case WOODEN_PIER_STATIC_ID:
+                this.allStatics.push(new WoodenPier(obj.tp, pos, obj.meta as WoodenPierMetadata))
+                break
             case 206: {
                 const metadata = obj.meta as WalkableBlockMetadata
                 const material = metadata?.material === 'STONE_GRAY'
@@ -304,16 +310,8 @@ export const StaticsManager = {
             case 304: this.allStatics.push(new SupplyCrate(obj.tp, pos, MaterialEnum1.WOOD_2.uv, MaterialEnum1.WOOD_3.uv, obj.meta as CampObjectMetadata)); break
             case 305: this.allStatics.push(new CampBarrel(obj.tp, pos, obj.meta as CampObjectMetadata)); break
             case 306: this.allStatics.push(new HayStack(obj.tp, pos, MaterialEnum1.HAY.uv)); break
-            case 307: this.allStatics.push(new StumpWithAxe(
-                obj.tp,
-                pos,
-                campFinish ? FrostmereCampWood.dark : MaterialEnum1.WOOD_3.uv,
-                campFinish ? FrostmereCampWood.cut : MaterialEnum1.WOOD_CUT.uv,
-                obj.meta as CampObjectMetadata,
-            )); break
-            case 311: this.allStatics.push(new Stump(obj.tp, pos,
-                campFinish ? FrostmereCampWood.dark : MaterialEnum1.WOOD_3.uv,
-                campFinish ? FrostmereCampWood.cut : MaterialEnum1.WOOD_CUT.uv)); break
+            case 307: this.allStatics.push(new StumpWithAxe(obj.tp, pos, obj.meta as CampObjectMetadata)); break
+            case 311: this.allStatics.push(new Stump(obj.tp, pos)); break
             case TIMBER_BEAM_STATIC_ID: this.allStatics.push(
                 new TimberBeam(obj.tp, pos, MaterialEnum1.WOOD_3.uv, obj.meta as TimberBeamTransform)); break
             case 308: this.allStatics.push(new WaterTrough(obj.tp, pos, FrostmereCampWood.dark, MaterialEnumTrans.WATER.uv)); break
@@ -431,7 +429,8 @@ export const StaticsManager = {
         if (groundChanged) {
             for (const [tile, stack] of this.staticsByTile) {
                 for (const obj of stack) {
-                    const y = this.getBaseHeight(obj.position.x, obj.position.z, obj.type, surface)
+                    const y = obj instanceof WoodenPier ? obj.baseHeight()
+                        : this.getBaseHeight(obj.position.x, obj.position.z, obj.type, surface)
                     if (obj.position.y !== y) {
                         obj.position.y = y
                         this.dirtyStaticTiles.add(tile)
@@ -812,16 +811,17 @@ export const StaticsManager = {
             const destroyed = object.status.trashSize === 5 && StoryManager.isMineNestDestroyed(object.type, x, z)
             piles.push({x, z, metadata: destroyed ? {...object.status, trashSize: 2} : object.status})
         }
+        const detail = Settings.detailLevel.name as CavernDetail
         if (cavern) {
             const cavernTileAt = (x: number, z: number) => cavernTerrainForType(tileAt(x, z)?.type ?? -1)
             batch.render(piles, (x, z) => cavern.sampleWalkSurface(x, z)
-                ?? (cavernTileAt(x, z)?.kind === 'floor' ? cavern.sampleSurface(x, z) : undefined), (x, z) => cavernTileAt(x, z)?.biome)
+                ?? (cavernTileAt(x, z)?.kind === 'floor' ? cavern.sampleSurface(x, z) : undefined), (x, z) => cavernTileAt(x, z)?.biome, detail)
         } else if (outdoors) {
             batch.render(piles, (x, z) => {
                 const tile = tileAt(x, z)
                 if (!tile || tile.type <= 0 || tile.type >= WATER_BLOCK_TYPE) return
                 return outdoors.sampleSurface(x, z) ?? tile.totalHeight
-            }, () => undefined, (x, z) => {
+            }, () => undefined, detail, (x, z) => {
                 const tile = tileAt(x, z)
                 return tile?.type === TerrainEnum1.TERRAIN_MUDDY_DIRT.index
                     && !tile.snowed && !tile.stonePath && !tile.beigeStonePath
@@ -967,6 +967,14 @@ export const StaticsManager = {
     },
 
     isStaticVisible(obj: StaticObject) {
+        if (obj instanceof WoodenPier) {
+            for (let i = 0; i < obj.status.length; i++) {
+                const x = obj.position.x + (obj.status.orientation === 'X' ? i : 0)
+                const z = obj.position.z + (obj.status.orientation === 'Z' ? i : 0)
+                if (ViewportManager.isPointInVisibleMatrix(x, z, 2, obj.position.y)) return true
+            }
+            return false
+        }
         if (obj instanceof StoneObstacle) {
             if (obj.isSliding) return true
             const {x, z} = obj.rubbleOrigin
@@ -1097,7 +1105,16 @@ export const StaticsManager = {
 
     getWalkableHeightAtTile(x: number, z: number, dx = 0, dz = 0, tileReach = 0.5): number {
         const object = this.walkableObjectsByTile.get(`${x};${z}`)
-        return object && this.getWalkableMarginDepth(object, dx, dz, tileReach) > 0 ? object.getWalkableHeight() ?? 0 : 0
+        if (!object || this.getWalkableMarginDepth(object, dx, dz, tileReach) <= 0) return 0
+        return this.getPlatformHeight(object, x, z)
+    },
+
+    getPlatformHeight(object: StaticObject, x: number, z: number) {
+        if (object instanceof WoodenPier) {
+            const tile = WorldDataManager.getBlockMap()[x]?.[z]
+            return tile ? object.position.y + object.getWalkableHeight() - tile.totalHeight : 0
+        }
+        return object.getWalkableHeight() ?? 0
     },
 
     getWalkableMarginDepth(object: StaticObject, dx: number, dz: number, tileReach: number): number {

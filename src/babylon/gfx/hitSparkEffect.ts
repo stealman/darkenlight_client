@@ -62,26 +62,25 @@ export class HitSparkEffect implements CharacterEffect, MonsterEffect {
         impactPosition.y += this.target.getModelHeight() * 0.45
 
         const smoke = this.style === 'silverSmoke'
-        const heavyImpact = this.powerStrike && !smoke
-        const particles = new ParticleSystem(`hitSparks_${this.target.id}_${actualTime}`, heavyImpact ? 40 : 22, Renderer.scene)
-        const smokeSpeedMultiplier = this.powerStrike ? 1.3 : 1
-        particles.particleTexture = new Texture(smoke ? 'images/gfx/dust.png' : heavyImpact ? 'images/gfx/flare.png' : 'images/gfx/flare-star.png', Renderer.scene)
+        const count = smoke ? (this.powerStrike ? 21 : 16) : (this.powerStrike ? 38 : 24)
+        const particles = new ParticleSystem(`hitSparks_${this.target.id}_${actualTime}`, count, Renderer.scene)
+        particles.manualEmitCount = count
+        particles.particleTexture = new Texture(smoke ? 'images/gfx/dust.png' : 'images/gfx/flare.png', Renderer.scene)
         particles.emitter = impactPosition
         particles.minEmitBox = new Vector3(-0.12, -0.18, -0.12)
         particles.maxEmitBox = new Vector3(0.12, 0.18, 0.12)
-        const directionSpread = smoke ? 0.65 : 0.45
-        particles.direction1 = new Vector3(this.direction.x - directionSpread, smoke ? -0.3 : -1.2, this.direction.z - directionSpread)
-        particles.direction2 = new Vector3(this.direction.x + directionSpread, smoke ? 0.25 : -0.15, this.direction.z + directionSpread)
-        particles.minEmitPower = smoke ? 1.4 * smokeSpeedMultiplier : 3.25
-        particles.maxEmitPower = smoke ? 2.1 * smokeSpeedMultiplier : 4.5
-        particles.minLifeTime = smoke ? 0.5 : 0.2
-        particles.maxLifeTime = smoke ? 0.8125 : 0.36
-        particles.minSize = smoke ? 0.528 : 0.08
-        particles.maxSize = smoke ? 0.858 : 0.16
-        particles.gravity = new Vector3(0, smoke ? 0 : -5, 0)
         particles.updateSpeed = 0.02
-        particles.blendMode = smoke ? ParticleSystem.BLENDMODE_STANDARD : ParticleSystem.BLENDMODE_ONEONE
         if (smoke) {
+            const smokeSpeedMultiplier = this.powerStrike ? 1.3 : 1
+            particles.direction1 = new Vector3(this.direction.x - 0.65, -0.3, this.direction.z - 0.65)
+            particles.direction2 = new Vector3(this.direction.x + 0.65, 0.25, this.direction.z + 0.65)
+            particles.minEmitPower = 1.4 * smokeSpeedMultiplier
+            particles.maxEmitPower = 2.1 * smokeSpeedMultiplier
+            particles.minLifeTime = 0.5
+            particles.maxLifeTime = 0.8125
+            particles.minSize = 0.528
+            particles.maxSize = 0.858
+            particles.blendMode = ParticleSystem.BLENDMODE_STANDARD
             particles.addVelocityGradient(0, 1)
             particles.addVelocityGradient(0.5, 0.55)
             particles.addVelocityGradient(1, 0.15)
@@ -94,27 +93,37 @@ export class HitSparkEffect implements CharacterEffect, MonsterEffect {
             particles.addColorGradient(0.75, new Color4(0.6125, 0.6025, 0.6575, 0.16))
             particles.addColorGradient(1, new Color4(0.6725, 0.6625, 0.7175, 0))
         } else {
-            particles.addColorGradient(0, new Color4(1, 0.95, 0.65, 0.9))
-            particles.addColorGradient(0.45, new Color4(1, 0.45, 0.1, 0.6))
-            particles.addColorGradient(1, new Color4(0.35, 0.05, 0.01, 0))
-        }
-        particles.manualEmitCount = smoke ? (this.powerStrike ? Math.round(16 * 1.3) : 16) : 20
-        if (heavyImpact) {
-            impactPosition.addInPlace(this.direction.scale(-Math.max(0.38, this.target.getBoxSize() * 0.5)))
-            this.flash = createPowerStrikeFlash(Renderer.scene, impactPosition)
-            particles.direction1.set(-1, -0.55, -1)
-            particles.direction2.set(1, 1.3, 1)
-            particles.minEmitPower = 2.8
-            particles.maxEmitPower = 5.2
-            particles.minLifeTime = 0.24
-            particles.maxLifeTime = 0.46
+            // Start on the struck side so the model doesn't hide the initial burst.
+            this.direction.scaleAndAddToRef(-Math.max(0.38, this.target.getBoxSize() * 0.5), impactPosition)
             particles.billboardMode = ParticleSystem.BILLBOARDMODE_STRETCHED
-            particles.minScaleY = 1.8
-            particles.maxScaleY = 3.3
             particles.blendMode = ParticleSystem.BLENDMODE_ADD
-            particles.addSizeGradient(0, 0.09, 0.22)
+            particles.gravity.y = this.powerStrike ? -5 : -8
+            particles.minEmitPower = 2.8
+            particles.maxEmitPower = this.powerStrike ? 5.2 : 4.5
+            particles.minLifeTime = 0.24
+            particles.maxLifeTime = this.powerStrike ? 0.46 : 0.4
+            particles.minScaleY = this.powerStrike ? 1.8 : 1.3
+            particles.maxScaleY = this.powerStrike ? 3.3 : 2.8
+            if (this.powerStrike) {
+                this.flash = createPowerStrikeFlash(Renderer.scene, impactPosition)
+                particles.direction1.set(-1, -0.55, -1)
+                particles.direction2.set(1, 1.3, 1)
+                particles.addSizeGradient(0, 0.09, 0.22)
+                particles.addColorGradient(0, new Color4(1, 0.95, 0.65, 0.9))
+                particles.addColorGradient(0.45, new Color4(1, 0.45, 0.1, 0.6))
+            } else {
+                const x = -this.direction.x * 0.35
+                const z = -this.direction.z * 0.35
+                particles.direction1.set(x - 0.85, -0.55, z - 0.85)
+                particles.direction2.set(x + 0.85, 1.1, z + 0.85)
+                particles.addSizeGradient(0, 0.1, 0.19)
+                particles.addSizeGradient(0.5, 0.07, 0.13)
+                particles.addColorGradient(0, new Color4(1, 1, 0.85, 1))
+                particles.addColorGradient(0.3, new Color4(1, 0.76, 0.26, 0.95))
+                particles.addColorGradient(0.7, new Color4(1, 0.32, 0.04, 0.65))
+            }
             particles.addSizeGradient(1, 0.02)
-            particles.manualEmitCount = 38
+            particles.addColorGradient(1, new Color4(0.35, 0.05, 0.01, 0))
         }
         particles.disposeOnStop = true
         particles.onDisposeObservable.addOnce(() => {

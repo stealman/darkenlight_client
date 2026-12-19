@@ -125,6 +125,23 @@
             </label>
         </fieldset>
 
+        <fieldset v-else-if="selectedObjectType === 'WOODEN_PIER'" class="gm-editor__fields gm-editor__fields--compact">
+            <legend>Wooden Pier</legend>
+            <label class="gm-editor__field">
+                Length
+                <select v-model.number="pierLength">
+                    <option v-for="n in MAX_PIER_LENGTH" :key="n" :value="n">{{ n }}</option>
+                </select>
+            </label>
+            <label class="gm-editor__field">
+                Orientation
+                <select v-model="pierOrientation">
+                    <option value="X">X</option>
+                    <option value="Z">Z</option>
+                </select>
+            </label>
+        </fieldset>
+
         <fieldset v-else-if="selectedObjectType === 'WALKABLE_BLOCK'" class="gm-editor__fields gm-editor__fields--compact">
             <legend>Walkable block</legend>
             <label class="gm-editor__field">
@@ -177,6 +194,7 @@
 import { useStaticObjectSelection } from './useStaticObjectSelection'
 
 import { GMManager, selectedStoneWallAttributes, stoneWallAttributeValues, validStoneWallBounds } from '@/gm/GM'
+import { MAX_PIER_LENGTH, WOODEN_PIER_STATIC_ID } from '@game/world/statics/woodenPier'
 import { WALKABLE_BLOCK_WIDTHS } from '@game/world/statics/walkableBlock'
 import { computed, ref, watch } from 'vue'
 
@@ -189,6 +207,7 @@ const stoneWallDamage = GMManager.stoneWallDamage
 const stoneWallHeight = GMManager.stoneWallHeight
 const stoneWallWidth = GMManager.stoneWallWidth
 const spikedPalisadeFacing = GMManager.spikedPalisadeFacing
+const {pierLength, pierOrientation} = GMManager
 const walkableBlockHeight = GMManager.walkableBlockHeight
 const walkableBlockWidthX = GMManager.walkableBlockWidthX
 const walkableBlockWidthZ = GMManager.walkableBlockWidthZ
@@ -214,10 +233,11 @@ const objectTypes = {
     CAMP_FENCE: 'Camp Fence',
     CEMETERY_FENCE: 'Cemetery Iron Fence',
     STONE_WALL: 'Stone Wall',
+    WOODEN_PIER: 'Wooden Pier',
     WALKABLE_BLOCK: 'Walkable Block',
 }
 const hasFenceSettings = computed(() => ['PALISADE', 'PALISADE_SMALL', 'PALISADE_SPIKED', 'CAMP_FENCE', 'CEMETERY_FENCE'].includes(selectedObjectType.value))
-const hasEditableSettings = computed(() => hasFenceSettings.value || ['STONE_WALL', 'WALKABLE_BLOCK'].includes(selectedObjectType.value))
+const hasEditableSettings = computed(() => hasFenceSettings.value || ['STONE_WALL', 'WALKABLE_BLOCK', 'WOODEN_PIER'].includes(selectedObjectType.value))
 const objectName = computed(() => ['WALL2', 'WALL3'].includes(selectedObjectType.value)
     ? objects.find(obj => obj.id === selectedObject.value)?.name ?? 'wall'
     : objectTypes[selectedObjectType.value] ?? 'object')
@@ -228,6 +248,7 @@ const objects = [
     { type: "PALISADE", name: "PalisadeWall2", id: 203 },
     { type: "PALISADE_SMALL", name: "PalisadeSmall", id: 204 },
     { type: "PALISADE_SPIKED", name: "PalisadeSpiked", id: 205 },
+    { type: "WOODEN_PIER", name: "Wooden Pier", id: WOODEN_PIER_STATIC_ID },
     { type: "WALKABLE_BLOCK", name: "WalkableBlock", id: 206 },
     { type: "CAMP_FENCE", name: "CampFence", id: 207 },
     { type: "CEMETERY_FENCE", name: "CemeteryIronFence", id: 208 },

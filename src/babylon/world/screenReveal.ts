@@ -2,6 +2,7 @@ import { Camera, Vector3 } from '@babylonjs/core'
 import type { Vector4 } from '@babylonjs/core'
 
 // gl_FragCoord uses the render target's lower-left origin, including tiled camera viewports.
+// Return the projected padding in depth-buffer units for a soft transition behind the target.
 export function projectScreenReveal(camera: Camera, center: Vector3, radius: number, reveal: Vector4, point: Vector3, depthPadding = 0) {
     reveal.z = 0
     if (radius <= 0) return
@@ -22,10 +23,12 @@ export function projectScreenReveal(camera: Camera, center: Vector3, radius: num
     const pixelX = (point.x + 1) * viewportWidth * 0.5, pixelY = (point.y + 1) * viewportHeight * 0.5
     if (pixelX + pixelRadius < 0 || pixelX - pixelRadius > viewportWidth
         || pixelY + pixelRadius < 0 || pixelY - pixelRadius > viewportHeight) return
+    const centerZ = point.z
     if (depthPadding > 0) {
         Vector3.TransformCoordinatesFromFloatsToRef(0, 0, depthSign * Math.min(depth + depthPadding, camera.maxZ), projection, point)
     }
     const depthBuffer = engine.isNDCHalfZRange ? point.z : (point.z + 1) * 0.5
     reveal.set(viewportX + pixelX, viewportY + pixelY, 1 / (pixelRadius * pixelRadius),
         engine.useReverseDepthBuffer ? -depthBuffer : depthBuffer)
+    return Math.abs(point.z - centerZ) * (engine.isNDCHalfZRange ? 1 : .5)
 }

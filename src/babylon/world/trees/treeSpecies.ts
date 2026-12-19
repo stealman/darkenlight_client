@@ -41,5 +41,6 @@ export function normalizeTreeBudgetMultiplier(multiplier: number) {
 }
 
 export const TREE_SHAPE_FACES = {wood3: 7, wood6: 16, wood16: 46, leaf: 16, needles: 48, needlesShadow: 32,
-    foliageCard: 8, birchCard: 8, roundedFoliageCard: 16} as const
+    foliageCard: 8, birchCard: 8, roundedFoliageCard: 16, coniferCard: 8, snowCap: 32, boughShadow: 12} as const
 export type TreeShape = keyof typeof TREE_SHAPE_FACES
+export const castsLocalTreeShadow = (shape: TreeShape) => shape === 'wood6' || !shape.startsWith('wood')

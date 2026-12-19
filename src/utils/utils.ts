@@ -119,7 +119,7 @@ export const Utils = {
                     marginDepth = Math.max(marginDepth, threshold - Math.max(Math.abs(dx), Math.abs(dz)))
                 }
                 const platform = StaticsManager.walkableObjectsByTile.get(`${x};${z}`)
-                const platformHeight = platform?.getWalkableHeight()
+                const platformHeight = platform && StaticsManager.getPlatformHeight(platform, x, z)
                 if (platform && platformHeight && block.totalHeight + platformHeight >= minWalkHeight) {
                     marginDepth = Math.max(marginDepth, StaticsManager.getWalkableMarginDepth(platform, dx, dz, threshold))
                 }

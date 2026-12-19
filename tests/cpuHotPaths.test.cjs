@@ -161,6 +161,31 @@ test('shadow bindings are reused only for the same light slot and render pass', 
     ])
 })
 
+test('tree shadow cards bypass forced back faces only for their own draw', () => {
+    const calls = []
+    class ShadowGenerator {
+        _renderSubMeshForShadowMap(mesh) {
+            calls.push(this.forceBackFacesOnly)
+            if (mesh.fail) throw new Error('draw failed')
+        }
+    }
+    const {GameShadowGenerator} = loadModule('babylon/scene/lighting/gameShadowGenerator.ts', {
+        '@babylonjs/core': {ShadowGenerator},
+    })
+    const generator = new GameShadowGenerator()
+    const card = {}, foliage = {getMaterial: () => card}, trunk = {getMaterial: () => ({})}
+    GameShadowGenerator.twoSidedCasters.add(card)
+    generator.forceBackFacesOnly = true
+    generator._renderSubMeshForShadowMap(foliage)
+    generator._renderSubMeshForShadowMap(trunk)
+    assert.throws(() => generator._renderSubMeshForShadowMap({...foliage, fail: true}), /draw failed/)
+    assert.equal(generator.forceBackFacesOnly, true)
+    generator.forceBackFacesOnly = false
+    generator._renderSubMeshForShadowMap(foliage)
+    assert.equal(generator.forceBackFacesOnly, false)
+    assert.deepEqual(calls, [false, true, false, false])
+})
+
 test('shadow uniforms are shared within a pass while each shader receives its matrix and sampler', () => {
     let pass = 1, uploads = 0
     const scene = {activeCamera: {}, getRenderId: () => pass, getCachedEffect: () => null}
@@ -168,6 +193,7 @@ test('shadow uniforms are shared within a pass while each shader receives its ma
     const map = {}, transform = {}
     class ShadowGenerator {
         static FILTER_POISSONSAMPLING = 2
+        static FILTER_PCF = 6
         filter = 2
         getLight() {return light}
         getShadowMap() {return map}
@@ -194,6 +220,66 @@ test('shadow uniforms are shared within a pass while each shader receives its ma
     shadow.bindShadowLight('0', {})
     shadow.bindShadowLight('1', {})
     assert.equal(uploads, 4)
+    pass++
+    light._uniformBuffer.useUbo = true
+    shadow.filter = ShadowGenerator.FILTER_PCF
+    calls.length = 0
+    shadow.bindShadowLight('0', {})
+    shadow.bindShadowLight('1', {
+        setMatrix: (...args) => calls.push(args), setDepthStencilTexture: (...args) => calls.push(args),
+    })
+    assert.deepEqual(calls, [['lightMatrix1', transform], ['shadowTexture1', map]])
+    assert.equal(uploads, 5)
+})
+
+test('PCF and campfires retain separate depth effects when a shared caster becomes dirty', async () => {
+    const core = await import('@babylonjs/core/index.js')
+    const {GameShadowGenerator} = loadModule('babylon/scene/lighting/gameShadowGenerator.ts', {
+        '@babylonjs/core': core,
+    })
+    const engine = new core.NullEngine()
+    // Exercise the WebGL2 filter path without a hardware GL context in Node.
+    engine._features.supportShadowSamplers = true
+    engine._deletePipelineContext = () => {}
+    const scene = new core.Scene(engine)
+    try {
+        new core.FreeCamera('camera', core.Vector3.Zero(), scene)
+        const mesh = core.MeshBuilder.CreateBox('camp', {}, scene)
+        const material = mesh.material = new core.StandardMaterial('camp', scene)
+        const wrapper = material.shadowDepthWrapper = new core.ShadowDepthWrapper(material, scene, {standalone: true})
+        const sub = mesh.subMeshes[0]
+        const create = name => new GameShadowGenerator(64, new core.SpotLight(name, core.Vector3.Up(),
+            core.Vector3.Down(), 2, 3, scene))
+        const player = create('player'), fire = create('fire')
+        player.usePercentageCloserFiltering = true
+        fire.usePoissonSampling = true
+        const check = generator => {
+            const pass = generator.getShadowMap().renderPassId
+            engine.currentRenderPassId = pass
+            engine.setColorWrite(generator === fire)
+            scene.incrementRenderId()
+            mesh._markSubMeshesAsAttributesDirty()
+            const ready = generator.isReady(sub, false, false)
+            assert.equal(engine.getColorWrite(), generator === fire)
+            return ready && wrapper.getEffect(sub, generator, pass).effect
+        }
+        for (const generator of [player, fire]) {
+            for (let i = 0; i < 100 && !check(generator); i++) await new Promise(resolve => setTimeout(resolve, 5))
+        }
+        const pcf = check(player), poisson = check(fire)
+        assert.match(pcf.defines, /#define SM_DEPTHTEXTURE 1/)
+        assert.match(poisson.defines, /#define SM_DEPTHTEXTURE 0/)
+        for (let i = 0; i < 3; i++) {
+            assert.equal(check(player).uniqueId, pcf.uniqueId)
+            assert.equal(check(fire).uniqueId, poisson.uniqueId)
+        }
+        wrapper.isReadyForSubMesh = () => { throw new Error('test failure') }
+        assert.throws(() => check(player), /test failure/)
+        assert.equal(engine.getColorWrite(), false)
+    } finally {
+        scene.dispose()
+        engine.dispose()
+    }
 })
 
 test('an intermittent moving shadow samples the transform that rendered its map', () => {
@@ -249,13 +335,14 @@ test('shadow cadence stays stable near a refresh threshold', () => {
     assert.equal(refreshRate(NaN, 5), 2)
 })
 
-test('high and medium refresh moving shadows every other frame and throttle stationary personal shadows', () => {
+test('personal shadows refresh every other frame at 60 FPS at night and indoors', () => {
     const babylon = require('babylonjs')
     const engine = new babylon.NullEngine()
     const scene = new babylon.Scene(engine)
     try {
         let detail = 'HIGH'
-        engine.getFps = () => 165
+        let fps = 60
+        engine.getFps = () => fps
         const dependencies = {'@babylonjs/core': babylon}
         const lighting = loadModule('babylon/scene/lighting/dayNightLighting.ts', {
             ...dependencies,
@@ -275,7 +362,6 @@ test('high and medium refresh moving shadows every other frame and throttle stat
             sunLight: new babylon.DirectionalLight('sun', new babylon.Vector3(1, -1, 0), scene),
             personalLight: new babylon.SpotLight('personal', babylon.Vector3.Zero(), babylon.Vector3.Down(), Math.PI / 2, 1, scene),
             shadow: mockShadow(), personalShadow: mockShadow(), sunShadowDarkness: 0, indoor: false,
-            personalShadowLightPosition: new babylon.Vector3(NaN, NaN, NaN), personalShadowLightDirection: babylon.Vector3.Zero(),
             buildingInteriorBlend: 0,
             getEnvironmentIntensity: () => 1, updateSharedLightMeshes() {}, updateActorLightMeshes() {},
         }
@@ -291,13 +377,22 @@ test('high and medium refresh moving shadows every other frame and throttle stat
         synchronize(lighting.dayNightPreviewPhases.NIGHT)
         assert.deepEqual(rates(), [0, 2])
         lighting.updateDayNightLighting(host)
-        assert.deepEqual(rates(), [0, 10])
+        assert.deepEqual(rates(), [0, 2])
         detail = 'HIGH'
-        lighting.updateDayNightLighting(host)
-        assert.deepEqual(rates(), [0, 10])
         host.personalLight.position.x++
         lighting.updateDayNightLighting(host)
         assert.deepEqual(rates(), [0, 2])
+        host.indoor = true
+        synchronize(lighting.dayNightPreviewPhases.DAY)
+        assert.deepEqual(rates(), [0, 2])
+        for (const [speed, interval] of [[30, 2], [60, 2], [120, 4], [165, 5], [148, 5], [140, 4], [NaN, 2]]) {
+            fps = speed
+            lighting.updateDayNightLighting(host)
+            assert.deepEqual(rates(), [0, interval])
+        }
+        host.indoor = false
+        lighting.updateDayNightLighting(host)
+        assert.deepEqual(rates(), [2, 0])
     } finally {
         scene.dispose()
         engine.dispose()
@@ -890,6 +985,7 @@ test('static stacking is reused until terrain, floors, or scenery change', () =>
             worldDataMap: new Map([[1, world]]), getBlockMap: () => world.blockMap,
         }},
         '@/babylon/world/buildings/buildingManager': {BuildingManager: floors},
+        './objects/woodenPier': {WoodenPier: class {}},
         '@/babylon/world/statics/objects/campObjects': {CampBarrel: class {}},
         '@/babylon/world/statics/objects/walls': {StoneEntrance: class {}},
         '@/babylon/world/statics/objects/shrubs': {Shrub: class {}},
@@ -1240,7 +1336,7 @@ test('tree camera culling skips offscreen trees and keeps a margin at the edge',
     assert.equal(frustum.intersects(model, position, 1), false)
 })
 
-test('sun shadow boxes and gables merge per chunk and stay out of the camera pass', async () => {
+test('sun shadow boxes merge per chunk independently of roofs that also shadow local lights', async () => {
     const core = await import('@babylonjs/core/index.js')
     const engine = new core.NullEngine()
     const scene = new core.Scene(engine)
@@ -1249,8 +1345,10 @@ test('sun shadow boxes and gables merge per chunk and stay out of the camera pas
         const sun = new core.DirectionalLight('sun', new core.Vector3(-1, -1, 0), scene)
         const shadow = new core.ShadowGenerator(128, sun)
         const Lights = {
+            updateActorStaticShadowCasters() {},
+            invalidateStaticShadowMaps() {},
             addShadowCaster(mesh, personal) {
-                assert.equal(personal, false)
+                assert.equal(personal, mesh.name.includes('.all.'))
                 shadow.addShadowCaster(mesh)
             },
             removeShadowCaster(mesh) {shadow.removeShadowCaster(mesh)},
@@ -1264,16 +1362,15 @@ test('sun shadow boxes and gables merge per chunk and stay out of the camera pas
         boxes.initialize(scene, parent)
         const gables = createSunShadowGable(scene, parent)
         boxes.walls.push(core.Matrix.Translation(-2, 0, 0))
-        boxes.buildings.push(core.Matrix.Translation(2, 0, 0))
+        boxes.walls.push(core.Matrix.Translation(2, 0, 0), core.Matrix.Translation(3, 0, 0))
         boxes.flush()
         gables.add(core.Matrix.Translation(2, 1, 0))
         gables.flush()
         scene.render()
         const casters = shadow.getShadowMap().renderList
-        assert.deepEqual(casters.map(mesh => mesh.getTotalIndices() / 3).sort((a, b) => a - b), [12, 12 + 8])
+        assert.deepEqual(casters.map(mesh => mesh.getTotalIndices() / 3).sort((a, b) => a - b), [8, 12, 24])
         assert.equal(scene.getActiveMeshes().length, 0)
         boxes.walls.length = 0
-        boxes.buildings.length = 0
         boxes.flush()
         scene.render()
         assert.deepEqual(casters.map(mesh => mesh.getTotalIndices() / 3), [8])
@@ -1298,6 +1395,7 @@ test('tree visibility is reused within a camera tile and refreshed after a viewp
         '@/babylon/scene/renderer': {Renderer: {camera}},
         '@/babylon/scene/lights': {Lights: {indoor: false}},
         '@/data/myPlayer': {MyPlayer: {myChar: {pos: playerPosition}}},
+        '@/data/worldAreaManager': {WorldAreaManager: {worldId: -1}},
         '@/data/worldDataManager': {WorldDataManager: {getBlockMap: () => [[{height: 0, totalHeight: 0}]]}},
         '@/settings/settings': {Settings: {isShadowsEnabled: () => false,
             isPhoneOrTablet: () => false, detailLevel: {name: 'LOW'}}},
