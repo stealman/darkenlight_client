@@ -1452,6 +1452,53 @@ test('removing monsters resets reusable animation clips and releases per-monster
     }
 })
 
+test('rat clips share authored keys but isolate the fire breath head rotation and playback', async () => {
+    const core = await import('@babylonjs/core/index.js')
+    const engine = new core.NullEngine()
+    const scene = new core.Scene(engine)
+    const deps = {
+        '@babylonjs/core': core,
+        '@/babylon/utils': {BabylonUtils: {getSymVector: n => core.Vector3.One().scale(n)}},
+        '@/babylon/animations/animation': loadModule('babylon/animations/animation.ts', {'@babylonjs/core': core}),
+        '@/babylon/gfx/monsterPersistentEffectTypes': {MonsterPersistentEffectTypes: {}},
+        './monsterIdleClips.json': {default: require('../src/babylon/monsters/codebook/monsterIdleClips.json')},
+    }
+    const {MonsterTemplate} = loadModule('babylon/monsters/codebook/monsterTemplates.ts', deps)
+    const {MonsterBonesAnims} = loadModule('babylon/monsters/codebook/monsterBonesAnims.ts', deps)
+    try {
+        const rotation = new core.Animation('head', 'rotationQuaternion', 60, core.Animation.ANIMATIONTYPE_QUATERNION)
+        rotation.setKeys([0, 100, 140, 175, 240, 680].map(frame => ({frame, value: core.Quaternion.Identity()})))
+        const makeRat = fire => {
+            const template = new MonsterTemplate(1, 'rodents', 'rat', null, null, 1)
+            const head = template.mesh = new core.Mesh('head', scene)
+            template.animation = new core.AnimationGroup('rat', scene)
+            template.animation.addTargetedAnimation(rotation, head)
+            const model = {template, type: {attackEffect: fire ? 'fireBreath' : null},
+                skeleton: {bones: [{name: 'Head', getTransformNode: () => head}]}}
+            MonsterBonesAnims.initRat(model)
+            return model
+        }
+        const fire = makeRat(true), normal = makeRat(false)
+        const track = clip => clip.animation.targetedAnimations[0].animation
+        assert.equal(track(normal.attackAnims[0]), rotation)
+        assert.equal(track(fire.idleAnim), rotation)
+        assert.equal(track(fire.walkAnim), rotation)
+        const bite = track(fire.attackAnims[0])
+        assert.notEqual(bite, rotation)
+        assert.notEqual(bite.getKeys()[2].value.x, 0)
+        assert.equal(track(fire.attackAnims[1]).getKeys()[2].value.x, 0)
+        assert.equal(rotation.getKeys()[2].value.x, 0)
+        fire.walkAnim.start(false, 1, true)
+        normal.walkAnim.start(false, 1, true)
+        fire.walkAnim.stop()
+        assert.ok(normal.walkAnim.animation.isStarted)
+        normal.walkAnim.stop()
+        assert.equal(scene._activeAnimatables.length, 0)
+    } finally {
+        engine.dispose()
+    }
+})
+
 test('a human removed during loading never instantiates the late container', async () => {
     const core = await import('@babylonjs/core/index.js')
     const engine = new core.NullEngine()
@@ -1557,7 +1604,7 @@ test('HUD panels leave unchanged DOM alone and refresh resource and target chang
 })
 
 
-test('speech reuses rasters while NPC names, combat names and healing draw directly', () => {
+test('speech and healing reuse rasters while NPC and combat names draw directly', () => {
     let paints = 0
     let allocations = 0
     const draws = []
@@ -1608,13 +1655,24 @@ test('speech reuses rasters while NPC names, combat names and healing draw direc
     assert.equal(longBubble.width, 236)
     overlay.speech.clear()
 
+    indicators.onResize()
     const initialAllocations = allocations
     const initialDraws = draws.length
     const healingPaints = paints
+    indicators.onResize()
     indicators.renderHealingMarker({x: 100, y: 200}, 1000, false)
     indicators.renderHealingMarker({x: 100, y: 200}, 1100, true)
-    assert.ok(paints > healingPaints)
-    assert.equal(draws.length, initialDraws)
+    indicators.renderHealingMarker({x: 160, y: 200}, 1300, false)
+    assert.equal(paints, healingPaints)
+    assert.equal(draws.length, initialDraws + 6)
+    const [halo, cross, selfHalo, selfCross, laterHalo, laterCross] = draws.slice(initialDraws)
+    assert.equal(halo[0], laterHalo[0])
+    assert.equal(cross[0], laterCross[0])
+    assert.notEqual(halo[0], selfHalo[0])
+    assert.notEqual(cross[0], selfCross[0])
+    assert.notEqual(halo[3], laterHalo[3])
+    assert.deepEqual(cross.slice(1), [130, 190, 20, 20])
+    assert.equal(cross[0].width, 40)
     assert.equal(allocations, initialAllocations)
 
     view.ctx.measureText = text => ({width: text.length * 8})
@@ -1629,8 +1687,13 @@ test('speech reuses rasters while NPC names, combat names and healing draw direc
     assert.equal(view.ctx.globalAlpha, .4)
     overlay.renderScaledOutlinedText(180, 260, 'Skeleton', false, 'ALLY', view.fontSize, 1, 1, false, '#58ef83')
     assert.equal(view.ctx.fillStyle, '#58ef83')
-    assert.equal(draws.length, initialDraws)
+    assert.equal(draws.length, initialDraws + 6)
     assert.equal(allocations, initialAllocations)
+    globals.window.devicePixelRatio = 1
+    indicators.onResize()
+    indicators.renderHealingMarker({x: 100, y: 200}, 1500, false)
+    assert.equal(draws.at(-1)[0].width, 20)
+    assert.notEqual(draws.at(-1)[0], cross[0])
     overlay.addSpeech({id: 1, text: 'Resize me'})
     overlay.invalidateTextRasters()
     assert.equal(overlay.speech.get(char)[0].image, null)

@@ -162,7 +162,9 @@ export class MonsterTemplate {
         const key = `${name}:${fromFrame}:${toFrame}`
         let clip = this.animationClips.get(key)
         if (!clip) {
-            const animation = this.animation.clone(`${name}_${this.mesh.uniqueId}`, undefined, true)
+            // The group owns playback and targets. Share the authored tracks
+            // across clips and instances, copying only tracks edited below.
+            const animation = this.animation.clone(`${name}_${this.mesh.uniqueId}`)
             configure?.(animation)
             clip = new MeshAnimation(animation, fromFrame, toFrame)
             this.animationClips.set(key, clip)

@@ -612,6 +612,7 @@ export const MessageProcessor = {
             if (changingWorld) Renderer.prepareGameView()
             WorldRenderer.renderWorld()
             const outdoorView = changingWorld && !Lights.indoor ? TerrainManager.outdoorTerrain?.trackViewDraws() : undefined
+            let warming = false
             const afterRender = scene.onAfterRenderObservable
             const arrivalObserver = afterRender.add(() => {
                 if (version !== MyPlayer.worldTransitionVersion) {
@@ -625,6 +626,14 @@ export const MessageProcessor = {
                     || outdoorView?.isReady() === false
                     || EquipManager.pendingModels.size > 0
                 )) return
+                if (warming) return
+                if (changingWorld && Lights.destinationShadersPending) {
+                    warming = true
+                    void Lights.warmUpDestinationShaders()
+                        .catch(error => console.warn('Destination shader warm-up failed', error))
+                        .finally(() => { warming = false })
+                    return
+                }
                 outdoorView?.dispose()
                 afterRender.remove(arrivalObserver)
                 MyPlayer.stopMovementForTeleport()

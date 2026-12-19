@@ -207,7 +207,9 @@ export class MonsterModel implements EquipBearer {
         this.worldMatrix.decompose(undefined, this.rotationQuaternion, undefined)
 
         // Shared bone attachments are sampled during EquipManager's render upload.
-        if (!this.idleBodyBatch) this.equipSet.forEach(item => item.onFrame())
+        if (!this.idleBodyBatch) this.equipSet.forEach(item => {
+            if (!item.attachmentWorldMatrix) item.onFrame()
+        })
         return catchingUp
     }
 

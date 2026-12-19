@@ -89,13 +89,13 @@ export const WorldRenderer = {
 
     lastPos: null as Vector3 | null,
     pendingStreamingRender: false,
-    pendingOutdoorScenery: false,
+    pendingOutdoorStage: null as 'scenery' | 'trees' | null,
     pendingTreeGround: undefined as (() => void) | undefined,
 
     async initialize(scene: Scene) {
         this.lastPos = null
         this.pendingStreamingRender = false
-        this.pendingOutdoorScenery = false
+        this.pendingOutdoorStage = null
         this.pendingTreeGround = undefined
         this.grassExclusionMarkers?.dispose(false, true)
         this.grassExclusionMarkers = null
@@ -147,12 +147,12 @@ export const WorldRenderer = {
                 const stepX = Math.abs(x - (this.lastPos?.x ?? Infinity))
                 const stepZ = Math.abs(z - (this.lastPos?.z ?? Infinity))
                 if (outdoor && Math.max(stepX, stepZ) <= renderStep + 1) {
-                    if (this.pendingOutdoorScenery) return false
-                    // The existing viewport margin covers one frame of movement.
-                    // Submit terrain first and scenery on the next frame.
+                    if (this.pendingOutdoorStage) return false
+                    // The viewport reserve covers two frames of normal movement.
+                    // Keep the terrain, static batches and tree uploads on separate frames.
                     this.renderTerrain(true, renderDue ? undefined : this.lastPos ?? undefined)
                     this.pendingStreamingRender = false
-                    this.pendingOutdoorScenery = true
+                    this.pendingOutdoorStage = 'scenery'
                 } else {
                     this.renderWorld()
                 }
@@ -213,8 +213,14 @@ export const WorldRenderer = {
             }
             return
         }
-        if (this.pendingOutdoorScenery) {
-            this.renderWorld(TerrainManager.usesOutdoorTerrain())
+        if (this.pendingOutdoorStage === 'scenery') {
+            this.renderWorld(true)
+            return
+        }
+        if (this.pendingOutdoorStage === 'trees') {
+            this.pendingOutdoorStage = null
+            this.renderTrees(true, true)
+            Lights.invalidateStaticShadowMaps()
             return
         }
         if (TerrainManager.outdoorTerrain?.flushPreparedRegions()) return
@@ -233,7 +239,7 @@ export const WorldRenderer = {
      * Renders the world around the player
      */
     renderWorld(outdoorTerrainReady = false) {
-        this.pendingOutdoorScenery = false
+        this.pendingOutdoorStage = outdoorTerrainReady ? 'trees' : null
         if (!outdoorTerrainReady) this.pendingStreamingRender = false
         this.block1!.clearMatrices()
         this.staticTerrainContact?.clear()
@@ -247,7 +253,7 @@ export const WorldRenderer = {
         StaticsManager.prepareRender()
 
         // Render trees
-        this.renderTrees(outdoorTerrain, outdoorTerrainReady)
+        if (!outdoorTerrainReady) this.renderTrees(outdoorTerrain)
 
         // Render statics
         // Visibility and render captures were prepared before terrain contact shadows.
@@ -284,10 +290,9 @@ export const WorldRenderer = {
 
         this.translucentPlane!.setThinInstanceBuffers()
 
-        // Static-light shadow maps are cached. The visible thin-instance set
-        // changed, so active maps need exactly one refresh for the new world
-        // buffers; maps containing nearby actors keep updating every frame.
-        Lights.invalidateStaticShadowMaps()
+        // Refresh cached shadow maps once all instance buffers are ready.
+        // During outdoor movement the tree upload finishes on the next frame.
+        if (!outdoorTerrainReady) Lights.invalidateStaticShadowMaps()
 
         // Static light slots are excluded from ordinary scene meshes and are
         // attached explicitly. Keep this registration separate from shader

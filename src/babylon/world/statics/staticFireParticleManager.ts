@@ -327,6 +327,7 @@ export const StaticFireParticleManager = {
     sources: new Map<string, StaticFireParticleSource>(),
     systems: new Map<StaticFireParticleProfile, StaticFireProfileSystems>(),
     retiringSystems: new Set<RetiringParticleSystem>(),
+    spareSystems: new Map<string, GPUParticleSystem>(),
     fireSpriteManagers: new Map<StaticFireParticleProfile, SpriteManager>(),
     fireSprites: new Map<string, StaticFireSprite>(),
     fireTexture: null as Texture | null,
@@ -343,6 +344,9 @@ export const StaticFireParticleManager = {
             this.disposeResources()
             disposeOrphanedSystems(scene)
             this.scene = scene
+            scene.onDisposeObservable.addOnce(() => {
+                if (this.scene === scene) this.disposeResources()
+            })
         }
 
         const previous = this.sources.get(id)
@@ -494,13 +498,27 @@ export const StaticFireParticleManager = {
         this.fireSpriteManagers.clear()
     },
 
+    recycleSystem(system: GPUParticleSystem) {
+        // A stopped GPU system still participates in scene renders. Detach it,
+        // retaining at most one compiled update program per profile and effect.
+        this.scene!.removeParticleSystem(system)
+        const spare = this.spareSystems.get(system.name)
+        if (spare && spare.getCapacity() >= system.getCapacity()) {
+            system.dispose(false)
+            return
+        }
+        spare?.dispose(false)
+        system.reset()
+        this.spareSystems.set(system.name, system)
+    },
+
     retireSystem(system: GPUParticleSystem) {
         // Keep one fading generation per profile and particle type. As the
         // viewport moves, older generations otherwise accumulate for seconds.
         for (const retiring of this.retiringSystems) {
             if (retiring.system.name !== system.name) continue
             clearTimeout(retiring.timeout)
-            retiring.system.dispose(false)
+            this.recycleSystem(retiring.system)
             this.retiringSystems.delete(retiring)
             break
         }
@@ -511,8 +529,8 @@ export const StaticFireParticleManager = {
         ) + RETIRING_SYSTEM_GRACE_MS
         let retiring: RetiringParticleSystem
         const timeout = setTimeout(() => {
-            system.dispose(false)
             this.retiringSystems.delete(retiring)
+            this.recycleSystem(system)
         }, lifetimeMs)
         retiring = { system, timeout }
         this.retiringSystems.add(retiring)
@@ -528,10 +546,22 @@ export const StaticFireParticleManager = {
         const smokeFactor = smoke ? STATIC_FIRE_SMOKE_PARTICLE_FACTORS[Settings.detailLevel.level - 1] : 1
         const capacityPerSource = Math.round(config.capacity * smokeFactor)
         const emitRatePerSource = config.emitRate * smokeFactor
+        const name = `${SHARED_SYSTEM_NAME_PREFIX}${smoke ? 'Smoke' : 'Fire'}_${profile}`
+        const capacity = Math.max(1, capacityPerSource * sources.length)
+        const spare = this.spareSystems.get(name)
+        if (spare && spare.getCapacity() >= capacity) {
+            this.spareSystems.delete(name)
+            spare.particleEmitterType = createEmitter(sources, config, smoke)
+            spare.maxActiveParticleCount = capacity
+            spare.emitRate = emitRatePerSource * sources.length
+            this.scene!.addParticleSystem(spare)
+            spare.start()
+            return spare
+        }
         const system = new GPUParticleSystem(
-            `${SHARED_SYSTEM_NAME_PREFIX}${smoke ? 'Smoke' : 'Fire'}_${profile}`,
+            name,
             // Babylon defaults to two random textures as wide as the GPU allows.
-            {capacity: Math.max(1, capacityPerSource * sources.length), randomTextureSize: FIRE_RANDOM_TEXTURE_SIZE},
+            {capacity, randomTextureSize: FIRE_RANDOM_TEXTURE_SIZE},
             this.scene!,
         )
 
@@ -580,6 +610,8 @@ export const StaticFireParticleManager = {
             retiring.system.dispose(false)
         }
         this.retiringSystems.clear()
+        for (const spare of this.spareSystems.values()) spare.dispose(false)
+        this.spareSystems.clear()
     },
 
     disposeResources() {

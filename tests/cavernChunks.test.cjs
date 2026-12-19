@@ -1083,22 +1083,59 @@ test('spider nest silk draws the current indices after rebuilding a frozen batch
     }
 })
 
-test('trash piles grow in count and spread, with smaller pieces only in the two smallest sizes', async () => {
-    const babylon = await import('@babylonjs/core')
+function loadTrashPileBatches(babylon, lights) {
     const webGeometry = load('cavernWebGeometry')
     const decoration = load('cavernDecoration', {'./cavernChunks': load('cavernChunks'), './cavernWebGeometry': webGeometry})
-    const {TrashPileBatches} = load('trashPileBatches', {
+    const material = scene => new babylon.PBRMaterial('pile', scene)
+    return load('trashPileBatches', {
         '@babylonjs/core': babylon,
         '@game/world/statics/trashPile': load('../../server/darkenlight_server/src/world/statics/trashPile'),
         '../materials': {MaterialEnum1: Object.fromEntries(['WOOD_1', 'WOOD_3', 'WOOD_PLANKS_DARK', 'STEEL_1']
             .map(key => [key, {uv: {x: 0, y: 0}}]))},
-        '../scene/lights': {Lights: {addShadowCaster() {}}},
+        '../scene/lights': {Lights: {addShadowCaster() {}, removeShadowCaster() {}, ...lights}},
         './cavernDecoration': decoration,
         './cavernBiomes': load('cavernBiomes', {'./cavernDecoration': decoration}),
         './cavernWebGeometry': webGeometry,
-        './rockyCavern': {createCavernRockMaterial() {}},
-        './trashPileMaterials': {createTrashPileMaterial() {}, configureTrashPileWeather() {}},
+        './rockyCavern': {createCavernRockMaterial: material},
+        './trashPileMaterials': {createTrashPileMaterial: material, configureTrashPileWeather: mat => mat},
+    }).TrashPileBatches
+}
+
+test('rat nest batches share torch lighting in game and keep scene lights in the indoor preview', async () => {
+    const babylon = await import('@babylonjs/core')
+    const shared = new Set()
+    const TrashPileBatches = loadTrashPileBatches(babylon, {
+        registerSharedLightMesh(mesh) {
+            assert.ok(mesh.material)
+            assert.ok(!shared.has(mesh))
+            shared.add(mesh)
+        },
+        unregisterSharedLightMesh(mesh) { assert.ok(shared.delete(mesh)) },
     })
+    const engine = new babylon.NullEngine()
+    try {
+        const scene = new babylon.Scene(engine)
+        const parent = new babylon.TransformNode('mine', scene)
+        const render = batch => batch.render([{x: 0, z: 0, metadata: {trashSize: 5, trashSeed: 4213}}], () => 0, () => 0)
+        const game = new TrashPileBatches(parent)
+        render(game)
+        render(game)
+        assert.ok(scene.meshes.length > 0)
+        assert.deepEqual(shared, new Set(scene.meshes))
+        game.dispose()
+        assert.equal(shared.size, 0)
+        const preview = new TrashPileBatches(parent, 'scene')
+        render(preview)
+        assert.equal(shared.size, 0)
+        preview.dispose()
+    } finally {
+        engine.dispose()
+    }
+})
+
+test('trash piles grow in count and spread, with smaller pieces only in the two smallest sizes', async () => {
+    const babylon = await import('@babylonjs/core')
+    const TrashPileBatches = loadTrashPileBatches(babylon, {registerSharedLightMesh() {}})
     const engine = new babylon.NullEngine()
     const scene = new babylon.Scene(engine)
     const preview = new TrashPileBatches(new babylon.TransformNode('preview', scene))

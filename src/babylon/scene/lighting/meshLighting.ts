@@ -252,6 +252,24 @@ export async function compileActorLightVariants(host: MeshLightingHost, mesh: Ab
     }
 }
 
+export async function warmUpPooledActorShaders(host: MeshLightingHost) {
+    // Hidden actors miss the destination's first draw. Check their actual
+    // submeshes without borrowing the mesh or overriding lights while awaiting.
+    const materials = new Set<Material>()
+    const pending: (() => boolean)[] = []
+    for (const mesh of host.actorLightMeshes) {
+        const material = mesh.material
+        if (!material || mesh.isDisposed() || mesh.isEnabled() || materials.has(material) || !mesh.subMeshes?.length) continue
+        materials.add(material)
+        updateActorLightMesh(host, mesh)
+        for (const subMesh of mesh.subMeshes) {
+            pending.push(() => mesh.isDisposed() || mesh.isEnabled() || mesh.material !== material
+                || !host.actorLightMeshes.has(mesh) || material.isReadyForSubMesh(mesh, subMesh, false))
+        }
+    }
+    await waitForShaderPasses(pending, 'pooled actor')
+}
+
 export async function warmUpShadowCasterShaders(host: MeshLightingHost) {
     const engine = host.sunLight.getScene().getEngine()
     const staticCasters = [...host.filteredStaticShadowCasters, ...host.actorStaticShadowCasters,
@@ -286,11 +304,16 @@ export async function warmUpShadowCasterShaders(host: MeshLightingHost) {
                         mesh.thinInstanceCount = 1
                     }
                     const previousPass = engine.currentRenderPassId
+                    const colorWrite = engine.getColorWrite()
                     engine.currentRenderPassId = map.renderPassId
                     try {
+                        // Match ShadowGenerator's depth-only PCF pass. Standalone
+                        // shadow wrappers compile a different base effect for it.
+                        if (generator.usePercentageCloserFiltering) engine.setColorWrite(false)
                         const instanced = engine.getCaps().instancedArrays && (mesh.hasThinInstances || mesh.instances.length > 0)
                         return generator.isReady(subMesh, instanced, transparent)
                     } finally {
+                        if (generator.usePercentageCloserFiltering) engine.setColorWrite(colorWrite)
                         engine.currentRenderPassId = previousPass
                         if (mesh.thinInstanceCount !== count) mesh.thinInstanceCount = count
                     }
@@ -298,13 +321,17 @@ export async function warmUpShadowCasterShaders(host: MeshLightingHost) {
             }
         }
     }
+    await waitForShaderPasses(pending, 'shadow caster')
+}
+
+async function waitForShaderPasses(pending: (() => boolean)[], label: string) {
     const deadline = performance.now() + 10_000
     let waiting = pending
     while (waiting.length > 0) {
         waiting = waiting.filter(check => !check())
         if (!waiting.length) return
         if (performance.now() >= deadline) {
-            console.warn(`Timed out warming ${waiting.length} shadow caster shader passes`)
+            console.warn(`Timed out warming ${waiting.length} ${label} shader passes`)
             return
         }
         await new Promise(resolve => setTimeout(resolve, 16))
@@ -606,8 +633,8 @@ export function pruneDisposedMeshReferences(host: MeshLightingHost) {
 
 const preparedMaterials = new WeakSet<Material>()
 
-// Keep binding lights, animation matrices and plugin uniforms every draw. Only
-// reuse shader readiness for a clean variant in the main camera's frozen list.
+// Moving the camera rebuilds the visible list, but doesn't change shader
+// variants. New submeshes and material or light changes still take the full path.
 function reuseReadyShader(material: Material) {
     if (preparedMaterials.has(material) || !(material instanceof PBRBaseMaterial || material instanceof StandardMaterial)) return
     preparedMaterials.add(material)
@@ -616,9 +643,11 @@ function reuseReadyShader(material: Material) {
     const check = material.isReadyForSubMesh
     material.isReadyForSubMesh = function(mesh, subMesh, useInstances = false) {
         const defines = subMesh.materialDefines
-        if (scene._activeMeshesFrozen && !this.checkReadyOnEveryCall && defines && !defines.isDirty
+        const camera = scene.activeCamera
+        if (camera && !camera.outputRenderTarget && engine.currentRenderPassId === camera.renderPassId
+            && !this.checkReadyOnEveryCall && defines && !defines.isDirty
             && subMesh._drawWrapper._wasPreviouslyReady && subMesh._drawWrapper.materialContext === this._materialContext
-            && subMesh.effect?.isReady() && !scene.activeCamera?.outputRenderTarget && !defines.MULTIVIEW) {
+            && subMesh.effect?.isReady() && !defines.MULTIVIEW && !scene.useOrderIndependentTransparency) {
             // Babylon checks these even when no dirty flag was raised (notably
             // depth-only passes, clip planes and changing thin instance counts).
             PrepareDefinesForFrameBoundValues(scene, engine, this, defines, useInstances, null, subMesh.getRenderingMesh().hasThinInstances)

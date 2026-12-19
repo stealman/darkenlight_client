@@ -1,5 +1,5 @@
 import type { Vector3 } from '@babylonjs/core'
-import type { OverlayCanvasView } from '@/gui/canvasTextUtils'
+import { createOverlayRaster, type OverlayCanvasView } from '@/gui/canvasTextUtils'
 import { MonsterManager } from '@/babylon/monsters/monsterManager'
 import { CharacterManager } from '@/babylon/character/characterManager'
 import { MyPlayer } from '@/data/myPlayer'
@@ -12,16 +12,48 @@ interface AnimatedHpBar {
     lastSeenAt: number
 }
 
+function createHealingMarker(self: boolean) {
+    const cross = createOverlayRaster(20, 20)
+    const halo = createOverlayRaster(64, 64)
+    const drawCross = (ctx: CanvasRenderingContext2D, size: number, thickness: number) => {
+        ctx.beginPath()
+        ctx.rect(-thickness / 2, -size / 2, thickness, size)
+        ctx.rect(-size / 2, -thickness / 2, size, thickness)
+        ctx.fill()
+    }
+
+    // Bake the soft edge once per colour and pixel density.
+    halo.ctx.translate(32, 32)
+    halo.ctx.fillStyle = self ? '#ff4436' : '#4eff52'
+    halo.ctx.shadowColor = halo.ctx.fillStyle
+    halo.ctx.shadowBlur = 16 * (window.devicePixelRatio || 1)
+    drawCross(halo.ctx, 18, 8)
+
+    cross.ctx.translate(10, 10)
+    cross.ctx.fillStyle = 'rgba(0, 0, 0, .9)'
+    drawCross(cross.ctx, 17, 7)
+    const gradient = cross.ctx.createLinearGradient(-7.5, -7.5, 7.5, 7.5)
+    gradient.addColorStop(0, self ? '#ffc4b2' : '#dbffca')
+    gradient.addColorStop(0.45, self ? '#ef392d' : '#40ee4f')
+    gradient.addColorStop(1, self ? '#8e0e13' : '#0c7d24')
+    cross.ctx.fillStyle = gradient
+    drawCross(cross.ctx, 15, 5)
+    return {cross: cross.canvas, halo: halo.canvas}
+}
 
 export class OverlayIndicators {
     damagedBarBackground: HTMLCanvasElement | null = null
     animatedHpBars = new WeakMap<object, AnimatedHpBar>()
     monsterAggroAlerts = new Map<number, {worldId: number, startedAt: number}>()
     aggroAlertIcon: HTMLCanvasElement | null = null
+    private markerDpr = 0
+    private selfHealing!: ReturnType<typeof createHealingMarker>
+    private allyHealing!: ReturnType<typeof createHealingMarker>
 
     constructor(private readonly view: OverlayCanvasView) {}
 
     initialize() {
+        this.onResize()
         if (!this.damagedBarBackground) {
             // Rasterize the rounded background once; frame rendering only copies pixels.
             const background = document.createElement('canvas')
@@ -59,7 +91,13 @@ export class OverlayIndicators {
         this.animatedHpBars = new WeakMap<object, AnimatedHpBar>()
     }
 
-    onResize() {}
+    onResize() {
+        const dpr = window.devicePixelRatio || 1
+        if (dpr === this.markerDpr) return
+        this.selfHealing = createHealingMarker(true)
+        this.allyHealing = createHealingMarker(false)
+        this.markerDpr = dpr
+    }
 
     addMonsterAggroAlert(data: MonsterAggroAlertData) {
         if (data.worldId !== MyPlayer.worldId) return
@@ -222,44 +260,15 @@ export class OverlayIndicators {
         const ctx = this.view.ctx!
         const x = pos.x + 40
 
-        const size = 15
-        const thickness = 5
         const pulse = (Math.sin(time / 200) + 1) / 2
         const alpha = 0.2 + pulse * 0.65
-        const glowColor = healSelf ? '255, 68, 54' : '78, 255, 82'
-        const fillGradient = ctx.createLinearGradient(x - size / 2, pos.y - size / 2, x + size / 2, pos.y + size / 2)
-
-        if (healSelf) {
-            fillGradient.addColorStop(0, `rgba(255, 196, 178, ${alpha})`)
-            fillGradient.addColorStop(0.45, `rgba(239, 57, 45, ${alpha})`)
-            fillGradient.addColorStop(1, `rgba(142, 14, 19, ${alpha})`)
-        } else {
-            fillGradient.addColorStop(0, `rgba(219, 255, 202, ${alpha})`)
-            fillGradient.addColorStop(0.45, `rgba(64, 238, 79, ${alpha})`)
-            fillGradient.addColorStop(1, `rgba(12, 125, 36, ${alpha})`)
-        }
-
-        const drawCross = (crossSize: number, crossThickness: number) => {
-            ctx.beginPath()
-            ctx.rect(x - crossThickness / 2, pos.y - crossSize / 2, crossThickness, crossSize)
-            ctx.rect(x - crossSize / 2, pos.y - crossThickness / 2, crossSize, crossThickness)
-            ctx.fill()
-        }
-
-        // A softly pulsing halo gives healing a presence without obscuring the scene.
+        const marker = healSelf ? this.selfHealing : this.allyHealing
+        const diameter = 48 + 16 * pulse
         ctx.save()
-        ctx.fillStyle = `rgba(${glowColor}, ${alpha * (0.25 + pulse * 0.4)})`
-        ctx.shadowColor = `rgba(${glowColor}, ${alpha * 0.95})`
-        ctx.shadowBlur = 9 + pulse * 10
-        drawCross(size + 3, thickness + 3)
+        ctx.globalAlpha = alpha * (0.25 + pulse * 0.4)
+        ctx.drawImage(marker.halo, x - diameter / 2, pos.y - diameter / 2, diameter, diameter)
+        ctx.globalAlpha = alpha
+        ctx.drawImage(marker.cross, x - 10, pos.y - 10, 20, 20)
         ctx.restore()
-
-        // Dark outline keeps the glow readable over bright terrain.
-        ctx.fillStyle = `rgba(0, 0, 0, ${alpha * 0.9})`
-        drawCross(size + 2, thickness + 2)
-
-        ctx.fillStyle = fillGradient
-        drawCross(size, thickness)
     }
-
 }

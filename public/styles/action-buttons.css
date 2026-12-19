@@ -191,57 +191,42 @@ div.action-button.cooldown-active::after {
 }
 
 div.action-button.toggled {
-    border-color: rgba(230, 220, 160, 0.8);
-    filter: brightness(1.1);
-    box-shadow:
-            inset 0 0 6px rgba(230, 220, 160, 1),
-            0 0 6px rgba(230, 220, 198, 0.35);
-    animation: toggledPulse 1.6s ease-in-out infinite;
+    --action-glow: 230, 220, 160;
 }
 
 div.action-button.active,
-div.action-button.cooldown-active {
-    border-color: rgba(230, 60, 60, 0.8);
+div.action-button.cooldown-active,
+div.gui-action-button.active {
+    --action-glow: 230, 60, 60;
+}
+
+div.action-button:is(.toggled, .active, .cooldown-active),
+div.gui-action-button.active {
+    border-color: rgba(var(--action-glow), 0.8);
     filter: brightness(1.1);
+    overflow: visible;
+}
+
+div.action-button:is(.toggled, .active, .cooldown-active) > :is(img.action-icon, .action-button-cooldown-overlay),
+div.gui-action-button.active > img.action-icon {
+    border-radius: inherit;
+}
+
+/* Pulse only the underlay. The icon, selected frame and cooldown stay opaque. */
+div.action-button:is(.toggled, .active, .cooldown-active)::before,
+div#opportunity-action-buttons div.gui-action-button.active::before {
     box-shadow:
-            inset 0 0 6px rgba(230, 60, 60, 1),
-            0 0 6px rgba(230, 60, 60, 0.35);
-    animation: activePulse 1.6s ease-in-out infinite;
+        inset 0 0 0 1px rgba(var(--action-glow), .65),
+        inset 0 0 0 3px rgba(var(--action-glow), .35),
+        inset 0 0 0 6px rgba(var(--action-glow), .16),
+        0 0 0 1px rgba(var(--action-glow), .22),
+        0 0 0 3px rgba(var(--action-glow), .12),
+        0 0 0 6px rgba(var(--action-glow), .06);
+    animation: actionGlowPulse 1.6s ease-in-out infinite;
 }
 
-@keyframes toggledPulse {
-    0% {
-        box-shadow:
-                inset 0 0 6px rgba(230, 220, 160, 0.4),
-                0 0 6px rgba(230, 220, 160, 0.35);
-    }
-    50% {
-        box-shadow:
-                inset 0 0 12px rgba(230, 220, 160, 1),
-                0 0 16px rgba(230, 220, 160, 0.6);
-    }
-    100% {
-        box-shadow:
-                inset 0 0 6px rgba(230, 220, 160, 0.4),
-                0 0 6px rgba(230, 220, 160, 0.35);
-    }
-}
-
-@keyframes activePulse {
-    0% {
-        box-shadow:
-                inset 0 0 6px rgba(230, 60, 60, 0.4),
-                0 0 6px rgba(230, 60, 60, 0.35);
-    }
-    50% {
-        box-shadow:
-                inset 0 0 12px rgba(230, 60, 60, 1),
-                0 0 16px rgba(230, 60, 60, 0.6);
-    }
-    100% {
-        box-shadow:
-                inset 0 0 6px rgba(230, 60, 60, 0.4),
-                0 0 6px rgba(230, 60, 60, 0.35);
-    }
+@keyframes actionGlowPulse {
+    0%, 100% { opacity: .45; }
+    50% { opacity: 1; }
 }
 

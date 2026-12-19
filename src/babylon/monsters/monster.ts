@@ -211,7 +211,9 @@ export class Monster implements Attackable, EffectTarget {
             this.lookAngle = this.moveAngle
         }
 
-        this.logicYpos = Utils.calculateCharacterYPos(this.pos.x, this.pos.z, 0.4)
+        if (target != null || this.insideView) {
+            this.logicYpos = Utils.calculateCharacterYPos(this.pos.x, this.pos.z, 0.4)
+        }
         if (target != null) this.resolveStepMark(actualTime, false)
     }
 
@@ -254,6 +256,8 @@ export class Monster implements Attackable, EffectTarget {
 
     setVisible(visible: boolean) {
         if (visible && !this.insideView) {
+            // A stationary monster may have received new terrain while out of view.
+            this.logicYpos = Utils.calculateCharacterYPos(this.pos.x, this.pos.z, 0.4)
             this.model.addToView()
         } else if (!visible && this.insideView) {
             this.model.removeFromView()

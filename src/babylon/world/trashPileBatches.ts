@@ -215,7 +215,7 @@ export class TrashPileBatches {
     private readonly parts = new Map<Part, Mesh>()
     private readonly materials = new Map<Surface, PileMaterial>()
 
-    constructor(private readonly parent: TransformNode) {}
+    constructor(private readonly parent: TransformNode, private readonly lighting: 'shared' | 'scene' = 'shared') {}
 
     render(piles: readonly TrashPilePlacement[], groundAt: CavernWebHeightAt,
         biomeAt: (x: number, z: number) => CavernBiome | undefined, mudAt?: MudAt) {
@@ -266,6 +266,7 @@ export class TrashPileBatches {
         else if (part === 'stone') rockMesh(mesh)
         else shardMesh(mesh, part)
         mesh.material = this.getMaterial(part === 'stone' ? 'stone' : isCloth(part) ? 'cloth' : 'scrap')
+        if (this.lighting === 'shared') Lights.registerSharedLightMesh(mesh)
         Lights.addShadowCaster(mesh, true, true, false, false, undefined, false, false)
         this.parts.set(part, mesh)
         return mesh
@@ -273,6 +274,7 @@ export class TrashPileBatches {
 
     dispose() {
         for (const mesh of this.parts.values()) {
+            if (this.lighting === 'shared') Lights.unregisterSharedLightMesh(mesh)
             Lights.removeShadowCaster(mesh, true, true)
             mesh.dispose(false, false)
         }

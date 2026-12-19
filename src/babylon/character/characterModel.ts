@@ -365,8 +365,9 @@ export class CharacterModel implements EquipBearer {
                 : undefined
             this.weaponEquipItem.setWeaponElementalEffect(show ? enchant : undefined, progress)
         }
-        this.equipSet.forEach((item) => {
-            item.onFrame()
+        // Joint attachments are sampled by EquipManager after Babylon animates the skeleton.
+        this.equipSet.forEach(item => {
+            if (!item.attachmentWorldMatrix) item.onFrame()
         })
     }
 

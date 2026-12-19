@@ -250,7 +250,7 @@ export function createIndoorPreview(
     let water: CavernWaterSurface | undefined
     const webPreview = new CavernWebDecorationPreview(stage)
     const nestPreview = new SpiderNestBatches(stage)
-    const trashPreview = new TrashPileBatches(stage)
+    const trashPreview = new TrashPileBatches(stage, 'scene')
     let placedNests: SpiderNestPlacement[] = []
     let placedTrashPiles: TrashPilePlacement[] = []
     const camera = new ArcRotateCamera('indoorPreviewCamera', -Math.PI * 0.75, 0.85, 32, cavePosition(0, 0), scene)

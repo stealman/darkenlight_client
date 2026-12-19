@@ -179,13 +179,8 @@ export const MyStatusPanel = {
             if (!iconEl) {
                 iconEl = this.createAffectIconEl(affectGroup)
                 this.affectIconEls.set(affectGroup.id, iconEl)
-            } else {
-                this.updateAffectIconEl(iconEl, affectGroup, affectGroup.id === firstAdverseAffectId)
             }
-
-            if (!iconEl.isConnected) {
-                this.updateAffectIconEl(iconEl, affectGroup, affectGroup.id === firstAdverseAffectId)
-            }
+            this.updateAffectIconEl(iconEl, affectGroup, affectGroup.id === firstAdverseAffectId)
             const row = affectGroup.isAdverse() ? this.adverseIconsEl : this.affectsIconsEl
             row.appendChild(iconEl)
         }
@@ -204,8 +199,6 @@ export const MyStatusPanel = {
         imageEl.alt = ''
         iconEl.appendChild(imageEl)
 
-        this.updateAffectIconEl(iconEl, affectGroup, false)
-
         return iconEl
     },
 
@@ -218,7 +211,7 @@ export const MyStatusPanel = {
         const imageEl = iconEl.querySelector('.affectIconImage') as HTMLImageElement | null
         if (imageEl) {
             const iconUrl = affectGroup.getImageUrl()
-            imageEl.src = iconUrl
+            if (imageEl.getAttribute('src') !== iconUrl) imageEl.src = iconUrl
             imageEl.style.display = iconUrl ? 'block' : 'none'
             iconEl.classList.toggle('affectIcon--item', isItemIconUrl(iconUrl))
         }

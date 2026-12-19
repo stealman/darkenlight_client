@@ -1,5 +1,5 @@
 import { MaterialPluginBase, PBRBaseMaterial, StandardMaterial } from '@babylonjs/core'
-import type { AbstractEngine, Color3, Material, Scene, SubMesh, UniformBuffer, Vector3 } from '@babylonjs/core'
+import type { AbstractEngine, Color3, Light, Material, Scene, SubMesh, UniformBuffer, Vector3 } from '@babylonjs/core'
 import { Settings } from '@/settings/settings'
 import { STATIC_SHADER_LIGHT_LIMITS } from './lightConfig'
 import type { StaticLightingHost } from './staticLighting'
@@ -27,6 +27,10 @@ export function addStaticShaderLighting(material: Material | null | undefined) {
 
 class StaticShaderLighting extends MaterialPluginBase {
     private readonly layout = layouts[Settings.detailLevel.level - 1]
+    private lastBuffer?: UniformBuffer
+    private lastRenderId = -1
+    private readonly lastLights: Light[] = []
+    private empty = false
 
     constructor(material: Material) {
         super(material, name, 320)
@@ -50,6 +54,23 @@ class StaticShaderLighting extends MaterialPluginBase {
         const host = hosts.get(scene)!
         const slots = this.layout.slots
         const lights = subMesh.getRenderingMesh().lightSources
+        const partial = lights.length < host.staticLightSlots.length + (host.indoor ? 1 : 2)
+        // Only a material UBO retains values across binds. A shared material
+        // can alternate between actors with different subsets of spotlights.
+        if (buffer.useUbo) {
+            const renderId = scene.getRenderId()
+            if (buffer === this.lastBuffer) {
+                if (this.empty && !partial && !host.shaderLights.length) return
+                if (this.lastRenderId === renderId && this.lastLights.length === lights.length
+                    && this.matchesLights(lights)) return
+            }
+            this.lastBuffer = buffer
+            this.lastRenderId = renderId
+            this.lastLights.length = lights.length
+            for (let i = 0; i < lights.length; i++) this.lastLights[i] = lights[i]
+        } else {
+            this.lastBuffer = undefined
+        }
         let count = 0
         for (const source of host.shaderLights) {
             if (source.shaderIntensity <= 0 || count === slots.length) continue
@@ -62,7 +83,7 @@ class StaticShaderLighting extends MaterialPluginBase {
                 source.shaderDirection, source.shaderCutoff, source.profile.color, intensity)
         }
         // Actors and trees use a smaller light list. Fill only spare uniforms.
-        if (lights.length < host.staticLightSlots.length + (host.indoor ? 1 : 2)) {
+        if (partial) {
             for (const slot of host.staticLightSlots) {
                 if (count === slots.length) break
                 const light = slot.light
@@ -73,6 +94,12 @@ class StaticShaderLighting extends MaterialPluginBase {
         }
         // The first zero range terminates the packed list, including on frozen materials.
         if (count < slots.length) buffer.updateFloat4(slots[count].pos, 0, 0, 0, 0)
+        this.empty = count === 0
+    }
+
+    private matchesLights(lights: Light[]) {
+        for (let i = 0; i < lights.length; i++) if (lights[i] !== this.lastLights[i]) return false
+        return true
     }
 
     getCustomCode(shaderType: string): Record<string, string> | null {

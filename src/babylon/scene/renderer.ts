@@ -30,6 +30,7 @@ import { GMManager} from '@/gm/GM'
 import { OverlayManager } from '@/gui/overlay/overlayManager'
 import { TargetingManager } from '@/gui/targettingManager'
 import { StepMarksRenderer } from '@/babylon/world/stepMarksRenderer'
+import { getCavernDustTexture } from '@/babylon/world/cavernDust'
 import { FOG_ENABLED, Lights } from '@/babylon/scene/lights'
 import { FightSplatsRenderer } from '@/babylon/world/fightSplatsRenderer'
 import { OnScreenMessageManager } from '@/gui/onScreenMessageManager'
@@ -452,6 +453,8 @@ export const Renderer = {
         AudioManager.setAmbientSoundForEnvironment(this.environmentType)
         this.brightnessChanged()
         Lights.setIndoor(this.environmentType === 'indoor')
+        // Rasterize the shared dust gradients during loading, before the first footfall.
+        if (this.environmentType === 'indoor') getCavernDustTexture(this.scene)
         ViewportManager.viewPortInitialized = false
         WorldRenderer.lastPos = null
     },

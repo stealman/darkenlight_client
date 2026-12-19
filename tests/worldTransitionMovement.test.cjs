@@ -61,11 +61,12 @@ test('world transition blocks held input and movement until destination data and
     player.setAction = noop
     const worldRenderer = {block1: null, renderWorld() {calls.push('render world')}}
     const lights = {indoor: false, synchronizeDayNightCycle: noop}
+    const worldLoading = {value: true}
     let cavernReady = false
     const {MessageProcessor: processor} = load('src/network/messageProcessor.ts', {
         '@/data/myPlayer': {MyPlayer: player},
         '@/GameManager': {GameManager: {started: true}},
-        '@/gui/worldLoading': {coverWorld: noop, worldLoading: {value: true}},
+        '@/gui/worldLoading': {coverWorld: noop, worldLoading},
         '@/data/storyManager': {StoryManager: {onWorldReady: noop}},
         '@/babylon/item/equipManager': {EquipManager: {pendingModels: new Set()}},
         '@/babylon/scene/renderer': {Renderer: {environmentType: 'outdoor', prepareGameView: noop, scene: {
@@ -75,7 +76,8 @@ test('world transition blocks held input and movement until destination data and
         '@/babylon/scene/lights': {Lights: lights},
         '@/gm/GM': {GMManager: {indoorTerrain: {value: false}}},
         '@/babylon/world/weather/weatherManager': {WeatherManager: {setEnabled: noop}},
-        '@/babylon/world/terrainManager': {TerrainManager: {setSeaWaterLevel: noop, cavernTerrain: {isReadyAt: () => cavernReady}}},
+        '@/babylon/world/terrainManager': {TerrainManager: {setSeaWaterLevel: noop, cavernTerrain: {isReadyAt: () => cavernReady},
+            currentCavern: {isVisibleTerrainReady: () => cavernReady}}},
         '@/utils/minimap': {MiniMap: {setEnvironmentType: noop, updateMiniMap: noop}},
         '@/data/worldDataManager': {WorldDataManager: {replaceWorldData: noop, prepareTerrainRenderData: noop, worldDataMap: new Map()}},
         '@/data/worldAreaManager': {WorldAreaManager: {setWorld: noop}},
@@ -124,12 +126,27 @@ test('world transition blocks held input and movement until destination data and
 
     // A cave can render several frames before the baked destination is available.
     lights.indoor = true
+    worldLoading.value = true
+    lights.destinationShadersPending = true
+    let warmups = 0, finish
+    lights.warmUpDestinationShaders = () => {
+        warmups++
+        lights.destinationShadersPending = false
+        return new Promise(resolve => {finish = resolve})
+    }
     processor.processCharacterTeleport({id: 1, x: 100, y: 2, z: 84, departure: false})
     const arrival = afterRender.shift()
     arrival()
     arrival()
     assert.equal(player.worldTransitionPending, true)
     cavernReady = true
+    assert.equal(warmups, 0)
+    arrival()
+    arrival()
+    assert.equal(warmups, 1)
+    assert.equal(player.worldTransitionPending, true)
+    finish()
+    await new Promise(resolve => setImmediate(resolve))
     arrival()
     assert.equal(player.worldTransitionPending, false)
 })

@@ -74,6 +74,7 @@ import {
     updateSharedLightMeshes,
     warmActorMaterial,
     warmLocalPlayerLightMaterial,
+    warmUpPooledActorShaders,
     warmUpShadowCasterShaders,
 } from '@/babylon/scene/lighting/meshLighting'
 
@@ -103,6 +104,7 @@ export const Lights = {
     localPlayerLightWarmups: new WeakMap<Material, Promise<void>>(),
     localPlayerLightWarmingMeshes: new Set<AbstractMesh>(),
     dayNightShadersWarmed: false,
+    destinationShadersPending: false,
     staticLightFlickerTime: 0,
     actorStaticShadowCasterUpdateTime: 0,
     staticLightAssignmentUpdateTime: 0,
@@ -126,6 +128,7 @@ export const Lights = {
         resetStaticLighting(this)
         resetMeshLighting(this)
         this.dayNightShadersWarmed = false
+        this.destinationShadersPending = false
         this.indoor = false
         this.insideBuilding = false
         this.buildingInteriorBlend = 0
@@ -337,6 +340,13 @@ export const Lights = {
         }
     },
 
+    async warmUpDestinationShaders() {
+        this.destinationShadersPending = false
+        const pending = [warmUpPooledActorShaders(this)]
+        if (Settings.isShadowsEnabled()) pending.push(warmUpShadowCasterShaders(this))
+        await Promise.all(pending)
+    },
+
     attachPersonalLight(parent: TransformNode) {
         this.personalLight.parent = parent
         this.personalLightYaw = undefined
@@ -371,6 +381,11 @@ export const Lights = {
     },
 
     setIndoor(indoor: boolean) {
+        if (indoor !== this.indoor) {
+            this.actorMaterialWarmups = new WeakMap()
+            this.localPlayerLightWarmups = new WeakMap()
+            this.destinationShadersPending = this.dayNightShadersWarmed
+        }
         if (indoor !== this.indoor && Settings.isShadowsEnabled()) {
             const shadow = this.personalShadow
             shadow.filter = indoor ? ShadowGenerator.FILTER_PCF : ShadowGenerator.FILTER_POISSONSAMPLING

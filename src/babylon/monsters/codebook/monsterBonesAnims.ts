@@ -122,10 +122,11 @@ export const MonsterBonesAnims = {
         const head = model.headBone?.getTransformNode()
         const attackClip = (name: string, from: number, to: number, lift: number) =>
             template.getAnimationClip(name, from, to, head ? animation => {
-                const rotation = animation.targetedAnimations.find(track =>
+                const headTrack = animation.targetedAnimations.find(track =>
                     track.target === head && track.animation.targetProperty === 'rotationQuaternion',
-                )?.animation
-                if (!rotation) return
+                )
+                if (!headTrack) return
+                const rotation = headTrack.animation = headTrack.animation.clone()
                 rotation.setKeys(rotation.getKeys().map(key => {
                     if (key.frame <= from || key.frame >= to) return key
                     const progress = (key.frame - from) / (to - from)

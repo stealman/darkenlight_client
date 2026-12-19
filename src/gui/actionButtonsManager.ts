@@ -261,6 +261,8 @@ class ActionButton {
 
     setCooldownPercent(percent: number) {
         const safePercent = Math.max(0, Math.min(100, percent))
+        // Ready buttons are polled every other frame, often for the entire session.
+        if (safePercent === 100 && this.cooldownOverlayEl!.style.display === 'none') return
         this.cooldownOverlayEl!.style.setProperty('--cooldown-progress', safePercent.toString())
 
         if (safePercent >= 100) {
@@ -271,7 +273,7 @@ class ActionButton {
 
         this.cooldownOverlayEl!.style.display = 'block'
         if (!this.active) {
-            this.htmlEl!.classList.add('cooldown-active')
+            this.htmlEl!.classList.toggle('cooldown-active', true)
         }
     }
 

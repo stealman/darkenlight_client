@@ -5,7 +5,7 @@ const {join} = require('node:path')
 const ts = require('typescript')
 
 function loadModule(path, dependencies) {
-    const source = readFileSync(join(__dirname, '../src', path), 'utf8')
+    const source = readFileSync(join(__dirname, '../src', path), 'utf8').replaceAll('import.meta.hot', 'undefined')
     const compiled = ts.transpileModule(source, {
         compilerOptions: {module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020},
     }).outputText
@@ -304,7 +304,7 @@ test('high and medium refresh moving shadows every other frame and throttle stat
     }
 })
 
-test('frozen visible meshes reuse only clean shader variants and still bind each frame', async () => {
+test('moving and frozen cameras reuse only clean main-pass shader variants and still bind each frame', async () => {
     const core = await import('@babylonjs/core/index.js')
     const {registerSharedLightMesh} = loadModule('babylon/scene/lighting/meshLighting.ts', {
         '@babylonjs/core': core,
@@ -333,6 +333,9 @@ test('frozen visible meshes reuse only clean shader variants and still bind each
             const before = checks
             const bound = binds
             scene.render()
+            scene._activeMeshesFrozen = false
+            scene.activeCamera.position.x += 0.1
+            scene.render()
             assert.equal(checks, before)
             assert.ok(binds > bound)
             const sub = mesh.subMeshes[0]
@@ -349,10 +352,63 @@ test('frozen visible meshes reuse only clean shader variants and still bind each
             engine.setColorWrite(true)
             recheck()
             recheck(true)
-            scene._activeMeshesFrozen = false
+            engine.currentRenderPassId = engine.createRenderPassId('test secondary pass')
             recheck()
+            engine.releaseRenderPassId(engine.currentRenderPassId)
+            engine.currentRenderPassId = scene.activeCamera.renderPassId
             mesh.dispose()
         }
+    } finally {
+        engine.dispose()
+    }
+})
+
+test('destination warm-up deduplicates hidden actors and restores the pass even on shadow failure', async () => {
+    const core = await import('@babylonjs/core/index.js')
+    const {resetMeshLighting, warmUpPooledActorShaders, warmUpShadowCasterShaders} =
+        loadModule('babylon/scene/lighting/meshLighting.ts', {
+            '@babylonjs/core': core,
+            '@/babylon/scene/lighting/staticLighting': {getActorStaticLightLimit: () => 0, getStaticLightLimit: () => 0},
+        })
+    const engine = new core.NullEngine()
+    try {
+        const scene = new core.Scene(engine)
+        const material = new core.StandardMaterial('actor', scene)
+        const host = {indoor: true, sunLight: new core.DirectionalLight('sun', core.Vector3.Down(), scene),
+            personalLight: new core.HemisphericLight('personal', core.Vector3.Up(), scene), staticLightSlots: [],
+            shadow: {getShadowMap: () => null}, staticShadowGenerators: []}
+        resetMeshLighting(host)
+        const actors = [true, false, false].map(enabled => {
+            const mesh = core.MeshBuilder.CreateBox('actor', {}, scene)
+            mesh.material = material
+            mesh.setEnabled(enabled)
+            host.actorLightMeshes.add(mesh)
+            return mesh
+        })
+        let checks = 0
+        material.isReadyForSubMesh = mesh => {
+            checks++
+            assert.equal(mesh, actors[1])
+            assert.deepEqual(mesh.lightSources, [host.personalLight])
+            return true
+        }
+        await warmUpPooledActorShaders(host)
+        assert.equal(checks, 1)
+        const pass = engine.currentRenderPassId
+        const shadowPass = engine.createRenderPassId('personal shadow')
+        host.personalShadow = {
+            getShadowMap: () => ({renderList: [actors[1]], renderPassId: shadowPass}),
+            usePercentageCloserFiltering: true,
+            isReady() {
+                assert.equal(engine.currentRenderPassId, shadowPass)
+                assert.equal(engine.getColorWrite(), false)
+                throw new Error('test shader failure')
+            },
+        }
+        engine.setColorWrite(true)
+        await assert.rejects(warmUpShadowCasterShaders(host), /test shader failure/)
+        assert.equal(engine.currentRenderPassId, pass)
+        assert.equal(engine.getColorWrite(), true)
     } finally {
         engine.dispose()
     }
@@ -903,6 +959,68 @@ test('personal shadow casters refresh even without static lights', async () => {
     assert.equal(updates, 2)
 })
 
+test('static smoke reuses a detached GPU system with new emitters and releases it on scene disposal', async ({mock}) => {
+    mock.timers.enable({apis: ['setTimeout']})
+    const core = await import('@babylonjs/core/index.js')
+    const scene = {
+        particleSystems: [], onDisposeObservable: new core.Observable(),
+        addParticleSystem(system) { this.particleSystems.push(system) },
+        removeParticleSystem(system) { this.particleSystems = this.particleSystems.filter(s => s !== system) },
+    }
+    class Smoke {
+        static IsSupported = true
+        gravity = core.Vector3.Zero()
+        constructor(name, options) {
+            this.name = name
+            this.capacity = options.capacity
+            scene.addParticleSystem(this)
+        }
+        getCapacity() { return this.capacity }
+        addColorGradient() {}
+        start() { this.running = true }
+        stop() { this.running = false }
+        reset() { this.cleared = true }
+        dispose() { this.disposed = true; scene.removeParticleSystem(this) }
+    }
+    const {StaticFireParticleManager: fires} = loadModule('babylon/world/statics/staticFireParticleManager.ts', {
+        '@babylonjs/core': {...core, GPUParticleSystem: Smoke, Texture: class {dispose() {}},
+            ShaderStore: {ShadersStore: {gpuUpdateParticlesVertexShader: 'STATIC_FIRE_BALLISTIC_EMITTER'}, ShadersStoreWGSL: {}}},
+        '@/babylon/scene/lighting/lightConfig': {USE_SHARED_GPU_STATIC_FIRE_PARTICLES: true, STATIC_FIRE_SMOKE_PARTICLE_FACTORS: [1]},
+        '@/settings/settings': {Settings: {detailLevel: {level: 1}}},
+    })
+    const add = x => fires.register(scene, String(x), {profile: 'wallTorch', x, y: 1, z: 2,
+        smokeHalfWidth: 0, smokeHalfDepth: 0, smokeMinY: 0, smokeMaxY: 1})
+    add(1)
+    add(2)
+    fires.flush()
+    const first = scene.particleSystems[0]
+    fires.unregister('1')
+    fires.unregister('2')
+    fires.flush()
+    assert.equal(first.running, false)
+    mock.timers.tick(10000)
+    assert.equal(scene.particleSystems.length, 0)
+    assert.ok(first.cleared)
+    add(3)
+    fires.flush()
+    assert.deepEqual(scene.particleSystems, [first])
+    assert.ok(first.running)
+    assert.equal(first.maxActiveParticleCount, first.getCapacity() / 2)
+    const point = core.Vector3.Zero()
+    first.particleEmitterType.particlePositionGenerator(0, null, point)
+    assert.equal(point.x, 3)
+    add(4)
+    add(5)
+    fires.flush()
+    mock.timers.tick(10000)
+    assert.equal(scene.particleSystems.length, 1)
+    assert.equal(fires.spareSystems.size, 1)
+    scene.onDisposeObservable.notifyObservers(scene)
+    assert.equal(scene.particleSystems.length, 0)
+    assert.equal(fires.spareSystems.size, 0)
+    assert.ok(first.disposed)
+})
+
 test('static lights share intensity during handoff and respect both budgets', async () => {
     const core = await import('@babylonjs/core/index.js')
     const config = loadModule('babylon/scene/lighting/lightConfig.ts', {'@babylonjs/core': core})
@@ -945,6 +1063,31 @@ test('static lights share intensity during handoff and respect both budgets', as
         mesh.lightSources.push(omitted)
         bind()
         assert.equal(uniforms.staticPos1[3], 0)
+        const writes = []
+        const buffer = {useUbo: true, updateFloat4: (name, ...values) => writes.push([name, ...values])}
+        const draw = (ubo = buffer) => {
+            writes.length = 0
+            plugin.hardBindForSubMesh(ubo, scene, engine, {getRenderingMesh: () => mesh})
+            return writes.length
+        }
+        assert.ok(draw() > 0)
+        assert.equal(draw(), 0)
+        mesh.lightSources.pop()
+        assert.ok(draw() > 0)
+        const other = mesh.lightSources[1]
+        mesh.lightSources[1] = omitted
+        assert.ok(draw() > 0, 'same length, different lights')
+        assert.deepEqual(writes.find(w => w[0] === 'staticPos1').slice(1), [other.position.x, 2, 0, 10])
+        mesh.lightSources[1] = other
+        mesh.lightSources.push(omitted)
+        assert.ok(draw() > 0)
+        assert.ok(draw({...buffer}) > 0, 'new material buffer')
+        assert.ok(draw() > 0)
+        scene.incrementRenderId()
+        assert.ok(draw() > 0, 'refresh animated lights in a new pass')
+        const plain = {...buffer, useUbo: false}
+        assert.ok(draw(plain) > 0)
+        assert.ok(draw(plain) > 0)
         pos.x = real
         let blended = false
         for (let i = 0; i < 20; i++) {
@@ -973,6 +1116,11 @@ test('static lights share intensity during handoff and respect both budgets', as
         for (let i = 0; i < 10; i++) tick()
         assert.equal(host.staticLights.size, 0)
         assert.equal(host.shaderLights.length, 0)
+        scene.incrementRenderId()
+        assert.equal(draw(), 1)
+        assert.deepEqual(writes[0], ['staticPos0', 0, 0, 0, 0])
+        scene.incrementRenderId()
+        assert.equal(draw(), 0, 'an empty UBO remains cleared across frames')
         engine.dispose()
     }
 })
