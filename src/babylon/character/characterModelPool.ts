@@ -1,4 +1,5 @@
-import { AbstractMesh, AssetContainer, AnimationGroup, InstantiatedEntries, Scene, SceneLoader, TransformNode, Vector3 } from '@babylonjs/core'
+import { AbstractMesh, AssetContainer, AnimationGroup, InstantiatedEntries, Scene, TransformNode, Vector3 } from '@babylonjs/core'
+import { loadActorTemplate } from '@/babylon/loadActorTemplate'
 import { Lights } from '@/babylon/scene/lights'
 import { EquipManager } from '@/babylon/item/equipManager'
 import { modelAssetUrl } from '@/babylon/modelAssetUrl'
@@ -73,7 +74,7 @@ export function getContainer(scene: Scene, gender: CharacterGender): Promise<Ass
     if (!promise) {
         const file = gender === 'F' ? 'human_female.glb' : HUMAN_MODEL_FILE
         promise = Promise.all([
-            SceneLoader.LoadAssetContainerAsync('', modelAssetUrl('/models/human/' + file, scene), scene),
+            loadActorTemplate(modelAssetUrl('/models/human/' + file, scene), scene),
             preloadCharacterEquipmentFitting(scene, gender),
         ]).then(([container]) => container)
         containers.set(gender, promise)

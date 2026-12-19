@@ -8,6 +8,7 @@ const LIGHTNING_TINT = new Color3(0.51, 0.71, 1)
 const sourceNames = ['impactLight0', 'impactLight1', 'impactLight2']
 const lightUniforms = sourceNames.flatMap(name => [name, `${name}Tint`].map(name => ({name, size: 4, type: 'vec4'})))
 type LightSlot = {source: Vector4, tint: Color3, generation: number}
+const hasIntensity = (slot: LightSlot) => slot.source.w > 0
 const sceneLights = new WeakMap<Scene, LightSlot[]>()
 
 function lightsFor(scene: Scene) {
@@ -63,6 +64,8 @@ const definitions = `
 `
 
 class ImpactLighting extends MaterialPluginBase {
+    private clearedBuffer?: UniformBuffer
+
     constructor(material: Material, private readonly lights: LightSlot[]) {
         super(material, PLUGIN_NAME, 310)
         this.registerForExtraEvents = true
@@ -81,6 +84,9 @@ class ImpactLighting extends MaterialPluginBase {
     }
 
     hardBindForSubMesh(buffer: UniformBuffer) {
+        const idle = !this.lights.some(hasIntensity)
+        if (idle && this.clearedBuffer === buffer) return
+        this.clearedBuffer = idle && buffer.useUbo ? buffer : undefined
         // Frozen and instanced materials still need the current flash values on every bind.
         for (let i = 0; i < this.lights.length; i++) {
             const {source: {x, y, z, w}, tint} = this.lights[i]

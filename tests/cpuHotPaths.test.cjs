@@ -161,6 +161,41 @@ test('shadow bindings are reused only for the same light slot and render pass', 
     ])
 })
 
+test('shadow uniforms are shared within a pass while each shader receives its matrix and sampler', () => {
+    let pass = 1, uploads = 0
+    const scene = {activeCamera: {}, getRenderId: () => pass, getCachedEffect: () => null}
+    const light = {getScene: () => scene, _uniformBuffer: {useUbo: true}, needCube: () => false}
+    const map = {}, transform = {}
+    class ShadowGenerator {
+        static FILTER_POISSONSAMPLING = 2
+        filter = 2
+        getLight() {return light}
+        getShadowMap() {return map}
+        getShadowMapForRendering() {return map}
+        getTransformMatrix() {return transform}
+        bindShadowLight() {uploads++}
+    }
+    const {GameShadowGenerator} = loadModule('babylon/scene/lighting/gameShadowGenerator.ts', {
+        '@babylonjs/core': {ShadowGenerator},
+    })
+    const shadow = new GameShadowGenerator()
+    const calls = []
+    shadow.bindShadowLight('0', {})
+    shadow.bindShadowLight('2', {
+        setMatrix: (...args) => calls.push(args), setTexture: (...args) => calls.push(args),
+    })
+    assert.deepEqual(calls, [['lightMatrix2', transform], ['shadowTexture2', map]])
+    assert.equal(uploads, 1)
+    pass++
+    shadow.bindShadowLight('0', {})
+    assert.equal(uploads, 2)
+    pass++
+    light._uniformBuffer.useUbo = false
+    shadow.bindShadowLight('0', {})
+    shadow.bindShadowLight('1', {})
+    assert.equal(uploads, 4)
+})
+
 test('an intermittent moving shadow samples the transform that rendered its map', () => {
     const {Matrix, Observable} = require('babylonjs')
     let renderId = 1
@@ -265,6 +300,60 @@ test('high and medium refresh moving shadows every other frame and throttle stat
         assert.deepEqual(rates(), [0, 2])
     } finally {
         scene.dispose()
+        engine.dispose()
+    }
+})
+
+test('frozen visible meshes reuse only clean shader variants and still bind each frame', async () => {
+    const core = await import('@babylonjs/core/index.js')
+    const {registerSharedLightMesh} = loadModule('babylon/scene/lighting/meshLighting.ts', {
+        '@babylonjs/core': core,
+        '@/babylon/scene/lighting/staticLighting': {getStaticLightLimit: () => 0},
+        '@/babylon/scene/lighting/partyLighting': {addPartyLighting() {}},
+        '@/babylon/scene/lighting/impactLighting': {addImpactLighting() {}},
+        '@/babylon/scene/lighting/staticShaderLighting': {addStaticShaderLighting() {}},
+    })
+    const engine = new core.NullEngine()
+    const scene = new core.Scene(engine)
+    scene.activeCamera = new core.FreeCamera('camera', new core.Vector3(0, 0, -4), scene)
+    const host = {indoor: true, personalLight: new core.HemisphericLight('light', core.Vector3.Up(), scene),
+        sharedLightMeshes: new Map(), staticLightSlots: []}
+    try {
+        for (const Material of [core.PBRMaterial, core.StandardMaterial]) {
+            const mesh = core.MeshBuilder.CreateBox('box', {}, scene)
+            const material = mesh.material = new Material('test', scene)
+            let checks = 0, binds = 0
+            const check = material.isReadyForSubMesh.bind(material)
+            material.isReadyForSubMesh = (...args) => { checks++; return check(...args) }
+            material.onBindObservable.add(() => binds++)
+            registerSharedLightMesh(host, mesh, 0)
+            await material.forceCompilationAsync(mesh)
+            scene.render()
+            scene._activeMeshesFrozen = true
+            const before = checks
+            const bound = binds
+            scene.render()
+            assert.equal(checks, before)
+            assert.ok(binds > bound)
+            const sub = mesh.subMeshes[0]
+            const recheck = (instances = false) => {
+                const old = checks
+                scene.incrementRenderId()
+                material.isReadyForSubMesh(mesh, sub, instances)
+                assert.equal(checks, old + 1)
+            }
+            sub.materialDefines.markAsLightDirty()
+            recheck()
+            engine.setColorWrite(false)
+            recheck()
+            engine.setColorWrite(true)
+            recheck()
+            recheck(true)
+            scene._activeMeshesFrozen = false
+            recheck()
+            mesh.dispose()
+        }
+    } finally {
         engine.dispose()
     }
 })

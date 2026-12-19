@@ -15,10 +15,12 @@ export class GameShadowGenerator extends ShadowGenerator {
     trackRenderedTransform = false
     private renderedTransform?: Matrix
     private bindingRenderedTransform = false
+    private shadowUniformRenderId = -1
 
     protected override _initializeShadowMap() {
         super._initializeShadowMap()
         this.renderedTransform = undefined
+        this.shadowUniformRenderId = -1
         const shadowMap = this.getShadowMap()
         shadowMap?.onBeforeRenderObservable.add(() => {
             if (!this.trackRenderedTransform || shadowMap.refreshRate <= 1) return
@@ -50,7 +52,20 @@ export class GameShadowGenerator extends ShadowGenerator {
         // Sample a skipped map with the transform that produced its contents.
         this.bindingRenderedTransform = this.trackRenderedTransform && (this.getShadowMap()?.refreshRate ?? 0) > 1
         try {
-            super.bindShadowLight(lightIndex, effect)
+            // Babylon keeps shadow parameters and depth limits in the light's
+            // own UBO. Across shaders in one pass only the sampler and matrix
+            // need rebinding. Other filters may require extra textures.
+            if (this.shadowUniformRenderId === renderId) {
+                effect.setMatrix("lightMatrix" + lightIndex, this.getTransformMatrix())
+                effect.setTexture("shadowTexture" + lightIndex, this.getShadowMapForRendering())
+            } else {
+                super.bindShadowLight(lightIndex, effect)
+                const light = this.getLight()
+                if (light._uniformBuffer?.useUbo && this.filter === ShadowGenerator.FILTER_POISSONSAMPLING
+                    && !light.needCube() && this.getShadowMap() && scene.activeCamera) {
+                    this.shadowUniformRenderId = renderId
+                }
+            }
         } finally {
             this.bindingRenderedTransform = false
         }

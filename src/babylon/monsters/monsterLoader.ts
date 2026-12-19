@@ -1,4 +1,5 @@
-import { AssetContainer, Color3, Mesh, PBRMaterial, SceneLoader, Texture } from '@babylonjs/core'
+import { AssetContainer, Color3, Mesh, PBRMaterial, Texture } from '@babylonjs/core'
+import { loadActorTemplate } from '@/babylon/loadActorTemplate'
 import { Materials } from '@/babylon/materials'
 import { addPartyLighting } from '@/babylon/scene/lighting/partyLighting'
 import { addImpactLighting } from '@/babylon/scene/lighting/impactLighting'
@@ -62,7 +63,7 @@ export const MonsterLoader = {
     async getModelContainer(url: string) {
         let container = this.modelContainers.get(url)
         if (!container) {
-            container = await SceneLoader.LoadAssetContainerAsync('', url, Renderer.scene)
+            container = await loadActorTemplate(url, Renderer.scene)
             this.modelContainers.set(url, container)
         }
         return container

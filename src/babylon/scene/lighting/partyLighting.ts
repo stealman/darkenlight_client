@@ -145,6 +145,8 @@ const fragmentDefinitions = `
 `
 
 class PartyLighting extends MaterialPluginBase {
+    private clearedBuffer?: UniformBuffer
+
     constructor(material: Material, private readonly sources: SceneSources) {
         super(material, PLUGIN_NAME, 300)
         this.registerForExtraEvents = true
@@ -167,6 +169,11 @@ class PartyLighting extends MaterialPluginBase {
     }
 
     hardBindForSubMesh(uniformBuffer: UniformBuffer) {
+        // A material UBO retains the two zero sentinels. Plain uniforms are
+        // shared by effects and must still be written on every bind.
+        const idle = this.sources.party[0].light.w === 0 && this.sources.fire[0].light.w === 0
+        if (idle && this.clearedBuffer === uniformBuffer) return
+        this.clearedBuffer = idle && uniformBuffer.useUbo ? uniformBuffer : undefined
         // Frozen materials and thin-instance batches still need moving light positions.
         this.bindSources(uniformBuffer, this.sources.party, partyNames)
         this.bindSources(uniformBuffer, this.sources.fire, fireNames)

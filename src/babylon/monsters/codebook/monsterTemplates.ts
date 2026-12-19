@@ -93,7 +93,6 @@ export class MonsterTemplate {
         this.assetContainer = assetContainer
         this.distanceLod = undefined
         this.shornAppearance = undefined
-        this.assetContainer.animationGroups[0].pause()
     }
 
     setMaterials (material: PBRMaterial, selectedMaterial: PBRMaterial) {

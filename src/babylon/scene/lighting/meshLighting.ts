@@ -3,8 +3,11 @@ import {
     DirectionalLight,
     Material,
     Mesh,
+    PBRBaseMaterial,
+    PrepareDefinesForFrameBoundValues,
     ShadowGenerator,
     SpotLight,
+    StandardMaterial,
     Vector3,
 } from '@babylonjs/core'
 import { Settings } from '@/settings/settings'
@@ -601,11 +604,36 @@ export function pruneDisposedMeshReferences(host: MeshLightingHost) {
     })
 }
 
+const preparedMaterials = new WeakSet<Material>()
+
+// Keep binding lights, animation matrices and plugin uniforms every draw. Only
+// reuse shader readiness for a clean variant in the main camera's frozen list.
+function reuseReadyShader(material: Material) {
+    if (preparedMaterials.has(material) || !(material instanceof PBRBaseMaterial || material instanceof StandardMaterial)) return
+    preparedMaterials.add(material)
+    const scene = material.getScene()
+    const engine = scene.getEngine()
+    const check = material.isReadyForSubMesh
+    material.isReadyForSubMesh = function(mesh, subMesh, useInstances = false) {
+        const defines = subMesh.materialDefines
+        if (scene._activeMeshesFrozen && !this.checkReadyOnEveryCall && defines && !defines.isDirty
+            && subMesh._drawWrapper._wasPreviouslyReady && subMesh._drawWrapper.materialContext === this._materialContext
+            && subMesh.effect?.isReady() && !scene.activeCamera?.outputRenderTarget && !defines.MULTIVIEW) {
+            // Babylon checks these even when no dirty flag was raised (notably
+            // depth-only passes, clip planes and changing thin instance counts).
+            PrepareDefinesForFrameBoundValues(scene, engine, this, defines, useInstances, null, subMesh.getRenderingMesh().hasThinInstances)
+            if (!defines.isDirty) return true
+        }
+        return check.call(this, mesh, subMesh, useInstances)
+    }
+}
+
 function ensureMaterialLightCapacity(mesh: AbstractMesh, requiredCapacity: number, exact = false) {
     const material = mesh.material as (Material & {maxSimultaneousLights?: number}) | null
     if (material == null || !('maxSimultaneousLights' in material)) {
         return
     }
+    reuseReadyShader(material)
     const current = material.maxSimultaneousLights ?? 0
     if (exact ? current !== requiredCapacity : current < requiredCapacity) {
         material.maxSimultaneousLights = requiredCapacity

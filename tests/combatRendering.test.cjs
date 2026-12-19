@@ -602,6 +602,59 @@ test('elemental fire wake stitches blade poses together and fades after the swin
     }
 })
 
+test('idle light buffers clear once and reactivate after a flash or a nearby ally', async () => {
+    const core = await import('@babylonjs/core/index.js')
+    const engine = new core.NullEngine()
+    const scene = new core.Scene(engine)
+    const deps = {'@babylonjs/core': core}
+    const party = loadModule('babylon/scene/lighting/partyLighting.ts', {
+        ...deps,
+        '@/babylon/scene/lighting/lightConfig': loadModule('babylon/scene/lighting/lightConfig.ts', deps),
+        '@/babylon/world/actorContactShadowProfile': loadModule('babylon/world/actorContactShadowProfile.ts', {}),
+    })
+    const impact = loadModule('babylon/scene/lighting/impactLighting.ts', deps)
+    try {
+        const material = new core.PBRMaterial('receiver', scene)
+        party.initializePartyLighting(scene)
+        party.addPartyLighting(material)
+        impact.addImpactLighting(material)
+        const values = new Map()
+        const buffer = {useUbo: true, updateFloat2() {}, updateFloat4(name, x, y, z, w) {values.set(name, w)}}
+        const bind = () => {
+            values.clear()
+            for (const name of ['PartyLighting', 'ImpactLighting']) material.pluginManager.getPlugin(name).hardBindForSubMesh(buffer)
+        }
+        bind()
+        assert.equal(values.get('impactLight0'), 0)
+        bind()
+        assert.equal(values.size, 0)
+        const ally = {insideView: true, model: {initialized: true, node: {
+            isEnabled: () => true, getAbsolutePosition: () => core.Vector3.Zero(),
+        }}, getModelHeight: () => 1.8, getBoxSize: () => 1}
+        party.updatePartyLighting(scene, 1, 1, 1, [{id: 2, worldId: 1}], new Map([[2, ally]]))
+        const flash = impact.createImpactFlash(scene, core.Vector3.Zero(), 1)
+        bind()
+        assert.ok(values.get('partyLightSource0') > 0 && values.get('impactLight0') > 0)
+        flash.dispose()
+        party.updatePartyLighting(scene, 0, 1, 1, [], new Map())
+        bind()
+        assert.equal(values.get('partyLightSource0'), 0)
+        assert.equal(values.get('impactLight0'), 0)
+        bind()
+        assert.equal(values.size, 0)
+        const plain = {...buffer, useUbo: false}
+        for (const name of ['PartyLighting', 'ImpactLighting']) {
+            const plugin = material.pluginManager.getPlugin(name)
+            plugin.hardBindForSubMesh(plain)
+            values.clear()
+            plugin.hardBindForSubMesh(plain)
+            assert.ok(values.size > 0)
+        }
+    } finally {
+        engine.dispose()
+    }
+})
+
 test('only visible live burning monsters light the surroundings, independently of party light', async () => {
     const core = await import('@babylonjs/core/index.js')
     const engine = new core.NullEngine()

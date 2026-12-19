@@ -63,7 +63,13 @@ function near(actual, expected, message) {
 
 test('monster weapon offsets follow the animated hand while preserving rest-pose placement', async () => {
     const core = await import('@babylonjs/core/index.js')
-    await import('@babylonjs/loaders/glTF/index.js')
+    const gltf = await import('@babylonjs/loaders/glTF/index.js')
+    const source = readFileSync(join(__dirname, '../src/babylon/loadActorTemplate.ts'), 'utf8')
+    const compiled = ts.transpileModule(source, {
+        compilerOptions: {module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020},
+    }).outputText
+    const loader = {}
+    new Function('exports', 'require', compiled)(loader, name => name === '@babylonjs/core' ? core : gltf)
     core.DracoCompression.Configuration = {decoder: {
         wasmUrl: 'local', wasmBinaryUrl: 'local',
         wasmBinary: readFileSync(join(__dirname, '../public/models/draco/draco_decoder_gltf.wasm')),
@@ -78,8 +84,8 @@ test('monster weapon offsets follow the animated hand while preserving rest-pose
             ['skeletons/skeleton-warrior', 0.5775, [[-0.15, -0.12, -0.03], [-0.2, -0.05, -0.03], [0, 0, 0]]],
         ]) {
             const data = readFileSync(join(__dirname, `../public/models/monsters/${name}.gltf`), 'utf8')
-            const container = await core.SceneLoader.LoadAssetContainerAsync('', `data:${data}`, scene, undefined, '.gltf')
-            container.animationGroups[0].pause()
+            const container = await loader.loadActorTemplate(`data:${data}`, scene)
+            assert.equal(scene.animatables.length, 0, 'loading a template must not animate its source rig')
             const entries = container.instantiateModelsToScene(undefined, false, {doNotInstantiate: true})
             const root = entries.rootNodes[0]
             root.scaling.setAll(scale)
@@ -114,6 +120,8 @@ test('monster weapon offsets follow the animated hand while preserving rest-pose
                 return core.Vector3.TransformCoordinates(item.position, restWorld.clone().invert())
             })
             animation.start(true)
+            assert.ok(scene.animatables.length > 0)
+            assert.equal(container.animationGroups[0].animatables.length, 0)
             animation.pause()
             for (const frame of [0, 226, 250, 275, 300, 350, 400]) {
                 animation.goToFrame(frame)
