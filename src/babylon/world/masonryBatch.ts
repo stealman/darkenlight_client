@@ -2,6 +2,7 @@ import { Mesh, ShadowDepthWrapper, Texture, Vector2, Vector3, VertexData } from 
 import type { Matrix, Scene, TransformNode } from '@babylonjs/core'
 import { PBRCustomMaterial } from '@babylonjs/materials'
 import { Settings } from '@/settings/settings'
+import wheelCross from './statics/wheelCross.json'
 import { Prefab, WorldRenderer } from './worldRenderer'
 import { StaticTerrainContact } from './statics/staticTerrainContact'
 import { stoneAtlasRow, stoneAtlasShader } from './stoneAtlas'
@@ -20,7 +21,7 @@ const HEADSTONE_ROW_OFFSET = 32
 const GRAVE_ROW_OFFSET = 64
 const POLISHED_ROW_OFFSET = 256
 const EDGE_COORDS = 'masonryEdgeCoords'
-type MasonryShape = 'block' | 'arch' | 'pyramid'
+type MasonryShape = 'block' | 'arch' | 'pyramid' | 'wheelCross'
 const ARCH_HEIGHT = 0.24
 const ARCH_SLICES = [...new Set([...OUTLINE.map(([x]) => x),
     ...Array.from({length: 11}, (_, index) => Math.cos(Math.PI * (index + 1) / 12) * 0.5),
@@ -42,6 +43,19 @@ function archRise(x: number) {
 }
 
 function createGeometry(mesh: Mesh, shape: MasonryShape) {
+    if (shape === 'wheelCross') {
+        const {positions, normals, uvs, indices, tones} = wheelCross
+        const data = new VertexData()
+        data.positions = positions
+        data.normals = normals
+        data.uvs = uvs
+        data.indices = indices
+        data.colors = tones.flatMap(tone => [tone, tone, tone, 1])
+        data.applyToMesh(mesh)
+        // The bevels are modelled. Sample the flat centre of the shader's synthetic edge profile.
+        mesh.setVerticesData(EDGE_COORDS, tones.flatMap(() => [0.5, 0.5, 0]), false, 3)
+        return
+    }
     const arched = shape === 'arch'
     const pyramid = shape === 'pyramid'
     const data = new VertexData()
@@ -331,7 +345,7 @@ function createMasonryBatch(shape: MasonryShape, castsSunShadow = true, houseIns
         topBuffer: new Float32Array(0),
 
         initialize(scene: Scene, parent: TransformNode, weathering: boolean) {
-            const name = shape === 'arch' ? 'archedMasonryBlocks'
+            const name = shape === 'wheelCross' ? 'wheelCross' : shape === 'arch' ? 'archedMasonryBlocks'
                 : shape === 'pyramid' ? 'pyramidalMasonryBlocks' : 'masonryBlocks'
             const mesh = new Mesh(houseInstances ? 'humanHouseMasonry' : castsSunShadow ? name : name + 'WithoutSun', scene)
             createGeometry(mesh, shape)
@@ -437,6 +451,7 @@ function createMasonryBatch(shape: MasonryShape, castsSunShadow = true, houseIns
 export const MasonryBatch = createMasonryBatch('block')
 export const ArchedMasonryBatch = createMasonryBatch('arch')
 export const PyramidalMasonryBatch = createMasonryBatch('pyramid')
+export const WheelCrossBatch = createMasonryBatch('wheelCross')
 export const MasonryWithoutSun = createMasonryBatch('block', false)
 export const ArchedMasonryWithoutSun = createMasonryBatch('arch', false)
 
@@ -452,6 +467,7 @@ export const masonryBatches = [
     {batch: MasonryBatch, castsSunShadow: true},
     {batch: ArchedMasonryBatch, castsSunShadow: true},
     {batch: PyramidalMasonryBatch, castsSunShadow: true},
+    {batch: WheelCrossBatch, castsSunShadow: true},
     {batch: MasonryWithoutSun, castsSunShadow: false},
     {batch: ArchedMasonryWithoutSun, castsSunShadow: false},
 ]

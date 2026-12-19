@@ -1,7 +1,7 @@
 import { Matrix, Vector2, Vector3 } from '@babylonjs/core'
 import { BaseStaticObject } from '@/babylon/world/statics/objects/baseStaticObject'
 import { ArchedMasonryBatch, ArchedMasonryWithoutSun, MasonryBatch, MasonryWithoutSun,
-    PyramidalMasonryBatch } from '@/babylon/world/masonryBatch'
+    PyramidalMasonryBatch, WheelCrossBatch } from '@/babylon/world/masonryBatch'
 import { TaperedBlocksWithoutSun } from '@/babylon/world/taperedBlockBatch'
 import { appendBoxContactShadow } from '@/babylon/world/terrainContactShadow'
 import type { ContactShadowFootprint } from '@/babylon/world/terrainContactShadow'
@@ -221,6 +221,14 @@ export class CemeteryCross extends MasonryCemeteryObject {
         if (this.fallen) layStoneOnGround(frame, shaft, x, z)
         else frame.setTranslationFromFloats(x, 0.5 + (CROSS_BASE[1] + CROSS_UPPER_BASE[1]) * this.scale, z)
 
+        if (!this.fallen && variation.unit(0, 21) < 0.25) {
+            this.secondaryPrefab = WheelCrossBatch.prefab!
+            const h = height + 0.11
+            const matrix = Matrix.Scaling(0.94, h, depth).setTranslationFromFloats(0, h / 2 - 0.025, 0)
+            this.stones.push({matrix: matrix.multiply(frame), seed: variation.unit(0, 12), roughness: 0.045})
+            return
+        }
+
         const armWidth = 0.82 + variation.signed(2, 5) * 0.09
         const arm = Matrix.Scaling(armWidth, width * (0.86 + variation.unit(2, 6) * 0.24), depth * 0.92)
             .multiply(Matrix.RotationYawPitchRoll(variation.signed(2, 7) * 0.055, variation.signed(2, 8) * 0.045,
@@ -239,7 +247,7 @@ export class CemeteryCross extends MasonryCemeteryObject {
                 [CROSS_BASE[0] * scale, CROSS_BASE[1] * scale, CROSS_BASE[2] * scale], this.heading,
                 [CROSS_UPPER_BASE[0] * scale, CROSS_UPPER_BASE[1] * scale, CROSS_UPPER_BASE[2] * scale])
         }
-        const batch = this.fallen ? MasonryWithoutSun : MasonryBatch
+        const batch = this.fallen ? MasonryWithoutSun : this.secondaryPrefab ? WheelCrossBatch : MasonryBatch
         for (const {matrix, seed, roughness} of this.stones) {
             batch.add(placeStaticPart(matrix, this.renderPosition), this.position, seed, false, roughness, true, false, 'headstone')
         }
