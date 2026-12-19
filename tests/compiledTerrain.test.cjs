@@ -90,6 +90,36 @@ test('snowmelt crosses competing material transitions in live and baked terrain'
     }
 })
 
+test('snow is continuous over mud and paving, including a ramp beside a drift', () => {
+    const {findTerrainTransitions, hasTerrainTransition, TERRAIN_SNOW_SURFACE} = require('../src/babylon/world/terrainTransitionField.ts')
+    const map = Array.from({length: 8}, (_, x) => Array.from({length: 8}, (_, z) => ({
+        type: x < 4 ? 4 : 1, height: 8, snowed: z < 4, stonePath: x >= 4 && z >= 4, beigeStonePath: false,
+    })))
+    const field = (tile, type) => [tile, tile.secondary].find(layer => layer?.coverType === type).field
+    for (const melt of [false, true]) {
+        const tiles = findTerrainTransitions(map, hasTerrainTransition, melt)
+        for (const type of [TERRAIN_SNOW_SURFACE, 4]) {
+            for (const i of [3, 4]) {
+                const left = field(tiles[3][i], type), right = field(tiles[4][i], type)
+                const top = field(tiles[i][3], type), bottom = field(tiles[i][4], type)
+                assert.ok(left[1] === right[0] && left[3] === right[2])
+                assert.ok(top[2] === bottom[0] && top[3] === bottom[1])
+            }
+        }
+        assert.ok(field(tiles[3][3], 4)[0] > 0 && field(tiles[4][3], 4)[1] < 0)
+    }
+    // The drift starts on the upper terrace, one tile from the slope.
+    for (const column of map) for (const [z, tile] of column.entries()) {
+        tile.height = z < 5 ? 9 : 8
+        tile.type = 4
+    }
+    const ramp = findTerrainTransitions(map, hasTerrainTransition, false, undefined, () => true)
+    assert.equal(ramp[3][5].field[0], ramp[3][4].field[2])
+    assert.equal(ramp[3][5].field[0], -1)
+    const cliff = findTerrainTransitions(map, hasTerrainTransition, false, undefined, () => false)
+    assert.equal(cliff[3][5], undefined)
+})
+
 test('mud keeps both its grass and rock boundaries when the nearest side changes', () => {
     const {findTerrainTransitions, hasTerrainTransition, sharedTerrainSurface} = require('../src/babylon/world/terrainTransitionField.ts')
     const map = [2, 2, 4, 4, 3, 3].map(type =>

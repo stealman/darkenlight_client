@@ -196,7 +196,7 @@ export class StoneWall extends OrientedWall {
         const narrowWallScale = Math.min(1, widthScale)
         const lowDetail = Settings.isDetalLevelLow()
         const extraCourses = wallHeight >= 2 ? 2 : wallHeight >= 1.5 ? 1 : 0
-        const baseCourses = lowDetail ? 2 : Settings.isDetailLevelMedium() ? 3 : 4
+        const baseCourses = lowDetail || Settings.isDetailLevelMedium() ? 2 : 3
         const courseCount = Math.max(1, Math.round((shortWallScale + extraCourses * 0.5) * baseCourses))
         const courseStep = 1.28 / courseCount
         const courseHeight = courseStep - 0.007
@@ -290,7 +290,7 @@ export class StoneWall extends OrientedWall {
             }
             const joint = (course % 2 === 0 ? -0.12 : 0.12)
                 + variation.signed(course + 16) * (bonded ? 0.05 : 0.05 + roughness * 0.1)
-            straightCourse(courseHeight, thickness, y, 0.008, joint)
+            straightCourse(courseHeight, thickness, y, 0.008, lowDetail && course % 2 === 0 ? undefined : joint)
         }
         layer = courseCount
         damageTier = 0

@@ -61,6 +61,8 @@ import {
     CemeteryIronFence,
     CemeteryObjectMetadata,
     CemeteryObelisk,
+    CemeteryMourner,
+    GreyveinThorn,
     CemeteryPedestal,
     StoneFrameGrave,
     StoneFrameGraveMetadata,
@@ -129,7 +131,7 @@ export const StaticsManager = {
     animatingBarrels: new Set<CampBarrel>(),
     deletePreviewObjects: new Set<StaticObject>(),
     objectsRevision: ref(0),
-    previewTile: null as {x: number, z: number, revision: number, types?: Set<number>} | null,
+    previewTile: null as {x: number, z: number, revision: number, types?: Set<number>, selected: StaticObject | null} | null,
     deletePreviewStartTime: 0,
     stoneObstacles: null as StoneObstacleBatches | null,
     cavernArchways: null as CavernArchwayBatches | null,
@@ -328,10 +330,16 @@ export const StaticsManager = {
             case 322:
             case 335: this.allStatics.push(new CemeteryCross(obj.tp, pos, obj.meta as CemeteryObjectMetadata)); break
             case 323: this.allStatics.push(new StoneTomb(obj.tp, pos, obj.meta as CemeteryObjectMetadata)); break
-            case 324: this.allStatics.push(new CemeteryObelisk(obj.tp, pos, obj.meta as CemeteryObjectMetadata)); break
+            case 324: {
+                const meta = obj.meta as CemeteryObjectMetadata | undefined
+                this.allStatics.push(meta?.monument === 'mourner'
+                    ? new CemeteryMourner(obj.tp, pos, meta) : new CemeteryObelisk(obj.tp, pos, meta))
+                break
+            }
             case 329: this.allStatics.push(new StoneFrameGrave(obj.tp, pos, MaterialEnum1.WOOD_1.uv, obj.meta as StoneFrameGraveMetadata)); break
             case 333: this.allStatics.push(new CemeteryPedestal(obj.tp, pos, obj.meta as CemeteryObjectMetadata)); break
             case 334: this.allStatics.push(new CemeteryCrossPedestal(obj.tp, pos, obj.meta as CemeteryObjectMetadata)); break
+            case 338: this.allStatics.push(new GreyveinThorn(obj.tp, pos, obj.meta as CemeteryObjectMetadata)); break
             case 337: this.allStatics.push(new CemeteryEmberBowl(
                 obj.tp,
                 pos,
@@ -631,14 +639,17 @@ export const StaticsManager = {
         if (bufferChanged) BarrelLids.prefab!.mesh.thinInstanceBufferUpdated('matrix')
     },
 
-    updateSelectionPreview(active: boolean, x: number, z: number, time: number, types?: Set<number>) {
+    updateSelectionPreview(active: boolean, x: number, z: number, time: number, types?: Set<number>, selected: StaticObject | null = null) {
         const previous = this.previewTile
         const revision = this.objectsRevision.value
         if (active ? !previous || previous.x !== x || previous.z !== z || previous.revision !== revision
-            || previous.types !== types : previous !== null) {
+            || previous.types !== types || previous.selected !== selected : previous !== null) {
             const targets = active ? this.getObjectsOnTile(x, z, types) : []
-            if (types && targets.length > 1) targets.length = 1
-            this.previewTile = active ? {x, z, revision, types} : null
+            if (types && targets.length > 1) {
+                if (selected && targets.includes(selected)) targets[0] = selected
+                targets.length = 1
+            }
+            this.previewTile = active ? {x, z, revision, types, selected} : null
             if (targets.length !== this.deletePreviewObjects.size || targets.some(obj => !this.deletePreviewObjects.has(obj))) {
                 const changedMeshes = new Set(Array.from(this.deletePreviewObjects)
                     .flatMap((obj) => obj.applyDeleteBounceOffset(0)))
@@ -967,6 +978,9 @@ export const StaticsManager = {
     },
 
     isStaticVisible(obj: StaticObject) {
+        if (obj instanceof GreyveinThorn) {
+            return ViewportManager.isPointNearVisibleBounds(obj.renderPosition.x, obj.renderPosition.z, 10)
+        }
         if (obj instanceof WoodenPier) {
             for (let i = 0; i < obj.status.length; i++) {
                 const x = obj.position.x + (obj.status.orientation === 'X' ? i : 0)

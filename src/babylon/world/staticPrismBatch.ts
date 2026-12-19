@@ -1,6 +1,7 @@
 import { Mesh, VertexData } from '@babylonjs/core'
 import type { Matrix, Scene, TransformNode, Vector2 } from '@babylonjs/core'
 import { barrelGeometry } from './statics/campProps'
+import { GreyveinThornBatch } from './trees/greyveinThorn'
 import { FrostmereCampWood, Materials, MaterialEnum1 } from '@/babylon/materials'
 import { configureStumpSurface, STUMP_COUNT, stumpGeometry } from './statics/stumpPrefabs'
 import { treeBarkTextures } from './trees/treeBark'
@@ -53,19 +54,19 @@ function getPrismGeometry() {
     return Settings.isDetalLevelHigh() ? dodecagonalGeometry : octagonalGeometry
 }
 
-function createPyramidGeometry() {
-    const base = [[-0.5, -0.5, -0.5], [0.5, -0.5, -0.5], [0.5, -0.5, 0.5], [-0.5, -0.5, 0.5]]
+// One triangular iron shaft and a flared point. Its foot is inside the stone sill.
+function createFenceSpearGeometry() {
     const positions: number[] = [], normals: number[] = [], uvs: number[] = [], indices: number[] = []
-    for (const [i, corner] of base.entries()) {
-        positions.push(0, 0.5, 0, ...corner, ...base[(i + 1) % base.length])
-        indices.push(i * 3, i * 3 + 1, i * 3 + 2)
-        uvs.push(0.5, 1, 0, 0, 1, 0)
+    const section = [[0, -0.5], [0.48, 0.32], [-0.48, 0.32]]
+    for (const [i, [x, z]] of section.entries()) {
+        const [u, v] = section[(i + 1) % section.length]
+        const start = positions.length / 3
+        positions.push(x * 0.55, -0.5, z * 0.55, u * 0.55, -0.5, v * 0.55,
+            u * 0.55, 0.414, v * 0.55, x * 0.55, 0.414, z * 0.55,
+            0, 0.5, 0, x, 0.405, z, u, 0.405, v)
+        indices.push(start, start + 1, start + 2, start, start + 2, start + 3, start + 4, start + 5, start + 6)
+        uvs.push(0, 0, 1, 0, 1, 0.9, 0, 0.9, 0.5, 1, 0, 0.9, 1, 0.9)
     }
-    for (const [x, y, z] of [...base].reverse()) {
-        positions.push(x, y, z)
-        uvs.push(x + 0.5, 0.5 - z)
-    }
-    indices.push(12, 13, 14, 12, 14, 15)
     VertexData.ComputeNormals(positions, indices, normals)
     const data = new VertexData()
     Object.assign(data, {positions, normals, uvs, indices})
@@ -196,13 +197,14 @@ function createBarrelBatch(part: 'barrel' | 'lid') {
 export const BarrelBodies = createBarrelBatch('barrel')
 export const BarrelLids = createBarrelBatch('lid')
 
-const pyramidGeometry = createPyramidGeometry()
-export const PyramidalBlocks = createShapeBatch('staticPyramids', () => pyramidGeometry)
+const spearGeometry = createFenceSpearGeometry()
+export const FenceSpears = createShapeBatch('fenceSpears', () => spearGeometry)
 
 export const staticShapeBatches = [
     {batch: prismBatch, castsSunShadow: true},
     ...StumpBatches.map(batch => ({batch, castsSunShadow: true})),
     {batch: BarrelBodies, castsSunShadow: true},
     {batch: BarrelLids, castsSunShadow: true},
-    {batch: PyramidalBlocks, castsSunShadow: true},
+    {batch: FenceSpears, castsSunShadow: true},
+    {batch: GreyveinThornBatch, castsSunShadow: true},
 ]

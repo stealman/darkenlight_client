@@ -195,6 +195,7 @@ test('tree manager indexes scaled trunks and updates its grid through removal an
     dependencies['./trees/treeRevealBounds'] = load('@/babylon/world/trees/treeRevealBounds')
     dependencies['./terrainRoofShape'] = dependencies['../terrainRoofShape'] = load('@/babylon/world/terrainRoofShape')
     dependencies['./trees/treeGroundSurface'] = load('@/babylon/world/trees/treeGroundSurface')
+    dependencies['./trees/greyveinThorn'] = {GreyveinThornBatch: {reveal: {}}}
     dependencies['./trees/treeRenderer'] = {TreeRenderer: class {
         setRevealTargets() {}
         setSurfaceDetail(detail, features) {surface = {detail, features}}

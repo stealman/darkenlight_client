@@ -109,6 +109,7 @@ export const StaticObjectsCodebook: Map<number, StaticObjectInfo> = new Map([
     [335, new StaticObjectInfo(335, 'FallenCemeteryCross', false, 1, 0, 0, null)],
     [336, new StaticObjectInfo(336, 'FallenCemeteryHeadstone', false, 1, 0, 0, null)],
     [337, new StaticObjectInfo(337, 'CemeteryEmberBowl', true, 1, 0.3, 2, 'CAMPFIRE')],
+    [338, new StaticObjectInfo(338, 'GreyveinThorn', true, 1, 0, 0, null)],
     [STONE_OBSTACLE_STATIC_ID, new StaticObjectInfo(STONE_OBSTACLE_STATIC_ID, 'StoneObstacle', true, 1,
         STONE_OBSTACLE_COLLISION_TOLERANCE, 0, null)],
     [CAVERN_ARCHWAY_STATIC_ID, new StaticObjectInfo(CAVERN_ARCHWAY_STATIC_ID, 'CavernArchway', true, 1, 0, 0, null)],

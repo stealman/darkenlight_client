@@ -407,15 +407,15 @@ export const Controller = {
 
     pickGmTile(scene: Scene, pickClick = false) {
         const staticEditor = GMManager.activeStaticTypes !== null
-        const grassTool = GMManager.grassTool.value
         const biomeEditor = GMManager.tab === GmTabs.BIOME_EDIT
+        const pickGround = GMManager.grassTool.value || (biomeEditor && GMManager.movingTree.value)
         const cavern = GMManager.tab === GmTabs.TERRAIN_EDIT && !TerrainManager.usesOutdoorTerrain()
             ? TerrainManager.cavernTerrain : null
-        const pickResult = scene.pick(scene.pointerX, scene.pointerY, grassTool
+        const pickResult = scene.pick(scene.pointerX, scene.pointerY, pickGround
             ? mesh => mesh.isEnabled() && mesh.isPickable && mesh.isVisible
                 && TerrainManager.outdoorTerrain?.isSurfaceMesh(mesh) === true
             : cavern ? mesh => mesh.isEnabled() && cavern.isSurfaceMesh(mesh) : undefined)
-        const tree = biomeEditor && !grassTool && !GMManager.indoorTerrain.value && pickResult?.ray
+        const tree = biomeEditor && !pickGround && !GMManager.indoorTerrain.value && pickResult?.ray
             ? TreeManager.pickTree(pickResult.ray, pickResult.hit ? pickResult.distance : Infinity) : undefined
         let foundTile = false
         if (tree) {
@@ -423,7 +423,7 @@ export const Controller = {
         } else if (pickResult?.hit && pickResult.pickedPoint) {
             const tile = cavern?.getEditTileAtPick(pickResult.pickedMesh, pickResult.thinInstanceIndex) ?? pickResult.pickedPoint
             foundTile = GMSceneManager.updateHoverBlockMarker(tile.x, tile.z) === true
-        } else if (pickResult?.ray && (!pickClick || !grassTool)) {
+        } else if (pickResult?.ray && (!pickClick || !pickGround)) {
             foundTile = GMSceneManager.updateHoverBlockMarkerFromRay(pickResult.ray) === true
         }
         if (staticEditor && GMManager.staticHoverActive !== foundTile) {

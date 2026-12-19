@@ -9,12 +9,13 @@
             <legend>Tree appearance</legend>
             <label class="gm-editor__field">
                 Level (1–5)
-                <input ref="treeLevelInput" v-model.number="GMManager.treeLevel.value" type="number" min="1" max="5" step="1" @change="GMManager.saveTreeLevel()">
+                <input ref="treeLevelInput" v-model.number="GMManager.treeLevel.value" type="number" min="1" max="5" step="1"
+                    @change="GMManager.saveTreeLevel()" @keydown.m.exact.prevent="moveFromLevelInput">
             </label>
             <template v-if="editedTreeType">
                 <label class="gm-editor__field">
                     Size
-                    <input v-model.number="GMManager.treeSize.value" type="number" :min="TREE_SIZE_MIN" :max="TREE_SIZE_MAX" step="any"
+                    <input v-model.number="GMManager.treeSize.value" type="number" :min="treeSizeStepBase" :max="TREE_SIZE_MAX" step="0.1"
                         placeholder="Auto" @change="GMManager.saveTreeAppearance()">
                 </label>
                 <label class="gm-editor__field">
@@ -29,10 +30,13 @@
 
         <template v-if="!indoor && editingTree">
             <div class="gm-editor__actions">
-                <button class="dialog-button" @click="selectNone()">Close</button>
+                <button type="button" class="dialog-button" aria-keyshortcuts="M" :aria-pressed="movingTree"
+                    @click="GMManager.toggleSelectionMove()">{{ movingTree ? 'Cancel move' : 'Move' }}</button>
                 <button type="button" class="dialog-button gm-editor__danger" @click="GMManager.deleteTree(editingTree.x, editingTree.z)">Delete</button>
+                <button class="dialog-button" @click="selectNone()">Close</button>
             </div>
-            <p class="gm-editor__hint">Changes are saved automatically.</p>
+            <p v-if="movingTree" class="gm-editor__hint">Click a land tile without a tree. Press Esc to cancel.</p>
+            <p v-else class="gm-editor__hint">Changes are saved automatically.</p>
         </template>
 
         <template v-else>
@@ -183,6 +187,17 @@ watch(GMManager.editingTree, async (tree) => {
 })
 
 const editingTree = GMManager.editingTree
+const movingTree = GMManager.movingTree
+// Selection focuses the level input, where global editor shortcuts are suspended.
+function moveFromLevelInput(event) {
+    if (!event.repeat && GMManager.toggleSelectionMove()) event.target.blur()
+}
+
+// Native spinners count steps from min. Keep the hundredths of hand-set sizes such as 1.55.
+const treeSizeStepBase = computed(() => {
+    const hundredths = Math.round(Number(GMManager.treeSize.value) * 100) % 10
+    return Math.max(TREE_SIZE_MIN, (hundredths || 10) / 100)
+})
 const selectedTree = GMManager.selectedTree
 const selectedShrubType = ref("")
 const selectedShrub = GMManager.selectedShrub
@@ -208,7 +223,7 @@ const toolName = computed(() => {
     if (editingArchway.value) return 'Edit archway'
     if (editingNest.value) return 'Edit spider nest'
     if (editingTrash.value) return 'Edit trash pile'
-    if (editingTree.value) return 'Edit tree'
+    if (editingTree.value) return movingTree.value ? 'Move tree' : 'Edit tree'
     if (grassTool.value) return 'Paint grass cover'
     if (selectedTree.value === -1) return 'Delete an object'
     if (selectedTree.value > 0) return 'Place a tree'

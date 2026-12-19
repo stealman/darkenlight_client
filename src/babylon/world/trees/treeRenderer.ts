@@ -228,14 +228,20 @@ export class TreeRenderer {
         private readonly setSharedLighting?: (mesh: Mesh, enabled: boolean) => void,
         private readonly nightFill?: Vector2,
         private readonly shrubMovement?: typeof shrubMotion,
+        private readonly sharedReveal?: {mesh: Mesh | null, player: Vector4, target: Vector4, feather: Vector2},
     ) {
+        if (sharedReveal) {
+            this.reveal = sharedReveal.player
+            this.targetReveal = sharedReveal.target
+            this.revealFeather = sharedReveal.feather
+        }
         this.partitionObserver = scene.onBeforeRenderObservable.add(() => {
             if (!(this.features & TREE_SHADER.reveal)) return
             const changedShapes = this.selectCutoutTrees()
             if (changedShapes) this.uploadPlacements(changedShapes)
         })
         this.revealObserver = scene.onBeforeCameraRenderObservable.add(camera => {
-            if (!this.cutoutTrees.size) return
+            if (!this.cutoutTrees.size && !this.sharedReveal?.mesh?.isEnabled()) return
             this.revealFeather.x = this.projectReveal(camera, this.revealCenter, this.revealRadius, this.reveal)
             this.revealFeather.y = this.projectReveal(camera, this.targetRevealCenter, this.targetRevealRadius, this.targetReveal)
         })

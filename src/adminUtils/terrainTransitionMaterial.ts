@@ -504,8 +504,11 @@ export function createTerrainJunctionMaterial(name: string, layers: readonly Ter
         }).join('')
         return [`if (abs(baseIndex - ${baseIndex}.0) < 0.5) {
             ${boundaries}
+            ${neighbors[1].kind === 'snow' ? `
+            // Snow is the top layer. The soil blend must never dilute the drift.
+            vec3 blend = vec3((1.0 - neighbor0) * (1.0 - neighbor1), neighbor0 * (1.0 - neighbor1), neighbor1);` : `
             float overlap = 0.5 * neighbor0 * neighbor1;
-            vec3 blend = vec3((1.0 - neighbor0) * (1.0 - neighbor1), neighbor0 - overlap, neighbor1 - overlap);
+            vec3 blend = vec3((1.0 - neighbor0) * (1.0 - neighbor1), neighbor0 - overlap, neighbor1 - overlap);`}
             weights = blend.${['xyz', 'yxz', 'yzx'][baseIndex]};
         }`]
     }).join(' else ')

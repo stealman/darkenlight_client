@@ -98,6 +98,10 @@ export class LanternStand extends BaseStaticObject {
         ]
     }
 
+    shouldPlaceOnStatic() {
+        return true
+    }
+
     render() {
         const origin = this.renderPosition
         addMasonryPedestal(this, [BASE_SIZE, BASE_HEIGHT, BASE_SIZE])

@@ -522,7 +522,9 @@ export async function installAssetPreview(
                 WorldRenderer.block1!.mesh.material = useContact ? contactMaterial : Materials.blockMat1!
                 StoneBatch.setSnowContactEnabled(Settings.isDetalLevelHigh())
                 StaticPrisms.refreshGeometry()
-                for (const {batch} of [...taperedBlockBatches, ...staticShapeBatches]) batch.setTerrainContactEnabled(useContact)
+                for (const {batch} of [...taperedBlockBatches, ...staticShapeBatches]) {
+                    if ('setTerrainContactEnabled' in batch) batch.setTerrainContactEnabled(useContact)
+                }
                 for (const {batch} of masonryBatches) batch.setTopWeatheringEnabled(Settings.isDetalLevelHigh())
                 biomes.prepareTerrain()
                 const wallAlongX = data.meta?.orientation === 'X'

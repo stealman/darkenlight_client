@@ -1,5 +1,5 @@
 import { TERRAIN_ATLAS_REGION_SIZE } from './terrainAtlasPlacement'
-import { SNOWMELT_DRY_DISTANCE } from './terrainTransitionField'
+import { SNOWMELT_DRY_DISTANCE, TERRAIN_SNOW_SURFACE } from './terrainTransitionField'
 import type { TerrainBoundaryField } from './terrainTransitionField'
 import type { PavingStone, StonePathBounds } from './stonePathLayout'
 
@@ -20,7 +20,7 @@ export const TERRAIN_TRANSITION_FALLBACK = 0xffffffff
 
 // Bump the asset version when the format or precomputation rules change.
 export function terrainRenderAssetName(mapHash: string, worldId: number, contentId: string) {
-    return `assets/render/v14-${worldId}-${mapHash}-${contentId.slice(0, 16)}.dlr`
+    return `assets/render/v15-${worldId}-${mapHash}-${contentId.slice(0, 16)}.dlr`
 }
 
 export function terrainRenderBaseBytes(width: number, depth: number) {
@@ -145,6 +145,10 @@ export function visitBakedTerrainTransitions(data: TerrainRenderData, x: number,
                 field: Array.from({length: 4}, (_, j) => data.transitionBytes.getFloat32(offset + 2 + j * 4, true)),
             }
             offset += TERRAIN_SECONDARY_TRANSITION_BYTES
+        }
+        if (!snowmeltField && !(packedCover & TERRAIN_TRANSITION_SNOWMELT_FLAG)) {
+            if (cover === TERRAIN_SNOW_SURFACE) snowmeltField = field.map(Math.abs)
+            else if (secondary?.coverType === TERRAIN_SNOW_SURFACE) snowmeltField = secondary.field.map(Math.abs)
         }
         visit(left + Math.floor(tile / stride), top + tile % stride, cover, substrate, field,
             !!(packedCover & TERRAIN_TRANSITION_SNOWMELT_FLAG), snowmeltField, secondary)

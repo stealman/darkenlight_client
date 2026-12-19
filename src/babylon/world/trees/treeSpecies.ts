@@ -1,3 +1,4 @@
+export const DARK_BARK = 7
 export const TREE_SPECIES = {
     twisted: {name: 'Twisted Winter Tree', height: 5.3, radius: 0.51, spread: 3.12, bark: 0, foliage: 0},
     birch: {name: 'Birch Winter Tree', height: 6.6, radius: 0.21, spread: 1.92, bark: 1, foliage: 0},

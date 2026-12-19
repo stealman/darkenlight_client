@@ -22,3 +22,17 @@ export function treeBarkTextures(scene: Scene, relief = false) {
     }
     return textures
 }
+
+export const TREE_BARK_SAMPLE = `
+        vec3 treeBarkSample(sampler2D atlas, vec2 uv, float row) {
+            // Each 1024px row has 64px of wrapped padding on both edges along the trunk.
+            const float scale = 896.0 / 2048.0;
+            vec2 coord = vec2(uv.x, row + (fract(uv.y) - .5) * scale);
+            #ifdef WEBGL2
+                vec2 continuous = vec2(uv.x, uv.y * scale);
+                return textureGrad(atlas, coord, dFdx(continuous), dFdy(continuous)).rgb;
+            #else
+                return texture2D(atlas, coord).rgb;
+            #endif
+        }
+`

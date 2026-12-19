@@ -133,6 +133,7 @@ export const GMManager = {
     grassTool: ref<'exclude' | 'force' | null>(null),
     treeLevel: ref(1),
     editingTree: ref<{x: number, z: number} | null>(null),
+    movingTree: ref(false),
     treeSize: ref<number | ''>(''),
     treeFoliage: ref<TreeFoliage | null>(null),
     selectedShrub: ref (0),
@@ -183,6 +184,7 @@ export const GMManager = {
     primitiveCampDiagonal: ref<-1 | 0 | 1>(0),
     primitiveCampFenceStyle: ref<'stakes' | 'rails' | 'hide'>('stakes'),
     graveSlabDisplaced: ref(false),
+    cemeteryMourner: ref(false),
     logPileLength: ref(1),
     benchFur: ref(false),
     currentCavernBiome: ref<CavernBiome>(),
@@ -209,6 +211,7 @@ export const GMManager = {
     pendingDelete: null as ({type: 'STATIC', x: number, z: number, staticType?: number}
         | {type: 'BUILDING', id: number}) | null,
     editingStatic: shallowRef<StaticObject | null>(null),
+    staticPickTile: shallowRef<{x: number, z: number} | null>(null),
     movingStatic: ref(false),
     selectedStoneWallTiles: shallowRef<Array<{x: number, z: number}>>([]),
     staticHoverActive: false,
@@ -240,7 +243,8 @@ export const GMManager = {
         } else if (this.selectedBot.value) {
             this.cancelSelectedBot()
         } else if (this.editingTree.value) {
-            this.editingTree.value = null
+            if (this.movingTree.value) this.movingTree.value = false
+            else this.editingTree.value = null
         } else {
             this.toggleGmPanel()
         }
@@ -248,6 +252,10 @@ export const GMManager = {
 
     toggleSelectionMove() {
         if (!this.gmPanelVisible.value || this.pendingDelete) return false
+        if (this.tab === GmTabs.BIOME_EDIT && this.editingTree.value && !this.indoorTerrain.value) {
+            this.movingTree.value = !this.movingTree.value
+            return true
+        }
         if (this.tab === GmTabs.BUILDINGS_EDIT && this.editingBuilding.value) {
             this.movingBuilding.value = !this.movingBuilding.value
             return true
@@ -419,6 +427,18 @@ export const GMManager = {
                 return
             }
             const tree = TreeManager.getTreeAt(markerPos.x, markerPos.z)
+            const source = this.editingTree.value
+            if (this.movingTree.value && source) {
+                const {x: toX, z: toZ} = markerPos
+                const tile = WorldDataManager.getBlockMap()[toX]?.[toZ]
+                if (MyPlayer.worldTransitionPending || tree || !tile || tile.type <= 0 || tile.type >= WATER_BLOCK_TYPE) return
+                const original = TreeManager.getTreeAt(source.x, source.z)
+                if (original) {
+                    Connector.sendMessage(new GMStaticObjectChange('MOVE_TREE', [{...source, type: original.type, toX, toZ}]))
+                }
+                this.editingTree.value = null
+                return
+            }
             this.editingTree.value = null
             if (this.selectedTree.value === -1 && this.selectedShrub.value === -1) {
                 const {x, z} = markerPos
@@ -454,9 +474,13 @@ export const GMManager = {
                 if (wall) this.toggleStoneWallSelection(wall)
                 return
             }
-            const object = this.placingStatic ? undefined : StaticsManager.getObjectsOnTile(x, z, staticTypes)[0]
+            const objects = this.placingStatic ? [] : StaticsManager.getObjectsOnTile(x, z, staticTypes)
+            const picked = this.staticPickTile.value
+            const selected = picked?.x === x && picked.z === z ? selectedStaticMarkerObject.value : null
+            const index = selected && this.tab === GmTabs.STATICS_EDIT ? objects.indexOf(selected) : -1
+            const object = objects[index + 1] ?? objects[0]
             if (object) {
-                this.beginStaticEdit(object)
+                this.beginStaticEdit(object, {x, z})
             } else if (this.editingStatic.value) {
                 this.clearStaticSelection()
             } else {
@@ -582,6 +606,7 @@ export const GMManager = {
             Math.round(marker?.position.z ?? 0),
             actualTime,
             deletingStatics && this.indoorTerrain.value ? CAVERN_BIOME_STATIC_IDS : staticTypes ?? undefined,
+            staticTypes && this.editingStatic.value ? selectedStaticMarkerObject.value : null,
         )
         TreeManager.updateSelectionPreview(
             editingBiome && !this.indoorTerrain.value ? hoveredTreeTile ?? this.editingTree.value : null,
@@ -703,6 +728,8 @@ watch(GMManager.gmPanelVisible, visible => {
     }
 })
 
+watch(GMManager.editingTree, () => { GMManager.movingTree.value = false }, {flush: 'sync'})
+
 watch([GMManager.indoorTerrain, GMManager.selectedShrub, GMManager.cavernArchwayLength, GMManager.cavernArchwayOrientation],
     ([indoor, type, length, orientation], [, previousType]) => {
         if (GMManager.tab !== GmTabs.BIOME_EDIT) return
@@ -755,6 +782,18 @@ const selectedStaticMarkerObject = computed(() => {
     const {x, z} = selected.position
     const stack = StaticsManager.staticsByTile.get(`${x};${z}`)
     return stack ? Array.from(stack).find(object => object.type === selected.type) ?? selected : selected
+})
+
+// A multi-tile object's origin can differ from the tile shared with other props.
+export const pickedStaticObjects = computed(() => {
+    const tile = GMManager.staticPickTile.value
+    if (!tile || GMManager.tab !== GmTabs.STATICS_EDIT) return []
+    StaticsManager.objectsRevision.value
+    return StaticsManager.getObjectsOnTile(tile.x, tile.z, GENERAL_STATIC_IDS)
+})
+export const pickedStaticIndex = computed(() => {
+    const object = selectedStaticMarkerObject.value
+    return object ? pickedStaticObjects.value.indexOf(object) : -1
 })
 
 watch([selectedStaticMarkerObject, GMManager.selectedStoneWallTiles], ([object, walls]) => {

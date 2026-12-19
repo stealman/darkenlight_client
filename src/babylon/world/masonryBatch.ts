@@ -2,6 +2,9 @@ import { Mesh, ShadowDepthWrapper, Texture, Vector2, Vector3, VertexData } from 
 import type { Matrix, Scene, TransformNode } from '@babylonjs/core'
 import { PBRCustomMaterial } from '@babylonjs/materials'
 import { Settings } from '@/settings/settings'
+import archedHeadstone from './statics/archedHeadstone.json'
+import sarcophagus from './statics/sarcophagus.json'
+import mourner from './statics/mourner.json'
 import wheelCross from './statics/wheelCross.json'
 import { Prefab, WorldRenderer } from './worldRenderer'
 import { StaticTerrainContact } from './statics/staticTerrainContact'
@@ -21,11 +24,9 @@ const HEADSTONE_ROW_OFFSET = 32
 const GRAVE_ROW_OFFSET = 64
 const POLISHED_ROW_OFFSET = 256
 const EDGE_COORDS = 'masonryEdgeCoords'
-type MasonryShape = 'block' | 'arch' | 'pyramid' | 'wheelCross'
-const ARCH_HEIGHT = 0.24
-const ARCH_SLICES = [...new Set([...OUTLINE.map(([x]) => x),
-    ...Array.from({length: 11}, (_, index) => Math.cos(Math.PI * (index + 1) / 12) * 0.5),
-])].sort((a, b) => a - b)
+const carvings = {arch: archedHeadstone, wheelCross, sarcophagus, mourner}
+type MasonryShape = 'block' | 'ashlar' | 'pyramid' | keyof typeof carvings
+const RECTANGLE = [[-0.5, -0.5], [0.5, -0.5], [0.5, 0.5], [-0.5, 0.5]]
 const capEdgeBends = OUTLINE.map(([x, z], index) => {
     const [nextX, nextZ] = OUTLINE[(index + 1) % OUTLINE.length]
     const dx = nextX - x, dz = nextZ - z
@@ -38,13 +39,9 @@ const capEdgeBends = OUTLINE.map(([x, z], index) => {
     }`
 }).join('\n')
 
-function archRise(x: number) {
-    return Math.sqrt(Math.max(0, 1 - 4 * x * x))
-}
-
 function createGeometry(mesh: Mesh, shape: MasonryShape) {
-    if (shape === 'wheelCross') {
-        const {positions, normals, uvs, indices, tones} = wheelCross
+    if (shape !== 'block' && shape !== 'pyramid' && shape !== 'ashlar') {
+        const {positions, normals, uvs, indices, tones} = carvings[shape]
         const data = new VertexData()
         data.positions = positions
         data.normals = normals
@@ -56,47 +53,31 @@ function createGeometry(mesh: Mesh, shape: MasonryShape) {
         mesh.setVerticesData(EDGE_COORDS, tones.flatMap(() => [0.5, 0.5, 0]), false, 3)
         return
     }
-    const arched = shape === 'arch'
     const pyramid = shape === 'pyramid'
     const data = new VertexData()
     const positions: number[] = [], normals: number[] = [], uvs: number[] = [], indices: number[] = []
     const edgeCoords: number[] = []
-    const ring = (y: number) => OUTLINE.map(([x, z]) => new Vector3(x, y, z))
+    // Small courses retain the shader bevel and weathering with four corners instead of eight.
+    const outline = shape === 'ashlar' ? RECTANGLE : OUTLINE
+    const ring = (y: number) => outline.map(([x, z]) => new Vector3(x, y, z))
     const flatTop = ring(0.5)
     const bottom = ring(-0.5)
     const tip = pyramid ? new Vector3(0, 0.5, 0) : null
-    const topY = (x: number) => arched ? 0.5 - ARCH_HEIGHT * (1 - archRise(x)) : 0.5
-    const face = (points: Vector3[], normal: Vector3 | ((p: Vector3) => Vector3), uv: (point: Vector3) => [number, number],
-        side?: {from: number, to: number}) => {
+    const face = (points: Vector3[], normal: Vector3, uv: (point: Vector3) => [number, number],
+        side = false) => {
         const start = positions.length / 3
         for (const [index, point] of points.entries()) {
             positions.push(point.x, point.y, point.z)
-            const n = typeof normal === 'function' ? normal(point) : normal
-            normals.push(n.x, n.y, n.z)
+            normals.push(normal.x, normal.y, normal.z)
             uvs.push(...uv(point))
             if (side && pyramid) edgeCoords.push(index === 0 ? 0.5 : index - 1, index === 0 ? 1 : 0, 0)
-            else if (side) edgeCoords.push(index === 0 || index === 3 ? side.to : side.from, index < 2 ? 1 : 0, 0)
+            else if (side) edgeCoords.push(index === 0 || index === 3 ? 1 : 0, index < 2 ? 1 : 0, 0)
+            else if (shape === 'ashlar') edgeCoords.push(point.x + 0.5, point.z + 0.5, 0)
             else edgeCoords.push(point.x, point.z, 1)
         }
         for (let i = 1; i < points.length - 1; i++) indices.push(start, start + i, start + i + 1)
     }
-    if (arched) {
-        // Slice the existing octagonal stone so the top follows the arch across its full width.
-        const sections = ARCH_SLICES.map(x => {
-            const zAtX: number[] = []
-            for (const [index, [ax, az]] of OUTLINE.entries()) {
-                const [bx, bz] = OUTLINE[(index + 1) % OUTLINE.length]
-                if (ax === bx || x < Math.min(ax, bx) || x > Math.max(ax, bx)) continue
-                zAtX.push(az + (bz - az) * (x - ax) / (bx - ax))
-            }
-            return {near: new Vector3(x, topY(x), Math.min(...zAtX)), far: new Vector3(x, topY(x), Math.max(...zAtX))}
-        })
-        const normal = ({x}: Vector3) => new Vector3(4 * ARCH_HEIGHT * x, archRise(x), 0).normalize()
-        for (let index = 1; index < sections.length; index++) {
-            const left = sections[index - 1], right = sections[index]
-            face([left.near, right.near, right.far, left.far], normal, p => [p.x + 0.5, p.z + 0.5])
-        }
-    } else if (!pyramid) {
+    if (!pyramid) {
         face(flatTop, Vector3.Up(), p => [p.x + 0.5, p.z + 0.5])
     }
     face(bottom.slice().reverse(), Vector3.Down(), p => [p.x + 0.5, 0.5 - p.z])
@@ -110,21 +91,10 @@ function createGeometry(mesh: Mesh, shape: MasonryShape) {
         if (tip) {
             const lowerA = bottom[i], lowerB = bottom[(i + 1) % bottom.length]
             const slopeNormal = Vector3.Cross(tip.subtract(lowerA), along).normalize()
-            face([tip, lowerA, lowerB], slopeNormal, sideUV, {from: 0, to: 1})
+            face([tip, lowerA, lowerB], slopeNormal, sideUV, true)
             continue
         }
-        const edges = arched && along.x !== 0
-            ? [0, ...ARCH_SLICES.map(x => (x - begin.x) / along.x).filter(ratio => ratio > 0 && ratio < 1).sort((a, b) => a - b), 1]
-            : [0, 1]
-        for (let index = 1; index < edges.length; index++) {
-            const from = edges[index - 1], to = edges[index]
-            const a = Vector3.Lerp(begin, end, from), b = Vector3.Lerp(begin, end, to)
-            const lowerA = new Vector3(a.x, -0.5, a.z), lowerB = new Vector3(b.x, -0.5, b.z)
-            a.y = topY(a.x)
-            b.y = topY(b.x)
-            // Use the complete side's coordinates across all strips so the shader sees only real edges.
-            face([b, a, lowerA, lowerB], normal, sideUV, {from, to})
-        }
+        face([end, begin, bottom[i], bottom[(i + 1) % bottom.length]], normal, sideUV, true)
     }
     data.positions = positions
     data.normals = normals
@@ -345,8 +315,8 @@ function createMasonryBatch(shape: MasonryShape, castsSunShadow = true, houseIns
         topBuffer: new Float32Array(0),
 
         initialize(scene: Scene, parent: TransformNode, weathering: boolean) {
-            const name = shape === 'wheelCross' ? 'wheelCross' : shape === 'arch' ? 'archedMasonryBlocks'
-                : shape === 'pyramid' ? 'pyramidalMasonryBlocks' : 'masonryBlocks'
+            const name = shape === 'arch' ? 'archedMasonryBlocks' : shape === 'pyramid' ? 'pyramidalMasonryBlocks'
+                : shape === 'block' ? 'masonryBlocks' : shape
             const mesh = new Mesh(houseInstances ? 'humanHouseMasonry' : castsSunShadow ? name : name + 'WithoutSun', scene)
             createGeometry(mesh, shape)
             mesh.parent = parent
@@ -452,7 +422,10 @@ export const MasonryBatch = createMasonryBatch('block')
 export const ArchedMasonryBatch = createMasonryBatch('arch')
 export const PyramidalMasonryBatch = createMasonryBatch('pyramid')
 export const WheelCrossBatch = createMasonryBatch('wheelCross')
-export const MasonryWithoutSun = createMasonryBatch('block', false)
+export const FenceMasonry = createMasonryBatch('ashlar')
+export const MasonryWithoutSun = createMasonryBatch('ashlar', false)
+export const SarcophagusBatch = createMasonryBatch('sarcophagus', false)
+export const MournerBatch = createMasonryBatch('mourner')
 export const ArchedMasonryWithoutSun = createMasonryBatch('arch', false)
 
 export function createHouseMasonryBatch() {
@@ -467,6 +440,9 @@ export const masonryBatches = [
     {batch: MasonryBatch, castsSunShadow: true},
     {batch: ArchedMasonryBatch, castsSunShadow: true},
     {batch: PyramidalMasonryBatch, castsSunShadow: true},
+    {batch: FenceMasonry, castsSunShadow: true},
+    {batch: MournerBatch, castsSunShadow: true},
+    {batch: SarcophagusBatch, castsSunShadow: false},
     {batch: WheelCrossBatch, castsSunShadow: true},
     {batch: MasonryWithoutSun, castsSunShadow: false},
     {batch: ArchedMasonryWithoutSun, castsSunShadow: false},

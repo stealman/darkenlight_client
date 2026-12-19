@@ -1412,6 +1412,7 @@ test('tree visibility is reused within a camera tile and refreshed after a viewp
             update() {updates++}
             intersects() {tests++; return true}
         }},
+        './trees/greyveinThorn': {GreyveinThornBatch: {reveal: {}}},
         './trees/treeRenderer': {TreeRenderer: class {
             setSurfaceDetail() {}
             setShadowCasting() {}
@@ -1456,6 +1457,7 @@ test('tree reveal and night lighting update without rebuilding geometry', async 
         './trees/treeSpecies': species,
         './trees/treeGenerator': {TreeVariants: class { warmUp() {} }},
         './trees/treeRevealBounds': loadModule('babylon/world/trees/treeRevealBounds.ts', {'@babylonjs/core': core}),
+        './trees/greyveinThorn': {GreyveinThornBatch: {reveal: {}}},
         './trees/treeRenderer': {TreeRenderer: class {
             constructor(_scene, _parent, addCaster, _removeCaster, _setLighting, fill) {
                 nightFill = fill

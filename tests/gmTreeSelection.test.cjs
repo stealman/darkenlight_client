@@ -3,7 +3,7 @@ const {test} = require('node:test')
 const core = require('babylonjs')
 const {loadTsWithStubs} = require('./loadTsWithStubs.cjs')
 
-test('Biome clicks select and delete a tree by its crown beyond the trunk tile', async () => {
+test('Biome clicks pick the crown for edits and deletion but use the ground for moves', async () => {
     const {Matrix, Observable, PointerEventTypes, Ray, Vector3} = core
     const babylon = {'@babylonjs/core': core}
     const base = 'src/babylon/world/'
@@ -22,6 +22,7 @@ test('Biome clicks select and delete a tree by its crown beyond the trunk tile',
         './statics/staticVariation': {createStaticVariation: () => ({unit: () => 0})},
         './trees/treeGenerator': {TreeVariants: class {warmUp() {} get() { return variant }}},
         './trees/treeGroundSurface': {createTreeSnowFootprint: () => ({})},
+        './trees/greyveinThorn': {GreyveinThornBatch: {reveal: {}}},
         './trees/treeRenderer': {TreeRenderer: class {setYOffset(id, offset) { offsets.set(id, offset) }}},
     }, ['./collisionGrid', './trees/treeSpecies', './trees/treeRevealBounds'])
     await TreeManager.initialize({onDisposeObservable: new Observable()}, null)
@@ -40,11 +41,16 @@ test('Biome clicks select and delete a tree by its crown beyond the trunk tile',
             return true
         }}},
         '@/babylon/world/treeManager': {TreeManager},
+        '@/data/worldDataManager': {WorldDataManager: {getBlockMap: () => ({10: {10: {type: 4}, 12: {type: 4}}})}},
+        '@/babylon/world/terrainRoofShape': {WATER_BLOCK_TYPE: 50},
         '@/babylon/world/statics/staticsManager': {StaticsManager: {updateSelectionPreview() {}}},
         '@/babylon/world/buildings/buildingManager': {BuildingManager: {updateSelectionPreview() {}}},
         '@/data/myPlayer': {MyPlayer: {isDead: {value: false}}},
         '@/data/storyManager': {StoryManager: {blocked: {value: false}, interactionBlocked: {value: false}}},
         '@/gm/worldAreaPreview': {WorldAreaPreview: {handlePointer: () => false, update() {}}},
+        '@/gm/GmSpawns': {GMSpawns: {selectedSpawn: {value: null}}},
+        '@/gm/GmFoggyAreas': {GMFoggyAreas: {selectedArea: {value: null}}},
+        './gmEntityCommands': {gmEntityCommands: {selectedNpc: {value: null}, selectedBot: {value: null}}},
         '@/network/connector': {Connector: {sendMessage: message => messages.push(message.d)}},
         '@/network/messages': {GMStaticObjectChange: class {
             constructor(changeType, data) { this.d = {changeType, data} }
@@ -84,7 +90,20 @@ test('Biome clicks select and delete a tree by its crown beyond the trunk tile',
     GMManager.onFrame(1, 250)
     assert.ok(offsets.get(tree.placement.id) > .15, 'the selected tree bounces')
 
-    GMManager.editingTree.value = null
+    assert.ok(GMManager.toggleSelectionMove())
+    GMManager.onEscape()
+    assert.equal(GMManager.movingTree.value, false)
+    assert.equal(GMManager.editingTree.value.x, 10)
+    GMManager.toggleSelectionMove()
+    pick.pickedPoint.z = 12
+    click()
+    assert.equal(messages.length, 0, 'clicking the same tree keeps move active')
+    pick.pickedPoint.z = 10
+    click()
+    assert.deepEqual(messages.splice(0), [{changeType: 'MOVE_TREE', data: [{x: 10, z: 12, type: 17, toX: 10, toZ: 10}]}])
+    assert.equal(GMManager.movingTree.value, false)
+    assert.equal(GMManager.editingTree.value, null)
+    pick.pickedPoint.z = crownZ
     GMManager.onFrame(1, 300)
     assert.equal(offsets.get(tree.placement.id), 0, 'deselecting restores the tree height')
     GMManager.selectedTree.value = GMManager.selectedShrub.value = -1

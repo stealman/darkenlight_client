@@ -1,5 +1,6 @@
 ﻿import { Scene, TransformNode, Vector2, Vector3 } from '@babylonjs/core'
 import { WorldRenderer } from '@/babylon/world/worldRenderer'
+import { GreyveinThornBatch } from './trees/greyveinThorn'
 import type { Ray } from '@babylonjs/core'
 import { WorldDataManager } from '@/data/worldDataManager'
 import { WorldAreaManager } from '@/data/worldAreaManager'
@@ -55,6 +56,7 @@ interface WorldTree {
     visualHeight: number
     variantSlot: number
     prefabTurn?: number
+    darkBark: boolean
     snowy: boolean
     placement: TreePlacement
     shadowPlacement: TreePlacement
@@ -116,6 +118,7 @@ export const TreeManager = {
             },
             treeNightFill,
             shrubMotion,
+            GreyveinThornBatch.reveal,
         )
         renderer = treeRenderer
         scene.onDisposeObservable.addOnce(() => {
@@ -208,7 +211,9 @@ export const TreeManager = {
         const tile = WorldDataManager.getBlockMap()[x]?.[z]
         const position = new Vector3(x, (tile?.height ?? 0) + .5, z)
         // Include subareas (settlement, camp) inside Frostmere Isle.
-        const frost = WorldAreaManager.worldId === 1 && WorldAreaManager.index.getChainAt(x, z).some(area => area.id === 1)
+        const areas = WorldAreaManager.worldId === 1 ? WorldAreaManager.index.getChainAt(x, z) : undefined
+        const frost = areas?.some(area => area.id === 1)
+        const darkBark = (species === 'twisted' || species === 'autumn') && !!areas?.some(area => area.id === 3) // Greyvein Cemetery
         const prefabTurn = frost ? Math.floor(variation.unit(0, 5) * 4) : undefined
         const snowy = !!tile?.snowed
         const count = frost ? TREE_PREFAB_COUNT : TREE_VARIANT_COUNT
@@ -233,7 +238,7 @@ export const TreeManager = {
                 if (nearbyVariantDistances[variantSlot] === Infinity) break
             }
         }
-        const variant = prefabTurn !== undefined ? worldTreePrefab(species, variantSlot, prefabTurn, snowy, foliage)
+        const variant = prefabTurn !== undefined ? worldTreePrefab(species, variantSlot, prefabTurn, snowy, foliage, darkBark)
             : variants.get(species, variantSlot, foliage === defaultFoliage ? undefined : foliage)
         const visualSize = scale * WORLD_TREE_TYPES[species].scale
         const model = variant.models[Settings.detailLevel.name as TreeSurfaceDetail]
@@ -245,7 +250,7 @@ export const TreeManager = {
         const snowFootprint = createTreeSnowFootprint(species, x, z, tile?.height ?? 0, variant.rootRadius * visualSize,
             variation.unit(0, 1), variation.unit(0, 2), variation.unit(0, 3))
         const tree: WorldTree = {type, level, scale, size, foliage, cameraReachSquared, position, visualHeight: variant.height * visualSize, variantSlot,
-            placement, shadowPlacement, snowFootprint, prefabTurn, snowy}
+            placement, shadowPlacement, snowFootprint, prefabTurn, darkBark, snowy}
         trees.set(tileKey(x, z), tree)
         const half = scale * .75 / 2
         this.collisionGrid.add(tree, x - half, z - half, x + half, z + half)
@@ -263,7 +268,7 @@ export const TreeManager = {
                 if (prefabTurn !== undefined && tree.snowy !== tile.snowed) {
                     tree.snowy = tile.snowed
                     const kind = TREE_SPECIES_BY_TYPE.get(tree.type)!
-                    const variant = worldTreePrefab(kind, tree.variantSlot, prefabTurn, tree.snowy, tree.foliage)
+                    const variant = worldTreePrefab(kind, tree.variantSlot, prefabTurn, tree.snowy, tree.foliage, tree.darkBark)
                     if (placement.variant === variant) continue
                     placement.variant = tree.shadowPlacement.variant = variant
                     const model = variant.models[Settings.detailLevel.name as TreeSurfaceDetail]

@@ -1,0 +1,123 @@
+const assert = require('node:assert/strict')
+const {test} = require('node:test')
+const {loadTsWithStubs} = require('./loadTsWithStubs.cjs')
+
+async function fixture() {
+    const core = await import('@babylonjs/core')
+    const detailLevel = {name: 'HIGH'}
+    const batch = () => ({
+        prefab: {matrices: [], uvData: []},
+        add(matrix) { return this.prefab.matrices.push(matrix) - 1 },
+    })
+    const MasonryBatch = batch(), MasonryWithoutSun = batch(), WheelCrossBatch = batch()
+    const block1 = batch().prefab, FenceSpears = batch()
+    const deps = {
+        '@babylonjs/core': core,
+        '@/settings/settings': {Settings: {isDetalLevelLow: () => detailLevel.name === 'LOW',
+            isDetailLevelMedium: () => detailLevel.name === 'MEDIUM'}},
+        '@/data/myPlayer': {MyPlayer: {worldId: 1}},
+        '@/babylon/world/statics/staticVariation': loadTsWithStubs('src/babylon/world/statics/staticVariation.ts'),
+        '@/babylon/world/statics/staticsCodebook': {DEFAULT_STONE_WALL_WIDTH: 0.5, DEFAULT_STONE_WALL_PRECISION: 5,
+            StaticObjectsCodebook: new Map([208, 210, 322, 335].map(id => [id, {sizeX: 1, sizeZ: 1}]))},
+        '@/babylon/world/worldRenderer': {WorldRenderer: {block1}},
+        '@game/world/statics/cemeteryFence': loadTsWithStubs('../../server/darkenlight_server/src/world/statics/cemeteryFence.ts'),
+        '@/babylon/world/stoneAtlas': loadTsWithStubs('src/babylon/world/stoneAtlas.ts'),
+        '@/babylon/world/staticPrismBatch': {FenceSpears},
+        '../../sunShadowProxyBatch': {StaticSunShadowBoxes: {walls: []}},
+        '@/babylon/world/masonryBatch': {MasonryBatch, FenceMasonry: MasonryBatch, MasonryWithoutSun, WheelCrossBatch},
+        '@/babylon/world/statics/masonryPedestal': {addMasonryPedestal() {}},
+    }
+    const load = name => loadTsWithStubs('src/babylon/world/statics/objects/' + name + '.ts', deps)
+    for (const name of ['baseStaticObject', 'orientedWall']) deps['@/babylon/world/statics/objects/' + name] = load(name)
+    return {detailLevel, ...load('cemeteryObjects'), ...load('stoneWall'), Vector2: core.Vector2, Vector3: core.Vector3,
+        stones: MasonryBatch.prefab.matrices, withoutSun: MasonryWithoutSun.prefab.matrices,
+        wheels: WheelCrossBatch.prefab.matrices, rails: block1.matrices, spears: FenceSpears.prefab.matrices}
+}
+
+test('detail changes reduce masonry and preserve fence endpoints on flat and stepped terrain', async () => {
+    const {detailLevel, CemeteryIronFence, StoneWall, Vector2, Vector3, stones, withoutSun, rails, spears} = await fixture()
+    const fence = new CemeteryIronFence(208, Vector3.Zero(), Vector2.Zero(), {orientation: 'X', length: 2})
+    const wall = new StoneWall(210, Vector3.Zero(), {orientation: 'X', height: 1, precision: 5})
+    for (const rise of [0, 0.25]) {
+        fence.prepareFenceLayout(x => x > 0 ? rise : 0)
+        let reference
+        for (const [level, flat, stepped, wallCount, count] of [
+            ['HIGH', 9, 10, 8, 5], ['MEDIUM', 4, 4, 6, 4], ['LOW', 3, 4, 4, 3], ['HIGH', 9, 10, 8, 5],
+        ]) {
+            detailLevel.name = level
+            fence.render()
+            wall.render()
+            assert.equal(stones.splice(0).length, rise ? stepped : flat)
+            assert.equal(withoutSun.splice(0).length, wallCount)
+            assert.equal(spears.length, rise ? 2 * Math.floor(count / 2) + 1 : count)
+            assert.equal(rails.length, rise ? 4 : 2)
+            assert.ok(Math.abs(spears.at(rise ? -2 : -1).m[13] - spears[0].m[13] - rise) < 1e-5)
+            spears.length = 0
+            const ironwork = rails.splice(0).map(m => Array.from(m.m))
+            reference ??= ironwork
+            assert.deepEqual(ironwork, reference)
+        }
+    }
+})
+
+test('cross variants are stable by tile and keep fallen parts out of the sun batch', async () => {
+    const {CemeteryCross, Vector3, stones, withoutSun, wheels} = await fixture()
+    const tile = new Vector3(998, 0, 927)
+    new CemeteryCross(322, tile).render()
+    new CemeteryCross(322, tile).render()
+    new CemeteryCross(322, new Vector3(997, 0, 934)).render()
+    new CemeteryCross(335, tile).render()
+    assert.equal(wheels.length, 2)
+    assert.deepEqual(wheels[0].m, wheels[1].m)
+    assert.equal(stones.length, 2)
+    assert.equal(withoutSun.length, 2)
+})
+
+test('Greyvein Thorn fades progressively with visible wood and recovers independently of frame rate', async () => {
+    const core = await import('@babylonjs/core')
+    const {Matrix, Vector3} = core
+    const {thornOpacity} = loadTsWithStubs('src/babylon/world/trees/greyveinThorn.ts', {
+        '@babylonjs/core': core,
+        '../statics/greyveinThorn.json': {default: require('../src/babylon/world/statics/greyveinThorn.json')},
+    })
+    const projection = Matrix.PerspectiveFovLH(.8, 16 / 9, 1, 1000)
+    const camera = Matrix.LookAtLH(new Vector3(-12, 12, -12), new Vector3(0, -2, 0), Vector3.Up())
+    const view = camera.multiply(projection)
+    const near = Matrix.Translation(-5, 0, -5).multiply(view)
+    const away = Matrix.Translation(18, 0, -15).multiply(view)
+    const behind = Matrix.Translation(-25, 0, -25).multiply(view)
+    const opacity = (clip, value = 1, ms = 2000) => thornOpacity(clip, projection, value, ms)
+    assert.equal(opacity(away), 1)
+    assert.equal(opacity(behind), 1)
+    assert.ok(opacity(near) >= .6 && opacity(near) < opacity(view) && opacity(view) < 1)
+    const fading = opacity(near, 1, 100)
+    assert.ok(fading > opacity(near) && fading < 1)
+    assert.ok(Math.abs(fading - opacity(near, opacity(near, 1, 50), 50)) < 1e-6)
+    assert.ok(opacity(away, fading, 100) > fading && opacity(away, fading, 100) < 1)
+})
+
+test('Greyvein Thorn shares a trunk across the three detail levels', () => {
+    const {vertices, indices, counts} = require('../src/babylon/world/statics/greyveinThorn.json')
+    assert.equal(vertices.length % 10, 0)
+    assert.ok(vertices.every(Number.isFinite))
+    assert.ok(indices.every(i => Number.isInteger(i) && i >= 0 && i < vertices.length / 10))
+    assert.equal(indices.length, counts[2] * 3)
+    for (const [level, budget] of [4500, 7500, 20200].entries()) {
+        assert.ok(counts[level] > (counts[level - 1] ?? 0) && counts[level] <= budget)
+        const layers = new Set(indices.slice(0, counts[level] * 3).map(i => vertices[i * 10 + 9]))
+        assert.deepEqual(layers, new Set([0, 1, 2]))
+    }
+})
+
+test('Blender carvings fit their triangle budgets and have complete vertex attributes', () => {
+    for (const [asset, limit] of Object.entries({wheelCross: 350, archedHeadstone: 90, sarcophagus: 160, mourner: 550})) {
+        const {positions, normals, tones, uvs, indices} = require('../src/babylon/world/statics/' + asset + '.json')
+        assert.ok(indices.length > 0 && indices.length <= 3 * limit, asset)
+        assert.equal(indices.length % 3, 0, asset)
+        assert.equal(positions.length, tones.length * 3, asset)
+        assert.equal(normals.length, positions.length, asset)
+        assert.equal(uvs.length, tones.length * 2, asset)
+        assert.ok(indices.every(i => Number.isInteger(i) && i >= 0 && i < tones.length), asset)
+        assert.ok([positions, normals, tones, uvs].every(values => values.every(Number.isFinite)), asset)
+    }
+})

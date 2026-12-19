@@ -18,7 +18,7 @@ import {
     TERRAIN_SECONDARY_TRANSITION_BYTES, TERRAIN_SECONDARY_TRANSITION_FLAG,
 } from '../src/babylon/world/terrainRenderData'
 import { isSnowRoof, outdoorSurfaceHeight, terrainRoofShape, terrainSurfaceAtlasType } from '../src/babylon/world/terrainRoofShape'
-import { findTerrainTransitions, hasTerrainTransition, SNOWMELT_DRY_DISTANCE, terrainSurface } from '../src/babylon/world/terrainTransitionField'
+import { findTerrainTransitions, hasTerrainTransition, SNOWMELT_DRY_DISTANCE, TERRAIN_SNOW_SURFACE, terrainSurface } from '../src/babylon/world/terrainTransitionField'
 import { visitPavingStones } from '../src/babylon/world/stonePathLayout'
 import type { PavingStone } from '../src/babylon/world/stonePathLayout'
 
@@ -198,7 +198,11 @@ export function compileTerrainRenderData(bytes: Uint8Array, world?: TerrainWorld
                 for (let tz = area.top; tz < area.bottom; tz++) {
                     const tile = field[tx - left][tz - top]
                     if (!tile) continue
-                    const recordBytes = TERRAIN_TRANSITION_RECORD_BYTES + (tile.snowmeltField ? TERRAIN_SNOWMELT_FIELD_BYTES : 0)
+                    // A snow boundary already stores the full signed runoff distance.
+                    const melt = !tile.snowmeltOnly && (tile.coverType === TERRAIN_SNOW_SURFACE
+                        || tile.secondary?.coverType === TERRAIN_SNOW_SURFACE) ? undefined : tile.snowmeltField
+                    const primaryBytes = TERRAIN_TRANSITION_RECORD_BYTES + (melt ? TERRAIN_SNOWMELT_FIELD_BYTES : 0)
+                    const recordBytes = primaryBytes
                         + (tile.secondary ? TERRAIN_SECONDARY_TRANSITION_BYTES : 0)
                     if (used + recordBytes > extraBudget) {
                         result.transitionOffsets[region] = TERRAIN_TRANSITION_FALLBACK
@@ -207,15 +211,15 @@ export function compileTerrainRenderData(bytes: Uint8Array, world?: TerrainWorld
                     result.transitionBytes.setUint8(used, (tx - area.left) * stride + tz - area.top)
                     const packedCover = tile.coverType | (tile.snowmeltOnly ? TERRAIN_TRANSITION_SNOWMELT_FLAG : 0)
                     result.transitionBytes.setUint8(used + 1, packedCover)
-                    const packedSubstrate = tile.substrateType | (tile.snowmeltField ? TERRAIN_TRANSITION_SNOWMELT_FIELD_FLAG : 0)
+                    const packedSubstrate = tile.substrateType | (melt ? TERRAIN_TRANSITION_SNOWMELT_FIELD_FLAG : 0)
                         | (tile.secondary ? TERRAIN_SECONDARY_TRANSITION_FLAG : 0)
                     result.transitionBytes.setUint8(used + 2, packedSubstrate)
                     tile.field.forEach((value, index) => result.transitionBytes.setFloat32(used + 3 + index * 4, value, true))
-                    tile.snowmeltField?.forEach((value, index) =>
+                    melt?.forEach((value, index) =>
                         result.transitionBytes.setUint8(used + TERRAIN_TRANSITION_RECORD_BYTES + index,
                             Math.round(value * 255 / SNOWMELT_DRY_DISTANCE)))
                     if (tile.secondary) {
-                        const offset = used + TERRAIN_TRANSITION_RECORD_BYTES + (tile.snowmeltField ? TERRAIN_SNOWMELT_FIELD_BYTES : 0)
+                        const offset = used + primaryBytes
                         result.transitionBytes.setUint8(offset, tile.secondary.coverType)
                         result.transitionBytes.setUint8(offset + 1, tile.secondary.substrateType)
                         tile.secondary.field.forEach((value, index) =>

@@ -194,6 +194,7 @@ export const gmStaticTools = {
             data.meta = {facing: GMManager.campObjectFacing.value}
             if (type === CAMP_BENCH_STATIC_ID) data.meta.fur = GMManager.benchFur.value
             if (type === STONE_FRAME_GRAVE_STATIC_ID) data.meta.displaced = GMManager.graveSlabDisplaced.value
+            if (type === 324 && GMManager.cemeteryMourner.value) data.meta.monument = 'mourner'
         } else if (type === COBWEB_STATIC_ID) {
             data.meta = {facing: GMManager.campObjectFacing.value}
         } else if (type === STONE_ENTRANCE_STATIC_ID) {
@@ -269,12 +270,16 @@ export const gmStaticTools = {
             && GMManager.selectedStatic.value === WALL_TORCH_STATIC_ID) this.beginStaticEdit(object)
     },
 
-    beginStaticEdit(object: StaticObject) {
+    beginStaticEdit(object: StaticObject, tile: {x: number, z: number} = object.position) {
         const selected = GMManager.editingStatic.value
         if (GMManager.selectedStoneWallTiles.value.length <= 1 && selected && selected.type === object.type
-            && selected.position.x === object.position.x && selected.position.z === object.position.z) return
+            && selected.position.x === object.position.x && selected.position.z === object.position.z) {
+            GMManager.staticPickTile.value = tile
+            return
+        }
         this.clearStaticSelection()
 
+        GMManager.staticPickTile.value = tile
         GMManager.editingStatic.value = object
         if (object.type === CAVERN_ARCHWAY_STATIC_ID) {
             GMManager.cavernArchwayPrecision.value = (object as CavernArchway).status.precision
@@ -367,6 +372,7 @@ export const gmStaticTools = {
             GMManager.campObjectFacing.value = status.facing ?? '+Z'
             if (object.type === CAMP_BENCH_STATIC_ID) GMManager.benchFur.value = status.fur === true
             if (object.type === STONE_FRAME_GRAVE_STATIC_ID) GMManager.graveSlabDisplaced.value = status.displaced === true
+            if (object.type === 324) GMManager.cemeteryMourner.value = status.monument === 'mourner'
         } else if (object.type === COBWEB_STATIC_ID) {
             GMManager.campObjectFacing.value = status.facing ?? '+Z'
         } else if (object.type === STONE_ENTRANCE_STATIC_ID) {
@@ -382,12 +388,14 @@ export const gmStaticTools = {
         const object = GMManager.editingStatic.value
         if (!object) return
         GMManager.editingStatic.value = null
+        GMManager.staticPickTile.value = null
         GMManager.movingStatic.value = false
         if (GMManager.selectedStoneWallTiles.value.length) GMManager.selectedStoneWallTiles.value = []
         this.closeDeleteConfirmation()
         if (object.type === CAMP_FENCE_STATIC_ID) GMManager.campFenceDamaged.value = false
         if (object.type === CEMETERY_IRON_FENCE_STATIC_ID) GMManager.cemeteryFenceIsCorner.value = false
         if (object.type === STONE_FRAME_GRAVE_STATIC_ID) GMManager.graveSlabDisplaced.value = false
+        if (object.type === 324) GMManager.cemeteryMourner.value = false
         if (object.type === CAMP_BENCH_STATIC_ID) GMManager.benchFur.value = false
         if (object.type === STONE_WALL_STATIC_ID) {
             GMManager.stoneWallPrecision.value = DEFAULT_STONE_WALL_PRECISION

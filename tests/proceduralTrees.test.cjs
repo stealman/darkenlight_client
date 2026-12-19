@@ -56,6 +56,32 @@ test('tree prefabs keep wood, foliage and snow within the shared mesh budgets', 
     })
 })
 
+test('Greyvein uses separate sparse crowns and dark bark without recolouring other Frostmere trees', async () => {
+    await withModuleServer(async server => {
+        const {worldTreePrefab} = await server.ssrLoadModule('/src/babylon/world/trees/treePrefabs.ts')
+        const {DARK_BARK, TREE_SPECIES} = await server.ssrLoadModule('/src/babylon/world/trees/treeSpecies.ts')
+        for (const kind of ['twisted', 'autumn']) {
+            const normal = worldTreePrefab(kind, 0, 0, false, 'LOW')
+            const dark = worldTreePrefab(kind, 0, 0, false, 'LOW', true)
+            assert.notEqual(normal.models, dark.models)
+            assert.ok(dark.height > normal.height)
+            assert.ok(dark.rootRadius < normal.rootRadius)
+            assert.ok(dark.spread < normal.spread)
+            assert.equal(normal, worldTreePrefab(kind, 0, 0, false, 'LOW'))
+            assert.equal(dark.models, worldTreePrefab(kind, 0, 1, false, 'LOW', true).models)
+            const card = kind === 'twisted' ? 'birchCard' : 'foliageCard'
+            for (const [detail, {shapes}] of Object.entries(dark.models)) {
+                assert.ok(shapes.get(card).length > 0)
+                for (const [shape, parts] of shapes) {
+                    if (!shape.startsWith('wood')) continue
+                    assert.ok(parts.every(part => part.palette === DARK_BARK))
+                    assert.ok(normal.models[detail].shapes.get(shape).every(part => part.palette === TREE_SPECIES[kind].bark))
+                }
+            }
+        }
+    })
+})
+
 test('Frostmere trees share geometry but pack the selected rotation for both passes', async () => {
     await withModuleServer(async server => {
         const {worldTreePrefab} = await server.ssrLoadModule('/src/babylon/world/trees/treePrefabs.ts')

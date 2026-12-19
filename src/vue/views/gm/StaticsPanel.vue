@@ -5,6 +5,16 @@
             <small v-if="editingStatic">X {{ editingStatic.position.x }} · Z {{ editingStatic.position.z }}</small>
         </header>
 
+        <label v-if="editingStatic && pickedStaticObjects.length > 1" class="gm-editor__field">
+            Objects on tile ({{ pickedStaticObjects.length }})
+            <select :value="pickedStaticIndex" :disabled="moving"
+                @change="GMManager.beginStaticEdit(pickedStaticObjects[$event.target.value], GMManager.staticPickTile.value)">
+                <option v-for="(object, index) in pickedStaticObjects" :key="index" :value="index">
+                    {{ index + 1 }} · {{ nameFor(object.type) }} ({{ object.position.x }}, {{ object.position.z }})
+                </option>
+            </select>
+        </label>
+
         <fieldset v-if="!editingStatic" class="gm-editor__fields">
             <legend>Object</legend>
             <label class="gm-editor__field">
@@ -173,6 +183,9 @@
                 Height above floor
                 <input v-model.number="torchMountHeight" type="number" min="-10" max="10" step="0.05" @focus="selectInputContent">
             </label>
+            <label v-if="selectedObject === 324" class="gm-editor__check">
+                <input v-model="cemeteryMourner" type="checkbox"> Hooded mourner
+            </label>
             <label v-if="selectedObject === STONE_FRAME_GRAVE_STATIC_ID" class="gm-editor__check">
                 <input v-model="graveSlabDisplaced" type="checkbox"> Displaced slab
             </label>
@@ -293,7 +306,7 @@
 import { useStaticObjectSelection } from './useStaticObjectSelection'
 import { SIGNPOST_DIRECTIONS } from '@/babylon/world/statics/objects/woodenSignpost'
 import { t } from '@/i18n'
-import { GMManager, STONE_FRAME_GRAVE_STATIC_ID } from '@/gm/GM'
+import { GMManager, pickedStaticIndex, pickedStaticObjects, STONE_FRAME_GRAVE_STATIC_ID } from '@/gm/GM'
 import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
 import { SignpostAreaPicker, directionToSignpostTarget } from '@/gm/signpostAreaPicker'
 import { WorldAreaManager } from '@/data/worldAreaManager'
@@ -327,6 +340,7 @@ const lightIntensity = GMManager.lightIntensity
 const lightRange = GMManager.lightRange
 const campObjectFacing = GMManager.campObjectFacing
 const graveSlabDisplaced = GMManager.graveSlabDisplaced
+const cemeteryMourner = GMManager.cemeteryMourner
 const logPileLength = GMManager.logPileLength
 const benchFur = GMManager.benchFur
 const stoneObstacleLength = GMManager.stoneObstacleLength
@@ -413,19 +427,21 @@ const objects = [
     { type: "CEMETERY", name: "Headstone", id: 321 },
     { type: "CEMETERY", name: "Stone Cross", id: 322 },
     { type: "CEMETERY", name: "Stone Tomb 1x2", id: 323 },
-    { type: "CEMETERY", name: "Obelisk", id: 324 },
+    { type: "CEMETERY", name: "Obelisk / Statue", id: 324 },
     { type: "CEMETERY", name: "Stone Frame Grave", id: STONE_FRAME_GRAVE_STATIC_ID },
     { type: "CEMETERY", name: "Empty Pedestal", id: 333 },
     { type: "CEMETERY", name: "Stone Cross Pedestal", id: 334 },
     { type: "CEMETERY", name: "Fallen Stone Cross", id: 335 },
     { type: "CEMETERY", name: "Fallen Headstone", id: 336 },
     { type: "CEMETERY", name: "Ember Bowl", id: 337 },
+    { type: "CEMETERY", name: "Boss Tree — Greyvein Thorn", id: 338 },
     { type: 'BIOME', name: 'Stone Obstacle', id: STONE_OBSTACLE_STATIC_ID, biomes: [0, 1, 2] },
 ]
 
 const availableObjects = computed(() => objects.filter(obj => !obj.biomes || obj.biomes.includes(currentCavernBiome.value)))
 const categoryObjects = computed(() => availableObjects.value.filter(obj => obj.type === selectedObjectType.value))
-const objectName = computed(() => objects.find(obj => obj.id === selectedObject.value)?.name ?? 'static object')
+const nameFor = type => objects.find(obj => obj.id === type)?.name ?? 'static object'
+const objectName = computed(() => nameFor(selectedObject.value))
 
 const previouslySelectedObject = objects.find(obj => obj.id === selectedObject.value)
 if (previouslySelectedObject) {

@@ -1,7 +1,7 @@
 import { Matrix, Quaternion, Vector3 } from '@babylonjs/core'
 import { addModelPiece, makeWoodSpans, randomStream } from './treeGenerator'
 import type { TreeModel, TreePiece, TreeVariant } from './treeGenerator'
-import { TREE_DEFAULT_SEED, TREE_PROTOTYPE_FACE_BUDGET, TREE_SHAPE_FACES, TREE_SPECIES } from './treeSpecies'
+import { DARK_BARK, TREE_DEFAULT_SEED, TREE_PROTOTYPE_FACE_BUDGET, TREE_SHAPE_FACES, TREE_SPECIES } from './treeSpecies'
 import type { TreeSpecies, TreeSurfaceDetail } from './treeSpecies'
 import type { TreeFoliage } from '@game/world/treeAppearance'
 import conifers from './coniferPrefabs.json'
@@ -40,22 +40,29 @@ function crown(kind: TreeSpecies, snowy: boolean, density: TreeFoliage) {
 // Four orientations share the same branch geometry and bounds. Each orientation
 // gets its own packed instance templates when it first enters the viewport.
 const prefabs = new Map<string, TreeVariant[]>()
-export function worldTreePrefab(kind: TreeSpecies, slot: number, turn: number, snowy: boolean, density: TreeFoliage) {
+export function worldTreePrefab(kind: TreeSpecies, slot: number, turn: number, snowy: boolean, density: TreeFoliage, darkBark = false) {
     // Winter still strips deciduous trees. Snow caps are opt-in in the preview only.
     const {foliage} = crown(kind, snowy, density)
-    const key = `${kind}/${slot}/${foliage}`
+    const bark = darkBark ? DARK_BARK : TREE_SPECIES[kind].bark
+    const key = `${kind}/${slot}/${foliage}/${bark}`
     let rotations = prefabs.get(key)
     if (!rotations) {
-        const base = treePrefab(kind, slot, TREE_DEFAULT_SEED, false, foliage)
+        const base = treePrefab(kind, slot, TREE_DEFAULT_SEED, false, foliage, bark)
         rotations = [base]
         prefabs.set(key, rotations)
     }
     return rotations[turn] ??= {...rotations[0], yaw: rotations[0].yaw + turn * Math.PI / 2}
 }
 
-export function treePrefab(kind: TreeSpecies, index: number, seed: number, snowy: boolean, density: TreeFoliage): TreeVariant {
+export function treePrefab(kind: TreeSpecies, index: number, seed: number, snowy: boolean, density: TreeFoliage,
+                           bark: number = TREE_SPECIES[kind].bark): TreeVariant {
     const slot = index % TREE_PREFAB_COUNT
-    const paths = skeletons[kind][slot]
+    // Reshape Greyvein's skeleton before adding leaves. Extend the underground
+    // ends a little further so the roots meet the rounded edges of terraces.
+    const source = skeletons[kind][slot]
+    const paths = bark === DARK_BARK && (kind === 'twisted' || kind === 'autumn')
+        ? source.map(path => path.map(([x, y, z, r]) => [x * .88, y * (y < 0 ? 2.25 : 1.14), z * .88, r * .8]))
+        : source
     const height = paths[0][paths[0].length - 1][1]
     const species = TREE_SPECIES[kind]
     const spruce = kind === 'spruce'
@@ -105,7 +112,7 @@ export function treePrefab(kind: TreeSpecies, index: number, seed: number, snowy
                 for (const part of wood) addModelPiece(models.SHADOW, part, 'wood3')
             } else if (pine) {
                 // Link the lobes of the open pine crown back to the main limbs.
-                const [link] = makeWoodSpans([points[0], tip], [wood[0].radius, .012], species.bark, 1, a => a)
+                const [link] = makeWoodSpans([points[0], tip], [wood[0].radius, .012], bark, 1, a => a)
                 addModelPiece(models.SHADOW, link, 'wood3')
             }
             // Secondary shoots hang down on birch, fork upwards on bare wood.
@@ -117,7 +124,7 @@ export function treePrefab(kind: TreeSpecies, index: number, seed: number, snowy
                 const end = bend.add(axis.scale(range(.11, .26)))
                 end.y += birch ? -.27 : pine ? .04 : .17
                 end.x += range(-.14, .14)
-                const shoots = makeWoodSpans([base, bend, end], [.012, .007, .001], species.bark, .88, range)
+                const shoots = makeWoodSpans([base, bend, end], [.012, .007, .001], bark, .88, range)
                 for (const twig of shoots) {
                     addModelPiece(models.HIGH, twig, 'wood3')
                     if (sign === 1) addModelPiece(models.MEDIUM, twig, 'wood3')
@@ -126,7 +133,7 @@ export function treePrefab(kind: TreeSpecies, index: number, seed: number, snowy
         }
         const anchor = Vector3.Lerp(start, tip, pine ? .38 : .68)
         const size = (pine ? 1.06 : birch ? .71 : kind === 'autumn' ? .64 : .77)
-            * (primary || trunk ? 1.17 : 1) * range(.82, 1.12)
+            * (primary || trunk ? 1.17 : 1) * range(.82, 1.12) * (bark === DARK_BARK ? .76 : 1)
         const bank = range(-.36, .36)
         const count = pine || birch ? 7 : 6
         for (let j = 0; j < count; j++) {
@@ -136,11 +143,12 @@ export function treePrefab(kind: TreeSpecies, index: number, seed: number, snowy
             const scale = new Vector3(pine ? .59 : .53, .49, j ? range(.57, .96) : 1).scaleInPlace(size)
             const position = Vector3.Lerp(anchor, tip, j ? next() : 0)
             const card: TreePiece = {
-                matrix: Matrix.Compose(scale, rotation, position), palette: species.foliage,
+                matrix: Matrix.Compose(scale, rotation, position), palette: bark === DARK_BARK && kind === 'twisted' ? DARK_BARK : species.foliage,
                 tint: pine ? range(1.02, 1.31) : birch ? range(.78, 1.11) : range(.88, 1.26),
                 taper: range(.81, 1.09), length: scale.z, grain: next() * 37, radius: 0,
                 shape: pine ? 'coniferCard' : kind === 'autumn' ? 'foliageCard' : 'birchCard',
             }
+            if (bark === DARK_BARK && kind === 'autumn') card.tint *= .54
             if (!j && foliage !== 'NONE') {
                 const width = foliage === 'LOW' ? 1.46 : 2.08
                 const volume = scale.multiplyByFloats(width, width, 1.05)
@@ -223,7 +231,7 @@ export function treePrefab(kind: TreeSpecies, index: number, seed: number, snowy
                 point.z += (point.z - base.z) * flare
             }
         }
-        const wood = makeWoodSpans(points, path.map(p => p[3]), species.bark, birch ? 1.1 : .97, range)
+        const wood = makeWoodSpans(points, path.map(p => p[3]), bark, birch ? 1.1 : .97, range)
         for (const part of wood) {
             part.trunk = trunk
             if (trunk) addModelPiece(models.SHADOW, part, part.radius > .23 ? 'wood6' : 'wood3')

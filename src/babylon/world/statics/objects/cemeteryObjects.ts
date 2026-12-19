@@ -1,14 +1,15 @@
 import { Matrix, Vector2, Vector3 } from '@babylonjs/core'
 import { BaseStaticObject } from '@/babylon/world/statics/objects/baseStaticObject'
 import { ArchedMasonryBatch, ArchedMasonryWithoutSun, MasonryBatch, MasonryWithoutSun,
-    PyramidalMasonryBatch, WheelCrossBatch } from '@/babylon/world/masonryBatch'
+    PyramidalMasonryBatch, WheelCrossBatch, FenceMasonry, SarcophagusBatch, MournerBatch } from '@/babylon/world/masonryBatch'
 import { TaperedBlocksWithoutSun } from '@/babylon/world/taperedBlockBatch'
 import { appendBoxContactShadow } from '@/babylon/world/terrainContactShadow'
 import type { ContactShadowFootprint } from '@/babylon/world/terrainContactShadow'
 import { addMasonryPedestal } from '@/babylon/world/statics/masonryPedestal'
 import { OrientedWall } from '@/babylon/world/statics/objects/orientedWall'
 import type { WallDirection } from '@/babylon/world/statics/objects/orientedWall'
-import { PyramidalBlocks } from '@/babylon/world/staticPrismBatch'
+import { FenceSpears } from '@/babylon/world/staticPrismBatch'
+import { GreyveinThornBatch } from '@/babylon/world/trees/greyveinThorn'
 import { stoneAtlasRow } from '@/babylon/world/stoneAtlas'
 import { cemeteryFenceArms, cemeteryFenceSize, intersectsCemeteryFenceCorner, isCemeteryFenceCorner,
     isLegacyCemeteryFence, type CemeteryFenceCorner, type CemeteryFenceMetadata } from '@game/world/statics/cemeteryFence'
@@ -16,7 +17,6 @@ import { WorldRenderer } from '@/babylon/world/worldRenderer'
 import { createStaticVariation, placeStaticPart } from '@/babylon/world/statics/staticVariation'
 import { MyPlayer } from '@/data/myPlayer'
 import { Settings } from '@/settings/settings'
-import type { CavernDetail } from '../../rockyCavernSurface'
 
 export type CemeteryFacing = '-X' | '+X' | '-Z' | '+Z'
 
@@ -27,6 +27,7 @@ function layStoneOnGround(frame: Matrix, stone: Matrix, x: number, z: number) {
 }
 
 export interface CemeteryObjectMetadata {
+    monument?: 'mourner'
     facing?: CemeteryFacing
 }
 
@@ -59,6 +60,25 @@ abstract class CemeteryObject extends BaseStaticObject {
         if (this.facing === '-Z') return Math.PI
         if (this.facing === '-X') return -Math.PI / 2
         return 0
+    }
+}
+
+export class GreyveinThorn extends CemeteryObject {
+    // Keep the fade across viewport rebuilds even when instance order changes.
+    opacity = 1
+
+    constructor(type: number, position: Vector3, metadata?: CemeteryObjectMetadata) {
+        super(type, position, Vector2.Zero(), Vector2.Zero(), metadata)
+        this.prefab = GreyveinThornBatch.prefab
+    }
+
+    render() {
+        const {x, y, z} = this.renderPosition
+        GreyveinThornBatch.add(Matrix.RotationY(this.yaw).setTranslationFromFloats(x, y, z), this)
+    }
+
+    getContactShadowSize() {
+        return {width: 1.75, depth: 1.65}
     }
 }
 
@@ -221,7 +241,7 @@ export class CemeteryCross extends MasonryCemeteryObject {
         if (this.fallen) layStoneOnGround(frame, shaft, x, z)
         else frame.setTranslationFromFloats(x, 0.5 + (CROSS_BASE[1] + CROSS_UPPER_BASE[1]) * this.scale, z)
 
-        if (!this.fallen && variation.unit(0, 21) < 0.25) {
+        if (!this.fallen && variation.unit(0, 21) < 0.42) {
             this.secondaryPrefab = WheelCrossBatch.prefab!
             const h = height + 0.11
             const matrix = Matrix.Scaling(0.94, h, depth).setTranslationFromFloats(0, h / 2 - 0.025, 0)
@@ -267,42 +287,61 @@ export class CemeteryCrossPedestal extends MasonryCemeteryObject {
     render() {
         addMasonryPedestal(this, CROSS_BASE, this.yaw, CROSS_UPPER_BASE)
     }
+
+    getPlacementSurfaceHeight() {
+        return CROSS_BASE[1] + CROSS_UPPER_BASE[1]
+    }
 }
 
 export class StoneTomb extends MasonryCemeteryObject {
-    private readonly stones: {matrix: Matrix, seed: number, roughness: number, appearance: 'graveFrame' | 'graveCover' | 'polished'}[] = []
+    private readonly body: Matrix
+    private readonly relief: Matrix[]
+    private readonly seed: number
 
     constructor(type: number, position: Vector3, metadata?: CemeteryObjectMetadata) {
         super(type, position, Vector2.Zero(), Vector2.Zero(), metadata)
-        this.prefab = MasonryWithoutSun.prefab
+        this.prefab = SarcophagusBatch.prefab
+        this.secondaryPrefab = MasonryWithoutSun.prefab!
         const variation = createStaticVariation(MyPlayer.worldId, position, type)
+        this.seed = variation.unit(0)
         const frame = Matrix.RotationY(this.yaw)
-        const addStone = (width: number, height: number, depth: number, x: number, y: number,
-            seed: number, roughness: number, appearance: 'graveFrame' | 'graveCover' | 'polished') => {
-            const matrix = Matrix.Scaling(width, height, depth).setTranslationFromFloats(x, y + 0.5, 0).multiply(frame)
-            this.stones.push({matrix, seed, roughness, appearance})
-        }
-        addStone(0.78, 0.42, 1.58, 0, 0.39, variation.unit(0), 0.21, 'graveFrame')
-        addStone(0.88, 0.14, 1.68, 0, 0.67, variation.unit(1), 0.15, 'graveCover')
-        const crossSeed = variation.unit(2)
-        const stemWidth = 0.24, crossWidth = 0.56
-        const armWidth = (crossWidth - stemWidth) / 2
-        const armOffset = (stemWidth + armWidth) / 2
-        addStone(stemWidth, 0.05, 0.60, 0, 0.76, crossSeed, 0, 'polished')
-        for (const side of [-1, 1]) {
-            addStone(armWidth, 0.05, 0.20, side * armOffset, 0.76, crossSeed, 0, 'polished')
-        }
+        this.body = Matrix.Scaling(0.92, 0.769, 1.82).setTranslationFromFloats(0, 0.8845, 0).multiply(frame)
+        const width = 0.115 + variation.unit(1) * 0.03
+        const part = (w: number, d: number, x: number, z: number) =>
+            Matrix.Scaling(w, 0.055, d).setTranslationFromFloats(x, 1.29, z).multiply(frame)
+        this.relief = [part(width, 1.09, 0, 0)]
+        for (const side of [-1, 1]) this.relief.push(part(0.20, width, side * (0.10 + width / 2), -0.21))
     }
 
     render() {
-        addMasonryPedestal(this, [0.92, 0.18, 1.82], this.yaw, undefined, false, MasonryWithoutSun)
-        for (const {matrix, seed, roughness, appearance} of this.stones) {
-            MasonryWithoutSun.add(placeStaticPart(matrix, this.renderPosition), this.position, seed, false, roughness, true, false, appearance)
+        SarcophagusBatch.add(placeStaticPart(this.body, this.renderPosition), this.position, this.seed,
+            false, 0, true, false, 'graveCover')
+        for (const matrix of this.relief) {
+            MasonryWithoutSun.add(placeStaticPart(matrix, this.renderPosition), this.position, this.seed, false, 0, true, false, 'polished')
         }
     }
 
     appendContactShadowFootprints(footprints: ContactShadowFootprint[], height: number) {
-        appendBoxContactShadow(footprints, this.stones[1].matrix, this.renderPosition, height, 0.44)
+        appendBoxContactShadow(footprints, this.body, this.renderPosition, height, 0.44)
+    }
+}
+
+export class CemeteryMourner extends MasonryCemeteryObject {
+    private readonly figure: Matrix
+    private readonly seed: number
+
+    constructor(type: number, position: Vector3, metadata: CemeteryObjectMetadata) {
+        super(type, position, Vector2.Zero(), Vector2.Zero(), metadata)
+        this.status.monument = 'mourner'
+        this.secondaryPrefab = MournerBatch.prefab!
+        this.seed = createStaticVariation(MyPlayer.worldId, position, type).unit(0)
+        this.figure = Matrix.Scaling(0.9, 1.83, 0.95).multiply(Matrix.RotationY(this.yaw))
+            .setTranslationFromFloats(0, 0.5 + 0.45 + 1.83 / 2, 0)
+    }
+
+    render() {
+        addMasonryPedestal(this, [0.98, 0.18, 0.98], this.yaw, [0.87, 0.28, 0.87])
+        MournerBatch.add(placeStaticPart(this.figure, this.renderPosition), this.position, this.seed, false, 0, true, false, 'headstone')
     }
 }
 
@@ -423,7 +462,7 @@ export class StoneFrameGrave extends MasonryCemeteryObject {
             this.stones.push({matrix, seed: variation.unit(part), roughness: 0.24 + variation.unit(part, 3) * 0.24})
         }
         for (const side of [-1, 1]) {
-            const joints = [-0.74, -0.25 + variation.signed(side, 4) * 0.09, 0.25 + variation.signed(side, 5) * 0.09, 0.74]
+            const joints = [-0.74, variation.signed(side, 4) * 0.15, 0.74]
             for (let i = 1; i < joints.length; i++) {
                 const part = this.stones.length
                 const height = 0.17 + variation.signed(part, 6) * 0.026
@@ -433,14 +472,11 @@ export class StoneFrameGrave extends MasonryCemeteryObject {
             }
         }
         for (const side of [-1, 1]) {
-            const joint = variation.signed(side, 10) * 0.11
-            for (const [start, end] of [[-0.45, joint], [joint, 0.45]]) {
-                const part = this.stones.length
-                const height = 0.17 + variation.signed(part, 6) * 0.026
-                addStone(end - start - 0.009, height, 0.135 + variation.signed(part, 7) * 0.016,
-                    (start + end) / 2, height / 2, side * (0.793 + variation.signed(part, 8) * 0.012),
-                    variation.signed(part, 9) * 0.07, 0.045)
-            }
+            const part = this.stones.length
+            const height = 0.17 + variation.signed(part, 6) * 0.026
+            addStone(0.89, height, 0.135 + variation.signed(part, 7) * 0.016,
+                0, height / 2, side * (0.793 + variation.signed(part, 8) * 0.012),
+                variation.signed(part, 9) * 0.045, 0.035)
         }
         const shiftSide = variation.signed(0, 11) < 0 ? -1 : 1
         const slabHeight = 0.12 + variation.signed(0, 12) * 0.024
@@ -470,11 +506,11 @@ export class StoneFrameGrave extends MasonryCemeteryObject {
     }
 }
 
-// Course tops and stones per tile. Preserve the railing, post and corner anchors at every detail.
+// Bar count for a two-tile span. Keep the stone sill at 0.44 at every detail level.
 const fenceProfiles = {
-    HIGH: {tops: [0.155, 0.302, 0.44], blocks: 2},
-    MEDIUM: {tops: [0.22, 0.44], blocks: 2},
-    LOW: {tops: [0.22, 0.44], blocks: 1},
+    HIGH: {tops: [0.215, 0.44], bars: 5},
+    MEDIUM: {tops: [0.44], bars: 4},
+    LOW: {tops: [0.44], bars: 3},
 } as const
 
 export class CemeteryIronFence extends OrientedWall {
@@ -486,8 +522,8 @@ export class CemeteryIronFence extends OrientedWall {
     private joinRises: [number, number] = [0, 0]
 
     constructor(type: number, position: Vector3, steel: Vector2, metadata?: CemeteryFenceMetadata) {
-        super(type, position, steel, MasonryBatch.prefab, metadata)
-        this.secondaryPrefab = PyramidalBlocks.prefab!
+        super(type, position, steel, FenceMasonry.prefab, metadata)
+        this.secondaryPrefab = FenceSpears.prefab!
         this.legacy = isLegacyCemeteryFence(metadata)
         if (isCemeteryFenceCorner(metadata?.corner)) {
             this.status.corner = metadata.corner
@@ -561,10 +597,10 @@ export class CemeteryIronFence extends OrientedWall {
             size / 2, 0.5 - this.getCollisionTolerance()) : super.isObjectInCollision(x, z, size)
     }
 
-    private buildLayout(detail: CavernDetail) {
+    private buildLayout(detail: keyof typeof fenceProfiles) {
         const variation = createStaticVariation(MyPlayer.worldId, this.position, this.type)
         const stones: {matrix: Matrix, seed: number, top: boolean, dressed?: {row: number, glowTop: false}}[] = []
-        const rails: Matrix[] = [], tips: Matrix[] = []
+        const rails: Matrix[] = [], spears: Matrix[] = []
         const baseWidth = 0.42
         const stone = (length: number, height: number, depth: number, x: number, y: number, z: number,
             yaw: number, top: boolean) => {
@@ -587,6 +623,10 @@ export class CemeteryIronFence extends OrientedWall {
                     .setTranslationFromFloats(x, y + (bottom + top) / 2 + 0.5, z)
                 stones.push({matrix, seed, top: exposed, dressed})
             }
+            if (detail !== 'HIGH') {
+                course(0.26, 0.41, top, true)
+                return
+            }
             // Aligned faces and a small inset keep the upper course from overhanging the joint.
             course(0.265, 0.41, joint, false)
             course(0.251, joint - 0.008, top, true)
@@ -601,20 +641,18 @@ export class CemeteryIronFence extends OrientedWall {
             const spacing = (end - start) / (bars - 1 + startGap + endGap)
             for (let i = 0; i < bars; i++) {
                 const along = start + spacing * (i + startGap)
-                rails.push(part(0.053, 1.5, 0.053, along, 1.17))
-                tips.push(part(0.097, 0.155, 0.097, along, 1.99, yaw + Math.PI / 4))
+                spears.push(part(0.12, 1.65, 0.12, along, 1.245))
             }
         }
         const steppedGrilleJoin = (x: number, z: number, yaw: number, rise: number) => {
-            rails.push(Matrix.Scaling(0.058, 1.5 + Math.abs(rise), 0.058)
-                .setTranslationFromFloats(x, 1.67 + rise / 2, z))
-            tips.push(Matrix.Scaling(0.097, 0.155, 0.097).multiply(Matrix.RotationY(yaw + Math.PI / 4))
-                .setTranslationFromFloats(x, 2.49 + Math.max(0, rise), z))
+            spears.push(Matrix.Scaling(0.12, 1.65 + Math.abs(rise), 0.12).multiply(Matrix.RotationY(yaw))
+                .setTranslationFromFloats(x, 1.745 + rise / 2, z))
         }
         const axis = this.orientation === 'X' ? {x: 1, z: 0} : {x: 0, z: 1}
         const yaw = axis.x ? 0 : Math.PI / 2
         const span = this.getSize()
-        const {tops: courses, blocks} = fenceProfiles[detail]
+        const {tops: courses, bars} = fenceProfiles[detail]
+        const halfBars = Math.floor(bars / 2)
         for (const [row, top] of courses.entries()) {
             const foot = courses[row - 1] ?? -0.024
             const y = (foot + top) / 2
@@ -642,10 +680,10 @@ export class CemeteryIronFence extends OrientedWall {
                     }
                 }
                 if (this.spanRise) {
-                    course(-1, 0, blocks + row % 2, 0)
-                    course(0, 1, blocks + (row + 1) % 2, this.spanRise)
+                    course(-1, 0, 1 + row % 2, 0)
+                    course(0, 1, detail === 'HIGH' ? 1 + (row + 1) % 2 : 1, this.spanRise)
                 } else {
-                    course(-span / 2, span / 2, span * blocks + row % 2, 0)
+                    course(-span / 2, span / 2, detail === 'LOW' ? 1 : span + row % 2, 0)
                 }
             }
         }
@@ -653,7 +691,7 @@ export class CemeteryIronFence extends OrientedWall {
             post(0, 0, yaw)
             for (const [index, direction] of this.cornerDirections.entries()) {
                 const joined = this.joins[index]
-                grille(direction, 0, joined ? 0.5 : 0.52, 2)
+                grille(direction, 0, joined ? 0.5 : 0.52, 1)
                 const rise = this.joinRises[index]
                 if (rise) steppedGrilleJoin(direction.x * 0.5, direction.z * 0.5, direction.x ? 0 : Math.PI / 2, rise)
             }
@@ -670,32 +708,32 @@ export class CemeteryIronFence extends OrientedWall {
             const startGap = startJoin?.cornerDirections ? 0.5 : 1
             const endGap = endJoin?.cornerDirections ? 0.5 : 1
             if (this.spanRise) {
-                grille(axis, start, 0, 3, 0, startGap)
-                grille(axis, 0, end, 3, this.spanRise, 1, endGap)
+                grille(axis, start, 0, halfBars, 0, startGap)
+                grille(axis, 0, end, halfBars, this.spanRise, 1, endGap)
                 steppedGrilleJoin(0, 0, yaw, this.spanRise)
             } else {
-                grille(axis, start, end, span === 2 ? 7 : 3, 0, startGap, endGap)
+                grille(axis, start, end, span === 2 ? bars : halfBars, 0, startGap, endGap)
             }
         }
-        return {detail, stones, rails, tips}
+        return {detail, stones, rails, spears}
     }
 
     render() {
-        const detail = Settings.detailLevel.name as CavernDetail
+        const detail = Settings.isDetalLevelLow() ? 'LOW' : Settings.isDetailLevelMedium() ? 'MEDIUM' : 'HIGH'
         if (this.layout?.detail !== detail) this.layout = this.buildLayout(detail)
-        const {stones, rails, tips} = this.layout
+        const {stones, rails, spears} = this.layout
         const origin = this.renderPosition
         const alongX = this.orientation === 'X'
         const endAnchor = this.spanRise ? new Vector3(this.position.x + Number(alongX), origin.y + this.spanRise,
             this.position.z + Number(!alongX)) : this.position
         for (const {matrix, seed, top, dressed} of stones) {
             const anchor = matrix.m[alongX ? 12 : 14] > 0 ? endAnchor : this.position
-            MasonryBatch.add(placeStaticPart(matrix, origin), anchor, seed, false, dressed ? 0 : 0.27, top, false, dressed ?? 'wellBase')
+            FenceMasonry.add(placeStaticPart(matrix, origin), anchor, seed, false, dressed ? 0 : 0.27, top, false, dressed ?? 'wellBase')
         }
         for (const matrix of rails) {
             WorldRenderer.block1!.matrices.push(placeStaticPart(matrix, origin))
             WorldRenderer.block1!.uvData.push(this.material)
         }
-        for (const matrix of tips) PyramidalBlocks.add(placeStaticPart(matrix, origin), this.material)
+        for (const matrix of spears) FenceSpears.add(placeStaticPart(matrix, origin), this.material)
     }
 }

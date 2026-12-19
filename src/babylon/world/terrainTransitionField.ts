@@ -61,23 +61,46 @@ export function findTerrainTransitions<T>(map: TransitionTile[][],
             else edges.set(key, [edge])
         }
     }))
+    // On a slope, both sides of a shared corner need the snow edges of every
+    // terrace joined there. Keep vertical cliff faces independent.
+    const snowHeights = (x: number, z: number) => corners.map(([cx, cz]) => {
+        const dx = cx * 2, dz = cz * 2
+        const heights = [map[x][z].height]
+        const walk = (tx: number, tz: number, sx: number, sz: number) => {
+            const next = map[tx + sx]?.[tz + sz]
+            if (!next || (next.height !== map[tx][tz].height && !rampAt?.(tx, tz, sx, sz))) return false
+            if (!heights.includes(next.height)) heights.push(next.height)
+            return true
+        }
+        if (walk(x, z, dx, 0) && walk(x + dx, z, 0, dz)) walk(x + dx, z + dz, -dx, 0)
+        if (walk(x, z, 0, dz) && walk(x, z + dz, dx, 0)) walk(x + dx, z + dz, 0, -dz)
+        return heights
+    })
+    const touches = (edge: Boundary<T>, heights: number[]) =>
+        heights.includes(edge.height) || heights.includes(edge.otherHeight)
+    const reachLimit = 2.5
     return map.map((row, x) => row.map((tile, z) => {
         const type = surfaceOf(tile)
         const candidates: Boundary<T>[] = []
         const snowEdges: Boundary<T>[] = []
         const canExtendSnowmelt = extendSnowmelt && (type === TERRAIN_SNOW_SURFACE || (type >= 1 && type <= 5))
         const range = extendSnowmelt ? SNOWMELT_DRY_DISTANCE : 4
+        let joined: number[][] | undefined
         for (let bx = Math.floor(Math.max(0, x - range) / bucketSize); bx <= Math.floor((x + range) / bucketSize); bx++) {
             for (let bz = Math.floor(Math.max(0, z - range) / bucketSize); bz <= Math.min(columns - 1, Math.floor((z + range) / bucketSize)); bz++) {
                 for (const edge of edges.get(bx * columns + bz) ?? []) {
-                    if (edge.height !== tile.height && edge.otherHeight !== tile.height) continue
+                    if (edge.height !== tile.height && edge.otherHeight !== tile.height) {
+                        if (!rampAt || edge.cover !== TERRAIN_SNOW_SURFACE || distance(x, z, edge) >= reachLimit) continue
+                        joined ??= snowHeights(x, z)
+                        if (!joined.some(heights => touches(edge, heights))) continue
+                    }
                     candidates.push(edge)
-                    if (canExtendSnowmelt && edge.cover === TERRAIN_SNOW_SURFACE) snowEdges.push(edge)
+                    if (edge.cover === TERRAIN_SNOW_SURFACE) snowEdges.push(edge)
                 }
             }
         }
         let nearest: Boundary<T> | undefined
-        let reach = 2.5
+        let reach = reachLimit
         for (const edge of candidates) {
             if (type !== edge.cover && type !== edge.substrate) continue
             const length = distance(x, z, edge)
@@ -86,17 +109,20 @@ export function findTerrainTransitions<T>(map: TransitionTile[][],
                 reach = length
             }
         }
-        const distances = (boundaries: Boundary<T>[]) => corners.map(([dx, dz]) =>
-            boundaries.reduce((min, edge) => Math.min(min, distance(x + dx, z + dz, edge)), range))
+        const distances = (boundaries: Boundary<T>[]) => corners.map(([dx, dz], i) =>
+            boundaries.reduce((min, edge) => joined && boundaries === snowEdges && !touches(edge, joined[i])
+                ? min : Math.min(min, distance(x + dx, z + dz, edge)), range))
+        // Runoff follows the same unsigned contour, including at a change of soil.
+        const snowmeltField = canExtendSnowmelt && snowEdges.some(edge => distance(x, z, edge) < SNOWMELT_TILE_REACH)
+            ? distances(snowEdges) : undefined
         const fieldFor = (edge: Boundary<T>, surface: number): TerrainBoundaryField => {
             const {cover, substrate} = edge
-            const field = distances(candidates.filter(candidate => candidate.cover === cover && candidate.substrate === substrate))
+            // A drift has one contour even when the exposed surface changes under it.
+            const field = cover === TERRAIN_SNOW_SURFACE ? snowmeltField?.slice() ?? distances(snowEdges)
+                : distances(candidates.filter(candidate => candidate.cover === cover && candidate.substrate === substrate))
             if (surface !== cover) for (let i = 0; i < field.length; i++) field[i] = -field[i]
             return {coverType: cover, substrateType: substrate, field}
         }
-        // Runoff follows the nearest snow edge even where a different material pair owns the tile.
-        const snowmeltField = snowEdges.some(edge => distance(x, z, edge) < SNOWMELT_TILE_REACH)
-            ? distances(snowEdges) : undefined
         if (!nearest) {
             if (!snowmeltField || type === TERRAIN_SNOW_SURFACE) return undefined
             const material = materialFor(TERRAIN_SNOW_SURFACE, type)
@@ -107,7 +133,7 @@ export function findTerrainTransitions<T>(map: TransitionTile[][],
         const {cover, substrate, material} = nearest
         // Close to a junction, keep a second pair sharing one of the first pair's materials.
         let secondaryEdge: Boundary<T> | undefined
-        let secondaryReach = 2.5
+        let secondaryReach = reachLimit
         for (const edge of candidates) {
             if (edge.cover === cover && edge.substrate === substrate) continue
             if (edge.cover !== cover && edge.cover !== substrate && edge.substrate !== cover && edge.substrate !== substrate) continue
@@ -115,6 +141,37 @@ export function findTerrainTransitions<T>(map: TransitionTile[][],
             if (length < secondaryReach) {
                 secondaryEdge = edge
                 secondaryReach = length
+            }
+        }
+        if (secondaryEdge && (cover === TERRAIN_SNOW_SURFACE || secondaryEdge.cover === TERRAIN_SNOW_SURFACE)) {
+            const snow = cover === TERRAIN_SNOW_SURFACE ? nearest : secondaryEdge
+            const other = snow === nearest ? secondaryEdge : nearest
+            const a = snow.substrate
+            const b = other.cover === TERRAIN_SNOW_SURFACE || other.cover === a ? other.substrate : other.cover
+            const groundCover = hasTerrainTransition(a, b) ? a : b
+            const groundBase = groundCover === a ? b : a
+            if (hasTerrainTransition(groundCover, groundBase)) {
+                // Project the exposed soil under the drift. Each shared corner samples the
+                // same four-by-four footprint, independent of which edge won on this tile.
+                const field = corners.map(([dx, dz]) => {
+                    const cx = x + dx, cz = z + dz
+                    let toCover = 4, toBase = 4
+                    for (let tx = cx - 1.5; tx <= cx + 1.5; tx++) for (let tz = cz - 1.5; tz <= cz + 1.5; tz++) {
+                        const neighbor = map[tx]?.[tz]
+                        if (!neighbor || Math.abs(neighbor.height - tile.height) > 1) continue
+                        const surface = surfaceOf(neighbor)
+                        if (surface !== groundCover && surface !== groundBase) continue
+                        const d = (Math.abs(tx - cx) - 0.5) ** 2 + (Math.abs(tz - cz) - 0.5) ** 2
+                        if (surface === groundCover) toCover = Math.min(toCover, d)
+                        else toBase = Math.min(toBase, d)
+                    }
+                    return Math.sqrt(toBase) - Math.sqrt(toCover)
+                })
+                const groundField = {coverType: groundCover, substrateType: groundBase, field}
+                const snowField = fieldFor(snow, type)
+                const snowFirst = cover === TERRAIN_SNOW_SURFACE
+                return {...(snowFirst ? snowField : groundField), secondary: snowFirst ? groundField : snowField,
+                    cover: type === cover, material, snowmeltOnly: false, snowmeltField}
             }
         }
         const primary = fieldFor(nearest, type)
