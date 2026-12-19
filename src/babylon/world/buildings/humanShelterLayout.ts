@@ -1,5 +1,5 @@
 import { Matrix, Vector3 } from '@babylonjs/core'
-import { MaterialEnum1 } from '@/babylon/materials'
+import { appendSlateDebris, appendSlateRoof } from './slateRoof'
 import { createStaticVariation } from '../statics/staticVariation'
 import { BUILDING_WEAR_DEFAULTS, SHELTER_SHAPE_DEFAULTS } from '@game/world/buildings/buildingAppearance'
 import type { BuildingAppearance } from '@game/world/buildings/buildingAppearance'
@@ -59,10 +59,10 @@ export function createHumanShelter(options: HumanShelterOptions) {
     const timber = wood.beams
     const board = wood.boards
     const box = (w: number, h: number, d: number, x: number, y: number, z: number,
-        kind: BuildingTimberPart['kind'], uv = timber, pitch = 0, roll = 0, detail = 0) => {
+        kind: BuildingTimberPart['kind'], uv = timber, pitch = 0, roll = 0) => {
         const matrix = Matrix.Scaling(w, h, d).multiply(Matrix.RotationYawPitchRoll(0, pitch, roll))
             .setTranslationFromFloats(x, y, z).multiply(turn)
-        shell.push({matrix, uv, kind, seed: variation.unit(shell.length, 7), detail})
+        shell.push({matrix, uv, kind, seed: variation.unit(shell.length, 7), detail: 0})
         return matrix
     }
 
@@ -90,8 +90,11 @@ export function createHumanShelter(options: HumanShelterOptions) {
 
     const roofWidth = width + 2 * overhang
     const roofDepth = (depth + 2 * overhang) / Math.cos(pitch)
-    shadowBoxes.push(box(roofWidth, 0.10, roofDepth, 0, roofY(0) - 0.05, 0, HOUSE_PART.roof, timber, -pitch))
-    shell[shell.length - 1].wearProfile = 'roofDeck'
+    const panels: Matrix[] = []
+    // Shed facing marks the high side. Turn the courses downhill before rotating into world axes.
+    const place = Matrix.RotationYawPitchRoll(Math.PI, pitch, 0).setTranslationFromFloats(0, roofY(0), 0).multiply(turn)
+    shadowBoxes.push(appendSlateRoof(shell, panels, place, timber, variation.unit(shell.length, 7),
+        roofWidth, roofDepth, Math.ceil(roofWidth / 4), Math.ceil(roofDepth / 4)))
     for (const x of [-roofWidth / 2, roofWidth / 2]) {
         box(0.13, 0.17, roofDepth + 0.06, x, roofY(0) - 0.03, 0, HOUSE_PART.roofTimber, timber, -pitch)
     }
@@ -102,23 +105,15 @@ export function createHumanShelter(options: HumanShelterOptions) {
         box(width + 0.16, 0.20, 0.19, 0, roofY(z) - 0.15, z, HOUSE_PART.roof)
     }
 
-    const rows = Math.ceil(roofDepth / 0.53)
-    const cols = Math.round(roofWidth / 0.38)
-    const spacing = roofWidth / cols
-    const stride = roofDepth / rows
-    for (let row = 0; row < rows; row++) {
-        const stagger = row % 2
-        const z = (roofDepth / 2 - (row + 0.5) * stride) * Math.cos(pitch)
-        let from = -roofWidth / 2
-        for (let col = 1; col <= cols + stagger; col++) {
-            const index = shell.length
-            const to = col === cols + stagger ? roofWidth / 2 : -roofWidth / 2
-                + (col - stagger * 0.5 + variation.signed(index, 1) * 0.09) * spacing
-            box(to - from - 0.009, 0.048, stride + 0.035, (from + to) / 2,
-                roofY(z) + 0.025 + variation.signed(index, 3) * 0.006, z, HOUSE_PART.tile, MaterialEnum1.ROOF_TILE.uv,
-                -pitch * 0.90, variation.signed(index, 5) * 0.018, -(row + 0.5) / rows)
-            from = to
-        }
+    // Cap the exposed upper ends of the slates and support the deck between the posts.
+    const high = depth / 2 + overhang
+    box(roofWidth + 0.12, 0.095, 0.18, 0, roofY(high) + 0.025, high, HOUSE_PART.ridge, timber, -pitch)
+    shell[shell.length - 1].wearProfile = 'fixed'
+    const bays = Math.ceil(width / 0.76)
+    for (let i = 1; i < bays; i++) {
+        box(0.11, 0.135, roofDepth + 0.19, width * (i / bays - 0.5), roofY(0) - 0.16 / Math.cos(pitch), 0,
+            HOUSE_PART.roof, timber, -pitch)
+        shell[shell.length - 1].wearProfile = 'fixed'
     }
 
     for (const [side, dir] of Object.entries(directions)) {
@@ -156,8 +151,10 @@ export function createHumanShelter(options: HumanShelterOptions) {
                 seed: variation.unit(index, 7), detail: 0, wearProfile: 'fence'})
         }
     }
+    const damage = Math.round(bounded(options.damage, BUILDING_WEAR_DEFAULTS.damage, 0, 10))
+    appendSlateDebris(shell, turn, variation, width, depth, damage)
     const wear = applyBuildingWear(shell, masonry, seed, width, depth, options)
-    return {shell: wear.shell, masonry: wear.masonry, shadowBoxes, stone: {beige: false, roughness: 0.36 + wear.imprecision * 0.53},
+    return {panels, damage, shell: wear.shell, masonry: wear.masonry, shadowBoxes, stone: {beige: false, roughness: 0.36 + wear.imprecision * 0.53},
         roofSnow, roofTone: roofTileToneIndex(options.roofTone),
         width, depth, halfExtentX: worldWidth / 2, halfExtentZ: worldDepth / 2, yaw: facing.yaw,
         ridgeY: roofY(depth / 2 + overhang)} as const

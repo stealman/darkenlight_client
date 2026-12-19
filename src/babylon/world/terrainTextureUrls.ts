@@ -1,6 +1,7 @@
 const TERRAIN_TEXTURE_PATH = '/images/terrain/'
 
 export const terrainTextureUrls = {
+    house: TERRAIN_TEXTURE_PATH + 'house-atlas.png',
     dirt: TERRAIN_TEXTURE_PATH + 'dirt-atlas.png',
     muddyDirt: TERRAIN_TEXTURE_PATH + 'muddy-dirt-atlas.png',
     muddyDirtNormal: TERRAIN_TEXTURE_PATH + 'muddy-dirt-normal-atlas.png',

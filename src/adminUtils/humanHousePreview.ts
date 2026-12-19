@@ -1,25 +1,23 @@
-import { Matrix, Vector2, Vector3 } from '@babylonjs/core'
+import { Matrix, Vector3 } from '@babylonjs/core'
 import type { Camera, Scene, TransformNode } from '@babylonjs/core'
 import { WorldDataManager } from '@/data/worldDataManager'
 import { Settings } from '@/settings/settings'
 import { ROOF_TILE_TONES } from '@game/world/buildings/buildingAppearance'
 import type { RoofTileTone } from '@game/world/buildings/buildingAppearance'
 import { roofTileToneLabels } from '@/babylon/world/buildings/buildingWear'
-import { HumanHouseBatch, houseSnowAmount } from '@/babylon/world/buildings/humanHouseBatch'
+import { HumanHouseBatch, houseSnowAmount, isDampGround } from '@/babylon/world/buildings/humanHouseBatch'
 import { getHouseVisibility, houseWallMask } from '@/babylon/world/buildings/houseVisibility'
-import { createHumanHouse, HUMAN_HOUSE_FLOOR_Y } from '@/babylon/world/buildings/humanHouseLayout'
+import { createHumanHouse } from '@/babylon/world/buildings/humanHouseLayout'
 import type { HumanHouseOptions } from '@/babylon/world/buildings/humanHouseLayout'
 import { createHumanShelter } from '@/babylon/world/buildings/humanShelterLayout'
 import type { HumanShelterOptions } from '@/babylon/world/buildings/humanShelterLayout'
 import type { HumanBuildingLayout } from '@/babylon/world/buildings/humanHouseBatch'
 import { projectScreenReveal } from '@/babylon/world/screenReveal'
-import { visitBuildingFloorStones } from '@/babylon/world/stonePathLayout'
-import { appendPavingAttributes, createStonePathRenderer, pavingStoneMatrix, PAVING_INSTANCE_ATTRIBUTE } from '@/babylon/world/stonePathRenderer'
 import type { ContactShadowFootprint } from '@/babylon/world/terrainContactShadow'
 import { registerLanternFlame } from '@/babylon/world/statics/lanternFrame'
 import { StaticFireParticleManager } from '@/babylon/world/statics/staticFireParticleManager'
 import { buildingLanternPosition, PrimitiveCampBatches } from '@/babylon/world/statics/primitiveCampBatches'
-import { Prefab, WorldRenderer } from '@/babylon/world/worldRenderer'
+import { WorldRenderer } from '@/babylon/world/worldRenderer'
 
 type HouseSlot = {x: number, z: number, view: Camera}
 type ViewMode = 'outside' | 'behind' | 'inside'
@@ -36,7 +34,7 @@ export function createHumanHousePreview(scene: Scene, parent: TransformNode, ref
         <label class="admin-utils__field">Odstín tašek<select id="houseRoofTone">
         ${ROOF_TILE_TONES.map(tone => `<option value="${tone}">${roofTileToneLabels[tone]}</option>`).join('')}
         </select></label>
-        <label id="previewHouseLantern"><input type="checkbox"> Z?v?sn? lucerna</label>
+        <label id="previewHouseLantern"><input type="checkbox"> Závěsná lucerna</label>
         <label><input id="previewHouseCompare" type="checkbox"> Čtyři varianty tvaru</label>`
     controls.hidden = true
     const viewSelect = controls.querySelector<HTMLSelectElement>('#houseViewMode')!
@@ -57,9 +55,6 @@ export function createHumanHousePreview(scene: Scene, parent: TransformNode, ref
 
     const lanterns = new PrimitiveCampBatches(scene, parent, () => {})
     const batch = new HumanHouseBatch(scene, parent, true)
-    const floor = new Prefab(createStonePathRenderer(scene, parent, true).mesh)
-    floor.mesh.alwaysSelectAsActiveMesh = true
-    floor.mesh.setEnabled(false)
     const updateReveal = (camera: Camera) => {
         reveal.z = 0
         visibility.interior.x = -2
@@ -110,9 +105,6 @@ export function createHumanHousePreview(scene: Scene, parent: TransformNode, ref
             visibility.reset()
             batch.clear()
             batch.flush()
-            floor.clearMatrices()
-            floor.mesh.thinInstanceCount = 0
-            floor.mesh.setEnabled(false)
         },
         render(options: HousePreviewOptions, plots: readonly HouseSlot[], roof: boolean, shelter: boolean) {
             batch.stone.setTopWeatheringEnabled(Settings.isDetalLevelHigh())
@@ -126,7 +118,6 @@ export function createHumanHousePreview(scene: Scene, parent: TransformNode, ref
             houses = plots.map((slot, index) => ({...slot, layout: variants[index] || compare.checked && index > 0
                 ? createLayout({...options, seed: baseSeed + (compare.checked ? index : 0), ...variants[index]}) : common}))
             const map = WorldDataManager.getBlockMap()
-            const paving: number[] = []
             const triangles: number[] = []
             const footprints: ContactShadowFootprint[] = []
             const footprint = (minX: number, minZ: number, maxX: number, maxZ: number, transform: Matrix) => {
@@ -139,13 +130,11 @@ export function createHumanHousePreview(scene: Scene, parent: TransformNode, ref
                 const {width, depth, yaw, roofSnow} = layout
                 const rotation = Matrix.RotationY(yaw)
                 const left = -width / 2, right = width / 2, front = -depth / 2, back = depth / 2
-                const floorStart = floor.matrices.length
                 const terrain = map[x][z]
-                const terrainType = terrain.type
                 const snow = roofSnow === 'auto' ? houseSnowAmount(terrain) : roofSnow
                 const transform = rotation.multiply(Matrix.Translation(x, 0, z))
                 const opened = variants[index]?.doorOpen ?? options.doorOpen
-                batch.add(layout, new Vector3(x, 0, z), snow, Number(opened === true))
+                batch.add(layout, new Vector3(x, 0, z), snow, Number(opened === true), isDampGround(terrain))
                 if ('doorParts' in layout) {
                     if (variants[index]?.lantern ?? lantern.checked) {
                         const anchor = buildingLanternPosition(new Vector3(x, 0, z), depth, yaw)
@@ -154,11 +143,6 @@ export function createHumanHousePreview(scene: Scene, parent: TransformNode, ref
                         registerLanternFlame(scene, id, anchor)
                         previewLanternIds.push(id)
                     }
-                    visitBuildingFloorStones({left, right, front, back}, undefined, 0, HUMAN_HOUSE_FLOOR_Y - 0.026, stone => {
-                        floor.matrices.push(pavingStoneMatrix(stone, true).multiply(transform))
-                        floor.uvData.push(Vector2.Zero())
-                        appendPavingAttributes(paving, stone, terrainType)
-                    })
                     for (const wall of [front, back]) footprint(left, wall - 0.18, right, wall + 0.18, transform)
                     for (const wall of [left, right]) footprint(wall - 0.18, front, wall + 0.18, back, transform)
                 }
@@ -172,15 +156,12 @@ export function createHumanHousePreview(scene: Scene, parent: TransformNode, ref
                 }
                 triangles.push(((layout.shell.length + ('doorParts' in layout ? layout.doorParts.length : 0)) * batch.timber.mesh.getTotalIndices()
                     + ('windows' in layout ? layout.windows.length : 0) * batch.glass.mesh.getTotalIndices()
-                    + (floor.matrices.length - floorStart) * floor.mesh.getTotalIndices()
+                    + layout.panels.length * batch.panels.mesh.getTotalIndices()
                     + layout.masonry.length * batch.stone.prefab!.mesh.getTotalIndices()) / 3)
             }
             batch.flush()
             lanterns.flush()
             StaticFireParticleManager.flush()
-            floor.mesh.thinInstanceSetBuffer(PAVING_INSTANCE_ATTRIBUTE, new Float32Array(paving), 4, false)
-            floor.setThinInstanceBuffers()
-            floor.mesh.setEnabled(floor.matrices.length > 0)
             setView(roof)
             return {footprints, triangles, yaw: houses[0].layout.yaw, ridgeY: Math.max(...houses.map(({layout}) => layout.ridgeY)),
                 width: Math.max(...houses.map(({layout}) => layout.width)), depth: Math.max(...houses.map(({layout}) => layout.depth))}

@@ -3,7 +3,7 @@ import { WorldData, WorldDataManager } from '@/data/worldDataManager'
 import { ViewportManager } from '@/utils/viewport'
 import { Lights } from '@/babylon/scene/lights'
 import { MyPlayer } from '@/data/myPlayer'
-import { HumanHouseBatch, houseSnowAmount } from './humanHouseBatch'
+import { HumanHouseBatch, houseSnowAmount, isDampGround } from './humanHouseBatch'
 import type { HumanBuildingInstance, HumanHouseInstance, HumanHouseLayout, HumanShelterLayout } from './humanHouseBatch'
 import { createHumanHouse, HUMAN_HOUSE_WIDTH } from './humanHouseLayout'
 import { createHumanShelter, SHELTER_FENCE_THICKNESS, SHELTER_POST_SIZE } from './humanShelterLayout'
@@ -72,7 +72,8 @@ export class HumanHouseView extends GabledBuildingView {
                 }
             }
         }
-        this.instance = this.batch.add(this.layout, this.center, snow, this.doorProgress)
+        this.instance = this.batch.add(this.layout, this.center, snow, this.doorProgress,
+            !Lights.indoor && isDampGround(map[this.data.x]?.[this.data.z]))
         if (this.hasLantern && StaticsManager.primitiveCamp) {
             const mount = buildingLanternPosition(this.center, this.layout.depth, this.layout.yaw)
             const batch = StaticsManager.primitiveCamp
@@ -123,7 +124,8 @@ export class ShedView {
                 }
             }
         }
-        this.instance = this.batch.add(this.layout, this.center, snow)
+        this.instance = this.batch.add(this.layout, this.center, snow, 0,
+            !Lights.indoor && isDampGround(map[this.data.x]?.[this.data.z]))
     }
 
     getWidth() {

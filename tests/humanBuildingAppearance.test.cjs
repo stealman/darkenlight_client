@@ -47,6 +47,7 @@ test('human houses and shelters retain their default shape and generate determin
     }
     const layouts = 'src/babylon/world/buildings/'
     dependencies['./buildingWear'] = load(layouts + 'buildingWear.ts', dependencies)
+    dependencies['./slateRoof'] = load(layouts + 'slateRoof.ts', dependencies)
     const {HOUSE_PART} = dependencies['./buildingWear']
     const {createHumanHouse} = load(layouts + 'humanHouseLayout.ts', dependencies)
     const {createHumanShelter} = load(layouts + 'humanShelterLayout.ts', dependencies)
@@ -65,37 +66,9 @@ test('human houses and shelters retain their default shape and generate determin
         assert(rough.shell.length > original.shell.length, 'long beams can split into several pieces')
         assert(rough.shell.some(({matrix}) => skewed(matrix)))
         assert(rough.masonry.some(({matrix}) => skewed(matrix)))
-        const roughTiles = rough.shell.filter(part => part.kind === HOUSE_PART.tile)
-        const oldTiles = original.shell.filter(part => part.kind === HOUSE_PART.tile)
-        assert.equal(roughTiles.length, oldTiles.length)
-        for (const [index, tile] of roughTiles.entries()) {
-            const before = oldTiles[index].matrix.m, after = tile.matrix.m
-            assert(Math.hypot(...after.slice(12, 15).map((value, i) => value - before[12 + i])) < 0.025,
-                'imprecise tiles tilt close to their intended rows')
-            assert(Math.hypot(...after.slice(0, 3)) > Math.hypot(...before.slice(0, 3)))
-            assert(Math.hypot(...after.slice(8, 11)) > Math.hypot(...before.slice(8, 11)))
-        }
-        const oldDecks = original.shell.filter(part => part.wearProfile === 'roofDeck')
-        const roughDecks = rough.shell.filter(part => part.wearProfile === 'roofDeck')
-        assert(oldDecks.length > 0)
-        assert.equal(roughDecks.length, oldDecks.length)
-        for (const [index, deck] of roughDecks.entries()) {
-            const before = oldDecks[index].matrix.m, after = deck.matrix.m
-            assert.deepEqual(after.slice(0, 13), before.slice(0, 13))
-            assert(after[13] < before[13], 'the roof backing stays below crooked tiles')
-        }
         assert.equal(create({...preset, roofTone: 'paleClay'}).roofTone, 3)
-        if (original.doorParts) {
-            const roofPlaneY = (m, x, z) => m[13] + 0.045
-                + ((x - m[12]) * m[8] + (z - m[14]) * m[10]) * m[9] / (m[8] ** 2 + m[10] ** 2)
-            for (const part of rough.shell.filter(part => part.kind === HOUSE_PART.board)) {
-                for (const x of [-0.5, 0.5]) for (const z of [-0.5, 0.5]) {
-                    const at = Vector3.TransformCoordinates(new Vector3(x, 0.5 + x * part.detail, z), part.matrix)
-                    const roof = Math.min(...oldDecks.slice(0, 2).map(deck => roofPlaneY(deck.matrix.m, at.x, at.z)))
-                    assert(at.y < roof - 0.06, 'wall planks cannot pierce the tile surface')
-                }
-            }
-        }
+        assert.deepEqual(original.panels.map(m => [...m.m]), rough.panels.map(m => [...m.m]))
+        assert.equal(original.shell.filter(p => p.kind === HOUSE_PART.floor).length, create === createHumanHouse ? 2 : 0)
         const damaged = create({...preset, precision: 3, damage: 8})
         assert(damaged.shell.some(part => part.kind === HOUSE_PART.tileDebris && part.matrix.m[13] < 0.5))
         assert.deepEqual(matrices(damaged.shell), matrices(create({...preset, precision: 3, damage: 8}).shell))
@@ -104,6 +77,82 @@ test('human houses and shelters retain their default shape and generate determin
         if (original.chimney) {
             assert(damaged.chimney.height < original.chimney.height)
             assert(damaged.masonry.filter(part => part.roof).length < original.masonry.filter(part => part.roof).length)
+        }
+    }
+    const panel = require('../src/babylon/world/buildings/slatePanel.json')
+    assert.equal(panel.positions.length, panel.exposure.length * 3)
+    assert.equal(panel.uvs.length, panel.exposure.length * 2)
+    assert(Math.max(...panel.indices) < panel.exposure.length)
+    const styles = new Set()
+    for (let seed = 1; seed <= 4; seed++) {
+        const house = createHumanHouse({seed})
+        styles.add(house.style)
+        // Include the underside of the entrance hood and the projecting rafter ends.
+        for (const part of house.shell.filter(p => p.kind === HOUSE_PART.roof)) {
+            const m = part.matrix.m
+            const radius = axis => (Math.abs(m[axis]) + Math.abs(m[axis + 4]) + Math.abs(m[axis + 8])) / 2
+            if (Math.abs(m[12]) - radius(0) >= house.door.width / 2 || m[14] + radius(2) <= house.depth / 2) continue
+            assert(m[13] - radius(1) > house.door.y + house.door.height, 'the open door must clear the eaves')
+        }
+        const slope = house.panels[0].m
+        const rise = slope[9] / slope[10]
+        const ridgeZ = slope[14] - slope[10] / 2
+        for (const p of house.shell) {
+            if (![HOUSE_PART.planks, HOUSE_PART.plaster, HOUSE_PART.fieldstone, HOUSE_PART.timber].includes(p.kind)) continue
+            for (const x of [-0.5, 0.5]) for (const z of [-0.5, 0.5]) for (const y of [-0.5, 0.5]) {
+                const v = Vector3.TransformCoordinates(new Vector3(x, y + (y > 0 ? x * p.detail : 0), z), p.matrix)
+                if (Math.abs(v.x) > house.roofLength / 2) continue
+                assert(v.y < house.ridgeY - Math.abs(v.z - ridgeZ) * rise + 0.012, 'walls must fit under both slopes')
+            }
+        }
+        const triangles = house.panels.length * panel.indices.length / 3 + house.masonry.length * 28
+            + (house.shell.length + house.doorParts.length) * 12 + house.windows.length * 2
+        assert(triangles < 6000, 'house with porch, floor and chimney stays within the geometry budget')
+        for (const facing of ['+X', '-X', '+Z', '-Z']) {
+            const turned = createHumanHouse({seed, facing, precision: 1, damage: 5})
+            assert.equal(turned.panels.length, house.panels.length)
+            assert(turned.panels.every(m => m.determinant() > 0))
+            for (const side of [0, 2]) {
+                const right = Vector3.TransformCoordinates(new Vector3(0.5, 0, 0), turned.panels[side])
+                const left = Vector3.TransformCoordinates(new Vector3(-0.5, 0, 0), turned.panels[side + 1])
+                assert(Vector3.Distance(right, left) < 1e-6, 'adjacent slate panels must meet without overlap')
+            }
+            const decks = turned.panels.slice(4).map(matrix => Matrix.Invert(matrix))
+            for (const p of turned.shell.filter(part => part.kind === HOUSE_PART.roofPlaster)) {
+                for (const x of [-0.5, 0.5]) for (const z of [-0.5, 0.5]) {
+                    const top = Vector3.TransformCoordinates(new Vector3(x, 0.5 + x * p.detail, z), p.matrix)
+                    assert(decks.some(inverse => {
+                        const local = Vector3.TransformCoordinates(top, inverse)
+                        // The panel origin sits 0.255 deck thicknesses above the deck.
+                        return Math.abs(local.x) <= 0.5 && Math.abs(local.z) <= 0.5 && local.y < -0.26 && local.y > -1.25
+                    }), 'dormer plaster must end within its roof deck')
+                }
+            }
+            assert.equal(turned.door.width, 1.30)
+            assert.equal(turned.door.x, 0)
+        }
+    }
+    assert.equal(styles.size, 4)
+    for (const [facing, dx, dz] of [['+X', 1, 0], ['-X', -1, 0], ['+Z', 0, 1], ['-Z', 0, -1]]) {
+        for (const [width, depth, roofPitch, overhang] of [[3, 2, 4, 0.12], [2, 3, 11, 0.32], [18, 14, 30, 0.7]]) {
+            const shed = createHumanShelter({width, depth, facing, roofPitch, overhang, precision: 4, damage: 3})
+            assert.equal(shed.damage, 3)
+            assert.equal(shed.halfExtentX, width / 2)
+            assert.equal(shed.halfExtentZ, depth / 2)
+            if (width <= 3) assert.equal(shed.panels.length, 1)
+            const pitch = roofPitch * Math.PI / 180
+            const span = (dx ? depth : width) + overhang * 2
+            const run = ((dx ? width : depth) + overhang * 2) / Math.cos(pitch)
+            const columns = Math.ceil(span / 4)
+            assert.equal(shed.panels.length, columns * Math.ceil(run / 4))
+            const edge = (matrix, x, z) => Vector3.TransformCoordinates(new Vector3(x, 0, z), matrix)
+            for (const [i, matrix] of shed.panels.entries()) {
+                const m = matrix.m
+                assert(m[9] < 0 && dx * m[8] + dz * m[10] < 0, 'slate lips point away from the high side')
+                assert(Math.abs(Math.atan2(-m[9], Math.hypot(m[8], m[10])) - pitch) < 1e-6)
+                if (i % columns) assert(Vector3.Distance(edge(shed.panels[i-1], 0.5, 0), edge(matrix, -0.5, 0)) < 1e-6)
+                if (i >= columns) assert(Vector3.Distance(edge(shed.panels[i-columns], 0, 0.5), edge(matrix, 0, -0.5)) < 1e-6)
+            }
         }
     }
     const shelter = createHumanShelter(preset)

@@ -285,7 +285,7 @@ test('existing building index covers rotated houses, large sheds, mausoleums and
     dependencies['./houseVisibility'] = {getHouseVisibility: () => ({reset() {}})}
     dependencies['../stonePathLayout'] = {visitBuildingFloorStones() {}}
     dependencies['./humanHouseBatch'] = {HumanHouseBatch: class {
-        timber = {}; glass = {}; stone = {prefab: {}}
+        timber = {}; panels = {}; glass = {}; stone = {prefab: {}}
     }}
     dependencies['./primitiveCampBuildingView'] = {PrimitiveCampBuildingView: class {}}
     const {BuildingManager: manager} = load('@/babylon/world/buildings/buildingManager')

@@ -132,13 +132,16 @@ export interface BuildingFloor {
     shadows: ReturnType<typeof floorShadowFootprints>
 }
 
-export function createBuildingFloor(width: number, depth: number, wall: number, pillar: number, detailed: boolean, porch = false): BuildingFloor {
+// The timber floor belongs to the shell. Only its contact shadow is shared with the paving system.
+export function createHumanHouseFloor(width: number, depth: number, wall: number, pillar: number): BuildingFloor {
+    return {paving: [], colors: [], shadows: floorShadowFootprints(width, depth, wall, pillar)}
+}
+
+export function createBuildingFloor(width: number, depth: number, wall: number, pillar: number, detailed: boolean): BuildingFloor {
     const shadows = floorShadowFootprints(width, depth, wall, pillar)
     const paving: BuildingFloor['paving'] = []
     const colors: number[] = []
-    const entrance = (width - 1) / 2
     visitBuildingFloorStones({left: -0.5, right: width - 0.5, front: -0.5, back: depth - 0.5},
-        porch ? {left: entrance - 1.5, right: entrance + 1.5, back: depth + 0.5} : undefined,
         FLOOR_OVERHANG, FLOOR_PAVING_ORIGIN, stone => {
             const matrix = pavingStoneMatrix(stone, true)
             paving.push({stone, matrix})

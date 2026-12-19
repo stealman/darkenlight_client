@@ -52,13 +52,14 @@ export class HouseCutoutQuery {
         return true
     }
 
-    setPartBounds(matrix: Matrix) {
+    setPartBounds(matrix: Matrix, topSlope = 0) {
         const m = matrix.m
         const x = m[12], y = m[13] - 0.5, z = m[14]
         const dx = (Math.abs(m[0]) + Math.abs(m[4]) + Math.abs(m[8])) * 0.5 + 0.09
         const dy = (Math.abs(m[1]) + Math.abs(m[5]) + Math.abs(m[9])) * 0.5 + 0.09
         const dz = (Math.abs(m[2]) + Math.abs(m[6]) + Math.abs(m[10])) * 0.5 + 0.09
         this.bounds.min.set(x - dx, y - dy, z - dz)
-        this.bounds.max.set(x + dx, y + dy, z + dz)
+        // Gable panels raise one top corner in the vertex shader.
+        this.bounds.max.set(x + dx, y + dy + Math.abs(topSlope * m[5]) * 0.5, z + dz)
     }
 }

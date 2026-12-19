@@ -2,128 +2,189 @@ import { Texture } from '@babylonjs/core'
 import type { Scene } from '@babylonjs/core'
 import { PBRCustomMaterial } from '@babylonjs/materials'
 import { Materials } from '@/babylon/materials'
+import { Lights } from '@/babylon/scene/lights'
 import { configureTerrainNoiseTexture, terrainContactMossShader, terrainContactSnowShader, terrainNoiseShader } from '../terrainSurfaceShader'
 import { terrainTextureUrls } from '../terrainTextureUrls'
-import { woodPatinaShader } from '../woodPatina'
-import { HOUSE_PART } from './buildingWear'
+import { HOUSE_PART as part } from './buildingWear'
 import { HOUSE_GROUND_HEIGHT_STEPS, houseGroundWeatheringShader } from './houseGroundWeathering'
 import { configureHouseReveal } from './houseVisibility'
 
 export const HOUSE_SURFACE = 'houseSurface'
 
-export function createHouseMaterial(scene: Scene, blended = false) {
-    const atlas = Materials.blockMat1!
-    const material = new PBRCustomMaterial(blended ? 'houseTimberAndTilesCutout' : 'houseTimberAndTiles', scene)
-    material.albedoTexture = atlas.albedoTexture
-    material.bumpTexture = atlas.bumpTexture
-    material.maxSimultaneousLights = atlas.maxSimultaneousLights
-    material.directIntensity = atlas.directIntensity
+function baseMaterial(scene: Scene, name: string, blended: boolean) {
+    const source = Materials.blockMat1!
+    const material = new PBRCustomMaterial(name + (blended ? 'Cutout' : ''), scene)
+    const atlas = new Texture(terrainTextureUrls.house, scene)
+    atlas.wrapU = atlas.wrapV = Texture.CLAMP_ADDRESSMODE
+    material.albedoTexture = atlas
+    material.maxSimultaneousLights = source.maxSimultaneousLights
+    material.directIntensity = source.directIntensity
     material.usePhysicalLightFalloff = false
     material.metallic = 0
     material.roughness = 0.88
     const snow = new Texture(terrainTextureUrls.snow, scene)
     snow.wrapU = snow.wrapV = Texture.CLAMP_ADDRESSMODE
-    material.onDisposeObservable.addOnce(() => snow.dispose())
+    material.onDisposeObservable.addOnce(() => { snow.dispose(); atlas.dispose() })
     material.AddUniform('houseSnowColor', 'sampler2D', snow)
     material.AddAttribute('uvc')
+    return material
+}
+
+const weather = `
+    ${terrainNoiseShader}
+    ${terrainContactSnowShader}
+    ${terrainContactMossShader}
+    vec3 slateColor(vec3 color, float tone) {
+        float gray = dot(color, vec3(0.30, 0.56, 0.14));
+        vec3 tint = tone < 0.5 ? vec3(1.72, 0.58, 0.36)
+            : tone < 1.5 ? vec3(1.32, 0.77, 0.56)
+            : tone < 2.5 ? vec3(0.78, 0.54, 0.46)
+            : tone < 3.5 ? vec3(1.48, 1.20, 0.90)
+            : tone < 4.5 ? vec3(0.57, 0.63, 0.65)
+            : tone < 5.5 ? vec3(0.46, 0.50, 0.61) : vec3(0.27, 0.36, 0.48);
+        return mix(color, vec3(gray), 0.82) * tint;
+    }
+    void roofSnow(inout vec3 color, inout vec3 n, vec3 face, vec3 p, float amount, float down) {
+        if (amount < 0.001 || face.y < 0.38) return;
+        vec2 uv = mod(p.xz, 64.0);
+        float bank = terrainNoise(uv * 1.55 + 13.1) * 0.6 + terrainNoise(uv * 11.2 - 3.7) * 0.17
+            + smoothstep(0.65, 1.0, down) * 0.17 + max(-face.x, 0.0) * 0.08;
+        float line = mix(0.87, 0.31, amount);
+        float cover = smoothstep(line - 0.04, line + 0.045, bank) * smoothstep(0.0, 0.19, amount);
+        if (cover > 0.0) {
+            vec3 texel = texture2D(houseSnowColor, terrainContactSnowUV(p.xz, 0.0)).rgb;
+            color = mix(color, masonrySnowAlbedo(texel), cover);
+            n = normalize(mix(n, face, cover * 0.89));
+        }
+    }
+`
+
+export function createSlateMaterial(scene: Scene, blended = false) {
+    const material = baseMaterial(scene, 'houseSlate', blended)
+    const varying = 'varying vec4 vSlate;'
+    material.AddAttribute('uv2')
+    material.Vertex_Definitions(`attribute vec2 uvc;
+        #ifndef UV2
+        attribute vec2 uv2;
+        #endif
+        ${varying}`)
+    material.Vertex_Before_PositionUpdated(`
+        float damage = floor(uvc.y / 32.0);
+        vSlate = vec4(uvc.x, uvc.y - damage * 32.0, uv2);
+        // Sink broken lips into the solid backing. Matching edge vertices share
+        // a decision, including the lower strip. Leave panel seams seated.
+        if (damage > 0.0 && abs(position.x) < 0.49 && (position.y > 0.0 || uv2.x < 0.5)) {
+            vec2 grid = floor(vec2(position.x * 6.0, uv2.y * 7.0) + 0.5);
+            float chip = fract(dot(grid, vec2(0.75488, 0.56984)) + mod(uvc.x, 16.0) * 0.347);
+            if (chip < damage * 0.038) positionUpdated.y -= 0.76;
+        }
+    `)
+    material.Fragment_Definitions(varying + weather)
+    configureTerrainNoiseTexture(material, 2)
+    configureHouseReveal(material, 'vSlate.x', 'true', blended)
+    material.Fragment_Before_Lights(`
+        float palette = vSlate.y - 16.0 * step(15.5, vSlate.y);
+        float tone = floor((palette + 0.25) * 0.5);
+        surfaceAlbedo = slateColor(surfaceAlbedo, tone);
+        if (vSlate.y >= 15.5) {
+            vec2 uv = vPositionW.xz;
+            float grain = terrainNoise(uv * 21.0);
+            float moss = smoothstep(0.52, 0.83, terrainNoise(uv * 1.47) * 0.74 + grain * 0.26 + vSlate.w * 0.09);
+            surfaceAlbedo = mix(surfaceAlbedo, terrainContactMossColor(grain), moss * 0.78);
+        }
+        roofSnow(surfaceAlbedo, normalW, geometricNormalW, vPositionW, max(0.0, palette - 2.0 * tone), vSlate.w);
+        surfaceAlbedo *= vSlate.z;
+    `)
+    return material
+}
+
+export function createHouseMaterial(scene: Scene, blended = false) {
+    const material = baseMaterial(scene, 'houseTimberAndTiles', blended)
+    material.AddUniform('houseNight', 'float', null)
+    const attach = material.AttachAfterBind.bind(material)
+    material.AttachAfterBind = (mesh, effect) => {
+        attach(mesh, effect)
+        effect.setFloat('houseNight', Lights.localLightFactor)
+    }
     material.AddAttribute(HOUSE_SURFACE)
-    const varyings = 'varying vec4 vHouseSurface; varying vec3 vHouseLocal; varying vec3 vHouseNormal; varying vec2 vHousePlacement;'
+    const varyings = 'varying vec4 vHouseSurface; varying vec3 vHouseLocal; varying vec3 vHousePlacement;'
     material.Vertex_Definitions(`attribute vec2 uvc; attribute vec4 ${HOUSE_SURFACE}; ${varyings}`)
     material.Vertex_Before_PositionUpdated(`
         vHouseSurface = ${HOUSE_SURFACE};
         vHouseLocal = position;
-        vHouseNormal = normal;
-        // Whole-atlas offsets carry the house placement and its reference ground height.
         vec2 placement = floor(uvc / 16.0);
-        vHousePlacement = vec2(placement.x, placement.y / ${HOUSE_GROUND_HEIGHT_STEPS}.0);
-        if (abs(vHouseSurface.x - ${HOUSE_PART.tile}.0) < 0.5 && abs(normal.y) > 0.5) {
-            float mirror = vHouseSurface.y < 0.5 ? -1.0 : 1.0;
-            uvUpdated = position.xz * vec2(mirror, sign(vHouseSurface.z)) + 0.5;
-        }
-        uvUpdated += uvc - placement * 16.0;
-        if (vHouseSurface.x < 0.5 && position.y > 0.0) positionUpdated.y += position.x * vHouseSurface.z;
-    `)
-    material.Vertex_After_WorldPosComputed('vAlbedoUV = uvUpdated;')
-    material.Fragment_Definitions(`
-        ${varyings}
-        ${terrainNoiseShader}
-        ${terrainContactSnowShader}
-        ${terrainContactMossShader}
-        ${houseGroundWeatheringShader}
-        ${woodPatinaShader}
-        float houseTileChip(vec2 uv, float seed) {
-            // Use the same footprint on the roof surface and cut faces.
-            vec2 corner = abs(uv);
-            float cut = dot(corner, vec2(0.56, 0.44)) - mix(0.472, 0.491, seed);
-            float nick = max(0.0, 0.045 - abs(uv.x - (seed - 0.5) * 0.84) * 0.7);
-            cut = max(cut, uv.y - 0.5 + nick);
-            return cut;
-        }
-    `)
-    configureTerrainNoiseTexture(material, 3)
-    // A subpixel allowance retains the unchipped vertical edge at local z = 0.5.
-    material.Fragment_MainBegin(`
-        if ((abs(vHouseSurface.x - ${HOUSE_PART.tile}.0) < 0.5 || abs(vHouseSurface.x - ${HOUSE_PART.tileDebris}.0) < 0.5)
-            && houseTileChip(vec2(vHouseLocal.x, vHouseLocal.z * sign(vHouseSurface.z)), vHouseSurface.y) > 0.001) discard;
-    `)
-    configureHouseReveal(material, 'vHousePlacement.x', `vHouseSurface.x > 0.5 && vHouseSurface.x < ${HOUSE_PART.hardware - 0.5}`, blended)
-    material.Fragment_Before_Lights(`
-        float kind = vHouseSurface.x;
-        float seed = vHouseSurface.y;
-        if (abs(kind - ${HOUSE_PART.hardware}.0) > 0.5) {
-            vec3 p = vPositionW;
-            vec2 grainUV = vec2((p.x + p.z) * 0.74, p.y);
-            bool roofTile = abs(kind - ${HOUSE_PART.tile}.0) < 0.5;
-            bool tile = roofTile || abs(kind - ${HOUSE_PART.tileDebris}.0) < 0.5;
-            // Leave room for interpolation error at the boundary of a palette with zero snow.
-            float tone = floor((vHouseSurface.w + 0.25) * 0.5);
-            if (tile) {
-                surfaceAlbedo *= mix(0.75, 1.24, seed) * (vHouseNormal.y > 0.5 ? 1.0 : 0.79);
-                if (tone > 0.0) {
-                    float clay = dot(surfaceAlbedo, vec3(0.2126, 0.7152, 0.0722));
-                    vec3 tint = tone == 1.0 ? vec3(1.18, 1.01, 0.88)
-                        : tone == 2.0 ? vec3(0.91, 0.86, 0.83)
-                        : tone == 3.0 ? vec3(1.48, 1.33, 1.09)
-                        : tone == 4.0 ? vec3(0.66, 0.65, 0.61)
-                        : tone == 5.0 ? vec3(0.49, 0.50, 0.50) : vec3(0.36, 0.38, 0.40);
-                    float fade = terrainNoise(vHouseLocal.xz * 3.1 + vec2(seed * 41.0, seed * 13.0));
-                    float wear = smoothstep(0.32, 0.80, fade);
-                    float colorLoss = tone == 3.0 ? 0.43 : tone >= 4.0 ? 0.78 : 0.59;
-                    surfaceAlbedo = mix(surfaceAlbedo, clay * tint, colorLoss + wear * 0.22);
-                    surfaceAlbedo += tint * wear * (tone == 2.0 ? 0.009 : 0.024);
-                }
+        float wood = uvc.x - placement.x * 16.0;
+        vHousePlacement = vec3(placement.x, placement.y / ${HOUSE_GROUND_HEIGHT_STEPS}.0, wood);
+        float surface = vHouseSurface.x;
+        bool panel = surface >= ${part.plaster}.0 && surface <= ${part.planks}.0 || surface == ${part.roofPlaster}.0;
+        if (panel && position.y > 0.0) positionUpdated.y += position.x * vHouseSurface.z;
+
+        // Local face coordinates keep the grain aligned on tilted timbers and shutters.
+        vec2 face = abs(normal.y) > 0.5 ? position.xz : (abs(normal.x) > 0.5 ? position.zy : position.xy);
+        vec2 cell = vec2(0.0, 1.0);
+        vec2 sampleUV = face + 0.5;
+        if (surface == ${part.plaster}.0 || surface == ${part.roofPlaster}.0) {
+            cell = vec2(1.0, 1.0);
+        } else if (surface == ${part.fieldstone}.0 || surface == ${part.foundation}.0) {
+            cell = vec2(1.0, 0.0);
+            if (surface == ${part.foundation}.0) sampleUV.y *= 0.29;
+        } else if (surface == ${part.tileDebris}.0 || surface == ${part.ridge}.0) {
+            cell = vec2(0.0);
+            if (surface == ${part.ridge}.0) {
+                sampleUV = vec2(sampleUV.x, 0.27 + sampleUV.y * 0.048);
             } else {
-                surfaceAlbedo *= (0.77 + seed * 0.55) * vec3(1.24, 1.09, 0.90);
-                surfaceAlbedo = applyWoodPatina(surfaceAlbedo, grainUV + seed * 0.44, 0.90);
-                if (kind < 0.5 && abs(vHouseNormal.z) > 0.5) {
-                    float edgeWear = terrainNoise(vec2(p.y * 15.0, seed * 127.0));
-                    float edge = abs(vHouseLocal.x) + (edgeWear - 0.5) * 0.05;
-                    float bevel = smoothstep(0.30, 0.47, edge);
-                    float joint = smoothstep(0.43, 0.50, edge);
-                    surfaceAlbedo *= 1.0 + bevel * (vHouseLocal.x > 0.0 ? 0.13 : 0.03) - joint * 0.48;
-                }
-                surfaceAlbedo = houseGroundWeathering(surfaceAlbedo, p, geometricNormalW, vHousePlacement.y);
+                vec2 patchIndex = floor(vec2(vHouseSurface.y, fract(vHouseSurface.y * 7.0)) * vec2(9.0, 8.0));
+                sampleUV = (patchIndex + 0.12 + sampleUV * 0.75) / vec2(11.0, 9.0);
             }
-            float amount = clamp(vHouseSurface.w - tone * 2.0, 0.0, 1.0);
-            bool roofTrim = abs(kind - ${HOUSE_PART.roofTimber}.0) < 0.5;
-            bool tileLip = tile && abs(vHouseNormal.z) > 0.5 && vHouseLocal.z * vHouseSurface.z > 0.0;
-            if (amount > 0.001 && (roofTile || roofTrim) && (geometricNormalW.y > 0.44 || tileLip)) {
-                vec2 roofXZ = mod(p.xz, 64.0);
-                float broad = terrainNoise(roofXZ * 1.55 + 13.1);
-                float speckle = terrainNoise(roofXZ * 11.2 - 3.7);
-                float down = abs(vHouseSurface.z);
-                float drift = max(smoothstep(0.58, 1.0, down) * 0.18, (1.0 - smoothstep(0.02, 0.22, down)) * 0.14);
-                float bank = broad * 0.60 + speckle * 0.17 + drift + max(-geometricNormalW.x, 0.0) * 0.08;
-                float snowLine = mix(0.87, 0.31, amount);
-                float cover = smoothstep(snowLine - 0.035, snowLine + 0.045, bank) * smoothstep(0.0, 0.19, amount);
-                if (tileLip) cover *= smoothstep(0.04 + speckle * 0.24, 0.46, vHouseLocal.y);
-                surfaceAlbedo *= 1.0 - smoothstep(snowLine - 0.15, snowLine, bank) * (1.0 - cover) * amount * 0.22;
-                if (cover > 0.0) {
-                    vec3 texel = texture2D(houseSnowColor, terrainContactSnowUV(p.xz, 0.0)).rgb;
-                    surfaceAlbedo = mix(surfaceAlbedo, masonrySnowAlbedo(texel) * mix(0.83, 1.02, speckle), cover);
-                    normalW = normalize(mix(normalW, geometricNormalW, cover * 0.89));
-                }
+        } else if (surface != ${part.planks}.0 && surface != ${part.floor}.0) {
+            float span = surface == ${part.shutter}.0 ? 0.38 : 0.091;
+            sampleUV.x = sampleUV.x * span + vHouseSurface.y * (1.0 - span);
+        }
+        uvUpdated = (cell + 0.017 + sampleUV * 0.966) * 0.5;
+    `)
+    material.Fragment_Definitions(varyings + weather + houseGroundWeatheringShader)
+    configureTerrainNoiseTexture(material, 2)
+    configureHouseReveal(material, 'vHousePlacement.x',
+        `(vHouseSurface.x > 0.5 && vHouseSurface.x < ${part.hardware - 0.5}) || vHouseSurface.x > ${part.roofPlaster - 0.5}`, blended)
+    material.Fragment_Before_Lights(`
+        float kind = floor(vHouseSurface.x + 0.5);
+        float seed = vHouseSurface.y;
+        vec3 p = vPositionW;
+        float tone = floor((vHouseSurface.w + 0.25) * 0.5);
+        if (kind == ${part.hardware}.0) {
+            surfaceAlbedo = vec3(0.026, 0.021, 0.016);
+        } else if (kind == ${part.roofWindow}.0) {
+            surfaceAlbedo = vec3(0.052, 0.136, 0.154) * (1.0 + vHouseLocal.y * 0.7);
+        } else if (kind == ${part.tileDebris}.0 || kind == ${part.ridge}.0) {
+            surfaceAlbedo = slateColor(surfaceAlbedo, tone) * (0.78 + seed * 0.38);
+        } else if (kind == ${part.plaster}.0 || kind == ${part.roofPlaster}.0) {
+            surfaceAlbedo *= vec3(0.99, 1.18, 1.35);
+            surfaceAlbedo *= 1.0 - 0.40 * smoothstep(0.34, 0.5, max(abs(vHouseLocal.x), abs(vHouseLocal.y)));
+        } else if (kind == ${part.fieldstone}.0 || kind == ${part.foundation}.0) {
+            surfaceAlbedo *= vec3(0.85, 0.94, 1.0);
+        } else {
+            float wood = vHousePlacement.z;
+            float value = wood < 1.0 ? 1.32 : wood < 3.0 ? 0.9 : wood < 6.0 ? 0.53 : 0.39;
+            if (kind == ${part.shutter}.0) {
+                surfaceAlbedo = dot(surfaceAlbedo, vec3(0.4, 0.5, 0.1)) * vec3(0.24, 0.88, 0.92);
+            } else {
+                surfaceAlbedo *= vec3(0.90, 1.06, 1.24) * value * (0.82 + seed * 0.4);
             }
+            if (kind == ${part.board}.0) surfaceAlbedo *= 1.0 - 0.48 * smoothstep(0.39, 0.5, abs(vHouseLocal.x));
+        }
+        if (kind == ${part.roofTimber}.0 || kind == ${part.ridge}.0) {
+            roofSnow(surfaceAlbedo, normalW, geometricNormalW, p, vHouseSurface.w - tone * 2.0, abs(vHouseSurface.z));
+        } else if (kind == ${part.floor}.0) {
+            surfaceAlbedo *= 1.0 - 0.6 * smoothstep(0.34, 0.5, abs(vHouseLocal.z));
+        } else {
+            surfaceAlbedo = houseGroundWeathering(surfaceAlbedo, p, geometricNormalW, vHousePlacement.y);
+        }
+    `)
+    material.Fragment_Before_FinalColorComposition(`
+        if (abs(vHouseSurface.x - ${part.roofWindow}.0) < 0.5) {
+            float edge = max(abs(vHouseLocal.x), abs(vHouseLocal.y));
+            float glow = (0.46 + vHouseSurface.y * 0.37) * (1.0 - smoothstep(0.23, 0.55, edge));
+            finalEmissive += vec3(1.0, 0.46, 0.11) * glow * houseNight;
         }
     `)
     return material

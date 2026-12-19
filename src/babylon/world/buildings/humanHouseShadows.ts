@@ -61,13 +61,13 @@ export class HumanHouseShadows {
         box(winLeft, winRight, 0, win.y, front)
         box(winLeft, winRight, win.y + win.height, top, front)
         box(winRight, right, 0, top, front)
-        this.roofs.add(Matrix.Scaling(roofLength, ridgeY - top + 0.08, depth + 0.58)
+        this.roofs.add(Matrix.Scaling(roofLength, ridgeY - top + 0.08, depth + layout.overhang * 2)
             .multiply(yawMatrix).setTranslationFromFloats(origin.x, origin.y + top, origin.z))
         if (chimney) this.walls.add(Matrix.Scaling(0.62, chimney.height, 0.62)
             .setTranslationFromFloats(origin.x + chimney.center.x, origin.y + chimney.center.y, origin.z + chimney.center.z))
-        if (layout.porchShadowBoxes.length) {
+        if (layout.detailShadows.length) {
             const translate = Matrix.Translation(origin.x, origin.y, origin.z)
-            for (const matrix of layout.porchShadowBoxes) this.walls.add(matrix.multiply(translate))
+            for (const matrix of layout.detailShadows) this.walls.add(matrix.multiply(translate))
         }
 
         const doorIndex = this.walls.length

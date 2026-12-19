@@ -1,4 +1,4 @@
-import { Matrix, MeshBuilder, Vector2, Vector3 } from '@babylonjs/core'
+import { Matrix, Mesh, MeshBuilder, Vector2, Vector3, VertexData } from '@babylonjs/core'
 import type { Camera, Scene, TransformNode } from '@babylonjs/core'
 import { Builder } from '@/babylon/builder'
 import { MaterialEnumTrans, Materials, TerrainEnum1 } from '@/babylon/materials'
@@ -9,7 +9,8 @@ import { MASONRY_TOP_EXPOSURE } from '../masonryTopWeathering'
 import { STATIC_TERRAIN_CONTACT_ATTRIBUTE } from '../statics/staticTerrainContact'
 import { updateWorldInstanceBuffers, uploadWorldInstanceMatrixRange } from '../worldInstanceBuffers'
 import { Prefab } from '../worldRenderer'
-import { createHouseMaterial, HOUSE_SURFACE } from './houseMaterial'
+import slatePanel from './slatePanel.json'
+import { createHouseMaterial, createSlateMaterial, HOUSE_SURFACE } from './houseMaterial'
 import { HOUSE_PART, isRoofTile } from './buildingWear'
 import { HOUSE_ATLAS_ROW_STRIDE, HOUSE_GROUND_HEIGHT_STEPS } from './houseGroundWeathering'
 import { HouseCutoutBatch } from './houseCutoutBatch'
@@ -35,7 +36,12 @@ export interface HumanBuildingInstance<Layout extends HumanBuildingLayout = Huma
     readonly doorStart: number
     readonly glassStart: number
     readonly stoneStart: number
+    readonly panelStart: number
     readonly shadow?: ReturnType<HumanHouseShadows['add']>
+}
+
+export function isDampGround(tile?: MapBlock) {
+    return tile?.type === TerrainEnum1.TERRAIN_MUDDY_DIRT.index
 }
 
 export function houseSnowAmount(tile?: MapBlock) {
@@ -45,6 +51,8 @@ export function houseSnowAmount(tile?: MapBlock) {
 export class HumanHouseBatch {
     readonly timber: Prefab
     readonly glass: Prefab
+    readonly panels: Prefab
+    private readonly panelCutout: HouseCutoutBatch
     readonly stone = createHouseMasonryBatch()
     private readonly visibility: ReturnType<typeof getHouseVisibility>
     private readonly timberCutout: HouseCutoutBatch
@@ -73,6 +81,25 @@ export class HumanHouseBatch {
         glass.setEnabled(false)
         this.timber = new Prefab(timber)
         this.glass = new Prefab(glass)
+        const cover = new Mesh('houseSlate', scene)
+        const data = new VertexData()
+        data.positions = slatePanel.positions
+        data.indices = slatePanel.indices
+        data.uvs = slatePanel.uvs
+        data.normals = []
+        VertexData.ComputeNormals(data.positions, data.indices, data.normals)
+        // Use a standard channel retained by Babylon when cloning the blended geometry.
+        data.uvs2 = slatePanel.exposure.flatMap((shade, i) => [shade, slatePanel.positions[i * 3 + 2] + 0.5])
+        data.applyToMesh(cover)
+        cover.material = createSlateMaterial(scene)
+        cover.parent = parent
+        cover.position.y = -0.5
+        cover.receiveShadows = true
+        cover.isPickable = false
+        cover.alwaysSelectAsActiveMesh = true
+        cover.setEnabled(false)
+        this.panels = new Prefab(cover)
+        this.panelCutout = new HouseCutoutBatch(this.panels, 'houseSlateCutout', () => createSlateMaterial(scene, true), [])
         this.stone.initialize(scene, parent, preview || !Settings.isDetalLevelLow())
         this.timberCutout = new HouseCutoutBatch(this.timber, 'humanHouseTimberCutout',
             () => createHouseMaterial(scene, true), [HOUSE_SURFACE])
@@ -85,6 +112,7 @@ export class HumanHouseBatch {
         this.nextSlot = 0
         this.timber.clearMatrices()
         this.glass.clearMatrices()
+        this.panels.clearMatrices()
         this.stone.clear()
         this.shadows?.clear()
         this.instances.length = 0
@@ -94,13 +122,13 @@ export class HumanHouseBatch {
         return instance?.revision === this.revision ? instance.slot : -2
     }
 
-    add<Layout extends HumanBuildingLayout>(layout: Layout, center: Vector3, snow: number, doorProgress = 0): HumanBuildingInstance<Layout> {
+    add<Layout extends HumanBuildingLayout>(layout: Layout, center: Vector3, snow: number, doorProgress = 0, damp = false): HumanBuildingInstance<Layout> {
         const {timber, glass} = this
         const masonry = this.stone.prefab!
         if (!this.shadows && Settings.isShadowsEnabled()) this.shadows = new HumanHouseShadows(timber.mesh.getScene(), this.parent)
         const instance = {slot: this.nextSlot++, revision: this.revision, origin: center.clone(), layout,
             timberStart: timber.matrices.length, doorStart: timber.matrices.length + layout.shell.length,
-            glassStart: glass.matrices.length, stoneStart: masonry.matrices.length,
+            panelStart: this.panels.matrices.length, glassStart: glass.matrices.length, stoneStart: masonry.matrices.length,
             shadow: this.shadows?.add(layout, center, doorProgress)}
         const translate = Matrix.Translation(center.x, center.y + 0.5, center.z)
         const place = Matrix.Translation(center.x, center.y, center.z)
@@ -122,6 +150,12 @@ export class HumanHouseBatch {
             timber.uvData.push(new Vector2(part.uv.x + placement(walls) * 16, part.uv.y + height))
         }
         for (const part of layout.shell) append(part, translate, wallAt(part.matrix.m[12], part.matrix.m[14]))
+        // A roof has no wall mask. Use the four spare bits for a stable panel variation.
+        const weather = snow + 2 * layout.roofTone + (damp ? 16 : 0) + layout.damage * 32
+        for (const [i, panel] of layout.panels.entries()) {
+            this.panels.matrices.push(panel.multiply(translate))
+            this.panels.uvData.push(new Vector2(placement(i & 15), weather))
+        }
         if ('doorParts' in layout) {
             const doorWall = wallAt(layout.doorHinge.x, layout.doorHinge.z)
             this.updateDoorTransform(center, layout, doorProgress)
@@ -150,25 +184,27 @@ export class HumanHouseBatch {
                 timber.mesh.thinInstanceSetBuffer(HOUSE_SURFACE, this.surface, 4, false)
             } else timber.mesh.thinInstanceBufferUpdated(HOUSE_SURFACE)
         }
-        for (const batch of [timber, glass]) {
+        for (const batch of [timber, glass, this.panels]) {
             batch.matrixBuffer = updateWorldInstanceBuffers(batch.mesh, batch.matrices, batch.uvData, false)
             batch.mesh.setEnabled(batch.matrices.length > 0)
         }
         this.stone.flush()
         this.shadows?.flush()
+        this.panelCutout.reset()
         this.timberCutout.reset()
         this.stoneCutout.reset()
         this.cutoutQuery.invalidate()
     }
 
     updateCutouts(camera: Camera | null) {
-        const {cutoutQuery: query, timberCutout, stoneCutout, visibility} = this
+        const {cutoutQuery: query, timberCutout, stoneCutout, panelCutout, visibility} = this
         if (camera && !query.update(camera, visibility)) {
+            panelCutout.apply()
             timberCutout.apply()
             stoneCutout.apply()
             return
         }
-        timberCutout.candidates.length = stoneCutout.candidates.length = 0
+        panelCutout.candidates.length = timberCutout.candidates.length = stoneCutout.candidates.length = 0
         if (!camera) query.invalidate()
         else if (visibility.player.z > 0 || visibility.target.z > 0) {
             const {bounds, player, target} = query
@@ -187,12 +223,16 @@ export class HumanHouseBatch {
                 const timberEnd = doorStart + ('doorParts' in layout ? layout.doorParts.length : 0)
                 for (let i = timberStart; i < timberEnd; i++) {
                     const kind = this.surface[i * 4]
-                    if (roofHidden && kind >= HOUSE_PART.tile && kind <= HOUSE_PART.roofTimber) continue
+                    if (kind === HOUSE_PART.floor || kind === HOUSE_PART.foundation) continue
+                    if (roofHidden && ((kind >= HOUSE_PART.roof && kind <= HOUSE_PART.roofTimber) || kind >= HOUSE_PART.roofPlaster)) continue
                     if (this.partOccludes(this.timber, i, playerOverlaps, targetOverlaps, nearWalls)) {
                         timberCutout.candidates.push(i)
                     }
                 }
                 if (!roofHidden) {
+                    for (let i = instance.panelStart; i < instance.panelStart + layout.panels.length; i++) {
+                        if (this.partOccludes(this.panels, i, playerOverlaps, targetOverlaps)) panelCutout.candidates.push(i)
+                    }
                     // Footings, foundations and steps form the opaque ground at the base of the cutout.
                     for (let i = stoneStart; i < stoneStart + layout.masonry.length; i++) {
                         if (!layout.masonry[i - stoneStart].roof) continue
@@ -203,6 +243,7 @@ export class HumanHouseBatch {
                 }
             }
         }
+        panelCutout.apply()
         timberCutout.apply()
         stoneCutout.apply()
     }
@@ -213,7 +254,9 @@ export class HumanHouseBatch {
             if (!walls || (walls & ~nearWalls) !== 0) return false
         }
         const query = this.cutoutQuery
-        query.setPartBounds(batch.matrices[index])
+        const kind = batch === this.timber ? this.surface[index * 4] : -1
+        const sloped = kind === HOUSE_PART.roofPlaster || (kind >= HOUSE_PART.plaster && kind <= HOUSE_PART.planks)
+        query.setPartBounds(batch.matrices[index], sloped ? this.surface[index * 4 + 2] : 0)
         return (playerOverlaps && query.player.intersects(query.bounds)) || (targetOverlaps && query.target.intersects(query.bounds))
     }
 
@@ -242,6 +285,7 @@ export class HumanHouseBatch {
         const {layout, timberStart, glassStart, stoneStart} = instance
         const hasDoor = 'doorParts' in layout
         this.raise(this.timber, timberStart, layout.shell.length + (hasDoor ? layout.doorParts.length : 0), delta)
+        this.raise(this.panels, instance.panelStart, layout.panels.length, delta)
         if (hasDoor) this.raise(this.glass, glassStart, layout.windows.length, delta)
         this.raise(this.stone.prefab!, stoneStart, layout.masonry.length, delta)
         this.cutoutQuery.invalidate()
@@ -257,6 +301,7 @@ export class HumanHouseBatch {
     }
 
     private uploadTransforms(batch: Prefab, start: number, count: number) {
+        if (batch === this.panels) return this.panelCutout.updateSourceTransforms(start, count)
         if (batch === this.timber) return this.timberCutout.updateSourceTransforms(start, count)
         if (batch === this.stone.prefab) return this.stoneCutout.updateSourceTransforms(start, count)
         if (!count || start + count > batch.mesh.thinInstanceCount) return

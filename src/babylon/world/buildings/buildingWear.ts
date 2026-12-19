@@ -4,7 +4,8 @@ import type { BuildingAppearance } from '@game/world/buildings/buildingAppearanc
 import { createStaticVariation } from '../statics/staticVariation'
 import { MaterialEnum1 } from '@/babylon/materials'
 
-export const HOUSE_PART = {board: 0, tile: 1, roof: 2, roofTimber: 3, hardware: 4, timber: 5, tileDebris: 6} as const
+export const HOUSE_PART = {board: 0, roof: 1, roofTimber: 2, hardware: 3, timber: 4, tileDebris: 5,
+    plaster: 6, fieldstone: 7, planks: 8, shutter: 9, floor: 10, foundation: 11, roofPlaster: 12, roofWindow: 13, ridge: 14} as const
 export const roofTileToneLabels = {
     terracotta: 'Terracotta', weatheredClay: 'Weathered clay', smokedClay: 'Smoked clay', paleClay: 'Pale clay',
     dirtyGray: 'Dirty gray', ashGray: 'Ash gray', slateGray: 'Slate gray',
@@ -24,7 +25,7 @@ export interface BuildingTimberPart {
     kind: typeof HOUSE_PART[keyof typeof HOUSE_PART]
     seed: number
     detail: number
-    wearProfile?: 'roofDeck' | 'post' | 'fence'
+    wearProfile?: 'post' | 'fence' | 'fixed'
 }
 
 export interface BuildingStonePart {
@@ -40,7 +41,7 @@ export function roofTileToneIndex(tone: BuildingAppearance['roofTone']) {
 }
 
 export function isRoofTile(kind: BuildingTimberPart['kind']) {
-    return kind === HOUSE_PART.tile || kind === HOUSE_PART.tileDebris
+    return kind === HOUSE_PART.tileDebris || kind === HOUSE_PART.ridge
 }
 
 export function applyBuildingWear(shell: BuildingTimberPart[], masonry: BuildingStonePart[],
@@ -63,16 +64,6 @@ export function applyBuildingWear(shell: BuildingTimberPart[], masonry: Building
         const {m} = matrix
         const rough = shear.multiply(matrix).multiply(Matrix.RotationYawPitchRoll(r(9) * 0.11, r(10) * 0.075, r(11) * 0.075))
         return rough.setTranslationFromFloats(m[12] + r(12) * drift, m[13] + r(13) * drift, m[14] + r(14) * drift)
-    }
-    const irregularTile = (matrix: Matrix, index: number) => {
-        const r = (channel: number) => variation.signed(index, channel) * imprecision
-        const overlap = imprecision * 0.043
-        // Keep the rows covered while tiles turn and tilt around their own centres.
-        const width = 1 + (overlap + r(0) * 0.010) / length(matrix.m, 0)
-        const depth = 1 + (overlap + r(2) * 0.013) / length(matrix.m, 2)
-        return Matrix.FromValues(width, r(3) * 0.32, r(4) * 0.042, 0,
-            0, 1 + r(1) * 0.16, 0, 0, r(5) * 0.047, r(6) * 0.37, depth, 0,
-            r(7) * 0.024, r(8) * 0.23, r(9) * 0.023, 1).multiply(matrix)
     }
     const beamSection = (matrix: Matrix, index: number, axis: number, piece: number, pieces: number,
         strength: number) => {
@@ -111,22 +102,18 @@ export function applyBuildingWear(shell: BuildingTimberPart[], masonry: Building
     const timber: BuildingTimberPart[] = []
     for (const [index, part] of shell.entries()) {
         const {kind, matrix, wearProfile} = part
-        if (wearProfile === 'roofDeck') {
-            const {m} = matrix
-            timber.push(imprecision > 0
-                ? {...part, matrix: matrix.clone().setTranslationFromFloats(m[12], m[13] - imprecision * 0.041, m[14])}
-                : part)
+        if (wearProfile === 'fixed') {
+            timber.push(part)
             continue
         }
-        const isTile = kind === HOUSE_PART.tile
         const isBoard = kind === HOUSE_PART.board
         const lengths = dimensions(matrix)
         const longest = Math.max(...lengths)
         const axis = lengths.indexOf(longest)
         const longBeam = (kind === HOUSE_PART.timber || kind === HOUSE_PART.roofTimber) && longest > 1.45
         const breakBeam = longBeam && damage >= 0.3 && variation.unit(index, 17) < damage * 0.38
-        const breakPart = (isTile || isBoard) && variation.unit(index, 16) < damage * (isTile ? 0.24 : 0.15)
-        const breakBoard = breakPart && isBoard && longest > 0.7 && variation.unit(index, 18) < 0.65
+        const breakPart = isBoard && variation.unit(index, 16) < damage * 0.15
+        const breakBoard = breakPart && longest > 0.7 && variation.unit(index, 18) < 0.65
         const pieces = (longBeam && imprecision > 0.25) || breakBeam ? 4
             : breakBoard || (wearProfile === 'post' && imprecision > 0) ? 2 : 1
         const lostPiece = breakBeam || breakBoard ? Math.floor(variation.unit(index, 19) * pieces) : breakPart ? 0 : -1
@@ -136,9 +123,8 @@ export function applyBuildingWear(shell: BuildingTimberPart[], masonry: Building
                 ? beamSection(matrix, index, axis, piece, pieces, Math.max(imprecision, breakBeam ? damage * 0.5 : 0))
                 : matrix
             if (piece === lostPiece) {
-                timber.push({...part, kind: isTile ? HOUSE_PART.tileDebris : HOUSE_PART.timber, matrix: fallen(segment, seedIndex)})
+                timber.push({...part, kind: HOUSE_PART.timber, matrix: fallen(segment, seedIndex)})
             } else if (pieces > 1) timber.push({...part, matrix: segment})
-            else if (isTile) timber.push(imprecision > 0 ? {...part, matrix: irregularTile(matrix, seedIndex)} : part)
             else timber.push({...part, matrix: irregular(matrix, seedIndex, wearProfile === 'fence' ? imprecision * 0.45 : imprecision,
                 wearProfile === 'fence' ? 0.014 : isBoard ? 0.030 : 0.022)})
         }

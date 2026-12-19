@@ -20,7 +20,7 @@ import { OutdoorInstanceBatch } from '../outdoorInstanceBatch'
 import type { OutdoorInstance } from '../outdoorInstanceBatch'
 import { appendPavingAttributes, createSimpleHouseFloorPavingMesh, createStonePathRenderer, PAVING_INSTANCE_ATTRIBUTE } from '../stonePathRenderer'
 import { StepMarksRenderer } from '../stepMarksRenderer'
-import { type BuildingData, HOUSE_DEPTH, HUMAN_HOUSE_TYPE, SHED_TYPE, STONE_MAUSOLEUM_TYPE, CABIN_TYPE, MAUSOLEUM_SIZE, MAUSOLEUM_PILLAR_SIZE, MAUSOLEUM_WALL_THICKNESS, FLOOR_HEIGHT, WALL_THICKNESS, PILLAR_SIZE, MAUSOLEUM_SHADOW_HEIGHT, addBuildingShadowCaster, FADED_ALPHA, type BuildingPrefabs, type BuildingFloor, createBuildingFloor } from './buildingGeometry'
+import { createHumanHouseFloor, type BuildingData, HOUSE_DEPTH, HUMAN_HOUSE_TYPE, SHED_TYPE, STONE_MAUSOLEUM_TYPE, CABIN_TYPE, MAUSOLEUM_SIZE, MAUSOLEUM_PILLAR_SIZE, MAUSOLEUM_WALL_THICKNESS, FLOOR_HEIGHT, WALL_THICKNESS, PILLAR_SIZE, MAUSOLEUM_SHADOW_HEIGHT, addBuildingShadowCaster, FADED_ALPHA, type BuildingPrefabs, type BuildingFloor, createBuildingFloor } from './buildingGeometry'
 import { GabledBuildingView } from './gabledBuildingView'
 import { PrimitiveCampBuildingView } from './primitiveCampBuildingView'
 import { isPrimitiveDwelling } from '@game/world/buildings/primitiveDwelling'
@@ -95,7 +95,7 @@ export const BuildingManager = {
         fadeMaterial.alpha = 1
         fadeMaterial.transparencyMode = PBRMaterial.PBRMATERIAL_ALPHABLEND
         this.fadeMaterial = fadeMaterial
-        this.humanHouseFloor = createBuildingFloor(HUMAN_HOUSE_WIDTH, HOUSE_DEPTH, WALL_THICKNESS, PILLAR_SIZE, this.detailedFloor, true)
+        this.humanHouseFloor = createHumanHouseFloor(HUMAN_HOUSE_WIDTH, HOUSE_DEPTH, WALL_THICKNESS, PILLAR_SIZE)
         this.cabinPrefabs = createCabinPrefab(scene, this.fadeMaterial, this.detailedFloor)
         this.mausoleumFloor = createBuildingFloor(MAUSOLEUM_SIZE, MAUSOLEUM_SIZE, MAUSOLEUM_WALL_THICKNESS,
             MAUSOLEUM_PILLAR_SIZE, this.detailedFloor)
@@ -181,7 +181,7 @@ export const BuildingManager = {
         if (!building && (data.tp === HUMAN_HOUSE_TYPE || data.tp === SHED_TYPE)) {
             if (!this.humanHouses) {
                 this.humanHouses = new HumanHouseBatch(this.parent.getScene(), this.parent)
-                for (const {mesh} of [this.humanHouses.timber, this.humanHouses.glass, this.humanHouses.stone.prefab!]) {
+                for (const {mesh} of [this.humanHouses.timber, this.humanHouses.panels, this.humanHouses.glass, this.humanHouses.stone.prefab!]) {
                     Lights.registerSharedLightMesh(mesh)
                 }
             }
@@ -545,7 +545,7 @@ export const BuildingManager = {
             this.floorViews.delete(building)
         }
         for (const building of this.buildings.values()) {
-            if (building instanceof ShedView || building instanceof PrimitiveCampBuildingView || !building.visible || this.floorViews.has(building)) continue
+            if (isModernBuilding(building) || !building.visible || this.floorViews.has(building)) continue
             if (!this.floorBatch && this.parent) {
                 const scene = this.parent.getScene()
                 let mesh: Mesh
