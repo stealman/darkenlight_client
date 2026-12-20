@@ -1,7 +1,7 @@
 import { Vector2 } from '@babylonjs/core'
 import type { Matrix } from '@babylonjs/core'
 import type { PBRCustomMaterial } from '@babylonjs/materials'
-import { FoliageManager, GroundFoliageRow } from '@/babylon/world/foliageManager'
+import { FOLIAGE_CELL_PIXELS, FoliageManager, GroundFoliageRow } from '@/babylon/world/foliageManager'
 import type { TerrainFoliage } from '@/babylon/world/foliageManager'
 import type { MapBlock } from '@/data/worldDataManager'
 import { findFoliagePatch, forEachFoliageWallFoot } from './terrainFoliagePatches'
@@ -116,7 +116,8 @@ export function styleGroundFoliage(ground: PBRCustomMaterial) {
     const lightRockY = FoliageManager.getAtlasOffset(0, 0, LIGHT_ROCK_PEBBLE).y
     const [firstBounds, ...otherBounds] = SINGLE_PEBBLE_BOUNDS.map(bounds =>
         `vec4(${bounds.map(value => value.toFixed(1)).join(', ')})`)
-    ground.Vertex_Definitions('attribute vec2 uvc; varying vec2 vStoneUV; varying vec4 vStoneStyle; varying vec4 vStoneBounds;')
+    const varyings = 'varying vec2 vStoneUV; varying vec3 vStoneStyle;'
+    ground.Vertex_Definitions('attribute vec2 uvc; ' + varyings)
     ground.Vertex_MainBegin(`
         float cluster = 1.0 - step(0.5, abs(uvc.y - ${mossyY.toFixed(1)}));
         float single = 1.0 - step(0.5, abs(uvc.y - ${singleY.toFixed(1)}));
@@ -128,33 +129,35 @@ export function styleGroundFoliage(ground: PBRCustomMaterial) {
         vec2 foliageAtlasOffset = vec2(column, uvc.y) + vec2(0.0,
             cluster * ${(stoneY - mossyY).toFixed(1)} + single * ${(stoneY - singleY).toFixed(1)}
             + rock * ${(stoneY - rockY).toFixed(1)} + lightRock * ${(stoneY - lightRockY).toFixed(1)});
-        vStoneStyle = vec4(max(cluster, single) - bareStone - 2.0 * rock - 3.0 * lightRock, column, max(single, lightRock), snow);
-        vStoneBounds = ${firstBounds};
-        ${otherBounds.map((bounds, index) => `if (column > ${index}.5) vStoneBounds = ${bounds};`).join('\n        ')}
+        vStoneStyle = vec3(max(cluster, single) - bareStone - 2.0 * rock - 3.0 * lightRock, column, snow);
+    `)
+    ground.Vertex_Before_PositionUpdated(`
+        if (max(single, lightRock) > 0.5) {
+            vec4 bounds = ${firstBounds};
+            ${otherBounds.map((bounds, index) => `if (column > ${index}.5) bounds = ${bounds};`).join('\n            ')}
+            // Crop the plane and its UVs together, undoing the half-texel inset for the position.
+            uvUpdated = (mix(bounds.xy, bounds.zw, uv) - 0.5) / ${FOLIAGE_CELL_PIXELS - 1}.0;
+            positionUpdated.xz = uvUpdated - 0.5;
+        }
+        ${ground.CustomParts.Vertex_Before_PositionUpdated}
     `)
     ground.Vertex_After_WorldPosComputed('vStoneUV = uvUpdated - foliageAtlasOffset;')
-    ground.Fragment_Definitions('varying vec2 vStoneUV; varying vec4 vStoneStyle; varying vec4 vStoneBounds;')
+    ground.Fragment_Definitions(varyings)
     ground.Fragment_Before_Lights(`
         if (abs(vStoneStyle.x) > 0.5) {
             // Reflect the tangent components while retaining the upward component of the stone normal.
             normalW = 2.0 * geometricNormalW * dot(normalW, geometricNormalW) - normalW;
-        }
-        if (vStoneStyle.z > 0.5) {
-            vec2 pixel = vStoneUV * 64.0;
-            if (any(lessThan(pixel, vStoneBounds.xy)) || any(greaterThanEqual(pixel, vStoneBounds.zw))) {
-                discard;
-            }
         }
         if (vStoneStyle.x < -1.5) {
             float sourceLight = dot(surfaceAlbedo, vec3(0.2126, 0.7152, 0.0722));
             float shade = mix(0.038, 0.093, smoothstep(0.015, 0.28, sourceLight));
             shade += 0.060 * step(2.5, -vStoneStyle.x);
             surfaceAlbedo = vec3(0.96, 1.0, 1.05) * shade;
-        } else if (vStoneStyle.x > 0.5 || vStoneStyle.w > 0.5) {
+        } else if (vStoneStyle.x > 0.5 || vStoneStyle.z > 0.5) {
             vec2 p = vStoneUV * 32.0 + vec2(vStoneStyle.y * 3.2, vStoneStyle.y * 6.8);
             float growth = sin(p.x + 0.9 * sin(p.y)) * sin(p.y * 0.84)
                          + 0.45 * sin(p.y * 2.1 - p.x * 1.17);
-            if (vStoneStyle.w > 0.5) {
+            if (vStoneStyle.z > 0.5) {
                 // Keep the snow coating muted and let the normals describe the relief.
                 float upward = dot(normalW, geometricNormalW);
                 float cap = smoothstep(0.60, 0.95, upward + growth * 0.14);

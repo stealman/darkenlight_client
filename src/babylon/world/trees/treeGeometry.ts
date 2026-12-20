@@ -4,6 +4,17 @@ import type { TreeShape } from './treeSpecies'
 
 type Point = [number, number, number]
 type Triangle = [Point, Point, Point]
+
+// Half-width at each bend, fitted to the union of the silhouettes in each atlas.
+// The UV mapping still uses the original full width, including the transparent margins.
+const FOLIAGE_HALF_WIDTHS = {
+    foliageCard: [.54, .88, .60],
+    roundedFoliageCard: [.54, .88, .88, .88, .60],
+    birchCard: [.55, .88, .80],
+    coniferCard: [.40, .75, .32],
+    boughShadow: [.88, .88, .88],
+}
+
 // A cross-section across a spray. The two edges share a Z coordinate with the upper and lower spine.
 type CrownSection = [z: number, leftX: number, leftY: number, rightX: number, rightY: number,
     spineX: number, topY: number, bottomY: number]
@@ -91,9 +102,9 @@ export function createTreeGeometry(mesh: Mesh, shape: TreeShape) {
         const rounded = shape === 'roundedFoliageCard'
         const rows = rounded ? [[0, .12], [.275, .195], [.55, .17], [.90, -.008], [1.25, -.35]]
             : [[0, .12], [.55, .17], [1.25, -.35]]
-        for (const [z, drop] of rows) {
-            // Trim transparent atlas margins at the stem and tip. UVs stay in the original card space.
-            const halfWidth = shape === 'coniferCard' ? (z === 0 ? .54 : z === .55 ? .78 : .40) : .88
+        for (let row = 0; row < rows.length; row++) {
+            const [z, drop] = rows[row]
+            const halfWidth = FOLIAGE_HALF_WIDTHS[shape][row]
             for (const x of [-halfWidth, 0, halfWidth]) {
                 positions.push(x, drop - Math.abs(x) * .21, z)
                 const normal = new Vector3(x * .19, 1, rounded ? (1.334 * z - .458) * .42 : z * .19).normalize()

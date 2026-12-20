@@ -1,4 +1,4 @@
-import type { AbstractMesh, Color3, ShadowGenerator, SpotLight, Vector3 } from '@babylonjs/core'
+import type { AbstractMesh, Color3, Matrix, ShadowGenerator, SpotLight, Vector3 } from '@babylonjs/core'
 
 export interface StaticLightProfile {
     color: Color3
@@ -15,7 +15,8 @@ export interface StaticLightProfile {
     priority?: number
     outdoorRangeFactor?: number
     shadowMapSize?: number
-    minShadowRefreshFrames?: number
+    // Requires an actor in range. Throttle motion updates while one is present.
+    shadowMotionInterval?: number
 }
 
 export interface StaticLightSource {
@@ -45,5 +46,6 @@ export interface StaticLightSlot {
     weight: number
     flickerOffset: Vector3
     actorShadowCasters: Set<AbstractMesh>
+    shadowMotion?: {poses: WeakMap<AbstractMesh, Matrix>, nextFrame: number, interval: number}
     staticShadowCasters: Set<AbstractMesh>
 }

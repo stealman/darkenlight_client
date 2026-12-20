@@ -342,10 +342,10 @@ test('shadow cadence stays stable near a refresh threshold', () => {
     assert.equal(refreshRate(NaN, 5), 2)
 })
 
-test('a lantern shadow refreshes every fourth frame at 60 FPS only while actors cast shadows', async () => {
+test('lantern shadows require a nearby actor, freeze at rest and throttle movement', async () => {
     const core = await import('@babylonjs/core/index.js')
     const config = loadModule('babylon/scene/lighting/lightConfig.ts', {'@babylonjs/core': core})
-    const {updateStaticLightShadowMode} = loadModule('babylon/scene/lighting/staticLighting.ts', {
+    const {updateStaticLightShadowMode, invalidateStaticShadowSlot} = loadModule('babylon/scene/lighting/staticLighting.ts', {
         '@babylonjs/core': core, '@/babylon/scene/lighting/lightConfig': config,
     })
     const engine = new core.NullEngine()
@@ -354,24 +354,53 @@ test('a lantern shadow refreshes every fourth frame at 60 FPS only while actors 
         const light = new core.SpotLight('lantern', core.Vector3.Up(), core.Vector3.Down(), 2, 1, scene)
         const shadow = new core.ShadowGenerator(16, light)
         const map = shadow.getShadowMap()
-        const slot = {shadow, shadowActive: true, source: {profile: {minShadowRefreshFrames: 4}}, actorShadowCasters: new Set([{}])}
+        let frameId = 0
+        scene.getFrameId = () => frameId
+        const actor = new core.Mesh('actor', scene)
+        const slot = {shadow, shadowActive: true, source: {profile: {shadowMotionInterval: 4}}, actorShadowCasters: new Set()}
         const host = {staticLightSlots: [slot], localLightFactor: 1, indoor: false}
-        const renders = fps => {
+        const renders = (fps, moving = false) => {
             engine.getFps = () => fps
             const frames = []
-            for (let frame = 0; frame < 12; frame++) {
+            for (let frame = 0; frame < 12; frame++, frameId++) {
+                if (moving) {
+                    actor.position.x += .1
+                    actor.computeWorldMatrix(true)
+                }
                 updateStaticLightShadowMode(host)
                 if (map._shouldRender()) frames.push(frame)
             }
             return frames
         }
-        assert.deepEqual(renders(60), [0, 4, 8])
-        assert.deepEqual(renders(165), [0, 5, 10])
+        assert.deepEqual(renders(60), [])
+        assert.equal(shadow.getDarkness(), 1)
+        invalidateStaticShadowSlot(slot)
+        assert.deepEqual(renders(60), [])
+        slot.actorShadowCasters.add(actor)
+        assert.deepEqual(renders(60), [0])
+        assert.equal(shadow.getDarkness(), 0)
+        assert.deepEqual(renders(60), [])
+        assert.deepEqual(renders(60, true), [0, 4, 8])
+        assert.deepEqual(renders(60), [0]) // settle at the last position
+        assert.deepEqual(renders(60), [])
+        actor.rotation.y = .35
+        actor.computeWorldMatrix(true)
+        assert.deepEqual(renders(60), [0])
+        invalidateStaticShadowSlot(slot)
+        assert.deepEqual(renders(60), [0])
+        assert.deepEqual(renders(165, true), [0, 5, 10])
+        slot.actorShadowCasters.clear()
+        invalidateStaticShadowSlot(slot)
+        assert.deepEqual(renders(60), [])
+        assert.equal(shadow.getDarkness(), 1)
+        slot.actorShadowCasters.add(actor)
+        assert.deepEqual(renders(60), [0])
+        assert.equal(shadow.getDarkness(), 0)
         slot.source = {profile: {}}
         assert.deepEqual(renders(60), [0, 2, 4, 6, 8, 10])
         slot.actorShadowCasters.clear()
-        slot.source = {profile: {minShadowRefreshFrames: 4}}
         assert.deepEqual(renders(60), [0])
+        assert.equal(shadow.getDarkness(), 0)
         assert.deepEqual(renders(60), [])
     } finally {
         engine.dispose()
@@ -1494,25 +1523,24 @@ test('tree visibility is reused within a camera tile and refreshed after a viewp
     assert.deepEqual([updates, tests], [4, 3])
 })
 
-test('lantern wind pivots only the hanging frame and restores it once outside range', async t => {
+test('lantern wind pivots only the visible frame and leaves shadow matrices at rest', async t => {
     const core = await import('@babylonjs/core/index.js')
     const {Observable, Vector2, Vector3} = core
-    const scene = {onBeforeRenderObservable: new Observable()}
-    const uploads = []
+    const scene = {onBeforeCameraRenderObservable: new Observable()}
+    let wind, pivots
     const player = {pos: new Vector3(3, 0, 4)}
-    const prefab = {matrices: [], mesh: {getScene: () => scene,
-        thinInstancePartialBufferUpdate: (name, data, offset) => uploads.push([name, data.length, offset])}}
+    const prefab = {matrices: [], mesh: {thinInstanceSetBuffer(name, data) {pivots = data}, thinInstanceBufferUpdated() {}}}
     const add = matrix => prefab.matrices.push(matrix)
     class BaseStaticObject {
         constructor(type, position) {this.position = this.renderPosition = position}
     }
     let lightProfile
-    const {LanternStand} = loadModule('babylon/world/statics/objects/lanternStand.ts', {
+    const deps = {
         '@babylonjs/core': core,
         '@/babylon/world/statics/objects/baseStaticObject': {BaseStaticObject},
         '@/babylon/world/masonryBatch': {MasonryBatch: {}},
         '@/babylon/world/statics/masonryPedestal': {addMasonryPedestal() {}},
-        '@/babylon/world/staticPrismBatch': {StaticPrisms: {prefab, add, addWeatheredWood: add}},
+        '@/babylon/world/staticPrismBatch': {StaticPrisms: {prefab, add, addWeatheredWood: add, get swing() {return swing}}},
         '@/babylon/world/statics/staticVariation': loadModule('babylon/world/statics/staticVariation.ts', {}),
         '@/babylon/materials': {MaterialEnum1: {WOOD_3: {uv: Vector2.Zero()}}},
         '@/data/myPlayer': {MyPlayer: {worldId: 1, myChar: player}},
@@ -1521,33 +1549,42 @@ test('lantern wind pivots only the hanging frame and restores it once outside ra
         '@/babylon/scene/lighting/lightConfig': loadModule('babylon/scene/lighting/lightConfig.ts', {'@babylonjs/core': core}),
         '@/babylon/world/statics/staticFireParticleManager': {StaticFireParticleManager: {unregister() {}}},
         '@/settings/settings': {Settings: {isDetalLevelHigh: () => true}},
-        '../../foliageMotion': loadModule('babylon/world/foliageMotion.ts', {'@babylonjs/core': core}),
-        '../lanternFrame': loadModule('babylon/world/statics/lanternFrame.ts', {'@babylonjs/core': core}),
+        '../foliageMotion': loadModule('babylon/world/foliageMotion.ts', {'@babylonjs/core': core}),
+    }
+    const frame = loadModule('babylon/world/statics/lanternFrame.ts', deps)
+    const swing = new frame.LanternSwing({
+        getScene: () => scene, onDisposeObservable: new Observable(), CustomParts: {},
+        AddAttribute() {}, AddUniform(name, type, value) {wind = value},
+        Vertex_Definitions() {}, Vertex_After_WorldPosComputed() {},
+    })
+    const {LanternStand} = loadModule('babylon/world/statics/objects/lanternStand.ts', {
+        ...deps, '../lanternFrame': frame,
     })
     const stand = new LanternStand(263, player.pos.clone(), Vector2.Zero())
     stand.render()
     stand.setLightVisible(true)
-    assert.equal(lightProfile.minShadowRefreshFrames, 4)
-    const rest = Float32Array.from(prefab.matrices.flatMap(m => Array.from(m.m)))
-    const buffer = prefab.matrixBuffer = rest.slice()
-    const start = 3 * 16
-    const anchor = data => [0, 1, 2].map(i => data[start + 12 + i] + .5 * data[start + 4 + i])
+    assert.equal(lightProfile.shadowMotionInterval, 4)
+    swing.upload(prefab.mesh, prefab.matrices.length)
+    assert.equal(prefab.matrices.length, 16)
+    assert.ok(pivots.slice(0, 12).every(v => v === 0))
+    const anchor = prefab.matrices[3].getTranslation()
+    anchor.y += .125
+    for (let i = 3; i < 16; i++) {
+        const pivot = prefab.matrices[i].getTranslation().subtract(Vector3.FromArray(pivots, i * 4))
+        assert.ok(pivot.equalsWithEpsilon(anchor, 1e-6))
+        assert.ok(pivots[4 * i + 3] > 0)
+    }
+    const rest = prefab.matrices.map(m => Array.from(m.m))
     t.mock.method(performance, 'now', () => 2000)
-    const frame = () => scene.onBeforeRenderObservable.notifyObservers(scene)
-    frame()
-    assert.deepEqual(uploads, [['matrix', 13 * 16, start]])
-    assert.deepEqual(buffer.slice(0, start), rest.slice(0, start))
-    assert.notEqual(buffer[start + 4], 0)
-    assert.ok(anchor(buffer).every((v, i) => Math.abs(v - anchor(rest)[i]) < 1e-6))
-    player.pos.x += 20
-    frame()
-    frame()
-    assert.deepEqual(buffer, rest)
-    assert.equal(uploads.length, 2)
-    stand.onHidden()
-    player.pos.x -= 20
-    frame()
-    assert.equal(uploads.length, 2)
+    scene.onBeforeCameraRenderObservable.notifyObservers({})
+    assert.equal(wind.z, 2)
+    assert.ok(wind.w > 0)
+    assert.deepEqual(prefab.matrices.map(m => Array.from(m.m)), rest)
+    swing.frames.clear()
+    swing.upload(prefab.mesh, prefab.matrices.length)
+    scene.onBeforeCameraRenderObservable.notifyObservers({})
+    assert.equal(wind.w, 0)
+    assert.ok(pivots.every(v => v === 0))
 })
 
 test('tree wind, reveal and night lighting follow the player without rebuilding geometry', async () => {

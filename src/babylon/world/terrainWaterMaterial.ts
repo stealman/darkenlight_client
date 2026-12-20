@@ -91,7 +91,6 @@ export function configureTerrainWater(water: Mesh, name: string, shore?: WaterSh
         alpha = smoothstep(0.0, feather, fromShore) * mix(0.49, 0.88, pondDepth);
         ` : `
         float shoreline = fromShore + spill.x;
-        if (shoreline <= 0.0) discard;
         float shallows = mix(1.28, 1.82, variation);
         float depthDistance = fromShore + (spill.y - 0.5) * 0.18;
         pondDepth = smoothstep(-0.13, shallows, depthDistance);

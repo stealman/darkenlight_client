@@ -165,7 +165,8 @@ export const MonsterLoader = {
         const assetContainer = await this.getModelContainer(modelAssetUrl(path, Renderer.scene))
 
         const albedoPath = mobType.textureName ? directory + mobType.textureName : null
-        const material = Materials.getPBRMaterial(Renderer.scene, mobType.getMaterialName(), albedoPath, true, false, {
+        const hasCutout = mobType === MonsterTemplates.CAT
+        const material = Materials.getPBRMaterial(Renderer.scene, mobType.getMaterialName(), albedoPath, hasCutout, false, {
             metallic: mobType.metallicRoughnessTextureName ? 1 : 0,
             roughness: 1,
             directIntensity: 1,

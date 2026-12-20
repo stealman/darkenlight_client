@@ -9,7 +9,7 @@ export const SHRUB_TRAIL_SECONDS = .72
 export const WIND_RADIUS_SQUARED = 15 ** 2
 export const WIND_FULL_RADIUS_SQUARED = WIND_RADIUS_SQUARED / 4
 
-export function windGust(seconds: number) {
+function windGust(seconds: number) {
     return .73 + .27 * Math.sin(seconds * .63)
 }
 

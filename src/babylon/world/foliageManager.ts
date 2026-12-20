@@ -6,7 +6,7 @@ import { MyPlayer } from '@/data/myPlayer'
 import { Builder } from '@/babylon/builder'
 
 const ATLAS_SIZE = 4
-const ATLAS_CELL_PIXELS = 64
+export const FOLIAGE_CELL_PIXELS = 64
 const SCATTER_CELL_SIZE = 4
 const CANDIDATES_PER_TILE = 2
 export const GRASS_ROOT_INSET = 0.015
@@ -61,7 +61,9 @@ export const FoliageManager = {
         foliageTexture.uScale = 1 / ATLAS_SIZE
         foliageTexture.vScale = 1 / ATLAS_SIZE
 
-        const groundMaterial = this.createMaterial(scene, 'groundFoliageMaterial', foliageTexture, ATLAS_CELL_PIXELS)
+        const groundMaterial = this.createMaterial(scene, 'groundFoliageMaterial', foliageTexture)
+        // Keep the hard atlas edges without discarding fragments or writing the transparent background to depth.
+        groundMaterial.Fragment_Custom_Alpha('alpha = step(0.75, alpha);')
         const normalAtlas = new Texture(options.normalAtlasUrl, scene, {samplingMode: Texture.TRILINEAR_SAMPLINGMODE})
         normalAtlas.gammaSpace = false
         normalAtlas.wrapU = normalAtlas.wrapV = Texture.CLAMP_ADDRESSMODE
@@ -69,26 +71,24 @@ export const FoliageManager = {
         normalAtlas.level = 1.8
         groundMaterial.bumpTexture = normalAtlas
         this.groundMesh = this.createGroundMesh(scene, parent, 'groundFoliage', groundMaterial)
-        const material = this.createMaterial(scene, 'blendedFoliageMaterial', foliageTexture, ATLAS_CELL_PIXELS, true)
+        const material = this.createMaterial(scene, 'blendedFoliageMaterial', foliageTexture)
         const blendedNormals = normalAtlas.clone()
         blendedNormals.level = 0.8
         material.bumpTexture = blendedNormals
         this.blendedGroundMesh = this.createGroundMesh(scene, parent, 'blendedGroundFoliage', material)
     },
 
-    createMaterial(scene: Scene, name: string, texture: Texture, cellPixels: number, blend = false) {
+    createMaterial(scene: Scene, name: string, texture: Texture) {
         const material = new PBRCustomMaterial(name, scene)
         material.albedoTexture = texture
         material.useAlphaFromAlbedoTexture = true
         material.albedoColor = Color3.White()
         material.emissiveColor = Color3.Black()
-        material.alphaCutOff = 0.75
-        material.transparencyMode = blend ? PBRMaterial.PBRMATERIAL_ALPHABLEND : PBRMaterial.PBRMATERIAL_ALPHATEST
-        material.useSpecularOverAlpha = !blend
-        material.useRadianceOverAlpha = !blend
+        material.transparencyMode = PBRMaterial.PBRMATERIAL_ALPHABLEND
+        material.useSpecularOverAlpha = false
+        material.useRadianceOverAlpha = false
         material.backFaceCulling = false
         material.twoSidedLighting = true
-        material.forceAlphaTest = !blend
         material.metallic = 0
         material.roughness = 1
         material.directIntensity = 0.5
@@ -98,7 +98,7 @@ export const FoliageManager = {
         material.Vertex_Definitions('attribute vec2 uvc;')
         material.Vertex_MainBegin('vec2 foliageAtlasOffset = uvc;')
         material.Vertex_Before_PositionUpdated(
-            `uvUpdated = (uvUpdated * ${cellPixels - 1}.0 + 0.5) / ${cellPixels}.0 + foliageAtlasOffset;`,
+            `uvUpdated = (uvUpdated * ${FOLIAGE_CELL_PIXELS - 1}.0 + 0.5) / ${FOLIAGE_CELL_PIXELS}.0 + foliageAtlasOffset;`,
         )
         return material
     },

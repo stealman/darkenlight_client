@@ -1,4 +1,4 @@
-import { Matrix, Quaternion, Vector2, Vector3, type Observer, type Scene } from '@babylonjs/core'
+import { Matrix, Quaternion, Vector2, Vector3 } from '@babylonjs/core'
 import { BaseStaticObject } from '@/babylon/world/statics/objects/baseStaticObject'
 import { MaterialEnum1 } from '@/babylon/materials'
 import { MasonryBatch } from '@/babylon/world/masonryBatch'
@@ -18,8 +18,7 @@ import {
 import { StaticFireParticleManager } from '@/babylon/world/statics/staticFireParticleManager'
 import { Renderer } from '@/babylon/scene/renderer'
 import { Settings } from '@/settings/settings'
-import { WIND_FULL_RADIUS_SQUARED, WIND_RADIUS_SQUARED, windGust } from '../../foliageMotion'
-import { LANTERN_FIRE_DROP, LANTERN_LIGHT_COLOR, registerLanternFlame, visitLanternFrame } from '../lanternFrame'
+import { LANTERN_FIRE_DROP, LANTERN_LIGHT_COLOR, lanternFrameParts, registerLanternFlame } from '../lanternFrame'
 
 export type LanternStandFacing = '-X' | '+X' | '-Z' | '+Z'
 
@@ -40,13 +39,6 @@ const LIGHT_RANGE = 10
 const LIGHT_HEIGHT_OFFSET = 0.5
 const LIGHT_FORWARD_OFFSET = 0.5
 
-// All stands share the same rigid frame in coordinates relative to the chain's top link.
-const frameParts: Matrix[] = []
-visitLanternFrame((w, h, d, x, y, z) => frameParts.push(Matrix.Scaling(w, h, d).setTranslationFromFloats(x, y, z)))
-const swingAxis = new Vector3(.35, 0, .68).normalize()
-const swingTransform = Matrix.Identity()
-const movingFrame = new Float32Array(frameParts.length * 16)
-
 export class LanternStand extends BaseStaticObject {
     private readonly wood: readonly [Matrix, Matrix, Matrix]
     private readonly forward: Vector3
@@ -56,11 +48,6 @@ export class LanternStand extends BaseStaticObject {
     private readonly mountedAnchor = new Vector3()
     private readonly lightPosition = new Vector3()
     private readonly swingPhase: number
-    private swingObserver?: Observer<Scene>
-    private firstLink?: Matrix
-    private frameStart = 0
-    private deleteOffset = 0
-    private swinging = false
 
     constructor(
         type: number,
@@ -125,16 +112,8 @@ export class LanternStand extends BaseStaticObject {
         this.registerFire()
         const {x, y, z} = this.mountedAnchor
         const prefab = StaticPrisms.prefab
-        this.frameStart = prefab?.matrices.length ?? 0
-        for (const part of frameParts) StaticPrisms.add(part.clone().addTranslationFromFloats(x, y + .5, z), this.material)
-        this.firstLink = prefab?.matrices[this.frameStart]
-        this.swinging = false
-        this.deleteOffset = 0
-        if (prefab && Settings.isDetalLevelHigh()) {
-            this.swingObserver ??= prefab.mesh.getScene().onBeforeRenderObservable.add(() => this.swing())
-        } else {
-            this.stopSwing()
-        }
+        if (prefab && Settings.isDetalLevelHigh()) StaticPrisms.swing?.frames.set(prefab.matrices.length, this.swingPhase)
+        for (const part of lanternFrameParts) StaticPrisms.add(part.clone().addTranslationFromFloats(x, y + .5, z), this.material)
     }
 
     onVisible() {
@@ -146,7 +125,6 @@ export class LanternStand extends BaseStaticObject {
     }
 
     dispose() {
-        this.stopSwing()
         Lights.unregisterStaticLight(this.getLightId())
         StaticFireParticleManager.unregister(this.getLightId())
     }
@@ -162,48 +140,6 @@ export class LanternStand extends BaseStaticObject {
 
     getLightVisibilityRadius(): number {
         return LIGHT_RANGE * getStaticLightRangeLevelFactor(this.lightRange) * OUTDOOR_STATIC_LIGHT_RANGE_FACTOR
-    }
-
-    protected override onDeleteBounceOffset(offset: number) {
-        this.deleteOffset = offset
-    }
-
-    private stopSwing() {
-        this.swingObserver?.remove()
-        this.swingObserver = undefined
-        this.firstLink = undefined
-    }
-
-    private swing() {
-        const prefab = StaticPrisms.prefab
-        // A viewport rebuild can give these instance slots to a different object.
-        if (!prefab || !this.firstLink || prefab.matrices[this.frameStart] !== this.firstLink) return
-        const anchor = this.mountedAnchor
-        const player = MyPlayer.myChar?.pos
-        const distance2 = player ? (anchor.x - player.x) ** 2 + (anchor.z - player.z) ** 2 : 0
-        const active = !Lights.indoor && distance2 < WIND_RADIUS_SQUARED
-        if (!active && !this.swinging) return
-        this.swinging = active
-        if (active) {
-            const fade = Math.max(0, (distance2 - WIND_FULL_RADIUS_SQUARED) / (WIND_RADIUS_SQUARED - WIND_FULL_RADIUS_SQUARED))
-            const t = performance.now() * .001
-            const phase = t * 1.34 - anchor.x * .76 + anchor.z * .36
-            // Limit travel to ~3.9 cm at the flame. Keep the shared particle emitter and
-            // shadow-casting light stationary so a swing never invalidates a shadow map.
-            const angle = .08 * windGust(t) * (1 - fade * fade * (3 - 2 * fade))
-                * (.65 * Math.sin(phase - .45) + .35 * Math.sin(t * 4.65 + this.swingPhase))
-            Matrix.RotationAxisToRef(swingAxis, angle, swingTransform)
-            swingTransform.setTranslationFromFloats(anchor.x, anchor.y + .5 + this.deleteOffset, anchor.z)
-            for (let i = 0; i < frameParts.length; i++) frameParts[i].multiplyToArray(swingTransform, movingFrame, i * 16)
-        } else {
-            for (let i = 0; i < frameParts.length; i++) {
-                prefab.matrices[this.frameStart + i].copyToArray(movingFrame, i * 16)
-                movingFrame[i * 16 + 13] += this.deleteOffset
-            }
-        }
-        const start = this.frameStart * 16
-        prefab.matrixBuffer.set(movingFrame, start)
-        prefab.mesh.thinInstancePartialBufferUpdate('matrix', movingFrame, start)
     }
 
     private registerFire() {
@@ -227,7 +163,7 @@ export class LanternStand extends BaseStaticObject {
             flicker: true,
             flickerPosition: false,
             shadowMapSize: STATIC_SHADOW_MAP_SIZE,
-            minShadowRefreshFrames: 4,
+            shadowMotionInterval: 4,
         })
     }
 

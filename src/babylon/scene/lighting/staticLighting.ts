@@ -138,7 +138,7 @@ function sameStaticLightProfile(a: StaticLightProfile, b: StaticLightProfile) {
         && a.castsShadows === b.castsShadows && a.castsActorShadows === b.castsActorShadows
         && (a.direction === b.direction || (a.direction != null && b.direction != null && a.direction.equals(b.direction)))
         && a.angle === b.angle && a.priority === b.priority && a.outdoorRangeFactor === b.outdoorRangeFactor
-        && a.shadowMapSize === b.shadowMapSize && a.minShadowRefreshFrames === b.minShadowRefreshFrames
+        && a.shadowMapSize === b.shadowMapSize && a.shadowMotionInterval === b.shadowMotionInterval
 }
 
 export function registerStaticLight(host: StaticLightingHost, id: string, position: Vector3, profile: StaticLightProfile) {
@@ -251,7 +251,6 @@ export function onLightsFrame(host: StaticLightingHost, timeRate: number) {
             if (slot.active) slot.weight = Math.min(1, slot.weight + step)
             else if (!waiting) slot.weight = Math.max(0, slot.weight - step)
             slot.light.intensity = animatedIntensity(host, source, brightness) * slot.weight
-            updateStaticSlotShadowState(host, slot, slot.weight > 0)
             const flickerPosition = slot.flickerOffset
             // A moving light changes its shadow projection and forces a full
             // shadow-map redraw. Shadow-casting static lights therefore keep a
@@ -305,6 +304,11 @@ export function onLightsFrame(host: StaticLightingHost, timeRate: number) {
     }
 
     if (shadowCastersDue) host.updateActorStaticShadowCasters()
+
+    // Apply arrivals and departures before Babylon collects this frame's shadow maps.
+    for (const slot of host.staticLightSlots) {
+        updateStaticSlotShadowState(host, slot, slot.source != null && slot.weight > 0)
+    }
 
     host.staticLights.forEach((source, id) => {
         if (!source.visible && !host.shaderLights.includes(source) && !host.staticLightSlots.some(slot => slot.source === source)) {
@@ -425,13 +429,45 @@ function updateStaticSlotShadowState(host: StaticLightingHost, slot: StaticLight
     // Toggling light.shadowEnabled when a slot changes source marks affected
     // materials dirty and causes a visible shader-compilation hitch. Darkness
     // and the caster lists are enough to make an unused map inert.
+    const interval = slot.source?.profile.shadowMotionInterval
+    const hasActors = slot.actorShadowCasters.size > 0
+    if (interval && !hasActors) {
+        setStaticShadowGeneratorActive(slot.shadow, false)
+        // Consume any pending one-shot from a slot change or the last actor leaving.
+        // Setting darkness alone hides the result but still renders the map.
+        slot.shadow.getShadowMap()?._shouldRender()
+        return
+    }
     const outdoorLightVisible = host.indoor || host.localLightFactor > 0.05
     const shadowVisible = slot.shadowActive
         && sourceActive
         && slot.source?.profile.castsShadows !== false
         && outdoorLightVisible
-    setStaticShadowGeneratorActive(slot.shadow, shadowVisible, slot.actorShadowCasters.size > 0,
-        slot.source?.profile.minShadowRefreshFrames)
+    setStaticShadowGeneratorActive(slot.shadow, shadowVisible, hasActors && !interval)
+    if (shadowVisible && interval) refreshMovingShadows(slot, slot.shadow, interval)
+}
+
+// Keep the cached map through idle skeletal animation. Only the bodies already
+// selected by the light's range filter can move its shadow. Caster membership
+// and scenery edits still invalidate the map immediately, independently of motion.
+function refreshMovingShadows(slot: StaticLightSlot, shadow: ShadowGenerator, minFrames: number) {
+    const scene = shadow.getLight().getScene()
+    const frame = scene.getFrameId()
+    const motion = slot.shadowMotion ??= {poses: new WeakMap(), nextFrame: 0, interval: 0}
+    if (frame < motion.nextFrame) return
+    let moved = false
+    for (const mesh of slot.actorShadowCasters) {
+        const world = mesh.getWorldMatrix()
+        const last = motion.poses.get(mesh)
+        if (last && last.equalsWithEpsilon(world, .0001)) continue
+        if (last) last.copyFrom(world)
+        else motion.poses.set(mesh, world.clone())
+        moved = true
+    }
+    if (!moved) return
+    motion.interval = Math.max(minFrames, intermittentShadowRefreshRate(scene.getEngine().getFps(), motion.interval))
+    motion.nextFrame = frame + motion.interval
+    shadow.getShadowMap()?.resetRefreshCounter()
 }
 
 function assignStaticLightSlot(host: StaticLightingHost, slot: StaticLightSlot, source: StaticLightSource) {
@@ -540,7 +576,7 @@ function createStaticShadowGenerator(host: StaticLightingHost, light: SpotLight,
     return shadow
 }
 
-function setStaticShadowGeneratorActive(shadow: ShadowGenerator, active: boolean, hasDynamicCasters = false, minRefreshFrames = 0) {
+function setStaticShadowGeneratorActive(shadow: ShadowGenerator, active: boolean, hasDynamicCasters = false) {
     const darkness = active ? 0 : 1
     const previousDarkness = shadow.getDarkness()
     if (previousDarkness !== darkness) {
@@ -548,8 +584,7 @@ function setStaticShadowGeneratorActive(shadow: ShadowGenerator, active: boolean
     }
     const shadowMap = shadow.getShadowMap()
     const refreshRate = active && hasDynamicCasters
-        ? Math.max(minRefreshFrames, intermittentShadowRefreshRate(
-            shadow.getLight().getScene().getEngine().getFps(), shadowMap?.refreshRate ?? 0))
+        ? intermittentShadowRefreshRate(shadow.getLight().getScene().getEngine().getFps(), shadowMap?.refreshRate ?? 0)
         : RenderTargetTexture.REFRESHRATE_RENDER_ONCE
     if (shadowMap && shadowMap.refreshRate !== refreshRate) {
         shadowMap.refreshRate = refreshRate
