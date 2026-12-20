@@ -1,6 +1,6 @@
 #gmPanel {
     position: absolute;
-    --gm-panel-top: calc(var(--hud-player-panel-height, clamp(42px, 5.1vh, 54px)) + 6px);
+    --gm-panel-top: calc(var(--hud-player-panel-height, 42px) + 6px);
     top: var(--gm-panel-top);
     left: 6px;
     z-index: 10;
@@ -23,7 +23,7 @@
     border: 1px solid var(--ui-field-border);
 }
 
-@media (max-width: 600px) {
+[data-device="PHONE"] {
     #gmPanel {
         --gm-panel-top: calc(var(--hud-minimap-size, 100px) + 50px + 36px + 8px);
     }

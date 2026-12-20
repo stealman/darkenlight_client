@@ -7,6 +7,7 @@ import { t } from '@/i18n'
 import { MonsterCatalog } from '@/data/monsterCatalog'
 import type { TooltipOverlayRow } from '@/gui/tooltipOverlayManager'
 import { GameClasses } from '@/data/gameClass'
+import targetVines from './target-vines.svg?raw'
 
 export const SelectedTargetPanel = {
     tooltipOwnerKey: 'selected-target-panel' as string,
@@ -15,6 +16,7 @@ export const SelectedTargetPanel = {
     guiButtons: null as HTMLElement | null,
     nameEl: null as HTMLSpanElement | null,
     nameTextEl: null as HTMLSpanElement | null,
+    healthEl: null as HTMLSpanElement | null,
     skullsEl: null as HTMLSpanElement | null,
     attributesEl: null as HTMLSpanElement | null,
     renderedAttributes: null as unknown,
@@ -22,7 +24,7 @@ export const SelectedTargetPanel = {
     hpFillEls: [] as HTMLDivElement[],
     lastTooltipRefreshBucket: null as number | null,
 
-    renderedTarget: null as {name: string, skulls: number, relation: string, hp: number} | null,
+    renderedTarget: null as {name: string, skulls: number, relation: string, hp: number, aggroOnYou: boolean} | null,
 
     initialize() {
         this.renderedTarget = null
@@ -35,6 +37,8 @@ export const SelectedTargetPanel = {
 
         this.panel = document.createElement('div')
         this.panel.id = 'selectedTargetPanel'
+        this.panel.className = 'empty'
+        this.panel.insertAdjacentHTML('afterbegin', targetVines)
         this.panel.onmouseenter = (event) => this.onPanelMouseEnter(event)
         this.panel.onmousemove = (event) => this.onPanelMouseMove(event)
         this.panel.onmouseleave = () => this.onPanelMouseLeave()
@@ -55,7 +59,9 @@ export const SelectedTargetPanel = {
         this.attributesEl = document.createElement('span')
         this.attributesEl.className = 'targetAttributes'
         this.renderedAttributes = null
-        this.nameEl.append(this.nameTextEl, this.skullsEl, this.attributesEl)
+        this.healthEl = document.createElement('span')
+        this.healthEl.className = 'target-health'
+        this.nameEl.append(this.nameTextEl, this.skullsEl, this.attributesEl, this.healthEl)
 
         this.panel.appendChild(hpBlocks)
         this.panel.appendChild(this.nameEl)
@@ -210,7 +216,7 @@ export const SelectedTargetPanel = {
         if (!target) {
             this.renderedTarget = null
             if (!this.panel.classList.contains('empty')) {
-                this.panel.classList.remove('enemy', 'ally', 'neutral')
+                this.panel.classList.remove('enemy', 'ally', 'neutral', 'has-skulls', 'aggro-on-you')
                 this.panel.classList.add('empty')
                 this.nameTextEl!.textContent = ''
                 this.skullsEl!.style.display = 'none'
@@ -252,12 +258,18 @@ export const SelectedTargetPanel = {
         const skulls = target.getObjectType() === 'M' && 'skulls' in target && typeof target.skulls === 'number' ? target.skulls : 0
         const skullCount = Math.max(0, Math.min(3, skulls))
         if (!previous || previous.skulls !== skullCount) {
+            this.panel.classList.toggle('has-skulls', skullCount > 0)
             this.skullsEl!.style.display = skullCount ? '' : 'none'
             this.skullsEl!.className = `targetSkulls ui-target-danger--${skullCount}`
         }
         const name = target.getName()
         if (!previous || previous.name !== name) this.nameTextEl!.textContent = name
         const relation = target.getRelationToMyPlayer()
+        // Fleeing neutral animals also track the player as their AI target.
+        const aggroOnYou = relation === 'ENEMY' && target instanceof Monster && target.aggroOnYou
+        if (!previous || previous.aggroOnYou !== aggroOnYou) {
+            this.panel.classList.toggle('aggro-on-you', aggroOnYou)
+        }
         if (!previous || previous.relation !== relation) {
             this.panel.classList.toggle('enemy', relation === 'ENEMY')
             this.panel.classList.toggle('ally', relation === 'ALLY')
@@ -265,13 +277,15 @@ export const SelectedTargetPanel = {
         }
         const hpPercent = Math.max(0, Math.min(100, target.hpPercent ?? 0))
         if (!previous || previous.hp !== hpPercent) {
+            if (this.healthEl) this.healthEl.textContent = Math.ceil(hpPercent) + ' %'
             for (let i = 0; i < 10; i++) {
                 const fillPct = Math.max(0, Math.min(10, hpPercent - i * 10)) * 10
                 this.hpFillEls[i].style.width = `${fillPct}%`
             }
         }
-        if (!previous || previous.name !== name || previous.skulls !== skullCount || previous.relation !== relation || previous.hp !== hpPercent) {
-            this.renderedTarget = {name, skulls: skullCount, relation, hp: hpPercent}
+        if (!previous || previous.name !== name || previous.skulls !== skullCount || previous.relation !== relation
+            || previous.hp !== hpPercent || previous.aggroOnYou !== aggroOnYou) {
+            this.renderedTarget = {name, skulls: skullCount, relation, hp: hpPercent, aggroOnYou}
         }
 
         if (TooltipOverlayManager.isVisibleFor(this.tooltipOwnerKey)) {

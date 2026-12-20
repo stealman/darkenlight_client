@@ -1,7 +1,6 @@
 import { Matrix, Vector3 } from '@babylonjs/core'
 import type { Camera, Scene, TransformNode } from '@babylonjs/core'
 import { WorldDataManager } from '@/data/worldDataManager'
-import { Settings } from '@/settings/settings'
 import { ROOF_TILE_TONES } from '@game/world/buildings/buildingAppearance'
 import type { RoofTileTone } from '@game/world/buildings/buildingAppearance'
 import { roofTileToneLabels } from '@/babylon/world/buildings/buildingWear'
@@ -23,6 +22,14 @@ type HouseSlot = {x: number, z: number, view: Camera}
 type ViewMode = 'outside' | 'behind' | 'inside'
 type PreviewOptions = HumanHouseOptions & HumanShelterOptions & {lantern?: boolean}
 type HousePreviewOptions = PreviewOptions & {variants?: PreviewOptions[]}
+
+export function buildingTriangles(layout: HumanBuildingLayout, batch: HumanHouseBatch) {
+    const timber = layout.shell.length + ('doorParts' in layout ? layout.doorParts.length : 0)
+    const glass = 'windows' in layout ? layout.windows.length : 0
+    return (timber * batch.timber.mesh.getTotalIndices() + glass * batch.glass.mesh.getTotalIndices()
+        + layout.panels.length * batch.panels.mesh.getTotalIndices()
+        + layout.masonry.length * batch.stone.prefab!.mesh.getTotalIndices()) / 3
+}
 
 export function createHumanHousePreview(scene: Scene, parent: TransformNode, refresh: (tone?: RoofTileTone) => void) {
     const controls = document.createElement('fieldset')
@@ -107,16 +114,16 @@ export function createHumanHousePreview(scene: Scene, parent: TransformNode, ref
             batch.flush()
         },
         render(options: HousePreviewOptions, plots: readonly HouseSlot[], roof: boolean, shelter: boolean) {
-            batch.stone.setTopWeatheringEnabled(Settings.isDetalLevelHigh())
+            batch.syncPreviewDetail()
             lantern.parentElement!.hidden = shelter
             lantern.checked = lanternOverride ?? options.lantern ?? false
             const variants = Array.isArray(options.variants) ? options.variants : []
             const baseSeed = typeof options.seed === 'number' ? options.seed : 1
             const createLayout = shelter ? createHumanShelter : createHumanHouse
-            const common = createLayout(options)
+            const common = createLayout(options, batch.detail)
             toneSelect.selectedIndex = common.roofTone
             houses = plots.map((slot, index) => ({...slot, layout: variants[index] || compare.checked && index > 0
-                ? createLayout({...options, seed: baseSeed + (compare.checked ? index : 0), ...variants[index]}) : common}))
+                ? createLayout({...options, seed: baseSeed + (compare.checked ? index : 0), ...variants[index]}, batch.detail) : common}))
             const map = WorldDataManager.getBlockMap()
             const triangles: number[] = []
             const footprints: ContactShadowFootprint[] = []
@@ -154,10 +161,7 @@ export function createHumanHousePreview(scene: Scene, parent: TransformNode, ref
                         if (map[ix]?.[iz]?.snowed) WorldRenderer.snowCoverMask.add(ix * map.length + iz)
                     }
                 }
-                triangles.push(((layout.shell.length + ('doorParts' in layout ? layout.doorParts.length : 0)) * batch.timber.mesh.getTotalIndices()
-                    + ('windows' in layout ? layout.windows.length : 0) * batch.glass.mesh.getTotalIndices()
-                    + layout.panels.length * batch.panels.mesh.getTotalIndices()
-                    + layout.masonry.length * batch.stone.prefab!.mesh.getTotalIndices()) / 3)
+                triangles.push(buildingTriangles(layout, batch))
             }
             batch.flush()
             lanterns.flush()

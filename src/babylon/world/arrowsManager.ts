@@ -18,9 +18,10 @@ import type { Attackable } from '@/GameManager'
 import { Materials } from '@/babylon/materials'
 import { Settings } from '@/settings/settings'
 import { ElementalWeaponAura } from '@/babylon/gfx/elementalWeaponParticles'
-import { elementalEffectStrength } from '@/babylon/gfx/enchantmentEffectStrength'
+import { WeaponAura } from '@/babylon/gfx/weaponAura'
+import { enchantmentStrength, elementalEffectStrength } from '@/babylon/gfx/enchantmentEffectStrength'
 import { BOW_LIGHTNING_NOCK_PROGRESS, BOW_LIGHTNING_RELEASE_PROGRESS, WeaponLightningAura, weaponElementalCharge } from '@/babylon/gfx/weaponLightningEffect'
-import type {WeaponElementalDamage} from '@game/game/mechanics/constants'
+import type { WeaponEffect } from '@/data/items/weaponEffect'
 
 type ArrowSource = Pick<Attackable, 'pos'>
 type ArrowTarget = Pick<Attackable, 'pos' | 'getModelHeight'>
@@ -232,8 +233,8 @@ export const ArrowsManager = {
     },
 
     addArrow(attacker: Attackable, target: Attackable, flyStartTime: number, effect: string | null | undefined,
-             preciseShot = false, impactTime?: number, elementalDamage?: WeaponElementalDamage): Arrow {
-        const arrow = new Arrow(attacker, target, flyStartTime, effect, preciseShot, impactTime, elementalDamage)
+             preciseShot = false, impactTime?: number, weaponEffect?: WeaponEffect): Arrow {
+        const arrow = new Arrow(attacker, target, flyStartTime, effect, preciseShot, impactTime, weaponEffect)
         this.arrows.push(arrow)
         return arrow
     },
@@ -273,6 +274,7 @@ export class Arrow {
     effectTip: TransformNode | null = null
     fireParticles: ParticleSystem | null = null
     smokeParticles: ParticleSystem | null = null
+    private aura?: WeaponAura
     private elementalAura?: ElementalWeaponAura
     private elementalEmitter?: Vector3
     private elementalBase?: Vector3
@@ -303,7 +305,7 @@ export class Arrow {
     preciseShot: boolean
 
     constructor(attacker: ArrowSource, target: ArrowTarget, flyStartTime: number, effect: string | null | undefined,
-                preciseShot: boolean, private readonly impactTime?: number, private readonly elementalDamage?: WeaponElementalDamage) {
+                preciseShot: boolean, private readonly impactTime?: number, private readonly weaponEffect?: WeaponEffect) {
         this.attacker = attacker
         this.target = target
         this.preciseShot = preciseShot
@@ -398,7 +400,7 @@ export class Arrow {
         this.meshInstance.computeWorldMatrix(true)
         if (this.preciseShot) this.trailTip.rotation.x = Math.PI / 2
         this.trailTip.computeWorldMatrix(true)
-        if (this.elementalDamage?.element !== 'air' || this.preciseShot) {
+        if (this.weaponEffect?.element !== 'air' || this.preciseShot) {
             this.trail = new TrailMesh('arrowTrail', this.trailTip, Renderer.scene,
                 this.preciseShot ? 0.24 : 0.35, this.preciseShot ? 22 : 75, false)
             this.trail.material = this.preciseShot ? Materials.preciseShotArrowTrailMaterial : Materials.weaponTrailMaterial
@@ -459,7 +461,7 @@ export class Arrow {
             }
         }
 
-        if (this.elementalDamage && Renderer.scene && time >= this.flyStartTime - Arrow.FIRE_EFFECT_LEAD_TIME_MS) {
+        if (this.weaponEffect && Renderer.scene && time >= this.flyStartTime - Arrow.FIRE_EFFECT_LEAD_TIME_MS) {
             const tip = this.elementalEmitter ??= Vector3.Zero()
             const base = this.elementalBase ??= Vector3.Zero()
             const world = this.meshInstance.computeWorldMatrix(true)
@@ -470,13 +472,18 @@ export class Arrow {
                 : BOW_LIGHTNING_NOCK_PROGRESS + (BOW_LIGHTNING_RELEASE_PROGRESS - BOW_LIGHTNING_NOCK_PROGRESS)
                     * (1 - (this.flyStartTime - time) / Arrow.FIRE_EFFECT_LEAD_TIME_MS)
             const charge = weaponElementalCharge(progress)
-            const {element, percent} = this.elementalDamage
-            if (element === 'air') {
-                const lightning = this.lightning ??= new WeaponLightningAura(Renderer.scene, 'arrowLightningCharge')
-                lightning.update(base, tip, time, percent, charge)
+            if ('kind' in this.weaponEffect) {
+                const aura = this.aura ??= new WeaponAura(Renderer.scene, this.weaponEffect.kind, true)
+                aura.update(base, tip, time, enchantmentStrength(this.weaponEffect.ratio), charge)
             } else {
-                const aura = this.elementalAura ??= new ElementalWeaponAura(Renderer.scene, element, true)
-                aura.update(base, tip, elementalEffectStrength(percent), charge)
+                const {element, percent} = this.weaponEffect
+                if (element === 'air') {
+                    const lightning = this.lightning ??= new WeaponLightningAura(Renderer.scene, 'arrowLightningCharge')
+                    lightning.update(base, tip, time, percent, charge)
+                } else {
+                    const aura = this.elementalAura ??= new ElementalWeaponAura(Renderer.scene, element, true)
+                    aura.update(base, tip, elementalEffectStrength(percent), charge)
+                }
             }
         }
 
@@ -489,6 +496,8 @@ export class Arrow {
         if (this.disposed) return
         this.disposed = true
 
+        this.aura?.dispose()
+        this.aura = undefined
         this.elementalAura?.stop()
         this.elementalAura = undefined
         this.lightning?.dispose()
@@ -519,7 +528,7 @@ export class Arrow {
     }
 
     getLightningOrigin() {
-        return this.elementalDamage?.element === 'air' ? this.elementalEmitter : undefined
+        return this.weaponEffect?.element === 'air' ? this.elementalEmitter : undefined
     }
 
     private createArrowEffect() {

@@ -3,7 +3,7 @@
 import { NodeIO } from '@gltf-transform/core'
 import { prune, simplify } from '@gltf-transform/functions'
 import { MeshoptSimplifier } from 'meshoptimizer'
-import { makeAtlas } from './outfitAtlas.mjs'
+import { makeAtlas, mailUV } from './outfitAtlas.mjs'
 
 const io = new NodeIO()
 const dir = 'public/models/human/'
@@ -17,6 +17,28 @@ const weights = (bone, secondary = 0, amount = 0) => [
 const tau = Math.PI * 2
 const { cos, sin, abs } = Math
 const single = weights(0)
+
+// Follow the two connected trouser UV islands down to the boot cuffs.
+// The cuffs and belt overlap their height range but have separate UV seams.
+function mailPanels(primitive) {
+    const positions = primitive.getAttribute('POSITION')
+    const panel = new Map()
+    const indices = primitive.getIndices().getArray()
+    for (let i = 0; i < positions.getCount(); i++) {
+        const [x, y] = positions.getElement(i, [])
+        if (y > 0.43 && y < 0.75) panel.set(i, Math.sign(x))
+    }
+    let size
+    do {
+        size = panel.size
+        for (let i = 0; i < indices.length; i += 3) {
+            const a = indices[i], b = indices[i + 1], c = indices[i + 2]
+            const side = panel.get(a) || panel.get(b) || panel.get(c)
+            if (side) panel.set(a, side).set(b, side).set(c, side)
+        }
+    } while (panel.size !== size)
+    return panel
+}
 
 class Tailor {
     constructor(doc, female, style) {
@@ -124,9 +146,11 @@ class Tailor {
 
     // Tripo bind pose (+Z forward) to the human rig. Keep boots, greaves
     // and thighs rigid except for short blends across the three flex points.
-    plateLegs(primitive) {
+    armoredLegs(primitive) {
         const first = this.data.POSITION.length / 3
-        const [tx, ty] = tiles.plate
+        const [tx, ty] = tiles[this.style]
+        const mail = this.style === 'mail'
+        const panels = mail && mailPanels(primitive)
         const f = this.female
         const knee = f ? 1.91 : 1.715
         // The extra UV set addresses the single-tile PBR maps. Reserve a
@@ -136,7 +160,6 @@ class Tailor {
         for (let i = 0; i < primitive.getAttribute('POSITION').getCount(); i++) {
             const [x, y, z] = get('POSITION', i)
             const [nx, ny, nz] = get('NORMAL', i)
-            const [u, v] = get('TEXCOORD_0', i)
             const thigh = x > 0 ? 8 : 11
             const height = y < 0.54
                 ? 0.025 + y * (knee - 0.025) / 0.54
@@ -146,9 +169,12 @@ class Tailor {
             const width = (f ? 3.5 : 3.92) - 0.42 * hip + 0.32 * waist
             const depth = (f ? 3.05 : 3.25) + 0.18 * hip
             const center = this.cx - (f ? 0.16 : 0) * clamp((0.8 - y) / 0.64)
-            const p = [center + (z + 0.068) * depth, height, -x * width]
+            // The shorter mail boots place the ankle closer to the model origin.
+            const p = [center + (z + (mail ? 0.049 : 0.068)) * depth, height, -x * width]
             const n = [nz / depth, ny / 3.45, -nx / width]
             const length = Math.hypot(...n)
+            const sourceUV = get('TEXCOORD_0', i)
+            const [u, v] = panels ? mailUV(...sourceUV, panels.get(i), y, height, f) : sourceUV
             const uv = [(tx + 3 + u * 250) / 2048, (ty + 3 + v * 250) / 2048]
             // Both sides of the shared crotch must receive identical weights.
             const body = clamp((height - 2.64) / 0.54)
@@ -447,8 +473,9 @@ class Tailor {
     }
 }
 
-const plate = (await io.read('tools/plate-legs.glb')).getRoot().listMeshes()[0].listPrimitives()[0]
-await makeAtlas(plate.getMaterial())
+const legSource = async (name) => (await io.read('tools/' + name + '-legs.glb')).getRoot().listMeshes()[0].listPrimitives()[0]
+const armor = { plate: await legSource('plate'), mail: await legSource('chain') }
+await makeAtlas(armor.plate.getMaterial(), armor.mail.getMaterial())
 await MeshoptSimplifier.ready
 for (const sex of ['male', 'female']) {
     const doc = await io.read(dir + 'human_' + sex + '.glb')
@@ -458,7 +485,7 @@ for (const sex of ['male', 'female']) {
     for (const style of Object.keys(tiles)) {
         const t = new Tailor(doc, sex === 'female', style)
         t.upper(src)
-        if (style === 'plate') t.plateLegs(plate)
+        if (armor[style]) t.armoredLegs(armor[style])
         else t.legs(style === 'robe')
         if (style === 'watch') t.watch()
         else if (style === 'robe' || style === 'tunic') t.coat()

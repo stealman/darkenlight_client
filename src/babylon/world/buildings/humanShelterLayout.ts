@@ -4,7 +4,7 @@ import { createStaticVariation } from '../statics/staticVariation'
 import { BUILDING_WEAR_DEFAULTS, SHELTER_SHAPE_DEFAULTS } from '@game/world/buildings/buildingAppearance'
 import type { BuildingAppearance } from '@game/world/buildings/buildingAppearance'
 import { applyBuildingWear, buildingWoodStyle, HOUSE_PART, roofTileToneIndex } from './buildingWear'
-import type { BuildingStonePart, BuildingTimberPart } from './buildingWear'
+import type { BuildingDetail, BuildingStonePart, BuildingTimberPart } from './buildingWear'
 import type { HumanHouseOptions } from './humanHouseLayout'
 
 type Facing = NonNullable<HumanHouseOptions['facing']>
@@ -34,7 +34,7 @@ function bounded(value: number | undefined, fallback: number, min: number, max: 
     return Number.isFinite(value) ? Math.min(max, Math.max(min, value!)) : fallback
 }
 
-export function createHumanShelter(options: HumanShelterOptions) {
+export function createHumanShelter(options: HumanShelterOptions, detail: BuildingDetail = 'high') {
     // The width, depth and side names are in world axes, as in the saved shed data.
     const worldWidth = Math.round(bounded(options.width, 5, 2, Infinity))
     const worldDepth = Math.round(bounded(options.depth, 3, 2, Infinity))
@@ -109,7 +109,7 @@ export function createHumanShelter(options: HumanShelterOptions) {
     const high = depth / 2 + overhang
     box(roofWidth + 0.12, 0.095, 0.18, 0, roofY(high) + 0.025, high, HOUSE_PART.ridge, timber, -pitch)
     shell[shell.length - 1].wearProfile = 'fixed'
-    const bays = Math.ceil(width / 0.76)
+    const bays = Math.ceil(width / (detail === 'low' ? 1.5 : 0.76))
     for (let i = 1; i < bays; i++) {
         box(0.11, 0.135, roofDepth + 0.19, width * (i / bays - 0.5), roofY(0) - 0.16 / Math.cos(pitch), 0,
             HOUSE_PART.roof, timber, -pitch)
@@ -152,8 +152,8 @@ export function createHumanShelter(options: HumanShelterOptions) {
         }
     }
     const damage = Math.round(bounded(options.damage, BUILDING_WEAR_DEFAULTS.damage, 0, 10))
-    appendSlateDebris(shell, turn, variation, width, depth, damage)
-    const wear = applyBuildingWear(shell, masonry, seed, width, depth, options)
+    if (detail !== 'low') appendSlateDebris(shell, turn, variation, width, depth, damage)
+    const wear = applyBuildingWear(shell, masonry, seed, width, depth, options, detail)
     return {panels, damage, shell: wear.shell, masonry: wear.masonry, shadowBoxes, stone: {beige: false, roughness: 0.36 + wear.imprecision * 0.53},
         roofSnow, roofTone: roofTileToneIndex(options.roofTone),
         width, depth, halfExtentX: worldWidth / 2, halfExtentZ: worldDepth / 2, yaw: facing.yaw,

@@ -622,7 +622,7 @@ const onBindConsumableClick = () => {
 }
 
 const completeConsumableBinding = (index) => {
-    if (bindingConsumableCbId.value === null || index < 1 || index > Settings.actionButtonCount) {
+    if (bindingConsumableCbId.value === null || index < 1 || index > ActionButtonsManager.getSlotCount()) {
         return
     }
 

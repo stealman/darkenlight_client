@@ -1,0 +1,448 @@
+#app {
+    --hud-opacity: 0.85;
+    --hud-liquid-opacity: 0.75;
+}
+
+.game-hud, #joystick-zone, .area-announcement, #onscreen-messages-panel {
+    opacity: var(--hud-opacity);
+}
+
+/* Profile selection comes from Settings. Device capabilities only seed the initial choice. */
+#hud-dock { display: contents; }
+.hud-frame-defs, .hud-resource, .target-health, .target-vines, .party-health, .action-button kbd { display: none; }
+
+@keyframes target-aggro-pulse {
+    0%, 100% { filter: brightness(1) drop-shadow(0 0 1px var(--gem)); }
+    50% { filter: brightness(1.32) drop-shadow(0 0 6px var(--gem-light)); }
+}
+
+#app[data-device="PHONE"] {
+    --hud-status-max-width: 196px;
+    --hud-party-width: 134px;
+    --hud-player-name-size: 11px;
+    --hud-target-name-size: 11px;
+    --affect-icon-size: 22px;
+    --affect-icon-gap: 4px;
+}
+
+#app[data-device="TABLET"] {
+    --hud-status-max-width: 260px;
+    --hud-party-width: 196px;
+    --hud-player-panel-height: 52px;
+    --hud-target-panel-height: 40px;
+    --hud-player-name-size: 15px;
+    --hud-target-name-size: 14px;
+    --hud-target-name-top: 8px;
+    --hud-currency-font-size: 12px;
+    --affect-icon-size: 32px;
+    --affect-icon-gap: 5px;
+}
+
+#app[data-device="DESKTOP"] {
+    --hud-player-panel-height: 48px;
+    --hud-player-name-size: 22px;
+    --hud-currency-icon-size: 22px;
+    --hud-currency-font-size: 17px;
+    --hud-party-width: 232px;
+    --affect-icon-size: 40px;
+    --affect-icon-count-size: 16px;
+    --affect-icon-count-font-size: 12px;
+    --affect-icon-gap: 7px;
+    --hud-edge: 28px;
+    --hud-map-center: max(108px, calc(var(--hud-minimap-size) / 2 + 38px));
+    --hud-tools-top: calc(var(--hud-minimap-size) + 60px);
+    --hud-frame-shadow: 0 0 0 2px var(--hud-ink), inset 0 0 0 2px var(--hud-ink),
+        inset 0 0 0 3px var(--hud-shadow), 0 4px 10px #0009;
+
+    /* The dock uses the existing action manager's buttons and cooldown overlays. */
+    #hud-dock {
+        display: flex;
+        position: absolute;
+        z-index: 1000;
+        bottom: max(6px, env(safe-area-inset-bottom));
+        left: 50%;
+        width: max-content;
+        align-items: flex-end;
+        justify-content: center;
+        transform: translateX(-50%) scale(var(--hud-fit, 1));
+        transform-origin: bottom center;
+        pointer-events: none;
+    }
+    .hud-frame-defs { display: block; position: absolute; }
+    #action-buttons-1 {
+        position: relative;
+        bottom: auto;
+        flex-direction: row;
+        gap: 7px;
+        padding: 11px 19px 12px;
+        margin: 0 -1px 2px;
+        border-radius: 6px;
+        pointer-events: auto;
+    }
+    .has-mana #action-buttons-1 { margin-bottom: 10px; }
+    #action-buttons-1, #myStatusPanel .myStatusPanelBody, #selectedTargetPanel {
+        background: var(--hud-plate);
+        border: 1px solid var(--hud-mid);
+        box-shadow: var(--hud-frame-shadow);
+    }
+    #action-buttons-1::before, #action-buttons-1::after {
+        border: none;
+        border-radius: 0;
+        opacity: 1;
+    }
+    #action-buttons-1::before { inset: -5px 15px auto; height: 2px; background: var(--hud-bronze); }
+    #action-buttons-1::after {
+        inset: -7px auto auto 50%;
+        width: 10px;
+        height: 10px;
+        transform: translateX(-50%) rotate(45deg);
+        background: conic-gradient(from 45deg, #086461, #37c6ae 25%, #084650 25%, #0c8b87 50%,
+            #06515b 50%, #1ba690 75%, #aafae0 75%, #1fa597);
+        border: 2px solid var(--hud-ink);
+        outline: 1px solid var(--hud-mid);
+    }
+    #action-buttons-1 .action-button, #gui-buttons .gui-action-button,
+    #opportunity-action-buttons .gui-action-button, #system-buttons button {
+        box-sizing: border-box;
+        padding: 4px;
+        background: var(--hud-plate);
+        border: 1px solid var(--hud-mid);
+        border-radius: 11px;
+        box-shadow: inset 0 0 0 2px #0e0c09, inset 0 0 0 3px #a2947a6e, inset 0 0 18px #0009, 0 0 0 2px #0a0908;
+    }
+    #action-buttons-1 .action-button::after, #gui-buttons .gui-action-button::before,
+    #opportunity-action-buttons .gui-action-button::before { border: none; background: none; }
+    #action-buttons-1 .action-button:not(:has(img))::before { opacity: .2; }
+    #action-buttons-1 .action-button:has(img)::before { opacity: .5; inset: 3px; }
+    #action-buttons-1 .action-button:is(:hover, .toggled, .active, .cooldown-active),
+    #opportunity-action-buttons .gui-action-button:hover, #gui-buttons .gui-action-button:hover {
+        outline: 1px solid var(--hud-light);
+        filter: brightness(1.25);
+    }
+    #action-buttons-1 .action-button-cooldown-overlay { border-radius: inherit; }
+    .action-button kbd, #gui-buttons .gui-action-button::after, #opportunity-action-buttons .gui-action-button::after {
+        display: block;
+        position: absolute;
+        inset: auto auto 1px 1px;
+        z-index: 4;
+        background: #090909de;
+        color: var(--hud-text);
+        padding: 0 4px;
+        border-radius: 3px;
+        font: 600 13px/18px 'Segoe UI', sans-serif;
+        letter-spacing: 0;
+        opacity: 1;
+        pointer-events: none;
+    }
+    #action-buttons-1 .action-button:not(:has(img)) kbd { color: rgb(var(--ui-dark)); }
+    #btn-backpack::after { content: 'I'; }
+    #btn-character::after { content: 'C'; }
+    #opportunity-action-buttons { right: 24px; bottom: 24px; gap: 9px; zoom: var(--hud-fit, 1); }
+    #opportunity-action-buttons .gui-action-button[data-primary="true"]::after { content: '␣'; }
+    #opportunity-action-buttons .gui-action-button:not([data-primary="true"])::after { content: none; }
+
+    /* Player and party stay in the top left. Effects belong above the actions. */
+    #myStatusPanel, #selectedTargetPanel, #miniMapCanvas, .hud-map-frame, .minimap-details,
+    #gui-buttons, #system-buttons, #gm-system-buttons { zoom: var(--hud-fit, 1); }
+    #myStatusPanel {
+        top: 26px;
+        left: var(--hud-edge);
+        width: 324px;
+        max-width: none;
+    }
+    #myStatusPanel .myStatusPanelBody { padding: 10px 15px 10px 65px; overflow: visible; }
+    #myStatusPanel .myStatusPanelBody::before {
+        inset: -8px auto auto -9px;
+        width: 72px;
+        height: 74px;
+        background: url('/images/gui/player-crest.svg') center / contain no-repeat;
+        opacity: 1;
+        filter: drop-shadow(1px 3px 2px #000c);
+    }
+    #myStatusPanel .myStatusPanelBody::after, #myStatusPanel .hpBlocks,
+    #myStatusPanel .statusRowSecondary { display: none; }
+    #myStatusPanel .statusRowMain { align-content: center; align-items: center; }
+    #myStatusPanel .myName, #gold-info-count, .party-name, #selectedTargetPanel .targetName > span,
+    .quest-tracker-title { font-family: Georgia, serif; }
+    #myStatusPanel .myName, #selectedTargetPanel:not(.enemy) .targetName > .ui-text-gradient {
+        background: none;
+        color: var(--hud-text);
+        -webkit-text-fill-color: currentColor;
+    }
+    #myStatusPanel .statusRowAffects {
+        position: fixed;
+        inset: auto auto calc(119px + max(6px, env(safe-area-inset-bottom))) 50%;
+        width: max-content;
+        max-width: 720px;
+        transform: translateX(-50%);
+        flex-direction: row;
+        gap: 14px;
+    }
+    #myStatusPanel .affectsIcons { min-width: 0; padding: 3px 5px 6px; }
+    #myStatusPanel .affectsIcons:empty { display: none; }
+    #myStatusPanel .affectIcon {
+        border: 1px solid var(--hud-mid);
+        background: var(--hud-plate);
+        border-radius: 50%;
+        padding: 2px;
+    }
+    #myStatusPanel .affectIcon.adverse { border-color: var(--hud-danger-light); background: var(--hud-danger-dark); }
+    #myStatusPanel .affectIconImage { border-radius: 50%; }
+    .party-panel { margin: 20px 0 0; font-size: 17px; }
+    .party-member {
+        grid-template-columns: minmax(0, 1fr) auto;
+        border: 1px solid #060605a6;
+        border-left: 4px solid var(--hud-mid);
+        border-radius: 0 18px 18px 0;
+        padding: 5px 19px 7px 12px;
+        min-height: 54px;
+        background: linear-gradient(100deg, #111618f2 10%, #101317d4 85%, #121216aa);
+    }
+    .party-member::before { content: none; }
+    .party-member:hover, .party-member:focus-visible { outline: 1px solid var(--hud-light); }
+    .party-member--selected { border-color: var(--ui-party-marker); }
+    .party-health { display: block; font-size: 13px; letter-spacing: 0; }
+    .party-resources { grid-column: 1 / -1; }
+    .party-actions .party-menu-button {
+        height: 32px;
+        margin-left: 4px;
+        background: var(--hud-plate);
+        border: 1px solid var(--hud-mid);
+        color: var(--hud-light);
+    }
+    .party-bar--hp > span, #selectedTargetPanel.ally .hpFill {
+        background: linear-gradient(var(--hud-hp-light), var(--hud-hp) 35%, var(--hud-hp-dark));
+    }
+    .party-bar--st > span { background: linear-gradient(var(--hud-st-light), var(--hud-st-dark)); }
+    .party-bar--mp > span { background: linear-gradient(var(--hud-mp-light), var(--hud-mp)); }
+    .party-bar--hp { height: 7px; }
+    #gmPanel { --gm-panel-top: 94px; z-index: 1001; }
+
+    /* Target and its optional attributes use the center independently of the map. */
+    #selectedTargetPanel.empty { display: none; }
+    #selectedTargetPanel {
+        top: 23px;
+        left: 50%;
+        right: auto;
+        transform: translateX(-50%);
+        width: 430px;
+        max-width: none;
+        height: 66px;
+        border-radius: 33px;
+        overflow: visible;
+        --hud-target-name-size: 23px;
+        --hud-target-name-top: 10px;
+        --hud-target-name-left: 28px;
+        --hud-target-hp-height: 10px;
+        --hud-target-hp-bottom: 14px;
+        --affect-icon-size: 34px;
+    }
+    #selectedTargetPanel::before, #selectedTargetPanel::after { content: none; }
+    .target-vines {
+        --gem-light: #31d9bf;
+        --gem: #0b8788;
+        --gem-dark: #031c29;
+        display: block;
+        position: absolute;
+        top: 50%;
+        left: 50%;
+        transform: translate(-50%, -50%);
+        width: 590px;
+        height: 90px;
+        pointer-events: none;
+        filter: drop-shadow(0 2px 2px #000d);
+    }
+    #selectedTargetPanel.neutral .target-vines {
+        --gem-light: #ffe478;
+        --gem: #f3b523;
+        --gem-dark: #532005;
+    }
+    #selectedTargetPanel.enemy .target-vines {
+        --gem-light: #ff9230;
+        --gem: #d54b06;
+        --gem-dark: #470d02;
+    }
+    #selectedTargetPanel.enemy.has-skulls .target-vines {
+        --gem-light: #ff5550;
+        --gem: #e01124;
+        --gem-dark: #420019;
+    }
+    &:not([data-detail="LOW"]) #selectedTargetPanel.aggro-on-you .target-gem {
+        animation: target-aggro-pulse 1.25s ease-in-out infinite;
+    }
+    #selectedTargetPanel .hpBlocks { left: 26px; right: 26px; }
+    #selectedTargetPanel:not(.ally) .hpFill { background: linear-gradient(var(--hud-danger-light), var(--hud-danger) 35%, var(--hud-danger-dark)); }
+    #selectedTargetPanel .targetName { right: 28px; justify-content: center; padding-inline: 60px; }
+    #selectedTargetPanel .target-health { display: block; position: absolute; right: 0; font-size: 15px; }
+    #selectedTargetPanel .targetSkulls { position: absolute; left: 0; font-size: 18px; }
+    #selectedTargetPanel .targetAttributes { position: absolute; top: 66px; left: 50%; transform: translateX(-50%); }
+
+    #miniMapCanvas {
+        top: 29px;
+        right: var(--hud-map-center);
+        transform: translateX(50%);
+        border: 9px solid transparent;
+        border-radius: 50%;
+        box-shadow: 0 4px 9px #000b;
+    }
+    .hud-map-frame {
+        position: absolute;
+        top: calc(38px - var(--hud-minimap-size) * .115);
+        right: var(--hud-map-center);
+        transform: translateX(50%);
+        width: calc(var(--hud-minimap-size) * 1.23);
+        aspect-ratio: 1;
+        background: url('/images/gui/map-rim.svg') center / contain no-repeat;
+        pointer-events: none;
+    }
+    #gui-buttons, #system-buttons {
+        top: var(--hud-tools-top);
+        bottom: auto;
+        left: auto;
+        gap: 9px;
+    }
+    #gui-buttons { right: calc(var(--hud-map-center) - 25px); }
+    #system-buttons { right: calc(var(--hud-map-center) - 84px); }
+    #gui-buttons .gui-action-button, #system-buttons button { border-radius: 50%; }
+    #system-buttons button { width: 50px; height: 50px; padding: 9px; opacity: 1; }
+    .minimap-details { top: calc(var(--hud-tools-top) + 64px); right: var(--hud-edge); }
+    .quest-tracker {
+        padding: 6px 8px 6px 26px;
+        font-size: 18px;
+        background: linear-gradient(90deg, transparent, #11100fa6 25%, #11100fbd);
+    }
+    #gm-system-buttons { top: calc(var(--hud-tools-top) + 144px); right: var(--hud-edge); }
+}
+
+/* The surface and the rim share a single interpolated fill percentage. */
+@property --hud-level {
+    syntax: '<percentage>';
+    inherits: true;
+    initial-value: 0%;
+}
+
+#hud-hp { --tone: #cc1526; --high: #ff8362; --low: #450515; }
+#hud-hp.critical { --tone: #b8081c; --high: #ff5033; --low: #39000c; }
+#hud-mp { --tone: #195dc9; --high: #80d5ff; --low: #08194f; }
+#hud-st { --tone: #c26b18; --high: #ffce76; --low: #511e08; }
+
+#app[data-device="DESKTOP"] #hud-dock {
+    .hud-resource {
+        display: block;
+        position: relative;
+        transition: --hud-level 360ms ease-out;
+        width: 152px;
+        height: 120px;
+        pointer-events: auto;
+        z-index: 1;
+    }
+    #hud-hp { order: -1; }
+    #hud-mp, #hud-st { order: 1; }
+    &:not(.has-mana) #hud-mp { display: none; }
+    .hud-resource svg { position: absolute; inset: -16px; width: 184px; filter: drop-shadow(0 2px 2px #100900); }
+    .hud-facets {
+        /* Fade over ten percentage points as the surface passes the stone. */
+        opacity: clamp(0%, (var(--hud-level) - var(--threshold)) * 10, 100%);
+    }
+    /* Composite the liquid with its opaque glass backing before applying the HUD opacity. */
+    #hud-hp .hud-glass, #hud-mp .hud-glass, &:not(.has-mana) #hud-st .hud-glass {
+        opacity: calc(var(--hud-liquid-opacity) / var(--hud-opacity));
+    }
+    .hud-glass {
+        position: absolute;
+        inset: 6px;
+        height: 140px;
+        clip-path: inset(0 0 36px);
+        border-radius: 50%;
+        overflow: hidden;
+        background: radial-gradient(ellipse at 42% 28%, #242527, #0d0e13 56%, #060509);
+    }
+    .hud-glass::after {
+        content: '';
+        position: absolute;
+        inset: 0;
+        border-radius: 50%;
+        box-shadow: inset 0 4px 11px #020102e6, inset 0 -12px 22px 4px #000b, inset 2px 0 2px #ffefd448;
+        background:
+            radial-gradient(ellipse 5px 3px at 28% 19%, #fffde8cb, transparent),
+            radial-gradient(ellipse 28% 14% at 39% 18%, #fff3, transparent),
+            radial-gradient(circle at 55% 56%, transparent 58%, #e8f2ff24 60%, transparent 62%),
+            radial-gradient(ellipse 24% 40% at 91% 49%, #ffe1ba16, transparent);
+    }
+    .hud-liquid {
+        position: absolute;
+        inset: auto 0 38px;
+        height: calc(var(--hud-level) * 102 / 140);
+        background:
+            url('/images/gui/potion-flow.webp') center bottom / 140px 104px no-repeat,
+            radial-gradient(ellipse at 53% 110%, var(--high), var(--tone) 37%, var(--low) 88%);
+        background-blend-mode: soft-light;
+        box-shadow: inset 0 7px 12px -5px var(--tone), inset 0 -4px 6px #16000788;
+    }
+    #hud-mp .hud-liquid, &:not(.has-mana) #hud-st .hud-liquid { transform: scaleX(-1); }
+    .hud-liquid::before {
+        content: '';
+        position: absolute;
+        opacity: clamp(0%, var(--hud-level) * 20, 100%);
+        inset: -3px 0 auto;
+        height: 8px;
+        background: radial-gradient(ellipse at 38% 0, var(--high), var(--tone) 49%, var(--low) 92%);
+        border-radius: 50%;
+        box-shadow: inset 0 1px 1px var(--high), inset 0 -1px 1px #fff3, 0 0 7px var(--tone);
+    }
+    .hud-current {
+        position: absolute;
+        inset: 3px 0 0;
+        overflow: hidden;
+        background:
+            radial-gradient(circle at 23% 60%, #fff9, transparent 1.5px),
+            radial-gradient(circle at 28% 45%, transparent 1px, #fff5 1.6px, transparent 2.4px),
+            radial-gradient(circle at 26% 32%, #fffa, transparent 1.5px),
+            radial-gradient(circle at 73% 48%, #fff7, transparent 1.5px),
+            radial-gradient(circle at 77% 33%, transparent 1.4px, #fff5 2px, transparent 3px);
+    }
+    .hud-current canvas { display: none; }
+    &.has-mana #hud-st {
+        position: absolute;
+        inset: auto 164px 0;
+        width: auto;
+        height: 10px;
+        padding: 3px 6px;
+        border: 1px solid var(--hud-mid);
+        background: var(--hud-ink);
+        border-radius: 8px;
+        overflow: hidden;
+    }
+    &.has-mana #hud-st svg,
+    &.has-mana #hud-st .hud-glass::after,
+    &.has-mana #hud-st .hud-liquid::before,
+    &.has-mana #hud-st .hud-current { display: none; }
+    &.has-mana #hud-st .hud-glass { position: relative; inset: auto; height: 100%; clip-path: none; border-radius: 2px; }
+    &.has-mana #hud-st .hud-liquid {
+        inset: 0 auto 0 0;
+        height: 100%;
+        width: var(--hud-level);
+        background: linear-gradient(var(--high), var(--tone), var(--low));
+        background-blend-mode: normal;
+        box-shadow: none;
+    }
+    &.has-mana #hud-st .hud-glass::before {
+        content: '';
+        position: absolute;
+        inset: 0;
+        z-index: 1;
+        background: repeating-linear-gradient(90deg, transparent 0 calc(10% - 1px), #130f0a85 calc(10% - 1px) 10%);
+    }
+}
+
+#app[data-device="DESKTOP"]:is([data-detail="MEDIUM"], [data-detail="HIGH"]) #hud-dock {
+    .hud-current { background: none; }
+    .hud-current canvas {
+        display: block;
+        position: absolute;
+        bottom: 0;
+        left: 0;
+        pointer-events: none;
+        transform: translateZ(0);
+    }
+}

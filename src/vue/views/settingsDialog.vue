@@ -153,18 +153,20 @@
 
             <div v-if="activeTabId == 3">
                 <div style="max-height: 65vh; overflow-y: auto; overflow-x: hidden">
-                    {{ t('settings.actionButtons') }}
-                    <div class="dialog-actions" style="margin-top: 20px">
-                        <button class="dialog-button" :class="storedSettings.actionButtonsLayout == '1COLUMN' ? 'selected' : ''" @click="setActionButtonsLayout('1COLUMN')">
-                            <span class="ui-text-gradient--button-state">{{ t('settings.layoutOneColumn') }}</span>
-                        </button>
-                        <button class="dialog-button" :class="storedSettings.actionButtonsLayout == '2COLUMN' ? 'selected' : ''" @click="setActionButtonsLayout('2COLUMN')">
-                            <span class="ui-text-gradient--button-state">{{ t('settings.layoutTwoColumns') }}</span>
-                        </button>
-                        <button class="dialog-button" :class="storedSettings.actionButtonsLayout == 'CORNER' ? 'selected' : ''" @click="setActionButtonsLayout('CORNER')">
-                            <span class="ui-text-gradient--button-state">{{ t('settings.layoutCorner') }}</span>
-                        </button>
-                    </div>
+                    <template v-if="selectedDeviceType !== 'DESKTOP'">
+                        {{ t('settings.actionButtons') }}
+                        <div class="dialog-actions" style="margin-top: 20px">
+                            <button class="dialog-button" :class="storedSettings.actionButtonsLayout == '1COLUMN' ? 'selected' : ''" @click="setActionButtonsLayout('1COLUMN')">
+                                <span class="ui-text-gradient--button-state">{{ t('settings.layoutOneColumn') }}</span>
+                            </button>
+                            <button class="dialog-button" :class="storedSettings.actionButtonsLayout == '2COLUMN' ? 'selected' : ''" @click="setActionButtonsLayout('2COLUMN')">
+                                <span class="ui-text-gradient--button-state">{{ t('settings.layoutTwoColumns') }}</span>
+                            </button>
+                            <button class="dialog-button" :class="storedSettings.actionButtonsLayout == 'CORNER' ? 'selected' : ''" @click="setActionButtonsLayout('CORNER')">
+                                <span class="ui-text-gradient--button-state">{{ t('settings.layoutCorner') }}</span>
+                            </button>
+                        </div>
+                    </template>
 
                     <div style="margin-top: 10px">
                         <table>
@@ -189,7 +191,7 @@
                                         <input class="range-slider" type="range" min="25" max="100" step="5" style="zoom: 1.5" v-model="storedSettings.miniMapSize" @change="miniMapSizeChanged()" />
                                     </td>
                                 </tr>
-                                <tr>
+                                <tr v-if="selectedDeviceType !== 'DESKTOP'">
                                     <td class="item-label" style="width: 25%; padding-top: 1rem">{{ t('settings.buttonsOffsetBottom') }}</td>
                                     <td style="width: 25%; padding-top: 1rem">
                                         <input
@@ -401,20 +403,13 @@ const setLanguage = (language) => {
 const setDeviceType = (deviceType) => {
     selectedDeviceType.value = deviceType
     storedSettings.value.deviceType = deviceType
-    const targetLockDefaultPosition = Settings.getDefaultTargetLockPosition(
-        deviceType == 'PHONE' ? 30 : deviceType == 'TABLET' ? 120 : 0,
-        deviceType == 'PHONE' ? 64 : deviceType == 'TABLET' ? 250 : 0,
-    )
 
     if (deviceType == 'PHONE') {
         Settings.setCameraDistance(85)
         storedSettings.value.joystickBottom = 100
         storedSettings.value.joystickLeft = 30
         storedSettings.value.joystickSize = 100
-        storedSettings.value.targetLockBottom = targetLockDefaultPosition.bottom
-        storedSettings.value.targetLockLeft = targetLockDefaultPosition.left
         storedSettings.value.targetLockSize = 64
-        storedSettings.value.hudSize = 1.2
         storedSettings.value.actionButtonSize = 40
         storedSettings.value.actionButtonsLayout = 'CORNER'
         storedSettings.value.actionButtonsYOffset = 0
@@ -422,24 +417,19 @@ const setDeviceType = (deviceType) => {
         storedSettings.value.joystickBottom = 200
         storedSettings.value.joystickLeft = 80
         storedSettings.value.joystickSize = 120
-        storedSettings.value.targetLockBottom = targetLockDefaultPosition.bottom
-        storedSettings.value.targetLockLeft = targetLockDefaultPosition.left
         storedSettings.value.targetLockSize = 92
-        storedSettings.value.hudSize = 1
         storedSettings.value.actionButtonSize = 56
         storedSettings.value.actionButtonsLayout = '2COLUMN'
         storedSettings.value.actionButtonsYOffset = 120
     } else {
-        storedSettings.value.hudSize = 1
         storedSettings.value.actionButtonSize = 64
         storedSettings.value.actionButtonsLayout = '1COLUMN'
     }
 
+    emit('deviceTypeSelected')
     storeSettings()
     Renderer.updateCamera()
     FoggyAreaManager.refreshVisibleAreas()
-    ActionButtonsManager.renderActionButtons()
-    emit('deviceTypeSelected')
 }
 
 const setActionButtonsLayout = (layout) => {
@@ -450,6 +440,7 @@ const setActionButtonsLayout = (layout) => {
 
 const setDetailsLevel = (level) => {
     storedSettings.value.setDetailLevel(level)
+    ViewportManager.updateHudProfile()
     Renderer.updateSpellGlow()
     FoggyAreaManager.refreshVisibleAreas()
     graphicSettingsChanged.value = true
@@ -528,7 +519,7 @@ const actionButtonsChanged = () => {
 
 const miniMapSizeChanged = () => {
     storedSettings.value.miniMapSize = parseInt(storedSettings.value.miniMapSize)
-    ViewportManager.onResize()
+    ViewportManager.updateHudSize()
     storeSettings()
 }
 
@@ -548,10 +539,7 @@ const restoreDefaultSettings = () => {
     Renderer.brightnessChanged()
     Lights.brightnessChanged()
     Renderer.updateCamera()
-    ViewportManager.onResize()
-    Settings.deviceTypeChanged()
-    ActionButtonsManager.renderActionButtons()
-    emit('touchColtrolsChanged')
+    emit('deviceTypeSelected')
     graphicSettingsChanged.value = graphicSettingsChanged.value || detailLevelChanged
     resetConfirmationVisible.value = false
     storeSettings()

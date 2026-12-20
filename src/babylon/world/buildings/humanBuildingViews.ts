@@ -33,11 +33,11 @@ export class HumanHouseView extends GabledBuildingView {
         this.hasLantern = data.appearance?.lantern === true
         const seed = createStaticVariation(MyPlayer.worldId, data, data.tp).unit(0) * 0x100000000
         // The optional lean-to is visual and extends outside the collision footprint.
-        this.layout = mausoleum ? createMausoleum(this.facing, seed) : createHumanHouse({
+        this.layout = mausoleum ? createMausoleum(this.facing, seed, batch.detail) : createHumanHouse({
             facing: this.facing, seed, porch: false, logWalls: cabin,
             width: cabin ? CABIN_WIDTH : HUMAN_HOUSE_WIDTH, roofTone: cabin ? 'slateGray' : undefined,
             ...data.appearance,
-        })
+        }, batch.detail)
         const center = this.getCollisionCenter()
         this.center.set(center.x, 0, center.z)
         this.recountYPosition()
@@ -108,7 +108,7 @@ export class ShedView {
     constructor(readonly data: BuildingData, private readonly batch: HumanHouseBatch) {
         const seed = createStaticVariation(MyPlayer.worldId, data, SHED_TYPE).unit(0) * 0x100000000
         this.layout = createHumanShelter({width: this.getWidth(), depth: this.getDepth(),
-            facing: data.shedHighSide, sideFills: data.shedSideFills, seed, ...data.appearance})
+            facing: data.shedHighSide, sideFills: data.shedSideFills, seed, ...data.appearance}, batch.detail)
         const center = this.getCollisionCenter()
         this.center.set(center.x, 0, center.z)
         this.recountYPosition()

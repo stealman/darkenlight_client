@@ -98,17 +98,17 @@ export function createElementalGroundImpact(scene: Scene, element: ParticleEleme
                     alpha = (.53 * crust + .46 * core) * fade;
                 } else {
                     float reach = .37 + .43 * smoothstep(.0, .50, progress);
-                    float liquidEdge = r + (coarse - .5) * .31 + .045 * sin(a * 9.0);
-                    float puddle = 1.0 - smoothstep(reach - .14, reach, liquidEdge);
-                    float lip = smoothstep(reach - .25, reach - .10, liquidEdge) * puddle;
-                    float specks = smoothstep(.59, .82, fine) * (.65 + .35 * sin(coarse * 60.0 + progress * 16.0));
-                    color = mix(vec3(.14, .29, .046), vec3(.67, .92, .17), clamp(lip * .60 + specks * .57, 0.0, 1.0));
-                    alpha = puddle * (.23 + .20 * lip + .25 * specks) * fade;
+                    float growth = 1.0 - smoothstep(reach - .10, reach, r);
+                    float veins = a * 8.0 + coarse * 4.0 + r * 2.0;
+                    float root = pow(max(0.0, cos(veins)), 26.0);
+                    float branches = pow(max(0.0, cos(veins * 2.0 + r * 15.0)), 19.0);
+                    color = mix(vec3(.03, .48, .22), vec3(.59, 1.0, .46), root);
+                    alpha = growth * (.67 * root + .29 * branches + .14 * fine) * fade;
                 }
                 gl_FragColor = vec4(color, alpha * smoothstep(.0, .065, progress) * power);
             }`,
     }, {attributes: ['position', 'uv'], uniforms: ['worldViewProjection', 'progress', 'power', 'seed'], needAlphaBlending: true})
-    material.alphaMode = element === 'nature' ? Constants.ALPHA_COMBINE : Constants.ALPHA_ADD
+    material.alphaMode = Constants.ALPHA_ADD
     material.backFaceCulling = false
     material.disableDepthWrite = true
     material.setFloat('progress', 0)

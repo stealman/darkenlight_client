@@ -1,13 +1,15 @@
 import { Engine, Vector3, type AnimationGroup, type ArcRotateCamera, type Scene } from '@babylonjs/core'
 import { WeaponsCodebookData, WeaponCategories, type CbWeapon } from '@game/character/items/codebook/weaponsCodebook'
-import { POWER_STRIKE_SPEED_MULTIPLIER, type DamageElement, type WeaponElementalDamage } from '@game/game/mechanics/constants'
+import { POWER_STRIKE_SPEED_MULTIPLIER, type DamageElement } from '@game/game/mechanics/constants'
 import type { CharacterModel } from '@/babylon/character/characterModel'
 import { AudioManager } from '@/babylon/audio/audioManager'
 import { WeaponSoundTypes } from '@/babylon/audio/combatSoundTypes'
 import type { EquipItem } from '@/babylon/item/equipManager'
 import type { CharacterEffect, EffectTarget } from '@/babylon/gfx/characterEffect'
+import { WeaponAuraImpact, showsAuraImpact } from '@/babylon/gfx/weaponAuraImpact'
 import { ElementalWeaponImpactEffect } from '@/babylon/gfx/elementalWeaponEffect'
-import { elementalEffectStrength, MAX_ELEMENTAL_ENCHANT_PERCENT, MIN_ELEMENTAL_ENCHANT_PERCENT } from '@/babylon/gfx/enchantmentEffectStrength'
+import { ELEMENT_REFERENCE, weaponEffectReference, type WeaponAuraKind, type WeaponEffect } from '@/data/items/weaponEffect'
+import { enchantmentStrength } from '@/babylon/gfx/enchantmentEffectStrength'
 import { HitSparkEffect, PreciseShotSparkFountainEffect } from '@/babylon/gfx/hitSparkEffect'
 import { configureSpellGlowLayer } from '@/babylon/gfx/spellGlowLayer'
 import { BOW_LIGHTNING_NOCK_PROGRESS, weaponAttackPhase } from '@/babylon/gfx/weaponLightningEffect'
@@ -18,6 +20,13 @@ import { createSkeletonPreviewTarget } from './previewSkeleton'
 
 const enchantElements: Record<DamageElement, string> = {
     fire: 'Oheň', water: 'Voda', air: 'Vzduch', nature: 'Příroda',
+}
+const auraNames: Record<WeaponAuraKind, string> = {
+    piercing: 'Průraz zbroje', precision: 'Přesnost', defense: 'Obrana', perfectHitDamage: 'Síla perfektního zásahu',
+    flanking: 'Útok z boku i zezadu', highGround: 'Bonus z výšky', lifeDrain: 'Vysátí života',
+    poisonOnHit: 'Otrava zásahem', bleeding: 'Krvácení', clumsiness: 'Neobratnost',
+    healingPower: 'Síla léčení', manaDrain: 'Vysátí many', magicPenetration: 'Průraz magické obrany',
+    interferenceReduction: 'Snížení interference',
 }
 const STORAGE_KEY = 'darkenlight.adminUtils.weaponEffects'
 const MELEE_SWING_SOUND_PHASE = 0.4
@@ -31,11 +40,7 @@ type WeaponEffectsSettings = {
     loop?: boolean
     attacks?: Record<number, { animation: string, mode: string }>
 }
-type Swing = { clip: AnimationGroup, item: EquipItem, enchant?: WeaponElementalDamage, mode: AttackMode, released: boolean, swingSoundPlayed: boolean }
-
-function formatEnchantStrength(percent: number) {
-    return `+${percent.toLocaleString('cs')} % · efekt ${Math.round(elementalEffectStrength(percent) * 100)} %`
-}
+type Swing = { clip: AnimationGroup, item: EquipItem, enchant?: WeaponEffect, mode: AttackMode, released: boolean, swingSoundPlayed: boolean }
 
 export function createWeaponEffectsPreview(scene: Scene, camera: ArcRotateCamera, getCharacter: () => CharacterModel,
                                            restoreCharacter: () => void, changeWeapon: (modelId: number | null) => void) {
@@ -50,16 +55,17 @@ export function createWeaponEffectsPreview(scene: Scene, camera: ArcRotateCamera
             <select id="weaponEffectsWeaponSelect"></select>
         </label>
         <output id="weaponEffectsWeapon" for="weaponEffectsWeaponSelect" aria-label="Dosah zbraně" hidden></output>
+        <label class="admin-utils__checkbox"><input id="weaponEffectsDetail" type="checkbox"> Detail postavy</label>
         <label class="admin-utils__field">
             <span>Efekt zbraně</span>
             <select id="weaponEffectsElement" disabled>
                 <option value="">Bez enchantu</option>
-                ${Object.entries(enchantElements).map(([element, name]) => `<option value="${element}">${name}</option>`).join('')}
+                ${Object.entries({...enchantElements, ...auraNames}).map(([element, name]) => `<option value="${element}">${name}</option>`).join('')}
             </select>
         </label>
         <label class="admin-utils__field">
-            <span>Síla enchantu · <output id="weaponEffectsStrengthValue" for="weaponEffectsStrength">${formatEnchantStrength(defaultStrength)}</output></span>
-            <input id="weaponEffectsStrength" type="range" min="${MIN_ELEMENTAL_ENCHANT_PERCENT}" max="${MAX_ELEMENTAL_ENCHANT_PERCENT}" step="0.5" value="${defaultStrength}" disabled>
+            <span>Síla enchantu · <output id="weaponEffectsStrengthValue" for="weaponEffectsStrength"></output></span>
+            <input id="weaponEffectsStrength" type="range" min="0.1" max="60" step="0.1" value="${defaultStrength}" disabled>
         </label>
         <label class="admin-utils__field">
             <span>Animace útoku</span>
@@ -80,6 +86,7 @@ export function createWeaponEffectsPreview(scene: Scene, camera: ArcRotateCamera
     const strengthValue = controls.querySelector<HTMLOutputElement>('#weaponEffectsStrengthValue')!
     const animation = controls.querySelector<HTMLSelectElement>('#weaponEffectsAnimation')!
     const attackMode = controls.querySelector<HTMLSelectElement>('#weaponEffectsAttackMode')!
+    const detail = controls.querySelector<HTMLInputElement>('#weaponEffectsDetail')!
     const loop = controls.querySelector<HTMLInputElement>('#weaponEffectsLoop')!
     const replay = controls.querySelector<HTMLButtonElement>('#weaponEffectsAttack')!
     const status = controls.querySelector<HTMLElement>('#weaponEffectsStatus')!
@@ -91,12 +98,30 @@ export function createWeaponEffectsPreview(scene: Scene, camera: ArcRotateCamera
     if (typeof savedElement === 'string' && Array.from(element.options).some(option => option.value === savedElement)) {
         element.value = savedElement
     }
-    if (typeof saved.strength === 'number' && Number.isFinite(saved.strength)) strength.valueAsNumber = saved.strength
     if (typeof saved.loop === 'boolean') loop.checked = saved.loop
-    strengthValue.value = formatEnchantStrength(strength.valueAsNumber)
-    const readEnchant = (): WeaponElementalDamage | undefined => element.value
-        ? { element: element.value as DamageElement, percent: strength.valueAsNumber }
-        : undefined
+    const reference = () => weaponEffectReference[element.value as WeaponAuraKind] ?? ELEMENT_REFERENCE
+    const readEnchant = (): WeaponEffect | undefined => {
+        const value = strength.valueAsNumber
+        const ratio = value / reference()
+        const points = element.value === 'precision' || element.value === 'defense'
+        strengthValue.value = element.value
+            ? `+${value.toLocaleString('cs')}${points ? '' : ' %'} · efekt ${Math.round(enchantmentStrength(ratio) * 100)} %` : '—'
+        if (!element.value) return
+        return element.value in auraNames
+            ? {kind: element.value as WeaponAuraKind, ratio}
+            : {element: element.value as DamageElement, percent: value}
+    }
+    const setRange = (ratio: number) => {
+        const max = reference()
+        const stacks = !element.value || element.value in enchantElements ||
+            ['precision', 'defense', 'perfectHitDamage', 'flanking'].includes(element.value)
+        strength.max = String(stacks ? max * 3 : max)
+        strength.step = max >= 20 ? '0.5' : '0.1'
+        strength.min = strength.step
+        strength.valueAsNumber = max * ratio
+    }
+    setRange(typeof saved.strength === 'number' && Number.isFinite(saved.strength)
+        ? saved.strength / reference() : defaultStrength / ELEMENT_REFERENCE)
     let selectedEnchant = readEnchant()
     const attacker = { pos: Vector3.Zero() }
     const targetPos = Vector3.Zero()
@@ -156,13 +181,17 @@ export function createWeaponEffectsPreview(scene: Scene, camera: ArcRotateCamera
     const frameCamera = () => {
         setTargetPosition()
         const ranged = weapon?.category === WeaponCategories.BOW
-        camera.setTarget(Vector3.Lerp(attacker.pos, targetPos, ranged ? 0.5 : 0.33).addInPlaceFromFloats(0, 1, 0))
-        if (weapon) camera.alpha = Math.atan2(targetPos.z - attacker.pos.z, targetPos.x - attacker.pos.x) + Math.PI / 2
-        camera.beta = 1.24
+        const staff = weapon?.category === WeaponCategories.STAFF
+        const focus = detail.checked ? Math.min(.25, .42 / (weapon?.range || 1)) : ranged ? .5 : .33
+        const height = detail.checked ? (staff ? 1.68 : 1.28) : 1
+        camera.setTarget(Vector3.Lerp(attacker.pos, targetPos, focus).addInPlaceFromFloats(0, height, 0))
+        if (weapon) camera.alpha = Math.atan2(targetPos.z - attacker.pos.z, targetPos.x - attacker.pos.x) + (detail.checked && !ranged ? -1.32 : Math.PI / 2)
+        camera.beta = detail.checked ? 1.38 : 1.24
         const aspect = Math.max(0.35, scene.getEngine().getAspectRatio(camera))
         const halfWidth = Math.tan(camera.fov / 2) * aspect
-        camera.radius = Math.max(4, ((weapon?.range ?? 0) + (ranged ? 2.2 : 2.65)) / (2 * halfWidth) + 1)
+        camera.radius = detail.checked ? Math.max(staff ? 3 : 2.65, 1.13 / halfWidth) : Math.max(4, ((weapon?.range ?? 0) + (ranged ? 2.2 : 2.65)) / (2 * halfWidth) + 1)
     }
+    detail.addEventListener('change', frameCamera)
     const refreshCharacter = () => {
         if (!active) return
         resetAttack()
@@ -221,12 +250,17 @@ export function createWeaponEffectsPreview(scene: Scene, camera: ArcRotateCamera
         if (!skeleton) return
         hitTime = time
         AudioManager.playWeaponHit(WeaponSoundTypes.SWORD, skeleton.getBodySoundType(), undefined, attack.mode !== 'normal', attack.enchant?.element)
+        // Simulate the trigger on every preview strike, including a defensive parry.
+        attack.item.onWeaponParry()
         const startEffect = (effect: CharacterEffect) => {
             effect.onStart(time)
             impacts.push(effect)
         }
-        if (attack.enchant) startEffect(new ElementalWeaponImpactEffect(scene, skeleton, attacker.pos, attack.enchant,
+        if (attack.enchant?.element) startEffect(new ElementalWeaponImpactEffect(scene, skeleton, attacker.pos, attack.enchant,
             lightningOrigin, () => targetPos.y))
+        if (attack.enchant && 'kind' in attack.enchant && showsAuraImpact(attack.enchant.kind)) {
+            startEffect(new WeaponAuraImpact(scene, skeleton, attacker.pos, attack.enchant, attack.item))
+        }
         startEffect(new HitSparkEffect(skeleton, attacker.pos, 'sparks', attack.mode === 'powerStrike'))
         if (attack.mode === 'preciseShot') startEffect(new PreciseShotSparkFountainEffect(skeleton))
     }
@@ -243,13 +277,19 @@ export function createWeaponEffectsPreview(scene: Scene, camera: ArcRotateCamera
         saveSettings()
     }
     element.addEventListener('change', () => {
+        const previous = selectedEnchant
+        setRange(previous ? ('kind' in previous ? previous.ratio : previous.percent / ELEMENT_REFERENCE) : defaultStrength / ELEMENT_REFERENCE)
+        if (swing || impacts.length) {
+            resetAttack()
+            idle(getCharacter())
+            if (loop.checked) repeatAt = Date.now() + 200
+        }
         selectedEnchant = readEnchant()
         refreshControls()
         saveSettings()
     })
     strength.addEventListener('input', () => {
         selectedEnchant = readEnchant()
-        strengthValue.value = formatEnchantStrength(strength.valueAsNumber)
         saveSettings()
     })
     animation.addEventListener('change', saveAttack)
@@ -291,7 +331,7 @@ export function createWeaponEffectsPreview(scene: Scene, camera: ArcRotateCamera
                 return
             }
             resetAttack()
-            getCharacter().weaponEquipItem?.setWeaponElementalEffect()
+            getCharacter().weaponEquipItem?.setWeaponEffect()
             skeleton?.node.setEnabled(false)
             if (characterView) {
                 camera.alpha = characterView.alpha
@@ -313,16 +353,16 @@ export function createWeaponEffectsPreview(scene: Scene, camera: ArcRotateCamera
             const recoil = hitTime === undefined ? 1 : Math.min(1, (time - hitTime) / 320)
             skeleton.node.rotation.z = -0.13 * Math.sin(Math.PI * recoil)
             if (!swing) {
-                getCharacter().weaponEquipItem?.setWeaponElementalEffect(selectedEnchant)
+                getCharacter().weaponEquipItem?.setWeaponEffect(selectedEnchant)
                 if (repeatAt && loop.checked && time >= repeatAt) playAttack()
                 return
             }
             const { clip, item, enchant, mode } = swing
             const phase = weaponAttackPhase(clip)
             const ranged = weapon.category === WeaponCategories.BOW
-            const elementalProgress = swing.released ? undefined
+            const effectProgress = swing.released ? undefined
                 : Math.min(1, phase / ATTACK_RELEASE_PHASE) * (ranged ? BOW_LIGHTNING_NOCK_PROGRESS : 1)
-            item.setWeaponElementalEffect(enchant, elementalProgress)
+            item.setWeaponEffect(enchant, effectProgress)
             if (!ranged && !swing.swingSoundPlayed && phase >= MELEE_SWING_SOUND_PHASE) {
                 swing.swingSoundPlayed = true
                 AudioManager.playWeaponSwing(WeaponSoundTypes.SWORD, undefined, mode === 'powerStrike')

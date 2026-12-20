@@ -73,6 +73,9 @@ const FRAGMENT_BEFORE_LIGHTS = /* glsl */ `
     armorWearPbr = vec3(0.0, 1.0, 1.0);
     float wearMode = armorWearParams.x;
     float wearStrength = armorWearParams.y;
+    #ifdef ARMOR_WEAR_MASK
+        wearStrength *= ARMOR_WEAR_MASK;
+    #endif
     if (wearMode > 0.0 && wearStrength > 0.0) {
         // Model-space masks stay attached as the equipment's thin instances animate.
         vec3 p = vArmorWearPosition + vec3(armorWearParams.z * 1.31, 2.73, 7.19);

@@ -23,7 +23,6 @@ import {MonsterManager} from '@/babylon/monsters/monsterManager'
 import {Monster} from '@/babylon/monsters/monster'
 import {MonsterTypes} from '@/babylon/monsters/codebook/monsterCodebook'
 import {ShearSheepMsg} from '@/network/messages'
-import {Settings} from '@/settings/settings'
 import { SignpostReader } from '@/gui/signpostReader'
 import type { WoodenSignpost } from '@/babylon/world/statics/objects/woodenSignpost'
 import type { StoneObstacle } from '@/babylon/world/statics/objects/stoneObstacle'
@@ -184,13 +183,6 @@ export const GuiButtonsManager = {
             }
             this.opportunityButtonsPanel.appendChild(button.htmlEl)
         })
-    },
-
-    updatePositions() {
-        const dock = document.getElementById('gui-buttons')
-        if (dock) {
-            dock.classList.toggle('gui-buttons--touch', Settings.isPhoneOrTablet())
-        }
     },
 
     onFrame(actualTime: number = Date.now()) {
@@ -354,9 +346,9 @@ export const GuiButtonsManager = {
 
     setPrimaryOpportunityButton(button: GuiOpportunityButton | null) {
         if (button === this.primaryOpportunityButton) return
-        if (this.primaryOpportunityButton) this.primaryOpportunityButton.htmlEl.style.order = ''
+        this.primaryOpportunityButton?.htmlEl.setAttribute('data-primary', 'false')
         this.primaryOpportunityButton = button
-        if (button) button.htmlEl.style.order = '-1'
+        button?.htmlEl.setAttribute('data-primary', 'true')
     },
 
     getOpportunityDistanceSquared(actionName: string): number {
@@ -740,6 +732,5 @@ export const GuiButtonsManager = {
         }
 
         this.opportunityButtons.forEach((button) => button.setSize(size))
-        if (this.btnBackpack && this.btnCharacter) this.updatePositions()
     }
 }

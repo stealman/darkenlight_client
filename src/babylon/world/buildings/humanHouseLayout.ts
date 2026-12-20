@@ -5,7 +5,7 @@ import { createStaticVariation } from '../statics/staticVariation'
 import { BUILDING_WEAR_DEFAULTS } from '@game/world/buildings/buildingAppearance'
 import type { BuildingAppearance } from '@game/world/buildings/buildingAppearance'
 import { applyBuildingWear, buildingWoodStyle, HOUSE_PART, roofTileToneIndex } from './buildingWear'
-import type { BuildingStonePart, BuildingTimberPart } from './buildingWear'
+import type { BuildingDetail, BuildingStonePart, BuildingTimberPart } from './buildingWear'
 
 const foundationStyles = {
     stone: {beige: false, roughness: 0.36},
@@ -45,7 +45,9 @@ function dimension(value: number | undefined, fallback: number, min: number, max
     return Number.isFinite(value) ? Math.min(max, Math.max(min, Math.round(value!))) : fallback
 }
 
-export function createHumanHouse(options: HumanHouseOptions) {
+export function createHumanHouse(options: HumanHouseOptions, detailLevel: BuildingDetail = 'high') {
+    const simple = detailLevel === 'low'
+    const full = detailLevel === 'high'
     const width = dimension(options.width, humanHouseDefaults.width, 4, 8)
     const depth = dimension(options.depth, humanHouseDefaults.depth, 3, 6)
     const seed = Number.isFinite(options.seed) ? options.seed! | 0 : humanHouseDefaults.seed
@@ -103,10 +105,15 @@ export function createHumanHouse(options: HumanHouseOptions) {
         shell[shell.length - 1].wearProfile = 'fixed'
     }
     for (const x of [left, right]) for (const z of [back, front]) {
+        if (simple) {
+            rock(.44, .47, .44, x, .185, z, 0, false, true)
+            continue
+        }
         rock(0.44, 0.25, 0.39, x, 0.08, z)
         rock(0.39, 0.24, 0.44, x, 0.298, z, 0, false, true)
     }
-    for (let i = 0; i < 4; i++) rock(0.33, 0.16, 0.44, door.x + (i - 1.5) * 0.32, 0.08, front + 0.22, 0, false, true)
+    if (simple) rock(1.30, .16, .44, door.x, .08, front + .22, 0, false, true)
+    else for (let i = 0; i < 4; i++) rock(0.33, 0.16, 0.44, door.x + (i - 1.5) * 0.32, 0.08, front + 0.22, 0, false, true)
 
     // Each bay is a closed panel. Keep reveals, braces and the door in relief.
     const wall = style === 1 ? HOUSE_PART.fieldstone : style === 3 ? HOUSE_PART.planks : HOUSE_PART.plaster
@@ -139,31 +146,37 @@ export function createHumanHouse(options: HumanHouseOptions) {
     const low = sill - 0.05
     if (options.logWalls) {
         // Paired trapezoids form a hewn log, with shared grain and end rings across the seam.
-        const course = (eaveY - 0.145 - low) / 9
-        const log = (a: number, b: number, y: number, across: number, side = false) => {
+        const courses = simple ? 6 : 9
+        const course = (eaveY - 0.145 - low) / courses
+        const log = (a: number, b: number, y: number, across: number, side = false, height = course) => {
             const grain = variety.unit(shell.length, 23)
             const radius = 0.153 + variety.signed(shell.length, 22) * 0.009
             const mid = (a + b) / 2
-            for (const half of [-1, 1]) {
-                box(course / 2, b - a, 2 * radius, side ? across : mid, y + half * course / 4,
+            // Squared logs retain end grain and shaded edges with one instance per course.
+            for (const half of full ? [-1, 1] : [0]) {
+                box(full ? height / 2 : height, b - a, 2 * radius, side ? across : mid, y + half * height / 4,
                     side ? mid : across, plank, HOUSE_PART.log, 0, side ? Math.PI / 2 : 0, Math.PI / 2, half)
                 const part = shell[shell.length - 1]
                 part.wearProfile = 'fixed'
                 part.seed = grain
             }
         }
-        for (let i = 0; i < 9; i++) {
+        // Align the taller front courses to the existing openings without overlapping the lintel.
+        const frontEdges = [low, low + course, win.y, win.y + win.height / 2,
+            win.y + win.height, door.y + door.height + 0.05, eaveY - 0.145]
+        for (let i = 0; i < courses; i++) {
             const y = low + (i + 0.5) * course
             const end = right + 0.26 + variety.signed(i, 17) * 0.046
             log(-end, end, y, back)
-            const opening = y > win.y && y < win.y + win.height
-            if (y < door.y + door.height) {
-                log(-end, doorLeft, y, front)
-                if (opening) {
-                    log(doorRight, winLeft, y, front)
-                    log(winRight, end, y, front)
-                } else log(doorRight, end, y, front)
-            } else log(-end, end, y, front)
+            const mid = simple ? (frontEdges[i] + frontEdges[i + 1]) / 2 : y
+            const height = simple ? frontEdges[i + 1] - frontEdges[i] : course
+            if (mid < door.y + door.height) {
+                log(-end, doorLeft, mid, front, false, height)
+                if (mid > win.y && mid < win.y + win.height) {
+                    log(doorRight, winLeft, mid, front, false, height)
+                    log(winRight, end, mid, front, false, height)
+                } else log(doorRight, end, mid, front, false, height)
+            } else log(-end, end, mid, front, false, height)
         }
         for (const sign of [-1, 1]) {
             // Stagger the corner joints by half a course. Shorter upper logs follow the pitch.
@@ -183,11 +196,12 @@ export function createHumanHouse(options: HumanHouseOptions) {
             }
             const out = sign * (right + 0.153)
             rail(out, eaveY - 0.23, 0, depth + 0.25, 0.14, 0.15, Math.PI / 2)
+            if (simple) continue
             post(out, ridgeShift, eaveY + 0.32, ridgeY - 0.11, 0.13)
             const vent = eaveY + 0.09
             fixed(0.52, 0.46, 0.05, out, vent, 0, HOUSE_PART.hardware, 0, Math.PI / 2)
             for (const dir of [-1, 1]) post(out, dir * 0.28, vent - 0.24, vent + 0.25, 0.078)
-            for (let j = -2; j <= 2; j++) rail(out + sign * 0.042, vent + j * 0.087, 0,
+            for (let j = -2; j <= 2; j += full ? 1 : 2) rail(out + sign * 0.042, vent + j * 0.087, 0,
                 0.5, 0.043, 0.064, Math.PI / 2)
             rail(out, vent + 0.24, 0, 0.71, 0.07, 0.15, Math.PI / 2)
             for (const dir of [-1, 1]) brace(out, eaveY + 0.012, ridgeShift + dir * 0.63,
@@ -205,9 +219,10 @@ export function createHumanHouse(options: HumanHouseOptions) {
                 panel(winLeft, winRight, z, win.y + win.height, high, wall)
                 panel(winRight, right, z, low, high, wall)
             } else {
-                for (let i = 0; i < 3; i++) panel(left + i * width / 3, left + (i + 1) * width / 3, z, low, high, wall)
+                if (simple) panel(left, right, z, low, high, wall)
+                else for (let i = 0; i < 3; i++) panel(left + i * width / 3, left + (i + 1) * width / 3, z, low, high, wall)
                 for (const sign of [-1, 1]) {
-                    post(sign * width / 6, outside, low, high - 0.15)
+                    if (!simple) post(sign * width / 6, outside, low, high - 0.15)
                     brace(sign * width / 3, 1.41, outside, sign * (width / 3 - 0.18), 1.62)
                 }
             }
@@ -215,9 +230,9 @@ export function createHumanHouse(options: HumanHouseOptions) {
             for (const sign of [-1, 1]) {
                 const end = sign * right
                 const from = z === front ? door.width / 2 : 0
-                rail(sign * (right + from) / 2, sill + 0.05, outside, right - from + 0.13)
+                if (!simple || z === front) rail(sign * (right + from) / 2, sill + 0.05, outside, right - from + 0.13)
                 post(end, z, low, high - 0.135, 0.31)
-                brace(end - sign * 0.31, high - 0.56, outside + Math.sign(z) * 0.02, sign * 0.51, -0.62)
+                if (!simple) brace(end - sign * 0.31, high - 0.56, outside + Math.sign(z) * 0.02, sign * 0.51, -0.62)
             }
         }
 
@@ -230,15 +245,16 @@ export function createHumanHouse(options: HumanHouseOptions) {
                     wall, 0, Math.PI / 2, 0, (wallTop(a) - wallTop(b)) / (high - low))
                 const mid = (a + b) / 2
                 brace(out, 1.4, mid, -Math.sign(mid) * (b - a - 0.15), 1.68, Math.PI / 2, 0.15)
-                post(out, mid, eaveY - 0.3, high - 0.128, 0.105)
+                if (!simple) post(out, mid, eaveY - 0.3, high - 0.128, 0.105)
             }
             rail(out, sill + 0.05, 0, depth + 0.33, 0.16, 0.18, Math.PI / 2)
             rail(out, eaveY - 0.28, 0, depth + 0.08, 0.16, 0.18, Math.PI / 2)
-            post(out, 0, low, eaveY - 0.18)
+            if (!simple) post(out, 0, low, eaveY - 0.18)
             const ventY = eaveY + 0.23
             fixed(0.52, 0.55, 0.055, out, ventY, 0, HOUSE_PART.hardware, 0, Math.PI / 2)
+            if (simple) continue
             for (const z of [-0.29, 0.29]) post(out, z, ventY - 0.31, ventY + 0.32, 0.084)
-            for (let i = -2; i <= 2; i++) rail(out + sign * 0.05, ventY + i * 0.103, 0, 0.53, 0.056, 0.072, Math.PI / 2)
+            for (let i = -2; i <= 2; i += full ? 1 : 2) rail(out + sign * 0.05, ventY + i * 0.103, 0, 0.53, 0.056, 0.072, Math.PI / 2)
             rail(out, ventY - 0.29, 0, 0.79, 0.085, 0.23, Math.PI / 2)
         }
     }
@@ -250,12 +266,12 @@ export function createHumanHouse(options: HumanHouseOptions) {
         post(win.x + side * (win.width / 2 + 0.026), front + trim + 0.1, win.y - 0.07, win.y + win.height + 0.07, 0.11)
         const sx = win.x + side * (win.width / 2 + 0.243)
         fixed(0.305, win.height + 0.05, 0.07, sx, winY, front + trim + 0.145, HOUSE_PART.shutter, 0, -side * 0.18)
-        for (const h of [-0.217, 0.217]) rail(sx, winY + h, front + trim + 0.2, 0.31, 0.046, 0.043)
+        if (!simple) for (const h of [-0.217, 0.217]) rail(sx, winY + h, front + trim + 0.2, 0.31, 0.046, 0.043)
     }
     rail(0, door.y + door.height + 0.063, front + 0.128, 1.79, 0.18, 0.24)
     rail(win.x, win.y - 0.055, front + 0.16, 1.2, 0.11, 0.32)
     rail(win.x, win.y + win.height + 0.04, front + 0.115, 1.17, 0.105, 0.2)
-    for (const offset of [-0.14, 0.14]) post(win.x + offset, front + 0.052, win.y, win.y + win.height, 0.04)
+    for (const offset of simple ? [0] : [-0.14, 0.14]) post(win.x + offset, front + 0.052, win.y, win.y + win.height, 0.04)
     rail(win.x, winY + 0.06, front + 0.051, win.width, 0.044, 0.067)
     windows.push(Matrix.Scaling(win.width, win.height, 1)
         .setTranslationFromFloats(win.x, winY, front + 0.005).multiply(turn))
@@ -277,6 +293,7 @@ export function createHumanHouse(options: HumanHouseOptions) {
         for (const side of [-1, 1]) {
             const x = blank + side * 0.236
             fixed(0.45, 0.85, 0.105, x, 1.45, front + trim + 0.15, HOUSE_PART.shutter)
+            if (simple) continue
             brace(x, 1.45, front + 0.22, side * 0.36, 0.57, 0, 0.058)
             for (const y of [1.13, 1.77]) rail(x, y, front + trim + 0.225, 0.46, 0.064, 0.05)
         }
@@ -292,12 +309,14 @@ export function createHumanHouse(options: HumanHouseOptions) {
         box(w, h, d, x, y, z, uv, kind, 0, 0, rotationZ, 0, doorParts)
     }
     const leafWidth = door.width - 0.056
-    for (let i = 0; i < 5; i++) doorBox(leafWidth / 5 - 0.005, door.height - 0.05, 0.093,
-        (i + 0.5) * leafWidth / 5, door.y + door.height / 2, 0)
+    const boards = simple ? 1 : 5
+    for (let i = 0; i < boards; i++) doorBox(leafWidth / boards - 0.005, door.height - 0.05, 0.093,
+        (i + 0.5) * leafWidth / boards, door.y + door.height / 2, 0)
     for (const y of [door.y + 0.28, door.y + door.height - 0.31]) {
         doorBox(0.096, leafWidth - 0.08, 0.047, leafWidth / 2, y, 0.062, beam, HOUSE_PART.timber, Math.PI / 2)
+        if (simple) continue
         doorBox(0.06, 0.45, 0.036, 0.23, y, 0.096, MaterialEnum1.STEEL_1.uv, HOUSE_PART.hardware, Math.PI / 2)
-        for (const inset of [0.09, leafWidth - 0.09]) {
+        if (full) for (const inset of [0.09, leafWidth - 0.09]) {
             doorBox(0.034, 0.034, 0.020, inset, y, 0.09, MaterialEnum1.STEEL_1.uv, HOUSE_PART.hardware)
         }
     }
@@ -305,7 +324,7 @@ export function createHumanHouse(options: HumanHouseOptions) {
     doorBox(0.14, 0.14, 0.042, leafWidth - 0.16, latchY, 0.067, MaterialEnum1.STEEL_1.uv, HOUSE_PART.hardware, Math.PI / 4)
     doorBox(0.063, 0.09, 0.075, leafWidth - 0.16, latchY, 0.121, beam)
     for (const sign of [-1, 1]) {
-        brace(sign * 0.63, 1.905, front + 0.202, -sign * 0.22, 0.23, 0, 0.106)
+        if (!simple) brace(sign * 0.63, 1.905, front + 0.202, -sign * 0.22, 0.23, 0, 0.106)
         fixed(0.215, 0.17, 0.23, sign * 0.705, 0.228, front + 0.11, HOUSE_PART.fieldstone)
     }
 
@@ -326,13 +345,14 @@ export function createHumanHouse(options: HumanHouseOptions) {
             const x = side * roofLength / 2
             fixed(0.165, 0.21, length + (style === 3 && !options.logWalls ? 0.58 : 0.17), x, y - 0.015, z,
                 HOUSE_PART.roofTimber, sign * pitch)
-            fixed(0.115, 0.12, length + 0.04, x - side * 0.19, y - 0.15, z, HOUSE_PART.roof, sign * pitch)
+            if (!simple) fixed(0.115, 0.12, length + 0.04, x - side * 0.19, y - 0.15, z, HOUSE_PART.roof, sign * pitch)
             if (sign > 0) fixed(0.14, 0.42, 0.16, x, ridgeY + 0.11, ridgeShift, HOUSE_PART.roofTimber, 0, 0, -side * 0.14)
         }
         const lipY = ridgeY - run * roofRise
         fixed(0.18, roofLength + 0.08, 0.16, 0, lipY - 0.12, sign * (front + overhang - 0.056),
             HOUSE_PART.roof, 0, 0, Math.PI / 2)
-        for (let i = 0; i <= 8; i++) {
+        if (simple) continue
+        for (let i = 0; i <= 8; i += full ? 1 : 2) {
             const x = width * (i / 8 - 0.5)
             // Leave the full swing of the outward-opening door clear under low eaves.
             if (sign > 0 && Math.abs(x) < door.width / 2 + 0.06) continue
@@ -375,8 +395,8 @@ export function createHumanHouse(options: HumanHouseOptions) {
         }
         ridge(x, y + h + rise, axis, reach + 0.27, Math.PI / 2, 0.14)
         fixed(half * 1.55, h * 0.80, 0.06, x, y + h * 0.51, z + 0.079, HOUSE_PART.roofWindow)
-        for (const k of [-1, 0, 1]) fixed(0.065, h * 0.86, 0.093, x + half * 0.78 * k, y + h * 0.51, z + 0.11, HOUSE_PART.roof)
-        for (const k of [0.12, 0.55, 0.91]) fixed(0.073, 2 * half + 0.09, 0.13,
+        for (const k of simple ? [0] : [-1, 0, 1]) fixed(0.065, h * 0.86, 0.093, x + half * 0.78 * k, y + h * 0.51, z + 0.11, HOUSE_PART.roof)
+        for (const k of simple ? [0.12] : [0.12, 0.55, 0.91]) fixed(0.073, 2 * half + 0.09, 0.13,
             x, y + h * k, z + 0.109, HOUSE_PART.roof, 0, 0, Math.PI / 2)
         fixed(0.086, rise, 0.13, x, y + h + rise / 2, z + 0.083, HOUSE_PART.roof)
     }
@@ -426,8 +446,9 @@ export function createHumanHouse(options: HumanHouseOptions) {
         const base = ridgeY - Math.abs(z - ridgeShift) * roofRise - 0.38
         const height = (style === 1 ? 1.66 : 1.32) + variety.unit(3, 7) * 0.13
         chimney = {center: Vector3.TransformCoordinates(new Vector3(x, base + (height + 0.11) / 2, z), turn), height: height + 0.11}
+        if (simple) rock(.66, height, .66, x, base + height / 2, z, 0, true)
         for (const offset of [-1, 1]) {
-            for (let row = 0; row < 4; row++) {
+            for (let row = 0; !simple && row < 4; row++) {
                 const y = base + (row + 0.5) * height / 4
                 rock(0.66, height / 4 + 0.012, 0.17, x, y, z + offset * 0.245, 0, true, row === 3)
                 rock(0.17, height / 4 + 0.012, 0.36, x + offset * 0.245, y, z, 0, true, row === 3)
@@ -439,10 +460,10 @@ export function createHumanHouse(options: HumanHouseOptions) {
 
     // Broken slates on the ground keep damaged houses readable at game scale.
     const damage = dimension(options.damage, 0, 0, 10)
-    appendSlateDebris(shell, turn, variety, width, depth, damage)
+    if (!simple) appendSlateDebris(shell, turn, variety, width, depth, damage)
     const roofSnow: 'auto' | number = typeof options.roofSnow === 'number' && Number.isFinite(options.roofSnow)
         ? Math.min(1, Math.max(0, options.roofSnow)) : 'auto'
-    const wear = applyBuildingWear(shell, masonry, seed, width, depth, options, chimney)
+    const wear = applyBuildingWear(shell, masonry, seed, width, depth, options, detailLevel, chimney)
     return {panels, style, damage, shell: wear.shell, doorParts, doorHinge, masonry: wear.masonry, windows, width, depth, halfExtentX, halfExtentZ,
         stone: {...stone, roughness: stone.roughness + wear.imprecision * 0.53},
         yaw, eaveY, ridgeY, roofLength, overhang, chimney: wear.chimney, roofSnow, roofTone: roofTileToneIndex(options.roofTone),

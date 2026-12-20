@@ -29,6 +29,7 @@ export interface MonsterSpawnData {
     alignment?: 'evil' | 'neutral' | 'friendly'
     huntable?: boolean
     hasAggro?: true
+    aggroOnYou?: true
     guard?: any
 }
 
@@ -699,6 +700,7 @@ export interface MonsterAggroChangedData {
     id: number
     worldId: number
     hasAggro: boolean
+    aggroOnYou: boolean
 }
 
 export interface MonsterDangerChangedData {

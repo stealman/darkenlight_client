@@ -3,8 +3,10 @@ import { PBRCustomMaterial } from '@babylonjs/materials'
 import { loadActorTemplate } from '@/babylon/loadActorTemplate'
 import { modelAssetUrl } from '@/babylon/modelAssetUrl'
 import { EquipSlotModelsCb } from '@/data/items/item'
+import { ArmorWeathering, type ArmorWeatheringSettings } from '@/babylon/item/armorWeathering'
 import { EquipManager } from '@/babylon/item/equipManager'
 import { ActiveMeshFreezer } from '@/babylon/scene/activeMeshFreezer'
+import { getCharacterArmorWeathering } from './characterEquipmentFitting'
 import { createCharacterMaterial, getCharacterBodyMaterial } from './characterMaterial'
 import type { CharacterGender } from './characterAppearance'
 
@@ -16,7 +18,9 @@ const trousers = new Map([
 ])
 const wardrobes = new WeakMap<Scene, Map<CharacterGender, Map<string, Geometry>>>()
 const materials = new WeakMap<Scene, PBRCustomMaterial>()
+const weatheredMaterials = new WeakMap<Scene, PBRCustomMaterial>()
 const plateMaterials = new WeakMap<Scene, PBRCustomMaterial>()
+const mailMaterials = new WeakMap<Scene, PBRCustomMaterial>()
 const offsets = new WeakMap<Mesh, Vector2>()
 const underArmor = new WeakMap<Geometry, Geometry>()
 
@@ -41,15 +45,17 @@ function underBreastplate(source: Geometry, gender: CharacterGender) {
     return fitted
 }
 
-function wardrobeMaterial(scene: Scene, plate = false) {
-    const cache = plate ? plateMaterials : materials
+function wardrobeMaterial(scene: Scene, style?: string, weathering?: ArmorWeatheringSettings) {
+    const mail = style === 'mail'
+    const plate = style === 'plate'
+    const cache = plate ? plateMaterials : mail ? mailMaterials : weathering ? weatheredMaterials : materials
     const cached = cache.get(scene)
     if (cached) return cached
-    const material = new PBRCustomMaterial(plate ? 'wardrobe-plate' : 'wardrobe', scene)
+    const material = new PBRCustomMaterial(plate || mail ? 'wardrobe-' + style : 'wardrobe', scene)
     createCharacterMaterial(scene, material.name, '/models/human/wardrobe.jpg', material)
-    if (plate) {
+    if (plate || mail) {
         // UV2 stays fixed when UV1 moves between material colours. Only the
-        // metal needs the cuirass lighting (direct 1.5, environment 1.2).
+        // metal needs the cuirass lighting. Keep skin and leather unchanged.
         const detail = (path: string) => {
             const texture = new Texture(path, scene, { invertY: false })
             texture.gammaSpace = false
@@ -57,23 +63,27 @@ function wardrobeMaterial(scene: Scene, plate = false) {
             texture.wrapU = texture.wrapV = Texture.CLAMP_ADDRESSMODE
             return texture
         }
-        material.bumpTexture = detail('/models/human/plate_normal.png')
-        material.metallicTexture = detail('/models/human/plate_mr.png')
-        material.metallic = 0.75
+        material.bumpTexture = detail(`/models/human/${style}_normal.png`)
+        material.metallicTexture = detail(`/models/human/${style}_mr.png`)
+        material.metallic = mail ? 0.5 : 0.75
         material.useMetallnessFromMetallicTextureBlue = true
         material.useRoughnessFromMetallicTextureAlpha = false
         material.useRoughnessFromMetallicTextureGreen = true
+        const directGain = (mail ? 1.75 : 1.5) / material.directIntensity - 1
+        const environmentGain = (mail ? 1.4 : 1.2) / material.environmentIntensity - 1
         material.Fragment_Before_FinalColorComposition(`
             #if defined(REFLECTIVITY) && !defined(UNLIT)
                 float metal = surfaceMetallicOrReflectivityColorMap.b;
-                finalDiffuse *= 1.0 + 2.0 * metal;
+                float directScale = 1.0 + ${directGain.toFixed(6)} * metal;
+                finalDiffuse *= directScale;
                 finalEmissive *= 1.0 - metal;
                 #ifdef SPECULARTERM
-                    finalSpecularScaled *= 1.0 + 2.0 * metal;
+                    finalSpecularScaled *= directScale;
                 #endif
                 #ifdef REFLECTION
-                    finalIrradiance *= 1.0 + 0.6 * metal;
-                    finalRadianceScaled *= 1.0 + 0.6 * metal;
+                    float environmentScale = 1.0 + ${environmentGain.toFixed(6)} * metal;
+                    finalIrradiance *= environmentScale;
+                    finalRadianceScaled *= environmentScale;
                 #endif
             #endif
         `)
@@ -86,6 +96,18 @@ function wardrobeMaterial(scene: Scene, plate = false) {
             if (max(uvUpdated.x, uvUpdated.y) > 0.5) uvUpdated += garmentTile;
         #endif
     `)
+    if (weathering) {
+        // Every garment tile stays outside the fixed skin and shirt quadrant.
+        material.Fragment_Definitions(`
+            #ifdef ALBEDO
+                #define ARMOR_WEAR_MASK float(max(vAlbedoUV.x, vAlbedoUV.y) > 0.5)
+            #else
+                #define ARMOR_WEAR_MASK 0.0
+            #endif
+        `)
+        // Bind-pose height from the soles to the waistband, in wardrobe units.
+        new ArmorWeathering(material, weathering, EquipSlotModelsCb.LEGS_PLATE.modelId * 0.013, 0.27, 0.025, 3.465)
+    }
     material.onBindObservable.add(mesh => {
         const offset = offsets.get(mesh as Mesh)
         if (offset) material.getEffect().setVector2('garmentTile', offset)
@@ -114,6 +136,7 @@ export class CharacterOutfit {
     private readonly offset = Vector2.Zero()
 
     private selected: Geometry
+    private selectedMaterial?: PBRCustomMaterial
     private covered = false
 
     constructor(private readonly mesh: Mesh, private readonly gender: CharacterGender) {
@@ -132,10 +155,7 @@ export class CharacterOutfit {
         // to a larger geometry. Rebuild the single submesh in both directions.
         this.mesh.releaseSubMeshes()
         geometry.applyToMesh(this.mesh)
-        const scene = this.mesh.getScene()
-        this.mesh.material = this.selected === this.base
-            ? getCharacterBodyMaterial(scene, this.gender)
-            : wardrobeMaterial(scene, this.selected === wardrobes.get(scene)?.get(this.gender)?.get('plate'))
+        this.mesh.material = this.selectedMaterial ?? getCharacterBodyMaterial(this.mesh.getScene(), this.gender)
         ActiveMeshFreezer.invalidate()
     }
 
@@ -148,6 +168,8 @@ export class CharacterOutfit {
             return false
         }
         this.selected = geometry
+        const weathering = outfit === 'player' ? getCharacterArmorWeathering(scene, this.gender) : undefined
+        this.selectedMaterial = wardrobeMaterial(scene, style, weathering)
         this.updateMesh()
         if (outfit === 'player' && modelId) {
             const tile = EquipManager.getItemType(modelId)!.cbData.resolveMaterialAtlasIndex(materialIndex)
@@ -159,6 +181,7 @@ export class CharacterOutfit {
 
     reset() {
         this.selected = this.base
+        this.selectedMaterial = undefined
         this.updateMesh()
         offsets.delete(this.mesh)
     }

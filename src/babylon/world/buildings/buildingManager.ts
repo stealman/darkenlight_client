@@ -5,7 +5,6 @@ import { MyPlayer } from '@/data/myPlayer'
 import type { Ray } from '@babylonjs/core'
 import { segmentAabbHitDistance } from '@/babylon/geometryUtils'
 import { TargetingManager } from '@/gui/targettingManager'
-import { Settings } from '@/settings/settings'
 import { TerrainManager } from '../terrainManager'
 import { HumanHouseBatch } from './humanHouseBatch'
 import { HUMAN_HOUSE_WIDTH } from './humanHouseLayout'
@@ -46,17 +45,20 @@ export const BuildingManager = {
     cabinFloor: null as BuildingFloor | null,
     mausoleumFloor: null as BuildingFloor | null,
     floorBatch: null as OutdoorInstanceBatch | null,
-    detailedFloor: true,
+    get detailedFloor(): boolean { return this.humanHouses?.detail !== 'low' },
     floorViews: new Map<HumanHouseView, {world?: WorldData, revision?: number, height: number, instances: OutdoorInstance[]}>(),
     parent: null as TransformNode | null,
     selectionPreviewBuilding: null as RenderedBuilding | null,
     selectionPreviewStartTime: 0,
 
-    initialize(scene: Scene, parent: TransformNode) {
+    preview: false,
+
+    initialize(scene: Scene, parent: TransformNode, preview = false) {
+        this.preview = preview
         this.cachedBuildings.clear()
         this.floorViews.clear()
         this.floorBatch = null
-        this.detailedFloor = !Settings.isDetalLevelLow()
+        this.mausoleumFloor = null
         this.parent = parent
         this.humanHouses = null
         this.houseVisibility = getHouseVisibility(scene)
@@ -64,8 +66,17 @@ export const BuildingManager = {
         Lights.enableTransparentShadowCasters()
         this.humanHouseFloor = createHumanHouseFloor(HUMAN_HOUSE_WIDTH, HOUSE_DEPTH, WALL_THICKNESS, PILLAR_SIZE)
         this.cabinFloor = createHumanHouseFloor(CABIN_WIDTH, HOUSE_DEPTH, CABIN_WALL_THICKNESS, 0)
-        this.mausoleumFloor = createBuildingFloor(MAUSOLEUM_SIZE, MAUSOLEUM_SIZE, MAUSOLEUM_WALL_THICKNESS,
-            MAUSOLEUM_PILLAR_SIZE, this.detailedFloor)
+    },
+
+    syncPreviewDetail() {
+        const batch = this.humanHouses
+        if (!batch) return
+        const previous = batch.detail
+        batch.syncPreviewDetail()
+        if (previous === batch.detail) return
+        this.mausoleumFloor = null
+        this.floorBatch?.mesh.dispose()
+        this.floorBatch = null
     },
 
     consumeBuildings(data: BuildingData[]) {
@@ -99,10 +110,14 @@ export const BuildingManager = {
         if (!building && isPrimitiveDwelling(data.tp)) building = new PrimitiveCampBuildingView(data, data.tp)
         if (!building) {
             if (!this.humanHouses) {
-                this.humanHouses = new HumanHouseBatch(this.parent.getScene(), this.parent)
+                this.humanHouses = new HumanHouseBatch(this.parent.getScene(), this.parent, this.preview)
                 for (const {mesh} of [this.humanHouses.timber, this.humanHouses.panels, this.humanHouses.glass, this.humanHouses.stone.prefab!]) {
                     Lights.registerSharedLightMesh(mesh)
                 }
+            }
+            if (data.tp === STONE_MAUSOLEUM_TYPE && !this.mausoleumFloor) {
+                this.mausoleumFloor = createBuildingFloor(MAUSOLEUM_SIZE, MAUSOLEUM_SIZE, MAUSOLEUM_WALL_THICKNESS,
+                    MAUSOLEUM_PILLAR_SIZE, this.humanHouses.detail)
             }
             const floor = data.tp === STONE_MAUSOLEUM_TYPE ? this.mausoleumFloor
                 : data.tp === CABIN_TYPE ? this.cabinFloor : this.humanHouseFloor
@@ -339,12 +354,12 @@ export const BuildingManager = {
         return footprints
     },
 
-    renderBuildings(preview = false) {
+    renderBuildings() {
         const world = WorldDataManager.worldDataMap.get(MyPlayer.worldId)
         this.humanHouses?.clear()
         const camp = StaticsManager.primitiveCamp
         this.buildings.forEach((building) => {
-            building.setVisible(preview || building.isVisible())
+            building.setVisible(this.preview || building.isVisible())
             if (!building.visible) return
             if (building instanceof PrimitiveCampBuildingView) {
                 if (camp) building.appendBatchedDwelling(camp, world?.blockMap ?? [])

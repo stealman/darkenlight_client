@@ -103,10 +103,11 @@ class ActionButton {
         this.htmlEl = document.createElement('div')
         this.htmlEl.id = 'act-btn-' + index
         this.htmlEl.className = 'action-button'
-
         this.cooldownOverlayEl = document.createElement('div')
         this.cooldownOverlayEl.className = 'action-button-cooldown-overlay'
-        this.htmlEl.appendChild(this.cooldownOverlayEl)
+        const key = document.createElement('kbd')
+        key.textContent = 'F' + index
+        this.htmlEl.append(this.cooldownOverlayEl, key)
 
         this.htmlEl.onpointerdown = (e) => { e.preventDefault(); this.pointerDown() }
         this.htmlEl.onpointerup = (e) => { e.preventDefault(); this.pointerUp() }
@@ -169,11 +170,10 @@ class ActionButton {
 
     clearBinding() {
         this.actionBinding = null
-        this.htmlEl!.innerHTML = ''
+        this.htmlEl!.querySelector('img')?.remove()
         this.htmlEl!.classList.remove('toggled')
         this.htmlEl!.classList.remove('unavailable')
         this.htmlEl!.classList.remove('action-button--item')
-        this.htmlEl!.appendChild(this.cooldownOverlayEl!)
         this.setCooldownPercent(100)
     }
 
@@ -435,11 +435,17 @@ export const ActionButtonsManager = {
         }
     },
 
+    getSlotCount() {
+        return Settings.isPhoneOrTablet() ? Settings.actionButtonCount : maxActionButtons
+    },
+
     renderActionButtons() {
         this.buttonsPanel1.innerHTML = ''
         this.buttonsPanel2.innerHTML = ''
 
         const layout = Settings.actionButtonsLayout
+        const touch = Settings.isPhoneOrTablet()
+        const count = this.getSlotCount()
         this.buttonsPanel2.style.flexDirection = layout === '2COLUMN' ? 'column' : 'row'
 
         this.actionButtons.forEach((btn, index) => {
@@ -449,15 +455,15 @@ export const ActionButtonsManager = {
             } else {
                 btn.clearBinding()
             }
-            if (index > Settings.actionButtonCount || (!btn.actionBinding && !this.actionButtonCaptureHandler)) return
-            const secondPanel = layout !== '1COLUMN' && index > Settings.actionButtonCount / 2
+            if (touch && (index > count || (!btn.actionBinding && !this.actionButtonCaptureHandler))) return
+            const secondPanel = touch && layout !== '1COLUMN' && index > count / 2
             const actualPanel = secondPanel ? this.buttonsPanel2 : this.buttonsPanel1
             actualPanel.appendChild(btn.htmlEl!)
         })
 
         this.buttonsPanel1.style.display = this.buttonsPanel1.childElementCount ? 'flex' : 'none'
         this.buttonsPanel2.style.display = this.buttonsPanel2.childElementCount ? 'flex' : 'none'
-        this.buttonSizeChanged(Settings.actionButtonSize)
+        this.updateLayout(Settings.actionButtonSize)
         this.refreshItemsAvailability()
     },
 
@@ -884,12 +890,21 @@ export const ActionButtonsManager = {
         window.dispatchEvent(new Event('ui:action-bindings-updated'))
     },
 
-    buttonSizeChanged(newSize: number) {
+    updateLayout(newSize: number) {
         const panelGap = 8
 
         this.actionButtons.forEach((btn) => {
             btn.setSize(newSize)
         })
+
+        GoldManager.setSize(newSize)
+        if (!Settings.isPhoneOrTablet()) {
+            this.buttonsPanel1.style.removeProperty('bottom')
+            this.opportunityButtonsPanel.style.removeProperty('bottom')
+            this.opportunityButtonsPanel.style.removeProperty('right')
+            GuiButtonsManager.setSize(50)
+            return
+        }
 
         if (Settings.actionButtonsLayout == '1COLUMN') {
             this.buttonsPanel1.style.setProperty('bottom', Settings.actionButtonsYOffset + 'px')
@@ -916,7 +931,6 @@ export const ActionButtonsManager = {
         }
 
         GuiButtonsManager.setSize(newSize)
-        GoldManager.setSize(newSize)
     },
 
     refreshItemsAvailability() {

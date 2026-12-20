@@ -8,8 +8,9 @@ import { Materials } from '@/babylon/materials'
 import { trackSpellGlowMesh, untrackSpellGlowMesh } from '@/babylon/gfx/spellGlowLayer'
 import { ElementalWeaponAura } from '@/babylon/gfx/elementalWeaponParticles'
 import { WeaponLightningAura, weaponElementalCharge } from '@/babylon/gfx/weaponLightningEffect'
-import { elementalEffectStrength } from '@/babylon/gfx/enchantmentEffectStrength'
-import type {WeaponElementalDamage} from '@game/game/mechanics/constants'
+import { WeaponAura } from '@/babylon/gfx/weaponAura'
+import { enchantmentStrength, elementalEffectStrength } from '@/babylon/gfx/enchantmentEffectStrength'
+import type { WeaponEffect } from '@/data/items/weaponEffect'
 import { Lights } from '@/babylon/scene/lights'
 import { Settings } from '@/settings/settings'
 import { BabylonUtils } from '@/babylon/utils'
@@ -58,9 +59,10 @@ export class EquipItem {
     weaponTrailTip: TransformNode | null = null
     private weaponTrailWorld: Matrix | null = null
     private powerStrikeTrailActive = false
-    private elementalEnchant?: WeaponElementalDamage
-    private elementalProgress?: number
-    private elementalPose?: { base: Vector3, point: Vector3, boundsWorld?: Matrix }
+    private weaponEffect?: WeaponEffect
+    private effectProgress?: number
+    private effectPose?: { base: Vector3, point: Vector3, boundsWorld?: Matrix }
+    private aura?: WeaponAura
     private elementalAura?: ElementalWeaponAura
     private lightning?: WeaponLightningAura
     hasSwordParticles: boolean = false
@@ -214,7 +216,7 @@ export class EquipItem {
     updateWeaponTrail(instance: Matrix, meshWorld: Matrix) {
         const tip = this.weaponTrailTip, point = this.type.weaponTipInMesh
         const trailActive = tip && point && (this.weaponTrail?.isEnabled() || this.weaponTrailStartDelayEnd > 0)
-        if (!trailActive && !this.elementalEnchant) return
+        if (!trailActive && !this.weaponEffect) return
 
         // Thin instances render with both matrices. Sample the same pose before updating the trail.
         const world = this.weaponTrailWorld ??= Matrix.Identity()
@@ -228,13 +230,13 @@ export class EquipItem {
             tip.computeWorldMatrix(true)
             this.updateWeaponTrailFade()
         }
-        if (this.elementalEnchant && this.type.mesh) {
-            this.updateElementalEffect(this.type.mesh.getScene(), world, point, this.elementalEnchant)
+        if (this.weaponEffect && this.type.mesh) {
+            this.updateWeaponEffect(this.type.mesh.getScene(), world, point, this.weaponEffect)
         }
     }
 
-    private updateElementalEffect(scene: Scene, world: Matrix, tip: Vector3 | null, enchant: WeaponElementalDamage) {
-        const pose = this.elementalPose ??= { base: Vector3.Zero(), point: Vector3.Zero() }
+    private updateWeaponEffect(scene: Scene, world: Matrix, tip: Vector3 | null, enchant: WeaponEffect) {
+        const pose = this.effectPose ??= { base: Vector3.Zero(), point: Vector3.Zero() }
         const bounds = this.type.weaponBoundsInMesh ?? undefined
         let boundsWorld: Matrix | undefined
         if (bounds) {
@@ -253,11 +255,14 @@ export class EquipItem {
             Vector3.TransformCoordinatesFromFloatsToRef(0, 0.07, 0, world, pose.base)
             Vector3.TransformCoordinatesFromFloatsToRef(0, 0.36, 0, world, pose.point)
         }
-        const charge = weaponElementalCharge(this.elementalProgress)
-        if (enchant.element === 'air') {
+        const charge = weaponElementalCharge(this.effectProgress)
+        if ('kind' in enchant) {
+            const aura = this.aura ??= new WeaponAura(scene, enchant.kind)
+            aura.update(pose.base, pose.point, Date.now(), enchantmentStrength(enchant.ratio), charge, bounds, boundsWorld)
+        } else if (enchant.element === 'air') {
             const lightning = this.lightning ??= new WeaponLightningAura(scene)
             const time = Date.now()
-            if (bounds && boundsWorld && this.elementalProgress === undefined) {
+            if (bounds && boundsWorld && this.effectProgress === undefined) {
                 lightning.updateIdle(bounds, boundsWorld, time, enchant.percent)
             } else {
                 lightning.update(pose.base, pose.point, time, enchant.percent, charge, bounds, boundsWorld)
@@ -265,29 +270,35 @@ export class EquipItem {
         } else {
             const aura = this.elementalAura ??= new ElementalWeaponAura(scene, enchant.element)
             aura.update(pose.base, pose.point, elementalEffectStrength(enchant.percent), charge, bounds, boundsWorld,
-                this.elementalProgress !== undefined)
+                this.effectProgress !== undefined)
         }
     }
 
-    setWeaponElementalEffect(enchant?: WeaponElementalDamage, progress?: number) {
-        const next = enchant && enchant.percent > 0 ? enchant : undefined
-        if (next?.element !== this.elementalEnchant?.element) {
+    setWeaponEffect(enchant?: WeaponEffect, progress?: number) {
+        const kind = enchant && 'kind' in enchant ? enchant.kind : undefined
+        if (enchant?.element !== this.weaponEffect?.element || (this.aura && this.aura.kind !== kind)) {
+            this.aura?.dispose()
+            this.aura = undefined
             this.lightning?.dispose()
             this.lightning = undefined
             this.elementalAura?.dispose()
             this.elementalAura = undefined
         }
-        this.elementalEnchant = next
-        this.elementalProgress = progress
+        this.weaponEffect = enchant
+        this.effectProgress = progress
+    }
+
+    onWeaponParry() {
+        this.aura?.onParry()
     }
 
     getLightningOrigin() {
-        return this.lightning && this.elementalPose?.point
+        return this.lightning && this.effectPose?.point
     }
 
-    setWeaponTrailEnabled(enabled: boolean, powerStrike: boolean = false, elementalSwing?: WeaponElementalDamage) {
+    setWeaponTrailEnabled(enabled: boolean, powerStrike: boolean = false, enchantedSwing?: WeaponEffect) {
         if (enabled) {
-            if (elementalSwing && !powerStrike) {
+            if (enchantedSwing && !powerStrike) {
                 this.stopWeaponTrailImmediately()
                 return
             }
@@ -765,7 +776,7 @@ export const EquipManager = {
 
     removeEquippedItem(item: EquipItem) {
         item.stopWeaponTrailImmediately()
-        item.setWeaponElementalEffect()
+        item.setWeaponEffect()
         if (item.particleSystem) {
             item.particleSystem.stop()
             item.particleSystem.dispose()

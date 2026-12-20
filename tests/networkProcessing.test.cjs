@@ -71,26 +71,33 @@ test('danger skull counts arrive with spawns and update only in the current worl
 
 test('monster spawn forwards initial aggro and the server-selected weapon model', async () => {
     const renderData = []
+    const monsters = new Map([[42, {}], [43, {}]])
     const {MessageProcessor} = loadModule('network/messageProcessor.ts', {
-        '@/babylon/monsters/monsterManager': {MonsterManager: {addMonster(...args) {renderData.push(args.slice(-2))}, monsters: new Map()}},
+        '@/babylon/monsters/monsterManager': {MonsterManager: {addMonster(...args) {renderData.push(args.slice(-2))}, monsters}},
         '@/data/monsterCatalog': {MonsterCatalog: {get() {}}},
     })
     const spawn = {id: 42, tp: 70, x: 2, z: 3, hpp: 100}
     await MessageProcessor.processResponse([
-        {t: 3, d: {...spawn, weaponModelId: 550, hasAggro: true}}, {t: 3, d: {...spawn, id: 43, tp: 71}},
+        {t: 3, d: {...spawn, weaponModelId: 550, hasAggro: true, aggroOnYou: true}}, {t: 3, d: {...spawn, id: 43, tp: 71}},
     ])
     assert.deepEqual(renderData, [[550, true], [undefined, false]])
+    assert.equal(monsters.get(42).aggroOnYou, true)
+    assert.equal(monsters.get(43).aggroOnYou, false)
 })
 
-test('aggro changes update the monster model only in the current world', async () => {
+test('aggro switches update personal threat independently of combat animation in the current world', async () => {
     const model = {setHasAggro(value) {this.hasAggro = value}}
+    const monster = {model}
     const {MessageProcessor} = loadModule('network/messageProcessor.ts', {
-        '@/babylon/monsters/monsterManager': {MonsterManager: {monsters: new Map([[42, {model}]])}},
+        '@/babylon/monsters/monsterManager': {MonsterManager: {monsters: new Map([[42, monster]])}},
         '@/data/myPlayer': {MyPlayer: {worldId: 7}},
     })
-    const send = (worldId, hasAggro) => MessageProcessor.processResponse([{t: 118, d: {id: 42, worldId, hasAggro}}])
-    await send(7, true)
+    const send = (worldId, hasAggro, aggroOnYou = false) => MessageProcessor.processResponse([{t: 118, d: {id: 42, worldId, hasAggro, aggroOnYou}}])
+    await send(7, true, true)
     await send(8, false)
+    assert.equal(monster.aggroOnYou, true)
+    await send(7, true)
+    assert.equal(monster.aggroOnYou, false)
     assert.equal(model.hasAggro, true)
     await send(7, false)
     assert.equal(model.hasAggro, false)

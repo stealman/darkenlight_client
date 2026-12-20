@@ -62,13 +62,6 @@ function tile(style, source, sx, sy) {
                 ? [0.66, 1.07, 1.54, 1.12, 0.77].map(rgb)
                 : [0.75, 1.52, 1.17, 0.82].map(rgb)
     for (let x = 0; x < 256; x += 32) fill(x, 0, 32, 256, gradient(x, 0, x + 32, 0, colors))
-    if (style === 'mail') {
-        // Keep the high-contrast oversized links from the original artist's tile.
-        for (let y = 0; y < 256; y += 50)
-            for (let x = 0; x < 256; x += 76) {
-                c.drawImage(source, sx + 8, sy + 67, 58, 45, x, y, 76, 50)
-            }
-    }
     if (plate) {
         for (let y of [36, 74, 114, 148, 185]) {
             for (let x = 0; x < 256; x++) {
@@ -125,10 +118,53 @@ function tile(style, source, sx, sy) {
     }
 }
 
+// Compact the upper part of the Tripo texture to make room for the weave.
+// The belt island at the right edge straddles the cut and stays in place.
+const mailBootLimit = 0.56
+const mailBootScale = 0.72
+const mailStrip = [2, 106, 216, 123]
+
+export function mailUV(u, v, panel, y, height, female) {
+    if (!panel) {
+        const packed = v < mailBootLimit && (v < 0.52 || y < 0.45)
+        return [u, packed ? v * mailBootScale : v]
+    }
+    // The leg islands are a quarter turn apart. Use fitted height for
+    // the repeat so shorter thighs keep the same gauge as the hauberk.
+    const around = panel > 0 ? v - 0.75 : u - 0.705
+    const row = 49 + (3.34 - height) * (female ? 53 : 51)
+    const column = 167 + around * (female ? 201 : 207)
+    return [row / 256, column / 256]
+}
+
+// Use the same three-by-three link repeat for colour and normals.
+function mailWeave(ctx, source, x = 0, y = 0) {
+    const [left, top, width, height] = mailStrip
+    ctx.save()
+    ctx.translate(x, y)
+    ctx.beginPath()
+    ctx.rect(...mailStrip)
+    ctx.clip()
+    for (let u = left; u < left + width; u += 42)
+        for (let v = top; v < top + height; v += 33)
+            ctx.drawImage(source, x + 47, y + 162, 42, 47, u, v, 42, 33)
+    ctx.restore()
+}
+
 // Build a colour ramp for each material from the actual breastplate atlas.
 // Matching texels in the steel tile and its variants carry the same shading.
-async function plateTiles(material) {
-    const load = (texture) => loadImage(Buffer.from(texture.getImage()))
+async function armorTiles(material, style) {
+    const mail = style === 'mail'
+    const load = async (texture) => {
+        const src = await loadImage(Buffer.from(texture.getImage()))
+        if (!mail) return src
+        const packed = createCanvas(src.width, src.height)
+        const g = packed.getContext('2d')
+        g.drawImage(src, 0, 0)
+        const h = src.height * mailBootLimit
+        g.drawImage(src, 0, 0, src.width, h, 0, 0, src.width, h * mailBootScale)
+        return packed
+    }
     const base = await load(material.getBaseColorTexture())
     const normal = await load(material.getNormalTexture())
     const properties = await load(material.getMetallicRoughnessTexture())
@@ -137,32 +173,48 @@ async function plateTiles(material) {
     ctx.fillStyle = '#8080ff'
     ctx.fillRect(0, 0, 512, 512)
     ctx.drawImage(normal, 0, 16, 512, 496)
-    await writeFile(dir + 'human/plate_normal.png', map.toBuffer('image/png'))
+    if (mail) {
+        ctx.save()
+        ctx.translate(0, 16)
+        ctx.scale(2, 496 / 256)
+        mailWeave(ctx, await image('equip/armors/chain_mail_normal.png'))
+        ctx.restore()
+    }
+    await writeFile(dir + 'human/' + style + '_normal.png', map.toBuffer('image/png'))
     ctx.fillStyle = '#ffff00'
     ctx.fillRect(0, 0, 512, 512)
     ctx.drawImage(properties, 0, 16, 512, 496)
     const mr = ctx.getImageData(0, 0, 512, 512)
-    // Bring polished Tripo metal up to the satin finish of the cuirass
-    // (roughness 0.9), preserving local variations and the leather mask.
+    // Match the finish of the cuirass, preserving local variations and the leather mask.
     for (let i = 16 * 512 * 4; i < mr.data.length; i += 4) {
-        mr.data[i + 1] = 192 + mr.data[i + 1] * 0.47
-        mr.data[i + 2] = Math.max(0, (mr.data[i + 2] - 48) * 1.4)
+        mr.data[i + 1] = (mail ? 215 : 192) + mr.data[i + 1] * 0.47
+        mr.data[i + 2] = mail ? mr.data[i + 2] * 2 : (mr.data[i + 2] - 48) * 1.4
     }
     ctx.putImageData(mr, 0, 0)
-    await writeFile(dir + 'human/plate_mr.png', map.toBuffer('image/png'))
+    if (mail) {
+        ctx.save()
+        ctx.translate(0, 16)
+        ctx.scale(2, 496 / 256)
+        ctx.fillStyle = '#ffffff'
+        ctx.fillRect(...mailStrip)
+        ctx.restore()
+    }
+    await writeFile(dir + 'human/' + style + '_mr.png', map.toBuffer('image/png'))
 
     ctx.drawImage(properties, 0, 0, 256, 256)
     const mask = ctx.getImageData(0, 0, 256, 256).data
     ctx.drawImage(base, 0, 0, 256, 256)
     const source = ctx.getImageData(0, 0, 256, 256).data
-    const chest = await image('equip/armors/plate_armor.jpg')
+    const chest = await image(mail ? 'equip/armors/chain_mail.jpg' : 'equip/armors/plate_armor.jpg')
     ctx.drawImage(chest, 0, 0, 256, 256, 0, 0, 256, 256)
-    const steel = ctx.getImageData(0, 0, 256, 256).data
+    // Exclude the fixed leather trim from the chain mail colour samples.
+    const sample = mail ? [32, 36, 66, 53] : [0, 0, 256, 256]
+    const steel = ctx.getImageData(...sample).data
     const tile = ctx.createImageData(256, 256)
     for (let t = 0; t < 16; t++) {
         const x = t % 4 * 256, y = Math.floor(t / 4) * 256
         ctx.drawImage(chest, x, y, 256, 256, 0, 0, 256, 256)
-        const variant = ctx.getImageData(0, 0, 256, 256).data
+        const variant = ctx.getImageData(...sample).data
         const ramp = Array.from({ length: 256 }, () => [0, 0, 0, 0])
         for (let i = 0; i < steel.length; i += 4) {
             const bin = ramp[steel[i]]
@@ -174,9 +226,9 @@ async function plateTiles(material) {
         for (let j = 1; j < ramp.length; j++) if (!ramp[j][3]) ramp[j] = ramp[j - 1]
         for (let j = ramp.length - 2; j >= 0; j--) if (!ramp[j][3]) ramp[j] = ramp[j + 1]
         for (let i = 0; i < source.length; i += 4) {
-            const metal = Math.min(1, Math.max(0, (mask[i + 2] - 48) / 170))
+            const metal = mail ? Math.min(1, mask[i + 2] / 85) : Math.min(1, Math.max(0, (mask[i + 2] - 48) / 170))
             // Neutralise the baked bronze cast before tinting the steel.
-            const tone = Math.min(228, Math.round(source[i + 1] * 0.75 + 70))
+            const tone = mail ? source[i] : Math.min(228, Math.round(source[i + 1] * 0.75 + 70))
             const bin = ramp[tone]
             for (let k = 0; k < 3; k++) {
                 const tinted = bin[k] / bin[3]
@@ -184,31 +236,33 @@ async function plateTiles(material) {
             }
             tile.data[i + 3] = 255
         }
-        c.putImageData(tile, x, 1024 + y)
-    }
-}
-
-export async function makeAtlas(plate) {
-    c.drawImage(await image('human/human_male.jpg'), 0, 0, 512, 512)
-    c.drawImage(await image('human/human_female.png'), 512, 0, 512, 512)
-    for (const [style, file, x, y] of [
-        ['mail', 'chain', 1024, 0],
-        ['leather', 'leather', 1024, 1024],
-    ]) {
-        const texture = await image('equip/armors/' + file + '_leg.jpg')
-        for (let i = 0; i < 16; i++) {
-            const u = (i % 4) * 256,
-                v = Math.floor(i / 4) * 256
+        c.putImageData(tile, (mail ? 1024 : 0) + x, (mail ? 0 : 1024) + y)
+        if (mail) {
             c.save()
-            c.translate(x + u, y + v)
-            c.beginPath()
-            c.rect(0, 0, 256, 256)
-            c.clip()
-            tile(style, texture, u, v)
+            c.translate(1024, 0)
+            mailWeave(c, chest, x, y)
             c.restore()
         }
     }
-    await plateTiles(plate)
+}
+
+export async function makeAtlas(plate, mail) {
+    c.drawImage(await image('human/human_male.jpg'), 0, 0, 512, 512)
+    c.drawImage(await image('human/human_female.png'), 512, 0, 512, 512)
+    const leather = await image('equip/armors/leather_leg.jpg')
+    for (let i = 0; i < 16; i++) {
+        const u = (i % 4) * 256,
+            v = Math.floor(i / 4) * 256
+        c.save()
+        c.translate(1024 + u, 1024 + v)
+        c.beginPath()
+        c.rect(0, 0, 256, 256)
+        c.clip()
+        tile('leather', leather, u, v)
+        c.restore()
+    }
+    await armorTiles(plate, 'plate')
+    await armorTiles(mail, 'mail')
     for (const [i, style] of ['watch', 'robe', 'tunic', 'watchSteel'].entries()) {
         c.save()
         c.translate(i * 256, 512)

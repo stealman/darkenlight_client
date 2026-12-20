@@ -274,21 +274,23 @@ test('mausoleum gates and their shadow bars swing out of the doorway on all four
     const {setDoorTransform} = load('@/babylon/world/buildings/humanHouseLayout')
     const hinge = core.Matrix.Identity()
     for (const facing of ['+X', '-X', '+Z', '-Z']) {
-        const layout = createMausoleum(facing, 37)
-        const {masonry, doorParts, gateBars, yaw} = layout
-        assert.ok(masonry.some(p => p.wall) && masonry.some(p => p.roof && p.exposed))
-        for (const {matrix} of [...masonry, ...doorParts]) assert.ok(matrix.determinant() > 0)
-        const local = core.Matrix.RotationY(-yaw)
-        const bars = progress => gateBars.map(i => {
-            const right = i >= doorParts.length / 2
-            setDoorTransform(hinge, core.Vector3.Zero(), layout, progress, right)
-            return doorParts[i].matrix.multiply(hinge).multiply(local).getTranslation()
-        })
-        const closed = bars(0), open = bars(1)
-        assert.ok(closed.some(p => Math.abs(p.x) < .1))
-        assert.ok(closed.every(p => Math.abs(p.z - 2.11) < .05))
-        assert.ok(open.every(p => Math.abs(p.x) > .70 && p.z > 2.11))
-        assert.ok(open.some(p => p.x > 0) && open.some(p => p.x < 0))
+        for (const detail of ['high', 'medium', 'low']) {
+            const layout = createMausoleum(facing, 37, detail)
+            const {masonry, doorParts, gateBars, yaw} = layout
+            assert.ok(masonry.some(p => p.wall) && masonry.some(p => p.roof && p.exposed))
+            for (const {matrix} of [...masonry, ...doorParts]) assert.ok(matrix.determinant() > 0)
+            const local = core.Matrix.RotationY(-yaw)
+            const bars = progress => gateBars.map(i => {
+                const right = i >= doorParts.length / 2
+                setDoorTransform(hinge, core.Vector3.Zero(), layout, progress, right)
+                return doorParts[i].matrix.multiply(hinge).multiply(local).getTranslation()
+            })
+            const closed = bars(0), open = bars(1)
+            assert.ok(closed.some(p => Math.abs(p.x) < .1))
+            assert.ok(closed.every(p => Math.abs(p.z - 2.11) < .05))
+            assert.ok(open.every(p => Math.abs(p.x) > .70 && p.z > 2.11))
+            assert.ok(open.some(p => p.x > 0) && open.some(p => p.x < 0))
+        }
     }
 })
 
@@ -310,7 +312,7 @@ test('existing building index covers rotated houses, large sheds, mausoleums and
     dependencies['./houseVisibility'] = {getHouseVisibility: () => ({reset() {}})}
     dependencies['../stonePathLayout'] = {visitBuildingFloorStones() {}}
     dependencies['./humanHouseBatch'] = {HumanHouseBatch: class {
-        timber = {}; panels = {}; glass = {}; stone = {prefab: {}}
+        detail = 'high'; timber = {}; panels = {}; glass = {}; stone = {prefab: {}}
     }}
     dependencies['./primitiveCampBuildingView'] = {PrimitiveCampBuildingView: class {}}
     const {BuildingManager: manager} = load('@/babylon/world/buildings/buildingManager')

@@ -16,8 +16,9 @@ function loadModule(path, dependencies, clock = Date, globals = {}) {
     return exports
 }
 
+const weaponEffects = loadModule('data/items/weaponEffect.ts', {}, Date, {Map})
 function loadWeaponEffects(core) {
-    const strength = loadModule('babylon/gfx/enchantmentEffectStrength.ts', {})
+    const strength = loadModule('babylon/gfx/enchantmentEffectStrength.ts', {'@/data/items/weaponEffect': weaponEffects})
     const glow = loadModule('babylon/gfx/spellGlowLayer.ts', {'@babylonjs/core': core})
     const ribbons = loadModule('babylon/gfx/lightningRibbons.ts', {'@babylonjs/core': core, './spellGlowLayer': glow})
     const groundSparks = loadModule('babylon/gfx/lightningGroundSparks.ts', {'@babylonjs/core': core, './lightningRibbons': ribbons})
@@ -44,7 +45,10 @@ function loadWeaponEffects(core) {
         './elementalGroundImpact': elementalGroundImpact, './elementalWeaponParticles': enchantParticles,
         '@/babylon/scene/lighting/impactLighting': impactLighting,
     })
-    return {elemental, enchantParticles, flameWake, lightning, impactLighting, glow, strength}
+    const weaponAura = loadModule('babylon/gfx/weaponAura.ts', {
+        '@babylonjs/core': core, './lightningRibbons': ribbons, './elementalWeaponParticles': enchantParticles,
+    })
+    return {elemental, enchantParticles, flameWake, lightning, impactLighting, glow, strength, weaponAura}
 }
 
 test('aggro alert pulses above the HP bar for five seconds and ignores other worlds', () => {
@@ -137,6 +141,7 @@ test('sitting shares one bench lookup every five frames and movement interrupts 
 
 test('every wand uses light mace swings and every staff uses warhammer swings', () => {
     const items = loadModule('data/items/item.ts', {
+        './weaponEffect': weaponEffects,
         '@game/character/items/codebook/armorsCodebook': {LeatherArmorModelIds: {}},
     })
     const {CharacterModel} = loadModule('babylon/character/characterModel.ts', {'@/data/items/item': items})
@@ -353,9 +358,10 @@ test('weapon trail follows the rendered tip for item offsets and full bone attac
     scene.activeCamera.getViewMatrix()
     let now = 1000
     const compactMaterial = new core.StandardMaterial('compact test trail', scene)
-    const {enchantParticles, lightning, strength} = loadWeaponEffects(core)
+    const {enchantParticles, lightning, strength, weaponAura} = loadWeaponEffects(core)
     const {EquipItem, EquipItemType, EquipManager} = loadModule('babylon/item/equipManager.ts', {
         '@babylonjs/core': core,
+        '@/babylon/gfx/weaponAura': weaponAura,
         '@/babylon/gfx/elementalWeaponParticles': enchantParticles,
         '@/babylon/gfx/enchantmentEffectStrength': strength,
         '@/babylon/gfx/weaponLightningEffect': lightning,
@@ -419,7 +425,7 @@ test('weapon trail follows the rendered tip for item offsets and full bone attac
         const bounds = new core.BoundingBox(new Vector3(-0.15, 0.41, -0.035), new Vector3(0.13, 1.03, 0.045),
             Matrix.RotationZ(-0.47).multiply(Matrix.Translation(0.12, -0.04, 0.028)))
         type.weaponBoundsInMesh = bounds
-        item.setWeaponElementalEffect({element: 'air', percent: 20})
+        item.setWeaponEffect({element: 'air', percent: 20})
         EquipManager.onFrame()
         assert.ok(item.getLightningOrigin().equalsWithEpsilon(transformed))
         const aura = scene.getMeshByName('weaponLightningCharge')
@@ -455,7 +461,7 @@ test('weapon trail follows the rendered tip for item offsets and full bone attac
         }
         assert.ok(sampleCenters.size > 6, 'idle arcs sample different parts of the rotating blade box')
         assert.ok(longestArc > (bounds.maximum.y - bounds.minimum.y) * 0.5, 'idle arcs can span over half the blade box length')
-        item.setWeaponElementalEffect({element: 'air', percent: 20}, 0.4)
+        item.setWeaponEffect({element: 'air', percent: 20}, 0.4)
         const sparkBands = new Set(), sparkFaces = new Set()
         for (let frame = 0; frame < 80; frame++) {
             now += 19
@@ -480,7 +486,7 @@ test('weapon trail follows the rendered tip for item offsets and full bone attac
         }
         assert.equal(sparkBands.size, 4, 'charged sparks start in every quarter of the rotating blade box')
         assert.equal(sparkFaces.size, 2, 'charged sparks break away from both faces')
-        item.setWeaponElementalEffect({element: 'fire', percent: 20}, 0.82)
+        item.setWeaponEffect({element: 'fire', percent: 20}, 0.82)
         assert.equal(aura.isDisposed(), true)
         EquipManager.onFrame()
         const flame = scene.particleSystems.find(system => system.name === 'elementalWeaponAura-fire-flame')
@@ -491,7 +497,21 @@ test('weapon trail follows the rendered tip for item offsets and full bone attac
         const onBlade = Vector3.TransformCoordinates(origin, worldToBox)
         assert.ok(onBlade.y >= bounds.minimum.y && onBlade.y <= bounds.maximum.y)
         assert.ok(onBlade.z < bounds.minimum.z || onBlade.z > bounds.maximum.z)
-        item.setWeaponElementalEffect()
+        for (const kind of Object.keys(weaponEffects.weaponEffectReference)) {
+            item.setWeaponEffect({kind, ratio: .75})
+            EquipManager.onFrame()
+            const meshes = scene.meshes.filter(mesh => mesh.name.startsWith('weaponAura-'))
+            assert.equal(meshes.length, 1)
+            assert.equal(meshes[0].name, 'weaponAura-' + kind)
+            item.setWeaponEffect({kind, ratio: 2}, .95)
+            EquipManager.onFrame()
+            assert.ok(meshes[0].getVerticesData('position').every(Number.isFinite))
+            assert.ok(meshes[0].getVerticesData('color').some((value, i) => i % 4 === 3 && value > 0))
+            assert.equal(meshes[0].isDisposed(), false)
+        }
+        item.setWeaponEffect()
+        assert.ok(!scene.meshes.some(mesh => mesh.name.startsWith('weaponAura-')))
+        assert.ok(!scene.particleSystems.some(system => system.name.startsWith('weaponPoison-')))
         assert.ok(!scene.particleSystems.includes(flame))
         item.disposeWeaponTrail()
     } finally {
@@ -501,12 +521,14 @@ test('weapon trail follows the rendered tip for item offsets and full bone attac
 })
 
 test('elemental visual strength has a half-strength floor and grows more slowly toward the cap', () => {
-    const {elementalEffectStrength: strength} = loadModule('babylon/gfx/enchantmentEffectStrength.ts', {})
+    const {elementalEffectStrength: strength} = loadModule('babylon/gfx/enchantmentEffectStrength.ts', {'@/data/items/weaponEffect': weaponEffects})
     assert.equal(strength(0), 0)
     assert.equal(strength(2), 0.5)
     assert.equal(strength(5), 0.5)
     assert.equal(strength(20), 1)
-    assert.equal(strength(35), 1)
+    assert.ok(strength(20) < strength(35) && strength(35) < strength(45))
+    assert.ok(strength(45) < strength(60) && strength(1e6) <= 1.25)
+    assert.equal(strength(Infinity), 0)
     assert.ok(strength(10) - strength(5) > strength(20) - strength(15))
 })
 
@@ -523,7 +545,7 @@ test('elemental weapon auras ramp along the blade and hits layer distinct bursts
         const plugin = receiver.pluginManager.getPlugin('ImpactLighting')
         const tints = new Set()
         const base = core.Vector3.Zero(), tip = new core.Vector3(0, 1, 0)
-        for (const [element, primary] of [['fire', 'flame'], ['water', 'shard'], ['nature', 'venom']]) {
+        for (const [element, primary] of [['fire', 'flame'], ['water', 'shard'], ['nature', 'leaf']]) {
             const aura = new ElementalWeaponAura(scene, element)
             aura.update(base, tip, .5, .12)
             const layers = scene.particleSystems.filter(system => system.name.startsWith('elementalWeaponAura'))
@@ -1084,6 +1106,10 @@ test('confirmed enchanted hits trigger elemental splashes and reuse monster atta
         '@/settings/settings': {Settings},
         '@/babylon/gfx/gfxManager': {GfxManager: {scene: {}, addEffect: effect => effects.push(effect)}},
         '@/babylon/gfx/elementalWeaponEffect': {ElementalWeaponImpactEffect},
+        '@/babylon/gfx/weaponAuraImpact': loadModule('babylon/gfx/weaponAuraImpact.ts', {
+            '@babylonjs/core': core,
+            './enchantmentEffectStrength': loadWeaponEffects(core).strength,
+        }),
         '@/babylon/gfx/hitSparkEffect': {HitSparkEffect: class {}},
     })
     const enchant = {element: 'water', percent: 18}
@@ -1111,6 +1137,13 @@ test('confirmed enchanted hits trigger elemental splashes and reuse monster atta
     finishAutoAttack.call(actor, {res: {h: 'h', el: enchant, tgt: {hpp: 70}}})
     assert.equal(effects.length, before + 1, 'low shows the elemental impact')
     assert.ok(effects.at(-1) instanceof ElementalWeaponImpactEffect)
+    actor.attackEffect = {kind: 'lifeDrain', ratio: 1}
+    finishAutoAttack.call(actor, {res: {h: 'h', el: enchant, tgt: {hpp: 66}}})
+    assert.equal(effects.length, before + 1, 'suppressed element stays hidden even when the hit carries damage')
+    finishAutoAttack.call(actor, {res: {h: 'h', el: enchant, ld: 2, tgt: {hpp: 61}}})
+    assert.equal(effects.length, before + 2, 'confirmed drain produces exactly one effect')
+    assert.equal(effects.at(-1).effect.kind, 'lifeDrain')
+    actor.attackEffect = undefined
     for (const [element, type, filename] of [
         ['fire', MonsterAttackSoundTypes.FLAME, 'common-att-flame.ogg'],
         ['nature', MonsterAttackSoundTypes.SPIDER, 'att-spider.ogg'],
@@ -1798,6 +1831,7 @@ test('ground item labels use rarity colors at full opacity and during fades', ()
     const channels = {'--ui-success': '148, 194, 152', '--ui-item-quality-prefix': '145, 205, 255'}
     let styleReads = 0
     const {Item} = loadModule('data/items/item.ts', {
+        './weaponEffect': weaponEffects,
         '@/i18n': {t: key => key},
         '@game/character/items/codebook/armorsCodebook': {LeatherArmorModelIds: {body: 1, head: 2, arms: 3, legs: 4}},
     }, Date, {Map})

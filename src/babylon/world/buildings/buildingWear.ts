@@ -4,6 +4,8 @@ import type { BuildingAppearance } from '@game/world/buildings/buildingAppearanc
 import { createStaticVariation } from '../statics/staticVariation'
 import { MaterialEnum1 } from '@/babylon/materials'
 
+export type BuildingDetail = 'low' | 'medium' | 'high'
+
 export const HOUSE_PART = {board: 0, roof: 1, roofTimber: 2, hardware: 3, timber: 4, tileDebris: 5,
     plaster: 6, fieldstone: 7, planks: 8, shutter: 9, floor: 10, foundation: 11, log: 12, roofPlaster: 13, roofWindow: 14, ridge: 15} as const
 export const roofTileToneLabels = {
@@ -48,7 +50,7 @@ export function isRoofTile(kind: BuildingTimberPart['kind']) {
 
 export function applyBuildingWear(shell: BuildingTimberPart[], masonry: BuildingStonePart[],
     seed: number, width: number, depth: number, options: BuildingAppearance,
-    chimney?: {center: Vector3, height: number}) {
+    detail: BuildingDetail, chimney?: {center: Vector3, height: number}) {
     const level = (value: number | undefined, min: number, fallback: number) =>
         Number.isFinite(value) ? Math.max(min, Math.min(10, Math.round(value!))) : fallback
     const imprecision = (10 - level(options.precision, 1, BUILDING_WEAR_DEFAULTS.precision)) / 9
@@ -116,8 +118,10 @@ export function applyBuildingWear(shell: BuildingTimberPart[], masonry: Building
         const breakBeam = longBeam && damage >= 0.3 && variation.unit(index, 17) < damage * 0.38
         const breakPart = isBoard && variation.unit(index, 16) < damage * 0.15
         const breakBoard = breakPart && longest > 0.7 && variation.unit(index, 18) < 0.65
-        const pieces = (longBeam && imprecision > 0.25) || breakBeam ? 4
-            : breakBoard || (wearProfile === 'post' && imprecision > 0) ? 2 : 1
+        // A broken beam needs a real gap even at low detail. Intact beams can stay in one piece.
+        const pieces = breakBeam ? 4 : breakBoard ? 2 : detail === 'low' ? 1
+            : longBeam && imprecision > 0.25 ? (detail === 'high' ? 4 : 2)
+            : wearProfile === 'post' && imprecision > 0 ? 2 : 1
         const lostPiece = breakBeam || breakBoard ? Math.floor(variation.unit(index, 19) * pieces) : breakPart ? 0 : -1
         for (let piece = 0; piece < pieces; piece++) {
             const seedIndex = index * 4 + piece + 10000
@@ -127,6 +131,7 @@ export function applyBuildingWear(shell: BuildingTimberPart[], masonry: Building
             if (piece === lostPiece) {
                 timber.push({...part, kind: HOUSE_PART.timber, matrix: fallen(segment, seedIndex)})
             } else if (pieces > 1) timber.push({...part, matrix: segment})
+            else if (wearProfile === 'post' || (detail === 'low' && longBeam)) timber.push(part)
             else timber.push({...part, matrix: irregular(matrix, seedIndex, wearProfile === 'fence' ? imprecision * 0.45 : imprecision,
                 wearProfile === 'fence' ? 0.014 : isBoard ? 0.030 : 0.022)})
         }

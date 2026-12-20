@@ -72,6 +72,8 @@ div#opportunity-action-buttons {
     padding: 4px;
 }
 
+#opportunity-action-buttons [data-primary="true"] { order: -1; }
+
 div#opportunity-action-buttons div.gui-action-button,
 div#gui-buttons div.gui-action-button {
     box-sizing: border-box;

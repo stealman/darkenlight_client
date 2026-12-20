@@ -4,11 +4,13 @@ import { Builder } from '@/babylon/builder'
 import { MaterialEnumTrans, Materials, TerrainEnum1 } from '@/babylon/materials'
 import type { MapBlock } from '@/data/worldDataManager'
 import { Settings } from '@/settings/settings'
-import { createHouseMasonryBatch, createHouseMasonryCutoutMaterial } from '../masonryBatch'
+import { createHouseMasonryBatch, createHouseMasonryCutoutMaterial, setHouseMasonryGeometry } from '../masonryBatch'
 import { MASONRY_TOP_EXPOSURE } from '../masonryTopWeathering'
 import { STATIC_TERRAIN_CONTACT_ATTRIBUTE } from '../statics/staticTerrainContact'
 import { updateWorldInstanceBuffers, uploadWorldInstanceMatrixRange } from '../worldInstanceBuffers'
 import { Prefab } from '../worldRenderer'
+import type { BuildingDetail } from './buildingWear'
+import { slatePanelGeometry } from './slateRoof'
 import slatePanel from './slatePanel.json'
 import { createHouseMaterial, createSlateMaterial, HOUSE_SURFACE } from './houseMaterial'
 import { HOUSE_PART, isRoofTile } from './buildingWear'
@@ -51,12 +53,30 @@ export function houseSnowAmount(tile?: MapBlock) {
     return tile?.snowed ? 0.86 : tile?.type === TerrainEnum1.TERRAIN_GRASS_WINTER.index ? 0.57 : 0
 }
 
+function currentDetail(): BuildingDetail {
+    return Settings.isDetalLevelLow() ? 'low' : Settings.isDetailLevelMedium() ? 'medium' : 'high'
+}
+
+function slateVertexData(detail: BuildingDetail) {
+    const panel = slatePanelGeometry(slatePanel, detail)
+    const data = new VertexData()
+    data.positions = panel.positions
+    data.indices = panel.indices
+    data.uvs = panel.uvs
+    data.normals = []
+    VertexData.ComputeNormals(data.positions, data.indices, data.normals)
+    // Keep exposure on a standard channel when cloning the blended geometry.
+    data.uvs2 = panel.exposure.flatMap((shade, i) => [shade, panel.positions[i * 3 + 2] + 0.5])
+    return data
+}
+
 export class HumanHouseBatch {
+    detail = currentDetail()
     readonly timber: Prefab
     readonly glass: Prefab
     readonly panels: Prefab
     private readonly panelCutout: HouseCutoutBatch
-    readonly stone = createHouseMasonryBatch()
+    readonly stone = createHouseMasonryBatch(this.detail === 'high')
     private readonly visibility: ReturnType<typeof getHouseVisibility>
     private readonly timberCutout: HouseCutoutBatch
     private readonly stoneCutout: HouseCutoutBatch
@@ -85,15 +105,7 @@ export class HumanHouseBatch {
         this.timber = new Prefab(timber)
         this.glass = new Prefab(glass)
         const cover = new Mesh('houseSlate', scene)
-        const data = new VertexData()
-        data.positions = slatePanel.positions
-        data.indices = slatePanel.indices
-        data.uvs = slatePanel.uvs
-        data.normals = []
-        VertexData.ComputeNormals(data.positions, data.indices, data.normals)
-        // Use a standard channel retained by Babylon when cloning the blended geometry.
-        data.uvs2 = slatePanel.exposure.flatMap((shade, i) => [shade, slatePanel.positions[i * 3 + 2] + 0.5])
-        data.applyToMesh(cover)
+        slateVertexData(this.detail).applyToMesh(cover)
         cover.material = createSlateMaterial(scene)
         cover.parent = parent
         cover.position.y = -0.5
@@ -103,11 +115,30 @@ export class HumanHouseBatch {
         cover.setEnabled(false)
         this.panels = new Prefab(cover)
         this.panelCutout = new HouseCutoutBatch(this.panels, 'houseSlateCutout', () => createSlateMaterial(scene, true), [])
-        this.stone.initialize(scene, parent, preview || !Settings.isDetalLevelLow())
+        this.stone.initialize(scene, parent, preview || this.detail !== 'low')
+        if (preview) this.stone.prefab!.mesh.receiveShadows = true
         this.timberCutout = new HouseCutoutBatch(this.timber, 'humanHouseTimberCutout',
             () => createHouseMaterial(scene, true), [HOUSE_SURFACE])
         this.stoneCutout = new HouseCutoutBatch(this.stone.prefab!, 'humanHouseMasonryCutout',
             () => createHouseMasonryCutoutMaterial(this.stone), [STATIC_TERRAIN_CONTACT_ATTRIBUTE, MASONRY_TOP_EXPOSURE])
+    }
+
+    // The preview switches presets without rebuilding the scene. The cutout clones
+    // have unique geometry, so update both sides of each pair between previews.
+    syncPreviewDetail() {
+        const detail = currentDetail()
+        if (detail === this.detail) return
+        const data = slateVertexData(detail)
+        data.applyToMesh(this.panels.mesh)
+        data.applyToMesh(this.panelCutout.mesh)
+        const high = detail === 'high'
+        if (high !== (this.detail === 'high')) {
+            setHouseMasonryGeometry(this.stone.prefab!.mesh, high)
+            setHouseMasonryGeometry(this.stoneCutout.mesh, high)
+            this.stone.setTopWeatheringEnabled(high)
+            this.stoneCutout.invalidateMaterial()
+        }
+        this.detail = detail
     }
 
     clear() {

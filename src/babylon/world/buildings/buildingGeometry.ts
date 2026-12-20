@@ -1,4 +1,5 @@
 import { Matrix, VertexBuffer } from '@babylonjs/core'
+import type { BuildingDetail } from './buildingWear'
 import type { BuildingAppearance } from '@game/world/buildings/buildingAppearance'
 import { HUMAN_HOUSE_DEPTH, HUMAN_HOUSE_FLOOR_Y } from './humanHouseLayout'
 import { CONTACT_SHADOW_STRENGTH, contactShadowFalloff } from '../terrainContactShadow'
@@ -71,7 +72,7 @@ export function createHumanHouseFloor(width: number, depth: number, wall: number
     return {paving: [], colors: [], shadows: floorShadowFootprints(width, depth, wall, pillar)}
 }
 
-export function createBuildingFloor(width: number, depth: number, wall: number, pillar: number, detailed: boolean): BuildingFloor {
+export function createBuildingFloor(width: number, depth: number, wall: number, pillar: number, detail: BuildingDetail): BuildingFloor {
     const shadows = floorShadowFootprints(width, depth, wall, pillar)
     const paving: BuildingFloor['paving'] = []
     const colors: number[] = []
@@ -79,7 +80,7 @@ export function createBuildingFloor(width: number, depth: number, wall: number, 
         FLOOR_OVERHANG, FLOOR_PAVING_ORIGIN, stone => {
             const matrix = pavingStoneMatrix(stone, true)
             paving.push({stone, matrix})
-            if (detailed) return
+            if (detail !== 'low') return
             // Bake the wall contact shadow into Babylon's instance color once per prefab.
             const x = matrix.m[12], z = matrix.m[14]
             let shade = 0
@@ -90,6 +91,6 @@ export function createBuildingFloor(width: number, depth: number, wall: number, 
             }
             const light = 1 - shade * CONTACT_SHADOW_STRENGTH
             colors.push(light, light, light, 1)
-        })
+        }, detail === 'low' ? 3 : detail === 'medium' ? 1.65 : 1)
     return {paving, colors: [{kind: VertexBuffer.ColorInstanceKind, stride: 4, values: colors}], shadows}
 }

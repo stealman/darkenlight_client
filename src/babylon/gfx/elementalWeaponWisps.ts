@@ -7,7 +7,7 @@ const STRANDS = 3
 const styles = {
     fire: {id: 0, width: .083, lift: .16, speed: .38, idleWidth: .43, idleBrightness: .21},
     water: {id: 1, width: .046, lift: .035, speed: 1, idleWidth: .43, idleBrightness: .19},
-    nature: {id: 2, width: .080, lift: .085, speed: 1, idleWidth: 0, idleBrightness: 0},
+    nature: {id: 2, width: .054, lift: .046, speed: .32, idleWidth: .27, idleBrightness: .28},
 }
 
 function wispShader(style: number) {
@@ -33,7 +33,7 @@ function wispShader(style: number) {
                 alpha = (.30 * feather + .77 * sharp) * pulse;
             } else {
                 float sheen = exp(-24.0 * (across - .23) * (across - .23));
-                tint = mix(vec3(.28, .69, .042), vec3(.83, 1.0, .31), sheen);
+                tint = mix(vec3(.025, .61, .32), vec3(.58, 1.0, .53), sheen);
                 alpha = (.51 * feather + .48 * sheen) * pulse;
             }
             float tips = mix(pow(max(0.0, sin(along * 3.141593)), .55), 1.0, style.x);

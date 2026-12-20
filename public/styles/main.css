@@ -37,11 +37,13 @@ body {
 }
 
 #app {
+    position: relative;
     height: 100vh;
-    overflow: hidden;
+    overflow: clip;
 }
 
 .renderer {
+    display: block;
     width: 100%;
     height: 100%;
     position: relative;
@@ -51,6 +53,7 @@ body {
     width: 100px;
     height: 100px;
     position: absolute;
+    top: 0;
     right: 0px;
     background: var(--gui-surface) repeat;
     opacity: 0.75;
@@ -122,7 +125,7 @@ div#gold-info {
     font-size: 12px;
 }
 
-@media (pointer: coarse) { #gm-system-buttons .gm-panel-button { min-height: 36px; } }
+:is([data-device="PHONE"], [data-device="TABLET"]) #gm-system-buttons .gm-panel-button { min-height: 36px; }
 
 button {
     font-size: 18px;

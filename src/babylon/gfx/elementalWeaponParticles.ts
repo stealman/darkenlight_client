@@ -8,7 +8,7 @@ export type ParticleElement = Exclude<DamageElement, 'air'>
 
 const clamp = (value: number) => Math.min(1, Math.max(0, value))
 const TAU = Math.PI * 2
-type TextureName = 'flames' | 'dust' | 'spark' | 'flash' | 'ice' | 'iceGlint' | 'venom' | 'bubble' | 'fume'
+type TextureName = 'flames' | 'dust' | 'spark' | 'flash' | 'ice' | 'iceGlint' | 'venom' | 'bubble' | 'fume' | 'leaf' | 'pollen'
 type ParticleColor = [number, number, number, number]
 type LayerStyle = {texture: TextureName, colors: [ParticleColor, ParticleColor, ParticleColor], additive: boolean, gravity: number}
 
@@ -20,6 +20,8 @@ const styles = {
     frost: {texture: 'dust', colors: [[.83, .95, 1, .15], [.73, .88, .98, .50], [.52, .72, .87, 0]], additive: false, gravity: -.22},
     shard: {texture: 'ice', colors: [[1, 1, 1, 1], [.94, .98, 1, .94], [.74, .88, 1, 0]], additive: false, gravity: -3.2},
     glitter: {texture: 'iceGlint', colors: [[1, 1, 1, 1], [.85, .95, 1, .85], [.59, .81, 1, 0]], additive: true, gravity: -1.65},
+    leaf: {texture: 'leaf', colors: [[.74, 1, .52, .94], [.21, .87, .43, .97], [.05, .55, .25, 0]], additive: false, gravity: -1.6},
+    pollen: {texture: 'pollen', colors: [[1, 1, .69, .95], [.52, 1, .52, .93], [.12, .94, .46, 0]], additive: true, gravity: .24},
     venom: {texture: 'venom', colors: [[.85, 1, .34, 1], [.48, .82, .11, .95], [.21, .53, .05, 0]], additive: false, gravity: -4.5},
     mist: {texture: 'dust', colors: [[.34, .6, .13, 0], [.53, .78, .16, .60], [.20, .40, .15, 0]], additive: false, gravity: -.10},
     bubble: {texture: 'bubble', colors: [[.8, 1, .4, .45], [1, 1, .85, 1], [.55, .97, .35, 0]], additive: false, gravity: .54},
@@ -38,8 +40,8 @@ const auraLayers: Record<ParticleElement, AuraLayer[]> = {
         {style: 'shard', rate: [8, 84], size: .18, lifetime: .32, lift: .68},
     ],
     nature: [
-        {style: 'mist', rate: [10, 106], size: .50, lifetime: .38, lift: .20},
-        {style: 'venom', rate: [7, 76], size: .19, lifetime: .38, lift: .30},
+        {style: 'pollen', rate: [11, 52], size: .095, lifetime: .64, lift: .43},
+        {style: 'leaf', rate: [3, 32], size: .14, lifetime: .62, lift: .41},
     ],
 }
 
@@ -54,7 +56,15 @@ function detailTexture(scene: Scene, texture: TextureName) {
         for (let i = 0; i < size; i++) {
             const x = (i + .5) / size * 2 - 1
             const offset = (j * size + i) * 4
-            if (texture === 'fume') {
+            if (texture === 'leaf') {
+                const mid = x + .12 * (1 - y*y)
+                const width = .54 * (1 - Math.abs(y) ** 1.55)
+                const vein = Math.exp(-Math.abs(mid) * 29)
+                data.set([255 * ((mid > 0 ? .8 : .49) + vein * .5), 255, 215, 255 * clamp((width - Math.abs(mid)) * 14)], offset)
+            } else if (texture === 'pollen') {
+                const r2 = x*x + y*y
+                data.set([255, 255, 255, 255 * clamp(Math.exp(-26*r2) + .47 * Math.exp(-4*r2))], offset)
+            } else if (texture === 'fume') {
                 const r = Math.hypot(x, y)
                 const angle = Math.atan2(y, x) + 4 * r
                 const wisp = .66 + .21 * Math.sin(3 * angle) + .13 * Math.cos(5 * angle + 2 * r)
@@ -274,13 +284,13 @@ const bursts: Record<ParticleElement, BurstLayer[]> = {
         {style: 'glitter', count: 23, size: .18, lifetime: .42, speed: 2.50, lift: .55},
     ],
     nature: [
-        {style: 'venom', count: 40, size: .28, lifetime: .57, speed: 2.65, lift: 1.02},
-        {style: 'mist', count: 23, size: .83, lifetime: .81, speed: 1.03, lift: .05},
+        {style: 'leaf', count: 32, size: .20, lifetime: .76, speed: 1.86, lift: .77},
+        {style: 'pollen', count: 41, size: .145, lifetime: .78, speed: 2.3, lift: .57},
     ],
 }
 
 export const elementalFlashTints: Record<ParticleElement, Color3> = {
-    fire: new Color3(1, .47, .12), water: new Color3(.38, .79, 1), nature: new Color3(.48, .86, .15),
+    fire: new Color3(1, .47, .12), water: new Color3(.38, .79, 1), nature: new Color3(.26, .94, .46),
 }
 
 export function createElementalBurst(scene: Scene, element: ParticleElement, position: Vector3, outward: Vector3, power: number) {
@@ -295,7 +305,7 @@ export function createElementalBurst(scene: Scene, element: ParticleElement, pos
         particles.maxLifeTime = profile.lifetime
         particles.minSize = size * .40
         particles.maxSize = size
-        if (profile.style === 'frost' || profile.style === 'mist' || profile.style === 'smoke') {
+        if (profile.style === 'frost' || profile.style === 'smoke') {
             particles.addSizeGradient(0, size * .36, size * .59)
             particles.addSizeGradient(1, size * .92, size * 1.2)
         }

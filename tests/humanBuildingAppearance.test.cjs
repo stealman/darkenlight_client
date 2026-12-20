@@ -36,10 +36,10 @@ test('building appearance accepts the editable fields and clamps the stored rang
         roofPitch: 30, overhang: 0.45, postSize: 0.25, stoneFeet: false})
 })
 
-test('human houses and shelters retain their default shape and generate deterministic skew and debris', async () => {
-    const {Matrix, Vector2, Vector3} = await import('@babylonjs/core/index.js')
+async function loadBuildingLayouts() {
+    const {Matrix, Vector2, Vector3, VertexBuffer} = await import('@babylonjs/core/index.js')
     const dependencies = {
-        '@babylonjs/core': {Matrix, Vector2, Vector3},
+        '@babylonjs/core': {Matrix, Vector2, Vector3, VertexBuffer},
         '@/babylon/materials': {MaterialEnum1: Object.fromEntries(
             ['WOOD_2', 'WOOD_3', 'ROOF_TILE', 'STEEL_1'].map((name, i) => [name, {uv: new Vector2(i, 0)}]))},
         [appearanceModule]: appearance,
@@ -48,9 +48,82 @@ test('human houses and shelters retain their default shape and generate determin
     const layouts = 'src/babylon/world/buildings/'
     dependencies['./buildingWear'] = load(layouts + 'buildingWear.ts', dependencies)
     dependencies['./slateRoof'] = load(layouts + 'slateRoof.ts', dependencies)
-    const {HOUSE_PART} = dependencies['./buildingWear']
-    const {createHumanHouse} = load(layouts + 'humanHouseLayout.ts', dependencies)
-    const {createHumanShelter} = load(layouts + 'humanShelterLayout.ts', dependencies)
+    dependencies['./humanHouseLayout'] = load(layouts + 'humanHouseLayout.ts', dependencies)
+    dependencies['../stonePathLayout'] = load('src/babylon/world/stonePathLayout.ts')
+    dependencies['../stonePathRenderer'] = {pavingStoneMatrix: () => Matrix.Identity()}
+    dependencies['../terrainContactShadow'] = {contactShadowFalloff: () => 0, CONTACT_SHADOW_STRENGTH: 0}
+    dependencies['./buildingGeometry'] = load(layouts + 'buildingGeometry.ts', dependencies)
+    return {Matrix, Vector3, ...dependencies['./buildingWear'], ...dependencies['./slateRoof'],
+        ...dependencies['./humanHouseLayout'], ...dependencies['./buildingGeometry'],
+        ...load(layouts + 'humanShelterLayout.ts', dependencies), ...load(layouts + 'mausoleumLayout.ts', dependencies)}
+}
+
+test('building details reduce geometry without moving the footprint, roof, windows or hinges', async () => {
+    const {createHumanHouse, createHumanShelter, createMausoleum, createBuildingFloor, slatePanelGeometry, HOUSE_PART, Vector3, Matrix}
+        = await loadBuildingLayouts()
+    const source = require('../src/babylon/world/buildings/slatePanel.json')
+    const levels = ['high', 'medium', 'low']
+    const panels = levels.map(level => slatePanelGeometry(source, level))
+    assert.equal(panels[0], source)
+    assert.deepEqual(panels.map(p => p.indices.length / 3), [168, 56, 28])
+    for (const panel of panels) {
+        assert.equal(panel.positions.length, panel.exposure.length * 3)
+        assert.equal(panel.uvs.length, panel.exposure.length * 2)
+        for (let i = 0; i < panel.indices.length; i += 3) {
+            const [a, b, c] = panel.indices.slice(i, i + 3).map(n => Vector3.FromArray(panel.positions, n * 3))
+            assert(Vector3.Cross(b.subtract(a), c.subtract(a)).lengthSquared() > 1e-10)
+        }
+    }
+    const floors = levels.map(level => createBuildingFloor(4, 4, .24, .56, level))
+    assert(floors[0].paving.length > floors[1].paving.length && floors[1].paving.length > floors[2].paving.length)
+    for (const floor of floors) {
+        const area = floor.paving.reduce((sum, {stone: s}) => sum + (s.right - s.left) * (s.back - s.front), 0)
+        assert(area > 4.8 ** 2 * .94 && area <= 4.8 ** 2)
+        assert.deepEqual(floor.shadows, floors[0].shadows)
+    }
+    for (const facing of ['+X', '-X', '+Z', '-Z']) {
+        const options = {seed: 37, facing, precision: 5, porch: false}
+        const variants = [
+            level => createHumanHouse(options, level),
+            level => createHumanHouse({...options, logWalls: true, width: 4}, level),
+            level => createHumanShelter({...options, width: 3, depth: 2}, level),
+            level => createMausoleum(facing, 37, level),
+        ]
+        for (const generate of variants) {
+            const original = generate('high')
+            let previous = Infinity
+            for (const [i, level] of levels.entries()) {
+                const layout = generate(level)
+                for (const key of ['halfExtentX', 'halfExtentZ', 'ridgeY', 'doorHinge', 'secondHinge', 'door', 'win', 'roofSnow']) {
+                    assert.deepEqual(layout[key], original[key])
+                }
+                assert.deepEqual(layout.panels.map(m => [...m.m]), original.panels.map(m => [...m.m]))
+                const parts = [...layout.shell, ...(layout.doorParts ?? [])]
+                if (level !== 'high') assert(!parts.some(p => p.kind === HOUSE_PART.log && p.detail !== 0))
+                if (layout.win && level === 'low' && layout.shell.some(p => p.kind === HOUSE_PART.log)) {
+                    const local = Matrix.RotationY(-layout.yaw)
+                    for (const part of layout.shell.filter(p => p.kind === HOUSE_PART.log)) {
+                        const {m} = part.matrix.multiply(local)
+                        if (Math.abs(m[14] - layout.depth / 2) > 1e-4) continue
+                        for (const opening of [layout.win, layout.door]) {
+                            const x = Math.abs(m[12] - opening.x), y = m[13] - opening.y
+                            assert(x + 1e-5 >= (Math.abs(m[4]) + opening.width) / 2
+                                || y + Math.abs(m[1]) / 2 <= 1e-5 || y - Math.abs(m[1]) / 2 >= opening.height - 1e-5)
+                        }
+                    }
+                }
+                const faces = parts.length * 12 + layout.masonry.length * (i === 0 ? 28 : 12)
+                    + layout.panels.length * panels[i].indices.length / 3 + (layout.windows?.length ?? 0) * 2
+                    + (layout.secondHinge ? floors[i].paving.length * 24 : 0)
+                assert(faces < previous, level + ' should reduce the triangle count')
+                previous = faces
+            }
+        }
+    }
+})
+
+test('human houses and shelters retain their default shape and generate deterministic skew and debris', async () => {
+    const {Matrix, Vector3, HOUSE_PART, createHumanHouse, createHumanShelter} = await loadBuildingLayouts()
     const preset = {seed: 37, facing: '-X', porch: false, sideFills: {'+Z': 'CAMP_FENCE'}}
     const matrices = parts => parts.map(({matrix}) => [...matrix.m])
     const skewed = matrix => {

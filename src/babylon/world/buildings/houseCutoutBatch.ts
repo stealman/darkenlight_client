@@ -11,7 +11,7 @@ export class HouseCutoutBatch {
     private readonly matrices: Prefab['matrices'] = []
     private readonly uv: Vector2[] = []
     private readonly attributes = new Map<string, Float32Array>()
-    private readonly mesh: Mesh
+    readonly mesh: Mesh
     private material?: Material
     private dirty = false
     private waitingForShader = false
@@ -29,6 +29,12 @@ export class HouseCutoutBatch {
             Lights.unregisterSharedLightMesh(mesh)
             this.material?.dispose()
         })
+    }
+
+    invalidateMaterial() {
+        this.reset()
+        this.material?.dispose()
+        this.material = undefined
     }
 
     reset() {

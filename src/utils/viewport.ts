@@ -2,7 +2,6 @@ import { Frustum, Matrix, Vector3, Viewport } from '@babylonjs/core'
 import { Renderer } from '@/babylon/scene/renderer'
 import { MiniMap } from '@/utils/minimap'
 import { MyPlayer } from '@/data/myPlayer'
-import { GuiButtonsManager } from '@/gui/guiButtonsManager'
 import { Settings } from '@/settings/settings'
 
 const cameraSpacePosition = new Vector3()
@@ -41,14 +40,23 @@ export const ViewportManager = {
         )
     },
 
+    updateHudProfile() {
+        const {dataset} = document.getElementById('app')!
+        dataset.device = Settings.deviceType
+        dataset.detail = Settings.detailLevel.name
+    },
+
+    updateHudSize() {
+        const base = {DESKTOP: 150, TABLET: 120, PHONE: 80}[Settings.deviceType]
+        MiniMap.updateCanvasSize(Math.round(base * Settings.miniMapSize / 50), base)
+    },
+
     onResize(force = true) {
-        const baseMiniMapSize = Math.min(150, Math.min(window.innerHeight, window.innerWidth) / 5)
-        const miniMapSize = Math.round(baseMiniMapSize * Settings.miniMapSize / 50)
-        MiniMap.updateCanvasSize(miniMapSize, baseMiniMapSize)
-        GuiButtonsManager.updatePositions()
         const canvasBounds = Renderer.canvas?.getBoundingClientRect()
         const width = canvasBounds?.width || window.innerWidth
         const height = canvasBounds?.height || window.innerHeight
+        // Only shrink the desktop chrome to prevent clipping in a small window.
+        document.getElementById('app')!.style.setProperty('--hud-fit', String(Math.min(1, width / 1330, height / 560)))
         const renderWidth = Renderer.engine?.getRenderWidth() ?? 0
         const renderHeight = Renderer.engine?.getRenderHeight() ?? 0
         const changed = force || width !== this.viewportWidth || height !== this.viewportHeight

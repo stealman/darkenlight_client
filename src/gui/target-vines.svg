@@ -1,0 +1,45 @@
+<svg xmlns="http://www.w3.org/2000/svg" class="target-vines" viewBox="0 0 590 90" aria-hidden="true">
+<defs>
+<linearGradient id="target-metal" x2=".22" y2="1">
+    <stop stop-color="var(--hud-shadow)"/>
+    <stop offset=".12" stop-color="var(--hud-light)"/>
+    <stop offset=".23" stop-color="var(--hud-mid)"/>
+    <stop offset=".39" stop-color="var(--hud-shadow)"/>
+    <stop offset=".55" stop-color="var(--hud-light)"/>
+    <stop offset=".72" stop-color="var(--hud-mid)"/>
+    <stop offset=".85" stop-color="var(--hud-shadow)"/>
+    <stop offset="1" stop-color="var(--hud-light)"/>
+</linearGradient>
+<radialGradient id="target-stone" cx=".62" cy=".76" r=".69">
+    <stop stop-color="#fff5c9"/>
+    <stop offset=".18" stop-color="var(--gem-light)"/>
+    <stop offset=".47" stop-color="var(--gem)"/>
+    <stop offset="1" stop-color="var(--gem-dark)"/>
+</radialGradient>
+<g id="target-vine" fill="url(#target-metal)" stroke="#211814" stroke-width=".8" stroke-linejoin="round">
+<path d="M75 43 Q38 49 10 5 Q15 23 30 34 L12 30 Q21 40 42 43 Q59 50 51 58 Q42 65 38 55 Q37 49 44 51 Q42 46 36 49 C26 57 42 73 59 59 L75 54Z"/>
+<path d="M68 45 Q24 32 34 10 Q37 4 43 2 Q32 18 51 25 L44 14 Q55 18 55 31 L71 37Z"/>
+<path d="M62 50 Q54 73 22 73 Q32 82 49 74 L40 86 Q63 78 73 55Z"/>
+<path d="M63 40 Q39 26 17 26 Q35 40 62 45 M36 43 Q14 39 1 43 Q18 53 36 43 M62 57 Q59 76 57 88 Q76 69 70 55"/>
+<path d="M71 16 L89 45 L71 75 L53 45Z" fill="#100c0b" stroke="url(#target-metal)" stroke-width="2.5"/>
+<path d="M71 20 L86 45 L71 70 L56 45Z" fill="var(--hud-ink)" stroke="var(--hud-shadow)"/>
+</g>
+<g id="target-jewel" transform="translate(71 45)">
+    <path d="M0 -22 L13 0 0 22 -13 0Z" fill="var(--gem-dark)" stroke="var(--gem)" stroke-width="1.2"/>
+    <path d="M0 -22 L0 -12 -7 -10Z M0 -12 L7 -10 8 0Z M13 0 L6 11 8 0Z M-8 0 L-6 11 0 22Z" fill="var(--gem)"/>
+    <path d="M0 -22 L7 -10 0 -12Z M-13 0 L-7 -10 -8 0Z M13 0 L8 0 7 -10Z M0 22 L6 11 0 13Z" fill="var(--gem-light)"/>
+    <path d="M-7 -10 L0 -12 -8 0Z M-8 0 L-6 11 -13 0Z M8 0 L0 13 6 11Z" fill="var(--gem-light)" opacity=".68"/>
+    <path d="M0 -13 L8 0 0 13 -8 0Z" fill="url(#target-stone)" stroke="var(--gem-light)" stroke-opacity=".62" stroke-width=".65"/>
+    <path d="M-8 0 L0 -13 -2 -1Z M0 13 L-2 -1 8 0Z" fill="var(--gem)" opacity=".46"/>
+    <path d="M-2 -1 L0 -13 8 0Z M-8 0 L0 13 -6 11Z" fill="var(--gem-dark)" opacity=".58"/>
+    <path d="M-8 0 L-2 -1 -4 6Z M-2 -1 L8 0 3 6Z" fill="var(--gem-light)" opacity=".55"/>
+    <path d="M-7 -10 L0 -13 -8 0Z M-13 0 L-8 0 -10 5Z M6 11 L9 6 3 12Z" fill="#fff9ed" opacity=".86"/>
+    <path d="M0 -22 L-7 -10 -13 0 M-7 -10 L0 -13" fill="none" stroke="white" stroke-opacity=".75" stroke-width=".8"/>
+    <path d="M-6 -15 L-5 -10 -1 -9 -5 -8 -6 -4 -7 -8 -11 -9 -7 -10Z" fill="#fff"/>
+</g>
+</defs>
+<use href="#target-vine"/>
+<use href="#target-vine" transform="translate(590 0) scale(-1 1)"/>
+<use class="target-gem" href="#target-jewel"/>
+<use class="target-gem" href="#target-jewel" transform="translate(590 0) scale(-1 1)"/>
+</svg>

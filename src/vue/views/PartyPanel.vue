@@ -7,6 +7,7 @@
                 :aria-label="member.name"
                 @click="PartyManager.selectMember(member.id)">
                 <span class="party-name"><span v-if="member.id === state.leaderId" class="party-leader" :title="t('party.leader')">♛</span>{{ member.name }}</span>
+                <span class="party-health" aria-hidden="true">{{ Math.ceil(percent(member.hp, member.maxHp)) }} %</span>
                 <span class="party-resources">
                     <span v-for="resource in resources.filter(resource => resource.key !== 'mp' || (member.maxMp || 0) > 0)" :key="resource.key" class="party-bar" :class="'party-bar--' + resource.key"
                         role="progressbar" :aria-label="resource.label" :aria-valuenow="member[resource.key] || 0" :aria-valuemax="member[resource.max] || 0" aria-valuemin="0">

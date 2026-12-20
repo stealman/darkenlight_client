@@ -23,6 +23,7 @@ import './../public/styles/tooltip-overlay.css'
 import './../public/styles/gm.css'
 import './../public/styles/primevue/checkbox.css'
 import './../public/styles/gui-skin.css'
+import './../public/styles/hud.css'
 
 export function mountGame() {
     const app = createApp(App)

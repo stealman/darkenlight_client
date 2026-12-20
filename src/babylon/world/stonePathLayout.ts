@@ -18,8 +18,8 @@ const MIN_VERGE_SIZE = 0.15
 const VERGE_SKIP_CHANCE = 0.40
 
 function visitFootprints(bounds: Rectangle,
-    visit: (x0: number, x1: number, z0: number, z1: number, stoneX: number, stoneZ: number) => void) {
-    const joint = (cell: number, salt: number) => cell * CELL_SIZE + (random(cell, 0, salt) - 0.5) * CELL_SIZE * 0.37
+    visit: (x0: number, x1: number, z0: number, z1: number, stoneX: number, stoneZ: number) => void, cellSize = CELL_SIZE) {
+    const joint = (cell: number, salt: number) => cell * cellSize + (random(cell, 0, salt) - 0.5) * cellSize * 0.37
     const emitSingle = (x: number, z: number, alongX: boolean) => {
         const left = joint(x, 11), right = joint(x + (alongX ? 2 : 1), 11)
         const front = joint(z, 19), back = joint(z + (alongX ? 1 : 2), 19)
@@ -45,7 +45,7 @@ function visitFootprints(bounds: Rectangle,
         const front = joint(z, 19), back = joint(z + 2, 19)
         const length = alongX ? right - left : back - front
         const width = alongX ? back - front : right - left
-        const wide = Math.min(CELL_SIZE * 1.24, width * (0.55 + random(x, z, 107) * 0.08))
+        const wide = Math.min(cellSize * 1.24, width * (0.55 + random(x, z, 107) * 0.08))
         const wideFirst = random(x, z, 109) < 0.5
         const split = length * (0.43 + random(x, z, 113) * 0.14)
         // One broad stone still crosses the old seam. Two squarer stones fill the other side.
@@ -70,7 +70,7 @@ function visitFootprints(bounds: Rectangle,
         const run = Math.floor(diagonal / 4)
         return (diagonal - run * 4 < 2) === (random(run, 0, 73) < 0.5)
     }
-    const groupSize = CELL_SIZE * 2
+    const groupSize = cellSize * 2
     // A group can place a stone one cell into its neighbor, so include one group outside the viewport.
     for (let row = Math.floor(bounds.front / groupSize) - 1; row * groupSize < bounds.back + groupSize; row++) {
         for (let column = Math.floor(bounds.left / groupSize) - 1; column * groupSize < bounds.right + groupSize; column++) {
@@ -97,7 +97,7 @@ function visitFootprints(bounds: Rectangle,
 type PathTile = {type: number, stonePath: boolean, beigeStonePath: boolean}
 
 export function visitBuildingFloorStones(room: Rectangle, overhang: number, height: number,
-    visit: (stone: PavingStone) => void) {
+    visit: (stone: PavingStone) => void, scale = 1) {
     const ledgeEnd = room.back + overhang
     const bounds = {left: room.left - overhang, right: room.right + overhang,
         front: room.front - overhang, back: ledgeEnd}
@@ -114,7 +114,7 @@ export function visitBuildingFloorStones(room: Rectangle, overhang: number, heig
         visit({left: left + gap, right: right - gap, front: front + gap, back: back - gap,
             height, edge, seed, beige: false, rise: 0.033 + seed * 0.009,
             variant: Math.floor(random(stoneX, stoneZ, 158) * 8)})
-    })
+    }, CELL_SIZE * scale)
 }
 
 export function visitPavingStones(tileAt: (x: number, z: number) => PathTile | undefined,

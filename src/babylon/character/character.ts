@@ -1,3 +1,4 @@
+import type { WeaponEffect } from '@/data/items/weaponEffect'
 import type { StoryActorPose } from '@game/game/storyManager'
 import { initializeEquip, changeEquipSet, initializeInventory } from './characterEquipment'
 import { startAutoAttack, finishAutoAttack, breakAutoAttack, startGathering, finishGathering, startCrafting, finishCrafting } from './characterActionEffects'
@@ -113,6 +114,7 @@ class Character implements Attackable, EffectTarget {
     lastStepMarkTime: number = 0
     stepMarkSide: 'L' | 'R' = 'R'
 
+    attackEffect?: WeaponEffect
     autoAttackMessage: AutoAttackMessage | null = null
     autoAttackTarget: Attackable | null = null
     autoAttackStart: number = 0
@@ -242,11 +244,11 @@ class Character implements Attackable, EffectTarget {
 
             if (this.arrowCreateTime > 0 && Date.now() >= this.arrowCreateTime && this.autoAttackTarget && (this.insideView || this.autoAttackTarget!.insideView)) {
                 const attack = this.autoAttackMessage
-                const elemental = attack?.el && Settings.isCombatEffectEnabled(myChar || this.autoAttackTarget === MyPlayer.myChar, true)
-                    ? attack.el : undefined
-                const impactTime = elemental && attack ? this.autoAttackStart + attack.dur : undefined
+                const effect = this.attackEffect && Settings.isCombatEffectEnabled(myChar || this.autoAttackTarget === MyPlayer.myChar, true)
+                    ? this.attackEffect : undefined
+                const impactTime = effect && attack ? this.autoAttackStart + attack.dur : undefined
                 this.arrow = ArrowsManager.addArrow(this, this.autoAttackTarget, this.arrowShotTime,
-                    attack?.ef, attack?.prs === true, impactTime, elemental)
+                    attack?.ef, attack?.prs === true, impactTime, effect)
                 if (this.model && this.model.initialized && this.insideView) {
                     this.arrow.assignHandNode(this.model.lhandNode)
                 } else {
@@ -665,6 +667,7 @@ class Character implements Attackable, EffectTarget {
         this.clearTimedAction()
         this.autoAttackTarget = null
         this.autoAttackMessage = null
+        this.attackEffect = undefined
         this.autoAttackStart = 0
         this.autoAttackEnd = 0
         this.autoAttackCooldownStart = 0

@@ -1,4 +1,24 @@
 :root {
+    --hud-light: #c79965;
+    --hud-mid: #97623d;
+    --hud-shadow: #512e1d;
+    --hud-ink: #190e09;
+    --hud-text: #fff0ce;
+    --hud-bronze: linear-gradient(135deg, var(--hud-shadow), var(--hud-light) 15%, var(--hud-mid) 31%,
+        var(--hud-light) 46%, var(--hud-shadow) 74%, var(--hud-mid));
+    --hud-plate: linear-gradient(#301e19bb, #1d1312ed), var(--gui-surface);
+    --hud-hp: #1cbcab;
+    --hud-hp-light: #90ffdc;
+    --hud-hp-dark: #075259;
+    --hud-mp: #3e89f5;
+    --hud-mp-light: #a6e2ff;
+    --hud-mp-dark: #133685;
+    --hud-st: #e69136;
+    --hud-st-light: #ffda8d;
+    --hud-st-dark: #964012;
+    --hud-danger: #ca3731;
+    --hud-danger-light: #ffb297;
+    --hud-danger-dark: #751a20;
     --ui-menu-backdrop: 5, 7, 9;
     --greyvein-camp-background: url('/images/screen/greyvein-camp.webp');
     --ui-cursor-default: url('/images/cursor.png') 3 3, auto;
@@ -410,8 +430,9 @@
     opacity: 0;
 }
 
-#miniMapCanvas.game-session-canvas--visible {
-    opacity: 0.96;
+#miniMapCanvas.game-session-canvas--visible,
+#overlayCanvas.game-session-canvas--visible {
+    opacity: var(--hud-opacity);
 }
 
 .game-dialog-fade-enter-active {

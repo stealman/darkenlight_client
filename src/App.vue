@@ -11,7 +11,8 @@
             </button>
         </div>
 
-        <div v-show="gameHudActive && !pictureMode">
+        <div v-show="gameHudActive && !pictureMode" class="game-hud">
+            <div class="hud-map-frame" aria-hidden="true"></div>
             <div class="minimap-details">
                 <div v-if="myCharRef?.className === 'GM'" id="minimap-fps">
                     <div>FPS {{ miniMapFps }}</div>
@@ -44,21 +45,17 @@
                 </div>
             </div>
 
-            <TouchControllers v-if="gameHudActive" ref="touchControls" :settings-active="targetLockSettingsActive" />
-
-            <label id="btn-target-lock" :class="{ 'target-lock--settings-active': targetLockSettingsActive }" style="display: none; position: absolute; width: 64px; height: 64px;" v-html="getTargetLockSvg('touch-target-icon', 'icon-target-lock')" @pointerdown="TargetingManager.onPointerDown()" @pointerup="TargetingManager.onPointerUp()"></label>
-
             <label id="btn-action-stop" style="display: none; opacity: 0.65; position: absolute; width: 64px; height: 64px;" v-html="getStopActionSvg('icon-blue', 'icon-stop-action')" @pointerdown="AudioManager.playGuiButtonClick(); MyPlayer.stopActions()"></label>
 
-            <div id="action-button-stop" class="action-button">
-                <div id="action-button-stop-inner">
-                    <img class="action-icon" src="/images/icons/buttons/btn_stop.png" />
-                </div>
-            </div>
-
-            <div id="action-buttons-1"></div>
+            <HudDock />
             <div id="action-buttons-2" style="display: none;"></div>
             <div id="opportunity-action-buttons"></div>
+        </div>
+
+        <!-- Editable touch controls must be able to appear above the settings dialog. -->
+        <div v-show="gameHudActive && !pictureMode">
+            <TouchControllers v-if="gameHudActive" ref="touchControls" :settings-active="targetLockSettingsActive" />
+            <label id="btn-target-lock" :class="{ 'target-lock--settings-active': targetLockSettingsActive }" style="display: none; position: absolute; width: 64px; height: 64px;" v-html="getTargetLockSvg('touch-target-icon', 'icon-target-lock')" @pointerdown="TargetingManager.onPointerDown()" @pointerup="TargetingManager.onPointerUp()"></label>
 
             <GmPanel id="gmPanel" v-if="gmPanelVisible" />
             <NpcDetailsDialog ref="npcDetailsDialog" />
@@ -255,6 +252,7 @@ import {initializeLocalGameLifecycle} from '@/local/lifecycle'
 import GuestCharacterCreationDialog from '@/vue/views/guestCharacterCreationDialog.vue'
 import AccountCharacterNameDialog from '@/vue/views/accountCharacterNameDialog.vue'
 import SettingsDialog from '@/vue/views/settingsDialog.vue'
+import HudDock from '@/vue/views/HudDock.vue'
 import InventoryDialog from '@/vue/views/inventory/inventoryDialog.vue'
 import CharacterDialog from '@/vue/views/character/CharacterDialog.vue'
 import CraftingDialog from '@/vue/views/crafting/craftingDialog.vue'
@@ -955,8 +953,16 @@ const touchControlsChanged = () => {
 }
 
 const deviceTypeChanged = () => {
-    Settings.deviceTypeChanged()
-    touchControls.value.updateFromSettings()
+    syncAppViewportSize()
+    GameManager.applyHudProfile()
+    if (Settings.isPhoneOrTablet()) {
+        // The previous profile's minimap had a different size and position.
+        const phone = Settings.deviceType === 'PHONE'
+        const position = Settings.getDefaultTargetLockPosition(phone ? 30 : 120, phone ? 64 : 250)
+        Settings.targetLockBottom = position.bottom
+        Settings.targetLockLeft = position.left
+    }
+    touchControls.value?.updateFromSettings()
 }
 
 const toggleGmPanel = () => {

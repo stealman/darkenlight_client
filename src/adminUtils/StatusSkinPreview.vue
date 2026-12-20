@@ -8,10 +8,10 @@
             <label><input v-model="hasTarget" type="checkbox"> Označený cíl</label>
             <label><input v-model="touchLayout" type="checkbox"> Mobilní rozmístění</label>
         </div>
-        <div class="status-skin-stage" :style="{ '--hud-minimap-size': mapSize + 'px' }">
+        <div class="status-skin-stage" :data-device="touchLayout ? 'PHONE' : 'DESKTOP'" :style="{ '--hud-minimap-size': mapSize + 'px' }">
             <button class="hud-settings-button" type="button" aria-label="Náhled nastavení" v-html="getSettingsSvg('', 'preview-settings')"></button>
             <canvas ref="miniMap" id="miniMapCanvas" width="100" height="100" aria-label="Náhled minimapy" style="width: var(--hud-minimap-size); height: var(--hud-minimap-size)"></canvas>
-            <div id="myStatusPanel" style="--affect-icon-size: 22px; --affect-icon-gap: 4px; --affect-icon-adverse-gap: 7px">
+            <div id="myStatusPanel" style="--affect-icon-size: 22px; --affect-icon-gap: 4px">
                 <div class="myStatusPanelBody">
                     <div class="statusRow statusRowMain">
                         <div class="hpBlocks"><div v-for="n in 10" :key="n" class="hpBlock"><div class="hpFill" :style="{ width: segment(hp, n, 10) }"></div></div></div>
@@ -37,7 +37,7 @@
                     <div class="party-actions"><button class="party-menu-button" aria-label="Akce party">⋯</button></div>
                 </section></div>
             </div>
-            <div id="gui-buttons" :class="{ 'gui-buttons--touch': touchLayout }">
+            <div id="gui-buttons">
                 <div id="btn-backpack" class="gui-action-button" style="width: 48px; height: 48px"><img class="action-icon" src="/images/icons/buttons/btn_backpack.png" alt="Inventář"></div>
                 <div id="btn-character" class="gui-action-button" style="width: 48px; height: 48px"><img class="action-icon" src="/images/icons/buttons/btn_char.png" alt="Postava"></div>
             </div>

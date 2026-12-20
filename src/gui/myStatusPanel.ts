@@ -4,12 +4,54 @@ import { ClientAffectGroup } from '@/data/affects'
 import { TooltipOverlayContent, TooltipOverlayManager } from '@/gui/tooltipOverlayManager'
 import { isItemIconUrl } from '@/gui/uiIconManager'
 import { getLocale, t } from '@/i18n'
-import {getMealBonusRows} from '@/data/items/mealBonuses'
+import { getMealBonusRows } from '@/data/items/mealBonuses'
+import { Settings } from '@/settings/settings'
+
+class HudResource {
+    private static sprite?: HTMLImageElement
+    private readonly canvas: HTMLCanvasElement
+    private context?: CanvasRenderingContext2D | null
+    private current = NaN
+    private maximum = NaN
+
+    constructor(private readonly element: HTMLElement) {
+        this.canvas = element.querySelector('.hud-current canvas')!
+        element.onmouseenter = event => MyStatusPanel.onMyStatusMouseEnter(event)
+        element.onmousemove = event => MyStatusPanel.onMyStatusMouseMove(event)
+        element.onmouseleave = () => MyStatusPanel.onMyStatusMouseLeave()
+        element.onclick = event => MyStatusPanel.onMyStatusClick(event)
+    }
+
+    update(current: number, maximum: number) {
+        if (this.current === current && this.maximum === maximum) return
+        const percent = maximum > 0 ? Math.max(0, Math.min(100, current / maximum * 100)) : 0
+        this.element.style.setProperty('--hud-level', percent + '%')
+        if (this.element.id === 'hud-hp') this.element.classList.toggle('critical', percent <= 20)
+        this.current = current
+        this.maximum = maximum
+    }
+
+    drawCurrent(tick: number) {
+        if (this.current <= 0 || this.maximum <= 0) return
+        if (!HudResource.sprite) {
+            HudResource.sprite = new Image()
+            HudResource.sprite.src = '/images/gui/potion-current.webp'
+        }
+        const sprite = HudResource.sprite
+        if (!sprite.complete || !sprite.naturalHeight) return
+        if (this.context === undefined) this.context = this.canvas.getContext('2d')
+        if (!this.context) return
+        const {width, height} = this.canvas
+        const frame = tick % (sprite.naturalHeight / height)
+        this.context.clearRect(0, 0, width, height)
+        this.context.drawImage(sprite, 0, frame * height, width, height, 0, 0, width, height)
+    }
+}
 
 export const MyStatusPanel = {
     myStatusTooltipOwnerKey: 'my-status-panel' as string,
     tooltipRefreshIntervalMs: 250 as number,
-    affectIconSizePx: 0 as number,
+    desktop: null as {dock: HTMLElement, hp: HudResource, mp: HudResource, st: HudResource, hasMana?: boolean, flowTick?: number} | null,
     panel: null as HTMLDivElement | null,
     bodyEl: null as HTMLDivElement | null,
     nameEl: null as HTMLSpanElement | null,
@@ -112,32 +154,13 @@ export const MyStatusPanel = {
         document.getElementById('status-panels-host')!.appendChild(this.panel)
         this.lastTooltipRefreshBucket = null
         TooltipOverlayManager.initialize()
-        this.onResize()
-        this.refreshAffectGroups()
-    },
-
-    onResize() {
-        if (!this.panel) {
-            return
+        this.desktop = {
+            dock: document.getElementById('hud-dock')!,
+            hp: new HudResource(document.getElementById('hud-hp')!),
+            mp: new HudResource(document.getElementById('hud-mp')!),
+            st: new HudResource(document.getElementById('hud-st')!),
         }
-
-        const dpr = window.devicePixelRatio || 1
-        const shortestSide = Math.min(window.innerWidth, window.innerHeight)
-        const isLandscape = window.innerWidth > window.innerHeight
-        const touchFactor = window.matchMedia('(pointer: coarse)').matches ? 1.15 : 1
-        const landscapeBoost = isLandscape ? 1.2 : 1
-        const dprBoost = Math.min(1.35, Math.max(1, dpr * 0.9))
-        const iconSizePx = Math.round(Math.max(20, Math.min(39, shortestSide * 0.045 * touchFactor * landscapeBoost * dprBoost * 0.75)))
-        const countSizePx = Math.max(12, Math.round(iconSizePx * 0.37))
-        const countOffsetPx = Math.max(3, Math.round(iconSizePx * 0.1))
-
-        this.affectIconSizePx = iconSizePx
-        document.documentElement.style.setProperty('--affect-icon-size', `${iconSizePx}px`)
-        document.documentElement.style.setProperty('--affect-icon-count-size', `${countSizePx}px`)
-        document.documentElement.style.setProperty('--affect-icon-count-offset', `${countOffsetPx}px`)
-        document.documentElement.style.setProperty('--affect-icon-count-font-size', `${Math.max(10, Math.round(countSizePx * 0.62))}px`)
-        document.documentElement.style.setProperty('--affect-icon-gap', `${Math.max(4, Math.round(iconSizePx * 0.11))}px`)
-        document.documentElement.style.setProperty('--affect-icon-adverse-gap', `${iconSizePx / 2}px`)
+        this.refreshAffectGroups()
     },
 
     setMyName(name: string) {
@@ -412,9 +435,7 @@ export const MyStatusPanel = {
         this.hoveredAffectGroupId = affectGroupId
         this.markTooltipRefreshNow()
     },
-    onFrame(actualTime: number) {
-        if (!this.panel || !this.nameEl || !MyPlayer.myChar || !this.stBarEl || !this.mpBarEl) return
-
+    renderTouchBars() {
         const hpPercent = MyPlayer.myChar.maxHp > 0 ? Math.max(0, Math.min(100, MyPlayer.myChar.hp / MyPlayer.myChar.maxHp * 100)) : 0
         const stPercent = MyPlayer.myChar.maxSt > 0 ? Math.max(0, Math.min(100, MyPlayer.myChar.st / MyPlayer.myChar.maxSt * 100)) : 0
         const mpPercent = MyPlayer.myChar.maxMp > 0 ? Math.max(0, Math.min(100, MyPlayer.myChar.mp / MyPlayer.myChar.maxMp * 100)) : 0
@@ -473,14 +494,43 @@ export const MyStatusPanel = {
         }
 
         if (modeChanged) {
-            this.mpBarEl.style.display = hasMana ? 'block' : 'none'
-            this.stBarEl.classList.toggle('fullWidth', !hasMana)
-            this.stBarEl.classList.toggle('halfSegments', hasMana)
-            this.mpBarEl.classList.toggle('halfSegments', hasMana)
+            this.mpBarEl!.style.display = hasMana ? 'block' : 'none'
+            this.stBarEl!.classList.toggle('fullWidth', !hasMana)
+            this.stBarEl!.classList.toggle('halfSegments', hasMana)
+            this.mpBarEl!.classList.toggle('halfSegments', hasMana)
         }
 
         if (!previous || previous.hp !== hpPercent || previous.st !== stPercent || previous.mp !== mpPercent || modeChanged) {
             this.renderedBars = {hp: hpPercent, st: stPercent, mp: mpPercent, hasMana}
+        }
+    },
+
+    onFrame(actualTime: number) {
+        const player = MyPlayer.myChar
+        if (!this.panel || !this.nameEl || !player || !this.stBarEl || !this.mpBarEl) return
+
+        const resources = this.desktop
+        if (resources && Settings.deviceType === 'DESKTOP') {
+            const hasMana = player.maxMp > 0
+            if (resources.hasMana !== hasMana) {
+                resources.dock.classList.toggle('has-mana', hasMana)
+                resources.hasMana = hasMana
+            }
+            resources.hp.update(player.hp, player.maxHp)
+            resources.st.update(player.st, player.maxSt)
+            if (hasMana) resources.mp.update(player.mp, player.maxMp)
+
+            // Both flasks share the game clock. Skip missed frames instead of queuing work.
+            const tick = Math.floor(actualTime / 100)
+            if (tick !== resources.flowTick && !Settings.isDetalLevelLow() && !document.hidden
+                && resources.dock.parentElement!.style.display !== 'none') {
+                resources.flowTick = tick
+                resources.hp.drawCurrent(tick)
+                const right = hasMana ? resources.mp : resources.st
+                right.drawCurrent(tick + 17)
+            }
+        } else {
+            this.renderTouchBars()
         }
 
         if (TooltipOverlayManager.visible && TooltipOverlayManager.ownerKey === this.myStatusTooltipOwnerKey) {

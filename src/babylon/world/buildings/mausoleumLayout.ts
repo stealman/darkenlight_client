@@ -1,7 +1,7 @@
 import { Matrix, Vector3 } from '@babylonjs/core'
 import { MaterialEnum1 } from '@/babylon/materials'
 import { createStaticVariation } from '../statics/staticVariation'
-import { HOUSE_PART, type BuildingStonePart, type BuildingTimberPart } from './buildingWear'
+import { HOUSE_PART, type BuildingDetail, type BuildingStonePart, type BuildingTimberPart } from './buildingWear'
 import { FLOOR_HEIGHT, MAUSOLEUM_ENTRANCE_COLLISION_WIDTH, MAUSOLEUM_SIZE, type BuildingFacing } from './buildingGeometry'
 
 // Local-space prefabs. Only placement and the stone atlas variation change per building.
@@ -10,12 +10,18 @@ function block(w: number, h: number, d: number, x: number, y: number, z: number,
     return Matrix.Scaling(w, h, d).multiply(Matrix.RotationZ(roll)).setTranslationFromFloats(x, y, z)
 }
 
-function pier() {
+function pier(simple: boolean) {
     const pieces: Stone[] = []
     const tier = (size: number, y: number, h: number, cap = false) => {
         pieces.push({matrix: block(size, h, size, 0, y + h / 2, 0), exposed: cap, dressed: true})
     }
     tier(.73, -.075, .34)
+    if (simple) {
+        tier(.55, .25, 1.79)
+        tier(.72, 2.01, .20, true)
+        tier(.48, 2.20, .20, true)
+        return pieces
+    }
     tier(.64, .25, .15)
     for (let i = 0; i < 4; i++) tier(i % 2 ? .54 : .56, .39 + i * .385, .39)
     tier(.60, 1.91, .115)
@@ -39,7 +45,7 @@ function arch(radius: number, sweep: number, count: number, thickness: number, d
     return pieces
 }
 
-function gateLeaf() {
+function gateLeaf(detail: BuildingDetail) {
     const parts: {matrix: Matrix, accent: boolean, casts: boolean}[] = []
     const iron = (w: number, h: number, d: number, x: number, y: number, z: number,
         angle = 0, accent = false, casts = false) => {
@@ -50,29 +56,38 @@ function gateLeaf() {
         const top = 1.51 + Math.sqrt(.735 ** 2 - (.75 - x) ** 2)
         const width = i === 0 || i === 4 ? .057 : .036
         iron(width, top - .26, .054, x, (top + .26) / 2, 0, 0, false, i % 2 === 0)
+        if (detail === 'low') continue
         iron(.087, .087, .072, x, top - .014, 0, Math.PI / 4, true)
-        iron(.065, .075, .072, x, 1.39, 0, 0, true)
+        if (detail === 'high') iron(.065, .075, .072, x, 1.39, 0, 0, true)
     }
     for (const y of [.32, .94, 1.51]) iron(.72, .065, .072, .374, y, .012, 0, false, y !== .94)
-    for (const sign of [-1, 1]) {
+    if (detail !== 'low') for (const sign of [-1, 1]) {
         iron(.052, .39, .041, .375 + sign * .118, 1.74, .034, sign * .66)
         iron(.052, .39, .041, .375 + sign * .118, 1.44, .034, -sign * .66)
-        iron(.095, .135, .12, .055, .92 + sign * .57, 0, 0, true)
+        if (detail === 'high') iron(.095, .135, .12, .055, .92 + sign * .57, 0, 0, true)
     }
     iron(.156, .156, .062, .61, .94, .063, Math.PI / 4, true)
-    iron(.055, .075, .079, .61, .94, .115)
+    if (detail === 'high') iron(.055, .075, .079, .61, .94, .115)
     return parts
 }
 
-export const vaultPrefabs = {
-    pillar: pier(),
-    portal: arch(.893, Math.PI, 11, .26, .43, .14),
-    vault: arch(2.48, 1.96, 13, .205, 1.49, 0),
-    rib: arch(2.607, 1.96, 13, .17, .215, .065),
-    gate: gateLeaf(),
+function createVaultPrefabs(detail: BuildingDetail) {
+    const simple = detail === 'low'
+    const segments = simple ? 7 : detail === 'medium' ? 9 : 13
+    return {
+        pillar: pier(simple),
+        portal: arch(.893, Math.PI, simple ? 7 : 11, .26, .43, .14),
+        vault: arch(2.48, 1.96, segments, .205, 1.49, 0),
+        rib: arch(2.607, 1.96, segments, .17, .215, .065),
+        gate: gateLeaf(detail),
+    }
 }
 
-export function createMausoleum(facing: BuildingFacing, seed: number) {
+const prefabs: Partial<Record<BuildingDetail, ReturnType<typeof createVaultPrefabs>>> = {}
+
+export function createMausoleum(facing: BuildingFacing, seed: number, detail: BuildingDetail = 'high') {
+    const vaultPrefabs = prefabs[detail] ??= createVaultPrefabs(detail)
+    const simple = detail === 'low'
     const yaw = facing === '+X' ? Math.PI / 2 : facing === '-X' ? -Math.PI / 2 : facing === '-Z' ? Math.PI : 0
     const turn = Matrix.RotationY(yaw)
     const random = createStaticVariation(seed, {x: 0, z: 0}, 3)
@@ -96,6 +111,12 @@ export function createMausoleum(facing: BuildingFacing, seed: number) {
         const axis = Matrix.RotationY(side ? Math.PI / 2 : 0).setTranslationFromFloats(x, 0, z)
         const lay = (w: number, h: number, d: number, dx: number, y: number, cap = false) =>
             stone(block(w, h, d, dx, y, 0).multiply(axis), false, cap, cap || y < .39)
+        if (simple) {
+            lay(width, .42, .39, 0, .155)
+            for (let i = 0; i < 3; i++) lay(width, .61, .28, 0, .64 + i * .585)
+            lay(width, .19, .455, 0, 2.17, true)
+            return
+        }
         lay(width, 2.24, .182, 0, 1.06)
         lay(width, .37, .39, 0, .13)
         lay(width, .105, .365, 0, .345)
@@ -125,11 +146,12 @@ export function createMausoleum(facing: BuildingFacing, seed: number) {
             place(vaultPrefabs.pillar, side * half, 0, end * half)
             shadow(.57, 2.34, .57, side * half, 1.17, end * half)
         }
-        for (let j = 0; j < 4; j++) stone(block(.295, .37, .46, side * .892, .29 + j * .36, 2.063))
+        if (simple) stone(block(.295, 1.46, .46, side * .892, .83, 2.063))
+        else for (let j = 0; j < 4; j++) stone(block(.295, .37, .46, side * .892, .29 + j * .36, 2.063))
         for (const y of [.28, 1.55]) stone(block(.40, .15, .54, side * .91, y, 2.062), false, true, true)
         // Recessed cross panels on both long walls.
         const panel = Matrix.RotationY(side * Math.PI / 2).setTranslationFromFloats(side * half, 0, 0)
-        for (const z of [-.88, .88]) {
+        for (const z of simple ? [0] : [-.88, .88]) {
             stone(block(.83, 1.24, .075, z, 1.22, .155).multiply(panel), false, false, true)
             stone(block(.14, .91, .10, z, 1.22, .214).multiply(panel))
             stone(block(.56, .145, .105, z, 1.39, .219).multiply(panel))
@@ -145,7 +167,7 @@ export function createMausoleum(facing: BuildingFacing, seed: number) {
     for (const end of [-1, 1]) {
         for (const [row, span] of [1.79, 1.56, 1.29, .92].entries()) {
             const inner = end > 0 && row === 0 ? .535 : 0
-            const count = span > 1.5 ? 2 : 1
+            const count = !simple && span > 1.5 ? 2 : 1
             const width = (span - inner) / count
             for (const sign of [-1, 1]) {
                 for (let i = 0; i < count; i++) {

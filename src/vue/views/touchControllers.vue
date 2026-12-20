@@ -17,7 +17,6 @@ import { nextTick, onMounted, onUnmounted, ref } from 'vue'
 import { Controller } from '@/controlls/controller'
 import nipplejs from 'nipplejs'
 import { Settings } from '@/settings/settings'
-import { GuiButtonsManager } from '@/gui/guiButtonsManager'
 
 defineProps({
     settingsActive: Boolean,
@@ -41,7 +40,6 @@ onUnmounted(() => {
 const updateFromSettings = () => {
     const zone = joystickZone.value
     if (!zone) return
-    if (GuiButtonsManager.btnBackpack && GuiButtonsManager.btnCharacter) GuiButtonsManager.updatePositions()
 
     if (joystickManager) {
         joystickManager.destroy()

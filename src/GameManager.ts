@@ -12,7 +12,6 @@ import { LogoutMsg } from '@/network/messages'
 import { ActionButtonsManager } from '@/gui/actionButtonsManager'
 import { InventoryManager } from '@/data/inventoryManager'
 import { setLocale } from '@/i18n'
-import { MyStatusPanel } from '@/gui/myStatusPanel'
 import { WorldDataManager } from '@/data/worldDataManager'
 import { UiIconManager } from '@/gui/uiIconManager'
 import {PartyManager} from '@/data/partyManager'
@@ -49,6 +48,7 @@ export const GameManager = {
             storedSettings = JSON.parse(storedSettingsString)
         }
         Settings.initialize(storedSettings)
+        this.applyHudProfile()
         setLocale(Settings.language)
 
         await UiIconManager.initialize(
@@ -112,13 +112,16 @@ export const GameManager = {
         await Renderer.gameStopped()
     },
 
+    applyHudProfile() {
+        ViewportManager.updateHudProfile()
+        ViewportManager.updateHudSize()
+        if (ActionButtonsManager.buttonsPanel1) ActionButtonsManager.renderActionButtons()
+    },
+
     onResize(forceViewport = false) {
         Renderer.engine!.resize();
         OverlayManager.onResize()
-        const changed = ViewportManager.onResize(forceViewport)
-        ActionButtonsManager.renderActionButtons()
-        MyStatusPanel.onResize()
-        return changed
+        return ViewportManager.onResize(forceViewport)
     }
 }
 

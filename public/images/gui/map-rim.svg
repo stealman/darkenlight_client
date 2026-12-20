@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-96 -96 192 192">
+<defs>
+<linearGradient id="metal" x2=".22" y2="1">
+    <stop offset="0%" stop-color="#512e1d"/>
+    <stop offset="12%" stop-color="#c79965"/>
+    <stop offset="23%" stop-color="#97623d"/>
+    <stop offset="39%" stop-color="#512e1d"/>
+    <stop offset="55%" stop-color="#c79965"/>
+    <stop offset="72%" stop-color="#97623d"/>
+    <stop offset="85%" stop-color="#512e1d"/>
+    <stop offset="100%" stop-color="#c79965"/>
+</linearGradient>
+</defs>
+<circle r="82" stroke="#1f120a" stroke-width="11" fill="none"/>
+<circle r="82" stroke="url(#metal)" stroke-width="8" fill="none"/>
+<circle r="82" stroke="#412d1d" stroke-width="3" fill="none" pathLength="64" stroke-dasharray=".16 .84"/>
+<g id="point">
+    <path d="M-23 -82 Q-6 -86 0 -95 Q6 -86 23 -82 L0 -76Z" fill="url(#metal)" stroke="#26160c"/>
+    <path d="M0 -91 L5 -84 L0 -74 L-5 -84Z" fill="#34231b" stroke="#c79965"/>
+</g>
+<use href="#point" transform="rotate(90)"/>
+<use href="#point" transform="rotate(180)"/>
+<use href="#point" transform="rotate(270)"/>
+</svg>

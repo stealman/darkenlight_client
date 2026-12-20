@@ -91,9 +91,16 @@ export function createStaticBiomePreview(
     let paired = false
     const terrainInput = (i: number) => slots[paired ? (i < 2 ? 0 : 3) : i].input
     const updateLight = () => setLighting(TIMES[time.value as keyof typeof TIMES])
+    const setShadows = (enabled: boolean) => {
+        if (scene.shadowsEnabled === enabled) return
+        scene.shadowsEnabled = enabled
+        // Previous camera passes may still have a depth sampler bound while
+        // the new shader compiles. Invalidate those passes only on preset switches.
+        for (const mesh of scene.meshes) if (mesh.receiveShadows) mesh.resetDrawCache()
+    }
     const applyDetail = () => {
         Settings.detailLevel = DetailLevels[detail.value as keyof typeof DetailLevels]
-        scene.shadowsEnabled = previousShadows && Settings.isShadowsEnabled()
+        setShadows(previousShadows && Settings.isShadowsEnabled())
     }
     const save = () => localStorage.setItem(STORAGE_KEY, JSON.stringify({
         types: slots.map(({input}) => Number(input.value)), detail: detail.value, time: time.value,
@@ -161,7 +168,7 @@ export function createStaticBiomePreview(
                 updateLight()
             } else {
                 Settings.detailLevel = previous
-                scene.shadowsEnabled = previousShadows
+                setShadows(previousShadows)
                 scene.activeCameras = []
                 camera.viewport = new Viewport(0, 0, 1, 1)
                 camera.maxZ = previousFar

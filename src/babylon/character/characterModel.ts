@@ -21,8 +21,8 @@ import { waitForActorVisualPreparation } from '@/babylon/scene/actorVisualPrepar
 import type { CharacterGender } from './characterAppearance'
 import { HUMAN_ANIMATION_SPEED, WAND_RELEASE_FRAME, prepareHumanSkeleton } from './humanModelRig'
 import { MagicArrow } from '@game/game/spells/magicArrow'
-import type {WeaponElementalDamage} from '@game/game/mechanics/constants'
-import { BOW_LIGHTNING_RELEASE_PROGRESS } from '@/babylon/gfx/weaponLightningEffect'
+import type { WeaponEffect } from '@/data/items/weaponEffect'
+import { BOW_LIGHTNING_RELEASE_PROGRESS, weaponAttackPhase } from '@/babylon/gfx/weaponLightningEffect'
 import { applyCharacterEquipmentFitting } from './characterEquipmentFitting'
 import { isLeatherArmorModelId } from '@game/character/items/codebook/armorsCodebook'
 import { StaticsManager } from '@/babylon/world/statics/staticsManager'
@@ -359,13 +359,17 @@ export class CharacterModel implements EquipBearer {
             const now = Date.now()
             const {autoAttackStart, autoAttackEnd} = this.parent
             const attacking = !this.parent.dead && autoAttackEnd > now
-            const enchant = (attacking ? this.parent.autoAttackMessage?.el : undefined) ?? this.parent.getWeapon()?.elementalEnchant
+            const enchant = (attacking ? this.parent.attackEffect : undefined) ?? this.parent.getWeapon()?.weaponEffect
+            const casting = this.isSpellMotion(this.actualAnim)
             const playerInvolved = this.parent === MyPlayer.myChar || (attacking && this.parent.autoAttackTarget === MyPlayer.myChar)
-            const show = enchant && !this.parent.dead && Settings.isCombatEffectEnabled(playerInvolved, attacking)
-            const progress = show && attacking && autoAttackStart > 0 && autoAttackEnd > autoAttackStart
-                ? (now - autoAttackStart) / (autoAttackEnd - autoAttackStart) * (this.parent.isWeaponRanged() ? BOW_LIGHTNING_RELEASE_PROGRESS : 1)
-                : undefined
-            this.weaponEquipItem.setWeaponElementalEffect(show ? enchant : undefined, progress)
+            const show = enchant && !this.parent.dead && Settings.isCombatEffectEnabled(playerInvolved, attacking || casting)
+            let progress: number | undefined
+            if (show && attacking && autoAttackStart > 0 && autoAttackEnd > autoAttackStart) {
+                progress = (now - autoAttackStart) / (autoAttackEnd - autoAttackStart) * (this.parent.isWeaponRanged() ? BOW_LIGHTNING_RELEASE_PROGRESS : 1)
+            } else if (show && casting && this.actualAnim) {
+                progress = this.actualAnim === this.spellCastingWandAnim ? .82 * weaponAttackPhase(this.actualAnim) : 1
+            }
+            this.weaponEquipItem.setWeaponEffect(show ? enchant : undefined, progress)
         }
         // Joint attachments are sampled by EquipManager after Babylon animates the skeleton.
         this.equipSet.forEach(item => {
@@ -910,11 +914,11 @@ export class CharacterModel implements EquipBearer {
         this.modelRotation = model.rotation.y
     }
 
-    setWeaponTrailEnabled(enabled: boolean, powerStrike: boolean = false, elementalSwing?: WeaponElementalDamage) {
+    setWeaponTrailEnabled(enabled: boolean, powerStrike: boolean = false, enchantedSwing?: WeaponEffect) {
         if (enabled && !Settings.isCombatEffectEnabled(this.parent === MyPlayer.myChar || this.parent.autoAttackTarget === MyPlayer.myChar)) {
             return
         }
-        this.weaponEquipItem?.setWeaponTrailEnabled(enabled, powerStrike, elementalSwing)
+        this.weaponEquipItem?.setWeaponTrailEnabled(enabled, powerStrike, enchantedSwing)
     }
 
     stopWeaponTrailImmediately() {

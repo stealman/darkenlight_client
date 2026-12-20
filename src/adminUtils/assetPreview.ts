@@ -42,7 +42,8 @@ import { createIndoorPreview, type IndoorWalkAnimation } from './indoorPreview'
 import { createPrimitiveCampPreview } from './primitiveCampPreview'
 import { createStaticBiomePreview } from './staticBiomePreview'
 import { createProceduralTreePreview } from './proceduralTreePreview'
-import { createHumanHousePreview } from './humanHousePreview'
+import { HumanHouseView } from '@/babylon/world/buildings/humanBuildingViews'
+import { buildingTriangles, createHumanHousePreview } from './humanHousePreview'
 import { humanShelterDefaults } from '@/babylon/world/buildings/humanShelterLayout'
 import { ALL_TREE_SHADER_FEATURES, TREE_SHADER, TREE_SPECIES, TREE_SPECIES_BY_TYPE } from '@/babylon/world/trees/treeSpecies'
 import type { TreeSpecies, TreeSurfaceDetail } from '@/babylon/world/trees/treeSpecies'
@@ -294,7 +295,7 @@ export async function installAssetPreview(
     origin.computeData()
     WorldDataManager.getBlockMap()[0][0] = origin
     StaticsManager.initialize(scene)
-    BuildingManager.initialize(scene, parent)
+    BuildingManager.initialize(scene, parent, true)
     const buffers = () => [WorldRenderer.block1!, WorldRenderer.translucentPlane!,
         StoneBatch.prefab!, ...StaticEquipPartsRenderer.prefabs.values(), ...SpecimenPrefabs.all]
     let shrubRenderer: TreeRenderer | undefined
@@ -321,7 +322,7 @@ export async function installAssetPreview(
         Lights.addShadowCaster(batch.mesh, false)
     }
     const refreshBuildingBatches = () => {
-        BuildingManager.renderBuildings(true)
+        BuildingManager.renderBuildings()
         const floor = BuildingManager.floorBatch?.mesh
         if (floor) {
             // The asset viewer uses its own fill and back lights.
@@ -638,6 +639,7 @@ export async function installAssetPreview(
                     }
                     biomes.frame(house.ridgeY * 0.49, Math.max(10.6, house.width * 1.95, house.depth * 1.95), reset)
                 } else {
+                    BuildingManager.syncPreviewDetail()
                     for (const [index, {x, z}] of biomes.slots.entries()) {
                         const turned = data.facing === '+X' || data.facing === '-X'
                         const width = 4
@@ -648,6 +650,14 @@ export async function installAssetPreview(
                     }
                     BuildingManager.houseVisibility!.view.x = roof.checked ? 0 : 1
                     refreshBuildingBatches()
+                    const paving = (BuildingManager.floorBatch?.mesh.getTotalIndices() ?? 0) / 3
+                    biomes.labelPlots(biomes.slots.map((_, index) => {
+                        const building = BuildingManager.buildings.get(index + 1)
+                        if (!(building instanceof HumanHouseView)) return ''
+                        const count = buildingTriangles(building.layout, BuildingManager.humanHouses!)
+                            + building.floor.paving.length * paving
+                        return count.toLocaleString('cs-CZ') + ' △'
+                    }))
                     biomes.renderTerrain()
                     biomes.frame(1.35, 10, reset)
                 }

@@ -9,6 +9,7 @@ import { InventoryManager } from '@/data/inventoryManager'
 import { OverlayManager } from '@/gui/overlay/overlayManager'
 import { GfxManager } from '@/babylon/gfx/gfxManager'
 import { HitSparkEffect, PreciseShotSparkFountainEffect } from '@/babylon/gfx/hitSparkEffect'
+import { WeaponAuraImpact, showsAuraImpact } from '@/babylon/gfx/weaponAuraImpact'
 import { ElementalWeaponImpactEffect } from '@/babylon/gfx/elementalWeaponEffect'
 import { CharacterActions } from '@/data/actions/characterActions'
 import { Monster } from '@/babylon/monsters/monster'
@@ -19,6 +20,7 @@ import Character from './character'
 
 export function startAutoAttack(this: Character, data: AutoAttackMessage, finalTarget?: Vector3) {
     this.autoAttackMessage = data
+    this.attackEffect = this.getWeapon()?.weaponEffect ?? data.el
     this.autoAttackTarget = Utils.getAttackTargetByTypeAndId(data.tp, data.tgt)
     if (!this.autoAttackTarget) {
         return
@@ -58,10 +60,11 @@ export function startAutoAttack(this: Character, data: AutoAttackMessage, finalT
     const angle = Utils.getAngleBetweenPoints(this.pos, this.autoAttackTarget.pos)
     this.setLookAngle(angle - Math.PI / 4)
     this.model?.doAttackAnimation()
-    this.model?.setWeaponTrailEnabled(true, data.ps === true, ranged ? undefined : data.el)
+    this.model?.setWeaponTrailEnabled(true, data.ps === true, ranged ? undefined : this.attackEffect)
 }
 
 export function breakAutoAttack(this: Character) {
+    this.attackEffect = undefined
     this.autoAttackStart = 0
     this.autoAttackEnd = 0
     this.autoAttackCooldownStart = 0
@@ -93,18 +96,24 @@ export function finishAutoAttack(this: Character, data: AutoAttackResultMessage)
         MyPlayer.setMyCharHp(data.res.tgt.hp)
     }
     if (data.res.h === 'h') {
+        const effect = this.attackEffect ?? data.res.el
+        const element = effect?.element ? data.res.el : undefined
         const powerStrike = this.autoAttackMessage?.ps === true
         const preciseShot = this.autoAttackMessage?.prs === true
         AudioManager.playWeaponHit(this.weaponSoundType, target.getBodySoundType(), target.pos, powerStrike || preciseShot,
-            data.sec ? undefined : data.res.el?.element)
+            data.sec ? undefined : element?.element)
         const playerInvolved = this === MyPlayer.myChar || target === MyPlayer.myChar
-        if (data.res.el && Settings.isCombatEffectEnabled(playerInvolved, true)
+        if (effect && Settings.isCombatEffectEnabled(playerInvolved, true)
             && GfxManager.scene && (target instanceof Character || target instanceof Monster)) {
-            const lightningOrigin = data.res.el.element === 'air' && !data.sec
-                ? (this.isWeaponRanged() ? this.arrow?.getLightningOrigin() : this.model?.weaponEquipItem?.getLightningOrigin())
-                : undefined
-            GfxManager.addEffect(new ElementalWeaponImpactEffect(GfxManager.scene, target, this.pos, data.res.el,
-                lightningOrigin, Utils.sampleLoadedGroundY))
+            if (element) {
+                const lightningOrigin = element.element === 'air' && !data.sec
+                    ? (this.isWeaponRanged() ? this.arrow?.getLightningOrigin() : this.model?.weaponEquipItem?.getLightningOrigin())
+                    : undefined
+                GfxManager.addEffect(new ElementalWeaponImpactEffect(GfxManager.scene, target, this.pos, element,
+                    lightningOrigin, Utils.sampleLoadedGroundY))
+            } else if (!data.sec && 'kind' in effect && showsAuraImpact(effect.kind, data.res)) {
+                GfxManager.addEffect(new WeaponAuraImpact(GfxManager.scene, target, this.pos, effect, this.model?.weaponEquipItem))
+            }
         }
         if (target instanceof Monster && Settings.isCombatEffectEnabled(playerInvolved)) {
             const silverUndead = data.res.fx === 'silverUndead'
@@ -114,6 +123,7 @@ export function finishAutoAttack(this: Character, data: AutoAttackResultMessage)
             }
         }
     } else if (data.res.h === 'b' && target.getParrySoundType()) {
+        if (target instanceof Character) target.model?.weaponEquipItem?.onWeaponParry()
         AudioManager.playWeaponBlocked(target.getParrySoundType()!, target.pos)
     }
 }

@@ -261,10 +261,11 @@ export const MessageProcessor = {
         MonsterCatalog.get(data.tp)
         const added = MonsterManager.addMonster(data.id, data.tp, { x: data.x, z: data.z }, Number(data.hpp),
             data.mv, data.paf, data.role, data.alignment, data.guard, data.huntable === true, data.weaponModelId, data.hasAggro === true)
-        const sheep = MonsterManager.monsters.get(data.id)
-        if (sheep) {
-            sheep.woolReadyAt = Date.now() + (data.woolCooldown ?? 0)
-            sheep.skulls = data.skulls ?? 0
+        const monster = MonsterManager.monsters.get(data.id)
+        if (monster) {
+            monster.woolReadyAt = Date.now() + (data.woolCooldown ?? 0)
+            monster.skulls = data.skulls ?? 0
+            monster.aggroOnYou = data.aggroOnYou === true
         }
         return added
     },
@@ -279,7 +280,10 @@ export const MessageProcessor = {
 
     processMonsterAggroChanged(data: MonsterAggroChangedData) {
         if (data.worldId !== MyPlayer.worldId) return
-        MonsterManager.monsters.get(data.id)?.model.setHasAggro(data.hasAggro)
+        const monster = MonsterManager.monsters.get(data.id)
+        if (!monster) return
+        monster.aggroOnYou = data.aggroOnYou
+        monster.model.setHasAggro(data.hasAggro)
     },
 
     monsterMove(data) {

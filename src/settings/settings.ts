@@ -1,5 +1,4 @@
 import { AudioManager } from '@/babylon/audio/audioManager'
-import { ActionButtonsManager } from '@/gui/actionButtonsManager'
 
 export const GAME_SETTINGS_STORAGE_KEY = 'DARKENLIGHT_STORED_SETTINGS'
 export const BRIGHTNESS_MIN = 0
@@ -53,7 +52,7 @@ export const DetailLevels = {
 }
 
 export const Settings = {
-    deviceType: null as string,
+    deviceType: 'DESKTOP' as ReturnType<typeof resolveDeviceType>,
     language: 'cs' as string,
     detailLevel: DetailLevels.MEDIUM,
     detailLevelName: 'MEDIUM',
@@ -73,7 +72,6 @@ export const Settings = {
     glowLayerOverride: null as boolean | null,
     foggyAreasOverride: null as boolean | null,
 
-    hudSize: 1 as number,
     joystickSize: 100 as number,
     joystickBottom: 50 as number,
     joystickLeft: 120 as number,
@@ -113,7 +111,6 @@ export const Settings = {
         this.targetMarkerOpacity = Number.isFinite(parseFloat(storedSettings.targetMarkerOpacity)) ? parseFloat(storedSettings.targetMarkerOpacity) : 1
         this.glowLayerOverride = typeof storedSettings.glowLayerOverride === 'boolean' ? storedSettings.glowLayerOverride : null
         this.foggyAreasOverride = typeof storedSettings.foggyAreasOverride === 'boolean' ? storedSettings.foggyAreasOverride : null
-        this.hudSize = parseFloat(storedSettings.hudSize)
         this.joystickSize = parseInt(storedSettings.joystickSize)
         this.joystickBottom = parseInt(storedSettings.joystickBottom)
         this.joystickLeft = parseInt(storedSettings.joystickLeft)
@@ -141,7 +138,7 @@ export const Settings = {
         if (storedSettings.actionButtonsLayout) {
             this.actionButtonsLayout = storedSettings.actionButtonsLayout
         }
-        if (storedSettings.actionButtonsYOffset) {
+        if (storedSettings.actionButtonsYOffset != null) {
             this.actionButtonsYOffset = parseInt(storedSettings.actionButtonsYOffset)
         }
         if (storedSettings.actionButtonCount) {
@@ -174,7 +171,6 @@ export const Settings = {
             glowLayerOverride: null as boolean | null,
             foggyAreasOverride: null as boolean | null,
             targetMarkerOpacity: 1,
-            hudSize: 1,
 
             autoTarget: false,
             actionButtonSize: Settings.touchEnabled ? 40 : 64,
@@ -222,10 +218,6 @@ export const Settings = {
                 this.detailLevel = DetailLevels.HIGH
                 break
         }
-    },
-
-    deviceTypeChanged() {
-        ActionButtonsManager.buttonSizeChanged(this.actionButtonSize)
     },
 
     isFoggyAreasEnabled(): boolean {
@@ -289,10 +281,6 @@ export const Settings = {
     setCameraDistance(value: number) {
         const cameraDistance = Number(value)
         this.cameraDistance = Number.isFinite(cameraDistance) ? Math.min(100, Math.max(80, cameraDistance)) : 100
-    },
-
-    setHudSize(value: number) {
-        this.hudSize = value;
     }
 }
 

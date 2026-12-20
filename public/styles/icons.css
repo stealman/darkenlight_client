@@ -57,7 +57,7 @@
 .hud-settings-button, .party-menu-button { opacity: var(--gui-hud-utility-button-opacity); }
 .hud-settings-button:hover { border-image-source: var(--gui-selected); filter: brightness(1.12); }
 .hud-settings-button:focus-visible { outline: 1px solid rgb(var(--gui-gold)); outline-offset: 2px; }
-@media (pointer: coarse) { .hud-settings-button { width: 36px; height: 36px; } }
+:is([data-device="PHONE"], [data-device="TABLET"]) .hud-settings-button { width: 36px; height: 36px; }
 
 #icon-inspect {
     fill: rgb(var(--ui-base));
@@ -109,14 +109,14 @@
     box-sizing: border-box;
     border: 0;
     background: transparent;
-    opacity: .8;
+    opacity: calc(.8 * var(--hud-opacity));
     touch-action: none;
     user-select: none;
 }
 
 #btn-target-lock:active {
     filter: brightness(1.2);
-    opacity: 1;
+    opacity: var(--hud-opacity);
 }
 
 #btn-target-lock.target-lock--settings-active {

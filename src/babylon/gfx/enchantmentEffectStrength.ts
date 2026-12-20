@@ -1,8 +1,12 @@
-export const MIN_ELEMENTAL_ENCHANT_PERCENT = 5
-export const MAX_ELEMENTAL_ENCHANT_PERCENT = 20
+import { ELEMENT_REFERENCE } from '@/data/items/weaponEffect'
 
-export function elementalEffectStrength(percent: number): number {
-    if (!Number.isFinite(percent) || percent <= 0) return 0
-    const clampedPercent = Math.min(MAX_ELEMENTAL_ENCHANT_PERCENT, Math.max(MIN_ELEMENTAL_ENCHANT_PERCENT, percent))
-    return Math.sqrt(clampedPercent / MAX_ELEMENTAL_ENCHANT_PERCENT)
+export function enchantmentStrength(ratio: number) {
+    if (!Number.isFinite(ratio) || ratio <= 0) return 0
+    if (ratio <= 1) return Math.sqrt(Math.max(.25, ratio))
+    // Same slope at the join, approaching 125% even with stacked enchants.
+    return 1 + .25 * (1 - 1 / (2 * ratio - 1))
+}
+
+export function elementalEffectStrength(percent: number) {
+    return enchantmentStrength(percent / ELEMENT_REFERENCE)
 }

@@ -125,8 +125,8 @@ export function createHouseMaterial(scene: Scene, blended = false) {
         vec2 sampleUV = face + 0.5;
         if (surface == ${part.log}.0) {
             float halfSign = vHouseSurface.z;
-            float across = (position.x + halfSign * 0.5) * 0.5;
-            positionUpdated.z *= 1.0 - 0.82 * abs(across);
+            float across = halfSign == 0.0 ? position.x : (position.x + halfSign * 0.5) * 0.5;
+            if (halfSign != 0.0) positionUpdated.z *= 1.0 - 0.82 * abs(across);
             vHouseLocal = vec3(across, position.y, positionUpdated.z);
             sampleUV = vec2(0.1 + vHouseSurface.y * 0.8 + across * 0.14, position.y + 0.5);
         } else if (surface == ${part.plaster}.0 || surface == ${part.roofPlaster}.0) {

@@ -33,7 +33,12 @@ for (const gender of ['M', 'F']) for (const suffix of ['', '_lod2', '_lod3']) {
                 }},
             }
             const materials = loadTsWithStubs('src/babylon/character/characterMaterial.ts', deps)
-            const {loadOutfits, CharacterOutfit} = loadTsWithStubs('src/babylon/character/characterOutfit.ts', {...deps, './characterMaterial': materials})
+            const weathering = suffix ? undefined : {mode: 6, strength: 0.65, isEnabled: () => true}
+            const {loadOutfits, CharacterOutfit} = loadTsWithStubs('src/babylon/character/characterOutfit.ts', {
+                ...deps, './characterMaterial': materials,
+                './characterEquipmentFitting': {getCharacterArmorWeathering: () => weathering},
+                '@/babylon/item/armorWeathering': loadTsWithStubs('src/babylon/item/armorWeathering.ts', deps),
+            })
             await loadOutfits(scene, gender)
             const entries = base.instantiateModelsToScene(undefined, false, {doNotInstantiate: true})
             const mesh = entries.rootNodes[0].getChildMeshes().find(m => m.skeleton)
@@ -48,11 +53,35 @@ for (const gender of ['M', 'F']) for (const suffix of ['', '_lod2', '_lod3']) {
                 assert.equal(mesh.subMeshes.length, 1)
                 assert.equal(mesh.subMeshes[0].indexCount, mesh.getTotalIndices())
                 assert.equal(mesh.skeleton, entries.skeletons[0])
-                if (style === 'plate') {
+                const wear = mesh.material.pluginManager.getPlugin('ArmorWeathering')
+                assert.equal(!!wear, !!(modelId && weathering))
+                if (wear) {
+                    assert.equal(wear.settings, weathering)
+                    assert.match(mesh.material.CustomParts.Fragment_Definitions, /ARMOR_WEAR_MASK/)
+                }
+                if (style === 'plate' || style === 'mail') {
                     const material = mesh.material
+                    assert.equal(material.name, 'wardrobe-' + style)
+                    assert.equal(material.bumpTexture.name, '/models/human/' + style + '_normal.png')
+                    assert.equal(material.metallicTexture.name, '/models/human/' + style + '_mr.png')
+                    assert.equal(material.metallic, style === 'plate' ? 0.75 : 0.5)
                     const uv = mesh.getVerticesData('uv2')
                     assert.equal(uv.length, 2 * mesh.getTotalVertices())
                     assert.ok(uv.every(v => v >= 0 && v <= 1))
+                    if (style === 'mail') {
+                        // Even the shared crotch seam must sample the ring strip,
+                        // never the boot leather or the neutral skin strip.
+                        const positions = mesh.getVerticesData('position')
+                        const atlas = mesh.getVerticesData('uv')
+                        let samples = 0
+                        for (let i = 0; i < mesh.getTotalVertices(); i++) {
+                            const y = positions[i * 3 + 1]
+                            if (y < 1.65 || y > 3.2 || atlas[i * 2] < 0.5) continue
+                            assert.ok(uv[i * 2 + 1] > 0.44 && uv[i * 2 + 1] < 0.9)
+                            samples++
+                        }
+                        assert.ok(samples > 0)
+                    }
                     assert.equal(material.bumpTexture.coordinatesIndex, 1)
                     assert.equal(material.metallicTexture.coordinatesIndex, 1)
                     assert.equal(material.metallicTexture.gammaSpace, false)
@@ -75,7 +104,14 @@ for (const gender of ['M', 'F']) for (const suffix of ['', '_lod2', '_lod3']) {
                     assert.ok(points.length && points.every(Number.isFinite))
                 }
             }
+            outfit.apply('player', 2300)
+            const chainMaterial = mesh.material
+            outfit.setBreastplate(true)
+            assert.equal(mesh.material, chainMaterial)
+            assert.ok(mesh.geometry.isVerticesDataPresent('uv2'))
+            outfit.setBreastplate(false)
             outfit.apply('player', 1300)
+            assert.notEqual(mesh.material, chainMaterial)
             const unarmored = mesh.geometry
             const positions = unarmored.getVerticesData('position').slice()
             outfit.setBreastplate(true)
@@ -94,6 +130,7 @@ for (const gender of ['M', 'F']) for (const suffix of ['', '_lod2', '_lod3']) {
             assert.equal(outfit.apply('npc'), false)
             assert.equal(mesh.geometry, original)
             assert.equal(mesh.material, materials.getCharacterBodyMaterial(scene, gender))
+            assert.ok(!mesh.material.pluginManager.getPlugin('ArmorWeathering'))
             assert.equal(mesh.subMeshes[0].indexCount, mesh.getTotalIndices())
         } finally {
             scene.dispose()

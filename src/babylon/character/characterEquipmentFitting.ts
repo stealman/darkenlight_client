@@ -16,7 +16,13 @@ interface EquipmentFitting {
     hair?: Record<string, Transform>
 }
 
-const scenes = new WeakMap<Scene, Map<CharacterGender, { config: EquipmentFitting, sources: Map<number, EquipItemType> }>>()
+interface FittedEquipment {
+    config: EquipmentFitting
+    sources: Map<number, EquipItemType>
+    weathering?: ArmorWeatheringSettings
+}
+
+const scenes = new WeakMap<Scene, Map<CharacterGender, FittedEquipment>>()
 const loading = new WeakMap<Scene, Map<CharacterGender, Promise<void>>>()
 const sootMaterials = new WeakMap<PBRCustomMaterial, PBRCustomMaterial>()
 const vector = ({ x, y, z }: Vector) => new Vector3(x, y, z)
@@ -65,6 +71,10 @@ export function getCharacterEquipmentSources(scene: Scene): EquipItemType[] {
     return [...(scenes.get(scene)?.values() ?? [])].flatMap(({sources}) => [...sources.values()])
 }
 
+export function getCharacterArmorWeathering(scene: Scene, gender: CharacterGender) {
+    return scenes.get(scene)?.get(gender)?.weathering
+}
+
 async function loadCharacterEquipmentFitting(scene: Scene, gender: CharacterGender, weathering?: ArmorWeatheringSettings) {
     const url = gender === 'F' ? '/admin-utils/equipment-modifiers-female.json' : '/admin-utils/equipment-modifiers.json'
     const response = await fetch(url, { cache: 'no-store' })
@@ -74,7 +84,13 @@ async function loadCharacterEquipmentFitting(scene: Scene, gender: CharacterGend
         import('@/babylon/item/codebook/armorsModelsCb'), import('@/babylon/item/equipManager'),
         import('@/babylon/scene/lights'), import('@/settings/settings'),
     ])
-    const soot = Settings.isDetalLevelHigh()
+    if (!weathering && Settings.isDetalLevelHigh()) {
+        weathering = {
+            mode: ARMOR_WEATHERING_SOOT,
+            strength: ARMOR_WEATHERING_DEFAULT_STRENGTH,
+            isEnabled: () => Settings.isDetalLevelHigh(),
+        }
+    }
     const fitted = new Set([...Object.keys(config.equipment), ...Object.keys(config.pauldrons), ...Object.keys(config.legs ?? {})].map(Number))
     const sources = new Map<number, EquipItemType>()
     await Promise.all([...fitted].filter(id => id >= 1000).map(async id => {
@@ -92,7 +108,7 @@ async function loadCharacterEquipmentFitting(scene: Scene, gender: CharacterGend
         mesh.material = femaleLeather
             ? createLeatherArmorMaterial(scene, 'female-armor-leather', LeatherArmorAssets.female)
             : base.mesh.material
-        if (soot || weathering) {
+        if (weathering) {
             const source = mesh.material as PBRCustomMaterial
             let material = femaleLeather ? undefined : sootMaterials.get(source)
             if (!material) {
@@ -106,11 +122,7 @@ async function loadCharacterEquipmentFitting(scene: Scene, gender: CharacterGend
                     sootMaterials.set(source, material)
                 }
                 const {minimum, maximum} = mesh.getBoundingInfo().boundingBox
-                new ArmorWeathering(material, weathering ?? {
-                    mode: ARMOR_WEATHERING_SOOT,
-                    strength: ARMOR_WEATHERING_DEFAULT_STRENGTH,
-                    isEnabled: () => Settings.isDetalLevelHigh(),
-                }, id * 0.013, 0, minimum.y, Math.max(0.001, maximum.y - minimum.y))
+                new ArmorWeathering(material, weathering, id * 0.013, 0, minimum.y, Math.max(0.001, maximum.y - minimum.y))
             }
             mesh.material = material
         }
@@ -135,7 +147,7 @@ async function loadCharacterEquipmentFitting(scene: Scene, gender: CharacterGend
     }))
     let variants = scenes.get(scene)
     if (!variants) { variants = new Map(); scenes.set(scene, variants) }
-    variants.set(gender, { config, sources })
+    variants.set(gender, { config, sources, weathering })
 }
 
 export function applyCharacterEquipmentFitting(scene: Scene, slot: string, item: EquipItem, gender: CharacterGender = 'M') {

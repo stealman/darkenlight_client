@@ -429,8 +429,12 @@ export const SarcophagusBatch = createMasonryBatch('sarcophagus', false)
 export const MournerBatch = createMasonryBatch('mourner')
 export const ArchedMasonryWithoutSun = createMasonryBatch('arch', false)
 
-export function createHouseMasonryBatch() {
-    return createMasonryBatch('block', false, true)
+export function setHouseMasonryGeometry(mesh: Mesh, detailed: boolean) {
+    createGeometry(mesh, detailed ? 'block' : 'ashlar')
+}
+
+export function createHouseMasonryBatch(detailed: boolean) {
+    return createMasonryBatch(detailed ? 'block' : 'ashlar', false, true)
 }
 
 export function createHouseMasonryCutoutMaterial(source: ReturnType<typeof createHouseMasonryBatch>) {

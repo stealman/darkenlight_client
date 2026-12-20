@@ -31,6 +31,7 @@ export class Monster implements Attackable, EffectTarget {
     hp: number
     hpPercent: number = 100
     skulls: number = 0
+    aggroOnYou = false
     killedTime: number = 0
     runSpeed: number = 0
     rotationSpeed: number = 8
@@ -181,6 +182,7 @@ export class Monster implements Attackable, EffectTarget {
                 GfxManager.addEffect(new HitSparkEffect(MyPlayer.myChar, this.pos))
             }
         } else if (data.res.h === 'b' && target.getParrySoundType()) {
+            if (target === MyPlayer.myChar) MyPlayer.myChar.model?.weaponEquipItem?.onWeaponParry()
             AudioManager.playWeaponBlocked(target.getParrySoundType()!, target.pos)
         }
     }
