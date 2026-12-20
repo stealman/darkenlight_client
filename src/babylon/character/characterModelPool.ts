@@ -8,6 +8,7 @@ import { HUMAN_MODEL_FILE, HUMAN_MODEL_SCALE, getHumanAnimationRange } from './h
 import { getCharacterEquipmentSources, preloadCharacterEquipmentFitting } from './characterEquipmentFitting'
 import { loadCharacterHead } from './characterHead'
 import { getCharacterBodyMaterial } from './characterMaterial'
+import { loadOutfits } from './characterOutfit'
 
 const preparedModelCount = 6
 const maxReusableModels = 8
@@ -69,6 +70,7 @@ export function getContainer(scene: Scene, gender: CharacterGender): Promise<Ass
         promise = Promise.all([
             loadActorTemplate(modelAssetUrl('/models/human/' + file, scene), scene),
             preloadCharacterEquipmentFitting(scene, gender),
+            loadOutfits(scene, gender),
         ]).then(([container]) => container)
         containers.set(gender, promise)
     }

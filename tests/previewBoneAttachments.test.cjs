@@ -17,26 +17,11 @@ test('neutral preview equipment follows authored bones with no additional rotati
             : name === '@/babylon/character/characterEquipmentFitting' ? load('src/babylon/character/characterEquipmentFitting.ts') : {})
         return exports
     }
-    const {bindPreviewEquipment, bindPreviewWeapon, loadEquipmentModifierConfig} = load('src/adminUtils/equipmentModifierConfig.ts')
+    const {getCharacterWeaponAttachmentMatrix} = load('src/babylon/character/characterEquipmentFitting.ts')
     const {EquipItem, EquipManager} = load('src/babylon/item/equipManager.ts')
     const {Matrix, Quaternion, Vector3} = core
     const config = JSON.parse(readFileSync(join(__dirname, '../public/admin-utils/equipment-modifiers.json'), 'utf8'))
     const {weaponAttachment} = config
-    const nonNeutral = () => ({position: Vector3.One(), rotation: Vector3.One(), scale: Vector3.One().scale(2)})
-    const equipment = new Map([[2300, nonNeutral()]])
-    const pauldrons = new Map([[2200, {left: nonNeutral(), right: nonNeutral()}]])
-    const originalFetch = global.fetch
-    try {
-        global.fetch = async () => ({ok: true, json: async () => ({equipment: {}, pauldrons: {}, weaponAttachment})})
-        await loadEquipmentModifierConfig(equipment, pauldrons)
-    } finally {
-        global.fetch = originalFetch
-    }
-    for (const value of [equipment.get(2300), pauldrons.get(2200).left, pauldrons.get(2200).right]) {
-        assert(value.position.equals(Vector3.Zero()))
-        assert(value.rotation.equals(Vector3.Zero()))
-        assert(value.scale.equals(Vector3.One()))
-    }
     const engine = new core.NullEngine()
     const scene = new core.Scene(engine)
     try {
@@ -56,8 +41,8 @@ test('neutral preview equipment follows authored bones with no additional rotati
         const names = ['Body', 'Head', 'Arm.L', 'Arm.R', 'Hand.L', 'Hand.R', 'UpperLeg.L', 'UpperLeg.R']
         const items = names.map(name => {
             const item = new EquipItem(type, 0, parent, skeleton.bones.find(bone => bone.name === name),
-                new Vector3(1, 1, -1), new Vector3(0, Math.PI / 2, 0), Vector3.One(), equipment.get(2300))
-            bindPreviewEquipment(item, parent)
+                new Vector3(1, 1, -1), new Vector3(0, Math.PI / 2, 0), Vector3.One(), null)
+            item.attachUsingFullBoneTransform(Matrix.Identity(), false)
             return item
         })
         EquipManager.equippedItems.set(type, new Set(items))
@@ -90,7 +75,7 @@ test('neutral preview equipment follows authored bones with no additional rotati
         const hand = skeleton.bones.find(bone => bone.name === 'Hand.R')
         const weaponType = {...type, count: 1, instanceBuffer: new Float32Array(16)}
         const weapon = new EquipItem(weaponType, 0, parent, hand, null, null, null)
-        bindPreviewWeapon(weapon, parent)
+        weapon.attachUsingFullBoneTransform(getCharacterWeaponAttachmentMatrix(Matrix.Identity(), Matrix.FromArray(weaponAttachment.correction)), false)
         EquipManager.equippedItems.clear()
         EquipManager.equippedItems.set(weaponType, new Set([weapon]))
         const near = (a, b, label) => assert(Math.max(...a.asArray().map((v, i) => Math.abs(v - b.asArray()[i]))) < 0.00001, label)

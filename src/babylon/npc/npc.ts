@@ -1,4 +1,5 @@
 import Character from '@/babylon/character/character'
+import type { Outfit } from '@/babylon/character/characterOutfit'
 import { Item, EquipSlotModelsCb, WeaponCategories, WeaponTypes } from '@/data/items/item'
 import { getLocale, t } from '@/i18n'
 import { Vector3 } from '@babylonjs/core'
@@ -13,6 +14,10 @@ type NpcEquipmentItem = {
 type NpcEquipment = Partial<Record<'head' | 'arms' | 'legs' | 'body' | 'weapon' | 'shield', NpcEquipmentItem>>
 
 export class Npc extends Character {
+    override get outfit(): Outfit {
+        return this.bodyType === 'tunic' || this.bodyType === 'robe' ? this.bodyType : 'npc'
+    }
+
     override get rendersHelmet(): boolean {
         return true
     }
@@ -58,6 +63,8 @@ export class Npc extends Character {
             ['legs', 5],
         ]
         for (const [slot, itemId] of slots) {
+            if (this.outfit === 'watch' && slot !== 'weapon') continue
+            if (this.outfit !== 'npc' && (slot === 'body' || slot === 'legs' || slot === 'arms')) continue
             const itemData = this.equipment[slot]
             if (!itemData || !Number.isInteger(itemData.modelId) || !Number.isInteger(itemData.materialId)) {
                 continue
@@ -122,8 +129,8 @@ export class Npc extends Character {
 }
 
 export class Guard extends Npc {
-    override get hidesHairUnderHelmet(): boolean {
-        return true
+    override get outfit(): 'watch' {
+        return 'watch'
     }
 
     definitionId: number

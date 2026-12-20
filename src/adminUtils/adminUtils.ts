@@ -1,50 +1,25 @@
 import '@/babylon/installModelAssetUrls'
 import '@babylonjs/loaders/glTF'
-import { ArcRotateCamera, Color3, Color4, DirectionalLight, DynamicTexture, Engine, HemisphericLight, Matrix, MeshBuilder, Quaternion, Scene, SceneLoader, StandardMaterial, Texture, Vector3 } from '@babylonjs/core'
+import { ArcRotateCamera, Color3, Color4, DirectionalLight, DynamicTexture, Engine, HemisphericLight, MeshBuilder, Scene, StandardMaterial, Texture, Vector3 } from '@babylonjs/core'
 import { ADMIN_UTILS_STORAGE_KEY, createPreviewCharacter } from './previewCharacter'
-import { modelAssetUrl } from '@/babylon/modelAssetUrl'
-import { HUMAN_ANIMATION_SPEED, HUMAN_MODEL_FILE } from '@/babylon/character/humanModelRig'
+import { HUMAN_ANIMATION_SPEED } from '@/babylon/character/humanModelRig'
 import type { CharacterModel } from '@/babylon/character/characterModel'
-import { isLeatherArmorModelId } from '@game/character/items/codebook/armorsCodebook'
 import './styles.css'
-import { bindPreviewEquipment, bindPreviewWeapon, getPreviewPairedModifiers } from './equipmentModifierConfig'
-import { initializePreviewArmorSources } from './previewArmorSources'
-import { preparePreviewSkeleton } from './previewSkeleton'
 import { ARMOR_WEATHERING_DEFAULT_STRENGTH, ARMOR_WEATHERING_PRESETS, type ArmorWeatheringSettings } from '@/babylon/item/armorWeathering'
-import { PREVIEW_ANIMATIONS, meleeAttackAnimations, MALE_LEATHER_PRIMARY_TEXTURE, FEMALE_LEATHER_PRIMARY_TEXTURE, LEATHER_PAULDRON_PRIMARY_TEXTURE, LEATHER_LEG_PRIMARY_TEXTURE, LEATHER_HELMET_PRIMARY_TEXTURE, MODEL_IDS, defaultSlotSelections, slotSelections, defaultMaterialSelections, slotMaterialSelections, sectionOpenStates, materialOptions, leatherMaterialOptions, weaponMaterialOptions, getMaterialOptionsForSlot, populateMaterialSelect, slotOptions, createDefaultAtlasMaterialSettings, createDefaultLeatherAtlasMaterialSettings, plateAtlasMaterialSettings, chainAtlasMaterialSettings, leatherAtlasMaterialSettings, weaponAtlasMaterialSettings } from './previewEquipmentOptions'
-import { loadAtlasLayer, type ArmorAtlasLayers, renderGeneratedArmorAtlas, createGeneratedArmorAtlas, normalizeAtlasParameter, exportAtlasAsJpeg, initializeEquipmentAtlases } from './generatedEquipmentAtlases'
-import { createShell, createMaterialAtlasControls, readMaterialAtlasControls, createEquipmentControls, populateModifierEditor, readModifierEditor, installHeadControls, installHairControls } from './previewControls'
+import {
+    PREVIEW_ANIMATIONS, meleeAttackAnimations, defaultSlotSelections, slotSelections, defaultMaterialSelections,
+    slotMaterialSelections, getMaterialOptionsForSlot, populateMaterialSelect, slotOptions, armorSets, armorSlots,
+} from './previewEquipmentOptions'
+import { createShell, createEquipmentControls, installHairControls } from './previewControls'
 
 export type PreviewSlot = 'body' | 'head' | 'pauldrons' | 'legs' | 'shield' | 'weapon'
 type PreviewBodyVariant = 'male' | 'female'
 let previewBodyVariant: PreviewBodyVariant = 'male'
-let previewArmorSources: Awaited<ReturnType<typeof initializePreviewArmorSources>> | null = null
 export type PreviewAnimation = 'idle' | 'walk' | 'run' | 'combatIdle' | 'combatIdleTwoHanded' | 'slash' | 'jab' | 'leftSlash' | 'rightSlash' | 'highJab' | 'slash2' | 'bowAim' | 'greatAxeAttack' | 'oreMining' | 'twoHandedSwordAttack' | 'twoHandedSwordAttack2' | 'death' | 'getUp' | 'groundSitDown' | 'groundStandUp'
-export type AdminUtilsSection = 'materialAtlas' | 'leatherMaterialAtlas' | 'weaponMaterialAtlas' | 'equipment'
-type ArmorMaterialFamily = 'plate' | 'chain' | 'leather'
-export type MaterialFamily = ArmorMaterialFamily | 'weapon'
-export type ModifierComponent = 'scale' | 'position' | 'rotation'
-export type ModifierAxis = 'x' | 'y' | 'z'
-export type PauldronSide = 'left' | 'right'
-export type AtlasMaterialParameter = 'brightness' | 'contrast' | 'hueR' | 'hueG' | 'hueB'
-
-export interface GeneratedArmorMaterialParameters {
-    brightness: number
-    contrast: number
-    hueR: number
-    hueG: number
-    hueB: number
-}
-
 interface AdminUtilsSettings {
     bodyVariant: PreviewBodyVariant
     equipment: Record<PreviewSlot, number | null>
     materials: Record<PreviewSlot, number>
-    atlasMaterials: Record<string, GeneratedArmorMaterialParameters>
-    chainAtlasMaterials: Record<string, GeneratedArmorMaterialParameters>
-    leatherAtlasMaterials: Record<string, GeneratedArmorMaterialParameters>
-    weaponAtlasMaterials: Record<string, GeneratedArmorMaterialParameters>
-    sections: Record<AdminUtilsSection, boolean>
     animation: PreviewAnimation
     animationLoop: boolean
     armorWeathering: string
@@ -56,11 +31,6 @@ function loadAdminUtilsSettings(): AdminUtilsSettings {
         bodyVariant: 'male',
         equipment: { ...defaultSlotSelections },
         materials: { ...defaultMaterialSelections },
-        atlasMaterials: createDefaultAtlasMaterialSettings(),
-        chainAtlasMaterials: createDefaultAtlasMaterialSettings(),
-        leatherAtlasMaterials: createDefaultLeatherAtlasMaterialSettings(),
-        weaponAtlasMaterials: createDefaultAtlasMaterialSettings(weaponMaterialOptions),
-        sections: { materialAtlas: true, leatherMaterialAtlas: true, weaponMaterialAtlas: true, equipment: true },
         animation: 'idle',
         animationLoop: true,
         armorWeathering: ARMOR_WEATHERING_PRESETS[0].id,
@@ -83,62 +53,6 @@ function loadAdminUtilsSettings(): AdminUtilsSettings {
                 settings.materials[slot] = storedMaterial!
             }
         })
-        materialOptions.forEach((option) => {
-            const storedParameters = stored.atlasMaterials?.[String(option.value)]
-            if (storedParameters != null) {
-                settings.atlasMaterials[String(option.value)] = {
-                    brightness: normalizeAtlasParameter(storedParameters.brightness),
-                    contrast: normalizeAtlasParameter(storedParameters.contrast),
-                    hueR: normalizeAtlasParameter(storedParameters.hueR),
-                    hueG: normalizeAtlasParameter(storedParameters.hueG),
-                    hueB: normalizeAtlasParameter(storedParameters.hueB),
-                }
-            }
-            const storedChainParameters = stored.chainAtlasMaterials?.[String(option.value)]
-            if (storedChainParameters != null) {
-                settings.chainAtlasMaterials[String(option.value)] = {
-                    brightness: normalizeAtlasParameter(storedChainParameters.brightness),
-                    contrast: normalizeAtlasParameter(storedChainParameters.contrast),
-                    hueR: normalizeAtlasParameter(storedChainParameters.hueR),
-                    hueG: normalizeAtlasParameter(storedChainParameters.hueG),
-                    hueB: normalizeAtlasParameter(storedChainParameters.hueB),
-                }
-            }
-        })
-        for (const {value} of leatherMaterialOptions) {
-            const parameters = stored.leatherAtlasMaterials?.[value]
-            if (!parameters) continue
-            const normalized = settings.leatherAtlasMaterials[value]
-            for (const key of Object.keys(normalized) as AtlasMaterialParameter[]) {
-                normalized[key] = normalizeAtlasParameter(parameters[key])
-            }
-        }
-        weaponMaterialOptions.forEach((option) => {
-            const storedParameters = stored.weaponAtlasMaterials?.[String(option.value)]
-            if (storedParameters != null) {
-                settings.weaponAtlasMaterials[String(option.value)] = {
-                    brightness: normalizeAtlasParameter(storedParameters.brightness),
-                    contrast: normalizeAtlasParameter(storedParameters.contrast),
-                    hueR: normalizeAtlasParameter(storedParameters.hueR),
-                    hueG: normalizeAtlasParameter(storedParameters.hueG),
-                    hueB: normalizeAtlasParameter(storedParameters.hueB),
-                }
-            }
-        })
-
-        if (typeof stored.sections?.materialAtlas === 'boolean') {
-            settings.sections.materialAtlas = stored.sections.materialAtlas
-        }
-        if (typeof stored.sections?.leatherMaterialAtlas === 'boolean') {
-            settings.sections.leatherMaterialAtlas = stored.sections.leatherMaterialAtlas
-        }
-        if (typeof stored.sections?.weaponMaterialAtlas === 'boolean') {
-            settings.sections.weaponMaterialAtlas = stored.sections.weaponMaterialAtlas
-        }
-        if (typeof stored.sections?.equipment === 'boolean') {
-            settings.sections.equipment = stored.sections.equipment
-        }
-
         if (PREVIEW_ANIMATIONS.includes(stored.animation as PreviewAnimation)) {
             settings.animation = stored.animation as PreviewAnimation
         }
@@ -161,11 +75,6 @@ function saveAdminUtilsSettings(choices: Pick<AdminUtilsSettings, 'animationLoop
             equipment: slotSelections,
             materials: slotMaterialSelections,
             bodyVariant: previewBodyVariant,
-            atlasMaterials: plateAtlasMaterialSettings,
-            chainAtlasMaterials: chainAtlasMaterialSettings,
-            leatherAtlasMaterials: leatherAtlasMaterialSettings,
-            weaponAtlasMaterials: weaponAtlasMaterialSettings,
-            sections: sectionOpenStates,
             ...choices,
         }))
     } catch (error) {
@@ -199,8 +108,7 @@ function setEquipmentSlot(model: CharacterModel, slot: PreviewSlot, modelId: num
             model.assignRightPauldron(modelId, materialIndex)
             break
         case 'legs':
-            model.assignLeftLeg(modelId, materialIndex)
-            model.assignRightLeg(modelId, materialIndex)
+            if (!model.outfit?.apply('player', modelId, materialIndex)) throw new Error(`Missing wardrobe model ${modelId}`)
             break
         case 'shield':
             model.assignShield(modelId, materialIndex)
@@ -209,17 +117,6 @@ function setEquipmentSlot(model: CharacterModel, slot: PreviewSlot, modelId: num
             model.assignWeapon(modelId, materialIndex)
             break
     }
-    model.equipSet.forEach((item) => {
-        if (item.type.id !== modelId) return
-        previewArmorSources?.useSource(item, previewBodyVariant)
-        if (slot === 'pauldrons' || slot === 'legs') {
-            const side = item === model.equipSet.get(slot === 'legs' ? 'LEFT_LEG' : 'LEFT_PAULDRON') ? 'left' : 'right'
-            const modifier = getPreviewPairedModifiers(slot, modelId)[side]
-            item.modelModifierMatrix = Matrix.Compose(modifier.scale, Quaternion.FromEulerVector(modifier.rotation), modifier.position)
-        }
-        if (slot === 'weapon') bindPreviewWeapon(item, model)
-        else bindPreviewEquipment(item, model, true)
-    })
 }
 
 function playAnimation(model: CharacterModel, animationName: string, loop = true) {
@@ -261,22 +158,8 @@ export async function mountAdminUtils() {
     const savedSettings = loadAdminUtilsSettings()
     Object.assign(slotSelections, savedSettings.equipment)
     Object.assign(slotMaterialSelections, savedSettings.materials)
-    Object.assign(sectionOpenStates, savedSettings.sections)
-    materialOptions.forEach((option) => {
-        Object.assign(plateAtlasMaterialSettings[String(option.value)], savedSettings.atlasMaterials[String(option.value)])
-        Object.assign(chainAtlasMaterialSettings[String(option.value)], savedSettings.chainAtlasMaterials[String(option.value)])
-    })
-    weaponMaterialOptions.forEach((option) => {
-        Object.assign(weaponAtlasMaterialSettings[String(option.value)], savedSettings.weaponAtlasMaterials[String(option.value)])
-    })
-
-    Object.assign(leatherAtlasMaterialSettings, savedSettings.leatherAtlasMaterials)
-
     document.title = 'Admin Utils · Darkenlight'
     createShell(root)
-    createMaterialAtlasControls(root.querySelector('#adminUtilsMaterialAtlas')!, materialOptions, ['plate', 'chain'])
-    createMaterialAtlasControls(root.querySelector('#adminUtilsLeatherMaterialAtlas')!, leatherMaterialOptions, ['leather'])
-    createMaterialAtlasControls(root.querySelector('#adminUtilsWeaponMaterialAtlas')!, weaponMaterialOptions, ['weapon'])
     createEquipmentControls(root.querySelector('#adminUtilsEquipment')!)
 
     const canvas = root.querySelector<HTMLCanvasElement>('#adminUtilsCanvas')!
@@ -286,18 +169,10 @@ export async function mountAdminUtils() {
     const weatheringSelect = root.querySelector<HTMLSelectElement>('#adminUtilsArmorWeathering')!
     const weatheringStrength = root.querySelector<HTMLInputElement>('#adminUtilsArmorWeatheringStrength')!
     const weatheringValue = root.querySelector<HTMLOutputElement>('#adminUtilsArmorWeatheringValue')!
-    const collapsibleSections: Array<[AdminUtilsSection, HTMLDetailsElement]> = [
-        ['materialAtlas', root.querySelector<HTMLDetailsElement>('#adminUtilsMaterialAtlasSection')!],
-        ['leatherMaterialAtlas', root.querySelector<HTMLDetailsElement>('#adminUtilsLeatherMaterialAtlasSection')!],
-        ['weaponMaterialAtlas', root.querySelector<HTMLDetailsElement>('#adminUtilsWeaponMaterialAtlasSection')!],
-        ['equipment', root.querySelector<HTMLDetailsElement>('#adminUtilsEquipmentSection')!],
-    ]
+    const setSelect = root.querySelector<HTMLSelectElement>('#adminUtilsArmorSet')!
+    const setMaterial = root.querySelector<HTMLSelectElement>('#adminUtilsArmorMaterial')!
     const equipmentSelects = Array.from(root.querySelectorAll<HTMLSelectElement>('[data-slot]'))
     const materialSelects = Array.from(root.querySelectorAll<HTMLSelectElement>('[data-material-slot]'))
-    const atlasMaterialConfirmButtons = Array.from(root.querySelectorAll<HTMLButtonElement>('[data-confirm-atlas-material]'))
-    const atlasExportLinks = Array.from(root.querySelectorAll<HTMLAnchorElement>('[data-export-atlas]'))
-    const modifierToggles = Array.from(root.querySelectorAll<HTMLButtonElement>('[data-modifier-toggle]'))
-    const modifierEditors = Array.from(root.querySelectorAll<HTMLElement>('[data-modifier-editor]'))
     animationSelect.value = savedSettings.animation
     animationLoop.checked = savedSettings.animationLoop
     weatheringSelect.value = savedSettings.armorWeathering
@@ -307,14 +182,6 @@ export async function mountAdminUtils() {
         animation: animationSelect.value, animationLoop: animationLoop.checked,
         armorWeathering: weatheringSelect.value, armorWeatheringStrength: weatheringStrength.valueAsNumber,
     })
-    collapsibleSections.forEach(([section, details]) => {
-        details.open = sectionOpenStates[section]
-        details.addEventListener('toggle', () => {
-            sectionOpenStates[section] = details.open
-            saveSettings()
-        })
-    })
-
     const engine = new Engine(canvas, true, { preserveDrawingBuffer: true, stencil: true })
     const scene = new Scene(engine)
     scene.clearColor = new Color4(0.055, 0.082, 0.105, 1)
@@ -333,7 +200,7 @@ export async function mountAdminUtils() {
         { AudioManager },
         { getPersonalLightRange },
         { Settings, GAME_SETTINGS_STORAGE_KEY, clampBrightness, resolveDeviceType },
-        { CharacterModelEquipModifiers, CharacterModelPauldronModifiers },
+        { preloadCharacterEquipmentFitting },
     ] = await Promise.all([
         import('@/babylon/character/characterModel'),
         import('@/babylon/item/equipManager'),
@@ -343,7 +210,7 @@ export async function mountAdminUtils() {
         import('@/babylon/audio/audioManager'),
         import('@/babylon/scene/lighting/lightConfig'),
         import('@/settings/settings'),
-        import('@/babylon/character/characterModelEquipModifiers'),
+        import('@/babylon/character/characterEquipmentFitting'),
     ])
 
     const camera = new ArcRotateCamera('adminUtilsCamera', -Math.PI / 2, Math.PI / 2.35, 3.45, new Vector3(0, 1.05, 0), scene)
@@ -474,26 +341,6 @@ export async function mountAdminUtils() {
     try {
         await EquipManager.initializeArmors(scene)
         await WeaponsCbManager.initMelee(EquipManager.itemTypes, scene)
-        const equipmentAtlases = await initializeEquipmentAtlases(scene, EquipManager)
-
-        const { loadEquipmentModifierConfig } = await import('./equipmentModifierConfig')
-        const maleModifierConfig = await loadEquipmentModifierConfig(CharacterModelEquipModifiers, CharacterModelPauldronModifiers)
-        const femaleModifierConfig = await loadEquipmentModifierConfig(CharacterModelEquipModifiers, CharacterModelPauldronModifiers, 'female')
-        const modifierConfigs = { male: maleModifierConfig, female: femaleModifierConfig }
-        let modifierConfig = maleModifierConfig
-        modifierConfig.activate()
-        const createLeatherAtlas = async (path: string, name: string) => {
-            const layers: ArmorAtlasLayers = {primary: await loadAtlasLayer(path), primaryOnTop: true}
-            const atlas = createGeneratedArmorAtlas(scene, name, layers, leatherAtlasMaterialSettings, leatherMaterialOptions)
-            return {atlas, layers}
-        }
-        const [maleLeather, femaleLeather, leatherPauldron, leatherLeg, leatherHelmet] = await Promise.all([
-            createLeatherAtlas(MALE_LEATHER_PRIMARY_TEXTURE, 'adminUtilsMaleLeatherTorsoAtlas'),
-            createLeatherAtlas(FEMALE_LEATHER_PRIMARY_TEXTURE, 'adminUtilsFemaleLeatherTorsoAtlas'),
-            createLeatherAtlas(LEATHER_PAULDRON_PRIMARY_TEXTURE, 'adminUtilsLeatherPauldronAtlas'),
-            createLeatherAtlas(LEATHER_LEG_PRIMARY_TEXTURE, 'adminUtilsLeatherLegAtlas'),
-            createLeatherAtlas(LEATHER_HELMET_PRIMARY_TEXTURE, 'adminUtilsLeatherHelmetAtlas'),
-        ])
         let model: CharacterModel
         const weatheringMode = () => ARMOR_WEATHERING_PRESETS.find(preset => preset.id === weatheringSelect.value)?.mode ?? 0
         const weathering: ArmorWeatheringSettings = {
@@ -511,88 +358,23 @@ export async function mountAdminUtils() {
             weatheringValue.value = `${weatheringStrength.value} %`
             saveSettings()
         })
-        previewArmorSources = await initializePreviewArmorSources(scene, EquipManager.itemTypes,
-            {
-                male: maleLeather.atlas, female: femaleLeather.atlas, pauldron: leatherPauldron.atlas,
-                leg: leatherLeg.atlas, helmet: leatherHelmet.atlas,
-            },
-            weathering,
-        )
-        const saveModifiers = document.createElement('button')
-        saveModifiers.type = 'button'
-        saveModifiers.textContent = 'Proporce načteny ze souboru'
-        saveModifiers.disabled = true
-        animationSelect.after(saveModifiers)
-        let modifierRevision = 0
-        let savedModifierRevision = 0
-        let savingModifiers = false
-        const markModifiersChanged = () => {
-            modifierRevision++
-            saveModifiers.disabled = savingModifiers
-            saveModifiers.textContent = 'Uložit proporce do souboru *'
+        // Use the same containers, skeleton, fitted equipment and material
+        // atlases as the game. Keep preview effects local to this scene.
+        const createModel = async (gender: 'M' | 'F') => {
+            await preloadCharacterEquipmentFitting(scene, gender, weathering)
+            const character = await CharacterModel.create(createPreviewCharacter(gender), true, undefined, { renderHelmet: true })
+            if (!character.model || !character.skeleton || !character.outfit) throw new Error('Character preview did not initialize')
+            return character
         }
-        saveModifiers.addEventListener('click', async () => {
-            const revision = modifierRevision
-            savingModifiers = true
-            saveModifiers.disabled = true
-            saveModifiers.textContent = 'Ukládám proporce…'
-            try {
-                await Promise.all(Object.values(modifierConfigs).map(config => config.save()))
-                savedModifierRevision = revision
-                saveModifiers.disabled = revision === modifierRevision
-                saveModifiers.textContent = revision === modifierRevision ? 'Proporce uloženy do souboru' : 'Uložit proporce do souboru *'
-            } catch (error) {
-                console.error(error)
-                saveModifiers.disabled = false
-                saveModifiers.textContent = 'Uložení selhalo – zkusit znovu (vyžaduje dev server)'
-            } finally {
-                savingModifiers = false
-            }
-        })
-        window.addEventListener('beforeunload', (event) => {
-            if (savedModifierRevision !== modifierRevision) event.preventDefault()
-        })
-        const container = await SceneLoader.LoadAssetContainerAsync('', modelAssetUrl('/models/human/' + HUMAN_MODEL_FILE), scene)
-        scene.onDisposeObservable.addOnce(() => container.dispose())
-        const entries = container.instantiateModelsToScene(undefined, false, { doNotInstantiate: true })
-        entries.skeletons.forEach(preparePreviewSkeleton)
-        const { createCharacterHeadSource } = await import('@/babylon/character/characterHead')
-        const maleHead = await createCharacterHeadSource(scene, 1, 'M', maleModifierConfig.getHair())
-        model = await CharacterModel.create(createPreviewCharacter(), true, entries, { renderHelmet: true, headSource: maleHead.type })
+        model = await createModel('M')
         const previewModels: Partial<Record<PreviewBodyVariant, CharacterModel>> = { male: model }
-        await installHeadControls(root, model)
-        // Preview the full authored SLASH, Blender 220–250 (24 FPS -> 60 FPS).
-        if (model.slashAnim) {
-            model.slashAnim.from = 550
-            model.slashAnim.to = 625
-        }
-        // LEFT SLASH preview only: Blender 300–330.
-        if (model.leftSlashAnim) {
-            model.leftSlashAnim.from = 750
-            model.leftSlashAnim.to = 825
-        }
-        // RIGHT SLASH preview only: Blender 340–370.
-        if (model.rightSlashAnim) {
-            model.rightSlashAnim.from = 850
-            model.rightSlashAnim.to = 925
-        }
-        // HIGH JAB preview only: Blender 380–410.
-        if (model.highJabAnim) {
-            model.highJabAnim.from = 950
-            model.highJabAnim.to = 1025
-        }
-        // BOW AIM preview only: Blender 460–490.
-        if (model.bowAimAnim) {
-            model.bowAimAnim.from = 1150
-            model.bowAimAnim.to = 1225
-        }
         model.node.rotation.y = Math.PI / 2
 
         ;(Object.keys(slotSelections) as PreviewSlot[]).forEach((slot) => {
             setEquipmentSlot(model, slot, slotSelections[slot], slotMaterialSelections[slot] - 1)
         })
         const refreshHair: Partial<Record<PreviewBodyVariant, () => void>> = {
-            male: await installHairControls(root, model, maleModifierConfig, maleHead.updateHairFitting, markModifiersChanged),
+            male: await installHairControls(root, model),
         }
 
         await Promise.all(model.model!.getChildMeshes().map((mesh) => Lights.warmLocalPlayerLightMaterial(mesh)))
@@ -603,92 +385,30 @@ export async function mountAdminUtils() {
             mesh._markSubMeshesAsLightDirty()
         })
 
-        let expandedModifierSlot: PreviewSlot | null = null
-        const closeModifierEditors = () => {
-            modifierEditors.forEach((editor) => editor.hidden = true)
-            modifierToggles.forEach((toggle) => toggle.classList.remove('admin-utils__modifier-toggle--expanded'))
-            expandedModifierSlot = null
+        const refreshMaterial = (slot: PreviewSlot) => {
+            const select = root.querySelector<HTMLSelectElement>(`[data-material-slot="${slot}"]`)!
+            populateMaterialSelect(select, slot)
+            select.disabled = slotSelections[slot] == null
         }
-        const populateSlotModifierEditor = (editor: HTMLElement, slot: PreviewSlot, modelId: number) => {
-            if (slot !== 'pauldrons' && slot !== 'legs') {
-                populateModifierEditor(editor, CharacterModelEquipModifiers.get(modelId) ?? null)
-                return
+        const refreshSet = () => {
+            setSelect.value = Object.entries(armorSets).find(([, set]) =>
+                armorSlots.every(slot => slotSelections[slot] === set[slot]))?.[0] ?? ''
+            const worn = armorSlots.filter(slot => slotSelections[slot] != null)
+            const first = worn[0]
+            const options = first && getMaterialOptionsForSlot(first)
+            const compatible = options && worn.every(slot => getMaterialOptionsForSlot(slot) === options)
+            setMaterial.disabled = !compatible
+            const mixed = new Option(compatible ? 'Různé' : '—', '')
+            mixed.disabled = true
+            setMaterial.replaceChildren(mixed)
+            if (compatible) {
+                for (const {value, label} of options) setMaterial.add(new Option(label, String(value)))
             }
-            const pairedModifiers = getPreviewPairedModifiers(slot, modelId)
-            ;(['left', 'right'] as PauldronSide[]).forEach((side) => {
-                const sideEditor = editor.querySelector<HTMLElement>(`[data-modifier-side="${side}"]`)!
-                populateModifierEditor(sideEditor, pairedModifiers?.[side] ?? null)
-            })
+            setMaterial.value = compatible && worn.every(slot => slotMaterialSelections[slot] === slotMaterialSelections[first])
+                ? String(slotMaterialSelections[first]) : ''
         }
-        const refreshModifierControl = (slot: PreviewSlot) => {
-            const modelId = slotSelections[slot]
-            const toggle = root.querySelector<HTMLButtonElement>(`[data-modifier-toggle="${slot}"]`)!
-            const editor = root.querySelector<HTMLElement>(`[data-modifier-editor="${slot}"]`)!
-            const materialSelect = root.querySelector<HTMLSelectElement>(`[data-material-slot="${slot}"]`)!
-            const exportLink = root.querySelector<HTMLAnchorElement>(`[data-export-atlas="${slot}"]`)!
-            toggle.disabled = modelId == null
-            toggle.textContent = 'Editovat proporce'
-            toggle.title = ''
-            populateMaterialSelect(materialSelect, slot)
-            materialSelect.disabled = modelId == null
-            const canExportAtlas = isLeatherArmorModelId(modelId) || modelId === MODEL_IDS.pickaxe || modelId === MODEL_IDS.armorPlate || modelId === MODEL_IDS.helm || modelId === MODEL_IDS.pauldronsPlate || modelId === MODEL_IDS.legsPlate || modelId === MODEL_IDS.shield || modelId === MODEL_IDS.chainMail || modelId === MODEL_IDS.chainCoif || modelId === MODEL_IDS.chainPauldrons || modelId === MODEL_IDS.chainGreaves
-            exportLink.setAttribute('aria-disabled', String(!canExportAtlas))
-            exportLink.tabIndex = canExportAtlas ? 0 : -1
-            exportLink.title = canExportAtlas ? '' : 'Export atlasu není pro tento typ výbavy dostupný'
-            if (modelId == null) {
-                if (expandedModifierSlot === slot) closeModifierEditors()
-                return
-            }
-            if (expandedModifierSlot === slot) {
-                populateSlotModifierEditor(editor, slot, modelId)
-            }
-        }
-
-        modifierToggles.forEach((toggle) => {
-            const slot = toggle.dataset.modifierToggle as PreviewSlot
-            refreshModifierControl(slot)
-            toggle.addEventListener('click', () => {
-                if (expandedModifierSlot === slot) {
-                    closeModifierEditors()
-                    return
-                }
-
-                const modelId = slotSelections[slot]
-                if (modelId == null) return
-                closeModifierEditors()
-                const editor = root.querySelector<HTMLElement>(`[data-modifier-editor="${slot}"]`)!
-                populateSlotModifierEditor(editor, slot, modelId)
-                editor.hidden = false
-                toggle.classList.add('admin-utils__modifier-toggle--expanded')
-                expandedModifierSlot = slot
-            })
-        })
-
-        modifierEditors.forEach((editor) => {
-            editor.addEventListener('input', (event) => {
-                const slot = editor.dataset.modifierEditor as PreviewSlot
-                const modelId = slotSelections[slot]
-                if (modelId == null) return
-                const sideEditor = slot === 'pauldrons' || slot === 'legs'
-                    ? (event.target as HTMLElement).closest<HTMLElement>('[data-modifier-side]')
-                    : editor
-                if (sideEditor == null) return
-                const modifier = readModifierEditor(sideEditor)
-                if (modifier == null) return
-
-                if (slot === 'pauldrons' || slot === 'legs') {
-                    const side = sideEditor.dataset.modifierSide as PauldronSide
-                    const pairedModifiers = getPreviewPairedModifiers(slot, modelId)
-                    if (pairedModifiers == null) return
-                    pairedModifiers[side] = modifier
-                } else {
-                    CharacterModelEquipModifiers.set(modelId, modifier)
-                }
-                modifierConfig.record(modelId, slot === 'pauldrons' || slot === 'legs' ? slot : undefined)
-                markModifiersChanged()
-                setEquipmentSlot(model, slot, modelId, slotMaterialSelections[slot] - 1)
-            })
-        })
+        materialSelects.forEach(select => refreshMaterial(select.dataset.materialSlot as PreviewSlot))
+        refreshSet()
 
         const replay = document.createElement('button')
         replay.textContent = 'Přehrát znovu'
@@ -709,66 +429,53 @@ export async function mountAdminUtils() {
             const select = equipmentSelects.find(control => control.dataset.slot === slot)!
             select.value = value?.toString() ?? ''
             if (slot === 'head') refreshHair[previewBodyVariant]?.()
-            refreshModifierControl(slot)
+            refreshMaterial(slot)
+        }
+        const commitSelection = () => {
+            refreshSet()
             saveSettings()
         }
         equipmentSelects.forEach(select => {
             const slot = select.dataset.slot as PreviewSlot
-            select.addEventListener('change', () => changeEquipmentSlot(slot, select.value === '' ? null : Number(select.value)))
+            select.addEventListener('change', () => {
+                changeEquipmentSlot(slot, select.value === '' ? null : Number(select.value))
+                commitSelection()
+            })
         })
 
-        materialSelects.forEach((select) => {
+        materialSelects.forEach(select => {
             select.addEventListener('change', () => {
                 const slot = select.dataset.materialSlot as PreviewSlot
-                const materialId = Number(select.value)
-                slotMaterialSelections[slot] = materialId
-                setEquipmentSlot(model, slot, slotSelections[slot], materialId - 1)
-                saveSettings()
+                slotMaterialSelections[slot] = Number(select.value)
+                setEquipmentSlot(model, slot, slotSelections[slot], slotMaterialSelections[slot] - 1)
+                commitSelection()
             })
         })
-
-        atlasMaterialConfirmButtons.forEach((button) => {
-            button.disabled = false
-            button.addEventListener('click', () => {
-                const materialControls = button.closest<HTMLElement>('.admin-utils__atlas-material')!
-                const family = materialControls.dataset.atlasFamily as MaterialFamily
-                readMaterialAtlasControls(materialControls)
-                if (family === 'leather') {
-                    for (const {atlas, layers} of [maleLeather, femaleLeather, leatherPauldron, leatherLeg, leatherHelmet]) {
-                        renderGeneratedArmorAtlas(atlas, layers, leatherAtlasMaterialSettings, leatherMaterialOptions)
-                    }
-                } else {
-                    equipmentAtlases.redraw(family)
-                }
-                saveSettings()
-                button.textContent = 'hotovo'
-                window.setTimeout(() => button.textContent = 'potvrdit', 900)
-            })
+        setSelect.addEventListener('change', () => {
+            const set = armorSets[setSelect.value as keyof typeof armorSets]
+            const material = slotMaterialSelections.body
+            for (const slot of armorSlots) {
+                if (set[slot] != null) slotMaterialSelections[slot] = material
+                changeEquipmentSlot(slot, set[slot])
+            }
+            commitSelection()
         })
-
-        atlasExportLinks.forEach((link) => {
-            link.addEventListener('click', (event) => {
-                event.preventDefault()
-                const slot = link.dataset.exportAtlas as PreviewSlot
-                const modelId = slotSelections[slot]
-                if (modelId === MODEL_IDS.leatherTorso) {
-                    const {atlas} = previewBodyVariant === 'female' ? femaleLeather : maleLeather
-                    exportAtlasAsJpeg(atlas, `leather_armor_${previewBodyVariant}.jpg`)
-                } else if (modelId === MODEL_IDS.leatherPauldron) {
-                    exportAtlasAsJpeg(leatherPauldron.atlas, 'leather_pauldron.jpg')
-                } else if (modelId === MODEL_IDS.leatherLeg) {
-                    exportAtlasAsJpeg(leatherLeg.atlas, 'leather_leg.jpg')
-                } else if (modelId === MODEL_IDS.leatherHelmet) {
-                    exportAtlasAsJpeg(leatherHelmet.atlas, 'leather_helmet.jpg')
-                } else {
-                    equipmentAtlases.export(modelId)
-                }
-            })
+        setMaterial.addEventListener('change', () => {
+            for (const slot of armorSlots) {
+                if (slotSelections[slot] == null) continue
+                slotMaterialSelections[slot] = Number(setMaterial.value)
+                changeEquipmentSlot(slot, slotSelections[slot])
+            }
+            commitSelection()
         })
+        setSelect.disabled = false
 
         const { installAssetPreview } = await import('./assetPreview')
         const { createWeaponEffectsPreview } = await import('./weaponEffectsPreview')
-        const weaponEffects = createWeaponEffectsPreview(scene, camera, () => model, play, modelId => changeEquipmentSlot('weapon', modelId))
+        const weaponEffects = createWeaponEffectsPreview(scene, camera, () => model, play, modelId => {
+            changeEquipmentSlot('weapon', modelId)
+            saveSettings()
+        })
         const refreshIndoorCharacter = await installAssetPreview(root, scene, camera, ground, () => model,
             setTerrainLighting, setStaticLighting, setIndoorLighting, (character, mode) => {
                 if (mode === 'restore') playAnimation(character, animationSelect.value, animationLoop.checked)
@@ -781,17 +488,8 @@ export async function mountAdminUtils() {
             try {
                 let next = previewModels[variant]
                 if (!next) {
-                    const femaleContainer = await SceneLoader.LoadAssetContainerAsync('', modelAssetUrl('/models/human/human_female.glb'), scene)
-                    scene.onDisposeObservable.addOnce(() => femaleContainer.dispose())
-                    const femaleEntries = femaleContainer.instantiateModelsToScene(undefined, false, { doNotInstantiate: true })
-                    femaleEntries.skeletons.forEach(preparePreviewSkeleton)
-                    const femaleHead = await createCharacterHeadSource(scene, 1, 'F', femaleModifierConfig.getHair())
-                    next = await CharacterModel.create(createPreviewCharacter('F'), true, femaleEntries, {
-                        renderHelmet: true, headSource: femaleHead.type,
-                    })
-                    if (!next.model || !next.skeleton) throw new Error('Female preview did not initialize')
-                    await installHeadControls(root, next)
-                    refreshHair[variant] = await installHairControls(root, next, femaleModifierConfig, femaleHead.updateHairFitting, markModifiersChanged)
+                    next = await createModel('F')
+                    refreshHair[variant] = await installHairControls(root, next)
                     previewModels[variant] = next
                 }
                 const visible = model.node.isEnabled()
@@ -802,16 +500,12 @@ export async function mountAdminUtils() {
                 model.equipSet.forEach(item => EquipManager.removeEquippedItem(item))
                 model = next
                 previewBodyVariant = variant
-                modifierConfig = modifierConfigs[variant]
-                modifierConfig.activate()
                 model.node.setEnabled(visible)
                 refreshIndoorCharacter()
                 model.equipSet.forEach(item => EquipManager.addEquippedItem(item))
                 ;(Object.keys(slotSelections) as PreviewSlot[]).forEach(slot => {
                     setEquipmentSlot(model, slot, slotSelections[slot], slotMaterialSelections[slot] - 1)
-                    refreshModifierControl(slot)
                 })
-                root.querySelectorAll<HTMLElement>('[data-head-gender]').forEach(panel => { panel.hidden = panel.dataset.headGender !== (variant === 'female' ? 'F' : 'M') })
                 root.querySelectorAll<HTMLElement>('[data-hair-gender]').forEach(panel => { panel.hidden = panel.dataset.hairGender !== (variant === 'female' ? 'F' : 'M') })
                 refreshHair[variant]?.()
                 if (!visible) model.equipSet.forEach(item => EquipManager.removeEquippedItem(item))

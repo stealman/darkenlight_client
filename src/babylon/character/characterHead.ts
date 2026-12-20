@@ -51,7 +51,6 @@ export function loadCharacterHead(scene: Scene, headTypeId = DEFAULT_HEAD_TYPE_I
     if (!source) {
         source = preloadCharacterEquipmentFitting(scene, gender)
             .then(() => createCharacterHeadSource(scene, headTypeId, gender, getCharacterHairFitting(scene, gender)))
-            .then(({type}) => type)
             .catch(error => {
                 types.delete(key)
                 throw error
@@ -81,10 +80,8 @@ export async function createCharacterHeadSource(scene: Scene, headTypeId: number
         loadHeadGeometry(scene, hairFile + '.glb'),
     ])
     const mesh = new Mesh(`human-${genderName}-head${definition.id}`, scene)
-    const fitHair = attachHeadHair(mesh, head, hair, characterHeadMatrix(definition.fitting),
+    attachHeadHair(mesh, head, hair, characterHeadMatrix(definition.fitting), characterHeadMatrix(hairFitting),
         '/models/human/' + definition.albedoFile, '/models/human/' + hairFile + '_atlas.png')
-    const updateHairFitting = (fitting: EquipModelModifier) => fitHair(characterHeadMatrix(fitting))
-    updateHairFitting(hairFitting)
     mesh.receiveShadows = true
     mesh.alwaysSelectAsActiveMesh = true
     mesh.setEnabled(false)
@@ -108,5 +105,5 @@ export async function createCharacterHeadSource(scene: Scene, headTypeId: number
         }
         return false
     }, true, castsDetailedSunShadow)
-    return { type, updateHairFitting }
+    return type
 }

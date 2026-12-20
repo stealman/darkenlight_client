@@ -9,7 +9,6 @@ import type Character from '@/babylon/character/character'
 import { MyPlayer } from '@/data/myPlayer'
 import { WorldDataManager } from '@/data/worldDataManager'
 import { EquipBearer, EquipItem, EquipManager } from '@/babylon/item/equipManager'
-import type { EquipItemType } from '@/babylon/item/equipManager'
 import { BabylonUtils } from '@/babylon/utils'
 import { EquipSlotModelsCb, isMagicWeaponModel, WeaponCategories, WeaponTypes } from '@/data/items/item'
 import type { Item } from '@/data/items/item'
@@ -33,20 +32,20 @@ import type { StaticObject } from '@/babylon/world/statics/objects/baseStaticObj
 import { CharacterActions } from '@/data/actions/characterActions'
 import { characterHeadMatrix, getCharacterHeadType, loadCharacterHead } from './characterHead'
 import { getCharacterBodyMaterial } from './characterMaterial'
+import { CharacterOutfit } from './characterOutfit'
 import { isHairHiddenByHeadgear, setCharacterHairAppearance } from './characterHair'
 import { worldLoading } from '@/gui/worldLoading'
 import { isPartyTarget } from '@/gui/overlay/partyTarget'
 
 interface CharacterModelAppearance {
     renderHelmet?: boolean
-    headSource?: EquipItemType
 }
 
 export class CharacterModel implements EquipBearer {
+    outfit?: CharacterOutfit
     private readonly gender: CharacterGender
     private readonly bodyGender: CharacterGender
     private readonly renderHelmet: boolean
-    private readonly headSource?: EquipItemType
     parent: Character
     node: TransformNode = new TransformNode('characterModelNode')
     nameTextNode: TransformNode
@@ -114,7 +113,6 @@ export class CharacterModel implements EquipBearer {
         this.bodyGender = parent.gender === 'F' ? 'F' : 'M'
         this.gender = this.uniformAppearance ? 'M' : this.bodyGender
         this.renderHelmet = appearance.renderHelmet ?? parent.rendersHelmet ?? false
-        this.headSource = appearance.headSource
         this.node.position.copyFrom(this.parent.pos)
         this.nameTextNode = new TransformNode('nameTextNode' + this.parent.id)
     }
@@ -147,7 +145,7 @@ export class CharacterModel implements EquipBearer {
 
     private isHairHidden(headModelId?: number): boolean {
         return this.renderHelmet && headModelId != null
-            && (this.parent.hidesHairUnderHelmet || isHairHiddenByHeadgear(headModelId, this.bodyGender))
+            && isHairHiddenByHeadgear(headModelId, this.bodyGender)
     }
 
     private async initializeModelAsync() {
@@ -157,7 +155,7 @@ export class CharacterModel implements EquipBearer {
         // when their character first enters the viewport.
         await Promise.all([
             this.instantiatedEntries ? undefined : getContainer(scene, this.bodyGender),
-            this.headSource ?? loadCharacterHead(scene, this.parent.headTypeId, this.bodyGender),
+            this.parent.outfit === 'watch' ? undefined : loadCharacterHead(scene, this.parent.headTypeId, this.bodyGender),
         ])
             .then(async ([container, headType]) => {
                 if (!this.parent.isMyChar()) await waitForActorVisualPreparation(scene)
@@ -180,6 +178,9 @@ export class CharacterModel implements EquipBearer {
                     // frozen would stay missing until the next invalidation.
                     mesh.alwaysSelectAsActiveMesh = true
                     mesh.material = material
+                    if (container && mesh instanceof Mesh && mesh.skeleton && mesh.geometry) {
+                        this.outfit = new CharacterOutfit(mesh, this.bodyGender)
+                    }
                     mesh.receiveShadows = true
                     Lights.addShadowCaster(mesh, true, false, true)
                     Lights.registerActorLightMesh(mesh)
@@ -310,7 +311,7 @@ export class CharacterModel implements EquipBearer {
 
     addEquippedItem(slot: string, item: EquipItem) {
         const modelId = item.type.id
-        const usesBodyFitting = isLeatherArmorModelId(modelId) || isMagicWeaponModel(modelId)
+        const usesBodyFitting = slot === 'BODY' || isLeatherArmorModelId(modelId) || isMagicWeaponModel(modelId)
         const fittingGender = usesBodyFitting ? this.bodyGender : this.gender
         applyCharacterEquipmentFitting(this.node.getScene(), slot, item, fittingGender)
         item.castsOutdoorShadow = this.parent.isMyChar() && (slot === 'WEAPON' || slot === 'SHIELD')
@@ -1012,6 +1013,8 @@ export class CharacterModel implements EquipBearer {
             this.bowAimEndObserver = null
         }
         this.animTransition?.forceEnd()
+        this.outfit?.clear()
+        this.outfit = undefined
         if (this.instantiatedEntries) {
             release(this.node.getScene(), this.instantiatedEntries, this.bodyGender)
         }

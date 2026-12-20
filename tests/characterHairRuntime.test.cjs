@@ -108,7 +108,7 @@ async function checkHairRuntime(detail, gender) {
         const packedStyles = Array.from({length: 4}, (_, style) => positionDeltas.filter((_, index) => index % 4 === style))
         for (const deltas of packedStyles) assert.ok(deltas.some(delta => delta !== 0x808080))
         assert.equal(new Set(packedStyles.map(deltas => deltas.join(','))).size, 4)
-        const dormantType = await head.createCharacterHeadSource(scene, 1, gender, equipmentFitting.getCharacterHairFitting(scene, gender)).then(({type}) => type)
+        const dormantType = await head.createCharacterHeadSource(scene, 1, gender, equipmentFitting.getCharacterHairFitting(scene, gender))
         const material = dormantType.mesh.material
         const originalCheck = material.isReadyForSubMesh
         const layouts = []

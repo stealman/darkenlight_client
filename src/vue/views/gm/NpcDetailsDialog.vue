@@ -62,7 +62,7 @@
                 </label>
             </div>
 
-            <div class="npc-details-row npc-details-appearance">
+            <div class="npc-details-row">
                 <label class="npc-details-control">
                     <span>Body type</span>
                     <select v-model="npcGender" aria-label="Body type">
@@ -70,13 +70,21 @@
                         <option value="F">Female</option>
                     </select>
                 </label>
-                <label class="npc-details-control">
+                <label v-if="npcType !== 'guard'" class="npc-details-control">
+                    <span>Outfit</span>
+                    <select v-model="outfit">
+                        <option value="steve">Equipment</option>
+                        <option value="tunic">Artisan tunic</option>
+                        <option value="robe">Healer robe</option>
+                    </select>
+                </label>
+                <label v-if="npcType !== 'guard'" class="npc-details-control">
                     <span>Hair type</span>
                     <select v-model.number="hairTypeId" aria-label="Hair type">
                         <option v-for="(preset, index) in characterHairPresets" :key="preset.id" :value="index + 1">{{ index + 1 }} · {{ preset.label }}</option>
                     </select>
                 </label>
-                <label class="npc-details-control">
+                <label v-if="npcType !== 'guard'" class="npc-details-control">
                     <span>Hair color</span>
                     <select v-model.number="hairColorId" aria-label="Hair color">
                         <option v-for="(shade, index) in hairPalette" :key="index" :value="index + 1" :style="{backgroundColor: shade.color}">{{ shade.name }}</option>
@@ -84,28 +92,28 @@
                 </label>
             </div>
             <div class="npc-details-equipment">
-                <label class="npc-details-control">
+                <label v-if="npcType !== 'guard'" class="npc-details-control">
                     <span>Helm</span>
                     <select v-model="headSelection">
                         <option v-for="option in headOptions" :key="option.value" :value="option.value">{{ option.label }}</option>
                     </select>
                 </label>
 
-                <label class="npc-details-control">
+                <label v-if="npcType !== 'guard' && outfit === 'steve'" class="npc-details-control">
                     <span>Arms</span>
                     <select v-model="armsSelection">
                         <option v-for="option in armsOptions" :key="option.value" :value="option.value">{{ option.label }}</option>
                     </select>
                 </label>
 
-                <label class="npc-details-control">
+                <label v-if="npcType !== 'guard' && outfit === 'steve'" class="npc-details-control">
                     <span>Legs</span>
                     <select v-model="legsSelection">
                         <option v-for="option in legsOptions" :key="option.value" :value="option.value">{{ option.label }}</option>
                     </select>
                 </label>
 
-                <label class="npc-details-control">
+                <label v-if="npcType !== 'guard' && outfit === 'steve'" class="npc-details-control">
                     <span>Body</span>
                     <select v-model="bodySelection">
                         <option v-for="option in bodyOptions" :key="option.value" :value="option.value">{{ option.label }}</option>
@@ -119,7 +127,7 @@
                     </select>
                 </label>
 
-                <label class="npc-details-control">
+                <label v-if="npcType !== 'guard'" class="npc-details-control">
                     <span>Shield</span>
                     <select v-model="shieldSelection">
                         <option v-for="option in shieldOptions" :key="option.value" :value="option.value">{{ option.label }}</option>
@@ -527,6 +535,7 @@ const vendorIndividualItemOptions = {
 const dialogVisible = ref(false)
 const npcName = ref('')
 const npcGender = ref('M')
+const outfit = ref('steve')
 const spawnX = ref(1)
 const spawnZ = ref(1)
 const npcType = ref('common')
@@ -608,6 +617,7 @@ const openDialog = () => {
     titleCZ.value = npc?.titleCZ ?? legacyTitle
     titleEN.value = npc?.titleEN ?? legacyTitle
     npcGender.value = npc.gender === 'F' ? 'F' : 'M'
+    outfit.value = npc.bodyType ?? 'steve'
     npcName.value = npc.name ?? ''
     spawnX.value = npc.spawn.x
     spawnZ.value = npc.spawn.z
@@ -683,7 +693,7 @@ const saveDetails = () => {
         window.alert('Guard values are invalid. Pursue range must be at least the aggro range.')
         return
     }
-    GMManager.setSelectedNpcDetails(npcName.value, titleCZ.value.trim(), titleEN.value.trim(), 'steve', {
+    GMManager.setSelectedNpcDetails(npcName.value, titleCZ.value.trim(), titleEN.value.trim(), outfit.value, {
         head: itemFromSelection(headSelection.value),
         arms: itemFromSelection(armsSelection.value),
         legs: itemFromSelection(legsSelection.value),
@@ -756,9 +766,6 @@ defineExpose({
     gap: 8px;
 }
 
-.npc-details-appearance {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-}
 
 .npc-details-control input[type="color"] {
     height: 34px;

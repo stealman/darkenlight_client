@@ -16,6 +16,7 @@ export function createPreviewCharacter(gender: 'M' | 'F' = 'M'): Character {
     return {
         id: -1,
         gender,
+        outfit: 'player',
         headTypeId: 1,
         hairTypeId: 1,
         hairColorId: 1,

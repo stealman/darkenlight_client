@@ -1,5 +1,3 @@
-export { prepareHumanSkeleton as preparePreviewSkeleton } from '@/babylon/character/humanModelRig'
-
 export async function createSkeletonPreviewTarget() {
     const [{MonsterLoader}, {MonsterTemplates}, {MonsterTypes}] = await Promise.all([
         import('@/babylon/monsters/monsterLoader'),

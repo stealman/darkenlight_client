@@ -1,7 +1,7 @@
 import { Matrix, Mesh, Quaternion, SceneLoader, SerializationHelper, Vector3, VertexData } from '@babylonjs/core'
 import type { Scene } from '@babylonjs/core'
 import { PBRCustomMaterial } from '@babylonjs/materials'
-import { ArmorWeathering, ARMOR_WEATHERING_DEFAULT_STRENGTH, ARMOR_WEATHERING_SOOT } from '@/babylon/item/armorWeathering'
+import { ArmorWeathering, ARMOR_WEATHERING_DEFAULT_STRENGTH, ARMOR_WEATHERING_SOOT, type ArmorWeatheringSettings } from '@/babylon/item/armorWeathering'
 import type { EquipItem, EquipItemType, EquipModelModifier } from '@/babylon/item/equipManager'
 import { modelAssetUrl } from '@/babylon/modelAssetUrl'
 import type { CharacterGender } from './characterAppearance'
@@ -50,12 +50,12 @@ export async function loadRawArmorGeometry(scene: Scene, file: string) {
     }
 }
 
-export function preloadCharacterEquipmentFitting(scene: Scene, gender: CharacterGender = 'M'): Promise<void> {
+export function preloadCharacterEquipmentFitting(scene: Scene, gender: CharacterGender = 'M', weathering?: ArmorWeatheringSettings): Promise<void> {
     let variants = loading.get(scene)
     if (!variants) { variants = new Map(); loading.set(scene, variants) }
     let promise = variants.get(gender)
     if (!promise) {
-        promise = loadCharacterEquipmentFitting(scene, gender)
+        promise = loadCharacterEquipmentFitting(scene, gender, weathering)
         variants.set(gender, promise)
     }
     return promise
@@ -65,7 +65,7 @@ export function getCharacterEquipmentSources(scene: Scene): EquipItemType[] {
     return [...(scenes.get(scene)?.values() ?? [])].flatMap(({sources}) => [...sources.values()])
 }
 
-async function loadCharacterEquipmentFitting(scene: Scene, gender: CharacterGender) {
+async function loadCharacterEquipmentFitting(scene: Scene, gender: CharacterGender, weathering?: ArmorWeatheringSettings) {
     const url = gender === 'F' ? '/admin-utils/equipment-modifiers-female.json' : '/admin-utils/equipment-modifiers.json'
     const response = await fetch(url, { cache: 'no-store' })
     if (!response.ok) throw new Error('Could not load character equipment fitting')
@@ -92,7 +92,7 @@ async function loadCharacterEquipmentFitting(scene: Scene, gender: CharacterGend
         mesh.material = femaleLeather
             ? createLeatherArmorMaterial(scene, 'female-armor-leather', LeatherArmorAssets.female)
             : base.mesh.material
-        if (soot) {
+        if (soot || weathering) {
             const source = mesh.material as PBRCustomMaterial
             let material = femaleLeather ? undefined : sootMaterials.get(source)
             if (!material) {
@@ -106,7 +106,7 @@ async function loadCharacterEquipmentFitting(scene: Scene, gender: CharacterGend
                     sootMaterials.set(source, material)
                 }
                 const {minimum, maximum} = mesh.getBoundingInfo().boundingBox
-                new ArmorWeathering(material, {
+                new ArmorWeathering(material, weathering ?? {
                     mode: ARMOR_WEATHERING_SOOT,
                     strength: ARMOR_WEATHERING_DEFAULT_STRENGTH,
                     isEnabled: () => Settings.isDetalLevelHigh(),

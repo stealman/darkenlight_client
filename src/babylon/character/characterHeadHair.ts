@@ -198,7 +198,7 @@ function packDeltas(base: Float32Array, alternatives: Float32Array[], headCount:
     return { packed, step }
 }
 
-export function attachHeadHair(mesh: Mesh, head: VertexData, hair: VertexData, headFit: Matrix, headAlbedo: string, hairAtlas: string) {
+export function attachHeadHair(mesh: Mesh, head: VertexData, hair: VertexData, headFit: Matrix, fitting: Matrix, headAlbedo: string, hairAtlas: string) {
     const headPositions = Float32Array.from(head.positions!)
     const headNormals = Float32Array.from(head.normals!)
     const headIndices = head.indices!
@@ -216,70 +216,66 @@ export function attachHeadHair(mesh: Mesh, head: VertexData, hair: VertexData, h
     const morphStep = new Vector2()
     mesh.material = createMaterial(mesh, headPositions, headAlbedo, hairAtlas, morphStep)
 
-    return function fitHair(fitting: Matrix) {
-        // Convert the existing bone-local hair fitting into head-local coordinates.
-        const transform = fitting.multiply(inverseHeadFit)
-        const normalMatrix = Matrix.Zero()
-        transform.toNormalMatrix(normalMatrix)
-        const point = new Vector3()
-        const normal = new Vector3()
-        const baseHairNormals = new Float32Array(sourceHairNormals.length)
-        const baseGeometryNormals = new Float32Array(sourceHairNormals.length)
-        const rootClearance = new Float32Array(hairCount)
-        const crownWeight = new Float32Array(hairCount)
-        for (let i = 0; i < baseHairNormals.length; i += 3) {
-            normal.copyFromFloats(sourceHairNormals[i], sourceHairNormals[i + 1], sourceHairNormals[i + 2])
-            Vector3.TransformNormalToRef(normal, normalMatrix, normal)
-            normal.normalize().toArray(baseHairNormals, i)
-        }
-        const fitted = shapes.map((positions, index) => {
-            const fittedHair = new Float32Array(positions.length)
-            for (let i = 0; i < positions.length; i += 3) {
-                point.copyFromFloats(positions[i], positions[i + 1], positions[i + 2])
-                Vector3.TransformCoordinatesToRef(point, transform, point)
-                // Preserve embedded roots and keep the exposed strands outside the scalp.
-                const distance = Vector3.Distance(point, scalp.ray.origin)
-                const radius = scalp.radius(point)
-                if (index === 0) {
-                    rootClearance[i / 3] = distance - radius
-                    crownWeight[i / 3] = scalp.crownWeight(point)
-                } else {
-                    const baseClearance = rootClearance[i / 3]
-                    const baseMargin = baseClearance <= 0 ? baseClearance : Math.min(baseClearance + 0.012, 0.04)
-                    const cap = crownWeight[i / 3]
-                    // Clear the scalp between vertices too, where triangles interpolate across the crown.
-                    const margin = baseMargin + cap * Math.max(0, 0.07 - baseMargin)
-                    if (distance < radius + margin) scalp.ray.direction.scaleToRef(radius + margin, point).addInPlace(scalp.ray.origin)
-                }
-                point.toArray(fittedHair, i)
-            }
-            const fittedNormals = index === 0 ? baseHairNormals : new Float32Array(sourceHairNormals.length)
-            if (index === 0) VertexData.ComputeNormals(fittedHair, hairIndices, baseGeometryNormals, { useRightHandedSystem: true })
-            else {
-                VertexData.ComputeNormals(fittedHair, hairIndices, fittedNormals, { useRightHandedSystem: true })
-                // Preserve the authored smoothing while accounting for the new surface.
-                for (let i = 0; i < fittedNormals.length; i += 3) {
-                    normal.set(
-                        baseHairNormals[i] + fittedNormals[i] - baseGeometryNormals[i],
-                        baseHairNormals[i + 1] + fittedNormals[i + 1] - baseGeometryNormals[i + 1],
-                        baseHairNormals[i + 2] + fittedNormals[i + 2] - baseGeometryNormals[i + 2],
-                    ).normalize().toArray(fittedNormals, i)
-                }
-            }
-            return { positions: fittedHair, normals: fittedNormals }
-        })
-        const [base, ...alternatives] = fitted
-        const positions = packDeltas(base.positions, alternatives.map(shape => shape.positions), headCount)
-        const normals = packDeltas(base.normals, alternatives.map(shape => shape.normals), headCount)
-        morphStep.set(positions.step, normals.step)
-        mesh.setVerticesData(VertexBuffer.PositionKind, Float32Array.from([...headPositions, ...base.positions]))
-        mesh.setVerticesData(VertexBuffer.NormalKind, Float32Array.from([...headNormals, ...base.normals]))
-        mesh.setVerticesData('hairPositionDeltas', positions.packed, false, 4)
-        mesh.setVerticesData('hairNormalDeltas', normals.packed, false, 4)
-        if (!mesh.getIndices()?.length) {
-            mesh.setVerticesData(VertexBuffer.UVKind, uvs)
-            mesh.setVerticesData('characterHair', hairAttribute, false, 1)
-            mesh.setIndices(indices)
-        }
+    // Convert the existing bone-local hair fitting into head-local coordinates.
+    const transform = fitting.multiply(inverseHeadFit)
+    const normalMatrix = Matrix.Zero()
+    transform.toNormalMatrix(normalMatrix)
+    const point = new Vector3()
+    const normal = new Vector3()
+    const baseHairNormals = new Float32Array(sourceHairNormals.length)
+    const baseGeometryNormals = new Float32Array(sourceHairNormals.length)
+    const rootClearance = new Float32Array(hairCount)
+    const crownWeight = new Float32Array(hairCount)
+    for (let i = 0; i < baseHairNormals.length; i += 3) {
+        normal.copyFromFloats(sourceHairNormals[i], sourceHairNormals[i + 1], sourceHairNormals[i + 2])
+        Vector3.TransformNormalToRef(normal, normalMatrix, normal)
+        normal.normalize().toArray(baseHairNormals, i)
     }
+    const fitted = shapes.map((positions, index) => {
+        const fittedHair = new Float32Array(positions.length)
+        for (let i = 0; i < positions.length; i += 3) {
+            point.copyFromFloats(positions[i], positions[i + 1], positions[i + 2])
+            Vector3.TransformCoordinatesToRef(point, transform, point)
+            // Preserve embedded roots and keep the exposed strands outside the scalp.
+            const distance = Vector3.Distance(point, scalp.ray.origin)
+            const radius = scalp.radius(point)
+            if (index === 0) {
+                rootClearance[i / 3] = distance - radius
+                crownWeight[i / 3] = scalp.crownWeight(point)
+            } else {
+                const baseClearance = rootClearance[i / 3]
+                const baseMargin = baseClearance <= 0 ? baseClearance : Math.min(baseClearance + 0.012, 0.04)
+                const cap = crownWeight[i / 3]
+                // Clear the scalp between vertices too, where triangles interpolate across the crown.
+                const margin = baseMargin + cap * Math.max(0, 0.07 - baseMargin)
+                if (distance < radius + margin) scalp.ray.direction.scaleToRef(radius + margin, point).addInPlace(scalp.ray.origin)
+            }
+            point.toArray(fittedHair, i)
+        }
+        const fittedNormals = index === 0 ? baseHairNormals : new Float32Array(sourceHairNormals.length)
+        if (index === 0) VertexData.ComputeNormals(fittedHair, hairIndices, baseGeometryNormals, { useRightHandedSystem: true })
+        else {
+            VertexData.ComputeNormals(fittedHair, hairIndices, fittedNormals, { useRightHandedSystem: true })
+            // Preserve the authored smoothing while accounting for the new surface.
+            for (let i = 0; i < fittedNormals.length; i += 3) {
+                normal.set(
+                    baseHairNormals[i] + fittedNormals[i] - baseGeometryNormals[i],
+                    baseHairNormals[i + 1] + fittedNormals[i + 1] - baseGeometryNormals[i + 1],
+                    baseHairNormals[i + 2] + fittedNormals[i + 2] - baseGeometryNormals[i + 2],
+                ).normalize().toArray(fittedNormals, i)
+            }
+        }
+        return { positions: fittedHair, normals: fittedNormals }
+    })
+    const [base, ...alternatives] = fitted
+    const positions = packDeltas(base.positions, alternatives.map(shape => shape.positions), headCount)
+    const normals = packDeltas(base.normals, alternatives.map(shape => shape.normals), headCount)
+    morphStep.set(positions.step, normals.step)
+    mesh.setVerticesData(VertexBuffer.PositionKind, Float32Array.from([...headPositions, ...base.positions]))
+    mesh.setVerticesData(VertexBuffer.NormalKind, Float32Array.from([...headNormals, ...base.normals]))
+    mesh.setVerticesData('hairPositionDeltas', positions.packed, false, 4)
+    mesh.setVerticesData('hairNormalDeltas', normals.packed, false, 4)
+    mesh.setVerticesData(VertexBuffer.UVKind, uvs)
+    mesh.setVerticesData('characterHair', hairAttribute, false, 1)
+    mesh.setIndices(indices)
 }

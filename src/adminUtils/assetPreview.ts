@@ -107,11 +107,12 @@ export async function installAssetPreview(
     const hint = root.querySelector<HTMLElement>('.admin-utils__hint')!
     const assetHint = hint.textContent
     const characterControls = document.createElement('div')
+    characterControls.className = 'admin-utils__character'
     while (panel.children.length > 1) characterControls.append(panel.children[1])
     const weaponBoundsControl = document.createElement('label')
     weaponBoundsControl.className = 'admin-utils__checkbox'
     weaponBoundsControl.innerHTML = '<input type="checkbox" id="adminUtilsWeaponBounds"> Zobrazit box zbraně'
-    characterControls.prepend(weaponBoundsControl)
+    characterControls.querySelector('#adminUtilsEquipmentSection')!.append(weaponBoundsControl)
     const showWeaponBounds = weaponBoundsControl.querySelector('input')!
     panel.append(characterControls)
     panel.append(weaponEffects.controls)
@@ -223,8 +224,7 @@ export async function installAssetPreview(
             model.assignArmor(EquipSlotModelsCb.CHAIN_MAIL.modelId, 0)
             model.assignLeftPauldron(EquipSlotModelsCb.CHAIN_PAULDRONS.modelId, 0)
             model.assignRightPauldron(EquipSlotModelsCb.CHAIN_PAULDRONS.modelId, 0)
-            model.assignLeftLeg(EquipSlotModelsCb.CHAIN_GREAVES.modelId, 0)
-            model.assignRightLeg(EquipSlotModelsCb.CHAIN_GREAVES.modelId, 0)
+            model.outfit!.apply('player', EquipSlotModelsCb.CHAIN_GREAVES.modelId)
             model.removeFromView()
         }
         return model

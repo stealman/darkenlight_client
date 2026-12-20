@@ -38,7 +38,7 @@ async function main() {
             await waitPreviews()
             const textures = await previewTextures()
             assert.equal(textures.length, 2)
-            assert.ok(textures.every(texture => texture.includes(gender === 'F' ? 'human_female.png' : 'human_male.jpg')))
+            assert.ok(textures.every(texture => texture.includes('wardrobe.jpg')))
         }
         const waitGame = async () => {
             await page.evaluate(async () => {
@@ -71,32 +71,25 @@ async function main() {
             const {EquipManager} = await import('/src/babylon/item/equipManager.ts')
             const owners = [...new Set([...EquipManager.equippedItems.values()].flatMap(set => [...set]).map(item => item.parent))]
                 .filter(owner => owner.parent?.id === -9001 || owner.parent?.id === -9002)
-            const fitting = (await (await fetch('/admin-utils/equipment-modifiers-female.json')).json()).hair['1']
             if (owners.length !== 2) throw new Error('Missing class preview models')
             for (const owner of owners) {
-                const body = owner.model.getChildMeshes().find(mesh => mesh.skeleton).material
+                const body = owner.model.getChildMeshes().find(mesh => mesh.skeleton)
                 const head = owner.equipSet.get('FACE')?.type.mesh.material
                 if (!head?.albedoTexture.name.includes('human_female_head_1.png')) throw new Error('Missing runtime female head in class preview')
-                const hair = owner.equipSet.get('HAIR')
-                if (!hair?.type.mesh.material.albedoTexture.name.includes('human_female_hair_1_atlas.png') || hair.bone.name !== 'Head') {
-                    throw new Error('Missing runtime female hair attached to Head')
+                if (owner.equipSet.get('FACE').bone.name !== 'Head' || !owner.equipSet.get('FACE').type.mesh.isVerticesDataPresent('characterHair')) {
+                    throw new Error('Missing shared head and hair in preview')
                 }
-                const position = hair.attachmentLocalMatrix.getTranslation()
-                for (const axis of ['x', 'y', 'z']) {
-                    if (Math.abs(position[axis] - fitting.position[axis]) > 1e-6) throw new Error('Female hair does not use saved fitting')
-                }
-                if (body.unlit || head.unlit || !body.CustomParts.Fragment_Before_Lights
-                    || body.CustomParts.Fragment_Before_Lights !== head.CustomParts.Fragment_Before_Lights) {
-                    throw new Error('Preview body/head must use the shared lit character shader')
+                if (body.material.unlit || head.unlit || body.subMeshes.length !== 1 || body.subMeshes[0].indexCount !== body.getTotalIndices()) {
+                    throw new Error('Incomplete wardrobe mesh in preview')
                 }
             }
             return Object.fromEntries(owners.map(owner => [owner.parent.className,
-                Object.fromEntries([...owner.equipSet].filter(([slot]) => slot !== 'FACE' && slot !== 'HAIR')
+                Object.fromEntries([...owner.equipSet].filter(([slot]) => slot !== 'FACE')
                     .map(([slot, item]) => [slot, item.type.id]))]))
         })
         assert.deepEqual(previewGear, {
-            FIGHTER: {WEAPON: 10, BODY: 2000, LEFT_LEG: 2300, RIGHT_LEG: 2300},
-            MYSTIC: {WEAPON: 540, BODY: 3000, LEFT_PAULDRON: 3200, RIGHT_PAULDRON: 3200, LEFT_LEG: 3300, RIGHT_LEG: 3300},
+            FIGHTER: {WEAPON: 110, BODY: 2000},
+            MYSTIC: {WEAPON: 549, BODY: 3000, LEFT_PAULDRON: 3200, RIGHT_PAULDRON: 3200},
         })
         await page.locator('.guest-character-class-option').nth(1).hover()
         if (process.env.GENDER_SCREENSHOT) await page.screenshot({path: process.env.GENDER_SCREENSHOT})
@@ -110,10 +103,12 @@ async function main() {
         }
         await page.locator('.guest-character-creation-continue-action').click()
         await waitGame()
+        await page.locator('.awakening-prompt button').click()
+        await page.locator('#system-buttons').waitFor()
         let state = await appearance()
         assert.equal(state.gender, 'F')
         assert.match(state.texture, /human_female\.png/)
-        assert.ok(state.slots.includes('FACE') && state.slots.includes('HAIR') && !state.slots.includes('HEAD'))
+        assert.ok(state.slots.includes('FACE') && !state.slots.includes('HEAD'))
         assert.equal(state.armor, undefined)
         assert.equal(state.weapon, 150)
         const saved = await page.evaluate(async () => {
@@ -160,6 +155,14 @@ async function main() {
             npc.insideView = true
             await npc.model.initAsync()
             if (npc.gender !== 'F' || !npc.model.equipSet.has('FACE')) throw new Error('Female NPC has wrong appearance')
+            const body = () => npc.model.model.getChildMeshes().find(mesh => mesh.skeleton)
+            const original = body().geometry
+            for (const bodyType of ['robe', 'tunic', 'steve']) {
+                await NpcManager.addNpc({...data, bodyType})
+                if ((body().geometry === original) !== (bodyType === 'steve') || body().subMeshes[0].indexCount !== body().getTotalIndices()) {
+                    throw new Error('NPC outfit swap left stale geometry')
+                }
+            }
             await NpcManager.addNpc({...data, gender: 'M'})
             if (npc.gender !== 'M' || !npc.model.equipSet.has('FACE')) throw new Error('NPC gender update did not replace the model')
             NpcManager.removeNpc(data.id)
@@ -169,7 +172,13 @@ async function main() {
             const guard = NpcManager.guards.get(guardData.id)
             guard.insideView = true
             await guard.model.initAsync()
-            if (guard.gender !== 'F' || !guard.model.equipSet.has('FACE')) throw new Error('Female guard has wrong appearance')
+            if (guard.gender !== 'F' || guard.model.equipSet.size || guard.outfit !== 'watch'
+                || guard.model.model.getChildMeshes().find(mesh => mesh.skeleton).material.name !== 'wardrobe') {
+                throw new Error('Guard must render a complete uniform without equipment attachments')
+            }
+            guardData.guard.equipment = {body: {modelId: 1000, materialId: 1}, weapon: {modelId: 10, materialId: 1}}
+            await NpcManager.addGuard(guardData)
+            if (guard.model.equipSet.size !== 1 || !guard.model.equipSet.has('WEAPON')) throw new Error('Wrong guard equipment')
             NpcManager.removeGuard(guardData.id, false)
         })
         // Exercise both GM forms without mutating authoring data.
@@ -190,7 +199,9 @@ async function main() {
                 bodyType: 'steve', spawn: {x: 10, z: 10}, equipment: {}, features: [], wanderingRange: 0})
         })
         await page.locator('.npc-details-dialog-window select[aria-label="Body type"]').selectOption('F')
+        await page.locator('.npc-details-dialog-window select').filter({has: page.locator('option[value="robe"]')}).selectOption('robe')
         await page.locator('.npc-details-dialog-window').getByRole('button', {name: 'Save', exact: true}).click()
+        assert.equal(await page.evaluate(() => window.__genderMessages.at(-1).d.data.bodyType), 'robe')
         assert.equal(await page.evaluate(() => window.__genderMessages.at(-1).d.data.gender), 'F')
         await page.evaluate(async () => {
             const {Connector} = await import('/src/network/connector.ts')
@@ -203,10 +214,12 @@ async function main() {
         await page.locator('.guest-character-class-label').nth(1).click()
         await page.locator('.guest-character-creation-continue-action').click()
         await waitGame()
+        await page.locator('.awakening-prompt button').click()
+        await page.locator('#system-buttons').waitFor()
         state = await appearance()
         assert.equal(state.gender, 'M')
         assert.match(state.texture, /human_male\.jpg/)
-        assert.ok(state.slots.includes('FACE') && state.slots.includes('HAIR'))
+        assert.ok(state.slots.includes('FACE'))
         assert.equal(state.armor, undefined)
         assert.equal(state.weapon, 150)
         await logout()

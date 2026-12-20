@@ -1,24 +1,13 @@
 import { WOODEN_WEAPON_MATERIAL_NAMES } from '@/babylon/item/codebook/weaponAtlasMaterials'
 import { isMagicWeaponModel, magicWeaponModels } from '@/data/items/item'
 import { LeatherArmorMaterials, LeatherArmorModelIds, isLeatherArmorModelId } from '@game/character/items/codebook/armorsCodebook'
-import { type PreviewSlot, type PreviewAnimation, type AdminUtilsSection, type MaterialFamily, type ModifierComponent, type ModifierAxis, type GeneratedArmorMaterialParameters } from './adminUtils'
+import type { PreviewSlot, PreviewAnimation } from './adminUtils'
 
 export const PREVIEW_ANIMATIONS: PreviewAnimation[] = ['idle', 'walk', 'run', 'combatIdle', 'combatIdleTwoHanded', 'slash', 'jab', 'leftSlash', 'rightSlash', 'highJab', 'slash2', 'bowAim', 'greatAxeAttack', 'oreMining', 'twoHandedSwordAttack', 'twoHandedSwordAttack2', 'death', 'getUp', 'groundSitDown', 'groundStandUp']
 export const meleeAttackAnimations = new Set([
     'slash', 'jab', 'leftSlash', 'rightSlash', 'highJab', 'slash2', 'greatAxeAttack', 'twoHandedSwordAttack', 'twoHandedSwordAttack2',
 ])
-export const MODIFIER_COMPONENTS: ModifierComponent[] = ['scale', 'position', 'rotation']
-export const MODIFIER_AXES: ModifierAxis[] = ['x', 'y', 'z']
-export const GENERATED_ARMOR_ATLAS_SIZE = 1024
-export const GENERATED_ARMOR_ATLAS_COLUMNS = 4
-export const GENERATED_ARMOR_TILE_SIZE = GENERATED_ARMOR_ATLAS_SIZE / GENERATED_ARMOR_ATLAS_COLUMNS
-export const MALE_LEATHER_PRIMARY_TEXTURE = '/models/equip/armors/leather_armor_male_primary.png'
-export const FEMALE_LEATHER_PRIMARY_TEXTURE = '/models/equip/armors/leather_armor_female_primary.png'
-export const LEATHER_PAULDRON_PRIMARY_TEXTURE = '/models/equip/armors/leather_pauldron_primary.png'
-export const LEATHER_LEG_PRIMARY_TEXTURE = '/models/equip/armors/leather_leg_primary.png'
-export const LEATHER_HELMET_PRIMARY_TEXTURE = '/models/equip/armors/leather_helmet_primary.png'
-
-export const MODEL_IDS = {
+const MODEL_IDS = {
     longsword: 10,
     broadsword: 20,
     greataxe: 155,
@@ -50,11 +39,15 @@ export const MODEL_IDS = {
     chainGreaves: 2300,
 } as const
 
+export const armorSlots = ['body', 'head', 'pauldrons', 'legs'] as const
+export const armorSets = {
+    plate: {body: MODEL_IDS.armorPlate, head: MODEL_IDS.helm, pauldrons: MODEL_IDS.pauldronsPlate, legs: MODEL_IDS.legsPlate},
+    chain: {body: MODEL_IDS.chainMail, head: MODEL_IDS.chainCoif, pauldrons: MODEL_IDS.chainPauldrons, legs: MODEL_IDS.chainGreaves},
+    leather: {body: MODEL_IDS.leatherTorso, head: MODEL_IDS.leatherHelmet, pauldrons: MODEL_IDS.leatherPauldron, legs: MODEL_IDS.leatherLeg},
+    none: {body: null, head: null, pauldrons: null, legs: null},
+}
 export const defaultSlotSelections: Record<PreviewSlot, number | null> = {
-    body: MODEL_IDS.armorPlate,
-    head: MODEL_IDS.helm,
-    pauldrons: MODEL_IDS.pauldronsPlate,
-    legs: MODEL_IDS.legsPlate,
+    ...armorSets.plate,
     shield: null,
     weapon: MODEL_IDS.broadsword,
 }
@@ -69,42 +62,35 @@ export const defaultMaterialSelections: Record<PreviewSlot, number> = {
     weapon: 1,
 }
 export const slotMaterialSelections = { ...defaultMaterialSelections }
-export const sectionOpenStates: Record<AdminUtilsSection, boolean> = {
-    materialAtlas: true,
-    leatherMaterialAtlas: true,
-    weaponMaterialAtlas: true,
-    equipment: true,
-}
 
-export const materialOptions: Array<{ label: string, value: number, atlasTile: number }> = [
-    { label: 'Steel', value: 1, atlasTile: 0 },
-    { label: 'Agapyte', value: 3, atlasTile: 1 },
-    { label: 'Astracyte', value: 2, atlasTile: 2 },
-    { label: 'Gold', value: 4, atlasTile: 3 },
-    { label: 'Blood stone', value: 5, atlasTile: 4 },
-    { label: 'Dark stone', value: 6, atlasTile: 5 },
-    { label: 'Mythril', value: 8, atlasTile: 6 },
+const materialOptions: Array<{ label: string, value: number }> = [
+    { label: 'Steel', value: 1 },
+    { label: 'Agapyte', value: 3 },
+    { label: 'Astracyte', value: 2 },
+    { label: 'Gold', value: 4 },
+    { label: 'Blood stone', value: 5 },
+    { label: 'Dark stone', value: 6 },
+    { label: 'Mythril', value: 8 },
 ]
 
-export const leatherMaterialOptions = LeatherArmorMaterials
-    .map((material, index) => ({
+const leatherMaterialOptions = LeatherArmorMaterials
+    .map(material => ({
         label: material.name.split('-')
             .map(word => word[0].toUpperCase() + word.slice(1)).join(' '),
         value: material.id,
-        atlasTile: index,
     }))
 
-export const weaponMaterialOptions: Array<{ label: string, value: number, atlasTile: number }> = [
-    { label: 'Steel', value: 1, atlasTile: 0 },
-    { label: 'Pyroxide', value: 2, atlasTile: 1 },
-    { label: 'Geonite', value: 3, atlasTile: 2 },
-    { label: 'Mythril', value: 4, atlasTile: 3 },
-    { label: 'Chaotite', value: 5, atlasTile: 4 },
-    { label: 'Silver', value: 7, atlasTile: 5 },
+const weaponMaterialOptions: Array<{ label: string, value: number }> = [
+    { label: 'Steel', value: 1 },
+    { label: 'Pyroxide', value: 2 },
+    { label: 'Geonite', value: 3 },
+    { label: 'Mythril', value: 4 },
+    { label: 'Chaotite', value: 5 },
+    { label: 'Silver', value: 7 },
 ]
 
 const woodenWeaponMaterialOptions = WOODEN_WEAPON_MATERIAL_NAMES.map((label, index) => ({
-    label, value: index + 1, atlasTile: index,
+    label, value: index + 1,
 }))
 
 export function getMaterialOptionsForSlot(slot: PreviewSlot, modelId = slotSelections[slot]) {
@@ -146,10 +132,10 @@ export const slotOptions: Record<PreviewSlot, Array<{ label: string, value: numb
         { label: 'Kožené nárameníky', value: MODEL_IDS.leatherPauldron },
     ],
     legs: [
-        { label: 'Bez náholenic', value: null },
-        { label: 'Plátové náholenice', value: MODEL_IDS.legsPlate },
-        { label: 'Kroužkové náholenice', value: MODEL_IDS.chainGreaves },
-        { label: 'Kožené náholenice', value: MODEL_IDS.leatherLeg },
+        { label: 'Bez nohavic', value: null },
+        { label: 'Plátové nohavice', value: MODEL_IDS.legsPlate },
+        { label: 'Kroužkové nohavice', value: MODEL_IDS.chainGreaves },
+        { label: 'Kožené nohavice', value: MODEL_IDS.leatherLeg },
     ],
     shield: [
         { label: 'Bez štítu', value: null },
@@ -184,40 +170,4 @@ export const slotLabels: Record<PreviewSlot, string> = {
     legs: 'Nohy',
     shield: 'Levá ruka',
     weapon: 'Pravá ruka',
-}
-
-const defaultGeneratedArmorMaterialParameters: GeneratedArmorMaterialParameters = {
-    brightness: 0,
-    contrast: 0,
-    hueR: 0,
-    hueG: 0,
-    hueB: 0,
-}
-
-export function createDefaultAtlasMaterialSettings(options = materialOptions): Record<string, GeneratedArmorMaterialParameters> {
-    return Object.fromEntries(options.map((option) => [
-        String(option.value),
-        { ...defaultGeneratedArmorMaterialParameters },
-    ]))
-}
-
-export function createDefaultLeatherAtlasMaterialSettings() {
-    const settings = createDefaultAtlasMaterialSettings(leatherMaterialOptions)
-    Object.assign(settings[1], {brightness: 6, hueR: 15, hueG: 2, hueB: -10})
-    Object.assign(settings[2], {brightness: -12, hueR: 5})
-    Object.assign(settings[3], {brightness: 7, hueR: -6, hueB: 7})
-    Object.assign(settings[4], {hueR: -10, hueG: 14})
-    Object.assign(settings[5], {brightness: -14, hueR: 14, hueG: -5, hueB: 3})
-    return settings
-}
-
-export const plateAtlasMaterialSettings = createDefaultAtlasMaterialSettings()
-export const chainAtlasMaterialSettings = createDefaultAtlasMaterialSettings()
-export const leatherAtlasMaterialSettings = createDefaultLeatherAtlasMaterialSettings()
-export const weaponAtlasMaterialSettings = createDefaultAtlasMaterialSettings(weaponMaterialOptions)
-export const atlasMaterialSettingsByFamily: Record<MaterialFamily, Record<string, GeneratedArmorMaterialParameters>> = {
-    plate: plateAtlasMaterialSettings,
-    chain: chainAtlasMaterialSettings,
-    leather: leatherAtlasMaterialSettings,
-    weapon: weaponAtlasMaterialSettings,
 }

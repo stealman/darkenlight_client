@@ -31,10 +31,12 @@ export function assignEquippedItems(this: CharacterModel, renderHelmet: boolean)
         this.assignRightPauldron(pauldrons.modelId, pauldrons.materialId - 1)
     }
 
-    if (this.parent.equipSet.get(EquipItemSlots.LEGS) && !this.equipSet.get('LEFT_LEG') && !this.equipSet.get('RIGHT_LEG')) {
-        const legs = this.parent.equipSet.get(EquipItemSlots.LEGS)!
-        this.assignLeftLeg(legs.modelId, legs.materialId - 1)
-        this.assignRightLeg(legs.modelId, legs.materialId - 1)
+    const legs = this.parent.equipSet.get(EquipItemSlots.LEGS)
+    const material = (legs?.materialId ?? 1) - 1
+    const dressed = this.outfit?.apply(this.parent.outfit, legs?.modelId, material)
+    if (legs && !dressed && !this.equipSet.has('LEFT_LEG') && !this.equipSet.has('RIGHT_LEG')) {
+        this.assignLeftLeg(legs.modelId, material)
+        this.assignRightLeg(legs.modelId, material)
     }
 }
 
@@ -46,10 +48,12 @@ export function clearAllEquippedItems(this: CharacterModel) {
         this.equipSet.delete(slot)
     })
     this.weaponEquipItem = null
+    this.outfit?.clear()
     this.refreshHairAppearance()
 }
 
 export function assignArmor(this: CharacterModel, type: number, matIndex: number) {
+    this.outfit?.setBreastplate(true)
     this.addEquippedItem('BODY', new EquipItem(EquipManager.getItemType(type)!, matIndex, this, this.skeleton!.bones.find((b) => b.id === 'Bone.001')!, null, null, null, getCharacterModelEquipModifier(type)))
 }
 
@@ -108,6 +112,7 @@ export function removeEquippedItem(this: CharacterModel, slot: string) {
         }
         case 'BODY': {
             removeModelSlot('BODY')
+            this.outfit?.setBreastplate(false)
             break
         }
         case 'R_HAND': {
@@ -127,6 +132,7 @@ export function removeEquippedItem(this: CharacterModel, slot: string) {
             break
         }
         case 'LEGS': {
+            this.outfit?.reset()
             removeModelSlot('LEFT_LEG')
             removeModelSlot('RIGHT_LEG')
             break

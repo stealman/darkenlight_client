@@ -46,6 +46,7 @@ import { GameClass, GameClasses } from '@/data/gameClass'
 import type {MonsterKnowledgeTO} from '@/network/messageIfs'
 import { Settings } from '@/settings/settings'
 import { resolveCharacterHairAppearance, resolveCharacterHeadTypeId, resolveCharacterGender } from './characterAppearance'
+import type { Outfit } from './characterOutfit'
 
 class Character implements Attackable, EffectTarget {
     model: CharacterModel | null = null
@@ -190,8 +191,8 @@ class Character implements Attackable, EffectTarget {
         return false
     }
 
-    get hidesHairUnderHelmet(): boolean {
-        return false
+    get outfit(): Outfit {
+        return 'player'
     }
 
     async changeCharacterAppearance(data: CharacterAppearanceData) {

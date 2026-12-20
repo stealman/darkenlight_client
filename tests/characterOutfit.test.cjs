@@ -1,0 +1,103 @@
+const {test} = require('node:test')
+const assert = require('node:assert/strict')
+const {readFileSync} = require('node:fs')
+const {join} = require('node:path')
+const {loadTsWithStubs} = require('./loadTsWithStubs.cjs')
+
+for (const gender of ['M', 'F']) for (const suffix of ['', '_lod2', '_lod3']) {
+    const sex = gender === 'F' ? 'female' : 'male'
+    test(`wardrobe ${sex}${suffix} shares the rig, covers the complete draw range and resets for pool reuse`, async () => {
+        const core = await import('@babylonjs/core/index.js')
+        await import('@babylonjs/loaders/glTF/index.js')
+        const {PBRCustomMaterial} = await import('@babylonjs/materials/custom/pbrCustomMaterial.js')
+        const engine = new core.NullEngine()
+        const scene = new core.Scene(engine)
+        const load = name => {
+            const file = join(__dirname, '../public/models/human', name + '_' + sex + suffix + '.glb')
+            return core.SceneLoader.LoadAssetContainerAsync('', 'data:;base64,' + readFileSync(file).toString('base64'), scene, undefined, '.glb')
+        }
+        try {
+            const [base, wardrobe] = await Promise.all([load('human'), load('wardrobe')])
+            const bones = container => container.skeletons[0].bones.map(bone => [bone.name, bone.getIndex()])
+            assert.deepEqual(bones(wardrobe), bones(base))
+            assert.equal(wardrobe.animationGroups.length, 0)
+            const deps = {
+                '@babylonjs/core': core,
+                '@babylonjs/materials': {PBRCustomMaterial},
+                '@/babylon/loadActorTemplate': {loadActorTemplate: () => wardrobe},
+                '@/babylon/modelAssetUrl': {modelAssetUrl: path => path},
+                '@/babylon/scene/activeMeshFreezer': {ActiveMeshFreezer: {invalidate() {}}},
+                '@/babylon/item/equipManager': {EquipManager: {getItemType: () => ({cbData: {resolveMaterialAtlasIndex: index => index === 7 ? 10 : 12}})}},
+                '@/data/items/item': {EquipSlotModelsCb: {
+                    LEGS_PLATE: {modelId: 1300}, CHAIN_GREAVES: {modelId: 2300}, LEATHER_GREAVES: {modelId: 3300},
+                }},
+            }
+            const materials = loadTsWithStubs('src/babylon/character/characterMaterial.ts', deps)
+            const {loadOutfits, CharacterOutfit} = loadTsWithStubs('src/babylon/character/characterOutfit.ts', {...deps, './characterMaterial': materials})
+            await loadOutfits(scene, gender)
+            const entries = base.instantiateModelsToScene(undefined, false, {doNotInstantiate: true})
+            const mesh = entries.rootNodes[0].getChildMeshes().find(m => m.skeleton)
+            const original = mesh.geometry
+            const outfit = new CharacterOutfit(mesh, gender)
+            const animation = entries.animationGroups[0]
+            animation.start(true)
+            animation.pause()
+            for (const [style, modelId] of [['mail', 2300], ['plate', 1300], ['leather', 3300], ['watch'], ['robe'], ['tunic']]) {
+                assert.ok(outfit.apply(modelId ? 'player' : style, modelId))
+                assert.equal(mesh.geometry, wardrobe.meshes.find(m => m.name === style).geometry)
+                assert.equal(mesh.subMeshes.length, 1)
+                assert.equal(mesh.subMeshes[0].indexCount, mesh.getTotalIndices())
+                assert.equal(mesh.skeleton, entries.skeletons[0])
+                if (style === 'plate') {
+                    const material = mesh.material
+                    const uv = mesh.getVerticesData('uv2')
+                    assert.equal(uv.length, 2 * mesh.getTotalVertices())
+                    assert.ok(uv.every(v => v >= 0 && v <= 1))
+                    assert.equal(material.bumpTexture.coordinatesIndex, 1)
+                    assert.equal(material.metallicTexture.coordinatesIndex, 1)
+                    assert.equal(material.metallicTexture.gammaSpace, false)
+                    const effect = material.getEffect
+                    const tiles = []
+                    material.getEffect = () => ({setVector2: (key, value) => tiles.push([key, value.x, value.y])})
+                    material.onBindObservable.notifyObservers(mesh)
+                    outfit.apply('player', modelId, 7)
+                    material.onBindObservable.notifyObservers(mesh)
+                    material.getEffect = effect
+                    assert.deepEqual(tiles, [['garmentTile', 0, 0], ['garmentTile', 2/8, 1/8]])
+                    assert.equal(mesh.material, material)
+                } else {
+                    assert.ok(!mesh.material.metallicTexture)
+                }
+                for (const frame of [1, 188, 332, 2020, 2310]) {
+                    animation.goToFrame(frame)
+                    mesh.skeleton.prepare(true)
+                    const points = mesh.getPositionData(true)
+                    assert.ok(points.length && points.every(Number.isFinite))
+                }
+            }
+            outfit.apply('player', 1300)
+            const unarmored = mesh.geometry
+            const positions = unarmored.getVerticesData('position').slice()
+            outfit.setBreastplate(true)
+            const covered = mesh.geometry
+            assert.ok(covered.isVerticesDataPresent('uv2'))
+            assert.notEqual(covered, unarmored)
+            assert.notDeepEqual(covered.getVerticesData('position'), positions)
+            assert.deepEqual(unarmored.getVerticesData('position'), positions)
+            outfit.setBreastplate(false)
+            assert.equal(mesh.geometry, unarmored)
+            outfit.setBreastplate(true)
+            assert.equal(mesh.geometry, covered)
+            outfit.reset()
+            assert.notEqual(mesh.geometry, original)
+            outfit.clear()
+            assert.equal(outfit.apply('npc'), false)
+            assert.equal(mesh.geometry, original)
+            assert.equal(mesh.material, materials.getCharacterBodyMaterial(scene, gender))
+            assert.equal(mesh.subMeshes[0].indexCount, mesh.getTotalIndices())
+        } finally {
+            scene.dispose()
+            engine.dispose()
+        }
+    })
+}

@@ -25,6 +25,7 @@ test('heads share one GLB batch, follow separate animated head joints and surviv
         '@/settings/settings': {Settings: {isDetailLevelMedium: () => false}},
         '@/babylon/scene/lights': {Lights: {registerDynamicLightMesh() {}, addShadowCaster() {}}},
     }
+    dependencies['@/babylon/scene/lighting/sharedShadowDepthWrapper'] = load('babylon/scene/lighting/sharedShadowDepthWrapper.ts', dependencies)
     const equipment = load('babylon/item/equipManager.ts', dependencies)
     const {EquipItem, EquipManager} = equipment
     const appearance = load('babylon/character/characterAppearance.ts', dependencies)

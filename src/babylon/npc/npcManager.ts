@@ -27,6 +27,10 @@ export const NpcManager = {
             this.setNpcPosition(guard, data.x, data.z)
             guard.hpPercent = Number(data.hpp ?? guard.hpPercent)
             await guard.changeCharacterAppearance(data.guard ?? {})
+            const weapon = data.guard?.equipment?.weapon
+            if (guard.equipment.weapon?.modelId !== weapon?.modelId || guard.equipment.weapon?.materialId !== weapon?.materialId) {
+                guard.changeAppearance(data.guard.bodyType, data.guard.equipment)
+            }
             return
         }
         const guard = new npcModels.Guard(data)

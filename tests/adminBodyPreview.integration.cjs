@@ -14,7 +14,10 @@ async function main() {
         browser = await chromium.launch({channel: 'chrome', headless: true, args: ['--enable-unsafe-swiftshader']})
         const page = await browser.newPage({viewport: {width: 1440, height: 1000}})
         page.setDefaultTimeout(90000)
-        const errors = [], sockets = []
+        const errors = [], sockets = [], writes = []
+        page.on('request', request => {
+            if (request.method() === 'PUT' || request.method() === 'POST') writes.push(request.url())
+        })
         page.on('pageerror', error => errors.push(String(error)))
         page.on('console', message => {if (message.type() === 'error') errors.push(message.text())})
         page.on('websocket', socket => {if (/:3000(?:\/|$)|\/ws(?:\?|$)/.test(socket.url())) sockets.push(socket.url())})
@@ -34,7 +37,9 @@ async function main() {
                 bodyLights: owner.model.getChildMeshes().find(mesh => mesh.skeleton)?.lightSources.map(light => [light.name, light.intensity]),
                 slots: [...owner.equipSet.keys()],
                 animation: owner.actualAnim?.name,
-                bodyX: owner.equipSet.get('BODY')?.modelModifierMatrix?.getTranslation().x,
+                bodyAtlas: owner.equipSet.get('BODY')?.type.mesh.material.albedoTexture.name,
+                material: owner.model.getChildMeshes().find(mesh => mesh.skeleton)?.material.name,
+                bodyTile: owner.equipSet.get('BODY')?.matVector.asArray(),
                 allBonesPresent: [...owner.equipSet.values()].every(item => !!item.bone),
                 head: owner.equipSet.has('FACE') ? {
                     texture: owner.equipSet.get('FACE').type.mesh.material.albedoTexture.name,
@@ -47,14 +52,14 @@ async function main() {
         })
         const male = await snapshot()
         assert.equal(male.length, 1)
-        assert.match(male[0].texture, /human_male\.jpg/)
-        assert.match(male[0].normalTexture, /human_male_normal\.png/)
+        assert.match(male[0].texture, /wardrobe\.jpg/)
+        assert.match(male[0].normalTexture, /plate_normal\.png/)
         assert.match(male[0].head.texture, /human_male_head_1\.png/)
         assert.equal(male[0].head.bone, 'Head')
         assert.ok(!male[0].slots.includes('HAIR'))
         assert.ok(male[0].bodyLights.some(([name, intensity]) => name === 'adminUtilsFillLight' && intensity === 0.85))
         assert.ok(male[0].bodyLights.some(([name, intensity]) => name === 'adminUtilsBackLight' && intensity === 1.4))
-        assert.ok(male[0].slots.includes('HEAD'), 'adminUtils keeps helmet authoring available')
+        assert.ok(male[0].slots.includes('HEAD'), 'adminUtils shows selected helmet')
         const maleHair = page.locator('[data-hair-gender="M"]')
         const maleStyle = maleHair.locator('select').first()
         const maleColor = maleHair.locator('select').nth(1)
@@ -82,7 +87,6 @@ async function main() {
                 changes: style > 1 && deltas.slice(headCount * 4).some((value, i) => i % 4 === style - 2 && value !== 0x808080),
                 covered: style === 0,
                 oneBatch: mesh.subMeshes.length === 1 && mesh.getTotalVertices() === headCount + hair.positions.length / 3,
-                hairX: base[headCount * 3],
             }
         })
         assert.equal(await maleStyle.locator('option').count(), 5)
@@ -126,11 +130,17 @@ async function main() {
                         character.insideView = true
                         await character.createModel(true)
                         try {
-                            const visibleHelmet = role === 'npc' || role === 'guard'
+                            if (role === 'guard') {
+                                if (character.model.equipSet.has('FACE') || character.model.equipSet.has('HEAD') || character.equipSet.has('HEAD')) {
+                                    throw new Error('Guard must use its integrated helmet')
+                                }
+                                continue
+                            }
+                            const visibleHelmet = role === 'npc'
                             if (character.model.equipSet.has('HEAD') !== visibleHelmet) throw new Error(`${gender} ${role}: wrong helmet visibility`)
                             if (!character.equipSet.has('HEAD')) throw new Error(`${role}: helmet lost from equipment`)
                             const hairStyle = Math.floor(character.model.equipSet.get('FACE').matVector.x)
-                            const hideHair = visibleHelmet && (role === 'guard' || modelId === 1100 || gender === 'M')
+                            const hideHair = visibleHelmet && (modelId === 1100 || gender === 'M')
                             if (hairStyle !== (hideHair ? 0 : 1)) throw new Error(`${gender} ${role}: wrong hair visibility with helmet`)
                             if (visibleHelmet) {
                                 character.changeAppearance('steve', {})
@@ -186,20 +196,19 @@ async function main() {
         const checkStyles = async style => {
             for (const id of ['original', 'cropped', 'slicked', 'sidePart', 'quiff']) {
                 await style.selectOption(id)
-                const {hairX, ...appearance} = await morph()
+                const appearance = await morph()
                 assert.deepEqual(appearance, {name: id, sameFace: true, changes: id !== 'original', covered: false, oneBatch: true})
             }
         }
         await checkStyles(maleStyle)
         await maleColor.selectOption('10')
         await page.locator('[data-slot="body"]').selectOption('2000')
-        const maleChain = (await snapshot())[0]
         const maleChainGeometry = await armorGeometry()
         await variant.selectOption('female')
         await page.waitForFunction(() => !document.querySelector('#adminUtilsBodyVariant').disabled)
         let female = await snapshot()
         assert.equal(female.length, 1)
-        assert.match(female[0].texture, /human_female\.png/)
+        assert.match(female[0].texture, /wardrobe\.jpg/)
         assert.deepEqual(female[0].head.lights, male[0].head.lights)
         assert.deepEqual(female[0].head.lights, female[0].bodyLights)
         assert.ok(female[0].slots.includes('FACE') && !female[0].slots.includes('HAIR'))
@@ -209,10 +218,6 @@ async function main() {
         assert.equal(await femaleStyle.locator('option').count(), 5)
         assert.equal(await femaleHair.locator('select').nth(1).locator('option').count(), 16)
         await checkStyles(femaleStyle)
-        const baseHairX = (await morph()).hairX
-        await femaleHair.locator('[data-modifier-component="position"][data-modifier-axis="x"]').fill('0.3456')
-        assert.notEqual((await morph()).hairX, baseHairX)
-        assert.ok((await morph()).sameFace)
         await page.evaluate(async () => {
             const {CharacterModel} = await import('/src/babylon/character/characterModel.ts')
             const {EquipManager} = await import('/src/babylon/item/equipManager.ts')
@@ -231,227 +236,78 @@ async function main() {
             } finally { model.removeFromScene() }
         })
         await femaleStyle.selectOption('original')
-        await femaleHair.locator('[data-modifier-component="position"][data-modifier-axis="x"]').fill('0.2345')
-        const fittedFemaleHairX = (await morph()).hairX
         assert.match(female[0].head.texture, /human_female_head_1\.png/)
         assert.equal(female[0].head.bone, 'Head')
         assert.equal(female[0].bodyUnlit, false)
         assert.equal(female[0].head.unlit, false)
-        const femaleHead = page.locator('[data-head-gender="F"]')
-        await femaleHead.evaluate(panel => {panel.open = true})
-        await femaleHead.locator('[data-modifier-component="position"][data-modifier-axis="x"]').fill('0.1234')
-        assert.ok(Math.abs((await snapshot())[0].head.x - 0.1234) < 1e-6)
+        const set = page.locator('#adminUtilsArmorSet')
+        const material = page.locator('#adminUtilsArmorMaterial')
+        const legs = page.locator('[data-slot="legs"]')
+        const legMaterial = page.locator('[data-material-slot="legs"]')
+        assert.equal(await page.locator('[data-modifier-editor], [data-export-atlas], [data-confirm-atlas-material]').count(), 0)
         assert.ok(female[0].allBonesPresent)
-        const femaleChainGeometry = await armorGeometry()
-        assert.equal(femaleChainGeometry.material, maleChainGeometry.material, 'both armor shapes share the same atlas material')
-        assert.notDeepEqual(femaleChainGeometry.positions, maleChainGeometry.positions)
-        await checkArmorGeometry(2000, 'female-armor-chain.glb')
-        await page.locator('#adminUtilsAnimation').selectOption('walk')
-        assert.equal((await snapshot())[0].animation, 'Walk')
-        await page.locator('[data-modifier-toggle="body"]').click()
-        const offset = page.locator('[data-modifier-editor="body"] [data-modifier-component="position"][data-modifier-axis="x"]')
-        await offset.fill('0.123')
-        assert.ok(Math.abs((await snapshot())[0].bodyX - 0.123) < 1e-6)
-        await variant.selectOption('male')
-        await page.waitForFunction(() => !document.querySelector('#adminUtilsBodyVariant').disabled)
-        assert.ok(Math.abs((await snapshot())[0].bodyX - maleChain.bodyX) < 1e-6)
-        assert.deepEqual(await armorGeometry(), maleChainGeometry, 'male chain geometry survives switching')
-        assert.equal((await snapshot())[0].head.x, male[0].head.x)
-        assert.equal((await morph()).name, 'quiff')
-        assert.equal(await maleColor.inputValue(), '10')
-        await variant.selectOption('female')
-        await page.waitForFunction(() => !document.querySelector('#adminUtilsBodyVariant').disabled)
-        assert.ok(Math.abs((await snapshot())[0].bodyX - 0.123) < 1e-6)
-        assert.deepEqual(await armorGeometry(), femaleChainGeometry, 'female geometry survives switching')
-        assert.ok(Math.abs((await snapshot())[0].head.x - 0.1234) < 1e-6)
-        assert.equal((await morph()).hairX, fittedFemaleHairX)
-        await page.locator('[data-slot="body"]').selectOption('1000')
-        const femalePlateGeometry = await armorGeometry(1000)
-        assert.equal(femalePlateGeometry.material, malePlateGeometry.material, 'plate variants share the atlas material')
-        assert.notDeepEqual(femalePlateGeometry.positions, malePlateGeometry.positions)
+        assert.notDeepEqual((await armorGeometry()).positions, maleChainGeometry.positions)
+        await set.selectOption('plate')
         await checkArmorGeometry(1000, 'female-armor-plate.glb')
-        await variant.selectOption('male')
-        await page.waitForFunction(() => !document.querySelector('#adminUtilsBodyVariant').disabled)
-        assert.deepEqual(await armorGeometry(1000), malePlateGeometry, 'male plate geometry survives switching')
-        await variant.selectOption('female')
-        await page.waitForFunction(() => !document.querySelector('#adminUtilsBodyVariant').disabled)
-        assert.deepEqual(await armorGeometry(1000), femalePlateGeometry, 'female plate geometry survives switching')
-        // All preset animations must be selectable with this GLB.
         for (const animation of await page.locator('#adminUtilsAnimation option').evaluateAll(options => options.map(option => option.value))) {
             await page.locator('#adminUtilsAnimation').selectOption(animation)
         }
-        await page.locator('#adminUtilsAnimation').selectOption('idle')
-        for (const slot of ['body', 'head', 'pauldrons', 'legs', 'shield', 'weapon']) {
-            await page.locator(`[data-slot="${slot}"]`).selectOption('')
+        await page.locator('#adminUtilsAnimation').selectOption('run')
+        for (const [id, tile] of [['1',[0,0]], ['3',[1,0]], ['2',[2,0]], ['4',[3,0]], ['5',[0,1]], ['6',[1,1]], ['8',[2,1]]]) {
+            await material.selectOption(id)
+            const [actor] = await snapshot()
+            assert.equal(actor.material, 'wardrobe-plate')
+            assert.match(actor.bodyAtlas, /plate_armor\.jpg/)
+            assert.deepEqual(actor.bodyTile, tile)
+            assert.equal(await legMaterial.inputValue(), id)
+            assert.equal(actor.animation, 'Run')
+            assert.ok(!actor.slots.some(slot => slot.endsWith('_LEG')))
         }
-        if (process.env.ADMIN_PREVIEW_SCREENSHOT) await page.screenshot({path: process.env.ADMIN_PREVIEW_SCREENSHOT})
+        await legMaterial.selectOption('4')
+        assert.equal(await material.inputValue(), '')
+        await legs.selectOption('2300')
+        assert.equal(await set.inputValue(), '')
+        assert.equal((await snapshot())[0].material, 'wardrobe')
+        await set.selectOption('chain')
+        await checkArmorGeometry(2000, 'female-armor-chain.glb')
+        await set.selectOption('leather')
+        await material.selectOption({label: 'Dragon Leather'})
+        await checkArmorGeometry(3000, 'female-armor-leather.glb')
+        await checkLeatherMaterial(3000, 'leather_armor_female_normal.png')
+        const [leather] = await snapshot()
+        assert.ok(!leather.slots.some(slot => slot.endsWith('_LEG')))
+        assert.match(leather.bodyAtlas, /leather_armor_female\.jpg/)
+        await legs.selectOption('1300')
+        assert.equal(await material.isDisabled(), true)
+        assert.equal((await snapshot())[0].material, 'wardrobe-plate')
+        await set.selectOption('none')
+        assert.match((await snapshot())[0].texture, /human_female\.png/)
+        assert.ok((await snapshot())[0].slots.includes('WEAPON'))
+        await variant.selectOption('male')
+        await page.waitForFunction(() => !document.querySelector('#adminUtilsBodyVariant').disabled)
+        assert.equal(await maleColor.inputValue(), '10')
+        await set.selectOption('plate')
+        await material.selectOption('4')
+        assert.deepEqual((await armorGeometry(1000)).positions, malePlateGeometry.positions)
         await page.reload()
         await page.waitForFunction(() => document.querySelector('#adminUtilsBodyVariant')?.disabled === false)
-        assert.equal(await variant.inputValue(), 'female')
-        assert.ok(Math.abs((await snapshot())[0].head.x - 0.1234) < 1e-6, 'female head fitting survives reload')
-        const bodySelect = page.locator('[data-slot="body"]')
-        const leatherOption = bodySelect.locator('option').filter({hasText: 'Kožená zbroj'})
-        const leatherId = await leatherOption.getAttribute('value')
-        const femaleModifiers = require('../public/admin-utils/equipment-modifiers-female.json').equipment
-        await variant.selectOption('male')
-        await page.waitForFunction(() => !document.querySelector('#adminUtilsBodyVariant').disabled)
-        await bodySelect.selectOption(leatherId)
-        const pauldrons = page.locator('[data-slot="pauldrons"]')
-        const leatherPauldronId = await pauldrons.locator('option').filter({hasText: 'Kožené nárameníky'}).getAttribute('value')
-        const malePauldronDefaults = require('../public/admin-utils/equipment-modifiers.json').pauldrons
-        const femalePauldronDefaults = require('../public/admin-utils/equipment-modifiers-female.json').pauldrons
-        await pauldrons.selectOption(leatherPauldronId)
-        const pauldronGeometry = await armorGeometry(Number(leatherPauldronId))
-        await checkArmorGeometry(Number(leatherPauldronId), 'pauldron-leather.glb')
-        const legs = page.locator('[data-slot="legs"]')
-        const leatherLegId = await legs.locator('option').filter({hasText: 'Kožené náholenice'}).getAttribute('value')
-        await legs.selectOption(leatherLegId)
-        const leatherLegGeometry = await armorGeometry(Number(leatherLegId))
-        await checkArmorGeometry(Number(leatherLegId), 'male-leg-leather.glb')
-        const helmets = page.locator('[data-slot="head"]')
-        const leatherHelmetId = await helmets.locator('option').filter({hasText: 'Kožená helma'}).getAttribute('value')
-        await helmets.selectOption(leatherHelmetId)
-        const leatherHelmetGeometry = await armorGeometry(Number(leatherHelmetId))
-        await checkArmorGeometry(Number(leatherHelmetId), 'helmet-leather.glb')
-        await checkLeatherMaterial(leatherId, 'leather_armor_male_normal.png')
-        await checkLeatherMaterial(leatherPauldronId, 'leather_pauldron_normal.png')
-        await checkLeatherMaterial(leatherLegId, 'leather_leg_normal.png')
-        await checkLeatherMaterial(leatherHelmetId, null)
-        assert.ok((await morph()).covered)
-        await page.locator('[data-modifier-toggle="head"]').click()
-        const helmetX = page.locator('[data-modifier-editor="head"] [data-modifier-component="position"][data-modifier-axis="x"]')
-        await helmetX.fill('0.19')
-        const leatherMaterial = page.locator('[data-material-slot="body"]')
-        assert.deepEqual(await leatherMaterial.locator('option').allTextContents(),
-            ['Common Leather', 'Hard Leather', 'Wolf Leather', 'Lizard Leather', 'Dragon Leather'])
-        const pauldronMaterial = page.locator('[data-material-slot="pauldrons"]')
-        assert.deepEqual(await pauldronMaterial.locator('option').allTextContents(), await leatherMaterial.locator('option').allTextContents())
-        await pauldronMaterial.selectOption({label: 'Dragon Leather'})
-        const legMaterial = page.locator('[data-material-slot="legs"]')
-        assert.deepEqual(await legMaterial.locator('option').allTextContents(), await leatherMaterial.locator('option').allTextContents())
-        await legMaterial.selectOption({label: 'Dragon Leather'})
-        const helmetMaterial = page.locator('[data-material-slot="head"]')
-        assert.deepEqual(await helmetMaterial.locator('option').allTextContents(), await leatherMaterial.locator('option').allTextContents())
-        await helmetMaterial.selectOption({label: 'Dragon Leather'})
-        await leatherMaterial.selectOption({label: 'Dragon Leather'})
-        const maleLeatherGeometry = await armorGeometry(Number(leatherId))
-        const dragonControls = page.locator('[data-atlas-family="leather"]').filter({hasText: 'Dragon Leather'})
-        const leatherHue = dragonControls.locator('[data-atlas-parameter="hueR"]')
-        const leatherAtlasHashes = () => page.evaluate(async id => {
+        assert.equal(await set.inputValue(), 'plate')
+        assert.equal(await material.inputValue(), '4')
+        assert.equal(await legMaterial.inputValue(), '4')
+        assert.equal((await snapshot())[0].material, 'wardrobe-plate')
+        assert.equal(await maleColor.inputValue(), '10')
+        await page.waitForFunction(async () => {
             const {EquipManager} = await import('/src/babylon/item/equipManager.ts')
-            const scene = EquipManager.getItemType(id).mesh.getScene()
-            return Promise.all([
-                'adminUtilsMaleLeatherTorsoAtlas', 'adminUtilsFemaleLeatherTorsoAtlas',
-                'adminUtilsLeatherPauldronAtlas', 'adminUtilsLeatherLegAtlas', 'adminUtilsLeatherHelmetAtlas',
-            ].map(async name => {
-                const texture = scene.getTextureByName(name)
-                const context = texture.getContext()
-                const {width, height} = texture.getSize()
-                const pixels = context.getImageData(0, 0, width, height).data
-                return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', pixels)))
-            }))
-        }, Number(leatherId))
-        const before = await leatherAtlasHashes()
-        await leatherHue.fill('28')
-        await dragonControls.locator('[data-confirm-atlas-material]').click()
-        const after = await leatherAtlasHashes()
-        assert.notDeepEqual(after[0], before[0], 'the shared controls update the male atlas')
-        assert.notDeepEqual(after[1], before[1], 'the shared controls update the female atlas')
-        assert.notDeepEqual(after[2], before[2], 'the shared controls update the pauldron atlas')
-        assert.notDeepEqual(after[3], before[3], 'the shared controls update the leg atlas')
-        assert.notDeepEqual(after[4], before[4], 'the shared controls update the helmet atlas')
-        const exportAtlas = page.waitForEvent('download')
-        await page.locator('[data-export-atlas="body"]').click()
-        assert.equal((await exportAtlas).suggestedFilename(), 'leather_armor_male.jpg')
-        await page.locator('[data-modifier-toggle="body"]').click()
-        await page.locator('[data-modifier-editor="body"] [data-modifier-component="position"][data-modifier-axis="x"]').fill('0.17')
-        assert.ok(Math.abs((await snapshot())[0].bodyX - 0.17) < 1e-6)
-        await variant.selectOption('female')
-        await page.waitForFunction(() => !document.querySelector('#adminUtilsBodyVariant').disabled)
-        assert.equal(await bodySelect.inputValue(), leatherId)
-        assert.equal(await pauldrons.inputValue(), leatherPauldronId)
-        assert.equal(await legs.inputValue(), leatherLegId)
-        assert.equal(await helmets.inputValue(), leatherHelmetId)
-        assert.equal(await pauldronMaterial.locator('option:checked').textContent(), 'Dragon Leather')
-        assert.equal(await legMaterial.locator('option:checked').textContent(), 'Dragon Leather')
-        assert.equal(await helmetMaterial.locator('option:checked').textContent(), 'Dragon Leather')
-        assert.deepEqual(await armorGeometry(Number(leatherPauldronId)), pauldronGeometry)
-        assert.deepEqual(await armorGeometry(Number(leatherLegId)), leatherLegGeometry)
-        assert.deepEqual(await armorGeometry(Number(leatherHelmetId)), leatherHelmetGeometry)
-        assert.ok((await morph()).covered)
-        await page.locator('[data-modifier-toggle="head"]').click()
-        assert.equal(Number(await helmetX.inputValue()), femaleModifiers[leatherHelmetId].position.x)
-        const exportHelmetAtlas = page.waitForEvent('download')
-        await page.locator('[data-export-atlas="head"]').click()
-        assert.equal((await exportHelmetAtlas).suggestedFilename(), 'leather_helmet.jpg')
-        assert.ok((await snapshot())[0].slots.includes('LEFT_PAULDRON'))
-        assert.ok((await snapshot())[0].slots.includes('RIGHT_PAULDRON'))
-        assert.ok((await snapshot())[0].slots.includes('LEFT_LEG'))
-        assert.ok((await snapshot())[0].slots.includes('RIGHT_LEG'))
-        const exportPauldronAtlas = page.waitForEvent('download')
-        await page.locator('[data-export-atlas="pauldrons"]').click()
-        assert.equal((await exportPauldronAtlas).suggestedFilename(), 'leather_pauldron.jpg')
-        const exportLegAtlas = page.waitForEvent('download')
-        await page.locator('[data-export-atlas="legs"]').click()
-        assert.equal((await exportLegAtlas).suggestedFilename(), 'leather_leg.jpg')
-        assert.equal(await leatherMaterial.locator('option:checked').textContent(), 'Dragon Leather')
-        await checkArmorGeometry(Number(leatherId), 'female-armor-leather.glb')
-        await checkLeatherMaterial(leatherId, 'leather_armor_female_normal.png')
-        const femaleLeatherGeometry = await armorGeometry(Number(leatherId))
-        assert.notEqual(femaleLeatherGeometry.material, maleLeatherGeometry.material)
-        assert.ok(Math.abs((await snapshot())[0].bodyX - femaleModifiers[leatherId].position.x) < 1e-6)
-        assert.equal(await dragonControls.isVisible(), true)
-        assert.equal(await leatherHue.inputValue(), '28')
-        await leatherHue.fill('-18')
-        await dragonControls.locator('[data-confirm-atlas-material]').click()
-        const exportFemaleAtlas = page.waitForEvent('download')
-        await page.locator('[data-export-atlas="body"]').click()
-        assert.equal((await exportFemaleAtlas).suggestedFilename(), 'leather_armor_female.jpg')
-        await page.locator('[data-modifier-toggle="pauldrons"]').click()
-        const pauldronX = side => page.locator(`[data-modifier-editor="pauldrons"] [data-modifier-side="${side}"] [data-modifier-component="position"][data-modifier-axis="x"]`)
-        for (const side of ['left', 'right']) {
-            assert.equal(Number(await pauldronX(side).inputValue()), femalePauldronDefaults[leatherPauldronId][side].position.x)
+            const items = [...EquipManager.equippedItems.values()].flatMap(set => [...set])
+            const shoulders = items.filter(item => item.type.id === 1200 && item.parent.node.isEnabled())
+            return shoulders.length === 2 && shoulders.every(({type}) =>
+                type.mesh.isEnabled() && type.mesh.thinInstanceCount === 2 && type.mesh.subMeshes[0].effect?.isReady())
+        }, undefined, {timeout: 10000})
+        if (process.env.ADMIN_PREVIEW_SCREENSHOT) {
+            await page.locator('#adminUtilsStatus.admin-utils__status--hidden').waitFor({state: 'attached'})
+            await page.screenshot({path: process.env.ADMIN_PREVIEW_SCREENSHOT})
         }
-        await pauldronX('left').fill('0.25')
-        await variant.selectOption('male')
-        await page.waitForFunction(() => !document.querySelector('#adminUtilsBodyVariant').disabled)
-        for (const side of ['left', 'right']) {
-            assert.equal(Number(await pauldronX(side).inputValue()), malePauldronDefaults[leatherPauldronId][side].position.x)
-        }
-        assert.equal(await bodySelect.inputValue(), leatherId)
-        assert.deepEqual(await armorGeometry(Number(leatherId)), maleLeatherGeometry)
-        assert.equal(await leatherHue.inputValue(), '-18')
-        assert.ok(Math.abs((await snapshot())[0].bodyX - 0.17) < 1e-6)
-        await page.locator('[data-modifier-toggle="head"]').click()
-        assert.equal(Number(await helmetX.inputValue()), 0.19)
-        const maleLegDefaults = require('../public/admin-utils/equipment-modifiers.json').legs
-        const femaleLegDefaults = require('../public/admin-utils/equipment-modifiers-female.json').legs
-        await page.locator('[data-modifier-toggle="legs"]').click()
-        const legX = side => page.locator(`[data-modifier-editor="legs"] [data-modifier-side="${side}"] [data-modifier-component="position"][data-modifier-axis="x"]`)
-        for (const side of ['left', 'right']) {
-            assert.equal(Number(await legX(side).inputValue()), maleLegDefaults[leatherLegId][side].position.x)
-        }
-        await page.locator('[data-modifier-editor="legs"] [data-modifier-side="right"] [data-modifier-component="scale"][data-modifier-axis="x"]').fill('-1.51')
-        const mirroredLeg = await page.evaluate(async id => {
-            const {EquipManager} = await import('/src/babylon/item/equipManager.ts')
-            const rightLeg = [...EquipManager.equippedItems.values()].flatMap(set => [...set])
-                .find(item => item.type.id === id && item.parent.node?.isEnabled() && item.parent.equipSet.get('RIGHT_LEG') === item)
-            const material = rightLeg.type.mesh.material
-            return {
-                determinant: rightLeg.modelModifierMatrix.determinant(),
-                backFaceCulling: material.backFaceCulling,
-                twoSidedLighting: material.twoSidedLighting,
-            }
-        }, Number(leatherLegId))
-        assert.ok(mirroredLeg.determinant < 0)
-        assert.equal(mirroredLeg.backFaceCulling, false)
-        assert.equal(mirroredLeg.twoSidedLighting, false)
-        await legX('left').fill('0.27')
-        await variant.selectOption('female')
-        await page.waitForFunction(() => !document.querySelector('#adminUtilsBodyVariant').disabled)
-        for (const side of ['left', 'right']) {
-            assert.equal(Number(await legX(side).inputValue()), femaleLegDefaults[leatherLegId][side].position.x)
-        }
+        assert.deepEqual(writes, [], 'changing preview equipment must not write back to the project')
         assert.deepEqual(sockets, [], 'adminUtils must remain offline')
         assert.deepEqual(errors, [])
         console.log('PASS: preview head and hair batches, original face geometry, armor, animations and remembered selection')

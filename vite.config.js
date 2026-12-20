@@ -5,7 +5,6 @@ import fs from 'node:fs'
 import path from 'path'
 import { collectDevelopmentModelLodUrls, collectModelAssets } from './build/modelAssets.cjs'
 import { adminMonsterNamesPlugin } from './build/adminMonsterNames.cjs'
-import { adminEquipmentModifiersPlugin } from './build/adminEquipmentModifiers.cjs'
 import { collectUiImages } from './build/uiImages.cjs'
 import { localGamePlugin } from './build/localGame.cjs'
 import { terrainRenderAssets } from './build/terrainRenderAssets'
@@ -76,7 +75,6 @@ export default defineConfig(async ({ mode, command }) => {
             },
         },
         terrainRenderAssets(worldDir, buildId),
-        adminEquipmentModifiersPlugin(path.resolve(__dirname, 'public/admin-utils/equipment-modifiers.json')),
         adminMonsterNamesPlugin(path.resolve(__dirname, '../../server/darkenlight_server/src/monster/monstersCb.ts')),
         vue(),
         {
@@ -149,7 +147,7 @@ export default defineConfig(async ({ mode, command }) => {
         historyApiFallback: true,
         watch: {
             // Tauri writes generated Rust files while running; they are not frontend sources.
-            ignored: ['**/src-tauri/**', '**/public/admin-utils/equipment-modifiers.json*', '**/checkpoints/**'],
+            ignored: ['**/src-tauri/**', '**/checkpoints/**'],
         },
     },
     worker: {format: 'es'},
