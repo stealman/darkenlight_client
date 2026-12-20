@@ -60,7 +60,7 @@ export function startAutoAttack(this: Character, data: AutoAttackMessage, finalT
     const angle = Utils.getAngleBetweenPoints(this.pos, this.autoAttackTarget.pos)
     this.setLookAngle(angle - Math.PI / 4)
     this.model?.doAttackAnimation()
-    this.model?.setWeaponTrailEnabled(true, data.ps === true, ranged ? undefined : this.attackEffect)
+    this.model?.setWeaponTrailEnabled(true, data.ps === true)
 }
 
 export function breakAutoAttack(this: Character) {

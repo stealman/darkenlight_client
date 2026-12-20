@@ -59,12 +59,12 @@ for (const gender of ['M', 'F']) for (const suffix of ['', '_lod2', '_lod3']) {
                     assert.equal(wear.settings, weathering)
                     assert.match(mesh.material.CustomParts.Fragment_Definitions, /ARMOR_WEAR_MASK/)
                 }
-                if (style === 'plate' || style === 'mail') {
+                if (modelId) {
                     const material = mesh.material
                     assert.equal(material.name, 'wardrobe-' + style)
                     assert.equal(material.bumpTexture.name, '/models/human/' + style + '_normal.png')
                     assert.equal(material.metallicTexture.name, '/models/human/' + style + '_mr.png')
-                    assert.equal(material.metallic, style === 'plate' ? 0.75 : 0.5)
+                    assert.equal(material.metallic, style === 'mail' ? 0.5 : 0.75)
                     const uv = mesh.getVerticesData('uv2')
                     assert.equal(uv.length, 2 * mesh.getTotalVertices())
                     assert.ok(uv.every(v => v >= 0 && v <= 1))

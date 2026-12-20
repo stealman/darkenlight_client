@@ -9,7 +9,7 @@
 
 /* Profile selection comes from Settings. Device capabilities only seed the initial choice. */
 #hud-dock { display: contents; }
-.hud-frame-defs, .hud-resource, .target-health, .target-vines, .party-health, .action-button kbd { display: none; }
+.hud-frame-defs, .hud-resource, .target-vines, .party-health, .action-button kbd { display: none; }
 
 @keyframes target-aggro-pulse {
     0%, 100% { filter: brightness(1) drop-shadow(0 0 1px var(--gem)); }
@@ -210,9 +210,7 @@
         border: 1px solid var(--hud-mid);
         color: var(--hud-light);
     }
-    .party-bar--hp > span, #selectedTargetPanel.ally .hpFill {
-        background: linear-gradient(var(--hud-hp-light), var(--hud-hp) 35%, var(--hud-hp-dark));
-    }
+    .party-bar--hp > span { background: linear-gradient(var(--hud-hp-light), var(--hud-hp) 35%, var(--hud-hp-dark)); }
     .party-bar--st > span { background: linear-gradient(var(--hud-st-light), var(--hud-st-dark)); }
     .party-bar--mp > span { background: linear-gradient(var(--hud-mp-light), var(--hud-mp)); }
     .party-bar--hp { height: 7px; }
@@ -233,7 +231,7 @@
         --hud-target-name-size: 23px;
         --hud-target-name-top: 10px;
         --hud-target-name-left: 28px;
-        --hud-target-hp-height: 10px;
+        --hud-target-hp-height: 12px;
         --hud-target-hp-bottom: 14px;
         --affect-icon-size: 34px;
     }
@@ -270,10 +268,20 @@
     &:not([data-detail="LOW"]) #selectedTargetPanel.aggro-on-you .target-gem {
         animation: target-aggro-pulse 1.25s ease-in-out infinite;
     }
-    #selectedTargetPanel .hpBlocks { left: 26px; right: 26px; }
-    #selectedTargetPanel:not(.ally) .hpFill { background: linear-gradient(var(--hud-danger-light), var(--hud-danger) 35%, var(--hud-danger-dark)); }
-    #selectedTargetPanel .targetName { right: 28px; justify-content: center; padding-inline: 60px; }
-    #selectedTargetPanel .target-health { display: block; position: absolute; right: 0; font-size: 15px; }
+    #selectedTargetPanel .hpBlocks {
+        left: 26px;
+        right: 26px;
+        --high: var(--hud-danger-light);
+        --tone: var(--hud-danger);
+        --low: var(--hud-danger-dark);
+    }
+    #selectedTargetPanel.ally .hpBlocks {
+        --high: var(--hud-hp-light);
+        --tone: var(--hud-hp);
+        --low: var(--hud-hp-dark);
+    }
+    #selectedTargetPanel .targetName { right: 28px; justify-content: center; }
+    #selectedTargetPanel.has-skulls .targetName { padding-inline: 60px; }
     #selectedTargetPanel .targetSkulls { position: absolute; left: 0; font-size: 18px; }
     #selectedTargetPanel .targetAttributes { position: absolute; top: 66px; left: 50%; transform: translateX(-50%); }
 
@@ -406,8 +414,8 @@
         position: absolute;
         inset: auto 164px 0;
         width: auto;
-        height: 10px;
-        padding: 3px 6px;
+        height: 12px;
+        padding: 2px 6px;
         border: 1px solid var(--hud-mid);
         background: var(--hud-ink);
         border-radius: 8px;
@@ -422,9 +430,6 @@
         inset: 0 auto 0 0;
         height: 100%;
         width: var(--hud-level);
-        background: linear-gradient(var(--high), var(--tone), var(--low));
-        background-blend-mode: normal;
-        box-shadow: none;
     }
     &.has-mana #hud-st .hud-glass::before {
         content: '';
@@ -435,7 +440,22 @@
     }
 }
 
-#app[data-device="DESKTOP"]:is([data-detail="MEDIUM"], [data-detail="HIGH"]) #hud-dock {
+/* Fixed-size highlights, bubbles and currents stay anchored as the fill changes width. */
+#app[data-device="DESKTOP"] :is(#selectedTargetPanel .hpFill, #hud-dock.has-mana #hud-st .hud-liquid) {
+    --bar-mid: color-mix(in srgb, var(--tone) 72%, var(--high));
+    --bar-base: color-mix(in srgb, var(--tone) 78%, var(--low));
+    border-radius: 3px;
+    background:
+        radial-gradient(ellipse 12px 2px at 26px 1px, #fff5, transparent) 0 0 / 153px 100%,
+        radial-gradient(circle at 21px 65%, transparent 1px, #fff5 1.5px, transparent 2px) 0 0 / 97px 100%,
+        radial-gradient(circle at 27px 38%, #fff7, transparent 1.3px) 0 0 / 73px 100%,
+        linear-gradient(var(--high), color-mix(in srgb, var(--bar-mid) 82%, transparent) 35%, var(--bar-base)),
+        url('/images/gui/potion-flow.webp') 0 73% / 136px 40px repeat-x;
+    background-blend-mode: normal;
+    box-shadow: inset 0 1px 0 #fff4, inset -1px 0 2px var(--high), inset 0 -1px 2px #13050933;
+}
+
+#app[data-device="DESKTOP"]:is([data-detail="MEDIUM"], [data-detail="HIGH"]):not([data-hidden-hud~="flow"]) #hud-dock {
     .hud-current { background: none; }
     .hud-current canvas {
         display: block;
@@ -445,4 +465,37 @@
         pointer-events: none;
         transform: translateZ(0);
     }
+}
+
+/* Preserve the layout of neighbouring controls when comparing render costs.
+   The managers also set inline display values as actions become available. */
+#app {
+    &[data-hidden-hud~="player"] .myStatusPanelBody,
+    &[data-hidden-hud~="affects"] .statusRowAffects,
+    &[data-hidden-hud~="target"] #selectedTargetPanel,
+    &[data-hidden-hud~="minimap"] .hud-map-frame,
+    &[data-hidden-hud~="menu"] #gui-buttons,
+    &[data-hidden-hud~="opportunities"] #opportunity-action-buttons,
+    &[data-hidden-hud~="actions"] :is(#action-buttons-2, #btn-action-stop),
+    &[data-hidden-hud~="jewels"] .hud-resource svg > g,
+    &[data-hidden-hud~="joystick"] #joystick-zone,
+    &[data-hidden-hud~="aim"] #btn-target-lock {
+        display: none !important;
+    }
+
+    /* Canvases need their measured sizes on resize, notices need animationend. */
+    &[data-hidden-hud~="overlay"] #overlayCanvas,
+    &[data-hidden-hud~="minimap"] #miniMapCanvas,
+    &[data-hidden-hud~="notices"] :is(.area-announcement, #onscreen-messages-panel),
+    &[data-hidden-hud~="actions"] #action-buttons-1,
+    &[data-hidden-hud~="hp"] #hud-hp,
+    &[data-hidden-hud~="mp"] #hud-mp,
+    &[data-hidden-hud~="st"] #hud-st {
+        visibility: hidden !important;
+        pointer-events: none;
+    }
+
+    &[data-hidden-hud~="transitions"] #hud-dock .hud-resource,
+    &[data-hidden-hud~="transitions"] #selectedTargetPanel .hpFill { transition: none; }
+    &[data-hidden-hud~="actions"] #action-buttons-1 * { animation: none; }
 }

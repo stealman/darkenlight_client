@@ -83,6 +83,18 @@ class Tailor {
                         joints = get('JOINTS_0', j),
                         w = get('WEIGHTS_0', j)
                     const arm = joints.some((b, k) => b >= 2 && b < 8 && w[k] > 0.1)
+                    if (!arm && this.style === 'leather' && pos[1] < 4) {
+                        // Sit the female shirt's buckle over the higher waistband.
+                        // Leave the overlap inside the trousers below it.
+                        if (this.female && pos[1] > 3.32) {
+                            const belt = clamp((4 - pos[1]) / 0.52)
+                            pos[1] += 0.21 * belt * clamp((pos[0] + 0.16) / 0.56)
+                            pos[2] *= 1 - 0.09 * belt
+                        }
+                        const tuck = 0.6 * clamp((3.64 - pos[1]) / 0.26)
+                        pos[0] += (this.cx - pos[0]) * tuck
+                        pos[2] *= 1 - tuck
+                    }
                     if (!arm && pos[1] < 3.52) {
                         const t = Math.max(0, Math.min(1, (3.52 - pos[1]) * 4))
                         pos[0] += (this.cx - pos[0]) * 0.4 * t
@@ -153,6 +165,7 @@ class Tailor {
         const panels = mail && mailPanels(primitive)
         const f = this.female
         const knee = f ? 1.91 : 1.715
+        const belt = this.style === 'leather' ? 3.58 : 3.49
         // The extra UV set addresses the single-tile PBR maps. Reserve a
         // neutral strip at the top for the original shirt and hands.
         const uv2 = this.data.TEXCOORD_1 = this.data.TEXCOORD_0.map((v, i) => i % 2 ? 0.008 + v * 0.045 : v)
@@ -163,7 +176,7 @@ class Tailor {
             const thigh = x > 0 ? 8 : 11
             const height = y < 0.54
                 ? 0.025 + y * (knee - 0.025) / 0.54
-                : knee + (y - 0.54) * (3.49 - knee) / 0.46
+                : knee + (y - 0.54) * (belt - knee) / 0.46
             const hip = clamp((y - 0.57) / 0.24)
             const waist = clamp((y - 0.8) / 0.2)
             const width = (f ? 3.5 : 3.92) - 0.42 * hip + 0.32 * waist
@@ -274,19 +287,6 @@ class Tailor {
                     'watchSteel',
                 )
             }
-        }
-        if (!short && this.style !== 'watch' && this.style !== 'tunic') {
-            const depth = f ? 0.445 : 0.47,
-                width = f ? 0.616 : 0.707
-            this.surface(
-                [
-                    [3.205, depth, width, 30],
-                    [3.25, depth + 0.003, width, 28],
-                    [3.39, depth - 0.01, width - 0.035, 18],
-                    [3.425, depth - 0.035, width - 0.055, 16],
-                ],
-                16,
-            )
         }
     }
 
@@ -474,8 +474,8 @@ class Tailor {
 }
 
 const legSource = async (name) => (await io.read('tools/' + name + '-legs.glb')).getRoot().listMeshes()[0].listPrimitives()[0]
-const armor = { plate: await legSource('plate'), mail: await legSource('chain') }
-await makeAtlas(armor.plate.getMaterial(), armor.mail.getMaterial())
+const armor = { plate: await legSource('plate'), mail: await legSource('chain'), leather: await legSource('leather') }
+await makeAtlas(armor, tiles)
 await MeshoptSimplifier.ready
 for (const sex of ['male', 'female']) {
     const doc = await io.read(dir + 'human_' + sex + '.glb')

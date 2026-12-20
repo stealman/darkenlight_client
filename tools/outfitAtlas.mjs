@@ -43,24 +43,21 @@ function diamond(x, y, w, h, color) {
     c.fill()
 }
 
-function tile(style, source, sx, sy) {
+function tile(style, source) {
     const plate = style === 'watchSteel' || style === 'watch'
-    const cloth = style === 'robe' || style === 'tunic'
-    const sample = (x, y) => {
-        c.drawImage(source, sx + x, sy + y, 1, 1, 0, 0, 1, 1)
+    const sample = () => {
+        c.drawImage(source, 73, 75, 1, 1, 0, 0, 1, 1)
         const m = c.getTransform()
         return c.getImageData(m.e, m.f, 1, 1).data
     }
-    const tone = source && (plate ? sample(73, 75) : sample(93, 56))
+    const tone = plate && sample()
     const rgb = (k) => 'rgb(' + [0, 1, 2].map((i) => Math.min(255, Math.round(tone[i] * k))).join(',') + ')'
     const colors =
         style === 'robe'
             ? ['#20505d', '#4d9696', '#2f7782', '#143747']
             : style === 'tunic'
               ? ['#51261e', '#ac5834', '#873f22', '#38191a']
-              : plate
-                ? [0.66, 1.07, 1.54, 1.12, 0.77].map(rgb)
-                : [0.75, 1.52, 1.17, 0.82].map(rgb)
+              : [0.66, 1.07, 1.54, 1.12, 0.77].map(rgb)
     for (let x = 0; x < 256; x += 32) fill(x, 0, 32, 256, gradient(x, 0, x + 32, 0, colors))
     if (plate) {
         for (let y of [36, 74, 114, 148, 185]) {
@@ -70,8 +67,7 @@ function tile(style, source, sx, sy) {
                 fill(x, v + 2, 1, 2, '#fffae7bb')
             }
         }
-    }
-    if (cloth) {
+    } else {
         for (let x = 0; x < 256; x += 16) {
             diamond(x, 134, 8, 11, ink)
             diamond(x, 134, 7, 10, gold)
@@ -80,14 +76,14 @@ function tile(style, source, sx, sy) {
         }
         for (const y of [120, 145]) band(y, 4, true)
     }
-    if (style === 'leather' || style === 'tunic') {
+    if (style === 'tunic') {
         for (let x = 0; x < 256; x += 32) {
             fill(x, 0, 2, 256, '#130708a0')
             for (let y = 0; y < 256; y += 6) fill(x + 2, y, 1, 3, '#ffd8999c')
         }
     }
     // Shared UV strips for boot shafts, welt, buckle, visor and soles.
-    for (const y of [7, 62, 162]) band(y, 7, plate || cloth)
+    for (const y of [7, 62, 162]) band(y, 7, true)
     band(17, 13)
     for (let x = 0; x < 256; x += 64) {
         fill(x - 6, 17, 13, 13, ink)
@@ -151,10 +147,21 @@ function mailWeave(ctx, source, x = 0, y = 0) {
     ctx.restore()
 }
 
-// Build a colour ramp for each material from the actual breastplate atlas.
-// Matching texels in the steel tile and its variants carry the same shading.
-async function armorTiles(material, style) {
+// Lift supple leather toward the cuirass midtones. Keep the deeper folds,
+// raised stitching and burnished edges outside the compressed range.
+function leatherTone(red, row) {
+    // The boots are packed above the trousers. Retain the full contrast
+    // between their crossed straps and the leather beneath them.
+    const boot = Math.min(205, red * 1.12 + 23)
+    const pants = Math.min(red * 2.25, 53 + red * 0.79)
+    const blend = Math.min(1, Math.max(0, (row - 120) / 16))
+    return Math.round(boot + (pants - boot) * blend)
+}
+
+// Matching texels in each cuirass atlas carry the same shading across variants.
+async function armorTiles(material, style, [tx, ty]) {
     const mail = style === 'mail'
+    const leather = style === 'leather'
     const load = async (texture) => {
         const src = await loadImage(Buffer.from(texture.getImage()))
         if (!mail) return src
@@ -187,8 +194,12 @@ async function armorTiles(material, style) {
     const mr = ctx.getImageData(0, 0, 512, 512)
     // Match the finish of the cuirass, preserving local variations and the leather mask.
     for (let i = 16 * 512 * 4; i < mr.data.length; i += 4) {
-        mr.data[i + 1] = (mail ? 215 : 192) + mr.data[i + 1] * 0.47
-        mr.data[i + 2] = mail ? mr.data[i + 2] * 2 : (mr.data[i + 2] - 48) * 1.4
+        if (leather) {
+            mr.data[i + 1] = 155 + mr.data[i + 1] * 0.55
+        } else {
+            mr.data[i + 1] = (mail ? 215 : 192) + mr.data[i + 1] * 0.47
+            mr.data[i + 2] = mail ? mr.data[i + 2] * 2 : (mr.data[i + 2] - 48) * 1.4
+        }
     }
     ctx.putImageData(mr, 0, 0)
     if (mail) {
@@ -205,19 +216,19 @@ async function armorTiles(material, style) {
     const mask = ctx.getImageData(0, 0, 256, 256).data
     ctx.drawImage(base, 0, 0, 256, 256)
     const source = ctx.getImageData(0, 0, 256, 256).data
-    const chest = await image(mail ? 'equip/armors/chain_mail.jpg' : 'equip/armors/plate_armor.jpg')
+    const chest = await image('equip/armors/' + (leather ? 'leather_armor_male.jpg' : mail ? 'chain_mail.jpg' : 'plate_armor.jpg'))
     ctx.drawImage(chest, 0, 0, 256, 256, 0, 0, 256, 256)
     // Exclude the fixed leather trim from the chain mail colour samples.
     const sample = mail ? [32, 36, 66, 53] : [0, 0, 256, 256]
-    const steel = ctx.getImageData(...sample).data
+    const reference = ctx.getImageData(...sample).data
     const tile = ctx.createImageData(256, 256)
     for (let t = 0; t < 16; t++) {
         const x = t % 4 * 256, y = Math.floor(t / 4) * 256
         ctx.drawImage(chest, x, y, 256, 256, 0, 0, 256, 256)
         const variant = ctx.getImageData(...sample).data
         const ramp = Array.from({ length: 256 }, () => [0, 0, 0, 0])
-        for (let i = 0; i < steel.length; i += 4) {
-            const bin = ramp[steel[i]]
+        for (let i = 0; i < reference.length; i += 4) {
+            const bin = ramp[reference[i]]
             for (let k = 0; k < 3; k++) bin[k] += variant[i + k]
             bin[3]++
         }
@@ -226,47 +237,38 @@ async function armorTiles(material, style) {
         for (let j = 1; j < ramp.length; j++) if (!ramp[j][3]) ramp[j] = ramp[j - 1]
         for (let j = ramp.length - 2; j >= 0; j--) if (!ramp[j][3]) ramp[j] = ramp[j + 1]
         for (let i = 0; i < source.length; i += 4) {
-            const metal = mail ? Math.min(1, mask[i + 2] / 85) : Math.min(1, Math.max(0, (mask[i + 2] - 48) / 170))
-            // Neutralise the baked bronze cast before tinting the steel.
-            const tone = mail ? source[i] : Math.min(228, Math.round(source[i + 1] * 0.75 + 70))
+            // Dye the hide, leaving the buckle and rivets their original brass.
+            const tint = leather ? 1 - mask[i + 2] / 255
+                : mail ? Math.min(1, mask[i + 2] / 85) : Math.min(1, Math.max(0, (mask[i + 2] - 48) / 170))
+            const tone = leather ? leatherTone(source[i], Math.floor(i / (256 * 4)))
+                : mail ? source[i] : Math.min(228, Math.round(source[i + 1] * 0.75 + 70))
             const bin = ramp[tone]
             for (let k = 0; k < 3; k++) {
                 const tinted = bin[k] / bin[3]
-                tile.data[i + k] = source[i + k] * (1 - metal) + tinted * metal
+                const trim = leather ? source[i + k] * 1.45 : source[i + k]
+                tile.data[i + k] = trim * (1 - tint) + tinted * tint
             }
             tile.data[i + 3] = 255
         }
-        c.putImageData(tile, (mail ? 1024 : 0) + x, (mail ? 0 : 1024) + y)
+        c.putImageData(tile, tx + x, ty + y)
         if (mail) {
             c.save()
-            c.translate(1024, 0)
+            c.translate(tx, ty)
             mailWeave(c, chest, x, y)
             c.restore()
         }
     }
 }
 
-export async function makeAtlas(plate, mail) {
+export async function makeAtlas(armor, tiles) {
     c.drawImage(await image('human/human_male.jpg'), 0, 0, 512, 512)
     c.drawImage(await image('human/human_female.png'), 512, 0, 512, 512)
-    const leather = await image('equip/armors/leather_leg.jpg')
-    for (let i = 0; i < 16; i++) {
-        const u = (i % 4) * 256,
-            v = Math.floor(i / 4) * 256
-        c.save()
-        c.translate(1024 + u, 1024 + v)
-        c.beginPath()
-        c.rect(0, 0, 256, 256)
-        c.clip()
-        tile('leather', leather, u, v)
-        c.restore()
-    }
-    await armorTiles(plate, 'plate')
-    await armorTiles(mail, 'mail')
+    for (const [style, primitive] of Object.entries(armor)) await armorTiles(primitive.getMaterial(), style, tiles[style])
+    const plate = await image('equip/armors/plate_leg.jpg')
     for (const [i, style] of ['watch', 'robe', 'tunic', 'watchSteel'].entries()) {
         c.save()
         c.translate(i * 256, 512)
-        tile(style, await image('equip/armors/plate_leg.jpg'), 0, 0)
+        tile(style, plate)
         c.restore()
     }
     // Subtle mottling keeps broad surfaces from looking like plastic.

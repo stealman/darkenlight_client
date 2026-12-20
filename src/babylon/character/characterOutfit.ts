@@ -18,7 +18,7 @@ const trousers = new Map([
 ])
 const wardrobes = new WeakMap<Scene, Map<CharacterGender, Map<string, Geometry>>>()
 const materials = new WeakMap<Scene, PBRCustomMaterial>()
-const weatheredMaterials = new WeakMap<Scene, PBRCustomMaterial>()
+const leatherMaterials = new WeakMap<Scene, PBRCustomMaterial>()
 const plateMaterials = new WeakMap<Scene, PBRCustomMaterial>()
 const mailMaterials = new WeakMap<Scene, PBRCustomMaterial>()
 const offsets = new WeakMap<Mesh, Vector2>()
@@ -48,12 +48,14 @@ function underBreastplate(source: Geometry, gender: CharacterGender) {
 function wardrobeMaterial(scene: Scene, style?: string, weathering?: ArmorWeatheringSettings) {
     const mail = style === 'mail'
     const plate = style === 'plate'
-    const cache = plate ? plateMaterials : mail ? mailMaterials : weathering ? weatheredMaterials : materials
+    const leather = style === 'leather'
+    const cache = plate ? plateMaterials : mail ? mailMaterials : leather ? leatherMaterials : materials
     const cached = cache.get(scene)
     if (cached) return cached
-    const material = new PBRCustomMaterial(plate || mail ? 'wardrobe-' + style : 'wardrobe', scene)
+    const armored = plate || mail || leather
+    const material = new PBRCustomMaterial(armored ? 'wardrobe-' + style : 'wardrobe', scene)
     createCharacterMaterial(scene, material.name, '/models/human/wardrobe.jpg', material)
-    if (plate || mail) {
+    if (armored) {
         // UV2 stays fixed when UV1 moves between material colours. Only the
         // metal needs the cuirass lighting. Keep skin and leather unchanged.
         const detail = (path: string) => {

@@ -400,15 +400,13 @@ export class Arrow {
         this.meshInstance.computeWorldMatrix(true)
         if (this.preciseShot) this.trailTip.rotation.x = Math.PI / 2
         this.trailTip.computeWorldMatrix(true)
-        if (this.weaponEffect?.element !== 'air' || this.preciseShot) {
-            this.trail = new TrailMesh('arrowTrail', this.trailTip, Renderer.scene,
-                this.preciseShot ? 0.24 : 0.35, this.preciseShot ? 22 : 75, false)
-            this.trail.material = this.preciseShot ? Materials.preciseShotArrowTrailMaterial : Materials.weaponTrailMaterial
-            this.trail.reset()
-            this.trail.start()
-        }
+        this.trail = new TrailMesh('arrowTrail', this.trailTip, Renderer.scene,
+            this.preciseShot ? 0.24 : 0.35, this.preciseShot ? 22 : 75, false)
+        this.trail.material = this.preciseShot ? Materials.preciseShotArrowTrailMaterial : Materials.weaponTrailMaterial
+        this.trail.reset()
+        this.trail.start()
         this.startArrowEffect()
-        if (this.preciseShot && this.trail) {
+        if (this.preciseShot) {
             this.trail.isPickable = false
             trackSpellGlowMesh(this.trail)
             this.startPreciseShotEffect()

@@ -57,16 +57,10 @@ div#selectedTargetPanel {
     z-index: 1;
     pointer-events: none;
 
-    display: grid;
-    grid-auto-flow: column;
-    grid-template-columns: repeat(10, 1fr);
-    gap: 0px;
-    padding: 0;
+    height: var(--hud-target-hp-height, 4px);
     background: var(--gui-status-track);
     border-radius: 2px;
     overflow: hidden;
-    align-items: center;
-    box-sizing: border-box;
 }
 
 #selectedTargetPanel .targetName {
@@ -116,15 +110,12 @@ div#selectedTargetPanel {
     vertical-align: -0.1em;
 }
 
-#selectedTargetPanel .hpBlock{
-    box-sizing: border-box;
-    width: 100%;
-    height: 100%;
-    border-radius: 0;
-    background: rgba(25, 25, 25, 0);
-    position: relative;
-    overflow: hidden;
-    border-left: 1px solid rgba(32, 32, 32, 0.4);
+/* Keep the marks fixed while a single fill moves across them. */
+#selectedTargetPanel .hpBlocks::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: repeating-linear-gradient(90deg, transparent 0 calc(10% - 1px), #130f0a85 calc(10% - 1px) 10%);
 }
 
 #selectedTargetPanel .hpFill{
@@ -142,20 +133,9 @@ div#selectedTargetPanel {
     background: var(--ui-hp-fill);
 }
 
-#selectedTargetPanel .hpBlock:first-child{
-    border-left: none;
+#selectedTargetPanel .hpFill.can-transition {
+    transition: width 360ms ease-out;
 }
-
-#selectedTargetPanel .hpBlock.filled{
-    background: rgba(175, 25, 25, 0.5);
-    border-color: rgba(32, 32, 32, 0.5);
-}
-
-#selectedTargetPanel.ally .hpBlock.filled {
-    background: rgba(25, 128, 128, 0.5);
-}
-
-#selectedTargetPanel .hpBlocks{ height: var(--hud-target-hp-height, 4px); }
 
 #selectedTargetPanel .targetAttributes {
     display: flex;

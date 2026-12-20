@@ -296,12 +296,8 @@ export class EquipItem {
         return this.lightning && this.effectPose?.point
     }
 
-    setWeaponTrailEnabled(enabled: boolean, powerStrike: boolean = false, enchantedSwing?: WeaponEffect) {
+    setWeaponTrailEnabled(enabled: boolean, powerStrike: boolean = false) {
         if (enabled) {
-            if (enchantedSwing && !powerStrike) {
-                this.stopWeaponTrailImmediately()
-                return
-            }
             if (!this.weaponTrail && this.type.cbData.weaponTipPosition) {
                 this.weaponTrail = this.createWeaponTrail()
             }

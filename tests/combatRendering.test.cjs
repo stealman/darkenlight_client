@@ -1214,6 +1214,8 @@ test('elemental bow particles follow the arrow, charging the lightning until imp
         chargedArrow.onFrame(1200, 0)
         chargedArrow.onFrame(1350, 0)
         chargedArrow.onFrame(1499, 0)
+        const lightningTrail = chargedArrow.trail
+        assert.ok(lightningTrail?.isEnabled(), 'lightning and the regular arrow trail render together')
         const tip = core.Vector3.TransformCoordinates(new core.Vector3(0, 0.7, 0), arrow.meshInstance.computeWorldMatrix(true))
         assert.ok(arrow.elementalEmitter.equalsWithEpsilon(tip))
         assert.ok(core.Vector3.Distance(arrow.elementalEmitter, before) > 1)
@@ -1223,6 +1225,7 @@ test('elemental bow particles follow the arrow, charging the lightning until imp
         assert.ok(charge.at(-1) > 0.998)
         arrow.onFrame(1500, 0)
         chargedArrow.onFrame(1500, 0)
+        assert.ok(lightningTrail.isDisposed())
         assert.equal(arrow.disposed, true)
         assert.equal(stopped, 1)
         assert.ok(arcs.isDisposed() && chargedArrow.getLightningOrigin())
@@ -1701,8 +1704,9 @@ test('HUD panels leave unchanged DOM alone and refresh resource and target chang
     selected.nameTextEl = element()
     selected.skullsEl = element()
     selected.skullsEl.children = Array.from({length: 3}, element)
-    selected.hpFillEls = Array.from({length: 10}, element)
+    selected.hpFillEl = element()
     selected.onFrame(1000)
+    assert.equal(selected.hpFillEl.classList.contains('can-transition'), false)
     writes = 0
     selected.onFrame(1100)
     assert.equal(writes, 0)
@@ -1710,7 +1714,12 @@ test('HUD panels leave unchanged DOM alone and refresh resource and target chang
     target.hpPercent = 95
     selected.onFrame(1200)
     assert.equal(selected.nameTextEl.textContent, name)
-    assert.equal(selected.hpFillEls[9].style.width, '50%')
+    assert.equal(selected.hpFillEl.style.width, '95%')
+    assert.equal(selected.hpFillEl.classList.contains('can-transition'), true)
+    targeting.selectedTarget = {...target, hpPercent: 45}
+    selected.onFrame(1250)
+    assert.equal(selected.hpFillEl.style.width, '45%')
+    assert.equal(selected.hpFillEl.classList.contains('can-transition'), false)
     let attributeClears = 0
     selected.attributesEl = {replaceChildren() { attributeClears++ }}
     selected.renderedAttributes = [{type: 'PHYSICAL_BLUNT', value: -3}]
@@ -1724,7 +1733,7 @@ test('HUD panels leave unchanged DOM alone and refresh resource and target chang
     targeting.selectedTarget = target
     selected.onFrame(1500)
     assert.equal(selected.nameTextEl.textContent, name)
-    assert.equal(selected.hpFillEls[9].style.width, '50%')
+    assert.equal(selected.hpFillEl.style.width, '95%')
 })
 
 

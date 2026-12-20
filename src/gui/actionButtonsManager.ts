@@ -120,7 +120,8 @@ class ActionButton {
             this.onToggle()
         }
 
-        this.updateCooldownState(time)
+        // Keyboard holds must still toggle actions with the bar hidden.
+        if (Settings.hud.actions) this.updateCooldownState(time)
     }
 
     pointerDown() {

@@ -1,5 +1,5 @@
 <template>
-    <div id="app" :class="{ 'picture-mode': pictureMode }">
+    <div id="app" :class="{ 'picture-mode': pictureMode }" :data-hidden-hud="hiddenHud">
         <canvas id="renderCanvas" ref="canvas" class="renderer noselect game-session-canvas" :class="{ 'game-session-canvas--visible': gameSessionActive }"></canvas>
         <canvas ref="miniMapCanvas" id="miniMapCanvas" class="noselect game-session-canvas" :class="{ 'game-session-canvas--visible': gameHudActive }"></canvas>
         <canvas id="overlayCanvas" class="noselect game-session-canvas" :class="{ 'game-session-canvas--visible': gameHudActive }"></canvas>
@@ -14,19 +14,19 @@
         <div v-show="gameHudActive && !pictureMode" class="game-hud">
             <div class="hud-map-frame" aria-hidden="true"></div>
             <div class="minimap-details">
-                <div v-if="myCharRef?.className === 'GM'" id="minimap-fps">
+                <div v-if="gameHudActive && (settings.showFps ?? (myCharRef?.className === 'GM'))" id="minimap-fps">
                     <div>FPS {{ miniMapFps }}</div>
                     <div>{{ miniMapRenderStats }}</div>
                     <div>Unfreeze {{ miniMapUnfreezeCount }}</div>
                 </div>
-                <button v-if="activeQuest" type="button" class="quest-tracker"
+                <button v-if="activeQuest && settings.hud.quest" type="button" class="quest-tracker"
                     :class="{ 'quest-tracker--objectives-unread': questObjectivesUnread }" @click="showCharacterDialog(activeQuest.id)">
                     <span class="quest-star" aria-hidden="true">{{ QUEST_MARKER_STAR }}</span>
                     <span class="quest-tracker-title">{{ t(activeQuest.title) }}</span>
                 </button>
             </div>
             <div id="status-panels-host"></div>
-            <PartyPanel v-if="gameSessionActive" />
+            <PartyPanel v-if="gameSessionActive && settings.hud.party" />
             <div v-show="!gmPanelVisible" id="system-buttons">
                 <button type="button" class="hud-settings-button" :aria-label="t('app.settings')" @click="showSettingsDialog()" v-html="getSettingsSvg('', 'icon-settings')"></button>
             </div>
@@ -318,6 +318,10 @@ const errorDialogCanRestart = ref(false)
 const loginRequestSentFlag = ref(false)
 const gameSessionActive = ref(false)
 const gameHudActive = computed(() => gameSessionActive.value && !StoryManager.blocked.value)
+const settings = ref(Settings)
+const hiddenHud = computed(() => gameHudActive.value
+    ? Object.entries(settings.value.hud).filter(([, visible]) => !visible).map(([key]) => key).join(' ')
+    : undefined)
 watch(gameHudActive, active => {
     if (!active) return
     WorldAreaManager.resetLocation()

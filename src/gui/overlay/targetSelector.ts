@@ -194,6 +194,11 @@ export const TargetSelector = {
 
     onFrame(time: number, opacity: number) {
         if (!this.selectedMesh || !this.attackMesh) return
+        if (opacity === 0) {
+            this.selectedMesh.setEnabled(false)
+            this.attackMesh.setEnabled(false)
+            return
+        }
         const spellTarget = MyPlayer.offensiveSpellTarget
         const attackTarget = spellTarget ?? MyPlayer.myChar?.autoAttackTarget
         if (this.target) {

@@ -43,7 +43,7 @@
             </div>
             <div v-if="touchLayout" class="status-skin-joystick" aria-label="Poloha joysticku v náhledu">Joystick</div>
             <div id="selectedTargetPanel" :class="!hasTarget ? 'empty' : ally ? 'ally' : 'enemy'" style="display: flex">
-                <div class="hpBlocks"><div v-for="n in 10" :key="n" class="hpBlock"><div class="hpFill" :style="{ width: segment(hasTarget ? hp : 0, n, 10) }"></div></div></div>
+                <div class="hpBlocks"><div class="hpFill" :style="{ width: (hasTarget ? hp : 0) + '%' }"></div></div>
                 <span class="targetName ui-text-gradient ui-text-gradient--no-shadow">{{ !hasTarget ? '' : ally ? 'Lesní strážce' : longName ? 'Prastarý vlk ze Severního údolí' : 'Prastarý vlk' }}</span>
             </div>
             <p class="status-skin-caption">Offline náhled · stejné styly jako ve hře</p>

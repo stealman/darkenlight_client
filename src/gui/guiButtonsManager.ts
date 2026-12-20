@@ -185,7 +185,7 @@ export const GuiButtonsManager = {
         })
     },
 
-    onFrame(actualTime: number = Date.now()) {
+    onFrame(actualTime: number = Date.now(), showOpportunities = true) {
         if (MyPlayer.isDead.value) {
             this.opportunityButtons.forEach((button) => button.setVisible(false))
             this.setPrimaryOpportunityButton(null)
@@ -196,6 +196,16 @@ export const GuiButtonsManager = {
             return
         }
         this.trySendFireArrowsAction()
+        // Space explicitly refreshes these actions even when their buttons are hidden.
+        if (!showOpportunities) {
+            if (this.nextOpportunityUpdateAt !== 0) {
+                this.setPrimaryOpportunityButton(null)
+                this.updateStoneHighlights()
+                showMineNestHighlight(null)
+                this.nextOpportunityUpdateAt = 0
+            }
+            return
+        }
         if (actualTime < this.nextOpportunityUpdateAt) return
         this.nextOpportunityUpdateAt = actualTime + OPPORTUNITY_UPDATE_INTERVAL
         this.opportunityDistances.clear()

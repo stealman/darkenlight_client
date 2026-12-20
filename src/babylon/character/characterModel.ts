@@ -21,7 +21,6 @@ import { waitForActorVisualPreparation } from '@/babylon/scene/actorVisualPrepar
 import type { CharacterGender } from './characterAppearance'
 import { HUMAN_ANIMATION_SPEED, WAND_RELEASE_FRAME, prepareHumanSkeleton } from './humanModelRig'
 import { MagicArrow } from '@game/game/spells/magicArrow'
-import type { WeaponEffect } from '@/data/items/weaponEffect'
 import { BOW_LIGHTNING_RELEASE_PROGRESS, weaponAttackPhase } from '@/babylon/gfx/weaponLightningEffect'
 import { applyCharacterEquipmentFitting } from './characterEquipmentFitting'
 import { isLeatherArmorModelId } from '@game/character/items/codebook/armorsCodebook'
@@ -914,11 +913,11 @@ export class CharacterModel implements EquipBearer {
         this.modelRotation = model.rotation.y
     }
 
-    setWeaponTrailEnabled(enabled: boolean, powerStrike: boolean = false, enchantedSwing?: WeaponEffect) {
+    setWeaponTrailEnabled(enabled: boolean, powerStrike: boolean = false) {
         if (enabled && !Settings.isCombatEffectEnabled(this.parent === MyPlayer.myChar || this.parent.autoAttackTarget === MyPlayer.myChar)) {
             return
         }
-        this.weaponEquipItem?.setWeaponTrailEnabled(enabled, powerStrike, enchantedSwing)
+        this.weaponEquipItem?.setWeaponTrailEnabled(enabled, powerStrike)
     }
 
     stopWeaponTrailImmediately() {

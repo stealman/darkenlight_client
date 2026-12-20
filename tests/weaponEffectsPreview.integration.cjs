@@ -56,6 +56,12 @@ async function main() {
             }
             if (['nature', 'defense', 'highGround', 'lifeDrain', 'bleeding', 'manaDrain'].includes(kind)) {
                 await page.locator('#weaponEffectsAttack').click()
+                if (kind !== 'highGround') {
+                    await page.waitForFunction(async () => {
+                        const {Renderer} = await import('/src/babylon/scene/renderer.ts')
+                        return Renderer.scene.getMeshByName('swordTrail')?.isEnabled()
+                    }, undefined, {timeout: 5000})
+                }
                 await page.waitForFunction(async () => {
                     const {Renderer} = await import('/src/babylon/scene/renderer.ts')
                     return Renderer.scene.getNodeByName('weaponEffectsTarget')?.rotation.z < -.001

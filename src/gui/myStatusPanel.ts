@@ -516,20 +516,21 @@ export const MyStatusPanel = {
                 resources.dock.classList.toggle('has-mana', hasMana)
                 resources.hasMana = hasMana
             }
-            resources.hp.update(player.hp, player.maxHp)
-            resources.st.update(player.st, player.maxSt)
-            if (hasMana) resources.mp.update(player.mp, player.maxMp)
+            const hud = Settings.hud
+            if (hud.hp) resources.hp.update(player.hp, player.maxHp)
+            if (hud.st) resources.st.update(player.st, player.maxSt)
+            if (hasMana && hud.mp) resources.mp.update(player.mp, player.maxMp)
 
             // Both flasks share the game clock. Skip missed frames instead of queuing work.
             const tick = Math.floor(actualTime / 100)
-            if (tick !== resources.flowTick && !Settings.isDetalLevelLow() && !document.hidden
+            if (hud.flow && tick !== resources.flowTick && !Settings.isDetalLevelLow() && !document.hidden
                 && resources.dock.parentElement!.style.display !== 'none') {
                 resources.flowTick = tick
-                resources.hp.drawCurrent(tick)
-                const right = hasMana ? resources.mp : resources.st
-                right.drawCurrent(tick + 17)
+                if (hud.hp) resources.hp.drawCurrent(tick)
+                if (hasMana && hud.mp) resources.mp.drawCurrent(tick + 17)
+                if (!hasMana && hud.st) resources.st.drawCurrent(tick + 17)
             }
-        } else {
+        } else if (!resources || Settings.hud.player) {
             this.renderTouchBars()
         }
 

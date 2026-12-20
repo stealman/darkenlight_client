@@ -79,7 +79,15 @@ export const OverlayManager = {
         return 1
     },
 
-    onFrame(timeRate: number, time: number) {
+    onFrame(timeRate: number, time: number, visible = true) {
+        if (!visible) {
+            // These queues normally expire while drawing. Keep targeting independent.
+            if (this.damageNumbers.length) this.damageNumbers.length = 0
+            if (this.itemGainNumbers.length) this.itemGainNumbers.length = 0
+            if (labels.speech.size) labels.speech.clear()
+            if (indicators.monsterAggroAlerts.size) indicators.monsterAggroAlerts.clear()
+            return
+        }
         this.overlayCtx!.clearRect(0, 0, this.overlayCanvas.width, this.overlayCanvas.height)
 
         if (MyPlayer.myChar.hpPercent < 25) {

@@ -223,6 +223,25 @@
                             </tbody>
                         </table>
                     </div>
+                    <section class="hud-settings">
+                        <div class="hud-settings-header">
+                            <strong>{{ t('settings.hud.title') }}</strong>
+                            <button v-for="enabled in [false, true]" :key="String(enabled)" type="button"
+                                class="dialog-button" @click="setAllHud(enabled)">
+                                <span class="ui-text-gradient--button-state">{{ t(enabled ? 'settings.hud.allOn' : 'settings.hud.allOff') }}</span>
+                            </button>
+                        </div>
+                        <div class="hud-settings-options">
+                            <div v-for="key in hudOptions" :key="key">
+                                <Checkbox :input-id="'hud-toggle-' + key" v-model="storedSettings.hud[key]" binary @change="storeSettings" />
+                                <label :for="'hud-toggle-' + key">{{ t('settings.hud.' + key) }}</label>
+                            </div>
+                        </div>
+                        <div class="hud-settings-fps">
+                            <Checkbox input-id="hud-toggle-fps" v-model="showFps" binary />
+                            <label for="hud-toggle-fps">{{ t('settings.hud.fps') }}</label>
+                        </div>
+                    </section>
                 </div>
             </div>
 
@@ -303,7 +322,8 @@
 <script setup>
 import { computed, onMounted, ref, triggerRef, watch } from 'vue'
 import GameDialog from '@/vue/views/GameDialog.vue'
-import { BRIGHTNESS_MAX, BRIGHTNESS_MIN, Settings } from '@/settings/settings'
+import { BRIGHTNESS_MAX, BRIGHTNESS_MIN, HUD_DEFAULTS, Settings } from '@/settings/settings'
+import { MyPlayer } from '@/data/myPlayer'
 import { Renderer } from '@/babylon/scene/renderer'
 import { Lights } from '@/babylon/scene/lights'
 import { FoggyAreaManager } from '@/babylon/world/foggyAreaManager'
@@ -372,6 +392,20 @@ const tabs = computed(() => [
 ])
 const activeTabId = ref(1)
 const selectedDeviceType = ref('DESKTOP')
+const hudOptions = computed(() => Object.keys(HUD_DEFAULTS).filter(key => selectedDeviceType.value === 'DESKTOP'
+    ? !['joystick', 'aim'].includes(key)
+    : !['hp', 'mp', 'st', 'flow', 'transitions', 'jewels'].includes(key)))
+const setAllHud = enabled => {
+    for (const key of hudOptions.value) storedSettings.value.hud[key] = enabled
+    storeSettings()
+}
+const showFps = computed({
+    get: () => storedSettings.value.showFps ?? (MyPlayer.myCharRef.value?.className === 'GM'),
+    set: enabled => {
+        storedSettings.value.showFps = enabled
+        storeSettings()
+    },
+})
 
 const graphicSettingsChanged = ref(false)
 const resetConfirmationVisible = ref(false)
@@ -606,6 +640,34 @@ watch(
 
 .settings-joystick-label {
     color: rgb(var(--ui-base));
+}
+
+.hud-settings {
+    margin: 12px 4px 0;
+    color: rgb(var(--ui-base));
+    text-align: left;
+}
+.hud-settings-header, .hud-settings-options > div, .hud-settings-fps {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+}
+.hud-settings-header {
+    flex-wrap: wrap;
+    padding-block: 10px;
+    border-top: 1px solid rgba(var(--gui-gold), .35);
+}
+.hud-settings-header strong { margin-right: auto; color: rgb(var(--gui-gold)); }
+.hud-settings-options {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+    gap: 10px 14px;
+}
+.hud-settings label { cursor: var(--ui-cursor-pointer); }
+.hud-settings-fps {
+    margin-top: 12px;
+    padding-block: 10px;
+    border-top: 1px solid rgba(var(--gui-gold), .35);
 }
 
 .settings-header-actions {

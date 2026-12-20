@@ -51,6 +51,14 @@ export const DetailLevels = {
     HIGH: new DetailLevel(3, 'HIGH', 2, true, 'detailed', 1),
 }
 
+export const HUD_DEFAULTS = {
+    player: true, party: true, affects: true, target: true,
+    minimap: true, quest: true, actions: true, opportunities: true,
+    menu: true, notices: true, overlay: true, markers: true,
+    hp: true, mp: true, st: true, flow: true, transitions: true, jewels: true,
+    joystick: true, aim: true,
+}
+
 export const Settings = {
     deviceType: 'DESKTOP' as ReturnType<typeof resolveDeviceType>,
     language: 'cs' as string,
@@ -66,6 +74,8 @@ export const Settings = {
     brightness: BRIGHTNESS_DEFAULT,
     cameraDistance: 100 as number,
     limitFps90: true,
+    hud: {...HUD_DEFAULTS},
+    showFps: null as boolean | null,
     volume: 0.5,
     ambientVolume: 1,
     targetMarkerOpacity: 1,
@@ -108,6 +118,10 @@ export const Settings = {
         const storedCameraDistance = parseFloat(storedSettings.cameraDistance)
         this.cameraDistance = Number.isFinite(storedCameraDistance) ? Math.min(100, Math.max(80, storedCameraDistance)) : 100
         this.limitFps90 = storedSettings.limitFps90 !== false
+        this.showFps = typeof storedSettings.showFps === 'boolean' ? storedSettings.showFps : null
+        for (const key of Object.keys(HUD_DEFAULTS) as Array<keyof typeof HUD_DEFAULTS>) {
+            this.hud[key] = storedSettings.hud?.[key] !== false
+        }
         this.targetMarkerOpacity = Number.isFinite(parseFloat(storedSettings.targetMarkerOpacity)) ? parseFloat(storedSettings.targetMarkerOpacity) : 1
         this.glowLayerOverride = typeof storedSettings.glowLayerOverride === 'boolean' ? storedSettings.glowLayerOverride : null
         this.foggyAreasOverride = typeof storedSettings.foggyAreasOverride === 'boolean' ? storedSettings.foggyAreasOverride : null
@@ -166,6 +180,8 @@ export const Settings = {
             brightness: BRIGHTNESS_DEFAULT,
             cameraDistance: 100,
             limitFps90: true,
+            hud: {...HUD_DEFAULTS},
+            showFps: null,
             volume: 0.5,
             ambientVolume: 1,
             glowLayerOverride: null as boolean | null,

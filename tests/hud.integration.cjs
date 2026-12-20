@@ -86,29 +86,39 @@ async function main() {
         assert.deepEqual(glass.map(value => value.toFixed(2)), fighter ? ['0.75', '0.75'] : ['0.75', '0.75', '0.85'])
         const hp = page.locator('#hud-hp')
         const initial = await hp.evaluate(node => node.style.getPropertyValue('--hud-level'))
-        const checkFill = async selector => {
-            const levels = await page.locator(selector).evaluate(node => {
-                const liquid = node.querySelector('.hud-liquid')
-                const height = () => liquid.getBoundingClientRect().height
-                const property = '--hud-level'
+        const checkFill = async (selector, dimension = 'height') => {
+            const levels = await page.locator(selector).evaluate(async (node, dimension) => {
+                const targetBar = node.classList.contains('hpFill')
+                const liquid = targetBar ? node : node.querySelector('.hud-liquid')
+                const size = () => liquid.getBoundingClientRect()[dimension]
+                const property = targetBar ? 'width' : '--hud-level'
                 const original = node.style.getPropertyValue(property)
+                let change = value => node.style.setProperty(property, value)
+                if (targetBar) {
+                    const {TargetingManager} = await import('/src/gui/targettingManager.ts')
+                    const {SelectedTargetPanel} = await import('/src/gui/selectedTargetPanel.ts')
+                    change = value => {
+                        TargetingManager.selectedTarget.hpPercent = parseFloat(value)
+                        SelectedTargetPanel.onFrame(Date.now())
+                    }
+                }
                 const transition = () => node.getAnimations().find(animation => animation.transitionProperty === property)
                 transition()?.finish()
-                const full = height()
-                node.style.setProperty(property, '0%')
+                const full = size()
+                change('0%')
                 const drain = transition()
                 drain.pause()
                 drain.currentTime = drain.effect.getTiming().duration / 2
-                const middle = height()
-                node.style.setProperty(property, original)
-                const start = height()
+                const middle = size()
+                change(original)
+                const start = size()
                 const refill = transition()
                 refill.pause()
                 refill.currentTime = refill.effect.getTiming().duration / 2
-                const rising = height()
+                const rising = size()
                 refill.finish()
-                return {full, middle, start, rising, end: height()}
-            })
+                return {full, middle, start, rising, end: size()}
+            }, dimension)
             assert.ok(levels.middle > 0 && levels.middle < levels.full)
             assert.ok(Math.abs(levels.start - levels.middle) < 1)
             assert.ok(levels.rising > levels.start && levels.rising < levels.full)
@@ -116,6 +126,7 @@ async function main() {
         }
         await checkFill('#hud-hp')
         await checkFill(fighter ? '#hud-st' : '#hud-mp')
+        if (!fighter) await checkFill('#hud-st', 'width')
         for (const [level, lit] of [[100, 6], [88, 5], [55, 3], [15, 1], [0, 0], [100, 6]]) {
             const count = await hp.evaluate((node, level) => {
                 node.style.setProperty('--hud-level', level + '%')
@@ -136,12 +147,57 @@ async function main() {
                 id: 101 + i, name, hp: 91 - i * 13, maxHp: 100, st: 55, maxSt: 100, mp: 30, maxMp: i % 2 ? 0 : 50,
             }))})
         })
-        await page.locator('#selectedTargetPanel .target-health').waitFor()
+        const targetBar = page.locator('#selectedTargetPanel .hpBlocks')
+        await targetBar.waitFor()
+        assert.doesNotMatch(await page.locator('#selectedTargetPanel .targetName').innerText(), /%/)
+        const hasTexture = locator => locator.evaluate(el => getComputedStyle(el).backgroundImage.includes('url('))
+        assert.ok(await hasTexture(targetBar.locator('.hpFill')))
+        if (!fighter) assert.ok(await hasTexture(page.locator('#hud-st .hud-liquid')))
         assert.equal(await page.locator('.party-member:visible').count(), 5)
         const player = await page.locator('.myStatusPanelBody').boundingBox()
         const target = await page.locator('#selectedTargetPanel').boundingBox()
         assert.ok(player.x + player.width < target.x - 85)
         await shot('party')
+        const tabs = page.locator('#setting-dialog-backdrop .dialog-header .tab-item')
+        const toggle = key => page.locator('label[for="hud-toggle-' + key + '"]').click({timeout: 5000})
+        const closeSettings = async () => {
+            const backdrop = page.locator('#setting-dialog-backdrop')
+            await backdrop.click({position: {x: 10, y: 10}, timeout: 5000})
+            await backdrop.waitFor({state: 'hidden', timeout: 5000})
+        }
+        await page.locator('#system-buttons button').click()
+        await tabs.nth(2).click()
+        await toggle('fps')
+        await toggle('flow')
+        await checkCurrents(false)
+        assert.equal(await hp.isVisible(), true)
+        await shot('settings')
+        await toggle('flow')
+        await toggle('hp')
+        assert.equal(await hp.isVisible(), false)
+        assert.equal(await page.locator('.hud-current canvas:visible').count(), 1)
+        await toggle('player')
+        assert.equal(await page.locator('.myStatusPanelBody').isVisible(), false)
+        assert.equal(await page.locator('.party-member:visible').count(), 5)
+        await page.locator('.hud-settings-header button').first().click()
+        const stored = await page.evaluate(() => JSON.parse(localStorage.getItem('DARKENLIGHT_STORED_SETTINGS')))
+        assert.equal(stored.hud.minimap, false)
+        assert.equal(stored.showFps, true)
+        await closeSettings()
+        for (const selector of ['#miniMapCanvas', '#overlayCanvas', '#selectedTargetPanel', '.party-panel',
+            '#gui-buttons', '#action-buttons-1', '#hud-hp', '#hud-st', '#hud-mp', '.quest-tracker']) {
+            assert.equal(await page.locator(selector).isVisible(), false, selector)
+        }
+        assert.equal(await page.locator('#minimap-fps').isVisible(), true)
+        await shot('hidden')
+        await page.locator('#system-buttons button').click()
+        await tabs.nth(2).click()
+        await page.locator('.hud-settings-header button').last().click()
+        await toggle('fps')
+        await closeSettings()
+        await checkDesktop()
+        assert.equal(await page.locator('.party-member:visible').count(), 5)
+        await targetBar.waitFor({timeout: 5000})
         const gemColor = () => page.locator('#target-stone stop').nth(2).evaluate(stop => getComputedStyle(stop).stopColor)
         const colors = new Set([await gemColor()])
         await page.evaluate(async () => {
@@ -156,6 +212,9 @@ async function main() {
             TargetingManager.setSelectedTarget(MonsterManager.monsters.get(-123), false)
         })
         await page.locator('#selectedTargetPanel.neutral').waitFor()
+        assert.ok(await hasTexture(targetBar.locator('.hpFill')))
+        assert.equal(await targetBar.locator('.hpFill').evaluate(node => node.getAnimations().length), 0)
+        await checkFill('#selectedTargetPanel .hpFill', 'width')
         assert.equal(await page.locator('#selectedTargetPanel.aggro-on-you').count(), 0)
         colors.add(await gemColor())
         await shot('neutral')
@@ -182,7 +241,7 @@ async function main() {
             Settings.setDetailLevel(level)
             ViewportManager.updateHudProfile()
         }, level)
-        const checkCurrents = async enabled => {
+        async function checkCurrents(enabled) {
             assert.equal(await page.locator('.hud-current canvas:visible').count(), enabled ? 2 : 0)
             const draws = await page.evaluate(async () => {
                 const {MyStatusPanel: panel} = await import('/src/gui/myStatusPanel.ts')
@@ -257,7 +316,6 @@ async function main() {
         assert.ok((await page.locator('#hud-dock').boundingBox()).x > 0)
         await shot('narrow')
         await page.locator('#system-buttons button').click()
-        const tabs = page.locator('#setting-dialog-backdrop .dialog-header .tab-item')
         await tabs.nth(2).click()
         assert.equal(await page.locator('#setting-dialog-backdrop input[type=range]').count(), 2)
         await tabs.first().click()
@@ -272,6 +330,11 @@ async function main() {
             assert.equal(await page.locator('#act-btn-10').count(), 0)
             await tabs.nth(2).click()
             assert.equal(await page.locator('#setting-dialog-backdrop input[type=range]').count(), 4)
+            assert.equal(await page.locator('#hud-toggle-hp').count(), 0)
+            await toggle('aim')
+            assert.equal(await page.locator('#btn-target-lock').isVisible(), false)
+            await toggle('aim')
+            assert.equal(await page.locator('#btn-target-lock').isVisible(), true)
             await tabs.first().click()
             const size = await page.locator('#miniMapCanvas').boundingBox()
             await page.setViewportSize({width: 1366, height: 768})

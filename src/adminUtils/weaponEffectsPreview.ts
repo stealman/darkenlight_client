@@ -308,7 +308,7 @@ export function createWeaponEffectsPreview(scene: Scene, camera: ArcRotateCamera
         swing = { clip, item, enchant, mode, released: false, swingSoundPlayed: false }
         const clipMs = (clip.to - clip.from) * 1000 / clip.targetedAnimations[0].animation.framePerSecond
         clip.start(false, clipMs / weapon.speed * (mode === 'powerStrike' ? POWER_STRIKE_SPEED_MULTIPLIER : 1))
-        if (weapon.category !== WeaponCategories.BOW) item.setWeaponTrailEnabled(true, mode === 'powerStrike', enchant)
+        if (weapon.category !== WeaponCategories.BOW) item.setWeaponTrailEnabled(true, mode === 'powerStrike')
     }
     replay.addEventListener('click', () => {
         Engine.audioEngine?.unlock()

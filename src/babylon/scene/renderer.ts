@@ -334,24 +334,24 @@ export const Renderer = {
             ArrowsManager.onFrame(timeRate, actualTime)
             TargetingManager.onFrame(timeRate, actualTime)
             TreeManager.onFrame()
-            OverlayManager.updateTargetMarkers(actualTime, GMManager.pictureMode.value ? 0 : Settings.targetMarkerOpacity)
+            OverlayManager.updateTargetMarkers(actualTime, GMManager.pictureMode.value || !Settings.hud.markers ? 0 : Settings.targetMarkerOpacity)
             OnScreenMessageManager.onFrame(actualTime)
             if (!Settings.isDetalLevelLow()) {
-                OverlayManager.onFrame(timeRate, actualTime)
+                OverlayManager.onFrame(timeRate, actualTime, Settings.hud.overlay)
             }
             if (GMManager.gmPanelVisible.value) GMManager.onFrame(timeRate, actualTime)
         }
 
         if (this.frame % 2 === 0) {
             if (Settings.isDetalLevelLow()) {
-                OverlayManager.onFrame(timeRate, actualTime)
+                OverlayManager.onFrame(timeRate, actualTime, Settings.hud.overlay)
             }
 
-            SelectedTargetPanel.onFrame(actualTime)
+            if (Settings.hud.target) SelectedTargetPanel.onFrame(actualTime)
             MyStatusPanel.onFrame(actualTime)
             ActionButtonsManager.onFrame(actualTime)
-            GuiButtonsManager.onFrame(actualTime)
-            GoldManager.onFrame(actualTime)
+            GuiButtonsManager.onFrame(actualTime, Settings.hud.opportunities)
+            if (Settings.hud.player) GoldManager.onFrame(actualTime)
         }
 
         if (this.frame % 10 === 2) {

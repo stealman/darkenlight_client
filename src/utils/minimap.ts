@@ -13,6 +13,7 @@ import { PartyManager } from '@/data/partyManager'
 import { StoryManager } from '@/data/storyManager'
 import { getQuestMarkerColor, QUEST_MARKER_STAR } from '@/gui/questMarkers'
 import { MinimapTerrainLayer } from './minimapTerrainLayer'
+import { Settings } from '@/settings/settings'
 
 const countFormat = {cs: new Intl.NumberFormat('cs'), en: new Intl.NumberFormat('en')}
 export const miniMapFps = ref('')
@@ -142,7 +143,8 @@ export const MiniMap = {
         const position = character.pos
         const showFullMap = character.className === 'GM'
         const discovered = !showFullMap && this.exploration.reveal(worldId, world.worldSize, position.x, position.z)
-        if (onlyOnDiscovery && !discovered) return
+        // Exploration must continue even when the map is hidden.
+        if (!Settings.hud.minimap || (onlyOnDiscovery && !discovered)) return
 
         const canvas = document.getElementById('miniMapCanvas') as HTMLCanvasElement | null
         const context = canvas?.getContext('2d')

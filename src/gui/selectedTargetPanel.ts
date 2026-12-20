@@ -1,4 +1,3 @@
-import { createStatusBarBlocks } from './statusBarBlocks'
 import { MyPlayer } from '@/data/myPlayer'
 import { Monster } from '@/babylon/monsters/monster'
 import { TargetingManager } from '@/gui/targettingManager'
@@ -16,15 +15,13 @@ export const SelectedTargetPanel = {
     guiButtons: null as HTMLElement | null,
     nameEl: null as HTMLSpanElement | null,
     nameTextEl: null as HTMLSpanElement | null,
-    healthEl: null as HTMLSpanElement | null,
     skullsEl: null as HTMLSpanElement | null,
     attributesEl: null as HTMLSpanElement | null,
     renderedAttributes: null as unknown,
-    hpBlockEls: [] as HTMLDivElement[],
-    hpFillEls: [] as HTMLDivElement[],
+    hpFillEl: null as HTMLDivElement | null,
     lastTooltipRefreshBucket: null as number | null,
 
-    renderedTarget: null as {name: string, skulls: number, relation: string, hp: number, aggroOnYou: boolean} | null,
+    renderedTarget: null as {target: typeof TargetingManager.selectedTarget, name: string, skulls: number, relation: string, hp: number, aggroOnYou: boolean} | null,
 
     initialize() {
         this.renderedTarget = null
@@ -44,9 +41,11 @@ export const SelectedTargetPanel = {
         this.panel.onmouseleave = () => this.onPanelMouseLeave()
         this.panel.onclick = (event) => this.onPanelClick(event)
 
-        const {container: hpBlocks, blocks: hpBlockEls, fills: hpFillEls} = createStatusBarBlocks('hpBlocks', 'hpBlock', 'hpFill')
-        this.hpBlockEls = hpBlockEls
-        this.hpFillEls = hpFillEls
+        const hpBlocks = document.createElement('div')
+        hpBlocks.className = 'hpBlocks'
+        this.hpFillEl = document.createElement('div')
+        this.hpFillEl.className = 'hpFill'
+        hpBlocks.appendChild(this.hpFillEl)
 
         this.nameEl = document.createElement('span')
         this.nameEl.className = 'targetName'
@@ -59,9 +58,7 @@ export const SelectedTargetPanel = {
         this.attributesEl = document.createElement('span')
         this.attributesEl.className = 'targetAttributes'
         this.renderedAttributes = null
-        this.healthEl = document.createElement('span')
-        this.healthEl.className = 'target-health'
-        this.nameEl.append(this.nameTextEl, this.skullsEl, this.attributesEl, this.healthEl)
+        this.nameEl.append(this.nameTextEl, this.skullsEl, this.attributesEl)
 
         this.panel.appendChild(hpBlocks)
         this.panel.appendChild(this.nameEl)
@@ -223,7 +220,8 @@ export const SelectedTargetPanel = {
                 this.attributesEl?.replaceChildren()
                 this.setHasAttributes(false)
                 this.renderedAttributes = null
-                for (const fillEl of this.hpFillEls) fillEl.style.width = '0%'
+                this.hpFillEl!.classList.remove('can-transition')
+                this.hpFillEl!.style.width = '0%'
             }
             if (TooltipOverlayManager.isVisibleFor(this.tooltipOwnerKey)) {
                 TooltipOverlayManager.hideOwner(this.tooltipOwnerKey)
@@ -276,16 +274,14 @@ export const SelectedTargetPanel = {
             this.panel.classList.toggle('neutral', relation !== 'ENEMY' && relation !== 'ALLY')
         }
         const hpPercent = Math.max(0, Math.min(100, target.hpPercent ?? 0))
-        if (!previous || previous.hp !== hpPercent) {
-            if (this.healthEl) this.healthEl.textContent = Math.ceil(hpPercent) + ' %'
-            for (let i = 0; i < 10; i++) {
-                const fillPct = Math.max(0, Math.min(10, hpPercent - i * 10)) * 10
-                this.hpFillEls[i].style.width = `${fillPct}%`
-            }
+        // Selecting another creature must never interpolate from the previous one's health.
+        if (previous?.target !== target || previous.hp !== hpPercent) {
+            this.hpFillEl!.classList.toggle('can-transition', previous?.target === target)
+            this.hpFillEl!.style.width = `${hpPercent}%`
         }
-        if (!previous || previous.name !== name || previous.skulls !== skullCount || previous.relation !== relation
+        if (previous?.target !== target || previous.name !== name || previous.skulls !== skullCount || previous.relation !== relation
             || previous.hp !== hpPercent || previous.aggroOnYou !== aggroOnYou) {
-            this.renderedTarget = {name, skulls: skullCount, relation, hp: hpPercent, aggroOnYou}
+            this.renderedTarget = {target, name, skulls: skullCount, relation, hp: hpPercent, aggroOnYou}
         }
 
         if (TooltipOverlayManager.isVisibleFor(this.tooltipOwnerKey)) {
