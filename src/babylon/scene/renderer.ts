@@ -48,7 +48,7 @@ import { configureSpellGlowLayer } from '@/babylon/gfx/spellGlowLayer'
 import { StaticsManager } from '@/babylon/world/statics/staticsManager'
 import { TreeManager } from '@/babylon/world/treeManager'
 import { BuildingManager } from '@/babylon/world/buildings/buildingManager'
-import { INDOOR_ENVIRONMENT_INTENSITY_FACTOR } from '@/babylon/scene/lighting/lightConfig'
+import { INDOOR_ENVIRONMENT_INTENSITY_FACTOR, outdoorEnvironmentIntensityFactor } from '@/babylon/scene/lighting/lightConfig'
 import { initializePartyLighting, updateBurningLighting, updatePartyLighting } from '@/babylon/scene/lighting/partyLighting'
 import { PartyManager } from '@/data/partyManager'
 import { invoke } from '@tauri-apps/api/core'
@@ -441,7 +441,7 @@ export const Renderer = {
         const defaultEnvironmentIntensity = Lights.getEnvironmentIntensity()
         this.scene.environmentIntensity = this.environmentType === 'indoor'
             ? defaultEnvironmentIntensity * INDOOR_ENVIRONMENT_INTENSITY_FACTOR
-            : defaultEnvironmentIntensity
+            : defaultEnvironmentIntensity * outdoorEnvironmentIntensityFactor(Lights.daylightFactor)
         this.scene.fogEnabled = FOG_ENABLED && this.environmentType !== 'indoor'
 
         this.scene.markAllMaterialsAsDirty(Material.AllDirtyFlag)

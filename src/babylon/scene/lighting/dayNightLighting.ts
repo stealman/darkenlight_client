@@ -14,7 +14,7 @@ import {
     INDOOR_ENVIRONMENT_INTENSITY_FACTOR,
     INDOOR_PERSONAL_SHADOW_DARKNESS,
     INITIAL_DAY_NIGHT_PHASE,
-    NIGHT_ENVIRONMENT_INTENSITY_FACTOR,
+    outdoorEnvironmentIntensityFactor,
     OUTDOOR_PERSONAL_SHADOW_DARKNESS,
     PERSONAL_LIGHT_INTENSITY_FACTOR,
     intermittentShadowRefreshRate,
@@ -39,6 +39,7 @@ export const dayNightPreviewPhases = {
 } as const
 
 const NIGHT_SUN_INTENSITY_FACTOR = 0
+const DAY_SUN_INTENSITY_FACTOR = 0.8
 const DEFAULT_SUN_INTENSITY = 1.25
 const DEFAULT_PERSONAL_LIGHT_INTENSITY = 2.5 + (4 / 9)
 const OUTDOOR_PERSONAL_LIGHT_FACTOR = 0.75
@@ -57,12 +58,12 @@ const SUN_MIN_ELEVATION = 28 * Math.PI / 180
 const SUN_MAX_ELEVATION = 34 * Math.PI / 180
 const SUN_SHADOW_DISTANCE = 64
 const SUN_SHADOW_REFRESH_INTERVAL = 2
+const SUN_SHADOW_DARKNESS = 0
 
 export const FOG_ENABLED = true
 
 export interface DayNightLightingHost {
     shadow: ShadowGenerator
-    sunShadowDarkness: number
     sunLight: DirectionalLight
     personalLight: SpotLight
     personalShadow: ShadowGenerator
@@ -183,9 +184,10 @@ export function updateDayNightLighting(host: DayNightLightingHost) {
         return
     }
 
-    host.sunLight.intensity = sunIntensity * (NIGHT_SUN_INTENSITY_FACTOR + ((1 - NIGHT_SUN_INTENSITY_FACTOR) * daylightFactor))
+    host.sunLight.intensity = sunIntensity * (NIGHT_SUN_INTENSITY_FACTOR
+        + (DAY_SUN_INTENSITY_FACTOR - NIGHT_SUN_INTENSITY_FACTOR) * daylightFactor)
     host.personalLight.intensity = personalIntensity * OUTDOOR_PERSONAL_LIGHT_FACTOR * host.personalLightFactor * buildingLightFactor
-    scene.environmentIntensity = environmentIntensity * (NIGHT_ENVIRONMENT_INTENSITY_FACTOR + ((1 - NIGHT_ENVIRONMENT_INTENSITY_FACTOR) * daylightFactor))
+    scene.environmentIntensity = environmentIntensity * outdoorEnvironmentIntensityFactor(daylightFactor)
 
     setBlendedColor(host.sunLight.diffuse, NIGHT_SUN_COLOR, DAY_SUN_COLOR, TWILIGHT_SUN_COLOR, daylightFactor, twilightFactor, 0.72)
     host.sunLight.specular.copyFrom(host.sunLight.diffuse)
@@ -237,7 +239,7 @@ function updateDynamicShadowMode(host: DayNightLightingHost, phase: number) {
     const personalShadowActive = host.indoor
         || phase < SUNRISE_SHADOW_SWITCH_PHASE
         || phase >= SUNSET_SHADOW_SWITCH_PHASE
-    setDynamicShadowActive(host.shadow, !personalShadowActive, host.sunShadowDarkness, SUN_SHADOW_REFRESH_INTERVAL)
+    setDynamicShadowActive(host.shadow, !personalShadowActive, SUN_SHADOW_DARKNESS, SUN_SHADOW_REFRESH_INTERVAL)
     setDynamicShadowActive(
         host.personalShadow,
         personalShadowActive,

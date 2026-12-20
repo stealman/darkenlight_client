@@ -59,10 +59,16 @@ export const INITIAL_DAY_NIGHT_PHASE = 1 / 3
 export const DEFAULT_DAY_NIGHT_CYCLE_DURATION_MS = 60 * 60 * 1000
 export const DAY_SUN_COLOR = new Color3(1, 0.91, 0.78)
 export const DEFAULT_ENVIRONMENT_INTENSITY = 0.375
-export const NIGHT_ENVIRONMENT_INTENSITY_FACTOR = 0.05
+const DAY_ENVIRONMENT_INTENSITY_FACTOR = 0.8
+const NIGHT_ENVIRONMENT_INTENSITY_FACTOR = 0.05
 export const INDOOR_ENVIRONMENT_INTENSITY_FACTOR = 0.32
 export const OUTDOOR_STATIC_LIGHT_INTENSITY_FACTOR = 1.4
 export const OUTDOOR_STATIC_LIGHT_RANGE_FACTOR = 1.2
+
+export function outdoorEnvironmentIntensityFactor(daylight: number) {
+    return NIGHT_ENVIRONMENT_INTENSITY_FACTOR
+        + (DAY_ENVIRONMENT_INTENSITY_FACTOR - NIGHT_ENVIRONMENT_INTENSITY_FACTOR) * daylight
+}
 
 export interface StaticLightMetadata {
     lightIntensity?: number

@@ -154,6 +154,11 @@ test('Greyvein Thorn shares a low-poly shadow across lights and follows the visi
     const load = file => loadTsWithStubs('src/babylon/world/' + file + '.ts', deps)
     deps['@/babylon/world/worldInstanceBuffers'] = load('worldInstanceBuffers')
     deps['../worldRenderer'] = load('worldRenderer')
+    const map = Array.from({length: 125}, () => Array.from({length: 7}, () => ({totalHeight: 2, type: 4})))
+    deps['@/data/worldDataManager'] = {WorldDataManager: {getBlockMap: () => map}}
+    deps['../worldRenderer'].WorldRenderer.getSnowSurfaceHeight = (x, z) => map[x][z].snowed ? 2 : undefined
+    deps['./treeGroundSurface'] = {...load('trees/treeGroundSurface'), getTreeGroundSurface: () => ({configure() {}})}
+    deps['../terrainSurfaceShader'] = {configureTerrainNoiseTexture() {}}
     deps['../mergedSunShadowProxies'] = load('mergedSunShadowProxies')
     deps['@babylonjs/materials'] = await import('@babylonjs/materials')
     deps['./treeBark'] = {treeBarkTextures: () => ({})}
@@ -178,8 +183,17 @@ test('Greyvein Thorn shares a low-poly shadow across lights and follows the visi
             Settings.detailLevel.level = level
             tree.clear()
             const x = level * 40
+            map[x - 2][2].type = 2
+            map[x - 1][3].snowed = true
+            map[x][4].stonePath = true
+            map[x + 1][5].totalHeight = 1
+            map[x + 2][6].type = 5
             tree.add(core.Matrix.RotationY(Math.PI / 2).setTranslationFromFloats(x, 2, 4), {opacity: .6})
             flush()
+            // The patch stays in world axes when the tree is rotated.
+            const slot = i => (tree.ground[Math.floor(i / 7)] >> (3 * (i % 7))) & 7
+            assert.deepEqual([0, 6, 12, 18, 24].map(slot), [2, 6, 0, 0, 5])
+            assert.equal(slot(13), 4)
             assert.equal(tree.prefab.mesh.subMeshes[0].indexCount, model.counts[level - 1] * 3)
             assert.equal(casters.size, 1)
             const [shadow] = casters

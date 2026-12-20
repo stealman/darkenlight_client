@@ -83,7 +83,6 @@ export type { StaticLightProfile }
 
 export const Lights = {
     shadow: {} as ShadowGenerator,
-    sunShadowDarkness: 0,
     sunLight: {} as DirectionalLight,
     personalLight: {} as SpotLight,
     personalShadow: {} as ShadowGenerator,
@@ -184,7 +183,6 @@ export const Lights = {
     },
 
     setTerrainSunShadows(enabled: boolean) {
-        this.sunShadowDarkness = enabled ? 0.10 : 0
         if (!Settings.isShadowsEnabled()) return
         // A small negative bias keeps back-face shadows attached at the foot of the terrain.
         this.shadow.bias = enabled ? -0.00065 : 0.001

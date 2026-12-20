@@ -397,7 +397,7 @@ test('personal shadows refresh every other frame at 60 FPS at night and indoors'
         const host = {
             sunLight: new babylon.DirectionalLight('sun', new babylon.Vector3(1, -1, 0), scene),
             personalLight: new babylon.SpotLight('personal', babylon.Vector3.Zero(), babylon.Vector3.Down(), Math.PI / 2, 1, scene),
-            shadow: mockShadow(), personalShadow: mockShadow(), sunShadowDarkness: 0, indoor: false,
+            shadow: mockShadow(), personalShadow: mockShadow(), indoor: false,
             buildingInteriorBlend: 0,
             getEnvironmentIntensity: () => 1, updateSharedLightMeshes() {}, updateActorLightMeshes() {},
         }
@@ -406,6 +406,7 @@ test('personal shadows refresh every other frame at 60 FPS at night and indoors'
 
         synchronize(lighting.dayNightPreviewPhases.DAY)
         assert.deepEqual(rates(), [2, 0])
+        assert.equal(host.shadow.getDarkness(), 0)
         detail = 'MEDIUM'
         lighting.updateDayNightLighting(host)
         assert.deepEqual(rates(), [2, 0])
