@@ -304,10 +304,12 @@ export const Controller = {
             return
         }
 
-        // C - open character dialog
-        if ((e.key && e.key.toLowerCase() === 'c') || e.code === 'KeyC') {
+        // C opens the character panel, J goes straight to its journal.
+        const journal = e.key?.toLowerCase() === 'j' || e.code === 'KeyJ'
+        if (journal || e.key?.toLowerCase() === 'c' || e.code === 'KeyC') {
             if (e.repeat) return
-            window.dispatchEvent(new CustomEvent('ui:open-character'))
+            if (journal && (e.isComposing || e.defaultPrevented || e.ctrlKey || e.altKey || e.metaKey)) return
+            window.dispatchEvent(new CustomEvent('ui:open-character', {detail: {journal}}))
             return
         }
 

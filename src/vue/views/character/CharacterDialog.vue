@@ -81,7 +81,7 @@ const closeDialog = () => {
     emit('close')
 }
 
-defineExpose({openDialog})
+defineExpose({openDialog, activeTabId})
 </script>
 
 <style scoped>

@@ -20,7 +20,7 @@
                     <div>Unfreeze {{ miniMapUnfreezeCount }}</div>
                 </div>
                 <button v-if="activeQuest && settings.hud.quest" type="button" class="quest-tracker"
-                    :class="{ 'quest-tracker--objectives-unread': questObjectivesUnread }" @click="showCharacterDialog(activeQuest.id)">
+                    :class="{ 'quest-tracker--objectives-unread': questObjectivesUnread }" @click="showCharacterDialog(true, activeQuest.id)">
                     <span class="quest-star" aria-hidden="true">{{ QUEST_MARKER_STAR }}</span>
                     <span class="quest-tracker-title">{{ t(activeQuest.title) }}</span>
                 </button>
@@ -35,14 +35,22 @@
                 <button type="button" class="gm-panel-button dialog-button" @click="toggleGmPanel()"><span class="ui-text-gradient--button-state">{{ t('app.gmPanel') }}</span></button>
             </div>
 
-            <div id="gui-buttons">
+            <div id="gui-buttons" :class="{
+                'quest-unread': questUnread && !questAnnouncement,
+                'objectives-unread': questObjectivesUnread && !questAnnouncement
+            }">
                 <div class="gui-action-button" id="btn-backpack" @click="showInventoryDialog()">
-                    <img class="action-icon" src="/images/icons/buttons/btn_backpack.png" />
+                    <img class="action-icon" src="/images/icons/buttons/btn_backpack.png" alt="" />
+                    <span class="hud-menu-symbol" v-html="backpackIcon"></span>
                 </div>
-                <div class="gui-action-button" id="btn-character" :class="{ 'character-quest-unread': questUnread && !questAnnouncement }"
-                    @click="showCharacterDialog()">
-                    <img class="action-icon" src="/images/icons/buttons/btn_char.png" />
+                <div class="gui-action-button" id="btn-character" @click="showCharacterDialog()">
+                    <img class="action-icon" src="/images/icons/buttons/btn_char.png" alt="" />
+                    <span class="hud-menu-symbol" v-html="helmetIcon"></span>
                 </div>
+                <button id="btn-journal" type="button" class="gui-action-button" :aria-label="t('story.journal.title')"
+                    aria-keyshortcuts="J" @click="showCharacterDialog(true)">
+                    <span class="hud-menu-symbol" v-html="journalIcon"></span>
+                </button>
             </div>
 
             <label id="btn-action-stop" style="display: none; opacity: 0.65; position: absolute; width: 64px; height: 64px;" v-html="getStopActionSvg('icon-blue', 'icon-stop-action')" @pointerdown="AudioManager.playGuiButtonClick(); MyPlayer.stopActions()"></label>
@@ -264,6 +272,9 @@ import OnScreenMessages from '@/vue/views/onScreenMessages.vue'
 import PwaControls from '@/vue/views/PwaControls.vue'
 import { Controller } from '@/controlls/controller'
 import {
+    getHudBackpackSvg,
+    getHudHelmetSvg,
+    getHudJournalSvg,
     getSettingsSvg,
     getInspectSvg,
     getStopActionSvg,
@@ -286,6 +297,9 @@ import { WorldAreaManager } from '@/data/worldAreaManager'
 
 const canvas = ref<HTMLCanvasElement | null>(null)
 const miniMapCanvas = ref<HTMLCanvasElement | null>(null)
+const backpackIcon = getHudBackpackSvg('icon-hud-backpack')
+const helmetIcon = getHudHelmetSvg('icon-hud-helmet')
+const journalIcon = getHudJournalSvg('icon-hud-journal')
 const gmPanelVisible = GMManager.gmPanelVisible
 const pictureMode = GMManager.pictureMode
 watch(worldLoading, loading => {
@@ -352,7 +366,7 @@ const touchControls = ref()
 const settingsDialog = ref()
 const loginDialog = ref()
 const inventoryDialog = ref()
-const characterDialog = ref()
+const characterDialog = ref<InstanceType<typeof CharacterDialog>>()
 const craftingDialog = ref()
 const npcUseDialog = ref()
 const npcDetailsDialog = ref()
@@ -858,29 +872,30 @@ const showInventoryDialog = () => {
     })
 }
 
-const showCharacterDialog = (questId?: string) => {
+const showCharacterDialog = (journal = false, questId?: string) => {
     if (isDead.value) {
         return
     }
     AudioManager.playGuiButtonClick()
-    const showQuests = questId !== undefined || questUnread.value
+    const showQuests = journal || questUnread.value
     displayCharacterDialog.value = true
     nextTick(() => {
         characterDialog.value?.openDialog(showQuests, questId)
     })
 }
 
-const onOpenCharacterHotkey = () => {
+const onOpenCharacterHotkey = (event: Event) => {
     if (!gameHudActive.value || isDead.value) {
         return
     }
 
-    if (displayCharacterDialog.value) {
+    const journal = event instanceof CustomEvent && event.detail?.journal === true
+    if (displayCharacterDialog.value && (!journal || characterDialog.value?.activeTabId === 'story')) {
         AudioManager.playGuiButtonClick()
         displayCharacterDialog.value = false
         return
     }
-    showCharacterDialog()
+    showCharacterDialog(journal)
 }
 
 const onOpenInventoryHotkey = () => {
@@ -1094,26 +1109,8 @@ function resizeEventHandler() {
     to { text-shadow: 0 1px 3px #000, 0 0 7px rgba(var(--gui-gold), .8); }
 }
 
-.character-quest-unread::before {
-    content: '';
-    position: absolute;
-    inset: 0;
-    border: 2px solid rgb(var(--ui-durability-warning));
-    box-shadow: inset 0 0 8px rgba(var(--ui-durability-warning), 0.65);
-    border-radius: inherit;
-    pointer-events: none;
-    z-index: 3;
-    animation: quest-icon-pulse 1.05s ease-in-out infinite alternate;
-}
-
-@keyframes quest-icon-pulse {
-    from { opacity: 0.25; }
-    to { opacity: 1; }
-}
-
 @media (prefers-reduced-motion: reduce) {
-    .quest-tracker--objectives-unread .quest-tracker-title,
-    .character-quest-unread::before { animation: none; }
+    .quest-tracker--objectives-unread .quest-tracker-title { animation: none; }
 }
 
 .awakening-prompt {

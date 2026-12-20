@@ -102,11 +102,8 @@ export const GuiOpportunityActions = {
 }
 
 export const GuiButtonsManager = {
-    size: 32 as number,
     fireArrowsMessageCooldown: 5000 as number,
     lastFireArrowsMessageTime: 0 as number,
-    btnBackpack: null as HTMLDivElement,
-    btnCharacter: null as HTMLDivElement,
     opportunityButtonsPanel: null as HTMLElement,
     opportunityButtons: new Map<string, GuiOpportunityButton>(),
     primaryOpportunityButton: null as GuiOpportunityButton | null,
@@ -121,12 +118,9 @@ export const GuiButtonsManager = {
         this.pushableStone = this.pointedStone = null
         this.pointedMineNest = null
         showMineNestHighlight(null)
-        this.btnBackpack = document.getElementById("btn-backpack") as HTMLDivElement
-        this.btnCharacter = document.getElementById("btn-character") as HTMLDivElement
         this.opportunityButtonsPanel = document.getElementById("opportunity-action-buttons") as HTMLElement
         this.createOpportunityButtons()
         this.renderOpportunityButtons()
-        this.setSize(this.size)
     },
 
     createOpportunityButtons() {
@@ -684,19 +678,5 @@ export const GuiButtonsManager = {
         }
 
         restingButton.htmlEl.classList.remove("active")
-    },
-
-    setSize(size: number) {
-        this.size = size
-
-        if (this.btnBackpack != null) {
-            this.btnBackpack.style.width = `${size}px`
-            this.btnBackpack.style.height = `${size}px`
-        }
-
-        if (this.btnCharacter != null) {
-            this.btnCharacter.style.width = `${size}px`
-            this.btnCharacter.style.height = `${size}px`
-        }
     }
 }

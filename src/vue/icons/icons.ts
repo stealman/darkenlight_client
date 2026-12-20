@@ -45,20 +45,98 @@ export function getRestoreDefaultsSvg(className: string, id: string) {
 `
 }
 
-// Beveled brass gear matching the charcoal HUD skin.
+function hudMetalSvg(className: string, id: string, size: number, shape: string) {
+    return `<svg class="${className} noselect" id="${id}" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${size} ${size}" aria-hidden="true">
+        <defs>
+            <linearGradient id="${id}-metal" x2=".42" y2="1">
+                <stop stop-color="var(--icon-glint, rgb(var(--ui-base)))"/>
+                <stop offset=".35" stop-color="var(--icon-metal, rgb(var(--gui-gold)))"/>
+                <stop offset="1" stop-color="var(--icon-shade, rgb(var(--ui-darker)))"/>
+            </linearGradient>
+        </defs>
+        ${shape}
+    </svg>`
+}
+
+function hudEquipmentSvg(id: string, shape: string) {
+    return hudMetalSvg('', id, 64, `
+        <defs>
+            <linearGradient id="${id}-polish" x2=".9" y2=".55">
+                <stop stop-color="var(--hud-mid)"/>
+                <stop offset=".36" stop-color="var(--icon-glint)"/>
+                <stop offset=".65" stop-color="var(--icon-metal)"/>
+                <stop offset="1" stop-color="var(--icon-shade)"/>
+            </linearGradient>
+            <radialGradient id="${id}-dome" cx=".28" cy=".2" r=".83">
+                <stop stop-color="var(--icon-glint)"/>
+                <stop offset=".45" stop-color="var(--icon-metal)"/>
+                <stop offset="1" stop-color="var(--icon-shade)"/>
+            </radialGradient>
+        </defs>
+        <g fill="url(#${id}-metal)" stroke="var(--icon-ink)" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+            ${shape}
+        </g>`)
+}
+
+export function getHudBackpackSvg(id: string) {
+    return hudEquipmentSvg(id, `
+        <path fill="url(#${id}-polish)" d="M5 8L10 3 17 12 23 6 27 10 20 17 35 33 26 40 13 23 6 29 3 25 12 17Z"/>
+        <path d="M4 9L2 5 6 1 11 3 12 7 8 11Z"/>
+        <path fill="var(--hud-mid)" d="M15 27L30 15 48 13Q56 24 57 42L47 54 20 59 6 49Z"/>
+        <g transform="rotate(19 47 21)">
+            <path fill="url(#${id}-polish)" d="M41 6H54V37H41Z"/>
+            <ellipse fill="url(#${id}-polish)" cx="47.5" cy="6" rx="6.5" ry="3.3"/>
+            <path fill="none" d="M42 13H53M42 17H53"/>
+        </g>
+        <path d="M7 31Q9 17 29 16Q48 11 49 31L55 52Q41 63 17 60L8 56Z"/>
+        <path fill="var(--hud-mid)" d="M4 37L15 39 19 56 6 52Z"/>
+        <path fill="url(#${id}-polish)" d="M3 34L14 37 16 43 3 41Z"/>
+        <path fill="url(#${id}-dome)" d="M8 28Q13 16 28 14Q45 11 49 21L52 29 34 41 14 36Z"/>
+        <path fill="var(--icon-ink)" stroke="none" d="M16 42L27 45 21 47ZM41 41L52 34 50 40Z"/>
+        <path fill="url(#${id}-polish)" d="M25 24L33 22 39 50 35 56 30 52Z"/>
+        <rect x="25" y="33" width="15" height="11" rx="2" transform="rotate(-11 32 38)"/>
+        <path fill="none" d="M30 39L35 38"/>
+        <path fill="none" stroke="var(--icon-glint)" stroke-width="1.25" opacity=".8" d="M15 26Q19 19 29 18M19 49L21 56 27 56M36 21L44 20"/>`)
+}
+
+export function getHudHelmetSvg(id: string) {
+    return hudEquipmentSvg(id, `
+        <path fill="url(#${id}-dome)" d="M7 29Q6 10 26 6L32 2 38 6Q58 10 57 29L54 33 55 49 37 62 39 39 47 32 35 36 32 47 29 36 17 32 25 39 27 62 9 49 10 33Z"/>
+        <path fill="var(--icon-ink)" stroke="none" d="M8 26L26 30 32 35 38 30 56 26 55 31 39 36 32 45 25 36 9 31Z"/>
+        <path fill="url(#${id}-polish)" stroke-width="1.35" d="M8 23L24 26 32 31 40 26 56 23 57 28 37 34 32 49 27 34 7 28Z"/>
+        <path stroke="none" d="M26 8L32 5 38 8 32 27Z"/>
+        <path fill="var(--hud-mid)" stroke="none" d="M32 6L38 8 32 27Z"/>
+        <path stroke-width="1.35" d="M10 31L24 39 27 62 9 49ZM54 31L40 39 37 62 55 49Z"/>
+        <path fill="none" stroke="var(--icon-glint)" stroke-width="1.25" opacity=".8" d="M13 21Q16 12 25 10M13 36L12 48 23 56M42 40L40 56"/>
+        <path fill="var(--hud-mid)" stroke="none" d="M18 42L23 47 24 55ZM49 42L53 36 52 48 42 56Z"/>`)
+}
+
+export function getHudJournalSvg(id: string) {
+    return hudEquipmentSvg(id, `
+        <g transform="rotate(10 32 32)">
+            <path fill="var(--hud-mid)" d="M7 14Q7 6 16 6H54V58H15Q7 58 7 50Z"/>
+            <path fill="url(#${id}-polish)" d="M15 46H53V55H15Q7 51 15 46Z"/>
+            <path fill="url(#${id}-dome)" d="M7 13Q7 5 16 5H55V46H15Q9 46 7 51Z"/>
+            <path fill="none" d="M17 6V46M8 15H16M8 36H16"/>
+            <path fill="var(--icon-ink)" stroke="none" d="M36 10L40 21 50 25 40 29 36 41 32 29 22 25 32 21Z"/>
+            <path fill="var(--icon-glint)" stroke="none" d="M36 19L39 25 36 31 33 25Z"/>
+            <path fill="url(#${id}-metal)" d="M36 49H46V62L41 58 36 62Z"/>
+            <path fill="none" stroke="var(--icon-glint)" stroke-width="1.5" d="M21 19V9H32M51 31V42H41"/>
+        </g>`)
+}
+
 export function getSettingsSvg(className: string, id: string) {
     const teeth = Array.from({ length: 32 }, (_, index) => {
         const angle = index * Math.PI / 16 - Math.PI / 2
         const radius = index % 4 === 1 || index % 4 === 2 ? 21 : 16.5
         return `${(24 + Math.cos(angle) * radius).toFixed(2)},${(24 + Math.sin(angle) * radius).toFixed(2)}`
     }).join(' ')
-    return `<svg class="${className} noselect" id="${id}" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" aria-hidden="true">
-        <defs><linearGradient id="${id}-metal" x1="0" y1="0" x2=".4" y2="1"><stop stop-color="rgb(var(--ui-base))"/><stop offset=".35" stop-color="rgb(var(--gui-gold))"/><stop offset="1" stop-color="rgb(var(--ui-darker))"/></linearGradient></defs>
-        <polygon points="${teeth}" transform="translate(0 1.5)" fill="rgb(var(--ui-darkest))" stroke="rgb(var(--ui-darkest))" stroke-width="2" stroke-linejoin="round"/>
-        <polygon points="${teeth}" fill="url(#${id}-metal)" stroke="rgb(var(--ui-darker))" stroke-width="1" stroke-linejoin="round"/>
-        <circle cx="24" cy="24" r="10" fill="rgb(var(--ui-darkest))" stroke="rgb(var(--ui-base))" stroke-opacity=".65"/>
-        <circle cx="24" cy="24" r="6.5" fill="none" stroke="rgb(var(--gui-gold))" stroke-opacity=".45" stroke-width="2"/>
-    </svg>`
+    return hudMetalSvg(className, id, 48, `
+        <polygon points="${teeth}" transform="translate(0 1.5)" fill="var(--icon-ink, rgb(var(--ui-darkest)))" stroke="var(--icon-ink, rgb(var(--ui-darkest)))" stroke-width="2" stroke-linejoin="round"/>
+        <polygon points="${teeth}" fill="url(#${id}-metal)" stroke="var(--icon-shade, rgb(var(--ui-darker)))" stroke-width="1" stroke-linejoin="round"/>
+        <circle cx="24" cy="24" r="10" fill="var(--icon-ink, rgb(var(--ui-darkest)))" stroke="var(--icon-glint, rgb(var(--ui-base)))" stroke-opacity=".65"/>
+        <circle cx="24" cy="24" r="6.5" fill="none" stroke="var(--icon-metal, rgb(var(--gui-gold)))" stroke-opacity=".45" stroke-width="2"/>
+    `)
 }
 
 // INSPECT SVG

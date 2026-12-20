@@ -3,7 +3,6 @@ import { AudioManager } from '@/babylon/audio/audioManager'
 import { TargetingManager } from '@/gui/targettingManager'
 import { OnScreenMessageManager, OnScreenMessageSeverities } from '@/gui/onScreenMessageManager'
 import { MyPlayer } from '@/data/myPlayer'
-import { GuiButtonsManager } from '@/gui/guiButtonsManager'
 import { GoldManager } from '@/gui/goldManager'
 import { InventoryManager } from '@/data/inventoryManager'
 import { ConsumableHelper } from '@/data/items/consumableHelper'
@@ -899,12 +898,11 @@ export const ActionButtonsManager = {
         })
 
         GoldManager.setSize(newSize)
-        this.opportunityButtonsPanel.style.setProperty('--opportunity-size', `${newSize}px`)
+        document.documentElement.style.setProperty('--hud-button-size', `${newSize}px`)
         if (!Settings.isPhoneOrTablet()) {
             this.buttonsPanel1.style.removeProperty('bottom')
             this.opportunityButtonsPanel.style.removeProperty('bottom')
             this.opportunityButtonsPanel.style.removeProperty('right')
-            GuiButtonsManager.setSize(50)
             return
         }
 
@@ -931,8 +929,6 @@ export const ActionButtonsManager = {
             this.opportunityButtonsPanel.style.setProperty('bottom', (Settings.actionButtonsYOffset + lowerRowHeight + 1) + 'px')
             this.opportunityButtonsPanel.style.setProperty('right', (newSize + panelGap + 4) + 'px')
         }
-
-        GuiButtonsManager.setSize(newSize)
     },
 
     refreshItemsAvailability() {

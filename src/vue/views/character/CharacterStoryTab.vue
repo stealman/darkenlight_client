@@ -1,5 +1,5 @@
 <template>
-    <section class="story-panel" @keydown.stop @keyup.stop @pointerdown.stop @wheel.stop>
+    <section class="story-panel" @keydown="onJournalKeydown" @keyup="visible && $event.stopPropagation()" @pointerdown.stop @wheel.stop>
         <nav class="story-tabs" role="tablist" :aria-label="t('story.journal.title')">
             <button type="button" role="tab" :aria-selected="tab === 'quests'" aria-controls="story-quests" id="story-quests-tab" @click="openQuests()">
                 <span class="quest-star" aria-hidden="true">{{ QUEST_MARKER_STAR }}</span>
@@ -39,6 +39,10 @@ const {questSections, questUnread, questObjectivesUnread} = StoryManager
 const props = defineProps<{visible?: boolean}>()
 const tab = ref<'quests' | 'log'>(questSections.value.length ? 'quests' : 'log')
 const questList = ref<InstanceType<typeof CharacterQuestList>>()
+function onJournalKeydown(event: KeyboardEvent) {
+    // A tab button can retain keyboard focus until the next paint after closing.
+    if (props.visible && event.code !== 'KeyJ' && event.key.toLowerCase() !== 'j') event.stopPropagation()
+}
 function openQuests(questId?: string) {
     tab.value = 'quests'
     if (questId !== undefined) questList.value?.expandQuest(questId)

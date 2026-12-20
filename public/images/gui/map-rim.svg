@@ -10,7 +10,13 @@
     <stop offset="85%" stop-color="#512e1d"/>
     <stop offset="100%" stop-color="#c79965"/>
 </linearGradient>
+<radialGradient id="inner-shadow">
+    <stop offset=".80" stop-color="#190e09" stop-opacity="0"/>
+    <stop offset=".93" stop-color="#190e09" stop-opacity=".14"/>
+    <stop offset="1" stop-color="#190e09" stop-opacity=".52"/>
+</radialGradient>
 </defs>
+<circle r="77" fill="url(#inner-shadow)"/>
 <circle r="82" stroke="#1f120a" stroke-width="11" fill="none"/>
 <circle r="82" stroke="url(#metal)" stroke-width="8" fill="none"/>
 <circle r="82" stroke="#412d1d" stroke-width="3" fill="none" pathLength="64" stroke-dasharray=".16 .84"/>
