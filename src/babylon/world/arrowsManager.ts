@@ -402,7 +402,7 @@ export class Arrow {
         this.trailTip.computeWorldMatrix(true)
         this.trail = new TrailMesh('arrowTrail', this.trailTip, Renderer.scene,
             this.preciseShot ? 0.24 : 0.35, this.preciseShot ? 22 : 75, false)
-        this.trail.material = this.preciseShot ? Materials.preciseShotArrowTrailMaterial : Materials.weaponTrailMaterial
+        this.trail.material = this.preciseShot ? Materials.preciseShotArrowTrailMaterial : Materials.arrowTrailMaterial
         this.trail.reset()
         this.trail.start()
         this.startArrowEffect()

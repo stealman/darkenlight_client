@@ -1,5 +1,6 @@
 import type { IdlePreparation } from '@/babylon/scene/idlePreparation'
-import { Bone, BoundingBox, Color4, GPUParticleSystem, Matrix, Mesh, ParticleSystem, PBRMaterial, Quaternion, Scene, SceneLoader, Texture, TrailMesh, TransformNode, Vector2, Vector3, VertexData } from '@babylonjs/core'
+import { Bone, BoundingBox, Color4, GPUParticleSystem, Matrix, Mesh, ParticleSystem, PBRMaterial, Quaternion, Scene, SceneLoader, Texture, TransformNode, Vector2, Vector3, VertexData } from '@babylonjs/core'
+import { WeaponSwingTrail } from '@/babylon/gfx/weaponSwingTrail'
 import { WeaponsCbManager } from '@/babylon/item/codebook/weaponModelsCb'
 import { ArmorsCbManager } from '@/babylon/item/codebook/armorsModelsCb'
 import { EquipCbItem } from '@/babylon/item/codebook/equipCbItem'
@@ -52,11 +53,10 @@ export class EquipItem {
     private attachmentUsesJoint = true
     private attachmentBoneWorld = Matrix.Identity()
 
-    weaponTrail: TrailMesh | null = null
+    weaponTrail: WeaponSwingTrail | null = null
     weaponTrailStartDelayEnd: number = 0
     weaponTrailFadeInEnd: number = 0
     weaponTrailFadeEnd: number = 0
-    weaponTrailTip: TransformNode | null = null
     private weaponTrailWorld: Matrix | null = null
     private powerStrikeTrailActive = false
     private weaponEffect?: WeaponEffect
@@ -201,34 +201,22 @@ export class EquipItem {
         result.addInPlace(this.position)
     }
 
-    private createWeaponTrail(): TrailMesh {
-        const scene = this.parent.getMasterNode()!.getScene()
-        const tip = new TransformNode('weaponTip' + this.parent?.getOwnerId(), scene)
-        tip.rotationQuaternion = Quaternion.Identity()
-        this.weaponTrailTip = tip
-        this.weaponTrailWorld = Matrix.Identity()
-        const trail = new TrailMesh('swordTrail', tip, scene, this.trailProfile?.radius ?? 0.3, this.trailProfile?.samples ?? 60, false)
-        trail.isPickable = false
-        trail.setEnabled(false)
-        return trail
-    }
-
     updateWeaponTrail(instance: Matrix, meshWorld: Matrix) {
-        const tip = this.weaponTrailTip, point = this.type.weaponTipInMesh
-        const trailActive = tip && point && (this.weaponTrail?.isEnabled() || this.weaponTrailStartDelayEnd > 0)
+        const trail = this.weaponTrail, point = this.type.weaponTipInMesh
+        const trailActive = trail && point && (trail.isEnabled() || this.weaponTrailStartDelayEnd > 0)
         if (!trailActive && !this.weaponEffect) return
 
         // Thin instances render with both matrices. Sample the same pose before updating the trail.
         const world = this.weaponTrailWorld ??= Matrix.Identity()
         instance.multiplyToRef(meshWorld, world)
         if (trailActive) {
-            Vector3.TransformCoordinatesToRef(point, world, tip.position)
-            world.decompose(undefined, tip.rotationQuaternion!, undefined)
-            const emitterScale = this.trailProfile?.emitterScale
-            if (emitterScale) tip.scaling.copyFrom(emitterScale)
-            else this.parent.worldMatrix.decompose(tip.scaling)
-            tip.computeWorldMatrix(true)
-            this.updateWeaponTrailFade()
+            const now = Date.now()
+            this.updateWeaponTrailFade(now)
+            if (trail.isEnabled()) {
+                const m = this.parent.worldMatrix.m
+                const scale = this.trailProfile?.emitterScale?.y ?? Math.hypot(m[4], m[5], m[6])
+                trail.sample(now, point, world, Math.abs(scale))
+            }
         }
         if (this.weaponEffect && this.type.mesh) {
             this.updateWeaponEffect(this.type.mesh.getScene(), world, point, this.weaponEffect)
@@ -299,7 +287,8 @@ export class EquipItem {
     setWeaponTrailEnabled(enabled: boolean, powerStrike: boolean = false) {
         if (enabled) {
             if (!this.weaponTrail && this.type.cbData.weaponTipPosition) {
-                this.weaponTrail = this.createWeaponTrail()
+                this.weaponTrail = new WeaponSwingTrail(this.parent.getMasterNode()!.getScene(),
+                    this.trailProfile?.samples, this.trailProfile?.fadeDuration)
             }
             this.startWeaponTrail(powerStrike)
         } else {
@@ -318,7 +307,6 @@ export class EquipItem {
         this.weaponTrailStartDelayEnd = 0
         this.weaponTrailFadeInEnd = 0
         this.weaponTrailFadeEnd = 0
-        trail.stop()
         trail.setEnabled(false)
         trail.visibility = 1
         trail.reset()
@@ -328,8 +316,6 @@ export class EquipItem {
         this.stopWeaponTrailImmediately()
         this.weaponTrail?.dispose()
         this.weaponTrail = null
-        this.weaponTrailTip?.dispose()
-        this.weaponTrailTip = null
         this.weaponTrailWorld = null
     }
 
@@ -341,10 +327,9 @@ export class EquipItem {
 
         if (this.powerStrikeTrailActive) untrackSpellGlowMesh(trail)
         this.powerStrikeTrailActive = powerStrike
-        trail.stop()
         trail.material = powerStrike ? Materials.powerStrikeWeaponTrailMaterial
             : this.trailProfile && this.trailProfile.compact !== false ? Materials.compactWeaponTrailMaterial : Materials.weaponTrailMaterial
-        trail.diameter = powerStrike ? 0.48 : this.trailProfile?.radius ?? 0.3
+        trail.radius = powerStrike ? 0.48 : this.trailProfile?.radius ?? 0.3
         this.weaponTrailStartDelayEnd = Date.now() + (powerStrike ? POWER_STRIKE_TRAIL_START_DELAY : WEAPON_TRAIL_START_DELAY)
         this.weaponTrailFadeInEnd = 0
         this.weaponTrailFadeEnd = 0
@@ -367,7 +352,6 @@ export class EquipItem {
             return
         }
 
-        trail.stop()
         this.weaponTrailFadeEnd = Date.now() + this.weaponTrailFadeDuration
     }
 
@@ -375,13 +359,9 @@ export class EquipItem {
         return this.trailProfile?.fadeDuration ?? WEAPON_TRAIL_FADE_DURATION
     }
 
-    private updateWeaponTrailFade() {
+    private updateWeaponTrailFade(now: number) {
         const trail = this.weaponTrail
-        if (!trail) {
-            return
-        }
-
-        const now = Date.now()
+        if (!trail) return
         const fadeInDuration = this.powerStrikeTrailActive ? POWER_STRIKE_TRAIL_FADE_IN : this.weaponTrailFadeDuration
         if (this.weaponTrailStartDelayEnd > 0) {
             if (now < this.weaponTrailStartDelayEnd) {
@@ -391,7 +371,6 @@ export class EquipItem {
             this.weaponTrailFadeInEnd = now + fadeInDuration
             trail.reset()
             trail.setEnabled(true)
-            trail.start()
             if (this.powerStrikeTrailActive) {
                 trackSpellGlowMesh(trail)
             }
@@ -426,7 +405,6 @@ export class EquipItem {
         }
 
         trail.visibility = remaining / this.weaponTrailFadeDuration
-        trail.update()
     }
 
     createSwordParticles(handNode: TransformNode) {

@@ -298,30 +298,29 @@ test('weapon trail stays stopped during delay and an interrupted swing cannot st
     const engine = new core.NullEngine()
     const scene = new core.Scene(engine)
     try {
-        const tip = new core.TransformNode('tip', scene)
-        const trail = new core.TrailMesh('weapon', tip, scene, .3, 60, false)
-        trail.setEnabled(false)
+        const {WeaponSwingTrail} = loadModule('babylon/gfx/weaponSwingTrail.ts', {'@babylonjs/core': core})
+        const trail = new WeaponSwingTrail(scene)
         const item = Object.create(EquipItem.prototype)
+        const world = core.Matrix.Identity()
         item.weaponTrail = trail
+        item.type = {weaponTipInMesh: core.Vector3.Up()}
+        item.parent = {worldMatrix: world}
         let updates = 0
-        const update = trail.update.bind(trail)
-        trail.update = () => { updates++; update() }
+        const sample = trail.sample.bind(trail)
+        trail.sample = (...args) => { updates++; sample(...args) }
         item.setWeaponTrailEnabled(true)
         for (now = 1000; now < 1150; now += 10) {
-            item.updateWeaponTrailFade()
-            scene.onBeforeRenderObservable.notifyObservers(scene)
+            item.updateWeaponTrail(world, world)
         }
         assert.equal(updates, 0)
-        item.updateWeaponTrailFade()
-        scene.onBeforeRenderObservable.notifyObservers(scene)
+        item.updateWeaponTrail(world, world)
         assert.equal(updates, 1)
         assert.equal(trail.isEnabled(), true)
         item.stopWeaponTrailImmediately()
         item.setWeaponTrailEnabled(true)
         item.setWeaponTrailEnabled(false)
         now += 500
-        item.updateWeaponTrailFade()
-        scene.onBeforeRenderObservable.notifyObservers(scene)
+        item.updateWeaponTrail(world, world)
         assert.equal(updates, 1)
         assert.equal(trail.isEnabled(), false)
 
@@ -329,20 +328,57 @@ test('weapon trail stays stopped during delay and an interrupted swing cannot st
         item.setWeaponTrailEnabled(true, true)
         assert.equal(scene.effectLayers.length, 0)
         now += 100
-        item.updateWeaponTrailFade()
+        item.updateWeaponTrail(world, world)
         const [layer] = scene.effectLayers
         assert.ok(layer?._mainTexture.renderList.includes(trail))
-        assert.ok(trail.diameter > 0.3)
+        assert.ok(trail.radius > 0.3)
         now += 80
-        item.updateWeaponTrailFade()
+        item.updateWeaponTrail(world, world)
         item.setWeaponTrailEnabled(false)
         assert.equal(layer.isEnabled, true)
         now += 180
-        item.updateWeaponTrailFade()
+        item.updateWeaponTrail(world, world)
         assert.equal(layer.isEnabled, false)
         assert.equal(layer._mainTexture.renderList.includes(trail), false)
         item.setWeaponTrailEnabled(true)
-        assert.equal(trail.diameter, 0.3)
+        assert.equal(trail.radius, 0.3)
+    } finally {
+        scene.dispose()
+        engine.dispose()
+    }
+})
+
+test('weapon trail tapers over time at different frame rates and never bridges a teleport', async () => {
+    const core = await import('@babylonjs/core/index.js')
+    const {WeaponSwingTrail} = loadModule('babylon/gfx/weaponSwingTrail.ts', {'@babylonjs/core': core})
+    const engine = new core.NullEngine()
+    const scene = new core.Scene(engine)
+    try {
+        const trail = new WeaponSwingTrail(scene, 32, 200)
+        const tip = core.Vector3.Up()
+        const pose = x => core.Matrix.Translation(x, 0, 0)
+        trail.visibility = .5
+        for (const step of [40, 10, 4]) {
+            trail.reset()
+            for (let t = 0; t <= 400; t += step) trail.sample(t, tip, pose(t / 100), .28)
+            const p = trail.getVerticesData('position'), sweep = trail.getVerticesData('sweep')
+            assert.equal(p[3], 4)
+            assert.ok(Math.abs(sweep[2] - .5) < 1e-5)
+            let previous = Infinity, tail = 0
+            for (; tail < p.length; tail += 9) {
+                const width = p[tail + 7] - p[tail + 1]
+                assert.ok(width >= 0 && width <= previous)
+                previous = width
+                if (sweep[tail + 1] === 1) break
+            }
+            assert.equal(previous, 0)
+            assert.ok(Math.abs(p[tail + 3] - 2) < .02, 'tail is 200 ms behind the tip')
+        }
+        trail.sample(410, tip, pose(20), .28)
+        const p = trail.getVerticesData('position')
+        assert.ok(p.every((value, i) => i % 3 || value === 20))
+        trail.sample(425, tip, pose(20), .28)
+        assert.equal(trail.getVerticesData('sweep')[2], 0, 'stationary blade emits no light')
     } finally {
         scene.dispose()
         engine.dispose()
@@ -367,6 +403,7 @@ test('weapon trail follows the rendered tip for item offsets and full bone attac
         '@/babylon/gfx/weaponLightningEffect': lightning,
         '@/settings/settings': {Settings: {isDetailLevelMedium: () => false}},
         '@/babylon/materials': {Materials: {compactWeaponTrailMaterial: compactMaterial}},
+        '@/babylon/gfx/weaponSwingTrail': loadModule('babylon/gfx/weaponSwingTrail.ts', {'@babylonjs/core': core}),
         '@/babylon/scene/activeMeshFreezer': {ActiveMeshFreezer: {invalidate() {}}},
     }, {now: () => now})
     try {
@@ -394,21 +431,16 @@ test('weapon trail follows the rendered tip for item offsets and full bone attac
         EquipManager.onFrame()
         assert.ok(!scene.particleSystems.some(system => system.name.startsWith('elementalWeaponAura')))
         assert.equal(item.weaponTrail.material, compactMaterial)
-        assert.equal(item.weaponTrail.diameter, 0.13)
-        assert.equal(item.weaponTrail._segments, 16)
+        assert.equal(item.weaponTrail.radius, 0.13)
+        assert.equal(item.weaponTrail.history.length, 16)
         now += 160
         const verifyTrail = () => {
             EquipManager.onFrame()
             scene.onBeforeRenderObservable.notifyObservers(scene)
             const batchMatrix = Matrix.FromArray(type.instanceBuffer).multiply(mesh.getWorldMatrix())
             const expected = Vector3.TransformCoordinates(type.weaponTipInMesh, batchMatrix)
-            assert.ok(Vector3.Distance(item.weaponTrailTip.position, expected) < 1e-5)
-            const trail = item.weaponTrail, points = trail.getVerticesData('position')
-            const center = Vector3.Zero(), section = trail._sectionPolygonPointsCount
-            for (let i = points.length - 3 * (section + 1); i < points.length - 3; i += 3) {
-                center.addInPlaceFromFloats(points[i], points[i + 1], points[i + 2])
-            }
-            assert.ok(Vector3.Distance(center.scaleInPlace(1 / section), expected) < 1e-5)
+            const points = item.weaponTrail.getVerticesData('position')
+            assert.ok(Vector3.Distance(Vector3.FromArray(points, 3), expected) < 1e-5)
             return expected
         }
         const first = verifyTrail()

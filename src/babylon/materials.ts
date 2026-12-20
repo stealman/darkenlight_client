@@ -1,10 +1,11 @@
 import { SharedShadowDepthWrapper } from '@/babylon/scene/lighting/sharedShadowDepthWrapper'
 import {
     Scene,
-    Color3, Constants, DynamicTexture, ShaderMaterial,
+    Color3, Color4, Constants, ShaderMaterial,
     Texture, Vector2, PBRMaterial, StandardMaterial, SpotLight, Vector3,
 } from '@babylonjs/core'
 import { PBRCustomMaterial } from '@babylonjs/materials'
+import { createSwingMaterial } from '@/babylon/gfx/weaponSwingTrail'
 
 // The shared block atlas has 16 columns. An extra atlas width flags an emissive top face.
 export const BLOCK_TOP_GLOW_U_OFFSET = 16
@@ -30,9 +31,10 @@ export const Materials = {
     blockMatTrans: null as PBRCustomMaterial | null,
 
     staticSurfaceMaterial: null as PBRCustomMaterial | null,
-    weaponTrailMaterial: null as StandardMaterial | null,
-    compactWeaponTrailMaterial: null as StandardMaterial | null,
-    powerStrikeWeaponTrailMaterial: null as StandardMaterial | null,
+    arrowTrailMaterial: null as StandardMaterial | null,
+    weaponTrailMaterial: null as ShaderMaterial | null,
+    compactWeaponTrailMaterial: null as ShaderMaterial | null,
+    powerStrikeWeaponTrailMaterial: null as ShaderMaterial | null,
     preciseShotArrowTrailMaterial: null as ShaderMaterial | null,
 
     initialize(scene: Scene) {
@@ -118,9 +120,10 @@ export const Materials = {
             effect?.setFloat('staticSurfacePlayerLightStrength', personalLight?.isEnabled()
                 ? Math.min(personalLight.intensity / 3.5, 1) : 0)
         })
-        this.weaponTrailMaterial = this.createWeaponTrailMaterial(scene)
-        this.compactWeaponTrailMaterial = this.createCompactWeaponTrailMaterial(scene)
-        this.powerStrikeWeaponTrailMaterial = this.createPowerStrikeWeaponTrailMaterial(scene)
+        this.arrowTrailMaterial = this.createArrowTrailMaterial(scene)
+        this.weaponTrailMaterial = createSwingMaterial(scene, 'swordTrailMat', new Color4(.72, .86, 1, .77))
+        this.compactWeaponTrailMaterial = createSwingMaterial(scene, 'compactWeaponTrailMat', new Color4(.78, .87, 1, .56))
+        this.powerStrikeWeaponTrailMaterial = createSwingMaterial(scene, 'powerStrikeWeaponTrailMat', new Color4(1, .53, .17, .78))
         this.preciseShotArrowTrailMaterial = this.createPreciseShotArrowTrailMaterial(scene)
     },
 
@@ -174,37 +177,11 @@ export const Materials = {
         return material
     },
 
-    createWeaponTrailMaterial(scene: Scene): StandardMaterial {
-        const mat = new StandardMaterial('swordTrailMat', scene)
+    createArrowTrailMaterial(scene: Scene): StandardMaterial {
+        const mat = new StandardMaterial('arrowTrailMat', scene)
         mat.disableLighting = true
         mat.emissiveColor = new Color3(1, 1, 1)
         mat.alpha = 0.25
-        return mat
-    },
-
-    createCompactWeaponTrailMaterial(scene: Scene): StandardMaterial {
-        const opacity = new DynamicTexture('compactWeaponTrailOpacity', {width: 2, height: 64}, scene, false)
-        const context = opacity.getContext()
-        // The newest trail segment is at v = 1, corresponding to the top of the uploaded texture.
-        const fade = context.createLinearGradient(0, 0, 0, 64)
-        fade.addColorStop(0, 'rgba(255,255,255,0.9)')
-        fade.addColorStop(0.35, 'rgba(255,255,255,0.52)')
-        fade.addColorStop(0.75, 'rgba(255,255,255,0.1)')
-        fade.addColorStop(1, 'rgba(255,255,255,0)')
-        context.fillStyle = fade
-        context.fillRect(0, 0, 2, 64)
-        opacity.wrapU = Texture.CLAMP_ADDRESSMODE
-        opacity.wrapV = Texture.CLAMP_ADDRESSMODE
-        opacity.update(true)
-
-        const mat = new StandardMaterial('compactWeaponTrailMat', scene)
-        mat.disableLighting = true
-        mat.diffuseColor = Color3.Black()
-        mat.specularColor = Color3.Black()
-        mat.emissiveColor = new Color3(0.9, 0.94, 1)
-        mat.alpha = 0.21
-        mat.disableDepthWrite = true
-        mat.opacityTexture = opacity
         return mat
     },
 
@@ -221,32 +198,6 @@ export const Materials = {
         material.backFaceCulling = false
         material.needDepthPrePass = true
         return material
-    },
-
-    createPowerStrikeWeaponTrailMaterial(scene: Scene): StandardMaterial {
-        const opacity = new DynamicTexture('powerStrikeTrailOpacity', {width: 2, height: 64}, scene, false)
-        const context = opacity.getContext()
-        const fade = context.createLinearGradient(0, 0, 0, 64)
-        fade.addColorStop(0, 'rgba(255,255,255,1)')
-        fade.addColorStop(0.12, 'rgba(255,255,255,0.54)')
-        fade.addColorStop(0.28, 'rgba(255,255,255,0.12)')
-        fade.addColorStop(0.55, 'rgba(255,255,255,0)')
-        context.fillStyle = fade
-        context.fillRect(0, 0, 2, 64)
-        opacity.wrapU = Texture.CLAMP_ADDRESSMODE
-        opacity.wrapV = Texture.CLAMP_ADDRESSMODE
-        opacity.update()
-
-        const mat = new StandardMaterial('powerStrikeWeaponTrailMat', scene)
-        mat.disableLighting = true
-        mat.diffuseColor = Color3.Black()
-        mat.emissiveColor = new Color3(1, 0.61, 0.25)
-        mat.specularColor = Color3.Black()
-        mat.alpha = 0.57
-        mat.alphaMode = Constants.ALPHA_ADD
-        mat.disableDepthWrite = true
-        mat.opacityTexture = opacity
-        return mat
     },
 
     createPreciseShotArrowTrailMaterial(scene: Scene): ShaderMaterial {
