@@ -30,6 +30,7 @@ export const TREE_SHADER = {lighting: 1, bark: 2, relief: 4, snow: 8, reveal: 16
 export const ALL_TREE_SHADER_FEATURES = Object.values(TREE_SHADER).reduce((mask, feature) => mask | feature, 0)
 export const TREE_VARIANT_COUNT = 25
 export const TREE_DEFAULT_SEED = 671439
+export const TREE_NIGHT_FILL = .05
 export const TREE_FACE_BUDGET = {LOW: 2000, MEDIUM: 3800, HIGH: 5000, SHADOW: 360} as const
 export const TREE_BUDGET_MULTIPLIER = {min: 0.5, default: 2, max: 4} as const
 export const TREE_PROTOTYPE_FACE_BUDGET = {LOW: 1650, MEDIUM: 2850, HIGH: 4500} as const
@@ -44,4 +45,12 @@ export function normalizeTreeBudgetMultiplier(multiplier: number) {
 export const TREE_SHAPE_FACES = {wood3: 7, wood6: 16, wood16: 46, leaf: 16, needles: 48, needlesShadow: 32,
     foliageCard: 8, birchCard: 8, roundedFoliageCard: 16, coniferCard: 8, snowCap: 32, boughShadow: 12} as const
 export type TreeShape = keyof typeof TREE_SHAPE_FACES
+
+// Maximum displacement as a fraction of card length, shared by the shader and culling bounds.
+export function foliageTipBend(shape: TreeShape, palette: number, height: number) {
+    if (palette >= 8) return .22 * Math.min(1, Math.max(0, height / .78))
+    if (shape === 'birchCard' || palette === TREE_SPECIES.autumn.foliage) return .195
+    return .09
+}
+
 export const castsLocalTreeShadow = (shape: TreeShape) => shape === 'wood6' || !shape.startsWith('wood')

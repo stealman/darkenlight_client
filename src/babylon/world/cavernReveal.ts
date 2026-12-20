@@ -1,5 +1,6 @@
 import {BoundingInfo, Matrix, Ray, SubMesh, Vector3, Vector4} from '@babylonjs/core'
 import type {Camera, Mesh, PBRMaterial, TransformNode} from '@babylonjs/core'
+import type {Targetable} from '@/gui/targettingManager'
 import {CAVERN_FACE_RANGE_SIZE, type CavernFaceMesh} from './cavernChunks'
 import type {CavernDrawBatch} from './cavernDrawBatch'
 import {projectScreenReveal} from './screenReveal'
@@ -9,9 +10,25 @@ const QUERY_INTERVAL_MS = 45
 const FADE_IN_SECONDS = 0.22
 const FADE_OUT_SECONDS = 0.34
 const BODY_PROBES = [[0, 0.53], [0, 0.20], [0, 0.85], [-0.20, 0.56], [0.20, 0.56]]
+const ARCHWAY_PROBES = [[0, 0.53], [0, 0.12], [0, 1.04], [-0.29, 0.60], [0.29, 0.60]]
 
 type Patch = {min: Vector3; max: Vector3; start: number; count: number}
 type RevealVolume = {frustum: TreeRevealFrustum; plane: Vector4; viewDepth: Vector3}
+
+function patchPlane(volume: RevealVolume | undefined, patch: Patch) {
+    if (!volume) return
+    const {min, max} = patch
+    const {x, y, z, w} = volume.plane
+    if (max.y > w && x * (x > 0 ? max.x : min.x) + y * (y > 0 ? max.z : min.z) + z > 0
+        && volume.frustum.intersects(patch)) return volume.plane
+}
+
+function inForeground(plane: Vector4, positions: Float32Array, a: number, b: number, c: number) {
+    const {x, y, z, w} = plane
+    return Math.max(positions[a + 1], positions[b + 1], positions[c + 1]) > w
+        && Math.max(x * positions[a] + y * positions[a + 2], x * positions[b] + y * positions[b + 2],
+            x * positions[c] + y * positions[c + 2]) + z > 0
+}
 
 const rayBoundsMin = Vector3.Zero(), rayBoundsMax = Vector3.Zero()
 const a = Vector3.Zero(), b = Vector3.Zero(), c = Vector3.Zero()
@@ -32,7 +49,7 @@ export class CavernRevealChunk {
 
     constructor(private readonly mesh: Mesh, {positions, indices, ranges}: CavernFaceMesh, private readonly batch: CavernDrawBatch,
         private readonly revealMaterial: PBRMaterial) {
-        // The reveal pass writes depth and is opaque outside the player cutout.
+        // The reveal pass writes depth and is opaque outside both cutouts.
         // Draw it after water (5) but before nest silk (8), webs (9) and mist (10).
         mesh.alphaIndex = 7
         this.positions = positions
@@ -75,22 +92,20 @@ export class CavernRevealChunk {
         return false
     }
 
-    apply(reveal?: RevealVolume) {
+    apply(player?: RevealVolume, target?: RevealVolume) {
         const {mesh, batch, blended, indices, positions, nextSelection} = this
         nextSelection.length = 0
+        const reveal = player ?? target
         if (reveal) {
-            const {frustum, plane: {x: towardX, y: towardZ, z: offset, w: floorY}} = reveal
             for (const patch of this.patches) {
-                const {min, max, start, count} = patch
-                if (max.y <= floorY || towardX * (towardX > 0 ? max.x : min.x) + towardZ * (towardZ > 0 ? max.z : min.z) + offset <= 0
-                    || !frustum.intersects(patch)) continue
-                // Leave the background in the opaque draw so the blended rock always has something to blend over.
+                const playerPlane = patchPlane(player, patch), targetPlane = patchPlane(target, patch)
+                if (!playerPlane && !targetPlane) continue
+                const {start, count} = patch
+                // Partition once so intersecting circles never draw the same face twice.
                 for (let i = start; i < start + count; i += 3) {
                     const a = indices[i] * 3, b = indices[i + 1] * 3, c = indices[i + 2] * 3
-                    if (Math.max(positions[a + 1], positions[b + 1], positions[c + 1]) <= floorY) continue
-                    const depth = Math.max(towardX * positions[a] + towardZ * positions[a + 2],
-                        towardX * positions[b] + towardZ * positions[b + 2], towardX * positions[c] + towardZ * positions[c + 2]) + offset
-                    if (depth > 0) nextSelection.push(i)
+                    if ((playerPlane && inForeground(playerPlane, positions, a, b, c))
+                        || (targetPlane && inForeground(targetPlane, positions, a, b, c))) nextSelection.push(i)
                 }
             }
         }
@@ -159,36 +174,97 @@ export class CavernRevealChunk {
     }
 }
 
-export class CavernPlayerReveal {
+class RevealCircle {
+    // xy = screen centre, z = inverse squared pixel radius, w = eased strength.
     readonly screen = Vector4.Zero()
-    // The horizontal plane faces the camera, with its offset and the player's floor height in z/w.
     readonly plane = Vector4.Zero()
+    readonly feet = Vector3.Zero()
+    readonly volume: RevealVolume
+    height = 0
+    private radius = 0
     private fade = 0
+    private tracking = false
+    private occluded = false
+
+    constructor(viewDepth: Vector3) {
+        this.volume = {frustum: new TreeRevealFrustum(), plane: Vector4.Zero(), viewDepth}
+    }
+
+    reset() {
+        this.occluded = this.tracking = false
+        this.fade = this.screen.w = this.screen.z = 0
+    }
+
+    project(camera: Camera, feet: Vector3 | undefined, height: number, radius: number, viewChanged: boolean, point: Vector3) {
+        const tracking = !!feet
+        if (!tracking && !this.tracking && !this.fade) return false
+        if (!viewChanged && tracking === this.tracking && (!feet ||
+            (this.feet.equals(feet) && this.height === height && this.radius === radius))) return false
+        this.tracking = tracking
+        if (feet) {
+            this.feet.copyFrom(feet)
+            this.height = height
+            this.radius = radius
+        }
+        // Keep the last world position during fade-out, even if the camera moves.
+        point.copyFrom(this.feet).addInPlaceFromFloats(0, this.height * 0.53, 0)
+        projectScreenReveal(camera, point, this.radius, this.screen, point)
+        return true
+    }
+
+    get needsProbe() { return this.tracking && this.screen.z > 0 }
+    get visible() { return this.screen.z > 0 && (this.occluded || this.fade > 0) }
+
+    query(occluded: boolean, camera: Camera, origin: Vector3, localView: Matrix, viewport: Vector4, ndc: Vector4) {
+        this.occluded = occluded
+        if (!this.visible) return
+        const {feet, screen, volume} = this
+        const dx = camera.globalPosition.x - feet.x, dz = camera.globalPosition.z - feet.z
+        const distance = Math.hypot(dx, dz) || 1
+        const nx = dx / distance, nz = dz / distance
+        this.plane.set(nx, nz, -nx * feet.x - nz * feet.z, feet.y)
+        volume.plane.set(nx, nz, nx * (origin.x - feet.x) + nz * (origin.z - feet.z), feet.y - origin.y)
+        const {x: ox, y: oy, z: width, w: height} = viewport
+        const radius = 1.15 / Math.sqrt(screen.z)
+        const engine = camera.getEngine()
+        const far = engine.useReverseDepthBuffer ? (engine.isNDCHalfZRange ? 0 : -1) : 1
+        ndc.set((screen.x - ox) * 2 / width - 1, (screen.y - oy) * 2 / height - 1, 1, far)
+        volume.frustum.update(localView, ndc, 2 * radius / width, 2 * radius / height, engine.useReverseDepthBuffer)
+    }
+
+    advance(dt: number, waitingForShader: boolean) {
+        const before = this.fade
+        if (this.occluded) {
+            if (!waitingForShader) this.fade = Math.min(1, before + dt / FADE_IN_SECONDS)
+        } else this.fade = Math.max(0, before - dt / FADE_OUT_SECONDS)
+        const t = this.fade
+        this.screen.w = 0.78 * t * t * (3 - 2 * t)
+        return before > 0 && t === 0
+    }
+}
+
+export class CavernReveal {
     private readonly active = new Set<CavernRevealChunk>()
-    private readonly frustum = new TreeRevealFrustum()
     private readonly viewProjection = Matrix.Identity()
     private readonly previousView = Matrix.Identity()
     private readonly localView = Matrix.Identity()
     private readonly viewDepth = Vector3.Zero()
     private readonly localFromWorld = Matrix.Identity()
-    private readonly previousCenter = new Vector3(NaN, NaN, NaN)
-    private readonly previousViewport = Vector4.Zero()
-    private readonly center = Vector3.Zero()
+    private readonly viewport = Vector4.Zero()
     private readonly point = Vector3.Zero()
     private readonly right = Vector3.Zero()
     private readonly ndc = Vector4.Zero()
-    private readonly localPlane = Vector4.Zero()
     private readonly ray = new Ray(Vector3.Zero(), Vector3.Zero())
     private dirty = true
-    private occluded = false
+    private applied = false
     private waitingForShader = false
     private nextQuery = 0
+    private selected: Targetable | null = null
+    readonly player = new RevealCircle(this.viewDepth)
+    readonly target?: RevealCircle
 
-    constructor(private readonly origin: TransformNode) {}
-
-    get strength() {
-        const t = this.fade
-        return 0.78 * t * t * (3 - 2 * t)
+    constructor(private readonly origin: TransformNode, private readonly archways = false) {
+        if (archways) this.target = new RevealCircle(this.viewDepth)
     }
 
     setActive(chunk: CavernRevealChunk, enabled: boolean) {
@@ -200,70 +276,74 @@ export class CavernPlayerReveal {
         this.dirty = true
     }
 
-    update(camera: Camera, feet: Vector3 | null, height: number, dt: number) {
+    update(camera: Camera, feet: Vector3 | null, height: number, dt: number, selected: Targetable | null = null) {
+        const {player, target} = this
         if (!feet || !this.active.size) {
-            if (this.occluded || this.fade || this.screen.z) {
-                for (const chunk of this.active) chunk.apply()
-                this.occluded = false
-                this.waitingForShader = false
-                this.fade = this.screen.z = 0
-                this.previousCenter.set(NaN, NaN, NaN)
-                this.dirty = true
-            }
+            this.selected = null
+            player.reset()
+            target?.reset()
+            this.apply()
+            this.dirty = true
+            this.nextQuery = 0
             return
         }
         const engine = camera.getEngine(), viewport = camera.viewport
         const ox = viewport.x * engine.getRenderWidth(), oy = viewport.y * engine.getRenderHeight()
         const width = viewport.width * engine.getRenderWidth(), heightPx = viewport.height * engine.getRenderHeight()
-        this.center.copyFrom(feet).addInPlaceFromFloats(0, height * 0.53, 0)
         camera.getViewMatrix().multiplyToRef(camera.getProjectionMatrix(), this.viewProjection)
-        if (!this.previousView.equals(this.viewProjection) || !this.previousCenter.equals(this.center)
-            || !this.previousViewport.equalsToFloats(ox, oy, width, heightPx)) {
+        const changed = !this.previousView.equals(this.viewProjection) || !this.viewport.equalsToFloats(ox, oy, width, heightPx)
+        if (changed) {
             this.previousView.copyFrom(this.viewProjection)
-            this.previousCenter.copyFrom(this.center)
-            this.previousViewport.set(ox, oy, width, heightPx)
-            projectScreenReveal(camera, this.center, Math.max(1.25, height * 0.68), this.screen, this.point)
-            this.dirty = true
+            this.viewport.set(ox, oy, width, heightPx)
+        }
+        const radius = this.archways ? Math.max(1.45, height * 0.8) : Math.max(1.25, height * 0.68)
+        if (player.project(camera, feet, height, radius, changed, this.point)) this.dirty = true
+        if (target) {
+            if (this.selected !== selected) {
+                // A new selection must not inherit the previous target's occlusion.
+                if (selected) target.reset()
+                this.selected = selected
+                this.nextQuery = 0
+            }
+            const h = selected?.getModelHeight() ?? 0
+            const r = Math.max(1.45, h * 0.8, (selected?.getBoxSize() ?? 0) * 0.8)
+            if (target.project(camera, selected?.getTargetMarkerPosition?.() ?? selected?.pos, h, r, changed, this.point)) this.dirty = true
         }
         const now = performance.now()
         if (this.dirty && now >= this.nextQuery) {
             this.nextQuery = now + QUERY_INTERVAL_MS
             this.dirty = false
-            this.occluded = this.screen.z > 0 && this.probe(camera, feet, height)
-            this.waitingForShader = false
-            if (this.screen.z > 0 && (this.occluded || this.fade > 0)) {
-                const dx = camera.globalPosition.x - feet.x, dz = camera.globalPosition.z - feet.z
-                const distance = Math.hypot(dx, dz) || 1
-                const nx = dx / distance, nz = dz / distance
-                const origin = this.origin.getAbsolutePosition()
-                this.plane.set(nx, nz, -nx * feet.x - nz * feet.z, feet.y)
-                this.localPlane.set(nx, nz, nx * (origin.x - feet.x) + nz * (origin.z - feet.z), feet.y - origin.y)
-                this.origin.getWorldMatrix().multiplyToRef(this.viewProjection, this.localView)
-                const {x, y, z} = this.screen, radius = 1.15 / Math.sqrt(z)
-                // Only use the four screen sides here. The same foreground plane as the shader classifies the faces.
-                const far = engine.useReverseDepthBuffer ? (engine.isNDCHalfZRange ? 0 : -1) : 1
-                this.ndc.set((x - ox) * 2 / width - 1, (y - oy) * 2 / heightPx - 1, 1, far)
-                this.frustum.update(this.localView, this.ndc, 2 * radius / width, 2 * radius / heightPx, engine.useReverseDepthBuffer)
-                const view = camera.getViewMatrix().m
-                const depthSign = camera.getScene().useRightHandedSystem ? -1 : 1
-                this.viewDepth.set(view[2] * depthSign, view[6] * depthSign, view[10] * depthSign)
-                const reveal = {frustum: this.frustum, plane: this.localPlane, viewDepth: this.viewDepth}
-                for (const chunk of this.active) {
-                    if (!chunk.apply(reveal)) this.dirty = this.waitingForShader = true
-                }
-            }
+            const world = this.origin.getWorldMatrix()
+            world.invertToRef(this.localFromWorld)
+            world.multiplyToRef(this.viewProjection, this.localView)
+            Vector3.TransformCoordinatesToRef(camera.globalPosition, this.localFromWorld, this.ray.origin)
+            camera.getDirectionToRef(Vector3.RightReadOnly, this.right)
+            const view = camera.getViewMatrix().m
+            const sign = camera.getScene().useRightHandedSystem ? -1 : 1
+            this.viewDepth.set(view[2] * sign, view[6] * sign, view[10] * sign)
+            const origin = this.origin.getAbsolutePosition()
+            player.query(player.needsProbe && this.probe(player), camera, origin, this.localView, this.viewport, this.ndc)
+            if (target) target.query(target.needsProbe && this.probe(target), camera, origin, this.localView, this.viewport, this.ndc)
+            this.apply()
         }
-        if (this.occluded && this.waitingForShader) return
-        const before = this.fade
-        this.fade = this.occluded ? Math.min(1, before + dt / FADE_IN_SECONDS) : Math.max(0, before - dt / FADE_OUT_SECONDS)
-        if (before > 0 && this.fade === 0) for (const chunk of this.active) chunk.apply()
+        const playerFinished = player.advance(dt, this.waitingForShader)
+        const targetFinished = target?.advance(dt, this.waitingForShader)
+        if (playerFinished || targetFinished) this.apply()
     }
 
-    private probe(camera: Camera, feet: Vector3, height: number) {
-        this.origin.getWorldMatrix().invertToRef(this.localFromWorld)
-        Vector3.TransformCoordinatesToRef(camera.globalPosition, this.localFromWorld, this.ray.origin)
-        camera.getDirectionToRef(Vector3.RightReadOnly, this.right)
-        for (const [horizontal, vertical] of BODY_PROBES) {
+    private apply() {
+        const player = this.player.visible ? this.player.volume : undefined
+        const target = this.target?.visible ? this.target.volume : undefined
+        if (!player && !target && !this.applied) return
+        this.applied = !!(player || target)
+        this.waitingForShader = false
+        for (const chunk of this.active) {
+            if (!chunk.apply(player, target)) this.dirty = this.waitingForShader = true
+        }
+    }
+
+    private probe({feet, height}: RevealCircle) {
+        for (const [horizontal, vertical] of this.archways ? ARCHWAY_PROBES : BODY_PROBES) {
             this.right.scaleToRef(horizontal * height, this.point)
             this.point.addInPlace(feet).addInPlaceFromFloats(0, vertical * height, 0)
             Vector3.TransformCoordinatesToRef(this.point, this.localFromWorld, this.point)

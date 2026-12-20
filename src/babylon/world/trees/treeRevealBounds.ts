@@ -2,7 +2,7 @@ import { Frustum, Plane, Vector3, Vector4 } from '@babylonjs/core'
 import type { Matrix } from '@babylonjs/core'
 import type { TreeModel } from './treeGenerator'
 import type { TreePlacement } from './treeRenderer'
-import type { TreeShape } from './treeSpecies'
+import { foliageTipBend, type TreeShape } from './treeSpecies'
 
 export interface TreeBounds { min: Vector3, max: Vector3 }
 export interface TreeRevealEntry { placement: TreePlacement, bounds: TreeBounds, transform: Matrix }
@@ -28,6 +28,7 @@ export function getTreeModelBounds(model: TreeModel): TreeModelRevealBounds {
     for (const [shape, parts] of model.shapes) {
         const packed = new Float32Array(parts.length * 6)
         const wood = shape.startsWith('wood')
+        const flexible = shape.endsWith('Card')
         for (let i = 0; i < parts.length; i++) {
             const part = parts[i]
             pieceMin.set(Infinity, Infinity, Infinity)
@@ -39,10 +40,11 @@ export function getTreeModelBounds(model: TreeModel): TreeModelRevealBounds {
                 include(part.radius * part.taper)
             } else {
                 const halfHeight = .56 + 1.25 ** 2 * .6 * Math.abs(part.taper - 1)
+                const windMargin = flexible ? part.length * foliageTipBend(shape, part.palette, part.matrix.m[13]) : 0
                 for (let corner = 0; corner < 8; corner++) {
                     Vector3.TransformCoordinatesFromFloatsToRef(corner & 1 ? part.taper : -part.taper,
                         corner & 2 ? halfHeight : -halfHeight, corner & 4 ? 1.25 : -.5, part.matrix, point)
-                    include(0)
+                    include(windMargin)
                 }
             }
             pieceMin.toArray(packed, i * 6)

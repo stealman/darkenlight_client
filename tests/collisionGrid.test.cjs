@@ -41,7 +41,7 @@ function createLoader(core) {
             const world = id.slice('@/babylon/world/'.length)
             if (id.startsWith('@/babylon/world/') && (
                 (name.startsWith('@/babylon/world/buildings/') && world.startsWith('buildings/')) || world.startsWith('statics/objects/')
-                || ['collisionGrid', 'statics/staticsCodebook', 'statics/staticVariation', 'statics/staticWoodShape',
+                || ['collisionGrid', 'statics/lanternFrame', 'statics/staticsCodebook', 'statics/staticVariation', 'statics/staticWoodShape',
                     'statics/woodPileSupport', 'statics/palisadeWoodJoin', 'trees/treeSpecies', 'trees/treeGroundSurface'].includes(world)
             )) return load(id)
             return {}

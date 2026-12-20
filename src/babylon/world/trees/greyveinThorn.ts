@@ -1,7 +1,11 @@
-import { Matrix, Mesh, Vector2, Vector4, VertexData } from '@babylonjs/core'
+import { ArcRotateCamera, Matrix, Mesh, Vector2, Vector4, VertexData } from '@babylonjs/core'
 import type { Scene, TransformNode } from '@babylonjs/core'
 import { PBRCustomMaterial } from '@babylonjs/materials'
 import { Settings } from '@/settings/settings'
+import { MyPlayer } from '@/data/myPlayer'
+import { Lights } from '@/babylon/scene/lights'
+import { updateTreeWind, WIND_FULL_RADIUS_SQUARED, WIND_RADIUS_SQUARED } from '../foliageMotion'
+import { createMergedShadowSource } from '../mergedSunShadowProxies'
 import { Prefab } from '../worldRenderer'
 import model from '../statics/greyveinThorn.json'
 import { TREE_BARK_SAMPLE, treeBarkTextures } from './treeBark'
@@ -47,14 +51,27 @@ function createGeometry(mesh: Mesh) {
     Object.assign(data, {positions, normals, indices: model.indices})
     data.applyToMesh(mesh)
     mesh.setVerticesData('thornSurface', surface, false, 4)
+    // Rings on the same braid share a phase. Zero drop pins wood, silk and both ends of loops.
+    const swing = new Float32Array(positions.length / 3 * 2)
+    const rings = model.vines
+    for (let i = 0; i < rings.length; i += 4) {
+        const first = rings[i], end = first + rings[i + 1]
+        for (let j = first; j < end; j++) {
+            swing[j * 2] = rings[i + 3] * .001
+            swing[j * 2 + 1] = rings[i + 2] * 2.4
+        }
+    }
+    mesh.setVerticesData('thornSwing', swing, false, 2)
 }
 
-function createThornMaterial(scene: Scene, player: Vector4, target: Vector4, feather: Vector2) {
+function createThornMaterial(scene: Scene, player: Vector4, target: Vector4, feather: Vector2, wind: Vector4) {
     const material = new PBRCustomMaterial('greyveinThorn', scene)
     material.metallic = 0
     material.roughness = 0.96
     material.usePhysicalLightFalloff = false
     material.AddAttribute('thornSurface')
+    material.AddAttribute('thornSwing')
+    material.AddUniform('thornWind', 'vec4', wind)
     material.AddUniform('thornBark', 'sampler2D', treeBarkTextures(scene).color)
     material.AddAttribute('thornFade')
     configureTreeReveal(material, player, target, feather, 'vThornAlpha')
@@ -62,10 +79,28 @@ function createThornMaterial(scene: Scene, player: Vector4, target: Vector4, fea
     // surface, otherwise every intersecting ridge adds another stripe of alpha.
     material.needDepthPrePass = true
     const varyings = 'varying vec4 vThorn; varying float vThornAlpha;'
-    material.Vertex_Definitions(`attribute vec4 thornSurface; attribute float thornFade; ${varyings}`)
+    material.Vertex_Definitions(`attribute vec4 thornSurface; attribute vec2 thornSwing; attribute float thornFade; ${varyings}`)
     material.Vertex_MainBegin(`
         vThorn = thornSurface;
         vThornAlpha = thornFade * mix(1.0, .32, step(1.5, thornSurface.w));
+    `)
+    material.Vertex_After_WorldPosComputed(`
+        if (thornWind.w > 0.0 && thornSwing.x > 0.0) {
+            vec2 root = finalWorld[3].xz;
+            vec2 delta = root - thornWind.xy;
+            float strength = thornWind.w * (1.0 - smoothstep(${WIND_FULL_RADIUS_SQUARED.toFixed(2)},
+                ${WIND_RADIUS_SQUARED.toFixed(2)}, dot(delta, delta)));
+            if (strength > 0.0) {
+                float drop = thornSwing.x;
+                float phase = thornWind.z * 1.08 - dot(root, vec2(.76, -.36)) - .58 * drop;
+                float sway = sin(phase + .63 * sin(thornSwing.y));
+                float curl = sin(1.81 * phase + thornSwing.y - .37 * drop);
+                vec2 tilt = strength * vec2(.068 * sway + .016 * curl, -.035 * sway + .021 * curl);
+                worldPos.xz += tilt * drop;
+                worldPos.y += .5 * drop * dot(tilt, tilt);
+                vPositionW = worldPos.xyz;
+            }
+        }
     `)
     material.Fragment_Definitions(`${varyings}
         ${TREE_BARK_SAMPLE}
@@ -83,6 +118,7 @@ function createThornMaterial(scene: Scene, player: Vector4, target: Vector4, fea
 
 export const GreyveinThornBatch = {
     prefab: null as Prefab | null,
+    shadow: undefined as ReturnType<typeof createMergedShadowSource>,
     instances: [] as {opacity: number}[],
     reveal: {player: Vector4.Zero(), target: Vector4.Zero(), feather: Vector2.Zero(), mesh: null as Mesh | null},
 
@@ -94,10 +130,15 @@ export const GreyveinThornBatch = {
         mesh.receiveShadows = Settings.isShadowsEnabled()
         mesh.setEnabled(false)
         createGeometry(mesh)
+        this.shadow = mesh.receiveShadows ? createMergedShadowSource(mesh, parent, true, {
+            positions: Float32Array.from(model.shadow.positions, mm => mm / 1000),
+            indices: model.shadow.indices,
+        }) : undefined
         const {player, target, feather} = this.reveal
         this.reveal.mesh = mesh
         player.z = target.z = 0
-        const material = createThornMaterial(scene, player, target, feather)
+        const wind = Vector4.Zero()
+        const material = createThornMaterial(scene, player, target, feather, wind)
         mesh.material = material
         const prefab = this.prefab = new Prefab(mesh, false)
         const instances = this.instances = [] as {opacity: number}[]
@@ -105,6 +146,8 @@ export const GreyveinThornBatch = {
         let fades = new Float32Array(0)
         const observer = scene.onBeforeCameraRenderObservable.add(camera => {
             if (!mesh.isEnabled() || !instances.length) return
+            const center = MyPlayer.myChar?.pos ?? (camera instanceof ArcRotateCamera ? camera.target : null)
+            updateTreeWind(wind, Settings.isDetalLevelHigh() && !Lights.indoor ? center : null)
             mesh.getWorldMatrix().multiplyToRef(scene.getTransformMatrix(), worldClip)
             const elapsed = scene.getEngine().getDeltaTime()
             const projection = camera.getProjectionMatrix()
@@ -145,6 +188,7 @@ export const GreyveinThornBatch = {
         if (!this.prefab) return
         const {mesh, matrices} = this.prefab
         this.prefab.setThinInstanceBuffers()
+        this.shadow?.flush(this.prefab.matrixBuffer, matrices.length)
         // All detail levels share a vertex buffer and the trunk-first index order.
         if (matrices.length) mesh.subMeshes[0].indexCount = 3 * model.counts[Settings.detailLevel.level - 1]
         mesh.setEnabled(matrices.length > 0)

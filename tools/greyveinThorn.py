@@ -167,8 +167,24 @@ def vine(x,y,z,length,phase,scale):
              z+scale*.093*(cos(phase+k*1.17)-cos(phase)), scale*.042*(1-(k/6)**2)) for k in range(7)]
 
 
-for x,y,z,d in hangs:
-    stem(vine(x,y,z,d,rand(0,6),1),3,1)
+vines = []
+
+
+def creeper(path, group, anchor_y=None, sides=3):
+    """Keep complete rings together. Side shoots use their parent's suspension point."""
+    first = len(points)
+    stem(path, sides, 1, cap=anchor_y is not None)
+    for i,(_,y,_,radius) in enumerate(path):
+        # A loop is suspended from both ends, so measure its sag below the chord.
+        top = anchor_y if anchor_y is not None else path[0][1]+(path[-1][1]-path[0][1])*i/(len(path)-1)
+        count = sides+1 if radius else 1
+        vines.extend((first, count, group, round((top-y)*1000)))
+        first += count
+    assert first == len(points)
+
+
+for i,(x,y,z,d) in enumerate(hangs):
+    creeper(vine(x,y,z,d,rand(0,6),1),i,y)
 
 
 
@@ -203,9 +219,9 @@ for p,q,r,t,w,turn in twigs[1::2]:
 web([(1.2,4.13,.14),(1.71,4.83,.24),(2.44,5.08,.32),(1.36,6.55,1.71),
      (.37,6.49,1.15),(-.35,5.25,.04)],(1.09,5.36,.71))
 web([(-.47,3.33,1.06),(-.33,3.98,1.86),(-.75,4.56,2.5),(-1.69,4.99,3.68),(-.35,5.25,.04)],(-.65,4.51,1.45))
-for a,b in [(arms[0][3],arms[0][5]),(arms[1][3],arms[1][5]),(arms[7][1],arms[7][3])]:
+for k,(a,b) in enumerate([(arms[0][3],arms[0][5]),(arms[1][3],arms[1][5]),(arms[7][1],arms[7][3])]):
     c,d = Vector(a[:3]),Vector(b[:3])
-    stem([(*(c.lerp(d,i/8)+Vector((0,-sin(pi*i/8)*1.13,0))),.032) for i in range(9)],3,1,False)
+    creeper([(*(c.lerp(d,i/8)+Vector((0,-sin(pi*i/8)*1.13,0))),.032) for i in range(9)],len(hangs)+k)
 # Broken leaders and secondary roots creeping out from the buttresses.
 for i,root in enumerate(roots):
     p = Vector(root[2][:3])
@@ -239,8 +255,8 @@ for p,q,r,t,w,turn in twigs:
     stem([(*q,w*.48),(*b,w*.32),(*(b-turn*.34+Vector((0,rand(.05,.46),0))),0)],3)
     b = r+turn*rand(.12,.43)+Vector((0,.15,0))
     stem([(*r,w*.37),(*b,w*.22),(*(b+Vector((0,.29,0))),0)],3)
-for x,y,z,d in hangs:
-    stem(vine(x,y,z,d*.67,rand(0,6),.65),3,1)
+for i,(x,y,z,d) in enumerate(hangs):
+    creeper(vine(x,y,z,d*.67,rand(0,6),.65),i,y)
 web([(-2.30,4.76,-1.95),(-3.32,4.77,-2.96),(-2.47,6.14,-1.24),(-1.61,6.16,-.58)],(-2.48,5.31,-1.75))
 # Long raised folds follow the grain from each root to the main fork.
 for k in range(12):
@@ -285,11 +301,11 @@ for i,(x,y,z,length) in enumerate(hangs):
         rad = .071+.16*(u**4)
         line.append((x+rad*cos(a), y-u*length*.94+(.32*u**13),
                      z+rad*sin(a),.024*(1-u*u)))
-    stem(line,4,1)
+    creeper(line,i,y,4)
     for j in (4,8,11,14):
         a = Vector(line[j][:3])
         b = a+Vector((sin(j)*.108,-.14,cos(j)*.102))
-        stem([(*a,.018),(*b,.012),(*(b+Vector((.04,-.26,.03))),0)],3,1)
+        creeper([(*a,.018),(*b,.012),(*(b+Vector((.04,-.26,.03))),0)],i,y)
 
 # Callused lips and a charcoal-coloured recess on old limb scars.
 def scar(center, normal, width, length, tilt):
@@ -339,11 +355,16 @@ for arm in arms:
         stem(path,5,steps=3,thickness=BRANCH_WIDTH)
 limits.append(len(faces))
 
-mesh = bpy.data.meshes.new('Greyvein Thorn')
-mesh.from_pydata(points,[],faces)
-assert not mesh.validate()
-mesh.update()
-mesh.calc_loop_triangles()
+def triangulate(name):
+    mesh = bpy.data.meshes.new(name)
+    mesh.from_pydata(points,[],faces)
+    assert not mesh.validate()
+    mesh.update()
+    mesh.calc_loop_triangles()
+    return mesh
+
+
+mesh = triangulate('Greyvein Thorn')
 verts,indices,counts = [],[],[]
 normals = [v.normal.copy() for v in mesh.vertices]
 for a,b in seams:
@@ -364,6 +385,39 @@ for tri in mesh.loop_triangles:
         indices.extend(tri.vertices[:])
 counts.append(len(indices)//3)
 print('Greyvein Thorn triangles',counts)
-target = Path(__file__).resolve().parents[1] / 'src/babylon/world/statics/greyveinThorn.json'
-target.write_text(json.dumps(dict(vertices=verts,indices=indices,counts=counts,coverage=coverage),separators=(',',':'))+'\n')
 bpy.data.meshes.remove(mesh)
+
+# Only the wood skeleton casts shadows. Keep the elbows of the heavy limbs
+# and taper the smaller shoots directly to their tips.
+points.clear()
+style.clear()
+faces.clear()
+seams.clear()
+stem(trunk,6,thickness=TRUNK_WIDTH)
+for root in roots:
+    stem(root,3)
+for arm in arms:
+    stem(arm,4 if arm[0][3]>.25 else 3,thickness=BRANCH_WIDTH)
+for p,q,r,t,w,turn in twigs:
+    path = [(*p,w),(*q,w*.66),(*t,0)] if w>.065 else [(*p,w),(*t,0)]
+    stem(path,3)
+
+mesh = triangulate('Greyvein Thorn Shadow')
+# Weld the UV seams, since the shadow pass only needs positions.
+positions,shadow_indices,remap = [],[],[]
+welded = {}
+for v in mesh.vertices:
+    x,z,y = v.co
+    xyz = tuple(round(n*1000) for n in (x,y,-z))
+    if xyz not in welded:
+        welded[xyz] = len(welded)
+        positions.extend(xyz)
+    remap.append(welded[xyz])
+for tri in mesh.loop_triangles:
+    assert tri.area > 1e-10
+    shadow_indices.extend(remap[i] for i in reversed(tri.vertices[:]))
+bpy.data.meshes.remove(mesh)
+shadow = dict(positions=positions,indices=shadow_indices)
+print('Greyvein Thorn shadow triangles',len(shadow_indices)//3)
+target = Path(__file__).resolve().parents[1] / 'src/babylon/world/statics/greyveinThorn.json'
+target.write_text(json.dumps(dict(vertices=verts,indices=indices,counts=counts,coverage=coverage,shadow=shadow,vines=vines),separators=(',',':'))+'\n')

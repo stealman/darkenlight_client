@@ -1,6 +1,6 @@
 import { Camera, Matrix, Mesh, Quaternion, Scene, TransformNode, Vector2, Vector3, Vector4 } from '@babylonjs/core'
 import type { Material, Observer } from '@babylonjs/core'
-import { SHRUB_MAX_BEND } from '../foliageMotion'
+import { SHRUB_MAX_BEND, updateTreeWind } from '../foliageMotion'
 import type { shrubMotion } from '../foliageMotion'
 import { projectScreenReveal } from '../screenReveal'
 import { createTreeGeometry } from './treeGeometry'
@@ -214,6 +214,7 @@ export class TreeRenderer {
     private readonly targetRevealCenter = Vector3.Zero()
     private readonly revealProjection = Vector3.Zero()
     private readonly revealFeather = Vector2.Zero()
+    private readonly wind = Vector4.Zero()
     private revealRadius = 0
     private targetRevealRadius = 0
     private revealCamera?: Camera
@@ -396,6 +397,10 @@ export class TreeRenderer {
         if (offsetY) this.offsets.set(id, offsetY)
         else this.offsets.delete(id)
         for (const batch of this.batches.values()) batch.setYOffset(id, offsetY)
+    }
+
+    setWindCenter(center: {x: number, z: number} | null) {
+        updateTreeWind(this.wind, this.surfaceDetail === 'HIGH' ? center : null)
     }
 
     setRevealTargets(center: Vector3 | null, target: Vector3 | null = null, camera?: Camera, targetRadius = 0) {
@@ -582,7 +587,8 @@ export class TreeRenderer {
         let material = this.materials.get(key)
         if (!material) {
             material = createTreeMaterial(this.scene, this.surfaceDetail, features, this.reveal, this.targetReveal,
-                this.revealFeather, atlas, wood, shadowOnly ? undefined : this.nightFill, movement, snowCap)
+                this.revealFeather, atlas, wood, shadowOnly ? undefined : this.nightFill, movement, snowCap,
+                !shadowOnly && this.surfaceDetail === 'HIGH' && atlas ? this.wind : undefined)
             this.materials.set(key, material)
         }
         return material

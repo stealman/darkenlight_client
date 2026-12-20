@@ -25,7 +25,7 @@ import type { TreeSnowFootprint, TreeSnowRegion } from './trees/treeGroundSurfac
 import { clearShrubPressure, shrubMotion } from './foliageMotion'
 import type { TreePlacement, TreeRenderer } from './trees/treeRenderer'
 import type { Shrub } from './statics/objects/shrubs'
-import { castsLocalTreeShadow, TREE_SHADER, TREE_SPECIES_BY_TYPE, TREE_VARIANT_COUNT, WORLD_TREE_TYPES } from './trees/treeSpecies'
+import { castsLocalTreeShadow, TREE_NIGHT_FILL, TREE_SHADER, TREE_SPECIES_BY_TYPE, TREE_VARIANT_COUNT, WORLD_TREE_TYPES } from './trees/treeSpecies'
 import type { TreeSurfaceDetail } from './trees/treeSpecies'
 
 const baseTreeFeatures = TREE_SHADER.lighting | TREE_SHADER.reveal
@@ -69,7 +69,7 @@ const placements: TreePlacement[] = []
 const snowFootprints: TreeSnowFootprint[] = []
 const playerCenter = Vector3.Zero()
 const targetCenter = Vector3.Zero()
-const treeNightFill = new Vector2(0, 0.05)
+const treeNightFill = new Vector2(0, TREE_NIGHT_FILL)
 const treeCameraFrustum = new TreeCameraFrustum()
 const treeCameraTile = Vector3.Zero()
 const treeCameraPosition = Vector3.Zero()
@@ -138,11 +138,13 @@ export const TreeManager = {
         treeNightFill.x = Lights.indoor ? 0 : 1 - Lights.daylightFactor
         const node = MyPlayer.myModel?.node
         if (!node || !MyPlayer.myChar) {
+            renderer?.setWindCenter(null)
             renderer?.setRevealTargets(null)
             return
         }
 
         playerCenter.copyFrom(node.getAbsolutePosition()).addInPlaceFromFloats(0, MyPlayer.myChar.getModelHeight() * .55, 0)
+        renderer?.setWindCenter(Lights.indoor ? null : playerCenter)
         const target = TargetingManager.selectedTarget
         if (target && target !== MyPlayer.myChar) {
             const height = target.getModelHeight()

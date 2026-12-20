@@ -1,4 +1,4 @@
-import { Color3, Mesh, MeshBuilder, Scene, StandardMaterial, TransformNode, Vector3 } from '@babylonjs/core'
+import { Color3, Mesh, MeshBuilder, Scene, StandardMaterial, TransformNode, Vector2, Vector3 } from '@babylonjs/core'
 import type { ArcRotateCamera } from '@babylonjs/core'
 import { Lights } from '@/babylon/scene/lights'
 import { StaticsManager } from '@/babylon/world/statics/staticsManager'
@@ -13,7 +13,7 @@ import { getTreeModelBounds } from '@/babylon/world/trees/treeRevealBounds'
 import { TreeRenderer } from '@/babylon/world/trees/treeRenderer'
 import type { TreePlacement } from '@/babylon/world/trees/treeRenderer'
 import { ALL_TREE_SHADER_FEATURES, castsLocalTreeShadow, normalizeTreeBudgetMultiplier, TREE_BUDGET_MULTIPLIER,
-    TREE_DEFAULT_SEED, TREE_PROTOTYPE_FACE_BUDGET, TREE_VARIANT_COUNT, WORLD_TREE_TYPES } from '@/babylon/world/trees/treeSpecies'
+    TREE_DEFAULT_SEED, TREE_NIGHT_FILL, TREE_PROTOTYPE_FACE_BUDGET, TREE_VARIANT_COUNT, WORLD_TREE_TYPES } from '@/babylon/world/trees/treeSpecies'
 import type { TreeDetail, TreeSpecies, TreeSurfaceDetail } from '@/babylon/world/trees/treeSpecies'
 import { WorldDataManager } from '@/data/worldDataManager'
 import { Settings } from '@/settings/settings'
@@ -89,6 +89,7 @@ export function createProceduralTreePreview(scene: Scene, parent: TransformNode,
         <label class="admin-utils__field">Krytí levého horního stromu <output id="treeOpacityValue">100 %</output>
             <input type="range" id="treeOpacity" min="0" max="100" value="100">
         </label>
+        <label class="admin-utils__checkbox"><input type="checkbox" id="treeWind" checked> Vítr ve větvích (HIGH)</label>
         <label class="admin-utils__checkbox"><input type="checkbox" id="treeRevealEnabled"> Výřez kolem postavy</label>
         <label class="admin-utils__field">Poloha postavy kolem stromu
             <input type="range" id="treeRevealAngle" min="-180" max="180" value="0" disabled>
@@ -103,6 +104,7 @@ export function createProceduralTreePreview(scene: Scene, parent: TransformNode,
     const budget = get<HTMLInputElement>('treeBudgetMultiplier')
     const prototype = get<HTMLInputElement>('treePrototype')
     const opacity = get<HTMLInputElement>('treeOpacity')
+    const wind = get<HTMLInputElement>('treeWind')
     const revealEnabled = get<HTMLInputElement>('treeRevealEnabled')
     const revealAngle = get<HTMLInputElement>('treeRevealAngle')
     const stats = get<HTMLOutputElement>('treeStats')
@@ -111,6 +113,7 @@ export function createProceduralTreePreview(scene: Scene, parent: TransformNode,
     let mannequin: Mesh | undefined
     let revealPlot: {position: Vector3, distance: number, view: ArcRotateCamera} | undefined
     const revealCenter = Vector3.Zero()
+    const nightFill = new Vector2(0, TREE_NIGHT_FILL)
     let variants: TreeVariants | undefined
     let poolKey = ''
     let current = DEFAULTS
@@ -150,7 +153,9 @@ export function createProceduralTreePreview(scene: Scene, parent: TransformNode,
     // The light follows the player in game. Keep it beside the trunk for the
     // isolated shadow view and move it with the mannequin during a walk-around.
     scene.onBeforeCameraRenderObservable.add(camera => {
-        if (!activePlots.some(plot => plot.view === camera)) return
+        const plot = activePlots.find(plot => plot.view === camera)
+        if (!plot) return
+        renderer?.setWindCenter(wind.checked && !wind.disabled ? plot : null)
         const light = Lights.personalLight
         const map = Lights.personalShadow?.getShadowMap?.()
         if (!map) return
@@ -175,6 +180,7 @@ export function createProceduralTreePreview(scene: Scene, parent: TransformNode,
         map.resetRefreshCounter()
     })
     scene.onBeforeRenderObservable.add(() => {
+        nightFill.x = Lights.indoor ? 0 : 1 - Lights.daylightFactor
         if (!revealPlot || !revealEnabled.checked || !renderer) return
         const {position, distance, view} = revealPlot
         const angle = view.alpha + Math.PI + Number(revealAngle.value) * Math.PI / 180
@@ -298,12 +304,13 @@ export function createProceduralTreePreview(scene: Scene, parent: TransformNode,
             }, mesh => {
                 Lights.shadow?.removeShadowCaster(mesh, false)
                 Lights.personalShadow?.removeShadowCaster?.(mesh, false)
-            })
+            }, undefined, nightFill)
             renderer.setSurfaceDetail(surfaceDetail, ALL_TREE_SHADER_FEATURES)
             const drawProxy = experimental && !shadowOnly && scene.shadowsEnabled
             const proxies: TreePlacement[] = drawProxy ? placements.map(p =>
                 ({...p, detail: 'SHADOW', shadowOnly: true, opacity: 1})) : []
             renderer.rebuild([...placements, ...proxies])
+            wind.disabled = detail !== 'HIGH' || !usePrototype
             revealEnabled.disabled = shadowOnly
             revealAngle.disabled = shadowOnly || !revealEnabled.checked
             const first = placements[0]

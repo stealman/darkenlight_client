@@ -109,6 +109,94 @@ test('Greyvein Thorn shares a trunk across the three detail levels', () => {
     }
 })
 
+test('Greyvein Thorn wind follows the hanging vines and pins both ends of each loop', () => {
+    const {vertices, vines} = require('../src/babylon/world/statics/greyveinThorn.json')
+    const groups = new Map(), assigned = new Set()
+    for (let i = 0; i < vines.length; i += 4) {
+        const [start, count, group, drop] = vines.slice(i, i + 4)
+        assert.ok(drop >= 0)
+        if (!groups.has(group)) groups.set(group, [])
+        groups.get(group).push(drop)
+        for (let j = start; j < start + count; j++) {
+            assert.equal(vertices[j * 10 + 9], 1)
+            assert.ok(!assigned.has(j))
+            assigned.add(j)
+        }
+    }
+    assert.equal(assigned.size, vertices.filter((v, i) => i % 10 === 9 && v === 1).length)
+    assert.equal(groups.size, 11)
+    for (const [group, drops] of groups) {
+        assert.equal(drops[0], 0)
+        assert.ok(Math.max(...drops) > 1000)
+        if (group >= 8) assert.equal(drops.at(-1), 0)
+    }
+})
+
+test('Greyvein Thorn shares a low-poly shadow across lights and follows the visible instances', async () => {
+    const core = await import('@babylonjs/core')
+    const model = require('../src/babylon/world/statics/greyveinThorn.json')
+    const {positions, indices} = model.shadow
+    assert.ok(indices.length > 0 && indices.length <= 1000 * 3)
+    assert.equal(indices.length % 3, 0)
+    assert.ok(indices.every(i => Number.isInteger(i) && i >= 0 && i < positions.length / 3))
+    const casters = new Set()
+    const Lights = {
+        addShadowCaster(mesh, personal, local) {
+            assert.ok(personal && local)
+            assert.equal(mesh.layerMask, 0)
+            casters.add(mesh)
+        },
+        removeShadowCaster(mesh) { casters.delete(mesh) },
+        updateActorStaticShadowCasters() {},
+        invalidateStaticShadowMaps() {},
+    }
+    const deps = {'@babylonjs/core': core, '@/babylon/scene/lights': {Lights}}
+    const load = file => loadTsWithStubs('src/babylon/world/' + file + '.ts', deps)
+    deps['@/babylon/world/worldInstanceBuffers'] = load('worldInstanceBuffers')
+    deps['../worldRenderer'] = load('worldRenderer')
+    deps['../mergedSunShadowProxies'] = load('mergedSunShadowProxies')
+    deps['@babylonjs/materials'] = await import('@babylonjs/materials')
+    deps['./treeBark'] = {treeBarkTextures: () => ({})}
+    deps['./treeReveal'] = load('trees/treeReveal')
+    deps['../foliageMotion'] = load('foliageMotion')
+    deps['../statics/greyveinThorn.json'] = {default: model}
+    const Settings = {isShadowsEnabled: () => true, detailLevel: {level: 3}}
+    deps['@/settings/settings'] = {Settings}
+    const {GreyveinThornBatch: tree} = deps['./trees/greyveinThorn'] = load('trees/greyveinThorn')
+    const {staticShapeCasters, staticShapeBatches} = load('staticPrismBatch')
+    assert.ok(staticShapeBatches.some(({batch}) => batch === tree))
+    assert.ok(!staticShapeCasters.some(({batch}) => batch === tree))
+    const engine = new core.NullEngine()
+    const scene = new core.Scene(engine)
+    try {
+        tree.initialize(scene, new core.TransformNode('world', scene))
+        const flush = () => {
+            tree.flush()
+            scene.onBeforeRenderObservable.notifyObservers(scene)
+        }
+        for (const level of [3, 2, 1]) {
+            Settings.detailLevel.level = level
+            tree.clear()
+            const x = level * 40
+            tree.add(core.Matrix.RotationY(Math.PI / 2).setTranslationFromFloats(x, 2, 4), {opacity: .6})
+            flush()
+            assert.equal(tree.prefab.mesh.subMeshes[0].indexCount, model.counts[level - 1] * 3)
+            assert.equal(casters.size, 1)
+            const [shadow] = casters
+            assert.equal(shadow.getTotalIndices(), indices.length)
+            const bounds = shadow.getBoundingInfo().boundingBox
+            assert.ok(bounds.minimum.x < x - 5 && bounds.maximum.x > x + 5)
+            assert.ok(bounds.minimum.y < 2 && bounds.maximum.y > 11)
+            assert.ok(bounds.minimum.z < 4 - 7 && bounds.maximum.z > 4 + 7)
+        }
+        tree.clear()
+        flush()
+        assert.equal(casters.size, 0)
+    } finally {
+        engine.dispose()
+    }
+})
+
 test('Blender carvings fit their triangle budgets and have complete vertex attributes', () => {
     for (const [asset, limit] of Object.entries({wheelCross: 350, archedHeadstone: 90, sarcophagus: 160, mourner: 550})) {
         const {positions, normals, tones, uvs, indices} = require('../src/babylon/world/statics/' + asset + '.json')

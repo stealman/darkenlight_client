@@ -366,7 +366,9 @@ export const Renderer = {
         if (this.camera && Lights.indoor && TerrainManager.cavernTerrain) {
             const player = MyPlayer.myChar
             const feet = player && !MyPlayer.worldTransitionPending ? MyPlayer.myModel?.node.getAbsolutePosition() ?? player.pos : null
-            TerrainManager.cavernTerrain.updateView(this.camera, feet, player?.getModelHeight() ?? 0, timeRate)
+            const target = TargetingManager.selectedTarget
+            TerrainManager.cavernTerrain.updateView(this.camera, feet, player?.getModelHeight() ?? 0, timeRate,
+                target === player ? null : target)
         }
         if (MyPlayer.myChar) ActiveMeshFreezer.updateViewPosition(MyPlayer.myChar.pos)
         const camera = this.camera!

@@ -15,6 +15,7 @@ export interface StaticLightProfile {
     priority?: number
     outdoorRangeFactor?: number
     shadowMapSize?: number
+    minShadowRefreshFrames?: number
 }
 
 export interface StaticLightSource {

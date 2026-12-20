@@ -1,5 +1,5 @@
 import { Color3, Mesh, PBRMaterial, PBRMaterialDefines, ShaderMaterial, Texture, TransformNode, VertexData } from '@babylonjs/core'
-import type { Scene, Vector4 } from '@babylonjs/core'
+import type { Scene } from '@babylonjs/core'
 import { PBRCustomMaterial } from '@babylonjs/materials'
 import { buildRockyCavern, type CavernDetail, type CavernLayout } from './rockyCavernSurface'
 import { terrainNoiseShader } from './terrainNoiseShader'
@@ -22,8 +22,7 @@ function cavernAtlas(scene: Scene, file: string, normal: boolean) {
     return texture
 }
 
-export function createCavernRockMaterial(scene: Scene, mask: number, detail: CavernDetail | 'simple',
-    reveal?: {screen: Vector4; plane: Vector4}) {
+export function createCavernRockMaterial(scene: Scene, mask: number, detail: CavernDetail | 'simple', reveal = false) {
     const material = new PBRCustomMaterial(reveal ? 'rockyCavernReveal' : 'rockyCavern', scene)
     material.albedoColor = Color3.White()
     material.metallic = 0
@@ -65,9 +64,10 @@ export function createCavernRockMaterial(scene: Scene, mask: number, detail: Cav
         material.transparencyMode = PBRMaterial.PBRMATERIAL_ALPHABLEND
         material.alpha = 0.999
         material.forceDepthWrite = true
-        material.AddUniform('cavernReveal', 'vec4', reveal.screen)
-        material.AddUniform('cavernRevealPlane', 'vec4', reveal.plane)
-        material.AddUniform('cavernRevealStrength', 'float', 0)
+        material.AddUniform('cavernReveal', 'vec4', null)
+        material.AddUniform('cavernRevealPlane', 'vec4', null)
+        material.AddUniform('cavernTargetReveal', 'vec4', null)
+        material.AddUniform('cavernTargetPlane', 'vec4', null)
     }
     material.AddAttribute('cavernSurface')
     if (active.length > 1) material.AddAttribute('cavernBiome')
@@ -101,6 +101,17 @@ export function createCavernRockMaterial(scene: Scene, mask: number, detail: Cav
         ${active.length > 1 ? 'attribute vec2 cavernBiome; varying vec2 vCavernBiome;' : ''}`)
     material.Vertex_MainBegin(`vCavernSurface = cavernSurface; ${active.length > 1 ? 'vCavernBiome = cavernBiome;' : ''}`)
     material.Fragment_Definitions(`
+        ${reveal ? `
+            float cavernCutout(vec4 circle, vec4 plane, vec3 position) {
+                if (circle.z <= 0.0 || circle.w <= 0.0) return 0.0;
+                vec2 offset = gl_FragCoord.xy - circle.xy;
+                float radiusSquared = dot(offset, offset) * circle.z;
+                if (radiusSquared >= 1.0) return 0.0;
+                float towardCamera = dot(plane.xy, position.xz) + plane.z;
+                float foreground = smoothstep(0.0, 0.82, towardCamera) * smoothstep(0.0, 0.56, position.y - plane.w);
+                return circle.w * foreground * (1.0 - smoothstep(0.5, 1.0, sqrt(radiusSquared)));
+            }
+        ` : ''}
         const float rockyDetail = ${detail === 'HIGH' ? '2.0' : hasRelief ? '1.0' : '0.0'};
         ${terrainNoiseShader}
         ${hasMoss ? terrainContactMossShader : ''}
@@ -289,15 +300,8 @@ export function createCavernRockMaterial(scene: Scene, mask: number, detail: Cav
     `)
     material.Fragment_Before_FragColor(`
         ${reveal ? `
-            finalColor.a = 1.0;
-            if (cavernReveal.z > 0.0) {
-                vec2 offset = gl_FragCoord.xy - cavernReveal.xy;
-                float radius = length(offset) * sqrt(cavernReveal.z);
-                float towardCamera = dot(cavernRevealPlane.xy, vPositionW.xz) + cavernRevealPlane.z;
-                float aboveFloor = vPositionW.y - cavernRevealPlane.w;
-                float foreground = smoothstep(0.0, 0.82, towardCamera) * smoothstep(0.0, 0.56, aboveFloor);
-                finalColor.a -= cavernRevealStrength * foreground * (1.0 - smoothstep(0.5, 1.0, radius));
-            }
+            finalColor.a = 1.0 - max(cavernCutout(cavernReveal, cavernRevealPlane, vPositionW.xyz),
+                cavernCutout(cavernTargetReveal, cavernTargetPlane, vPositionW.xyz));
         ` : ''}
         finalColor.rgb = mix(finalColor.rgb, vec3(0.014, 0.013, 0.014),
             smoothstep(0.02, 0.97, vCavernSurface.x));

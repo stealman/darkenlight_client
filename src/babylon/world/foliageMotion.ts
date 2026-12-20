@@ -6,6 +6,22 @@ export const SHRUB_CONTACT_LIMIT = 2
 export const SHRUB_MAX_BEND = .22
 export const SHRUB_TRAIL_SECONDS = .72
 
+export const WIND_RADIUS_SQUARED = 15 ** 2
+export const WIND_FULL_RADIUS_SQUARED = WIND_RADIUS_SQUARED / 4
+
+export function windGust(seconds: number) {
+    return .73 + .27 * Math.sin(seconds * .63)
+}
+
+export function updateTreeWind(wind: Vector4, center: {x: number, z: number} | null) {
+    if (!center) {
+        wind.w = 0
+        return
+    }
+    const seconds = performance.now() * .001
+    wind.set(center.x, center.z, seconds, windGust(seconds))
+}
+
 export const shrubMotion = {
     clock: Vector2.Zero(),
     impact: Vector4.Zero(),

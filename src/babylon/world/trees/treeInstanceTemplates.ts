@@ -1,6 +1,7 @@
 import { Matrix } from '@babylonjs/core'
 import type { Vector3 } from '@babylonjs/core'
 import type { TreeModel, TreePiece, TreeVariant } from './treeGenerator'
+import { foliageTipBend } from './treeSpecies'
 import type { TreeDetail, TreeShape } from './treeSpecies'
 
 type TreeShapeTemplate = {
@@ -32,7 +33,9 @@ function prepareShape(parts: readonly TreePiece[], rotation: Matrix): TreeShapeT
         treeShape[offset] = part.taper
         treeShape[offset + 1] = part.length
         treeShape[offset + 2] = part.grain
-        treeShape[offset + 3] = part.radius / part.length
+        // Foliage has no wood radius. Pack its wind response in the same instance buffer.
+        treeShape[offset + 3] = part.shape.endsWith('Card')
+            ? foliageTipBend(part.shape, part.palette, part.matrix.m[13]) : part.radius / part.length
         part.startJoint?.toArray(treeJointA, offset)
         part.endJoint?.toArray(treeJointB, offset)
         trunk[i] = Number(!!part.trunk)

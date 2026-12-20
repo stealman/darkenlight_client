@@ -200,11 +200,13 @@ export const BarrelLids = createBarrelBatch('lid')
 const spearGeometry = createFenceSpearGeometry()
 export const FenceSpears = createShapeBatch('fenceSpears', () => spearGeometry)
 
-export const staticShapeBatches = [
+export const staticShapeCasters = [
     {batch: prismBatch, castsSunShadow: true},
     ...StumpBatches.map(batch => ({batch, castsSunShadow: true})),
     {batch: BarrelBodies, castsSunShadow: true},
     {batch: BarrelLids, castsSunShadow: true},
     {batch: FenceSpears, castsSunShadow: true},
-    {batch: GreyveinThornBatch, castsSunShadow: true},
 ]
+
+// The thorn submits its own simplified geometry for both sun and local lights.
+export const staticShapeBatches = [...staticShapeCasters, {batch: GreyveinThornBatch}]

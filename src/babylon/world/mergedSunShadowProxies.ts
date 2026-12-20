@@ -149,9 +149,9 @@ class MergedShadowSource {
 
 const pools = new WeakMap<TransformNode, Map<boolean, MergedShadowPool>>()
 
-export function createMergedShadowSource(mesh: Mesh, parent: TransformNode, allLights: boolean) {
-    const positions = mesh.getVerticesData(VertexBuffer.PositionKind)
-    const indices = mesh.getIndices()
+export function createMergedShadowSource(mesh: Mesh, parent: TransformNode, allLights: boolean, proxy?: ProxyGeometry) {
+    const positions = proxy?.positions ?? mesh.getVerticesData(VertexBuffer.PositionKind)
+    const indices = proxy?.indices ?? mesh.getIndices()
     if (!positions?.length || !indices?.length || positions.length / 3 > MAX_PAGE_VERTICES) return
 
     let parentPools = pools.get(parent)

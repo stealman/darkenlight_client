@@ -306,6 +306,11 @@ export async function installAssetPreview(
     const camp = createPrimitiveCampPreview(scene, camera)
     panel.append(camp.controls)
     const biomes = createStaticBiomePreview(scene, camera, setStaticLighting, () => void show(false))
+    scene.onBeforeCameraRenderObservable.add(view => {
+        if (shrubRenderer && StaticsManager.shrubs.size && view instanceof ArcRotateCamera) {
+            shrubRenderer.setWindCenter(view.target)
+        }
+    })
     controls.prepend(biomes.controls)
     const proceduralTrees = createProceduralTreePreview(scene, parent, parameters, () => void show(false))
     controls.insertBefore(proceduralTrees.controls, parameters.parentElement)
@@ -603,6 +608,8 @@ export async function installAssetPreview(
                 if (specimen) {
                     biomes.frame(specimen.height * .46, Math.min(18, Math.max(8, specimen.height * 1.87, specimen.width * 4.15)),
                         reset || specimen.recenter)
+                } else if (obj?.type === 338) {
+                    biomes.frame(4.4, 18, reset)
                 } else if (obj?.type === 281) {
                     biomes.frame(1.6, 9, reset, obj.renderPosition.x - obj.position.x, obj.renderPosition.z - obj.position.z)
                 } else if (obj?.type === 301) {

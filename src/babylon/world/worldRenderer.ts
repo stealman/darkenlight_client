@@ -33,7 +33,7 @@ import { StoneBatch } from '@/babylon/world/stoneBatch'
 import { taperedBlockBatches } from '@/babylon/world/taperedBlockBatch'
 import { masonryBatches } from '@/babylon/world/masonryBatch'
 import { StaticFireParticleManager } from './statics/staticFireParticleManager'
-import { staticShapeBatches } from '@/babylon/world/staticPrismBatch'
+import { staticShapeBatches, staticShapeCasters } from '@/babylon/world/staticPrismBatch'
 import { StaticSunShadowBoxes } from './sunShadowProxyBatch'
 import { isSnowRoof, outdoorSurfaceHeight } from '@/babylon/world/terrainRoofShape'
 import {
@@ -128,7 +128,7 @@ export const WorldRenderer = {
 
         Lights.addShadowCaster(this.block1.mesh, true, true)
         Lights.addShadowCaster(StoneBatch.prefab!.mesh, true, true, false, true, undefined, false, false)
-        for (const {batch, castsSunShadow} of [...taperedBlockBatches, ...masonryBatches, ...staticShapeBatches]) {
+        for (const {batch, castsSunShadow} of [...taperedBlockBatches, ...masonryBatches, ...staticShapeCasters]) {
             Lights.addShadowCaster(batch.prefab!.mesh, true, true, false, true, undefined, false, castsSunShadow)
         }
         // Transparent/alpha world geometry is not a local static-light caster.

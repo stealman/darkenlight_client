@@ -698,6 +698,79 @@ test('cavern reveal blends foreground faces back to front and keeps the backgrou
     } finally { engine.dispose() }
 })
 
+test('archway cutouts track the target and player independently and start at the arch lip', async () => {
+    const core = await import('@babylonjs/core')
+    const {Vector3, NullEngine, Scene, FreeCamera, TransformNode, Mesh} = core
+    const chunks = load('cavernChunks')
+    const deps = {'@babylonjs/core': core, './cavernChunks': chunks}
+    const {CavernReveal, CavernRevealChunk} = load('cavernReveal', {
+        ...deps, './screenReveal': load('screenReveal', deps), './trees/treeRevealBounds': load('trees/treeRevealBounds', deps),
+    })
+    const {CavernDrawBatch} = load('cavernDrawBatch', {
+        ...deps, '@/babylon/scene/activeMeshFreezer': {ActiveMeshFreezer: {invalidate() {}}},
+    })
+    const {buildCavernArchwayWall} = load('cavernArchwayWall', {'./cavernDecoration': load('cavernDecoration', deps)})
+    const engine = new NullEngine()
+    try {
+        const scene = new Scene(engine)
+        const origin = new TransformNode('origin', scene)
+        origin.position.set(32, 0, 64)
+        const camera = new FreeCamera('camera', new Vector3(32, 11, 56), scene)
+        camera.setTarget(new Vector3(32, 1.3, 64))
+        camera.getViewMatrix(true)
+        const rock = buildCavernArchwayWall({x: 0, z: 0, floor: 0, span: 3, precision: 10, alongX: true, biome: 0,
+            wallAt: () => true, surfaceAt: x => Math.abs(x) > 1.65 ? 2.45 : 0})
+        rock.ranges = new Float32Array([0, rock.indices.length, ...rock.bounds])
+        const mesh = new Mesh('archway', scene)
+        mesh.parent = origin
+        mesh.setVerticesData('position', rock.positions)
+        mesh.setIndices(rock.indices, null, true)
+        mesh.computeWorldMatrix(true)
+        const chunk = new CavernRevealChunk(mesh, rock, new CavernDrawBatch(mesh, rock.ranges), {isReadyForSubMesh: () => true})
+        const arch = new CavernReveal(origin, true)
+        arch.setActive(chunk, true)
+        const player = new Vector3(32, 0, 62)
+        const marker = new Vector3(32.68, 0, 65.35)
+        const target = {pos: player, getTargetMarkerPosition: () => marker, getModelHeight: () => 1.75, getBoxSize: () => .6}
+        const update = (selected, dt = .4) => {
+            arch.nextQuery = 0
+            arch.update(camera, player, 1.75, dt, selected)
+        }
+        update(target)
+        assert.equal(arch.player.screen.w, 0)
+        assert.ok(arch.target.screen.w > 0)
+        assert.equal(mesh.subMeshes.length, 2)
+        arch.update(camera, player, 1.75, .016, {...target, getTargetMarkerPosition: undefined})
+        assert.equal(arch.target.screen.w, 0, 'switching to an unobstructed target clears the last cutout')
+        assert.equal(mesh.subMeshes.length, 1)
+        update(target)
+        player.z = 64.22
+        update(target)
+        assert.ok(arch.player.screen.w > 0 && arch.target.screen.w > 0)
+        assert.equal(mesh.subMeshes[0].indexCount + mesh.subMeshes[1].indexCount, rock.indices.length)
+        const strength = arch.player.screen.w
+        update(null, .1)
+        assert.ok(arch.target.screen.w > 0 && arch.target.screen.w < strength)
+        update(null)
+        assert.equal(arch.target.screen.w, 0)
+        assert.equal(arch.player.screen.w, strength)
+        assert.equal(mesh.subMeshes.length, 2)
+        player.z = 62
+        update(null)
+        assert.equal(mesh.subMeshes.length, 1)
+        assert.deepEqual(mesh.getIndices(), rock.indices)
+        update(target)
+        arch.update(camera, null, 0, .016, target)
+        assert.equal(mesh.subMeshes.length, 1, 'a world transition clears both cutouts')
+        const terrain = new CavernReveal(origin)
+        terrain.setActive(chunk, true)
+        player.z = 64.22
+        terrain.update(camera, player, 1.75, .4, target)
+        assert.equal(terrain.player.screen.w, 0, 'ordinary terrain keeps the original probe tolerance')
+        assert.equal(mesh.subMeshes.length, 1)
+    } finally { engine.dispose() }
+})
+
 test('packed regions preserve seams, walkability and shadow geometry at each detail', () => {
     const chunks = load('cavernChunks')
     const decoration = load('cavernDecoration', {'./cavernChunks': load('cavernChunks')})

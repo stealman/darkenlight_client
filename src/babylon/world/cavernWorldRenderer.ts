@@ -2,6 +2,7 @@ import {Color3, Frustum, Matrix, Mesh, MeshBuilder, MultiMaterial, Plane, Standa
 import type {AbstractMesh, Camera, IndicesArray, LinesMesh} from '@babylonjs/core'
 import {cavernTerrainForType, cavernTileForType, isCavernWall, type CavernBiome} from '@game/world/cavernTerrain'
 import type {MapBlock} from '@/data/worldDataManager'
+import type {Targetable} from '@/gui/targettingManager'
 import {Lights} from '@/babylon/scene/lights'
 import {addPartyLighting} from '@/babylon/scene/lighting/partyLighting'
 import {addImpactLighting} from '@/babylon/scene/lighting/impactLighting'
@@ -22,7 +23,7 @@ import {CAVERN_WEB_GROUP_SIZE, cavernRandom} from './cavernDecoration'
 import {CavernRegionStream} from './cavernRegionStream'
 import {buildCavernWaterGeometry, getCavernWaterLayout, type CavernWaterGeometry} from './cavernWaterLayout'
 import {CavernWaterSurface} from './cavernWaterSurface'
-import {CavernPlayerReveal, CavernRevealChunk} from './cavernReveal'
+import {CavernReveal, CavernRevealChunk} from './cavernReveal'
 import {createCavernMistMaterial, createCavernRockMaterial} from './rockyCavern'
 import {StepMarksRenderer} from './stepMarksRenderer'
 import type {CavernBounds, CavernDetail, CavernSpiderSpawn} from './rockyCavernSurface'
@@ -62,7 +63,9 @@ export class CavernWorldRenderer {
     private readonly waterChunks = new WeakMap<CavernChunk, CavernWaterGeometry | null>()
     private readonly origin: TransformNode
     private readonly materials = new Map<string, CavernMaterials>()
-    private readonly playerReveal: CavernPlayerReveal
+    private readonly terrainReveal: CavernReveal
+    private readonly archwayReveal: CavernReveal
+    private readonly archwayMeshes = new WeakSet<AbstractMesh>()
     private readonly frustum = Array.from({length: 6}, () => new Plane(0, 0, 0, 0))
     private readonly viewProjection = Matrix.Identity()
     private readonly previousViewProjection = Matrix.Identity()
@@ -110,7 +113,8 @@ export class CavernWorldRenderer {
         const scene = parent.getScene()
         this.origin = new TransformNode('cavernTerrainOrigin', scene)
         this.origin.parent = parent
-        this.playerReveal = new CavernPlayerReveal(this.origin)
+        this.terrainReveal = new CavernReveal(this.origin)
+        this.archwayReveal = new CavernReveal(this.origin, true)
         this.mistMaterial = createCavernMistMaterial(scene)
         this.webMaterial = createCavernWebMaterial(this.origin, Lights.personalLight)
         this.mistMaterial.onBindObservable.add(mesh => {
@@ -276,8 +280,9 @@ export class CavernWorldRenderer {
         this.entranceMesh?.setEnabled(true)
     }
 
-    updateView(camera: Camera, feet: Vector3 | null, height: number, dt: number) {
-        this.playerReveal.update(camera, feet, height, dt)
+    updateView(camera: Camera, feet: Vector3 | null, height: number, dt: number, target: Targetable | null) {
+        this.terrainReveal.update(camera, feet, height, dt)
+        this.archwayReveal.update(camera, feet, height, dt, target)
         if (!this.active.size) return
         camera.getViewMatrix().multiplyToRef(camera.getProjectionMatrix(), this.viewProjection)
         if (!this.visibilityDirty && this.previousViewProjection.equals(this.viewProjection)) return
@@ -451,7 +456,7 @@ export class CavernWorldRenderer {
             this.active.delete(entry)
         }
         meshes.rock.setEnabled(enabled)
-        this.playerReveal.setActive(meshes.reveal, enabled)
+        this.terrainReveal.setActive(meshes.reveal, enabled)
         meshes.rubble?.setEnabled(enabled)
         meshes.mist?.setEnabled(enabled)
         if (meshes.webs) {
@@ -504,10 +509,11 @@ export class CavernWorldRenderer {
         mesh.isPickable = false
         const draw = new CavernDrawBatch(mesh, rock.ranges)
         const reveal = new CavernRevealChunk(mesh, rock, draw, materials.reveal)
-        this.playerReveal.setActive(reveal, true)
+        this.archwayMeshes.add(mesh)
+        this.archwayReveal.setActive(reveal, true)
         Lights.addShadowCaster(mesh, true, true, false, true, undefined, true, false)
         return () => {
-            this.playerReveal.setActive(reveal, false)
+            this.archwayReveal.setActive(reveal, false)
             Lights.removeShadowCaster(mesh, true, true)
             Lights.unregisterSharedLightMesh(mesh)
             mesh.dispose()
@@ -521,14 +527,22 @@ export class CavernWorldRenderer {
         if (cached) return cached
         const scene = this.origin.getScene()
         const rock = createCavernRockMaterial(scene, mask, detail)
-        const reveal = createCavernRockMaterial(scene, mask, detail, this.playerReveal)
+        const reveal = createCavernRockMaterial(scene, mask, detail, true)
         addPartyLighting(reveal)
         addImpactLighting(reveal)
         addStaticShaderLighting(reveal)
         StepMarksRenderer.field?.configure(rock, {soil: '1.0', cavern: true})
         StepMarksRenderer.field?.configure(reveal, {soil: '1.0', cavern: true})
-        reveal.onBindObservable.add(() => {
-            reveal.getEffect()?.setFloat('cavernRevealStrength', this.playerReveal.strength)
+        reveal.onBindObservable.add(mesh => {
+            const effect = reveal.getEffect()
+            if (!effect) return
+            const {player, target} = this.archwayMeshes.has(mesh) ? this.archwayReveal : this.terrainReveal
+            effect.setVector4('cavernReveal', player.screen)
+            effect.setVector4('cavernRevealPlane', player.plane)
+            if (target) {
+                effect.setVector4('cavernTargetReveal', target.screen)
+                effect.setVector4('cavernTargetPlane', target.plane)
+            } else effect.setFloat4('cavernTargetReveal', 0, 0, 0, 0)
         })
         const terrain = new MultiMaterial('cavernTerrainPasses-' + mask, scene)
         terrain.subMaterials.push(rock, reveal)

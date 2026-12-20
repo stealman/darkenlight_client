@@ -5,7 +5,7 @@ import { GameShadowGenerator } from '../../scene/lighting/gameShadowGenerator'
 import { terrainNoiseShader } from '../terrainNoiseShader'
 import { configureTerrainNoiseTexture, terrainContactMossShader } from '../terrainSurfaceShader'
 import { woodPatinaShader } from '../woodPatina'
-import { SHRUB_MAX_BEND, SHRUB_TRAIL_SECONDS } from '../foliageMotion'
+import { SHRUB_MAX_BEND, SHRUB_TRAIL_SECONDS, WIND_FULL_RADIUS_SQUARED, WIND_RADIUS_SQUARED } from '../foliageMotion'
 import type { shrubMotion } from '../foliageMotion'
 import { getTreeGroundSurface, treeGroundContourShader, treeRootGroundShader } from './treeGroundSurface'
 import { DARK_BARK, TREE_SHADER, TREE_SPECIES } from './treeSpecies'
@@ -122,7 +122,8 @@ function addShadowDepth(material: Material, scene: Scene) {
 }
 
 export function createTreeMaterial(scene: Scene, detail: TreeSurfaceDetail, features: number, reveal: Vector4, targetReveal: Vector4,
-    revealFeather: Vector2, foliageAtlas?: FoliageAtlas, wood = false, nightFill?: Vector2, movement?: typeof shrubMotion, snowCap = false) {
+    revealFeather: Vector2, foliageAtlas?: FoliageAtlas, wood = false, nightFill?: Vector2, movement?: typeof shrubMotion,
+    snowCap = false, wind?: Vector4) {
     const lighting = (features & TREE_SHADER.lighting) !== 0
     const cutout = lighting && (features & TREE_SHADER.reveal) !== 0
     const cards = foliageAtlas !== undefined
@@ -166,6 +167,11 @@ export function createTreeMaterial(scene: Scene, detail: TreeSurfaceDetail, feat
         material.Fragment_MainBegin(`
             vec4 treeFoliageSample = texture2D(treeFoliageAtlas, vTreeFoliage.xy);
             if (treeFoliageSample.a < vTreeFoliage.z) discard;
+            ${lighting && foliageAtlas === 'conifer' ? `
+            // Compress pale needle highlights before both PBR lighting and the night fill.
+            float needleGreen = treeFoliageSample.g * vTreeColor.g;
+            treeFoliageSample.rgb *= .95 - .20 * smoothstep(.28, .67, needleGreen);
+            ` : ''}
         `)
     }
     if (wood) {
@@ -180,6 +186,7 @@ export function createTreeMaterial(scene: Scene, detail: TreeSurfaceDetail, feat
         material.AddAttribute('treeOpacity')
     }
     for (const attribute of SHAPE_ATTRIBUTES) material.AddAttribute(attribute)
+    let worldMotion = ''
     if (movement) {
         material.AddUniform('shrubMotionClock', 'vec2', movement.clock)
         material.AddUniform('shrubImpact', 'vec4', movement.impact)
@@ -191,7 +198,7 @@ export function createTreeMaterial(scene: Scene, detail: TreeSurfaceDetail, feat
         })
         const influence = movement.contacts.map((_, index) =>
             `shrubContact(root, shrubContactStart${index}, shrubContactMiddle${index}, shrubContactEnd${index})`).join(' + ')
-        material.Vertex_After_WorldPosComputed(`
+        worldMotion = `
             if (treeStyle.z == -1.0 && shrubMotionClock.x < shrubMotionClock.y) {
                 vec3 root = vec3(finalWorld[3].x, treeStyle.w, finalWorld[3].z);
                 float pressure = min(1.0, ${influence});
@@ -223,8 +230,33 @@ export function createTreeMaterial(scene: Scene, detail: TreeSurfaceDetail, feat
                     vPositionW = worldPos.xyz;
                 }
             }
-        `)
+        `
     }
+    if (wind) {
+        material.AddUniform('treeWind', 'vec4', wind)
+        const needle = foliageAtlas === 'conifer' ? '1.0' : foliageAtlas === 'birch' ? '0.0' : 'needleCard'
+        // Use the branch attachment for a shared phase and distance across its vertices.
+        // The slow gust travels across the canopy, the smaller flutter varies by spray.
+        worldMotion += `
+            vec3 attachment = finalWorld[3].xyz;
+            vec2 toPlayer = attachment.xz - treeWind.xy;
+            float distance2 = dot(toPlayer, toPlayer);
+            const float windRadius2 = ${WIND_RADIUS_SQUARED.toFixed(2)};
+            if (treeWind.w > 0.0 && distance2 < windRadius2 && position.z > 0.0) {
+                float strength = treeWind.w * (1.0 - smoothstep(${WIND_FULL_RADIUS_SQUARED.toFixed(2)}, windRadius2, distance2));
+                float tip = position.z * .8;
+                float phase = treeWind.z * 1.34 - dot(attachment, vec3(.76, -.39, -.36));
+                float sway = sin(phase);
+                float flutter = sin(treeWind.z * 3.17 + treeShape.z + position.x * 1.7);
+                // Broad leaves flex through the middle of the card. The stem stays pinned.
+                float flex = tip * mix(mix(.72, 1.0, tip), tip, ${needle});
+                float bend = treeShape.w * length(finalWorld[2].xyz) * flex * strength;
+                worldPos.xyz += bend * vec3(.68 * sway + .22 * flutter, .25 * flutter, -.35 * sway);
+                vPositionW = worldPos.xyz;
+            }
+        `
+    }
+    if (worldMotion) material.Vertex_After_WorldPosComputed(worldMotion)
     const varying = `
         varying vec3 vTreeColor;
         ${cards ? 'varying vec3 vTreeFoliage;' : ''}
@@ -251,7 +283,7 @@ export function createTreeMaterial(scene: Scene, detail: TreeSurfaceDetail, feat
         ${foliageAtlas === 'conifer' ? `
         vec2 tile = vec2(step(.5, fract(treeShape.z)), step(4.5, treeStyle.x));
         float foliageCutoff = ${lighting ? '.28' : '.18'};
-        vTreeColor *= mix(.78, 1.18, smoothstep(.0, 1.14, position.z));
+        vTreeColor *= mix(.78, 1.12, smoothstep(.0, 1.14, position.z));
         vTreeColor -= .66 * max(vTreeColor - 1.24, vec3(0.0));
         ` : foliageAtlas === 'birch' ? `
         if (abs(treeStyle.x - ${DARK_BARK}.0) < .5) vTreeColor *= vec3(.63, .41, .47)
@@ -263,7 +295,7 @@ export function createTreeMaterial(scene: Scene, detail: TreeSurfaceDetail, feat
         bool shrubCard = treeStyle.x >= 7.5;
         float needleCard = step(3.5, treeStyle.x) * (1.0 - step(7.5, treeStyle.x));
         float foliageCutoff = mix(0.23, 0.31, needleCard);
-        vTreeColor *= mix(1.0, 0.82, needleCard);
+        vTreeColor *= mix(1.0, 0.75, needleCard);
         if (shrubCard) {
             vTreeColor *= treeStyle.x < 8.5 ? vec3(.40, .80, .60)
                 : treeStyle.x < 9.5 ? vec3(.27, .57, .39)
@@ -459,7 +491,8 @@ export function createTreeMaterial(scene: Scene, detail: TreeSurfaceDetail, feat
     if (material instanceof PBRCustomMaterial) {
         if (nightFill) {
             material.AddUniform('treeNightFill', 'vec2', nightFill)
-            material.Fragment_Before_Fog('finalColor.rgb += surfaceAlbedo * treeNightFill.x * treeNightFill.y;')
+            const fill = foliageAtlas === 'conifer' ? 'treeNightFill.y * .75' : 'treeNightFill.y'
+            material.Fragment_Before_Fog(`finalColor.rgb += surfaceAlbedo * treeNightFill.x * ${fill};`)
         }
         material.Fragment_Before_Lights(hasSurface
             ? `surfaceAlbedo *= treeSurfaceColor(vPositionW, geometricNormalW, normalW, ${inputTint});`

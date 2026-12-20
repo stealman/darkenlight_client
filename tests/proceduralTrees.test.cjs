@@ -82,6 +82,29 @@ test('Greyvein uses separate sparse crowns and dark bark without recolouring oth
     })
 })
 
+test('tree wind gives sparse leaves more travel and tapers shrubs towards the ground', async () => {
+    await withModuleServer(async server => {
+        const {getTreeInstanceTemplates} = await server.ssrLoadModule('/src/babylon/world/trees/treeInstanceTemplates.ts')
+        const {getTreeModelBounds} = await server.ssrLoadModule('/src/babylon/world/trees/treeRevealBounds.ts')
+        const {Matrix} = await import('@babylonjs/core')
+        function bend(shape, palette, height = 1) {
+            const card = {shape, palette, matrix: Matrix.Translation(0, height, 0), length: 1, taper: 1, radius: 0, tint: 1, grain: 0}
+            const model = {shapes: new Map([[shape, [card]]])}
+            const variant = {yaw: 0, models: {HIGH: model}}
+            const travel = getTreeInstanceTemplates(variant, 'HIGH').get(shape).treeShape[3]
+            assert.ok(Math.abs(getTreeModelBounds(model).max.z - 1.25 - travel) < 1e-6)
+            return travel
+        }
+        const spruce = bend('coniferCard', 4)
+        assert.equal(spruce, Math.fround(.09))
+        assert.ok(bend('foliageCard', 2) > 2 * spruce)
+        assert.ok(bend('birchCard', 7) > 2 * spruce)
+        assert.equal(bend('foliageCard', 8, 0), 0)
+        const lower = bend('foliageCard', 8, .25)
+        assert.ok(lower > 0 && lower < bend('foliageCard', 8, 1))
+    })
+})
+
 test('Frostmere trees share geometry but pack the selected rotation for both passes', async () => {
     await withModuleServer(async server => {
         const {worldTreePrefab} = await server.ssrLoadModule('/src/babylon/world/trees/treePrefabs.ts')

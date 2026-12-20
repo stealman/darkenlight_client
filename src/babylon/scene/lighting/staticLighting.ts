@@ -138,7 +138,7 @@ function sameStaticLightProfile(a: StaticLightProfile, b: StaticLightProfile) {
         && a.castsShadows === b.castsShadows && a.castsActorShadows === b.castsActorShadows
         && (a.direction === b.direction || (a.direction != null && b.direction != null && a.direction.equals(b.direction)))
         && a.angle === b.angle && a.priority === b.priority && a.outdoorRangeFactor === b.outdoorRangeFactor
-        && a.shadowMapSize === b.shadowMapSize
+        && a.shadowMapSize === b.shadowMapSize && a.minShadowRefreshFrames === b.minShadowRefreshFrames
 }
 
 export function registerStaticLight(host: StaticLightingHost, id: string, position: Vector3, profile: StaticLightProfile) {
@@ -430,7 +430,8 @@ function updateStaticSlotShadowState(host: StaticLightingHost, slot: StaticLight
         && sourceActive
         && slot.source?.profile.castsShadows !== false
         && outdoorLightVisible
-    setStaticShadowGeneratorActive(slot.shadow, shadowVisible, slot.actorShadowCasters.size > 0)
+    setStaticShadowGeneratorActive(slot.shadow, shadowVisible, slot.actorShadowCasters.size > 0,
+        slot.source?.profile.minShadowRefreshFrames)
 }
 
 function assignStaticLightSlot(host: StaticLightingHost, slot: StaticLightSlot, source: StaticLightSource) {
@@ -539,7 +540,7 @@ function createStaticShadowGenerator(host: StaticLightingHost, light: SpotLight,
     return shadow
 }
 
-function setStaticShadowGeneratorActive(shadow: ShadowGenerator, active: boolean, hasDynamicCasters = false) {
+function setStaticShadowGeneratorActive(shadow: ShadowGenerator, active: boolean, hasDynamicCasters = false, minRefreshFrames = 0) {
     const darkness = active ? 0 : 1
     const previousDarkness = shadow.getDarkness()
     if (previousDarkness !== darkness) {
@@ -547,7 +548,8 @@ function setStaticShadowGeneratorActive(shadow: ShadowGenerator, active: boolean
     }
     const shadowMap = shadow.getShadowMap()
     const refreshRate = active && hasDynamicCasters
-        ? intermittentShadowRefreshRate(shadow.getLight().getScene().getEngine().getFps(), shadowMap?.refreshRate ?? 0)
+        ? Math.max(minRefreshFrames, intermittentShadowRefreshRate(
+            shadow.getLight().getScene().getEngine().getFps(), shadowMap?.refreshRate ?? 0))
         : RenderTargetTexture.REFRESHRATE_RENDER_ONCE
     if (shadowMap && shadowMap.refreshRate !== refreshRate) {
         shadowMap.refreshRate = refreshRate

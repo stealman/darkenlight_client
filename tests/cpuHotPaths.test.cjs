@@ -335,6 +335,42 @@ test('shadow cadence stays stable near a refresh threshold', () => {
     assert.equal(refreshRate(NaN, 5), 2)
 })
 
+test('a lantern shadow refreshes every fourth frame at 60 FPS only while actors cast shadows', async () => {
+    const core = await import('@babylonjs/core/index.js')
+    const config = loadModule('babylon/scene/lighting/lightConfig.ts', {'@babylonjs/core': core})
+    const {updateStaticLightShadowMode} = loadModule('babylon/scene/lighting/staticLighting.ts', {
+        '@babylonjs/core': core, '@/babylon/scene/lighting/lightConfig': config,
+    })
+    const engine = new core.NullEngine()
+    try {
+        const scene = new core.Scene(engine)
+        const light = new core.SpotLight('lantern', core.Vector3.Up(), core.Vector3.Down(), 2, 1, scene)
+        const shadow = new core.ShadowGenerator(16, light)
+        const map = shadow.getShadowMap()
+        const slot = {shadow, shadowActive: true, source: {profile: {minShadowRefreshFrames: 4}}, actorShadowCasters: new Set([{}])}
+        const host = {staticLightSlots: [slot], localLightFactor: 1, indoor: false}
+        const renders = fps => {
+            engine.getFps = () => fps
+            const frames = []
+            for (let frame = 0; frame < 12; frame++) {
+                updateStaticLightShadowMode(host)
+                if (map._shouldRender()) frames.push(frame)
+            }
+            return frames
+        }
+        assert.deepEqual(renders(60), [0, 4, 8])
+        assert.deepEqual(renders(165), [0, 5, 10])
+        slot.source = {profile: {}}
+        assert.deepEqual(renders(60), [0, 2, 4, 6, 8, 10])
+        slot.actorShadowCasters.clear()
+        slot.source = {profile: {minShadowRefreshFrames: 4}}
+        assert.deepEqual(renders(60), [0])
+        assert.deepEqual(renders(60), [])
+    } finally {
+        engine.dispose()
+    }
+})
+
 test('personal shadows refresh every other frame at 60 FPS at night and indoors', () => {
     const babylon = require('babylonjs')
     const engine = new babylon.NullEngine()
@@ -1439,7 +1475,63 @@ test('tree visibility is reused within a camera tile and refreshed after a viewp
     assert.deepEqual([updates, tests], [4, 3])
 })
 
-test('tree reveal and night lighting update without rebuilding geometry', async () => {
+test('lantern wind pivots only the hanging frame and restores it once outside range', async t => {
+    const core = await import('@babylonjs/core/index.js')
+    const {Observable, Vector2, Vector3} = core
+    const scene = {onBeforeRenderObservable: new Observable()}
+    const uploads = []
+    const player = {pos: new Vector3(3, 0, 4)}
+    const prefab = {matrices: [], mesh: {getScene: () => scene,
+        thinInstancePartialBufferUpdate: (name, data, offset) => uploads.push([name, data.length, offset])}}
+    const add = matrix => prefab.matrices.push(matrix)
+    class BaseStaticObject {
+        constructor(type, position) {this.position = this.renderPosition = position}
+    }
+    let lightProfile
+    const {LanternStand} = loadModule('babylon/world/statics/objects/lanternStand.ts', {
+        '@babylonjs/core': core,
+        '@/babylon/world/statics/objects/baseStaticObject': {BaseStaticObject},
+        '@/babylon/world/masonryBatch': {MasonryBatch: {}},
+        '@/babylon/world/statics/masonryPedestal': {addMasonryPedestal() {}},
+        '@/babylon/world/staticPrismBatch': {StaticPrisms: {prefab, add, addWeatheredWood: add}},
+        '@/babylon/world/statics/staticVariation': loadModule('babylon/world/statics/staticVariation.ts', {}),
+        '@/babylon/materials': {MaterialEnum1: {WOOD_3: {uv: Vector2.Zero()}}},
+        '@/data/myPlayer': {MyPlayer: {worldId: 1, myChar: player}},
+        '@/babylon/scene/renderer': {Renderer: {}},
+        '@/babylon/scene/lights': {Lights: {registerStaticLight(id, pos, profile) {lightProfile = profile}, unregisterStaticLight() {}}},
+        '@/babylon/scene/lighting/lightConfig': loadModule('babylon/scene/lighting/lightConfig.ts', {'@babylonjs/core': core}),
+        '@/babylon/world/statics/staticFireParticleManager': {StaticFireParticleManager: {unregister() {}}},
+        '@/settings/settings': {Settings: {isDetalLevelHigh: () => true}},
+        '../../foliageMotion': loadModule('babylon/world/foliageMotion.ts', {'@babylonjs/core': core}),
+        '../lanternFrame': loadModule('babylon/world/statics/lanternFrame.ts', {'@babylonjs/core': core}),
+    })
+    const stand = new LanternStand(263, player.pos.clone(), Vector2.Zero())
+    stand.render()
+    stand.setLightVisible(true)
+    assert.equal(lightProfile.minShadowRefreshFrames, 4)
+    const rest = Float32Array.from(prefab.matrices.flatMap(m => Array.from(m.m)))
+    const buffer = prefab.matrixBuffer = rest.slice()
+    const start = 3 * 16
+    const anchor = data => [0, 1, 2].map(i => data[start + 12 + i] + .5 * data[start + 4 + i])
+    t.mock.method(performance, 'now', () => 2000)
+    const frame = () => scene.onBeforeRenderObservable.notifyObservers(scene)
+    frame()
+    assert.deepEqual(uploads, [['matrix', 13 * 16, start]])
+    assert.deepEqual(buffer.slice(0, start), rest.slice(0, start))
+    assert.notEqual(buffer[start + 4], 0)
+    assert.ok(anchor(buffer).every((v, i) => Math.abs(v - anchor(rest)[i]) < 1e-6))
+    player.pos.x += 20
+    frame()
+    frame()
+    assert.deepEqual(buffer, rest)
+    assert.equal(uploads.length, 2)
+    stand.onHidden()
+    player.pos.x -= 20
+    frame()
+    assert.equal(uploads.length, 2)
+})
+
+test('tree wind, reveal and night lighting follow the player without rebuilding geometry', async () => {
     const core = await import('@babylonjs/core/index.js')
     const player = {getModelHeight: () => 2}
     const target = {getModelHeight: () => 3, getBoxSize: () => 4, pos: new core.Vector3(8, 1, 9),
@@ -1450,7 +1542,7 @@ test('tree reveal and night lighting update without rebuilding geometry', async 
     const casters = []
     const lights = {indoor: false, daylightFactor: 1, addShadowCaster(_mesh, personal, local) {casters.push([personal, local])}}
     let rebuilds = 0
-    let reveals, nightFill
+    let reveals, nightFill, windCenter
     const {TreeManager: trees} = loadModule('babylon/world/treeManager.ts', {
         '@babylonjs/core': core,
         './collisionGrid': loadModule('babylon/world/collisionGrid.ts', {}),
@@ -1466,6 +1558,7 @@ test('tree reveal and night lighting update without rebuilding geometry', async 
                 addCaster({}, 'needlesShadow', true)
                 addCaster({}, 'foliageCard', false)
             }
+            setWindCenter(center) {windCenter = center}
             setRevealTargets(...args) {reveals = args}
             rebuild() {rebuilds++}
         }},
@@ -1479,6 +1572,7 @@ test('tree reveal and night lighting update without rebuilding geometry', async 
     assert.deepEqual(casters, [[false, false], [true, true], [true, true]])
     assert.deepEqual(nightFill.asArray(), [0, .05])
     assert.deepEqual(reveals[0].asArray(), [2, 1.1, 3])
+    assert.equal(windCenter, reveals[0])
     assert.deepEqual(reveals[1].asArray(), [8.5, 1.5 + 3 * .55, 9])
     assert.equal(reveals[3], 4 * .8)
     targeting.selectedTarget = player
@@ -1491,5 +1585,6 @@ test('tree reveal and night lighting update without rebuilding geometry', async 
     trees.onFrame()
     assert.deepEqual(nightFill.asArray(), [0, .05])
     assert.deepEqual(reveals, [null])
+    assert.equal(windCenter, null)
     assert.equal(rebuilds, 0)
 })
