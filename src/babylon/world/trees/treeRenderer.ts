@@ -1,3 +1,4 @@
+import type { IdlePreparation } from '../../scene/idlePreparation'
 import { Camera, Matrix, Mesh, Quaternion, Scene, TransformNode, Vector2, Vector3, Vector4 } from '@babylonjs/core'
 import type { Material, Observer } from '@babylonjs/core'
 import { SHRUB_MAX_BEND, updateTreeWind } from '../foliageMotion'
@@ -99,15 +100,10 @@ class TreeBatch {
         }
     }
 
-    async warmUp() {
-        const {mesh} = this
-        if (!this.capacity) this.reserve(1)
-        if (!this.count) mesh.thinInstanceCount = 1
-        try {
-            await mesh.material?.forceCompilationAsync(mesh, {useInstances: true})
-        } finally {
-            if (!this.count) mesh.thinInstanceCount = 0
-        }
+    queueShader(queue: IdlePreparation) {
+        if (!this.count) queue.addInstances(this.mesh, () => {
+            if (!this.capacity) this.reserve(1)
+        })
     }
 
     add(placement: TreePlacement, shape: PackedShape, bounds: TreeBounds) {
@@ -539,7 +535,7 @@ export class TreeRenderer {
         return {colorBatches, casterBatches, triangles}
     }
 
-    async warmUp() {
+    warmUp(queue: IdlePreparation) {
         const active = [...this.batches.values()].filter(batch => batch.count > 0)
         if (!active.length) return
         const representatives = new Map(active.map(batch => [batch.mesh.material, batch]))
@@ -554,7 +550,7 @@ export class TreeRenderer {
                 representatives.set(material, this.batches.get(key) ?? this.createBatch(key, shape, false, cutout))
             }
         }
-        await Promise.all([...representatives.values()].map(batch => batch.warmUp()))
+        for (const batch of representatives.values()) batch.queueShader(queue)
     }
 
     dispose() {

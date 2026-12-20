@@ -74,7 +74,7 @@ import {
     updateSharedLightMeshes,
     warmActorMaterial,
     warmLocalPlayerLightMaterial,
-    warmUpPooledActorShaders,
+    warmUpVisibleShaders,
     warmUpShadowCasterShaders,
 } from '@/babylon/scene/lighting/meshLighting'
 
@@ -313,7 +313,7 @@ export const Lights = {
         return DEFAULT_ENVIRONMENT_INTENSITY * getBrightnessIntensityFactor(Settings.brightness)
     },
 
-    async warmUpDayNightCycle(onProgress?: (completed: number, total: number) => void) {
+    async warmUpDayNightCycle(onProgress?: (completed: number, total: number) => void, whileWaiting?: () => void) {
         if (this.dayNightShadersWarmed) {
             onProgress?.(1, 1)
             return
@@ -324,7 +324,8 @@ export const Lights = {
         try {
             this.onFrame(0)
             scene.markAllMaterialsAsDirty(Material.LightDirtyFlag)
-            await scene.whenReadyAsync()
+            scene.render()
+            await warmUpVisibleShaders(scene, onProgress, whileWaiting)
             if (Settings.isShadowsEnabled()) {
                 await warmUpShadowCasterShaders(this)
                 warmUpStaticShadowMaps(this)
@@ -342,7 +343,7 @@ export const Lights = {
 
     async warmUpDestinationShaders() {
         this.destinationShadersPending = false
-        const pending = [warmUpPooledActorShaders(this)]
+        const pending = [warmUpVisibleShaders(this.sunLight.getScene())]
         if (Settings.isShadowsEnabled()) pending.push(warmUpShadowCasterShaders(this))
         await Promise.all(pending)
     },

@@ -13,6 +13,7 @@ export interface LocalWorldBundle {
 
 /** Main-thread map templates are independent of the simulation and save slot. */
 export const localWorldMaps = new Map<number, CompiledMap>()
+export const localMonsterSpawns = new WeakMap<CompiledMap, readonly CavernWorldSpawn[]>()
 export const localCavernSpiderSpawns = new Map<number, CavernSpiderSpawn[]>()
 
 async function openWorldBundle(baseUrl: string) {
@@ -73,7 +74,10 @@ export async function loadWorldBundle(baseUrl: string): Promise<LocalWorldBundle
     for (const [id, path] of Object.entries(manifest.terrainMaps)) {
         const worldId = Number(id)
         if (!Number.isSafeInteger(worldId) || worldId <= 0) throw new Error('Invalid compiled world ID')
-        maps.push({worldId, map: decodeCompiledMap(await read(path as string))})
+        const map = decodeCompiledMap(await read(path as string))
+        const spawns = definitions.worlds?.find(world => world.id === worldId)?.spawns
+        if (spawns) localMonsterSpawns.set(map, spawns)
+        maps.push({worldId, map})
     }
     const navigation: CompiledNavigation[] = []
     for (const {worldId} of maps) {

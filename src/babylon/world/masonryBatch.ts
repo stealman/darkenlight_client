@@ -1,4 +1,5 @@
-import { Mesh, ShadowDepthWrapper, Texture, Vector2, Vector3, VertexData } from '@babylonjs/core'
+import { SharedShadowDepthWrapper } from '@/babylon/scene/lighting/sharedShadowDepthWrapper'
+import { Mesh, Texture, Vector2, Vector3, VertexData } from '@babylonjs/core'
 import type { Matrix, Scene, TransformNode } from '@babylonjs/core'
 import { PBRCustomMaterial } from '@babylonjs/materials'
 import { Settings } from '@/settings/settings'
@@ -300,7 +301,7 @@ function createMaterial(scene: Scene, weathering: boolean, topWeathering: boolea
         #endif
     `)
     if (houseInstances) configureHouseReveal(material, 'floor(vMasonryHouse.x * 0.5 + 0.25)', 'mod(vMasonryHouse.x, 2.0) > 0.5', blended)
-    if (!houseInstances) material.shadowDepthWrapper = new ShadowDepthWrapper(material, scene, {standalone: true})
+    if (!houseInstances) material.shadowDepthWrapper = new SharedShadowDepthWrapper(material, scene, {standalone: true})
     return {material, contact}
 }
 

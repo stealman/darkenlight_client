@@ -5,6 +5,7 @@ import {
     Mesh,
     PBRBaseMaterial,
     PrepareDefinesForFrameBoundValues,
+    type Scene,
     ShadowGenerator,
     SpotLight,
     StandardMaterial,
@@ -252,22 +253,17 @@ export async function compileActorLightVariants(host: MeshLightingHost, mesh: Ab
     }
 }
 
-export async function warmUpPooledActorShaders(host: MeshLightingHost) {
-    // Hidden actors miss the destination's first draw. Check their actual
-    // submeshes without borrowing the mesh or overriding lights while awaiting.
-    const materials = new Set<Material>()
+export async function warmUpVisibleShaders(scene: Scene, onProgress?: (completed: number, total: number) => void,
+    whileWaiting?: () => void) {
+    // Scene.whenReadyAsync also compiles every disabled prefab and empty
+    // batch. Use the camera selection made by the preceding draw instead.
+    const active = scene.getActiveMeshes()
     const pending: (() => boolean)[] = []
-    for (const mesh of host.actorLightMeshes) {
-        const material = mesh.material
-        if (!material || mesh.isDisposed() || mesh.isEnabled() || materials.has(material) || !mesh.subMeshes?.length) continue
-        materials.add(material)
-        updateActorLightMesh(host, mesh)
-        for (const subMesh of mesh.subMeshes) {
-            pending.push(() => mesh.isDisposed() || mesh.isEnabled() || mesh.material !== material
-                || !host.actorLightMeshes.has(mesh) || material.isReadyForSubMesh(mesh, subMesh, false))
-        }
+    for (let i = 0; i < active.length; i++) {
+        const mesh = active.data[i]
+        pending.push(() => mesh.isDisposed() || !mesh.isEnabled() || mesh.isReady(true))
     }
-    await waitForShaderPasses(pending, 'pooled actor')
+    await waitForShaderPasses(pending, 'visible', onProgress, whileWaiting)
 }
 
 export async function warmUpShadowCasterShaders(host: MeshLightingHost) {
@@ -289,14 +285,14 @@ export async function warmUpShadowCasterShaders(host: MeshLightingHost) {
             for (const child of mesh.getChildMeshes()) meshes.add(child)
         }
         for (const mesh of meshes) {
-            if (!(mesh instanceof Mesh) || !mesh.geometry || mesh.isDisposed()) continue
+            if (!(mesh instanceof Mesh) || !mesh.geometry || mesh.isDisposed() || !mesh.isEnabled()) continue
             for (const subMesh of mesh.subMeshes) {
                 const material = subMesh.getMaterial()
                 if (!material) continue
                 const transparent = material.needAlphaBlendingForMesh(mesh)
                 if (transparent && !generator.transparencyShadow) continue
                 pending.push(() => {
-                    if (mesh.isDisposed()) return true
+                    if (mesh.isDisposed() || !mesh.isEnabled()) return true
                     // A retained thin-instance buffer can be empty at the spawn point.
                     // Compile with the draw layout it uses when populated.
                     const count = mesh.thinInstanceCount
@@ -323,16 +319,20 @@ export async function warmUpShadowCasterShaders(host: MeshLightingHost) {
     await waitForShaderPasses(pending, 'shadow caster')
 }
 
-async function waitForShaderPasses(pending: (() => boolean)[], label: string) {
-    const deadline = performance.now() + 10_000
+async function waitForShaderPasses(pending: (() => boolean)[], label: string,
+    onProgress?: (completed: number, total: number) => void, whileWaiting?: () => void) {
+    const deadline = performance.now() + (label === 'visible' ? 60_000 : 10_000)
     let waiting = pending
     while (waiting.length > 0) {
+        const before = waiting.length
         waiting = waiting.filter(check => !check())
+        if (before !== waiting.length) onProgress?.(pending.length - waiting.length, pending.length)
         if (!waiting.length) return
         if (performance.now() >= deadline) {
             console.warn(`Timed out warming ${waiting.length} ${label} shader passes`)
             return
         }
+        whileWaiting?.()
         await new Promise(resolve => setTimeout(resolve, 16))
     }
 }

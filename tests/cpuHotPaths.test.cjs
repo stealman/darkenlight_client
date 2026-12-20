@@ -246,21 +246,22 @@ test('PCF and campfires retain separate depth effects when a shared caster becom
         new core.FreeCamera('camera', core.Vector3.Zero(), scene)
         const mesh = core.MeshBuilder.CreateBox('camp', {}, scene)
         const material = mesh.material = new core.StandardMaterial('camp', scene)
-        const wrapper = material.shadowDepthWrapper = new core.ShadowDepthWrapper(material, scene, {standalone: true})
+        const {SharedShadowDepthWrapper} = loadModule('babylon/scene/lighting/sharedShadowDepthWrapper.ts', {'@babylonjs/core': core})
+        const wrapper = material.shadowDepthWrapper = new SharedShadowDepthWrapper(material, scene, {standalone: true})
         const sub = mesh.subMeshes[0]
         const create = name => new GameShadowGenerator(64, new core.SpotLight(name, core.Vector3.Up(),
             core.Vector3.Down(), 2, 3, scene))
-        const player = create('player'), fire = create('fire')
+        const player = create('player'), fire = create('fire'), second = create('second')
         player.usePercentageCloserFiltering = true
-        fire.usePoissonSampling = true
+        fire.usePoissonSampling = second.usePoissonSampling = true
         const check = generator => {
             const pass = generator.getShadowMap().renderPassId
             engine.currentRenderPassId = pass
-            engine.setColorWrite(generator === fire)
+            engine.setColorWrite(!generator.usePercentageCloserFiltering)
             scene.incrementRenderId()
             mesh._markSubMeshesAsAttributesDirty()
             const ready = generator.isReady(sub, false, false)
-            assert.equal(engine.getColorWrite(), generator === fire)
+            assert.equal(engine.getColorWrite(), !generator.usePercentageCloserFiltering)
             return ready && wrapper.getEffect(sub, generator, pass).effect
         }
         for (const generator of [player, fire]) {
@@ -273,6 +274,12 @@ test('PCF and campfires retain separate depth effects when a shared caster becom
             assert.equal(check(player).uniqueId, pcf.uniqueId)
             assert.equal(check(fire).uniqueId, poisson.uniqueId)
         }
+        assert.equal(check(second), poisson)
+        assert.notEqual(wrapper.getEffect(sub, fire, fire.getShadowMap().renderPassId),
+            wrapper.getEffect(sub, second, second.getShadowMap().renderPassId))
+        fire.usePercentageCloserFiltering = true
+        assert.equal(check(fire), pcf)
+        assert.equal(check(second).defines, poisson.defines)
         wrapper.isReadyForSubMesh = () => { throw new Error('test failure') }
         assert.throws(() => check(player), /test failure/)
         assert.equal(engine.getColorWrite(), false)
@@ -495,9 +502,9 @@ test('moving and frozen cameras reuse only clean main-pass shader variants and s
     }
 })
 
-test('destination warm-up deduplicates hidden actors and restores the pass even on shadow failure', async () => {
+test('destination warm-up only checks active meshes and restores the pass even on shadow failure', async () => {
     const core = await import('@babylonjs/core/index.js')
-    const {resetMeshLighting, warmUpPooledActorShaders, warmUpShadowCasterShaders} =
+    const {resetMeshLighting, warmUpVisibleShaders, warmUpShadowCasterShaders} =
         loadModule('babylon/scene/lighting/meshLighting.ts', {
             '@babylonjs/core': core,
             '@/babylon/scene/lighting/staticLighting': {getActorStaticLightLimit: () => 0, getStaticLightLimit: () => 0},
@@ -517,19 +524,18 @@ test('destination warm-up deduplicates hidden actors and restores the pass even 
             host.actorLightMeshes.add(mesh)
             return mesh
         })
-        let checks = 0
-        material.isReadyForSubMesh = mesh => {
-            checks++
-            assert.equal(mesh, actors[1])
-            assert.deepEqual(mesh.lightSources, [host.personalLight])
+        const checks = []
+        scene.getActiveMeshes = () => ({length: 2, data: actors})
+        for (const actor of actors) actor.isReady = complete => {
+            checks.push([actor.name, actor === actors[0], complete])
             return true
         }
-        await warmUpPooledActorShaders(host)
-        assert.equal(checks, 1)
+        await warmUpVisibleShaders(scene)
+        assert.deepEqual(checks, [['actor', true, true]])
         const pass = engine.currentRenderPassId
         const shadowPass = engine.createRenderPassId('personal shadow')
         host.personalShadow = {
-            getShadowMap: () => ({renderList: [actors[1]], renderPassId: shadowPass}),
+            getShadowMap: () => ({renderList: actors, renderPassId: shadowPass}),
             usePercentageCloserFiltering: true,
             isReady() {
                 assert.equal(engine.currentRenderPassId, shadowPass)
@@ -546,11 +552,24 @@ test('destination warm-up deduplicates hidden actors and restores the pass even 
     }
 })
 
+test('visible shader wait only advances terrain work while a camera shader is pending', async () => {
+    const {warmUpVisibleShaders} = loadModule('babylon/scene/lighting/meshLighting.ts', {})
+    let uploads = 0
+    const ready = {isDisposed: () => false, isEnabled: () => true, isReady: () => true}
+    const pending = {...ready, isReady: () => uploads === 1}
+    const scene = {getActiveMeshes: () => ({length: 2, data: [ready, pending]})}
+    const progress = []
+    await warmUpVisibleShaders(scene, (done, count) => progress.push([done, count]), () => { uploads++ })
+    assert.deepEqual(progress, [[1, 2], [2, 2]])
+    assert.equal(uploads, 1)
+    await warmUpVisibleShaders(scene, undefined, () => { uploads++ })
+    assert.equal(uploads, 1)
+})
+
 test('world shaders overlap across materials and warm the depth pre-pass in isolation', async () => {
     const {warmUpWorldInstanceMaterials} = loadModule('babylon/world/worldInstanceBuffers.ts', {})
     const started = []
     const finish = []
-    const progress = []
     let colorWrite = true
     const engine = {
         getCaps: () => ({parallelShaderCompile: {}}),
@@ -570,7 +589,7 @@ test('world shaders overlap across materials and warm the depth pre-pass in isol
     const shared = material()
     const warming = warmUpWorldInstanceMaterials([
         mesh('ground', shared), mesh('edge', shared), mesh('grass', material()), mesh('glass', material(true)),
-    ], (completed, total) => progress.push([completed, total]))
+    ])
     assert.deepEqual(started, [['ground', true], ['grass', true]])
     for (let i = 0; i < 5; i++) {
         assert.ok(finish.length)
@@ -579,7 +598,6 @@ test('world shaders overlap across materials and warm the depth pre-pass in isol
     }
     await warming
     assert.deepEqual(started, [['ground', true], ['grass', true], ['edge', true], ['glass', true], ['glass', false]])
-    assert.deepEqual(progress, [[0, 4], [1, 4], [2, 4], [3, 4], [4, 4]])
     assert.equal(colorWrite, true)
 })
 
@@ -1588,4 +1606,138 @@ test('tree wind, reveal and night lighting follow the player without rebuilding 
     assert.deepEqual(reveals, [null])
     assert.equal(windCenter, null)
     assert.equal(rebuilds, 0)
+})
+
+test('idle preparation discards stale work on movement, respects frame budget and deduplicates across stops', ({mock}) => {
+    const {IdlePreparation} = loadModule('babylon/scene/idlePreparation.ts', {})
+    const queue = new IdlePreparation()
+    let now = 0
+    mock.method(performance, 'now', () => now)
+    const calls = []
+    const shared = {}
+    function frame(at, moving = false, spent = 0) {
+        now = at + spent
+        queue.update(at, moving, q => {
+            q.add(shared, () => calls.push('shared'))
+            q.add(shared, () => calls.push('duplicate'))
+            q.add({}, () => calls.push(at))
+        })
+    }
+    frame(0)
+    frame(150)
+    frame(400)
+    frame(420, false, 25)
+    assert.deepEqual(calls, [])
+    frame(450)
+    frame(460)
+    frame(480, true)
+    frame(1000)
+    frame(1400)
+    frame(1430)
+    assert.deepEqual(calls, ['shared', 1400])
+})
+
+test('idle preparation bounds pending async jobs and never chains another job during movement', async ({mock}) => {
+    const {IdlePreparation} = loadModule('babylon/scene/idlePreparation.ts', {})
+    const queue = new IdlePreparation()
+    mock.method(performance, 'now', () => 0)
+    const keys = [{id: 1}, {id: 2}, {id: 3}]
+    const started = [], finish = []
+    function collect(q) {
+        for (const key of keys) q.add(key, () => new Promise(resolve => {
+            started.push(key)
+            finish.push(resolve)
+        }))
+    }
+    for (const at of [0, 400, 420, 600, 800]) queue.update(at, false, collect)
+    assert.deepEqual(started, keys.slice(0, 2))
+    queue.update(900, true, collect)
+    finish[0]()
+    await Promise.resolve()
+    queue.update(1100, true, collect)
+    queue.update(1300, false, collect)
+    assert.equal(started.length, 2)
+    queue.update(1700, false, collect)
+    queue.update(1720, false, collect)
+    assert.deepEqual(started, keys)
+    finish[1]()
+    finish[2]()
+})
+
+test('idle preparation only borrows a hidden batch synchronously and skips a batch activated before its turn', ({mock}) => {
+    const {IdlePreparation} = loadModule('babylon/scene/idlePreparation.ts', { '@babylonjs/core': require('babylonjs') })
+    const queue = new IdlePreparation()
+    mock.method(performance, 'now', () => 0)
+    const calls = []
+    function batch() {
+        return {
+            enabled: false, isDisposed: () => false, isEnabled() { return this.enabled },
+            doNotSyncBoundingInfo: false, thinInstanceCount: 0, subMeshes: [{}],
+            getVertexBuffer: () => null,
+            thinInstanceSetBuffer(kind, data) {
+                this.thinInstanceCount = data ? 1 : 0
+                calls.push([kind, this.thinInstanceCount])
+            },
+            material: {isReadyForSubMesh(mesh, sub, instanced) { calls.push([mesh.thinInstanceCount, instanced]); return false }},
+        }
+    }
+    const hidden = batch(), activated = batch()
+    const collect = q => { q.addInstances(hidden); q.addInstances(activated) }
+    queue.update(0, false, collect)
+    queue.update(400, false, collect)
+    queue.update(420, false, collect)
+    activated.enabled = true
+    queue.update(600, false, collect)
+    assert.deepEqual(calls, [['matrix', 1], [1, true], ['matrix', 0]])
+    assert.equal(hidden.thinInstanceCount, 0)
+    assert.equal(hidden.doNotSyncBoundingInfo, false)
+})
+
+test('idle monster preparation combines nearby live entities and current world spawn groups by distance', () => {
+    const types = [1, 2, 3, 4].map(id => ({id, templateId: id, group: {id: id < 3 ? 10 : 20}}))
+    const localWorldMaps = new Map([[1, {}], [2, {}]])
+    const localMonsterSpawns = new WeakMap([
+        [localWorldMaps.get(1), [{x: 40, z: 50, grp: 10}, {x: 500, z: 100, mtp: 4}]],
+        [localWorldMaps.get(2), [{x: 49, z: 50, mtp: 4}]],
+    ])
+    const calls = []
+    const {MonsterManager} = loadModule('babylon/monsters/monsterManager.ts', {
+        '@/babylon/monsters/codebook/monsterCodebook': {MonsterTypes: types},
+        '@/babylon/monsters/monsterLoader': {MonsterLoader: {queueTemplate(q, id) { calls.push(id) }}},
+        '@/data/myPlayer': {MyPlayer: {worldId: 1, myChar: {pos: {x: 50, z: 50}}}},
+        '@/local/worldBundle': {localMonsterSpawns, localWorldMaps},
+    })
+    MonsterManager.monsters.set(1, {mobType: types[2], pos: {x: 48, z: 50}})
+    MonsterManager.monsters.set(2, {mobType: types[1], pos: {x: 55, z: 50}})
+    MonsterManager.queueNearbyModels({})
+    assert.deepEqual(calls, [3, 2, 1])
+})
+
+test('outdoor pile stones need one rock texture and no movable-stone UVs, indoor mixtures retain all biomes', async () => {
+    const core = await import('@babylonjs/core/index.js')
+    const {PBRCustomMaterial} = await import('@babylonjs/materials/custom/pbrCustomMaterial.js')
+    const files = []
+    class Texture {
+        constructor(url) { files.push(url) }
+    }
+    const {createCavernRockMaterial} = loadModule('babylon/world/rockyCavern.ts', {
+        '@babylonjs/core': {...core, Texture},
+        '@babylonjs/materials': {PBRCustomMaterial},
+        './cavernBiomes': loadModule('babylon/world/cavernBiomes.ts', {}),
+    })
+    const engine = new core.NullEngine()
+    const scene = new core.Scene(engine)
+    try {
+        const outdoor = createCavernRockMaterial(scene, 1, 'simple')
+        assert.deepEqual(files, ['/images/indoor/rocky-cavern-albedo.png'])
+        assert.doesNotMatch(outdoor.CustomParts.Vertex_Definitions, /#define CAVERN_STONE_INSTANCES|attribute vec2 cavernBiome/)
+        const indoor = createCavernRockMaterial(scene, 7, 'simple')
+        assert.equal(files.length, 3)
+        assert.match(indoor.CustomParts.Vertex_Definitions, /attribute vec2 cavernBiome/)
+        const rock = createCavernRockMaterial(scene, 1, 'HIGH')
+        assert.match(rock.CustomParts.Vertex_Definitions, /#define CAVERN_STONE_INSTANCES/)
+    } finally {
+        scene.dispose()
+        engine.dispose()
+    }
 })

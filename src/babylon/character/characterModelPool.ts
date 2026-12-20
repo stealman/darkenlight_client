@@ -1,7 +1,7 @@
 import { AbstractMesh, AssetContainer, AnimationGroup, InstantiatedEntries, Scene, TransformNode, Vector3 } from '@babylonjs/core'
 import { loadActorTemplate } from '@/babylon/loadActorTemplate'
-import { Lights } from '@/babylon/scene/lights'
-import { EquipManager } from '@/babylon/item/equipManager'
+import type { IdlePreparation } from '@/babylon/scene/idlePreparation'
+import { EquipManager, type EquipItemType } from '@/babylon/item/equipManager'
 import { modelAssetUrl } from '@/babylon/modelAssetUrl'
 import type { CharacterGender } from './characterAppearance'
 import { HUMAN_MODEL_FILE, HUMAN_MODEL_SCALE, getHumanAnimationRange } from './humanModelRig'
@@ -13,6 +13,7 @@ const preparedModelCount = 6
 const maxReusableModels = 8
 const containerPromises = new WeakMap<Scene, Map<CharacterGender, Promise<AssetContainer>>>()
 const preparedModels = new WeakMap<Scene, Map<CharacterGender, InstantiatedEntries[]>>()
+const appearances = new WeakMap<Scene, EquipItemType[]>()
 const preparedAnimations = new WeakMap<InstantiatedEntries, AnimationGroup[]>()
 
 function getPool(scene: Scene, gender: CharacterGender): InstantiatedEntries[] {
@@ -45,25 +46,17 @@ export async function preload(scene: Scene) {
                 pool.push(entries)
             }
         }),
-        loadAppearanceSources(scene),
+        Promise.all([loadCharacterHead(scene), loadCharacterHead(scene, 1, 'F')]).then(heads => {
+            appearances.set(scene, [...heads, ...getCharacterEquipmentSources(scene)])
+        }),
     ])
 }
 
-function loadAppearanceSources(scene: Scene) {
-    return Promise.all([loadCharacterHead(scene), loadCharacterHead(scene, 1, 'F')])
-}
-
-export async function warmUpAppearance(scene: Scene): Promise<void> {
-    const sources = await loadAppearanceSources(scene)
-    await EquipManager.warmUpShaders([...sources, ...getCharacterEquipmentSources(scene)])
-    for (const gender of ['M', 'F'] as const) {
-        for (const entries of getPool(scene, gender)) {
-            for (const mesh of entries.rootNodes[0]?.getChildMeshes() ?? []) {
-                // Scene readiness also checks pooled meshes. Give them the
-                // runtime light layout before their first shader is built.
-                Lights.registerActorLightMesh(mesh)
-            }
-        }
+export function queueAppearance(scene: Scene, queue: IdlePreparation) {
+    for (const type of appearances.get(scene) ?? []) EquipManager.queueModel(queue, type)
+    for (const type of EquipManager.itemTypes.values()) {
+        if (type.mesh) EquipManager.queueModel(queue, type)
+        type.materialBatches?.forEach(batch => EquipManager.queueModel(queue, batch))
     }
 }
 

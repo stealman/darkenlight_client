@@ -1,5 +1,6 @@
-import { Matrix, Mesh, ShadowDepthWrapper, Texture, Vector2, Vector3, type Camera, type Scene, type TransformNode, type VertexData } from '@babylonjs/core'
-import { PBRCustomMaterial } from '@babylonjs/materials'
+import { SharedShadowDepthWrapper } from '@/babylon/scene/lighting/sharedShadowDepthWrapper'
+import { Matrix, Mesh, Texture, Vector2, Vector3, type Camera, type Scene, type TransformNode, type VertexData } from '@babylonjs/core'
+import { CustomMaterial, PBRCustomMaterial } from '@babylonjs/materials'
 import { primitiveDwellings, PRIMITIVE_TEEPEE, type PrimitiveDwellingType } from '@game/world/buildings/primitiveDwelling'
 import { hasPrimitiveCampRoof, primitiveCampScale, PrimitiveCamp, type PrimitiveCampId, type PrimitiveCampMetadata } from '@game/world/statics/primitiveCamp'
 import { clothSurfaceShader } from '../clothSurfaceShader'
@@ -231,7 +232,7 @@ function createCampMaterial(scene: Scene, albedoAtlas: Texture, snowAtlas: Textu
     `)
     material.Vertex_MainBegin(`vCampColor = campColor; vCampUv = campUv; vCampLocal = position; vCampWeather = campWeather; vCampPart = campPart;`)
     if (fence) {
-        material.Vertex_Before_PositionUpdated(`
+        const bendPosts = `
             if (campPart >= ${FIRST_FENCE_POST_PART}.) {
                 float tileSeed = ${FENCE_WEATHER_PROFILE}. - campWeather.z;
                 float post = campPart - ${FIRST_FENCE_POST_PART}.;
@@ -248,8 +249,24 @@ function createCampMaterial(scene: Scene, albedoAtlas: Texture, snowAtlas: Textu
                     normalUpdated.y /= 1. + 6. * rise * (1. - rise) * pick * ${FENCE_POST_MAX_RISE} / .35;
                 #endif
             }
-        `)
-        material.shadowDepthWrapper = new ShadowDepthWrapper(material, scene, {standalone: true})
+        `
+        material.Vertex_Before_PositionUpdated(bendPosts)
+        // The opaque fence only needs the post silhouette in the depth pass.
+        // Leave the camp atlas, snow and lighting out of every fence variant.
+        const depth = new CustomMaterial('primitiveFenceDepth', scene)
+        depth.disableLighting = true
+        depth.fogEnabled = false
+        depth.backFaceCulling = material.backFaceCulling
+        depth.AddAttribute('campPart')
+        depth.AddAttribute('campWeather')
+        depth.Vertex_Definitions('attribute float campPart; attribute vec3 campWeather;')
+        depth.Vertex_Before_PositionUpdated(bendPosts)
+        const wrapper = new SharedShadowDepthWrapper(depth, scene, {standalone: true})
+        material.shadowDepthWrapper = wrapper
+        material.onDisposeObservable.addOnce(() => {
+            wrapper.dispose()
+            depth.dispose()
+        })
     } else if (!dwelling) {
         material.AddUniform('campWindTime', 'float', undefined)
         material.onBindObservable.add(() => material.getEffect()?.setFloat('campWindTime', performance.now() * .001))

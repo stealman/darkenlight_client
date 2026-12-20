@@ -22,7 +22,7 @@ import { TreeManager } from './treeManager'
 import { WATER_BLOCK_TYPE } from './terrainManager'
 import { sameSnowMask } from './snowCoverMask'
 import { OutdoorInstanceBatch } from './outdoorInstanceBatch'
-import { warmUpWorldInstanceMaterials } from './worldInstanceBuffers'
+import type { IdlePreparation } from '../scene/idlePreparation'
 import type { OutdoorInstance } from './outdoorInstanceBatch'
 import { PBRCustomMaterial } from '@babylonjs/materials'
 import type { TerrainContactShadow } from './terrainContactShadow'
@@ -118,6 +118,7 @@ export function createOutdoorTerrain(parent: TransformNode, fixedView?: TerrainV
     const renderer = createTerrainSurfaceRenderer(parent.getScene(), terrain, new Vector3(0, 0, 1), undefined, detailedPaving,
         {steps: terrainSteps})
     const batches = new Map<Mesh, OutdoorInstanceBatch>()
+    const nearbySurfaces = new Set<Mesh>()
     const registerSurface = (mesh: Mesh) => {
         const material = mesh.material
         if (material instanceof PBRCustomMaterial) {
@@ -306,28 +307,18 @@ export function createOutdoorTerrain(parent: TransformNode, fixedView?: TerrainV
                 },
             }
         },
-        async warmUp(onProgress?: (completed: number, total: number) => void) {
-            let prepared = 0
-            while (prepareNextRegion?.()) {
-                if (++prepared % 8 === 0) await new Promise(resolve => setTimeout(resolve, 0))
-            }
+        queueNearbyShaders(queue: IdlePreparation) {
+            for (const mesh of nearbySurfaces) queue.addInstances(mesh)
+        },
+        async prepareVisibleFoliage(onProgress?: (completed: number, total: number) => void) {
+            const total = foliageJobs.length
             while (foliageJobs.length) {
                 foliageJobs.shift()!()
+                onProgress?.(total - foliageJobs.length, total)
                 if (foliageJobs.length % 6 === 0) await new Promise(resolve => setTimeout(resolve, 0))
             }
             flushBatches(foliageBatches.values(), maximumFoliage)
             refreshGrass()
-            const meshes = new Set<Mesh>(foliageBatches.keys())
-            for (const region of regions.values()) {
-                for (const faces of region.faces) {
-                    if (faces) for (const {batch} of faces) meshes.add(batch.mesh)
-                }
-                for (const patch of region.patches) {
-                    if (patch) for (const {batch} of patch.faces) meshes.add(batch.mesh)
-                }
-            }
-            // Prepared regions cover the initial view and its walking reserve.
-            await warmUpWorldInstanceMaterials(meshes, onProgress)
         },
         flushPreparedRegions() {
             if (!refreshPreparedRegions || !terrain.isEnabled()) return false
@@ -361,6 +352,7 @@ export function createOutdoorTerrain(parent: TransformNode, fixedView?: TerrainV
             grassOverrides = overrides
             terrainRevision = revision
             if (currentMap !== blockMap || currentCompiled !== compiled) {
+                nearbySurfaces.clear()
                 currentMap = blockMap
                 currentCompiled = compiled
                 regions.clear()
@@ -555,6 +547,7 @@ export function createOutdoorTerrain(parent: TransformNode, fixedView?: TerrainV
                     compiledRegion: !blockTerrain && baked && (!fitted || fitted.baked) ? {x, z} : undefined,
                     submit(mesh, source, attributes) {
                         const batch = batches.get(mesh) ?? registerSurface(mesh)
+                        nearbySurfaces.add(mesh)
                         const normals: number[] = []
                         attributes.push({kind: TERRAIN_SLOPE_NORMALS, stride: 3, values: normals})
                         for (const {kind, stride, values} of attributes) {

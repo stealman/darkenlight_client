@@ -72,14 +72,15 @@ export function createCavernRockMaterial(scene: Scene, mask: number, detail: Cav
     material.AddAttribute('cavernSurface')
     if (active.length > 1) material.AddAttribute('cavernBiome')
     // Only the single-biome material is shared with the movable stone batches.
-    const stoneVaryings = active.length === 1 ? `
+    const movableStones = active.length === 1 && detail !== 'simple'
+    const stoneVaryings = movableStones ? `
         #ifdef THIN_INSTANCES
             #define CAVERN_STONE_INSTANCES
             varying vec3 vStonePosition;
             varying mat3 vStoneAxes;
         #endif
     ` : ''
-    if (active.length === 1) {
+    if (movableStones) {
         material.AddAttribute('uvc')
         material.Vertex_After_WorldPosComputed(`
             #ifdef CAVERN_STONE_INSTANCES

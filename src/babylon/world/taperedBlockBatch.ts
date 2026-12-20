@@ -1,4 +1,5 @@
-import { ShadowDepthWrapper, Vector2 } from '@babylonjs/core'
+import { SharedShadowDepthWrapper } from '@/babylon/scene/lighting/sharedShadowDepthWrapper'
+import { Vector2 } from '@babylonjs/core'
 import type { Matrix, Scene, TransformNode, Vector3 } from '@babylonjs/core'
 import { Builder } from '@/babylon/builder'
 import { Materials } from '@/babylon/materials'
@@ -55,7 +56,7 @@ function createMaterial(scene: Scene) {
     `)
     const contact = new StaticTerrainContact(material)
     configureStaticBlockDamage(material)
-    material.shadowDepthWrapper = new ShadowDepthWrapper(material, scene, { standalone: true })
+    material.shadowDepthWrapper = new SharedShadowDepthWrapper(material, scene, { standalone: true })
     return {material, contact}
 }
 

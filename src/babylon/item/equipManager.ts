@@ -1,8 +1,9 @@
-import { Bone, BoundingBox, Color4, GPUParticleSystem, Matrix, Material, Mesh, ParticleSystem, PBRMaterial, Quaternion, Scene, SceneLoader, Texture, TrailMesh, TransformNode, Vector2, Vector3, VertexData } from '@babylonjs/core'
-import { WeaponModelsCb, WeaponsCbManager } from '@/babylon/item/codebook/weaponModelsCb'
+import type { IdlePreparation } from '@/babylon/scene/idlePreparation'
+import { Bone, BoundingBox, Color4, GPUParticleSystem, Matrix, Mesh, ParticleSystem, PBRMaterial, Quaternion, Scene, SceneLoader, Texture, TrailMesh, TransformNode, Vector2, Vector3, VertexData } from '@babylonjs/core'
+import { WeaponsCbManager } from '@/babylon/item/codebook/weaponModelsCb'
 import { ArmorsCbManager } from '@/babylon/item/codebook/armorsModelsCb'
 import { EquipCbItem } from '@/babylon/item/codebook/equipCbItem'
-import { PrimitiveWeaponModels, registerMonsterEquipmentModels } from '@/babylon/item/codebook/monsterEquipmentModels'
+import { registerMonsterEquipmentModels } from '@/babylon/item/codebook/monsterEquipmentModels'
 import { Materials } from '@/babylon/materials'
 import { trackSpellGlowMesh, untrackSpellGlowMesh } from '@/babylon/gfx/spellGlowLayer'
 import { ElementalWeaponAura } from '@/babylon/gfx/elementalWeaponParticles'
@@ -715,15 +716,13 @@ export const EquipManager = {
         return type?.materialBatches?.get(materialIndex) ?? type
     },
 
-    async preloadWeapons() {
-        // Nearby models may already be loading. Finish the remaining work
-        // behind the overlay so walking into a settlement doesn't start it.
-        const models = [...Object.values(WeaponModelsCb), ...PrimitiveWeaponModels].values()
-        await Promise.all(Array.from({length: 4}, async () => {
-            for (const model of models) {
-                await this.requestModel(model.id)
-            }
-        }))
+    queueModel(queue: IdlePreparation, type?: EquipItemType) {
+        if (!type || type.mesh?.isEnabled()) return
+        if (!type.mesh) {
+            if (type.loadMesh) queue.add(type, () => this.requestModel(type))
+            return
+        }
+        queue.addInstances(type.mesh, () => type.ensureThinBuffers(type))
     },
 
     requestModel(model: number | EquipItemType, materialIndex = 0): Promise<void> | undefined {
@@ -846,47 +845,6 @@ export const EquipManager = {
         })
         headShadows?.flush()
     },
-
-    async warmUpShaders(appearanceTypes: readonly EquipItemType[] = []) {
-        const batches = new Map<Material, EquipItemType[]>()
-        const types: EquipItemType[] = []
-        for (const type of this.itemTypes.values()) {
-            types.push(type)
-            if (type.materialBatches) types.push(...type.materialBatches.values())
-        }
-        types.push(...appearanceTypes)
-        for (const type of types) {
-            const mesh = type.mesh
-            if (mesh?.material == null || mesh.isDisposed()) continue
-            let batch = batches.get(mesh.material)
-            if (!batch) batches.set(mesh.material, batch = [])
-            batch.push(type)
-        }
-
-        // Babylon changes shader hot-swapping state on the material during
-        // compilation. Only warm up distinct materials at the same time.
-        const pending = batches.values()
-        const concurrency = Math.min(batches.size, Lights.supportsParallelShaderCompilation() ? 4 : 1)
-        await Promise.all(Array.from({length: concurrency}, async () => {
-            for (const batch of pending) {
-                for (const type of batch) {
-                    const mesh = type.mesh!
-                    const count = mesh.thinInstanceCount
-                    try {
-                        type.ensureThinBuffers(type)
-                        // Babylon selects THIN_INSTANCES from the actual count,
-                        // independently of the forceCompilation useInstances flag.
-                        if (count === 0) mesh.thinInstanceCount = 1
-                        await mesh.material!.forceCompilationAsync(mesh, {useInstances: true})
-                    } catch (error) {
-                        console.warn(`Equipment shader warm-up failed for model ${type.id}`, error)
-                    } finally {
-                        mesh.thinInstanceCount = count
-                    }
-                }
-            }
-        }))
-    }
 }
 
 export interface EquipBearer {

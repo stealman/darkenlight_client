@@ -1,3 +1,4 @@
+import type { IdlePreparation } from '@/babylon/scene/idlePreparation'
 import { AssetContainer, Color3, Mesh, PBRMaterial, Texture } from '@babylonjs/core'
 import { loadActorTemplate } from '@/babylon/loadActorTemplate'
 import { Materials } from '@/babylon/materials'
@@ -241,48 +242,39 @@ export const MonsterLoader = {
         return template
     },
 
-    async prepareRuntimeClones(clonesPerTemplate = MonsterTemplate.PREWARM_CLONES) {
-        for (const template of this.monsterTemplates.values()) {
-            const clones: MonsterTemplate[] = []
+    queueTemplate(queue: IdlePreparation, id: number) {
+        const template = this.monsterTemplates.get(id)
+        if (!template) return
+        // Idle groups use a separate skinned thin-instance shader. Borrow
+        // a disabled body for the layout without starting its animation.
+        const idle = this.idleModels.get(id)
+        if (idle && Lights.supportsParallelShaderCompilation()) queue.add(idle, () => {
+            const clone = template.clone()
+            clone.node.setEnabled(false)
             try {
-                for (let index = 0; index < clonesPerTemplate; index++) {
-                    clones.push(template.clone())
-                }
-
-                const warmupClone = clones[0]
-                if (warmupClone != null && template.material != null) {
-                    warmupClone.mesh.material = template.material
-                    await Lights.compileActorLightVariants(warmupClone.mesh, template.material)
-                }
-                if (warmupClone != null && template.selectedMaterial != null) {
-                    warmupClone.mesh.material = template.selectedMaterial
-                    await Lights.compileActorLightVariants(warmupClone.mesh, template.selectedMaterial)
-                    warmupClone.mesh.material = template.material ?? null
-                }
-                const shorn = template.shornAppearance
-                if (warmupClone && shorn) {
-                    warmupClone.applyDistanceLod(false, shorn.lod)
-                    try {
-                        for (const material of [shorn.material, shorn.selectedMaterial]) {
-                            warmupClone.mesh.material = material
-                            await Lights.compileActorLightVariants(warmupClone.mesh, material)
-                        }
-                    } finally {
-                        warmupClone.applyDistanceLod(false, shorn.woollyLod)
-                        warmupClone.mesh.material = template.material ?? null
-                    }
-                }
-            } catch (error) {
-                console.warn(`Monster runtime warm-up failed for template ${template.id}`, error)
+                Lights.updateActorLightMesh(clone.mesh)
+                idle.getBatch(clone.mesh)
             } finally {
-                clones.forEach(clone => {
-                    clone.node.setEnabled(false)
-                    clone.mesh.setEnabled(false)
-                    template.freeClone(clone)
-                })
+                template.freeClone(clone)
             }
+        })
+        for (const material of [template.material, template.selectedMaterial]) {
+            if (!material || Lights.actorMaterialWarmups.has(material)) continue
+            queue.add(material, async () => {
+                if (Lights.actorMaterialWarmups.has(material)) return
+                // Keep the probe out of both the view and the reusable pool
+                // until Babylon has finished compiling this one variant.
+                const clone = template.clone()
+                clone.node.setEnabled(false)
+                clone.mesh.setEnabled(false)
+                clone.mesh.material = material
+                try {
+                    if (Lights.supportsParallelShaderCompilation()) await Lights.warmActorMaterial(clone.mesh)
+                    else await Lights.compileActorLightVariants(clone.mesh, material)
+                } finally {
+                    if (!clone.node.isDisposed()) template.freeClone(clone)
+                }
+            })
         }
     },
 }
-
-

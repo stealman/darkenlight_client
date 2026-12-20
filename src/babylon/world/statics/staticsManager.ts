@@ -832,7 +832,7 @@ export const StaticsManager = {
                 const tile = tileAt(x, z)
                 if (!tile || tile.type <= 0 || tile.type >= WATER_BLOCK_TYPE) return
                 return outdoors.sampleSurface(x, z) ?? tile.totalHeight
-            }, () => undefined, detail, (x, z) => {
+            }, undefined, detail, (x, z) => {
                 const tile = tileAt(x, z)
                 return tile?.type === TerrainEnum1.TERRAIN_MUDDY_DIRT.index
                     && !tile.snowed && !tile.stonePath && !tile.beigeStonePath

@@ -1,5 +1,6 @@
+import { SharedShadowDepthWrapper } from '@/babylon/scene/lighting/sharedShadowDepthWrapper'
 import {
-    Scene, ShadowDepthWrapper,
+    Scene,
     Color3, Constants, DynamicTexture, ShaderMaterial,
     Texture, Vector2, PBRMaterial, StandardMaterial, SpotLight, Vector3,
 } from '@babylonjs/core'
@@ -107,7 +108,7 @@ export const Materials = {
                 + staticSurfacePlayerLightFalloff * staticSurfacePlayerLightStrength * 0.18;
             finalEmissive += surfaceAlbedo * vStaticSurfaceWeb * staticSurfaceWebBrightness;
         `)
-        this.staticSurfaceMaterial.shadowDepthWrapper = new ShadowDepthWrapper(this.staticSurfaceMaterial, scene, {standalone: true})
+        this.staticSurfaceMaterial.shadowDepthWrapper = new SharedShadowDepthWrapper(this.staticSurfaceMaterial, scene, {standalone: true})
         const personalLight = scene.getLightByName('personalIndoorLight') as SpotLight | null
         this.staticSurfaceMaterial.onBindObservable.add(() => {
             const effect = this.staticSurfaceMaterial?.getEffect()

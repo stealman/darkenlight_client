@@ -1,4 +1,5 @@
-import { Color3, Scene, ShaderStore, ShadowDepthWrapper, Texture } from '@babylonjs/core'
+import { SharedShadowDepthWrapper } from '@/babylon/scene/lighting/sharedShadowDepthWrapper'
+import { Color3, Scene, ShaderStore, Texture } from '@babylonjs/core'
 import type { Material, Vector2, Vector4 } from '@babylonjs/core'
 import { CustomMaterial, PBRCustomMaterial } from '@babylonjs/materials'
 import { GameShadowGenerator } from '../../scene/lighting/gameShadowGenerator'
@@ -116,7 +117,7 @@ function paletteShader(linear: boolean) {
 }
 
 function addShadowDepth(material: Material, scene: Scene) {
-    const shadowDepth = new ShadowDepthWrapper(material, scene, {standalone: true})
+    const shadowDepth = new SharedShadowDepthWrapper(material, scene, {standalone: true})
     material.shadowDepthWrapper = shadowDepth
     material.onDisposeObservable.addOnce(() => shadowDepth.dispose())
 }

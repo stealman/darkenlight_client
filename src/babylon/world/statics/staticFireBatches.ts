@@ -1,4 +1,5 @@
-import { Constants, Matrix, Mesh, Scene, ShaderMaterial, ShadowDepthWrapper, TransformNode,
+import { SharedShadowDepthWrapper } from '@/babylon/scene/lighting/sharedShadowDepthWrapper'
+import { Constants, Matrix, Mesh, Scene, ShaderMaterial, TransformNode,
     Vector2, Vector3, VertexData } from '@babylonjs/core'
 import { PBRCustomMaterial } from '@babylonjs/materials'
 import { FROSTMERE_WOOD_ALBEDO, FrostmereCampWood, MaterialEnum1, Materials } from '@/babylon/materials'
@@ -116,7 +117,7 @@ function createWoodBody(mesh: Mesh, torch = false) {
             effect?.setFloat('torchEmberTime', performance.now() * 0.001)
         })
     }
-    material.shadowDepthWrapper = new ShadowDepthWrapper(material, scene, {standalone: true})
+    material.shadowDepthWrapper = new SharedShadowDepthWrapper(material, scene, {standalone: true})
     mesh.material = material
     mesh.receiveShadows = true
     Lights.registerSharedLightMesh(mesh)

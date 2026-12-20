@@ -1,7 +1,7 @@
 import { Monster } from '@/babylon/monsters/monster'
 import { MonsterLoader } from '@/babylon/monsters/monsterLoader'
 import { MONSTER_CORPSE_MS, MonsterModel } from '@/babylon/monsters/monsterModel'
-import { MonsterCodebook, MonsterType } from '@/babylon/monsters/codebook/monsterCodebook'
+import { MonsterCodebook, MonsterType, MonsterTypes } from '@/babylon/monsters/codebook/monsterCodebook'
 import { ViewportManager } from '@/utils/viewport'
 import { TargetingManager } from '@/gui/targettingManager'
 import { MyPlayer } from '@/data/myPlayer'
@@ -18,6 +18,11 @@ import { PubliclyVisibleAffect } from '@/data/affects'
 import { NpcManager } from '@/babylon/npc/npcManager'
 import { clearMonsterAttackEffects } from '@/babylon/gfx/monsterAttackEffect'
 import { Renderer } from '@/babylon/scene/renderer'
+import type { IdlePreparation } from '@/babylon/scene/idlePreparation'
+import { localMonsterSpawns, localWorldMaps } from '@/local/worldBundle'
+import { EquipManager } from '@/babylon/item/equipManager'
+
+const PRELOAD_RADIUS_SQUARED = 80 ** 2
 
 export const MonsterManager = {
     monsters: new Map as Map<number, Monster>,
@@ -31,8 +36,35 @@ export const MonsterManager = {
         await MonsterLoader.initialize()
     },
 
-    async prepareModels() {
-        await MonsterLoader.prepareRuntimeClones()
+    queueNearbyModels(queue: IdlePreparation) {
+        const {x, z} = MyPlayer.myChar.pos
+        const nearby = new Map<MonsterType, number>()
+        const consider = (type: MonsterType, distance: number) => {
+            if (distance < (nearby.get(type) ?? PRELOAD_RADIUS_SQUARED)) nearby.set(type, distance)
+        }
+        for (const monster of this.monsters.values()) {
+            consider(monster.mobType, (monster.pos.x - x) ** 2 + (monster.pos.z - z) ** 2)
+        }
+        // Bundled spawn hints extend the live entity list beyond the current chunk.
+        const map = localWorldMaps.get(MyPlayer.worldId)
+        const spawns = map && localMonsterSpawns.get(map)
+        if (spawns) {
+            const types = Object.values(MonsterTypes)
+            for (const spawn of spawns) {
+                const distance = (spawn.x - x) ** 2 + (spawn.z - z) ** 2
+                if (distance >= PRELOAD_RADIUS_SQUARED) continue
+                for (const type of types) {
+                    if (spawn.mtp ? type.id === spawn.mtp : type.group.id === spawn.grp) consider(type, distance)
+                }
+            }
+        }
+        for (const [type] of [...nearby].sort((a, b) => a[1] - b[1])) {
+            MonsterLoader.queueTemplate(queue, type.templateId)
+            for (const item of [type.weapon, type.shield, type.helmet, type.armor]) {
+                if (!item) continue
+                for (const id of item.ids) EquipManager.queueModel(queue, EquipManager.getItemType(id, item.mat))
+            }
+        }
     },
 
     addMonster (id: number, type: number, position: { x: number, z: number }, hpp: number, mv: number[] | undefined,

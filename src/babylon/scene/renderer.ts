@@ -59,6 +59,7 @@ import { setSceneModelLod } from '@/babylon/modelAssetUrl'
 import { getEnvironmentTexture, setSceneEnvironmentMap } from './environmentMaps'
 import { isCavernEnvironmentMapId, type EnvironmentMapId } from '@game/world/environmentMaps'
 import { ActorContactShadows } from '@/babylon/world/actorContactShadows'
+import { IdlePreparation } from './idlePreparation'
 import { TerrainManager } from '@/babylon/world/terrainManager'
 
 const GAME_FRAME_INTERVAL_MS = 1000 / 90
@@ -124,7 +125,18 @@ const installFullscreenKeyboardLock = () => {
     })
 }
 
+function collectIdlePreparation(queue: IdlePreparation) {
+    if (!Lights.indoor) {
+        TerrainManager.outdoorTerrain?.queueNearbyShaders(queue)
+        TreeManager.warmUpShaders(queue)
+    }
+    MonsterManager.queueNearbyModels(queue)
+    // Drivers without parallel compilation can block on each optional model.
+    if (Lights.supportsParallelShaderCompilation()) CharacterManager.queueAppearance(Renderer.scene, queue)
+}
+
 export const Renderer = {
+    idlePreparation: new IdlePreparation(),
     canvas: null as HTMLCanvasElement | null,
     scene: null as Scene,
     instrumentation: null as SceneInstrumentation | null,
@@ -145,6 +157,7 @@ export const Renderer = {
     async initialize(canvas: HTMLCanvasElement) {
         this.canvas = canvas
         this.frame = 0
+        this.idlePreparation = new IdlePreparation()
         this.engine = new Engine(canvas, Settings.detailLevel.antialias)
         this.engine.setHardwareScalingLevel(1)
         this.createScene(this.engine)
@@ -208,7 +221,7 @@ export const Renderer = {
         Lights.attachPersonalLight(MyPlayer.myModel!.node)
         MyStatusPanel.panel!.style.display = 'flex'
         const { WorldDataManager } = await import('@/data/worldDataManager')
-        await Promise.all([WorldDataManager.terrainRenderLoad?.ready, EquipManager.preloadWeapons()])
+        await WorldDataManager.terrainRenderLoad?.ready
 
         // The first scene uses the player and the nearby entities from the login frame.
         this.prepareGameView()
@@ -218,26 +231,28 @@ export const Renderer = {
         WorldRenderer.renderWorld()
         GroundItemsManager.updateVisibleItems()
         GroundItemsManager.renderItems()
+        onWarmupProgress?.('characters', 0, 1)
         if (EquipManager.pendingModels.size > 0) {
             await Promise.all(EquipManager.pendingModels.values())
             WorldRenderer.renderWorld()
             GroundItemsManager.renderItems()
         }
-        EquipManager.onFrame()
         WorldDataManager.fetchWorldDataIfNeeded()
         WorldRenderer.lastPos = MyPlayer.myChar.getPositionRounded()
         Lights.onFrame(0, MyPlayer.myModel?.model?.rotation.y)
 
         onWarmupProgress?.('terrain', 0, 1)
-        await WorldRenderer.warmUpOcclusionFadeShaders((completed, total) => onWarmupProgress?.('terrain', completed, total))
-        onWarmupProgress?.('characters', 0, 1)
-        await CharacterManager.warmUpAppearance(this.scene)
+        await TerrainManager.outdoorTerrain?.prepareVisibleFoliage((completed, total) => onWarmupProgress?.('terrain', completed, total))
         onWarmupProgress?.('monsters', 0, 1)
-        await MonsterManager.prepareModels()
+        await Promise.all(Array.from(MonsterManager.monsters.values(), mob => mob.model.preparingFirstView))
+        EquipManager.onFrame()
         WeatherManager.prepare()
-        await Lights.warmUpDayNightCycle((completed, total) => {
-            onWarmupProgress?.('lighting', completed, total)
-        })
+        // Use the GPU wait to upload one nearby terrain chunk per poll. The
+        // normal render loop takes over immediately once the shaders are ready.
+        await Lights.warmUpDayNightCycle(
+            (completed, total) => onWarmupProgress?.('lighting', completed, total),
+            () => WorldRenderer.flushMovementRendering(),
+        )
 
         ActiveMeshFreezer.start()
         startActorVisualPreparation(this.scene)
@@ -376,6 +391,8 @@ export const Renderer = {
         scene.render()
         StoryManager.afterRender(scene, camera)
         flushActorVisualPreparation(scene, frameStartedAt)
+        this.idlePreparation.update(frameStartedAt, MyPlayer.worldTransitionPending ||
+            MyPlayer.myChar?.getMoveAngle() != null || !!MyPlayer.myChar?.autoAttackTarget, collectIdlePreparation)
 
         if (this.frame % 10 === 0) {
             this.actualizeDebug(scene)
@@ -448,6 +465,7 @@ export const Renderer = {
     },
 
     setWorldEnvironmentType(environmentType: string | null | undefined, category?: string) {
+        this.idlePreparation = new IdlePreparation()
         this.environmentType = environmentType === 'indoor' ? 'indoor' : 'outdoor'
         this.worldEnvironmentMap = this.environmentType === 'outdoor' ? 'outdoor'
             : isCavernEnvironmentMapId(category) ? category : 'rocky-cavern'

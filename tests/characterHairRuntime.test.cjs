@@ -57,6 +57,7 @@ async function checkHairRuntime(detail, gender) {
             unregisterActorLightMesh() {}, removeShadowCaster() {}, supportsParallelShaderCompilation: () => false,
         }},
     }
+    deps['@/babylon/scene/lighting/sharedShadowDepthWrapper'] = load('babylon/scene/lighting/sharedShadowDepthWrapper.ts', deps)
     const equipment = load('babylon/item/equipManager.ts', deps)
     deps['@/babylon/item/equipManager'] = equipment
     deps['@/babylon/item/codebook/equipCbItem'] = load('babylon/item/codebook/equipCbItem.ts', deps)
@@ -109,17 +110,23 @@ async function checkHairRuntime(detail, gender) {
         assert.equal(new Set(packedStyles.map(deltas => deltas.join(','))).size, 4)
         const dormantType = await head.createCharacterHeadSource(scene, 1, gender, equipmentFitting.getCharacterHairFitting(scene, gender)).then(({type}) => type)
         const material = dormantType.mesh.material
-        const originalCompile = material.forceCompilationAsync
-        const warmupLayouts = []
-        material.forceCompilationAsync = async (mesh, options) => {
-            warmupLayouts.push([options.useInstances, mesh.hasThinInstances])
+        const originalCheck = material.isReadyForSubMesh
+        const layouts = []
+        material.isReadyForSubMesh = (mesh, sub, instanced) => {
+            layouts.push([instanced, mesh.hasThinInstances])
+            return false
         }
         try {
-            await equipment.EquipManager.warmUpShaders([dormantType])
+            const {IdlePreparation} = load('babylon/scene/idlePreparation.ts', deps)
+            const queue = new IdlePreparation()
+            const start = performance.now()
+            queue.update(start, false, () => {})
+            queue.update(start + 400, false, q => equipment.EquipManager.queueModel(q, dormantType))
+            queue.update(start + 420, false, () => {})
         } finally {
-            material.forceCompilationAsync = originalCompile
+            material.isReadyForSubMesh = originalCheck
         }
-        assert.deepEqual(warmupLayouts, [[true, true]])
+        assert.deepEqual(layouts, [[true, true]])
         assert.equal(dormantType.mesh.thinInstanceCount, 0)
         assert.equal(dormantType.mesh.isEnabled(), false)
         equipment.EquipManager.onFrame()

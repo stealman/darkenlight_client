@@ -1,4 +1,5 @@
-import { extractMinAndMax, Matrix, Ray, ShadowDepthWrapper, Texture, Vector2, Vector3, VertexBuffer, VertexData } from '@babylonjs/core'
+import { SharedShadowDepthWrapper } from '@/babylon/scene/lighting/sharedShadowDepthWrapper'
+import { extractMinAndMax, Matrix, Ray, Texture, Vector2, Vector3, VertexBuffer, VertexData } from '@babylonjs/core'
 import type { Mesh } from '@babylonjs/core'
 import { PBRCustomMaterial } from '@babylonjs/materials'
 import { createCharacterMaterial } from './characterMaterial'
@@ -122,7 +123,7 @@ function createMaterial(mesh: Mesh, headPositions: Float32Array, headAlbedo: str
             finalEmissive = characterHairColor * vEmissiveColor * vLightingIntensity.y;
         }
     `)
-    const shadows = new ShadowDepthWrapper(material, scene, { standalone: true })
+    const shadows = new SharedShadowDepthWrapper(material, scene, { standalone: true })
     material.shadowDepthWrapper = shadows
     material.onDisposeObservable.add(() => {
         shadows.dispose()

@@ -24,10 +24,10 @@ import { MiniMap } from '@/utils/minimap'
 const UI_IMAGE_PROGRESS_START = 5
 const UI_IMAGE_PROGRESS_END = 30
 const WARMUP_PROGRESS = {
-    terrain: {start: 81, end: 90, key: 'app.loadingTerrain'},
-    characters: {start: 90, end: 94, key: 'app.loadingAppearance'},
-    monsters: {start: 94, end: 96, key: 'app.loadingMonsters'},
-    lighting: {start: 96, end: 98, key: 'app.loadingLighting'},
+    characters: {start: 81, end: 83, key: 'app.loadingAppearance'},
+    terrain: {start: 83, end: 85, key: 'app.loadingTerrain'},
+    monsters: {start: 85, end: 87, key: 'app.loadingMonsters'},
+    lighting: {start: 87, end: 98, key: 'app.loadingLighting'},
 }
 
 function reportLoadingProgress(progress: number, phaseKey: string) {

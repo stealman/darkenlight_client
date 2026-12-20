@@ -1,5 +1,6 @@
+import type { IdlePreparation } from '@/babylon/scene/idlePreparation'
 import { assignEquippedItems, clearAllEquippedItems, assignArmor, assignLeftPauldron, assignRightPauldron, assignLeftLeg, assignRightLeg, assignWeapon, assignShield, removeEquippedItem } from './characterModelEquipment'
-import { getContainer, preload, warmUpAppearance, configureBodyTransform, prepareAnimations, instantiate, release } from './characterModelPool'
+import { getContainer, preload, queueAppearance, configureBodyTransform, prepareAnimations, instantiate, release } from './characterModelPool'
 import { AbstractMesh, AnimationGroup, Matrix, Mesh, Quaternion, TargetedAnimation, InstantiatedEntries, Observer, Scene, Skeleton, Sound, TransformNode, Vector3 } from '@babylonjs/core'
 import { AudioManager, FootStepSpeeds, FootStepTypes } from '@/babylon/audio/audioManager'
 import { AnimTransition } from '@/babylon/animations/animation'
@@ -130,8 +131,8 @@ export class CharacterModel implements EquipBearer {
         return preload(scene)
     }
 
-    static async warmUpAppearance(scene: Scene): Promise<void> {
-        return warmUpAppearance(scene)
+    static queueAppearance(scene: Scene, queue: IdlePreparation) {
+        queueAppearance(scene, queue)
     }
 
     initAsync(): Promise<void> {

@@ -31,15 +31,12 @@ async function warmUpWorldInstanceMaterial(mesh: Mesh, material: Material) {
     }
 }
 
-export async function warmUpWorldInstanceMaterials(meshes: Iterable<Mesh | null | undefined>,
-    onProgress?: (completed: number, total: number) => void) {
+export async function warmUpWorldInstanceMaterials(meshes: Iterable<Mesh | null | undefined>) {
     const parallel = new Map<Material, Mesh[]>()
     const depthPrePass: [Mesh, Material][] = []
-    let total = 0
     for (const mesh of meshes) {
         const material = mesh?.material
         if (!mesh || !material) continue
-        total++
         if (material.needDepthPrePass) {
             depthPrePass.push([mesh, material])
         } else {
@@ -48,15 +45,11 @@ export async function warmUpWorldInstanceMaterials(meshes: Iterable<Mesh | null 
             group.push(mesh)
         }
     }
-    let completed = 0
-    onProgress?.(completed, total)
     const warm = async (mesh: Mesh, material: Material) => {
         try {
             await warmUpWorldInstanceMaterial(mesh, material)
         } catch (error) {
             console.warn('World material warm-up failed', material.name, error)
-        } finally {
-            onProgress?.(++completed, total)
         }
     }
     const groups = parallel.entries()

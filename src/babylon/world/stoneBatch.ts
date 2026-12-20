@@ -1,4 +1,5 @@
-import { Matrix, Mesh, Scene, ShadowDepthWrapper, TransformNode, Vector2, Vector3, VertexData } from '@babylonjs/core'
+import { SharedShadowDepthWrapper } from '@/babylon/scene/lighting/sharedShadowDepthWrapper'
+import { Matrix, Mesh, Scene, TransformNode, Vector2, Vector3, VertexData } from '@babylonjs/core'
 import { PBRCustomMaterial } from '@babylonjs/materials'
 import { MaterialEnum1, Materials } from '@/babylon/materials'
 import { Prefab } from './worldRenderer'
@@ -126,7 +127,7 @@ function createMaterial(scene: Scene, useSnowContact: boolean) {
         normalUpdated = stoneShape < 0.5 ? normal : (stoneShape < 1.5 ? stoneNormal1 : stoneNormal2);
         #endif
     `)
-    material.shadowDepthWrapper = new ShadowDepthWrapper(material, scene, { standalone: true })
+    material.shadowDepthWrapper = new SharedShadowDepthWrapper(material, scene, { standalone: true })
     return material
 }
 

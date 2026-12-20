@@ -13,7 +13,6 @@ export type MonsterDistanceLod = Readonly<{near: Geometry, far: Geometry, farMor
 export class MonsterTemplate {
     static readonly MODEL_EXTENSION = '.gltf'
     static readonly TEXTURE_EXTENSION = '.png'
-    static readonly PREWARM_CLONES = 3
     // Keep recently removed groups ready across server chunk boundaries.
     // This is a per-template ceiling; models are retained only as encountered.
     static readonly MAX_REUSABLE_CLONES = 8

@@ -11,7 +11,7 @@ import { Builder } from '@/babylon/builder'
 import { Materials, TerrainEnum1 } from '@/babylon/materials'
 import { TreeManager } from '@/babylon/world/treeManager'
 import { treeSnowFootprintInRegion, treeSnowRegion } from '@/babylon/world/trees/treeGroundSurface'
-import { updateWorldInstanceBuffers, warmUpWorldInstanceMaterials } from '@/babylon/world/worldInstanceBuffers'
+import { updateWorldInstanceBuffers } from '@/babylon/world/worldInstanceBuffers'
 import { TerrainManager, WATER_BLOCK_TYPE } from '@/babylon/world/terrainManager'
 import { PBRCustomMaterial } from '@babylonjs/materials'
 import { StaticsManager } from '@/babylon/world/statics/staticsManager'
@@ -175,7 +175,6 @@ export const WorldRenderer = {
     refreshTreeRendering() {
         this.renderTrees(TerrainManager.usesOutdoorTerrain())
         Lights.invalidateStaticShadowMaps()
-        void TreeManager.warmUpShaders()?.catch(error => console.warn('Tree shader warm-up failed', error))
     },
 
     renderTrees(outdoor: boolean, deferGround = false) {
@@ -494,36 +493,6 @@ export const WorldRenderer = {
             || this.snowCoverMask.has(x * map.length + z) || BuildingManager.hasFloorAtTile(x, z)) return
         return outdoorSurfaceHeight(tile)
     },
-
-    async warmUpOcclusionFadeShaders(onProgress?: (completed: number, total: number) => void) {
-        try {
-            const meshes = [this.block1?.mesh, this.translucentPlane?.mesh,
-                BuildingManager.floorBatch?.mesh, TerrainManager.terrainWater?.mesh,
-                TerrainManager.seaWaterLevel === null ? undefined : TerrainManager.seaWater?.mesh]
-            const houses = BuildingManager.humanHouses
-            if (houses) {
-                for (const batch of [houses.timber, houses.glass, houses.panels, houses.stone.prefab]) {
-                    if (batch?.mesh.thinInstanceCount) meshes.push(batch.mesh)
-                }
-            }
-            for (const {batch} of staticShapeBatches) {
-                const mesh = batch.prefab?.mesh
-                if (mesh?.thinInstanceCount) meshes.push(mesh)
-            }
-            const sharedTotal = meshes.filter(mesh => mesh?.material).length
-            let terrainTotal = 0
-            await Promise.all([
-                TerrainManager.outdoorTerrain?.warmUp((completed, total) => {
-                    terrainTotal = total
-                    onProgress?.(completed, total + sharedTotal)
-                }),
-                TreeManager.warmUpShaders(),
-            ])
-            await warmUpWorldInstanceMaterials(meshes, (completed, total) => onProgress?.(terrainTotal + completed, terrainTotal + total))
-        } catch (error) {
-            console.warn('World shader warm-up failed', error)
-        }
-    }
 }
 
 export class Prefab {

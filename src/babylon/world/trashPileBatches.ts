@@ -30,6 +30,7 @@ const partNames = ['sheet', 'fold', 'roll', 'wood', 'blade', 'strap', 'stone', '
 type Part = typeof partNames[number]
 type Surface = 'cloth' | 'scrap' | 'stone' | 'bedding'
 type PileMaterial = ReturnType<typeof createTrashPileMaterial>
+type BiomeAt = ((x: number, z: number) => CavernBiome | undefined) | undefined
 type Batch = {matrices: number[]; tints: number[]; weather: number[]; ground: number[]}
 type Point = {x: number; y: number; z: number}
 type MudAt = (x: number, z: number) => boolean
@@ -132,7 +133,7 @@ function rockMesh(mesh: Mesh) {
 }
 
 function appendPile(pile: TrashPilePlacement, groundAt: CavernWebHeightAt,
-    biomeAt: (x: number, z: number) => CavernBiome | undefined, mudAt: MudAt | undefined, batches: Record<Part, Batch>) {
+    biomeAt: BiomeAt, mudAt: MudAt | undefined, batches: Record<Part, Batch>) {
     const {x, z} = pile
     const floor = groundAt(x, z)
     if (floor === undefined) return
@@ -143,7 +144,7 @@ function appendPile(pile: TrashPilePlacement, groundAt: CavernWebHeightAt,
     const pieceScale = pileScale * 1.066 * (0.87 + roll(-1, 0) * 0.26)
     const spread = pieceScale * Math.sqrt(1 + sizeStep * 0.22)
     const phase = roll(-1, 1) * turn
-    const biome = biomeAt(x, z) ?? 0
+    const biome = biomeAt?.(x, z) ?? 0
     const dirt = sediment[biome]
     const wet = Math.min(1, cavernBiomes[biome].wetness * (0.18 + roll(-1, 2) * 0.75))
     const {r: dustR, g: dustG, b: dustB} = dirt
@@ -236,22 +237,26 @@ function appendPile(pile: TrashPilePlacement, groundAt: CavernWebHeightAt,
         if (!p) continue
         const size = pieceScale * (0.064 + roll(index, 11) ** 1.4 * 0.204)
         submit('stone', index, p, size, size * (0.62 + roll(index, 12) * 0.58), size * (0.75 + roll(index, 13) * 0.47), 0.69)
-        const color = biomeAt(p.x, p.z) ?? biome
-        batches.stone.weather.push(Number(color === 1), Number(color === 2))
+        if (biomeAt) {
+            const color = biomeAt(p.x, p.z) ?? biome
+            batches.stone.weather.push(Number(color === 1), Number(color === 2))
+        }
     }
 }
 
 export class TrashPileBatches {
     private readonly parts = new Map<Part, Mesh>()
     private readonly materials = new Map<Surface, PileMaterial>()
+    private mixedBiomes = false
     private detail: CavernDetail = 'HIGH'
 
     constructor(private readonly parent: TransformNode, private readonly lighting: 'shared' | 'scene' = 'shared') {}
 
     render(piles: readonly TrashPilePlacement[], groundAt: CavernWebHeightAt,
-        biomeAt: (x: number, z: number) => CavernBiome | undefined, detail: CavernDetail, mudAt?: MudAt) {
+        biomeAt: BiomeAt, detail: CavernDetail, mudAt?: MudAt) {
         if (!piles.length && !this.parts.size) return
-        if (detail !== this.detail) {
+        if (detail !== this.detail || this.mixedBiomes !== !!biomeAt) {
+            this.mixedBiomes = !!biomeAt
             this.dispose()
             this.detail = detail
         }
@@ -269,7 +274,7 @@ export class TrashPileBatches {
             mesh.thinInstanceSetBuffer('matrix', new Float32Array(batch.matrices), 16)
             mesh.thinInstanceSetBuffer('trashGround', new Float32Array(batch.ground), 2)
             if (part === 'stone') {
-                mesh.thinInstanceSetBuffer('cavernBiome', new Float32Array(batch.weather), 2)
+                if (biomeAt) mesh.thinInstanceSetBuffer('cavernBiome', new Float32Array(batch.weather), 2)
             } else if (!isBedding(part)) {
                 mesh.thinInstanceSetBuffer('trashTint', new Float32Array(batch.tints), 4)
                 mesh.thinInstanceSetBuffer('trashWeather', new Float32Array(batch.weather), 4)
@@ -284,7 +289,7 @@ export class TrashPileBatches {
         if (!material) {
             const scene = this.parent.getScene()
             material = surface === 'stone'
-                ? configureTrashPileWeather(createCavernRockMaterial(scene, 7, 'simple'), .70)
+                ? configureTrashPileWeather(createCavernRockMaterial(scene, this.mixedBiomes ? 7 : 1, 'simple'), .70)
                 : surface === 'bedding' ? createBeddingMaterial(scene)
                 : createTrashPileMaterial(scene, surface === 'cloth')
             this.materials.set(surface, material)

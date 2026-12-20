@@ -51,7 +51,7 @@ async function main() {
         page.on('pageerror', error => browserErrors.push(error.stack || String(error)))
         page.on('console', message => {
             const text = message.text()
-            if (/Unable to compile effect|Equipment shader warm-up failed/.test(text)) shaderErrors.push(text)
+            if (/Unable to compile effect|Idle preparation failed|Timed out warming|shader warm-up failed/.test(text)) shaderErrors.push(text)
             if (message.type() === 'error' || /Character|INIT|runtime|Public character|Game started/.test(text)) console.error('Browser console:', text)
         })
         page.on('websocket', socket => { if (/:3000(?:\/|$)|\/ws(?:\?|$)/.test(socket.url())) gameSockets.push(socket.url()) })

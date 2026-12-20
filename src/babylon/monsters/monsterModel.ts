@@ -48,7 +48,7 @@ export class MonsterModel implements EquipBearer {
     type: MonsterType
     initialized: boolean = false
     viewRequested: boolean = false
-    preparingFirstView: boolean = false
+    preparingFirstView?: Promise<void>
     private queuedFirstView = false
     private idleSunShadow?: MonsterIdleSunShadow
     private shornIdleSunShadow?: MonsterIdleSunShadow
@@ -644,13 +644,12 @@ export class MonsterModel implements EquipBearer {
             // the exact body-material/light variant is ready. It may pop in a
             // little later, which is preferable to a frame hitch.
             if (Lights.supportsParallelShaderCompilation()) {
-                this.preparingFirstView = true
                 this.node.setEnabled(false)
                 this.mesh.setEnabled(false)
                 this.equipSet.forEach(item => EquipManager.removeEquippedItem(item))
 
-                void this.warmMonsterMaterials().finally(() => {
-                    this.preparingFirstView = false
+                this.preparingFirstView = this.warmMonsterMaterials().finally(() => {
+                    this.preparingFirstView = undefined
                     if (this.viewRequested && !this.node.isDisposed()) {
                         const template = MonsterLoader.monsterTemplates.get(this.template.id)
                         if (template?.clonesInact.includes(this.template)) {

@@ -1,4 +1,5 @@
 ﻿import { Scene, TransformNode, Vector2, Vector3 } from '@babylonjs/core'
+import type { IdlePreparation } from '../scene/idlePreparation'
 import { WorldRenderer } from '@/babylon/world/worldRenderer'
 import { GreyveinThornBatch } from './trees/greyveinThorn'
 import type { Ray } from '@babylonjs/core'
@@ -130,8 +131,8 @@ export const TreeManager = {
         })
     },
 
-    warmUpShaders() {
-        return renderer?.warmUp()
+    warmUpShaders(queue: IdlePreparation) {
+        renderer?.warmUp(queue)
     },
 
     onFrame() {

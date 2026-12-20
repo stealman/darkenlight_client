@@ -1,3 +1,4 @@
+import type { IdlePreparation } from '@/babylon/scene/idlePreparation'
 import { MyPlayer } from '@/data/myPlayer'
 import Character from '@/babylon/character/character'
 import { CharacterModel } from '@/babylon/character/characterModel'
@@ -341,8 +342,8 @@ export const CharacterManager = {
         await CharacterModel.preload(scene)
     },
 
-    async warmUpAppearance(scene: Scene) {
-        await CharacterModel.warmUpAppearance(scene)
+    queueAppearance(scene: Scene, queue: IdlePreparation) {
+        CharacterModel.queueAppearance(scene, queue)
     },
 
     clearWorld() {

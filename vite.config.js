@@ -133,7 +133,8 @@ export default defineConfig(async ({ mode, command }) => {
             injectManifest: {
                 globPatterns: ['**/*.{js,css,html,json,woff,woff2,ttf,eot}', 'world/**/*.{dlm,dlr}', 'images/screen/*.webp'],
                 globIgnores: ['model-assets/**', 'models/**'],
-                maximumFileSizeToCacheInBytes: 14 * 1024 * 1024,
+                // Workbox checks the uncompressed game bundle before adding it to the offline cache.
+                maximumFileSizeToCacheInBytes: 20 * 1024 * 1024,
             },
         }),
     ].filter(Boolean),
