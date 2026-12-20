@@ -1,22 +1,17 @@
-import { Mesh, Texture, Vector2, VertexBuffer, type Geometry, type Scene } from '@babylonjs/core'
+import { Mesh, Vector2, VertexBuffer, type Geometry, type Scene } from '@babylonjs/core'
 import { PBRCustomMaterial } from '@babylonjs/materials'
 import { loadActorTemplate } from '@/babylon/loadActorTemplate'
 import { modelAssetUrl } from '@/babylon/modelAssetUrl'
-import { EquipSlotModelsCb } from '@/data/items/item'
 import { ArmorWeathering, type ArmorWeatheringSettings } from '@/babylon/item/armorWeathering'
+import { greavesStyles, greavesWeatheringSeed } from '@/babylon/item/codebook/greaves'
 import { EquipManager } from '@/babylon/item/equipManager'
 import { ActiveMeshFreezer } from '@/babylon/scene/activeMeshFreezer'
 import { getCharacterArmorWeathering } from './characterEquipmentFitting'
-import { createCharacterMaterial, getCharacterBodyMaterial } from './characterMaterial'
+import { createWardrobeSurface, getCharacterBodyMaterial } from './characterMaterial'
 import type { CharacterGender } from './characterAppearance'
 import type { GuardUniform } from '@game/npc/guardUniform'
 
 export type Outfit = 'equipment' | 'robe' | 'tunic' | GuardUniform
-const trousers = new Map([
-    [EquipSlotModelsCb.LEGS_PLATE.modelId, 'plate'],
-    [EquipSlotModelsCb.CHAIN_GREAVES.modelId, 'mail'],
-    [EquipSlotModelsCb.LEATHER_GREAVES.modelId, 'leather'],
-])
 const wardrobes = new WeakMap<Scene, Map<CharacterGender, Map<string, Geometry>>>()
 const materials = new WeakMap<Scene, PBRCustomMaterial>()
 const leatherMaterials = new WeakMap<Scene, PBRCustomMaterial>()
@@ -53,44 +48,7 @@ function wardrobeMaterial(scene: Scene, style?: string, weathering?: ArmorWeathe
     const cache = plate ? plateMaterials : mail ? mailMaterials : leather ? leatherMaterials : materials
     const cached = cache.get(scene)
     if (cached) return cached
-    const armored = plate || mail || leather
-    const material = new PBRCustomMaterial(armored ? 'wardrobe-' + style : 'wardrobe', scene)
-    createCharacterMaterial(scene, material.name, '/models/human/wardrobe.jpg', material)
-    if (armored) {
-        // UV2 stays fixed when UV1 moves between material colours. Only the
-        // metal needs the cuirass lighting. Keep skin and leather unchanged.
-        const detail = (path: string) => {
-            const texture = new Texture(path, scene, { invertY: false })
-            texture.gammaSpace = false
-            texture.coordinatesIndex = 1
-            texture.wrapU = texture.wrapV = Texture.CLAMP_ADDRESSMODE
-            return texture
-        }
-        material.bumpTexture = detail(`/models/human/${style}_normal.png`)
-        material.metallicTexture = detail(`/models/human/${style}_mr.png`)
-        material.metallic = mail ? 0.5 : 0.75
-        material.useMetallnessFromMetallicTextureBlue = true
-        material.useRoughnessFromMetallicTextureAlpha = false
-        material.useRoughnessFromMetallicTextureGreen = true
-        const directGain = (mail ? 1.75 : 1.5) / material.directIntensity - 1
-        const environmentGain = (mail ? 1.4 : 1.2) / material.environmentIntensity - 1
-        material.Fragment_Before_FinalColorComposition(`
-            #if defined(REFLECTIVITY) && !defined(UNLIT)
-                float metal = surfaceMetallicOrReflectivityColorMap.b;
-                float directScale = 1.0 + ${directGain.toFixed(6)} * metal;
-                finalDiffuse *= directScale;
-                finalEmissive *= 1.0 - metal;
-                #ifdef SPECULARTERM
-                    finalSpecularScaled *= directScale;
-                #endif
-                #ifdef REFLECTION
-                    float environmentScale = 1.0 + ${environmentGain.toFixed(6)} * metal;
-                    finalIrradiance *= environmentScale;
-                    finalRadianceScaled *= environmentScale;
-                #endif
-            #endif
-        `)
-    }
+    const material = createWardrobeSurface(scene, style)
     // Each material family occupies one quadrant. Skin and civilian outfits
     // are in the fixed top-left quadrant. Only the garment moves between tiles.
     material.AddUniform('garmentTile', 'vec2', null)
@@ -108,8 +66,7 @@ function wardrobeMaterial(scene: Scene, style?: string, weathering?: ArmorWeathe
                 #define ARMOR_WEAR_MASK 0.0
             #endif
         `)
-        // Bind-pose height from the soles to the waistband, in wardrobe units.
-        new ArmorWeathering(material, weathering, EquipSlotModelsCb.LEGS_PLATE.modelId * 0.013, 0.27, 0.025, 3.465)
+        ArmorWeathering.forGreaves(material, weathering, greavesWeatheringSeed)
     }
     material.onBindObservable.add(mesh => {
         const offset = offsets.get(mesh as Mesh)
@@ -163,7 +120,7 @@ export class CharacterOutfit {
     }
 
     apply(outfit: Extract<Outfit, string>, modelId?: number, materialIndex = 0): boolean {
-        const style = outfit === 'equipment' ? modelId && trousers.get(modelId) : outfit
+        const style = outfit === 'equipment' ? modelId && greavesStyles.get(modelId) : outfit
         const scene = this.mesh.getScene()
         const geometry = style && wardrobes.get(scene)?.get(this.gender)?.get(style)
         if (!geometry) {

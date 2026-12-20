@@ -36,6 +36,7 @@ for (const gender of ['M', 'F']) for (const suffix of ['', '_lod2', '_lod3']) {
             const weathering = suffix ? undefined : {mode: 6, strength: 0.65, isEnabled: () => true}
             const {loadOutfits, CharacterOutfit} = loadTsWithStubs('src/babylon/character/characterOutfit.ts', {
                 ...deps, './characterMaterial': materials,
+                '@/babylon/item/codebook/greaves': loadTsWithStubs('src/babylon/item/codebook/greaves.ts', deps),
                 './characterEquipmentFitting': {getCharacterArmorWeathering: () => weathering},
                 '@/babylon/item/armorWeathering': loadTsWithStubs('src/babylon/item/armorWeathering.ts', deps),
             })

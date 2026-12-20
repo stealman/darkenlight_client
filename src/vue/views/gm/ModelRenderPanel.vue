@@ -94,18 +94,19 @@
 </template>
 
 <script setup>
-import { ArcRotateCamera, Color3, Color4, CubeTexture, DirectionalLight, Engine, Mesh, Scene, SceneLoader, Texture, Vector2, Vector3 } from '@babylonjs/core'
+import { ArcRotateCamera, Camera, Color3, Color4, CubeTexture, DirectionalLight, Engine, Mesh, Scene, SceneLoader, Vector2, Vector3 } from '@babylonjs/core'
 import { WOODEN_WEAPON_MATERIAL_NAMES } from '@/babylon/item/codebook/weaponAtlasMaterials'
 import { magicWeaponModels } from '@/data/items/item'
 import { getMedievalWeaponMaterial, isWoodenWeaponSet, loadMedievalWeaponMeshes } from '@/babylon/item/codebook/medievalWeapons'
 import { WeaponModelsCb } from '@/babylon/item/codebook/weaponModelsCb'
-import { ArmorModelsCb, BASE_EQUIP_MATERIAL_PATH, TEXTURED_ARMOR_ASSETS, createLeatherArmorMaterial } from '@/babylon/item/codebook/armorsModelsCb'
+import { ArmorModelsCb, BASE_EQUIP_MATERIAL_PATH, TEXTURED_ARMOR_ASSETS, createArmorMaterial } from '@/babylon/item/codebook/armorsModelsCb'
+import { ArmorWeathering, defaultArmorWeathering } from '@/babylon/item/armorWeathering'
+import { greavesStyles, greavesWeatheringSeed } from '@/babylon/item/codebook/greaves'
 import { LeatherArmorMaterials } from '@game/character/items/codebook/armorsCodebook'
 import { loadRawArmorGeometry } from '@/babylon/character/characterEquipmentFitting'
 import { ArmorMaterialCatalog } from '@/babylon/item/codebook/armorMaterialCatalog'
 import { Materials } from '@/babylon/materials'
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
-import { Settings } from '@/settings/settings'
 import { canvasToPngBlobWithTransparentColor } from '@/utils/pngUtils'
 
 const MODEL_RENDER_SETTINGS_LS_KEY = 'model-render-settings'
@@ -185,13 +186,10 @@ const selectedPreviewItem = computed(() => {
     return selectedPreviewOption.value?.item ?? null
 })
 const selectedArmorAsset = computed(() => TEXTURED_ARMOR_ASSETS.get(selectedPreviewItem.value?.id ?? -1) ?? null)
+const selectedGreaves = computed(() => previewCategory.value === 'ARMOR' && greavesStyles.get(selectedPreviewItem.value?.id))
 const isLeatherArmor = computed(() => selectedPreviewOption.value?.key.startsWith('LEATHER_'))
 const isWoodenWeapon = computed(() => isWoodenWeaponSet(selectedPreviewOption.value?.weaponSet))
-const defaultMetallic = computed(() => {
-    if (isWoodenWeapon.value) return 0
-    if (selectedPreviewOption.value?.weaponSet) return 1
-    return isLeatherArmor.value ? 0.375 : 0.75
-})
+const defaultMetallic = computed(() => isWoodenWeapon.value ? 0 : selectedPreviewOption.value?.weaponSet ? 1 : 0.75)
 const currentMaterialOptions = computed(() => previewCategory.value === 'ARMOR'
     ? isLeatherArmor.value ? LEATHER_MATERIAL_OPTIONS : ARMOR_MATERIAL_OPTIONS
     : selectedPreviewOption.value?.materialOptions ?? WEAPON_MATERIAL_OPTIONS)
@@ -206,6 +204,7 @@ let previewMaterial = null
 let previewBaseRotation = null
 let previewBaseScaling = null
 let previewLoadId = 0
+let armorDefaults = null
 
 const CAMERA_PRESETS = {
     INVENTORY: {
@@ -218,9 +217,17 @@ const CAMERA_PRESETS = {
     },
 }
 
+// Show the outer plates and straps instead of the arm socket.
+const ARMOR_YAW = {
+    SHIELD: 15,
+    PAULDRON_MALE: -98,
+    CHAIN_PAULDRONS_MALE: 146,
+    LEATHER_PAULDRONS: -90,
+}
+
 const clamp = (value, min, max) => Math.min(max, Math.max(min, value))
 
-const getCurrentSettingsKey = () => `${previewCategory.value}_${selectedModelKey.value}_${imageVariant.value}`
+const getCurrentSettingsKey = () => `${previewCategory.value === 'ARMOR' ? 'ARMOR_SOOT' : previewCategory.value}_${selectedModelKey.value}_${imageVariant.value}`
 
 const getStoredSettingsMap = () => {
     try {
@@ -242,16 +249,17 @@ const loadSettingsForCurrentSelection = () => {
     const settingsMap = getStoredSettingsMap()
     const settings = settingsMap[getCurrentSettingsKey()]
     if (!settings || typeof settings !== 'object') {
-        rotationXDeg.value = 0
-        rotationYDeg.value = 0
+        rotationXDeg.value = selectedGreaves.value && imageVariant.value === 'DROP' ? -90 : 0
+        rotationYDeg.value = previewCategory.value === 'ARMOR' ? ARMOR_YAW[selectedModelKey.value] ?? 0 : 0
         rotationZDeg.value = 0
         scaleXMultiplier.value = 1
         scaleYMultiplier.value = 1
         scaleZMultiplier.value = 1
-        materialMetallic.value = defaultMetallic.value
-        materialRoughness.value = 1
-        materialDirectIntensity.value = 1.5
-        materialEnvironmentIntensity.value = 1
+        const defaults = previewCategory.value === 'ARMOR' ? armorDefaults : null
+        materialMetallic.value = defaults?.metallic ?? defaultMetallic.value
+        materialRoughness.value = defaults?.roughness ?? 1
+        materialDirectIntensity.value = defaults?.directIntensity ?? 1.5
+        materialEnvironmentIntensity.value = defaults?.environmentIntensity ?? 1
         return
     }
 
@@ -297,6 +305,7 @@ const disposeScene = () => {
     camera = null
     previewMesh = null
     previewMaterial = null
+    armorDefaults = null
     previewBaseRotation = null
     previewBaseScaling = null
 }
@@ -335,6 +344,19 @@ const frameMesh = (mesh) => {
     const extent = bounds.max.subtract(bounds.min)
     const maxExtent = Math.max(extent.x, extent.y, extent.z)
 
+    if (previewCategory.value === 'ARMOR') {
+        const drop = imageVariant.value === 'DROP'
+        const size = Math.max(0.01, maxExtent * (drop ? 0.76 : 0.68))
+        camera.mode = Camera.ORTHOGRAPHIC_CAMERA
+        camera.target = center
+        camera.alpha = 1.12
+        camera.beta = drop ? 0.55 : 1.27
+        camera.radius = 4
+        camera.orthoLeft = camera.orthoBottom = -size
+        camera.orthoRight = camera.orthoTop = size
+        return
+    }
+    camera.mode = Camera.PERSPECTIVE_CAMERA
     camera.target = center
     camera.radius = Math.max(maxExtent * 3.0, 0.8)
     const preset = CAMERA_PRESETS[imageVariant.value]
@@ -433,19 +455,21 @@ const loadPreview = async () => {
 
     const loadId = ++previewLoadId
     if (previewMesh) {
-        previewMesh.dispose()
+        // Armour previews own their material. Weapon sets share theirs.
+        previewMesh.dispose(false, !!armorDefaults)
         previewMesh = null
     }
+    armorDefaults = null
     previewMaterial = null
 
     const isWeapon = previewCategory.value === 'WEAPON'
-    const leatherArmor = !isWeapon && isLeatherArmor.value
     const weaponAsset = selectedPreviewOption.value
     if (isWeapon && !weaponAsset) {
         return
     }
     const armorAsset = selectedArmorAsset.value
-    if (!isWeapon && !armorAsset) {
+    const greaves = selectedGreaves.value
+    if (!isWeapon && !armorAsset && !greaves) {
         return
     }
     let mesh
@@ -460,15 +484,13 @@ const loadPreview = async () => {
         } finally {
             container.dispose()
         }
-    } else if (leatherArmor) {
-        const geometry = await loadRawArmorGeometry(scene, armorAsset.modelFile)
+    } else if (!isWeapon) {
+        const geometry = await loadRawArmorGeometry(scene, armorAsset?.modelFile ?? previewItem.model + '.glb')
         if (loadId !== previewLoadId) return
         mesh = new Mesh(previewItem.model, scene)
         geometry.applyToMesh(mesh)
     } else {
-        const modelPath = isWeapon
-            ? `weapons/${weaponAsset.modelFile}?v=${weaponAsset.cacheVersion ?? TRIPO_WEAPON_CACHE_VERSION}`
-            : `armors/${armorAsset.modelFile}`
+        const modelPath = `weapons/${weaponAsset.modelFile}?v=${weaponAsset.cacheVersion ?? TRIPO_WEAPON_CACHE_VERSION}`
         const importResult = await SceneLoader.ImportMeshAsync('', '/models/equip/', modelPath, scene)
         const sourceMeshes = importResult.meshes.filter((source) => source instanceof Mesh && source.getTotalVertices() > 0)
         if (sourceMeshes.length === 0) return
@@ -488,7 +510,6 @@ const loadPreview = async () => {
     previewMesh = mesh
     previewBaseRotation = mesh.rotation.clone()
     previewBaseScaling = mesh.scaling.clone()
-    loadSettingsForCurrentSelection()
 
     if (isWeapon && weaponAsset.weaponSet) {
         previewMaterial = getMedievalWeaponMaterial(scene, weaponAsset.weaponSet, previewMatIndex.value)
@@ -510,30 +531,24 @@ const loadPreview = async () => {
             false,
         )
         previewMaterial.usePhysicalLightFalloff = false
-    } else if (leatherArmor) {
-        previewMaterial = createLeatherArmorMaterial(scene, `modelRenderMaterial-${previewItem.model}`, armorAsset)
     } else {
-        previewMaterial = Materials.getPBRCustomMaterialFrom(
-            scene,
-            `modelRenderMaterial-${previewItem.model}`,
-            `${BASE_EQUIP_MATERIAL_PATH}armors/`,
-            armorAsset.albedoFile,
-            1 / 4,
-            1 / 4,
-            false,
-            armorAsset,
-            false,
-        )
-        const normalTexture = new Texture(
-            `${BASE_EQUIP_MATERIAL_PATH}armors/${armorAsset.normalFile}?v=20261021-single-tile`,
-            scene,
-            { invertY: false },
-        )
-        normalTexture.gammaSpace = false
-        normalTexture.wrapU = Texture.WRAP_ADDRESSMODE
-        normalTexture.wrapV = Texture.WRAP_ADDRESSMODE
-        previewMaterial.bumpTexture = normalTexture
+        previewMaterial = createArmorMaterial(scene, previewItem)
+        const weathering = defaultArmorWeathering(() => true)
+        const bounds = mesh.getBoundingInfo().boundingBox
+        if (greaves) ArmorWeathering.forGreaves(previewMaterial, weathering, greavesWeatheringSeed, bounds)
+        else ArmorWeathering.forEquipment(previewMaterial, weathering, previewItem.id, bounds)
+        const { metallic, roughness, directIntensity, environmentIntensity } = previewMaterial
+        armorDefaults = { metallic, roughness, directIntensity, environmentIntensity }
     }
+    loadSettingsForCurrentSelection()
+    scene.imageProcessingConfiguration.exposure = isWeapon ? 1.2 : 1.28
+    scene.environmentIntensity = isWeapon ? 0.3 : 0.43
+    scene.getLightByName('modelRenderSunLight').setEnabled(isWeapon)
+    for (const light of scene.lights) {
+        if (light.name.startsWith('armor-')) light.setEnabled(!isWeapon)
+    }
+    // Raw GLB geometry has no imported parent to correct its winding.
+    // Keep the authored normals and show both sides of the open shells.
     previewMaterial.backFaceCulling = false
     previewMaterial.twoSidedLighting = false
     mesh.material = previewMaterial
@@ -555,9 +570,7 @@ const initScene = async () => {
     engine = previewEngine
     scene = new Scene(previewEngine)
     scene.clearColor = new Color4(0, 0, 0, 1)
-    scene.imageProcessingConfiguration.exposure = 1.2
     scene.environmentTexture = CubeTexture.CreateFromPrefilteredData('environment_specular.env', scene)
-    scene.environmentIntensity = 0.3
 
     camera = new ArcRotateCamera('modelRenderCamera', -Math.PI / 4, Math.PI / 3, 4, Vector3.Zero(), scene)
     // Small pieces are framed less than one world unit from the camera.
@@ -568,6 +581,16 @@ const initScene = async () => {
     light.position = new Vector3(30, 30, 30)
     light.diffuse = new Color3(1, 0.91, 0.88)
     light.intensity = 1.5
+
+    // Use the same key, fill and rim lights across the entire armour set.
+    const key = new DirectionalLight('armor-key', new Vector3(-0.72, -1, -0.8), scene)
+    key.diffuse = new Color3(1, 0.94, 0.87)
+    key.intensity = 2.15
+    const fill = new DirectionalLight('armor-fill', new Vector3(0.9, -0.35, -0.2), scene)
+    fill.diffuse = new Color3(0.76, 0.87, 1)
+    fill.intensity = 1.12
+    const rim = new DirectionalLight('armor-rim', new Vector3(0.18, -0.4, 1), scene)
+    rim.intensity = 1.65
 
     await loadPreview()
     if (engine !== previewEngine) return
@@ -648,9 +671,8 @@ const downloadCanvasPng = async () => {
     const exportMaterialIndexes = getExportMaterialIndexes()
     const restoredMaterialIndex = previewMatIndex.value === ALL_MATERIAL_INDEX ? 0 : previewMatIndex.value
     const renderScene = scene
-    const weaponSet = selectedPreviewOption.value?.weaponSet
     let disposeObserver
-    const sceneClosed = weaponSet && renderScene && new Promise(resolve => {
+    const sceneClosed = renderScene && new Promise(resolve => {
         disposeObserver = renderScene.onDisposeObservable.addOnce(resolve)
     })
 

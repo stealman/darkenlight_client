@@ -1,6 +1,6 @@
 // Author in the human GLB bind space (+X forward, +Y up, -Z left).
 // Preserve the original joint order. Only geometry is swapped at runtime.
-import { NodeIO } from '@gltf-transform/core'
+import { Document, NodeIO } from '@gltf-transform/core'
 import { prune, simplify } from '@gltf-transform/functions'
 import { MeshoptSimplifier } from 'meshoptimizer'
 import { makeAtlas, mailUV } from './outfitAtlas.mjs'
@@ -333,10 +333,92 @@ class Tailor {
     }
 }
 
+// The rig hides a triangle fan under the torso. Inset that fan to form a
+// narrow waistband with a shaded interior when the item is seen from above.
+function openWaist(p, n, uv, detail, indices) {
+    const tint = new Array(p.length).fill(255)
+    const inset = new Map()
+    const faces = []
+    const inner = (v, center) => {
+        if (inset.has(v)) return inset.get(v)
+        const k = 3 * v
+        const id = p.length / 3
+        const x = p[k], z = p[k + 2] - p[center * 3 + 2]
+        const length = Math.hypot(x, z)
+        p.push(x * 0.88, p[k + 1] - 0.004, p[k + 2] - z * 0.12)
+        n.push(-0.8 * x / length, 0.6, -0.8 * z / length)
+        tint.push(72, 64, 59)
+        for (const map of [uv, detail]) map.push(map[2 * v], map[2 * v + 1])
+        inset.set(v, id)
+        return id
+    }
+    const centers = new Set()
+    for (let i = 0; i < p.length; i += 3) {
+        if (p[i + 1] > 0.36 && Math.hypot(p[i], p[i + 2] + 0.04) < 0.025) centers.add(i / 3)
+    }
+    for (const center of centers) {
+        p[3 * center + 1] = 0.29
+        tint.fill(8, 3 * center, 3 * center + 3)
+    }
+    for (let i = 0; i < indices.length; i += 3) {
+        const tri = indices.slice(i, i + 3)
+        const j = tri.findIndex(v => centers.has(v))
+        if (j < 0) { faces.push(...tri); continue }
+        const c = tri[j], a = tri[(j + 1) % 3], b = tri[(j + 2) % 3]
+        const u = inner(a, c), v = inner(b, c)
+        faces.push(a, b, v, a, v, u, u, v, c)
+    }
+    return { faces, tint }
+}
+
+// A loose item uses the same trouser surface, including both wardrobe UV sets,
+// without the upper body, skin or animation. The drop rotation puts +Z on top.
+async function writeGreaves(style, primitive) {
+    const doc = new Document()
+    const buffer = doc.createBuffer()
+    const t = new Tailor(doc, false, style)
+    t.armoredLegs(primitive)
+    const { POSITION: p, NORMAL: n, TEXCOORD_0, TEXCOORD_1 } = t.data
+    let back = Infinity, top = 0
+    for (let i = 0; i < p.length; i += 3) {
+        back = Math.min(back, p[i])
+        top = Math.max(top, p[i + 1])
+    }
+    // Centre the pair on the pickup point. The back rests just above the floor
+    // with the standard 0.15 drop lift.
+    const length = 0.78
+    const scale = length / (top - 0.025)
+    for (let i = 0; i < p.length; i += 3) {
+        const x = p[i]
+        p[i] = -p[i + 2] * scale
+        p[i + 1] = (p[i + 1] - 0.025) * scale - length / 2
+        p[i + 2] = (x - back) * scale - 0.145
+        const nx = n[i]
+        n[i] = -n[i + 2]
+        n[i + 2] = nx
+    }
+    const attr = (type, data) => doc.createAccessor().setBuffer(buffer).setType(type).setArray(data)
+    const { faces, tint } = openWaist(p, n, TEXCOORD_0, TEXCOORD_1, t.indices)
+    const item = doc.createPrimitive().setIndices(attr('SCALAR', new Uint16Array(faces)))
+    item.setAttribute('COLOR_0', attr('VEC3', new Uint8Array(tint)).setNormalized(true))
+    for (const [name, values] of Object.entries({ POSITION: p, NORMAL: n, TEXCOORD_0, TEXCOORD_1 })) {
+        item.setAttribute(name, attr(name.startsWith('TEXCOORD') ? 'VEC2' : 'VEC3', new Float32Array(values)))
+    }
+    doc.createScene().addChild(doc.createNode(style).setMesh(doc.createMesh(style).addPrimitive(item)))
+    const file = 'public/models/equip/armors/male-leg-' + (style === 'mail' ? 'chain' : style)
+    await io.write(file + '.glb', doc)
+    for (const [level, ratio] of [[2, 0.52], [3, 0.30]]) {
+        const variant = await io.read(file + '.glb')
+        await variant.transform(simplify({ simplifier: MeshoptSimplifier, ratio, error: 0.025 }))
+        await io.write(file + '_lod' + level + '.glb', variant)
+    }
+}
+
 const legSource = async (name) => (await io.read('tools/' + name + '-legs.glb')).getRoot().listMeshes()[0].listPrimitives()[0]
 const armor = { plate: await legSource('plate'), mail: await legSource('chain'), leather: await legSource('leather') }
 await makeAtlas(armor, tiles)
 await MeshoptSimplifier.ready
+for (const [style, primitive] of Object.entries(armor)) await writeGreaves(style, primitive)
 for (const sex of ['male', 'female']) {
     const doc = await io.read(dir + 'human_' + sex + '.glb')
     const root = doc.getRoot()

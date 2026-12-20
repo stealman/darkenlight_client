@@ -54,3 +54,47 @@ export function createCharacterMaterial(scene: Scene, name: string, albedoPath?:
     material.usePhysicalLightFalloff = false
     return material
 }
+
+// Equipped and loose garments use identical albedo tiles and fixed UV2 detail maps.
+export function createWardrobeSurface(scene: Scene, style?: string) {
+    const mail = style === 'mail'
+    const armored = style === 'plate' || mail || style === 'leather'
+    const material = new PBRCustomMaterial(armored ? 'wardrobe-' + style : 'wardrobe', scene)
+    createCharacterMaterial(scene, material.name, '/models/human/wardrobe.jpg', material)
+    if (armored) {
+        // UV2 stays fixed when UV1 moves between material colours. Only the
+        // metal needs the cuirass lighting. Keep skin and leather unchanged.
+        const detail = (path: string) => {
+            const texture = new Texture(path, scene, { invertY: false })
+            texture.gammaSpace = false
+            texture.coordinatesIndex = 1
+            texture.wrapU = texture.wrapV = Texture.CLAMP_ADDRESSMODE
+            return texture
+        }
+        material.bumpTexture = detail(`/models/human/${style}_normal.png`)
+        material.metallicTexture = detail(`/models/human/${style}_mr.png`)
+        material.metallic = mail ? 0.5 : 0.75
+        material.useMetallnessFromMetallicTextureBlue = true
+        material.useRoughnessFromMetallicTextureAlpha = false
+        material.useRoughnessFromMetallicTextureGreen = true
+        const directGain = (mail ? 1.75 : 1.5) / material.directIntensity - 1
+        const environmentGain = (mail ? 1.4 : 1.2) / material.environmentIntensity - 1
+        material.Fragment_Before_FinalColorComposition(`
+            #if defined(REFLECTIVITY) && !defined(UNLIT)
+                float metal = surfaceMetallicOrReflectivityColorMap.b;
+                float directScale = 1.0 + ${directGain.toFixed(6)} * metal;
+                finalDiffuse *= directScale;
+                finalEmissive *= 1.0 - metal;
+                #ifdef SPECULARTERM
+                    finalSpecularScaled *= directScale;
+                #endif
+                #ifdef REFLECTION
+                    float environmentScale = 1.0 + ${environmentGain.toFixed(6)} * metal;
+                    finalIrradiance *= environmentScale;
+                    finalRadianceScaled *= environmentScale;
+                #endif
+            #endif
+        `)
+    }
+    return material
+}

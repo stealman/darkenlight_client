@@ -219,6 +219,16 @@ async function armorTiles(material, style, [tx, ty]) {
             c.translate(tx, ty)
             mailWeave(c, chest, x, y)
             c.restore()
+            if (t === 0) {
+                // The repeated steel patch is brighter than the rest of the hauberk.
+                // Lower midtones only, retaining the highlights that define the rings.
+                const [left, top, width, height] = mailStrip
+                const weave = c.getImageData(tx + left, ty + top, width, height)
+                for (let i = 0; i < weave.data.length; i++) {
+                    if (i % 4 !== 3) weave.data[i] = 255 * (weave.data[i] / 255) ** 1.11
+                }
+                c.putImageData(weave, tx + left, ty + top)
+            }
         }
     }
 }

@@ -345,6 +345,37 @@ async function main() {
             await page.locator('#adminUtilsStatus.admin-utils__status--hidden').waitFor({state: 'attached'})
             await page.screenshot({path: process.env.ADMIN_PREVIEW_SCREENSHOT})
         }
+        await page.evaluate(async () => {
+            const {EquipManager} = await import('/src/babylon/item/equipManager.ts')
+            const {GroundItemsManager: ground} = await import('/src/babylon/world/groundItemsManager.ts')
+            const {Utils} = await import('/src/utils/utils.ts')
+            const ids = [1300, 2300, 3300]
+            const terrainHeight = Utils.calculateWalkYPos
+            ground.scene = EquipManager.getItemType(ids[0]).mesh.getScene()
+            try {
+                Utils.calculateWalkYPos = () => 0
+                ground.addItems(ids.flatMap((mId, column) => [1, 5].map((matId, row) => ({
+                    pos: {x: column, z: row},
+                    item: {id: -mId - matId, tp: 'A', cb: 1, mId, matId, img: '', atts: {}},
+                }))))
+                ground.visibleItems.push(...ground.items)
+                ground.renderItems()
+                await ground.scene.whenReadyAsync()
+                for (const id of ids) {
+                    const batch = ground.itemTypes.get(EquipManager.getItemType(id))
+                    const mesh = batch.mesh
+                    const clearance = mesh.getBoundingInfo().boundingBox.minimum.y
+                    if (mesh.skeleton || mesh.material.pluginManager.getPlugin('ArmorWeathering') ||
+                        mesh.thinInstanceCount !== 2 || !mesh.isVerticesDataPresent('uv2') ||
+                        !mesh.material.albedoTexture.name.endsWith('wardrobe.jpg') ||
+                        batch.uvBuffer.join(',') !== '0,0,0,1' || clearance < -0.001 || clearance > 0.025) {
+                        throw new Error(`Invalid dropped greaves ${id}: clearance ${clearance}, tiles ${batch.uvBuffer}`)
+                    }
+                }
+            } finally {
+                Utils.calculateWalkYPos = terrainHeight
+            }
+        })
         assert.deepEqual(writes, [], 'changing preview equipment must not write back to the project')
         assert.deepEqual(sockets, [], 'adminUtils must remain offline')
         assert.deepEqual(errors, [])

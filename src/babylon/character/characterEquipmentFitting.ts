@@ -1,7 +1,7 @@
 import { Matrix, Mesh, Quaternion, SceneLoader, SerializationHelper, Vector3, VertexData } from '@babylonjs/core'
 import type { Scene } from '@babylonjs/core'
 import { PBRCustomMaterial } from '@babylonjs/materials'
-import { ArmorWeathering, ARMOR_WEATHERING_DEFAULT_STRENGTH, ARMOR_WEATHERING_SOOT, type ArmorWeatheringSettings } from '@/babylon/item/armorWeathering'
+import { ArmorWeathering, defaultArmorWeathering, type ArmorWeatheringSettings } from '@/babylon/item/armorWeathering'
 import type { EquipItem, EquipItemType, EquipModelModifier } from '@/babylon/item/equipManager'
 import { modelAssetUrl } from '@/babylon/modelAssetUrl'
 import type { CharacterGender } from './characterAppearance'
@@ -84,11 +84,7 @@ async function loadCharacterEquipmentFitting(scene: Scene, gender: CharacterGend
         import('@/babylon/scene/lights'), import('@/settings/settings'),
     ])
     if (!weathering && Settings.isDetalLevelHigh()) {
-        weathering = {
-            mode: ARMOR_WEATHERING_SOOT,
-            strength: ARMOR_WEATHERING_DEFAULT_STRENGTH,
-            isEnabled: () => Settings.isDetalLevelHigh(),
-        }
+        weathering = defaultArmorWeathering(() => Settings.isDetalLevelHigh())
     }
     const fitted = new Set([...Object.keys(config.equipment), ...Object.keys(config.pauldrons)].map(Number))
     const sources = new Map<number, EquipItemType>()
@@ -120,8 +116,7 @@ async function loadCharacterEquipmentFitting(scene: Scene, gender: CharacterGend
                     Object.assign(material.CustomParts, source.CustomParts)
                     sootMaterials.set(source, material)
                 }
-                const {minimum, maximum} = mesh.getBoundingInfo().boundingBox
-                new ArmorWeathering(material, weathering, id * 0.013, 0, minimum.y, Math.max(0.001, maximum.y - minimum.y))
+                ArmorWeathering.forEquipment(material, weathering, id, mesh.getBoundingInfo().boundingBox)
             }
             mesh.material = material
         }
