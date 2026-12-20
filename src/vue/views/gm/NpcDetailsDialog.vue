@@ -78,42 +78,45 @@
                         <option value="robe">Healer robe</option>
                     </select>
                 </label>
-                <label v-if="npcType !== 'guard'" class="npc-details-control">
+                <label class="npc-details-control">
                     <span>Hair type</span>
                     <select v-model.number="hairTypeId" aria-label="Hair type">
                         <option v-for="(preset, index) in characterHairPresets" :key="preset.id" :value="index + 1">{{ index + 1 }} · {{ preset.label }}</option>
                     </select>
                 </label>
-                <label v-if="npcType !== 'guard'" class="npc-details-control">
+                <label class="npc-details-control">
                     <span>Hair color</span>
                     <select v-model.number="hairColorId" aria-label="Hair color">
                         <option v-for="(shade, index) in hairPalette" :key="index" :value="index + 1" :style="{backgroundColor: shade.color}">{{ shade.name }}</option>
                     </select>
                 </label>
             </div>
-            <div class="npc-details-equipment">
-                <label v-if="npcType !== 'guard'" class="npc-details-control">
+            <div v-if="npcType === 'guard'" class="npc-details-equipment">
+                <GuardEquipment v-model="guardEquipment" field-class="npc-details-control" />
+            </div>
+            <div v-else class="npc-details-equipment">
+                <label class="npc-details-control">
                     <span>Helm</span>
                     <select v-model="headSelection">
                         <option v-for="option in headOptions" :key="option.value" :value="option.value">{{ option.label }}</option>
                     </select>
                 </label>
 
-                <label v-if="npcType !== 'guard' && outfit === 'steve'" class="npc-details-control">
+                <label v-if="outfit === 'steve'" class="npc-details-control">
                     <span>Arms</span>
                     <select v-model="armsSelection">
                         <option v-for="option in armsOptions" :key="option.value" :value="option.value">{{ option.label }}</option>
                     </select>
                 </label>
 
-                <label v-if="npcType !== 'guard' && outfit === 'steve'" class="npc-details-control">
+                <label v-if="outfit === 'steve'" class="npc-details-control">
                     <span>Legs</span>
                     <select v-model="legsSelection">
                         <option v-for="option in legsOptions" :key="option.value" :value="option.value">{{ option.label }}</option>
                     </select>
                 </label>
 
-                <label v-if="npcType !== 'guard' && outfit === 'steve'" class="npc-details-control">
+                <label v-if="outfit === 'steve'" class="npc-details-control">
                     <span>Body</span>
                     <select v-model="bodySelection">
                         <option v-for="option in bodyOptions" :key="option.value" :value="option.value">{{ option.label }}</option>
@@ -127,7 +130,7 @@
                     </select>
                 </label>
 
-                <label v-if="npcType !== 'guard'" class="npc-details-control">
+                <label class="npc-details-control">
                     <span>Shield</span>
                     <select v-model="shieldSelection">
                         <option v-for="option in shieldOptions" :key="option.value" :value="option.value">{{ option.label }}</option>
@@ -317,6 +320,7 @@ import { characterHairPresets } from '@/babylon/character/characterHeadHair'
 import { computed, ref } from 'vue'
 import { GMManager } from '@/gm/GM'
 import GameDialog from '@/vue/views/GameDialog.vue'
+import GuardEquipment from './GuardEquipment.vue'
 import {useI18n} from '@/i18n'
 import { EquipSlotModelsCb } from '@/data/items/item'
 import { isSpellWeapon, WeaponsCodebookData } from '@game/character/items/codebook/weaponsCodebook'
@@ -541,6 +545,7 @@ const spawnZ = ref(1)
 const npcType = ref('common')
 const wanderingRange = ref(0)
 const guardLevel = ref(1)
+const guardEquipment = ref(null)
 const guardAggroRange = ref(6)
 const guardPursueRange = ref(12)
 const guardRespawnSeconds = ref(15)
@@ -624,6 +629,11 @@ const openDialog = () => {
     npcType.value = npc.type ?? 'common'
     wanderingRange.value = npc.wanderingRange ?? 0
     guardLevel.value = npc.guard?.level ?? 1
+    guardEquipment.value = {
+        kind: npc.guard?.kind ?? 'fighter',
+        materialId: npc.guard?.materialId ?? 1,
+        weapon: npc.equipment?.weapon,
+    }
     guardAggroRange.value = npc.guard?.aggroRange ?? 6
     guardPursueRange.value = npc.guard?.pursueRange ?? 12
     guardRespawnSeconds.value = npc.guard?.respawnSeconds ?? 15
@@ -693,20 +703,27 @@ const saveDetails = () => {
         window.alert('Guard values are invalid. Pursue range must be at least the aggro range.')
         return
     }
-    GMManager.setSelectedNpcDetails(npcName.value, titleCZ.value.trim(), titleEN.value.trim(), outfit.value, {
+    const guard = npcType.value === 'guard'
+    const equipment = guard ? {weapon: guardEquipment.value.weapon} : {
         head: itemFromSelection(headSelection.value),
         arms: itemFromSelection(armsSelection.value),
         legs: itemFromSelection(legsSelection.value),
         body: itemFromSelection(bodySelection.value),
         weapon: itemFromSelection(weaponSelection.value),
         shield: itemFromSelection(shieldSelection.value),
-    }, npcType.value === 'guard' ? [] : features.value, wanderingRange.value, {
+    }
+    const metadata = guard ? {
+        kind: guardEquipment.value.kind,
+        materialId: guardEquipment.value.materialId,
         level: guardLevel.value,
         aggroRange: guardAggroRange.value,
         pursueRange: guardPursueRange.value,
         respawnSeconds: guardRespawnSeconds.value,
         patrolPoints,
-    }, {x: spawnX.value, z: spawnZ.value}, npcGender.value, hairTypeId.value, hairColorId.value, artisanTier.value)
+    } : undefined
+    GMManager.setSelectedNpcDetails(npcName.value, titleCZ.value.trim(), titleEN.value.trim(), guard ? 'steve' : outfit.value,
+        equipment, guard ? [] : features.value, wanderingRange.value, metadata, {x: spawnX.value, z: spawnZ.value},
+        npcGender.value, hairTypeId.value, hairColorId.value, artisanTier.value)
     GMManager.saveSelectedNpc()
     closeDialog()
 }
@@ -751,7 +768,8 @@ defineExpose({
     line-height: 1;
 }
 
-.npc-details-control {
+.npc-details-control,
+.npc-details-equipment :deep(.npc-details-control) {
     display: grid;
     grid-template-columns: 86px minmax(0, 1fr);
     align-items: center;
@@ -774,7 +792,8 @@ defineExpose({
 }
 
 .npc-details-control input,
-.npc-details-control select {
+.npc-details-control select,
+.npc-details-equipment :deep(select) {
     width: 100%;
     box-sizing: border-box;
 }

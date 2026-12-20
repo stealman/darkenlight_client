@@ -85,7 +85,7 @@ async function main() {
                     same(original.uvs, mesh.getVerticesData('uv')) &&
                     deltas.slice(0, headCount * 4).every(value => value === 0),
                 changes: style > 1 && deltas.slice(headCount * 4).some((value, i) => i % 4 === style - 2 && value !== 0x808080),
-                covered: style === 0,
+                covered: face.matVector.y >= 1,
                 oneBatch: mesh.subMeshes.length === 1 && mesh.getTotalVertices() === headCount + hair.positions.length / 3,
             }
         })
@@ -125,26 +125,60 @@ async function main() {
                             equipment: {head: {modelId, materialId: 1}},
                             equipSet: {head: {id: -4, cb: 10, tp: 'A', mId: modelId, matId: 1, img: '', atts: {}}}}
                         const character = role === 'npc' ? new Npc(data) : role === 'guard'
-                            ? new Guard({...data, guard: {...data, definitionId: 1}})
+                            ? new Guard({...data, guard: {...data, definitionId: 1, hairTypeId: 5, hairColorId: 12,
+                                metadata: {kind: modelId === 1100 ? 'fighter' : 'archer', materialId: 1},
+                                equipment: {weapon: {modelId: modelId === 1100 ? 10 : 510, materialId: 1}}}})
                             : new Character(data, false, preview.parent.pos)
                         character.insideView = true
                         await character.createModel(true)
                         try {
                             if (role === 'guard') {
-                                if (character.model.equipSet.has('FACE') || character.model.equipSet.has('HEAD') || character.equipSet.has('HEAD')) {
-                                    throw new Error('Guard must use its integrated helmet')
+                                const slots = character.model.equipSet
+                                const body = character.model.model.getChildMeshes().find(mesh => mesh.skeleton)
+                                const archer = modelId === 2100
+                                if (character.equipSet.size !== 1 || character.isWeaponRanged() !== archer ||
+                                    slots.get('HEAD')?.type.id !== modelId ||
+                                    slots.get('FACE').matVector.x !== 5.75 || slots.get('FACE').matVector.y !== (archer ? 2.5 : 1.5) ||
+                                    body.material.name !== (archer ? 'wardrobe-mail' : 'wardrobe-plate')) {
+                                    throw new Error('Wrong guard uniform, weapon or hair visibility')
+                                }
+                                await character.updateAppearance({...data, equipment: character.equipment,
+                                    metadata: {...character.guardMetadata, materialId: 4}})
+                                if (slots.get('FACE').matVector.x !== 1 || slots.get('FACE').matVector.y !== (archer ? 2 : 1)) {
+                                    throw new Error('Updating guard hair lost the helmet fit')
+                                }
+                                for (const slot of ['HEAD', 'BODY', 'LEFT_PAULDRON', 'RIGHT_PAULDRON']) {
+                                    if (slots.get(slot)?.matVector.x !== 3) throw new Error('Guard material missed ' + slot)
                                 }
                                 continue
                             }
                             const visibleHelmet = role === 'npc'
                             if (character.model.equipSet.has('HEAD') !== visibleHelmet) throw new Error(`${gender} ${role}: wrong helmet visibility`)
                             if (!character.equipSet.has('HEAD')) throw new Error(`${role}: helmet lost from equipment`)
-                            const hairStyle = Math.floor(character.model.equipSet.get('FACE').matVector.x)
-                            const hideHair = visibleHelmet && (modelId === 1100 || gender === 'M')
-                            if (hairStyle !== (hideHair ? 0 : 1)) throw new Error(`${gender} ${role}: wrong hair visibility with helmet`)
+                            const hair = character.model.equipSet.get('FACE').matVector
+                            const fit = visibleHelmet ? (modelId === 2100 ? 2 : 1) : 0
+                            if (hair.x !== 1 || hair.y !== fit) throw new Error(`${gender} ${role}: wrong helmet hair fit`)
                             if (visibleHelmet) {
+                                const model = character.model
+                                const body = model.model.getChildMeshes().find(mesh => mesh.skeleton)
+                                const original = body.geometry
+                                const skeleton = body.skeleton
+                                const equipment = {body: {modelId: 2000, materialId: 2}, head: {modelId: 3100, materialId: 1}}
+                                for (const [id, style] of [[2300, 'mail'], [1300, 'plate'], [3300, 'leather']]) {
+                                    character.changeAppearance('steve', {...equipment, legs: {modelId: id, materialId: 1}})
+                                    if (body.material.name !== 'wardrobe-' + style || body.skeleton !== skeleton ||
+                                        body.geometry === original || body.subMeshes[0].indexCount !== body.getTotalIndices() ||
+                                        model.equipSet.get('BODY').type.id !== 2000 || hair.x !== 1 || hair.y !== 3 ||
+                                        [...model.equipSet.keys()].some(slot => slot.endsWith('_LEG'))) {
+                                        throw new Error(`${gender} NPC failed to equip animated ${style} trousers`)
+                                    }
+                                }
+                                for (const outfit of ['robe', 'tunic']) {
+                                    character.changeAppearance(outfit, {...equipment, legs: {modelId: 2300, materialId: 1}})
+                                    if (body.material.name !== 'wardrobe' || model.equipSet.has('BODY')) throw new Error('NPC outfit retained armor')
+                                }
                                 character.changeAppearance('steve', {})
-                                await character.model.refreshHairAppearance()
+                                if (body.geometry !== original || hair.y !== 0) throw new Error('NPC equipment did not reset')
                                 if (character.model.equipSet.has('HEAD')) throw new Error(`${role}: removed helmet still visible`)
                                 character.changeAppearance('steve', data.equipment)
                                 await character.model.refreshHairAppearance()

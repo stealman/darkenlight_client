@@ -158,6 +158,43 @@ async function main() {
         const target = await page.locator('#selectedTargetPanel').boundingBox()
         assert.ok(player.x + player.width < target.x - 85)
         await shot('party')
+        // Two equally close actions should retain the existing spacebar priority.
+        const campfire = enabled => page.evaluate(async enabled => {
+            const {MyPlayer} = await import('/src/data/myPlayer.ts')
+            const {GuiButtonsManager: gui} = await import('/src/gui/guiButtonsManager.ts')
+            const {x, z} = MyPlayer.myChar.pos
+            MyPlayer.nearFireplace = enabled ? {x, z} : null
+            gui.nextOpportunityUpdateAt = 0
+            gui.onFrame()
+        }, enabled)
+        const rest = page.locator('#btn-opportunity-resting')
+        const cook = page.locator('#btn-opportunity-cooking')
+        const checkOpportunitySize = async () => {
+            const icon = await rest.locator('img').boundingBox()
+            const main = await page.locator('#action-buttons-1 .action-icon').first().boundingBox()
+            assert.ok(Math.abs(icon.width - main.width) < 1 && Math.abs(icon.height - main.height) < 1,
+                JSON.stringify({icon, main}))
+        }
+        await campfire(true)
+        assert.equal(await rest.locator('.opportunity-caption').innerText(), 'Odpočívat')
+        assert.equal(await cook.locator('.opportunity-caption').innerText(), 'Vařit')
+        assert.equal(await page.locator('#opportunity-action-buttons kbd').count(), 0)
+        assert.equal(await rest.getAttribute('data-primary'), 'true')
+        const stroke = button => button.locator('.opportunity-caption').evaluate(el =>
+            parseFloat(getComputedStyle(el).webkitTextStrokeWidth))
+        assert.ok(await stroke(rest) > await stroke(cook))
+        await checkOpportunitySize()
+        await shot('opportunities')
+        const setLanguage = language => page.evaluate(async language => (await import('/src/i18n/index.ts')).setLocale(language), language)
+        await setLanguage('en')
+        assert.equal(await rest.locator('.opportunity-caption').innerText(), 'Rest')
+        await setLanguage('cs')
+        const resizeActions = size => page.evaluate(async size =>
+            (await import('/src/gui/actionButtonsManager.ts')).ActionButtonsManager.updateLayout(size), size)
+        await resizeActions(40)
+        await checkOpportunitySize()
+        await resizeActions(64)
+        await campfire(false)
         const tabs = page.locator('#setting-dialog-backdrop .dialog-header .tab-item')
         const toggle = key => page.locator('label[for="hud-toggle-' + key + '"]').click({timeout: 5000})
         const closeSettings = async () => {
@@ -314,6 +351,12 @@ async function main() {
         await page.setViewportSize({width: 844, height: 390})
         await checkDesktop()
         assert.ok((await page.locator('#hud-dock').boundingBox()).x > 0)
+        await campfire(true)
+        await checkOpportunitySize()
+        const prompt = await rest.boundingBox()
+        assert.ok(prompt.y + prompt.height < (await page.locator('#hud-dock').boundingBox()).y)
+        await shot('narrow-opportunities')
+        await campfire(false)
         await shot('narrow')
         await page.locator('#system-buttons button').click()
         await tabs.nth(2).click()
@@ -328,6 +371,10 @@ async function main() {
             assert.equal(await page.locator('#btn-target-lock').isVisible(), true)
             assert.equal(await page.locator('.hud-resource:visible').count(), 0)
             assert.equal(await page.locator('#act-btn-10').count(), 0)
+            await campfire(true)
+            assert.equal(await rest.isVisible(), true)
+            assert.equal(await rest.locator('.opportunity-caption').isVisible(), false)
+            await campfire(false)
             await tabs.nth(2).click()
             assert.equal(await page.locator('#setting-dialog-backdrop input[type=range]').count(), 4)
             assert.equal(await page.locator('#hud-toggle-hp').count(), 0)

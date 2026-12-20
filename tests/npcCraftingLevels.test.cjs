@@ -26,7 +26,7 @@ test('GM artisan editor compiles with a shared tier selector', () => {
     for (const style of descriptor.styles) assert.deepEqual(compileStyle({source: style.content, filename, id: 'npc-crafting-levels'}).errors, [])
 })
 
-test('GM selection, dialog editing, save and reopening retain the artisan tier and default missing tiers to one', () => {
+function createNpcEditor() {
     let saved
     const {gmEntityCommands: manager} = loadTsWithStubs('src/gm/gmEntityCommands.ts', {
         vue: {ref},
@@ -41,8 +41,35 @@ test('GM selection, dialog editing, save and reopening retain the artisan tier a
     })
     const models = new Proxy({}, {get: () => ({modelId: 1})})
     const editor = new Function('ref', 'computed', 'useI18n', 'GMManager', 'EquipSlotModelsCb', 'ArmorsCodebookData', 'ArmorCategories', 'WeaponsCodebookData', 'isSpellWeapon', 'hairPalette', 'defineExpose',
-        descriptor.scriptSetup.content.replace(/^import .*$/gm, '') + '\nreturn {openDialog, saveDetails, features, artisanTier, createFeature, npcGender, hairTypeId, hairColorId, vendorIndividualItemOptions}')(
+        descriptor.scriptSetup.content.replace(/^import .*$/gm, '') + '\nreturn {openDialog, saveDetails, features, artisanTier, createFeature, npcGender, hairTypeId, hairColorId, vendorIndividualItemOptions, guardEquipment}')(
         ref, computed, () => ({t: key => key}), manager, models, ArmorsCodebookData, ArmorCategories, WeaponsCodebookData, isSpellWeapon, hairPalette, () => {})
+    return {manager, editor, save() { editor.saveDetails(); return saved }}
+}
+
+test('changing a guard uniform keeps the patrol, saves only the weapon and reopens with the selected metal', () => {
+    const {manager, editor, save} = createNpcEditor()
+    const patrolPoints = [{x: 4, z: 7}]
+    manager.selectNpcForEditing({id: 2, name: 'Guard', type: 'guard', spawn: {x: 5, z: 5},
+        equipment: {body: {modelId: 1000, materialId: 1}, weapon: {modelId: 10, materialId: 1}},
+        guard: {kind: 'fighter', materialId: 1, level: 2, patrolPoints}})
+    editor.openDialog()
+    const weapon = {modelId: 520, materialId: 3}
+    editor.guardEquipment.value = {kind: 'archer', materialId: 4, weapon}
+    editor.hairTypeId.value = 5
+    editor.hairColorId.value = 10
+    const saved = save()
+    assert.deepEqual(saved.equipment, {weapon})
+    assert.deepEqual(saved.guard.patrolPoints, patrolPoints)
+    assert.equal(saved.guard.level, 2)
+    manager.selectNpcForEditing(saved)
+    editor.openDialog()
+    assert.deepEqual(editor.guardEquipment.value, {kind: 'archer', materialId: 4, weapon})
+    assert.equal(editor.hairTypeId.value, 5)
+    assert.equal(editor.hairColorId.value, 10)
+})
+
+test('GM selection, dialog editing, save and reopening retain the artisan tier and default missing tiers to one', () => {
+    const {manager, editor, save} = createNpcEditor()
     const magic = editor.vendorIndividualItemOptions.stavesAndWands
     assert.equal(new Set(magic.map(option => option.value)).size, 60)
     const arcaneStaff = magic.find(option => option.label === 'items.weapons.ebony-arcanestaff')
@@ -75,7 +102,7 @@ test('GM selection, dialog editing, save and reopening retain the artisan tier a
     editor.features.value[2].settings.itemCategories.push('bows')
     editor.artisanTier.value = 4
     assert.deepEqual(original.features[2].settings.itemCategories, ['leatherArmor'])
-    editor.saveDetails()
+    const saved = save()
     assert.equal(saved.gender, 'F')
     assert.equal(saved.hairTypeId, 4)
     assert.equal(saved.hairColorId, 8)

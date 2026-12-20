@@ -71,12 +71,16 @@ export function createSlateMaterial(scene: Scene, blended = false) {
     material.Vertex_Before_PositionUpdated(`
         float damage = floor(uvc.y / 32.0);
         vSlate = vec4(uvc.x, uvc.y - damage * 32.0, uv2);
-        // Sink broken lips into the solid backing. Matching edge vertices share
-        // a decision, including the lower strip. Leave panel seams seated.
+        // Matching vertices on both strips share a chip. Leave panel seams seated.
         if (damage > 0.0 && abs(position.x) < 0.49 && (position.y > 0.0 || uv2.x < 0.5)) {
             vec2 grid = floor(vec2(position.x * 6.0, uv2.y * 7.0) + 0.5);
             float chip = fract(dot(grid, vec2(0.75488, 0.56984)) + mod(uvc.x, 16.0) * 0.347);
-            if (chip < damage * 0.038) positionUpdated.y -= 0.76;
+            if (chip < damage * 0.038) {
+                // Fill the recess above the timber as snow settles. Tone and
+                // dampness occupy even multiples of two in the packed value.
+                float snow = mod(vSlate.y, 2.0);
+                positionUpdated.y -= mix(0.76, 0.24, smoothstep(0.0, 0.19, snow));
+            }
         }
     `)
     material.Fragment_Definitions(varying + weather)

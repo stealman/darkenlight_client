@@ -5,6 +5,8 @@ import { getLocale, t } from '@/i18n'
 import { Vector3 } from '@babylonjs/core'
 import { Utils } from '@/utils/utils'
 import { CHARACTER_COLLISION_WIDTH } from '@game/game/mechanics/constants'
+import { resolveGuardUniform, type GuardUniform } from '@game/npc/guardUniform'
+import type { GuardMetadata } from '@game/npc/npc'
 
 type NpcEquipmentItem = {
     modelId: number
@@ -15,7 +17,7 @@ type NpcEquipment = Partial<Record<'head' | 'arms' | 'legs' | 'body' | 'weapon' 
 
 export class Npc extends Character {
     override get outfit(): Outfit {
-        return this.bodyType === 'tunic' || this.bodyType === 'robe' ? this.bodyType : 'npc'
+        return this.bodyType === 'tunic' || this.bodyType === 'robe' ? this.bodyType : 'equipment'
     }
 
     override get rendersHelmet(): boolean {
@@ -63,8 +65,8 @@ export class Npc extends Character {
             ['legs', 5],
         ]
         for (const [slot, itemId] of slots) {
-            if (this.outfit === 'watch' && slot !== 'weapon') continue
-            if (this.outfit !== 'npc' && (slot === 'body' || slot === 'legs' || slot === 'arms')) continue
+            if (this.type === 'guard' && slot !== 'weapon') continue
+            if (this.outfit !== 'equipment' && (slot === 'body' || slot === 'legs' || slot === 'arms')) continue
             const itemData = this.equipment[slot]
             if (!itemData || !Number.isInteger(itemData.modelId) || !Number.isInteger(itemData.materialId)) {
                 continue
@@ -129,19 +131,20 @@ export class Npc extends Character {
 }
 
 export class Guard extends Npc {
-    override get outfit(): 'watch' {
-        return 'watch'
+    override get outfit(): GuardUniform {
+        return this.guardMetadata
     }
 
     definitionId: number
     alignment: 'neutral' | 'friendly'
     level: number
-    guardMetadata: any
+    guardMetadata: GuardMetadata
     killedTime: number = 0
 
     constructor(data: any) {
         super({
             ...data.guard,
+            type: 'guard',
             id: data.id,
             x: data.x,
             z: data.z,
@@ -151,9 +154,19 @@ export class Guard extends Npc {
         this.definitionId = data.guard.definitionId
         this.alignment = data.alignment === 'friendly' ? 'friendly' : 'neutral'
         this.level = data.guard.level ?? 1
-        this.guardMetadata = data.guard.metadata ?? {}
-        this.type = 'guard'
+        this.guardMetadata = {...data.guard.metadata, ...resolveGuardUniform(data.guard.metadata, this.equipment)}
         this.hpPercent = Number(data.hpp ?? 100)
+    }
+
+    async updateAppearance(data: any) {
+        const uniform = resolveGuardUniform(data.metadata, data.equipment ?? {})
+        const weapon = data.equipment?.weapon
+        const changed = this.guardMetadata.kind !== uniform.kind || this.guardMetadata.materialId !== uniform.materialId
+            || this.equipment.weapon?.modelId !== weapon?.modelId || this.equipment.weapon?.materialId !== weapon?.materialId
+        this.guardMetadata = {...data.metadata, ...uniform}
+        this.level = data.level ?? this.level
+        if (changed) this.changeAppearance(data.bodyType, data.equipment)
+        await this.changeCharacterAppearance(data)
     }
 
     getObjectType(): string {

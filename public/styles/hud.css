@@ -101,8 +101,7 @@
         border: 2px solid var(--hud-ink);
         outline: 1px solid var(--hud-mid);
     }
-    #action-buttons-1 .action-button, #gui-buttons .gui-action-button,
-    #opportunity-action-buttons .gui-action-button, #system-buttons button {
+    #action-buttons-1 .action-button, #gui-buttons .gui-action-button, #system-buttons button {
         box-sizing: border-box;
         padding: 4px;
         background: var(--hud-plate);
@@ -115,12 +114,12 @@
     #action-buttons-1 .action-button:not(:has(img))::before { opacity: .2; }
     #action-buttons-1 .action-button:has(img)::before { opacity: .5; inset: 3px; }
     #action-buttons-1 .action-button:is(:hover, .toggled, .active, .cooldown-active),
-    #opportunity-action-buttons .gui-action-button:hover, #gui-buttons .gui-action-button:hover {
+    #gui-buttons .gui-action-button:hover {
         outline: 1px solid var(--hud-light);
         filter: brightness(1.25);
     }
     #action-buttons-1 .action-button-cooldown-overlay { border-radius: inherit; }
-    .action-button kbd, #gui-buttons .gui-action-button::after, #opportunity-action-buttons .gui-action-button::after {
+    .action-button kbd, #gui-buttons .gui-action-button::after {
         display: block;
         position: absolute;
         inset: auto auto 1px 1px;
@@ -137,9 +136,44 @@
     #action-buttons-1 .action-button:not(:has(img)) kbd { color: rgb(var(--ui-dark)); }
     #btn-backpack::after { content: 'I'; }
     #btn-character::after { content: 'C'; }
-    #opportunity-action-buttons { right: 24px; bottom: 24px; gap: 9px; zoom: var(--hud-fit, 1); }
-    #opportunity-action-buttons .gui-action-button[data-primary="true"]::after { content: '␣'; }
-    #opportunity-action-buttons .gui-action-button:not([data-primary="true"])::after { content: none; }
+    #opportunity-action-buttons {
+        inset: auto auto calc(184px * var(--hud-fit, 1) + env(safe-area-inset-bottom)) 50%;
+        transform: translateX(-50%) scale(var(--hud-fit, 1));
+        transform-origin: bottom center;
+        width: max-content;
+        max-width: 1080px;
+        flex-flow: row wrap;
+        gap: 12px 0;
+        padding: 0 0 0 12px;
+        pointer-events: none;
+    }
+    #opportunity-action-buttons .gui-action-button {
+        width: max-content;
+        gap: 10px;
+        padding: 5px 30px 5px 5px;
+        border: 0;
+        --opportunity-shadow: color-mix(in srgb, var(--hud-ink) 78%, transparent);
+        background:
+            radial-gradient(circle closest-side at calc(var(--opportunity-size) / 2) 50%,
+                var(--opportunity-shadow) 55%, transparent),
+            radial-gradient(ellipse closest-side, var(--opportunity-shadow) 60%, transparent);
+        pointer-events: auto;
+        white-space: nowrap;
+    }
+    #opportunity-action-buttons .gui-action-button:hover { filter: brightness(1.18); }
+    #opportunity-action-buttons .gui-action-button::after { content: none; }
+    #opportunity-action-buttons .action-icon {
+        width: calc(var(--opportunity-size) - 10px);
+        opacity: 1;
+    }
+    #opportunity-action-buttons .opportunity-caption {
+        display: block;
+        font: 400 18px/1.2 Georgia, serif;
+    }
+    #opportunity-action-buttons [data-primary="true"] .opportunity-caption {
+        /* Georgia has no medium cut. Thicken the strokes without moving the buttons. */
+        -webkit-text-stroke: .4px rgba(var(--ui-base), .8);
+    }
 
     /* Player and party stay in the top left. Effects belong above the actions. */
     #myStatusPanel, #selectedTargetPanel, #miniMapCanvas, .hud-map-frame, .minimap-details,

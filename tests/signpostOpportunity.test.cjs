@@ -28,7 +28,10 @@ test('read-signpost opportunity uses the nearest sign within two tiles and reche
     let clicks = 0
     const opened = []
     const audio = {playGuiButtonClick: () => clicks++}
-    const document = {createElement: () => ({style: {}, attributes: {}, setAttribute(name, value) {this.attributes[name] = value}})}
+    const document = {createElement: () => ({
+        style: {}, attributes: {}, classList: {add() {}}, append() {},
+        setAttribute(name, value) {this.attributes[name] = value},
+    })}
     const dependencies = {
         '@/data/myPlayer': {MyPlayer: player},
         '@/data/storyManager': {StoryManager: {interactionBlocked: {value: false}, mineNestTargets: []}},
@@ -51,6 +54,7 @@ test('read-signpost opportunity uses the nearest sign within two tiles and reche
     const button = gui.opportunityButtons.get(actions.READ_SIGNPOST.name)
     assert.match(button.htmlEl.innerHTML, /btn_lupa\.png"/)
     assert.equal(button.htmlEl.attributes['aria-label'], 'signpost.read')
+    assert.equal(button.caption.textContent, 'opportunities.read')
     const refresh = () => {gui.nextOpportunityUpdateAt = 0; gui.onFrame(1000)}
     refresh()
     assert.equal(button.visible, true)

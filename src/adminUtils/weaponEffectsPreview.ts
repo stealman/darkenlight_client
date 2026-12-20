@@ -2,6 +2,7 @@ import { Engine, Vector3, type AnimationGroup, type ArcRotateCamera, type Scene 
 import { WeaponsCodebookData, WeaponCategories, type CbWeapon } from '@game/character/items/codebook/weaponsCodebook'
 import { POWER_STRIKE_SPEED_MULTIPLIER, type DamageElement } from '@game/game/mechanics/constants'
 import type { CharacterModel } from '@/babylon/character/characterModel'
+import { Renderer } from '@/babylon/scene/renderer'
 import { AudioManager } from '@/babylon/audio/audioManager'
 import { WeaponSoundTypes } from '@/babylon/audio/combatSoundTypes'
 import type { EquipItem } from '@/babylon/item/equipManager'
@@ -55,7 +56,14 @@ export function createWeaponEffectsPreview(scene: Scene, camera: ArcRotateCamera
             <select id="weaponEffectsWeaponSelect"></select>
         </label>
         <output id="weaponEffectsWeapon" for="weaponEffectsWeaponSelect" aria-label="Dosah zbraně" hidden></output>
-        <label class="admin-utils__checkbox"><input id="weaponEffectsDetail" type="checkbox"> Detail postavy</label>
+        <label class="admin-utils__field">
+            <span>Pohled</span>
+            <select id="weaponEffectsCamera">
+                <option value="attack">Celý útok</option>
+                <option value="detail">Detail postavy</option>
+                <option value="game">Herní kamera</option>
+            </select>
+        </label>
         <label class="admin-utils__field">
             <span>Efekt zbraně</span>
             <select id="weaponEffectsElement" disabled>
@@ -86,7 +94,7 @@ export function createWeaponEffectsPreview(scene: Scene, camera: ArcRotateCamera
     const strengthValue = controls.querySelector<HTMLOutputElement>('#weaponEffectsStrengthValue')!
     const animation = controls.querySelector<HTMLSelectElement>('#weaponEffectsAnimation')!
     const attackMode = controls.querySelector<HTMLSelectElement>('#weaponEffectsAttackMode')!
-    const detail = controls.querySelector<HTMLInputElement>('#weaponEffectsDetail')!
+    const view = controls.querySelector<HTMLSelectElement>('#weaponEffectsCamera')!
     const loop = controls.querySelector<HTMLInputElement>('#weaponEffectsLoop')!
     const replay = controls.querySelector<HTMLButtonElement>('#weaponEffectsAttack')!
     const status = controls.querySelector<HTMLElement>('#weaponEffectsStatus')!
@@ -126,7 +134,7 @@ export function createWeaponEffectsPreview(scene: Scene, camera: ArcRotateCamera
     const attacker = { pos: Vector3.Zero() }
     const targetPos = Vector3.Zero()
     let active = false
-    let characterView: { alpha: number, beta: number } | undefined
+    let characterView: { alpha: number, beta: number, upperRadiusLimit: number | null } | undefined
     let skeleton: SkeletonTarget | undefined
     let loadingSkeleton: Promise<void> | undefined
     let weapon: CbWeapon | undefined
@@ -180,18 +188,29 @@ export function createWeaponEffectsPreview(scene: Scene, camera: ArcRotateCamera
     }
     const frameCamera = () => {
         setTargetPosition()
+        if (view.value === 'game') {
+            const {cameraPosition, cameraViewY} = Renderer.getCameraSetup()
+            const target = attacker.pos.clone().addInPlaceFromFloats(0, cameraViewY, 0)
+            const position = cameraPosition.addInPlace(attacker.pos)
+            camera.upperRadiusLimit = Vector3.Distance(position, target)
+            camera.setTarget(target)
+            camera.setPosition(position)
+            return
+        }
+        if (characterView) camera.upperRadiusLimit = characterView.upperRadiusLimit
+        const detail = view.value === 'detail'
         const ranged = weapon?.category === WeaponCategories.BOW
         const staff = weapon?.category === WeaponCategories.STAFF
-        const focus = detail.checked ? Math.min(.25, .42 / (weapon?.range || 1)) : ranged ? .5 : .33
-        const height = detail.checked ? (staff ? 1.68 : 1.28) : 1
+        const focus = detail ? Math.min(.25, .42 / (weapon?.range || 1)) : ranged ? .5 : .33
+        const height = detail ? (staff ? 1.68 : 1.28) : 1
         camera.setTarget(Vector3.Lerp(attacker.pos, targetPos, focus).addInPlaceFromFloats(0, height, 0))
-        if (weapon) camera.alpha = Math.atan2(targetPos.z - attacker.pos.z, targetPos.x - attacker.pos.x) + (detail.checked && !ranged ? -1.32 : Math.PI / 2)
-        camera.beta = detail.checked ? 1.38 : 1.24
+        if (weapon) camera.alpha = Math.atan2(targetPos.z - attacker.pos.z, targetPos.x - attacker.pos.x) + (detail && !ranged ? -1.32 : Math.PI / 2)
+        camera.beta = detail ? 1.38 : 1.24
         const aspect = Math.max(0.35, scene.getEngine().getAspectRatio(camera))
         const halfWidth = Math.tan(camera.fov / 2) * aspect
-        camera.radius = detail.checked ? Math.max(staff ? 3 : 2.65, 1.13 / halfWidth) : Math.max(4, ((weapon?.range ?? 0) + (ranged ? 2.2 : 2.65)) / (2 * halfWidth) + 1)
+        camera.radius = detail ? Math.max(staff ? 3 : 2.65, 1.13 / halfWidth) : Math.max(4, ((weapon?.range ?? 0) + (ranged ? 2.2 : 2.65)) / (2 * halfWidth) + 1)
     }
-    detail.addEventListener('change', frameCamera)
+    view.addEventListener('change', frameCamera)
     const refreshCharacter = () => {
         if (!active) return
         resetAttack()
@@ -325,7 +344,7 @@ export function createWeaponEffectsPreview(scene: Scene, camera: ArcRotateCamera
             configureSpellGlowLayer(scene, active)
             controls.hidden = !active
             if (active) {
-                characterView = { alpha: camera.alpha, beta: camera.beta }
+                characterView = { alpha: camera.alpha, beta: camera.beta, upperRadiusLimit: camera.upperRadiusLimit }
                 refreshCharacter()
                 loadSkeleton()
                 return
@@ -336,6 +355,7 @@ export function createWeaponEffectsPreview(scene: Scene, camera: ArcRotateCamera
             if (characterView) {
                 camera.alpha = characterView.alpha
                 camera.beta = characterView.beta
+                camera.upperRadiusLimit = characterView.upperRadiusLimit
             }
             restoreCharacter()
         },

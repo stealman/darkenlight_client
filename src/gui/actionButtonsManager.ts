@@ -899,6 +899,7 @@ export const ActionButtonsManager = {
         })
 
         GoldManager.setSize(newSize)
+        this.opportunityButtonsPanel.style.setProperty('--opportunity-size', `${newSize}px`)
         if (!Settings.isPhoneOrTablet()) {
             this.buttonsPanel1.style.removeProperty('bottom')
             this.opportunityButtonsPanel.style.removeProperty('bottom')

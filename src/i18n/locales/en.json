@@ -3,6 +3,23 @@
     "gold": "Gold",
     "goldPile": "{amount} gold"
   },
+  "opportunities": {
+    "shear": "Shear",
+    "pickup": "Take",
+    "rest": "Rest",
+    "mine": "Mine",
+    "chop": "Chop",
+    "cook": "Cook",
+    "door": "Door",
+    "barrel": "Open",
+    "destroy": "Destroy",
+    "read": "Read",
+    "invite": "Invite",
+    "talk": "Talk",
+    "edit": "Edit",
+    "editNpc": "Edit character",
+    "editBot": "Edit bot"
+  },
   "stoneObstacle": {
     "push": "Push",
     "livingPartyMembers": "Living party members",

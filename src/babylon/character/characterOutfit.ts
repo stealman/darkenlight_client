@@ -9,8 +9,9 @@ import { ActiveMeshFreezer } from '@/babylon/scene/activeMeshFreezer'
 import { getCharacterArmorWeathering } from './characterEquipmentFitting'
 import { createCharacterMaterial, getCharacterBodyMaterial } from './characterMaterial'
 import type { CharacterGender } from './characterAppearance'
+import type { GuardUniform } from '@game/npc/guardUniform'
 
-export type Outfit = 'player' | 'npc' | 'watch' | 'robe' | 'tunic'
+export type Outfit = 'equipment' | 'robe' | 'tunic' | GuardUniform
 const trousers = new Map([
     [EquipSlotModelsCb.LEGS_PLATE.modelId, 'plate'],
     [EquipSlotModelsCb.CHAIN_GREAVES.modelId, 'mail'],
@@ -161,8 +162,8 @@ export class CharacterOutfit {
         ActiveMeshFreezer.invalidate()
     }
 
-    apply(outfit: Outfit, modelId?: number, materialIndex = 0): boolean {
-        const style = outfit === 'player' ? modelId && trousers.get(modelId) : outfit
+    apply(outfit: Extract<Outfit, string>, modelId?: number, materialIndex = 0): boolean {
+        const style = outfit === 'equipment' ? modelId && trousers.get(modelId) : outfit
         const scene = this.mesh.getScene()
         const geometry = style && wardrobes.get(scene)?.get(this.gender)?.get(style)
         if (!geometry) {
@@ -170,10 +171,10 @@ export class CharacterOutfit {
             return false
         }
         this.selected = geometry
-        const weathering = outfit === 'player' ? getCharacterArmorWeathering(scene, this.gender) : undefined
+        const weathering = outfit === 'equipment' ? getCharacterArmorWeathering(scene, this.gender) : undefined
         this.selectedMaterial = wardrobeMaterial(scene, style, weathering)
         this.updateMesh()
-        if (outfit === 'player' && modelId) {
+        if (outfit === 'equipment' && modelId) {
             const tile = EquipManager.getItemType(modelId)!.cbData.resolveMaterialAtlasIndex(materialIndex)
             this.offset.set((tile % 4) / 8, (3 - Math.floor(tile / 4)) / 8)
         } else this.offset.set(0, 0)

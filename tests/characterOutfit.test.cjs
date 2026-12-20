@@ -47,8 +47,8 @@ for (const gender of ['M', 'F']) for (const suffix of ['', '_lod2', '_lod3']) {
             const animation = entries.animationGroups[0]
             animation.start(true)
             animation.pause()
-            for (const [style, modelId] of [['mail', 2300], ['plate', 1300], ['leather', 3300], ['watch'], ['robe'], ['tunic']]) {
-                assert.ok(outfit.apply(modelId ? 'player' : style, modelId))
+            for (const [style, modelId] of [['mail', 2300], ['plate', 1300], ['leather', 3300], ['robe'], ['tunic']]) {
+                assert.ok(outfit.apply(modelId ? 'equipment' : style, modelId))
                 assert.equal(mesh.geometry, wardrobe.meshes.find(m => m.name === style).geometry)
                 assert.equal(mesh.subMeshes.length, 1)
                 assert.equal(mesh.subMeshes[0].indexCount, mesh.getTotalIndices())
@@ -89,7 +89,7 @@ for (const gender of ['M', 'F']) for (const suffix of ['', '_lod2', '_lod3']) {
                     const tiles = []
                     material.getEffect = () => ({setVector2: (key, value) => tiles.push([key, value.x, value.y])})
                     material.onBindObservable.notifyObservers(mesh)
-                    outfit.apply('player', modelId, 7)
+                    outfit.apply('equipment', modelId, 7)
                     material.onBindObservable.notifyObservers(mesh)
                     material.getEffect = effect
                     assert.deepEqual(tiles, [['garmentTile', 0, 0], ['garmentTile', 2/8, 1/8]])
@@ -104,13 +104,13 @@ for (const gender of ['M', 'F']) for (const suffix of ['', '_lod2', '_lod3']) {
                     assert.ok(points.length && points.every(Number.isFinite))
                 }
             }
-            outfit.apply('player', 2300)
+            outfit.apply('equipment', 2300)
             const chainMaterial = mesh.material
             outfit.setBreastplate(true)
             assert.equal(mesh.material, chainMaterial)
             assert.ok(mesh.geometry.isVerticesDataPresent('uv2'))
             outfit.setBreastplate(false)
-            outfit.apply('player', 1300)
+            outfit.apply('equipment', 1300)
             assert.notEqual(mesh.material, chainMaterial)
             const unarmored = mesh.geometry
             const positions = unarmored.getVerticesData('position').slice()
@@ -127,7 +127,7 @@ for (const gender of ['M', 'F']) for (const suffix of ['', '_lod2', '_lod3']) {
             outfit.reset()
             assert.notEqual(mesh.geometry, original)
             outfit.clear()
-            assert.equal(outfit.apply('npc'), false)
+            assert.equal(outfit.apply('equipment'), false)
             assert.equal(mesh.geometry, original)
             assert.equal(mesh.material, materials.getCharacterBodyMaterial(scene, gender))
             assert.ok(!mesh.material.pluginManager.getPlugin('ArmorWeathering'))

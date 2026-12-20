@@ -30,15 +30,16 @@ test('item icons can read open enchantment slots from wire data and live items',
     assert.equal(getOpenEnchantSlots({openEnchantSlots: 'invalid'}), 0)
 })
 
-test('one visible weapon effect wins by relative strength before clamping, with stable ties', () => {
+test('elements take priority, then visible effects compete by relative strength with stable ties', () => {
     const fire = {elementalDamageElement: 'fire', elementalDamagePercent: 15}
     const silent = {enchant_weaponDurability: 60, enchant_skillCooldown: 35, enchant_manaEfficiency: 15}
     const effect = atts => fromWire(100, atts).weaponEffect
     assert.equal(effect(silent), undefined)
     assert.deepEqual(effect({...silent, enchant_lifeDrain: 1}), {kind: 'lifeDrain', ratio: .25})
     assert.deepEqual(effect({...fire, enchant_precision: 3}), {element: 'fire', percent: 15})
-    assert.deepEqual(effect({...fire, enchant_lifeDrain: 4, enchant_piercing: 40}), {kind: 'lifeDrain', ratio: 1})
-    assert.deepEqual(effect({...fire, elementalDamagePercent: 41, enchant_precision: 9}), {kind: 'precision', ratio: 2.25})
+    assert.deepEqual(effect({...fire, elementalDamagePercent: 0, enchant_lifeDrain: 4, enchant_piercing: 40}), {kind: 'lifeDrain', ratio: 1})
+    assert.deepEqual(effect({...fire, elementalDamagePercent: 5, enchant_precision: 9}), {element: 'fire', percent: 5})
+    assert.deepEqual(effect({enchant_perfectHitDamage: 105, enchant_precision: 9}), {kind: 'precision', ratio: 2.25})
     assert.deepEqual(effect({...fire, enchant_highGround: 105}), {element: 'fire', percent: 15})
     const map = new Map([['enchant_defense', 3], ['enchant_bleeding', 16]])
     assert.deepEqual(new Item(1, 100, 'W', 0, 1, null, null, map, null, null, [], [], 'weapon').weaponEffect, {kind: 'defense', ratio: 1})
@@ -47,7 +48,7 @@ test('one visible weapon effect wins by relative strength before clamping, with 
 test('all four schools have localized resistance and enchant labels and reach the weapon effects', () => {
     const {ELEMENTAL_RESISTANCE_KEYS} = loadTsWithStubs('../../server/darkenlight_server/src/game/mechanics/constants.ts')
     for (const element of ELEMENTAL_RESISTANCE_KEYS) {
-        const item = fromWire(100, {elementalDamageElement: element, elementalDamagePercent: 15})
+        const item = fromWire(100, {elementalDamageElement: element, elementalDamagePercent: 15, enchant_lifeDrain: 4})
         assert.deepEqual(item.weaponEffect, {element, percent: 15})
         for (const lang of ['cs', 'en']) {
             const labels = require(`../src/i18n/locales/${lang}.json`).character.resistances

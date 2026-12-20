@@ -22,7 +22,15 @@ async function main() {
         const weapon = page.locator('#weaponEffectsWeaponSelect')
         const effect = page.locator('#weaponEffectsElement')
         await weapon.selectOption({label: 'Longsword'})
-        await page.locator('#weaponEffectsDetail').check()
+        const view = page.locator('#weaponEffectsCamera')
+        await view.selectOption('detail')
+        await view.selectOption('game')
+        await page.waitForFunction(async () => {
+            const {Renderer} = await import('/src/babylon/scene/renderer.ts')
+            const {cameraPosition, cameraViewY} = Renderer.getCameraSetup()
+            cameraPosition.y -= cameraViewY
+            return Math.abs(Renderer.scene.activeCamera.radius - cameraPosition.length()) < .001
+        })
         await page.waitForFunction(() => !document.querySelector('#weaponEffectsAttack').disabled)
         const options = await effect.locator('option').evaluateAll(nodes => nodes.map(n => n.value).filter(Boolean))
         assert.equal(options.length, 18)
@@ -75,6 +83,12 @@ async function main() {
                 }, undefined, {timeout: 10000})
             }
         }
+        await view.selectOption('detail')
+        await page.waitForFunction(async () => {
+            const {Renderer} = await import('/src/babylon/scene/renderer.ts')
+            const camera = Renderer.scene.activeCamera
+            return camera.radius < 4 && camera.upperRadiusLimit === 9
+        })
         await effect.selectOption('')
         await page.waitForFunction(async () => {
             const {Renderer} = await import('/src/babylon/scene/renderer.ts')

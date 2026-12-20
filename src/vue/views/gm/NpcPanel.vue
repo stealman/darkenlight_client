@@ -24,6 +24,7 @@
                     Name
                     <input v-model="selectedNpcName" maxlength="32" placeholder="NPC name">
                 </label>
+                <GuardEquipment v-if="selectedNpcType === 'guard'" v-model="guardEquipment" field-class="gm-editor__field" />
             </fieldset>
 
             <p class="gm-editor__hint">Choose a name, then click a free tile to place the NPC. Click an existing NPC to edit it.</p>
@@ -34,10 +35,12 @@
 <script setup>
 import { watch } from 'vue'
 import { GMManager } from '@/gm/GM'
+import GuardEquipment from './GuardEquipment.vue'
 
 const selectedNpcName = GMManager.selectedNpcName
 const selectedNpcType = GMManager.selectedNpcType
 const selectedNpc = GMManager.selectedNpc
+const guardEquipment = GMManager.guardEquipment
 
 watch(selectedNpcType, (type, previousType) => {
     if (type === 'guard' && !selectedNpcName.value.trim()) {

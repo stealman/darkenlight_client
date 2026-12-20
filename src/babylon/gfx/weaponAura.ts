@@ -5,6 +5,15 @@ import { createElementalLayer } from './elementalWeaponParticles'
 
 const TAU = Math.PI * 2
 const joined = { joinStart: true, joinEnd: true }
+
+// Fine strokes drop below one pixel between the equipment close-up and gameplay.
+// Cap the compensation so distant characters still recede with the scenery.
+export function auraDistanceFactor(scene: Scene, point: Vector3) {
+    const camera = scene.activeCamera
+    if (!camera) return 0
+    return Math.max(0, Math.min(1, (Vector3.Distance(camera.globalPosition, point) - 4) / 16))
+}
+
 const palette = {
     piercing: ['ff370e', 'ffb65c'],
     precision: ['ffa32b', 'fff9c4'],
@@ -48,7 +57,7 @@ export function enchantRibbons(scene: Scene, kind: WeaponAuraKind, capacity: num
         void main() {
             float d = abs(across);
             float cap = mix(sin(3.141593 * along), 1.0, style.x);
-            float core = exp(-48.0 * d * d);
+            float core = exp(-36.0 * d * d);
             float bloom = max(0.0, 1.0 - d);
             vec3 tint = mix(${tint(rim)}, ${tint(hot)}, core * .93);
             gl_FragColor = vec4(tint, brightness * cap * (.6 * core + .6 * bloom * bloom));
@@ -77,7 +86,7 @@ export class WeaponAura {
     private depth = 0.04
 
     constructor(
-        scene: Scene,
+        private readonly scene: Scene,
         readonly kind: WeaponAuraKind,
         private readonly projectile = false,
     ) {
@@ -86,8 +95,6 @@ export class WeaponAura {
             this.poison = (['venom', 'mist'] as const).map((style) => {
                 const drops = style === 'venom'
                 const layer = createElementalLayer(scene, 'weaponPoison-' + style, style, this.base, 32)
-                layer.minSize = drops ? 0.055 : 0.15
-                layer.maxSize = drops ? 0.12 : 0.3
                 layer.minLifeTime = 0.23
                 layer.maxLifeTime = 0.43
                 layer.startPositionFunction = (_, pos) =>
@@ -158,11 +165,22 @@ export class WeaponAura {
             lightningTransverseAxes(this.axis, this.side, this.face)
             this.depth = 0.024
         }
-        this.scale = (0.72 + 0.28 * power) * (this.projectile ? 0.78 : 1)
-        this.intensity = power * (0.4 + 0.52 * charge)
+        const distance = auraDistanceFactor(this.scene, this.tip)
+        const spread = 1.06 + 0.26 * distance
+        this.side.scaleInPlace(spread)
+        this.face.scaleInPlace(spread)
+        this.scale = (0.72 + 0.28 * power) * (this.projectile ? 0.78 : 1) * (1.12 + 0.88 * distance)
+        this.intensity = power * (0.48 + 0.53 * charge) * (1 + 0.36 * distance)
         const t = (time % 600000) / 1000 + this.phase
         const d = this.depth
-        if (this.poison) for (const system of this.poison) system.emitRate = (9 + 31 * charge) * power
+        if (this.poison) {
+            const [drops, mist] = this.poison
+            drops.minSize = 0.07 * spread
+            drops.maxSize = 0.16 * spread
+            mist.minSize = 0.17 * spread
+            mist.maxSize = 0.34 * spread
+            drops.emitRate = mist.emitRate = (9 + 31 * charge) * power
+        }
         if (this.projectile) {
             this.stroke(0.14, 0, 0, 1.1, 0, 0, 0.083, 0.83)
             this.star(0.98, 0, 0, 0.093, 0.83)
@@ -195,8 +213,8 @@ export class WeaponAura {
             case 'precision': {
                 const y = 0.1 + 0.89 * Math.max(charge, 0.5 - 0.5 * Math.cos(t * 2.8))
                 for (let s = -1; s <= 1; s += 2) {
-                    this.stroke(0.04, 0.035 * s, d * s, 1, 0, d * s, 0.031, 0.5)
-                    this.star(y, 0.035 * s * (1 - y), d * s, 0.087 + 0.055 * charge, 0.93)
+                    this.stroke(0.04, 0.035 * s, d * s, 1, 0, d * s, 0.039, 0.64)
+                    this.star(y, 0.035 * s * (1 - y), d * s, 0.128 + 0.055 * charge, 1)
                 }
                 break
             }
@@ -234,8 +252,13 @@ export class WeaponAura {
                     const x = (ghost ? 0.09 : 0.145) * Math.sin(ghost ? a : Math.floor(a * 4) * 2.7)
                     const z = (d + 0.05) * Math.cos(a)
                     const y = ghost ? 0.02 : 0.31 * i
-                    this.stroke(y, x, z, y + (ghost ? 0.98 : 0.32), x * 0.54, z * 1.25, ghost ? 0.102 : 0.062, 0.51)
-                    if (!ghost) this.stroke(y + 0.32, x * 0.54, z * 1.25, y + 0.32, -x, z, 0.018, 0.8)
+                    if (ghost) {
+                        this.stroke(y, x, z, y + 0.98, x * 0.54, z * 1.25, 0.102, 0.51)
+                    } else {
+                        this.stroke(y, x, z, y + 0.32, x * 0.54, z * 1.25, 0.081, 0.88)
+                        this.stroke(y + 0.32, x * 0.54, z * 1.25, y + 0.32, -x, z, 0.035, 0.96)
+                        this.stroke(y + 0.06, -x, -z, y + 0.25, -x, -z, 0.046, 0.54)
+                    }
                 }
                 break
             case 'lifeDrain':
@@ -262,7 +285,7 @@ export class WeaponAura {
                 break
             case 'highGround':
                 for (let s = -1; s <= 1; s += 2) {
-                    const span = 0.15 + 0.22 * charge
+                    const span = 0.23 + 0.22 * charge
                     for (let i = 0; i < 6; i++) {
                         const f = i / 6
                         this.stroke(0.54 + 0.47 * f, span * f * s, 0, 0.24 + 0.83 * f, span * (f + 0.38) * s, 0.04 * s, 0.043, 0.88 - f * 0.36)
@@ -342,8 +365,8 @@ export class WeaponAura {
                 Vector3.LerpToRef(old.base, old.tip, 1 - j * 0.16, this.b)
                 if (Vector3.DistanceSquared(this.a, this.b) > 2.25) break
                 const light = (1 - age) * this.intensity * charge
-                if (ghost && !this.projectile) this.lines.segment(old.base, old.tip, 0.09, 0.64 * light)
-                this.lines.segment(this.a, this.b, this.kind === 'precision' ? 0.025 : 0.049, 0.82 * light, joined)
+                if (ghost && !this.projectile) this.lines.segment(old.base, old.tip, 0.09 * this.scale, 0.64 * light)
+                this.lines.segment(this.a, this.b, (this.kind === 'precision' ? 0.025 : 0.049) * this.scale, 0.82 * light, joined)
                 this.a.copyFrom(this.b)
             }
         }

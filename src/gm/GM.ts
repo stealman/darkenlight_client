@@ -5,6 +5,7 @@ import { gmTabTools } from './gmTabTools'
 import { gmStaticTools } from './gmStaticTools'
 import { gmBuildingTools } from './gmBuildingTools'
 import { gmEntityCommands } from './gmEntityCommands'
+import {defaultGuardWeapon, type GuardUniform} from '@game/npc/guardUniform'
 import { gmWorldCommands } from './gmWorldCommands'
 import { Connector } from '@/network/connector'
 import { GMEditGrass } from '@/network/messages'
@@ -543,11 +544,13 @@ export const GMManager = {
             if (!name) {
                 return
             }
+            const {kind, materialId, weapon} = this.guardEquipment.value
             Connector.sendMessage(new GMNpcAction('CREATE', {
                 x: markerPos.x,
                 z: markerPos.z,
                 name: name,
                 type: this.selectedNpcType.value,
+                ...(this.selectedNpcType.value === 'guard' && {guard: {kind, materialId}, equipment: {weapon}}),
                 wanderingRange: 0
             }))
         }
@@ -718,6 +721,9 @@ export const GMManager = {
     ...gmTabTools,
     ...gmWorldCommands,
     ...gmEntityCommands,
+    guardEquipment: ref<GuardUniform & {weapon: ReturnType<typeof defaultGuardWeapon>}>({
+        kind: 'fighter', materialId: 1, weapon: defaultGuardWeapon('fighter'),
+    }),
 }
 
 watch(GMManager.gmPanelVisible, visible => {

@@ -271,6 +271,7 @@ import {
 } from '@/vue/icons/icons'
 import { Settings } from '@/settings/settings'
 import { TargetingManager } from '@/gui/targettingManager'
+import { GuiButtonsManager } from '@/gui/guiButtonsManager'
 import { SignpostReader } from '@/gui/signpostReader'
 import SignpostView from '@/vue/views/SignpostView.vue'
 import { MyPlayer } from '@/data/myPlayer'
@@ -356,7 +357,8 @@ const craftingDialog = ref()
 const npcUseDialog = ref()
 const npcDetailsDialog = ref()
 const botDetailsDialog = ref()
-const { t } = useI18n()
+const { t, locale } = useI18n()
+watch(locale, () => GuiButtonsManager.refreshOpportunityLabels())
 
 const closeGameplayDialogs = () => {
     SignpostReader.close()

@@ -11,7 +11,6 @@ type Transform = { position: Vector, rotation: Vector, scale: Vector }
 interface EquipmentFitting {
     equipment: Record<string, Transform>
     pauldrons: Record<string, { left: Transform, right: Transform }>
-    legs?: Record<string, { left: Transform, right: Transform }>
     weaponAttachment?: { correction: number[] }
     hair?: Record<string, Transform>
 }
@@ -91,7 +90,7 @@ async function loadCharacterEquipmentFitting(scene: Scene, gender: CharacterGend
             isEnabled: () => Settings.isDetalLevelHigh(),
         }
     }
-    const fitted = new Set([...Object.keys(config.equipment), ...Object.keys(config.pauldrons), ...Object.keys(config.legs ?? {})].map(Number))
+    const fitted = new Set([...Object.keys(config.equipment), ...Object.keys(config.pauldrons)].map(Number))
     const sources = new Map<number, EquipItemType>()
     await Promise.all([...fitted].filter(id => id >= 1000).map(async id => {
         const asset = TEXTURED_ARMOR_ASSETS.get(id)
@@ -157,8 +156,6 @@ export function applyCharacterEquipmentFitting(scene: Scene, slot: string, item:
     let fitting: Transform | undefined
     if (slot === 'LEFT_PAULDRON' || slot === 'RIGHT_PAULDRON') {
         fitting = state.config.pauldrons[id]?.[slot === 'LEFT_PAULDRON' ? 'left' : 'right']
-    } else if (slot === 'LEFT_LEG' || slot === 'RIGHT_LEG') {
-        fitting = state.config.legs?.[id]?.[slot === 'LEFT_LEG' ? 'left' : 'right']
     } else {
         fitting = state.config.equipment[id]
     }

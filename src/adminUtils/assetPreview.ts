@@ -225,7 +225,7 @@ export async function installAssetPreview(
             model.assignArmor(EquipSlotModelsCb.CHAIN_MAIL.modelId, 0)
             model.assignLeftPauldron(EquipSlotModelsCb.CHAIN_PAULDRONS.modelId, 0)
             model.assignRightPauldron(EquipSlotModelsCb.CHAIN_PAULDRONS.modelId, 0)
-            model.outfit!.apply('player', EquipSlotModelsCb.CHAIN_GREAVES.modelId)
+            model.outfit!.apply('equipment', EquipSlotModelsCb.CHAIN_GREAVES.modelId)
             model.removeFromView()
         }
         return model

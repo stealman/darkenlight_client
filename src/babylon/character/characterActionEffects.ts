@@ -20,7 +20,7 @@ import Character from './character'
 
 export function startAutoAttack(this: Character, data: AutoAttackMessage, finalTarget?: Vector3) {
     this.autoAttackMessage = data
-    this.attackEffect = this.getWeapon()?.weaponEffect ?? data.el
+    this.attackEffect = data.el ?? this.getWeapon()?.weaponEffect
     this.autoAttackTarget = Utils.getAttackTargetByTypeAndId(data.tp, data.tgt)
     if (!this.autoAttackTarget) {
         return
@@ -96,14 +96,14 @@ export function finishAutoAttack(this: Character, data: AutoAttackResultMessage)
         MyPlayer.setMyCharHp(data.res.tgt.hp)
     }
     if (data.res.h === 'h') {
-        const effect = this.attackEffect ?? data.res.el
-        const element = effect?.element ? data.res.el : undefined
+        const element = data.res.el
+        const effect = this.attackEffect
         const powerStrike = this.autoAttackMessage?.ps === true
         const preciseShot = this.autoAttackMessage?.prs === true
         AudioManager.playWeaponHit(this.weaponSoundType, target.getBodySoundType(), target.pos, powerStrike || preciseShot,
             data.sec ? undefined : element?.element)
         const playerInvolved = this === MyPlayer.myChar || target === MyPlayer.myChar
-        if (effect && Settings.isCombatEffectEnabled(playerInvolved, true)
+        if ((element || effect) && Settings.isCombatEffectEnabled(playerInvolved, true)
             && GfxManager.scene && (target instanceof Character || target instanceof Monster)) {
             if (element) {
                 const lightningOrigin = element.element === 'air' && !data.sec
@@ -111,7 +111,7 @@ export function finishAutoAttack(this: Character, data: AutoAttackResultMessage)
                     : undefined
                 GfxManager.addEffect(new ElementalWeaponImpactEffect(GfxManager.scene, target, this.pos, element,
                     lightningOrigin, Utils.sampleLoadedGroundY))
-            } else if (!data.sec && 'kind' in effect && showsAuraImpact(effect.kind, data.res)) {
+            } else if (!data.sec && effect && 'kind' in effect && showsAuraImpact(effect.kind, data.res)) {
                 GfxManager.addEffect(new WeaponAuraImpact(GfxManager.scene, target, this.pos, effect, this.model?.weaponEquipItem))
             }
         }

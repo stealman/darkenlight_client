@@ -7,15 +7,14 @@ import { makeAtlas, mailUV } from './outfitAtlas.mjs'
 
 const io = new NodeIO()
 const dir = 'public/models/human/'
-const tiles = { mail: [1024, 0], plate: [0, 1024], leather: [1024, 1024], watch: [0, 512], robe: [256, 512], tunic: [512, 512] }
-const watchSteel = [768, 512]
+const tiles = { mail: [1024, 0], plate: [0, 1024], leather: [1024, 1024], robe: [256, 512], tunic: [512, 512] }
 const clamp = (v) => Math.min(1, Math.max(0, v))
 const weights = (bone, secondary = 0, amount = 0) => [
     [bone, secondary, 0, 0],
     [1 - amount, amount, 0, 0],
 ]
 const tau = Math.PI * 2
-const { cos, sin, abs } = Math
+const { cos, sin } = Math
 const single = weights(0)
 
 // Follow the two connected trouser UV islands down to the boot cuffs.
@@ -63,7 +62,7 @@ class Tailor {
     upper(primitive) {
         const get = (kind, i) => primitive.getAttribute(kind).getElement(i, [])
         const ids = new Map()
-        const full = ['watch', 'tunic', 'robe'].includes(this.style)
+        const full = ['tunic', 'robe'].includes(this.style)
         const index = primitive.getIndices()
         for (let i = 0; i < index.getCount(); i += 3) {
             const tri = [0, 1, 2].map((k) => index.getScalar(i + k))
@@ -72,7 +71,7 @@ class Tailor {
                 tri.every((j) => {
                     const [, y] = get('POSITION', j)
                     const arm = get('JOINTS_0', j).some((b, k) => b >= 2 && b < 8 && get('WEIGHTS_0', j)[k] > 0.1)
-                    if (full) return !(arm && y < 4.08) && (this.style === 'watch' || y < 5.12)
+                    if (full) return !(arm && y < 4.08) && y < 5.12
                     return y < 3.33 && !arm
                 })
             )
@@ -123,8 +122,8 @@ class Tailor {
 
     // Profiles proceed bottom to top: height, depth, width, texture row,
     // horizontal centre, lateral distance from centre, bone weights.
-    surface(rows, sides = 12, sign = 1, shape = null, style = this.style, inseam = -1) {
-        const [tx, ty] = style === 'watchSteel' ? watchSteel : tiles[style]
+    surface(rows, sides = 12, sign = 1, shape = null) {
+        const [tx, ty] = tiles[this.style]
         let prev
         rows.forEach(([y, rx, rz, v, x = this.cx, z = 0, binding = single], row) => {
             const ring = []
@@ -145,8 +144,7 @@ class Tailor {
                     b,
                 )
                 ring.push(id)
-                const inside = inseam >= 0 && row > inseam && (k <= sides / 4 || k > (sides * 3) / 4)
-                if (prev && k && !inside) {
+                if (prev && k) {
                     const four = [prev[k - 1], ring[k - 1], id, prev[k]]
                     if (sign < 0) four.reverse()
                     this.indices.push(four[0], four[1], four[2], four[0], four[2], four[3])
@@ -205,8 +203,7 @@ class Tailor {
 
     legs(short = false) {
         const f = this.female,
-            x = this.cx,
-            plate = this.style === 'watch'
+            x = this.cx
         for (const sign of [-1, 1]) {
             const thigh = sign < 0 ? 8 : 11
             const leg = weights(thigh + 1),
@@ -224,69 +221,21 @@ class Tailor {
                 [0.246, 0.496, width * 0.92, 219, 0.138, boot, foot],
                 [0.32, 0.335, width * 0.82, 207, 0.031, boot, weights(thigh + 2, thigh + 1, 0.32)],
                 [0.49, 0.266, width * 0.83, 192, ankle, boot, leg],
-                [0.57, 0.3, width * 0.9, plate ? 170 : 202, ankle, boot, leg],
-                [1.13, plate ? 0.352 : 0.324, width * 1.03, plate ? 114 : 214, ankle, boot - 0.026, leg],
-                [1.29, 0.36, width * 1.08, plate ? 84 : 201, ankle, boot - 0.035, leg],
-                [1.365, 0.355, width * 1.08, plate ? 68 : 193, ankle, boot - 0.035, leg],
+                [0.57, 0.3, width * 0.9, 202, ankle, boot, leg],
+                [1.13, 0.324, width * 1.03, 214, ankle, boot - 0.026, leg],
+                [1.29, 0.36, width * 1.08, 201, ankle, boot - 0.035, leg],
+                [1.365, 0.355, width * 1.08, 193, ankle, boot - 0.035, leg],
                 [knee - 0.13, 0.297, width * 0.91, 162, x, z, leg],
                 [knee, 0.355, width * 1.01, 141, x + 0.026, z, weights(thigh, thigh + 1, 0.5)],
                 [knee + 0.17, 0.336, width, 118, x, z, weights(thigh)],
                 [2.4, 0.422, width * 1.14, 88, x, z - 0.05, weights(thigh)],
                 [2.69, 0.45, width * 1.21, 70, x, z - 0.086, weights(thigh, 0, 0.12)],
-                [3, f ? 0.447 : 0.486, f ? 0.635 : 0.741, 49, x, 0, weights(thigh, 0, 0.61)],
-                [3.27, f ? 0.423 : 0.438, f ? 0.587 : 0.664, 35, x, 0, single],
-                [3.42, f ? 0.407 : 0.415, f ? 0.56 : 0.61, 31, x, 0, single],
-                [3.49, 0.395, f ? 0.5 : 0.566, 6, x, 0, single],
-                [3.47, 0.252, 0.35, 5, x, 0, single],
             ]
             if (short) {
                 rows.length = 9
                 rows[8] = [1.05, 0.212, width * 0.64, 209, ankle, boot - 0.026, leg]
             }
-            if (this.style === 'tunic') rows.length = 16
-            // The outer semicircles meet at the front and back centre.
-            // Their inner halves meet along the inseam, with identical weights
-            // on both sides, even at full extension of opposite thighs.
-            this.surface(
-                rows,
-                12,
-                sign,
-                (p, n, b, i, a) => {
-                    if (i >= 16) {
-                        const curve = Math.min(0, sin(a))
-                        p[2] = sign * Math.max(0, sign * p[2])
-                        if (i === 16) {
-                            p[1] += 0.41 * curve
-                            const t = Math.max(0, sin(a))
-                            b = [
-                                [0, 8, 11, 0],
-                                [0.62, 0.19 - 0.19 * t * sign, 0.19 + 0.19 * t * sign, 0],
-                            ]
-                        }
-                        if (curve < 0) n[2] = 0
-                    }
-                    if (plate && (i === 12 || i === 8)) p[0] += 0.09 * Math.max(0, cos(a)) ** 4
-                    return [p, n, b]
-                },
-                plate ? 'watchSteel' : this.style,
-                16,
-            )
-            if (plate) {
-                // Raised poleyn with a brass lip, weighted to follow the knee.
-                this.surface(
-                    [
-                        [knee - 0.165, 0.321, width * 0.998, 68, x, z, leg],
-                        [knee - 0.11, 0.357, width * 1.045, 63, x, z, weights(thigh + 1, thigh, 0.13)],
-                        [knee, 0.407, width * 1.092, 52, x + 0.035, z, weights(thigh, thigh + 1, 0.5)],
-                        [knee + 0.135, 0.381, width * 1.06, 15, x, z, weights(thigh)],
-                        [knee + 0.173, 0.355, width * 1.04, 7, x, z, weights(thigh)],
-                    ],
-                    12,
-                    sign,
-                    null,
-                    'watchSteel',
-                )
-            }
+            this.surface(rows, 12, sign)
         }
     }
 
@@ -368,96 +317,7 @@ class Tailor {
                 12,
                 sign,
             )
-            if (this.style === 'watch') {
-                this.surface(
-                    [
-                        [4.43, 0.418, 0.407, 14, x, f ? 0.69 : 0.918, weights(arm)],
-                        [4.5, 0.445, 0.439, 8, x, f ? 0.687 : 0.914, weights(arm)],
-                        [4.52, 0.42, 0.421, 60, x, f ? 0.68 : 0.907, weights(arm)],
-                        [4.75, 0.459, 0.465, 32, x, f ? 0.618 : 0.856, weights(arm)],
-                        [4.84, 0.424, 0.435, 13, x, f ? 0.59 : 0.84, weights(arm)],
-                        [4.91, 0.384, 0.395, 7, x, f ? 0.57 : 0.83, weights(arm, 0, 0.2)],
-                        [5.065, 0.228, 0.259, 60, x, f ? 0.53 : 0.79, weights(arm, 0, 0.42)],
-                        [5.112, 0.01, 0.01, 33, x, f ? 0.51 : 0.77, weights(arm, 0, 0.55)],
-                    ],
-                    12,
-                    sign,
-                    null,
-                    'watchSteel',
-                )
-            }
         }
-    }
-
-    watch() {
-        const f = this.female
-        this.surface(
-            [
-                [3.15, 0.571, 0.84, 71],
-                [3.29, 0.558, 0.812, 62],
-                [3.34, 0.543, 0.803, 30],
-                [3.53, 0.535, 0.76, 17],
-                [3.63, 0.536, 0.733, 157],
-                [4.66, 0.657, 0.827, 84],
-                [4.74, 0.628, 0.82, 80],
-                [4.95, 0.49, 0.808, 63],
-                [5.07, 0.38, 0.53, 52],
-                [5.18, 0.39, 0.42, 14],
-                [5.19, 0.25, 0.25, 8],
-            ],
-            20,
-            1,
-            (p, n, b) => {
-                if (f) p[2] *= 0.89
-                return [p, n, b]
-            },
-        )
-        this.sleeves()
-        const head = weights(1),
-            x = f ? 0.114 : -0.045
-        // Closed sallet with a recessed black eye slit and a rolled brass rim.
-        const profile = [
-            [5.05, 0.38, 0.385, 70],
-            [5.16, 0.46, 0.452, 64],
-            [5.45, 0.49, 0.48, 40],
-            [5.57, 0.514, 0.473, 29],
-            [5.58, 0.477, 0.46, 248],
-            [5.703, 0.493, 0.478, 249],
-            [5.712, 0.557, 0.516, 14],
-            [5.787, 0.554, 0.508, 7],
-            [5.81, 0.511, 0.49, 62],
-            [6.015, 0.423, 0.416, 45],
-            [6.152, 0.24, 0.247, 30],
-            [6.203, 0.082, 0.084, 13],
-            [6.216, 0, 0, 10],
-        ]
-        this.surface(
-            profile.map((r) => [...r, x, 0, head]),
-            20,
-            1,
-            (p, n, b, i, a) => {
-                if (i >= 2 && i <= 3) p[0] += 0.11 * Math.max(0, cos(a)) ** 5
-                return [p, n, b]
-            },
-        )
-        this.surface(
-            [
-                [6.115, 0.153, 0.144, 13, x, 0, head],
-                [6.26, 0.131, 0.126, 8, x, 0, head],
-                [6.268, 0.091, 0.088, 7, x, 0, head],
-            ],
-            12,
-        )
-        this.surface(
-            [
-                [6.22, 0.082, 0.08, 186, x, 0, head],
-                [6.4, 0.151, 0.117, 181, x - 0.058, 0, head],
-                [6.52, 0.343, 0.193, 175, x - 0.237, 0, head],
-                [6.616, 0.26, 0.162, 173, x - 0.266, 0, head],
-                [6.65, 0.004, 0.003, 172, x - 0.321, 0, head],
-            ],
-            10,
-        )
     }
 
     finish(skin) {
@@ -487,8 +347,7 @@ for (const sex of ['male', 'female']) {
         t.upper(src)
         if (armor[style]) t.armoredLegs(armor[style])
         else t.legs(style === 'robe')
-        if (style === 'watch') t.watch()
-        else if (style === 'robe' || style === 'tunic') t.coat()
+        if (style === 'robe' || style === 'tunic') t.coat()
         t.finish(base.getSkin())
     }
     base.dispose()

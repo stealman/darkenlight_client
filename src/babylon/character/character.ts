@@ -194,7 +194,7 @@ class Character implements Attackable, EffectTarget {
     }
 
     get outfit(): Outfit {
-        return 'player'
+        return 'equipment'
     }
 
     async changeCharacterAppearance(data: CharacterAppearanceData) {

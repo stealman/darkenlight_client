@@ -554,13 +554,7 @@ export interface GMNpcDetailsData extends CharacterAppearanceData {
     features: any[]
     artisanTier: number
     wanderingRange: number
-    guard?: {
-        level: number
-        aggroRange: number
-        pursueRange: number
-        respawnSeconds: number
-        patrolPoints: Array<{x: number, z: number}>
-    }
+    guard?: import('@game/npc/npc').GuardMetadata
 }
 
 export interface GMBotDetailsData extends CharacterAppearanceData {

@@ -40,67 +40,65 @@ const SIGNPOST_STATIC_TYPE = 404
 const OPPORTUNITY_UPDATE_INTERVAL = 100
 
 class GuiOpportunityButtonAction {
-    name: string
-    icon: string
-    label: string | null
-
-    constructor(name: string, icon: string, label: string | null = null) {
-        this.name = name
-        this.icon = icon
-        this.label = label
-    }
+    constructor(
+        readonly name: string,
+        readonly icon: string,
+        readonly captionKey: string,
+        readonly labelKey = captionKey,
+        readonly abbreviation?: string,
+    ) {}
 }
 
 class GuiOpportunityButton {
-    action: GuiOpportunityButtonAction
-    htmlEl: HTMLDivElement
-    visible: boolean = false
+    readonly htmlEl = document.createElement('div')
+    readonly caption = document.createElement('span')
+    visible = false
 
-    constructor(action: GuiOpportunityButtonAction) {
-        this.action = action
-        this.htmlEl = document.createElement("div")
+    constructor(readonly action: GuiOpportunityButtonAction) {
         this.htmlEl.id = `btn-opportunity-${action.name.toLowerCase()}`
-        this.htmlEl.className = action.label ? "gui-action-button gui-opportunity-text-button" : "gui-action-button"
-        if (action.label) {
-            this.htmlEl.textContent = action.label
+        this.htmlEl.className = 'gui-action-button'
+        this.htmlEl.setAttribute('role', 'button')
+        if (action.abbreviation) {
+            this.htmlEl.classList.add('gui-opportunity-text-button')
+            this.htmlEl.textContent = action.abbreviation
         } else {
-            this.htmlEl.innerHTML = `
-                <img class="action-icon" src="/images/icons/buttons/${action.icon}.png" />
-            `
+            this.htmlEl.innerHTML = `<img class="action-icon" src="/images/icons/buttons/${action.icon}.png" alt="">`
         }
-        this.htmlEl.style.display = "none"
+        this.caption.className = 'opportunity-caption ui-text-gradient ui-text-gradient--no-shadow'
+        this.htmlEl.append(this.caption)
+        this.updateLabel()
+        this.htmlEl.style.display = 'none'
+    }
+
+    updateLabel() {
+        this.caption.textContent = t(this.action.captionKey)
+        this.htmlEl.setAttribute('aria-label', t(this.action.labelKey))
     }
 
     setVisible(visible: boolean) {
-        if (this.visible === visible) {
-            return
-        }
+        if (this.visible === visible) return
         this.visible = visible
-        this.htmlEl.style.display = visible ? (this.action.label ? "flex" : "block") : "none"
-    }
-
-    setSize(size: number) {
-        this.htmlEl.style.width = `${size}px`
-        this.htmlEl.style.height = `${size}px`
+        this.htmlEl.style.display = visible ? 'flex' : 'none'
     }
 }
 
+// Order breaks ties when two actions are equally close.
 export const GuiOpportunityActions = {
-    SHEAR_SHEEP: new GuiOpportunityButtonAction('SHEAR_SHEEP', 'btn_shear'),
-    PARTY_INVITE: new GuiOpportunityButtonAction('PARTY_INVITE', 'btn_party_invite'),
-    PICKUP_ITEM: new GuiOpportunityButtonAction("PICKUP_ITEM", "btn_pick"),
-    MINING: new GuiOpportunityButtonAction("MINING", "btn_pickaxe"),
-    LUMBERJACKING: new GuiOpportunityButtonAction("LUMBERJACKING", "btn_lumber"),
-    RESTING: new GuiOpportunityButtonAction("RESTING", "btn_rest"),
-    COOKING: new GuiOpportunityButtonAction("COOKING", "btn_cooking"),
-    USE_DOOR: new GuiOpportunityButtonAction("USE_DOOR", "btn_use_door"),
-    USE_CHEST: new GuiOpportunityButtonAction("USE_CHEST", "btn_use_chest"),
-    PUSH_STONE: new GuiOpportunityButtonAction('PUSH_STONE', 'btn_push'),
-    DESTROY_NEST: new GuiOpportunityButtonAction('DESTROY_NEST', 'btn_destroy_nest'),
-    READ_SIGNPOST: new GuiOpportunityButtonAction('READ_SIGNPOST', 'btn_lupa'),
-    NPC_USE: new GuiOpportunityButtonAction("NPC_USE", "btn_chat"),
-    NPC_EDIT: new GuiOpportunityButtonAction("NPC_EDIT", "", "NPC"),
-    BOT_EDIT: new GuiOpportunityButtonAction("BOT_EDIT", "", "BOT"),
+    SHEAR_SHEEP: new GuiOpportunityButtonAction('SHEAR_SHEEP', 'btn_shear', 'opportunities.shear', 'items.resources.shear-sheep'),
+    PICKUP_ITEM: new GuiOpportunityButtonAction('PICKUP_ITEM', 'btn_pick', 'opportunities.pickup'),
+    RESTING: new GuiOpportunityButtonAction('RESTING', 'btn_rest', 'opportunities.rest'),
+    MINING: new GuiOpportunityButtonAction('MINING', 'btn_pickaxe', 'opportunities.mine'),
+    LUMBERJACKING: new GuiOpportunityButtonAction('LUMBERJACKING', 'btn_lumber', 'opportunities.chop'),
+    COOKING: new GuiOpportunityButtonAction('COOKING', 'btn_cooking', 'opportunities.cook'),
+    USE_DOOR: new GuiOpportunityButtonAction('USE_DOOR', 'btn_use_door', 'opportunities.door'),
+    USE_CHEST: new GuiOpportunityButtonAction('USE_CHEST', 'btn_use_chest', 'opportunities.barrel'),
+    PUSH_STONE: new GuiOpportunityButtonAction('PUSH_STONE', 'btn_push', 'stoneObstacle.push'),
+    DESTROY_NEST: new GuiOpportunityButtonAction('DESTROY_NEST', 'btn_destroy_nest', 'opportunities.destroy', 'story.actOne.mineCleanup.destroyNest'),
+    NPC_USE: new GuiOpportunityButtonAction('NPC_USE', 'btn_chat', 'opportunities.talk'),
+    NPC_EDIT: new GuiOpportunityButtonAction('NPC_EDIT', '', 'opportunities.edit', 'opportunities.editNpc', 'NPC'),
+    BOT_EDIT: new GuiOpportunityButtonAction('BOT_EDIT', '', 'opportunities.edit', 'opportunities.editBot', 'BOT'),
+    READ_SIGNPOST: new GuiOpportunityButtonAction('READ_SIGNPOST', 'btn_lupa', 'opportunities.read', 'signpost.read'),
+    PARTY_INVITE: new GuiOpportunityButtonAction('PARTY_INVITE', 'btn_party_invite', 'opportunities.invite', 'party.invite'),
 }
 
 export const GuiButtonsManager = {
@@ -133,38 +131,14 @@ export const GuiButtonsManager = {
 
     createOpportunityButtons() {
         this.opportunityButtons.clear()
-        const shear = new GuiOpportunityButton(GuiOpportunityActions.SHEAR_SHEEP)
-        shear.htmlEl.setAttribute('aria-label', t('items.resources.shear-sheep'))
-        shear.htmlEl.setAttribute('role', 'button')
-        this.opportunityButtons.set(GuiOpportunityActions.SHEAR_SHEEP.name, shear)
         this.primaryOpportunityButton = null
-        this.opportunityButtons.set(GuiOpportunityActions.PICKUP_ITEM.name, new GuiOpportunityButton(GuiOpportunityActions.PICKUP_ITEM))
-        this.opportunityButtons.set(GuiOpportunityActions.RESTING.name, new GuiOpportunityButton(GuiOpportunityActions.RESTING))
+        for (const action of Object.values(GuiOpportunityActions)) {
+            this.opportunityButtons.set(action.name, new GuiOpportunityButton(action))
+        }
+    },
 
-        this.opportunityButtons.set(GuiOpportunityActions.MINING.name, new GuiOpportunityButton(GuiOpportunityActions.MINING))
-        this.opportunityButtons.set(GuiOpportunityActions.LUMBERJACKING.name, new GuiOpportunityButton(GuiOpportunityActions.LUMBERJACKING))
-        this.opportunityButtons.set(GuiOpportunityActions.COOKING.name, new GuiOpportunityButton(GuiOpportunityActions.COOKING))
-        this.opportunityButtons.set(GuiOpportunityActions.USE_DOOR.name, new GuiOpportunityButton(GuiOpportunityActions.USE_DOOR))
-        this.opportunityButtons.set(GuiOpportunityActions.USE_CHEST.name, new GuiOpportunityButton(GuiOpportunityActions.USE_CHEST))
-        const pushStone = new GuiOpportunityButton(GuiOpportunityActions.PUSH_STONE)
-        pushStone.htmlEl.setAttribute('role', 'button')
-        this.opportunityButtons.set(GuiOpportunityActions.PUSH_STONE.name, pushStone)
-        const destroyNest = new GuiOpportunityButton(GuiOpportunityActions.DESTROY_NEST)
-        destroyNest.htmlEl.setAttribute('role', 'button')
-        this.opportunityButtons.set(GuiOpportunityActions.DESTROY_NEST.name, destroyNest)
-        this.opportunityButtons.set(GuiOpportunityActions.NPC_USE.name, new GuiOpportunityButton(GuiOpportunityActions.NPC_USE))
-        this.opportunityButtons.set(GuiOpportunityActions.NPC_EDIT.name, new GuiOpportunityButton(GuiOpportunityActions.NPC_EDIT))
-        this.opportunityButtons.set(GuiOpportunityActions.BOT_EDIT.name, new GuiOpportunityButton(GuiOpportunityActions.BOT_EDIT))
-        const readSignpost = new GuiOpportunityButton(GuiOpportunityActions.READ_SIGNPOST)
-        readSignpost.htmlEl.setAttribute('role', 'button')
-        readSignpost.htmlEl.setAttribute('aria-label', t('signpost.read'))
-        readSignpost.htmlEl.title = t('signpost.read')
-        this.opportunityButtons.set(GuiOpportunityActions.READ_SIGNPOST.name, readSignpost)
-        const invite = new GuiOpportunityButton(GuiOpportunityActions.PARTY_INVITE)
-        invite.htmlEl.setAttribute('role', 'button')
-        invite.htmlEl.title = t('party.invite')
-        invite.htmlEl.setAttribute('aria-label', t('party.invite'))
-        this.opportunityButtons.set(GuiOpportunityActions.PARTY_INVITE.name, invite)
+    refreshOpportunityLabels() {
+        this.opportunityButtons.forEach(button => button.updateLabel())
     },
 
     renderOpportunityButtons() {
@@ -239,27 +213,11 @@ export const GuiButtonsManager = {
         this.opportunityDistances.set(GuiOpportunityActions.USE_CHEST.name, barrelDistance * barrelDistance)
         if (this.pointedStone && !StaticsManager.stoneObstacles?.visible.has(this.pointedStone)) this.setPointedStone(null)
         this.pushableStone = this.getPushableStone()
-        const pushStone = this.opportunityButtons.get(GuiOpportunityActions.PUSH_STONE.name)!
-        pushStone.setVisible(this.pushableStone !== null)
-        if (this.pushableStone) {
-            const label = t('stoneObstacle.push')
-            if (pushStone.htmlEl.title !== label) {
-                pushStone.htmlEl.title = label
-                pushStone.htmlEl.setAttribute('aria-label', label)
-            }
-        }
+        this.opportunityButtons.get(GuiOpportunityActions.PUSH_STONE.name)!.setVisible(this.pushableStone !== null)
         this.opportunityDistances.set(GuiOpportunityActions.PUSH_STONE.name,
             this.pushableStone ? this.getStoneDistanceSquared(this.pushableStone) : Infinity)
         const nest = this.getReachableMineNest()
-        const destroyNest = this.opportunityButtons.get(GuiOpportunityActions.DESTROY_NEST.name)!
-        destroyNest.setVisible(nest !== null)
-        if (nest) {
-            const label = t('story.actOne.mineCleanup.destroyNest')
-            if (destroyNest.htmlEl.title !== label) {
-                destroyNest.htmlEl.title = label
-                destroyNest.htmlEl.setAttribute('aria-label', label)
-            }
-        }
+        this.opportunityButtons.get(GuiOpportunityActions.DESTROY_NEST.name)!.setVisible(nest !== null)
         this.opportunityDistances.set(GuiOpportunityActions.DESTROY_NEST.name, nest ? this.getNestDistanceSquared(nest) : Infinity)
         const pointed = this.pointedMineNest
         showMineNestHighlight(pointed && StoryManager.mineNestTargets.includes(pointed) ? pointed : nest)
@@ -740,7 +698,5 @@ export const GuiButtonsManager = {
             this.btnCharacter.style.width = `${size}px`
             this.btnCharacter.style.height = `${size}px`
         }
-
-        this.opportunityButtons.forEach((button) => button.setSize(size))
     }
 }

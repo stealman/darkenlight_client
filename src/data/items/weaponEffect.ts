@@ -20,18 +20,15 @@ export function strongestWeaponEffect(attributes: Map<string, number | string> |
     const read = (key: string) => attributes instanceof Map ? attributes.get(key) : attributes[key]
     const element = read('elementalDamageElement')
     const percent = Number(read('elementalDamagePercent'))
-    let best: WeaponEffect | undefined
-    let rank = 0
     if ((element === 'fire' || element === 'water' || element === 'nature' || element === 'air') && Number.isFinite(percent) && percent > 0) {
-        best = {element, percent}
-        rank = percent / ELEMENT_REFERENCE
+        return {element, percent}
     }
     // ItemTO already combines repeated rolls according to their gameplay rules.
+    let best: WeaponAuraEffect | undefined
     for (const kind of kinds) {
         const ratio = Number(read(`enchant_${kind}`)) / weaponEffectReference[kind]
-        if (Number.isFinite(ratio) && ratio > rank) {
+        if (Number.isFinite(ratio) && ratio > (best?.ratio ?? 0)) {
             best = {kind, ratio}
-            rank = ratio
         }
     }
     return best

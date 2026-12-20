@@ -280,7 +280,7 @@ export async function mountSpellPreview() {
     model.assignArmor(ArmorModelsCb.LEATHER_ARMOR_MALE.id, 0)
     model.assignLeftPauldron(ArmorModelsCb.LEATHER_PAULDRONS.id, 0)
     model.assignRightPauldron(ArmorModelsCb.LEATHER_PAULDRONS.id, 0)
-    model.outfit!.apply('player', ArmorModelsCb.LEATHER_GREAVES.id)
+    model.outfit!.apply('equipment', ArmorModelsCb.LEATHER_GREAVES.id)
     model.stopAnimation()
 
     const target = new TransformNode('spellTarget', scene)

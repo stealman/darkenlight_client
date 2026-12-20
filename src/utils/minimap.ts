@@ -172,7 +172,12 @@ export const MiniMap = {
         context.rotate(rotation)
         context.scale(scale, scale)
         context.translate(-position.z - 0.5, -position.x - 0.5)
-        if (!showFullMap) this.clipExploredTerrain(context, worldId, world.worldSize, sourceY, sourceX, 2 * radius)
+        this.terrain.drawWorldEdge(context, sourceX, sourceY, 2 * radius)
+        if (!showFullMap) {
+            context.fillStyle = this.terrain.starPattern ?? '#070911'
+            context.fillRect(0, 0, world.worldSize, world.worldSize)
+            this.clipExploredTerrain(context, worldId, world.worldSize, sourceY, sourceX, 2 * radius)
+        }
         context.drawImage(this.terrain.canvas, sourceX, sourceY, 2 * radius, 2 * radius,
             sourceX, sourceY, 2 * radius, 2 * radius)
         context.restore()
@@ -206,6 +211,9 @@ export const MiniMap = {
                 context.rect(start, bx, bz + block - start, block)
             }
         }
+        // Explored tiles can still be transparent while their terrain is loading.
+        context.fillStyle = '#101216'
+        context.fill()
         context.clip()
     },
 

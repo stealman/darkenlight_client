@@ -1,5 +1,5 @@
 import type { IdlePreparation } from '@/babylon/scene/idlePreparation'
-import { assignEquippedItems, clearAllEquippedItems, assignArmor, assignLeftPauldron, assignRightPauldron, assignLeftLeg, assignRightLeg, assignWeapon, assignShield, removeEquippedItem } from './characterModelEquipment'
+import { assignEquippedItems, clearAllEquippedItems, assignArmor, assignLeftPauldron, assignRightPauldron, assignWeapon, assignShield, removeEquippedItem } from './characterModelEquipment'
 import { getContainer, preload, queueAppearance, configureBodyTransform, prepareAnimations, instantiate, release } from './characterModelPool'
 import { AbstractMesh, AnimationGroup, Matrix, Mesh, Quaternion, TargetedAnimation, InstantiatedEntries, Observer, Scene, Skeleton, Sound, TransformNode, Vector3 } from '@babylonjs/core'
 import { AudioManager, FootStepSpeeds, FootStepTypes } from '@/babylon/audio/audioManager'
@@ -32,7 +32,7 @@ import { CharacterActions } from '@/data/actions/characterActions'
 import { characterHeadMatrix, getCharacterHeadType, loadCharacterHead } from './characterHead'
 import { getCharacterBodyMaterial } from './characterMaterial'
 import { CharacterOutfit } from './characterOutfit'
-import { isHairHiddenByHeadgear, setCharacterHairAppearance } from './characterHair'
+import { setCharacterHairAppearance } from './characterHair'
 import { worldLoading } from '@/gui/worldLoading'
 import { isPartyTarget } from '@/gui/overlay/partyTarget'
 
@@ -142,11 +142,6 @@ export class CharacterModel implements EquipBearer {
         return this.initializationPromise
     }
 
-    private isHairHidden(headModelId?: number): boolean {
-        return this.renderHelmet && headModelId != null
-            && isHairHiddenByHeadgear(headModelId, this.bodyGender)
-    }
-
     private async initializeModelAsync() {
         const scene = this.node.getScene()
         // The shared AssetContainer parses the GLB once. Most nearby human
@@ -154,7 +149,7 @@ export class CharacterModel implements EquipBearer {
         // when their character first enters the viewport.
         await Promise.all([
             this.instantiatedEntries ? undefined : getContainer(scene, this.bodyGender),
-            this.parent.outfit === 'watch' ? undefined : loadCharacterHead(scene, this.parent.headTypeId, this.bodyGender),
+            loadCharacterHead(scene, this.parent.headTypeId, this.bodyGender),
         ])
             .then(async ([container, headType]) => {
                 if (!this.parent.isMyChar()) await waitForActorVisualPreparation(scene)
@@ -232,13 +227,11 @@ export class CharacterModel implements EquipBearer {
                 prepareHumanSkeleton(this.skeleton)
                 this.lhandNode.attachToBone(this.skeleton.bones.find((b) => b.id === 'Bone.012')!, this.model) // Lhand 012
                 this.rhandNode.attachToBone(this.skeleton.bones.find((b) => b.id === 'Bone.009')!, this.model) // Rhand 009
-                if (headType) {
-                    const head = new EquipItem(headType, 0, this, this.skeleton.bones.find(b => b.id === 'Bone.002')!, null, null, null)
-                    head.attachUsingFullBoneTransform(characterHeadMatrix(getCharacterHeadType(this.parent.headTypeId, this.bodyGender).fitting))
-                    head.castsOutdoorShadow = this.parent.isMyChar()
-                    this.equipSet.set('FACE', head)
-                    EquipManager.addEquippedItem(head)
-                }
+                const head = new EquipItem(headType, 0, this, this.skeleton.bones.find(b => b.id === 'Bone.002')!, null, null, null)
+                head.attachUsingFullBoneTransform(characterHeadMatrix(getCharacterHeadType(this.parent.headTypeId, this.bodyGender).fitting))
+                head.castsOutdoorShadow = this.parent.isMyChar()
+                this.equipSet.set('FACE', head)
+                EquipManager.addEquippedItem(head)
             })
             .catch((error) => {
                 console.error('Error loading model:', error)
@@ -260,10 +253,10 @@ export class CharacterModel implements EquipBearer {
     }
 
     refreshHairAppearance(): boolean {
-        const hidden = this.isHairHidden(this.equipSet.get('HEAD')?.type.id)
+        const helmet = this.equipSet.get('HEAD')?.type.id
         const face = this.equipSet.get('FACE')
-        if (face) setCharacterHairAppearance(face, this.parent.hairTypeId, this.parent.hairColorId, hidden)
-        return hidden
+        if (face) setCharacterHairAppearance(face, this.parent.hairTypeId, this.parent.hairColorId, helmet)
+        return helmet != null
     }
 
     assignEquippedItems() {
@@ -292,14 +285,6 @@ export class CharacterModel implements EquipBearer {
         return assignRightPauldron.call(this, type, matIndex)
     }
 
-    assignLeftLeg(type: number, matIndex: number) {
-        return assignLeftLeg.call(this, type, matIndex)
-    }
-
-    assignRightLeg(type: number, matIndex: number) {
-        return assignRightLeg.call(this, type, matIndex)
-    }
-
     assignWeapon(type: number, matIndex: number) {
         return assignWeapon.call(this, type, matIndex)
     }
@@ -310,7 +295,7 @@ export class CharacterModel implements EquipBearer {
 
     addEquippedItem(slot: string, item: EquipItem) {
         const modelId = item.type.id
-        const usesBodyFitting = slot === 'BODY' || isLeatherArmorModelId(modelId) || isMagicWeaponModel(modelId)
+        const usesBodyFitting = slot === 'BODY' || slot === 'HEAD' || isLeatherArmorModelId(modelId) || isMagicWeaponModel(modelId)
         const fittingGender = usesBodyFitting ? this.bodyGender : this.gender
         applyCharacterEquipmentFitting(this.node.getScene(), slot, item, fittingGender)
         item.castsOutdoorShadow = this.parent.isMyChar() && (slot === 'WEAPON' || slot === 'SHIELD')

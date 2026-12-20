@@ -145,7 +145,12 @@ test('players, bots, NPCs and guards use final head ID 1 for default and legacy 
         './characterAppearance': load('babylon/character/characterAppearance.ts', {}),
     }
     const Character = load('babylon/character/character.ts', dependencies).default
-    const {Npc, Guard} = load('babylon/npc/npc.ts', {...dependencies, '@/babylon/character/character': {default: Character}})
+    const {Npc, Guard} = load('babylon/npc/npc.ts', {
+        ...dependencies,
+        '@/babylon/character/character': {default: Character},
+        '@game/npc/guardUniform': loadTsWithStubs('../../server/darkenlight_server/src/npc/guardUniform.ts', {},
+            ['../character/items/codebook/armorsCodebook', '../character/items/codebook/weaponsCodebook']),
+    })
     for (const headTypeId of [undefined, 1, 2, 7]) {
         const data = {id: 1, x: 0, z: 0, equipSet: {}, headTypeId}
         const player = new Character(data)

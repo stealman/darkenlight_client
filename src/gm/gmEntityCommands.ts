@@ -70,7 +70,7 @@ export const gmEntityCommands = {
                     : {}
             })),
             wanderingRange: npc.wanderingRange ?? npc.wr ?? 0,
-            guard: npc.guard ?? npc.guardMetadata ?? {level: npc.level ?? 1, aggroRange: 6, pursueRange: 12, respawnSeconds: 15, patrolPoints: []},
+            guard: npc.guard ?? npc.guardMetadata,
         }
     },
 

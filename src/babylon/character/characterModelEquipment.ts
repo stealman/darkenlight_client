@@ -5,39 +5,53 @@ import { getCharacterModelEquipModifier } from '@/babylon/character/characterMod
 import type { CharacterModel } from './characterModel'
 
 export function assignEquippedItems(this: CharacterModel, renderHelmet: boolean) {
-    if (this.parent.equipSet.get(EquipItemSlots.R_HAND) && !this.equipSet.get('WEAPON')) {
-        const weapon = this.parent.equipSet.get(EquipItemSlots.R_HAND)!
-        this.assignWeapon(weapon.modelId, weapon.materialId - 1)
+    const equipment = this.parent.equipSet
+    const weapon = equipment.get(EquipItemSlots.R_HAND)
+    if (weapon && !this.equipSet.has('WEAPON')) {
+        this.assignWeapon(weapon.modelId, (weapon.materialId ?? 1) - 1)
     }
 
-    if (this.parent.equipSet.get(EquipItemSlots.L_HAND) && !this.equipSet.get('SHIELD')) {
-        const shield = this.parent.equipSet.get(EquipItemSlots.L_HAND)!
-        this.assignShield(shield.modelId, shield.materialId - 1)
+    const outfit = this.parent.outfit
+    if (typeof outfit === 'object') {
+        // Guards share the player batches and animated legs. Only the weapon
+        // belongs to their equipment, the uniform has one material throughout.
+        const plate = outfit.kind === 'fighter'
+        const index = outfit.materialId - 1
+        const models = EquipSlotModelsCb
+        const shoulders = plate ? models.PAULDRONS_PLATE : models.CHAIN_PAULDRONS
+        if (!this.equipSet.has('BODY')) this.assignArmor((plate ? models.ARMOR_PLATE : models.CHAIN_MAIL).modelId, index)
+        if (!this.equipSet.has('HEAD')) this.assignHelmet((plate ? models.HELM : models.CHAIN_COIF).modelId, index)
+        if (!this.equipSet.has('LEFT_PAULDRON')) this.assignLeftPauldron(shoulders.modelId, index)
+        if (!this.equipSet.has('RIGHT_PAULDRON')) this.assignRightPauldron(shoulders.modelId, index)
+        this.outfit?.apply('equipment', (plate ? models.LEGS_PLATE : models.CHAIN_GREAVES).modelId, index)
+        return
     }
 
-    if (this.parent.equipSet.get(EquipItemSlots.BODY) && !this.equipSet.get('BODY')) {
-        const armor = this.parent.equipSet.get(EquipItemSlots.BODY)!
-        this.assignArmor(armor.modelId, armor.materialId - 1)
+    const shield = equipment.get(EquipItemSlots.L_HAND)
+    if (shield && !this.equipSet.has('SHIELD')) {
+        this.assignShield(shield.modelId, (shield.materialId ?? 1) - 1)
     }
 
-    if (renderHelmet && this.parent.equipSet.get(EquipItemSlots.HEAD) && !this.equipSet.get('HEAD')) {
-        const helmet = this.parent.equipSet.get(EquipItemSlots.HEAD)!
-        this.assignHelmet(helmet.modelId, helmet.materialId - 1)
+    const armor = equipment.get(EquipItemSlots.BODY)
+    if (armor && !this.equipSet.has('BODY')) {
+        this.assignArmor(armor.modelId, (armor.materialId ?? 1) - 1)
     }
 
-    if (this.parent.equipSet.get(EquipItemSlots.PAULDRONS) && !this.equipSet.get('LEFT_PAULDRON') && !this.equipSet.get('RIGHT_PAULDRON')) {
-        const pauldrons = this.parent.equipSet.get(EquipItemSlots.PAULDRONS)!
-        this.assignLeftPauldron(pauldrons.modelId, pauldrons.materialId - 1)
-        this.assignRightPauldron(pauldrons.modelId, pauldrons.materialId - 1)
+    const helmet = equipment.get(EquipItemSlots.HEAD)
+    if (renderHelmet && helmet && !this.equipSet.has('HEAD')) {
+        this.assignHelmet(helmet.modelId, (helmet.materialId ?? 1) - 1)
     }
 
-    const legs = this.parent.equipSet.get(EquipItemSlots.LEGS)
+    const pauldrons = equipment.get(EquipItemSlots.PAULDRONS)
+    if (pauldrons && !this.equipSet.has('LEFT_PAULDRON') && !this.equipSet.has('RIGHT_PAULDRON')) {
+        const index = (pauldrons.materialId ?? 1) - 1
+        this.assignLeftPauldron(pauldrons.modelId, index)
+        this.assignRightPauldron(pauldrons.modelId, index)
+    }
+
+    const legs = equipment.get(EquipItemSlots.LEGS)
     const material = (legs?.materialId ?? 1) - 1
-    const dressed = this.outfit?.apply(this.parent.outfit, legs?.modelId, material)
-    if (legs && !dressed && !this.equipSet.has('LEFT_LEG') && !this.equipSet.has('RIGHT_LEG')) {
-        this.assignLeftLeg(legs.modelId, material)
-        this.assignRightLeg(legs.modelId, material)
-    }
+    this.outfit?.apply(outfit, legs?.modelId, material)
 }
 
 export function clearAllEquippedItems(this: CharacterModel) {
@@ -72,17 +86,6 @@ export function assignRightPauldron(this: CharacterModel, type: number, matIndex
         'RIGHT_PAULDRON',
         new EquipItem(EquipManager.itemTypes.get(type)!, matIndex, this, this.skeleton!.bones.find((b) => b.id === 'Bone.003')!, mirrorScale, new Vector3(0, Math.PI / 2, 0), new Vector3(0.02, 0, 0.02), getCharacterModelEquipModifier(type, 'right')),
     )
-}
-
-export function assignLeftLeg(this: CharacterModel, type: number, matIndex: number) {
-    const mirrorScale = type === EquipSlotModelsCb.LEGS_PLATE.modelId || type === EquipSlotModelsCb.CHAIN_GREAVES.modelId
-        ? new Vector3(1, 1, -1)
-        : null
-    this.addEquippedItem('LEFT_LEG', new EquipItem(EquipManager.getItemType(type)!, matIndex, this, this.skeleton!.bones.find((b) => b.id === 'Bone.008')!, mirrorScale, null, null, getCharacterModelEquipModifier(type)))
-}
-
-export function assignRightLeg(this: CharacterModel, type: number, matIndex: number) {
-    this.addEquippedItem('RIGHT_LEG', new EquipItem(EquipManager.getItemType(type)!, matIndex, this, this.skeleton!.bones.find((b) => b.id === 'Bone.006')!, null, null, null, getCharacterModelEquipModifier(type)))
 }
 
 export function assignWeapon(this: CharacterModel, type: number, matIndex: number) {
@@ -133,8 +136,6 @@ export function removeEquippedItem(this: CharacterModel, slot: string) {
         }
         case 'LEGS': {
             this.outfit?.reset()
-            removeModelSlot('LEFT_LEG')
-            removeModelSlot('RIGHT_LEG')
             break
         }
         case 'NECKLACE':

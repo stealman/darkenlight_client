@@ -25,6 +25,7 @@ function createMaterial(mesh: Mesh, headPositions: Float32Array, headAlbedo: str
     material.AddUniform('characterHairAtlas', 'sampler2D', atlas)
     material.AddUniform('hairMorphStep', 'vec2', morphStep)
     const { minimum, maximum } = extractMinAndMax(headPositions, 0, headPositions.length / 3)
+    material.AddUniform('hairHeadHeight', 'vec2', new Vector2(minimum.y, maximum.y - minimum.y))
     material.AddUniform('characterHairPart', 'vec2', new Vector2(
         minimum.x + (maximum.x - minimum.x) * 0.39,
         minimum.z + (maximum.z - minimum.z) * 0.32,
@@ -49,22 +50,43 @@ function createMaterial(mesh: Mesh, headPositions: Float32Array, headAlbedo: str
         vCharacterHair = characterHair;
         vCharacterHairPosition = position;
         #ifdef UV1
-            vCharacterHairUV = uvUpdated * (239.0 / 1024.0) + vec2(8.5 / 1024.0) + vec2(fract(uvc.x), uvc.y);
+            vCharacterHairUV = uvUpdated * (239.0 / 1024.0) + vec2(8.5 / 1024.0) + fract(uvc);
         #endif
     `)
     material.Vertex_Before_NormalUpdated(`
         if (characterHair > 0.5) {
             int style = int(floor(uvc.x));
-            // Only the face casts shadows. Collapsing the hidden hair also works per instance.
+            // Only the face casts shadows.
             #ifdef SM_USEDISTANCE
                 positionUpdated = vec3(0.0);
             #else
-                if (style == 0) positionUpdated = vec3(0.0);
-                else if (style > 1) {
+                if (style > 1) {
                     positionUpdated += unpackHairDelta(hairPositionDeltas[style - 2]) * hairMorphStep.x;
                     #ifdef NORMAL
                         normalUpdated = normalize(normalUpdated + unpackHairDelta(hairNormalDeltas[style - 2]) * hairMorphStep.y);
                     #endif
+                }
+                if (uvc.y >= 1.0) {
+                    // Tuck the crown inside the shell and let the ends fall below the rim.
+                    float height = (position.y - hairHeadHeight.x) / hairHeadHeight.y;
+                    float crown = smoothstep(0.34, 0.77, height);
+                    float leather = step(3.0, uvc.y);
+                    float coif = step(2.0, uvc.y) - leather;
+                    float fringe = smoothstep(0.16, 0.35, position.z) * (1.0 - smoothstep(0.62, 0.80, height));
+                    float nape = (1.0 - smoothstep(-0.28, -0.07, position.z)) * (1.0 - smoothstep(0.46, 0.64, height));
+                    float brow = smoothstep(0.12, 0.29, position.z) * (1.0 - smoothstep(0.72, 0.85, height));
+                    positionUpdated = mix(positionUpdated, position, 0.38 + 0.49 * crown);
+                    positionUpdated.xz *= 1.0 - mix(0.25, 0.35, coif) * crown + mix(0.10, 0.16, coif) * brow;
+                    float side = mix(0.32, 0.245, leather);
+                    positionUpdated.x = clamp(positionUpdated.x, -side, side);
+                    // Follow the curved back of the plate helmet without poking through its sides.
+                    float back = max(positionUpdated.z * 1.24, -0.42 + positionUpdated.x * positionUpdated.x);
+                    float plate = mix(positionUpdated.z, back, (1.0 - smoothstep(-0.3, -0.1, position.z)) * (1.0 - smoothstep(0.55, 0.72, height - 0.12 * leather)));
+                    positionUpdated.z = mix(plate, positionUpdated.z * (1.0 - 0.21 * nape), coif);
+                    positionUpdated.y -= hairHeadHeight.y * (mix(0.12, 0.06, crown) - 0.068 * fringe);
+                    // The leather cap has a shallower crown and a higher back rim.
+                    positionUpdated.y += leather * (0.02 * brow - smoothstep(0.70, 1.05, height) * 0.12);
+                    positionUpdated.z -= leather * smoothstep(0.70, 0.84, height) * brow * 0.045;
                 }
             #endif
         }

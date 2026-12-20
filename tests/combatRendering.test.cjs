@@ -520,6 +520,38 @@ test('weapon trail follows the rendered tip for item offsets and full bone attac
     }
 })
 
+test('non-elemental strokes stay readable when zoomed out and stop growing past the game camera', async () => {
+    const core = await import('@babylonjs/core/index.js')
+    const {weaponAura: {WeaponAura}} = loadWeaponEffects(core)
+    const engine = new core.NullEngine()
+    const scene = new core.Scene(engine)
+    try {
+        const {Vector3} = core
+        const camera = scene.activeCamera = new core.FreeCamera('camera', Vector3.Zero(), scene)
+        const aura = new WeaponAura(scene, 'precision')
+        const tip = new Vector3(0, 1, 0)
+        const sample = distance => {
+            camera.position.set(0, 1, -distance)
+            camera.getViewMatrix(true)
+            aura.update(Vector3.Zero(), tip, 1000, .75, .12)
+            const mesh = scene.getMeshByName('weaponAura-precision')
+            const positions = mesh.getVerticesData('position')
+            return {
+                width: Vector3.Distance(Vector3.FromArray(positions), Vector3.FromArray(positions, 3)),
+                brightness: mesh.getVerticesData('color')[3],
+            }
+        }
+        const close = sample(3), game = sample(21), distant = sample(50)
+        assert.ok(game.width > close.width && game.brightness > close.brightness)
+        assert.ok(Math.abs(distant.width - game.width) < .0001)
+        assert.equal(distant.brightness, game.brightness)
+        aura.dispose()
+    } finally {
+        scene.dispose()
+        engine.dispose()
+    }
+})
+
 test('elemental visual strength has a half-strength floor and grows more slowly toward the cap', () => {
     const {elementalEffectStrength: strength} = loadModule('babylon/gfx/enchantmentEffectStrength.ts', {'@/data/items/weaponEffect': weaponEffects})
     assert.equal(strength(0), 0)
@@ -1138,10 +1170,13 @@ test('confirmed enchanted hits trigger elemental splashes and reuse monster atta
     assert.equal(effects.length, before + 1, 'low shows the elemental impact')
     assert.ok(effects.at(-1) instanceof ElementalWeaponImpactEffect)
     actor.attackEffect = {kind: 'lifeDrain', ratio: 1}
-    finishAutoAttack.call(actor, {res: {h: 'h', el: enchant, tgt: {hpp: 66}}})
-    assert.equal(effects.length, before + 1, 'suppressed element stays hidden even when the hit carries damage')
-    finishAutoAttack.call(actor, {res: {h: 'h', el: enchant, ld: 2, tgt: {hpp: 61}}})
-    assert.equal(effects.length, before + 2, 'confirmed drain produces exactly one effect')
+    finishAutoAttack.call(actor, {res: {h: 'h', el: enchant, ld: 2, tgt: {hpp: 66}}})
+    assert.equal(effects.length, before + 2, 'elemental impact wins even on a confirmed drain')
+    assert.ok(effects.at(-1) instanceof ElementalWeaponImpactEffect)
+    finishAutoAttack.call(actor, {res: {h: 'h', tgt: {hpp: 64}}})
+    assert.equal(effects.length, before + 2, 'no drain without healing')
+    finishAutoAttack.call(actor, {res: {h: 'h', ld: 2, tgt: {hpp: 61}}})
+    assert.equal(effects.length, before + 3, 'confirmed drain produces exactly one effect')
     assert.equal(effects.at(-1).effect.kind, 'lifeDrain')
     actor.attackEffect = undefined
     for (const [element, type, filename] of [

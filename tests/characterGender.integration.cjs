@@ -172,13 +172,21 @@ async function main() {
             const guard = NpcManager.guards.get(guardData.id)
             guard.insideView = true
             await guard.model.initAsync()
-            if (guard.gender !== 'F' || guard.model.equipSet.size || guard.outfit !== 'watch'
-                || guard.model.model.getChildMeshes().find(mesh => mesh.skeleton).material.name !== 'wardrobe') {
-                throw new Error('Guard must render a complete uniform without equipment attachments')
+            const guardBody = () => guard.model.model.getChildMeshes().find(mesh => mesh.skeleton)
+            if (guard.gender !== 'F' || guard.equipSet.size || !guard.model.equipSet.has('FACE')
+                || guard.model.equipSet.get('HEAD')?.type.id !== 1100 || guardBody().material.name !== 'wardrobe-plate') {
+                throw new Error('Guard must default to the helmeted plate uniform')
             }
-            guardData.guard.equipment = {body: {modelId: 1000, materialId: 1}, weapon: {modelId: 10, materialId: 1}}
+            guardData.guard.metadata = {kind: 'archer', materialId: 1}
+            guardData.guard.equipment = {weapon: {modelId: 510, materialId: 1}}
             await NpcManager.addGuard(guardData)
-            if (guard.model.equipSet.size !== 1 || !guard.model.equipSet.has('WEAPON')) throw new Error('Wrong guard equipment')
+            if (guard.equipSet.size !== 1 || !guard.isWeaponRanged() || guardBody().material.name !== 'wardrobe-mail'
+                || guard.model.equipSet.get('HEAD')?.type.id !== 2100 || guard.model.equipSet.get('BODY')?.type.id !== 2000) {
+                throw new Error('Archer must wear mail and a coif and carry a bow')
+            }
+            guardData.guard.metadata = {kind: 'archer', materialId: 4}
+            await NpcManager.addGuard(guardData)
+            if (guard.model.equipSet.get('HEAD').matVector.x !== 3) throw new Error('Guard material update missed the helmet')
             NpcManager.removeGuard(guardData.id, false)
         })
         // Exercise both GM forms without mutating authoring data.

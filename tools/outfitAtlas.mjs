@@ -43,46 +43,25 @@ function diamond(x, y, w, h, color) {
     c.fill()
 }
 
-function tile(style, source) {
-    const plate = style === 'watchSteel' || style === 'watch'
-    const sample = () => {
-        c.drawImage(source, 73, 75, 1, 1, 0, 0, 1, 1)
-        const m = c.getTransform()
-        return c.getImageData(m.e, m.f, 1, 1).data
-    }
-    const tone = plate && sample()
-    const rgb = (k) => 'rgb(' + [0, 1, 2].map((i) => Math.min(255, Math.round(tone[i] * k))).join(',') + ')'
-    const colors =
-        style === 'robe'
-            ? ['#20505d', '#4d9696', '#2f7782', '#143747']
-            : style === 'tunic'
-              ? ['#51261e', '#ac5834', '#873f22', '#38191a']
-              : [0.66, 1.07, 1.54, 1.12, 0.77].map(rgb)
+function tile(style) {
+    const colors = style === 'robe'
+        ? ['#20505d', '#4d9696', '#2f7782', '#143747']
+        : ['#51261e', '#ac5834', '#873f22', '#38191a']
     for (let x = 0; x < 256; x += 32) fill(x, 0, 32, 256, gradient(x, 0, x + 32, 0, colors))
-    if (plate) {
-        for (let y of [36, 74, 114, 148, 185]) {
-            for (let x = 0; x < 256; x++) {
-                const v = y + Math.round(6 * Math.cos((x * Math.PI) / 32))
-                fill(x, v - 10, 1, 12, gradient(0, v - 10, 0, v + 2, ['#00000000', '#151424ab', '#17111b']))
-                fill(x, v + 2, 1, 2, '#fffae7bb')
-            }
-        }
-    } else {
-        for (let x = 0; x < 256; x += 16) {
-            diamond(x, 134, 8, 11, ink)
-            diamond(x, 134, 7, 10, gold)
-            diamond(x, 134, 5, 8, colors[0])
-            diamond(x, 134, 2, 3, '#fce5a2')
-        }
-        for (const y of [120, 145]) band(y, 4, true)
+    for (let x = 0; x < 256; x += 16) {
+        diamond(x, 134, 8, 11, ink)
+        diamond(x, 134, 7, 10, gold)
+        diamond(x, 134, 5, 8, colors[0])
+        diamond(x, 134, 2, 3, '#fce5a2')
     }
+    for (const y of [120, 145]) band(y, 4, true)
     if (style === 'tunic') {
         for (let x = 0; x < 256; x += 32) {
             fill(x, 0, 2, 256, '#130708a0')
             for (let y = 0; y < 256; y += 6) fill(x + 2, y, 1, 3, '#ffd8999c')
         }
     }
-    // Shared UV strips for boot shafts, welt, buckle, visor and soles.
+    // Shared UV strips for boot shafts, welt, buckle and soles.
     for (const y of [7, 62, 162]) band(y, 7, true)
     band(17, 13)
     for (let x = 0; x < 256; x += 64) {
@@ -96,22 +75,6 @@ function tile(style, source) {
     band(222, 6)
     band(236, 4, true)
     fill(0, 242, 256, 14, '#170f12')
-    if (style === 'watch') {
-        // Watch colours, brass sunburst, and the slit of the closed helm.
-        fill(0, 84, 256, 72, gradient(0, 84, 0, 156, ['#142437', '#22577a', '#163049']))
-        for (let x = 64; x < 256; x += 128) {
-            diamond(x, 120, 21, 30, gold)
-            diamond(x, 120, 18, 25, '#143347')
-            diamond(x, 120, 6, 22, '#fff0a8')
-            diamond(x, 120, 16, 6, gold)
-            diamond(x, 120, 5, 6, '#d88734')
-        }
-        band(83, 5, true)
-        band(153, 5, true)
-        fill(0, 171, 256, 17, gradient(0, 171, 0, 188, ['#4a0f1f', '#e04636', '#9f2429', '#3a0d19']))
-        for (let x = 0; x < 256; x += 5) fill(x, 171, 2, 17, '#39091350')
-        for (let x = 0; x < 256; x += 8) fill(x, 37, 2, 13, '#161829')
-    }
 }
 
 // Compact the upper part of the Tripo texture to make room for the weave.
@@ -264,11 +227,10 @@ export async function makeAtlas(armor, tiles) {
     c.drawImage(await image('human/human_male.jpg'), 0, 0, 512, 512)
     c.drawImage(await image('human/human_female.png'), 512, 0, 512, 512)
     for (const [style, primitive] of Object.entries(armor)) await armorTiles(primitive.getMaterial(), style, tiles[style])
-    const plate = await image('equip/armors/plate_leg.jpg')
-    for (const [i, style] of ['watch', 'robe', 'tunic', 'watchSteel'].entries()) {
+    for (const style of ['robe', 'tunic']) {
         c.save()
-        c.translate(i * 256, 512)
-        tile(style, plate)
+        c.translate(...tiles[style])
+        tile(style)
         c.restore()
     }
     // Subtle mottling keeps broad surfaces from looking like plastic.

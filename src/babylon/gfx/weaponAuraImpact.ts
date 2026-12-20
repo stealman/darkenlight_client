@@ -5,7 +5,7 @@ import type { AutoAttackResult } from '@/network/messageIfs'
 import type { CharacterEffect, EffectTarget } from './characterEffect'
 import type { LightningRibbons } from './lightningRibbons'
 import { enchantmentStrength } from './enchantmentEffectStrength'
-import { enchantRibbons } from './weaponAura'
+import { auraDistanceFactor, enchantRibbons } from './weaponAura'
 
 const joined = { joinStart: true, joinEnd: true }
 
@@ -74,6 +74,7 @@ export class WeaponAuraImpact implements CharacterEffect {
     onUpdate(time: number) {
         if (!this.lines) return
         const u = Math.min(1, (time - this.start) / this.duration)
+        const width = 1.1 + 0.65 * auraDistanceFactor(this.scene, this.origin)
         const light = (1 - u) * this.power
         const { origin, side, direction, a, b } = this
         this.lines.clear()
@@ -91,7 +92,7 @@ export class WeaponAuraImpact implements CharacterEffect {
                     const x = Math.sin(angle) * r
                     Vector3.LerpToRef(origin, destination, f, b)
                     b.addInPlaceFromFloats(side.x * x, r * (1 + Math.cos(angle)), side.z * x)
-                    if (j) this.lines.segment(a, b, 0.02 + j * 0.005, this.power * j * 0.11 * Math.sin(u * Math.PI), joined)
+                    if (j) this.lines.segment(a, b, (0.02 + j * 0.005) * width, this.power * j * 0.11 * Math.sin(u * Math.PI), joined)
                     a.copyFrom(b)
                 }
             }
@@ -100,7 +101,7 @@ export class WeaponAuraImpact implements CharacterEffect {
                 const x = i * 0.16 + 0.26 * u
                 a.copyFrom(origin).addInPlaceFromFloats(side.x * (x - 0.34), 0.34, side.z * (x - 0.34))
                 b.copyFrom(origin).addInPlaceFromFloats(side.x * (x + 0.26), -0.26, side.z * (x + 0.26))
-                this.lines.segment(a, b, 0.066, light)
+                this.lines.segment(a, b, 0.066 * width, light)
             }
         } else {
             const count = kind === 'precision' ? 4 : 12
@@ -117,7 +118,7 @@ export class WeaponAuraImpact implements CharacterEffect {
                     (side.z * x + through * direction.z) * reach,
                 )
                 Vector3.LerpToRef(a, b, u * 0.82, a)
-                this.lines.segment(a, b, 0.052, light)
+                this.lines.segment(a, b, 0.052 * width, light)
             }
         }
         this.lines.upload()

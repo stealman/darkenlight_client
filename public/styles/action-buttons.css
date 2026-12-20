@@ -73,6 +73,11 @@ div#opportunity-action-buttons {
 }
 
 #opportunity-action-buttons [data-primary="true"] { order: -1; }
+#opportunity-action-buttons .gui-action-button {
+    width: var(--opportunity-size);
+    height: var(--opportunity-size);
+}
+#opportunity-action-buttons .opportunity-caption { display: none; }
 
 div#opportunity-action-buttons div.gui-action-button,
 div#gui-buttons div.gui-action-button {

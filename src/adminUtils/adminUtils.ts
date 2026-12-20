@@ -108,7 +108,7 @@ function setEquipmentSlot(model: CharacterModel, slot: PreviewSlot, modelId: num
             model.assignRightPauldron(modelId, materialIndex)
             break
         case 'legs':
-            if (!model.outfit?.apply('player', modelId, materialIndex)) throw new Error(`Missing wardrobe model ${modelId}`)
+            if (!model.outfit?.apply('equipment', modelId, materialIndex)) throw new Error(`Missing wardrobe model ${modelId}`)
             break
         case 'shield':
             model.assignShield(modelId, materialIndex)

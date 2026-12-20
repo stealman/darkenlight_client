@@ -3,6 +3,23 @@
     "gold": "Zlaťáky",
     "goldPile": "Zlaťáky × {amount}"
   },
+  "opportunities": {
+    "shear": "Ostříhat",
+    "pickup": "Sebrat",
+    "rest": "Odpočívat",
+    "mine": "Těžit",
+    "chop": "Kácet",
+    "cook": "Vařit",
+    "door": "Dveře",
+    "barrel": "Otevřít",
+    "destroy": "Zničit",
+    "read": "Přečíst",
+    "invite": "Pozvat",
+    "talk": "Promluvit",
+    "edit": "Upravit",
+    "editNpc": "Upravit postavu",
+    "editBot": "Upravit bota"
+  },
   "stoneObstacle": {
     "push": "Odtlačit",
     "livingPartyMembers": "Živí členové party",
