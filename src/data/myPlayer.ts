@@ -153,7 +153,7 @@ export const MyPlayer = {
         this.magicArrowCooldownDuration = charData.magicArrowCdDuration ?? MagicArrow.cooldown
         this.healingSpellCooldownDuration = charData.healingSpellCdDuration ?? HealingSpell.cooldown
 
-        MyStatusPanel.setMyName(this.myChar.name)
+        MyStatusPanel.setCharacter(this.myChar.name, this.myChar.className)
         MyStatusPanel.refreshAffectGroups()
         GoldManager.setMyGold(charData.emeralds, true)
     },

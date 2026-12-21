@@ -4,7 +4,7 @@
 
 /* Profile selection comes from Settings. Device capabilities only seed the initial choice. */
 #hud-dock { display: contents; }
-.hud-frame-defs, .hud-resource, .target-vines, .party-health, .action-button kbd, .hud-menu-symbol, #btn-journal { display: none; }
+.hud-frame-defs, .hud-resource, .target-vines, .party-health, .action-button kbd, .hud-menu-symbol { display: none; }
 #app[data-device] #gui-buttons .gui-action-button {
     width: var(--hud-menu-size, var(--hud-button-size));
     height: var(--hud-menu-size, var(--hud-button-size));
@@ -15,9 +15,26 @@
     to { opacity: 1; }
 }
 
-/* Touch profiles open the journal through the character button. */
-#app:is([data-device="PHONE"], [data-device="TABLET"]) #gui-buttons.quest-unread #btn-character::after,
-#app[data-device="DESKTOP"] #gui-buttons:is(.quest-unread, .objectives-unread) #btn-journal::before {
+#gui-buttons, #system-buttons {
+    --icon-glint: color-mix(in srgb, var(--hud-text) 62%, var(--hud-light));
+    --icon-metal: var(--hud-light);
+    --icon-shade: color-mix(in srgb, var(--hud-mid) 60%, var(--hud-shadow));
+    --icon-ink: var(--hud-ink);
+}
+#btn-journal {
+    cursor: var(--ui-cursor-pointer);
+    background: var(--hud-plate);
+    border: var(--edge);
+    border-radius: var(--radius-sm);
+    padding: var(--space-xs);
+}
+#btn-journal .hud-menu-symbol, .hud-menu-symbol svg {
+    display: block;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+}
+#app[data-device] #gui-buttons:is(.quest-unread, .objectives-unread) #btn-journal::before {
     content: '';
     position: absolute;
     inset: 0;
@@ -206,7 +223,7 @@
 
     /* Player and party stay in the top left. Effects belong above the actions. */
     #myStatusPanel, #selectedTargetPanel, #miniMapCanvas, .hud-map-frame, .minimap-details,
-    #gui-buttons, #system-buttons, #gm-system-buttons { zoom: var(--hud-fit, 1); }
+    #gui-buttons, #system-buttons { zoom: var(--hud-fit, 1); }
     #myStatusPanel {
         top: 26px;
         left: var(--hud-edge);
@@ -215,12 +232,16 @@
     }
     #myStatusPanel .myStatusPanelBody { padding: 10px 15px 10px 65px; overflow: visible; }
     #myStatusPanel .myStatusPanelBody::before {
-        inset: -8px auto auto -9px;
-        width: 72px;
-        height: 74px;
-        background: url('/images/gui/player-crest.svg') center / contain no-repeat;
+        inset: 50% auto auto -9px;
+        transform: translateY(-50%);
+        width: 64px;
+        aspect-ratio: 1;
+        box-sizing: border-box;
+        background: var(--hud-class-icon) center / 88% no-repeat, var(--button-amber);
+        border: var(--edge-active);
+        border-radius: 50%;
+        box-shadow: var(--button-shadow);
         opacity: 1;
-        filter: drop-shadow(1px 3px 2px var(--shadow-heavy));
     }
     #myStatusPanel .myStatusPanelBody::after, #myStatusPanel .hpBlocks,
     #myStatusPanel .statusRowSecondary { display: none; }
@@ -348,12 +369,6 @@
         background: url('/images/gui/map-rim.svg') center / contain no-repeat;
         pointer-events: none;
     }
-    #gui-buttons, #system-buttons {
-        --icon-glint: color-mix(in srgb, var(--hud-text) 62%, var(--hud-light));
-        --icon-metal: var(--hud-light);
-        --icon-shade: color-mix(in srgb, var(--hud-mid) 60%, var(--hud-shadow));
-        --icon-ink: var(--hud-ink);
-    }
     /* Centre the helmet on the west tip and follow the rim on either side. */
     #gui-buttons {
         top: calc(var(--hud-map-y) - var(--hud-menu-half));
@@ -371,7 +386,6 @@
         font-size: calc(6px + var(--hud-menu-size) * .14);
         line-height: 1.25;
     }
-    #btn-journal { display: block; cursor: var(--ui-cursor-pointer); }
     #gui-buttons:is(.quest-unread, .objectives-unread) #btn-journal {
         --icon-glint: var(--hud-text);
         --icon-metal: var(--gold);
@@ -395,7 +409,7 @@
     }
     #btn-backpack, #btn-journal { transform: translateX(calc(50% - 2px)); }
     #gui-buttons .action-icon { display: none; }
-    .hud-menu-symbol, .hud-menu-symbol svg { display: block; width: 100%; height: 100%; pointer-events: none; }
+    .hud-menu-symbol { display: block; width: 100%; height: 100%; pointer-events: none; }
     #system-buttons {
         /* 45 degrees from the centre, clearing the rim and the edge of the screen. */
         --gear-radius: calc(var(--hud-menu-size) / 2);
@@ -413,12 +427,24 @@
         opacity: 1;
     }
     .minimap-details { top: var(--hud-details-top); right: var(--hud-edge); }
+    .quest-tracker-panel {
+        max-width: min(320px, 30vw);
+        background: linear-gradient(90deg, transparent, var(--inset) 12%, var(--inset));
+        text-shadow: var(--text-shadow);
+    }
     .quest-tracker {
         padding: var(--space-compact) var(--space-sm) var(--space-compact) 26px;
         font-size: 18px;
-        background: linear-gradient(90deg, transparent, #11100fa6 25%, #11100fbd);
+        white-space: normal;
+        text-align: left;
     }
-    #gm-system-buttons { top: calc(var(--hud-details-top) + 80px); right: var(--hud-edge); }
+    #tracked-objectives {
+        padding: 0 var(--space-md) var(--space-sm) 26px;
+        font: 500 1rem/1.4 var(--font-body);
+        text-align: left;
+    }
+    #tracked-objectives .quest-objective:not(.quest-hint--completed) { color: var(--paper); }
+    #gm-system-buttons { position: static; margin-top: var(--space-xs); }
 }
 
 /* The surface and the rim share a single interpolated fill percentage. */

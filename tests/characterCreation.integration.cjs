@@ -174,7 +174,7 @@ async function main() {
         assert.equal(await questBanner.count(), 0, 'The quest announcement must wait for the location title')
         await questBanner.waitFor()
         assert.equal(await areaBanner.count(), 0)
-        const questAlert = page.locator(touch ? '#gui-buttons.quest-unread #btn-character' : '#gui-buttons.quest-unread #btn-journal')
+        const questAlert = page.locator('#gui-buttons.quest-unread #btn-journal')
         assert.equal(await questAlert.count(), 0)
         await questBanner.waitFor({state: 'hidden'})
         assert.deepEqual(await page.evaluate(() => window.__questSoundDuringBanner), [true],
@@ -183,7 +183,7 @@ async function main() {
         const pulsatingButtons = () => page.locator('#gui-buttons .gui-action-button').evaluateAll(buttons =>
             buttons.filter(button => button.getAnimations({subtree: true}).some(a => a.animationName === 'quest-icon-pulse'))
                 .map(button => button.id))
-        assert.deepEqual(await pulsatingButtons(), [touch ? 'btn-character' : 'btn-journal'])
+        assert.deepEqual(await pulsatingButtons(), ['btn-journal'])
         assert.equal(await page.locator('#minimap-fps').count(), 0)
         await questAlert.click()
         const questTab = page.locator('#story-quests-tab')
@@ -199,12 +199,12 @@ async function main() {
         await quest.click()
         assert.equal(await quest.getAttribute('aria-expanded'), 'false')
         await page.locator('#story-log-tab').click()
-        await page.locator('#character-dialog-backdrop').evaluate(backdrop => backdrop.click())
+        await page.locator('#journal-dialog-backdrop').evaluate(backdrop => backdrop.click())
         const tracker = page.locator('.quest-tracker')
         await tracker.click()
         await page.locator('#story-quests-tab[aria-selected="true"]').waitFor()
         assert.equal(await quest.getAttribute('aria-expanded'), 'true')
-        await page.locator('#character-dialog-backdrop').evaluate(backdrop => backdrop.click())
+        await page.locator('#journal-dialog-backdrop').evaluate(backdrop => backdrop.click())
         assert.equal(await tracker.evaluate(element => getComputedStyle(element).paddingRight), touch ? '4px' : '8px')
         assert.equal(await tracker.locator('.quest-star').textContent(), '★')
         await page.waitForFunction(async () => {

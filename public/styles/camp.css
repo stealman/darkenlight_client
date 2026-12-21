@@ -35,8 +35,8 @@
     display: block;
     margin: 0 auto var(--camp-gap);
     height: min(19dvh, 16vw);
-    background: url('/images/screen/darkenlight.webp') center / contain no-repeat;
-    filter: drop-shadow(0 6px 6px var(--ink));
+    background: var(--game-logo) center / contain;
+    filter: var(--game-logo-bronze) drop-shadow(0 6px 6px var(--ink));
 }
 .camp-creation .dialog-content::before { height: min(15dvh, 14vw); }
 .camp-window h1 {
@@ -207,12 +207,6 @@
 }
 .guest-character-gender span { font: 1.2em/1 sans-serif; }
 .camp-window .guest-character-class-label { width: 100%; }
-.camp-profile img, .guest-character-class-label img {
-    background: var(--button-amber);
-    border: var(--edge-active);
-    box-shadow: var(--button-shadow);
-    border-radius: 50%;
-}
 .guest-character-class-label img { width: min(5.5dvh, 46px); }
 .camp-window :is(.guest-character-gender button, .guest-character-class-label)[aria-pressed=true] {
     background: var(--button-on);

@@ -6,6 +6,7 @@ import { t } from '@/i18n'
 import { MonsterCatalog } from '@/data/monsterCatalog'
 import type { TooltipOverlayRow } from '@/gui/tooltipOverlayManager'
 import { GameClasses } from '@/data/gameClass'
+import { classIcon } from './classIcon'
 import targetVines from './target-vines.svg?raw'
 
 export const SelectedTargetPanel = {
@@ -138,6 +139,7 @@ export const SelectedTargetPanel = {
 
         return {
             title: target.getName(),
+            classIcon: gameClass ? classIcon(gameClass.key) : undefined,
             titleMeta: gameClass ? (localizedClassName === classLocalizationKey ? gameClass.name : localizedClassName) : null,
             titleClassName: 'ui-tooltip-title--character-name ui-text-gradient',
             titleMetaClassName: gameClassKey

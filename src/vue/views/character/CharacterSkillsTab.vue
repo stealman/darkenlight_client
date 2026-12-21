@@ -68,81 +68,44 @@
                     >
                         <div class="skill-details-clip">
                             <div :id="skillDetailsId(skill.key)" class="skill-details">
-                                <div class="skill-detail-rank">
-                                    <span class="skill-detail-label">{{ t('skills.details.currentRank') }}</span>
-                                    <strong class="skill-detail-value">{{ getSkillRankName(skill.rank) }}</strong>
-                                </div>
-                                <div class="skill-detail-rank">
-                                    <span class="skill-detail-label">{{ t('skills.details.classMaximumRank') }}</span>
-                                    <strong class="skill-detail-value">{{ getSkillRankName(skill.cap) }}</strong>
+                                <div class="skill-ranks">
+                                    <div class="skill-detail-rank">
+                                        <span>{{ t('skills.details.currentRank') }}</span>
+                                        <strong>{{ getSkillRankName(skill.rank) }}</strong>
+                                    </div>
+                                    <div class="skill-rank-gems" aria-hidden="true">
+                                        <i v-for="level in skill.cap" :key="level" :class="{earned: level <= skill.rank}"></i>
+                                    </div>
+                                    <div class="skill-detail-rank">
+                                        <span>{{ t('skills.details.classMaximumRank') }}</span>
+                                        <strong>{{ getSkillRankName(skill.cap) }}</strong>
+                                    </div>
                                 </div>
                                 <div class="skill-bonus-list">
-                                    <div v-if="skill.key === 'preciseShot'" class="skill-bonus-row">
-                                        <span
-                                            class="skill-bonus-label"
-                                            :class="{ 'skill-bonus-label--active': skill.skillBonusUnlocked }"
-                                        >{{ t('skills.bonuses.skillBonus') }}</span>
-                                        <span class="skill-bonus-value">
-                                            <strong class="skill-bonus-value-emphasis">{{ t('skills.bonuses.alwaysPerfectHitEmphasis') }}</strong><span>{{ t('skills.bonuses.alwaysPerfectHitSuffix') }}</span>
-                                        </span>
+                                    <p class="skill-description">{{ t(skill.descriptionTranslationKey) }}</p>
+                                    <div class="skill-bonus-row" :class="{earned: skill.rank >= 1}">
+                                        <span class="skill-bonus-label">{{ t('skills.bonuses.skillBonus') }}</span>
+                                        <div class="skill-bonus-effects">
+                                            <span v-if="skill.key === 'preciseShot'" class="skill-bonus-value">
+                                                <strong class="skill-bonus-value-emphasis">{{ t('skills.bonuses.alwaysPerfectHitEmphasis') }}</strong><span>{{ t('skills.bonuses.alwaysPerfectHitSuffix') }}</span>
+                                            </span>
+                                            <span v-if="skill.maxWood" class="skill-bonus-value"><span>{{ lumberjackingBonusParts[0] }}</span><strong class="skill-bonus-value-emphasis">{{ skill.maxWood }}</strong><span>{{ lumberjackingBonusParts[1] }}</span><span v-if="skill.woodCapacityPreservationPercent > 0"> {{ t('skills.bonuses.lumberjackingCapacityPreservation', {percent: skill.woodCapacityPreservationPercent}) }}</span></span>
+                                            <span v-else-if="skill.miningMaxOre" class="skill-bonus-value"><span>{{ miningBonusParts[0] }}</span><strong class="skill-bonus-value-emphasis">{{ skill.miningMaxOre }}</strong><span>{{ miningBonusParts[1] }}</span></span>
+                                            <span v-else-if="skill.huntingMaxHide" class="skill-bonus-value"><span>{{ huntingHideBonusParts[0] }}</span><strong class="skill-bonus-value-emphasis">{{ skill.huntingMaxHide }}</strong><span>{{ huntingHideBonusParts[1] }}</span><template v-if="skill.huntingMaxBowstring"><span>{{ huntingBowstringBonusParts[0] }}</span><strong class="skill-bonus-value-emphasis">{{ skill.huntingMaxBowstring }}</strong><span>{{ huntingBowstringBonusParts[1] }}</span></template></span>
+                                            <span v-else-if="skill.key === 'cooking'" class="skill-bonus-value"><span>{{ productionBonusParts(skill.key)[0] }}</span><strong class="skill-bonus-value-emphasis">{{ skill.rank * 5 }} %</strong><span>{{ productionBonusParts(skill.key)[1] }}</span></span>
+                                            <span v-else-if="skill.bonusDescriptionTranslationKey" class="skill-bonus-value">{{ t(skill.bonusDescriptionTranslationKey) }}</span>
+                                            <span v-else-if="skill.skillBonus" class="skill-bonus-value">
+                                                <strong class="skill-bonus-value-emphasis">{{ skill.skillBonus.percentage }}</strong><span>{{ t(skill.skillBonus.effectTranslationKey) }}</span><strong v-if="skill.skillBonus.target" class="skill-bonus-value-emphasis">{{ skill.skillBonus.target }}</strong><span>{{ t(skill.skillBonus.perRankTranslationKey, { percent: skill.skillBonus.perRank, amount: skill.skillBonus.perRank }) }}</span>
+                                            </span>
+                                            <strong v-else class="skill-bonus-value skill-bonus-value--unknown">{{ unknownBonusLabel }}</strong>
+                                        </div>
                                     </div>
-                                    <div class="skill-bonus-row">
-                                        <span
-                                            class="skill-bonus-label"
-                                            :class="{
-                                                'skill-bonus-label--active': skill.skillBonusUnlocked,
-                                                'skill-bonus-label--unknown': !skill.skillBonus && !skill.maxWood && !skill.miningMaxOre && !skill.huntingMaxHide && !skill.bonusDescriptionTranslationKey,
-                                            }"
-                                        >{{ skill.key === 'preciseShot' ? '' : t('skills.bonuses.skillBonus') }}</span>
-                                        <span v-if="skill.maxWood" class="skill-bonus-value"><span>{{ lumberjackingBonusParts[0] }}</span><strong class="skill-bonus-value-emphasis">{{ skill.maxWood }}</strong><span>{{ lumberjackingBonusParts[1] }}</span><span v-if="skill.woodCapacityPreservationPercent > 0"> {{ t('skills.bonuses.lumberjackingCapacityPreservation', {percent: skill.woodCapacityPreservationPercent}) }}</span></span>
-                                        <span v-else-if="skill.miningMaxOre" class="skill-bonus-value"><span>{{ miningBonusParts[0] }}</span><strong class="skill-bonus-value-emphasis">{{ skill.miningMaxOre }}</strong><span>{{ miningBonusParts[1] }}</span></span>
-                                        <span v-else-if="skill.huntingMaxHide" class="skill-bonus-value"><span>{{ huntingHideBonusParts[0] }}</span><strong class="skill-bonus-value-emphasis">{{ skill.huntingMaxHide }}</strong><span>{{ huntingHideBonusParts[1] }}</span><template v-if="skill.huntingMaxBowstring"><span>{{ huntingBowstringBonusParts[0] }}</span><strong class="skill-bonus-value-emphasis">{{ skill.huntingMaxBowstring }}</strong><span>{{ huntingBowstringBonusParts[1] }}</span></template></span>
-                                        <span v-else-if="skill.key === 'cooking'" class="skill-bonus-value"><span>{{ productionBonusParts(skill.key)[0] }}</span><strong class="skill-bonus-value-emphasis">{{ skill.rank * 5 }} %</strong><span>{{ productionBonusParts(skill.key)[1] }}</span></span>
-                                        <span v-else-if="skill.bonusDescriptionTranslationKey" class="skill-bonus-value">{{ t(skill.bonusDescriptionTranslationKey) }}</span>
-                                        <span v-else-if="skill.skillBonus" class="skill-bonus-value">
-                                            <strong class="skill-bonus-value-emphasis">{{ skill.skillBonus.percentage }}</strong><span>{{ t(skill.skillBonus.effectTranslationKey) }}</span><strong v-if="skill.skillBonus.target" class="skill-bonus-value-emphasis">{{ skill.skillBonus.target }}</strong><span>{{ t(skill.skillBonus.perRankTranslationKey, { percent: skill.skillBonus.perRank, amount: skill.skillBonus.perRank }) }}</span>
-                                        </span>
-                                        <strong v-else class="skill-bonus-value skill-bonus-value--unknown">{{ unknownBonusLabel }}</strong>
+                                    <div v-for="bonus in skill.milestones" :key="bonus.rank"
+                                        class="skill-bonus-row" :class="{earned: skill.rank >= bonus.rank}">
+                                        <span class="skill-bonus-label">{{ bonus.label }}</span>
+                                        <span class="skill-bonus-value">{{ bonus.effect }}</span>
                                     </div>
-                                    <template v-if="skill.category !== 'magic'">
-                                        <div class="skill-bonus-row">
-                                            <span
-                                                class="skill-bonus-label"
-                                                :class="{ 'skill-bonus-label--active': skill.expertBonusUnlocked, 'skill-bonus-label--unknown': skill.cap < 4 || (skill.key !== 'shields' && skill.key !== 'bows' && skill.key !== 'hunting' && skill.key !== 'mining' && skill.key !== 'lumberjacking' && skill.key !== 'cooking') }"
-                                            >{{ t('skills.bonuses.expertBonus') }}</span>
-                                            <span v-if="skill.cap >= 4 && skill.key === 'cooking'" class="skill-bonus-value" :class="{ 'skill-bonus-value--pending': !skill.expertBonusUnlocked }">{{ t('skills.bonuses.cookingSavings', {percent: 10}) }}</span>
-                                            <span v-else-if="skill.cap >= 4 && skill.key === 'hunting'" class="skill-bonus-value" :class="{ 'skill-bonus-value--pending': !skill.expertBonusUnlocked }">{{ t('skills.bonuses.huntingExtraMaterial', { percent: 25 }) }}</span>
-                                            <span v-else-if="skill.cap >= 4 && (skill.key === 'mining' || skill.key === 'lumberjacking')" class="skill-bonus-value" :class="{ 'skill-bonus-value--pending': !skill.expertBonusUnlocked }">{{ t(skill.key === 'lumberjacking' ? 'skills.bonuses.lumberjackingStaminaReduction' : 'skills.bonuses.miningStaminaReduction', { percent: 15 }) }}</span>
-                                            <span v-else-if="skill.cap >= 4 && skill.key === 'shields'" class="skill-bonus-value" :class="{ 'skill-bonus-value--pending': !skill.expertBonusUnlocked }">{{ t('skills.bonuses.halvesShieldPrecisionPenalty') }}</span>
-                                            <span v-else-if="skill.cap >= 4 && skill.key === 'bows'" class="skill-bonus-value" :class="{ 'skill-bonus-value--pending': !skill.expertBonusUnlocked }">{{ t('skills.bonuses.eliminatesLongRangePenalty') }}</span>
-                                            <strong v-else class="skill-bonus-value skill-bonus-value--unknown">{{ unknownBonusLabel }}</strong>
-                                        </div>
-                                        <div class="skill-bonus-row">
-                                            <span
-                                                class="skill-bonus-label"
-                                                :class="{ 'skill-bonus-label--active': skill.masterBonusUnlocked, 'skill-bonus-label--unknown': skill.cap < 7 || (skill.key !== 'shields' && skill.key !== 'bows' && skill.key !== 'hunting' && skill.key !== 'mining' && skill.key !== 'lumberjacking' && skill.key !== 'cooking') }"
-                                            >{{ t('skills.bonuses.masterBonus') }}</span>
-                                            <span v-if="skill.cap >= 7 && skill.key === 'cooking'" class="skill-bonus-value" :class="{ 'skill-bonus-value--pending': !skill.masterBonusUnlocked }">{{ t('skills.bonuses.cookingSavings', {percent: 20}) }}</span>
-                                            <span v-else-if="skill.cap >= 7 && skill.key === 'hunting'" class="skill-bonus-value" :class="{ 'skill-bonus-value--pending': !skill.masterBonusUnlocked }">{{ t('skills.bonuses.huntingExtraMaterial', { percent: 50 }) }}</span>
-                                            <span v-else-if="skill.cap >= 7 && (skill.key === 'mining' || skill.key === 'lumberjacking')" class="skill-bonus-value" :class="{ 'skill-bonus-value--pending': !skill.masterBonusUnlocked }">{{ t(skill.key === 'lumberjacking' ? 'skills.bonuses.lumberjackingStaminaReduction' : 'skills.bonuses.miningStaminaReduction', { percent: 30 }) }}</span>
-                                            <span v-else-if="skill.cap >= 7 && skill.key === 'shields'" class="skill-bonus-value" :class="{ 'skill-bonus-value--pending': !skill.masterBonusUnlocked }">{{ t('skills.bonuses.eliminatesShieldPrecisionPenalty') }}</span>
-                                            <span v-else-if="skill.cap >= 7 && skill.key === 'bows'" class="skill-bonus-value" :class="{ 'skill-bonus-value--pending': !skill.masterBonusUnlocked }">{{ t('skills.bonuses.halvesShortRangePenalty') }}</span>
-                                            <strong v-else class="skill-bonus-value skill-bonus-value--unknown">{{ unknownBonusLabel }}</strong>
-                                        </div>
-                                        <div class="skill-bonus-row">
-                                            <span
-                                                class="skill-bonus-label"
-                                                :class="{ 'skill-bonus-label--active': skill.grandmasterBonusUnlocked, 'skill-bonus-label--unknown': skill.cap < 10 || (skill.key !== 'bows' && skill.key !== 'hunting' && skill.key !== 'mining' && skill.key !== 'lumberjacking' && skill.key !== 'cooking') }"
-                                            >{{ t('skills.bonuses.grandmasterBonus') }}</span>
-                                            <span v-if="skill.cap >= 10 && skill.key === 'cooking'" class="skill-bonus-value" :class="{ 'skill-bonus-value--pending': !skill.grandmasterBonusUnlocked }">{{ t('skills.bonuses.cookingSavings', {percent: 30}) }}</span>
-                                            <span v-else-if="skill.cap >= 10 && skill.key === 'hunting'" class="skill-bonus-value" :class="{ 'skill-bonus-value--pending': !skill.grandmasterBonusUnlocked }">{{ t('skills.bonuses.huntingExtraMaterial', { percent: 75 }) }}</span>
-                                            <span v-else-if="skill.cap >= 10 && (skill.key === 'mining' || skill.key === 'lumberjacking')" class="skill-bonus-value" :class="{ 'skill-bonus-value--pending': !skill.grandmasterBonusUnlocked }">{{ t(skill.key === 'lumberjacking' ? 'skills.bonuses.lumberjackingStaminaReduction' : 'skills.bonuses.miningStaminaReduction', { percent: 45 }) }}</span>
-                                            <span v-else-if="skill.cap >= 10 && skill.key === 'bows'" class="skill-bonus-value" :class="{ 'skill-bonus-value--pending': !skill.grandmasterBonusUnlocked }">{{ t('skills.bonuses.eliminatesShortRangePenalty') }}</span>
-                                            <strong v-else class="skill-bonus-value skill-bonus-value--unknown">{{ unknownBonusLabel }}</strong>
-                                        </div>
-                                    </template>
                                 </div>
-                                <p class="skill-description">{{ t(skill.descriptionTranslationKey) }}</p>
                             </div>
                         </div>
                     </div>
@@ -256,6 +219,27 @@ const getSkillBonusValue = (skill: SkillDefinition, rank: number, progress?: Ski
     }
 }
 
+const bonusTiers = [
+    {rank: 4, label: 'expertBonus', bow: 'eliminatesLongRangePenalty', shield: 'halvesShieldPrecisionPenalty'},
+    {rank: 7, label: 'masterBonus', bow: 'halvesShortRangePenalty', shield: 'eliminatesShieldPrecisionPenalty'},
+    {rank: 10, label: 'grandmasterBonus', bow: 'eliminatesShortRangePenalty'},
+]
+
+function skillMilestones(key: SkillKey, cap: number) {
+    return bonusTiers.flatMap(({rank, label, bow, shield}, index) => {
+        if (rank > cap) return []
+        const tier = index + 1
+        let effect: string
+        if (key === 'bows') effect = t('skills.bonuses.' + bow)
+        else if (key === 'shields' && shield) effect = t('skills.bonuses.' + shield)
+        else if (key === 'cooking') effect = t('skills.bonuses.cookingSavings', {percent: 10 * tier})
+        else if (key === 'hunting') effect = t('skills.bonuses.huntingExtraMaterial', {percent: 25 * tier})
+        else if (key === 'mining' || key === 'lumberjacking') effect = t('skills.bonuses.' + key + 'StaminaReduction', {percent: 15 * tier})
+        else return []
+        return [{rank, label: t('skills.bonuses.' + label), effect}]
+    })
+}
+
 const skills = computed(() => {
     const skillSet = myChar.value?.skillSet
     const skillCaps = myChar.value?.skillCaps ?? {}
@@ -263,6 +247,7 @@ const skills = computed(() => {
     return SkillDefinitions.filter((skill) => skillCaps[skill.key] != null).map((skill) => {
         const progress = skillSet?.[skill.key]
         const rank = progress?.rank ?? 0
+        const cap = skillCaps[skill.key] ?? 0
 
         return {
             ...skill,
@@ -279,13 +264,10 @@ const skills = computed(() => {
                 ? t(`items.resources.${progress.maxHuntingHideResourceKey}`) : undefined,
             huntingMaxBowstring: skill.key === 'hunting' && progress?.maxHuntingBowstringResourceKey
                 ? t(`items.resources.${progress.maxHuntingBowstringResourceKey}`) : undefined,
-            skillBonusUnlocked: !!(skill.bonusKind || skill.bonusDescriptionTranslationKey || skill.key === 'lumberjacking' || skill.key === 'hunting') && rank >= 1,
-            expertBonusUnlocked: rank >= 4,
-            masterBonusUnlocked: rank >= 7,
-            grandmasterBonusUnlocked: rank >= 10,
+            milestones: skillMilestones(skill.key, cap),
             nextExperienceRequired: progress?.nextExperienceRequired,
             experience: progress?.experience ?? 0,
-            cap: skillCaps[skill.key] ?? 0,
+            cap,
             experiencePercent: progress?.nextExperienceRequired != null
                 ? Math.min(100, Math.max(0, (progress.experience - (progress.currentExperienceRequired ?? 0)) /
                     (progress.nextExperienceRequired - (progress.currentExperienceRequired ?? 0)) * 100))
@@ -406,16 +388,9 @@ const toggleSkillProgressTooltip = (skill: Parameters<typeof buildSkillProgressT
 </script>
 
 <style scoped>
-.monster-knowledge-row {
-    cursor: default;
-}
-.monster-knowledge-bonus { grid-column: 4 / -1; text-align: left; color: rgb(var(--ui-success)); font-variant-numeric: tabular-nums; }
-.character-tab-panel {
-    width: 100%;
-    min-height: 100%;
-}
-
 .character-skills-tab {
+    container-type: inline-size;
+    width: 100%;
     height: 100%;
     min-height: 0;
     overflow-x: hidden;
@@ -455,12 +430,13 @@ const toggleSkillProgressTooltip = (skill: Parameters<typeof buildSkillProgressT
     min-height: 45px;
     padding: var(--space-xs) var(--space-lg);
     box-sizing: border-box;
-    cursor: var(--ui-cursor-pointer);
     text-align: left;
 }
-.skill-row-summary::after {
+.skill-row-summary[role="button"], .skill-progress-stack { cursor: var(--ui-cursor-pointer); }
+.skill-row-summary[role="button"]::after {
     content: '';
     grid-column: -2;
+    grid-row: 1;
     width: 7px;
     height: 7px;
     border: solid var(--bronze);
@@ -468,7 +444,7 @@ const toggleSkillProgressTooltip = (skill: Parameters<typeof buildSkillProgressT
     transform: rotate(45deg);
     transition: transform .18s;
 }
-.skill-row-summary:hover { background: var(--wash); }
+.skill-row-summary[role="button"]:hover { background: var(--wash); }
 .skill-row--expanded { background: var(--warm-wash); box-shadow: inset 3px 0 var(--bronze); }
 .skill-row--expanded .skill-row-summary::after { transform: rotate(225deg); }
 .skill-name { font-weight: 650; overflow-wrap: anywhere; }
@@ -522,9 +498,10 @@ const toggleSkillProgressTooltip = (skill: Parameters<typeof buildSkillProgressT
     color: var(--paper);
 }
 
-.skill-row--untrained .skill-progress-state {
-    grid-column: 2 / -1;
-    font-size: 1em;
+.monster-knowledge-bonus {
+    grid-column: 4 / -1;
+    color: rgb(var(--ui-success));
+    font-variant-numeric: tabular-nums;
 }
 
 .skill-details-wrapper {
@@ -545,13 +522,15 @@ const toggleSkillProgressTooltip = (skill: Parameters<typeof buildSkillProgressT
 
 .skill-details {
     display: grid;
-    grid-template-columns: 180px minmax(0, 1fr);
-    column-gap: var(--space-xl);
-    row-gap: var(--space-xs);
-    margin: var(--space-sm) var(--space-sm) 1px var(--space-md);
-    min-height: 0;
+    grid-template-columns: minmax(150px, 24%) minmax(0, 1fr);
+    gap: var(--space-lg);
+    margin-inline: var(--space-lg);
+    padding-block: var(--space-lg);
+    border-top: var(--edge);
+    font-size: 1rem;
+    line-height: 1.35;
+    text-align: left;
     opacity: 0;
-    padding: 0 0 var(--space-xs);
     transform: translateY(-4px);
     transition: opacity 150ms ease, transform 280ms cubic-bezier(0.22, 0.61, 0.36, 1);
 }
@@ -562,99 +541,79 @@ const toggleSkillProgressTooltip = (skill: Parameters<typeof buildSkillProgressT
     transition-delay: 70ms, 0s;
 }
 
-.skill-detail-rank {
-    display: flex;
-    align-items: baseline;
-    gap: 0.4em;
+.skill-ranks {
+    display: grid;
+    align-content: center;
+    gap: var(--space-md);
+    padding-right: var(--space-lg);
+    border-right: var(--edge);
+    text-align: center;
 }
-
-.skill-detail-label {
-    color: rgb(var(--ui-dark));
+.skill-detail-rank { display: grid; gap: var(--space-2xs); color: var(--paper-dim); font-size: var(--font-small); }
+.skill-detail-rank strong { font: 600 1rem var(--font-title); color: var(--gold); }
+.skill-detail-rank:last-child strong { color: var(--paper); }
+.skill-rank-gems { display: flex; justify-content: center; gap: var(--space-compact); }
+.skill-rank-gems i, .skill-bonus-label::before {
+    width: 7px;
+    height: 7px;
+    box-sizing: border-box;
+    background: var(--inset);
+    border: 1px solid var(--bronze-muted);
+    transform: rotate(45deg);
 }
-
-.skill-detail-value {
-    color: var(--paper);
-    font-weight: 700;
+.skill-rank-gems i.earned, .earned .skill-bonus-label::before {
+    background: var(--gem-fill);
+    border-color: var(--bronze);
 }
-
-.skill-bonus-list {
-    display: contents;
-}
-
+.skill-bonus-list { display: flex; flex-direction: column; justify-content: center; }
+.skill-description { margin: 0 0 var(--space-sm); color: var(--paper); }
 .skill-bonus-row {
-    display: contents;
+    display: grid;
+    grid-template-columns: minmax(148px, 30%) 1fr;
+    column-gap: var(--space-md);
+    align-items: baseline;
+    padding-block: var(--space-sm);
+    border-top: var(--edge);
+    color: var(--paper-dim);
 }
-
-.skill-bonus-row:first-child .skill-bonus-label,
-.skill-bonus-row:first-child .skill-bonus-value {
-    margin-top: var(--space-xs);
-}
-
-.skill-bonus-label {
-    grid-column: 1;
-    color: rgb(var(--ui-dark));
-    text-align: left;
-}
-
-.skill-bonus-label--active,
-.skill-bonus-value-emphasis {
-    color: rgb(var(--ui-success));
-}
-
-.skill-bonus-value {
-    grid-column: 2;
-    color: var(--paper);
-    font-weight: 400;
-    text-align: left;
-}
-
-.skill-bonus-value-emphasis {
+.skill-bonus-row:last-child { padding-bottom: 0; }
+.skill-bonus-label { font-weight: 600; }
+.skill-bonus-label::before {
+    content: '';
     display: inline-block;
-    margin-inline: 0.3em;
-    font-weight: 700;
+    margin: 0 var(--space-sm) 2px var(--space-2xs);
 }
+.skill-bonus-row.earned { color: var(--paper); }
+.earned .skill-bonus-label { color: var(--gold); }
+.skill-bonus-effects { display: grid; gap: var(--space-xs); }
+.skill-bonus-value-emphasis { color: var(--teal); margin-inline: .25em; font-weight: 700; }
+.skill-bonus-value-emphasis:first-child { margin-left: 0; }
+.skill-bonus-value--unknown { color: var(--paper-dim); font-weight: 400; }
 
-.skill-bonus-value--pending {
-    color: rgb(var(--ui-dark));
-    font-weight: 400;
-}
-
-.skill-bonus-value-emphasis:first-child {
-    margin-left: 0;
-}
-
-.skill-bonus-value--unknown {
-    color: rgb(var(--ui-dark));
-    font-size: 1em;
-    font-weight: 400;
-}
-
-.skill-bonus-label--unknown:not(.skill-bonus-label--active),
-.skill-bonus-value--unknown {
-    color: rgb(var(--ui-darker));
-}
-
-.skill-description {
-    grid-column: 1 / -1;
-    margin: var(--space-compact) 0 0;
-    color: rgb(var(--ui-dark));
-    font-style: italic;
-    font-weight: 400;
-    line-height: 1.3;
-    text-align: left;
-}
-
-@media (max-width: 720px) {
-    .skill-row-summary { grid-template-columns: 1fr 1fr 4ch 14px; gap: var(--space-sm); padding: var(--space-sm); }
-    .skill-row-summary::after { grid-row: 1; }
-    .skill-progress-stack { grid-row: 2; grid-column: 1 / 3; }
+@container (max-width: 620px) {
+    .skill-row-summary {
+        grid-template-columns: minmax(0, 1fr) auto 4ch 14px;
+        grid-template-rows: repeat(2, minmax(1.4em, auto));
+        gap: var(--space-xs) var(--space-sm);
+        padding: var(--space-compact) var(--space-sm);
+        font-size: 1rem;
+    }
+    .skill-progress-stack { grid-row: 2; grid-column: 1; padding-block: var(--space-xs); }
     .skill-percent { grid-column: 3; grid-row: 1; }
-    .skill-progress-rank--next { grid-row: 2; grid-column: 3 / -1; }
-    .skill-maximum-state { grid-column: 1 / -2; grid-row: 2; }
-    .skill-details { grid-template-columns: minmax(100px, 40%) minmax(0, 1fr); column-gap: var(--space-md); }
+    .skill-progress-rank--next, .monster-knowledge-bonus { grid-row: 2; grid-column: 2 / -1; text-align: right; }
+    .skill-maximum-state, .skill-progress-state { grid-column: 1 / -1; grid-row: 2; text-align: left; }
+    .skill-row--untrained .skill-name { grid-column: 1 / -2; }
+    .monster-knowledge-row .skill-progress-rank { grid-column: 2 / -1; }
+    .skill-details { grid-template-columns: 1fr; margin-inline: var(--space-sm); gap: var(--space-md); }
+    .skill-ranks { grid-template-columns: 1fr 1fr; border-right: 0; padding: 0; }
+    .skill-rank-gems { grid-column: 1 / -1; grid-row: 2; }
+    .skill-bonus-row { grid-template-columns: 1fr; gap: var(--space-xs); }
+}
+@container (max-width: 360px) {
+    .skill-progress-rank, .skill-progress-state, .skill-maximum-state, .monster-knowledge-bonus { font-size: .875rem; }
 }
 @media (prefers-reduced-motion: reduce) {
-    .skill-row,
+    .skill-row-summary[role="button"]::after,
     .skill-details-wrapper,
     .skill-details {
         transition: none;

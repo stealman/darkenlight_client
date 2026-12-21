@@ -24,7 +24,7 @@
             <div v-for="classKey in ['FIGHTER', 'MYSTIC'] as const" :key="classKey" class="guest-character-class-option">
                 <button type="button" class="guest-character-class-label" :disabled="previewsLoading || creating"
                     :aria-pressed="selectedClass === classKey" @click="activatePreview(classKey)">
-                    <img :src="classIcon(classKey)" alt="">
+                    <img class="class-medallion" :src="classIcon(classKey)" alt="">
                     <span :class="'guest-character-creation-class--' + classKey.toLowerCase()">{{ t('classes.' + classKey.toLowerCase()) }}</span>
                 </button>
             </div>

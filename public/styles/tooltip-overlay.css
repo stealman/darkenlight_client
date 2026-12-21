@@ -114,6 +114,16 @@
     --ui-text-gradient-top: rgb(var(--ui-text-gradient-accent));
 }
 
+.ui-tooltip-title-meta--character-class::before {
+    content: '';
+    display: inline-block;
+    width: 1.5rem;
+    aspect-ratio: 1;
+    margin-right: var(--space-xs);
+    vertical-align: middle;
+    background: var(--tooltip-class-icon) center / contain no-repeat;
+}
+
 .ui-tooltip-top-right {
     flex: 0 0 auto;
     align-items: baseline;

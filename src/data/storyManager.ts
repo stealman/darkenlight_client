@@ -45,7 +45,7 @@ const questUnread = ref(false)
 const questObjectivesUnread = ref(false)
 const escapeTitle = 'story.escapeMine.title'
 
-type QuestObjective = {text: string, completed: boolean, remaining?: number}
+export type QuestObjective = {text: string, completed: boolean, remaining?: number}
 type QuestEntry = {id: string, title: string, active: boolean, description: string, objectives: QuestObjective[]}
 type QuestSection = {id: string, title?: string, quests: QuestEntry[]}
 

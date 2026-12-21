@@ -7,6 +7,7 @@ export type TooltipOverlayRow = {
 
 export type TooltipOverlayContent = {
     title: string
+    classIcon?: string
     titleAction?: {icon: string, label: string, onClick: () => void}
     titleMeta?: string | null
     titleClassName?: string | null
@@ -275,6 +276,7 @@ export const TooltipOverlayManager = {
 
         this.rootEl.classList.toggle('variant-positive', content.variant === 'positive')
         this.rootEl.classList.toggle('variant-adverse', content.variant === 'adverse')
+        this.rootEl.style.setProperty('--tooltip-class-icon', content.classIcon ? `url("${content.classIcon}")` : null)
 
         this.titleEl.className = `ui-tooltip-title${content.titleClassName ? ` ${content.titleClassName}` : ''}`
         this.titleEl.textContent = content.title ?? ''

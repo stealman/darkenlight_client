@@ -24,7 +24,7 @@
                 <p v-for="hint in line.hints" :key="hint.text" class="conversation-hint"
                     :class="{ 'conversation-rewards--waiting': index === lines.length - 1 && speaking }">
                     {{ t(hint.text) }}
-                    <img :src="hint.icon" alt="" />
+                    <img v-if="hint.icon" :src="hint.icon" alt="" />
                 </p>
             </div>
             <p v-if="page.error" class="conversation-error" role="alert">{{ t(page.error) }}</p>
@@ -63,7 +63,10 @@ const revealedText = computed(() => letters.value.slice(0, visibleCount.value).j
 const remainingText = computed(() => letters.value.slice(visibleCount.value).join(''))
 const lines = computed(() => [...(props.page.history ?? []), props.page].map(line => {
     const items = (line.rewards ?? []).map(item => Item.fromData({...item, atts: new Map(Object.entries(item.atts))}))
-    const hints: {text: string, icon: string}[] = []
+    const hints: {text: string, icon?: string}[] = []
+    if (line.tutorialHint) {
+        hints.push({text: line.tutorialHint})
+    }
     if (line.partyInviteHint) {
         hints.push({text: line.partyInviteHint, icon: '/images/icons/buttons/btn_party_invite.png'})
     }

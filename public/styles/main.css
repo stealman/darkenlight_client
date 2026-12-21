@@ -108,6 +108,7 @@ div#gold-info {
 }
 
 #gm-system-buttons {
+    pointer-events: auto;
     position: fixed;
     top: calc(var(--hud-minimap-size, 100px) + 50px);
     right: max(5px, env(safe-area-inset-right));

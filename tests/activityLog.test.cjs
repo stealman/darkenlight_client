@@ -2,17 +2,22 @@ const assert = require('node:assert/strict')
 const {test} = require('node:test')
 const fs = require('node:fs')
 const ts = require('typescript')
-test('history caps at 1000, restores time, isolates characters and survives storage failure', () => {
-    const saved = new Map()
-    const storage = {getItem: key => saved.get(key), setItem: (key, value) => saved.set(key, value)}
+
+function loadActivityLog(storage = {getItem: () => null, setItem() {}}, i18n = {t: key => key}) {
     const source = ts.transpileModule(fs.readFileSync('src/data/activityLogManager.ts', 'utf8'), {
         compilerOptions: {module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020},
     }).outputText
     const exports = {}
     new Function('exports', 'require', 'localStorage', source)(exports, name => ({
-        vue: {reactive: state => state}, '@/i18n': {t: key => key}, '@/data/items/item': {},
+        vue: {reactive: state => state}, '@/i18n': i18n, '@/data/items/item': {},
     }[name]), storage)
-    const log = exports.ActivityLogManager
+    return exports
+}
+
+test('history caps at 1000, restores time, isolates characters and survives storage failure', () => {
+    const saved = new Map()
+    const storage = {getItem: key => saved.get(key), setItem: (key, value) => saved.set(key, value)}
+    const {ActivityLogManager: log} = loadActivityLog(storage)
     log.initialize(1)
     log.rememberAttackWeapon({name: 'Sword'})
     assert.equal(log.lastAttackWeaponName, 'Sword')
@@ -49,6 +54,35 @@ test('history caps at 1000, restores time, isolates characters and survives stor
     storage.setItem = () => { throw Error('quota') }
     log.add('still works')
     assert.equal(log.state.entries[0].text, 'still works')
+})
+
+test('journal counts only adjacent matching events and preserves the original history', () => {
+    const {groupActivityEntries} = loadActivityLog()
+    const slow = {text: 'Získán afekt: Zpomalení', negative: true}
+    const fire = {text: 'Získán afekt: Zápalné šípy'}
+    const world = {text: 'Změna světa: A → B', positive: true}
+    const entries = [slow, slow, slow, fire, fire, world, fire, fire, {...fire, negative: true}]
+        .map((entry, id) => Object.freeze({...entry, id, time: id * 100}))
+    const groups = groupActivityEntries(Object.freeze(entries))
+    assert.deepEqual(groups.map(group => group.count), [3, 2, 1, 2, 1])
+    assert.equal(groups[0].entry.time, 0)
+    assert.equal(groups[0].lastTime, 200)
+    assert.equal(groups[0].entry.negative, true)
+    assert.equal(entries.length, 9)
+})
+
+test('combat repeats stay separate, including misses and blocks from old saves', () => {
+    const old = ['Ty → Krysa: Minutí', 'Rat → you: Blocked', 'Zabito: Krysa', 'Získán afekt: Zpomalení']
+        .flatMap(text => [text, text]).map((text, id) => ({id, time: id, text}))
+    const {groupActivityEntries, ActivityLogManager: log} = loadActivityLog({getItem: () => JSON.stringify(old)})
+    const entries = [
+        {text: 'miss', combat: true},
+        {text: 'hit', damage: {before: '', value: '5', after: ''}},
+        {text: 'kill', kill: {before: '', name: 'Krysa', after: ''}},
+    ].flatMap(entry => [entry, entry])
+    assert.equal(groupActivityEntries(entries).length, entries.length)
+    log.initialize(1)
+    assert.deepEqual(groupActivityEntries(log.state.entries).map(group => group.count), [1, 1, 1, 1, 1, 1, 2])
 })
 
 test('shared damage colors load without rendering or character initialization', () => {
@@ -132,6 +166,7 @@ test('combat log retains the name of a killed target and identifies guard attack
     processor.logAttack({id: 9, tgt: 1, tp: 'C', res: {h: 'm', d: 0, q: null}}, true)
     assert.ok(entries[2].text.includes('Guard'))
     assert.equal(entries[2].damage, undefined)
+    assert.equal(entries[2].combat, true)
     assert.equal(entries[2].negative, false)
     processor.logAttack({id: 9, tgt: 1, tp: 'C', res: {h: 'h', d: 12, q: 'G'}}, true)
     assert.equal(entries[3].negative, true)
@@ -185,14 +220,7 @@ test('attack log formats elemental damage and actual Life Drain and keeps them a
     }}
     const saved = new Map()
     const storage = {getItem: key => saved.get(key), setItem: (key, value) => saved.set(key, value)}
-    const source = ts.transpileModule(fs.readFileSync('src/data/activityLogManager.ts', 'utf8'), {
-        compilerOptions: {module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020},
-    }).outputText
-    const exports = {}
-    new Function('exports', 'require', 'localStorage', source)(exports, name => ({
-        vue: {reactive: state => state}, '@/i18n': i18n, '@/data/items/item': {},
-    }[name]), storage)
-    const log = exports.ActivityLogManager
+    const {ActivityLogManager: log} = loadActivityLog(storage, i18n)
     log.initialize(1)
     const {MessageProcessor} = loadTsWithStubs('src/network/messageProcessor.ts', {
         '@/i18n': i18n,
@@ -266,15 +294,7 @@ test('received effects and confirmed potion uses are logged without expiration s
 })
 
 test('party membership changes log once, ignore status updates and retain green world transitions', () => {
-    const exports = {}
-    const source = ts.transpileModule(fs.readFileSync('src/data/activityLogManager.ts', 'utf8'), {
-        compilerOptions: {module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020},
-    }).outputText
-    new Function('exports', 'require', 'localStorage', source)(exports, name => ({
-        vue: {reactive: state => state}, '@/i18n': {t: (key, params) => `${key}: ${JSON.stringify(params)}`},
-        '@/data/items/item': {},
-    }[name]), {getItem: () => null, setItem() {}})
-    const log = exports.ActivityLogManager
+    const {ActivityLogManager: log} = loadActivityLog(undefined, {t: (key, params) => `${key}: ${JSON.stringify(params)}`})
     log.initialize(1)
     const party = {leaderId: 1, members: [{id: 1, name: 'Me'}, {id: 2, name: 'Friend'}]}
     log.partyChanged(null, party, 1)

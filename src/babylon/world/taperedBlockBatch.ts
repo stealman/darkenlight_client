@@ -89,13 +89,13 @@ const createTaperedBlockBatch = (name: string) => ({
     add(matrix: Matrix, uv: Vector2, shape: TaperedBlockShape | null,
         options?: {damp?: DampContact, anchor?: Vector3, moisture?: WoodMoisture, upright?: boolean,
             snowReach?: number, blendGroundLighting?: boolean, suppressDamage?: boolean, patina?: boolean, join?: number,
-            baseContact?: StaticBaseContact, contactPoint?: Vector3}) {
+            baseContact?: StaticBaseContact, contactPoint?: Vector3, snowProfile?: DampContact}) {
         const target = shape ? this : undefined
         if (options?.anchor) {
-            WorldRenderer.addWeatheredBlock(matrix, uv, options.anchor, 0.64, {target, sampleAtCenter: true})
+            WorldRenderer.addWeatheredBlock(matrix, uv, options.anchor, 0.64, {target, sampleAtCenter: true, snowProfile: options.snowProfile})
         } else {
             WorldRenderer.addTerrainContactBlock(matrix, uv, options?.blendGroundLighting, options?.snowReach, options?.damp,
-                options?.baseContact, target, options?.contactPoint)
+                options?.baseContact, target, options?.contactPoint, options?.snowProfile)
         }
         if (shape) this.shapes.push(shape)
         if (options?.suppressDamage || options?.patina || options?.moisture !== undefined) {

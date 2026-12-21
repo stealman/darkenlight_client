@@ -20,6 +20,7 @@ const DAMP_CONTACT = {
     woodTopWithMoss: 10, woodTopAndGroundMoss: 11, groundWear: 14, groundWearHigh: 15,
     masonryGround: 16, masonrySnow: 17,
     rockyBarrelDust: 18, darkBarrelDust: 19, rockyBarrelLidDust: 20, darkBarrelLidDust: 21,
+    woodSnow: 22,
 } as const
 export type DampContact = keyof typeof DAMP_CONTACT
 
@@ -206,6 +207,9 @@ export class StaticTerrainContact {
                         // Match the snow under the wall's terrain contact shadow, then fade up the bank.
                         snowColor = masonrySnowAlbedo(snowTexel)
                             * (1.0 - 0.36 * (1.0 - smoothstep(0.02, groundLightHeight, aboveSnow)));
+                    } else if (dampProfile == ${DAMP_CONTACT.woodSnow}.0) {
+                        // Keep the fringe white even on the shallow drifts around stumps.
+                        snowColor *= mix(0.70, 1.0, smoothstep(0.0, 0.10 * snowReach, aboveSnow));
                     }
                     surfaceAlbedo = mix(surfaceAlbedo, snowColor, snowCoverage);
                     // A negative reach lets the snow at the base catch light like the ground.

@@ -6,16 +6,19 @@
                     <span class="character-overview-resource-label ui-text-gradient ui-text-gradient--accent">HP</span>
                     <span class="character-overview-resource-value ui-text-gradient ui-text-gradient--accent">{{ healthValue.text }}</span>
                 </div>
-                <div class="character-overview-name">
-                    <span class="ui-text-gradient">{{ characterName }}</span>
-                    <span
-                        v-if="gameClassName"
-                        :class="['character-overview-class-name', 'ui-text-gradient', 'ui-text-gradient--accent', `character-overview-class-name--${gameClassKey}`]"
-                    >
-                        {{ gameClassName }}
-                    </span>
+                <div class="character-overview-identity">
+                    <img v-if="myChar?.gameClass" class="class-medallion" :src="classIcon(myChar.gameClass.key)" alt="" />
+                    <div class="character-overview-name">
+                        <span class="ui-text-gradient">{{ characterName }}</span>
+                        <span
+                            v-if="gameClassName"
+                            :class="['character-overview-class-name', 'ui-text-gradient', 'ui-text-gradient--accent', `character-overview-class-name--${gameClassKey}`]"
+                        >
+                            {{ gameClassName }}
+                        </span>
+                    </div>
                 </div>
-                <div class="character-overview-resource character-overview-resource--mana" :style="{'--resource-fill': manaValue.width}">
+                <div v-if="manaValue.limit > 0" class="character-overview-resource character-overview-resource--mana" :style="{'--resource-fill': manaValue.width}">
                     <span class="character-overview-resource-label ui-text-gradient ui-text-gradient--accent">MP</span>
                     <span class="character-overview-resource-value ui-text-gradient ui-text-gradient--accent">{{ manaValue.text }}</span>
                 </div>
@@ -27,7 +30,9 @@
                     :class="['character-overview-attribute', `character-overview-attribute--${attribute.key}`]"
                 >
                     <div class="character-overview-attribute-base">
-                        <span class="character-overview-attribute-label">{{ attribute.label }}</span>
+                        <span class="character-overview-attribute-label">
+                            <CharacterStatIcon :stat="attribute.key" />{{ attribute.label }}
+                        </span>
                         <span class="character-overview-attribute-value ui-text-gradient ui-text-gradient--accent">{{ attribute.value }}</span>
                     </div>
                     <div v-if="attribute.stats.length" class="character-overview-derived-stats">
@@ -45,8 +50,10 @@
                 <div v-for="resistance in resistances" :key="resistance.key"
                      :class="['character-overview-attribute', 'character-overview-element', `character-overview-element--${resistance.key}`]">
                     <div class="character-overview-derived-stats">
-                        <div class="character-overview-derived-stat" :title="resistance.title">
-                            <span class="character-overview-derived-label">{{ resistance.label }}</span>
+                        <div class="character-overview-derived-stat resistance-stat" :title="resistance.title">
+                            <span class="character-overview-derived-label resistance-label">
+                                <CharacterStatIcon :stat="resistance.key" />{{ resistance.label }}
+                            </span>
                             <span class="character-overview-derived-value">{{ resistance.value }}</span>
                         </div>
                     </div>
@@ -60,6 +67,8 @@
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { MyPlayer } from '@/data/myPlayer'
 import { MyCombatData } from '@/data/myCombatData'
+import { classIcon } from '@/gui/classIcon'
+import CharacterStatIcon from './CharacterStatIcon.vue'
 import { useI18n } from '@/i18n'
 import { CombatMath } from '@game/game/mechanics/combatMath'
 import { type DamageElement, MAX_CHARACTER_ELEMENTAL_RESISTANCE } from '@game/game/mechanics/constants'
@@ -90,7 +99,7 @@ function resource(key: 'hp' | 'mp', max: 'maxHp' | 'maxMp') {
         const value = Math.max(0, myChar.value?.[key] ?? 0)
         const limit = Math.max(0, myChar.value?.[max] ?? 0)
         const fill = limit ? Math.min(1, value / limit) : 0
-        return {text: Math.round(value) + ' / ' + Math.round(limit), width: 100 * fill + '%'}
+        return {limit, text: Math.round(value) + ' / ' + Math.round(limit), width: 100 * fill + '%'}
     })
 }
 const healthValue = resource('hp', 'maxHp')
@@ -209,18 +218,31 @@ const attributes = computed(() => [
     box-sizing: border-box;
 }
 
-.character-overview-name {
+.character-overview-identity {
     grid-column: 2 / span 2;
-    max-width: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: var(--space-md);
+}
+
+.character-overview-identity .class-medallion {
+    width: clamp(32px, 5vmin, 50px);
+    flex: none;
+}
+
+.character-overview-name {
+    min-width: 0;
     font: 600 clamp(1.05rem, 3vmin, 1.65rem)/1.3 var(--font-title);
     text-align: center;
-    overflow: hidden;
-    text-overflow: ellipsis;
     white-space: nowrap;
 }
 
-.character-overview-name > span:first-child {
-    font-weight: 600;
+.character-overview-name > span {
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    vertical-align: middle;
 }
 
 .character-overview-class-name {
@@ -307,6 +329,7 @@ const attributes = computed(() => [
 .character-overview-attribute {
     --character-attribute-accent: var(--ui-base);
 
+    container-type: inline-size;
     min-width: 0;
     display: flex;
     flex-direction: column;
@@ -360,13 +383,21 @@ const attributes = computed(() => [
     color: rgb(var(--character-attribute-accent));
 }
 
+.character-overview-attribute-label,
+.resistance-label {
+    display: flex;
+    align-items: center;
+    gap: var(--space-compact);
+}
+
 .character-overview-attribute-label {
-    overflow: hidden;
+    justify-content: center;
+    flex-wrap: wrap;
+    max-width: 100%;
     font: 600 clamp(.9rem, 2vmin, 1.15rem) var(--font-title);
     line-height: 1.15;
     text-align: center;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    overflow-wrap: anywhere;
 }
 
 .character-overview-attribute-value {
@@ -398,6 +429,11 @@ const attributes = computed(() => [
     line-height: 1.2;
 }
 
+.resistance-stat {
+    align-items: center;
+    flex-wrap: wrap;
+}
+
 .character-overview-derived-label {
     min-width: 0;
     overflow: hidden;
@@ -418,6 +454,13 @@ const attributes = computed(() => [
 .resistance-title {
     font: 600 1.2rem var(--font-title);
     color: var(--gold);
+}
+
+@container (max-width: 154px) {
+    .character-overview-attribute-label {
+        flex-direction: column;
+        gap: var(--space-2xs);
+    }
 }
 
 @media (max-width: 760px), (max-height: 560px) {

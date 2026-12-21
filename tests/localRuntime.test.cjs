@@ -71,6 +71,64 @@ test('character saves exclude world definitions and reload the unchanged base wo
     assert.throws(() => parseSave(EJSON.stringify({...save, collections: {...save.collections, worlds: base.worlds}}), 'world'), /unsupported/)
 })
 
+test('withdrawing from and depositing into barrels persists both sides of the transfer across logins', async () => {
+    const {GameCharacter} = require(join(server, 'src/character/character.ts'))
+    const {ItemCodebook} = require(join(server, 'src/character/items/codebook/codebook.ts'))
+    const {InventoryDocument} = require(join(server, 'src/db/documents/items.ts'))
+    const {Repository} = require(join(server, 'src/db/repo.ts'))
+    const {CharacterRepo} = require(join(server, 'src/db/repositories/characters.ts'))
+    const {ContainerRepo} = require(join(server, 'src/db/repositories/containers.ts'))
+    const {ContainerManager} = require(join(server, 'src/world/containers/containerManager.ts'))
+    const {StaticObjectIds} = require(join(server, 'src/world/statics/staticObjectsCb.ts'))
+    ItemCodebook.initialize()
+
+    const char = new GameCharacter()
+    char._id = new ObjectId()
+    const [foodBarrel, emptyBarrel, otherBarrel] = Array.from({length: 3}, () => new ObjectId())
+    const food = {id: 10, cbId: 351, cbType: 'R', cbName: 'steak', qty: 10}
+    const bandages = {id: 11, cbId: 1, cbType: 'R', cbName: 'bandages', qty: 100}
+    const base = {containers: [
+        {_id: foodBarrel, items: [food]}, {_id: emptyBarrel, items: []}, {_id: otherBarrel, items: [bandages]},
+    ]}
+    const legacy = EJSON.stringify({schemaVersion: 2, contentId: 'world', collections: {
+        characters: [{_id: char._id, inventory: {items: []}}], counters: [],
+    }})
+    char.world = {chars: new Map(), staticObjects: [foodBarrel, emptyBarrel].map(id => ({
+        x: 0, z: 0, type: StaticObjectIds.CAMP_BARREL, metadata: {containerId: String(id)},
+    }))}
+    let saved = legacy
+    const login = async (contents = saved) => {
+        const store = new LocalGameStorage('world', base, async value => { saved = value }, contents)
+        await Repository.initialize(store)
+        return store
+    }
+    const barrelItems = async id => (await ContainerRepo.load(String(id))).items
+
+    let store = await login()
+    assert.deepEqual(await barrelItems(foodBarrel), [food])
+    await ContainerManager.processAction(char, String(foodBarrel), 'WITHDRAW', food.id)
+    await store.close()
+    assert.deepEqual(parseSave(saved, 'world').containers, [{_id: foodBarrel, items: []}])
+
+    store = await login()
+    assert.deepEqual(await barrelItems(foodBarrel), [])
+    char.inventory.items = InventoryDocument.toItems((await CharacterRepo.findByOid(char._id)).inventory)
+    assert.equal(char.inventory.getItemById(food.id)?.qty, 10)
+    await ContainerManager.processAction(char, String(foodBarrel), 'WITHDRAW', food.id)
+    assert.equal(char.inventory.getItemById(food.id)?.qty, 10)
+    await ContainerManager.processAction(char, String(emptyBarrel), 'DEPOSIT', food.id)
+    await store.close()
+
+    await login()
+    assert.deepEqual(await barrelItems(foodBarrel), [])
+    assert.deepEqual(await barrelItems(otherBarrel), [bandages])
+    assert.equal((await barrelItems(emptyBarrel))[0].qty, 10)
+    assert.deepEqual((await CharacterRepo.findByOid(char._id)).inventory.items, [])
+    await login(null)
+    assert.deepEqual(await barrelItems(foodBarrel), [food])
+    assert.deepEqual(await barrelItems(emptyBarrel), [])
+})
+
 test('checkpoint files preserve quest progress and can be copied onto a new content version', async t => {
     const root = await mkdtemp(join(tmpdir(), 'darkenlight-checkpoints-'))
     t.after(() => rm(root, {recursive: true, force: true}))
@@ -133,16 +191,24 @@ test('a failed starter mine run resets on local runtime startup and preserves th
         bank: {items: [{id: 16}]}, monsterExperience: {Spiders: 10}, companionBotIds: [1], gameTimeMs: 12000,
         mapExploration: {2: {'0:0': 'mine'}}, spawnStates: [{worldId: 2}], resourceStates: [{worldId: 2}],
     }
+    const bandageBarrel = new ObjectId()
+    const containers = [{_id: bandageBarrel, items: [{id: 20, cbId: 1, cbType: 'R', cbName: 'bandages', qty: 100}]}]
     const start = async character => {
         let persisted = null
-        const storage = new LocalGameStorage('intro-test', {characters: [character]}, async value => { persisted = value })
+        const save = EJSON.stringify({schemaVersion: 2, contentId: 'intro-test', collections: {
+            characters: [character], containers: [{_id: bandageBarrel, items: []}],
+        }})
+        const storage = new LocalGameStorage('intro-test', {containers}, async value => { persisted = value }, save)
         await startGameRuntime(nodePlatform, storage, {restoreStoryWorld: true})
         const [record] = await storage.execute({collection: 'characters', method: 'findAll', args: []})
-        return {record, persisted}
+        const barrel = await storage.execute({collection: 'containers', method: 'findByOid', args: [bandageBarrel]})
+        return {record, persisted, barrel}
     }
 
-    const {record, persisted} = await start(fallen)
+    const {record, persisted, barrel} = await start(fallen)
     assert.ok(persisted, 'The restart is saved before login')
+    assert.deepEqual(barrel.items, containers[0].items)
+    assert.equal(parseSave(persisted, 'intro-test').containers, undefined)
     assert.ok(record._id.equals(fallen._id))
     assert.deepEqual([record.id, record.name, record.class, record.gender], [8, 'Test Miner', 'MYSTIC', 'F'])
     assert.deepEqual(record.story, {awakening: 'pending'})
@@ -174,6 +240,7 @@ test('a failed starter mine run resets on local runtime startup and preserves th
     const revisiting = {...fallen, mapExploration: {1: {'0:0': 'surface'}, ...fallen.mapExploration}}
     const normalDeath = await start(revisiting)
     assert.deepEqual(normalDeath.record.story, fallen.story)
+    assert.deepEqual(normalDeath.barrel.items, [])
     assert.equal(normalDeath.persisted, null)
     assert.deepEqual(initializeWorld.mock.calls[1].arguments, [fallen.spawnStates, fallen.resourceStates])
     assert.deepEqual(restoreMine.mock.calls[1].arguments[0], fallen.story)

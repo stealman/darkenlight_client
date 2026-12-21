@@ -450,6 +450,7 @@ export const MessageProcessor = {
         const text = description ? `${baseText} (${description})` : baseText
         const offset = baseText.lastIndexOf(result)
         ActivityLogManager.add(text, hit ? getDamageColor(data.res.q, incoming ? '#ff2020' : '#f08f56') : undefined, undefined, {
+            combat: true,
             negative: incoming && hit && data.res.d > 0,
             damage: hit ? {before: text.slice(0, offset), value, drain, after: text.slice(offset + result.length), heightBlocks: data.res.v} : undefined,
         })
@@ -794,6 +795,7 @@ export const MessageProcessor = {
             const text = t(`activityLog.potion${data.add}`, {amount: value})
             const offset = text.lastIndexOf(value)
             ActivityLogManager.add(text, data.add === 'HP' ? '#20ff20' : undefined, undefined, {
+                combat: false,
                 damage: data.add === 'HP' ? {before: text.slice(0, offset), value, after: text.slice(offset + value.length)} : undefined,
             })
         }

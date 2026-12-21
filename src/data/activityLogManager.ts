@@ -3,7 +3,38 @@ import {t} from '@/i18n'
 import {Item} from '@/data/items/item'
 import type {ActivityLogData, PartyStateData} from '@/network/messageIfs'
 
-export interface ActivityEntry {id: number; time: number; text: string; color?: string; negative?: boolean; positive?: boolean; kill?: {before: string; name: string; after: string; color?: string}; damage?: {before: string; value: string; after: string; heightBlocks?: number; drain?: string}; item?: {before: string; name: string; after: string}}
+export interface ActivityEntry {
+    id: number
+    time: number
+    text: string
+    color?: string
+    negative?: boolean
+    positive?: boolean
+    combat?: boolean
+    kill?: {before: string; name: string; after: string; color?: string}
+    damage?: {before: string; value: string; after: string; heightBlocks?: number; drain?: string}
+    item?: {before: string; name: string; after: string}
+}
+
+export function groupActivityEntries(entries: readonly ActivityEntry[]) {
+    const groups: {entry: ActivityEntry; count: number; lastTime: number}[] = []
+    let previous: ActivityEntry | undefined
+    for (const entry of entries) {
+        const separate = entry.kill || (entry.combat ?? !!entry.damage)
+        if (!separate && previous && previous.text === entry.text && previous.color === entry.color
+            && !!previous.negative === !!entry.negative && !!previous.positive === !!entry.positive
+            && previous.item?.name === entry.item?.name && previous.item?.before === entry.item?.before) {
+            const group = groups[groups.length - 1]
+            group.count++
+            group.lastTime = entry.time
+        } else {
+            groups.push({entry, count: 1, lastTime: entry.time})
+        }
+        previous = separate ? undefined : entry
+    }
+    return groups
+}
+
 function expandHealingHighlight(entry: ActivityEntry): ActivityEntry {
     const part = entry.damage
     if (entry.color === '#20ff20' && part && /\+\s*$/.test(part.before) && /^\s*HP\b/.test(part.after)) {
@@ -54,7 +85,9 @@ export const ActivityLogManager = {
                     entry.text = entry.damage.before + entry.damage.value + (entry.damage.drain ?? '') + entry.damage.after
                 }
                 if (/^(?:Zahozeno|Dropped):/.test(entry.text)) entry.negative = true
-                const kill = entry.text.match(/^(Zabil jsi: |You killed: )(.+)$/)
+                // Older misses and blocks have neither a combat flag nor damage details.
+                if (!entry.damage && /^(?:Ty|You) → | → (?:ty|you): /.test(entry.text)) entry.combat = true
+                const kill = entry.text.match(/^(Zabil jsi: |Zabito: |You killed: )(.+)$/)
                 if (!entry.kill && kill) entry.kill = {before: kill[1], name: kill[2], after: ''}
                 return expandHealingHighlight(entry)
             })
@@ -73,7 +106,7 @@ export const ActivityLogManager = {
         this.pendingKills.delete(targetId)
         this.add(pending.text, undefined, pending.time, {kill: pending.kill})
     },
-    add(text: string, color?: string, time = Date.now(), details: Pick<ActivityEntry, 'negative' | 'positive' | 'damage' | 'kill' | 'item'> = {}) {
+    add(text: string, color?: string, time = Date.now(), details: Pick<ActivityEntry, 'negative' | 'positive' | 'combat' | 'damage' | 'kill' | 'item'> = {}) {
         if (!this.storageKey) return
         const last = this.state.entries[this.state.entries.length - 1]
         const id = Math.max(Date.now(), (last?.id || 0) + 1)

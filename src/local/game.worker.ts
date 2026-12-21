@@ -1,7 +1,7 @@
 import {EJSON} from 'bson'
 import {startGameRuntime} from '@game/runtime/gameRuntime'
 import {Connector, type Connection} from '@game/network/connector'
-import {AUTHORING_SAVE_CONTENT_ID, LocalGameStorage, parseSave, restoreCharacterSave, type GameCollections} from '@game/db/localStorage'
+import {AUTHORING_SAVE_CONTENT_ID, LocalGameStorage, parseSave, type GameCollections} from '@game/db/localStorage'
 import type {GameStorage, StorageRequest} from '@game/db/storage'
 import {browserPlatform} from './browserPlatform'
 import type {HostMessage, WorkerMessage, WorkerStart} from './workerProtocol'
@@ -93,8 +93,8 @@ async function start(options: WorkerStart) {
         const bundle = options.bundle ?? await loadWorldBundle(options.baseUrl)
         const initial = EJSON.parse(bundle.worldJson) as GameCollections
         const saved = await hostIO('load-save', options.slot)
-        storage = new LocalGameStorage(bundle.contentId, restoreCharacterSave(initial, saved, bundle.contentId),
-            async value => { await hostIO('write-save', options.slot, value) })
+        storage = new LocalGameStorage(bundle.contentId, initial,
+            async value => { await hostIO('write-save', options.slot, value) }, saved)
         const maps = new Map(bundle.maps.map(entry => [entry.worldId, entry.map]))
         if (!import.meta.env.DEV) {
             const navigation = new Map(bundle.navigation.map(graph => [graph.worldId, graph]))

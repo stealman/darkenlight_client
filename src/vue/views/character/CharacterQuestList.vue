@@ -18,13 +18,7 @@
                 <div :id="'quest-details-' + quest.id" class="quest-details" :aria-hidden="expandedQuest !== quest.id">
                     <div class="quest-details-clip">
                         <p>{{ t(quest.description) }}</p>
-                        <ul v-if="quest.objectives.length">
-                            <li v-for="objective in quest.objectives" :key="objective.text" class="quest-objective"
-                                :class="{ 'quest-hint--completed': objective.completed }">
-                                <span class="quest-objective-gem" aria-hidden="true"></span>
-                                {{ t(objective.text, {remaining: objective.remaining ?? 0}) }}
-                            </li>
-                        </ul>
+                        <QuestObjectives v-if="quest.objectives.length" :objectives="quest.objectives" />
                     </div>
                 </div>
             </article>
@@ -34,22 +28,19 @@
 
 <script setup lang="ts">
 import {ref} from 'vue'
+import QuestObjectives from './QuestObjectives.vue'
 import {StoryManager} from '@/data/storyManager'
 import {useI18n} from '@/i18n'
 
 const {t} = useI18n()
 const {questSections} = StoryManager
-const expandedQuest = ref<string | null>(null)
+const props = defineProps<{initialQuestId?: string}>()
+const expandedQuest = ref<string | null>(props.initialQuestId ?? null)
 
 function toggleQuest(id: string) {
     expandedQuest.value = expandedQuest.value === id ? null : id
 }
 
-defineExpose({
-    expandQuest(id: string) {
-        expandedQuest.value = id
-    },
-})
 </script>
 
 <style scoped>
@@ -124,41 +115,9 @@ defineExpose({
     transition: grid-template-rows 260ms ease;
 }
 .quest-row--expanded .quest-details { grid-template-rows: 1fr; }
-.quest-details-clip { min-height: 0; overflow: hidden; }
-.quest-details p, .quest-details ul { margin: 0; padding: 0 var(--space-md) var(--space-md) var(--space-xl); font-size: 1rem; line-height: 1.5; }
-.quest-details p { font-size: .95rem; }
-.quest-details ul { list-style: none; }
-
-.quest-objective {
-    display: grid;
-    grid-template-columns: 10px 1fr;
-    align-items: start;
-    gap: var(--space-sm);
-    color: rgb(var(--ui-dark));
-}
-
-.quest-objective-gem {
-    --gem-color: var(--ui-danger);
-    --gem-fill-opacity: .3;
-    box-sizing: border-box;
-    width: 9px;
-    height: 9px;
-    margin: calc((1.5em - 9px) / 2) auto 0;
-    border: 1px solid rgba(var(--gem-color), .8);
-    border-radius: 1px;
-    transform: rotate(45deg);
-    background:
-        conic-gradient(rgba(0, 0, 0, .2) 25%, var(--shadow-deep) 25% 50%,
-            transparent 50% 75%, var(--highlight) 75%),
-        rgba(var(--gem-color), var(--gem-fill-opacity));
-}
-
-.quest-hint--completed { color: rgb(var(--ui-success)); }
-
-.quest-hint--completed .quest-objective-gem {
-    --gem-color: var(--ui-success);
-    --gem-fill-opacity: 1;
-}
+.quest-details-clip { min-height: 0; overflow: hidden; padding-inline: var(--space-xl) var(--space-md); }
+.quest-details p { margin: 0 0 var(--space-md); font-size: .95rem; line-height: 1.5; }
+.quest-details .quest-objectives { margin-bottom: var(--space-md); font-size: 1rem; }
 
 @media (prefers-reduced-motion: reduce) {
     .quest-details, .quest-chevron { transition: none; }

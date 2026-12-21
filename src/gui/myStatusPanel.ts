@@ -1,4 +1,5 @@
 import { createStatusBarBlocks } from './statusBarBlocks'
+import { classIcon } from './classIcon'
 import { MyPlayer } from '@/data/myPlayer'
 import { ClientAffectGroup } from '@/data/affects'
 import { TooltipOverlayContent, TooltipOverlayManager } from '@/gui/tooltipOverlayManager'
@@ -163,10 +164,11 @@ export const MyStatusPanel = {
         this.refreshAffectGroups()
     },
 
-    setMyName(name: string) {
+    setCharacter(name: string, classKey: string) {
         if (this.nameEl) {
             this.nameEl.textContent = name
         }
+        this.bodyEl?.style.setProperty('--hud-class-icon', `url("${classIcon(classKey)}")`)
     },
 
     refreshAffectGroups() {
@@ -324,6 +326,7 @@ export const MyStatusPanel = {
 
         return {
             title: gameClass ? (localizedClassName === classLocalizationKey ? gameClass.name : localizedClassName) : '',
+            classIcon: gameClass ? classIcon(gameClass.key) : undefined,
             titleClassName: gameClassKey
                 ? `ui-tooltip-title-meta--character-class ui-text-gradient ui-text-gradient--accent ui-tooltip-title-meta--${gameClassKey}`
                 : null,

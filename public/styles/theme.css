@@ -80,12 +80,15 @@
     --tip-shadow: 0 12px 30px var(--shadow-heavy), 0 0 0 2px var(--ink), 0 0 0 3px var(--hud-mid),
         inset 0 0 0 3px var(--ink), inset 0 0 0 4px var(--line);
     --shade: #07050359;
+    --game-logo: url('/images/screen/darkenlight.webp') no-repeat;
+    --game-logo-bronze: saturate(.67) hue-rotate(11deg);
     --ornament: url('/images/gui/oak.svg') no-repeat center / contain;
     --liquid-texture: url('/images/gui/potion-flow.webp');
     --liquid: var(--liquid-texture) center / 140px 104px repeat-x;
     --leather: url('/images/gui/leather.webp') center / cover;
 
     --hud-opacity: .85;
+    --hud-target-opacity: .8;
     --hud-liquid-opacity: .75;
     --hud-light: #c79965;
     --hud-mid: #97623d;
@@ -174,6 +177,13 @@
 #selectedTargetPanel.neutral .target-vines { --gem-light: #ffe478; --gem: #f3b523; --gem-dark: #532005; }
 #selectedTargetPanel.enemy .target-vines { --gem-light: #ff9230; --gem: #d54b06; --gem-dark: #470d02; }
 #selectedTargetPanel.enemy.has-skulls .target-vines { --gem-light: #ff5550; --gem: #e01124; --gem-dark: #420019; }
+
+.class-medallion {
+    background: var(--button-amber);
+    border: var(--edge-active);
+    box-shadow: var(--button-shadow);
+    border-radius: 50%;
+}
 
 .text-warning {
     color: rgb(var(--ui-danger));
@@ -322,8 +332,8 @@
 .login-screen-backdrop:not(:has(> .login-dialog-window--mobile))::before {
     z-index: 1;
     width: min(86vw, max(40vw, 430px), 72vh);
-    background: url('/images/screen/darkenlight.webp') center 20% / contain no-repeat;
-    filter: drop-shadow(0 3px 6px rgb(var(--ui-menu-backdrop)));
+    background: var(--game-logo) center 20% / contain;
+    filter: var(--game-logo-bronze) drop-shadow(0 3px 6px rgb(var(--ui-menu-backdrop)));
 }
 
 .dialog-backdrop.login-screen-backdrop > .dialog-window {

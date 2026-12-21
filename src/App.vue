@@ -19,20 +19,30 @@
                     <div>{{ miniMapRenderStats }}</div>
                     <div>Unfreeze {{ miniMapUnfreezeCount }}</div>
                 </div>
-                <button v-if="activeQuest && settings.hud.quest" type="button" class="quest-tracker"
-                    :class="{ 'quest-tracker--objectives-unread': questObjectivesUnread }" @click="showCharacterDialog(true, activeQuest.id)">
-                    <span class="quest-star" aria-hidden="true">{{ QUEST_MARKER_STAR }}</span>
-                    <span class="quest-tracker-title">{{ t(activeQuest.title) }}</span>
-                </button>
+                <div v-if="activeQuest && settings.hud.quest" class="quest-tracker-panel">
+                    <div class="quest-tracker-heading" @keydown.space.stop>
+                        <button type="button" class="quest-tracker" :class="{ 'quest-tracker--objectives-unread': questObjectivesUnread }"
+                            @click="toggleCharacterWindow('journal', activeQuest.id)">
+                            <span class="quest-star" aria-hidden="true">{{ QUEST_MARKER_STAR }}</span>
+                            <span class="quest-tracker-title">{{ t(activeQuest.title) }}</span>
+                        </button>
+                        <button v-if="showObjectives" type="button" class="quest-tracker-toggle" aria-controls="tracked-objectives"
+                            :aria-label="t('settings.hud.quest')" :aria-expanded="objectivesExpanded" @click="objectivesExpanded = !objectivesExpanded">
+                            <i class="pi" :class="objectivesExpanded ? 'pi-chevron-up' : 'pi-chevron-down'" aria-hidden="true"></i>
+                        </button>
+                    </div>
+                    <QuestObjectives v-if="showObjectives" v-show="objectivesExpanded" id="tracked-objectives"
+                        :objectives="activeQuest.objectives" />
+                </div>
+                <div v-if="myCharRef?.className === 'GM'" id="gm-system-buttons">
+                    <button type="button" class="hud-settings-button" aria-label="Debug" @click="showDebug" v-html="getInspectSvg('icon-white', 'icon-inspect')"></button>
+                    <button type="button" class="gm-panel-button dialog-button" @click="toggleGmPanel()"><span class="ui-text-gradient--button-state">{{ t('app.gmPanel') }}</span></button>
+                </div>
             </div>
             <div id="status-panels-host"></div>
             <PartyPanel v-if="gameSessionActive && settings.hud.party" />
             <div v-show="!gmPanelVisible" id="system-buttons">
                 <button type="button" class="hud-settings-button" :aria-label="t('app.settings')" @click="showSettingsDialog()" v-html="getSettingsSvg('', 'icon-settings')"></button>
-            </div>
-            <div v-if="myCharRef?.className === 'GM'" id="gm-system-buttons">
-                <button type="button" class="hud-settings-button" aria-label="Debug" @click="showDebug" v-html="getInspectSvg('icon-white', 'icon-inspect')"></button>
-                <button type="button" class="gm-panel-button dialog-button" @click="toggleGmPanel()"><span class="ui-text-gradient--button-state">{{ t('app.gmPanel') }}</span></button>
             </div>
 
             <div id="gui-buttons" :class="{
@@ -43,12 +53,12 @@
                     <img class="action-icon" src="/images/icons/buttons/btn_backpack.png" alt="" />
                     <span class="hud-menu-symbol" v-html="backpackIcon"></span>
                 </div>
-                <div class="gui-action-button" id="btn-character" @click="showCharacterDialog()">
+                <div class="gui-action-button" id="btn-character" @click="toggleCharacterWindow('character')">
                     <img class="action-icon" src="/images/icons/buttons/btn_char.png" alt="" />
                     <span class="hud-menu-symbol" v-html="helmetIcon"></span>
                 </div>
                 <button id="btn-journal" type="button" class="gui-action-button" :aria-label="t('story.journal.title')"
-                    aria-keyshortcuts="J" @click="showCharacterDialog(true)">
+                    aria-keyshortcuts="J" @click="toggleCharacterWindow('journal')">
                     <span class="hud-menu-symbol" v-html="journalIcon"></span>
                 </button>
             </div>
@@ -135,7 +145,8 @@
     />
 
     <InventoryDialog ref="inventoryDialog" v-show="displayInventoryDialog" @close="displayInventoryDialog = false" />
-    <CharacterDialog ref="characterDialog" v-show="displayCharacterDialog" :visible="displayCharacterDialog" @close="displayCharacterDialog = false" />
+    <CharacterDialog ref="characterDialog" v-show="characterWindow === 'character'" @close="closeCharacterDialog" />
+    <JournalDialog v-if="characterWindow === 'journal'" :quest-id="journalQuestId" @close="characterWindow = null" />
     <CraftingDialog v-if="displayCraftingDialog" ref="craftingDialog" @close="onCloseCraftingMenu" />
     <NpcUseDialog ref="npcUseDialog" v-show="npcUseDialogActive" :active="npcUseDialogActive" @close="displayNpcUseDialog = false" />
     <ConversationDialog v-if="gameSessionActive && conversation" :page="conversation" :busy="awaitingReply"
@@ -268,6 +279,8 @@ import SettingsDialog from '@/vue/views/settingsDialog.vue'
 import HudDock from '@/vue/views/HudDock.vue'
 import InventoryDialog from '@/vue/views/inventory/inventoryDialog.vue'
 import CharacterDialog from '@/vue/views/character/CharacterDialog.vue'
+import JournalDialog from '@/vue/views/character/JournalDialog.vue'
+import QuestObjectives from '@/vue/views/character/QuestObjectives.vue'
 import CraftingDialog from '@/vue/views/crafting/craftingDialog.vue'
 import NpcUseDialog from '@/vue/views/npc/NpcUseDialog.vue'
 import ConversationDialog from '@/vue/views/npc/ConversationDialog.vue'
@@ -359,7 +372,11 @@ const targetLockSettingsActive = ref(false)
 const displayRestartPrompt = ref(false)
 
 const displayInventoryDialog = ref(false)
-const displayCharacterDialog = ref(false)
+const characterWindow = ref<'character' | 'journal' | null>(null)
+const journalQuestId = ref<string>()
+const showObjectives = computed(() => settings.value.deviceType === 'DESKTOP' && !!activeQuest.value?.objectives.length)
+const objectivesExpanded = ref(true)
+watch(() => activeQuest.value?.id, () => { objectivesExpanded.value = true })
 const displayCraftingDialog = ref(false)
 const displayNpcUseDialog = ref(false)
 const npcUseDialogActive = computed(() => displayNpcUseDialog.value && !worldLoading.value)
@@ -386,7 +403,7 @@ const closeGameplayDialogs = () => {
     displaySettingsDialog.value = false
     displayRestartPrompt.value = false
     displayInventoryDialog.value = false
-    displayCharacterDialog.value = false
+    characterWindow.value = null
     displayCraftingDialog.value = false
     displayNpcUseDialog.value = false
     displayContainerDialog.value = false
@@ -685,7 +702,7 @@ watch(isDead, (dead) => {
     displaySettingsDialog.value = false
     displayRestartPrompt.value = false
     displayInventoryDialog.value = false
-    displayCharacterDialog.value = false
+    characterWindow.value = null
     displayCraftingDialog.value = false
     displayNpcUseDialog.value = false
     displayContainerDialog.value = false
@@ -877,30 +894,21 @@ const showInventoryDialog = () => {
     })
 }
 
-const showCharacterDialog = (journal = false, questId?: string) => {
-    if (isDead.value) {
-        return
-    }
+const closeCharacterDialog = () => {
+    if (characterWindow.value === 'character') characterWindow.value = null
+}
+
+const toggleCharacterWindow = (dialog: 'character' | 'journal', questId?: string) => {
+    if (isDead.value) return
     AudioManager.playGuiButtonClick()
-    const showQuests = journal || questUnread.value
-    displayCharacterDialog.value = true
-    nextTick(() => {
-        characterDialog.value?.openDialog(showQuests, questId)
-    })
+    journalQuestId.value = questId
+    characterWindow.value = characterWindow.value === dialog ? null : dialog
+    if (characterWindow.value === 'character') characterDialog.value?.openDialog()
 }
 
 const onOpenCharacterHotkey = (event: Event) => {
-    if (!gameHudActive.value || isDead.value) {
-        return
-    }
-
-    const journal = event instanceof CustomEvent && event.detail?.journal === true
-    if (displayCharacterDialog.value && (!journal || characterDialog.value?.activeTabId === 'story')) {
-        AudioManager.playGuiButtonClick()
-        displayCharacterDialog.value = false
-        return
-    }
-    showCharacterDialog(journal)
+    if (!gameHudActive.value) return
+    toggleCharacterWindow(event instanceof CustomEvent && event.detail?.journal ? 'journal' : 'character')
 }
 
 const onOpenInventoryHotkey = () => {
@@ -1086,6 +1094,24 @@ function resizeEventHandler() {
     pointer-events: none;
 }
 
+.quest-tracker-heading {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+}
+
+.quest-tracker-toggle {
+    align-self: stretch;
+    padding-inline: var(--space-sm);
+    background: none;
+    border: 0;
+    color: var(--hud-light);
+    cursor: var(--ui-cursor-pointer);
+    pointer-events: auto;
+}
+
+.quest-tracker-toggle:hover { color: var(--gold-bright); }
+.quest-tracker-toggle i { font-size: .75rem; }
 .quest-tracker {
     display: flex;
     align-items: flex-start;

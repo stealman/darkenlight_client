@@ -365,7 +365,8 @@ export const WorldRenderer = {
     },
 
     addTerrainContactBlock(matrix: Matrix, uv: Vector2, blendGroundLighting = false, snowReach = 4 / 3,
-        damp?: DampContact, baseContact?: StaticBaseContact, target?: StaticBlockContactTarget, contactPoint?: Vector3) {
+        damp?: DampContact, baseContact?: StaticBaseContact, target?: StaticBlockContactTarget, contactPoint?: Vector3,
+        snowProfile?: DampContact) {
         const batch = target?.prefab ?? this.block1!
         const contact = target ? target.contact : this.staticTerrainContact
         const index = batch.matrices.length
@@ -375,7 +376,7 @@ export const WorldRenderer = {
 
         if (baseContact) {
             if (baseContact.snowHeight !== undefined) {
-                contact.addSnow(index, baseContact.snowHeight, snowReach, blendGroundLighting)
+                contact.addSnow(index, baseContact.snowHeight, snowReach, blendGroundLighting, snowProfile)
             } else if (damp) {
                 contact.addDamp(index, baseContact.height, damp)
             }
@@ -408,7 +409,7 @@ export const WorldRenderer = {
         const edgeDamp = damp === 'walkableEdges' ? damp : undefined
         if (snowReach > 0 && snowHeight !== undefined && Math.abs(foot - snowHeight) <= 0.15) {
             contact.addSnow(index, snowHeight, snowReach, blendGroundLighting,
-                woodTop ?? edgeDamp)
+                snowProfile ?? woodTop ?? edgeDamp)
         } else if (edgeDamp) {
             contact.addDamp(index, foot, edgeDamp)
         } else if (damp && snowHeight === undefined && !Lights.indoor) {

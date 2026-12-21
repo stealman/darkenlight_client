@@ -8,6 +8,7 @@
 }
 
 div#selectedTargetPanel {
+    opacity: calc(var(--hud-target-opacity) / var(--hud-opacity));
     position: absolute;
     top: 0;
     right: calc(var(--hud-minimap-size, 100px) + 3px);

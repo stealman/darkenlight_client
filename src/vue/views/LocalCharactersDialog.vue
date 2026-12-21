@@ -18,7 +18,7 @@
                 <div v-for="profile in visibleProfiles" :key="profile.id" class="camp-row" :class="{selected: selected === profile}">
                     <button class="camp-profile" :data-profile-id="profile.id" :disabled="busy" :aria-pressed="selected === profile"
                         @click="selectedId = profile.id; AudioManager.playGuiButtonClick()" @dblclick="start(profile)">
-                        <img :src="classIcon(characterClass(profile))" alt="">
+                        <img class="class-medallion" :src="classIcon(characterClass(profile))" alt="">
                         <span>
                             <strong>{{ profile.name }}</strong>
                             <b :class="{mystic: characterClass(profile) === 'MYSTIC'}">{{ t('classes.' + characterClass(profile).toLowerCase()) }}</b>

@@ -456,7 +456,7 @@ abstract class WoodPile extends CampObject {
     protected abstract buildPieces(): WoodPilePiece[]
 
     render() {
-        const options = {anchor: this.position, moisture: getWoodMoisture(this.position)}
+        const options = {anchor: this.position, moisture: getWoodMoisture(this.position), snowProfile: 'woodSnow'} as const
         const caveContact = Lights.indoor ? {
             baseContact: {height: this.renderPosition.y, snowHeight: undefined}, damp: 'mossyWood', patina: true, suppressDamage: true,
         } as const : undefined
@@ -467,7 +467,8 @@ abstract class WoodPile extends CampObject {
                 if (caveContact) {
                     WorldRenderer.addTerrainContactBlock(placed, uv, false, 0, caveContact.damp, caveContact.baseContact, target)
                 } else {
-                    WorldRenderer.addWeatheredBlock(placed, uv, options.anchor, 0.64, {target, sampleAtCenter: true})
+                    WorldRenderer.addWeatheredBlock(placed, uv, options.anchor, 0.64,
+                        {target, sampleAtCenter: true, snowProfile: options.snowProfile})
                 }
                 const weathering = caveContact ? 'patina' : options.moisture
                 if (weathering !== undefined && target.contact) target.contact.addWoodWeathering(target.prefab!.matrices.length - 1, weathering)
@@ -633,7 +634,7 @@ export class Stump extends CampObject {
         const {x, y, z} = this.renderPosition
         const matrix = this.shape.clone()
         matrix.setTranslationFromFloats(x, y + .5 + this.height / 2, z)
-        WorldRenderer.addTerrainContactBlock(matrix, this.material, true, .43, 'moss', undefined, this.batch)
+        WorldRenderer.addTerrainContactBlock(matrix, this.material, true, .43, 'moss', undefined, this.batch, undefined, 'woodSnow')
     }
 }
 

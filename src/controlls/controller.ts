@@ -304,7 +304,7 @@ export const Controller = {
             return
         }
 
-        // C opens the character panel, J goes straight to its journal.
+        // C toggles the character dialog, J toggles the journal.
         const journal = e.key?.toLowerCase() === 'j' || e.code === 'KeyJ'
         if (journal || e.key?.toLowerCase() === 'c' || e.code === 'KeyC') {
             if (e.repeat) return
