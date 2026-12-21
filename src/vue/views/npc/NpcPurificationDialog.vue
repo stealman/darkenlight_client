@@ -456,7 +456,7 @@ defineExpose({pendingAttempt})
     padding: var(--space-md) 0;
     color: rgba(var(--ui-base), 0.8);
     text-align: center;
-    font-size: 0.8rem;
+    font-size: var(--font-small);
 }
 .purification-selection {
     display: flex;
@@ -510,7 +510,7 @@ button.purification-slot:focus-visible { outline: 2px solid var(--gold); outline
 }
 .purification-return:disabled { opacity: 0.45; }
 .purification-item-name, .purification-hint, .purification-result, .purification-problem { margin: 0; }
-.purification-hint { color: rgba(var(--ui-base), 0.8); font-size: 0.8rem; }
+.purification-hint { color: rgba(var(--ui-base), 0.8); font-size: var(--font-small); }
 .purification-feedback { text-align: center; font-size: 0.85rem; }
 .purification-feedback p + p { margin-top: var(--space-xs); }
 .purification-success { color: rgb(var(--ui-success)); }
@@ -527,7 +527,7 @@ button.purification-slot:focus-visible { outline: 2px solid var(--gold); outline
 .purification-term dd { margin: 0; text-align: right; flex-shrink: 0; }
 .purification-amount { display: flex; align-items: center; gap: var(--space-compact); }
 .purification-amount img { width: 19px; height: 19px; object-fit: contain; flex: 0 0 auto; }
-.purification-material small { display: block; opacity: 0.85; font-size: 0.76rem; }
+.purification-material small { display: block; opacity: 0.85; font-size: var(--font-small); }
 .purification-chance {
     margin-top: var(--space-xs);
     padding: var(--space-sm) var(--space-sm);
@@ -544,7 +544,7 @@ button.purification-slot:focus-visible { outline: 2px solid var(--gold); outline
 .enchantment-essences legend {
     padding: 0 0 var(--space-xs);
     font-weight: 700;
-    font-size: 0.83rem;
+    font-size: var(--font-small);
 }
 .enchantment-options {
     display: grid;
@@ -593,9 +593,9 @@ button.purification-slot:focus-visible { outline: 2px solid var(--gold); outline
 }
 .enchantment-essence-icon img { width: 30px; height: 30px; object-fit: contain; }
 .enchantment-choice-text { display: grid; gap: var(--space-2xs); min-width: 0; text-align: left; }
-.enchantment-choice-name { font-size: 0.8rem; font-weight: 700; }
+.enchantment-choice-name { font-size: var(--font-small); font-weight: 700; }
 .enchantment-choice-name small { color: rgba(var(--ui-base), 0.78); white-space: nowrap; }
-.enchantment-choice-effect, .enchantment-choice-cost { font-size: 0.76rem; }
+.enchantment-choice-effect, .enchantment-choice-cost { font-size: var(--font-small); }
 .enchantment-choice-cost { white-space: nowrap; color: var(--gold); }
 .enchantment-no-essences { text-align: center; padding: var(--space-compact) 0; }
 .purification-confirm, .purification-tooltip-action { padding: var(--space-sm) var(--space-md); }

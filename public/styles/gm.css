@@ -43,7 +43,7 @@
     min-width: 0;
     margin: 0;
     padding: 0.35rem 0.55rem;
-    font-size: 0.8rem;
+    font-size: var(--font-small);
     text-transform: none;
     overflow-wrap: anywhere;
 }

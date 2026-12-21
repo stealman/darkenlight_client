@@ -196,7 +196,7 @@ defineExpose({openDialog, closeDialog})
 
 .bot-status {
     margin: var(--space-xs) 0;
-    font-size: 0.72rem;
+    font-size: var(--font-small);
     font-weight: bold;
 }
 

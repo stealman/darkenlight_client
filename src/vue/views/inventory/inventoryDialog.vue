@@ -15,7 +15,6 @@
                 <EquipSet
                     :equip-slots="equipSlots"
                     :active-slot-key="activeEquipTooltipSlot"
-                    :weapon-setup-images="weaponSetupImages"
                     :weapon-setup-pressed="weaponSetupPressed"
                     @slot-pointerdown="handleSlotPointerDown"
                     @weapon-setup-pointerdown="onWeaponSetupPointerDown"
@@ -92,14 +91,9 @@ import { MyPlayer } from '@/data/myPlayer'
 import GameDialog from '@/vue/views/GameDialog.vue'
 import EquipSet from '@/vue/views/inventory/equipSet.vue'
 import Backpack from '@/vue/views/inventory/backpack.vue'
-import {
-    getEquipSetArmorSvg,
-    getEquipSetArmsSvg, getEquipSetHandSvg,
-    getEquipSetHelmetSvg, getEquipSetLegsSvg,
-    getEquipSetNecklaceSvg, getEquipSetRingSvg,
-} from '@/vue/icons/icons'
+import type {EquipSlotView} from './equipmentSlots'
+import {playerEquipment, resolveEffectiveEquipSlot, weaponMarkers} from './playerEquipment'
 import { InventoryManager } from '@/data/inventoryManager'
-import type {EnchantmentKind, EquipmentRarity} from '@game/character/items/enchantments'
 import { Settings } from '@/settings/settings'
 import ItemInfoOverlay from '@/vue/views/inventory/itemInfoOverlay.vue'
 import { t } from '@/i18n'
@@ -110,39 +104,11 @@ import {getItemDurabilityPercent, getItemDurabilityStatus, getItemImage, getItem
 import {createPointerDoubleClickHandler} from '@/vue/views/inventory/usePointerDoubleClick'
 import { ActionButtonsManager } from '@/gui/actionButtonsManager'
 
-type WeaponSetupType = 'primary' | 'secondary'
-type WeaponSetupMarker = WeaponSetupType
-type DurabilityStatus = 'worn' | 'warning' | 'danger' | 'critical'
-type EquipSlotView = {
-    rarity?: EquipmentRarity
-    openEnchantSlots?: number
-    customEnchantments?: readonly EnchantmentKind[]
-    key: string
-    className: string
-    image: string | null
-    emptyHtml: string
-    markers: WeaponSetupMarker[]
-    durabilityStatus: DurabilityStatus | null
-    durabilityPercent: number | null
-}
-
 const emit = defineEmits(['close'])
 const bag = useBag(() => { hideItemInfoOverlay(); handleInventorySlotPointerDown.cancel() })
 const {tiles, rows, used, refreshBag} = bag
-const equipSlotImages = ref({
-    HEAD: null,
-    NECKLACE: null,
-    PAULDRONS: null,
-    BODY: null,
-    L_HAND: null,
-    R_HAND: null,
-    L_RING: null,
-    R_RING: null,
-    LEGS: null,
-})
 const inventorySlotImages = ref<string[]>([])
 
-const EMPTY_ITEM_IMAGE = '/images/icons/buttons/btn_backpack.png'
 const DOUBLE_CLICK_MS = 250
 const WEAPON_SETUP_HOLD_MS = 500
 const OVERLAY_CURSOR_OFFSET_X = 2
@@ -268,47 +234,14 @@ const shouldToggleItemInfoOverlayOff = (sourceType, sourceKey) => {
         && itemInfoOverlay.value.sourceKey === sourceKey
 }
 
-const resolveItemImage = (item) => getItemImage(item)
-
-const resolveSlotImage = (slot) => {
-    const item = MyPlayer.myChar?.equipSet?.get(slot)
-    if (!item) {
-        return null
-    }
-    return resolveItemImage(item)
-}
-
-const resolveEffectiveEquipSlot = (slot) => {
-    if (slot !== 'L_HAND') {
-        return slot
-    }
-    const rightHandItem = MyPlayer.myChar?.equipSet?.get('R_HAND')
-    if (rightHandItem?.isTwoHanded()) {
-        return 'R_HAND'
-    }
-    return slot
-}
-
 const refreshEquipSlotImages = () => {
-    equipSlotImages.value.HEAD = resolveSlotImage('HEAD')
-    equipSlotImages.value.NECKLACE = resolveSlotImage('NECKLACE')
-    equipSlotImages.value.PAULDRONS = resolveSlotImage('PAULDRONS')
-    equipSlotImages.value.BODY = resolveSlotImage('BODY')
-    const rightHandItem = MyPlayer.myChar?.equipSet?.get('R_HAND')
-    const rightHandImage = resolveSlotImage('R_HAND')
-    const isTwoHandedWeaponEquipped = rightHandItem?.isTwoHanded()
-    equipSlotImages.value.R_HAND = rightHandImage
-    equipSlotImages.value.L_HAND = isTwoHandedWeaponEquipped ? rightHandImage : resolveSlotImage('L_HAND')
-    equipSlotImages.value.L_RING = resolveSlotImage('L_RING')
-    equipSlotImages.value.R_RING = resolveSlotImage('R_RING')
-    equipSlotImages.value.LEGS = resolveSlotImage('LEGS')
-    equipSlots.value = buildEquipSlots()
+    equipSlots.value = playerEquipment(storedWeaponSetups.value)
 }
 
 const refreshInventorySlotImages = () => {
     InventoryManager.sortInventory()
 
-    inventorySlotImages.value = InventoryManager.inventory.map(resolveItemImage)
+    inventorySlotImages.value = InventoryManager.inventory.map(getItemImage)
     refreshBag()
 }
 
@@ -389,36 +322,8 @@ const refreshDialogFromInventoryUpdate = (update = {}) => {
     refreshItemInfoOverlayFromLiveData(update.changedItemIds)
 }
 
-const getWeaponSetupMarkersForItem = (itemId): WeaponSetupMarker[] => {
-    if (!Number.isFinite(Number(itemId))) {
-        return []
-    }
-
-    const markers: WeaponSetupMarker[] = []
-    const numericItemId = Number(itemId)
-    const { primary, secondary } = storedWeaponSetups.value
-
-    if (primary.rhand === numericItemId || primary.lhand === numericItemId) {
-        markers.push('primary')
-    }
-
-    if (secondary.rhand === numericItemId || secondary.lhand === numericItemId) {
-        markers.push('secondary')
-    }
-
-    return markers
-}
-
-const getWeaponSetupMarkersForEquipSlot = (slot) => {
-    const effectiveSlot = resolveEffectiveEquipSlot(slot)
-    const item = MyPlayer.myChar?.equipSet?.get(effectiveSlot)
-    return getWeaponSetupMarkersForItem(item?.id)
-}
-
-const getWeaponSetupMarkersForInventorySlot = (index) => {
-    const item = InventoryManager.inventory[index]
-    return getWeaponSetupMarkersForItem(item?.id)
-}
+const getWeaponSetupMarkersForInventorySlot = (index: number) =>
+    weaponMarkers(InventoryManager.inventory[index]?.id, storedWeaponSetups.value)
 
 const getStackCountForInventorySlot = (index) => {
     const item = InventoryManager.inventory[index]
@@ -434,116 +339,12 @@ const getStackCountForInventorySlot = (index) => {
     return quantity
 }
 
-const getDurabilityStatusForEquipSlot = (slot): DurabilityStatus | null => {
-    return getItemDurabilityStatus(MyPlayer.myChar?.equipSet?.get(resolveEffectiveEquipSlot(slot)))
-}
-
-const getDurabilityStatusForInventorySlot = (index): DurabilityStatus | null => {
+const getDurabilityStatusForInventorySlot = (index: number) => {
     return getItemDurabilityStatus(InventoryManager.inventory[index])
-}
-
-const getDurabilityPercentForEquipSlot = (slot): number | null => {
-    return getItemDurabilityPercent(MyPlayer.myChar?.equipSet?.get(resolveEffectiveEquipSlot(slot)))
 }
 
 const getDurabilityPercentForInventorySlot = (index): number | null => {
     return getItemDurabilityPercent(InventoryManager.inventory[index])
-}
-
-const buildEquipSlots = (): EquipSlotView[] => ([
-    {
-        key: 'HEAD',
-        className: 'slot-helmet',
-        image: equipSlotImages.value.HEAD,
-        emptyHtml: getEquipSetHelmetSvg('icon-equipset icon-equipset-slot', 'icon-helmet'),
-        markers: getWeaponSetupMarkersForEquipSlot('HEAD'),
-        durabilityStatus: getDurabilityStatusForEquipSlot('HEAD'),
-        durabilityPercent: getDurabilityPercentForEquipSlot('HEAD'),
-    },
-    {
-        key: 'NECKLACE',
-        className: 'slot-necklace',
-        image: equipSlotImages.value.NECKLACE,
-        emptyHtml: getEquipSetNecklaceSvg('icon-equipset icon-equipset-slot', 'icon-necklace'),
-        markers: getWeaponSetupMarkersForEquipSlot('NECKLACE'),
-        durabilityStatus: getDurabilityStatusForEquipSlot('NECKLACE'),
-        durabilityPercent: getDurabilityPercentForEquipSlot('NECKLACE'),
-    },
-    {
-        key: 'PAULDRONS',
-        className: 'slot-arms-armor',
-        image: equipSlotImages.value.PAULDRONS,
-        emptyHtml: getEquipSetArmsSvg('icon-equipset icon-equipset-slot', 'icon-arms'),
-        markers: getWeaponSetupMarkersForEquipSlot('PAULDRONS'),
-        durabilityStatus: getDurabilityStatusForEquipSlot('PAULDRONS'),
-        durabilityPercent: getDurabilityPercentForEquipSlot('PAULDRONS'),
-    },
-    {
-        key: 'BODY',
-        className: 'slot-body',
-        image: equipSlotImages.value.BODY,
-        emptyHtml: getEquipSetArmorSvg('icon-equipset icon-equipset-slot', 'icon-armor'),
-        markers: getWeaponSetupMarkersForEquipSlot('BODY'),
-        durabilityStatus: getDurabilityStatusForEquipSlot('BODY'),
-        durabilityPercent: getDurabilityPercentForEquipSlot('BODY'),
-    },
-    {
-        key: 'L_HAND',
-        className: 'slot-left-hand',
-        image: equipSlotImages.value.L_HAND,
-        emptyHtml: getEquipSetHandSvg('icon-equipset icon-equipset-slot', 'icon-hand-left'),
-        markers: getWeaponSetupMarkersForEquipSlot('L_HAND'),
-        durabilityStatus: getDurabilityStatusForEquipSlot('L_HAND'),
-        durabilityPercent: getDurabilityPercentForEquipSlot('L_HAND'),
-    },
-    {
-        key: 'R_HAND',
-        className: 'slot-right-hand',
-        image: equipSlotImages.value.R_HAND,
-        emptyHtml: getEquipSetHandSvg('icon-equipset icon-equipset-slot', 'icon-hand-right'),
-        markers: getWeaponSetupMarkersForEquipSlot('R_HAND'),
-        durabilityStatus: getDurabilityStatusForEquipSlot('R_HAND'),
-        durabilityPercent: getDurabilityPercentForEquipSlot('R_HAND'),
-    },
-    {
-        key: 'L_RING',
-        className: 'slot-left-ring',
-        image: equipSlotImages.value.L_RING,
-        emptyHtml: getEquipSetRingSvg('icon-equipset icon-equipset-slot', 'icon-ring-left'),
-        markers: getWeaponSetupMarkersForEquipSlot('L_RING'),
-        durabilityStatus: getDurabilityStatusForEquipSlot('L_RING'),
-        durabilityPercent: getDurabilityPercentForEquipSlot('L_RING'),
-    },
-    {
-        key: 'R_RING',
-        className: 'slot-right-ring',
-        image: equipSlotImages.value.R_RING,
-        emptyHtml: getEquipSetRingSvg('icon-equipset icon-equipset-slot', 'icon-ring-right'),
-        markers: getWeaponSetupMarkersForEquipSlot('R_RING'),
-        durabilityStatus: getDurabilityStatusForEquipSlot('R_RING'),
-        durabilityPercent: getDurabilityPercentForEquipSlot('R_RING'),
-    },
-    {
-        key: 'LEGS',
-        className: 'slot-legs',
-        image: equipSlotImages.value.LEGS,
-        emptyHtml: getEquipSetLegsSvg('icon-equipset icon-equipset-slot', 'icon-legs'),
-        markers: getWeaponSetupMarkersForEquipSlot('LEGS'),
-        durabilityStatus: getDurabilityStatusForEquipSlot('LEGS'),
-        durabilityPercent: getDurabilityPercentForEquipSlot('LEGS'),
-    },
-]).map(slot => {
-    const item = MyPlayer.myChar?.equipSet?.get(resolveEffectiveEquipSlot(slot.key))
-    return {...slot, weapon: item?.cbType === 'W' ? item.weaponCategory || 'weapon' : undefined, rarity: item?.rarity, openEnchantSlots: item?.openEnchantSlots, customEnchantments: item?.customEnchantments}
-})
-
-const weaponSetupImages = {
-    get primary() {
-        return getWeaponSetupImage('primary')
-    },
-    get secondary() {
-        return getWeaponSetupImage('secondary')
-    },
 }
 
 const onclick = (slot, pointer) => {
@@ -685,14 +486,6 @@ const storeWeaponSetup = (setupType) => {
 const equipWeaponSetup = (setupType) => {
     AudioManager.playGuiButtonClick()
     InventoryManager.equipStoredWeaponSetup(setupType)
-}
-
-const getWeaponSetupImage = (setupType) => {
-    if (setupType === 'primary') {
-        return '/images/icons/buttons/btn_romanian1.png'
-    }
-
-    return '/images/icons/buttons/btn_romanian2.png'
 }
 
 const clearWeaponSetupHoldTimer = (setupType) => {

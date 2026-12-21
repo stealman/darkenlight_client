@@ -323,7 +323,7 @@ import GameDialog from '@/vue/views/GameDialog.vue'
 import GuardEquipment from './GuardEquipment.vue'
 import {useI18n} from '@/i18n'
 import { EquipSlotModelsCb } from '@/data/items/item'
-import { isSpellWeapon, WeaponsCodebookData } from '@game/character/items/codebook/weaponsCodebook'
+import { isSpellWeapon, metalWeaponMaterials as weaponMetals, WeaponCategories, WeaponsCodebookData } from '@game/character/items/codebook/weaponsCodebook'
 import { ArmorsCodebookData, ArmorCategories, LeatherArmorMaterials } from '@game/character/items/codebook/armorsCodebook'
 
 const featureTypes = [
@@ -367,13 +367,7 @@ const healerPotionTiers = [
     {value: 'normal', label: 'Normal potions'},
     {value: 'great', label: 'Great potions'},
 ]
-const metalWeaponMaterials = [
-    { value: 'steel', label: 'Steel' },
-    { value: 'pyroxide', label: 'Pyroxide' },
-    { value: 'geonite', label: 'Geonite' },
-    { value: 'mythril', label: 'Mythril' },
-    { value: 'chaotite', label: 'Chaotite' },
-]
+const metalWeaponMaterials = weaponMetals.map(({name}) => ({value: name, label: name[0].toUpperCase() + name.slice(1)}))
 const bowFeatureMaterials = [
     { value: 'wooden', label: 'Wooden' },
     { value: 'cherrywood', label: 'Cherrywood' },
@@ -430,24 +424,6 @@ const bodyOptions = armorSlotOptions(
 const shieldOptions = armorSlotOptions(
     armorOptions('shield', EquipSlotModelsCb.SHIELD.modelId, [7, 501, 502, 503, 504, 505, 506]),
 )
-const weaponNames = {
-    LONGSWORD: 'Longsword', BROADSWORD: 'Broadsword', GREATSWORD: 'Greatsword',
-    HAND_AXE: 'Hand axe', BATTLE_AXE: 'Battle axe', GREATAXE: 'Great axe', PICKAXE: 'Pickaxe',
-    LIGHT_MACE: 'Light mace', WARMACE: 'Warmace', WARHAMMER: 'Warhammer',
-    HUNTING_SPEAR: 'Hunting spear', HALBERD: 'Halberd',
-    HUNTINGBOW: 'Hunting bow', RECURVE_BOW: 'Recurve bow', BATTLEBOW: 'Battle bow',
-}
-const metalMaterials = [[1, 'Steel'], [2, 'Pyroxide'], [3, 'Geonite'], [4, 'Mythril'], [5, 'Chaotite']]
-const bowMaterials = [[1, 'Wooden'], [2, 'Cherrywood'], [3, 'Mahogany'], [6, 'Ebony'], [4, 'Elven'], [5, 'Ethereal']]
-const pickaxeMaterials = [[1, 'Steel'], [6, 'Diamond'], [2, 'Pyroxide'], [3, 'Geonite'], [4, 'Mythril'], [5, 'Chaotite']]
-const weaponCodebookBaseIds = {
-    LONGSWORD: 100, BROADSWORD: 110, GREATSWORD: 120,
-    HAND_AXE: 200, BATTLE_AXE: 210, GREATAXE: 220,
-    LIGHT_MACE: 300, WARMACE: 310, WARHAMMER: 320,
-    HUNTING_SPEAR: 400, HALBERD: 420,
-    HUNTINGBOW: 600, RECURVE_BOW: 610, BATTLEBOW: 620,
-}
-const pickaxeCodebookIds = { 1: 3, 2: 5, 3: 6, 4: 7, 5: 8, 6: 4 }
 const resourceOptions = [
     { codebookId: 311, label: 'Common Hide' },
     { codebookId: 312, label: 'Hard Hide' },
@@ -507,22 +483,12 @@ const potionOptions = [
 ]
 const weaponOptions = [
     { label: 'None', value: '' },
-    ...Object.entries(weaponNames).flatMap(([key, name]) => {
-        const modelId = EquipSlotModelsCb[key].modelId
-        const isBow = key.endsWith('BOW')
-        const materials = key === 'PICKAXE' ? pickaxeMaterials : isBow ? bowMaterials : metalMaterials
-        return materials.map(([codebookOffset, material]) => ({
-            label: `${material} ${name}`,
-            value: optionValue(modelId, codebookOffset),
-            codebookId: key === 'PICKAXE' ? pickaxeCodebookIds[codebookOffset] : weaponCodebookBaseIds[key] + codebookOffset - 1,
-            isBow,
-        }))
-    }),
-    ...WeaponsCodebookData.filter(weapon => isSpellWeapon(weapon.category)).map(weapon => ({
+    ...WeaponsCodebookData.map(weapon => ({
         label: t(`items.weapons.${weapon.name}`),
         value: optionValue(weapon.modelId, weapon.materialId),
         codebookId: weapon.id,
-        isSpellWeapon: true,
+        isBow: weapon.category === WeaponCategories.BOW,
+        isSpellWeapon: isSpellWeapon(weapon.category),
     })),
 ]
 const vendorIndividualItemOptions = {
@@ -774,7 +740,7 @@ defineExpose({
     grid-template-columns: 86px minmax(0, 1fr);
     align-items: center;
     gap: var(--space-sm);
-    font-size: 12px;
+    font-size: var(--font-small);
 }
 
 .npc-details-row,
@@ -808,7 +774,7 @@ defineExpose({
     grid-template-columns: 86px minmax(0, 1fr) auto;
     align-items: center;
     gap: var(--space-sm);
-    font-size: 12px;
+    font-size: var(--font-small);
 }
 
 .npc-feature-add select {
@@ -845,7 +811,7 @@ defineExpose({
     display: flex;
     align-items: center;
     gap: var(--space-xs);
-    font-size: 12px;
+    font-size: var(--font-small);
     color: rgb(var(--ui-dark));
 }
 
@@ -854,7 +820,7 @@ defineExpose({
     flex-direction: column;
     gap: var(--space-xs);
     padding-top: var(--space-xs);
-    font-size: 12px;
+    font-size: var(--font-small);
 }
 
 .npc-vendor-individual-items {

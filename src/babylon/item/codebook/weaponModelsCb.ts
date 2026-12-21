@@ -25,11 +25,23 @@ export const WeaponsCbManager = {
         const pickaxe = WeaponModelsCb.PICKAXE
         map.set(pickaxe.id, new EquipItemType(pickaxe, () => this.initPickaxe(map, scene)))
         this.registerMagicWeapons(map, scene)
-        registerMedievalWeaponModels(map, scene, 'swords', [WeaponModelsCb.LONGSWORD, WeaponModelsCb.BROADSWORD, WeaponModelsCb.GREATSWORD])
-        registerMedievalWeaponModels(map, scene, 'axes', [WeaponModelsCb.HAND_AXE, WeaponModelsCb.BATTLE_AXE, WeaponModelsCb.GREATAXE, WeaponModelsCb.LARGE_BATTLE_AXE])
+        registerMedievalWeaponModels(map, scene, 'swords', [
+            WeaponModelsCb.LONGSWORD, WeaponModelsCb.BROADSWORD, WeaponModelsCb.GREATSWORD,
+            WeaponModelsCb.SABER, WeaponModelsCb.FALCHION, WeaponModelsCb.TWO_HANDED_SWORD,
+        ])
+        registerMedievalWeaponModels(map, scene, 'axes', [
+            WeaponModelsCb.HAND_AXE, WeaponModelsCb.BATTLE_AXE, WeaponModelsCb.GREATAXE, WeaponModelsCb.LARGE_BATTLE_AXE,
+            WeaponModelsCb.BEARDED_HAND_AXE, WeaponModelsCb.DOUBLE_BIT_HAND_AXE,
+        ])
         registerMedievalWeaponModels(map, scene, 'maces', [WeaponModelsCb.LIGHT_MACE, WeaponModelsCb.WARMACE, WeaponModelsCb.WARHAMMER])
-        registerMedievalWeaponModels(map, scene, 'polearms', [WeaponModelsCb.HUNTING_SPEAR, WeaponModelsCb.HALBERD])
-        registerMedievalWeaponModels(map, scene, 'bows', [WeaponModelsCb.HUNTINGBOW, WeaponModelsCb.RECURVE_BOW, WeaponModelsCb.BATTLEBOW])
+        registerMedievalWeaponModels(map, scene, 'polearms', [
+            WeaponModelsCb.HUNTING_SPEAR, WeaponModelsCb.HALBERD,
+            WeaponModelsCb.GUARD_SPEAR, WeaponModelsCb.BARDICHE,
+        ])
+        registerMedievalWeaponModels(map, scene, 'bows', [
+            WeaponModelsCb.HUNTINGBOW, WeaponModelsCb.RECURVE_BOW, WeaponModelsCb.BATTLEBOW,
+            WeaponModelsCb.RANGER_BOW,
+        ])
     },
 
     async initMelee(map: Map<number, EquipItemType>, scene: Scene) {
@@ -85,10 +97,11 @@ export const WeaponsCbManager = {
 class PlayerWeaponModel extends EquipCbItem {
     constructor(
         id: number, model: string, trailPoint: Vector3 | null, readonly weaponBounds: BoundingBox,
-        position = Vector3.Zero(), scale = Vector3.One(), atlasSize: Vector2 | null = null,
+        position = Vector3.Zero(), rotation = Vector3.Zero(), scale = Vector3.One(), atlasSize: Vector2 | null = null,
         atlasIndices: Map<number, number> | null = null, atlasFallback = 0,
     ) {
         super(id, model, position, scale, trailPoint, atlasSize, atlasIndices, atlasFallback)
+        this.rot = rotation
     }
 }
 
@@ -97,7 +110,7 @@ function bounds(minimum: [number, number, number], maximum: [number, number, num
 }
 
 // Coordinates are authored against the GLB meshes before the equipment transforms are baked in.
-// Polearm boxes follow the slanted shafts. All three bow meshes have their grip at the origin.
+// Hunting spear and halberd have slanted shafts. Bow meshes share a grip at the origin.
 const polearmAngle = -27 * Math.PI / 180
 const bowGripBounds = bounds([-0.1955, -0.221, -0.0935], [0.1955, 0.221, 0.0935])
 
@@ -118,6 +131,24 @@ export const WeaponModelsCb = {
         EquipSlotModelsCb.GREATSWORD.modelId, 'greatsword',
         new Vector3(-0.001462, 1.226646, -0.000373),
         bounds([-0.148, 0.056, -0.041], [0.146, 1.227, 0.039]),
+    ),
+
+    SABER: new PlayerWeaponModel(
+        EquipSlotModelsCb.SABER.modelId, 'saber',
+        new Vector3(0.132, 1.014, 0.001),
+        bounds([-0.14, 0.1, -0.11], [0.138, 1.015, 0.074]),
+    ),
+
+    FALCHION: new PlayerWeaponModel(
+        EquipSlotModelsCb.FALCHION.modelId, 'falchion',
+        new Vector3(0.12, 0.983, 0),
+        bounds([-0.101, 0.085, -0.044], [0.123, 0.984, 0.044]),
+    ),
+
+    TWO_HANDED_SWORD: new PlayerWeaponModel(
+        EquipSlotModelsCb.TWO_HANDED_SWORD.modelId, 'two-handed-sword',
+        new Vector3(0, 1.251, 0),
+        bounds([-0.165, 0.085, -0.054], [0.165, 1.252, 0.057]),
     ),
 
     HAND_AXE: new PlayerWeaponModel(
@@ -144,11 +175,23 @@ export const WeaponModelsCb = {
         bounds([-0.233, 0.224, -0.061], [0.236, 0.650, 0.061]),
     ),
 
+    BEARDED_HAND_AXE: new PlayerWeaponModel(
+        EquipSlotModelsCb.BEARDED_HAND_AXE.modelId, 'bearded-hand-axe',
+        new Vector3(-0.27, 0.585, 0.001),
+        bounds([-0.312, 0.34, -0.079], [0.079, 0.775, 0.08]),
+    ),
+
+    DOUBLE_BIT_HAND_AXE: new PlayerWeaponModel(
+        EquipSlotModelsCb.DOUBLE_BIT_HAND_AXE.modelId, 'double-bit-hand-axe',
+        new Vector3(-0.207, 0.59, 0.001),
+        bounds([-0.239, 0.34, -0.062], [0.245, 0.817, 0.062]),
+    ),
+
     PICKAXE: new PlayerWeaponModel(
         EquipSlotModelsCb.PICKAXE.modelId, 'pickaxe',
         new Vector3(-1.65, 3.14, 0),
         bounds([-1.831, 2.77, -0.300], [1.625, 3.796, 0.300]),
-        Vector3.Zero(), new Vector3(0.25, 0.22, 0.3),
+        Vector3.Zero(), Vector3.Zero(), new Vector3(0.25, 0.22, 0.3),
         matPickaxeSize, pickaxeMaterialAtlasIndices, pickaxeMaterialAtlasIndices.get(0) ?? 12,
     ),
 
@@ -180,6 +223,19 @@ export const WeaponModelsCb = {
         EquipSlotModelsCb.HALBERD.modelId, 'halberd',
         new Vector3(0.264, 0.964, 0),
         bounds([-0.200, 0.884, -0.042], [0.157, 1.404, 0.042], polearmAngle),
+    ),
+
+    GUARD_SPEAR: new PlayerWeaponModel(
+        EquipSlotModelsCb.GUARD_SPEAR.modelId, 'guard-spear',
+        new Vector3(0, 1.147, 0),
+        bounds([-0.057, 0.795, -0.039], [0.053, 1.148, 0.039]),
+    ),
+
+    BARDICHE: new PlayerWeaponModel(
+        EquipSlotModelsCb.BARDICHE.modelId, 'bardiche',
+        new Vector3(0.199, 1.22, 0),
+        bounds([-0.035, 0.91, -0.038], [0.202, 1.456, 0.038]),
+        Vector3.Zero(), new Vector3(0, Math.PI, 0),
     ),
 
     HUNTINGBOW: new PlayerWeaponModel(
@@ -239,5 +295,11 @@ export const WeaponModelsCb = {
         EquipSlotModelsCb.BATTLEBOW.modelId, 'battlebow', null,
         bowGripBounds,
         new Vector3(-0.070, 0, 0.011),
+    ),
+
+    RANGER_BOW: new PlayerWeaponModel(
+        EquipSlotModelsCb.RANGER_BOW.modelId, 'rangerbow', null,
+        bowGripBounds,
+        new Vector3(-0.089, 0, 0),
     ),
 }

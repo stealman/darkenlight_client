@@ -166,7 +166,7 @@ onUnmounted(() => {
 .signpost-reader-filters { position: absolute; pointer-events: none; }
 .signpost-reader-cut-shadow { flood-color: var(--signpost-reader-cut-shadow); }
 .signpost-reader-cut-highlight { flood-color: var(--signpost-reader-cut-highlight); }
-.signpost-reader-text--long { font-size: clamp(12px, 2vw, 18px); }
+.signpost-reader-text--long { font-size: clamp(var(--font-small), 2vw, 18px); }
 @media (max-width: 480px) {
     .signpost-reader-inscription { padding-top: 22px; padding-bottom: 22px; }
     .signpost-reader-boards { gap: 10px; }

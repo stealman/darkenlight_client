@@ -427,7 +427,7 @@ const attributes = computed(() => [
 }
 @media (max-width: 690px) {
     .character-overview-resource { flex-wrap: wrap; }
-    .character-overview-resource-value { font-size: .78rem; }
+    .character-overview-resource-value { font-size: var(--font-small); }
     .character-overview-attributes {
         grid-template-columns: repeat(2, minmax(0, 1fr));
     }

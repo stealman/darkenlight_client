@@ -83,7 +83,7 @@
                 </div>
             </div>
 
-<section v-if="activeTabId === 2" class="graphics-options">
+            <section class="graphics-options" :inert="activeTabId !== 2">
                 <div class="quality">
                     <strong>{{ t('settings.graphicsLevel') }}</strong>
                     <div class="dialog-actions">
@@ -600,7 +600,14 @@ watch(
 .settings-row td:not(.settings-joystick-label) { width: 25%; }
 .settings-row tr + tr td { padding-top: var(--space-lg); }
 #setting-dialog-backdrop .dialog-window { width: 800px; min-height: 0; }
-#setting-dialog-backdrop .dialog-content { padding: var(--space-sm) var(--space-md); }
+#setting-dialog-backdrop .dialog-content {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    padding: var(--space-sm) var(--space-md);
+}
+/* Graphics sets the minimum tab height without adding scrollable space on short screens. */
+#setting-dialog-backdrop .dialog-content > :not(.text-warning) { grid-area: 1 / 1; }
+.graphics-options[inert] { visibility: hidden; min-height: 0; overflow: clip; }
 .graphics-options {
     display: grid;
     grid-template-columns: 1.4fr 1fr;

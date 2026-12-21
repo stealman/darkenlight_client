@@ -1,23 +1,25 @@
 <template>
-    <div class="inventory-panel">
+    <div class="inventory-panel" :class="{'bag-skin': tiles, 'transfer-bag': layout}">
         <div ref="scrollViewport" class="inventory-grid-wrapper" @scroll="onScroll">
             <div ref="slotGrid" class="inventory-grid" :class="{'bag-scrollable': bag && bag.rows.value > bagMinRows}"
-                :style="bag ? {'--inventory-grid-columns': bagColumns, '--bag-rows': bag.rows.value} : {'--inventory-grid-columns': columnCount}">
+                :style="gridStyle">
                 <component
                     v-for="slotIndex in slotCount"
                     :is="getSlotActionLabel ? 'button' : 'div'"
-                    :key="bag ? bag.tiles.value[slotIndex - 1].id : slotIndex"
-                    :style="bag && bagStyle(bag.tiles.value[slotIndex - 1])"
+                    :key="tiles?.[slotIndex - 1].id ?? slotIndex"
+                    :style="tiles && bagStyle(tiles[slotIndex - 1])"
                     :type="getSlotActionLabel ? 'button' : undefined"
                     :disabled="getSlotActionLabel ? !getSlotActionLabel(slotIndex - 1) : undefined"
                     :aria-label="getSlotActionLabel?.(slotIndex - 1)"
-                    :data-weapon="bag && items[slotIndex - 1]?.cbType === 'W' ? items[slotIndex - 1].weaponCategory || 'weapon' : undefined"
+                    :data-weapon="tiles && items[slotIndex - 1]?.cbType === 'W' ? items[slotIndex - 1].weaponCategory || 'weapon' : undefined"
                     :data-rarity="items[slotIndex - 1]?.rarity"
                     :class="[
                         'inventory-item-slot',
                         getDurabilityStatus(slotIndex - 1) ? `item-durability--${getDurabilityStatus(slotIndex - 1)}` : null,
                         { 'inventory-item-slot--tooltip-active': tooltipActiveSlotIndex === slotIndex - 1 },
                     ]"
+                    @pointerenter="getSlotActionLabel && emit('slot-enter', slotIndex - 1, $event)"
+                    @pointerleave="getSlotActionLabel && emit('slot-leave', $event)"
                     @pointerdown="bag ? bag.begin(slotIndex - 1, $event) : onSlotPointerDown(slotIndex - 1, $event)"
                     @pointermove="bag ? bag.move($event) : onSlotPointerMove($event)"
                     @pointerup="bag ? bag.end($event, tap) : onSlotPointerUp(slotIndex - 1, $event)"
@@ -36,16 +38,11 @@
                         <span
                             v-if="getStackCount(slotIndex - 1) !== null"
                             class="stack-count-label"
+                            :style="{'--digits': String(getStackCount(slotIndex - 1)).length}"
                         >
                             {{ getStackCount(slotIndex - 1) }}
                         </span>
-                        <img
-                            v-for="marker in getMarkers(slotIndex - 1)"
-                            :key="`inventory-${slotIndex - 1}-${marker}`"
-                            :src="getWeaponSetupMarkerImage(marker)"
-                            :alt="`${marker} weapon setup marker`"
-                            :class="['weapon-setup-marker', `weapon-setup-marker-${marker}`]"
-                        />
+                        <span v-for="marker in getMarkers(slotIndex - 1)" :key="marker" class="weapon-setup-marker">{{ weaponSetLabels[marker] }}</span>
                         <slot name="item-badge" :index="slotIndex - 1" />
                     </template>
                 </component>
@@ -60,21 +57,21 @@
 </template>
 
 <script setup lang="ts">
-import {bagColumns, bagMinRows, bagStyle} from '@/gui/bagLayout'
+import {bagColumns, bagMinRows, bagStyle, type BagTile} from '@/gui/bagLayout'
 import type {useBag} from './useBag'
-import { onMounted, onUnmounted, ref } from 'vue'
+import { computed, onMounted, onUnmounted, ref } from 'vue'
 import type {EnchantmentKind, EquipmentRarity} from '@game/character/items/enchantments'
 import ItemSlotPips from './ItemSlotPips.vue'
-
-type WeaponMarker = 'primary' | 'secondary'
+import {weaponSetLabels, type WeaponSetupType} from './equipmentSlots'
 
 const props = defineProps<{
     bag?: ReturnType<typeof useBag>
+    layout?: {tiles: BagTile[], columns: number, rows: number, visibleRows: number}
     slotCount: number
     columnCount?: number
     slotImages: Array<string | null>
     items: readonly {cbType?: string, weaponCategory?: string | null, rarity?: EquipmentRarity, openEnchantSlots?: number, customEnchantments?: readonly EnchantmentKind[]}[]
-    getMarkers: (index: number) => WeaponMarker[]
+    getMarkers: (index: number) => WeaponSetupType[]
     getStackCount: (index: number) => number | null
     getDurabilityStatus: (index: number) => string | null
     getDurabilityPercent: (index: number) => number | null
@@ -82,9 +79,16 @@ const props = defineProps<{
     getSlotActionLabel?: (index: number) => string | undefined
 }>()
 
+const tiles = computed(() => props.bag?.tiles.value ?? props.layout?.tiles)
+const gridStyle = computed(() => ({
+    '--inventory-grid-columns': props.bag ? bagColumns : props.layout?.columns ?? props.columnCount,
+    '--bag-rows': props.bag?.rows.value ?? props.layout?.rows,
+    '--visible-rows': props.layout?.visibleRows,
+}))
+
 const TAP_MOVE_TOLERANCE = 8
 
-const emit = defineEmits(['slot-pointerdown', 'slot-activate', 'scroll'])
+const emit = defineEmits(['slot-pointerdown', 'slot-enter', 'slot-leave', 'slot-activate', 'scroll', 'viewport-size'])
 
 const tap = (index: number, event: PointerEvent) => emit('slot-pointerdown', index, event)
 const scrollViewport = ref<HTMLDivElement | null>(null)
@@ -116,7 +120,13 @@ const onScroll = () => {
 
 onMounted(() => {
     updateScrollFade()
-    scrollResizeObserver = new ResizeObserver(updateScrollFade)
+    scrollResizeObserver = new ResizeObserver(entries => {
+        const view = scrollViewport.value
+        if (props.layout && view && entries.some(entry => entry.target === view) && view.offsetWidth && view.offsetHeight) {
+            emit('viewport-size', view.offsetWidth, view.offsetHeight)
+        }
+        updateScrollFade()
+    })
     if (scrollViewport.value) scrollResizeObserver.observe(scrollViewport.value)
     if (slotGrid.value) scrollResizeObserver.observe(slotGrid.value)
 })
@@ -177,12 +187,6 @@ const cancelSlotPointer = () => {
     activeSlotIndex = null
     touchMoved = false
 }
-
-const getWeaponSetupMarkerImage = (setupType: WeaponMarker) => {
-    return setupType === 'primary'
-        ? '/images/icons/buttons/btn_romanian1.png'
-        : '/images/icons/buttons/btn_romanian2.png'
-}
 </script>
 
 <style scoped>
@@ -191,14 +195,24 @@ button.inventory-item-slot:focus-visible { outline: 2px solid var(--gold); outli
 button.inventory-item-slot:disabled { cursor: var(--ui-cursor-default); }
 button.inventory-item-slot:disabled .inventory-item-image { opacity: 0.45; }
 
+.inventory-item-slot { container-type: inline-size; }
+
+.inventory-item-slot:has(.weapon-setup-marker + .weapon-setup-marker) .weapon-setup-marker {
+    max-width: calc(50% - var(--space-2xs) - 1px);
+}
+
 .stack-count-label {
     position: absolute;
-    top: 2px;
-    left: 4px;
-    font-size: 10px;
+    top: var(--space-2xs);
+    left: var(--space-xs);
+    /* Only shrink the count if its digits would run outside a narrow cell. */
+    font-size: min(var(--font-small), calc((100cqw - var(--space-xs)) / (.56 * var(--digits))));
+    font-variant-numeric: lining-nums tabular-nums;
     line-height: 1;
     font-weight: 700;
     color: var(--gold-bright);
+    opacity: .8;
+    transition: opacity 120ms ease-out;
     text-shadow:
         -1px 0 0 var(--black),
         1px 0 0 var(--black),
@@ -207,4 +221,5 @@ button.inventory-item-slot:disabled .inventory-item-image { opacity: 0.45; }
     pointer-events: none;
     z-index: 2;
 }
+.inventory-item-slot:is(:hover, :focus-visible) .stack-count-label { opacity: 1; }
 </style>

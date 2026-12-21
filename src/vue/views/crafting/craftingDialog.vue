@@ -109,14 +109,23 @@
                         :style="{ '--inventory-action-btn-size': `${craftingActionButtonSize}px` }"
                     >
                         <div class="crafting-selection-summary">
-                            <div class="crafting-selection-title">
-                                <span :class="{ 'ui-text-gradient': selectedRecipe }">{{ selectedRecipe ? resolveRecipeName(selectedRecipe) : '' }}</span>
-                            </div>
-                            <div v-if="selectedRecipe?.qualityMin != null && selectedRecipe?.qualityMax != null" class="crafting-selection-note">
-                                {{ t('crafting.qualityRange', {min: selectedRecipe.qualityMin, max: selectedRecipe.qualityMax}) }}
-                            </div>
-                            <div v-else-if="!selectedRecipe" class="crafting-selection-note crafting-selection-note-muted">
-                                {{ recipes.length > 0 ? t('crafting.selectRecipe') : t('crafting.noRecipes') }}
+                            <img
+                                v-if="selectedRecipe && Settings.getDeviceType() === 'DESKTOP'"
+                                class="crafting-selection-preview"
+                                :src="resolveItemImage(selectedRecipe.item)"
+                                alt=""
+                                draggable="false"
+                            />
+                            <div class="crafting-selection-label">
+                                <div class="crafting-selection-title">
+                                    <span :class="{ 'ui-text-gradient': selectedRecipe }">{{ selectedRecipe ? resolveRecipeName(selectedRecipe) : '' }}</span>
+                                </div>
+                                <div v-if="selectedRecipe?.qualityMin != null && selectedRecipe?.qualityMax != null" class="crafting-selection-note">
+                                    {{ t('crafting.qualityRange', {min: selectedRecipe.qualityMin, max: selectedRecipe.qualityMax}) }}
+                                </div>
+                                <div v-else-if="!selectedRecipe" class="crafting-selection-note crafting-selection-note-muted">
+                                    {{ recipes.length > 0 ? t('crafting.selectRecipe') : t('crafting.noRecipes') }}
+                                </div>
                             </div>
                         </div>
 
@@ -163,16 +172,8 @@
         </div>
 
         <template #overlay>
-            <CraftingItemOverlay
-                v-if="itemInfoOverlay.visible && !itemInfoOverlay.isEquipment"
-                ref="itemInfoOverlayRef"
-                :item-info="itemInfoOverlay"
-                :x="itemInfoOverlay.x"
-                :y="itemInfoOverlay.y"
-                @close="hideItemInfoOverlay"
-            />
             <ItemInfoOverlay
-                v-else-if="itemInfoOverlay.visible"
+                v-if="itemInfoOverlay.visible"
                 ref="itemInfoOverlayRef"
                 :item-info="itemInfoOverlay"
                 context="CRAFTING"
@@ -192,7 +193,6 @@ import { t } from '@/i18n'
 import { AudioManager } from '@/babylon/audio/audioManager'
 import { CraftingManager } from '@/data/crafting/craftingManager'
 import { Settings } from '@/settings/settings'
-import CraftingItemOverlay from '@/vue/views/crafting/craftingItemOverlay.vue'
 import ItemInfoOverlay from '@/vue/views/inventory/itemInfoOverlay.vue'
 import ItemSlotPips from '@/vue/views/inventory/ItemSlotPips.vue'
 import {getCustomEnchantments, getOpenEnchantSlots} from '@/data/items/item'
@@ -235,7 +235,6 @@ const itemInfoOverlay = ref({
     quantity: null as number | null,
     weaponCategory: null as string | null,
     durabilityDisplay: null as string | null,
-    isEquipment: false,
 })
 
 const recipes = computed(() => craftingMenuData.value?.recipes ?? [])
@@ -265,7 +264,6 @@ const hideItemInfoOverlay = () => {
     itemInfoOverlay.value.quantity = null
     itemInfoOverlay.value.weaponCategory = null
     itemInfoOverlay.value.durabilityDisplay = null
-    itemInfoOverlay.value.isEquipment = false
 }
 
 const refreshCraftingActionButtonSize = () => {
@@ -414,7 +412,6 @@ const showItemInfoOverlay = (item: ItemTO, sourceKey: string, pointer: PointerEv
         durability: null,
         durabilityMax: null,
         durabilityDisplay: isEquipment ? 'N/A' : null,
-        isEquipment,
     })
 
     nextTick(() => {
@@ -559,6 +556,7 @@ defineExpose({
 .crafting-recipe-row:last-child { border-bottom: 0; }
 .crafting-result-summary,
 .crafting-selection-summary,
+.crafting-selection-label,
 .crafting-ingredients,
 .crafting-ingredient-chip,
 .crafting-selection-controls,
@@ -576,7 +574,7 @@ defineExpose({
 
 .crafting-result-note,
 .crafting-selection-note {
-    font-size: 12px;
+    font-size: var(--font-small);
     line-height: 1.15;
     text-align: left;
     color: rgb(var(--ui-dark));
@@ -627,7 +625,7 @@ defineExpose({
     50% { transform: scale(1.25); }
 }
 .crafting-ingredient-owned,
-.crafting-selection-boundary { font-size: 12px; }
+.crafting-selection-boundary { font-size: var(--font-small); }
 .crafting-ingredient-owned { color: rgb(var(--ui-dark)); }
 .crafting-selection-boundary { min-width: 12px; }
 .crafting-selection-current { min-width: 32px; font-size: 16px; line-height: 1.25; }
@@ -635,7 +633,15 @@ defineExpose({
 .crafting-selection-row { display: flex; align-items: center; gap: var(--space-lg); flex-wrap: nowrap; padding: var(--space-md) var(--space-md); flex: 0 0 auto; }
 .crafting-selection-row-empty { opacity: 0.8; }
 .crafting-selection-row-empty .crafting-selection-title { display: none; }
-.crafting-selection-summary { flex: 1 1 0; display: flex; flex-direction: column; justify-content: center; align-self: stretch; }
+.crafting-selection-summary { flex: 1 1 0; display: flex; align-items: center; gap: var(--space-md); }
+.crafting-selection-preview {
+    flex: none;
+    width: calc(var(--inventory-action-btn-size) + 2 * var(--space-sm));
+    aspect-ratio: 1;
+    margin-block: calc(-1 * var(--space-sm));
+    object-fit: contain;
+    filter: drop-shadow(0 2px 3px var(--shadow-heavy));
+}
 .crafting-selection-note-muted { margin-top: 0; color: rgb(var(--ui-dark)); font-size: 16px; line-height: 1.25; }
 .crafting-selection-controls { display: flex; align-items: center; gap: var(--space-md); flex: 0 1 auto; }
 .crafting-selection-slider-panel { flex: 0 1 188px; min-width: 0; }

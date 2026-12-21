@@ -10,7 +10,7 @@ import { MyPlayer } from '@/data/myPlayer'
 import { WorldDataManager } from '@/data/worldDataManager'
 import { EquipBearer, EquipItem, EquipManager } from '@/babylon/item/equipManager'
 import { BabylonUtils } from '@/babylon/utils'
-import { EquipSlotModelsCb, isMagicWeaponModel, WeaponCategories, WeaponTypes } from '@/data/items/item'
+import { isMagicWeaponModel, WeaponCategories, WeaponTypes } from '@/data/items/item'
 import type { Item } from '@/data/items/item'
 import { Utils } from '@/utils/utils'
 import { AudioUtils } from '@/babylon/audio/audioUtils'
@@ -382,7 +382,7 @@ export class CharacterModel implements EquipBearer {
         }
     }
 
-    getWeaponAttackAnimations(weapon: Pick<Item, 'slotInfo' | 'weaponCategory' | 'isTwoHanded' | 'modelId'>) {
+    getWeaponAttackAnimations(weapon: Pick<Item, 'slotInfo' | 'weaponCategory' | 'isTwoHanded'>) {
         const weaponType = weapon.slotInfo?.weaponType
         const usesHeavyTwoHandedAnimations =
             weaponType === WeaponTypes.TWO_HANDED_SWORD ||
@@ -392,7 +392,8 @@ export class CharacterModel implements EquipBearer {
 
         if (usesHeavyTwoHandedAnimations) {
             const swordAttacks = [this.twoHandedSwordAttackAnim, this.twoHandedSwordAttackAnim2]
-            return weapon.modelId === EquipSlotModelsCb.HALBERD.modelId ? swordAttacks : [this.greatAxeAttackAnim, ...swordAttacks]
+            return weapon.weaponCategory === WeaponCategories.POLEARM
+                ? swordAttacks : [this.greatAxeAttackAnim, ...swordAttacks]
         }
 
         switch (weaponType) {

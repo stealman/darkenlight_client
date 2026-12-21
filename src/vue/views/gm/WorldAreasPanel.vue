@@ -339,7 +339,7 @@ defineExpose({canLeave, showSelectedPreview})
 <style scoped>
 .world-areas { flex: 1; min-width: 0; min-height: 0; display: grid; grid-template-rows: minmax(0, 1fr); grid-template-columns: minmax(220px, 28%) minmax(0, 1fr); gap: var(--space-md); text-align: left; outline: none; }
 .areas-sidebar { display: flex; flex-direction: column; gap: var(--space-md); min-height: 0; overflow-y: auto; padding: var(--space-compact); }
-.areas-sidebar label { display: flex; flex-direction: column; gap: var(--space-xs); font-size: 12px; }
+.areas-sidebar label { display: flex; flex-direction: column; gap: var(--space-xs); font-size: var(--font-small); }
 .areas-sidebar input, .areas-sidebar select { width: 100%; box-sizing: border-box; }
 .areas-sidebar .areas-checkbox { flex-direction: row; align-items: center; }
 .areas-sidebar .areas-checkbox input { width: auto; }
@@ -350,12 +350,12 @@ defineExpose({canLeave, showSelectedPreview})
 .areas-tree-row.selected { background: rgba(var(--ui-accent-blue), .25); }
 .areas-properties { display: flex; flex-direction: column; gap: var(--space-sm); margin: 0; padding: 0; border: 0; }
 .areas-hint { margin: 0; color: rgb(var(--ui-dark)); font-size: 11px; line-height: 1.5; }
-.areas-vertices { font-size: 12px; }
+.areas-vertices { font-size: var(--font-small); }
 .areas-vertices > .areas-vertex-row { display: grid; grid-template-columns: 24px 1fr 1fr; gap: var(--space-xs); margin-top: var(--space-xs); align-items: center; }
-.areas-error { color: rgb(var(--ui-accent-red)); font-size: 12px; }
-.areas-success { color: rgb(var(--ui-success)); font-size: 12px; }
+.areas-error { color: rgb(var(--ui-accent-red)); font-size: var(--font-small); }
+.areas-success { color: rgb(var(--ui-success)); font-size: var(--font-small); }
 .areas-map-panel { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
-.areas-toolbar { flex-shrink: 0; display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-sm); min-height: 34px; padding-bottom: var(--space-compact); font-size: 12px; }
+.areas-toolbar { flex-shrink: 0; display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-sm); min-height: 34px; padding-bottom: var(--space-compact); font-size: var(--font-small); }
 .areas-canvas { display: block; flex: 1 1 0; min-height: 0; width: 100%; height: 0; background: rgb(var(--ui-darkest)); touch-action: none; }
 .areas-canvas.drawing { cursor: crosshair; }
 @media (max-width: 900px) { .world-areas { grid-template-columns: minmax(185px, 33%) minmax(0, 1fr); } }

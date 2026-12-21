@@ -126,7 +126,8 @@ export class Item {
         let gender = 'masculine'
         if (this.cbType === 'W') {
             if (this.weaponCategory === WeaponCategories.WAND || this.weaponCategory === WeaponCategories.STAFF ||
-                (this.nameKey?.endsWith('axe') && !this.nameKey.endsWith('pickaxe')) || this.nameKey?.endsWith('halberd')) gender = 'feminine'
+                (this.nameKey?.endsWith('axe') && !this.nameKey.endsWith('pickaxe')) || this.nameKey?.endsWith('halberd') ||
+                this.nameKey?.endsWith('-saber') || this.nameKey?.endsWith('-bardiche')) gender = 'feminine'
             else if (this.nameKey?.endsWith('spear') || this.nameKey?.endsWith('warhammer')) gender = 'neuter'
         } else {
             if (this.nameKey?.endsWith('greaves') || this.nameKey?.endsWith('pauldrons')) gender = 'plural'
@@ -249,11 +250,16 @@ export const EquipSlotModelsCb = {
     LONGSWORD: new EquipSlotModel(10, EquipItemSlots.R_HAND, WeaponTypes.SWORD),
     BROADSWORD: new EquipSlotModel(20, EquipItemSlots.R_HAND, WeaponTypes.SWORD),
     GREATSWORD: new EquipSlotModel(30, EquipItemSlots.R_HAND, WeaponTypes.TWO_HANDED_SWORD),
+    SABER: new EquipSlotModel(40, EquipItemSlots.R_HAND, WeaponTypes.SWORD),
+    FALCHION: new EquipSlotModel(50, EquipItemSlots.R_HAND, WeaponTypes.SWORD),
+    TWO_HANDED_SWORD: new EquipSlotModel(60, EquipItemSlots.R_HAND, WeaponTypes.TWO_HANDED_SWORD),
 
     HAND_AXE: new EquipSlotModel(110, EquipItemSlots.R_HAND, WeaponTypes.AXE),
     BATTLE_AXE: new EquipSlotModel(120, EquipItemSlots.R_HAND, WeaponTypes.AXE),
     GREATAXE: new EquipSlotModel(155, EquipItemSlots.R_HAND, WeaponTypes.SWORD),
     LARGE_BATTLE_AXE: new EquipSlotModel(165, EquipItemSlots.R_HAND, WeaponTypes.AXE),
+    BEARDED_HAND_AXE: new EquipSlotModel(130, EquipItemSlots.R_HAND, WeaponTypes.AXE),
+    DOUBLE_BIT_HAND_AXE: new EquipSlotModel(140, EquipItemSlots.R_HAND, WeaponTypes.AXE),
 
     PICKAXE: new EquipSlotModel(150, EquipItemSlots.R_HAND, WeaponTypes.PICKAXE),
     LIGHT_MACE: new EquipSlotModel(210, EquipItemSlots.R_HAND, WeaponTypes.MACE),
@@ -262,10 +268,13 @@ export const EquipSlotModelsCb = {
 
     HUNTING_SPEAR: new EquipSlotModel(310, EquipItemSlots.R_HAND, WeaponTypes.POLEARM),
     HALBERD: new EquipSlotModel(330, EquipItemSlots.R_HAND, WeaponTypes.TWO_HANDED_POLEARM),
+    GUARD_SPEAR: new EquipSlotModel(340, EquipItemSlots.R_HAND, WeaponTypes.POLEARM),
+    BARDICHE: new EquipSlotModel(350, EquipItemSlots.R_HAND, WeaponTypes.TWO_HANDED_POLEARM),
 
     HUNTINGBOW: new EquipSlotModel(510, EquipItemSlots.R_HAND, WeaponTypes.BOW),
     RECURVE_BOW: new EquipSlotModel(520, EquipItemSlots.R_HAND, WeaponTypes.BOW),
     BATTLEBOW: new EquipSlotModel(530, EquipItemSlots.R_HAND, WeaponTypes.BOW),
+    RANGER_BOW: new EquipSlotModel(535, EquipItemSlots.R_HAND, WeaponTypes.BOW),
     ...MagicWeaponSlots,
 
     PRIMITIVE_SPEAR: new EquipSlotModel(550, EquipItemSlots.R_HAND, WeaponTypes.POLEARM),

@@ -9,19 +9,18 @@ import {clumsinessPrecisionPenalty, type EnchantmentKind} from '@game/character/
 import {WAND_CASTING_SPEED_BONUS} from '@game/game/spells/spellTiming'
 import {isSpellWeapon} from '@game/character/items/codebook/weaponsCodebook'
 
-type ItemTooltipSource = Item | ItemTO
-type BonusSource = ItemTooltipSource | NpcVendorCatalogItem
+type ItemTooltipSource = Item | ItemTO | NpcVendorCatalogItem
 
-const getAttribute = (item: BonusSource, key: string) => (item.atts instanceof Map ? item.atts.get(key) : item.atts?.[key]) ?? null
+const getAttribute = (item: ItemTooltipSource, key: string) => (item.atts instanceof Map ? item.atts.get(key) : item.atts?.[key]) ?? null
 const getItemType = (item: ItemTooltipSource) => (item as Item).cbType ?? (item as ItemTO).tp
-const getWeaponCategory = (item: BonusSource) => (item as Item).weaponCategory ?? (item as ItemTO).wCat ?? null
+const getWeaponCategory = (item: ItemTooltipSource) => (item as Item).weaponCategory ?? (item as ItemTO).wCat ?? null
 const getArmorCategory = (item: ItemTooltipSource) => (item as Item).armorCategory ?? (item as ItemTO).aCat ?? null
 const getWeaponDamageTypes = (item: ItemTooltipSource) => (item as Item).damageTypes ?? (item as ItemTO).dmgTypes ?? []
 const weaponCategoryLabels: Record<string, string> = {SWORD: 'skills.weapons.swords', AXE: 'skills.weapons.axes', MACE: 'skills.weapons.maces', POLEARM: 'skills.weapons.polearms', BOW: 'skills.weapons.bows', WAND: 'skills.weapons.wands', STAFF: 'skills.weapons.staves'}
 const armorCategoryLabels: Record<string, string> = {PLATE: 'skills.armor.plateArmor', CHAIN: 'skills.armor.chainArmor', LEATHER: 'skills.armor.leatherArmor', SHIELD: 'skills.armor.shields'}
 const flatEnchantments = new Set(['precision', 'defense', 'reinforced', 'vitality', 'manaReserve', 'guarding', 'bracing', 'interferenceReduction'])
 const reductionEnchantments = new Set(['skillCooldown', 'weaponDurability', 'interferenceReduction'])
-export function getWeaponMagicStats(item: BonusSource) {
+export function getWeaponMagicStats(item: ItemTooltipSource) {
     const power = Number(getAttribute(item, 'matk'))
     if (!power) return []
     const stats = [{label: t('character.magicPower'), value: String(Math.round(power))}]
@@ -52,7 +51,7 @@ export function formatEnchantment(kind: EnchantmentKind, amount: number, weaponC
     return {kind, label: t(`items.enchantments.${label}`), value, color: enchantmentColors[kind]}
 }
 
-export function getItemBonusRows(item: BonusSource, itemType: string) {
+export function getItemBonusRows(item: ItemTooltipSource, itemType: string) {
     const locale = getLocale()
     const number = new Intl.NumberFormat(locale, {maximumFractionDigits: 1, signDisplay: 'always'})
     const percent = locale === 'cs' ? '\u00a0%' : '%'
@@ -115,7 +114,7 @@ export const getArmorCategoryLabel = (category: string | null | undefined): stri
     return t(armorCategoryLabels[category] ?? category)
 }
 
-export const formatWeaponAttack = (value: number | string | null | undefined): number | null => {
+const formatWeaponAttack = (value: number | string | null | undefined): number | null => {
     if (value == null) return null
     const damage = Number(value)
     return Number.isFinite(damage) ? Math.round(damage * 2) / 2 : null
@@ -138,7 +137,7 @@ export const getItemTooltipData = (item: ItemTooltipSource) => {
         duration: Number(getAttribute(item, 'meal_duration')),
         ...Object.fromEntries(mealBonusKeys.map(key => [key, Number(getAttribute(item, `meal_${key}`))])),
     }) : [],
-    id: item.id ?? null,
+    id: 'id' in item ? item.id : null,
     cbId: cbId ?? null,
     quality: getAttribute(item, 'qual'),
     durability: getAttribute(item, 'dur'),

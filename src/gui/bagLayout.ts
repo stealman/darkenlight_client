@@ -9,26 +9,27 @@ export type BagPositions = Record<number, Position>
 function dimensions(item: Item) {
     const slot = item.slotInfo?.slot
     if (item.cbType === 'W') {
-        const wide = item.isTwoHanded() || item.weaponCategory === 'BOW'
-        return {w: wide ? 2 : 1, h: wide ? 4 : 3}
+        if (item.weaponCategory === 'BOW') return {w: 2, h: 3}
+        return item.isTwoHanded() ? {w: 2, h: 4} : {w: 1, h: 3}
     }
     if (slot === 'BODY' || slot === 'LEGS') return {w: 2, h: 3}
     if (slot === 'L_HAND' || slot === 'HEAD' || slot === 'PAULDRONS') return {w: 2, h: 2}
     return {w: 1, h: 1}
 }
 
-function inBounds({x, y}: Position, w: number) {
-    return Number.isInteger(x) && Number.isInteger(y) && x >= 0 && x + w <= bagColumns && y >= 0
+function inBounds({x, y}: Position, w: number, columns: number) {
+    return Number.isInteger(x) && Number.isInteger(y) && x >= 0 && x + w <= columns && y >= 0
 }
 
 export function fitsBag(tiles: BagTile[], tile: BagTile) {
     const {id, x, y, w, h} = tile
-    return inBounds(tile, w) &&
+    return inBounds(tile, w, bagColumns) &&
         !tiles.some(t => t.id !== id && t.x < x + w && t.x + t.w > x && t.y < y + h && t.y + t.h > y)
 }
 
 // Preserve inventory indices for item actions. Reserve existing placements before packing new arrivals.
-export function layoutBag(items: readonly Item[], positions: BagPositions): BagTile[] {
+export function layoutBag(items: readonly Item[], positions: BagPositions, columns = bagColumns): BagTile[] {
+    if (!Number.isInteger(columns) || columns < 2 || columns > bagColumns) throw new RangeError('Invalid bag width')
     const tiles = items.map(item => ({id: item.id, ...dimensions(item), x: 0, y: 0}))
     const occupied: number[] = []
     const waiting: BagTile[] = []
@@ -44,7 +45,7 @@ export function layoutBag(items: readonly Item[], positions: BagPositions): BagT
     }
     for (const tile of tiles) {
         const point = positions[tile.id]
-        if (!point || !inBounds(point, tile.w) || point.y >= bagMinRows + 4 * items.length ||
+        if (!point || !inBounds(point, tile.w, columns) || point.y >= bagMinRows + 4 * items.length ||
             !reserve(tile, point.x, point.y)) waiting.push(tile)
     }
 
@@ -54,11 +55,36 @@ export function layoutBag(items: readonly Item[], positions: BagPositions): BagT
     let previous: BagTile | undefined
     for (const tile of waiting) {
         if (previous?.w !== tile.w || previous.h !== tile.h) cell = 0
-        while (cell % bagColumns + tile.w > bagColumns || !reserve(tile, cell % bagColumns, Math.floor(cell / bagColumns))) cell++
+        while (cell % columns + tile.w > columns || !reserve(tile, cell % columns, Math.floor(cell / columns))) cell++
         previous = tile
     }
 
     return tiles
+}
+
+export function bagRows(tiles: readonly BagTile[]) {
+    return tiles.reduce((rows, tile) => Math.max(rows, tile.y + tile.h), 0)
+}
+
+// A complete two-handed weapon needs four rows even in a short dialog.
+export function transferGrid(width: number, height: number) {
+    const columns = Math.min(bagColumns, Math.max(4, Math.round(width / 50), Math.ceil(4 * width / height)))
+    const rows = Math.max(4, Math.round(height * columns / width))
+    return {columns, rows}
+}
+
+export function layoutTransfer(items: readonly Item[], width: number, height: number, limited: boolean) {
+    const grid = transferGrid(width, height)
+    let columns = grid.columns
+    let tiles = layoutBag(items, {}, columns)
+    let rows = Math.max(grid.rows, bagRows(tiles))
+    // After shrinking a full sale dialog, reflow the existing selection instead of hiding items.
+    while (limited && rows > grid.rows && columns < bagColumns && width / columns > height / rows) {
+        columns++
+        tiles = layoutBag(items, {}, columns)
+        rows = Math.max(Math.round(height * columns / width), bagRows(tiles))
+    }
+    return {tiles, columns, rows, visibleRows: limited ? rows : grid.rows}
 }
 
 export function bagStyle(tile: BagTile) {

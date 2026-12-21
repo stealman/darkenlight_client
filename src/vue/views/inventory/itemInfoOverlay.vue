@@ -14,7 +14,9 @@
         @click="onOverlayClick"
     >
         <div class="inventory-item-overlay-name">
-            <span class="inventory-item-overlay-name-text"><span v-if="displayItemQualityPrefix" class="inventory-item-overlay-quality-prefix">{{ displayItemQualityPrefix + ' ' }}</span><span class="ui-text-gradient" :class="{'ui-text-gradient--accent': itemInfo.rarity}" :style="rarityStyle">{{ displayItemBaseName }}</span></span>
+            <span class="inventory-item-overlay-name-text">
+                <span v-if="displayItemQualityPrefix" class="inventory-item-overlay-quality-prefix">{{ displayItemQualityPrefix + ' ' }}</span><span class="ui-text-gradient">{{ displayItemBaseName }}</span>
+            </span>
             <span v-if="displayItemQuantity" class="inventory-item-overlay-name-quantity">({{ displayItemQuantity }})</span>
         </div>
 
@@ -183,7 +185,6 @@ import { computed, nextTick, ref, watch } from 'vue'
 import { AudioManager } from '@/babylon/audio/audioManager'
 import { useI18n } from '@/i18n'
 import { Settings } from '@/settings/settings'
-import {itemRarityColorTokens} from '@/gui/itemRarityColors'
 import {getArmorCategoryLabel, getWeaponCategoryLabel} from '@/vue/views/inventory/itemTooltip'
 
 const props = defineProps({
@@ -256,11 +257,6 @@ const shouldShowDropButton = computed(() => {
 
 const displayItemName = computed(() => {
     return props.itemInfo?.name ?? t('inventory.unknownItem')
-})
-
-const rarityStyle = computed(() => {
-    const token = itemRarityColorTokens[props.itemInfo.rarity]
-    return token ? {'--ui-text-gradient-accent': `var(${token})`} : undefined
 })
 
 const displayItemQualityPrefix = computed(() => {

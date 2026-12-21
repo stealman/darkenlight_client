@@ -220,7 +220,6 @@ export function createWeaponEffectsPreview(scene: Scene, camera: ArcRotateCamera
         const equipped = WeaponsCodebookData.find(entry => entry.modelId === modelId)
         weapon = equipped
         clips = equipped ? model.getWeaponAttackAnimations({
-            modelId: equipped.modelId,
             slotInfo: EquipSlotModelsCb.getById(equipped.modelId),
             weaponCategory: equipped.category,
             isTwoHanded: () => equipped.handsRequired === 2,

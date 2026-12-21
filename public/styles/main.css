@@ -121,7 +121,7 @@ div#gold-info {
     min-height: 32px;
     box-sizing: border-box;
     padding: var(--space-xs) 10px;
-    font-size: 12px;
+    font-size: var(--font-small);
 }
 
 :is([data-device="PHONE"], [data-device="TABLET"]) #gm-system-buttons .gm-panel-button { min-height: 36px; }

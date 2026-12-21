@@ -16,14 +16,22 @@ const MODEL_IDS = {
     handAxe: 110,
     battleAxe: 120,
     huntingSpear: 310,
+    guardSpear: 340,
+    bardiche: 350,
     lightMace: 210,
     warmace: 220,
     warhammer: 230,
     greatsword: 30,
+    saber: 40,
+    falchion: 50,
+    twoHandedSword: 60,
     largeBattleAxe: 165,
+    beardedHandAxe: 130,
+    doubleBitHandAxe: 140,
     huntingBow: 510,
     recurveBow: 520,
     battleBow: 530,
+    rangerBow: 535,
     armorPlate: 1000,
     leatherTorso: LeatherArmorModelIds.body,
     leatherPauldron: LeatherArmorModelIds.arms,
@@ -97,7 +105,7 @@ export function getMaterialOptionsForSlot(slot: PreviewSlot, modelId = slotSelec
     if (isLeatherArmorModelId(modelId)) return leatherMaterialOptions
     if (slot !== 'weapon') return materialOptions
     return (modelId != null && isMagicWeaponModel(modelId)) || modelId === MODEL_IDS.huntingBow ||
-        modelId === MODEL_IDS.recurveBow || modelId === MODEL_IDS.battleBow
+        modelId === MODEL_IDS.recurveBow || modelId === MODEL_IDS.battleBow || modelId === MODEL_IDS.rangerBow
         ? woodenWeaponMaterialOptions
         : weaponMaterialOptions
 }
@@ -154,11 +162,19 @@ export const slotOptions: Record<PreviewSlot, Array<{ label: string, value: numb
         { label: 'Warmace', value: MODEL_IDS.warmace },
         { label: 'Warhammer', value: MODEL_IDS.warhammer },
         { label: 'Greatsword', value: MODEL_IDS.greatsword },
+        { label: 'Saber', value: MODEL_IDS.saber },
+        { label: 'Falchion', value: MODEL_IDS.falchion },
+        { label: 'Two-Handed Sword', value: MODEL_IDS.twoHandedSword },
         { label: 'Large battle axe', value: MODEL_IDS.largeBattleAxe },
+        { label: 'Bearded Hand Axe', value: MODEL_IDS.beardedHandAxe },
+        { label: 'Double-Bit Hand Axe', value: MODEL_IDS.doubleBitHandAxe },
         { label: 'Hunting spear', value: MODEL_IDS.huntingSpear },
+        { label: 'Guard Spear', value: MODEL_IDS.guardSpear },
+        { label: 'Bardiche', value: MODEL_IDS.bardiche },
         { label: 'Hunting bow', value: MODEL_IDS.huntingBow },
         { label: 'Recurve bow', value: MODEL_IDS.recurveBow },
         { label: 'Battle bow', value: MODEL_IDS.battleBow },
+        { label: 'Ranger Bow', value: MODEL_IDS.rangerBow },
         ...magicWeaponModels.map(({label, modelId}) => ({label, value: modelId})),
     ],
 }

@@ -23,18 +23,6 @@
     fill: var(--white);
 }
 
-.icon-equipset {
-    fill: var(--muted-grey);
-    opacity: 0.25;
-}
-
-.icon-equipset-slot {
-    width: 80%;
-    height: 80%;
-    display: block;
-    margin: 10%;
-}
-
 /* Jednotlive ikony */
 #icon-fullscreen {
     width: 28px;

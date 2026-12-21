@@ -180,7 +180,7 @@ defineExpose({
     display: flex;
     flex-direction: column;
     gap: var(--space-xs);
-    font-size: 12px;
+    font-size: var(--font-small);
 }
 
 .item-creation-control input,

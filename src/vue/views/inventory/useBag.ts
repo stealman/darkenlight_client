@@ -1,10 +1,10 @@
 import {computed, ref, shallowRef} from 'vue'
 import {InventoryManager} from '@/data/inventoryManager'
-import {bagColumns, bagMinRows, fitsBag, layoutBag, type BagPositions, type BagTile} from '@/gui/bagLayout'
+import {bagColumns, bagMinRows, bagRows, fitsBag, layoutBag, type BagPositions, type BagTile} from '@/gui/bagLayout'
 
 export function useBag(hideOverlay: () => void) {
     const tiles = shallowRef<BagTile[]>([])
-    const rows = computed(() => Math.max(bagMinRows, ...tiles.value.map(t => t.y + t.h)))
+    const rows = computed(() => Math.max(bagMinRows, bagRows(tiles.value)))
     const used = computed(() => tiles.value.reduce((sum, t) => sum + t.w * t.h, 0))
     let positions: BagPositions = {}
     let key: string | null = null

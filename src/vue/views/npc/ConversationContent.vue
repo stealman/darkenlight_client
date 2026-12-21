@@ -185,7 +185,7 @@ watch([() => props.page, () => props.busy], async ([, busy]) => {
     border: var(--edge);
     border-radius: var(--radius-sm);
     background: rgba(var(--ui-dark), 0.07);
-    font-size: 0.82rem;
+    font-size: var(--font-small);
     line-height: 1.4;
     overflow-wrap: anywhere;
 }
@@ -194,7 +194,7 @@ watch([() => props.page, () => props.busy], async ([, busy]) => {
 .conversation-content .conversation-hint {
     margin-top: var(--space-compact);
     color: rgb(var(--ui-dark));
-    font-size: 0.82rem;
+    font-size: var(--font-small);
 }
 .conversation-hint img {
     width: 22px;

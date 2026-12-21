@@ -9,44 +9,31 @@
                     <span class="ui-text-gradient--button-state">{{ t('vendor.inventory') }}</span>
                 </button>
             </div>
-            <Backpack
+            <TransferBag
                 v-if="leftMode === 'inventory'"
-                :slot-count="inventorySlotCount"
+                :items="inventoryItems"
                 :tooltip-active-slot-index="activeInventoryTooltipIndex"
-                :column-count="4"
-                :slot-images="inventorySlotImages"
-                :items="InventoryManager.inventory"
-                :get-markers="emptyMarkers"
-                :get-stack-count="getInventoryStackCount"
-                :get-durability-status="getInventoryDurabilityStatus"
-                :get-durability-percent="getInventoryDurabilityPercent"
                 @slot-pointerdown="onInventoryPointerDown"
                 @scroll="hideItemInfoOverlay"
             />
-            <EquipSet
-                v-else
-                :equip-slots="equipSlots"
-                :active-slot-key="activeEquipTooltipSlot"
-                :show-weapon-setups="false"
-                @slot-pointerdown="onEquipPointerDown"
-            />
+            <div v-else class="bank-equipment adventurer">
+                <EquipSet
+                    :class="{female: MyPlayer.myChar?.gender === 'F'}"
+                    :equip-slots="equipSlots"
+                    :active-slot-key="activeEquipTooltipSlot"
+                    :show-weapon-setups="false"
+                    @slot-pointerdown="onEquipPointerDown"
+                />
+            </div>
         </div>
         <div class="bank-column">
             <div class="bank-column-title bank-storage-title">
                 <h3 class="bank-storage-title-label"><span class="ui-text-gradient">{{ storageTitle }}</span></h3>
                 <span class="bank-storage-capacity">{{ storageItems.length }}/{{ storageCapacity }}</span>
             </div>
-            <Backpack
-                class="bank-storage-inventory"
-                :slot-count="storageCapacity"
-                :tooltip-active-slot-index="activeBankTooltipIndex"
-                :column-count="4"
-                :slot-images="bankSlotImages"
+            <TransferBag
                 :items="storageItems"
-                :get-markers="emptyMarkers"
-                :get-stack-count="getBankStackCount"
-                :get-durability-status="getBankDurabilityStatus"
-                :get-durability-percent="getBankDurabilityPercent"
+                :tooltip-active-slot-index="activeBankTooltipIndex"
                 @slot-pointerdown="onBankPointerDown"
                 @scroll="hideItemInfoOverlay"
             />
@@ -73,7 +60,7 @@
 <script setup lang="ts">
 import { useItemInfoOverlayPosition } from '../inventory/useItemInfoOverlayPosition'
 import {computed, nextTick, onMounted, onUnmounted, ref} from 'vue'
-import Backpack from '@/vue/views/inventory/backpack.vue'
+import TransferBag from '@/vue/views/inventory/TransferBag.vue'
 import ItemInfoOverlay from '@/vue/views/inventory/itemInfoOverlay.vue'
 import {BankManager} from '@/data/bankManager'
 import {ContainerManager} from '@/data/containerManager'
@@ -82,16 +69,15 @@ import {NpcInteractionManager} from '@/data/npcInteractionManager'
 import {ConsumableHelper} from '@/data/items/consumableHelper'
 import {Settings} from '@/settings/settings'
 import {t} from '@/i18n'
-import {getItemDurabilityPercent, getItemDurabilityStatus, getItemImage, getItemStackCount, getItemTooltipData} from '@/vue/views/inventory/itemTooltip'
+import {getItemTooltipData} from '@/vue/views/inventory/itemTooltip'
 import {createPointerDoubleClickHandler} from '@/vue/views/inventory/usePointerDoubleClick'
 import EquipSet from '@/vue/views/inventory/equipSet.vue'
 import {MyPlayer} from '@/data/myPlayer'
-import {getEquipSetArmorSvg, getEquipSetArmsSvg, getEquipSetHandSvg, getEquipSetHelmetSvg, getEquipSetLegsSvg, getEquipSetNecklaceSvg, getEquipSetRingSvg} from '@/vue/icons/icons'
+import {playerEquipment, resolveEffectiveEquipSlot} from '@/vue/views/inventory/playerEquipment'
 
 const props = withDefaults(defineProps<{npcId?: number, storage?: 'bank' | 'container'}>(), {
     storage: 'bank',
 })
-const MIN_INVENTORY_SLOT_COUNT = 24
 const BANK_LEFT_MODE_STORAGE_KEY = 'DARKENLIGHT_BANK_LEFT_MODE'
 const OVERLAY_CURSOR_OFFSET_Y = 5
 const actionButtonSize = ref(Settings.actionButtonSize)
@@ -118,7 +104,7 @@ const getStoredLeftMode = (): 'inventory' | 'equipment' => {
 const leftMode = ref<'inventory' | 'equipment'>(getStoredLeftMode())
 const storageItems = computed(() => {
     version.value
-    return props.storage === 'container' ? ContainerManager.items : BankManager.items
+    return [...(props.storage === 'container' ? ContainerManager.items : BankManager.items)]
 })
 const storageCapacity = computed(() => {
     version.value
@@ -126,47 +112,14 @@ const storageCapacity = computed(() => {
 })
 const storageTitle = computed(() => props.storage === 'container' ? t('container.barrel') : t('vendor.banker'))
 
-const inventorySlotCount = computed(() => {
+const inventoryItems = computed(() => {
     version.value
-    return Math.max(MIN_INVENTORY_SLOT_COUNT, InventoryManager.inventory.length)
+    return [...InventoryManager.inventory]
 })
-const inventorySlotImages = computed(() => {
-    version.value
-    return Array.from({length: inventorySlotCount.value}, (_, index) => InventoryManager.inventory[index] ? getItemImage(InventoryManager.inventory[index]) : null)
-})
-const bankSlotImages = computed(() => {
-    version.value
-    return Array.from({length: storageCapacity.value}, (_, index) => storageItems.value[index] ? getItemImage(storageItems.value[index]) : null)
-})
-
-const emptyMarkers = () => []
-const getInventoryStackCount = (index: number) => getItemStackCount(InventoryManager.inventory[index])
-const getBankStackCount = (index: number) => getItemStackCount(storageItems.value[index])
-const getInventoryDurabilityStatus = (index: number) => getItemDurabilityStatus(InventoryManager.inventory[index])
-const getInventoryDurabilityPercent = (index: number) => getItemDurabilityPercent(InventoryManager.inventory[index])
-const getBankDurabilityStatus = (index: number) => getItemDurabilityStatus(storageItems.value[index])
-const getBankDurabilityPercent = (index: number) => getItemDurabilityPercent(storageItems.value[index])
 
 const equipSlots = computed(() => {
     version.value
-    const getEquipItem = (slot: string) => MyPlayer.myChar?.equipSet?.get(slot)
-    const createSlot = (key: string, className: string, emptyHtml: string) => {
-        const item = getEquipItem(key)
-        return {key, className, image: item ? getItemImage(item) : null, rarity: item?.rarity,
-            openEnchantSlots: item?.openEnchantSlots, customEnchantments: item?.customEnchantments,
-            emptyHtml, markers: [], durabilityStatus: getItemDurabilityStatus(item), durabilityPercent: getItemDurabilityPercent(item)}
-    }
-    return [
-        createSlot('HEAD', 'slot-helmet', getEquipSetHelmetSvg('icon-equipset icon-equipset-slot', 'icon-helmet')),
-        createSlot('NECKLACE', 'slot-necklace', getEquipSetNecklaceSvg('icon-equipset icon-equipset-slot', 'icon-necklace')),
-        createSlot('PAULDRONS', 'slot-arms-armor', getEquipSetArmsSvg('icon-equipset icon-equipset-slot', 'icon-arms')),
-        createSlot('BODY', 'slot-body', getEquipSetArmorSvg('icon-equipset icon-equipset-slot', 'icon-armor')),
-        createSlot('L_HAND', 'slot-left-hand', getEquipSetHandSvg('icon-equipset icon-equipset-slot', 'icon-hand-left')),
-        createSlot('R_HAND', 'slot-right-hand', getEquipSetHandSvg('icon-equipset icon-equipset-slot', 'icon-hand-right')),
-        createSlot('L_RING', 'slot-left-ring', getEquipSetRingSvg('icon-equipset icon-equipset-slot', 'icon-ring-left')),
-        createSlot('R_RING', 'slot-right-ring', getEquipSetRingSvg('icon-equipset icon-equipset-slot', 'icon-ring-right')),
-        createSlot('LEGS', 'slot-legs', getEquipSetLegsSvg('icon-equipset icon-equipset-slot', 'icon-legs')),
-    ]
+    return playerEquipment(InventoryManager.getStoredWeaponSetups())
 })
 
 const hideItemInfoOverlay = () => {
@@ -238,9 +191,9 @@ const onBankDoubleClick = (index: number) => {
 }
 const onInventoryPointerDown = createPointerDoubleClickHandler(onInventoryClick, onInventoryDoubleClick)
 const onBankPointerDown = createPointerDoubleClickHandler(onBankClick, onBankDoubleClick)
-const onEquipClick = (slot: string, pointer: {clientX: number, clientY: number}) => showItemInfoOverlay(MyPlayer.myChar?.equipSet?.get(slot), pointer, 'equip', -1, slot)
+const onEquipClick = (slot: string, pointer: {clientX: number, clientY: number}) => showItemInfoOverlay(MyPlayer.myChar?.equipSet?.get(resolveEffectiveEquipSlot(slot)), pointer, 'equip', -1, slot)
 const onEquipDoubleClick = (slot: string) => {
-    const item = MyPlayer.myChar?.equipSet?.get(slot)
+    const item = MyPlayer.myChar?.equipSet?.get(resolveEffectiveEquipSlot(slot))
     if (item) storageAction('UNEQUIP_TO_BANK', item.id)
     hideItemInfoOverlay()
 }
@@ -300,31 +253,19 @@ onUnmounted(() => {
 <style scoped>
 .bank-panel { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-md); width: 100%; height: 100%; min-height: 0; }
 .bank-column { display: flex; min-width: 0; min-height: 0; flex-direction: column; }
-.bank-column-title { display: flex; justify-content: space-between; margin: 0 var(--space-2xs) var(--space-compact); color: var(--paper); font-size: 13px; font-weight: 700; text-transform: uppercase; }
+.bank-column-title { display: flex; align-items: center; justify-content: space-between; min-height: 32px; margin: 0 var(--space-2xs) var(--space-md); color: var(--paper); font-size: 13px; font-weight: 700; text-transform: uppercase; }
 .bank-column-title > span { color: rgb(var(--ui-dark)); }
-.bank-storage-title { display: grid; grid-template-columns: 1fr auto 1fr; align-items: start; margin: 0 var(--space-2xs); }
-.bank-storage-title-label { grid-column: 2; margin: 0 0 var(--space-xs); padding: 0 var(--space-2xs); color: var(--paper); font-size: clamp(14px, 2vh, 17px); font-weight: 700; line-height: 1.15; text-align: center; text-transform: none; }
+.bank-storage-title { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; }
+.bank-storage-title-label { grid-column: 2; margin: 0; padding: 0 var(--space-2xs); color: var(--paper); font-size: clamp(14px, 2vh, 17px); font-weight: 700; line-height: 1.15; text-align: center; text-transform: none; }
 .bank-storage-capacity { grid-column: 3; justify-self: end; }
-.bank-storage-inventory { margin-top: var(--space-md); }
-.bank-mode-button { min-width: 0; flex: 1 1 50%; padding: var(--space-xs) var(--space-md); font-size: 0.9rem; line-height: 1; }
+.bank-mode-button { min-width: 0; flex: 1 1 50%; padding: var(--space-xs) var(--space-2xs); font-size: 0.9rem; line-height: 1; }
 .bank-mode-button.selected,
 .bank-mode-button:not(:disabled):hover {
     background-image: var(--gui-selected-surface);
 }
-.bank-column :deep(.inventory-panel) { width: 100%; flex: 1 1 auto; min-height: 0; padding: 0; }
-.bank-column :deep(.inventory-grid-wrapper) { height: 100%; max-height: none; aspect-ratio: auto; }
-.bank-column :deep(.inventory-grid) { height: 100%; }
-.bank-column :deep(.equipment-panel) { width: 50%; height: auto; flex: 1 1 auto; min-height: 0; align-self: center; border-right: none; --slot-size-factor: 0.4; }
+.bank-equipment { flex: 1 1 0; min-height: 0; }
+.bank-equipment :deep(.equipment-panel) { display: grid; place-items: center; container-type: size; height: 100%; }
+.bank-equipment :deep(.equipment-layout) { width: min(100%, 100cqh); height: min(100%, 110cqw); }
 .bank-panel :deep(.inventory-item-overlay) { text-align: left; }
 @media (max-width: 700px) { .bank-panel { gap: var(--space-compact); } }
-@media (max-height: 600px) and (min-aspect-ratio: 8 / 5) {
-    .bank-column :deep(.equipment-panel) { width: 100%; --slot-size-factor: 0.17; }
-    .bank-column :deep(.slot-helmet), .bank-column :deep(.slot-left-hand), .bank-column :deep(.slot-left-ring) { left: 8% !important; }
-    .bank-column :deep(.slot-necklace), .bank-column :deep(.slot-right-hand), .bank-column :deep(.slot-right-ring) { right: 8% !important; }
-    .bank-column :deep(.slot-arms-armor) { top: 13.5%; }
-    .bank-column :deep(.slot-body) { top: 34.5%; }
-    .bank-column :deep(.slot-left-hand), .bank-column :deep(.slot-right-hand) { top: 45.5%; }
-    .bank-column :deep(.slot-left-ring), .bank-column :deep(.slot-right-ring) { top: 66.5%; }
-    .bank-column :deep(.slot-legs) { top: 80%; }
-}
 </style>

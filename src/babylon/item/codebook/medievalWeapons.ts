@@ -120,7 +120,7 @@ export function registerMedievalWeaponModels(map: Map<number, EquipItemType>, sc
                 const source = sources[index]
                 source.rotationQuaternion = null
                 const data = type.cbData
-                type.initializeMesh(parent, source, material, data.pos, Vector3.Zero(), data.scale)
+                type.initializeMesh(parent, source, material, data.pos, data.rot ?? Vector3.Zero(), data.scale)
             }
         } finally {
             container.dispose()

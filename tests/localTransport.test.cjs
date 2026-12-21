@@ -194,6 +194,54 @@ test('local hotkeys stay with their save and character even when game IDs are re
     assert.equal(connector.localSaveSlot, undefined)
 })
 
+test('local weapon sets ignore legacy IDs and repair non-hand items without losing valid gear', t => {
+    const savedStorage = globalThis.localStorage
+    const legacy = 'DARKENLIGHT_CHARACTER_1_WEAPON_SETUP'
+    const stale = JSON.stringify({primary: {rhand: 2, lhand: null}, secondary: {rhand: 3, lhand: null}})
+    const stored = new Map([[legacy, stale]])
+    globalThis.localStorage = {getItem: key => stored.get(key), setItem: (key, value) => stored.set(key, value)}
+    t.after(() => { globalThis.localStorage = savedStorage })
+
+    const arms = {id: 2, cbType: 'A', slotInfo: {slot: 'PAULDRONS'}}
+    const coal = {id: 3, cbType: 'R', slotInfo: null}
+    const sword = {id: 4, cbType: 'W', slotInfo: {slot: 'R_HAND'}}
+    const shield = {id: 5, cbType: 'A', slotInfo: {slot: 'L_HAND'}}
+    const char = {id: 1, name: 'GM', equipSet: new Map([['PAULDRONS', arms], ['R_HAND', sword]])}
+    const Connector = {localSaveSlot: 'char-first'}
+    const {InventoryManager: inv} = loadTsWithStubs('src/data/inventoryManager.ts', {
+        '@/data/myPlayer': {MyPlayer: {myChar: char, isDead: {value: false}}},
+        '@/network/connector': {Connector},
+        '@/data/items/item': {EquipItemSlots: {R_HAND: 'R_HAND'}},
+    })
+    inv.inventory = [coal, shield]
+    inv.initializeWeaponSetupsForCharacter()
+    const key = inv.getWeaponSetupKey()
+    const empty = {rhand: null, lhand: null}
+    assert.deepEqual(JSON.parse(stored.get(key)), {primary: empty, secondary: empty})
+    assert.equal(stored.get(legacy), stale)
+
+    stored.set(key, stale)
+    inv.initializeWeaponSetupsForCharacter()
+    assert.deepEqual(JSON.parse(stored.get(key)), {primary: empty, secondary: empty})
+    inv.unequipSlot = inv.equipItem = () => assert.fail('invalid set changed equipment')
+    inv.equipStoredWeaponSetup('primary')
+    inv.equipStoredWeaponSetup('secondary')
+
+    const valid = {rhand: sword.id, lhand: shield.id}
+    stored.set(key, JSON.stringify({primary: valid, secondary: {rhand: shield.id, lhand: arms.id}}))
+    inv.initializeWeaponSetupsForCharacter()
+    assert.deepEqual(inv.getStoredWeaponSetups(), {primary: valid, secondary: empty})
+    inv.inventory = [coal]
+    inv.updateWeaponSetup('secondary')
+    assert.equal(inv.getStoredWeaponSetups().primary.lhand, null)
+    inv.inventory.push(shield)
+    assert.deepEqual(inv.getStoredWeaponSetups().primary, valid)
+
+    Connector.localSaveSlot = 'char-second'
+    inv.initializeWeaponSetupsForCharacter()
+    assert.deepEqual(inv.getStoredWeaponSetups(), {primary: empty, secondary: empty})
+})
+
 test('finishing the Fighter introduction binds F4 to the rewarded axe and bow', t => {
     const savedStorage = globalThis.localStorage
     const stored = new Map()
@@ -223,8 +271,8 @@ test('finishing the Fighter introduction binds F4 to the rewarded axe and bow', 
     manager.loadBindingsForCharacter(char.id, char.name, true)
     assert.equal(manager.bindings.has(4), false)
 
-    const axe = {id: 10, cbType: 'W', nameKey: 'steel-hand-axe'}
-    const bow = {id: 11, cbType: 'W', nameKey: 'wooden-hunting-bow'}
+    const axe = {id: 10, cbType: 'W', nameKey: 'steel-hand-axe', slotInfo: {slot: 'R_HAND'}}
+    const bow = {id: 11, cbType: 'W', nameKey: 'wooden-hunting-bow', slotInfo: {slot: 'R_HAND'}}
     const pickaxe = {id: 2, cbType: 'W', nameKey: 'pickaxe'}
     InventoryManager.inventory = [axe, bow]
     char.equipSet.set('R_HAND', pickaxe)

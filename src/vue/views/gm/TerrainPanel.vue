@@ -157,7 +157,7 @@ const selectMinableMode = () => {
     color: inherit;
     background: var(--ui-field-bg);
     border: 1px solid var(--ui-field-border);
-    font-size: 0.7rem;
+    font-size: var(--font-small);
     overflow-wrap: anywhere;
     cursor: var(--ui-cursor-pointer);
 }

@@ -46,6 +46,7 @@ test('every resource has a localized description and potion tooltips show exact 
         const descriptions = loadModule('src/data/items/resourceDescriptions.ts', {'@/i18n': i18n})
         const item = loadModule('src/data/items/item.ts', {
             '@/i18n': i18n, './consumablesCodebook': {},
+            './weaponEffect': loadModule('src/data/items/weaponEffect.ts', {}),
             '@game/character/items/codebook/armorsCodebook': {LeatherArmorModelIds: {body: 1, head: 2, arms: 3, legs: 4}},
         })
         const tooltip = loadModule('src/vue/views/inventory/itemTooltip.ts', {

@@ -347,13 +347,6 @@ export const InventoryManager = {
         return a.rhand === b.rhand && a.lhand === b.lhand
     },
 
-    normalizeWeaponSetup(value: any): WeaponSetup {
-        return {
-            rhand: Number.isInteger(value?.rhand) ? value.rhand : null,
-            lhand: Number.isInteger(value?.lhand) ? value.lhand : null,
-        }
-    },
-
     equipWeaponSetup(targetSetup: WeaponSetup) {
         if (MyPlayer.isDead.value) {
             return
@@ -415,7 +408,7 @@ export const InventoryManager = {
             || this.isSameWeaponSetup(currentSetup, storedSetups.secondary)
     },
 
-    getStoredWeaponSetups(): StoredWeaponSetups {
+    getStoredWeaponSetups(keepMissing = false): StoredWeaponSetups {
         const weaponSetupKey = this.getWeaponSetupKey()
         if (!weaponSetupKey) {
             return createEmptyStoredWeaponSetups()
@@ -426,28 +419,41 @@ export const InventoryManager = {
             return createEmptyStoredWeaponSetups()
         }
 
+        let parsed: StoredWeaponSetups | null
         try {
-            const parsed = JSON.parse(storedValue)
-            return {
-                primary: this.normalizeWeaponSetup(parsed?.primary),
-                secondary: this.normalizeWeaponSetup(parsed?.secondary),
-            }
+            parsed = JSON.parse(storedValue)
         } catch {
             return createEmptyStoredWeaponSetups()
+        }
+
+        const equipped = [...MyPlayer.myChar.equipSet.values()]
+        const handItemId = (id: number | undefined | null, slot: 'R_HAND' | 'L_HAND') => {
+            if (id == null || !Number.isInteger(id)) return null
+            const item = equipped.find(item => item.id === id) ?? this.inventory.find(item => item.id === id)
+            // An item in the bank can return later. Don't erase it when saving the other set.
+            if (!item) return keepMissing ? id : null
+            const type = slot === 'R_HAND' ? 'W' : 'A'
+            return item.cbType === type && item.slotInfo?.slot === slot ? id : null
+        }
+        const normalize = (setup?: WeaponSetup): WeaponSetup => ({
+            rhand: handItemId(setup?.rhand, 'R_HAND'),
+            lhand: handItemId(setup?.lhand, 'L_HAND'),
+        })
+        return {
+            primary: normalize(parsed?.primary),
+            secondary: normalize(parsed?.secondary),
         }
     },
 
     initializeWeaponSetupsForCharacter(startFresh = false) {
         const weaponSetupKey = this.getWeaponSetupKey()
-        if (!weaponSetupKey || (!startFresh && localStorage.getItem(weaponSetupKey))) {
+        if (!weaponSetupKey) return
+        // Numeric character and item IDs are reused across independent local saves.
+        const stored = !startFresh && localStorage.getItem(weaponSetupKey)
+        if (stored) {
+            const repaired = JSON.stringify(this.getStoredWeaponSetups(true))
+            if (stored !== repaired) localStorage.setItem(weaponSetupKey, repaired)
             return
-        }
-        if (!startFresh && Connector.localSaveSlot !== undefined) {
-            const previous = localStorage.getItem(`DARKENLIGHT_CHARACTER_${MyPlayer.myChar.id}_WEAPON_SETUP`)
-            if (previous) {
-                localStorage.setItem(weaponSetupKey, previous)
-                return
-            }
         }
 
         const equippedStarterSword = MyPlayer.myChar?.equipSet?.get(EquipItemSlots.R_HAND)
@@ -489,7 +495,7 @@ export const InventoryManager = {
             return
         }
 
-        const storedSetups = this.getStoredWeaponSetups()
+        const storedSetups = this.getStoredWeaponSetups(true)
         storedSetups[setupType] = this.getCurrentWeaponSetup()
         localStorage.setItem(weaponSetupKey, JSON.stringify(storedSetups))
     },

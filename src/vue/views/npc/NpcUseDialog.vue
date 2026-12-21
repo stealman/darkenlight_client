@@ -30,7 +30,7 @@
             </div>
         </template>
 
-        <div class="npc-use-content-shell" @click="hideItemOverlays">
+        <div class="npc-use-content-shell" @click="hideItemOverlay">
             <ConversationContent v-if="conversationPage" :key="npcData?.id"
                 :heading="npcData?.name" :page="conversationPage" :busy="questReplyPending" :chat="selectedFeature?.type === 'chat'" @reply="replyToConversation" />
             <template v-else-if="selectedFeature?.type === 'vendor' || selectedFeature?.type === 'healer'">
@@ -65,7 +65,7 @@
                     </button>
                     <div
                         v-for="item in selectedCategoryItems"
-                        :key="`${item.tp}:${item.cb}`"
+                        :key="vendorItemKey(item)"
                         class="npc-vendor-item-row"
                         role="button"
                         tabindex="0"
@@ -73,7 +73,7 @@
                         @keydown.enter="showItemDetails(item, $event)"
                         >
                         <span class="item-icon-frame npc-vendor-item-frame">
-                            <img :class="['npc-vendor-item-icon', { 'npc-vendor-item-icon--tooltip-active': detailItem?.tp === item.tp && detailItem?.cb === item.cb }]" :src="getItemImage(item)" :alt="getItemName(item)" />
+                            <img :class="['npc-vendor-item-icon', { 'npc-vendor-item-icon--tooltip-active': itemOverlay?.key === vendorItemKey(item) }]" :src="getItemImage(item)" :alt="getItemName(item)" />
                             <ItemSlotPips :count="getOpenEnchantSlots(item.atts)" :custom="getCustomEnchantments(item.atts)" />
                         </span>
                         <span class="npc-vendor-item-name">
@@ -115,11 +115,11 @@
                             class="npc-vendor-item-row npc-repairer-item-row"
                             role="button"
                             tabindex="0"
-                            @click.stop="showRepairItemDetails(repairItem.item, $event)"
-                            @keydown.enter="showRepairItemDetails(repairItem.item, $event)"
+                            @click.stop="showItemDetails(repairItem.item, $event)"
+                            @keydown.enter="showItemDetails(repairItem.item, $event)"
                         >
                             <div :class="['item-icon-frame', 'npc-vendor-item-frame', 'npc-repairer-item-icon', repairItem.durabilityStatus ? `item-durability--${repairItem.durabilityStatus}` : null]">
-                                <img :class="['npc-vendor-item-icon', { 'npc-vendor-item-icon--tooltip-active': repairItemInfoOverlay.visible && repairItemInfoOverlay.sourceItemId === repairItem.item.id }]" :src="getRepairItemImage(repairItem.item)" :alt="repairItem.item.name ?? ''" />
+                                <img :class="['npc-vendor-item-icon', { 'npc-vendor-item-icon--tooltip-active': itemOverlay?.key === repairItem.item.id }]" :src="getRepairItemImage(repairItem.item)" :alt="repairItem.item.name ?? ''" />
                                 <ItemSlotPips :count="repairItem.item.openEnchantSlots" :custom="repairItem.item.customEnchantments" />
                             </div>
                             <span class="npc-vendor-item-name">
@@ -149,11 +149,11 @@
                             class="npc-vendor-item-row npc-repairer-item-row"
                             role="button"
                             tabindex="0"
-                            @click.stop="showRepairItemDetails(repairItem.item, $event)"
-                            @keydown.enter="showRepairItemDetails(repairItem.item, $event)"
+                            @click.stop="showItemDetails(repairItem.item, $event)"
+                            @keydown.enter="showItemDetails(repairItem.item, $event)"
                         >
                         <div :class="['item-icon-frame', 'npc-vendor-item-frame', 'npc-repairer-item-icon', repairItem.durabilityStatus ? `item-durability--${repairItem.durabilityStatus}` : null]">
-                            <img :class="['npc-vendor-item-icon', { 'npc-vendor-item-icon--tooltip-active': repairItemInfoOverlay.visible && repairItemInfoOverlay.sourceItemId === repairItem.item.id }]" :src="getRepairItemImage(repairItem.item)" :alt="repairItem.item.name ?? ''" />
+                            <img :class="['npc-vendor-item-icon', { 'npc-vendor-item-icon--tooltip-active': itemOverlay?.key === repairItem.item.id }]" :src="getRepairItemImage(repairItem.item)" :alt="repairItem.item.name ?? ''" />
                                 <ItemSlotPips :count="repairItem.item.openEnchantSlots" :custom="repairItem.item.customEnchantments" />
                         </div>
                         <span class="npc-vendor-item-name">
@@ -234,46 +234,15 @@
             >
                 {{ effect.text }}
             </div>
-            <div v-if="detailItem" class="npc-vendor-item-overlay" :style="detailOverlayStyle" @click="detailItem = null">
-                <div class="npc-vendor-overlay-name"><span class="ui-text-gradient">{{ getItemName(detailItem) }}</span></div>
-                <p v-if="detailResourceDescription" class="item-resource-description">{{ detailResourceDescription }}</p>
-                <div v-if="detailWeaponDurability || detailEquipmentCategoryLabel" class="npc-vendor-overlay-category-row">
-                    <span v-if="detailWeaponDurability" :class="['npc-vendor-overlay-durability', detailWeaponDurabilityStatus ? `item-durability--${detailWeaponDurabilityStatus}` : null]">{{ t('inventory.durability') }}: <strong>{{ detailWeaponDurability }}</strong></span>
-                    <span v-if="detailEquipmentCategoryLabel" class="inventory-item-overlay-weapon-category">{{ detailEquipmentCategoryLabel }}</span>
-                </div>
-                <div v-if="detailItem.tp === 'W'" class="npc-vendor-overlay-stats" :class="{'npc-vendor-overlay-magic': detailWeaponMagicStats.length}">
-                    <span v-for="stat in detailWeaponMagicStats" :key="stat.label">{{ stat.label }} <strong class="ui-text-gradient">{{ stat.value }}</strong></span>
-                    <span class="weapon-attack">{{ t('vendor.attack') }} <strong class="ui-text-gradient">{{ formatWeaponAttack(detailItem.atts?.patk) }}</strong></span>
-                    <span>{{ t('vendor.attackType') }} <strong class="ui-text-gradient">{{ formatDamageTypes(detailItem) }}</strong></span>
-                    <span>{{ t('vendor.speed') }} <strong class="ui-text-gradient">{{ formatSpeed(detailItem.atts?.speed) }}</strong></span>
-                    <span v-if="isNonZero(detailItem.atts?.precision)">{{ t('inventory.precision') }} <strong class="ui-text-gradient">{{ formatModifier(detailItem.atts?.precision) }}%</strong></span>
-                    <span v-if="isNonZero(detailItem.atts?.defense)">{{ t('inventory.defense') }} <strong class="ui-text-gradient">{{ formatModifier(detailItem.atts?.defense) }}%</strong></span>
-                    <span v-for="row in detailWeaponBonuses" :key="row.kind" class="npc-vendor-weapon-bonus" :style="{color: `rgb(var(${row.color}))`}">
-                        {{ row.label }} <strong>{{ row.value }}</strong>
-                    </span>
-                </div>
-                <div v-else-if="detailItem.tp === 'A'" class="npc-vendor-overlay-stats">
-                    <span v-if="isNonZero(detailItem.atts?.precision)">{{ t('inventory.precision') }} <strong class="ui-text-gradient">{{ formatModifier(detailItem.atts?.precision) }}%</strong></span>
-                    <span v-if="isNonZero(detailItem.atts?.defense)">{{ t('inventory.defense') }} <strong class="ui-text-gradient">{{ formatModifier(detailItem.atts?.defense) }}%</strong></span>
-                    <span>{{ t('inventory.armor') }} <strong class="ui-text-gradient">{{ detailItem.atts?.pdef }}</strong></span>
-                    <span v-if="isNonZero(detailItem.atts?.arcaneInterference ?? 0)">{{ t('inventory.magicInterference') }} <strong class="ui-text-gradient">{{ detailItem.atts?.arcaneInterference }}</strong></span>
-                    <span v-if="isNonZero(detailItem.atts?.str)">{{ t('character.strength') }} <strong class="ui-text-gradient">{{ formatModifier(detailItem.atts?.str) }}</strong></span>
-                    <span v-if="isNonZero(detailItem.atts?.agi)">{{ t('character.agility') }} <strong class="ui-text-gradient">{{ formatModifier(detailItem.atts?.agi) }}</strong></span>
-                    <span v-if="isNonZero(detailItem.atts?.int)">{{ t('character.intelligence') }} <strong class="ui-text-gradient">{{ formatModifier(detailItem.atts?.int) }}</strong></span>
-                    <span v-if="isNonZero(detailItem.atts?.wis)">{{ t('character.wisdom') }} <strong class="ui-text-gradient">{{ formatModifier(detailItem.atts?.wis) }}</strong></span>
-                    <span v-if="isNonZero(detailItem.atts?.maxHp)">{{ t('inventory.maxHealth') }} <strong class="ui-text-gradient">{{ formatModifier(detailItem.atts?.maxHp) }}</strong></span>
-                </div>
-                <div v-else-if="!detailResourceDescription" class="npc-vendor-overlay-muted">{{ t('vendor.detailsSoon') }}</div>
-            </div>
             <ItemInfoOverlay
-                v-if="repairItemInfoOverlay.visible"
-                ref="repairItemInfoOverlayRef"
-                :item-info="repairItemInfoOverlay"
-                context="REPAIR"
-                :x="repairItemInfoOverlay.x"
-                :y="repairItemInfoOverlay.y"
+                v-if="itemOverlay"
+                ref="itemOverlayRef"
+                :item-info="itemOverlay.info"
+                :context="itemOverlay.context"
+                :x="itemOverlay.x"
+                :y="itemOverlay.y"
                 :action-button-size="0"
-                @close="hideRepairItemInfoOverlay"
+                @close="hideItemOverlay"
             />
         </template>
     </GameDialog>
@@ -282,7 +251,6 @@
 </template>
 
 <script setup lang="ts">
-import {formatWeaponAttack, getItemBonusRows, getWeaponMagicStats} from '@/vue/views/inventory/itemTooltip'
 import {computed, nextTick, onMounted, onUnmounted, ref} from 'vue'
 import {AudioManager} from '@/babylon/audio/audioManager'
 import GameDialog from '@/vue/views/GameDialog.vue'
@@ -303,8 +271,7 @@ import {MyPlayer} from '@/data/myPlayer'
 import {getCustomEnchantments, getOpenEnchantSlots, type Item} from '@/data/items/item'
 import ItemInfoOverlay from '@/vue/views/inventory/itemInfoOverlay.vue'
 import ItemSlotPips from '@/vue/views/inventory/ItemSlotPips.vue'
-import {getArmorCategoryLabel, getItemDurabilityStatus, getItemTooltipData, getWeaponCategoryLabel, type ItemDurabilityStatus} from '@/vue/views/inventory/itemTooltip'
-import {getResourceDescription} from '@/data/items/resourceDescriptions'
+import {getItemDurabilityStatus, getItemTooltipData, type ItemDurabilityStatus} from '@/vue/views/inventory/itemTooltip'
 
 const emit = defineEmits(['close'])
 withDefaults(defineProps<{active?: boolean}>(), {active: true})
@@ -312,7 +279,6 @@ withDefaults(defineProps<{active?: boolean}>(), {active: true})
 const featureLabels: Record<string, string> = {quests: 'story.journal.quests', chat: 'story.actOne.mineCamp.chat', vendor: 'vendor.vendor', sell: 'vendor.sell', repairer: 'vendor.repairer', crafting: 'vendor.crafting', enchanting: 'vendor.enchanting', banker: 'vendor.banker', healer: 'vendor.healer', trainer: 'vendor.trainer'}
 const categoryLabels: Record<string, string> = {weapons: 'vendor.weapons', bows: 'vendor.bows', stavesAndWands: 'vendor.stavesAndWands', armor: 'vendor.armor', metalArmor: 'vendor.metalArmor', leatherArmor: 'vendor.leatherArmor', jewels: 'vendor.jewels', resources: 'vendor.resources', potions: 'vendor.potions', food: 'vendor.food', ingredients: 'vendor.ingredients', trinkets: 'vendor.trinkets'}
 const itemTypeLocalizationSections: Record<string, string> = {W: 'weapons', A: 'armors', J: 'jewels', T: 'trinkets', R: 'resources'}
-const damageTypeLabels: Record<string, string> = {PHYSICAL_SLASH: 'vendor.damageSlash', PHYSICAL_PIERCE: 'vendor.damagePierce', PHYSICAL_BLUNT: 'vendor.damageBlunt'}
 const IGNORE_BACKDROP_CLICK_AFTER_OPEN_MS = 350
 const NPC_PURCHASE_DISTANCE = 4
 const NPC_FEATURE_TAB_STORAGE_KEY = 'DARKENLIGHT_NPC_FEATURE_TAB'
@@ -359,30 +325,14 @@ const selectedFeatureIndex = ref(0)
 const selectedCategory = ref('')
 const selectedTrainerTab = ref<TrainerTab>('newSkills')
 const vendorPricePreview = ref<VendorPricePreview | null>(null)
-const detailItem = ref<NpcVendorCatalogItem | null>(null)
-const detailOverlayPosition = ref({x: 0, y: 0})
-const repairItemInfoOverlayRef = ref<{ getBoundingClientRect?: () => DOMRect } | null>(null)
-const repairItemInfoOverlay = ref({
-    visible: false,
-    sourceItemId: null as number | null,
-    x: 0,
-    y: 0,
-    name: '',
-    quality: null,
-    durability: null,
-    durabilityMax: null,
-    quantity: null,
-    weaponCategory: null,
-    armorCategory: null,
-    weaponAttack: null,
-    weaponDamageTypes: [],
-    weaponSpeed: null,
-    weaponRange: null,
-    bonusRows: [],
-    weaponPrecision: null,
-    weaponDefense: null,
-    armorStats: null,
-})
+const itemOverlayRef = ref<InstanceType<typeof ItemInfoOverlay> | null>(null)
+const itemOverlay = ref<{
+    key: string | number
+    context: 'VENDOR' | 'REPAIR'
+    info: ReturnType<typeof getItemTooltipData>
+    x: number
+    y: number
+} | null>(null)
 const resourceInventoryVersion = ref(0)
 const openedAt = ref(0)
 const purchaseEffects = ref<PurchaseEffect[]>([])
@@ -456,29 +406,6 @@ const repairItems = computed(() => {
         inventory: getRepairItems(InventoryManager.inventory),
     }
 })
-const detailOverlayStyle = computed(() => ({left: `${detailOverlayPosition.value.x}px`, top: `${detailOverlayPosition.value.y}px`}))
-const detailResourceDescription = computed(() => detailItem.value?.tp === 'R' ? getResourceDescription(detailItem.value.cb) : null)
-const detailWeaponCategoryLabel = computed(() => detailItem.value?.tp === 'W' ? getWeaponCategoryLabel(detailItem.value.wCat) : null)
-const detailWeaponMagicStats = computed(() => detailItem.value?.tp === 'W' ? getWeaponMagicStats(detailItem.value) : [])
-const detailWeaponBonuses = computed(() => detailItem.value?.tp === 'W' ? getItemBonusRows(detailItem.value, 'W') : [])
-const detailArmorCategoryLabel = computed(() => detailItem.value?.tp === 'A' ? getArmorCategoryLabel(detailItem.value.aCat) : null)
-const detailEquipmentCategoryLabel = computed(() => detailWeaponCategoryLabel.value || detailArmorCategoryLabel.value)
-const detailWeaponDurability = computed(() => {
-    const durability = Number(detailItem.value?.atts?.dur)
-    const maxDurability = Number(detailItem.value?.atts?.durM)
-    return Number.isFinite(durability) && Number.isFinite(maxDurability) ? `${durability} / ${maxDurability}` : null
-})
-const detailWeaponDurabilityStatus = computed<ItemDurabilityStatus | null>(() => {
-    const durability = Number(detailItem.value?.atts?.dur)
-    const maxDurability = Number(detailItem.value?.atts?.durM)
-    if (!Number.isFinite(durability) || !Number.isFinite(maxDurability)) {
-        return null
-    }
-    if (durability < 5) return 'critical'
-    if (durability < 15) return 'danger'
-    if (durability < 25) return 'warning'
-    return 'worn'
-})
 const formattedGold = computed(() => GoldManager.formatGoldAmount(GoldManager.gold.value))
 
 const getFeatureLabel = (type: string) => t(featureLabels[type] ?? type)
@@ -492,16 +419,6 @@ const getItemName = (item: NpcVendorCatalogItem) => {
 }
 const getItemImage = (item: NpcVendorCatalogItem) => item.img ? `/images/items/${item.img}.png` : '/images/icons/buttons/btn_backpack.png'
 const getServiceImage = (service: NpcHealerService) => `/${service.img}.png`
-const formatDamageTypes = (item: NpcVendorCatalogItem) => (item.dmgTypes ?? []).map((type) => t(damageTypeLabels[type] ?? type)).join(' / ')
-const formatSpeed = (speed: number | string | undefined) => {
-    const milliseconds = Number(speed)
-    return Number.isFinite(milliseconds) ? `${(milliseconds / 1000).toFixed(2)}s` : '-'
-}
-const isNonZero = (value: number | string | undefined) => Number(value) !== 0
-const formatModifier = (value: number | string | undefined) => {
-    const number = Number(value)
-    return `${number > 0 ? '+' : ''}${number}`
-}
 const getTotalPrice = (item: NpcVendorCatalogItem) => item.price * (vendorPricePreview.value?.itemType === item.tp && vendorPricePreview.value.codebookId === item.cb ? vendorPricePreview.value.quantity : 1)
 const previewVendorPrice = (item: NpcVendorCatalogItem, quantity: number) => {
     vendorPricePreview.value = {itemType: item.tp, codebookId: item.cb, quantity}
@@ -562,51 +479,46 @@ const selectFeature = (index: number, remember: boolean = true) => {
     if (remember) {
         localStorage.setItem(NPC_FEATURE_TAB_STORAGE_KEY, feature.type)
     }
-    hideItemOverlays()
+    hideItemOverlay()
 }
 
 const selectCategory = (category: string) => {
     selectedCategory.value = category
     localStorage.setItem(NPC_VENDOR_CATEGORY_TAB_STORAGE_KEY, category)
-    hideItemOverlays()
+    hideItemOverlay()
 }
 
-const hideRepairItemInfoOverlay = () => {
-    repairItemInfoOverlay.value.visible = false
-    repairItemInfoOverlay.value.sourceItemId = null
+const hideItemOverlay = () => {
+    itemOverlay.value = null
 }
 
-const hideItemOverlays = () => {
-    detailItem.value = null
-    hideRepairItemInfoOverlay()
-}
-
-const clampRepairItemInfoOverlayPosition = () => {
-    const overlayRect = repairItemInfoOverlayRef.value?.getBoundingClientRect?.()
-    if (!overlayRect) {
+const vendorItemKey = (item: NpcVendorCatalogItem) => `${item.tp}:${item.cb}`
+const showItemDetails = async (item: NpcVendorCatalogItem | Item, event: MouseEvent | KeyboardEvent) => {
+    const vendor = 'tp' in item
+    const key = vendor ? vendorItemKey(item) : item.id
+    if (itemOverlay.value?.key === key) {
+        hideItemOverlay()
         return
     }
 
-    repairItemInfoOverlay.value.x = Math.max(8, Math.min(repairItemInfoOverlay.value.x, window.innerWidth - overlayRect.width - 8))
-    repairItemInfoOverlay.value.y = Math.max(8, Math.min(repairItemInfoOverlay.value.y, window.innerHeight - overlayRect.height - 8))
-}
-
-const showRepairItemDetails = (item: Item, event: MouseEvent | KeyboardEvent) => {
-    if (repairItemInfoOverlay.value.visible && repairItemInfoOverlay.value.sourceItemId === item.id) {
-        hideRepairItemInfoOverlay()
-        return
+    itemOverlay.value = {
+        key,
+        context: vendor ? 'VENDOR' : 'REPAIR',
+        info: getItemTooltipData(vendor ? {...item, name: getItemName(item)} : item),
+        x: 0,
+        y: 0,
     }
+    await nextTick()
+    const rect = itemOverlayRef.value?.getBoundingClientRect()
+    if (!rect || itemOverlay.value?.key !== key) return
 
-    detailItem.value = null
-    Object.assign(repairItemInfoOverlay.value, getItemTooltipData(item))
-    repairItemInfoOverlay.value.visible = true
-    repairItemInfoOverlay.value.sourceItemId = item.id
-    repairItemInfoOverlay.value.x = event instanceof MouseEvent ? event.clientX + 8 : Math.max(12, window.innerWidth / 2 - 135)
-    repairItemInfoOverlay.value.y = event instanceof MouseEvent ? event.clientY : Math.max(12, window.innerHeight / 2 - 80)
-
-    nextTick(() => {
-        clampRepairItemInfoOverlayPosition()
-    })
+    const margin = 8
+    const spaceX = window.innerWidth - rect.width
+    const spaceY = window.innerHeight - rect.height
+    const x = event instanceof MouseEvent ? event.clientX + margin : spaceX / 2
+    const y = event instanceof MouseEvent ? event.clientY + margin : spaceY / 2
+    itemOverlay.value.x = Math.max(margin, Math.min(x, spaceX - margin))
+    itemOverlay.value.y = Math.max(margin, Math.min(y, spaceY - margin))
 }
 
 const addPurchaseEffect = (text: string, event: MouseEvent, error: boolean = false) => {
@@ -624,7 +536,7 @@ const addPurchaseEffect = (text: string, event: MouseEvent, error: boolean = fal
 }
 
 const buyItem = (item: NpcVendorCatalogItem, quantity: number, event: MouseEvent) => {
-    detailItem.value = null
+    hideItemOverlay()
     const npc = npcData.value ? NpcManager.npcs.get(npcData.value.id) : null
     if (!npc || npc.getDistanceFromMyPlayer() > NPC_PURCHASE_DISTANCE) {
         addPurchaseEffect(t('messages.npcUseOutOfRange'), event, true)
@@ -665,7 +577,7 @@ const buyHealerService = (service: NpcHealerService, event: MouseEvent) => {
 }
 
 const repairSelectedItem = (repairItem: RepairItem, event: MouseEvent) => {
-    hideRepairItemInfoOverlay()
+    hideItemOverlay()
     const npc = npcData.value ? NpcManager.npcs.get(npcData.value.id) : null
     if (!npc || npc.getDistanceFromMyPlayer() > NPC_PURCHASE_DISTANCE) {
         addPurchaseEffect(t('messages.npcUseOutOfRange'), event, true)
@@ -719,18 +631,6 @@ function openEnchantingService(service: 'purification' | 'enchanting') {
     enchantingService.value = service
 }
 
-const showItemDetails = (item: NpcVendorCatalogItem, event: MouseEvent | KeyboardEvent) => {
-    if (detailItem.value?.tp === item.tp && detailItem.value.cb === item.cb) {
-        detailItem.value = null
-        return
-    }
-    detailItem.value = item
-    const height = 160 + detailWeaponBonuses.value.length * 20 + (detailWeaponMagicStats.value.length ? 24 : 0)
-    detailOverlayPosition.value = event instanceof MouseEvent
-        ? {x: Math.max(8, Math.min(event.clientX + 8, window.innerWidth - 280)), y: Math.max(8, Math.min(event.clientY + 8, window.innerHeight - height))}
-        : {x: Math.max(12, window.innerWidth / 2 - 135), y: Math.max(12, (window.innerHeight - height) / 2)}
-}
-
 const openDialog = (data: NpcUseData & {initialFeature?: string}) => {
     if (purificationDialog.value?.pendingAttempt) return
     enchantingService.value = null
@@ -753,7 +653,7 @@ const closeDialog = () => {
     enchantingService.value = null
     questPage.value = null
     questReplyPending.value = false
-    hideItemOverlays()
+    hideItemOverlay()
     bankLoading.value = false
     BankManager.clear()
     dialogVisible.value = false
@@ -816,6 +716,8 @@ defineExpose({openDialog})
 .npc-use-gold .ui-gold-text-gradient { text-shadow: none; }
 .npc-use-gold img { width: 18px; height: 18px; object-fit: contain; }
 .npc-use-content-shell { display: flex; flex-direction: column; width: 100%; height: min(550px, max(144px, calc(85dvh - 2 * var(--window-inset) - 155px))); box-sizing: border-box; padding: var(--space-md); gap: var(--space-md); overflow: hidden; }
+:deep(.dialog-content:has(.transfer-bag)) { display: flex; flex-direction: column; overflow: hidden; }
+.npc-use-content-shell:has(.transfer-bag) { height: 550px; min-height: 0; }
 .npc-use-content-shell:has(.conversation-layout) { height: auto; padding: 0; }
 .npc-use-category-tabs { display: flex; flex-wrap: wrap; gap: var(--space-compact); flex: 0 0 auto; }
 .npc-use-tab { min-width: 82px; }
@@ -931,25 +833,6 @@ defineExpose({openDialog})
 }
 
 .npc-use-empty-state { display: flex; flex: 1 1 auto; align-items: center; justify-content: center; color: rgb(var(--ui-dark)); font-size: 14px; }
-.npc-vendor-item-overlay { position: fixed; z-index: 2100; width: 270px; box-sizing: border-box; padding: var(--space-md); border: 1px solid rgb(var(--ui-dark)); background: rgba(15, 11, 8, 0.96); color: var(--paper); text-align: left; box-shadow: 0 10px 22px var(--shadow-heavy); }
-.npc-vendor-overlay-name { font-size: 12px; font-weight: 700; }
-.npc-vendor-overlay-category-row { display: flex; justify-content: flex-end; margin-top: var(--space-compact); }
-.npc-vendor-overlay-durability { color: rgb(var(--ui-dark)); font-size: 12px; }
-.npc-vendor-overlay-durability strong { color: inherit; }
-.npc-vendor-overlay-durability.item-durability--worn { color: rgb(var(--ui-attribute-agility)); }
-.npc-vendor-overlay-durability.item-durability--warning { color: rgb(var(--ui-durability-warning)); }
-.npc-vendor-overlay-durability.item-durability--danger { color: rgb(var(--ui-durability-danger)); }
-.npc-vendor-overlay-durability.item-durability--critical { color: rgb(var(--ui-danger)); }
-.npc-vendor-overlay-stats { display: grid; grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr); gap: var(--space-xs) var(--space-md); margin-top: var(--space-sm); font-size: 12px; color: rgb(var(--ui-dark)); }
-.npc-vendor-overlay-magic { grid-template-columns: auto auto; }
-.npc-vendor-overlay-stats > .weapon-attack { grid-column: 1; }
-.npc-vendor-overlay-stats > span { display: flex; justify-content: space-between; gap: var(--space-sm); }
-.npc-vendor-overlay-magic > span { gap: var(--space-xs); }
-.npc-vendor-overlay-stats strong { color: var(--paper); }
-.npc-vendor-weapon-bonus { grid-column: 1 / -1; }
-.npc-vendor-overlay-stats > span:not(.npc-vendor-weapon-bonus) + .npc-vendor-weapon-bonus { border-top: var(--edge); padding-top: var(--space-compact); }
-.npc-vendor-overlay-stats .npc-vendor-weapon-bonus strong { color: inherit; white-space: nowrap; }
-.npc-vendor-overlay-muted { margin-top: var(--space-sm); color: rgb(var(--ui-dark)); font-size: 12px; }
 .npc-purchase-effect { position: fixed; z-index: 2101; pointer-events: none; color: #ff6262; font-size: 21px; font-weight: 700; line-height: 1; text-shadow: 0 2px 3px var(--black); animation: npc-purchase-float 750ms ease-out forwards; }
 .npc-purchase-effect-error { color: #ff8a63; font-size: 14px; }
 @keyframes npc-purchase-float { from { transform: translate(-50%, -50%); opacity: 1; } to { transform: translate(-50%, calc(-50% - 42px)); opacity: 0; } }

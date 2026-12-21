@@ -22,7 +22,7 @@
 import { ref } from 'vue'
 import Backpack from '../vue/views/inventory/backpack.vue'
 import EquipSet from '../vue/views/inventory/equipSet.vue'
-import { getEquipSetNecklaceSvg, getEquipSetArmsSvg, getEquipSetHandSvg, getEquipSetLegsSvg, getEquipSetArmorSvg, getEquipSetRingSvg } from '../vue/icons/icons'
+import {equipmentSlots, type EquipSlotView} from '../vue/views/inventory/equipmentSlots'
 defineProps<{ storage: boolean, slotCount: number }>()
 const selected = ref<number | null>(null)
 const selectedColumn = ref(0)
@@ -46,22 +46,17 @@ const stackCount = (index: number) => index === 2 ? 12 : null
 const durability = (index: number) => index === 0 ? 'warning' : index === 1 ? 'danger' : index === 4 ? 'critical' : null
 const durabilityPercent = (index: number) => index === 0 ? 35 : index === 1 ? 15 : index === 4 ? 5 : null
 const select = (index: number, column: number) => { selected.value = index; selectedColumn.value = column }
-const equipSlots = [
-    { key: 'head', className: 'slot-helmet', image: images[0], rarity: 'green' as const, emptyHtml: '', markers: [], durabilityStatus: null, durabilityPercent: null },
-    { key: 'neck', className: 'slot-necklace', image: null, emptyHtml: getEquipSetNecklaceSvg('icon-equipset icon-equipset-slot', 'preview-neck'), markers: [], durabilityStatus: null, durabilityPercent: null },
-    { key: 'arms', className: 'slot-arms-armor', image: null, emptyHtml: getEquipSetArmsSvg('icon-equipset icon-equipset-slot', 'preview-arms'), markers: [], durabilityStatus: null, durabilityPercent: null },
-    { key: 'body', className: 'slot-body', image: null, emptyHtml: getEquipSetArmorSvg('icon-equipset icon-equipset-slot', 'preview-body'), markers: [], durabilityStatus: null, durabilityPercent: null },
-    { key: 'ring', className: 'slot-left-ring', image: null, emptyHtml: getEquipSetRingSvg('icon-equipset icon-equipset-slot', 'preview-ring'), markers: [], durabilityStatus: null, durabilityPercent: null },
-    { key: 'ring2', className: 'slot-right-ring', image: null, emptyHtml: getEquipSetRingSvg('icon-equipset icon-equipset-slot', 'preview-ring2'), markers: [], durabilityStatus: null, durabilityPercent: null },
-    { key: 'left', className: 'slot-left-hand', image: null, emptyHtml: getEquipSetHandSvg('icon-equipset icon-equipset-slot', 'preview-left'), markers: [], durabilityStatus: null, durabilityPercent: null },
-    { key: 'right', className: 'slot-right-hand', image: images[1], rarity: 'blue' as const, emptyHtml: '', markers: [], durabilityStatus: null, durabilityPercent: null },
-    { key: 'legs', className: 'slot-legs', image: null, emptyHtml: getEquipSetLegsSvg('icon-equipset icon-equipset-slot', 'preview-legs'), markers: [], durabilityStatus: null, durabilityPercent: null },
-]
+const equipSlots: EquipSlotView[] = equipmentSlots.map(slot => ({
+    ...slot,
+    image: slot.key === 'HEAD' ? images[0] : slot.key === 'R_HAND' ? images[1] : null,
+    rarity: slot.key === 'HEAD' ? 'green' : slot.key === 'R_HAND' ? 'blue' : undefined,
+    markers: [], durabilityStatus: null, durabilityPercent: null,
+}))
 </script>
 
 <style>
 .inventory-skin-preview { position: relative; padding: 8px; }
-.inventory-layout.inventory-skin-preview-layout { height: 340px; }
+.inventory-layout.inventory-skin-preview-layout { display: flex; height: 340px; --slot-size-factor: .4; }
 .inventory-skin-preview-storage { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
 .inventory-skin-preview-storage > div { min-width: 0; }
 .inventory-skin-preview-storage .inventory-panel { width: 100%; padding: 0; height: 340px; }

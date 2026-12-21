@@ -96,7 +96,7 @@ test('inventory and vendor list power and wand speed first, with only elemental 
     const {WeaponsCodebookData, getWeaponMagicAttributes} = loadTsWithStubs('../../server/darkenlight_server/src/character/items/codebook/weaponsCodebook.ts')
     for (const locale of ['cs', 'en']) {
         const labels = require(`../src/i18n/locales/${locale}.json`)
-        const {getWeaponMagicStats, getItemBonusRows, getItemTooltipData} = loadTsWithStubs('src/vue/views/inventory/itemTooltip.ts', {
+        const {getWeaponMagicStats, getItemTooltipData} = loadTsWithStubs('src/vue/views/inventory/itemTooltip.ts', {
             '@/data/items/enchantmentColors': enchantmentColors,
             '@/data/items/item': {getItemRarity: () => null},
             '@/i18n': {getLocale: () => locale, t: key => key.split('.').reduce((value, part) => value[part], labels)},
@@ -109,15 +109,14 @@ test('inventory and vendor list power and wand speed first, with only elemental 
         assert.equal(getWeaponMagicStats({atts: new Map(Object.entries(perfect.atts)), weaponCategory: 'WAND'})[0].value, '14')
         for (const cb of WeaponsCodebookData.filter(cb => cb.magicPower)) {
             const atts = getWeaponMagicAttributes(cb)
-            const vendor = {atts, wCat: cb.category}
+            const vendor = getItemTooltipData({tp: 'W', name: cb.name, atts, wCat: cb.category})
             const inventory = getItemTooltipData({cbType: 'W', name: cb.name, atts: new Map(Object.entries(atts)), weaponCategory: cb.category})
             const stats = [{label: labels.character.magicPower, value: String(cb.magicPower)}]
             const percent = locale === 'cs' ? '+20\u00a0%' : '+20%'
             if (cb.category === 'WAND') stats.push({label: labels.character.magicSpeed, value: percent})
             assert.deepEqual(inventory.weaponMagicStats, stats)
-            assert.deepEqual(getWeaponMagicStats(vendor), stats)
-            const rows = getItemBonusRows(vendor, 'W')
-            assert.deepEqual(inventory.bonusRows, rows)
+            assert.deepEqual(vendor, inventory)
+            const rows = vendor.bonusRows
             if (cb.magicPowerSchool === 'arcane') {
                 assert.deepEqual(rows, [])
             } else {
@@ -126,6 +125,23 @@ test('inventory and vendor list power and wand speed first, with only elemental 
                 assert.equal(rows[0].value, percent)
             }
         }
+    }
+})
+
+test('physical weapons have matching slots, icons and Czech and English names in all materials', () => {
+    const {WeaponsCodebookData, isSpellWeapon} = loadTsWithStubs('../../server/darkenlight_server/src/character/items/codebook/weaponsCodebook.ts')
+    const cs = require('../src/i18n/locales/cs_items.json')
+    const weapons = WeaponsCodebookData.filter(cb => !isSpellWeapon(cb.category))
+    assert.equal(new Set(weapons.map(cb => cb.modelId)).size, 24)
+    assert.equal(new Set(weapons.map(cb => cb.url)).size, 24 * 6)
+    for (const cb of weapons) {
+        const item = Item.fromData({id: 1, cb: cb.id, tp: 'W', mId: cb.modelId, matId: cb.materialId,
+            name: cb.name, img: cb.url, wCat: cb.category, hReq: cb.handsRequired, atts: {qual: 100}})
+        assert.equal(item.slotInfo.modelId, cb.modelId)
+        assert.equal(item.isTwoHanded(), cb.handsRequired === 2, cb.name)
+        assert.ok(cs.items.weapons[cb.name] && messages.items.weapons[cb.name], cb.name)
+        assert.equal(item.name, 'Perfect ' + messages.items.weapons[cb.name])
+        assert.ok(readFileSync(join(__dirname, '../public', item.imgUrl)).length > 0)
     }
 })
 

@@ -10,8 +10,8 @@
                 :class="['equip-slot', slot.className, slot.durabilityStatus ? `item-durability--${slot.durabilityStatus}` : null, { 'equip-slot--tooltip-active': activeSlotKey === slot.key }]"
                 @pointerdown="emit('slot-pointerdown', slot.key, $event)"
             >
-                <div v-if="!slot.image" v-html="slot.emptyHtml"></div>
-                <template v-if="slot.image">
+                <EquipmentSlotIcon v-if="!slot.image" :slot="slot.key" />
+                <template v-else>
                     <img :src="slot.image" :alt="`${slot.key} item`" class="equip-item-image" />
                     <ItemSlotPips :count="slot.openEnchantSlots" :custom="slot.customEnchantments" />
                     <span
@@ -19,70 +19,38 @@
                         class="item-durability-indicator"
                         :style="{ width: `${slot.durabilityPercent}%` }"
                     ></span>
-                    <img
-                        v-for="marker in slot.markers"
-                        :key="`${slot.key}-${marker}`"
-                        :src="getWeaponSetupMarkerImage(marker)"
-                        :alt="`${marker} weapon setup marker`"
-                        :class="['weapon-setup-marker', `weapon-setup-marker-${marker}`]"
-                    />
+                    <span v-for="marker in slot.markers" :key="marker" class="weapon-setup-marker">{{ weaponSetLabels[marker] }}</span>
                 </template>
             </div>
 
-            <div
-                v-if="showWeaponSetups"
-                :class="['equip-slot', 'equip-slot-weapon-setup', 'slot-weapon-setup-primary', { pressed: weaponSetupPressed.primary }]"
-                @pointerdown.prevent="emit('weapon-setup-pointerdown', 'primary', $event)"
-                @pointerup.prevent="emit('weapon-setup-pointerup', 'primary', $event)"
-                @pointercancel.prevent="emit('weapon-setup-pointercancel', 'primary')"
-                @pointerleave.prevent="emit('weapon-setup-pointercancel', 'primary')"
-            >
-                <img :src="weaponSetupImages.primary" alt="Primary weapon setup" class="equip-item-image weapon-setup-image" />
-            </div>
-
-            <div
-                v-if="showWeaponSetups"
-                :class="['equip-slot', 'equip-slot-weapon-setup', 'slot-weapon-setup-secondary', { pressed: weaponSetupPressed.secondary }]"
-                @pointerdown.prevent="emit('weapon-setup-pointerdown', 'secondary', $event)"
-                @pointerup.prevent="emit('weapon-setup-pointerup', 'secondary', $event)"
-                @pointercancel.prevent="emit('weapon-setup-pointercancel', 'secondary')"
-                @pointerleave.prevent="emit('weapon-setup-pointercancel', 'secondary')"
-            >
-                <img :src="weaponSetupImages.secondary" alt="Secondary weapon setup" class="equip-item-image weapon-setup-image" />
-            </div>
+            <template v-if="showWeaponSetups">
+                <button v-for="(label, setup) in weaponSetLabels" :key="setup" type="button"
+                    class="equip-slot equip-slot-weapon-setup" :class="['slot-weapon-setup-' + setup, {pressed: weaponSetupPressed[setup]}]"
+                    :aria-label="t('interface.set') + ' ' + label"
+                    @pointerdown.prevent="emit('weapon-setup-pointerdown', setup, $event)"
+                    @pointerup.prevent="emit('weapon-setup-pointerup', setup, $event)"
+                    @pointercancel.prevent="emit('weapon-setup-pointercancel', setup)"
+                    @pointerleave.prevent="emit('weapon-setup-pointercancel', setup)"
+                    @click="keyboardActivate(setup, $event)">
+                    <span>{{ label }}</span>
+                </button>
+            </template>
         </div>
     </div>
 </template>
 
 <script setup lang="ts">
-import type {EnchantmentKind, EquipmentRarity} from '@game/character/items/enchantments'
+import {t} from '@/i18n'
+import {weaponSetLabels, type EquipSlotView, type WeaponSetupType} from './equipmentSlots'
+import EquipmentSlotIcon from './EquipmentSlotIcon.vue'
 import ItemSlotPips from './ItemSlotPips.vue'
-
-type WeaponSetupType = 'primary' | 'secondary'
-type WeaponMarker = WeaponSetupType
-
-type EquipSlotView = {
-    rarity?: EquipmentRarity
-    weapon?: string
-    openEnchantSlots?: number
-    customEnchantments?: readonly EnchantmentKind[]
-    key: string
-    className: string
-    image: string | null
-    emptyHtml: string
-    markers: WeaponMarker[]
-    durabilityStatus: string | null
-    durabilityPercent: number | null
-}
 
 withDefaults(defineProps<{
     equipSlots: EquipSlotView[]
-    weaponSetupImages?: Record<WeaponSetupType, string>
     weaponSetupPressed?: Record<WeaponSetupType, boolean>
     showWeaponSetups?: boolean
     activeSlotKey?: string | null
 }>(), {
-    weaponSetupImages: () => ({primary: '', secondary: ''}),
     weaponSetupPressed: () => ({primary: false, secondary: false}),
     showWeaponSetups: true,
     activeSlotKey: null,
@@ -94,21 +62,7 @@ const emit = defineEmits([
     'weapon-setup-pointerup',
     'weapon-setup-pointercancel',
 ])
-
-const getWeaponSetupMarkerImage = (setupType: WeaponMarker) => {
-    return setupType === 'primary'
-        ? '/images/icons/buttons/btn_romanian1.png'
-        : '/images/icons/buttons/btn_romanian2.png'
+function keyboardActivate(setup: WeaponSetupType, event: MouseEvent) {
+    if (event.detail === 0) emit('weapon-setup-pointerup', setup, event)
 }
 </script>
-
-<style scoped>
-.weapon-setup-image {
-    transition: filter 0.2s ease;
-}
-
-.equip-slot-weapon-setup:hover .weapon-setup-image,
-.equip-slot-weapon-setup.pressed .weapon-setup-image {
-    filter: brightness(0.75);
-}
-</style>

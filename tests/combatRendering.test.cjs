@@ -139,7 +139,7 @@ test('sitting shares one bench lookup every five frames and movement interrupts 
     }
 })
 
-test('every wand uses light mace swings and every staff uses warhammer swings', () => {
+test('new weapon models share their family attacks and magic weapons keep their melee animations', () => {
     const items = loadModule('data/items/item.ts', {
         './weaponEffect': weaponEffects,
         '@game/character/items/codebook/armorsCodebook': {LeatherArmorModelIds: {}},
@@ -151,8 +151,17 @@ test('every wand uses light mace swings and every staff uses warhammer swings', 
         greatAxeAttackAnim: 'heavy', twoHandedSwordAttackAnim: 'two-handed', twoHandedSwordAttackAnim2: 'two-handed2',
     })
     const swings = (modelId, weaponCategory) => model.getWeaponAttackAnimations({
-        modelId, weaponCategory, slotInfo: slots.getById(modelId),
+        weaponCategory, slotInfo: slots.getById(modelId), isTwoHanded: () => false,
     })
+    for (const [key, reference, category] of [
+        ['SABER', 'LONGSWORD', 'SWORD'], ['FALCHION', 'BROADSWORD', 'SWORD'],
+        ['TWO_HANDED_SWORD', 'GREATSWORD', 'SWORD'],
+        ['BEARDED_HAND_AXE', 'HAND_AXE', 'AXE'], ['DOUBLE_BIT_HAND_AXE', 'BATTLE_AXE', 'AXE'],
+        ['GUARD_SPEAR', 'HUNTING_SPEAR', 'POLEARM'], ['BARDICHE', 'HALBERD', 'POLEARM'],
+        ['RANGER_BOW', 'RECURVE_BOW', 'BOW'],
+    ]) {
+        assert.deepEqual(swings(slots[key].modelId, category), swings(slots[reference].modelId, category), key)
+    }
     for (const {modelId, category} of items.magicWeaponModels) {
         const reference = category === WeaponCategories.WAND ? slots.LIGHT_MACE : slots.WARHAMMER
         assert.deepEqual(swings(modelId, category), swings(reference.modelId, WeaponCategories.MACE))
@@ -169,8 +178,8 @@ test('autoattacks blend into combat idle and back into a new swing even during t
         '@/babylon/animations/animation': animations,
         './humanModelRig': rig,
         '@/utils/utils': {Utils: {rollDice: () => 0}},
-        '@/data/items/item': {WeaponTypes: {SWORD: 'sword', TWO_HANDED_SWORD: 'greatsword'}, WeaponCategories: {AXE: 'axe'},
-            EquipSlotModelsCb: {HALBERD: {modelId: 1}}},
+        '@/data/items/item': {WeaponTypes: {SWORD: 'sword', TWO_HANDED_SWORD: 'greatsword'},
+            WeaponCategories: {AXE: 'axe', POLEARM: 'polearm'}},
     })
     try {
         for (const {shortGap, animateIdle} of [
