@@ -14,22 +14,22 @@ import { PowerStrike, PreciseShot } from '@/network/messages'
 import { GameClasses } from '@/data/gameClass'
 import { WeaponCategories } from '@/data/items/item'
 import type { Attackable } from '@/GameManager'
-import { isItemIconUrl } from '@/gui/uiIconManager'
 
 const powerStrikeIconSuffixByWeaponCategory: Partial<Record<string, string>> = {
     [WeaponCategories.SWORD]: 'sword',
     [WeaponCategories.AXE]: 'axe',
     [WeaponCategories.POLEARM]: 'spear',
     [WeaponCategories.MACE]: 'mace',
-    [WeaponCategories.WAND]: 'mace',
+    [WeaponCategories.WAND]: 'wand',
+    [WeaponCategories.STAFF]: 'wand',
 }
 
 const autoAttackIconByWeaponCategory: Partial<Record<string, string>> = {
     [WeaponCategories.AXE]: 'btn_attack_axe',
     [WeaponCategories.POLEARM]: 'btn_attack_spear',
     [WeaponCategories.MACE]: 'btn_attack_mace',
-    [WeaponCategories.WAND]: 'btn_attack_mace',
-    [WeaponCategories.STAFF]: 'btn_attack_mace',
+    [WeaponCategories.WAND]: 'btn_attack_wand',
+    [WeaponCategories.STAFF]: 'btn_attack_staff',
     [WeaponCategories.BOW]: 'btn_attack_ranged',
 }
 
@@ -186,7 +186,7 @@ class ActionButton {
             this.htmlEl!.appendChild(img)
         }
         const iconUrl = directPath ? imageSrc : this.resolveImagePath(imageSrc)
-        this.htmlEl!.classList.toggle('action-button--item', directPath || isItemIconUrl(iconUrl))
+        this.htmlEl!.classList.toggle('action-button--item', directPath)
         img.src = iconUrl
     }
 
@@ -228,10 +228,6 @@ class ActionButton {
     }
 
     refreshConsumableImage() {
-        if (this.actionBinding?.name === CharacterActions.MANA_POTION.name) {
-            this.setImage(CharacterActions.MANA_POTION.image)
-            return
-        }
         const consumableCbId = ActionButtonsManager.getBoundConsumableCbId(this.actionBinding)
         if (consumableCbId !== null) {
             this.setImage(ActionButtonsManager.getConsumableItemImage(consumableCbId), true)
@@ -278,7 +274,6 @@ class ActionButton {
     }
 
     resolveImagePath(imageSrc: string) {
-        if (imageSrc === CharacterActions.MANA_POTION.image) return ActionButtonsManager.getManaPotionImage()
         if (imageSrc == CharacterActions.AUTO_ATTACK.image) {
             const categoryIcon = autoAttackIconByWeaponCategory[MyPlayer.myChar?.getWeapon()?.weaponCategory ?? '']
             if (categoryIcon) {
@@ -849,16 +844,10 @@ export const ActionButtonsManager = {
         return Number.isFinite(cbId) ? cbId : null
     },
 
-    getConsumableItemImage(cbId: number, fallback = '/images/icons/buttons/btn_heal_potion.png'): string {
+    getConsumableItemImage(cbId: number): string {
         const imageUrl = InventoryManager.inventory.find(item => item.cbType === 'R' && item.cbId === cbId)?.imgUrl
-        if (!imageUrl) return fallback
+        if (!imageUrl) return '/images/icons/buttons/btn_heal_potion.png'
         return imageUrl.startsWith('/') ? imageUrl : `/${imageUrl}`
-    },
-
-    getManaPotionImage(): string {
-        const fallback = CharacterActions.MANA_POTION.image
-        const cbId = ConsumableHelper.getStrongestManaPotionId()
-        return cbId === undefined ? fallback : this.getConsumableItemImage(cbId, fallback)
     },
 
     startActionButtonCapture(handler: (index: number) => void) {

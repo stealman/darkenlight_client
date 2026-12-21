@@ -1,6 +1,8 @@
 // Shared by the Vite asset build and development-time canvas renderer.
 export function prepareUiIcon(context, imagePath, saturation) {
-    if (saturation === 1 || imagePath.startsWith('/images/items/armor/') ||
+    if (saturation === 1 || imagePath.startsWith('/images/icons/buttons/') ||
+        imagePath.startsWith('/images/icons/affects/') || imagePath.startsWith('/images/icons/attributes/') ||
+        imagePath.startsWith('/images/items/armor/') ||
         imagePath.startsWith('/images/items/resources/essences/')) return
 
     const {width, height} = context.canvas

@@ -7,7 +7,7 @@ const ts = require('typescript')
 const {createCanvas, loadImage} = require('@napi-rs/canvas')
 const {collectUiImages} = require('../build/uiImages.cjs')
 
-test('build emits deterministic smooth PNGs, retaining transparency and original armor and gem colors', async t => {
+test('build emits deterministic smooth PNGs, retaining transparency and original HUD, armor and gem colors', async t => {
     const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'darkenlight-ui-images-'))
     t.after(() => {
         assert.ok(path.resolve(directory).startsWith(path.join(os.tmpdir(), 'darkenlight-ui-images-')))
@@ -17,7 +17,8 @@ test('build emits deterministic smooth PNGs, retaining transparency and original
     const context = canvas.getContext('2d')
     context.fillStyle = '#ff0000'
     context.fillRect(3, 3, 6, 6)
-    const entries = ['/images/icons/test.png', '/images/items/armor/test.png', '/images/items/resources/essences/test.png']
+    const entries = ['/images/icons/test.png', '/images/icons/buttons/test.png', '/images/icons/affects/test.png',
+        '/images/icons/attributes/test.png', '/images/items/armor/test.png', '/images/items/resources/essences/test.png']
         .map(imagePath => ({imagePath}))
     for (const {imagePath} of entries) {
         const target = path.join(directory, imagePath.slice(1))
@@ -53,7 +54,7 @@ test('build emits deterministic smooth PNGs, retaining transparency and original
         const smooth = result.files.find(file => `/${file.fileName}` === urls)
         context.clearRect(0, 0, 12, 12)
         context.drawImage(await loadImage(smooth.source), 0, 0)
-        assert.deepEqual([...context.getImageData(5, 5, 1, 1).data], imagePath.includes('/icons/') ? [195, 16, 16, 255] : [255, 0, 0, 255])
+        assert.deepEqual([...context.getImageData(5, 5, 1, 1).data], imagePath === '/images/icons/test.png' ? [195, 16, 16, 255] : [255, 0, 0, 255])
     }
     await assert.rejects(collectUiImages(directory, [{imagePath: '/missing.png'}]))
 })

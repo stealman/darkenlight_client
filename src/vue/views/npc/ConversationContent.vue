@@ -25,7 +25,6 @@
                     :class="{ 'conversation-rewards--waiting': index === lines.length - 1 && speaking }">
                     {{ t(hint.text) }}
                     <img v-if="hint.icon" :src="hint.icon" alt="" />
-                    <span v-else-if="hint.iconSvg" class="conversation-hint-icon hud-icon-palette" v-html="hint.iconSvg"></span>
                 </p>
             </div>
             <p v-if="page.error" class="conversation-error" role="alert">{{ t(page.error) }}</p>
@@ -48,14 +47,12 @@ import {CharacterActions} from '@/data/actions/characterActions'
 import {AudioManager} from '@/babylon/audio/audioManager'
 import {QUEST_MARKER_STAR} from '@/gui/questMarkers'
 import {useI18n} from '@/i18n'
-import {getHudBackpackSvg} from '@/vue/icons/icons'
 import {getItemImage} from '@/vue/views/inventory/itemTooltip'
 import ItemSlotPips from '@/vue/views/inventory/ItemSlotPips.vue'
 
 const props = defineProps<{page: ConversationPage, busy: boolean, chat?: boolean, heading?: string}>()
 const emit = defineEmits<{reply: [id: string]}>()
 const {t} = useI18n()
-const backpackIcon = getHudBackpackSvg('icon-conversation-backpack')
 const transcript = ref<HTMLElement>()
 const replyList = ref<HTMLElement>()
 const spokenText = computed(() => t(props.page.text))
@@ -66,7 +63,7 @@ const revealedText = computed(() => letters.value.slice(0, visibleCount.value).j
 const remainingText = computed(() => letters.value.slice(visibleCount.value).join(''))
 const lines = computed(() => [...(props.page.history ?? []), props.page].map(line => {
     const items = (line.rewards ?? []).map(item => Item.fromData({...item, atts: new Map(Object.entries(item.atts))}))
-    const hints: {text: string, icon?: string, iconSvg?: string}[] = []
+    const hints: {text: string, icon?: string}[] = []
     if (line.tutorialHint) {
         hints.push({text: line.tutorialHint})
     }
@@ -74,7 +71,7 @@ const lines = computed(() => [...(props.page.history ?? []), props.page].map(lin
         hints.push({text: line.partyInviteHint, icon: '/images/icons/buttons/btn_party_invite.png'})
     }
     if (line.equipRewardHint && items.length) {
-        hints.push({text: 'story.escapeMine.conversation.equipRewardHint', iconSvg: backpackIcon})
+        hints.push({text: 'story.escapeMine.conversation.equipRewardHint', icon: '/images/icons/buttons/btn_backpack.png'})
     }
     if (line.switchRewardWeaponsHint) {
         hints.push({text: 'story.escapeMine.conversation.switchRewardWeaponsHint',
@@ -202,13 +199,11 @@ watch([() => props.page, () => props.busy], async ([, busy]) => {
     color: rgb(var(--ui-dark));
     font-size: var(--font-small);
 }
-.conversation-hint img, .conversation-hint-icon {
+.conversation-hint img {
     width: 22px;
     height: 22px;
     vertical-align: middle;
 }
-.conversation-hint-icon { display: inline-block; }
-.conversation-hint-icon :deep(svg) { display: block; width: 100%; height: 100%; }
 .conversation-rewards--reveal li {
     animation: conversation-reward-in 240ms ease-out both;
     animation-delay: calc(var(--reward-index) * 70ms);

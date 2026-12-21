@@ -19,39 +19,6 @@ const barHeight = fillHeight + 2 * rim
 const alertWidth = 28
 const alertHeight = 36
 
-function createAggroIcon() {
-    const theme = getComputedStyle(document.documentElement)
-    const color = (token: string) => theme.getPropertyValue(token).trim()
-    const {canvas, ctx} = createOverlayRaster(alertWidth, alertHeight)
-    const gem = new Path2D('M14 5 L18 8 L15.5 20 L14 21 L12.5 20 L10 8 Z M14 25 L17 28 L14 31 L11 28 Z')
-    const edge = ctx.createLinearGradient(0, 5, 0, 31)
-    edge.addColorStop(0, color('--gold-bright'))
-    edge.addColorStop(.45, color('--hud-light'))
-    edge.addColorStop(.65, color('--hud-mid'))
-    edge.addColorStop(.78, color('--gold-bright'))
-    edge.addColorStop(1, color('--hud-mid'))
-    ctx.lineJoin = 'round'
-    ctx.shadowColor = color('--hud-danger-dark')
-    ctx.shadowBlur = 4 * (window.devicePixelRatio || 1)
-    ctx.strokeStyle = color('--ink')
-    ctx.lineWidth = 4
-    ctx.stroke(gem)
-    ctx.shadowBlur = 0
-    ctx.strokeStyle = edge
-    ctx.lineWidth = 1.7
-    ctx.stroke(gem)
-    const face = ctx.createLinearGradient(10, 8, 15, 17)
-    face.addColorStop(0, color('--hud-danger-light'))
-    face.addColorStop(.8, color('--hud-danger'))
-    ctx.fillStyle = face
-    ctx.fill(gem)
-    ctx.fillStyle = color('--hud-danger-dark')
-    ctx.fill(new Path2D('M14 10 L18 8 L15.5 20 L14 21 Z M14 28 L17 28 L14 31 L11 28 Z'))
-    ctx.fillStyle = color('--hud-danger-light')
-    ctx.fill(new Path2D('M14 5 L18 8 L14 10 L10 8 Z M14 25 L14 28 L11 28 Z'))
-    return canvas
-}
-
 // Keep the bronze rim and reflections out of the per-actor drawing loop.
 function createHealthBars() {
     const theme = getComputedStyle(document.documentElement)
@@ -98,13 +65,14 @@ export class OverlayIndicators {
     private bars!: ReturnType<typeof createHealthBars>
     animatedHpBars = new WeakMap<object, AnimatedHpBar>()
     monsterAggroAlerts = new Map<number, {worldId: number, startedAt: number}>()
-    private aggroAlertIcon!: HTMLCanvasElement
+    private aggroAlertIcon!: HTMLImageElement
 
     constructor(private readonly view: OverlayCanvasView) {}
 
     initialize() {
         this.bars = createHealthBars()
-        this.aggroAlertIcon = createAggroIcon()
+        this.aggroAlertIcon = new Image()
+        this.aggroAlertIcon.src = '/images/gui/aggro.png'
     }
 
     reset() {
@@ -121,7 +89,6 @@ export class OverlayIndicators {
         if (!this.monsterAggroAlerts.size) return
         const ctx = this.view.ctx!
         const dpr = window.devicePixelRatio || 1
-        if (this.aggroAlertIcon.width !== Math.ceil(alertWidth * dpr)) this.aggroAlertIcon = createAggroIcon()
         ctx.save()
         for (const [id, alert] of this.monsterAggroAlerts) {
             const age = Math.max(0, time - alert.startedAt)
@@ -130,7 +97,7 @@ export class OverlayIndicators {
                 this.monsterAggroAlerts.delete(id)
                 continue
             }
-            if (!monster || !MonsterManager.visibleMonsters.has(id)) continue
+            if (!monster || !MonsterManager.visibleMonsters.has(id) || !this.aggroAlertIcon.naturalWidth) continue
             const pos = monster.getNameTextNodeScreenPosition()
             if (!pos || !Number.isFinite(pos.x) || !Number.isFinite(pos.y)) continue
             // A single lift on acquisition, then hold still even when several monsters aggro together.

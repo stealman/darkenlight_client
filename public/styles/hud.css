@@ -4,7 +4,7 @@
 
 /* Profile selection comes from Settings. Device capabilities only seed the initial choice. */
 #hud-dock { display: contents; }
-.hud-frame-defs, .hud-resource, .target-vines, .party-health, .action-button kbd, .hud-menu-symbol { display: none; }
+.hud-frame-defs, .hud-resource, .target-vines, .party-health, .action-button kbd { display: none; }
 #app[data-device] #gui-buttons .gui-action-button {
     width: var(--hud-menu-size, var(--hud-button-size));
     height: var(--hud-menu-size, var(--hud-button-size));
@@ -15,12 +15,6 @@
     to { opacity: 1; }
 }
 
-#gui-buttons, #system-buttons, .hud-icon-palette {
-    --icon-glint: color-mix(in srgb, var(--hud-text) 62%, var(--hud-light));
-    --icon-metal: var(--hud-light);
-    --icon-shade: color-mix(in srgb, var(--hud-mid) 60%, var(--hud-shadow));
-    --icon-ink: var(--hud-ink);
-}
 #btn-journal {
     cursor: var(--ui-cursor-pointer);
     background: var(--hud-plate);
@@ -28,7 +22,7 @@
     border-radius: var(--radius-sm);
     padding: var(--space-xs);
 }
-#btn-journal .hud-menu-symbol, .hud-menu-symbol svg {
+#btn-journal .hud-menu-symbol, #btn-journal .action-icon {
     display: block;
     width: 100%;
     height: 100%;
@@ -60,7 +54,7 @@
     --hud-party-width: 134px;
     --hud-player-name-size: 11px;
     --hud-target-name-size: 11px;
-    --affect-icon-size: 22px;
+    --affect-icon-size: 28px;
     --affect-icon-gap: 4px;
 }
 
@@ -73,8 +67,17 @@
     --hud-target-name-size: 14px;
     --hud-target-name-top: 8px;
     --hud-currency-font-size: 12px;
-    --affect-icon-size: 32px;
+    --affect-icon-size: 38px;
     --affect-icon-gap: 5px;
+}
+
+/* Keep the last badge inside the scrollable row between the two panels. */
+#app:is([data-device="PHONE"], [data-device="TABLET"]) #myStatusPanel .affectsIcons {
+    --step: calc(var(--affect-icon-size) + var(--affect-icon-gap));
+    max-width: round(down, max(100%, var(--step)), var(--step));
+    padding-inline: 0 var(--affect-icon-gap);
+    scroll-snap-type: x mandatory;
+    .affectIcon { scroll-snap-align: start; }
 }
 
 #app[data-device="DESKTOP"] {
@@ -83,7 +86,7 @@
     --hud-currency-icon-size: 22px;
     --hud-currency-font-size: 17px;
     --hud-party-width: 232px;
-    --affect-icon-size: 40px;
+    --affect-icon-size: 48px;
     --affect-icon-count-size: 16px;
     --affect-icon-count-font-size: 12px;
     --affect-icon-gap: 7px;
@@ -317,7 +320,7 @@
         --hud-target-name-left: 28px;
         --hud-target-hp-height: 12px;
         --hud-target-hp-bottom: 14px;
-        --affect-icon-size: 34px;
+        --affect-icon-size: 42px;
     }
     #selectedTargetPanel::before, #selectedTargetPanel::after { content: none; }
     .target-vines {
@@ -387,9 +390,6 @@
         line-height: 1.25;
     }
     #gui-buttons:is(.quest-unread, .objectives-unread) #btn-journal {
-        --icon-glint: var(--hud-text);
-        --icon-metal: var(--gold);
-        --icon-shade: var(--hud-light);
         &::before {
             inset: -2px;
             border: 1px solid var(--hud-text);
@@ -408,8 +408,6 @@
         }
     }
     #btn-backpack, #btn-journal { transform: translateX(calc(50% - 2px)); }
-    #gui-buttons .action-icon { display: none; }
-    .hud-menu-symbol { display: block; width: 100%; height: 100%; pointer-events: none; }
     #system-buttons {
         /* 45 degrees from the centre, clearing the rim and the edge of the screen. */
         --gear-radius: calc(var(--hud-menu-size) / 2);

@@ -95,7 +95,7 @@ export const CharacterActions = {
     AUTO_ATTACK: new CharacterAction('AUTO_ATTACK', 'btn_attack_sword', true, 'actions.autoAttackName',
         'actions.autoAttackDescription'),
 
-    POWER_STRIKE: new CharacterAction('POWER_STRIKE', 'btn_backpack', false, 'actions.powerStrikeName',
+    POWER_STRIKE: new CharacterAction('POWER_STRIKE', 'btn_power_strike_sword', false, 'actions.powerStrikeName',
         'actions.powerStrikeDescription'),
 
     PRECISE_SHOT: new CharacterAction('PRECISE_SHOT', 'btn_precise_shot', false, 'actions.preciseShotName',
@@ -117,7 +117,7 @@ export const CharacterActions = {
         'actions.healingPotionName',
         'actions.healingPotionDescription'),
 
-    MANA_POTION: new CharacterAction('MANA_POTION', '/images/items/resources/potions/mana.png', false,
+    MANA_POTION: new CharacterAction('MANA_POTION', 'btn_mana_potion', false,
         'actions.manaPotionName',
         'actions.manaPotionDescription'),
 

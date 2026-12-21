@@ -92,7 +92,6 @@
                                         :src="getActionImage(action.image)"
                                         :alt="action.nameLoc"
                                         class="action-option-icon"
-                                        :class="{ 'item-icon-frame': isItemIconUrl(action.image) }"
                                     />
                                     <div class="action-option-text">
                                         <strong :class="actionTitleClass(action.name)">{{ action.nameLoc }}</strong>
@@ -187,7 +186,7 @@ const getActionImage = (imageName: string) => {
         }
     }
 
-    return imageName.startsWith('/') ? imageName : `/images/icons/buttons/${imageName}.png`
+    return `/images/icons/buttons/${imageName}.png`
 }
 
 const openActionSelectionDialog = (index: number) => {

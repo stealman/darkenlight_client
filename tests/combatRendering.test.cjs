@@ -52,9 +52,9 @@ function loadWeaponEffects(core) {
 }
 
 test('aggro alert lifts once, clears the name and HP bar, and fades after five seconds', () => {
-    const {createCanvas, Path2D} = require('@napi-rs/canvas')
+    const {createCanvas} = require('@napi-rs/canvas')
     const globals = {
-        window: {devicePixelRatio: 1}, Path2D,
+        window: {devicePixelRatio: 1}, Image: class { naturalWidth = 112 },
         document: {createElement: () => createCanvas(1, 1)},
         getComputedStyle: () => ({getPropertyValue: () => '#ad382a'}),
     }
@@ -90,7 +90,8 @@ test('aggro alert lifts once, clears the name and HP bar, and fades after five s
     assert.ok(drawn[4].args[2] + height <= y + height - view.fontSize)
     globals.window.devicePixelRatio = 2
     overlay.renderMonsterAggroAlerts(5800)
-    assert.equal(drawn[5].args[0].width, icon.width * 2)
+    assert.equal(icon.src, '/images/gui/aggro.png')
+    assert.equal(drawn[5].args[0], icon)
     assert.deepEqual(drawn[5].args.slice(1), drawn[0].args.slice(1))
     assert.ok(drawn[5].alpha > 0 && drawn[5].alpha < drawn[0].alpha)
     overlay.renderMonsterAggroAlerts(6000)

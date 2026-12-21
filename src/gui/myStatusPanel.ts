@@ -3,7 +3,6 @@ import { classIcon } from './classIcon'
 import { MyPlayer } from '@/data/myPlayer'
 import { ClientAffectGroup } from '@/data/affects'
 import { TooltipOverlayContent, TooltipOverlayManager } from '@/gui/tooltipOverlayManager'
-import { isItemIconUrl } from '@/gui/uiIconManager'
 import { getLocale, t } from '@/i18n'
 import { getMealBonusRows } from '@/data/items/mealBonuses'
 import { Settings } from '@/settings/settings'
@@ -238,7 +237,6 @@ export const MyStatusPanel = {
             const iconUrl = affectGroup.getImageUrl()
             if (imageEl.getAttribute('src') !== iconUrl) imageEl.src = iconUrl
             imageEl.style.display = iconUrl ? 'block' : 'none'
-            iconEl.classList.toggle('affectIcon--item', isItemIconUrl(iconUrl))
         }
 
         let countEl = iconEl.querySelector('.affectIconCount') as HTMLSpanElement | null

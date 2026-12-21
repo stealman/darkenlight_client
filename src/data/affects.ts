@@ -71,8 +71,6 @@ export class ClientAffectGroup {
     }
 
     getImageUrl() {
-        const meal = this.af.find(affect => affect.data[0] === 2)?.meal
-        if (meal) return `/images/items/resources/${meal.image}.png`
         return this.getDefinition()?.getImageUrl() ?? ''
     }
 
@@ -167,13 +165,13 @@ export class PubliclyVisibleAffect {
 export const AffectGroups = {
     1: new AffectGroupDefinition(1, 'tired', 'affects/tired', true, false),
     2: new AffectGroupDefinition(2, 'meal', 'affects/meal', false),
-    3: new AffectGroupDefinition(3, 'resting', 'buttons/btn_rest', false, false),
+    3: new AffectGroupDefinition(3, 'resting', 'affects/resting', false, false),
     4: new AffectGroupDefinition(4, 'flameArrows', 'affects/flame_arrow', false),
     5: new AffectGroupDefinition(5, 'slow', 'affects/slow', true),
-    6: new AffectGroupDefinition(6, 'burning', 'buttons/btn_burning_flames', true),
+    6: new AffectGroupDefinition(6, 'burning', 'affects/burning', true),
     7: new AffectGroupDefinition(7, 'damagedWeapon', 'affects/damaged_weapon', true, false),
     8: new AffectGroupDefinition(8, 'damagedArmor', 'affects/damaged_armor', true, false),
-    9: new AffectGroupDefinition(9, 'poisoned', 'attributes/physical_pierce-weakness', true),
-    10: new AffectGroupDefinition(10, 'bleeding', 'attributes/physical_slash-weakness', true),
-    11: new AffectGroupDefinition(11, 'clumsiness', 'affects/slow', true),
+    9: new AffectGroupDefinition(9, 'poisoned', 'affects/poisoned', true),
+    10: new AffectGroupDefinition(10, 'bleeding', 'affects/bleeding', true),
+    11: new AffectGroupDefinition(11, 'clumsiness', 'affects/clumsiness', true),
 }

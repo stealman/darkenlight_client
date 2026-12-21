@@ -9,9 +9,9 @@
             <label><input v-model="touchLayout" type="checkbox"> Mobilní rozmístění</label>
         </div>
         <div class="status-skin-stage" :data-device="touchLayout ? 'PHONE' : 'DESKTOP'" :style="{ '--hud-minimap-size': mapSize + 'px' }">
-            <button class="hud-settings-button" type="button" aria-label="Náhled nastavení" v-html="getSettingsSvg('', 'preview-settings')"></button>
+            <button class="hud-settings-button" type="button" aria-label="Náhled nastavení"><img src="/images/icons/buttons/btn_settings.png" alt=""></button>
             <canvas ref="miniMap" id="miniMapCanvas" width="100" height="100" aria-label="Náhled minimapy" style="width: var(--hud-minimap-size); height: var(--hud-minimap-size)"></canvas>
-            <div id="myStatusPanel" style="--affect-icon-size: 22px; --affect-icon-gap: 4px">
+            <div id="myStatusPanel" style="--affect-icon-size: 28px; --affect-icon-gap: 4px">
                 <div class="myStatusPanelBody">
                     <div class="statusRow statusRowMain">
                         <div class="hpBlocks"><div v-for="n in 10" :key="n" class="hpBlock"><div class="hpFill" :style="{ width: segment(hp, n, 10) }"></div></div></div>
@@ -53,7 +53,6 @@
 
 <script setup lang="ts">
 import { onMounted, onUnmounted, ref } from 'vue'
-import { getSettingsSvg } from '../vue/icons/icons'
 defineProps<{ small: boolean }>()
 const hp = ref(68)
 const touchLayout = ref(true)

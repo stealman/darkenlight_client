@@ -108,13 +108,13 @@ test('local hotkeys stay with their save and character even when game IDs are re
     const bindingNames = () => [...manager.bindings].map(([index, binding]) => [index, binding.name])
     const starterBar = [[1, 'BURNING_FLAMES'], [2, 'AUTO_ATTACK'], [3, 'HEAL']]
     assert.deepEqual(bindingNames(), starterBar)
-    assert.equal(manager.getManaPotionImage(), '/images/items/resources/potions/mana.png')
+    assert.equal(manager.hasManaPotionAvailable(), false)
     const small = {cbType: 'R', cbId: 1011, imgUrl: 'images/items/resources/potions/mana_small.png'}
     const great = {cbType: 'R', cbId: 1013, imgUrl: 'images/items/resources/potions/mana_great.png'}
     inventory.push(small, great)
-    assert.equal(manager.getManaPotionImage(), `/${great.imgUrl}`)
-    inventory.pop()
-    assert.equal(manager.getManaPotionImage(), `/${small.imgUrl}`)
+    assert.equal(manager.hasManaPotionAvailable(), true)
+    assert.equal(manager.getConsumableItemImage(small.cbId), `/${small.imgUrl}`)
+    assert.equal(manager.getConsumableItemImage(great.cbId), `/${great.imgUrl}`)
 
     assert.ok(manager.actionBindingKey.includes(encodeURIComponent(profile.name)))
     manager.bindings.get(1).name = 'MAGIC_ARROW'

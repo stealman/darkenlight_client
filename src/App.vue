@@ -42,7 +42,9 @@
             <div id="status-panels-host"></div>
             <PartyPanel v-if="gameSessionActive && settings.hud.party" />
             <div v-show="!gmPanelVisible" id="system-buttons">
-                <button type="button" class="hud-settings-button" :aria-label="t('app.settings')" @click="showSettingsDialog()" v-html="getSettingsSvg('', 'icon-settings')"></button>
+                <button type="button" class="hud-settings-button" :aria-label="t('app.settings')" @click="showSettingsDialog()">
+                    <img src="/images/icons/buttons/btn_settings.png" alt="" />
+                </button>
             </div>
 
             <div id="gui-buttons" :class="{
@@ -51,15 +53,13 @@
             }">
                 <div class="gui-action-button" id="btn-backpack" @click="showInventoryDialog()">
                     <img class="action-icon" src="/images/icons/buttons/btn_backpack.png" alt="" />
-                    <span class="hud-menu-symbol" v-html="backpackIcon"></span>
                 </div>
                 <div class="gui-action-button" id="btn-character" @click="toggleCharacterWindow('character')">
                     <img class="action-icon" src="/images/icons/buttons/btn_char.png" alt="" />
-                    <span class="hud-menu-symbol" v-html="helmetIcon"></span>
                 </div>
                 <button id="btn-journal" type="button" class="gui-action-button" :aria-label="t('story.journal.title')"
                     aria-keyshortcuts="J" @click="toggleCharacterWindow('journal')">
-                    <span class="hud-menu-symbol" v-html="journalIcon"></span>
+                    <span class="hud-menu-symbol"><img class="action-icon" src="/images/icons/buttons/btn_journal.png" alt="" /></span>
                 </button>
             </div>
 
@@ -73,7 +73,9 @@
         <!-- Editable touch controls must be able to appear above the settings dialog. -->
         <div v-show="gameHudActive && !pictureMode">
             <TouchControllers v-if="gameHudActive" ref="touchControls" :settings-active="targetLockSettingsActive" />
-            <label id="btn-target-lock" :class="{ 'target-lock--settings-active': targetLockSettingsActive }" style="display: none; position: absolute; width: 64px; height: 64px;" v-html="getTargetLockSvg('touch-target-icon', 'icon-target-lock')" @pointerdown="TargetingManager.onPointerDown()" @pointerup="TargetingManager.onPointerUp()"></label>
+            <label id="btn-target-lock" :class="{ 'target-lock--settings-active': targetLockSettingsActive }" style="display: none; position: absolute; width: 64px; height: 64px;" @pointerdown="TargetingManager.onPointerDown()" @pointerup="TargetingManager.onPointerUp()">
+                <img id="icon-target-lock" src="/images/icons/buttons/btn_target_lock.png" alt="" />
+            </label>
 
             <GmPanel id="gmPanel" v-if="gmPanelVisible" />
             <NpcDetailsDialog ref="npcDetailsDialog" />
@@ -289,15 +291,7 @@ import { ContainerManager } from '@/data/containerManager'
 import OnScreenMessages from '@/vue/views/onScreenMessages.vue'
 import PwaControls from '@/vue/views/PwaControls.vue'
 import { Controller } from '@/controlls/controller'
-import {
-    getHudBackpackSvg,
-    getHudHelmetSvg,
-    getHudJournalSvg,
-    getSettingsSvg,
-    getInspectSvg,
-    getStopActionSvg,
-    getTargetLockSvg,
-} from '@/vue/icons/icons'
+import { getInspectSvg, getStopActionSvg } from '@/vue/icons/icons'
 import { Settings } from '@/settings/settings'
 import { TargetingManager } from '@/gui/targettingManager'
 import { GuiButtonsManager } from '@/gui/guiButtonsManager'
@@ -315,9 +309,6 @@ import { WorldAreaManager } from '@/data/worldAreaManager'
 
 const canvas = ref<HTMLCanvasElement | null>(null)
 const miniMapCanvas = ref<HTMLCanvasElement | null>(null)
-const backpackIcon = getHudBackpackSvg('icon-hud-backpack')
-const helmetIcon = getHudHelmetSvg('icon-hud-helmet')
-const journalIcon = getHudJournalSvg('icon-hud-journal')
 const gmPanelVisible = GMManager.gmPanelVisible
 const pictureMode = GMManager.pictureMode
 watch(worldLoading, loading => {

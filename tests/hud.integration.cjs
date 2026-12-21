@@ -62,8 +62,7 @@ async function main() {
             assert.equal(await page.locator('#joystick-zone').isVisible(), false)
             assert.equal(await page.locator('#btn-target-lock').isVisible(), false)
             assert.equal(await page.locator('#action-buttons-2').isVisible(), false)
-            assert.equal(await page.locator('#gui-buttons svg:visible').count(), 3)
-            assert.equal(await page.locator('#gui-buttons img:visible').count(), 0)
+            assert.equal(await page.locator('#gui-buttons img:visible').count(), 3)
             const [map, bag, character, gear, journal] = await Promise.all(
                 ['#miniMapCanvas', '#btn-backpack', '#btn-character', '#system-buttons button', '#btn-journal']
                     .map(selector => page.locator(selector).boundingBox()))
@@ -276,17 +275,18 @@ async function main() {
         await targetBar.waitFor({timeout: 5000})
         const gemColor = () => page.locator('#target-stone stop').nth(2).evaluate(stop => getComputedStyle(stop).stopColor)
         const colors = new Set([await gemColor()])
-        await page.evaluate(async () => {
+        const selectMonster = () => page.evaluate(async () => {
             const {MyPlayer} = await import('/src/data/myPlayer.ts')
             const {MessageProcessor} = await import('/src/network/messageProcessor.ts')
             const {MonsterManager} = await import('/src/babylon/monsters/monsterManager.ts')
             const {TargetingManager} = await import('/src/gui/targettingManager.ts')
             const {x, z} = MyPlayer.myChar.pos
-            MessageProcessor.addMonster({id: -123, tp: 1, x: x + 1, z, alignment: 'neutral', hpp: 80,
+            MessageProcessor.addMonster({id: -123, tp: 70, x: x + 1, z, alignment: 'neutral', hpp: 80,
                 hasAggro: true, aggroOnYou: true})
             MonsterManager.visibleMonsters.add(-123)
             TargetingManager.setSelectedTarget(MonsterManager.monsters.get(-123), false)
         })
+        await selectMonster()
         await page.locator('#selectedTargetPanel.neutral').waitFor()
         assert.ok(await hasTexture(targetBar.locator('.hpFill')))
         assert.equal(await targetBar.locator('.hpFill').evaluate(node => node.getAnimations().length), 0)
@@ -301,7 +301,24 @@ async function main() {
         })
         await page.locator('#selectedTargetPanel.enemy').waitFor()
         colors.add(await gemColor())
+        const attributes = page.locator('#selectedTargetPanel .targetAttributes .affectIcon')
+        await attributes.nth(1).waitFor({timeout: 5000})
+        assert.equal(await attributes.first().evaluate(el => el.offsetWidth), 42)
+        const showEffects = enabled => page.evaluate(async enabled => {
+            const {MyPlayer} = await import('/src/data/myPlayer.ts')
+            const {MyStatusPanel} = await import('/src/gui/myStatusPanel.ts')
+            const {AffectGroups, ClientAffectGroup} = await import('/src/data/affects.ts')
+            MyPlayer.affectGroups = enabled ? Object.values(AffectGroups).map(({id}) =>
+                new ClientAffectGroup({id, p: 2, af: []})) : []
+            MyStatusPanel.refreshAffectGroups()
+        }, enabled)
+        await showEffects(true)
+        const effects = page.locator('#myStatusPanel .affectIconImage')
+        await effects.evaluateAll(images => Promise.all(images.map(image => image.decode())))
+        assert.equal(await effects.evaluateAll(images => new Set(images.map(image => image.src)).size), 11)
+        assert.equal(await effects.first().evaluate(el => el.parentElement.offsetWidth), 48)
         await shot('enemy')
+        await showEffects(false)
         const aggro = aggroOnYou => page.evaluate(async aggroOnYou => {
             const {MyPlayer} = await import('/src/data/myPlayer.ts')
             const {MessageProcessor} = await import('/src/network/messageProcessor.ts')
@@ -407,8 +424,7 @@ async function main() {
             assert.equal(await page.locator('#app').getAttribute('data-device'), device)
             if (device === 'DESKTOP') break
             assert.equal(await page.locator('#btn-journal').isVisible(), true)
-            assert.equal(await page.locator('#gui-buttons svg:visible').count(), 1)
-            assert.equal(await page.locator('#gui-buttons img:visible').count(), 2)
+            assert.equal(await page.locator('#gui-buttons img:visible').count(), 3)
             assert.equal(await page.locator('#joystick-zone').isVisible(), true)
             assert.equal(await page.locator('#btn-target-lock').isVisible(), true)
             assert.equal(await page.locator('.hud-resource:visible').count(), 0)
@@ -417,6 +433,22 @@ async function main() {
             assert.equal(await rest.isVisible(), true)
             assert.equal(await rest.locator('.opportunity-caption').isVisible(), false)
             await campfire(false)
+            await closeSettings()
+            await page.mouse.move(400, 300)
+            await selectMonster()
+            await showEffects(true)
+            await attributes.nth(1).waitFor({timeout: 5000})
+            const iconSize = device === 'PHONE' ? 28 : 38
+            assert.equal(await effects.first().evaluate(el => el.parentElement.offsetWidth), iconSize)
+            assert.equal(await attributes.first().evaluate(el => el.offsetWidth), iconSize)
+            const badge = await attributes.last().locator('.affectIconCount').boundingBox()
+            assert.ok(badge.y + badge.height <= (await targetBar.boundingBox()).y)
+            const row = page.locator('.affectsIcons--adverse')
+            assert.ok(await row.evaluate(el => el.clientWidth % (el.children[1].offsetLeft - el.children[0].offsetLeft) === 0))
+            await shot(device.toLowerCase())
+            await showEffects(false)
+            await page.evaluate(async () => (await import('/src/babylon/monsters/monsterManager.ts')).MonsterManager.removeMonster(-123, false))
+            await page.locator('#system-buttons button').click()
             await tabs.nth(2).click()
             assert.equal(await page.locator('#setting-dialog-backdrop input[type=range]:visible').count(), 4)
             assert.equal(await page.locator('#hud-toggle-hp').count(), 0)
