@@ -5,6 +5,7 @@ import { PBRCustomMaterial } from '@babylonjs/materials'
 import { FROSTMERE_WOOD_ALBEDO, FrostmereCampWood, MaterialEnum1, Materials } from '@/babylon/materials'
 import { Lights } from '@/babylon/scene/lights'
 import { Settings } from '@/settings/settings'
+import { createCampfireWood } from './campfireWood'
 import { Prefab } from '../worldRenderer'
 import { terrainNoiseShader } from '../terrainNoiseShader'
 
@@ -14,16 +15,16 @@ const TORCH_FLAME_HEIGHT = 1.06
 const TORCH_FLAME_WRAP_DEPTH = 0.145
 const TORCH_TIP_V = TORCH_FLAME_WRAP_DEPTH / TORCH_FLAME_HEIGHT
 
-function createWoodBody(mesh: Mesh, torch = false) {
+function createTorchBody() {
     const positions: number[] = [], indices: number[] = [], uvs: number[] = []
-    const sections = torch ? 4 : 8
+    const sections = 4
     const sides = 10
     for (let i = 0; i <= sections; i++) {
         const t = i / sections
         const bend = Math.sin(t * Math.PI)
-        const centerX = torch ? bend * Math.sin(t * 6.28 + 0.35) * 0.23 : bend * 0.3
-        const centerZ = torch ? bend * Math.cos(t * 4.4 + 0.8) * 0.21 : bend * (t - 0.24) * 0.4
-        const twist = torch ? t * 1.22 + Math.sin(t * 6.28) * 0.16 : t * 0.78
+        const centerX = bend * Math.sin(t * 6.28 + 0.35) * 0.23
+        const centerZ = bend * Math.cos(t * 4.4 + 0.8) * 0.21
+        const twist = t * 1.22 + Math.sin(t * 6.28) * 0.16
         for (let side = 0; side <= sides; side++) {
             const angle = side / sides * 2 * Math.PI + twist
             const radius = (0.49 - t * 0.13) * (1 + 0.10 * Math.sin(angle * 3 + t * 5))
@@ -63,8 +64,12 @@ function createWoodBody(mesh: Mesh, torch = false) {
     data.indices = indices
     data.normals = normals
     data.uvs = uvs
-    data.applyToMesh(mesh)
+    return data
+}
 
+function createWoodBody(mesh: Mesh, torch = false) {
+    const data = torch ? createTorchBody() : createCampfireWood()
+    data.applyToMesh(mesh)
     const scene = mesh.getScene()
     const block = Materials.blockMat1!
     const material = new PBRCustomMaterial(torch ? 'torchBark' : 'campfireBark', scene)
@@ -77,15 +82,17 @@ function createWoodBody(mesh: Mesh, torch = false) {
     material.maxSimultaneousLights = block.maxSimultaneousLights
     material.AddAttribute('uvc')
     const cut = MaterialEnum1.WOOD_CUT.uv
-    material.Vertex_Definitions('attribute vec2 uvc; varying vec4 vLog;')
+    const varyings = 'varying vec4 vLog;' + (torch ? '' : 'varying vec2 vGrain;')
+    material.Vertex_Definitions('attribute vec2 uvc; ' + varyings)
     material.Vertex_Before_PositionUpdated(`
         bool campWood = distance(uvc, vec2(${FrostmereCampWood.pale.x}, ${FrostmereCampWood.pale.y})) < 0.01;
         vec2 cutCell = campWood ? vec2(${FrostmereCampWood.cut.x}, ${FrostmereCampWood.cut.y}) : vec2(${cut.x}, ${cut.y});
-        vec2 cell = uv.x > 1.0 ? cutCell : uvc;
-        uvUpdated = cell + vec2(0.07) + vec2(uv.x > 1.0 ? uv.x - 2.0 : uv.x, uv.y) * 0.86;
+        vec2 cell = uv.x > 1.0 && uv.x < 3.0 ? cutCell : uvc;
+        uvUpdated = cell + vec2(0.07) + vec2(mod(uv.x, 2.0), uv.y) * 0.86;
+        ${torch ? '' : 'vGrain = uv;'}
         vLog = vec4(position, campWood ? ${FROSTMERE_WOOD_ALBEDO} : 1.0);
     `)
-    material.Fragment_Definitions(`varying vec4 vLog; ${terrainNoiseShader}`)
+    material.Fragment_Definitions(`${varyings} ${terrainNoiseShader}`)
     material.Fragment_Before_Lights(torch ? `
         float torchChar = 0.0;
         if (torchHighDetail > 0.5) {
@@ -94,9 +101,18 @@ function createWoodBody(mesh: Mesh, torch = false) {
         }
         surfaceAlbedo *= mix(vec3(0.75, 0.66, 0.53), vec3(0.095, 0.067, 0.047), torchChar);
     ` : `
-        float edge = terrainProceduralNoise(vLog.xz * 9.0 + vLog.y * 7.0);
-        float charcoal = smoothstep(-0.12, 0.41, vLog.y + edge * 0.26);
-        surfaceAlbedo *= mix(vec3(0.72, 0.63, 0.54) * vLog.w, vec3(0.13, 0.10, 0.085), charcoal);
+        bool coal = vGrain.x > 3.0;
+        bool cutFace = vGrain.x > 1.0 && !coal;
+        vec2 grain = vec2(mod(vGrain.x, 2.0), vGrain.y);
+        vec2 grainScale = coal ? vec2(3.0) : (cutFace ? vec2(5.0) : vec2(15.0, 6.0));
+        vec2 q = grain * grainScale + vLog.xz * 3.0;
+        float ash = terrainProceduralNoise(q * 4.7);
+        float burn = terrainProceduralNoise(q * 0.63);
+        float distanceToFire = length(vLog.xz) + (burn - 0.5) * 0.095;
+        float charred = coal ? 1.0 : 1.0 - smoothstep(0.147, 0.3, distanceToFire);
+        vec3 barkTint = cutFace ? vec3(0.82, 0.52, 0.29) : vec3(0.65, 0.43, 0.27);
+        vec3 carbon = mix(vec3(0.009, 0.006, 0.005), vec3(0.067, 0.059, 0.055), ash * ash);
+        surfaceAlbedo = mix(surfaceAlbedo * barkTint * vLog.w, carbon + surfaceAlbedo * 0.052, charred);
     `)
     if (torch) {
         material.AddUniform('torchHighDetail', 'float', 1)
@@ -116,6 +132,23 @@ function createWoodBody(mesh: Mesh, torch = false) {
             effect?.setFloat('torchHighDetail', Settings.isDetalLevelHigh() ? 1 : 0)
             effect?.setFloat('torchEmberTime', performance.now() * 0.001)
         })
+    } else {
+        material.AddUniform('emberTime', 'float', 1)
+        material.Fragment_Before_FinalColorComposition(`
+            // Break the charcoal into plates with longer fissures along the grain.
+            float detail = 1.0 - smoothstep(0.35, 1.15, length(fwidth(q)));
+            q += vec2(terrainProceduralNoise(q * 1.8), terrainProceduralNoise(q + 7.0)) * 0.72 + ash * 0.23;
+            q.y += terrainHash(vec2(floor(q.x), 7.0));
+            vec2 seam = abs(fract(q + 0.5) - 0.5);
+            float cracks = 1.0 - smoothstep(0.012, 0.115, min(seam.x, seam.y * 1.6));
+            float pulse = 0.76 + 0.24 * sin(emberTime * 2.8 + burn * 13.0 + dot(vPositionW.xz, vec2(2.4, 3.2)));
+            float heat = charred * charred * smoothstep(0.43, 0.87, burn + ash * 0.27) * pulse;
+            float glow = heat * (mix(0.16, cracks, detail) + (coal ? 0.19 : 0.024));
+            finalEmissive += vec3(1.31, 0.086, 0.005) * glow + vec3(0.45, 0.25, 0.018) * glow * glow;
+            finalEmissive += vec3(0.039, 0.009, 0.001) * (1.0 - charred) * (0.32 + burn);
+        `)
+        material.onBindObservable.add(boundMesh =>
+            boundMesh.subMeshes[0]?.effect?.setFloat('emberTime', performance.now() * 0.001))
     }
     material.shadowDepthWrapper = new SharedShadowDepthWrapper(material, scene, {standalone: true})
     mesh.material = material
@@ -223,6 +256,8 @@ const flameFragment = fireFragment(`
     float core = flame * (1.0 - smoothstep(0.06, 0.48, y)) * (1.0 - wrap * 0.45);
     vec3 color = mix(vec3(0.98, 0.21, 0.024), vec3(1.0, 0.84, 0.32), clamp(core * 1.45, 0.0, 1.0));
     color = mix(color, vec3(1.0, 0.98, 0.75), smoothstep(0.58, 0.96, core));
+    // Continuous yaw can turn a flame plane edge-on, leaving a bright vertical line.
+    if (!torch) flame *= 1.0 - smoothstep(0.94, 0.999, abs(vFireFront));
     gl_FragColor = vec4(color, flame * (0.49 + core * 0.31));
 `)
 
@@ -350,9 +385,9 @@ export const StaticFireBatches = {
     },
 
     addFire(x: number, y: number, z: number, scale: number, rotation: number) {
-        this.coal!.matrices.push(Matrix.Scaling(0.45 * scale, 1, 0.45 * scale)
-            .setTranslationFromFloats(x, y + 0.024, z))
-        this.addFlame(x, y + 0.046, z, 0.342 * scale, 1.18 * Math.pow(scale, 0.73), rotation)
+        this.coal!.matrices.push(Matrix.Scaling(0.41 * scale, 1, 0.41 * scale)
+            .multiply(Matrix.RotationY(rotation)).setTranslationFromFloats(x, y + 0.018 * scale, z))
+        this.addFlame(x, y + 0.092 * scale, z, 0.37 * scale, 1.18 * Math.pow(scale, 0.73), rotation)
         if (Settings.isDetalLevelHigh()) {
             this.sparks!.matrices.push(Matrix.Scaling(scale, Math.sqrt(scale), scale).setTranslationFromFloats(x, y, z))
         }
@@ -379,7 +414,7 @@ export const StaticFireBatches = {
         this.torchBodies!.uvData.push(bark)
     },
 
-    addLog(matrix: Matrix, bark: Vector2) {
+    addWood(matrix: Matrix, bark: Vector2) {
         this.logs!.matrices.push(matrix)
         this.logs!.uvData.push(bark)
     },

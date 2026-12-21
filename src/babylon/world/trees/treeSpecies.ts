@@ -48,8 +48,10 @@ export type TreeShape = keyof typeof TREE_SHAPE_FACES
 
 // Maximum displacement as a fraction of card length, shared by the shader and culling bounds.
 export function foliageTipBend(shape: TreeShape, palette: number, height: number) {
-    if (palette >= 8) return .22 * Math.min(1, Math.max(0, height / .78))
-    if (shape === 'birchCard' || palette === TREE_SPECIES.autumn.foliage) return .195
+    if (palette >= 8) return .31 * Math.min(1, Math.max(0, height / .78))
+    // Greyvein's twisted tree shares its leaf geometry with birches.
+    if (palette === TREE_SPECIES.autumn.foliage || (shape === 'birchCard' && palette === DARK_BARK)) return .27
+    if (shape === 'birchCard') return .195
     return .09
 }
 

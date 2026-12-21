@@ -3,12 +3,15 @@
         :close-on-backdrop="false" @close="goBack">
         <h1>{{ t('localCharacters.new') }}</h1>
         <div class="camp-rule" aria-hidden="true">✦ <i/> ✦</div>
-        <label v-if="editable" class="camp-name">{{ t('interface.name') }}
-            <input type="text" :value="name" :disabled="creating" :aria-invalid="nameTaken" maxlength="40" autocomplete="off"
+        <div v-if="editable" class="camp-name">
+            <label for="guest-character-name">{{ t('interface.name') }}</label>
+            <input id="guest-character-name" type="text" :value="name" :disabled="creating" :aria-invalid="nameTaken"
+                :aria-describedby="nameTaken ? 'guest-character-name-error' : shortName ? 'guest-character-hint' : undefined"
+                maxlength="40" autocomplete="off"
                 @input="emit('update:name', ($event.target as HTMLInputElement).value)" />
-        </label>
-        <p v-if="nameTaken" role="alert">{{ t('login.accountCharacterNameTaken') }}</p>
-        <small v-else-if="editable && name.trim().length < 3">{{ t('interface.short') }}</small>
+            <small v-if="shortName" id="guest-character-hint">{{ t('interface.short') }}</small>
+        </div>
+        <p v-if="nameTaken" id="guest-character-name-error" role="alert">{{ t('login.accountCharacterNameTaken') }}</p>
         <div class="guest-character-gender" role="group" :aria-label="t('characterGender.label')">
             <button v-for="option in ['M', 'F'] as const" :key="option" type="button"
                 :aria-label="t(option === 'M' ? 'characterGender.male' : 'characterGender.female')"
@@ -18,17 +21,15 @@
             </button>
         </div>
         <div class="camp-classes">
-            <div v-for="classKey in ['FIGHTER', 'MYSTIC'] as const" :key="classKey" class="guest-character-class-option"
-                @pointerenter="hoverPreview(classKey, $event)" @pointerleave="hoveredClass = null"
-                @focusin="focusedClass = classKey" @focusout="focusedClass = null">
+            <div v-for="classKey in ['FIGHTER', 'MYSTIC'] as const" :key="classKey" class="guest-character-class-option">
                 <button type="button" class="guest-character-class-label" :disabled="previewsLoading || creating"
-                    :aria-pressed="selectedClass === classKey" @click="activatePreview(classKey, $event)">
+                    :aria-pressed="selectedClass === classKey" @click="activatePreview(classKey)">
                     <img :src="classIcon(classKey)" alt="">
                     <span :class="'guest-character-creation-class--' + classKey.toLowerCase()">{{ t('classes.' + classKey.toLowerCase()) }}</span>
                 </button>
             </div>
         </div>
-        <div class="camp-specialty">{{ t(activePreview === 'FIGHTER' ? 'interface.combat' : 'interface.magic') }}</div>
+        <div class="camp-specialty">{{ t(selectedClass === 'FIGHTER' ? 'interface.combat' : 'interface.magic') }}</div>
         <button class="dialog-button camp-play guest-character-creation-continue-action"
             :disabled="creating || (editable && !canCreate) || (!checkpointId && previewsLoading)" @click="continueCreation">
             {{ t(checkpointId ? 'checkpoints.load' : 'interface.enter') }}
@@ -48,7 +49,7 @@
             <div class="guest-character-preview" :aria-busy="previewsLoading">
                 <canvas v-for="classKey in ['FIGHTER', 'MYSTIC'] as const" :key="classKey"
                     :ref="element => { if (element) previewCanvases[classKey] = element as HTMLCanvasElement }"
-                    :class="{active: activePreview === classKey}" aria-hidden="true"/>
+                    :class="{active: selectedClass === classKey}" aria-hidden="true"/>
                 <strong>{{ name }}</strong>
             </div>
         </template>
@@ -73,6 +74,7 @@ const emit = defineEmits<{
     back: []
 }>()
 const { t, locale } = useI18n()
+const shortName = computed(() => !props.nameTaken && props.name.trim().length < 3)
 const checkpoints = ref<CheckpointInfo[]>()
 const checkpointError = ref('')
 const checkpointId = ref('')
@@ -85,10 +87,7 @@ const previewCanvases: Record<string, HTMLCanvasElement> = {}
 const previewsLoading = ref(true)
 type StarterClass = 'FIGHTER' | 'MYSTIC'
 const selectedClass = ref<StarterClass>('FIGHTER')
-const hoveredClass = ref<StarterClass | null>(null)
-const focusedClass = ref<StarterClass | null>(null)
-const mysticCastRequests = ref(0)
-const activePreview = computed(() => hoveredClass.value ?? focusedClass.value ?? selectedClass.value)
+let previewRequests = 0
 const creating = ref(false)
 const gender = ref<'M' | 'F'>('M')
 function selectGender(value: 'M' | 'F') {
@@ -96,17 +95,11 @@ function selectGender(value: 'M' | 'F') {
     AudioManager.playGuiButtonClick()
     gender.value = value
 }
-function hoverPreview(classKey: StarterClass, event: PointerEvent) {
-    if (event.pointerType === 'touch') return
-    hoveredClass.value = classKey
-    if (classKey === 'MYSTIC') mysticCastRequests.value++
-}
-function activatePreview(classKey: StarterClass, event?: MouseEvent) {
+function activatePreview(classKey: StarterClass) {
     if (previewsLoading.value) return
     AudioManager.playGuiButtonClick()
     selectedClass.value = classKey
-    const alreadyHovered = event instanceof PointerEvent && event.pointerType === 'mouse' && hoveredClass.value === 'MYSTIC'
-    if (classKey === 'MYSTIC' && !alreadyHovered) mysticCastRequests.value++
+    previewRequests++
 }
 let previews = props.preparedPreviews
 async function refreshPreviews() {
@@ -117,8 +110,8 @@ async function refreshPreviews() {
     if (controller.signal.aborted) return
     if (attach) attach({
         canvases: [previewCanvases.FIGHTER, previewCanvases.MYSTIC],
-        activeClass: () => activePreview.value,
-        mysticCastRequests: () => mysticCastRequests.value,
+        activeClass: () => selectedClass.value,
+        previewRequests: () => previewRequests,
     })
     previewsLoading.value = false
 }

@@ -3,10 +3,11 @@ import type { PBRCustomMaterial } from '@babylonjs/materials'
 import { MyPlayer } from '@/data/myPlayer'
 import { Lights } from '@/babylon/scene/lights'
 import { Settings } from '@/settings/settings'
-import { updateTreeWind, WIND_FULL_RADIUS_SQUARED, WIND_RADIUS_SQUARED } from '../foliageMotion'
+import { updateTreeWind } from '../foliageMotion'
 import { StaticFireParticleManager } from './staticFireParticleManager'
 
 export const LANTERN_LIGHT_COLOR = new Color3(1, 0.5, 0.18)
+const SWING_RADIUS_SQUARED = 15 ** 2
 const CHAIN_WIDTH = 0.025
 const CHAIN_LENGTH = 0.25
 const LANTERN_SIZE = 0.2
@@ -57,8 +58,8 @@ export class LanternSwing {
             if (lanternWind.w > 0.0 && lanternPivot.w > 0.0) {
                 vec3 anchor = finalWorld[3].xyz - lanternPivot.xyz;
                 vec2 delta = anchor.xz - lanternWind.xy;
-                float strength = lanternWind.w * (1.0 - smoothstep(${WIND_FULL_RADIUS_SQUARED.toFixed(2)},
-                    ${WIND_RADIUS_SQUARED.toFixed(2)}, dot(delta, delta)));
+                float strength = lanternWind.w * (1.0 - smoothstep(${(SWING_RADIUS_SQUARED / 4).toFixed(2)},
+                    ${SWING_RADIUS_SQUARED.toFixed(2)}, dot(delta, delta)));
                 if (strength > 0.0) {
                     float phase = lanternWind.z * 1.34 - dot(anchor.xz, vec2(.76, -.36));
                     float angle = .08 * strength * (.65 * sin(phase - .45)

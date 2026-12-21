@@ -14,32 +14,50 @@ export const GRASS_MAX_BEND = 0.45
 const BUDGETS = {high: 25_000, medium: 15_000, low: 5_000}
 const DISTANCE_DETAIL = {high: 0, medium: 1, low: 2}
 const BLADE_ROWS = [[0, 0.36, 0.72], [0, 0.36, 0.72], [0, 0.56]] as const
-const BLADES_PER_TUFT = 6
-const TALLEST_BLADE_SCALE = 1.24
+const HEAD_BASE = 0.64
 const SHAPES = [
-    {height: 1, width: 0.105, bend: 0.25, spread: 0.22},
-    {height: 0.81, width: 0.125, bend: 0.42, spread: 0.26},
-    {height: 1.07, width: 0.079, bend: 0.34, spread: 0.29},
+    {height: 0.96, width: 0.115, bend: 0.34, spread: 0.08, stalks: 2},
+    {height: 0.86, width: 0.126, bend: 0.42, spread: 0.10, stalks: 0},
+    {height: 1.06, width: 0.093, bend: 0.31, spread: 0.07, stalks: 1},
 ]
 
-// Bake the fold, central rib and broken longitudinal fibres once. Mipmaps filter
-// the fine strands while the two halves stay distinct on narrow blades.
+// R holds leaf fibres. GBA hold the relief, ripeness and silhouette of a seed head.
+// Draw overlapping husks from the tip down so each pair shades the one above.
 function createBladeTexture(scene: Scene) {
     const width = 32, height = 128
-    const pixels = new Uint8ClampedArray(width * height)
+    const pixels = new Uint8ClampedArray(width * height * 4)
     for (let y = 0; y < height; y++) {
         const drift = 0.6 * Math.sin(y * 0.075) + 0.28 * Math.sin(y * 0.19)
         for (let x = 0; x < width; x++) {
-            const across = x + 0.5 - width / 2 + drift
+            const side = x + 0.5 - width / 2
+            const across = side + drift
             const rib = Math.max(0, 1 - Math.abs(across) / 2.4)
             const edge = Math.max(0, Math.abs(across) - 13) / 3
             const strand = Math.round(x + drift)
             const fibre = FoliageManager.roll(strand, 0, 342) * 55
                 + FoliageManager.roll(strand, y >> 4, 343) * 44 + FoliageManager.roll(x, y, 344) * 24
-            pixels[y * width + x] = (across < 0 ? 35 : 85) + fibre + 90 * rib + 52 * edge
+            const i = (y * width + x) * 4
+            pixels[i] = (across < 0 ? 35 : 85) + fibre + 90 * rib + 52 * edge
+            const distance = Math.abs(side)
+            pixels[i + 1] = 125
+            if (distance < 1.6 && y < 102) pixels[i + 3] = 255
+            for (let row = 7; row >= 0; row--) {
+                const seed = FoliageManager.roll(row, Math.sign(side), 345)
+                const t = (y - row * 12 - (side > 0 ? 6 : 0) - 4 * seed) / 23
+                if (t <= 0 || t >= 1.35 + seed * 0.55) continue
+                const span = (7 + 4 * seed) * (1 - 0.72 * (row / 7) ** 3)
+                const axis = span * (t < 1 ? t * (1.4 - 0.4 * t) : 1 + (t - 1) * 0.55)
+                const radius = t < 1 ? 4.1 * Math.sin(Math.PI * t) ** 0.75 : 0
+                const offset = Math.abs(distance - axis)
+                if (offset > Math.max(radius, 1.4 - 0.55 * t)) continue
+                const ridge = 1 - offset / Math.max(1, radius)
+                pixels[i + 1] = 16 + 86 * t + 128 * ridge + 0.38 * fibre
+                pixels[i + 2] = 15 + 92 * seed + 115 * t
+                pixels[i + 3] = 255
+            }
         }
     }
-    const texture = RawTexture.CreateLuminanceTexture(new Uint8Array(pixels.buffer), width, height, scene,
+    const texture = RawTexture.CreateRGBATexture(new Uint8Array(pixels.buffer), width, height, scene,
         true, false, Texture.TRILINEAR_SAMPLINGMODE)
     texture.wrapU = texture.wrapV = Texture.CLAMP_ADDRESSMODE
     texture.gammaSpace = false
@@ -53,24 +71,23 @@ function createGrassMesh(scene: Scene, parent: TransformNode, material: PBRCusto
     const positions: number[] = [], indices: number[] = [], normals: number[] = [], bladeUV: number[] = []
     const hasRidge = lod === 0
     const columns = hasRidge ? 3 : 2
-    const rows = BLADE_ROWS[lod]
-    const heightRolls = Array.from({length: BLADES_PER_TUFT}, (_, blade) => FoliageManager.roll(1700 + variant, blade, 3))
-    const tallestBlade = heightRolls.indexOf(Math.max(...heightRolls))
-    for (let blade = 0; blade < heightRolls.length; blade++) {
+    const leaves = 6 - shape.stalks
+    for (let blade = 0; blade < leaves; blade++) {
+        // In the distance, trade one leaf segment per stalk for its crossed faces.
+        const rows = lod === 2 && blade < shape.stalks ? [0] : BLADE_ROWS[lod]
         const roll = (salt: number) => FoliageManager.roll(1700 + variant, blade, salt)
-        const angle = (blade + roll(1) * 0.75) * Math.PI / 3
+        const angle = (blade + roll(1) * 0.55) * Math.PI * 2 / leaves
         const dx = Math.cos(angle), dz = Math.sin(angle)
         const root = shape.spread * (0.25 + 0.75 * roll(2))
         roots?.push(new Vector2(dx * root, dz * root))
-        const baseHeight = shape.height * (0.57 + 0.43 * heightRolls[blade])
-        const height = blade === tallestBlade ? baseHeight * TALLEST_BLADE_SCALE : baseHeight
+        const height = shape.height * (0.34 + 0.30 * roll(3))
         const width = shape.width * (0.65 + 0.7 * roll(4))
         const bend = shape.bend * (0.48 + 0.52 * roll(5))
         const start = positions.length / 3
         const addVertex = (t: number, u: number, ridge: number) => {
             const along = root + bend * t ** 1.75 + ridge
             const across = (u - 0.5) * width * (0.65 + 1.5 * t) * (1 - t) + (roll(6) - 0.5) * t * 0.16
-            positions.push(dx * along - dz * across, height * t, dz * along + dx * across)
+            positions.push(dx * along - dz * across, height * t * (1.32 - 0.32 * t), dz * along + dx * across)
             bladeUV.push(u, t, dx * root, dz * root)
         }
         for (const t of rows) {
@@ -88,6 +105,33 @@ function createGrassMesh(scene: Scene, parent: TransformNode, material: PBRCusto
         const last = start + (rows.length - 1) * columns
         for (let column = 0; column < columns - 1; column++) {
             indices.push(last + column, last + column + 1, last + columns)
+        }
+    }
+    for (let stalk = 0; stalk < shape.stalks; stalk++) {
+        const angle = variant * 2.4 + stalk * 2.7
+        const dx = Math.cos(angle), dz = Math.sin(angle)
+        const height = shape.height * (stalk ? 0.78 : 1)
+        const lean = stalk ? 0.20 : shape.bend * 0.42
+        const x = dx * 0.04, z = dz * 0.04
+        roots?.push(new Vector2(x, z))
+        // U in [2,3] selects the flowering stalk. V stays root-relative for motion.
+        // Only the close mesh needs a joint below the head to follow the bend.
+        const rows = lod === 0 ? [0, HEAD_BASE, 1] : [0, 1]
+        for (const cross of [false, true]) {
+            const start = positions.length / 3
+            for (const t of rows) {
+                const along = lean * t * (0.65 + 0.35 * t)
+                for (const u of [0, 1]) {
+                    const offset = (u - 0.5) * (stalk ? 0.10 : 0.12)
+                    positions.push(x + dx * along + (cross ? dx : -dz) * offset, height * t,
+                        z + dz * along + (cross ? dz : dx) * offset)
+                    bladeUV.push(2 + u, t, x, z)
+                }
+            }
+            for (let row = 0; row < rows.length - 1; row++) {
+                const base = start + 2 * row
+                indices.push(base, base + 1, base + 2, base + 1, base + 3, base + 2)
+            }
         }
     }
     VertexData.ComputeNormals(positions, indices, normals)
@@ -220,11 +264,24 @@ export function createGrassRenderer(scene: Scene, parent: TransformNode, contact
             root = vec3(0.088, 0.067, 0.036);
             tip = vec3(0.48, 0.39, 0.205);
         }
-        float u = vBladeSeed < 0.5 ? vGrassStyle.x : 1.0 - vGrassStyle.x;
-        float grain = texture2D(grassFibres, vec2(u, bladeHeight * 0.68 + vBladeSeed * 0.32)).r - 0.5;
-        float dry = smoothstep(0.53, 1.0, bladeHeight + 0.36 * (vBladeSeed - 0.5) + 0.22 * grain);
-        vec3 blade = mix(root, tip, smoothstep(0.0, 0.88, bladeHeight));
-        blade = mix(blade, vec3(0.62, 0.45, 0.19), dry * (tone > 1.5 ? 0.80 : 0.38));
+        bool stalk = vGrassStyle.x > 1.5;
+        bool head = stalk && bladeHeight >= ${HEAD_BASE};
+        float u = stalk ? vGrassStyle.x - 2.0 : vGrassStyle.x;
+        if (vBladeSeed < 0.5) u = 1.0 - u;
+        float v = bladeHeight * 0.68 + vBladeSeed * 0.32;
+        if (stalk) v = head ? (bladeHeight - ${HEAD_BASE}) / (1.0 - ${HEAD_BASE}) : ${HEAD_BASE} - bladeHeight;
+        vec4 fibres = texture2D(grassFibres, vec2(u, v));
+        // Keep subpixel stems connected to their heads at game zoom.
+        float stemRadius = max(0.115 - 0.05 * bladeHeight, min(0.19, 0.42 * fwidth(u)));
+        float grain = (head ? fibres.g : fibres.r) - 0.5;
+        float dry = smoothstep(0.49, 0.97, bladeHeight + 0.48 * (vBladeSeed - 0.5) + 0.31 * grain);
+        vec3 blade = mix(root, tip, smoothstep(0.06, 0.78, bladeHeight));
+        blade = mix(blade, vec3(0.61, 0.37, 0.115), dry * (tone > 1.5 ? 0.85 : 0.53));
+        if (head) {
+            vec3 husk = tone < 0.5 ? vec3(0.085, 0.13, 0.029) : vec3(0.16, 0.085, 0.035);
+            vec3 straw = tone < 0.5 ? vec3(0.54, 0.49, 0.17) : vec3(0.65, 0.49, 0.21);
+            blade = mix(husk, straw, clamp(fibres.b + 0.34 * vBladeSeed + 0.25 * v - 0.28, 0.0, 1.0));
+        }
         surfaceAlbedo *= blade * (0.64 + vGrassStyle.w * 0.28 + vBladeSeed * 0.44 + grain * 1.24);
         float snowCover = 0.0;
         if (tone > 3.5 && bladeHeight < 0.30) {
@@ -235,7 +292,8 @@ export function createGrassRenderer(scene: Scene, parent: TransformNode, contact
             surfaceAlbedo = mix(surfaceAlbedo, snow, snowCover);
         }
 
-        vec3 bladeNormal = normalW + vec3(0.0, 0.45, 0.0);
+        // Soften the lighting seam where the two faces of a stalk cross.
+        vec3 bladeNormal = normalW + vec3(0.0, stalk ? 2.2 : 0.45, 0.0);
         if (grassGrainRelief > 0.5) {
             // Turn the local grain into shallow relief using the deformed blade surface.
             vec2 grainGradient = vec2(dFdx(grain), dFdy(grain));
@@ -246,6 +304,7 @@ export function createGrassRenderer(scene: Scene, parent: TransformNode, contact
                 / max(abs(bladeDet), 1e-8);
             bladeNormal -= (1.0 - snowCover) * grainSlope / max(1.0, length(grainSlope) * 5.0);
         }
+        if (stalk && (head ? fibres.a < 0.38 : abs(u - 0.5) > stemRadius)) discard;
         normalW = normalize(bladeNormal);
     `)
 

@@ -99,6 +99,7 @@ function createMaterial(scene: Scene, useSnowContact: boolean) {
         ${useSnowContact ? '' : terrainNoiseShader}
     `)
     material.Fragment_Before_Lights(`
+        float fireBounce = 0.0;
         if (vCampfireStone.z > 0.5) {
             vec2 ground = vPositionW.xz;
             float mottling = terrainProceduralNoise(ground * 19.0 + vPositionW.y * 6.0);
@@ -106,6 +107,8 @@ function createMaterial(scene: Scene, useSnowContact: boolean) {
             // Ring stones are placed with local +Z facing away from the fire.
             float radial = vCampfireStone.y + (mottling - 0.5) * 0.15;
             float soot = 1.0 - smoothstep(-0.30, 0.09, radial);
+            fireBounce = (1.0 - smoothstep(-0.49, 0.27, radial)) * (0.58 + 0.62 * grit)
+                * smoothstep(0.09, 0.56, vCampfireStone.x);
             vec3 scorched = surfaceAlbedo * mix(vec3(0.085, 0.067, 0.054), vec3(0.23, 0.17, 0.13), grit);
             surfaceAlbedo = mix(surfaceAlbedo, scorched, soot);
             #ifdef ALBEDO
@@ -121,6 +124,9 @@ function createMaterial(scene: Scene, useSnowContact: boolean) {
                 surfaceAlbedo = mix(surfaceAlbedo, dryGround, contact);
             #endif
         }
+    `)
+    material.Fragment_Before_FinalColorComposition(`
+        finalEmissive += vec3(0.245, 0.056, 0.007) * fireBounce;
     `)
     material.Vertex_Before_NormalUpdated(`
         #ifdef NORMAL

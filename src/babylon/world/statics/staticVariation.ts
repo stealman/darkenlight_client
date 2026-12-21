@@ -38,7 +38,7 @@ export function createOrientedStaticVariation(worldId: number, tile: StaticTile,
         mixSeed(seed ^ Math.imul(part * 10 + channel + orientationSalt, 2654435761)) / 0xffffffff)
 }
 
-// Existing cemetery and fireplace shapes use a sine-based distribution.
+// Existing cemetery shapes use a sine-based distribution.
 export function createSineStaticVariation(seed: number, partStep: number, channelStep = 0, scale = 43758.5453) {
     return indexedVariation((part, channel) => {
         const value = Math.sin(seed + part * partStep + channel * channelStep) * scale

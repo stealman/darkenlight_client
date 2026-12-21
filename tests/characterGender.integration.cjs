@@ -72,6 +72,14 @@ async function main() {
             const owners = [...new Set([...EquipManager.equippedItems.values()].flatMap(set => [...set]).map(item => item.parent))]
                 .filter(owner => owner.parent?.id === -9001 || owner.parent?.id === -9002)
             if (owners.length !== 2) throw new Error('Missing class preview models')
+            const fighter = owners.find(owner => owner.parent.className === 'FIGHTER')
+            const mystic = owners.find(owner => owner.parent.className === 'MYSTIC')
+            const attacks = [fighter.slashAnim, fighter.slashAnim2, fighter.leftSlashAnim, fighter.rightSlashAnim].filter(Boolean)
+            window.__previewAction = () => {
+                if (attacks.includes(fighter.actualAnim)) return 'attack'
+                if (mystic.actualAnim === mystic.spellCastingWandAnim) return 'cast'
+                return null
+            }
             for (const owner of owners) {
                 const body = owner.model.getChildMeshes().find(mesh => mesh.skeleton)
                 const head = owner.equipSet.get('FACE')?.type.mesh.material
@@ -91,9 +99,20 @@ async function main() {
             FIGHTER: {WEAPON: 110, BODY: 2000},
             MYSTIC: {WEAPON: 549, BODY: 3000, LEFT_PAULDRON: 3200, RIGHT_PAULDRON: 3200},
         })
-        await page.locator('.guest-character-class-option').nth(1).hover()
+        const classes = page.locator('.guest-character-class-label')
+        const activate = index => process.argv.includes('--touch') ? classes.nth(index).tap() : classes.nth(index).click()
+        assert.equal(await page.evaluate(() => window.__previewAction()), null)
+        await classes.nth(1).hover()
+        await classes.nth(1).focus()
+        await waitPreviews()
+        assert.equal(await page.evaluate(() => window.__previewAction()), null)
+        assert.equal(await page.locator('.guest-character-preview canvas').first().evaluate(canvas => canvas.classList.contains('active')), true)
+        await activate(1)
+        await page.waitForFunction(() => window.__previewAction() === 'cast', null, {timeout: 5000})
         if (process.env.GENDER_SCREENSHOT) await page.screenshot({path: process.env.GENDER_SCREENSHOT})
-        await page.locator('.guest-character-class-label').first().click()
+        await activate(0)
+        await page.waitForFunction(() => window.__previewAction() === 'attack', null, {timeout: 5000})
+        await page.evaluate(() => { delete window.__previewAction })
         if (process.argv.includes('--layout-only')) {
             assert.equal(await page.locator('.guest-character-gender button').nth(1).getAttribute('aria-pressed'), 'true')
             assert.ok(await page.locator('.guest-character-creation-continue-action').isVisible())

@@ -18,8 +18,8 @@ const equipmentByPreview = classKeys.map(getClassOutfit)
 
 type PreviewViews = {
     canvases: HTMLCanvasElement[]
-    activeClass: () => string | null
-    mysticCastRequests: () => number
+    activeClass: () => typeof classKeys[number]
+    previewRequests: () => number
 }
 
 export async function preloadStarterAssets() {
@@ -90,8 +90,7 @@ async function buildStarterPreviews(signal: AbortSignal, gender: 'M' | 'F') {
     }
     let views: PreviewViews | undefined
     let warmup: number | undefined
-    let previousActive: string | null = null
-    let lastMysticCastRequest = 0
+    let lastPreviewRequest = 0
     let mysticSpell: BurningFlamesCharge | null = null
     let castStartedAt: number | null = null
     const mysticCastDuration = spellTime(BurningFlames.castDuration, 'STAFF')
@@ -100,17 +99,23 @@ async function buildStarterPreviews(signal: AbortSignal, gender: 'M' | 'F') {
     const render = () => {
         if (signal.aborted) return
         const active = views?.activeClass() ?? null
-        const enteredFighter = active === 'FIGHTER' && previousActive !== active
-        const castRequest = views?.mysticCastRequests() ?? 0
-        previousActive = active
+        const request = views?.previewRequests() ?? 0
+        const playPreview = request !== lastPreviewRequest
+        lastPreviewRequest = request
         lights.forEach((light, index) => { light.intensity = active === classKeys[index] ? 4.2 : 3.2 })
         for (const [index, character] of characters.entries()) {
             const model = character.model!
             const highlighted = active === classKeys[index]
             const combatIdle = character.getWeapon()?.handsRequired === 2 ? model.combatIdleTwoHandedAnim : model.combatIdleAnim
             if (classKeys[index] === 'MYSTIC') {
-                if (castRequest !== lastMysticCastRequest && (!mysticSpell || mysticSpell.isDisposed)) {
-                    lastMysticCastRequest = castRequest
+                if (!highlighted && mysticSpell) {
+                    stopMysticCastingSound?.()
+                    stopMysticCastingSound = undefined
+                    mysticSpell.dispose()
+                    mysticSpell = null
+                    castStartedAt = null
+                }
+                if (highlighted && playPreview && (!mysticSpell || mysticSpell.isDisposed)) {
                     castStartedAt = performance.now()
                     stopMysticCastingSound?.()
                     stopMysticCastingSound = AudioManager.playSpellCastingSound(scene, mysticCastDuration)
@@ -140,7 +145,7 @@ async function buildStarterPreviews(signal: AbortSignal, gender: 'M' | 'F') {
                     if (model.animTransition) continue
                 }
             }
-            if (index === 0 && enteredFighter) {
+            if (index === 0 && highlighted && playPreview && !fighterAttackPhase) {
                 const attacks = [model.slashAnim, model.slashAnim2, model.leftSlashAnim, model.rightSlashAnim]
                     .filter(animation => animation != null)
                 const attack = attacks[Math.floor(Math.random() * attacks.length)]
@@ -266,7 +271,7 @@ async function buildStarterPreviews(signal: AbortSignal, gender: 'M' | 'F') {
             if (warmup !== undefined) cancelAnimationFrame(warmup)
             if (signal.aborted) return
             views = targets
-            lastMysticCastRequest = views.mysticCastRequests()
+            lastPreviewRequest = views.previewRequests()
             views.canvases.forEach((canvas, index) => engine.registerView(canvas, cameras[index], true))
             engine.runRenderLoop(render)
         }

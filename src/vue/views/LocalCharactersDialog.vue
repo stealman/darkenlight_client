@@ -38,12 +38,14 @@
         </template>
         <template v-else-if="profilesLoaded">
             <form @submit.prevent="beginCreation">
-                <label class="camp-name" for="local-character-name">{{ t('interface.name') }}
+                <div class="camp-name">
+                    <label for="local-character-name">{{ t('interface.name') }}</label>
                     <input id="local-character-name" v-model.trim="name" type="text" :disabled="busy" :aria-invalid="nameTaken"
-                        :aria-describedby="nameTaken ? 'local-character-name-error' : undefined" maxlength="40" autocomplete="off" @focus="preparePreviews" />
-                </label>
+                        :aria-describedby="nameTaken ? 'local-character-name-error' : shortName ? 'local-character-hint' : undefined"
+                        maxlength="40" autocomplete="off" @focus="preparePreviews" />
+                    <small v-if="shortName" id="local-character-hint">{{ t('interface.short') }}</small>
+                </div>
                 <p v-if="nameTaken" id="local-character-name-error" role="alert">{{ t('login.accountCharacterNameTaken') }}</p>
-                <small v-else-if="name && name.trim().length < 3">{{ t('interface.short') }}</small>
                 <button class="dialog-button camp-play" :disabled="!canCreate">{{ t(gm ? 'interface.enter' : 'interface.choose') }}</button>
                 <details :open="gm">
                     <summary>{{ t('interface.more') }}</summary>
@@ -102,6 +104,7 @@ function characterTime(profile: CharacterProfile) {
 const name = ref('')
 const profilesLoaded = ref(false)
 const nameTaken = computed(() => profiles.value.some(profile => profile.name.trim().toLowerCase() === name.value.trim().toLowerCase()))
+const shortName = computed(() => !nameTaken.value && name.value.length > 0 && name.value.trim().length < 3)
 const canCreate = computed(() => profilesLoaded.value && !busy.value && name.value.trim().length >= 3 && name.value.trim().length <= 40 && !nameTaken.value)
 const gm = ref(false)
 const chooseClass = ref(false)

@@ -196,7 +196,9 @@ export const StaticsManager = {
         const y = this.getBaseHeight(obj.x, obj.z, obj.tp, this.staticPositions?.surface)
         const pos = new Vector3(obj.x, y, obj.z)
         const variation = createStaticVariation(MyPlayer.worldId, pos, obj.tp)
-        const rotation = Math.floor(variation.unit(0) * 4) * Math.PI / 2
+        const rotation = obj.tp === 241 || obj.tp === 242
+            ? variation.unit(0) * Math.PI * 2
+            : Math.floor(variation.unit(0) * 4) * Math.PI / 2
         const previousCount = this.allStatics.length
         const campFinish = MyPlayer.worldId === FROSTMERE_CAMP.worldId
             && obj.x >= FROSTMERE_CAMP.x - 13 && obj.x <= FROSTMERE_CAMP.x + 11

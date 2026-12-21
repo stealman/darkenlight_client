@@ -6,7 +6,7 @@ export const SHRUB_CONTACT_LIMIT = 2
 export const SHRUB_MAX_BEND = .22
 export const SHRUB_TRAIL_SECONDS = .72
 
-export const WIND_RADIUS_SQUARED = 15 ** 2
+export const WIND_RADIUS_SQUARED = 18 ** 2
 export const WIND_FULL_RADIUS_SQUARED = WIND_RADIUS_SQUARED / 4
 
 function windGust(seconds: number) {

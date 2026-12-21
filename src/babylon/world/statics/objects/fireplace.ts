@@ -16,14 +16,15 @@ import { Renderer } from '@/babylon/scene/renderer'
 import { WorldRenderer } from '@/babylon/world/worldRenderer'
 import { BaseStaticObject } from '@/babylon/world/statics/objects/baseStaticObject'
 import { StaticFireParticleManager } from '@/babylon/world/statics/staticFireParticleManager'
-import { createSineStaticVariation, placeStaticPart } from '@/babylon/world/statics/staticVariation'
+import { createStaticVariation, placeStaticPart } from '@/babylon/world/statics/staticVariation'
 import { StaticFireBatches } from '../staticFireBatches'
 import { StoneBatch, STONE_SHAPE_COUNT } from '../../stoneBatch'
+import type { ContactShadowFootprint } from '../../terrainContactShadow'
 import { TerrainManager } from '../../terrainManager'
+import { MyPlayer } from '@/data/myPlayer'
 import { WorldDataManager } from '@/data/worldDataManager'
 
 const FULL_CIRCLE = Math.PI * 2
-const FIREPLACE_LOG_COUNT = 7
 const FIREPLACE_LIGHT_COLOR = new Color3(1, 0.5, 0.18)
 const DRY_TERRAIN_MATERIAL = new Map<number, Vector2>([
     [TerrainEnum1.TERRAIN_GRASS.index, MaterialEnum1.TERRAIN_GRASS.uv],
@@ -37,7 +38,7 @@ export type FireplaceMetadata = StaticLightMetadata
 abstract class BaseFireplace extends BaseStaticObject {
     fireplaceScale: number
     fireplaceScaleReduced: number
-    private readonly logs: readonly Matrix[]
+    private readonly wood: Matrix
     private readonly stones: readonly Matrix[]
     private coalStart = 0
     private flameStart = 0
@@ -50,11 +51,11 @@ abstract class BaseFireplace extends BaseStaticObject {
     lightIntensity: number
     lightRange: number
 
-    protected constructor(type: number, position: Vector3, rotation: number, material: Vector2, fireplaceScale: number, logLength: number, logInnerOffset: number, logTilt: number, castsShadows: boolean, shadowMapSize: number, metadata?: FireplaceMetadata) {
+    protected constructor(type: number, position: Vector3, rotation: number, material: Vector2, fireplaceScale: number, castsShadows: boolean, shadowMapSize: number, metadata?: FireplaceMetadata) {
         super(type, position, rotation, material, StaticFireBatches.logs)
         this.fireplaceScale = fireplaceScale
         this.fireplaceScaleReduced = 1 + ((fireplaceScale - 1) * 0.5)
-        this.logs = this.createLogs(logLength, logInnerOffset, logTilt)
+        this.wood = Matrix.Scaling(fireplaceScale, fireplaceScale, fireplaceScale).multiply(Matrix.RotationY(rotation))
         this.stones = this.createStoneRing()
         this.smokeParticles = null
         this.particleEmitter = null
@@ -203,38 +204,39 @@ abstract class BaseFireplace extends BaseStaticObject {
         return Lights.indoor ? (TerrainManager.sampleIndoorSurface(x, z) ?? y) : y
     }
 
-    private createLogs(logLength: number, logInnerOffset: number, logTilt: number) {
-        const variation = createSineStaticVariation(
-            this.type * 97.13 + this.position.x * 53.71 + this.position.z * 31.37, 19.19, 7.73, 43758.5453123,
-        )
-        return Array.from({length: FIREPLACE_LOG_COUNT}, (_, i) => {
-            const angle = this.rotation + i * FULL_CIRCLE / FIREPLACE_LOG_COUNT + variation.signed(i, 1) * 0.21
-            const diameter = this.fireplaceScale * (0.087 + variation.unit(i, 2) * 0.039)
-            const length = logLength * (0.85 + variation.unit(i, 3) * 0.28)
-            const tilt = logTilt * (0.58 + variation.unit(i, 4) * 0.60)
-            const center = logInnerOffset + length * 0.38
-            return Matrix.Scaling(diameter, length, diameter)
-                .multiply(Matrix.RotationY(variation.signed(i, 5) * 1.9))
-                .multiply(Matrix.RotationX(-Math.PI / 2 + tilt))
-                .multiply(Matrix.RotationY(Math.PI / 2 - angle))
-                .setTranslationFromFloats(Math.cos(angle) * center, diameter * 0.38 + Math.sin(tilt) * length / 2,
-                    Math.sin(angle) * center)
-        })
+    private createStoneRing() {
+        const variation = createStaticVariation(MyPlayer.worldId, this.position, this.type)
+        const count = this.fireplaceScale > 1 ? 13 : 10
+        const stones: Matrix[] = []
+        const step = FULL_CIRCLE / count
+        const scale = this.fireplaceScale
+        const place = (angle: number, radius: number, width: number, height: number, depth: number, yaw: number) => {
+            stones.push(Matrix.Scaling(width * scale, height * scale, depth * scale)
+                .multiply(Matrix.RotationY(Math.PI / 2 - angle + yaw))
+                .setTranslationFromFloats(Math.cos(angle) * radius * scale, -height * scale * .12,
+                    Math.sin(angle) * radius * scale))
+        }
+        // Vary the arc spanned by each stone while keeping neighbouring edges close.
+        const boundary = (i: number) => (i + variation.signed(i % count, 1) * .12) * step - this.rotation
+        for (let i = 0; i < count; i++) {
+            const start = boundary(i), end = boundary(i + 1)
+            const radius = .398 + variation.signed(i, 2) * .014
+            const width = (end - start) * radius * 1.13
+            place((start + end) / 2, radius, width, .165 + variation.signed(i, 3) * .037,
+                .189 + variation.signed(i, 4) * .024, variation.signed(i, 5) * .26)
+            if (variation.unit(i, 6) < .55) {
+                place(start, .462, width * .38, .042 + variation.unit(i, 7) * .04, .073, variation.signed(i, 8))
+            }
+        }
+        return stones
     }
 
-    private createStoneRing() {
-        const variation = createSineStaticVariation(this.position.x * 57.2 + this.position.z * 84.5, 8.17, 4.61, 43758.5453)
-        const count = this.fireplaceScale > 1 ? 13 : 10
-        const stoneScale = this.fireplaceScale * 0.86
-        return Array.from({length: count}, (_, i) => {
-            const angle = this.rotation + (i + variation.signed(i, 0) * 0.23) * FULL_CIRCLE / count
-            const radius = this.fireplaceScale * (0.38 + variation.signed(i, 1) * 0.035)
-            return Matrix.Scaling(stoneScale * (0.22 + variation.signed(i, 2) * 0.05),
-                stoneScale * (0.145 + variation.signed(i, 3) * 0.045),
-                stoneScale * (0.26 + variation.signed(i, 4) * 0.05))
-                .multiply(Matrix.RotationY(Math.PI / 2 - angle + variation.signed(i, 5) * 0.47))
-                .setTranslationFromFloats(Math.cos(angle) * radius, -0.028, Math.sin(angle) * radius)
-        })
+    appendContactShadowFootprints(footprints: ContactShadowFootprint[], height: number) {
+        for (const {m} of this.stones) {
+            const x = this.renderPosition.x + m[12], z = this.renderPosition.z + m[14]
+            const depth = Math.hypot(m[8], m[10])
+            footprints.push({minX: x, maxX: x, minZ: z, maxZ: z, height, reach: depth * 1.12})
+        }
     }
 
     render() {
@@ -247,7 +249,7 @@ abstract class BaseFireplace extends BaseStaticObject {
         this.sparksStart = StaticFireBatches.sparks!.matrices.length
         this.stonesStart = StoneBatch.prefab!.matrices.length
         StaticFireBatches.addFire(x, y, z, this.fireplaceScale, this.rotation)
-        for (const matrix of this.logs) StaticFireBatches.addLog(placeStaticPart(matrix, origin), this.material)
+        StaticFireBatches.addWood(placeStaticPart(this.wood, origin), this.material)
         const map = WorldDataManager.getBlockMap()
         for (const [i, matrix] of this.stones.entries()) {
             const placed = placeStaticPart(matrix, origin)
@@ -274,13 +276,13 @@ abstract class BaseFireplace extends BaseStaticObject {
 
 export class FireplaceSmall extends BaseFireplace {
     constructor(type: number, position: Vector3, rotation: number, material: Vector2, castsShadows: boolean, metadata?: FireplaceMetadata) {
-        super(type, position, rotation, material, 1, 0.45, 0.01, 0.5, castsShadows, STATIC_SHADOW_MAP_SIZE, metadata)
+        super(type, position, rotation, material, 1, castsShadows, STATIC_SHADOW_MAP_SIZE, metadata)
     }
 }
 
 export class FireplaceLarge extends BaseFireplace {
     constructor(type: number, position: Vector3, rotation: number, material: Vector2, castsShadows: boolean, metadata?: FireplaceMetadata) {
-        super(type, position, rotation, material, 2, 0.9, 0.02, 0.5, castsShadows, LARGE_CAMPFIRE_SHADOW_MAP_SIZE, metadata)
+        super(type, position, rotation, material, 2, castsShadows, LARGE_CAMPFIRE_SHADOW_MAP_SIZE, metadata)
     }
 
 }

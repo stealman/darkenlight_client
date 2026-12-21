@@ -554,24 +554,31 @@
 }
 
 .loading-progress-track {
-    height: 9px;
+    height: 14px;
+    padding: var(--space-2xs);
     overflow: hidden;
-    border: 1px solid rgba(var(--ui-durability-warning), 0.42);
-    background: rgba(var(--ui-darkest), 0.9);
-    box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.7);
+    border: var(--edge-active);
+    border-radius: var(--radius);
+    background: var(--ink);
+    box-shadow: var(--button-shadow);
 }
 
 .loading-progress-fill {
     height: 100%;
-    background: linear-gradient(to right, rgb(var(--ui-durability-warning-bg)), rgba(var(--ui-durability-warning), 0.8));
-    box-shadow: 0 0 7px rgba(var(--ui-durability-warning), 0.38);
+    border-radius: var(--radius-sm);
+    background:
+        linear-gradient(var(--glint), transparent 35%, var(--shadow-soft) 85%, var(--shine)),
+        var(--liquid-texture) left 72% / 160px 46px repeat-x,
+        linear-gradient(90deg, var(--hud-mid), var(--hud-light) 45%, var(--gold) 92%, var(--gold-bright));
+    background-blend-mode: normal, overlay, normal;
+    box-shadow: inset 0 1px 1px var(--gold-bright), inset 0 -1px 1px var(--hud-shadow),
+        0 0 7px var(--bronze-muted);
     transition: width 180ms ease-out;
-    animation: loadingProgressPulse 1.05s ease-in-out infinite;
 }
 
 .loading-progress-value {
-    color: rgb(var(--ui-dark));
-    font-size: 0.76rem;
+    color: var(--hud-light);
+    font-size: .9rem;
 }
 
 .game-session-canvas {
@@ -757,17 +764,6 @@
 @keyframes scaleIn {
     from { transform: scale(0.9); opacity: 0; }
     to { transform: scale(1); opacity: 1; }
-}
-
-@keyframes loadingProgressPulse {
-    0%, 100% {
-        filter: brightness(0.82) saturate(0.95);
-        box-shadow: 0 0 5px rgba(var(--ui-durability-warning), 0.3);
-    }
-    50% {
-        filter: brightness(1.5) saturate(1.12);
-        box-shadow: 0 0 13px rgba(var(--ui-durability-warning), 0.7);
-    }
 }
 
 /* Party settings and GM controls share the dialog's warm stone palette. */

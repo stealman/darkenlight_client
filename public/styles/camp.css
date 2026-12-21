@@ -4,9 +4,9 @@
     inset: 0;
     z-index: -1;
     background:
-        radial-gradient(ellipse 42% 88% at 82% 45%, #412b19, transparent 80%),
-        linear-gradient(90deg, transparent 34%, #160e0bf5 66%, var(--ink)),
-        radial-gradient(ellipse 45% 57% at 29% 42%, transparent 20%, #0b080bd9 95%),
+        radial-gradient(ellipse 35% 78% at 78% 48%, #412b1973, transparent 85%),
+        linear-gradient(90deg, transparent 34%, #160e0ba8 66%, #160e0b80),
+        radial-gradient(ellipse 75% 70% at 38% 42%, transparent 14%, #0b080ba6 100%),
         var(--greyvein-camp-background) 30% 42% / cover no-repeat;
 }
 .dialog-backdrop.camp-menu {
@@ -76,17 +76,29 @@
     box-sizing: border-box;
 }
 .camp-name {
-    display: block;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    row-gap: var(--space-xs);
     text-align: left;
     color: var(--paper-dim);
 }
+.camp-name input, .camp-name small { grid-area: 2 / 1; }
 .camp-name input[type=text] {
-    display: block;
     width: 100%;
-    margin-top: var(--space-xs);
     box-sizing: border-box;
     min-height: 2.4em;
     font: 550 1.1em var(--font-body);
+}
+.camp-name small {
+    place-self: center end;
+    z-index: 1;
+    margin-inline: 4em var(--space-md);
+    text-align: right;
+    color: var(--hud-light);
+    font-size: .8em;
+    line-height: 1.1;
+    pointer-events: none;
+    user-select: none;
 }
 .camp-window :is(button:not(:disabled),summary) { cursor: var(--ui-cursor-pointer); }
 .camp-window button:focus-visible, .camp-name input:focus {
