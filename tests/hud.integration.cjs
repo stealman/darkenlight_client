@@ -160,6 +160,28 @@ async function main() {
         await checkFill('#hud-hp')
         await checkFill(fighter ? '#hud-st' : '#hud-mp')
         if (!fighter) await checkFill('#hud-st', 'width')
+        const timings = await hp.evaluate(async node => {
+            const {MyStatusPanel} = await import('/src/gui/myStatusPanel.ts')
+            const {MyPlayer} = await import('/src/data/myPlayer.ts')
+            const hp = MyStatusPanel.desktop.hp
+            const change = (current, now) => {
+                hp.update(current, 200, now)
+                return getComputedStyle(node).transitionTimingFunction
+            }
+            try {
+                change(100, 1000)
+                return [
+                    change(101, 2000), // Half a percent after a quiet second.
+                    change(80, 3000),  // Hit.
+                    change(81, 3100),  // Still animating the hit.
+                    change(150, 4100), // Large heal.
+                    change(149, 5100), // Even small damage keeps its smooth transition.
+                ]
+            } finally {
+                hp.update(MyPlayer.myChar.hp, MyPlayer.myChar.maxHp, Date.now())
+            }
+        })
+        assert.deepEqual(timings, ['steps(4)', 'ease-out', 'ease-out', 'ease-out', 'ease-out'])
         for (const [level, lit] of [[100, 6], [88, 5], [55, 3], [15, 1], [0, 0], [100, 6]]) {
             const count = await hp.evaluate((node, level) => {
                 node.style.setProperty('--hud-level', level + '%')

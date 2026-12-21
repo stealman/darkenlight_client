@@ -13,6 +13,7 @@ class HudResource {
     private context?: CanvasRenderingContext2D | null
     private current = NaN
     private maximum = NaN
+    private lastChangeAt = 0
 
     constructor(private readonly element: HTMLElement) {
         this.canvas = element.querySelector('.hud-current canvas')!
@@ -22,8 +23,13 @@ class HudResource {
         element.onclick = event => MyStatusPanel.onMyStatusClick(event)
     }
 
-    update(current: number, maximum: number) {
+    update(current: number, maximum: number, now: number) {
         if (this.current === current && this.maximum === maximum) return
+        // Only step isolated regen ticks. A small gain during a hit can still have a long way to travel.
+        const gain = current - this.current
+        const fineRegen = maximum === this.maximum && gain > 0 && gain <= maximum * 0.005 && now - this.lastChangeAt >= 500
+        this.element.classList.toggle('fine-regen', fineRegen)
+        this.lastChangeAt = now
         const percent = maximum > 0 ? Math.max(0, Math.min(100, current / maximum * 100)) : 0
         this.element.style.setProperty('--hud-level', percent + '%')
         if (this.element.id === 'hud-hp') this.element.classList.toggle('critical', percent <= 20)
@@ -518,9 +524,9 @@ export const MyStatusPanel = {
                 resources.hasMana = hasMana
             }
             const hud = Settings.hud
-            if (hud.hp) resources.hp.update(player.hp, player.maxHp)
-            if (hud.st) resources.st.update(player.st, player.maxSt)
-            if (hasMana && hud.mp) resources.mp.update(player.mp, player.maxMp)
+            if (hud.hp) resources.hp.update(player.hp, player.maxHp, actualTime)
+            if (hud.st) resources.st.update(player.st, player.maxSt, actualTime)
+            if (hasMana && hud.mp) resources.mp.update(player.mp, player.maxMp, actualTime)
 
             // Both flasks share the game clock. Skip missed frames instead of queuing work.
             const tick = Math.floor(actualTime / 100)

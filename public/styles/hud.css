@@ -462,6 +462,8 @@
         pointer-events: auto;
         z-index: 1;
     }
+    /* A half-percent gain spans about half a pixel on a flask and up to four on the stamina bar. */
+    .hud-resource.fine-regen { transition-timing-function: steps(4); }
     #hud-hp { order: -1; }
     #hud-mp, #hud-st { order: 1; }
     &:not(.has-mana) #hud-mp { display: none; }
