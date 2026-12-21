@@ -1,4 +1,4 @@
-import {AbstractMesh, Color3, Color4, FreeCamera, HemisphericLight, Matrix, ShadowGenerator, SpotLight, TransformNode, Vector3} from '@babylonjs/core'
+import {AbstractMesh, Color3, Color4, FreeCamera, HemisphericLight, ShadowGenerator, SpotLight, Vector3} from '@babylonjs/core'
 import '@babylonjs/core/Engines/Extensions/engine.views'
 import Character from './character'
 import {HUMAN_ANIMATION_SPEED} from './humanModelRig'
@@ -7,11 +7,6 @@ import {EquipManager} from '@/babylon/item/equipManager'
 import {AudioManager} from '@/babylon/audio/audioManager'
 import {configureSpellGlowLayer} from '@/babylon/gfx/spellGlowLayer'
 import {BurningFlamesCharge} from '@/babylon/gfx/burningFlamesCharge'
-import {Builder} from '@/babylon/builder'
-import {FoliageManager} from '@/babylon/world/foliageManager'
-import {createGrassRenderer} from '@/babylon/world/grassRenderer'
-import {Settings} from '@/settings/settings'
-import {updateWorldInstanceBuffers} from '@/babylon/world/worldInstanceBuffers'
 import {getClassOutfit} from '@game/character/starterEquipment'
 import {getStarterHairAppearance} from '@game/character/characterAppearance'
 import {BurningFlames} from '@game/game/spells/burningFlames'
@@ -28,11 +23,8 @@ type PreviewViews = {
 }
 
 export async function preloadStarterAssets() {
-    const [atlas] = await Promise.all([
-        import('@/adminUtils/terrainAtlasPreview'),
-        ...equipmentByPreview.flatMap(equipment => equipment.map(({cb}) => EquipManager.requestModel(cb.modelId, cb.materialId - 1))),
-    ] as const)
-    return atlas
+    await Promise.all(equipmentByPreview.flatMap(equipment =>
+        equipment.map(({cb}) => EquipManager.requestModel(cb.modelId, cb.materialId - 1))))
 }
 
 export function prepareStarterPreviews(gender: 'M' | 'F' = 'M') {
@@ -46,7 +38,7 @@ export function prepareStarterPreviews(gender: 'M' | 'F' = 'M') {
 /** Build the preview scene once. Only run animations while the class chooser is visible. */
 async function buildStarterPreviews(signal: AbortSignal, gender: 'M' | 'F') {
     if (signal.aborted) return
-    const {createSnowBlockMaterial, terrainBlockAtlasUv} = await preloadStarterAssets()
+    await preloadStarterAssets()
     if (signal.aborted) return
     const scene = Renderer.scene
     Renderer.menuPreviewSceneUsed = true
@@ -65,23 +57,6 @@ async function buildStarterPreviews(signal: AbortSignal, gender: 'M' | 'F') {
     const shadowReceivers = new Map<AbstractMesh, boolean>()
     const characters: Character[] = []
     const cameras: FreeCamera[] = []
-    const platformRoot = new TransformNode('starterPreviewPlatforms', scene)
-    const platforms = Builder.createBlockWithFaces(scene, platformRoot)
-    const platformMaterial = createSnowBlockMaterial(scene, 'starterPreviewSnow')
-    platforms.material = platformMaterial
-    platforms.layerMask = previewMask
-    platforms.isPickable = false
-    updateWorldInstanceBuffers(platforms, [Matrix.Identity(), Matrix.Translation(10, 0, 0)],
-        [terrainBlockAtlasUv(0, 0, 0), terrainBlockAtlasUv(10, 0, 0)])
-    const grass = createGrassRenderer(scene, platformRoot, 0)
-    const tufts = classKeys.flatMap((_, block) => [-0.33, 0.33].map((side, clump) => {
-        const seed = block * 2 + clump
-        return {matrix: FoliageManager.tuftMatrix(seed, 0, block * 10 + side, 0,
-            (FoliageManager.roll(seed, 0, 7) - 0.5) * 0.44, 0, 0.55), tone: 1 as const, snowed: true}
-    }))
-    grass.setTufts(tufts)
-    grass.render(5, 0, Settings.isDetalLevelLow() ? 'low' : 'high', 1)
-    for (const mesh of grass.meshes) mesh.layerMask = previewMask
     const originalLights = scene.lights.map(light => ({light, enabled: light.isEnabled()}))
     originalLights.forEach(({light}) => light.setEnabled(false))
     const fill = new HemisphericLight('starterPreviewFill', Vector3.Up(), scene)
@@ -113,11 +88,6 @@ async function buildStarterPreviews(signal: AbortSignal, gender: 'M' | 'F') {
         mesh.receiveShadows = true
         if (castsShadows) shadows.forEach(shadow => shadow.addShadowCaster(mesh, false))
     }
-    platforms.receiveShadows = true
-    shadows.forEach(shadow => {
-        shadow.addShadowCaster(platforms, false)
-        for (const mesh of grass.meshes) if (mesh.isEnabled()) shadow.addShadowCaster(mesh, false)
-    })
     let views: PreviewViews | undefined
     let warmup: number | undefined
     let previousActive: string | null = null
@@ -232,9 +202,6 @@ async function buildStarterPreviews(signal: AbortSignal, gender: 'M' | 'F') {
         layers.forEach((mask, mesh) => { if (!mesh.isDisposed()) mesh.layerMask = mask })
         shadowReceivers.forEach((receive, mesh) => { if (!mesh.isDisposed()) mesh.receiveShadows = receive })
         cameras.forEach(camera => camera.dispose())
-        platformRoot.dispose()
-        grass.dispose()
-        platformMaterial.dispose(false, true)
         shadows.forEach(shadow => shadow.dispose())
         lights.forEach(light => light.dispose())
         fill.dispose()
@@ -269,10 +236,10 @@ async function buildStarterPreviews(signal: AbortSignal, gender: 'M' | 'F') {
                 if (item.type.mesh) include(item.type.mesh, slot !== 'HAIR' || item.type.castsShadows)
             })
             const camera = new FreeCamera('starterPreviewCamera'+index, position.add(new Vector3(3, 2.4, -5)), scene)
-            // Keep both platforms aligned and leave room for the raised staff and its flames.
-            camera.setTarget(position.add(new Vector3(0, 1, 0)))
             model.model!.rotation.y = Math.atan2(position.z - camera.position.z, camera.position.x - position.x)
-            camera.fov = 0.71
+            camera.position.set(position.x + 0.68, 6.6, -10)
+            camera.setTarget(position.add(new Vector3(0, 0.93, 0)))
+            camera.fov = 0.35
             camera.layerMask = previewMask | (classKey === 'MYSTIC' ? spellMask : fighterTrailMask)
             cameras.push(camera)
         }

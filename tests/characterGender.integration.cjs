@@ -59,7 +59,7 @@ async function main() {
         })
         const logout = async () => {
             await page.evaluate(() => window.dispatchEvent(new Event('game:session-ended')))
-            await page.locator('#local-character-name').waitFor()
+            await page.locator('.camp-new').waitFor()
         }
         await page.locator('#local-character-name').fill('FemaleHero')
         await page.locator('form button').click()
@@ -216,6 +216,7 @@ async function main() {
             Connector.sendMessage = window.__genderOriginalSend
         })
         await logout()
+        await page.locator('.camp-new').click()
         await page.locator('#local-character-name').fill('MaleHero')
         await page.locator('form button').click()
         await waitPreviews()
@@ -232,11 +233,13 @@ async function main() {
         assert.equal(state.weapon, 150)
         await logout()
         await page.locator('[data-profile-id]').filter({hasText: 'FemaleHero'}).click()
+        await page.locator('.camp-play').click()
         await waitGame()
         assert.equal((await appearance()).gender, 'F')
         await logout()
         await page.reload()
         await page.locator('[data-profile-id]').filter({hasText: 'FemaleHero'}).click()
+        await page.locator('.camp-play').click()
         await waitGame()
         assert.match((await appearance()).texture, /human_female\.png/)
         assert.deepEqual(errors, [])

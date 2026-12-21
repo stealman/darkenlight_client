@@ -1,8 +1,3 @@
-#app {
-    --hud-opacity: 0.85;
-    --hud-liquid-opacity: 0.75;
-}
-
 .game-hud, #joystick-zone, .area-announcement, #onscreen-messages-panel {
     opacity: var(--hud-opacity);
 }
@@ -85,7 +80,7 @@
     --hud-map-radius: calc(var(--hud-minimap-size) * .615);
     --hud-details-top: calc(var(--hud-map-y) + max(var(--hud-map-radius), var(--hud-menu-half)) + 9px);
     --hud-frame-shadow: 0 0 0 2px var(--hud-ink), inset 0 0 0 2px var(--hud-ink),
-        inset 0 0 0 3px var(--hud-shadow), 0 4px 10px #0009;
+        inset 0 0 0 3px var(--hud-shadow), 0 4px 10px var(--shadow-deep);
 
     /* The dock uses the existing action manager's buttons and cooldown overlays. */
     #hud-dock {
@@ -107,9 +102,9 @@
         bottom: auto;
         flex-direction: row;
         gap: 7px;
-        padding: 11px 19px 12px;
-        margin: 0 -1px 2px;
-        border-radius: 6px;
+        padding: 11px 19px var(--space-md);
+        margin: 0 -1px var(--space-2xs);
+        border-radius: var(--radius);
         pointer-events: auto;
     }
     .has-mana #action-buttons-1 { margin-bottom: 10px; }
@@ -136,11 +131,11 @@
     }
     #action-buttons-1 .action-button, #gui-buttons .gui-action-button, #system-buttons button {
         box-sizing: border-box;
-        padding: 4px;
+        padding: var(--space-xs);
         background: var(--hud-plate);
         border: 1px solid var(--hud-mid);
         border-radius: 11px;
-        box-shadow: inset 0 0 0 2px #0e0c09, inset 0 0 0 3px #a2947a6e, inset 0 0 18px #0009, 0 0 0 2px #0a0908;
+        box-shadow: inset 0 0 0 2px #0e0c09, inset 0 0 0 3px #a2947a6e, inset 0 0 18px var(--shadow-deep), 0 0 0 2px #0a0908;
     }
     #action-buttons-1 .action-button::after, #gui-buttons .gui-action-button::before,
     #opportunity-action-buttons .gui-action-button::before { border: none; background: none; }
@@ -159,8 +154,8 @@
         z-index: 4;
         background: #090909de;
         color: var(--hud-text);
-        padding: 0 4px;
-        border-radius: 3px;
+        padding: 0 var(--space-xs);
+        border-radius: var(--radius-sm);
         font: 600 13px/18px 'Segoe UI', sans-serif;
         letter-spacing: 0;
         opacity: 1;
@@ -177,8 +172,8 @@
         width: max-content;
         max-width: 1080px;
         flex-flow: row wrap;
-        gap: 12px 0;
-        padding: 0 0 0 12px;
+        gap: var(--space-md) 0;
+        padding: 0 0 0 var(--space-md);
         pointer-events: none;
     }
     #opportunity-action-buttons .gui-action-button {
@@ -225,13 +220,13 @@
         height: 74px;
         background: url('/images/gui/player-crest.svg') center / contain no-repeat;
         opacity: 1;
-        filter: drop-shadow(1px 3px 2px #000c);
+        filter: drop-shadow(1px 3px 2px var(--shadow-heavy));
     }
     #myStatusPanel .myStatusPanelBody::after, #myStatusPanel .hpBlocks,
     #myStatusPanel .statusRowSecondary { display: none; }
     #myStatusPanel .statusRowMain { align-content: center; align-items: center; }
     #myStatusPanel .myName, #gold-info-count, .party-name, #selectedTargetPanel .targetName > span,
-    .quest-tracker-title { font-family: Georgia, serif; }
+    .quest-tracker-title { font-family: var(--font-body); }
     #myStatusPanel .myName, #selectedTargetPanel:not(.enemy) .targetName > .ui-text-gradient {
         background: none;
         color: var(--hud-text);
@@ -246,13 +241,13 @@
         flex-direction: row;
         gap: 14px;
     }
-    #myStatusPanel .affectsIcons { min-width: 0; padding: 3px 5px 6px; }
+    #myStatusPanel .affectsIcons { min-width: 0; padding: 3px 5px var(--space-compact); }
     #myStatusPanel .affectsIcons:empty { display: none; }
     #myStatusPanel .affectIcon {
         border: 1px solid var(--hud-mid);
         background: var(--hud-plate);
         border-radius: 50%;
-        padding: 2px;
+        padding: var(--space-2xs);
     }
     #myStatusPanel .affectIcon.adverse { border-color: var(--hud-danger-light); background: var(--hud-danger-dark); }
     #myStatusPanel .affectIconImage { border-radius: 50%; }
@@ -262,7 +257,7 @@
         border: 1px solid #060605a6;
         border-left: 4px solid var(--hud-mid);
         border-radius: 0 18px 18px 0;
-        padding: 5px 19px 7px 12px;
+        padding: 5px 19px 7px var(--space-md);
         min-height: 54px;
         background: linear-gradient(100deg, #111618f2 10%, #101317d4 85%, #121216aa);
     }
@@ -273,7 +268,7 @@
     .party-resources { grid-column: 1 / -1; }
     .party-actions .party-menu-button {
         height: 32px;
-        margin-left: 4px;
+        margin-left: var(--space-xs);
         background: var(--hud-plate);
         border: 1px solid var(--hud-mid);
         color: var(--hud-light);
@@ -305,9 +300,6 @@
     }
     #selectedTargetPanel::before, #selectedTargetPanel::after { content: none; }
     .target-vines {
-        --gem-light: #31d9bf;
-        --gem: #0b8788;
-        --gem-dark: #031c29;
         display: block;
         position: absolute;
         top: 50%;
@@ -317,21 +309,6 @@
         height: 90px;
         pointer-events: none;
         filter: drop-shadow(0 2px 2px #000d);
-    }
-    #selectedTargetPanel.neutral .target-vines {
-        --gem-light: #ffe478;
-        --gem: #f3b523;
-        --gem-dark: #532005;
-    }
-    #selectedTargetPanel.enemy .target-vines {
-        --gem-light: #ff9230;
-        --gem: #d54b06;
-        --gem-dark: #470d02;
-    }
-    #selectedTargetPanel.enemy.has-skulls .target-vines {
-        --gem-light: #ff5550;
-        --gem: #e01124;
-        --gem-dark: #420019;
     }
     &:not([data-detail="LOW"]) #selectedTargetPanel.aggro-on-you .target-gem {
         animation: target-aggro-pulse 1.25s ease-in-out infinite;
@@ -359,7 +336,7 @@
         transform: translateX(50%);
         border: 9px solid transparent;
         border-radius: 50%;
-        box-shadow: 0 4px 9px #000b;
+        box-shadow: 0 4px 9px var(--shadow-heavy);
     }
     .hud-map-frame {
         position: absolute;
@@ -397,12 +374,12 @@
     #btn-journal { display: block; cursor: var(--ui-cursor-pointer); }
     #gui-buttons:is(.quest-unread, .objectives-unread) #btn-journal {
         --icon-glint: var(--hud-text);
-        --icon-metal: rgb(var(--gui-gold));
+        --icon-metal: var(--gold);
         --icon-shade: var(--hud-light);
         &::before {
             inset: -2px;
             border: 1px solid var(--hud-text);
-            box-shadow: 0 0 4px 1px rgb(var(--gui-gold)), 0 0 14px 3px rgba(var(--gui-gold), .55),
+            box-shadow: 0 0 4px 1px var(--gold), 0 0 14px 3px rgba(var(--gui-gold), .55),
                 inset 0 0 9px 2px rgba(var(--gui-gold), .7);
         }
         .hud-menu-symbol::after {
@@ -437,7 +414,7 @@
     }
     .minimap-details { top: var(--hud-details-top); right: var(--hud-edge); }
     .quest-tracker {
-        padding: 6px 8px 6px 26px;
+        padding: var(--space-compact) var(--space-sm) var(--space-compact) 26px;
         font-size: 18px;
         background: linear-gradient(90deg, transparent, #11100fa6 25%, #11100fbd);
     }
@@ -450,11 +427,6 @@
     inherits: true;
     initial-value: 0%;
 }
-
-#hud-hp { --tone: #cc1526; --high: #ff8362; --low: #450515; }
-#hud-hp.critical { --tone: #b8081c; --high: #ff5033; --low: #39000c; }
-#hud-mp { --tone: #195dc9; --high: #80d5ff; --low: #08194f; }
-#hud-st { --tone: #c26b18; --high: #ffce76; --low: #511e08; }
 
 #app[data-device="DESKTOP"] #hud-dock {
     .hud-resource {
@@ -492,10 +464,10 @@
         position: absolute;
         inset: 0;
         border-radius: 50%;
-        box-shadow: inset 0 4px 11px #020102e6, inset 0 -12px 22px 4px #000b, inset 2px 0 2px #ffefd448;
+        box-shadow: inset 0 4px 11px #020102e6, inset 0 -12px 22px 4px var(--shadow-heavy), inset 2px 0 2px #ffefd448;
         background:
             radial-gradient(ellipse 5px 3px at 28% 19%, #fffde8cb, transparent),
-            radial-gradient(ellipse 28% 14% at 39% 18%, #fff3, transparent),
+            radial-gradient(ellipse 28% 14% at 39% 18%, var(--shine), transparent),
             radial-gradient(circle at 55% 56%, transparent 58%, #e8f2ff24 60%, transparent 62%),
             radial-gradient(ellipse 24% 40% at 91% 49%, #ffe1ba16, transparent);
     }
@@ -504,7 +476,7 @@
         inset: auto 0 38px;
         height: calc(var(--hud-level) * 102 / 140);
         background:
-            url('/images/gui/potion-flow.webp') center bottom / 140px 104px no-repeat,
+            var(--liquid-texture) center bottom / 140px 104px no-repeat,
             radial-gradient(ellipse at 53% 110%, var(--high), var(--tone) 37%, var(--low) 88%);
         background-blend-mode: soft-light;
         box-shadow: inset 0 7px 12px -5px var(--tone), inset 0 -4px 6px #16000788;
@@ -518,7 +490,7 @@
         height: 8px;
         background: radial-gradient(ellipse at 38% 0, var(--high), var(--tone) 49%, var(--low) 92%);
         border-radius: 50%;
-        box-shadow: inset 0 1px 1px var(--high), inset 0 -1px 1px #fff3, 0 0 7px var(--tone);
+        box-shadow: inset 0 1px 1px var(--high), inset 0 -1px 1px var(--shine), 0 0 7px var(--tone);
     }
     .hud-current {
         position: absolute;
@@ -526,10 +498,10 @@
         overflow: hidden;
         background:
             radial-gradient(circle at 23% 60%, #fff9, transparent 1.5px),
-            radial-gradient(circle at 28% 45%, transparent 1px, #fff5 1.6px, transparent 2.4px),
+            radial-gradient(circle at 28% 45%, transparent 1px, var(--spark) 1.6px, transparent 2.4px),
             radial-gradient(circle at 26% 32%, #fffa, transparent 1.5px),
-            radial-gradient(circle at 73% 48%, #fff7, transparent 1.5px),
-            radial-gradient(circle at 77% 33%, transparent 1.4px, #fff5 2px, transparent 3px);
+            radial-gradient(circle at 73% 48%, var(--glint), transparent 1.5px),
+            radial-gradient(circle at 77% 33%, transparent 1.4px, var(--spark) 2px, transparent 3px);
     }
     .hud-current canvas { display: none; }
     &.has-mana #hud-st {
@@ -537,10 +509,10 @@
         inset: auto 164px 0;
         width: auto;
         height: 12px;
-        padding: 2px 6px;
+        padding: var(--space-2xs) var(--space-compact);
         border: 1px solid var(--hud-mid);
         background: var(--hud-ink);
-        border-radius: 8px;
+        border-radius: var(--radius);
         overflow: hidden;
     }
     &.has-mana #hud-st svg,
@@ -558,7 +530,7 @@
         position: absolute;
         inset: 0;
         z-index: 1;
-        background: repeating-linear-gradient(90deg, transparent 0 calc(10% - 1px), #130f0a85 calc(10% - 1px) 10%);
+        background: repeating-linear-gradient(90deg, transparent 0 calc(10% - 1px), var(--hud-underlay) calc(10% - 1px) 10%);
     }
 }
 
@@ -566,13 +538,13 @@
 #app[data-device="DESKTOP"] :is(#selectedTargetPanel .hpFill, #hud-dock.has-mana #hud-st .hud-liquid) {
     --bar-mid: color-mix(in srgb, var(--tone) 72%, var(--high));
     --bar-base: color-mix(in srgb, var(--tone) 78%, var(--low));
-    border-radius: 3px;
+    border-radius: var(--radius-sm);
     background:
-        radial-gradient(ellipse 12px 2px at 26px 1px, #fff5, transparent) 0 0 / 153px 100%,
-        radial-gradient(circle at 21px 65%, transparent 1px, #fff5 1.5px, transparent 2px) 0 0 / 97px 100%,
-        radial-gradient(circle at 27px 38%, #fff7, transparent 1.3px) 0 0 / 73px 100%,
+        radial-gradient(ellipse 12px 2px at 26px 1px, var(--spark), transparent) 0 0 / 153px 100%,
+        radial-gradient(circle at 21px 65%, transparent 1px, var(--spark) 1.5px, transparent 2px) 0 0 / 97px 100%,
+        radial-gradient(circle at 27px 38%, var(--glint), transparent 1.3px) 0 0 / 73px 100%,
         linear-gradient(var(--high), color-mix(in srgb, var(--bar-mid) 82%, transparent) 35%, var(--bar-base)),
-        url('/images/gui/potion-flow.webp') 0 73% / 136px 40px repeat-x;
+        var(--liquid-texture) 0 73% / 136px 40px repeat-x;
     background-blend-mode: normal;
     box-shadow: inset 0 1px 0 #fff4, inset -1px 0 2px var(--high), inset 0 -1px 2px #13050933;
 }
@@ -585,7 +557,6 @@
         bottom: 0;
         left: 0;
         pointer-events: none;
-        transform: translateZ(0);
     }
 }
 

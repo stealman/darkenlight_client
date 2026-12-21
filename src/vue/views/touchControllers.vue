@@ -152,7 +152,7 @@ defineExpose({
 #joystick-zone .front {
     background: radial-gradient(circle at 35% 25%, rgba(var(--gui-gold), .2), transparent 65%), var(--gui-button-surface) center / cover !important;
     border: 2px solid rgba(var(--gui-gold), .65);
-    box-shadow: inset 0 0 0 2px rgba(0, 0, 0, .5), inset 0 1px 4px rgba(var(--gui-gold), .2), 0 3px 7px rgba(0, 0, 0, .65);
+    box-shadow: inset 0 0 0 2px var(--shadow-deep), inset 0 1px 4px rgba(var(--gui-gold), .2), 0 3px 7px var(--shadow-heavy);
 }
 
 #joystick-zone .front::after {
@@ -165,7 +165,7 @@ defineExpose({
 }
 
 #joystick-zone:active .front {
-    border-color: rgb(var(--gui-gold));
+    border-color: var(--gold);
     filter: brightness(1.15);
 }
 </style>

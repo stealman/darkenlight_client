@@ -10,6 +10,7 @@ import 'primeicons/primeicons.css'
 
 import './../public/styles/main.css'
 import './../public/styles/theme.css'
+import './../public/styles/camp.css'
 import './../public/styles/icons.css'
 import './../public/styles/range-slider.css'
 import './../public/styles/onscreen-messages.css'

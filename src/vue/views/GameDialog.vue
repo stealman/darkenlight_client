@@ -10,13 +10,18 @@
             @input="updateRangeSkin"
             @change="updateRangeSkin"
         >
+            <DialogFrame />
+            <button v-if="closeOnEscape && (closeOnBackdrop || showClose)" type="button" class="dialog-close" :aria-label="t('common.close')" @click="closeDialog">×</button>
             <div class="dialog-surface">
+                <div v-if="title" class="dialog-title">{{ title }}</div>
+                <div v-if="subtitle" class="dialog-subtitle">{{ subtitle }}</div>
                 <div v-if="$slots.header" class="dialog-header">
                     <slot name="header" />
                 </div>
                 <div :class="contentClass">
                     <slot />
                 </div>
+                <slot name="footer" />
             </div>
         </div>
         <slot name="overlay" />
@@ -24,9 +29,16 @@
 </template>
 
 <script setup lang="ts">
+import DialogFrame from '@/vue/views/DialogFrame.vue'
 import { computed, onMounted, onUnmounted, onUpdated, ref } from 'vue'
 
+import { useI18n } from '@/i18n'
+
+const { t } = useI18n()
 const props = withDefaults(defineProps<{
+    title?: string
+    subtitle?: string
+    showClose?: boolean
     backdropId?: string
     backdropClass?: string | string[]
     windowClass?: string | string[]

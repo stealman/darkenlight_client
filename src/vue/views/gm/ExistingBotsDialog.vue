@@ -144,21 +144,21 @@ defineExpose({openDialog, closeDialog})
 
 :deep(.existing-bots-dialog-content) {
     box-sizing: border-box;
-    padding: 8px 10px 12px;
+    padding: var(--space-sm) var(--space-md) var(--space-md);
 }
 
 .existing-bots-summary {
     display: flex;
     justify-content: space-between;
-    gap: 12px;
-    margin-bottom: 8px;
+    gap: var(--space-md);
+    margin-bottom: var(--space-sm);
     color: rgb(var(--ui-dark));
 }
 
 .existing-bots-table-wrap {
     max-height: 68vh;
     overflow: auto;
-    border: 1px solid rgba(var(--ui-dark), 0.45);
+    border: var(--edge);
 }
 
 .existing-bots-table {
@@ -170,9 +170,9 @@ defineExpose({openDialog, closeDialog})
 
 .existing-bots-table th,
 .existing-bots-table td {
-    padding: 7px 8px;
-    border-right: 1px solid rgba(var(--ui-dark), 0.2);
-    border-bottom: 1px solid rgba(var(--ui-dark), 0.28);
+    padding: var(--space-sm) var(--space-sm);
+    border-right: var(--edge);
+    border-bottom: var(--edge);
     vertical-align: top;
 }
 
@@ -181,7 +181,7 @@ defineExpose({openDialog, closeDialog})
     top: 0;
     z-index: 1;
     background: rgb(var(--ui-darkest));
-    color: rgb(var(--ui-base));
+    color: var(--paper);
 }
 
 .existing-bots-table td > span,
@@ -195,7 +195,7 @@ defineExpose({openDialog, closeDialog})
 }
 
 .bot-status {
-    margin: 4px 0;
+    margin: var(--space-xs) 0;
     font-size: 0.72rem;
     font-weight: bold;
 }
@@ -209,12 +209,12 @@ defineExpose({openDialog, closeDialog})
 }
 
 .existing-bots-empty {
-    padding: 24px !important;
+    padding: var(--space-xl) !important;
     text-align: center;
     color: rgb(var(--ui-dark));
 }
 
 .existing-bots-actions {
-    margin-top: 10px;
+    margin-top: var(--space-md);
 }
 </style>

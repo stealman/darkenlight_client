@@ -163,13 +163,13 @@ onUnmounted(() => {
 </script>
 
 <style scoped>
-.npc-sell-panel { display: flex; flex-direction: column; gap: 10px; height: 100%; min-height: 0; }
+.npc-sell-panel { display: flex; flex-direction: column; gap: var(--space-md); height: 100%; min-height: 0; }
 .npc-sell-summary { display: flex; justify-content: flex-end; align-items: center; flex-wrap: wrap; gap: 8px clamp(4px, 2vw, 14px); }
 .npc-sell-summary h3 { margin: 0 auto 0 0; font-size: 0.9rem; }
-.npc-sell-total { display: flex; align-items: center; gap: 6px; color: rgb(var(--ui-base)); }
+.npc-sell-total { display: flex; align-items: center; gap: var(--space-compact); color: var(--paper); }
 .npc-sell-total img { width: 18px; height: 18px; }
-.npc-sell-summary .dialog-button { padding: 6px 12px; }
-.npc-sell-columns { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; flex: 1 1 auto; min-height: 0; }
+.npc-sell-summary .dialog-button { padding: var(--space-compact) var(--space-md); }
+.npc-sell-columns { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-md); flex: 1 1 auto; min-height: 0; }
 .npc-sell-columns section { display: flex; flex-direction: column; min-height: 0; min-width: 0; }
 .npc-sell-columns :deep(.inventory-panel) { width: 100%; flex: 1 1 auto; min-height: 0; padding: 0; }
 .npc-sale-slot-price {
@@ -178,11 +178,11 @@ onUnmounted(() => {
     bottom: 4px;
     display: flex;
     align-items: center;
-    gap: 2px;
-    padding: 1px 2px;
+    gap: var(--space-2xs);
+    padding: 1px var(--space-2xs);
     border-radius: 2px;
     background: rgba(var(--ui-menu-backdrop), 0.82);
-    color: rgb(var(--gui-gold));
+    color: var(--gold);
     font-size: clamp(8px, 2.4vw, 11px);
     font-weight: 700;
     line-height: 1;
@@ -190,6 +190,6 @@ onUnmounted(() => {
     pointer-events: none;
 }
 .npc-sale-slot-price img { width: 0.9em; height: 0.9em; }
-@media (max-width: 700px) { .npc-sell-columns { gap: 6px; } }
+@media (max-width: 700px) { .npc-sell-columns { gap: var(--space-compact); } }
 @media (max-width: 520px) { .npc-sell-columns :deep(.inventory-grid) { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 </style>

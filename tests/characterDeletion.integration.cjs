@@ -47,10 +47,10 @@ async function main() {
         await page.reload()
         await page.locator(`[data-delete-profile-id="${profiles.gm.id}"]`).click()
         await page.getByRole('button', {name: 'Smazat', exact: true}).click()
-        await page.getByText('Zatím nemáš žádnou uloženou postavu.').waitFor()
+        await page.locator('#local-character-name').waitFor()
         assert.equal(await page.evaluate(async id => (await import('/src/local/saveStore.ts')).loadSave(id), profiles.gm.id), null)
         await page.reload()
-        await page.getByText('Zatím nemáš žádnou uloženou postavu.').waitFor()
+        await page.locator('#local-character-name').waitFor()
         const nativeCalls = await page.evaluate(async id => {
             const calls = []
             window.__TAURI_INTERNALS__ = {invoke: async (command, args) => { calls.push({command, args}) }}

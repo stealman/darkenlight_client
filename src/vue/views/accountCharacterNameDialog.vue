@@ -99,7 +99,7 @@ const goBack = () => {
 }
 
 .account-character-name-dialog-window > .dialog-surface > .dialog-header {
-    padding: 5px;
+    padding: var(--space-xs);
     font-size: 1.28rem;
 }
 
@@ -109,29 +109,29 @@ const goBack = () => {
 }
 
 .account-character-name-dialog-content {
-    padding: 0 18px 14px;
+    padding: 0 var(--space-lg) var(--space-md);
 }
 
 .account-character-name-section {
     max-width: 420px;
-    margin: 24px auto 0;
+    margin: var(--space-xl) auto 0;
 }
 
 .account-character-name-description {
-    margin-bottom: 16px;
-    color: rgb(var(--ui-base));
+    margin-bottom: var(--space-lg);
+    color: var(--paper);
     text-align: center;
 }
 
 .account-character-name-error {
-    margin-top: 12px;
+    margin-top: var(--space-md);
     color: rgb(var(--ui-accent-red));
     font-size: 0.9rem;
     text-align: center;
 }
 
 .account-character-name-guest-hint {
-    margin: 12px auto 0;
+    margin: var(--space-md) auto 0;
     color: rgb(var(--ui-dark));
     font-size: 0.86rem;
     font-style: italic;
@@ -140,33 +140,33 @@ const goBack = () => {
 }
 
 .account-character-claim-section {
-    margin: 28px auto 0;
-    color: rgb(var(--ui-base));
+    margin: var(--space-xl) auto 0;
+    color: var(--paper);
     line-height: 1.4;
     text-align: center;
 }
 
 .account-character-claim-name {
     --ui-text-gradient-accent: var(--ui-attribute-agility);
-    margin: 6px 0;
+    margin: var(--space-compact) 0;
     font-size: 1.4rem;
     font-weight: 700;
     line-height: 1.2;
 }
 
 .account-character-claim-class {
-    color: rgb(var(--ui-base));
+    color: var(--paper);
 }
 
 .account-character-claim-description {
-    margin-top: 18px;
+    margin-top: var(--space-lg);
     color: rgb(var(--ui-dark));
     font-size: 0.9rem;
     font-style: italic;
 }
 
 .account-character-name-actions {
-    margin-top: 22px;
-    padding-bottom: 4px;
+    margin-top: var(--space-xl);
+    padding-bottom: var(--space-xs);
 }
 </style>

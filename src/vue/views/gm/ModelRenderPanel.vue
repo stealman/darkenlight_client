@@ -1,6 +1,7 @@
 <template>
     <div v-if="dialogVisible" class="dialog-backdrop" @click.self="closeDialog">
         <div class="dialog-window adaptive model-render-dialog-window">
+            <DialogFrame />
             <div class="dialog-surface">
                 <div class="dialog-header">Model Render</div>
                 <div class="dialog-content model-render-dialog-content">
@@ -94,6 +95,7 @@
 </template>
 
 <script setup>
+import DialogFrame from '@/vue/views/DialogFrame.vue'
 import { ArcRotateCamera, Camera, Color3, Color4, CubeTexture, DirectionalLight, Engine, Mesh, Scene, SceneLoader, Vector2, Vector3 } from '@babylonjs/core'
 import { WOODEN_WEAPON_MATERIAL_NAMES } from '@/babylon/item/codebook/weaponAtlasMaterials'
 import { magicWeaponModels } from '@/data/items/item'
@@ -787,19 +789,19 @@ defineExpose({
     flex-direction: row;
     align-items: flex-start;
     flex-wrap: nowrap;
-    gap: 8px;
-    padding: 8px;
+    gap: var(--space-sm);
+    padding: var(--space-sm);
 }
 
 .model-render-left-panel {
     width: 200px;
     max-width: 100%;
-    border: 1px dashed rgba(255, 255, 255, 0.2);
-    background: rgba(255, 255, 255, 0.03);
+    border: 1px dashed var(--shine);
+    background: var(--wash);
     display: flex;
     flex-direction: column;
-    gap: 8px;
-    padding: 8px;
+    gap: var(--space-sm);
+    padding: var(--space-sm);
 }
 
 .model-render-right-panel {
@@ -808,38 +810,38 @@ defineExpose({
     display: flex;
     flex-direction: column;
     align-items: center;
-    gap: 8px;
+    gap: var(--space-sm);
 }
 
 .model-render-canvas {
     width: 300px;
     height: 300px;
     display: block;
-    border: 1px solid rgba(255, 255, 255, 0.2);
-    background: #0d0d12;
+    border: 1px solid var(--shine);
+    background: var(--preview-bg);
 }
 
 .model-render-controls {
     width: 100%;
     max-width: 100%;
-    border: 1px dashed rgba(255, 255, 255, 0.2);
-    background: rgba(255, 255, 255, 0.03);
+    border: 1px dashed var(--shine);
+    background: var(--wash);
     display: flex;
     flex-direction: column;
-    gap: 8px;
-    padding: 8px;
+    gap: var(--space-sm);
+    padding: var(--space-sm);
 }
 
 .model-render-controls-grid {
     display: grid;
     grid-template-columns: 1fr;
-    gap: 8px;
+    gap: var(--space-sm);
 }
 
 .model-render-control {
     display: flex;
     flex-direction: column;
-    gap: 3px;
+    gap: var(--space-xs);
     font-size: 11px;
 }
 
@@ -854,7 +856,7 @@ defineExpose({
 .model-render-actions {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 8px;
+    gap: var(--space-sm);
 }
 
 .model-render-action-button {

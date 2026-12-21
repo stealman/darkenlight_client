@@ -80,6 +80,7 @@
 
     <div class="dialog-backdrop login-screen-backdrop loading-dialog-backdrop" v-if="gameLoading">
         <div class="dialog-window adaptive">
+            <DialogFrame />
             <div class="dialog-surface">
                 <div class="dialog-header"><span class="ui-text-gradient">{{ t('common.loading') }}</span></div>
                 <div class="dialog-content dialog-content--modal loading-dialog-content">
@@ -190,11 +191,12 @@
 
     <div class="dialog-backdrop death-dialog-backdrop" v-if="gmDeleteConfirmationVisible" @click.self="GMManager.closeDeleteConfirmation()">
         <div class="dialog-window adaptive">
+            <DialogFrame />
             <div class="dialog-surface">
                 <div class="dialog-header text-warning"><span class="ui-text-gradient ui-text-gradient--accent" style="--ui-text-gradient-accent: var(--ui-danger)">{{ gmDeleteConfirmationTitle }}</span></div>
-                <div class="dialog-content dialog-content--modal" style="text-align: center;">
+                <div class="dialog-content dialog-content--modal">
                     <div>{{ gmDeleteConfirmationMessage }}</div>
-                    <div class="dialog-actions" style="margin-top: 20px;">
+                    <div class="dialog-actions dialog-actions--spaced">
                         <button class="dialog-button" @click="GMManager.confirmDelete()"><span class="ui-text-gradient--button-state">Smazat</span></button>
                         <button class="dialog-button" @click="GMManager.closeDeleteConfirmation()"><span class="ui-text-gradient--button-state">Zavřít</span></button>
                     </div>
@@ -205,11 +207,12 @@
 
     <div class="dialog-backdrop" v-if="displayRestartPrompt" @click.self="displayRestartPrompt = false">
         <div class="dialog-window adaptive">
+            <DialogFrame />
             <div class="dialog-surface">
                 <div class="dialog-header"><span class="ui-text-gradient">{{ t('app.restartGame') }}</span></div>
                 <div class="dialog-content dialog-content--modal">
                     {{ t('app.restartPrompt') }}
-                    <div class="dialog-actions" style="margin-top: 20px;">
+                    <div class="dialog-actions dialog-actions--spaced">
                         <button class="dialog-button" @click="reloadPage"><span class="ui-text-gradient--button-state">{{ t('common.restart') }}</span></button>
                         <button class="dialog-button" @click="displayRestartPrompt = false"><span class="ui-text-gradient--button-state">{{ t('common.later') }}</span></button>
                     </div>
@@ -220,13 +223,14 @@
 
     <div v-if="displayErrorDialog" class="dialog-backdrop inventory-dialog-backdrop dialog-backdrop--foreground">
         <div class="dialog-window adaptive">
+            <DialogFrame />
             <div class="dialog-surface">
                 <div class="dialog-header text-warning"><span class="ui-text-gradient ui-text-gradient--accent" style="--ui-text-gradient-accent: var(--ui-danger)">{{ t('app.errorTitle') }}</span></div>
                 <div class="dialog-content dialog-content--modal" style="text-align: center;">
                     <div>{{ errorDialogMessage }}</div>
 
                     <div v-if="errorDialogCanRestart" style="margin-top: 5vh;">{{ t('app.errorRestartQuestion') }}</div>
-                    <div class="dialog-actions" style="margin-top: 20px;">
+                    <div class="dialog-actions dialog-actions--spaced">
                         <button v-if="errorDialogCanRestart" class="dialog-button" @click="reloadPage"><span class="ui-text-gradient--button-state">{{ t('common.restart') }}</span></button>
                         <button class="dialog-button" @click="closeErrorDialog"><span class="ui-text-gradient--button-state">{{ t('common.close') }}</span></button>
                     </div>
@@ -239,6 +243,7 @@
 </template>
 
 <script setup lang="ts">
+import DialogFrame from '@/vue/views/DialogFrame.vue'
 import AreaAnnouncement from '@/vue/views/AreaAnnouncement.vue'
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { Renderer } from './babylon/scene/renderer'
@@ -1077,22 +1082,22 @@ function resizeEventHandler() {
     display: flex;
     flex-direction: column;
     align-items: flex-end;
-    gap: 4px;
+    gap: var(--space-xs);
     pointer-events: none;
 }
 
 .quest-tracker {
     display: flex;
     align-items: flex-start;
-    gap: 6px;
-    padding: 4px;
+    gap: var(--space-compact);
+    padding: var(--space-xs);
     border: 0;
     background: none;
     cursor: var(--ui-cursor-pointer);
     pointer-events: auto;
     white-space: nowrap;
-    color: rgb(var(--ui-base));
-    text-shadow: 0 1px 3px #000, 0 0 4px #000;
+    color: var(--paper);
+    text-shadow: 0 1px 3px var(--black), 0 0 4px var(--black);
     font-family: inherit;
     font-size: 0.875rem;
     letter-spacing: inherit;
@@ -1100,13 +1105,13 @@ function resizeEventHandler() {
 }
 
 .quest-tracker--objectives-unread .quest-tracker-title {
-    color: rgb(var(--gui-gold));
+    color: var(--gold);
     animation: quest-title-pulse 1.05s ease-in-out infinite alternate;
 }
 
 @keyframes quest-title-pulse {
-    from { color: rgb(var(--ui-base)); }
-    to { text-shadow: 0 1px 3px #000, 0 0 7px rgba(var(--gui-gold), .8); }
+    from { color: var(--paper); }
+    to { text-shadow: 0 1px 3px var(--black), 0 0 7px rgba(var(--gui-gold), .8); }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -1126,7 +1131,7 @@ function resizeEventHandler() {
 }
 
 .awakening-prompt p {
-    color: rgb(var(--ui-base));
+    color: var(--paper);
     text-shadow: 0 1px 5px rgb(var(--ui-darkest));
 }
 </style>

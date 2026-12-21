@@ -116,7 +116,7 @@ async function main() {
             await page.evaluate(async () => {
                 window.dispatchEvent(new Event('game:session-ended'))
             })
-            await page.locator('#local-character-name').waitFor()
+            await page.locator('.camp-new').waitFor()
             assert.deepEqual(errors, [], 'Logout raised an error')
             assert.equal(await page.evaluate(async () => (await import('/src/network/connector.ts')).Connector.transport === null), true)
         }
@@ -291,10 +291,12 @@ async function main() {
             return Math.hypot(MyPlayer.myChar.pos.x - origin.x, MyPlayer.myChar.pos.z - origin.z) >= .25
         }, origin)
         await page.evaluate(async () => (await import('/src/data/myPlayer.ts')).MyPlayer.stopMove())
-        await page.waitForFunction(async () => {
+        // The animation can send a final corrected stop position after the input stops.
+        const stoppedAt = await page.evaluate(() => window.__renderer.frame)
+        await page.waitForFunction(async start => {
             const {Connector} = await import('/src/network/connector.ts')
-            return Connector.lastMoveMessage === Connector.lastSentMoveMessage
-        })
+            return window.__renderer.frame >= start + 5 && Connector.lastMoveMessage?.d[2] === null && Connector.lastMoveMessage === Connector.lastSentMoveMessage
+        }, stoppedAt)
         const movement = await page.evaluate(async () => {
             const {MyPlayer} = await import('/src/data/myPlayer.ts')
             const {Connector} = await import('/src/network/connector.ts')
@@ -314,6 +316,7 @@ async function main() {
             console.log('PASS: real renderer/player movement, client collision solver, simulation position update, save and logout')
             return
         }
+        await page.locator('.camp-new').click()
         await page.locator('#local-character-name').fill('SecondHero')
         await page.locator('form button').click()
         await page.locator('.guest-character-class-option button').nth(1).click()
@@ -328,6 +331,7 @@ async function main() {
         }), false, 'Second character inherited the first character’s activity log')
         await logout()
         await page.locator('[data-profile-id]').filter({hasText: 'CreationHero'}).click()
+        await page.locator('.camp-play').click()
         await page.locator('#renderCanvas.game-session-canvas--visible').waitFor()
         await renderedFrames()
         assert.equal(await page.evaluate(async () => {
@@ -337,6 +341,7 @@ async function main() {
         await logout()
         await page.reload()
         await page.locator('[data-profile-id]').filter({hasText: 'SecondHero'}).click()
+        await page.locator('.camp-play').click()
         await page.locator('#renderCanvas.game-session-canvas--visible').waitFor()
         await renderedFrames()
         await page.evaluate(async () => (await import('/src/network/connector.ts')).Connector.closeConnection())

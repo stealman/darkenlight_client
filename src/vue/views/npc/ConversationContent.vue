@@ -3,7 +3,7 @@
         <section ref="transcript" class="dialog-content conversation-content" role="log" aria-live="polite">
             <div v-for="(line, index) in lines" :key="index" class="conversation-line"
                 :class="{ 'conversation-line--player': line.player }">
-                <strong class="conversation-name">{{ line.speakerKey ? t(line.speakerKey) : line.speaker }}</strong>
+                <strong v-if="lines.length > 1 || line.speakerKey || line.speaker !== heading" class="conversation-name">{{ line.speakerKey ? t(line.speakerKey) : line.speaker }}</strong>
                 <p v-if="index === lines.length - 1">
                     <span class="conversation-readable">{{ spokenText }}</span>
                     <span aria-hidden="true">{{ revealedText }}<span class="conversation-unrevealed">{{ remainingText }}</span></span>
@@ -32,7 +32,7 @@
         <footer ref="replyList" class="conversation-replies">
             <button v-for="reply in page.replies" :key="reply.id" type="button" class="conversation-reply"
                 :disabled="busy" @click="chooseReply(reply.id)">
-                <span v-if="!chat" class="quest-star" aria-hidden="true">{{ QUEST_MARKER_STAR }}</span>
+                <span v-if="!chat" class="quest-star" aria-hidden="true">{{ reply === page.replies[0] ? QUEST_MARKER_STAR : '◇' }}</span>
                 <span>{{ t(reply.text) }}</span>
             </button>
         </footer>
@@ -50,7 +50,7 @@ import {useI18n} from '@/i18n'
 import {getItemImage} from '@/vue/views/inventory/itemTooltip'
 import ItemSlotPips from '@/vue/views/inventory/ItemSlotPips.vue'
 
-const props = defineProps<{page: ConversationPage, busy: boolean, chat?: boolean}>()
+const props = defineProps<{page: ConversationPage, busy: boolean, chat?: boolean, heading?: string}>()
 const emit = defineEmits<{reply: [id: string]}>()
 const {t} = useI18n()
 const transcript = ref<HTMLElement>()
@@ -116,21 +116,22 @@ watch([() => props.page, () => props.busy], async ([, busy]) => {
 
 <style scoped>
 .conversation-layout {
-    --conversation-inset: clamp(14px, 3vw, 28px);
+    --conversation-inset: var(--space-lg);
     display: flex;
-    flex: 1;
+    flex: 1 1 auto;
     flex-direction: column;
     min-height: 0;
     overflow: hidden;
 }
 .conversation-content {
-    flex: 1;
+    flex: 1 1 auto;
+    max-height: 36dvh;
     min-height: 0;
     overflow-y: auto;
     overscroll-behavior: contain;
-    padding: 22px var(--conversation-inset);
+    padding: var(--space-md) var(--conversation-inset) var(--space-lg);
     text-align: left;
-    font-size: 0.9rem;
+    font-size: 1.16rem;
     line-height: 1.65;
 }
 .conversation-content p {
@@ -148,14 +149,14 @@ watch([() => props.page, () => props.busy], async ([, busy]) => {
 .conversation-unrevealed,
 .conversation-rewards--waiting { visibility: hidden; }
 .conversation-line {
-    padding: 2px 0 3px 14px;
+    padding: var(--space-2xs) 0 var(--space-xs) var(--space-md);
     border-left: 2px solid rgba(var(--gui-gold), 0.35);
 }
-.conversation-line + .conversation-line { margin-top: 20px; }
+.conversation-line + .conversation-line { margin-top: var(--space-xl); }
 .conversation-name {
     display: block;
-    color: rgb(var(--gui-gold));
-    font-size: 0.87rem;
+    color: var(--gold);
+    font-size: 1.05rem;
     letter-spacing: 0.03em;
     text-shadow: 0 1px 2px rgb(var(--ui-darkest));
     overflow-wrap: anywhere;
@@ -166,23 +167,23 @@ watch([() => props.page, () => props.busy], async ([, busy]) => {
     background: linear-gradient(90deg, rgba(var(--ui-success), 0.06), transparent 75%);
 }
 .conversation-line--player .conversation-name { color: inherit; }
-.conversation-content .conversation-error { margin-top: 12px; }
+.conversation-content .conversation-error { margin-top: var(--space-md); }
 .conversation-rewards {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(min(100%, 185px), 1fr));
-    gap: 8px;
+    gap: var(--space-sm);
     max-width: 780px;
-    margin: 12px 0 2px;
+    margin: var(--space-md) 0 var(--space-2xs);
     padding: 0;
     list-style: none;
 }
 .conversation-rewards li {
     display: flex;
     align-items: center;
-    gap: 8px;
-    padding: 4px 8px;
-    border: 1px solid rgba(var(--ui-dark), 0.2);
-    border-radius: 3px;
+    gap: var(--space-sm);
+    padding: var(--space-xs) var(--space-sm);
+    border: var(--edge);
+    border-radius: var(--radius-sm);
     background: rgba(var(--ui-dark), 0.07);
     font-size: 0.82rem;
     line-height: 1.4;
@@ -191,7 +192,7 @@ watch([() => props.page, () => props.busy], async ([, busy]) => {
 .conversation-reward-icon { position: relative; display: grid; place-items: center; width: 42px; height: 42px; flex: none; --item-slot-pip-size: 7px; }
 .conversation-reward-icon img { width: 88%; height: 88%; object-fit: contain; }
 .conversation-content .conversation-hint {
-    margin-top: 6px;
+    margin-top: var(--space-compact);
     color: rgb(var(--ui-dark));
     font-size: 0.82rem;
 }
@@ -214,24 +215,31 @@ watch([() => props.page, () => props.busy], async ([, busy]) => {
 .conversation-replies {
     flex: none;
     display: grid;
-    gap: 5px;
-    border-top: 1px solid var(--ui-field-border);
-    padding: 10px var(--conversation-inset);
+    gap: var(--space-sm);
+    padding: var(--space-sm) var(--conversation-inset);
 }
 .conversation-reply {
     display: flex;
     align-items: baseline;
-    justify-self: start;
-    gap: 8px;
-    border: 0;
-    padding: 8px 0;
-    background: none;
-    color: rgb(var(--ui-success));
+    width: 100%;
+    gap: var(--space-md);
+    border: var(--edge);
+    border-radius: var(--radius);
+    padding: var(--space-md) var(--space-lg);
+    background: var(--inset);
+    color: var(--paper);
     font: inherit;
     text-align: left;
     cursor: var(--ui-cursor-pointer);
 }
-.conversation-reply:not(:disabled):hover > :last-child { text-decoration: underline; }
+.conversation-reply:first-child .quest-star { color: var(--teal); }
+.conversation-reply::after { content: "›"; color: var(--gold); margin-left: auto; }
+.conversation-reply:first-child, .conversation-reply:not(:disabled):hover { background: var(--warm-wash); border-color: var(--bronze); color: var(--gold-bright); }
 .conversation-reply:focus-visible { outline: 1px solid var(--ui-field-border); outline-offset: 3px; }
 .conversation-reply:disabled { opacity: 0.6; cursor: default; }
+@media (max-height: 480px) {
+    .conversation-layout { --conversation-inset: var(--space-sm); }
+    .conversation-content { padding-block: var(--space-xs); font-size: 1rem; line-height: 1.4; }
+    .conversation-reply { padding: var(--space-sm) var(--space-md); }
+}
 </style>

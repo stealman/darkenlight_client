@@ -20,11 +20,11 @@
 }
 
 .icon-white:hover {
-    fill: #fff;
+    fill: var(--white);
 }
 
 .icon-equipset {
-    fill: #aaa;
+    fill: var(--muted-grey);
     opacity: 0.25;
 }
 
@@ -52,15 +52,15 @@
     display: block;
 }
 
-.hud-settings-button { display: flex; align-items: center; justify-content: center; width: 32px; height: 32px; flex-shrink: 0; box-sizing: border-box; padding: 3px; background: var(--gui-button-surface) center / auto 100%; border: 0 solid transparent; border-image: var(--gui-button) 18 / 2px / 0 stretch; border-radius: 4px; cursor: var(--ui-cursor-pointer); }
+.hud-settings-button { display: flex; align-items: center; justify-content: center; width: 32px; height: 32px; flex-shrink: 0; box-sizing: border-box; padding: 3px; background: var(--gui-button-surface) center / auto 100%; border: 0 solid transparent; border-image: var(--gui-button) 18 / 2px / 0 stretch; border-radius: var(--radius-sm); cursor: var(--ui-cursor-pointer); }
 .hud-settings-button svg { display: block; width: 100%; height: 100%; pointer-events: none; }
 .hud-settings-button, .party-menu-button { opacity: var(--gui-hud-utility-button-opacity); }
 .hud-settings-button:hover { border-image-source: var(--gui-selected); filter: brightness(1.12); }
-.hud-settings-button:focus-visible { outline: 1px solid rgb(var(--gui-gold)); outline-offset: 2px; }
+.hud-settings-button:focus-visible { outline: 1px solid var(--gold); outline-offset: 2px; }
 :is([data-device="PHONE"], [data-device="TABLET"]) .hud-settings-button { width: 36px; height: 36px; }
 
 #icon-inspect {
-    fill: rgb(var(--ui-base));
+    fill: var(--paper);
     height: 100%;
     width: 100%;
 }
@@ -81,7 +81,7 @@
     border-radius: 50%;
     border: 2px solid rgba(var(--gui-gold), .65);
     background: radial-gradient(circle at 35% 25%, rgba(var(--gui-gold), .2), transparent 65%), var(--gui-button-surface) center / cover;
-    box-shadow: inset 0 0 0 2px rgba(0, 0, 0, .5), inset 0 1px 4px rgba(var(--gui-gold), .2), 0 3px 7px rgba(0, 0, 0, .65);
+    box-shadow: inset 0 0 0 2px var(--shadow-deep), inset 0 1px 4px rgba(var(--gui-gold), .2), 0 3px 7px var(--shadow-heavy);
     opacity: .65;
 }
 
@@ -92,7 +92,7 @@
     left: 46%;
     top: 4%;
     border-radius: 2px;
-    background: linear-gradient(90deg, rgba(0, 0, 0, .65), rgba(var(--gui-gold), .8) 35%, rgba(var(--ui-dark), .9)), var(--gui-button-surface);
+    background: linear-gradient(90deg, var(--shadow-heavy), rgba(var(--gui-gold), .8) 35%, rgba(var(--ui-dark), .9)), var(--gui-button-surface);
     box-shadow: 0 1px 2px rgba(0, 0, 0, .8), inset 0 1px 0 rgba(var(--gui-gold), .55);
 }
 
@@ -102,7 +102,7 @@
 .touch-target-tick--east { left: auto; right: 8%; }
 
 #btn-target-lock:active .touch-target-face {
-    border-color: rgb(var(--gui-gold));
+    border-color: var(--gold);
 }
 
 #btn-target-lock {

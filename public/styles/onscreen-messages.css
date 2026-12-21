@@ -18,7 +18,7 @@ div#onscreen-messages-panel div.onscreen-message {
     animation-delay: 1.5s;
     opacity: 1;
 
-    background-color: rgba(0, 0, 0, 0.5);
+    background-color: var(--shadow-deep);
     border-radius: 10px;
     padding: 5px;
 }

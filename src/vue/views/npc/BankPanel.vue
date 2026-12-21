@@ -298,15 +298,15 @@ onUnmounted(() => {
 </script>
 
 <style scoped>
-.bank-panel { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; width: 100%; height: 100%; min-height: 0; }
+.bank-panel { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-md); width: 100%; height: 100%; min-height: 0; }
 .bank-column { display: flex; min-width: 0; min-height: 0; flex-direction: column; }
-.bank-column-title { display: flex; justify-content: space-between; margin: 0 2px 6px; color: rgb(var(--ui-base)); font-size: 13px; font-weight: 700; text-transform: uppercase; }
+.bank-column-title { display: flex; justify-content: space-between; margin: 0 var(--space-2xs) var(--space-compact); color: var(--paper); font-size: 13px; font-weight: 700; text-transform: uppercase; }
 .bank-column-title > span { color: rgb(var(--ui-dark)); }
-.bank-storage-title { display: grid; grid-template-columns: 1fr auto 1fr; align-items: start; margin: 0 2px; }
-.bank-storage-title-label { grid-column: 2; margin: 0 0 5px; padding: 0 2px; color: rgb(var(--ui-base)); font-size: clamp(14px, 2vh, 17px); font-weight: 700; line-height: 1.15; text-align: center; text-transform: none; }
+.bank-storage-title { display: grid; grid-template-columns: 1fr auto 1fr; align-items: start; margin: 0 var(--space-2xs); }
+.bank-storage-title-label { grid-column: 2; margin: 0 0 var(--space-xs); padding: 0 var(--space-2xs); color: var(--paper); font-size: clamp(14px, 2vh, 17px); font-weight: 700; line-height: 1.15; text-align: center; text-transform: none; }
 .bank-storage-capacity { grid-column: 3; justify-self: end; }
-.bank-storage-inventory { margin-top: 10px; }
-.bank-mode-button { min-width: 0; flex: 1 1 50%; padding: 5px 10px; font-size: 0.9rem; line-height: 1; }
+.bank-storage-inventory { margin-top: var(--space-md); }
+.bank-mode-button { min-width: 0; flex: 1 1 50%; padding: var(--space-xs) var(--space-md); font-size: 0.9rem; line-height: 1; }
 .bank-mode-button.selected,
 .bank-mode-button:not(:disabled):hover {
     background-image: var(--gui-selected-surface);
@@ -316,7 +316,7 @@ onUnmounted(() => {
 .bank-column :deep(.inventory-grid) { height: 100%; }
 .bank-column :deep(.equipment-panel) { width: 50%; height: auto; flex: 1 1 auto; min-height: 0; align-self: center; border-right: none; --slot-size-factor: 0.4; }
 .bank-panel :deep(.inventory-item-overlay) { text-align: left; }
-@media (max-width: 700px) { .bank-panel { gap: 6px; } }
+@media (max-width: 700px) { .bank-panel { gap: var(--space-compact); } }
 @media (max-height: 600px) and (min-aspect-ratio: 8 / 5) {
     .bank-column :deep(.equipment-panel) { width: 100%; --slot-size-factor: 0.17; }
     .bank-column :deep(.slot-helmet), .bank-column :deep(.slot-left-hand), .bank-column :deep(.slot-left-ring) { left: 8% !important; }

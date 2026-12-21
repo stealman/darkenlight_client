@@ -27,6 +27,7 @@ async function main() {
         await page.locator('#system-buttons').waitFor()
         await page.evaluate(() => window.dispatchEvent(new Event('game:session-ended')))
         await page.locator('[data-profile-id]').click()
+        await page.locator('.camp-play').click()
         await page.locator('#system-buttons').waitFor()
         console.log('Resumed a player in the mine')
         const origin = await page.evaluate(async () => {

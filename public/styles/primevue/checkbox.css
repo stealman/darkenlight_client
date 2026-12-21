@@ -1,4 +1,3 @@
-/* Checkbox container */
 .p-checkbox {
     display: inline-flex;
     align-items: center;
@@ -6,7 +5,6 @@
     user-select: none;
 }
 
-/* SkrytÄ‚Â­ defaultnÄ‚Â­ho input */
 .p-checkbox input[type="checkbox"] {
     position: absolute;
     opacity: 0;
@@ -14,44 +12,27 @@
     height: 0;
 }
 
-/* VlastnÄ‚Â­ vizuÄ‚Ë‡lnÄ‚Â­ box */
 .p-checkbox-box {
     width: 20px;
     height: 20px;
-    border: 2px solid rgba(180, 180, 180, 0.55);
-    border-radius: 2px;
+    border: var(--edge-active);
+    border-radius: var(--radius-sm);
     display: inline-flex;
     align-items: center;
     justify-content: center;
     transition: border-color 0.2s ease, background 0.2s ease, box-shadow 0.2s ease;
-    background: rgba(8, 8, 8, 0.72);
-    box-shadow: inset 0 0 5px rgba(0, 0, 0, 0.75);
+    background: var(--inset);
+    box-shadow: var(--shadow-inset);
 }
 
-/* Checkmark */
 .p-checkbox-box .p-checkbox-icon {
-    color: rgb(var(--ui-darkest));
+    color: var(--teal);
     font-size: 16px;
     opacity: 0;
     transition: opacity 0.2s ease;
 }
 
-/* Checked state */
-.p-checkbox.p-checkbox-checked .p-checkbox-box {
-    background-color: rgb(var(--ui-dark));
-    background-image: url('/images/gui/bck_stone1.png');
-    background-repeat: repeat;
-    background-attachment: fixed;
-    border-color: rgba(20, 20, 20, 0.65);
-    box-shadow: none;
-}
-
-.p-checkbox.p-checkbox-checked .p-checkbox-icon {
-    opacity: 1;
-    color: rgb(var(--ui-darkest));
-}
-
-/* Hover efekt */
-.p-checkbox:hover .p-checkbox-box {
-    border-color: rgba(220, 220, 220, 0.8);
-}
+.p-checkbox.p-checkbox-checked .p-checkbox-box { background: var(--button-primary); }
+.p-checkbox.p-checkbox-checked .p-checkbox-icon { opacity: 1; }
+.p-checkbox:hover .p-checkbox-box { border-color: var(--gold); }
+.p-checkbox.p-disabled { opacity: .45; }

@@ -1,7 +1,7 @@
 # GUI conventions
 
 - Reuse `GameDialog.vue` and shared styles/tokens in `public/styles/theme.css`.
-  Dark content, light stone header; shared button/tab appearance.
+  Use DialogFrame for custom panels and the shared spacing, text and control tokens.
 - Reuse semantic colours, gradients and durability tokens rather than adding
   near-identical component colours.
 - Keep game logic in managers. Vue owns panel layout; canvas overlay lives in

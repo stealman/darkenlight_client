@@ -1,11 +1,10 @@
-* {
-    font-family: 'Roboto', sans-serif;
-    letter-spacing: 1px;
-}
+button, input, select, textarea { font-family: inherit; letter-spacing: inherit; }
 
 body {
-    margin: 0px;
-    background-color: #000000;
+    font-family: var(--font-body);
+    font-variant-numeric: lining-nums tabular-nums;
+    margin: 0;
+    background-color: var(--black);
     cursor: var(--ui-cursor-default);
 }
 
@@ -59,16 +58,16 @@ body {
     opacity: 0.75;
     border: 3px solid transparent;
     border-image: var(--gui-panel) 24 / 6px / 0 stretch;
-    border-radius: 7px;
+    border-radius: var(--radius);
     padding: 0;
-    box-shadow: -2px 3px 2px rgba(0,0,0,0.08);
+    box-shadow: -2px 3px 2px var(--shadow-veil);
 }
 
 #minimap-fps {
-    padding: 1px 4px;
-    border-radius: 3px;
+    padding: 1px var(--space-xs);
+    border-radius: var(--radius-sm);
     background: rgba(var(--ui-darkest), 0.8);
-    color: rgb(var(--ui-base));
+    color: var(--paper);
     font-size: 10px;
     line-height: 12px;
     letter-spacing: 0;
@@ -83,7 +82,7 @@ div#gold-info {
     display: flex;
     align-items: center;
     gap: 5px;
-    padding: 3px 6px;
+    padding: 3px var(--space-compact);
     width: max-content;
 }
 
@@ -97,7 +96,7 @@ div#gold-info {
     bottom: max(5px, env(safe-area-inset-bottom));
     z-index: 1000;
     display: flex;
-    gap: 8px;          /* mezera mezi ikonami */
+    gap: var(--space-sm);          /* mezera mezi ikonami */
     align-items: center;
 }
 
@@ -114,14 +113,14 @@ div#gold-info {
     right: max(5px, env(safe-area-inset-right));
     z-index: 1000;
     display: flex;
-    gap: 8px;
+    gap: var(--space-sm);
     align-items: center;
 }
 
 #gm-system-buttons .gm-panel-button {
     min-height: 32px;
     box-sizing: border-box;
-    padding: 4px 10px;
+    padding: var(--space-xs) 10px;
     font-size: 12px;
 }
 
@@ -129,5 +128,5 @@ div#gold-info {
 
 button {
     font-size: 18px;
-    color: #aaa;
+    color: var(--muted-grey);
 }

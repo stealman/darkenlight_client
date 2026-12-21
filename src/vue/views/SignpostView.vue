@@ -100,7 +100,7 @@ onUnmounted(() => {
     inset: 0;
     z-index: 2000;
     height: 100dvh;
-    padding: 28px 12px;
+    padding: 28px var(--space-md);
     box-sizing: border-box;
     background: rgb(0 0 0 / 12%);
     backdrop-filter: blur(1px);
@@ -115,7 +115,7 @@ onUnmounted(() => {
     margin: 0;
     transform: translate(-50%, -50%) scale(var(--signpost-reader-scale, 1));
     transform-origin: center;
-    padding: 24px 0;
+    padding: var(--space-xl) 0;
     text-align: center;
     outline: none;
     color: var(--signpost-reader-ink);
@@ -147,7 +147,7 @@ onUnmounted(() => {
     grid-template-columns: clamp(28px, 4.6vw, 44px) minmax(0, 1fr);
     align-items: center;
     column-gap: clamp(12px, 2.5vw, 28px);
-    padding: 24px 17% 26px 10%;
+    padding: var(--space-xl) 17% 26px 10%;
 }
 .signpost-reader-direction {
     color: inherit;

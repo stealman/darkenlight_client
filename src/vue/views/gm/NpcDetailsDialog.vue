@@ -748,8 +748,8 @@ defineExpose({
     display: flex;
     flex-direction: column;
     height: min(650px, calc(85vh - 48px));
-    gap: 8px;
-    padding: 10px;
+    gap: var(--space-sm);
+    padding: var(--space-md);
 }
 
 .npc-features-list {
@@ -757,13 +757,13 @@ defineExpose({
     flex: 1 1 auto;
     flex-direction: column;
     min-height: 0;
-    gap: 8px;
+    gap: var(--space-sm);
     overflow-y: auto;
-    padding-right: 4px;
+    padding-right: var(--space-xs);
 }
 
 .npc-details-dialog-content .dialog-button {
-    padding: 5px 10px;
+    padding: var(--space-xs) var(--space-md);
     font-size: 0.9rem;
     line-height: 1;
 }
@@ -773,7 +773,7 @@ defineExpose({
     display: grid;
     grid-template-columns: 86px minmax(0, 1fr);
     align-items: center;
-    gap: 8px;
+    gap: var(--space-sm);
     font-size: 12px;
 }
 
@@ -781,13 +781,13 @@ defineExpose({
 .npc-details-equipment {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 8px;
+    gap: var(--space-sm);
 }
 
 
 .npc-details-control input[type="color"] {
     height: 34px;
-    padding: 2px;
+    padding: var(--space-2xs);
     cursor: pointer;
 }
 
@@ -799,15 +799,15 @@ defineExpose({
 }
 
 .npc-features-divider {
-    border-top: 1px solid rgba(176, 143, 86, 0.5);
-    margin: 4px 0;
+    border-top: 1px solid var(--bronze-muted);
+    margin: var(--space-xs) 0;
 }
 
 .npc-feature-add {
     display: grid;
     grid-template-columns: 86px minmax(0, 1fr) auto;
     align-items: center;
-    gap: 8px;
+    gap: var(--space-sm);
     font-size: 12px;
 }
 
@@ -819,8 +819,8 @@ defineExpose({
 .npc-feature {
     display: flex;
     flex-direction: column;
-    gap: 7px;
-    padding: 8px;
+    gap: var(--space-sm);
+    padding: var(--space-sm);
     border: 1px solid rgba(176, 143, 86, 0.35);
 }
 
@@ -838,13 +838,13 @@ defineExpose({
 .npc-feature-checkboxes {
     display: grid;
     grid-template-columns: repeat(5, minmax(0, 1fr));
-    gap: 5px 10px;
+    gap: var(--space-xs) var(--space-md);
 }
 
 .npc-feature-checkbox {
     display: flex;
     align-items: center;
-    gap: 5px;
+    gap: var(--space-xs);
     font-size: 12px;
     color: rgb(var(--ui-dark));
 }
@@ -852,22 +852,22 @@ defineExpose({
 .npc-vendor-materials {
     display: flex;
     flex-direction: column;
-    gap: 5px;
-    padding-top: 3px;
+    gap: var(--space-xs);
+    padding-top: var(--space-xs);
     font-size: 12px;
 }
 
 .npc-vendor-individual-items {
     display: flex;
     flex-direction: column;
-    gap: 5px;
+    gap: var(--space-xs);
 }
 
 .npc-vendor-item-add {
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;
     align-items: center;
-    gap: 8px;
+    gap: var(--space-sm);
 }
 
 .npc-vendor-item-add select {
@@ -878,20 +878,20 @@ defineExpose({
 .npc-vendor-item-list {
     display: flex;
     flex-wrap: wrap;
-    gap: 5px;
+    gap: var(--space-xs);
 }
 
 .npc-vendor-item-chip {
-    padding: 3px 6px;
+    padding: var(--space-xs) var(--space-compact);
     border: 1px solid rgb(var(--ui-darker));
     background: rgba(0, 0, 0, 0.2);
-    color: rgb(var(--ui-base));
+    color: var(--paper);
     font-size: 11px;
     cursor: var(--ui-cursor-pointer);
 }
 
 .npc-feature-checkbox.npc-feature-checkbox-selected {
-    color: rgb(var(--ui-base));
+    color: var(--paper);
 }
 
 .npc-delete-button {

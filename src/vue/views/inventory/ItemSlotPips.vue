@@ -33,7 +33,7 @@ const slotLabel = computed(() => [
     bottom: max(5px, 7%);
     display: flex;
     align-items: center;
-    gap: 3px;
+    gap: var(--space-xs);
     pointer-events: none;
 }
 .item-slot-pip {

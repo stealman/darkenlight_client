@@ -1,4 +1,26 @@
 {
+  "interface": {
+    "done": "Hotovo",
+    "reset": "Výchozí nastavení",
+    "fullscreen": "Celá obrazovka",
+    "bag": "Batoh",
+    "sort": "Uspořádat",
+    "set": "Sada zbraní",
+    "assign": "Přiřadit akci",
+    "hint": "Vyber pozici a přiřaď jí akci.",
+    "empty": "Volná pozice",
+    "characters": "Tvé postavy",
+    "newGame": "Nová hra",
+    "name": "Jméno postavy",
+    "enter": "Vstoupit do hry",
+    "more": "Rozšířené volby",
+    "combat": "Boj se zbraní",
+    "magic": "Sesílání kouzel",
+    "selectQuickSlot": "Stiskni požadované akční tlačítko nebo F1–F10.",
+    "short": "Zadej alespoň tři znaky.",
+    "back": "Zpět",
+    "choose": "Vybrat povolání"
+  },
   "currency": {
     "gold": "Zlaťáky",
     "goldPile": "Zlaťáky × {amount}"
@@ -34,7 +56,7 @@
     "defaultFailure": "Výchozí hláška"
   },
   "characterGender": {"label": "Pohlaví", "male": "Muž", "female": "Žena"},
-  "localCharacters": {"empty": "Zatím nemáš žádnou uloženou postavu.", "continue": "Pokračovat", "new": "Nová postava", "gm": "Vytvořit GM postavu", "authoring": "Použít svět pro úpravy mapy", "authoringMode": "Editor mapy", "bundledMode": "Herní svět", "gmBundledTools": "Pro úpravy mapy vyber GM postavu vytvořenou s volbou Použít svět pro úpravy mapy.", "create": "Vytvořit", "delete": "Smazat", "deleteNamed": "Smazat postavu {name}", "deleteTitle": "Smazat postavu?", "deleteDescription": "Postava {name} a její uložený postup budou trvale smazány. Tuto akci nelze vrátit.", "cancel": "Zrušit"},
+  "localCharacters": {"continue": "Pokračovat", "new": "Nová postava", "gm": "Vytvořit GM postavu", "authoring": "Použít svět pro úpravy mapy", "authoringMode": "Editor mapy", "bundledMode": "Herní svět", "gmBundledTools": "Pro úpravy mapy vyber GM postavu vytvořenou s volbou Použít svět pro úpravy mapy.", "delete": "Smazat", "deleteNamed": "Smazat postavu {name}", "deleteTitle": "Smazat postavu?", "deleteDescription": "Postava {name} a její uložený postup budou trvale smazány. Tuto akci nelze vrátit.", "cancel": "Zrušit"},
   "signpost": {"northEast": "Severovýchod", "southEast": "Jihovýchod", "southWest": "Jihozápad", "northWest": "Severozápad", "title": "Rozcestník", "north": "Sever", "south": "Jih", "east": "Východ", "west": "Západ", "blank": "—", "read": "Přečíst rozcestník"},
   "checkpoints": {
     "label": "Checkpoint",
@@ -156,7 +178,6 @@
   "login": {
     "guestTitle": "Přihlásit jako host",
     "guestDescription": "Pro rychlou hru stačí zvolit jméno postavy.",
-    "guestCreationTitle": "Vytvoření postavy",
     "guestCreationBack": "ZPĚT",
     "accountCharacterNameTitle": "Vytvoření postavy",
     "accountCharacterNameDescription": "Zadej jméno své postavy.",

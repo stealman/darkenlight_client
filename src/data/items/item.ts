@@ -144,7 +144,7 @@ export class Item {
         return this.modelId > 0
     }
 
-    isEquippable(): boolean {
+    isEquippable(): this is this & {slotInfo: EquipSlotModel} {
         return this.slotInfo !== null
     }
 

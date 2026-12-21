@@ -50,9 +50,9 @@ defineExpose({
     z-index: 1000;
     min-width: 180px;
     max-width: min(320px, calc(100vw - 24px));
-    padding: 10px 12px;
+    padding: var(--space-md) var(--space-md);
     border: 1px solid rgba(216, 196, 156, 0.85);
-    border-radius: 8px;
+    border-radius: var(--radius);
     background: rgba(17, 14, 11, 0.97);
     box-shadow: 0 10px 28px rgba(0, 0, 0, 0.42);
     color: #f1e3c2;

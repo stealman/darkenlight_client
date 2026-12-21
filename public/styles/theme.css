@@ -1,4 +1,91 @@
+@font-face {
+    font-family: Alegreya;
+    src: url('/fonts/alegreya.ttf') format('truetype');
+    font-weight: 400 900;
+    font-display: swap;
+}
+@font-face {
+    font-family: Cinzel;
+    src: url('/fonts/cinzel.ttf') format('truetype');
+    font-weight: 400 900;
+    font-display: swap;
+}
+
 :root {
+    --font-body: Alegreya, Georgia, serif;
+    --font-title: Cinzel, Georgia, serif;
+    --space-2xs: 2px;
+    --space-xs: 4px;
+    --space-compact: 6px;
+    --space-sm: 8px;
+    --space-md: 12px;
+    --space-lg: 16px;
+    --space-xl: 24px;
+    --space-2xl: 32px;
+
+    /* Shared overlays and highlights */
+    --black: #000;
+    --white: #fff;
+    --muted-grey: #aaa;
+    --preview-bg: #0d0d12;
+    --hud-underlay: #130f0a85;
+    --shadow-veil: #0001;
+    --shadow-soft: #0004;
+    --shadow: #0006;
+    --shadow-deep: #0008;
+    --shadow-heavy: #000b;
+    --wash-light: #fff1;
+    --wash-hover: #ffffff17;
+    --highlight: #ffffff29;
+    --shine: #fff3;
+    --spark: #fff5;
+    --glint: #fff7;
+    --bronze-muted: #b08f5680;
+
+    /* Alchemy windows, type and controls */
+    --window-inset: clamp(14px, 2.8vmin, 32px);
+    --radius-sm: 4px;
+    --radius: 7px;
+    --radius-panel: 18px;
+    --paper: rgb(var(--ui-base));
+    --paper-dim: #cbb596;
+    --gold: rgb(var(--gui-gold));
+    --gold-bright: #ffe7bd;
+    --bronze: #bc8953;
+    --line: #aa805360;
+    --teal: #69d7c6;
+    --ink: #100b09;
+    --inset: #100d0b99;
+    --wash: #fff0c30a;
+    --warm-wash: #ac703d30;
+    --title-ink: linear-gradient(#fff9df 15%, #f0d7b1 56%, #b28b60 93%);
+    --text-shadow: 0 1px 3px var(--shadow-heavy);
+    --shadow-inset: inset 0 2px 6px var(--shadow-deep);
+    --edge: 1px solid var(--line);
+    --edge-active: 1px solid var(--bronze);
+    --button-face: linear-gradient(var(--wash-light), transparent), #261d19;
+    --button-on: linear-gradient(#ffffff15, var(--shadow-soft)), #573321;
+    --button-primary: linear-gradient(#326661, #193635 65%, #102323);
+    --button-amber: linear-gradient(#744622, #412410 62%, #271507);
+    --button-shadow: inset 0 0 0 2px var(--ink), 0 2px 3px #0005;
+    --button-focus: var(--button-shadow), inset 0 0 0 3px var(--line), 0 0 12px var(--warm-wash);
+    --rule: linear-gradient(90deg, transparent, var(--bronze), transparent);
+    --gem-fill: linear-gradient(130deg, #fcffdf, var(--teal) 42%, #125454 55%, #062d32);
+    --window-face: radial-gradient(ellipse at 50% 0%, #61372273, transparent 58%),
+        linear-gradient(125deg, #2c1e19ee, #171516f5 55%, #271c16f2), var(--gui-surface);
+    --window-shadow: 0 20px 58px var(--shadow-heavy), 0 0 0 3px var(--ink), 0 0 0 4px var(--hud-mid),
+        inset 0 0 0 4px var(--ink), inset 0 0 0 5px var(--hud-mid), inset 0 0 50px #100603;
+    --track-shadow: 0 0 0 1px var(--hud-mid), 0 0 0 3px var(--ink);
+    --tip-shadow: 0 12px 30px var(--shadow-heavy), 0 0 0 2px var(--ink), 0 0 0 3px var(--hud-mid),
+        inset 0 0 0 3px var(--ink), inset 0 0 0 4px var(--line);
+    --shade: #07050359;
+    --ornament: url('/images/gui/oak.svg') no-repeat center / contain;
+    --liquid-texture: url('/images/gui/potion-flow.webp');
+    --liquid: var(--liquid-texture) center / 140px 104px repeat-x;
+    --leather: url('/images/gui/leather.webp') center / cover;
+
+    --hud-opacity: .85;
+    --hud-liquid-opacity: .75;
     --hud-light: #c79965;
     --hud-mid: #97623d;
     --hud-shadow: #512e1d;
@@ -12,7 +99,7 @@
     --hud-hp-dark: #075259;
     --hud-mp: #3e89f5;
     --hud-mp-light: #a6e2ff;
-    --hud-mp-dark: #133685;
+
     --hud-st: #e69136;
     --hud-st-light: #ffda8d;
     --hud-st-dark: #964012;
@@ -29,8 +116,8 @@
     --ui-darker: 125, 116, 100;
     --ui-darkest: 40, 38, 32;
 
-    --ui-field-bg: rgb(var(--ui-darkest));
-    --ui-field-border: rgba(var(--ui-dark), 0.65);
+    --ui-field-bg: var(--inset);
+    --ui-field-border: var(--hud-mid);
 
     /* Semantic accents */
     --ui-item-special-stat: 200, 200, 200;
@@ -51,13 +138,12 @@
     --ui-party-marker: #58ef83;
     --ui-quest-marker-available: 174, 178, 186;
     --ui-quest-marker-active: 255, 213, 91;
-    --ui-character-name: 86, 170, 255;
-    --ui-ally-target-border: rgba(128, 164, 164, 0.75);
+
     --ui-hp-fill: linear-gradient(180deg, rgba(36, 196, 196, 0.56) 0%, rgba(12, 96, 96, 0.62) 100%);
     --ui-stamina-fill: linear-gradient(180deg, rgba(224, 144, 60, 0.8) 0%, rgba(122, 64, 18, 0.88) 100%);
     --ui-mana-fill: linear-gradient(180deg, rgba(96, 150, 255, 0.82) 0%, rgba(28, 64, 154, 0.88) 100%);
     --ui-attribute-agility: 119, 171, 125;
-    --ui-attention: 151, 71, 66;
+
     --ui-progress-experience-dark: 87, 135, 94;
 
     /* Shared text-gradient tuning */
@@ -66,7 +152,7 @@
     --ui-text-gradient-accent-bottom-opacity: 0.55;
 
     --ui-target-danger-low: var(--ui-base);
-    --ui-target-danger-medium: 211, 125, 61;
+    --ui-target-danger-medium: var(--ui-durability-danger);
     --ui-target-danger-high: var(--ui-danger);
     --ui-danger: 210, 106, 106;
     --ui-durability-warning: 205, 174, 76;
@@ -74,9 +160,19 @@
     --ui-durability-warning-bg: 63, 52, 17;
     --ui-durability-danger-bg: 70, 39, 14;
     --ui-durability-critical-bg: 69, 27, 25;
-    --dialog-bg: rgba(12, 10, 10, 0.85); /* Background for dialog to make texture only slightly visible */
-    --dialog-bg-darker: rgba(12, 10, 10, 0.9); /* Darker background for dialog when selected or hovered */
+
 }
+
+/* Resource flasks and target gems */
+#hud-hp { --tone: #cc1526; --high: #ff8362; --low: #450515; }
+#hud-hp.critical { --tone: #b8081c; --high: #ff5033; --low: #39000c; }
+#hud-mp { --tone: #195dc9; --high: #80d5ff; --low: #08194f; }
+#hud-st { --tone: #c26b18; --high: #ffce76; --low: #511e08; }
+
+.target-vines { --gem-light: #31d9bf; --gem: #0b8788; --gem-dark: #031c29; }
+#selectedTargetPanel.neutral .target-vines { --gem-light: #ffe478; --gem: #f3b523; --gem-dark: #532005; }
+#selectedTargetPanel.enemy .target-vines { --gem-light: #ff9230; --gem: #d54b06; --gem-dark: #470d02; }
+#selectedTargetPanel.enemy.has-skulls .target-vines { --gem-light: #ff5550; --gem: #e01124; --gem-dark: #420019; }
 
 .text-warning {
     color: rgb(var(--ui-danger));
@@ -86,10 +182,6 @@
 .ui-text-gradient--button-state {
     --ui-text-gradient-bottom: var(--ui-text-gradient-base-bottom);
     --ui-text-gradient-top: var(--ui-text-gradient-base-top);
-}
-
-.ui-text-gradient,
-.ui-text-gradient--button-state {
     display: inline-block;
     background: linear-gradient(to top, var(--ui-text-gradient-bottom), var(--ui-text-gradient-top));
     background-clip: text;
@@ -122,8 +214,8 @@
     position: relative;
     max-width: min(80vw, 800px);
     box-sizing: border-box;
-    padding: 0 30px 12px;
-    color: rgb(var(--ui-base));
+    padding: 0 30px var(--space-md);
+    color: var(--paper);
     font-size: clamp(24px, 3.2vw, 42px);
     font-weight: 500;
     text-align: center;
@@ -150,7 +242,7 @@
 }
 
 .quest-star {
-    color: rgb(var(--gui-gold));
+    color: var(--gold);
     font: 16px / 1 Arial, sans-serif;
 }
 
@@ -170,11 +262,11 @@
 /* backdrop */
 .dialog-backdrop {
     position: fixed;
-    top: 0;
     left: 0;
     width: 100vw;
-    height: 100vh;
-    background: rgba(0, 0, 0, 0);
+    top: var(--app-viewport-top, 0px);
+    height: var(--app-viewport-height, 100dvh);
+    background: var(--shade);
     display: flex;
     align-items: center;
     justify-content: center;
@@ -187,7 +279,6 @@
     z-index: 2500;
 }
 
-.menu-atmosphere::before,
 .world-loading-backdrop::before {
     content: '';
     position: absolute;
@@ -234,49 +325,142 @@
     filter: drop-shadow(0 3px 6px rgb(var(--ui-menu-backdrop)));
 }
 
-.dialog-window.local-characters-dialog-window,
-.dialog-window.guest-character-creation-dialog-window {
-    opacity: 0.9;
-}
-
 .dialog-backdrop.login-screen-backdrop > .dialog-window {
     box-shadow: 0 0 100px 25px rgb(var(--ui-menu-backdrop)), 0 0 220px 55px rgb(var(--ui-menu-backdrop));
 }
 
 .dialog-window {
-    background-image: url('/images/gui/bck_stone1.png');
-    background-repeat: repeat;
-    background-attachment: fixed;
-    border-radius: 0;
-    padding: 5px;
+    position: relative;
+    padding: var(--window-inset);
     width: 600px;
-    min-height: 300px;
+    min-height: min(300px, 65vh);
     max-width: 90%;
-    max-height: 75%;
-    box-shadow: 0 0 20px rgb(var(--ui-darkest)), 0 0 40px rgba(0,0,0,0.4);
-    text-align: center;
-    color: rgb(var(--ui-base));
-    border-bottom: 2px ridge  rgba(0, 0, 0, 0.4);
-    border-right: 2px ridge  rgba(0, 0, 0, 0.4);
-    animation: fadeIn 0.2s ease;
-}
-
-.dialog-surface {
-    min-height: inherit;
+    max-height: 85%;
     box-sizing: border-box;
-    padding-top: 0;
-    background: var(--dialog-bg);
-    border-radius: 0;
-    border: none;
+    background: var(--window-face);
+    border: 2px solid var(--bronze);
+    border-radius: var(--radius-panel);
+    box-shadow: var(--window-shadow);
+    text-align: center;
+    color: var(--paper);
+    font: 470 1.125rem/1.35 var(--font-body);
+    font-variant-numeric: lining-nums tabular-nums;
+    letter-spacing: .015em;
+    animation: fadeIn .2s ease;
 }
-
-.dialog-window.adaptive {
-    min-height: auto;
-    height: auto;
+.dialog-surface {
+    box-sizing: border-box;
+    min-height: 0;
+    max-height: calc(85dvh - 2 * var(--window-inset) - 6px);
+    display: flex;
+    flex-direction: column;
 }
-
-.death-dialog-backdrop .dialog-window {
-    border-bottom: none;
+.dialog-window.adaptive { min-height: auto; height: auto; }
+.dialog-frame {
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    border-radius: inherit;
+    pointer-events: none;
+    --corner: min(80px, 10vmin);
+}
+.dialog-frame i {
+    position: absolute;
+    width: var(--corner);
+    height: var(--corner);
+    background: var(--ornament);
+}
+.dialog-frame i:nth-child(1) { left: 0; top: 0; }
+.dialog-frame i:nth-child(2) { right: 0; top: 0; transform: scaleX(-1); }
+.dialog-frame i:nth-child(3) { left: 0; bottom: 0; transform: scaleY(-1); }
+.dialog-frame i:nth-child(4) { right: 0; bottom: 0; transform: scale(-1); }
+.dialog-frame::before, .dialog-frame::after {
+    content: '';
+    position: absolute;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    filter: drop-shadow(0 2px 3px var(--shadow-heavy));
+}
+.dialog-frame::before {
+    top: 0;
+    width: min(114px, 12vmin);
+    aspect-ratio: 142 / 90;
+    background: url('/images/gui/crest.svg') center / contain no-repeat;
+}
+.dialog-frame::after {
+    top: 100%;
+    width: 10px;
+    height: 10px;
+    transform: translate(-50%, -50%) rotate(45deg);
+    background: var(--gem-fill);
+    border: var(--edge-active);
+    box-shadow: 0 0 0 2px var(--ink);
+}
+.dialog-close {
+    position: absolute;
+    top: var(--space-sm);
+    right: var(--space-md);
+    z-index: 2;
+    width: 36px;
+    height: 36px;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--gold);
+    font: 28px/1 var(--font-body);
+    cursor: var(--ui-cursor-pointer);
+}
+.dialog-close:hover { color: var(--hud-text); }
+.dialog-header, .dialog-title, .ui-area-title {
+    font-family: var(--font-title);
+    font-weight: 600;
+    letter-spacing: .045em;
+    color: var(--gold-bright);
+    line-height: 1.3;
+}
+.dialog-title, .dialog-header {
+    font-size: clamp(1.125rem, 3.2vmin, 1.9rem);
+    padding: var(--space-sm) var(--space-xl);
+    margin: 0 0 var(--space-md);
+    text-align: center;
+    overflow-wrap: anywhere;
+}
+.dialog-title {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: var(--space-lg);
+}
+.dialog-title::before, .dialog-title::after {
+    content: '';
+    height: 1px;
+    width: min(6vw, 82px);
+    background: var(--rule);
+}
+.dialog-title, .dialog-header:not(:has(.tab-item)) > .ui-text-gradient:not(.ui-text-gradient--accent) {
+    background: var(--title-ink);
+    background-clip: text;
+    color: transparent;
+    text-shadow: none;
+}
+.dialog-header:has(.tab-item) {
+    display: flex;
+    justify-content: center;
+    flex-wrap: wrap;
+    margin: var(--space-md) 0;
+    border-block: var(--edge);
+    background: linear-gradient(90deg, transparent, var(--inset) 12% 88%, transparent);
+    padding: 0;
+}
+.dialog-title + .dialog-header, .dialog-subtitle + .dialog-header { margin-top: 0; }
+.dialog-subtitle { margin: calc(-1 * var(--space-md)) 0 var(--space-md); color: var(--gold); font-size: 1rem; }
+.dialog-window.conversation-window, .dialog-window.npc-speaking { width: min(700px, 90vw); }
+.conversation-window .dialog-title { border-bottom: var(--edge); padding-bottom: var(--space-lg); }
+.dialog-content {
+    min-height: 0;
+    overflow: auto;
+    font-size: 1.1rem;
+    line-height: 1.4;
 }
 
 .death-dialog-content {
@@ -284,8 +468,8 @@
 }
 
 .death-dialog-actions {
-    margin-top: 20px;
-    margin-bottom: 16px;
+    margin-top: var(--space-xl);
+    margin-bottom: var(--space-lg);
 }
 
 .death-dialog-countdown {
@@ -293,32 +477,9 @@
     margin-bottom: 0;
 }
 
-/* header */
-.dialog-header {
-    font-size: 1.1rem;
-    margin: 0 0 1vh;
-    padding: 3px;
-    background-color: rgb(var(--ui-dark));
-    background-image: linear-gradient(rgba(0, 0, 0, 0.28), rgba(0, 0, 0, 0.28)), url('/images/gui/bck_stone1.png');
-    background-repeat: repeat;
-    background-attachment: fixed;
-    text-shadow: 0 0 3px rgb(var(--ui-base));
-    font-weight: bold;
-    text-transform: uppercase;
-    line-height: 1;
-    color: rgb(var(--ui-darkest));
-    border-bottom: 2px solid rgba(0, 0, 0, 0.3);
-}
-
-/* content */
-.dialog-content {
-    font-size: 0.8rem;
-    line-height: 1.5;
-}
-
 .dialog-content--modal {
     box-sizing: border-box;
-    padding: 12px 18px 18px;
+    padding: var(--space-md) var(--space-lg) var(--space-lg);
     text-align: center;
 }
 
@@ -340,7 +501,7 @@
 }
 
 .loading-dialog-phase {
-    color: rgb(var(--ui-base));
+    color: var(--paper);
     font-size: 0.94rem;
 }
 
@@ -358,7 +519,6 @@
 
 .world-loading-backdrop > .dialog-window {
     animation: none;
-    --gui-panel-shadow: 0 4px 22px 6px rgb(var(--ui-menu-backdrop)), 0 0 70px 20px rgba(var(--ui-menu-backdrop), 0.85);
 }
 
 .world-loading-backdrop > .ui-area-title {
@@ -444,168 +604,126 @@
 }
 
 /* buttons */
+.dialog-actions--spaced { margin-top: var(--space-xl); }
 .dialog-actions {
     display: flex;
-    gap: 10px;
+    gap: var(--space-sm);
+    flex-wrap: wrap;
     justify-content: center;
 }
 
+.dialog-button, .dialog-header .tab-item {
+    box-sizing: border-box;
+    padding: var(--space-sm) var(--space-lg);
+    color: var(--paper);
+    cursor: var(--ui-cursor-pointer);
+    text-shadow: var(--text-shadow);
+    font: 550 1.1rem/1.25 var(--font-body);
+    letter-spacing: .02em;
+    transition: filter .16s ease, border-color .16s ease, background-color .16s ease;
+}
 .dialog-button {
-    background-color: rgb(var(--ui-dark));
-    background-image: url('/images/gui/bck_stone1.png');
-    background-repeat: repeat;
-    background-attachment: fixed;
-    color: rgb(var(--ui-darkest));
-    border: 2px solid transparent;
-    border-bottom: 2px solid rgba(0, 0, 0, 0.4);
-    border-right: 2px solid rgba(0, 0, 0, 0.4);
-    border-radius: 2px;
-    padding: 10px 20px;
-    font-size: 0.95rem;
-    font-weight: bold;
-    text-transform: uppercase;
-    text-shadow: 0 0 3px rgb(var(--ui-base));
-    cursor: var(--ui-cursor-pointer);
-    box-shadow: none;
-    transition: filter 0.2s ease, box-shadow 0.2s ease;
-    opacity: 1;
+    background: var(--button-face);
+    border: var(--edge);
+    border-radius: var(--radius);
+    box-shadow: var(--button-shadow);
 }
-
-.dialog-button.selected {
-    cursor: var(--ui-cursor-default);
-    background-image: linear-gradient(rgba(0, 0, 0, 0.4), rgba(0, 0, 0, 0.4)), url('/images/gui/bck_stone1.png');
-    background-attachment: fixed;
-    border: 2px solid transparent;
-    border-top: 2px solid rgba(0, 0, 0, 0.1);
-    border-left: 2px solid rgba(0, 0, 0, 0.1);
-    color: rgb(var(--ui-base));
-    text-shadow: 0 0 3px rgb(var(--ui-darkest));
+.dialog-button.selected, .dialog-button.primary, .dialog-actions .dialog-button:only-child {
+    border-color: var(--bronze);
+    color: var(--gold-bright);
+    box-shadow: var(--button-focus);
 }
-
+.dialog-button.selected { background: var(--button-on); }
+.dialog-button.primary { background: var(--button-primary); }
 .dialog-button:not(:disabled):hover {
-    background-image: linear-gradient(rgba(0, 0, 0, 0.5), rgba(0, 0, 0, 0.5)), url('/images/gui/bck_stone1.png');
-    background-attachment: fixed;
-    border: 2px solid transparent;
-    border-top: 2px solid rgba(0, 0, 0, 0.1);
-    border-left: 2px solid rgba(0, 0, 0, 0.1);
-    color: rgb(var(--ui-base));
-    text-shadow: 0 0 3px rgb(var(--ui-darkest));
+    filter: brightness(1.22);
+    border-color: var(--gold);
 }
-
-.dialog-button:disabled,
-.dialog-header .tab-item:disabled {
-    cursor: not-allowed;
-    filter: grayscale(0.8) brightness(0.65);
-    opacity: 0.6;
-}
-
+.dialog-button:active:not(:disabled) { box-shadow: var(--shadow-inset); }
 .dialog-header .tab-item {
-    display: inline-block;
-    font-family: inherit;
-    font-weight: inherit;
-    line-height: inherit;
-    text-transform: inherit;
-    padding: 5px 10px;
-    margin: 0 2px;
-    border-radius: 0;
-    background-color: rgb(var(--ui-dark));
-    background-image: url('/images/gui/bck_stone1.png');
-    background-repeat: repeat;
-    background-attachment: fixed;
-    border: 2px solid transparent;
-    border-bottom: 2px solid rgba(0, 0, 0, 0.4);
-    border-right: 2px solid rgba(0, 0, 0, 0.4);
-    cursor: var(--ui-cursor-pointer);
-    transition: filter 0.2s ease, box-shadow 0.2s ease;
-    font-size: 0.9rem;
-    color: rgb(var(--ui-darkest));
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: 1 0 auto;
+    gap: var(--space-sm);
+    padding: var(--space-sm) var(--space-md);
+    position: relative;
+    min-height: 42px;
+    background: transparent;
+    border: none;
 }
-
-.dialog-header .tab-item:not(.active):not(:disabled) * {
-    cursor: var(--ui-cursor-pointer);
+.dialog-header .tab-item + .tab-item::before {
+    content: '';
+    position: absolute;
+    left: 0;
+    height: 50%;
+    border-left: var(--edge);
 }
-
 .dialog-header .tab-item.active {
-    background-image: linear-gradient(rgba(0, 0, 0, 0.5), rgba(0, 0, 0, 0.5)), url('/images/gui/bck_stone1.png');
-    background-attachment: fixed;
-    border: 2px solid transparent;
-    border-top: 2px solid rgba(0, 0, 0, 0.1);
-    border-left: 2px solid rgba(0, 0, 0, 0.1);
-    color: rgb(var(--ui-base));
-    text-shadow: 0 0 3px rgb(var(--ui-darkest));
-    cursor: var(--ui-cursor-default);
+    background: linear-gradient(0deg, var(--warm-wash), transparent);
+    box-shadow: 0 1px var(--gold);
 }
-
-.dialog-header .tab-item.active * {
-    cursor: var(--ui-cursor-default);
-}
-
-.dialog-content,
-.story-log,
-.inventory-content-shell,
-.inventory-grid-wrapper,
-.action-slots-list,
-.character-skills-tab,
-.action-selection-dialog-content,
-.crafting-recipes-section {
-    scrollbar-width: thin;
-    scrollbar-color: rgb(var(--ui-dark)) rgb(var(--ui-darkest));
-}
-
-.dialog-content::-webkit-scrollbar,
-.story-log::-webkit-scrollbar,
-.inventory-content-shell::-webkit-scrollbar,
-.inventory-grid-wrapper::-webkit-scrollbar,
-.action-slots-list::-webkit-scrollbar,
-.character-skills-tab::-webkit-scrollbar,
-.action-selection-dialog-content::-webkit-scrollbar,
-.crafting-recipes-section::-webkit-scrollbar {
+.dialog-header .tab-item.active::after {
+    content: '';
+    position: absolute;
+    bottom: -5px;
     width: 8px;
+    height: 8px;
+    border: var(--edge-active);
+    transform: rotate(45deg);
+    background: var(--gem-fill);
+    box-shadow: 0 0 0 2px var(--ink);
+}
+.dialog-header .tab-item:hover:not(:disabled) { background-color: var(--wash); }
+.dialog-header .tab-item.active .ui-text-gradient, .dialog-button.primary .ui-text-gradient--button-state {
+    --ui-text-gradient-top: var(--hud-text);
+    --ui-text-gradient-bottom: var(--gold);
+}
+.dialog-header .tab-item * { cursor: inherit; }
+.dialog-header .tab-item.active .pi { color: var(--teal); }
+.dialog-button:disabled, .dialog-header .tab-item:disabled {
+    cursor: not-allowed;
+    filter: grayscale(.7);
+    opacity: .53;
+}
+.dialog-window :is(button,input,select,[tabindex]):focus-visible, .p-checkbox:focus-within .p-checkbox-box {
+    outline: 1px solid var(--teal);
+    outline-offset: 2px;
+}
+.dialog-content input:is([type=text],[type=password],[type=email]), .dialog-themed-fields :is(select, textarea) {
+    background: var(--ui-field-bg);
+    border: 1px solid var(--ui-field-border);
+    border-radius: var(--radius-sm);
+    color: var(--paper);
+    box-shadow: var(--shadow-inset);
+}
+@media (max-height: 600px), (max-width: 700px) {
+    .dialog-window { --window-inset: 12px; --space-lg: 10px; --space-xl: 16px; }
+    .dialog-header:has(.tab-item) { margin-block: var(--space-compact); }
+    .dialog-header .tab-item { padding: 5px var(--space-sm); min-height: 34px; font-size: 1rem; }
+    .dialog-title { font-size: 1rem; margin-bottom: 0; padding-block: var(--space-xs); }
+    .dialog-content { font-size: 1rem; }
+    .dialog-subtitle { margin: 0 0 var(--space-xs); }
+    .dialog-close { top: 3px; right: 5px; }
 }
 
-.dialog-content::-webkit-scrollbar-track,
-.story-log::-webkit-scrollbar-track,
-.inventory-content-shell::-webkit-scrollbar-track,
-.inventory-grid-wrapper::-webkit-scrollbar-track,
-.action-slots-list::-webkit-scrollbar-track,
-.character-skills-tab::-webkit-scrollbar-track,
-.action-selection-dialog-content::-webkit-scrollbar-track,
-.crafting-recipes-section::-webkit-scrollbar-track {
-    background: rgb(var(--ui-darkest));
-    border-radius: 0;
+.dialog-window, .dialog-window *, .ui-tooltip-overlay, .inventory-item-overlay {
+    scrollbar-width: thin;
+    scrollbar-color: var(--bronze) var(--ink);
 }
 
-.dialog-content::-webkit-scrollbar-thumb,
-.story-log::-webkit-scrollbar-thumb,
-.inventory-content-shell::-webkit-scrollbar-thumb,
-.inventory-grid-wrapper::-webkit-scrollbar-thumb,
-.action-slots-list::-webkit-scrollbar-thumb,
-.character-skills-tab::-webkit-scrollbar-thumb,
-.action-selection-dialog-content::-webkit-scrollbar-thumb,
-.crafting-recipes-section::-webkit-scrollbar-thumb {
-    background-color: rgb(var(--ui-dark));
-    background-image: none;
-    background-repeat: repeat;
-    background-attachment: fixed;
-    border-radius: 0;
-    border: 1px solid rgb(var(--ui-darkest));
+.dialog-window ::-webkit-scrollbar { width: var(--space-sm); }
+.dialog-window ::-webkit-scrollbar-track { background: var(--ink); }
+.dialog-window ::-webkit-scrollbar-thumb {
+    background: var(--bronze);
+    border: 1px solid var(--ink);
+    border-radius: var(--radius);
 }
-
-.dialog-content::-webkit-scrollbar-thumb:hover,
-.story-log::-webkit-scrollbar-thumb:hover,
-.inventory-content-shell::-webkit-scrollbar-thumb:hover,
-.inventory-grid-wrapper::-webkit-scrollbar-thumb:hover,
-.action-slots-list::-webkit-scrollbar-thumb:hover,
-.character-skills-tab::-webkit-scrollbar-thumb:hover,
-.action-selection-dialog-content::-webkit-scrollbar-thumb:hover,
-.crafting-recipes-section::-webkit-scrollbar-thumb:hover {
-    background-color: rgb(var(--ui-darker));
-    background-image: none;
-}
+.dialog-window ::-webkit-scrollbar-thumb:hover { background: var(--gold); }
 
 .dialog-content table {
-    color: white;
-    font-size: 0.8rem;
+    color: var(--paper);
+    font-size: 1rem;
     line-height: 1.5;
     width: 100%;
 }
@@ -616,34 +734,19 @@
 }
 
 .dialog-content table button {
-    padding: 5px 15px;
+    padding: var(--space-xs) var(--space-lg);
     font-size: 1.2rem;
-    margin: 5px;
+    margin: var(--space-xs);
 }
 
 .dialog-content table .item-label {
     text-align: right;
     padding-right: 20px;
     width: 120px;
-    color: rgb(var(--ui-base));
+    color: var(--paper);
 }
 
-.dialog-content input[type="text"],
-.dialog-content input[type="password"] {
-    border: 1px solid rgb(var(--ui-dark));
-    background: none;
-    height: 1.5rem;
-    color: white;
-    padding: 5px 10px;
-}
-
-.dialog-content input[type="text"]:focus,
-.dialog-content input[type="password"]:focus {
-    outline: none;
-    border: 1px solid rgb(var(--ui-base));
-    box-shadow: 0 0 10px rgb(var(--ui-darker));
-    animation: borderPulse 1.2s infinite;
-}
+.dialog-content input:is([type=text],[type=password]) { padding: var(--space-xs) var(--space-sm); }
 
 /* animations */
 @keyframes fadeIn {
@@ -654,18 +757,6 @@
 @keyframes scaleIn {
     from { transform: scale(0.9); opacity: 0; }
     to { transform: scale(1); opacity: 1; }
-}
-
-@keyframes borderPulse {
-    0% {
-        border-color: rgb(var(--ui-base));
-    }
-    50% {
-        border-color: rgb(var(--ui-dark));
-    }
-    100% {
-        border-color: rgb(var(--ui-base));
-    }
 }
 
 @keyframes loadingProgressPulse {
@@ -679,11 +770,10 @@
     }
 }
 
-
 /* Party settings and GM controls share the dialog's warm stone palette. */
 :is(.dialog-themed-fields, .gm-panel-content, #gmPanel) :is(input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]):not([type="button"]):not([type="submit"]), select, textarea) {
     background-color: var(--ui-field-bg);
-    color: rgb(var(--ui-base));
+    color: var(--paper);
     border: 1px solid var(--ui-field-border);
     border-radius: 2px;
     color-scheme: dark;
@@ -691,11 +781,11 @@
 
 :is(.dialog-themed-fields, .gm-panel-content, #gmPanel) select option {
     background-color: var(--ui-field-bg);
-    color: rgb(var(--ui-base));
+    color: var(--paper);
 }
 
 :is(.dialog-themed-fields, .gm-panel-content, #gmPanel) :is(input, select, textarea):focus-visible {
-    outline: 1px solid rgb(var(--ui-base));
+    outline: 1px solid var(--paper);
     outline-offset: 1px;
 }
 
@@ -706,7 +796,7 @@
 :root {
     --signpost-reader-ink: #f4ead6;
     --signpost-reader-inscription-ink: #b3a48f;
-    --signpost-reader-muted: #c5b795;
+
     --signpost-reader-cut-shadow: #160f09;
     --signpost-reader-cut-highlight: #fff3d4;
 }

@@ -18,7 +18,7 @@
     max-height: calc(100dvh - var(--gm-panel-top) - 6px);
     overflow: auto;
     padding: 0.65rem;
-    color: rgb(var(--ui-base));
+    color: var(--paper);
     background: rgba(var(--ui-menu-backdrop), 0.92);
     border: 1px solid var(--ui-field-border);
 }
@@ -53,7 +53,7 @@
 }
 
 .gm-console .gm-action-selection .dialog-button[aria-current="page"] {
-    color: rgb(var(--ui-base));
+    color: var(--paper);
     background: var(--ui-field-bg);
     cursor: var(--ui-cursor-default);
     text-shadow: none;

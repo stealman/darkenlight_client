@@ -67,21 +67,21 @@ onMounted(scrollBottom)
 </script>
 
 <style scoped>
-.story-panel { width: 100%; min-height: 0; display: flex; flex-direction: column; margin: 12px; overflow: hidden; color: rgb(var(--ui-base)); border: 1px solid rgba(var(--ui-base), .15); border-radius: 8px; background: rgba(var(--ui-darkest), .3); }
+.story-panel { width: 100%; min-height: 0; display: flex; flex-direction: column; margin: var(--space-md); overflow: hidden; color: var(--paper); border: var(--edge); border-radius: var(--radius); background: var(--inset); }
 .story-tabs { display: flex; flex-shrink: 0; }
-.story-tabs button { flex: 1; font: inherit; font-size: .75rem; font-weight: 700; border: 0; padding: 6px 12px; color: inherit; background: rgba(var(--ui-base), .05); cursor: var(--ui-cursor-pointer); }
-.story-tabs button[aria-selected="true"] { background: rgba(var(--ui-base), .16); }
-#story-quests-tab { display: flex; align-items: center; justify-content: center; gap: 4px; }
-.story-log { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 8px 12px; text-align: left; font-weight: 200; text-shadow: none; font-synthesis: none; }
-.story-empty { opacity: .55; padding: 32px 10px; font-size: 13px; }
-.activity-entry { padding: 3px 6px; white-space: pre-wrap; overflow-wrap: anywhere; border-bottom: 1px solid rgba(var(--ui-base), .06); font-size: 13px; line-height: 1.4; }
+.story-tabs button { flex: 1; font: inherit; font-size: 1rem; font-weight: 600; border: 0; padding: var(--space-compact) var(--space-md); color: inherit; background: rgba(var(--ui-base), .05); cursor: var(--ui-cursor-pointer); }
+.story-tabs button[aria-selected="true"] { background: var(--warm-wash); box-shadow: inset 0 -2px var(--bronze); }
+#story-quests-tab { display: flex; align-items: center; justify-content: center; gap: var(--space-xs); }
+.story-log { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: var(--space-sm) var(--space-md); text-align: left; font-weight: 200; text-shadow: none; font-synthesis: none; }
+.story-empty { opacity: .55; padding: var(--space-2xl) var(--space-md); font-size: .95rem; }
+.activity-entry { padding: var(--space-xs) var(--space-compact); white-space: pre-wrap; overflow-wrap: anywhere; border-bottom: 1px solid rgba(var(--ui-base), .06); font-size: .95rem; line-height: 1.4; }
 .activity-entry--kill, .activity-item-name { font-weight: 700; }
 .activity-kill-name { color: rgb(var(--ui-item-special-stat)); }
 .activity-entry--positive { color: rgb(var(--ui-success)); }
 .activity-entry--negative { background: rgba(var(--ui-danger), .1); }
 @media (max-width: 600px) {
-    .story-panel { margin: 6px; }
-    .story-log { padding: 4px 8px; }
-    .story-empty { padding: 12px 6px; }
+    .story-panel { margin: var(--space-compact); }
+    .story-log { padding: var(--space-xs) var(--space-sm); }
+    .story-empty { padding: var(--space-md) var(--space-compact); }
 }
 </style>

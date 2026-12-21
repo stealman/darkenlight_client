@@ -2,9 +2,9 @@
     <div class="character-tab-panel">
         <div class="character-overview-header">
             <div class="character-overview-title-row">
-                <div class="character-overview-resource character-overview-resource--health">
+                <div class="character-overview-resource character-overview-resource--health" :style="{'--resource-fill': healthValue.width}">
                     <span class="character-overview-resource-label ui-text-gradient ui-text-gradient--accent">HP</span>
-                    <span class="character-overview-resource-value ui-text-gradient ui-text-gradient--accent">{{ healthValue }}</span>
+                    <span class="character-overview-resource-value ui-text-gradient ui-text-gradient--accent">{{ healthValue.text }}</span>
                 </div>
                 <div class="character-overview-name">
                     <span class="ui-text-gradient">{{ characterName }}</span>
@@ -15,9 +15,9 @@
                         {{ gameClassName }}
                     </span>
                 </div>
-                <div class="character-overview-resource character-overview-resource--mana">
+                <div class="character-overview-resource character-overview-resource--mana" :style="{'--resource-fill': manaValue.width}">
                     <span class="character-overview-resource-label ui-text-gradient ui-text-gradient--accent">MP</span>
-                    <span class="character-overview-resource-value ui-text-gradient ui-text-gradient--accent">{{ manaValue }}</span>
+                    <span class="character-overview-resource-value ui-text-gradient ui-text-gradient--accent">{{ manaValue.text }}</span>
                 </div>
             </div>
             <div class="character-overview-attributes">
@@ -40,7 +40,7 @@
                     <div v-else class="character-overview-derived-placeholder"></div>
                 </section>
             </div>
-            <span class="character-overview-derived-label">{{ t('character.resistances.title') }}</span>
+            <span class="resistance-title">{{ t('character.resistances.title') }}</span>
             <div class="character-overview-attributes" role="group" :aria-label="t('character.resistances.title')">
                 <div v-for="resistance in resistances" :key="resistance.key"
                      :class="['character-overview-attribute', 'character-overview-element', `character-overview-element--${resistance.key}`]">
@@ -64,7 +64,8 @@ import { useI18n } from '@/i18n'
 import { CombatMath } from '@game/game/mechanics/combatMath'
 import { type DamageElement, MAX_CHARACTER_ELEMENTAL_RESISTANCE } from '@game/game/mechanics/constants'
 
-const { t } = useI18n()
+const { t, locale } = useI18n()
+const resistanceFormat = computed(() => new Intl.NumberFormat(locale.value, {maximumFractionDigits: 2}))
 
 const myChar = MyPlayer.myCharRef
 const equipmentVersion = ref(0)
@@ -83,19 +84,17 @@ const gameClassName = computed(() => {
     return localizedName === localizationKey ? gameClass.name : localizedName
 })
 
-const healthValue = computed(() => {
-    MyPlayer.resourceVersion.value
-    const character = myChar.value
-
-    return `${Math.round(Math.max(0, character?.hp ?? 0))} / ${Math.round(Math.max(0, character?.maxHp ?? 0))}`
-})
-
-const manaValue = computed(() => {
-    MyPlayer.resourceVersion.value
-    const character = myChar.value
-
-    return `${Math.round(Math.max(0, character?.mp ?? 0))} / ${Math.round(Math.max(0, character?.maxMp ?? 0))}`
-})
+function resource(key: 'hp' | 'mp', max: 'maxHp' | 'maxMp') {
+    return computed(() => {
+        MyPlayer.resourceVersion.value
+        const value = Math.max(0, myChar.value?.[key] ?? 0)
+        const limit = Math.max(0, myChar.value?.[max] ?? 0)
+        const fill = limit ? Math.min(1, value / limit) : 0
+        return {text: Math.round(value) + ' / ' + Math.round(limit), width: 100 * fill + '%'}
+    })
+}
+const healthValue = resource('hp', 'maxHp')
+const manaValue = resource('mp', 'maxMp')
 
 const autoAttackCooldownSeconds = computed(() => (MyCombatData.aaCd / 1000).toFixed(2))
 const resistanceOrder: readonly DamageElement[] = ['fire', 'nature', 'air', 'water']
@@ -106,8 +105,8 @@ const resistances = computed(() => resistanceOrder.map(key => {
     return {
         key,
         label,
-        value: `${effective}%`,
-        title: t('character.resistances.total', {element: label, value: raw}) + '\n' + t(`character.resistances.coverage.${key}`),
+        value: `${resistanceFormat.value.format(effective)}%`,
+        title: t('character.resistances.total', {element: label, value: resistanceFormat.value.format(raw)}) + '\n' + t(`character.resistances.coverage.${key}`),
     }
 }))
 const damageTypeLabels: Record<string, string> = {
@@ -197,7 +196,7 @@ const attributes = computed(() => [
 .character-tab-panel {
     width: 100%;
     min-height: 100%;
-    color: rgb(var(--ui-base));
+    color: var(--paper);
 }
 
 .character-overview-header {
@@ -205,17 +204,15 @@ const attributes = computed(() => [
     display: flex;
     flex-direction: column;
     align-items: center;
-    gap: 7px;
-    padding: 4px 8px 8px;
+    gap: var(--space-xl);
+    padding: var(--space-lg) var(--space-sm);
     box-sizing: border-box;
 }
 
 .character-overview-name {
     grid-column: 2 / span 2;
     max-width: 100%;
-    font-size: clamp(15px, 2.1vh, 19px);
-    font-weight: 700;
-    line-height: 1.15;
+    font: 600 clamp(1.05rem, 3vmin, 1.65rem)/1.3 var(--font-title);
     text-align: center;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -223,12 +220,13 @@ const attributes = computed(() => [
 }
 
 .character-overview-name > span:first-child {
-    font-weight: 400;
+    font-weight: 600;
 }
 
 .character-overview-class-name {
     --ui-text-gradient-accent: var(--character-class-color);
-    margin-left: 0.4em;
+    display: block;
+    font: 500 1rem var(--font-body);
     font-weight: 700;
 }
 
@@ -249,17 +247,30 @@ const attributes = computed(() => [
     display: grid;
     grid-template-columns: repeat(4, minmax(0, 1fr));
     align-items: center;
-    gap: 7px;
+    gap: var(--space-sm);
 }
 
 .character-overview-resource {
     min-width: 0;
     display: flex;
     align-items: baseline;
-    gap: 6px;
-    font-size: clamp(11px, 1.55vh, 14px);
+    gap: var(--space-compact);
+    font-size: clamp(.85rem, 2vmin, 1.15rem);
+    position: relative;
+    padding-bottom: var(--space-lg);
     line-height: 1.15;
     white-space: nowrap;
+}
+
+.character-overview-resource::after {
+    content: '';
+    position: absolute;
+    inset: auto 0 0;
+    height: 7px;
+    border-radius: var(--radius);
+    background: linear-gradient(90deg, rgba(var(--character-resource-color), .5), rgb(var(--character-resource-color))) left / var(--resource-fill) 100% no-repeat, var(--ink);
+    box-shadow: var(--track-shadow);
+    transition: background-size .3s ease;
 }
 
 .character-overview-resource--health {
@@ -290,7 +301,7 @@ const attributes = computed(() => [
     width: 100%;
     display: grid;
     grid-template-columns: repeat(4, minmax(0, 1fr));
-    gap: 7px;
+    gap: var(--space-sm);
 }
 
 .character-overview-attribute {
@@ -299,8 +310,9 @@ const attributes = computed(() => [
     min-width: 0;
     display: flex;
     flex-direction: column;
-    border: 1px solid rgba(var(--ui-darker), 0.7);
-    background: rgba(var(--ui-darker), 0.2);
+    border: var(--edge);
+    border-radius: var(--radius);
+    background: var(--inset);
     box-shadow: inset 0 2px 0 rgba(var(--character-attribute-accent), 0.7);
 }
 
@@ -331,9 +343,10 @@ const attributes = computed(() => [
     display: flex;
     flex-direction: column;
     align-items: center;
-    gap: 2px;
-    padding: 7px 5px 6px;
-    border-bottom: 1px solid rgba(var(--ui-darker), 0.55);
+    gap: var(--space-sm);
+    padding: var(--space-xl) var(--space-xs);
+    background: radial-gradient(ellipse at top, rgba(var(--character-attribute-accent), .16), transparent 80%);
+    border-bottom: var(--edge);
 }
 
 .character-overview-attribute-label,
@@ -349,7 +362,7 @@ const attributes = computed(() => [
 
 .character-overview-attribute-label {
     overflow: hidden;
-    font-size: clamp(10px, 1.45vh, 13px);
+    font: 600 clamp(.9rem, 2vmin, 1.15rem) var(--font-title);
     line-height: 1.15;
     text-align: center;
     text-overflow: ellipsis;
@@ -358,7 +371,7 @@ const attributes = computed(() => [
 
 .character-overview-attribute-value {
     --ui-text-gradient-accent: var(--character-attribute-accent);
-    font-size: clamp(19px, 3vh, 28px);
+    font-size: clamp(1.6rem, 4.5vmin, 2.5rem);
     font-weight: 700;
     line-height: 1;
 }
@@ -366,8 +379,8 @@ const attributes = computed(() => [
 .character-overview-derived-stats {
     display: flex;
     flex-direction: column;
-    gap: 5px;
-    padding: 7px 7px 8px;
+    gap: var(--space-sm);
+    padding: var(--space-lg) var(--space-md);
 }
 
 .character-overview-derived-placeholder {
@@ -380,8 +393,8 @@ const attributes = computed(() => [
     display: flex;
     align-items: baseline;
     justify-content: space-between;
-    gap: 5px;
-    font-size: clamp(10px, 1.35vh, 12px);
+    gap: var(--space-xs);
+    font-size: 1rem;
     line-height: 1.2;
 }
 
@@ -402,7 +415,19 @@ const attributes = computed(() => [
     white-space: nowrap;
 }
 
-@media (max-width: 500px) {
+.resistance-title {
+    font: 600 1.2rem var(--font-title);
+    color: var(--gold);
+}
+
+@media (max-width: 760px), (max-height: 560px) {
+    .character-overview-header { gap: var(--space-md); padding: var(--space-xs); }
+    .character-overview-attribute-base, .character-overview-derived-stats { padding: var(--space-sm); }
+    .character-overview-derived-stat { font-size: .9rem; }
+}
+@media (max-width: 690px) {
+    .character-overview-resource { flex-wrap: wrap; }
+    .character-overview-resource-value { font-size: .78rem; }
     .character-overview-attributes {
         grid-template-columns: repeat(2, minmax(0, 1fr));
     }

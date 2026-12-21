@@ -36,15 +36,16 @@
                             @click.stop="toggleSkillProgressTooltip(skill, $event)"
                         >
                             <div class="skill-progress-row">
-                                <span class="skill-progress-track">
-                                    <span class="skill-progress-fill skill-progress-fill--experience ui-progress-fill-gradient" :style="{ width: `${skill.experiencePercent}%` }"></span>
+                                <span class="skill-progress-track" role="progressbar" :aria-label="skill.name" :aria-valuenow="Math.floor(skill.experiencePercent)">
+                                    <span class="skill-progress-fill" :style="{ width: `${skill.experiencePercent}%` }"></span>
                                 </span>
                             </div>
                         </div>
                         <span class="skill-progress-rank skill-progress-rank--next">{{ getSkillRankName(skill.rank + 1) }}</span>
+                        <span class="skill-percent" v-if="skill.nextExperienceRequired != null">{{ Math.floor(skill.experiencePercent) }}%</span>
                     </template>
                     <template v-else-if="skill.progress">
-                        <span class="skill-progress-rank skill-progress-rank--current skill-progress-rank--maximum">
+                        <span class="skill-progress-rank skill-progress-rank--current">
                             {{ getSkillRankName(skill.rank) }}
                         </span>
                         <span class="skill-maximum-state">
@@ -163,7 +164,7 @@
                             <div class="skill-progress-row">
                                 <span class="skill-progress-track" role="progressbar" :aria-label="t('skills.monsterKnowledge.nextLevelProgress')"
                                     :aria-valuenow="entry.progressPercent || 0" aria-valuemin="0" aria-valuemax="100">
-                                    <span class="skill-progress-fill skill-progress-fill--experience ui-progress-fill-gradient" :style="{width: `${entry.progressPercent || 0}%`}"></span>
+                                    <span class="skill-progress-fill" :style="{width: `${entry.progressPercent || 0}%`}"></span>
                                 </span>
                             </div>
                         </div>
@@ -419,176 +420,90 @@ const toggleSkillProgressTooltip = (skill: Parameters<typeof buildSkillProgressT
     min-height: 0;
     overflow-x: hidden;
     overflow-y: auto;
-    padding: 4px 8px 8px;
+    padding: var(--space-xs) var(--space-sm) var(--space-sm);
     box-sizing: border-box;
-    color: rgb(var(--ui-base));
+    color: var(--paper);
 }
 
-.skill-category {
-    min-width: 0;
-}
-
-.skill-category + .skill-category {
-    margin-top: 10px;
-}
-
+.skill-category + .skill-category { margin-top: var(--space-xl); }
 .skill-category-title {
-    margin: 0 0 5px;
-    padding: 0 2px;
-    text-align: center;
-    font-size: clamp(13px, 1.8vh, 16px);
-    font-weight: 700;
-    line-height: 1.15;
+    margin: 0 0 var(--space-sm);
+    display: flex;
+    gap: var(--space-lg);
+    align-items: center;
+    font: 600 1.2rem/1.35 var(--font-title);
+    letter-spacing: .045em;
 }
-
+.skill-category-title::before, .skill-category-title::after {
+    content: '';
+    flex: 1;
+    height: 1px;
+    background: var(--rule);
+}
 .skill-list {
+    border: var(--edge);
+    background: var(--inset);
+    border-radius: var(--radius);
     overflow: hidden;
-    border: 1px solid rgba(var(--ui-darker), 0.7);
-    background: rgba(var(--ui-darker), 0.2);
 }
-
-.skill-row {
-    border-bottom: 1px solid rgba(var(--ui-darker), 0.45);
-    transition: box-shadow 220ms ease;
-}
-
+.skill-row + .skill-row { border-top: var(--edge); }
 .skill-row-summary {
     display: grid;
-    grid-template-columns: minmax(0, 22%) minmax(0, 112px) minmax(72px, min(150px, 20%)) minmax(0, 112px) minmax(0, 1fr);
+    grid-template-columns: 1.25fr 1fr 1.55fr 1fr 4ch 14px;
     align-items: center;
-    column-gap: 8px;
-    min-height: 35px;
-    padding: 5px 9px 5px 11px;
+    gap: var(--space-md);
+    min-height: 45px;
+    padding: var(--space-xs) var(--space-lg);
     box-sizing: border-box;
     cursor: var(--ui-cursor-pointer);
-}
-
-.skill-row:last-child {
-    border-bottom: 0;
-}
-
-.skill-row--expanded {
-    --skill-row-expanded-left-accent: rgba(var(--ui-accent-blue), 0.78);
-    box-shadow:
-        inset 3px 0 0 var(--skill-row-expanded-left-accent),
-        inset 0 0 0 1px rgba(var(--ui-accent-blue), 0.24),
-        inset 0 0 14px rgba(var(--ui-accent-blue), 0.16);
-}
-
-.skill-row--expanded .skill-name {
-    color: rgb(var(--ui-accent-blue));
-}
-
-.skill-row--untrained .skill-name,
-.skill-row--untrained .skill-progress-state {
-    color: rgb(var(--ui-darker));
-}
-
-.skill-row--untrained .skill-name {
-    font-weight: 400;
-}
-
-.skill-name {
-    flex: 0 1 22%;
-    justify-self: start;
-    min-width: 0;
-    overflow: hidden;
     text-align: left;
-    text-overflow: ellipsis;
-    font-weight: 700;
-    white-space: nowrap;
 }
-
-.skill-row--expanded .skill-name {
-    --ui-text-gradient-bottom: rgb(var(--ui-accent-blue));
+.skill-row-summary::after {
+    content: '';
+    grid-column: -2;
+    width: 7px;
+    height: 7px;
+    border: solid var(--bronze);
+    border-width: 0 1px 1px 0;
+    transform: rotate(45deg);
+    transition: transform .18s;
 }
-
-.skill-progress-stack {
-    min-width: 0;
-}
-
-.skill-progress-row {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    min-width: 0;
-}
-
-.skill-progress-state {
-    color: rgb(var(--ui-dark));
-    font-size: 0.78em;
-    white-space: nowrap;
-}
-
+.skill-row-summary:hover { background: var(--wash); }
+.skill-row--expanded { background: var(--warm-wash); box-shadow: inset 3px 0 var(--bronze); }
+.skill-row--expanded .skill-row-summary::after { transform: rotate(225deg); }
+.skill-name { font-weight: 650; overflow-wrap: anywhere; }
+.skill-row--untrained .skill-name, .skill-progress-state { color: var(--paper-dim); font-weight: 400; }
+.skill-progress-state, .skill-maximum-state { grid-column: 2 / -2; text-align: right; color: var(--paper-dim); font-size: .94rem; }
+.skill-maximum-state { grid-column: 3 / -2; }
+.skill-progress-stack { padding: var(--space-sm) 0; }
 .skill-progress-track {
-    flex: 1 1 auto;
-    min-width: 24px;
-    height: 6px;
-    overflow: hidden;
-    border: 1px solid rgba(var(--ui-darkest), 0.5);
-    background: rgb(var(--ui-darkest));
-}
-
-.skill-progress-fill {
     display: block;
+    position: relative;
+    height: 10px;
+    border-radius: var(--radius);
+    background: var(--ink);
+    box-shadow: var(--track-shadow);
+}
+.skill-progress-track::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    background: repeating-linear-gradient(90deg, transparent 0 calc(10% - 1px), var(--line) calc(10% - 1px) 10%);
+    box-shadow: inset 0 1px 2px var(--line);
+}
+.skill-progress-fill {
     height: 100%;
+    display: block;
+    border-radius: inherit;
+    background: linear-gradient(90deg, var(--hud-hp-dark), var(--teal)), var(--liquid);
+    background-blend-mode: soft-light;
+    box-shadow: inset 0 2px 3px var(--teal), inset 0 -3px 4px var(--hud-hp-dark);
+    transition: width .3s ease;
 }
-
-.skill-progress-fill--experience {
-    --ui-progress-gradient-left: var(--ui-progress-experience-dark);
-    --ui-progress-gradient-right: var(--ui-success);
-}
-
-.skill-progress-state {
-    flex: 1 1 auto;
-    min-width: 0;
-    overflow: hidden;
-    text-align: right;
-    text-overflow: ellipsis;
-}
-
-.skill-progress-rank {
-    flex: 0 0 auto;
-    font-weight: 700;
-    white-space: nowrap;
-}
-
-.skill-progress-rank {
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-}
-
-.skill-progress-rank--current,
-.skill-progress-rank--next {
-    color: rgb(var(--ui-dark));
-    font-weight: 400;
-}
-
-.skill-progress-rank--current {
-    text-align: right;
-}
-
-.skill-progress-rank--next {
-    grid-column: 4;
-    text-align: left;
-}
-
-
-.skill-progress-rank--maximum {
-    color: rgb(var(--ui-accent-blue));
-}
-
-.skill-maximum-state {
-    grid-column: 3 / -1;
-    min-width: 0;
-    overflow: hidden;
-    color: rgb(var(--ui-dark));
-    font-weight: 400;
-    text-overflow: ellipsis;
-    text-align: right;
-    white-space: nowrap;
-}
+.skill-progress-rank { font-size: 1rem; color: var(--paper-dim); }
+.skill-progress-rank--current { color: var(--gold); text-align: right; }
+.skill-percent { color: var(--teal); font-size: .94rem; text-align: right; }
 
 .skill-maximum-state-class {
     margin-left: 0.25em;
@@ -604,7 +519,7 @@ const toggleSkillProgressTooltip = (skill: Parameters<typeof buildSkillProgressT
 }
 
 .skill-maximum-state-class--gm {
-    color: rgb(var(--ui-base));
+    color: var(--paper);
 }
 
 .skill-row--untrained .skill-progress-state {
@@ -631,12 +546,12 @@ const toggleSkillProgressTooltip = (skill: Parameters<typeof buildSkillProgressT
 .skill-details {
     display: grid;
     grid-template-columns: 180px minmax(0, 1fr);
-    column-gap: 24px;
-    row-gap: 4px;
-    margin: 7px 9px 1px 11px;
+    column-gap: var(--space-xl);
+    row-gap: var(--space-xs);
+    margin: var(--space-sm) var(--space-sm) 1px var(--space-md);
     min-height: 0;
     opacity: 0;
-    padding: 0 0 4px;
+    padding: 0 0 var(--space-xs);
     transform: translateY(-4px);
     transition: opacity 150ms ease, transform 280ms cubic-bezier(0.22, 0.61, 0.36, 1);
 }
@@ -658,7 +573,7 @@ const toggleSkillProgressTooltip = (skill: Parameters<typeof buildSkillProgressT
 }
 
 .skill-detail-value {
-    color: rgb(var(--ui-base));
+    color: var(--paper);
     font-weight: 700;
 }
 
@@ -672,7 +587,7 @@ const toggleSkillProgressTooltip = (skill: Parameters<typeof buildSkillProgressT
 
 .skill-bonus-row:first-child .skill-bonus-label,
 .skill-bonus-row:first-child .skill-bonus-value {
-    margin-top: 4px;
+    margin-top: var(--space-xs);
 }
 
 .skill-bonus-label {
@@ -688,7 +603,7 @@ const toggleSkillProgressTooltip = (skill: Parameters<typeof buildSkillProgressT
 
 .skill-bonus-value {
     grid-column: 2;
-    color: rgb(var(--ui-base));
+    color: var(--paper);
     font-weight: 400;
     text-align: left;
 }
@@ -721,7 +636,7 @@ const toggleSkillProgressTooltip = (skill: Parameters<typeof buildSkillProgressT
 
 .skill-description {
     grid-column: 1 / -1;
-    margin: 6px 0 0;
+    margin: var(--space-compact) 0 0;
     color: rgb(var(--ui-dark));
     font-style: italic;
     font-weight: 400;
@@ -729,43 +644,15 @@ const toggleSkillProgressTooltip = (skill: Parameters<typeof buildSkillProgressT
     text-align: left;
 }
 
-@media (max-height: 600px) and (min-aspect-ratio: 8 / 5) {
-    .skill-list {
-        font-size: 0.88em;
-    }
-
-    .skill-row-summary {
-        grid-template-columns: minmax(0, 20%) minmax(0, 1fr) minmax(64px, 20%) minmax(0, 1fr) minmax(0, 1fr);
-        column-gap: 4px;
-    }
-
+@media (max-width: 720px) {
+    .skill-row-summary { grid-template-columns: 1fr 1fr 4ch 14px; gap: var(--space-sm); padding: var(--space-sm); }
+    .skill-row-summary::after { grid-row: 1; }
+    .skill-progress-stack { grid-row: 2; grid-column: 1 / 3; }
+    .skill-percent { grid-column: 3; grid-row: 1; }
+    .skill-progress-rank--next { grid-row: 2; grid-column: 3 / -1; }
+    .skill-maximum-state { grid-column: 1 / -2; grid-row: 2; }
+    .skill-details { grid-template-columns: minmax(100px, 40%) minmax(0, 1fr); column-gap: var(--space-md); }
 }
-
-@media (max-width: 600px) {
-    .skill-name {
-        flex-basis: 24%;
-    }
-}
-
-@media (max-width: 460px) {
-    .skill-row-summary {
-        grid-template-columns: minmax(0, 20%) minmax(0, 1fr) minmax(56px, 20%) minmax(0, 1fr) minmax(0, 1fr);
-        column-gap: 4px;
-        padding-right: 7px;
-        padding-left: 9px;
-    }
-
-    .skill-name {
-        flex-basis: 22%;
-    }
-
-    .skill-details {
-        grid-template-columns: minmax(140px, 44%) minmax(0, 1fr);
-        column-gap: 12px;
-        row-gap: 4px;
-    }
-}
-
 @media (prefers-reduced-motion: reduce) {
     .skill-row,
     .skill-details-wrapper,

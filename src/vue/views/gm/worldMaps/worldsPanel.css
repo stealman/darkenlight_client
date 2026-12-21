@@ -1,5 +1,5 @@
 .worlds-close { margin-left: auto; }
-.worlds-subtabs { display: flex; gap: 8px; padding: 8px; }
+.worlds-subtabs { display: flex; gap: var(--space-sm); padding: var(--space-sm); }
 .dialog-backdrop.worlds-dialog-backdrop {
     left: 250px;
     width: calc(100vw - 250px);
@@ -31,9 +31,9 @@
     flex: 1;
     min-height: 0;
     overflow: hidden;
-    padding: 8px;
+    padding: var(--space-sm);
     display: flex;
-    gap: 8px;
+    gap: var(--space-sm);
     text-align: left;
 }
 
@@ -42,41 +42,41 @@
     min-height: 0;
     min-width: 180px;
     box-sizing: border-box;
-    padding: 8px;
-    border: 1px dashed rgba(255, 255, 255, 0.2);
-    background: rgba(255, 255, 255, 0.03);
+    padding: var(--space-sm);
+    border: 1px dashed var(--shine);
+    background: var(--wash);
     overflow-y: auto;
 }
 
 .worlds-settings {
     display: flex;
     flex-direction: column;
-    gap: 8px;
-    margin-top: 12px;
+    gap: var(--space-sm);
+    margin-top: var(--space-md);
 }
 
 .worlds-workspace {
     flex: 1;
     min-height: 0;
     overflow-y: auto;
-    border: 1px dashed rgba(255, 255, 255, 0.2);
-    background: rgba(255, 255, 255, 0.03);
+    border: 1px dashed var(--shine);
+    background: var(--wash);
     min-width: 0;
     display: flex;
     flex-direction: column;
-    padding: 8px;
+    padding: var(--space-sm);
 }
 
 .worlds-control {
     display: flex;
     flex-direction: column;
-    gap: 3px;
+    gap: var(--space-xs);
     font-size: 12px;
 }
 
 .worlds-control-row {
     display: flex;
-    gap: 8px;
+    gap: var(--space-sm);
 }
 
 .worlds-control-row .worlds-control {
@@ -105,15 +105,15 @@
     display: flex;
     flex-direction: column;
     align-items: stretch;
-    gap: 8px;
+    gap: var(--space-sm);
     font-size: 11px;
 }
 
 .worlds-teleport-action {
-    margin-top: 16px;
+    margin-top: var(--space-lg);
     display: flex;
     flex-direction: column;
-    gap: 8px;
+    gap: var(--space-sm);
 }
 
 .worlds-teleport-action .dialog-button {
@@ -133,15 +133,15 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 8px;
-    margin-bottom: 8px;
+    gap: var(--space-sm);
+    margin-bottom: var(--space-sm);
 }
 
 .world-map-type-buttons,
 .world-map-zoom-controls {
     display: flex;
     align-items: center;
-    gap: 4px;
+    gap: var(--space-xs);
 }
 
 .world-map-info-row {
@@ -150,9 +150,9 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 8px;
-    margin-bottom: 8px;
-    padding: 0 4px;
+    gap: var(--space-sm);
+    margin-bottom: var(--space-sm);
+    padding: 0 var(--space-xs);
     font-size: 12px;
 }
 
@@ -172,33 +172,33 @@
 .world-map-height-control {
     display: flex;
     align-items: center;
-    gap: 4px;
+    gap: var(--space-xs);
 }
 
 .world-map-height-mode-controls {
     display: flex;
     align-items: center;
-    gap: 6px;
+    gap: var(--space-compact);
 }
 
 .world-map-height-tool-controls {
     display: flex;
     flex-direction: column;
     align-items: flex-start;
-    gap: 2px;
+    gap: var(--space-2xs);
 }
 
 .world-map-terrain-tool-controls {
     display: flex;
     flex-direction: column;
     align-items: flex-start;
-    gap: 2px;
+    gap: var(--space-2xs);
 }
 
 .world-map-terrain-select {
     display: flex;
     align-items: center;
-    gap: 4px;
+    gap: var(--space-xs);
     font-size: 11px;
 }
 
@@ -206,28 +206,28 @@
     display: flex;
     flex-wrap: wrap;
     flex-shrink: 0;
-    gap: 6px;
-    margin-bottom: 8px;
+    gap: var(--space-compact);
+    margin-bottom: var(--space-sm);
 }
 
 .world-map-cavern-group {
     display: grid;
-    gap: 4px;
-    padding: 5px 6px;
+    gap: var(--space-xs);
+    padding: var(--space-xs) var(--space-compact);
     background: rgba(0, 0, 0, 0.22);
     border: 1px solid rgba(255, 255, 255, 0.15);
 }
 
 .world-map-cavern-tiles {
     display: flex;
-    gap: 3px;
+    gap: var(--space-xs);
 }
 
 .world-map-cavern-tiles button {
     display: flex;
     align-items: center;
-    gap: 4px;
-    padding: 3px 5px;
+    gap: var(--space-xs);
+    padding: var(--space-xs) var(--space-xs);
     font-size: 11px;
 }
 
@@ -246,13 +246,13 @@
 .world-map-height-mode-controls label {
     display: flex;
     align-items: center;
-    gap: 2px;
+    gap: var(--space-2xs);
 }
 
 .world-map-highlight-control {
     display: flex;
     align-items: center;
-    gap: 3px;
+    gap: var(--space-xs);
     font-size: 11px;
 }
 
@@ -263,26 +263,26 @@
 .world-map-brush-controls {
     display: flex;
     align-items: center;
-    gap: 4px;
+    gap: var(--space-xs);
 }
 
 .world-map-area-actions {
     display: flex;
     align-items: center;
     flex-wrap: wrap;
-    gap: 6px;
+    gap: var(--space-compact);
 }
 
 .world-map-area-history {
     display: flex;
     align-items: center;
-    gap: 6px;
+    gap: var(--space-compact);
 }
 
 .world-map-area-field {
     display: flex;
     align-items: center;
-    gap: 3px;
+    gap: var(--space-xs);
     font-size: 11px;
     white-space: nowrap;
 }
@@ -307,7 +307,7 @@
     flex: 1 0 0;
     min-height: 0;
     overflow: hidden;
-    background: #0d0d12;
+    background: var(--preview-bg);
     cursor: default;
 }
 
@@ -327,12 +327,12 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 8px;
-    margin-top: 8px;
+    gap: var(--space-sm);
+    margin-top: var(--space-sm);
     font-size: 12px;
 }
 
 .world-map-save-buttons {
     display: flex;
-    gap: 6px;
+    gap: var(--space-compact);
 }

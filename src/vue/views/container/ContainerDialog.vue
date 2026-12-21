@@ -44,7 +44,7 @@ const onBackdropClick = () => {
     width: 100%;
     height: min(600px, calc(85vh - 48px));
     box-sizing: border-box;
-    padding: 10px;
+    padding: var(--space-md);
     overflow: hidden;
 }
 </style>

@@ -80,21 +80,21 @@ defineExpose({openDialog})
 .bot-details-dialog-content {
     display: flex;
     flex-direction: column;
-    gap: 12px;
-    padding: 12px;
+    gap: var(--space-md);
+    padding: var(--space-md);
 }
 
 .bot-details-control {
     display: grid;
     grid-template-columns: 70px minmax(0, 1fr);
     align-items: center;
-    gap: 8px;
+    gap: var(--space-sm);
 }
 
 .bot-details-spawn-row {
     display: flex;
     align-items: center;
-    gap: 12px;
+    gap: var(--space-md);
 }
 
 .bot-details-spawn-row .bot-details-control {

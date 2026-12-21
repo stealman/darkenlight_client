@@ -2,6 +2,7 @@
     <div
         ref="overlayRootRef"
         class="inventory-item-overlay"
+        :data-rarity="itemInfo.rarity"
         :class="{
             'inventory-item-overlay--equipment': equipmentCategoryLabel || itemInfo.armorStats,
         }"

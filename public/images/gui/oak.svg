@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 108 108"><defs><linearGradient id="metal" x1="0" x2=".28" y1="0" y2="1"><stop stop-color="#71432a"/><stop offset=".23" stop-color="#e0b983"/><stop offset=".46" stop-color="#9d6841"/><stop offset=".54" stop-color="#61351e"/><stop offset=".8" stop-color="#ce975a"/><stop offset="1" stop-color="#70432a"/></linearGradient>
+<g id="oak" stroke="#29180f" stroke-width=".8" fill="url(#metal)" stroke-linejoin="round">
+<path d="M1 88V15Q0 1 16 1H88L61 5H18Q5 5 5 18V61Z"/>
+<path d="M8 52Q10 10 54 8Q39 9 23 14L37 19Q20 15 15 36L14 24Q10 35 8 52Z"/>
+<path d="M15 15Q52 0 61 14C67 22 55 31 50 23Q49 17 55 18Q51 22 57 23Q65 15 50 14Q41 13 32 15Q48 16 42 23Q34 16 15 15M64 9Q85 13 104 3Q84 22 64 9"/>
+<path d="M15 15Q0 52 14 61C22 67 31 55 23 50Q17 49 18 55Q22 51 23 57Q15 65 14 50Q13 41 15 32Q16 48 23 42Q16 34 15 15M9 64Q13 85 3 104Q22 84 9 64"/>
+<path d="M6 6L23 10 27 16 17 27 10 23Z"/><path d="M9 9L21 13 16 21 13 19Z" fill="#341e12"/><path d="M11 11L19 14 15 18Z" fill="#3ba79c"/>
+<path d="M28 27L34 20Q30 29 40 40Q28 30 20 34Z"/></g>
+</defs><use href="#oak"/></svg>

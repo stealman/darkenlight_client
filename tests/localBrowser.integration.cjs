@@ -61,6 +61,7 @@ async function main() {
         assert.equal(await page.locator('[data-profile-id]').count(), 0)
         const name = 'RuntimeGM'
         await page.locator('#local-character-name').fill(name)
+        await page.locator('summary').click()
         await page.locator('label[for="local-character-gm"]').click()
         assert.equal(await page.locator('#local-character-gm').isChecked(), true)
         await page.locator('form button').click()
@@ -224,6 +225,7 @@ async function main() {
         await page.evaluate(async () => { const {Connector} = await import('/src/network/connector.ts'); await Connector.closeConnection() })
         await page.reload()
         await page.locator(`[data-profile-id="${gmProfile.id}"]`).click()
+        await page.locator('.camp-play').click()
         await page.locator('.gm-panel-button').waitFor({state: 'visible'})
         await page.waitForFunction(async () => (await import('/src/GameManager.ts')).GameManager.started)
         assert.equal(await page.evaluate(async tile => {
@@ -280,6 +282,7 @@ async function main() {
         assert.equal(exported.characters.length, 0)
         // Ordinary characters use the bundle even when GM authoring is enabled in env.
         await page.reload()
+        await page.locator('.camp-new').click()
         await page.locator('#local-character-name').fill('FirstHero')
         await page.locator('form button').click()
         await page.locator('.guest-character-class-label:has(.guest-character-creation-class--fighter)').click()
@@ -287,6 +290,7 @@ async function main() {
         await page.locator('#renderCanvas.game-session-canvas--visible').waitFor()
         await page.evaluate(async () => { const {Connector} = await import('/src/network/connector.ts'); await Connector.save(); await Connector.closeConnection() })
         await page.reload()
+        await page.locator('.camp-new').click()
         await page.locator('#local-character-name').fill('SecondHero')
         await page.locator('form button').click()
         await page.locator('.guest-character-class-label:has(.guest-character-creation-class--mystic)').click()

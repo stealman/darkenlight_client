@@ -36,6 +36,7 @@ interface TemporaryNameFadeState {
 export class OverlayLabels {
     temporaryNameFadeStates = new WeakMap<object, TemporaryNameFadeState>()
     speech = new Map<Character, SpeechBubble[]>()
+    private npcLabels = new WeakMap<object, ReturnType<OverlayLabels['createNpcLabel']>>()
     private fontListenerInitialized = false
     private groundItemRarityColors: Partial<Record<EquipmentRarity, string>> = {}
 
@@ -216,7 +217,7 @@ export class OverlayLabels {
             }
             const pos = npc.getNameTextNodeScreenPosition()
             if (pos) {
-                this.renderNpcLabel(pos, npc.getName(), npc.getTitle(), tightText, TargetSelector.target === npc,
+                this.renderNpcLabel(npc, pos, npc.getName(), npc.getTitle(), TargetSelector.target === npc,
                     StoryManager.npcQuestMarkers.get(id)?.status)
             }
         })
@@ -226,7 +227,7 @@ export class OverlayLabels {
             if (!guard) return
             const pos = guard.getNameTextNodeScreenPosition()
             if (pos) {
-                this.renderNpcLabel(pos, guard.getName(), guard.getTitle(), tightText, TargetSelector.target === guard)
+                this.renderNpcLabel(guard, pos, guard.getName(), guard.getTitle(), TargetSelector.target === guard)
             }
         })
 
@@ -366,41 +367,60 @@ export class OverlayLabels {
         ctx.restore()
     }
 
-    renderNpcLabel(pos: Vector3, name: string, title: string, tightText: boolean, selected: boolean, questStatus?: NpcQuestMarker['status']) {
-        if (!Number.isFinite(pos.x) || !Number.isFinite(pos.y)) {
-            return
-        }
-        const alpha = selected ? 1 : 0.6
-        if (!title && !questStatus) {
-            this.renderOutlinedText(pos.x, pos.y - 6, name, tightText, 'NEUTRAL', this.view.fontSize, pos, alpha, null, true)
-            return
-        }
+    // Only the projection moves each frame. Keep one raster per actor, including its quest star.
+    renderNpcLabel(actor: object, pos: Vector3, name: string, title: string, selected: boolean, questStatus?: NpcQuestMarker['status']) {
+        if (!Number.isFinite(pos.x) || !Number.isFinite(pos.y)) return
 
-        const ctx = this.view.ctx!
-        const titleText = title ? `[${title}]` : ''
-        const titleFontSize = Math.max(12, this.view.fontSize - 2)
-        const spacingFix = this.view.letterSpacingFix
-        ctx.font = `${this.view.fontSize}px "Roboto", Arial, sans-serif`
-        const nameWidth = CanvasTextUtils.getTextWidth(ctx, name, tightText, spacingFix)
-        const starWidth = questStatus ? CanvasTextUtils.getTextWidth(ctx, QUEST_MARKER_STAR, tightText, spacingFix) : 0
-        const markerWidth = questStatus ? starWidth + 4 : 0
-        ctx.font = `${titleFontSize}px "Roboto", Arial, sans-serif`
-        const titleWidth = title ? CanvasTextUtils.getTextWidth(ctx, titleText, tightText, spacingFix) : 0
-        const totalHeight = this.view.fontSize + (title ? titleFontSize + 6 : 0)
-
-        ViewportManager.movePositionToScreen(pos, Math.max(nameWidth + markerWidth, titleWidth) / 2, totalHeight + 10)
-
-        const nameY = title ? pos.y - totalHeight + this.view.fontSize / 2 : pos.y - 6
-        if (questStatus) {
-            const starX = pos.x - (nameWidth + markerWidth - starWidth) / 2
-            this.renderOutlinedText(starX, nameY, QUEST_MARKER_STAR, tightText, 'NEUTRAL', this.view.fontSize,
-                undefined, 1, getQuestMarkerColor(questStatus))
+        const dpr = window.devicePixelRatio || 1
+        const {fontSize, letterSpacingFix} = this.view
+        let label = this.npcLabels.get(actor)
+        if (!label || label.name !== name || label.title !== title || label.selected !== selected ||
+            label.questStatus !== questStatus || label.fontSize !== fontSize || label.letterSpacingFix !== letterSpacingFix || label.dpr !== dpr) {
+            label = this.createNpcLabel(name, title, selected, questStatus, dpr)
+            this.npcLabels.set(actor, label)
         }
-        this.renderOutlinedText(pos.x + markerWidth / 2, nameY, name, tightText, 'NEUTRAL', this.view.fontSize, undefined, alpha, null, true)
-        if (title) {
-            this.renderOutlinedText(pos.x, nameY + this.view.fontSize / 2 + titleFontSize / 2 + 6, titleText, tightText, 'NEUTRAL', titleFontSize, undefined, alpha, '#e9dabe', true)
-        }
+        ViewportManager.movePositionToScreen(pos, label.halfWidth, label.height + 10)
+        const {canvas} = label
+        const left = Math.round(pos.x * dpr - canvas.width / 2)
+        const top = Math.round((pos.y - label.baseline) * dpr)
+        this.view.ctx!.drawImage(canvas, left / dpr, top / dpr, canvas.width / dpr, canvas.height / dpr)
     }
+
+    private createNpcLabel(name: string, title: string, selected: boolean, questStatus: NpcQuestMarker['status'] | undefined, dpr: number) {
+        const {fontSize, letterSpacingFix} = this.view
+        const tight = letterSpacingFix !== 0
+        const {ctx, canvas} = createOverlayRaster(1, 1)
+        const titleSize = Math.max(12, fontSize - 2)
+        const titleText = title ? '[' + title + ']' : ''
+        const measure = (text: string) => CanvasTextUtils.getTextWidth(ctx, text, tight, letterSpacingFix)
+        ctx.font = fontSize + 'px "Roboto", Arial, sans-serif'
+        const nameWidth = measure(name)
+        const starWidth = questStatus ? measure(QUEST_MARKER_STAR) : 0
+        const markerWidth = questStatus ? starWidth + 4 : 0
+        ctx.font = titleSize + 'px "Roboto", Arial, sans-serif'
+        const halfWidth = Math.max(nameWidth + markerWidth, title ? measure(titleText) : 0) / 2
+        const height = fontSize + (title ? titleSize + 6 : 0)
+        const padding = 6
+        canvas.width = Math.ceil((halfWidth + padding) * dpr) * 2
+        canvas.height = Math.ceil((height + 2 * padding) * dpr)
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
+        const x = canvas.width / (2 * dpr)
+        const y = padding + fontSize / 2
+        const alpha = selected ? 1 : 0.6
+        if (questStatus) {
+            const starX = x - (nameWidth + markerWidth - starWidth) / 2
+            this.renderOutlinedText(starX, y, QUEST_MARKER_STAR, tight, 'NEUTRAL', fontSize,
+                undefined, 1, getQuestMarkerColor(questStatus), false, ctx)
+        }
+        this.renderOutlinedText(x + markerWidth / 2, y, name, tight, 'NEUTRAL', fontSize, undefined, alpha, null, true, ctx)
+        if (title) {
+            this.renderOutlinedText(x, padding + fontSize + 6 + titleSize / 2, titleText, tight,
+                'NEUTRAL', titleSize, undefined, alpha, '#e9dabe', true, ctx)
+        }
+        const baseline = title ? height + padding : y + 6
+        return {canvas, name, title, selected, questStatus, dpr, fontSize, letterSpacingFix, halfWidth, height, baseline}
+    }
+
 
     renderOutlinedText(
         x: number,
@@ -483,6 +503,7 @@ export class OverlayLabels {
     }
 
     invalidateTextRasters() {
+        this.npcLabels = new WeakMap()
         this.speech.forEach(bubbles => bubbles.forEach(bubble => { bubble.image = null }))
     }
 }

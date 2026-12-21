@@ -16,15 +16,15 @@ div#selectedTargetPanel {
     max-width: var(--hud-status-max-width, 260px);
     height: var(--hud-selected-target-height);
     box-sizing: border-box;
-    padding: 3px 6px;
+    padding: 3px var(--space-compact);
     pointer-events: auto;
     display: flex;
     align-items: center;
     justify-content: center;
     background: transparent;
     border: 0 solid transparent;
-    border-radius: 6px;
-    box-shadow: -2px 3px 2px rgba(0, 0, 0, .08);
+    border-radius: var(--radius);
+    box-shadow: -2px 3px 2px var(--shadow-veil);
     font-size: var(--hud-target-name-size, 12px);
     text-align: center;
     z-index: 1000;
@@ -66,7 +66,7 @@ div#selectedTargetPanel {
 #selectedTargetPanel .targetName {
     display: flex;
     align-items: center;
-    gap: 4px;
+    gap: var(--space-xs);
     position: absolute;
     top: var(--hud-target-name-top, 4px);
     left: var(--hud-target-name-left, 8px);
@@ -77,7 +77,7 @@ div#selectedTargetPanel {
     text-align: left;
     z-index: 2;
     font-size: var(--hud-target-name-size, 12px);
-    color: rgb(var(--ui-base));
+    color: var(--paper);
     line-height: var(--hud-target-name-line-height, 1);
     text-shadow: none;
     letter-spacing: .03em;
@@ -90,7 +90,7 @@ div#selectedTargetPanel {
 }
 
 #selectedTargetPanel.ally .targetName {
-    color: rgb(var(--ui-base));
+    color: var(--paper);
 }
 
 #selectedTargetPanel .targetSkulls {
@@ -115,7 +115,7 @@ div#selectedTargetPanel {
     content: '';
     position: absolute;
     inset: 0;
-    background: repeating-linear-gradient(90deg, transparent 0 calc(10% - 1px), #130f0a85 calc(10% - 1px) 10%);
+    background: repeating-linear-gradient(90deg, transparent 0 calc(10% - 1px), var(--hud-underlay) calc(10% - 1px) 10%);
 }
 
 #selectedTargetPanel .hpFill{

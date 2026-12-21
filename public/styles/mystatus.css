@@ -18,15 +18,15 @@ div#myStatusPanel {
     width: 100%;
     min-height: var(--hud-player-panel-height, 42px);
     box-sizing: border-box;
-    padding: 5px 6px 6px;
+    padding: 5px var(--space-compact) var(--space-compact);
     display: flex;
     align-items: stretch;
     justify-content: flex-start;
     flex-direction: column;
     background: transparent;
     border: 0 solid transparent;
-    border-radius: 6px;
-    box-shadow: -2px 3px 2px rgba(0, 0, 0, .08);
+    border-radius: var(--radius);
+    box-shadow: -2px 3px 2px var(--shadow-veil);
     overflow: hidden;
     pointer-events: auto;
 }
@@ -74,10 +74,10 @@ div#myStatusPanel {
 
 #myStatusPanel .statusRowSecondary {
     flex: 0 0 var(--hud-secondary-bar-height, 5px);
-    gap: 4px;
+    gap: var(--space-xs);
     padding: 0 0 0 0;
     justify-content: flex-start;
-    margin-top: 4px;
+    margin-top: var(--space-xs);
 }
 
 #myStatusPanel .statusRowAffects {
@@ -108,11 +108,11 @@ div#myStatusPanel {
     line-height: 1;
     text-shadow: none;
     letter-spacing: .03em;
-    color: rgb(var(--ui-base));
+    color: var(--paper);
 }
 
 #my-status-currency-host { position: relative; z-index: 2; min-width: 0; }
-#my-status-currency-host #gold-info { position: static; display: flex; align-items: center; justify-content: flex-end; gap: 2px; padding: 0; width: auto; max-width: 100%; line-height: 1; }
+#my-status-currency-host #gold-info { position: static; display: flex; align-items: center; justify-content: flex-end; gap: var(--space-2xs); padding: 0; width: auto; max-width: 100%; line-height: 1; }
 #my-status-currency-host #gold-info-count { font-size: var(--hud-currency-font-size, 10px); letter-spacing: 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #my-status-currency-host #gold-info-icon { width: var(--hud-currency-icon-size, 10px); height: var(--hud-currency-icon-size, 10px); flex-shrink: 0; }
 
@@ -243,7 +243,7 @@ div#myStatusPanel {
     overflow-y: hidden;
     scrollbar-width: none;
     pointer-events: auto;
-    padding: 0 2px 3px;
+    padding: 0 var(--space-2xs) 3px;
     min-height: calc(var(--affect-icon-size, 32px) + 3px);
     flex-shrink: 0;
 }
@@ -259,7 +259,7 @@ div#myStatusPanel {
     justify-content: center;
     box-sizing: border-box;
     overflow: visible;
-    border-radius: 4px;
+    border-radius: var(--radius-sm);
     box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.35);
     color: rgba(25, 16, 4, 0.95);
     font-weight: bold;

@@ -4,7 +4,8 @@
         :backdrop-class="conversationPage
             ? 'inventory-dialog-backdrop dialog-backdrop--foreground'
             : 'inventory-dialog-backdrop'"
-        window-class="adaptive inventory-dialog-window npc-use-dialog-window"
+        :window-class="['adaptive inventory-dialog-window npc-use-dialog-window', {'npc-speaking': !!conversationPage}]"
+        :title="npcData?.name" :subtitle="getLocale() === 'cs' ? npcData?.titleCZ : npcData?.titleEN" show-close
         :close-on-backdrop="false"
         @backdrop-click="onBackdropClick"
         @close="closeDialog"
@@ -12,17 +13,17 @@
         <template #header>
             <div class="npc-use-header">
                 <div class="npc-use-feature-tabs">
-                    <div
+                    <button type="button" :aria-pressed="selectedFeatureIndex === index"
                         v-for="(feature, index) in features"
                         :key="feature.type"
                         class="tab-item"
                         :class="{ active: selectedFeatureIndex === index }"
                         @click="selectFeature(index)"
                     >
-                        <label class="noselect ui-text-gradient ui-text-gradient--no-shadow">{{ getFeatureLabel(feature.type) }}</label>
-                    </div>
+                        <span class="noselect ui-text-gradient ui-text-gradient--no-shadow">{{ getFeatureLabel(feature.type) }}</span>
+                    </button>
                 </div>
-                <div class="npc-use-gold">
+                <div v-if="!conversationPage" class="npc-use-gold">
                     <img src="/images/icons/gold-coin.png" :alt="t('currency.gold')" />
                     <span class="ui-gold-text-gradient">{{ formattedGold }}</span>
                 </div>
@@ -31,7 +32,7 @@
 
         <div class="npc-use-content-shell" @click="hideItemOverlays">
             <ConversationContent v-if="conversationPage" :key="npcData?.id"
-                :page="conversationPage" :busy="questReplyPending" :chat="selectedFeature?.type === 'chat'" @reply="replyToConversation" />
+                :heading="npcData?.name" :page="conversationPage" :busy="questReplyPending" :chat="selectedFeature?.type === 'chat'" @reply="replyToConversation" />
             <template v-else-if="selectedFeature?.type === 'vendor' || selectedFeature?.type === 'healer'">
                 <div v-if="selectedFeature?.type === 'vendor' && vendorCategories.length > 1" class="npc-use-category-tabs">
                     <button
@@ -289,7 +290,7 @@ import {NpcInteractionManager} from '@/data/npcInteractionManager'
 import type {NpcHealerService, NpcQuestConversationData, NpcUseData, NpcUseFeatureData, NpcVendorCatalogItem, SkillKey} from '@/network/messageIfs'
 import type {ConversationPage} from '@game/game/story/conversation'
 import ConversationContent from './ConversationContent.vue'
-import {t} from '@/i18n'
+import {getLocale, t} from '@/i18n'
 import {GoldManager} from '@/gui/goldManager'
 import {InventoryManager} from '@/data/inventoryManager'
 import {NpcManager} from '@/babylon/npc/npcManager'
@@ -809,14 +810,14 @@ defineExpose({openDialog})
 </script>
 
 <style scoped>
-.npc-use-dialog-window .dialog-content { display: block; }
-.npc-use-header { display: flex; align-items: center; gap: 8px; min-width: 0; }
-.npc-use-feature-tabs { display: flex; min-width: 0; overflow-x: auto; }
-.npc-use-gold { display: inline-flex; flex: 0 0 auto; align-self: stretch; align-items: center; gap: 4px; margin-left: auto; padding: 0 6px; background: rgba(0, 0, 0, 0.25); font-size: 14px; text-shadow: 0 0 3px #000; white-space: nowrap; }
+.npc-use-header { display: flex; width: 100%; align-items: center; gap: var(--space-sm); min-width: 0; }
+.npc-use-feature-tabs { display: flex; flex: 1; min-width: 0; overflow-x: auto; padding-bottom: var(--space-sm); margin-bottom: calc(-1 * var(--space-sm)); }
+.npc-use-gold { display: inline-flex; flex: 0 0 auto; align-self: stretch; align-items: center; gap: var(--space-xs); margin-left: auto; padding: 0 var(--space-compact); background: var(--shadow-soft); font-size: 14px; text-shadow: 0 0 3px var(--black); white-space: nowrap; }
 .npc-use-gold .ui-gold-text-gradient { text-shadow: none; }
 .npc-use-gold img { width: 18px; height: 18px; object-fit: contain; }
-.npc-use-content-shell { display: flex; flex-direction: column; width: 100%; height: min(600px, calc(85vh - 48px)); box-sizing: border-box; padding: 10px; gap: 10px; overflow: hidden; }
-.npc-use-category-tabs { display: flex; flex-wrap: wrap; gap: 6px; flex: 0 0 auto; }
+.npc-use-content-shell { display: flex; flex-direction: column; width: 100%; height: min(550px, max(144px, calc(85dvh - 2 * var(--window-inset) - 155px))); box-sizing: border-box; padding: var(--space-md); gap: var(--space-md); overflow: hidden; }
+.npc-use-content-shell:has(.conversation-layout) { height: auto; padding: 0; }
+.npc-use-category-tabs { display: flex; flex-wrap: wrap; gap: var(--space-compact); flex: 0 0 auto; }
 .npc-use-tab { min-width: 82px; }
 .npc-crafting-categories {
     display: flex;
@@ -824,19 +825,19 @@ defineExpose({openDialog})
     align-self: center;
     align-content: flex-start;
     justify-content: center;
-    gap: 20px 16px;
+    gap: var(--space-xl) var(--space-lg);
     box-sizing: border-box;
     width: 100%;
     max-width: 624px;
     min-height: 0;
     overflow-y: auto;
-    padding: 16px 8px;
+    padding: var(--space-lg) var(--space-sm);
 }
 .npc-crafting-category {
     display: flex;
     flex-direction: column;
     align-items: center;
-    gap: 8px;
+    gap: var(--space-sm);
     width: min(136px, calc((100% - 16px) / 2));
     padding: 0;
     border: 0;
@@ -866,7 +867,7 @@ defineExpose({openDialog})
     border-image-source: var(--gui-selected);
 }
 .npc-crafting-category:active .npc-crafting-icon { border-image-source: var(--gui-pressed); }
-.npc-crafting-category:focus-visible { outline: 2px solid rgb(var(--gui-gold)); outline-offset: 3px; }
+.npc-crafting-category:focus-visible { outline: 2px solid var(--gold); outline-offset: 3px; }
 .npc-use-tab.selected,
 .npc-use-tab:not(:disabled):hover {
     background-image: var(--gui-selected-surface);
@@ -874,14 +875,14 @@ defineExpose({openDialog})
 .npc-vendor-purchase-button:not(:disabled):hover {
     background-image: var(--gui-selected-surface);
 }
-.npc-use-tab, .npc-vendor-buy-button, .npc-vendor-quick-buy-button { padding: 5px 10px; font-size: 0.9rem; line-height: 1; }
+.npc-use-tab, .npc-vendor-buy-button, .npc-vendor-quick-buy-button { padding: var(--space-xs) var(--space-md); font-size: 0.9rem; line-height: 1; }
 .npc-use-content-shell :deep(.bank-panel) { flex: 1 1 auto; min-height: 0; }
 .npc-vendor-item-list { display: flex; flex: 1 1 auto; min-height: 0; flex-direction: column; overflow-y: auto; border-top: 1px solid rgba(var(--ui-darker), 0.8); border-bottom: 1px solid rgba(var(--ui-darker), 0.8); }
-.npc-vendor-item-row { display: grid; grid-template-columns: 46px minmax(0, 1fr) max-content auto; align-items: center; gap: 12px; min-height: 46px; padding: 3px 8px; border-bottom: 1px solid rgba(var(--ui-darker), 0.65); color: rgb(var(--ui-base)); cursor: var(--ui-cursor-pointer); }
+.npc-vendor-item-row { display: grid; grid-template-columns: 46px minmax(0, 1fr) max-content auto; align-items: center; gap: var(--space-md); min-height: 46px; padding: var(--space-xs) var(--space-sm); border-bottom: 1px solid rgba(var(--ui-darker), 0.65); color: var(--paper); cursor: var(--ui-cursor-pointer); }
 .npc-vendor-catalog-list { border-top: 0; border-bottom: 0; }
 .npc-vendor-catalog-list .npc-vendor-item-row:last-child { border-bottom: 0; }
 .npc-repairer-item-row { grid-template-columns: 46px minmax(0, 1fr) 128px 80px auto; }
-.npc-repairer-durability { display: flex; flex-direction: column; align-items: stretch; justify-self: end; width: 128px; row-gap: 2px; color: rgb(var(--ui-dark)); font-size: 13px; white-space: nowrap; }
+.npc-repairer-durability { display: flex; flex-direction: column; align-items: stretch; justify-self: end; width: 128px; row-gap: var(--space-2xs); color: rgb(var(--ui-dark)); font-size: 13px; white-space: nowrap; }
 .npc-repairer-durability-value { text-align: center; }
 .npc-repairer-durability-track { align-self: center; width: 75%; height: 6px; overflow: hidden; border: 1px solid rgba(var(--ui-darkest), 0.5); background: rgb(var(--ui-darkest)); }
 .npc-repairer-durability-fill { display: block; height: 100%; --ui-progress-gradient-left: var(--ui-dark); --ui-progress-gradient-right: var(--ui-darkest); }
@@ -904,9 +905,9 @@ defineExpose({openDialog})
 .npc-repairer-item-icon.item-durability--critical::before { background: rgba(var(--ui-durability-critical-bg), 0.86); }
 .npc-repairer-item-icon .npc-vendor-item-icon { position: relative; }
 .npc-repairer-item-list { border-top: 0; }
-.npc-repairer-section-title { margin: 0 0 5px; padding: 0 2px; color: rgb(var(--ui-base)); font-size: clamp(14px, 2vh, 17px); font-weight: 700; line-height: 1.15; text-align: center; text-transform: none; }
-.npc-repairer-section-title:not(:first-child) { margin-top: 16px; }
-.npc-vendor-item-row:hover { background: rgba(255, 255, 255, 0.06); }
+.npc-repairer-section-title { margin: 0 0 var(--space-xs); padding: 0 var(--space-2xs); color: var(--paper); font-size: clamp(14px, 2vh, 17px); font-weight: 700; line-height: 1.15; text-align: center; text-transform: none; }
+.npc-repairer-section-title:not(:first-child) { margin-top: var(--space-lg); }
+.npc-vendor-item-row:hover { background: var(--wash-light); }
 .npc-healer-service-row { width: 100%; border: 0; border-bottom: 1px solid rgba(var(--ui-darker), 0.65); background: transparent; color: inherit; font: inherit; text-align: inherit; }
 .npc-healer-service-list { border-bottom: 0; }
 .npc-healer-service-list .npc-healer-service-row:last-child { border-bottom: 0; }
@@ -915,12 +916,12 @@ defineExpose({openDialog})
 .npc-vendor-item-icon { width: 40px; height: 40px; object-fit: contain; }
 .npc-vendor-item-icon--tooltip-active { animation: inventory-tooltip-item-image-pulse 1.2s ease-in-out infinite; }
 .npc-vendor-item-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; text-align: left; font-size: 14px; font-weight: 700; }
-.npc-vendor-item-owned { margin-left: 4px; color: rgb(var(--ui-dark)); font-weight: 400; white-space: nowrap; }
-.npc-vendor-item-price { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; font-size: 15px; }
+.npc-vendor-item-owned { margin-left: var(--space-xs); color: rgb(var(--ui-dark)); font-weight: 400; white-space: nowrap; }
+.npc-vendor-item-price { display: inline-flex; align-items: center; gap: var(--space-xs); white-space: nowrap; font-size: 15px; }
 .npc-vendor-item-price img { width: 19px; height: 19px; object-fit: contain; }
 .npc-vendor-catalog-list .npc-vendor-item-row:hover .npc-vendor-item-price,
 .npc-healer-service-list .npc-vendor-item-row:hover .npc-vendor-item-price { transform-origin: center; animation: npc-vendor-price-pulse 1.2s ease-in-out infinite; }
-.npc-vendor-buy-actions { display: flex; justify-content: flex-end; gap: 5px; }
+.npc-vendor-buy-actions { display: flex; justify-content: flex-end; gap: var(--space-xs); }
 .npc-vendor-buy-button, .npc-vendor-quick-buy-button { min-width: 0; white-space: nowrap; }
 .npc-vendor-quick-buy-button { min-width: 42px; }
 
@@ -930,31 +931,31 @@ defineExpose({openDialog})
 }
 
 .npc-use-empty-state { display: flex; flex: 1 1 auto; align-items: center; justify-content: center; color: rgb(var(--ui-dark)); font-size: 14px; }
-.npc-vendor-item-overlay { position: fixed; z-index: 2100; width: 270px; box-sizing: border-box; padding: 10px; border: 1px solid rgb(var(--ui-dark)); background: rgba(15, 11, 8, 0.96); color: rgb(var(--ui-base)); text-align: left; box-shadow: 0 10px 22px rgba(0, 0, 0, 0.65); }
+.npc-vendor-item-overlay { position: fixed; z-index: 2100; width: 270px; box-sizing: border-box; padding: var(--space-md); border: 1px solid rgb(var(--ui-dark)); background: rgba(15, 11, 8, 0.96); color: var(--paper); text-align: left; box-shadow: 0 10px 22px var(--shadow-heavy); }
 .npc-vendor-overlay-name { font-size: 12px; font-weight: 700; }
-.npc-vendor-overlay-category-row { display: flex; justify-content: flex-end; margin-top: 6px; }
+.npc-vendor-overlay-category-row { display: flex; justify-content: flex-end; margin-top: var(--space-compact); }
 .npc-vendor-overlay-durability { color: rgb(var(--ui-dark)); font-size: 12px; }
 .npc-vendor-overlay-durability strong { color: inherit; }
 .npc-vendor-overlay-durability.item-durability--worn { color: rgb(var(--ui-attribute-agility)); }
 .npc-vendor-overlay-durability.item-durability--warning { color: rgb(var(--ui-durability-warning)); }
 .npc-vendor-overlay-durability.item-durability--danger { color: rgb(var(--ui-durability-danger)); }
 .npc-vendor-overlay-durability.item-durability--critical { color: rgb(var(--ui-danger)); }
-.npc-vendor-overlay-stats { display: grid; grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr); gap: 5px 10px; margin-top: 9px; font-size: 12px; color: rgb(var(--ui-dark)); }
+.npc-vendor-overlay-stats { display: grid; grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr); gap: var(--space-xs) var(--space-md); margin-top: var(--space-sm); font-size: 12px; color: rgb(var(--ui-dark)); }
 .npc-vendor-overlay-magic { grid-template-columns: auto auto; }
 .npc-vendor-overlay-stats > .weapon-attack { grid-column: 1; }
-.npc-vendor-overlay-stats > span { display: flex; justify-content: space-between; gap: 8px; }
-.npc-vendor-overlay-magic > span { gap: 4px; }
-.npc-vendor-overlay-stats strong { color: rgb(var(--ui-base)); }
+.npc-vendor-overlay-stats > span { display: flex; justify-content: space-between; gap: var(--space-sm); }
+.npc-vendor-overlay-magic > span { gap: var(--space-xs); }
+.npc-vendor-overlay-stats strong { color: var(--paper); }
 .npc-vendor-weapon-bonus { grid-column: 1 / -1; }
-.npc-vendor-overlay-stats > span:not(.npc-vendor-weapon-bonus) + .npc-vendor-weapon-bonus { border-top: 1px solid rgba(var(--ui-dark), 0.3); padding-top: 6px; }
+.npc-vendor-overlay-stats > span:not(.npc-vendor-weapon-bonus) + .npc-vendor-weapon-bonus { border-top: var(--edge); padding-top: var(--space-compact); }
 .npc-vendor-overlay-stats .npc-vendor-weapon-bonus strong { color: inherit; white-space: nowrap; }
-.npc-vendor-overlay-muted { margin-top: 8px; color: rgb(var(--ui-dark)); font-size: 12px; }
-.npc-purchase-effect { position: fixed; z-index: 2101; pointer-events: none; color: #ff6262; font-size: 21px; font-weight: 700; line-height: 1; text-shadow: 0 2px 3px #000; animation: npc-purchase-float 750ms ease-out forwards; }
+.npc-vendor-overlay-muted { margin-top: var(--space-sm); color: rgb(var(--ui-dark)); font-size: 12px; }
+.npc-purchase-effect { position: fixed; z-index: 2101; pointer-events: none; color: #ff6262; font-size: 21px; font-weight: 700; line-height: 1; text-shadow: 0 2px 3px var(--black); animation: npc-purchase-float 750ms ease-out forwards; }
 .npc-purchase-effect-error { color: #ff8a63; font-size: 14px; }
 @keyframes npc-purchase-float { from { transform: translate(-50%, -50%); opacity: 1; } to { transform: translate(-50%, calc(-50% - 42px)); opacity: 0; } }
 
 @media (min-height: 700px) {
-    .npc-vendor-item-row { grid-template-columns: 54px minmax(0, 1fr) max-content auto; min-height: 58px; padding-block: 5px; }
+    .npc-vendor-item-row { grid-template-columns: 54px minmax(0, 1fr) max-content auto; min-height: 58px; padding-block: var(--space-xs); }
     .npc-repairer-item-row { grid-template-columns: 54px minmax(0, 1fr) 128px 80px auto; }
     .npc-vendor-item-icon { width: 48px; height: 48px; }
     .npc-vendor-item-frame { width: 48px; height: 48px; }

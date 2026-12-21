@@ -337,25 +337,25 @@ defineExpose({canLeave, showSelectedPreview})
 </script>
 
 <style scoped>
-.world-areas { flex: 1; min-width: 0; min-height: 0; display: grid; grid-template-rows: minmax(0, 1fr); grid-template-columns: minmax(220px, 28%) minmax(0, 1fr); gap: 10px; text-align: left; outline: none; }
-.areas-sidebar { display: flex; flex-direction: column; gap: 10px; min-height: 0; overflow-y: auto; padding: 6px; }
-.areas-sidebar label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; }
+.world-areas { flex: 1; min-width: 0; min-height: 0; display: grid; grid-template-rows: minmax(0, 1fr); grid-template-columns: minmax(220px, 28%) minmax(0, 1fr); gap: var(--space-md); text-align: left; outline: none; }
+.areas-sidebar { display: flex; flex-direction: column; gap: var(--space-md); min-height: 0; overflow-y: auto; padding: var(--space-compact); }
+.areas-sidebar label { display: flex; flex-direction: column; gap: var(--space-xs); font-size: 12px; }
 .areas-sidebar input, .areas-sidebar select { width: 100%; box-sizing: border-box; }
 .areas-sidebar .areas-checkbox { flex-direction: row; align-items: center; }
 .areas-sidebar .areas-checkbox input { width: auto; }
-.areas-actions { display: flex; flex-wrap: wrap; gap: 5px; }
+.areas-actions { display: flex; flex-wrap: wrap; gap: var(--space-xs); }
 .areas-tree { min-height: 90px; max-height: 26vh; overflow: auto; border: 1px solid var(--ui-field-border); }
-.world-areas .areas-tree-row { display: block; width: 100%; border: 0; padding: 7px; text-align: left; background: transparent; color: rgb(var(--gui-gold)); cursor: pointer; }
+.world-areas .areas-tree-row { display: block; width: 100%; border: 0; padding: var(--space-sm); text-align: left; background: transparent; color: var(--gold); cursor: pointer; }
 .areas-tree-name { color: rgb(var(--gui-gold, var(--ui-base))); -webkit-text-fill-color: currentColor; text-shadow: 0 1px 2px rgb(var(--ui-darkest)); }
 .areas-tree-row.selected { background: rgba(var(--ui-accent-blue), .25); }
-.areas-properties { display: flex; flex-direction: column; gap: 9px; margin: 0; padding: 0; border: 0; }
+.areas-properties { display: flex; flex-direction: column; gap: var(--space-sm); margin: 0; padding: 0; border: 0; }
 .areas-hint { margin: 0; color: rgb(var(--ui-dark)); font-size: 11px; line-height: 1.5; }
 .areas-vertices { font-size: 12px; }
-.areas-vertices > .areas-vertex-row { display: grid; grid-template-columns: 24px 1fr 1fr; gap: 5px; margin-top: 4px; align-items: center; }
+.areas-vertices > .areas-vertex-row { display: grid; grid-template-columns: 24px 1fr 1fr; gap: var(--space-xs); margin-top: var(--space-xs); align-items: center; }
 .areas-error { color: rgb(var(--ui-accent-red)); font-size: 12px; }
 .areas-success { color: rgb(var(--ui-success)); font-size: 12px; }
 .areas-map-panel { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
-.areas-toolbar { flex-shrink: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-height: 34px; padding-bottom: 6px; font-size: 12px; }
+.areas-toolbar { flex-shrink: 0; display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-sm); min-height: 34px; padding-bottom: var(--space-compact); font-size: 12px; }
 .areas-canvas { display: block; flex: 1 1 0; min-height: 0; width: 100%; height: 0; background: rgb(var(--ui-darkest)); touch-action: none; }
 .areas-canvas.drawing { cursor: crosshair; }
 @media (max-width: 900px) { .world-areas { grid-template-columns: minmax(185px, 33%) minmax(0, 1fr); } }

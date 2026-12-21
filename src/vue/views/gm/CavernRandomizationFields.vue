@@ -32,17 +32,17 @@ function update(key: keyof CavernRandomization, event: Event) {
 <style scoped>
 .cavern-randomization {
     display: grid;
-    gap: 7px;
+    gap: var(--space-sm);
     min-width: 0;
     margin: 0;
-    padding: 8px;
+    padding: var(--space-sm);
 }
 
 .cavern-randomization label {
     display: grid;
     grid-template-columns: 1fr auto;
     align-items: center;
-    gap: 2px 8px;
+    gap: var(--space-2xs) var(--space-sm);
 }
 
 .cavern-randomization input {

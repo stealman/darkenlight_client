@@ -89,15 +89,14 @@ defineExpose({openDialog, activeTabId})
     display: flex;
     align-items: center;
     justify-content: center;
-    overflow: visible;
+    overflow: hidden;
 }
 
 .character-content-shell {
     width: 100%;
-    aspect-ratio: 16 / 10;
-    max-height: min(calc(650px - 48px), calc(85vh - 48px));
-    overflow: visible;
-    padding: 0 4px 4px;
+    height: min(590px, calc(85dvh - 2 * var(--window-inset) - 78px));
+    overflow: auto;
+    padding: 0 var(--space-xs) var(--space-xs);
     box-sizing: border-box;
 }
 

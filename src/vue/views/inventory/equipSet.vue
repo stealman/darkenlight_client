@@ -1,10 +1,12 @@
 <template>
-    <div :class="['equipment-panel', { 'equipment-panel-full': fullWidth }]">
+    <div class="equipment-panel">
         <div class="equipment-layout">
             <div
                 v-for="slot in equipSlots"
                 :key="slot.key"
+                :data-equip-slot="slot.key"
                 :data-rarity="slot.rarity"
+                :data-weapon="slot.weapon"
                 :class="['equip-slot', slot.className, slot.durabilityStatus ? `item-durability--${slot.durabilityStatus}` : null, { 'equip-slot--tooltip-active': activeSlotKey === slot.key }]"
                 @pointerdown="emit('slot-pointerdown', slot.key, $event)"
             >
@@ -61,6 +63,7 @@ type WeaponMarker = WeaponSetupType
 
 type EquipSlotView = {
     rarity?: EquipmentRarity
+    weapon?: string
     openEnchantSlots?: number
     customEnchantments?: readonly EnchantmentKind[]
     key: string
@@ -77,13 +80,11 @@ withDefaults(defineProps<{
     weaponSetupImages?: Record<WeaponSetupType, string>
     weaponSetupPressed?: Record<WeaponSetupType, boolean>
     showWeaponSetups?: boolean
-    fullWidth?: boolean
     activeSlotKey?: string | null
 }>(), {
     weaponSetupImages: () => ({primary: '', secondary: ''}),
     weaponSetupPressed: () => ({primary: false, secondary: false}),
     showWeaponSetups: true,
-    fullWidth: false,
     activeSlotKey: null,
 })
 
@@ -102,10 +103,6 @@ const getWeaponSetupMarkerImage = (setupType: WeaponMarker) => {
 </script>
 
 <style scoped>
-.equip-slot-weapon-setup {
-    width: calc(var(--slot-size-factor) * 65%);
-}
-
 .weapon-setup-image {
     transition: filter 0.2s ease;
 }
@@ -113,31 +110,5 @@ const getWeaponSetupMarkerImage = (setupType: WeaponMarker) => {
 .equip-slot-weapon-setup:hover .weapon-setup-image,
 .equip-slot-weapon-setup.pressed .weapon-setup-image {
     filter: brightness(0.75);
-}
-
-.weapon-setup-marker {
-    position: absolute;
-    top: 3px;
-    left: 3px;
-    width: 18px;
-    height: 18px;
-    object-fit: contain;
-    pointer-events: none;
-    z-index: 2;
-}
-
-.weapon-setup-marker-secondary {
-    left: 3px;
-    transform: translateX(-3px);
-}
-
-.slot-weapon-setup-primary {
-    left: -3%;
-    top: 37.5%;
-}
-
-.slot-weapon-setup-secondary {
-    right: -3%;
-    top: 37.5%;
 }
 </style>

@@ -59,29 +59,29 @@ defineExpose({
     overflow-y: auto;
     overscroll-behavior: contain;
     text-align: left;
-    padding: 8px;
+    padding: var(--space-sm);
 }
 
 .quest-empty {
     color: rgb(var(--ui-dark));
-    padding: 10px 6px;
-    font-size: 0.8rem;
+    padding: var(--space-md) var(--space-compact);
+    font-size: .95rem;
 }
 
-.quest-section + .quest-section { margin-top: 14px; }
+.quest-section + .quest-section { margin-top: var(--space-md); }
 .quest-section-title {
-    margin: 0 0 6px;
-    padding: 4px 8px 6px;
+    margin: 0 0 var(--space-compact);
+    padding: var(--space-xs) var(--space-sm) var(--space-compact);
     border-bottom: 1px solid var(--ui-field-border);
     font-size: 0.95rem;
     line-height: 1.35;
 }
-.quest-row + .quest-row { margin-top: 6px; }
+.quest-row + .quest-row { margin-top: var(--space-compact); }
 
 .quest-row {
-    border: 1px solid rgba(var(--ui-base), 0.15);
-    border-radius: 6px;
-    background: rgba(var(--ui-darkest), 0.45);
+    border: var(--edge);
+    border-radius: var(--radius);
+    background: var(--wash);
 }
 
 .quest-row--expanded {
@@ -91,13 +91,13 @@ defineExpose({
 .quest-toggle {
     display: flex;
     align-items: center;
-    gap: 10px;
+    gap: var(--space-md);
     width: 100%;
     min-height: 44px;
-    padding: 6px 12px;
+    padding: var(--space-compact) var(--space-md);
     border: 0;
     background: transparent;
-    color: rgb(var(--ui-base));
+    color: var(--paper);
     cursor: var(--ui-cursor-pointer);
     font: inherit;
     text-align: left;
@@ -105,9 +105,9 @@ defineExpose({
 
 .quest-toggle:hover { background: rgba(var(--ui-base), 0.07); }
 .quest-toggle:focus-visible { outline: 1px solid rgb(var(--ui-durability-warning)); outline-offset: -2px; }
-.quest-title { flex: 1; font-size: 0.85rem; font-weight: 500; }
+.quest-title { flex: 1; font-size: 1rem; font-weight: 500; }
 .quest-title--active, .quest-status { color: rgb(var(--ui-success)); }
-.quest-status { font-size: 0.72rem; white-space: nowrap; }
+.quest-status { font-size: .9rem; white-space: nowrap; }
 .quest-chevron {
     width: 6px;
     height: 6px;
@@ -125,15 +125,15 @@ defineExpose({
 }
 .quest-row--expanded .quest-details { grid-template-rows: 1fr; }
 .quest-details-clip { min-height: 0; overflow: hidden; }
-.quest-details p, .quest-details ul { margin: 0; padding: 0 12px 12px 28px; font-size: 0.85rem; line-height: 1.5; }
-.quest-details p { font-size: 0.8rem; }
+.quest-details p, .quest-details ul { margin: 0; padding: 0 var(--space-md) var(--space-md) var(--space-xl); font-size: 1rem; line-height: 1.5; }
+.quest-details p { font-size: .95rem; }
 .quest-details ul { list-style: none; }
 
 .quest-objective {
     display: grid;
     grid-template-columns: 10px 1fr;
     align-items: start;
-    gap: 8px;
+    gap: var(--space-sm);
     color: rgb(var(--ui-dark));
 }
 
@@ -148,8 +148,8 @@ defineExpose({
     border-radius: 1px;
     transform: rotate(45deg);
     background:
-        conic-gradient(rgba(0, 0, 0, .2) 25%, rgba(0, 0, 0, .5) 25% 50%,
-            transparent 50% 75%, rgba(255, 255, 255, .16) 75%),
+        conic-gradient(rgba(0, 0, 0, .2) 25%, var(--shadow-deep) 25% 50%,
+            transparent 50% 75%, var(--highlight) 75%),
         rgba(var(--gem-color), var(--gem-fill-opacity));
 }
 

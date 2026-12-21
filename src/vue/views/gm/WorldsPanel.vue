@@ -1,6 +1,7 @@
 <template>
     <div v-if="dialogVisible" class="dialog-backdrop worlds-dialog-backdrop" @click.self="closeDialog">
         <div class="dialog-window adaptive worlds-dialog-window">
+            <DialogFrame />
             <div class="dialog-surface">
                 <div class="dialog-header">Worlds</div>
                 <div class="worlds-subtabs">
@@ -321,6 +322,7 @@
 </template>
 
 <script setup>
+import DialogFrame from '@/vue/views/DialogFrame.vue'
 import CavernRandomizationFields from './CavernRandomizationFields.vue'
 import { environmentMaps, isCavernEnvironmentMapId } from '@game/world/environmentMaps'
 import { normalizeCavernRandomization } from '@game/world/cavernRandomization'

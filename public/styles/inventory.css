@@ -1,7 +1,7 @@
 .inventory-dialog-backdrop {
     backdrop-filter: blur(1px);
     -webkit-backdrop-filter: blur(1px);
-    background: rgba(7, 5, 3, 0.34);
+    background: var(--shade);
 }
 
 .inventory-dialog-window {
@@ -30,17 +30,10 @@
     overflow: auto;
 }
 
-.inventory-layout {
-    display: flex;
-    width: 100%;
-    height: 100%;
-    --slot-size-factor: 0.4;
-}
-
 .equipment-panel {
     width: 25%;
     height: 100%;
-    border-right: 1px solid rgba(var(--ui-dark), 0.24);
+    border-right: var(--edge);
     padding: 2%;
     box-sizing: border-box;
 }
@@ -57,22 +50,17 @@
     aspect-ratio: 1 / 1;
     border: 0 solid transparent;
     border-image: var(--gui-slot) 18 / 3px / 0 stretch;
-    border-radius: 4px;
-    padding: 2px;
+    border-radius: var(--radius-sm);
+    padding: var(--space-2xs);
     background: var(--gui-button-surface) center / auto 100%;
     display: flex;
     align-items: center;
     justify-content: center;
     font-size: 0.7rem;
-    color: rgb(var(--ui-base));
+    color: var(--paper);
     box-sizing: border-box;
     user-select: none;
     cursor: var(--ui-cursor-pointer);
-}
-
-.equipment-panel.equipment-panel-full {
-    width: 100%;
-    border-right: none;
 }
 
 .equip-slot::before {
@@ -210,8 +198,8 @@
     touch-action: pan-y;
     --inventory-scroll-mask: linear-gradient(to bottom,
         rgba(0, 0, 0, var(--inventory-edge-top-opacity, 1)) 0,
-        #000 14px,
-        #000 calc(100% - 14px),
+        var(--black) 14px,
+        var(--black) calc(100% - 14px),
         rgba(0, 0, 0, var(--inventory-edge-bottom-opacity, 1)) 100%);
     -webkit-mask-image: var(--inventory-scroll-mask);
     mask-image: var(--inventory-scroll-mask);
@@ -227,20 +215,35 @@
     row-gap: clamp(3px, 0.5vw, 6px);
 }
 
+.weapon-setup-marker {
+    position: absolute;
+    top: 3px;
+    left: 3px;
+    width: 18px;
+    height: 18px;
+    object-fit: contain;
+    pointer-events: none;
+    z-index: 2;
+}
+
+.weapon-setup-marker-secondary {
+    left: 3px;
+    transform: translateX(-3px);
+}
+
 .inventory-item-slot {
     position: relative;
     width: 100%;
     aspect-ratio: 1 / 1;
     border: 0 solid transparent;
     border-image: var(--gui-slot) 18 / 3px / 0 stretch;
-    border-radius: 4px;
+    border-radius: var(--radius-sm);
     padding: 1px;
     background: var(--gui-button-surface) center / auto 100%;
     display: flex;
     align-items: center;
     justify-content: center;
     box-sizing: border-box;
-    margin-bottom: 1.5%;
     user-select: none;
     -webkit-user-select: none;
     -webkit-touch-callout: none;
@@ -268,13 +271,11 @@
     background: transparent;
 }
 
-.inventory-item-slot[data-rarity="green"]::before,
-.equip-slot[data-rarity="green"]::before {
+[data-rarity="green"] {
     --slot-glow: var(--ui-success);
 }
 
-.inventory-item-slot[data-rarity="blue"]::before,
-.equip-slot[data-rarity="blue"]::before {
+[data-rarity="blue"] {
     --slot-glow: var(--ui-item-quality-prefix);
 }
 
@@ -312,7 +313,7 @@
     inset: 0;
     border: 0 solid transparent;
     border-image: var(--gui-slot-selected) 18 / 3px / 0 stretch;
-    border-radius: 4px;
+    border-radius: var(--radius-sm);
     box-shadow: inset 0 0 5px rgba(var(--ui-base), 0.45), 0 0 5px rgba(var(--ui-base), 0.5);
     pointer-events: none;
     z-index: 4;
@@ -356,37 +357,9 @@
     pointer-events: none;
 }
 
-.inventory-item-overlay {
-    position: fixed;
-    z-index: 1000;
-    min-width: 180px;
-    padding: 8px 10px;
-    border: 1px solid transparent;
-    border-image: var(--gui-panel) 24 / 6px / 0 stretch;
-    border-radius: 6px;
-    background: var(--gui-surface) repeat;
-    color: rgb(var(--ui-base));
-    font-size: 0.85rem;
-    line-height: 1.2;
-    box-sizing: border-box;
-    pointer-events: auto;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    box-shadow: var(--gui-panel-shadow);
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-}
-
 .inventory-item-overlay--equipment {
-    min-width: 270px;
-    max-width: calc(100vw - 24px);
-}
-
-.inventory-item-overlay-name {
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
+    min-width: min(270px, 90vw);
+    max-width: min(420px, calc(100vw - 24px));
 }
 
 .inventory-action-button {
@@ -410,7 +383,7 @@
     background-color: transparent;
     border: 0 solid transparent;
     border-image: var(--gui-button) 18 / 2px / 0 stretch;
-    border-radius: 4px;
+    border-radius: var(--radius-sm);
     padding: 0;
 }
 
@@ -425,7 +398,7 @@
     content: '';
     position: absolute;
     inset: 0;
-    background: rgba(0, 0, 0, 0.25);
+    background: var(--shadow-soft);
     opacity: 0;
     transition: opacity 0.2s;
 }
@@ -436,19 +409,19 @@
 
 .inventory-item-overlay-actions {
     display: flex;
-    gap: 6px;
-    margin-top: 6px;
+    gap: var(--space-compact);
+    margin-top: var(--space-compact);
 }
 
 .inventory-item-overlay-split-controls {
     display: flex;
     align-items: center;
-    gap: 10px;
-    margin-top: 10px;
+    gap: var(--space-md);
+    margin-top: var(--space-md);
 }
 
 .inventory-item-overlay-split-panel {
-    margin-top: 4px;
+    margin-top: var(--space-xs);
 }
 
 .inventory-item-overlay-split-slider {
@@ -458,17 +431,17 @@
 .inventory-item-overlay-split-value {
     min-width: 18px;
     text-align: center;
-    color: rgb(var(--ui-base));
+    color: var(--paper);
 }
 
 .inventory-item-overlay-split-current {
-    margin-top: 4px;
+    margin-top: var(--space-xs);
     text-align: center;
-    color: rgb(var(--ui-base));
+    color: var(--paper);
 }
 
 .inventory-text-action-button {
-    color: #fff;
+    color: var(--white);
     font-size: 12px;
     line-height: 1;
 }
@@ -476,7 +449,7 @@
 .inventory-item-overlay-name {
     display: flex;
     align-items: baseline;
-    gap: 6px;
+    gap: var(--space-compact);
 }
 
 .inventory-item-overlay-name-text {
@@ -498,7 +471,7 @@
 .item-resource-description {
     color: rgb(var(--ui-dark));
     max-width: 280px;
-    margin: 6px 0 0;
+    margin: var(--space-compact) 0 0;
     font-size: 12px;
     line-height: 1.4;
     white-space: normal;
@@ -507,7 +480,7 @@
 .inventory-item-overlay-status-row {
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: var(--space-sm);
 }
 
 .inventory-item-overlay-weapon-category {
@@ -518,7 +491,7 @@
     box-sizing: border-box;
     align-items: center;
     margin-left: auto;
-    padding: 0 7px;
+    padding: 0 var(--space-sm);
     border: 2px solid rgb(var(--ui-accent-blue));
     border-radius: 999px;
     color: rgb(var(--ui-accent-blue));
@@ -530,7 +503,7 @@
 .inventory-item-overlay-stats {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 3px 14px;
+    gap: var(--space-xs) var(--space-md);
     color: rgb(var(--ui-dark));
 }
 
@@ -545,7 +518,7 @@
 .inventory-item-overlay-stats > span {
     display: flex;
     justify-content: space-between;
-    gap: 8px;
+    gap: var(--space-sm);
 }
 
 .inventory-item-overlay-stats strong {
@@ -556,7 +529,7 @@
 .inventory-item-overlay-bonuses {
     width: 100%;
     border-collapse: collapse;
-    border-top: 1px solid rgba(var(--ui-dark), 0.3);
+    border-top: var(--edge);
 }
 
 .inventory-item-overlay-bonuses tr {
@@ -565,12 +538,12 @@
 
 .inventory-item-overlay-bonuses th,
 .inventory-item-overlay-bonuses td {
-    padding: 2px 0;
+    padding: var(--space-2xs) 0;
     vertical-align: baseline;
 }
 
 .inventory-item-overlay-bonuses tr:first-child > * {
-    padding-top: 6px;
+    padding-top: var(--space-compact);
 }
 
 .inventory-item-overlay-bonuses th {
@@ -579,7 +552,7 @@
 }
 
 .inventory-item-overlay-bonuses td {
-    padding-left: 12px;
+    padding-left: var(--space-md);
     text-align: right;
     white-space: nowrap;
     font-variant-numeric: tabular-nums;
@@ -609,4 +582,186 @@
 
 .inventory-item-overlay-dur.item-durability--critical {
     color: rgb(var(--ui-danger));
+}
+
+/* Only the player's bag has a persistent two-dimensional arrangement. */
+.inventory-dialog-window.adventurer {
+    width: min(1200px, 94vw, 146dvh);
+    max-width: 95vw;
+    max-height: 92dvh;
+}
+.adventurer .dialog-surface { max-height: calc(92dvh - 2 * var(--window-inset) - 6px); }
+.adventurer .dialog-title { margin-bottom: var(--space-xs); }
+.adventurer .inventory-content-shell { aspect-ratio: auto; max-height: none; padding: 0 var(--space-sm); }
+.adventurer .inventory-layout {
+    display: grid;
+    width: 100%;
+    grid-template-columns: 39fr 61fr;
+    column-gap: 4%;
+    row-gap: var(--space-md);
+    align-items: center;
+}
+.adventurer h3 {
+    position: relative;
+    margin: 0;
+    color: var(--gold);
+    font: 600 clamp(.9rem, 2.5vmin, 1.4rem) var(--font-title);
+    letter-spacing: .06em;
+}
+.adventurer h3::before, .adventurer h3::after {
+    content: '';
+    display: inline-block;
+    margin: 0 var(--space-md);
+    width: 5px;
+    height: 5px;
+    border: var(--edge-active);
+    transform: translateY(-.2em) rotate(45deg);
+}
+.adventurer h3 small {
+    position: absolute;
+    top: 50%;
+    transform: translateY(-50%);
+    right: 0;
+    font: 500 .9rem var(--font-body);
+    color: var(--paper-dim);
+}
+.adventurer .equipment-panel, .adventurer .inventory-panel {
+    width: 100%;
+    padding: 0;
+    min-width: 0;
+    border: var(--edge);
+    box-shadow: var(--tip-shadow);
+    border-radius: var(--radius-sm);
+}
+.adventurer .equipment-panel {
+    background: radial-gradient(ellipse at 50% 40%, var(--warm-wash), var(--ink) 98%), var(--leather);
+    position: relative;
+}
+.adventurer .equipment-layout::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: url('/images/gui/figure.svg#male') center / 100% 100% no-repeat;
+    opacity: .42;
+    mix-blend-mode: screen;
+}
+.adventurer .female .equipment-layout::before { background-image: url('/images/gui/figure.svg#female'); }
+.adventurer .equip-slot {
+    width: 16%;
+    height: 15%;
+    left: 50%;
+    top: 10%;
+    right: auto;
+    transform: translate(-50%, -50%);
+    border-radius: var(--radius-sm);
+    border: var(--edge-active);
+    background: var(--inset);
+    box-shadow: var(--button-shadow);
+    overflow: visible;
+}
+.adventurer .equip-slot > div:not(.item-slot-pips) { max-width: 100%; max-height: 100%; }
+.adventurer .equip-slot svg { max-width: 100%; max-height: 100%; opacity: .6; }
+.adventurer .weapon-setup-image { object-fit: contain; }
+.adventurer .slot-arms-armor { left: 22%; top: 25%; }
+.adventurer .slot-necklace { left: 78%; top: 25%; }
+.adventurer .slot-body { top: 42%; width: 20%; height: 20%; }
+.adventurer .slot-left-hand, .adventurer .slot-right-hand { top: 54%; height: 25%; width: 18%; }
+.adventurer .slot-right-hand { left: 14%; }
+.adventurer .slot-left-hand { left: 86%; }
+.adventurer .slot-left-ring, .adventurer .slot-right-ring { top: 81%; width: 13%; height: 13%; }
+.adventurer .slot-left-ring { left: 77%; }
+.adventurer .slot-right-ring { left: 23%; }
+.adventurer .slot-legs { top: 70%; height: 19%; }
+.adventurer .equip-slot-weapon-setup {
+    width: 14%;
+    height: clamp(27px, 4.5vmin, 40px);
+    top: calc(100% + var(--space-md) + var(--footer-height) / 2);
+    background: var(--button-face);
+}
+.adventurer .slot-weapon-setup-primary { left: 66%; }
+.adventurer .slot-weapon-setup-secondary { left: 83%; }
+.adventurer .inventory-panel {
+    aspect-ratio: 12 / 8;
+    height: auto;
+    background: radial-gradient(ellipse at 47% 40%, transparent 20%, var(--shade)), var(--leather);
+}
+.adventurer .inventory-grid-wrapper { container-type: inline-size; scrollbar-width: thin; overscroll-behavior: contain; }
+.adventurer .inventory-grid {
+    --cell: calc(100cqw / var(--inventory-grid-columns));
+    --grid-lines: linear-gradient(90deg, var(--line) 1px, transparent 1px calc(100% - 1px), var(--shade) 100%),
+        linear-gradient(var(--line) 1px, transparent 1px calc(100% - 1px), var(--shade) 100%);
+    position: relative;
+    gap: 0;
+    grid-template-rows: repeat(var(--bag-rows), var(--cell));
+}
+.adventurer .inventory-grid::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background-image: var(--grid-lines);
+    background-size: var(--cell) var(--cell);
+    pointer-events: none;
+    opacity: .65;
+    z-index: 1;
+}
+.adventurer .inventory-item-slot {
+    touch-action: none;
+    min-height: 0;
+    aspect-ratio: auto;
+    border: var(--edge);
+    background: var(--shade);
+    box-shadow: var(--shadow-inset);
+    cursor: grab;
+}
+/* When every cell is occupied, a vertical swipe must still scroll the bag. */
+.adventurer .bag-scrollable .inventory-item-slot { touch-action: pan-y; }
+.inventory-item-overlay[data-rarity] { --tip-rim: rgb(var(--slot-glow)); }
+.adventurer [data-rarity] {
+    background: rgba(var(--slot-glow), .18);
+    border-color: rgba(var(--slot-glow), .65);
+}
+.adventurer [data-rarity]::before { box-shadow: inset 0 0 14px rgba(var(--slot-glow), .24); }
+.adventurer :is(.inventory-item-slot,.equip-slot):hover { border-color: var(--gold); }
+.adventurer :is(.inventory-item-image, .equip-item-image:not(.weapon-setup-image)) {
+    width: 94%;
+    height: 94%;
+    opacity: .88;
+    object-fit: contain;
+    filter: drop-shadow(0 2px 2px var(--ink));
+}
+.adventurer [data-weapon] {
+    overflow: hidden;
+    --weapon-scale: 1.45;
+}
+.adventurer [data-weapon]:not([data-weapon=BOW]) > :is(.inventory-item-image,.equip-item-image) {
+    transform: rotate(-32deg) scale(var(--weapon-scale));
+}
+.adventurer .equip-slot[data-weapon] { --weapon-scale: 1.14; }
+.adventurer .slot-left-hand[data-weapon] .equip-item-image { opacity: .38; }
+.adventurer { --footer-height: clamp(34px, 5vmin, 44px); }
+.bag-footer, .bag-footer span, .set-label {
+    display: flex;
+    align-items: center;
+    gap: var(--space-sm);
+    color: var(--gold);
+    height: var(--footer-height);
+}
+.set-label { padding-left: 9%; color: var(--paper-dim); }
+.bag-footer { justify-content: space-between; }
+.bag-footer img { width: 23px; }
+.bag-target { pointer-events: none; z-index: 4; background: rgba(var(--ui-danger), .4); }
+.bag-target.valid { background: rgba(var(--ui-success), .42); }
+.bag-ghost { position: fixed; object-fit: contain; z-index: 3001; pointer-events: none; opacity: .8; }
+@media (max-width: 720px), (max-height: 560px) {
+    .adventurer .inventory-layout { row-gap: var(--space-xs); }
+    .adventurer .dialog-title, .adventurer h3 small { display: none; }
+    .adventurer .set-label, .adventurer .bag-footer button { font-size: .92rem; padding: var(--space-xs); }
+    .adventurer .equip-slot-weapon-setup { top: calc(100% + var(--space-xs) + var(--footer-height) / 2); }
+    .adventurer .inventory-content-shell { padding-inline: var(--space-xs); }
+}
+@media (max-width: 560px) and (orientation: portrait) {
+    .inventory-dialog-window.adventurer .inventory-layout { grid-template-columns: 100%; row-gap: var(--space-sm); }
+    .adventurer .equipment-panel { aspect-ratio: 414 / 432; height: auto; }
+    .adventurer .inventory-layout > h3:nth-child(2) { grid-row: 4; }
+    .adventurer .set-label { grid-row: 3; }
 }

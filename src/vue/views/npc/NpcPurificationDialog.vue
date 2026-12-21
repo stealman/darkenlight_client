@@ -420,40 +420,40 @@ defineExpose({pendingAttempt})
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 10px;
+    gap: var(--space-md);
     width: 100%;
-    padding-inline: 8px 3px;
+    padding-inline: var(--space-sm) var(--space-xs);
     box-sizing: border-box;
 }
 .purification-header h2 { margin: 0; font-size: 1.15rem; }
-.purification-header .dialog-button { padding: 6px 12px; }
+.purification-header .dialog-button { padding: var(--space-compact) var(--space-md); }
 .purification-layout {
     display: grid;
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
     align-items: stretch;
-    gap: 12px;
+    gap: var(--space-md);
     width: 100%;
     min-height: min(268px, 68dvh);
     max-height: 75dvh;
-    padding: 3px 12px 12px;
+    padding: var(--space-xs) var(--space-md) var(--space-md);
     overflow: auto;
     box-sizing: border-box;
-    color: rgb(var(--ui-base));
+    color: var(--paper);
 }
 .purification-inventory, .purification-selection {
     min-width: 0;
-    border: 1px solid rgba(var(--ui-base), 0.22);
-    border-radius: 3px;
+    border: var(--edge);
+    border-radius: var(--radius-sm);
     background: rgba(var(--ui-darkest), 0.3);
 }
-.purification-inventory { display: flex; flex-direction: column; padding: 10px; }
+.purification-inventory { display: flex; flex-direction: column; padding: var(--space-md); }
 .purification-grid { position: relative; flex: 1; min-height: 82px; }
 .purification-grid :deep(.inventory-panel) { position: absolute; inset: 0; width: 100%; height: 100%; padding: 0; }
-.purification-grid :deep(.inventory-grid) { gap: 6px; }
+.purification-grid :deep(.inventory-grid) { gap: var(--space-compact); }
 .purification-grid :deep(button.inventory-item-slot) { touch-action: manipulation; }
 .purification-empty {
     margin: auto;
-    padding: 10px 0;
+    padding: var(--space-md) 0;
     color: rgba(var(--ui-base), 0.8);
     text-align: center;
     font-size: 0.8rem;
@@ -461,17 +461,17 @@ defineExpose({pendingAttempt})
 .purification-selection {
     display: flex;
     flex-direction: column;
-    gap: 10px;
-    padding: 10px;
+    gap: var(--space-md);
+    padding: var(--space-md);
     overflow-wrap: anywhere;
 }
 .purification-item {
     display: flex;
     align-items: center;
-    gap: 12px;
+    gap: var(--space-md);
     min-width: 0;
-    padding: 0 0 10px;
-    border-bottom: 1px solid rgba(var(--ui-base), 0.16);
+    padding: 0 0 var(--space-md);
+    border-bottom: var(--edge);
 }
 .purification-item--empty {
     justify-content: center;
@@ -487,22 +487,22 @@ div.purification-slot::after {
     content: '';
     width: 22%;
     aspect-ratio: 1;
-    border: 1px solid rgba(var(--gui-gold), 0.32);
+    border: var(--edge);
     transform: rotate(45deg);
     box-shadow: inset 0 0 0 3px rgba(var(--ui-darkest), 0.7);
     pointer-events: none;
 }
-button.purification-slot:focus-visible { outline: 2px solid rgb(var(--gui-gold)); outline-offset: -2px; }
+button.purification-slot:focus-visible { outline: 2px solid var(--gold); outline-offset: -2px; }
 .purification-item-text { min-width: 0; text-align: left; }
 .purification-item-name { font-weight: 700; font-size: 1rem; line-height: 1.25; }
 [data-rarity="green"] > .purification-item-text { color: rgb(var(--ui-success)); }
 [data-rarity="blue"] > .purification-item-text { color: rgb(var(--ui-item-quality-prefix)); }
 .purification-return {
-    margin-top: 5px;
-    padding: 3px 0;
+    margin-top: var(--space-xs);
+    padding: var(--space-xs) 0;
     border: 0;
     background: none;
-    color: rgb(var(--ui-base));
+    color: var(--paper);
     font: inherit;
     cursor: var(--ui-cursor-pointer);
     text-decoration: underline;
@@ -512,7 +512,7 @@ button.purification-slot:focus-visible { outline: 2px solid rgb(var(--gui-gold))
 .purification-item-name, .purification-hint, .purification-result, .purification-problem { margin: 0; }
 .purification-hint { color: rgba(var(--ui-base), 0.8); font-size: 0.8rem; }
 .purification-feedback { text-align: center; font-size: 0.85rem; }
-.purification-feedback p + p { margin-top: 3px; }
+.purification-feedback p + p { margin-top: var(--space-xs); }
 .purification-success { color: rgb(var(--ui-success)); }
 .purification-problem { color: rgb(var(--ui-danger)); }
 .purification-terms { margin: 0; font-size: 0.85rem; }
@@ -520,21 +520,21 @@ button.purification-slot:focus-visible { outline: 2px solid rgb(var(--gui-gold))
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 8px;
-    padding: 6px 0;
+    gap: var(--space-sm);
+    padding: var(--space-compact) 0;
     text-align: left;
 }
 .purification-term dd { margin: 0; text-align: right; flex-shrink: 0; }
-.purification-amount { display: flex; align-items: center; gap: 6px; }
+.purification-amount { display: flex; align-items: center; gap: var(--space-compact); }
 .purification-amount img { width: 19px; height: 19px; object-fit: contain; flex: 0 0 auto; }
 .purification-material small { display: block; opacity: 0.85; font-size: 0.76rem; }
 .purification-chance {
-    margin-top: 3px;
-    padding: 7px 8px;
+    margin-top: var(--space-xs);
+    padding: var(--space-sm) var(--space-sm);
     border-radius: 2px;
     background: rgba(var(--gui-gold), 0.08);
 }
-.purification-chance dd { color: rgb(var(--gui-gold)); font-size: 1rem; }
+.purification-chance dd { color: var(--gold); font-size: 1rem; }
 .enchantment-essences {
     min-width: 0;
     margin: 0;
@@ -542,26 +542,26 @@ button.purification-slot:focus-visible { outline: 2px solid rgb(var(--gui-gold))
     border: 0;
 }
 .enchantment-essences legend {
-    padding: 0 0 5px;
+    padding: 0 0 var(--space-xs);
     font-weight: 700;
     font-size: 0.83rem;
 }
 .enchantment-options {
     display: grid;
-    gap: 5px;
+    gap: var(--space-xs);
     max-height: min(230px, 30dvh);
-    padding: 2px;
+    padding: var(--space-2xs);
     overflow: auto;
 }
 .enchantment-option {
     position: relative;
     display: grid;
     grid-template-columns: auto minmax(0, 1fr) auto;
-    gap: 8px;
+    gap: var(--space-sm);
     align-items: center;
-    padding: 5px 8px 5px 5px;
-    border: 1px solid rgba(var(--ui-base), 0.24);
-    border-radius: 3px;
+    padding: var(--space-xs) var(--space-sm) var(--space-xs) var(--space-xs);
+    border: var(--edge);
+    border-radius: var(--radius-sm);
     background: rgba(var(--ui-menu-backdrop), 0.36);
     cursor: var(--ui-cursor-pointer);
     touch-action: manipulation;
@@ -576,7 +576,7 @@ button.purification-slot:focus-visible { outline: 2px solid rgb(var(--gui-gold))
     background: linear-gradient(110deg, rgba(var(--gui-gold), 0.16), rgba(var(--ui-dark), 0.6));
 }
 .enchantment-option:has(input:focus-visible) {
-    outline: 2px solid rgb(var(--gui-gold));
+    outline: 2px solid var(--gold);
     outline-offset: -2px;
 }
 .enchantment-option input {
@@ -592,13 +592,13 @@ button.purification-slot:focus-visible { outline: 2px solid rgb(var(--gui-gold))
     height: 35px;
 }
 .enchantment-essence-icon img { width: 30px; height: 30px; object-fit: contain; }
-.enchantment-choice-text { display: grid; gap: 2px; min-width: 0; text-align: left; }
+.enchantment-choice-text { display: grid; gap: var(--space-2xs); min-width: 0; text-align: left; }
 .enchantment-choice-name { font-size: 0.8rem; font-weight: 700; }
 .enchantment-choice-name small { color: rgba(var(--ui-base), 0.78); white-space: nowrap; }
 .enchantment-choice-effect, .enchantment-choice-cost { font-size: 0.76rem; }
-.enchantment-choice-cost { white-space: nowrap; color: rgb(var(--gui-gold)); }
-.enchantment-no-essences { text-align: center; padding: 6px 0; }
-.purification-confirm, .purification-tooltip-action { padding: 8px 12px; }
+.enchantment-choice-cost { white-space: nowrap; color: var(--gold); }
+.enchantment-no-essences { text-align: center; padding: var(--space-compact) 0; }
+.purification-confirm, .purification-tooltip-action { padding: var(--space-sm) var(--space-md); }
 .purification-confirm:not(:disabled) {
     border-image-source: var(--gui-selected);
     background-image: var(--gui-selected-surface);
@@ -610,7 +610,7 @@ button.purification-slot:focus-visible { outline: 2px solid rgb(var(--gui-gold))
 .purification-progress {
     display: grid;
     align-content: center;
-    gap: 5px;
+    gap: var(--space-xs);
     min-height: 36px;
     text-align: center;
 }
@@ -627,16 +627,16 @@ button.purification-slot:focus-visible { outline: 2px solid rgb(var(--gui-gold))
     :global(.npc-purification-window.inventory-dialog-window) { max-height: 92dvh; }
     .purification-layout {
         grid-template-columns: minmax(0, 1fr);
-        gap: 8px;
-        padding: 2px 6px 6px;
+        gap: var(--space-sm);
+        padding: var(--space-2xs) var(--space-compact) var(--space-compact);
         max-height: calc(92dvh - 60px);
     }
-    .purification-inventory, .purification-selection { padding: 8px; }
-    .purification-selection { gap: 8px; }
+    .purification-inventory, .purification-selection { padding: var(--space-sm); }
+    .purification-selection { gap: var(--space-sm); }
     .purification-grid { flex: none; min-height: 0; }
     .purification-grid :deep(.inventory-panel) { position: static; height: auto; }
     .purification-grid :deep(.inventory-grid-wrapper) { height: auto; max-height: min(150px, 35vw); }
     .purification-item--empty { min-height: 120px; }
-    .purification-term { padding-block: 5px; }
+    .purification-term { padding-block: var(--space-xs); }
 }
 </style>

@@ -4,11 +4,14 @@
         ref="dialogRef"
         backdrop-id="inventory-dialog-backdrop"
         backdrop-class="inventory-dialog-backdrop"
-        window-class="adaptive inventory-dialog-window"
+        window-class="adaptive inventory-dialog-window adventurer"
+        :title="t('vendor.inventory')"
         @close="closeDialog"
     >
         <div class="inventory-content-shell">
-            <div class="inventory-layout">
+            <div class="inventory-layout" :class="{female: MyPlayer.myChar?.gender === 'F'}">
+                <h3>{{ t('vendor.equipment') }}</h3>
+                <h3>{{ t('interface.bag') }} <small><i class="pi pi-th-large"/> {{ used }} / {{ rows * bagColumns }}</small></h3>
                 <EquipSet
                     :equip-slots="equipSlots"
                     :active-slot-key="activeEquipTooltipSlot"
@@ -21,7 +24,8 @@
                 />
 
                 <Backpack
-                    :slot-count="inventorySlotCount"
+                    :slot-count="tiles.length"
+                    :bag="bag"
                     :tooltip-active-slot-index="activeInventoryTooltipIndex"
                     :slot-images="inventorySlotImages"
                     :items="InventoryManager.inventory"
@@ -32,6 +36,13 @@
                     @slot-pointerdown="handleInventorySlotPointerDown"
                     @scroll="handleInventoryScroll"
                 />
+                <div class="set-label">{{ t('interface.set') }}</div>
+                <div class="bag-footer">
+                    <span><img :src="GOLD_ICON_URL" :alt="t('currency.gold')" />{{ GoldManager.formatGoldAmount(GoldManager.gold.value) }}</span>
+                    <button class="dialog-button" @click="hideItemInfoOverlay(); refreshBag(true)">
+                        <i class="pi pi-sort-amount-down" /> {{ t('interface.sort') }}
+                    </button>
+                </div>
             </div>
         </div>
 
@@ -58,9 +69,10 @@
     <Teleport to="body">
         <div v-if="bindingConsumableCbId !== null" class="consumable-bind-dialog-layer">
             <div class="dialog-window adaptive consumable-bind-dialog">
+                <DialogFrame />
                 <div class="dialog-surface">
-                    <div class="dialog-content">Stiskni požadované akční tlačítko nebo F1–F10.</div>
-                    <button class="dialog-button" type="button" @click="cancelConsumableBinding"><span class="ui-text-gradient--button-state">Zrušit</span></button>
+                    <div class="dialog-content">{{ t('interface.selectQuickSlot') }}</div>
+                    <button class="dialog-button" type="button" @click="cancelConsumableBinding"><span class="ui-text-gradient--button-state">{{ t('localCharacters.cancel') }}</span></button>
                 </div>
             </div>
         </div>
@@ -69,9 +81,13 @@
 </template>
 
 <script setup lang="ts">
+import DialogFrame from '@/vue/views/DialogFrame.vue'
 import { useItemInfoOverlayPosition } from './useItemInfoOverlayPosition'
 
 import { computed, nextTick, onMounted, onUnmounted, ref } from 'vue'
+import {GoldManager, GOLD_ICON_URL} from '@/gui/goldManager'
+import {bagColumns} from '@/gui/bagLayout'
+import {useBag} from './useBag'
 import { MyPlayer } from '@/data/myPlayer'
 import GameDialog from '@/vue/views/GameDialog.vue'
 import EquipSet from '@/vue/views/inventory/equipSet.vue'
@@ -111,7 +127,8 @@ type EquipSlotView = {
 }
 
 const emit = defineEmits(['close'])
-const MIN_INVENTORY_SLOT_COUNT = 24
+const bag = useBag(() => { hideItemInfoOverlay(); handleInventorySlotPointerDown.cancel() })
+const {tiles, rows, used, refreshBag} = bag
 const equipSlotImages = ref({
     HEAD: null,
     NECKLACE: null,
@@ -123,8 +140,7 @@ const equipSlotImages = ref({
     R_RING: null,
     LEGS: null,
 })
-const inventorySlotImages = ref(Array(MIN_INVENTORY_SLOT_COUNT).fill(null))
-const inventorySlotCount = computed(() => Math.max(MIN_INVENTORY_SLOT_COUNT, inventorySlotImages.value.length, InventoryManager.inventory.length))
+const inventorySlotImages = ref<string[]>([])
 
 const EMPTY_ITEM_IMAGE = '/images/icons/buttons/btn_backpack.png'
 const DOUBLE_CLICK_MS = 250
@@ -292,14 +308,8 @@ const refreshEquipSlotImages = () => {
 const refreshInventorySlotImages = () => {
     InventoryManager.sortInventory()
 
-    const nextSlotImages = Array(Math.max(MIN_INVENTORY_SLOT_COUNT, InventoryManager.inventory.length)).fill(null)
-    for (let i = 0; i < nextSlotImages.length; i++) {
-        const item = InventoryManager.inventory[i]
-        if (item) {
-            nextSlotImages[i] = resolveItemImage(item)
-        }
-    }
-    inventorySlotImages.value = nextSlotImages
+    inventorySlotImages.value = InventoryManager.inventory.map(resolveItemImage)
+    refreshBag()
 }
 
 const getLiveItemInfoForOverlay = () => {
@@ -524,7 +534,7 @@ const buildEquipSlots = (): EquipSlotView[] => ([
     },
 ]).map(slot => {
     const item = MyPlayer.myChar?.equipSet?.get(resolveEffectiveEquipSlot(slot.key))
-    return {...slot, rarity: item?.rarity, openEnchantSlots: item?.openEnchantSlots, customEnchantments: item?.customEnchantments}
+    return {...slot, weapon: item?.cbType === 'W' ? item.weaponCategory || 'weapon' : undefined, rarity: item?.rarity, openEnchantSlots: item?.openEnchantSlots, customEnchantments: item?.customEnchantments}
 })
 
 const weaponSetupImages = {
@@ -762,6 +772,7 @@ const openDialog = () => {
 }
 
 const closeDialog = () => {
+    bag.cancel()
     cancelConsumableBinding()
     hideItemInfoOverlay()
     emit('close');
@@ -790,17 +801,14 @@ defineExpose({
     width: min(320px, calc(100vw - 32px));
     height: auto;
     min-height: auto;
-    padding: 2px;
-    border: 1px solid rgb(var(--ui-dark));
     pointer-events: auto;
 }
 
 .consumable-bind-dialog .dialog-surface {
     min-height: auto;
-    padding: 18px;
 }
 
 .consumable-bind-dialog .dialog-content {
-    margin-bottom: 14px;
+    margin-bottom: var(--space-md);
 }
 </style>

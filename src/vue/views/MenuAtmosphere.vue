@@ -66,10 +66,10 @@ onMounted(() => {
         smoke.addSizeGradient(0.5, 1.8, 2.2)
         smoke.addSizeGradient(1, 2.4, 2.9)
         smoke.addColorGradient(0, new Color4(0.6, 0.62, 0.65, 0))
-        smoke.addColorGradient(0.12, new Color4(0.6, 0.62, 0.65, 0.14))
-        smoke.addColorGradient(0.3, new Color4(0.6, 0.62, 0.65, 0.18))
-        smoke.addColorGradient(0.6, new Color4(0.6, 0.62, 0.65, 0.1))
-        smoke.addColorGradient(0.85, new Color4(0.6, 0.62, 0.65, 0.025))
+        smoke.addColorGradient(0.12, new Color4(0.6, 0.62, 0.65, 0.049))
+        smoke.addColorGradient(0.3, new Color4(0.6, 0.62, 0.65, 0.063))
+        smoke.addColorGradient(0.6, new Color4(0.6, 0.62, 0.65, 0.035))
+        smoke.addColorGradient(0.85, new Color4(0.6, 0.62, 0.65, 0.009))
         smoke.addColorGradient(1, new Color4(0.6, 0.62, 0.65, 0))
         smoke.preWarmCycles = 240
         smoke.preWarmStepOffset = 5

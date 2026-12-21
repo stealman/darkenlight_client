@@ -495,13 +495,17 @@ export const InventoryManager = {
     },
 
     getWeaponSetupKey(): string | null {
+        return this.getCharacterStorageKey('WEAPON_SETUP')
+    },
+
+    getCharacterStorageKey(setting: 'WEAPON_SETUP' | 'BAG'): string | null {
         const char = MyPlayer.myChar
         if (!char || !Number.isInteger(char.id)) {
             return null
         }
         const saveSlot = Connector.localSaveSlot
         return saveSlot === undefined
-            ? `DARKENLIGHT_CHARACTER_${char.id}_WEAPON_SETUP`
-            : `DARKENLIGHT_LOCAL_CHARACTER:${saveSlot}:${encodeURIComponent(char.name)}:WEAPON_SETUP`
+            ? `DARKENLIGHT_CHARACTER_${char.id}_${setting}`
+            : `DARKENLIGHT_LOCAL_CHARACTER:${saveSlot}:${encodeURIComponent(char.name)}:${setting}`
     },
 }

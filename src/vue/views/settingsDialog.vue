@@ -1,20 +1,17 @@
 <template>
     <div class="settings-dialog-root">
-        <GameDialog backdrop-id="setting-dialog-backdrop" @close="closeDialog">
+        <GameDialog :title="t('app.settings')" backdrop-id="setting-dialog-backdrop" @close="closeDialog">
             <template #header>
-                <div class="settings-header-actions">
-                    <div class="settings-header-action" @click.stop="resetConfirmationVisible = true" v-html="getRestoreDefaultsSvg('icon-white', 'icon-restore-defaults')"></div>
-                    <div class="settings-header-action" @click.stop="emit('toggle-fullscreen')" v-html="getFullScreenSvg('icon-white', 'icon-fullscreen')"></div>
-                </div>
-                <div v-for="tab in tabs" :key="tab.id" class="tab-item" :class="tab.id === activeTabId ? 'active' : ''" @click="activeTabId = tab.id">
-                    <label class="noselect ui-text-gradient ui-text-gradient--no-shadow">{{ tab.name }}</label>
-                </div>
+                <button v-for="tab in tabs" :key="tab.id" type="button" class="tab-item"
+                    :aria-pressed="tab.id === activeTabId" :class="{active: tab.id === activeTabId}" @click="activeTabId = tab.id">
+                    <i :class="['pi',tab.icon]" aria-hidden="true"/>{{ tab.name }}
+                </button>
             </template>
 
             <div v-if="activeTabId == 1">
-                <div style="max-height: 65vh; overflow-y: auto">
+                <div class="settings-scroll">
                     <div>{{ t('settings.deviceDescription') }}</div>
-                    <div class="dialog-actions" style="margin-top: 20px">
+                    <div class="dialog-actions dialog-actions--spaced">
                         <button class="dialog-button" :class="{ selected: selectedDeviceType === 'DESKTOP' }" @click="setDeviceType('DESKTOP')">
                             <span class="ui-text-gradient--button-state">{{ t('settings.deviceDesktop') }}</span>
                         </button>
@@ -26,11 +23,11 @@
                         </button>
                     </div>
 
-                    <div v-if="storedSettings.deviceType == 'TABLET' || storedSettings.deviceType == 'PHONE'" style="margin-top: 20px">
+                    <div v-if="storedSettings.deviceType == 'TABLET' || storedSettings.deviceType == 'PHONE'" class="settings-row">
                         <table>
                             <tbody>
                                 <tr>
-                                    <td class="settings-joystick-label" align="center" style="width: 50%">{{ t('settings.joystickSettings') }}</td>
+                                    <td class="settings-joystick-label">{{ t('settings.joystickSettings') }}</td>
                                 </tr>
 
                                 <tr>
@@ -55,10 +52,10 @@
                             </tbody>
                         </table>
 
-                        <table style="margin-top: 20px">
+                        <table class="settings-row">
                             <tbody>
                                 <tr>
-                                    <td class="settings-joystick-label" align="center" style="width: 50%">{{ t('settings.targetLockSettings') }}</td>
+                                    <td class="settings-joystick-label">{{ t('settings.targetLockSettings') }}</td>
                                 </tr>
 
                                 <tr>
@@ -86,76 +83,42 @@
                 </div>
             </div>
 
-            <div v-if="activeTabId == 2" style="max-height: 65vh; overflow-y: auto; overflow-x: hidden">
-                <label>{{ t('settings.graphicsLevel') }}</label>
-                <div class="dialog-actions" style="margin-top: 20px">
-                    <button class="dialog-button" :class="storedSettings.detailLevel.name == 'HIGH' ? 'selected' : ''" @click="setDetailsLevel('HIGH')">
-                        <span class="ui-text-gradient--button-state">{{ t('settings.graphicsHigh') }}</span>
-                    </button>
-                    <button class="dialog-button" :class="storedSettings.detailLevel.name == 'MEDIUM' ? 'selected' : ''" @click="setDetailsLevel('MEDIUM')">
-                        <span class="ui-text-gradient--button-state">{{ t('settings.graphicsMedium') }}</span>
-                    </button>
-                    <button class="dialog-button" :class="storedSettings.detailLevel.name == 'LOW' ? 'selected' : ''" @click="setDetailsLevel('LOW')">
-                        <span class="ui-text-gradient--button-state">{{ t('settings.graphicsLow') }}</span>
-                    </button>
+<section v-if="activeTabId === 2" class="graphics-options">
+                <div class="quality">
+                    <strong>{{ t('settings.graphicsLevel') }}</strong>
+                    <div class="dialog-actions">
+                        <button v-for="level in detailLevels" :key="level.name" class="dialog-button"
+                            :class="{selected: storedSettings.detailLevel.name === level.name}"
+                            @click="setDetailsLevel(level.name)">{{ t(level.label) }}</button>
+                    </div>
                 </div>
-
-                <div style="margin-top: 10px">
-                    <table>
-                        <tbody>
-                            <tr>
-                                <td class="item-label" style="width: 25%">{{ t('settings.brightness') }}</td>
-                                <td style="width: 25%">
-                                    <input class="range-slider" type="range" :min="BRIGHTNESS_MIN" :max="BRIGHTNESS_MAX" step="1" style="zoom: 1.5" v-model.number="storedSettings.brightness" @change="brightnessChanged()" />
-                                </td>
-
-                                <td class="item-label" style="width: 25%">{{ t('settings.targetMarkerBrightness') }}</td>
-                                <td style="width: 25%">
-                                    <input
-                                        class="range-slider"
-                                        type="range"
-                                        min="0.2"
-                                        max="1.8"
-                                        step="0.1"
-                                        style="zoom: 1.5"
-                                        v-model="storedSettings.targetMarkerOpacity"
-                                        @change="targetMarkerOpacityChanged()"
-                                    />
-                                </td>
-                            </tr>
-                            <tr>
-                                <td class="item-label" style="width: 25%">{{ t('settings.cameraDistance') }}</td>
-                                <td style="width: 25%">
-                                    <input
-                                        class="range-slider"
-                                        type="range"
-                                        min="80"
-                                        max="100"
-                                        step="1"
-                                        style="zoom: 1.5"
-                                        v-model.number="storedSettings.cameraDistance"
-                                        @input="cameraDistanceChanged()"
-                                    />
-                                </td>
-                                <td class="item-label"><label for="foggy-areas-enabled">{{ t('settings.foggyAreas') }}</label></td>
-                                <td><Checkbox input-id="foggy-areas-enabled" v-model="foggyAreasEnabled" binary /></td>
-                            </tr>
-                            <tr>
-                                <td class="item-label"><label for="glow-layer-enabled">{{ t('settings.glowLayer') }}</label></td>
-                                <td><Checkbox input-id="glow-layer-enabled" v-model="glowLayerEnabled" binary /></td>
-                                <td class="item-label"><label for="limit-fps-90">{{ t('settings.limitFps90') }}</label></td>
-                                <td><Checkbox input-id="limit-fps-90" v-model="storedSettings.limitFps90" binary @change="storeSettings" /></td>
-                            </tr>
-                        </tbody>
-                    </table>
+                <div class="graphics-ranges">
+                    <label><i class="pi pi-sun"/>{{ t('settings.brightness') }}<output>{{ storedSettings.brightness }}</output>
+                        <input class="range-slider" type="range" :min="BRIGHTNESS_MIN" :max="BRIGHTNESS_MAX" step="1"
+                            v-model.number="storedSettings.brightness" @change="brightnessChanged()" />
+                    </label>
+                    <label><i class="pi pi-eye"/>{{ t('settings.cameraDistance') }}<output>{{ storedSettings.cameraDistance }} %</output>
+                        <input class="range-slider" type="range" min="80" max="100" step="1"
+                            v-model.number="storedSettings.cameraDistance" @input="cameraDistanceChanged()" />
+                    </label>
+                    <label><i class="pi pi-compass"/>{{ t('settings.targetMarkerBrightness') }}<output>{{ Math.round(storedSettings.targetMarkerOpacity * 100) }} %</output>
+                        <input class="range-slider" type="range" min="0.2" max="1.8" step="0.1"
+                            v-model="storedSettings.targetMarkerOpacity" @change="targetMarkerOpacityChanged()" />
+                    </label>
                 </div>
-            </div>
+                <div class="graphics-checks">
+                    <label><Checkbox input-id="foggy-areas-enabled" v-model="foggyAreasEnabled" binary />{{ t('settings.foggyAreas') }}</label>
+                    <label><Checkbox input-id="glow-layer-enabled" v-model="glowLayerEnabled" binary />{{ t('settings.glowLayer') }}</label>
+                    <label><Checkbox input-id="limit-fps-90" v-model="storedSettings.limitFps90" binary @change="storeSettings" />{{ t('settings.limitFps90') }}</label>
+                </div>
+            </section>
+
 
             <div v-if="activeTabId == 3">
-                <div style="max-height: 65vh; overflow-y: auto; overflow-x: hidden">
+                <div class="settings-scroll">
                     <template v-if="selectedDeviceType !== 'DESKTOP'">
                         {{ t('settings.actionButtons') }}
-                        <div class="dialog-actions" style="margin-top: 20px">
+                        <div class="dialog-actions dialog-actions--spaced">
                             <button class="dialog-button" :class="storedSettings.actionButtonsLayout == '1COLUMN' ? 'selected' : ''" @click="setActionButtonsLayout('1COLUMN')">
                                 <span class="ui-text-gradient--button-state">{{ t('settings.layoutOneColumn') }}</span>
                             </button>
@@ -168,53 +131,51 @@
                         </div>
                     </template>
 
-                    <div style="margin-top: 10px">
+                    <div class="settings-row">
                         <table>
                             <tbody>
                                 <tr>
-                                    <td class="item-label" style="width: 25%">{{ t('settings.buttonSize') }}</td>
-                                    <td style="width: 25%">
+                                    <td class="item-label">{{ t('settings.buttonSize') }}</td>
+                                    <td>
                                         <input
                                             class="range-slider"
                                             type="range"
                                             min="32"
                                             max="64"
                                             step="2"
-                                            style="zoom: 1.5"
                                             v-model="storedSettings.actionButtonSize"
                                             @change="actionButtonsChanged()"
                                         />
                                     </td>
 
-                                    <td class="item-label" style="width: 25%">{{ t('settings.miniMapSize') }}</td>
-                                    <td style="width: 25%">
-                                        <input class="range-slider" type="range" min="25" max="100" step="5" style="zoom: 1.5" v-model="storedSettings.miniMapSize" @change="miniMapSizeChanged()" />
+                                    <td class="item-label">{{ t('settings.miniMapSize') }}</td>
+                                    <td>
+                                        <input class="range-slider" type="range" min="25" max="100" step="5"  v-model="storedSettings.miniMapSize" @change="miniMapSizeChanged()" />
                                     </td>
                                 </tr>
                                 <tr v-if="selectedDeviceType !== 'DESKTOP'">
-                                    <td class="item-label" style="width: 25%; padding-top: 1rem">{{ t('settings.buttonsOffsetBottom') }}</td>
-                                    <td style="width: 25%; padding-top: 1rem">
+                                    <td class="item-label">{{ t('settings.buttonsOffsetBottom') }}</td>
+                                    <td>
                                         <input
                                             class="range-slider"
                                             type="range"
                                             min="0"
                                             max="512"
                                             step="16"
-                                            style="zoom: 1.5"
+
                                             v-model="storedSettings.actionButtonsYOffset"
                                             @change="actionButtonsChanged()"
                                         />
                                     </td>
 
-                                    <td class="item-label" style="width: 25%; padding-top: 1rem">{{ t('settings.buttonCount') }}</td>
-                                    <td style="width: 25%; padding-top: 1rem">
+                                    <td class="item-label">{{ t('settings.buttonCount') }}</td>
+                                    <td>
                                         <input
                                             class="range-slider"
                                             type="range"
                                             min="4"
                                             max="10"
                                             step="2"
-                                            style="zoom: 1.5"
                                             v-model="storedSettings.actionButtonCount"
                                             @change="actionButtonsChanged()"
                                         />
@@ -246,18 +207,18 @@
             </div>
 
             <div v-if="activeTabId == 4">
-                <div style="margin-top: 10px">
-                    <div style="margin-top: 10px">
+                <div class="settings-row">
+                    <div class="settings-row">
                         <table>
                             <tbody>
                                 <tr>
-                                    <td class="item-label" style="width: 25%">{{ t('settings.volume') }}</td>
-                                    <td style="width: 25%">
-                                        <input class="range-slider" type="range" min="0" max="1" step="0.1" style="zoom: 1.5" v-model="storedSettings.volume" @change="volumeChanged()" />
+                                    <td class="item-label">{{ t('settings.volume') }}</td>
+                                    <td>
+                                        <input class="range-slider" type="range" min="0" max="1" step="0.1"  v-model="storedSettings.volume" @change="volumeChanged()" />
                                     </td>
-                                    <td class="item-label" style="width: 25%">{{ t('settings.ambient') }}</td>
-                                    <td style="width: 25%">
-                                        <input class="range-slider" type="range" min="0" max="2" step="0.1" style="zoom: 1.5" v-model="storedSettings.ambientVolume" @change="ambientVolumeChanged()" />
+                                    <td class="item-label">{{ t('settings.ambient') }}</td>
+                                    <td>
+                                        <input class="range-slider" type="range" min="0" max="2" step="0.1"  v-model="storedSettings.ambientVolume" @change="ambientVolumeChanged()" />
                                     </td>
                                 </tr>
                             </tbody>
@@ -267,9 +228,9 @@
             </div>
 
             <div v-if="activeTabId == 5">
-                <div style="max-height: 65vh; overflow-y: auto">
+                <div class="settings-scroll">
                     <div>{{ t('common.language') }}</div>
-                    <div class="dialog-actions" style="margin-top: 20px">
+                    <div class="dialog-actions dialog-actions--spaced">
                         <button class="dialog-button" :class="storedSettings.language == 'cs' ? 'selected' : ''" @click="setLanguage('cs')">
                             <span class="ui-text-gradient--button-state">{{ t('common.czech') }}</span>
                         </button>
@@ -278,12 +239,12 @@
                         </button>
                     </div>
 
-                    <div class="dialog-actions" style="margin-top: 24px">
+                    <div class="dialog-actions dialog-actions--spaced">
                         <button class="dialog-button" :disabled="checkpointSaving" @click="logoutFromAccount()">
                             <span class="ui-text-gradient--button-state">{{ t('settings.logout') }}</span>
                         </button>
                     </div>
-                    <div v-if="checkpointAvailable" class="dialog-actions" style="margin-top: 12px">
+                    <div v-if="checkpointAvailable" class="dialog-actions settings-row">
                         <button class="dialog-button" :disabled="checkpointSaving" @click="storeCheckpoint">
                             <span class="ui-text-gradient--button-state">{{ t('checkpoints.save') }}</span>
                         </button>
@@ -295,16 +256,24 @@
                 </div>
             </div>
 
-            <div v-if="graphicSettingsChanged" class="text-warning" style="margin-top: 20px">{{ t('settings.graphicsRestartWarning') }}</div>
+            <div v-if="graphicSettingsChanged" class="text-warning settings-row">{{ t('settings.graphicsRestartWarning') }}</div>
+        <template #footer>
+            <div class="settings-footer">
+                <button @click="resetConfirmationVisible = true"><i class="pi pi-replay"/>{{ t('interface.reset') }}</button>
+                <button :aria-label="t('interface.fullscreen')" @click="emit('toggle-fullscreen')"><i class="pi pi-window-maximize"/></button>
+                <button class="dialog-button primary" @click="closeDialog">{{ t('interface.done') }}</button>
+            </div>
+        </template>
         </GameDialog>
 
         <div v-if="resetConfirmationVisible" class="dialog-backdrop settings-reset-confirm-backdrop" @click.self="resetConfirmationVisible = false">
             <div class="dialog-window adaptive">
+                <DialogFrame />
                 <div class="dialog-surface">
                     <div class="dialog-header">{{ t('settings.restoreDefaultsTitle') }}</div>
                     <div class="dialog-content dialog-content--modal settings-reset-confirm-content">
                         {{ t('settings.restoreDefaultsDescription') }}
-                        <div class="dialog-actions" style="margin-top: 20px">
+                        <div class="dialog-actions dialog-actions--spaced">
                             <button class="dialog-button" @click="restoreDefaultSettings">
                                 <span class="ui-text-gradient--button-state">{{ t('settings.restoreDefaultsConfirm') }}</span>
                             </button>
@@ -320,6 +289,7 @@
 </template>
 
 <script setup>
+import DialogFrame from '@/vue/views/DialogFrame.vue'
 import { computed, onMounted, ref, triggerRef, watch } from 'vue'
 import GameDialog from '@/vue/views/GameDialog.vue'
 import { BRIGHTNESS_MAX, BRIGHTNESS_MIN, HUD_DEFAULTS, Settings } from '@/settings/settings'
@@ -330,7 +300,6 @@ import { FoggyAreaManager } from '@/babylon/world/foggyAreaManager'
 import { WorldRenderer } from '@/babylon/world/worldRenderer'
 import { ActionButtonsManager } from '@/gui/actionButtonsManager'
 import { ViewportManager } from '@/utils/viewport'
-import { getFullScreenSvg, getRestoreDefaultsSvg } from '@/vue/icons/icons'
 import { setLocale, useI18n } from '@/i18n'
 import { Connector } from '@/network/connector'
 import { canAuthorLocalWorld } from '@/local/authoring'
@@ -383,12 +352,17 @@ async function storeCheckpoint() {
     finally { checkpointSaving.value = false }
 }
 
+const detailLevels = [
+    {name: 'LOW', label: 'settings.graphicsLow'},
+    {name: 'MEDIUM', label: 'settings.graphicsMedium'},
+    {name: 'HIGH', label: 'settings.graphicsHigh'},
+]
 const tabs = computed(() => [
-    { name: t('settings.tabs.controls'), id: 1 },
-    { name: t('settings.tabs.graphics'), id: 2 },
-    { name: t('settings.tabs.gui'), id: 3 },
-    { name: t('settings.tabs.audio'), id: 4 },
-    { name: t('settings.tabs.account'), id: 5 },
+    { name: t('settings.tabs.controls'), id: 1, icon: 'pi-directions' },
+    { name: t('settings.tabs.graphics'), id: 2, icon: 'pi-image' },
+    { name: t('settings.tabs.gui'), id: 3, icon: 'pi-th-large' },
+    { name: t('settings.tabs.audio'), id: 4, icon: 'pi-volume-up' },
+    { name: t('settings.tabs.account'), id: 5, icon: 'pi-user' },
 ])
 const activeTabId = ref(1)
 const selectedDeviceType = ref('DESKTOP')
@@ -621,78 +595,97 @@ watch(
 </script>
 
 <style>
-#setting-dialog-backdrop .dialog-header {
-    position: relative;
+.settings-scroll { max-height: 65dvh; overflow: hidden auto; }
+.settings-row { margin-top: var(--space-md); }
+.settings-row td:not(.settings-joystick-label) { width: 25%; }
+.settings-row tr + tr td { padding-top: var(--space-lg); }
+#setting-dialog-backdrop .dialog-window { width: 800px; min-height: 0; }
+#setting-dialog-backdrop .dialog-content { padding: var(--space-sm) var(--space-md); }
+.graphics-options {
+    display: grid;
+    grid-template-columns: 1.4fr 1fr;
+    column-gap: var(--space-xl);
+    text-align: left;
 }
-
-#setting-dialog-backdrop .dialog-window {
-    width: 620px;
+.quality, .settings-footer, .graphics-checks label {
+    display: flex;
+    align-items: center;
+    gap: var(--space-md);
 }
-
-#setting-dialog-backdrop .dialog-content {
-    box-sizing: border-box;
-    padding-right: 10px;
+.quality {
+    grid-column: 1 / -1;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    padding-bottom: var(--space-lg);
+    margin-bottom: var(--space-lg);
+    border-bottom: var(--edge);
 }
-
-#setting-dialog-backdrop .dialog-content .dialog-button:not(:disabled):hover {
-    background-image: var(--gui-selected-surface);
+.quality strong { color: var(--gold-bright); font: 600 1.2rem var(--font-title); }
+.quality .dialog-button { min-width: 6rem; }
+.graphics-ranges, .graphics-checks { display: grid; grid-auto-rows: minmax(64px, auto); }
+.graphics-ranges label {
+    display: grid;
+    grid-template-columns: 24px 1fr auto;
+    align-items: center;
+    gap: 0 var(--space-sm);
+}
+.graphics-ranges :is(i, output), .settings-footer i { color: var(--gold); }
+.graphics-ranges input { grid-column: 2 / -1; margin: 0; }
+.graphics-checks { border-left: var(--edge); padding-left: var(--space-xl); }
+.settings-footer {
+    margin-top: var(--space-lg);
+    padding: var(--space-lg) var(--space-sm) 0;
+    border-top: var(--edge);
+}
+.settings-footer button:not(.primary) {
+    display: flex;
+    align-items: center;
+    gap: var(--space-sm);
+    background: none;
+    border: none;
+    color: var(--paper-dim);
+    cursor: var(--ui-cursor-pointer);
+}
+.settings-footer button:first-child { margin-right: auto; }
+.settings-footer .primary { min-width: 8em; }
+@media (max-width: 650px) {
+    .graphics-options { grid-template-columns: 1fr; }
+    .graphics-checks { padding: 0; border: 0; grid-auto-rows: minmax(38px, auto); }
+    .quality .dialog-button, .settings-footer .primary { min-width: 0; }
 }
 
 .settings-joystick-label {
-    color: rgb(var(--ui-base));
+    width: 50%;
+    text-align: center;
+    color: var(--paper);
 }
 
 .hud-settings {
-    margin: 12px 4px 0;
-    color: rgb(var(--ui-base));
+    margin: var(--space-md) var(--space-xs) 0;
+    color: var(--paper);
     text-align: left;
 }
 .hud-settings-header, .hud-settings-options > div, .hud-settings-fps {
     display: flex;
     align-items: center;
-    gap: 9px;
+    gap: var(--space-sm);
 }
 .hud-settings-header {
     flex-wrap: wrap;
-    padding-block: 10px;
-    border-top: 1px solid rgba(var(--gui-gold), .35);
+    padding-block: var(--space-md);
+    border-top: var(--edge);
 }
-.hud-settings-header strong { margin-right: auto; color: rgb(var(--gui-gold)); }
+.hud-settings-header strong { margin-right: auto; color: var(--gold); }
 .hud-settings-options {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
-    gap: 10px 14px;
+    gap: var(--space-md);
 }
 .hud-settings label { cursor: var(--ui-cursor-pointer); }
 .hud-settings-fps {
-    margin-top: 12px;
-    padding-block: 10px;
-    border-top: 1px solid rgba(var(--gui-gold), .35);
-}
-
-.settings-header-actions {
-    position: absolute;
-    top: 50%;
-    left: 8px;
-    display: flex;
-    align-items: center;
-    gap: 4px;
-    transform: translateY(-50%);
-}
-
-.settings-header-action {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    cursor: var(--ui-cursor-pointer);
-}
-
-.settings-header-action .icon-white {
-    fill: rgb(var(--ui-base));
-}
-
-.settings-header-action .icon-white:hover {
-    fill: rgb(var(--ui-darkest));
+    margin-top: var(--space-md);
+    padding-block: var(--space-md);
+    border-top: var(--edge);
 }
 
 .settings-reset-confirm-backdrop {

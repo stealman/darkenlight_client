@@ -181,7 +181,7 @@ const selectMinableMode = () => {
 
 .stone-path-tile {
     background: #777;
-    box-shadow: inset 0 0 0 2px #aaa;
+    box-shadow: inset 0 0 0 2px var(--muted-grey);
 }
 
 .beige-stone-path-tile {
@@ -190,6 +190,6 @@ const selectMinableMode = () => {
 }
 
 .void-tile {
-    background: #000;
+    background: var(--black);
 }
 </style>

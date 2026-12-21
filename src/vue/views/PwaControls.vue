@@ -96,10 +96,10 @@ onUnmounted(() => {
 .pwa-update-prompt button,
 .pwa-install-dialog button {
     border: 1px solid #e5b454;
-    border-radius: 6px;
+    border-radius: var(--radius);
     background: linear-gradient(180deg, #3b5a67, #1d303a);
     color: #fff4d0;
-    font: 600 13px Montserrat, sans-serif;
+    font: 600 13px var(--font-body);
     cursor: var(--ui-cursor-pointer);
 }
 
@@ -108,8 +108,8 @@ onUnmounted(() => {
     z-index: 9000;
     right: 18px;
     bottom: 18px;
-    padding: 11px 14px;
-    box-shadow: 0 4px 18px #000a;
+    padding: var(--space-md) var(--space-md);
+    box-shadow: 0 4px 18px var(--shadow-heavy);
 }
 
 .pwa-update-prompt {
@@ -118,24 +118,24 @@ onUnmounted(() => {
     right: 18px;
     top: 18px;
     width: min(310px, calc(100vw - 36px));
-    padding: 14px;
-    border: 1px solid #5d8e9d;
-    border-radius: 8px;
+    padding: var(--space-md);
+    border: 1px solid var(--bronze);
+    border-radius: var(--radius);
     background: #10202beF;
-    color: #edf7f7;
-    box-shadow: 0 6px 24px #000b;
-    font: 14px Montserrat, sans-serif;
+    color: var(--paper);
+    box-shadow: 0 6px 24px var(--shadow-heavy);
+    font: 14px var(--font-body);
 }
 
 .pwa-update-prompt strong,
 .pwa-update-prompt p {
     display: block;
-    margin: 0 0 9px;
+    margin: 0 0 var(--space-sm);
 }
 
 .pwa-update-prompt button,
 .pwa-install-dialog button {
-    padding: 8px 12px;
+    padding: var(--space-sm) var(--space-md);
 }
 
 .pwa-install-backdrop {
@@ -144,23 +144,23 @@ onUnmounted(() => {
     inset: 0;
     display: grid;
     place-items: center;
-    padding: 20px;
-    background: #000a;
+    padding: var(--space-xl);
+    background: var(--shadow-heavy);
 }
 
 .pwa-install-dialog {
     width: min(390px, 100%);
-    padding: 22px;
-    border: 1px solid #5d8e9d;
-    border-radius: 8px;
+    padding: var(--space-xl);
+    border: 1px solid var(--bronze);
+    border-radius: var(--radius);
     background: #10202b;
-    color: #edf7f7;
-    box-shadow: 0 10px 40px #000c;
-    font: 15px Montserrat, sans-serif;
+    color: var(--paper);
+    box-shadow: 0 10px 40px var(--shadow-heavy);
+    font: 15px var(--font-body);
 }
 
 .pwa-install-dialog h2,
 .pwa-install-dialog p {
-    margin: 0 0 14px;
+    margin: 0 0 var(--space-md);
 }
 </style>

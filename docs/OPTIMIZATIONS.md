@@ -20,6 +20,36 @@ Výchozí místa v kódu jsou [MonsterTemplate.getAnimationClip](../src/babylon/
 
 Pro porovnání výkonu na tomto PC používej **teoretické FPS** (druhá hodnota za `|`). Reálné FPS se často drží u 165 a menší rozdíly ve výkonu zakryjí. Po 30 s ustálení zaznamenej 12 odečtů po 2 s. Uveď minimum, maximum a medián.
 
+### 21. 12. 2026 – jmenovky NPC a spodní lišta HUDu
+
+Chrome 159, RTX 3070 (D3D11), 2560 × 1313, DPR 1, PC, HIGH, kamera 100 %, limit 90 FPS vypnutý. GM stojí ve světě 1 (e2b8da64a998) na X 952, Z 996 v 01:00. Každý sloupec v dvojici má samostatný start hry, nejdřív s HUDem. Vypnutí zachovává počítadlo FPS a nastavení. Mapa a výchozí pozice se oproti předchozímu dni změnily.
+
+| Měření | HUD zapnutý (min–max) | Medián s HUDem | HUD vypnutý (min–max) | Medián bez HUDu | Nárůst mediánu po vypnutí |
+|---|---:|---:|---:|---:|---:|
+| Před optimalizací | 258–322 | 300 | 238–337 | 318 | +18 FPS (+6,00 %) |
+| S uloženými jmenovkami | 261–329 | 307,5 | 183–348 | 332,5 | +25 FPS (+8,13 %) |
+| Opakované | 223–310 | 294 | 310–357 | 348 | +54 FPS (+18,37 %) |
+| Po odebrání translateZ(0) na canvasech baněk | 276–325 | 312 | 320–352 | 341 | +29 FPS (+9,29 %) |
+
+V odděleném profilování sedmi jmenovek NPC a stráží klesl jejich souhrnný čas na snímek z 0,162–0,164 ms na 0,036 ms. Celá vrstva popisků a indikátorů klesla z 0,223–0,224 ms na 0,092–0,093 ms. Jde o čas v JavaScriptu včetně zadávání kreslicích příkazů. Statické běhy nepotvrdily trvalý nárůst teoretických FPS.
+
+Doplňková diagnostika přepínala skupiny ve stejné scéně po 30 s ustálení. Po každé změně následovalo 1,9 s bez odečtů a 7 vzorků v intervalu 1,05 s. Mediány ze všech vzorků dané varianty byly 321 FPS pro celý HUD, 321 bez vrstvy popisků a indikátorů, 313,5 bez animace tekutin, 326 se samotnou vrstvou popisků a indikátorů a 339,5 po vypnutí HUDu. Samostatný pokus s průhledností nastavenou po částech místo celé skupiny dal 315 proti 310 FPS, rozsahy se překrývaly. V obou pokusech zůstalo viditelné měření a nastavení.
+
+#### Rozdělení nákladů HUDu
+
+Dvě další diagnostické série proběhly ve stejné konfiguraci. V každé se za běhu střídalo šest variant, každá třikrát. Po 30 s ustálení hry a 1,9 s po každém přepnutí následovalo 8 vzorků po 1,05 s. Tabulka uvádí mediány 24 odečtů teoretických FPS na variantu. Každá série má vlastní výchozí hodnotu.
+
+| První série | FPS | Druhá série | FPS |
+|---|---:|---|---:|
+| Celý HUD | 316 | Celý HUD | 316,5 |
+| Bez minimapy a menu | 321,5 | Bez tlačítek akcí | 320 |
+| Bez stavů, cíle, úkolů, oznámení a značek | 325 | Bez HP, MP a staminy | 331,5 |
+| Bez popisků a indikátorů | 330 | Bez animace tekutin | 315 |
+| Bez spodní lišty | 337,5 | Bez spodní lišty | 337 |
+| Vypnutý HUD | 344 | Bez vynucení vrstev pro animaci tekutin | 327,5 |
+
+Největší opakovatelný rozdíl mezi skupinami vykázala spodní lišta. Samotné vypnutí animace nepomohlo. Bez CSS transformace translateZ(0) na obou malých canvasech vyšly dílčí mediány 320 / 333,5 / 333,5 proti 293 / 333 / 319 s transformací. Rozsahy se překrývají. Babylon měří čas uvnitř vykreslení scény, většina aktualizací HUDu probíhá před ním. Rozdíl FPS proto nelze přímo připsat času JavaScriptu v konkrétní komponentě.
+
 ### 20. 12. 2026 – vliv HUDu na teoretické FPS
 
 Chrome 159, RTX 3070 (D3D11), 2560 × 1313, DPR 1, PC, HIGH, kamera 100 %, limit 90 FPS vypnutý. GM stojí ve světě 1 (`6b1e6cb1a8c6`) na X 951, Z 996 v 01:00. Každý běh začal novým spuštěním hry. V obou dvojicích byl nejdřív HUD zapnutý a poté vypnutý. Počítadlo FPS a tlačítko nastavení zůstaly viditelné.

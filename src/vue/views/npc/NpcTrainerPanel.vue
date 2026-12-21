@@ -163,42 +163,42 @@ const getPromotionRequirementSkillName = (requirement: ClassPromotionRequirement
 
 <style scoped>
 .npc-trainer-panel { display: contents; }
-.npc-trainer-tabs { display: flex; flex-wrap: wrap; gap: 6px; flex: 0 0 auto; }
-.npc-trainer-tab { min-width: 82px; padding: 5px 10px; font-size: 0.9rem; line-height: 1; }
+.npc-trainer-tabs { display: flex; flex-wrap: wrap; gap: var(--space-compact); flex: 0 0 auto; }
+.npc-trainer-tab { min-width: 82px; padding: var(--space-xs) var(--space-md); font-size: 0.9rem; line-height: 1; }
 .npc-trainer-tab.selected,
 .npc-trainer-tab:not(:disabled):hover,
 .npc-trainer-promote-button:not(:disabled):hover { background-image: var(--gui-selected-surface); }
 .npc-trainer-skill-list { display: flex; flex: 1 1 auto; min-height: 0; flex-direction: column; overflow-y: auto; }
-.npc-trainer-skill-category { margin-top: 4px; }
-.npc-trainer-skill-category + .npc-trainer-skill-category { margin-top: 10px; }
-.npc-trainer-skill-category-title { margin: 0 0 5px; padding: 0 2px; color: rgb(var(--ui-base)); font-size: clamp(13px, 1.8vh, 16px); font-weight: 700; line-height: 1.15; text-align: center; }
+.npc-trainer-skill-category { margin-top: var(--space-xs); }
+.npc-trainer-skill-category + .npc-trainer-skill-category { margin-top: var(--space-md); }
+.npc-trainer-skill-category-title { margin: 0 0 var(--space-xs); padding: 0 var(--space-2xs); color: var(--paper); font-size: clamp(13px, 1.8vh, 16px); font-weight: 700; line-height: 1.15; text-align: center; }
 .npc-trainer-skill-category-list { border-top: 1px solid rgba(var(--ui-darker), 0.8); border-bottom: 1px solid rgba(var(--ui-darker), 0.8); }
-.npc-trainer-skill-row { display: grid; grid-template-columns: minmax(120px, 0.65fr) minmax(0, 1fr) max-content auto; align-items: center; gap: 12px; min-height: 46px; padding: 3px 8px; border-bottom: 1px solid rgba(var(--ui-darker), 0.65); }
+.npc-trainer-skill-row { display: grid; grid-template-columns: minmax(120px, 0.65fr) minmax(0, 1fr) max-content auto; align-items: center; gap: var(--space-md); min-height: 46px; padding: var(--space-xs) var(--space-sm); border-bottom: 1px solid rgba(var(--ui-darker), 0.65); }
 .npc-trainer-skill-row:last-child { border-bottom: 0; }
-.npc-trainer-skill-name { justify-self: start; color: rgb(var(--ui-base)); font-weight: 700; text-align: left; }
+.npc-trainer-skill-name { justify-self: start; color: var(--paper); font-weight: 700; text-align: left; }
 .npc-trainer-skill-description { min-width: 0; color: rgb(var(--ui-dark)); font-size: 12px; line-height: 1.2; text-align: left; }
-.npc-trainer-skill-row:hover { background: rgba(255, 255, 255, 0.06); }
+.npc-trainer-skill-row:hover { background: var(--wash-light); }
 .npc-trainer-skill-row:hover .npc-trainer-skill-price { transform-origin: center; animation: npc-trainer-price-pulse 1.2s ease-in-out infinite; }
-.npc-trainer-skill-price { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; font-size: 15px; }
+.npc-trainer-skill-price { display: inline-flex; align-items: center; gap: var(--space-xs); white-space: nowrap; font-size: 15px; }
 .npc-trainer-skill-price img { width: 19px; height: 19px; object-fit: contain; }
-.npc-trainer-action-button { padding: 5px 10px; font-size: 0.9rem; line-height: 1; white-space: nowrap; }
-.npc-trainer-promotion-list { display: flex; flex: 1 1 auto; min-height: 0; flex-direction: column; gap: 8px; overflow-y: auto; }
-.npc-trainer-promotion-intro { margin: 0 2px 3px; color: rgb(var(--ui-dark)); font-size: 13px; line-height: 1.35; text-align: left; }
-.npc-trainer-promotion-card { padding: 9px 10px; border: 1px solid rgba(var(--ui-darker), 0.75); background: rgba(var(--ui-darker), 0.18); }
+.npc-trainer-action-button { padding: var(--space-xs) var(--space-md); font-size: 0.9rem; line-height: 1; white-space: nowrap; }
+.npc-trainer-promotion-list { display: flex; flex: 1 1 auto; min-height: 0; flex-direction: column; gap: var(--space-sm); overflow-y: auto; }
+.npc-trainer-promotion-intro { margin: 0 var(--space-2xs) var(--space-xs); color: rgb(var(--ui-dark)); font-size: 13px; line-height: 1.35; text-align: left; }
+.npc-trainer-promotion-card { padding: var(--space-sm) var(--space-md); border: 1px solid rgba(var(--ui-darker), 0.75); background: rgba(var(--ui-darker), 0.18); }
 .npc-trainer-promotion-card--eligible { animation: npc-trainer-promotion-glow 2.2s ease-in-out infinite; border-color: rgba(var(--ui-accent-blue), 0.42); box-shadow: inset 0 0 0 1px rgba(var(--ui-accent-blue), 0.42), inset 0 0 20px rgba(var(--ui-accent-blue), 0.35); }
-.npc-trainer-promotion-header { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
-.npc-trainer-promotion-header h3 { margin: 0; color: rgb(var(--ui-base)); font-size: 1rem; }
+.npc-trainer-promotion-header { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-md); }
+.npc-trainer-promotion-header h3 { margin: 0; color: var(--paper); font-size: 1rem; }
 .npc-trainer-promotion-state { flex: 0 0 auto; font-size: 12px; font-weight: 700; }
 .npc-trainer-promotion-state--met { color: rgb(var(--ui-success)); }
 .npc-trainer-promotion-state--unmet { color: rgb(var(--ui-danger)); }
-.npc-trainer-promotion-description { margin: 5px 0 7px; color: rgb(var(--ui-dark)); font-size: 12px; line-height: 1.25; text-align: left; }
+.npc-trainer-promotion-description { margin: var(--space-xs) 0 var(--space-sm); color: rgb(var(--ui-dark)); font-size: 12px; line-height: 1.25; text-align: left; }
 .npc-trainer-promotion-requirements { display: flex; flex-direction: column; }
-.npc-trainer-promotion-requirement { padding: 4px 0; border-top: 1px solid rgba(var(--ui-darker), 0.45); color: rgba(var(--ui-base), 0.82); font-size: 12px; text-align: left; }
+.npc-trainer-promotion-requirement { padding: var(--space-xs) 0; border-top: 1px solid rgba(var(--ui-darker), 0.45); color: rgba(var(--ui-base), 0.82); font-size: 12px; text-align: left; }
 .npc-trainer-promotion-requirement .npc-trainer-promotion-requirement-accent { font-weight: 400; }
 .npc-trainer-promotion-requirement-accent--met { color: rgb(var(--ui-success)); -webkit-text-fill-color: rgb(var(--ui-success)); }
 .npc-trainer-promotion-requirement-accent--unmet { color: rgb(var(--ui-danger)); -webkit-text-fill-color: rgb(var(--ui-danger)); }
-.npc-trainer-promotion-actions { display: flex; justify-content: flex-end; margin-top: 7px; }
-.npc-trainer-promote-button { padding: 5px 10px; font-size: 0.9rem; line-height: 1; white-space: nowrap; }
+.npc-trainer-promotion-actions { display: flex; justify-content: flex-end; margin-top: var(--space-sm); }
+.npc-trainer-promote-button { padding: var(--space-xs) var(--space-md); font-size: 0.9rem; line-height: 1; white-space: nowrap; }
 .npc-trainer-empty-state { display: flex; flex: 1 1 auto; align-items: center; justify-content: center; color: rgb(var(--ui-dark)); font-size: 14px; }
 
 @keyframes npc-trainer-promotion-glow {

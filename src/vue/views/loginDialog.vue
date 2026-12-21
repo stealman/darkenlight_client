@@ -265,10 +265,10 @@ const onPlayerRegistration = (event) => {
     height: calc(var(--app-viewport-height, 100vh) - var(--login-viewport-top-inset, 1vh) - var(--login-viewport-bottom-inset, 4vh));
     max-height: none;
     min-height: 0;
-    padding: 5px;
-    border-bottom: 2px ridge rgba(0, 0, 0, 0.4);
-    border-right: 2px ridge rgba(0, 0, 0, 0.4);
-    box-shadow: 0 0 20px rgb(var(--ui-darkest)), 0 0 40px rgba(0, 0, 0, 0.4);
+    padding: var(--space-xs);
+    border-bottom: 2px ridge var(--shadow);
+    border-right: 2px ridge var(--shadow);
+    box-shadow: 0 0 20px rgb(var(--ui-darkest)), 0 0 40px var(--shadow);
 }
 
 .login-dialog-window > .dialog-surface {
@@ -292,7 +292,7 @@ const onPlayerRegistration = (event) => {
     overflow-x: hidden;
     overflow-y: auto;
     scrollbar-width: none;
-    padding: 0 12px 12px;
+    padding: 0 var(--space-md) var(--space-md);
 }
 
 .login-dialog-window:not(.login-dialog-window--mobile) > .dialog-surface > .login-dialog-content {
@@ -306,7 +306,7 @@ const onPlayerRegistration = (event) => {
 }
 
 .login-dialog-window > .dialog-surface > .dialog-header {
-    padding: 5px;
+    padding: var(--space-xs);
     font-size: 1.28rem;
 }
 
@@ -317,12 +317,12 @@ const onPlayerRegistration = (event) => {
 
 .login-guest-section {
     max-width: 420px;
-    margin: 4px auto 0;
+    margin: var(--space-xs) auto 0;
     text-align: left;
 }
 
 .login-section-copy {
-    margin-bottom: 12px;
+    margin-bottom: var(--space-md);
     text-align: center;
 }
 
@@ -333,13 +333,13 @@ const onPlayerRegistration = (event) => {
 }
 
 .login-section-description {
-    color: rgb(var(--ui-base));
+    color: var(--paper);
     font-size: 0.86rem;
     line-height: 1.35;
 }
 
 .login-guest-description {
-    margin: 5px 0 0 130px;
+    margin: var(--space-xs) 0 0 130px;
     color: rgb(var(--ui-dark));
     font-style: italic;
     text-align: left;
@@ -351,8 +351,8 @@ const onPlayerRegistration = (event) => {
     display: grid;
     grid-template-columns: 120px minmax(0, 1fr);
     align-items: center;
-    gap: 10px;
-    color: rgb(var(--ui-base));
+    gap: var(--space-md);
+    color: var(--paper);
     font-size: 0.88rem;
 }
 
@@ -391,12 +391,12 @@ const onPlayerRegistration = (event) => {
     caret-color: rgb(var(--ui-attribute-agility));
     border: 1px solid rgba(176, 143, 86, 0.78);
     background: rgba(var(--ui-darkest), 0.62);
-    box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.38), 0 0 4px rgba(176, 143, 86, 0.12);
+    box-shadow: inset 0 0 0 1px var(--shadow), 0 0 4px rgba(176, 143, 86, 0.12);
 }
 
 .login-dialog-content .login-field input:focus {
-    border-color: rgb(var(--ui-base));
-    box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.38), 0 0 7px rgba(176, 143, 86, 0.28);
+    border-color: var(--paper);
+    box-shadow: inset 0 0 0 1px var(--shadow), 0 0 7px var(--line);
 }
 
 .login-dialog-content .login-field input[type="text"],
@@ -408,8 +408,8 @@ const onPlayerRegistration = (event) => {
 
 .login-section-divider {
     max-width: 420px;
-    margin: 16px auto 14px;
-    border-top: 1px solid rgba(176, 143, 86, 0.5);
+    margin: var(--space-lg) auto var(--space-md);
+    border-top: 1px solid var(--bronze-muted);
 }
 
 .login-account-section {
@@ -419,18 +419,18 @@ const onPlayerRegistration = (event) => {
 }
 
 .login-account-section .login-section-title {
-    margin-bottom: 8px;
+    margin-bottom: var(--space-sm);
     text-align: center;
 }
 
 .login-account-form {
     display: grid;
-    gap: 8px;
+    gap: var(--space-sm);
 }
 
 .login-registration-section {
     max-width: 420px;
-    margin: 20px auto 0;
+    margin: var(--space-xl) auto 0;
     text-align: left;
 }
 
@@ -439,12 +439,12 @@ const onPlayerRegistration = (event) => {
 }
 
 .login-registration-description {
-    margin: 8px 0 16px;
+    margin: var(--space-sm) 0 var(--space-lg);
     text-align: center;
 }
 
 .login-registration-message {
-    margin: 16px auto 0;
+    margin: var(--space-lg) auto 0;
     color: rgb(var(--ui-accent-red));
     font-size: 0.9rem;
     line-height: 1.4;
@@ -456,8 +456,8 @@ const onPlayerRegistration = (event) => {
 }
 
 .login-dialog-actions {
-    margin-top: 12px;
-    padding-bottom: 4px;
+    margin-top: var(--space-md);
+    padding-bottom: var(--space-xs);
 }
 
 @media (orientation: portrait) {
@@ -478,13 +478,13 @@ const onPlayerRegistration = (event) => {
     }
 
     .login-dialog-window--mobile > .dialog-surface > .dialog-header {
-        padding: 8px 5px;
+        padding: var(--space-sm) var(--space-xs);
         font-size: 1.55rem;
     }
 
     .login-dialog-window--mobile > .dialog-surface > .login-dialog-content {
         flex: 0 1 auto;
-        padding: 2px 8px 10px;
+        padding: var(--space-2xs) var(--space-sm) var(--space-md);
     }
 
     .login-dialog-window--mobile .login-guest-section,
@@ -506,7 +506,7 @@ const onPlayerRegistration = (event) => {
 
     .login-dialog-window--mobile .login-field {
         grid-template-columns: minmax(0, 1fr);
-        gap: 6px;
+        gap: var(--space-compact);
         font-size: 1.1rem;
     }
 
@@ -528,16 +528,16 @@ const onPlayerRegistration = (event) => {
 
     .login-dialog-window--mobile .login-dialog-content .login-field input {
         height: 3.5rem;
-        padding: 10px 12px;
+        padding: var(--space-md) var(--space-md);
         font-size: 1.25rem;
     }
 
     .login-dialog-window--mobile .login-account-form {
-        gap: 12px;
+        gap: var(--space-md);
     }
 
     .login-dialog-window--mobile .login-section-divider {
-        margin: 12px auto;
+        margin: var(--space-md) auto;
     }
 
     .login-dialog-window--mobile .login-checkbox-field .p-checkbox-box {
@@ -550,14 +550,14 @@ const onPlayerRegistration = (event) => {
     }
 
     .login-dialog-window--mobile .login-dialog-actions {
-        gap: 8px;
-        margin-top: 24px;
+        gap: var(--space-sm);
+        margin-top: var(--space-xl);
         flex-wrap: wrap;
     }
 
     .login-dialog-window--mobile .login-dialog-actions .dialog-button {
         flex: 1 1 130px;
-        padding: 12px 14px;
+        padding: var(--space-md) var(--space-md);
         font-size: 1.05rem;
     }
 

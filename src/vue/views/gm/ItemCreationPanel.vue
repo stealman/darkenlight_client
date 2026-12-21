@@ -1,6 +1,7 @@
 <template>
     <div v-if="dialogVisible" class="dialog-backdrop" @click.self="closeDialog">
         <div class="dialog-window adaptive item-creation-dialog-window">
+            <DialogFrame />
             <div class="dialog-header">Item Creation</div>
             <div class="dialog-content item-creation-dialog-content">
                 <label class="item-creation-control">
@@ -42,6 +43,7 @@
 </template>
 
 <script setup>
+import DialogFrame from '@/vue/views/DialogFrame.vue'
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { GMManager } from '@/gm/GM'
 import { t } from '@/i18n'
@@ -170,14 +172,14 @@ defineExpose({
 .item-creation-dialog-content {
     display: flex;
     flex-direction: column;
-    gap: 8px;
-    padding: 10px;
+    gap: var(--space-sm);
+    padding: var(--space-md);
 }
 
 .item-creation-control {
     display: flex;
     flex-direction: column;
-    gap: 3px;
+    gap: var(--space-xs);
     font-size: 12px;
 }
 
@@ -188,6 +190,6 @@ defineExpose({
 
 .item-creation-create-button {
     width: 100%;
-    margin-top: 4px;
+    margin-top: var(--space-xs);
 }
 </style>

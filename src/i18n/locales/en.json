@@ -1,4 +1,26 @@
 {
+  "interface": {
+    "done": "Done",
+    "reset": "Restore defaults",
+    "fullscreen": "Fullscreen",
+    "bag": "Backpack",
+    "sort": "Sort",
+    "set": "Weapon set",
+    "assign": "Assign action",
+    "hint": "Select a slot to assign an action.",
+    "empty": "Empty slot",
+    "characters": "Your characters",
+    "newGame": "New game",
+    "name": "Character name",
+    "enter": "Enter game",
+    "more": "Advanced options",
+    "combat": "Weapon combat",
+    "magic": "Spellcasting",
+    "selectQuickSlot": "Press an action button or F1–F10.",
+    "short": "Enter at least three characters.",
+    "back": "Back",
+    "choose": "Choose a class"
+  },
   "currency": {
     "gold": "Gold",
     "goldPile": "{amount} gold"
@@ -34,7 +56,7 @@
     "defaultFailure": "Default message"
   },
   "characterGender": {"label": "Gender", "male": "Male", "female": "Female"},
-  "localCharacters": {"empty": "No saved characters yet.", "continue": "Continue", "new": "New character", "gm": "Create a GM character", "authoring": "Use the map authoring world", "authoringMode": "Map editor", "bundledMode": "Game world", "gmBundledTools": "To edit the map, select a GM character created with Use the map authoring world enabled.", "create": "Create", "delete": "Delete", "deleteNamed": "Delete character {name}", "deleteTitle": "Delete character?", "deleteDescription": "Character {name} and their saved progress will be permanently deleted. This cannot be undone.", "cancel": "Cancel"},
+  "localCharacters": {"continue": "Continue", "new": "New character", "gm": "Create a GM character", "authoring": "Use the map authoring world", "authoringMode": "Map editor", "bundledMode": "Game world", "gmBundledTools": "To edit the map, select a GM character created with Use the map authoring world enabled.", "delete": "Delete", "deleteNamed": "Delete character {name}", "deleteTitle": "Delete character?", "deleteDescription": "Character {name} and their saved progress will be permanently deleted. This cannot be undone.", "cancel": "Cancel"},
   "signpost": {"northEast": "Northeast", "southEast": "Southeast", "southWest": "Southwest", "northWest": "Northwest", "title": "Signpost", "north": "North", "south": "South", "east": "East", "west": "West", "blank": "—", "read": "Read signpost"},
   "checkpoints": {
     "label": "Checkpoint",
@@ -156,7 +178,6 @@
   "login": {
     "guestTitle": "Login as guest",
     "guestDescription": "For a quick game, simply choose a character name.",
-    "guestCreationTitle": "Create character",
     "guestCreationBack": "BACK",
     "accountCharacterNameTitle": "Create character",
     "accountCharacterNameDescription": "Enter your character name.",
