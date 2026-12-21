@@ -117,6 +117,7 @@ async function main() {
                 window.dispatchEvent(new Event('game:session-ended'))
             })
             await page.locator('.camp-new').waitFor()
+            await page.locator('.camp-selected-preview canvas.active').waitFor()
             assert.deepEqual(errors, [], 'Logout raised an error')
             assert.equal(await page.evaluate(async () => (await import('/src/network/connector.ts')).Connector.transport === null), true)
         }
@@ -339,8 +340,33 @@ async function main() {
             return ActivityLogManager.state.entries.some(entry => entry.text === 'CreationHero history')
         }), true, 'Returning to the first character lost its activity log')
         await logout()
+        // An isolated roster fixture exercises saved appearance and enchantments without logging in.
+        await page.evaluate(async () => {
+            const {createProfile} = await import('/src/local/saveStore.ts')
+            const weapon = {id: 11, cbId: 200, cbType: 'W', rarity: 'blue',
+                enchantments: [{kind: 'airDamage', value: 20, innate: true}]}
+            const character = {class: 'FIGHTER', gender: 'F', hairTypeId: 3, hairColorId: 6, equipSet: {weapon}}
+            await createProfile('PreviewHero', false, 'FIGHTER', 'F', false, JSON.stringify({collections: {characters: [character]}}))
+        })
         await page.reload()
+        await page.locator('[data-profile-id]').filter({hasText: 'PreviewHero'}).click()
+        await page.locator('.camp-selected-preview canvas.active').waitFor()
+        assert.equal(await page.evaluate(async () => {
+            const {Renderer} = await import('/src/babylon/scene/renderer.ts')
+            const {EquipManager} = await import('/src/babylon/item/equipManager.ts')
+            const weapon = [...EquipManager.equippedItems.values()].flatMap(set => [...set]).find(item => item.weaponEffect)
+            const actor = weapon?.parent.parent
+            const lightning = Renderer.scene.getMeshByName('weaponLightningCharge')
+            return actor?.gender === 'F' && actor.hairTypeId === 3 && actor.hairColorId === 6
+                && actor.getWeapon().cbId === 200 && weapon.weaponEffect.element === 'air'
+                && Renderer.engine.views.length === 1 && !!(lightning?.layerMask & Renderer.engine.views[0].camera.layerMask)
+        }), true, 'The saved model and enchanted weapon must share the selected preview')
         await page.locator('[data-profile-id]').filter({hasText: 'SecondHero'}).click()
+        await page.locator('.camp-selected-preview canvas.active').waitFor()
+        assert.equal(await page.evaluate(async () => {
+            const {Renderer} = await import('/src/babylon/scene/renderer.ts')
+            return Renderer.engine.views.length === 1 && !Renderer.scene.getMeshByName('weaponLightningCharge')
+        }), true, 'The previous weapon effect must disappear on selection change')
         await page.locator('.camp-play').click()
         await page.locator('#renderCanvas.game-session-canvas--visible').waitFor()
         await renderedFrames()

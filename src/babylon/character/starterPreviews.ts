@@ -1,6 +1,11 @@
 import {AbstractMesh, Color3, Color4, FreeCamera, HemisphericLight, ShadowGenerator, SpotLight, Vector3} from '@babylonjs/core'
 import '@babylonjs/core/Engines/Extensions/engine.views'
 import Character from './character'
+import {CharacterModel} from './characterModel'
+import type {CharacterAppearanceData} from '@/network/messageIfs'
+import {EquipSetDocument} from '@game/db/documents/items'
+import {ItemCodebook} from '@game/character/items/codebook/codebook'
+import {EquipSetTO} from '@game/character/items/equipSet'
 import {HUMAN_ANIMATION_SPEED} from './humanModelRig'
 import {Renderer} from '@/babylon/scene/renderer'
 import {EquipManager} from '@/babylon/item/equipManager'
@@ -18,8 +23,21 @@ const equipmentByPreview = classKeys.map(getClassOutfit)
 
 type PreviewViews = {
     canvases: HTMLCanvasElement[]
-    activeClass: () => typeof classKeys[number]
-    previewRequests: () => number
+    activeClass?: () => typeof classKeys[number]
+    previewRequests?: () => number
+    onReady?: () => void
+}
+
+export type SavedAppearance = CharacterAppearanceData & {
+    classKey: string
+    equipSet?: EquipSetDocument
+}
+
+export async function showSavedPreview(signal: AbortSignal, appearance: SavedAppearance, canvas: HTMLCanvasElement, onReady: () => void) {
+    // The local simulation initializes its codebook in a separate worker.
+    if (!ItemCodebook.weapons.size) ItemCodebook.initialize()
+    const attach = await buildPreviews(signal, appearance.gender ?? 'M', appearance)
+    attach?.({canvases: [canvas], onReady})
 }
 
 export async function preloadStarterAssets() {
@@ -29,17 +47,17 @@ export async function preloadStarterAssets() {
 
 export function prepareStarterPreviews(gender: 'M' | 'F' = 'M') {
     const controller = new AbortController()
-    const ready = buildStarterPreviews(controller.signal, gender).catch(error => {
+    const ready = buildPreviews(controller.signal, gender).catch(error => {
         if (!controller.signal.aborted) console.error('Could not render starter previews', error)
     })
     return {controller, ready}
 }
 
-/** Build the preview scene once. Only run animations while the class chooser is visible. */
-async function buildStarterPreviews(signal: AbortSignal, gender: 'M' | 'F') {
+/** Share the character rig, lighting and framing between the roster and class chooser. */
+async function buildPreviews(signal: AbortSignal, gender: 'M' | 'F', saved?: SavedAppearance) {
+    if (!saved) await preloadStarterAssets()
     if (signal.aborted) return
-    await preloadStarterAssets()
-    if (signal.aborted) return
+    const classes = saved ? [saved.classKey] : classKeys
     const scene = Renderer.scene
     Renderer.menuPreviewSceneUsed = true
     const engine = Renderer.engine!
@@ -61,7 +79,7 @@ async function buildStarterPreviews(signal: AbortSignal, gender: 'M' | 'F') {
     originalLights.forEach(({light}) => light.setEnabled(false))
     const fill = new HemisphericLight('starterPreviewFill', Vector3.Up(), scene)
     fill.intensity = 0.12
-    const lights = classKeys.map((_, index) => {
+    const lights = classes.map((_, index) => {
         const light = new SpotLight('starterPreviewKey' + index,
             new Vector3(index * 10 + 1.2, 3.5, -1.8), new Vector3(-1.2, -3, 1.8).normalize(),
             Math.PI * 0.8, 1, scene)
@@ -98,16 +116,16 @@ async function buildStarterPreviews(signal: AbortSignal, gender: 'M' | 'F') {
     let fighterAttackPhase: 'swing' | 'hit' | 'recovery' | null = null
     const render = () => {
         if (signal.aborted) return
-        const active = views?.activeClass() ?? null
-        const request = views?.previewRequests() ?? 0
+        const active = saved?.classKey ?? views?.activeClass?.()
+        const request = views?.previewRequests?.() ?? 0
         const playPreview = request !== lastPreviewRequest
         lastPreviewRequest = request
-        lights.forEach((light, index) => { light.intensity = active === classKeys[index] ? 4.2 : 3.2 })
+        lights.forEach((light, index) => { light.intensity = active === classes[index] ? 4.2 : 3.2 })
         for (const [index, character] of characters.entries()) {
             const model = character.model!
-            const highlighted = active === classKeys[index]
+            const highlighted = active === classes[index]
             const combatIdle = character.getWeapon()?.handsRequired === 2 ? model.combatIdleTwoHandedAnim : model.combatIdleAnim
-            if (classKeys[index] === 'MYSTIC') {
+            if (classes[index] === 'MYSTIC') {
                 if (!highlighted && mysticSpell) {
                     stopMysticCastingSound?.()
                     stopMysticCastingSound = undefined
@@ -189,11 +207,15 @@ async function buildStarterPreviews(signal: AbortSignal, gender: 'M' | 'F') {
             for (const character of characters) {
                 character.model!.model!.computeWorldMatrix(true)
                 character.model!.skeleton!.prepare()
-                character.model!.onFrame(Math.min(engine.getDeltaTime(), 50) / 1000 / classKeys.length)
+                character.model!.onFrame(Math.min(engine.getDeltaTime(), 50) / 1000 / characters.length, !!saved)
             }
             EquipManager.onFrame()
         })
         scene.render()
+        if (views?.onReady && [...layers.keys()].every(mesh => mesh.isReady(true))) {
+            views.onReady()
+            views.onReady = undefined
+        }
     }
     const cleanup = () => {
         if (warmup !== undefined) cancelAnimationFrame(warmup)
@@ -220,42 +242,47 @@ async function buildStarterPreviews(signal: AbortSignal, gender: 'M' | 'F') {
     }
     signal.addEventListener('abort', cleanup, {once: true})
     try {
-        for (const [index, classKey] of classKeys.entries()) {
+        for (const [index, classKey] of classes.entries()) {
             if (signal.aborted) return
-            const equipSet: Record<string, unknown> = {}
-            for (const {slot, cbType, cb} of equipmentByPreview[index]) {
-                equipSet[slot] = {id: -1, cb: cb.id, tp: cbType, mId: cb.modelId, matId: cb.materialId,
-                    img: cb.url, atts: new Map(), slot: cbType === 'W' ? 'R_HAND' : cb.slot}
-            }
+            const equipSet = saved
+                ? new EquipSetTO(EquipSetDocument.toEquipSet(saved.equipSet ?? {}))
+                : starterOutfit(index)
             const position = new Vector3(index * 10, 0, 0)
-            const character = new Character({id: -9001-index, name: '', gender, x: position.x, z: 0, bsz: CHARACTER_COLLISION_WIDTH, cls: classKey, equipSet,
-                ...getStarterHairAppearance(classKey)}, false, position)
+            const hair = saved ?? getStarterHairAppearance(classKey)
+            const character = new Character({
+                id: -9001-index, name: '', gender, x: position.x, z: 0, bsz: CHARACTER_COLLISION_WIDTH, cls: classKey, equipSet,
+                headTypeId: saved?.headTypeId, hairTypeId: hair.hairTypeId, hairColorId: hair.hairColorId,
+            }, false, position)
             characters.push(character)
-            await character.createModel(true)
-            if (signal.aborted) { character.model?.removeFromScene(); return }
-            const model = character.model!
+            const model = new CharacterModel(character)
+            character.model = model
             await model.addToView()
             if (signal.aborted) return
+            if (saved) {
+                await Promise.all(Array.from(model.equipSet.values(), item => EquipManager.requestModel(item.type)))
+                if (signal.aborted) return
+            }
             model.model!.getChildMeshes().forEach(mesh => include(mesh))
             model.equipSet.forEach((item, slot) => {
                 if (item.type.mesh) include(item.type.mesh, slot !== 'HAIR' || item.type.castsShadows)
             })
-            const camera = new FreeCamera('starterPreviewCamera'+index, position.add(new Vector3(3, 2.4, -5)), scene)
-            model.model!.rotation.y = Math.atan2(position.z - camera.position.z, camera.position.x - position.x)
-            camera.position.set(position.x + 0.68, 6.6, -10)
+            // Leave room beside the face for long weapons and their enchantments.
+            model.model!.rotation.y = saved ? Math.PI * .56 : Math.atan2(5, 3)
+            const camera = new FreeCamera('starterPreviewCamera'+index, position.add(new Vector3(0.68, 6.6, -10)), scene)
             camera.setTarget(position.add(new Vector3(0, 0.93, 0)))
             camera.fov = 0.35
-            camera.layerMask = previewMask | (classKey === 'MYSTIC' ? spellMask : fighterTrailMask)
+            // Idle weapon auras use Babylon's default mesh layer on the single roster view.
+            camera.layerMask = previewMask | (saved ? camera.layerMask : classKey === 'MYSTIC' ? spellMask : fighterTrailMask)
             cameras.push(camera)
         }
         if (signal.aborted) return
         scene.clearColor = new Color4(0, 0, 0, 0)
         scene.autoClear = true
         scene.autoClearDepthAndStencil = true
-        configureSpellGlowLayer(scene, true, cameras[classKeys.indexOf('MYSTIC')])
+        configureSpellGlowLayer(scene, true, saved ? cameras[0] : cameras[classKeys.indexOf('MYSTIC')])
         // Compile the actual preview materials and shadows on the hidden game canvas.
         // Attaching the views immediately skips this pass when the chooser is already open.
-        warmup = requestAnimationFrame(() => {
+        if (!saved) warmup = requestAnimationFrame(() => {
             warmup = undefined
             try {
                 engine.setSize(280, 340)
@@ -271,7 +298,7 @@ async function buildStarterPreviews(signal: AbortSignal, gender: 'M' | 'F') {
             if (warmup !== undefined) cancelAnimationFrame(warmup)
             if (signal.aborted) return
             views = targets
-            lastPreviewRequest = views.previewRequests()
+            lastPreviewRequest = views.previewRequests?.() ?? 0
             views.canvases.forEach((canvas, index) => engine.registerView(canvas, cameras[index], true))
             engine.runRenderLoop(render)
         }
@@ -280,4 +307,13 @@ async function buildStarterPreviews(signal: AbortSignal, gender: 'M' | 'F') {
         cleanup()
         throw error
     }
+}
+
+function starterOutfit(index: number) {
+    const equipSet: Record<string, unknown> = {}
+    for (const {slot, cbType, cb} of equipmentByPreview[index]) {
+        equipSet[slot] = {id: -1, cb: cb.id, tp: cbType, mId: cb.modelId, matId: cb.materialId,
+            img: cb.url, atts: new Map(), slot: cbType === 'W' ? 'R_HAND' : cb.slot}
+    }
+    return equipSet
 }

@@ -311,7 +311,7 @@ export class CharacterModel implements EquipBearer {
         return removeEquippedItem.call(this, slot)
     }
 
-    onFrame(timeRate: number) {
+    onFrame(timeRate: number, previewWeaponEffect = false) {
         this.checkActiveStepSound()
 
         if (!this.isActive()) {
@@ -345,7 +345,7 @@ export class CharacterModel implements EquipBearer {
             const enchant = (attacking ? this.parent.attackEffect : undefined) ?? this.parent.getWeapon()?.weaponEffect
             const casting = this.isSpellMotion(this.actualAnim)
             const playerInvolved = this.parent === MyPlayer.myChar || (attacking && this.parent.autoAttackTarget === MyPlayer.myChar)
-            const show = enchant && !this.parent.dead && Settings.isCombatEffectEnabled(playerInvolved, attacking || casting)
+            const show = enchant && !this.parent.dead && (previewWeaponEffect || Settings.isCombatEffectEnabled(playerInvolved, attacking || casting))
             let progress: number | undefined
             if (show && attacking && autoAttackStart > 0 && autoAttackEnd > autoAttackStart) {
                 progress = (now - autoAttackStart) / (autoAttackEnd - autoAttackStart) * (this.parent.isWeaponRanged() ? BOW_LIGHTNING_RELEASE_PROGRESS : 1)

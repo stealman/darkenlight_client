@@ -234,6 +234,13 @@
     visibility: hidden;
 }
 .guest-character-preview canvas.active { visibility: visible; }
+.camp-selected-preview [role=status] {
+    position: absolute;
+    inset: 49% 0 auto;
+    color: var(--paper-dim);
+    font: 500 var(--font-small) var(--font-body);
+    text-shadow: var(--text-shadow);
+}
 .guest-character-preview::before {
     content: "";
     position: absolute;
@@ -276,9 +283,9 @@
 @media (max-aspect-ratio: 1/1) {
     .dialog-backdrop.camp-menu { justify-content: center; }
     .dialog-window.camp-window { width: min(100%, 500px); margin: 0; background: var(--inset); }
-    .camp-creation .guest-character-preview { top: 15%; left: 50%; }
-    .dialog-backdrop.camp-creation { --hero: calc(var(--app-viewport-height, 100dvh) * .14); padding-top: calc(var(--app-viewport-height, 100dvh) * .3); box-sizing: border-box; }
-    .camp-creation .dialog-content::before { display: none; }
+    :is(.camp-creation, .camp-roster-menu) .guest-character-preview { top: 15%; left: 50%; }
+    .dialog-backdrop:is(.camp-creation, .camp-roster-menu) { --hero: calc(var(--app-viewport-height, 100dvh) * .14); padding-top: calc(var(--app-viewport-height, 100dvh) * .3); box-sizing: border-box; }
+    :is(.camp-creation, .camp-roster-menu) .dialog-content::before { display: none; }
 }
 @media (max-width: 720px) and (orientation: landscape) {
     .dialog-window.camp-window { width: 56vw; }
