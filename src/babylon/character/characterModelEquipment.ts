@@ -1,7 +1,5 @@
-import { Vector3 } from '@babylonjs/core'
-import { EquipItem, EquipManager } from '@/babylon/item/equipManager'
+import { EquipManager } from '@/babylon/item/equipManager'
 import { EquipItemSlots, EquipSlotModelsCb } from '@/data/items/item'
-import { getCharacterModelEquipModifier } from '@/babylon/character/characterModelEquipModifiers'
 import type { CharacterModel } from './characterModel'
 
 export function assignEquippedItems(this: CharacterModel, renderHelmet: boolean) {
@@ -66,37 +64,6 @@ export function clearAllEquippedItems(this: CharacterModel) {
     this.refreshHairAppearance()
 }
 
-export function assignArmor(this: CharacterModel, type: number, matIndex: number) {
-    this.outfit?.setBreastplate(true)
-    this.addEquippedItem('BODY', new EquipItem(EquipManager.getItemType(type)!, matIndex, this, this.skeleton!.bones.find((b) => b.id === 'Bone.001')!, null, null, null, getCharacterModelEquipModifier(type)))
-}
-
-export function assignLeftPauldron(this: CharacterModel, type: number, matIndex: number) {
-    this.addEquippedItem(
-        'LEFT_PAULDRON',
-        new EquipItem(EquipManager.itemTypes.get(type)!, matIndex, this, this.skeleton!.bones.find((b) => b.id === 'Bone.010')!, null, new Vector3(0, -Math.PI / 2, 0), null, getCharacterModelEquipModifier(type, 'left')),
-    )
-}
-
-export function assignRightPauldron(this: CharacterModel, type: number, matIndex: number) {
-    const mirrorScale = type === EquipSlotModelsCb.PAULDRONS_PLATE.modelId || type === EquipSlotModelsCb.CHAIN_PAULDRONS.modelId
-        ? new Vector3(1, 1, -1)
-        : null
-    this.addEquippedItem(
-        'RIGHT_PAULDRON',
-        new EquipItem(EquipManager.itemTypes.get(type)!, matIndex, this, this.skeleton!.bones.find((b) => b.id === 'Bone.003')!, mirrorScale, new Vector3(0, Math.PI / 2, 0), new Vector3(0.02, 0, 0.02), getCharacterModelEquipModifier(type, 'right')),
-    )
-}
-
-export function assignWeapon(this: CharacterModel, type: number, matIndex: number) {
-    this.weaponEquipItem = new EquipItem(EquipManager.itemTypes.get(type)!, matIndex, this, this.skeleton!.bones.find((b) => b.id === 'Bone.009')!, null, null, null, getCharacterModelEquipModifier(type))
-    this.addEquippedItem('WEAPON', this.weaponEquipItem)
-}
-
-export function assignShield(this: CharacterModel, type: number, matIndex: number) {
-    this.addEquippedItem('SHIELD', new EquipItem(EquipManager.itemTypes.get(type)!, matIndex, this, this.skeleton!.bones.find((b) => b.id === 'Bone.012')!, null, null, null, getCharacterModelEquipModifier(type)))
-}
-
 export function removeEquippedItem(this: CharacterModel, slot: string) {
     const removeModelSlot = (modelSlot: string) => {
         const item = this.equipSet.get(modelSlot)
@@ -136,11 +103,6 @@ export function removeEquippedItem(this: CharacterModel, slot: string) {
         }
         case 'LEGS': {
             this.outfit?.reset()
-            break
-        }
-        case 'NECKLACE':
-        case 'L_RING':
-        case 'R_RING': {
             break
         }
     }

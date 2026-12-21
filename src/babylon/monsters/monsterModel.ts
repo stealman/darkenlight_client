@@ -175,7 +175,7 @@ export class MonsterModel implements EquipBearer {
 
     assignRhand(type: number, matIndex: number, scale = Vector3.One(), rotation: Vector3 | null, position: Vector3 | null) {
         this.weaponEquipItem = new EquipItem(EquipManager.itemTypes.get(type)!, matIndex, this, this.getRhandBone(type), scale, rotation, position,
-            null, this.type.weapon?.trail)
+            this.type.weapon?.trail)
         this.addHandEquipment(this.weaponEquipItem)
     }
 

@@ -421,8 +421,7 @@ test('weapon trail follows the rendered tip for item offsets and full bone attac
         const parent = {worldMatrix: Matrix.Translation(2, 1, 3), rotationQuaternion: Quaternion.Identity(),
             getMasterNode: () => mesh, getOwnerId: () => 1}
         const item = new EquipItem(type, 0, parent, bone, new Vector3(0.8, 1.1, 0.7), new Vector3(0.4, 0.7, 0.9),
-            new Vector3(0.3, -0.1, 0.2), {position: new Vector3(0.05, 0.15, 0.03),
-                rotation: new Vector3(0.1, 0.8, 0), scale: new Vector3(1, 1.3, 0.7)},
+            new Vector3(0.3, -0.1, 0.2),
             {radius: 0.13, samples: 16, fadeDuration: 110})
         EquipManager.equippedItems.set(type, new Set([item]))
         skeleton.prepare()

@@ -1,7 +1,7 @@
 import type { IdlePreparation } from '@/babylon/scene/idlePreparation'
-import { assignEquippedItems, clearAllEquippedItems, assignArmor, assignLeftPauldron, assignRightPauldron, assignWeapon, assignShield, removeEquippedItem } from './characterModelEquipment'
+import { assignEquippedItems, clearAllEquippedItems, removeEquippedItem } from './characterModelEquipment'
 import { getContainer, preload, queueAppearance, configureBodyTransform, prepareAnimations, instantiate, release } from './characterModelPool'
-import { AbstractMesh, AnimationGroup, Matrix, Mesh, Quaternion, TargetedAnimation, InstantiatedEntries, Observer, Scene, Skeleton, Sound, TransformNode, Vector3 } from '@babylonjs/core'
+import { AbstractMesh, AnimationGroup, Matrix, Mesh, TargetedAnimation, InstantiatedEntries, Observer, Scene, Skeleton, Sound, TransformNode, Vector3 } from '@babylonjs/core'
 import { AudioManager, FootStepSpeeds, FootStepTypes } from '@/babylon/audio/audioManager'
 import { AnimTransition } from '@/babylon/animations/animation'
 import { Lights } from '@/babylon/scene/lights'
@@ -14,7 +14,6 @@ import { EquipSlotModelsCb, isMagicWeaponModel, WeaponCategories, WeaponTypes } 
 import type { Item } from '@/data/items/item'
 import { Utils } from '@/utils/utils'
 import { AudioUtils } from '@/babylon/audio/audioUtils'
-import { getCharacterModelEquipModifier } from '@/babylon/character/characterModelEquipModifiers'
 import { Settings } from '@/settings/settings'
 import { ActiveMeshFreezer } from '@/babylon/scene/activeMeshFreezer'
 import { waitForActorVisualPreparation } from '@/babylon/scene/actorVisualPreparation'
@@ -42,7 +41,6 @@ interface CharacterModelAppearance {
 
 export class CharacterModel implements EquipBearer {
     outfit?: CharacterOutfit
-    private readonly gender: CharacterGender
     private readonly bodyGender: CharacterGender
     private readonly renderHelmet: boolean
     parent: Character
@@ -58,7 +56,6 @@ export class CharacterModel implements EquipBearer {
     modelYAngleOffset: number = (Math.PI * 1) / 4
     modelRotation: number = 0
     worldMatrix: Matrix = Matrix.Identity()
-    rotationQuaternion: Quaternion = Quaternion.Identity()
 
     skeleton: Skeleton | undefined
     lhandNode: TransformNode = new TransformNode('lhandNode')
@@ -107,19 +104,16 @@ export class CharacterModel implements EquipBearer {
     actualStepSound: Sound | null = null
     footStepSounds: Map<string, Sound> = new Map()
 
-    constructor(parent: Character, appearance: CharacterModelAppearance = {}, private readonly uniformAppearance = true) {
+    constructor(parent: Character, appearance: CharacterModelAppearance = {}) {
         this.parent = parent
         this.bodyGender = parent.gender === 'F' ? 'F' : 'M'
-        this.gender = this.uniformAppearance ? 'M' : this.bodyGender
         this.renderHelmet = appearance.renderHelmet ?? parent.rendersHelmet ?? false
         this.node.position.copyFrom(this.parent.pos)
         this.nameTextNode = new TransformNode('nameTextNode' + this.parent.id)
     }
 
-    static async create(data: Character, init: boolean, entries?: InstantiatedEntries, appearance?: CharacterModelAppearance): Promise<CharacterModel> {
-        // FPS comparison: keep equipment fitting fixed.
-        const model = new CharacterModel(data, appearance, !entries)
-        if (entries) model.instantiatedEntries = entries
+    static async create(data: Character, init: boolean, appearance?: CharacterModelAppearance): Promise<CharacterModel> {
+        const model = new CharacterModel(data, appearance)
         if (init) await model.initAsync()
         return model
     }
@@ -148,13 +142,13 @@ export class CharacterModel implements EquipBearer {
         // models are instantiated behind the loading overlay and only enabled
         // when their character first enters the viewport.
         await Promise.all([
-            this.instantiatedEntries ? undefined : getContainer(scene, this.bodyGender),
+            getContainer(scene, this.bodyGender),
             loadCharacterHead(scene, this.parent.headTypeId, this.bodyGender),
         ])
             .then(async ([container, headType]) => {
                 if (!this.parent.isMyChar()) await waitForActorVisualPreparation(scene)
                 if (this.node.isDisposed() || scene.isDisposed) return
-                const result = this.instantiatedEntries ?? instantiate(scene, this.bodyGender, container!)
+                const result = instantiate(scene, this.bodyGender, container)
                 this.instantiatedEntries = result
                 this.model = result.rootNodes[0] as AbstractMesh
                 this.model.parent = this.node
@@ -172,7 +166,7 @@ export class CharacterModel implements EquipBearer {
                     // frozen would stay missing until the next invalidation.
                     mesh.alwaysSelectAsActiveMesh = true
                     mesh.material = material
-                    if (container && mesh instanceof Mesh && mesh.skeleton && mesh.geometry) {
+                    if (mesh instanceof Mesh && mesh.skeleton && mesh.geometry) {
                         this.outfit = new CharacterOutfit(mesh, this.bodyGender)
                     }
                     mesh.receiveShadows = true
@@ -227,7 +221,7 @@ export class CharacterModel implements EquipBearer {
                 prepareHumanSkeleton(this.skeleton)
                 this.lhandNode.attachToBone(this.skeleton.bones.find((b) => b.id === 'Bone.012')!, this.model) // Lhand 012
                 this.rhandNode.attachToBone(this.skeleton.bones.find((b) => b.id === 'Bone.009')!, this.model) // Rhand 009
-                const head = new EquipItem(headType, 0, this, this.skeleton.bones.find(b => b.id === 'Bone.002')!, null, null, null)
+                const head = new EquipItem(headType, 0, this, this.skeleton.bones.find(b => b.id === 'Bone.002')!)
                 head.attachUsingFullBoneTransform(characterHeadMatrix(getCharacterHeadType(this.parent.headTypeId, this.bodyGender).fitting))
                 head.castsOutdoorShadow = this.parent.isMyChar()
                 this.equipSet.set('FACE', head)
@@ -240,7 +234,6 @@ export class CharacterModel implements EquipBearer {
         if (this.node.isDisposed()) return
         if (this.model) {
             this.worldMatrix.copyFrom(this.model.computeWorldMatrix(true))
-            this.worldMatrix.decompose(undefined, this.rotationQuaternion)
         }
         this.assignEquippedItems()
         this.initialized = true
@@ -267,36 +260,45 @@ export class CharacterModel implements EquipBearer {
         return clearAllEquippedItems.call(this)
     }
 
+    private equipOnBone(slot: string, type: number, matIndex: number, boneId: string) {
+        const bone = this.skeleton!.bones.find(b => b.id === boneId)!
+        const item = new EquipItem(EquipManager.itemTypes.get(type)!, matIndex, this, bone)
+        this.addEquippedItem(slot, item)
+        return item
+    }
+
     assignArmor(type: number, matIndex: number) {
-        return assignArmor.call(this, type, matIndex)
+        this.outfit?.setBreastplate(true)
+        this.equipOnBone('BODY', type, matIndex, 'Bone.001')
     }
 
     assignHelmet(type: number, matIndex: number) {
         // Players and bots keep helmet stats without displaying the mesh.
         if (!this.renderHelmet) return
-        this.addEquippedItem('HEAD', new EquipItem(EquipManager.itemTypes.get(type)!, matIndex, this, this.skeleton!.bones.find((b) => b.id === 'Bone.002')!, null, null, null, getCharacterModelEquipModifier(type)))
+        this.equipOnBone('HEAD', type, matIndex, 'Bone.002')
     }
 
     assignLeftPauldron(type: number, matIndex: number) {
-        return assignLeftPauldron.call(this, type, matIndex)
+        this.equipOnBone('LEFT_PAULDRON', type, matIndex, 'Bone.010')
     }
 
     assignRightPauldron(type: number, matIndex: number) {
-        return assignRightPauldron.call(this, type, matIndex)
+        this.equipOnBone('RIGHT_PAULDRON', type, matIndex, 'Bone.003')
     }
 
     assignWeapon(type: number, matIndex: number) {
-        return assignWeapon.call(this, type, matIndex)
+        this.weaponEquipItem = this.equipOnBone('WEAPON', type, matIndex, 'Bone.009')
     }
 
     assignShield(type: number, matIndex: number) {
-        return assignShield.call(this, type, matIndex)
+        this.equipOnBone('SHIELD', type, matIndex, 'Bone.012')
     }
 
     addEquippedItem(slot: string, item: EquipItem) {
         const modelId = item.type.id
         const usesBodyFitting = slot === 'BODY' || slot === 'HEAD' || isLeatherArmorModelId(modelId) || isMagicWeaponModel(modelId)
-        const fittingGender = usesBodyFitting ? this.bodyGender : this.gender
+        // Metal shoulders, shields and ordinary weapons share the standard rig.
+        const fittingGender = usesBodyFitting ? this.bodyGender : 'M'
         applyCharacterEquipmentFitting(this.node.getScene(), slot, item, fittingGender)
         item.castsOutdoorShadow = this.parent.isMyChar() && (slot === 'WEAPON' || slot === 'SHIELD')
         this.equipSet.set(slot, item)
@@ -334,10 +336,7 @@ export class CharacterModel implements EquipBearer {
         }
         this.resolveModelHeight(timeRate)
 
-        if (this.model) {
-            this.worldMatrix = this.model!.getWorldMatrix()
-            this.worldMatrix.decompose(undefined, this.rotationQuaternion, undefined)
-        }
+        if (this.model) this.worldMatrix = this.model.getWorldMatrix()
 
         if (this.weaponEquipItem) {
             const now = Date.now()
@@ -355,10 +354,6 @@ export class CharacterModel implements EquipBearer {
             }
             this.weaponEquipItem.setWeaponEffect(show ? enchant : undefined, progress)
         }
-        // Joint attachments are sampled by EquipManager after Babylon animates the skeleton.
-        this.equipSet.forEach(item => {
-            if (!item.attachmentWorldMatrix) item.onFrame()
-        })
     }
 
     startWalkAnimation(speedRatio: number) {

@@ -362,7 +362,7 @@ export async function mountAdminUtils() {
         // atlases as the game. Keep preview effects local to this scene.
         const createModel = async (gender: 'M' | 'F') => {
             await preloadCharacterEquipmentFitting(scene, gender, weathering)
-            const character = await CharacterModel.create(createPreviewCharacter(gender), true, undefined, { renderHelmet: true })
+            const character = await CharacterModel.create(createPreviewCharacter(gender), true, { renderHelmet: true })
             if (!character.model || !character.skeleton || !character.outfit) throw new Error('Character preview did not initialize')
             return character
         }
@@ -552,13 +552,8 @@ export async function mountAdminUtils() {
         window.setTimeout(() => status.classList.add('admin-utils__status--hidden'), 1200)
 
         scene.onBeforeRenderObservable.add(() => {
-            model.model?.computeWorldMatrix(true)
-            if (model.model) {
-                model.worldMatrix.copyFrom(model.model.getWorldMatrix())
-                model.worldMatrix.decompose(undefined, model.rotationQuaternion, undefined)
-            }
+            if (model.model) model.worldMatrix.copyFrom(model.model.computeWorldMatrix(true))
             model.skeleton?.prepare()
-            model.equipSet.forEach((item) => item.onFrame())
             weaponEffects.onFrame(Date.now(), Math.min(0.1, engine.getDeltaTime() / 1000))
             EquipManager.onFrame()
         })

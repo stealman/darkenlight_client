@@ -1,6 +1,5 @@
 import { Matrix, Quaternion, Vector2, Vector3 } from '@babylonjs/core'
 import { getCharacterWeaponScale } from '@/babylon/character/characterEquipmentFitting'
-import { getCharacterModelEquipModifier } from '@/babylon/character/characterModelEquipModifiers'
 import { getArmorEquipScale } from '@/babylon/item/codebook/armorEquipScales'
 import { EquipItemType, EquipManager, EquipThinInstance } from '@/babylon/item/equipManager'
 import { WorldDataManager } from '@/data/worldDataManager'
@@ -62,7 +61,7 @@ class EquipmentDecorationInstance implements EquipThinInstance {
         const {category, modelId} = this.data
         const scale = category === 'ARMOR'
             ? getArmorEquipScale(modelId)
-            : getCharacterWeaponScale(mesh.getScene(), modelId) ?? getCharacterModelEquipModifier(modelId)?.scale
+            : getCharacterWeaponScale(mesh.getScene(), modelId)
         if (scale) Matrix.ScalingToRef(scale.x, scale.y, scale.z, this.scaleMatrix)
     }
 

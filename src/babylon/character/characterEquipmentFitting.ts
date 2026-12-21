@@ -12,7 +12,7 @@ interface EquipmentFitting {
     equipment: Record<string, Transform>
     pauldrons: Record<string, { left: Transform, right: Transform }>
     weaponAttachment?: { correction: number[] }
-    hair?: Record<string, Transform>
+    hair: Transform
 }
 
 interface FittedEquipment {
@@ -33,7 +33,7 @@ export function getCharacterWeaponScale(scene: Scene, modelId: number) {
 }
 
 export function getCharacterHairFitting(scene: Scene, gender: CharacterGender): EquipModelModifier {
-    const fitting = scenes.get(scene)?.get(gender)?.config.hair?.[1]
+    const fitting = scenes.get(scene)?.get(gender)?.config.hair
     return fitting
         ? {position: vector(fitting.position), rotation: vector(fitting.rotation), scale: vector(fitting.scale)}
         : {position: Vector3.Zero(), rotation: Vector3.Zero(), scale: Vector3.One()}
@@ -146,20 +146,20 @@ async function loadCharacterEquipmentFitting(scene: Scene, gender: CharacterGend
 
 export function applyCharacterEquipmentFitting(scene: Scene, slot: string, item: EquipItem, gender: CharacterGender = 'M') {
     const state = scenes.get(scene)?.get(gender)
-    if (!state) return
     const id = item.type.id
-    let fitting: Transform | undefined
-    if (slot === 'LEFT_PAULDRON' || slot === 'RIGHT_PAULDRON') {
-        fitting = state.config.pauldrons[id]?.[slot === 'LEFT_PAULDRON' ? 'left' : 'right']
-    } else {
-        fitting = state.config.equipment[id]
-    }
+    if (!state) throw new Error(`Missing character equipment fitting for ${gender}`)
     if (slot === 'WEAPON') {
-        const modifier = fitting ? matrix(fitting) : item.modelModifierMatrix ?? Matrix.Identity()
+        const fitting = state.config.equipment[id]
+        const modifier = fitting ? matrix(fitting) : Matrix.Identity()
         const correction = state.config.weaponAttachment ? Matrix.FromArray(state.config.weaponAttachment.correction) : null
         item.attachUsingFullBoneTransform(getCharacterWeaponAttachmentMatrix(modifier, correction), false)
-    } else if (fitting) {
-        item.type = state.sources.get(id) ?? item.type
-        item.attachUsingFullBoneTransform(matrix(fitting))
+        return
     }
+    const fitting = slot === 'LEFT_PAULDRON' || slot === 'RIGHT_PAULDRON'
+        ? state.config.pauldrons[id]?.[slot === 'LEFT_PAULDRON' ? 'left' : 'right']
+        : state.config.equipment[id]
+    const source = state.sources.get(id)
+    if (!fitting || !source) throw new Error(`Missing ${gender} fitting for ${slot} model ${id}`)
+    item.type = source
+    item.attachUsingFullBoneTransform(matrix(fitting))
 }

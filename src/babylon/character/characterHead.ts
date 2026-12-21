@@ -8,14 +8,14 @@ import { Settings } from '@/settings/settings'
 import { attachHeadHair } from './characterHeadHair'
 import { getCharacterHairFitting, preloadCharacterEquipmentFitting } from './characterEquipmentFitting'
 
-// Raw GLB coordinates -> Head joint coordinates. Tune in adminUtils (radians).
-export const HUMAN_HEAD_FITTING: EquipModelModifier = {
+// Raw GLB coordinates -> Head joint coordinates (radians).
+const HUMAN_HEAD_FITTING: EquipModelModifier = {
     scale: new Vector3(1.34, 1.3, 1.3),
     position: new Vector3(0.03, -0.01, 0.2),
     rotation: new Vector3(0, 0, 0),
 }
 
-export const HUMAN_FEMALE_HEAD_FITTING: EquipModelModifier = {
+const HUMAN_FEMALE_HEAD_FITTING: EquipModelModifier = {
     scale: new Vector3(1.25, 1.25, 1.25),
     position: new Vector3(0.02, -0.12, 0.16),
     rotation: new Vector3(0, 0, 0),

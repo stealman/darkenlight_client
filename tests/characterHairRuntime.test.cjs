@@ -48,7 +48,6 @@ async function checkHairRuntime(detail, gender) {
         '@/settings/settings': {Settings},
         '@/data/myPlayer': {MyPlayer: {myChar: null}},
         '@/data/items/item': {EquipItemSlots: {HEAD: 'HEAD'}, EquipSlotModelsCb: {HELM: {modelId: 1100}, CHAIN_COIF: {modelId: 2100}}},
-        '@/babylon/character/characterModelEquipModifiers': {getCharacterModelEquipModifier: () => null},
         '@/babylon/scene/actorVisualPreparation': {waitForActorVisualPreparation: async () => {}},
         '@/babylon/scene/activeMeshFreezer': {ActiveMeshFreezer: {setSkeletonActive() {}}},
         '@/babylon/scene/lights': {Lights: {
@@ -65,6 +64,7 @@ async function checkHairRuntime(detail, gender) {
     deps['@/babylon/character/characterMaterial'] = material
     const appearance = load('babylon/character/characterAppearance.ts', deps)
     const hair = load('babylon/character/characterHair.ts', {...deps, './characterAppearance': appearance})
+    deps['@/babylon/item/armorWeathering'] = load('babylon/item/armorWeathering.ts', deps)
     const equipmentFitting = load('babylon/character/characterEquipmentFitting.ts', deps)
     const headHair = load('babylon/character/characterHeadHair.ts', {...deps, './characterMaterial': material})
     const head = load('babylon/character/characterHead.ts', {
@@ -80,19 +80,24 @@ async function checkHairRuntime(detail, gender) {
     } finally {
         global.fetch = originalFetch
     }
+    const body = await readGlb(human + suffix)
     const {CharacterModel} = load('babylon/character/characterModel.ts', {...deps,
+        '@/babylon/loadActorTemplate': {loadActorTemplate: async () => body},
+        './characterOutfit': {
+            ...load('babylon/character/characterOutfit.ts', deps),
+            loadOutfits: async () => {},
+        },
         './characterMaterial': material, './characterHead': head, './characterHair': hair,
         './humanModelRig': load('babylon/character/humanModelRig.ts', deps),
         './characterEquipmentFitting': equipmentFitting,
     })
     const models = []
     try {
-        const body = await readGlb(human + suffix)
         for (let index = 0; index < 2; index++) {
             const owner = {id: index + 1, pos: new core.Vector3(index * 3, 0, 0), logicYpos: 0, insideView: true,
                 gender, headTypeId: 1, hairTypeId: 1, hairColorId: index ? 12 : 1,
                 equipSet: new Map(), getModelHeight: () => 2, isMyChar: () => index === 0}
-            models.push(await CharacterModel.create(owner, true, body.instantiateModelsToScene(undefined, false, {doNotInstantiate: true})))
+            models.push(await CharacterModel.create(owner, true))
         }
         const face = model => model.equipSet.get('FACE')
         const type = face(models[0]).type
@@ -165,7 +170,7 @@ async function checkHairRuntime(detail, gender) {
         const createWithHeadgear = async (modelId, hairTypeId) => {
             const owner = {...models[1].parent, id: models.length + 1, hairTypeId,
                 equipSet: new Map([['HEAD', {modelId, materialId: 1}]])}
-            const model = await CharacterModel.create(owner, true, body.instantiateModelsToScene(undefined, false, {doNotInstantiate: true}))
+            const model = await CharacterModel.create(owner, true)
             models.push(model)
             return model
         }

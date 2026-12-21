@@ -33,15 +33,14 @@ test('neutral preview equipment follows authored bones with no additional rotati
         const skeleton = entries.skeletons[0]
         const mesh = root.getChildMeshes().find(mesh => mesh.skeleton === skeleton)
         const parent = {worldMatrix: Matrix.Identity(), rotationQuaternion: Quaternion.Identity()}
+        const names = ['Body', 'Head', 'Arm.L', 'Arm.R', 'Hand.L', 'Hand.R']
         const type = {
-            count: 8, cbData: {matCols: 1, matRows: 1, resolveMaterialAtlasIndex: () => 0},
-            mesh: {thinInstanceBufferUpdated() {}, getWorldMatrix: () => Matrix.IdentityReadOnly}, instanceBuffer: new Float32Array(8 * 16),
+            count: names.length, cbData: {matCols: 1, matRows: 1, resolveMaterialAtlasIndex: () => 0},
+            mesh: {thinInstanceBufferUpdated() {}, getWorldMatrix: () => Matrix.IdentityReadOnly}, instanceBuffer: new Float32Array(names.length * 16),
             uvBufferDirty: false, ensureThinBuffers() {},
         }
-        const names = ['Body', 'Head', 'Arm.L', 'Arm.R', 'Hand.L', 'Hand.R', 'UpperLeg.L', 'UpperLeg.R']
         const items = names.map(name => {
-            const item = new EquipItem(type, 0, parent, skeleton.bones.find(bone => bone.name === name),
-                new Vector3(1, 1, -1), new Vector3(0, Math.PI / 2, 0), Vector3.One(), null)
+            const item = new EquipItem(type, 0, parent, skeleton.bones.find(bone => bone.name === name))
             item.attachUsingFullBoneTransform(Matrix.Identity(), false)
             return item
         })
@@ -74,7 +73,7 @@ test('neutral preview equipment follows authored bones with no additional rotati
         parent.worldMatrix.decompose(undefined, parent.rotationQuaternion)
         const hand = skeleton.bones.find(bone => bone.name === 'Hand.R')
         const weaponType = {...type, count: 1, instanceBuffer: new Float32Array(16)}
-        const weapon = new EquipItem(weaponType, 0, parent, hand, null, null, null)
+        const weapon = new EquipItem(weaponType, 0, parent, hand)
         weapon.attachUsingFullBoneTransform(getCharacterWeaponAttachmentMatrix(Matrix.Identity(), Matrix.FromArray(weaponAttachment.correction)), false)
         EquipManager.equippedItems.clear()
         EquipManager.equippedItems.set(weaponType, new Set([weapon]))

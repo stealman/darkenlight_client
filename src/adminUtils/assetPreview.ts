@@ -900,9 +900,7 @@ export async function installAssetPreview(
         monster.equipSet.forEach(item => item.onFrame())
         if (comparison?.model?.isEnabled()) {
             comparison.worldMatrix.copyFrom(comparison.model.computeWorldMatrix(true))
-            comparison.worldMatrix.decompose(undefined, comparison.rotationQuaternion)
             comparison.skeleton?.prepare()
-            comparison.equipSet.forEach(item => item.onFrame())
         }
     })
     return indoor.refreshCharacter

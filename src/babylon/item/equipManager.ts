@@ -44,10 +44,7 @@ export class EquipItem {
     scale: Vector3
     itemRotation: Quaternion | null = null
     itemPosition: Vector3 | null = null
-    localPosition: Vector3 = Vector3.Zero()
-    boneRotationQuaternion: Quaternion = Quaternion.Identity()
     scaleMatrix: Matrix = Matrix.Identity()
-    modelModifierMatrix: Matrix | null = null
     attachmentWorldMatrix: Matrix | null = null
     private attachmentLocalMatrix: Matrix | null = null
     private attachmentUsesJoint = true
@@ -68,12 +65,10 @@ export class EquipItem {
     hasSwordParticles: boolean = false
     particleSystem: GPUParticleSystem | null = null
 
-    private inverseRestMatrix = Matrix.Identity()
-    private parentRotMatrix = new Matrix()
-    private tmpOffset = new Vector3()
+    private monsterOffset?: {inverseRest: Matrix, vector: Vector3}
 
-    constructor(type: EquipItemType, matIndex: number, parent: EquipBearer, bone: Bone, scale: Vector3 | null, rotation: Vector3 | null,
-                position: Vector3 | null, modelModifier: EquipModelModifier | null = null, private readonly trailProfile?: WeaponTrailProfile) {
+    constructor(type: EquipItemType, matIndex: number, parent: EquipBearer, bone: Bone, scale: Vector3 | null = null,
+                rotation: Vector3 | null = null, position: Vector3 | null = null, private readonly trailProfile?: WeaponTrailProfile) {
         if (!bone && typeof window !== 'undefined') {
             const message = `Chybí kost: ${parent.getEquipmentDebugLabel?.() ?? `objekt ${parent.getOwnerId()}`}; vybavení ${type.cbData.name} (ID ${type.id})`
             // Report at attachment time, before the anonymous per-frame error.
@@ -84,38 +79,17 @@ export class EquipItem {
         this.type = type.materialBatches?.get(matIndex) ?? type
         this.parent = parent
         this.bone = bone
-        this.scale = scale ? scale : Vector3.One()
-        this.itemPosition = position ? position : Vector3.Zero()
+        this.scale = scale ?? Vector3.One()
+        this.itemPosition = position ?? Vector3.Zero()
         this.itemRotation = rotation ? Quaternion.FromEulerVector(rotation) : null
-        if (bone) {
-            // Keep existing offsets in the model's rest-pose axes and world units.
-            // Use the authored rest pose, including on reused animated clones.
-            this.inverseRestMatrix.copyFrom(bone.getRestMatrix())
-            for (let ancestor = bone.getParent(); ancestor; ancestor = ancestor.getParent()) {
-                this.inverseRestMatrix.multiplyToRef(ancestor.getRestMatrix(), this.inverseRestMatrix)
-            }
-            this.inverseRestMatrix.invert()
-        }
         this.matVector = this.type.usesInstanceUvs === false
             ? Vector2.Zero()
             : this.getAtlasUvcOffsets(type.cbData.matCols, type.cbData.matRows, type.cbData.resolveMaterialAtlasIndex(matIndex))
-        this.scaleMatrix = Matrix.Scaling(this.scale.x, this.scale.y, this.scale.z)
-        if (modelModifier) {
-            this.modelModifierMatrix = Matrix.Compose(
-                modelModifier.scale,
-                Quaternion.FromEulerVector(modelModifier.rotation),
-                modelModifier.position,
-            )
-        }
+        if (scale) Matrix.ScalingToRef(scale.x, scale.y, scale.z, this.scaleMatrix)
     }
 
-    getAtlasUvcOffsets = (matCols: number, matsRows: number, matIndex: number, pad = 0) => {
-        const tileX = matIndex % matCols
-        const tileY = Math.floor(matIndex / matCols)
-
-        const matCol = (tileX) + pad
-        const matRow = (matsRows) - (tileY + (1 - pad))
-        return new Vector2(matCol, matRow)
+    private getAtlasUvcOffsets(matCols: number, matRows: number, matIndex: number) {
+        return new Vector2(matIndex % matCols, matRows - 1 - Math.floor(matIndex / matCols))
     }
 
     /**
@@ -164,29 +138,30 @@ export class EquipItem {
         if (matrix) this.updateBonePose(matrix)
     }
 
+    // Monster offsets are authored in rest-pose axes and world units.
+    // Only items using these offsets need the inverse bone hierarchy.
     private updateBonePose(m: Matrix) {
-        m.getTranslationToRef(this.localPosition)
-        Quaternion.FromRotationMatrixToRef(m, this.boneRotationQuaternion)
+        const rotation = this.parent.rotationQuaternion
+        if (!rotation) throw new Error(`Missing monster rotation for equipment ${this.type.id}`)
+        Quaternion.FromRotationMatrixToRef(m, this.quaternion)
+        rotation.multiplyToRef(this.quaternion, this.quaternion)
+        if (this.itemRotation) this.quaternion.multiplyToRef(this.itemRotation, this.quaternion)
 
-        // parentRot * boneRot
-        this.parent.rotationQuaternion.multiplyToRef(this.boneRotationQuaternion, this.quaternion)
-
-        // Apply specific item rotation
-        if (this.itemRotation) {
-            this.quaternion.multiplyToRef(this.itemRotation, this.quaternion)
+        m.getTranslationToRef(this.position)
+        Vector3.TransformCoordinatesToRef(this.position, this.parent.worldMatrix, this.position)
+        if (!this.itemPosition || this.itemPosition.equalsToFloats(0, 0, 0)) return
+        if (!this.monsterOffset) {
+            const rest = this.bone.getRestMatrix().clone()
+            for (let ancestor = this.bone.getParent(); ancestor; ancestor = ancestor.getParent()) {
+                rest.multiplyToRef(ancestor.getRestMatrix(), rest)
+            }
+            this.monsterOffset = {inverseRest: rest.invert(), vector: new Vector3()}
         }
-
-        // bone position do worldu parenta
-        Vector3.TransformCoordinatesToRef(this.localPosition, this.parent.worldMatrix, this.position)
-
-        // Carry the rest-pose offset with the bone, independently of item rotation.
-        if (this.itemPosition && !this.itemPosition.equalsToFloats(0, 0, 0)) {
-            Vector3.TransformNormalToRef(this.itemPosition, this.inverseRestMatrix, this.tmpOffset)
-            Vector3.TransformNormalToRef(this.tmpOffset, m, this.tmpOffset)
-            Matrix.FromQuaternionToRef(this.parent.rotationQuaternion, this.parentRotMatrix)
-            Vector3.TransformNormalToRef(this.tmpOffset, this.parentRotMatrix, this.tmpOffset)
-            this.position.addInPlace(this.tmpOffset)
-        }
+        const {inverseRest, vector} = this.monsterOffset
+        Vector3.TransformNormalToRef(this.itemPosition, inverseRest, vector)
+        Vector3.TransformNormalToRef(vector, m, vector)
+        vector.rotateByQuaternionToRef(rotation, vector)
+        this.position.addInPlace(vector)
     }
 
     transformMeshPointToRef(local: Vector3, result: Vector3) {
@@ -195,7 +170,6 @@ export class EquipItem {
             return
         }
         result.copyFrom(local)
-        if (this.modelModifierMatrix) Vector3.TransformCoordinatesToRef(result, this.modelModifierMatrix, result)
         result.multiplyInPlace(this.scale)
         result.rotateByQuaternionToRef(this.quaternion, result)
         result.addInPlace(this.position)
@@ -459,7 +433,6 @@ export interface EquipThinInstance {
     position: Vector3
     quaternion: Quaternion
     scaleMatrix: Matrix
-    modelModifierMatrix?: Matrix | null
     attachmentWorldMatrix?: Matrix | null
     updateAttachmentWorldMatrix?(): void
     updateSharedBoneAttachment?(): void
@@ -666,7 +639,6 @@ export const EquipManager = {
     _tmpPos: new Matrix(),
     _tmpRot: new Matrix(),
     _tmpWorld: new Matrix(),
-    _tmpModel: new Matrix(),
     _tmpHeadShadow: new Matrix(),
 
     async initialize(scene: Scene) {
@@ -798,12 +770,7 @@ export const EquipManager = {
                     Matrix.FromQuaternionToRef(item.quaternion, this._tmpRot)
 
                     this._tmpRot.multiplyToRef(this._tmpPos, this._tmpWorld)
-                    if (item.modelModifierMatrix) {
-                        item.modelModifierMatrix.multiplyToRef(item.scaleMatrix, this._tmpModel)
-                        this._tmpModel.multiplyToRef(this._tmpWorld, this._tmpWorld)
-                    } else {
-                        item.scaleMatrix.multiplyToRef(this._tmpWorld, this._tmpWorld)
-                    }
+                    item.scaleMatrix.multiplyToRef(this._tmpWorld, this._tmpWorld)
                 }
                 const instance = item.attachmentWorldMatrix ?? this._tmpWorld
                 instance.copyToArray(type.instanceBuffer, i * 16)
@@ -837,7 +804,7 @@ export interface EquipBearer {
     getSharedAttachmentJoint?(bone: Bone): Matrix | undefined
     getSharedAttachmentBoneMatrix?(bone: Bone): Matrix | undefined
     worldMatrix: Matrix
-    rotationQuaternion: Quaternion
+    rotationQuaternion?: Quaternion
     getOwnerId(): number
     getMasterNode(): TransformNode | undefined
 }
