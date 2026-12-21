@@ -17,11 +17,11 @@ function bakeNext() {
     const next = pending.pop()
     if (!next) { worker.postMessage({type: 'complete'}, []); return }
     const chunk = build(detail, next)
-    const {grid, rock, decorations, shadow} = chunk
+    const {grid, rock, decorations} = chunk
     worker.postMessage({type: 'chunk', chunk}, [
         grid.heights.buffer, grid.walkable.buffer, rock.positions.buffer, rock.indices.buffer, rock.normals.buffer,
         rock.surface.buffer, rock.ranges.buffer, rock.biomeWeights.buffer,
-        decorations.rocks.buffer, decorations.mist.buffer, shadow.positions.buffer, shadow.indices.buffer,
+        decorations.rocks.buffer, decorations.mist.buffer,
     ])
     setTimeout(bakeNext, 0)
 }

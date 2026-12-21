@@ -212,7 +212,7 @@ test('a failed starter mine run resets on local runtime startup and preserves th
     assert.ok(record._id.equals(fallen._id))
     assert.deepEqual([record.id, record.name, record.class, record.gender], [8, 'Test Miner', 'MYSTIC', 'F'])
     assert.deepEqual(record.story, {awakening: 'pending'})
-    assert.deepEqual([record.gameData.world, record.gameData.x, record.gameData.z], [2, 97, 74])
+    assert.deepEqual([record.gameData.world, record.gameData.x, record.gameData.z], [2, 96, 71])
     assert.ok(record.gameData.hp > 0)
     assert.equal(record.gameData.deadAt, undefined)
     assert.equal(record.gameData.emeralds, 0)

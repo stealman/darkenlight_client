@@ -36,6 +36,7 @@ import {
 import { EffectTarget } from '@/babylon/gfx/characterEffect'
 import { GfxManager } from '@/babylon/gfx/gfxManager'
 import { PotionConsumeEffect } from '@/babylon/gfx/potionConsumeEffect'
+import { BandageEffect } from '@/babylon/gfx/bandageEffect'
 import { MagicArrowEffect } from '@/babylon/gfx/magicArrowEffect'
 import { MagicArrow } from '@game/game/spells/magicArrow'
 import { BurningFlamesCharge } from '@/babylon/gfx/burningFlamesCharge'
@@ -127,7 +128,6 @@ class Character implements Attackable, EffectTarget {
     lastCombatActivityTime: number = 0
 
     healingActive: boolean = false
-    healSelf: boolean = false
     healingStartTime: number = 0
     healingEndTime: number = 0
 
@@ -601,8 +601,14 @@ class Character implements Attackable, EffectTarget {
     startHealing(data: HealingMessage) {
         this.healingActive = true
         this.healingStartTime = Date.now()
-        this.healingEndTime = Date.now() + data.dur
-        this.healSelf = data.tgt === this.id && data.tp === 'C'
+        this.healingEndTime = this.healingStartTime + data.dur
+        const target = Utils.getAttackTargetByTypeAndId(data.tp, data.tgt)
+        if (!target) return
+
+        const startedAt = this.healingStartTime
+        GfxManager.addEffect(new BandageEffect(target, target === this, data.dur, () =>
+            this.healingActive && this.healingStartTime === startedAt && !this.dead && target.hpPercent > 0 &&
+            (!this.isMyChar() || MyPlayer.activeAction === CharacterActions.HEAL)), startedAt)
     }
 
     startTimedAction(type: string, data: CharacterTimedActionData) {

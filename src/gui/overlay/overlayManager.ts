@@ -99,7 +99,6 @@ export const OverlayManager = {
         this.renderItemGainNumbers(time)
         indicators.renderDamagedBars(time)
         indicators.renderMonsterAggroAlerts(time)
-        indicators.renderHealingMarkers(time)
         labels.renderSpeech(time)
         GmOreTierOverlay.onFrame(this.overlayCtx!)
         TreeLevelOverlay.onFrame(this.overlayCtx!)
@@ -260,7 +259,6 @@ export const OverlayManager = {
     onResize() {
         const dpr = window.devicePixelRatio || 1
         labels.invalidateTextRasters()
-        indicators.onResize()
         this.overlayCanvas.width = this.overlayCanvas.clientWidth * dpr
         this.overlayCanvas.height = this.overlayCanvas.clientHeight * dpr
 

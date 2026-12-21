@@ -156,7 +156,7 @@ function loadCavernSurface(chunks, decoration) {
         '../../../../../server/darkenlight_server/src/world/cavernTerrain': terrainDefinitions})
 }
 
-test('archway banks raise real terrain and its shadow across a chunk edge', () => {
+test('archway banks raise the rock and height grid together across a chunk edge', () => {
     const chunks = load('cavernChunks')
     const decoration = load('cavernDecoration', {'./cavernChunks': chunks})
     const surface = loadCavernSurface(chunks, decoration)
@@ -180,10 +180,7 @@ test('archway banks raise real terrain and its shadow across a chunk edge', () =
             const raised = sampleCavernGrid(raisedLeft.grid, 31.5, z)
             assert.ok(raised > base + 0.4)
             assert.equal(raised, sampleCavernGrid(raisedRight.grid, 31.5, z))
-            const {positions, y} = raisedLeft.shadow
-            const shadowVertex = positions.findIndex((value, i) => i % 3 === 0 && value === 15.5 && positions[i + 2] === z - 16)
-            assert.ok(shadowVertex >= 0)
-            assert.ok(Math.abs(positions[shadowVertex + 1] + y - raised) < 0.00001)
+            assert.equal(edge(raisedLeft, 31.5).get(z)[0], raised)
         }
         assert.deepEqual(raisedLeft.grid.walkable, left.grid.walkable)
         assert.equal(sampleCavernGrid(raisedLeft.grid, 31, 20.5, true), sampleCavernGrid(left.grid, 31, 20.5, true))
@@ -499,7 +496,6 @@ test('baked cavern chunks share terrain heights, collision and lighting normals 
     }
     assert.ok(chunks.sampleCavernGrid(right.grid, 34, 4, true) - chunks.sampleCavernGrid(left.grid, 29, 4, true) > 0.8)
     assert.equal(chunks.sampleCavernGrid(right.grid, 32, 9, true), undefined)
-    assert.ok(right.shadow.indices.length < right.rock.indices.length / 4)
 })
 
 test('cavern walls occlude low views from outside without adding walls along chunk seams', () => {
@@ -641,6 +637,89 @@ test('cavern batches draw only visible ranges and merge adjacent quadrants witho
     } finally { engine.dispose() }
 })
 
+test('cavern shadows simplify floors, retain wall relief and select patches separately for each light', async () => {
+    const core = await import('@babylonjs/core')
+    const chunks = load('cavernChunks')
+    const decoration = load('cavernDecoration', {'./cavernChunks': chunks})
+    const deps = {'./cavernChunks': chunks, './cavernDecoration': decoration}
+    const {prepareCavernChunks} = load('cavernChunkBaker', {...deps, './rockyCavernSurface': loadCavernSurface(chunks, decoration)})
+    const regions = load('cavernRegionData', deps)
+    const {CavernDrawBatch} = load('cavernDrawBatch', {
+        ...deps, '@babylonjs/core': core, './cavernShadow': load('cavernShadow', deps),
+        '@/babylon/scene/activeMeshFreezer': {ActiveMeshFreezer: {invalidate() { assert.fail('shadow draws changed the camera batch') }}},
+    })
+    const bake = prepareCavernChunks({seed: 183, tiles: Array.from({length: 32}, () =>
+        Array.from({length: 32}, (_, z) => z < 6 ? 'VOID' : 0))})
+    const engine = new core.NullEngine()
+    const scene = new core.Scene(engine)
+    try {
+        new core.FreeCamera('camera', core.Vector3.Zero(), scene)
+        const origin = new core.TransformNode('origin', scene)
+        origin.position.set(64, 0, 96)
+        const generator = (x, z, range) => {
+            const light = new core.SpotLight('spot', new core.Vector3(x, 3.5, z), core.Vector3.Down(), 2, 3, scene)
+            light.parent = origin
+            light.range = range
+            return new core.ShadowGenerator(64, light)
+        }
+        const player = generator(8, 9, 15), fire = generator(28, 27, 6)
+        for (const detail of ['MEDIUM', 'HIGH']) {
+            const source = bake(detail, {x: 0, z: 0})
+            const chunk = regions.decodeCavernRegion(regions.encodeCavernRegion(source), '0:0')
+            const {rock} = chunk
+            const mesh = new core.Mesh('rock', scene)
+            mesh.parent = origin
+            mesh.setVerticesData('position', rock.positions)
+            mesh.setIndices(rock.indices, null, true)
+            mesh.freezeWorldMatrix()
+            const batch = new CavernDrawBatch(mesh, rock.ranges)
+            const caster = batch.createShadowCaster(scene.defaultMaterial, chunk, player, [fire])
+            assert.equal(caster.getVertexBuffer('position'), mesh.getVertexBuffer('position'))
+            assert.equal(caster.layerMask, 0)
+            assert.equal(caster.isPickable, false)
+            assert.ok(caster.getTotalIndices() < rock.indices.length / 2)
+            const original = caster.getIndices().slice()
+            const boundary = indices => {
+                // Interior edges cancel in pairs. A crack would add unmatched edges.
+                const edges = new Set()
+                const edge = (a, b) => {
+                    if (!edges.delete(b * mesh.getTotalVertices() + a)) edges.add(a * mesh.getTotalVertices() + b)
+                }
+                for (let i = 0; i < indices.length; i += 3) {
+                    const a = indices[i], b = indices[i + 1], c = indices[i + 2]
+                    if (rock.surface[a * 4 + 2] !== 0) continue
+                    edge(a, b)
+                    edge(b, c)
+                    edge(c, a)
+                }
+                return edges
+            }
+            assert.deepEqual(boundary(original), boundary(rock.indices))
+            mesh.updateIndices(rock.indices.slice().reverse(), 0)
+            assert.deepEqual(caster.getIndices(), original, 'reveal cannot reorder the shadow patches')
+            const draw = generator => {
+                const map = generator.getShadowMap()
+                map.renderList = [caster]
+                map.onBeforeRenderObservable.notifyObservers(0)
+                assert.ok(caster.subMeshes.length <= 3)
+                return caster.subMeshes.flatMap(part => [...original.subarray(part.indexStart, part.indexStart + part.indexCount)])
+            }
+            const near = draw(player), far = draw(fire)
+            assert.ok(near.length > far.length && far.length > 0)
+            assert.ok(far.every(i => rock.positions[3 * i + 2] > 15))
+            assert.deepEqual(draw(player), near)
+            const light = player.getLight().getAbsolutePosition()
+            const ray = new core.Ray(light, new core.Vector3(0, -0.5, -5.5).normalize(), 10)
+            const hit = ray.intersectsMesh(caster)
+            assert.ok(hit.hit && hit.distance > 4 && hit.distance < 7, 'the wall still blocks the player light')
+            player.removeShadowCaster(caster)
+            fire.removeShadowCaster(caster)
+            caster.dispose()
+            mesh.dispose()
+        }
+    } finally { scene.dispose(); engine.dispose() }
+})
+
 test('cavern reveal blends foreground faces back to front and keeps the background opaque', async () => {
     const babylon = await import('@babylonjs/core')
     const {Mesh, NullEngine, Ray, Scene, Vector3, Vector4, VertexData} = babylon
@@ -771,7 +850,7 @@ test('archway cutouts track the target and player independently and start at the
     } finally { engine.dispose() }
 })
 
-test('packed regions preserve seams, walkability and shadow geometry at each detail', () => {
+test('packed regions preserve seams, walkability and rock geometry at each detail', () => {
     const chunks = load('cavernChunks')
     const decoration = load('cavernDecoration', {'./cavernChunks': load('cavernChunks')})
     const surface = loadCavernSurface(chunks, decoration)
@@ -789,24 +868,8 @@ test('packed regions preserve seams, walkability and shadow geometry at each det
         const source = bake(detail, {x: 0, z: 0})
         const encoded = regions.encodeCavernRegion(source)
         const restored = regions.decodeCavernRegion(encoded, key)
-        const shadowSubdivisions = detail === 'LOW' ? 3 : 2
-        const step = source.grid.subdivisions / shadowSubdivisions
-        const maxShadowQuads = (source.grid.columns - 1) / step * (source.grid.row - 1) / step
-        assert.ok(source.shadow.indices.length <= maxShadowQuads * 6, detail + ' shadow mesh uses the coarser grid')
-        const shadowX = source.grid.startX + 9 + 1 / shadowSubdivisions
-        const shadowZ = source.grid.startZ + 9
-        const center = chunks.CAVERN_CHUNK_SIZE / 2
-        const positions = source.shadow.positions
-        const shadowVertex = positions.findIndex((value, i) => i % 3 === 0
-            && Math.abs(value + center - shadowX) < 0.00001
-            && Math.abs(positions[i + 2] + center - shadowZ) < 0.00001)
-        assert.ok(shadowVertex >= 0, detail + ' shadow mesh contains a vertex within the tile')
-        assert.ok(Math.abs(positions[shadowVertex + 1] + source.shadow.y
-            - chunks.sampleCavernGrid(source.grid, shadowX, shadowZ)) < 0.00001)
-        for (const name of ['rock', 'shadow']) {
-            assertWithin(restored[name].positions, source[name].positions, 0.00501)
-            assert.deepEqual(restored[name].indices, source[name].indices)
-        }
+        assertWithin(restored.rock.positions, source.rock.positions, 0.00501)
+        assert.deepEqual(restored.rock.indices, source.rock.indices)
         assertWithin(restored.rock.normals, source.rock.normals, 0.004)
         assertWithin(restored.rock.surface, source.rock.surface, 0.00501)
         assertWithin(restored.grid.heights, source.grid.heights, 0.00501)

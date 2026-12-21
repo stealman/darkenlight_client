@@ -3,11 +3,11 @@ import {CAVERN_MIST_RECIPE_SIZE, CAVERN_ROCK_RECIPE_SIZE} from './cavernDecorati
 import type {CavernDetail} from './rockyCavernSurface'
 
 export const CAVERN_DETAILS = ['LOW', 'MEDIUM', 'HIGH'] as const satisfies readonly CavernDetail[]
-const VERSION = 7
-const MAGIC = 0x37434c44 // DLC7
+const VERSION = 8
+const MAGIC = 0x38434c44 // DLC8
 // Little-endian headers followed by the mesh and collision arrays on 4-byte boundaries.
 const REGION_HEADER = 4
-const CHUNK_HEADER = 68
+const CHUNK_HEADER = 56
 const POSITION_SCALE = 100
 const NORMAL_SCALE = 127
 const SURFACE_SCALE = 100
@@ -121,19 +121,18 @@ function unpackIndices<T extends CavernChunk['rock']['indices']>(packed: T): T {
     return indices
 }
 
-export function encodeCavernRegion({x, z, grid, rock, decorations, shadow}: CavernChunk) {
+export function encodeCavernRegion({x, z, grid, rock, decorations}: CavernChunk) {
     const arrays = [packHeights(grid.heights), grid.walkable,
         packPositions(rock.positions, x, z), packIndices(rock.indices),
         packBytes(rock.normals, new Int8Array(rock.normals.length), NORMAL_SCALE),
         packBytes(rock.surface, new Uint8Array(rock.surface.length), SURFACE_SCALE),
-        rock.ranges, rock.biomeWeights, decorations.rocks, decorations.mist,
-        packPositions(shadow.positions), packIndices(shadow.indices)]
+        rock.ranges, rock.biomeWeights, decorations.rocks, decorations.mist]
     const size = arrays.reduce((sum, array) => sum + align(array.byteLength), REGION_HEADER + CHUNK_HEADER)
     const buffer = new ArrayBuffer(size), header = new DataView(buffer), output = new Uint8Array(buffer)
     header.setUint32(0, MAGIC, true)
-    const fields = [x, z, grid.startX, grid.startZ, grid.row, grid.columns, grid.subdivisions, shadow.y,
+    const fields = [x, z, grid.startX, grid.startZ, grid.row, grid.columns, grid.subdivisions,
         rock.positions.length, rock.indices.length, decorations.rocks.length, decorations.mist.length,
-        shadow.positions.length, shadow.indices.length, rock.ranges.length, rock.biomeWeights.length]
+        rock.ranges.length, rock.biomeWeights.length]
     fields.forEach((value, field) => header.setFloat32(REGION_HEADER + field * 4, value, true))
     header.setUint32(REGION_HEADER + CHUNK_HEADER - 4, decorations.seed, true)
     let offset = REGION_HEADER + CHUNK_HEADER
@@ -154,19 +153,19 @@ export function decodeCavernRegion(buffer: ArrayBuffer, region: string) {
         offset += align(length * type.BYTES_PER_ELEMENT)
         return result
     }
-    const [x, z, startX, startZ, row, columns, subdivisions, shadowY, rockLength, rockIndices,
-        rocksRecipeLength, mistRecipeLength, shadowLength, shadowIndices, rangesLength, biomeLength] = Array.from({length: CHUNK_HEADER / 4 - 1},
+    const [x, z, startX, startZ, row, columns, subdivisions, rockLength, rockIndices,
+        rocksRecipeLength, mistRecipeLength, rangesLength, biomeLength] = Array.from({length: CHUNK_HEADER / 4 - 1},
         (_, field) => header.getFloat32(REGION_HEADER + field * 4, true))
     const seed = header.getUint32(REGION_HEADER + CHUNK_HEADER - 4, true)
     const maxGrid = CAVERN_CHUNK_SIZE * subdivisions + 1
     if (x % CAVERN_CHUNK_SIZE || z % CAVERN_CHUNK_SIZE || cavernChunkKey(x, z) !== region
         || !Object.values(CAVERN_GAME_SUBDIVISIONS).some(value => value === subdivisions) || !Number.isInteger(row) || !Number.isInteger(columns)
         || row < 2 || columns < 2 || row > maxGrid || columns > maxGrid
-        || !Number.isFinite(startX) || !Number.isFinite(startZ) || !Number.isFinite(shadowY)
+        || !Number.isFinite(startX) || !Number.isFinite(startZ)
         || rocksRecipeLength % CAVERN_ROCK_RECIPE_SIZE || mistRecipeLength % CAVERN_MIST_RECIPE_SIZE
         || rangesLength % CAVERN_FACE_RANGE_SIZE
         || (biomeLength !== 0 && biomeLength !== rockLength / 3 * 2)
-        || [rockLength, shadowLength, rockIndices, shadowIndices].some(length => length % 3 !== 0)) {
+        || rockLength % 3 || rockIndices % 3) {
         throw new Error('Invalid cavern chunk metadata')
     }
     const grid = {startX, startZ, row, columns, subdivisions,
@@ -188,7 +187,6 @@ export function decodeCavernRegion(buffer: ArrayBuffer, region: string) {
     }
     if (start !== rockIndices) throw new Error('Invalid cavern face ranges')
     const decorations = {seed, rocks: read(Float32Array, rocksRecipeLength).slice(), mist: read(Float32Array, mistRecipeLength).slice()}
-    const shadow = {positions: unpackPositions(read(Int16Array, shadowLength)), indices: unpackIndices(read(Uint16Array, shadowIndices)), y: shadowY}
     if (offset !== buffer.byteLength) throw new Error('Invalid cavern region size')
-    return {x, z, grid, rock, decorations, shadow} satisfies CavernChunk
+    return {x, z, grid, rock, decorations} satisfies CavernChunk
 }

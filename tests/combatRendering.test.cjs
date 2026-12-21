@@ -51,37 +51,50 @@ function loadWeaponEffects(core) {
     return {elemental, enchantParticles, flameWake, lightning, impactLighting, glow, strength, weaponAura}
 }
 
-test('aggro alert pulses above the HP bar for five seconds and ignores other worlds', () => {
+test('aggro alert lifts once, clears the name and HP bar, and fades after five seconds', () => {
+    const {createCanvas, Path2D} = require('@napi-rs/canvas')
+    const globals = {
+        window: {devicePixelRatio: 1}, Path2D,
+        document: {createElement: () => createCanvas(1, 1)},
+        getComputedStyle: () => ({getPropertyValue: () => '#ad382a'}),
+    }
     const MyPlayer = {worldId: 7}
     const monster = {hpPercent: 100, getNameTextNodeScreenPosition: () => ({x: 100, y: 80})}
     const MonsterManager = {monsters: new Map([[42, monster]]), visibleMonsters: new Set([42])}
     const {OverlayIndicators} = loadModule('gui/overlay/overlayIndicators.ts', {
         '@/data/myPlayer': {MyPlayer}, '@/babylon/monsters/monsterManager': {MonsterManager},
-    }, {now: () => 1000})
+        '@/gui/canvasTextUtils': loadModule('gui/canvasTextUtils.ts', {}, Date, globals),
+    }, {now: () => 1000}, globals)
     const view = {ctx: null, canvas: {}, fontSize: 14, letterSpacingFix: 0}
     const overlay = new OverlayIndicators(view)
     const drawn = []
-    const icon = {width: 40, height: 50}
-    overlay.aggroAlertIcon = icon
+    overlay.initialize()
     const ctx = {save() {}, restore() {}, drawImage(...args) {drawn.push({args, alpha: this.globalAlpha})}}
     view.ctx = ctx
     overlay.addMonsterAggroAlert({id: 42, worldId: 8})
     assert.equal(overlay.monsterAggroAlerts.size, 0)
     overlay.addMonsterAggroAlert({id: 42, worldId: 7})
     overlay.renderMonsterAggroAlerts(1000)
-    assert.equal(drawn[0].args[0], icon)
-    assert.ok(Math.abs(drawn[0].args[3] - icon.width * 1.2) < 1e-9)
+    const [icon, x, y, width, height] = drawn[0].args
+    assert.equal(x + width / 2, 100)
+    assert.ok(y + height < 80)
+    overlay.renderMonsterAggroAlerts(1160)
+    assert.ok(drawn[1].args[2] < y && drawn[1].args[3] > width)
     overlay.renderMonsterAggroAlerts(1350)
-    assert.ok(drawn[1].alpha < drawn[0].alpha)
-    assert.ok(drawn[1].args[3] < drawn[0].args[3])
-    assert.ok(Math.abs(drawn[1].args[3] - icon.width) < 1e-9)
-    for (const {args} of drawn) {
-        const [, x, y, width, height] = args
-        assert.ok(Math.abs(x + width / 2 - 100) < 1e-9)
-        assert.ok(Math.abs(y + height * (icon.height - 10) / icon.height - 70) < 1e-9)
-    }
+    overlay.renderMonsterAggroAlerts(2800)
+    assert.deepEqual(drawn[2], drawn[0])
+    assert.deepEqual(drawn[3], drawn[0])
+    monster.nameDisplayTime = 5000
+    overlay.renderMonsterAggroAlerts(3000)
+    assert.equal(drawn[4].args[0], icon)
+    assert.ok(drawn[4].args[2] + height <= y + height - view.fontSize)
+    globals.window.devicePixelRatio = 2
+    overlay.renderMonsterAggroAlerts(5800)
+    assert.equal(drawn[5].args[0].width, icon.width * 2)
+    assert.deepEqual(drawn[5].args.slice(1), drawn[0].args.slice(1))
+    assert.ok(drawn[5].alpha > 0 && drawn[5].alpha < drawn[0].alpha)
     overlay.renderMonsterAggroAlerts(6000)
-    assert.equal(drawn.length, 2)
+    assert.equal(drawn.length, 6)
     assert.equal(overlay.monsterAggroAlerts.size, 0)
 })
 
@@ -827,6 +840,72 @@ test('only visible live burning monsters light the surroundings, independently o
         scene.dispose()
         engine.dispose()
     }
+})
+
+test('bandages rise with the recipient, share textures and fade after stopping', async () => {
+    const core = await import('@babylonjs/core/index.js')
+    const engine = new core.NullEngine()
+    engine.createCanvas = require('@napi-rs/canvas').createCanvas
+    const scene = new core.Scene(engine)
+    const deps = {'@babylonjs/core': core, '@/babylon/scene/renderer': {Renderer: {scene}}}
+    const {BandageEffect} = loadModule('babylon/gfx/bandageEffect.ts', {
+        ...deps, './characterEffect': loadModule('babylon/gfx/characterEffect.ts', deps),
+    })
+    try {
+        const CharacterActions = {HEAL: {}}
+        const MyPlayer = {activeAction: CharacterActions.HEAL}
+        const characters = new Map()
+        let effect
+        const {default: Character} = loadModule('babylon/character/character.ts', {
+            ...deps, '@/babylon/gfx/bandageEffect': {BandageEffect},
+            '@/babylon/gfx/gfxManager': {GfxManager: {addEffect(fx, time) { effect = fx; fx.onStart(time) }}},
+            '@/utils/utils': {Utils: {getAttackTargetByTypeAndId: (_, id) => characters.get(id)}},
+            '@/data/myPlayer': {MyPlayer}, '@/data/actions/characterActions': {CharacterActions},
+        }, {now: () => 1000})
+        const target = MyPlayer.myChar = Object.assign(Object.create(Character.prototype), {
+            id: 1, pos: core.Vector3.Zero(), boxSize: .8, hpPercent: 50, insideView: true, model: {initialized: true},
+        })
+        characters.set(1, target)
+        characters.set(2, Object.assign(Object.create(Character.prototype), target, {id: 2, pos: new core.Vector3(2, 0, 0)}))
+        target.startHealing({id: 1, tgt: 1, tp: 'C', dur: 1000})
+        const [system] = scene.particleSystems
+        const red = system.particleTexture
+        assert.equal(red.name, 'bandageSelf')
+        const first = system.particles[0]
+        const start = first.position.clone()
+        assert.ok(start.y < .2 && Math.hypot(start.x, start.z) > .4)
+        target.pos.x += 3
+        system.animate(true)
+        assert.ok(first.position.y > start.y && first.position.y - start.y < .5)
+        assert.ok(first.color.a > .7 && first.color.a <= .75)
+        assert.ok(Math.abs(first.position.x - start.x - 3) < .1)
+        MyPlayer.activeAction = null
+        effect.onUpdate(1200)
+        assert.ok(!effect.isFinished(1200))
+        for (let i = 0; i < 7; i++) system.animate(true)
+        assert.equal(system.particles.length, 0)
+        assert.ok(effect.isFinished(2200))
+        effect.onEnd()
+        assert.equal(scene.particleSystems.length, 0)
+
+        MyPlayer.activeAction = CharacterActions.HEAL
+        for (const tgt of [2, 1]) {
+            target.startHealing({id: 1, tgt, tp: 'C', dur: 1000})
+            const [crosses] = scene.particleSystems
+            const recipient = characters.get(tgt)
+            assert.equal(crosses.emitter, recipient.pos)
+            if (tgt === 1) assert.equal(crosses.particleTexture, red)
+            else assert.equal(crosses.particleTexture.name, 'bandageAlly')
+            effect.onUpdate(2000)
+            recipient.insideView = false
+            effect.onUpdate(2100)
+            assert.equal(scene.particleSystems.length, 0)
+            recipient.insideView = true
+            effect.onUpdate(2200)
+            assert.equal(scene.particleSystems.length, 0)
+            effect.onEnd()
+        }
+    } finally { scene.dispose(); engine.dispose() }
 })
 
 test('potion trails follow the character and release particles and glow on completion or culling', async () => {
@@ -1812,7 +1891,7 @@ test('HUD panels leave unchanged DOM alone and refresh resource and target chang
 })
 
 
-test('speech and healing reuse rasters while NPC and combat names draw directly', () => {
+test('speech and NPC labels reuse rasters while combat names draw directly', () => {
     let paints = 0
     let allocations = 0
     const draws = []
@@ -1838,11 +1917,9 @@ test('speech and healing reuse rasters while NPC and combat names draw directly'
         '@/utils/viewport': {ViewportManager: {movePositionToScreen() {}}},
     }
     const {OverlayLabels} = loadModule('gui/overlay/overlayLabels.ts', dependencies, {now: () => 1000}, globals)
-    const {OverlayIndicators} = loadModule('gui/overlay/overlayIndicators.ts', dependencies, Date, globals)
     const view = {ctx: makeContext(), canvas: {clientWidth: 800}, fontSize: 14, letterSpacingFix: -20}
     view.ctx.measureText = () => { throw new Error('Raster text must not be measured on the overlay') }
     const overlay = new OverlayLabels(view)
-    const indicators = new OverlayIndicators(view)
     overlay.addSpeech({id: 1, text: 'Hello there'})
     const bubble = overlay.speech.get(char)[0]
     assert.ok(bubble.image)
@@ -1863,45 +1940,26 @@ test('speech and healing reuse rasters while NPC and combat names draw directly'
     assert.equal(longBubble.width, 236)
     overlay.speech.clear()
 
-    indicators.onResize()
-    const initialAllocations = allocations
-    const initialDraws = draws.length
-    const healingPaints = paints
-    indicators.onResize()
-    indicators.renderHealingMarker({x: 100, y: 200}, 1000, false)
-    indicators.renderHealingMarker({x: 100, y: 200}, 1100, true)
-    indicators.renderHealingMarker({x: 160, y: 200}, 1300, false)
-    assert.equal(paints, healingPaints)
-    assert.equal(draws.length, initialDraws + 6)
-    const [halo, cross, selfHalo, selfCross, laterHalo, laterCross] = draws.slice(initialDraws)
-    assert.equal(halo[0], laterHalo[0])
-    assert.equal(cross[0], laterCross[0])
-    assert.notEqual(halo[0], selfHalo[0])
-    assert.notEqual(cross[0], selfCross[0])
-    assert.notEqual(halo[3], laterHalo[3])
-    assert.deepEqual(cross.slice(1), [130, 190, 20, 20])
-    assert.equal(cross[0].width, 40)
-    assert.equal(allocations, initialAllocations)
-
+    view.letterSpacingFix = 0
     view.ctx.measureText = text => ({width: text.length * 8})
-    overlay.renderNpcLabel({x: 150, y: 250}, 'Merchant', 'Trader', false, false)
+    const npc = {}
+    overlay.renderNpcLabel(npc, {x: 150, y: 250}, 'Merchant', 'Trader', false)
     assert.deepEqual(strokedText.slice(-2), ['Merchant', '[Trader]'])
     const labelPaints = paints
-    overlay.renderNpcLabel({x: 180, y: 260}, 'Merchant', 'Trader', false, false)
-    assert.ok(paints > labelPaints)
+    const initialAllocations = allocations
+    const initialDraws = draws.length
+    overlay.renderNpcLabel(npc, {x: 180, y: 260}, 'Merchant', 'Trader', false)
+    assert.equal(paints, labelPaints)
+    assert.equal(draws.at(-1)[0], draws.at(-2)[0])
     overlay.renderName({x: 150, y: 250}, 'Skeleton', false, 'ENEMY', true)
     assert.equal(strokedText.at(-1), 'Skeleton')
     overlay.renderScaledOutlinedText(180, 260, 'Skeleton', false, 'ENEMY', view.fontSize, 1.17, .4)
     assert.equal(view.ctx.globalAlpha, .4)
     overlay.renderScaledOutlinedText(180, 260, 'Skeleton', false, 'ALLY', view.fontSize, 1, 1, false, '#58ef83')
     assert.equal(view.ctx.fillStyle, '#58ef83')
-    assert.equal(draws.length, initialDraws + 6)
+    assert.equal(draws.length, initialDraws + 1)
     assert.equal(allocations, initialAllocations)
     globals.window.devicePixelRatio = 1
-    indicators.onResize()
-    indicators.renderHealingMarker({x: 100, y: 200}, 1500, false)
-    assert.equal(draws.at(-1)[0].width, 20)
-    assert.notEqual(draws.at(-1)[0], cross[0])
     overlay.addSpeech({id: 1, text: 'Resize me'})
     overlay.invalidateTextRasters()
     assert.equal(overlay.speech.get(char)[0].image, null)
@@ -1979,11 +2037,9 @@ test('overlay manager shares its view, routes events and preserves frame and res
         constructor(view) { this.view = view; indicators = this }
         initialize() { calls.push('indicators:init') }
         reset() { calls.push('indicators:reset') }
-        onResize() { calls.push('indicators:resize') }
         addMonsterAggroAlert(data) { this.alert = data }
         renderDamagedBars() { calls.push('hp') }
         renderMonsterAggroAlerts() { calls.push('aggro') }
-        renderHealingMarkers() { calls.push('healing') }
     }
     const ctx = {clearRect() { calls.push('clear') }, setTransform() {}}
     const canvas = {clientWidth: 800, clientHeight: 600, getContext: () => ctx}
@@ -2021,7 +2077,7 @@ test('overlay manager shares its view, routes events and preserves frame and res
     }
     calls.length = 0
     overlay.onFrame(1 / 60, 1000)
-    assert.deepEqual(calls, ['clear', 'names', 'damage', 'items', 'hp', 'aggro', 'healing', 'speech', 'gm', 'tree-levels', 'spawn-counts'])
+    assert.deepEqual(calls, ['clear', 'names', 'damage', 'items', 'hp', 'aggro', 'speech', 'gm', 'tree-levels', 'spawn-counts'])
     overlay.damageNumbers.push({})
     overlay.itemGainNumbers.push({})
     calls.length = 0

@@ -3,6 +3,7 @@ import type {CavernBiome} from './cavernBiomes'
 import type {CavernRandomizationConfig} from './cavernRandomization'
 
 export const CAVERN_CHUNK_SIZE = 32
+export const CAVERN_ROCK_PATCH_SIZE = 4
 export const CAVERN_FACE_RANGE_SIZE = 8
 export const CAVERN_GAME_SUBDIVISIONS = {LOW: 3, MEDIUM: 4, HIGH: 6} as const
 export const cavernChunkOrigin = (tile: number) => Math.floor(tile / CAVERN_CHUNK_SIZE) * CAVERN_CHUNK_SIZE
@@ -49,7 +50,6 @@ export type CavernChunk = {
     grid: CavernGrid
     rock: CavernRockMesh
     decorations: CavernDecorationRecipe
-    shadow: {positions: Float32Array; indices: Uint16Array; y: number}
 }
 
 export type CavernFaceMesh = {positions: Float32Array; indices: Uint16Array | Uint32Array; ranges: Float32Array}

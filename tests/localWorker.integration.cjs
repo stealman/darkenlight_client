@@ -80,7 +80,7 @@ async function main() {
         assert(character, 'Actual game runtime did not create a character')
         assert.equal(character.awakeningPending, true, 'New character skipped the awakening')
         const initialWorld = messages.find(message => message.t === 7).d
-        assert.deepEqual([initialWorld.id, character.x, character.z], [2, 97, 74])
+        assert.deepEqual([initialWorld.id, character.x, character.z], [2, 96, 71])
         const initialClock = initialWorld.dayNightCycle
         assert.equal(initialClock.day, 1)
         assert.equal(initialClock.paused, false)

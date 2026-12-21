@@ -5,6 +5,7 @@ import { WorldDataManager } from '@/data/worldDataManager'
 import { StaticsManager } from '@/babylon/world/statics/staticsManager'
 import { Monster } from '@/babylon/monsters/monster'
 import { Attackable } from '@/GameManager'
+import type { EffectTarget } from '@/babylon/gfx/characterEffect'
 import { MyPlayer } from '@/data/myPlayer'
 import { CharacterManager } from '@/babylon/character/characterManager'
 import { NpcManager } from '@/babylon/npc/npcManager'
@@ -27,7 +28,7 @@ function distanceSquaredXZ(x: number, z: number, otherX: number, otherZ: number)
 
 export const Utils = {
 
-    getAttackTargetByTypeAndId(type: string, id: number, includeKilled: boolean = false): Attackable | null {
+    getAttackTargetByTypeAndId(type: string, id: number, includeKilled: boolean = false): (Attackable & EffectTarget) | null {
         if (type === 'M') {
             const target = MonsterManager.monsters.get(id) || NpcManager.guards.get(id)
             if (target) return target
@@ -42,6 +43,7 @@ export const Utils = {
         if (type === 'C') {
             return id === MyPlayer.myChar.id ? MyPlayer.myChar : CharacterManager.characters.get(id) || null
         }
+        return null
     },
 
     calculateYPos(x: number, z: number, boxSize: number): number {

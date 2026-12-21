@@ -1,4 +1,4 @@
-import {CAVERN_CHUNK_SIZE, CAVERN_FACE_RANGE_SIZE, type CavernChunk} from './cavernChunks'
+import {CAVERN_FACE_RANGE_SIZE, type CavernChunk} from './cavernChunks'
 import {CAVERN_ROCK_RECIPE_SIZE} from './cavernDecoration'
 
 export type CavernArchwayBank = {x: number; z: number; floor: number; span: number; alongX: boolean}
@@ -56,7 +56,7 @@ export function raiseCavernArchwayBanks(chunk: CavernChunk, originX: number, ori
         return lift * smooth(inset / 0.42)
     }
 
-    const {grid, rock, shadow, decorations} = chunk
+    const {grid, rock, decorations} = chunk
     const heights = grid.heights.slice()
     for (let ix = 0; ix < grid.columns; ix++) {
         const x = grid.startX + ix / grid.subdivisions
@@ -91,13 +91,8 @@ export function raiseCavernArchwayBanks(chunk: CavernChunk, originX: number, ori
         ranges[i + 6] = Math.max(ranges[i + 6], maxHeight)
     }
 
-    const shadowPositions = shadow.positions.slice()
-    const shadowX = chunk.x + CAVERN_CHUNK_SIZE / 2, shadowZ = chunk.z + CAVERN_CHUNK_SIZE / 2
-    for (let i = 0; i < shadowPositions.length; i += 3) {
-        shadowPositions[i + 1] += liftAt(shadowPositions[i] + shadowX, shadowPositions[i + 1] + shadow.y, shadowPositions[i + 2] + shadowZ)
-    }
     const rocks = decorations.rocks.slice()
     for (let i = 0; i < rocks.length; i += CAVERN_ROCK_RECIPE_SIZE) rocks[i + 1] += liftAt(rocks[i], rocks[i + 1], rocks[i + 2])
     return {...chunk, grid: {...grid, heights}, rock: {...rock, positions, normals, ranges},
-        shadow: {...shadow, positions: shadowPositions}, decorations: {...decorations, rocks}}
+        decorations: {...decorations, rocks}}
 }

@@ -640,12 +640,13 @@
 .adventurer .equipment-layout::before {
     content: '';
     position: absolute;
-    inset: 0;
-    background: url('/images/gui/figure.svg#male') center / 100% 100% no-repeat;
-    opacity: .42;
-    mix-blend-mode: screen;
+    inset: 19% 0 4%;
+    background: var(--line);
+    --figure: url('/images/gui/figure-male.webp');
+    -webkit-mask: var(--figure) center / contain no-repeat;
+    mask: var(--figure) center / contain no-repeat;
 }
-.adventurer .female .equipment-layout::before { background-image: url('/images/gui/figure.svg#female'); }
+.adventurer .female .equipment-layout::before { --figure: url('/images/gui/figure-female.webp'); }
 .adventurer .equip-slot {
     width: 16%;
     height: 15%;

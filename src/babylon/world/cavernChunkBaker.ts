@@ -1,5 +1,5 @@
 import {buildCavernNormals} from './cavernDecoration'
-import {CAVERN_CHUNK_SIZE, CAVERN_GAME_SUBDIVISIONS, cavernChunkOrigin, prepareCavernFaces, type CavernChunk, type CavernChunkPosition, type CavernGrid} from './cavernChunks'
+import {CAVERN_CHUNK_SIZE, CAVERN_ROCK_PATCH_SIZE, cavernChunkOrigin, prepareCavernFaces, type CavernChunk, type CavernChunkPosition} from './cavernChunks'
 import {CAVERN_SHELL_MARGIN, prepareRockyCavern, type CavernDetail, type CavernLayout} from './rockyCavernSurface'
 
 export function findCavernChunks({tiles}: CavernLayout) {
@@ -20,40 +20,14 @@ export function findCavernChunks({tiles}: CavernLayout) {
     return chunks
 }
 
-function shadowGeometry(grid: CavernGrid, x: number, z: number): CavernChunk['shadow'] {
-    const positions: number[] = [], indices: number[] = []
-    // Sample every half tile on shadow-enabled presets using points from the rendered grid.
-    const step = grid.subdivisions === CAVERN_GAME_SUBDIVISIONS.LOW ? 1 : grid.subdivisions / 2
-    const heightAtCenter = grid.heights[(grid.columns >> 1) * grid.row + (grid.row >> 1)]
-    const y = Number.isFinite(heightAtCenter) ? heightAtCenter : 0
-    const row = 1 + (grid.row - 1) / step
-    const vertices = new Int32Array((1 + (grid.columns - 1) / step) * row).fill(-1)
-    for (let ix = 0; ix < grid.columns; ix += step) for (let iz = 0; iz < grid.row; iz += step) {
-        const height = grid.heights[ix * grid.row + iz]
-        if (!Number.isFinite(height)) continue
-        vertices[ix / step * row + iz / step] = positions.length / 3
-        positions.push(grid.startX + ix / grid.subdivisions - x, height - y, grid.startZ + iz / grid.subdivisions - z)
-    }
-    for (let ix = 0; ix + step < grid.columns; ix += step) for (let iz = 0; iz + step < grid.row; iz += step) {
-        const key = ix / step * row + iz / step
-        const a = vertices[key], b = vertices[key + row], c = vertices[key + 1], d = vertices[key + row + 1]
-        const odd = (ix + iz) % 2 !== 0
-        const first = odd ? c : d, second = odd ? b : a
-        if (a >= 0 && b >= 0 && first >= 0) indices.push(a, b, first)
-        if (second >= 0 && d >= 0 && c >= 0) indices.push(second, d, c)
-    }
-    return {positions: new Float32Array(positions), indices: new Uint16Array(indices), y}
-}
-
 export function prepareCavernChunks(layout: CavernLayout) {
     const build = prepareRockyCavern(layout)
     return (detail: CavernDetail, {x, z}: CavernChunkPosition): CavernChunk => {
         const {positions, indices, surface, biomeWeights, edgeNormals, rockRecipe, mistRecipe, grid} = build(detail,
             {minX: x, minZ: z, maxX: x + CAVERN_CHUNK_SIZE, maxZ: z + CAVERN_CHUNK_SIZE}, true)
         const normals = buildCavernNormals(positions, indices, edgeNormals)
-        const rock = {...prepareCavernFaces(positions, indices, x, z, 4), normals, surface: new Float32Array(surface), biomeWeights}
+        const rock = {...prepareCavernFaces(positions, indices, x, z, CAVERN_ROCK_PATCH_SIZE), normals, surface: new Float32Array(surface), biomeWeights}
         const decorations = {seed: layout.seed, rocks: new Float32Array(rockRecipe), mist: new Float32Array(mistRecipe)}
-        const shadow = shadowGeometry(grid!, x + CAVERN_CHUNK_SIZE / 2, z + CAVERN_CHUNK_SIZE / 2)
-        return {x, z, grid: grid!, rock, decorations, shadow}
+        return {x, z, grid: grid!, rock, decorations}
     }
 }

@@ -15,7 +15,7 @@
     to { opacity: 1; }
 }
 
-#gui-buttons, #system-buttons {
+#gui-buttons, #system-buttons, .hud-icon-palette {
     --icon-glint: color-mix(in srgb, var(--hud-text) 62%, var(--hud-light));
     --icon-metal: var(--hud-light);
     --icon-shade: color-mix(in srgb, var(--hud-mid) 60%, var(--hud-shadow));

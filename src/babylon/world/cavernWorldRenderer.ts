@@ -4,6 +4,7 @@ import {cavernTerrainForType, cavernTileForType, isCavernWall, type CavernBiome}
 import type {MapBlock} from '@/data/worldDataManager'
 import type {Targetable} from '@/gui/targettingManager'
 import {Lights} from '@/babylon/scene/lights'
+import {isShadowCasterBoundsInRange} from '@/babylon/scene/lighting/meshLighting'
 import {addPartyLighting} from '@/babylon/scene/lighting/partyLighting'
 import {addImpactLighting} from '@/babylon/scene/lighting/impactLighting'
 import { addStaticShaderLighting } from '@/babylon/scene/lighting/staticShaderLighting'
@@ -37,7 +38,6 @@ const EDIT_MESH_CACHE_SIZE = 64
 const EDGE_RESERVE = 3
 const DECORATION_INTERVAL_MS = 80
 const MIST_FADE_MS = 380
-const TERRAIN_SHADOW_Y_OFFSET = 0.045
 
 type ChunkMeshes = {
     rock: Mesh; draw: CavernDrawBatch; reveal: CavernRevealChunk; shadow?: Mesh; decorated?: boolean
@@ -573,35 +573,16 @@ export class CavernWorldRenderer {
     }
 
     private upload(entry: ChunkEntry) {
-        const scene = this.origin.getScene()
-        const {x, z, rock, shadow} = entry.data
+        const {rock} = entry.data
         const {mesh: rockMesh, materials} = this.createRockMesh('rockyCavernChunk', rock, true)
         rockMesh.material = materials.terrain
         this.pickable.add(rockMesh)
         const draw = new CavernDrawBatch(rockMesh, rock.ranges)
         const meshes: ChunkMeshes = {rock: rockMesh, draw, reveal: new CavernRevealChunk(rockMesh, rock, draw, materials.reveal)}
-        if (shadow.indices.length && Settings.isShadowsEnabled()) {
-            const mesh = meshes.shadow = new Mesh('rockyCavernShadowChunk', scene)
-            mesh.parent = this.origin
-            mesh.material = this.shadowMaterial
-            mesh.isPickable = false
-            // Explicit shadow render lists ignore the main camera's layer mask.
-            mesh.layerMask = 0
-            // Give filtered depth samples room where the shadow grid nearly coincides with the visible floor.
-            mesh.position.set(x + CAVERN_CHUNK_SIZE / 2, shadow.y - TERRAIN_SHADOW_Y_OFFSET, z + CAVERN_CHUNK_SIZE / 2)
-            const vertices = new VertexData()
-            vertices.positions = shadow.positions
-            vertices.indices = shadow.indices
-            vertices.applyToMesh(mesh)
-            mesh.freezeWorldMatrix()
-            const {minimumWorld: min, maximumWorld: max} = mesh.getBoundingInfo().boundingBox
-            // A light can reach the edge of a large chunk even when its centre lies well outside the light's range.
-            Lights.addShadowCaster(mesh, true, true, false, true, (light, rangeSquared) => {
-                const dx = Math.max(0, min.x - light.x, light.x - max.x)
-                const dy = Math.max(0, min.y - light.y, light.y - max.y)
-                const dz = Math.max(0, min.z - light.z, light.z - max.z)
-                return dx * dx + dy * dy + dz * dz <= rangeSquared
-            }, true, false)
+        if (rock.indices.length && Settings.isShadowsEnabled()) {
+            const mesh = meshes.shadow = draw.createShadowCaster(this.shadowMaterial, entry.data, Lights.personalShadow, Lights.staticShadowGenerators)
+            Lights.addShadowCaster(mesh, true, true, false, true,
+                (light, rangeSquared) => isShadowCasterBoundsInRange(mesh, light, rangeSquared), true, false)
         }
         entry.meshes = meshes
     }

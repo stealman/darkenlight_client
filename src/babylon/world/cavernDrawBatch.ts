@@ -1,11 +1,29 @@
-import {BoundingBox, Mesh, SubMesh, Vector3} from '@babylonjs/core'
-import type {Plane} from '@babylonjs/core'
+import {BoundingBox, Mesh, SubMesh, Vector3, VertexBuffer} from '@babylonjs/core'
+import type {AbstractMesh, Material, Plane, RenderTargetTexture, ShadowGenerator} from '@babylonjs/core'
 import {ActiveMeshFreezer} from '@/babylon/scene/activeMeshFreezer'
-import {CAVERN_FACE_RANGE_SIZE} from './cavernChunks'
+import {CAVERN_FACE_RANGE_SIZE, type CavernChunk} from './cavernChunks'
+import {cavernShadowIndices} from './cavernShadow'
 
 // Keep a gap in the batch unless omitting it saves enough triangles to pay for a separate draw.
 const MIN_GAP_INDICES = 26000
+const MIN_SHADOW_GAP_INDICES = 1500
 const MAX_DRAW_RANGES = 3
+const TERRAIN_SHADOW_Y_OFFSET = 0.045
+const shadowBatches = new WeakMap<AbstractMesh, CavernDrawBatch>()
+const trackedMaps = new WeakSet<RenderTargetTexture>()
+
+// Babylon collects submeshes after this event, only on frames that redraw the map.
+function trackShadowMap(generator: ShadowGenerator) {
+    const map = generator.getShadowMap()
+    if (!map || trackedMaps.has(map)) return
+    trackedMaps.add(map)
+    map.onBeforeRenderObservable.add(() => {
+        if (!map.renderList?.length) return
+        const light = generator.getLight()
+        const center = light.getAbsolutePosition()
+        for (const mesh of map.renderList) shadowBatches.get(mesh)?.updateLight(center, light.range)
+    })
+}
 
 export class CavernDrawBatch {
     readonly whole: SubMesh
@@ -16,7 +34,7 @@ export class CavernDrawBatch {
     private current: SubMesh[]
     private reveal = false
 
-    constructor(private readonly mesh: Mesh, ranges: Float32Array) {
+    constructor(private readonly mesh: Mesh, ranges: Float32Array, private readonly shadow = false) {
         const bounds = mesh.getBoundingInfo()
         this.whole = mesh.subMeshes[0].setBoundingInfo(bounds)
         this.current = this.wholeDraw = [this.whole]
@@ -39,6 +57,25 @@ export class CavernDrawBatch {
         })
     }
 
+    createShadowCaster(material: Material, chunk: CavernChunk, personal: ShadowGenerator, lights: ShadowGenerator[]) {
+        const caster = new Mesh('rockyCavernShadowChunk', this.mesh.getScene())
+        caster.parent = this.mesh.parent
+        caster.material = material
+        caster.isPickable = false
+        caster.layerMask = 0
+        // Keep filtered floor samples clear of the surface.
+        caster.position.y = -TERRAIN_SHADOW_Y_OFFSET
+        // Share positions but keep the shadow patches independent of reveal's index reordering.
+        const {indices, ranges} = cavernShadowIndices(chunk)
+        caster.setVerticesBuffer(this.mesh.getVertexBuffer(VertexBuffer.PositionKind)!)
+        caster.setIndices(indices)
+        caster.freezeWorldMatrix()
+        shadowBatches.set(caster, new CavernDrawBatch(caster, ranges, true))
+        trackShadowMap(personal)
+        for (const light of lights) trackShadowMap(light)
+        return caster
+    }
+
     update(planes: Plane[]) {
         const bounds = this.mesh.getBoundingInfo().boundingBox
         if (!bounds.isInFrustum(planes)) {
@@ -49,14 +86,25 @@ export class CavernDrawBatch {
             this.select(this.wholeDraw)
             return
         }
+        this.selectParts(planes)
+    }
+
+    updateLight(center: Vector3, range: number) {
+        this.selectParts(undefined, center, range)
+    }
+
+    private selectParts(planes?: Plane[], center?: Vector3, range = 0) {
+        const minGap = this.shadow ? MIN_SHADOW_GAP_INDICES : MIN_GAP_INDICES
         let start = -1, end = 0
         let first = 0, firstEnd = 0, second = 0, secondEnd = 0
         for (const part of this.parts) {
-            if (!part.bounds.isInFrustum(planes)) continue
+            const {bounds} = part
+            if (planes ? !bounds.isInFrustum(planes)
+                : !BoundingBox.IntersectsSphere(bounds.minimumWorld, bounds.maximumWorld, center!, range)) continue
             if (start < 0) start = part.start
             else {
                 const gap = part.start - end
-                if (gap > MIN_GAP_INDICES && gap > secondEnd - second) {
+                if (gap > minGap && gap > secondEnd - second) {
                     if (gap > firstEnd - first) {
                         second = first
                         secondEnd = firstEnd
@@ -115,6 +163,6 @@ export class CavernDrawBatch {
     private setDraw(draw: SubMesh[]) {
         if (this.mesh.subMeshes === draw) return
         this.mesh.subMeshes = draw
-        ActiveMeshFreezer.invalidate()
+        if (!this.shadow) ActiveMeshFreezer.invalidate()
     }
 }
