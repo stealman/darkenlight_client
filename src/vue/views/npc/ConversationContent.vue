@@ -13,12 +13,12 @@
                     'conversation-rewards--waiting': index === lines.length - 1 && speaking,
                     'conversation-rewards--reveal': index === lines.length - 1 && !speaking,
                 }">
-                    <li v-for="(item, itemIndex) in line.items" :key="item.id" :style="{ '--reward-index': itemIndex }">
+                    <li v-for="({item, count}, itemIndex) in line.items" :key="item.id" :style="{ '--reward-index': itemIndex }">
                         <span class="item-icon-frame conversation-reward-icon">
                             <img :src="getItemImage(item)" alt="" />
                             <ItemSlotPips :count="item.openEnchantSlots" :custom="item.customEnchantments" />
                         </span>
-                        <span>{{ item.name }}</span>
+                        <span>{{ count && count > 1 ? `${count}× ${item.name}` : item.name }}</span>
                     </li>
                 </ul>
                 <p v-for="hint in line.hints" :key="hint.text" class="conversation-hint"
@@ -46,7 +46,7 @@ import {Item} from '@/data/items/item'
 import {CharacterActions} from '@/data/actions/characterActions'
 import {QUEST_MARKER_STAR} from '@/gui/questMarkers'
 import {useI18n} from '@/i18n'
-import {getItemImage} from '@/vue/views/inventory/itemTooltip'
+import {getItemImage, getItemStackCount} from '@/vue/views/inventory/itemTooltip'
 import ItemSlotPips from '@/vue/views/inventory/ItemSlotPips.vue'
 
 const props = defineProps<{page: ConversationPage, busy: boolean, chat?: boolean, heading?: string}>()
@@ -61,7 +61,10 @@ const speaking = computed(() => visibleCount.value < letters.value.length)
 const revealedText = computed(() => letters.value.slice(0, visibleCount.value).join(''))
 const remainingText = computed(() => letters.value.slice(visibleCount.value).join(''))
 const lines = computed(() => [...(props.page.history ?? []), props.page].map(line => {
-    const items = (line.rewards ?? []).map(item => Item.fromData({...item, atts: new Map(Object.entries(item.atts))}))
+    const items = (line.rewards ?? []).map(reward => {
+        const item = Item.fromData({...reward, atts: new Map(Object.entries(reward.atts))})
+        return {item, count: getItemStackCount(item)}
+    })
     const hints: {text: string, icon?: string}[] = []
     if (line.tutorialHint) {
         hints.push({text: line.tutorialHint})
