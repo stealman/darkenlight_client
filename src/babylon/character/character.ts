@@ -50,6 +50,10 @@ import { Settings } from '@/settings/settings'
 import { resolveCharacterHairAppearance, resolveCharacterHeadTypeId, resolveCharacterGender } from './characterAppearance'
 import type { Outfit } from './characterOutfit'
 
+// Monster positions round to tenths and player stops to hundredths on each axis.
+// The combined distance error can reach sqrt(2) * (0.05 + 0.005).
+const COMBAT_APPROACH_MARGIN = 0.08
+
 class Character implements Attackable, EffectTarget {
     model: CharacterModel | null = null
     insideView: boolean = true
@@ -93,7 +97,7 @@ class Character implements Attackable, EffectTarget {
     storyPose?: StoryActorPose
     partyInviteBlocked = false
     private lookAngle: number | null = null
-    private combatApproach: {target: Attackable, range: number} | null = null
+    private combatApproach: {target: Attackable, stopDistance: number} | null = null
     private serverMoveTargets: Vector3[] = []
     private serverMoveLookAhead: Vector3 | null = null
     private serverMoveStopAtEnd: boolean = false
@@ -281,20 +285,19 @@ class Character implements Attackable, EffectTarget {
         let approachX = 0
         let approachZ = 0
         if (combatApproach) {
-            const {target, range} = combatApproach
+            const {target, stopDistance} = combatApproach
             const dx = target.pos.x - this.pos.x
             const dz = target.pos.z - this.pos.z
             const distance = Math.hypot(dx, dz)
             const activeTarget = MyPlayer.activeAction === CharacterActions.AUTO_ATTACK ? this.autoAttackTarget : MyPlayer.spellTarget
-            if (target !== activeTarget || distance <= range) {
+            if (target !== activeTarget || distance <= stopDistance) {
                 this.cancelCombatApproach()
             } else {
                 const angle = Math.atan2(-dz, dx)
                 if (Math.abs(angle - this.getMoveAngle()!) >= 0.1) this.startMove(this.movementType, angle - Math.PI / 4)
                 approachX = dx / distance
                 approachZ = dz / distance
-                // Stop slightly inside range to allow for rounding in movement packets.
-                approachRemaining = distance - range + 0.03
+                approachRemaining = distance - stopDistance
             }
         }
 
@@ -846,9 +849,10 @@ class Character implements Attackable, EffectTarget {
     startCombatApproach(target: Attackable, range: number, movementType: string) {
         const dx = target.pos.x - this.pos.x
         const dz = target.pos.z - this.pos.z
-        if (Math.hypot(dx, dz) <= range) return
+        const stopDistance = range - COMBAT_APPROACH_MARGIN
+        if (Math.hypot(dx, dz) <= stopDistance) return
 
-        this.combatApproach = {target, range}
+        this.combatApproach = {target, stopDistance}
         this.startMove(movementType, Math.atan2(-dz, dx) - Math.PI / 4)
     }
 

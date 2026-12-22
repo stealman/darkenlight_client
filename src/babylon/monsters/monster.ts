@@ -264,8 +264,10 @@ export class Monster implements Attackable, EffectTarget {
 
     setVisible(visible: boolean) {
         if (visible && !this.insideView) {
-            // A stationary monster may have received new terrain while out of view.
+            // Off-screen movement updates the monster but skips the model's frame updates.
             this.logicYpos = Utils.calculateCharacterYPos(this.pos.x, this.pos.z, 0.4)
+            this.pos.y = this.logicYpos
+            if (this.model.initialized) this.model.snapToPosition()
             this.model.addToView()
         } else if (!visible && this.insideView) {
             this.model.removeFromView()

@@ -70,6 +70,43 @@ test('monster confirmations reuse points, preserve progress and handle look-ahea
     assert.equal(mob.targetPoint, null)
 })
 
+test('a returning monster is already at its current position when its model becomes visible again', async t => {
+    const core = await import('@babylonjs/core/index.js')
+    const engine = new core.NullEngine()
+    const scene = new core.Scene(engine)
+    t.after(() => { scene.dispose(); engine.dispose() })
+    const template = {
+        deactivateClone(clone) { clone.node.setEnabled(false) },
+        activateClone(clone) {
+            assert.deepEqual(clone.node.position.asArray(), [18, 3, 12])
+            clone.node.setEnabled(true)
+        },
+    }
+    const dependencies = {
+        '@babylonjs/core': core,
+        '@/utils/utils': {Utils: {calculateCharacterYPos: x => x >= 18 ? 3 : 0}},
+        '@/babylon/world/worldRenderer': {WorldRenderer: {getSnowSurfaceHeight: () => undefined}},
+        '@/babylon/scene/activeMeshFreezer': {ActiveMeshFreezer: {setSkeletonActive() {}}},
+        '@/babylon/monsters/monsterLoader': {MonsterLoader: {monsterTemplates: new Map([[1, template]])}},
+    }
+    const {Monster} = loadModule('babylon/monsters/monster.ts', dependencies)
+    const {MonsterModel} = loadModule('babylon/monsters/monsterModel.ts', dependencies)
+    const mob = new Monster(1, {boxSize: 0.7}, 4, 5, 100)
+    const model = mob.model = new MonsterModel(mob.mobType, mob)
+    model.node = model.mesh = new core.Mesh('body', scene)
+    model.template = {id: 1, node: model.node}
+    model.animation = new core.AnimationGroup('source', scene)
+    model.initialized = true
+    model.snapToPosition()
+    mob.setVisible(false)
+    mob.pos.set(18, 0, 12)
+    mob.setTargetPoint(19, 12)
+    mob.setVisible(true)
+    assert.ok(model.node.isEnabled())
+    assert.deepEqual(mob.pos.asArray(), [18, 3, 12])
+    assert.equal(mob.targetPoint.x, 19)
+})
+
 test('all monster models sink visually into snow at the rendered position', () => {
     const {MonsterModel} = loadModule('babylon/monsters/monsterModel.ts', {
         '@/babylon/world/worldRenderer': {WorldRenderer: {getSnowSurfaceHeight: (x, z) => x === 4 && z === 2 ? 0 : undefined}},
@@ -261,34 +298,64 @@ test('character interpolation cannot overshoot even during a long push-through f
     }
 })
 
-test('combat approach runs towards a moving target, stops in weapon range and reports a collision stop', async () => {
+async function combatApproachFixture() {
     const core = await import('@babylonjs/core/index.js')
     const CharacterActions = {AUTO_ATTACK: {name: 'AUTO_ATTACK'}}
     const MyPlayer = {worldId: 1, activeAction: CharacterActions.AUTO_ATTACK}
     const moves = []
     let blocked = false
-    const {default: Character} = loadModule('babylon/character/character.ts', {
-        '@babylonjs/core': core,
+    const shared = {
         '@/data/myPlayer': {MyPlayer},
-        '@/data/actions/characterActions': {CharacterActions},
-        '@/settings/settings': {Settings: {isDetalLevelLow: () => true}},
-        '@/data/worldDataManager': {WorldDataManager: {worldDataMap: new Map([[1, {worldSize: 64}]])}},
-        '@/network/connector': {Connector: {sendMoveMessage: message => moves.push(message)}},
-        '@/network/messages': {MyCharMoveMsg: class {
-            angle = MyPlayer.myChar.getMoveAngle()
-            type = MyPlayer.myChar.movementType
-        }},
         '@/utils/utils': {Utils: {
             roundToTwoDecimals: value => Math.round(value * 100) / 100,
             calculateCharacterYPos: () => 0,
             isMovementCollision: () => blocked,
         }},
+    }
+    const {default: Character} = loadModule('babylon/character/character.ts', {
+        ...shared,
+        '@babylonjs/core': core,
+        '@/data/actions/characterActions': {CharacterActions},
+        '@/settings/settings': {Settings: {isDetalLevelLow: () => true}},
+        '@/data/worldDataManager': {WorldDataManager: {worldDataMap: new Map([[1, {worldSize: 64}]])}},
+        '@/network/connector': {Connector: {sendMoveMessage: ({d: [x, z, angle, type]}) => moves.push({x, z, angle, type})}},
+        '@/network/messages': loadModule('network/messages.ts', shared),
     })
     const char = Object.create(Character.prototype)
     const target = {pos: new core.Vector3(15, 0, 10)}
     Object.assign(char, {pos: new core.Vector3(10, 0, 10), autoAttackTarget: target, moveAngle: null,
         walkSpeed: 3, runSpeed: 6, serverMoveTargets: []})
     MyPlayer.myChar = char
+    return {core, char, target, MyPlayer, moves, setBlocked(value) {blocked = value}}
+}
+
+for (const [action, range] of [['AUTO_ATTACK', 1.6], ['BURNING_FLAMES', 6]]) {
+    test(action + ' stops within simulation range even across rounded diagonal coordinates', async () => {
+        const {char, target, MyPlayer, moves} = await combatApproachFixture()
+        if (action !== 'AUTO_ATTACK') {
+            MyPlayer.activeAction = {name: action}
+            MyPlayer.spellTarget = target
+            char.autoAttackTarget = null
+        }
+        // The monster stops at (20.049, 20.049), sent to the client as (20, 20).
+        target.pos.set(20, 0, 20)
+        for (const extra of [0.5, 0.19, -0.01]) {
+            const start = 20 - (range + extra) / Math.SQRT2
+            char.pos.set(start, 0, start)
+            moves.length = 0
+            char.startCombatApproach(target, range, 'R')
+            for (let frame = 1; frame <= 4 && char.combatApproach; frame++) {
+                char.onFrame(1 / 30, frame * 1000 / 30, true)
+            }
+            const stop = moves.at(-1)
+            assert.equal(stop?.angle, null)
+            assert.ok(Math.hypot(20.049 - stop.x, 20.049 - stop.z) <= range, 'initial distance ' + (range + extra))
+        }
+    })
+}
+
+test('combat approach runs towards a moving target, stops in weapon range and reports a collision stop', async () => {
+    const {core, char, target, MyPlayer, moves, setBlocked} = await combatApproachFixture()
 
     char.startCombatApproach(target, 1.6, 'R')
     assert.equal(moves[0].type, 'R')
@@ -299,26 +366,26 @@ test('combat approach runs towards a moving target, stops in weapon range and re
     target.pos.set(15, 0, 12)
     char.onFrame(1, 2000, true)
     assert.ok(char.pos.z > 10)
-    assert.ok(Math.abs(core.Vector3.Distance(char.pos, target.pos) - 1.57) < 1e-9)
+    assert.ok(Math.abs(core.Vector3.Distance(char.pos, target.pos) - 1.52) < 1e-9)
     assert.equal(moves.at(-1).angle, null)
     assert.equal(char.combatApproach, null)
 
     target.pos.x += 2
     char.startCombatApproach(target, 1.6, 'R')
     const beforeCollision = char.pos.clone()
-    blocked = true
+    setBlocked(true)
     char.onFrame(.1, 2100, true)
     assert.deepEqual(char.pos.asArray(), beforeCollision.asArray())
     assert.equal(moves.at(-1).angle, null)
 
-    blocked = false
+    setBlocked(false)
     char.autoAttackTarget = null
     MyPlayer.activeAction = {name: 'HEALING_SPELL'}
     MyPlayer.spellTarget = target
     target.pos.set(char.pos.x + 9, 0, char.pos.z)
     char.startCombatApproach(target, 6, 'R')
     char.onFrame(1, 3100, true)
-    assert.ok(Math.abs(target.pos.x - char.pos.x - 5.97) < 1e-9)
+    assert.ok(Math.abs(target.pos.x - char.pos.x - 5.92) < 1e-9)
     assert.equal(moves.at(-1).angle, null)
     assert.equal(char.combatApproach, null)
 
