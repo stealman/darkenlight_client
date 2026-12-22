@@ -38,7 +38,12 @@ test('monster confirmations reuse points, preserve progress and handle look-ahea
             snapToPosition() {this.node.position.copyFrom(mob.pos)}}})
     mob.resolveStepMark = () => {}
     manager.monsters.set(1, mob)
+    mob.model.setHasAggro = () => {}
+    manager.addMonster(1, 70, {x: 0, z: 0}, 100, [5, 0, 2.5, 6, 0, 1])
+    assert.equal(mob.isRunning, true)
+    assert.equal(mob.nextTargetPoint.x, 6)
     manager.monsterMove([1, 0, 0, 5, 0, 1, 6, 0])
+    assert.equal(mob.isRunning, false)
     const target = mob.targetPoint, next = mob.nextTargetPoint
     mob.pos.x = 2
     for (let i = 0; i < 10000; i++) manager.monsterMove([1, 0, 0, 5, 0, 1, 6, 0])
@@ -48,11 +53,14 @@ test('monster confirmations reuse points, preserve progress and handle look-ahea
     mob.resolveMovement(3, 0)
     assert.equal(mob.targetPoint, next)
     assert.equal(mob.nextTargetPoint, null)
-    manager.monsterMove([1, 5, 0, 6, 0, 1])
+    manager.monsterMove([1, 5, 0, 6, 0, 1.75, 1])
+    assert.equal(mob.isRunning, true)
+    assert.equal(mob.nextTargetPoint, null)
     assert.equal(mob.targetPoint, next)
     assert.equal(mob.pos.x, 5)
     mob.model.initialized = true
     manager.monsterMoveStop([1, 20, 4, true])
+    assert.equal(mob.isRunning, false)
     assert.equal(mob.targetPoint, null)
     assert.equal(mob.nextTargetPoint, null)
     assert.equal(mob.moveAngle, null)
@@ -115,7 +123,7 @@ test('all monster models sink visually into snow at the rendered position', () =
         const model = Object.create(MonsterModel.prototype)
         const position = {x: 0, y: 0, z: 0, copyFrom(pos) {Object.assign(this, pos)}}
         const pos = {x: 3.8, y: 2, z: 2.2}
-        Object.assign(model, {type: {id}, parent: {pos, logicYpos: 2, runSpeed: 3.2, lookAngle: null},
+        Object.assign(model, {type: {id}, parent: {pos, logicYpos: 2, moveSpeed: 3.2, lookAngle: null},
             node: {position}, mesh: {computeWorldMatrix() {}}})
         model.snapToPosition()
         assert.equal(position.y, 1.9)

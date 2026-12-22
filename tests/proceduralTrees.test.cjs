@@ -220,8 +220,10 @@ test('procedural trees reuse a deterministic pool within each mesh budget', asyn
                 assert.equal(bare.rootSnow, 1)
             }
         }
-        const {buildTreeRevealIndex, collectTreeRevealCandidates, overlapsTreeReveal, projectTreeBounds, TreeRevealFrustum} =
+        const {buildTreeRevealIndex, collectTreeRevealCandidates, overlapsTreeReveal, projectTreeBounds} =
             await server.ssrLoadModule('/src/babylon/world/trees/treeRevealBounds.ts')
+        const {ScreenRevealQuery} = await server.ssrLoadModule('/src/babylon/world/screenRevealQuery.ts')
+        const {MobReveals} = await server.ssrLoadModule('/src/babylon/world/screenReveal.ts')
         const {Matrix, Mesh, NullEngine, Quaternion, Scene, Vector3, Vector4} = await import('@babylonjs/core')
         const projected = {min: Vector3.Zero(), max: Vector3.Zero()}
         const bounds = {min: new Vector3(-.2, -.2, .2), max: new Vector3(.2, .2, .4)}
@@ -231,21 +233,32 @@ test('procedural trees reuse a deterministic pool within each mesh budget', asyn
         assert.equal(overlapsTreeReveal(projected, reveal, .2, .2, true), false)
         reveal.x = .8
         assert.equal(overlapsTreeReveal(projected, reveal, .2, .2, false), false)
-        const playerFrustum = new TreeRevealFrustum(), targetFrustum = new TreeRevealFrustum()
         const perspective = Matrix.PerspectiveFovLH(Math.PI / 2, 1, .1, 100)
         const target = Vector3.TransformCoordinates(new Vector3(0, 0, 8), perspective)
         const entry = (id, x, z) => ({placement: {id}, bounds: {min: new Vector3(x - .2, -.2, z - .2),
             max: new Vector3(x + .2, .2, z + .2)}})
         const index = buildTreeRevealIndex([entry(1, 0, 4), entry(2, 3, 4), entry(3, 0, 9), entry(4, -3, 4)])
         const candidates = []
-        playerFrustum.update(perspective, new Vector4(0, 0, 1, target.z), .15, .15, false)
-        targetFrustum.update(perspective, new Vector4(.75, 0, 1, target.z), .15, .15, false)
-        collectTreeRevealCandidates(index, playerFrustum, targetFrustum, candidates)
+        const query = new ScreenRevealQuery(), mobs = new MobReveals()
+        const camera = {getEngine: () => ({getRenderWidth: () => 200, getRenderHeight: () => 200, useReverseDepthBuffer: false}),
+            viewport: {x: 0, y: 0, width: 1, height: 1}, getViewMatrix: () => Matrix.Identity(), getProjectionMatrix: () => perspective}
+        const circle = x => new Vector4(x, 100, 1 / 225, (target.z + 1) / 2)
+        const player = circle(100), selection = circle(175)
+        query.update(camera, player, selection, mobs)
+        collectTreeRevealCandidates(index, query, candidates)
         assert.deepEqual(candidates.map(({placement}) => placement.id).sort(), [1, 2])
         candidates.length = 0
-        playerFrustum.update(perspective, new Vector4(-.4, 0, 1, target.z), .05, .05, false)
-        targetFrustum.update(perspective, Vector4.Zero(), 0, 0, false)
-        collectTreeRevealCandidates(index, playerFrustum, targetFrustum, candidates)
+        mobs.setCount(2)
+        mobs.set(0, circle(25))
+        mobs.set(1, circle(175))
+        assert.ok(query.update(camera, player, selection, mobs))
+        assert.equal(query.update(camera, player, selection, mobs), false)
+        collectTreeRevealCandidates(index, query, candidates)
+        assert.deepEqual(candidates.map(({placement}) => placement.id).sort(), [1, 2, 4])
+        candidates.length = 0
+        mobs.setCount(0)
+        query.update(camera, circle(60), Vector4.Zero(), mobs)
+        collectTreeRevealCandidates(index, query, candidates)
         assert.deepEqual(candidates, [])
         const engine = new NullEngine()
         try {

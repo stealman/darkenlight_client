@@ -28,6 +28,7 @@ import { BuildingManager } from '@/babylon/world/buildings/buildingManager'
 import { humanHouseDefaults } from '@/babylon/world/buildings/humanHouseLayout'
 import { StaticEquipPartsRenderer } from '@/babylon/world/statics/staticEquipPartsRenderer'
 import { EquipManager } from '@/babylon/item/equipManager'
+import { lanternTool } from '@game/world/handTools'
 import { WeaponModelsCb } from '@/babylon/item/codebook/weaponModelsCb'
 import { PrimitiveShieldModel, PrimitiveWeaponModels, registerMonsterEquipmentModels } from '@/babylon/item/codebook/monsterEquipmentModels'
 import { Renderer } from '@/babylon/scene/renderer'
@@ -412,10 +413,7 @@ export async function installAssetPreview(
         attackPreviewEffect = target && monster
             ? target === monster.venomSpitAnim ? 'venomSpit' : monster.attackAnims.includes(target) ? monster.type.attackEffect : undefined
             : undefined
-        const movementSpeed = monster && target && (target === monster.walkAnim || target === monster.runAnim)
-            && (MonsterCodebook.usesKoboldRig(monster.type.templateId) || monster.type.group === MonsterGroups.DEERS
-                || monster.type.group === MonsterGroups.WOLVES || monster.type.group === MonsterGroups.SHEEPS)
-            ? monster.type.walkAnimSpeed : 1
+        const movementSpeed = monster?.getMovementAnimationSpeed(target) ?? 1
         const speed = target && attackPreviewEffect ? getMonsterAttackAnimationSpeed(target, attackPreviewDuration) : movementSpeed
         if (attackPreviewEffect && monster && blend) {
             // A three-quarter view keeps both the fangs and the end of the short arc in frame.
@@ -523,6 +521,11 @@ export async function installAssetPreview(
                 parameters.value = JSON.stringify(data, null, 2)
             }
             if (tab === 'Statics') {
+                const lantern = id === 263 ? EquipManager.getItemType(lanternTool.modelId) : undefined
+                if (lantern && !lantern.mesh) {
+                    await EquipManager.requestModel(lantern)
+                    if (current !== generation) return
+                }
                 const useContact = !Settings.isDetalLevelLow()
                 WorldRenderer.staticTerrainContact = useContact ? staticContact : null
                 WorldRenderer.block1!.mesh.material = useContact ? contactMaterial : Materials.blockMat1!
@@ -604,6 +607,11 @@ export async function installAssetPreview(
                     for (const prefab of staticBatchPrefabs) batches.add(prefab)
                     batches.add(StaticFireBatches.torchBodies!)
                     const counts = countStaticPlotTriangles(biomes.slots, batches, foliage)
+                    // Each stand uses one equipment instance outside the static prefabs.
+                    if (lantern?.mesh) {
+                        const triangles = lantern.mesh.getTotalIndices() / 3
+                        counts.forEach((_, i) => counts[i] += triangles)
+                    }
                     biomes.labelPlots(counts.map(count => (isStoneWall ? 'Sestava · ' : '') + count.toLocaleString('cs-CZ') + ' △'))
                 }
                 if (specimen) {
@@ -679,7 +687,8 @@ export async function installAssetPreview(
                 monster.node.setEnabled(true)
                 const availableClips: [string, MeshAnimation | undefined][] = [
                     [isBat ? 'Hover' : 'Idle', monster.idleAnim],
-                    [isBat ? 'Flight' : isDeer ? 'Run' : isWolf ? 'Trot' : 'Walk', monster.walkAnim],
+                    ['Combat Idle', monster.combatIdleAnim],
+                    [isBat ? 'Flight' : isDeer && !monster.runAnim ? 'Run' : isWolf ? 'Trot' : 'Walk', monster.walkAnim],
                     ['Run', monster.runAnim],
                     ...(isDeer ? [] : monster.attackAnims).map((clip, i): [string, MeshAnimation] => [
                         isRat || isBat || isWolf || koboldRig || MonsterCodebook.usesNewSkeletonAnimations(type.templateId)

@@ -19,6 +19,7 @@ import { Arrow, ArrowsManager } from '@/babylon/world/arrowsManager'
 import {
     AttackableBasicTO,
     AutoAttackMessage,
+    AutoAttackResult,
     AutoAttackResultMessage,
     CharacterCampingMessage,
     CharacterAppearanceData,
@@ -506,6 +507,10 @@ class Character implements Attackable, EffectTarget {
 
     finishAutoAttack(data: AutoAttackResultMessage) {
         return finishAutoAttack.call(this, data)
+    }
+
+    onDirectHit(result: AutoAttackResult, source?: Vector3) {
+        if (result.d > 0 && result.tgt.hpp > 0) this.model?.playHitReaction(source)
     }
 
     startMagicArrow(x: number, z: number, duration: number) {

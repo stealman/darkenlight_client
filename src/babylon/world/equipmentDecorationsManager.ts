@@ -7,6 +7,7 @@ import { BuildingManager } from '@/babylon/world/buildings/buildingManager'
 import { ViewportManager } from '@/utils/viewport'
 import { TerrainManager } from '@/babylon/world/terrainManager'
 import type { EquipmentDecorationData } from '@game/world/equipmentDecorations'
+import { lanternTool } from '@game/world/handTools'
 
 export type { EquipmentDecorationData }
 
@@ -31,8 +32,10 @@ class EquipmentDecorationInstance implements EquipThinInstance {
             data.rotation.y * radians,
             data.rotation.z * radians,
         )
-        // The GLB is oriented for the hand. Start decorations lying flat.
-        if (data.category === 'TOOL') this.quaternion.multiplyInPlace(Quaternion.RotationAxis(Vector3.Right(), Math.PI / 2))
+        // Most hand tools lie flat. The lantern rests upright on its foot.
+        if (data.category === 'TOOL' && data.modelId !== lanternTool.modelId) {
+            this.quaternion.multiplyInPlace(Quaternion.RotationAxis(Vector3.Right(), Math.PI / 2))
+        }
         this.recountPosition()
     }
 

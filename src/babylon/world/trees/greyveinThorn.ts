@@ -1,4 +1,4 @@
-import { ArcRotateCamera, Matrix, Mesh, Vector2, Vector4, VertexData } from '@babylonjs/core'
+import { ArcRotateCamera, Matrix, Mesh, Ray, Vector2, Vector4, VertexData } from '@babylonjs/core'
 import type { Scene, TransformNode } from '@babylonjs/core'
 import { PBRCustomMaterial } from '@babylonjs/materials'
 import { Settings } from '@/settings/settings'
@@ -174,7 +174,7 @@ function createThornMaterial(scene: Scene, player: Vector4, target: Vector4, fea
         ${thornWeathering}
     `)
     getTreeGroundSurface(scene).configure(material)
-    configureTerrainNoiseTexture(material, 2)
+    configureTerrainNoiseTexture(material, 3)
     material.Fragment_Before_Lights(`
         vec3 bark = treeBarkSample(thornBark, vThorn.xy, 0.25);
         vec3 wood = mix(bark * bark, vec3(dot(bark * bark, vec3(.22,.71,.07))), .42);
@@ -195,6 +195,20 @@ export const GreyveinThornBatch = {
     instances: [] as {opacity: number}[],
     ground: new Float32Array(0),
     reveal: {player: Vector4.Zero(), target: Vector4.Zero(), feather: Vector2.Zero(), mesh: null as Mesh | null},
+    localRay: Ray.Zero(),
+    inverse: Matrix.Identity(),
+
+    occludesView(ray: Ray) {
+        if (!this.prefab) return false
+        const {mesh, matrices} = this.prefab
+        const bounds = mesh.getBoundingInfo().boundingBox
+        for (const matrix of matrices) {
+            matrix.invertToRef(this.inverse)
+            Ray.TransformToRef(ray, this.inverse, this.localRay)
+            if (this.localRay.intersectsBox(bounds) && mesh.intersects(this.localRay, true).hit) return true
+        }
+        return false
+    },
 
     initialize(scene: Scene, parent: TransformNode) {
         const mesh = new Mesh('greyveinThorn', scene)

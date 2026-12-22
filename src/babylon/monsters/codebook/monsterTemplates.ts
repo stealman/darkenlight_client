@@ -8,6 +8,13 @@ import { MeshAnimation } from '@/babylon/animations/animation'
 import { MonsterPersistentEffectType, MonsterPersistentEffectTypes } from '@/babylon/gfx/monsterPersistentEffectTypes'
 import idleClips from './monsterIdleClips.json'
 
+type RunClip = Readonly<{from: number, to: number, speed?: number}>
+const koboldRun = {from: 875, to: 950}
+const runClips: Partial<Record<string, RunClip>> = {
+    'kobolds/kobold.gltf': koboldRun,
+    'kobolds/kobold-leader.gltf': koboldRun,
+}
+
 export type MonsterDistanceLod = Readonly<{near: Geometry, far: Geometry, farMorphTargets: MorphTargetManager | null}>
 
 export class MonsterTemplate {
@@ -77,6 +84,8 @@ export class MonsterTemplate {
     }
 
     get modelPath(): string { return `${this.assetFolder}/${this.meshName}` }
+
+    get runClip(): RunClip | undefined { return runClips[this.modelPath] }
 
     getIdleClip(name = 'Idle'): MeshAnimation {
         const [from, to] = (idleClips as Record<string, number[]>)[this.modelPath]

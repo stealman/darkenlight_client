@@ -162,6 +162,7 @@ test('Greyvein Thorn shares a low-poly shadow across lights and follows the visi
     deps['../mergedSunShadowProxies'] = load('mergedSunShadowProxies')
     deps['@babylonjs/materials'] = await import('@babylonjs/materials')
     deps['./treeBark'] = {treeBarkTextures: () => ({})}
+    deps['../screenReveal'] = load('screenReveal')
     deps['./treeReveal'] = load('trees/treeReveal')
     deps['../foliageMotion'] = load('foliageMotion')
     deps['../statics/greyveinThorn.json'] = {default: model}

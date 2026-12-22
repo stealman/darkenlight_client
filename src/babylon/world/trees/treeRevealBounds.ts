@@ -161,12 +161,12 @@ export function buildTreeRevealIndex(entries: TreeRevealEntry[]): TreeRevealNode
     return {bounds: {min, max}, left: buildTreeRevealIndex(entries.slice(0, middle))!, right: buildTreeRevealIndex(entries.slice(middle))!}
 }
 
-export function collectTreeRevealCandidates(node: TreeRevealNode | undefined, player: TreeRevealFrustum, target: TreeRevealFrustum,
+export function collectTreeRevealCandidates(node: TreeRevealNode | undefined, query: {intersects(bounds: TreeBounds): boolean},
     candidates: TreeRevealEntry[]) {
-    if (!node || (!player.intersects(node.bounds) && !target.intersects(node.bounds))) return
+    if (!node || !query.intersects(node.bounds)) return
     if ('placement' in node) candidates.push(node)
     else {
-        collectTreeRevealCandidates(node.left, player, target, candidates)
-        collectTreeRevealCandidates(node.right, player, target, candidates)
+        collectTreeRevealCandidates(node.left, query, candidates)
+        collectTreeRevealCandidates(node.right, query, candidates)
     }
 }

@@ -31,6 +31,7 @@ export interface MonsterSpawnData {
     huntable?: boolean
     hasAggro?: true
     aggroOnYou?: true
+    aggroCharacterId?: number
     guard?: any
 }
 
@@ -236,6 +237,7 @@ export interface AutoAttackResultMessage {
     tgt: number
     tp: string
     sec?: boolean
+    windup?: boolean
     res: AutoAttackResult
 }
 
@@ -691,11 +693,18 @@ export interface MonsterAggroAlertData {
     worldId: number
 }
 
+export interface MonsterSkillCastData {
+    id: number
+    worldId: number
+    skill: string
+}
+
 export interface MonsterAggroChangedData {
     id: number
     worldId: number
     hasAggro: boolean
     aggroOnYou: boolean
+    aggroCharacterId?: number
 }
 
 export interface MonsterDangerChangedData {

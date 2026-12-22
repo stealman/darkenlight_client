@@ -1,9 +1,10 @@
-﻿import { ArcRotateCamera, Color3, Matrix, Vector3, Vector4, type Mesh, type Scene } from '@babylonjs/core'
+﻿import { ArcRotateCamera, Color3, Vector3, Vector4, type Scene } from '@babylonjs/core'
 import type { PBRCustomMaterial } from '@babylonjs/materials'
 import { MyPlayer } from '@/data/myPlayer'
 import { Lights } from '@/babylon/scene/lights'
 import { Settings } from '@/settings/settings'
 import { updateTreeWind } from '../foliageMotion'
+import { configureFirelight } from '../firelight'
 import { StaticFireParticleManager } from './staticFireParticleManager'
 
 export const LANTERN_LIGHT_COLOR = new Color3(1, 0.5, 0.18)
@@ -30,73 +31,55 @@ export function visitLanternFrame(part: (width: number, height: number, depth: n
     }
 }
 
-export const lanternFrameParts: Matrix[] = []
-visitLanternFrame((w, h, d, x, y, z) => lanternFrameParts.push(Matrix.Scaling(w, h, d).setTranslationFromFloats(x, y, z)))
+export function configureLanternMaterial(material: PBRCustomMaterial) {
+    material.metallic = .28
+    material.roughness = .58
+    material.useGLTFLightFalloff = false
+    material.usePhysicalLightFalloff = false
+    // Only the opal panes have full red in the baked vertex palette.
+    material.Fragment_Before_FinalColorComposition(`
+        #ifdef VERTEXCOLOR
+        finalEmissive += vColor.rgb * step(.99, vColor.r) * 1.15 * vFirelightTint;
+        #endif
+    `)
 
-// Only the colour material swings. All shadow passes read the resting instance
-// matrices, including when a moving actor forces a fresh shadow map.
-export class LanternSwing {
-    readonly frames = new Map<number, number>()
-    private pivots = new Float32Array(0)
-
-    constructor(material: PBRCustomMaterial) {
-        const scene = material.getScene()
-        const wind = Vector4.Zero()
-        const observer = scene.onBeforeCameraRenderObservable.add(camera => {
-            const center = MyPlayer.myChar?.pos ?? (camera instanceof ArcRotateCamera ? camera.target : null)
-            updateTreeWind(wind, this.frames.size && Settings.isDetalLevelHigh() && !Lights.indoor ? center : null)
-        })
-        material.onDisposeObservable.addOnce(() => scene.onBeforeCameraRenderObservable.remove(observer))
-        material.AddAttribute('lanternPivot')
-        material.AddUniform('lanternWind', 'vec4', wind)
-        const parts = material.CustomParts
-        material.Vertex_Definitions(`${parts.Vertex_Definitions ?? ''}
-            attribute vec4 lanternPivot;
-        `)
-        material.Vertex_After_WorldPosComputed(`${parts.Vertex_After_WorldPosComputed ?? ''}
-            #ifdef THIN_INSTANCES
-            if (lanternWind.w > 0.0 && lanternPivot.w > 0.0) {
-                vec3 anchor = finalWorld[3].xyz - lanternPivot.xyz;
-                vec2 delta = anchor.xz - lanternWind.xy;
-                float strength = lanternWind.w * (1.0 - smoothstep(${(SWING_RADIUS_SQUARED / 4).toFixed(2)},
-                    ${SWING_RADIUS_SQUARED.toFixed(2)}, dot(delta, delta)));
-                if (strength > 0.0) {
-                    float phase = lanternWind.z * 1.34 - dot(anchor.xz, vec2(.76, -.36));
-                    float angle = .08 * strength * (.65 * sin(phase - .45)
-                        + .35 * sin(lanternWind.z * 4.65 + lanternPivot.w - 1.0));
-                    vec3 axis = normalize(vec3(.35, 0.0, .68));
-                    float s = sin(angle), c = 1.0 - cos(angle);
-                    vec3 swing = cross(axis, worldPos.xyz - anchor);
-                    worldPos.xyz += s * swing + c * cross(axis, swing);
-                    vPositionW = worldPos.xyz;
-                    #ifdef NORMAL
-                    vec3 tilt = cross(axis, vNormalW);
-                    vNormalW += s * tilt + c * cross(axis, tilt);
-                    #endif
-                }
-            }
-            #endif
-        `)
-    }
-
-    upload(mesh: Mesh, count: number) {
-        if (!count) return
-        const grow = this.pivots.length < count * 4
-        if (grow) this.pivots = new Float32Array(Math.max(count * 4, this.pivots.length * 2))
-        else this.pivots.fill(0, 0, count * 4)
-        for (const [first, phase] of this.frames) {
-            for (let i = 0; i < lanternFrameParts.length; i++) {
-                const offset = (first + i) * 4
-                const m = lanternFrameParts[i].m
-                this.pivots[offset] = m[12]
-                this.pivots[offset + 1] = m[13]
-                this.pivots[offset + 2] = m[14]
-                this.pivots[offset + 3] = 1 + phase
+    const scene = material.getScene()
+    const wind = Vector4.Zero()
+    const observer = scene.onBeforeCameraRenderObservable.add(camera => {
+        const center = MyPlayer.myChar?.pos ?? (camera instanceof ArcRotateCamera ? camera.target : null)
+        updateTreeWind(wind, Settings.isDetalLevelHigh() && !Lights.indoor ? center : null)
+    })
+    material.onDisposeObservable.addOnce(() => scene.onBeforeCameraRenderObservable.remove(observer))
+    // The GLB pivots at the ring. With no atlas, uvc.x carries phase + 1 on
+    // stands and zero on stationary tools. Shadows keep the resting matrices.
+    material.AddAttribute('uvc')
+    material.AddUniform('lanternWind', 'vec4', wind)
+    material.Vertex_Definitions('attribute vec2 uvc;')
+    material.Vertex_After_WorldPosComputed(`
+        #ifdef THIN_INSTANCES
+        if (lanternWind.w > 0.0 && uvc.x > 0.0) {
+            vec3 anchor = finalWorld[3].xyz;
+            vec2 delta = anchor.xz - lanternWind.xy;
+            float strength = lanternWind.w * (1.0 - smoothstep(${(SWING_RADIUS_SQUARED / 4).toFixed(2)},
+                ${SWING_RADIUS_SQUARED.toFixed(2)}, dot(delta, delta)));
+            if (strength > 0.0) {
+                float phase = lanternWind.z * 1.34 - dot(anchor.xz, vec2(.76, -.36));
+                float angle = .08 * strength * (.65 * sin(phase - .45)
+                    + .35 * sin(lanternWind.z * 4.65 + uvc.x - 1.0));
+                vec3 axis = normalize(vec3(.35, 0.0, .68));
+                float s = sin(angle), c = 1.0 - cos(angle);
+                vec3 swing = cross(axis, worldPos.xyz - anchor);
+                worldPos.xyz += s * swing + c * cross(axis, swing);
+                vPositionW = worldPos.xyz;
+                #ifdef NORMAL
+                vec3 tilt = cross(axis, vNormalW);
+                vNormalW += s * tilt + c * cross(axis, tilt);
+                #endif
             }
         }
-        if (grow) mesh.thinInstanceSetBuffer('lanternPivot', this.pivots, 4, false)
-        else mesh.thinInstanceBufferUpdated('lanternPivot')
-    }
+        #endif
+    `)
+    configureFirelight(material)
 }
 
 export function registerLanternFlame(scene: Scene, id: string, anchor: Vector3, scale = 1) {

@@ -1,5 +1,7 @@
 {
   "affects": {
+    "bloodLustName": "Krvežíznivost",
+    "bloodLustDescription": "Bojový pokřik působí na spojence v okolí sesilatele.",
     "poisonedName": "Otrava",
     "poisonedDescription": "Jed způsobuje průběžné přírodní poškození.",
     "bleedingName": "Krvácení",

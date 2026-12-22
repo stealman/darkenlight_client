@@ -278,7 +278,7 @@ function createMaterial(scene: Scene, weathering: boolean, topWeathering: boolea
             ${contact ? '' : terrainNoiseShader + terrainContactMossShader}
             ${houseGroundWeatheringShader}
         `)
-        if (!contact) configureTerrainNoiseTexture(material, 1)
+        if (!contact) configureTerrainNoiseTexture(material, 2)
     }
     if (topWeathering) {
         material.Fragment_Before_Lights((material.CustomParts.Fragment_Before_Lights ?? '') + masonryTopWeatheringFragment)

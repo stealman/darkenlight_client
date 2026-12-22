@@ -17,6 +17,7 @@ import { Settings } from '@/settings/settings'
 import { CraftingManager, CraftingTypes } from '@/data/crafting/craftingManager'
 import { StaticsManager } from '@/babylon/world/statics/staticsManager'
 import Character from './character'
+import { bowAimDuration } from './humanModelRig'
 
 export function startAutoAttack(this: Character, data: AutoAttackMessage, finalTarget?: Vector3) {
     this.autoAttackMessage = data
@@ -45,7 +46,7 @@ export function startAutoAttack(this: Character, data: AutoAttackMessage, finalT
     const ranged = this.isWeaponRanged()
     if (ranged) {
         const dist = Vector3.Distance(this.pos, this.autoAttackTarget.pos)
-        this.attackAnimationTime = data.dur - (100 * dist / 5)
+        this.attackAnimationTime = bowAimDuration(data.dur, dist)
         this.arrowCreateTime = Date.now() + data.dur * 0.3
         this.arrowShotTime = Date.now() + this.attackAnimationTime
     }
@@ -64,6 +65,7 @@ export function startAutoAttack(this: Character, data: AutoAttackMessage, finalT
 }
 
 export function breakAutoAttack(this: Character) {
+    this.model?.cancelFollowUp()
     this.attackEffect = undefined
     this.autoAttackStart = 0
     this.autoAttackEnd = 0
@@ -92,10 +94,14 @@ export function finishAutoAttack(this: Character, data: AutoAttackResultMessage)
         target.markCombatActivity()
     }
     target.hpPercent = data.res.tgt.hpp
+    if (data.windup && !data.sec && target === this.autoAttackTarget && target.hpPercent > 0) {
+        this.model?.prepareFollowUp()
+    }
     if (target === MyPlayer.myChar) {
         MyPlayer.setMyCharHp(data.res.tgt.hp)
     }
     if (data.res.h === 'h') {
+        target.onDirectHit?.(data.res, this.pos)
         const element = data.res.el
         const effect = this.attackEffect
         const powerStrike = this.autoAttackMessage?.ps === true

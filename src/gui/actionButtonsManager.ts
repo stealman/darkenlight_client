@@ -13,6 +13,7 @@ import type { SkillSetTO } from '@/network/messageIfs'
 import { PowerStrike, PreciseShot } from '@/network/messages'
 import { GameClasses } from '@/data/gameClass'
 import { WeaponCategories } from '@/data/items/item'
+import { getBandageRules, PowerStrikeDamageBonusPercentPerRank } from '@game/character/skills/skillSet'
 import type { Attackable } from '@/GameManager'
 
 const powerStrikeIconSuffixByWeaponCategory: Partial<Record<string, string>> = {
@@ -360,18 +361,46 @@ export const ActionButtonsManager = {
         return true
     },
 
+    insertBinding(index: number, action: CharacterAction) {
+        let free = index
+        while (free <= maxActionButtons && this.bindings.has(free)) free++
+        if (free > maxActionButtons) return false
+        for (let i = free; i > index; i--) this.bindings.set(i, this.bindings.get(i - 1)!)
+        this.bindings.set(index, new ActionButtonActionBinding(action.name, {}))
+        return true
+    },
+
+    bindLearnedWeaponAttack(skills: SkillSetTO) {
+        const {AUTO_ATTACK, POWER_STRIKE, PRECISE_SHOT, WEAPON_SPECIAL_ATTACK} = CharacterActions
+        const action = skills.powerStrike?.rank && skills.preciseShot?.rank
+            ? WEAPON_SPECIAL_ATTACK
+            : skills.powerStrike?.rank ? POWER_STRIKE : PRECISE_SHOT
+        let autoAttackSlot = 0
+        let firstFree = 0
+        for (let i = 1; i <= maxActionButtons; i++) {
+            const name = this.bindings.get(i)?.name
+            if (!name && !firstFree) firstFree = i
+            if (name === AUTO_ATTACK.name && !autoAttackSlot) autoAttackSlot = i
+            if (name === action.name || name === WEAPON_SPECIAL_ATTACK.name) return false
+            if (name === POWER_STRIKE.name || name === PRECISE_SHOT.name) {
+                this.bindings.set(i, new ActionButtonActionBinding(action.name, {}))
+                return true
+            }
+        }
+        if (autoAttackSlot && this.insertBinding(autoAttackSlot + 1, action)) return true
+        return firstFree > 0 && this.insertBinding(firstFree, action)
+    },
+
     onSkillsChanged(previous: SkillSetTO, skills: SkillSetTO) {
         let changed = false
+        if ((skills.powerStrike?.rank && !previous.powerStrike?.rank) ||
+            (skills.preciseShot?.rank && !previous.preciseShot?.rank)) {
+            changed = this.bindLearnedWeaponAttack(skills)
+        }
         if (MyPlayer.myChar?.gameClass === GameClasses.MYSTIC) {
             const bound = (name: string) => [...this.bindings.values()].some(binding => binding.name === name)
             if (skills.magicArrow?.rank && !previous.magicArrow?.rank && !bound('MAGIC_ARROW')) {
-                let free = 2
-                while (free <= maxActionButtons && this.bindings.has(free)) free++
-                if (free <= maxActionButtons) {
-                    for (let i = free; i > 2; i--) this.bindings.set(i, this.bindings.get(i - 1)!)
-                    this.bindings.set(2, new ActionButtonActionBinding('MAGIC_ARROW', {}))
-                    changed = true
-                }
+                if (this.insertBinding(2, CharacterActions.MAGIC_ARROW)) changed = true
             }
             if (skills.healingSpell?.rank && !previous.healingSpell?.rank && !bound('HEALING_SPELL')) {
                 let free = Math.max(0, ...this.bindings.keys()) + 1
@@ -760,13 +789,19 @@ export const ActionButtonsManager = {
     getActionDescription(actionName: string): string {
         const action = CharacterActions.getActionByName(actionName)
         if (!action) return ''
+        if (actionName === CharacterActions.HEAL.name) {
+            const {safeDistance, strongAttackersOnly} = getBandageRules(MyPlayer.myChar?.skillSet?.healing?.rank ?? 0)
+            const rule = safeDistance === 0 ? t('skills.bonuses.unrestrictedBandaging')
+                : t(strongAttackersOnly ? 'actions.healMasterDistance' : 'actions.healSafeDistance', {distance: safeDistance})
+            return `${action.descLoc} ${rule}`
+        }
         if (actionName !== CharacterActions.POWER_STRIKE.name && actionName !== CharacterActions.PRECISE_SHOT.name) return action.descLoc
 
         const preciseShot = actionName === CharacterActions.PRECISE_SHOT.name
         const progress = preciseShot ? MyPlayer.myChar?.skillSet?.preciseShot : MyPlayer.myChar?.skillSet?.powerStrike
         const bonus = preciseShot
             ? progress?.preciseShotDamageBonusPercent ?? (progress?.rank ?? 0) * (progress?.preciseShotDamageBonusPercentPerRank ?? 7.5)
-            : progress?.powerStrikeDamageBonusPercent ?? (progress?.rank ?? 0) * (progress?.powerStrikeDamageBonusPercentPerRank ?? 15)
+            : progress?.powerStrikeDamageBonusPercent ?? (progress?.rank ?? 0) * (progress?.powerStrikeDamageBonusPercentPerRank ?? PowerStrikeDamageBonusPercentPerRank)
         return t(action.descKey, {bonus})
     },
 

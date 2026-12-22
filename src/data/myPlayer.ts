@@ -491,7 +491,7 @@ export const MyPlayer = {
     },
 
     basicDataChange(data) {
-        this.setMyCharHp(data.hp)
+        this.setMyCharHp(data.hp, data.mhp)
         this.myChar.basicDataChange(data)
         this.resourceVersion.value++
     },
@@ -547,30 +547,25 @@ export const MyPlayer = {
         }
     },
 
-    setMyCharHp(hp: number) {
-        const percentBeforeChange = (this.myChar.hp / this.myChar.maxHp) * 100
+    setMyCharHp(hp: number, maxHp = this.myChar.maxHp) {
+        const previousHp = this.myChar.hp
         this.myChar.hp = hp
         this.resourceVersion.value++
+        if (hp >= previousHp) return
 
-        let vibrated = false
-        if (this.myChar.hpPercent <= 25) {
+        const percentBeforeChange = (previousHp / this.myChar.maxHp) * 100
+        const percentAfterChange = (hp / maxHp) * 100
+        if (percentAfterChange <= 25 && percentAfterChange < percentBeforeChange) {
+            this.heartBeatSoundTime = Date.now()
             if (percentBeforeChange > 25) {
                 AudioManager.playLowHealthWarning()
-                this.heartBeatSoundTime = new Date().getTime()
-
-                if (navigator.vibrate) {
-                    navigator.vibrate(500)
-                    vibrated = true
-                }
-            } else if (this.myChar.hpPercent < percentBeforeChange) {
-                this.heartBeatSoundTime = new Date().getTime()
+                navigator.vibrate?.(500)
+                return
             }
         }
 
-        if (this.myChar.hpPercent < percentBeforeChange - 5) {
-            if (!vibrated && navigator.vibrate) {
-                navigator.vibrate(100)
-            }
+        if (percentAfterChange < percentBeforeChange - 5) {
+            navigator.vibrate?.(100)
         }
     },
 

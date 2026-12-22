@@ -67,6 +67,7 @@
     "load": "Načíst checkpoint"
   },
   "activityLog": {
+    "monsterSkill": "{caster} používá {skill}.",
     "partyCreated": "Parta založena.",
     "partyJoined": "Teď jsi v partě.",
     "partyLeft": "Už nejsi v partě.",
@@ -363,11 +364,13 @@
     "autoAttackName": "Auto-Útok",
     "autoAttackDescription": "Postava automaticky útočí na vybraný cíl, dokud je v dosahu.",
     "powerStrikeName": "Silný úder",
-    "powerStrikeDescription": "Rychlý silný úder zbraní – bonusový útok {bonus} %.",
+    "powerStrikeDescription": "Silný úder způsobí o {bonus} % vyšší poškození při běžné rychlosti útoku.",
     "preciseShotName": "Přesný výstřel",
     "preciseShotDescription": "Výstřel, který vždy zasáhne jako perfektní zásah – bonusový útok {bonus} %.",
     "healName": "Léčba",
-    "healDescription": "Obvazem ošetříš sebe nebo vybraného spojence. Drž se alespoň 10 polí od nepřátel, kteří po tobě jdou. U oranžových a silnějších stačí k přerušení léčby už jejich přítomnost.",
+    "healDescription": "Obvazem ošetříš sebe nebo vybraného spojence.",
+    "healSafeDistance": "Drž se alespoň {distance} polí od nepřátel, kteří po tobě jdou, a od všech oranžových a silnějších nepřátel.",
+    "healMasterDistance": "Odstup alespoň {distance} polí musíš dodržet jen od oranžových a silnějších nepřátel, kteří jdou přímo po tobě.",
     "healingPotionName": "Lektvar Zdraví",
     "healingPotionDescription": "Lektvar zdraví použiješ, pokud ho máš v inventáři a chybí ti zdraví. Použije se vždy nejsilnější dostupný lektvar.",
     "manaPotionName": "Lektvar Many",

@@ -10,7 +10,7 @@ import { StepMarksRenderer } from '@/babylon/world/stepMarksRenderer'
 import { MyPlayer } from '@/data/myPlayer'
 import { Arrow, ArrowsManager } from '@/babylon/world/arrowsManager'
 import { AttackableBasicTO, AutoAttackResultMessage } from '@/network/messageIfs'
-import { PubliclyVisibleAffect } from '@/data/affects'
+import { monsterNameAffects, PubliclyVisibleAffect } from '@/data/affects'
 import { EffectTarget } from '@/babylon/gfx/characterEffect'
 import { GfxManager } from '@/babylon/gfx/gfxManager'
 import { HitSparkEffect } from '@/babylon/gfx/hitSparkEffect'
@@ -33,8 +33,10 @@ export class Monster implements Attackable, EffectTarget {
     skulls: number = 0
     dangerColor?: string
     aggroOnYou = false
+    aggroCharacterId?: number
     killedTime: number = 0
-    runSpeed: number = 0
+    moveSpeed: number = 0
+    isRunning = false
     rotationSpeed: number = 8
     pos: Vector3
     logicYpos: number = 0
@@ -57,6 +59,9 @@ export class Monster implements Attackable, EffectTarget {
     private attackEffect?: MonsterAttackEffect
 
     nameDisplayTime: number = 0
+    occludedNameUntil = 0
+    nextNameProbe = 0
+    nameWithAffects?: string
     nextIdleSoundAt: number = 0
     publiclyVisibleAffects: Map<number, PubliclyVisibleAffect> = new Map<number, PubliclyVisibleAffect>()
 
@@ -178,6 +183,7 @@ export class Monster implements Attackable, EffectTarget {
         }
 
         if (data.res.h === 'h') {
+            target.onDirectHit?.(data.res, this.pos)
             AudioManager.playWeaponHit(this.getWeaponSoundType(), target.getBodySoundType(), target.pos)
             if (target === MyPlayer.myChar && Settings.isCombatEffectEnabled(true)) {
                 GfxManager.addEffect(new HitSparkEffect(MyPlayer.myChar, this.pos))
@@ -192,7 +198,7 @@ export class Monster implements Attackable, EffectTarget {
         const target = this.targetPoint
         if (target != null) {
             this.model.setWeaponTrailEnabled(false)
-            const stepSize = this.runSpeed * timeRate
+            const stepSize = this.moveSpeed * timeRate
             const dx = target.x - this.pos.x
             const dz = target.z - this.pos.z
             const distanceSquared = dx * dx + dz * dz
@@ -258,6 +264,7 @@ export class Monster implements Attackable, EffectTarget {
     }
 
     resetTargetPoint() {
+        this.isRunning = false
         this.targetPoint = null
         this.nextTargetPoint = null
         this.moveAngle = null
@@ -294,11 +301,19 @@ export class Monster implements Attackable, EffectTarget {
 
     consumePubliclyVisibleAffects(affects: [{tp: number, p: number}]) {
         this.publiclyVisibleAffects.clear()
-        affects.forEach(aff => {
-            if (aff.p > 0) {
-                this.publiclyVisibleAffects.set(aff.tp, new PubliclyVisibleAffect(aff.tp, aff.p))
-            }
-        })
+        this.nameWithAffects = undefined
+        for (const aff of affects) this.setPubliclyVisibleAffect(aff.tp, aff.p)
+    }
+
+    setPubliclyVisibleAffect(id: number, power: number) {
+        if (power > 0) this.publiclyVisibleAffects.set(id, new PubliclyVisibleAffect(id, power))
+        else this.publiclyVisibleAffects.delete(id)
+
+        if (!monsterNameAffects.some(group => group.id === id)) return
+        if (power > 0) this.nameDisplayTime = Math.max(this.nameDisplayTime, Date.now() + 2500)
+        const labels = monsterNameAffects.filter(group => this.publiclyVisibleAffects.has(group.id))
+        this.nameWithAffects = labels.length
+            ? [this.mobType.name, ...labels.map(group => group.getNameLocalized())].join(' · ') : undefined
     }
 
     removeModel() {

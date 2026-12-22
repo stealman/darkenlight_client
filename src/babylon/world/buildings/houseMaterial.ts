@@ -3,6 +3,7 @@ import type { Scene } from '@babylonjs/core'
 import { PBRCustomMaterial } from '@babylonjs/materials'
 import { Materials } from '@/babylon/materials'
 import { Lights } from '@/babylon/scene/lights'
+import { configureFirelight } from '../firelight'
 import { configureTerrainNoiseTexture, terrainContactMossShader, terrainContactSnowShader, terrainNoiseShader } from '../terrainSurfaceShader'
 import { terrainTextureUrls } from '../terrainTextureUrls'
 import { HOUSE_PART as part } from './buildingWear'
@@ -84,7 +85,7 @@ export function createSlateMaterial(scene: Scene, blended = false) {
         }
     `)
     material.Fragment_Definitions(varying + weather)
-    configureTerrainNoiseTexture(material, 2)
+    configureTerrainNoiseTexture(material, 3)
     configureHouseReveal(material, 'vSlate.x', 'true', blended)
     material.Fragment_Before_Lights(`
         float palette = vSlate.y - 16.0 * step(15.5, vSlate.y);
@@ -153,7 +154,8 @@ export function createHouseMaterial(scene: Scene, blended = false) {
         uvUpdated = (cell + 0.017 + sampleUV * 0.966) * 0.5;
     `)
     material.Fragment_Definitions(varyings + weather + houseGroundWeatheringShader)
-    configureTerrainNoiseTexture(material, 2)
+    configureFirelight(material, `houseNight > 0.0 && vHouseSurface.x == ${part.roofWindow}.0`)
+    configureTerrainNoiseTexture(material, 3)
     configureHouseReveal(material, 'vHousePlacement.x',
         `(vHouseSurface.x > 0.5 && vHouseSurface.x < ${part.hardware - 0.5}) || vHouseSurface.x > ${part.roofPlaster - 0.5}`, blended)
     material.Fragment_Before_Lights(`
@@ -210,7 +212,7 @@ export function createHouseMaterial(scene: Scene, blended = false) {
         if (abs(vHouseSurface.x - ${part.roofWindow}.0) < 0.5) {
             float edge = max(abs(vHouseLocal.x), abs(vHouseLocal.y));
             float glow = (0.46 + vHouseSurface.y * 0.37) * (1.0 - smoothstep(0.23, 0.55, edge));
-            finalEmissive += vec3(1.0, 0.46, 0.11) * glow * houseNight;
+            finalEmissive += vec3(1.0, 0.46, 0.11) * glow * houseNight * vFirelightTint;
         }
     `)
     return material

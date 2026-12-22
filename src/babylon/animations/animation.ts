@@ -105,7 +105,7 @@ export class AnimTransition {
         readonly toAnimation: AnimationGroup,
         loop = false,
         speed = 1,
-        private readonly smoothPose = false,
+        private readonly smoothPose: boolean | 'overlap' = false,
         previous?: AnimTransition,
     ) {
         if (previous) {
@@ -126,13 +126,17 @@ export class AnimTransition {
         for (const source of this.outgoing) {
             const animation = source.animation
             if (animation === toAnimation) {
-                // A repeated attack needs the old pose while the same clip starts over.
+                // A repeated swing needs two independent playheads on the same tracks.
                 const frame = animation.isStarted ? Math.max(animation.from, animation.getCurrentFrame()) : animation.to
-                source.animation = animation.clone(animation.name + ' outgoing pose')
-                source.animation.start(true, 0, frame, frame)
+                source.animation = animation.clone(animation.name + ' outgoing')
+                if (smoothPose === 'overlap' && frame < animation.to) {
+                    source.animation.start(false, animation.speedRatio, frame, animation.to)
+                } else {
+                    source.animation.start(true, 0, frame, frame)
+                }
                 source.temporary = true
                 animation.stop(true)
-            } else if (smoothPose) {
+            } else if (smoothPose === true) {
                 // Keep evaluating the held pose at its current weight through the blend.
                 if (!animation.isStarted) animation.start(true, 0, animation.to, animation.to)
                 else if (!animation.isPlaying) animation.restart()

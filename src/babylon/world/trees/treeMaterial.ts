@@ -502,7 +502,7 @@ export function createTreeMaterial(scene: Scene, detail: TreeSurfaceDetail, feat
         material.Fragment_Before_FragColor('result.rgb = vTreeColor;')
     }
     const surfaceSamplers = wood ? 2 + Number(mappedRelief) : 0 // Bark, ground contact and optional normal map
-    if (weathering || detailedGrain || snowCap) configureTerrainNoiseTexture(material, surfaceSamplers)
+    if (weathering || detailedGrain || snowCap) configureTerrainNoiseTexture(material, surfaceSamplers + Number(cutout))
     addShadowDepth(material, scene)
     return material
 }

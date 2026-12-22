@@ -109,7 +109,7 @@ test('only local non-spell timed actions show a progress bar above the character
 test('aggro alert lifts once, clears the name and HP bar, and fades after five seconds', () => {
     const globals = overlayCanvasGlobals()
     const MyPlayer = {worldId: 7}
-    const monster = {hpPercent: 100, getNameTextNodeScreenPosition: () => ({x: 100, y: 80})}
+    const monster = {hpPercent: 100, nameDisplayTime: 0, occludedNameUntil: 0, getNameTextNodeScreenPosition: () => ({x: 100, y: 80})}
     const MonsterManager = {monsters: new Map([[42, monster]]), visibleMonsters: new Set([42])}
     const {OverlayIndicators} = loadModule('gui/overlay/overlayIndicators.ts', {
         '@/data/myPlayer': {MyPlayer}, '@/babylon/monsters/monsterManager': {MonsterManager},
@@ -232,6 +232,97 @@ test('new weapon models share their family attacks and magic weapons keep their 
     }
 })
 
+test('a predicted melee wind-up overlaps the live swing, synchronizes on confirmation and expires safely', async t => {
+    const core = await import('@babylonjs/core/index.js')
+    const engine = new core.NullEngine()
+    t.after(() => engine.dispose())
+    let now = 0
+    const {CharacterModel} = loadModule('babylon/character/characterModel.ts', {
+        '@babylonjs/core': core,
+        '@/babylon/animations/animation': loadModule('babylon/animations/animation.ts', {}),
+        './humanModelRig': loadModule('babylon/character/humanModelRig.ts', {}),
+        '@/data/myPlayer': {MyPlayer: {}},
+        '@/data/items/item': {WeaponTypes: {BOW: 'bow'}},
+        '@/utils/utils': {Utils: {rollDice: () => 0}},
+    }, {now: () => now})
+    for (const repeat of [true, false]) {
+        const scene = new core.Scene(engine)
+        const arm = new core.TransformNode('arm', scene)
+        const clip = (name, start) => {
+            const group = new core.AnimationGroup(name, scene)
+            const anim = new core.Animation(name, 'position.x', 60, core.Animation.ANIMATIONTYPE_FLOAT)
+            anim.setKeys([{frame: start, value: 0}, {frame: start + 75, value: 1}])
+            group.addTargetedAnimation(anim, arm)
+            return group
+        }
+        const first = clip('slash', 550), next = repeat ? first : clip('jab', 650), idle = clip('guard', 450)
+        const groupCount = scene.animationGroups.length
+        const weapon = {}, target = {hpPercent: 90}
+        const parent = {
+            getWeapon: () => weapon, getMoveAngle: () => null, isWeaponRanged: () => false,
+            autoAttackMessage: {cd: 1500}, autoAttackCooldownEnd: 1500, autoAttackTarget: target,
+        }
+        const model = Object.assign(Object.create(CharacterModel.prototype), {
+            parent, isActive: () => true, getCombatIdleAnimation: () => idle,
+            getWeaponAttackAnimations: () => [now === 0 ? first : next],
+        })
+        const advance = end => {
+            while (now < end) {
+                now += 10
+                if (model.followUp) model.updateFollowUp(now)
+                model.advanceAnimationBlend(0.01)
+                scene._animate(10)
+            }
+        }
+        now = 0
+        model.doAttackAnimation()
+        advance(480)
+        assert.ok(Math.abs(first.getCurrentFrame() - (first.from + 30)) < 1)
+        advance(1000)
+        assert.ok(Math.abs(first.getCurrentFrame() - (first.from + 50)) < 1)
+        model.prepareFollowUp()
+        advance(1390)
+        const old = model.animTransition.outgoing[0].animation
+        const before = old.getCurrentFrame()
+        advance(1420)
+        assert.ok(old.getCurrentFrame() > before)
+        assert.ok(next.getCurrentFrame() > next.from)
+        advance(1570) // Confirmation arrives one simulation tick late.
+        const frame = next.getCurrentFrame()
+        parent.autoAttackCooldownEnd = now + 1500
+        model.doAttackAnimation()
+        assert.equal(next.getCurrentFrame(), frame)
+        advance(2050)
+        assert.ok(Math.abs(next.getCurrentFrame() - (next.from + 30)) < 1)
+        advance(2570)
+        assert.ok(Math.abs(next.getCurrentFrame() - (next.from + 50)) < 1)
+        assert.equal(scene.animationGroups.length, groupCount)
+        model.prepareFollowUp()
+        advance(3000)
+        assert.ok(model.followUp.started)
+        advance(3440)
+        assert.equal(model.actualAnim, idle)
+        assert.equal(scene.animationGroups.length, groupCount)
+        assert.equal(next.isStarted, false)
+
+        // Interrupt a faster weapon halfway through the overlap, including a repeated clip.
+        parent.autoAttackMessage = {cd: 900}
+        parent.autoAttackCooldownEnd = now + 900
+        model.doAttackAnimation()
+        advance(4040)
+        model.prepareFollowUp()
+        advance(4250)
+        assert.ok(model.followUp.started)
+        target.hpPercent = 0
+        advance(4480)
+        assert.equal(model.actualAnim, idle)
+        assert.equal(model.animTransition, null)
+        assert.equal(scene.animationGroups.length, groupCount)
+        assert.equal(next.isStarted, false)
+        scene.dispose()
+    }
+})
+
 test('autoattacks blend into combat idle and back into a new swing even during the return', async () => {
     const core = await import('@babylonjs/core/index.js')
     const engine = new core.NullEngine()
@@ -246,10 +337,11 @@ test('autoattacks blend into combat idle and back into a new swing even during t
             WeaponCategories: {AXE: 'axe', POLEARM: 'polearm'}},
     })
     try {
-        for (const {shortGap, animateIdle} of [
+        for (const {shortGap, animateIdle, ps} of [
             {shortGap: false, animateIdle: true},
             {shortGap: false, animateIdle: false},
             {shortGap: true, animateIdle: true},
+            {shortGap: false, animateIdle: true, ps: true},
         ]) {
             const scene = new core.Scene(engine)
             const leg = new core.TransformNode('leg', scene)
@@ -268,8 +360,8 @@ test('autoattacks blend into combat idle and back into a new swing even during t
                 parent: {
                     getWeapon: () => ({slotInfo: {weaponType: shortGap ? 'greatsword' : 'sword'},
                         isTwoHanded: () => shortGap}),
-                    attackAnimationTime: 1000,
-                    autoAttackMessage: {cd: 1000},
+                    attackAnimationTime: 666.6,
+                    autoAttackMessage: {cd: 1000, ps},
                     isWeaponRanged: () => false,
                     isRecentlyInCombat: () => true,
                 },
@@ -310,6 +402,7 @@ test('autoattacks blend into combat idle and back into a new swing even during t
 
             const beforeAttack = shortGap ? returning : 0.6
             model.doAttackAnimation()
+            near(attack.speedRatio, 1.25)
             near(tick(0), beforeAttack)
             const entering = tick()
             assert.ok(entering < beforeAttack && entering > -0.8)
@@ -1221,7 +1314,7 @@ test('weapon lightning builds to impact and sends staggered arcs to the terrain 
     }
 })
 
-test('only confirmed monster hits on the player emit sparks at the struck side on medium detail', async () => {
+test('monster hits move surviving characters on any detail and emit sparks for the player on medium detail', async () => {
     const core = await import('@babylonjs/core/index.js')
     const engine = new core.NullEngine()
     const scene = new core.Scene(engine)
@@ -1230,7 +1323,11 @@ test('only confirmed monster hits on the player emit sparks at the struck side o
         id: 1, pos: new core.Vector3(2, 0, 0), getBoxSize: () => 0.8, getModelHeight: () => 2,
         getBodySoundType() {}, getParrySoundType() {}, isEffectVisible: () => true,
     }
-    const other = {...player, id: 2}
+    const {default: Character} = loadModule('babylon/character/character.ts', {'@babylonjs/core': core})
+    const reactions = []
+    player.onDirectHit = Character.prototype.onDirectHit
+    player.model = {playHitReaction: source => reactions.push([player.id, source])}
+    const other = {...player, id: 2, model: {playHitReaction: source => reactions.push([other.id, source])}}
     const sparks = loadModule('babylon/gfx/hitSparkEffect.ts', {
         '@babylonjs/core': core, '@/babylon/scene/renderer': {Renderer: {scene}},
     })
@@ -1247,13 +1344,16 @@ test('only confirmed monster hits on the player emit sparks at the struck side o
     try {
         const mob = new Monster(3, {}, 0, 0, 100)
         mob.model = {setWeaponTrailEnabled() {}}
-        const attack = (h, tgt = player.id) => mob.autoAttackFinished({tp: 'C', tgt, res: {h, tgt: {hp: 80, hpp: 80}}})
+        const attack = (h, tgt = player.id, d = 20, hp = 80) => mob.autoAttackFinished({tp: 'C', tgt, res: {h, d, tgt: {hp, hpp: hp}}})
         Settings.setDetailLevel('LOW')
+        attack('h', player.id, 0)
+        attack('h', player.id, 80, 0)
         attack('h')
         Settings.setDetailLevel('MEDIUM')
         attack('m')
         attack('b')
         attack('h', other.id)
+        assert.deepEqual(reactions, [[player.id, mob.pos], [other.id, mob.pos]])
         assert.equal(scene.particleSystems.length, 0)
         attack('h')
         assert.equal(scene.particleSystems.length, 1)

@@ -194,6 +194,62 @@ test('local hotkeys stay with their save and character even when game IDs are re
     assert.equal(connector.localSaveSlot, undefined)
 })
 
+test('new weapon skills share one hotkey after auto attack in either purchase order', () => {
+    const classes = loadTsWithStubs('src/data/gameClass.ts')
+    const char = {gameClass: classes.GameClasses.FIGHTER, isWeaponRanged: () => false}
+    const {ActionButtonsManager: manager} = loadTsWithStubs('src/gui/actionButtonsManager.ts', {
+        '@/data/actions/characterActions': loadTsWithStubs('src/data/actions/characterActions.ts'),
+        '@/data/gameClass': classes,
+        '@/data/items/item': {WeaponCategories: {}},
+        '@/data/myPlayer': {MyPlayer: {myChar: char}},
+    })
+    manager.renderActionButtons = manager.notifyBindingsChanged = () => {}
+    const names = () => Array.from({length: 10}, (_, i) => manager.getBindingActionNameForIndex(i + 1))
+    const both = {powerStrike: {rank: 1}, preciseShot: {rank: 1}}
+    for (const [skill, action] of [['powerStrike', 'POWER_STRIKE'], ['preciseShot', 'PRECISE_SHOT']]) {
+        manager.bindings.clear()
+        manager.setBindingForIndex(3, 'AUTO_ATTACK')
+        manager.setBindingForIndex(4, 'HEAL')
+        manager.setConsumableBindingForIndex(5, 351)
+        manager.setBindingForIndex(8, 'CAMPING')
+        const first = {[skill]: {rank: 1}}
+        manager.onSkillsChanged({}, first)
+        assert.deepEqual(names().slice(2, 8), ['AUTO_ATTACK', action, 'HEAL', 'CONSUMABLE_ITEM', null, 'CAMPING'])
+        assert.equal(manager.bindings.get(6).data.cbId, 351)
+
+        const slot = skill === 'powerStrike' ? 4 : 9
+        if (slot !== 4) {
+            manager.clearBindingForIndex(4)
+            manager.setBindingForIndex(slot, action)
+        }
+        const expected = names()
+        expected[slot - 1] = 'WEAPON_SPECIAL_ATTACK'
+        manager.onSkillsChanged(first, both)
+        assert.deepEqual(names(), expected)
+        for (const ranged of [false, true]) {
+            char.isWeaponRanged = () => ranged
+            assert.equal(manager.getActionForBinding(manager.bindings.get(slot)).name, ranged ? 'PRECISE_SHOT' : 'POWER_STRIKE')
+        }
+        manager.clearBindingForIndex(slot)
+        manager.onSkillsChanged(both, {...both, [skill]: {rank: 2}})
+        assert.equal(manager.bindings.size, 4)
+    }
+
+    manager.bindings.clear()
+    manager.setBindingForIndex(10, 'AUTO_ATTACK')
+    const first = {powerStrike: {rank: 1}}
+    manager.onSkillsChanged({}, first)
+    assert.equal(manager.getBindingActionNameForIndex(1), 'POWER_STRIKE')
+    for (let i = 2; i < 10; i++) manager.setConsumableBindingForIndex(i, 350 + i)
+    manager.onSkillsChanged(first, both)
+    assert.equal(manager.getBindingActionNameForIndex(1), 'WEAPON_SPECIAL_ATTACK')
+    manager.setBindingForIndex(1, 'AUTO_ATTACK')
+    manager.setBindingForIndex(10, 'HEAL')
+    const fullBar = [...manager.bindings]
+    manager.onSkillsChanged({}, first)
+    assert.deepEqual([...manager.bindings], fullBar)
+})
+
 test('local weapon sets ignore legacy IDs and repair non-hand items without losing valid gear', t => {
     const savedStorage = globalThis.localStorage
     const legacy = 'DARKENLIGHT_CHARACTER_1_WEAPON_SETUP'

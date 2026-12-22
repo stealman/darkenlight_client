@@ -18,7 +18,8 @@ import { Settings } from '@/settings/settings'
 import { ActiveMeshFreezer } from '@/babylon/scene/activeMeshFreezer'
 import { waitForActorVisualPreparation } from '@/babylon/scene/actorVisualPreparation'
 import type { CharacterGender } from './characterAppearance'
-import { HUMAN_ANIMATION_SPEED, WAND_RELEASE_FRAME, prepareHumanSkeleton } from './humanModelRig'
+import { HUMAN_ANIMATION_SPEED, WAND_RELEASE_FRAME, bowAimSpeed, prepareHumanSkeleton } from './humanModelRig'
+import { HumanHitReaction } from './humanHitReaction'
 import { MagicArrow } from '@game/game/spells/magicArrow'
 import { BOW_LIGHTNING_RELEASE_PROGRESS, weaponAttackPhase } from '@/babylon/gfx/weaponLightningEffect'
 import { applyCharacterEquipmentFitting } from './characterEquipmentFitting'
@@ -39,6 +40,18 @@ interface CharacterModelAppearance {
     renderHelmet?: boolean
 }
 
+function meleeSpeed(clip: AnimationGroup, intervalMs: number) {
+    return (clip.to - clip.from) * 1000 / clip.targetedAnimations[0].animation.framePerSecond / intervalMs
+}
+
+// Only the opening of a swing may be shown before the next CharacterAttack message.
+const WINDUP_GRACE_MS = 160
+// The first 12 of 30 authored keys are preparation. Give the saved time to
+// the strike, returning to normal playback at the simulation's hit phase.
+const WINDUP_END = 12 / 30
+const WINDUP_TIME = 0.32
+const HIT_PHASE = 2 / 3
+
 export class CharacterModel implements EquipBearer {
     outfit?: CharacterOutfit
     private readonly bodyGender: CharacterGender
@@ -58,6 +71,7 @@ export class CharacterModel implements EquipBearer {
     worldMatrix: Matrix = Matrix.Identity()
 
     skeleton: Skeleton | undefined
+    private hitReaction?: HumanHitReaction
     lhandNode: TransformNode = new TransformNode('lhandNode')
     rhandNode: TransformNode = new TransformNode('rhandNode')
 
@@ -94,6 +108,14 @@ export class CharacterModel implements EquipBearer {
 
     actualAnim: AnimationGroup | undefined
     animTransition: AnimTransition | null = null
+    private followUp?: {
+        weapon: Item
+        target: NonNullable<Character['autoAttackTarget']>
+        due: number
+        interval: number
+        started: boolean
+    }
+    private meleeTiming?: {clip: AnimationGroup, speed: number, striking: boolean}
     idleAnimationFrozen: boolean = false
     deathSink: number = 0
     deathSinkTarget: number = 0
@@ -319,12 +341,8 @@ export class CharacterModel implements EquipBearer {
             if (this.parent === MyPlayer.myChar && this.initialized) this.moveModel(timeRate)
             return
         }
-        if (this.animTransition) {
-            this.animTransition.onFrame(timeRate)
-            if (this.animTransition.ended) {
-                this.animTransition = null
-            }
-        }
+        if (this.followUp) this.updateFollowUp(Date.now())
+        this.advanceAnimationBlend(timeRate)
 
         const hasPositionDrift = Math.abs(this.parent.pos.x - this.node.position.x) > 0.001 || Math.abs(this.parent.pos.z - this.node.position.z) > 0.001
 
@@ -414,23 +432,129 @@ export class CharacterModel implements EquipBearer {
         }
     }
 
+    private chooseSwing(weapon: Item) {
+        const clips = this.getWeaponAttackAnimations(weapon)
+        return clips[Utils.rollDice(clips.length, true)]
+    }
+
+    prepareFollowUp() {
+        const {autoAttackMessage: attack, autoAttackTarget: target, autoAttackCooldownEnd: due} = this.parent
+        const weapon = this.parent.getWeapon()
+        if (!weapon || !target || !attack || attack.ps || attack.prs || this.parent.isWeaponRanged()
+            || !this.isActive() || !this.actualAnim?.isPlaying || this.actualAnim.loopAnimation
+            || attack.cd <= 0 || due <= Date.now() || this.followUp) return
+        this.followUp = {weapon, target, due, interval: attack.cd, started: false}
+    }
+
+    private updateFollowUp(now: number) {
+        const pending = this.followUp!
+        const actor = this.parent
+        if (actor.dead || actor.getMoveAngle() != null || actor.autoAttackTarget !== pending.target
+            || pending.target.hpPercent <= 0 || actor.getWeapon() !== pending.weapon
+            || (actor === MyPlayer.myChar && (MyPlayer.activeAction !== CharacterActions.AUTO_ATTACK || MyPlayer.powerStrikeQueued))
+            || now > pending.due + WINDUP_GRACE_MS) {
+            this.cancelFollowUp()
+            return
+        }
+        if (pending.started) {
+            // Even a delayed confirmation must never let a speculative swing reach its strike.
+            const clip = this.actualAnim
+            if (clip && clip.speedRatio > 0 && clip.getCurrentFrame() >= clip.from + (clip.to - clip.from) * 0.22) {
+                clip.speedRatio = 0
+            }
+        } else if (now >= pending.due - this.windupLead(pending.interval)) {
+            const next = this.chooseSwing(pending.weapon)
+            if (next && this.actualAnim?.isPlaying) {
+                this.beginWindup(next, pending.interval)
+                pending.started = true
+            } else this.followUp = undefined
+        }
+    }
+
+    cancelFollowUp() {
+        const started = this.followUp?.started
+        this.followUp = undefined
+        if (!started || this.parent.dead || !this.isActive()) return
+        const guard = this.getCombatIdleAnimation()
+        if (guard) {
+            this.transitionToAnimation(guard, 0.18, true, HUMAN_ANIMATION_SPEED.combatIdle)
+            this.actualAnim = guard
+        }
+    }
+
+    windupLead(intervalMs: number) {
+        return Math.min(120, intervalMs * 0.1)
+    }
+
+    beginWindup(clip: AnimationGroup, intervalMs: number) {
+        this.animTransition?.forceEnd()
+        this.animTransition = new AnimTransition(this.windupLead(intervalMs) / 1000,
+            this.actualAnim, clip, false, meleeSpeed(clip, intervalMs), 'overlap')
+        this.actualAnim = clip
+    }
+
+    startMeleeSwing(clip: AnimationGroup, intervalMs: number) {
+        const speed = meleeSpeed(clip, intervalMs)
+        this.transitionToAnimation(clip, 0.15, false, speed * WINDUP_END / WINDUP_TIME, true)
+        this.actualAnim = clip
+        this.meleeTiming = {clip, speed, striking: false}
+    }
+
+    confirmWindup(intervalMs: number) {
+        const clip = this.actualAnim
+        if (!clip) return
+        const speed = meleeSpeed(clip, intervalMs)
+        const phase = Math.max(0, (clip.getCurrentFrame() - clip.from) / (clip.to - clip.from))
+        clip.speedRatio = speed * (WINDUP_END - phase) / WINDUP_TIME
+        this.meleeTiming = {clip, speed, striking: false}
+    }
+
+    advanceAnimationBlend(timeRate: number) {
+        if (this.animTransition) {
+            this.animTransition.onFrame(timeRate)
+            if (this.animTransition.ended) this.animTransition = null
+        }
+        if (this.meleeTiming) {
+            const {clip, speed, striking} = this.meleeTiming
+            const phase = (clip.getCurrentFrame() - clip.from) / (clip.to - clip.from)
+            if (clip !== this.actualAnim || !clip.isPlaying) this.meleeTiming = undefined
+            else if (phase >= HIT_PHASE) {
+                clip.speedRatio = speed
+                this.meleeTiming = undefined
+            } else if (!striking && phase >= WINDUP_END) {
+                clip.speedRatio = speed * (HIT_PHASE - WINDUP_END) / (HIT_PHASE - WINDUP_TIME)
+                this.meleeTiming.striking = true
+            }
+        }
+    }
+
+    resetAnimationBlend() {
+        this.animTransition?.forceEnd()
+        this.animTransition = null
+        this.meleeTiming = undefined
+        this.followUp = undefined
+    }
+
     doAttackAnimation() {
+        const pending = this.followUp
+        this.followUp = undefined
         if (!this.isActive()) return
         const weapon = this.parent.getWeapon()
         if (!weapon) return
-        const possibleAnims = this.getWeaponAttackAnimations(weapon)
-        const anim = possibleAnims[Utils.rollDice(possibleAnims.length, true)]
-        if (!anim) return
-
         const attack = this.parent.autoAttackMessage
-        const fillAttackInterval = attack && !attack.ps && !attack.prs
+        const fillAttackInterval = attack && !attack.prs
             && !this.parent.isWeaponRanged() && attack.cd > 0
-        const clipDurationMs = (anim.to - anim.from) / anim.targetedAnimations[0].animation.framePerSecond * 1000
-        // Let a normal melee swing occupy the full start-to-start interval.
-        // Hit timing stays server-owned; ranged and special attacks retain their timing.
-        const baseAnimSpeed = weapon.slotInfo?.weaponType === WeaponTypes.BOW ? 1150 : 1000
-        const speed = fillAttackInterval ? clipDurationMs / attack.cd
-            : baseAnimSpeed / this.parent.attackAnimationTime
+        if (fillAttackInterval && !attack.ps && pending?.started && pending.weapon === weapon
+            && pending.target === this.parent.autoAttackTarget && this.actualAnim?.isPlaying
+            && Date.now() <= pending.due + WINDUP_GRACE_MS) {
+            this.confirmWindup(attack.cd)
+            return
+        }
+        const anim = this.chooseSwing(weapon)
+        if (!anim) return
+        if (fillAttackInterval) return this.startMeleeSwing(anim, attack.cd)
+        const speed = weapon.slotInfo?.weaponType === WeaponTypes.BOW
+            ? bowAimSpeed(this.parent.attackAnimationTime) : 1000 / this.parent.attackAnimationTime
         this.transitionToAnimation(anim, 0.15, false, speed, true)
         this.actualAnim = anim
     }
@@ -577,8 +701,7 @@ export class CharacterModel implements EquipBearer {
             if (this.idleAnimationFrozen && this.actualAnim === desiredAnimation) return
 
             if (!inCombat || !desiredAnimation.isStarted) {
-                this.animTransition?.forceEnd()
-                this.animTransition = null
+                this.resetAnimationBlend()
                 this.actualAnim?.stop()
                 desiredAnimation.stop()
                 desiredAnimation.start(true, animSpeed, desiredAnimation.from, desiredAnimation.to)
@@ -615,8 +738,7 @@ export class CharacterModel implements EquipBearer {
         if (this.parent.storyPose?.kind !== 'groundSeated' || !animation || this.parent.dead) return false
         if (this.actualAnim === animation && this.idleAnimationFrozen) return true
 
-        this.animTransition?.forceEnd()
-        this.animTransition = null
+        this.resetAnimationBlend()
         this.actualAnim?.stop()
         animation.start(false, 1, animation.from, animation.to)
         animation.goToFrame(animation.to)
@@ -643,8 +765,7 @@ export class CharacterModel implements EquipBearer {
             onEnd?.()
             return
         }
-        this.animTransition?.forceEnd()
-        this.animTransition = null
+        this.resetAnimationBlend()
         this.actualAnim?.stop()
         this.actualAnim = animation
         this.idleAnimationFrozen = false
@@ -661,8 +782,7 @@ export class CharacterModel implements EquipBearer {
     playGroundStandUpAnimation() {
         const animation = this.groundStandUpAnim
         if (!animation || !this.isActive() || this.parent.dead) return
-        this.animTransition?.forceEnd()
-        this.animTransition = null
+        this.resetAnimationBlend()
         this.actualAnim?.stop()
         this.actualAnim = animation
         this.idleAnimationFrozen = false
@@ -670,12 +790,18 @@ export class CharacterModel implements EquipBearer {
         animation.setWeightForAllAnimatables(1)
     }
 
+    playHitReaction(source?: Vector3) {
+        if (!this.isActive() || this.parent.dead || !this.skeleton || this.actualAnim === this.deathAnim) return
+        this.hitReaction ??= new HumanHitReaction(this.skeleton, this)
+        this.hitReaction.play(source)
+    }
+
     playDeathAnimation() {
+        this.hitReaction?.stop()
         if (!this.isActive() || !this.deathAnim) {
             return
         }
-        this.animTransition?.forceEnd()
-        this.animTransition = null
+        this.resetAnimationBlend()
         this.actualAnim?.stop()
         this.deathSink = 0
         this.deathSinkTarget = 0
@@ -787,6 +913,8 @@ export class CharacterModel implements EquipBearer {
     transitionToAnimation(targetAnim: AnimationGroup | undefined, duration: number, loop = false, speed = 1, attack = false) {
         if (!this.isActive()) return
         if (!targetAnim || (!attack && this.actualAnim === targetAnim)) return
+        this.followUp = undefined
+        this.meleeTiming = undefined
 
         const sittingTransition = targetAnim === this.sittingIdleAnim || this.actualAnim === this.sittingIdleAnim
         const combatIdle = targetAnim === this.combatIdleAnim || targetAnim === this.combatIdleTwoHandedAnim
@@ -951,6 +1079,8 @@ export class CharacterModel implements EquipBearer {
     }
 
     removeFromView() {
+        this.hitReaction?.stop()
+        this.cancelFollowUp()
         this.viewRequested = false
         if (this.initialized) {
             ActiveMeshFreezer.setSkeletonActive(this.skeleton, false)
@@ -996,7 +1126,7 @@ export class CharacterModel implements EquipBearer {
             this.bowAimAnim?.onAnimationEndObservable.remove(this.bowAimEndObserver)
             this.bowAimEndObserver = null
         }
-        this.animTransition?.forceEnd()
+        this.resetAnimationBlend()
         this.outfit?.clear()
         this.outfit = undefined
         if (this.instantiatedEntries) {
@@ -1005,7 +1135,6 @@ export class CharacterModel implements EquipBearer {
         this.instantiatedEntries = null
         this.equipSet.clear()
         this.weaponEquipItem = null
-        this.animTransition = null
         this.actualAnim = undefined
         this.initialized = false
         this.nameTextNode.dispose()

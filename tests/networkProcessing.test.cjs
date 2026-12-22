@@ -7,6 +7,43 @@ function loadModule(file, dependencies) {
     return loadTsWithStubs('src/' + file, dependencies, ['./worldMessageHandlers'])
 }
 
+test('visible monster skills log one cast and public buff messages update every recipient independently', async () => {
+    const log = []
+    const t = (key, params) => key === 'activityLog.monsterSkill' ? [params.caster, params.skill] : key
+    const deps = {
+        '@/i18n': {t}, '@/data/myPlayer': {MyPlayer: {worldId: 7}},
+        '@/data/activityLogManager': {ActivityLogManager: {add: entry => log.push(entry)}},
+        '@/babylon/npc/npcManager': {NpcManager: {guards: new Map()}},
+    }
+    deps['@/data/affects'] = loadModule('data/affects.ts', deps)
+    const {Monster} = loadModule('babylon/monsters/monster.ts', deps)
+    deps['@/babylon/monsters/monsterManager'] = loadModule('babylon/monsters/monsterManager.ts', deps)
+    const {MonsterManager} = deps['@/babylon/monsters/monsterManager']
+    const {MessageProcessor} = loadModule('network/messageProcessor.ts', deps)
+    const monster = (name, insideView) => Object.assign(Object.create(Monster.prototype), {
+        mobType: {name}, insideView, nameDisplayTime: 0, publiclyVisibleAffects: new Map(),
+    })
+    const leader = monster('Leader', true)
+    const hunter = monster('Hunter', false)
+    MonsterManager.monsters.set(1, leader)
+    MonsterManager.monsters.set(2, hunter)
+    const cast = (id, worldId) => ({t: 123, d: {id, worldId, skill: 'bloodLust'}})
+    const buff = (tgt, p) => ({t: 45, d: {tp: 'M', id: 12, tgt, p}})
+    await MessageProcessor.processResponse([cast(1, 8), cast(2, 7), cast(1, 7), buff(1, 1), buff(2, 1)])
+    assert.deepEqual(log, [['Leader', 'affects.bloodLustName']])
+    assert.ok(leader.nameDisplayTime > Date.now())
+    assert.equal(leader.nameWithAffects, 'Leader · affects.bloodLustName')
+    assert.equal(hunter.publiclyVisibleAffects.get(12).p, 1)
+    await MessageProcessor.processResponse([buff(1, 0)])
+    assert.equal(leader.publiclyVisibleAffects.has(12), false)
+    assert.equal(leader.nameWithAffects, undefined)
+    leader.consumePubliclyVisibleAffects([{tp: 12, p: 1}])
+    assert.equal(leader.nameWithAffects, 'Leader · affects.bloodLustName')
+    leader.consumePubliclyVisibleAffects([])
+    assert.equal(leader.nameWithAffects, undefined)
+    assert.equal(hunter.publiclyVisibleAffects.has(12), true)
+})
+
 test('monster aggro message routes to the private overlay alert', async () => {
     const calls = []
     const {MessageProcessor: processor} = loadModule('network/messageProcessor.ts', {
@@ -95,11 +132,54 @@ test('monster spawn forwards initial aggro and the server-selected weapon model'
     })
     const spawn = {id: 42, tp: 70, x: 2, z: 3, hpp: 100}
     await MessageProcessor.processResponse([
-        {t: 3, d: {...spawn, weaponModelId: 550, hasAggro: true, aggroOnYou: true}}, {t: 3, d: {...spawn, id: 43, tp: 71}},
+        {t: 3, d: {...spawn, weaponModelId: 550, hasAggro: true, aggroOnYou: true, aggroCharacterId: 1}},
+        {t: 3, d: {...spawn, id: 43, tp: 71}},
     ])
     assert.deepEqual(renderData, [[550, true], [undefined, false]])
     assert.equal(monsters.get(42).aggroOnYou, true)
+    assert.equal(monsters.get(42).aggroCharacterId, 1)
     assert.equal(monsters.get(43).aggroOnYou, false)
+})
+
+test('party reveals track retargeting and membership without duplicating a selected mob', async () => {
+    const party = {state: {value: {members: [{id: 1}, {id: 2}]}}}
+    const targeting = {selectedTarget: null}
+    const deps = {
+        '@/data/myPlayer': {MyPlayer: {worldId: 7, myChar: {id: 1}}},
+        '@/data/partyManager': {PartyManager: party},
+        '@/gui/targettingManager': {TargetingManager: targeting},
+    }
+    const {MonsterManager: manager} = deps['@/babylon/monsters/monsterManager'] = loadModule('babylon/monsters/monsterManager.ts', deps)
+    const {MessageProcessor} = loadModule('network/messageProcessor.ts', deps)
+    const reveals = []
+    const ids = () => {
+        manager.collectAggroReveals(reveals)
+        return reveals.map(mob => mob.id)
+    }
+    const attack = (id, aggroCharacterId, worldId = 7) => MessageProcessor.processMonsterAggroChanged({
+        id, worldId, hasAggro: true, aggroOnYou: aggroCharacterId === 1, aggroCharacterId,
+    })
+    for (const id of [10, 11, 12, 13, 14]) {
+        manager.monsters.set(id, {id, model: {setHasAggro() {}}})
+        if (id !== 14) manager.visibleMonsters.add(id)
+        attack(id, id === 10 ? 1 : id === 13 ? 3 : 2)
+    }
+    assert.deepEqual(ids(), [10, 11, 12])
+    targeting.selectedTarget = manager.monsters.get(11)
+    attack(12, 3, 8)
+    assert.deepEqual(ids(), [10, 12])
+    targeting.selectedTarget = null
+    attack(12, 3)
+    assert.deepEqual(ids(), [10, 11])
+    party.state.value = null
+    assert.deepEqual(ids(), [10])
+    party.state.value = {members: [{id: 1}, {id: 3}]}
+    assert.deepEqual(ids(), [10, 12, 13])
+    attack(12, undefined)
+    manager.monsters.delete(13)
+    assert.deepEqual(ids(), [10])
+    MessageProcessor.processMonsterAggroChanged({worldId: 7, id: 10, hasAggro: false, aggroOnYou: false})
+    assert.deepEqual(ids(), [])
 })
 
 test('aggro switches update personal threat independently of combat animation in the current world', async () => {

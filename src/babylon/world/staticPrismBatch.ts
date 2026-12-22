@@ -1,7 +1,6 @@
 import { Mesh, VertexData } from '@babylonjs/core'
 import type { Matrix, Scene, TransformNode, Vector2 } from '@babylonjs/core'
 import { barrelGeometry } from './statics/campProps'
-import { LanternSwing } from './statics/lanternFrame'
 import { GreyveinThornBatch } from './trees/greyveinThorn'
 import { FrostmereCampWood, Materials, MaterialEnum1 } from '@/babylon/materials'
 import { configureStumpSurface, STUMP_COUNT, stumpGeometry } from './statics/stumpPrefabs'
@@ -81,7 +80,6 @@ function createShapeBatch(name: string, getGeometry: () => VertexData | undefine
     return {
         prefab: null as Prefab | null,
         contact: null as StaticTerrainContact | null,
-        swing: null as LanternSwing | null,
         geometry: undefined as VertexData | undefined,
         variant: null as {material: ReturnType<typeof Materials.createBlockMat1>, contact: StaticTerrainContact} | null,
 
@@ -96,7 +94,6 @@ function createShapeBatch(name: string, getGeometry: () => VertexData | undefine
             this.geometry = undefined
             this.refreshGeometry()
             this.variant = null
-            this.swing = null
             this.setTerrainContactEnabled(useContact)
         },
 
@@ -130,7 +127,6 @@ function createShapeBatch(name: string, getGeometry: () => VertexData | undefine
                 const contact = new StaticTerrainContact(shared?.contact ?? material)
                 if (style === 'prism') {
                     configureStaticBlockDamage(material, false)
-                    this.swing = new LanternSwing(material)
                 }
                 this.variant = {material, contact}
                 if (style === 'stump' && !shared) stumpMaterials.set(scene, this.variant)
@@ -147,14 +143,12 @@ function createShapeBatch(name: string, getGeometry: () => VertexData | undefine
         clear() {
             this.prefab?.clearMatrices()
             this.contact?.clear()
-            this.swing?.frames.clear()
         },
 
         flush() {
             const prefab = this.prefab!
             prefab.setThinInstanceBuffers()
             this.contact?.upload(prefab.mesh, prefab.matrices.length)
-            this.swing?.upload(prefab.mesh, prefab.matrices.length)
             prefab.mesh.setEnabled(prefab.matrices.length > 0)
         },
     }
@@ -166,7 +160,6 @@ export const StaticPrisms = {
     get geometry() { return prismBatch.geometry },
     get prefab() { return this.geometry ? prismBatch.prefab : null },
     get contact() { return this.geometry ? prismBatch.contact : null },
-    get swing() { return this.geometry ? prismBatch.swing : null },
 
     refreshGeometry() {
         prismBatch.refreshGeometry()

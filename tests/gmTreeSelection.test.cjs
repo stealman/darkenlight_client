@@ -22,7 +22,7 @@ test('Biome clicks pick the crown for edits and deletion but use the ground for 
         './statics/staticVariation': {createStaticVariation: () => ({unit: () => 0})},
         './trees/treeGenerator': {TreeVariants: class {warmUp() {} get() { return variant }}},
         './trees/treeGroundSurface': {createTreeSnowFootprint: () => ({})},
-        './trees/greyveinThorn': {GreyveinThornBatch: {reveal: {}}},
+        './trees/greyveinThorn': {GreyveinThornBatch: {reveal: {}, occludesView: () => false}},
         './trees/treeRenderer': {TreeRenderer: class {setYOffset(id, offset) { offsets.set(id, offset) }}},
     }, ['./collisionGrid', './trees/treeSpecies', './trees/treeRevealBounds'])
     await TreeManager.initialize({onDisposeObservable: new Observable()}, null)
@@ -52,6 +52,7 @@ test('Biome clicks pick the crown for edits and deletion but use the ground for 
         '@/gm/GmFoggyAreas': {GMFoggyAreas: {selectedArea: {value: null}}},
         './gmEntityCommands': {gmEntityCommands: {selectedNpc: {value: null}, selectedBot: {value: null}}},
         '@/network/connector': {Connector: {sendMessage: message => messages.push(message.d)}},
+        '@game/npc/guardUniform': loadTsWithStubs('../../server/darkenlight_server/src/npc/guardUniform.ts'),
         '@/network/messages': {GMStaticObjectChange: class {
             constructor(changeType, data) { this.d = {changeType, data} }
         }},
@@ -67,6 +68,12 @@ test('Biome clicks pick the crown for edits and deletion but use the ground for 
     GMManager.gmPanelVisible.value = true
     GMManager.consumeLeftClickEvents = true
     const crownZ = tree.position.z - 2 * tree.placement.size
+    const view = new Ray(new Vector3(10, 30, crownZ), new Vector3(0, -1, 0), 1)
+    assert.equal(TreeManager.occludesView(view), false, 'a tree beyond the monster does not cover it')
+    view.length = 30
+    assert.equal(TreeManager.occludesView(view), true, 'the rotated crown is between the camera and monster')
+    view.origin.x += 5
+    assert.equal(TreeManager.occludesView(view), false, 'the monster is beside the crown')
     const pick = {hit: true, distance: 10, pickedPoint: new Vector3(10, 0, crownZ),
         ray: new Ray(new Vector3(10, 10, crownZ), new Vector3(0, -1, 0))}
     const scene = {

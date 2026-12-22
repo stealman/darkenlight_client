@@ -1,15 +1,18 @@
 import type { IdlePreparation } from '../../scene/idlePreparation'
+import { ActiveMeshFreezer } from '../../scene/activeMeshFreezer'
 import { Camera, Matrix, Mesh, Quaternion, Scene, TransformNode, Vector2, Vector3, Vector4 } from '@babylonjs/core'
 import type { Material, Observer } from '@babylonjs/core'
 import { SHRUB_MAX_BEND, updateTreeWind } from '../foliageMotion'
 import type { shrubMotion } from '../foliageMotion'
 import { projectScreenReveal } from '../screenReveal'
+import { ScreenRevealQuery } from '../screenRevealQuery'
+import { treeMobReveals } from './treeReveal'
+import type { Targetable } from '@/gui/targettingManager'
 import { createTreeGeometry } from './treeGeometry'
 import type { TreeVariant } from './treeGenerator'
 import { getTreeInstanceTemplates, placeTreeShape } from './treeInstanceTemplates'
 import { createTreeMaterial } from './treeMaterial'
-import { buildTreeRevealIndex, collectTreeRevealCandidates, getTreeModelBounds, overlapsTreeReveal,
-    projectTreeBounds, TreeRevealFrustum } from './treeRevealBounds'
+import { buildTreeRevealIndex, collectTreeRevealCandidates, getTreeModelBounds, projectTreeBounds } from './treeRevealBounds'
 import type { TreeBounds, TreeRevealEntry } from './treeRevealBounds'
 import { ALL_TREE_SHADER_FEATURES, TREE_SHADER, TREE_SHAPE_FACES } from './treeSpecies'
 import type { TreeDetail, TreeShape, TreeSurfaceDetail } from './treeSpecies'
@@ -106,6 +109,18 @@ class TreeBatch {
         })
     }
 
+    readyForTransfer() {
+        if (this.count) return true
+        // A disabled batch still needs the THIN_INSTANCES shader it will draw with.
+        if (!this.capacity) this.reserve(1)
+        this.mesh.thinInstanceCount = 1
+        try {
+            return this.mesh.isReady(true, true)
+        } finally {
+            this.mesh.thinInstanceCount = 0
+        }
+    }
+
     add(placement: TreePlacement, shape: PackedShape, bounds: TreeBounds) {
         if (!shape.count) return
         const start = this.count
@@ -176,23 +191,15 @@ export class TreeRenderer {
     private readonly transform = Matrix.Identity()
     private readonly scale = Vector3.One()
     private readonly rotation = Quaternion.Identity()
-    private readonly viewProjection = Matrix.Identity()
     private readonly treeProjection = Matrix.Identity()
     private readonly adjustedPosition = Vector3.Zero()
     private readonly projectedBounds = {min: Vector3.Zero(), max: Vector3.Zero()}
     private readonly projectedPoint = Vector3.Zero()
-    private readonly revealNdc = Vector4.Zero()
-    private readonly targetNdc = Vector4.Zero()
-    private readonly revealFrustum = new TreeRevealFrustum()
-    private readonly targetFrustum = new TreeRevealFrustum()
-    private readonly localRevealFrustum = new TreeRevealFrustum()
-    private readonly localTargetFrustum = new TreeRevealFrustum()
+    private readonly query = new ScreenRevealQuery()
+    private readonly mobCenter = Vector3.Zero()
+    private readonly mobScreen = Vector4.Zero()
+    private mobs?: readonly Targetable[]
     private readonly pieceBounds = {min: Vector3.Zero(), max: Vector3.Zero()}
-    private readonly previousQueryMatrix = Matrix.Identity()
-    private readonly previousQueryPlayer = Vector4.Zero()
-    private readonly previousQueryTarget = Vector4.Zero()
-    private readonly previousQueryViewport = Vector4.Zero()
-    private queryValid = false
     private readonly candidates: TreeRevealEntry[] = []
     private readonly revealEntries = new Map<number, TreeRevealEntry>()
     private revealIndex: ReturnType<typeof buildTreeRevealIndex>
@@ -239,8 +246,7 @@ export class TreeRenderer {
         })
         this.revealObserver = scene.onBeforeCameraRenderObservable.add(camera => {
             if (!this.cutoutTrees.size && !this.sharedReveal?.mesh?.isEnabled()) return
-            this.revealFeather.x = this.projectReveal(camera, this.revealCenter, this.revealRadius, this.reveal)
-            this.revealFeather.y = this.projectReveal(camera, this.targetRevealCenter, this.targetRevealRadius, this.targetReveal)
+            this.projectTargets(camera).upload(this.scene)
         })
     }
 
@@ -320,7 +326,7 @@ export class TreeRenderer {
     }
 
     private rebuildRevealIndex() {
-        this.queryValid = false
+        this.query.invalidate()
         this.candidates.length = 0
         this.revealEntries.clear()
         this.manualCutoutIds.clear()
@@ -382,14 +388,14 @@ export class TreeRenderer {
         const placement = this.placements.find(item => item.id === id)
         if (!placement) return
         placement.opacity = opacity
-        this.queryValid = false
+        this.query.invalidate()
         if (!placement.shadowOnly && opacity < .999) this.manualCutoutIds.add(id)
         else this.manualCutoutIds.delete(id)
         for (const batch of this.batches.values()) batch.setOpacity(id, opacity)
     }
 
     setYOffset(id: number, offsetY: number) {
-        if ((this.offsets.get(id) ?? 0) !== offsetY) this.queryValid = false
+        if ((this.offsets.get(id) ?? 0) !== offsetY) this.query.invalidate()
         if (offsetY) this.offsets.set(id, offsetY)
         else this.offsets.delete(id)
         for (const batch of this.batches.values()) batch.setYOffset(id, offsetY)
@@ -399,7 +405,9 @@ export class TreeRenderer {
         updateTreeWind(this.wind, this.surfaceDetail === 'HIGH' ? center : null)
     }
 
-    setRevealTargets(center: Vector3 | null, target: Vector3 | null = null, camera?: Camera, targetRadius = 0) {
+    setRevealTargets(center: Vector3 | null, target: Vector3 | null = null, camera?: Camera, targetRadius = 0,
+                     mobs?: readonly Targetable[]) {
+        this.mobs = mobs
         this.revealRadius = center ? TREE_REVEAL_RADIUS : 0
         this.targetRevealRadius = target ? Math.max(TREE_REVEAL_RADIUS, targetRadius) : 0
         this.revealCamera = camera
@@ -415,74 +423,81 @@ export class TreeRenderer {
         if (camera && this.revealIndex && (this.revealRadius > 0 || this.targetRevealRadius > 0)) {
             if (!this.findCameraCutouts(camera)) return 0
         } else {
-            this.queryValid = false
+            this.query.invalidate()
             this.candidates.length = 0
         }
         let changedShapes = 0
         for (const [id, mask] of nextCutoutTrees) changedShapes |= mask ^ (cutoutTrees.get(id) ?? 0)
         for (const [id, mask] of cutoutTrees) if (!nextCutoutTrees.has(id)) changedShapes |= mask
         if (changedShapes) {
+            // Keep the previous partition intact until both directions can draw.
+            // Retry even for a stationary camera and stationary targets.
+            const cutoutReady = this.transfersReady(nextCutoutTrees, cutoutTrees, true)
+            const opaqueReady = this.transfersReady(cutoutTrees, nextCutoutTrees, false)
+            if (!cutoutReady || !opaqueReady) {
+                this.query.invalidate()
+                return 0
+            }
             this.cutoutTrees = nextCutoutTrees
             this.nextCutoutTrees = cutoutTrees
+            if (ActiveMeshFreezer.scene === this.scene && ActiveMeshFreezer.frozen) ActiveMeshFreezer.invalidate()
         }
         return changedShapes
     }
 
-    private findCameraCutouts(camera: Camera) {
-        this.projectReveal(camera, this.revealCenter, this.revealRadius, this.reveal)
-        this.projectReveal(camera, this.targetRevealCenter, this.targetRevealRadius, this.targetReveal)
-        this.revealNdc.z = this.targetNdc.z = 0
-        this.toRevealNdc(camera, this.reveal, this.revealNdc)
-        this.toRevealNdc(camera, this.targetReveal, this.targetNdc)
-        if (!this.revealNdc.z && !this.targetNdc.z) {
-            this.queryValid = false
-            this.candidates.length = 0
-            return true
+    private transfersReady(destination: Map<number, number>, source: Map<number, number>, cutout: boolean) {
+        let checked = 0, ready = true
+        for (const [id, mask] of destination) {
+            const incoming = mask & ~(source.get(id) ?? 0) & ~checked
+            if (!incoming) continue
+            const entry = this.revealEntries.get(id)
+            if (!entry) continue
+            for (const shape of this.packedTrees.get(entry.placement)!.shapes.keys()) {
+                if (!(incoming & SHAPE_BITS[shape])) continue
+                checked |= SHAPE_BITS[shape]
+                const key = this.key(shape, false, cutout)
+                const batch = this.batches.get(key) ?? this.createBatch(key, shape, false, cutout)
+                if (!batch.readyForTransfer()) ready = false
+            }
         }
-        camera.getViewMatrix().multiplyToRef(camera.getProjectionMatrix(), this.viewProjection)
-        const engine = this.scene.getEngine()
-        const radiusX = 2 / (camera.viewport.width * engine.getRenderWidth())
-        const radiusY = 2 / (camera.viewport.height * engine.getRenderHeight())
-        const reverseDepth = engine.useReverseDepthBuffer
-        const {previousQueryMatrix, previousQueryPlayer, previousQueryTarget, previousQueryViewport} = this
-        if (this.queryValid && previousQueryMatrix.equals(this.viewProjection) && previousQueryPlayer.equals(this.revealNdc)
-            && previousQueryTarget.equals(this.targetNdc) && previousQueryViewport.x === radiusX
-            && previousQueryViewport.y === radiusY && previousQueryViewport.z === Number(reverseDepth)) return false
-        this.queryValid = true
-        previousQueryMatrix.copyFrom(this.viewProjection)
-        previousQueryPlayer.copyFrom(this.revealNdc)
-        previousQueryTarget.copyFrom(this.targetNdc)
-        previousQueryViewport.set(radiusX, radiusY, Number(reverseDepth), 0)
+        return ready
+    }
 
+    private projectTargets(camera: Camera) {
+        this.revealFeather.x = this.projectReveal(camera, this.revealCenter, this.revealRadius, this.reveal)
+        this.revealFeather.y = this.projectReveal(camera, this.targetRevealCenter, this.targetRevealRadius, this.targetReveal)
+        const reveals = treeMobReveals(this.scene)
+        reveals.setCount(this.mobs?.length ?? 0)
+        if (this.mobs) for (let i = 0; i < this.mobs.length; i++) {
+            const mob = this.mobs[i], height = mob.getModelHeight()
+            this.mobCenter.copyFrom(mob.getTargetMarkerPosition?.() ?? mob.pos).addInPlaceFromFloats(0, height * .55, 0)
+            const radius = Math.max(TREE_REVEAL_RADIUS, height * .9, mob.getBoxSize() * .8)
+            const feather = this.projectReveal(camera, this.mobCenter, radius, this.mobScreen)
+            reveals.set(i, this.mobScreen, feather)
+        }
+        return reveals
+    }
+
+    private findCameraCutouts(camera: Camera) {
+        const mobs = this.projectTargets(camera)
+        if (!this.query.update(camera, this.reveal, this.targetReveal, mobs)) return false
         this.candidates.length = 0
-        this.revealFrustum.update(this.viewProjection, this.revealNdc, radiusX, radiusY, reverseDepth)
-        this.targetFrustum.update(this.viewProjection, this.targetNdc, radiusX, radiusY, reverseDepth)
-        collectTreeRevealCandidates(this.revealIndex, this.revealFrustum, this.targetFrustum, this.candidates)
+        collectTreeRevealCandidates(this.revealIndex, this.query, this.candidates)
         for (const entry of this.candidates) {
             const id = entry.placement.id
             if (this.offsets.has(id) || this.nextCutoutTrees.has(id)) continue
-            this.findTreeCutout(entry, radiusX, radiusY, reverseDepth, 0)
+            this.findTreeCutout(entry, 0)
         }
         // Only the object with a GM deletion preview can move between world rebuilds.
         for (const [id, offset] of this.offsets) {
             const entry = this.revealEntries.get(id)
             if (!entry || this.nextCutoutTrees.has(id)) continue
-            this.findTreeCutout(entry, radiusX, radiusY, reverseDepth, offset)
+            this.findTreeCutout(entry, offset)
         }
         return true
     }
 
-    private toRevealNdc(camera: Camera, reveal: Vector4, ndc: Vector4) {
-        if (!reveal.z) return
-        const engine = this.scene.getEngine()
-        const {x, y, width, height} = camera.viewport
-        const depth = Math.abs(reveal.w)
-        ndc.set((reveal.x / engine.getRenderWidth() - x) * 2 / width - 1,
-            (reveal.y / engine.getRenderHeight() - y) * 2 / height - 1,
-            1 / Math.sqrt(reveal.z), engine.isNDCHalfZRange ? depth : depth * 2 - 1)
-    }
-
-    private findTreeCutout(entry: TreeRevealEntry, radiusX: number, radiusY: number, reverseDepth: boolean, offset: number) {
+    private findTreeCutout(entry: TreeRevealEntry, offset: number) {
         const {placement} = entry
         let transform = entry.transform
         if (offset) {
@@ -490,26 +505,24 @@ export class TreeRenderer {
             this.composePlacement(placement, this.adjustedPosition)
             transform = this.transform
         }
-        transform.multiplyToRef(this.viewProjection, this.treeProjection)
+        transform.multiplyToRef(this.query.projection, this.treeProjection)
         const {pieces} = getTreeModelBounds(placement.variant.models[placement.detail])
-        this.localRevealFrustum.update(this.treeProjection, this.revealNdc, radiusX, radiusY, reverseDepth)
-        this.localTargetFrustum.update(this.treeProjection, this.targetNdc, radiusX, radiusY, reverseDepth)
+        this.query.transform(this.treeProjection)
         let mask = 0
         for (const [shape, packed] of pieces) {
-            if (this.overlapsAnyPiece(packed, radiusX, radiusY, reverseDepth)) mask |= SHAPE_BITS[shape]
+            if (this.overlapsAnyPiece(packed)) mask |= SHAPE_BITS[shape]
         }
         if (mask) this.nextCutoutTrees.set(placement.id, mask)
     }
 
-    private overlapsAnyPiece(packed: Float32Array, radiusX: number, radiusY: number, reverseDepth: boolean) {
-        const {localRevealFrustum, localTargetFrustum, treeProjection, revealNdc, targetNdc, pieceBounds, projectedBounds} = this
+    private overlapsAnyPiece(packed: Float32Array) {
+        const {query, treeProjection, pieceBounds, projectedBounds} = this
         for (let i = 0; i < packed.length; i += 6) {
             pieceBounds.min.fromArray(packed, i)
             pieceBounds.max.fromArray(packed, i + 3)
-            if (!localRevealFrustum.intersects(pieceBounds) && !localTargetFrustum.intersects(pieceBounds)) continue
+            if (!query.intersects(pieceBounds)) continue
             if (projectTreeBounds(pieceBounds, treeProjection, this.projectedPoint, projectedBounds)
-                && !overlapsTreeReveal(projectedBounds, revealNdc, radiusX, radiusY, reverseDepth)
-                && !overlapsTreeReveal(projectedBounds, targetNdc, radiusX, radiusY, reverseDepth)) continue
+                && !query.overlapsProjected(projectedBounds)) continue
             return true
         }
         return false

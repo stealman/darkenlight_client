@@ -1,6 +1,18 @@
 import { Material, PBRMaterialDefines } from '@babylonjs/core'
-import type { Vector2, Vector4 } from '@babylonjs/core'
+import type { Scene, Vector2, Vector4 } from '@babylonjs/core'
+import { configureMobReveals, forEachMobReveal, MobReveals } from '../screenReveal'
 import type { PBRCustomMaterial } from '@babylonjs/materials'
+
+const byScene = new WeakMap<Scene, MobReveals>()
+
+export function treeMobReveals(scene: Scene) {
+    let reveals = byScene.get(scene)
+    if (!reveals) {
+        reveals = new MobReveals()
+        byScene.set(scene, reveals)
+    }
+    return reveals
+}
 
 export const TREE_REVEAL_COVERAGE = `
     float treeRevealCoverage(vec4 reveal, float feather) {
@@ -31,10 +43,13 @@ export function configureTreeReveal(material: PBRCustomMaterial, player: Vector4
     material.AddUniform('treeReveal', 'vec4', player)
     material.AddUniform('treeTargetReveal', 'vec4', target)
     material.AddUniform('treeRevealFeather', 'vec2', feather)
+    configureMobReveals(material, treeMobReveals(material.getScene()))
     material.Fragment_Before_FragColor(`
         #ifndef SM_NORMALBIAS
-        finalColor.a = ${opacity} * min(treeRevealCoverage(treeReveal, treeRevealFeather.x),
+        float coverage = min(treeRevealCoverage(treeReveal, treeRevealFeather.x),
             treeRevealCoverage(treeTargetReveal, treeRevealFeather.y));
+        ${forEachMobReveal('coverage = min(coverage, treeRevealCoverage(mobCircle, mobInfo.x));')}
+        finalColor.a = ${opacity} * coverage;
         #endif
     `)
 }

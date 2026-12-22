@@ -1,5 +1,5 @@
 import { Matrix, Mesh, MeshBuilder, Vector2, Vector3, VertexData } from '@babylonjs/core'
-import type { Camera, Scene, TransformNode } from '@babylonjs/core'
+import type { Camera, Ray, Scene, TransformNode } from '@babylonjs/core'
 import { Builder } from '@/babylon/builder'
 import { MaterialEnumTrans, Materials, TerrainEnum1 } from '@/babylon/materials'
 import type { MapBlock } from '@/data/worldDataManager'
@@ -250,50 +250,58 @@ export class HumanHouseBatch {
         }
         panelCutout.candidates.length = timberCutout.candidates.length = stoneCutout.candidates.length = 0
         if (!camera) query.invalidate()
-        else if (visibility.player.z > 0 || visibility.target.z > 0) {
-            const {bounds, player, target} = query
-            for (const instance of this.instances) {
-                const {origin, layout, slot, timberStart, doorStart, stoneStart} = instance
-                // Include overhangs, rubble and the open door in the whole-building test.
-                const x = layout.halfExtentX + 2, z = layout.halfExtentZ + 2
-                bounds.min.set(origin.x - x, origin.y - 0.5, origin.z - z)
-                bounds.max.set(origin.x + x, origin.y + layout.ridgeY + 2, origin.z + z)
-                const playerOverlaps = player.intersects(bounds), targetOverlaps = target.intersects(bounds)
-                if (!playerOverlaps && !targetOverlaps) continue
-                const playerInside = visibility.interior.x === slot, targetInside = visibility.interior.y === slot
-                const nearWalls = playerInside ? visibility.nearWalls.x : targetInside ? visibility.nearWalls.y : undefined
-                const roofHidden = nearWalls !== undefined || visibility.view.x > 0.5
-                const masonry = this.stone.prefab!
-                const timberEnd = doorStart + ('doorParts' in layout ? layout.doorParts.length : 0)
-                for (let i = timberStart; i < timberEnd; i++) {
-                    const kind = this.surface[i * 4]
-                    if (kind === HOUSE_PART.floor || kind === HOUSE_PART.foundation) continue
-                    if (roofHidden && ((kind >= HOUSE_PART.roof && kind <= HOUSE_PART.roofTimber) || kind >= HOUSE_PART.roofPlaster)) continue
-                    if (this.partOccludes(this.timber, i, playerOverlaps, targetOverlaps, nearWalls)) {
-                        timberCutout.candidates.push(i)
-                    }
-                }
-                if (!roofHidden) {
-                    for (let i = instance.panelStart; i < instance.panelStart + layout.panels.length; i++) {
-                        if (this.partOccludes(this.panels, i, playerOverlaps, targetOverlaps)) panelCutout.candidates.push(i)
-                    }
-                }
-                // Floors, foundations and steps remain opaque in a cutout.
-                for (let i = stoneStart; i < stoneStart + layout.masonry.length; i++) {
-                    const part = layout.masonry[i - stoneStart]
-                    if (part.roof ? roofHidden : !part.wall) continue
-                    if (this.partOccludes(masonry, i, playerOverlaps, targetOverlaps, nearWalls)) {
-                        stoneCutout.candidates.push(i)
-                    }
-                }
-            }
-        }
+        else if (visibility.player.z > 0 || visibility.target.z > 0 || visibility.mobs.count) this.findOccluders()
         panelCutout.apply()
         timberCutout.apply()
         stoneCutout.apply()
     }
 
-    private partOccludes(batch: Prefab, index: number, playerOverlaps: boolean, targetOverlaps: boolean, nearWalls?: number) {
+    // A name probe stops on the first hit and leaves the render batches untouched.
+    findOccluders(ray?: Ray) {
+        const {cutoutQuery: query, timberCutout, stoneCutout, panelCutout, visibility} = this
+        const {bounds} = query
+        for (const instance of this.instances) {
+            const {origin, layout, slot, timberStart, doorStart, stoneStart} = instance
+            // Include overhangs, rubble and the open door in the whole-building test.
+            const x = layout.halfExtentX + 2, z = layout.halfExtentZ + 2
+            bounds.min.set(origin.x - x, origin.y - 0.5, origin.z - z)
+            bounds.max.set(origin.x + x, origin.y + layout.ridgeY + 2, origin.z + z)
+            if (!query.intersects(ray)) continue
+            const nearWalls = visibility.wallsFor(slot)
+            const roofHidden = nearWalls !== undefined || visibility.view.x > 0.5
+            const masonry = this.stone.prefab!
+            const timberEnd = doorStart + ('doorParts' in layout ? layout.doorParts.length : 0)
+            for (let i = timberStart; i < timberEnd; i++) {
+                const kind = this.surface[i * 4]
+                if (kind === HOUSE_PART.floor || kind === HOUSE_PART.foundation) continue
+                if (roofHidden && ((kind >= HOUSE_PART.roof && kind <= HOUSE_PART.roofTimber) || kind >= HOUSE_PART.roofPlaster)) continue
+                if (this.partOccludes(this.timber, i, nearWalls, ray)) {
+                    if (ray) return true
+                    timberCutout.candidates.push(i)
+                }
+            }
+            if (!roofHidden) {
+                for (let i = instance.panelStart; i < instance.panelStart + layout.panels.length; i++) {
+                    if (this.partOccludes(this.panels, i, undefined, ray)) {
+                        if (ray) return true
+                        panelCutout.candidates.push(i)
+                    }
+                }
+            }
+            // Floors, foundations and steps remain opaque in a cutout.
+            for (let i = stoneStart; i < stoneStart + layout.masonry.length; i++) {
+                const part = layout.masonry[i - stoneStart]
+                if (part.roof ? roofHidden : !part.wall) continue
+                if (this.partOccludes(masonry, i, nearWalls, ray)) {
+                    if (ray) return true
+                    stoneCutout.candidates.push(i)
+                }
+            }
+        }
+        return false
+    }
+
+    private partOccludes(batch: Prefab, index: number, nearWalls?: number, ray?: Ray) {
         if (nearWalls !== undefined) {
             const walls = Math.floor(batch.uvData[index].x / 16) % 16
             if (!walls || (walls & ~nearWalls) !== 0) return false
@@ -302,7 +310,7 @@ export class HumanHouseBatch {
         const kind = batch === this.timber ? this.surface[index * 4] : -1
         const sloped = kind === HOUSE_PART.roofPlaster || (kind >= HOUSE_PART.plaster && kind <= HOUSE_PART.planks)
         query.setPartBounds(batch.matrices[index], sloped ? this.surface[index * 4 + 2] : 0)
-        return (playerOverlaps && query.player.intersects(query.bounds)) || (targetOverlaps && query.target.intersects(query.bounds))
+        return query.intersects(ray)
     }
 
     animateDoor(instance: HumanHouseInstance, progress: number) {

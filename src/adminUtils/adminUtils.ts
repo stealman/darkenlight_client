@@ -2,6 +2,9 @@ import '@/babylon/installModelAssetUrls'
 import '@babylonjs/loaders/glTF'
 import { ArcRotateCamera, Color3, Color4, DirectionalLight, DynamicTexture, Engine, HemisphericLight, MeshBuilder, Scene, StandardMaterial, Texture, Vector3 } from '@babylonjs/core'
 import { ADMIN_UTILS_STORAGE_KEY, createPreviewCharacter } from './previewCharacter'
+import { WeaponsCodebookData } from '@game/character/items/codebook/weaponsCodebook'
+import { characterAutoAttackCooldown } from '@game/game/mechanics/constants'
+import { startPreviewAttack } from './previewAttack'
 import { HUMAN_ANIMATION_SPEED } from '@/babylon/character/humanModelRig'
 import type { CharacterModel } from '@/babylon/character/characterModel'
 import './styles.css'
@@ -119,7 +122,12 @@ function setEquipmentSlot(model: CharacterModel, slot: PreviewSlot, modelId: num
     }
 }
 
-function playAnimation(model: CharacterModel, animationName: string, loop = true) {
+function isAttackAnimation(name: string) {
+    return meleeAttackAnimations.has(name) || name === 'bowAim'
+}
+
+function playAnimation(model: CharacterModel, animationName: string, loop = true, timing?: HTMLOutputElement) {
+    model.resetAnimationBlend()
     const animations = {
         idle: model.idleAnim,
         walk: model.walkAnim,
@@ -142,10 +150,22 @@ function playAnimation(model: CharacterModel, animationName: string, loop = true
         groundSitDown: model.groundSitDownAnim,
         groundStandUp: model.groundStandUpAnim,
     }
-    Object.values(animations).forEach((animation) => animation?.stop())
+    Object.values(animations).forEach((animation) => animation?.stop(true))
+    model.actualAnim = undefined
     const animation = animations[animationName as keyof typeof animations]
-    const attack = meleeAttackAnimations.has(animationName)
-    const speed = animationName === 'combatIdleTwoHanded' ? HUMAN_ANIMATION_SPEED.combatIdle : attack ? 1000 / 900
+    if (timing) timing.hidden = !isAttackAnimation(animationName)
+    if (animation && isAttackAnimation(animationName)) {
+        const weapon = WeaponsCodebookData.find(entry => entry.modelId === model.weaponEquipItem?.type.id)
+        if (timing) timing.value = `Interval AA · ${characterAutoAttackCooldown(weapon?.speed)} ms`
+        if (animation === model.bowAimAnim) model.actualAnim = animation
+        else {
+            model.actualAnim = weapon?.handsRequired === 2 ? model.combatIdleTwoHandedAnim : model.combatIdleAnim
+            model.actualAnim?.start(true)
+        }
+        const advance = startPreviewAttack(model, animation, weapon)
+        return (dt: number) => advance(dt, loop)
+    }
+    const speed = animationName === 'combatIdleTwoHanded' ? HUMAN_ANIMATION_SPEED.combatIdle
         : HUMAN_ANIMATION_SPEED[animationName as keyof typeof HUMAN_ANIMATION_SPEED] ?? HUMAN_ANIMATION_SPEED.idle
     animation?.start(loop, speed)
     model.actualAnim = animation
@@ -412,8 +432,17 @@ export async function mountAdminUtils() {
 
         const replay = document.createElement('button')
         replay.textContent = 'Přehrát znovu'
-        animationLoop.parentElement!.after(replay)
-        const play = () => playAnimation(model, animationSelect.value, animationLoop.checked)
+        const hit = document.createElement('button')
+        hit.textContent = 'Simulovat zásah'
+        hit.onclick = () => model.playHitReaction()
+        const timing = document.createElement('output')
+        timing.hidden = true
+        animationSelect.parentElement!.append(timing)
+        animationLoop.parentElement!.after(replay, hit)
+        let advanceLoop: ReturnType<typeof playAnimation>
+        const play = () => {
+            advanceLoop = playAnimation(model, animationSelect.value, animationLoop.checked, timing)
+        }
         replay.onclick = play
         animationLoop.onchange = () => {
             play()
@@ -439,6 +468,7 @@ export async function mountAdminUtils() {
             const slot = select.dataset.slot as PreviewSlot
             select.addEventListener('change', () => {
                 changeEquipmentSlot(slot, select.value === '' ? null : Number(select.value))
+                if (slot === 'weapon' && isAttackAnimation(animationSelect.value)) play()
                 commitSelection()
             })
         })
@@ -478,8 +508,8 @@ export async function mountAdminUtils() {
         })
         const refreshIndoorCharacter = await installAssetPreview(root, scene, camera, ground, () => model,
             setTerrainLighting, setStaticLighting, setIndoorLighting, (character, mode) => {
-                if (mode === 'restore') playAnimation(character, animationSelect.value, animationLoop.checked)
-                else playAnimation(character, mode)
+                advanceLoop = mode === 'restore' ? playAnimation(character, animationSelect.value, animationLoop.checked, timing)
+                    : playAnimation(character, mode)
             }, weaponEffects)
         const bodyVariantSelect = root.querySelector<HTMLSelectElement>('#adminUtilsBodyVariant')!
         const switchBodyVariant = async (variant: PreviewBodyVariant) => {
@@ -495,6 +525,8 @@ export async function mountAdminUtils() {
                 const visible = model.node.isEnabled()
                 next.node.parent = model.node.parent
                 next.node.rotation.copyFrom(model.node.rotation)
+                advanceLoop = undefined
+                model.resetAnimationBlend()
                 model.actualAnim?.stop()
                 model.node.setEnabled(false)
                 model.equipSet.forEach(item => EquipManager.removeEquippedItem(item))
@@ -552,9 +584,15 @@ export async function mountAdminUtils() {
         window.setTimeout(() => status.classList.add('admin-utils__status--hidden'), 1200)
 
         scene.onBeforeRenderObservable.add(() => {
+            const dt = Math.min(0.1, engine.getDeltaTime() / 1000)
+            if (advanceLoop && weaponEffects.isActive()) {
+                advanceLoop = undefined
+                model.resetAnimationBlend()
+            }
+            advanceLoop?.(dt)
             if (model.model) model.worldMatrix.copyFrom(model.model.computeWorldMatrix(true))
             model.skeleton?.prepare()
-            weaponEffects.onFrame(Date.now(), Math.min(0.1, engine.getDeltaTime() / 1000))
+            weaponEffects.onFrame(Date.now(), dt)
             EquipManager.onFrame()
         })
         engine.runRenderLoop(() => scene.render())

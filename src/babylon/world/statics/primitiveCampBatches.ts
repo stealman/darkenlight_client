@@ -1,5 +1,5 @@
 import { SharedShadowDepthWrapper } from '@/babylon/scene/lighting/sharedShadowDepthWrapper'
-import { Matrix, Mesh, Texture, Vector2, Vector3, type Camera, type Scene, type TransformNode, type VertexData } from '@babylonjs/core'
+import { Matrix, Mesh, Texture, Vector2, Vector3, type Camera, type Ray, type Scene, type TransformNode, type VertexData } from '@babylonjs/core'
 import { CustomMaterial, PBRCustomMaterial } from '@babylonjs/materials'
 import { primitiveDwellings, PRIMITIVE_TEEPEE, type PrimitiveDwellingType } from '@game/world/buildings/primitiveDwelling'
 import { hasPrimitiveCampRoof, primitiveCampScale, PrimitiveCamp, type PrimitiveCampId, type PrimitiveCampMetadata } from '@game/world/statics/primitiveCamp'
@@ -315,7 +315,7 @@ function createCampMaterial(scene: Scene, albedoAtlas: Texture, snowAtlas: Textu
         }
         `}
     `)
-    if (simpleSurface) configureTerrainNoiseTexture(material, 2)
+    if (simpleSurface) configureTerrainNoiseTexture(material, dwelling ? 3 : 2)
     material.Fragment_Before_Lights(simpleSurface ? campSimpleSurfaceShader(kind === 'prop', dwelling) : /* glsl */ `
         vec2 uv = vCampUv;
         float kind = vCampColor.a;
@@ -670,6 +670,15 @@ export class PrimitiveCampBatches {
             batch.weatherData.length = 0
             batch.groundData.length = 0
         }
+    }
+
+    occludesView(ray: Ray) {
+        if (!this.visibleDwellingCutouts.length) return false
+        const visibility = getHouseVisibility(this.scene)
+        for (const cutout of this.visibleDwellingCutouts) {
+            if (cutout.select(this.cutoutQuery, visibility, ray)) return true
+        }
+        return false
     }
 
     updateCutouts(camera: Camera | null) {

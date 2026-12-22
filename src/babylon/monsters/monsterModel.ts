@@ -75,8 +75,10 @@ export class MonsterModel implements EquipBearer {
     animation: AnimationGroup
 
     idleAnim: MeshAnimation | undefined
+    combatIdleAnim?: MeshAnimation
     walkAnim: MeshAnimation | undefined
     runAnim?: MeshAnimation
+    private runAnimSpeed?: number
     attackAnims: MeshAnimation[] = []
     spearAttackAnims: MeshAnimation[] = []
     attackBowAnim: MeshAnimation | undefined
@@ -125,6 +127,11 @@ export class MonsterModel implements EquipBearer {
         this.animation = this.template.animation
 
         MonsterCodebook.initializeEquipAndAnimations(this)
+        const run = this.template.runClip
+        if (run) {
+            this.runAnim = this.template.getAnimationClip('Run', run.from, run.to)
+            this.runAnimSpeed = run.speed
+        }
 
         this.nameTextNode.parent = this.node
         this.nameTextNode.position.y = this.parent.getModelHeight() / this.template.scale.y
@@ -243,6 +250,12 @@ export class MonsterModel implements EquipBearer {
                 if (!anim.running) {
                     this.activeAnims.delete(anim)
                 }
+                // Blend out of recovery before the attack returns to its relaxed pose.
+                // A bow clip can finish well before the simulation unlocks movement.
+                if (this.hasAggro && this.combatIdleAnim && !this.isDying && !anim.loop && anim.weightChange >= 0
+                    && (!anim.running || anim.actualFrame >= (anim.toFrame - anim.fromFrame) * 0.83)) {
+                    this.doIdle()
+                }
             })
         }
 
@@ -307,7 +320,7 @@ export class MonsterModel implements EquipBearer {
             const distanceSquared = dx * dx + dz * dz
             if (distanceSquared > 0) {
                 const distance = Math.sqrt(distanceSquared)
-                const maxSpeed = Math.max(MIN_CORRECTION_SPEED, this.parent.runSpeed * MAX_CORRECTION_SPEED_MULTIPLIER)
+                const maxSpeed = Math.max(MIN_CORRECTION_SPEED, this.parent.moveSpeed * MAX_CORRECTION_SPEED_MULTIPLIER)
                 // A route correction can move the simulation position by more than one visible step.
                 const step = Math.min(positionBlend, maxSpeed * timeRate / distance)
                 this.node.position.x += dx * step
@@ -442,8 +455,8 @@ export class MonsterModel implements EquipBearer {
             this.footStepSounds.set(type, sound)
         }
         this.stopFootsteps(sound)
-        const running = this.parent.runSpeed > 2
-        const speedRatio = this.parent.runSpeed / (running ? 3.2 : 2)
+        const running = this.runAnim ? this.parent.isRunning : this.parent.moveSpeed > 2
+        const speedRatio = this.parent.moveSpeed / (running ? 3.2 : 2)
         const playbackRate = type === FootStepTypes.SNOW
             ? (running ? FootStepSpeeds.SNOW_RUN : FootStepSpeeds.SNOW_WALK)
             : type === FootStepTypes.WATER
@@ -460,15 +473,22 @@ export class MonsterModel implements EquipBearer {
         })
     }
 
+    getMovementAnimationSpeed(clip: MeshAnimation | undefined): number {
+        if (!clip) return 1
+        if (clip === this.runAnim) return this.runAnimSpeed ?? this.type.walkAnimSpeed
+        return clip === this.walkAnim ? this.type.walkAnimSpeed : 1
+    }
+
     doWalk() {
         this.pendingAttackSoundAnim = null
-        const gait = this.hasAggro && this.runAnim ? this.runAnim : this.walkAnim
-        this.transitionToAnimation(gait, true, true, this.parent.mobType.walkAnimSpeed)
+        const gait = this.parent.isRunning && this.runAnim ? this.runAnim : this.walkAnim
+        this.transitionToAnimation(gait, true, true, this.getMovementAnimationSpeed(gait))
     }
 
     doIdle() {
         this.pendingAttackSoundAnim = null
-        if (!this.idleBodyBatch) this.transitionToAnimation(this.idleAnim, true, true)
+        const idle = this.hasAggro && this.combatIdleAnim ? this.combatIdleAnim : this.idleAnim
+        if (!this.idleBodyBatch) this.transitionToAnimation(idle, true, true)
     }
 
     private updateIdleBody(model: MonsterIdleModel, idle: MeshAnimation) {

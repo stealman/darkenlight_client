@@ -108,13 +108,14 @@ test('inventory and vendor list power and wand speed first, with only elemental 
         assert.equal(getWeaponMagicStats(perfect)[0].value, '14')
         assert.equal(getWeaponMagicStats({atts: new Map(Object.entries(perfect.atts)), weaponCategory: 'WAND'})[0].value, '14')
         for (const cb of WeaponsCodebookData.filter(cb => cb.magicPower)) {
-            const atts = getWeaponMagicAttributes(cb)
+            const atts = {...getWeaponMagicAttributes(cb), speed: cb.speed}
             const vendor = getItemTooltipData({tp: 'W', name: cb.name, atts, wCat: cb.category})
             const inventory = getItemTooltipData({cbType: 'W', name: cb.name, atts: new Map(Object.entries(atts)), weaponCategory: cb.category})
             const stats = [{label: labels.character.magicPower, value: String(cb.magicPower)}]
             const percent = locale === 'cs' ? '+20\u00a0%' : '+20%'
             if (cb.category === 'WAND') stats.push({label: labels.character.magicSpeed, value: percent})
             assert.deepEqual(inventory.weaponMagicStats, stats)
+            assert.equal(inventory.weaponSpeed, 900)
             assert.deepEqual(vendor, inventory)
             const rows = vendor.bonusRows
             if (cb.magicPowerSchool === 'arcane') {

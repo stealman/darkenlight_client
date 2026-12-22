@@ -759,17 +759,17 @@ test('cavern reveal blends foreground faces back to front and keeps the backgrou
         const frustum = {intersects: ({min}) => min.x < 3}
         const plane = new Vector4(0, -1, 0.5, -0.1)
         const viewDepth = new Vector3(0, 0, 1)
-        assert.equal(chunk.apply({frustum, plane, viewDepth}), false)
+        assert.equal(chunk.apply([{frustum, plane, viewDepth}]), false)
         assert.equal(mesh.subMeshes.length, 1, 'keep the original draw while the shader compiles')
         ready = true
         const reveal = {frustum, plane, viewDepth}
-        assert.equal(chunk.apply(reveal), true)
+        assert.equal(chunk.apply([reveal, reveal]), true)
         assert.deepEqual(mesh.subMeshes.map(part => [part.materialIndex, part.indexStart, part.indexCount]), [[0, 0, 9], [1, 9, 6]])
         const revealOrder = mesh.subMeshes[1].getMesh().alphaIndex
         assert.ok(revealOrder > 5 && revealOrder < 8, 'blended rock must write depth after water and before both silk batches')
         assert.deepEqual([...mesh.getIndices()], [3, 4, 5, 6, 7, 8, 12, 13, 14, 9, 10, 11, 0, 1, 2])
         viewDepth.z = -1
-        chunk.apply(reveal)
+        chunk.apply([reveal])
         assert.deepEqual([...mesh.getIndices().slice(9)], [0, 1, 2, 9, 10, 11])
         chunk.apply()
         assert.deepEqual(mesh.subMeshes.map(part => [part.materialIndex, part.indexStart, part.indexCount]), [[0, 0, 15]])
@@ -838,6 +838,16 @@ test('archway cutouts track the target and player independently and start at the
         update(null)
         assert.equal(mesh.subMeshes.length, 1)
         assert.deepEqual(mesh.getIndices(), rock.indices)
+        const mobs = [{...target}, {...target}]
+        arch.update(camera, player, 1.75, .4, null, mobs)
+        assert.equal(arch.mobs.count, 2)
+        assert.equal(mesh.subMeshes.length, 2)
+        assert.equal(mesh.subMeshes[0].indexCount + mesh.subMeshes[1].indexCount, rock.indices.length)
+        arch.update(camera, player, 1.75, .016, mobs[0], [mobs[1]])
+        assert.equal(arch.target.screen.w, strength, 'selecting an attacker preserves the open cutout')
+        assert.equal(arch.mobs.count, 1)
+        update(null)
+        assert.equal(mesh.subMeshes.length, 1, 'losing party aggro restores the archway')
         update(target)
         arch.update(camera, null, 0, .016, target)
         assert.equal(mesh.subMeshes.length, 1, 'a world transition clears both cutouts')

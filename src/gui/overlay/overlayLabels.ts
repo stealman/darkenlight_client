@@ -186,18 +186,22 @@ export class OverlayLabels {
     renderNames(time: number) {
         MonsterManager.visibleMonsters.forEach((id) => {
             const monster = MonsterManager.monsters.get(id)
-            if (monster && monster.nameDisplayTime > time) {
+            if (!monster) return
+            MonsterManager.updateOccludedName(monster, time)
+            const displayUntil = Math.max(monster.nameDisplayTime, monster.occludedNameUntil)
+            if (displayUntil > time) {
                 const pos = monster.getNameTextNodeScreenPosition()
                 if (pos) {
                     const selected = TargetSelector.target === monster
                     const scale = selected ? this.getSelectedNamePopScale(TargetSelector.selectedTime, time) : 1
                     const alpha = this.getTemporaryNameAlpha(
                         monster,
-                        monster.nameDisplayTime,
+                        displayUntil,
                         time,
                         selected ? TargetSelector.selectedTime : time,
                     )
-                    this.renderName(pos, monster.mobType.name, monster.getRelationToMyPlayer(), true, scale, alpha, monster.dangerColor)
+                    const name = monster.nameWithAffects ?? monster.mobType.name
+                    this.renderName(pos, name, monster.getRelationToMyPlayer(), true, scale, alpha, monster.dangerColor)
                 }
             }
         })
@@ -244,12 +248,17 @@ export class OverlayLabels {
 
         const nearestItem = GroundItemsManager.nearbyItem
         const hoveredItem = GroundItemsManager.hoveredItem
+        GroundItemsManager.updateOccludedNames(time)
+        const occluded = GroundItemsManager.occludedNames
+        for (const [item, until] of occluded) {
+            if (item !== nearestItem && item !== hoveredItem) this.renderGroundItemName(item, until, time)
+        }
         if (nearestItem && nearestItem !== hoveredItem) {
-            this.renderGroundItemName(nearestItem, nearestItem.nameDisplayTime, time)
+            this.renderGroundItemName(nearestItem, Math.max(nearestItem.nameDisplayTime, occluded.get(nearestItem) ?? 0), time)
         }
         if (hoveredItem) {
             this.renderGroundItemName(hoveredItem, Math.max(hoveredItem.nameDisplayTime,
-                GroundItemsManager.hoverNameDisplayTime), time)
+                GroundItemsManager.hoverNameDisplayTime, occluded.get(hoveredItem) ?? 0), time)
         }
     }
 

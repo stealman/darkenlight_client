@@ -3,7 +3,7 @@ import type {Camera, Mesh, PBRMaterial, TransformNode} from '@babylonjs/core'
 import type {Targetable} from '@/gui/targettingManager'
 import {CAVERN_FACE_RANGE_SIZE, type CavernFaceMesh} from './cavernChunks'
 import type {CavernDrawBatch} from './cavernDrawBatch'
-import {projectScreenReveal} from './screenReveal'
+import {MobReveals, projectScreenReveal} from './screenReveal'
 import {TreeRevealFrustum} from './trees/treeRevealBounds'
 
 const QUERY_INTERVAL_MS = 45
@@ -15,8 +15,7 @@ const ARCHWAY_PROBES = [[0, 0.53], [0, 0.12], [0, 1.04], [-0.29, 0.60], [0.29, 0
 type Patch = {min: Vector3; max: Vector3; start: number; count: number}
 type RevealVolume = {frustum: TreeRevealFrustum; plane: Vector4; viewDepth: Vector3}
 
-function patchPlane(volume: RevealVolume | undefined, patch: Patch) {
-    if (!volume) return
+function patchPlane(volume: RevealVolume, patch: Patch) {
     const {min, max} = patch
     const {x, y, z, w} = volume.plane
     if (max.y > w && x * (x > 0 ? max.x : min.x) + y * (y > 0 ? max.z : min.z) + z > 0
@@ -36,6 +35,7 @@ const ab = Vector3.Zero(), ac = Vector3.Zero(), faceNormal = Vector3.Zero()
 
 export class CavernRevealChunk {
     private readonly patches: Patch[] = []
+    private readonly planes: Vector4[] = []
     private readonly indices: CavernFaceMesh['indices']
     private readonly positions: Float32Array
     private readonly blended: SubMesh
@@ -49,7 +49,7 @@ export class CavernRevealChunk {
 
     constructor(private readonly mesh: Mesh, {positions, indices, ranges}: CavernFaceMesh, private readonly batch: CavernDrawBatch,
         private readonly revealMaterial: PBRMaterial) {
-        // The reveal pass writes depth and is opaque outside both cutouts.
+        // The reveal pass writes depth and is opaque outside the cutouts.
         // Draw it after water (5) but before nest silk (8), webs (9) and mist (10).
         mesh.alphaIndex = 7
         this.positions = positions
@@ -92,20 +92,27 @@ export class CavernRevealChunk {
         return false
     }
 
-    apply(player?: RevealVolume, target?: RevealVolume) {
-        const {mesh, batch, blended, indices, positions, nextSelection} = this
+    apply(volumes: readonly RevealVolume[] = []) {
+        const {mesh, batch, blended, indices, positions, nextSelection, planes} = this
         nextSelection.length = 0
-        const reveal = player ?? target
+        const reveal = volumes[0]
         if (reveal) {
             for (const patch of this.patches) {
-                const playerPlane = patchPlane(player, patch), targetPlane = patchPlane(target, patch)
-                if (!playerPlane && !targetPlane) continue
+                planes.length = 0
+                for (const volume of volumes) {
+                    const plane = patchPlane(volume, patch)
+                    if (plane) planes.push(plane)
+                }
+                if (!planes.length) continue
                 const {start, count} = patch
                 // Partition once so intersecting circles never draw the same face twice.
                 for (let i = start; i < start + count; i += 3) {
                     const a = indices[i] * 3, b = indices[i + 1] * 3, c = indices[i + 2] * 3
-                    if ((playerPlane && inForeground(playerPlane, positions, a, b, c))
-                        || (targetPlane && inForeground(targetPlane, positions, a, b, c))) nextSelection.push(i)
+                    for (const plane of planes) {
+                        if (!inForeground(plane, positions, a, b, c)) continue
+                        nextSelection.push(i)
+                        break
+                    }
                 }
             }
         }
@@ -181,6 +188,7 @@ class RevealCircle {
     readonly feet = Vector3.Zero()
     readonly volume: RevealVolume
     height = 0
+    activeMob = false
     private radius = 0
     private fade = 0
     private tracking = false
@@ -261,7 +269,10 @@ export class CavernReveal {
     private nextQuery = 0
     private selected: Targetable | null = null
     readonly player = new RevealCircle(this.viewDepth)
-    readonly target?: RevealCircle
+    target?: RevealCircle
+    readonly mobs = new MobReveals()
+    private readonly mobCircles = new Map<Targetable, RevealCircle>()
+    private readonly volumes: RevealVolume[] = []
 
     constructor(private readonly origin: TransformNode, private readonly archways = false) {
         if (archways) this.target = new RevealCircle(this.viewDepth)
@@ -276,10 +287,14 @@ export class CavernReveal {
         this.dirty = true
     }
 
-    update(camera: Camera, feet: Vector3 | null, height: number, dt: number, selected: Targetable | null = null) {
-        const {player, target} = this
+    update(camera: Camera, feet: Vector3 | null, height: number, dt: number, selected: Targetable | null = null,
+           mobs?: readonly Targetable[]) {
+        const {player} = this
+        let target = this.target
         if (!feet || !this.active.size) {
             this.selected = null
+            this.mobCircles.clear()
+            this.mobs.setCount(0)
             player.reset()
             target?.reset()
             this.apply()
@@ -300,14 +315,40 @@ export class CavernReveal {
         if (player.project(camera, feet, height, radius, changed, this.point)) this.dirty = true
         if (target) {
             if (this.selected !== selected) {
-                // A new selection must not inherit the previous target's occlusion.
-                if (selected) target.reset()
+                // Preserve the fade when an attacker moves between automatic and manual selection.
+                const keepPrevious = this.selected && mobs?.includes(this.selected)
+                if (this.selected && keepPrevious) this.mobCircles.set(this.selected, target)
+                const incoming = selected && this.mobCircles.get(selected)
+                if (incoming && selected) {
+                    this.mobCircles.delete(selected)
+                    target = incoming
+                } else if (keepPrevious) target = new RevealCircle(this.viewDepth)
+                else if (selected) target.reset()
+                this.target = target
                 this.selected = selected
                 this.nextQuery = 0
+                this.dirty = true
             }
-            const h = selected?.getModelHeight() ?? 0
-            const r = Math.max(1.45, h * 0.8, (selected?.getBoxSize() ?? 0) * 0.8)
-            if (target.project(camera, selected?.getTargetMarkerPosition?.() ?? selected?.pos, h, r, changed, this.point)) this.dirty = true
+            this.projectTarget(camera, target, selected, changed)
+            if (mobs) for (const mob of mobs) {
+                if (mob === selected) continue
+                let circle = this.mobCircles.get(mob)
+                if (!circle) {
+                    circle = new RevealCircle(this.viewDepth)
+                    this.mobCircles.set(mob, circle)
+                    this.nextQuery = 0
+                }
+                circle.activeMob = true
+            }
+            for (const [mob, circle] of this.mobCircles) {
+                if (!circle.activeMob && !circle.visible) {
+                    this.mobCircles.delete(mob)
+                    this.dirty = true
+                    continue
+                }
+                this.projectTarget(camera, circle, circle.activeMob ? mob : null, changed)
+                circle.activeMob = false
+            }
         }
         const now = performance.now()
         if (this.dirty && now >= this.nextQuery) {
@@ -324,22 +365,47 @@ export class CavernReveal {
             const origin = this.origin.getAbsolutePosition()
             player.query(player.needsProbe && this.probe(player), camera, origin, this.localView, this.viewport, this.ndc)
             if (target) target.query(target.needsProbe && this.probe(target), camera, origin, this.localView, this.viewport, this.ndc)
+            for (const circle of this.mobCircles.values()) {
+                circle.query(circle.needsProbe && this.probe(circle), camera, origin, this.localView, this.viewport, this.ndc)
+            }
             this.apply()
         }
         const playerFinished = player.advance(dt, this.waitingForShader)
         const targetFinished = target?.advance(dt, this.waitingForShader)
-        if (playerFinished || targetFinished) this.apply()
+        let finished = playerFinished || targetFinished
+        let index = 0
+        this.mobs.setCount(this.mobCircles.size)
+        for (const circle of this.mobCircles.values()) {
+            if (circle.advance(dt, this.waitingForShader)) finished = true
+            const {x, y, z, w} = circle.plane
+            this.mobs.set(index++, circle.screen, x, y, z, w)
+        }
+        if (finished) this.apply()
+    }
+
+    private projectTarget(camera: Camera, circle: RevealCircle, actor: Targetable | null, changed: boolean) {
+        const h = actor?.getModelHeight() ?? 0
+        const r = Math.max(1.45, h * 0.8, (actor?.getBoxSize() ?? 0) * 0.8)
+        if (circle.project(camera, actor?.getTargetMarkerPosition?.() ?? actor?.pos, h, r, changed, this.point)) this.dirty = true
     }
 
     private apply() {
-        const player = this.player.visible ? this.player.volume : undefined
-        const target = this.target?.visible ? this.target.volume : undefined
-        if (!player && !target && !this.applied) return
-        this.applied = !!(player || target)
+        const {volumes} = this
+        volumes.length = 0
+        if (this.player.visible) volumes.push(this.player.volume)
+        if (this.target?.visible) volumes.push(this.target.volume)
+        for (const circle of this.mobCircles.values()) if (circle.visible) volumes.push(circle.volume)
+        if (!volumes.length && !this.applied) return
+        this.applied = volumes.length > 0
         this.waitingForShader = false
         for (const chunk of this.active) {
-            if (!chunk.apply(player, target)) this.dirty = this.waitingForShader = true
+            if (!chunk.apply(volumes)) this.dirty = this.waitingForShader = true
         }
+    }
+
+    occludesLocalRay(ray: Ray) {
+        for (const chunk of this.active) if (chunk.occludes(ray)) return true
+        return false
     }
 
     private probe({feet, height}: RevealCircle) {
@@ -351,7 +417,7 @@ export class CavernReveal {
             const distance = this.ray.direction.length()
             this.ray.length = distance - 0.025
             this.ray.direction.scaleInPlace(1 / distance)
-            for (const chunk of this.active) if (chunk.occludes(this.ray)) return true
+            if (this.occludesLocalRay(this.ray)) return true
         }
         return false
     }

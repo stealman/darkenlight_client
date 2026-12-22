@@ -1,54 +1,30 @@
 import { Matrix, Vector3, Vector4 } from '@babylonjs/core'
-import type { Camera } from '@babylonjs/core'
-import { TreeRevealFrustum as ScreenRevealFrustum } from '../trees/treeRevealBounds'
+import type { Camera, Ray } from '@babylonjs/core'
+import { segmentIntersectsAabb } from '@/babylon/geometryUtils'
+import { ScreenRevealQuery } from '../screenRevealQuery'
 import type { getHouseVisibility } from './houseVisibility'
 
 type Visibility = ReturnType<typeof getHouseVisibility>
 
 export class HouseCutoutQuery {
-    readonly player = new ScreenRevealFrustum()
-    readonly target = new ScreenRevealFrustum()
+    readonly reveals = new ScreenRevealQuery()
     readonly bounds = {min: Vector3.Zero(), max: Vector3.Zero()}
-    private readonly projection = Matrix.Identity()
-    private readonly previousProjection = Matrix.Identity()
-    private readonly previousPlayer = Vector4.Zero()
-    private readonly previousTarget = Vector4.Zero()
     private readonly previousRooms = Vector4.Zero()
-    private readonly previousViewport = Vector4.Zero()
-    private readonly ndc = Vector4.Zero()
-    private valid = false
     private roofHidden = false
 
-    invalidate() { this.valid = false }
+    invalidate() { this.reveals.invalidate() }
 
-    update(camera: Camera, visibility: Visibility) {
-        const engine = camera.getEngine()
-        const {x, y, width, height} = camera.viewport
-        const renderWidth = engine.getRenderWidth(), renderHeight = engine.getRenderHeight()
-        const sx = 2 / (width * renderWidth), sy = 2 / (height * renderHeight)
-        const ox = x * renderWidth, oy = y * renderHeight
-        const {player, target, interior, nearWalls, view} = visibility
-        camera.getViewMatrix().multiplyToRef(camera.getProjectionMatrix(), this.projection)
-        if (this.valid && this.previousProjection.equals(this.projection)
-            && this.previousPlayer.equals(player) && this.previousTarget.equals(target)
+    intersects(ray?: Ray) {
+        return ray ? segmentIntersectsAabb(ray.origin, ray.direction, ray.length, this.bounds.min, this.bounds.max)
+            : this.reveals.intersects(this.bounds)
+    }
+
+    update(camera: Camera, {player, target, mobs, interior, nearWalls, view}: Visibility) {
+        if (!this.reveals.update(camera, player, target, mobs)
             && this.previousRooms.equalsToFloats(interior.x, interior.y, nearWalls.x, nearWalls.y)
-            && this.previousViewport.equalsToFloats(sx, sy, ox, oy) && this.roofHidden === (view.x > 0.5)) return false
-        this.valid = true
-        this.previousProjection.copyFrom(this.projection)
-        this.previousPlayer.copyFrom(player)
-        this.previousTarget.copyFrom(target)
+            && this.roofHidden === (view.x > 0.5)) return false
         this.previousRooms.set(interior.x, interior.y, nearWalls.x, nearWalls.y)
-        this.previousViewport.set(sx, sy, ox, oy)
         this.roofHidden = view.x > 0.5
-        const halfZ = engine.isNDCHalfZRange
-        const rear = engine.useReverseDepthBuffer
-        for (const [reveal, frustum] of [[player, this.player], [target, this.target]] as const) {
-            const active = reveal.z > 0
-            const radius = active ? 1 / Math.sqrt(reveal.z) : 0
-            const depth = Math.abs(reveal.w)
-            this.ndc.set((reveal.x - ox) * sx - 1, (reveal.y - oy) * sy - 1, Number(active), halfZ ? depth : 2 * depth - 1)
-            frustum.update(this.projection, this.ndc, sx * radius, sy * radius, rear)
-        }
         return true
     }
 

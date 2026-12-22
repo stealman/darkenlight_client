@@ -1350,6 +1350,7 @@ test('name overlay uses visible IDs and tolerates IDs removed before the next vi
         return {[mapKey]: map, [setKey]: new Set([1, 999])}
     }
     const MonsterManager = makeManager('monsters', 'visibleMonsters')
+    MonsterManager.updateOccludedName = mob => { mob.occludedNameUntil = 0 }
     const CharacterManager = makeManager('characters', 'visibleCharacters')
     const NpcManager = {...makeManager('npcs', 'visibleNpcs'), ...makeManager('guards', 'visibleGuards')}
     NpcManager.guards.set(1, {...entity, name: 'guard'})
@@ -1360,7 +1361,7 @@ test('name overlay uses visible IDs and tolerates IDs removed before the next vi
         '@/babylon/character/characterManager': {CharacterManager},
         '@/babylon/npc/npcManager': {NpcManager},
         '@/data/myPlayer': {MyPlayer: {myChar: {nameDisplayTime: 0}}},
-        '@/babylon/world/groundItemsManager': {GroundItemsManager: {}},
+        '@/babylon/world/groundItemsManager': {GroundItemsManager: {updateOccludedNames() {}, occludedNames: new Map()}},
         '@/gui/overlay/targetSelector': {TargetSelector: {}},
     })
     const overlay = new OverlayLabels({})
@@ -1371,6 +1372,66 @@ test('name overlay uses visible IDs and tolerates IDs removed before the next vi
     overlay.renderNpcLabel = (_actor, _position, name) => rendered.push(name)
     overlay.renderNames(1)
     assert.deepEqual(rendered, ['monster', 'character', 'npc', 'guard'])
+})
+
+test('only nearby hidden monsters outside party aggro get an automatic name without overriding hover', () => {
+    let behind = true, probes = 0
+    const player = {pos: {x: 20, y: 0, z: 30}, nameDisplayTime: 0}
+    const party = {state: {value: {members: [{id: 2}]}}}
+    const deps = {
+        '@/data/myPlayer': {MyPlayer: {myChar: player}},
+        '@/data/partyManager': {PartyManager: party},
+        '@/babylon/scene/renderer': {Renderer: {isPointOccluded() { probes++; return behind }}},
+        '@/babylon/scene/nameOcclusion': loadModule('babylon/scene/nameOcclusion.ts', {}),
+        '@/gui/overlay/targetSelector': {TargetSelector: {}},
+        '@/babylon/character/characterManager': {CharacterManager: {visibleCharacters: new Set()}},
+        '@/babylon/npc/npcManager': {NpcManager: {visibleGuards: new Set(), visibleNpcs: new Set()}},
+        '@/babylon/world/groundItemsManager': {GroundItemsManager: {updateOccludedNames() {}, occludedNames: new Map()}},
+    }
+    const {MonsterManager} = deps['@/babylon/monsters/monsterManager'] = loadModule('babylon/monsters/monsterManager.ts', deps)
+    const {OverlayLabels} = loadModule('gui/overlay/overlayLabels.ts', deps)
+    const mob = {pos: {x: 26, y: 3, z: 38}, model: {isActive: () => true}, mobType: {name: 'Kobold'},
+        getTargetMarkerPosition: () => undefined, getModelHeight: () => 1.7,
+        nameDisplayTime: 0, occludedNameUntil: 0, nextNameProbe: 0, getNameTextNodeScreenPosition: () => ({x: 1, y: 1}),
+        getRelationToMyPlayer: () => 'ENEMY', aggroCharacterId: 3}
+    MonsterManager.visibleMonsters.add(42)
+    MonsterManager.monsters.set(42, mob)
+    const overlay = new OverlayLabels({})
+    const names = []
+    overlay.renderName = (_, name) => names.push(name)
+    const draw = time => { names.length = 0; overlay.renderNames(time); return names.slice() }
+    assert.deepEqual(draw(1000), ['Kobold'])
+    for (let t = 1016; t < 2000; t += 16) assert.deepEqual(draw(t), ['Kobold'])
+    assert.deepEqual(draw(1999), ['Kobold'])
+    assert.equal(probes, 1)
+    assert.deepEqual(draw(2000), ['Kobold'])
+    assert.equal(probes, 2)
+    assert.equal(mob.nameDisplayTime, 0)
+    mob.pos.x += .01
+    assert.deepEqual(draw(2060), [])
+    mob.pos.x = 26
+    draw(2100)
+    assert.equal(probes, 2, 'crossing the range boundary must not restart the probe timer')
+    mob.aggroCharacterId = 2
+    assert.deepEqual(draw(3000), [])
+    assert.equal(probes, 2)
+    party.state.value = null
+    assert.deepEqual(draw(3010), ['Kobold'])
+    mob.aggroOnYou = true
+    assert.deepEqual(draw(3020), [])
+    mob.nameDisplayTime = 4100
+    assert.deepEqual(draw(3200), ['Kobold'])
+    mob.aggroOnYou = false
+    assert.deepEqual(draw(4000), ['Kobold'])
+    assert.equal(probes, 3)
+    assert.deepEqual(draw(4010), ['Kobold'])
+    behind = false
+    assert.deepEqual(draw(5009), ['Kobold'])
+    assert.equal(probes, 4)
+    assert.deepEqual(draw(5010), ['Kobold'])
+    assert.deepEqual(draw(5260), [])
+    assert.deepEqual(draw(6009), [])
+    assert.equal(probes, 5, 'a clear view is cached for the same interval')
 })
 
 test('effect synchronization visits visible entities and ends effects when entities leave view', () => {
@@ -1523,13 +1584,23 @@ test('tree visibility is reused within a camera tile and refreshed after a viewp
     assert.deepEqual([updates, tests], [4, 3])
 })
 
-test('lantern wind pivots only the visible frame and leaves shadow matrices at rest', async t => {
+test('lantern stands share one batch with upright tools, with wind only on the suspended models', async t => {
     const core = await import('@babylonjs/core/index.js')
     const {Observable, Vector2, Vector3} = core
     const scene = {onBeforeCameraRenderObservable: new Observable()}
-    let wind, pivots
+    let wind, swingShader
     const player = {pos: new Vector3(3, 0, 4)}
-    const prefab = {matrices: [], mesh: {thinInstanceSetBuffer(name, data) {pivots = data}, thinInstanceBufferUpdated() {}}}
+    const prefab = {matrices: []}
+    const {lanternTool} = require('../../../server/darkenlight_server/src/world/handTools.ts')
+    const items = new Set()
+    const type = {id: lanternTool.modelId, cbData: {matCols: 1, matRows: 1},
+        mesh: {isDisposed: () => false, getVerticesData: () => [0, -.513, 0, 0, 0, 0]}}
+    const EquipManager = {
+        itemTypes: new Map([[type.id, type]]),
+        getItemType: id => EquipManager.itemTypes.get(id),
+        addThinInstance: item => items.add(item),
+        removeThinInstance: item => items.delete(item),
+    }
     const add = matrix => prefab.matrices.push(matrix)
     class BaseStaticObject {
         constructor(type, position) {this.position = this.renderPosition = position}
@@ -1540,7 +1611,9 @@ test('lantern wind pivots only the visible frame and leaves shadow matrices at r
         '@/babylon/world/statics/objects/baseStaticObject': {BaseStaticObject},
         '@/babylon/world/masonryBatch': {MasonryBatch: {}},
         '@/babylon/world/statics/masonryPedestal': {addMasonryPedestal() {}},
-        '@/babylon/world/staticPrismBatch': {StaticPrisms: {prefab, add, addWeatheredWood: add, get swing() {return swing}}},
+        '@/babylon/world/staticPrismBatch': {StaticPrisms: {prefab, add, addWeatheredWood: add}},
+        '@game/world/handTools': {lanternTool},
+        '@/babylon/item/equipManager': {EquipManager},
         '@/babylon/world/statics/staticVariation': loadModule('babylon/world/statics/staticVariation.ts', {}),
         '@/babylon/materials': {MaterialEnum1: {WOOD_3: {uv: Vector2.Zero()}}},
         '@/data/myPlayer': {MyPlayer: {worldId: 1, myChar: player}},
@@ -1551,12 +1624,16 @@ test('lantern wind pivots only the visible frame and leaves shadow matrices at r
         '@/settings/settings': {Settings: {isDetalLevelHigh: () => true}},
         '../foliageMotion': loadModule('babylon/world/foliageMotion.ts', {'@babylonjs/core': core}),
     }
+    deps['../firelight'] = loadModule('babylon/world/firelight.ts', deps)
     const frame = loadModule('babylon/world/statics/lanternFrame.ts', deps)
-    const swing = new frame.LanternSwing({
-        getScene: () => scene, onDisposeObservable: new Observable(), CustomParts: {},
-        AddAttribute() {}, AddUniform(name, type, value) {wind = value},
-        Vertex_Definitions() {}, Vertex_After_WorldPosComputed() {},
-    })
+    const material = {
+        getScene: () => scene, onDisposeObservable: new Observable(),
+        CustomParts: {}, AttachAfterBind() {},
+        AddAttribute() {}, AddUniform(name, type, value) {if (name === 'lanternWind') wind = value},
+        Fragment_Before_FinalColorComposition() {}, Vertex_Definitions() {}, Fragment_Definitions() {},
+        Vertex_After_WorldPosComputed(source) {swingShader = this.CustomParts.Vertex_After_WorldPosComputed = source},
+    }
+    frame.configureLanternMaterial(material)
     const {LanternStand} = loadModule('babylon/world/statics/objects/lanternStand.ts', {
         ...deps, '../lanternFrame': frame,
     })
@@ -1564,27 +1641,55 @@ test('lantern wind pivots only the visible frame and leaves shadow matrices at r
     stand.render()
     stand.setLightVisible(true)
     assert.equal(lightProfile.shadowMotionInterval, 4)
-    swing.upload(prefab.mesh, prefab.matrices.length)
-    assert.equal(prefab.matrices.length, 16)
-    assert.ok(pivots.slice(0, 12).every(v => v === 0))
-    const anchor = prefab.matrices[3].getTranslation()
-    anchor.y += .125
-    for (let i = 3; i < 16; i++) {
-        const pivot = prefab.matrices[i].getTranslation().subtract(Vector3.FromArray(pivots, i * 4))
-        assert.ok(pivot.equalsWithEpsilon(anchor, 1e-6))
-        assert.ok(pivots[4 * i + 3] > 0)
-    }
-    const rest = prefab.matrices.map(m => Array.from(m.m))
+    assert.equal(prefab.matrices.length, 4) // three beams and a hook
+    const [mounted] = items
+    assert.equal(mounted.type, type)
+    assert.ok(mounted.matVector.x > 0)
+    assert.match(swingShader, /uvc\.x > 0\.0/)
+    const rest = mounted.position.clone()
+    stand.render()
+    assert.equal(items.size, 1)
     t.mock.method(performance, 'now', () => 2000)
     scene.onBeforeCameraRenderObservable.notifyObservers({})
     assert.equal(wind.z, 2)
     assert.ok(wind.w > 0)
-    assert.deepEqual(prefab.matrices.map(m => Array.from(m.m)), rest)
-    swing.frames.clear()
-    swing.upload(prefab.mesh, prefab.matrices.length)
+    let seconds
+    const effect = {setFloat(name, value) {if (name === 'firelightTime') seconds = value}}
+    material.AttachAfterBind(null, effect)
+    assert.equal(seconds, 2)
+    deps['@/babylon/scene/lights'].Lights.indoor = true
     scene.onBeforeCameraRenderObservable.notifyObservers({})
+    material.AttachAfterBind(null, effect)
     assert.equal(wind.w, 0)
-    assert.ok(pivots.every(v => v === 0))
+    assert.equal(seconds, 2)
+    deps['@/settings/settings'].Settings.isDetalLevelHigh = () => false
+    material.AttachAfterBind(null, effect)
+    assert.equal(seconds, -1)
+    assert.deepEqual(mounted.position, rest)
+    stand.onDeleteBounceOffset(.1)
+    assert.equal(mounted.position.y, rest.y + .1)
+    stand.onDeleteBounceOffset(0)
+
+    const {EquipmentDecorationsManager: decorations} = loadModule('babylon/world/equipmentDecorationsManager.ts', {
+        ...deps,
+        '@/data/worldDataManager': {WorldDataManager: {getBlockMap: () => []}},
+        '@/babylon/world/buildings/buildingManager': {BuildingManager: {getFloorHeightAtTile: () => 2}},
+    })
+    decorations.setPreview({codebookId: lanternTool.id, modelId: type.id, materialId: 1, category: 'TOOL', x: 1, z: 2,
+        offset: Vector3.Zero(), rotation: Vector3.Zero()})
+    assert.equal(items.size, 2)
+    const placed = decorations.decorations.get(-1)
+    assert.equal(placed.type, mounted.type)
+    assert.equal(placed.matVector.x, 0)
+    assert.equal(placed.position.y, 2.513)
+    assert.ok(placed.quaternion.equals(core.Quaternion.Identity()))
+    stand.onHidden()
+    assert.deepEqual([...items], [placed])
+    stand.render()
+    assert.equal(items.size, 2)
+    stand.dispose()
+    decorations.clearPreview()
+    assert.equal(items.size, 0)
 })
 
 test('tree wind, reveal and night lighting follow the player without rebuilding geometry', async () => {
@@ -1635,7 +1740,7 @@ test('tree wind, reveal and night lighting follow the player without rebuilding 
     lights.daylightFactor = 0
     trees.onFrame()
     assert.deepEqual(nightFill.asArray(), [1, .05])
-    assert.equal(reveals.length, 1)
+    assert.equal(reveals[1], null)
     myPlayer.myModel = null
     lights.indoor = true
     trees.onFrame()

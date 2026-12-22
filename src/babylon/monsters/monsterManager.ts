@@ -5,6 +5,7 @@ import { MonsterCodebook, MonsterType, MonsterTypes } from '@/babylon/monsters/c
 import { ViewportManager } from '@/utils/viewport'
 import { TargetingManager } from '@/gui/targettingManager'
 import { MyPlayer } from '@/data/myPlayer'
+import { PartyManager } from '@/data/partyManager'
 import {
     AttackableBasicTO,
     AutoAttackResultMessage,
@@ -14,10 +15,10 @@ import {
 } from '@/network/messageIfs'
 import { OverlayManager } from '@/gui/overlay/overlayManager'
 import { Utils } from '@/utils/utils'
-import { PubliclyVisibleAffect } from '@/data/affects'
 import { NpcManager } from '@/babylon/npc/npcManager'
 import { clearMonsterAttackEffects } from '@/babylon/gfx/monsterAttackEffect'
 import { Renderer } from '@/babylon/scene/renderer'
+import { inNameRange, NAME_FADE_GRACE_MS, NAME_PROBE_MS } from '@/babylon/scene/nameOcclusion'
 import type { IdlePreparation } from '@/babylon/scene/idlePreparation'
 import { localMonsterSpawns, localWorldMaps } from '@/local/worldBundle'
 import { EquipManager } from '@/babylon/item/equipManager'
@@ -28,6 +29,45 @@ export const MonsterManager = {
     monsters: new Map as Map<number, Monster>,
     killedMonsters: new Set<Monster>,
     visibleMonsters: new Set<number>(),
+
+    hasPartyAggro(mob: Monster) {
+        if (mob.aggroOnYou) return true
+        if (mob.aggroCharacterId == null) return false
+        const members = PartyManager.state.value?.members
+        if (members) for (const member of members) {
+            if (member.id === mob.aggroCharacterId) return true
+        }
+        return false
+    },
+
+    updateOccludedName(mob: Monster, time: number) {
+        const probeDue = time >= mob.nextNameProbe && mob.nameDisplayTime <= time + 300
+        // Only a displayed name needs immediate removal on aggro or range changes.
+        if (!probeDue && mob.occludedNameUntil <= time) return
+        const player = MyPlayer.myChar
+        if (!player || MyPlayer.worldTransitionPending || mob.killedTime || !mob.model.isActive()
+            || !inNameRange(player.pos, mob.pos)
+            || this.hasPartyAggro(mob)) {
+            mob.occludedNameUntil = 0
+            return
+        }
+        if (!probeDue) return
+        mob.nextNameProbe = time + NAME_PROBE_MS
+        const feet = mob.getTargetMarkerPosition() ?? mob.pos
+        if (Renderer.isPointOccluded(feet, mob.getModelHeight() * .55)) {
+            mob.occludedNameUntil = mob.nextNameProbe + NAME_FADE_GRACE_MS
+        }
+    },
+
+    collectAggroReveals(result: Monster[]) {
+        result.length = 0
+        if (!MyPlayer.myChar || MyPlayer.worldTransitionPending) return
+        for (const id of this.visibleMonsters) {
+            const mob = this.monsters.get(id)
+            if (!mob || mob === TargetingManager.selectedTarget || mob.killedTime) continue
+            if (this.hasPartyAggro(mob)) result.push(mob)
+        }
+    },
 
     async initialize () {
         this.monsters = new Map<number, Monster>()
@@ -97,6 +137,7 @@ export const MonsterManager = {
 
             // If monster is in view, initialize model immediately
             if (monster.insideView) {
+                this.visibleMonsters.add(id)
                 monsterModel.addToView()
             }
 
@@ -105,9 +146,7 @@ export const MonsterManager = {
         }
 
         if (mv && mv.length >= 3) {
-            const move = [id, position.x, position.z, mv[0], mv[1], mv[2]]
-            if (mv.length >= 5) move.push(mv[3], mv[4])
-            this.monsterMove(move)
+            this.monsterMove([id, position.x, position.z, ...mv])
         }
     },
 
@@ -144,7 +183,9 @@ export const MonsterManager = {
         }
         const mob = this.monsters.get(id)
         if (mob) {
-            mob.runSpeed = data[5]
+            mob.moveSpeed = data[5]
+            // The optional run flag comes after the destination or the queued waypoint.
+            mob.isRunning = (data.length === 7 || data.length === 9) && data[data.length - 1] === 1
             const confirmsQueuedMove = mob.targetPoint?.x === data[3] && mob.targetPoint?.z === data[4]
             if (!confirmsQueuedMove) {
                 mob.pos.x = data[1]
@@ -235,15 +276,7 @@ export const MonsterManager = {
     },
 
     publiclyVisibleAffectChange(data: PubliclyVisibleAffectData) {
-        const monster = this.monsters.get(data.tgt)
-        if (!monster) {
-            return
-        }
-        if (data.p > 0) {
-            monster.publiclyVisibleAffects.set(data.id, new PubliclyVisibleAffect(data.id, data.p))
-        } else {
-            monster.publiclyVisibleAffects.delete(data.id)
-        }
+        this.monsters.get(data.tgt)?.setPubliclyVisibleAffect(data.id, data.p)
     },
 
     processEffectDamage(data: EffectDamageMessage) {

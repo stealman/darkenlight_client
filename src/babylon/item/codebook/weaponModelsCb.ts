@@ -1,4 +1,4 @@
-import { BoundingBox, Matrix, Scene, TransformNode, Vector2, Vector3 } from '@babylonjs/core'
+import { BoundingBox, Material, Matrix, Scene, TransformNode, Vector2, Vector3 } from '@babylonjs/core'
 import { EquipItemType } from '@/babylon/item/equipManager'
 import { EquipCbItem } from '@/babylon/item/codebook/equipCbItem'
 import { PBRCustomMaterial } from '@babylonjs/materials'
@@ -7,13 +7,11 @@ import { BASE_EQUIP_MATERIAL_PATH } from '@/babylon/item/codebook/armorsModelsCb
 import { EquipSlotModelsCb, magicWeaponModels } from '@/data/items/item'
 import { registerMedievalWeaponModels } from './medievalWeapons'
 import { registerEmbeddedEquipment } from './embeddedEquipment'
-import { handTools } from '@game/world/handTools'
+import { handTools, lanternTool } from '@game/world/handTools'
+import { configureLanternMaterial } from '@/babylon/world/statics/lanternFrame'
 
 const matPickaxeSize = new Vector2(4, 4)
 
-// Change this when a weapon GLB is replaced. The URL revision prevents an
-// installed PWA from combining a newly deployed shader with an old HTTP-cached model.
-export const WEAPON_MODEL_CACHE_VERSION = '20260930-battlebow-v1'
 const PICKAXE_ASSET_CACHE_VERSION = '20261103-silver-atlas-v1'
 
 // Silver uses materialId 7 (index 6); index 5 remains reserved for Diamond.
@@ -24,9 +22,17 @@ export const WeaponsCbManager = {
     sourceParents: new WeakMap<Scene, TransformNode>(),
 
     registerModels(map: Map<number, EquipItemType>, scene: Scene) {
-        registerEmbeddedEquipment(map, scene, 'tools/hand-tools.glb', handTools.map(tool =>
+        registerEmbeddedEquipment(map, scene, 'tools/hand-tools.glb', handTools.filter(tool => tool !== lanternTool).map(tool =>
             new EquipCbItem(tool.modelId, tool.model, Vector3.Zero(), Vector3.One(), null, null),
         ))
+        const lantern = new EquipCbItem(lanternTool.modelId, lanternTool.model, Vector3.Zero(), Vector3.One(), null, null)
+        map.set(lantern.id, new EquipItemType(lantern, async () => {
+            const material = new PBRCustomMaterial(lantern.model, scene)
+            configureLanternMaterial(material)
+            const type = await this.getItem(map, scene, lantern, material, 'tools/lantern.glb')
+            // MergeMeshes bakes the glTF root reflection but copies the source winding.
+            if (type.mesh && !scene.useRightHandedSystem) type.mesh.sideOrientation = Material.CounterClockWiseSideOrientation
+        }))
         const pickaxe = WeaponModelsCb.PICKAXE
         map.set(pickaxe.id, new EquipItemType(pickaxe, () => this.initPickaxe(map, scene)))
         this.registerMagicWeapons(map, scene)
@@ -82,18 +88,18 @@ export const WeaponsCbManager = {
             map, scene,
             WeaponModelsCb.PICKAXE,
             material,
-            `pickaxe.glb?v=${PICKAXE_ASSET_CACHE_VERSION}`,
+            `${this.BASE_WEAPONS_PATH}pickaxe.glb?v=${PICKAXE_ASSET_CACHE_VERSION}`,
         ))
     },
 
-    async getItem(map: Map<number, EquipItemType>, scene: Scene, data: EquipCbItem, material: PBRCustomMaterial, fileName = data.model + ".glb?v=" + WEAPON_MODEL_CACHE_VERSION): Promise<EquipItemType> {
+    async getItem(map: Map<number, EquipItemType>, scene: Scene, data: EquipCbItem, material: PBRCustomMaterial, fileName: string): Promise<EquipItemType> {
         let parent = this.sourceParents.get(scene)
         if (!parent) {
             parent = new TransformNode("mobWeaponSources", scene)
             this.sourceParents.set(scene, parent)
         }
         const item = map.get(data.id) ?? new EquipItemType(data)
-        await item.initializeMeshGlb(parent, scene, this.BASE_WEAPONS_PATH + fileName, material, data.pos, data.rot, data.scale)
+        await item.initializeMeshGlb(parent, scene, fileName, material, data.pos, data.rot, data.scale)
         return item
     },
 

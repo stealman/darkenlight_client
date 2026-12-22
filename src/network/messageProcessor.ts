@@ -25,7 +25,7 @@ import { InventoryManager } from '@/data/inventoryManager'
 import { GoldManager } from '@/gui/goldManager'
 import { OnScreenMessageManager } from '@/gui/onScreenMessageManager'
 import { getLocale, t } from '@/i18n'
-import type { AutoAttackRetargetMessage, BurningFlamesCastMessage, CharacterSpeechData, MonsterAggroChangedData, MonsterAttackMessage } from '@/network/messageIfs'
+import type { AutoAttackRetargetMessage, BurningFlamesCastMessage, CharacterSpeechData, MonsterAggroChangedData, MonsterAttackMessage, MonsterSkillCastData } from '@/network/messageIfs'
 import { CraftingManager } from '@/data/crafting/craftingManager'
 import { AudioManager } from '@/babylon/audio/audioManager'
 import { NpcManager } from '@/babylon/npc/npcManager'
@@ -64,6 +64,7 @@ export const MessageProcessor = {
                 case 120: NpcInteractionManager.processSellResult(msg.d); break
                 case 121: NpcInteractionManager.processPurificationResult(msg.d); break
                 case 122: NpcInteractionManager.processEnchantingResult(msg.d); break
+                case 123: this.processMonsterSkillCast(msg.d); break
                 case 118: this.processMonsterAggroChanged(msg.d); break
                 case 119: this.processBurningFlames(msg.d); break
                 case 117: this.processAutoAttackRetarget(msg.d); break
@@ -272,6 +273,7 @@ export const MessageProcessor = {
             monster.woolReadyAt = Date.now() + (data.woolCooldown ?? 0)
             applyMonsterDanger(monster, data)
             monster.aggroOnYou = data.aggroOnYou === true
+            monster.aggroCharacterId = data.aggroCharacterId
         }
         return added
     },
@@ -284,11 +286,21 @@ export const MessageProcessor = {
         }
     },
 
+    processMonsterSkillCast(data: MonsterSkillCastData) {
+        if (data.worldId !== MyPlayer.worldId) return
+        const caster = MonsterManager.monsters.get(data.id) ?? NpcManager.guards.get(data.id)
+        if (!caster || !caster.insideView) return
+        ActivityLogManager.add(t('activityLog.monsterSkill', {
+            caster: caster.getName(), skill: t(`affects.${data.skill}Name`),
+        }), undefined, undefined, {combat: true})
+    },
+
     processMonsterAggroChanged(data: MonsterAggroChangedData) {
         if (data.worldId !== MyPlayer.worldId) return
         const monster = MonsterManager.monsters.get(data.id)
         if (!monster) return
         monster.aggroOnYou = data.aggroOnYou
+        monster.aggroCharacterId = data.aggroCharacterId
         monster.model.setHasAggro(data.hasAggro)
     },
 
@@ -517,12 +529,15 @@ export const MessageProcessor = {
     },
 
     processOffensiveSpellHit(data: AutoAttackResultMessage, target: ReturnType<typeof Utils.getAttackTargetByTypeAndId>,
-                             caster: ReturnType<typeof CharacterManager.characters.get>, name: string, playImpactSound: boolean) {
+                             caster: ReturnType<typeof CharacterManager.characters.get>, name: string, directImpact: boolean) {
         this.logAttack(data, false, name)
         if (!target) return
         const player = MyPlayer.myChar
         const {res} = data
-        if (playImpactSound && res.h === 'h') AudioManager.playSpellImpactSound(Renderer.scene, target === player ? undefined : target.pos)
+        if (directImpact && res.h === 'h') {
+            target.onDirectHit?.(res, caster?.pos)
+            AudioManager.playSpellImpactSound(Renderer.scene, target === player ? undefined : target.pos)
+        }
         target.hpPercent = res.tgt.hpp
         if (target === player) {
             MyPlayer.setMyCharHp(res.tgt.hp)

@@ -19,22 +19,18 @@ export function segmentAabbHitDistance(
 ): number {
     let near = 0
     let far = maxDistance
-    const origins = [origin.x, origin.y, origin.z]
-    const directions = [direction.x, direction.y, direction.z]
-    const minimums = [minimum.x, minimum.y, minimum.z]
-    const maximums = [maximum.x, maximum.y, maximum.z]
-
     for (let axis = 0; axis < 3; axis++) {
-        if (Math.abs(directions[axis]) < 0.000001) {
-            if (origins[axis] < minimums[axis] || origins[axis] > maximums[axis]) {
+        const key = axis === 0 ? 'x' : axis === 1 ? 'y' : 'z'
+        if (Math.abs(direction[key]) < 0.000001) {
+            if (origin[key] < minimum[key] || origin[key] > maximum[key]) {
                 return Infinity
             }
             continue
         }
 
-        const inverseDirection = 1 / directions[axis]
-        let axisNear = (minimums[axis] - origins[axis]) * inverseDirection
-        let axisFar = (maximums[axis] - origins[axis]) * inverseDirection
+        const inverseDirection = 1 / direction[key]
+        let axisNear = (minimum[key] - origin[key]) * inverseDirection
+        let axisFar = (maximum[key] - origin[key]) * inverseDirection
         if (axisNear > axisFar) {
             const swap = axisNear
             axisNear = axisFar

@@ -3,6 +3,7 @@ import '@babylonjs/core/Shaders/pbr.fragment.js'
 import { WorldAreaManager } from '@/data/worldAreaManager'
 import {
     Engine,
+    Ray,
     Scene,
     Vector3,
     FreeCamera,
@@ -36,6 +37,7 @@ import { FightSplatsRenderer } from '@/babylon/world/fightSplatsRenderer'
 import { OnScreenMessageManager } from '@/gui/onScreenMessageManager'
 import { CharacterManager } from '@/babylon/character/characterManager'
 import { SelectedTargetPanel } from '@/gui/selectedTargetPanel'
+import type { Monster } from '@/babylon/monsters/monster'
 import { ArrowsManager } from '@/babylon/world/arrowsManager'
 import { MyStatusPanel } from '@/gui/myStatusPanel'
 import { Inspector } from '@babylonjs/inspector'
@@ -63,6 +65,7 @@ import { IdlePreparation } from './idlePreparation'
 import { TerrainManager } from '@/babylon/world/terrainManager'
 
 const GAME_FRAME_INTERVAL_MS = 1000 / 90
+const nameRay = Ray.Zero()
 
 function limitGameFrameRate(engine: Engine) {
     let nextFrameAt = performance.now() + GAME_FRAME_INTERVAL_MS
@@ -136,6 +139,21 @@ function collectIdlePreparation(queue: IdlePreparation) {
 }
 
 export const Renderer = {
+    isPointOccluded(position: Vector3, heightOffset = 0) {
+        const camera = this.camera
+        if (!camera) return false
+        nameRay.origin.copyFrom(camera.globalPosition)
+        nameRay.direction.set(position.x, position.y + heightOffset, position.z)
+        nameRay.direction.subtractInPlace(nameRay.origin)
+        const distance = nameRay.direction.length()
+        if (distance <= camera.minZ) return false
+        nameRay.direction.scaleInPlace(1 / distance)
+        nameRay.length = distance - .025
+        return TreeManager.occludesView(nameRay) || BuildingManager.occludesView(nameRay)
+            || !!TerrainManager.currentCavern?.occludesView(nameRay)
+    },
+
+    aggroReveals: [] as Monster[],
     idlePreparation: new IdlePreparation(),
     canvas: null as HTMLCanvasElement | null,
     scene: null as Scene,
@@ -275,6 +293,7 @@ export const Renderer = {
         StoryManager.reset()
         ArrowsManager.clear()
         MonsterManager.clearWorld()
+        this.aggroReveals.length = 0
         GfxManager.clear()
         this.scene.dispose()
         this.camera?.dispose()
@@ -319,7 +338,8 @@ export const Renderer = {
             }
             if (!WorldRenderer.checkRenderWorld()) WorldRenderer.flushMovementRendering()
             StaticsManager.onFrame(timeRate, actualTime)
-            BuildingManager.onFrame(timeRate, this.camera)
+            MonsterManager.collectAggroReveals(this.aggroReveals)
+            BuildingManager.onFrame(timeRate, this.camera, this.aggroReveals)
             Lights.onFrame(timeRate, MyPlayer.myModel?.model?.rotation.y)
             StepMarksRenderer.field?.onFrame(actualTime, Lights.indoor ? 1 : Lights.localLightFactor)
             FoggyAreaManager.onFrame()
@@ -333,7 +353,7 @@ export const Renderer = {
             GfxManager.onFrame(actualTime)
             ArrowsManager.onFrame(timeRate, actualTime)
             TargetingManager.onFrame(timeRate, actualTime)
-            TreeManager.onFrame()
+            TreeManager.onFrame(this.aggroReveals)
             OverlayManager.updateTargetMarkers(actualTime, GMManager.pictureMode.value || !Settings.hud.markers ? 0 : Settings.targetMarkerOpacity)
             OnScreenMessageManager.onFrame(actualTime)
             if (!Settings.isDetalLevelLow()) {
@@ -383,7 +403,7 @@ export const Renderer = {
             const feet = player && !MyPlayer.worldTransitionPending ? MyPlayer.myModel?.node.getAbsolutePosition() ?? player.pos : null
             const target = TargetingManager.selectedTarget
             TerrainManager.cavernTerrain.updateView(this.camera, feet, player?.getModelHeight() ?? 0, timeRate,
-                target === player ? null : target)
+                target === player ? null : target, this.aggroReveals)
         }
         if (MyPlayer.myChar) ActiveMeshFreezer.updateViewPosition(MyPlayer.myChar.pos)
         const camera = this.camera!

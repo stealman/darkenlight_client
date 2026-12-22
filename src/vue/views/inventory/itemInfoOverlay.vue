@@ -225,7 +225,7 @@ const formatDamageTypes = (damageTypes) => {
 
 const formatSpeed = (speed) => {
     const milliseconds = Number(speed)
-    return Number.isFinite(milliseconds) ? `${(milliseconds / 1000).toFixed(2)}s` : '-'
+    return Number.isFinite(milliseconds) ? `${(milliseconds / 1000).toFixed(milliseconds % 100 === 0 ? 1 : 2)}s` : '-'
 }
 
 const isNonZero = (value) => Number(value ?? 0) !== 0

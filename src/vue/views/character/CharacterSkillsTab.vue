@@ -148,6 +148,7 @@ import {SkillDefinitions, skillRankTranslationKeys} from '@/data/skills/skillDef
 import type {SkillCategoryKey, SkillDefinition} from '@/data/skills/skillDefinitions'
 import { TooltipOverlayManager } from '@/gui/tooltipOverlayManager'
 import { magicWeaponBonusPercent, spellBaseBonusPercent } from '@game/game/mechanics/magic'
+import { getBandageRules, PowerStrikeDamageBonusPercentPerRank } from '@game/character/skills/skillSet'
 
 const { locale, t } = useI18n()
 const productionBonusParts = (skill: string) => t(`skills.bonuses.${skill}`, {percent: '{percent}'}).split('{percent}')
@@ -194,7 +195,7 @@ const getSkillBonusValue = (skill: SkillDefinition, rank: number, progress?: Ski
         : armorBonus ? progress?.armorBonusPercent : progress?.weaponAttackBonusPercent
     const bonusPercentPerRank = (campingRestingRegenBonus
         ? progress?.restingRegenBonusPercentPerRank
-        : powerStrikeDamageBonus ? progress?.powerStrikeDamageBonusPercentPerRank
+        : powerStrikeDamageBonus ? progress?.powerStrikeDamageBonusPercentPerRank ?? PowerStrikeDamageBonusPercentPerRank
         : preciseShotDamageBonus ? progress?.preciseShotDamageBonusPercentPerRank
         : armorBonus ? progress?.armorBonusPercentPerRank : progress?.weaponAttackBonusPercentPerRank)
         ?? (campingRestingRegenBonus ? 25 : preciseShotDamageBonus ? 7.5 : 15)
@@ -220,18 +221,19 @@ const getSkillBonusValue = (skill: SkillDefinition, rank: number, progress?: Ski
 }
 
 const bonusTiers = [
-    {rank: 4, label: 'expertBonus', bow: 'eliminatesLongRangePenalty', shield: 'halvesShieldPrecisionPenalty'},
-    {rank: 7, label: 'masterBonus', bow: 'halvesShortRangePenalty', shield: 'eliminatesShieldPrecisionPenalty'},
-    {rank: 10, label: 'grandmasterBonus', bow: 'eliminatesShortRangePenalty'},
+    {rank: 4, label: 'expertBonus', bow: 'eliminatesLongRangePenalty', shield: 'halvesShieldPrecisionPenalty', healing: 'halvesBandageDistance'},
+    {rank: 7, label: 'masterBonus', bow: 'halvesShortRangePenalty', shield: 'eliminatesShieldPrecisionPenalty', healing: 'bandageStrongAttackersOnly'},
+    {rank: 10, label: 'grandmasterBonus', bow: 'eliminatesShortRangePenalty', healing: 'unrestrictedBandaging'},
 ]
 
 function skillMilestones(key: SkillKey, cap: number) {
-    return bonusTiers.flatMap(({rank, label, bow, shield}, index) => {
+    return bonusTiers.flatMap(({rank, label, bow, shield, healing}, index) => {
         if (rank > cap) return []
         const tier = index + 1
         let effect: string
         if (key === 'bows') effect = t('skills.bonuses.' + bow)
         else if (key === 'shields' && shield) effect = t('skills.bonuses.' + shield)
+        else if (key === 'healing') effect = t('skills.bonuses.' + healing, {distance: getBandageRules(rank).safeDistance})
         else if (key === 'cooking') effect = t('skills.bonuses.cookingSavings', {percent: 10 * tier})
         else if (key === 'hunting') effect = t('skills.bonuses.huntingExtraMaterial', {percent: 25 * tier})
         else if (key === 'mining' || key === 'lumberjacking') effect = t('skills.bonuses.' + key + 'StaminaReduction', {percent: 15 * tier})

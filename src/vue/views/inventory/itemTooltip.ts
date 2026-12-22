@@ -4,7 +4,7 @@ import type {ItemTO, NpcVendorCatalogItem} from '@/network/messageIfs'
 import {getLocale, t} from '@/i18n'
 import {getResourceDescription} from '@/data/items/resourceDescriptions'
 import {getMealBonusRows, mealBonusKeys} from '@/data/items/mealBonuses'
-import {ELEMENTAL_RESISTANCE_KEYS} from '@game/game/mechanics/constants'
+import {ELEMENTAL_RESISTANCE_KEYS, characterAutoAttackCooldown} from '@game/game/mechanics/constants'
 import {clumsinessPrecisionPenalty, type EnchantmentKind} from '@game/character/items/enchantments'
 import {WAND_CASTING_SPEED_BONUS} from '@game/game/spells/spellTiming'
 import {isSpellWeapon} from '@game/character/items/codebook/weaponsCodebook'
@@ -124,6 +124,7 @@ export const getItemTooltipData = (item: ItemTooltipSource) => {
     const itemType = getItemType(item)
     const cbId = (item as Item).cbId ?? (item as ItemTO).cb
     const essenceKind = itemType === 'R' && getAttribute(item, 'essenceKind')
+    const weaponSpeed = itemType === 'W' ? getAttribute(item, 'speed') : null
 
     return {
     name: item.name || t('inventory.unknownItem'),
@@ -148,7 +149,7 @@ export const getItemTooltipData = (item: ItemTooltipSource) => {
     weaponMagicStats: itemType === 'W' ? getWeaponMagicStats(item) : [],
     weaponAttack: itemType === 'W' ? formatWeaponAttack(getAttribute(item, 'patk')) : null,
     weaponDamageTypes: itemType === 'W' ? getWeaponDamageTypes(item) : [],
-    weaponSpeed: itemType === 'W' ? getAttribute(item, 'speed') : null,
+    weaponSpeed: weaponSpeed == null ? null : characterAutoAttackCooldown(Number(weaponSpeed)),
     weaponRange: itemType === 'W' ? getAttribute(item, 'range') : null,
     weaponPrecision: itemType === 'W' ? getAttribute(item, 'precision') ?? 0 : null,
     weaponDefense: itemType === 'W' ? getAttribute(item, 'defense') ?? 0 : null,

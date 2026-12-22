@@ -5,6 +5,14 @@ export const HUMAN_MODEL_SCALE = [0.3, 0.28, -0.3] as const
 export const HUMAN_ANIMATION_SPEED = { idle: 1, walk: 3, run: 3.2, combatIdle: 1 } as const
 export const WAND_RELEASE_FRAME = 2220 // Blender frame 888
 
+export function bowAimDuration(hitTimeMs: number, distance: number) {
+    return hitTimeMs - 100 * distance / 5
+}
+
+export function bowAimSpeed(durationMs: number) {
+    return 1150 / durationMs
+}
+
 // Blender 24 FPS -> imported glTF 60 FPS. All unauthored actions temporarily use JAB.
 const authoredRanges: Record<string, { startFrame: number, endFrame: number }> = {
     Idle: { startFrame: 0, endFrame: 75 },

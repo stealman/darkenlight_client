@@ -4,7 +4,7 @@ import { Lights } from '@/babylon/scene/lights'
 import { MyPlayer } from '@/data/myPlayer'
 import type { Ray } from '@babylonjs/core'
 import { segmentAabbHitDistance } from '@/babylon/geometryUtils'
-import { TargetingManager } from '@/gui/targettingManager'
+import { TargetingManager, type Targetable } from '@/gui/targettingManager'
 import { TerrainManager } from '../terrainManager'
 import { HumanHouseBatch } from './humanHouseBatch'
 import { HUMAN_HOUSE_WIDTH } from './humanHouseLayout'
@@ -186,6 +186,10 @@ export const BuildingManager = {
         return building?.data ?? null
     },
 
+    occludesView(ray: Ray) {
+        return !!this.humanHouses?.findOccluders(ray) || !!StaticsManager.primitiveCamp?.occludesView(ray)
+    },
+
     getBuildingOnRay(ray: Ray, maxDistance = ray.length): BuildingData | null {
         const minimum = Vector3.Zero(), maximum = Vector3.Zero()
         let closest: BuildingData | null = null
@@ -278,7 +282,7 @@ export const BuildingManager = {
         this.updateFloorBatch()
     },
 
-    onFrame(timeRate: number, camera: Camera | null) {
+    onFrame(timeRate: number, camera: Camera | null, mobs: readonly Targetable[] = []) {
         const playerX = MyPlayer.myChar?.pos.x ?? null
         const playerZ = MyPlayer.myChar?.pos.z ?? null
         const selectedTarget = TargetingManager.selectedTarget
@@ -292,6 +296,12 @@ export const BuildingManager = {
         let hasVisibleDwelling = false
         const house = this.houseVisibility
         house?.interior.set(-2, -2)
+        if (house) {
+            for (let i = 0; i < mobs.length; i++) {
+                house.mobRooms[i] = -2
+                house.mobWalls[i] = 0
+            }
+        }
         this.buildings.forEach((building) => {
             const playerInside = playerX != null
                 && playerZ != null
@@ -303,7 +313,14 @@ export const BuildingManager = {
             if (building instanceof PrimitiveCampBuildingView) hasVisibleDwelling ||= building.visible
             else building.updateDoorAnimation(timeRate)
             const slot = building.renderSlot
-            if (house && camera && slot >= 0 && (playerInside || selectedTargetInside)) {
+            if (house && camera && slot >= 0) {
+                for (let i = 0; i < mobs.length; i++) {
+                    const {x, z} = mobs[i].pos
+                    if (!building.containsInteriorPoint(x, z)) continue
+                    house.mobRooms[i] = slot
+                    house.mobWalls[i] = building.nearWalls(camera)
+                }
+                if (!playerInside && !selectedTargetInside) return
                 const walls = building.nearWalls(camera)
                 if (playerInside) {
                     house.interior.x = slot
@@ -327,7 +344,16 @@ export const BuildingManager = {
                     center.y += selectedTarget.getModelHeight() * 0.5
                     projectScreenReveal(camera, center, house.interior.y >= 0 ? 1.66 : 1.12, house.target, projection)
                 }
-            }
+                house.mobs.setCount(mobs.length)
+                for (let i = 0; i < mobs.length; i++) {
+                    const mob = mobs[i], room = house.mobRooms[i]
+                    center.copyFrom(mob.pos)
+                    center.y += mob.getModelHeight() * .5
+                    projectScreenReveal(camera, center, room >= 0 ? 1.66 : 1.12, house.mobScreen, projection)
+                    house.mobs.set(i, house.mobScreen, room, house.mobWalls[i])
+                }
+                house.mobs.upload(camera.getScene())
+            } else house.mobs.setCount(0)
         }
         Lights.setInsideBuilding(playerInsideBuilding)
         this.humanHouses?.updateCutouts(camera)

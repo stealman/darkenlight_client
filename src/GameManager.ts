@@ -3,6 +3,7 @@ import { Renderer } from '@/babylon/scene/renderer'
 import { ViewportManager } from '@/utils/viewport'
 import { OverlayManager } from '@/gui/overlay/overlayManager'
 import type { Targetable } from '@/gui/targettingManager'
+import type { AutoAttackResult } from '@/network/messageIfs'
 // Preserve module evaluation order in the character/NPC dependency cycle.
 import '@/gui/targettingManager'
 import { MyPlayer } from '@/data/myPlayer'
@@ -128,6 +129,7 @@ export const GameManager = {
 export interface Attackable extends Targetable {
     hpPercent: number
     insideView: boolean
+    onDirectHit?(result: AutoAttackResult, source?: Targetable['pos']): void
 
     getWeaponSoundType(): string
     getBodySoundType(): string

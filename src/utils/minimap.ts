@@ -6,11 +6,13 @@ import { WorldAreaManager } from '@/data/worldAreaManager'
 import { TooltipOverlayContent, TooltipOverlayManager } from '@/gui/tooltipOverlayManager'
 import { getLocale, t } from '@/i18n'
 import { StaticsManager } from '@/babylon/world/statics/staticsManager'
+import { MonsterManager } from '@/babylon/monsters/monsterManager'
 import { NpcManager } from '@/babylon/npc/npcManager'
 import { TerrainManager } from '@/babylon/world/terrainManager'
 import { Lights } from '@/babylon/scene/lights'
 import { PartyManager } from '@/data/partyManager'
 import { StoryManager } from '@/data/storyManager'
+import { getRelationColor } from '@/gui/combatColors'
 import { getQuestMarkerColor, QUEST_MARKER_STAR } from '@/gui/questMarkers'
 import { MinimapTerrainLayer } from './minimapTerrainLayer'
 import { Settings } from '@/settings/settings'
@@ -32,6 +34,7 @@ export const MiniMap = {
     environmentType: 'outdoor' as 'outdoor' | 'indoor',
     dungeonEntranceColor: '#a484c1' as string,
     partyMarkerColor: '' as string,
+    hasMonsterMarkers: false,
     exitQuestMarkerColor: '' as string,
 
     setEnvironmentType(environmentType?: string | null) {
@@ -135,7 +138,7 @@ export const MiniMap = {
         this.updateMiniMap()
     },
 
-    updateMiniMap(onlyOnDiscovery = false) {
+    updateMiniMap(onlyOnChange = false) {
         const character = MyPlayer.myChar
         const worldId = MyPlayer.worldId
         const world = WorldDataManager.worldDataMap.get(worldId)
@@ -144,7 +147,10 @@ export const MiniMap = {
         const showFullMap = character.className === 'GM'
         const discovered = !showFullMap && this.exploration.reveal(worldId, world.worldSize, position.x, position.z)
         // Exploration must continue even when the map is hidden.
-        if (!Settings.hud.minimap || (onlyOnDiscovery && !discovered)) return
+        if (!Settings.hud.minimap) return
+        const hasMonsters = MonsterManager.monsters.size > 0
+        // Refresh moving mobs and clear the last dot even when the player stands still.
+        if (onlyOnChange && !discovered && !hasMonsters && !this.hasMonsterMarkers) return
 
         const canvas = document.getElementById('miniMapCanvas') as HTMLCanvasElement | null
         const context = canvas?.getContext('2d')
@@ -174,12 +180,16 @@ export const MiniMap = {
         context.translate(-position.z - 0.5, -position.x - 0.5)
         this.terrain.drawWorldEdge(context, sourceX, sourceY, 2 * radius)
         if (!showFullMap) {
+            context.save()
             context.fillStyle = this.terrain.starPattern ?? '#070911'
             context.fillRect(0, 0, world.worldSize, world.worldSize)
             this.clipExploredTerrain(context, worldId, world.worldSize, sourceY, sourceX, 2 * radius)
         }
         context.drawImage(this.terrain.canvas, sourceX, sourceY, 2 * radius, 2 * radius,
             sourceX, sourceY, 2 * radius, 2 * radius)
+        if (!showFullMap) context.restore()
+        this.hasMonsterMarkers = hasMonsters
+        if (hasMonsters) this.drawMonsters(context, scale)
         context.restore()
 
         this.drawDungeonEntrances(context, position.z, position.x, rotation, scale, showFullMap)
@@ -215,6 +225,20 @@ export const MiniMap = {
         context.fillStyle = '#101216'
         context.fill()
         context.clip()
+    },
+
+    drawMonsters(context: CanvasRenderingContext2D, scale: number) {
+        const radius = Math.max(1.7 / scale, 1.15)
+        context.lineWidth = 1.5 / scale
+        context.strokeStyle = '#291d1b'
+        for (const monster of MonsterManager.monsters.values()) {
+            const {pos} = monster
+            context.beginPath()
+            context.arc(pos.z + 0.5, pos.x + 0.5, radius, 0, Math.PI * 2)
+            context.stroke()
+            context.fillStyle = monster.dangerColor ?? getRelationColor(monster.getRelationToMyPlayer())
+            context.fill()
+        }
     },
 
     drawPartyMembers(context: CanvasRenderingContext2D, playerX: number, playerY: number, rotation: number, scale: number) {

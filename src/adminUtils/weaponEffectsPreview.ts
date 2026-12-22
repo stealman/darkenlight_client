@@ -1,6 +1,6 @@
 import { Engine, Vector3, type AnimationGroup, type ArcRotateCamera, type Scene } from '@babylonjs/core'
 import { WeaponsCodebookData, WeaponCategories, type CbWeapon } from '@game/character/items/codebook/weaponsCodebook'
-import { POWER_STRIKE_SPEED_MULTIPLIER, type DamageElement } from '@game/game/mechanics/constants'
+import { characterAutoAttackCooldown, type DamageElement } from '@game/game/mechanics/constants'
 import type { CharacterModel } from '@/babylon/character/characterModel'
 import { Renderer } from '@/babylon/scene/renderer'
 import { AudioManager } from '@/babylon/audio/audioManager'
@@ -18,6 +18,7 @@ import { Arrow, ArrowsManager } from '@/babylon/world/arrowsManager'
 import { EquipSlotModelsCb } from '@/data/items/item'
 import { slotOptions } from './previewEquipmentOptions'
 import { createSkeletonPreviewTarget } from './previewSkeleton'
+import { startPreviewAttack } from './previewAttack'
 
 const enchantElements: Record<DamageElement, string> = {
     fire: 'Oheň', water: 'Voda', air: 'Vzduch', nature: 'Příroda',
@@ -41,7 +42,10 @@ type WeaponEffectsSettings = {
     loop?: boolean
     attacks?: Record<number, { animation: string, mode: string }>
 }
-type Swing = { clip: AnimationGroup, item: EquipItem, enchant?: WeaponEffect, mode: AttackMode, released: boolean, swingSoundPlayed: boolean }
+type Swing = {
+    clip: AnimationGroup, item: EquipItem, enchant?: WeaponEffect, mode: AttackMode,
+    released: boolean, swingSoundPlayed: boolean, advance?: ReturnType<typeof startPreviewAttack>
+}
 
 export function createWeaponEffectsPreview(scene: Scene, camera: ArcRotateCamera, getCharacter: () => CharacterModel,
                                            restoreCharacter: () => void, changeWeapon: (modelId: number | null) => void) {
@@ -55,7 +59,7 @@ export function createWeaponEffectsPreview(scene: Scene, camera: ArcRotateCamera
             <span>Zbraň</span>
             <select id="weaponEffectsWeaponSelect"></select>
         </label>
-        <output id="weaponEffectsWeapon" for="weaponEffectsWeaponSelect" aria-label="Dosah zbraně" hidden></output>
+        <output id="weaponEffectsWeapon" for="weaponEffectsWeaponSelect" aria-label="Dosah zbraně a interval AA" hidden></output>
         <label class="admin-utils__field">
             <span>Pohled</span>
             <select id="weaponEffectsCamera">
@@ -157,6 +161,7 @@ export function createWeaponEffectsPreview(scene: Scene, camera: ArcRotateCamera
         replay.disabled = loop.disabled = !clips.length || !skeleton
     }
     const stopSwing = () => {
+        getCharacter().resetAnimationBlend()
         swing?.item.stopWeaponTrailImmediately()
         swing?.clip.stop(true)
         swing = undefined
@@ -236,7 +241,7 @@ export function createWeaponEffectsPreview(scene: Scene, camera: ArcRotateCamera
         }
         if (Array.from(attackMode.options).some(option => option.value === selectedMode)) attackMode.value = selectedMode
         weaponRange.hidden = !weapon
-        weaponRange.value = weapon ? `Dosah ${weapon.range.toLocaleString('cs')}` : ''
+        weaponRange.value = weapon ? `Dosah ${weapon.range.toLocaleString('cs')} · AA ${characterAutoAttackCooldown(weapon.speed)} ms` : ''
         idle(model)
         frameCamera()
         skeleton?.node.setEnabled(!!weapon)
@@ -319,13 +324,19 @@ export function createWeaponEffectsPreview(scene: Scene, camera: ArcRotateCamera
         const clip = clips.find(candidate => candidate.name === animation.value)
         if (!weapon || !item || !clip || !skeleton) return
         stopSwing()
-        model.actualAnim?.stop(true)
-        model.actualAnim = undefined
         const enchant = selectedEnchant
         const mode = attackMode.value as AttackMode
         swing = { clip, item, enchant, mode, released: false, swingSoundPlayed: false }
-        const clipMs = (clip.to - clip.from) * 1000 / clip.targetedAnimations[0].animation.framePerSecond
-        clip.start(false, clipMs / weapon.speed * (mode === 'powerStrike' ? POWER_STRIKE_SPEED_MULTIPLIER : 1))
+        if (weapon.category !== WeaponCategories.BOW) idle(model)
+        else {
+            model.actualAnim?.stop(true)
+            model.actualAnim = undefined
+        }
+        if (mode !== 'preciseShot') swing.advance = startPreviewAttack(model, clip, weapon)
+        else {
+            const clipMs = (clip.to - clip.from) * 1000 / clip.targetedAnimations[0].animation.framePerSecond
+            clip.start(false, clipMs / weapon.speed)
+        }
         if (weapon.category !== WeaponCategories.BOW) item.setWeaponTrailEnabled(true, mode === 'powerStrike')
     }
     replay.addEventListener('click', () => {
@@ -376,9 +387,17 @@ export function createWeaponEffectsPreview(scene: Scene, camera: ArcRotateCamera
                 if (repeatAt && loop.checked && time >= repeatAt) playAttack()
                 return
             }
-            const { clip, item, enchant, mode } = swing
-            const phase = weaponAttackPhase(clip)
+            const { clip, item, mode } = swing
             const ranged = weapon.category === WeaponCategories.BOW
+            const repeat = loop.checked && animation.value === clip.name && attackMode.value === mode
+            if (swing.advance?.(timeRate, repeat)) {
+                swing.enchant = selectedEnchant
+                swing.released = false
+                swing.swingSoundPlayed = false
+                if (!ranged) item.setWeaponTrailEnabled(true, mode === 'powerStrike')
+            }
+            const enchant = swing.enchant
+            const phase = weaponAttackPhase(clip)
             const effectProgress = swing.released ? undefined
                 : Math.min(1, phase / ATTACK_RELEASE_PHASE) * (ranged ? BOW_LIGHTNING_NOCK_PROGRESS : 1)
             item.setWeaponEffect(enchant, effectProgress)
@@ -406,7 +425,7 @@ export function createWeaponEffectsPreview(scene: Scene, camera: ArcRotateCamera
                     arrow = undefined
                 }
             }
-            if (!clip.isPlaying && !arrow) {
+            if (!clip.isPlaying && !arrow && !(swing.advance && repeat)) {
                 swing = undefined
                 repeatAt = loop.checked ? time + 420 : 0
                 idle(getCharacter())

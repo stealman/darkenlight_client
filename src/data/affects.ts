@@ -174,4 +174,7 @@ export const AffectGroups = {
     9: new AffectGroupDefinition(9, 'poisoned', 'affects/poisoned', true),
     10: new AffectGroupDefinition(10, 'bleeding', 'affects/bleeding', true),
     11: new AffectGroupDefinition(11, 'clumsiness', 'affects/clumsiness', true),
+    12: new AffectGroupDefinition(12, 'bloodLust', 'buttons/btn_power_strike_axe', false),
 }
+
+export const monsterNameAffects = [AffectGroups[12]]

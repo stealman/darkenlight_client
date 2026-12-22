@@ -5,6 +5,7 @@ import { buildRockyCavern, type CavernDetail, type CavernLayout } from './rockyC
 import { terrainNoiseShader } from './terrainNoiseShader'
 import { terrainContactMossShader } from './terrainSurfaceShader'
 import { cavernBiomes, cavernBiomeMask } from './cavernBiomes'
+import { configureMobReveals, forEachMobReveal } from './screenReveal'
 
 const cavernAtlases = new WeakMap<Scene, Map<string, Texture>>()
 // Shader channels are limestone, shared Rocky/Dark stone and ice.
@@ -73,6 +74,7 @@ export function createCavernRockMaterial(scene: Scene, mask: number, detail: Cav
         material.AddUniform('cavernRevealPlane', 'vec4', null)
         material.AddUniform('cavernTargetReveal', 'vec4', null)
         material.AddUniform('cavernTargetPlane', 'vec4', null)
+        configureMobReveals(material)
     }
     material.AddAttribute('cavernSurface')
     if (mixed) material.AddAttribute('cavernBiome')
@@ -308,8 +310,10 @@ export function createCavernRockMaterial(scene: Scene, mask: number, detail: Cav
     `)
     material.Fragment_Before_FragColor(`
         ${reveal ? `
-            finalColor.a = 1.0 - max(cavernCutout(cavernReveal, cavernRevealPlane, vPositionW.xyz),
-                cavernCutout(cavernTargetReveal, cavernTargetPlane, vPositionW.xyz));
+        float cutout = max(cavernCutout(cavernReveal, cavernRevealPlane, vPositionW.xyz),
+            cavernCutout(cavernTargetReveal, cavernTargetPlane, vPositionW.xyz));
+        ${forEachMobReveal('cutout = max(cutout, cavernCutout(mobCircle, mobInfo, vPositionW.xyz));')}
+        finalColor.a = 1.0 - cutout;
         ` : ''}
         finalColor.rgb = mix(finalColor.rgb, vec3(0.014, 0.013, 0.014),
             smoothstep(0.02, 0.97, vCavernSurface.x));

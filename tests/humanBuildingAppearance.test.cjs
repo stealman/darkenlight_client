@@ -36,6 +36,37 @@ test('building appearance accepts the editable fields and clamps the stored rang
         roofPitch: 30, overhang: 0.45, postSize: 0.25, stoneFeet: false})
 })
 
+test('name probes ignore hidden roofs and leave the house cutout selection untouched', () => {
+    const {loadTsWithStubs} = require('./loadTsWithStubs.cjs')
+    const core = require('babylonjs')
+    const {Matrix, Vector3, Ray} = core
+    const base = 'src/babylon/world/buildings/'
+    const deps = {'@babylonjs/core': core, '../screenRevealQuery': {ScreenRevealQuery: class {intersects() { return true }}}}
+    deps['@/babylon/geometryUtils'] = loadTsWithStubs('src/babylon/geometryUtils.ts', deps)
+    const {HouseCutoutQuery} = loadTsWithStubs(base + 'houseCutoutQuery.ts', deps)
+    const {HOUSE_PART} = deps['./buildingWear'] = loadTsWithStubs(base + 'buildingWear.ts', deps)
+    const {HumanHouseBatch} = loadTsWithStubs(base + 'humanHouseBatch.ts', deps)
+    const batch = Object.create(HumanHouseBatch.prototype)
+    const view = {x: 0}
+    Object.assign(batch, {
+        cutoutQuery: new HouseCutoutQuery(), visibility: {wallsFor: () => undefined, view},
+        timber: {matrices: [Matrix.Translation(0, 4, 0)]}, surface: [HOUSE_PART.roof, 0, 0, 0],
+        stone: {}, timberCutout: {candidates: []},
+        instances: [{slot: 0, origin: Vector3.Zero(), timberStart: 0, doorStart: 1, stoneStart: 0, panelStart: 0,
+            layout: {halfExtentX: 3, halfExtentZ: 3, ridgeY: 4, panels: [], masonry: []}}],
+    })
+    const ray = new Ray(new Vector3(0, 9, 0), new Vector3(0, -1, 0), 8)
+    assert.equal(batch.findOccluders(ray), true)
+    view.x = 1
+    assert.equal(batch.findOccluders(ray), false)
+    view.x = 0
+    ray.length = 1
+    assert.equal(batch.findOccluders(ray), false)
+    assert.deepEqual(batch.timberCutout.candidates, [])
+    batch.findOccluders()
+    assert.deepEqual(batch.timberCutout.candidates, [0])
+})
+
 async function loadBuildingLayouts() {
     const {Matrix, Vector2, Vector3, VertexBuffer} = await import('@babylonjs/core/index.js')
     const dependencies = {

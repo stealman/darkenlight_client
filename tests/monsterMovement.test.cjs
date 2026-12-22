@@ -1,49 +1,64 @@
 const assert = require('node:assert/strict')
 const {test} = require('node:test')
-const {readFileSync} = require('node:fs')
-const {join} = require('node:path')
-const vm = require('node:vm')
-const ts = require('typescript')
+const {loadTsWithStubs} = require('./loadTsWithStubs.cjs')
 
 // Exercise the model's movement without initializing the browser or game scene.
-const source = readFileSync(join(__dirname, '../src/babylon/monsters/monsterModel.ts'), 'utf8')
-const compiled = ts.transpileModule(source, {
-    compilerOptions: {module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020},
-}).outputText
-const exportsObject = {}
-vm.runInNewContext(compiled, {
-    exports: exportsObject,
-    require: name => name === '@/babylon/world/worldRenderer'
-        ? {WorldRenderer: {getSnowSurfaceHeight: () => undefined}} : {},
+const {MonsterModel} = loadTsWithStubs('src/babylon/monsters/monsterModel.ts', {
+    '@/babylon/world/worldRenderer': {WorldRenderer: {getSnowSurfaceHeight: () => undefined}},
+    '@/babylon/monsters/monsterLoader': {MonsterLoader: {
+        getMonsterClone: type => type.template, idleSunShadows: new Map(), idleModels: new Map(),
+    }},
+    '@/babylon/monsters/codebook/monsterCodebook': {MonsterCodebook: {initializeEquipAndAnimations() {}}},
 })
-const {MonsterModel} = exportsObject
 
-test('pursuit switches to the run loop only on rigs that provide one', () => {
+test('all variants of a running model share the run frames through their asset path', () => {
+    const {MonsterTemplates} = loadTsWithStubs('src/babylon/monsters/codebook/monsterTemplates.ts', {
+        '@/babylon/utils': {BabylonUtils: {getSymVector: y => ({y})}},
+        '@/babylon/gfx/monsterPersistentEffectTypes': {MonsterPersistentEffectTypes: {}},
+    })
+    for (const key of ['KOBOLD', 'KOBOLD_HUNTER', 'KOBOLD_PACK_LEADER', 'GREAT_SPIDER']) {
+        const template = Object.create(MonsterTemplates[key])
+        template.getAnimationClip = (name, from, to) => ({name, from, to})
+        const model = Object.assign(Object.create(MonsterModel.prototype), {
+            type: {template}, parent: {getModelHeight: () => 1}, nameTextNode: {position: {}},
+            snapToPosition() {}, updateDistanceLod() {},
+        })
+        model.initializeModel()
+        assert.deepEqual(model.runAnim, key === 'GREAT_SPIDER' ? undefined : {name: 'Run', from: 875, to: 950})
+    }
+})
+
+test('the movement flag selects the run loop independently of aggro, with a walk fallback', () => {
     const model = Object.create(MonsterModel.prototype)
-    model.parent = {mobType: {walkAnimSpeed: 2.1}}
+    model.type = {walkAnimSpeed: 2.1}
+    model.parent = {}
     model.walkAnim = {name: 'walk'}
     model.runAnim = {name: 'run'}
     const played = []
     model.transitionToAnimation = (clip, fade, loop, speed) => {
         assert.ok(fade && loop)
-        assert.equal(speed, model.parent.mobType.walkAnimSpeed)
-        played.push(clip.name)
+        played.push([clip.name, speed])
     }
     model.doWalk()
     model.setHasAggro(true)
+    model.parent.isRunning = true
+    model.doWalk()
+    model.parent.isRunning = false
     model.doWalk()
     model.setHasAggro(false)
+    model.runAnimSpeed = 1.7
+    model.parent.isRunning = true
     model.doWalk()
     model.runAnim = undefined
-    model.setHasAggro(true)
     model.doWalk()
-    assert.deepEqual(played, ['walk', 'run', 'walk', 'walk'])
+    assert.deepEqual(played, [['walk', 2.1], ['run', 2.1], ['walk', 2.1], ['run', 1.7], ['walk', 2.1]])
+    assert.equal(model.getMovementAnimationSpeed({name: 'attack'}), 1)
 })
 
 test('monster position converges without overshooting, including a 100 ms frame', () => {
     for (const delta of [1 / 60, 1 / 30, 0.08, 0.1]) {
         const model = Object.create(MonsterModel.prototype)
-        model.parent = {pos: {x: 12, y: 2, z: 7}, logicYpos: 3, runSpeed: 3.2}
+        model.parent = {pos: {x: 12, y: 2, z: 7}, logicYpos: 3, moveSpeed: 3.2}
         model.node = {position: {x: 10, y: 2, z: 10}}
         model.mesh = {computeWorldMatrix() {}}
         model.resolveModelRotation = () => {}

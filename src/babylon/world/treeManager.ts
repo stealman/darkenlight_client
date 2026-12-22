@@ -8,6 +8,7 @@ import { WorldAreaManager } from '@/data/worldAreaManager'
 import { MyPlayer } from '@/data/myPlayer'
 import { ViewportManager } from '@/utils/viewport'
 import { TargetingManager } from '@/gui/targettingManager'
+import type { Targetable } from '@/gui/targettingManager'
 import { Lights } from '@/babylon/scene/lights'
 import { Renderer } from '@/babylon/scene/renderer'
 import { TREE_STATIC_LIGHT_LIMITS } from '@/babylon/scene/lighting/lightConfig'
@@ -135,7 +136,7 @@ export const TreeManager = {
         renderer?.warmUp(queue)
     },
 
-    onFrame() {
+    onFrame(mobs?: readonly Targetable[]) {
         treeNightFill.x = Lights.indoor ? 0 : 1 - Lights.daylightFactor
         const node = MyPlayer.myModel?.node
         if (!node || !MyPlayer.myChar) {
@@ -150,17 +151,19 @@ export const TreeManager = {
         if (target && target !== MyPlayer.myChar) {
             const height = target.getModelHeight()
             targetCenter.copyFrom(target.getTargetMarkerPosition?.() ?? target.pos).addInPlaceFromFloats(0, height * .55, 0)
-            renderer?.setRevealTargets(playerCenter, targetCenter, undefined, Math.max(height * .9, target.getBoxSize() * .8))
-        } else {
-            renderer?.setRevealTargets(playerCenter)
-        }
+            renderer?.setRevealTargets(playerCenter, targetCenter, undefined, Math.max(height * .9, target.getBoxSize() * .8), mobs)
+        } else renderer?.setRevealTargets(playerCenter, null, undefined, 0, mobs)
     },
 
     getTreeAt(x: number, z: number) {
         return trees.get(tileKey(x, z))
     },
 
-    pickTree(ray: Ray, maxDistance: number) {
+    occludesView(ray: Ray) {
+        return !!this.pickTree(ray, ray.length, true) || GreyveinThornBatch.occludesView(ray)
+    },
+
+    pickTree(ray: Ray, maxDistance: number, firstHit = false) {
         let closest: WorldTree | undefined
         let nearest = Math.min(maxDistance, ray.length)
         for (const tree of this.visibleTrees) {
@@ -181,6 +184,7 @@ export const TreeManager = {
                     pickMax.fromArray(bounds, i + 3)
                     const distance = segmentAabbHitDistance(pickOrigin, pickDirection, nearest / size, pickMin, pickMax) * size
                     if (distance < nearest) {
+                        if (firstHit) return tree
                         closest = tree
                         nearest = distance
                     }

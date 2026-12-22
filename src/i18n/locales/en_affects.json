@@ -1,5 +1,7 @@
 {
   "affects": {
+    "bloodLustName": "Blood Lust",
+    "bloodLustDescription": "A battle cry affects allies near the caster.",
     "poisonedName": "Poisoned",
     "poisonedDescription": "Poison deals Nature damage over time.",
     "bleedingName": "Bleeding",

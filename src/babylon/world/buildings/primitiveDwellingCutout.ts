@@ -1,5 +1,5 @@
 import { BoundingBox, Matrix, SubMesh, Vector3 } from '@babylonjs/core'
-import type { Material, Mesh } from '@babylonjs/core'
+import type { Material, Mesh, Ray } from '@babylonjs/core'
 import type { HouseCutoutQuery } from './houseCutoutQuery'
 import type { getHouseVisibility } from './houseVisibility'
 
@@ -61,30 +61,33 @@ export class PrimitiveDwellingCutout {
         }
     }
 
-    select(query: HouseCutoutQuery, {interior, nearWalls, view}: Visibility) {
-        if (!this.source.isEnabled()) return
+    select(query: HouseCutoutQuery, visibility: Visibility, ray?: Ray) {
+        if (!this.source.isEnabled()) return false
         const weather = this.sourceBuffers[1]
-        this.requestedCount = 0
+        if (!ray) this.requestedCount = 0
         for (let i = 0; i < this.placements.length; i++) {
             const slot = weather[i * 3 + 2]
-            const walls = slot === interior.x ? nearWalls.x : slot === interior.y ? nearWalls.y : undefined
-            const roofHidden = walls !== undefined || view.x > .5
+            const walls = visibility.wallsFor(slot)
+            const roofHidden = walls !== undefined || visibility.view.x > .5
             let wallMask = 0, roofMask = 0
             for (const [part, bounds] of this.placements[i]) {
                 if (part >= 16 && roofHidden) continue
                 if (walls !== undefined && (part & ~walls) !== 0) continue
                 query.bounds.min.copyFrom(bounds.minimumWorld)
                 query.bounds.max.copyFrom(bounds.maximumWorld)
-                if (!query.player.intersects(query.bounds) && !query.target.intersects(query.bounds)) continue
+                if (!query.intersects(ray)) continue
+                if (ray) return true
                 if (part < 16) wallMask |= 1 << part
                 else roofMask |= 1 << (part - 16)
             }
+            if (ray) continue
             const offset = i * maskStride
             this.dirty ||= wallMask !== this.selectedMasks[offset] || roofMask !== this.selectedMasks[offset + 1]
             this.selectedMasks[offset] = wallMask
             this.selectedMasks[offset + 1] = roofMask
             if (wallMask || roofMask) this.requestedCount++
         }
+        return false
     }
 
     apply() {

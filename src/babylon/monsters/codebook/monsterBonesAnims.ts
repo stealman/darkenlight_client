@@ -1,6 +1,6 @@
 import { Quaternion, Scalar, Vector3 } from '@babylonjs/core'
 import { MonsterModel } from '@/babylon/monsters/monsterModel'
-import { KOBOLD_BOW, MonsterCodebook } from '@/babylon/monsters/codebook/monsterCodebook'
+import { KOBOLD_BOW, MonsterAATypes, MonsterCodebook } from '@/babylon/monsters/codebook/monsterCodebook'
 import { MonsterTemplates } from '@/babylon/monsters/codebook/monsterTemplates'
 import type { MeshAnimation } from '@/babylon/animations/animation'
 
@@ -10,6 +10,10 @@ function fall(clip: MeshAnimation, impactFrame: number, impactBone: string) {
 }
 
 export type MonsterFall = ReturnType<typeof fall>
+
+function combatIdle(model: MonsterModel, from = 1000) {
+    model.combatIdleAnim = model.template.getAnimationClip('Combat Idle', from, from + 90)
+}
 
 export const MonsterBonesAnims = {
 
@@ -26,8 +30,10 @@ export const MonsterBonesAnims = {
         model.walkAnim = template.getAnimationClip('Walk', 76, 225)
         model.deadAnim = fall(template.getAnimationClip('Dead', 426, 500), 477, 'Bone')
         model.attackBowAnim = template.getAnimationClip('BowAim', 526, 600)
+        const armed = model.type.weapon || template.id === MonsterTemplates.SKELETON_WARRIOR.id
+        combatIdle(model, model.type.aaType === MonsterAATypes.RANGED_ARROW ? 1100 : armed ? 1000 : 1200)
 
-        if (model.type.weapon || template.id === MonsterTemplates.SKELETON_WARRIOR.id) {
+        if (armed) {
             model.attackAnims = [
                 template.getAnimationClip('Slash 1', 625, 700),
                 template.getAnimationClip('Slash 2', 725, 800),
@@ -54,6 +60,7 @@ export const MonsterBonesAnims = {
         });
 
         model.idleAnim = model.template.getIdleClip()
+        combatIdle(model)
         model.walkAnim = groups[0]
         model.attackAnims = [groups[1], groups[2]]
         model.deadAnim = fall(groups[3], 474, 'Bone')
@@ -163,8 +170,8 @@ export const MonsterBonesAnims = {
         model.rhandBone = skeleton.bones.find(bone => bone.name === 'Grip.R')!
         model.lhandBone = skeleton.bones.find(bone => bone.name === 'Hand.L')!
         model.idleAnim = template.getIdleClip()
+        combatIdle(model, hunter ? 1100 : 1000)
         model.walkAnim = template.getAnimationClip('Walk', 0, 75)
-        model.runAnim = template.getAnimationClip('Run', 875, 950)
         if (hunter) {
             model.bowRhandBone = skeleton.bones.find(bone => bone.name === 'BowGrip.R')!
             const arrow = skeleton.bones.find(bone => bone.name === 'ArrowGrip.L')!

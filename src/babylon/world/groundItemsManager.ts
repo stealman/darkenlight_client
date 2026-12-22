@@ -20,6 +20,8 @@ import { Item } from '@/data/items/item'
 import { Utils } from '@/utils/utils'
 import { EquipBatchMesh, EquipManager, type EquipItemType } from '@/babylon/item/equipManager'
 import { Lights } from '@/babylon/scene/lights'
+import { Renderer } from '@/babylon/scene/renderer'
+import { inNameRange, NAME_FADE_GRACE_MS, NAME_PROBE_MS } from '@/babylon/scene/nameOcclusion'
 import { AudioManager } from '@/babylon/audio/audioManager'
 import { MyPlayer } from '@/data/myPlayer'
 import { GroundItemTO } from '@/network/messageIfs'
@@ -41,6 +43,14 @@ import { trackSpellGlowMesh, untrackSpellGlowMesh } from '@/babylon/gfx/spellGlo
 import { GOLD_DROP_DURATION_MS, GOLD_PICKUP_DELAY_MS, GOLD_PICKUP_RANGE, GOLD_PILE_FOOTPRINT } from '@game/game/mechanics/constants'
 
 const groundItemSurface = {min: 0, max: 0}
+const MAX_OUTDOOR_CLEARANCE = .1
+const GROUND_CLEARANCE = .006
+
+function itemSurfaceY(x: number, z: number) {
+    // Sample a point, including exact tile seams where the walk test uses a strict inequality.
+    return Utils.calculateWalkYPos(x, z, 1, 1e-6, true, true)
+}
+
 const goldGlowColor = new Color3(.085, .052, .021)
 const normalSpark = new Color3(.8, .6, .3)
 const raritySparks = {
@@ -66,9 +76,11 @@ export const GroundItemsManager = {
     goldGlintStarts: new Float32Array(0),
     items: new Array<GroundItem>(),
     visibleItems: new Array<GroundItem>(),
+    occludedNames: new Map<GroundItem, number>(),
+    nextNameProbe: 0,
     visibleItemsDirty: true,
     itemBuffersDirty: true,
-    cavernSurfaceRevision: undefined as number | undefined,
+    surfaceRevision: undefined as number | undefined,
     lastVisiblePlayerX: Number.NaN,
     lastVisiblePlayerZ: Number.NaN,
     viewportWasInitialized: false,
@@ -122,9 +134,11 @@ export const GroundItemsManager = {
         this.fxParticles = []
         this.lastFxUpdateTime = 0
         this.visibleItems.length = 0
+        this.occludedNames.clear()
+        this.nextNameProbe = 0
         this.visibleItemsDirty = true
         this.itemBuffersDirty = true
-        this.cavernSurfaceRevision = undefined
+        this.surfaceRevision = undefined
         this.lastVisiblePlayerX = Number.NaN
         this.lastVisiblePlayerZ = Number.NaN
         this.viewportWasInitialized = false
@@ -222,7 +236,7 @@ export const GroundItemsManager = {
             if (this.isVisiblePartyDrop(gitem)) this.ignoredAutoPickupItemIds.add(id)
 
             const boxSize = gold ? GOLD_PILE_FOOTPRINT : this.ITEM_BOX_SIZE
-            const lift = gold ? 0.006 : this.ITEM_Y_OFFSET
+            const lift = gold ? GROUND_CLEARANCE : this.ITEM_Y_OFFSET
             const y = Utils.calculateWalkYPos(gitem.pos.x, gitem.pos.z, boxSize, 0, true, gold) + lift
             const item = new GroundItem(gitem, new Vector3(gitem.pos.x, y, gitem.pos.z))
             if (gitem.dropFrom) {
@@ -258,6 +272,7 @@ export const GroundItemsManager = {
             if (index !== -1) {
                 const item = this.items[index]
                 this.items.splice(index, 1)
+                this.occludedNames.delete(item)
                 this.animatingItems.delete(item)
                 if (this.pendingAutoPickup === item) this.pendingAutoPickup = null
                 if (this.nearbyItem === item) {
@@ -277,6 +292,8 @@ export const GroundItemsManager = {
         this.ignoredAutoPickupItemIds.clear()
         this.items.length = 0
         this.visibleItems.length = 0
+        this.occludedNames.clear()
+        this.nextNameProbe = 0
         this.nearbyItem = null
         this.hoveredItem = null
         this.hoverNameDisplayTime = 0
@@ -291,7 +308,8 @@ export const GroundItemsManager = {
 
     onFrame(timeRate: number, time: number) {
         this.updateVisibleItems()
-        if (this.cavernSurfaceRevision !== TerrainManager.currentCavern?.surfaceRevision) this.itemBuffersDirty = true
+        const revision = TerrainManager.currentCavern?.surfaceRevision ?? TerrainManager.outdoorTerrain?.surfaceRevision
+        if (this.surfaceRevision !== revision) this.itemBuffersDirty = true
         if (time >= this.hoverNameDisplayTime) this.hoveredItem = null
         this.detectNearestItemProximity(time)
         for (const item of this.animatingItems) {
@@ -336,6 +354,8 @@ export const GroundItemsManager = {
                 }
                 this.visibleItems[visibleCount] = item
                 visibleCount++
+            } else {
+                this.occludedNames.delete(item)
             }
         }
         if (this.visibleItems.length !== visibleCount) {
@@ -349,9 +369,38 @@ export const GroundItemsManager = {
         if (this.hoveredItem && !this.visibleItems.includes(this.hoveredItem)) this.hoveredItem = null
     },
 
+    updateOccludedNames(time: number) {
+        const player = MyPlayer.myChar
+        if (!player || MyPlayer.worldTransitionPending) {
+            this.occludedNames.clear()
+            return
+        }
+        if (time >= this.nextNameProbe && this.visibleItems.length && !this.visibleItemsDirty) {
+            this.nextNameProbe = time + NAME_PROBE_MS
+            for (const item of this.visibleItems) {
+                if (item.dropping || !inNameRange(player.pos, item.pos)) continue
+                // Long weapons can lie off-centre relative to their pickup position.
+                const center = this.tmpFootprintCorner
+                if (item.fxModel) {
+                    Vector3.TransformCoordinatesToRef(item.fxModel.center, item.fxWorld, center)
+                } else {
+                    const lift = item.gold ? this.goldTypes?.pile.center.y ?? 0 : this.ITEM_FLAT_Y_LIFT
+                    center.set(item.pos.x, item.animatedY + lift, item.pos.z)
+                }
+                if (Renderer.isPointOccluded(center)) {
+                    this.occludedNames.set(item, this.nextNameProbe + NAME_FADE_GRACE_MS)
+                }
+            }
+        }
+        // Between probes only revisit active labels, including those fading out.
+        for (const [item, until] of this.occludedNames) {
+            if (until <= time || !inNameRange(player.pos, item.pos)) this.occludedNames.delete(item)
+        }
+    },
+
     renderItems(time = Date.now()) {
         const cavern = TerrainManager.currentCavern
-        this.cavernSurfaceRevision = cavern?.surfaceRevision
+        this.surfaceRevision = cavern?.surfaceRevision ?? TerrainManager.outdoorTerrain?.surfaceRevision
         const itemsByType = new Map<GroundItemType, Array<GroundItem>>()
         const flatItemsByType = new Map<GroundFlatItemType, Array<GroundItem>>()
 
@@ -399,13 +448,13 @@ export const GroundItemsManager = {
             let i = 0
             for (const item of typeItems) {
                 // Bottles stand upright with their origin at the base. Keep the pickup position unchanged.
-                const lift = item.potionSize ? .006 - this.ITEM_Y_OFFSET : 0
+                const lift = item.potionSize ? GROUND_CLEARANCE - this.ITEM_Y_OFFSET : 0
                 Matrix.TranslationToRef(item.pos.x, item.pos.y + lift, item.pos.z, this.tmpPos)
                 Quaternion.FromEulerAnglesToRef(item.potionSize ? 0 : this.ITEM_ROTATION_X, item.rotationY, 0, this.tmpQuat)
                 Matrix.FromQuaternionToRef(this.tmpQuat, this.tmpRot)
                 this.tmpRot.multiplyToRef(this.tmpPos, this.tmpWorld)
                 this.tmpScale.multiplyToRef(this.tmpWorld, this.tmpWorld)
-                this.updateCavernItemHeight(item, type.mesh, type.corners, cavern)
+                this.updateItemHeight(item, type.mesh, type.corners, cavern)
                 item.fxModel = type
                 this.applyItemAnimation(item, type.mesh, lift)
 
@@ -437,7 +486,7 @@ export const GroundItemsManager = {
                 Quaternion.FromEulerAnglesToRef(this.ITEM_FLAT_ROTATION_X, item.rotationY, 0, this.tmpQuat)
                 Matrix.FromQuaternionToRef(this.tmpQuat, this.tmpRot)
                 this.tmpRot.multiplyToRef(this.tmpPos, this.tmpWorld)
-                this.updateCavernItemHeight(item, type.mesh, type.corners, cavern)
+                this.updateItemHeight(item, type.mesh, type.corners, cavern)
                 this.applyItemAnimation(item, type.mesh, this.ITEM_FLAT_Y_LIFT)
                 this.tmpWorld.copyToArray(type.instanceBuffer, i * 16)
                 i++
@@ -493,7 +542,7 @@ export const GroundItemsManager = {
             if (!item.gold) continue
             Matrix.RotationYToRef(item.rotationY, this.tmpWorld)
             this.tmpWorld.addTranslationFromFloats(item.pos.x, item.pos.y, item.pos.z)
-            this.updateCavernItemHeight(item, pile.mesh!, pile.corners, cavern)
+            this.updateItemHeight(item, pile.mesh!, pile.corners, cavern)
             if (item.goldDrop) {
                 coinIndex = item.goldDrop.writeCoins(item.pos, item.renderY, item.rotationY, time,
                     this.tmpWorld, coin.instanceBuffer, coinIndex)
@@ -520,14 +569,32 @@ export const GroundItemsManager = {
         }
     },
 
-    updateCavernItemHeight(item: GroundItem, mesh: Mesh, corners: readonly Vector3[], cavern?: CavernWorldRenderer) {
-        if (item.cavernRevision === cavern?.surfaceRevision) return
-        item.cavernRevision = cavern?.surfaceRevision
+    updateItemHeight(item: GroundItem, mesh: Mesh, corners: readonly Vector3[], cavern?: CavernWorldRenderer) {
+        if (item.surfaceRevision === this.surfaceRevision) return
+        item.surfaceRevision = this.surfaceRevision
         item.terrainLift = 0
-        if (!cavern || !corners.length) return
+        if (this.surfaceRevision === undefined || !corners.length) return
 
         // Use the resting pose, including the model's rotation and scale, before adding the drop or bounce animation.
         this.tmpWorld.multiplyToRef(mesh.getWorldMatrix(), this.tmpFootprintTransform)
+        if (!cavern) {
+            const floor = itemSurfaceY(item.pos.x, item.pos.z)
+            if (item.gold) {
+                // The pile shares its transform with the contact shadow.
+                item.terrainLift = floor + GROUND_CLEARANCE - item.pos.y
+                return
+            }
+            let bottom = Infinity, requiredLift = -Infinity
+            for (const corner of corners) {
+                const {x, y, z} = Vector3.TransformCoordinatesToRef(corner, this.tmpFootprintTransform, this.tmpFootprintCorner)
+                bottom = Math.min(bottom, y)
+                requiredLift = Math.max(requiredLift, itemSurfaceY(x, z) - y)
+            }
+            // A nearby ledge must never pull the whole item up to the next tile.
+            const baseLift = floor - bottom
+            item.terrainLift = Math.min(baseLift + MAX_OUTDOOR_CLEARANCE, Math.max(baseLift, requiredLift) + GROUND_CLEARANCE)
+            return
+        }
         let minX = Infinity, minY = Infinity, minZ = Infinity, maxX = -Infinity, maxZ = -Infinity
         for (const corner of corners) {
             const {x, y, z} = Vector3.TransformCoordinatesToRef(corner, this.tmpFootprintTransform, this.tmpFootprintCorner)
@@ -852,7 +919,7 @@ class GroundItem {
     bounce: boolean = false
     yOffset: number = 0
     terrainLift = 0
-    cavernRevision?: number
+    surfaceRevision?: number
     nameDisplayTime: number = 0
     autoPickupAvailableAt = 0
     lastAutoPickupAttemptAt = -Infinity

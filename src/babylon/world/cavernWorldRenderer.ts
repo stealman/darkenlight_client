@@ -1,4 +1,4 @@
-import {Color3, Frustum, Matrix, Mesh, MeshBuilder, MultiMaterial, Plane, StandardMaterial, TransformNode, Vector3, VertexBuffer, VertexData} from '@babylonjs/core'
+import {Color3, Frustum, Matrix, Mesh, MeshBuilder, MultiMaterial, Plane, Ray, StandardMaterial, TransformNode, Vector3, VertexBuffer, VertexData} from '@babylonjs/core'
 import type {AbstractMesh, Camera, IndicesArray, LinesMesh} from '@babylonjs/core'
 import {cavernTerrainForType, cavernTileForType, isCavernWall, type CavernBiome} from '@game/world/cavernTerrain'
 import type {MapBlock} from '@/data/worldDataManager'
@@ -62,6 +62,7 @@ export class CavernWorldRenderer {
     private waterSurface?: CavernWaterSurface
     private readonly waterChunks = new WeakMap<CavernChunk, CavernWaterGeometry | null>()
     private readonly origin: TransformNode
+    private readonly viewRay = Ray.Zero()
     private readonly materials = new Map<string, CavernMaterials>()
     private readonly terrainReveal: CavernReveal
     private readonly archwayReveal: CavernReveal
@@ -158,6 +159,14 @@ export class CavernWorldRenderer {
                 this.source = undefined
             }
         }
+    }
+
+    occludesView(ray: Ray) {
+        const local = this.viewRay
+        ray.origin.subtractToRef(this.origin.getAbsolutePosition(), local.origin)
+        local.direction.copyFrom(ray.direction)
+        local.length = ray.length
+        return this.archwayReveal.occludesLocalRay(local) || this.terrainReveal.occludesLocalRay(local)
     }
 
     isSurfaceMesh(mesh: AbstractMesh) {
@@ -280,9 +289,11 @@ export class CavernWorldRenderer {
         this.entranceMesh?.setEnabled(true)
     }
 
-    updateView(camera: Camera, feet: Vector3 | null, height: number, dt: number, target: Targetable | null) {
+    updateView(camera: Camera, feet: Vector3 | null, height: number, dt: number, target: Targetable | null, mobs?: readonly Targetable[]) {
         this.terrainReveal.update(camera, feet, height, dt)
-        this.archwayReveal.update(camera, feet, height, dt, target)
+        this.terrainReveal.mobs.upload(camera.getScene())
+        this.archwayReveal.update(camera, feet, height, dt, target, mobs)
+        this.archwayReveal.mobs.upload(camera.getScene())
         if (!this.active.size) return
         camera.getViewMatrix().multiplyToRef(camera.getProjectionMatrix(), this.viewProjection)
         if (!this.visibilityDirty && this.previousViewProjection.equals(this.viewProjection)) return
@@ -536,7 +547,8 @@ export class CavernWorldRenderer {
         reveal.onBindObservable.add(mesh => {
             const effect = reveal.getEffect()
             if (!effect) return
-            const {player, target} = this.archwayMeshes.has(mesh) ? this.archwayReveal : this.terrainReveal
+            const {player, target, mobs} = this.archwayMeshes.has(mesh) ? this.archwayReveal : this.terrainReveal
+            mobs.bind(effect)
             effect.setVector4('cavernReveal', player.screen)
             effect.setVector4('cavernRevealPlane', player.plane)
             if (target) {

@@ -17,8 +17,9 @@ import {
 } from '@/babylon/scene/lighting/lightConfig'
 import { StaticFireParticleManager } from '@/babylon/world/statics/staticFireParticleManager'
 import { Renderer } from '@/babylon/scene/renderer'
-import { Settings } from '@/settings/settings'
-import { LANTERN_FIRE_DROP, LANTERN_LIGHT_COLOR, lanternFrameParts, registerLanternFlame } from '../lanternFrame'
+import { EquipManager, type EquipThinInstance } from '@/babylon/item/equipManager'
+import { lanternTool } from '@game/world/handTools'
+import { LANTERN_FIRE_DROP, LANTERN_LIGHT_COLOR, registerLanternFlame } from '../lanternFrame'
 
 export type LanternStandFacing = '-X' | '+X' | '-Z' | '+Z'
 
@@ -38,6 +39,7 @@ const LIGHT_INTENSITY = 2.2
 const LIGHT_RANGE = 10
 const LIGHT_HEIGHT_OFFSET = 0.5
 const LIGHT_FORWARD_OFFSET = 0.5
+const RING_DROP = 0.072
 
 export class LanternStand extends BaseStaticObject {
     private readonly wood: readonly [Matrix, Matrix, Matrix]
@@ -48,6 +50,7 @@ export class LanternStand extends BaseStaticObject {
     private readonly mountedAnchor = new Vector3()
     private readonly lightPosition = new Vector3()
     private readonly swingPhase: number
+    private lantern?: EquipThinInstance
 
     constructor(
         type: number,
@@ -111,9 +114,23 @@ export class LanternStand extends BaseStaticObject {
         for (const matrix of this.wood) StaticPrisms.addWeatheredWood(placeStaticPart(matrix, origin), MaterialEnum1.WOOD_3.uv)
         this.registerFire()
         const {x, y, z} = this.mountedAnchor
-        const prefab = StaticPrisms.prefab
-        if (prefab && Settings.isDetalLevelHigh()) StaticPrisms.swing?.frames.set(prefab.matrices.length, this.swingPhase)
-        for (const part of lanternFrameParts) StaticPrisms.add(part.clone().addTranslationFromFloats(x, y + .5, z), this.material)
+        const hook = Matrix.Scaling(.022, RING_DROP + .014, .022)
+        StaticPrisms.add(hook.setTranslationFromFloats(x, y + .5 - RING_DROP / 2, z), this.material)
+        if (!this.lantern) {
+            this.lantern = {
+                type: EquipManager.getItemType(lanternTool.modelId)!,
+                matVector: new Vector2(1 + this.swingPhase, 0),
+                position: Vector3.Zero(),
+                quaternion: Quaternion.RotationAxis(Vector3.Up(), Math.atan2(this.forward.x, this.forward.z)),
+                scaleMatrix: Matrix.Identity(),
+            }
+            EquipManager.addThinInstance(this.lantern)
+        }
+        this.lantern.position.set(x, y - RING_DROP, z)
+    }
+
+    protected override onDeleteBounceOffset(offset: number) {
+        if (this.lantern) this.lantern.position.y = this.mountedAnchor.y - RING_DROP + offset
     }
 
     onVisible() {
@@ -125,6 +142,10 @@ export class LanternStand extends BaseStaticObject {
     }
 
     dispose() {
+        if (this.lantern) {
+            EquipManager.removeThinInstance(this.lantern)
+            this.lantern = undefined
+        }
         Lights.unregisterStaticLight(this.getLightId())
         StaticFireParticleManager.unregister(this.getLightId())
     }

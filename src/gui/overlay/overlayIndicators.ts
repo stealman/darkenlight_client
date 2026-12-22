@@ -113,7 +113,8 @@ export class OverlayIndicators {
             const scale = 1 + .12 * lift
             const width = alertWidth * scale
             const height = alertHeight * scale
-            const nameSpace = monster.nameDisplayTime > time ? this.view.fontSize * Math.min(1, (monster.nameDisplayTime - time) / 140) : 0
+            const nameUntil = Math.max(monster.nameDisplayTime, monster.occludedNameUntil)
+            const nameSpace = nameUntil > time ? this.view.fontSize * Math.min(1, (nameUntil - time) / 140) : 0
             const x = Math.round((pos.x - width / 2) * dpr) / dpr
             const y = Math.round((pos.y - nameSpace - 6 - height - 4 * lift) * dpr) / dpr
             ctx.globalAlpha = (.92 + .08 * lift) * Math.min(1, (5000 - age) / 600)

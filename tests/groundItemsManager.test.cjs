@@ -2,6 +2,79 @@ const assert = require('node:assert/strict')
 const {test} = require('node:test')
 const {loadTsWithStubs} = require('./loadTsWithStubs.cjs')
 
+test('covered loot uses one probe per second and shares the normal stack, gold and hover labels', () => {
+    const core = require('babylonjs')
+    const player = {pos: core.Vector3.Zero(), nameDisplayTime: 0}
+    const probes = []
+    let covered = true
+    const deps = {
+        '@babylonjs/core': core,
+        '@/data/myPlayer': {MyPlayer: {myChar: player}},
+        '@/babylon/scene/nameOcclusion': loadTsWithStubs('src/babylon/scene/nameOcclusion.ts'),
+        '@/babylon/scene/renderer': {Renderer: {isPointOccluded(pos) {
+            probes.push([pos.x, pos.y])
+            return covered && pos.x !== 3
+        }}},
+        '@/utils/viewport': {ViewportManager: {viewPortInitialized: true, isPointInVisibleMatrix: x => x >= 0,
+            getPositionOnScreen: pos => pos}},
+        '@/data/items/item': {Item: {fromData: item => item}},
+        '@/utils/utils': {Utils: {calculateWalkYPos: () => 1}},
+        '@/babylon/item/equipManager': {EquipBatchMesh: core.Mesh, EquipManager: {getItemType: () => undefined}},
+        '@/babylon/monsters/monsterManager': {MonsterManager: {visibleMonsters: new Set()}},
+        '@/babylon/character/characterManager': {CharacterManager: {visibleCharacters: new Set()}},
+        '@/babylon/npc/npcManager': {NpcManager: {visibleGuards: new Set(), visibleNpcs: new Set()}},
+        '@/i18n': {t: (_, {amount}) => amount + ' gold'},
+    }
+    const {GroundItemsManager: manager} = deps['@/babylon/world/groundItemsManager'] =
+        loadTsWithStubs('src/babylon/world/groundItemsManager.ts', deps)
+    const {OverlayLabels} = loadTsWithStubs('src/gui/overlay/overlayLabels.ts', deps)
+    const overlay = new OverlayLabels({})
+    const names = []
+    overlay.renderName = (_, name) => names.push(name)
+    const draw = time => { names.length = 0; overlay.renderNames(time); return names.slice() }
+    manager.addItems([
+        {pos: {x: 6, z: 8}, item: {id: 1, name: 'Ore', atts: {qty: 4}, isStackable: () => true,
+            isEquippable: () => false, is3DModel: () => false}},
+        {pos: {x: 2, z: 1}, gold: 5, id: 2},
+        {pos: {x: 3, z: 1}, gold: 6, id: 3},
+        {pos: {x: 6.01, z: 8}, gold: 7, id: 4},
+        {pos: {x: -1, z: 0}, gold: 8, id: 5},
+        {pos: {x: 4, z: 1}, gold: 9, id: 6},
+    ])
+    const [ore, gold] = manager.items
+    manager.items[5].dropping = true
+    ore.terrainLift = .5
+    manager.updateVisibleItems()
+    assert.deepEqual(draw(1000), ['4x  Ore', '5 gold'])
+    assert.deepEqual(probes, [[6, ore.animatedY + manager.ITEM_FLAT_Y_LIFT], [2, gold.animatedY], [3, manager.items[2].animatedY]])
+    manager.nearbyItem = manager.hoveredItem = ore
+    manager.hoverNameDisplayTime = 1800
+    assert.deepEqual(draw(1200), ['5 gold', '4x  Ore'])
+    assert.deepEqual(draw(1999), ['5 gold', '4x  Ore'])
+    assert.equal(probes.length, 3)
+    manager.nearbyItem = manager.hoveredItem = null
+    covered = false
+    assert.deepEqual(draw(2000), ['4x  Ore', '5 gold'])
+    assert.equal(probes.length, 6)
+    assert.deepEqual(draw(2250), [])
+    covered = true
+    assert.deepEqual(draw(3000), ['4x  Ore', '5 gold'])
+    player.pos.x = -.01
+    assert.deepEqual(draw(3001), ['5 gold'])
+    manager.removeItems([2])
+    assert.deepEqual(draw(3002), [])
+    assert.equal(probes.length, 9)
+    player.pos.x = 0
+    ore.fxModel = {center: new core.Vector3(.5, 0, 0)}
+    ore.fxWorld.copyFrom(core.Matrix.Translation(6, 2, 8))
+    manager.updateVisibleItems()
+    assert.deepEqual(draw(4000), ['4x  Ore'])
+    assert.deepEqual(probes[9], [6.5, 2])
+    manager.renderItems = () => {}
+    manager.clearWorld()
+    assert.deepEqual(draw(4001), [])
+})
+
 test('visible equipment drops sound at release and land once at their destination', async (t) => {
     const babylon = await import('@babylonjs/core')
     const start = Date.now()
@@ -122,6 +195,69 @@ test('loot stars rise and fade relative to bouncing off-centre models and reset 
             manager.updateItemFx(++time)
             assert.ok(stars.every(p => !p.sprite.isVisible))
         }
+    } finally {
+        engine.dispose()
+    }
+})
+
+test('outdoor loot follows the slope under its base without being lifted onto the next tile', async () => {
+    const core = await import('@babylonjs/core')
+    const engine = new core.NullEngine()
+    try {
+        const scene = new core.Scene(engine)
+        const bottle = core.MeshBuilder.CreateBox('bottle', {width: .2, depth: .2, height: .4}, scene)
+        bottle.bakeTransformIntoVertices(core.Matrix.Translation(0, .2, 0))
+        const map = Array.from({length: 5}, (_, x) => Array.from({length: 5}, () => ({
+            walkHeight: x < 3 ? 1 : 2, totalHeight: x < 3 ? 1 : 2,
+        })))
+        let slope = 0, samples = 0
+        const outdoorTerrain = {surfaceRevision: 0, sampleSurface(x) {
+            samples++
+            return slope ? 1.3 + (x - 2.25) * slope : undefined
+        }}
+        const terrain = {TerrainManager: {outdoorTerrain}}
+        const lights = {Lights: {indoor: false, addShadowCaster() {}, registerSharedLightMesh() {}}}
+        const utils = loadTsWithStubs('src/utils/utils.ts', {
+            '@/data/worldDataManager': {WorldDataManager: {getBlockMap: () => map}},
+            '@/babylon/world/statics/staticsManager': {StaticsManager: {getWalkableHeightAtTile: () => 0}},
+            '@/babylon/world/buildings/buildingManager': {BuildingManager: {getFloorHeightAtTile: () => 0}},
+            '@/babylon/world/terrainManager': terrain,
+            '@/babylon/scene/lights': lights,
+            '@game/world/statics/walkableBlock': {WALKABLE_BLOCK_MAX_OVERHANG: .25},
+        })
+        const {GroundItemsManager: manager} = loadTsWithStubs('src/babylon/world/groundItemsManager.ts', {
+            '@babylonjs/core': core,
+            '@/utils/utils': utils,
+            '@/utils/viewport': {ViewportManager: {viewPortInitialized: false}},
+            '@/data/myPlayer': {MyPlayer: {myChar: null}},
+            '@/data/items/item': {Item: {fromData: item => item}},
+            '@/babylon/scene/lights': lights,
+            './terrainManager': terrain,
+            './groundPotions': {groundPotion: () => ({size: 1, offset: core.Vector2.Zero()}),
+                loadPotionMeshes: async () => new Map([[1, bottle]])},
+            './worldInstanceBuffers': {warmUpWorldInstanceMaterials() {}},
+        })
+        manager.scene = scene
+        await manager.initializePotions(scene)
+        manager.addItems([{pos: {x: 2.25, z: 2}, item: {id: 1, cbType: 'R', cbId: 1001, isEquippable: () => false}}])
+        const [item] = manager.items
+        item.rotationY = 0
+        manager.visibleItems.push(item)
+        const height = () => manager.potionTypes.get(1).instanceBuffer[13]
+        manager.renderItems()
+        assert.ok(Math.abs(height() - 1.006) < 1e-5)
+        const firstSamples = samples
+        manager.renderItems()
+        assert.equal(samples, firstSamples)
+        slope = .4
+        outdoorTerrain.surfaceRevision++
+        manager.onFrame(1, Date.now())
+        assert.ok(Math.abs(height() - 1.346) < 1e-5)
+        slope = 2
+        outdoorTerrain.surfaceRevision++
+        manager.onFrame(1, Date.now())
+        assert.ok(Math.abs(height() - 1.4) < 1e-5)
+        assert.equal(item.pos.y, 2.15)
     } finally {
         engine.dispose()
     }

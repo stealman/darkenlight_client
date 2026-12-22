@@ -12,6 +12,118 @@ const strikeKeys = {
     GreatAxeAttack: 17, TwoHandedSwordAttack: 17, TwoHandedSwordAttack2: 17,
 }
 
+test('adminUtils uses equipped weapon intervals for single and repeated attacks', async t => {
+    const core = await import('@babylonjs/core/index.js')
+    await import('@babylonjs/loaders/glTF/index.js')
+    const engine = new core.NullEngine()
+    t.after(() => engine.dispose())
+    const scene = new core.Scene(engine)
+    const data = readFileSync(join(__dirname, '../public/models/human/human_male.glb')).toString('base64')
+    const container = await core.SceneLoader.LoadAssetContainerAsync('', 'data:;base64,' + data, scene, undefined, '.glb')
+    const rig = loadTsWithStubs('src/babylon/character/humanModelRig.ts')
+    const dependencies = {
+        '@babylonjs/core': core, './humanModelRig': rig, '@/babylon/character/humanModelRig': rig,
+        '@/babylon/animations/animation': loadTsWithStubs('src/babylon/animations/animation.ts'),
+        '@game/game/mechanics/constants': loadTsWithStubs('../../server/darkenlight_server/src/game/mechanics/constants.ts'),
+    }
+    const {WeaponsCodebookData} = loadTsWithStubs('../../server/darkenlight_server/src/character/items/codebook/weaponsCodebook.ts')
+    const {prepareAnimations} = loadTsWithStubs('src/babylon/character/characterModelPool.ts', dependencies)
+    const {CharacterModel} = loadTsWithStubs('src/babylon/character/characterModel.ts', dependencies)
+    const {startPreviewAttack} = loadTsWithStubs('src/adminUtils/previewAttack.ts', dependencies)
+    const clips = prepareAnimations(container.instantiateModelsToScene())
+    const model = Object.assign(Object.create(CharacterModel.prototype), {
+        isActive: () => true, bowAimAnim: clips.find(c => c.name === 'BowAim'),
+    })
+    for (const [name, id, interval] of [['Slash', 110, 700], ['Slash', 40, 740], ['GreatAxeAttack', 155, 1000], ['BowAim', 510, 1400]]) {
+        const clip = clips.find(c => c.name === name)
+        const weapon = WeaponsCodebookData.find(w => w.modelId === id)
+        for (const loop of [false, true]) {
+            const tick = startPreviewAttack(model, clip, weapon)
+            const repeats = []
+            for (let ms = 5; ms <= 2 * interval; ms += 5) {
+                scene._animate(5)
+                if (tick(0.005, loop)) repeats.push(ms)
+                if (name !== 'BowAim' && (loop || ms < interval) && Math.abs(ms % interval - 0.32 * interval) < 2.5) {
+                    assert.ok(Math.abs(clip.getCurrentFrame() - clip.from - 30) < 1.5, name)
+                }
+            }
+            assert.deepEqual(repeats, loop ? [interval, 2 * interval] : [])
+            if (!loop) assert.equal(clip.isPlaying, false)
+            model.resetAnimationBlend()
+            clip.stop(true)
+            model.actualAnim = undefined
+        }
+    }
+})
+
+test('a hit preserves swing, walk and cast timing, foot placement and held poses', async t => {
+    const core = await import('@babylonjs/core/index.js')
+    await import('@babylonjs/loaders/glTF/index.js')
+    const engine = new core.NullEngine()
+    t.after(() => engine.dispose())
+    let now = 1000
+    t.mock.method(performance, 'now', () => now)
+    const {HumanHitReaction} = loadTsWithStubs('src/babylon/character/humanHitReaction.ts', {'@babylonjs/core': core})
+    const motions = [['', 'Idle'], ['', 'CombatIdleTwoHanded'], ['', 'GreatAxeAttack'], ['_lod2', 'Walk'], ['_lod3', 'SPELL_CASTING_WAND_1']]
+    for (const body of ['male', 'female']) for (const [lod, motion] of motions) {
+        const scene = new core.Scene(engine)
+        scene.activeCamera = new core.FreeCamera('camera', new core.Vector3(0, 0, -5), scene)
+        scene.useConstantAnimationDeltaTime = true
+        const file = `human_${body}${lod}.glb`
+        const data = readFileSync(join(__dirname, '../public/models/human', file)).toString('base64')
+        const container = await core.SceneLoader.LoadAssetContainerAsync('', 'data:;base64,' + data, scene, undefined, '.glb')
+        const entries = container.instantiateModelsToScene()
+        const rig = entries.skeletons[0]
+        const group = entries.animationGroups[0]
+        const reaction = new HumanHitReaction(rig, {
+            actualAnim: group, idleAnim: motion === 'Idle' ? group : undefined,
+            combatIdleTwoHandedAnim: motion === 'CombatIdleTwoHanded' ? group : undefined,
+        })
+        const {startFrame, endFrame} = getHumanAnimationRange(motion)
+        group.start(true, 1, startFrame, endFrame)
+        scene.render()
+        const frame = group.getCurrentFrame()
+        const joint = name => rig.bones.find(b => b.name === name).getTransformNode()
+        const matrix = name => joint(name).computeWorldMatrix(true)
+        const pose = () => ({
+            head: matrix('Head').getTranslation(), hips: matrix('Body').getTranslation(),
+            feet: ['Foot.L', 'Foot.R'].map(name => matrix(name).getTranslation()),
+            neck: joint('Head').rotationQuaternion.clone(), elbow: joint('Arml.L').rotationQuaternion.clone(),
+            grip: matrix('Hand.L').multiply(matrix('Hand.R').clone().invert()).getTranslation(),
+        })
+        let visible
+        scene.onBeforeRenderObservable.add(() => { visible = pose() })
+        const source = new core.Vector3(5, 0, 0)
+        reaction.play(source)
+        now += 65
+        scene.render()
+        assert.ok(group.isPlaying && group.getCurrentFrame() > frame, file)
+        const base = pose()
+        assert.ok(visible.head.x < base.head.x - 0.1, file)
+        group.pause()
+        const peak = visible.head
+        reaction.play(source)
+        for (const dt of [0, 65, 80, 110, 200]) {
+            now += dt
+            scene.render()
+            visible.feet.forEach((foot, i) => assert.ok(core.Vector3.Distance(foot, base.feet[i]) < 0.0001, file + ' ' + motion))
+            if (!dt) assert.ok(core.Vector3.Distance(visible.head, peak) < 0.0001, file)
+            if (motion === 'CombatIdleTwoHanded' || motion === 'GreatAxeAttack') {
+                assert.ok(core.Vector3.Distance(visible.grip, base.grip) < 0.0001, file + ' grip')
+            }
+            if (motion === 'Idle' && dt === 80) {
+                assert.ok(visible.hips.y < base.hips.y - 0.1, file + ' hips drop')
+                assert.ok(Math.abs(core.Quaternion.Dot(visible.neck, base.neck)) < 0.99, file + ' chin tucks')
+                assert.ok(Math.abs(core.Quaternion.Dot(visible.elbow, base.elbow)) < 0.95, file + ' elbow flexes')
+            }
+            assert.deepEqual(pose(), base, file)
+        }
+        assert.deepEqual(visible, base, file)
+        assert.equal(group.isPlaying, false)
+        scene.dispose()
+    }
+})
+
 test('human attacks preserve timing, elbow extension, shield transitions, two-handed grip and foot contact', async t => {
     const core = await import('@babylonjs/core/index.js')
     await import('@babylonjs/loaders/glTF/index.js')
@@ -88,7 +200,8 @@ test('human attacks preserve timing, elbow extension, shield transitions, two-ha
                 const inverse = right.computeWorldMatrix(true).clone().invert()
                 const grip = left.computeWorldMatrix(true).multiply(inverse).getTranslation()
                 const label = `${file} ${name} frame ${frame}`
-                assert.ok(Math.hypot(grip.x, grip.z) < 0.075 && grip.y < -0.35 && grip.y > -0.6, label + ' grip')
+                assert.ok(Math.hypot(grip.x, grip.z) < 0.05, label + ' hand stays on shaft')
+                assert.ok(Math.abs(grip.y + 0.62) < 0.025, label + ' two-handed spacing')
                 const current = foot.computeWorldMatrix(true)
                 assert.ok(current.m.every((v, i) => Math.abs(v - plant.m[i]) < 0.025), label + ' foot')
             }
