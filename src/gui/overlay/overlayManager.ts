@@ -1,7 +1,7 @@
 import type { Targetable } from '@/gui/targettingManager'
 // Keep the existing initialization order of the targeting/character modules.
 import '@/gui/targettingManager'
-import { CanvasTextUtils, removeExpiredOverlayEntries } from '@/gui/canvasTextUtils'
+import { removeExpiredOverlayEntries } from '@/gui/canvasTextUtils'
 import { MonsterManager } from '@/babylon/monsters/monsterManager'
 import { CharacterManager } from '@/babylon/character/characterManager'
 import { MyPlayer } from '@/data/myPlayer'
@@ -23,15 +23,14 @@ import type { OverlayCanvasView } from '@/gui/canvasTextUtils'
 import { OverlayLabels } from '@/gui/overlay/overlayLabels'
 import { OverlayIndicators } from '@/gui/overlay/overlayIndicators'
 
-const view: OverlayCanvasView = {canvas: null!, ctx: null, fontSize: 14, letterSpacingFix: 0}
-const labels = new OverlayLabels(view)
+const view: OverlayCanvasView = {canvas: null!, ctx: null, fontSize: 14}
 const indicators = new OverlayIndicators(view)
+const labels = new OverlayLabels(view, indicators)
 
 export const OverlayManager = {
     get overlayCanvas() { return view.canvas },
     get overlayCtx() { return view.ctx },
     get fontSize() { return view.fontSize },
-    get letterSpacingFix() { return view.letterSpacingFix },
     damageNumbers: [] as DamageNumber[],
     itemGainNumbers: [] as ItemGainNumber[],
     itemGainIcons: new Map<string, HTMLImageElement>(),
@@ -94,7 +93,7 @@ export const OverlayManager = {
             this.setBloodyInnerGlow(MyPlayer.myChar.hpPercent, time)
         }
 
-        labels.renderNames(time, Math.abs(this.letterSpacingFix) > 0)
+        labels.renderNames(time)
         this.renderDamageNumbers(time)
         this.renderItemGainNumbers(time)
         indicators.renderDamagedBars(time)
@@ -263,6 +262,5 @@ export const OverlayManager = {
         this.overlayCanvas.height = this.overlayCanvas.clientHeight * dpr
 
         this.overlayCtx!.setTransform(dpr, 0, 0, dpr, 0, 0)
-        view.letterSpacingFix = CanvasTextUtils.computeLetterSpacingFix(this.overlayCtx!, `${this.fontSize}px "Roboto", Arial, sans-serif`)
     },
 }

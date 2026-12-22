@@ -3,7 +3,7 @@ import { Item } from '@/data/items/item'
 import {getSocketGemColor} from '@/data/items/enchantmentColors'
 import { MyPlayer } from '@/data/myPlayer'
 import { CharacterManager } from '@/babylon/character/characterManager'
-import { CanvasTextUtils } from '@/gui/canvasTextUtils'
+import { getDarkenedColor } from '@/gui/canvasTextUtils'
 import { OverlayManager } from '@/gui/overlay/overlayManager'
 
 const gemSprites = new Map<string, HTMLCanvasElement>()
@@ -45,7 +45,7 @@ export class ItemGainNumber {
         this.tgtCharacter = character
         this.text = text
         this.iconUrl = iconUrl
-        this.bottomColor = CanvasTextUtils.getDarkenedColor(color)
+        this.bottomColor = getDarkenedColor(color)
         this.createdAt = startTime
         this.expiresAt = startTime + ItemGainNumber.ttl
     }
@@ -77,9 +77,7 @@ export class ItemGainNumber {
         }
 
         const now = Date.now()
-        const tightText = Math.abs(OverlayManager.letterSpacingFix) > 0
-        const spacingFix = OverlayManager.letterSpacingFix
-        const textWidth = CanvasTextUtils.getTextWidth(ctx, this.text, tightText, spacingFix)
+        const textWidth = ctx.measureText(this.text).width
         const remaining = Math.max(0, Math.min(ItemGainNumber.ttl, this.expiresAt - now))
         const progress = 1 - remaining / ItemGainNumber.ttl
         const alpha = progress <= 0.35 ? 1 : Math.max(0, 1 - (progress - 0.35) / 0.5)
@@ -133,20 +131,10 @@ export class ItemGainNumber {
             }
         }
 
-        if (tightText) {
-            ctx.textAlign = 'left'
-            let cursorX = textStartX
-            for (const ch of this.text) {
-                ctx.strokeText(ch, cursorX, 0)
-                cursorX += ctx.measureText(ch).width + spacingFix
-            }
-            CanvasTextUtils.drawText(ctx, this.text, textStartX, 0, true, spacingFix)
-        } else {
-            ctx.textAlign = 'center'
-            const textCenterX = textStartX + textWidth / 2
-            ctx.strokeText(this.text, textCenterX, 0)
-            ctx.fillText(this.text, textCenterX, 0)
-        }
+        ctx.textAlign = 'center'
+        const textCenterX = textStartX + textWidth / 2
+        ctx.strokeText(this.text, textCenterX, 0)
+        ctx.fillText(this.text, textCenterX, 0)
 
         ctx.restore()
     }

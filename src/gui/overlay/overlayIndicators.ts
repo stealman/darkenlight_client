@@ -20,7 +20,7 @@ const alertWidth = 28
 const alertHeight = 36
 
 // Keep the bronze rim and reflections out of the per-actor drawing loop.
-function createHealthBars() {
+function createOverlayBars() {
     const theme = getComputedStyle(document.documentElement)
     const color = (token: string) => theme.getPropertyValue(token).trim()
     const {canvas: frame, ctx} = createOverlayRaster(barWidth, barHeight)
@@ -39,12 +39,12 @@ function createHealthBars() {
     ctx.roundRect(1.5, 1.5, barWidth - 3, barHeight - 3, 2.5)
     ctx.stroke()
 
-    function makeFill(tone: string) {
+    function makeFill(light: string, tone: string, dark: string) {
         const {canvas, ctx} = createOverlayRaster(fillWidth, fillHeight)
         const liquid = ctx.createLinearGradient(0, 0, 0, fillHeight)
-        liquid.addColorStop(0, color(tone + '-light'))
+        liquid.addColorStop(0, color(light))
         liquid.addColorStop(.38, color(tone))
-        liquid.addColorStop(1, color(tone + '-dark'))
+        liquid.addColorStop(1, color(dark))
         ctx.beginPath()
         ctx.roundRect(0, 0, fillWidth, fillHeight, 2)
         ctx.fillStyle = liquid
@@ -58,11 +58,19 @@ function createHealthBars() {
         return canvas
     }
 
-    return {frame, friendly: makeFill('--hud-hp'), enemy: makeFill('--hud-danger'), dpr: window.devicePixelRatio || 1}
+    return {
+        frame,
+        friendly: makeFill('--hud-hp-light', '--hud-hp', '--hud-hp-dark'),
+        enemy: makeFill('--hud-danger-light', '--hud-danger', '--hud-danger-dark'),
+        progress: makeFill('--gold-bright', '--hud-light', '--hud-shadow'),
+        dpr: window.devicePixelRatio || 1,
+    }
 }
 
 export class OverlayIndicators {
-    private bars!: ReturnType<typeof createHealthBars>
+    readonly barWidth = barWidth
+    readonly barHeight = barHeight
+    private bars!: ReturnType<typeof createOverlayBars>
     animatedHpBars = new WeakMap<object, AnimatedHpBar>()
     monsterAggroAlerts = new Map<number, {worldId: number, startedAt: number}>()
     private aggroAlertIcon!: HTMLImageElement
@@ -70,7 +78,7 @@ export class OverlayIndicators {
     constructor(private readonly view: OverlayCanvasView) {}
 
     initialize() {
-        this.bars = createHealthBars()
+        this.bars = createOverlayBars()
         this.aggroAlertIcon = new Image()
         this.aggroAlertIcon.src = '/images/gui/aggro.png'
     }
@@ -115,7 +123,6 @@ export class OverlayIndicators {
     }
 
     renderDamagedBars(time: number) {
-        if (this.bars.dpr !== (window.devicePixelRatio || 1)) this.bars = createHealthBars()
         MonsterManager.monsters.forEach((monster) => {
             if (!MonsterManager.visibleMonsters.has(monster.id)) {
                 return
@@ -183,19 +190,24 @@ export class OverlayIndicators {
         return state.displayedPercent
     }
 
-    renderDamagedBar(pos: Vector3, percent: number, enemy: boolean) {
-        if (!Number.isFinite(pos.x) || !Number.isFinite(pos.y) || !Number.isFinite(percent)) {
+    private renderDamagedBar(pos: Vector3, percent: number, enemy: boolean) {
+        this.renderBar(pos.x, pos.y + 1 - barHeight / 2, percent, enemy ? 'enemy' : 'friendly')
+    }
+
+    renderBar(centerX: number, top: number, percent: number, tone: 'friendly' | 'enemy' | 'progress') {
+        if (!Number.isFinite(centerX) || !Number.isFinite(top) || !Number.isFinite(percent)) {
             return
         }
 
         const ctx = this.view.ctx!
-        const {frame, friendly, enemy: hostile, dpr} = this.bars
-        const x = Math.round((pos.x - barWidth / 2) * dpr) / dpr
-        const y = Math.round((pos.y + 1 - barHeight / 2) * dpr) / dpr
-        ctx.drawImage(frame, x, y, barWidth, barHeight)
+        const dpr = window.devicePixelRatio || 1
+        if (this.bars.dpr !== dpr) this.bars = createOverlayBars()
+        const x = Math.round((centerX - barWidth / 2) * dpr) / dpr
+        const y = Math.round(top * dpr) / dpr
+        ctx.drawImage(this.bars.frame, x, y, barWidth, barHeight)
         if (percent > 0) {
             const width = Math.max(1, fillWidth * percent / 100)
-            ctx.drawImage(enemy ? hostile : friendly, x + rim, y + rim, width, fillHeight)
+            ctx.drawImage(this.bars[tone], x + rim, y + rim, width, fillHeight)
         }
     }
 }

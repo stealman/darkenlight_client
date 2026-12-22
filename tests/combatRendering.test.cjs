@@ -51,13 +51,55 @@ function loadWeaponEffects(core) {
     return {elemental, enchantParticles, flameWake, lightning, impactLighting, glow, strength, weaponAura}
 }
 
-test('aggro alert lifts once, clears the name and HP bar, and fades after five seconds', () => {
+function overlayCanvasGlobals() {
     const {createCanvas} = require('@napi-rs/canvas')
-    const globals = {
+    return {
         window: {devicePixelRatio: 1}, Image: class { naturalWidth = 112 },
         document: {createElement: () => createCanvas(1, 1)},
         getComputedStyle: () => ({getPropertyValue: () => '#ad382a'}),
     }
+}
+
+test('timed actions reuse the health bar frame and fill it only for the local player', async () => {
+    const globals = overlayCanvasGlobals()
+    const char = {activeTimedAction: {getDisplayName: () => 'Rest', hasTimer: () => true, getProgressPercent: t => t}}
+    const deps = {
+        '@babylonjs/core': await import('@babylonjs/core/index.js'),
+        '@/data/myPlayer': {MyPlayer: {myChar: char}},
+        '@/gui/canvasTextUtils': loadModule('gui/canvasTextUtils.ts', {}, Date, globals),
+        '@/utils/viewport': {ViewportManager: {movePositionToScreen() {}}},
+    }
+    const {OverlayIndicators} = loadModule('gui/overlay/overlayIndicators.ts', deps, Date, globals)
+    const {OverlayLabels} = loadModule('gui/overlay/overlayLabels.ts', deps, Date, globals)
+    const draws = []
+    const ctx = {drawImage(...args) { draws.push(args) }, measureText: () => ({width: 30})}
+    const view = {ctx, fontSize: 14}
+    const indicators = new OverlayIndicators(view)
+    indicators.initialize()
+    const labels = new OverlayLabels(view, indicators)
+    labels.renderOutlinedText = () => {}
+    const pos = {x: 100, y: 80}
+    indicators.renderDamagedBar(pos, 100, false)
+    labels.renderCharacterLabel(pos, char, 50)
+    const [frame, hp, progressFrame, progress] = draws
+    assert.equal(progressFrame[0], frame[0])
+    assert.equal(progressFrame[1], frame[1])
+    assert.ok(progressFrame[2] + progressFrame[4] < frame[2])
+    assert.notEqual(progress[0], hp[0])
+    assert.equal(progress[3], hp[3] / 2)
+    labels.renderCharacterLabel(pos, char, 100)
+    assert.equal(draws[5][0], progress[0])
+    assert.equal(draws[5][3], hp[3])
+    labels.renderCharacterLabel(pos, char, 0)
+    assert.equal(draws[6][0], frame[0])
+    labels.renderCharacterLabel(pos, {...char}, 50)
+    char.activeTimedAction.hasTimer = () => false
+    labels.renderCharacterLabel(pos, char, 50)
+    assert.equal(draws.length, 7)
+})
+
+test('aggro alert lifts once, clears the name and HP bar, and fades after five seconds', () => {
+    const globals = overlayCanvasGlobals()
     const MyPlayer = {worldId: 7}
     const monster = {hpPercent: 100, getNameTextNodeScreenPosition: () => ({x: 100, y: 80})}
     const MonsterManager = {monsters: new Map([[42, monster]]), visibleMonsters: new Set([42])}
@@ -65,7 +107,7 @@ test('aggro alert lifts once, clears the name and HP bar, and fades after five s
         '@/data/myPlayer': {MyPlayer}, '@/babylon/monsters/monsterManager': {MonsterManager},
         '@/gui/canvasTextUtils': loadModule('gui/canvasTextUtils.ts', {}, Date, globals),
     }, {now: () => 1000}, globals)
-    const view = {ctx: null, canvas: {}, fontSize: 14, letterSpacingFix: 0}
+    const view = {ctx: null, canvas: {}, fontSize: 14}
     const overlay = new OverlayIndicators(view)
     const drawn = []
     overlay.initialize()
@@ -1918,7 +1960,7 @@ test('speech and NPC labels reuse rasters while combat names draw directly', () 
         '@/utils/viewport': {ViewportManager: {movePositionToScreen() {}}},
     }
     const {OverlayLabels} = loadModule('gui/overlay/overlayLabels.ts', dependencies, {now: () => 1000}, globals)
-    const view = {ctx: makeContext(), canvas: {clientWidth: 800}, fontSize: 14, letterSpacingFix: -20}
+    const view = {ctx: makeContext(), canvas: {clientWidth: 800}, fontSize: 14}
     view.ctx.measureText = () => { throw new Error('Raster text must not be measured on the overlay') }
     const overlay = new OverlayLabels(view)
     overlay.addSpeech({id: 1, text: 'Hello there'})
@@ -1941,22 +1983,29 @@ test('speech and NPC labels reuse rasters while combat names draw directly', () 
     assert.equal(longBubble.width, 236)
     overlay.speech.clear()
 
-    view.letterSpacingFix = 0
-    view.ctx.measureText = text => ({width: text.length * 8})
     const npc = {}
-    overlay.renderNpcLabel(npc, {x: 150, y: 250}, 'Merchant', 'Trader', false)
-    assert.deepEqual(strokedText.slice(-2), ['Merchant', '[Trader]'])
+    // Both lines must stay intact. Only the backing raster grows with screen density.
+    for (const dpr of [1, 2, 2.5, 3]) {
+        globals.window.devicePixelRatio = dpr
+        overlay.renderNpcLabel(npc, {x: 150, y: 250}, 'Harlan Forge', 'Bankéř', false)
+        const [raster, , , width] = draws.at(-1)
+        assert.equal(width, 'Harlan Forge'.length * 8 + 12)
+        assert.equal(raster.width, width * dpr)
+        assert.deepEqual(strokedText.slice(-2), ['Harlan Forge', '[Bankéř]'])
+        assert.deepEqual(filledText.slice(-2), ['Harlan Forge', '[Bankéř]'])
+    }
     const labelPaints = paints
     const initialAllocations = allocations
     const initialDraws = draws.length
-    overlay.renderNpcLabel(npc, {x: 180, y: 260}, 'Merchant', 'Trader', false)
+    overlay.renderNpcLabel(npc, {x: 180, y: 260}, 'Harlan Forge', 'Bankéř', false)
     assert.equal(paints, labelPaints)
     assert.equal(draws.at(-1)[0], draws.at(-2)[0])
-    overlay.renderName({x: 150, y: 250}, 'Skeleton', false, 'ENEMY', true)
+    view.ctx.measureText = text => ({width: text.length * 8})
+    overlay.renderName({x: 150, y: 250}, 'Skeleton', 'ENEMY', true)
     assert.equal(strokedText.at(-1), 'Skeleton')
-    overlay.renderScaledOutlinedText(180, 260, 'Skeleton', false, 'ENEMY', view.fontSize, 1.17, .4)
+    overlay.renderScaledOutlinedText(180, 260, 'Skeleton', 'ENEMY', view.fontSize, 1.17, .4)
     assert.equal(view.ctx.globalAlpha, .4)
-    overlay.renderScaledOutlinedText(180, 260, 'Skeleton', false, 'ALLY', view.fontSize, 1, 1, false, '#58ef83')
+    overlay.renderScaledOutlinedText(180, 260, 'Skeleton', 'ALLY', view.fontSize, 1, 1, false, '#58ef83')
     assert.equal(view.ctx.fillStyle, '#58ef83')
     assert.equal(draws.length, initialDraws + 1)
     assert.equal(allocations, initialAllocations)
@@ -2003,15 +2052,15 @@ test('ground item labels use rarity colors at full opacity and during fades', ()
     let alpha = 1
     overlay.getTemporaryNameAlpha = () => alpha
     const drawn = []
-    overlay.renderOutlinedText = (_x, _y, text, _tight, relation, _size, _pos, alpha, color, gradient) =>
+    overlay.renderOutlinedText = (_x, _y, text, relation, _size, _pos, alpha, color, gradient) =>
         drawn.push({text, relation, alpha, color, gradient})
-    overlay.renderGroundItemName(blue, 1000, 100, false)
+    overlay.renderGroundItemName(blue, 1000, 100)
     alpha = 0.4
-    overlay.renderGroundItemName(green, 1000, 100, true)
-    overlay.renderGroundItemName(plain, 1000, 100, false)
-    overlay.renderGroundItemName(essence, 1000, 100, false)
-    overlay.renderGroundItemName(gold, 1000, 100, false)
-    overlay.renderGroundItemName(blue, 99, 100, false)
+    overlay.renderGroundItemName(green, 1000, 100)
+    overlay.renderGroundItemName(plain, 1000, 100)
+    overlay.renderGroundItemName(essence, 1000, 100)
+    overlay.renderGroundItemName(gold, 1000, 100)
+    overlay.renderGroundItemName(blue, 99, 100)
     assert.deepEqual(drawn, [
         {text: 'Silver Halberd', relation: 'NEUTRAL', alpha: 1, color: 'rgb(145, 205, 255)', gradient: false},
         {text: 'Silver Halberd', relation: 'NEUTRAL', alpha: 0.4, color: 'rgb(148, 194, 152)', gradient: false},
@@ -2042,12 +2091,12 @@ test('overlay manager shares its view, routes events and preserves frame and res
         renderDamagedBars() { calls.push('hp') }
         renderMonsterAggroAlerts() { calls.push('aggro') }
     }
-    const ctx = {clearRect() { calls.push('clear') }, setTransform() {}}
+    const ctx = {clearRect() { calls.push('clear') }, setTransform(...args) { this.transform = args }}
     const canvas = {clientWidth: 800, clientHeight: 600, getContext: () => ctx}
     const {OverlayManager: overlay} = loadModule('gui/overlay/overlayManager.ts', {
         '@/gui/overlay/overlayLabels': {OverlayLabels},
         '@/gui/overlay/overlayIndicators': {OverlayIndicators},
-        '@/gui/canvasTextUtils': {CanvasTextUtils: {computeLetterSpacingFix: () => -2}},
+        '@/gui/canvasTextUtils': loadModule('gui/canvasTextUtils.ts'),
         '@/data/myPlayer': {MyPlayer: {myChar: {hpPercent: 100}}},
         '@/gui/uiIconManager': {UiIconManager: {getUrl: url => url}},
         '@/gui/overlay/targetSelector': {TargetSelector: {
@@ -2071,8 +2120,7 @@ test('overlay manager shares its view, routes events and preserves frame and res
     overlay.onResize()
     assert.equal(canvas.width, 1600)
     assert.equal(canvas.height, 1200)
-    assert.equal(labels.view.letterSpacingFix, -2)
-    assert.equal(overlay.letterSpacingFix, -2)
+    assert.deepEqual(ctx.transform, [2, 0, 0, 2, 0, 0])
     for (const [method, label] of [['renderDamageNumbers', 'damage'], ['renderItemGainNumbers', 'items']]) {
         overlay[method] = () => calls.push(label)
     }

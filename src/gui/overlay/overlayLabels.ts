@@ -1,8 +1,9 @@
 import {getRelationColor} from '@/gui/combatColors'
 import {itemRarityColorTokens} from '@/gui/itemRarityColors'
 import { Vector3 } from '@babylonjs/core'
-import { CanvasTextUtils, createOverlayRaster, removeExpiredOverlayEntries } from '@/gui/canvasTextUtils'
+import { getDarkenedColor, createOverlayRaster, removeExpiredOverlayEntries } from '@/gui/canvasTextUtils'
 import type { OverlayCanvasView } from '@/gui/canvasTextUtils'
+import type { OverlayIndicators } from '@/gui/overlay/overlayIndicators'
 import { MonsterManager } from '@/babylon/monsters/monsterManager'
 import { CharacterManager } from '@/babylon/character/characterManager'
 import { NpcManager } from '@/babylon/npc/npcManager'
@@ -18,6 +19,13 @@ import { getQuestMarkerColor, QUEST_MARKER_STAR } from '@/gui/questMarkers'
 import { t } from '@/i18n'
 import type { NpcQuestMarker } from '@game/game/story/npcQuests'
 import type {EquipmentRarity} from '@game/character/items/enchantments'
+
+// Canvas text metrics are already in CSS pixels. Apply the display scale only
+// to the raster, and use the same font and kerning for measurement and painting.
+function setLabelFont(ctx: CanvasRenderingContext2D, size: number) {
+    ctx.font = `${size}px "Roboto", Arial, sans-serif`
+    ctx.fontKerning = 'normal'
+}
 
 interface SpeechBubble {
     color?: string
@@ -40,7 +48,7 @@ export class OverlayLabels {
     private fontListenerInitialized = false
     private groundItemRarityColors: Partial<Record<EquipmentRarity, string>> = {}
 
-    constructor(private readonly view: OverlayCanvasView) {}
+    constructor(private readonly view: OverlayCanvasView, private readonly indicators: OverlayIndicators) {}
 
     initialize() {
         const theme = getComputedStyle(document.documentElement)
@@ -91,11 +99,9 @@ export class OverlayLabels {
         const text = data.text.trim()
         if (!text) return
         // Measure on the same kind of offscreen canvas used for rasterization.
-        // The mobile spacing correction belongs only to direct overlay text.
         const {ctx} = createOverlayRaster(1, 1)
-        ctx.font = `${Math.max(12, this.view.fontSize - 2)}px "Roboto", Arial, sans-serif`
-        ctx.fontKerning = 'normal'
-        const textWidth = (value: string) => CanvasTextUtils.getTextWidth(ctx, value, false)
+        setLabelFont(ctx, Math.max(12, this.view.fontSize - 2))
+        const textWidth = (value: string) => ctx.measureText(value).width
         const lines: string[] = []
         let line = ''
         // Prefer word boundaries; split oversized words by Unicode code point.
@@ -126,16 +132,14 @@ export class OverlayLabels {
     prepareSpeechBubble(bubble: SpeechBubble) {
         const size = Math.max(12, this.view.fontSize - 2)
         const {canvas, ctx} = createOverlayRaster(1, 1)
-        ctx.font = `${size}px "Roboto", Arial, sans-serif`
-        ctx.fontKerning = 'normal'
-        bubble.width = Math.max(...bubble.lines.map(line => CanvasTextUtils.getTextWidth(ctx, line, false))) + 20
+        setLabelFont(ctx, size)
+        bubble.width = Math.max(...bubble.lines.map(line => ctx.measureText(line).width)) + 20
         bubble.height = bubble.lines.length * (size + 4) + 14
         const dpr = window.devicePixelRatio || 1
         canvas.width = Math.ceil(bubble.width * dpr)
         canvas.height = Math.ceil(bubble.height * dpr)
         ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
-        ctx.font = `${size}px "Roboto", Arial, sans-serif`
-        ctx.fontKerning = 'normal'
+        setLabelFont(ctx, size)
         ctx.textBaseline = 'middle'
         ctx.fillStyle = 'rgba(40, 38, 32, 0.4)'
         ctx.beginPath()
@@ -179,7 +183,7 @@ export class OverlayLabels {
         ctx.restore()
     }
 
-    renderNames(time: number, tightText: boolean) {
+    renderNames(time: number) {
         MonsterManager.visibleMonsters.forEach((id) => {
             const monster = MonsterManager.monsters.get(id)
             if (monster && monster.nameDisplayTime > time) {
@@ -193,7 +197,7 @@ export class OverlayLabels {
                         time,
                         selected ? TargetSelector.selectedTime : time,
                     )
-                    this.renderName(pos, monster.mobType.name, tightText, monster.getRelationToMyPlayer(), true, scale, alpha)
+                    this.renderName(pos, monster.mobType.name, monster.getRelationToMyPlayer(), true, scale, alpha)
                 }
             }
         })
@@ -206,7 +210,7 @@ export class OverlayLabels {
 
             const pos = char.getNameTextNodeScreenPosition()
             if (pos) {
-                this.renderCharacterLabel(pos, char, time, tightText)
+                this.renderCharacterLabel(pos, char, time)
             }
         })
 
@@ -234,22 +238,22 @@ export class OverlayLabels {
         if (MyPlayer.myChar.nameDisplayTime > time || MyPlayer.myChar.activeTimedAction) {
             const pos = MyPlayer.myChar.getNameTextNodeScreenPosition()
             if (pos) {
-                this.renderCharacterLabel(pos, MyPlayer.myChar, time, tightText)
+                this.renderCharacterLabel(pos, MyPlayer.myChar, time)
             }
         }
 
         const nearestItem = GroundItemsManager.nearbyItem
         const hoveredItem = GroundItemsManager.hoveredItem
         if (nearestItem && nearestItem !== hoveredItem) {
-            this.renderGroundItemName(nearestItem, nearestItem.nameDisplayTime, time, tightText)
+            this.renderGroundItemName(nearestItem, nearestItem.nameDisplayTime, time)
         }
         if (hoveredItem) {
             this.renderGroundItemName(hoveredItem, Math.max(hoveredItem.nameDisplayTime,
-                GroundItemsManager.hoverNameDisplayTime), time, tightText)
+                GroundItemsManager.hoverNameDisplayTime), time)
         }
     }
 
-    renderGroundItemName(item: NonNullable<typeof GroundItemsManager.nearbyItem>, displayUntil: number, time: number, tightText: boolean) {
+    renderGroundItemName(item: NonNullable<typeof GroundItemsManager.nearbyItem>, displayUntil: number, time: number) {
         if (displayUntil > time) {
             const pos = item.getNameTextNodeScreenPosition()
             let displayName = item.gold ? t('currency.goldPile', {amount: item.gold}) : item.item?.name
@@ -264,12 +268,12 @@ export class OverlayLabels {
                 const alpha = this.getTemporaryNameAlpha(item, displayUntil, time)
                 const rarity = item.item?.rarity
                 const color = rarity ? this.groundItemRarityColors[rarity] ?? null : null
-                this.renderName(pos, displayName, tightText, 'NEUTRAL', !color, 1, alpha, color)
+                this.renderName(pos, displayName, 'NEUTRAL', !color, 1, alpha, color)
             }
         }
     }
 
-    renderCharacterLabel(pos: Vector3, char: Character, time: number, tightText: boolean) {
+    renderCharacterLabel(pos: Vector3, char: Character, time: number) {
         if (!Number.isFinite(pos.x) || !Number.isFinite(pos.y)) {
             return
         }
@@ -285,24 +289,24 @@ export class OverlayLabels {
         const basePos = new Vector3(pos.x, pos.y, pos.z)
         const nameFontSize = this.view.fontSize
         const actionFontSize = Math.max(12, this.view.fontSize - 2)
-        const spacingFix = this.view.letterSpacingFix
-        const nameWidth = name ? CanvasTextUtils.getTextWidth(ctx, name, tightText, spacingFix) : 0
-        const actionWidth = actionName ? CanvasTextUtils.getTextWidth(ctx, actionName, tightText, spacingFix) : 0
-        const maxWidth = Math.max(nameWidth, actionWidth)
+        const actionText = actionName ? '* ' + actionName + ' *' : ''
+        if (name) setLabelFont(ctx, nameFontSize)
+        const nameWidth = name ? ctx.measureText(name).width : 0
+        if (actionText) setLabelFont(ctx, actionFontSize)
+        const actionWidth = actionText ? ctx.measureText(actionText).width : 0
+        const progress = char === MyPlayer.myChar && char.activeTimedAction?.hasTimer() ? char.activeTimedAction : null
+        const maxWidth = Math.max(nameWidth, actionWidth, progress ? this.indicators.barWidth : 0)
         const textLines = (name ? 1 : 0) + (actionName ? 1 : 0)
         const blockHeight = textLines === 2 ? nameFontSize + actionFontSize + 10 : Math.max(nameFontSize, actionFontSize) + 6
-        const showProgressBar = char === MyPlayer.myChar && !!char.activeTimedAction?.hasTimer()
-        const progressBarHeight = showProgressBar ? 8 : 0
-        const totalHeight = blockHeight + progressBarHeight + (progressBarHeight > 0 ? 4 : 0)
+        const totalHeight = blockHeight + (progress ? this.indicators.barHeight + 4 : 0)
 
         ViewportManager.movePositionToScreen(basePos, maxWidth / 2, totalHeight + 10)
 
-        let currentTextY = basePos.y - totalHeight + nameFontSize / 2
-        if (showProgressBar && char.activeTimedAction) {
-            this.renderTimedActionProgressBar(basePos.x, currentTextY - 12, char.activeTimedAction.getProgressPercent(time))
-            currentTextY += 12
+        if (progress) {
+            this.indicators.renderBar(basePos.x, basePos.y - totalHeight, progress.getProgressPercent(time), 'progress')
         }
 
+        let currentTextY = basePos.y - blockHeight + nameFontSize / 2
         if (name) {
             const selected = TargetSelector.target === char
             const scale = selected ? this.getSelectedNamePopScale(TargetSelector.selectedTime, time) : 1
@@ -312,21 +316,20 @@ export class OverlayLabels {
                 time,
                 selected ? TargetSelector.selectedTime : time,
             )
-            this.renderScaledOutlinedText(basePos.x, currentTextY, name, tightText, char.getRelationToMyPlayer(), nameFontSize, scale, alpha,
+            this.renderScaledOutlinedText(basePos.x, currentTextY, name, char.getRelationToMyPlayer(), nameFontSize, scale, alpha,
                 true, isPartyTarget(char) ? PARTY_TARGET_COLOR : null)
             currentTextY += actionName ? nameFontSize / 2 + actionFontSize / 2 + 6 : 0
         }
 
         if (actionName) {
             const actionTextAlpha = 0.5 + ((Math.sin(time / 220) + 1) / 2) * 0.5
-            this.renderOutlinedText(basePos.x, currentTextY, '* ' + actionName + ' *', tightText, 'NEUTRAL', actionFontSize, undefined, actionTextAlpha, null, true)
+            this.renderOutlinedText(basePos.x, currentTextY, actionText, 'NEUTRAL', actionFontSize, undefined, actionTextAlpha, null, true)
         }
     }
 
     renderName(
         pos: Vector3,
         name: string,
-        tightText: boolean,
         relation: 'ALLY' | 'ENEMY' | 'NEUTRAL',
         useGradient: boolean = false,
         scale: number = 1,
@@ -337,17 +340,16 @@ export class OverlayLabels {
             return
         }
         if (scale === 1 && alpha === 1) {
-            this.renderOutlinedText(pos.x, pos.y - 6, name, tightText, relation, this.view.fontSize, pos, 1, color, useGradient)
+            this.renderOutlinedText(pos.x, pos.y - 6, name, relation, this.view.fontSize, pos, 1, color, useGradient)
             return
         }
-        this.renderScaledOutlinedText(pos.x, pos.y - 6, name, tightText, relation, this.view.fontSize, scale, alpha, useGradient, color)
+        this.renderScaledOutlinedText(pos.x, pos.y - 6, name, relation, this.view.fontSize, scale, alpha, useGradient, color)
     }
 
     renderScaledOutlinedText(
         x: number,
         y: number,
         text: string,
-        tightText: boolean,
         relation: 'ALLY' | 'ENEMY' | 'NEUTRAL',
         fontSize: number,
         scale: number,
@@ -356,14 +358,14 @@ export class OverlayLabels {
         color: string | null = null,
     ) {
         if (scale === 1) {
-            this.renderOutlinedText(x, y, text, tightText, relation, fontSize, undefined, alpha, color, useGradient)
+            this.renderOutlinedText(x, y, text, relation, fontSize, undefined, alpha, color, useGradient)
             return
         }
         const ctx = this.view.ctx!
         ctx.save()
         ctx.translate(x, y)
         ctx.scale(scale, scale)
-        this.renderOutlinedText(0, 0, text, tightText, relation, fontSize, undefined, alpha, color, useGradient)
+        this.renderOutlinedText(0, 0, text, relation, fontSize, undefined, alpha, color, useGradient)
         ctx.restore()
     }
 
@@ -372,10 +374,10 @@ export class OverlayLabels {
         if (!Number.isFinite(pos.x) || !Number.isFinite(pos.y)) return
 
         const dpr = window.devicePixelRatio || 1
-        const {fontSize, letterSpacingFix} = this.view
+        const {fontSize} = this.view
         let label = this.npcLabels.get(actor)
         if (!label || label.name !== name || label.title !== title || label.selected !== selected ||
-            label.questStatus !== questStatus || label.fontSize !== fontSize || label.letterSpacingFix !== letterSpacingFix || label.dpr !== dpr) {
+            label.questStatus !== questStatus || label.fontSize !== fontSize || label.dpr !== dpr) {
             label = this.createNpcLabel(name, title, selected, questStatus, dpr)
             this.npcLabels.set(actor, label)
         }
@@ -387,18 +389,16 @@ export class OverlayLabels {
     }
 
     private createNpcLabel(name: string, title: string, selected: boolean, questStatus: NpcQuestMarker['status'] | undefined, dpr: number) {
-        const {fontSize, letterSpacingFix} = this.view
-        const tight = letterSpacingFix !== 0
+        const {fontSize} = this.view
         const {ctx, canvas} = createOverlayRaster(1, 1)
         const titleSize = Math.max(12, fontSize - 2)
         const titleText = title ? '[' + title + ']' : ''
-        const measure = (text: string) => CanvasTextUtils.getTextWidth(ctx, text, tight, letterSpacingFix)
-        ctx.font = fontSize + 'px "Roboto", Arial, sans-serif'
-        const nameWidth = measure(name)
-        const starWidth = questStatus ? measure(QUEST_MARKER_STAR) : 0
+        setLabelFont(ctx, fontSize)
+        const nameWidth = ctx.measureText(name).width
+        const starWidth = questStatus ? ctx.measureText(QUEST_MARKER_STAR).width : 0
         const markerWidth = questStatus ? starWidth + 4 : 0
-        ctx.font = titleSize + 'px "Roboto", Arial, sans-serif'
-        const halfWidth = Math.max(nameWidth + markerWidth, title ? measure(titleText) : 0) / 2
+        setLabelFont(ctx, titleSize)
+        const halfWidth = Math.max(nameWidth + markerWidth, title ? ctx.measureText(titleText).width : 0) / 2
         const height = fontSize + (title ? titleSize + 6 : 0)
         const padding = 6
         canvas.width = Math.ceil((halfWidth + padding) * dpr) * 2
@@ -409,16 +409,16 @@ export class OverlayLabels {
         const alpha = selected ? 1 : 0.6
         if (questStatus) {
             const starX = x - (nameWidth + markerWidth - starWidth) / 2
-            this.renderOutlinedText(starX, y, QUEST_MARKER_STAR, tight, 'NEUTRAL', fontSize,
+            this.renderOutlinedText(starX, y, QUEST_MARKER_STAR, 'NEUTRAL', fontSize,
                 undefined, 1, getQuestMarkerColor(questStatus), false, ctx)
         }
-        this.renderOutlinedText(x + markerWidth / 2, y, name, tight, 'NEUTRAL', fontSize, undefined, alpha, null, true, ctx)
+        this.renderOutlinedText(x + markerWidth / 2, y, name, 'NEUTRAL', fontSize, undefined, alpha, null, true, ctx)
         if (title) {
-            this.renderOutlinedText(x, padding + fontSize + 6 + titleSize / 2, titleText, tight,
+            this.renderOutlinedText(x, padding + fontSize + 6 + titleSize / 2, titleText,
                 'NEUTRAL', titleSize, undefined, alpha, '#e9dabe', true, ctx)
         }
         const baseline = title ? height + padding : y + 6
-        return {canvas, name, title, selected, questStatus, dpr, fontSize, letterSpacingFix, halfWidth, height, baseline}
+        return {canvas, name, title, selected, questStatus, dpr, fontSize, halfWidth, height, baseline}
     }
 
 
@@ -426,7 +426,6 @@ export class OverlayLabels {
         x: number,
         y: number,
         text: string,
-        tightText: boolean,
         relation: 'ALLY' | 'ENEMY' | 'NEUTRAL',
         fontSize: number,
         pos?: Vector3,
@@ -440,22 +439,18 @@ export class OverlayLabels {
         }
 
         const ctx = renderCtx ?? this.view.ctx!
-        ctx.font = `${fontSize}px "Roboto", Arial, sans-serif`
-        ctx.fontKerning = 'normal'
+        setLabelFont(ctx, fontSize)
         ctx.textBaseline = 'middle'
 
-        const spacingFix = this.view.letterSpacingFix
-        const textWidth = CanvasTextUtils.getTextWidth(ctx, text, tightText, spacingFix)
-
         if (pos) {
-            ViewportManager.movePositionToScreen(pos, textWidth / 2, fontSize + 10)
+            ViewportManager.movePositionToScreen(pos, ctx.measureText(text).width / 2, fontSize + 10)
         }
 
         const fillColor = color || getRelationColor(relation)
         if (useGradient) {
             const fillGradient = ctx.createLinearGradient(x, y - fontSize * 0.75, x, y + fontSize * 0.25)
             fillGradient.addColorStop(0, fillColor)
-            fillGradient.addColorStop(1, CanvasTextUtils.getDarkenedColor(fillColor, 0.86))
+            fillGradient.addColorStop(1, getDarkenedColor(fillColor, 0.86))
             ctx.fillStyle = fillGradient
         } else {
             ctx.fillStyle = fillColor
@@ -463,43 +458,12 @@ export class OverlayLabels {
         ctx.strokeStyle = 'rgba(0, 0, 0, 0.85)'
         ctx.lineWidth = 3
 
-        if (tightText) {
-            const textStartX = x - textWidth / 2
-            ctx.textAlign = 'left'
-            let cursorX = textStartX
-            ctx.save()
-            ctx.globalAlpha = textAlpha
-            for (const ch of text) {
-                ctx.strokeText(ch, cursorX, y)
-                cursorX += ctx.measureText(ch).width + spacingFix
-            }
-            CanvasTextUtils.drawText(ctx, text, textStartX, y, true, spacingFix)
-            ctx.restore()
-        } else {
-            ctx.textAlign = 'center'
-            ctx.save()
-            ctx.globalAlpha = textAlpha
-            ctx.strokeText(text, x, y)
-            ctx.fillText(text, x, y)
-            ctx.restore()
-        }
-    }
-
-    renderTimedActionProgressBar(centerX: number, y: number, percent: number) {
-        const ctx = this.view.ctx!
-        const barWidth = 50
-        const barHeight = 6
-        const x = centerX - barWidth / 2
-
-        ctx.fillStyle = 'rgba(0, 0, 0, 0.5)'
-        ctx.fillRect(x, y, barWidth, barHeight)
-
-        const fillWidth = (barWidth - 2) * (percent / 100)
-        const fillGradient = ctx.createLinearGradient(x + 1, y, x + 1 + fillWidth, y)
-        fillGradient.addColorStop(0, 'rgba(145, 107, 28, 0.82)')
-        fillGradient.addColorStop(1, 'rgba(240, 210, 90, 0.85)')
-        ctx.fillStyle = fillGradient
-        ctx.fillRect(x + 1, y + 1, fillWidth, barHeight - 2)
+        ctx.textAlign = 'center'
+        ctx.save()
+        ctx.globalAlpha = textAlpha
+        ctx.strokeText(text, x, y)
+        ctx.fillText(text, x, y)
+        ctx.restore()
     }
 
     invalidateTextRasters() {
