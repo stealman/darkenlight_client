@@ -5,7 +5,7 @@ import { startAutoAttack, finishAutoAttack, breakAutoAttack, startGathering, fin
 import { Attackable } from '@/GameManager'
 import { TransformNode, Vector3 } from '@babylonjs/core'
 import { AudioManager, FootStepTypes } from '@/babylon/audio/audioManager'
-import { BodySoundTypes, WeaponSoundTypes } from '@/babylon/audio/combatSoundTypes'
+import { BodySoundTypes, MonsterSoundTypes, WeaponSoundTypes } from '@/babylon/audio/combatSoundTypes'
 import { WorldDataManager } from '@/data/worldDataManager'
 import { StepMarksRenderer } from '@/babylon/world/stepMarksRenderer'
 import { ViewportManager } from '@/utils/viewport'
@@ -677,6 +677,8 @@ class Character implements Attackable, EffectTarget {
             return
         }
         this.dead = true
+        const voice = this.gender === 'F' ? MonsterSoundTypes.HUMAN_FEMALE : MonsterSoundTypes.HUMAN_MALE
+        AudioManager.playDeathRattle(voice, this.pos)
         this.clearTimedAction()
         this.autoAttackTarget = null
         this.autoAttackMessage = null

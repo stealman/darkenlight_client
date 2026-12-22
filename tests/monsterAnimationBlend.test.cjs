@@ -2,6 +2,45 @@ const assert = require('node:assert/strict')
 const {test} = require('node:test')
 const {loadTsWithStubs} = require('./loadTsWithStubs.cjs')
 
+test('a humanoid recovers into a looping guard between shots and relaxes on aggro loss', () => {
+    const {MeshAnimation} = loadTsWithStubs('src/babylon/animations/animation.ts', {
+        '@/babylon/scene/renderer': {Renderer: {animationSpeedRatio: 1}},
+    })
+    const {MonsterModel} = loadTsWithStubs('src/babylon/monsters/monsterModel.ts')
+    const clip = (from, to) => new MeshAnimation({
+        start() {}, stop() {}, pause() {}, goToFrame() {}, setWeightForAllAnimatables() {},
+    }, from, to)
+    const idle = clip(425, 545), guard = clip(1100, 1190), shot = clip(575, 650)
+    const model = Object.assign(Object.create(MonsterModel.prototype), {
+        activeAnims: new Set(), mesh: {isEnabled: () => true}, isActive: () => true,
+        idleAnim: idle, combatIdleAnim: guard, template: {},
+    })
+    const tick = frames => { for (let i = 0; i < frames; i++) model.onAnimFrame() }
+    model.doIdle()
+    tick(16)
+    assert.ok(idle.running && !guard.running)
+    model.setHasAggro(true)
+    model.doIdle()
+    tick(16)
+    assert.ok(guard.running && guard.loop && !idle.running)
+    for (let i = 0; i < 2; i++) {
+        model.transitionToAnimation(shot, true)
+        tick(60)
+        assert.ok(shot.running && !guard.running, 'guard cannot interrupt arrow release')
+        tick(40)
+        assert.ok(!shot.running && guard.running && guard.weight === 1 && !idle.running)
+    }
+    model.setHasAggro(false)
+    model.doIdle()
+    tick(16)
+    assert.ok(idle.running && !guard.running)
+    model.setHasAggro(true)
+    model.isDying = true
+    model.transitionToAnimation(clip(300, 400), true)
+    tick(120)
+    assert.ok(!guard.running, 'a death clip cannot trigger recovery')
+})
+
 test('switching from walk to attack keeps the previous pose and blends over several frames', async () => {
     const core = await import('@babylonjs/core/index.js')
     const engine = new core.NullEngine()

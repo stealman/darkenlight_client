@@ -461,9 +461,7 @@ export class MonsterModel implements EquipBearer {
             : type === FootStepTypes.WATER
                 ? (running ? FootStepSpeeds.WATER_RUN : FootStepSpeeds.WATER_WALK)
                 : (running ? FootStepSpeeds.DIRT_RUN : FootStepSpeeds.DIRT_WALK)
-        sound.setPlaybackRate(playbackRate * speedRatio)
-        sound.setVolume((source.defaultVolume ?? 1) * volumeRatio * speedRatio)
-        if (!sound.isPlaying) sound.play()
+        AudioManager.updateFootstepSound(sound, playbackRate * speedRatio, (source.defaultVolume ?? 1) * volumeRatio * speedRatio)
     }
 
     private stopFootsteps(except?: Sound) {

@@ -1,34 +1,24 @@
 const {test} = require('node:test')
 const assert = require('node:assert/strict')
-const {readFileSync} = require('node:fs')
-const {join} = require('node:path')
-const ts = require('typescript')
-const vm = require('node:vm')
 const {loadTsWithStubs} = require('./loadTsWithStubs.cjs')
 
-test('reloading gathering sound banks replaces disposed sounds and every random variant plays', () => {
+test('reloading gathering sound banks replaces disposed sounds and every random variant plays', t => {
+    t.mock.method(Math, 'random', () => 0)
     let selected = 0
-    const callbacks = []
     class Sound {
-        constructor(name, url, scene, ready) {
+        constructor(name, url, scene) {
             Object.assign(this, {name, scene, plays: 0})
-            callbacks.push(ready)
         }
+        isReady() { return true }
         setVolume() {}
-        setPlaybackRate() {}
+        setPlaybackRate(rate) { assert.equal(rate, 0.92) }
         play() { assert.equal(this.scene.disposed, false); this.plays++ }
     }
-    const exports = {}
-    const dependencies = {
+    const {AudioManager: manager} = loadTsWithStubs('src/babylon/audio/audioManager.ts', {
         '@babylonjs/core': {Sound},
-        './combatSoundTypes': loadTsWithStubs('src/babylon/audio/combatSoundTypes.ts'),
         '@/utils/utils': {Utils: {rollDice: () => selected}},
         '@/babylon/audio/audioUtils': {AudioUtils: {getVolumeRatioByDistance: () => 1}},
-    }
-    vm.runInNewContext(ts.transpileModule(readFileSync(join(__dirname, '../src/babylon/audio/audioManager.ts'), 'utf8'), {
-        compilerOptions: {module: ts.ModuleKind.CommonJS},
-    }).outputText, {exports, require: name => dependencies[name] || {}})
-    const manager = exports.AudioManager
+    }, ['./combatSoundTypes'])
     const files = ['one.ogg', 'two.ogg', 'three.ogg', 'four.ogg']
     for (const [bank, play] of [[manager.miningSounds, 'playMiningSound'], [manager.lumberJackingSounds, 'playLumberJackingSound']]) {
         let previous
@@ -36,13 +26,110 @@ test('reloading gathering sound banks replaces disposed sounds and every random 
             if (previous) previous.disposed = true
             const scene = {disposed: false}
             manager.loadSoundArray(bank, files, 'gathering', scene, {volume: 1, playbackRate: 1})
-            callbacks.splice(0).forEach(ready => ready())
             assert.equal(bank.length, files.length)
             for (selected = 0; selected < files.length; selected++) manager[play]({})
             assert.ok(bank.every(sound => sound.scene === scene && sound.plays === 1))
             previous = scene
         }
     }
+})
+
+test('overlapping hits and monster sounds vary independently around their configured rates', t => {
+    const played = []
+    class Sound {
+        constructor(name, url, scene, ready, options) {
+            Object.assign(this, {name, url, rate: options.playbackRate, volume: options.volume})
+            this.onEndedObservable = {addOnce: callback => { this.end = callback }}
+        }
+        isReady() { return true }
+        getVolume() { return this.volume }
+        getPlaybackRate() { return this.rate }
+        setVolume(volume) { this.volume = volume }
+        setPlaybackRate(rate) { this.rate = rate }
+        clone() { return new Sound(this.name, this.url, null, null, {volume: this.volume, playbackRate: this.rate}) }
+        play() { this.isPlaying = true; played.push(this) }
+        dispose() { this.disposed = true }
+    }
+    const {AudioManager} = loadTsWithStubs('src/babylon/audio/audioManager.ts', {
+        '@babylonjs/core': {Sound},
+        '@/utils/utils': {Utils: {rollDice: () => 0}},
+        '@/babylon/audio/audioUtils': {AudioUtils: {getVolumeRatioByDistance: () => 0.5}},
+    }, ['./combatSoundTypes'])
+    AudioManager.loadCombatSounds({})
+    AudioManager.loadDeathRattleSound('SKELETON', 'death-skeleton.ogg', {}, {volume: 0.7, playbackRate: 0.85})
+    let roll = 0
+    t.mock.method(Math, 'random', () => roll)
+    AudioManager.playWeaponHit('SWORD', 'HARD', {}, true, 'fire')
+    AudioManager.playDeathRattle('SKELETON', {})
+    roll = 0.75
+    AudioManager.playWeaponHit('SWORD', 'HARD', {}, false, 'fire')
+    AudioManager.playDeathRattle('SKELETON', {})
+    assert.deepEqual(played.map(sound => sound.rate), [
+        1.1 * 0.6 * 0.92, 0.9, 0.85 * 0.9, 1.1 * 1.04, 1.05, 0.85 * 1.05,
+    ])
+    assert.equal(played[0].volume, 0.6 * 0.5 * 1.6)
+    assert.equal(played[3].volume, 0.6 * 0.5)
+    for (const clone of played.slice(1)) {
+        clone.end()
+        assert.ok(clone.disposed)
+    }
+    played[0].isPlaying = false
+    roll = 0.5
+    AudioManager.playWeaponHit('SWORD', 'HARD')
+    assert.equal(played.at(-1).rate, 1.1)
+})
+
+test('players, bots and guards use the correct voice once per death, never when loading a corpse', () => {
+    const sounds = []
+    const soundTypes = loadTsWithStubs('src/babylon/audio/combatSoundTypes.ts')
+    const {AudioManager} = loadTsWithStubs('src/babylon/audio/audioManager.ts', {
+        '@babylonjs/core': {Engine: {}, Sound: class {
+            constructor(name, url) { this.url = url }
+            setVolume() {}
+        }},
+        '@/settings/settings': {Settings: {volume: 0.5, ambientVolume: 0.5}},
+        './combatSoundTypes': soundTypes,
+    })
+    AudioManager.initialize({})
+    AudioManager.playSoundAt = (sound, pos) => sounds.push([sound.url, pos])
+    const {default: Character} = loadTsWithStubs('src/babylon/character/character.ts', {
+        '@/babylon/audio/audioManager': {AudioManager},
+        '@/babylon/audio/combatSoundTypes': soundTypes,
+    })
+    const {Guard} = loadTsWithStubs('src/babylon/npc/npc.ts', {
+        '@/babylon/character/character': {default: Character},
+    })
+    for (const [model, isBot] of [[Character, false], [Character, true], [Guard, false]]) {
+        const pos = {x: 2, y: 0, z: 1}
+        for (const [gender, voice] of [['M', 'male'], ['F', 'female']]) {
+            const actor = Object.assign(Object.create(model.prototype), {gender, isBot, pos, dead: true, serverMoveTargets: []})
+            actor.die()
+            assert.equal(sounds.length, 0)
+            actor.revive()
+            actor.die()
+            actor.die()
+            assert.deepEqual(sounds.splice(0), [[`./sounds/monster/death-human-${voice}.ogg`, pos]])
+        }
+    }
+})
+
+test('footsteps keep a stable variation as speed changes and reroll on restart', t => {
+    const {AudioManager} = loadTsWithStubs('src/babylon/audio/audioManager.ts', {}, ['./combatSoundTypes'])
+    const sound = {
+        play() { this.isPlaying = true },
+        setPlaybackRate(rate) { this.rate = rate },
+        setVolume() {},
+    }
+    let roll = 0
+    t.mock.method(Math, 'random', () => roll)
+    AudioManager.updateFootstepSound(sound, 1, 1)
+    assert.equal(sound.rate, 0.95)
+    roll = 0.75
+    AudioManager.updateFootstepSound(sound, 1.2, 1)
+    assert.equal(sound.rate, 1.2 * 0.95)
+    sound.isPlaying = false
+    AudioManager.updateFootstepSound(sound, 1, 1)
+    assert.equal(sound.rate, 1.025)
 })
 
 test('moving mutes already playing footsteps from other party members until the player stops', () => {
@@ -53,6 +140,7 @@ test('moving mutes already playing footsteps from other party members until the 
         '@/data/partyManager': {PartyManager: {state: {value: {members: [{id: 1}, {id: 2}]}}}},
     })
     const {CharacterModel} = loadTsWithStubs('src/babylon/character/characterModel.ts', {
+        '@/babylon/audio/audioManager': loadTsWithStubs('src/babylon/audio/audioManager.ts', {}, ['./combatSoundTypes']),
         '@/data/myPlayer': {MyPlayer: {myChar}},
         '@/gui/worldLoading': {worldLoading: {value: false}},
         '@/gui/overlay/partyTarget': partyTarget,
@@ -65,7 +153,6 @@ test('moving mutes already playing footsteps from other party members until the 
         }
         return Object.assign(Object.create(CharacterModel.prototype), {
             parent,
-            actualStepSound: null,
             footStepSounds: new Map([['dirt', sound]]),
             getStepSoundByTerrain: () => sound,
             getStepSoundParams: () => ({speed: 1, volume: 1}),
@@ -83,7 +170,6 @@ test('moving mutes already playing footsteps from other party members until the 
     for (const character of [own, party, stranger]) character.checkActiveStepSound()
     assert.equal(own.sound.isPlaying, true)
     assert.equal(party.sound.isPlaying, false)
-    assert.equal(party.actualStepSound, null)
     assert.equal(stranger.sound.isPlaying, true)
 
     playerAngle = null

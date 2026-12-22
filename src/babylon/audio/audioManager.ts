@@ -15,7 +15,16 @@ const menuTrackVolumeFactors = new WeakMap<Sound, number>()
 const spellSounds = new WeakMap<Scene, {casting: Sound, healingCasting: Sound, impact: Sound, healing: Sound, burningFlames: Sound}>()
 const SPELL_CASTING_REFERENCE_MS = 1000
 const SPELL_VOLUME_FACTOR = 0.7
+const MONSTER_RATE_VARIATION = 0.10
+const WEAPON_AND_GATHERING_RATE_VARIATION = 0.08
+const footstepRateFactors = new WeakMap<Sound, number>()
 let partyJoinSoundQueued = false
+
+type SoundVariant = Sound & {defaultVolume: number, defaultPlaybackRate: number}
+
+function randomRateFactor(variation: number) {
+    return 1 + (Math.random() * 2 - 1) * variation
+}
 
 export const AudioManager = {
     globalVolume: 0.5,
@@ -34,11 +43,11 @@ export const AudioManager = {
     ambientSounds: new Map<object, Sound>(),
     staticObjectSounds: new Map<string, Sound>(),
 
-    swordSwingSounds: [] as Sound[],
-    swordHitHardSounds: [] as Sound[],
-    swordHitMetalSounds: [] as Sound[],
-    boneHitSounds: [] as Sound[],
-    swordBlockSounds: [] as Sound[],
+    swordSwingSounds: [] as SoundVariant[],
+    swordHitHardSounds: [] as SoundVariant[],
+    swordHitMetalSounds: [] as SoundVariant[],
+    boneHitSounds: [] as SoundVariant[],
+    swordBlockSounds: [] as SoundVariant[],
 
     guiButtonClickSound: null as Sound | null,
     guiButtonToggleOnSound: null as Sound | null,
@@ -68,8 +77,8 @@ export const AudioManager = {
     menuMusic: null as Sound | null,
     menuMusicFadeTimer: null as ReturnType<typeof setTimeout> | null,
 
-    miningSounds: [] as Sound[],
-    lumberJackingSounds: [] as Sound[],
+    miningSounds: [] as SoundVariant[],
+    lumberJackingSounds: [] as SoundVariant[],
     craftingSounds: new Map<string, Sound>(),
 
     campingSound: null as Sound | null,
@@ -129,10 +138,13 @@ export const AudioManager = {
         this.loadSoundArray(this.swordBlockSounds, ["block-sword1.ogg", "block-sword2.ogg"], "swordBlockSound", scene, { volume: 0.5, playbackRate: 0.9 } );
 
         // Death rattles
+        this.loadDeathRattleSound(MonsterSoundTypes.HUMAN_MALE, 'death-human-male.ogg', scene, {volume: 1, playbackRate: 1})
+        this.loadDeathRattleSound(MonsterSoundTypes.HUMAN_FEMALE, 'death-human-female.ogg', scene, {volume: 1, playbackRate: 1})
         this.loadDeathRattleSound(MonsterSoundTypes.SKELETON, "death-skeleton.ogg", scene, { volume: 0.7, playbackRate: 0.85 } );
         this.loadDeathRattleSound(MonsterSoundTypes.CAT, "death-cat.ogg", scene, { volume: 0.3, playbackRate: 1 } );
         this.loadDeathRattleSound(MonsterSoundTypes.DEER, "death-deer.ogg", scene, { volume: 0.8, playbackRate: 1 } );
         this.loadDeathRattleSound(MonsterSoundTypes.ZOMBIE, "death-zombie.ogg", scene, { volume: 1, playbackRate: 1 } );
+        this.loadDeathRattleSound(MonsterSoundTypes.KOBOLD, "death-kobold.ogg", scene, { volume: 1, playbackRate: 1 } );
         this.loadDeathRattleSound(MonsterSoundTypes.WRAITH, "death-wraith.ogg", scene, { volume: 0.6, playbackRate: 1 } );
         this.loadDeathRattleSound(MonsterSoundTypes.SPIDER, "death-spider.ogg", scene, { volume: 1, playbackRate: 1 } );
         this.loadDeathRattleSound(MonsterSoundTypes.RAT, "death-rat.ogg", scene, { volume: 0.75, playbackRate: 1 } );
@@ -402,32 +414,22 @@ export const AudioManager = {
         this.loadMonsterAttackSound(MonsterAttackSoundTypes.LIGHTNING, 'common-att-lightning.ogg', scene, {volume: 1.035, playbackRate: 1})
     },
 
-    loadSoundArray(targetArray: Sound[], fileNames: string[], soundName: string, scene: Scene, options: { volume: number, playbackRate: number }): void {
+    loadSoundArray(targetArray: SoundVariant[], fileNames: string[], soundName: string, scene: Scene, options: { volume: number, playbackRate: number }): void {
         // Scene teardown disposes the old sounds; never keep them in random selection.
         targetArray.length = 0
         fileNames.forEach((file, index) => {
-            const sound = new Sound(soundName + index, AudioManager.BASE_PATH_SFX + file, scene, function() {
-                sound['loaded'] = true;
-                sound['defaultVolume'] = options.volume;
-                sound['defaultPlaybackRate'] = options.playbackRate;
-            }, options);
-            targetArray.push(sound);
+            const sound = new Sound(soundName + index, this.BASE_PATH_SFX + file, scene, undefined, options)
+            targetArray.push(Object.assign(sound, {defaultVolume: options.volume, defaultPlaybackRate: options.playbackRate}))
         });
     },
 
     loadDeathRattleSound (type: string, fileName: string, scene: Scene, options: { volume: number, playbackRate: number }) {
-        const sound = new Sound("deathRattle" + type, AudioManager.BASE_PATH_MONSTER + fileName, scene, function() {
-            sound['loaded'] = true;
-            sound['defaultVolume'] = options.volume;
-        }, options);
-        this.deathRattleSounds.set(type, sound);
+        const sound = new Sound('deathRattle' + type, this.BASE_PATH_MONSTER + fileName, scene, undefined, options)
+        this.deathRattleSounds.set(type, sound)
     },
 
     loadMonsterAttackSound(type: string, fileName: string, scene: Scene, options: { volume: number, playbackRate: number }) {
-        const sound = new Sound("monsterAttack" + type, AudioManager.BASE_PATH_MONSTER + fileName, scene, function() {
-            sound['loaded'] = true
-            sound['defaultVolume'] = options.volume
-        }, options)
+        const sound = new Sound('monsterAttack' + type, this.BASE_PATH_MONSTER + fileName, scene, undefined, options)
         this.monsterAttackSounds.set(type, sound)
     },
 
@@ -468,6 +470,14 @@ export const AudioManager = {
             }
         }, options);
         this.staticObjectSounds.set(type, sound);
+    },
+
+    updateFootstepSound(sound: Sound, speed: number, volume: number) {
+        // Keep the variation stable while the loop follows movement speed.
+        if (!sound.isPlaying) footstepRateFactors.set(sound, randomRateFactor(0.05))
+        sound.setPlaybackRate(speed * (footstepRateFactors.get(sound) ?? 1))
+        sound.setVolume(volume)
+        if (!sound.isPlaying) sound.play()
     },
 
     playWeaponSwing(type: string, position?: Vector3, emphasized: boolean = false) {
@@ -629,23 +639,17 @@ export const AudioManager = {
         sound.stop()
     },
 
-    playRandomSound(soundArray: Sound[], volumeRatio: number = 1, playbackRateMultiplier: number = 1, volumeMultiplier: number = 1) {
+    playRandomSound(soundArray: SoundVariant[], volumeRatio: number = 1, playbackRateMultiplier: number = 1, volumeMultiplier: number = 1) {
         const sourceSound = soundArray[Utils.rollDice(soundArray.length, true)]
-        if (!sourceSound?.['loaded']) {
-            return
-        }
+        if (!sourceSound?.isReady() || volumeRatio <= 0) return
 
-        const modifiedPlayback = playbackRateMultiplier !== 1 || volumeMultiplier !== 1
-        const sound = modifiedPlayback ? sourceSound.clone() : sourceSound
-        if (!sound) {
-            return
-        }
-
+        // A Babylon clone shares the audio buffer but has independent rate and gain.
+        const sound = sourceSound.isPlaying ? sourceSound.clone() : sourceSound
+        if (!sound) return
         sound.setVolume(Math.min(2, sourceSound.defaultVolume * volumeRatio * volumeMultiplier))
-        sound.setPlaybackRate((sourceSound['defaultPlaybackRate'] ?? 1) * playbackRateMultiplier)
-        if (modifiedPlayback) {
-            sound.onEndedObservable.addOnce(() => sound.dispose())
-        }
+        const baseRate = sourceSound.defaultPlaybackRate * playbackRateMultiplier
+        sound.setPlaybackRate(baseRate * randomRateFactor(WEAPON_AND_GATHERING_RATE_VARIATION))
+        if (sound !== sourceSound) sound.onEndedObservable.addOnce(() => sound.dispose())
         sound.play()
     },
 
@@ -711,13 +715,14 @@ export const AudioManager = {
         return this.playSoundAt(this.craftingSounds.get(type) ?? null, position)
     },
 
-    playSoundAt(sourceSound: (Sound & {defaultVolume?: number}) | null, position?: Vector3, delaySeconds = 0): (() => void) | undefined {
+    playSoundAt(sourceSound: (Sound & {defaultVolume?: number}) | null, position?: Vector3, delaySeconds = 0, rateVariation = 0): (() => void) | undefined {
         if (!sourceSound?.isReady()) return
         const volume = (sourceSound.defaultVolume ?? sourceSound.getVolume()) * (position ? AudioUtils.getVolumeRatioByDistance(position) : 1)
         if (volume <= 0) return
         const sound = sourceSound.clone()
         if (!sound) return
         sound.setVolume(volume)
+        if (rateVariation) sound.setPlaybackRate(sourceSound.getPlaybackRate() * randomRateFactor(rateVariation))
         let disposed = false
         const dispose = () => {
             if (disposed) return
@@ -730,14 +735,7 @@ export const AudioManager = {
     },
 
     playDeathRattle(type: string, position: Vector3) {
-        const sound = this.deathRattleSounds.get(type)
-        if (!sound) return
-
-        const ratio = AudioUtils.getVolumeRatioByDistance(position)
-        sound.setVolume(sound.defaultVolume * ratio)
-        if (sound['loaded']) {
-            sound.play();
-        }
+        this.playSoundAt(this.deathRattleSounds.get(type) ?? null, position, 0, MONSTER_RATE_VARIATION)
     },
 
     playGuiButtonClick() {
@@ -817,7 +815,7 @@ export const AudioManager = {
 
     playMonsterAttack(type: string | null, position?: Vector3) {
         if (type == null) return
-        this.playSoundAt(this.monsterAttackSounds.get(type) ?? null, position)
+        this.playSoundAt(this.monsterAttackSounds.get(type) ?? null, position, 0, MONSTER_RATE_VARIATION)
     },
 
     playDeath() {

@@ -439,7 +439,7 @@ export const MonsterTypes = {
         WeaponSoundTypes.BONE,
         BodySoundTypes.HARD,
         null,
-        MonsterSoundTypes.ZOMBIE,
+        MonsterSoundTypes.KOBOLD,
         null,
     ),
 
@@ -457,7 +457,7 @@ export const MonsterTypes = {
         WeaponSoundTypes.BONE,
         BodySoundTypes.HARD,
         null,
-        MonsterSoundTypes.ZOMBIE,
+        MonsterSoundTypes.KOBOLD,
         MonsterAATypes.RANGED_ARROW,
     ),
 
@@ -475,7 +475,7 @@ export const MonsterTypes = {
         WeaponSoundTypes.SWORD,
         BodySoundTypes.HARD,
         WeaponSoundTypes.SWORD,
-        MonsterSoundTypes.ZOMBIE,
+        MonsterSoundTypes.KOBOLD,
         null,
     ),
 

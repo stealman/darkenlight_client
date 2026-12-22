@@ -10,8 +10,11 @@ export const BodySoundTypes = {
 }
 
 export const MonsterSoundTypes = {
+    HUMAN_MALE: 'HUMAN_MALE',
+    HUMAN_FEMALE: 'HUMAN_FEMALE',
     SKELETON: 'SKELETON',
     ZOMBIE: 'ZOMBIE',
+    KOBOLD: 'KOBOLD',
     WRAITH: 'WRAITH',
     SPIDER: 'SPIDER',
     RAT: 'RAT',

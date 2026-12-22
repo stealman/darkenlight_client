@@ -123,7 +123,6 @@ export class CharacterModel implements EquipBearer {
     equipSet: Map<string, EquipItem> = new Map()
     weaponEquipItem: EquipItem | null = null
 
-    actualStepSound: Sound | null = null
     footStepSounds: Map<string, Sound> = new Map()
 
     constructor(parent: Character, appearance: CharacterModelAppearance = {}) {
@@ -848,22 +847,13 @@ export class CharacterModel implements EquipBearer {
             || (player && player.id !== this.parent.id && player.getMoveAngle() != null
                 && player.getActualSpeed() > 0 && isPartyTarget(this.parent))) {
             this.stopAllStepSounds()
-            this.actualStepSound = null
             return
         }
 
-        const supposedStepSound = this.getStepSoundByTerrain()
-        if (this.actualStepSound !== supposedStepSound) {
-            this.actualStepSound = supposedStepSound
-        }
+        const sound = this.getStepSoundByTerrain()
         const soundParams = this.getStepSoundParams()
-        this.actualStepSound.setPlaybackRate(soundParams.speed)
-        if (!this.actualStepSound.isPlaying) {
-            this.actualStepSound.play()
-        }
-
-        this.actualStepSound.setVolume(soundParams.volume)
-        this.stopAllStepSounds(this.actualStepSound)
+        AudioManager.updateFootstepSound(sound, soundParams.speed, soundParams.volume)
+        this.stopAllStepSounds(sound)
     }
 
     getStepSoundByTerrain(): Sound {
@@ -1115,7 +1105,6 @@ export class CharacterModel implements EquipBearer {
         this.stopAllStepSounds()
         this.footStepSounds.forEach(sound => sound.dispose())
         this.footStepSounds.clear()
-        this.actualStepSound = null
         this.removeFromView()
         this.model?.getChildMeshes().forEach((mesh) => {
             Lights.unregisterActorLightMesh(mesh)
