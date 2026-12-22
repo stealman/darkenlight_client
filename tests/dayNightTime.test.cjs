@@ -71,6 +71,12 @@ test('the shared personal light factor follows the player spotlight through dayl
             assert.ok(Math.abs(host.personalLightFactor - factor) < 1e-10, `factor at hour ${hour}`)
             assert.equal(host.personalLight.intensity, fullOutdoorIntensity * host.personalLightFactor)
         }
+        host.buildingInteriorBlend = 1
+        setHour(0)
+        assert.ok(host.personalLight.intensity > fullOutdoorIntensity)
+        setHour(12)
+        assert.equal(host.personalLight.intensity, 0)
+        host.buildingInteriorBlend = 0
         host.indoor = true
         setHour(12)
         assert.equal(host.personalLightFactor, 1)
@@ -79,4 +85,52 @@ test('the shared personal light factor follows the player spotlight through dayl
     } finally {
         engine.dispose()
     }
+})
+
+test('entering a house spreads the light around the player and leaving restores the outdoor beam', async () => {
+    const core = await import('@babylonjs/core')
+    const config = loadTsWithStubs('src/babylon/scene/lighting/lightConfig.ts', {'@babylonjs/core': core})
+    const {Lights} = loadTsWithStubs('src/babylon/scene/lights.ts', {
+        '@babylonjs/core': core,
+        '@/settings/settings': {Settings: {deviceType: 'PHONE'}},
+        '@/babylon/scene/lighting/lightConfig': config,
+        '@/babylon/scene/lighting/staticLighting': {onLightsFrame() {}},
+    })
+    const light = Lights.personalLight = {position: core.Vector3.Zero(), direction: core.Vector3.Zero()}
+    Lights.attachPersonalLight({})
+    Lights.onFrame(0, 0)
+    const outdoor = light.direction.clone()
+    const outdoorPosition = light.position.clone()
+    const step = config.BUILDING_PERSONAL_LIGHT_TRANSITION_SECONDS / 2
+    Lights.setInsideBuilding(true)
+    Lights.onFrame(step / 2, 0)
+    const quarter = light.position.clone()
+    assert.ok(Lights.buildingInteriorBlend > 0 && Lights.buildingInteriorBlend < 0.25)
+    Lights.onFrame(step / 2, 0)
+    const intermediate = light.direction.clone()
+    const halfway = light.position.clone()
+    Lights.setInsideBuilding(false)
+    Lights.onFrame(step / 2, 0)
+    assert.deepEqual(light.position, quarter)
+    Lights.setInsideBuilding(true)
+    Lights.onFrame(step / 2, 0)
+    assert.deepEqual(light.position, halfway)
+    Lights.onFrame(step, 0)
+    const inside = light.direction.clone()
+    assert.ok(outdoorPosition.x < halfway.x && halfway.x < light.position.x)
+    assert.ok(outdoorPosition.y > halfway.y && halfway.y > light.position.y)
+    assert.ok(outdoorPosition.z < halfway.z && halfway.z < light.position.z)
+    assert.ok(outdoor.y > intermediate.y && intermediate.y > inside.y)
+    assert.ok(light.exponent < config.PERSONAL_LIGHT_EXPONENT)
+    assert.ok(light.range < config.getPersonalLightRange('PHONE'))
+    Lights.onFrame(1, Math.PI)
+    assert.deepEqual(light.direction, inside)
+    Lights.setInsideBuilding(false)
+    Lights.onFrame(step, Math.PI)
+    assert.deepEqual(light.position, halfway)
+    Lights.onFrame(step, Math.PI)
+    assert.deepEqual(light.position, outdoorPosition)
+    assert.equal(light.direction.x, -outdoor.x)
+    assert.equal(light.exponent, config.PERSONAL_LIGHT_EXPONENT)
+    assert.equal(light.range, config.getPersonalLightRange('PHONE'))
 })

@@ -16,7 +16,9 @@ import { GameShadowGenerator } from '@/babylon/scene/lighting/gameShadowGenerato
 import type { DayNightCycleSync } from '@/network/messageIfs'
 import type { StaticLightProfile, StaticLightSlot, StaticLightSource } from '@/babylon/scene/lighting/lightTypes'
 import {
-    BUILDING_PERSONAL_LIGHT_HEIGHT,
+    BUILDING_PERSONAL_LIGHT_EXPONENT,
+    BUILDING_PERSONAL_LIGHT_POSITION,
+    BUILDING_PERSONAL_LIGHT_RANGE,
     BUILDING_PERSONAL_LIGHT_TRANSITION_SECONDS,
     DAY_SUN_COLOR,
     DEFAULT_DAY_NIGHT_CYCLE_DURATION_MS,
@@ -27,6 +29,7 @@ import {
     OUTDOOR_PERSONAL_LIGHT_HEIGHT,
     PERSONAL_LIGHT_COLOR,
     PERSONAL_LIGHT_DIRECTION,
+    PERSONAL_LIGHT_EXPONENT,
     PERSONAL_LIGHT_INTENSITY_FACTOR,
     PERSONAL_LIGHT_POSITION,
     PERSONAL_LIGHT_X_OFFSET,
@@ -118,7 +121,10 @@ export const Lights = {
     personalLightFactor: 0,
     indoor: false,
     insideBuilding: false,
-    buildingInteriorBlend: 0,
+    buildingInteriorProgress: 0,
+    get buildingInteriorBlend(): number {
+        return Scalar.SmoothStep(0, 1, this.buildingInteriorProgress)
+    },
     personalLightYaw: undefined as number | undefined,
 
     initialize(scene: Scene, {terrainSunShadows = false} = {}) {
@@ -128,7 +134,7 @@ export const Lights = {
         this.destinationShadersPending = false
         this.indoor = false
         this.insideBuilding = false
-        this.buildingInteriorBlend = 0
+        this.buildingInteriorProgress = 0
         this.personalLightYaw = undefined
         resetDayNightLighting(this)
         this.sunLight = new DirectionalLight("sunLight", new Vector3(-0.75, -0.75, 0.3), scene)
@@ -146,7 +152,7 @@ export const Lights = {
             PERSONAL_LIGHT_POSITION.clone(),
             PERSONAL_LIGHT_DIRECTION.clone(),
             Math.PI * 0.96,
-            3, // Fade the angular falloff close to zero before the cone cutoff.
+            PERSONAL_LIGHT_EXPONENT,
             scene,
         )
         this.personalLight.diffuse.copyFrom(PERSONAL_LIGHT_COLOR)
@@ -225,26 +231,20 @@ export const Lights = {
     },
 
     onFrame(timeRate: number, playerYaw?: number) {
-        if (playerYaw != null && playerYaw !== this.personalLightYaw) {
-            const currentYaw = this.personalLightYaw ?? playerYaw
+        const previousYaw = this.personalLightYaw
+        if (playerYaw != null && playerYaw !== previousYaw) {
+            const currentYaw = previousYaw ?? playerYaw
             const turn = Scalar.NormalizeRadians(playerYaw - currentYaw)
             const maxTurn = PLAYER_LIGHT_TURN_SPEED * timeRate
-            const yaw = Math.abs(turn) <= maxTurn ? playerYaw : currentYaw + Math.sign(turn) * maxTurn
-            this.personalLightYaw = yaw
-            // The character model faces +X at zero yaw.
-            this.personalLight.direction.set(
-                PLAYER_LIGHT_DIRECTION.x * Math.cos(yaw),
-                PLAYER_LIGHT_DIRECTION.y,
-                -PLAYER_LIGHT_DIRECTION.x * Math.sin(yaw),
-            )
+            this.personalLightYaw = Math.abs(turn) <= maxTurn ? playerYaw : currentYaw + Math.sign(turn) * maxTurn
         }
-        const targetBlend = this.insideBuilding ? 1 : 0
-        if (this.buildingInteriorBlend !== targetBlend) {
+        // Reverse along the same curve if the player turns back in the doorway.
+        if (this.buildingInteriorProgress !== (this.insideBuilding ? 1 : 0)) {
             const step = timeRate / BUILDING_PERSONAL_LIGHT_TRANSITION_SECONDS
-            this.buildingInteriorBlend = this.buildingInteriorBlend < targetBlend
-                ? Math.min(this.buildingInteriorBlend + step, targetBlend)
-                : Math.max(this.buildingInteriorBlend - step, targetBlend)
-            this.updatePersonalLightPosition()
+            this.buildingInteriorProgress = Scalar.Clamp(this.buildingInteriorProgress + (this.insideBuilding ? step : -step))
+            this.updatePersonalLight()
+        } else if (previousYaw !== this.personalLightYaw && !this.insideBuilding) {
+            this.updatePersonalLightDirection()
         }
         onLightsFrame(this, timeRate)
     },
@@ -351,18 +351,34 @@ export const Lights = {
     attachPersonalLight(parent: TransformNode) {
         this.personalLight.parent = parent
         this.personalLightYaw = undefined
-        this.updatePersonalLightPosition()
-        this.personalLight.direction.copyFrom(PERSONAL_LIGHT_DIRECTION)
+        this.updatePersonalLight()
     },
 
-    updatePersonalLightPosition() {
+    updatePersonalLightDirection() {
+        const {direction} = this.personalLight
+        const yaw = this.personalLightYaw
+        if (yaw == null || this.buildingInteriorBlend === 1) {
+            direction.copyFrom(PERSONAL_LIGHT_DIRECTION)
+            return
+        }
+        // The character model faces +X at zero yaw. In a room, aim back towards the player's feet.
+        direction.set(PLAYER_LIGHT_DIRECTION.x * Math.cos(yaw), PLAYER_LIGHT_DIRECTION.y,
+            -PLAYER_LIGHT_DIRECTION.x * Math.sin(yaw))
+        if (this.buildingInteriorBlend > 0) {
+            Vector3.LerpToRef(direction, PERSONAL_LIGHT_DIRECTION, this.buildingInteriorBlend, direction)
+            direction.normalize()
+        }
+    },
+
+    updatePersonalLight() {
+        const blend = this.buildingInteriorBlend
         const normalHeight = this.indoor ? INDOOR_PERSONAL_LIGHT_HEIGHT : OUTDOOR_PERSONAL_LIGHT_HEIGHT
-        this.personalLight.position.set(
-            PERSONAL_LIGHT_X_OFFSET,
-            normalHeight
-                + ((BUILDING_PERSONAL_LIGHT_HEIGHT - normalHeight) * this.buildingInteriorBlend),
-            PERSONAL_LIGHT_Z_OFFSET,
-        )
+        const position = this.personalLight.position
+        position.set(PERSONAL_LIGHT_X_OFFSET, normalHeight, PERSONAL_LIGHT_Z_OFFSET)
+        Vector3.LerpToRef(position, BUILDING_PERSONAL_LIGHT_POSITION, blend, position)
+        this.personalLight.exponent = Scalar.Lerp(PERSONAL_LIGHT_EXPONENT, BUILDING_PERSONAL_LIGHT_EXPONENT, blend)
+        this.personalLight.range = Scalar.Lerp(getPersonalLightRange(Settings.deviceType), BUILDING_PERSONAL_LIGHT_RANGE, blend)
+        this.updatePersonalLightDirection()
     },
 
     addShadowCaster(mesh: Mesh | AbstractMesh, castPersonalShadow: boolean = true, castStaticShadow: boolean = false, castOutdoorStaticShadow: boolean = false, filterActorStaticShadowByDistance: boolean = true, actorStaticShadowRangeTest?: ActorStaticShadowRangeTest, filterPersonalShadowByDistance: boolean = castOutdoorStaticShadow, castSunShadow: boolean = true) {
@@ -390,7 +406,7 @@ export const Lights = {
         }
         this.indoor = indoor
         this.staticLightAssignmentsDirty = true
-        this.updatePersonalLightPosition()
+        this.updatePersonalLight()
         updateActorStaticShadowCasters(this)
         updateStaticLightShadowMode(this)
         this.brightnessChanged()
