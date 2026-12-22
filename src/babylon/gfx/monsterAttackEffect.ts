@@ -63,8 +63,8 @@ export function clearMonsterAttackEffects(scene: Scene) {
     activeEffects.get(scene)?.forEach(effect => effect.dispose())
 }
 
-export function getMonsterAttackAnimationSpeed(clip: MeshAnimation, duration: number) {
-    return (clip.toFrame - clip.fromFrame) / (duration * 0.06)
+export function getMonsterAttackAnimationSpeed(clip: MeshAnimation, duration: number, endFrame = clip.toFrame) {
+    return (endFrame - clip.fromFrame) / (duration * 0.06)
 }
 
 export class MonsterAttackEffect {

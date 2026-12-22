@@ -238,6 +238,7 @@ export class MonsterModel implements EquipBearer {
         }
         if (this.activeAnims.size > 0) {
             this.activeAnims.forEach(anim => {
+                const attacking = !anim.loop && anim.weightChange >= 0 && !this.isDying
                 anim.onAnimFrame()
                 if (anim === this.pendingAttackSoundAnim) {
                     const range = anim.toFrame - anim.fromFrame
@@ -252,7 +253,7 @@ export class MonsterModel implements EquipBearer {
                 }
                 // Blend out of recovery before the attack returns to its relaxed pose.
                 // A bow clip can finish well before the simulation unlocks movement.
-                if (this.hasAggro && this.combatIdleAnim && !this.isDying && !anim.loop && anim.weightChange >= 0
+                if (attacking && this.hasAggro && this.combatIdleAnim
                     && (!anim.running || anim.actualFrame >= (anim.toFrame - anim.fromFrame) * 0.83)) {
                     this.doIdle()
                 }
@@ -423,9 +424,7 @@ export class MonsterModel implements EquipBearer {
         }
         const duration = this.parent.attackAnimationTime
         const hunterBow = this.type.templateId === MonsterTemplates.KOBOLD_HUNTER.id && anim === this.attackBowAnim
-        const speed = hunterBow
-            ? (KOBOLD_BOW.release - KOBOLD_BOW.start) / (duration * 0.06)
-            : getMonsterAttackAnimationSpeed(anim, duration)
+        const speed = getMonsterAttackAnimationSpeed(anim, duration, hunterBow ? KOBOLD_BOW.release : anim.toFrame)
         this.transitionToAnimation(anim, true, false, speed)
         this.pendingAttackSoundAnim = playAttackSound && this.type.attackSoundType != null ? anim : null
         this.setWeaponTrailEnabled(true)

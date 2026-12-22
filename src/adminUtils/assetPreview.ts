@@ -55,6 +55,7 @@ import { createEntranceSnowCoverMask } from '@/babylon/world/snowCoverMask'
 import { Settings } from '@/settings/settings'
 import { EquipSlotModelsCb } from '@/data/items/item'
 import { Arrow, ArrowsManager } from '@/babylon/world/arrowsManager'
+import { KOBOLD_HUNTER_ATTACK_MS, MONSTER_ATTACK_IMPACT_PROGRESS } from '@game/game/mechanics/constants'
 import type { RoofTileTone } from '@game/world/buildings/buildingAppearance'
 import type { createWeaponEffectsPreview } from './weaponEffectsPreview'
 
@@ -200,6 +201,7 @@ export async function installAssetPreview(
     let trailClip: MeshAnimation | null = null
     let trailFrame = 0
     const attackPreviewDuration = 800
+    const bowTargetX = 1.75
     let attackPreviewEffect: MonsterAttackEffectKind | undefined
     let attackPreviewFrame = -1
     let bowPreviewFrame = -1
@@ -414,7 +416,11 @@ export async function installAssetPreview(
             ? target === monster.venomSpitAnim ? 'venomSpit' : monster.attackAnims.includes(target) ? monster.type.attackEffect : undefined
             : undefined
         const movementSpeed = monster?.getMovementAnimationSpeed(target) ?? 1
-        const speed = target && attackPreviewEffect ? getMonsterAttackAnimationSpeed(target, attackPreviewDuration) : movementSpeed
+        let speed = target && attackPreviewEffect ? getMonsterAttackAnimationSpeed(target, attackPreviewDuration) : movementSpeed
+        if (target && monster?.type === MonsterTypes.KOBOLD_HUNTER && target === monster.attackBowAnim) {
+            const aim = KOBOLD_HUNTER_ATTACK_MS * MONSTER_ATTACK_IMPACT_PROGRESS - 1000 * bowTargetX * monster.template.scale.x / Arrow.SPEED
+            speed = getMonsterAttackAnimationSpeed(target, aim, KOBOLD_BOW.release)
+        }
         if (attackPreviewEffect && monster && blend) {
             // A three-quarter view keeps both the fangs and the end of the short arc in frame.
             const profile = MonsterAttackEffects[attackPreviewEffect]
@@ -871,7 +877,7 @@ export async function installAssetPreview(
             if (frame < bowPreviewFrame) clearBowPreview()
             if (bowPreviewFrame < KOBOLD_BOW.grab && frame >= KOBOLD_BOW.grab) {
                 if (ArrowsManager.mesh?.getScene() !== scene) ArrowsManager.initialize()
-                const pos = Vector3.TransformCoordinates(new Vector3(1.75, .41, 0), monster.node.getWorldMatrix())
+                const pos = Vector3.TransformCoordinates(new Vector3(bowTargetX, .41, 0), monster.node.getWorldMatrix())
                 const target = {pos, getModelHeight: () => 1.4}
                 bowArrow = new Arrow(monster.parent, target, Infinity, undefined, false)
                 bowArrow.assignHandNode(monster.lhandNode, KOBOLD_BOW.arrowScale, 'world')
