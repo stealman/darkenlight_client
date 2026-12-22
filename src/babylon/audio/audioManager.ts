@@ -144,7 +144,7 @@ export const AudioManager = {
         this.loadDeathRattleSound(MonsterSoundTypes.CAT, "death-cat.ogg", scene, { volume: 0.3, playbackRate: 1 } );
         this.loadDeathRattleSound(MonsterSoundTypes.DEER, "death-deer.ogg", scene, { volume: 0.8, playbackRate: 1 } );
         this.loadDeathRattleSound(MonsterSoundTypes.ZOMBIE, "death-zombie.ogg", scene, { volume: 1, playbackRate: 1 } );
-        this.loadDeathRattleSound(MonsterSoundTypes.KOBOLD, "death-kobold.ogg", scene, { volume: 1, playbackRate: 1 } );
+        this.loadDeathRattleSound(MonsterSoundTypes.KOBOLD, "death-kobold.ogg", scene, { volume: 0.64, playbackRate: 1 } );
         this.loadDeathRattleSound(MonsterSoundTypes.WRAITH, "death-wraith.ogg", scene, { volume: 0.6, playbackRate: 1 } );
         this.loadDeathRattleSound(MonsterSoundTypes.SPIDER, "death-spider.ogg", scene, { volume: 1, playbackRate: 1 } );
         this.loadDeathRattleSound(MonsterSoundTypes.RAT, "death-rat.ogg", scene, { volume: 0.75, playbackRate: 1 } );
