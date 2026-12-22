@@ -1,5 +1,6 @@
 import {ActivityLogManager} from '@/data/activityLogManager'
 import {worldLoading} from '@/gui/worldLoading'
+import { AUTO_RESPAWN_DELAY, PLAYER_RESPAWN_DELAY } from '@game/character/respawnTiming'
 import { MagicArrow } from '@game/game/spells/magicArrow'
 import { HealingSpell } from '@game/game/spells/healingSpell'
 import { CASTING_INTERFERENCE_LIMIT, spellManaCost } from '@game/game/spells/spellTiming'
@@ -121,8 +122,8 @@ export const MyPlayer = {
         this.isDead.value = this.myChar.dead
         if (this.isDead.value) {
             const deathAt = Number.isFinite(charData.dat) ? charData.dat : Date.now()
-            this.respawnAvailableAt.value = deathAt + 20 * 1000
-            this.autoRespawnAt.value = deathAt + 15 * 60 * 1000
+            this.respawnAvailableAt.value = deathAt + PLAYER_RESPAWN_DELAY
+            this.autoRespawnAt.value = deathAt + AUTO_RESPAWN_DELAY
             this.myChar.die()
         }
 
@@ -501,8 +502,9 @@ export const MyPlayer = {
         }
         this.restartStarterMineOnDeath.value = restartStarterMine
         this.isDead.value = true
-        this.respawnAvailableAt.value = Date.now() + 20 * 1000
-        this.autoRespawnAt.value = Date.now() + 15 * 60 * 1000
+        const deathAt = Date.now()
+        this.respawnAvailableAt.value = deathAt + PLAYER_RESPAWN_DELAY
+        this.autoRespawnAt.value = deathAt + AUTO_RESPAWN_DELAY
         this.setAction(null)
         this.myChar.die()
         TargetingManager.unselectTarget()
