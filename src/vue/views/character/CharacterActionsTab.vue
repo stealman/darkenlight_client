@@ -43,7 +43,7 @@
             </button>
         </div>
 
-        <div v-if="selectedSlotIndex !== null" class="action-selection-dialog-layer">
+        <div v-if="selectedSlotIndex !== null" class="action-selection-dialog-layer" data-click-sound="self">
             <div class="dialog-window action-selection-dialog-window" @click.stop>
                 <DialogFrame />
                 <div class="picker-title">{{ t('interface.assign') }} · {{ slotLabel(selectedSlotIndex) }}

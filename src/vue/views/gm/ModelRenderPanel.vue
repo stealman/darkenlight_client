@@ -1,5 +1,5 @@
 <template>
-    <div v-if="dialogVisible" class="dialog-backdrop" @click.self="closeDialog">
+    <div v-if="dialogVisible" class="dialog-backdrop" @click.self="closeDialog" data-click-sound="self">
         <div class="dialog-window adaptive model-render-dialog-window">
             <DialogFrame />
             <div class="dialog-surface">

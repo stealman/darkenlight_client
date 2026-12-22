@@ -92,7 +92,6 @@ class ActionButton {
     htmlEl: HTMLElement | null = null
     actionBinding: ActionButtonActionBinding | null = null
     active: boolean = false
-    size: number = 64
     cooldownOverlayEl: HTMLDivElement | null = null
 
     pointerDownTime: number = 0
@@ -110,7 +109,6 @@ class ActionButton {
 
         this.htmlEl.onpointerdown = (e) => { e.preventDefault(); this.pointerDown() }
         this.htmlEl.onpointerup = (e) => { e.preventDefault(); this.pointerUp() }
-        this.setSize(this.size)
     }
 
     onFrame(time: number) {
@@ -129,6 +127,7 @@ class ActionButton {
         }
         this.pointerDownTime = Date.now()
         if (ActionButtonsManager.captureActionButton(parseInt(this.index))) {
+            AudioManager.playGuiButtonClick()
             this.pointerDownTime = 0
             return
         }
@@ -302,12 +301,6 @@ class ActionButton {
             this.htmlEl!.classList.add('cooldown-active')
         }
     }
-
-    setSize(size: number) {
-        this.size = size
-        this.htmlEl!.style.width = `${size}px`
-        this.htmlEl!.style.height = `${size}px`
-    }
 }
 
 export const ActionButtonsManager = {
@@ -431,7 +424,7 @@ export const ActionButtonsManager = {
     },
 
     getSlotCount() {
-        return Settings.isPhoneOrTablet() ? Settings.actionButtonCount : maxActionButtons
+        return Settings.deviceType === 'PHONE' ? Settings.actionButtonCount : maxActionButtons
     },
 
     renderActionButtons() {
@@ -450,7 +443,7 @@ export const ActionButtonsManager = {
             } else {
                 btn.clearBinding()
             }
-            if (touch && (index > count || (!btn.actionBinding && !this.actionButtonCaptureHandler))) return
+            if (Settings.deviceType === 'PHONE' && (index > count || (!btn.actionBinding && !this.actionButtonCaptureHandler))) return
             const secondPanel = touch && layout !== '1COLUMN' && index > count / 2
             const actualPanel = secondPanel ? this.buttonsPanel2 : this.buttonsPanel1
             actualPanel.appendChild(btn.htmlEl!)
@@ -882,14 +875,15 @@ export const ActionButtonsManager = {
     updateLayout(newSize: number) {
         const panelGap = 8
 
-        this.actionButtons.forEach((btn) => {
-            btn.setSize(newSize)
-        })
-
         GoldManager.setSize(newSize)
         document.documentElement.style.setProperty('--hud-button-size', `${newSize}px`)
-        if (!Settings.isPhoneOrTablet()) {
+        const app = document.getElementById('app')!
+        app.dataset.actionLayout = Settings.actionButtonsLayout
+        app.style.setProperty('--hud-action-offset', Settings.actionButtonsYOffset + 'px')
+        if (Settings.deviceType !== 'PHONE') {
             this.buttonsPanel1.style.removeProperty('bottom')
+            this.buttonsPanel2.style.removeProperty('bottom')
+            this.buttonsPanel2.style.removeProperty('right')
             this.opportunityButtonsPanel.style.removeProperty('bottom')
             this.opportunityButtonsPanel.style.removeProperty('right')
             return

@@ -47,25 +47,31 @@
                 </button>
             </div>
 
-            <div id="gui-buttons" :class="{
-                'quest-unread': questUnread && !questAnnouncement,
-                'objectives-unread': questObjectivesUnread && !questAnnouncement
-            }">
-                <div class="gui-action-button" id="btn-backpack" @click="showInventoryDialog()">
-                    <img class="action-icon" src="/images/icons/buttons/btn_backpack.png" alt="" />
+            <HudDock ref="hudDock" />
+            <!-- Keep the same elements and bindings when changing the control profile. -->
+            <Teleport v-if="hudDock" :to="hudDock.$el" :disabled="settings.deviceType !== 'TABLET'">
+                <div id="gui-buttons" :class="{
+                    'quest-unread': questUnread && !questAnnouncement,
+                    'objectives-unread': questObjectivesUnread && !questAnnouncement
+                }">
+                    <div class="gui-action-button" id="btn-backpack" data-click-sound @click="showInventoryDialog()">
+                        <img class="action-icon" src="/images/icons/buttons/btn_backpack.png" alt="" />
+                    </div>
+                    <div class="gui-action-button" id="btn-character" data-click-sound @click="toggleCharacterWindow('character')">
+                        <img class="action-icon" src="/images/icons/buttons/btn_char.png" alt="" />
+                    </div>
+                    <button id="btn-journal" type="button" class="gui-action-button" :aria-label="t('story.journal.title')"
+                        aria-keyshortcuts="J" @click="toggleCharacterWindow('journal')">
+                        <span class="hud-menu-symbol"><img class="action-icon" src="/images/icons/buttons/btn_journal.png" alt="" /></span>
+                    </button>
                 </div>
-                <div class="gui-action-button" id="btn-character" @click="toggleCharacterWindow('character')">
-                    <img class="action-icon" src="/images/icons/buttons/btn_char.png" alt="" />
-                </div>
-                <button id="btn-journal" type="button" class="gui-action-button" :aria-label="t('story.journal.title')"
-                    aria-keyshortcuts="J" @click="toggleCharacterWindow('journal')">
-                    <span class="hud-menu-symbol"><img class="action-icon" src="/images/icons/buttons/btn_journal.png" alt="" /></span>
-                </button>
-            </div>
+            </Teleport>
+            <Teleport v-if="hudDock" :to="hudDock.$el" :disabled="settings.deviceType !== 'DESKTOP'">
+                <div id="action-buttons-1"></div>
+            </Teleport>
 
             <label id="btn-action-stop" style="display: none; opacity: 0.65; position: absolute; width: 64px; height: 64px;" v-html="getStopActionSvg('icon-blue', 'icon-stop-action')" @pointerdown="AudioManager.playGuiButtonClick(); MyPlayer.stopActions()"></label>
 
-            <HudDock />
             <div id="action-buttons-2" style="display: none;"></div>
             <div id="opportunity-action-buttons"></div>
         </div>
@@ -73,7 +79,7 @@
         <!-- Editable touch controls must be able to appear above the settings dialog. -->
         <div v-show="gameHudActive && !pictureMode">
             <TouchControllers v-if="gameHudActive" ref="touchControls" :settings-active="targetLockSettingsActive" />
-            <label id="btn-target-lock" :class="{ 'target-lock--settings-active': targetLockSettingsActive }" style="display: none; position: absolute; width: 64px; height: 64px;" @pointerdown="TargetingManager.onPointerDown()" @pointerup="TargetingManager.onPointerUp()">
+            <label id="btn-target-lock" :class="{ 'target-lock--settings-active': targetLockSettingsActive }" style="display: none;" @pointerdown="TargetingManager.onPointerDown()" @pointerup="TargetingManager.onPointerUp()">
                 <img id="icon-target-lock" src="/images/icons/buttons/btn_target_lock.png" alt="" />
             </label>
 
@@ -157,7 +163,7 @@
         role="dialog" aria-modal="true" aria-labelledby="mine-entry-title" @close="mineEntranceClosed = false">
         <template #header><span id="mine-entry-title" class="ui-text-gradient">{{ t('story.actOne.mineClosed.title') }}</span></template>
         <p>{{ t('story.actOne.mineClosed.notice') }}</p>
-        <button type="button" class="dialog-button" @click="AudioManager.playGuiButtonClick(); mineEntranceClosed = false">
+        <button type="button" class="dialog-button" @click="mineEntranceClosed = false">
             <span class="ui-text-gradient--button-state">{{ t('common.close') }}</span>
         </button>
     </GameDialog>
@@ -202,7 +208,7 @@
         </GameDialog>
     </Transition>
 
-    <div class="dialog-backdrop death-dialog-backdrop" v-if="gmDeleteConfirmationVisible" @click.self="GMManager.closeDeleteConfirmation()">
+    <div class="dialog-backdrop death-dialog-backdrop" v-if="gmDeleteConfirmationVisible" data-click-sound="self" @click.self="GMManager.closeDeleteConfirmation()">
         <div class="dialog-window adaptive">
             <DialogFrame />
             <div class="dialog-surface">
@@ -218,7 +224,7 @@
         </div>
     </div>
 
-    <div class="dialog-backdrop" v-if="displayRestartPrompt" @click.self="displayRestartPrompt = false">
+    <div class="dialog-backdrop" v-if="displayRestartPrompt" data-click-sound="self" @click.self="displayRestartPrompt = false">
         <div class="dialog-window adaptive">
             <DialogFrame />
             <div class="dialog-surface">
@@ -375,6 +381,7 @@ const displayContainerDialog = ref(false)
 const signpostEntries = SignpostReader.entries
 const autoLoginTemporarilyDisabled = true
 
+const hudDock = ref<InstanceType<typeof HudDock>>()
 const touchControls = ref()
 const settingsDialog = ref()
 const loginDialog = ref()
@@ -446,7 +453,6 @@ const showErrorDialog = (message: string, canRestart: boolean = false) => {
 }
 
 const closeErrorDialog = () => {
-    AudioManager.playGuiButtonClick()
     displayErrorDialog.value = false
     errorDialogMessage.value = ''
     errorDialogCanRestart.value = false
@@ -731,6 +737,7 @@ onMounted(async () => {
     window.addEventListener('game:session-ended', onSessionEnded)
     window.addEventListener('game:loading-progress', onLoadingProgress)
     window.addEventListener('contextmenu', onGameContextMenu, true)
+    document.addEventListener('click', onGuiClick, true)
     document.addEventListener('keydown', onKeyDown)
     document.addEventListener('keyup', onKeyUp)
     await nextTick()
@@ -779,6 +786,7 @@ onUnmounted(() => {
     window.removeEventListener('game:session-ended', onSessionEnded)
     window.removeEventListener('game:loading-progress', onLoadingProgress)
     window.removeEventListener('contextmenu', onGameContextMenu, true)
+    document.removeEventListener('click', onGuiClick, true)
     document.removeEventListener('keydown', onKeyDown)
     document.removeEventListener('keyup', onKeyUp)
 })
@@ -834,6 +842,7 @@ const onKeyDown = (event: KeyboardEvent) => {
             // Let the remaining key handlers consume Escape before opening settings.
             window.setTimeout(() => {
                 if (!event.defaultPrevented && gameSessionActive.value && !isDead.value) {
+                    AudioManager.playGuiButtonClick()
                     showSettingsDialog()
                 }
             }, 0)
@@ -847,6 +856,21 @@ const onKeyUp = (event: KeyboardEvent) => {
     if (!gameHudActive.value) return
     if (signpostEntries.value.length) return
     Controller.processKeyup(event)
+}
+
+// Capture once, before .stop handlers, tab changes and dialog unmounts.
+// A label forwards a click to its input, so only listen for the latter.
+const onGuiClick = (event: MouseEvent) => {
+    if (!gameSessionActive.value && !displayErrorDialog.value) return
+    if (event.button !== 0 || !(event.target instanceof Element)) return
+    const control = event.target.closest<HTMLElement>(
+        'button, summary, input[type="checkbox"], input[type="radio"], .dialog-window [role="button"], [data-click-sound]'
+    )
+    if (!control || control.matches(':disabled, [aria-disabled="true"]')) return
+    const mode = control.dataset.clickSound
+    if (mode === 'manual' || (mode === 'self' && event.target !== control)) return
+    if (control.matches('.tab-item.active, .npc-use-tab.selected, .npc-trainer-tab.selected, .bank-mode-button.selected')) return
+    AudioManager.playGuiButtonClick()
 }
 
 const onGameContextMenu = (event: MouseEvent) => {
@@ -870,7 +894,6 @@ const showSettingsDialog = () => {
     if (isDead.value) {
         return
     }
-    AudioManager.playGuiButtonClick()
     displaySettingsDialog.value = true
 }
 
@@ -878,7 +901,6 @@ const showInventoryDialog = () => {
     if (isDead.value) {
         return
     }
-    AudioManager.playGuiButtonClick()
     displayInventoryDialog.value = true
     nextTick(() => {
         inventoryDialog.value?.openDialog()
@@ -891,14 +913,14 @@ const closeCharacterDialog = () => {
 
 const toggleCharacterWindow = (dialog: 'character' | 'journal', questId?: string) => {
     if (isDead.value) return
-    AudioManager.playGuiButtonClick()
     journalQuestId.value = questId
     characterWindow.value = characterWindow.value === dialog ? null : dialog
     if (characterWindow.value === 'character') characterDialog.value?.openDialog()
 }
 
 const onOpenCharacterHotkey = (event: Event) => {
-    if (!gameHudActive.value) return
+    if (!gameHudActive.value || isDead.value) return
+    AudioManager.playGuiButtonClick()
     toggleCharacterWindow(event instanceof CustomEvent && event.detail?.journal ? 'journal' : 'character')
 }
 
@@ -907,8 +929,8 @@ const onOpenInventoryHotkey = () => {
         return
     }
 
+    AudioManager.playGuiButtonClick()
     if (displayInventoryDialog.value) {
-        AudioManager.playGuiButtonClick()
         displayInventoryDialog.value = false
         return
     }

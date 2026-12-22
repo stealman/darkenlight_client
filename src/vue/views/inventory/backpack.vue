@@ -58,6 +58,7 @@
 
 <script setup lang="ts">
 import {bagColumns, bagMinRows, bagStyle, type BagTile} from '@/gui/bagLayout'
+import {AudioManager} from '@/babylon/audio/audioManager'
 import type {useBag} from './useBag'
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import type {EnchantmentKind, EquipmentRarity} from '@game/character/items/enchantments'
@@ -90,7 +91,11 @@ const TAP_MOVE_TOLERANCE = 8
 
 const emit = defineEmits(['slot-pointerdown', 'slot-enter', 'slot-leave', 'slot-activate', 'scroll', 'viewport-size'])
 
-const tap = (index: number, event: PointerEvent) => emit('slot-pointerdown', index, event)
+// A captured pointer can also fire click after a drag. Only sound a confirmed tap.
+const tap = (index: number, event: PointerEvent) => {
+    if (event.button === 0 && props.items[index]) AudioManager.playGuiButtonClick()
+    emit('slot-pointerdown', index, event)
+}
 const scrollViewport = ref<HTMLDivElement | null>(null)
 const slotGrid = ref<HTMLDivElement | null>(null)
 let scrollResizeObserver: ResizeObserver | null = null
@@ -142,7 +147,7 @@ const onSlotPointerDown = (slotIndex: number, event: PointerEvent) => {
     if (props.getSlotActionLabel) return
 
     if (event.pointerType !== 'touch') {
-        emit('slot-pointerdown', slotIndex, event)
+        tap(slotIndex, event)
         return
     }
 
@@ -179,7 +184,7 @@ const onSlotPointerUp = (slotIndex: number, event: PointerEvent) => {
     }
 
     event.preventDefault()
-    emit('slot-pointerdown', slotIndex, event)
+    tap(slotIndex, event)
 }
 
 const cancelSlotPointer = () => {

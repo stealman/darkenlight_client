@@ -84,10 +84,9 @@ const updateFromSettings = () => {
 
 const setButtonsPosition = () => {
     const targetLockButton = document.getElementById("btn-target-lock")
-    targetLockButton.style.left = Settings.targetLockLeft + "px"
-    targetLockButton.style.bottom = Settings.targetLockBottom + "px"
-    targetLockButton.style.width = Settings.targetLockSize + "px"
-    targetLockButton.style.height = Settings.targetLockSize + "px"
+    targetLockButton.style.setProperty('--aim-left', Settings.targetLockLeft + 'px')
+    targetLockButton.style.setProperty('--aim-bottom', Settings.targetLockBottom + 'px')
+    targetLockButton.style.setProperty('--aim-size', Settings.targetLockSize + 'px')
     targetLockButton.style.display = "block"
 
     document.getElementById("btn-action-stop").style.left = (Settings.joystickLeft + Settings.joystickSize - 70) + "px"

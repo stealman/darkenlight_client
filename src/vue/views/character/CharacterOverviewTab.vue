@@ -146,7 +146,6 @@ onUnmounted(() => {
 })
 
 const magicPowerStats = computed(() => {
-    if (!MyCombatData.magicPower) return []
     const base = {key: 'magicPower', label: t('character.magicPower'), value: Math.round(MyCombatData.magicPower)}
     const bonus = MyCombatData.specializedMagicPower
     if (!bonus) return [base]
@@ -187,7 +186,7 @@ const attributes = computed(() => [
         key: 'int',
         label: t('character.intelligence'),
         value: MyCombatData.int,
-        stats: gameClassKey.value === 'fighter' ? magicPowerStats.value : [
+        stats: [
             ...magicPowerStats.value,
             { key: 'interference', label: t('character.interference'), value: MyCombatData.arcaneInterference },
         ],

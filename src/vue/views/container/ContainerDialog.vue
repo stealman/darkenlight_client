@@ -14,6 +14,7 @@
 
 <script setup lang="ts">
 import {ref, watch} from 'vue'
+import {AudioManager} from '@/babylon/audio/audioManager'
 import GameDialog from '@/vue/views/GameDialog.vue'
 import BankPanel from '@/vue/views/npc/BankPanel.vue'
 import {ContainerManager} from '@/data/containerManager'
@@ -35,6 +36,7 @@ const closeDialog = () => {
 
 const onBackdropClick = () => {
     if ((Date.now() - openedAt.value) < IGNORE_BACKDROP_CLICK_AFTER_OPEN_MS) return
+    AudioManager.playGuiButtonClick()
     closeDialog()
 }
 </script>

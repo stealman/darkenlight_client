@@ -5,12 +5,12 @@
         <template #header>
             <nav class="story-tabs" role="tablist" :aria-label="t('story.journal.title')" @keydown.space.stop>
                 <button type="button" class="tab-item" role="tab" :aria-selected="tab === 'quests'"
-                    :class="{active: tab === 'quests'}" aria-controls="story-quests" id="story-quests-tab" @click="selectTab('quests')">
+                    :class="{active: tab === 'quests'}" aria-controls="story-quests" id="story-quests-tab" @click="tab = 'quests'">
                     <span class="quest-star" aria-hidden="true">{{ QUEST_MARKER_STAR }}</span>
                     {{ t('story.journal.quests') }}
                 </button>
                 <button type="button" class="tab-item" role="tab" :aria-selected="tab === 'log'"
-                    :class="{active: tab === 'log'}" aria-controls="story-log" id="story-log-tab" @click="selectTab('log')">
+                    :class="{active: tab === 'log'}" aria-controls="story-log" id="story-log-tab" @click="tab = 'log'">
                     <CharacterTabIcon tab="log" /> Log
                 </button>
             </nav>
@@ -36,7 +36,6 @@
 <script setup lang="ts">
 import {computed, nextTick, onMounted, ref, watch} from 'vue'
 import GameDialog from '../GameDialog.vue'
-import {AudioManager} from '@/babylon/audio/audioManager'
 import {ActivityLogManager, groupActivityEntries} from '@/data/activityLogManager'
 import {StoryManager} from '@/data/storyManager'
 import {QUEST_MARKER_STAR} from '@/gui/questMarkers'
@@ -49,11 +48,6 @@ const {questUnread, questObjectivesUnread} = StoryManager
 defineProps<{questId?: string}>()
 const emit = defineEmits(['close'])
 const tab = ref<'quests' | 'log'>('quests')
-function selectTab(next: typeof tab.value) {
-    if (tab.value === next) return
-    AudioManager.playGuiButtonClick()
-    tab.value = next
-}
 const activityEntries = computed(() => groupActivityEntries(ActivityLogManager.state.entries))
 function entryTime(first: number, last: number) {
     const start = new Date(first).toLocaleString()

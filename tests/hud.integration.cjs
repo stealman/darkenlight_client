@@ -91,7 +91,24 @@ async function main() {
         const characterDialog = page.locator('#character-dialog-backdrop')
         const journalDialog = page.locator('#journal-dialog-backdrop')
         const journalTab = journalDialog.locator('#story-quests-tab[aria-selected="true"]')
-        await page.locator('#btn-journal').click()
+        await page.evaluate(async () => {
+            const {AudioManager} = await import('/src/babylon/audio/audioManager.ts')
+            const sound = AudioManager.guiButtonClickSound
+            const play = sound.play.bind(sound)
+            window.guiClicks = 0
+            sound.play = (...args) => {
+                window.guiClicks++
+                return play(...args)
+            }
+        })
+        const checkClick = async (action, expected = 1) => {
+            const before = await page.evaluate(() => window.guiClicks)
+            await action()
+            assert.equal(await page.evaluate(() => window.guiClicks) - before, expected, String(action))
+        }
+        await checkClick(() => page.locator('#hud-hp').click())
+        await checkClick(() => page.locator('#hud-hp').click())
+        await checkClick(() => page.locator('#btn-journal').click())
         await journalTab.waitFor({timeout: 5000})
         assert.equal(await characterDialog.isVisible(), false)
         assert.equal(await journalDialog.locator('.dialog-header .tab-item').count(), 2)
@@ -102,18 +119,24 @@ async function main() {
         assert.equal(await journalDialog.isVisible(), false)
         await page.keyboard.press('j')
         await journalTab.waitFor({timeout: 5000})
-        await page.locator('#story-log-tab').click()
+        await checkClick(() => page.locator('#story-log-tab svg').click())
+        await checkClick(() => page.locator('#story-log-tab').click(), 0)
+        await checkClick(() => journalDialog.locator('.dialog-title').click(), 0)
         await page.locator('#story-log').waitFor({timeout: 5000})
         await page.keyboard.press('j')
         await journalDialog.waitFor({state: 'hidden', timeout: 5000})
         await page.keyboard.press('c')
-        await characterDialog.locator('.tab-item').first().click({timeout: 5000})
+        await checkClick(() => characterDialog.locator('.tab-item').first().click({timeout: 5000}), 0)
         await page.keyboard.press('c')
         await characterDialog.waitFor({state: 'hidden', timeout: 5000})
         await page.keyboard.press('j')
         await journalTab.waitFor({timeout: 5000})
         await page.keyboard.press('Escape')
         await journalDialog.waitFor({state: 'hidden', timeout: 5000})
+        await checkClick(() => page.locator('#btn-backpack').click())
+        const inventory = page.locator('#inventory-dialog-backdrop')
+        await checkClick(() => inventory.locator('.bag-footer button').click())
+        await checkClick(() => inventory.locator('.dialog-close').click())
         const glass = await page.locator('.hud-glass:visible').evaluateAll(nodes =>
             nodes.map(node => Number(getComputedStyle(node).opacity) * Number(getComputedStyle(node.closest('.game-hud')).opacity)))
         assert.deepEqual(glass.map(value => value.toFixed(2)), fighter ? ['0.75', '0.75'] : ['0.75', '0.75', '0.85'])
@@ -163,7 +186,7 @@ async function main() {
         const timings = await hp.evaluate(async node => {
             const {MyStatusPanel} = await import('/src/gui/myStatusPanel.ts')
             const {MyPlayer} = await import('/src/data/myPlayer.ts')
-            const hp = MyStatusPanel.desktop.hp
+            const hp = MyStatusPanel.resources.hp
             const change = (current, now) => {
                 hp.update(current, 200, now)
                 return getComputedStyle(node).transitionTimingFunction
@@ -259,12 +282,13 @@ async function main() {
         const toggle = key => page.locator('label[for="hud-toggle-' + key + '"]').click({timeout: 5000})
         const closeSettings = async () => {
             const backdrop = page.locator('#setting-dialog-backdrop')
-            await backdrop.click({position: {x: 10, y: 10}, timeout: 5000})
+            await checkClick(() => backdrop.click({position: {x: 10, y: 10}, timeout: 5000}))
             await backdrop.waitFor({state: 'hidden', timeout: 5000})
         }
-        await page.locator('#system-buttons button').click()
-        await tabs.nth(2).click()
-        await toggle('fps')
+        await checkClick(() => page.locator('#system-buttons button').click())
+        await checkClick(() => tabs.nth(2).click())
+        await checkClick(() => tabs.nth(2).click(), 0)
+        await checkClick(() => toggle('fps'))
         await toggle('flow')
         await checkCurrents(false)
         assert.equal(await hp.isVisible(), true)
@@ -423,7 +447,7 @@ async function main() {
                 actions.stopActionButtonCapture()
             })
         })
-        await page.keyboard.press('F10')
+        await checkClick(() => page.keyboard.press('F10'))
         await page.locator('#act-btn-10 img').waitFor()
         await page.mouse.move(1, 1)
         await page.setViewportSize({width: 844, height: 390})
@@ -442,21 +466,34 @@ async function main() {
         await tabs.first().click()
         const modes = page.locator('#setting-dialog-backdrop .dialog-actions').first().locator('button')
         for (const [index, device] of [[2, 'PHONE'], [1, 'TABLET'], [0, 'DESKTOP']]) {
-            await modes.nth(index).click()
+            const tablet = device === 'TABLET'
+            if (tablet) await page.setViewportSize({width: 1180, height: 820})
+            await checkClick(() => fighter ? modes.nth(index).click() : modes.nth(index).tap())
             assert.equal(await page.locator('#app').getAttribute('data-device'), device)
             if (device === 'DESKTOP') break
             assert.equal(await page.locator('#btn-journal').isVisible(), true)
             assert.equal(await page.locator('#gui-buttons img:visible').count(), 3)
             assert.equal(await page.locator('#joystick-zone').isVisible(), true)
             assert.equal(await page.locator('#btn-target-lock').isVisible(), true)
-            assert.equal(await page.locator('.hud-resource:visible').count(), 0)
-            assert.equal(await page.locator('#act-btn-10').count(), 0)
+            assert.equal(await page.locator('.hud-resource:visible').count(), tablet ? (fighter ? 2 : 3) : 0)
+            assert.equal(await page.locator('#act-btn-10').count(), tablet ? 1 : 0)
+            if (tablet) {
+                assert.equal(await page.locator('#action-buttons-1 .action-button').count(), 5)
+                assert.equal(await page.locator('#action-buttons-2 .action-button').count(), 5)
+                assert.equal(await page.locator('#hud-dock #gui-buttons img').count(), 3)
+                assert.equal(await page.locator('#hud-st svg').isVisible(), fighter)
+                assert.equal(await page.locator('.action-button kbd:visible').count(), 0)
+                const [hp, menu, other] = await Promise.all(['#hud-hp', '#gui-buttons', fighter ? '#hud-st' : '#hud-mp']
+                    .map(selector => page.locator(selector).boundingBox()))
+                assert.ok(hp.x < menu.x && menu.x < other.x && hp.width < 115)
+            }
             await campfire(true)
             assert.equal(await rest.isVisible(), true)
             assert.equal(await rest.locator('.opportunity-caption').isVisible(), false)
             await campfire(false)
             await closeSettings()
             await page.mouse.move(400, 300)
+            if (tablet) await shot('tablet-idle')
             await selectMonster()
             await showEffects(true)
             await attributes.nth(1).waitFor({timeout: 5000})
@@ -464,7 +501,8 @@ async function main() {
             assert.equal(await effects.first().evaluate(el => el.parentElement.offsetWidth), iconSize)
             assert.equal(await attributes.first().evaluate(el => el.offsetWidth), iconSize)
             const badge = await attributes.last().locator('.affectIconCount').boundingBox()
-            assert.ok(badge.y + badge.height <= (await targetBar.boundingBox()).y)
+            const bar = await targetBar.boundingBox()
+            assert.ok(tablet ? badge.y >= bar.y + bar.height : badge.y + badge.height <= bar.y)
             const row = page.locator('.affectsIcons--adverse')
             assert.ok(await row.evaluate(el => el.clientWidth % (el.children[1].offsetLeft - el.children[0].offsetLeft) === 0))
             await shot(device.toLowerCase())
@@ -472,8 +510,31 @@ async function main() {
             await page.evaluate(async () => (await import('/src/babylon/monsters/monsterManager.ts')).MonsterManager.removeMonster(-123, false))
             await page.locator('#system-buttons button').click()
             await tabs.nth(2).click()
-            assert.equal(await page.locator('#setting-dialog-backdrop input[type=range]:visible').count(), 4)
-            assert.equal(await page.locator('#hud-toggle-hp').count(), 0)
+            assert.equal(await page.locator('#setting-dialog-backdrop input[type=range]:visible').count(), tablet ? 3 : 4)
+            assert.equal(await page.locator('#hud-toggle-hp').count(), tablet ? 1 : 0)
+            if (tablet) {
+                const layouts = page.locator('#setting-dialog-backdrop .dialog-actions:visible').first().locator('button')
+                for (const [tab, columns, rows] of [[0, 1, 10], [2, 5, 6], [1, 2, 5]]) {
+                    await layouts.nth(tab).click({timeout: 5000})
+                    const slots = await page.locator('.action-button:visible').evaluateAll(nodes =>
+                        nodes.map(el => el.getBoundingClientRect().toJSON()))
+                    assert.equal(slots.length, 10)
+                    assert.equal(new Set(slots.map(r => r.x)).size, columns)
+                    assert.equal(new Set(slots.map(r => r.y)).size, rows)
+                    assert.ok(slots.every(r => r.width > 0 && r.y >= 0 && r.bottom <= 820))
+                    for (const selector of ['#btn-target-lock', '#hud-dock']) {
+                        const box = await page.locator(selector).boundingBox()
+                        assert.ok(slots.every(r => r.x >= box.x + box.width || r.right <= box.x ||
+                            r.y >= box.y + box.height || r.bottom <= box.y), selector + ' overlaps tablet actions')
+                    }
+                    if (tab !== 1) {
+                        await closeSettings()
+                        await shot(tab === 0 ? 'tablet-column' : 'tablet-corner')
+                        await page.locator('#system-buttons button').click()
+                        await tabs.nth(2).click()
+                    }
+                }
+            }
             await toggle('aim')
             assert.equal(await page.locator('#btn-target-lock').isVisible(), false)
             await toggle('aim')

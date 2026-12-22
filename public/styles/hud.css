@@ -58,21 +58,8 @@
     --affect-icon-gap: 4px;
 }
 
-#app[data-device="TABLET"] {
-    --hud-status-max-width: 260px;
-    --hud-party-width: 196px;
-    --hud-player-panel-height: 52px;
-    --hud-target-panel-height: 40px;
-    --hud-player-name-size: 15px;
-    --hud-target-name-size: 14px;
-    --hud-target-name-top: 8px;
-    --hud-currency-font-size: 12px;
-    --affect-icon-size: 38px;
-    --affect-icon-gap: 5px;
-}
-
-/* Keep the last badge inside the scrollable row between the two panels. */
-#app:is([data-device="PHONE"], [data-device="TABLET"]) #myStatusPanel .affectsIcons {
+/* Keep the last badge inside the phone’s scrollable row. */
+#app[data-device="PHONE"] #myStatusPanel .affectsIcons {
     --step: calc(var(--affect-icon-size) + var(--affect-icon-gap));
     max-width: round(down, max(100%, var(--step)), var(--step));
     padding-inline: 0 var(--affect-icon-gap);
@@ -80,7 +67,9 @@
     .affectIcon { scroll-snap-align: start; }
 }
 
-#app[data-device="DESKTOP"] {
+#app:is([data-device="DESKTOP"], [data-device="TABLET"]) {
+    --hud-chrome-scale: var(--hud-fit, 1);
+    --hud-dock-scale: var(--hud-fit, 1);
     --hud-player-panel-height: 48px;
     --hud-player-name-size: 22px;
     --hud-currency-icon-size: 22px;
@@ -102,7 +91,7 @@
     --hud-frame-shadow: 0 0 0 2px var(--hud-ink), inset 0 0 0 2px var(--hud-ink),
         inset 0 0 0 3px var(--hud-shadow), 0 4px 10px var(--shadow-deep);
 
-    /* The dock uses the existing action manager's buttons and cooldown overlays. */
+    /* The dock holds the desktop actions or the tablet menu, between the same two vessels. */
     #hud-dock {
         display: flex;
         position: absolute;
@@ -112,14 +101,14 @@
         width: max-content;
         align-items: flex-end;
         justify-content: center;
-        transform: translateX(-50%) scale(var(--hud-fit, 1));
+        transform: translateX(-50%) scale(var(--hud-dock-scale));
         transform-origin: bottom center;
         pointer-events: none;
     }
     .hud-frame-defs { display: block; position: absolute; }
-    #action-buttons-1 {
+    #hud-dock > :is(#action-buttons-1, #gui-buttons) {
         position: relative;
-        bottom: auto;
+        inset: auto;
         flex-direction: row;
         gap: 7px;
         padding: 11px 19px var(--space-md);
@@ -127,19 +116,22 @@
         border-radius: var(--radius);
         pointer-events: auto;
     }
-    .has-mana #action-buttons-1 { margin-bottom: 10px; }
-    #action-buttons-1, #myStatusPanel .myStatusPanelBody, #selectedTargetPanel {
+    #hud-dock.has-mana > :is(#action-buttons-1, #gui-buttons) { margin-bottom: 10px; }
+    #hud-dock > :is(#action-buttons-1, #gui-buttons), #myStatusPanel .myStatusPanelBody, #selectedTargetPanel {
         background: var(--hud-plate);
         border: 1px solid var(--hud-mid);
         box-shadow: var(--hud-frame-shadow);
     }
-    #action-buttons-1::before, #action-buttons-1::after {
+    #hud-dock > :is(#action-buttons-1, #gui-buttons)::before, #hud-dock > :is(#action-buttons-1, #gui-buttons)::after {
+        content: '';
+        position: absolute;
+        pointer-events: none;
         border: none;
         border-radius: 0;
         opacity: 1;
     }
-    #action-buttons-1::before { inset: -5px 15px auto; height: 2px; background: var(--hud-bronze); }
-    #action-buttons-1::after {
+    #hud-dock > :is(#action-buttons-1, #gui-buttons)::before { inset: -5px 15px auto; height: 2px; background: var(--hud-bronze); }
+    #hud-dock > :is(#action-buttons-1, #gui-buttons)::after {
         inset: -7px auto auto 50%;
         width: 10px;
         height: 10px;
@@ -149,7 +141,7 @@
         border: 2px solid var(--hud-ink);
         outline: 1px solid var(--hud-mid);
     }
-    #action-buttons-1 .action-button, #gui-buttons .gui-action-button, #system-buttons button {
+    :is(#action-buttons-1, #action-buttons-2) .action-button, #gui-buttons .gui-action-button, #system-buttons button {
         box-sizing: border-box;
         padding: var(--space-xs);
         background: var(--hud-plate);
@@ -157,16 +149,19 @@
         border-radius: 11px;
         box-shadow: inset 0 0 0 2px #0e0c09, inset 0 0 0 3px #a2947a6e, inset 0 0 18px var(--shadow-deep), 0 0 0 2px #0a0908;
     }
-    #action-buttons-1 .action-button::after, #gui-buttons .gui-action-button::before,
+    :is(#action-buttons-1, #action-buttons-2) .action-button::after, #gui-buttons .gui-action-button::before,
     #opportunity-action-buttons .gui-action-button::before { border: none; background: none; }
-    #action-buttons-1 .action-button:not(:has(img))::before { opacity: .2; }
-    #action-buttons-1 .action-button:has(img)::before { opacity: .5; inset: 3px; }
-    #action-buttons-1 .action-button:is(:hover, .toggled, .active, .cooldown-active),
+    :is(#action-buttons-1, #action-buttons-2) .action-button:not(:has(img))::before { opacity: .2; }
+    :is(#action-buttons-1, #action-buttons-2) .action-button:has(img)::before { opacity: .5; inset: 3px; }
+    :is(#action-buttons-1, #action-buttons-2) .action-button:is(:hover, .toggled, .active, .cooldown-active),
     #gui-buttons .gui-action-button:hover {
         outline: 1px solid var(--hud-light);
         filter: brightness(1.25);
     }
-    #action-buttons-1 .action-button-cooldown-overlay { border-radius: inherit; }
+    :is(#action-buttons-1, #action-buttons-2) .action-button-cooldown-overlay { border-radius: inherit; }
+}
+
+#app[data-device="DESKTOP"] {
     .action-button kbd, #gui-buttons .gui-action-button::after {
         display: block;
         position: absolute;
@@ -181,7 +176,7 @@
         opacity: 1;
         pointer-events: none;
     }
-    #action-buttons-1 .action-button:not(:has(img)) kbd { color: rgb(var(--ui-dark)); }
+    :is(#action-buttons-1, #action-buttons-2) .action-button:not(:has(img)) kbd { color: rgb(var(--ui-dark)); }
     #btn-journal::after { content: 'J'; }
     #btn-backpack::after { content: 'I'; }
     #btn-character::after { content: 'C'; }
@@ -224,9 +219,13 @@
         -webkit-text-stroke: .4px rgba(var(--ui-base), .8);
     }
 
-    /* Player and party stay in the top left. Effects belong above the actions. */
+    #gui-buttons { zoom: var(--hud-chrome-scale); }
+}
+
+#app:is([data-device="DESKTOP"], [data-device="TABLET"]) {
+    /* Player and party stay in the top left. Effects belong above the dock. */
     #myStatusPanel, #selectedTargetPanel, #miniMapCanvas, .hud-map-frame, .minimap-details,
-    #gui-buttons, #system-buttons { zoom: var(--hud-fit, 1); }
+    #system-buttons { zoom: var(--hud-chrome-scale); }
     #myStatusPanel {
         top: 26px;
         left: var(--hud-edge);
@@ -372,6 +371,9 @@
         background: url('/images/gui/map-rim.svg') center / contain no-repeat;
         pointer-events: none;
     }
+}
+
+#app[data-device="DESKTOP"] {
     /* Centre the helmet on the west tip and follow the rim on either side. */
     #gui-buttons {
         top: calc(var(--hud-map-y) - var(--hud-menu-half));
@@ -389,6 +391,10 @@
         font-size: calc(6px + var(--hud-menu-size) * .14);
         line-height: 1.25;
     }
+    #btn-backpack, #btn-journal { transform: translateX(calc(50% - 2px)); }
+}
+
+#app:is([data-device="DESKTOP"], [data-device="TABLET"]) {
     #gui-buttons:is(.quest-unread, .objectives-unread) #btn-journal {
         &::before {
             inset: -2px;
@@ -407,7 +413,6 @@
             clip-path: polygon(50% 0, 62% 38%, 100% 50%, 62% 62%, 50% 100%, 38% 62%, 0 50%, 38% 38%);
         }
     }
-    #btn-backpack, #btn-journal { transform: translateX(calc(50% - 2px)); }
     #system-buttons {
         /* 45 degrees from the centre, clearing the rim and the edge of the screen. */
         --gear-radius: calc(var(--hud-menu-size) / 2);
@@ -452,7 +457,7 @@
     initial-value: 0%;
 }
 
-#app[data-device="DESKTOP"] #hud-dock {
+#app:is([data-device="DESKTOP"], [data-device="TABLET"]) #hud-dock {
     .hud-resource {
         display: block;
         position: relative;
@@ -561,7 +566,7 @@
 }
 
 /* Fixed-size highlights, bubbles and currents stay anchored as the fill changes width. */
-#app[data-device="DESKTOP"] :is(#selectedTargetPanel .hpFill, #hud-dock.has-mana #hud-st .hud-liquid) {
+#app:is([data-device="DESKTOP"], [data-device="TABLET"]) :is(#selectedTargetPanel .hpFill, #hud-dock.has-mana #hud-st .hud-liquid) {
     --bar-mid: color-mix(in srgb, var(--tone) 72%, var(--high));
     --bar-base: color-mix(in srgb, var(--tone) 78%, var(--low));
     border-radius: var(--radius-sm);
@@ -575,7 +580,7 @@
     box-shadow: inset 0 1px 0 #fff4, inset -1px 0 2px var(--high), inset 0 -1px 2px #13050933;
 }
 
-#app[data-device="DESKTOP"]:is([data-detail="MEDIUM"], [data-detail="HIGH"]):not([data-hidden-hud~="flow"]) #hud-dock {
+#app:is([data-device="DESKTOP"], [data-device="TABLET"]):is([data-detail="MEDIUM"], [data-detail="HIGH"]):not([data-hidden-hud~="flow"]) #hud-dock {
     .hud-current { background: none; }
     .hud-current canvas {
         display: block;
@@ -586,6 +591,125 @@
     }
 }
 
+/* Tablet uses the same glass, metal and status panels. Its two thumbs stay free
+   for movement and actions while the three menu buttons sit between the flasks. */
+#app[data-device="TABLET"] {
+    --hud-chrome-scale: var(--tablet-fit, 1);
+    --hud-dock-scale: calc(.69 * var(--hud-chrome-scale));
+    --hud-player-panel-height: 40px;
+    --hud-player-name-size: 19px;
+    --hud-currency-icon-size: 18px;
+    --hud-currency-font-size: 14px;
+    --hud-party-width: 196px;
+    --affect-icon-size: 38px;
+    --affect-icon-gap: 5px;
+    --hud-edge: 20px;
+    --hud-menu-size: clamp(42px, calc(16px + var(--hud-button-size) / 2), 48px);
+    --hud-map-y: calc(var(--hud-map-radius) + 10px);
+    --hud-map-center: var(--hud-map-y);
+    --hud-details-top: calc(2 * var(--hud-map-radius) + 16px);
+
+    #myStatusPanel { top: 18px; left: 23px; width: 249px; }
+    #myStatusPanel .myStatusPanelBody { padding: 6px 12px 6px 55px; }
+    #myStatusPanel .myStatusPanelBody::before { width: 53px; }
+    #selectedTargetPanel { top: 14px; transform: translateX(-50%) scale(.75); transform-origin: top center; --affect-icon-size: 38px; }
+    #myStatusPanel .statusRowAffects {
+        bottom: calc(99px + env(safe-area-inset-bottom));
+        max-width: 460px;
+    }
+    #myStatusPanel .affectsIcons {
+        max-width: calc(5 * (var(--affect-icon-size) + var(--affect-icon-gap)));
+        padding-inline: 0 var(--affect-icon-gap);
+        scroll-snap-type: x mandatory;
+        .affectIcon { scroll-snap-align: start; }
+    }
+    .quest-tracker { font-size: 16px; }
+    #hud-dock { bottom: max(8px, env(safe-area-inset-bottom)); }
+    #hud-dock > #gui-buttons {
+        --hud-menu-size: clamp(68px, calc(50px + var(--hud-button-size) / 2), 82px);
+        gap: 12px;
+        padding: 11px 26px 10px;
+        margin-inline: -4px;
+        border-radius: 12px;
+    }
+    #hud-dock #gui-buttons .gui-action-button {
+        padding: calc(var(--hud-menu-size) * .125);
+        background: radial-gradient(ellipse at 40% 15%, #4c352a, #201513 65%);
+    }
+    #gui-buttons .action-icon { filter: brightness(1.2) drop-shadow(0 3px 2px var(--shadow-heavy)); }
+
+    /* Ten slots. Fit the requested offset first, then limit it to preserve
+       usable touch targets. Only shrink below 44px if the column cannot fit. */
+    --rail-edge: max(7px, env(safe-area-inset-right));
+    --rail-gap: 7px;
+    --rail-frame: 14px;
+    --rail-rows: 5;
+    --rail-extra: 0px;
+    &:has(.minimap-details > #minimap-fps) { --fps-height: 38px; }
+    &:has(.minimap-details > #gm-system-buttons) { --gm-height: 42px; }
+    --rail-room: calc(100dvh - (var(--hud-details-top) + 48px + var(--fps-height, 0px) + var(--gm-height, 0px)) * var(--hud-chrome-scale)
+        - var(--rail-frame) - var(--rail-extra) - env(safe-area-inset-bottom));
+    --rail-max: calc((var(--rail-room) + var(--rail-gap)) / var(--rail-rows) - var(--rail-gap));
+    --hud-action-size: min(var(--hud-button-size), max(16px, var(--rail-max)),
+        max(44px, var(--rail-max) - var(--hud-action-offset) / var(--rail-rows)));
+    --rail-step: calc(var(--hud-action-size) + var(--rail-gap));
+    --rail-span: calc(5 * var(--rail-step) - var(--rail-gap) + var(--rail-frame));
+    --rail-pitch: calc(var(--hud-action-size) + var(--rail-frame) + 4px);
+    --rail-bottom: calc(max(7px, env(safe-area-inset-bottom)) +
+        clamp(0px, var(--hud-action-offset), (var(--rail-max) - var(--hud-action-size)) * var(--rail-rows)));
+    --opportunity-right: calc(var(--rail-edge) + var(--rail-pitch));
+
+    /* Keep saved touch coordinates intact when a wider action strip needs space. */
+    #btn-target-lock {
+        left: clamp(0px, var(--aim-left), 100% - var(--opportunity-right) - var(--aim-size) - 4px);
+        bottom: clamp(0px, var(--aim-bottom), 100% - var(--aim-size));
+    }
+    &[data-action-layout="1COLUMN"] { --rail-rows: 10; }
+    &[data-action-layout="2COLUMN"] {
+        --opportunity-right: calc(var(--rail-edge) + 2 * var(--rail-pitch));
+        #action-buttons-2 { right: calc(var(--rail-edge) + var(--rail-pitch)); }
+    }
+    &[data-action-layout="CORNER"] {
+        --rail-rows: 6;
+        --rail-extra: calc(var(--rail-frame) + 4px - var(--rail-gap));
+        #action-buttons-1, #opportunity-action-buttons { bottom: calc(var(--rail-bottom) + var(--rail-pitch)); }
+        #btn-target-lock { bottom: clamp(var(--rail-bottom) + var(--rail-pitch), var(--aim-bottom), 100% - var(--aim-size)); }
+        /* Leave room for all five horizontal buttons on narrower tablets. */
+        --corner-clearance: calc(var(--rail-edge) + var(--rail-span) + 342px * var(--hud-dock-scale));
+        #hud-dock { left: min(50%, 100% - var(--corner-clearance)); }
+        #myStatusPanel .statusRowAffects { left: min(50%, 100% - var(--corner-clearance) / var(--hud-chrome-scale)); }
+    }
+    #action-buttons-1, #action-buttons-2 {
+        right: var(--rail-edge);
+        bottom: var(--rail-bottom);
+        gap: var(--rail-gap);
+        padding: calc(var(--rail-frame) / 2 - 1px);
+        border: 1px solid var(--hud-mid);
+        border-radius: 14px;
+        background: var(--hud-plate);
+        box-shadow: var(--hud-frame-shadow);
+        &::before, &::after { content: none; }
+    }
+    #opportunity-action-buttons {
+        right: var(--opportunity-right);
+        bottom: var(--rail-bottom);
+        padding: calc(var(--rail-frame) / 2);
+        gap: var(--rail-gap);
+    }
+    #opportunity-action-buttons .gui-action-button {
+        width: var(--hud-action-size);
+        height: var(--hud-action-size);
+        padding: calc(var(--hud-action-size) * .13);
+        border: 1px solid var(--hud-light);
+        border-radius: 50%;
+        background: radial-gradient(#623b1b, #211512);
+        box-shadow: var(--hud-frame-shadow);
+    }
+}
+
+/* Keep the tablet menu in the dock when hidden so the flasks don't move. */
+#app[data-device="TABLET"][data-hidden-hud~="menu"] #hud-dock #gui-buttons { visibility: hidden; }
+
 /* Preserve the layout of neighbouring controls when comparing render costs.
    The managers also set inline display values as actions become available. */
 #app {
@@ -593,7 +717,7 @@
     &[data-hidden-hud~="affects"] .statusRowAffects,
     &[data-hidden-hud~="target"] #selectedTargetPanel,
     &[data-hidden-hud~="minimap"] .hud-map-frame,
-    &[data-hidden-hud~="menu"] #gui-buttons,
+    &:not([data-device="TABLET"])[data-hidden-hud~="menu"] #gui-buttons,
     &[data-hidden-hud~="opportunities"] #opportunity-action-buttons,
     &[data-hidden-hud~="actions"] :is(#action-buttons-2, #btn-action-stop),
     &[data-hidden-hud~="jewels"] .hud-resource svg > g,

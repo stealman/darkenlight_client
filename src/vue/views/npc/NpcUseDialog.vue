@@ -206,13 +206,13 @@
             </template>
 
             <div v-else-if="selectedFeature?.type === 'enchanting'" class="npc-crafting-categories">
-                <button class="npc-crafting-category" type="button" @click="openEnchantingService('purification')">
+                <button class="npc-crafting-category" type="button" @click="enchantingService = 'purification'">
                     <span class="item-icon-frame npc-crafting-icon">
                         <img v-if="selectedFeature.purificationImage" :src="`/images/items/${selectedFeature.purificationImage}.png`" width="128" height="128" alt="" />
                     </span>
                     <span class="ui-text-gradient">{{ t('purification.title') }}</span>
                 </button>
-                <button class="npc-crafting-category" type="button" @click="openEnchantingService('enchanting')">
+                <button class="npc-crafting-category" type="button" @click="enchantingService = 'enchanting'">
                     <span class="item-icon-frame npc-crafting-icon">
                         <img src="/images/icons/buttons/btn_enchanting.png" width="128" height="128" alt="" />
                     </span>
@@ -251,8 +251,8 @@
 </template>
 
 <script setup lang="ts">
-import {computed, nextTick, onMounted, onUnmounted, ref} from 'vue'
 import {AudioManager} from '@/babylon/audio/audioManager'
+import {computed, nextTick, onMounted, onUnmounted, ref} from 'vue'
 import GameDialog from '@/vue/views/GameDialog.vue'
 import {NpcInteractionManager} from '@/data/npcInteractionManager'
 import type {NpcHealerService, NpcQuestConversationData, NpcUseData, NpcUseFeatureData, NpcVendorCatalogItem, SkillKey} from '@/network/messageIfs'
@@ -621,14 +621,8 @@ const openCrafting = (category: string, event: MouseEvent) => {
     if (!npcData.value) {
         return
     }
-    AudioManager.playGuiButtonClick()
     closeDialog()
     NpcInteractionManager.openCrafting(npcData.value.id, category)
-}
-
-function openEnchantingService(service: 'purification' | 'enchanting') {
-    AudioManager.playGuiButtonClick()
-    enchantingService.value = service
 }
 
 const openDialog = (data: NpcUseData & {initialFeature?: string}) => {
@@ -683,6 +677,7 @@ const onBackdropClick = () => {
         return
     }
 
+    AudioManager.playGuiButtonClick()
     closeDialog()
 }
 

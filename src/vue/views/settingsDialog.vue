@@ -168,18 +168,20 @@
                                         />
                                     </td>
 
-                                    <td class="item-label">{{ t('settings.buttonCount') }}</td>
-                                    <td>
-                                        <input
-                                            class="range-slider"
-                                            type="range"
-                                            min="4"
-                                            max="10"
-                                            step="2"
-                                            v-model="storedSettings.actionButtonCount"
-                                            @change="actionButtonsChanged()"
-                                        />
-                                    </td>
+                                    <template v-if="selectedDeviceType === 'PHONE'">
+                                        <td class="item-label">{{ t('settings.buttonCount') }}</td>
+                                        <td>
+                                            <input
+                                                class="range-slider"
+                                                type="range"
+                                                min="4"
+                                                max="10"
+                                                step="2"
+                                                v-model="storedSettings.actionButtonCount"
+                                                @change="actionButtonsChanged()"
+                                            />
+                                        </td>
+                                    </template>
                                 </tr>
                             </tbody>
                         </table>
@@ -266,7 +268,7 @@
         </template>
         </GameDialog>
 
-        <div v-if="resetConfirmationVisible" class="dialog-backdrop settings-reset-confirm-backdrop" @click.self="resetConfirmationVisible = false">
+        <div v-if="resetConfirmationVisible" class="dialog-backdrop settings-reset-confirm-backdrop" @click.self="resetConfirmationVisible = false" data-click-sound="self">
             <div class="dialog-window adaptive">
                 <DialogFrame />
                 <div class="dialog-surface">
@@ -368,7 +370,7 @@ const activeTabId = ref(1)
 const selectedDeviceType = ref('DESKTOP')
 const hudOptions = computed(() => Object.keys(HUD_DEFAULTS).filter(key => selectedDeviceType.value === 'DESKTOP'
     ? !['joystick', 'aim'].includes(key)
-    : !['hp', 'mp', 'st', 'flow', 'transitions', 'jewels'].includes(key)))
+    : selectedDeviceType.value === 'TABLET' || !['hp', 'mp', 'st', 'flow', 'transitions', 'jewels'].includes(key)))
 const setAllHud = enabled => {
     for (const key of hudOptions.value) storedSettings.value.hud[key] = enabled
     storeSettings()
@@ -412,23 +414,16 @@ const setDeviceType = (deviceType) => {
     selectedDeviceType.value = deviceType
     storedSettings.value.deviceType = deviceType
 
-    if (deviceType == 'PHONE') {
-        Settings.setCameraDistance(85)
+    if (deviceType === 'PHONE' || deviceType === 'TABLET') {
+        const phone = deviceType === 'PHONE'
+        if (phone) Settings.setCameraDistance(85)
         storedSettings.value.joystickBottom = 100
         storedSettings.value.joystickLeft = 30
         storedSettings.value.joystickSize = 100
         storedSettings.value.targetLockSize = 64
-        storedSettings.value.actionButtonSize = 40
-        storedSettings.value.actionButtonsLayout = 'CORNER'
-        storedSettings.value.actionButtonsYOffset = 0
-    } else if (deviceType == 'TABLET') {
-        storedSettings.value.joystickBottom = 200
-        storedSettings.value.joystickLeft = 80
-        storedSettings.value.joystickSize = 120
-        storedSettings.value.targetLockSize = 92
-        storedSettings.value.actionButtonSize = 56
-        storedSettings.value.actionButtonsLayout = '2COLUMN'
-        storedSettings.value.actionButtonsYOffset = 120
+        storedSettings.value.actionButtonSize = phone ? 40 : 58
+        storedSettings.value.actionButtonsLayout = phone ? 'CORNER' : '2COLUMN'
+        storedSettings.value.actionButtonsYOffset = phone ? 0 : 64
     } else {
         storedSettings.value.actionButtonSize = 64
         storedSettings.value.actionButtonsLayout = '1COLUMN'

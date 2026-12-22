@@ -119,7 +119,7 @@
                     <div class="skill-row-summary monster-knowledge-row">
                         <span class="skill-name ui-text-gradient">{{ monsterCategoryName(entry.category) }}</span>
                         <span class="skill-progress-rank skill-progress-rank--current">{{ t('skills.monsterKnowledge.level', {level: entry.level}) }}</span>
-                        <div class="skill-progress-stack"
+                        <div class="skill-progress-stack" data-click-sound
                             @mouseenter="showMonsterProgressTooltip(entry, $event)"
                             @mousemove="TooltipOverlayManager.moveFromEvent(monsterTooltipKey(entry.category), $event)"
                             @mouseleave="TooltipOverlayManager.hideOwnerIfNotPinned(monsterTooltipKey(entry.category))"

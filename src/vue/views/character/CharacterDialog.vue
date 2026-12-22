@@ -14,7 +14,7 @@
                 :class="{ active: tab.id === activeTabId }"
                 :aria-pressed="tab.id === activeTabId"
                 :disabled="tab.disabled"
-                @click="selectTab(tab)"
+                @click="activeTabId = tab.id"
             >
                 <CharacterTabIcon :tab="tab.id" />
                 <span class="noselect ui-text-gradient ui-text-gradient--no-shadow">{{ tab.name }}</span>
@@ -37,7 +37,6 @@ import CharacterActionsTab from '@/vue/views/character/CharacterActionsTab.vue'
 import CharacterSkillsTab from '@/vue/views/character/CharacterSkillsTab.vue'
 import CharacterTabIcon from './CharacterTabIcon.vue'
 import { useI18n } from '@/i18n'
-import { AudioManager } from '@/babylon/audio/audioManager'
 import { StoryManager } from '@/data/storyManager'
 
 const emit = defineEmits(['close'])
@@ -55,15 +54,6 @@ const characterActionsTabRef = ref()
 watch(tabs, (availableTabs) => {
     if (availableTabs.find(tab => tab.id === activeTabId.value)?.disabled) activeTabId.value = 'character'
 })
-
-const selectTab = (tab: typeof tabs.value[number]) => {
-    if (tab.disabled || activeTabId.value === tab.id) {
-        return
-    }
-
-    AudioManager.playGuiButtonClick()
-    activeTabId.value = tab.id
-}
 
 const openDialog = () => {
     characterActionsTabRef.value?.closeActionSelectionDialog?.()

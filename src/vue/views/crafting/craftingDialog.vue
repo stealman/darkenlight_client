@@ -17,7 +17,7 @@
                         <div v-else class="crafting-recipe-list">
                             <template v-for="(recipe, index) in recipes" :key="getRecipeKey(recipe, index)">
                                 <div
-                                    class="crafting-recipe-row"
+                                    class="crafting-recipe-row" data-click-sound
                                     :class="{ 'crafting-recipe-row-selected': selectedRecipeIndex === index }"
                                     @click="selectRecipe(index)"
                                 >
@@ -376,7 +376,6 @@ const selectRecipe = (recipeIndex: number) => {
         return
     }
 
-    AudioManager.playGuiButtonClick()
     if (selectedRecipeIndex.value !== recipeIndex) {
         hideItemInfoOverlay()
     }
@@ -453,28 +452,13 @@ const onConfirmSelectedRecipe = () => {
         return
     }
 
-    AudioManager.playGuiButtonClick()
     CraftingManager.submitCraftRequest(selectedRecipe.value, selectedRecipeQuantity.value)
     closeDialog(false)
 }
 
-const onCancelSelectedRecipe = () => {
-    if (!selectedRecipe.value) {
-        return
-    }
-
-    AudioManager.playGuiButtonClick()
-    clearSelectedRecipe()
-}
-
 const onCancelSelectionAction = () => {
-    if (selectedRecipe.value) {
-        onCancelSelectedRecipe()
-        return
-    }
-
-    AudioManager.playGuiButtonClick()
-    closeDialog()
+    if (selectedRecipe.value) clearSelectedRecipe()
+    else closeDialog()
 }
 
 const openDialog = (data: CraftingInitMenuData) => {
@@ -494,6 +478,7 @@ const onBackdropClick = () => {
         return
     }
 
+    AudioManager.playGuiButtonClick()
     closeDialog()
 }
 

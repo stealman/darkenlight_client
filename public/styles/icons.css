@@ -57,6 +57,11 @@
 }
 
 #btn-target-lock {
+    position: absolute;
+    left: var(--aim-left);
+    bottom: var(--aim-bottom);
+    width: var(--aim-size);
+    height: var(--aim-size);
     box-sizing: border-box;
     border: 0;
     background: transparent;

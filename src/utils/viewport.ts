@@ -55,8 +55,10 @@ export const ViewportManager = {
         const canvasBounds = Renderer.canvas?.getBoundingClientRect()
         const width = canvasBounds?.width || window.innerWidth
         const height = canvasBounds?.height || window.innerHeight
-        // Only shrink the desktop chrome to prevent clipping in a small window.
-        document.getElementById('app')!.style.setProperty('--hud-fit', String(Math.min(1, width / 1330, height / 560)))
+        // A small viewport can scale the selected HUD, never change the control profile.
+        const style = document.getElementById('app')!.style
+        style.setProperty('--hud-fit', String(Math.min(1, width / 1330, height / 560)))
+        style.setProperty('--tablet-fit', String(Math.min(1, width / 1024, height / 560)))
         const renderWidth = Renderer.engine?.getRenderWidth() ?? 0
         const renderHeight = Renderer.engine?.getRenderHeight() ?? 0
         const changed = force || width !== this.viewportWidth || height !== this.viewportHeight

@@ -88,6 +88,8 @@ div#opportunity-action-buttons div.gui-opportunity-text-button {
 }
 
 div.action-button {
+    width: var(--hud-action-size, var(--hud-button-size));
+    height: var(--hud-action-size, var(--hud-button-size));
     touch-action: none;
     user-select: none;
     -webkit-user-select: none;

@@ -358,7 +358,6 @@ const onSplitItemClick = () => {
     if (!shouldShowSplitButton.value) {
         return
     }
-    AudioManager.playGuiButtonClick()
     showSplitControls.value = !showSplitControls.value
     if (splitQuantity.value < splitMinQuantity.value) {
         splitQuantity.value = splitMinQuantity.value
@@ -373,7 +372,6 @@ const onMergeItemClick = () => {
     if (!Number.isFinite(itemId)) {
         return
     }
-    AudioManager.playGuiButtonClick()
     emit('merge-item', { itemId })
     emit('close')
 }
@@ -383,26 +381,22 @@ const onSplitConfirmClick = () => {
     if (!Number.isFinite(itemId)) {
         return
     }
-    AudioManager.playGuiButtonClick()
     emit('split-item', { itemId, splitCount: splitQuantity.value })
     resetSplitControls()
     emit('close')
 }
 
 const onCreateCampClick = () => {
-    AudioManager.playGuiButtonClick()
     emit('create-camp')
     emit('close')
 }
 
 const onBindConsumableClick = () => {
-    AudioManager.playGuiButtonClick()
     emit('bind-consumable')
     emit('close')
 }
 
 const onSplitCancelClick = () => {
-    AudioManager.playGuiButtonClick()
     resetSplitControls()
     emit('close')
 }

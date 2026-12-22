@@ -44,7 +44,6 @@ import {computed, nextTick, ref, watch} from 'vue'
 import type {ConversationPage} from '@game/game/story/conversation'
 import {Item} from '@/data/items/item'
 import {CharacterActions} from '@/data/actions/characterActions'
-import {AudioManager} from '@/babylon/audio/audioManager'
 import {QUEST_MARKER_STAR} from '@/gui/questMarkers'
 import {useI18n} from '@/i18n'
 import {getItemImage} from '@/vue/views/inventory/itemTooltip'
@@ -100,7 +99,6 @@ watch([spokenText, () => props.page.history?.length, () => props.page.error], ([
 
 function chooseReply(id: string) {
     if (props.busy) return
-    AudioManager.playGuiButtonClick()
     emit('reply', id)
 }
 

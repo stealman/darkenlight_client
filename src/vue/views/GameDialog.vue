@@ -2,6 +2,7 @@
     <div
         :id="backdropId"
         :class="backdropClass"
+        :data-click-sound="closeOnBackdrop ? 'self' : undefined"
         @click.self="onBackdropClick"
     >
         <div

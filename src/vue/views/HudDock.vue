@@ -67,7 +67,6 @@
                 </g>
             </svg>
         </div>
-        <div id="action-buttons-1"></div>
     </div>
 </template>
 

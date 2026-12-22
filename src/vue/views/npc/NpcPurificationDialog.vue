@@ -4,6 +4,7 @@
         backdrop-class="inventory-dialog-backdrop"
         window-class="adaptive inventory-dialog-window npc-purification-window"
         :close-on-backdrop="false"
+        :data-click-sound="!pendingAttempt || inspectedItem ? 'self' : undefined"
         @backdrop-click="closeOrDismissDetails"
         @close="closeOrDismissDetails"
     >

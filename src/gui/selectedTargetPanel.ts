@@ -40,6 +40,7 @@ export const SelectedTargetPanel = {
         this.panel.onmouseenter = (event) => this.onPanelMouseEnter(event)
         this.panel.onmousemove = (event) => this.onPanelMouseMove(event)
         this.panel.onmouseleave = () => this.onPanelMouseLeave()
+        this.panel.dataset.clickSound = ''
         this.panel.onclick = (event) => this.onPanelClick(event)
 
         const hpBlocks = document.createElement('div')

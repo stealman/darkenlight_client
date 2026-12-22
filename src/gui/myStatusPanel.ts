@@ -20,6 +20,7 @@ class HudResource {
         element.onmouseenter = event => MyStatusPanel.onMyStatusMouseEnter(event)
         element.onmousemove = event => MyStatusPanel.onMyStatusMouseMove(event)
         element.onmouseleave = () => MyStatusPanel.onMyStatusMouseLeave()
+        element.dataset.clickSound = ''
         element.onclick = event => MyStatusPanel.onMyStatusClick(event)
     }
 
@@ -57,7 +58,7 @@ class HudResource {
 export const MyStatusPanel = {
     myStatusTooltipOwnerKey: 'my-status-panel' as string,
     tooltipRefreshIntervalMs: 250 as number,
-    desktop: null as {dock: HTMLElement, hp: HudResource, mp: HudResource, st: HudResource, hasMana?: boolean, flowTick?: number} | null,
+    resources: null as {dock: HTMLElement, hp: HudResource, mp: HudResource, st: HudResource, hasMana?: boolean, flowTick?: number} | null,
     panel: null as HTMLDivElement | null,
     bodyEl: null as HTMLDivElement | null,
     nameEl: null as HTMLSpanElement | null,
@@ -96,6 +97,7 @@ export const MyStatusPanel = {
         this.bodyEl.onmouseenter = (event) => this.onMyStatusMouseEnter(event)
         this.bodyEl.onmousemove = (event) => this.onMyStatusMouseMove(event)
         this.bodyEl.onmouseleave = () => this.onMyStatusMouseLeave()
+        this.bodyEl.dataset.clickSound = ''
         this.bodyEl.onclick = (event) => this.onMyStatusClick(event)
 
         const {container: hpBlocks, blocks: hpBlockEls, fills: hpFillEls} = createStatusBarBlocks('hpBlocks', 'hpBlock', 'hpFill')
@@ -160,7 +162,7 @@ export const MyStatusPanel = {
         document.getElementById('status-panels-host')!.appendChild(this.panel)
         this.lastTooltipRefreshBucket = null
         TooltipOverlayManager.initialize()
-        this.desktop = {
+        this.resources = {
             dock: document.getElementById('hud-dock')!,
             hp: new HudResource(document.getElementById('hud-hp')!),
             mp: new HudResource(document.getElementById('hud-mp')!),
@@ -222,6 +224,7 @@ export const MyStatusPanel = {
         iconEl.onmouseenter = (event) => this.onAffectIconMouseEnter(affectGroup.id, event)
         iconEl.onmousemove = (event) => this.onAffectIconMouseMove(affectGroup.id, event)
         iconEl.onmouseleave = () => this.onAffectIconMouseLeave(affectGroup.id)
+        iconEl.dataset.clickSound = ''
         iconEl.onclick = (event) => this.onAffectIconClick(affectGroup.id, event)
 
         const imageEl = document.createElement('img')
@@ -442,7 +445,7 @@ export const MyStatusPanel = {
         this.hoveredAffectGroupId = affectGroupId
         this.markTooltipRefreshNow()
     },
-    renderTouchBars() {
+    renderPhoneBars() {
         const hpPercent = MyPlayer.myChar.maxHp > 0 ? Math.max(0, Math.min(100, MyPlayer.myChar.hp / MyPlayer.myChar.maxHp * 100)) : 0
         const stPercent = MyPlayer.myChar.maxSt > 0 ? Math.max(0, Math.min(100, MyPlayer.myChar.st / MyPlayer.myChar.maxSt * 100)) : 0
         const mpPercent = MyPlayer.myChar.maxMp > 0 ? Math.max(0, Math.min(100, MyPlayer.myChar.mp / MyPlayer.myChar.maxMp * 100)) : 0
@@ -516,8 +519,8 @@ export const MyStatusPanel = {
         const player = MyPlayer.myChar
         if (!this.panel || !this.nameEl || !player || !this.stBarEl || !this.mpBarEl) return
 
-        const resources = this.desktop
-        if (resources && Settings.deviceType === 'DESKTOP') {
+        const resources = this.resources
+        if (resources && Settings.deviceType !== 'PHONE') {
             const hasMana = player.maxMp > 0
             if (resources.hasMana !== hasMana) {
                 resources.dock.classList.toggle('has-mana', hasMana)
@@ -538,7 +541,7 @@ export const MyStatusPanel = {
                 if (!hasMana && hud.st) resources.st.drawCurrent(tick + 17)
             }
         } else if (!resources || Settings.hud.player) {
-            this.renderTouchBars()
+            this.renderPhoneBars()
         }
 
         if (TooltipOverlayManager.visible && TooltipOverlayManager.ownerKey === this.myStatusTooltipOwnerKey) {
