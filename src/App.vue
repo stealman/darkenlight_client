@@ -49,7 +49,7 @@
 
             <HudDock ref="hudDock" />
             <!-- Keep the same elements and bindings when changing the control profile. -->
-            <Teleport v-if="hudDock" :to="hudDock.$el" :disabled="settings.deviceType !== 'TABLET'">
+            <Teleport v-if="hudDock" :to="hudDock.$el" :disabled="settings.deviceType === 'DESKTOP'">
                 <div id="gui-buttons" :class="{
                     'quest-unread': questUnread && !questAnnouncement,
                     'objectives-unread': questObjectivesUnread && !questAnnouncement

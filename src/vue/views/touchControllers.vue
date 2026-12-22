@@ -60,6 +60,7 @@ const updateFromSettings = () => {
     zone.style.bottom = Settings.joystickBottom + "px"
     zone.style.width = joySize + "px"
     zone.style.height = joySize + "px"
+    zone.closest('#app').style.setProperty('--joystick-clearance', Settings.joystickBottom + joySize + 'px')
 
     joystickManager = nipplejs.create({
         zone,

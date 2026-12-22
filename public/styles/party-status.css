@@ -30,8 +30,3 @@
     .party-menu-button { height: 36px; width: 36px; }
     .party-actions .party-leave { left: 42px; min-height: 36px; }
 }
-[data-device="PHONE"] {
-    .party-panel:has(> .party-member:nth-child(4)) .party-actions { position: absolute; top: 3px; left: calc(100% + 4px); margin: 0; }
-    .party-panel:has(> .party-member:nth-child(4)) .party-menu-button { height: 36px; }
-    .party-panel:has(> .party-member:nth-child(4)) .party-member { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); min-height: 22px; }
-}

@@ -309,7 +309,6 @@ export const ActionButtonsManager = {
 
     buttonsPanel1: null as HTMLElement,
     buttonsPanel2: null as HTMLElement,
-    opportunityButtonsPanel: null as HTMLElement,
     bindings: new Map<number, ActionButtonActionBinding>(),
     actionButtons: new Map<number, ActionButton>(),
 
@@ -319,7 +318,6 @@ export const ActionButtonsManager = {
     initialize() {
         this.buttonsPanel1 = document.getElementById('action-buttons-1') as HTMLElement
         this.buttonsPanel2 = document.getElementById('action-buttons-2') as HTMLElement
-        this.opportunityButtonsPanel = document.getElementById('opportunity-action-buttons') as HTMLElement
         this.stopButton = document.getElementById('btn-action-stop') as HTMLElement
 
         for (let i = 1; i <= maxActionButtons; i++) {
@@ -424,7 +422,7 @@ export const ActionButtonsManager = {
     },
 
     getSlotCount() {
-        return Settings.deviceType === 'PHONE' ? Settings.actionButtonCount : maxActionButtons
+        return maxActionButtons
     },
 
     renderActionButtons() {
@@ -443,7 +441,6 @@ export const ActionButtonsManager = {
             } else {
                 btn.clearBinding()
             }
-            if (Settings.deviceType === 'PHONE' && (index > count || (!btn.actionBinding && !this.actionButtonCaptureHandler))) return
             const secondPanel = touch && layout !== '1COLUMN' && index > count / 2
             const actualPanel = secondPanel ? this.buttonsPanel2 : this.buttonsPanel1
             actualPanel.appendChild(btn.htmlEl!)
@@ -845,13 +842,10 @@ export const ActionButtonsManager = {
 
     startActionButtonCapture(handler: (index: number) => void) {
         this.actionButtonCaptureHandler = handler
-        this.renderActionButtons()
     },
 
     stopActionButtonCapture() {
-        if (!this.actionButtonCaptureHandler) return
         this.actionButtonCaptureHandler = null
-        this.renderActionButtons()
     },
 
     captureActionButton(index: number): boolean {
@@ -873,45 +867,12 @@ export const ActionButtonsManager = {
     },
 
     updateLayout(newSize: number) {
-        const panelGap = 8
-
         GoldManager.setSize(newSize)
         document.documentElement.style.setProperty('--hud-button-size', `${newSize}px`)
         const app = document.getElementById('app')!
         app.dataset.actionLayout = Settings.actionButtonsLayout
+        app.style.setProperty('--hud-button-level', String((newSize - 48) / 16))
         app.style.setProperty('--hud-action-offset', Settings.actionButtonsYOffset + 'px')
-        if (Settings.deviceType !== 'PHONE') {
-            this.buttonsPanel1.style.removeProperty('bottom')
-            this.buttonsPanel2.style.removeProperty('bottom')
-            this.buttonsPanel2.style.removeProperty('right')
-            this.opportunityButtonsPanel.style.removeProperty('bottom')
-            this.opportunityButtonsPanel.style.removeProperty('right')
-            return
-        }
-
-        if (Settings.actionButtonsLayout == '1COLUMN') {
-            this.buttonsPanel1.style.setProperty('bottom', Settings.actionButtonsYOffset + 'px')
-            this.opportunityButtonsPanel.style.setProperty('bottom', (Settings.actionButtonsYOffset + 1) + 'px')
-            this.opportunityButtonsPanel.style.setProperty('right', (newSize + panelGap + 4) + 'px')
-        }
-
-        if (Settings.actionButtonsLayout == '2COLUMN') {
-            this.buttonsPanel1.style.setProperty('bottom', Settings.actionButtonsYOffset + 'px')
-            this.buttonsPanel2.style.setProperty('bottom', Settings.actionButtonsYOffset + 'px')
-            this.buttonsPanel2.style.setProperty('right', (newSize + panelGap) + 'px')
-            this.opportunityButtonsPanel.style.setProperty('bottom', (Settings.actionButtonsYOffset + 1) + 'px')
-            const columns = this.buttonsPanel2.childElementCount ? 2 : 1
-            this.opportunityButtonsPanel.style.setProperty('right', ((newSize + panelGap) * columns + 4) + 'px')
-        }
-
-        if (Settings.actionButtonsLayout == 'CORNER') {
-            const lowerRowHeight = this.buttonsPanel2.childElementCount ? newSize + panelGap : 0
-            this.buttonsPanel1.style.setProperty('bottom', (Settings.actionButtonsYOffset + lowerRowHeight) + 'px')
-            this.buttonsPanel2.style.setProperty('bottom', Settings.actionButtonsYOffset + 'px')
-            this.buttonsPanel2.style.setProperty('right', '0px')
-            this.opportunityButtonsPanel.style.setProperty('bottom', (Settings.actionButtonsYOffset + lowerRowHeight + 1) + 'px')
-            this.opportunityButtonsPanel.style.setProperty('right', (newSize + panelGap + 4) + 'px')
-        }
     },
 
     refreshItemsAvailability() {

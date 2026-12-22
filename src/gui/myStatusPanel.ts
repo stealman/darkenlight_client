@@ -1,4 +1,3 @@
-import { createStatusBarBlocks } from './statusBarBlocks'
 import { classIcon } from './classIcon'
 import { MyPlayer } from '@/data/myPlayer'
 import { ClientAffectGroup } from '@/data/affects'
@@ -62,14 +61,6 @@ export const MyStatusPanel = {
     panel: null as HTMLDivElement | null,
     bodyEl: null as HTMLDivElement | null,
     nameEl: null as HTMLSpanElement | null,
-    hpBlockEls: [] as HTMLDivElement[],
-    hpFillEls: [] as HTMLDivElement[],
-    stBarEl: null as HTMLDivElement | null,
-    stBlockEls: [] as HTMLDivElement[],
-    stFillEls: [] as HTMLDivElement[],
-    mpBarEl: null as HTMLDivElement | null,
-    mpBlockEls: [] as HTMLDivElement[],
-    mpFillEls: [] as HTMLDivElement[],
 
     // Affects
     affectsRowEl: null as HTMLDivElement | null,
@@ -79,10 +70,7 @@ export const MyStatusPanel = {
     hoveredAffectGroupId: null as number | null,
     lastTooltipRefreshBucket: null as number | null,
 
-    renderedBars: null as {hp: number, st: number, mp: number, hasMana: boolean} | null,
-
     initialize() {
-        this.renderedBars = null
         if (this.panel) {
             this.panel.remove()
             this.panel = null
@@ -100,45 +88,15 @@ export const MyStatusPanel = {
         this.bodyEl.dataset.clickSound = ''
         this.bodyEl.onclick = (event) => this.onMyStatusClick(event)
 
-        const {container: hpBlocks, blocks: hpBlockEls, fills: hpFillEls} = createStatusBarBlocks('hpBlocks', 'hpBlock', 'hpFill')
-        this.hpBlockEls = hpBlockEls
-        this.hpFillEls = hpFillEls
-
         this.nameEl = document.createElement('span')
         this.nameEl.className = 'myName ui-text-gradient ui-text-gradient--no-shadow'
 
-        const hpRow = document.createElement('div')
-        hpRow.className = 'statusRow statusRowMain'
-        hpRow.appendChild(hpBlocks)
-        hpRow.appendChild(this.nameEl)
+        const nameRow = document.createElement('div')
+        nameRow.className = 'statusRow statusRowMain'
+        nameRow.appendChild(this.nameEl)
         const currencyHost = document.createElement('div')
         currencyHost.id = 'my-status-currency-host'
-        hpRow.appendChild(currencyHost)
-
-        const secondaryRow = document.createElement('div')
-        secondaryRow.className = 'statusRow statusRowSecondary'
-
-        const stBar = document.createElement('div')
-        stBar.className = 'secondaryBar staminaBar'
-        this.stBarEl = stBar
-
-        const {container: stBlocks, blocks: stBlockEls, fills: stFillEls} = createStatusBarBlocks('secondaryBlocks', 'secondaryBlock', 'secondaryBlockFill')
-        this.stBlockEls = stBlockEls
-        this.stFillEls = stFillEls
-
-        stBar.appendChild(stBlocks)
-
-        this.mpBarEl = document.createElement('div')
-        this.mpBarEl.className = 'secondaryBar manaBar'
-
-        const {container: mpBlocks, blocks: mpBlockEls, fills: mpFillEls} = createStatusBarBlocks('secondaryBlocks', 'secondaryBlock', 'secondaryBlockFill')
-        this.mpBlockEls = mpBlockEls
-        this.mpFillEls = mpFillEls
-
-        this.mpBarEl.appendChild(mpBlocks)
-
-        secondaryRow.appendChild(stBar)
-        secondaryRow.appendChild(this.mpBarEl)
+        nameRow.appendChild(currencyHost)
 
         this.affectsRowEl = document.createElement('div')
         this.affectsRowEl.className = 'statusRowAffects'
@@ -152,8 +110,7 @@ export const MyStatusPanel = {
         this.affectsRowEl.appendChild(this.affectsIconsEl)
         this.affectsRowEl.appendChild(this.adverseIconsEl)
 
-        this.bodyEl.appendChild(hpRow)
-        this.bodyEl.appendChild(secondaryRow)
+        this.bodyEl.appendChild(nameRow)
         this.panel.appendChild(this.bodyEl)
         this.panel.appendChild(this.affectsRowEl)
         const partyHost = document.createElement('div')
@@ -445,103 +402,30 @@ export const MyStatusPanel = {
         this.hoveredAffectGroupId = affectGroupId
         this.markTooltipRefreshNow()
     },
-    renderPhoneBars() {
-        const hpPercent = MyPlayer.myChar.maxHp > 0 ? Math.max(0, Math.min(100, MyPlayer.myChar.hp / MyPlayer.myChar.maxHp * 100)) : 0
-        const stPercent = MyPlayer.myChar.maxSt > 0 ? Math.max(0, Math.min(100, MyPlayer.myChar.st / MyPlayer.myChar.maxSt * 100)) : 0
-        const mpPercent = MyPlayer.myChar.maxMp > 0 ? Math.max(0, Math.min(100, MyPlayer.myChar.mp / MyPlayer.myChar.maxMp * 100)) : 0
-        const hasMana = MyPlayer.myChar.maxMp > 0
-        const secondarySegmentCount = hasMana ? 5 : 10
-        const secondarySegmentSize = 100 / secondarySegmentCount
-
-        const previous = this.renderedBars
-        const modeChanged = !previous || previous.hasMana !== hasMana
-        if (!previous || previous.hp !== hpPercent) {
-            for (let i = 0; i < 10; i++) {
-                const start = i * 10
-                const within = hpPercent - start
-                const fillPct = Math.max(0, Math.min(10, within)) * 10 // 0..100
-
-                const fillEl = this.hpFillEls[i]
-                fillEl.style.width = `${fillPct}%`
-            }
-        }
-
-        if (!previous || previous.st !== stPercent || modeChanged) {
-            for (let i = 0; i < 10; i++) {
-                const fillEl = this.stFillEls[i]
-                if (i >= secondarySegmentCount) {
-                    fillEl.style.width = '0%'
-                    fillEl.style.filter = ''
-                    fillEl.style.boxShadow = ''
-                    continue
-                }
-
-                const start = i * secondarySegmentSize
-                const within = stPercent - start
-                const fillPct = Math.max(0, Math.min(secondarySegmentSize, within)) / secondarySegmentSize * 100
-                const thresholdOverlap = Math.max(0, Math.min(20, start + secondarySegmentSize) - start)
-                const isThresholdSegment = thresholdOverlap > 0
-                const endsAtThreshold = Math.abs((start + secondarySegmentSize) - 20) < 0.001
-                fillEl.style.width = `${fillPct}%`
-                fillEl.style.filter = isThresholdSegment ? 'saturate(1.15) brightness(0.7) hue-rotate(-18deg)' : ''
-                fillEl.style.boxShadow = endsAtThreshold ? 'inset -1px 0 0 rgba(255, 210, 160, 0.55)' : ''
-            }
-        }
-
-        if (!previous || previous.mp !== mpPercent || modeChanged) {
-            for (let i = 0; i < 10; i++) {
-                const fillEl = this.mpFillEls[i]
-                if (i >= secondarySegmentCount) {
-                    fillEl.style.width = '0%'
-                    continue
-                }
-
-                const start = i * secondarySegmentSize
-                const within = mpPercent - start
-                const fillPct = Math.max(0, Math.min(secondarySegmentSize, within)) / secondarySegmentSize * 100
-                fillEl.style.width = `${fillPct}%`
-            }
-        }
-
-        if (modeChanged) {
-            this.mpBarEl!.style.display = hasMana ? 'block' : 'none'
-            this.stBarEl!.classList.toggle('fullWidth', !hasMana)
-            this.stBarEl!.classList.toggle('halfSegments', hasMana)
-            this.mpBarEl!.classList.toggle('halfSegments', hasMana)
-        }
-
-        if (!previous || previous.hp !== hpPercent || previous.st !== stPercent || previous.mp !== mpPercent || modeChanged) {
-            this.renderedBars = {hp: hpPercent, st: stPercent, mp: mpPercent, hasMana}
-        }
-    },
 
     onFrame(actualTime: number) {
         const player = MyPlayer.myChar
-        if (!this.panel || !this.nameEl || !player || !this.stBarEl || !this.mpBarEl) return
-
         const resources = this.resources
-        if (resources && Settings.deviceType !== 'PHONE') {
-            const hasMana = player.maxMp > 0
-            if (resources.hasMana !== hasMana) {
-                resources.dock.classList.toggle('has-mana', hasMana)
-                resources.hasMana = hasMana
-            }
-            const hud = Settings.hud
-            if (hud.hp) resources.hp.update(player.hp, player.maxHp, actualTime)
-            if (hud.st) resources.st.update(player.st, player.maxSt, actualTime)
-            if (hasMana && hud.mp) resources.mp.update(player.mp, player.maxMp, actualTime)
+        if (!player || !resources) return
 
-            // Both flasks share the game clock. Skip missed frames instead of queuing work.
-            const tick = Math.floor(actualTime / 100)
-            if (hud.flow && tick !== resources.flowTick && !Settings.isDetalLevelLow() && !document.hidden
-                && resources.dock.parentElement!.style.display !== 'none') {
-                resources.flowTick = tick
-                if (hud.hp) resources.hp.drawCurrent(tick)
-                if (hasMana && hud.mp) resources.mp.drawCurrent(tick + 17)
-                if (!hasMana && hud.st) resources.st.drawCurrent(tick + 17)
-            }
-        } else if (!resources || Settings.hud.player) {
-            this.renderPhoneBars()
+        const hasMana = player.maxMp > 0
+        if (resources.hasMana !== hasMana) {
+            resources.dock.classList.toggle('has-mana', hasMana)
+            resources.hasMana = hasMana
+        }
+        const hud = Settings.hud
+        if (hud.hp) resources.hp.update(player.hp, player.maxHp, actualTime)
+        if (hud.st) resources.st.update(player.st, player.maxSt, actualTime)
+        if (hasMana && hud.mp) resources.mp.update(player.mp, player.maxMp, actualTime)
+
+        // Both flasks share the game clock. Skip missed frames instead of queuing work.
+        const tick = Math.floor(actualTime / 100)
+        if (hud.flow && tick !== resources.flowTick && !Settings.isDetalLevelLow() && !document.hidden
+            && resources.dock.parentElement!.style.display !== 'none') {
+            resources.flowTick = tick
+            if (hud.hp) resources.hp.drawCurrent(tick)
+            if (hasMana && hud.mp) resources.mp.drawCurrent(tick + 17)
+            if (!hasMana && hud.st) resources.st.drawCurrent(tick + 17)
         }
 
         if (TooltipOverlayManager.visible && TooltipOverlayManager.ownerKey === this.myStatusTooltipOwnerKey) {

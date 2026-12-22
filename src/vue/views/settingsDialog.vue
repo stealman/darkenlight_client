@@ -23,7 +23,7 @@
                         </button>
                     </div>
 
-                    <div v-if="storedSettings.deviceType == 'TABLET' || storedSettings.deviceType == 'PHONE'" class="settings-row">
+                    <div v-if="storedSettings.deviceType == 'TABLET' || storedSettings.deviceType == 'PHONE'" class="settings-row touch-settings">
                         <table>
                             <tbody>
                                 <tr>
@@ -138,13 +138,14 @@
                                     <td class="item-label">{{ t('settings.buttonSize') }}</td>
                                     <td>
                                         <input
-                                            class="range-slider"
+                                            class="range-slider hud-layout-slider"
                                             type="range"
                                             min="32"
                                             max="64"
                                             step="2"
-                                            v-model="storedSettings.actionButtonSize"
-                                            @change="actionButtonsChanged()"
+                                            v-model.number="storedSettings.actionButtonSize"
+                                            @input="ActionButtonsManager.updateLayout(Number($event.target.value))"
+                                            @change="storeSettings"
                                         />
                                     </td>
 
@@ -157,31 +158,17 @@
                                     <td class="item-label">{{ t('settings.buttonsOffsetBottom') }}</td>
                                     <td>
                                         <input
-                                            class="range-slider"
+                                            class="range-slider hud-layout-slider"
                                             type="range"
                                             min="0"
                                             max="512"
                                             step="16"
 
-                                            v-model="storedSettings.actionButtonsYOffset"
-                                            @change="actionButtonsChanged()"
+                                            v-model.number="storedSettings.actionButtonsYOffset"
+                                            @input="ActionButtonsManager.updateLayout(storedSettings.actionButtonSize)"
+                                            @change="storeSettings"
                                         />
                                     </td>
-
-                                    <template v-if="selectedDeviceType === 'PHONE'">
-                                        <td class="item-label">{{ t('settings.buttonCount') }}</td>
-                                        <td>
-                                            <input
-                                                class="range-slider"
-                                                type="range"
-                                                min="4"
-                                                max="10"
-                                                step="2"
-                                                v-model="storedSettings.actionButtonCount"
-                                                @change="actionButtonsChanged()"
-                                            />
-                                        </td>
-                                    </template>
                                 </tr>
                             </tbody>
                         </table>
@@ -294,7 +281,7 @@
 import DialogFrame from '@/vue/views/DialogFrame.vue'
 import { computed, onMounted, ref, triggerRef, watch } from 'vue'
 import GameDialog from '@/vue/views/GameDialog.vue'
-import { BRIGHTNESS_MAX, BRIGHTNESS_MIN, HUD_DEFAULTS, Settings } from '@/settings/settings'
+import { ACTION_BUTTON_DEFAULTS, BRIGHTNESS_MAX, BRIGHTNESS_MIN, HUD_DEFAULTS, Settings } from '@/settings/settings'
 import { MyPlayer } from '@/data/myPlayer'
 import { Renderer } from '@/babylon/scene/renderer'
 import { Lights } from '@/babylon/scene/lights'
@@ -368,9 +355,8 @@ const tabs = computed(() => [
 ])
 const activeTabId = ref(1)
 const selectedDeviceType = ref('DESKTOP')
-const hudOptions = computed(() => Object.keys(HUD_DEFAULTS).filter(key => selectedDeviceType.value === 'DESKTOP'
-    ? !['joystick', 'aim'].includes(key)
-    : selectedDeviceType.value === 'TABLET' || !['hp', 'mp', 'st', 'flow', 'transitions', 'jewels'].includes(key)))
+const hudOptions = computed(() => Object.keys(HUD_DEFAULTS).filter(key =>
+    selectedDeviceType.value !== 'DESKTOP' || !['joystick', 'aim'].includes(key)))
 const setAllHud = enabled => {
     for (const key of hudOptions.value) storedSettings.value.hud[key] = enabled
     storeSettings()
@@ -415,19 +401,13 @@ const setDeviceType = (deviceType) => {
     storedSettings.value.deviceType = deviceType
 
     if (deviceType === 'PHONE' || deviceType === 'TABLET') {
-        const phone = deviceType === 'PHONE'
-        if (phone) Settings.setCameraDistance(85)
+        if (deviceType === 'PHONE') Settings.setCameraDistance(85)
         storedSettings.value.joystickBottom = 100
         storedSettings.value.joystickLeft = 30
         storedSettings.value.joystickSize = 100
         storedSettings.value.targetLockSize = 64
-        storedSettings.value.actionButtonSize = phone ? 40 : 58
-        storedSettings.value.actionButtonsLayout = phone ? 'CORNER' : '2COLUMN'
-        storedSettings.value.actionButtonsYOffset = phone ? 0 : 64
-    } else {
-        storedSettings.value.actionButtonSize = 64
-        storedSettings.value.actionButtonsLayout = '1COLUMN'
     }
+    Object.assign(storedSettings.value, ACTION_BUTTON_DEFAULTS[deviceType])
 
     emit('deviceTypeSelected')
     storeSettings()
@@ -512,14 +492,6 @@ const touchControlsChanged = () => {
     emit('touchColtrolsChanged')
 }
 
-const actionButtonsChanged = () => {
-    storedSettings.value.actionButtonSize = parseInt(storedSettings.value.actionButtonSize)
-    storedSettings.value.actionButtonsYOffset = parseInt(storedSettings.value.actionButtonsYOffset)
-    storedSettings.value.actionButtonCount = parseInt(storedSettings.value.actionButtonCount)
-    ActionButtonsManager.renderActionButtons()
-    storeSettings()
-}
-
 const miniMapSizeChanged = () => {
     storedSettings.value.miniMapSize = parseInt(storedSettings.value.miniMapSize)
     ViewportManager.updateHudSize()
@@ -591,6 +563,30 @@ watch(
 
 <style>
 .settings-scroll { max-height: 65dvh; overflow: hidden auto; }
+#appWrapper:has(> #app[data-device="PHONE"]) #setting-dialog-backdrop {
+    .dialog-content { padding: var(--space-xs); align-content: start; }
+    .settings-scroll { max-height: none; overflow: visible; }
+    .touch-settings {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(min(100%, 168px), 1fr));
+        max-width: min(60%, 480px);
+        margin: var(--space-sm) auto 0;
+    }
+    .touch-settings table { margin: 0; }
+    .touch-settings tr + tr td { padding-top: 0; }
+    .touch-settings button { min-width: 34px; margin: 2px; padding-inline: var(--space-xs); }
+    .settings-footer { margin-top: var(--space-xs); padding-block: var(--space-xs) 0; }
+
+    /* Keep the active slider in place while previewing the HUD underneath. */
+    &:has(.hud-layout-slider:active) {
+        background: transparent;
+        .dialog-window { visibility: hidden; }
+        td:has(.hud-layout-slider:active), td:has(+ td .hud-layout-slider:active) {
+            visibility: visible;
+            background: var(--window-face);
+        }
+    }
+}
 .settings-row { margin-top: var(--space-md); }
 .settings-row td:not(.settings-joystick-label) { width: 25%; }
 .settings-row tr + tr td { padding-top: var(--space-lg); }

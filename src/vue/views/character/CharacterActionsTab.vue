@@ -344,15 +344,17 @@ defineExpose({
 }
 .action-slot-description-line + .action-slot-description-line { margin-top: var(--space-xs); }
 /* The picker keeps full descriptions. Leave room for both rows of bindings on a phone. */
+[data-device="PHONE"].character-actions-tab { gap: var(--space-xs); }
 [data-device="PHONE"] .action-slots-list {
     grid-template-columns: repeat(auto-fit, minmax(min(100%, max(204px, 46%)), 1fr));
-    gap: var(--space-compact);
+    gap: var(--space-xs);
 }
 [data-device="PHONE"] .action-slot-row {
-    padding: var(--space-compact);
+    padding: var(--space-xs);
     gap: var(--space-sm);
 }
-[data-device="PHONE"] .action-slot-icon-shell:not(.action-slot-icon-shell--multiple) { width: 42px; height: 42px; }
+[data-device="PHONE"] .action-slot-icon-shell:not(.action-slot-icon-shell--multiple) { width: 36px; height: 36px; }
+[data-device="PHONE"] .action-slot-icon { width: 32px; height: 32px; }
 [data-device="PHONE"] .action-slot-label { width: 1.25em; }
 [data-device="PHONE"] .action-slot-description-line strong + span { display: none; }
 .spell-title--fire { color: rgb(var(--ui-accent-red)); }

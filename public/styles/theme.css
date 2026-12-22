@@ -732,6 +732,101 @@
     .dialog-close { top: 3px; right: 5px; }
 }
 
+/* Game windows are siblings of #app. Only the selected phone profile
+   fills the viewport. Confirmations, tooltips and the camp keep their own size. */
+#appWrapper:has(> #app[data-device="PHONE"]) {
+    :is(.inventory-dialog-window, .conversation-window, .existing-bots-dialog-window, .action-selection-dialog-window, #setting-dialog-backdrop > .dialog-window) {
+        --window-inset: var(--space-compact);
+        --space-md: 8px;
+        --space-lg: 10px;
+        --space-xl: 14px;
+        --page-left: max(var(--window-inset), env(safe-area-inset-left));
+        --page-right: max(var(--window-inset), env(safe-area-inset-right));
+        --page-top: max(var(--window-inset), env(safe-area-inset-top));
+        --close-size: 40px;
+        width: 100%;
+        height: 100%;
+        max-width: none;
+        max-height: none;
+        min-height: 0;
+        padding: var(--page-top) var(--page-right) max(var(--window-inset), env(safe-area-inset-bottom)) var(--page-left);
+        border: 0;
+        border-radius: 0;
+        box-shadow: none;
+
+        > .dialog-frame { display: none; }
+        > .dialog-close, > .picker-title .dialog-close {
+            top: calc(var(--page-top) - 2px);
+            right: var(--page-right);
+            width: var(--close-size);
+            height: var(--close-size);
+        }
+        > .dialog-surface {
+            height: 100%;
+            max-height: none;
+            > .dialog-title, > .dialog-header { flex: none; margin: 0 0 var(--space-xs); }
+            > .dialog-header:has(.tab-item) { flex-wrap: nowrap; margin-bottom: var(--space-sm); }
+            > .dialog-header .tab-item { flex-shrink: 1; min-height: 36px; font-size: 1rem; padding: var(--space-xs) var(--space-sm); }
+            > .dialog-content { flex: 1 1 0; min-height: 0; height: auto; max-height: none; font-size: 1rem; }
+        }
+        &:has(> .dialog-close) > .dialog-surface > .dialog-header {
+            margin-right: var(--close-size);
+        }
+        :is(.character-content-shell, .inventory-content-shell, .npc-use-content-shell, .purification-layout, .npc-details-dialog-content) {
+            box-sizing: border-box;
+            min-height: 0;
+            height: 100%;
+            max-height: none;
+            aspect-ratio: auto;
+            padding: var(--space-xs);
+        }
+        .picker-title { min-height: var(--close-size); margin-bottom: var(--space-xs); }
+        .conversation-layout { height: 100%; }
+        .conversation-content { max-height: none; }
+        .npc-use-category-tabs { flex-wrap: nowrap; overflow-x: auto; padding: var(--space-xs); }
+        .npc-use-category-tabs button { white-space: nowrap; }
+
+        /* Size two rows from the space left below the NPC's feature tabs. */
+        .npc-crafting-categories {
+            container-type: size;
+            flex: 1;
+            padding: var(--space-xs);
+            gap: var(--space-sm);
+            align-content: safe center;
+        }
+        .npc-crafting-category {
+            width: calc((100% - 3 * var(--space-sm)) / 4);
+            gap: var(--space-xs);
+            line-height: 1.15;
+        }
+        .npc-crafting-categories:has(> :nth-child(5)):not(:has(> :nth-child(7))) .npc-crafting-category {
+            width: calc((100% - 2 * var(--space-sm)) / 3);
+        }
+        .npc-crafting-icon {
+            --item-icon-frame-width: 3px;
+            width: min(100%, clamp(48px, 50cqh - 2.3rem - var(--space-sm), 96px));
+        }
+        .container-dialog-content { padding: var(--space-xs); }
+        .existing-bots-table-wrap { max-height: none; }
+    }
+
+    /* The tabs already identify these screens. Reserve the top right for closing. */
+    :is(#setting-dialog-backdrop, #journal-dialog-backdrop) .dialog-surface > .dialog-title { display: none; }
+
+    .npc-use-dialog-window > .dialog-surface {
+        display: grid;
+        grid-template-columns: auto minmax(0, 1fr);
+        grid-template-rows: auto auto minmax(0, 1fr);
+        align-items: center;
+        > .dialog-title { font-size: 1rem; padding: var(--space-xs) var(--space-sm); }
+        > .dialog-title::before, > .dialog-title::after { display: none; }
+        > .dialog-subtitle { margin: 0 var(--close-size) var(--space-xs) 0; text-align: left; }
+        > .dialog-header, > .dialog-content { grid-column: 1 / -1; align-self: stretch; }
+        > .dialog-header { grid-row: 2; margin-right: var(--close-size); }
+        > .dialog-content { grid-row: 3; }
+    }
+}
+
 .dialog-window, .dialog-window *, .ui-tooltip-overlay, .inventory-item-overlay {
     scrollbar-width: thin;
     scrollbar-color: var(--bronze) var(--ink);

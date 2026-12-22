@@ -1851,10 +1851,11 @@ test('a human removed during loading never instantiates the late container', asy
 
 test('HUD panels leave unchanged DOM alone and refresh resource and target changes', () => {
     let writes = 0
-    const element = () => {
+    const element = id => {
         const classes = new Set()
         return new Proxy({
-            style: new Proxy({}, {set(obj, key, value) { writes++; obj[key] = value; return true }}),
+            id, dataset: {}, appendChild() {}, querySelector: () => ({}),
+            style: new Proxy({setProperty(key, value) { this[key] = value }}, {set(obj, key, value) { writes++; obj[key] = value; return true }}),
             classList: {
                 contains: key => classes.has(key),
                 add(key) { writes++; classes.add(key) },
@@ -1864,26 +1865,30 @@ test('HUD panels leave unchanged DOM alone and refresh resource and target chang
         }, {set(obj, key, value) { writes++; obj[key] = value; return true }})
     }
     const MyPlayer = {myChar: {hp: 100, maxHp: 100, st: 80, maxSt: 100, mp: 50, maxMp: 100}}
-    const tooltip = {visible: false, isVisibleFor: () => false}
+    const tooltip = {initialize() {}, visible: false, isVisibleFor: () => false}
+    const nodes = new Map()
+    const document = {createElement: element, getElementById(id) {
+        if (!nodes.has(id)) nodes.set(id, element(id))
+        return nodes.get(id)
+    }}
     const {MyStatusPanel: status} = loadModule('gui/myStatusPanel.ts', {
         '@/data/myPlayer': {MyPlayer}, '@/gui/tooltipOverlayManager': {TooltipOverlayManager: tooltip},
-    })
-    status.panel = element()
-    status.nameEl = element()
-    status.stBarEl = element()
-    status.mpBarEl = element()
-    for (const key of ['hpFillEls', 'stFillEls', 'mpFillEls']) status[key] = Array.from({length: 10}, element)
+        '@/settings/settings': {Settings: {hud: {hp: true, mp: true, st: true}}},
+    }, Date, {document})
+    status.initialize()
     status.onFrame(1000)
+    assert.equal(nodes.get('hud-dock').classList.contains('has-mana'), true)
+    assert.equal(nodes.get('hud-mp').style['--hud-level'], '50%')
     writes = 0
     status.onFrame(1100)
     assert.equal(writes, 0)
     MyPlayer.myChar.hp = 95
     status.onFrame(1200)
-    assert.equal(status.hpFillEls[9].style.width, '50%')
+    assert.equal(nodes.get('hud-hp').style['--hud-level'], '95%')
     MyPlayer.myChar.maxMp = 0
     status.onFrame(1300)
-    assert.equal(status.mpBarEl.style.display, 'none')
-    assert.equal(status.stFillEls[7].style.width, '100%')
+    assert.equal(nodes.get('hud-dock').classList.contains('has-mana'), false)
+    assert.equal(nodes.get('hud-st').style['--hud-level'], '80%')
     writes = 0
     status.onFrame(1400)
     assert.equal(writes, 0)

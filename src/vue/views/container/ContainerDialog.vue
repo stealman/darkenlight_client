@@ -4,6 +4,7 @@
         window-class="adaptive inventory-dialog-window container-dialog-window"
         content-class="container-dialog-content"
         :close-on-backdrop="false"
+        :show-close="settings.deviceType === 'PHONE'"
         @backdrop-click="onBackdropClick"
         @close="closeDialog"
     >
@@ -14,6 +15,7 @@
 
 <script setup lang="ts">
 import {ref, watch} from 'vue'
+import {Settings} from '@/settings/settings'
 import {AudioManager} from '@/babylon/audio/audioManager'
 import GameDialog from '@/vue/views/GameDialog.vue'
 import BankPanel from '@/vue/views/npc/BankPanel.vue'
@@ -23,6 +25,7 @@ import {t} from '@/i18n'
 const emit = defineEmits(['close'])
 const props = defineProps<{visible: boolean}>()
 const IGNORE_BACKDROP_CLICK_AFTER_OPEN_MS = 350
+const settings = ref(Settings)
 const openedAt = ref(0)
 
 watch(() => props.visible, (visible) => {

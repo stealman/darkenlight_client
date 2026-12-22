@@ -110,7 +110,7 @@
                     >
                         <div class="crafting-selection-summary">
                             <img
-                                v-if="selectedRecipe && Settings.getDeviceType() === 'DESKTOP'"
+                                v-if="selectedRecipe"
                                 class="crafting-selection-preview"
                                 :src="resolveItemImage(selectedRecipe.item)"
                                 alt=""

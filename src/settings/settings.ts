@@ -9,6 +9,12 @@ export const clampBrightness = (value: number): number => {
     return Math.min(BRIGHTNESS_MAX, Math.max(BRIGHTNESS_MIN, Number.isFinite(value) ? value : BRIGHTNESS_DEFAULT))
 }
 
+export const ACTION_BUTTON_DEFAULTS = {
+    DESKTOP: {actionButtonSize: 64, actionButtonsLayout: '1COLUMN', actionButtonsYOffset: 0},
+    TABLET: {actionButtonSize: 58, actionButtonsLayout: '2COLUMN', actionButtonsYOffset: 64},
+    PHONE: {actionButtonSize: 42, actionButtonsLayout: '2COLUMN', actionButtonsYOffset: 16},
+}
+
 export function resolveDeviceType(stored: unknown): 'DESKTOP' | 'TABLET' | 'PHONE' {
     if (stored === 'DESKTOP' || stored === 'TABLET' || stored === 'PHONE') return stored
     if (typeof navigator === 'undefined') return 'DESKTOP'
@@ -90,11 +96,8 @@ export const Settings = {
     targetLockLeft: 200 as number,
 
     autoTarget: false as boolean,
-    actionButtonSize: 64 as number,
+    ...ACTION_BUTTON_DEFAULTS.DESKTOP,
     miniMapSize: 50 as number,
-    actionButtonsLayout: '1COLUMN' as string,
-    actionButtonsYOffset: 0 as number,
-    actionButtonCount: 6 as number,
 
     initialize(storedSettings) {
         this.deviceType = resolveDeviceType(storedSettings.deviceType)
@@ -143,6 +146,7 @@ export const Settings = {
         this.volume = parseFloat(storedSettings.volume)
         this.ambientVolume = parseFloat(storedSettings.ambientVolume)
 
+        Object.assign(this, ACTION_BUTTON_DEFAULTS[this.deviceType])
         if (storedSettings.actionButtonSize) {
             this.actionButtonSize = parseInt(storedSettings.actionButtonSize)
         }
@@ -154,9 +158,6 @@ export const Settings = {
         }
         if (storedSettings.actionButtonsYOffset != null) {
             this.actionButtonsYOffset = parseInt(storedSettings.actionButtonsYOffset)
-        }
-        if (storedSettings.actionButtonCount) {
-            this.actionButtonCount = parseInt(storedSettings.actionButtonCount)
         }
 
         AudioManager.setGlobalVolume(this.volume)
@@ -189,11 +190,8 @@ export const Settings = {
             targetMarkerOpacity: 1,
 
             autoTarget: false,
-            actionButtonSize: Settings.touchEnabled ? 40 : 64,
+            ...ACTION_BUTTON_DEFAULTS[Settings.touchEnabled ? 'PHONE' : 'DESKTOP'],
             miniMapSize: 50,
-            actionButtonsLayout: '1COLUMN',
-            actionButtonsYOffset: 0,
-            actionButtonCount: 6,
         }
     },
 

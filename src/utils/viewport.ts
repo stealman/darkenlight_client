@@ -59,6 +59,7 @@ export const ViewportManager = {
         const style = document.getElementById('app')!.style
         style.setProperty('--hud-fit', String(Math.min(1, width / 1330, height / 560)))
         style.setProperty('--tablet-fit', String(Math.min(1, width / 1024, height / 560)))
+        style.setProperty('--phone-fit', String(Math.min(1, width / 740, height / 360)))
         const renderWidth = Renderer.engine?.getRenderWidth() ?? 0
         const renderHeight = Renderer.engine?.getRenderHeight() ?? 0
         const changed = force || width !== this.viewportWidth || height !== this.viewportHeight

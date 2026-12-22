@@ -49,25 +49,7 @@
     50% { filter: brightness(1.32) drop-shadow(0 0 6px var(--gem-light)); }
 }
 
-#app[data-device="PHONE"] {
-    --hud-status-max-width: 196px;
-    --hud-party-width: 134px;
-    --hud-player-name-size: 11px;
-    --hud-target-name-size: 11px;
-    --affect-icon-size: 28px;
-    --affect-icon-gap: 4px;
-}
-
-/* Keep the last badge inside the phone’s scrollable row. */
-#app[data-device="PHONE"] #myStatusPanel .affectsIcons {
-    --step: calc(var(--affect-icon-size) + var(--affect-icon-gap));
-    max-width: round(down, max(100%, var(--step)), var(--step));
-    padding-inline: 0 var(--affect-icon-gap);
-    scroll-snap-type: x mandatory;
-    .affectIcon { scroll-snap-align: start; }
-}
-
-#app:is([data-device="DESKTOP"], [data-device="TABLET"]) {
+#app[data-device] {
     --hud-chrome-scale: var(--hud-fit, 1);
     --hud-dock-scale: var(--hud-fit, 1);
     --hud-player-panel-height: 48px;
@@ -91,7 +73,7 @@
     --hud-frame-shadow: 0 0 0 2px var(--hud-ink), inset 0 0 0 2px var(--hud-ink),
         inset 0 0 0 3px var(--hud-shadow), 0 4px 10px var(--shadow-deep);
 
-    /* The dock holds the desktop actions or the tablet menu, between the same two vessels. */
+    /* The dock holds the desktop actions or the touch menu, between the same two vessels. */
     #hud-dock {
         display: flex;
         position: absolute;
@@ -222,7 +204,7 @@
     #gui-buttons { zoom: var(--hud-chrome-scale); }
 }
 
-#app:is([data-device="DESKTOP"], [data-device="TABLET"]) {
+#app[data-device] {
     /* Player and party stay in the top left. Effects belong above the dock. */
     #myStatusPanel, #selectedTargetPanel, #miniMapCanvas, .hud-map-frame, .minimap-details,
     #system-buttons { zoom: var(--hud-chrome-scale); }
@@ -245,8 +227,7 @@
         box-shadow: var(--button-shadow);
         opacity: 1;
     }
-    #myStatusPanel .myStatusPanelBody::after, #myStatusPanel .hpBlocks,
-    #myStatusPanel .statusRowSecondary { display: none; }
+    #myStatusPanel .myStatusPanelBody::after { display: none; }
     #myStatusPanel .statusRowMain { align-content: center; align-items: center; }
     #myStatusPanel .myName, #gold-info-count, .party-name, #selectedTargetPanel .targetName > span,
     .quest-tracker-title { font-family: var(--font-body); }
@@ -394,7 +375,7 @@
     #btn-backpack, #btn-journal { transform: translateX(calc(50% - 2px)); }
 }
 
-#app:is([data-device="DESKTOP"], [data-device="TABLET"]) {
+#app[data-device] {
     #gui-buttons:is(.quest-unread, .objectives-unread) #btn-journal {
         &::before {
             inset: -2px;
@@ -457,7 +438,7 @@
     initial-value: 0%;
 }
 
-#app:is([data-device="DESKTOP"], [data-device="TABLET"]) #hud-dock {
+#app[data-device] #hud-dock {
     .hud-resource {
         display: block;
         position: relative;
@@ -566,7 +547,7 @@
 }
 
 /* Fixed-size highlights, bubbles and currents stay anchored as the fill changes width. */
-#app:is([data-device="DESKTOP"], [data-device="TABLET"]) :is(#selectedTargetPanel .hpFill, #hud-dock.has-mana #hud-st .hud-liquid) {
+#app[data-device] :is(#selectedTargetPanel .hpFill, #hud-dock.has-mana #hud-st .hud-liquid) {
     --bar-mid: color-mix(in srgb, var(--tone) 72%, var(--high));
     --bar-base: color-mix(in srgb, var(--tone) 78%, var(--low));
     border-radius: var(--radius-sm);
@@ -580,7 +561,7 @@
     box-shadow: inset 0 1px 0 #fff4, inset -1px 0 2px var(--high), inset 0 -1px 2px #13050933;
 }
 
-#app:is([data-device="DESKTOP"], [data-device="TABLET"]):is([data-detail="MEDIUM"], [data-detail="HIGH"]):not([data-hidden-hud~="flow"]) #hud-dock {
+#app[data-device]:is([data-detail="MEDIUM"], [data-detail="HIGH"]):not([data-hidden-hud~="flow"]) #hud-dock {
     .hud-current { background: none; }
     .hud-current canvas {
         display: block;
@@ -591,9 +572,8 @@
     }
 }
 
-/* Tablet uses the same glass, metal and status panels. Its two thumbs stay free
-   for movement and actions while the three menu buttons sit between the flasks. */
-#app[data-device="TABLET"] {
+/* Touch profiles share the dock, action layouts and saved positions. */
+#app:is([data-device="TABLET"], [data-device="PHONE"]) {
     --hud-chrome-scale: var(--tablet-fit, 1);
     --hud-dock-scale: calc(.69 * var(--hud-chrome-scale));
     --hud-player-panel-height: 40px;
@@ -638,33 +618,59 @@
     }
     #gui-buttons .action-icon { filter: brightness(1.2) drop-shadow(0 3px 2px var(--shadow-heavy)); }
 
-    /* Ten slots. Fit the requested offset first, then limit it to preserve
-       usable touch targets. Only shrink below 44px if the column cannot fit. */
+    /* The midpoint fits ten buttons below the map, as at the old maximum.
+       Above it the map can move alongside the buttons to free the full height. */
     --rail-edge: max(7px, env(safe-area-inset-right));
-    --rail-gap: 7px;
-    --rail-frame: 14px;
+    --rail-gap: 5px;
+    --rail-frame: 8px;
     --rail-rows: 5;
     --rail-extra: 0px;
     &:has(.minimap-details > #minimap-fps) { --fps-height: 38px; }
     &:has(.minimap-details > #gm-system-buttons) { --gm-height: 42px; }
-    --rail-room: calc(100dvh - (var(--hud-details-top) + 48px + var(--fps-height, 0px) + var(--gm-height, 0px)) * var(--hud-chrome-scale)
-        - var(--rail-frame) - var(--rail-extra) - env(safe-area-inset-bottom));
-    --rail-max: calc((var(--rail-room) + var(--rail-gap)) / var(--rail-rows) - var(--rail-gap));
-    --hud-action-size: min(var(--hud-button-size), max(16px, var(--rail-max)),
-        max(44px, var(--rail-max) - var(--hud-action-offset) / var(--rail-rows)));
+    --rail-floor: max(7px, env(safe-area-inset-bottom));
+    --rail-ceiling: max(6px, env(safe-area-inset-top));
+    --rail-top: calc((var(--hud-details-top) + 48px + var(--fps-height, 0px) + var(--gm-height, 0px)) * var(--hud-chrome-scale));
+    --rail-min-size: 44px;
+    --rail-room: calc(100dvh - var(--rail-floor) - var(--rail-frame) - var(--rail-extra) + var(--rail-gap));
+    --rail-full: calc((var(--rail-room) - var(--rail-ceiling)) / var(--rail-rows) - var(--rail-gap));
+    --rail-max: calc((var(--rail-room) + 7px - var(--rail-top)) / var(--rail-rows) - var(--rail-gap));
+    --rail-mid: clamp(16px, min(66px, var(--rail-max), max(var(--rail-min-size),
+        var(--rail-max) - var(--hud-action-offset) / var(--rail-rows))), var(--rail-full));
+    --rail-small: min(34px, var(--rail-mid) - 6px);
+    --rail-large: min(88px, var(--rail-full));
+    --rail-grow: clamp(0, var(--hud-button-level), 1);
+    --rail-shrink: clamp(0, -1 * var(--hud-button-level), 1);
+    --hud-action-size: calc(var(--rail-mid) + (var(--rail-large) - var(--rail-mid)) * var(--rail-grow)
+        - (var(--rail-mid) - var(--rail-small)) * var(--rail-shrink));
+    --rail-width: var(--hud-action-size);
     --rail-step: calc(var(--hud-action-size) + var(--rail-gap));
     --rail-span: calc(5 * var(--rail-step) - var(--rail-gap) + var(--rail-frame));
-    --rail-pitch: calc(var(--hud-action-size) + var(--rail-frame) + 4px);
-    --rail-bottom: calc(max(7px, env(safe-area-inset-bottom)) +
-        clamp(0px, var(--hud-action-offset), (var(--rail-max) - var(--hud-action-size)) * var(--rail-rows)));
+    --rail-pitch: calc(var(--rail-width) + var(--rail-frame) + 4px);
+    --rail-offset: clamp(0px, var(--hud-action-offset),
+        (min(var(--rail-full) - var(--hud-action-size), var(--rail-max) - var(--rail-mid))) * var(--rail-rows));
+    --rail-bottom: calc(var(--rail-floor) + var(--rail-offset));
     --opportunity-right: calc(var(--rail-edge) + var(--rail-pitch));
+    --opportunity-bottom: var(--rail-bottom);
+
+    --map-beside: max(0, sign(var(--hud-action-size) + var(--rail-offset) / var(--rail-rows) - var(--rail-max)));
+    --map-inset: calc(max(env(safe-area-inset-right), var(--map-beside) * var(--opportunity-right)) / var(--hud-chrome-scale));
+    #miniMapCanvas, .hud-map-frame { right: calc(var(--hud-map-center) + var(--map-inset)); }
+    .minimap-details { right: calc(var(--hud-edge) + var(--map-inset)); }
+    #system-buttons { right: calc(var(--gear-inset) + var(--map-inset)); }
 
     /* Keep saved touch coordinates intact when a wider action strip needs space. */
     #btn-target-lock {
         left: clamp(0px, var(--aim-left), 100% - var(--opportunity-right) - var(--aim-size) - 4px);
-        bottom: clamp(0px, var(--aim-bottom), 100% - var(--aim-size));
+        /* Leave space for the two contextual actions below the reticle. */
+        --aim-min-bottom: calc(var(--opportunity-bottom) + 2 * var(--rail-step) + var(--rail-frame));
+        bottom: clamp(var(--aim-min-bottom), var(--aim-bottom), 100% - var(--aim-size));
     }
-    &[data-action-layout="1COLUMN"] { --rail-rows: 10; }
+    &[data-action-layout="1COLUMN"] {
+        --rail-rows: 10;
+        /* Once all ten rows use the full height, widen their hit areas instead. */
+        --rail-width: calc(var(--hud-action-size) + max(0px, var(--rail-mid) * 1.4 - var(--rail-large)) * var(--rail-grow));
+        #action-buttons-1 .action-button { width: var(--rail-width); }
+    }
     &[data-action-layout="2COLUMN"] {
         --opportunity-right: calc(var(--rail-edge) + 2 * var(--rail-pitch));
         #action-buttons-2 { right: calc(var(--rail-edge) + var(--rail-pitch)); }
@@ -672,13 +678,15 @@
     &[data-action-layout="CORNER"] {
         --rail-rows: 6;
         --rail-extra: calc(var(--rail-frame) + 4px - var(--rail-gap));
-        #action-buttons-1, #opportunity-action-buttons { bottom: calc(var(--rail-bottom) + var(--rail-pitch)); }
-        #btn-target-lock { bottom: clamp(var(--rail-bottom) + var(--rail-pitch), var(--aim-bottom), 100% - var(--aim-size)); }
-        /* Leave room for all five horizontal buttons on narrower tablets. */
-        --corner-clearance: calc(var(--rail-edge) + var(--rail-span) + 342px * var(--hud-dock-scale));
-        #hud-dock { left: min(50%, 100% - var(--corner-clearance)); }
-        #myStatusPanel .statusRowAffects { left: min(50%, 100% - var(--corner-clearance) / var(--hud-chrome-scale)); }
+        --opportunity-bottom: calc(var(--rail-bottom) + var(--rail-pitch));
+        --right-span: var(--rail-span);
+        #action-buttons-1 { bottom: var(--opportunity-bottom); }
     }
+
+    /* Shift the dock and effects together only where they would cover a button. */
+    --dock-clearance: calc(var(--rail-edge) + var(--right-span, 0px) + 342px * var(--hud-dock-scale));
+    #hud-dock { left: min(50%, 100% - var(--dock-clearance)); }
+    #myStatusPanel .statusRowAffects { left: min(50%, 100% - var(--dock-clearance) / var(--hud-chrome-scale)); }
     #action-buttons-1, #action-buttons-2 {
         right: var(--rail-edge);
         bottom: var(--rail-bottom);
@@ -690,9 +698,10 @@
         box-shadow: var(--hud-frame-shadow);
         &::before, &::after { content: none; }
     }
+    :is(#action-buttons-1, #action-buttons-2) .action-button { padding: 2px; }
     #opportunity-action-buttons {
         right: var(--opportunity-right);
-        bottom: var(--rail-bottom);
+        bottom: var(--opportunity-bottom);
         padding: calc(var(--rail-frame) / 2);
         gap: var(--rail-gap);
     }
@@ -707,8 +716,93 @@
     }
 }
 
-/* Keep the tablet menu in the dock when hidden so the flasks don't move. */
-#app[data-device="TABLET"][data-hidden-hud~="menu"] #hud-dock #gui-buttons { visibility: hidden; }
+/* Keep the phone's menu within thumb reach while leaving the centre of the scene open. */
+#app[data-device="PHONE"] {
+    --hud-chrome-scale: calc(.72 * var(--phone-fit, 1));
+    --hud-dock-scale: calc(.45 * var(--phone-fit, 1));
+    --hud-menu-size: 48px;
+    --hud-map-center: calc(var(--hud-minimap-size) / 2 + 56px);
+    --hud-edge: 12px;
+    --rail-gap: 3px;
+    --rail-frame: 6px;
+    --rail-edge: max(5px, env(safe-area-inset-right));
+    --rail-min-size: 36px;
+
+    #hud-dock { bottom: 0; }
+    #hud-dock > #gui-buttons { --hud-menu-size: clamp(72px, calc(36px + var(--hud-button-size)), 84px); }
+    #myStatusPanel { left: calc(20px + env(safe-area-inset-left) / var(--hud-chrome-scale)); }
+    #myStatusPanel .statusRowAffects { bottom: 85px; }
+
+    /* Keep the menu outside the scrollable list when the joystick is set high. */
+    #party-panel-host { position: relative; }
+    .party-panel {
+        position: static;
+        margin-top: 10px;
+        display: flex;
+        flex-direction: column;
+        max-height: max(34px, (100dvh - var(--joystick-clearance, 0px)) / var(--hud-chrome-scale) - 74px);
+        overflow-y: auto;
+        scrollbar-width: none;
+    }
+    .party-member {
+        grid-template-columns: minmax(0, 1fr) 60px 38px;
+        flex: 0 1 32px;
+        min-height: 23px;
+        margin: 1px 0;
+        padding: 0 var(--space-sm);
+        border-radius: 0 12px 12px 0;
+    }
+    .party-resources { grid-column: 2; grid-row: 1; }
+    .party-health { grid-column: 3; text-align: right; white-space: nowrap; }
+    .party-actions { position: absolute; top: 10px; left: calc(var(--hud-party-width) + 2px); margin: 0; }
+    .party-actions .party-menu-button { height: 36px; }
+
+    #selectedTargetPanel {
+        top: 0;
+        left: clamp(430px, 50%, 100% - var(--map-inset) - var(--hud-map-center) - var(--hud-map-radius) - 156px);
+        transform: translateX(-50%) scale(.67);
+        --hud-target-name-size: 26px;
+        --hud-target-hp-height: 9px;
+        --affect-icon-count-size: 18px;
+        --affect-icon-count-font-size: 16px;
+        width: 450px;
+        height: 54px;
+        padding: 4px 14px 7px;
+        border-radius: 0 0 18px 18px;
+        grid-template-columns: auto minmax(0, 1fr) auto;
+        grid-template-rows: 1fr var(--hud-target-hp-height);
+        &:not(.empty) { display: grid; }
+        .target-vines { display: none; }
+        .targetName { display: contents; }
+        .targetSkulls { position: static; grid-area: 1 / 1; margin-right: var(--space-sm); }
+        .targetName > .ui-text-gradient { grid-area: 1 / 2; text-align: center; }
+        .hpBlocks { position: relative; inset: auto; grid-area: 2 / 1 / 3 / 3; }
+        .targetAttributes {
+            position: static;
+            transform: none;
+            grid-area: 1 / 3 / 3 / 4;
+            margin-left: var(--space-md);
+            &:empty { display: none; }
+        }
+    }
+    .quest-tracker-panel { max-width: 265px; }
+    .quest-tracker { font-size: 18px; }
+    #action-buttons-1, #action-buttons-2 { border-radius: 10px; }
+    :is(#action-buttons-1, #action-buttons-2) .action-button { border-radius: 7px; padding: 1px; }
+
+    &[data-action-layout="2COLUMN"] { --right-span: calc(3 * var(--rail-pitch)); }
+    &[data-action-layout="CORNER"] { --rail-min-size: 32px; }
+
+    /* A single column needs the full height. Keep the map and its controls alongside it. */
+    &[data-action-layout="1COLUMN"] {
+        --rail-min-size: 28px;
+        --rail-top: calc(7px + var(--rail-ceiling));
+        --map-beside: 1;
+    }
+}
+
+/* Keep the flasks in place when the touch menu is hidden. */
+#app:is([data-device="TABLET"], [data-device="PHONE"])[data-hidden-hud~="menu"] #hud-dock #gui-buttons { visibility: hidden; }
 
 /* Preserve the layout of neighbouring controls when comparing render costs.
    The managers also set inline display values as actions become available. */
@@ -717,7 +811,7 @@
     &[data-hidden-hud~="affects"] .statusRowAffects,
     &[data-hidden-hud~="target"] #selectedTargetPanel,
     &[data-hidden-hud~="minimap"] .hud-map-frame,
-    &:not([data-device="TABLET"])[data-hidden-hud~="menu"] #gui-buttons,
+    &[data-device="DESKTOP"][data-hidden-hud~="menu"] #gui-buttons,
     &[data-hidden-hud~="opportunities"] #opportunity-action-buttons,
     &[data-hidden-hud~="actions"] :is(#action-buttons-2, #btn-action-stop),
     &[data-hidden-hud~="jewels"] .hud-resource svg > g,

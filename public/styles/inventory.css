@@ -786,6 +786,21 @@
 .bag-target { pointer-events: none; z-index: 4; background: rgba(var(--ui-danger), .4); }
 .bag-target.valid { background: rgba(var(--ui-success), .42); }
 .bag-ghost { position: fixed; object-fit: contain; z-index: 3001; pointer-events: none; opacity: .8; }
+
+#appWrapper:has(> #app[data-device="PHONE"]) .adventurer.inventory-dialog-window {
+    .dialog-title { display: none; }
+    .dialog-content { container-type: size; }
+    .inventory-layout {
+        /* Fit eight square rows between the headings and the weapon-set controls. */
+        max-width: calc((100cqh - var(--footer-height) - 44px) * 2.5);
+        margin: auto;
+        row-gap: var(--space-xs);
+    }
+    .inventory-content-shell { display: flex; }
+    .equip-slot-weapon-setup { top: calc(100% + var(--space-xs) + var(--footer-height) / 2); }
+    .bag-footer button { padding: var(--space-xs); }
+    .set-label { box-sizing: border-box; }
+}
 @media (max-width: 720px), (max-height: 560px) {
     .adventurer .inventory-layout { row-gap: var(--space-xs); }
     .adventurer .dialog-title, .adventurer h3 small { display: none; }
