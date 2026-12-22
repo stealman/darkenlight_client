@@ -412,11 +412,11 @@ export async function installAssetPreview(
         attackPreviewEffect = target && monster
             ? target === monster.venomSpitAnim ? 'venomSpit' : monster.attackAnims.includes(target) ? monster.type.attackEffect : undefined
             : undefined
-        const walkSpeed = monster && target === monster.walkAnim
+        const movementSpeed = monster && target && (target === monster.walkAnim || target === monster.runAnim)
             && (MonsterCodebook.usesKoboldRig(monster.type.templateId) || monster.type.group === MonsterGroups.DEERS
                 || monster.type.group === MonsterGroups.WOLVES || monster.type.group === MonsterGroups.SHEEPS)
             ? monster.type.walkAnimSpeed : 1
-        const speed = target && attackPreviewEffect ? getMonsterAttackAnimationSpeed(target, attackPreviewDuration) : walkSpeed
+        const speed = target && attackPreviewEffect ? getMonsterAttackAnimationSpeed(target, attackPreviewDuration) : movementSpeed
         if (attackPreviewEffect && monster && blend) {
             // A three-quarter view keeps both the fangs and the end of the short arc in frame.
             const profile = MonsterAttackEffects[attackPreviewEffect]
@@ -680,6 +680,7 @@ export async function installAssetPreview(
                 const availableClips: [string, MeshAnimation | undefined][] = [
                     [isBat ? 'Hover' : 'Idle', monster.idleAnim],
                     [isBat ? 'Flight' : isDeer ? 'Run' : isWolf ? 'Trot' : 'Walk', monster.walkAnim],
+                    ['Run', monster.runAnim],
                     ...(isDeer ? [] : monster.attackAnims).map((clip, i): [string, MeshAnimation] => [
                         isRat || isBat || isWolf || koboldRig || MonsterCodebook.usesNewSkeletonAnimations(type.templateId)
                             ? clip.animation.name.replace(/_\d+$/, '')

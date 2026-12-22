@@ -76,6 +76,7 @@ export class MonsterModel implements EquipBearer {
 
     idleAnim: MeshAnimation | undefined
     walkAnim: MeshAnimation | undefined
+    runAnim?: MeshAnimation
     attackAnims: MeshAnimation[] = []
     spearAttackAnims: MeshAnimation[] = []
     attackBowAnim: MeshAnimation | undefined
@@ -461,7 +462,8 @@ export class MonsterModel implements EquipBearer {
 
     doWalk() {
         this.pendingAttackSoundAnim = null
-        this.transitionToAnimation(this.walkAnim!, true, true, this.parent.mobType.walkAnimSpeed)
+        const gait = this.hasAggro && this.runAnim ? this.runAnim : this.walkAnim
+        this.transitionToAnimation(gait, true, true, this.parent.mobType.walkAnimSpeed)
     }
 
     doIdle() {

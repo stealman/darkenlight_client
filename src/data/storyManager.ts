@@ -10,6 +10,7 @@ import {ConversationReplyMsg, FinishAwakeningMsg} from '@/network/messages'
 import type {AwakeningResultData} from '@/network/messageIfs'
 import type {EscapeQuestObjectives, EscapeQuestProgress} from '@game/game/storyManager'
 import type {ConversationPage} from '@game/game/story/conversation'
+import type {StoryPassageRestriction} from '@game/game/story/passageRestrictions'
 import type {MineCleanupState, NpcQuestMarker, NpcQuestState} from '@game/game/story/npcQuests'
 import {mineNestKey, type MineNestTarget} from '@game/game/story/mineCleanupNests'
 import {STARTER_MINE_ID, STARTER_MINE_EXIT_WORLD_ID} from '@game/game/story/starterMine'
@@ -36,7 +37,7 @@ const escapeObjectives = ref<EscapeQuestObjectives>({})
 export type QuestAnnouncement = {title: string, kind: 'new' | 'completed', foreground?: true}
 const questAnnouncement = ref<QuestAnnouncement | null>(null)
 const conversation = shallowRef<ConversationPage | null>(null)
-const mineEntranceClosed = ref(false)
+const passageRestriction = ref<StoryPassageRestriction | null>(null)
 const awaitingReply = ref(false)
 const finishingEscape = ref(false)
 let exitAnnouncementTimer: ReturnType<typeof setTimeout> | undefined
@@ -121,12 +122,12 @@ export const StoryManager = {
     questObjectivesUnread,
     conversation,
     awaitingReply,
-    mineEntranceClosed,
-    interactionBlocked: computed(() => finishingEscape.value || conversation.value !== null || mineEntranceClosed.value),
+    passageRestriction,
+    interactionBlocked: computed(() => finishingEscape.value || conversation.value !== null || passageRestriction.value !== null),
 
-    showMineEntranceClosed() {
+    showPassageRestriction(reason: StoryPassageRestriction | null) {
         MyPlayer.stopMovementForTeleport()
-        mineEntranceClosed.value = true
+        passageRestriction.value = reason ?? 'mineClosed'
     },
 
     tracksMineExit(worldId: number, destinationWorldId?: number) {
@@ -311,7 +312,7 @@ export const StoryManager = {
         mineCleanupActive.value = false
         mineCleanup.value = undefined
         destroyedMineNests.clear()
-        mineEntranceClosed.value = false
+        passageRestriction.value = null
         clearTimeout(exitAnnouncementTimer)
         finishingEscape.value = false
         this.receiveConversation(null)

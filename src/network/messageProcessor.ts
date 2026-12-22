@@ -80,7 +80,7 @@ export const MessageProcessor = {
                     }
                     break
                 case 115: NpcInteractionManager.processQuestConversation(msg.d); break
-                case 114: StoryManager.showMineEntranceClosed(); break
+                case 114: StoryManager.showPassageRestriction(msg.d); break
                 case 113:
                     StoryManager.receiveConversation(msg.d)
                     if (!msg.d && StoryManager.escapeQuestCompleted.value) ActionButtonsManager.finishIntro()

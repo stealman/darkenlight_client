@@ -159,11 +159,11 @@
     <NpcUseDialog ref="npcUseDialog" v-show="npcUseDialogActive" :active="npcUseDialogActive" @close="displayNpcUseDialog = false" />
     <ConversationDialog v-if="gameSessionActive && conversation" :page="conversation" :busy="awaitingReply"
         @reply="StoryManager.replyToConversation($event)" />
-    <GameDialog v-if="gameSessionActive && mineEntranceClosed" window-class="adaptive" content-class="dialog-content--modal"
-        role="dialog" aria-modal="true" aria-labelledby="mine-entry-title" @close="mineEntranceClosed = false">
-        <template #header><span id="mine-entry-title" class="ui-text-gradient">{{ t('story.actOne.mineClosed.title') }}</span></template>
-        <p>{{ t('story.actOne.mineClosed.notice') }}</p>
-        <button type="button" class="dialog-button" @click="mineEntranceClosed = false">
+    <GameDialog v-if="gameSessionActive && passageRestriction" window-class="adaptive" content-class="dialog-content--modal"
+        role="dialog" aria-modal="true" aria-labelledby="story-passage-title" @close="passageRestriction = null">
+        <template #header><span id="story-passage-title" class="ui-text-gradient">{{ t(`story.actOne.${passageRestriction}.title`) }}</span></template>
+        <p>{{ t(`story.actOne.${passageRestriction}.notice`) }}</p>
+        <button type="button" class="dialog-button" @click="passageRestriction = null">
             <span class="ui-text-gradient--button-state">{{ t('common.close') }}</span>
         </button>
     </GameDialog>
@@ -360,7 +360,7 @@ watch(gameHudActive, active => {
 }, {flush: 'sync'})
 const awakeningPrompt = StoryManager.prompt
 const awakeningPromptStyle = StoryManager.promptStyle
-const {activeQuest, questAnnouncement, questUnread, questObjectivesUnread, conversation, awaitingReply, mineEntranceClosed} = StoryManager
+const {activeQuest, questAnnouncement, questUnread, questObjectivesUnread, conversation, awaitingReply, passageRestriction} = StoryManager
 const loadingPhaseKey = ref('app.loadingPreparing')
 const loadingProgress = ref(5)
 

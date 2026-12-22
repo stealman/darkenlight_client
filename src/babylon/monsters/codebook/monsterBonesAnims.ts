@@ -164,6 +164,7 @@ export const MonsterBonesAnims = {
         model.lhandBone = skeleton.bones.find(bone => bone.name === 'Hand.L')!
         model.idleAnim = template.getIdleClip()
         model.walkAnim = template.getAnimationClip('Walk', 0, 75)
+        model.runAnim = template.getAnimationClip('Run', 875, 950)
         if (hunter) {
             model.bowRhandBone = skeleton.bones.find(bone => bone.name === 'BowGrip.R')!
             const arrow = skeleton.bones.find(bone => bone.name === 'ArrowGrip.L')!

@@ -18,6 +18,28 @@ vm.runInNewContext(compiled, {
 })
 const {MonsterModel} = exportsObject
 
+test('pursuit switches to the run loop only on rigs that provide one', () => {
+    const model = Object.create(MonsterModel.prototype)
+    model.parent = {mobType: {walkAnimSpeed: 2.1}}
+    model.walkAnim = {name: 'walk'}
+    model.runAnim = {name: 'run'}
+    const played = []
+    model.transitionToAnimation = (clip, fade, loop, speed) => {
+        assert.ok(fade && loop)
+        assert.equal(speed, model.parent.mobType.walkAnimSpeed)
+        played.push(clip.name)
+    }
+    model.doWalk()
+    model.setHasAggro(true)
+    model.doWalk()
+    model.setHasAggro(false)
+    model.doWalk()
+    model.runAnim = undefined
+    model.setHasAggro(true)
+    model.doWalk()
+    assert.deepEqual(played, ['walk', 'run', 'walk', 'walk'])
+})
+
 test('monster position converges without overshooting, including a 100 ms frame', () => {
     for (const delta of [1 / 60, 1 / 30, 0.08, 0.1]) {
         const model = Object.create(MonsterModel.prototype)
