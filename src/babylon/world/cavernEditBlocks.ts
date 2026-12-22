@@ -8,9 +8,10 @@ type EditHeight = (x: number, z: number) => number | undefined
 
 const neighbors = [[-1, 0], [1, 0], [0, -1], [0, 1]]
 const colorsByBiome = [
-    {wall: [0.20, 0.22, 0.25], depths: [0.22, 0.14, 0.39], floor: [0.55, 0.49, 0.41]},
     {wall: [0.15, 0.16, 0.18], depths: [0.26, 0.15, 0.42], floor: [0.36, 0.34, 0.32]},
+    {wall: [0.10, 0.11, 0.13], depths: [0.18, 0.11, 0.32], floor: [0.24, 0.22, 0.21]},
     {wall: [0.26, 0.28, 0.31], depths: [0.29, 0.23, 0.48], floor: [0.33, 0.66, 0.79]},
+    {wall: [0.20, 0.22, 0.25], depths: [0.22, 0.14, 0.39], floor: [0.55, 0.49, 0.41]},
 ]
 
 function isFloor(tile: EditTile) {

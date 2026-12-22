@@ -11,7 +11,7 @@
     <stop offset="1" stop-color="var(--hud-light)"/>
 </linearGradient>
 <radialGradient id="target-stone" cx=".62" cy=".76" r=".69">
-    <stop stop-color="#fff5c9"/>
+    <stop stop-color="var(--gem-glint, #fff5c9)"/>
     <stop offset=".18" stop-color="var(--gem-light)"/>
     <stop offset=".47" stop-color="var(--gem)"/>
     <stop offset="1" stop-color="var(--gem-dark)"/>
@@ -33,7 +33,7 @@
     <path d="M-8 0 L0 -13 -2 -1Z M0 13 L-2 -1 8 0Z" fill="var(--gem)" opacity=".46"/>
     <path d="M-2 -1 L0 -13 8 0Z M-8 0 L0 13 -6 11Z" fill="var(--gem-dark)" opacity=".58"/>
     <path d="M-8 0 L-2 -1 -4 6Z M-2 -1 L8 0 3 6Z" fill="var(--gem-light)" opacity=".55"/>
-    <path d="M-7 -10 L0 -13 -8 0Z M-13 0 L-8 0 -10 5Z M6 11 L9 6 3 12Z" fill="#fff9ed" opacity=".86"/>
+    <path d="M-7 -10 L0 -13 -8 0Z M-13 0 L-8 0 -10 5Z M6 11 L9 6 3 12Z" fill="var(--gem-glint, #fff9ed)" opacity=".86"/>
     <path d="M0 -22 L-7 -10 -13 0 M-7 -10 L0 -13" fill="none" stroke="white" stroke-opacity=".75" stroke-width=".8"/>
     <path d="M-6 -15 L-5 -10 -1 -9 -5 -8 -6 -4 -7 -8 -11 -9 -7 -10Z" fill="#fff"/>
 </g>

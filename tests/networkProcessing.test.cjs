@@ -54,19 +54,36 @@ test('autoattack retargeting highlights the replacement without sending an attac
     assert.equal(myPlayer.myChar.autoAttackTarget, null)
 })
 
-test('danger skull counts arrive with spawns and update only in the current world', async () => {
+test('monster colors interpolate through the enemy orange and clamp to the power limits', () => {
+    const {getMonsterDangerColor, getRelationColor} = loadModule('gui/combatColors.ts', {})
+    assert.equal(getMonsterDangerColor(0), '#ffe04c')
+    assert.equal(getMonsterDangerColor(0.2), '#ffe04c')
+    assert.equal(getMonsterDangerColor(0.6), '#f8b851')
+    assert.equal(getMonsterDangerColor(1), getRelationColor('ENEMY'))
+    assert.equal(getMonsterDangerColor(2), '#e65844')
+    assert.equal(getMonsterDangerColor(3), '#dc2032')
+    assert.equal(getMonsterDangerColor(9), '#dc2032')
+})
+
+test('danger colors and skulls arrive with spawns and update only in the current world', async () => {
     const monster = {}
     const {MessageProcessor: processor} = loadModule('network/messageProcessor.ts', {
+        '@/gui/combatColors': loadModule('gui/combatColors.ts', {}),
         '@/data/monsterCatalog': {MonsterCatalog: {get() {}}},
         '@/babylon/monsters/monsterManager': {MonsterManager: {addMonster() {}, monsters: new Map([[42, monster]])}},
         '@/data/myPlayer': {MyPlayer: {worldId: 7}},
     })
-    processor.addMonster({id: 42, skulls: 2})
+    processor.addMonster({id: 42, skulls: 2, powerRatio: 3})
     assert.equal(monster.skulls, 2)
-    await processor.processResponse([{t: 98, d: {worldId: 8, monsters: [{id: 42, skulls: 3}]}}])
+    assert.equal(monster.dangerColor, '#dc2032')
+    await processor.processResponse([{t: 98, d: {worldId: 8, monsters: [{id: 42, skulls: 0, powerRatio: 1}]}}])
     assert.equal(monster.skulls, 2)
-    await processor.processResponse([{t: 98, d: {worldId: 7, monsters: [{id: 42, skulls: 0}]}}])
+    assert.equal(monster.dangerColor, '#dc2032')
+    await processor.processResponse([{t: 98, d: {worldId: 7, monsters: [{id: 42, skulls: 0, powerRatio: 1}]}}])
     assert.equal(monster.skulls, 0)
+    assert.equal(monster.dangerColor, '#f08f56')
+    processor.addMonster({id: 42, alignment: 'neutral'})
+    assert.equal(monster.dangerColor, undefined)
 })
 
 test('monster spawn forwards initial aggro and the server-selected weapon model', async () => {

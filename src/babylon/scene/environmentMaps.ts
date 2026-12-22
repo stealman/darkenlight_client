@@ -19,6 +19,7 @@ export function getEnvironmentTexture(scene: Scene, id: EnvironmentMapId) {
     const cached = environment.textures.get(id)
     if (cached) return cached
     const texture = CubeTexture.CreateFromPrefilteredData(mapUrls.get(id)!, scene)
+    if (id === 'dark-cavern') texture.level = 0.65
     environment.textures.set(id, texture)
     texture.onLoadObservable.addOnce(() => {
         if (environment.requested === id && !scene.isDisposed) scene.environmentTexture = texture

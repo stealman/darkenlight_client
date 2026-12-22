@@ -106,6 +106,7 @@ class Character implements Attackable, EffectTarget {
     private pushThroughCooldownEnd: number = 0
 
     equipSet: Map<string, Item> = new Map<string, Item>()
+    handTool?: {modelId: number, materialId: number}
     skillSet: SkillSetTO = {}
     skillCaps: SkillCapsTO = {}
     monsterKnowledge: MonsterKnowledgeTO[] = []
@@ -419,7 +420,7 @@ class Character implements Attackable, EffectTarget {
             if (myChar) {
                 this.pushThroughContact = null
             }
-            if (this.activeTimedAction && this.isSpellCast(this.activeTimedAction.type)) {
+            if (this.activeTimedAction?.isSpellCast) {
                 this.model?.updateSpellStance(actualTime - this.activeTimedAction.startedAt, 1,
                     this.spellCastDuration)
             } else {
@@ -543,11 +544,6 @@ class Character implements Attackable, EffectTarget {
         this.healingSpellCharge = null
     }
 
-    private isSpellCast(type: string) {
-        return type === CharacterActions.MAGIC_ARROW.name || type === CharacterActions.HEALING_SPELL.name ||
-            type === CharacterActions.BURNING_FLAMES.name
-    }
-
     private startSpellCasting(type: string, data: CharacterTimedActionData & {dur: number}) {
         this.breakAutoAttack()
         this.markCombatActivity()
@@ -650,8 +646,11 @@ class Character implements Attackable, EffectTarget {
     }
 
     clearTimedAction() {
+        this.healingActive = false
+        this.healingStartTime = 0
+        this.healingEndTime = 0
         if (this.stopSpellCastingSound || this.magicArrowEffect || this.healingSpellCharge || this.burningFlamesCharge ||
-            (this.activeTimedAction && this.isSpellCast(this.activeTimedAction.type))) {
+            this.activeTimedAction?.isSpellCast) {
             this.model?.finishSpellStance()
         }
         this.stopSpellCastingSound?.()
@@ -780,7 +779,7 @@ class Character implements Attackable, EffectTarget {
         }
 
         if (this.activeTimedAction.tryFinish(actualTime)) {
-            if (this.isSpellCast(this.activeTimedAction.type)) {
+            if (this.activeTimedAction.isSpellCast) {
                 const elapsed = this.spellCastDuration
                 this.model?.updateSpellStance(elapsed, 1, elapsed)
             }

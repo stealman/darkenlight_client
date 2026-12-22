@@ -19,7 +19,7 @@ import type { TerrainStep } from './terrainStepField'
 
 // Average albedo of the atlas patches, in linear space for the body material.
 const albedo = (r: number, g: number, b: number) => Color3.FromInts(r, g, b).toLinearSpace()
-const cavernColors = [albedo(115, 104, 90), albedo(77, 74, 69), albedo(137, 168, 178)]
+const cavernColors = [albedo(77, 74, 69), albedo(57, 55, 51), albedo(137, 168, 178), albedo(115, 104, 90)]
 const snowColor = albedo(218, 232, 250)
 const dirtColor = albedo(76, 61, 39)
 const mudColor = albedo(93, 77, 56)

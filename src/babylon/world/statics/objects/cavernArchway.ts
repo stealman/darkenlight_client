@@ -18,7 +18,7 @@ export class CavernArchwayBatches {
     private readonly batches = new Map<CavernBiome, WallBatch>()
 
     render(terrain: CavernWorldRenderer | null, walls: readonly ArchwayWallMesh[]) {
-        for (const biome of [0, 1, 2] as const) {
+        for (const biome of [0, 1, 2, 3] as const) {
             const parts = walls.filter(wall => wall.biome === biome)
             const batch = this.batches.get(biome)
             if (!terrain || !parts.length) {

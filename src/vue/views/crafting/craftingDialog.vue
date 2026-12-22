@@ -1,6 +1,7 @@
 <template>
     <GameDialog
         ref="dialogRef"
+        guard-opening
         backdrop-class="inventory-dialog-backdrop"
         window-class="adaptive inventory-dialog-window crafting-dialog-window"
         content-class="crafting-dialog-content"

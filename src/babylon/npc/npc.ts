@@ -7,6 +7,7 @@ import { Utils } from '@/utils/utils'
 import { CHARACTER_COLLISION_WIDTH } from '@game/game/mechanics/constants'
 import { resolveGuardUniform, type GuardUniform } from '@game/npc/guardUniform'
 import type { GuardMetadata } from '@game/npc/npc'
+import { handToolById } from '@game/world/handTools'
 
 type NpcEquipmentItem = {
     modelId: number
@@ -55,6 +56,7 @@ export class Npc extends Character {
         this.bodyType = bodyType || 'steve'
         this.equipment = equipment || {}
         this.equipSet.clear()
+        this.handTool = undefined
 
         const slots: Array<[keyof NpcEquipment, number]> = [
             ['weapon', 1],
@@ -69,6 +71,10 @@ export class Npc extends Character {
             if (this.outfit !== 'equipment' && (slot === 'body' || slot === 'legs' || slot === 'arms')) continue
             const itemData = this.equipment[slot]
             if (!itemData || !Number.isInteger(itemData.modelId) || !Number.isInteger(itemData.materialId)) {
+                continue
+            }
+            if (slot === 'weapon' && this.type !== 'guard' && handToolById.has(itemData.modelId)) {
+                this.handTool = itemData
                 continue
             }
             const slotInfo = EquipSlotModelsCb.getById(itemData.modelId)

@@ -164,7 +164,7 @@ export const GMManager = {
     walkableBlockMaterial: ref('WOOD'),
     selectedStatic: ref (0),
     equipmentDecorationAction: ref<'ADD' | 'EDIT' | 'REMOVE_ON_TILE'>('ADD'),
-    equipmentDecorationCategory: ref<'WEAPON' | 'ARMOR'>('WEAPON'),
+    equipmentDecorationCategory: ref<EquipmentDecorationData['category']>('WEAPON'),
     equipmentDecorationCodebookId: ref(0),
     equipmentDecorationOffset: ref({x: 0, y: 0, z: 0}),
     equipmentDecorationRotation: ref({x: 0, y: 0, z: 0}),

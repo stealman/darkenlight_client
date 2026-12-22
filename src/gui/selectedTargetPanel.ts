@@ -7,6 +7,7 @@ import { MonsterCatalog } from '@/data/monsterCatalog'
 import type { TooltipOverlayRow } from '@/gui/tooltipOverlayManager'
 import { GameClasses } from '@/data/gameClass'
 import { classIcon } from './classIcon'
+import { getRelationColor } from './combatColors'
 import targetVines from './target-vines.svg?raw'
 
 export const SelectedTargetPanel = {
@@ -22,7 +23,7 @@ export const SelectedTargetPanel = {
     hpFillEl: null as HTMLDivElement | null,
     lastTooltipRefreshBucket: null as number | null,
 
-    renderedTarget: null as {target: typeof TargetingManager.selectedTarget, name: string, skulls: number, relation: string, hp: number, aggroOnYou: boolean} | null,
+    renderedTarget: null as {target: typeof TargetingManager.selectedTarget, name: string, skulls: number, relation: string, dangerColor?: string, hp: number, aggroOnYou: boolean} | null,
 
     initialize() {
         this.renderedTarget = null
@@ -217,6 +218,7 @@ export const SelectedTargetPanel = {
             this.renderedTarget = null
             if (!this.panel.classList.contains('empty')) {
                 this.panel.classList.remove('enemy', 'ally', 'neutral', 'has-skulls', 'aggro-on-you')
+                this.panel.style.setProperty('--mob-danger', '')
                 this.panel.classList.add('empty')
                 this.nameTextEl!.textContent = ''
                 this.skullsEl!.style.display = 'none'
@@ -266,6 +268,11 @@ export const SelectedTargetPanel = {
         const name = target.getName()
         if (!previous || previous.name !== name) this.nameTextEl!.textContent = name
         const relation = target.getRelationToMyPlayer()
+        const dangerColor = relation === 'ENEMY' && target instanceof Monster
+            ? target.dangerColor ?? getRelationColor(relation) : undefined
+        if (previous?.dangerColor !== dangerColor) {
+            this.panel.style.setProperty('--mob-danger', dangerColor ?? '')
+        }
         // Fleeing neutral animals also track the player as their AI target.
         const aggroOnYou = relation === 'ENEMY' && target instanceof Monster && target.aggroOnYou
         if (!previous || previous.aggroOnYou !== aggroOnYou) {
@@ -283,8 +290,8 @@ export const SelectedTargetPanel = {
             this.hpFillEl!.style.width = `${hpPercent}%`
         }
         if (previous?.target !== target || previous.name !== name || previous.skulls !== skullCount || previous.relation !== relation
-            || previous.hp !== hpPercent || previous.aggroOnYou !== aggroOnYou) {
-            this.renderedTarget = {target, name, skulls: skullCount, relation, hp: hpPercent, aggroOnYou}
+            || previous.dangerColor !== dangerColor || previous.hp !== hpPercent || previous.aggroOnYou !== aggroOnYou) {
+            this.renderedTarget = {target, name, skulls: skullCount, relation, dangerColor, hp: hpPercent, aggroOnYou}
         }
 
         if (TooltipOverlayManager.isVisibleFor(this.tooltipOwnerKey)) {

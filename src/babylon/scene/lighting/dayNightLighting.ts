@@ -7,14 +7,14 @@ import {
 } from '@babylonjs/core'
 import { getBrightnessIntensityFactor, Settings } from '@/settings/settings'
 import type { DayNightCycleSync } from '@/network/messageIfs'
+import type { EnvironmentLighting } from '@game/world/environmentMaps'
 import {
     BUILDING_PERSONAL_LIGHT_INTENSITY_FACTOR,
     DAY_SUN_COLOR,
     DEFAULT_DAY_NIGHT_CYCLE_DURATION_MS,
-    INDOOR_ENVIRONMENT_INTENSITY_FACTOR,
+    environmentIntensityAt,
     INDOOR_PERSONAL_SHADOW_DARKNESS,
     INITIAL_DAY_NIGHT_PHASE,
-    outdoorEnvironmentIntensityFactor,
     OUTDOOR_PERSONAL_SHADOW_DARKNESS,
     PERSONAL_LIGHT_INTENSITY_FACTOR,
     intermittentShadowRefreshRate,
@@ -77,7 +77,7 @@ export interface DayNightLightingHost {
     personalLightFactor: number
     indoor: boolean
     buildingInteriorBlend: number
-    getEnvironmentIntensity(): number
+    environmentLighting?: EnvironmentLighting
     updateSharedLightMeshes(): void
     updateActorLightMeshes(): void
 }
@@ -172,14 +172,13 @@ export function updateDayNightLighting(host: DayNightLightingHost) {
     const personalIntensity = DEFAULT_PERSONAL_LIGHT_INTENSITY * PERSONAL_LIGHT_INTENSITY_FACTOR * brightnessFactor
     const buildingLightFactor = 1
         + ((BUILDING_PERSONAL_LIGHT_INTENSITY_FACTOR - 1) * host.buildingInteriorBlend)
-    const environmentIntensity = host.getEnvironmentIntensity()
     const scene = host.sunLight.getScene()
+    scene.environmentIntensity = brightnessFactor * environmentIntensityAt(host.indoor, daylightFactor, host.environmentLighting)
     updateFog(host, daylightFactor)
 
     if (host.indoor) {
         host.sunLight.intensity = 0
         host.personalLight.intensity = personalIntensity * buildingLightFactor
-        scene.environmentIntensity = environmentIntensity * INDOOR_ENVIRONMENT_INTENSITY_FACTOR
         updateDynamicShadowMode(host, phase)
         return
     }
@@ -187,14 +186,13 @@ export function updateDayNightLighting(host: DayNightLightingHost) {
     host.sunLight.intensity = sunIntensity * (NIGHT_SUN_INTENSITY_FACTOR
         + (DAY_SUN_INTENSITY_FACTOR - NIGHT_SUN_INTENSITY_FACTOR) * daylightFactor)
     host.personalLight.intensity = personalIntensity * OUTDOOR_PERSONAL_LIGHT_FACTOR * host.personalLightFactor * buildingLightFactor
-    scene.environmentIntensity = environmentIntensity * outdoorEnvironmentIntensityFactor(daylightFactor)
 
     setBlendedColor(host.sunLight.diffuse, NIGHT_SUN_COLOR, DAY_SUN_COLOR, TWILIGHT_SUN_COLOR, daylightFactor, twilightFactor, 0.72)
     host.sunLight.specular.copyFrom(host.sunLight.diffuse)
     setBlendedColor(scene.fogColor, NIGHT_FOG_COLOR, DAY_FOG_COLOR, TWILIGHT_FOG_COLOR, daylightFactor, twilightFactor, 0.45)
     updateSunDirection(host, phase)
     updateDynamicShadowMode(host, phase)
-    LightningEffect.apply(host.sunLight, scene, sunIntensity, environmentIntensity)
+    LightningEffect.apply(host.sunLight, scene, sunIntensity, brightnessFactor)
 }
 
 function updateFog(host: DayNightLightingHost, daylightFactor: number) {

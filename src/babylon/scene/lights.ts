@@ -11,7 +11,8 @@ import {
     TransformNode,
     Vector3,
 } from '@babylonjs/core'
-import { getBrightnessIntensityFactor, Settings } from '@/settings/settings'
+import { Settings } from '@/settings/settings'
+import type { EnvironmentLighting } from '@game/world/environmentMaps'
 import { GameShadowGenerator } from '@/babylon/scene/lighting/gameShadowGenerator'
 import type { DayNightCycleSync } from '@/network/messageIfs'
 import type { StaticLightProfile, StaticLightSlot, StaticLightSource } from '@/babylon/scene/lighting/lightTypes'
@@ -22,7 +23,6 @@ import {
     BUILDING_PERSONAL_LIGHT_TRANSITION_SECONDS,
     DAY_SUN_COLOR,
     DEFAULT_DAY_NIGHT_CYCLE_DURATION_MS,
-    DEFAULT_ENVIRONMENT_INTENSITY,
     getPersonalLightRange,
     INDOOR_PERSONAL_LIGHT_HEIGHT,
     INITIAL_DAY_NIGHT_PHASE,
@@ -117,6 +117,7 @@ export const Lights = {
     dayNightSynchronizedAt: 0,
     dayNightPaused: false,
     daylightFactor: 1,
+    environmentLighting: undefined as EnvironmentLighting | undefined,
     localLightFactor: 0,
     personalLightFactor: 0,
     indoor: false,
@@ -127,7 +128,10 @@ export const Lights = {
     },
     personalLightYaw: undefined as number | undefined,
 
-    initialize(scene: Scene, {terrainSunShadows = false} = {}) {
+    initialize(scene: Scene, {terrainSunShadows = false, environmentLighting}: {
+        terrainSunShadows?: boolean, environmentLighting?: EnvironmentLighting
+    } = {}) {
+        this.environmentLighting = environmentLighting
         resetStaticLighting(this)
         resetMeshLighting(this)
         this.dayNightShadersWarmed = false
@@ -307,10 +311,6 @@ export const Lights = {
 
     async compileActorLightVariants(mesh: AbstractMesh, material: Material) {
         await compileActorLightVariants(this, mesh, material)
-    },
-
-    getEnvironmentIntensity(): number {
-        return DEFAULT_ENVIRONMENT_INTENSITY * getBrightnessIntensityFactor(Settings.brightness)
     },
 
     async warmUpDayNightCycle(onProgress?: (completed: number, total: number) => void, whileWaiting?: () => void) {

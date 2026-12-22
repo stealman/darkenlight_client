@@ -352,6 +352,29 @@ async function main() {
         })
         await page.locator('#selectedTargetPanel.enemy').waitFor()
         colors.add(await gemColor())
+        const changeDanger = async (powerRatio, skulls, expected) => {
+            await page.evaluate(async ({powerRatio, skulls}) => {
+                const {MyPlayer} = await import('/src/data/myPlayer.ts')
+                const {MessageProcessor} = await import('/src/network/messageProcessor.ts')
+                const {TargetingManager} = await import('/src/gui/targettingManager.ts')
+                TargetingManager.selectedTarget.nameDisplayTime = Date.now() + 2000
+                MessageProcessor.processMonsterDangerChanged({worldId: MyPlayer.worldId,
+                    monsters: [{id: -123, skulls, powerRatio}]})
+            }, {powerRatio, skulls})
+            await page.waitForFunction(expected => {
+                const name = document.querySelector('#selectedTargetPanel .targetName > .ui-text-gradient')
+                return getComputedStyle(name).backgroundImage.includes(expected)
+            }, expected, {timeout: 3000})
+            assert.equal(await gemColor(), expected)
+        }
+        await changeDanger(0.2, 0, 'rgb(255, 224, 76)')
+        await page.waitForFunction(async () => {
+            const {TargetingManager} = await import('/src/gui/targettingManager.ts')
+            return TargetingManager.selectedTarget.model.initialized
+        }, null, {timeout: 5000})
+        await shot('weak')
+        await changeDanger(0.6, 0, 'rgb(248, 184, 81)')
+        await changeDanger(1, 0, 'rgb(240, 143, 86)')
         const attributes = page.locator('#selectedTargetPanel .targetAttributes .affectIcon')
         await attributes.nth(1).waitFor({timeout: 5000})
         assert.equal(await attributes.first().evaluate(el => el.offsetWidth), 42)
@@ -420,11 +443,9 @@ async function main() {
         await changeDetail('MEDIUM')
         await checkCurrents(true)
         assert.deepEqual(await animations(), ['target-aggro-pulse', 'target-aggro-pulse'])
-        await page.evaluate(async () => {
-            const {TargetingManager} = await import('/src/gui/targettingManager.ts')
-            TargetingManager.selectedTarget.skulls = 1
-        })
+        await changeDanger(2, 1, 'rgb(230, 88, 68)')
         await page.locator('#selectedTargetPanel.has-skulls').waitFor()
+        await changeDanger(3, 2, 'rgb(220, 32, 50)')
         colors.add(await gemColor())
         assert.equal(colors.size, 4)
         // Capture the bright phase consistently, including on slow software renderers.
@@ -503,6 +524,71 @@ async function main() {
             await closeSettings()
             await page.mouse.move(1, 1)
             await shot(profile + '-idle')
+            const vendor = await page.evaluate(async () => {
+                const {GuiButtonsManager: gui} = await import('/src/gui/guiButtonsManager.ts')
+                const talk = document.querySelector('#btn-opportunity-npc_use')
+                const original = gui.clickOnNpcUseButton
+                let opens = 0
+                gui.clickOnNpcUseButton = () => {
+                    opens++
+                    window.dispatchEvent(new CustomEvent('ui:open-npc-use', {detail: {
+                        id: -101, name: 'Test vendor', initialFeature: 'vendor',
+                        features: [{type: 'vendor', categories: {resources: [{tp: 'R', cb: 1, name: 'Wood', price: 1}]}}],
+                    }}))
+                }
+                try {
+                    talk.dispatchEvent(new PointerEvent('pointerdown', {pointerType: 'touch', cancelable: true}))
+                    const onPress = opens
+                    talk.dispatchEvent(new PointerEvent('pointerup', {pointerType: 'touch', cancelable: true}))
+                    talk.click()
+                    await new Promise(requestAnimationFrame)
+                    const buy = document.querySelector('.npc-vendor-buy-button')
+                    const rect = buy.getBoundingClientRect()
+                    const hit = document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2)
+                    hit.click()
+                    return {onPress, opens, intercepted: hit.matches('.dialog-backdrop')}
+                } finally {
+                    gui.clickOnNpcUseButton = original
+                }
+            })
+            const phone = device === 'PHONE'
+            assert.deepEqual(vendor, {onPress: phone ? 0 : 1, opens: 1, intercepted: phone})
+            // The test vendor is out of range, so any attempted purchase produces an error.
+            const purchase = page.locator('.npc-purchase-effect-error')
+            if (phone) {
+                assert.equal(await purchase.count(), 0)
+                const buy = page.locator('.npc-use-dialog-window:not([inert]) .npc-vendor-buy-button')
+                await buy.waitFor({timeout: 2000})
+                await (fighter ? buy.click() : buy.tap())
+            }
+            await purchase.waitFor({timeout: 2000})
+            await page.locator('.npc-use-dialog-window .dialog-close').click()
+            if (phone) {
+                // Bereg's active quest has a single reply, which ends the conversation.
+                const cdp = await page.context().newCDPSession(page)
+                const point = await page.evaluate(async () => {
+                    const name = 'Bereg Kendall'
+                    const conversation = {speaker: name, text: 'story.actOne.mineCleanup.reminder',
+                        replies: [{id: 'leave', text: 'story.actOne.mineCleanup.leave'}]}
+                    window.dispatchEvent(new CustomEvent('ui:open-npc-use', {detail: {
+                        id: 3, name, features: [{type: 'quests', conversation}, {type: 'trainer'}],
+                    }}))
+                    await new Promise(requestAnimationFrame)
+                    const rect = document.querySelector('.npc-use-dialog-window[inert] .conversation-reply').getBoundingClientRect()
+                    return {x: rect.x + rect.width / 2, y: rect.y + rect.height / 2}
+                })
+                await cdp.send('Input.dispatchTouchEvent', {type: 'touchStart', touchPoints: [point]})
+                await page.locator('.npc-use-dialog-window:not([inert])').waitFor({timeout: 2000})
+                await cdp.send('Input.dispatchTouchEvent', {type: 'touchEnd', touchPoints: []})
+                await cdp.detach()
+                const reply = page.locator('.npc-use-dialog-window .conversation-reply')
+                assert.equal(await reply.isVisible(), true, 'releasing a guarded touch must not dismiss Bereg')
+                assert.equal(await reply.isEnabled(), true, 'releasing a guarded touch must not send leave')
+                const training = page.locator('.npc-use-feature-tabs button').last()
+                await (fighter ? training.click() : training.tap())
+                await page.locator('.npc-trainer-tabs').waitFor({timeout: 2000})
+                await page.locator('.npc-use-dialog-window .dialog-close').click()
+            }
             if (!fighter) {
                 await checkClick(() => page.locator('#hud-dock #btn-journal').tap())
                 await journalTab.waitFor({timeout: 5000})
@@ -558,11 +644,18 @@ async function main() {
             await tabs.nth(2).click()
             assert.equal(await page.locator('#setting-dialog-backdrop input[type=range]:visible').count(), 3)
             assert.equal(await page.locator('#hud-toggle-hp').count(), 1)
+            const slider = page.locator('#setting-dialog-backdrop input[type=range]:visible').first()
+            if (device === 'PHONE') {
+                const fraction = await slider.evaluate(input => (input.valueAsNumber - input.min) / (input.max - input.min))
+                assert.ok(Math.abs(fraction - 0.3) < 0.001)
+                const map = await page.locator('#miniMapCanvas').boundingBox()
+                const rail = await page.locator('#action-buttons-1').boundingBox()
+                assert.ok(map.y + map.height < rail.y && map.x + map.width > rail.x)
+            }
             await campfire(true)
             const layouts = page.locator('#setting-dialog-backdrop .dialog-actions:visible').first().locator('button')
             for (const [tab, columns, rows] of [[0, 1, 10], [2, 5, 6], [1, 2, 5]]) {
                 await layouts.nth(tab).click({timeout: 5000})
-                const slider = page.locator('#setting-dialog-backdrop input[type=range]:visible').first()
                 const widths = await slider.evaluate(input => {
                     const set = value => {
                         input.value = value

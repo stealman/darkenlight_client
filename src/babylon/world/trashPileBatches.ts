@@ -23,7 +23,7 @@ const ragColors = [
     colors(['#B28B50', '#A17848']),
     colors(['#566069', '#444C58']),
 ]
-const sediment = colors(['#8B7358', '#665952', '#859499'])
+const sediment = colors(['#665952', '#4D433E', '#859499', '#8B7358'])
 const goldenAngle = Math.PI * (3 - Math.sqrt(5))
 const turn = Math.PI * 2
 const partNames = ['sheet', 'fold', 'roll', 'wood', 'blade', 'strap', 'stone', 'burrow', 'straw', 'bones'] as const
@@ -144,7 +144,7 @@ function appendPile(pile: TrashPilePlacement, groundAt: CavernWebHeightAt,
     const pieceScale = pileScale * 1.066 * (0.87 + roll(-1, 0) * 0.26)
     const spread = pieceScale * Math.sqrt(1 + sizeStep * 0.22)
     const phase = roll(-1, 1) * turn
-    const biome = biomeAt?.(x, z) ?? 0
+    const biome = biomeAt ? biomeAt(x, z) ?? 0 : 3
     const dirt = sediment[biome]
     const wet = Math.min(1, cavernBiomes[biome].wetness * (0.18 + roll(-1, 2) * 0.75))
     const {r: dustR, g: dustG, b: dustB} = dirt
@@ -239,7 +239,7 @@ function appendPile(pile: TrashPilePlacement, groundAt: CavernWebHeightAt,
         submit('stone', index, p, size, size * (0.62 + roll(index, 12) * 0.58), size * (0.75 + roll(index, 13) * 0.47), 0.69)
         if (biomeAt) {
             const color = biomeAt(p.x, p.z) ?? biome
-            batches.stone.weather.push(Number(color === 1), Number(color === 2))
+            batches.stone.weather.push(Number(color === 1), Number(color === 2), Number(color === 3))
         }
     }
 }
@@ -274,7 +274,7 @@ export class TrashPileBatches {
             mesh.thinInstanceSetBuffer('matrix', new Float32Array(batch.matrices), 16)
             mesh.thinInstanceSetBuffer('trashGround', new Float32Array(batch.ground), 2)
             if (part === 'stone') {
-                if (biomeAt) mesh.thinInstanceSetBuffer('cavernBiome', new Float32Array(batch.weather), 2)
+                if (biomeAt) mesh.thinInstanceSetBuffer('cavernBiome', new Float32Array(batch.weather), 3)
             } else if (!isBedding(part)) {
                 mesh.thinInstanceSetBuffer('trashTint', new Float32Array(batch.tints), 4)
                 mesh.thinInstanceSetBuffer('trashWeather', new Float32Array(batch.weather), 4)
@@ -289,7 +289,7 @@ export class TrashPileBatches {
         if (!material) {
             const scene = this.parent.getScene()
             material = surface === 'stone'
-                ? configureTrashPileWeather(createCavernRockMaterial(scene, this.mixedBiomes ? 7 : 1, 'simple'), .70)
+                ? configureTrashPileWeather(createCavernRockMaterial(scene, this.mixedBiomes ? 15 : 8, 'simple'), .70)
                 : surface === 'bedding' ? createBeddingMaterial(scene)
                 : createTrashPileMaterial(scene, surface === 'cloth')
             this.materials.set(surface, material)

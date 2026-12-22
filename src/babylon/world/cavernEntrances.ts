@@ -129,7 +129,7 @@ export function buildCavernEntranceRock(entrances: readonly EntranceRock[], orig
             for (const p of points) {
                 positions.push(...p)
                 surface.push(0, 0.16, join ? 0 : 2, p[1] < y + 0.1 ? 0.72 : contact)
-                biomes.push(biome === 1 ? 255 : 0, biome === 2 ? 255 : 0)
+                biomes.push(biome === 1 ? 255 : 0, biome === 2 ? 255 : 0, biome === 3 ? 255 : 0)
             }
             if (ridge) {
                 for (let i = 0; i < 4; i++) indices.push(index + i, index + (i + 1) % 4, index + 4)

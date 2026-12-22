@@ -566,7 +566,7 @@ export class CavernWorldRenderer {
         rockMesh.setIndices(rock.indices, null, reveal)
         rockMesh.setVerticesData('cavernSurface', rock.surface, false, 4)
         if (rock.biomeWeights && (mask & (mask - 1))) rockMesh.setVerticesBuffer(new VertexBuffer(scene.getEngine(), rock.biomeWeights, 'cavernBiome',
-            {size: 2, stride: 2, type: VertexBuffer.UNSIGNED_BYTE, normalized: true}))
+            {size: 3, stride: 3, type: VertexBuffer.UNSIGNED_BYTE, normalized: true}))
         rockMesh.freezeWorldMatrix()
         Lights.registerSharedLightMesh(rockMesh)
         return {mesh: rockMesh, materials}

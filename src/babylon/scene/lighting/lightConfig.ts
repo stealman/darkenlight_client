@@ -1,4 +1,5 @@
 import { Color3, Vector3 } from '@babylonjs/core'
+import type { EnvironmentLighting } from '@game/world/environmentMaps'
 
 export const STATIC_LIGHT_FADE_SECONDS = 0.25
 export const STATIC_LIGHT_DEFAULT_BRIGHTNESS_FACTOR = 0.25 + (4 / 9)
@@ -61,16 +62,17 @@ export function getPersonalLightRange(deviceType: string) {
 export const INITIAL_DAY_NIGHT_PHASE = 1 / 3
 export const DEFAULT_DAY_NIGHT_CYCLE_DURATION_MS = 60 * 60 * 1000
 export const DAY_SUN_COLOR = new Color3(1, 0.91, 0.78)
-export const DEFAULT_ENVIRONMENT_INTENSITY = 0.375
-const DAY_ENVIRONMENT_INTENSITY_FACTOR = 0.8
-const NIGHT_ENVIRONMENT_INTENSITY_FACTOR = 0.05
-export const INDOOR_ENVIRONMENT_INTENSITY_FACTOR = 0.32
+export const DAY_ENVIRONMENT_INTENSITY = 0.3
+export const NIGHT_ENVIRONMENT_INTENSITY = 0.01875
+export const INDOOR_ENVIRONMENT_INTENSITY = 0.12
 export const OUTDOOR_STATIC_LIGHT_INTENSITY_FACTOR = 1.4
 export const OUTDOOR_STATIC_LIGHT_RANGE_FACTOR = 1.2
 
-export function outdoorEnvironmentIntensityFactor(daylight: number) {
-    return NIGHT_ENVIRONMENT_INTENSITY_FACTOR
-        + (DAY_ENVIRONMENT_INTENSITY_FACTOR - NIGHT_ENVIRONMENT_INTENSITY_FACTOR) * daylight
+export function environmentIntensityAt(indoor: boolean, daylight: number, lighting?: EnvironmentLighting) {
+    if (indoor) return lighting?.environmentIntensity ?? INDOOR_ENVIRONMENT_INTENSITY
+    const day = lighting?.environmentIntensity ?? DAY_ENVIRONMENT_INTENSITY
+    const night = lighting?.nightEnvironmentIntensity ?? NIGHT_ENVIRONMENT_INTENSITY
+    return night + (day - night) * daylight
 }
 
 export interface StaticLightMetadata {

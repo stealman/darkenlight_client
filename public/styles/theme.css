@@ -174,9 +174,17 @@
 #hud-st { --tone: #c26b18; --high: #ffce76; --low: #511e08; }
 
 .target-vines { --gem-light: #31d9bf; --gem: #0b8788; --gem-dark: #031c29; }
-#selectedTargetPanel.neutral .target-vines { --gem-light: #ffe478; --gem: #f3b523; --gem-dark: #532005; }
-#selectedTargetPanel.enemy .target-vines { --gem-light: #ff9230; --gem: #d54b06; --gem-dark: #470d02; }
-#selectedTargetPanel.enemy.has-skulls .target-vines { --gem-light: #ff5550; --gem: #e01124; --gem-dark: #420019; }
+#selectedTargetPanel.neutral .target-vines {
+    --gem-glint: white;
+    --gem-light: #f2f7fa;
+    --gem: #b7c1c9;
+    --gem-dark: #313941;
+}
+#selectedTargetPanel.enemy .target-vines {
+    --gem: var(--mob-danger, rgb(var(--ui-danger)));
+    --gem-light: color-mix(in srgb, var(--gem) 64%, white);
+    --gem-dark: color-mix(in srgb, var(--gem) 32%, black);
+}
 
 .class-medallion {
     background: var(--button-amber);

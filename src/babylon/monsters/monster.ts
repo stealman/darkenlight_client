@@ -31,6 +31,7 @@ export class Monster implements Attackable, EffectTarget {
     hp: number
     hpPercent: number = 100
     skulls: number = 0
+    dangerColor?: string
     aggroOnYou = false
     killedTime: number = 0
     runSpeed: number = 0

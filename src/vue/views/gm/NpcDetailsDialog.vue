@@ -124,8 +124,11 @@
                 </label>
 
                 <label class="npc-details-control">
-                    <span>Weapon</span>
+                    <span>Right hand</span>
                     <select v-model="weaponSelection">
+                        <optgroup label="Tools">
+                            <option v-for="tool in handTools" :key="tool.id" :value="optionValue(tool.modelId, tool.materialId)">{{ tool.name }}</option>
+                        </optgroup>
                         <option v-for="option in weaponOptions" :key="option.value" :value="option.value">{{ option.label }}</option>
                     </select>
                 </label>
@@ -321,6 +324,7 @@ import { computed, ref } from 'vue'
 import { GMManager } from '@/gm/GM'
 import GameDialog from '@/vue/views/GameDialog.vue'
 import GuardEquipment from './GuardEquipment.vue'
+import { handTools } from '@game/world/handTools'
 import {useI18n} from '@/i18n'
 import { EquipSlotModelsCb } from '@/data/items/item'
 import { isSpellWeapon, metalWeaponMaterials as weaponMetals, WeaponCategories, WeaponsCodebookData } from '@game/character/items/codebook/weaponsCodebook'

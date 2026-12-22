@@ -11,6 +11,7 @@ import { TreeManager } from '@/babylon/world/treeManager'
 import { GMFoggyAreas } from '@/gm/GmFoggyAreas'
 import { EquipmentDecorationsManager } from '@/babylon/world/equipmentDecorationsManager'
 import { GMManager, GmTabs } from './GM'
+import { handToolById } from '@game/world/handTools'
 
 export const gmTabTools = {
     openTab(tab: string) {
@@ -206,12 +207,14 @@ export const gmTabTools = {
 
     getEquipmentDecorationDraftData() {
         const tile = GMManager.equipmentDecorationDraftTile.value
-        const item = GMManager.itemCodebook.value.find((candidate) =>
-            candidate.type === GMManager.equipmentDecorationCategory.value
-            && candidate.id === GMManager.equipmentDecorationCodebookId.value
-            && candidate.modelId !== undefined
-            && candidate.materialId !== undefined,
-        )
+        const item = GMManager.equipmentDecorationCategory.value === 'TOOL'
+            ? handToolById.get(GMManager.equipmentDecorationCodebookId.value)
+            : GMManager.itemCodebook.value.find((candidate) =>
+                candidate.type === GMManager.equipmentDecorationCategory.value
+                && candidate.id === GMManager.equipmentDecorationCodebookId.value
+                && candidate.modelId !== undefined
+                && candidate.materialId !== undefined,
+            )
         if (!tile || !item) return null
         return {
             category: GMManager.equipmentDecorationCategory.value,

@@ -16,6 +16,7 @@ export interface AwakeningResultData {
 
 export interface MonsterSpawnData {
     skulls?: number
+    powerRatio?: number
     woolCooldown?: number
     weaponModelId?: number
     id: number
@@ -699,7 +700,7 @@ export interface MonsterAggroChangedData {
 
 export interface MonsterDangerChangedData {
     worldId: number
-    monsters: Array<{id: number, skulls: number}>
+    monsters: Array<{id: number, skulls: number, powerRatio?: number}>
 }
 
 export type MonsterSpecialAttribute = {type: 'PHYSICAL_PIERCE' | 'PHYSICAL_SLASH' | 'PHYSICAL_BLUNT' | 'DEFENSE_MELEE' | 'DEFENSE_MISSILE', value: number}
@@ -734,6 +735,7 @@ export interface GMSpawnStatusData {
 }
 
 export interface WorldAreasData {
+    worldLighting?: import('@game/world/environmentMaps').EnvironmentLighting
     cavernRandomization?: import('@game/world/cavernRandomization').CavernRandomization
     signpostTargets?: {
         currentAreaId: number | null

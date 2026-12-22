@@ -1,7 +1,7 @@
-import {isEnvironmentMapId, type EnvironmentMapId} from '@game/world/environmentMaps'
+import {isEnvironmentMapId, isEnvironmentIntensity, type EnvironmentLighting, type EnvironmentMapId} from '@game/world/environmentMaps'
 import {normalizeCavernRandomization, type CavernRandomization} from '@game/world/cavernRandomization'
 
-export interface WorldArea {
+export interface WorldArea extends EnvironmentLighting {
     id: number
     name: string
     parentId?: number
@@ -136,10 +136,16 @@ export function validateWorldAreas(input: unknown, size: number): WorldArea[] {
         if (value.safeSpot !== undefined && typeof value.safeSpot !== 'boolean') throw new Error(`${name}: safe spot must be a boolean.`)
         if (value.navigationRegion !== undefined && typeof value.navigationRegion !== 'boolean') throw new Error(`${name}: navigation region must be a boolean.`)
         if (value.environmentMap !== undefined && !isEnvironmentMapId(value.environmentMap)) throw new Error(`${name}: unknown environment map.`)
+        if ((value.environmentIntensity !== undefined && !isEnvironmentIntensity(value.environmentIntensity))
+            || (value.nightEnvironmentIntensity !== undefined && !isEnvironmentIntensity(value.nightEnvironmentIntensity))) {
+            throw new Error(`${name}: environment intensity must be a non-negative number.`)
+        }
         return {id: value.id, name, ...(value.parentId === undefined ? {} : {parentId: value.parentId}),
             ...(value.safeSpot === true ? {safeSpot: true} : {}),
             ...(value.navigationRegion === true ? {navigationRegion: true} : {}),
             ...(value.environmentMap === undefined ? {} : {environmentMap: value.environmentMap}),
+            ...(value.environmentIntensity === undefined ? {} : {environmentIntensity: value.environmentIntensity}),
+            ...(value.nightEnvironmentIntensity === undefined ? {} : {nightEnvironmentIntensity: value.nightEnvironmentIntensity}),
             ...(value.environmentMap !== 'outdoor' && value.cavernRandomization !== undefined
                 ? {cavernRandomization: normalizeCavernRandomization(value.cavernRandomization)} : {}), points: [...points]}
     })
@@ -180,9 +186,9 @@ export class WorldAreaIndex {
         return null
     }
 
-    getEnvironmentMap(area: WorldArea | null): EnvironmentMapId | undefined {
+    inherited<K extends 'environmentMap' | keyof EnvironmentLighting>(area: WorldArea | null, key: K): WorldArea[K] | undefined {
         while (area) {
-            if (area.environmentMap !== undefined) return area.environmentMap
+            if (area[key] !== undefined) return area[key]
             area = area.parentId === undefined ? null : this.byId.get(area.parentId) ?? null
         }
     }

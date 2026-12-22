@@ -1,7 +1,7 @@
 import { Color3, DirectionalLight, Scene } from '@babylonjs/core'
 
 const LIGHTNING_DURATION_MS = 720
-const ENVIRONMENT_FLASH_FACTOR = 1.35
+const ENVIRONMENT_FLASH_INTENSITY = 0.375 * 1.35
 const DIRECTIONAL_FLASH_FACTOR = 1.15
 const LIGHTNING_COLOR = new Color3(0.72, 0.82, 1)
 const LIGHTNING_FOG_COLOR = new Color3(0.32, 0.4, 0.56)
@@ -13,7 +13,7 @@ export const LightningEffect = {
         this.startedAt = performance.now()
     },
 
-    apply(sunLight: DirectionalLight, scene: Scene, fullSunIntensity: number, fullEnvironmentIntensity: number) {
+    apply(sunLight: DirectionalLight, scene: Scene, fullSunIntensity: number, brightnessFactor: number) {
         if (this.startedAt < 0) {
             return
         }
@@ -31,7 +31,7 @@ export const LightningEffect = {
 
         // Add the flash over the already resolved day/night values. The next
         // frame rebuilds those base values, so no brightness can accumulate.
-        scene.environmentIntensity += fullEnvironmentIntensity * ENVIRONMENT_FLASH_FACTOR * factor
+        scene.environmentIntensity += brightnessFactor * ENVIRONMENT_FLASH_INTENSITY * factor
         sunLight.intensity += fullSunIntensity * DIRECTIONAL_FLASH_FACTOR * factor
 
         blendColor(sunLight.diffuse, LIGHTNING_COLOR, factor * 0.9)

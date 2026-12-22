@@ -24,6 +24,7 @@ import {Monster} from '@/babylon/monsters/monster'
 import {MonsterTypes} from '@/babylon/monsters/codebook/monsterCodebook'
 import {ShearSheepMsg} from '@/network/messages'
 import { SignpostReader } from '@/gui/signpostReader'
+import { Settings } from '@/settings/settings'
 import type { WoodenSignpost } from '@/babylon/world/statics/objects/woodenSignpost'
 import type { StoneObstacle } from '@/babylon/world/statics/objects/stoneObstacle'
 import type { CampBarrel } from '@/babylon/world/statics/objects/campObjects'
@@ -142,12 +143,20 @@ export const GuiButtonsManager = {
 
         this.opportunityButtonsPanel.innerHTML = ""
         this.opportunityButtons.forEach((button) => {
+            // Finish the phone tap before replacing the HUD under the finger with a dialog.
+            const opensDialog = button.action === GuiOpportunityActions.NPC_USE ||
+                button.action === GuiOpportunityActions.USE_CHEST || button.action === GuiOpportunityActions.COOKING
             button.htmlEl.onpointerdown = (e) => {
+                if (opensDialog && Settings.deviceType === 'PHONE') return
                 e.preventDefault()
                 this.onclickOpportunityButton(button.action.name)
             }
             button.htmlEl.onpointerup = (e) => {
+                if (opensDialog && Settings.deviceType === 'PHONE') return
                 e.preventDefault()
+            }
+            if (opensDialog) button.htmlEl.onclick = () => {
+                if (Settings.deviceType === 'PHONE') this.onclickOpportunityButton(button.action.name)
             }
             this.opportunityButtonsPanel.appendChild(button.htmlEl)
         })

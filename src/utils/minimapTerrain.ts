@@ -21,9 +21,10 @@ export const outdoorMapColors: MinimapOutdoorPalette = {
 }
 
 export const cavernMapColors: MinimapCavernPalette = [
-    {floor: [142, 128, 104], wall: [103, 91, 77]},
     {floor: [119, 113, 106], wall: [83, 80, 83]},
+    {floor: [91, 85, 81], wall: [61, 58, 64]},
     {floor: [141, 183, 197], wall: [85, 118, 142]},
+    {floor: [142, 128, 104], wall: [103, 91, 77]},
 ]
 
 const waterColor: MapColor = [46, 91, 108]

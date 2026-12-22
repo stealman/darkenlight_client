@@ -71,8 +71,8 @@ export function loadOutdoorMinimapPalette() {
 }
 
 export function loadCavernMinimapPalette() {
-    return cavernPalette ??= Promise.all(cavernBiomes.map(async ({key}, i) => {
-        const url = '/images/indoor/' + key + '-albedo.png'
+    return cavernPalette ??= Promise.all(cavernBiomes.map(async ({atlas}, i) => {
+        const url = '/images/indoor/' + atlas + '-albedo.png'
         const floor: AtlasRegion = [0.02, 0.025, 0.96, 0.45]
         const wall: AtlasRegion = [0.02, 0.525, 0.96, 0.45]
         const [floorColor, wallColor] = await sampleAtlas(url, [[floor], [wall]])

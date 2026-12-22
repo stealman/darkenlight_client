@@ -7,6 +7,10 @@ import { terrainContactMossShader } from './terrainSurfaceShader'
 import { cavernBiomes, cavernBiomeMask } from './cavernBiomes'
 
 const cavernAtlases = new WeakMap<Scene, Map<string, Texture>>()
+// Shader channels are limestone, shared Rocky/Dark stone and ice.
+const profiles = [cavernBiomes[3], cavernBiomes[1], cavernBiomes[2]]
+const profileMasks = profiles.map(profile => cavernBiomes.reduce((mask, biome, i) =>
+    biome.atlas === profile.atlas ? mask | (1 << i) : mask, 0))
 
 function cavernAtlas(scene: Scene, file: string, normal: boolean) {
     let textures = cavernAtlases.get(scene)
@@ -30,15 +34,16 @@ export function createCavernRockMaterial(scene: Scene, mask: number, detail: Cav
     material.directIntensity = 0.93
     material.usePhysicalLightFalloff = false
     material.maxSimultaneousLights = 6
-    const active = cavernBiomes.map((_, i) => i).filter(i => mask & (1 << i))
+    const active = [0, 1, 2].filter(i => mask & profileMasks[i])
+    const mixed = (mask & (mask - 1)) !== 0
     const lowDetail = detail === 'LOW'
     const mediumDetail = detail === 'MEDIUM'
     const hasRelief = mediumDetail || detail === 'HIGH'
     const hasMoss = active.some(i => i !== 2)
     for (const i of active) {
-        material.AddUniform('cavernColor' + i, 'sampler2D', cavernAtlas(scene, cavernBiomes[i].key + '-albedo', false))
+        material.AddUniform('cavernColor' + i, 'sampler2D', cavernAtlas(scene, profiles[i].atlas + '-albedo', false))
         if (hasRelief) {
-            material.AddUniform('cavernNormal' + i, 'sampler2D', cavernAtlas(scene, cavernBiomes[i].key + '-normal', true))
+            material.AddUniform('cavernNormal' + i, 'sampler2D', cavernAtlas(scene, profiles[i].atlas + '-normal', true))
         }
     }
     const sampler = (name: string, kind: string) => `vec3 ${name}(vec2 p, vec2 cell) {
@@ -70,9 +75,9 @@ export function createCavernRockMaterial(scene: Scene, mask: number, detail: Cav
         material.AddUniform('cavernTargetPlane', 'vec4', null)
     }
     material.AddAttribute('cavernSurface')
-    if (active.length > 1) material.AddAttribute('cavernBiome')
+    if (mixed) material.AddAttribute('cavernBiome')
     // Only the single-biome material is shared with the movable stone batches.
-    const movableStones = active.length === 1 && detail !== 'simple'
+    const movableStones = !mixed && detail !== 'simple'
     const stoneVaryings = movableStones ? `
         #ifdef THIN_INSTANCES
             #define CAVERN_STONE_INSTANCES
@@ -99,8 +104,8 @@ export function createCavernRockMaterial(scene: Scene, mask: number, detail: Cav
         #ifdef CAVERN_STONE_INSTANCES
             attribute vec2 uvc;
         #endif
-        ${active.length > 1 ? 'attribute vec2 cavernBiome; varying vec2 vCavernBiome;' : ''}`)
-    material.Vertex_MainBegin(`vCavernSurface = cavernSurface; ${active.length > 1 ? 'vCavernBiome = cavernBiome;' : ''}`)
+        ${mixed ? 'attribute vec3 cavernBiome; varying vec3 vCavernBiome;' : ''}`)
+    material.Vertex_MainBegin(`vCavernSurface = cavernSurface; ${mixed ? 'vCavernBiome = cavernBiome;' : ''}`)
     material.Fragment_Definitions(`
         ${reveal ? `
             float cavernCutout(vec4 circle, vec4 plane, vec3 position) {
@@ -118,7 +123,7 @@ export function createCavernRockMaterial(scene: Scene, mask: number, detail: Cav
         ${hasMoss ? terrainContactMossShader : ''}
         varying vec4 vCavernSurface;
         ${stoneVaryings}
-        ${active.length > 1 ? 'varying vec2 vCavernBiome;' : ''}
+        ${mixed ? 'varying vec3 vCavernBiome;' : ''}
         vec3 biomeWeights;
         float cavernWet;
         float cavernMoss;
@@ -156,8 +161,9 @@ export function createCavernRockMaterial(scene: Scene, mask: number, detail: Cav
             vec3 p = vPositionW;
             vec3 projectionNormal = geometricNormalW;
         #endif
-        ${active.length === 1 ? `biomeWeights = vec3(${[0, 1, 2].map(i => i === active[0] ? '1.0' : '0.0').join(', ')});` : `
-            biomeWeights = max(vec3(0.0), vec3(1.0 - vCavernBiome.x - vCavernBiome.y, vCavernBiome));
+        ${!mixed ? `biomeWeights = vec3(${[0, 1, 2].map(i => i === active[0] ? '1.0' : '0.0').join(', ')});` : `
+            float rockyWeight = max(0.0, 1.0 - dot(vCavernBiome, vec3(1.0)));
+            biomeWeights = vec3(vCavernBiome.z, rockyWeight + vCavernBiome.x, vCavernBiome.y);
             float blendNoise = terrainProceduralNoise(p.xz * 1.31 + p.y * vec2(0.51, 0.43));
             biomeWeights *= vec3(0.56 + blendNoise, 1.56 - blendNoise, 0.65 + blendNoise * 0.73);
             biomeWeights /= max(dot(biomeWeights, vec3(1.0)), 0.001);`}
@@ -173,7 +179,7 @@ export function createCavernRockMaterial(scene: Scene, mask: number, detail: Cav
                 normalW = normalize(mix(normalW, facet, darkFaceting * 0.84));
             #endif
         ` : ''}
-        float floorCracks = dot(biomeWeights, vec3(${cavernBiomes.map(biome => biome.floorCracks.toFixed(2)).join(', ')}));
+        float floorCracks = dot(biomeWeights, vec3(${profiles.map(biome => biome.floorCracks.toFixed(2)).join(', ')}));
         vec3 weights = pow(abs(projectionNormal), vec3(4.0));
         weights /= max(dot(weights, vec3(1.0)), 0.001);
         vec2 grain = vec2(p.x + p.z * 0.57, p.z - p.x * 0.48);
@@ -222,7 +228,7 @@ export function createCavernRockMaterial(scene: Scene, mask: number, detail: Cav
         if (rockyDetail > 0.5) rock = mix(rock, rockyColor(split, vec2(1.0, 1.0)), cracksMask);
         if (rockyDetail > 1.5) rock = mix(rock, rockyColor(mantle, vec2(2.0, 1.0)), weathering);
         float trickles = terrainProceduralNoise(vec2((p.x - p.z * 0.78) * 3.1, p.y * 0.58));
-        float wetness = dot(biomeWeights, vec3(${cavernBiomes.map(biome => biome.wetness.toFixed(2)).join(', ')}));
+        float wetness = dot(biomeWeights, vec3(${profiles.map(biome => biome.wetness.toFixed(2)).join(', ')}));
         float dampExposure = vCavernSurface.y * 0.74 * wetness + trickles * 0.33;
         float soakedFloor = smoothstep(0.92, 1.47, vCavernSurface.y) * (1.0 - exposed);
         float wetRock = smoothstep(0.56, 0.91, dampExposure) * mix(0.27, 1.0, exposed);
@@ -270,6 +276,7 @@ export function createCavernRockMaterial(scene: Scene, mask: number, detail: Cav
                 surfaceAlbedo = mix(surfaceAlbedo, moss * (shading - contact * 0.50), cavernMoss * 0.89);
             }
         ` : ''}
+        ${mask & 2 ? `surfaceAlbedo *= mix(1.0, 0.52, ${mixed ? 'vCavernBiome.x' : '1.0'});` : ''}
         ${hasRelief ? `{
             vec2 sx = rockySlope(uvX, wall), sz = rockySlope(uvZ, wall);
             vec2 sy = rockySlope(uvFloor, floorCell) * floorLayers.x
@@ -395,7 +402,7 @@ export class RockyCavern {
         data.normals = normals
         data.applyToMesh(this.rock)
         this.rock.setVerticesData('cavernSurface', surface, false, 4)
-        if (mask & (mask - 1)) this.rock.setVerticesData('cavernBiome', Float32Array.from(biomeWeights, value => value / 255), false, 2)
+        if (mask & (mask - 1)) this.rock.setVerticesData('cavernBiome', Float32Array.from(biomeWeights, value => value / 255), false, 3)
         this.rock.setEnabled(indices.length > 0)
         this.mist.setEnabled(mistIndices.length > 0)
         if (mistIndices.length) {

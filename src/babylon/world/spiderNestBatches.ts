@@ -32,7 +32,7 @@ const shellThemeColors = {
 } satisfies Record<Exclude<SpiderNestTheme, 'Cavern'>, string[]>
 const shellPalettes = Object.fromEntries(Object.entries(shellThemeColors).map(([theme, hexColors]) =>
     [theme, hexColors.map(hex => Color3.FromHexString(hex).toLinearSpace())]))
-const dustColors = ['#9E8266', '#77695E', '#A1B5BD'].map(Color3.FromHexString)
+const dustColors = ['#77695E', '#584D46', '#A1B5BD', '#9E8266'].map(Color3.FromHexString)
 const linearDustColors = dustColors.map(color => color.toLinearSpace())
 const goldenAngle = Math.PI * (3 - Math.sqrt(5))
 const tau = Math.PI * 2

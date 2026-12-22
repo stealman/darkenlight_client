@@ -1765,12 +1765,12 @@ test('outdoor pile stones need one rock texture and no movable-stone UVs, indoor
     const engine = new core.NullEngine()
     const scene = new core.Scene(engine)
     try {
-        const outdoor = createCavernRockMaterial(scene, 1, 'simple')
+        const outdoor = createCavernRockMaterial(scene, 8, 'simple')
         assert.deepEqual(files, ['/images/indoor/rocky-cavern-albedo.png'])
-        assert.doesNotMatch(outdoor.CustomParts.Vertex_Definitions, /#define CAVERN_STONE_INSTANCES|attribute vec2 cavernBiome/)
-        const indoor = createCavernRockMaterial(scene, 7, 'simple')
+        assert.doesNotMatch(outdoor.CustomParts.Vertex_Definitions, /#define CAVERN_STONE_INSTANCES|attribute vec3 cavernBiome/)
+        const indoor = createCavernRockMaterial(scene, 15, 'simple')
         assert.equal(files.length, 3)
-        assert.match(indoor.CustomParts.Vertex_Definitions, /attribute vec2 cavernBiome/)
+        assert.match(indoor.CustomParts.Vertex_Definitions, /attribute vec3 cavernBiome/)
         const rock = createCavernRockMaterial(scene, 1, 'HIGH')
         assert.match(rock.CustomParts.Vertex_Definitions, /#define CAVERN_STONE_INSTANCES/)
     } finally {

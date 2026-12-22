@@ -164,7 +164,7 @@ export function decodeCavernRegion(buffer: ArrayBuffer, region: string) {
         || !Number.isFinite(startX) || !Number.isFinite(startZ)
         || rocksRecipeLength % CAVERN_ROCK_RECIPE_SIZE || mistRecipeLength % CAVERN_MIST_RECIPE_SIZE
         || rangesLength % CAVERN_FACE_RANGE_SIZE
-        || (biomeLength !== 0 && biomeLength !== rockLength / 3 * 2)
+        || (biomeLength !== 0 && biomeLength !== rockLength && biomeLength !== rockLength / 3 * 2)
         || rockLength % 3 || rockIndices % 3) {
         throw new Error('Invalid cavern chunk metadata')
     }
@@ -177,6 +177,15 @@ export function decodeCavernRegion(buffer: ArrayBuffer, region: string) {
         surface: unpackBytes(read(Uint8Array, rockLength / 3 * 4), SURFACE_SCALE),
         ranges: read(Float32Array, rangesLength).slice(),
         biomeWeights: read(Uint8Array, biomeLength).slice()}
+    // Existing DLC8 regions only stored Dark and Ice.
+    if (biomeLength && biomeLength !== rockLength) {
+        const weights = new Uint8Array(rockLength)
+        for (let i = 0, j = 0; i < biomeLength; i += 2, j += 3) {
+            weights[j] = rock.biomeWeights[i]
+            weights[j + 1] = rock.biomeWeights[i + 1]
+        }
+        rock.biomeWeights = weights
+    }
     let start = 0
     for (let i = 0; i < rock.ranges.length; i += CAVERN_FACE_RANGE_SIZE) {
         const [offset, count, minX, minY, minZ, maxX, maxY, maxZ] = rock.ranges.subarray(i, i + CAVERN_FACE_RANGE_SIZE)

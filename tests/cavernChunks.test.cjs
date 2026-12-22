@@ -50,7 +50,7 @@ test('cavern entrances open only the middle lanes of the rotated footprint', () 
 
         const rock = buildCavernEntranceRock([...placements.values()], 0, 0)
         assert.ok(rock.normals[0] * dx + rock.normals[2] * dz > 0)
-        assert.ok(rock.biomeWeights.every((weight, i) => weight === (i % 2 === 0 ? 255 : 0)))
+        assert.ok(rock.biomeWeights.every((weight, i) => weight === (i % 3 === 0 ? 255 : 0)))
 
         // A GM can cut out the full footprint before adding the entrance.
         for (const side of [-1.5, -0.5, 0.5, 1.5]) for (const depth of [0.5, -0.5]) {
@@ -194,7 +194,7 @@ function edge(chunk, atX) {
     const {positions, normals, surface, biomeWeights} = chunk.rock
     for (let i = 0; i < positions.length; i += 3) {
         if (positions[i] !== atX || surface[i / 3 * 4 + 2] !== 0) continue
-        vertices.set(positions[i + 2], [positions[i + 1], ...normals.slice(i, i + 3), ...biomeWeights.slice(i / 3 * 2, i / 3 * 2 + 2)])
+        vertices.set(positions[i + 2], [positions[i + 1], ...normals.slice(i, i + 3), ...biomeWeights.slice(i, i + 3)])
     }
     return vertices
 }
@@ -406,7 +406,7 @@ test('GM cavern walls and depths follow the nearby floor across chunks', () => {
     assert.equal(heightAt(2, 0), 6, 'wall beside two floor levels follows the higher floor')
     assert.equal(heightAt(3, 2), 6, 'depths does not lower a nearby wall')
     assert.equal(heightAt(3, 1), 4, 'depths sits one level under the nearby floor')
-    assert.deepEqual(pitRow.map((_, z) => heightAt(4, z)), [4, 4, 4], 'all cavern types follow the floor beyond the rim')
+    assert.deepEqual(pitRow.map((_, z) => heightAt(4, z)), pitRow.map(() => 4), 'all cavern types follow the floor beyond the rim')
     assert.equal(createCavernEditHeightField([[depths]])(0, 0), terrainDefinitions.CAVERN_DEFAULT_HEIGHT - 1,
         'a pit without a floor uses the default indoor level as its rim')
 
@@ -848,6 +848,29 @@ test('archway cutouts track the target and player independently and start at the
         assert.equal(terrain.player.screen.w, 0, 'ordinary terrain keeps the original probe tolerance')
         assert.equal(mesh.subMeshes.length, 1)
     } finally { engine.dispose() }
+})
+
+test('Limestone keeps Rocky relief and its own material through baking and loose rock recipes', () => {
+    const chunks = load('cavernChunks')
+    const decoration = load('cavernDecoration', {'./cavernChunks': chunks, './cavernWebGeometry': load('cavernWebGeometry')})
+    const {cavernBiomes, cavernBiomeMask} = load('cavernBiomes', {'./cavernDecoration': decoration})
+    const surface = loadCavernSurface(chunks, decoration)
+    const baker = load('cavernChunkBaker', {'./rockyCavernSurface': surface, './cavernChunks': chunks, './cavernDecoration': decoration})
+    const regions = load('cavernRegionData', {'./cavernChunks': chunks, './cavernDecoration': decoration})
+    assert.deepEqual(cavernBiomes.map(b => b.name), terrainDefinitions.cavernTerrainRows.map(row => row.name))
+    const tiles = Array.from({length: 12}, (_, x) => Array(12).fill(x < 2 ? 'VOID' : 1))
+    const bake = biome => baker.prepareCavernChunks({tiles, seed: 183, biomes: tiles.map(col => col.map(() => biome))})('HIGH', {x: 0, z: 0})
+    const limestone = bake(3)
+    assert.deepEqual(limestone.rock.positions, bake(0).rock.positions)
+    const restored = regions.decodeCavernRegion(regions.encodeCavernRegion(limestone), '0:0')
+    assert.equal(cavernBiomeMask(restored.rock.biomeWeights), 8)
+    const loose = decoration.buildCavernDecorations(restored.decorations, 0, 0, restored.grid)
+    assert.equal(cavernBiomeMask(loose.rocks.biomeWeights), 8)
+
+    const dark = bake(1)
+    const legacy = dark.rock.biomeWeights.filter((_, i) => i % 3 !== 2)
+    const oldRegion = regions.encodeCavernRegion({...dark, rock: {...dark.rock, biomeWeights: legacy}})
+    assert.deepEqual(regions.decodeCavernRegion(oldRegion, '0:0').rock.biomeWeights, dark.rock.biomeWeights)
 })
 
 test('packed regions preserve seams, walkability and rock geometry at each detail', () => {

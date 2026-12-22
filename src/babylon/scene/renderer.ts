@@ -14,7 +14,7 @@ import { Controller } from '@/controlls/controller'
 import { StoryManager } from '@/data/storyManager'
 import {MyPlayer} from "@/data/myPlayer"
 import screenFull from 'screenfull'
-import {Settings} from "@/settings/settings";
+import {getBrightnessIntensityFactor, Settings} from "@/settings/settings";
 import {WorldRenderer} from "@/babylon/world/worldRenderer";
 import { MiniMap } from '@/utils/minimap'
 import { Materials } from '@/babylon/materials'
@@ -48,7 +48,7 @@ import { configureSpellGlowLayer } from '@/babylon/gfx/spellGlowLayer'
 import { StaticsManager } from '@/babylon/world/statics/staticsManager'
 import { TreeManager } from '@/babylon/world/treeManager'
 import { BuildingManager } from '@/babylon/world/buildings/buildingManager'
-import { INDOOR_ENVIRONMENT_INTENSITY_FACTOR, outdoorEnvironmentIntensityFactor } from '@/babylon/scene/lighting/lightConfig'
+import { environmentIntensityAt } from '@/babylon/scene/lighting/lightConfig'
 import { initializePartyLighting, updateBurningLighting, updatePartyLighting } from '@/babylon/scene/lighting/partyLighting'
 import { PartyManager } from '@/data/partyManager'
 import { invoke } from '@tauri-apps/api/core'
@@ -170,7 +170,7 @@ export const Renderer = {
         this.instrumentation.captureFrameTime = true;
         this.instrumentation.captureActiveMeshesEvaluationTime = true
 
-        Lights.initialize(this.scene, {terrainSunShadows: true})
+        Lights.initialize(this.scene, {terrainSunShadows: true, environmentLighting: WorldAreaManager})
         const scene = this.scene
         initializePartyLighting(scene)
         scene.onBeforeRenderObservable.add(() => {
@@ -455,10 +455,8 @@ export const Renderer = {
         if (!this.scene) {
             return
         }
-        const defaultEnvironmentIntensity = Lights.getEnvironmentIntensity()
-        this.scene.environmentIntensity = this.environmentType === 'indoor'
-            ? defaultEnvironmentIntensity * INDOOR_ENVIRONMENT_INTENSITY_FACTOR
-            : defaultEnvironmentIntensity * outdoorEnvironmentIntensityFactor(Lights.daylightFactor)
+        this.scene.environmentIntensity = getBrightnessIntensityFactor(Settings.brightness)
+            * environmentIntensityAt(this.environmentType === 'indoor', Lights.daylightFactor, WorldAreaManager)
         this.scene.fogEnabled = FOG_ENABLED && this.environmentType !== 'indoor'
 
         this.scene.markAllMaterialsAsDirty(Material.AllDirtyFlag)

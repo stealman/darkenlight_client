@@ -12,7 +12,7 @@ export const clampBrightness = (value: number): number => {
 export const ACTION_BUTTON_DEFAULTS = {
     DESKTOP: {actionButtonSize: 64, actionButtonsLayout: '1COLUMN', actionButtonsYOffset: 0},
     TABLET: {actionButtonSize: 58, actionButtonsLayout: '2COLUMN', actionButtonsYOffset: 64},
-    PHONE: {actionButtonSize: 42, actionButtonsLayout: '2COLUMN', actionButtonsYOffset: 16},
+    PHONE: {actionButtonSize: 41.6, actionButtonsLayout: '2COLUMN', actionButtonsYOffset: 16},
 }
 
 export function resolveDeviceType(stored: unknown): 'DESKTOP' | 'TABLET' | 'PHONE' {
@@ -148,7 +148,7 @@ export const Settings = {
 
         Object.assign(this, ACTION_BUTTON_DEFAULTS[this.deviceType])
         if (storedSettings.actionButtonSize) {
-            this.actionButtonSize = parseInt(storedSettings.actionButtonSize)
+            this.actionButtonSize = parseFloat(storedSettings.actionButtonSize)
         }
         if (storedSettings.miniMapSize != null) {
             this.miniMapSize = parseInt(storedSettings.miniMapSize)

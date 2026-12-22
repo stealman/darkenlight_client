@@ -142,7 +142,7 @@
                                             type="range"
                                             min="32"
                                             max="64"
-                                            step="2"
+                                            :step="selectedDeviceType === 'PHONE' ? 0.4 : 2"
                                             v-model.number="storedSettings.actionButtonSize"
                                             @input="ActionButtonsManager.updateLayout(Number($event.target.value))"
                                             @change="storeSettings"

@@ -61,6 +61,14 @@
                                         </template>
                                     </select>
                                 </label>
+                                <label class="worlds-control">
+                                    <span>{{ environmentType === 'outdoor' ? 'Environment intensity (day)' : 'Environment intensity' }}</span>
+                                    <input v-model.number="environmentIntensity" type="number" min="0" step="any">
+                                </label>
+                                <label v-if="environmentType === 'outdoor'" class="worlds-control">
+                                    <span>Environment intensity (night)</span>
+                                    <input v-model.number="nightEnvironmentIntensity" type="number" min="0" step="any">
+                                </label>
                                 <CavernRandomizationFields v-if="environmentType === 'indoor'" v-model="cavernRandomization" />
                                 <label class="worlds-control worlds-attributes-control">
                                     <span>Attributes (JSON)</span>
@@ -324,7 +332,8 @@
 <script setup>
 import DialogFrame from '@/vue/views/DialogFrame.vue'
 import CavernRandomizationFields from './CavernRandomizationFields.vue'
-import { environmentMaps, isCavernEnvironmentMapId } from '@game/world/environmentMaps'
+import { environmentMaps, isCavernEnvironmentMapId, isEnvironmentIntensity } from '@game/world/environmentMaps'
+import { DAY_ENVIRONMENT_INTENSITY, INDOOR_ENVIRONMENT_INTENSITY, NIGHT_ENVIRONMENT_INTENSITY } from '@/babylon/scene/lighting/lightConfig'
 import { normalizeCavernRandomization } from '@game/world/cavernRandomization'
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { GMManager } from '@/gm/GM'
@@ -361,6 +370,8 @@ const mapId = ref(0)
 const seaWaterLevel = ref(null)
 const environmentType = ref('outdoor')
 const environmentCategory = ref('')
+const environmentIntensity = ref(DAY_ENVIRONMENT_INTENSITY)
+const nightEnvironmentIntensity = ref(NIGHT_ENVIRONMENT_INTENSITY)
 const cavernMaps = environmentMaps.filter(map => isCavernEnvironmentMapId(map.id))
 const cavernRandomization = ref(normalizeCavernRandomization())
 const attributesJson = ref('{}')
@@ -459,6 +470,11 @@ const saveSettings = () => {
         return
     }
 
+    if (!isEnvironmentIntensity(environmentIntensity.value)
+        || (environmentType.value === 'outdoor' && !isEnvironmentIntensity(nightEnvironmentIntensity.value))) {
+        attributesError.value = 'Environment intensity must be a non-negative number.'
+        return
+    }
     let attributes
     try {
         attributes = JSON.parse(attributesJson.value)
@@ -478,6 +494,8 @@ const saveSettings = () => {
         seaWaterLevel: seaWaterLevel.value === '' ? null : seaWaterLevel.value,
         environment: {
             type: environmentType.value,
+            environmentIntensity: environmentIntensity.value,
+            ...(environmentType.value === 'outdoor' ? {nightEnvironmentIntensity: nightEnvironmentIntensity.value} : {}),
             ...(environmentCategory.value.trim() ? {category: environmentCategory.value.trim()} : {}),
             ...(environmentType.value === 'indoor' ? {cavernRandomization: normalizeCavernRandomization(cavernRandomization.value)} : {}),
         },
@@ -517,6 +535,7 @@ const {
 
 watch(environmentType, (type) => {
     environmentCategory.value = type === 'indoor' ? 'rocky-cavern' : ''
+    environmentIntensity.value = type === 'indoor' ? INDOOR_ENVIRONMENT_INTENSITY : DAY_ENVIRONMENT_INTENSITY
 }, {flush: 'sync'})
 
 watch(worldSettings, (settings) => {
@@ -527,6 +546,9 @@ watch(worldSettings, (settings) => {
     mapId.value = settings.mapId
     seaWaterLevel.value = settings.seaWaterLevel
     environmentType.value = settings.environment.type
+    environmentIntensity.value = settings.environment.environmentIntensity
+        ?? (environmentType.value === 'indoor' ? INDOOR_ENVIRONMENT_INTENSITY : DAY_ENVIRONMENT_INTENSITY)
+    nightEnvironmentIntensity.value = settings.environment.nightEnvironmentIntensity ?? NIGHT_ENVIRONMENT_INTENSITY
     environmentCategory.value = settings.environment.type === 'indoor'
         ? settings.environment.category || 'rocky-cavern' : ''
     cavernRandomization.value = normalizeCavernRandomization(settings.environment.cavernRandomization)

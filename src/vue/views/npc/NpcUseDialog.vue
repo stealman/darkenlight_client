@@ -1,6 +1,7 @@
 <template>
     <GameDialog
         v-if="dialogVisible && !enchantingService"
+        guard-opening
         :backdrop-class="conversationPage
             ? 'inventory-dialog-backdrop dialog-backdrop--foreground'
             : 'inventory-dialog-backdrop'"

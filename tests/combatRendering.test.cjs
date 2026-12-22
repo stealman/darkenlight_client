@@ -60,9 +60,11 @@ function overlayCanvasGlobals() {
     }
 }
 
-test('timed actions reuse the health bar frame and fill it only for the local player', async () => {
+test('only local non-spell timed actions show a progress bar above the character', async () => {
     const globals = overlayCanvasGlobals()
-    const char = {activeTimedAction: {getDisplayName: () => 'Rest', hasTimer: () => true, getProgressPercent: t => t}}
+    const {CharacterTimedAction, CharacterActions} = loadModule('data/actions/characterActions.ts',
+        {'@/i18n': {t: key => key}}, {now: () => 0})
+    const char = {activeTimedAction: new CharacterTimedAction(CharacterActions.RESTING.name, 1, 100, null, null)}
     const deps = {
         '@babylonjs/core': await import('@babylonjs/core/index.js'),
         '@/data/myPlayer': {MyPlayer: {myChar: char}},
@@ -93,9 +95,15 @@ test('timed actions reuse the health bar frame and fill it only for the local pl
     labels.renderCharacterLabel(pos, char, 0)
     assert.equal(draws[6][0], frame[0])
     labels.renderCharacterLabel(pos, {...char}, 50)
-    char.activeTimedAction.hasTimer = () => false
+    char.activeTimedAction = new CharacterTimedAction(CharacterActions.RESTING.name, 1, null, null, null)
     labels.renderCharacterLabel(pos, char, 50)
     assert.equal(draws.length, 7)
+    for (const spell of [CharacterActions.MAGIC_ARROW, CharacterActions.HEALING_SPELL, CharacterActions.BURNING_FLAMES]) {
+        char.activeTimedAction = new CharacterTimedAction(spell.name, 1, 100, null, null)
+        labels.renderCharacterLabel(pos, char, 50)
+        assert.equal(draws.length, 7, spell.name)
+        assert.equal(char.activeTimedAction.getProgressPercent(50), 50)
+    }
 })
 
 test('aggro alert lifts once, clears the name and HP bar, and fades after five seconds', () => {
@@ -923,6 +931,9 @@ test('bandages rise with the recipient, share textures and fade after stopping',
         assert.ok(first.color.a > .7 && first.color.a <= .75)
         assert.ok(Math.abs(first.position.x - start.x - 3) < .1)
         MyPlayer.activeAction = null
+        target.clearTimedAction()
+        assert.equal(target.healingActive, false)
+        assert.equal(target.healingEndTime, 0)
         effect.onUpdate(1200)
         assert.ok(!effect.isFinished(1200))
         for (let i = 0; i < 7; i++) system.animate(true)

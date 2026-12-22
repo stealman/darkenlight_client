@@ -6,19 +6,9 @@ import { WorldDataManager } from '@/data/worldDataManager'
 import { BuildingManager } from '@/babylon/world/buildings/buildingManager'
 import { ViewportManager } from '@/utils/viewport'
 import { TerrainManager } from '@/babylon/world/terrainManager'
+import type { EquipmentDecorationData } from '@game/world/equipmentDecorations'
 
-export interface EquipmentDecorationData {
-    id: number
-    category: 'WEAPON' | 'ARMOR'
-    codebookId: number
-    modelId: number
-    materialId: number
-    x: number
-    z: number
-    alignToTerrain?: boolean
-    offset: {x: number, y: number, z: number}
-    rotation: {x: number, y: number, z: number}
-}
+export type { EquipmentDecorationData }
 
 class EquipmentDecorationInstance implements EquipThinInstance {
     type: EquipItemType
@@ -26,7 +16,8 @@ class EquipmentDecorationInstance implements EquipThinInstance {
     position = Vector3.Zero()
     quaternion: Quaternion
     scaleMatrix = Matrix.Identity()
-    private scaleSet = false
+    private fitted = false
+    private groundOffset = 0
 
     constructor(public data: EquipmentDecorationData) {
         const materialIndex = Math.max(0, data.materialId - 1)
@@ -40,25 +31,41 @@ class EquipmentDecorationInstance implements EquipThinInstance {
             data.rotation.y * radians,
             data.rotation.z * radians,
         )
+        // The GLB is oriented for the hand. Start decorations lying flat.
+        if (data.category === 'TOOL') this.quaternion.multiplyInPlace(Quaternion.RotationAxis(Vector3.Right(), Math.PI / 2))
         this.recountPosition()
     }
 
     show() {
         EquipManager.addThinInstance(this)
-        if (this.scaleSet) return
+        if (this.fitted) return
         if (this.type.mesh) {
-            this.setModelScale()
+            this.fitModel()
         } else {
-            void EquipManager.requestModel(this.type)?.then(() => this.setModelScale())
+            void EquipManager.requestModel(this.type)?.then(() => this.fitModel())
         }
     }
 
-    private setModelScale() {
+    private fitModel() {
         const mesh = this.type.mesh
-        if (this.scaleSet || !mesh || mesh.isDisposed()) return
-        this.scaleSet = true
+        if (this.fitted || !mesh || mesh.isDisposed()) return
+        this.fitted = true
 
         const {category, modelId} = this.data
+        if (category === 'TOOL') {
+            // Tools pivot at the hand. Rest the lowest rotated vertex on the placement surface.
+            const vertices = mesh.getVerticesData('position')!
+            const rotation = Matrix.Identity()
+            Matrix.FromQuaternionToRef(this.quaternion, rotation)
+            const m = rotation.m
+            let bottom = Infinity
+            for (let i = 0; i < vertices.length; i += 3) {
+                bottom = Math.min(bottom, vertices[i] * m[1] + vertices[i + 1] * m[5] + vertices[i + 2] * m[9])
+            }
+            this.groundOffset = -bottom
+            this.position.y += this.groundOffset
+            return
+        }
         const scale = category === 'ARMOR'
             ? getArmorEquipScale(modelId)
             : getCharacterWeaponScale(mesh.getScene(), modelId)
@@ -72,7 +79,7 @@ class EquipmentDecorationInstance implements EquipThinInstance {
         const block = WorldDataManager.getBlockMap()[x]?.[z]
         const surface = alignToTerrain ? TerrainManager.sampleIndoorSurface(worldX, worldZ) : undefined
         const surfaceY = (surface ?? block?.totalHeight ?? 0) + BuildingManager.getFloorHeightAtTile(x, z)
-        this.position.set(worldX, surfaceY + offset.y, worldZ)
+        this.position.set(worldX, surfaceY + offset.y + this.groundOffset, worldZ)
     }
 }
 

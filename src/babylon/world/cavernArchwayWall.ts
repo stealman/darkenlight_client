@@ -17,7 +17,7 @@ export function buildCavernArchwayWall({x, z, floor, span, precision, alongX, bi
     const seed = Math.imul(x * 2, 839) + Math.imul(z * 2, 1543) + biome * 577
     const half = span * 0.5
     const roughness = (10 - precision) / 9
-    const fracture = [1, 1.2, 0.62][biome]
+    const fracture = [1, 1.2, 0.62, 1][biome]
     const noise = (i: number, salt: number) => (cavernRandom(i, salt, seed) - 0.5) * 2
     const worldX = (side: number, depth: number) => x + (alongX ? side : depth)
     const worldZ = (side: number, depth: number) => z + (alongX ? depth : -side)

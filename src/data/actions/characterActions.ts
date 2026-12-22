@@ -34,6 +34,7 @@ export class CharacterAction {
 
 export class CharacterTimedAction {
     type: string
+    readonly isSpellCast: boolean
     craftingType: string | null
     characterId: number
     startedAt: number
@@ -43,6 +44,8 @@ export class CharacterTimedAction {
 
     constructor(type: string, characterId: number, dur: number | null, x: number | null, z: number | null, craftingType: string | null = null) {
         this.type = type
+        this.isSpellCast = type === CharacterActions.MAGIC_ARROW.name || type === CharacterActions.HEALING_SPELL.name ||
+            type === CharacterActions.BURNING_FLAMES.name
         this.craftingType = craftingType
         this.characterId = characterId
         this.startedAt = Date.now()
@@ -62,8 +65,8 @@ export class CharacterTimedAction {
         return true
     }
 
-    hasTimer(): boolean {
-        return this.endsAt != null
+    showsProgressBar(): boolean {
+        return this.endsAt != null && !this.isSpellCast
     }
 
     getProgressPercent(actualTime: number): number {

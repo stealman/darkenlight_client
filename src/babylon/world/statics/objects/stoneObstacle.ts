@@ -22,6 +22,7 @@ const profiles = [
     {sides: 7, capWidth: 0.76, lean: 0.32},
     {sides: 6, capWidth: 0.68, lean: 0.43},
     {sides: 8, capWidth: 0.75, lean: 0.28},
+    {sides: 7, capWidth: 0.76, lean: 0.32},
 ]
 
 function createBatch(parent: TransformNode, terrain: CavernWorldRenderer, biome: CavernBiome) {

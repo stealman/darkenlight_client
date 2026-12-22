@@ -2,6 +2,7 @@
     <GameDialog
         backdrop-class="inventory-dialog-backdrop"
         window-class="adaptive inventory-dialog-window container-dialog-window"
+        :guard-opening="visible"
         content-class="container-dialog-content"
         :close-on-backdrop="false"
         :show-close="settings.deviceType === 'PHONE'"

@@ -127,6 +127,9 @@ export function createIndoorPreview(
                 <option value="0:1">Rocky → Dark</option>
                 <option value="0:2">Rocky → Ice</option>
                 <option value="1:2">Dark → Ice</option>
+                <option value="3:0">Limestone → Rocky</option>
+                <option value="3:1">Limestone → Dark</option>
+                <option value="3:2">Limestone → Ice</option>
             </select>
         </label>
         <label class="admin-utils__field">Detail

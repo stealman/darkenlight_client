@@ -160,6 +160,19 @@ async function main() {
                             if (hair.x !== 1 || hair.y !== fit) throw new Error(`${gender} ${role}: wrong helmet hair fit`)
                             if (visibleHelmet) {
                                 const model = character.model
+                                if (modelId === 1100) {
+                                    for (const id of [801, 802, 803, 804, 805, 806, 807, 808]) {
+                                        character.changeAppearance('tunic', {weapon: {modelId: id, materialId: 1}})
+                                        await EquipManager.requestModel(id)
+                                        const held = model.weaponEquipItem
+                                        if (character.getWeapon() || held?.type.id !== id || !held.type.mesh ||
+                                            held.bone.name !== 'Hand.R' || !held.attachmentWorldMatrix) {
+                                            throw new Error(`${gender} NPC failed to hold decorative tool ${id}`)
+                                        }
+                                    }
+                                    character.changeAppearance('steve', data.equipment)
+                                    if (model.weaponEquipItem) throw new Error('NPC retained a removed tool')
+                                }
                                 const body = model.model.getChildMeshes().find(mesh => mesh.skeleton)
                                 const original = body.geometry
                                 const skeleton = body.skeleton

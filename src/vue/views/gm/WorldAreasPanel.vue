@@ -33,6 +33,17 @@
                         <option v-for="map in environmentMaps" :key="map.id" :value="map.id">{{ map.name }}</option>
                     </select>
                 </label>
+                <template v-if="worldEnvironment">
+                    <label>{{ worldEnvironment.type === 'outdoor' ? 'Environment intensity (day)' : 'Environment intensity' }}
+                        <input type="number" min="0" step="any" :value="editor.draft.environmentIntensity"
+                            :placeholder="String(inheritedIntensity)" @input="setIntensity('environmentIntensity', $event)">
+                    </label>
+                    <label v-if="worldEnvironment.type === 'outdoor'">Environment intensity (night)
+                        <input type="number" min="0" step="any" :value="editor.draft.nightEnvironmentIntensity"
+                            :placeholder="String(inheritedNightIntensity)" @input="setIntensity('nightEnvironmentIntensity', $event)">
+                    </label>
+                    <p class="areas-hint">Clear a value to inherit it from the parent area or world.</p>
+                </template>
                 <CavernRandomizationFields v-if="isCavernEnvironmentMapId(editor.draft.environmentMap)" v-model="areaCavernRandomization" />
                 <p v-if="isCavernEnvironmentMapId(editor.draft.environmentMap) && worldEnvironment?.type === 'outdoor'" class="areas-hint">These levels apply to generated cavern terrain in indoor worlds.</p>
                 <div class="areas-actions">
@@ -88,7 +99,8 @@ import { GMManager } from '@/gm/GM'
 import { WorldAreaPreview } from '@/gm/worldAreaPreview'
 import { Renderer } from '@/babylon/scene/renderer'
 import { MyPlayer } from '@/data/myPlayer'
-import { environmentMaps, isCavernEnvironmentMapId } from '@game/world/environmentMaps'
+import { environmentMaps, isCavernEnvironmentMapId, type EnvironmentLighting } from '@game/world/environmentMaps'
+import { DAY_ENVIRONMENT_INTENSITY, INDOOR_ENVIRONMENT_INTENSITY, NIGHT_ENVIRONMENT_INTENSITY } from '@/babylon/scene/lighting/lightConfig'
 import { DEFAULT_CAVERN_RANDOMIZATION, type CavernRandomization } from '@game/world/cavernRandomization'
 import type { WorldEnvironment } from '@game/db/documents/worldDoc'
 import CavernRandomizationFields from './CavernRandomizationFields.vue'
@@ -104,6 +116,18 @@ let space = false
 let drag: {kind: 'pan' | 'vertex', id: number, x: number, y: number, original?: number[]} | null = null
 
 const areaIndex = computed(() => new WorldAreaIndex(editor.areas))
+const parentArea = computed(() => editor.areas.find(area => area.id === editor.draft?.parentId) ?? null)
+const inheritedIntensity = computed(() => areaIndex.value.inherited(parentArea.value, 'environmentIntensity')
+    ?? props.worldEnvironment?.environmentIntensity
+    ?? (props.worldEnvironment?.type === 'indoor' ? INDOOR_ENVIRONMENT_INTENSITY : DAY_ENVIRONMENT_INTENSITY))
+const inheritedNightIntensity = computed(() => areaIndex.value.inherited(parentArea.value, 'nightEnvironmentIntensity')
+    ?? props.worldEnvironment?.nightEnvironmentIntensity ?? NIGHT_ENVIRONMENT_INTENSITY)
+function setIntensity(key: keyof EnvironmentLighting, event: Event) {
+    if (!editor.draft) return
+    const input = event.target as HTMLInputElement
+    if (input.value === '' && !input.validity.badInput) delete editor.draft[key]
+    else editor.draft[key] = input.valueAsNumber
+}
 const areaCavernRandomization = computed({
     get() {
         let area = editor.draft

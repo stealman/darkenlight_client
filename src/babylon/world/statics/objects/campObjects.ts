@@ -711,9 +711,9 @@ export class CampBarrel extends CampObject {
         const lids = BarrelLids.prefab!.matrices
         this.lidIndex = lids.length
         this.part(.70, CampBarrel.LID_HEIGHT, .70, 0, CampBarrel.LID_CENTER, 0, this.accentMaterial, 0, false, BarrelLids)
-        if (biome === 0 || biome === 1) {
-            BarrelBodies.contact?.addDamp(bodyIndex, floor, biome === 0 ? 'rockyBarrelDust' : 'darkBarrelDust')
-            BarrelLids.contact?.addDamp(this.lidIndex, floor, biome === 0 ? 'rockyBarrelLidDust' : 'darkBarrelLidDust')
+        if (biome !== undefined && biome !== 2) {
+            BarrelBodies.contact?.addDamp(bodyIndex, floor, biome === 3 ? 'rockyBarrelDust' : 'darkBarrelDust')
+            BarrelLids.contact?.addDamp(this.lidIndex, floor, biome === 3 ? 'rockyBarrelLidDust' : 'darkBarrelLidDust')
         }
         const lid = lids[this.lidIndex]
         this.lidBaseY = lid.m[13]

@@ -435,7 +435,7 @@ const objects = [
     { type: "CEMETERY", name: "Fallen Headstone", id: 336 },
     { type: "CEMETERY", name: "Ember Bowl", id: 337 },
     { type: "CEMETERY", name: "Boss Tree — Greyvein Thorn", id: 338 },
-    { type: 'BIOME', name: 'Stone Obstacle', id: STONE_OBSTACLE_STATIC_ID, biomes: [0, 1, 2] },
+    { type: 'BIOME', name: 'Stone Obstacle', id: STONE_OBSTACLE_STATIC_ID, biomes: [0, 1, 2, 3] },
 ]
 
 const availableObjects = computed(() => objects.filter(obj => !obj.biomes || obj.biomes.includes(currentCavernBiome.value)))

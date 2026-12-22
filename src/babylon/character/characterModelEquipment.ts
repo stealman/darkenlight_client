@@ -4,9 +4,9 @@ import type { CharacterModel } from './characterModel'
 
 export function assignEquippedItems(this: CharacterModel, renderHelmet: boolean) {
     const equipment = this.parent.equipSet
-    const weapon = equipment.get(EquipItemSlots.R_HAND)
-    if (weapon && !this.equipSet.has('WEAPON')) {
-        this.assignWeapon(weapon.modelId, (weapon.materialId ?? 1) - 1)
+    const held = equipment.get(EquipItemSlots.R_HAND) ?? this.parent.handTool
+    if (held && !this.equipSet.has('WEAPON')) {
+        this.assignWeapon(held.modelId, (held.materialId ?? 1) - 1)
     }
 
     const outfit = this.parent.outfit

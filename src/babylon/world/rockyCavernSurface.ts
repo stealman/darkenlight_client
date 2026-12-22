@@ -476,7 +476,7 @@ function buildCavernWindow({tiles, biomes, spiderSpawns, seed}: CavernLayout, pr
         const fault = rockPlane(strike * 1.26 + distance * 0.31, dip * 0.39, seed + 28)
         const crossFault = rockPlane(dip * 1.37 - distance * 0.26, strike * 0.53, seed + 98)
         const biomes = biomeAt(x, z)
-        const dark = (biomes & 255) / 255, ice = (biomes >>> 8) / 255
+        const dark = (biomes & 255) / 255, ice = ((biomes >>> 8) & 255) / 255
         const ruggedness = (1 + (cavernBiomes[1].wallRuggedness - 1) * dark + (cavernBiomes[2].wallRuggedness - 1) * ice)
             * (1 + roughness * 0.14)
         const dropRuggedness = Math.min(1.18, (cavernBiomes[0].dropRuggedness * (1 - dark - ice)
@@ -588,7 +588,7 @@ function buildCavernWindow({tiles, biomes, spiderSpawns, seed}: CavernLayout, pr
     let ownsDecoration = true
     const slab = (x: number, y: number, z: number, w: number, d: number, height: number, yaw: number, salt: number, damp: number) => {
         if (ownsDecoration) {
-            const ice = (biomeAt(x, z, y) >>> 8) / 255
+            const ice = ((biomeAt(x, z, y) >>> 8) & 255) / 255
             appendRockSlab(positions, indices, surface, x, y, z, w, d, height * mix(1, 0.90, ice), yaw, seed + salt, relief, damp, ice)
         }
         slabFootprints.push({x, z, cos: Math.cos(yaw), sin: Math.sin(yaw), w: w + 0.12, d: d + 0.12})

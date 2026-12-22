@@ -131,7 +131,7 @@ export function buildCavernDecorations(recipe: CavernDecorationRecipe, x: number
         const first = positions.length / 3
         appendLooseCavernRock(positions, indices, surface, seed, rocks[i], rocks[i + 1], rocks[i + 2], rocks[i + 3], rocks[i + 4], rocks[i + 5])
         const biome = rocks[i + 6]
-        for (let vertex = first; vertex < positions.length / 3; vertex++) weights.push(biome & 255, biome >>> 8)
+        for (let vertex = first; vertex < positions.length / 3; vertex++) weights.push(biome & 255, (biome >>> 8) & 255, biome >>> 16)
     }
     for (let i = 0; i < mist.length; i += CAVERN_MIST_RECIPE_SIZE) {
         if (mist[i + 4] <= -CAVERN_WEB_RECIPE_YAW_OFFSET) {

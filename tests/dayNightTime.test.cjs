@@ -51,7 +51,6 @@ test('the shared personal light factor follows the player spotlight through dayl
             sunLight: new DirectionalLight('sun', Vector3.Down(), scene),
             personalLight: new SpotLight('player', Vector3.Zero(), Vector3.Down(), Math.PI / 2, 1, scene),
             indoor: false, buildingInteriorBlend: 0,
-            getEnvironmentIntensity: () => config.DEFAULT_ENVIRONMENT_INTENSITY,
             updateSharedLightMeshes() {},
             updateActorLightMeshes() {},
         }
@@ -82,6 +81,14 @@ test('the shared personal light factor follows the player spotlight through dayl
         assert.equal(host.personalLightFactor, 1)
         assert.equal(host.sunLight.intensity, 0)
         assert.equal(scene.environmentIntensity, .12)
+        host.environmentLighting = {environmentIntensity: 0.22, nightEnvironmentIntensity: 0}
+        setHour(0)
+        assert.equal(scene.environmentIntensity, .22)
+        host.indoor = false
+        for (const [hour, expected] of [[0, 0], [8, .11], [12, .22], [18, .11]]) {
+            setHour(hour)
+            assert.ok(Math.abs(scene.environmentIntensity - expected) < 1e-10)
+        }
     } finally {
         engine.dispose()
     }

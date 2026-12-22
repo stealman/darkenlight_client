@@ -96,7 +96,7 @@ export const worldMessageHandlers = {
             WorldDataManager.worldDataMap.get(data.id)!.forcedGrassTiles = new Map(data.forcedGrassTiles)
         }
         if (worldChanged || data.areas) {
-            WorldAreaManager.setWorld(data.id, data.areas ?? [], data.areasRevision ?? 0, data.name)
+            WorldAreaManager.setWorld(data.id, data.areas ?? [], data.areasRevision ?? 0, data.name, data.environment)
             if (indoor) WorldDataManager.worldDataMap.get(data.id)?.configureCavernRandomization(data.environment?.cavernRandomization,
                 WorldAreaManager.index.areas)
         }

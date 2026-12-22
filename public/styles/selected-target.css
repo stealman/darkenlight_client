@@ -84,10 +84,10 @@ div#selectedTargetPanel {
     letter-spacing: .03em;
 }
 
-#selectedTargetPanel.enemy .targetName {
-    --ui-text-gradient-bottom: rgba(var(--ui-danger), var(--ui-text-gradient-accent-bottom-opacity));
-    --ui-text-gradient-top: rgb(var(--ui-danger));
-    color: rgb(var(--ui-danger));
+#selectedTargetPanel.enemy .targetName > .ui-text-gradient {
+    font-weight: 600;
+    --ui-text-gradient-top: var(--mob-danger, rgb(var(--ui-danger)));
+    --ui-text-gradient-bottom: color-mix(in srgb, var(--ui-text-gradient-top) 86%, black);
 }
 
 #selectedTargetPanel.ally .targetName {

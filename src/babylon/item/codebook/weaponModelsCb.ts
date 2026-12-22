@@ -6,6 +6,8 @@ import { Materials } from '@/babylon/materials'
 import { BASE_EQUIP_MATERIAL_PATH } from '@/babylon/item/codebook/armorsModelsCb'
 import { EquipSlotModelsCb, magicWeaponModels } from '@/data/items/item'
 import { registerMedievalWeaponModels } from './medievalWeapons'
+import { registerEmbeddedEquipment } from './embeddedEquipment'
+import { handTools } from '@game/world/handTools'
 
 const matPickaxeSize = new Vector2(4, 4)
 
@@ -22,6 +24,9 @@ export const WeaponsCbManager = {
     sourceParents: new WeakMap<Scene, TransformNode>(),
 
     registerModels(map: Map<number, EquipItemType>, scene: Scene) {
+        registerEmbeddedEquipment(map, scene, 'tools/hand-tools.glb', handTools.map(tool =>
+            new EquipCbItem(tool.modelId, tool.model, Vector3.Zero(), Vector3.One(), null, null),
+        ))
         const pickaxe = WeaponModelsCb.PICKAXE
         map.set(pickaxe.id, new EquipItemType(pickaxe, () => this.initPickaxe(map, scene)))
         this.registerMagicWeapons(map, scene)

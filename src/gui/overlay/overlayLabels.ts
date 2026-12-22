@@ -197,7 +197,7 @@ export class OverlayLabels {
                         time,
                         selected ? TargetSelector.selectedTime : time,
                     )
-                    this.renderName(pos, monster.mobType.name, monster.getRelationToMyPlayer(), true, scale, alpha)
+                    this.renderName(pos, monster.mobType.name, monster.getRelationToMyPlayer(), true, scale, alpha, monster.dangerColor)
                 }
             }
         })
@@ -294,7 +294,7 @@ export class OverlayLabels {
         const nameWidth = name ? ctx.measureText(name).width : 0
         if (actionText) setLabelFont(ctx, actionFontSize)
         const actionWidth = actionText ? ctx.measureText(actionText).width : 0
-        const progress = char === MyPlayer.myChar && char.activeTimedAction?.hasTimer() ? char.activeTimedAction : null
+        const progress = char === MyPlayer.myChar && char.activeTimedAction?.showsProgressBar() ? char.activeTimedAction : null
         const maxWidth = Math.max(nameWidth, actionWidth, progress ? this.indicators.barWidth : 0)
         const textLines = (name ? 1 : 0) + (actionName ? 1 : 0)
         const blockHeight = textLines === 2 ? nameFontSize + actionFontSize + 10 : Math.max(nameFontSize, actionFontSize) + 6

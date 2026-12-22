@@ -1,5 +1,5 @@
 <template>
-    <GameDialog backdrop-class="dialog-backdrop--foreground" window-class="adaptive conversation-window" role="dialog"
+    <GameDialog guard-opening backdrop-class="dialog-backdrop--foreground" window-class="adaptive conversation-window" role="dialog"
         aria-modal="true" :aria-label="page.speaker" :title="page.speaker" :close-on-backdrop="false" :close-on-escape="false">
         <ConversationContent :heading="page.speaker" :page="page" :busy="busy" @reply="emit('reply', $event)" />
     </GameDialog>

@@ -441,8 +441,8 @@ export class TerrainStepField {
                         * (1.0 - smoothstep(0.12, 0.22, abs(delta.y)));
                     float edge = 1.0 - radius2;
                     ${cavern ? `
-                        bool ice = directionLife.w > 3.5;
-                        float depth = ice ? 0.003 : (directionLife.w > 2.5 ? 0.0065 : 0.019);
+                        bool ice = directionLife.w == 4.0;
+                        float depth = ice ? 0.003 : (directionLife.w < 3.5 ? 0.0065 : 0.019);
                         float tread = terrainProceduralNoise(oval * vec2(15.0, 8.0) + stamp.xz);
                         float arch = 1.0 - smoothstep(0.06, 0.52, abs(oval.x + 0.17));
                         float sole = edge - arch * 0.30 * abs(oval.y);
@@ -451,7 +451,7 @@ export class TerrainStepField {
                             * (depth * edge * strength);
                         impression.xy += gradient * stepCoverage;
                         if (ice) impression.z = max(impression.z, print * mix(0.45, 1.0, tread));
-                        else impression.w = max(impression.w, print * (directionLife.w > 2.5 ? 0.42 : 1.0));
+                        else impression.w = max(impression.w, print * (directionLife.w < 3.5 ? 0.42 : 1.0));
                     ` : `
                     // The derivative of the bowl tilts the lighting normal toward its center.
                     vec2 gradient = (forward * (oval.x / radii.x) + across * (oval.y / radii.y))

@@ -3,11 +3,12 @@ import {AffectGroups} from '@/data/affects'
 import { Vector3 } from '@babylonjs/core'
 import { HealingSpellEffect } from '@/babylon/gfx/healingSpellEffect'
 import {ActivityLogManager} from '@/data/activityLogManager'
-import {getDamageColor, getRelationColor} from '@/gui/combatColors'
+import {getDamageColor, getMonsterDangerColor, getRelationColor} from '@/gui/combatColors'
 import {formatCombatLogAmount, getAttackDamageLogText, getDamagePositionSuffix} from '@/gui/combatText'
 
 import { OverlayManager } from '@/gui/overlay/overlayManager'
 import { MonsterManager } from '@/babylon/monsters/monsterManager'
+import type { Monster } from '@/babylon/monsters/monster'
 import { WorldRenderer } from '@/babylon/world/worldRenderer'
 import { StaticsManager } from '@/babylon/world/statics/staticsManager'
 import { Renderer } from '@/babylon/scene/renderer'
@@ -42,6 +43,11 @@ import { StoryManager } from '@/data/storyManager'
 import { coverWorld, worldLoading } from '@/gui/worldLoading'
 import { WorldDataManager } from '@/data/worldDataManager'
 import { EquipManager } from '@/babylon/item/equipManager'
+
+function applyMonsterDanger(monster: Monster, data: Pick<MonsterSpawnData, 'skulls' | 'powerRatio'>) {
+    monster.skulls = data.skulls ?? 0
+    monster.dangerColor = data.powerRatio == null ? undefined : getMonsterDangerColor(data.powerRatio)
+}
 
 export const MessageProcessor = {
 
@@ -264,7 +270,7 @@ export const MessageProcessor = {
         const monster = MonsterManager.monsters.get(data.id)
         if (monster) {
             monster.woolReadyAt = Date.now() + (data.woolCooldown ?? 0)
-            monster.skulls = data.skulls ?? 0
+            applyMonsterDanger(monster, data)
             monster.aggroOnYou = data.aggroOnYou === true
         }
         return added
@@ -274,7 +280,7 @@ export const MessageProcessor = {
         if (data.worldId !== MyPlayer.worldId) return
         for (const entry of data.monsters) {
             const monster = MonsterManager.monsters.get(entry.id)
-            if (monster) monster.skulls = entry.skulls
+            if (monster) applyMonsterDanger(monster, entry)
         }
     },
 
