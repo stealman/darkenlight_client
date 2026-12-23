@@ -31,7 +31,7 @@ import { MyPlayer } from '@/data/myPlayer'
 import { StoryManager } from '@/data/storyManager'
 import { AudioManager } from '@/babylon/audio/audioManager'
 import { StaticFireParticleManager } from '@/babylon/world/statics/staticFireParticleManager'
-import { ruinInfo } from '@game/world/statics/ruins'
+import { Ruin, ruinInfo } from '@game/world/statics/ruins'
 import { RuinObject, type RuinMetadata } from './objects/ruins'
 import { primitiveCampInfo, type PrimitiveCampMetadata } from '@game/world/statics/primitiveCamp'
 import { FROSTMERE_CAMP } from '@game/world/statics/frostmereCamp'
@@ -578,6 +578,7 @@ export const StaticsManager = {
     },
 
     clearWorld() {
+        WorldRenderer.towerCutouts?.reset()
         this.stoneObstacles?.clearDust()
         for (const dust of this.mineNestDust) dust.dispose(false)
         Lights.clearStaticLights()
@@ -754,6 +755,7 @@ export const StaticsManager = {
             const translucentStart = WorldRenderer.translucentPlane!.matrices.length
             const secondaryStart = element.secondaryPrefab?.matrices.length ?? 0
             element.render()
+            if (element.type === Ruin.tower) WorldRenderer.towerCutouts?.add(element.renderPosition, prefabStart)
             WorldRenderer.prepareStaticBlockDamage(blockStart)
             element.captureRenderMatrices(blockStart, prefabStart, translucentStart, secondaryStart)
         }

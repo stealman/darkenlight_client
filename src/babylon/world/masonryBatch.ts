@@ -1,6 +1,6 @@
 import { SharedShadowDepthWrapper } from '@/babylon/scene/lighting/sharedShadowDepthWrapper'
 import { Mesh, Texture, Vector2, Vector3, VertexData } from '@babylonjs/core'
-import type { Matrix, Scene, TransformNode } from '@babylonjs/core'
+import type { Matrix, Scene, TransformNode, Vector4 } from '@babylonjs/core'
 import { PBRCustomMaterial } from '@babylonjs/materials'
 import { Settings } from '@/settings/settings'
 import archedHeadstone from './statics/archedHeadstone.json'
@@ -14,6 +14,8 @@ import { terrainTextureUrls } from './terrainTextureUrls'
 import { configureTerrainNoiseTexture, terrainContactMossShader, terrainNoiseShader } from './terrainSurfaceShader'
 import { HOUSE_ATLAS_ROW_STRIDE, HOUSE_GROUND_HEIGHT_STEPS, houseGroundWeatheringShader } from './buildings/houseGroundWeathering'
 import { configureHouseReveal } from './buildings/houseVisibility'
+import { configureTreeReveal, TREE_REVEAL_COVERAGE } from './trees/treeReveal'
+import { TOWER_CUTOUT_U_OFFSET } from './statics/towerCutouts'
 import { FULL_TOP_EXPOSURE, MASONRY_TOP_EXPOSURE, markMasonryTopExposure, masonryTopWeatheringFragment,
     masonryTopWeatheringFunctions, TOP_CENTER_EXPOSURE } from './masonryTopWeathering'
 
@@ -107,7 +109,7 @@ function createGeometry(mesh: Mesh, shape: MasonryShape) {
 
 function createMaterial(scene: Scene, weathering: boolean, topWeathering: boolean, existingContact: StaticTerrainContact | null,
     houseInstances: boolean, blended = false) {
-    const material = new PBRCustomMaterial(blended ? 'houseMasonryCutout' : 'masonryAtlas', scene)
+    const material = new PBRCustomMaterial(!blended ? 'masonryAtlas' : houseInstances ? 'houseMasonryCutout' : 'towerCutout', scene)
     material.metallic = 0
     material.roughness = 0.96
     material.specularIntensity = 0.45
@@ -136,10 +138,16 @@ function createMaterial(scene: Scene, weathering: boolean, topWeathering: boolea
             return (corner - 0.5) * (1.0 - amount * 0.18) + jitter * amount * 0.30;
         }
     `)
+    if (!houseInstances && !blended) material.Vertex_MainEnd(`
+        #ifndef SM_NORMALBIAS
+            if (uvc.x >= ${TOWER_CUTOUT_U_OFFSET}.) gl_Position = vec4(2., 2., 2., 1.);
+        #endif
+    `)
     material.Vertex_Before_PositionUpdated(`
         // The atlas row packs instance flags. The fractional parts carry shape and seed.
         vec2 cell = floor(uvc);
         ${houseInstances ? '' : `
+            ${blended ? '' : `if (cell.x >= ${TOWER_CUTOUT_U_OFFSET}.) cell.x -= ${TOWER_CUTOUT_U_OFFSET}.;`}
             vRuinFinish = floor(cell.x / 8.);
             cell.x -= 8. * vRuinFinish;
         `}
@@ -336,7 +344,7 @@ function createMaterial(scene: Scene, weathering: boolean, topWeathering: boolea
         #endif
     `)
     if (houseInstances) configureHouseReveal(material, 'floor(vMasonryHouse.x * 0.5 + 0.25)', 'mod(vMasonryHouse.x, 2.0) > 0.5', blended)
-    if (!houseInstances) material.shadowDepthWrapper = new SharedShadowDepthWrapper(material, scene, {standalone: true})
+    if (!houseInstances && !blended) material.shadowDepthWrapper = new SharedShadowDepthWrapper(material, scene, {standalone: true})
     return {material, contact}
 }
 
@@ -455,6 +463,16 @@ function createMasonryBatch(shape: MasonryShape, castsSunShadow = true, houseIns
 }
 
 export const MasonryBatch = createMasonryBatch('block')
+
+export function createTowerCutoutMaterial(reveal: {player: Vector4, target: Vector4, feather: Vector2}) {
+    const {prefab, weathering, topWeathering, contact} = MasonryBatch
+    const {material} = createMaterial(prefab!.mesh.getScene(), weathering, topWeathering, contact, false, true)
+    material.Fragment_Definitions(material.CustomParts.Fragment_Definitions + TREE_REVEAL_COVERAGE)
+    configureTreeReveal(material, reveal.player, reveal.target, reveal.feather, '1.0')
+    material.needDepthPrePass = true
+    return material
+}
+
 export const ArchedMasonryBatch = createMasonryBatch('arch')
 export const PyramidalMasonryBatch = createMasonryBatch('pyramid')
 export const WheelCrossBatch = createMasonryBatch('wheelCross')

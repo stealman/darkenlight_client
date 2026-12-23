@@ -17,7 +17,8 @@ export class HouseCutoutBatch {
     private waitingForShader = false
 
     constructor(private readonly source: Prefab, name: string,
-        private readonly createMaterial: () => Material, private readonly attributeNames: readonly string[]) {
+        private readonly createMaterial: () => Material, private readonly attributeNames: readonly string[],
+        private readonly maskUvOffset = 0) {
         const mesh = this.mesh = source.mesh.clone(name, source.mesh.parent, true)!
         // Babylon stores custom thin-instance attributes on the geometry.
         mesh.makeGeometryUnique()
@@ -58,7 +59,7 @@ export class HouseCutoutBatch {
         for (let i = start; i < start + count; i++) {
             matrices[i].copyToArray(matrixBuffer, i * 16)
             if (this.active.has(i)) {
-                matrixBuffer[i * 16 + 13] = 1e6
+                if (!this.maskUvOffset) matrixBuffer[i * 16 + 13] = 1e6
                 this.dirty = true
             }
         }
@@ -118,6 +119,19 @@ export class HouseCutoutBatch {
 
     private hideOpaqueCopies(indices: readonly number[]) {
         const {active, source} = this
+        // A camera-only UV mask keeps opaque shadow casters in their original positions.
+        if (this.maskUvOffset) {
+            if (!active.size && !indices.length) return
+            const uv = source.mesh.getVertexBuffer('uvc')!.getData() as Float32Array
+            for (const i of active) uv[i * 2] = source.uvData[i].x
+            active.clear()
+            for (const i of indices) {
+                uv[i * 2] = source.uvData[i].x + this.maskUvOffset
+                active.add(i)
+            }
+            source.mesh.thinInstanceBufferUpdated('uvc')
+            return
+        }
         let first = Infinity, last = -1
         const change = (index: number, y: number) => {
             source.matrixBuffer[index * 16 + 13] = y

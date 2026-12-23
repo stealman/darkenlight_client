@@ -322,7 +322,8 @@ async function loadCampGeometry() {
 
 test('camp props have aligned vertex attributes, valid faces and a bounded cost per instance', async () => {
     const {buildPrimitiveCampGeometry, CAMP_CERAMIC_SURFACE, core} = await loadCampGeometry()
-    for (const [type, budget] of [[361, 800], [362, 500], [363, 300], [364, 500], [365, 160], [367, 650], [368, 2000], [369, 4000], [370, 4000], [371, 1000], [372, 700]]) {
+    for (const [type, budget] of [[361, 800], [362, 500], [363, 300], [364, 500], [365, 160], [367, 650], [368, 2000],
+        [369, 1750], [370, 1950], [371, 210], [372, 370]]) {
         const {data, colors, uvs, parts} = buildPrimitiveCampGeometry(type, 0, 9, false, type >= 369)
         assert(data.indices.length > 0 && data.indices.length <= 3 * budget)
         assert.equal(data.positions.length, parts.length * 3)
@@ -339,12 +340,14 @@ test('camp props have aligned vertex attributes, valid faces and a bounded cost 
 
 test('fern thatch and ground cover share the camp vertex layout at every detail level', async () => {
     const {buildPrimitiveCampGeometry} = await loadCampGeometry()
-    for (const [type, variant] of [[355,0], [360,0], [372,0], [372,1]]) {
+    for (const [type, variant, budgets] of [[355,0,[3900,2800,1800]], [360,0,[2600,1800,950]],
+        [372,0,[370,300,180]], [372,1,[240,185,90]]]) {
         let triangles = Infinity
-        for (const sides of [9,6,4]) {
+        for (const [level, sides] of [9,6,4].entries()) {
             const {data, colors, parts, uvs} = buildPrimitiveCampGeometry(type, variant, sides, false, true)
             assert(data.indices.length > 0 && data.indices.length / 3 < triangles)
             triangles = data.indices.length / 3
+            assert(triangles <= budgets[level], `camp ${type} variant ${variant}, ${sides} sides: ${triangles} triangles`)
             assert(data.positions.every(Number.isFinite) && data.normals.every(Number.isFinite))
             assert.equal(data.positions.length, parts.length * 3)
             assert.equal(colors.length, parts.length * 4)

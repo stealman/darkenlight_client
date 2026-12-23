@@ -212,6 +212,112 @@ test('Greyvein Thorn shares a low-poly shadow across lights and follows the visi
     }
 })
 
+test('ruins share opaque masonry and stay within triangle budgets', async () => {
+    const core = await import('@babylonjs/core')
+    const engine = new core.NullEngine()
+    const scene = new core.Scene(engine)
+    const deps = {
+        '@babylonjs/core': core, '@babylonjs/materials': await import('@babylonjs/materials'),
+        '@/settings/settings': {Settings: {isShadowsEnabled: () => false, isDetalLevelHigh: () => false}},
+        '@/data/myPlayer': {MyPlayer: {worldId: 1}},
+        '@/babylon/scene/lighting/sharedShadowDepthWrapper': {SharedShadowDepthWrapper: class {dispose() {}}},
+        './terrainTextureUrls': {terrainTextureUrls: {stonePath: 'atlas.png'}},
+        './baseStaticObject': {BaseStaticObject: class {}},
+        '@game/world/statics/ruins': loadTsWithStubs('../../server/darkenlight_server/src/world/statics/ruins.ts'),
+    }
+    const load = name => loadTsWithStubs('src/babylon/world/' + name + '.ts', deps)
+    deps['./worldRenderer'] = load('worldRenderer')
+    deps['./stoneAtlas'] = load('stoneAtlas')
+    deps['./statics/towerCutouts'] = load('statics/towerCutouts')
+    deps['../staticVariation'] = load('statics/staticVariation')
+    const {MasonryBatch, FenceMasonry} = deps['../../masonryBatch'] = load('masonryBatch')
+    const {RuinMasonry} = load('statics/objects/ruins')
+    const {ruinProps, Ruin} = deps['@game/world/statics/ruins']
+    try {
+        const parent = new core.TransformNode('world', scene)
+        const batches = [MasonryBatch, FenceMasonry]
+        for (const batch of batches) {
+            batch.initialize(scene, parent, false)
+            assert.equal(batch.prefab.mesh.material.needAlphaBlending(), false)
+            assert.equal(batch.prefab.mesh.material.needDepthPrePass, false)
+        }
+        const budgets = {[Ruin.column]: 250, [Ruin.altar]: 250, [Ruin.window]: 1600, crypt: 2750}
+        deps['./worldRenderer'].WorldRenderer.addWeatheredBlock = (matrix, uv, anchor, wear, {target}) =>
+            target.prefab.matrices.push(matrix)
+        for (const id of [...ruinProps.map(p => p.id), 'crypt']) {
+            for (const batch of batches) batch.clear()
+            const origin = core.Vector3.Zero()
+            const stones = new RuinMasonry(id, origin, {})
+            stones.render(origin, origin)
+            let triangles = 0
+            for (const {prefab} of batches) {
+                if (!prefab.matrices.length) continue
+                triangles += prefab.mesh.getTotalIndices() / 3 * prefab.matrices.length
+            }
+            assert(triangles > 0)
+            if (budgets[id]) assert(triangles <= budgets[id], `ruin ${id}: ${triangles} triangles`)
+        }
+    } finally { engine.dispose() }
+})
+
+test('only obstructing tower stones blend and their opaque shadow transforms stay intact', async () => {
+    const core = await import('@babylonjs/core')
+    const {Vector2, Vector3, Matrix} = core
+    const engine = new core.NullEngine()
+    const scene = new core.Scene(engine)
+    const deps = {
+        '@babylonjs/core': core,
+        '@/babylon/scene/lights': {Lights: {registerSharedLightMesh() {}, unregisterSharedLightMesh() {}}},
+    }
+    const load = name => loadTsWithStubs('src/babylon/world/' + name + '.ts', deps)
+    deps['../worldInstanceBuffers'] = load('worldInstanceBuffers')
+    deps['../buildings/houseCutoutBatch'] = load('buildings/houseCutoutBatch')
+    const {TowerCutouts, TOWER_CUTOUT_U_OFFSET} = load('statics/towerCutouts')
+    try {
+        const mesh = core.MeshBuilder.CreateBox('opaque', {}, scene)
+        const source = {mesh, matrices: [], uvData: []}
+        let compiled = false, materials = 0
+        const towers = new TowerCutouts(source, () => {
+            materials++
+            const material = new core.StandardMaterial('cutout', scene)
+            material.isReady = () => compiled
+            return material
+        })
+        const camera = new Vector3(0, 5, -12), player = new Vector3(0, 1, 0)
+        const query = {intersects: ({min}) => min.y < 3, transform() {}}
+        // An unrelated wall, two levels of a tower, then another tower behind the player.
+        source.matrices.push(Matrix.Translation(0, 1, -6), Matrix.Translation(0, 1, -5), Matrix.Translation(0, 6, -5))
+        towers.add(new Vector3(0, 0, -5), 1)
+        source.matrices.push(Matrix.Translation(0, 1, 5))
+        towers.add(new Vector3(0, 0, 5), 3)
+        source.uvData = source.matrices.map(() => new Vector2(26.5, 1))
+        source.matrixBuffer = deps['../worldInstanceBuffers'].updateWorldInstanceBuffers(mesh, source.matrices, source.uvData)
+        const original = source.matrixBuffer.slice()
+        const uv = () => Array.from(mesh.getVertexBuffer('uvc').getData().slice(0, 8)).filter((_, i) => !(i % 2))
+        towers.update(query, true, new Vector3(12, 4, 0), player, null)
+        assert.equal(materials, 0)
+        towers.update(query, true, camera, player, null)
+        assert.equal(towers.enabled, false)
+        assert.deepEqual(uv(), [26.5, 26.5, 26.5, 26.5])
+        compiled = true
+        towers.update(query, false, camera, player, null)
+        assert.equal(towers.enabled, true)
+        assert.equal(scene.getMeshByName('towerCutout').thinInstanceCount, 1)
+        assert.deepEqual(uv(), [26.5, 26.5 + TOWER_CUTOUT_U_OFFSET, 26.5, 26.5])
+        assert.deepEqual(source.matrixBuffer, original)
+        towers.update(query, true, new Vector3(12, 4, 0), player, null)
+        assert.equal(towers.enabled, false)
+        assert.deepEqual(uv(), [26.5, 26.5, 26.5, 26.5])
+        towers.update(query, true, camera, null, null, [{pos: player}])
+        assert.equal(towers.enabled, true)
+        towers.hide()
+        assert.equal(towers.enabled, false)
+        towers.reset()
+        assert.equal(towers.hasTowers, false)
+        assert.equal(materials, 1)
+    } finally { engine.dispose() }
+})
+
 test('Blender carvings fit their triangle budgets and have complete vertex attributes', () => {
     for (const [asset, limit] of Object.entries({wheelCross: 350, archedHeadstone: 90, sarcophagus: 160, mourner: 550})) {
         const {positions, normals, tones, uvs, indices} = require('../src/babylon/world/statics/' + asset + '.json')

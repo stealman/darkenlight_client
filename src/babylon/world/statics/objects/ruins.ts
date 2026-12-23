@@ -1,7 +1,7 @@
 import {Matrix, Vector2, Vector3} from '@babylonjs/core'
 import {Ruin, ruinFinish, type RuinFinish, type RuinId} from '@game/world/statics/ruins'
 import {MyPlayer} from '@/data/myPlayer'
-import {MasonryBatch} from '../../masonryBatch'
+import {FenceMasonry, MasonryBatch} from '../../masonryBatch'
 import {createStaticVariationSequence, placeStaticPart} from '../staticVariation'
 import {BaseStaticObject} from './baseStaticObject'
 import type {CemeteryFacing} from './cemeteryObjects'
@@ -10,7 +10,7 @@ export type RuinMetadata = RuinFinish & {facing?: CemeteryFacing}
 // The atlas has eight columns. The packed high bits select the stone tone,
 // optional growth (+4) or the dark recess at the end of the crypt stairs.
 const recess = 8
-type Part = {matrix: Matrix, seed: number, wear: number, cap: boolean, finish: number}
+type Part = {matrix: Matrix, seed: number, wear: number, cap: boolean, finish: number, batch: typeof MasonryBatch}
 
 // Cache the stones in object space. Only the terrain contact and translation
 // need refreshing when a tile changes or the object moves in the GM editor.
@@ -30,14 +30,16 @@ export class RuinMasonry {
             yaw = 0, roll = 0, tone = body, wear = .12, cap = false, pitch = 0) => {
             const matrix = Matrix.Scaling(w, h, d).multiply(Matrix.RotationYawPitchRoll(yaw, pitch, roll))
                 .setTranslationFromFloats(x, y + .5, z).multiply(frame)
-            this.parts.push({matrix, seed: random(), wear, cap, finish: tone + (data.overgrown && tone !== recess ? 4 : 0)})
+            // Thin trim can use the shader bevel. Broken crowns need the extra corners.
+            const batch = !cap && Math.min(w, h, d) <= .25 ? FenceMasonry : MasonryBatch
+            this.parts.push({matrix, seed: random(), wear, cap, batch, finish: tone + (data.overgrown && tone !== recess ? 4 : 0)})
         }
         // Alternating headers and stretchers with broken ends.
-        const course = (left: number, right: number, row: number, depth: number, broken = false) => {
+        const course = (left: number, right: number, row: number, depth: number, broken = false, z = 0) => {
             for (let x = left; x < right - .05;) {
                 const span = row % 2 && x === left ? .52 : 1.03 + jitter(.2)
                 const width = right - x < span + .43 ? right - x : span
-                block(x + width / 2, row * .46 + .19, jitter(.035), width - .016, .467, depth + jitter(.055),
+                block(x + width / 2, row * .46 + .19, z + jitter(.035), width - .016, .467, depth + jitter(.055),
                     jitter(.035), jitter(.022), body, broken ? .44 : .15, broken)
                 x += width
             }
@@ -169,24 +171,29 @@ export class RuinMasonry {
                         block(1.52 * s, y, 1.10, .125, .125, .04, 0, pi / 4, 3, .04)
                     }
                 }
-                // The two middle tiles descend one level. A dark inner reveal
-                // closes the sightline through the arch beyond the teleport.
-                block(0, 1.14, -.94, 2.47, 4.49, .18, 0, 0, recess, 0)
+                // Keep the glow inside the arch. A solid backing seals the joints
+                // in the exterior courses, including below the lowered stair tiles.
+                block(0, 1.14, -.51, 2.16, 4.49, .1, 0, 0, recess, 0)
+                block(0, 1.14, -.65, 2.29, 4.66, .23, 0, 0, body, 0)
+                for (let row = -2; row < 7; row++) course(-1.11, 1.11, row, .34, false, -.85)
+                block(0, 3.28, -.85, 2.28, .34, .42, 0, 0, trim)
+                block(0, 2.48, -1.08, .68, .68, .14, 0, pi / 4, trim, .04)
+                block(0, 2.48, -1.16, .43, .43, .10, 0, pi / 4, body, .04)
                 for (const side of [-1, 1]) {
-                    block(side * .96, -.24, .05, .22, 1.25, 1.79, 0, 0, body, .035, false, -.49)
+                    block(side * .96, -.24, .26, .22, 1.25, 1.54, 0, 0, body, .035, false, -.56)
                 }
                 for (let i = 0; i < 7; i++) {
-                    const y = .155 - i * .105, z = 1.03 - i * .28
-                    block(0, y, z, 1.88, .21, .30, 0, 0, 3, .02)
-                    block(0, y + .11, z + .085, 1.82, .044, .116, 0, 0, i < 5 ? trim : 1, .01)
+                    const y = .155 - i * .105, z = 1.03 - i * .23
+                    block(0, y, z, 1.88, .21, .25, 0, 0, 3, .02)
+                    block(0, y + .11, z + .065, 1.82, .044, .116, 0, 0, i < 5 ? trim : 1, .01)
                 }
                 break
         }
     }
 
     render(origin: Vector3, anchor: Vector3) {
-        for (const {matrix, seed, wear, cap, finish} of this.parts) {
-            MasonryBatch.add(placeStaticPart(matrix, origin), anchor, seed, finish % 4 === 2, wear, cap, cap, undefined, finish)
+        for (const {matrix, seed, wear, cap, finish, batch} of this.parts) {
+            batch.add(placeStaticPart(matrix, origin), anchor, seed, finish % 4 === 2, wear, cap, cap, undefined, finish)
         }
     }
 }
@@ -199,6 +206,7 @@ export class RuinObject extends BaseStaticObject {
         this.status = {facing: metadata?.facing ?? '+Z', ...ruinFinish(metadata)}
         this.renderPosition.set(position.x + (this.getSizeX() - 1) / 2, position.y, position.z + (this.getSizeZ() - 1) / 2)
         this.stones = new RuinMasonry(id, position, this.status)
+        this.secondaryPrefab = FenceMasonry.prefab ?? undefined
     }
 
     render() {this.stones.render(this.renderPosition, this.position)}

@@ -11,6 +11,7 @@ function createLoader(core) {
         vue: require('vue'),
         '@/data/myPlayer': {MyPlayer: {worldId: 1}},
         '@/babylon/world/terrainManager': {TerrainManager: {currentCavern: null}},
+        '@/babylon/world/worldRenderer': {WorldRenderer: {towerCutouts: null}},
         '../staticSurfacePlanes': {StaticSurfaceAtlas: {fur: new core.Vector2()}},
         '@/settings/settings': {Settings: {isDetalLevelLow: () => false, isDetailLevelMedium: () => false}},
         '@/babylon/world/statics/staticFireBatches': {StaticFireBatches: {clear() {}, flush() {}}},
@@ -85,6 +86,30 @@ test('grid matches full scans across boundaries and large multi-cell objects, wi
     grid.clear()
     grid.add(obj, -1, -1, 1, 1)
     assert.equal(grid.findFirst(0, 0, .8, () => true), obj)
+})
+
+test('crypt stairs are open in front and sealed behind both lanes in every rotation', async () => {
+    const core = await import('@babylonjs/core/index.js')
+    const {load} = createLoader(core)
+    const {StoneEntrance} = load('@/babylon/world/statics/objects/walls')
+    const {StaticObjectsCodebook} = load('@/babylon/world/statics/staticsCodebook')
+    for (const [facing, dx, dz] of [['+Z', 0, 1], ['-Z', 0, -1], ['+X', 1, 0], ['-X', -1, 0]]) {
+        const entrance = Object.assign(Object.create(StoneEntrance.prototype), {
+            objectInfo: StaticObjectsCodebook.get(281), status: {facing, crypt: true}, position: core.Vector3.Zero(),
+        })
+        const cx = (entrance.getSizeX() - 1) / 2, cz = (entrance.getSizeZ() - 1) / 2
+        const blocked = (side, depth) => entrance.isObjectInCollision(
+            cx + dx * depth + dz * side, cz + dz * depth - dx * side, .8)
+        for (const side of [-.5, 0, .5]) {
+            assert.equal(blocked(side, -.5), false)
+            assert.equal(blocked(side, .5), true)
+            assert.equal(blocked(side, 1.3), true)
+            assert.equal(blocked(side, 1.5), false)
+            entrance.status.crypt = false
+            assert.equal(blocked(side, .5), false)
+            entrance.status.crypt = true
+        }
+    }
 })
 
 test('static manager preserves rotated footprints, connected fences and open dungeon entrances', async () => {

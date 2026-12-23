@@ -121,6 +121,7 @@ export const TreeManager = {
             treeNightFill,
             shrubMotion,
             GreyveinThornBatch.reveal,
+            WorldRenderer.towerCutouts,
         )
         renderer = treeRenderer
         scene.onDisposeObservable.addOnce(() => {

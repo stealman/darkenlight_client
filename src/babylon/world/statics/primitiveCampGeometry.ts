@@ -261,7 +261,9 @@ class CampGeometry {
             const foot = stock(roll), tip = stock(roll + direction * (.26 + Math.abs(this.timberOffset(.25))))
             const bowU = this.timberOffset(size * .31), bowV = this.timberOffset(size * .28)
             const lean = this.timberOffset(.14)
-            rings = [0, 1/3, 2/3, 1].map(t => {
+            // A single middle section retains the bow on short rails and walkway boards.
+            const stations = length < 1 || this.sides <= 4 || width > .2 ? [0, .5, 1] : [0, 1/3, 2/3, 1]
+            rings = stations.map(t => {
                 const mid = Math.sin(t * Math.PI)
                 const center = Vector3.Lerp(start, end, t).addInPlace(u.scale(bowU * mid)).addInPlace(v.scale(bowV * mid))
                 const twist = foot.roll + (tip.roll - foot.roll) * t + lean * mid
@@ -293,14 +295,20 @@ class CampGeometry {
     bind(center: Point, width: number, depth = width, turns = 4) {
         const [x, y, z] = center
         const rows: Point[][] = [[], []]
-        for (let i = 0; i <= turns * 8; i++) {
-            const a = i / 8 * TAU
-            const h = y + (i / 8 - turns / 2) * 0.023
+        const segments = width < .06 ? 5 : 8
+        for (let i = 0; i <= turns * segments; i++) {
+            const a = i / segments * TAU
+            const h = y + (i / segments - turns / 2) * 0.023
             for (let edge = 0; edge < 2; edge++) {
                 rows[edge].push([x + Math.cos(a) * width, h + (edge - 0.5) * 0.028, z + Math.sin(a) * depth])
             }
         }
         this.grid(rows, rope, turns, 1, true)
+    }
+
+    leaflet(a: Point, b: Point, tip: Point, surface: Surface) {
+        const base = this.vertices([a, b, tip], [[0, 0], [1, 0], [.5, 1]], surface)
+        this.indices.push(base, base + 1, base + 2)
     }
 
     hide(at: (u: number, v: number) => Point, surface: Surface, columns = 8,
@@ -787,11 +795,12 @@ function teepee(g: CampGeometry) {
 // two-sided camp material as the hides, including in the low detail mesh.
 function frond(g: CampGeometry, at: (t: number, across: number) => Point, width: number, shade: Surface) {
     const pairs = g.sides <= 4 ? 5 : g.sides <= 6 ? 7 : 10
-    g.hide((u,v) => at(v, (u-.5)*.021), ['#929450', 5], 1, 4)
+    g.hide((u,v) => at(v, (u-.5)*.021), ['#929450', 5], 1, g.sides <= 4 ? 2 : 3)
     for (let i = 0; i < pairs; i++) for (const side of [-1,1]) {
         const t = (i + .16 + side*.11) / pairs
         const reach = side * width * (.63 + .51*Math.sin(t*4.4)) * (1+g.uneven(.12))
-        g.hide((u,v) => at(t + .115*v + (u-.5)*(1-v*.93)*.94/pairs, reach*v), shade, 1, 1)
+        // The narrow end tapers to a point. Widen the base to keep the same leaf area.
+        g.leaflet(at(t - .5/pairs, 0), at(t + .5/pairs, 0), at(t + .115, reach), shade)
     }
 }
 
@@ -827,7 +836,7 @@ function herbRack(g: CampGeometry) {
     g.beam([-1.07,1.59,0],[1.08,1.57,0],.075,weatheredWood)
     for (let i = 0; i < 5; i++) {
         const x = (i-2)*.338, y = 1.36 - g.random()*.32
-        g.beam([x,1.64,.04],[x,y,.04],.018,rope)
+        g.beam([x,1.64,.04],[x,y,.04],.018,rope,.016,false,3,'straightWithoutCaps')
         for (let j = 0; j < 3; j++) {
             const dx = g.uneven(.16), dz = g.uneven(.2)
             frond(g, (t,a) => [x+dx*t+a, y-t*.60, .04+dz*t+a*(j-1)], .105, bracken[(i+j)%5])
@@ -835,8 +844,8 @@ function herbRack(g: CampGeometry) {
         g.bind([x,y,.04],.044,.045,2)
         for (let j = 0; j < 4; j++) {
             const bx = x+g.uneven(.086), by = y-.34+g.uneven(.1)
-            g.beam([x,y,.046],[bx,by,.19],.011,bark,.009,false,3)
-            g.lathe(bx,by-.1,.19,[[0,.01],[.065,.047],[.12,.018]],i%2 ? redOchre : saffron,1,5)
+            g.beam([x,y,.046],[bx,by,.19],.011,bark,.009,false,3,'straightWithoutCaps')
+            g.lathe(bx,by-.1,.19,[[0,.01],[.065,.047],[.12,.018]],i%2 ? redOchre : saffron,1,g.sides <= 4 ? 3 : 4)
         }
     }
     crock(g,-.51,0,.49)
@@ -853,13 +862,13 @@ function spiritTree(g: CampGeometry) {
         g.beam([s*.42,2.12,-.09],[s*.36,2.85,-.06],.059,bone,.012,true)
         for (let i = 0; i < 3; i++) {
             const x = s*(.68+i*.155), y = 1.42+g.uneven(.27)
-            g.beam([x,2.38+i*.055,-.1],[x,y,-.1],.013,rope,.012,false,3)
+            g.beam([x,2.38+i*.055,-.1],[x,y,-.1],.013,rope,.012,false,3,'straightWithoutCaps')
             g.lathe(x,y,-.1,[[0,.01],[.16,.057],[.25,.04],[.29,.01]],bone,1,5)
             g.bind([x,y+.32,-.1],.046,.044,2)
         }
     }
     g.bind([0,1.74,0],.21,.2)
-    hangingHide(g,0,1.68,.22,.52,.79,redOchre,true)
+    hangingHide(g,0,1.68,.22,.52,.79,redOchre,true,dwellingHideDetail[campGeometryDetail(g.sides)].entrance)
     g.prop('skull',0,.28,.97,1.06,0,1.97)
     for (let i = 0; i < 9; i++) {
         const angle = i*TAU/9
@@ -880,9 +889,9 @@ function forestFloor(g: CampGeometry, mushrooms: boolean) {
         ], .126, bracken[i%5])
     }
     if (!mushrooms) return
-    const sides = Math.min(g.sides,7)
+    const sides = g.sides <= 4 ? 4 : g.sides <= 6 ? 5 : 6
     for (const [x,z,r] of [[.33,.23,.125],[.38,.40,.076],[.19,.41,.057]]) {
-        g.lathe(x,0,z,[[-.064,r*.33],[r*1.41,r*.23]],bone,1,sides)
+        g.lathe(x,0,z,[[-.064,r*.33],[r*1.41,r*.23]],bone,1,3)
         g.lathe(x,r*1.41,z,[[0,r*.17],[-r*.21,r],[r*.24,r*.83],[r*.57,.006]],['#af592b',5],1,sides)
     }
 }

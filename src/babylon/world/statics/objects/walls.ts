@@ -7,8 +7,8 @@ import { isSnowRoof } from '@/babylon/world/terrainRoofShape'
 import { TerrainManager } from '@/babylon/world/terrainManager'
 import { CAVERN_ENTRANCE_RECESSED_FRONT_DEPTH } from '@/babylon/world/cavernEntrances'
 import { RuinMasonry } from './ruins'
-import type { RuinFinish } from '@game/world/statics/ruins'
-import { MasonryBatch } from '../../masonryBatch'
+import { cryptRearRow, type RuinFinish } from '@game/world/statics/ruins'
+import { FenceMasonry, MasonryBatch } from '../../masonryBatch'
 import { StoneBatch, STONE_SHAPE_COUNT } from '@/babylon/world/stoneBatch'
 import { BaseStaticObject } from '@/babylon/world/statics/objects/baseStaticObject'
 import { createOrientedStaticVariation, createStaticVariation } from '@/babylon/world/statics/staticVariation'
@@ -385,6 +385,7 @@ export class StoneEntrance extends BaseStaticObject {
         if (metadata?.crypt && !Lights.indoor) {
             this.crypt = new RuinMasonry('crypt',position,this.status)
             this.prefab = MasonryBatch.prefab
+            this.secondaryPrefab = FenceMasonry.prefab ?? undefined
         }
     }
 
@@ -441,10 +442,11 @@ export class StoneEntrance extends BaseStaticObject {
         const facingZ = this.facing === '+Z' ? 1 : this.facing === '-Z' ? -1 : 0
         const approachX = facingX * approachDirection
         const approachZ = facingZ * approachDirection
+        const depth = this.crypt ? -.16 : PORTAL_LIGHT_DEPTH
         this.portalLightPosition.set(
-            this.renderPosition.x + approachX * PORTAL_LIGHT_DEPTH,
+            this.renderPosition.x + approachX * depth,
             this.renderPosition.y + PORTAL_LIGHT_HEIGHT + this.deleteBounceOffset,
-            this.renderPosition.z + approachZ * PORTAL_LIGHT_DEPTH,
+            this.renderPosition.z + approachZ * depth,
         )
         this.portalLightDirection.set(approachX, Lights.indoor ? -1.5 : -0.35, approachZ).normalize()
     }
@@ -528,15 +530,12 @@ export class StoneEntrance extends BaseStaticObject {
             if (depth - moverHalf >= CAVERN_ENTRANCE_RECESSED_FRONT_DEPTH) return false
         }
         const runsAlongX = this.getSizeX() > this.getSizeZ()
-        return [0, 3].some((width) => {
-            return [0, 1].some((depth) => {
-                const blockX = this.position.x + (runsAlongX ? width : depth)
-                const blockZ = this.position.z + (runsAlongX ? depth : width)
-                return tgtX - moverHalf < blockX + 0.5
-                    && tgtX + moverHalf > blockX - 0.5
-                    && tgtZ - moverHalf < blockZ + 0.5
-                    && tgtZ + moverHalf > blockZ - 0.5
-            })
-        })
+        const dx = tgtX - this.position.x, dz = tgtZ - this.position.z
+        const width = runsAlongX ? dx : dz
+        const depth = runsAlongX ? dz : dx
+        const reach = moverHalf + .5
+        if (width <= -reach || width >= 3 + reach || depth <= -reach || depth >= 1 + reach) return false
+        return width < reach || width > 3 - reach
+            || (this.status?.crypt === true && Math.abs(depth - cryptRearRow(this.status.facing)) < reach)
     }
 }

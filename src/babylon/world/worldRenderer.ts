@@ -31,7 +31,9 @@ import { Settings } from '@/settings/settings'
 import { TerrainDebrisManager } from '@/babylon/world/terrainDebrisManager'
 import { StoneBatch } from '@/babylon/world/stoneBatch'
 import { taperedBlockBatches } from '@/babylon/world/taperedBlockBatch'
-import { masonryBatches } from '@/babylon/world/masonryBatch'
+import { createTowerCutoutMaterial, MasonryBatch, masonryBatches } from '@/babylon/world/masonryBatch'
+import { TowerCutouts } from './statics/towerCutouts'
+import { GreyveinThornBatch } from './trees/greyveinThorn'
 import { StaticFireParticleManager } from './statics/staticFireParticleManager'
 import { staticShapeBatches, staticShapeCasters } from '@/babylon/world/staticPrismBatch'
 import { StaticSunShadowBoxes } from './sunShadowProxyBatch'
@@ -79,6 +81,7 @@ export interface StaticBlockContactTarget {
 }
 
 export const WorldRenderer = {
+    towerCutouts: undefined as TowerCutouts | undefined,
     snowCoverMask: new Set<number>(),
     block1: null as SymmetricBlock | null,
     staticTerrainContact: null as StaticTerrainContact | null,
@@ -121,6 +124,7 @@ export const WorldRenderer = {
 
         // Initialize managers
         await TerrainManager.initialize(scene)
+        this.towerCutouts = new TowerCutouts(MasonryBatch.prefab!, () => createTowerCutoutMaterial(GreyveinThornBatch.reveal))
         await TreeManager.initialize(scene, this.worldParentNode)
         StaticsManager.initialize(scene)
         BuildingManager.initialize(scene, this.worldParentNode)
@@ -244,6 +248,7 @@ export const WorldRenderer = {
         this.staticTerrainContact?.clear()
         this.translucentPlane!.clearMatrices()
         StoneBatch.clear()
+        this.towerCutouts?.reset()
         const staticBatches = [...taperedBlockBatches, ...masonryBatches, ...staticShapeBatches]
         for (const {batch} of staticBatches) batch.clear()
         StaticSunShadowBoxes.walls.length = 0

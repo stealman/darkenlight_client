@@ -6,6 +6,7 @@ import { SHRUB_MAX_BEND, updateTreeWind } from '../foliageMotion'
 import type { shrubMotion } from '../foliageMotion'
 import { projectScreenReveal } from '../screenReveal'
 import { ScreenRevealQuery } from '../screenRevealQuery'
+import type { TowerCutouts } from '../statics/towerCutouts'
 import { treeMobReveals } from './treeReveal'
 import type { Targetable } from '@/gui/targettingManager'
 import { createTreeGeometry } from './treeGeometry'
@@ -234,6 +235,7 @@ export class TreeRenderer {
         private readonly nightFill?: Vector2,
         private readonly shrubMovement?: typeof shrubMotion,
         private readonly sharedReveal?: {mesh: Mesh | null, player: Vector4, target: Vector4, feather: Vector2},
+        private readonly towerCutouts?: TowerCutouts,
     ) {
         if (sharedReveal) {
             this.reveal = sharedReveal.player
@@ -246,7 +248,7 @@ export class TreeRenderer {
             if (changedShapes) this.uploadPlacements(changedShapes)
         })
         this.revealObserver = scene.onBeforeCameraRenderObservable.add(camera => {
-            if (!this.cutoutTrees.size && !this.sharedReveal?.mesh?.isEnabled()) return
+            if (!this.cutoutTrees.size && !this.sharedReveal?.mesh?.isEnabled() && !this.towerCutouts?.enabled) return
             this.projectTargets(camera).upload(this.scene)
         })
     }
@@ -421,9 +423,10 @@ export class TreeRenderer {
         nextCutoutTrees.clear()
         for (const id of manualCutoutIds) nextCutoutTrees.set(id, ALL_SHAPES)
         const camera = this.revealCamera ?? this.scene.activeCamera
-        if (camera && this.revealIndex && (this.revealRadius > 0 || this.targetRevealRadius > 0)) {
+        if (camera && (this.revealIndex || this.towerCutouts?.hasTowers) && (this.revealRadius > 0 || this.targetRevealRadius > 0)) {
             if (!this.findCameraCutouts(camera)) return 0
         } else {
+            if (this.towerCutouts?.hasTowers) this.towerCutouts.hide()
             this.query.invalidate()
             this.candidates.length = 0
         }
@@ -481,7 +484,12 @@ export class TreeRenderer {
 
     private findCameraCutouts(camera: Camera) {
         const mobs = this.projectTargets(camera)
-        if (!this.query.update(camera, this.reveal, this.targetReveal, mobs)) return false
+        const changed = this.query.update(camera, this.reveal, this.targetReveal, mobs)
+        if (this.towerCutouts?.hasTowers) {
+            this.towerCutouts.update(this.query, changed, camera.globalPosition,
+                this.reveal.z ? this.revealCenter : null, this.targetReveal.z ? this.targetRevealCenter : null, this.mobs)
+        }
+        if (!changed) return false
         this.candidates.length = 0
         collectTreeRevealCandidates(this.revealIndex, this.query, this.candidates)
         for (const entry of this.candidates) {
