@@ -280,11 +280,16 @@ export const TargetingManager = {
         }
     },
 
-    cycleThroughClosestTargets(enemiesOnly: boolean = false) {
+    cycleThroughClosestTargets(manualInput?: 'tab' | 'touch') {
         const sortedMobs = MonsterManager.getVisibleMonstersSortedByDistance()
-        const eligibleMobs = enemiesOnly || this.autoTargetingEnabled
+        let eligibleMobs = manualInput === 'touch' || this.autoTargetingEnabled
             ? sortedMobs.filter(mob => mob.getObjectType() === 'M' && mob.getRelationToMyPlayer() === 'ENEMY')
             : sortedMobs
+
+        if (manualInput) {
+            const attackers = eligibleMobs.filter(mob => MonsterManager.hasPartyAggro(mob))
+            if (attackers.length > 1) eligibleMobs = attackers
+        }
 
         const maxTargetsToCycle = 6
         const targetsToConsider = eligibleMobs.slice(0, maxTargetsToCycle)
@@ -307,7 +312,7 @@ export const TargetingManager = {
     onPointerDown() {
         AudioManager.playGuiButtonClick()
         this.pointerDownTime = Date.now()
-        this.cycleThroughClosestTargets(true)
+        this.cycleThroughClosestTargets('touch')
     },
 
     onPointerUp() {

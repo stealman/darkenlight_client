@@ -325,7 +325,7 @@ export const Controller = {
         if (e.keyCode == 9) {
             AudioManager.playGuiButtonClick()
             e.preventDefault()
-            TargetingManager.cycleThroughClosestTargets()
+            TargetingManager.cycleThroughClosestTargets('tab')
         }
 
         // F1 to F10
