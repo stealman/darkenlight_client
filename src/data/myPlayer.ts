@@ -338,7 +338,7 @@ export const MyPlayer = {
 
     setAction(type: string | null, target: Attackable | null = null) {
         if (type === CharacterActions.AUTO_ATTACK.name && this.activeAction?.name === type && this.actionTarget === target) return
-        this.myChar.cancelCombatApproach()
+        this.myChar?.cancelCombatApproach()
         this.manualMoveDistance = 0
         this.actionTarget = target
         if (type === CharacterActions.AUTO_ATTACK.name) {
@@ -449,7 +449,7 @@ export const MyPlayer = {
             target.id !== data.id || target.getObjectType() !== data.tp) return
         if (this.activeAction !== CharacterActions.HEAL && target !== TargetingManager.selectedTarget) return
 
-        this.myChar.startCombatApproach(target, data.range, this.getAllowedMovementType(data.run ? 'R' : 'W'))
+        this.myChar.startCombatApproach(target, data.range, this.getAllowedMovementType(data.run ? 'R' : 'W'), data.positions)
     },
 
     finishAutoAttack(data: AutoAttackResultMessage) {

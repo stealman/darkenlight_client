@@ -43,29 +43,28 @@ test('loading backdrop and title use the destination area before map replacement
     ])
 })
 
-test('world transition blocks held input and movement until destination data and its first rendered frame', async () => {
+function setupWorldMessages() {
     const calls = [], afterRender = []
     const noop = () => {}
+    const CharacterActions = {AUTO_ATTACK: {name: 'autoAttack'}, HEAL: {name: 'heal'}}
+    const game = {started: false}
     const {MyPlayer: player} = load('src/data/myPlayer.ts', {
         vue: {ref: value => ({value})},
+        '@/data/actions/characterActions': {CharacterActions},
+        '@/gui/actionButtonsManager': {ActionButtonsManager: {setActiveAction: noop}},
+        '@/gui/guiButtonsManager': {GuiButtonsManager: {setActiveAction: noop}},
         '@game/game/spells/magicArrow': {MagicArrow: {cooldown: 2000}},
         '@game/game/spells/healingSpell': {HealingSpell: {cooldown: 2000}},
         '@/controlls/controller': {Controller: {cancelHeldMovement() {calls.push('cancel input')}}},
         '@/network/connector': {Connector: {cancelPendingMoveMessage() {calls.push('cancel packet')}}},
     })
-    player.myChar = {id: 1, pos: {x: 96, y: 0, z: 82}, stopMovementLocally() {calls.push('stop')},
-        startMove() {calls.push('move')}, stopMove() {calls.push('stop input')},
-        cancelCombatApproach() {calls.push('approach')}, getMoveAngle: () => null, getMoveType: () => null,
-        onFrame() {throw new Error('Movement tick ran before the destination was ready')}}
-    player.worldId = 2
-    player.setAction = noop
     const worldRenderer = {block1: null, renderWorld() {calls.push('render world')}}
     const lights = {indoor: false, synchronizeDayNightCycle: noop}
     const worldLoading = {value: true}
     let cavernReady = false
     const {MessageProcessor: processor} = load('src/network/messageProcessor.ts', {
         '@/data/myPlayer': {MyPlayer: player},
-        '@/GameManager': {GameManager: {started: true}},
+        '@/GameManager': {GameManager: game},
         '@/gui/worldLoading': {coverWorld: noop, worldLoading},
         '@/data/storyManager': {StoryManager: {onWorldReady: noop}},
         '@/babylon/item/equipManager': {EquipManager: {pendingModels: new Set()}},
@@ -82,12 +81,32 @@ test('world transition blocks held input and movement until destination data and
         '@/data/worldDataManager': {WorldDataManager: {replaceWorldData: noop, prepareTerrainRenderData: noop, worldDataMap: new Map()}},
         '@/data/worldAreaManager': {WorldAreaManager: {setWorld: noop}},
         '@/babylon/world/foggyAreaManager': {FoggyAreaManager: {setAreas: noop}},
-        '@/data/actions/characterActions': {CharacterActions: {HEAL: {name: 'heal'}}},
+        '@/data/actions/characterActions': {CharacterActions},
         '@/babylon/character/characterManager': {CharacterManager: {characterTeleported(data) {
             if (!data.departure && data.id === player.myChar.id) Object.assign(player.myChar.pos, data)
         }}},
     })
     processor.clearWorldForTransition = noop
+    return {player, processor, game, calls, afterRender, lights, worldLoading, markCavernReady() {cavernReady = true}}
+}
+
+test('the first world map loads before login creates the player character', async () => {
+    const {player, processor, calls} = setupWorldMessages()
+    assert.equal(player.myChar, null)
+    await processor.processResponse([{t: 7, d: {id: 1, name: 'Main Continent', size: 1024, environment: {type: 'outdoor'}}}])
+    assert.equal(player.worldId, 1)
+    assert.equal(player.worldName, 'Main Continent')
+    assert.deepEqual(calls, ['cancel input', 'cancel packet'])
+})
+
+test('world transition blocks held input and movement until destination data and its first rendered frame', async () => {
+    const {player, processor, game, calls, afterRender, lights, worldLoading, markCavernReady} = setupWorldMessages()
+    game.started = true
+    player.myChar = {id: 1, pos: {x: 96, y: 0, z: 82}, stopMovementLocally() {calls.push('stop')},
+        startMove() {calls.push('move')}, stopMove() {calls.push('stop input')},
+        cancelCombatApproach() {calls.push('approach')}, getMoveAngle: () => null, getMoveType: () => null,
+        onFrame() {throw new Error('Movement tick ran before the destination was ready')}}
+    player.worldId = 2
     let release
     processor.addNpc = () => new Promise(resolve => {release = resolve})
     processor.processWorldChunkData = () => calls.push('destination collisions')
@@ -108,6 +127,7 @@ test('world transition blocks held input and movement until destination data and
     assert.deepEqual(player.myChar.pos, {x: 96, y: 0, z: 82})
     release()
     await processing
+    assert.ok(calls.includes('approach'))
     assert.equal(player.worldTransitionPending, true)
     assert.equal(player.myChar.pos.x, 966)
     assert.ok(calls.indexOf('destination collisions') < calls.indexOf('render world'))
@@ -139,7 +159,7 @@ test('world transition blocks held input and movement until destination data and
     arrival()
     arrival()
     assert.equal(player.worldTransitionPending, true)
-    cavernReady = true
+    markCavernReady()
     assert.equal(warmups, 0)
     arrival()
     arrival()

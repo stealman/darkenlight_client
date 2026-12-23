@@ -50,6 +50,7 @@ import type {MonsterKnowledgeTO} from '@/network/messageIfs'
 import { Settings } from '@/settings/settings'
 import { resolveCharacterHairAppearance, resolveCharacterHeadTypeId, resolveCharacterGender } from './characterAppearance'
 import type { Outfit } from './characterOutfit'
+import { CombatPath } from './combatPath'
 
 // Monster positions round to tenths and player stops to hundredths on each axis.
 // The combined distance error can reach sqrt(2) * (0.05 + 0.005).
@@ -98,7 +99,7 @@ class Character implements Attackable, EffectTarget {
     storyPose?: StoryActorPose
     partyInviteBlocked = false
     private lookAngle: number | null = null
-    private combatApproach: {target: Attackable, stopDistance: number} | null = null
+    private combatApproach: CombatPath | null = null
     private serverMoveTargets: Vector3[] = []
     private serverMoveLookAhead: Vector3 | null = null
     private serverMoveStopAtEnd: boolean = false
@@ -287,18 +288,19 @@ class Character implements Attackable, EffectTarget {
         let approachX = 0
         let approachZ = 0
         if (combatApproach) {
-            const {target, stopDistance} = combatApproach
-            const dx = target.pos.x - this.pos.x
-            const dz = target.pos.z - this.pos.z
-            const distance = Math.hypot(dx, dz)
-            if (target !== MyPlayer.actionTarget || distance <= stopDistance) {
+            if (combatApproach.target !== MyPlayer.actionTarget || combatApproach.inRange(this.pos) || !combatApproach.update(this.pos)) {
                 this.cancelCombatApproach()
             } else {
+                const waypoint = combatApproach.waypoint
+                const destination = waypoint ?? combatApproach.target.pos
+                const dx = destination.x - this.pos.x
+                const dz = destination.z - this.pos.z
+                const distance = Math.hypot(dx, dz)
                 const angle = Math.atan2(-dz, dx)
                 if (Math.abs(angle - this.getMoveAngle()!) >= 0.1) this.startMove(this.movementType, angle - Math.PI / 4)
                 approachX = dx / distance
                 approachZ = dz / distance
-                approachRemaining = distance - stopDistance
+                approachRemaining = waypoint ? distance : distance - combatApproach.stopDistance
             }
         }
 
@@ -343,7 +345,7 @@ class Character implements Attackable, EffectTarget {
                 tgtPos.x = serverMoveTarget.x
                 tgtPos.z = serverMoveTarget.z
             }
-            const reachedCombatRange = approachRemaining <= speed * timeRate
+            const reachedApproachPoint = approachRemaining <= speed * timeRate
             if (combatApproach) {
                 const distance = Math.min(approachRemaining, speed * timeRate)
                 tgtPos.x = this.pos.x + approachX * distance
@@ -358,7 +360,7 @@ class Character implements Attackable, EffectTarget {
                 : null
             if (myChar && movementCollision) {
                 if (combatApproach) {
-                    this.cancelCombatApproach()
+                    if (!combatApproach.plan(this.pos, tgtPos)) this.cancelCombatApproach()
                     this.model?.onFrame(timeRate)
                     return
                 }
@@ -412,7 +414,7 @@ class Character implements Attackable, EffectTarget {
                 }
             }
 
-            if (reachedCombatRange) {
+            if (reachedApproachPoint && combatApproach && !combatApproach.advance()) {
                 this.cancelCombatApproach()
             }
 
@@ -854,13 +856,14 @@ class Character implements Attackable, EffectTarget {
         this.setMoveAngleAndSpeed(angle, this.movementType === 'R' ? this.runSpeed : this.walkSpeed)
     }
 
-    startCombatApproach(target: Attackable, range: number, movementType: string) {
-        const dx = target.pos.x - this.pos.x
-        const dz = target.pos.z - this.pos.z
-        const stopDistance = range - COMBAT_APPROACH_MARGIN
-        if (Math.hypot(dx, dz) <= stopDistance) return
-
-        this.combatApproach = {target, stopDistance}
+    startCombatApproach(target: Attackable, range: number, movementType: string, positions?: {x: number, z: number}[]) {
+        const path = new CombatPath(target, Math.max(0, range - COMBAT_APPROACH_MARGIN), this.getBoxSize(),
+            WorldDataManager.worldDataMap.get(MyPlayer.worldId)!.worldSize, positions)
+        if (path.inRange(this.pos) || !path.plan(this.pos)) return
+        this.combatApproach = path
+        const destination = path.waypoint ?? target.pos
+        const dx = destination.x - this.pos.x
+        const dz = destination.z - this.pos.z
         this.startMove(movementType, Math.atan2(-dz, dx) - Math.PI / 4)
     }
 

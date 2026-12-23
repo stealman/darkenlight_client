@@ -306,7 +306,7 @@ test('character interpolation cannot overshoot even during a long push-through f
     }
 })
 
-async function combatApproachFixture() {
+async function combatApproachFixture(movementUtils) {
     const core = await import('@babylonjs/core/index.js')
     const CharacterActions = {AUTO_ATTACK: {name: 'AUTO_ATTACK'}}
     const MyPlayer = {worldId: 1, activeAction: CharacterActions.AUTO_ATTACK}
@@ -314,14 +314,15 @@ async function combatApproachFixture() {
     let blocked = false
     const shared = {
         '@/data/myPlayer': {MyPlayer},
-        '@/utils/utils': {Utils: {
+        '@/utils/utils': {Utils: movementUtils ?? {
             roundToTwoDecimals: value => Math.round(value * 100) / 100,
             calculateCharacterYPos: () => 0,
-            isMovementCollision: () => blocked,
+            isMovementCollision: (size, from, to) => typeof blocked === 'function' ? blocked(from, to) : blocked,
         }},
     }
     const {default: Character} = loadModule('babylon/character/character.ts', {
         ...shared,
+        './combatPath': loadModule('babylon/character/combatPath.ts', {...shared, '@babylonjs/core': core}),
         '@babylonjs/core': core,
         '@/data/actions/characterActions': {CharacterActions},
         '@/settings/settings': {Settings: {isDetalLevelLow: () => true}},
@@ -331,7 +332,7 @@ async function combatApproachFixture() {
     })
     const char = Object.create(Character.prototype)
     const target = {pos: new core.Vector3(15, 0, 10)}
-    Object.assign(char, {pos: new core.Vector3(10, 0, 10), autoAttackTarget: target, moveAngle: null,
+    Object.assign(char, {pos: new core.Vector3(10, 0, 10), boxSize: 0.8, autoAttackTarget: target, moveAngle: null,
         walkSpeed: 3, runSpeed: 6, serverMoveTargets: []})
     MyPlayer.myChar = char
     MyPlayer.actionTarget = target
@@ -361,6 +362,96 @@ for (const [action, range] of [['AUTO_ATTACK', 1.6], ['MAGIC_ARROW', 6], ['BURNI
         }
     })
 }
+
+function followPath(char, onStep) {
+    assert.ok(char.combatApproach)
+    for (let frame = 1; frame <= 180 && char.combatApproach; frame++) {
+        const previous = char.pos.clone()
+        char.onFrame(1 / 30, frame * 1000 / 30, true)
+        assert.ok(Math.hypot(previous.x - char.pos.x, previous.z - char.pos.z) <= 0.201)
+        onStep?.(char.pos, frame)
+    }
+    assert.equal(char.combatApproach, null)
+}
+
+test('combat path detours around a protruding wall from a fractional start and stops in melee range', async () => {
+    const {char, target, moves, setBlocked} = await combatApproachFixture()
+    char.pos.set(10.27, 0, 10.36)
+    const inWall = p => p.x > 11.2 && p.x < 12.8 && p.z < 11.8
+    setBlocked((_, pos) => inWall(pos))
+    char.startCombatApproach(target, 1.6, 'R')
+    let maxZ = 0
+    followPath(char, pos => {
+        assert.ok(!inWall(pos))
+        maxZ = Math.max(maxZ, pos.z)
+    })
+    assert.ok(maxZ >= 11.8)
+    assert.ok(Math.hypot(char.pos.x - 15, char.pos.z - 10) <= 1.6)
+    assert.equal(moves.at(-1).angle, null)
+    assert.equal(moves.filter(m => m.angle === null).length, 1)
+})
+
+test('real terrain collision routes around a cliff including its safety margin', async () => {
+    const flat = {height: 1, totalHeight: 1, walkHeight: 1}
+    const map = Array.from({length: 64}, () => Array(64).fill(flat))
+    for (let z = 1; z <= 11; z++) map[12][z] = {height: 4, totalHeight: 4, walkHeight: 4}
+    const none = () => null
+    const {Utils} = loadModule('utils/utils.ts', {
+        '@/data/worldDataManager': {WorldDataManager: {getBlockMap: () => map}},
+        '@/data/myPlayer': {MyPlayer: {}},
+        '@/babylon/scene/lights': {Lights: {indoor: false}},
+        '@/babylon/world/statics/staticsManager': {StaticsManager: {
+            getWalkableHeightAtTile: () => 0, walkableObjectsByTile: new Map(), getPointInStatic: none}},
+        '@/babylon/world/buildings/buildingManager': {BuildingManager: {getFloorHeightAtTile: () => 0, getPointInBuilding: none}},
+        '@/babylon/world/treeManager': {TreeManager: {getPointInTree: none}},
+        '@/babylon/monsters/monsterManager': {MonsterManager: {isPointInMonster: none}},
+        '@/babylon/character/characterManager': {CharacterManager: {isPointInCharacter: none}},
+        '@/babylon/npc/npcManager': {NpcManager: {isPointInNpc: none}},
+        '@game/world/statics/walkableBlock': loadModule('../../../server/darkenlight_server/src/world/statics/walkableBlock.ts', {}),
+    })
+    const {char, target} = await combatApproachFixture(Utils)
+    char.pos.set(11.19, 0, 10.1)
+    char.startCombatApproach(target, 1.6, 'R')
+    followPath(char, pos => assert.ok(Math.abs(pos.x - 12) >= 0.8 || pos.z >= 11.8))
+    assert.ok(Math.hypot(char.pos.x - 15, char.pos.z - 10) <= 1.6)
+})
+
+test('a new blocker and a moving target change the route without manual input', async () => {
+    const {char, target, setBlocked} = await combatApproachFixture()
+    char.startCombatApproach(target, 1.6, 'R')
+    setBlocked((_, pos) => pos.x > 11 && pos.x < 13 && pos.z < 12)
+    followPath(char, (pos, frame) => {
+        if (frame === 9) target.pos.set(16, 0, 14)
+        assert.ok(pos.x <= 11 || pos.x >= 13 || pos.z >= 12)
+    })
+    assert.ok(Math.hypot(char.pos.x - 16, char.pos.z - 14) <= 1.6)
+})
+
+test('a corner hit between path samples forces a different first step', async () => {
+    const {char, target, setBlocked} = await combatApproachFixture()
+    setBlocked((_, pos) => Math.hypot(pos.x - 10.2, pos.z - 10) < 0.02)
+    char.startCombatApproach(target, 1.6, 'R')
+    followPath(char)
+    assert.ok(Math.hypot(char.pos.x - 15, char.pos.z - 10) <= 1.6)
+})
+
+test('a target already in range behind cover needs a reachable firing position', async () => {
+    const {char, target, setBlocked} = await combatApproachFixture()
+    setBlocked((_, p) => p.x > 10.5 && p.x < 12.5 && p.z < 12)
+    char.startCombatApproach(target, 6, 'R', [{x: 11, z: 10}, {x: 11, z: 12}, {x: 14, z: 11}])
+    followPath(char)
+    assert.deepEqual([char.pos.x, char.pos.z], [11, 12])
+})
+
+test('a sealed target cannot cause movement into the wall or an unbounded search', async () => {
+    const {char, target, moves, setBlocked} = await combatApproachFixture()
+    let probes = 0
+    setBlocked((_, pos) => {probes++; return pos.x >= 12 && pos.x <= 13})
+    char.startCombatApproach(target, 1.6, 'R')
+    assert.equal(moves.length, 0)
+    assert.equal(char.getMoveAngle(), null)
+    assert.ok(probes < 15000)
+})
 
 test('only actual manual travel counts towards pursuit cancellation', async () => {
     const {char, target, MyPlayer} = await combatApproachFixture()

@@ -253,6 +253,7 @@ export interface CombatApproachMessage {
     worldId: number
     range: number
     run: boolean
+    positions?: {x: number, z: number}[]
 }
 
 export interface PushThroughMessage {

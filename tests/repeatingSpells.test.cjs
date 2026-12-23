@@ -265,7 +265,7 @@ test('spell approaches require a matching active target and never enable auto-at
     for (const action of [actions.MAGIC_ARROW, actions.BURNING_FLAMES, actions.HEALING_SPELL]) {
         const tp = action === actions.HEALING_SPELL ? 'C' : 'M'
         const target = targeting.selectedTarget = addTarget(tp, 2, 60)
-        const request = {worldId: player.worldId, range: 6, run: true, id: 2, tp}
+        const request = {worldId: player.worldId, range: 6, run: true, id: 2, tp, positions: [{x: 10, z: 12}]}
         await MessageProcessor.processResponse([
             {t: 28, d: {type: action.name, tgt: target.id, tp}},
             {t: 66, d: {...request, id: 3}},
@@ -274,6 +274,6 @@ test('spell approaches require a matching active target and never enable auto-at
         assert.equal(player.myChar.autoAttackTarget, null)
         player.setAction(null)
         player.startCombatApproach(request)
-        assert.deepEqual(approaches.splice(0), [[target, 6, 'R']])
+        assert.deepEqual(approaches.splice(0), [[target, 6, 'R', request.positions]])
     }
 })
