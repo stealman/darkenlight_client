@@ -85,7 +85,7 @@ test('withdrawing from and depositing into barrels persists both sides of the tr
     const char = new GameCharacter()
     char._id = new ObjectId()
     const [foodBarrel, emptyBarrel, otherBarrel] = Array.from({length: 3}, () => new ObjectId())
-    const food = {id: 10, cbId: 351, cbType: 'R', cbName: 'steak', qty: 10}
+    const food = {id: 10, cbId: 351, cbType: 'R', cbName: 'bread-with-garlic', qty: 10}
     const bandages = {id: 11, cbId: 1, cbType: 'R', cbName: 'bandages', qty: 100}
     const base = {containers: [
         {_id: foodBarrel, items: [food]}, {_id: emptyBarrel, items: []}, {_id: otherBarrel, items: [bandages]},

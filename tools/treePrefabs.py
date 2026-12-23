@@ -171,6 +171,48 @@ def branching_tree(kind, index, row):
     return export(curve)
 
 
+def willow(index):
+    curve = skeleton('Willow', index, 6)
+    rng = Random(8391 + index)
+    def r(a, b):
+        return rng.uniform(a, b)
+
+    def offset(angle, distance, rise):
+        return Vector((cos(angle)*distance, sin(angle)*distance, rise))
+
+    # A short, leaning bole and an uneven umbrella of arching scaffold limbs.
+    h = (5.45, 4.86, 5.94, 5.18, 5.69, 4.64)[index]
+    lean = (.54, .87, .21, -.47, -.73, .32)[index]
+    radius = r(.38, .49)
+    stem = [(Vector((lean*x, y, h*z)), radius*width) for x, y, z, width in (
+        (0, 0, -.09, 1.12), (.04, .02, .06, .94), (.47, -.14, .22, .77),
+        (.85, -.07, .36, .72), (.67, .21, .53, .52), (1.13, .32, .72, .31),
+        (1.35, .19, .89, .14), (1.01, .04, 1, .035))]
+    path(curve, stem)
+    roots(curve, radius, r)
+    for j in range(10):
+        a = 2.4*j + r(-.22, .22)
+        base = stem[2 + j//2][0]
+        reach = r(2.35, 2.85) - .016*j*j
+        top = h*(.63 + j*.039 + r(-.04, .04))
+        lift = top - base.z
+        bend = r(-.46, .46)
+        limb = [base, base + offset(a+bend, reach*.28, lift*.56),
+                base + offset(a+bend*.52, reach*.61, lift*.9),
+                base + offset(a, reach*.86, lift),
+                base + offset(a-.08, reach, lift-r(.18, .54))]
+        thick = .2 - .014*j
+        path(curve, [(p, thick*s) for p, s in zip(limb, (1, .72, .43, .2, .055))])
+        for k, side in enumerate((-1, 1, -1 if j%2 else 1)):
+            start = limb[1+k]
+            angle = a + side*r(.62, 1.43)
+            length = r(.64, 1.1)
+            rise = (.75, .32, .13)[k]
+            path(curve, [(start, .049), (start + offset(angle, length*.6, rise), .026),
+                         (start + offset(angle+.18, length, rise-r(.15, .41)), .006)])
+    return export(curve)
+
+
 def atlas():
     # Orthographic bake of four sprays. Vertex colours bake shaded interiors and light new growth.
     scene = bpy.data.scenes.new('Needle bake')
@@ -256,4 +298,6 @@ prefabs = {kind: [tree(kind == 'spruce', i) for i in range(len(PROFILES))] for k
 branches = {kind: [branching_tree(kind, i, row) for i in range(len(PROFILES))]
             for row, kind in enumerate(BRANCHING, 2)}
 (OUT / 'branchPrefabs.json').write_text(json.dumps(branches, separators=(',', ':')) + '\n')
+willows = [willow(i) for i in range(len(PROFILES))]
+(OUT / 'willowPrefabs.json').write_text(json.dumps(willows, separators=(',', ':')) + '\n')
 atlas()

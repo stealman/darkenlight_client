@@ -11,7 +11,8 @@ import { isCampBoneSoil, isPrimitiveCampBone, packCampBoneGround, packCampGround
 import { StaticFireParticleManager } from '@/babylon/world/statics/staticFireParticleManager'
 import { TreeRenderer } from '@/babylon/world/trees/treeRenderer'
 import { TreeVariants } from '@/babylon/world/trees/treeGenerator'
-import { TREE_SPECIES_BY_TYPE } from '@/babylon/world/trees/treeSpecies'
+import { requiresTreePrefab, TREE_SPECIES_BY_TYPE } from '@/babylon/world/trees/treeSpecies'
+import { worldTreePrefab } from '@/babylon/world/trees/treePrefabs'
 import { MaterialEnum1, TerrainEnum1 } from '@/babylon/materials'
 import { FireplaceLarge } from '@/babylon/world/statics/objects/fireplace'
 import { StaticFireBatches } from '@/babylon/world/statics/staticFireBatches'
@@ -384,7 +385,8 @@ export function createPrimitiveCampPreview(scene: Scene, assetCamera: ArcRotateC
             mesh => shadow.addShadowCaster(mesh, false), mesh => shadow.removeShadowCaster(mesh, false))
         const forest = forestRecords.map((record, id) => {
             const [x, z, type, size] = record.split(';').map(Number)
-            const variant = variants.get(TREE_SPECIES_BY_TYPE.get(type)!, id)
+            const kind = TREE_SPECIES_BY_TYPE.get(type)!
+            const variant = requiresTreePrefab(kind) ? worldTreePrefab(kind, 0, id % 4, true, 'HIGH') : variants.get(kind, id)
             return {id, variant, position: new Vector3(x - site.x, getHeight(x - site.x, z - site.z) - .15, z - site.z),
                 size: size * .82, snow: .63, detail: 'HIGH' as const, skipReveal: true}
         })

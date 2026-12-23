@@ -674,6 +674,14 @@ export class CharacterModel implements EquipBearer {
     stopAnimation() {
         if (this.holdStoryPose()) return
 
+        if (!this.parent.dead && this.parent.storyPose?.kind === 'mining' && this.oreMiningAnim) {
+            if (this.isActive() && this.actualAnim !== this.oreMiningAnim) {
+                this.transitionToAnimation(this.oreMiningAnim, 0.15, true, 1)
+                this.actualAnim = this.oreMiningAnim
+            }
+            return
+        }
+
         // The server's action timer can end before the full authored clip.
         // Keep its existing playback tempo and finish it before returning to a standing pose.
         // Movement and a new attack can still interrupt it through their normal transitions.
@@ -980,11 +988,11 @@ export class CharacterModel implements EquipBearer {
         const bench = !this.parent.dead && (storyPose?.kind === 'campSeated' || (!storyPose && isBenchSeated))
             ? this.getBenchForSitting() : null
         const fireYaw = bench ? this.cachedBenchFireYaw : undefined
-        if (storyPose && !this.parent.dead && fireYaw === undefined) {
+        if (storyPose && storyPose.kind !== 'mining' && !this.parent.dead && fireYaw === undefined) {
             model.rotation.y = this.modelRotation = -storyPose.facing
             return
         }
-        let lookAngle = this.parent.getLookAngle()
+        let lookAngle = storyPose?.kind === 'mining' ? storyPose.facing : this.parent.getLookAngle()
         if (fireYaw !== undefined) {
             lookAngle = fireYaw - this.modelYAngleOffset
         } else if (bench) {

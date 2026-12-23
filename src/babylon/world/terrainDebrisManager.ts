@@ -42,7 +42,7 @@ export const TerrainDebrisManager = {
             for (let z = Math.max(0, pos.z + ViewportManager.minZ); z <= Math.min(size - 1, pos.z + ViewportManager.maxZ); z++) {
                 const block = map[x][z]
                 const key = x * size + z
-                if (block.type <= 0 || block.type >= 50 || block.minableOreAvailable || block.minableCoal || this.roll(x, z, 401) >= 0.1
+                if (block.type <= 0 || block.type >= 50 || this.roll(x, z, 401) >= 0.1
                     || occupied.has(key) || BuildingManager.hasFloorAtTile(x, z)
                     || !ViewportManager.isPointInVisibleMatrix(x, z, 2, block.totalHeight)) continue
                 // Compare base terrain heights: snow and surface layers do not form hills.

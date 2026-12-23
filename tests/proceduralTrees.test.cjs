@@ -2,13 +2,46 @@ const assert = require('node:assert/strict')
 const {test} = require('node:test')
 const {withModuleServer} = require('./withModuleServer.cjs')
 
+test('rare trees keep their crowns on snow and share all four prefab LODs across rotations', async () => {
+    await withModuleServer(async server => {
+        const {treePrefab, worldTreePrefab, TREE_PREFAB_COUNT} = await server.ssrLoadModule('/src/babylon/world/trees/treePrefabs.ts')
+        const {TREE_SPECIES_BY_TYPE, TREE_DEFAULT_SEED, TREE_SHAPE_FACES, RARE_TREE_SPECIES} =
+            await server.ssrLoadModule('/src/babylon/world/trees/treeSpecies.ts')
+        for (const [i, kind] of ['cherry', 'mahogany', 'ebony', 'elven', 'ethereal'].entries()) {
+            assert.equal(TREE_SPECIES_BY_TYPE.get(19 + i), kind)
+            for (let slot = 0; slot < TREE_PREFAB_COUNT; slot++) {
+                const tree = worldTreePrefab(kind, slot, 0, false, 'HIGH')
+                assert.equal(worldTreePrefab(kind, slot, 1, true, 'HIGH').models, tree.models)
+                const sparse = treePrefab(kind, slot, TREE_DEFAULT_SEED, false, 'LOW')
+                const bare = treePrefab(kind, slot, TREE_DEFAULT_SEED, false, 'NONE')
+                let previous = 0
+                for (const detail of ['SHADOW', 'LOW', 'MEDIUM', 'HIGH']) {
+                    const {triangles, shapes} = tree.models[detail]
+                    assert.ok(triangles > previous, kind + ' ' + detail)
+                    previous = triangles
+                    assert.equal(triangles, [...shapes].reduce((n, [shape, parts]) => n + TREE_SHAPE_FACES[shape] * parts.length, 0))
+                    assert.ok(shapes.get('rareCard').some(p => p.palette === RARE_TREE_SPECIES[kind].foliage))
+                    assert.ok(!bare.models[detail].shapes.has('rareCard'))
+                    if (detail !== 'SHADOW') assert.ok(sparse.models[detail].triangles < triangles)
+                    for (const [shape, parts] of shapes) {
+                        assert.ok(parts.every(p => p.length > 0 && p.matrix.m.every(Number.isFinite)))
+                        if (shape.startsWith('wood')) assert.ok(parts.every(p => p.palette === RARE_TREE_SPECIES[kind].bark))
+                    }
+                }
+            }
+        }
+    })
+})
+
 test('tree prefabs keep wood, foliage and snow within the shared mesh budgets', async () => {
     await withModuleServer(async server => {
         const {treePrefab, TREE_PREFAB_COUNT} = await server.ssrLoadModule('/src/babylon/world/trees/treePrefabs.ts')
-        const {TREE_SHAPE_FACES, TREE_SPECIES, TREE_PROTOTYPE_FACE_BUDGET} =
+        const {TREE_SHAPE_FACES, TREE_SPECIES, TREE_SPECIES_BY_TYPE, isRareTree, requiresTreePrefab, TREE_PROTOTYPE_FACE_BUDGET} =
             await server.ssrLoadModule('/src/babylon/world/trees/treeSpecies.ts')
         assert.equal(TREE_PREFAB_COUNT, 6)
-        for (const kind of Object.keys(TREE_SPECIES)) {
+        assert.equal(TREE_SPECIES_BY_TYPE.get(24), 'willow')
+        assert.ok(requiresTreePrefab('willow') && !isRareTree('willow'))
+        for (const kind of Object.keys(TREE_SPECIES).filter(k => !isRareTree(k))) {
             const tiered = kind === 'fir' || kind === 'spruce'
             const needles = tiered || kind === 'evergreen'
             const card = needles ? 'coniferCard' : kind === 'autumn' ? 'foliageCard' : 'birchCard'
@@ -161,7 +194,7 @@ test('tree reveal feathers only the padded depth behind the target in either dep
 test('procedural trees reuse a deterministic pool within each mesh budget', async () => {
     await withModuleServer(async server => {
         const {TreeVariants} = await server.ssrLoadModule('/src/babylon/world/trees/treeGenerator.ts')
-        const {TREE_SPECIES, TREE_VARIANT_COUNT, TREE_SHAPE_FACES, TREE_FACE_BUDGET, TREE_BUDGET_MULTIPLIER,
+        const {PROCEDURAL_TREE_SPECIES, TREE_VARIANT_COUNT, TREE_SHAPE_FACES, TREE_FACE_BUDGET, TREE_BUDGET_MULTIPLIER,
             TREE_PROTOTYPE_FACE_BUDGET, ROUNDED_CONIFER_FACE_INCREASE} =
             await server.ssrLoadModule('/src/babylon/world/trees/treeSpecies.ts')
         const {createTreeGeometry} = await server.ssrLoadModule('/src/babylon/world/trees/treeGeometry.ts')
@@ -309,7 +342,7 @@ test('procedural trees reuse a deterministic pool within each mesh budget', asyn
         assert.ok(foliagePieces(prototypePool.get('birch', 0, 'LOW')) < foliagePieces(prototypePool.get('birch', 0)))
         assert.ok(foliagePieces(prototypePool.get('twisted', 0, 'HIGH')) > 0)
         assert.ok(foliagePieces(prototypePool.get('evergreen', 0, 'HIGH')) > foliagePieces(prototypePool.get('evergreen', 0)))
-        for (const kind of Object.keys(TREE_SPECIES)) {
+        for (const kind of Object.keys(PROCEDURAL_TREE_SPECIES)) {
             const variant = prototypePool.get(kind, 3)
             const position = new Vector3(957, 14.45, 917)
             const size = .73
@@ -337,7 +370,7 @@ test('procedural trees reuse a deterministic pool within each mesh budget', asyn
         const geometry = ({shapes}) => [...shapes].map(([shape, parts]) => [shape, parts.map(part => part.matrix.m)])
         const trunk = ({shapes}) => [...shapes.values()].flat().find(({matrix}) =>
             matrix.m[12] === 0 && matrix.m[13] < -0.09 && matrix.m[14] === 0).matrix.m
-        for (const kind of Object.keys(TREE_SPECIES)) {
+        for (const kind of Object.keys(PROCEDURAL_TREE_SPECIES)) {
             assert.equal(pool.get(kind, 0), pool.get(kind, TREE_VARIANT_COUNT))
             assert.equal(pool.get(kind, 0).yaw, sameSeed.get(kind, 0).yaw)
             assert.notEqual(pool.get(kind, 0).yaw, otherSeed.get(kind, 0).yaw)

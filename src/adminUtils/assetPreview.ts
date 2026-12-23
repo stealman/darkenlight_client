@@ -494,8 +494,9 @@ export async function installAssetPreview(
         const current = generation
         savePreview()
         error.textContent = ''
+        const species = tab === 'Statics' && choice.value.startsWith('lowpoly:') ? choice.value.slice(8) as TreeSpecies : undefined
         if (tab === 'Statics' || tab === 'Buildings') {
-            biomes.pairRows(tab === 'Statics' && choice.value.startsWith('lowpoly:') && proceduralTrees.comparing)
+            biomes.pairRows(!!species && proceduralTrees.comparing(species))
             biomes.labelPlots()
         }
         if (!choice.value) return
@@ -507,7 +508,6 @@ export async function installAssetPreview(
             const isStoneWall = tab === 'Statics' && id === 210
             const isHumanHouse = tab === 'Buildings' && id === 1
             const isHumanShelter = tab === 'Buildings' && id === 2
-            const species = tab === 'Statics' && choice.value.startsWith('lowpoly:') ? choice.value.slice(8) as TreeSpecies : undefined
             proceduralTrees.controls.hidden = !species
             if (reset && species) proceduralTrees.restore(species)
             else if (reset && isStoneWall) parameters.value = JSON.stringify({type: id, name: StaticObjectsCodebook.get(id)!.name, meta: {}}, null, 2)

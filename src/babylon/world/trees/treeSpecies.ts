@@ -1,5 +1,5 @@
 export const DARK_BARK = 7
-export const TREE_SPECIES = {
+export const PROCEDURAL_TREE_SPECIES = {
     twisted: {name: 'Twisted Winter Tree', height: 5.3, radius: 0.51, spread: 3.12, bark: 0, foliage: 0},
     birch: {name: 'Birch Winter Tree', height: 6.6, radius: 0.21, spread: 1.92, bark: 1, foliage: 0},
     autumn: {name: 'Sparse Leaf Tree', height: 5.8, radius: 0.36, spread: 2.86, bark: 0, foliage: 2},
@@ -8,7 +8,26 @@ export const TREE_SPECIES = {
     evergreen: {name: 'Gnarly Evergreen', height: 5.3, radius: 0.41, spread: 2.30, bark: 0, foliage: 6},
 } as const
 
+export const RARE_TREE_SPECIES = {
+    cherry: {name: 'Cherry Blossom', radius: .39, bark: 8, foliage: 0},
+    mahogany: {name: 'Golden Mahogany', radius: .53, bark: 9, foliage: 1},
+    ebony: {name: 'Ebony', radius: .48, bark: 10, foliage: 2},
+    elven: {name: 'Elven Willow', radius: .48, bark: 11, foliage: 3},
+    ethereal: {name: 'Ethereal Tree', radius: .37, bark: 12, foliage: 4},
+} as const
+export const TREE_SPECIES = {
+    ...PROCEDURAL_TREE_SPECIES,
+    willow: {name: 'Weeping Willow', bark: 0, foliage: 3},
+    ...RARE_TREE_SPECIES,
+} as const
 export type TreeSpecies = keyof typeof TREE_SPECIES
+export type RareTreeSpecies = keyof typeof RARE_TREE_SPECIES
+export function isRareTree(kind: TreeSpecies): kind is RareTreeSpecies {
+    return kind in RARE_TREE_SPECIES
+}
+export function requiresTreePrefab(kind: TreeSpecies) {
+    return kind === 'willow' || isRareTree(kind)
+}
 // Map assets and saved worlds store these IDs. Each legacy color keeps its ID as a seed salt.
 export const WORLD_TREE_TYPES = {
     fir: {ids: [1, 2, 3, 4], scale: .64},
@@ -17,6 +36,12 @@ export const WORLD_TREE_TYPES = {
     evergreen: {ids: [13, 14, 15, 16], scale: .65},
     twisted: {ids: [17], scale: .75},
     autumn: {ids: [18], scale: .72},
+    willow: {ids: [24], scale: .70},
+    cherry: {ids: [19], scale: .69},
+    mahogany: {ids: [20], scale: .68},
+    ebony: {ids: [21], scale: .68},
+    elven: {ids: [22], scale: .69},
+    ethereal: {ids: [23], scale: .65},
 } as const satisfies Record<TreeSpecies, {ids: readonly number[], scale: number}>
 
 export const TREE_SPECIES_BY_TYPE = new Map<number, TreeSpecies>()
@@ -43,11 +68,12 @@ export function normalizeTreeBudgetMultiplier(multiplier: number) {
 }
 
 export const TREE_SHAPE_FACES = {wood3: 7, wood6: 16, wood16: 46, leaf: 16, needles: 48, needlesShadow: 32,
-    foliageCard: 8, birchCard: 8, roundedFoliageCard: 16, coniferCard: 8, snowCap: 32, boughShadow: 12} as const
+    foliageCard: 8, birchCard: 8, rareCard: 8, roundedFoliageCard: 16, coniferCard: 8, snowCap: 32, boughShadow: 12} as const
 export type TreeShape = keyof typeof TREE_SHAPE_FACES
 
 // Maximum displacement as a fraction of card length, shared by the shader and culling bounds.
 export function foliageTipBend(shape: TreeShape, palette: number, height: number) {
+    if (shape === 'rareCard') return palette === RARE_TREE_SPECIES.elven.foliage ? .23 : .14
     if (palette >= 8) return .31 * Math.min(1, Math.max(0, height / .78))
     // Greyvein's twisted tree shares its leaf geometry with birches.
     if (palette === TREE_SPECIES.autumn.foliage || (shape === 'birchCard' && palette === DARK_BARK)) return .27

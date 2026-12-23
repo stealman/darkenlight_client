@@ -19,7 +19,6 @@
     },
     "categories": {
       "magic": "Magie",
-      "gathering": "Získávání Surovin",
       "weapons": "Zbraně",
       "armor": "Brnění",
       "utility": "Užitkové"
@@ -43,19 +42,12 @@
     },
     "utility": {
       "cooking": "Vaření",
-      "hunting": "Lov",
-      "lumberjacking": "Dřevorubectví",
-      "mining": "Těžba",
       "camping": "Táboření",
       "healing": "Léčba"
     },
     "magic": {"magicArrow": "Magický šíp"},
     "descriptions": {
       "cooking": "Dovednost pro přípravu jídel.",
-      "hunting": "Lovem zvířat lze získávat kůže a materiál pro tětivy luků.",
-      "lumberjacking": "Umožňuje získávat různé druhy dřeva podle úrovně dovednosti a vzácnosti stromu.",
-
-      "mining": "Umožňuje těžit rudy různých materiálů, těžit uhlí a s krumpáčem v ruce rozpoznávat vzácnost ložiska až do úrovně dovednosti.",
       "swords": "Umožňuje nosit a účinně používat Meče v boji",
       "axes": "Umožňuje nosit a účinně používat Sekery v boji",
       "maces": "Umožňuje nosit a účinně používat Palcáty v boji",
@@ -99,14 +91,6 @@
     "bonuses": {
       "cooking": "Zkracuje dobu přípravy jídel o {percent}.",
       "cookingSavings": "Šetří {percent} % surovin při vaření.",
-      "lumberjackingCapacityPreservation": "Přidává bonus {percent} % k výtěžnosti stromu.",
-      "lumberjackingMaxWood": "Umožňuje získávat dřevo až po {wood}.",
-      "miningMaxOre": "Umožňuje těžit rudy až po {ore} a rozpoznávat vzácnost ložiska v závislosti na úrovni dovednosti.",
-      "huntingMaxHide": "Umožňuje získávat kůži až po {hide}",
-      "huntingMaxBowstring": " a tětivu až po {bowstring}",
-      "huntingExtraMaterial": "Při úspěšném lovu máš {percent}% šanci získat jeden kus stejného materiálu navíc.",
-      "lumberjackingStaminaReduction": "Snižuje spotřebu výdrže při kácení o {percent} %.",
-      "miningStaminaReduction": "Snižuje spotřebu výdrže při těžbě o {percent} %.",
       "skillBonus": "Bonus dovednosti",
       "expertBonus": "Expertní bonus",
       "masterBonus": "Mistrovský bonus",

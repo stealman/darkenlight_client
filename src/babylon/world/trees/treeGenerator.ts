@@ -1,9 +1,10 @@
 import { Matrix, Quaternion, Vector3 } from '@babylonjs/core'
 import { normalizeTreeBudgetMultiplier, ROUNDED_CONIFER_FACE_INCREASE, TREE_BUDGET_MULTIPLIER, TREE_DEFAULT_SEED, TREE_FACE_BUDGET,
-    TREE_PROTOTYPE_FACE_BUDGET, TREE_SHAPE_FACES, TREE_SPECIES, TREE_VARIANT_COUNT } from './treeSpecies'
-import type { TreeDetail, TreeShape, TreeSpecies } from './treeSpecies'
+    TREE_PROTOTYPE_FACE_BUDGET, TREE_SHAPE_FACES, PROCEDURAL_TREE_SPECIES, TREE_VARIANT_COUNT } from './treeSpecies'
+import type { TreeDetail, TreeShape } from './treeSpecies'
 import type { TreeFoliage } from '@game/world/treeAppearance'
 
+type TreeSpecies = keyof typeof PROCEDURAL_TREE_SPECIES
 const TAU = 2 * Math.PI
 const SPIRAL = Math.PI * (3 - Math.sqrt(5))
 const LEVEL = {LOW: 0, MEDIUM: 1, HIGH: 2}
@@ -131,7 +132,7 @@ function addFineGrowth(model: TreeModel, budget: number, seed: number, behindCam
                 const scale = Vector3.One()
                 const rotation = Quaternion.Identity()
                 anchor.matrix.decompose(scale, rotation)
-                const leaf = birchCard || shape === 'leaf' || (card && anchor.palette === TREE_SPECIES.autumn.foliage)
+                const leaf = birchCard || shape === 'leaf' || (card && anchor.palette === PROCEDURAL_TREE_SPECIES.autumn.foliage)
                 const spreadSide = next() < .5 ? -1 : 1
                 const position = Vector3.TransformCoordinates(new Vector3(
                     leaf ? range(-.49, .49) : spreadSide * (card ? range(.21, .48) : range(.29, .66)),
@@ -233,7 +234,7 @@ function makeModel(growth: Growth[], detail: TreeDetail, multiplier: number, see
 
 export function generateTree(kind: TreeSpecies, seed: number, budgetMultiplier: number = TREE_BUDGET_MULTIPLIER.default,
     usePrototype = false, foliageOverride?: TreeFoliage): TreeVariant {
-    const species = TREE_SPECIES[kind]
+    const species = PROCEDURAL_TREE_SPECIES[kind]
     const next = randomStream(seed)
     const range = (a: number, b: number) => a + (b - a) * next()
     const height = species.height * range(.87, 1.13)
@@ -508,13 +509,13 @@ export class TreeVariants {
         const key = foliageOverride ? `${kind}/${foliageOverride}` : kind
         let variants = this.pool.get(key)
         if (!variants) this.pool.set(key, variants = [])
-        const salt = Object.keys(TREE_SPECIES).indexOf(kind) + 1
+        const salt = Object.keys(PROCEDURAL_TREE_SPECIES).indexOf(kind) + 1
         const seed = this.seed ^ Math.imul(salt, 0x45d9f3b) ^ Math.imul(slot + 1, 0x27d4eb2d)
         return variants[slot] ??= generateTree(kind, seed, this.budgetMultiplier, this.usePrototype, foliageOverride)
     }
 
     warmUp(prepare?: (variant: TreeVariant) => void) {
-        for (const kind of Object.keys(TREE_SPECIES) as TreeSpecies[]) {
+        for (const kind of Object.keys(PROCEDURAL_TREE_SPECIES) as TreeSpecies[]) {
             for (let slot = 0; slot < TREE_VARIANT_COUNT; slot++) {
                 const variant = this.get(kind, slot)
                 prepare?.(variant)

@@ -65,11 +65,13 @@ export const MessageProcessor = {
                 case 121: NpcInteractionManager.processPurificationResult(msg.d); break
                 case 122: NpcInteractionManager.processEnchantingResult(msg.d); break
                 case 123: this.processMonsterSkillCast(msg.d); break
+                case 124: NpcManager.applyNpcActivity(msg.d); break
                 case 118: this.processMonsterAggroChanged(msg.d); break
                 case 119: this.processBurningFlames(msg.d); break
                 case 117: this.processAutoAttackRetarget(msg.d); break
                 case 116:
                     if (msg.d.worldId === MyPlayer.worldId) {
+                        const miningAvailable = StoryManager.oreMiningAvailable
                         if (StoryManager.receiveNpcQuestState(msg.d)) {
                             StaticsManager.refreshSpiderNests()
                             StaticsManager.refreshTrashPiles()
@@ -77,6 +79,8 @@ export const MessageProcessor = {
                             const nest = msg.d.nestDestroyed
                             if (nest && typeof nest === 'object') StaticsManager.showMineNestDestruction(nest)
                         }
+                        if (miningAvailable !== StoryManager.oreMiningAvailable && Lights.indoor && MyPlayer.myChar
+                            && !MyPlayer.worldTransitionPending && WorldRenderer.block1) WorldRenderer.renderWorld()
                         MiniMap.updateMiniMap()
                     }
                     break

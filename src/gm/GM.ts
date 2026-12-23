@@ -313,25 +313,28 @@ export const GMManager = {
         if (this.pendingTerrainNavigation.value) return
         if (this.tab === GmTabs.TERRAIN_EDIT) {
             const data = []
+            const veins = []
             const markerPos = new Vector3(GMSceneManager.hoverBlockMarker!.position.x, 0, GMSceneManager.hoverBlockMarker!.position.z)
             const halfSize = Math.floor(this.affectedSize.value / 2)
             const editElevation = this.terrainEditMode.value !== 'minable' && this.selectedTerrain.value === 0
-            const sanitizedMinable = this.getSanitizedMinableValue()
+            const mining = this.terrainEditMode.value === 'minable'
             for (let offsetX = -halfSize; offsetX <= halfSize; offsetX++) {
                 for (let offsetZ = -halfSize; offsetZ <= halfSize; offsetZ++) {
                     const block = WorldDataManager.getBlockMap()[markerPos.x + offsetX]?.[markerPos.z + offsetZ]
                     if (!block || (editElevation && this.indoorTerrain.value
                         && (isCavernDepths(block.type) || isCavernWater(block.type)))) continue
+                    if (mining) {
+                        if (this.indoorTerrain.value && cavernTerrainForType(block.type)?.kind === 'floor') {
+                            veins.push({x: markerPos.x + offsetX, z: markerPos.z + offsetZ, minable: this.selectedMinable.value || null})
+                        }
+                        continue
+                    }
                     let height = block.height
                     let type = block.type
                     let snowed = block.snowed
                     let stonePath = block.stonePath
                     let beigeStonePath = block.beigeStonePath
-                    let minable = block.getMinableValue()
-
-                    if (this.terrainEditMode.value === 'minable') {
-                        minable = sanitizedMinable
-                    } else if (!editElevation) {
+                    if (!editElevation) {
                         // Terrain type change
                         if (this.selectedTerrain.value == 100) {
                             snowed = true
@@ -359,7 +362,6 @@ export const GMManager = {
                                     height = neighbors.find(tile => tile && !isCavernGap(tile.type))?.height ?? height
                                 }
                                 snowed = stonePath = beigeStonePath = false
-                                minable = null
                             }
                         }
                     }
@@ -372,11 +374,10 @@ export const GMManager = {
                         snowed: snowed,
                         stonePath: stonePath,
                         beigeStonePath: beigeStonePath,
-                        minable: minable
                     })
                 }
             }
-            if (!data.length) return
+            if (!data.length && !veins.length) return
             if (editElevation) {
                 const heights = data.map(tile => tile.height)
                 const lower = this.shiftKeyPressed.value
@@ -385,7 +386,7 @@ export const GMManager = {
                     if (tile.height === edgeHeight) tile.height += lower ? -1 : 1
                 }
             }
-            Connector.sendMessage(new GMTerrainChange(data))
+            Connector.sendMessage(mining ? new GMTerrainChange(veins, 'mining') : new GMTerrainChange(data, 'terrain'))
             this.terrainHasUnsavedChanges.value = true
         }
 
@@ -701,23 +702,6 @@ export const GMManager = {
             : [{x: 0, z: 0}])
     },
 
-    getSanitizedMinableValue(): string | null {
-        const value = (this.selectedMinable.value ?? '').trim().toUpperCase()
-
-        if (value === '') {
-            return null
-        }
-
-        if (value === 'C') {
-            return value
-        }
-
-        if (/^M([1-9]|10)$/.test(value)) {
-            return value.substring(1)
-        }
-
-        return null
-    },
     ...gmTabTools,
     ...gmWorldCommands,
     ...gmEntityCommands,

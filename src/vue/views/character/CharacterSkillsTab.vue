@@ -89,9 +89,6 @@
                                             <span v-if="skill.key === 'preciseShot'" class="skill-bonus-value">
                                                 <strong class="skill-bonus-value-emphasis">{{ t('skills.bonuses.alwaysPerfectHitEmphasis') }}</strong><span>{{ t('skills.bonuses.alwaysPerfectHitSuffix') }}</span>
                                             </span>
-                                            <span v-if="skill.maxWood" class="skill-bonus-value"><span>{{ lumberjackingBonusParts[0] }}</span><strong class="skill-bonus-value-emphasis">{{ skill.maxWood }}</strong><span>{{ lumberjackingBonusParts[1] }}</span><span v-if="skill.woodCapacityPreservationPercent > 0"> {{ t('skills.bonuses.lumberjackingCapacityPreservation', {percent: skill.woodCapacityPreservationPercent}) }}</span></span>
-                                            <span v-else-if="skill.miningMaxOre" class="skill-bonus-value"><span>{{ miningBonusParts[0] }}</span><strong class="skill-bonus-value-emphasis">{{ skill.miningMaxOre }}</strong><span>{{ miningBonusParts[1] }}</span></span>
-                                            <span v-else-if="skill.huntingMaxHide" class="skill-bonus-value"><span>{{ huntingHideBonusParts[0] }}</span><strong class="skill-bonus-value-emphasis">{{ skill.huntingMaxHide }}</strong><span>{{ huntingHideBonusParts[1] }}</span><template v-if="skill.huntingMaxBowstring"><span>{{ huntingBowstringBonusParts[0] }}</span><strong class="skill-bonus-value-emphasis">{{ skill.huntingMaxBowstring }}</strong><span>{{ huntingBowstringBonusParts[1] }}</span></template></span>
                                             <span v-else-if="skill.key === 'cooking'" class="skill-bonus-value"><span>{{ productionBonusParts(skill.key)[0] }}</span><strong class="skill-bonus-value-emphasis">{{ skill.rank * 5 }} %</strong><span>{{ productionBonusParts(skill.key)[1] }}</span></span>
                                             <span v-else-if="skill.bonusDescriptionTranslationKey" class="skill-bonus-value">{{ t(skill.bonusDescriptionTranslationKey) }}</span>
                                             <span v-else-if="skill.skillBonus" class="skill-bonus-value">
@@ -152,10 +149,6 @@ import { getBandageRules, PowerStrikeDamageBonusPercentPerRank } from '@game/cha
 
 const { locale, t } = useI18n()
 const productionBonusParts = (skill: string) => t(`skills.bonuses.${skill}`, {percent: '{percent}'}).split('{percent}')
-const lumberjackingBonusParts = computed(() => t('skills.bonuses.lumberjackingMaxWood', {wood: '{wood}'}).split('{wood}'))
-const miningBonusParts = computed(() => t('skills.bonuses.miningMaxOre', { ore: '{ore}' }).split('{ore}'))
-const huntingHideBonusParts = computed(() => t('skills.bonuses.huntingMaxHide', { hide: '{hide}' }).split('{hide}'))
-const huntingBowstringBonusParts = computed(() => t('skills.bonuses.huntingMaxBowstring', { bowstring: '{bowstring}' }).split('{bowstring}'))
 const myChar = MyPlayer.myCharRef
 const monsterKnowledge = computed(() => (myChar.value?.monsterKnowledge || [])
     .filter(entry => entry.experience > 0)
@@ -168,7 +161,7 @@ const monsterCategoryName = (category: string) => {
 const expandedSkillKey = ref<SkillKey | null>(null)
 
 const getSkillBonusValue = (skill: SkillDefinition, rank: number, progress?: SkillProgressTO) => {
-    if (!skill.bonusKind || skill.bonusKind === 'mining') {
+    if (!skill.bonusKind) {
         return null
     }
 
@@ -235,8 +228,6 @@ function skillMilestones(key: SkillKey, cap: number) {
         else if (key === 'shields' && shield) effect = t('skills.bonuses.' + shield)
         else if (key === 'healing') effect = t('skills.bonuses.' + healing, {distance: getBandageRules(rank).safeDistance})
         else if (key === 'cooking') effect = t('skills.bonuses.cookingSavings', {percent: 10 * tier})
-        else if (key === 'hunting') effect = t('skills.bonuses.huntingExtraMaterial', {percent: 25 * tier})
-        else if (key === 'mining' || key === 'lumberjacking') effect = t('skills.bonuses.' + key + 'StaminaReduction', {percent: 15 * tier})
         else return []
         return [{rank, label: t('skills.bonuses.' + label), effect}]
     })
@@ -258,14 +249,6 @@ const skills = computed(() => {
             name: t(skill.translationKey),
             rank,
             skillBonus: getSkillBonusValue(skill, rank, progress),
-            woodCapacityPreservationPercent: progress?.lumberjackingCapacityPreservationPercent ?? 0,
-            maxWood: skill.key === 'lumberjacking' && progress?.maxWoodResourceKey ? t(`items.resources.${progress.maxWoodResourceKey}`) : null,
-            miningMaxOre: skill.key === 'mining' && progress?.maxMiningOreResourceKey
-                ? t(`items.resources.${progress.maxMiningOreResourceKey}`) : undefined,
-            huntingMaxHide: skill.key === 'hunting' && progress?.maxHuntingHideResourceKey
-                ? t(`items.resources.${progress.maxHuntingHideResourceKey}`) : undefined,
-            huntingMaxBowstring: skill.key === 'hunting' && progress?.maxHuntingBowstringResourceKey
-                ? t(`items.resources.${progress.maxHuntingBowstringResourceKey}`) : undefined,
             milestones: skillMilestones(skill.key, cap),
             nextExperienceRequired: progress?.nextExperienceRequired,
             experience: progress?.experience ?? 0,
@@ -278,7 +261,7 @@ const skills = computed(() => {
     })
 })
 
-const skillCategoryOrder: SkillCategoryKey[] = ['weapons', 'magic', 'armor', 'utility', 'gathering']
+const skillCategoryOrder: SkillCategoryKey[] = ['weapons', 'magic', 'armor', 'utility']
 const visibleSkillCategories = computed(() => skillCategoryOrder
     .map((key) => ({key, skills: skills.value.filter((skill) => skill.category === key)}))
     .filter((category) => category.skills.length > 0))

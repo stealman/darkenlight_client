@@ -1,6 +1,6 @@
 import { Constants, Engine, RawTexture, Scene, Texture } from '@babylonjs/core'
 import type { Color3, Vector3 } from '@babylonjs/core'
-import type { PBRCustomMaterial } from '@babylonjs/materials'
+import type { CustomMaterial, PBRCustomMaterial } from '@babylonjs/materials'
 import { Settings } from '@/settings/settings'
 import { fightSplatShader, MAX_FIGHT_SPLATS } from './fightSplatShader'
 import type { TerrainSplat } from './fightSplatShader'
@@ -50,6 +50,7 @@ export class TerrainStepField {
     private readonly cursor = new Uint16Array(BUCKET_COUNT)
     private texture: RawTexture
     private textureData = new Float32Array(ROW_SIZE * MARK_ROWS)
+    private oreData?: Float32Array
     private shadowWidth = 0
     private shadowHeight = 0
     private shadowMask?: Uint8Array
@@ -78,28 +79,53 @@ export class TerrainStepField {
     }
 
     get maxShadowHeight() {
-        return this.engine.getCaps().maxTextureSize - MARK_ROWS - MAX_TREE_GROUND_TEXTURE_HEIGHT
+        return this.engine.getCaps().maxTextureSize - this.treeGroundStartRow - MAX_TREE_GROUND_TEXTURE_HEIGHT
     }
 
     get treeGroundStartRow() {
-        return MARK_ROWS
+        return MARK_ROWS + (this.oreData?.length ?? 0) / ROW_SIZE
+    }
+
+    // Reuse the terrain sampler even when all biome, reveal and shadow textures are bound.
+    readonly oreShader = `
+        vec4 readOreField(vec2 cell) {
+            int index = int(cell.y) * int(oreWindow.z) + int(cell.x);
+            ivec2 uv = ivec2(index % ${ROW_SIZE}, ${MARK_ROWS} + index / ${ROW_SIZE});
+            int packedOre = int(texelFetch(terrainStepData, uv, 0).r);
+            return vec4((ivec4(packedOre) >> ivec4(18, 12, 6, 0)) & 63) / 63.0;
+        }
+    `
+
+    updateOreField(pixels: Uint8Array) {
+        const rows = Math.ceil(pixels.length / (4 * ROW_SIZE))
+        const grow = !this.oreData || this.oreData.length < rows * ROW_SIZE
+        const data = grow ? new Float32Array(rows * ROW_SIZE) : this.oreData!
+        // Four six-bit channels fit exactly in a single R32F texel. Keep zero alpha for bare rock.
+        for (let i = 0; i < pixels.length; i += 4) {
+            data[i / 4] = (pixels[i] >> 2) << 18 | (pixels[i + 1] >> 2) << 12
+                | (pixels[i + 2] >> 2) << 6 | (pixels[i + 3] >> 2)
+        }
+        this.oreData = data
+        if (grow) this.resizePackedTexture(true)
+        else this.uploadMarkRows(data, MARK_ROWS, rows * TEXTURE_WIDTH)
     }
 
     private get shadowStartRow() {
         return this.treeGroundStartRow + this.treeGroundHeight
     }
 
-    private resizePackedTexture() {
+    private resizePackedTexture(force = false) {
         const size = this.texture.getSize()
         const maxSize = this.engine.getCaps().maxTextureSize
         const width = Math.max(size.width, this.shadowWidth, this.treeGroundWidth)
         const requiredHeight = this.shadowStartRow + this.shadowHeight
         const height = Math.max(size.height, Math.min(maxSize, Math.ceil(requiredHeight / 64) * 64))
-        if (size.width === width && size.height === height) return false
+        if (!force && size.width === width && size.height === height) return false
         this.textureData = new Float32Array(width * height)
         this.copyMarkRows(this.data, 0, STEP_ROWS, width)
         this.copyMarkRows(this.splatData, STEP_ROWS, SPLAT_ROWS, width)
         this.copyMarkRows(this.glowData, GLOW_START_ROW, GLOW_ROWS, width)
+        if (this.oreData) this.copyMarkRows(this.oreData, MARK_ROWS, this.oreData.length / ROW_SIZE, width)
         this.writeShadowRows(width)
         this.writeTreeGroundRows(width)
         this.texture.dispose()
@@ -362,8 +388,17 @@ export class TerrainStepField {
         return next
     }
 
-    configure(material: PBRCustomMaterial, {snow = '0.0', soil = '0.0', cavern = false}: StepCoverage = {}) {
+    configureSampler(material: PBRCustomMaterial | CustomMaterial) {
         material.AddUniform('terrainStepData', 'highp sampler2D', null)
+        const attach = material.AttachAfterBind.bind(material)
+        material.AttachAfterBind = (mesh, effect) => {
+            attach(mesh, effect)
+            effect.setTexture('terrainStepData', this.texture)
+        }
+    }
+
+    configure(material: PBRCustomMaterial, {snow = '0.0', soil = '0.0', cavern = false}: StepCoverage = {}) {
+        this.configureSampler(material)
         material.AddUniform('terrainStepTime', 'float', null)
         material.AddUniform('terrainStepsActive', 'vec2', null)
         material.AddUniform('terrainStepShadowSize', 'vec2', null)
@@ -374,7 +409,6 @@ export class TerrainStepField {
         material.AttachAfterBind = (mesh, effect) => {
             attach(mesh, effect)
             const marksEnabled = !Settings.isDetalLevelLow()
-            effect.setTexture('terrainStepData', this.texture)
             effect.setFloat('terrainStepTime', this.time)
             effect.setFloat2('terrainStepsActive', Number(marksEnabled && this.snowActive), Number(marksEnabled && this.soilActive))
             effect.setFloat2('terrainStepShadowSize', this.shadowWidth, this.shadowHeight)

@@ -110,10 +110,10 @@ test('healing waits for the full MP cost after interference and mana efficiency'
     combat.arcaneInterference = 25
     player.myChar.getWeapon = () => ({weaponCategory: 'STAFF', manaEfficiency: 15})
     player.myChar.hp = 50
-    player.myChar.mp = 10.199
+    player.myChar.mp = 12.749
     player.castHealingSpell()
     assert.equal(sent.length, 0)
-    player.myChar.mp = 10.2
+    player.myChar.mp = 12.75
     player.onFrame(1, 1010)
     assert.equal(sent.length, 0)
     player.castHealingSpell()

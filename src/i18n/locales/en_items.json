@@ -457,8 +457,8 @@
       "spiderSilkBowstring": "A bowstring braided from light, exceptionally strong spider silk.",
       "unicornManeBowstring": "A shimmering golden bowstring braided from a unicorn's mane.",
       "demonicBowstring": "A dark bowstring interwoven with crimson threads of demonic power.",
-      "meat": "Raw meat. Cook it into a steak at a campfire.",
-      "steak": "Food that grants 10 minutes of satiety, supporting regeneration and reducing combat stamina and mana costs.",
+      "meat": "Raw meat. Cook it with potatoes and salt at a campfire to make steak with potatoes.",
+      "meal": "Improves regeneration and reduces stamina costs for attacks for 10 minutes.",
       "healingPotion": "Instantly restores up to {amount} health.",
       "manaPotion": "Instantly restores up to {amount} mana.",
       "staminaPotion": "Instantly restores up to {amount} stamina."
@@ -625,9 +625,10 @@
       "cloth": "Cloth",
       "shear-sheep": "Shear sheep",
 
-      "steak": "Steak",
+      "bread-with-garlic": "Bread With Garlic",
       "bread-with-cheese": "Bread With Cheese",
       "steak-with-potatoes": "Steak With Potatoes",
+      "ginseng-soup": "Ginseng Soup",
       "salt": "Salt",
       "bread": "Bread",
       "potatoes": "Potatoes",

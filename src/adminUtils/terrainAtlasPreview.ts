@@ -52,10 +52,7 @@ export function createGrassAtlas(plane: Mesh, name: string, type: number, indexe
 }
 
 export function getRockDeposit(block: MapBlock) {
-    if (block.minableCoal) return COAL_DEPOSIT
-    if (!block.minableOreAvailable) return 0
-    const tier = block.minableOre ?? 3
-    return tier >= 1 && tier <= 5 ? tier : 3
+    return block.deposit?.tier === 0 ? COAL_DEPOSIT : block.deposit?.tier ?? 0
 }
 
 const blockAtlasCells = terrainCoverPatterns[terrainCoverPatterns.length - 1].origins

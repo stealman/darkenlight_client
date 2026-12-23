@@ -19,8 +19,15 @@
             <small v-if="terrainEditMode === 'terrain' && selectedTerrain === 0" class="gm-editor__hint gm-editor__full">Hold Shift to lower the terrain.</small>
         </fieldset>
 
-        <fieldset class="gm-editor__fields">
-            <legend>Surface</legend>
+        <div v-if="indoorTerrain" class="cavern-tools" role="group" aria-label="Cavern brush">
+            <button type="button" class="dialog-button" :aria-pressed="terrainEditMode === 'terrain'"
+                @click="selectTerrain(selectedTerrain)">Surface</button>
+            <button type="button" class="dialog-button" :aria-pressed="terrainEditMode === 'minable'"
+                @click="selectMinable(selectedMinable)">Ore veins</button>
+        </div>
+
+        <fieldset v-if="!indoorTerrain || terrainEditMode === 'terrain'" class="gm-editor__fields">
+            <legend>{{ indoorTerrain ? 'Cavern terrain' : 'Surface' }}</legend>
             <div v-if="indoorTerrain" class="cavern-terrain-picker gm-editor__full">
                 <div v-for="row in cavernRows" :key="row[0].id" class="cavern-terrain-row" role="group" :aria-label="row[0].name">
                     <button v-for="terrain in row" :key="terrain.id" type="button" class="dialog-button"
@@ -41,17 +48,17 @@
             </div>
         </fieldset>
 
-        <fieldset v-if="!indoorTerrain" class="gm-editor__fields">
-            <legend>Mining</legend>
-            <label class="gm-editor__field">
-                Resource
-                <select v-model="selectedMinable" @focus="selectMinableMode()">
-                    <option value="">None</option>
-                    <option value="C">Coal</option>
-                    <option v-for="option in minableOptions" :key="option.value" :value="option.value">{{ option.label }}</option>
-                </select>
-            </label>
-            <button type="button" class="dialog-button" :aria-pressed="terrainEditMode === 'minable'" @click="selectMinableMode()">Mining brush</button>
+        <fieldset v-else class="gm-editor__fields vein-picker">
+            <legend>Resource</legend>
+            <button v-for="ore in minableOptions" :key="ore.marker" type="button" class="dialog-button vein-option"
+                :aria-pressed="terrainEditMode === 'minable' && selectedMinable === ore.marker"
+                @click="selectMinable(ore.marker)">
+                <img :src="`/images/items/resources/ore/${ore.tier ? ore.name.toLowerCase() + '_ore' : 'coal'}.png`" alt="">
+                {{ ore.name }}
+            </button>
+            <button type="button" class="dialog-button" :aria-pressed="terrainEditMode === 'minable' && !selectedMinable"
+                @click="selectMinable('')">Erase vein</button>
+            <small class="gm-editor__hint gm-editor__full">Cavern floors only · {{ DEPOSIT_CAPACITY }} pieces per tile</small>
         </fieldset>
 
         <div class="gm-editor__actions">
@@ -67,6 +74,8 @@ import { BEIGE_STONE_PATH_TERRAIN_SELECTION, GMManager, STONE_PATH_TERRAIN_SELEC
 import { muddyDirtPatterns, terrainCoverPatterns, TERRAIN_ATLAS_TILES } from '@/babylon/world/terrainAtlasPlacement'
 import { terrainTextureUrls } from '@/babylon/world/terrainTextureUrls'
 import { CAVERN_VOID, CAVERN_WATER, cavernTerrainRows } from '@game/world/cavernTerrain'
+import { deposits } from '@game/world/oreDeposits'
+import { DEPOSIT_CAPACITY } from '@game/game/mechanics/gathering'
 import { computed } from 'vue'
 
 const terrainHasUnsavedChanges = GMManager.terrainHasUnsavedChanges
@@ -81,10 +90,7 @@ const cavernRows = cavernTerrainRows.map(row => [
     {id: row.wall.id === CAVERN_VOID ? VOID_TERRAIN_SELECTION : row.wall.id, name: 'WALLS'},
     {id: row.depths.id, name: 'DEPTHS'},
 ])
-const minableOptions = Array.from({ length: 5 }, (_, index) => ({
-    value: `M${index + 1}`,
-    label: `Ore ${index + 1}`
-}))
+const minableOptions = [...deposits].sort((a, b) => a.displayOrder - b.displayOrder)
 const terrains = [
     { id: 2, name: 'Grass', atlas: terrainTextureUrls.grass },
     { id: 1, name: 'Dirt', atlas: terrainTextureUrls.dirt, soil: true },
@@ -100,7 +106,8 @@ const terrains = [
 ]
 
 const toolName = computed(() => {
-    if (terrainEditMode.value === 'minable') return 'Paint mining resources'
+    if (terrainEditMode.value === 'minable') return selectedMinable.value
+        ? `Paint vein · ${deposits.find(d => d.marker === selectedMinable.value)?.name}` : 'Erase veins'
     if (selectedTerrain.value === 0) return 'Edit elevation'
     return 'Paint terrain'
 })
@@ -123,12 +130,42 @@ const selectTerrain = (id) => {
     selectedTerrain.value = id
 }
 
-const selectMinableMode = () => {
+const selectMinable = marker => {
+    selectedMinable.value = marker
     terrainEditMode.value = 'minable'
 }
 </script>
 
 <style scoped>
+.cavern-tools {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 0.4rem;
+}
+
+.gm-editor__fields.vein-picker {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 6.75rem), 1fr));
+    align-items: stretch;
+    gap: 0.35rem;
+}
+
+.gm-editor .vein-picker .dialog-button.vein-option {
+    display: flex;
+    padding-inline: 0.3rem;
+    font-size: min(var(--font-small), 0.82rem);
+    letter-spacing: normal;
+    white-space: nowrap;
+    align-items: center;
+    gap: 0.25rem;
+    justify-content: flex-start;
+}
+
+.vein-option img {
+    width: 1.15rem;
+    height: 1.15rem;
+    object-fit: contain;
+}
+
 .cavern-terrain-picker {
     display: grid;
     gap: 0.35rem;

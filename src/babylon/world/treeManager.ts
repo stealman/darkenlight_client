@@ -27,7 +27,7 @@ import type { TreeSnowFootprint, TreeSnowRegion } from './trees/treeGroundSurfac
 import { clearShrubPressure, shrubMotion } from './foliageMotion'
 import type { TreePlacement, TreeRenderer } from './trees/treeRenderer'
 import type { Shrub } from './statics/objects/shrubs'
-import { castsLocalTreeShadow, TREE_NIGHT_FILL, TREE_SHADER, TREE_SPECIES_BY_TYPE, TREE_VARIANT_COUNT, WORLD_TREE_TYPES } from './trees/treeSpecies'
+import { castsLocalTreeShadow, requiresTreePrefab, TREE_NIGHT_FILL, TREE_SHADER, TREE_SPECIES_BY_TYPE, TREE_VARIANT_COUNT, WORLD_TREE_TYPES } from './trees/treeSpecies'
 import type { TreeSurfaceDetail } from './trees/treeSpecies'
 
 const baseTreeFeatures = TREE_SHADER.lighting | TREE_SHADER.reveal
@@ -219,11 +219,11 @@ export const TreeManager = {
         const position = new Vector3(x, (tile?.height ?? 0) + .5, z)
         // Include subareas (settlement, camp) inside Frostmere Isle.
         const areas = WorldAreaManager.worldId === 1 ? WorldAreaManager.index.getChainAt(x, z) : undefined
-        const frost = areas?.some(area => area.id === 1)
+        const usePrefab = requiresTreePrefab(species) || areas?.some(area => area.id === 1)
         const darkBark = (species === 'twisted' || species === 'autumn') && !!areas?.some(area => area.id === 3) // Greyvein Cemetery
-        const prefabTurn = frost ? Math.floor(variation.unit(0, 5) * 4) : undefined
+        const prefabTurn = usePrefab ? Math.floor(variation.unit(0, 5) * 4) : undefined
         const snowy = !!tile?.snowed
-        const count = frost ? TREE_PREFAB_COUNT : TREE_VARIANT_COUNT
+        const count = usePrefab ? TREE_PREFAB_COUNT : TREE_VARIANT_COUNT
         const preferredSlot = Math.floor(variation.unit(0) * count)
         let variantSlot = preferredSlot
         if (previous && TREE_SPECIES_BY_TYPE.get(previous.type) === species && previous.variantSlot < count) variantSlot = previous.variantSlot
@@ -245,7 +245,7 @@ export const TreeManager = {
                 if (nearbyVariantDistances[variantSlot] === Infinity) break
             }
         }
-        const variant = prefabTurn !== undefined ? worldTreePrefab(species, variantSlot, prefabTurn, snowy, foliage, darkBark)
+        const variant = usePrefab ? worldTreePrefab(species, variantSlot, prefabTurn!, snowy, foliage, darkBark)
             : variants.get(species, variantSlot, foliage === defaultFoliage ? undefined : foliage)
         const visualSize = scale * WORLD_TREE_TYPES[species].scale
         const model = variant.models[Settings.detailLevel.name as TreeSurfaceDetail]

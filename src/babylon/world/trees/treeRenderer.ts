@@ -47,10 +47,11 @@ type PackedTree = TreeRevealEntry & {
 
 const SHAPE_BITS = {wood3: 1, wood6: 2, wood16: 4, leaf: 8, needles: 16, needlesShadow: 32,
     foliageCard: 64, birchCard: 128, roundedFoliageCard: 256, coniferCard: 512, snowCap: 1024,
-    boughShadow: 2048} satisfies Record<TreeShape, number>
+    boughShadow: 2048, rareCard: 4096} satisfies Record<TreeShape, number>
 function foliageAtlasForShape(shape: TreeShape) {
     if (shape === 'foliageCard' || shape === 'roundedFoliageCard') return 'standard'
     if (shape === 'birchCard') return 'birch'
+    if (shape === 'rareCard') return 'rare'
     if (shape === 'coniferCard' || shape === 'boughShadow') return 'conifer'
     return undefined
 }

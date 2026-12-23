@@ -1,3 +1,4 @@
+import {deposits} from '@game/world/oreDeposits'
 import { createTerrainFoliageRenderer } from "./terrainFoliageRenderer"
 import { createGrassRenderer } from '@/babylon/world/grassRenderer'
 import type { GrassDetail, GrassTuft } from '@/babylon/world/grassRenderer'
@@ -331,7 +332,7 @@ export function createTerrainPreview(
             const bank = isPondBankTile(x, z)
             const block = new MapBlock(height, bank ? MUDDY_DIRT : surface % 100)
             block.snowed = !bank && surface >= 100 && surface < 1000
-            block.setMinable(!bank && surface >= 2000 ? 'C' : !bank && surface >= 1000 ? 'M' : null)
+            if (!bank && surface >= 1000) block.deposit = deposits[surface >= 2000 ? 0 : 3]
             block.computeData()
             // Blend level surfaces in the preview while retaining a thin snow cap when shown alone.
             if (isPreviewSnow(surface) || (hasTransitions && isGrass(surface))) {

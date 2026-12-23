@@ -13,7 +13,7 @@ import type {ConversationPage} from '@game/game/story/conversation'
 import type {StoryPassageRestriction} from '@game/game/story/passageRestrictions'
 import type {MineCleanupState, NpcQuestMarker, NpcQuestState} from '@game/game/story/npcQuests'
 import {mineNestKey, type MineNestTarget} from '@game/game/story/mineCleanupNests'
-import {STARTER_MINE_ID, STARTER_MINE_EXIT_WORLD_ID} from '@game/game/story/starterMine'
+import {canMineOreInWorld, STARTER_MINE_ID, STARTER_MINE_EXIT_WORLD_ID} from '@game/game/story/starterMine'
 import {MyPlayer} from './myPlayer'
 
 const TREMOR_DURATION = 3.2
@@ -111,6 +111,9 @@ export const StoryManager = {
     characterProgressionLocked: computed(() => escapeQuestActive.value || phase.value !== null
         || (escapeQuest.value === 'completed' && conversation.value !== null)),
     npcQuestMarkers,
+    get oreMiningAvailable() {
+        return canMineOreInWorld(MyPlayer.worldId, mineCleanup.value?.status, MyPlayer.myChar?.className === 'GM')
+    },
     get mineNestTargets(): readonly MineNestTarget[] {
         return MyPlayer.worldId === STARTER_MINE_ID ? mineCleanup.value?.targets ?? noMineNests : noMineNests
     },

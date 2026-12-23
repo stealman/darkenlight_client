@@ -14,7 +14,7 @@ export const skillRankTranslationKeys: Partial<Record<number, string>> = {
     10: 'skills.ranks.grandmaster',
 }
 
-export type SkillCategoryKey = 'weapons' | 'armor' | 'utility' | 'gathering' | 'magic'
+export type SkillCategoryKey = 'weapons' | 'armor' | 'utility' | 'magic'
 
 export type SkillDefinition = {
     key: SkillKey
@@ -22,7 +22,7 @@ export type SkillDefinition = {
     translationKey: string
     descriptionTranslationKey: string
     bonusDescriptionTranslationKey?: string
-    bonusKind?: 'weaponAttack' | 'magicPower' | 'spellPower' | 'powerStrikeDamage' | 'preciseShotDamage' | 'armor' | 'campingRestingRegen' | 'bandageHealing' | 'mining'
+    bonusKind?: 'weaponAttack' | 'magicPower' | 'spellPower' | 'powerStrikeDamage' | 'preciseShotDamage' | 'armor' | 'campingRestingRegen' | 'bandageHealing'
     bonusTargetTranslationKey?: string
 }
 
@@ -51,12 +51,6 @@ export const UtilitySkillDefinitions: SkillDefinition[] = [
     {key: 'healing', category: 'utility', translationKey: 'skills.utility.healing', descriptionTranslationKey: 'skills.descriptions.healing', bonusKind: 'bandageHealing'},
 ]
 
-export const GatheringSkillDefinitions: SkillDefinition[] = [
-    {key: 'hunting', category: 'gathering', translationKey: 'skills.utility.hunting', descriptionTranslationKey: 'skills.descriptions.hunting'},
-    {key: 'lumberjacking', category: 'gathering', translationKey: 'skills.utility.lumberjacking', descriptionTranslationKey: 'skills.descriptions.lumberjacking'},
-    {key: 'mining', category: 'gathering', translationKey: 'skills.utility.mining', descriptionTranslationKey: 'skills.descriptions.mining', bonusKind: 'mining'},
-]
-
 export const SkillDefinitions: SkillDefinition[] = [
     ...PhysicalWeaponSkillDefinitions,
     {key: 'magicArrow', category: 'magic', translationKey: 'skills.magic.magicArrow', descriptionTranslationKey: 'actions.magicArrowDescription', bonusKind: 'spellPower'},
@@ -64,5 +58,4 @@ export const SkillDefinitions: SkillDefinition[] = [
     {key: 'healingSpell', category: 'magic', translationKey: 'actions.healingSpellName', descriptionTranslationKey: 'actions.healingSpellDescription', bonusKind: 'spellPower'},
     ...ArmorSkillDefinitions,
     ...UtilitySkillDefinitions,
-    ...GatheringSkillDefinitions,
 ]

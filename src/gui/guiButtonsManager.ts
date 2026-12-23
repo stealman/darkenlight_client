@@ -192,7 +192,7 @@ export const GuiButtonsManager = {
         const coveredBlocks = MyPlayer.myChar ? WorldDataManager.getCoveredBlocks(MyPlayer.myChar.pos, MyPlayer.myChar.getBoxSize()) : []
 
         // Show mining button if any covered block is mineable and the player has a mining tool available
-        const hasMineableCoveredBlock = coveredBlocks.some(block => block.minableCoal || block.minableOreAvailable)
+        const hasMineableCoveredBlock = StoryManager.oreMiningAvailable && coveredBlocks.some(block => !!block.deposit)
         this.opportunityButtons.get(GuiOpportunityActions.MINING.name)!.setVisible(
             hasMineableCoveredBlock && MyPlayer.hasWeaponTagInHandOrInventory(WeaponTags.MINING_TOOL)
         )
@@ -342,11 +342,12 @@ export const GuiButtonsManager = {
                 target = MyPlayer.nearFireplace
                 break
             case GuiOpportunityActions.MINING.name: {
+                if (!StoryManager.oreMiningAvailable) return Infinity
                 let closest = Infinity
                 const map = WorldDataManager.getBlockMap()
                 for (const coords of Utils.getCoveredBlocks(playerPos.x, playerPos.z, MyPlayer.myChar.getBoxSize())) {
                     const block = map[coords.x]?.[coords.z]
-                    if (!block || (!block.minableCoal && !block.minableOreAvailable)) continue
+                    if (!block?.deposit) continue
                     const dx = playerPos.x - coords.x
                     const dz = playerPos.z - coords.z
                     closest = Math.min(closest, dx * dx + dz * dz)
@@ -498,6 +499,7 @@ export const GuiButtonsManager = {
     },
 
     clickOnMiningButton() {
+        if (!StoryManager.oreMiningAvailable) return
         const hasMiningToolInHand = MyPlayer.myChar.getWeapon()?.hasWeaponTag(WeaponTags.MINING_TOOL)
         if (!hasMiningToolInHand) {
             const firstMiningToolInInventory = InventoryManager.inventory.find(

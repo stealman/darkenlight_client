@@ -8,7 +8,8 @@ import {loadLocalTerrainRenderData, localWorldMaps} from '@/local/worldBundle'
 import type {TerrainRenderData} from '@/babylon/world/terrainRenderData'
 import type {CavernSpiderSpawn} from '@/babylon/world/rockyCavernSurface'
 import {TileFlags, type CompiledMap, type CompiledTile} from '@game/runtime/compiledMap'
-import {CAVERN_DEFAULT_HEIGHT} from '@game/world/cavernTerrain'
+import {deposits, depositsByMarker, type Deposit} from '@game/world/oreDeposits'
+import {CAVERN_DEFAULT_HEIGHT, cavernTerrainForType} from '@game/world/cavernTerrain'
 import type {CavernRandomization} from '@game/world/cavernRandomization'
 import {cavernRandomizationConfig, type CavernRandomizationConfig} from '@/babylon/world/cavernRandomization'
 import type {WorldArea} from './worldAreas'
@@ -179,11 +180,11 @@ export class WorldData {
         return size > 0 && this.terrainSceneryChunks.has((x - x % size) * this.worldSize + z - z % size)
     }
 
-    constructor(size: number, compiled?: CompiledMap, indoor = false) {
+    constructor(size: number, compiled?: CompiledMap, private readonly indoor = false) {
         this.worldSize = size
         if (compiled) {
             if (compiled.width < size || compiled.depth < size) throw new Error('Compiled terrain is smaller than its world')
-            const palette = compiled.palette.map(MapBlock.fromCompiledTile)
+            const palette = compiled.palette.map(tile => MapBlock.fromCompiledTile(tile, indoor))
             this.originalBlocks = new WeakSet(palette)
             this.blockMap = Array.from({length: size}, (_, x) =>
                 Array.from({length: size}, (_, z) => palette[compiled.indices[x * compiled.depth + z]]))
@@ -220,7 +221,7 @@ export class WorldData {
                 } else if (data[4] === 'B') {
                     mapBlock.beigeStonePath = true
                 }
-                mapBlock.setMinable(data[5])
+                if (this.indoor) mapBlock.deposit = depositsByMarker.get(data[5])
             }
         }
         this.computeBlockDataInArea(mapChunk.x - 1, mapChunk.z - 1, mapChunk.x + mapChunk.blockMap.length, mapChunk.z + mapChunk.blockMap[0].length)
@@ -228,7 +229,7 @@ export class WorldData {
     }
 
     consumeMapUpdate(changes: MapBlockDataChange[], cavernTerrainVariant?: string) {
-        this.renderRevision++
+        let terrainChanged = !this.indoor || this.cavernTerrainVariant !== cavernTerrainVariant
         this.cavernTerrainVariant = cavernTerrainVariant
         for (const change of changes) {
             const data = change.data.split(":")
@@ -238,6 +239,7 @@ export class WorldData {
             // makes the terrain renderer treat it as a regular plane without
             // a matching UV entry until the next relog.
             const block = new MapBlock(parseInt(data[0]), parseInt(data[1]))
+            const previous = this.blockMap[change.x][change.z]
             this.blockMap[change.x][change.z] = block
 
             // Planes are marked with "P" at the end
@@ -255,8 +257,11 @@ export class WorldData {
             }
             block.stonePath = data[4] === "R"
             block.beigeStonePath = data[4] === 'B'
-            block.setMinable(data[5])
+            if (this.indoor) block.deposit = depositsByMarker.get(data[5])
+            if (!block.equals(previous)) terrainChanged = true
         }
+        // A vein changes independently of the baked cavern geometry.
+        if (terrainChanged) this.renderRevision++
 
         for (const change of changes) {
             this.computeBlockDataInArea(change.x - 1, change.z - 1, change.x + 1, change.z + 1)
@@ -294,16 +299,16 @@ export class MapBlock {
     snowed: boolean = false
     stonePath: boolean = false
     beigeStonePath: boolean = false
-    minableCoal: boolean
-    minableOre: number | null
-    minableOreAvailable: boolean = false
+    deposit?: Deposit
 
-    static fromCompiledTile(tile: CompiledTile): MapBlock {
+    static fromCompiledTile(tile: CompiledTile, indoor: boolean): MapBlock {
         const block = new MapBlock(tile.height, tile.flags & TileFlags.deep ? 51 : tile.type)
         block.snowed = !!(tile.flags & TileFlags.snow)
         block.stonePath = !!(tile.flags & TileFlags.stone)
         block.beigeStonePath = !!(tile.flags & TileFlags.beige)
-        block.setMinable(tile.flags & TileFlags.coal ? 'C' : tile.ore > 0 ? `M${tile.ore}` : null)
+        if (indoor && cavernTerrainForType(tile.type)?.kind === 'floor') {
+            block.deposit = tile.flags & TileFlags.coal ? deposits[0] : tile.ore ? deposits[tile.ore] : undefined
+        }
         block.computeData()
         return block
     }
@@ -348,31 +353,6 @@ export class MapBlock {
         }
 
         return this.totalHeight
-    }
-
-    setMinable(minable: undefined | string | null) {
-        this.minableCoal = minable === 'C'
-        this.minableOreAvailable = minable?.startsWith('M') === true
-        this.minableOre = null
-
-        if (minable) {
-            const oreTier = parseInt(minable.substring(1))
-            if (this.minableOreAvailable && Number.isInteger(oreTier)) {
-                this.minableOre = oreTier
-            }
-        }
-    }
-
-    getMinableValue(): string | null {
-        if (this.minableCoal) {
-            return 'C'
-        }
-
-        if (this.minableOreAvailable) {
-            return this.minableOre ? `M${this.minableOre}` : 'M'
-        }
-
-        return null
     }
 
     equals(other: MapBlock) {

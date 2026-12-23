@@ -8,8 +8,8 @@
         <fieldset v-if="!indoor && (editingTree || selectedTree > 0)" class="gm-editor__fields gm-editor__fields--compact">
             <legend>Tree appearance</legend>
             <label class="gm-editor__field">
-                Level (1–5)
-                <input ref="treeLevelInput" v-model.number="GMManager.treeLevel.value" type="number" min="1" max="5" step="1"
+                Level (1–{{ WOOD_BY_TREE_LEVEL.length }})
+                <input ref="treeLevelInput" v-model.number="GMManager.treeLevel.value" type="number" min="1" :max="WOOD_BY_TREE_LEVEL.length" step="1"
                     @change="GMManager.saveTreeLevel()" @keydown.m.exact.prevent="moveFromLevelInput">
             </label>
             <template v-if="editedTreeType">
@@ -170,6 +170,7 @@
 <script setup>
 
 import { GMManager } from '@/gm/GM'
+import { WOOD_BY_TREE_LEVEL } from '@game/game/mechanics/gathering'
 import { TREE_SPECIES, WORLD_TREE_TYPES } from '@/babylon/world/trees/treeSpecies'
 import { computed, ref, watch, nextTick } from 'vue'
 import { TreeManager } from '@/babylon/world/treeManager'

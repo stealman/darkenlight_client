@@ -157,18 +157,10 @@ export type HealerTreatmentMessage = {id: number, worldId: number}
 export type PhysicalWeaponSkillKey = 'swords' | 'axes' | 'maces' | 'polearms' | 'bows' | 'wands' | 'staves'
 export type ArmorSkillKey = 'leatherArmor' | 'chainArmor' | 'plateArmor' | 'shields'
 export type UtilitySkillKey = 'camping' | 'healing' | 'cooking'
-export type GatheringSkillKey = 'mining' | 'lumberjacking' | 'hunting'
 export type CombatSkillKey = 'powerStrike' | 'preciseShot'
-export type SkillKey = PhysicalWeaponSkillKey | ArmorSkillKey | UtilitySkillKey | GatheringSkillKey | CombatSkillKey | 'magicArrow' | 'burningFlames' | 'healingSpell'
+export type SkillKey = PhysicalWeaponSkillKey | ArmorSkillKey | UtilitySkillKey | CombatSkillKey | 'magicArrow' | 'burningFlames' | 'healingSpell'
 
 export interface SkillProgressTO {
-    maxWoodResourceKey?: string
-    maxMiningOreResourceKey?: string
-    maxHuntingHideResourceKey?: string
-    maxHuntingBowstringResourceKey?: string
-    lumberjackingCapacityPreservationPercent?: number
-    lumberjackingStaminaReductionPercent?: number
-    miningStaminaReductionPercent?: number
     rank: number
     experience: number
     currentExperienceRequired?: number
@@ -687,6 +679,10 @@ export interface StoryActorPoseData {
     id: number
     worldId: number
     pose: import('@game/game/storyManager').StoryActorPose | null
+}
+
+export interface NpcActivityData extends StoryActorPoseData {
+    equipment: import('@game/npc/npc').NpcEquipment
 }
 
 export interface MonsterAggroAlertData {

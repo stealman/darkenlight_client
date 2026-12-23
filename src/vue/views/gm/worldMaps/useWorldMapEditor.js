@@ -77,7 +77,7 @@ export function useWorldMapEditor({
     const minimumHeight = computed(() => indoorMap.value ? 0 : 1)
     const mapTypes = computed(() => indoorMap.value
         ? allMapTypes.filter(({id}) => id !== 'surface' && id !== 'biome')
-        : allMapTypes)
+        : allMapTypes.filter(({id}) => id !== 'gathering'))
     const requestedMapType = ref(initialMapView?.mapType ?? 'terrain')
     const selectedMapType = computed({
         get: () => mapTypes.value.some(({id}) => id === requestedMapType.value) ? requestedMapType.value : 'terrain',

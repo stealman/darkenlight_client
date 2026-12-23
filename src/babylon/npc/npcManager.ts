@@ -3,6 +3,7 @@ import { ViewportManager } from '@/utils/viewport'
 import { MyPlayer } from '@/data/myPlayer'
 import { Utils } from '@/utils/utils'
 import { TargetingManager } from '@/gui/targettingManager'
+import type { NpcActivityData } from '@/network/messageIfs'
 
 let npcModels: typeof import('@/babylon/npc/npc')
 
@@ -145,6 +146,18 @@ export const NpcManager = {
         npc.clearMovementTarget()
         npc.stopMovementLocally()
         npc.setLookAngle(data[3] - Math.PI / 4)
+    },
+
+    applyNpcActivity(data: NpcActivityData) {
+        if (MyPlayer.worldId !== data.worldId) return
+        const npc = this.npcs.get(data.id)
+        if (!npc) return
+        npc.storyPose = data.pose ?? undefined
+        const previousWeapon = npc.equipment.weapon
+        const weapon = data.equipment.weapon
+        if (previousWeapon?.modelId !== weapon?.modelId || previousWeapon?.materialId !== weapon?.materialId) {
+            npc.changeAppearance(npc.bodyType, data.equipment)
+        }
     },
 
     applyNpcData(npc: Npc, data: any) {

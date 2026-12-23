@@ -14,8 +14,9 @@ import { TREE_BARK_SAMPLE, treeBarkTextures } from './treeBark'
 import { configureTreeReveal, TREE_REVEAL_COVERAGE } from './treeReveal'
 import type { TreeSurfaceDetail } from './treeSpecies'
 
-const PALETTE = ['#695741', '#ded1b5', '#cc933a', '#71503a', '#626b46', '#566348', '#677148', '#403530']
-type FoliageAtlas = 'standard' | 'birch' | 'conifer'
+const PALETTE = ['#695741', '#ded1b5', '#cc933a', '#71503a', '#626b46', '#566348', '#677148', '#403530',
+    '#753d39', '#dca32e', '#352630', '#d1d49a', '#a6cafb']
+type FoliageAtlas = 'standard' | 'birch' | 'conifer' | 'rare'
 const foliageAtlases = new WeakMap<Scene, Partial<Record<FoliageAtlas, Texture>>>()
 const CARD_COLOR = 'clamp(treeFoliageSample.rgb * vTreeColor, 0.0, 1.0)'
 const SHAPE_ATTRIBUTES = ['treeSurface', 'treeStyle', 'treeShape', 'treeJointA', 'treeJointB']
@@ -235,7 +236,7 @@ export function createTreeMaterial(scene: Scene, detail: TreeSurfaceDetail, feat
     }
     if (wind) {
         material.AddUniform('treeWind', 'vec4', wind)
-        const needle = foliageAtlas === 'conifer' ? '1.0' : foliageAtlas === 'birch' ? '0.0' : 'needleCard'
+        const needle = foliageAtlas === 'conifer' ? '1.0' : foliageAtlas === 'standard' ? 'needleCard' : '0.0'
         // Use the branch attachment for a shared phase and distance across its vertices.
         // The slow gust travels across the canopy, the smaller flutter varies by spray.
         worldMotion += `
@@ -286,7 +287,14 @@ export function createTreeMaterial(scene: Scene, detail: TreeSurfaceDetail, feat
         float foliageCutoff = ${lighting ? '.28' : '.18'};
         vTreeColor *= mix(.78, 1.12, smoothstep(.0, 1.14, position.z));
         vTreeColor -= .66 * max(vTreeColor - 1.24, vec3(0.0));
+        ` : foliageAtlas === 'rare' ? `
+        vec2 tile = vec2(mod(treeStyle.x, 3.0), floor(treeStyle.x / 3.0));
+        float foliageCutoff = .39;
+        vTreeColor *= mix(.74, 1.12, smoothstep(.0, 1.12, position.z));
         ` : foliageAtlas === 'birch' ? `
+        if (abs(treeStyle.x - ${TREE_SPECIES.willow.foliage}.0) < .5) {
+            vTreeColor *= vec3(.91, 1.04, 1.28) * mix(.83, 1.11, position.z * .8);
+        }
         if (abs(treeStyle.x - ${DARK_BARK}.0) < .5) vTreeColor *= vec3(.63, .41, .47)
             * mix(.74, 1.0, fract(treeShape.z * .57));
         float tileIndex = floor(fract(treeShape.z * .37) * 4.0);
@@ -309,7 +317,7 @@ export function createTreeMaterial(scene: Scene, detail: TreeSurfaceDetail, feat
         if (shrubCard) tile = vec2(1.0, 0.0);
         `}
         vec2 uv = vec2(treeSurface.y * .8, treeSurface.x / 1.76 + .5);
-        vTreeFoliage = vec3((tile + mix(vec2(.002), vec2(.998), uv)) * .5, foliageCutoff);
+        vTreeFoliage = vec3((tile + mix(vec2(.002), vec2(.998), uv)) / vec2(${foliageAtlas === 'rare' ? '3.0' : '2.0'}, 2.0), foliageCutoff);
         ` : snowCap ? `
         float ripple = sin(treeShape.z + position.z * 12.0 + position.x * 5.0);
         positionUpdated.xz += vec2(.095 * ripple, .061 * sin(treeShape.z * 2.3 + position.x * 7.0 + position.z * 9.0));
@@ -397,6 +405,8 @@ export function createTreeMaterial(scene: Scene, detail: TreeSurfaceDetail, feat
                 float mature = smoothstep(.015, .085, vTreeSurface.z);
                 vec3 tone = mix(vec3(.16, .11, .09), vec3(1.0, 1.08, 1.25), mature);
                 tint = barkTexel * barkTexel * sqrt(tint) * tone;
+            } else if (vTreeWeather.z >= ${TREE_SPECIES.cherry.bark}.0) {
+                tint *= .20 + 4.1 * barkLuma * barkLuma;
             } else {
                 float treeTone = .72 + .64 * sqrt(dot(tint, vec3(.22, .71, .07)));
                 vec3 barkColor = barkTexel * barkTexel * vec3(1.00, 1.08, 1.17);
@@ -490,11 +500,21 @@ export function createTreeMaterial(scene: Scene, detail: TreeSurfaceDetail, feat
     if (wood) getTreeGroundSurface(scene).configure(material)
     const inputTint = cards ? `(${CARD_COLOR} * ${CARD_COLOR})` : 'vTreeColor'
     if (material instanceof PBRCustomMaterial) {
-        if (nightFill) {
-            material.AddUniform('treeNightFill', 'vec2', nightFill)
-            const fill = foliageAtlas === 'conifer' ? 'treeNightFill.y * .75' : 'treeNightFill.y'
-            material.Fragment_Before_Fog(`finalColor.rgb += surfaceAlbedo * treeNightFill.x * ${fill};`)
-        }
+        if (nightFill) material.AddUniform('treeNightFill', 'vec2', nightFill)
+        const fill = foliageAtlas === 'conifer' ? 'treeNightFill.y * .75' : 'treeNightFill.y'
+        const glow = foliageAtlas === 'rare' ? `
+            // The silver and blue sprays occupy the first two cells of the upper row.
+            if (vTreeFoliage.y > .5 && vTreeFoliage.x < .66667) {
+                finalColor.rgb += surfaceAlbedo * (vTreeFoliage.x < .33333 ? .13 : .34);
+            }` : wood ? `
+            if (abs(vTreeWeather.z - ${TREE_SPECIES.ethereal.bark}.0) < .5) {
+                float phase = vTreeSurface.x * 18.84956 + 1.2 * sin(vTreeSurface.y * 3.2)
+                    + .45 * sin(vTreeSurface.y * 8.7);
+                float vein = smoothstep(.88, 1.0, sin(phase)) * smoothstep(.04, .16, vTreeSurface.z);
+                finalColor.rgb += vec3(.05, .49, .85) * (.08 + vein);
+            }` : ''
+        if (nightFill || glow) material.Fragment_Before_Fog(
+            (nightFill ? `finalColor.rgb += surfaceAlbedo * treeNightFill.x * ${fill};` : '') + glow)
         material.Fragment_Before_Lights(hasSurface
             ? `surfaceAlbedo *= treeSurfaceColor(vPositionW, geometricNormalW, normalW, ${inputTint});`
             : `surfaceAlbedo *= ${inputTint};`)

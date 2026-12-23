@@ -20,6 +20,67 @@ const waterLayout = load('cavernWaterLayout', {
     '../../../../../server/darkenlight_server/src/world/cavernTerrain': terrainDefinitions,
 })
 
+test('cavern ore follows live tiles without overwriting tree ground or shadows', () => {
+    const {deposits} = load('../../server/darkenlight_server/src/world/oreDeposits')
+    const {CavernOreVeins} = load('cavernOreVeins', {'./terrainNoiseShader': load('terrainNoiseShader')})
+    const {TerrainStepField} = load('terrainStepField', {
+        './fightSplatShader': load('fightSplatShader'),
+        '@babylonjs/core': {
+            Texture: {}, Constants: {},
+            RawTexture: {CreateRTexture: (data, width, height) => ({
+                data, getSize: () => ({width, height}), dispose() {}, getInternalTexture() {},
+            })},
+        },
+    })
+    let uploads = 0
+    const field = new TerrainStepField({}, {
+        getCaps: () => ({maxTextureSize: 4096}), updateTextureData: () => uploads++,
+    })
+    field.updateTreeGround(new Uint8Array([5, 0, 0, 255]), 1, 1)
+    field.updateContactShadow(new Uint8Array([255]), 1, 1)
+    const firstOreRow = field.treeGroundStartRow
+    const floor = {}
+    const veins = new CavernOreVeins({}, new Set([floor]), field)
+    const material = {AddUniform() {}, AttachAfterBind() {}, Fragment_Definitions() {}, Fragment_Before_FragColor() {}}
+    veins.configureBlocks(material)
+    const windowFor = mesh => {
+        let window
+        material.AttachAfterBind(mesh, {setTexture() {}, setFloat4: (name, ...values) => { window = values }})
+        return window
+    }
+    const map = [[{deposit: deposits[0]}], [{deposit: deposits[1]}]]
+    const bounds = {minX: -2, minZ: -1, maxX: 3, maxZ: 3}
+    veins.update(1001, map, bounds)
+    const [left, top, size] = windowFor(floor)
+    const stride = field.texture.getSize().width
+    const start = firstOreRow * stride - top * size - left
+    assert.ok(field.texture.data[start] & 63, 'coal differs from bare rock')
+    const iron = field.texture.data[start + 1]
+    assert.ok(iron)
+    assert.equal(windowFor({})[2], 0, 'unrelated meshes sharing the material stay bare')
+    veins.update(1001, undefined, bounds)
+    assert.equal(windowFor(floor)[2], 0, 'a locked mine has no visible ore')
+    veins.update(1001, map, bounds)
+    assert.deepEqual(windowFor(floor), [left, top, size, 1001])
+    const before = uploads
+    veins.update(1001, map, {...bounds, minX: -1})
+    assert.equal(uploads, before)
+    assert.deepEqual(windowFor(floor), [left, top, size, 1001])
+    delete map[0][0].deposit
+    veins.update(1001, map, bounds)
+    assert.equal(uploads, before + 1)
+    assert.equal(field.texture.data[start], 0)
+    assert.equal(field.texture.data[start + 1], iron)
+    map[1][0].deposit = deposits[3]
+    veins.update(1001, map, bounds)
+    assert.notEqual(field.texture.data[start + 1], iron)
+    assert.equal(field.texture.data[field.treeGroundStartRow * stride], 5)
+    assert.equal(field.texture.data[(field.treeGroundStartRow + 1) * stride], 1)
+    delete map[1][0].deposit
+    veins.update(1001, map, bounds)
+    assert.equal(windowFor(floor)[2], 0)
+})
+
 test('cavern entrances open only the middle lanes of the rotated footprint', () => {
     const chunks = load('cavernChunks')
     const {placeCavernEntrances, joinCavernEntranceToWall, buildCavernEntranceRock} = load('cavernEntrances', {

@@ -8,7 +8,7 @@ const descriptionKeys: Record<number, string> = {
     231: 'coarseBowstring', 232: 'fineBowstring', 233: 'superiorBowstring',
     234: 'spiderSilkBowstring', 235: 'unicornManeBowstring', 236: 'demonicBowstring',
     311: 'hide', 312: 'hide', 313: 'hide', 314: 'hide', 315: 'hide',
-    301: 'meat', 302: 'wool', 303: 'cloth', 351: 'steak', 352: 'steak', 353: 'steak',
+    301: 'meat', 302: 'wool', 303: 'cloth', 351: 'meal', 352: 'meal', 353: 'meal', 354: 'meal',
     361: 'cookingIngredient', 362: 'cookingIngredient', 363: 'cookingIngredient',
     364: 'cookingIngredient', 365: 'cookingIngredient', 366: 'cookingIngredient', 367: 'cookingIngredient', 368: 'cookingIngredient',
     1031: 'emptyPotion', 1032: 'emptyPotion', 1033: 'emptyPotion',

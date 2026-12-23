@@ -286,9 +286,9 @@ export const FoliageManager = {
 
     getTerrainIndex(block: MapBlock): number {
         let type = block.type
-        if (block.minableCoal) {
+        if (block.deposit?.tier === 0) {
             type += 2000
-        } else if (block.minableOreAvailable) {
+        } else if (block.deposit) {
             type += 1000
         }
         if (block.snowed) {

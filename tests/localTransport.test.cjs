@@ -573,7 +573,7 @@ test('player movement skips static neighborhoods while gathering queries nearby 
         monstersAround: new Set(), npcsAround: new Set(), charactersAround: new Set(),
         // Accessing chunks would reproduce the old broad static scan.
         get chunksAround() { throw new Error('Player movement scanned static chunks') },
-        world: {trees: []}, treesNearby: new Set(),
+        world: {trees: [], isTreeHarvestable: candidate => candidate === tree}, treesNearby: new Set(),
     }
     CharacterVisibility.actualizeNearbyObjects.call(player)
     player.world.trees[10] = []

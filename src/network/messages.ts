@@ -306,8 +306,9 @@ export class GMTerrainChange implements Message {
     d: any
 
     constructor(data: Array<{x: number, z: number, height: number, type: number, snowed: boolean,
-        stonePath: boolean, beigeStonePath: boolean, minable: string | null}>) {
-        this.d = { changeType: "terrain", data: data }
+        stonePath: boolean, beigeStonePath: boolean} | {x: number, z: number, minable: string | null}>,
+        changeType: 'terrain' | 'mining') {
+        this.d = {changeType, data}
     }
 }
 

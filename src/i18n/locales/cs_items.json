@@ -457,8 +457,8 @@
             "spiderSilkBowstring": "Tětiva spletená z lehkého a mimořádně pevného pavoučího hedvábí.",
             "unicornManeBowstring": "Zlatavě lesklá tětiva spletená z hřívy jednorožce.",
             "demonicBowstring": "Temná tětiva propletená rudými vlákny démonické síly.",
-            "meat": "Syrové maso. U táborového ohně z něj lze připravit steak.",
-            "steak": "Jídlo, které na 10 minut přidá sytost podporující regeneraci a snižující spotřebu výdrže v boji i many.",
+            "meat": "Syrové maso. S bramborami a solí z něj u táborového ohně připravíš steak s bramborem.",
+            "meal": "Na 10 minut zlepší regeneraci a sníží spotřebu výdrže při útocích.",
             "healingPotion": "Okamžitě doplní až {amount} bodů zdraví.",
             "manaPotion": "Okamžitě doplní až {amount} bodů many.",
             "staminaPotion": "Okamžitě doplní až {amount} bodů výdrže."
@@ -625,9 +625,10 @@
             "cloth": "Látka",
             "shear-sheep": "Ostříhat ovci",
 
-            "steak": "Steak",
+            "bread-with-garlic": "Chléb S Česnekem",
             "bread-with-cheese": "Chléb Se Sýrem",
             "steak-with-potatoes": "Steak S Bramborem",
+            "ginseng-soup": "Ženšenová Polévka",
             "salt": "Sůl",
             "bread": "Chléb",
             "potatoes": "Brambory",

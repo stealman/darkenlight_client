@@ -1,3 +1,4 @@
+import {CustomMaterial} from '@babylonjs/materials'
 import {Color3, Frustum, Matrix, Mesh, MeshBuilder, MultiMaterial, Plane, Ray, StandardMaterial, TransformNode, Vector3, VertexBuffer, VertexData} from '@babylonjs/core'
 import type {AbstractMesh, Camera, IndicesArray, LinesMesh} from '@babylonjs/core'
 import {cavernTerrainForType, cavernTileForType, isCavernWall, type CavernBiome} from '@game/world/cavernTerrain'
@@ -23,6 +24,8 @@ import {cavernWebLevelAt, type CavernRandomizationConfig} from './cavernRandomiz
 import {CAVERN_WEB_GROUP_SIZE, cavernRandom} from './cavernDecoration'
 import {CavernRegionStream} from './cavernRegionStream'
 import {buildCavernWaterGeometry, getCavernWaterLayout, type CavernWaterGeometry} from './cavernWaterLayout'
+import {CavernOreVeins} from './cavernOreVeins'
+import {StoryManager} from '@/data/storyManager'
 import {CavernWaterSurface} from './cavernWaterSurface'
 import {CavernReveal, CavernRevealChunk} from './cavernReveal'
 import {createCavernMistMaterial, createCavernRockMaterial} from './rockyCavern'
@@ -108,10 +111,12 @@ export class CavernWorldRenderer {
     private worldCenter: ChunkPosition = {x: 0, z: 0}
     private readonly decorationAhead: ChunkPosition = {x: 0, z: 0}
     private usage = 0
+    private readonly veins: CavernOreVeins
     surfaceRevision = 0
 
     constructor(private readonly parent: TransformNode) {
         const scene = parent.getScene()
+        this.veins = new CavernOreVeins(scene, this.pickable, StepMarksRenderer.field)
         this.origin = new TransformNode('cavernTerrainOrigin', scene)
         this.origin.parent = parent
         this.terrainReveal = new CavernReveal(this.origin)
@@ -134,7 +139,8 @@ export class CavernWorldRenderer {
             faceColors.push(shade, shade, shade, 1)
         }
         this.blockPrefab.setVerticesData(VertexBuffer.ColorKind, faceColors)
-        const material = new StandardMaterial('cavernEditBlocksMaterial', scene)
+        const material = new CustomMaterial('cavernEditBlocksMaterial', scene)
+        this.veins.configureBlocks(material)
         material.disableLighting = true
         material.fogEnabled = false
         material.emissiveColor = Color3.White()
@@ -396,6 +402,12 @@ export class CavernWorldRenderer {
             maxZ: align(localZ + ViewportManager.maxZ + EDGE_RESERVE) + size,
         }
         const key = [blockMode, bounds.minX, bounds.minZ, bounds.maxX, bounds.maxZ].join(':')
+        this.veins.update(worldId, StoryManager.oreMiningAvailable ? map : undefined, {
+            minX: center.x + ViewportManager.minX - EDGE_RESERVE,
+            minZ: center.z + ViewportManager.minZ - EDGE_RESERVE,
+            maxX: center.x + ViewportManager.maxX + EDGE_RESERVE + 1,
+            maxZ: center.z + ViewportManager.maxZ + EDGE_RESERVE + 1,
+        })
         if (this.window === key) return
         this.window = key
         this.blockMode = blockMode
@@ -539,6 +551,8 @@ export class CavernWorldRenderer {
         const scene = this.origin.getScene()
         const rock = createCavernRockMaterial(scene, mask, detail)
         const reveal = createCavernRockMaterial(scene, mask, detail, true)
+        this.veins.configureRock(rock)
+        this.veins.configureRock(reveal)
         addPartyLighting(reveal)
         addImpactLighting(reveal)
         addStaticShaderLighting(reveal)

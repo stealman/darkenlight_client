@@ -202,7 +202,7 @@ export function createTerrainPreviewGeometry(atlasTypes: readonly number[]) {
                         const [dx, dz] = WALL_DIRECTIONS[side]
                         const lowerBlock = map[x + dx][z + dz]
                         const lowerAtlas = lowerBlock.type !== ROCK && atlasTops.has(lowerBlock.type) && !lowerBlock.snowed
-                            && !lowerBlock.minableCoal && !lowerBlock.minableOreAvailable
+                            && !lowerBlock.deposit
                         return {
                             top: layer === 0 && !block.snowed ? top : undefined,
                             foot: (!isRock || (localBoundaries && lowerBlock.type === MUDDY_DIRT))

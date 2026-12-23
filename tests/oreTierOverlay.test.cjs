@@ -13,8 +13,10 @@ test('ore labels follow movement and world changes without viewport recalculatio
     const viewport = {visibleTileOffsets: [{x:0,z:0},{x:1,z:0}], getPositionOnScreen: p => ({x:p.x,y:p.z})}
     const deps = {
         '@babylonjs/core': {Vector3},
+        '@/i18n': {t: key => key},
         '@/data/worldDataManager': {WorldDataManager: {getBlockMap: () => map}},
-        '@/gm/GM': {GMManager: {}, GmTabs: {}},
+        '@/data/storyManager': {StoryManager: {oreMiningAvailable: true}},
+        '@/gm/GM': {GMManager: {indoorTerrain: {value:true}}, GmTabs: {}},
         '@/data/myPlayer': {MyPlayer: {myChar: {getWeapon: () => ({hasWeaponTag: () => true}), getPositionRounded: () => position}}},
         '@/utils/viewport': {ViewportManager: viewport},
         '@/data/items/item': {WeaponTags: {PICKAXE:'pickaxe'}},
@@ -27,12 +29,21 @@ test('ore labels follow movement and world changes without viewport recalculatio
     exports.GmOreTierOverlay.onFrame(ctx)
     assert.equal(labels.length,0)
     position = {x:10,z:20}
-    map = [];map[11]=[];map[11][20]={minableOre:3,totalHeight:0};map[10]=[];map[10][20]={minableOre:1,totalHeight:0}
+    map = [];map[11]=[];map[11][20]={deposit:{key:'ore-gold',name:'Gold'},totalHeight:0};map[10]=[];map[10][20]={deposit:{key:'ore-iron',name:'Iron'},totalHeight:0}
+    deps['@/data/storyManager'].StoryManager.oreMiningAvailable = false
+    exports.GmOreTierOverlay.onFrame(ctx)
+    assert.equal(labels.length,0)
+    deps['@/data/storyManager'].StoryManager.oreMiningAvailable = true
     exports.GmOreTierOverlay.onFrame(ctx)
     assert.equal(labels.length,1)
-    assert.deepEqual(labels.pop(),['3',11.5,20.5])
+    assert.deepEqual(labels.pop(),['items.resources.ore-iron',10,20])
     position = {x:11,z:20}
     exports.GmOreTierOverlay.onFrame(ctx)
     assert.equal(labels.length,1)
-    assert.deepEqual(labels.pop(),['3',11.5,20.5])
+    assert.deepEqual(labels.pop(),['items.resources.ore-gold',11,20])
+    position = {x:10,z:20}
+    deps['@/data/myPlayer'].MyPlayer.myChar.className = 'GM'
+    deps['@/gm/GM'].GMManager.gmPanelVisible = {value:true}
+    exports.GmOreTierOverlay.onFrame(ctx)
+    assert.deepEqual(labels, [['Iron',10,20], ['Gold',11,20]])
 })

@@ -1,13 +1,15 @@
 import { Matrix, Quaternion, Vector3 } from '@babylonjs/core'
 import { addModelPiece, makeWoodSpans, randomStream } from './treeGenerator'
 import type { TreeModel, TreePiece, TreeVariant } from './treeGenerator'
-import { DARK_BARK, TREE_DEFAULT_SEED, TREE_PROTOTYPE_FACE_BUDGET, TREE_SHAPE_FACES, TREE_SPECIES } from './treeSpecies'
+import { DARK_BARK, isRareTree, TREE_DEFAULT_SEED, TREE_PROTOTYPE_FACE_BUDGET, TREE_SHAPE_FACES, TREE_SPECIES } from './treeSpecies'
 import type { TreeSpecies, TreeSurfaceDetail } from './treeSpecies'
+import { rareTreePrefab } from './rareTreePrefab'
 import type { TreeFoliage } from '@game/world/treeAppearance'
 import conifers from './coniferPrefabs.json'
 import branches from './branchPrefabs.json'
+import willow from './willowPrefabs.json'
 
-const skeletons = {...conifers, ...branches}
+const skeletons = {...conifers, ...branches, willow}
 export const TREE_PREFAB_COUNT = skeletons.fir.length
 const limits = {LOW: 1800, MEDIUM: 3100, HIGH: 4900}
 const snowShare = {LOW: .15, MEDIUM: .21, HIGH: .28}
@@ -33,7 +35,7 @@ export function isConifer(kind: TreeSpecies) {
 
 function crown(kind: TreeSpecies, snowy: boolean, density: TreeFoliage) {
     const conifer = isConifer(kind)
-    const foliage = snowy && !conifer ? 'NONE' : density
+    const foliage = snowy && !conifer && !isRareTree(kind) ? 'NONE' : density
     return {foliage, snow: snowy && conifer && foliage !== 'NONE'}
 }
 
@@ -57,6 +59,7 @@ export function worldTreePrefab(kind: TreeSpecies, slot: number, turn: number, s
 export function treePrefab(kind: TreeSpecies, index: number, seed: number, snowy: boolean, density: TreeFoliage,
                            bark: number = TREE_SPECIES[kind].bark): TreeVariant {
     const slot = index % TREE_PREFAB_COUNT
+    if (isRareTree(kind)) return rareTreePrefab(kind, slot, seed, density)
     // Reshape Greyvein's skeleton before adding leaves. Extend the underground
     // ends a little further so the roots meet the rounded edges of terraces.
     const source = skeletons[kind][slot]
@@ -70,7 +73,7 @@ export function treePrefab(kind: TreeSpecies, index: number, seed: number, snowy
     const tiered = spruce || kind === 'fir'
     const {foliage, snow} = crown(kind, snowy, density)
     const sparseLayers = tiered ? {LOW: 1, MEDIUM: 3, HIGH: 3}
-        : pine ? {LOW: 2, MEDIUM: 3, HIGH: 4} : {LOW: 1, MEDIUM: 2, HIGH: 2}
+        : pine || kind === 'willow' ? {LOW: 2, MEDIUM: 3, HIGH: 4} : {LOW: 1, MEDIUM: 2, HIGH: 2}
     const next = randomStream(seed ^ Math.imul(slot + 1, 0x27d4eb2d))
     const range = (low: number, high: number) => low + (high - low) * next()
     // Keep the first view of the bent leader in profile in the ISO camera.
@@ -80,6 +83,36 @@ export function treePrefab(kind: TreeSpecies, index: number, seed: number, snowy
     const caps: TreePiece[][] = [[], []]
     let spread = 0
     const details: TreeSurfaceDetail[] = ['LOW', 'MEDIUM', 'HIGH']
+
+    function addWillowCrown(points: Vector3[], wood: ReturnType<typeof makeWoodSpans>) {
+        const primary = points.length === 5
+        if (primary || (foliage === 'NONE' && points.length === 3)) {
+            for (const part of wood) addModelPiece(models.SHADOW, part, 'wood3')
+        }
+        const tip = points[points.length - 1]
+        const bend = points[points.length - 2]
+        const heading = Math.atan2(tip.x - bend.x, tip.z - bend.z)
+        spread = Math.max(spread, Math.hypot(tip.x, tip.z) + .78)
+        // Keep the drape and the arched crown together even at the lowest detail.
+        const fall = Math.min(tip.y - .46, range(1.75, 3.04)) * (primary ? 1 : .86)
+        for (let j = 0; j < 9; j++) {
+            const arch = j % 3 === 1
+            const angle = heading + (j ? j * 2.4 + range(-.32, .32) : 0)
+            const pitch = arch ? range(-.49, .24) : range(.98, 1.44)
+            const rotation = Quaternion.RotationYawPitchRoll(angle, pitch, range(-1.22, 1.22))
+            const anchor = Vector3.Lerp(bend, tip, arch ? range(0, .35) : j ? next() : .81)
+            const scale = arch ? new Vector3(.69, .56, range(.86, 1.24))
+                : new Vector3(j ? range(.21, .35) : .43, .46, fall * (j ? range(.52, .94) : .85))
+            const card: TreePiece = {shape: 'birchCard', matrix: Matrix.Compose(scale, rotation, anchor),
+                radius: 0, length: scale.z, taper: arch ? .97 : range(.62, .94), grain: next() * 37,
+                palette: species.foliage, tint: range(.94, 1.28)}
+            if (foliage !== 'NONE') (sprays[j] ??= []).push(card)
+            if (!j && foliage !== 'NONE') {
+                const matrix = Matrix.Scaling(1.6, 1, 1).multiply(card.matrix)
+                addModelPiece(models.SHADOW, {...card, matrix}, card.shape)
+            }
+        }
+    }
 
     function addForkedCrown(points: Vector3[], trunk: boolean, wood: ReturnType<typeof makeWoodSpans>) {
         const primary = points.length === 5
@@ -218,7 +251,7 @@ export function treePrefab(kind: TreeSpecies, index: number, seed: number, snowy
         if (length > 1) caps[1].push(spray(.23, .29, .32, .55, side * flare, .11, -side * .19, .91, true))
     }
 
-    // Both Blender exports start with the leader and five roots. Forked trees then
+    // Blender skeletons start with the leader and five roots. Forked trees then
     // have a five-point primary limb followed by its three lateral forks.
     for (const [i, path] of paths.entries()) {
         const trunk = i === 0, root = i > 0 && i <= 5
@@ -243,7 +276,8 @@ export function treePrefab(kind: TreeSpecies, index: number, seed: number, snowy
             }
         }
         if (root) continue
-        if (!tiered) addForkedCrown(points, trunk, wood)
+        if (kind === 'willow') addWillowCrown(points, wood)
+        else if (!tiered) addForkedCrown(points, trunk, wood)
         else if (!trunk && points.length === 3) addTier(points)
     }
     for (const detail of details) {

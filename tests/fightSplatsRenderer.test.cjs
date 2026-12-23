@@ -53,7 +53,9 @@ test('cavern blood splats follow the streamed floor and are enabled in the caver
         Fragment_Definitions() {}, Fragment_Before_Lights() {}, Fragment_Custom_MetallicRoughness() {},
     }
     const uniforms = new Map()
-    TerrainStepField.prototype.configure.call({splatsActive: true}, material, {soil: '1.0', cavern: true})
+    const field = Object.create(TerrainStepField.prototype)
+    field.splatsActive = true
+    field.configure(material, {soil: '1.0', cavern: true})
     material.AttachAfterBind(null, {
         setTexture() {}, setFloat2() {}, setFloat: (name, value) => uniforms.set(name, value),
     })

@@ -19,7 +19,6 @@
     },
     "categories": {
       "magic": "Magic",
-      "gathering": "Resource Gathering",
       "weapons": "Weapons",
       "armor": "Armor",
       "utility": "Utility"
@@ -43,19 +42,12 @@
     },
     "utility": {
       "cooking": "Cooking",
-      "hunting": "Hunting",
-      "lumberjacking": "Lumberjacking",
-      "mining": "Mining",
       "camping": "Camping",
       "healing": "Healing"
     },
     "magic": {"magicArrow": "Magic Arrow"},
     "descriptions": {
       "cooking": "A skill for preparing meals.",
-      "hunting": "Hunting animals provides hides and material for bowstrings.",
-      "lumberjacking": "Allows harvesting different types of wood based on your skill rank and the tree rarity.",
-
-      "mining": "Allows you to mine ores of various materials, mine coal, and recognize deposit rarity up to your skill rank while holding a pickaxe.",
       "swords": "Allows you to equip and effectively use Swords in combat",
       "axes": "Allows you to equip and effectively use Axes in combat",
       "maces": "Allows you to equip and effectively use Maces in combat",
@@ -99,14 +91,6 @@
     "bonuses": {
       "cooking": "Reduces cooking time by {percent}.",
       "cookingSavings": "Saves {percent}% of cooking resources.",
-      "lumberjackingCapacityPreservation": "Adds a {percent}% bonus to tree yield.",
-      "lumberjackingMaxWood": "Allows harvesting wood up to {wood}.",
-      "miningMaxOre": "Allows mining ores up to {ore} and recognizing deposit rarity based on your skill rank.",
-      "huntingMaxHide": "Allows gathering hides up to {hide}",
-      "huntingMaxBowstring": " and bowstrings up to {bowstring}",
-      "huntingExtraMaterial": "Successful hunts have a {percent}% chance to yield one extra piece of the same material.",
-      "lumberjackingStaminaReduction": "Reduces lumberjacking stamina consumption by {percent}%.",
-      "miningStaminaReduction": "Reduces mining stamina consumption by {percent}%.",
       "skillBonus": "Skill bonus",
       "expertBonus": "Expert bonus",
       "masterBonus": "Master bonus",

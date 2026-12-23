@@ -183,12 +183,28 @@ test('direct client terrain matches protocol decoding for all terrain variants',
     const exports = {}
     const dependencies = {
         '@babylonjs/core': core, '@game/runtime/compiledMap': codec,
+        '@game/world/oreDeposits': require(join(server, 'src/world/oreDeposits')),
+        '@game/world/cavernTerrain': require(join(server, 'src/world/cavernTerrain')),
         '@/local/worldBundle': {localWorldMaps: new Map()},
         '@/data/myPlayer': {MyPlayer: {}},
         '@/babylon/world/worldRenderer': {WorldRenderer: {renderWorld() {}}},
     }
     new Function('exports', 'require', ts.transpileModule(source, {compilerOptions: {module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020}}).outputText)(exports, name => dependencies[name] || {})
     const {WorldData} = exports
+    const map = {width:2, depth:2, indices:[0,0,1,1], palette:[
+        {height:16,type:3,ore:10,flags:0}, {height:16,type:53,ore:0,flags:codec.TileFlags.coal},
+    ]}
+    const cavern = new WorldData(2, map, true)
+    assert.equal(cavern.blockMap[0][0].deposit.cbId, 110)
+    assert.equal(cavern.blockMap[1][1].deposit.cbId, 119)
+    assert.equal(new WorldData(2, map, false).blockMap[0][0].deposit, undefined)
+    cavern.consumeMapUpdate([{x:0,z:0,data:'16:3::::'}, {x:1,z:1,data:'16:53::::M2'}])
+    assert.equal(cavern.blockMap[0][0].deposit, undefined)
+    assert.equal(cavern.blockMap[0][1].deposit.cbId, 110)
+    assert.equal(cavern.blockMap[1][1].deposit.cbId, 102)
+    assert.equal(cavern.renderRevision, 0, 'painting and depletion keep baked cavern geometry')
+    cavern.consumeMapUpdate([{x:1,z:1,data:'16:54::::'}])
+    assert.equal(cavern.renderRevision, 1)
     for (const id of [1, 2]) {
         const compiled = codec.decodeCompiledMap(readFileSync(join(__dirname, `../public/world/assets/terrain/${id}.dlm`)))
         const simulation = new MapData(compiled)

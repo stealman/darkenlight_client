@@ -76,7 +76,6 @@ export function compileTerrainRenderData(bytes: Uint8Array, world?: TerrainWorld
         stonePath: !!(tile.flags & TileFlags.stone),
         beigeStonePath: !!(tile.flags & TileFlags.beige),
         deepWater: !!(tile.flags & TileFlags.deep) || tile.type === 51,
-        deposit: !!(tile.flags & TileFlags.coal) || tile.ore > 0,
     }))
     const heights = tiles.map(outdoorSurfaceHeight)
     const inMap = (x: number, z: number) => x >= 0 && x < width && z >= 0 && z < depth
@@ -158,8 +157,7 @@ export function compileTerrainRenderData(bytes: Uint8Array, world?: TerrainWorld
                 for (let dz = 0; dz < regionDepth; dz++) {
                     const tile = tiles[indices[(x + dx) * depth + z + dz]]
                     const atlasType = terrainSurfaceAtlasType(tile)
-                    if (!(atlasType >= 1 && atlasType <= 5 || atlasType === 104) || tile.type === 50
-                        || (tile.deposit && (tile.type !== 3 || tile.snowed))) continue
+                    if (!(atlasType >= 1 && atlasType <= 5 || atlasType === 104) || tile.type === 50) continue
                     let remaining = byType.get(atlasType)
                     if (!remaining) byType.set(atlasType, remaining = new Map())
                     remaining.set(dx * regionDepth + dz, tile.height)

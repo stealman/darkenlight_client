@@ -11,7 +11,7 @@ import type { TerrainStepField } from '../terrainStepField'
 import { terrainSnowmeltShader } from '../terrainSnowmeltShader'
 import { LOCAL_TRANSITION_NOISE_PERIOD, NOISE_QUARTER_PERIOD, terrainTransitionNoiseShader } from '../terrainTransitionNoiseShader'
 import { terrainNoiseShader } from '../terrainNoiseShader'
-import type { TreeSpecies } from './treeSpecies'
+import { isRareTree, type TreeSpecies } from './treeSpecies'
 
 const ATLAS_CELL = 128
 const ATLAS_COLUMNS = 4
@@ -79,13 +79,14 @@ const snowProfiles = {
     spruce: {radius: 3.35, minimum: 1.08, strength: .68, drift: .31, rootSnow: .9},
     evergreen: {radius: 3.0, minimum: 1.02, strength: .65, drift: .36, rootSnow: .93},
     birch: {radius: 2.9, minimum: .82, strength: .57, drift: .4, rootSnow: .95},
+    willow: {radius: 2.6, minimum: .88, strength: .54, drift: .32, rootSnow: .95},
     autumn: {radius: 0, minimum: 0, strength: 0, drift: 0, rootSnow: 1},
     twisted: {radius: 0, minimum: 0, strength: 0, drift: 0, rootSnow: 1},
-} satisfies Record<TreeSpecies, {radius: number, minimum: number, strength: number, drift: number, rootSnow: number}>
+}
 
 export function createTreeSnowFootprint(species: TreeSpecies, x: number, z: number, height: number, rootRadius: number,
     sizeVariation: number, strengthVariation: number, phase: number): TreeSnowFootprint {
-    const profile = snowProfiles[species]
+    const profile = snowProfiles[isRareTree(species) ? 'birch' : species]
     const baseRadius = Math.min(3.2, Math.max(profile.minimum, rootRadius * profile.radius) * (.88 + .34 * sizeVariation))
     const radius = baseRadius * TREE_SNOW_CLEARANCE_RADIUS_MULTIPLIER
     const westDrift = profile.drift

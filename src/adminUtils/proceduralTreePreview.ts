@@ -12,7 +12,7 @@ import type { TreeSnowFootprint } from '@/babylon/world/trees/treeGroundSurface'
 import { getTreeModelBounds } from '@/babylon/world/trees/treeRevealBounds'
 import { TreeRenderer } from '@/babylon/world/trees/treeRenderer'
 import type { TreePlacement } from '@/babylon/world/trees/treeRenderer'
-import { ALL_TREE_SHADER_FEATURES, castsLocalTreeShadow, normalizeTreeBudgetMultiplier, TREE_BUDGET_MULTIPLIER,
+import { ALL_TREE_SHADER_FEATURES, castsLocalTreeShadow, requiresTreePrefab, normalizeTreeBudgetMultiplier, TREE_BUDGET_MULTIPLIER,
     TREE_DEFAULT_SEED, TREE_NIGHT_FILL, TREE_PROTOTYPE_FACE_BUDGET, TREE_VARIANT_COUNT, WORLD_TREE_TYPES } from '@/babylon/world/trees/treeSpecies'
 import type { TreeDetail, TreeSpecies, TreeSurfaceDetail } from '@/babylon/world/trees/treeSpecies'
 import { WorldDataManager } from '@/data/worldDataManager'
@@ -123,7 +123,7 @@ export function createProceduralTreePreview(scene: Scene, parent: TransformNode,
 
     const write = (data: Parameters) => { parameters.value = JSON.stringify(data, null, 2) }
     get('treeNext').onclick = () => {
-        const step = previewPrefabs && mode.value === 'compare' ? 1 : 4
+        const step = !mode.parentElement!.hidden && mode.value === 'compare' ? 1 : 4
         write({...current, variant: (current.variant + step) % (previewPrefabs ? TREE_PREFAB_COUNT : TREE_VARIANT_COUNT)})
         refresh()
     }
@@ -195,8 +195,8 @@ export function createProceduralTreePreview(scene: Scene, parent: TransformNode,
 
     return {
         controls,
-        get comparing() {
-            return mode.value === 'compare'
+        comparing(kind: TreeSpecies) {
+            return !requiresTreePrefab(kind) && mode.value === 'compare'
         },
         restore(kind: TreeSpecies) {
             write({...DEFAULTS, ...saved[kind]})
@@ -228,8 +228,10 @@ export function createProceduralTreePreview(scene: Scene, parent: TransformNode,
             if (data.budgetMultiplier !== current.budgetMultiplier) write(current)
             saved[kind] = current
             localStorage.setItem(STORAGE_KEY, JSON.stringify(saved))
-            const experimental = mode.value !== 'current'
-            const paired = experimental && mode.value === 'compare'
+            const prefabOnly = requiresTreePrefab(kind)
+            mode.parentElement!.hidden = prefabOnly
+            const experimental = prefabOnly || mode.value !== 'current'
+            const paired = !prefabOnly && mode.value === 'compare'
             const density = isTreeFoliage(foliage.value) ? foliage.value : 'HIGH'
             const conifer = isConifer(kind)
             foliage.parentElement!.hidden = !experimental
@@ -270,7 +272,7 @@ export function createProceduralTreePreview(scene: Scene, parent: TransformNode,
                 const snowGround = groundType && isSnowRoof(block) && !WorldRenderer.snowCoverMask.has(x * map.length + z)
                 const snowy = conifer ? crownSnow.value === 'on' || (crownSnow.value === 'auto' && !!snowGround)
                     : block.snowed
-                const prefab = experimental && (!paired || i % 2 === 1)
+                const prefab = prefabOnly || (experimental && (!paired || i % 2 === 1))
                 const index = (current.variant + (paired ? 0 : i)) % (experimental ? TREE_PREFAB_COUNT : TREE_VARIANT_COUNT)
                 const variant = prefab ? treePrefab(kind, index, current.seed, snowy, density)
                     : pool.get(kind, index, !conifer && snowy ? 'NONE' : undefined)
