@@ -8,7 +8,7 @@ import { gmEntityCommands } from './gmEntityCommands'
 import {defaultGuardWeapon, type GuardUniform} from '@game/npc/guardUniform'
 import { gmWorldCommands } from './gmWorldCommands'
 import { Connector } from '@/network/connector'
-import { GMEditGrass } from '@/network/messages'
+import { GMEditGrass, OneShotMsg } from '@/network/messages'
 import { GMFastModeMsg, GMNoAggroMsg, GMBotAction, GMEquipmentDecorationChange, GMNpcAction, GMStaticObjectChange, GMTerrainChange } from '@/network/messages'
 import { WorldAreaPreview } from '@/gm/worldAreaPreview'
 import { GMSceneManager } from '@/babylon/gm/GmSceneManager'
@@ -98,9 +98,20 @@ export const GMManager = {
         action?.()
     },
     fastMode: ref(false),
+    oneShot: ref(false),
+
+    canUseTestControls() {
+        return MyPlayer.myChar?.className === 'GM' || MyPlayer.myChar?.godmode === true
+    },
+
+    setOneShot(enabled: boolean) {
+        if (!MyPlayer.myChar?.godmode) return
+        this.oneShot.value = enabled
+        Connector.sendMessage(new OneShotMsg({enabled}))
+    },
 
     setFastMode(enabled: boolean) {
-        if (MyPlayer.myChar?.className !== 'GM') return
+        if (!this.canUseTestControls()) return
         this.fastMode.value = enabled
         Connector.sendMessage(new GMFastModeMsg({enabled}))
     },
@@ -115,12 +126,9 @@ export const GMManager = {
     noAggro: ref(false),
 
     setNoAggro(enabled: boolean) {
+        if (!this.canUseTestControls()) return
         this.noAggro.value = enabled
         Connector.sendMessage(new GMNoAggroMsg(enabled))
-    },
-
-    restoreNoAggro(enabled: boolean = true) {
-        this.noAggro.value = MyPlayer.myChar?.className === 'GM' && enabled
     },
     consumePointerMoveEvents: false,
     consumeLeftClickEvents: false,
@@ -222,7 +230,7 @@ export const GMManager = {
     tab: GmTabs.OVERVIEW,
 
     onEscape() {
-        if (Connector.localGameMode === 'play') {
+        if (MyPlayer.myChar?.godmode || Connector.localGameMode === 'play') {
             this.toggleGmPanel()
         } else if (this.editingStatic.value) {
             if (this.movingStatic.value) this.movingStatic.value = false
@@ -269,8 +277,8 @@ export const GMManager = {
     },
 
     toggleGmPanel() {
-        if (MyPlayer.myChar?.className !== 'GM') return
-        if (Connector.localGameMode === 'play') {
+        if (!this.canUseTestControls()) return
+        if (MyPlayer.myChar?.godmode || Connector.localGameMode === 'play') {
             this.tab = GmTabs.OVERVIEW
             this.consumePointerMoveEvents = false
             this.consumeLeftClickEvents = false
@@ -578,6 +586,7 @@ export const GMManager = {
     ...gmBuildingTools,
 
     onFrame(timeRate: number, actualTime: number) {
+        if (MyPlayer.myChar?.godmode) return
         if (this.gmPanelVisible.value) WorldAreaPreview.update()
         else WorldAreaPreview.clear()
         if (this.tab === GmTabs.SPAWNS_EDIT) {

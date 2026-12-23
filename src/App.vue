@@ -34,9 +34,9 @@
                     <QuestObjectives v-if="showObjectives" v-show="objectivesExpanded" id="tracked-objectives"
                         :objectives="activeQuest.objectives" />
                 </div>
-                <div v-if="myCharRef?.className === 'GM'" id="gm-system-buttons">
-                    <button type="button" class="hud-settings-button" aria-label="Debug" @click="showDebug" v-html="getInspectSvg('icon-white', 'icon-inspect')"></button>
-                    <button type="button" class="gm-panel-button dialog-button" @click="toggleGmPanel()"><span class="ui-text-gradient--button-state">{{ t('app.gmPanel') }}</span></button>
+                <div v-if="myCharRef?.className === 'GM' || myCharRef?.godmode" id="gm-system-buttons">
+                    <button v-if="myCharRef.className === 'GM'" type="button" class="hud-settings-button" aria-label="Debug" @click="showDebug" v-html="getInspectSvg('icon-white', 'icon-inspect')"></button>
+                    <button type="button" class="gm-panel-button dialog-button" @click="toggleGmPanel()"><span class="ui-text-gradient--button-state">{{ t(myCharRef.godmode ? 'app.godPanel' : 'app.gmPanel') }}</span></button>
                 </div>
             </div>
             <div id="status-panels-host"></div>
@@ -83,7 +83,7 @@
                 <img id="icon-target-lock" src="/images/icons/buttons/btn_target_lock.png" alt="" />
             </label>
 
-            <GmPanel id="gmPanel" v-if="gmPanelVisible" />
+            <GmPanel id="gmPanel" v-if="gmPanelVisible" :godmode="myCharRef?.godmode" />
             <NpcDetailsDialog ref="npcDetailsDialog" />
             <BotDetailsDialog ref="botDetailsDialog" />
 

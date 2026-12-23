@@ -80,6 +80,7 @@ class Character implements Attackable, EffectTarget {
     nameDisplayTime: number = 0
     gameClass: GameClass = GameClasses.FIGHTER
     className: string = GameClasses.FIGHTER.key
+    readonly godmode: boolean
     isBot: boolean = false
 
     boxSize: number = 0.8
@@ -174,6 +175,7 @@ class Character implements Attackable, EffectTarget {
         this.headTypeId = resolveCharacterHeadTypeId(data.headTypeId)
         Object.assign(this, resolveCharacterHairAppearance(data))
         this.isBot = data.bot === true
+        this.godmode = myChar && data.godmode === true
         this.storyPose = data.storyPose
         this.partyInviteBlocked = data.partyInviteBlocked === true
         const gameClassKey = data.gameClass?.key ?? data.cls

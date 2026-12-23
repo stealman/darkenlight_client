@@ -21,7 +21,7 @@
                         <img class="class-medallion" :src="classIcon(characterClass(profile))" alt="">
                         <span>
                             <strong>{{ profile.name }}</strong>
-                            <b :class="{mystic: characterClass(profile) === 'MYSTIC'}">{{ t('classes.' + characterClass(profile).toLowerCase()) }}</b>
+                            <b :class="{mystic: characterClass(profile) === 'MYSTIC'}">{{ t('classes.' + characterClass(profile).toLowerCase()) }}<template v-if="profile.godmode"> · GODMODE</template></b>
                             <small v-if="profile.gm">{{ t(characterGameMode(profile) === 'authoring' ? 'localCharacters.authoringMode' : 'localCharacters.bundledMode') }}</small>
                             <small v-else-if="summaries[profile.id]">{{ characterTime(profile) }}</small>
                         </span>
@@ -47,10 +47,13 @@
                 </div>
                 <p v-if="nameTaken" id="local-character-name-error" role="alert">{{ t('login.accountCharacterNameTaken') }}</p>
                 <button class="dialog-button camp-play" :disabled="!canCreate">{{ t(gm ? 'interface.enter' : 'interface.choose') }}</button>
-                <details :open="gm">
+                <details :open="gm || godmode">
                     <summary>{{ t('interface.more') }}</summary>
                     <label for="local-character-gm">
-                        <Checkbox input-id="local-character-gm" v-model="gm" binary :disabled="busy" /> {{ t('localCharacters.gm') }}
+                        <Checkbox input-id="local-character-gm" v-model="gm" binary :disabled="busy || godmode" /> {{ t('localCharacters.gm') }}
+                    </label>
+                    <label for="local-character-godmode">
+                        <Checkbox input-id="local-character-godmode" v-model="godmode" binary :disabled="busy || gm" /> GODMODE
                     </label>
                     <label v-if="gm && authoringAvailable" for="local-character-authoring">
                         <Checkbox input-id="local-character-authoring" v-model="authoring" binary :disabled="busy" /> {{ t('localCharacters.authoring') }}
@@ -114,6 +117,7 @@ const nameTaken = computed(() => profiles.value.some(profile => profile.name.tri
 const shortName = computed(() => !nameTaken.value && name.value.length > 0 && name.value.trim().length < 3)
 const canCreate = computed(() => profilesLoaded.value && !busy.value && name.value.trim().length >= 3 && name.value.trim().length <= 40 && !nameTaken.value)
 const gm = ref(false)
+const godmode = ref(false)
 const chooseClass = ref(false)
 const busy = ref(false)
 const error = ref('')
@@ -191,7 +195,9 @@ async function removeCharacter() {
 async function create(classKey: 'FIGHTER' | 'MYSTIC', gender: 'M' | 'F' = 'M') {
     busy.value = true
     try {
-        const profile = await createProfile(name.value.trim(), gm.value, classKey, gender, gm.value && authoringAvailable.value && authoring.value)
+        const profile = await createProfile(name.value.trim(), gm.value, classKey, gender, {
+            authoring: gm.value && authoringAvailable.value && authoring.value, godmode: godmode.value,
+        })
         chooseClass.value = false
         emit('start', profile)
     } catch (value) { error.value = String(value); chooseClass.value = false; busy.value = false }
@@ -199,7 +205,7 @@ async function create(classKey: 'FIGHTER' | 'MYSTIC', gender: 'M' | 'F' = 'M') {
 async function restore(id: string) {
     busy.value = true
     try {
-        const profile = await restoreCheckpoint(id, name.value.trim())
+        const profile = await restoreCheckpoint(id, name.value.trim(), godmode.value)
         chooseClass.value = false
         emit('start', profile)
     } catch (value) {

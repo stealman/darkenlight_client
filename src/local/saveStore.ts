@@ -4,6 +4,7 @@ export interface CharacterProfile {
     id: string
     name: string
     gm: boolean
+    godmode?: boolean
     authoring?: boolean
     gender?: 'M' | 'F'
     classKey: 'FIGHTER' | 'MYSTIC'
@@ -70,7 +71,9 @@ export async function deleteProfile(id: string): Promise<void> {
 }
 
 export async function createProfile(name: string, gm: boolean, classKey: CharacterProfile['classKey'],
-    gender: 'M' | 'F' = 'M', authoring = false, initialSave?: string): Promise<CharacterProfile> {
+    gender: 'M' | 'F' = 'M', {authoring = false, godmode = false, initialSave}: {
+        authoring?: boolean, godmode?: boolean, initialSave?: string
+    } = {}): Promise<CharacterProfile> {
     if (gender !== 'M' && gender !== 'F') throw new Error('Invalid character gender')
     name = name.trim()
     if (name.length < 3 || name.length > 40) throw new Error('Character name must contain 3–40 characters')
@@ -79,7 +82,7 @@ export async function createProfile(name: string, gm: boolean, classKey: Charact
     }
     const bytes = crypto.getRandomValues(new Uint8Array(16))
     const profile = {id: 'char-' + Array.from(bytes, value => value.toString(16).padStart(2, '0')).join(''),
-        name, gm, ...(gm ? {authoring} : {}), classKey, gender, createdAt: Date.now()}
+        name, gm, ...(gm ? {authoring} : {godmode}), classKey, gender, createdAt: Date.now()}
     if ('__TAURI_INTERNALS__' in window) {
         if (initialSave !== undefined) throw new Error('Checkpoint restore requires the local development browser')
         await invoke('write_character_profile', {profile})

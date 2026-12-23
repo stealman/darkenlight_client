@@ -267,7 +267,11 @@ export const Controller = {
             return
         }
         const target = e.target as HTMLElement | null
-        if (target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement || target instanceof HTMLSelectElement || target?.isContentEditable) {
+        const togglePanel = e.key?.toLowerCase() === 'g' || e.code === 'KeyG'
+        const panelControl = togglePanel && target instanceof HTMLInputElement
+            && (target.type === 'checkbox' || target.type === 'time') && target.closest('#gmPanel')
+        if (!panelControl && (target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement
+            || target instanceof HTMLSelectElement || target?.isContentEditable)) {
             return
         }
 
@@ -287,10 +291,10 @@ export const Controller = {
             return
         }
 
-        // G - toggle the GM panel.
-        if ((e.key && e.key.toLowerCase() === 'g') || e.code === 'KeyG') {
+        // G - toggle the character's test panel.
+        if (togglePanel) {
             if (e.repeat || e.isComposing || e.ctrlKey || e.altKey || e.metaKey) return
-            if (MyPlayer.myChar?.className === 'GM') {
+            if (GMManager.canUseTestControls()) {
                 e.preventDefault()
                 GMManager.toggleGmPanel()
             }

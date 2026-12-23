@@ -36,7 +36,7 @@ export async function saveCheckpoint() {
     return checkpointRequest<CheckpointInfo>('save-checkpoint', contents)
 }
 
-export async function restoreCheckpoint(id: string, name: string) {
+export async function restoreCheckpoint(id: string, name: string, godmode = false) {
     const contents = await checkpointRequest<string>('load-checkpoint', id)
     const {save, character} = readCheckpointSave(contents)
     const authoring = save.contentId === AUTHORING_SAVE_CONTENT_ID
@@ -50,6 +50,7 @@ export async function restoreCheckpoint(id: string, name: string) {
     }
     character.name = name.trim()
     const gm = character.class === 'GM'
+    if (godmode && !gm) character.godmode = true
     return createProfile(character.name, gm, character.class === 'MYSTIC' ? 'MYSTIC' : 'FIGHTER',
-        character.gender === 'F' ? 'F' : 'M', authoring, EJSON.stringify(save))
+        character.gender === 'F' ? 'F' : 'M', {authoring, godmode: character.godmode, initialSave: EJSON.stringify(save)})
 }

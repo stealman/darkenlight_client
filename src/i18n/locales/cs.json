@@ -142,6 +142,7 @@
   "app": {
     "settings": "Nastavení",
     "gmPanel": "GM Panel",
+    "godPanel": "God Panel",
     "restartGame": "Restart hry",
     "restartPrompt": "Pro aplikaci nových nastavení je potřeba restartovat hru.",
     "errorTitle": "Došlo k chybě",

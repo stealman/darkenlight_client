@@ -76,8 +76,9 @@ export const GameManager = {
         await MyPlayer.initialize(charData)
         StoryManager.initializeQuests(charData.escapeQuest, charData.escapeQuestObjectives)
         if (charData.awakeningPending && !MyPlayer.isDead.value) StoryManager.prepareAwakening(Renderer.scene)
-        GMManager.restoreNoAggro(charData.gmNoAggro ?? true)
-        GMManager.fastMode.value = MyPlayer.myChar?.className === 'GM' && (charData.gmFastMode ?? false)
+        GMManager.noAggro.value = charData.gmNoAggro ?? false
+        GMManager.fastMode.value = charData.gmFastMode ?? false
+        GMManager.oneShot.value = charData.oneShot ?? false
         reportLoadingProgress(70, 'app.loadingWorld')
         InventoryManager.initializeWeaponSetupsForCharacter(charData.awakeningPending)
         ActionButtonsManager.loadBindingsForCharacter(MyPlayer.myChar.id, MyPlayer.myChar.name,

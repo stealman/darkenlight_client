@@ -126,7 +126,8 @@ async function start(options: WorkerStart) {
         if (loadWorldNavigation) platform.loadWorldNavigation = loadWorldNavigation
         runtime = await startGameRuntime(platform, storage, {restoreStoryWorld: staticMaps})
         if (profile && !existing.length) {
-            await CharactersManager.createCharacter(profile.name, null, profile.gm ? 'GM' : profile.classKey, profile.gender ?? 'M')
+            await CharactersManager.createCharacter(profile.name, null, profile.gm ? 'GM' : profile.classKey,
+                profile.gender, profile.godmode)
             await storage.flush()
         }
         emit({kind: 'ready'})

@@ -188,6 +188,8 @@ struct CharacterProfile {
     id: String,
     name: String,
     gm: bool,
+    #[serde(default)]
+    godmode: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     authoring: Option<bool>,
     class_key: String,

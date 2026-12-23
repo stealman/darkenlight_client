@@ -205,7 +205,7 @@ test('a failed starter mine run resets on local runtime startup and preserves th
         return {record, persisted, barrel}
     }
 
-    const {record, persisted, barrel} = await start(fallen)
+    const {record, persisted, barrel} = await start({...fallen, godmode: true, gmNoAggro: false})
     assert.ok(persisted, 'The restart is saved before login')
     assert.deepEqual(barrel.items, containers[0].items)
     assert.equal(parseSave(persisted, 'intro-test').containers, undefined)
@@ -229,6 +229,9 @@ test('a failed starter mine run resets on local runtime startup and preserves th
     assert.equal(restoreMine.mock.calls[0].arguments[0], undefined)
 
     const char = CharacterDocument.toCharacter(record)
+    assert.equal(char.godmode, true)
+    assert.equal(char.gmNoAggro, false)
+    assert.equal(char.isGM(), false)
     char.conn = {peer: {staticWorldMaps: true}}
     char.data.hp = 0
     assert.deepEqual(new CharacterDeath(char).d, {id: 8, restartStarterMine: true})

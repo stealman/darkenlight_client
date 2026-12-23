@@ -346,7 +346,7 @@ async function main() {
             const weapon = {id: 11, cbId: 200, cbType: 'W', rarity: 'blue',
                 enchantments: [{kind: 'airDamage', value: 20, innate: true}]}
             const character = {class: 'FIGHTER', gender: 'F', hairTypeId: 3, hairColorId: 6, equipSet: {weapon}}
-            await createProfile('PreviewHero', false, 'FIGHTER', 'F', false, JSON.stringify({collections: {characters: [character]}}))
+            await createProfile('PreviewHero', false, 'FIGHTER', 'F', {initialSave: JSON.stringify({collections: {characters: [character]}})})
         })
         await page.reload()
         await page.locator('[data-profile-id]').filter({hasText: 'PreviewHero'}).click()

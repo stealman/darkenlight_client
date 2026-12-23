@@ -1,7 +1,7 @@
 <template>
     <div class="gm-panel-content">
         <div class="gm-console">
-            <nav class="gm-action-selection" aria-label="GM tools">
+            <nav v-if="!godmode" class="gm-action-selection" aria-label="GM tools">
                 <button class="dialog-button" :aria-current="actualTab === GMTabs.OVERVIEW ? 'page' : undefined" :disabled="actualTab === GMTabs.OVERVIEW" @click="selectTab(GMTabs.OVERVIEW)">Overview</button>
                 <button class="dialog-button" :aria-current="actualTab === GMTabs.STORY ? 'page' : undefined"
                     :disabled="actualTab === GMTabs.STORY" @click="selectTab(GMTabs.STORY)">{{ t('story.gmScenarios.title') }}</button>
@@ -22,21 +22,24 @@
                 <button class="dialog-button" @click="openItemCreationDialog">Item Creation</button>
                 <button class="dialog-button" v-if="canEditWorld" @click="forceSaveData">Force Save Data</button>
             </nav>
-            <p v-if="!canEditWorld" class="gm-editor__hint">{{ t('localCharacters.gmBundledTools') }}</p>
+            <p v-if="!godmode && !canEditWorld" class="gm-editor__hint">{{ t('localCharacters.gmBundledTools') }}</p>
 
             <section v-if="actualTab === GMTabs.OVERVIEW" class="gm-editor">
-                <header class="gm-editor__header"><strong>World controls</strong></header>
+                <header class="gm-editor__header"><strong>{{ godmode ? t('app.godPanel') : 'World controls' }}</strong></header>
                 <fieldset class="gm-editor__fields">
-                    <legend>GM options</legend>
+                    <legend v-if="!godmode">GM options</legend>
                     <label class="gm-editor__check"><input type="checkbox" :checked="GMManager.noAggro.value" @change="GMManager.setNoAggro($event.target.checked)"> Do not aggro</label>
                     <label class="gm-editor__check"><input type="checkbox" :checked="GMManager.fastMode.value" @change="GMManager.setFastMode($event.target.checked)"> Fast mode</label>
-                    <label class="gm-editor__check"><input type="checkbox" :checked="GMManager.blockTerrain.value" @change="GMManager.setBlockTerrain($event.target.checked)"> Block terrain</label>
-                    <button type="button" class="dialog-button" @click="GMManager.setPictureMode(true)">
-                        <span>Picture mode<br><small>Esc to exit</small></span>
-                    </button>
+                    <label v-if="godmode" class="gm-editor__check"><input type="checkbox" :checked="GMManager.oneShot.value" @change="GMManager.setOneShot($event.target.checked)"> One-shot</label>
+                    <template v-else>
+                        <label class="gm-editor__check"><input type="checkbox" :checked="GMManager.blockTerrain.value" @change="GMManager.setBlockTerrain($event.target.checked)"> Block terrain</label>
+                        <button type="button" class="dialog-button" @click="GMManager.setPictureMode(true)">
+                            <span>Picture mode<br><small>Esc to exit</small></span>
+                        </button>
+                    </template>
                 </fieldset>
-                <details class="gm-day-night-section">
-                    <summary>World time &amp; weather</summary>
+                <details class="gm-day-night-section" :open="godmode">
+                    <summary>{{ godmode ? 'World time' : 'World time & weather' }}</summary>
                     <div class="gm-editor__fields">
                         <label class="gm-editor__field">
                             World time
@@ -49,7 +52,7 @@
                             <button class="dialog-button" @click="setDayNightTime('18:00')">Sunset</button>
                             <button class="dialog-button" @click="setDayNightTime('00:00')">Night</button>
                             <button class="dialog-button" @click="resumeDayNightCycle">Natural cycle</button>
-                            <button class="dialog-button" @click="triggerLightning">Lightning</button>
+                            <button v-if="!godmode" class="dialog-button" @click="triggerLightning">Lightning</button>
                         </div>
                     </div>
                 </details>
@@ -68,7 +71,7 @@
             <FoggyAreasPanel v-if="actualTab === GMTabs.FOG_EDIT" />
         </div>
 
-        <GameDialog v-if="pendingTerrainNavigation" window-class="adaptive" content-class="dialog-content--modal"
+        <GameDialog v-if="!godmode && pendingTerrainNavigation" window-class="adaptive" content-class="dialog-content--modal"
             :close-on-backdrop="false" @close="GMManager.cancelTerrainNavigation()">
             <template #header>Neuložené změny terénu</template>
             <div>Terén obsahuje neuložené změny. Před odchodem je ulož.</div>
@@ -78,9 +81,11 @@
             </div>
         </GameDialog>
 
-        <ModelRenderPanel ref="modelRenderPanel" />
-        <WorldsPanel v-if="canEditWorld" ref="worldsPanel" />
-        <ItemCreationPanel ref="itemCreationPanel" />
+        <template v-if="!godmode">
+            <ModelRenderPanel ref="modelRenderPanel" />
+            <WorldsPanel v-if="canEditWorld" ref="worldsPanel" />
+            <ItemCreationPanel ref="itemCreationPanel" />
+        </template>
 
     </div>
 </template>
@@ -109,6 +114,7 @@ import ItemCreationPanel from '@/vue/views/gm/ItemCreationPanel.vue'
 import { Lights } from '@/babylon/scene/lights'
 import { LightningEffect } from '@/babylon/scene/lighting/lightningEffect'
 
+const props = defineProps({godmode: Boolean})
 const pendingTerrainNavigation = GMManager.pendingTerrainNavigation
 const { t } = useI18n()
 const canEditWorld = Connector.localGameMode !== 'play'
@@ -135,6 +141,7 @@ const onTerrainShortcutUp = (event) => {
 }
 
 onMounted(() => {
+    if (props.godmode) return
     window.addEventListener('keydown', onTerrainShortcutDown, true)
     window.addEventListener('keyup', onTerrainShortcutUp, true)
     window.addEventListener('blur', clearTerrainShortcut)
