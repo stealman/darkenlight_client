@@ -17,6 +17,7 @@ import { TargetingManager } from '@/gui/targettingManager'
 import { Connector } from '@/network/connector'
 import {
     AutoAttackBreak,
+    CancelCombatApproach,
     CastBurningFlames,
     CastHealingSpell,
     CastMagicArrow,
@@ -56,6 +57,7 @@ function castingBlocked() {
     return true
 }
 
+const MANUAL_APPROACH_CANCEL_DISTANCE = 2
 const fireplaceCheck = {x: NaN, z: NaN, currentX: NaN, currentZ: NaN, boxSize: NaN, staticsRevision: -1}
 
 /**
@@ -83,9 +85,11 @@ export const MyPlayer = {
     heartBeatSoundTime: 0 as number,
 
     activeAction: null as CharacterAction | null,
-    spellTarget: null as Attackable | null,
+    actionTarget: null as Attackable | null,
+    manualMoveDistance: 0,
     get offensiveSpellTarget(): Attackable | null {
-        return this.activeAction === CharacterActions.HEALING_SPELL ? null : this.spellTarget
+        return this.activeAction === CharacterActions.MAGIC_ARROW || this.activeAction === CharacterActions.BURNING_FLAMES
+            ? this.actionTarget : null
     },
 
     lastPotionUseTime: 0 as number,
@@ -173,7 +177,8 @@ export const MyPlayer = {
         this.myChar.autoAttackTarget = null
         this.myModel = null
         this.activeAction = null
-        this.spellTarget = null
+        this.actionTarget = null
+        this.manualMoveDistance = 0
         this.affectGroups = []
         this.nearFireplace = null
         fireplaceCheck.staticsRevision = -1
@@ -305,6 +310,18 @@ export const MyPlayer = {
     stopMove() {
         if (this.worldTransitionPending) return
         if (!this.myChar.cancelCombatApproach()) this.myChar.stopMove()
+        if (this.manualMoveDistance < MANUAL_APPROACH_CANCEL_DISTANCE) this.manualMoveDistance = 0
+    },
+
+    recordManualMovement(distance: number) {
+        const target = this.actionTarget
+        if (!target || target === this.myChar || !this.activeAction || this.manualMoveDistance >= MANUAL_APPROACH_CANCEL_DISTANCE) return
+        this.manualMoveDistance += distance
+        if (this.manualMoveDistance >= MANUAL_APPROACH_CANCEL_DISTANCE) {
+            Connector.sendMessage(new CancelCombatApproach({
+                action: this.activeAction.name, worldId: this.worldId, tp: target.getObjectType(), id: target.id,
+            }))
+        }
     },
 
     beginWorldTransition() {
@@ -320,12 +337,14 @@ export const MyPlayer = {
     },
 
     setAction(type: string | null, target: Attackable | null = null) {
-        this.spellTarget = target
-        if (target) {
-            this.myChar.cancelCombatApproach()
-            this.myChar.autoAttackTarget = null
-        }
-        if (type !== CharacterActions.AUTO_ATTACK.name) {
+        if (type === CharacterActions.AUTO_ATTACK.name && this.activeAction?.name === type && this.actionTarget === target) return
+        this.myChar.cancelCombatApproach()
+        this.manualMoveDistance = 0
+        this.actionTarget = target
+        if (type === CharacterActions.AUTO_ATTACK.name) {
+            if (target) this.myChar.autoAttackTarget = target
+        } else {
+            if (target) this.myChar.autoAttackTarget = null
             this.powerStrikeQueued = false
             this.preciseShotQueued = false
         }
@@ -335,8 +354,17 @@ export const MyPlayer = {
         GuiButtonsManager.setActiveAction(this.activeAction)
     },
 
+    cancelPendingSpell(action: CharacterAction) {
+        if (this.activeAction !== action || !this.actionTarget || this.actionTarget !== TargetingManager.selectedTarget ||
+            this.myChar.activeTimedAction?.isSpellCast) return false
+        this.stopActions()
+        return true
+    },
+
     castOffensiveSpell(spell: 'magicArrow' | 'burningFlames') {
-        if (this.isDead.value || this.worldTransitionPending || castingBlocked()) return
+        if (this.isDead.value || this.worldTransitionPending) return
+        const action = spell === 'magicArrow' ? CharacterActions.MAGIC_ARROW : CharacterActions.BURNING_FLAMES
+        if (this.cancelPendingSpell(action) || castingBlocked()) return
         if (!TargetingManager.selectedTarget) TargetingManager.cycleThroughClosestTargets()
         const target = TargetingManager.selectedTarget
         const Cast = spell === 'magicArrow' ? CastMagicArrow : CastBurningFlames
@@ -344,8 +372,9 @@ export const MyPlayer = {
     },
 
     castHealingSpell() {
-        if (this.isDead.value || this.worldTransitionPending || this.activeAction === CharacterActions.HEALING_SPELL ||
-            Date.now() < this.healingSpellCooldownEnd || castingBlocked()) return
+        if (this.isDead.value || this.worldTransitionPending || this.cancelPendingSpell(CharacterActions.HEALING_SPELL)) return
+        if (!this.myChar.activeTimedAction?.isSpellCast && Date.now() < this.healingSpellCooldownEnd) return
+        if (castingBlocked()) return
         const selected = TargetingManager.selectedTarget
         const target = selected?.getObjectType() === 'C'
             ? Utils.getAttackTargetByTypeAndId('C', selected.id) as Character | null : this.myChar
@@ -415,8 +444,10 @@ export const MyPlayer = {
         if (this.isDead.value || this.worldTransitionPending || this.worldId !== data.worldId
             || this.myChar.getMoveAngle() !== null) return
 
-        const target = this.activeAction === CharacterActions.AUTO_ATTACK ? this.myChar.autoAttackTarget : this.spellTarget
-        if (!target || target !== TargetingManager.selectedTarget || target.id !== data.id || target.getObjectType() !== data.tp) return
+        const target = this.actionTarget
+        if (!target || target === this.myChar || this.manualMoveDistance >= MANUAL_APPROACH_CANCEL_DISTANCE ||
+            target.id !== data.id || target.getObjectType() !== data.tp) return
+        if (this.activeAction !== CharacterActions.HEAL && target !== TargetingManager.selectedTarget) return
 
         this.myChar.startCombatApproach(target, data.range, this.getAllowedMovementType(data.run ? 'R' : 'W'))
     },
@@ -587,12 +618,11 @@ export const MyPlayer = {
         if (this.isDead.value) {
             return
         }
-        MyPlayer.myChar.autoAttackTarget = null
-        if (this.activeAction === CharacterActions.MAGIC_ARROW || this.activeAction === CharacterActions.HEALING_SPELL ||
-            this.activeAction === CharacterActions.BURNING_FLAMES) this.setAction(null)
+        this.myChar.autoAttackTarget = null
+        if (this.actionTarget) this.setAction(null)
+        else this.myChar.cancelCombatApproach()
         this.clearPowerStrikeQueued()
         this.clearPreciseShotQueued()
-        MyPlayer.myChar.cancelCombatApproach()
         Connector.sendMessage(new StopAction())
 
         if (resetTarget) {

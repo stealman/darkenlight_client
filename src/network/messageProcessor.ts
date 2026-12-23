@@ -592,7 +592,6 @@ export const MessageProcessor = {
 
     processMonsterAttack(data: MonsterAttackMessage) {
         MonsterManager.autoAttack(data)
-        TargetingManager.requestCombatApproachOnMonsterAttack(data.id, data.tgt, data.tp)
     },
 
     processMonsterAttackFinished(data: AutoAttackResultMessage) {

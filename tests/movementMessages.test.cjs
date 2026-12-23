@@ -334,15 +334,15 @@ async function combatApproachFixture() {
     Object.assign(char, {pos: new core.Vector3(10, 0, 10), autoAttackTarget: target, moveAngle: null,
         walkSpeed: 3, runSpeed: 6, serverMoveTargets: []})
     MyPlayer.myChar = char
+    MyPlayer.actionTarget = target
     return {core, char, target, MyPlayer, moves, setBlocked(value) {blocked = value}}
 }
 
-for (const [action, range] of [['AUTO_ATTACK', 1.6], ['BURNING_FLAMES', 6]]) {
+for (const [action, range] of [['AUTO_ATTACK', 1.6], ['MAGIC_ARROW', 6], ['BURNING_FLAMES', 6]]) {
     test(action + ' stops within simulation range even across rounded diagonal coordinates', async () => {
         const {char, target, MyPlayer, moves} = await combatApproachFixture()
         if (action !== 'AUTO_ATTACK') {
             MyPlayer.activeAction = {name: action}
-            MyPlayer.spellTarget = target
             char.autoAttackTarget = null
         }
         // The monster stops at (20.049, 20.049), sent to the client as (20, 20).
@@ -361,6 +361,18 @@ for (const [action, range] of [['AUTO_ATTACK', 1.6], ['BURNING_FLAMES', 6]]) {
         }
     })
 }
+
+test('only actual manual travel counts towards pursuit cancellation', async () => {
+    const {char, target, MyPlayer} = await combatApproachFixture()
+    let manual = 0
+    MyPlayer.recordManualMovement = distance => manual += distance
+    char.startCombatApproach(target, 1.6, 'R')
+    char.onFrame(1, 1000, true)
+    assert.equal(manual, 0)
+    char.startMove('W', Math.PI / 3)
+    char.onFrame(0.5, 1500, true)
+    assert.ok(Math.abs(manual - 1.5) < 1e-8)
+})
 
 test('combat approach runs towards a moving target, stops in weapon range and reports a collision stop', async () => {
     const {core, char, target, MyPlayer, moves, setBlocked} = await combatApproachFixture()
@@ -389,7 +401,6 @@ test('combat approach runs towards a moving target, stops in weapon range and re
     setBlocked(false)
     char.autoAttackTarget = null
     MyPlayer.activeAction = {name: 'HEALING_SPELL'}
-    MyPlayer.spellTarget = target
     target.pos.set(char.pos.x + 9, 0, char.pos.z)
     char.startCombatApproach(target, 6, 'R')
     char.onFrame(1, 3100, true)
@@ -399,7 +410,7 @@ test('combat approach runs towards a moving target, stops in weapon range and re
 
     target.pos.x += 3
     char.startCombatApproach(target, 6, 'R')
-    MyPlayer.spellTarget = null
+    MyPlayer.actionTarget = null
     MyPlayer.activeAction = null
     const beforeCancel = char.pos.clone()
     char.onFrame(.1, 3200, true)

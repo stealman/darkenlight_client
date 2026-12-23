@@ -2,7 +2,7 @@ import { MonsterManager } from '@/babylon/monsters/monsterManager'
 import { Matrix, Ray, Vector2, Vector3, Vector4, type AbstractMesh, type Scene, type Viewport } from '@babylonjs/core'
 import { OverlayManager } from '@/gui/overlay/overlayManager'
 import { Connector } from '@/network/connector'
-import { CombatApproachRequest, SelectAutoAttackTarget } from '@/network/messages'
+import { SelectAutoAttackTarget } from '@/network/messages'
 import { OnScreenMessageManager } from '@/gui/onScreenMessageManager'
 import { Settings } from '@/settings/settings'
 import { AudioManager } from '@/babylon/audio/audioManager'
@@ -419,7 +419,7 @@ export const TargetingManager = {
         if (allowAutoAttack) this.checkAutoAttackOnSelectedTarget()
     },
 
-    checkAutoAttackOnSelectedTarget(overrideToggle: boolean = false, requestCombatApproach: boolean = false) {
+    checkAutoAttackOnSelectedTarget(overrideToggle: boolean = false) {
         const targetIsDeadCharacter = this.selectedTarget?.getObjectType() === 'C' && (this.selectedTarget as any).dead === true
         if (
             !MyPlayer.isDead.value &&
@@ -430,9 +430,6 @@ export const TargetingManager = {
         ) {
             MyPlayer.myChar.autoAttackTarget = this.selectedTarget
             Connector.sendMessage(new SelectAutoAttackTarget(this.selectedTarget!.id, this.selectedTarget!.getObjectType()))
-            if (requestCombatApproach) {
-                this.requestCombatApproach(true)
-            }
         }
     },
 
@@ -441,28 +438,12 @@ export const TargetingManager = {
             || (target.getObjectType() === 'M' && target.getRelationToMyPlayer() === 'NEUTRAL' && target.huntable === true)
     },
 
-    requestCombatApproach(run: boolean) {
-        const target = this.selectedTarget
-        if (!target || !this.isAttackableTarget(target) || MyPlayer.myChar.getMoveAngle() !== null) return
-
-        Connector.sendMessage(new CombatApproachRequest(target.id, target.getObjectType(), run))
-    },
-
-    requestCombatApproachOnMonsterAttack(monsterId: number, targetId: number, targetType: string) {
-        const target = this.selectedTarget
-        if (targetType !== 'C' || targetId !== MyPlayer.myChar.id || target?.getObjectType() !== 'M' || target.id !== monsterId || MyPlayer.myChar.autoAttackTarget !== target) {
-            return
-        }
-
-        this.requestCombatApproach(false)
-    },
-
     clearSelectionOnClick() {
         const target = this.selectedTarget
         if (!target || MyPlayer.isDead.value) return
 
         this.selectionClearedByClick = true
-        if (target === MyPlayer.myChar?.autoAttackTarget || target === MyPlayer.spellTarget) {
+        if (target === MyPlayer.myChar?.autoAttackTarget || target === MyPlayer.actionTarget) {
             MyPlayer.stopActions(true)
         } else {
             this.unselectTarget()

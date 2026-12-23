@@ -291,8 +291,7 @@ class Character implements Attackable, EffectTarget {
             const dx = target.pos.x - this.pos.x
             const dz = target.pos.z - this.pos.z
             const distance = Math.hypot(dx, dz)
-            const activeTarget = MyPlayer.activeAction === CharacterActions.AUTO_ATTACK ? this.autoAttackTarget : MyPlayer.spellTarget
-            if (target !== activeTarget || distance <= stopDistance) {
+            if (target !== MyPlayer.actionTarget || distance <= stopDistance) {
                 this.cancelCombatApproach()
             } else {
                 const angle = Math.atan2(-dz, dx)
@@ -388,6 +387,9 @@ class Character implements Attackable, EffectTarget {
                     this.stopMove()
                 }
             } else {
+                if (myChar && !combatApproach && MyPlayer.actionTarget) {
+                    MyPlayer.recordManualMovement(Math.hypot(tgtPos.x - this.pos.x, tgtPos.z - this.pos.z))
+                }
                 this.pos.x = tgtPos.x
                 this.pos.z = tgtPos.z
                 this.logicYpos = Utils.calculateCharacterYPos(this.pos.x, this.pos.z, this.getBoxSize())

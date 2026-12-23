@@ -20,10 +20,16 @@ const weaponCategoryLabels: Record<string, string> = {SWORD: 'skills.weapons.swo
 const armorCategoryLabels: Record<string, string> = {PLATE: 'skills.armor.plateArmor', CHAIN: 'skills.armor.chainArmor', LEATHER: 'skills.armor.leatherArmor', SHIELD: 'skills.armor.shields'}
 const flatEnchantments = new Set(['precision', 'defense', 'reinforced', 'vitality', 'manaReserve', 'guarding', 'bracing', 'interferenceReduction'])
 const reductionEnchantments = new Set(['skillCooldown', 'weaponDurability', 'interferenceReduction'])
+function formatEquipmentStat(value: number | string | null | undefined) {
+    if (value == null) return null
+    const stat = Number(value)
+    return Number.isFinite(stat) ? stat.toLocaleString(getLocale(), {maximumFractionDigits: 1, useGrouping: false}) : null
+}
+
 export function getWeaponMagicStats(item: ItemTooltipSource) {
     const power = Number(getAttribute(item, 'matk'))
     if (!power) return []
-    const stats = [{label: t('character.magicPower'), value: String(Math.round(power))}]
+    const stats = [{label: t('character.magicPower'), value: formatEquipmentStat(power)}]
     if (getWeaponCategory(item) === 'WAND') {
         const percent = getLocale() === 'cs' ? '\u00a0%' : '%'
         stats.push({label: t('character.magicSpeed'), value: '+' + WAND_CASTING_SPEED_BONUS + percent})
@@ -114,12 +120,6 @@ export const getArmorCategoryLabel = (category: string | null | undefined): stri
     return t(armorCategoryLabels[category] ?? category)
 }
 
-const formatWeaponAttack = (value: number | string | null | undefined): number | null => {
-    if (value == null) return null
-    const damage = Number(value)
-    return Number.isFinite(damage) ? Math.round(damage * 2) / 2 : null
-}
-
 export const getItemTooltipData = (item: ItemTooltipSource) => {
     const itemType = getItemType(item)
     const cbId = (item as Item).cbId ?? (item as ItemTO).cb
@@ -147,14 +147,14 @@ export const getItemTooltipData = (item: ItemTooltipSource) => {
     weaponCategory: itemType === 'W' ? getWeaponCategory(item) : null,
     armorCategory: itemType === 'A' ? getArmorCategory(item) : null,
     weaponMagicStats: itemType === 'W' ? getWeaponMagicStats(item) : [],
-    weaponAttack: itemType === 'W' ? formatWeaponAttack(getAttribute(item, 'patk')) : null,
+    weaponAttack: itemType === 'W' ? formatEquipmentStat(getAttribute(item, 'patk')) : null,
     weaponDamageTypes: itemType === 'W' ? getWeaponDamageTypes(item) : [],
     weaponSpeed: weaponSpeed == null ? null : characterAutoAttackCooldown(Number(weaponSpeed)),
     weaponRange: itemType === 'W' ? getAttribute(item, 'range') : null,
     weaponPrecision: itemType === 'W' ? getAttribute(item, 'precision') ?? 0 : null,
     weaponDefense: itemType === 'W' ? getAttribute(item, 'defense') ?? 0 : null,
     armorStats: itemType === 'A' ? {
-        pdef: getAttribute(item, 'pdef') ?? 0,
+        pdef: formatEquipmentStat(getAttribute(item, 'pdef')) ?? '0',
         precision: getAttribute(item, 'precision') ?? 0,
         defense: getAttribute(item, 'defense') ?? 0,
         str: getAttribute(item, 'str') ?? 0,

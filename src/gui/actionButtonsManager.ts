@@ -571,7 +571,7 @@ export const ActionButtonsManager = {
             InventoryManager.equipStoredWeaponSetup('primary')
         }*/
 
-        TargetingManager.checkAutoAttackOnSelectedTarget(true, true)
+        TargetingManager.checkAutoAttackOnSelectedTarget(true)
     },
 
     clickOnPowerStrikeButton() {
@@ -599,7 +599,7 @@ export const ActionButtonsManager = {
         // server's CharacterAction message.
         MyPlayer.myChar.autoAttackTarget = target as Attackable
         MyPlayer.powerStrikeQueued = true
-        MyPlayer.setAction(CharacterActions.AUTO_ATTACK.name)
+        MyPlayer.setAction(CharacterActions.AUTO_ATTACK.name, target as Attackable)
         Connector.sendMessage(new PowerStrike(target.id, target.getObjectType()))
     },
 
@@ -625,7 +625,7 @@ export const ActionButtonsManager = {
 
         MyPlayer.myChar.autoAttackTarget = target as Attackable
         MyPlayer.preciseShotQueued = true
-        MyPlayer.setAction(CharacterActions.AUTO_ATTACK.name)
+        MyPlayer.setAction(CharacterActions.AUTO_ATTACK.name, target as Attackable)
         Connector.sendMessage(new PreciseShot(target.id, target.getObjectType()))
     },
 

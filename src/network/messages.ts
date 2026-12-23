@@ -122,13 +122,9 @@ export class SelectAutoAttackTarget implements Message {
     }
 }
 
-export class CombatApproachRequest implements Message {
-    t = 65
-    d: {id: number, tp: string, run: boolean}
-
-    constructor(id: number, targetType: string, run: boolean) {
-        this.d = {id, tp: targetType, run}
-    }
+export class CancelCombatApproach implements Message {
+    t = 84
+    constructor(public d: {id: number, tp: string, action: string, worldId: number}) {}
 }
 
 export class PushThroughRequest implements Message {

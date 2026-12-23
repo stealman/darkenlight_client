@@ -105,8 +105,16 @@ test('inventory and vendor list power and wand speed first, with only elemental 
         })
         assert.deepEqual(getWeaponMagicStats({atts: {}, wCat: 'MACE'}), [])
         const perfect = {atts: {matk: 12 * 1.15, qual: 98}, wCat: 'WAND'}
-        assert.equal(getWeaponMagicStats(perfect)[0].value, '14')
-        assert.equal(getWeaponMagicStats({atts: new Map(Object.entries(perfect.atts)), weaponCategory: 'WAND'})[0].value, '14')
+        const power = locale === 'cs' ? '13,8' : '13.8'
+        assert.equal(getWeaponMagicStats(perfect)[0].value, power)
+        assert.equal(getWeaponMagicStats({atts: new Map(Object.entries(perfect.atts)), weaponCategory: 'WAND'})[0].value, power)
+        if (locale === 'cs') assert.equal(getWeaponMagicStats(perfect)[1].label, 'Rychlost čarování')
+        const armor = {qual: 90, pdef: 3.566666666666667}
+        const rating = locale === 'cs' ? '3,6' : '3.6'
+        assert.equal(getItemTooltipData({tp: 'A', name: 'armor', atts: armor}).armorStats.pdef, rating)
+        assert.equal(getItemTooltipData({cbType: 'A', name: 'armor', atts: new Map(Object.entries(armor))}).armorStats.pdef, rating)
+        assert.equal(getItemTooltipData({tp: 'W', name: 'sword', atts: {qual: 90, patk: 8 * 1.05}}).weaponAttack,
+            locale === 'cs' ? '8,4' : '8.4')
         for (const cb of WeaponsCodebookData.filter(cb => cb.magicPower)) {
             const atts = {...getWeaponMagicAttributes(cb), speed: cb.speed}
             const vendor = getItemTooltipData({tp: 'W', name: cb.name, atts, wCat: cb.category})

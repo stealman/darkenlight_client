@@ -143,22 +143,56 @@ test('cast cancellation clears only the matching player cooldown and immediately
     assert.equal(player.getActionCooldownPercent(actions.MAGIC_ARROW, 1100), 100)
 })
 
-test('Healing Light sends one request per press and never repeats after cooldown', t => {
+test('pressing Magic Arrow during a cast sends the follow-up even on its own cooldown', t => {
+    const {player, targeting, sent, addTarget, CharacterActions: actions} = setup(t)
+    const target = targeting.selectedTarget = addTarget('M', 2)
+    for (const action of [actions.BURNING_FLAMES, actions.MAGIC_ARROW]) {
+        player.setAction(action.name, target)
+        player.myChar.activeTimedAction = {type: action.name, isSpellCast: true}
+        player.magicArrowCooldownEnd = 3000
+        player.castOffensiveSpell('magicArrow')
+        assert.equal(player.activeAction, action)
+    }
+    assert.deepEqual(sent.map(message => [message.t, message.d.id]), [[77, 2], [77, 2]])
+})
+
+test('Healing Light targets self during an offensive cast even with the monster still selected', t => {
+    const {player, targeting, sent, addTarget, CharacterActions: actions} = setup(t)
+    const enemy = targeting.selectedTarget = addTarget('M', 2)
+    player.setAction(actions.MAGIC_ARROW.name, enemy)
+    player.myChar.activeTimedAction = {isSpellCast: true}
+    player.myChar.hp = 60
+    player.castHealingSpell()
+    assert.deepEqual(sent.map(message => [message.t, message.d.id]), [[78, player.myChar.id]])
+    assert.equal(targeting.selectedTarget, enemy)
+})
+
+test('Healing Light can switch recipients while approaching an ally', t => {
+    const {player, targeting, sent, addTarget, CharacterActions: actions} = setup(t)
+    player.setAction(actions.HEALING_SPELL.name, addTarget('C', 2, 60))
+    targeting.selectedTarget = addTarget('C', 3, 40)
+    player.castHealingSpell()
+    assert.deepEqual(sent.map(message => [message.t, message.d.id]), [[78, 3]])
+})
+
+test('Healing Light allows a follow-up during casting but never repeats automatically after cooldown', t => {
     const {player, targeting, sent, addTarget, CharacterActions: actions} = setup(t)
     const target = targeting.selectedTarget = addTarget('C', 2, 80)
     player.castHealingSpell()
     player.setAction(actions.HEALING_SPELL.name, target)
     assert.equal(player.offensiveSpellTarget, null)
-    player.castHealingSpell()
     player.healingSpellCooldownEnd = 3000
+    player.myChar.activeTimedAction = {isSpellCast: true}
+    player.castHealingSpell()
+    player.myChar.activeTimedAction = null
     player.setAction(null)
     player.castHealingSpell()
     Date.now.mock.mockImplementation(() => 4000)
     player.onFrame(1, 4000)
-    assert.deepEqual(sent.map(message => [message.t, message.d.id]), [[78, 2]])
+    assert.deepEqual(sent.map(message => [message.t, message.d.id]), [[78, 2], [78, 2]])
     targeting.selectedTarget = addTarget('C', 3, 40)
     player.castHealingSpell()
-    assert.deepEqual(sent.map(message => [message.t, message.d.id]), [[78, 2], [78, 3]])
+    assert.deepEqual(sent.map(message => [message.t, message.d.id]), [[78, 2], [78, 2], [78, 3]])
 })
 
 test('pressing Healing Light at full health never arms a later self-heal', t => {
@@ -169,6 +203,53 @@ test('pressing Healing Light at full health never arms a later self-heal', t => 
     assert.equal(sent.length, 0)
     player.castHealingSpell()
     assert.deepEqual(sent.map(message => message.d), [{id: player.myChar.id}])
+})
+
+test('a short manual detour resumes pursuit but two tiles turn off pursuit for just that action', t => {
+    const {player, targeting, sent, addTarget, CharacterActions: actions} = setup(t)
+    player.worldId = 7
+    const target = targeting.selectedTarget = addTarget('M', 2)
+    const request = {worldId: 7, range: 8, run: true, id: 2, tp: 'M'}
+    const approaches = []
+    let angle = null
+    Object.assign(player.myChar, {
+        getMoveAngle: () => angle, stopMove() {angle = null},
+        startCombatApproach: (...args) => approaches.push(args),
+    })
+    player.setAction(actions.AUTO_ATTACK.name, target)
+    angle = 0
+    player.recordManualMovement(1.99)
+    player.startCombatApproach(request)
+    assert.equal(approaches.length, 0)
+    player.stopMove()
+    player.startCombatApproach(request)
+    assert.equal(approaches.length, 1)
+    player.recordManualMovement(0.75)
+    player.recordManualMovement(1.25)
+    player.recordManualMovement(1)
+    player.stopMove()
+    player.startCombatApproach(request)
+    assert.equal(approaches.length, 1)
+    assert.equal(player.activeAction, actions.AUTO_ATTACK)
+    assert.deepEqual(sent.map(({t, d}) => [t, d]), [[84, {action: 'AUTO_ATTACK', worldId: 7, id: 2, tp: 'M'}]])
+    player.setAction(null)
+    player.setAction(actions.AUTO_ATTACK.name, target)
+    player.startCombatApproach(request)
+    assert.equal(approaches.length, 2)
+})
+
+test('pressing the same pending spell cancels the approach without a second cast', t => {
+    const {player, targeting, sent, addTarget, CharacterActions: actions} = setup(t)
+    for (const [action, spell] of [[actions.MAGIC_ARROW, 'magicArrow'], [actions.BURNING_FLAMES, 'burningFlames'],
+        [actions.HEALING_SPELL, null]]) {
+        const target = targeting.selectedTarget = addTarget(spell ? 'M' : 'C', 2, 60)
+        player.setAction(action.name, target)
+        if (spell) player.castOffensiveSpell(spell)
+        else player.castHealingSpell()
+        assert.equal(player.activeAction, null)
+        assert.equal(player.actionTarget, null)
+    }
+    assert.deepEqual(sent.map(message => message.t), [9, 9, 9])
 })
 
 test('spell approaches require a matching active target and never enable auto-attack', async t => {
