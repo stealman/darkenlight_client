@@ -6,6 +6,9 @@ import { WorldRenderer } from '@/babylon/world/worldRenderer'
 import { isSnowRoof } from '@/babylon/world/terrainRoofShape'
 import { TerrainManager } from '@/babylon/world/terrainManager'
 import { CAVERN_ENTRANCE_RECESSED_FRONT_DEPTH } from '@/babylon/world/cavernEntrances'
+import { RuinMasonry } from './ruins'
+import type { RuinFinish } from '@game/world/statics/ruins'
+import { MasonryBatch } from '../../masonryBatch'
 import { StoneBatch, STONE_SHAPE_COUNT } from '@/babylon/world/stoneBatch'
 import { BaseStaticObject } from '@/babylon/world/statics/objects/baseStaticObject'
 import { createOrientedStaticVariation, createStaticVariation } from '@/babylon/world/statics/staticVariation'
@@ -339,7 +342,8 @@ export class Wall3 extends BaseStaticObject {
 
 export type StoneEntranceFacing = '-X' | '+X' | '-Z' | '+Z'
 
-export interface StoneEntranceMetadata extends StaticLightMetadata {
+export interface StoneEntranceMetadata extends StaticLightMetadata, RuinFinish {
+    crypt?: boolean
     facing?: StoneEntranceFacing
     destinationWorldId?: number
     destinationX?: number
@@ -359,6 +363,7 @@ export class StoneEntrance extends BaseStaticObject {
     private readonly lightRange: number
     private deleteBounceOffset = 0
     private rockStart = 0
+    private readonly crypt?: RuinMasonry
 
     constructor(type: number, position: Vector3, metadata?: StoneEntranceMetadata) {
         super(type, position, 0, MaterialEnum1.TERRAIN_ROCK.uv, null)
@@ -369,6 +374,7 @@ export class StoneEntrance extends BaseStaticObject {
         this.lightRange = getStaticLightLevel(metadata?.lightRange)
         this.status = {
             facing: this.facing,
+            ...(metadata?.crypt && {crypt: true, stoneTone: metadata.stoneTone, overgrown: metadata.overgrown}),
             destinationWorldId: metadata?.destinationWorldId,
             destinationX: metadata?.destinationX,
             destinationZ: metadata?.destinationZ,
@@ -376,10 +382,15 @@ export class StoneEntrance extends BaseStaticObject {
             lightRange: this.lightRange,
         }
         this.renderPosition.set(position.x - 0.5 + this.getSizeX() / 2, position.y, position.z - 0.5 + this.getSizeZ() / 2)
+        if (metadata?.crypt && !Lights.indoor) {
+            this.crypt = new RuinMasonry('crypt',position,this.status)
+            this.prefab = MasonryBatch.prefab
+        }
     }
 
     render() {
-        if (!Lights.indoor) this.renderArch()
+        if (this.crypt) this.crypt.render(this.renderPosition,this.position)
+        else if (!Lights.indoor) this.renderArch()
         this.registerLight()
     }
 
@@ -494,7 +505,7 @@ export class StoneEntrance extends BaseStaticObject {
     }
 
     protected captureAdditionalRenderMatrices() {
-        if (!Lights.indoor) this.captureMatrixHeights(StoneBatch.prefab, this.rockStart)
+        if (!Lights.indoor && !this.crypt) this.captureMatrixHeights(StoneBatch.prefab, this.rockStart)
     }
 
     private hasSnowInFootprint(map: ReturnType<typeof WorldDataManager.getBlockMap>) {

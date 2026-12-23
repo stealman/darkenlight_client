@@ -110,6 +110,16 @@ const campSurfaceAtlasShader = /* glsl */ `
     }
 `
 
+const woodlandBarkShader = /* glsl */ `
+    if (kind > 6.5) {
+        vec2 barkUV = mod(vPositionW.xz, 48.) + vPositionW.y * vec2(.63,-.82);
+        float mat = terrainNoise(barkUV * 3.6) * .68 + terrainNoise(barkUV * 26.) * .32;
+        float cover = mat + .14 * abs(normalW.y) + .13 * (1.-smoothstep(.0,.68,vCampLocal.y));
+        base = mix(base * vec3(.76,.88,.67), mix(vec3(.033,.046,.014),vec3(.18,.22,.059),mat),
+            .91 * smoothstep(.44,.67,cover));
+    }
+`
+
 const campSimpleSurfaceShader = (topSnow: boolean, dwelling: boolean) => /* glsl */ `
     vec2 uv = vCampUv;
     float kind = vCampColor.a;
@@ -151,6 +161,7 @@ const campSimpleSurfaceShader = (topSnow: boolean, dwelling: boolean) => /* glsl
     }
     ` : ''}
 
+    ${woodlandBarkShader}
     float contactHeight = vCampGroundPosition.y;
     bool fallenWood = wood && fence && vCampPart < ${FALLEN_FENCE_WOOD_PART + .5};
     bool wetWood = wood && roofOnly && exterior && y < .75 && campTouchesGround(vCampGroundPosition.xz, vCampGround);
@@ -402,6 +413,7 @@ function createCampMaterial(scene: Scene, albedoAtlas: Texture, snowAtlas: Textu
                 relief += specks * .003;
             }
         }
+        ${woodlandBarkShader}
         if (wood) {
             vec2 timber = uv + world * .29;
             float exposure = mix(.36, 1.25, smoothstep(.16, .86, macro));
@@ -592,13 +604,15 @@ export class PrimitiveCampBatches {
 
     add(type: PrimitiveCampId, position: Vector3, metadata: PrimitiveCampMetadata, tile: {x: number, z: number},
         sides: number, [roofSnow, baseSnow, ground]: CampWeather) {
-        const scatter = type === PrimitiveCamp.boneFragments ? createStaticVariation(0, tile, type).signed(0) : 0
-        const yaw = campYaw(metadata.facing) + (metadata.diagonal ?? 0) * Math.PI / 4 + scatter * .74
+        const bracken = type === PrimitiveCamp.bracken ? createStaticVariation(0, tile, type) : undefined
+        const scatter = bracken ? bracken.signed(0)*Math.PI
+            : type === PrimitiveCamp.boneFragments ? createStaticVariation(0, tile, type).signed(0)*.74 : 0
+        const yaw = campYaw(metadata.facing) + (metadata.diagonal ?? 0) * Math.PI / 4 + scatter
         const span = metadata.diagonal ? Math.SQRT2 : 1
-        const scale = primitiveCampScale(type, metadata.campScale)
+        const scale = bracken ? .86 + bracken.unit(1)*.41 : primitiveCampScale(type, metadata.campScale)
         const transform = Matrix.Scaling(span * scale, scale, scale).multiply(Matrix.RotationY(yaw)).setTranslation(position)
         const fence = type === PrimitiveCamp.fence
-        let variant = 0
+        let variant = bracken && bracken.unit(2) < .64 ? 1 : 0
         let fenceHeightSeed = 0
         if (fence) {
             variant = ((Math.imul(tile.x, 73856093) ^ Math.imul(tile.z, 19349663)) >>> 0) % 3
@@ -617,6 +631,7 @@ export class PrimitiveCampBatches {
             transform.setRowFromFloats(0, span * cos + bend * sin, 0, -span * sin + bend * cos, 0)
             transform.setTranslationFromFloats(position.x + offset * sin, position.y, position.z + offset * cos)
         }
+        const woodland = metadata.woodland === true
         const lantern = metadata.lantern === true
         // Fences pack their lean seed into the profile. Racks and bones get contact snow from tile masks.
         const fenceWeather = fence || type === PrimitiveCamp.gate
@@ -627,19 +642,19 @@ export class PrimitiveCampBatches {
         const kind = fence ? 'fence' : roofed && simpleSurface ? 'roofedProp' : 'prop'
         const profile = fenceWeather ? FENCE_WEATHER_PROFILE - fenceHeightSeed
             : rack ? RACK_WEATHER_PROFILE : bone ? BONE_WEATHER_PROFILE : roofed ? ROOFED_WEATHER_PROFILE : -2
-        this.submit(`${type}.${variant}.${sides}.${+lantern}`,
-            () => buildPrimitiveCampGeometry(type, variant, sides, lantern), transform,
+        this.submit(`${type}.${variant}.${sides}.${+lantern}.${+woodland}`,
+            () => buildPrimitiveCampGeometry(type, variant, sides, lantern, woodland), transform,
             [roofSnow, baseSnow, profile],
             kind, ground, simpleSurface, !roofed)
         if (roofed) this.submitShadow(`primitiveCampPropShadow.${type}`, transform, () => buildPrimitiveRoofedPropShadowGeometry(type))
     }
 
     addDwelling(type: PrimitiveDwellingType, position: Vector3, yaw: number, sides: number, lantern: boolean,
-        [roofSnow, baseSnow, ground]: CampWeather, slot: number) {
+        [roofSnow, baseSnow, ground]: CampWeather, slot: number, woodland = false) {
         const transform = Matrix.RotationY(yaw).setTranslation(position)
-        this.submit(`dwelling.${type}.${sides}.${+lantern}`, () => buildPrimitiveDwellingGeometry(type, sides, lantern),
+        this.submit(`dwelling.${type}.${sides}.${+lantern}.${+woodland}`, () => buildPrimitiveDwellingGeometry(type, sides, lantern, woodland),
             transform, [roofSnow, baseSnow, slot], 'dwelling', ground, sides < HIGH_DETAIL_WOOD_SIDES)
-        this.submitShadow(`primitiveDwellingShadow.${type}`, transform, () => buildPrimitiveDwellingShadowGeometry(type))
+        this.submitShadow(`primitiveDwellingShadow.${type}.${+woodland}`, transform, () => buildPrimitiveDwellingShadowGeometry(type, woodland))
     }
 
     private submitShadow(key: string, transform: Matrix, build: () => VertexData) {

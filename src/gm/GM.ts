@@ -28,6 +28,7 @@ import { WALL_TORCH_OFFSET_LIMIT } from '@game/world/statics/wallTorch'
 import { cemeteryFenceSize, DEFAULT_CEMETERY_FENCE_CORNER, type CemeteryFenceMetadata } from '@game/world/statics/cemeteryFence'
 import { computed, reactive, ref, shallowRef, watch } from 'vue'
 import { Vector3 } from '@babylonjs/core'
+import type { RuinFinish } from '@game/world/statics/ruins'
 import type { BuildingAppearance, RoofSnow } from '@game/world/buildings/buildingAppearance'
 import { GMSpawns } from '@/gm/GmSpawns'
 import { Renderer } from '@/babylon/scene/renderer'
@@ -187,6 +188,10 @@ export const GMManager = {
     buildingAppearance: ref<BuildingAppearance>({}),
     movingBuilding: ref(false),
     campObjectFacing: ref('+Z'),
+    woodland: ref(false),
+    crypt: ref(false),
+    stoneTone: ref<NonNullable<RuinFinish['stoneTone']>>('grey'),
+    overgrown: ref(false),
     primitiveCampLantern: ref(false),
     primitiveCampRoofSnow: ref<RoofSnow>('auto'),
     primitiveCampSize: ref(1),

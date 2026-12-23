@@ -63,7 +63,7 @@ export class PrimitiveCampBuildingView extends GabledBuildingView {
         const [roofSnow, baseSnow] = campSurfaceWeather(map, x, z, this.getWidth(), this.getDepth(), this.data.appearance?.roofSnow)
         const ground = Lights.indoor ? undefined : campMapGroundContact(map, this.center, 'mud')
         batches.addDwelling(this.type, this.center, this.rotation.y, primitiveCampWoodSides(), lantern,
-            [roofSnow, baseSnow, ground], this.renderSlot)
+            [roofSnow, baseSnow, ground], this.renderSlot, this.data.appearance?.woodland)
         if (!lantern) return
         const anchor = buildingLanternPosition(this.center, this.shape.depth, this.rotation.y, this.type)
         batches.addBuildingLantern(anchor, this.rotation.y)

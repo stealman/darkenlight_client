@@ -123,6 +123,7 @@ function createMaterial(scene: Scene, weathering: boolean, topWeathering: boolea
     if (weathering) material.AddUniform('masonryRelief', 'sampler2D', load(terrainTextureUrls.stonePathRelief))
     const varyings = 'varying vec2 vMasonryUV; varying float vMasonryRow; varying float vMasonryCrown; varying float vMasonryTopGlow;'
         + 'varying vec4 vMasonryEdges;'
+        + (houseInstances ? '' : 'varying float vRuinFinish;')
         + (houseInstances ? 'varying vec2 vMasonryHouse;' : '')
         + (topWeathering ? 'varying vec4 vMasonryTop;' : '')
     if (topWeathering) material.AddAttribute(MASONRY_TOP_EXPOSURE)
@@ -138,6 +139,10 @@ function createMaterial(scene: Scene, weathering: boolean, topWeathering: boolea
     material.Vertex_Before_PositionUpdated(`
         // The atlas row packs instance flags. The fractional parts carry shape and seed.
         vec2 cell = floor(uvc);
+        ${houseInstances ? '' : `
+            vRuinFinish = floor(cell.x / 8.);
+            cell.x -= 8. * vRuinFinish;
+        `}
         ${houseInstances ? `
             vec2 house = floor(cell / vec2(8.0, ${HOUSE_ATLAS_ROW_STRIDE}.0));
             vMasonryHouse = vec2(house.x, house.y / ${HOUSE_GROUND_HEIGHT_STEPS}.0);
@@ -218,6 +223,25 @@ function createMaterial(scene: Scene, weathering: boolean, topWeathering: boolea
     ` + (topWeathering ? masonryTopWeatheringFunctions : ''))
     material.Fragment_Before_Lights(`
         ${houseInstances ? 'surfaceAlbedo = houseGroundWeathering(surfaceAlbedo, vPositionW, geometricNormalW, vMasonryHouse.y);' : ''}
+        ${houseInstances ? '' : `
+            if (vRuinFinish > .5 && vRuinFinish < 7.5) {
+                float tone = mod(floor(vRuinFinish + .5), 4.);
+                if (tone > 2.5) surfaceAlbedo *= vec3(.34,.39,.47);
+                else if (tone > 1.5) surfaceAlbedo *= vec3(1.38,1.30,1.19);
+                else surfaceAlbedo *= vec3(.80,.86,.92);
+                ${weathering ? `
+                    if (vRuinFinish > 4.5) {
+                        vec2 p = mod(vPositionW.xz, 48.) + vec2(.62,-.77)*vPositionW.y;
+                        float grain = terrainNoise(p*18.);
+                        float colony = .52*terrainNoise(p*1.72) + .28*terrainNoise(p*5.4) + .2*grain;
+                        float moss = smoothstep(.54,.72,colony + .09*max(0.,geometricNormalW.y));
+                        float rim = 1.-smoothstep(.004,.045,abs(colony-.556));
+                        surfaceAlbedo = mix(surfaceAlbedo, terrainContactLichenColor(grain), rim*grain*.89);
+                        surfaceAlbedo = mix(surfaceAlbedo, terrainContactMossColor(grain), moss*.90);
+                    }
+                ` : ''}
+            }
+        `}
         vec3 dpX = dFdx(vPositionW), dpY = dFdy(vPositionW);
         float masonryPedestal = 1.0 - step(0.5, abs(vMasonryEdges.w - 1.0));
         float masonryPolished = step(6.5, vMasonryEdges.w);
@@ -291,9 +315,20 @@ function createMaterial(scene: Scene, weathering: boolean, topWeathering: boolea
     material.Fragment_Before_Lights(`
         ${material.CustomParts.Fragment_Before_Lights ?? ''}
         surfaceAlbedo *= 1.0 - 0.08 * masonryEdgeShade;
+        ${houseInstances ? '' : `
+            if (vRuinFinish > 7.5) surfaceAlbedo = vec3(.001,.0006,.002);
+        `}
         ${houseInstances ? 'surfaceAlbedo *= mix(vec3(1.0), vec3(0.66, 0.70, 0.76), masonryGrave);' : ''}
     `)
     material.Fragment_Before_FinalColorComposition(`
+        ${houseInstances ? '' : `
+            if (vRuinFinish > 7.5) {
+                // Dim violet light rising from below the last visible stair.
+                vec2 tunnel = (fract(vMasonryUV * 8.) - vec2(.5,.18)) * vec2(2., 3.8);
+                float haze = exp(-dot(tunnel,tunnel)*2.8);
+                finalEmissive += vec3(.115,.023,.24) * haze;
+            }
+        `}
         float topGlow = vMasonryTopGlow * smoothstep(0.75, 0.95, geometricNormalW.y);
         finalEmissive += vec3(0.55, 0.18, 0.045) * (vec3(0.035) + surfaceAlbedo) * topGlow;
         #ifdef SPECULARTERM
@@ -349,7 +384,7 @@ function createMasonryBatch(shape: MasonryShape, castsSunShadow = true, houseIns
 
         add(matrix: Matrix, anchor: Vector3, seed: number, beige = false, roughness = 0, exposedTop = false, crown = false,
             appearance?: 'headstone' | 'graveFrame' | 'graveCover' | 'polished' | 'wellBase' | 'wellRim'
-                | {row: number, glowTop: boolean}) {
+                | {row: number, glowTop: boolean}, ruinFinish = 0) {
             const polished = appearance === 'polished'
             const shape = polished ? 0 : roughness * 0.25 + (crown ? 0.5 : 0)
             const pedestal = typeof appearance === 'object' ? appearance : undefined
@@ -358,7 +393,7 @@ function createMasonryBatch(shape: MasonryShape, castsSunShadow = true, houseIns
             const headstone = appearance === 'headstone' ? HEADSTONE_ROW_OFFSET : 0
             const grave = appearance === 'graveCover' ? 2 * GRAVE_ROW_OFFSET : appearance === 'graveFrame'
                 ? (houseInstances ? TOP_GLOW_ROW_OFFSET : GRAVE_ROW_OFFSET) : 0
-            const uv = new Vector2(Math.floor(seed * 413) % 8 + shape,
+            const uv = new Vector2(Math.floor(seed * 413) % 8 + shape + ruinFinish * 8,
                 row + glow + headstone + grave + (polished ? POLISHED_ROW_OFFSET : 0) + seed * 0.5)
             const batch = this.prefab!
             const index = batch.matrices.length

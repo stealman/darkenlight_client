@@ -322,8 +322,8 @@ async function loadCampGeometry() {
 
 test('camp props have aligned vertex attributes, valid faces and a bounded cost per instance', async () => {
     const {buildPrimitiveCampGeometry, CAMP_CERAMIC_SURFACE, core} = await loadCampGeometry()
-    for (const [type, budget] of [[361, 800], [362, 500], [363, 300], [364, 500], [365, 160], [367, 650], [368, 2000]]) {
-        const {data, colors, uvs, parts} = buildPrimitiveCampGeometry(type, 0, 9, false)
+    for (const [type, budget] of [[361, 800], [362, 500], [363, 300], [364, 500], [365, 160], [367, 650], [368, 2000], [369, 4000], [370, 4000], [371, 1000], [372, 700]]) {
+        const {data, colors, uvs, parts} = buildPrimitiveCampGeometry(type, 0, 9, false, type >= 369)
         assert(data.indices.length > 0 && data.indices.length <= 3 * budget)
         assert.equal(data.positions.length, parts.length * 3)
         assert.equal(uvs.length, parts.length * 2)
@@ -337,12 +337,29 @@ test('camp props have aligned vertex attributes, valid faces and a bounded cost 
     }
 })
 
+test('fern thatch and ground cover share the camp vertex layout at every detail level', async () => {
+    const {buildPrimitiveCampGeometry} = await loadCampGeometry()
+    for (const [type, variant] of [[355,0], [360,0], [372,0], [372,1]]) {
+        let triangles = Infinity
+        for (const sides of [9,6,4]) {
+            const {data, colors, parts, uvs} = buildPrimitiveCampGeometry(type, variant, sides, false, true)
+            assert(data.indices.length > 0 && data.indices.length / 3 < triangles)
+            triangles = data.indices.length / 3
+            assert(data.positions.every(Number.isFinite) && data.normals.every(Number.isFinite))
+            assert.equal(data.positions.length, parts.length * 3)
+            assert.equal(colors.length, parts.length * 4)
+            assert.equal(uvs.length, parts.length * 2)
+        }
+    }
+})
+
 test('camp skins stay in their cutout groups and use less geometry at lower detail', async () => {
     const {buildPrimitiveDwellingGeometry, CAMP_PAINTED_LEATHER, core, dwellings} = await loadCampGeometry()
-    for (const type of [dwellings.PRIMITIVE_LODGE, dwellings.PRIMITIVE_TENT, dwellings.PRIMITIVE_TEEPEE]) {
+    for (const woodland of [false, true]) for (const type of [dwellings.PRIMITIVE_LODGE, dwellings.PRIMITIVE_TENT, dwellings.PRIMITIVE_TEEPEE]) {
         let budget = type === dwellings.PRIMITIVE_TEEPEE ? 3500 : 10500
         for (const sides of [9, 6, 4]) {
-            const {data, parts, colors, uvs} = buildPrimitiveDwellingGeometry(type, sides, true)
+            const {data, parts, colors, uvs} = buildPrimitiveDwellingGeometry(type, sides, true, woodland)
+            assert.equal(colors.some((value, i) => i % 4 === 3 && value === 7), woodland)
             assert(data.indices.length / 3 < budget)
             budget = data.indices.length / 3
             assert.equal(data.positions.length, parts.length * 3)

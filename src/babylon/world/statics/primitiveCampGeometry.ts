@@ -7,6 +7,7 @@ import { hasPrimitiveCampRoof, LEGACY_PRIMITIVE_CAMP_SUPPLIES, PrimitiveCamp, ty
 
 type Point = readonly [number, number, number]
 type Surface = readonly [string, number]
+const woodlandPeak = {x: .37, z: -.50}
 const teepeePeak = {x: -.15, z: -.07}
 const teepeeEntranceTop = .594
 const wood: Surface = ['#594334', 0]
@@ -111,7 +112,7 @@ class CampGeometry {
     private randomState: number
     private timberState: number
 
-    constructor(seed: number, readonly sides: number, private readonly straightTimber = false) {
+    constructor(seed: number, readonly sides: number, private readonly straightTimber = false, readonly woodland = false) {
         this.randomState = seed
         this.timberState = (seed ^ 0x7a64fc31) >>> 0
     }
@@ -392,6 +393,17 @@ class CampGeometry {
     }
 
     finish() {
+        // Kind 7 is bark with live moss. Tint hides before sampling the common atlas.
+        if (this.woodland) for (let i = 0; i < this.colors.length; i += 4) {
+            const kind = this.colors[i+3]
+            if (kind === 0 || kind === 6) this.colors[i+3] = 7
+            if (kind >= 2 && kind <= 3) {
+                const earth = this.colors[i]*.42 + this.colors[i+1]*.58
+                this.colors[i] = earth * (kind === 2 ? .72 : .85)
+                this.colors[i+1] = earth * (kind === 2 ? 1.1 : .86)
+                this.colors[i+2] = earth * .39
+            }
+        }
         const normals: number[] = []
         VertexData.ComputeNormals(this.positions, this.indices, normals)
         const data = new VertexData()
@@ -529,8 +541,13 @@ function dwellingPeak(type: PrimitiveDwellingType): Point {
     return type === PRIMITIVE_LODGE ? [-.34, ridge, -.53] : [.21, ridge, -.26]
 }
 
+function ridgePoint(type: PrimitiveDwellingType, x: number): Point {
+    const slope = type === PRIMITIVE_LODGE ? .10 : -.14
+    return [x, primitiveDwellings[type].ridge - .27 + slope*x, -.16]
+}
+
 function dwelling(g: CampGeometry, type: PrimitiveDwellingType) {
-    const {width, depth, eave, ridge} = primitiveDwellings[type]
+    const {width, depth, eave} = primitiveDwellings[type]
     const w = width / 2, d = depth / 2
     const lodge = type === PRIMITIVE_LODGE
     const detail = dwellingHideDetail[campGeometryDetail(g.sides)]
@@ -605,8 +622,8 @@ function dwelling(g: CampGeometry, type: PrimitiveDwellingType) {
                 const [ex,ey,ez] = edge(u)
                 const slack = Math.sin(Math.PI*t)*Math.sin(Math.PI*u)
                 const crease = .064*Math.cos(17*u+phase+t*2) + .032*Math.sin(29*u-phase)
-                return [apex[0] + (ex-apex[0])*t, ridge + (ey-ridge)*t + slack*(crease-.12),
-                    apex[2] + (ez-apex[2])*t]
+                const [rx,ry,rz] = g.woodland ? ridgePoint(type, .56*(corners[nodes[i]][0]*(1-u)+corners[nodes[i+1]][0]*u)) : apex
+                return [rx+(ex-rx)*t, ry+(ey-ry)*t + slack*(crease-.12), rz+(ez-rz)*t]
             }
             // Project the whole spoke along the hide seam, including its exposed ends.
             const extension = (lodge ? .18 : .125) + g.uneven(.055)
@@ -624,7 +641,7 @@ function dwelling(g: CampGeometry, type: PrimitiveDwellingType) {
                 const t = .012 + v*(.27 + .05*Math.sin(u*11+phase) + .041*Math.sin(u*23))
                 const [px,py,pz] = roof(u,t)
                 return [px,py+.036+.025*v,pz]
-            }, lodge ? fur : hides[3], detail.roof[0], 2)
+            }, lodge ? fur : hides[3], g.woodland ? Math.min(7,detail.roof[0]) : detail.roof[0], 2)
             g.hide((u,v) => {
                 const [px,py,pz] = edge(u)
                 const scallop = .09*Math.sin(u*13+phase) + .052*Math.cos(u*29+phase) + .087*Math.sin(u*Math.PI)
@@ -635,7 +652,10 @@ function dwelling(g: CampGeometry, type: PrimitiveDwellingType) {
         }
     }
     g.part = 16
-    crownBinding(g, apex, .134)
+    if (g.woodland) {
+        g.beam(ridgePoint(type,-1.82),ridgePoint(type,1.82),.12,weatheredWood,.096,false,g.sides,'straight')
+        for (const sign of [-1,1]) crownBinding(g, ridgePoint(type,sign*1.4), .139)
+    } else crownBinding(g, apex, .134)
     if (lodge) {
         const a = joints[1].crown, b = joints[2].crown
         const y = (a[1]+b[1])/2+.13, z = (a[2]+b[2])/2
@@ -692,7 +712,7 @@ function dwelling(g: CampGeometry, type: PrimitiveDwellingType) {
 
 function teepee(g: CampGeometry) {
     const {ridge} = primitiveDwellings[PRIMITIVE_TEEPEE]
-    const {x: peakX, z: peakZ} = teepeePeak
+    const {x: peakX, z: peakZ} = g.woodland ? woodlandPeak : teepeePeak
     const {teepee: detail, rugRings} = dwellingHideDetail[campGeometryDetail(g.sides)]
     const shoulder = .41
     const entranceTop = teepeeEntranceTop
@@ -761,6 +781,118 @@ function teepee(g: CampGeometry) {
         return [x, .145 + rise, -.77 + v*.68 - (u-.5)*.061]
     }, hides[3], 1.17, .68, 4.68, rugRings)
     crock(g, .89, -.33, .57)
+}
+
+// A curved rachis with paired swept leaflets. Keep the two faces on the same
+// two-sided camp material as the hides, including in the low detail mesh.
+function frond(g: CampGeometry, at: (t: number, across: number) => Point, width: number, shade: Surface) {
+    const pairs = g.sides <= 4 ? 5 : g.sides <= 6 ? 7 : 10
+    g.hide((u,v) => at(v, (u-.5)*.021), ['#929450', 5], 1, 4)
+    for (let i = 0; i < pairs; i++) for (const side of [-1,1]) {
+        const t = (i + .16 + side*.11) / pairs
+        const reach = side * width * (.63 + .51*Math.sin(t*4.4)) * (1+g.uneven(.12))
+        g.hide((u,v) => at(t + .115*v + (u-.5)*(1-v*.93)*.94/pairs, reach*v), shade, 1, 1)
+    }
+}
+
+const bracken: Surface[] = [['#515e28',5], ['#758037',5], ['#424f24',5], ['#888644',5], ['#686c2e',5]]
+
+function fernThatch(g: CampGeometry, w: number, d: number, yAt: (x: number, z: number) => number) {
+    g.part = 16
+    // Bind the stems into a continuous mat across the supporting rafters.
+    for (let row=0; row<3; row++) {
+        const z = d+.09-row*.68
+        g.beam([-w,yAt(-w,z)+.185,z],[w,yAt(w,z)+.185,z],.05,bark,.045,false,5,'straight')
+    }
+    const count = Math.ceil(w*6)
+    for (let row = 0; row < 3; row++) for (let i = 0; i <= count; i++) {
+        const cx = w*(2*i/count-1) + g.uneven(.085)
+        const cz = d + .27 - row*.66 + g.uneven(.09)
+        const sway = g.uneven(.31), lift = .22 + row*.022 + g.uneven(.018)
+        const length = .95 + g.uneven(.16)
+        frond(g, (t, a) => {
+            const x = cx + sway*t + a, z = cz - t*length + a*sway
+            const curl = Math.max(0, -z-d) + Math.max(0, Math.abs(x)-w-.07)
+            return [x, yAt(x,z)+lift+.124*Math.sin(t*3.1)-Math.abs(a)*.37-curl*curl*1.52, z]
+        }, .24, bracken[Math.floor(g.random()*bracken.length)])
+    }
+    g.part = 0
+}
+
+function herbRack(g: CampGeometry) {
+    for (const x of [-.84,.84]) {
+        for (const z of [-.39,.39]) g.beam([x,-.15,z],[x*.97,1.76,-z*.24],.064,bark,.047)
+        g.bind([x,1.54,0],.103,.1,3)
+    }
+    g.beam([-1.07,1.59,0],[1.08,1.57,0],.075,weatheredWood)
+    for (let i = 0; i < 5; i++) {
+        const x = (i-2)*.338, y = 1.36 - g.random()*.32
+        g.beam([x,1.64,.04],[x,y,.04],.018,rope)
+        for (let j = 0; j < 3; j++) {
+            const dx = g.uneven(.16), dz = g.uneven(.2)
+            frond(g, (t,a) => [x+dx*t+a, y-t*.60, .04+dz*t+a*(j-1)], .105, bracken[(i+j)%5])
+        }
+        g.bind([x,y,.04],.044,.045,2)
+        for (let j = 0; j < 4; j++) {
+            const bx = x+g.uneven(.086), by = y-.34+g.uneven(.1)
+            g.beam([x,y,.046],[bx,by,.19],.011,bark,.009,false,3)
+            g.lathe(bx,by-.1,.19,[[0,.01],[.065,.047],[.12,.018]],i%2 ? redOchre : saffron,1,5)
+        }
+    }
+    crock(g,-.51,0,.49)
+    crock(g,-.08,.12,.32)
+}
+
+function spiritTree(g: CampGeometry) {
+    g.beam([0,-.27,0],[.04,2.77,-.15],.205,bark,.097,true)
+    for (const s of [-1,1]) {
+        const fork: Point = [s*.66,2.37,-.12]
+        g.beam([0,1.66,0],fork,.107,weatheredOldWood,.075)
+        g.beam(fork,[s*.92,3.04,-.2],.083,weatheredWood,.026,true)
+        g.beam(fork,[s*1.18,2.57,-.09],.063,paleWood,.025,true)
+        g.beam([s*.42,2.12,-.09],[s*.36,2.85,-.06],.059,bone,.012,true)
+        for (let i = 0; i < 3; i++) {
+            const x = s*(.68+i*.155), y = 1.42+g.uneven(.27)
+            g.beam([x,2.38+i*.055,-.1],[x,y,-.1],.013,rope,.012,false,3)
+            g.lathe(x,y,-.1,[[0,.01],[.16,.057],[.25,.04],[.29,.01]],bone,1,5)
+            g.bind([x,y+.32,-.1],.046,.044,2)
+        }
+    }
+    g.bind([0,1.74,0],.21,.2)
+    hangingHide(g,0,1.68,.22,.52,.79,redOchre,true)
+    g.prop('skull',0,.28,.97,1.06,0,1.97)
+    for (let i = 0; i < 9; i++) {
+        const angle = i*TAU/9
+        frond(g,(t,a) => [(t*.68)*Math.cos(angle)-a*Math.sin(angle), .13+.33*Math.sin(t*3), (t*.68)*Math.sin(angle)+a*Math.cos(angle)],.14,bracken[i%5])
+    }
+}
+
+function forestFloor(g: CampGeometry, mushrooms: boolean) {
+    const count = g.sides <= 4 ? 6 : 9
+    for (let i=0; i<count; i++) {
+        const angle = i*2.4
+        const reach = .53+g.uneven(.22)
+        const height = .43+g.uneven(.18)
+        frond(g,(t,a) => [
+            reach*t*Math.cos(angle)-a*Math.sin(angle),
+            -.053+height*Math.sin(t*2.41)-Math.abs(a)*.41,
+            reach*t*Math.sin(angle)+a*Math.cos(angle),
+        ], .126, bracken[i%5])
+    }
+    if (!mushrooms) return
+    const sides = Math.min(g.sides,7)
+    for (const [x,z,r] of [[.33,.23,.125],[.38,.40,.076],[.19,.41,.057]]) {
+        g.lathe(x,0,z,[[-.064,r*.33],[r*1.41,r*.23]],bone,1,sides)
+        g.lathe(x,r*1.41,z,[[0,r*.17],[-r*.21,r],[r*.24,r*.83],[r*.57,.006]],['#af592b',5],1,sides)
+    }
+}
+
+function duckboards(g: CampGeometry) {
+    for (const x of [-.64,.64]) g.beam([x,.013,-1],[x,.013,1],.062,bark,.054,false,5,'straight')
+    for (let i = 0; i < 8; i++) {
+        const z = (i-3.5)*.25
+        g.plank([-.91+g.uneven(.09),.079,z],[.91+g.uneven(.09),.079+g.uneven(.022),z+g.uneven(.048)],.213,.068,i%3 ? weatheredWood : wood)
+    }
 }
 
 function leanToRoof(g: CampGeometry, w: number, d: number, yAt: (x: number, z: number) => number) {
@@ -833,7 +965,8 @@ function roofed(g: CampGeometry, type: RoofedCampType) {
         g.beam([x, yAt(x, -overhang) + lift, -overhang], [x + g.uneven(0.05), yAt(x, overhang) + lift, overhang],
             storage ? w / panels * .99 + .015 : w / panels * .96 + .01 + g.uneven(.022), i % 4 === 1 ? weatheredPaleWood : weatheredWood)
     }
-    if (panels) {
+    if (g.woodland && !workshop) fernThatch(g, w, d, yAt)
+    if (panels && (workshop || !g.woodland)) {
         const [columns, rows] = detail.roof
         const pieces = workshop ? [
             [-1.77, .44, -1.51, .79, canvas],
@@ -961,10 +1094,14 @@ function sacksAndCrock(g: CampGeometry) {
     g.bind([0.04, 0.43, 0.15], 0.129, 0.105, 3)
 }
 
-export function buildPrimitiveCampGeometry(id: PrimitiveCampId, variant: number, sides: number, lantern: boolean) {
+export function buildPrimitiveCampGeometry(id: PrimitiveCampId, variant: number, sides: number, lantern: boolean, woodland = false) {
     const seed = id === PrimitiveCamp.sacksAndCrock ? LEGACY_PRIMITIVE_CAMP_SUPPLIES * 9511 : id * 9511 + variant * 116099
-    const g = new CampGeometry(seed, sides, sides <= 4 && hasPrimitiveCampRoof(id))
+    const g = new CampGeometry(seed, sides, sides <= 4 && hasPrimitiveCampRoof(id), woodland)
     switch (id) {
+        case PrimitiveCamp.herbRack: herbRack(g); break
+        case PrimitiveCamp.spiritTree: spiritTree(g); break
+        case PrimitiveCamp.bracken: forestFloor(g, variant === 0); break
+        case PrimitiveCamp.duckboards: duckboards(g); break
         case PrimitiveCamp.fence: fence(g, variant); break
         case PrimitiveCamp.gate: gate(g); break
         case PrimitiveCamp.workshop:
@@ -990,8 +1127,8 @@ export function buildPrimitiveCampGeometry(id: PrimitiveCampId, variant: number,
     return g.finish()
 }
 
-export function buildPrimitiveDwellingGeometry(type: PrimitiveDwellingType, sides: number, lantern: boolean) {
-    const g = new CampGeometry(type * 9511, sides)
+export function buildPrimitiveDwellingGeometry(type: PrimitiveDwellingType, sides: number, lantern: boolean, woodland = false) {
+    const g = new CampGeometry(type * 9511, sides, false, woodland)
     if (type === PRIMITIVE_TEEPEE) teepee(g)
     else dwelling(g, type)
     if (lantern) {
@@ -1025,11 +1162,12 @@ function campShadowGeometry() {
     }
 }
 
-export function buildPrimitiveDwellingShadowGeometry(type: PrimitiveDwellingType) {
+export function buildPrimitiveDwellingShadowGeometry(type: PrimitiveDwellingType, woodland = false) {
     const {panel, finish} = campShadowGeometry()
     const {width, depth, eave, ridge} = primitiveDwellings[type]
     if (type === PRIMITIVE_TEEPEE) {
-        const peak: Point = [teepeePeak.x, ridge, teepeePeak.z]
+        const tip = woodland ? woodlandPeak : teepeePeak
+        const peak: Point = [tip.x, ridge, tip.z]
         const baseY = -.06
         const topY = ridge * teepeeEntranceTop
         const wallPoint = (x: number, z: number, heightFraction: number, y: number): Point =>
@@ -1062,7 +1200,12 @@ export function buildPrimitiveDwellingShadowGeometry(type: PrimitiveDwellingType
         const rim: Point[] = [[-roofX, roofY, -roofZ], [roofX, roofY, -roofZ],
             [roofX, roofY, roofZ], [-roofX, roofY, roofZ]]
         const peak = dwellingPeak(type)
-        for (let i = 0; i < rim.length; i++) panel(rim[i], rim[(i + 1) % rim.length], peak)
+        for (let i = 0; i < rim.length; i++) {
+            const a = rim[i], b = rim[(i+1)%rim.length]
+            const tip = (p: Point) => woodland ? ridgePoint(type,Math.sign(p[0])*1.4) : peak
+            if (woodland && a[0] !== b[0]) panel(a,b,tip(b),tip(a))
+            else panel(a,b,tip(a))
+        }
     }
 
     return finish()

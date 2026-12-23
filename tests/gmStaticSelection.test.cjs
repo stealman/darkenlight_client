@@ -25,6 +25,7 @@ test('Static Objects cycles the clicked footprint and edits only the chosen prop
             constructor(changeType, data) { this.changeType = changeType; this.data = data }
         }},
         '@game/npc/guardUniform': {defaultGuardWeapon: () => ({})},
+        '@game/world/statics/ruins': loadTsWithStubs('../../server/darkenlight_server/src/world/statics/ruins.ts'),
         '@game/world/statics/primitiveCamp': {primitiveCampInfo: new Map()},
         '@game/world/statics/stoneObstacle': {normalizeStoneObstacleRequirements: () => ({})},
         '@game/world/statics/spiderNest': require('../../../server/darkenlight_server/src/world/statics/spiderNest.ts'),

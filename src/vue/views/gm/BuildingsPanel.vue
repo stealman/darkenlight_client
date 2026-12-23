@@ -53,6 +53,7 @@
 
             <fieldset v-if="isPrimitiveDwelling(typeSelection)" class="gm-editor__fields">
                 <legend>Construction</legend>
+                <label class="gm-editor__check"><input v-model="appearance.woodland" type="checkbox"> Woodland hides</label>
                 <label class="gm-editor__check"><input v-model="appearance.lantern" type="checkbox"> Hanging lantern</label>
             </fieldset>
 

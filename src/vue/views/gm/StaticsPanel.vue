@@ -25,6 +25,7 @@
                     <option value="ENTRANCE">Entrance</option>
                     <option value="TORCH">Torch</option>
                     <option value="CAMP">Camp Props</option>
+                    <option value="RUINS">Ruins</option>
                     <option value="PRIMITIVE_CAMP">Primitive Camp</option>
                     <option value="CEMETERY">Cemetery</option>
                     <option value="SIGNPOST">Wooden Signpost</option>
@@ -146,6 +147,22 @@
                     <option v-for="direction in directions" :key="direction">{{ direction }}</option>
                 </select>
             </label>
+            <label v-if="primitiveCampInfo.has(selectedObject)" class="gm-editor__check">
+                <input v-model="woodland" type="checkbox"> Woodland finish
+            </label>
+            <label v-if="selectedObjectType === 'ENTRANCE'" class="gm-editor__check">
+                <input v-model="crypt" type="checkbox"> Crypt façade (outdoor)
+            </label>
+            <template v-if="selectedObjectType === 'RUINS' || (selectedObjectType === 'ENTRANCE' && crypt)">
+                <label class="gm-editor__field">Stone
+                    <select v-model="stoneTone">
+                        <option value="grey">Grey granite</option>
+                        <option value="limestone">Pale limestone</option>
+                        <option value="basalt">Dark basalt</option>
+                    </select>
+                </label>
+                <label class="gm-editor__check"><input v-model="overgrown" type="checkbox"> Moss and lichen</label>
+            </template>
             <label v-if="canMountCampLantern" class="gm-editor__check">
                 <input v-model="primitiveCampLantern" type="checkbox"> Hanging lantern
             </label>
@@ -313,7 +330,8 @@ import { WorldAreaManager } from '@/data/worldAreaManager'
 import { MyPlayer } from '@/data/myPlayer'
 import { WALL_TORCH_STATIC_ID } from '@/gm/gmObjectTypes'
 import { WALL_TORCH_OFFSET_LIMIT } from '@game/world/statics/wallTorch'
-import { canScalePrimitiveCamp, hasPrimitiveCampRoof, PrimitiveCamp, PRIMITIVE_CAMP_MIN_SIZE,
+import { ruinProps } from '@game/world/statics/ruins'
+import { primitiveCampInfo, canScalePrimitiveCamp, hasPrimitiveCampRoof, PrimitiveCamp, PRIMITIVE_CAMP_MIN_SIZE,
     normalizePrimitiveCamp, primitiveCampProps } from '@game/world/statics/primitiveCamp'
 import RoofSnowFields from './RoofSnowFields.vue'
 import { TIMBER_BEAM_STATIC_ID } from '@game/world/statics/timberBeam'
@@ -356,6 +374,7 @@ const teleportWorlds = computed(() => GMManager.teleportWorlds.value)
 const editingStatic = GMManager.editingStatic
 const moving = GMManager.movingStatic
 const directions = ['-X', '+X', '-Z', '+Z']
+const {woodland, crypt, stoneTone, overgrown} = GMManager
 const primitiveCampLantern = GMManager.primitiveCampLantern
 const primitiveCampRoofSnow = GMManager.primitiveCampRoofSnow
 const primitiveCampSize = GMManager.primitiveCampSize
@@ -366,6 +385,7 @@ const canMountCampLantern = computed(() => normalizePrimitiveCamp(selectedObject
 const hasCampFacing = computed(() =>
     (selectedObjectType.value === 'CAMP' && ![308, 310, TIMBER_BEAM_STATIC_ID].includes(selectedObject.value))
     || (selectedObjectType.value === 'PRIMITIVE_CAMP' && selectedObject.value !== TRASH_PILE_STATIC_ID)
+    || selectedObjectType.value === 'RUINS'
     || selectedObjectType.value === 'SURFACE'
     || (selectedObjectType.value === 'CEMETERY' && ![335, 336, 337].includes(selectedObject.value)),
 )
@@ -410,6 +430,7 @@ const objects = [
     { type: "TORCH", name: "Torch Stand", id: 262 },
     { type: "TORCH", name: "Lantern Stand", id: 263 },
     { type: "ENTRANCE", name: "Stone Entrance", id: 281 },
+    ...ruinProps.map(({id, name}) => ({type: 'RUINS', name, id})),
     ...primitiveCampProps.map(({id, name}) => ({type: id === PrimitiveCamp.woodScraps ? 'CAMP' : 'PRIMITIVE_CAMP', name, id})),
     { type: 'PRIMITIVE_CAMP', name: 'Pile of trash', id: TRASH_PILE_STATIC_ID },
     { type: "CAMP", name: "Bench 2x1", id: 301 },

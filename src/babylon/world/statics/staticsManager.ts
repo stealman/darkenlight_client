@@ -31,6 +31,8 @@ import { MyPlayer } from '@/data/myPlayer'
 import { StoryManager } from '@/data/storyManager'
 import { AudioManager } from '@/babylon/audio/audioManager'
 import { StaticFireParticleManager } from '@/babylon/world/statics/staticFireParticleManager'
+import { ruinInfo } from '@game/world/statics/ruins'
+import { RuinObject, type RuinMetadata } from './objects/ruins'
 import { primitiveCampInfo, type PrimitiveCampMetadata } from '@game/world/statics/primitiveCamp'
 import { FROSTMERE_CAMP } from '@game/world/statics/frostmereCamp'
 import { PrimitiveCampObject } from './objects/primitiveCamp'
@@ -99,7 +101,7 @@ import type { MineNestTarget } from '@game/game/story/mineCleanupNests'
 type StaticObjectData = {
     tp: number; x: number; z: number; tmp?: boolean
     meta?: WallTorchMetadata | TorchStandMetadata | LanternStandMetadata | FireplaceMetadata | CemeteryEmberBowlMetadata
-        | StoneEntranceMetadata | PalisadeMetadata | WalkableBlockMetadata | WoodenPierMetadata | CampObjectMetadata | CampFenceMetadata
+        | RuinMetadata | PrimitiveCampMetadata | StoneEntranceMetadata | PalisadeMetadata | WalkableBlockMetadata | WoodenPierMetadata | CampObjectMetadata | CampFenceMetadata
         | CemeteryObjectMetadata | StoneWallMetadata | StoneObstacleMetadata | CavernArchwayMetadata
         | CobwebMetadata | TimberBeamTransform | SpiderNestMetadata | TrashPileMetadata
 }
@@ -350,6 +352,8 @@ export const StaticsManager = {
                 obj.meta as CemeteryEmberBowlMetadata,
             )); break
             default: {
+                const ruin = ruinInfo.get(obj.tp)
+                if (ruin) this.allStatics.push(new RuinObject(ruin.id, pos, obj.meta as RuinMetadata))
                 const camp = primitiveCampInfo.get(obj.tp)
                 if (camp) this.allStatics.push(new PrimitiveCampObject(camp.id, pos, obj.meta as PrimitiveCampMetadata))
                 break
@@ -1010,7 +1014,7 @@ export const StaticsManager = {
         return (obj instanceof StoneEntrance && Lights.indoor
             ? ViewportManager.isPointNearVisibleBounds(obj.renderPosition.x, obj.renderPosition.z, 3)
             : ViewportManager.isPointInVisibleMatrix(x, z, 2, y))
-            || ((obj instanceof CemeteryIronFence || obj instanceof StoneObstacle || obj instanceof PrimitiveCampObject) && obj.getSize() > 1
+            || ((obj instanceof CemeteryIronFence || obj instanceof StoneObstacle || obj instanceof RuinObject || obj instanceof PrimitiveCampObject) && obj.getSize() > 1
                 && ViewportManager.isPointInVisibleMatrix(x + obj.getSizeX() - 1, z + obj.getSizeZ() - 1, 2, y))
     },
 

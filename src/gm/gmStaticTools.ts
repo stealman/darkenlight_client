@@ -6,6 +6,7 @@ import { GMBuildingChange, GMStaticDeleteInfoRequest, GMStaticObjectChange } fro
 import { GMStaticDeleteInfoData } from '@/network/messageIfs'
 import { DEFAULT_CEMETERY_FENCE_CORNER, isCemeteryFenceCorner } from '@game/world/statics/cemeteryFence'
 import { normalizeWalkableBlockWidth } from '@game/world/statics/walkableBlock'
+import { ruinInfo } from '@game/world/statics/ruins'
 import { normalizePrimitiveCamp, primitiveCampInfo, type PrimitiveCampMetadata } from '@game/world/statics/primitiveCamp'
 import { normalizeTimberBeamTransform, TIMBER_BEAM_STATIC_ID } from '@game/world/statics/timberBeam'
 import { normalizeStoneObstacle, normalizeStoneObstacleRequirements, STONE_OBSTACLE_STATIC_ID } from '@game/world/statics/stoneObstacle'
@@ -176,6 +177,8 @@ export const gmStaticTools = {
             data.meta = {facing: GMManager.torchFacing.value, ...lightMetadata}
         } else if (type === TIMBER_BEAM_STATIC_ID) {
             data.meta = normalizeTimberBeamTransform(GMManager.timberBeamTransform)
+        } else if (ruinInfo.has(type)) {
+            data.meta = {facing: GMManager.campObjectFacing.value, stoneTone: GMManager.stoneTone.value, overgrown: GMManager.overgrown.value}
         } else if (primitiveCampInfo.has(type)) {
             data.meta = {...normalizePrimitiveCamp(type, {
                 facing: GMManager.campObjectFacing.value as PrimitiveCampMetadata['facing'],
@@ -184,7 +187,7 @@ export const gmStaticTools = {
                 campScale: GMManager.primitiveCampSize.value,
                 diagonal: GMManager.primitiveCampDiagonal.value,
                 fenceStyle: GMManager.primitiveCampFenceStyle.value,
-            })}
+            }), woodland: GMManager.woodland.value}
         } else if (type === LOG_PILE_STATIC_ID) {
             data.meta = {facing: GMManager.campObjectFacing.value, length: GMManager.logPileLength.value}
         } else if (type === CAMP_BENCH_STATIC_ID || type === PLANK_PILE_STATIC_ID
@@ -200,6 +203,8 @@ export const gmStaticTools = {
         } else if (type === STONE_ENTRANCE_STATIC_ID) {
             data.meta = {
                 facing: GMManager.entranceFacing.value,
+                crypt: GMManager.crypt.value,
+                ...(GMManager.crypt.value && {stoneTone: GMManager.stoneTone.value, overgrown: GMManager.overgrown.value}),
                 destinationWorldId: GMManager.entranceDestinationWorld.value,
                 destinationX: GMManager.entranceDestinationX.value,
                 destinationZ: GMManager.entranceDestinationZ.value,
@@ -306,6 +311,10 @@ export const gmStaticTools = {
             GMManager.selectedStoneWallTiles.value = [{x, z}]
         }
         const status = object.status ?? {}
+        if (ruinInfo.has(object.type) || object.type === STONE_ENTRANCE_STATIC_ID) {
+            GMManager.stoneTone.value = status.stoneTone ?? 'grey'
+            GMManager.overgrown.value = status.overgrown === true
+        }
         if (object.type === 404) {
             GMManager.signCount.value = status.signCount ?? 4
             GMManager.signTexts.value = [status.sign1Text ?? '', status.sign2Text ?? '', status.sign3Text ?? '', status.sign4Text ?? '']
@@ -349,7 +358,10 @@ export const gmStaticTools = {
             GMManager.torchFacing.value = status.facing ?? '+Z'
         } else if (object.type === TIMBER_BEAM_STATIC_ID) {
             Object.assign(GMManager.timberBeamTransform, normalizeTimberBeamTransform(status))
+        } else if (ruinInfo.has(object.type)) {
+            GMManager.campObjectFacing.value = status.facing ?? '+Z'
         } else if (primitiveCampInfo.has(object.type)) {
+            GMManager.woodland.value = status.woodland === true
             const camp = normalizePrimitiveCamp(object.type, status)
             GMManager.campObjectFacing.value = camp.facing ?? '+Z'
             GMManager.primitiveCampLantern.value = camp.lantern ?? false
@@ -376,6 +388,7 @@ export const gmStaticTools = {
         } else if (object.type === COBWEB_STATIC_ID) {
             GMManager.campObjectFacing.value = status.facing ?? '+Z'
         } else if (object.type === STONE_ENTRANCE_STATIC_ID) {
+            GMManager.crypt.value = status.crypt === true
             GMManager.entranceFacing.value = status.facing ?? '+Z'
             GMManager.entranceDestinationWorld.value = status.destinationWorldId ?? MyPlayer.worldId
             GMManager.entranceDestinationX.value = status.destinationX ?? 0
