@@ -826,10 +826,10 @@ export const GroundItemsManager = {
 
         for (const item of this.items) {
             if (item.dropping) continue
-            // The simulation checks gold against the walkable height. Rendered cave heights can differ.
-            const dist = item.gold ? (myPos.x - item.pos.x) ** 2 + (myPos.z - item.pos.z) ** 2
-                : Vector3.DistanceSquared(myPos, item.pos)
+            const dist = (myPos.x - item.pos.x) ** 2 + (myPos.z - item.pos.z) ** 2
             if (dist > (item.gold ? GOLD_PICKUP_RANGE ** 2 : pickupRangeSquared)) continue
+            // Use the resting height on the slope, independent of bounce. Gold relies on the simulation in caves.
+            if (!item.gold && Math.abs(myPos.y - item.renderY) > this.PICKUP_RANGE) continue
             if (!item.gold && dist < nearestDist) {
                 nearestDist = dist
                 nearest = item

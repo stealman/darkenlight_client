@@ -55,10 +55,11 @@ test('auto pickup respects proximity, falling animation, category, death and req
         '@/network/messages': {PickItemMsg: class {constructor(id) {this.t = 15; this.d = {id}}}},
     })
     const item = (id, cbId, distance, extra = {}) => ({
-        id, item: {id, cbId, cbType: 'R'}, pos: new core.Vector3(distance, 0, 0),
+        id, item: {id, cbId, cbType: 'R'}, pos: new core.Vector3(distance, 0, 0), renderY: 0,
         dropping: false, autoPickupAvailableAt: 0, lastAutoPickupAttemptAt: -Infinity, ...extra,
     })
-    const ingredient = item(1, 401, 1, {item: {id: 1, cbId: 401, cbType: 'R', atts: new Map([['qty', 2]])}})
+    const ingredient = item(1, 401, 1, {pos: new core.Vector3(1, 2.15, 0), renderY: .3,
+        item: {id: 1, cbId: 401, cbType: 'R', atts: new Map([['qty', 2]])}})
     const purity = item(2, 51, 0.1)
     const potion = item(7, 1001, 0)
     manager.items = [potion, purity, ingredient]
@@ -159,7 +160,7 @@ test('a stationary character picks up ingredients, gold and purity during healin
         '@/network/connector': {Connector: {sendMessage: message => sent.push(message.id)}},
         '@/network/messages': {PickItemMsg: class {constructor(id) {this.id = id}}},
     })
-    const ingredient = {id: -1, item: {cbType: 'R', cbId: 401}, pos: core.Vector3.Zero(),
+    const ingredient = {id: -1, item: {cbType: 'R', cbId: 401}, pos: core.Vector3.Zero(), renderY: 0,
         autoPickupAvailableAt: 0, lastAutoPickupAttemptAt: -Infinity}
     const gold = {id: -2, gold: 10, pos: new core.Vector3(0.1, 0, 0),
         autoPickupAvailableAt: 1450, lastAutoPickupAttemptAt: -Infinity}

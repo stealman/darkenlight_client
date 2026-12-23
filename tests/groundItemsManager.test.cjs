@@ -208,7 +208,7 @@ test('outdoor loot follows the slope under its base without being lifted onto th
         const bottle = core.MeshBuilder.CreateBox('bottle', {width: .2, depth: .2, height: .4}, scene)
         bottle.bakeTransformIntoVertices(core.Matrix.Translation(0, .2, 0))
         const map = Array.from({length: 5}, (_, x) => Array.from({length: 5}, () => ({
-            walkHeight: x < 3 ? 1 : 2, totalHeight: x < 3 ? 1 : 2,
+            walkHeight: x < 3 ? 1 : 3, totalHeight: x < 3 ? 1 : 3,
         })))
         let slope = 0, samples = 0
         const outdoorTerrain = {surfaceRevision: 0, sampleSurface(x) {
@@ -216,6 +216,7 @@ test('outdoor loot follows the slope under its base without being lifted onto th
             return slope ? 1.3 + (x - 2.25) * slope : undefined
         }}
         const terrain = {TerrainManager: {outdoorTerrain}}
+        const player = {myChar: null, isDead: {value: false}}
         const lights = {Lights: {indoor: false, addShadowCaster() {}, registerSharedLightMesh() {}}}
         const utils = loadTsWithStubs('src/utils/utils.ts', {
             '@/data/worldDataManager': {WorldDataManager: {getBlockMap: () => map}},
@@ -229,7 +230,7 @@ test('outdoor loot follows the slope under its base without being lifted onto th
             '@babylonjs/core': core,
             '@/utils/utils': utils,
             '@/utils/viewport': {ViewportManager: {viewPortInitialized: false}},
-            '@/data/myPlayer': {MyPlayer: {myChar: null}},
+            '@/data/myPlayer': {MyPlayer: player},
             '@/data/items/item': {Item: {fromData: item => item}},
             '@/babylon/scene/lights': lights,
             './terrainManager': terrain,
@@ -257,7 +258,15 @@ test('outdoor loot follows the slope under its base without being lifted onto th
         outdoorTerrain.surfaceRevision++
         manager.onFrame(1, Date.now())
         assert.ok(Math.abs(height() - 1.4) < 1e-5)
-        assert.equal(item.pos.y, 2.15)
+        assert.equal(item.pos.y, 3.15)
+
+        const y = utils.Utils.calculateCharacterYPos(2.25, 2, .64)
+        player.myChar = {pos: new core.Vector3(2.25, y, 2), getMoveAngle: () => null}
+        manager.detectNearestItemProximity(1000)
+        assert.equal(manager.nearbyItem?.id, item.id, 'the higher neighboring tile does not prevent pickup')
+        player.myChar.pos.y = 3
+        manager.detectNearestItemProximity(1100)
+        assert.ok(!manager.nearbyItem, 'loot on another level does not take the pickup button')
     } finally {
         engine.dispose()
     }
