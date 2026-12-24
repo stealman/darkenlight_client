@@ -16,9 +16,10 @@ import type { TreeSurfaceDetail } from './treeSpecies'
 
 const PALETTE = ['#695741', '#ded1b5', '#cc933a', '#71503a', '#626b46', '#566348', '#677148', '#403530',
     '#753d39', '#dca32e', '#352630', '#d1d49a', '#a6cafb']
-type FoliageAtlas = 'standard' | 'birch' | 'conifer' | 'rare'
+type FoliageAtlas = 'standard' | 'birch' | 'conifer' | 'rare' | 'shrub'
 const foliageAtlases = new WeakMap<Scene, Partial<Record<FoliageAtlas, Texture>>>()
 const CARD_COLOR = 'clamp(treeFoliageSample.rgb * vTreeColor, 0.0, 1.0)'
+const BIRCH_BARK = `abs(vTreeWeather.z - ${TREE_SPECIES.birch.bark}.0) < .5`
 const SHAPE_ATTRIBUTES = ['treeSurface', 'treeStyle', 'treeShape', 'treeJointA', 'treeJointB']
 const SHAPE_DEFINITIONS = `
     attribute vec3 treeSurface;
@@ -291,30 +292,32 @@ export function createTreeMaterial(scene: Scene, detail: TreeSurfaceDetail, feat
         vec2 tile = vec2(mod(treeStyle.x, 3.0), floor(treeStyle.x / 3.0));
         float foliageCutoff = .39;
         vTreeColor *= mix(.74, 1.12, smoothstep(.0, 1.12, position.z));
+        ` : foliageAtlas === 'shrub' ? `
+        float tileIndex = treeStyle.x - 8.0;
+        vec2 tile = vec2(mod(tileIndex, 2.0), floor(tileIndex * .5));
+        float foliageCutoff = .39;
+        vTreeColor *= mix(.74, 1.08, smoothstep(.0, 1.12, position.z));
         ` : foliageAtlas === 'birch' ? `
-        if (abs(treeStyle.x - ${TREE_SPECIES.willow.foliage}.0) < .5) {
-            vTreeColor *= vec3(.91, 1.04, 1.28) * mix(.83, 1.11, position.z * .8);
+        if (abs(treeStyle.x - ${TREE_SPECIES.birch.foliage}.0) < .5) {
+            vTreeColor *= vec3(.34, .36, .51);
+        } else if (abs(treeStyle.x - ${TREE_SPECIES.willow.foliage}.0) < .5) {
+            vTreeColor *= vec3(.31, .34, .48) * mix(.86, 1.0, position.z * .8);
+        } else if (abs(treeStyle.x - ${DARK_BARK}.0) < .5) {
+            vTreeColor *= vec3(.63, .41, .47) * mix(.74, 1.0, fract(treeShape.z * .57));
+        } else {
+            // The ordinary twisted tree uses brighter sprays than the birch.
+            vTreeColor *= vec3(.30, .32, .45);
         }
-        if (abs(treeStyle.x - ${DARK_BARK}.0) < .5) vTreeColor *= vec3(.63, .41, .47)
-            * mix(.74, 1.0, fract(treeShape.z * .57));
         float tileIndex = floor(fract(treeShape.z * .37) * 4.0);
         vec2 tile = vec2(mod(tileIndex, 2.0), floor(tileIndex * .5));
         float foliageCutoff = 0.51;
         ` : `
-        bool shrubCard = treeStyle.x >= 7.5;
-        float needleCard = step(3.5, treeStyle.x) * (1.0 - step(7.5, treeStyle.x));
+        float needleCard = step(3.5, treeStyle.x);
         float foliageCutoff = mix(0.23, 0.31, needleCard);
         vTreeColor *= mix(1.0, 0.75, needleCard);
-        if (shrubCard) {
-            vTreeColor *= treeStyle.x < 8.5 ? vec3(.40, .80, .60)
-                : treeStyle.x < 9.5 ? vec3(.27, .57, .39)
-                : treeStyle.x < 10.5 ? vec3(.52, .55, .80)
-                : vec3(.41, .72, 1.16);
-        }
         bool spruceFiller = treeStyle.x > 3.5 && treeStyle.x < 4.5 && fract(treeShape.z * .37) > .41;
         vec2 tile = vec2(treeStyle.x < 3.0 || (treeStyle.x > 4.5 && treeStyle.x < 5.5) || spruceFiller ? 1.0 : 0.0,
             treeStyle.x > 3.5 && treeStyle.x < 5.5 ? 1.0 : 0.0);
-        if (shrubCard) tile = vec2(1.0, 0.0);
         `}
         vec2 uv = vec2(treeSurface.y * .8, treeSurface.x / 1.76 + .5);
         vTreeFoliage = vec3((tile + mix(vec2(.002), vec2(.998), uv)) / vec2(${foliageAtlas === 'rare' ? '3.0' : '2.0'}, 2.0), foliageCutoff);
@@ -393,7 +396,7 @@ export function createTreeMaterial(scene: Scene, detail: TreeSurfaceDetail, feat
             tint *= (.83 + .18 * clumps + .12 * dust) * mix(.72, 1.0, smoothstep(0.0, .22, rim));
         ` : wood ? `
             float y = p.y - vTreeWeather.y;
-            bool birch = abs(vTreeWeather.z - ${TREE_SPECIES.birch.bark}.0) < .5;
+            bool birch = ${BIRCH_BARK};
             float axial = vTreeSurface.y;
             // Offset successive birch repeats around the trunk without breaking the shared rings.
             vec2 barkUV = birch ? vec2(vTreeSurface.x + .18 * axial, axial * .79)
@@ -501,7 +504,9 @@ export function createTreeMaterial(scene: Scene, detail: TreeSurfaceDetail, feat
     const inputTint = cards ? `(${CARD_COLOR} * ${CARD_COLOR})` : 'vTreeColor'
     if (material instanceof PBRCustomMaterial) {
         if (nightFill) material.AddUniform('treeNightFill', 'vec2', nightFill)
-        const fill = foliageAtlas === 'conifer' ? 'treeNightFill.y * .75' : 'treeNightFill.y'
+        // Pale bark needs much less night fill than dark wood. Keep direct lighting intact.
+        const fill = wood ? `treeNightFill.y * (${BIRCH_BARK} ? .16 : 1.0)`
+            : foliageAtlas === 'conifer' ? 'treeNightFill.y * .75' : 'treeNightFill.y'
         const glow = foliageAtlas === 'rare' ? `
             // The silver and blue sprays occupy the first two cells of the upper row.
             if (vTreeFoliage.y > .5 && vTreeFoliage.x < .66667) {

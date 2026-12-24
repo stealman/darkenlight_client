@@ -4,6 +4,7 @@
             <div v-for="(line, index) in lines" :key="index" class="conversation-line"
                 :class="{ 'conversation-line--player': line.player }">
                 <strong v-if="lines.length > 1 || line.speakerKey || line.speaker !== heading" class="conversation-name">{{ line.speakerKey ? t(line.speakerKey) : line.speaker }}</strong>
+                <p v-if="line.stageDirection" class="conversation-direction"><em>{{ t(line.stageDirection) }}</em></p>
                 <p v-if="index === lines.length - 1">
                     <span class="conversation-readable">{{ spokenText }}</span>
                     <span aria-hidden="true">{{ revealedText }}<span class="conversation-unrevealed">{{ remainingText }}</span></span>
@@ -171,6 +172,10 @@ watch([() => props.page, () => props.busy], async ([, busy]) => {
     background: linear-gradient(90deg, rgba(var(--ui-success), 0.06), transparent 75%);
 }
 .conversation-line--player .conversation-name { color: inherit; }
+.conversation-content .conversation-direction {
+    margin-bottom: var(--space-2xs);
+    color: rgb(var(--ui-dark));
+}
 .conversation-content .conversation-error { margin-top: var(--space-md); }
 .conversation-rewards {
     display: grid;

@@ -11,6 +11,7 @@ const FOLIAGE_HALF_WIDTHS = {
     foliageCard: [.54, .88, .60],
     roundedFoliageCard: [.54, .88, .88, .88, .60],
     birchCard: [.55, .88, .80],
+    shrubCard: [.60, .88, .86],
     rareCard: [.55, .88, .72],
     coniferCard: [.40, .75, .32],
     boughShadow: [.88, .88, .88],
@@ -98,7 +99,7 @@ export function createTreeGeometry(mesh: Mesh, shape: TreeShape) {
         }
     }
     if (shape === 'foliageCard' || shape === 'birchCard' || shape === 'roundedFoliageCard'
-        || shape === 'rareCard' || shape === 'coniferCard' || shape === 'boughShadow') {
+        || shape === 'rareCard' || shape === 'shrubCard' || shape === 'coniferCard' || shape === 'boughShadow') {
         // A bent, double-sided surface with an indexed ridge. The alpha atlas defines its outline.
         const rounded = shape === 'roundedFoliageCard'
         const rows = rounded ? [[0, .12], [.275, .195], [.55, .17], [.90, -.008], [1.25, -.35]]

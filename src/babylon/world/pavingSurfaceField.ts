@@ -3,7 +3,10 @@ import type { MapBlock } from '@/data/worldDataManager'
 import type { StonePathBounds } from './stonePathLayout'
 import { isSnowRoof, WATER_BLOCK_TYPE } from './terrainRoofShape'
 
-const SAMPLES = 8
+export const PAVING_SAMPLES = 8
+const SAMPLES = PAVING_SAMPLES
+// One byte per signed corner. The contour stops varying beyond 1.75 tiles.
+export const PAVING_DISTANCE_SCALE = 40
 const ROW_BYTES = SAMPLES * 4
 const CACHED_PATCHES = 512
 // The last channel runs from rock dust through dry soil to wet mud.
@@ -55,18 +58,17 @@ function fringePatch(base: Surface, neighbors: FringeSource[]) {
     for (let i = 0; i < fringeWeights.length; i++) {
         const offset = i * 4
         const weights = fringeWeights[i]
-        let strongest = 0, total = 0, snow = 0, grass = 0, winter = 0, soil = 0
+        let strongest = 0, total = 0, grass = 0, winter = 0, soil = 0
         for (const {index, surface} of neighbors) {
             const weight = weights[index]
             strongest = Math.max(strongest, weight)
             total += weight
-            snow += surface[0] * weight
             grass += surface[1] * weight
             winter += surface[2] * weight
             soil += surface[3] * weight
         }
         const blend = total ? strongest / total : 0
-        patch[offset] = Math.round(255 * (base[0] * (1 - strongest) + snow * blend))
+        patch[offset] = base[0] * 255
         patch[offset + 1] = Math.round(255 * (base[1] * (1 - strongest) + grass * blend))
         patch[offset + 2] = Math.round(255 * (base[2] * (1 - strongest) + winter * blend))
         patch[offset + 3] = Math.round(255 * (base[3] * (1 - strongest) + soil * blend))
@@ -78,7 +80,7 @@ function fringePatch(base: Surface, neighbors: FringeSource[]) {
 }
 
 export function buildPavingSurfaceField(map: MapBlock[][], bounds: StonePathBounds,
-    snowHidden: (x: number, z: number) => boolean) {
+    snowHidden: (x: number, z: number) => boolean, snowCorners?: (x: number, z: number) => number[] | undefined) {
     const tilesWide = bounds.maxX - bounds.minX + 1, tilesDeep = bounds.maxZ - bounds.minZ + 1
     const width = tilesWide * SAMPLES, depth = tilesDeep * SAMPLES
     const pixels = new Uint8Array(width * depth * 4)
@@ -112,6 +114,16 @@ export function buildPavingSurfaceField(map: MapBlock[][], bounds: StonePathBoun
         for (let sz = 0; sz < SAMPLES; sz++) {
             const offset = ((tz * SAMPLES + sz) * width + tx * SAMPLES) * 4
             pixels.set(patch?.[sz] ?? row, offset)
+        }
+        // GBA still filter across the verge. R uses a 2x2 square of texel centres
+        // per tile so hardware interpolation matches boundaryDistance, even at cliffs.
+        const field = (tile.stonePath || tile.beigeStonePath) && snowCorners?.(x, z)
+        if (field) {
+            const start = (tz * SAMPLES * width + tx * SAMPLES) * 4
+            for (let i = 0; i < 4; i++) {
+                pixels[start + ((i & 1) + (i >> 1) * width) * 4] =
+                    Math.max(0, Math.min(255, 128 + Math.round(field[i] * PAVING_DISTANCE_SCALE)))
+            }
         }
     }
     return {pixels, width, depth}

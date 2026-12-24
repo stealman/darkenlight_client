@@ -49,6 +49,29 @@ test('baked paving matches live layout across region borders', () => {
     assert.ok(actual.some(({stone: p}) => p.left < 11.5 && p.right > 11.5))
 })
 
+test('paving samples the terrain snow contour even across two paved tiles and at a hidden roof', () => {
+    const {loadTsWithStubs} = require('./loadTsWithStubs.cjs')
+    const {findTerrainTransitions, hasTerrainTransition} = require('../src/babylon/world/terrainTransitionField.ts')
+    const {buildPavingSurfaceField, PAVING_SAMPLES, PAVING_DISTANCE_SCALE} =
+        loadTsWithStubs('src/babylon/world/pavingSurfaceField.ts', {
+            '@/babylon/materials': {TerrainEnum1: {TERRAIN_ROCK: {index: 3}, TERRAIN_MUDDY_DIRT: {index: 4},
+                TERRAIN_GRASS: {index: 2}, TERRAIN_GRASS_WINTER: {index: 5}}},
+            './terrainRoofShape': require('../src/babylon/world/terrainRoofShape.ts'),
+        })
+    const map = Array.from({length: 9}, (_, x) => Array.from({length: 4}, () =>
+        ({type: 4, height: 7, snowed: x <= 4, stonePath: x <= 4, beigeStonePath: x > 4})))
+    const transitions = findTerrainTransitions(map, hasTerrainTransition)
+    const bounds = {minX: 1, minZ: 1, maxX: 7, maxZ: 3}
+    const {pixels, width} = buildPavingSurfaceField(map, bounds, x => x === 1,
+        (x, z) => transitions[x][z]?.snowmeltOnly ? undefined : transitions[x][z]?.field)
+    const corners = x => [0, 1, width, width + 1].map(offset =>
+        (pixels[4 * ((x - 1 + width) * PAVING_SAMPLES + offset)] - 128) / PAVING_DISTANCE_SCALE)
+    assert.deepEqual(corners(4), [1, 0, 1, 0])
+    assert.deepEqual(corners(5), [0, -1, 0, -1])
+    assert.ok(corners(1).every(d => d < -1.75))
+    assert.ok(corners(7).every(d => d < -1.75))
+})
+
 test('snowmelt crosses competing material transitions in live and baked terrain', () => {
     const {compileTerrainRenderData} = require('../build/terrainRenderAssets.ts')
     const {decodeTerrainRenderData, visitBakedTerrainTransitions} = require('../src/babylon/world/terrainRenderData.ts')

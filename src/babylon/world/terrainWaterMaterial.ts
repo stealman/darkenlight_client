@@ -1,5 +1,5 @@
 import { PBRMaterial, Vector2 } from '@babylonjs/core'
-import type { Mesh, RawTexture, Texture } from '@babylonjs/core'
+import type { Mesh, RawTexture, Texture, Vector4 } from '@babylonjs/core'
 import { PBRCustomMaterial } from '@babylonjs/materials'
 import { terrainNoiseShader } from './terrainNoiseShader'
 
@@ -17,8 +17,10 @@ export const pondSpillShader = `
 type WaterShore =
     | {field: Texture, size: Vector2}
     | {tiles: {texture: RawTexture, scale: Vector2}}
+    | {sea: {texture: RawTexture, bounds: Vector4}}
 
-export function configureTerrainWater(water: Mesh, name: string, shore?: WaterShore, cavern = false) {
+export function configureTerrainWater(water: Mesh, name: string, shore: WaterShore | 'cavern') {
+    const cavern = shore === 'cavern'
     const scene = water.getScene()
     const material = new PBRCustomMaterial(name, scene)
     water.material = material
@@ -32,25 +34,31 @@ export function configureTerrainWater(water: Mesh, name: string, shore?: WaterSh
     material.alpha = 0.99
     material.useSpecularOverAlpha = false
     material.useRadianceOverAlpha = false
-    const preview = shore && 'field' in shore ? shore : undefined
-    const tiles = shore && 'tiles' in shore ? shore.tiles : undefined
+    const preview = !cavern && 'field' in shore ? shore : undefined
+    const tiles = !cavern && 'tiles' in shore ? shore.tiles : undefined
+    const sea = !cavern && 'sea' in shore ? shore.sea : undefined
+    const pond = preview || tiles
     // The shoreline overlay extends onto coplanar terrain.
-    if (shore) material.zOffset = material.zOffsetUnits = -2
+    if (pond) material.zOffset = material.zOffsetUnits = -2
     if (preview) {
         material.AddUniform('pondDistance', 'sampler2D', preview.field)
         material.AddUniform('pondSize', 'vec2', preview.size)
     }
+    if (sea) material.AddUniform('seaDepthBounds', 'vec4', sea.bounds)
     if (tiles) {
-        material.AddUniform('pondDistance', 'sampler2D', undefined)
         material.AddUniform('pondAtlasScale', 'vec2', tiles.scale)
         material.AddAttribute('uvc')
+    }
+    const field = tiles ?? sea
+    if (field) {
+        material.AddUniform('pondDistance', 'sampler2D', undefined)
         const attach = material.AttachAfterBind.bind(material)
         material.AttachAfterBind = (mesh, effect) => {
             attach(mesh, effect)
-            effect.setTexture('pondDistance', tiles.texture)
+            effect.setTexture('pondDistance', field.texture)
         }
     }
-    material.backFaceCulling = !!shore
+    material.backFaceCulling = !!pond
     const ripplePhase = new Vector2(0, 0)
     material.AddUniform('pondRipplePhase', 'vec2', ripplePhase)
     const rippleClock = scene.onBeforeRenderObservable.add(() => {
@@ -60,7 +68,7 @@ export function configureTerrainWater(water: Mesh, name: string, shore?: WaterSh
         ripplePhase.y = (ripplePhase.y + seconds * 1.57) % (2 * Math.PI)
     })
     water.onDisposeObservable.addOnce(() => scene.onBeforeRenderObservable.remove(rippleClock))
-    if (shore) {
+    if (pond) {
         material.Vertex_Definitions('varying vec2 vPondUV;' + (tiles ? 'attribute vec2 uvc;' : ''))
         material.Vertex_MainBegin(tiles
             ? `vPondUV = (uvc + (position.xz + 0.5) * ${WATER_FIELD_RESOLUTION}.0) * pondAtlasScale;`
@@ -71,7 +79,7 @@ export function configureTerrainWater(water: Mesh, name: string, shore?: WaterSh
         material.Vertex_MainBegin('vCavernWaterDepth = cavernWaterDepth;')
     }
     material.Fragment_Definitions(`
-        ${shore ? 'varying vec2 vPondUV;' : ''}
+        ${pond ? 'varying vec2 vPondUV;' : ''}
         ${cavern ? 'varying float vCavernWaterDepth;' : ''}
         float pondDepth;
         ${terrainNoiseShader}
@@ -79,12 +87,18 @@ export function configureTerrainWater(water: Mesh, name: string, shore?: WaterSh
     `)
     material.Fragment_Custom_Alpha(`
         vec2 p = ${preview ? 'vPondUV * pondSize' : 'vPositionW.xz'};
-        float fromShore = ${shore
+        float fromShore = ${pond
             ? `(texture2D(pondDistance, vPondUV).r - 0.5) * ${POND_DISTANCE_RANGE * 2}.0`
-            : cavern ? 'vCavernWaterDepth' : `${POND_DISTANCE_RANGE}.0`};
+            : cavern ? 'vCavernWaterDepth'
+                : 'texture2D(pondDistance, (p - seaDepthBounds.xy) * seaDepthBounds.zw).r * 2.5 - 0.5'};
         vec2 spill = pondSpill(p);
         float variation = terrainNoise(p * 1.2 + vec2(3.2, 17.1));
-        ${cavern ? `
+        ${sea ? `
+        float wash = 0.045 * sin(pondRipplePhase.x + variation * 5.0) + (spill.y - 0.5) * 0.08;
+        float shoreline = fromShore + wash;
+        pondDepth = smoothstep(0.06, 1.45, shoreline);
+        alpha = smoothstep(-0.035, 0.24, shoreline) * mix(0.52, 0.88, pondDepth);
+        ` : cavern ? `
         float shoreline = fromShore;
         float feather = mix(0.20, 0.36, variation * 0.67 + spill.y * 0.33);
         pondDepth = smoothstep(0.0, 0.92, fromShore);
@@ -103,6 +117,10 @@ export function configureTerrainWater(water: Mesh, name: string, shore?: WaterSh
         vec3 shallowsColor = vec3(0.082, 0.129, 0.113);
         vec3 deepColor = ${cavern ? 'vec3(0.040, 0.102, 0.130)' : 'vec3(0.042, 0.085, 0.084)'};
         surfaceAlbedo = mix(shallowsColor, deepColor, pondDepth);
+        ${sea ? `
+        float foam = (1.0 - smoothstep(0.0, 0.10, abs(shoreline - 0.14))) * smoothstep(0.32, 0.82, spill.y);
+        surfaceAlbedo = mix(surfaceAlbedo, vec3(0.40, 0.49, 0.46), 0.52 * foam);
+        ` : ''}
         float rippleFade = smoothstep(0.05, 0.60, shoreline) * mix(0.62, 1.0, pondDepth);
         vec2 along = vec2(0.87, 0.49);
         vec2 across = vec2(-0.25, 0.97);

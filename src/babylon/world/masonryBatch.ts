@@ -6,6 +6,9 @@ import { Settings } from '@/settings/settings'
 import archedHeadstone from './statics/archedHeadstone.json'
 import sarcophagus from './statics/sarcophagus.json'
 import mourner from './statics/mourner.json'
+import vesperSentinel from './statics/vesperSentinel.json'
+import vesperKeeper from './statics/vesperKeeper.json'
+import vesperFragment from './statics/vesperFragment.json'
 import wheelCross from './statics/wheelCross.json'
 import { Prefab, WorldRenderer } from './worldRenderer'
 import { StaticTerrainContact } from './statics/staticTerrainContact'
@@ -27,7 +30,7 @@ const HEADSTONE_ROW_OFFSET = 32
 const GRAVE_ROW_OFFSET = 64
 const POLISHED_ROW_OFFSET = 256
 const EDGE_COORDS = 'masonryEdgeCoords'
-const carvings = {arch: archedHeadstone, wheelCross, sarcophagus, mourner}
+const carvings = {arch: archedHeadstone, wheelCross, sarcophagus, mourner, vesperSentinel, vesperKeeper, vesperFragment}
 type MasonryShape = 'block' | 'ashlar' | 'pyramid' | keyof typeof carvings
 const RECTANGLE = [[-0.5, -0.5], [0.5, -0.5], [0.5, 0.5], [-0.5, 0.5]]
 const capEdgeBends = OUTLINE.map(([x, z], index) => {
@@ -53,7 +56,9 @@ function createGeometry(mesh: Mesh, shape: MasonryShape) {
         data.colors = tones.flatMap(tone => [tone, tone, tone, 1])
         data.applyToMesh(mesh)
         // The bevels are modelled. Sample the flat centre of the shader's synthetic edge profile.
-        mesh.setVerticesData(EDGE_COORDS, tones.flatMap(() => [0.5, 0.5, 0]), false, 3)
+        // Negative edge flags mark the keeper's ember without adding a light or another pass.
+        const emberStart = shape === 'vesperKeeper' ? vesperKeeper.emberStart : tones.length
+        mesh.setVerticesData(EDGE_COORDS, tones.flatMap((_, i) => [0.5, 0.5, i >= emberStart ? -1 : 0]), false, 3)
         return
     }
     const pyramid = shape === 'pyramid'
@@ -125,7 +130,7 @@ function createMaterial(scene: Scene, weathering: boolean, topWeathering: boolea
     if (weathering) material.AddUniform('masonryRelief', 'sampler2D', load(terrainTextureUrls.stonePathRelief))
     const varyings = 'varying vec2 vMasonryUV; varying float vMasonryRow; varying float vMasonryCrown; varying float vMasonryTopGlow;'
         + 'varying vec4 vMasonryEdges;'
-        + (houseInstances ? '' : 'varying float vRuinFinish;')
+        + (houseInstances ? '' : 'varying float vRuinFinish; varying float vRuinSeed; varying float vMarkAspect;')
         + (houseInstances ? 'varying vec2 vMasonryHouse;' : '')
         + (topWeathering ? 'varying vec4 vMasonryTop;' : '')
     if (topWeathering) material.AddAttribute(MASONRY_TOP_EXPOSURE)
@@ -171,6 +176,17 @@ function createMaterial(scene: Scene, weathering: boolean, topWeathering: boolea
         vec2 packedShape = fract(uvc);
         float crownProfile = step(0.5, packedShape.x);
         vec2 shape = vec2(mod(packedShape.x, 0.5) * 4.0, packedShape.y * 2.0);
+        ${houseInstances ? '' : `
+            vRuinSeed = shape.x > .035 ? shape.y : -1.;
+            vMarkAspect = 0.;
+            #if defined(THIN_INSTANCES) && defined(NORMAL)
+            if (vRuinFinish > .5 && vRuinSeed >= 0. && vRuinSeed < .14 && abs(normal.y) < .1) {
+                float height = length(world1.xyz);
+                float width = length(abs(normal.z) > abs(normal.x) ? world0.xyz : world2.xyz);
+                if (height > .21 && width > .31) vMarkAspect = width / height;
+            }
+            #endif
+        `}
         uvUpdated = stoneAtlasUV(cell, uvUpdated);
         vMasonryUV = uvUpdated;
         vMasonryRow = cell.y;
@@ -214,6 +230,24 @@ function createMaterial(scene: Scene, weathering: boolean, topWeathering: boolea
     `)
     material.albedoTexture = load(terrainTextureUrls.stonePath)
     material.Fragment_Definitions(varyings + stoneAtlasShader + `
+        ${houseInstances ? '' : `
+        // Stonecutters' marks in face space. A dark groove and a worn ochre lip
+        // suggest a shallow incision without separate decals or texture reads.
+        float vesperMark(vec2 p, float style) {
+            vec2 q = abs(p);
+            if (style < .333) {
+                float eye = abs(q.x + q.y * .83 - .211);
+                return min(eye, max(q.x, q.y - .322));
+            }
+            if (style < .666) {
+                float sun = abs(length(p) - .175);
+                float crossArm = max(min(q.x, q.y), max(q.x, q.y) - .285);
+                return min(sun, crossArm);
+            }
+            float branch = max(abs(p.y - q.x + .091), q.x - .204);
+            return min(max(q.x, q.y - .3), min(branch, abs(q.x + abs(p.y - .155) - .12)));
+        }
+        `}
         vec2 masonryEdgeBend(vec3 coords, float radius, out float nearest) {
             vec2 p = coords.xy;
             if (coords.z < 0.5) {
@@ -234,9 +268,34 @@ function createMaterial(scene: Scene, weathering: boolean, topWeathering: boolea
         ${houseInstances ? '' : `
             if (vRuinFinish > .5 && vRuinFinish < 7.5) {
                 float tone = mod(floor(vRuinFinish + .5), 4.);
-                if (tone > 2.5) surfaceAlbedo *= vec3(.34,.39,.47);
+                if (tone > 2.5) {
+                    // Retain mineral grain, with a cooler fracture face under the lichen.
+                    float value = dot(surfaceAlbedo, vec3(.30,.56,.14));
+                    surfaceAlbedo = mix(surfaceAlbedo, vec3(value), .57) * vec3(.35,.44,.55);
+                }
                 else if (tone > 1.5) surfaceAlbedo *= vec3(1.38,1.30,1.19);
                 else surfaceAlbedo *= vec3(.80,.86,.92);
+                if (vRuinSeed >= 0.) {
+                    float patina = fract(vRuinSeed * 37.47);
+                    surfaceAlbedo *= mix(vec3(.71,.76,.83), vec3(1.16,1.08,.94), patina);
+                    if (vMarkAspect > 0. && abs(geometricNormalW.y) < .57) {
+                        vec2 face = fract(vMasonryUV * 8.) - .5;
+                        face *= max(vec2(1.), vec2(vMarkAspect, 1. / vMarkAspect));
+                        float groove = vesperMark(face, fract(vRuinSeed * 47.));
+                        float aa = max(.006, fwidth(groove) * .59);
+                        float wear = (1. - smoothstep(.042,.128,aa)) * smoothstep(.013,.12,surfaceAlbedo.r);
+                        float cut = 1. - smoothstep(.026 - aa, .026 + aa, groove);
+                        float lip = 1. - smoothstep(.051 - aa, .051 + aa, groove);
+                        vec3 rimColor = tone > 2.5 ? vec3(.065,.085,.10) : vec3(.085,.056,.021);
+                        surfaceAlbedo = mix(surfaceAlbedo, surfaceAlbedo * 1.52 + rimColor, lip * wear);
+                        surfaceAlbedo *= 1. - .75 * cut * wear;
+                    }
+                }
+                #ifdef VERTEXCOLOR
+                    // Carved robes, masks and wings have their own baked recess shading.
+                    if (tone > 2.5) surfaceAlbedo *= mix(1.15, 2.65, smoothstep(.60, 1.28, vColor.r));
+                    else surfaceAlbedo *= tone < 1.5 ? vec3(1.95,1.93,1.83) : vec3(1.19,1.16,1.12);
+                #endif
                 ${weathering ? `
                     if (vRuinFinish > 4.5) {
                         vec2 p = mod(vPositionW.xz, 48.) + vec2(.62,-.77)*vPositionW.y;
@@ -278,7 +337,7 @@ function createMaterial(scene: Scene, weathering: boolean, topWeathering: boolea
         ` : ''}
         float masonryEdgeShade = 0.0;
         if (masonryPedestal < 0.5) {
-            float radius = 0.18;
+            float radius = ${houseInstances ? '0.18' : 'vRuinFinish > .5 && vRuinSeed >= 0. ? .15 + .11 * fract(vRuinSeed * 16.3) : .18'};
             float edge;
             vec2 bend = masonryEdgeBend(vMasonryEdges.xyz, radius, edge);
             float detail = 1.0 - smoothstep(radius * 0.5, radius * 1.5, fwidth(edge));
@@ -335,6 +394,9 @@ function createMaterial(scene: Scene, weathering: boolean, topWeathering: boolea
                 vec2 tunnel = (fract(vMasonryUV * 8.) - vec2(.5,.18)) * vec2(2., 3.8);
                 float haze = exp(-dot(tunnel,tunnel)*2.8);
                 finalEmissive += vec3(.115,.023,.24) * haze;
+            }
+            if (vMasonryEdges.z < -.5) {
+                finalEmissive += mix(vec3(1.6,.58,.08), vec3(.87,.094,.012), smoothstep(.60,.71,vMasonryUV.y * 8. - vMasonryRow));
             }
         `}
         float topGlow = vMasonryTopGlow * smoothstep(0.75, 0.95, geometricNormalW.y);
@@ -480,6 +542,9 @@ export const FenceMasonry = createMasonryBatch('ashlar')
 export const MasonryWithoutSun = createMasonryBatch('ashlar', false)
 export const SarcophagusBatch = createMasonryBatch('sarcophagus', false)
 export const MournerBatch = createMasonryBatch('mourner')
+export const SentinelBatch = createMasonryBatch('vesperSentinel')
+export const KeeperBatch = createMasonryBatch('vesperKeeper')
+export const FragmentBatch = createMasonryBatch('vesperFragment')
 export const ArchedMasonryWithoutSun = createMasonryBatch('arch', false)
 
 export function setHouseMasonryGeometry(mesh: Mesh, detailed: boolean) {
@@ -500,6 +565,9 @@ export const masonryBatches = [
     {batch: PyramidalMasonryBatch, castsSunShadow: true},
     {batch: FenceMasonry, castsSunShadow: true},
     {batch: MournerBatch, castsSunShadow: true},
+    {batch: SentinelBatch, castsSunShadow: true},
+    {batch: KeeperBatch, castsSunShadow: true},
+    {batch: FragmentBatch, castsSunShadow: true},
     {batch: SarcophagusBatch, castsSunShadow: false},
     {batch: WheelCrossBatch, castsSunShadow: true},
     {batch: MasonryWithoutSun, castsSunShadow: false},

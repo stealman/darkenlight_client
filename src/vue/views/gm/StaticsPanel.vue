@@ -162,6 +162,7 @@
                     </select>
                 </label>
                 <label class="gm-editor__check"><input v-model="overgrown" type="checkbox"> Moss and lichen</label>
+                <label class="gm-editor__check"><input v-model="compactRuin" type="checkbox"> Compact ruins</label>
             </template>
             <label v-if="canMountCampLantern" class="gm-editor__check">
                 <input v-model="primitiveCampLantern" type="checkbox"> Hanging lantern
@@ -374,7 +375,7 @@ const teleportWorlds = computed(() => GMManager.teleportWorlds.value)
 const editingStatic = GMManager.editingStatic
 const moving = GMManager.movingStatic
 const directions = ['-X', '+X', '-Z', '+Z']
-const {woodland, crypt, stoneTone, overgrown} = GMManager
+const {woodland, crypt, stoneTone, overgrown, compactRuin} = GMManager
 const primitiveCampLantern = GMManager.primitiveCampLantern
 const primitiveCampRoofSnow = GMManager.primitiveCampRoofSnow
 const primitiveCampSize = GMManager.primitiveCampSize

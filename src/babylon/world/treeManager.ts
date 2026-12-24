@@ -346,7 +346,7 @@ export const TreeManager = {
         const features = treeFeaturesByDetail[detail]
         const shadows = Settings.isShadowsEnabled()
         // Keep shrub buffer offsets stable when trees move between reveal batches.
-        for (const shrub of shrubs) shrub.appendPlacements(placements, detail, shadows)
+        for (const shrub of shrubs) shrub.appendPlacements(placements, detail, shadows, sampleSurface)
         const treeSnowEnabled = outdoor && (features & TREE_SHADER.snow) !== 0
         const playerPosition = MyPlayer.myChar?.pos
         const camera = Renderer.camera

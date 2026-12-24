@@ -1,7 +1,7 @@
 <template>
     <div class="area-announcement" :class="{ 'area-announcement--foreground': (showQuest && questAnnouncement?.foreground) || showSkill }"
         role="status" aria-live="polite" aria-atomic="true">
-        <div v-if="showQuest && questAnnouncement" class="ui-area-title area-announcement-name quest-announcement"
+        <div v-if="showQuest && questAnnouncement" class="ui-area-title area-announcement-name quest-announcement quest-announcement--story"
             :key="questAnnouncement.kind + questAnnouncement.title"
             @animationstart.self="emit('questShown')" @animationend.self="dismissQuest">
             <small :class="{ 'quest-completion-label': questAnnouncement.kind === 'completed' }">
@@ -116,5 +116,24 @@ onUnmounted(() => WorldAreaManager.resetLocation())
         0%, 74.074% { opacity: 1; }
         100% { opacity: 0; }
     }
+}
+</style>
+
+<style>
+body:has(.dialog-backdrop:not([style*="display: none"])) .area-announcement:has(.quest-announcement--story) {
+    z-index: 2600;
+}
+
+body:has(.dialog-backdrop:not([style*="display: none"])) .quest-announcement--story {
+    isolation: isolate;
+}
+
+body:has(.dialog-backdrop:not([style*="display: none"])) .quest-announcement--story::before {
+    content: '';
+    position: absolute;
+    inset: -0.75em -1em;
+    z-index: -1;
+    background: radial-gradient(ellipse closest-side, rgb(var(--ui-menu-backdrop)) 72%,
+        rgba(var(--ui-menu-backdrop), 0.86) 88%, transparent);
 }
 </style>

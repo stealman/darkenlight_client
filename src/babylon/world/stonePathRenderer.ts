@@ -5,7 +5,8 @@ import { TerrainEnum1 } from '@/babylon/materials'
 import { configureTerrainNoiseTexture, terrainNoiseShader } from '@/babylon/world/terrainSurfaceShader'
 import { visitPavingStones } from './stonePathLayout'
 import { stoneAtlasRow, stoneAtlasShader } from './stoneAtlas'
-import { buildPavingSurfaceField, PAVING_DRY_SOIL } from './pavingSurfaceField'
+import { buildPavingSurfaceField, PAVING_DRY_SOIL, PAVING_DISTANCE_SCALE, PAVING_SAMPLES } from './pavingSurfaceField'
+import { terrainTransitionNoiseShader } from './terrainTransitionNoiseShader'
 import type { PavingStone, StonePathBounds } from './stonePathLayout'
 import type { MapBlock } from '@/data/worldDataManager'
 import { Settings } from '@/settings/settings'
@@ -47,7 +48,7 @@ function createPavingMesh(scene: Scene, floor: boolean) {
 }
 
 function createPavingMaterial(scene: Scene, surfaceSize: Vector2, surfaceOrigin: Vector2, floor: boolean,
-    simplifiedEffects: boolean, lowDetail: boolean) {
+    simplifiedEffects: boolean, lowDetail: boolean, snowSamplers: number) {
     const material = new PBRCustomMaterial(floor ? 'houseFloorPaving' : 'terrainPaving', scene)
     material.metallic = 0
     material.roughness = 1
@@ -106,6 +107,8 @@ function createPavingMaterial(scene: Scene, surfaceSize: Vector2, surfaceOrigin:
         ${varyings}
         ${stoneAtlasShader}
         ${terrainNoiseShader}
+        ${!floor && Settings.isDetalLevelLow() ? '#define TERRAIN_LOW_DETAIL_TRANSITIONS' : ''}
+        ${floor ? '' : terrainTransitionNoiseShader}
         vec2 pavingProjection(vec2 p, vec2 cell) {
             vec2 mirrored = 3.0 - abs(mod(p, 6.0) - 3.0);
             // Each 384-pixel terrain patch has a 64-pixel extruded border for filtering.
@@ -114,9 +117,15 @@ function createPavingMaterial(scene: Scene, surfaceSize: Vector2, surfaceOrigin:
     `)
     const sampleSurface = `
         vec4 terrain = texture2D(pavingSurfaces, (groundUV - pavingSurfaceOrigin) / pavingSurfaceSize);
+        vec2 snowUV = floor(groundUV) - pavingSurfaceOrigin + (fract(groundUV) + 0.5) / ${PAVING_SAMPLES}.0;
+        float signedSnow = (texture2D(pavingSurfaces, snowUV / pavingSurfaceSize).r * 255.0 - 128.0) / ${PAVING_DISTANCE_SCALE}.0;
+        vec2 contour = localSnowContour(signedSnow, vPositionW.xz);
+        terrain.r = smoothstep(-contour.y, contour.y, contour.x);
         float rocky = max(0.0, 1.0 - terrain.a / ${PAVING_DRY_SOIL});
         terrain.a = max(0.0, (terrain.a - ${PAVING_DRY_SOIL}) / (1.0 - ${PAVING_DRY_SOIL}));
     `
+    // Match the terrain's procedural/texture noise choice even at the sampler limit.
+    configureTerrainNoiseTexture(material, floor ? 4 : snowSamplers)
     if (lowDetail) {
         material.Fragment_Before_Lights(`
             vec2 groundUV = vPavingGround + 0.5;
@@ -137,8 +146,6 @@ function createPavingMaterial(scene: Scene, surfaceSize: Vector2, surfaceOrigin:
         `)
         return material
     }
-    // Three paving maps, the outdoor terrain field, and the marks/shadow mask.
-    configureTerrainNoiseTexture(material, floor ? 4 : 5)
     material.Fragment_Before_Lights(`
         vec2 localUV = vStone.xz + 0.5;
         // The half-texel inset and no atlas mips keep independent cells isolated.
@@ -293,13 +300,14 @@ export function createSimpleHouseFloorPavingMesh(scene: Scene, parent: Transform
     return mesh
 }
 
-export function createStonePathRenderer(scene: Scene, parent: TransformNode, floor = false, simplifiedEffects = false, lowDetail = false) {
+export function createStonePathRenderer(scene: Scene, parent: TransformNode, floor = false, simplifiedEffects = false,
+    lowDetail = false, snowSamplers = 5) {
     const mesh = createPavingMesh(scene, floor)
     mesh.parent = parent
     mesh.receiveShadows = Settings.isShadowsEnabled()
     const surfaceSize = Vector2.One()
     const surfaceOrigin = Vector2.Zero()
-    const material = createPavingMaterial(scene, surfaceSize, surfaceOrigin, floor, simplifiedEffects, lowDetail)
+    const material = createPavingMaterial(scene, surfaceSize, surfaceOrigin, floor, simplifiedEffects, lowDetail, snowSamplers)
     mesh.material = material
     let surfaceField: RawTexture | undefined
     if (!floor) material.onBindObservable.add(() => {
@@ -310,8 +318,8 @@ export function createStonePathRenderer(scene: Scene, parent: TransformNode, flo
         material.dispose()
     })
     const updateSurfaceField = (map: MapBlock[][], bounds: StonePathBounds,
-        snowHidden: (x: number, z: number) => boolean = () => false) => {
-        const {pixels, width, depth} = buildPavingSurfaceField(map, bounds, snowHidden)
+        snowHidden: (x: number, z: number) => boolean = () => false, snowCorners?: (x: number, z: number) => number[] | undefined) => {
+        const {pixels, width, depth} = buildPavingSurfaceField(map, bounds, snowHidden, snowCorners)
         if (surfaceField && surfaceField.getSize().width === width && surfaceField.getSize().height === depth) {
             surfaceField.update(pixels)
         } else {

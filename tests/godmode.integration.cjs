@@ -4,7 +4,7 @@ const {createServer} = require('vite')
 
 async function main() {
     process.env.VITE_GM_MODE = 'false'
-    const server = await createServer({server: {host: '127.0.0.1', port: 0}, logLevel: 'warn'})
+    const server = await createServer({server: {host: '127.0.0.1', port: 0, hmr: false}, logLevel: 'warn'})
     let browser
     try {
         await server.listen()
@@ -36,6 +36,7 @@ async function main() {
         const option = name => panel.getByRole('checkbox', {name})
         assert.ok(await option('Do not aggro').isChecked())
         assert.ok(!await option('One-shot').isChecked())
+        assert.ok(await option('Weak hits').isChecked())
         const speed = await page.evaluate(async () => (await import('/src/data/myPlayer.ts')).MyPlayer.myChar.runSpeed)
         await option('Fast mode').check()
         await page.waitForFunction(async speed => (await import('/src/data/myPlayer.ts')).MyPlayer.myChar.runSpeed === 3 * speed, speed)
@@ -48,11 +49,14 @@ async function main() {
             const send = Connector.sendMessage
             Connector.sendMessage = function(message) {
                 if (message.t === 1030) window.oneShotEnabled = message.d.enabled
+                if (message.t === 1031) window.weakHitsEnabled = message.d.enabled
                 return send.call(this, message)
             }
         })
         await option('One-shot').check()
         assert.equal(await page.evaluate(() => window.oneShotEnabled), true)
+        await option('Weak hits').uncheck()
+        assert.equal(await page.evaluate(() => window.weakHitsEnabled), false)
         await page.keyboard.press('g')
         await panel.waitFor({state: 'hidden'})
         await page.evaluate(() => window.dispatchEvent(new Event('game:session-ended')))
@@ -62,6 +66,7 @@ async function main() {
         await panel.waitFor()
         assert.equal(await page.evaluate(async () => (await import('/src/data/myPlayer.ts')).MyPlayer.myChar.className), 'MYSTIC')
         for (const name of ['Do not aggro', 'Fast mode', 'One-shot']) assert.ok(!await option(name).isChecked())
+        assert.ok(await option('Weak hits').isChecked())
         assert.deepEqual(errors, [])
         console.log('PASS GODMODE character creation, panel controls and reload')
     } finally {

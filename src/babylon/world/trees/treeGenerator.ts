@@ -272,7 +272,7 @@ export function generateTree(kind: TreeSpecies, seed: number, budgetMultiplier: 
             const start = spread(center, direction + Math.PI, size * leafRange(.27, .51), size * leafRange(-.28, .34))
             const scale = new Vector3(size * leafRange(.65, .94), size * leafRange(.34, .63), size * leafRange(.98, 1.24))
             const rotation = Quaternion.RotationYawPitchRoll(Math.PI / 2 - direction, leafRange(-.48, .39), leafRange(-.55, .55))
-            cards.push({matrix: Matrix.Compose(scale, rotation, start), palette: 0, tint: tint * leafRange(.85, 1.16),
+            cards.push({matrix: Matrix.Compose(scale, rotation, start), palette: species.foliage, tint: tint * leafRange(.85, 1.16),
                 taper: leafRange(.87, 1.08), length: scale.z, grain: leafRandom() * 37, shape: 'leaf', radius: 0})
         }
         add(cards, shade ? 0 : 1, shade, parent).birchLeaves = true

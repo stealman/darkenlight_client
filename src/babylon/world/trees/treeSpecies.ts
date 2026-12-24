@@ -1,7 +1,7 @@
 export const DARK_BARK = 7
 export const PROCEDURAL_TREE_SPECIES = {
     twisted: {name: 'Twisted Winter Tree', height: 5.3, radius: 0.51, spread: 3.12, bark: 0, foliage: 0},
-    birch: {name: 'Birch Winter Tree', height: 6.6, radius: 0.21, spread: 1.92, bark: 1, foliage: 0},
+    birch: {name: 'Birch Winter Tree', height: 6.6, radius: 0.21, spread: 1.92, bark: 1, foliage: 1},
     autumn: {name: 'Sparse Leaf Tree', height: 5.8, radius: 0.36, spread: 2.86, bark: 0, foliage: 2},
     spruce: {name: 'Ragged Spruce', height: 6.8, radius: 0.29, spread: 2.13, bark: 3, foliage: 4},
     fir: {name: 'Dark Fir', height: 6.5, radius: 0.34, spread: 2.25, bark: 3, foliage: 5},
@@ -68,13 +68,13 @@ export function normalizeTreeBudgetMultiplier(multiplier: number) {
 }
 
 export const TREE_SHAPE_FACES = {wood3: 7, wood6: 16, wood16: 46, leaf: 16, needles: 48, needlesShadow: 32,
-    foliageCard: 8, birchCard: 8, rareCard: 8, roundedFoliageCard: 16, coniferCard: 8, snowCap: 32, boughShadow: 12} as const
+    foliageCard: 8, birchCard: 8, rareCard: 8, shrubCard: 8, roundedFoliageCard: 16, coniferCard: 8, snowCap: 32, boughShadow: 12} as const
 export type TreeShape = keyof typeof TREE_SHAPE_FACES
 
 // Maximum displacement as a fraction of card length, shared by the shader and culling bounds.
 export function foliageTipBend(shape: TreeShape, palette: number, height: number) {
     if (shape === 'rareCard') return palette === RARE_TREE_SPECIES.elven.foliage ? .23 : .14
-    if (palette >= 8) return .31 * Math.min(1, Math.max(0, height / .78))
+    if (shape === 'shrubCard') return .31 * Math.min(1, Math.max(0, height / .78))
     // Greyvein's twisted tree shares its leaf geometry with birches.
     if (palette === TREE_SPECIES.autumn.foliage || (shape === 'birchCard' && palette === DARK_BARK)) return .27
     if (shape === 'birchCard') return .195

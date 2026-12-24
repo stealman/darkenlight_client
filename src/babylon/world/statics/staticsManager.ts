@@ -18,7 +18,9 @@ import { Lights } from '@/babylon/scene/lights'
 import { isShadowCasterBoundsInRange } from '@/babylon/scene/lighting/meshLighting'
 import { StaticObject } from '@/babylon/world/statics/objects/baseStaticObject'
 import { FireplaceLarge, FireplaceMetadata, FireplaceSmall } from '@/babylon/world/statics/objects/fireplace'
-import { Shrub, SHRUB_VARIANT_COUNT } from '@/babylon/world/statics/objects/shrubs'
+import { shrubsById } from '@game/world/statics/shrubs'
+import { Shrub } from '@/babylon/world/statics/objects/shrubs'
+import { SHRUB_VARIANT_COUNT } from '@/babylon/world/statics/objects/shrubVariants'
 import { pressShrub } from '@/babylon/world/foliageMotion'
 import { PalisadeMetadata, PalisadeWall2, StoneEntrance, StoneEntranceMetadata, Wall2, Wall3 } from '@/babylon/world/statics/objects/walls'
 import { SpikedPalisade, SpikedPalisadeMetadata } from '@/babylon/world/statics/objects/spikedPalisade'
@@ -206,7 +208,14 @@ export const StaticsManager = {
             && obj.x >= FROSTMERE_CAMP.x - 13 && obj.x <= FROSTMERE_CAMP.x + 11
             && obj.z >= FROSTMERE_CAMP.z - 10 && obj.z <= FROSTMERE_CAMP.z + 7
 
-        switch (obj.tp) {
+        if (shrubsById.has(obj.tp)) {
+            const preferred = Math.floor(variation.unit(0, 1) * SHRUB_VARIANT_COUNT)
+            const variant = this.chooseShrubVariant(obj.tp, obj.x, obj.z, preferred)
+            const shrub = new Shrub(obj.tp, pos, rotation, variant, variation)
+            this.shrubs.add(shrub)
+            this.shrubSnowRevision++
+            this.allStatics.push(shrub)
+        } else switch (obj.tp) {
             case 151:
             case 152:
             case 153:
@@ -227,18 +236,6 @@ export const StaticsManager = {
                 break
             case 404: this.allStatics.push(new WoodenSignpost(obj.tp, pos, obj.meta as SignpostMetadata)); break
             case 403: this.allStatics.push(new StandingBanner(obj.tp, pos, obj.meta as BannerMetadata)); break
-            case 101: case 102: case 103: case 104:
-            case 121: case 122: case 123: case 124:
-            case 141: case 142: case 143:
-            case 144: {
-                const preferred = Math.floor(variation.unit(0, 1) * SHRUB_VARIANT_COUNT)
-                const variant = this.chooseShrubVariant(obj.tp, obj.x, obj.z, preferred)
-                const shrub = new Shrub(obj.tp, pos, rotation, variant, variation)
-                this.shrubs.add(shrub)
-                this.shrubSnowRevision++
-                this.allStatics.push(shrub)
-                break
-            }
 
             case 201: this.allStatics.push(new Wall2(obj.tp, pos, rotation, MaterialEnum1.BRICK_GRAY.uv)); break
             case 202: this.allStatics.push(new Wall2(obj.tp, pos, rotation, MaterialEnum1.BRICK_RED.uv)); break
@@ -420,6 +417,10 @@ export const StaticsManager = {
     },
 
     getBaseHeight(x: number, z: number, type: number, surface?: StaticTerrainSurface | null) {
+        if (shrubsById.get(type)?.size === 3) {
+            x++
+            z++
+        }
         if (type === 281 && Lights.indoor) {
             const entrance = surface?.getEntrance?.(x, z)
             if (entrance) return entrance.y

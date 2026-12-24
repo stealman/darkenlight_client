@@ -3,7 +3,7 @@ const {test} = require('node:test')
 const core = require('babylonjs')
 const {loadTsWithStubs} = require('./loadTsWithStubs.cjs')
 
-test('Biome clicks pick the crown for edits and deletion but use the ground for moves', async () => {
+test('Biome clicks pick crowns for tree edits and use ground tiles for moves and thickets', async () => {
     const {Matrix, Observable, PointerEventTypes, Ray, Vector3} = core
     const babylon = {'@babylonjs/core': core}
     const base = 'src/babylon/world/'
@@ -13,6 +13,7 @@ test('Biome clicks pick the crown for edits and deletion but use the ground for 
     const offsets = new Map()
     const treeAppearance = require('../../../server/darkenlight_server/src/world/treeAppearance.ts')
     const {TreeManager} = load('treeManager.ts', {
+        '@/babylon/world/worldRenderer': {WorldRenderer: {towerCutouts: null}},
         '@/babylon/geometryUtils': loadTsWithStubs('src/babylon/geometryUtils.ts', babylon),
         '@/data/myPlayer': {MyPlayer: {worldId: 1}},
         '@/data/worldAreaManager': {WorldAreaManager: {worldId: -1}},
@@ -36,10 +37,14 @@ test('Biome clicks pick the crown for edits and deletion but use the ground for 
     const dependencies = {
         ...babylon,
         vue: require('vue'),
-        '@/babylon/gm/GmSceneManager': {GMSceneManager: {hoverBlockMarker: marker, updateHoverBlockMarker(x, z) {
-            marker.position.set(Math.round(x), 0, Math.round(z))
-            return true
-        }}},
+        './gmSelectionFootprints': loadTsWithStubs('src/gm/gmSelectionFootprints.ts'),
+        '@/babylon/world/statics/staticsCodebook': {StaticObjectsCodebook: new Map([[181, {size: 3}]])},
+        '@/babylon/gm/GmSceneManager': {GMSceneManager: {hoverBlockMarker: marker,
+            setHoverBlockMarkerFootprint(tiles) { marker.tiles = tiles },
+            updateHoverBlockMarker(x, z) {
+                marker.position.set(Math.round(x), 0, Math.round(z))
+                return true
+            }}},
         '@/babylon/world/treeManager': {TreeManager},
         '@/data/worldDataManager': {WorldDataManager: {getBlockMap: () => ({10: {10: {type: 4}, 12: {type: 4}}})}},
         '@/babylon/world/terrainRoofShape': {WATER_BLOCK_TYPE: 50},
@@ -116,4 +121,17 @@ test('Biome clicks pick the crown for edits and deletion but use the ground for 
     GMManager.selectedTree.value = GMManager.selectedShrub.value = -1
     click()
     assert.deepEqual(messages, [{changeType: 'REMOVE_TREE', data: [{x: 10, z: 12}]}])
+
+    GMManager.selectedTree.value = 0
+    GMManager.selectedShrub.value = 181
+    await dependencies.vue.nextTick()
+    assert.equal(marker.tiles.length, 9)
+    assert.deepEqual(marker.tiles.at(-1), {x: 2, z: 2})
+    pick.pickedPoint.x = pick.ray.origin.x = 16
+    pick.pickedPoint.z = pick.ray.origin.z = 10
+    click()
+    assert.deepEqual(messages.at(-1), {changeType: 'ADD_OBJECT', data: [{x: 16, z: 10, type: 181}]})
+    GMManager.selectedShrub.value = 0
+    await dependencies.vue.nextTick()
+    assert.deepEqual(marker.tiles, [{x: 0, z: 0}])
 })

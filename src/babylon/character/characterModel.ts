@@ -568,15 +568,13 @@ export class CharacterModel implements EquipBearer {
         this.actualAnim = this.pickupAnim
     }
 
-    playGatheringAnimation() {
-        if (!this.isActive()) return
-        if (!this.oreMiningAnim) return
+    playGatheringAnimation(duration: number) {
+        const animation = this.oreMiningAnim
+        if (!this.isActive() || !animation || this.actualAnim === animation) return
 
-        const speed = 1000 / this.parent.attackAnimationTime
-        if (this.actualAnim !== this.oreMiningAnim) {
-            this.transitionToAnimation(this.oreMiningAnim, 0.15, false, speed)
-            this.actualAnim = this.oreMiningAnim
-        }
+        this.transitionToAnimation(animation, 0.15, true, meleeSpeed(animation, duration))
+        this.actualAnim = animation
+        this.setWeaponTrailEnabled(true)
     }
 
     updateSpellStance(elapsedMs = 0, playbackSpeed = 1, castDuration: number = MagicArrow.castDuration) {

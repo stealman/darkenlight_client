@@ -32,6 +32,7 @@ export class Npc extends Character {
     equipment: NpcEquipment
     wanderingRange: number
     nameKey?: string
+    canInteract = true
     private movementTarget: Vector3 | null = null
 
     constructor(data: any) {

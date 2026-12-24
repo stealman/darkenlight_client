@@ -178,7 +178,8 @@ export const gmStaticTools = {
         } else if (type === TIMBER_BEAM_STATIC_ID) {
             data.meta = normalizeTimberBeamTransform(GMManager.timberBeamTransform)
         } else if (ruinInfo.has(type)) {
-            data.meta = {facing: GMManager.campObjectFacing.value, stoneTone: GMManager.stoneTone.value, overgrown: GMManager.overgrown.value}
+            data.meta = {facing: GMManager.campObjectFacing.value, stoneTone: GMManager.stoneTone.value,
+                overgrown: GMManager.overgrown.value, compactRuin: GMManager.compactRuin.value}
         } else if (primitiveCampInfo.has(type)) {
             data.meta = {...normalizePrimitiveCamp(type, {
                 facing: GMManager.campObjectFacing.value as PrimitiveCampMetadata['facing'],
@@ -204,7 +205,8 @@ export const gmStaticTools = {
             data.meta = {
                 facing: GMManager.entranceFacing.value,
                 crypt: GMManager.crypt.value,
-                ...(GMManager.crypt.value && {stoneTone: GMManager.stoneTone.value, overgrown: GMManager.overgrown.value}),
+                ...(GMManager.crypt.value && {stoneTone: GMManager.stoneTone.value, overgrown: GMManager.overgrown.value,
+                    compactRuin: GMManager.compactRuin.value}),
                 destinationWorldId: GMManager.entranceDestinationWorld.value,
                 destinationX: GMManager.entranceDestinationX.value,
                 destinationZ: GMManager.entranceDestinationZ.value,
@@ -313,6 +315,7 @@ export const gmStaticTools = {
         const status = object.status ?? {}
         if (ruinInfo.has(object.type) || object.type === STONE_ENTRANCE_STATIC_ID) {
             GMManager.stoneTone.value = status.stoneTone ?? 'grey'
+            GMManager.compactRuin.value = status.compactRuin === true
             GMManager.overgrown.value = status.overgrown === true
         }
         if (object.type === 404) {

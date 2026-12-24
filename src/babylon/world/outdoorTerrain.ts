@@ -27,6 +27,7 @@ import type { OutdoorInstance } from './outdoorInstanceBatch'
 import { PBRCustomMaterial } from '@babylonjs/materials'
 import type { TerrainContactShadow } from './terrainContactShadow'
 import { createOutdoorPaving } from './outdoorPaving'
+import { TERRAIN_SNOW_SURFACE } from './terrainTransitionField'
 import { visitPavingStones } from './stonePathLayout'
 import type { PavingStone } from './stonePathLayout'
 import { outdoorSurfaceHeight } from './terrainRoofShape'
@@ -71,6 +72,7 @@ type Region = {
     revision?: number
     snowRevision: number
     hasPaving: boolean
+    pavingSnow?: Map<number, number[]>
     occupancyRevision: string
     slopes?: TerrainPreviewSlopes
 }
@@ -134,7 +136,8 @@ export function createOutdoorTerrain(parent: TransformNode, fixedView?: TerrainV
         return batch
     }
     renderer.meshes.forEach(registerSurface)
-    const paving = createOutdoorPaving(terrain, detailedPaving, batch => batches.set(batch.mesh, batch), contactShadow, terrainSteps)
+    const paving = createOutdoorPaving(terrain, detailedPaving, renderer.snowSamplers,
+        batch => batches.set(batch.mesh, batch), contactShadow, terrainSteps)
     const highDetail = Settings.isDetalLevelHigh()
     const foliage = createTerrainFoliageRenderer(parent.getScene(), terrain, highDetail, highDetail ? 1 : 2 / 3, !lowDetail)
     const grass = GAME_GRASS_ENABLED ? createGrassRenderer(parent.getScene(), terrain, lowDetail ? 0 : 1,
@@ -161,6 +164,7 @@ export function createOutdoorTerrain(parent: TransformNode, fixedView?: TerrainV
     const grassDetail = lowDetail ? 'low' : highDetail ? 'high' : 'medium'
     let grassCenterX = 0, grassCenterZ = 0
     let grassOverrides: GrassOverrides | undefined
+    let currentSeaLevel: number | null = null
     let terrainRevision: number | undefined
     let surfaceRevision = 0
     // Profile fitting is independent of the instance LRU and of snow cover.
@@ -171,7 +175,7 @@ export function createOutdoorTerrain(parent: TransformNode, fixedView?: TerrainV
     const sameInputs = (a: SlopeInputs | undefined, b: SlopeInputs) => !!a
         && a.terrain.every((tile, index) => tile === b.terrain[index])
         && a.occupied.every((byte, index) => byte === b.occupied[index])
-    const getSurfaceRegion = (x: number, z: number): Pick<Region, 'left' | 'top' | 'slopes'> | undefined => {
+    const getSurfaceRegion = (x: number, z: number) => {
         if (!currentMap || !terrain.isEnabled()) return undefined
         const tx = Math.floor((x + 0.5) / REGION_SIZE) * REGION_SIZE
         const tz = Math.floor((z + 0.5) / REGION_SIZE) * REGION_SIZE
@@ -217,6 +221,8 @@ export function createOutdoorTerrain(parent: TransformNode, fixedView?: TerrainV
                     for (const tuft of createForcedGrassTufts(currentMap, x, z, level, exclusions, previousSnow)) {
                         const position = tuft.matrix.m
                         const surface = sampleSurface(position[12], position[14])
+                        if (currentSeaLevel !== null && (currentMap[x][z].height < currentSeaLevel
+                            || (surface ?? position[13]) < currentSeaLevel)) continue
                         if (surface !== undefined) tuft.matrix.setTranslationFromFloats(position[12], surface, position[14])
                         tile = addGrassTuft(tile, x, z, tuft, grass.footprintRadius, grass.bladeHeight)
                     }
@@ -346,7 +352,7 @@ export function createOutdoorTerrain(parent: TransformNode, fixedView?: TerrainV
         },
         render(blockMap: MapBlock[][], center: {x: number, y: number, z: number}, snowCoverMask: ReadonlySet<number>,
             revision?: number, compiled?: TerrainRenderData, originalBlocks?: WeakSet<MapBlock>, overrides?: WorldData,
-            deferSnowRebuild = false, blockTerrain = false): void {
+            deferSnowRebuild = false, blockTerrain = false, seaLevel: number | null = null): void {
             refreshPreparedRegions = undefined
             if (grassOverrides !== overrides || terrainRevision !== revision) forcedGrassCache.clear()
             grassOverrides = overrides
@@ -361,8 +367,9 @@ export function createOutdoorTerrain(parent: TransformNode, fixedView?: TerrainV
                 forcedGrassCache.clear()
                 paving.resetSurface()
             }
-            if (currentBlockTerrain !== blockTerrain) {
+            if (currentBlockTerrain !== blockTerrain || currentSeaLevel !== seaLevel) {
                 currentBlockTerrain = blockTerrain
+                currentSeaLevel = seaLevel
                 regions.clear()
                 forcedGrassCache.clear()
                 surfaceRevision++
@@ -536,7 +543,7 @@ export function createOutdoorTerrain(parent: TransformNode, fixedView?: TerrainV
                 }
                 region.slopes = slopes
                 if (previous?.slopes !== slopes) surfaceRevision++
-                renderer.render(map, {
+                const transitions = renderer.render(map, {
                     includeTile: (tx, tz) => tx + left >= x && tx + left < x + REGION_SIZE
                         && tz + top >= z && tz + top < z + REGION_SIZE,
                     slopes,
@@ -585,6 +592,20 @@ export function createOutdoorTerrain(parent: TransformNode, fixedView?: TerrainV
                 if (region.hasPaving) {
                     const bounds = {minX: x, minZ: z, maxX: Math.min(x + REGION_SIZE, blockMap.length) - 1,
                         maxZ: Math.min(z + REGION_SIZE, depth) - 1}
+                    // Copy just the signed corners used by this region's paved roofs, including
+                    // secondary snow at three-material junctions. Never retain the material grid.
+                    if (transitions) for (let tx = x; tx <= bounds.maxX; tx++) for (let tz = z; tz <= bounds.maxZ; tz++) {
+                        const tile = blockMap[tx][tz]
+                        if (!tile.stonePath && !tile.beigeStonePath) continue
+                        const pair = transitions[tx - left]?.[tz - top]
+                        if (!pair || pair.snowmeltOnly) continue
+                        const snow = pair.coverType === TERRAIN_SNOW_SURFACE ? pair : pair.secondary
+                        if (snow?.coverType === TERRAIN_SNOW_SURFACE) {
+                            region.pavingSnow ??= new Map()
+                            region.pavingSnow.set(tx * depth + tz, snow.field)
+                        }
+                    }
+                    if (region.pavingSnow || previous?.pavingSnow) paving.resetSurface()
                     const surfaceAt = slopes && ((tx: number, tz: number) => slopes.sample(tx - left, tz - top)
                         ?? outdoorSurfaceHeight(blockMap[Math.round(tx)]?.[Math.round(tz)]))
                     const createInstance = paving.createRegionInstanceFactory(surfaceAt)
@@ -637,6 +658,7 @@ export function createOutdoorTerrain(parent: TransformNode, fixedView?: TerrainV
                         surfaceHeightAt: region.slopes?.sample,
                         placeGrass: grass ? tuft => {
                             const m = tuft.matrix.m
+                            if (seaLevel !== null && m[13] < seaLevel) return
                             const tileX = Math.round(m[12]), tileZ = Math.round(m[14])
                             const index = (tileX - x) * REGION_SIZE + tileZ - z
                             placedGrass[index] = addGrassTuft(placedGrass[index], tileX, tileZ, tuft, grass.footprintRadius, grass.bladeHeight)
@@ -660,6 +682,7 @@ export function createOutdoorTerrain(parent: TransformNode, fixedView?: TerrainV
                             return tx + left >= x && tx + left < x + REGION_SIZE && tz + top >= z && tz + top < z + REGION_SIZE
                         },
                         canDecorate(tx, tz) {
+                            if (seaLevel !== null && map[tx][tz].height < seaLevel) return false
                             const worldX = tx + left, worldZ = tz + top
                             return !BuildingManager.hasFloorAtTile(worldX, worldZ) && !nearby.some(bounds =>
                                 worldX >= bounds.minX && worldX < bounds.maxX && worldZ >= bounds.minZ && worldZ < bounds.maxZ)
@@ -669,6 +692,7 @@ export function createOutdoorTerrain(parent: TransformNode, fixedView?: TerrainV
                             for (let i = 0; i < matrices.length; i++) {
                                 const matrix = matrices[i]
                                 const {x: tx, y, z: tz} = matrix.getTranslation()
+                                if (seaLevel !== null && y < seaLevel) continue
                                 const index = (Math.round(tx) + left - x) * REGION_SIZE + Math.round(tz) + top - z
                                 matrix.setTranslationFromFloats(tx + left, y, tz + top)
                                 const instances = placed[index] ??= []
@@ -765,7 +789,7 @@ export function createOutdoorTerrain(parent: TransformNode, fixedView?: TerrainV
                     prepareRegion(next.x, next.z)
                     if (stale && !staleRegions.length) {
                         refreshPreparedRegions = () => this.render(blockMap, center, snowCoverMask, revision, compiled,
-                            originalBlocks, overrides, deferSnowRebuild, blockTerrain)
+                            originalBlocks, overrides, deferSnowRebuild, blockTerrain, seaLevel)
                     }
                     if (!upcoming.length && !staleRegions.length) prepareNextRegion = undefined
                     return true
@@ -786,7 +810,8 @@ export function createOutdoorTerrain(parent: TransformNode, fixedView?: TerrainV
             flushBatches(batches.values(), maximum)
             if (forcedGrassCache.size && previousOccupancyRevision !== occupancyRevision) forcedGrassCache.clear()
             previousOccupancyRevision = occupancyRevision
-            const updatePaving = () => paving.updateSurface(blockMap, minX, minZ, maxX, maxZ, snowCoverMask, snowRevision, revision)
+            const updatePaving = () => paving.updateSurface(blockMap, minX, minZ, maxX, maxZ, snowCoverMask, snowRevision,
+                (x, z) => getSurfaceRegion(x, z)?.pavingSnow?.get(x * depth + z), revision)
             preparePaving = deferSnowRebuild ? updatePaving : undefined
             if (!deferSnowRebuild) updatePaving()
         },

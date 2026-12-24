@@ -7,7 +7,7 @@ import { isSnowRoof } from '@/babylon/world/terrainRoofShape'
 import { TerrainManager } from '@/babylon/world/terrainManager'
 import { CAVERN_ENTRANCE_RECESSED_FRONT_DEPTH } from '@/babylon/world/cavernEntrances'
 import { RuinMasonry } from './ruins'
-import { cryptRearRow, type RuinFinish } from '@game/world/statics/ruins'
+import { cryptRearRow, ruinFinish, type RuinFinish } from '@game/world/statics/ruins'
 import { FenceMasonry, MasonryBatch } from '../../masonryBatch'
 import { StoneBatch, STONE_SHAPE_COUNT } from '@/babylon/world/stoneBatch'
 import { BaseStaticObject } from '@/babylon/world/statics/objects/baseStaticObject'
@@ -374,7 +374,7 @@ export class StoneEntrance extends BaseStaticObject {
         this.lightRange = getStaticLightLevel(metadata?.lightRange)
         this.status = {
             facing: this.facing,
-            ...(metadata?.crypt && {crypt: true, stoneTone: metadata.stoneTone, overgrown: metadata.overgrown}),
+            ...(metadata?.crypt && {crypt: true, ...ruinFinish(metadata)}),
             destinationWorldId: metadata?.destinationWorldId,
             destinationX: metadata?.destinationX,
             destinationZ: metadata?.destinationZ,

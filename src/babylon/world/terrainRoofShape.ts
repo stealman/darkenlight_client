@@ -13,6 +13,25 @@ export const TERRAIN_CARDINAL_EDGES = [[-1, 0, TerrainEdge.West], [1, 0, Terrain
 
 export type RoofTile = {type: number, snowed: boolean, stonePath: boolean, beigeStonePath: boolean}
 export type TerrainColumn = RoofTile & {height: number, deepWater: boolean}
+type SeaTile = Pick<TerrainColumn, 'type' | 'height'>
+
+export function isSeaTile(tile: SeaTile | undefined, level: number) {
+    return !tile || tile.type <= 0 || (tile.type === WATER_BLOCK_TYPE ? tile.height <= level : tile.height < level)
+}
+
+export function blocksSeaMovement(map: readonly (readonly SeaTile[])[], x: number, z: number, level: number) {
+    const tile = map[x]?.[z]
+    if (!isSeaTile(tile, level)) return false
+    if (!tile || tile.type <= 0) return true
+    // Measure from dry land, never from another wadeable tile or a diagonal corner.
+    const bed = tile.type === WATER_BLOCK_TYPE ? tile.height - 0.5 : tile.height
+    for (const [dx, dz] of TERRAIN_CARDINAL_EDGES) {
+        const bank = map[x + dx]?.[z + dz]
+        if (bank && bank.type > 0 && bank.type < WATER_BLOCK_TYPE && bank.height >= level && bank.height - bed <= 1) return false
+    }
+    return true
+}
+
 export function terrainSurfaceAtlasType(tile: RoofTile) {
     const type = tile.snowed ? tile.type + 100 : tile.type
     return type >= 101 && type <= 105 ? 104 : type

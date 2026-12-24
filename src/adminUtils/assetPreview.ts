@@ -623,6 +623,8 @@ export async function installAssetPreview(
                 if (specimen) {
                     biomes.frame(specimen.height * .46, Math.min(18, Math.max(8, specimen.height * 1.87, specimen.width * 4.15)),
                         reset || specimen.recenter)
+                } else if (obj && StaticsManager.shrubs.size) {
+                    biomes.frame(.65, 3.5 + 1.4 * obj.getSize(), reset, obj.renderPosition.x - obj.position.x, obj.renderPosition.z - obj.position.z)
                 } else if (obj?.type === 338) {
                     biomes.frame(4.4, 18, reset)
                 } else if (obj?.type === 281) {

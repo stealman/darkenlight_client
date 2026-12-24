@@ -48,11 +48,12 @@ type PackedTree = TreeRevealEntry & {
 
 const SHAPE_BITS = {wood3: 1, wood6: 2, wood16: 4, leaf: 8, needles: 16, needlesShadow: 32,
     foliageCard: 64, birchCard: 128, roundedFoliageCard: 256, coniferCard: 512, snowCap: 1024,
-    boughShadow: 2048, rareCard: 4096} satisfies Record<TreeShape, number>
+    boughShadow: 2048, rareCard: 4096, shrubCard: 8192} satisfies Record<TreeShape, number>
 function foliageAtlasForShape(shape: TreeShape) {
     if (shape === 'foliageCard' || shape === 'roundedFoliageCard') return 'standard'
     if (shape === 'birchCard') return 'birch'
     if (shape === 'rareCard') return 'rare'
+    if (shape === 'shrubCard') return 'shrub'
     if (shape === 'coniferCard' || shape === 'boughShadow') return 'conifer'
     return undefined
 }
@@ -323,7 +324,7 @@ export class TreeRenderer {
         const barkLimit = variant.height * size / 3
         for (const [shape, template] of getTreeInstanceTemplates(variant, detail)) {
             shapes.set(shape, placeTreeShape(template, position, size, style, fullBarkDetail, barkLimit,
-                movingShrub && shape === 'foliageCard'))
+                movingShrub && shape === 'shrubCard'))
         }
         return {placement, transform, bounds, position: position.clone(), variant, detail, size, style, fullBarkDetail, shapes}
     }
@@ -597,7 +598,7 @@ export class TreeRenderer {
         const atlas = foliageAtlasForShape(shape)
         const snowCap = shape === 'snowCap'
         if (snowCap) features &= ~(TREE_SHADER.bark | TREE_SHADER.relief)
-        const movement = !shadowOnly && !cutout && (shape === 'foliageCard' || shape === 'wood3') && this.surfaceDetail !== 'LOW'
+        const movement = !shadowOnly && !cutout && (shape === 'shrubCard' || shape === 'wood3') && this.surfaceDetail !== 'LOW'
             ? this.shrubMovement : undefined
         const key = (features ? `${this.surfaceDetail}:${features}` : 'SIMPLE')
             + (snowCap ? ':snowCap' : atlas ? ':' + atlas + '-card' : wood ? ':wood' : '')

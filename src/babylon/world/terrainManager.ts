@@ -86,7 +86,8 @@ export const TerrainManager = {
                 this.contactShadow ?? undefined, StepMarksRenderer.field ?? undefined)
             const load = WorldDataManager.terrainRenderLoad
             this.outdoorTerrain.render(map, center, snowCoverMask, world.renderRevision,
-                load?.worldId === MyPlayer.worldId ? load.data : undefined, world.originalBlocks, world, deferContactShadow, blockTerrain)
+                load?.worldId === MyPlayer.worldId ? load.data : undefined, world.originalBlocks, world, deferContactShadow, blockTerrain,
+                this.seaWaterLevel)
         } else {
             this.outdoorTerrain?.setEnabled(false)
             GMSpawns.ensureCavernSpawns(world)
@@ -103,7 +104,7 @@ export const TerrainManager = {
             this.seaWater?.render(map, this.seaWaterLevel, world.renderRevision, {
                 minX: center.x + ViewportManager.minX, minZ: center.z + ViewportManager.minZ,
                 maxX: center.x + ViewportManager.maxX, maxZ: center.z + ViewportManager.maxZ,
-            })
+            }, outdoor ? this.outdoorTerrain?.sampleSurface : undefined)
         }
         const shadow = this.contactShadow
         if (shadow) {

@@ -683,6 +683,7 @@ export interface StoryActorPoseData {
 
 export interface NpcActivityData extends StoryActorPoseData {
     equipment: import('@game/npc/npc').NpcEquipment
+    canInteract?: boolean
 }
 
 export interface MonsterAggroAlertData {

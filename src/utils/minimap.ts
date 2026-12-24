@@ -180,16 +180,14 @@ export const MiniMap = {
         context.translate(-position.z - 0.5, -position.x - 0.5)
         this.terrain.drawWorldEdge(context, sourceX, sourceY, 2 * radius)
         if (!showFullMap) {
-            context.save()
             context.fillStyle = this.terrain.starPattern ?? '#070911'
             context.fillRect(0, 0, world.worldSize, world.worldSize)
             this.clipExploredTerrain(context, worldId, world.worldSize, sourceY, sourceX, 2 * radius)
         }
         context.drawImage(this.terrain.canvas, sourceX, sourceY, 2 * radius, 2 * radius,
             sourceX, sourceY, 2 * radius, 2 * radius)
-        if (!showFullMap) context.restore()
         this.hasMonsterMarkers = hasMonsters
-        if (hasMonsters) this.drawMonsters(context, scale)
+        if (hasMonsters) this.drawMonsters(context, scale, showFullMap)
         context.restore()
 
         this.drawDungeonEntrances(context, position.z, position.x, rotation, scale, showFullMap)
@@ -227,12 +225,13 @@ export const MiniMap = {
         context.clip()
     },
 
-    drawMonsters(context: CanvasRenderingContext2D, scale: number) {
+    drawMonsters(context: CanvasRenderingContext2D, scale: number, showFullMap: boolean) {
         const radius = Math.max(1.7 / scale, 1.15)
         context.lineWidth = 1.5 / scale
         context.strokeStyle = '#291d1b'
         for (const monster of MonsterManager.monsters.values()) {
             const {pos} = monster
+            if (!showFullMap && !this.exploration.isRevealed(MyPlayer.worldId, Math.round(pos.x), Math.round(pos.z))) continue
             context.beginPath()
             context.arc(pos.z + 0.5, pos.x + 0.5, radius, 0, Math.PI * 2)
             context.stroke()

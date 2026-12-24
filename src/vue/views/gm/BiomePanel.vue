@@ -68,15 +68,15 @@
                     Size
                     <select :value="selectedShrubType" @change="$event.target.value ? selectShrubType($event.target.value) : selectNone()">
                         <option value="">Select a size</option>
-                        <option value="SHRUB2x2">2 × 2</option>
-                        <option value="SHRUB1x1_TALL">1 × 1 · tall</option>
-                        <option value="SHRUB1x1_SMALL">1 × 1 · small</option>
+                        <option v-for="group in SHRUB_GROUPS" :key="group.first" :value="group.first">
+                            {{ group.size }} × {{ group.size }} · {{ shrubLabels[group.name] }}
+                        </option>
                     </select>
                 </label>
                 <label v-if="selectedShrubType" class="gm-editor__field">
                     Variant
                     <select :value="selectedShrub" @change="selectShrub($event.target.value)">
-                        <option v-for="shrub in shrubs.filter(shrub => shrub.type === selectedShrubType)" :key="shrub.id" :value="shrub.id">{{ shrub.name }}</option>
+                        <option v-for="(label, i) in shrubColours" :key="label" :value="Number(selectedShrubType) + i">{{ label }}</option>
                     </select>
                 </label>
             </fieldset>
@@ -168,7 +168,7 @@
 </template>
 
 <script setup>
-
+import { SHRUB_GROUPS, shrubsById } from '@game/world/statics/shrubs'
 import { GMManager } from '@/gm/GM'
 import { WOOD_BY_TREE_LEVEL } from '@game/game/mechanics/gathering'
 import { TREE_SPECIES, WORLD_TREE_TYPES } from '@/babylon/world/trees/treeSpecies'
@@ -200,8 +200,8 @@ const treeSizeStepBase = computed(() => {
     return Math.max(TREE_SIZE_MIN, (hundredths || 10) / 100)
 })
 const selectedTree = GMManager.selectedTree
-const selectedShrubType = ref("")
 const selectedShrub = GMManager.selectedShrub
+const selectedShrubType = computed(() => shrubsById.get(selectedShrub.value)?.first ?? "")
 const grassTool = GMManager.grassTool
 const indoor = GMManager.indoorTerrain
 const archwayLength = GMManager.cavernArchwayLength
@@ -236,22 +236,11 @@ const toolName = computed(() => {
     return 'Biome tools'
 })
 
-const shrubs = [
-    { type: "SHRUB2x2", name: "Shrub2x2_1", id: 101 },
-    { type: "SHRUB2x2", name: "Shrub2x2_2", id: 102 },
-    { type: "SHRUB2x2", name: "Shrub2x2_3", id: 103 },
-    { type: "SHRUB2x2", name: "Shrub2x2_4", id: 104 },
-
-    { type: "SHRUB1x1_TALL", name: "Shrub1x1_T_1", id: 121 },
-    { type: "SHRUB1x1_TALL", name: "Shrub1x1_T_2", id: 122 },
-    { type: "SHRUB1x1_TALL", name: "Shrub1x1_T_3", id: 123 },
-    { type: "SHRUB1x1_TALL", name: "Shrub1x1_T_4", id: 124 },
-
-    { type: "SHRUB1x1_SMALL", name: "Shrub1x1_S_1", id: 141 },
-    { type: "SHRUB1x1_SMALL", name: "Shrub1x1_S_2", id: 142 },
-    { type: "SHRUB1x1_SMALL", name: "Shrub1x1_S_3", id: 143 },
-    { type: "SHRUB1x1_SMALL", name: "Shrub1x1_S_4", id: 144 },
-]
+const shrubLabels = {
+    Shrub2x2: 'wide', Shrub1x1_tall: 'tall', Shrub1x1_small: 'small',
+    Thicket3x3_low: 'low thicket (passable)', Thicket3x3_tall: 'tall thicket (solid centre)',
+}
+const shrubColours = ['Olive', 'Berry', 'Russet', 'Sage']
 
 const selectTree = (id) => {
     grassTool.value = null
@@ -260,19 +249,12 @@ const selectTree = (id) => {
     GMManager.treeSize.value = ''
     GMManager.treeFoliage.value = null
     selectedShrub.value = 0
-    selectedShrubType.value = ""
 }
 const selectShrubType = (type) => {
     grassTool.value = null
     selectedTree.value = 0
     GMManager.editingTree.value = null
-    selectedShrubType.value = type
-
-    // Preselect first shrub of that type
-    const firstShrub = shrubs.find(s => s.type === type)
-    if (firstShrub) {
-        selectedShrub.value = firstShrub.id
-    }
+    selectedShrub.value = Number(type)
 }
 
 const selectShrub = (id) => {
@@ -287,7 +269,6 @@ const selectNone = () => {
     GMManager.editingTree.value = null
     selectedTree.value = 0
     selectedShrub.value = 0
-    selectedShrubType.value = ""
 }
 
 const toggleGrassTool = (tool) => {
@@ -320,7 +301,6 @@ const selectDelete = () => {
     GMManager.editingTree.value = null
     selectedTree.value = -1
     selectedShrub.value = -1
-    selectedShrubType.value = ""
 }
 watch(indoor, selectNone)
 </script>

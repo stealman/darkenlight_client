@@ -525,6 +525,7 @@ export function createTerrainSurfaceRenderer(scene: Scene, parent: TransformNode
                 batch.geometry.apply(mesh, true, wetTransitions.has(mesh))
             }
         }
+        return localTransitions
     }
-    return {render, meshes, stepMaterials}
+    return {render, meshes, stepMaterials, snowSamplers}
 }

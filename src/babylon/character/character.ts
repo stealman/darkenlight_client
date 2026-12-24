@@ -115,6 +115,7 @@ class Character implements Attackable, EffectTarget {
     monsterKnowledge: MonsterKnowledgeTO[] = []
 
     attackAnimationTime: number = 1000 // Updated before each attack from server
+    gatheringDuration = 0
 
     weaponSoundType: string = WeaponSoundTypes.SWORD
     bodySoundType: string = BodySoundTypes.HARD
@@ -245,6 +246,12 @@ class Character implements Attackable, EffectTarget {
             return
         }
         this.resolveTimedAction(actualTime)
+
+        if (this.gatheringDuration > 0 && this.getMoveAngle() == null) {
+            this.model?.playGatheringAnimation(this.gatheringDuration)
+            this.model?.onFrame(timeRate)
+            return
+        }
 
         // Auto attack in progress
         if (this.autoAttackEnd > actualTime) {
@@ -604,8 +611,14 @@ class Character implements Attackable, EffectTarget {
         return startGathering.call(this, data)
     }
 
-    finishGathering(data: CharacterGatheringResultMessage | null) {
+    finishGathering(data: CharacterGatheringResultMessage) {
         return finishGathering.call(this, data)
+    }
+
+    stopGathering() {
+        if (!this.gatheringDuration) return
+        this.gatheringDuration = 0
+        this.model?.setWeaponTrailEnabled(false)
     }
 
     startHealing(data: HealingMessage) {
@@ -657,6 +670,7 @@ class Character implements Attackable, EffectTarget {
     }
 
     clearTimedAction() {
+        this.stopGathering()
         this.healingActive = false
         this.healingStartTime = 0
         this.healingEndTime = 0

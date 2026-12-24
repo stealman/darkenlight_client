@@ -65,6 +65,7 @@ export function startAutoAttack(this: Character, data: AutoAttackMessage, finalT
 }
 
 export function breakAutoAttack(this: Character) {
+    this.stopGathering()
     this.model?.cancelFollowUp()
     this.attackEffect = undefined
     this.autoAttackStart = 0
@@ -135,34 +136,23 @@ export function finishAutoAttack(this: Character, data: AutoAttackResultMessage)
 }
 
 export function startGathering(this: Character, data: CharacterGatheringMessage) {
-    this.attackAnimationTime = data.dur
+    if (data.gt !== 'M' && data.gt !== 'L') return
+    if (!this.gatheringDuration) this.model?.setWeaponTrailEnabled(true)
+    this.gatheringDuration = data.dur
 
     const angle = Utils.getAngleBetweenPoints(this.pos, new Vector3(data.x, this.pos.y, data.z))
     this.setLookAngle(angle - Math.PI / 4)
-
-    if (data.gt === 'M' || data.gt === 'L') {
-        this.model?.playGatheringAnimation()
-    }
-    this.model?.setWeaponTrailEnabled(true)
-    this.autoAttackEnd = Date.now() + this.attackAnimationTime
 }
 
-export function finishGathering(this: Character, data: CharacterGatheringResultMessage | null) {
-    this.model?.setWeaponTrailEnabled(false)
-    if (data) {
-        if (data.gt === 'M') {
-            AudioManager.playMiningSound(this.pos)
-        }
-        if (data.gt === 'L') {
-            AudioManager.playLumberJackingSound(this.pos)
-        }
+export function finishGathering(this: Character, data: CharacterGatheringResultMessage) {
+    if (data.gt === 'M') AudioManager.playMiningSound(this.pos)
+    if (data.gt === 'L') AudioManager.playLumberJackingSound(this.pos)
 
-        if (this === MyPlayer.myChar && data.g > 0) {
-            if (data.gt === 'S' && data.q > 0) AudioManager.playShearingSound()
-            const items = InventoryManager.getResourceItemsByType(data.g)
-            if (items.length > 0) {
-                OverlayManager.addCharacterItemGainNumber(this, data.q, items[0])
-            }
+    if (this === MyPlayer.myChar && data.g > 0) {
+        if (data.gt === 'S' && data.q > 0) AudioManager.playShearingSound()
+        const items = InventoryManager.getResourceItemsByType(data.g)
+        if (items.length > 0) {
+            OverlayManager.addCharacterItemGainNumber(this, data.q, items[0])
         }
     }
 }

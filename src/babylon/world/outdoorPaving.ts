@@ -12,7 +12,7 @@ import type { TerrainStepField } from './terrainStepField'
 
 const SURFACE_RESERVE_TILES = 4
 
-export function createOutdoorPaving(terrain: TransformNode, detailed: boolean,
+export function createOutdoorPaving(terrain: TransformNode, detailed: boolean, snowSamplers: number,
     registerBatch: (batch: OutdoorInstanceBatch) => void, contactShadow?: TerrainContactShadow, terrainSteps?: TerrainStepField) {
     const uv = Vector2.Zero()
     let batch: OutdoorInstanceBatch | undefined
@@ -23,7 +23,7 @@ export function createOutdoorPaving(terrain: TransformNode, detailed: boolean,
 
     const getBatch = () => {
         if (batch) return batch
-        renderer = createStonePathRenderer(terrain.getScene(), terrain, false, !Settings.isDetalLevelHigh(), !detailed)
+        renderer = createStonePathRenderer(terrain.getScene(), terrain, false, !Settings.isDetalLevelHigh(), !detailed, snowSamplers)
         const {mesh, material} = renderer
         if (detailed) terrainSteps?.configure(material)
         contactShadow?.configure(material, detailed && !!terrainSteps)
@@ -46,7 +46,8 @@ export function createOutdoorPaving(terrain: TransformNode, detailed: boolean,
         },
         resetSurface() { surfaceBounds = undefined },
         updateSurface(map: MapBlock[][], minX: number, minZ: number, maxX: number, maxZ: number,
-            snowCoverMask: ReadonlySet<number>, snowRevision: number, revision?: number) {
+            snowCoverMask: ReadonlySet<number>, snowRevision: number,
+            snowCorners: (x: number, z: number) => number[] | undefined, revision?: number) {
             if (!renderer?.mesh.thinInstanceCount) return false
             const bounds = {minX: Math.max(0, minX - 1), minZ: Math.max(0, minZ - 1),
                 maxX: Math.min(map.length - 1, maxX + 1), maxZ: Math.min((map[0]?.length ?? 0) - 1, maxZ + 1)}
@@ -61,7 +62,7 @@ export function createOutdoorPaving(terrain: TransformNode, detailed: boolean,
                 bounds.maxX = Math.min(map.length - 1, bounds.maxX + SURFACE_RESERVE_TILES)
                 bounds.maxZ = Math.min((map[0]?.length ?? 0) - 1, bounds.maxZ + SURFACE_RESERVE_TILES)
             }
-            renderer.updateSurfaceField(map, bounds, (x, z) => snowCoverMask.has(x * map.length + z))
+            renderer.updateSurfaceField(map, bounds, (x, z) => snowCoverMask.has(x * map.length + z), snowCorners)
             surfaceBounds = bounds
             surfaceRevision = revision
             surfaceSnowRevision = snowRevision

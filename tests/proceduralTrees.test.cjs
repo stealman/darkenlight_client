@@ -2,6 +2,56 @@ const assert = require('node:assert/strict')
 const {test} = require('node:test')
 const {withModuleServer} = require('./withModuleServer.cjs')
 
+test('shrub prefabs retain the single shrub and per-tile thicket budgets at every detail', async () => {
+    await withModuleServer(async server => {
+        const {shrubClumps, SHRUB_VARIANT_COUNT} = await server.ssrLoadModule('/src/babylon/world/statics/objects/shrubVariants.ts')
+        const {createStaticVariation} = await server.ssrLoadModule('/src/babylon/world/statics/staticVariation.ts')
+        const {TREE_SHAPE_FACES} = await server.ssrLoadModule('/src/babylon/world/trees/treeSpecies.ts')
+        const budgets = [[101, 491, 731, 971], [121, 348, 516, 708], [141, 253, 349, 469],
+            [161, 1105, 1645, 2185], [181, 1105, 1645, 2185]]
+        for (const [first, ...limits] of budgets) for (let i = 0; i < SHRUB_VARIANT_COUNT; i++) {
+            for (let colour = 0; colour < 4; colour++) {
+                const type = first + colour
+                const parts = shrubClumps(type, i, createStaticVariation(1, {x: 4, z: 3}, type))
+                assert.equal(parts.length, first >= 161 ? 7 : 1)
+                const shadowCost = parts.reduce((sum, p) => sum + p.variant.models.SHADOW.triangles, 0)
+                assert.ok(shadowCost > 0 && shadowCost <= (first >= 161 ? 295 : 131))
+                let last = 0
+                for (const [level, detail] of ['LOW', 'MEDIUM', 'HIGH'].entries()) {
+                    let triangles = 0
+                    for (const {variant} of parts) {
+                        const model = variant.models[detail]
+                        assert.ok(model.shapes.get('shrubCard').every(p => p.palette === 8 + colour))
+                        for (const [shape, pieces] of model.shapes) {
+                            triangles += TREE_SHAPE_FACES[shape] * pieces.length
+                            assert.ok(pieces.every(p => p.matrix.m.every(Number.isFinite)))
+                        }
+                    }
+                    assert.ok(triangles > last && triangles <= limits[level], type + ' ' + detail + ' ' + triangles)
+                    last = triangles
+                }
+            }
+        }
+    })
+})
+
+test('even the smallest blocking shrub has a distinctly taller crown than walkable foliage', async () => {
+    await withModuleServer(async server => {
+        const {shrubClumps, SHRUB_VARIANT_COUNT} = await server.ssrLoadModule('/src/babylon/world/statics/objects/shrubVariants.ts')
+        const {createStaticVariation} = await server.ssrLoadModule('/src/babylon/world/statics/staticVariation.ts')
+        const {getTreeModelBounds} = await server.ssrLoadModule('/src/babylon/world/trees/treeRevealBounds.ts')
+        // Same-colour pair near 875/826, and the other shapes the placement picker can choose.
+        const variations = Array.from({length: SHRUB_VARIANT_COUNT}, (_, i) =>
+            [124, 144, 104].map(type => shrubClumps(type, i, createStaticVariation(1, {x: 875, z: 826}, type))[0].variant))
+        for (const detail of ['LOW', 'MEDIUM', 'HIGH']) {
+            const top = variant => getTreeModelBounds(variant.models[detail]).max.y
+            const lowestBlocker = Math.min(...variations.flatMap(([tall, , wide]) => [top(tall), top(wide)]))
+            const tallestSmall = Math.max(...variations.map(([, small]) => top(small)))
+            assert.ok(lowestBlocker > 1.5 * tallestSmall, detail + ' ' + lowestBlocker + ' vs ' + tallestSmall)
+        }
+    })
+})
+
 test('rare trees keep their crowns on snow and share all four prefab LODs across rotations', async () => {
     await withModuleServer(async server => {
         const {treePrefab, worldTreePrefab, TREE_PREFAB_COUNT} = await server.ssrLoadModule('/src/babylon/world/trees/treePrefabs.ts')
@@ -115,8 +165,30 @@ test('Greyvein uses separate sparse crowns and dark bark without recolouring oth
     })
 })
 
+test('ordinary birch, willow and twisted trees use their own leaf tints on every visible LOD', async () => {
+    await withModuleServer(async server => {
+        const {TreeVariants} = await server.ssrLoadModule('/src/babylon/world/trees/treeGenerator.ts')
+        const {worldTreePrefab} = await server.ssrLoadModule('/src/babylon/world/trees/treePrefabs.ts')
+        const {TREE_SPECIES} = await server.ssrLoadModule('/src/babylon/world/trees/treeSpecies.ts')
+        const variants = new TreeVariants(undefined, undefined, true)
+        const kinds = ['birch', 'willow', 'twisted']
+        assert.equal(new Set(kinds.map(kind => TREE_SPECIES[kind].foliage)).size, kinds.length)
+        for (const kind of kinds) {
+            const trees = [worldTreePrefab(kind, 0, 0, false, 'HIGH')]
+            if (kind !== 'willow') trees.push(variants.get(kind, 0, 'HIGH'))
+            for (const detail of ['LOW', 'MEDIUM', 'HIGH']) {
+                for (const tree of trees) {
+                    const leaves = tree.models[detail].shapes.get('birchCard')
+                    assert.ok(leaves.length > 0 && leaves.every(p => p.palette === TREE_SPECIES[kind].foliage))
+                }
+            }
+        }
+    })
+})
+
 test('tree wind gives sparse leaves more travel and tapers shrubs towards the ground', async () => {
     await withModuleServer(async server => {
+        const {TREE_SPECIES} = await server.ssrLoadModule('/src/babylon/world/trees/treeSpecies.ts')
         const {getTreeInstanceTemplates} = await server.ssrLoadModule('/src/babylon/world/trees/treeInstanceTemplates.ts')
         const {getTreeModelBounds} = await server.ssrLoadModule('/src/babylon/world/trees/treeRevealBounds.ts')
         const {Matrix} = await import('@babylonjs/core')
@@ -130,14 +202,14 @@ test('tree wind gives sparse leaves more travel and tapers shrubs towards the gr
         }
         const spruce = bend('coniferCard', 4)
         assert.equal(spruce, Math.fround(.09))
-        const birch = bend('birchCard', 0)
+        const birch = bend('birchCard', TREE_SPECIES.birch.foliage)
         const autumn = bend('foliageCard', 2)
         assert.equal(birch, Math.fround(.195))
         assert.ok(autumn > 1.35 * birch)
         assert.equal(bend('birchCard', 7), autumn)
-        assert.equal(bend('foliageCard', 8, 0), 0)
-        const lower = bend('foliageCard', 8, .25)
-        const upper = bend('foliageCard', 8, 1)
+        assert.equal(bend('shrubCard', 8, 0), 0)
+        const lower = bend('shrubCard', 8, .25)
+        const upper = bend('shrubCard', 8, 1)
         assert.ok(lower > 0 && lower < upper)
         assert.ok(upper > autumn)
     })
@@ -300,7 +372,7 @@ test('procedural trees reuse a deterministic pool within each mesh budget', asyn
                 const mesh = new Mesh(shape, scene)
                 createTreeGeometry(mesh, shape)
                 assert.equal(mesh.getTotalIndices(), triangles * 3)
-                if (['foliageCard', 'birchCard', 'coniferCard'].includes(shape)) assert.equal(mesh.getTotalVertices(), 9)
+                if (['foliageCard', 'birchCard', 'shrubCard', 'coniferCard'].includes(shape)) assert.equal(mesh.getTotalVertices(), 9)
                 if (shape === 'roundedFoliageCard') assert.equal(mesh.getTotalVertices(), 15)
                 if (shape === 'boughShadow') {
                     const uv = mesh.getVerticesData('treeSurface')

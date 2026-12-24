@@ -9,7 +9,7 @@ import { createOutdoorRampLookup, SLOPE_DIRECTIONS } from '../terrainSlopeProfil
 import type { TerrainRampLookup } from '../terrainSlopeProfiles'
 import type { TerrainStepField } from '../terrainStepField'
 import { terrainSnowmeltShader } from '../terrainSnowmeltShader'
-import { LOCAL_TRANSITION_NOISE_PERIOD, NOISE_QUARTER_PERIOD, terrainTransitionNoiseShader } from '../terrainTransitionNoiseShader'
+import { terrainTransitionNoiseShader } from '../terrainTransitionNoiseShader'
 import { terrainNoiseShader } from '../terrainNoiseShader'
 import { isRareTree, type TreeSpecies } from './treeSpecies'
 
@@ -268,15 +268,7 @@ export function treeGroundContourShader(definitions: string, lowDetail: boolean)
         ${definitions.includes(terrainNoiseShader) ? '' : terrainNoiseShader}
         ${definitions.includes(terrainTransitionNoiseShader) ? '' : terrainTransitionNoiseShader}
         vec2 treeGroundSnowContour(vec2 pixel, vec2 worldXZ) {
-            float distance = treeGroundDistance(pixel);
-            if (abs(distance) >= 1.75) return vec2(distance, 0.68);
-            vec2 phase = mod(worldXZ + ${NOISE_QUARTER_PERIOD}.0, ${LOCAL_TRANSITION_NOISE_PERIOD}.0);
-            vec2 p = min(phase, ${LOCAL_TRANSITION_NOISE_PERIOD}.0 - phase) - ${NOISE_QUARTER_PERIOD}.0;
-            TransitionNoise noise = sampleTransitionNoise(p, false);
-            #ifdef TERRAIN_LOW_DETAIL_TRANSITIONS
-            noise.grain = (terrainNoise(p * 4.8) - 0.5) * 0.90;
-            #endif
-            return vec2(localTerrainCoverDistance(distance, noise, true, false), noise.halfWidth);
+            return localSnowContour(treeGroundDistance(pixel), worldXZ);
         }
     `
 }

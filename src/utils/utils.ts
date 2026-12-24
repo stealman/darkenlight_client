@@ -10,7 +10,7 @@ import { MyPlayer } from '@/data/myPlayer'
 import { CharacterManager } from '@/babylon/character/characterManager'
 import { NpcManager } from '@/babylon/npc/npcManager'
 import { BuildingManager } from '@/babylon/world/buildings/buildingManager'
-import { outdoorSurfaceHeight } from '@/babylon/world/terrainRoofShape'
+import { blocksSeaMovement, outdoorSurfaceHeight } from '@/babylon/world/terrainRoofShape'
 import { TerrainManager } from '@/babylon/world/terrainManager'
 import { sampleWaterBedHeight } from '@/babylon/world/terrainWaterBed'
 import { WALKABLE_BLOCK_MAX_OVERHANG } from '@game/world/statics/walkableBlock'
@@ -189,7 +189,6 @@ export const Utils = {
             }
         }
 
-        // Shallow water is walkable, only deep water blocks movement
         const map = WorldDataManager.getBlockMap()
         const coveredTargetBlocks = Utils.getCoveredBlocks(targetPos.x, targetPos.z, charSize)
         if (Lights.indoor) {
@@ -208,8 +207,22 @@ export const Utils = {
                     && cave.sampleWalkSurface(targetPos.x, targetPos.z) === undefined) return {x: targetPos.x, z: targetPos.z}
             }
         }
-        if (coveredTargetBlocks.some(({x, z}) => map[x]?.[z]?.deepWater
-            && StaticsManager.getWalkableHeightAtTile(x, z, x - targetPos.x, z - targetPos.z, 1 - charSize / 2) === 0)) {
+        const seaLevel = Lights.indoor ? null : TerrainManager?.seaWaterLevel
+        if (coveredTargetBlocks.some(({x, z}) => {
+            const tile = map[x]?.[z]
+            if (!tile?.deepWater && (seaLevel == null || !blocksSeaMovement(map, x, z, seaLevel))) return false
+            if (StaticsManager.getWalkableHeightAtTile(x, z, x - targetPos.x, z - targetPos.z, 1 - charSize / 2) > 0) return false
+            if (tile?.deepWater || !tile || tile.type <= 0 || seaLevel == null) return true
+
+            // Older saves could start on the seabed. Allow a level or uphill
+            // retreat until the whole footprint has cleared the blocked water.
+            if (Math.max(Math.abs(x - targetPos.x), Math.abs(z - targetPos.z))
+                > Math.max(Math.abs(x - charPos.x), Math.abs(z - charPos.z))) return false
+            const cx = Math.round(charPos.x), cz = Math.round(charPos.z)
+            const origin = map[cx]?.[cz]
+            return !origin || tile.height < origin.height || !blocksSeaMovement(map, cx, cz, seaLevel)
+                || StaticsManager.getWalkableHeightAtPoint(charPos.x, charPos.z) > 0
+        })) {
             return {x: targetPos.x, z: targetPos.z}
         }
 

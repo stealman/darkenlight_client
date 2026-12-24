@@ -727,6 +727,11 @@ export class GMStoryScenarioMsg implements Message {
     constructor(public d: {scenario: 'mineExit' | 'mineCleanup' | 'mineCamp'}) {}
 }
 
+export class WeakHitsMsg implements Message {
+    t = 1031
+    constructor(public d: {enabled: boolean}) {}
+}
+
 export class OneShotMsg implements Message {
     t = 1030
     constructor(public d: {enabled: boolean}) {}

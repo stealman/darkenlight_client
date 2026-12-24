@@ -34,4 +34,15 @@ export const terrainTransitionNoiseShader = `
         float shape = rock ? noise.shape * 0.64 + noise.grain * 0.78 : noise.shape + noise.grain;
         return distance + shape * (soften ? 1.0 - smoothstep(0.75, 1.75, abs(distance)) : 1.0);
     }
+
+    vec2 localSnowContour(float distance, vec2 worldXZ) {
+        if (abs(distance) >= 1.75) return vec2(distance, 0.68);
+        vec2 phase = mod(worldXZ + ${NOISE_QUARTER_PERIOD}.0, ${LOCAL_TRANSITION_NOISE_PERIOD}.0);
+        vec2 p = min(phase, ${LOCAL_TRANSITION_NOISE_PERIOD}.0 - phase) - ${NOISE_QUARTER_PERIOD}.0;
+        TransitionNoise noise = sampleTransitionNoise(p, false);
+        #ifdef TERRAIN_LOW_DETAIL_TRANSITIONS
+        noise.grain = (terrainNoise(p * 4.8) - 0.5) * 0.90;
+        #endif
+        return vec2(localTerrainCoverDistance(distance, noise, true, false), noise.halfWidth);
+    }
 `

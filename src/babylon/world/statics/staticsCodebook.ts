@@ -1,4 +1,5 @@
 import {WOODEN_PIER_STATIC_ID} from '@game/world/statics/woodenPier'
+import {shrubProps} from '@game/world/statics/shrubs'
 import {STONE_OBSTACLE_COLLISION_TOLERANCE, STONE_OBSTACLE_STATIC_ID} from '@game/world/statics/stoneObstacle'
 import {CAVERN_ARCHWAY_STATIC_ID} from '@game/world/statics/cavernArchway'
 import {SPIDER_NEST_STATIC_ID} from '@game/world/statics/spiderNest'
@@ -52,20 +53,8 @@ export const StaticObjectsCodebook: Map<number, StaticObjectInfo> = new Map([
     [403, new StaticObjectInfo(403, 'StandingBanner', true, 1, 0.3, 0, null)],
     [405, new StaticObjectInfo(405, 'Cobweb', false, 1, 0, 0, null)],
 
-    [101, new StaticObjectInfo(101, 'Shrub2x2_1', true, 2, 0.4, 0, null)],
-    [102, new StaticObjectInfo(102, 'Shrub2x2_2', true, 2, 0.4, 0, null)],
-    [103, new StaticObjectInfo(103, 'Shrub2x2_3', true, 2, 0.4, 0, null)],
-    [104, new StaticObjectInfo(104, 'Shrub2x2_4', true, 2, 0.4, 0, null)],
-
-    [121, new StaticObjectInfo(121, 'Shrub1x1_tall_1', true, 1, 0.2, 0, null)],
-    [122, new StaticObjectInfo(122, 'Shrub1x1_tall_2', true, 1, 0.2, 0, null)],
-    [123, new StaticObjectInfo(123, 'Shrub1x1_tall_3', true, 1, 0.2, 0, null)],
-    [124, new StaticObjectInfo(124, 'Shrub1x1_tall_4', true, 1, 0.2, 0, null)],
-
-    [141, new StaticObjectInfo(141, 'Shrub1x1_small_1', false, 1, 0, 0, null)],
-    [142, new StaticObjectInfo(142, 'Shrub1x1_small_2', false, 1, 0, 0, null)],
-    [143, new StaticObjectInfo(143, 'Shrub1x1_small_3', false, 1, 0, 0, null)],
-    [144, new StaticObjectInfo(144, 'Shrub1x1_small_4', false, 1, 0, 0, null)],
+    ...shrubProps.map(({id, name, size, blocking, tolerance}): [number, StaticObjectInfo] =>
+        [id, new StaticObjectInfo(id, name, blocking, size, tolerance, 0, null)]),
 
     [201, new StaticObjectInfo(201, 'Wall2_GRAY', true, 1, 0, 0, null)],
     [202, new StaticObjectInfo(202, 'Wall2_RED', true, 1, 0, 0, null)],

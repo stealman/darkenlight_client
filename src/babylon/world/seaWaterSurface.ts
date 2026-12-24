@@ -1,13 +1,14 @@
-import { Matrix, Vector3 } from '@babylonjs/core'
+import { Matrix, RawTexture, Texture, Vector3, Vector4 } from '@babylonjs/core'
 import type { Mesh, Scene, TransformNode } from '@babylonjs/core'
 import { Builder } from '@/babylon/builder'
 import type { MapBlock } from '@/data/worldDataManager'
-import { WATER_BLOCK_TYPE } from './terrainRoofShape'
+import { isSeaTile, outdoorSurfaceHeight, WATER_BLOCK_TYPE } from './terrainRoofShape'
 import { configureTerrainWater } from './terrainWaterMaterial'
 import { updateWorldInstanceBuffers } from './worldInstanceBuffers'
 
 type SeaBounds = {minX: number, minZ: number, maxX: number, maxZ: number}
 type SeaTile = Pick<MapBlock, 'type' | 'height'>
+type SampleSurface = (x: number, z: number) => number | undefined
 const WINDOW_PADDING = 8
 
 export function seaRectangles(map: readonly (readonly SeaTile[])[], level: number, bounds: SeaBounds) {
@@ -20,8 +21,15 @@ export function seaRectangles(map: readonly (readonly SeaTile[])[], level: numbe
         current.clear()
         const isSea = (z: number) => {
             const tile = row?.[z]
-            if (!tile || tile.type <= 0) return true
-            return tile.type === WATER_BLOCK_TYPE ? tile.height <= level : tile.height < level
+            if (isSeaTile(tile, level)) return true
+            if (tile.type === WATER_BLOCK_TYPE || tile.height - level > 2) return false
+            // A sloping roof can cross the waterline on the dry side of the
+            // grid edge. Let the depth buffer cut the entire shoreline.
+            for (let dx = -1; dx <= 1; dx++) for (let dz = -1; dz <= 1; dz++) {
+                const neighbor = map[x + dx]?.[z + dz]
+                if (neighbor && isSeaTile(neighbor, level)) return true
+            }
+            return false
         }
         for (let z = bounds.minZ; z <= bounds.maxZ; z++) {
             if (!isSea(z)) continue
@@ -50,11 +58,15 @@ export class SeaWaterSurface {
     private map?: MapBlock[][]
     private level?: number
     private revision?: number
+    private pixels = new Uint8Array(1)
+    private readonly shore: {texture: RawTexture, bounds: Vector4}
 
     constructor(scene: Scene, parent: TransformNode) {
         this.mesh = Builder.createHorizontalPlane(scene, parent, 1, 0)
         this.mesh.name = 'seaWater'
-        configureTerrainWater(this.mesh, 'seaWater')
+        this.shore = {texture: this.createTexture(1, 1), bounds: new Vector4()}
+        configureTerrainWater(this.mesh, 'seaWater', {sea: this.shore})
+        this.mesh.onDisposeObservable.addOnce(() => this.shore.texture.dispose())
         this.mesh.isPickable = false
         this.mesh.setEnabled(false)
     }
@@ -62,6 +74,46 @@ export class SeaWaterSurface {
     reset() {
         this.bounds = undefined
         this.mesh.setEnabled(false)
+    }
+
+    private createTexture(width: number, depth: number) {
+        this.pixels = new Uint8Array(width * depth)
+        const texture = RawTexture.CreateLuminanceTexture(this.pixels, width, depth, this.mesh.getScene(),
+            false, false, Texture.BILINEAR_SAMPLINGMODE)
+        texture.wrapU = texture.wrapV = Texture.CLAMP_ADDRESSMODE
+        return texture
+    }
+
+    private updateDepth(map: MapBlock[][], level: number, bounds: SeaBounds, sample?: SampleSurface) {
+        const spanX = bounds.maxX - bounds.minX + 1, spanZ = bounds.maxZ - bounds.minZ + 1
+        const limit = this.mesh.getEngine().getCaps().maxTextureSize
+        const resolution = Math.min(3, limit / Math.max(spanX, spanZ))
+        const width = Math.ceil(spanX * resolution), depth = Math.ceil(spanZ * resolution)
+        const size = this.shore.texture.getSize()
+        if (size.width !== width || size.height !== depth) {
+            this.shore.texture.dispose()
+            this.shore.texture = this.createTexture(width, depth)
+        }
+        const left = bounds.minX - 0.5, top = bounds.minZ - 0.5
+        this.shore.bounds.set(left, top, 1 / spanX, 1 / spanZ)
+        // Encode signed depth from -0.5 to 2 units. Sample the same ramps
+        // as the character so the translucent band follows the rendered bank.
+        for (let v = 0; v < depth; v++) {
+            const z = top + (v + 0.5) * spanZ / depth
+            const tz = Math.round(z)
+            for (let u = 0; u < width; u++) {
+                const x = left + (u + 0.5) * spanX / width
+                const floor = outdoorSurfaceHeight(map[Math.round(x)]?.[tz])
+                const index = v * width + u
+                if (floor === undefined || floor < level - 2) this.pixels[index] = 255
+                else if (floor > level + 2) this.pixels[index] = 0
+                else {
+                    const y = sample?.(x, z) ?? floor
+                    this.pixels[index] = Math.round(Math.min(1, Math.max(0, (level - y + 0.5) / 2.5)) * 255)
+                }
+            }
+        }
+        this.shore.texture.update(this.pixels)
     }
 
     private includeCameraView(bounds: SeaBounds, level: number, limit: number) {
@@ -85,7 +137,7 @@ export class SeaWaterSurface {
         }
     }
 
-    render(map: MapBlock[][], level: number, revision: number | undefined, view: SeaBounds) {
+    render(map: MapBlock[][], level: number, revision: number | undefined, view: SeaBounds, sample?: SampleSurface) {
         this.includeCameraView(view, level, Math.max(1024, map.length, map[0]?.length ?? 0))
         const previous = this.bounds
         if (map === this.map && revision === this.revision && level === this.level && previous
@@ -101,7 +153,8 @@ export class SeaWaterSurface {
             matrix.setTranslationFromFloats((minX + maxX) / 2, level, (minZ + maxZ) / 2)
             return matrix
         })
-        updateWorldInstanceBuffers(this.mesh, matrices, [], false)
+        if (matrices.length) this.updateDepth(map, level, bounds, sample)
+        updateWorldInstanceBuffers(this.mesh, matrices, null, false)
         this.mesh.setEnabled(matrices.length > 0)
     }
 }

@@ -79,6 +79,7 @@ export const GameManager = {
         GMManager.noAggro.value = charData.gmNoAggro ?? false
         GMManager.fastMode.value = charData.gmFastMode ?? false
         GMManager.oneShot.value = charData.oneShot ?? false
+        GMManager.weakHits.value = charData.weakHits ?? false
         reportLoadingProgress(70, 'app.loadingWorld')
         InventoryManager.initializeWeaponSetupsForCharacter(charData.awakeningPending)
         ActionButtonsManager.loadBindingsForCharacter(MyPlayer.myChar.id, MyPlayer.myChar.name,

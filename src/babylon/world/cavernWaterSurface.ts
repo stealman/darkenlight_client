@@ -14,7 +14,7 @@ export class CavernWaterSurface {
         this.mesh.alphaIndex = 5
         this.mesh.isPickable = false
         this.mesh.setEnabled(false)
-        configureTerrainWater(this.mesh, 'cavernWater', undefined, true)
+        configureTerrainWater(this.mesh, 'cavernWater', 'cavern')
         Lights.registerSharedLightMesh(this.mesh)
         this.mesh.onDisposeObservable.addOnce(() => Lights.unregisterSharedLightMesh(this.mesh))
     }

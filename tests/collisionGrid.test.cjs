@@ -38,12 +38,13 @@ function createLoader(core) {
             if (dependencies[dependency]) return dependencies[dependency]
             const id = dependency.startsWith('.') ? posix.join(name, '..', dependency) : dependency
             if (dependencies[id]) return dependencies[id]
+            if (id.endsWith('/shrubPrefabs.json')) return {default: require(join(__dirname, '../src/', id.slice(2)))}
             if (id.startsWith('@game/world/')) return load(id)
             const world = id.slice('@/babylon/world/'.length)
             if (id.startsWith('@/babylon/world/') && (
                 (name.startsWith('@/babylon/world/buildings/') && world.startsWith('buildings/')) || world.startsWith('statics/objects/')
                 || ['collisionGrid', 'statics/lanternFrame', 'statics/staticsCodebook', 'statics/staticVariation', 'statics/staticWoodShape',
-                    'statics/woodPileSupport', 'statics/palisadeWoodJoin', 'trees/treeSpecies', 'trees/treeGroundSurface'].includes(world)
+                    'statics/woodPileSupport', 'statics/palisadeWoodJoin', 'trees/treeGenerator', 'trees/treeSpecies', 'trees/treeGroundSurface'].includes(world)
             )) return load(id)
             return {}
         })
@@ -52,6 +53,32 @@ function createLoader(core) {
     dependencies['@/babylon/materials'] = load('@/babylon/materials')
     return {load, dependencies}
 }
+
+test('thickets follow the terrain and block at most their centre tile', async () => {
+    const core = await import('@babylonjs/core/index.js')
+    const {load} = createLoader(core)
+    const {Shrub} = load('@/babylon/world/statics/objects/shrubs')
+    const {createStaticVariation} = load('@/babylon/world/statics/staticVariation')
+    for (const type of [161, 181]) {
+        const origin = new core.Vector3(5, 2, 7)
+        const shrub = new Shrub(type, origin, 0, 0, createStaticVariation(1, origin, type))
+        assert.deepEqual(shrub.renderPosition.asArray(), [6, 2, 8])
+        for (let x = 5; x <= 7; x++) for (let z = 7; z <= 9; z++) {
+            assert.equal(shrub.isObjectInCollision(x, z, .8), type === 181 && x === 6 && z === 8)
+        }
+        const parts = []
+        const slope = x => 2 + (x - 6) * .3
+        shrub.appendPlacements(parts, 'HIGH', true, slope)
+        assert.equal(parts.length, 14)
+        for (let i = 0; i < parts.length; i += 2) {
+            const {position, shrubMotion, id} = parts[i]
+            assert.equal(position.y, slope(position.x))
+            assert.equal(shrubMotion, type === 181 && i === 0 ? 'impact' : 'pass')
+            assert.equal(parts[i + 1].position, position)
+            assert.equal(parts[i + 1].id, id)
+        }
+    }
+})
 
 test('grid matches full scans across boundaries and large multi-cell objects, without duplicate tests', async () => {
     const core = await import('@babylonjs/core/index.js')
@@ -86,6 +113,29 @@ test('grid matches full scans across boundaries and large multi-cell objects, wi
     grid.clear()
     grid.add(obj, -1, -1, 1, 1)
     assert.equal(grid.findFirst(0, 0, .8, () => true), obj)
+})
+
+test('compact ruin walls align their contact shadow and collision with the rotated stonework', async () => {
+    const core = await import('@babylonjs/core/index.js')
+    const {load} = createLoader(core)
+    const {RuinObject} = load('@/babylon/world/statics/objects/ruins')
+    const {Ruin, COMPACT_RUIN_SCALE} = load('@game/world/statics/ruins')
+    const {StaticObjectsCodebook} = load('@/babylon/world/statics/staticsCodebook')
+    for (const type of [Ruin.wall, Ruin.window]) for (const facing of ['+X', '-X', '+Z', '-Z']) {
+        const wall = Object.assign(Object.create(RuinObject.prototype), {
+            type, objectInfo: StaticObjectsCodebook.get(type), status: {facing, compactRuin: true}, position: core.Vector3.Zero(),
+        })
+        const acrossX = facing.endsWith('X')
+        const hit = offset => wall.isObjectInCollision(acrossX ? offset : 1.5, acrossX ? 1.5 : offset, .8)
+        const shadow = wall.getContactShadowSize()
+        assert.equal(acrossX ? shadow.width : shadow.depth, .83 * COMPACT_RUIN_SCALE)
+        assert.equal(acrossX ? shadow.depth : shadow.width, .83 * 4)
+        assert.equal(hit(.64), true)
+        assert.equal(hit(.68), false)
+        assert.equal(hit(-.68), false)
+        wall.status.compactRuin = false
+        assert.equal(hit(.68), true)
+    }
 })
 
 test('crypt stairs are open in front and sealed behind both lanes in every rotation', async () => {
@@ -139,6 +189,7 @@ test('static manager preserves rotated footprints, connected fences and open dun
         manager.collisionGrid.clear()
     }
     for (const [tp, x, z, meta] of [[201, -4, -4], [101, 0, 0], [121, 4, 4],
+        [161, 0, 10], [181, 6, 14],
         [203, 7, 7, {orientation: 'X'}], [207, 8, 8, {orientation: 'Z'}],
         [210, 12, 12, {orientation: 'X'}], [303, 16, 16, {length: 5, facing: '+X'}]]) {
         manager.addObject({tp, x, z, meta})

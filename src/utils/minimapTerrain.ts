@@ -1,5 +1,5 @@
 import { cavernTerrainForType } from '@game/world/cavernTerrain'
-import { isSnowRoof, WATER_BLOCK_TYPE, type TerrainColumn } from '../babylon/world/terrainRoofShape'
+import { isSeaTile, isSnowRoof, WATER_BLOCK_TYPE, type TerrainColumn } from '../babylon/world/terrainRoofShape'
 
 export type MapColor = readonly [number, number, number]
 export type MinimapOutdoorPalette = Record<'dirt' | 'grass' | 'winterGrass' | 'rock' | 'snow' | 'stonePath' | 'beigePath', MapColor>
@@ -34,7 +34,7 @@ const clamp = (value: number, min: number, max: number) => Math.min(max, Math.ma
 
 function outdoorTile(tile: TerrainColumn, {outdoor, seaLevel}: OutdoorMapStyle): Tile | undefined {
     const lake = tile.type === WATER_BLOCK_TYPE
-    const sea = seaLevel !== null && (tile.type <= 0 || (lake ? tile.height <= seaLevel : tile.height < seaLevel))
+    const sea = seaLevel !== null && isSeaTile(tile, seaLevel)
     if (lake || sea) {
         return {
             kind: 'water',

@@ -153,6 +153,7 @@ export const NpcManager = {
         const npc = this.npcs.get(data.id)
         if (!npc) return
         npc.storyPose = data.pose ?? undefined
+        npc.canInteract = data.canInteract !== false
         const previousWeapon = npc.equipment.weapon
         const weapon = data.equipment.weapon
         if (previousWeapon?.modelId !== weapon?.modelId || previousWeapon?.materialId !== weapon?.materialId) {
@@ -165,6 +166,7 @@ export const NpcManager = {
         npc.name = data.name
         npc.nameKey = data.nameKey
         npc.storyPose = data.storyPose
+        npc.canInteract = data.canInteract !== false
         const legacyTitle = data.title ?? ''
         npc.titleCZ = data.titleCZ ?? legacyTitle
         npc.titleEN = data.titleEN ?? legacyTitle
@@ -269,6 +271,7 @@ export const NpcManager = {
         let closestNpc: Npc | null = null
         let closestDistance = maxDistance
         for (const npc of this.npcs.values()) {
+            if (!npc.canInteract) continue
             const distance = npc.getDistanceFromMyPlayer()
             if (distance <= closestDistance) {
                 closestNpc = npc

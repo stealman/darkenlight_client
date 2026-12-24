@@ -8,7 +8,7 @@ import { gmEntityCommands } from './gmEntityCommands'
 import {defaultGuardWeapon, type GuardUniform} from '@game/npc/guardUniform'
 import { gmWorldCommands } from './gmWorldCommands'
 import { Connector } from '@/network/connector'
-import { GMEditGrass, OneShotMsg } from '@/network/messages'
+import { GMEditGrass, OneShotMsg, WeakHitsMsg } from '@/network/messages'
 import { GMFastModeMsg, GMNoAggroMsg, GMBotAction, GMEquipmentDecorationChange, GMNpcAction, GMStaticObjectChange, GMTerrainChange } from '@/network/messages'
 import { WorldAreaPreview } from '@/gm/worldAreaPreview'
 import { GMSceneManager } from '@/babylon/gm/GmSceneManager'
@@ -100,9 +100,16 @@ export const GMManager = {
     },
     fastMode: ref(false),
     oneShot: ref(false),
+    weakHits: ref(false),
 
     canUseTestControls() {
         return MyPlayer.myChar?.className === 'GM' || MyPlayer.myChar?.godmode === true
+    },
+
+    setWeakHits(enabled: boolean) {
+        if (!MyPlayer.myChar?.godmode) return
+        this.weakHits.value = enabled
+        Connector.sendMessage(new WeakHitsMsg({enabled}))
     },
 
     setOneShot(enabled: boolean) {
@@ -191,6 +198,7 @@ export const GMManager = {
     woodland: ref(false),
     crypt: ref(false),
     stoneTone: ref<NonNullable<RuinFinish['stoneTone']>>('grey'),
+    compactRuin: ref(false),
     overgrown: ref(false),
     primitiveCampLantern: ref(false),
     primitiveCampRoofSnow: ref<RoofSnow>('auto'),
@@ -737,7 +745,10 @@ watch(GMManager.editingTree, () => { GMManager.movingTree.value = false }, {flus
 watch([GMManager.indoorTerrain, GMManager.selectedShrub, GMManager.cavernArchwayLength, GMManager.cavernArchwayOrientation],
     ([indoor, type, length, orientation], [, previousType]) => {
         if (GMManager.tab !== GmTabs.BIOME_EDIT) return
-        if (indoor && type === CAVERN_ARCHWAY_STATIC_ID) {
+        if (!indoor) {
+            const size = StaticObjectsCodebook.get(type)?.size ?? 1
+            GMSceneManager.setHoverBlockMarkerFootprint(rectangularFootprint(size, size))
+        } else if (type === CAVERN_ARCHWAY_STATIC_ID) {
             GMSceneManager.setHoverBlockMarkerFootprint(Array.from({length: length + 2}, (_, i) =>
                 orientation === 'X' ? {x: i - 1, z: 0} : {x: 0, z: i - 1}))
         } else if (previousType === CAVERN_ARCHWAY_STATIC_ID) {

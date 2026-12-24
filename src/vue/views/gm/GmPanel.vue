@@ -30,7 +30,10 @@
                     <legend v-if="!godmode">GM options</legend>
                     <label class="gm-editor__check"><input type="checkbox" :checked="GMManager.noAggro.value" @change="GMManager.setNoAggro($event.target.checked)"> Do not aggro</label>
                     <label class="gm-editor__check"><input type="checkbox" :checked="GMManager.fastMode.value" @change="GMManager.setFastMode($event.target.checked)"> Fast mode</label>
-                    <label v-if="godmode" class="gm-editor__check"><input type="checkbox" :checked="GMManager.oneShot.value" @change="GMManager.setOneShot($event.target.checked)"> One-shot</label>
+                    <template v-if="godmode">
+                        <label class="gm-editor__check"><input type="checkbox" :checked="GMManager.oneShot.value" @change="GMManager.setOneShot($event.target.checked)"> One-shot</label>
+                        <label class="gm-editor__check"><input type="checkbox" :checked="GMManager.weakHits.value" @change="GMManager.setWeakHits($event.target.checked)"> Weak hits</label>
+                    </template>
                     <template v-else>
                         <label class="gm-editor__check"><input type="checkbox" :checked="GMManager.blockTerrain.value" @change="GMManager.setBlockTerrain($event.target.checked)"> Block terrain</label>
                         <button type="button" class="dialog-button" @click="GMManager.setPictureMode(true)">

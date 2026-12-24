@@ -222,12 +222,11 @@ export const MyPlayer = {
         }
 
         // Moving during gathering actions breaks the action immediately
-        if ((MyPlayer.activeAction?.name === CharacterActions.MINING.name || MyPlayer.activeAction?.name === CharacterActions.LUMBERJACKING.name) && this.myChar.getMoveAngle() != null) {
-            this.myChar.breakAutoAttack() // Mining action uses auto attack system, so we can reuse the same break message
+        if (this.myChar.gatheringDuration > 0 && this.myChar.getMoveAngle() != null) {
+            this.myChar.stopGathering()
             this.clearPowerStrikeQueued()
             this.clearPreciseShotQueued()
-            Connector.sendMessage(new AutoAttackBreak())
-            this.myChar.finishGathering(null)
+            Connector.sendMessage(new StopAction())
         }
 
         if (MyPlayer.activeAction?.name === CharacterActions.CAMPING.name && this.myChar.getMoveAngle() != null) {

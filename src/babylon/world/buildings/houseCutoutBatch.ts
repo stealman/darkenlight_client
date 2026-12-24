@@ -22,6 +22,15 @@ export class HouseCutoutBatch {
         const mesh = this.mesh = source.mesh.clone(name, source.mesh.parent, true)!
         // Babylon stores custom thin-instance attributes on the geometry.
         mesh.makeGeometryUnique()
+        // Geometry.copy goes through VertexData, which drops custom vertex
+        // streams such as the face coordinates used to shade stone bevels.
+        for (const kind of source.mesh.getVerticesDataKinds()) {
+            if (mesh.isVerticesDataPresent(kind)) continue
+            const buffer = source.mesh.getVertexBuffer(kind)
+            if (!buffer || buffer.getIsInstanced()) continue
+            const data = source.mesh.getVerticesData(kind)
+            if (data) mesh.setVerticesData(kind, data, false, buffer.getSize())
+        }
         mesh.doNotSyncBoundingInfo = true
         mesh.isPickable = false
         mesh.alwaysSelectAsActiveMesh = true

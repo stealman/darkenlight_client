@@ -230,12 +230,15 @@ test('ruins share opaque masonry and stay within triangle budgets', async () => 
     deps['./stoneAtlas'] = load('stoneAtlas')
     deps['./statics/towerCutouts'] = load('statics/towerCutouts')
     deps['../staticVariation'] = load('statics/staticVariation')
-    const {MasonryBatch, FenceMasonry} = deps['../../masonryBatch'] = load('masonryBatch')
+    for (const name of ['vesperSentinel', 'vesperKeeper', 'vesperFragment']) {
+        deps['./statics/' + name + '.json'] = {default: require('../src/babylon/world/statics/' + name + '.json')}
+    }
+    const {MasonryBatch, FenceMasonry, SentinelBatch, KeeperBatch, FragmentBatch} = deps['../../masonryBatch'] = load('masonryBatch')
     const {RuinMasonry} = load('statics/objects/ruins')
-    const {ruinProps, Ruin} = deps['@game/world/statics/ruins']
+    const {ruinProps, Ruin, COMPACT_RUIN_SCALE} = deps['@game/world/statics/ruins']
     try {
         const parent = new core.TransformNode('world', scene)
-        const batches = [MasonryBatch, FenceMasonry]
+        const batches = [MasonryBatch, FenceMasonry, SentinelBatch, KeeperBatch, FragmentBatch]
         for (const batch of batches) {
             batch.initialize(scene, parent, false)
             assert.equal(batch.prefab.mesh.material.needAlphaBlending(), false)
@@ -244,10 +247,12 @@ test('ruins share opaque masonry and stay within triangle budgets', async () => 
         const budgets = {[Ruin.column]: 250, [Ruin.altar]: 250, [Ruin.window]: 1600, crypt: 2750}
         deps['./worldRenderer'].WorldRenderer.addWeatheredBlock = (matrix, uv, anchor, wear, {target}) =>
             target.prefab.matrices.push(matrix)
-        for (const id of [...ruinProps.map(p => p.id), 'crypt']) {
+        const highBudgets = {...budgets, [Ruin.column]: 320, [Ruin.window]: 2160, [Ruin.wall]: 1450, [Ruin.tower]: 6400,
+            [Ruin.sentinel]: 1030, [Ruin.keeper]: 1350, [Ruin.fragment]: 710, crypt: 2950}
+        for (const detailed of [false, true]) for (const id of [...ruinProps.map(p => p.id), 'crypt']) {
             for (const batch of batches) batch.clear()
             const origin = core.Vector3.Zero()
-            const stones = new RuinMasonry(id, origin, {})
+            const stones = new RuinMasonry(id, origin, {}, detailed)
             stones.render(origin, origin)
             let triangles = 0
             for (const {prefab} of batches) {
@@ -255,7 +260,33 @@ test('ruins share opaque masonry and stay within triangle budgets', async () => 
                 triangles += prefab.mesh.getTotalIndices() / 3 * prefab.matrices.length
             }
             assert(triangles > 0)
-            if (budgets[id]) assert(triangles <= budgets[id], `ruin ${id}: ${triangles} triangles`)
+            const limit = (detailed ? highBudgets : budgets)[id]
+            if (limit) assert(triangles <= limit, `ruin ${id}: ${triangles} triangles`)
+
+            const compact = new RuinMasonry(id, origin, {compactRuin: true, stoneTone: 'basalt'}, detailed)
+            assert.equal(compact.parts.length, stones.parts.length)
+            for (const [i, part] of compact.parts.entries()) {
+                assert.notEqual(part.finish % 4, 2, 'no limestone trim on basalt')
+                const original = stones.parts[i].matrix.m
+                const scaled = part.matrix.m
+                assert.ok(Math.abs((scaled[13] - .5) - (original[13] - .5) * COMPACT_RUIN_SCALE) < 1e-5)
+                if (id === 'crypt') {
+                    assert.ok(Math.abs(scaled[12] - original[12]) < 1e-5)
+                    // Above the arch the pediment steps back further than the jambs.
+                    if (original[13] - .5 > 3.8) assert.ok(Math.abs(scaled[10]) < Math.abs(original[10]) * .7)
+                    if (part.finish === 8) assert.ok(Math.abs(scaled[14]) < Math.abs(original[14]))
+                    // Both curbs and the seven paired steps retain their original run.
+                    if (i >= compact.parts.length - 16) {
+                        assert.equal(scaled[14], original[14])
+                        assert.equal(scaled[10], original[10])
+                    }
+                } else if (id === Ruin.wall || id === Ruin.window) {
+                    for (const j of [0, 4, 8, 12]) {
+                        assert.equal(scaled[j], original[j])
+                        assert.ok(Math.abs(scaled[j + 2] - original[j + 2] * COMPACT_RUIN_SCALE) < 1e-5)
+                    }
+                }
+            }
         }
     } finally { engine.dispose() }
 })
@@ -275,6 +306,9 @@ test('only obstructing tower stones blend and their opaque shadow transforms sta
     const {TowerCutouts, TOWER_CUTOUT_U_OFFSET} = load('statics/towerCutouts')
     try {
         const mesh = core.MeshBuilder.CreateBox('opaque', {}, scene)
+        const edges = new Float32Array(mesh.getTotalVertices() * 3)
+        edges.set([.25, .75, 1, .5, 0, 0])
+        mesh.setVerticesData('masonryEdgeCoords', edges, false, 3)
         const source = {mesh, matrices: [], uvData: []}
         let compiled = false, materials = 0
         const towers = new TowerCutouts(source, () => {
@@ -302,7 +336,11 @@ test('only obstructing tower stones blend and their opaque shadow transforms sta
         compiled = true
         towers.update(query, false, camera, player, null)
         assert.equal(towers.enabled, true)
-        assert.equal(scene.getMeshByName('towerCutout').thinInstanceCount, 1)
+        const cutout = scene.getMeshByName('towerCutout')
+        assert.equal(cutout.thinInstanceCount, 1)
+        assert.deepEqual(cutout.getVerticesData('masonryEdgeCoords'), edges)
+        assert.equal(cutout.getVertexBuffer('masonryEdgeCoords').getSize(), 3)
+        assert.notEqual(cutout.getVertexBuffer('uvc'), mesh.getVertexBuffer('uvc'))
         assert.deepEqual(uv(), [26.5, 26.5 + TOWER_CUTOUT_U_OFFSET, 26.5, 26.5])
         assert.deepEqual(source.matrixBuffer, original)
         towers.update(query, true, new Vector3(12, 4, 0), player, null)
@@ -319,7 +357,8 @@ test('only obstructing tower stones blend and their opaque shadow transforms sta
 })
 
 test('Blender carvings fit their triangle budgets and have complete vertex attributes', () => {
-    for (const [asset, limit] of Object.entries({wheelCross: 350, archedHeadstone: 90, sarcophagus: 160, mourner: 550})) {
+    for (const [asset, limit] of Object.entries({wheelCross: 350, archedHeadstone: 90, sarcophagus: 160, mourner: 550,
+        vesperSentinel: 950, vesperKeeper: 1250, vesperFragment: 650})) {
         const {positions, normals, tones, uvs, indices} = require('../src/babylon/world/statics/' + asset + '.json')
         assert.ok(indices.length > 0 && indices.length <= 3 * limit, asset)
         assert.equal(indices.length % 3, 0, asset)
