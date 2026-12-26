@@ -10,6 +10,7 @@ export function characterGameMode(profile: CharacterProfile): LocalGameMode {
 export interface WorkerStart {
     kind: 'start'
     mode: LocalGameMode
+    allowWorldUpdate?: boolean
     baseUrl: string
     authoringToken: string
     slot: string

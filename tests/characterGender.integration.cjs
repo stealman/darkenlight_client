@@ -268,4 +268,4 @@ async function main() {
         await server?.close()
     }
 }
-main().catch(error => {console.error(error); process.exitCode = 1})
+require('./saveDatabase.cjs')(main).catch(error => {console.error(error); process.exitCode = 1})

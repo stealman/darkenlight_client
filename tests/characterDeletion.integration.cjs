@@ -3,7 +3,7 @@ const {join, resolve} = require('node:path')
 const {chromium} = require('playwright-core')
 const {mkdtemp, rm} = require('node:fs/promises')
 
-async function main() {
+async function main(saves) {
     const root = resolve(__dirname, '..')
     process.env.VITE_GM_MODE = 'true'
     const cacheDir = await mkdtemp(join(root, 'node_modules/.vite-deletion-test-'))
@@ -23,8 +23,13 @@ async function main() {
             const store = await import('/src/local/saveStore.ts')
             const hero = await store.createProfile('DeleteHero', false, 'FIGHTER')
             const gm = await store.createProfile('KeepGM', true, 'MYSTIC')
-            await store.writeSave(hero.id, 'hero-save')
-            await store.writeSave(gm.id, 'gm-save')
+            for (const profile of [hero, gm]) {
+                const session = store.saveSession(profile.id)
+                await session.load()
+                const character = {_id: {$oid: '123456789012345678901234'}, name: profile.name,
+                    class: profile.gm ? 'GM' : profile.classKey, gameData: {world: 1}, skillSet: {}, inventory: {}, equipSet: {}}
+                await session.write(JSON.stringify({schemaVersion: 2, contentId: 'test', collections: {characters: [character]}}))
+            }
             return {hero, gm}
         })
         await page.reload()
@@ -33,22 +38,22 @@ async function main() {
         await page.getByText(/DeleteHero.*trvale smazány/).waitFor()
         await page.getByRole('button', {name: 'Zrušit', exact: true}).click()
         assert.equal(await page.locator(`[data-profile-id="${profiles.hero.id}"]`).count(), 1)
-        assert.equal(await page.evaluate(async id => (await import('/src/local/saveStore.ts')).loadSave(id), profiles.hero.id), 'hero-save')
+        assert.equal((await saves.findOne({_id: profiles.hero.id})).save.collections.characters[0].name, 'DeleteHero')
         await remove.click()
         await page.getByRole('button', {name: 'Smazat', exact: true}).click()
         await page.locator(`[data-profile-id="${profiles.hero.id}"]`).waitFor({state: 'detached'})
         const remaining = await page.evaluate(async ({hero, gm}) => {
             const store = await import('/src/local/saveStore.ts')
-            return {profiles: await store.listProfiles(), deletedSave: await store.loadSave(hero.id), retainedSave: await store.loadSave(gm.id)}
+            return {profiles: await store.listProfiles(), deletedSave: await store.loadSave(hero.id).then(() => 'unexpected success', error => error.message), retainedSave: await store.loadSave(gm.id)}
         }, profiles)
         assert.deepEqual(remaining.profiles.map(profile => profile.id), [profiles.gm.id])
-        assert.equal(remaining.deletedSave, null)
-        assert.equal(remaining.retainedSave, 'gm-save')
+        assert.equal(remaining.deletedSave, 'Character not found')
+        assert.equal(JSON.parse(remaining.retainedSave).collections.characters[0].name, 'KeepGM')
         await page.reload()
         await page.locator(`[data-delete-profile-id="${profiles.gm.id}"]`).click()
         await page.getByRole('button', {name: 'Smazat', exact: true}).click()
         await page.locator('#local-character-name').waitFor()
-        assert.equal(await page.evaluate(async id => (await import('/src/local/saveStore.ts')).loadSave(id), profiles.gm.id), null)
+        assert.equal(await saves.countDocuments(), 0)
         await page.reload()
         await page.locator('#local-character-name').waitFor()
         const nativeCalls = await page.evaluate(async id => {
@@ -68,4 +73,4 @@ async function main() {
         await rm(cacheDir, {recursive: true, force: true})
     }
 }
-main().catch(error => { console.error(error); process.exitCode = 1 })
+require('./saveDatabase.cjs')(main).catch(error => { console.error(error); process.exitCode = 1 })

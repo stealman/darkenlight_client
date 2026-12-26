@@ -287,27 +287,29 @@ async function main() {
             }
             throw new Error('No clear direction for the movement test')
         })
-        await page.waitForFunction(async origin => {
-            const {MyPlayer} = await import('/src/data/myPlayer.ts')
-            return Math.hypot(MyPlayer.myChar.pos.x - origin.x, MyPlayer.myChar.pos.z - origin.z) >= .25
-        }, origin)
-        await page.evaluate(async () => (await import('/src/data/myPlayer.ts')).MyPlayer.stopMove())
-        // The animation can send a final corrected stop position after the input stops.
-        const stoppedAt = await page.evaluate(() => window.__renderer.frame)
-        await page.waitForFunction(async start => {
-            const {Connector} = await import('/src/network/connector.ts')
-            return window.__renderer.frame >= start + 5 && Connector.lastMoveMessage?.d[2] === null && Connector.lastMoveMessage === Connector.lastSentMoveMessage
-        }, stoppedAt)
-        const movement = await page.evaluate(async () => {
+        const movement = await page.evaluate(async origin => {
             const {MyPlayer} = await import('/src/data/myPlayer.ts')
             const {Connector} = await import('/src/network/connector.ts')
             const {listProfiles, loadSave} = await import('/src/local/saveStore.ts')
+            const deadline = performance.now() + 30000
+            const frame = async () => {
+                if (performance.now() > deadline) throw new Error('Movement did not settle')
+                await new Promise(resolve => requestAnimationFrame(resolve))
+            }
+            while (Math.hypot(MyPlayer.myChar.pos.x - origin.x, MyPlayer.myChar.pos.z - origin.z) < .25) await frame()
+            MyPlayer.stopMove()
+            // Wait for the corrected stop message, then capture the position before HTTP I/O.
+            const stoppedAt = window.__renderer.frame
+            while (window.__renderer.frame < stoppedAt + 5 || Connector.lastMoveMessage?.d[2] !== null
+                || Connector.lastMoveMessage !== Connector.lastSentMoveMessage) await frame()
+            const {x, z} = MyPlayer.myChar.pos
+            const sent = Connector.lastSentMoveMessage.d
             await Connector.save()
             const profile = (await listProfiles()).find(profile => profile.name === 'CreationHero')
             const save = JSON.parse(await loadSave(profile.id))
-            return {client: {x: MyPlayer.myChar.pos.x, z: MyPlayer.myChar.pos.z}, saved: save.collections.characters[0].gameData}
-        })
-        assert.ok(Math.hypot(movement.client.x - movement.saved.x, movement.client.z - movement.saved.z) < .1, 'Saved server position differs from the client position')
+            return {sent, client: {x, z}, saved: save.collections.characters[0].gameData}
+        }, origin)
+        assert.ok(Math.hypot(movement.client.x - movement.saved.x, movement.client.z - movement.saved.z) < .1, 'Saved server position differs from the client position ' + JSON.stringify(movement))
         await page.evaluate(async () => {
             const {ActivityLogManager} = await import('/src/data/activityLogManager.ts')
             ActivityLogManager.add('CreationHero history')
@@ -342,11 +344,14 @@ async function main() {
         await logout()
         // An isolated roster fixture exercises saved appearance and enchantments without logging in.
         await page.evaluate(async () => {
-            const {createProfile} = await import('/src/local/saveStore.ts')
+            const {createProfile, saveSession} = await import('/src/local/saveStore.ts')
             const weapon = {id: 11, cbId: 200, cbType: 'W', rarity: 'blue',
                 enchantments: [{kind: 'airDamage', value: 20, innate: true}]}
-            const character = {class: 'FIGHTER', gender: 'F', hairTypeId: 3, hairColorId: 6, equipSet: {weapon}}
-            await createProfile('PreviewHero', false, 'FIGHTER', 'F', {initialSave: JSON.stringify({collections: {characters: [character]}})})
+            const character = {_id: {$oid: '123456789012345678901234'}, name: 'PreviewHero', gameData: {world: 1}, skillSet: {}, inventory: {}, class: 'FIGHTER', gender: 'F', hairTypeId: 3, hairColorId: 6, equipSet: {weapon}}
+            const profile = await createProfile('PreviewHero', false, 'FIGHTER', 'F')
+            const session = saveSession(profile.id)
+            await session.load()
+            await session.write(JSON.stringify({schemaVersion: 2, contentId: 'test', collections: {characters: [character]}}))
         })
         await page.reload()
         await page.locator('[data-profile-id]').filter({hasText: 'PreviewHero'}).click()
@@ -379,4 +384,4 @@ async function main() {
         await rm(cacheDir, {recursive: true, force: true})
     }
 }
-main().catch(error => { console.error(error); process.exitCode = 1 })
+require('./saveDatabase.cjs')(main).catch(error => { console.error(error); process.exitCode = 1 })

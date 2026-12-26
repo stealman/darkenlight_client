@@ -147,7 +147,6 @@
     flex-wrap: wrap;
     margin-top: var(--space-sm);
 }
-.camp-window select { max-width: 90%; background: var(--ink); color: var(--paper); padding: var(--space-sm); }
 .camp-window :is(.camp-link, summary, .camp-profile, .guest-character-gender button, .guest-character-class-label):hover {
     color: var(--gold-bright);
     filter: brightness(1.18);

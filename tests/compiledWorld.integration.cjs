@@ -2,7 +2,7 @@ const assert = require('node:assert/strict')
 const {resolve, join} = require('node:path')
 const {chromium} = require('playwright-core')
 
-async function main() {
+async function main(saves) {
     const root = resolve(__dirname, '..')
     const {preview} = await import('vite')
     const server = await preview({root, configFile: join(root, 'vite.config.js'),
@@ -23,7 +23,7 @@ async function main() {
             if (/\/world\/assets\/maps\/.*\.png/.test(request.url())) png.push(request.url())
         })
         page.on('response', response => {
-            if (response.ok() && new URL(response.url()).pathname.endsWith('.dlr')) renderAssets.push(response.url())
+            if (response.ok() && new URL(response.url()).pathname.endsWith('.dlc')) renderAssets.push(response.url())
         })
         page.on('websocket', socket => sockets.push(socket.url()))
         const url = `http://127.0.0.1:${server.httpServer.address().port}/`
@@ -46,24 +46,22 @@ async function main() {
         assert.equal(page.workers().filter(worker => /game\.worker/.test(worker.url())).length, 1)
         await page.evaluate(() => window.dispatchEvent(new Event('game:session-ended')))
         await page.locator('.camp-new').waitFor()
-        const profile = await page.evaluate(() => new Promise((resolve, reject) => {
-            const request = indexedDB.open('darkenlight-saves', 2)
-            request.onerror = () => reject(request.error)
-            request.onsuccess = () => {
-                const db = request.result, tx = db.transaction(['profiles', 'saves'])
-                const profiles = tx.objectStore('profiles').getAll(), saves = tx.objectStore('saves').getAll()
-                tx.oncomplete = () => { db.close(); resolve({profiles: profiles.result, saves: saves.result}) }
-            }
-        }))
-        assert.equal(profile.profiles.length, 1)
-        assert.deepEqual(Object.keys(JSON.parse(profile.saves[0]).collections).sort(), ['characters', 'counters'])
-        await page.locator(`[data-profile-id="${profile.profiles[0].id}"]`).click()
+        const [slot] = await saves.find({owner: 'local'}).toArray()
+        assert.equal(slot.profile.name, 'PackagedHero')
+        assert.deepEqual(Object.keys(slot.save.collections).sort(), ['characters', 'counters'])
+        await saves.updateOne({_id: slot._id}, {$set: {'save.contentId': 'earlier-export'}})
+        await page.locator('[data-profile-id="' + slot._id + '"]').click()
         await page.locator('.camp-play').click()
         await rendered()
         await page.evaluate(() => window.dispatchEvent(new Event('game:session-ended')))
         await page.locator('.camp-new').waitFor()
-        assert.equal(new Set(terrain).size, 2)
-        assert.ok(renderAssets.length > 0, 'The release client should fetch precomputed terrain')
+        const resumed = await saves.findOne({_id: slot._id})
+        assert.ok(resumed.revision > slot.revision)
+        assert.ok(resumed.save.collections.characters[0]._id.equals(slot.save.collections.characters[0]._id))
+        const manifest = await (await page.request.get(url + 'game/world/manifest.json')).json()
+        assert.equal(resumed.save.contentId, manifest.contentId)
+        assert.equal(new Set(terrain).size, Object.keys(manifest.terrainMaps).length)
+        assert.ok(renderAssets.length > 0, 'The starter mine should fetch compiled cavern regions')
         assert.deepEqual(png, [])
         assert.deepEqual(sockets, [])
         assert.deepEqual(errors, [])
@@ -78,6 +76,7 @@ async function main() {
             if (new URL(request.url()).pathname === '/__game_io') authoringRequests.push(request.url())
         })
         await mobile.goto(url)
+        await mobile.locator('.camp-new').tap()
         await mobile.locator('#local-character-name').fill('PackagedGM')
         await mobile.locator('summary').click()
         await mobile.locator('label[for="local-character-gm"]').tap()
@@ -92,7 +91,7 @@ async function main() {
         await mobile.keyboard.press('g')
         await mobile.locator('#gmPanel').waitFor()
         await mobile.evaluate(() => window.dispatchEvent(new Event('game:session-ended')))
-        await mobile.locator('[data-profile-id]').tap()
+        await mobile.locator('[data-profile-id]').filter({hasText: 'PackagedGM'}).tap()
         await mobile.locator('.camp-play').tap()
         await mobile.locator('#gm-system-buttons').waitFor()
         assert.deepEqual(authoringRequests, [])
@@ -103,4 +102,4 @@ async function main() {
         await new Promise((resolve, reject) => server.httpServer.close(error => error ? reject(error) : resolve()))
     }
 }
-main().catch(error => { console.error(error); process.exitCode = 1 })
+require('./saveDatabase.cjs')(main).catch(error => { console.error(error); process.exitCode = 1 })

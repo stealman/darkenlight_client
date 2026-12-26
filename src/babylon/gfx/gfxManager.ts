@@ -2,6 +2,8 @@ import type { Scene } from '@babylonjs/core'
 import { CharacterEffect, EffectTarget, MonsterEffect } from '@/babylon/gfx/characterEffect'
 import { CharacterManager } from '@/babylon/character/characterManager'
 import { MonsterManager } from '@/babylon/monsters/monsterManager'
+import type { Monster } from '@/babylon/monsters/monster'
+import { BloodLustEffect } from '@/babylon/gfx/bloodLustEffect'
 import { BurningEffect } from '@/babylon/gfx/burningEffect'
 import { PoisonEffect } from '@/babylon/gfx/poisonEffect'
 import { SlowEffect } from '@/babylon/gfx/slowEffect'
@@ -12,6 +14,7 @@ export const GfxManager = {
     BURNING_AFFECT_ID: 6,
     POISON_AFFECT_ID: 9,
     SLOWING_AFFECT_ID: 5,
+    BLOOD_LUST_AFFECT_ID: 12,
 
     scene: null as Scene | null,
     activeCharacterEffects: [] as CharacterEffect[],
@@ -129,6 +132,7 @@ export const GfxManager = {
             if (burn && burn instanceof BurningEffect) this.burningMonsters.push(burn)
             this.syncMonsterAffect(monster, this.POISON_AFFECT_ID, monster.publiclyVisibleAffects.has(this.POISON_AFFECT_ID), activeKeys, actualTime)
             this.syncMonsterAffect(monster, this.SLOWING_AFFECT_ID, monster.publiclyVisibleAffects.has(this.SLOWING_AFFECT_ID), activeKeys, actualTime)
+            this.syncMonsterAffect(monster, this.BLOOD_LUST_AFFECT_ID, monster.publiclyVisibleAffects.has(this.BLOOD_LUST_AFFECT_ID), activeKeys, actualTime)
         })
 
         this.cleanupInactiveMonsterAffects(activeKeys, actualTime)
@@ -189,7 +193,7 @@ export const GfxManager = {
         effect.onUpdate(actualTime)
     },
 
-    syncMonsterAffect(target: EffectTarget & { killedTime: number }, affectId: number, isActive: boolean, activeKeys: Set<string>, actualTime: number) {
+    syncMonsterAffect(target: Monster, affectId: number, isActive: boolean, activeKeys: Set<string>, actualTime: number) {
         if (target.killedTime > 0 || !isActive || !target.isEffectVisible()) {
             return
         }
@@ -198,8 +202,14 @@ export const GfxManager = {
         activeKeys.add(key)
 
         let effect = this.activeMonsterAffects.get(key)
+        if (effect && effect.target !== target) {
+            effect.onEnd()
+            this.activeMonsterAffects.delete(key)
+            effect = undefined
+        }
         if (!effect) {
-            effect = this.createAffectEffect(target, affectId)
+            effect = affectId === this.BLOOD_LUST_AFFECT_ID
+                ? new BloodLustEffect(target) : this.createAffectEffect(target, affectId)
             if (!effect) {
                 return
             }

@@ -70,4 +70,4 @@ async function main() {
         await rm(cacheDir, {recursive: true, force: true})
     }
 }
-main().catch(error => { console.error(error); process.exitCode = 1 })
+require('./saveDatabase.cjs')(main).catch(error => { console.error(error); process.exitCode = 1 })

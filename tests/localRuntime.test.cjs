@@ -2,12 +2,10 @@ const {test} = require('node:test')
 const assert = require('node:assert/strict')
 const {resolve, join} = require('node:path')
 const {readFileSync, readdirSync} = require('node:fs')
-const {mkdtemp, rm} = require('node:fs/promises')
-const {tmpdir} = require('node:os')
 const server = resolve(__dirname, '../../../server/darkenlight_server')
 require(join(server, 'node_modules/ts-node')).register({project: join(server, 'tsconfig.json'), transpileOnly: true})
 const {ObjectId, EJSON} = require(join(server, 'node_modules/bson'))
-const {LocalGameStorage, parseSave, readCheckpointSave, restoreCharacterSave} = require(join(server, 'src/db/localStorage.ts'))
+const {LocalGameStorage, parseSave, restoreCharacterSave} = require(join(server, 'src/db/localStorage.ts'))
 const {decodeMapPng, browserPlatform} = require('../src/local/browserPlatform.ts')
 const {nodePlatform} = require(join(server, 'src/runtime/nodePlatform.ts'))
 
@@ -129,39 +127,58 @@ test('withdrawing from and depositing into barrels persists both sides of the tr
     assert.deepEqual(await barrelItems(emptyBarrel), [])
 })
 
-test('checkpoint files preserve quest progress and can be copied onto a new content version', async t => {
-    const root = await mkdtemp(join(tmpdir(), 'darkenlight-checkpoints-'))
-    t.after(() => rm(root, {recursive: true, force: true}))
-    const {createAuthoringIO} = require(join(server, 'src/runtime/authoringIO.ts'))
-    const io = await createAuthoringIO(root)
-    const request = async (operation, value) => EJSON.parse(await io.handle(EJSON.stringify({operation, value}))).result
+test('web saves restore quest progress and counters on a changed world export', async () => {
     const character = {
         _id: new ObjectId(), name: 'Source Miner', class: 'MYSTIC',
         gameData: {world: 1}, skillSet: {}, equipSet: {}, inventory: {items: []},
         story: {escapeQuest: 'completed', mineCleanup: 'completed'}, spawnStates: [{worldId: 1}],
     }
-    const contents = EJSON.stringify({schemaVersion: 2, contentId: 'old', collections: {
+    const save = {schemaVersion: 2, contentId: 'old', collections: {
         characters: [character], counters: [{_id: 'items', seq: 100}],
-    }})
-    const first = await request('save-checkpoint', contents)
-    const second = await request('save-checkpoint', contents)
-    assert.match(first.id, /^mine-cleanup-/)
-    assert.equal(first.questTitle, 'story.actOne.mineCleanup.title')
-    assert.notEqual(first.id, second.id)
-    assert.equal((await request('list-checkpoints')).length, 2)
-    await assert.rejects(request('load-checkpoint', '../world'), /Invalid checkpoint ID/)
-
-    const original = await request('load-checkpoint', first.id)
-    assert.throws(() => parseSave(original, 'current'), /different world version/)
-    const {save, character: copy} = readCheckpointSave(original)
-    copy.name = 'Restored Miner'
-    save.contentId = 'current'
+    }}
     const base = {worlds: [{id: 1}], counters: [{_id: 'items', seq: 150}]}
-    const restored = restoreCharacterSave(base, EJSON.stringify(save), 'current')
-    assert.deepEqual(restored.characters[0], {...character, name: 'Restored Miner'})
-    assert.deepEqual(restored.worlds, base.worlds)
-    assert.equal(restored.counters[0].seq, 150)
-    assert.equal(await request('load-checkpoint', first.id), original)
+    let updated
+    const restored = new LocalGameStorage('current', base, async value => { updated = value }, EJSON.stringify(save), true)
+    assert.equal(restored.worldChanged, true)
+    const all = collection => restored.execute({collection, method: 'findAll', args: []})
+    assert.deepEqual((await all('characters'))[0], character)
+    assert.deepEqual(await all('worlds'), base.worlds)
+    assert.equal((await all('counters'))[0].seq, 150)
+    await restored.execute({collection: 'counters', method: 'nextId', args: ['items']})
+    await restored.flush()
+    assert.equal(parseSave(updated, 'current').counters[0].seq, 151)
+    assert.throws(() => new LocalGameStorage('current', base, async () => {}, EJSON.stringify({...save, schemaVersion: 3}), true), /unsupported/)
+    assert.throws(() => new LocalGameStorage('current', base, async () => {}, EJSON.stringify(save)), /different world version/)
+})
+
+test('changed worlds preserve valid positions, move blocked characters and recover from removed maps', async t => {
+    const {CharactersManager} = require(join(server, 'src/character/charManager.ts'))
+    const {GameManager} = require(join(server, 'src/game/game.ts'))
+    const {Repository} = require(join(server, 'src/db/repo.ts'))
+    const old = GameManager.worlds
+    t.after(() => { GameManager.worlds = old })
+    const blockMap = []
+    blockMap[952] = []
+    blockMap[952][996] = {type: 3}
+    const camp = {id: 1, size: 1024, mapData: {blockMap}, trees: [], staticObjectBlockedTiles: [],
+        buildingManager: {blockedTiles: []}, npcManager: {isTileBlocked: () => false}, environment: {type: 'outdoor'}}
+    GameManager.worlds = new Map([[1, camp]])
+    const character = {_id: new ObjectId(), gameData: {world: 1, x: 952.1, z: 996, hp: 77}}
+    const storage = new LocalGameStorage('current', {characters: [character]}, async () => {})
+    await Repository.initialize(storage)
+    const position = async () => (await storage.execute({collection: 'characters', method: 'findAll', args: []}))[0].gameData
+    await CharactersManager.restorePosition(character)
+    assert.deepEqual(await position(), character.gameData)
+    camp.trees[952] = {996: {}}
+    blockMap[952][997] = {type: 3}
+    await CharactersManager.restorePosition(character)
+    assert.deepEqual(await position(), {world: 1, x: 952, z: 997, hp: 77, escapedStarterMine: true})
+    character.gameData.world = 42
+    delete camp.trees[952]
+    await CharactersManager.restorePosition(character)
+    assert.deepEqual(await position(), {world: 1, x: 952, z: 996, hp: 77, escapedStarterMine: true})
+    GameManager.worlds.clear()
+    await assert.rejects(CharactersManager.restorePosition(character), /requires migration/)
 })
 
 test('a failed starter mine run resets on local runtime startup and preserves the same character', async t => {

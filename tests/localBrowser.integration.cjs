@@ -38,6 +38,8 @@ async function main() {
         const originalSourceHash = createHash('sha256').update(readFileSync(join(serverRoot, mapRelative))).digest('hex')
         process.env.DARKENLIGHT_AUTHORING_ROOT = fixture
         process.env.DARKENLIGHT_AUTHORING_DB = databaseName
+        process.env.DARKENLIGHT_SAVE_DB = databaseName
+        process.env.MONGODB_URI = 'mongodb://localhost:27017'
         process.env.VITE_GM_MODE = 'true'
         const {createServer} = await import('vite')
         const testHost = process.env.DARKENLIGHT_TEST_HOST || '127.0.0.1'
@@ -68,7 +70,7 @@ async function main() {
         await page.locator('.gm-panel-button').waitFor({state: 'visible'})
         await page.waitForFunction(async () => (await import('/src/GameManager.ts')).GameManager.started)
         assert.deepEqual(shaderErrors, [], 'Shader compilation during GM login')
-        assert.equal(await database.collection('characters').countDocuments(), 0, 'GM character must not be stored in Mongo')
+        assert.equal(await database.collection('characters').countDocuments(), 0, 'GM should not be in the authored world')
         const empty = await page.evaluate(async () => {
             const {MyPlayer} = await import('/src/data/myPlayer.ts')
             const {Connector} = await import('/src/network/connector.ts')
@@ -309,7 +311,8 @@ async function main() {
             assert.equal(parsed.collections.characters.length, 1)
             assert.equal(parsed.collections.characters[0].name, profile.name)
         }
-        assert.equal(await database.collection('characters').countDocuments(), 0, 'Local characters leaked into Mongo')
+        assert.equal(await database.collection('characters').countDocuments(), 0, 'Local characters leaked into the authored world')
+        assert.equal(await database.collection('saves').countDocuments({owner: 'local'}), 3)
         assert.equal(createHash('sha256').update(readFileSync(join(serverRoot, mapRelative))).digest('hex'), originalSourceHash, 'Test changed an actual authoring PNG')
         assert.deepEqual(gameSockets, [], 'Local game opened a gameplay WebSocket')
         assert.deepEqual(browserErrors, [], 'Browser runtime errors')

@@ -1,7 +1,7 @@
 {
   "affects": {
     "bloodLustName": "Blood Lust",
-    "bloodLustDescription": "A battle cry affects allies near the caster.",
+    "bloodLustDescription": "For every 1% of health missing from the attack target, base physical damage increases by 2% for melee attacks and 1% for ranged attacks.",
     "poisonedName": "Poisoned",
     "poisonedDescription": "Poison deals Nature damage over time.",
     "bleedingName": "Bleeding",

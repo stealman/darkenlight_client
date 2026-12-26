@@ -906,6 +906,65 @@ test('idle light buffers clear once and reactivate after a flash or a nearby all
     }
 })
 
+test('Blood Lust pulses twice on live application, restores only the aura and follows each visible recipient', async () => {
+    const core = await import('@babylonjs/core/index.js')
+    const {createCanvas, Path2D, DOMMatrix} = require('@napi-rs/canvas')
+    const engine = new core.NullEngine()
+    engine.createCanvas = createCanvas
+    const scene = new core.Scene(engine)
+    let time = 5000
+    const clock = {now: () => time}
+    const deps = {'@babylonjs/core': core, '@/i18n': {t: key => key}}
+    deps['@/data/affects'] = loadModule('data/affects.ts', deps)
+    deps['./spellGlowLayer'] = loadModule('babylon/gfx/spellGlowLayer.ts', deps)
+    deps['@/babylon/gfx/bloodLustEffect'] = loadModule('babylon/gfx/bloodLustEffect.ts', deps, clock, {Path2D, DOMMatrix})
+    const {Monster} = loadModule('babylon/monsters/monster.ts', deps, clock)
+    const mob = id => Object.assign(Object.create(Monster.prototype), {
+        id, mobType: {name: 'Ally', boxHeight: 1.8, boxSize: .6}, killedTime: 0, insideView: true,
+        nameDisplayTime: 0, publiclyVisibleAffects: new Map(),
+        model: {initialized: true, node: new core.TransformNode('actor', scene)},
+    })
+    const leader = mob(1), wolf = mob(2)
+    const visibleMonsters = new Set([1, 2])
+    const monsters = new Map([[1, leader], [2, wolf]])
+    deps['@/babylon/monsters/monsterManager'] = {MonsterManager: {monsters, visibleMonsters}}
+    const {GfxManager: gfx} = loadModule('babylon/gfx/gfxManager.ts', deps)
+    const frame = ms => gfx.syncMonsterAffects(time = ms)
+    const enabled = name => scene.meshes.filter(mesh => mesh.name === name && mesh.isEnabled())
+    try {
+        leader.setPubliclyVisibleAffect(12, 1)
+        wolf.consumePubliclyVisibleAffects([{tp: 12, p: 1}])
+        frame(5350)
+        const [paw] = enabled('bloodLustMark')
+        assert.equal(enabled('bloodLustMark').length, 1)
+        assert.equal(enabled('bloodLustWisp').length, 1)
+        assert.equal(scene.textures.filter(texture => texture.name === 'bloodLustSigil').length, 1)
+        const peak = paw.scaling.x
+        frame(5700)
+        assert.ok(paw.scaling.x < peak)
+        frame(6050)
+        assert.equal(paw.scaling.x, peak)
+        frame(7000)
+        assert.equal(enabled('bloodLustMark').length, 0)
+        assert.equal(enabled('bloodLustWisp').length, 2)
+        visibleMonsters.delete(1)
+        frame(7100)
+        assert.equal(scene.meshes.length, 2)
+        visibleMonsters.add(1)
+        frame(7200)
+        assert.equal(enabled('bloodLustMark').length, 0)
+        leader.setPubliclyVisibleAffect(12, 1)
+        wolf.killedTime = time
+        frame(7550)
+        assert.equal(enabled('bloodLustMark').length, 1)
+        assert.equal(scene.meshes.length, 2)
+        leader.setPubliclyVisibleAffect(12, 0)
+        frame(7600)
+        assert.equal(scene.meshes.length, 0)
+        assert.equal(gfx.activeMonsterAffects.size, 0)
+    } finally { gfx.clear(); scene.dispose(); engine.dispose() }
+})
+
 test('only visible live burning monsters light the surroundings, independently of party light', async () => {
     const core = await import('@babylonjs/core/index.js')
     const engine = new core.NullEngine()

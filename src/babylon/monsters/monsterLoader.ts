@@ -173,6 +173,11 @@ export const MonsterLoader = {
             environmentIntensity: mobType.environmentIntensity,
         }, mobType.emissiveTextureName ? directory + mobType.emissiveTextureName : null)
 
+        if (mobType === MonsterTemplates.BLACK_WOLF) {
+            // Cool the warm grey fur while keeping its light and dark markings.
+            material.albedoColor.set(0.085, 0.1, 0.125)
+        }
+
         if (mobType.normalTextureName) {
             const normalTexture = new Texture(
                 directory + mobType.normalTextureName,
@@ -224,9 +229,7 @@ export const MonsterLoader = {
         } else {
             // Use the surface colour for the selection lift.
             selectedMaterial.emissiveTexture = material.albedoTexture
-            selectedMaterial.emissiveColor = (material.albedoTexture ? Color3.White() : material.albedoColor).scale(
-                mobType.selectedEmissiveStrength,
-            )
+            selectedMaterial.emissiveColor = material.albedoColor.scale(mobType.selectedEmissiveStrength)
         }
 
         mobType.setAssetContainer(assetContainer)

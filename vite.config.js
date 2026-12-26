@@ -6,7 +6,8 @@ import path from 'path'
 import { collectDevelopmentModelLodUrls, collectModelAssets } from './build/modelAssets.cjs'
 import { adminMonsterNamesPlugin } from './build/adminMonsterNames.cjs'
 import { collectUiImages } from './build/uiImages.cjs'
-import { localGamePlugin } from './build/localGame.cjs'
+import { localGamePlugin, savePlugin } from './build/localGame.cjs'
+import { gameSaves, saveBodyLimit } from '../../web/darkenlight_web/server/lib/gameSaves'
 import { terrainRenderAssets } from './build/terrainRenderAssets'
 
 function collectPngEntries(directory, publicPath) {
@@ -65,6 +66,7 @@ export default defineConfig(async ({ mode, command }) => {
         __UI_IMAGE_URLS__: JSON.stringify(uiImages.urls),
     },
     plugins: [
+        !isTauriBuild && savePlugin(path.resolve(__dirname, '../../server/darkenlight_server'), gameSaves, saveBodyLimit, gmAuthoring),
         localGamePlugin(path.resolve(__dirname, '../../server/darkenlight_server'), gmAuthoring),
         {
             name: 'copy-public-game-assets',
@@ -147,7 +149,7 @@ export default defineConfig(async ({ mode, command }) => {
         historyApiFallback: true,
         watch: {
             // Tauri writes generated Rust files while running; they are not frontend sources.
-            ignored: ['**/src-tauri/**', '**/checkpoints/**'],
+            ignored: ['**/src-tauri/**'],
         },
     },
     worker: {format: 'es'},

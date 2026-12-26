@@ -14,12 +14,21 @@ import type { GMSpawnStatusData } from '@/network/messageIfs'
 const copyRequestPrefix = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`
 let copyRequestSequence = 0
 
+function spawnSettings(spawn: Spawn) {
+    const {mobGrpId, mobTypeId, maxCount, respawnDays, respawnHours, spawnRange, aggroRange, pursueRange} = spawn
+    return {mobGrpId, mobTypeId, maxCount, respawnDays, respawnHours, spawnRange, aggroRange, pursueRange}
+}
+
 export const GMSpawns = {
     actualWorldId: 0,
     spawnStatuses: ref(new Map<number, GMSpawnStatusData['spawns'][number] & {receivedAt: number}>()),
     allSpawns: ref([] as Spawn[]),
     selectedSpawn: ref<Spawn | null>(null),
     selectedSpawnAction: ref<string>(''),
+    createSettings: {
+        mobGrpId: 1, mobTypeId: 0, maxCount: 3, respawnDays: 0, respawnHours: 0,
+        spawnRange: 4, aggroRange: 5, pursueRange: 30,
+    },
     pendingCopy: null as {requestId: string, worldId: number} | null,
 
     visibleSpawns: [] as Spawn[],
@@ -39,10 +48,7 @@ export const GMSpawns = {
             this.pendingCopy = {requestId, worldId: this.actualWorldId}
             this.selectedSpawnAction.value = 'COPY_PENDING'
             Connector.sendMessage(new GMSpawnAction('CREATE', {
-                requestId, x, z,
-                mobGrpId: source.mobGrpId, mobTypeId: source.mobTypeId,
-                maxCount: source.maxCount, respawnDays: source.respawnDays, respawnHours: source.respawnHours,
-                spawnRange: source.spawnRange, aggroRange: source.aggroRange, pursueRange: source.pursueRange,
+                requestId, x, z, ...spawnSettings(source),
             }))
             return
         }
@@ -73,20 +79,7 @@ export const GMSpawns = {
                 this.selectedSpawn.value = null
             } else {
                 // Create new spawn at clicked position
-                const newSpawn = new Spawn({
-                    id: 0,
-                    x: x,
-                    z: z,
-                    mobGrpId: 1,
-                    mobTypeId: 0,
-                    maxCount: 3,
-                    respawnDays: 0,
-                    respawnHours: 0,
-                    spawnRange: 4,
-                    aggroRange: 5,
-                    pursueRange: 30
-                })
-                this.selectedSpawn.value = newSpawn
+                this.selectedSpawn.value = new Spawn({id: 0, x, z, ...this.createSettings})
             }
             this.selectedSpawnAction.value = ''
         }
@@ -99,35 +92,15 @@ export const GMSpawns = {
         const fields = [[spawn.maxCount, 1, 32], [spawn.respawnDays, 0, 3650], [spawn.respawnHours, 0, 23], [spawn.spawnRange, 1, 32],
             [spawn.aggroRange, 0, 32], [spawn.pursueRange, 1, 128]]
         if (fields.some(([value, min, max]) => !Number.isInteger(value) || value < min || value > max)) return
-        Connector.sendMessage(new GMSpawnAction('UPDATE', {
-            id: spawn.id,
-            mobGrpId: spawn.mobGrpId,
-            mobTypeId: spawn.mobTypeId,
-            maxCount: spawn.maxCount,
-            respawnDays: spawn.respawnDays,
-            respawnHours: spawn.respawnHours,
-            spawnRange: spawn.spawnRange,
-            aggroRange: spawn.aggroRange,
-            pursueRange: spawn.pursueRange
-        }))
+        Connector.sendMessage(new GMSpawnAction('UPDATE', {id: spawn.id, ...spawnSettings(spawn)}))
     },
 
     saveCreatedSpawn() {
-        if (this.selectedSpawn.value) {
-            Connector.sendMessage(new GMSpawnAction('CREATE', {
-                x: this.selectedSpawn.value.x,
-                z: this.selectedSpawn.value.z,
-                mobGrpId: this.selectedSpawn.value.mobGrpId,
-                mobTypeId: this.selectedSpawn.value.mobTypeId,
-                maxCount: this.selectedSpawn.value.maxCount,
-                respawnDays: this.selectedSpawn.value.respawnDays,
-                respawnHours: this.selectedSpawn.value.respawnHours,
-                spawnRange: this.selectedSpawn.value.spawnRange,
-                aggroRange: this.selectedSpawn.value.aggroRange,
-                pursueRange: this.selectedSpawn.value.pursueRange
-            }))
-            this.selectedSpawn.value = null
-        }
+        const spawn = this.selectedSpawn.value
+        if (!spawn) return
+        this.createSettings = spawnSettings(spawn)
+        Connector.sendMessage(new GMSpawnAction('CREATE', {x: spawn.x, z: spawn.z, ...this.createSettings}))
+        this.selectedSpawn.value = null
     },
 
     onFrame(timeRate: number, actualTime: number) {

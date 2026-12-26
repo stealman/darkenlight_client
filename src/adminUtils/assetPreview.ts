@@ -29,6 +29,7 @@ import { humanHouseDefaults } from '@/babylon/world/buildings/humanHouseLayout'
 import { StaticEquipPartsRenderer } from '@/babylon/world/statics/staticEquipPartsRenderer'
 import { EquipManager } from '@/babylon/item/equipManager'
 import { lanternTool } from '@game/world/handTools'
+import { FROSTMERE_CAMP } from '@game/world/statics/frostmereCamp'
 import { WeaponModelsCb } from '@/babylon/item/codebook/weaponModelsCb'
 import { PrimitiveShieldModel, PrimitiveWeaponModels, registerMonsterEquipmentModels } from '@/babylon/item/codebook/monsterEquipmentModels'
 import { Renderer } from '@/babylon/scene/renderer'
@@ -39,6 +40,7 @@ import { clearMonsterAttackEffects, getMonsterAttackAnimationSpeed, MonsterAttac
 import { createTerrainPreview } from './terrainPreview'
 import { createMonsterPreviewGround } from './monsterPreviewGround'
 import { configureSpellGlowLayer } from '@/babylon/gfx/spellGlowLayer'
+import { createBloodLustEffect } from '@/babylon/gfx/bloodLustEffect'
 import { createIndoorPreview, type IndoorWalkAnimation } from './indoorPreview'
 import { createPrimitiveCampPreview } from './primitiveCampPreview'
 import { createStaticBiomePreview } from './staticBiomePreview'
@@ -62,6 +64,7 @@ import type { createWeaponEffectsPreview } from './weaponEffectsPreview'
 const wightPreviewTemplate = new MonsterTemplate(-60, 'wights', 'wight-new', 'wight-new.jpg', 'wight-new-normal',
     2.28, null, 1, MonsterTemplate.DEFAULT_SELECTED_EMISSIVE_STRENGTH, null, 'wight-new-metallic')
 const wightPreviewType = { ...MonsterTypes.WIGHT, id: -60, name: 'Wight (new)', templateId: wightPreviewTemplate.id }
+const bloodLustSeconds = 15
 
 function countStaticPlotTriangles(
     plots: readonly {x: number, z: number}[],
@@ -133,6 +136,18 @@ export async function installAssetPreview(
     controls.hidden = true
     controls.innerHTML = `<label class="admin-utils__field">Hledat<input type="search" id="assetSearch"></label>
         <label class="admin-utils__field">Objekt<select id="assetChoice" size="10"></select></label>
+        <section id="bloodLust" class="admin-utils__character" hidden>
+            <div class="admin-utils__equipment-group">
+                <label class="admin-utils__field">Znamení<select id="bloodLustMark">
+                    <option value="paw">Krvavá tlapa</option><option value="fangs">Tesáky</option>
+                </select></label>
+                <label class="admin-utils__field">Po pulzech<select id="bloodLustAfter">
+                    <option value="feet">U nohou</option><option value="mark">Malý znak</option>
+                </select></label>
+            </div>
+            <label class="admin-utils__checkbox"><input type="checkbox" id="bloodLustPack" checked> Ukázat smečku</label>
+            <button id="bloodLustCast">Vyčarovat Blood Lust · <output></output></button>
+        </section>
         <label class="admin-utils__field">Parametry (JSON)<textarea id="assetParameters" rows="9" spellcheck="false"></textarea></label>
         <button id="assetApply">Použít parametry</button>
         <label><input id="assetRoof" type="checkbox" checked> Zobrazit střechu</label>
@@ -159,6 +174,12 @@ export async function installAssetPreview(
     const weapon = get<HTMLSelectElement>('assetWeapon')
     const shield = get<HTMLSelectElement>('assetShield')
     const error = get<HTMLParagraphElement>('assetError')
+    const bloodLust = get('bloodLust')
+    const mark = get<HTMLSelectElement>('bloodLustMark')
+    const after = get<HTMLSelectElement>('bloodLustAfter')
+    const pack = get<HTMLInputElement>('bloodLustPack')
+    const cast = get<HTMLButtonElement>('bloodLustCast')
+    const countdown = cast.querySelector('output')!
     let tab = 'Postava'
     const storageKey = 'darkenlight.adminUtils.preview'
     let saved: {tab?: string, choice?: string, weaponBounds?: boolean, rotation?: number} = {}
@@ -197,6 +218,23 @@ export async function installAssetPreview(
         saved.choice = String(MonsterTypes.DEER.id)
     }
     let monster: MonsterModel | null = null
+    const allies: MonsterModel[] = []
+    let bloodLustEffect: ReturnType<typeof createBloodLustEffect> | undefined
+    let castAt = 0
+    const symbol = () => mark.value === 'fangs' ? 'fangs' : 'paw'
+    const stopBloodLust = () => {
+        bloodLustEffect?.dispose()
+        bloodLustEffect = undefined
+        countdown.value = bloodLustSeconds + ' s'
+    }
+    cast.onclick = () => {
+        if (monster?.type !== MonsterTypes.KOBOLD_PACK_LEADER) return
+        bloodLustEffect ??= createBloodLustEffect(scene, [monster, ...allies].map(model => ({
+            node: model.node, height: model.type.boxHeight,
+        })), symbol())
+        castAt = performance.now()
+    }
+    pack.onchange = () => void show(false)
     let clips: [string, MeshAnimation][] = []
     let trailClip: MeshAnimation | null = null
     let trailFrame = 0
@@ -213,6 +251,22 @@ export async function installAssetPreview(
     }
     let generation = 0
     const parent = new TransformNode('assetPreview', scene)
+    const createMonster = (type: MonsterModel['type'], id: number, weaponModelId?: number) => {
+        const model = new MonsterModel(type, {
+            id, weaponModelId, pos: Vector3.Zero(), getModelHeight: () => type.boxHeight,
+        } as unknown as Monster)
+        model.initializeModel()
+        model.node.parent = parent
+        model.node.setEnabled(true)
+        return model
+    }
+    const releaseMonster = (model: MonsterModel) => {
+        model.equipSet.forEach(item => EquipManager.removeEquippedItem(item))
+        model.disposeWeaponTrail()
+        MonsterLoader.monsterTemplates.get(model.type.templateId)?.freeClone(model.template)
+        model.nameTextNode.dispose()
+        model.lhandNode.dispose()
+    }
     getCharacter().node.parent = parent
     const comparisonOffset = new Vector3(.65, 0, .41)
     let comparison: CharacterModel | undefined
@@ -238,11 +292,16 @@ export async function installAssetPreview(
         if (!selected) return
         const visible = sizeComparison.checked
         const type = selected.type
+        if (allies.length) {
+            camera.target.set(0, 1.16, 0)
+            camera.radius = 5.9
+            return
+        }
         const isKobold = type === MonsterTypes.KOBOLD
         const isHunter = type === MonsterTypes.KOBOLD_HUNTER
         const isBat = type.group === MonsterGroups.BATS
         const isRat = type.group === MonsterGroups.GIANT_RATS
-        const targetHeight = isKobold ? .78 : isHunter ? .82 : isBat ? .87 : isRat ? .35 : 1
+        const targetHeight = type === MonsterTypes.KOBOLD_PACK_LEADER ? 1.16 : isKobold ? .78 : isHunter ? .82 : isBat ? .87 : isRat ? .35 : 1
         const radius = isKobold ? 3.65 : isHunter ? 3.9 : isBat ? 3.45 : isRat ? 2.7 : 5
         if (!visible) {
             selected.node.position.x = 0
@@ -335,6 +394,10 @@ export async function installAssetPreview(
     }
     const clear = () => {
         generation++
+        stopBloodLust()
+        bloodLust.hidden = true
+        allies.forEach(releaseMonster)
+        allies.length = 0
         clearBowPreview()
         sizeComparison.parentElement!.hidden = true
         shornSheep.parentElement!.hidden = true
@@ -356,11 +419,7 @@ export async function installAssetPreview(
         attackPreviewEffect = undefined
         attackPreviewFrame = -1
         if (monster) {
-            monster.equipSet.forEach(item => EquipManager.removeEquippedItem(item))
-            monster.disposeWeaponTrail()
-            MonsterLoader.monsterTemplates.get(monster.type.templateId)?.freeClone(monster.template)
-            monster.nameTextNode.dispose()
-            monster.lhandNode.dispose()
+            releaseMonster(monster)
             monster = null
         }
         clips = []
@@ -688,11 +747,22 @@ export async function installAssetPreview(
                     const template = type === wightPreviewType ? wightPreviewTemplate : Object.values(MonsterTemplates).find(v => v.id === type.templateId)!
                     await MonsterLoader.loadMonsterMesh(template)
                 }
+                const isLeader = type === MonsterTypes.KOBOLD_PACK_LEADER
+                if (isLeader && pack.checked && !MonsterLoader.monsterTemplates.has(MonsterTemplates.KOBOLD.id)) {
+                    await MonsterLoader.loadMonsterMesh(MonsterTemplates.KOBOLD)
+                }
                 if (current !== generation) return
-                monster = new MonsterModel(type, {id: -1, pos: Vector3.Zero(), getModelHeight: () => type.boxHeight} as unknown as Monster)
-                monster.initializeModel()
-                monster.node.parent = parent
-                monster.node.setEnabled(true)
+                monster = createMonster(type, -1)
+                if (isLeader && pack.checked) {
+                    for (const side of [-1, 1]) {
+                        const ally = createMonster(MonsterTypes.KOBOLD, -2 - allies.length,
+                            side < 0 ? EquipSlotModelsCb.PRIMITIVE_MACE.modelId : EquipSlotModelsCb.PRIMITIVE_AXE.modelId)
+                        allies.push(ally)
+                        ally.node.position.set(side * 1.32 - .36, 0, side * 1.09 + .43)
+                        ally.idleAnim?.start(false, 1 + side * .06, true)
+                    }
+                }
+                bloodLust.hidden = !isLeader
                 const availableClips: [string, MeshAnimation | undefined][] = [
                     [isBat ? 'Hover' : 'Idle', monster.idleAnim],
                     ['Combat Idle', monster.combatIdleAnim],
@@ -722,8 +792,8 @@ export async function installAssetPreview(
                 equipmentEditor.refresh(monster)
                 play()
                 if (type === MonsterTypes.KOBOLD_HUNTER) camera.alpha = -Math.PI * .33
-                else if (isKobold || sizeComparison.checked) camera.alpha = -Math.PI * .28
-                sizeComparison.parentElement!.hidden = false
+                else if (isKobold || isLeader || sizeComparison.checked) camera.alpha = -Math.PI * .28
+                sizeComparison.parentElement!.hidden = allies.length > 0
                 shornSheep.checked = false
                 shornSheep.parentElement!.hidden = !monster.template.shornAppearance
                 void updateSizeComparison()
@@ -776,7 +846,7 @@ export async function installAssetPreview(
             camp.setActive(isCamp)
             rotationControl.hidden = name === 'Terrain' || isIndoor || isCamp || usesBiomes || isWeaponEffects
             hint.textContent = name === 'Terrain' ? 'Pravým tlačítkem posouvej · kolečkem přibližuj' : assetHint
-            if (isCamp) hint.textContent = 'Frostmere Isle ? 910 / 975'
+            if (isCamp) hint.textContent = `Frostmere Isle · ${FROSTMERE_CAMP.x} / ${FROSTMERE_CAMP.z}`
             if (isIndoor) hint.textContent = 'Levým kliknutím jdi · tažením otáčej · pravým posouvej · kolečkem přibližuj'
             if (controls.hidden) savePreview()
             else list(true)
@@ -852,6 +922,11 @@ export async function installAssetPreview(
             weaponBoundsMesh.setEnabled(true)
         }
     })
+    const preparePose = (model: MonsterModel) => {
+        model.worldMatrix.copyFrom(model.mesh.computeWorldMatrix(true))
+        model.worldMatrix.decompose(undefined, model.rotationQuaternion, undefined)
+        model.skeleton.prepare()
+    }
     scene.onBeforeRenderObservable.add(() => {
         if (!monster) return
         if (monster.template.shornAppearance) monster.updateDistanceLod()
@@ -869,10 +944,22 @@ export async function installAssetPreview(
             item?.setWeaponTrailEnabled(false)
             trailClip = null
         }
-        monster.mesh.computeWorldMatrix(true)
-        monster.worldMatrix.copyFrom(monster.mesh.getWorldMatrix())
-        monster.worldMatrix.decompose(undefined, monster.rotationQuaternion, undefined)
-        monster.skeleton.prepare()
+        for (const ally of allies) {
+            ally.idleAnim?.onAnimFrame()
+            preparePose(ally)
+            ally.equipSet.forEach(item => item.onFrame())
+        }
+        preparePose(monster)
+        if (bloodLustEffect) {
+            const elapsed = (performance.now() - castAt) / 1000
+            const remaining = bloodLustSeconds - elapsed
+            if (remaining <= 0) stopBloodLust()
+            else {
+                const label = Math.ceil(remaining) + ' s'
+                if (countdown.value !== label) countdown.value = label
+                bloodLustEffect.update(elapsed, remaining, symbol(), after.value === 'feet')
+            }
+        }
         if (monster.type === MonsterTypes.KOBOLD_HUNTER && clip?.running && clip === monster.attackBowAnim
             && item && item.bone === monster.bowRhandBone) {
             const frame = clip.fromFrame + clip.actualFrame % (clip.toFrame - clip.fromFrame)

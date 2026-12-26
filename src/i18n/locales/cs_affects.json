@@ -1,7 +1,7 @@
 {
   "affects": {
     "bloodLustName": "Krvežíznivost",
-    "bloodLustDescription": "Bojový pokřik působí na spojence v okolí sesilatele.",
+    "bloodLustDescription": "Za každé 1 % zdraví, které chybí napadenému cíli, se základní fyzické poškození zvyšuje o 2 % na blízko a o 1 % na dálku.",
     "poisonedName": "Otrava",
     "poisonedDescription": "Jed způsobuje průběžné přírodní poškození.",
     "bleedingName": "Krvácení",

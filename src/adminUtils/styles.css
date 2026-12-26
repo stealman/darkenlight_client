@@ -446,4 +446,7 @@ select {
 .admin-utils [hidden] { display: none !important; }
 .admin-utils textarea { width: 100%; resize: vertical; font-family: monospace; }
 #assetChoice { min-height: 190px; }
+#bloodLust { margin: 14px 0; gap: 10px; }
+#bloodLustCast { padding: 10px; border-color: #b15a61; background: #52272f; color: #fff1e8; }
+#bloodLustCast:hover { background: #76313a; }
 #assetError { overflow-wrap: anywhere; }

@@ -1,7 +1,7 @@
 <template>
     <GuestCharacterCreationDialog v-if="chooseClass" v-model:name="name" editable :can-create="canCreate"
-        :name-taken="nameTaken" :allow-checkpoints="checkpointAvailable" :prepared-previews="previews"
-        @restore-checkpoint="restore" @create="create" @back="chooseClass = false" />
+        :name-taken="nameTaken" :prepared-previews="previews"
+        @create="create" @back="chooseClass = false" />
     <GameDialog v-else :backdrop-class="showPreview ? 'camp-menu camp-roster-menu' : 'camp-menu'" window-class="adaptive camp-window"
         content-class="local-characters" :close-on-backdrop="false" :close-on-escape="false">
         <h1>{{ t(pendingDelete ? 'localCharacters.deleteTitle' : showList ? 'interface.characters' : 'interface.newGame') }}</h1>
@@ -82,7 +82,6 @@ import GameDialog from './GameDialog.vue'
 import GuestCharacterCreationDialog from './guestCharacterCreationDialog.vue'
 import {createProfile, deleteProfile, listProfiles, loadSave, type CharacterProfile} from '@/local/saveStore'
 import {canAuthorLocalWorld} from '@/local/authoring'
-import {restoreCheckpoint} from '@/local/checkpoints'
 import {characterGameMode} from '@/local/workerProtocol'
 import {useI18n} from '@/i18n'
 import {EJSON} from 'bson'
@@ -94,7 +93,6 @@ const emit = defineEmits<{start: [profile: CharacterProfile], enter: []}>()
 const {t} = useI18n()
 const profiles = ref<CharacterProfile[]>([])
 const authoringAvailable = ref(false)
-const checkpointAvailable = computed(() => authoringAvailable.value && new URLSearchParams(location.search).get('transport') !== 'websocket')
 const authoring = ref(true)
 const visibleProfiles = computed(() => profiles.value.filter(profile => characterGameMode(profile) === 'play' || authoringAvailable.value))
 const adding = ref(false)
@@ -150,14 +148,16 @@ onBeforeUnmount(() => previews?.controller.abort())
 onMounted(async () => {
     void preloadStarterAssets().catch(error => console.warn('Could not preload starter assets', error))
     try {
-        const [available, savedProfiles] = await Promise.all([canAuthorLocalWorld(), listProfiles()])
+        const appearances = new Map<string, string>()
+        const [available, savedProfiles] = await Promise.all([canAuthorLocalWorld(), listProfiles(appearances)])
         authoringAvailable.value = available
         profiles.value = savedProfiles
         profilesLoaded.value = true
         await Promise.all(visibleProfiles.value.map(async profile => {
             try {
-                const contents = await loadSave(profile.id)
-                const character = contents ? EJSON.parse(contents).collections?.characters?.[0] : undefined
+                const preview = appearances.get(profile.id)
+                const character = preview !== undefined ? EJSON.parse(preview)
+                    : EJSON.parse(await loadSave(profile.id) ?? 'null')?.collections?.characters?.[0]
                 summaries[profile.id] = {
                     classKey: character?.class ?? (profile.gm ? 'GM' : profile.classKey),
                     gender: character?.gender ?? profile.gender,
@@ -201,18 +201,6 @@ async function create(classKey: 'FIGHTER' | 'MYSTIC', gender: 'M' | 'F' = 'M') {
         chooseClass.value = false
         emit('start', profile)
     } catch (value) { error.value = String(value); chooseClass.value = false; busy.value = false }
-}
-async function restore(id: string) {
-    busy.value = true
-    try {
-        const profile = await restoreCheckpoint(id, name.value.trim(), godmode.value)
-        chooseClass.value = false
-        emit('start', profile)
-    } catch (value) {
-        error.value = String(value)
-        chooseClass.value = false
-        busy.value = false
-    }
 }
 function beginCreation() {
     if (!canCreate.value) return

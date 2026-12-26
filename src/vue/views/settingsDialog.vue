@@ -229,19 +229,10 @@
                     </div>
 
                     <div class="dialog-actions dialog-actions--spaced">
-                        <button class="dialog-button" :disabled="checkpointSaving" @click="logoutFromAccount()">
+                        <button class="dialog-button" @click="logoutFromAccount()">
                             <span class="ui-text-gradient--button-state">{{ t('settings.logout') }}</span>
                         </button>
                     </div>
-                    <div v-if="checkpointAvailable" class="dialog-actions settings-row">
-                        <button class="dialog-button" :disabled="checkpointSaving" @click="storeCheckpoint">
-                            <span class="ui-text-gradient--button-state">{{ t('checkpoints.save') }}</span>
-                        </button>
-                    </div>
-                    <p v-if="savedCheckpoint" role="status">{{ t('checkpoints.saved', {
-                        name: savedCheckpoint.questTitle ? t(savedCheckpoint.questTitle) : savedCheckpoint.characterName,
-                    }) }}</p>
-                    <p v-if="checkpointError" role="alert">{{ checkpointError }}</p>
                 </div>
             </div>
 
@@ -290,9 +281,6 @@ import { WorldRenderer } from '@/babylon/world/worldRenderer'
 import { ActionButtonsManager } from '@/gui/actionButtonsManager'
 import { ViewportManager } from '@/utils/viewport'
 import { setLocale, useI18n } from '@/i18n'
-import { Connector } from '@/network/connector'
-import { canAuthorLocalWorld } from '@/local/authoring'
-import { saveCheckpoint } from '@/local/checkpoints'
 
 const props = defineProps({
     visible: Boolean,
@@ -316,30 +304,6 @@ const glowLayerEnabled = computed({
 })
 const emit = defineEmits(['close', 'closeWithRestartPrompt', 'deviceTypeSelected', 'touchColtrolsChanged', 'logout', 'toggle-fullscreen', 'target-lock-settings-active'])
 const { t } = useI18n()
-const checkpointAvailable = ref(false)
-const checkpointSaving = ref(false)
-const savedCheckpoint = ref(null)
-const checkpointError = ref('')
-
-watch(() => props.visible, async (visible, _previous, onCleanup) => {
-    checkpointAvailable.value = false
-    if (!visible || !Connector.localSaveSlot) return
-    savedCheckpoint.value = null
-    checkpointError.value = ''
-    let active = true
-    onCleanup(() => { active = false })
-    const available = await canAuthorLocalWorld()
-    if (active) checkpointAvailable.value = available
-})
-
-async function storeCheckpoint() {
-    checkpointSaving.value = true
-    savedCheckpoint.value = null
-    checkpointError.value = ''
-    try { savedCheckpoint.value = await saveCheckpoint() }
-    catch (error) { checkpointError.value = String(error) }
-    finally { checkpointSaving.value = false }
-}
 
 const detailLevels = [
     {name: 'LOW', label: 'settings.graphicsLow'},

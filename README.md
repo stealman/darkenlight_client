@@ -7,7 +7,8 @@ The separate `darkenlight_online` repository is outside this setup.
 
 ## Architecture
 
-- `client/darkenlight_client`: Vue interface, Babylon rendering, input and local saves.
+- `client/darkenlight_client`: Vue interface, Babylon rendering, input and save transport.
+- `web/darkenlight_web`: tester sessions and the same-origin MongoDB save API.
 - `server/darkenlight_server`: gameplay rules and simulation, embedded in a Web
   Worker. It starts after character selection and saves/stops on logout.
 - Gameplay uses the existing message protocol and queues. Local worker and remote
@@ -17,8 +18,9 @@ The separate `darkenlight_online` repository is outside this setup.
   terrain directly; live world changes still arrive as messages. Terrain and bot
   navigation are prepared during export. DEV/GM recalculates navigation at startup.
 
-Keep both sibling projects and install dependencies in each; there is no root
-package. Ordinary play needs neither a standalone Node server nor MongoDB.
+Keep all three source directories together. Install dependencies in the client
+and simulation for local game development. Vite serves the save API using the
+simulation's MongoDB driver. The packaged EXE runs offline.
 
 ## Development and GM authoring
 
@@ -35,19 +37,13 @@ For GM map authoring on the development PC, set `VITE_GM_MODE=true` in
 `.env.local` and restart `yarn dev`. Select the authoring world when creating
 the GM to use MongoDB and editable PNGs through the local development bridge.
 
-Create/select local characters by name, without accounts or passwords. Each has
-its own save; the menu also supports deleting a character and its save. Browser
-saves use IndexedDB; desktop saves use the native app data directory. Saves hold
-character state, spawn and resource progress, and counters, not the authored world definition.
-Regular character saves are tied to the source world version.
-
-On the development PC with GM authoring enabled, use **Settings → Account →
-Save checkpoint** while playing, then select a checkpoint on the class screen
-under a new character name. Files live in `server/darkenlight_server/checkpoints/`
-(under `DARKENLIGHT_AUTHORING_ROOT` when set). Restore copies the saved progress
-onto the current game world. Copy the files to the same directory on another
-development PC to use them there. When changing the save schema or removing
-persistent IDs, maintain the corresponding save migrations for existing checkpoints.
+Run MongoDB for browser play (`MONGODB_URI`, default localhost:27017). Development
+and preview use `darkenlight_web.saves` by default. Override the database with
+`DARKENLIGHT_SAVE_DB` for isolated tests. Browsers on the host PC share a roster.
+LAN guests use a persistent browser cookie. The hosted game uses the tester's
+invitation across devices. Keep invitations individual. Each character has its
+own ID. Web saves use the latest world export. Desktop saves remain in the native
+app data directory and require the matching world export.
 
 A new GM starts without equipment. Authoring sessions load the authored world
 with saved spawn and resource progress. GM world edits are saved to local
@@ -76,8 +72,7 @@ yarn.cmd serve --host 0.0.0.0 --port 4173 --strictPort
 ```
 
 Open `http://<PC-LAN-IP>:4173/game/` on a phone on the same network. This serves the
-production `dist`, without the DEV server. Characters are saved on that device
-and browser origin; they are not synchronized between devices.
+production `dist` with Vite's preview save API and local MongoDB.
 
 For Windows EXE: `yarn.cmd tauri:build`. The packaged game runs without Yarn,
 MongoDB or a game server. See [desktop setup](docs/TAURI_DESKTOP.md).

@@ -31,20 +31,10 @@
         </div>
         <div class="camp-specialty">{{ t(selectedClass === 'FIGHTER' ? 'interface.combat' : 'interface.magic') }}</div>
         <button class="dialog-button camp-play guest-character-creation-continue-action"
-            :disabled="creating || (editable && !canCreate) || (!checkpointId && previewsLoading)" @click="continueCreation">
-            {{ t(checkpointId ? 'checkpoints.load' : 'interface.enter') }}
+            :disabled="creating || (editable && !canCreate) || previewsLoading" @click="continueCreation">
+            {{ t('interface.enter') }}
         </button>
         <button class="camp-link guest-character-creation-back-action" @click="goBack">← {{ t('interface.back') }}</button>
-        <details v-if="checkpoints?.length">
-            <summary>{{ t('interface.more') }}</summary>
-            <label>{{ t('checkpoints.label') }}
-                <select v-model="checkpointId" :disabled="creating">
-                    <option value="">{{ t('checkpoints.choose') }}</option>
-                    <option v-for="checkpoint in checkpoints" :key="checkpoint.id" :value="checkpoint.id">{{ checkpointOption(checkpoint) }}</option>
-                </select>
-            </label>
-        </details>
-        <p v-if="checkpointError" role="alert">{{ checkpointError }}</p>
         <template #overlay>
             <div class="guest-character-preview" :aria-busy="previewsLoading">
                 <canvas v-for="classKey in ['FIGHTER', 'MYSTIC'] as const" :key="classKey"
@@ -64,25 +54,15 @@ import {prepareStarterPreviews} from '@/babylon/character/starterPreviews'
 import GameDialog from '@/vue/views/GameDialog.vue'
 import { useI18n } from '@/i18n'
 import { AudioManager } from '@/babylon/audio/audioManager'
-import {listCheckpoints, type CheckpointInfo} from '@/local/checkpoints'
 
-const props = defineProps<{name: string, editable?: boolean, canCreate?: boolean, nameTaken?: boolean, allowCheckpoints?: boolean, preparedPreviews?: ReturnType<typeof prepareStarterPreviews>}>()
+const props = defineProps<{name: string, editable?: boolean, canCreate?: boolean, nameTaken?: boolean, preparedPreviews?: ReturnType<typeof prepareStarterPreviews>}>()
 const emit = defineEmits<{
     'update:name': [name: string]
     create: [classKey: 'FIGHTER' | 'MYSTIC', gender: 'M' | 'F']
-    restoreCheckpoint: [id: string]
     back: []
 }>()
-const { t, locale } = useI18n()
+const { t } = useI18n()
 const shortName = computed(() => !props.nameTaken && props.name.trim().length < 3)
-const checkpoints = ref<CheckpointInfo[]>()
-const checkpointError = ref('')
-const checkpointId = ref('')
-const checkpointDate = computed(() => new Intl.DateTimeFormat(locale.value, {dateStyle: 'short', timeStyle: 'medium'}))
-function checkpointOption(checkpoint: CheckpointInfo) {
-    const name = checkpoint.questTitle ? `${t(checkpoint.questTitle)} · ${checkpoint.characterName}` : checkpoint.characterName
-    return `${name} · ${checkpointDate.value.format(checkpoint.createdAt)}`
-}
 const previewCanvases: Record<string, HTMLCanvasElement> = {}
 const previewsLoading = ref(true)
 type StarterClass = 'FIGHTER' | 'MYSTIC'
@@ -116,17 +96,6 @@ async function refreshPreviews() {
     previewsLoading.value = false
 }
 onMounted(refreshPreviews)
-watch(() => props.allowCheckpoints, async (available, _previous, onCleanup) => {
-    if (!available) return
-    let active = true
-    onCleanup(() => { active = false })
-    try {
-        const list = await listCheckpoints()
-        if (active) checkpoints.value = list
-    } catch (error) {
-        if (active) checkpointError.value = String(error)
-    }
-}, {immediate: true})
 watch(gender, () => {
     previews?.controller.abort()
     void refreshPreviews()
@@ -134,11 +103,10 @@ watch(gender, () => {
 onUnmounted(() => previews?.controller.abort())
 
 const continueCreation = () => {
-    if (creating.value || (props.editable && !props.canCreate) || (!checkpointId.value && previewsLoading.value)) return
+    if (creating.value || (props.editable && !props.canCreate) || previewsLoading.value) return
     creating.value = true
     AudioManager.playGuiButtonClick()
-    if (checkpointId.value) emit('restoreCheckpoint', checkpointId.value)
-    else emit('create', selectedClass.value, gender.value)
+    emit('create', selectedClass.value, gender.value)
 }
 
 const goBack = () => {

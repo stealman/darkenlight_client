@@ -51,18 +51,10 @@ export async function loadLocalTerrainRenderData(baseUrl: string, worldId: numbe
     return decodeTerrainRenderData(await new Response(stream).arrayBuffer(), width, depth)
 }
 
-export async function loadWorldSaveBase(baseUrl: string) {
-    const {manifest, read} = await openWorldBundle(baseUrl)
-    return readWorldSaveBase(manifest.contentId, read)
-}
-
-async function readWorldSaveBase(contentId: string, read: (path: string) => Promise<Uint8Array>) {
-    return {contentId, worldJson: new TextDecoder().decode(await read('world.json'))}
-}
-
 export async function loadWorldBundle(baseUrl: string): Promise<LocalWorldBundle> {
     const {manifest, read} = await openWorldBundle(baseUrl)
-    const {contentId, worldJson} = await readWorldSaveBase(manifest.contentId, read)
+    const contentId = manifest.contentId
+    const worldJson = new TextDecoder().decode(await read('world.json'))
     const definitions = JSON.parse(worldJson) as {worlds?: Array<{id: number; spawns?: CavernWorldSpawn[]}>}
     localCavernSpiderSpawns.clear()
     for (const world of definitions.worlds ?? []) {

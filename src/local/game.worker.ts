@@ -43,6 +43,7 @@ async function start(options: WorkerStart) {
         throw new Error('Character profile does not match its save or game mode')
     }
     let storage: GameStorage
+    let worldChanged = false
     let readFile: (path: string) => Promise<Uint8Array>
     let writeFile: (path: string, bytes: Uint8Array) => Promise<void>
     let loadWorldMap: RuntimePlatform['loadWorldMap']
@@ -93,8 +94,10 @@ async function start(options: WorkerStart) {
         const bundle = options.bundle ?? await loadWorldBundle(options.baseUrl)
         const initial = EJSON.parse(bundle.worldJson) as GameCollections
         const saved = await hostIO('load-save', options.slot)
-        storage = new LocalGameStorage(bundle.contentId, initial,
-            async value => { await hostIO('write-save', options.slot, value) }, saved)
+        const gameStorage = new LocalGameStorage(bundle.contentId, initial,
+            async value => { await hostIO('write-save', options.slot, value) }, saved, options.allowWorldUpdate)
+        worldChanged = gameStorage.worldChanged
+        storage = gameStorage
         const maps = new Map(bundle.maps.map(entry => [entry.worldId, entry.map]))
         if (!import.meta.env.DEV) {
             const navigation = new Map(bundle.navigation.map(graph => [graph.worldId, graph]))
@@ -124,7 +127,7 @@ async function start(options: WorkerStart) {
         const platform = browserPlatform({readFile, writeFile})
         if (loadWorldMap) platform.loadWorldMap = loadWorldMap
         if (loadWorldNavigation) platform.loadWorldNavigation = loadWorldNavigation
-        runtime = await startGameRuntime(platform, storage, {restoreStoryWorld: staticMaps})
+        runtime = await startGameRuntime(platform, storage, {restoreStoryWorld: staticMaps, worldChanged})
         if (profile && !existing.length) {
             await CharactersManager.createCharacter(profile.name, null, profile.gm ? 'GM' : profile.classKey,
                 profile.gender, profile.godmode)

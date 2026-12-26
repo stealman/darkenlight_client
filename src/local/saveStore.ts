@@ -11,68 +11,71 @@ export interface CharacterProfile {
     createdAt: number
 }
 
-async function database(): Promise<IDBDatabase> {
-    return new Promise((resolve, reject) => {
-        const request = indexedDB.open('darkenlight-saves', 2)
-        request.onupgradeneeded = () => {
-            for (const name of ['saves', 'profiles']) if (!request.result.objectStoreNames.contains(name)) request.result.createObjectStore(name)
-        }
-        request.onsuccess = () => resolve(request.result)
-        request.onerror = () => reject(request.error)
+async function request<T>(data: Record<string, unknown>): Promise<T> {
+    const body = JSON.stringify(data)
+    const response = await fetch('/api/saves', {
+        method: 'POST', credentials: 'same-origin', cache: 'no-store',
+        headers: {'Content-Type': 'application/json'}, body,
+        keepalive: data.operation === 'write' && document.hidden && new Blob([body]).size < 64000,
+        signal: AbortSignal.timeout(15000),
     })
+    if (response.status === 403) throw new Error('Game access expired. Sign in with your invitation again.')
+    if (!response.ok) {
+        const result = await response.json().catch(() => null)
+        throw new Error(result?.error || 'Game saves unavailable (HTTP ' + response.status + ')')
+    }
+    return response.json()
 }
 
-async function stored<T>(store: string, write: boolean, action: (store: IDBObjectStore) => IDBRequest): Promise<T> {
-    const db = await database()
-    try {
-        return await new Promise((resolve, reject) => {
-            const tx = db.transaction(store, write ? 'readwrite' : 'readonly')
-            const request = action(tx.objectStore(store))
-            tx.oncomplete = () => resolve(request.result)
-            tx.onerror = () => reject(tx.error)
-            tx.onabort = () => reject(tx.error || new Error('Save transaction aborted'))
-        })
-    } finally { db.close() }
+interface Snapshot { contents: string | null, revision: number }
+
+export async function loadSave(id: string): Promise<string | null> {
+    if ('__TAURI_INTERNALS__' in window) return invoke('load_game_save', {slot: id})
+    return (await request<Snapshot>({operation: 'load', id})).contents
 }
 
-export async function loadSave(slot: string): Promise<string | null> {
-    if ('__TAURI_INTERNALS__' in window) return invoke('load_game_save', {slot})
-    return (await stored<string | undefined>('saves', false, store => store.get(slot))) ?? null
+// A running worker owns its revision. Other reads cannot advance it.
+export function saveSession(id: string) {
+    let revision: number | undefined
+    return {
+        async load(): Promise<string | null> {
+            if ('__TAURI_INTERNALS__' in window) return loadSave(id)
+            const snapshot = await request<Snapshot>({operation: 'load', id})
+            revision = snapshot.revision
+            return snapshot.contents
+        },
+        async write(contents: string): Promise<void> {
+            if ('__TAURI_INTERNALS__' in window) return invoke('write_game_save', {slot: id, contents})
+            if (revision === undefined) throw new Error('Save has not been loaded')
+            const result = await request<{revision: number}>({operation: 'write', id, contents, revision})
+            revision = result.revision
+        },
+    }
 }
 
-export async function writeSave(slot: string, contents: string): Promise<void> {
-    if ('__TAURI_INTERNALS__' in window) await invoke('write_game_save', {slot, contents})
-    else await stored('saves', true, store => store.put(contents, slot))
-}
+interface RosterEntry { profile: CharacterProfile, preview: string }
 
-export async function listProfiles(): Promise<CharacterProfile[]> {
-    const profiles: CharacterProfile[] = '__TAURI_INTERNALS__' in window
-        ? await invoke('list_character_profiles') : await stored('profiles', false, store => store.getAll())
-    return profiles.sort((a, b) => a.createdAt - b.createdAt)
+export async function listProfiles(previews?: Map<string, string>): Promise<CharacterProfile[]> {
+    if ('__TAURI_INTERNALS__' in window) {
+        const profiles = await invoke<CharacterProfile[]>('list_character_profiles')
+        return profiles.sort((a, b) => a.createdAt - b.createdAt)
+    }
+    const {profiles} = await request<{profiles: RosterEntry[]}>({operation: 'list'})
+    return profiles.map(({profile, preview}) => {
+        previews?.set(profile.id, preview)
+        return profile
+    })
 }
 
 export async function deleteProfile(id: string): Promise<void> {
     if (!/^char-[a-zA-Z0-9_-]{1,59}$/.test(id)) throw new Error('Invalid character profile ID')
-    if ('__TAURI_INTERNALS__' in window) {
-        await invoke('delete_character_profile', {id})
-        return
-    }
-    const db = await database()
-    try {
-        await new Promise<void>((resolve, reject) => {
-            const tx = db.transaction(['profiles', 'saves'], 'readwrite')
-            tx.objectStore('saves').delete(id)
-            tx.objectStore('profiles').delete(id)
-            tx.oncomplete = () => resolve()
-            tx.onerror = () => reject(tx.error)
-            tx.onabort = () => reject(tx.error || new Error('Character deletion aborted'))
-        })
-    } finally { db.close() }
+    if ('__TAURI_INTERNALS__' in window) return invoke('delete_character_profile', {id})
+    await request({operation: 'delete', id})
 }
 
 export async function createProfile(name: string, gm: boolean, classKey: CharacterProfile['classKey'],
-    gender: 'M' | 'F' = 'M', {authoring = false, godmode = false, initialSave}: {
-        authoring?: boolean, godmode?: boolean, initialSave?: string
+    gender: 'M' | 'F' = 'M', {authoring = false, godmode = false}: {
+        authoring?: boolean, godmode?: boolean
     } = {}): Promise<CharacterProfile> {
     if (gender !== 'M' && gender !== 'F') throw new Error('Invalid character gender')
     name = name.trim()
@@ -84,21 +87,9 @@ export async function createProfile(name: string, gm: boolean, classKey: Charact
     const profile = {id: 'char-' + Array.from(bytes, value => value.toString(16).padStart(2, '0')).join(''),
         name, gm, ...(gm ? {authoring} : {godmode}), classKey, gender, createdAt: Date.now()}
     if ('__TAURI_INTERNALS__' in window) {
-        if (initialSave !== undefined) throw new Error('Checkpoint restore requires the local development browser')
         await invoke('write_character_profile', {profile})
-    } else if (initialSave === undefined) {
-        await stored('profiles', true, store => store.add(profile, profile.id))
     } else {
-        const db = await database()
-        try {
-            await new Promise<void>((resolve, reject) => {
-                const tx = db.transaction(['profiles', 'saves'], 'readwrite')
-                tx.objectStore('profiles').add(profile, profile.id)
-                tx.objectStore('saves').add(initialSave, profile.id)
-                tx.oncomplete = () => resolve()
-                tx.onabort = () => reject(tx.error || new Error('Checkpoint restore aborted'))
-            })
-        } finally { db.close() }
+        await request({operation: 'create', id: profile.id, profile})
     }
     return profile
 }

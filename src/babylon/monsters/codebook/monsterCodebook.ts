@@ -1,7 +1,7 @@
 import { MonsterCatalog } from '@/data/monsterCatalog'
 import { MonsterModel } from '@/babylon/monsters/monsterModel'
 import { MonsterBonesAnims } from '@/babylon/monsters/codebook/monsterBonesAnims'
-import { MonsterTemplates } from '@/babylon/monsters/codebook/monsterTemplates'
+import { type MonsterTemplate, MonsterTemplates } from '@/babylon/monsters/codebook/monsterTemplates'
 import { BabylonUtils } from '@/babylon/utils'
 import { Matrix, Vector3 } from '@babylonjs/core'
 import { HUMAN_MODEL_SCALE } from '@/babylon/character/humanModelRig'
@@ -66,7 +66,7 @@ export const MonsterCodebook = {
         if (model.template.meshName === MonsterTemplates.GREAT_BAT.meshName) {
             MonsterBonesAnims.initBat(model)
         }
-        if (templateId === MonsterTemplates.GRAY_WOLF.id) {
+        if (model.template.meshName === MonsterTemplates.GRAY_WOLF.meshName) {
             MonsterBonesAnims.initWolf(model)
         }
     },
@@ -283,6 +283,12 @@ function createBatType(id: number, templateId: number, attackEffect?: MonsterAtt
     return type
 }
 
+function createWolfType(id: number, template: MonsterTemplate) {
+    const size = template.scale.y / MonsterTemplates.GRAY_WOLF.scale.y
+    return new MonsterType(id, MonsterGroups.WOLVES, template.id, 0.5 * size, 1.15 * size, 2.4 / size,
+        null, null, null, WeaponSoundTypes.BONE, BodySoundTypes.SOFT, null, '', null)
+}
+
 export const MonsterTypes = {
     // SKELETON MELEE
     SKELETON: new MonsterType(
@@ -489,8 +495,8 @@ export const MonsterTypes = {
     GREAT_BAT: createBatType(100, MonsterTemplates.GREAT_BAT.id),
     VAMPIRE_BAT: createBatType(101, MonsterTemplates.VAMPIRE_BAT.id),
     LIGHTNING_BAT: createBatType(102, MonsterTemplates.LIGHTNING_BAT.id, 'batLightning'),
-    GRAY_WOLF: new MonsterType(110, MonsterGroups.WOLVES, MonsterTemplates.GRAY_WOLF.id, 0.5, 1.15, 2.4,
-        null, null, null, WeaponSoundTypes.BONE, BodySoundTypes.SOFT, null, '', null),
+    GRAY_WOLF: createWolfType(110, MonsterTemplates.GRAY_WOLF),
+    BLACK_WOLF: createWolfType(111, MonsterTemplates.BLACK_WOLF),
 
     // CAT TYPES
     HOUSE_CAT: new MonsterType(1001, MonsterGroups.CAT, 1001, 0.6, 1, 6, null, null, null, WeaponSoundTypes.BONE, BodySoundTypes.SOFT, null, MonsterSoundTypes.CAT, null),
