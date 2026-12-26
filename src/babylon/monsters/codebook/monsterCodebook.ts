@@ -286,7 +286,7 @@ function createBatType(id: number, templateId: number, attackEffect?: MonsterAtt
 function createWolfType(id: number, template: MonsterTemplate) {
     const size = template.scale.y / MonsterTemplates.GRAY_WOLF.scale.y
     return new MonsterType(id, MonsterGroups.WOLVES, template.id, 0.5 * size, 1.15 * size, 2.4 / size,
-        null, null, null, WeaponSoundTypes.BONE, BodySoundTypes.SOFT, null, '', null)
+        null, null, null, WeaponSoundTypes.BONE, BodySoundTypes.SOFT, null, MonsterSoundTypes.WOLF, null, 2.5, MonsterAttackSoundTypes.WOLF)
 }
 
 export const MonsterTypes = {

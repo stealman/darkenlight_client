@@ -7,12 +7,14 @@ function loadModule(file, dependencies) {
     return loadTsWithStubs('src/' + file, dependencies, ['./worldMessageHandlers'])
 }
 
-test('visible monster skills log one cast and public buff messages update every recipient independently', async () => {
+test('visible Blood Lust plays and logs once per cast while buffs update each recipient independently', async () => {
     const log = []
+    const sounds = []
     const t = (key, params) => key === 'activityLog.monsterSkill' ? [params.caster, params.skill] : key
     const deps = {
         '@/i18n': {t}, '@/data/myPlayer': {MyPlayer: {worldId: 7}},
         '@/data/activityLogManager': {ActivityLogManager: {add: entry => log.push(entry)}},
+        '@/babylon/audio/audioManager': {AudioManager: {playBloodLustSound: pos => sounds.push(pos)}},
         '@/babylon/npc/npcManager': {NpcManager: {guards: new Map()}},
     }
     deps['@/data/affects'] = loadModule('data/affects.ts', deps)
@@ -24,6 +26,7 @@ test('visible monster skills log one cast and public buff messages update every 
         mobType: {name}, insideView, nameDisplayTime: 0, publiclyVisibleAffects: new Map(),
     })
     const leader = monster('Leader', true)
+    leader.pos = {x: 12, y: 0, z: 7}
     const hunter = monster('Hunter', false)
     MonsterManager.monsters.set(1, leader)
     MonsterManager.monsters.set(2, hunter)
@@ -31,17 +34,21 @@ test('visible monster skills log one cast and public buff messages update every 
     const buff = (tgt, p) => ({t: 45, d: {tp: 'M', id: 12, tgt, p}})
     await MessageProcessor.processResponse([cast(1, 8), cast(2, 7), cast(1, 7), buff(1, 1), buff(2, 1)])
     assert.deepEqual(log, [['Leader', 'affects.bloodLustName']])
-    assert.ok(leader.nameDisplayTime > Date.now())
-    assert.equal(leader.nameWithAffects, 'Leader · affects.bloodLustName')
+    assert.deepEqual(sounds, [leader.pos])
+    assert.equal(leader.nameDisplayTime, 0)
+    assert.equal(hunter.nameDisplayTime, 0)
+    assert.ok(leader.bloodLustStartedAt > 0)
     assert.equal(hunter.publiclyVisibleAffects.get(12).p, 1)
     await MessageProcessor.processResponse([buff(1, 0)])
     assert.equal(leader.publiclyVisibleAffects.has(12), false)
-    assert.equal(leader.nameWithAffects, undefined)
+    assert.equal(leader.bloodLustStartedAt, 0)
     leader.consumePubliclyVisibleAffects([{tp: 12, p: 1}])
-    assert.equal(leader.nameWithAffects, 'Leader · affects.bloodLustName')
+    assert.equal(leader.publiclyVisibleAffects.has(12), true)
+    assert.equal(leader.nameDisplayTime, 0)
     leader.consumePubliclyVisibleAffects([])
-    assert.equal(leader.nameWithAffects, undefined)
+    assert.equal(leader.publiclyVisibleAffects.has(12), false)
     assert.equal(hunter.publiclyVisibleAffects.has(12), true)
+    assert.deepEqual(sounds, [leader.pos])
 })
 
 test('monster aggro message routes to the private overlay alert', async () => {

@@ -10,7 +10,7 @@ import { StepMarksRenderer } from '@/babylon/world/stepMarksRenderer'
 import { MyPlayer } from '@/data/myPlayer'
 import { Arrow, ArrowsManager } from '@/babylon/world/arrowsManager'
 import { AttackableBasicTO, AutoAttackResultMessage } from '@/network/messageIfs'
-import { AffectGroups, monsterNameAffects, PubliclyVisibleAffect } from '@/data/affects'
+import { AffectGroups, PubliclyVisibleAffect } from '@/data/affects'
 import { EffectTarget } from '@/babylon/gfx/characterEffect'
 import { GfxManager } from '@/babylon/gfx/gfxManager'
 import { HitSparkEffect } from '@/babylon/gfx/hitSparkEffect'
@@ -61,7 +61,6 @@ export class Monster implements Attackable, EffectTarget {
     nameDisplayTime: number = 0
     occludedNameUntil = 0
     nextNameProbe = 0
-    nameWithAffects?: string
     bloodLustStartedAt = 0
     nextIdleSoundAt: number = 0
     publiclyVisibleAffects: Map<number, PubliclyVisibleAffect> = new Map<number, PubliclyVisibleAffect>()
@@ -302,7 +301,6 @@ export class Monster implements Attackable, EffectTarget {
 
     consumePubliclyVisibleAffects(affects: [{tp: number, p: number}]) {
         this.publiclyVisibleAffects.clear()
-        this.nameWithAffects = undefined
         this.bloodLustStartedAt = 0
         for (const aff of affects) this.setPubliclyVisibleAffect(aff.tp, aff.p, false)
     }
@@ -313,11 +311,6 @@ export class Monster implements Attackable, EffectTarget {
 
         // A visibility snapshot restores the aura without announcing a new cast.
         if (id === AffectGroups[12].id && live) this.bloodLustStartedAt = power > 0 ? Date.now() : 0
-        if (!monsterNameAffects.some(group => group.id === id)) return
-        if (power > 0) this.nameDisplayTime = Math.max(this.nameDisplayTime, Date.now() + 2500)
-        const labels = monsterNameAffects.filter(group => this.publiclyVisibleAffects.has(group.id))
-        this.nameWithAffects = labels.length
-            ? [this.mobType.name, ...labels.map(group => group.getNameLocalized())].join(' · ') : undefined
     }
 
     removeModel() {

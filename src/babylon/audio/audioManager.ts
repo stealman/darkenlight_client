@@ -39,6 +39,7 @@ export const AudioManager = {
     footStepSounds: new Map<string, Sound>(),
     deathRattleSounds: new Map<string, Sound>(),
     monsterAttackSounds: new Map<string, Sound>(),
+    bloodLustSound: null as Sound | null,
     monsterIdleSounds: new Map<number, Sound>(),
     ambientSounds: new Map<object, Sound>(),
     staticObjectSounds: new Map<string, Sound>(),
@@ -148,6 +149,7 @@ export const AudioManager = {
         this.loadDeathRattleSound(MonsterSoundTypes.WRAITH, "death-wraith.ogg", scene, { volume: 0.6, playbackRate: 1 } );
         this.loadDeathRattleSound(MonsterSoundTypes.SPIDER, "death-spider.ogg", scene, { volume: 1, playbackRate: 1 } );
         this.loadDeathRattleSound(MonsterSoundTypes.RAT, "death-rat.ogg", scene, { volume: 0.75, playbackRate: 1 } );
+        this.loadDeathRattleSound(MonsterSoundTypes.WOLF, 'death-wolf.ogg', scene, {volume: 0.75, playbackRate: 1})
         this.loadMonsterAttackSound(MonsterAttackSoundTypes.WRAITH, "att-wraith.ogg", scene, { volume: 0.75, playbackRate: 1 } );
         this.loadMonsterAttackSound(MonsterAttackSoundTypes.RAT, "att-rat.ogg", scene, { volume: 0.51, playbackRate: 1 } );
 
@@ -411,6 +413,8 @@ export const AudioManager = {
         this.loadSoundArray(this.boneHitSounds, ['hit-bone1.ogg'], 'boneHitSound', scene, {volume: 0.6, playbackRate: 1})
         this.loadMonsterAttackSound(MonsterAttackSoundTypes.FLAME, 'common-att-flame.ogg', scene, {volume: 0.75, playbackRate: 1})
         this.loadMonsterAttackSound(MonsterAttackSoundTypes.SPIDER, 'att-spider.ogg', scene, {volume: 0.75, playbackRate: 1})
+        this.loadMonsterAttackSound(MonsterAttackSoundTypes.WOLF, 'att-wolf.ogg', scene, {volume: 0.75, playbackRate: 1})
+        this.bloodLustSound = new Sound('bloodLust', this.BASE_PATH_MONSTER + 'efect_bloodlust.ogg', scene, undefined, {volume: 0.75})
         this.loadMonsterAttackSound(MonsterAttackSoundTypes.LIGHTNING, 'common-att-lightning.ogg', scene, {volume: 1.035, playbackRate: 1})
     },
 
@@ -811,6 +815,10 @@ export const AudioManager = {
         if (this.heartBeatSound && this.heartBeatSound['loaded'] && !this.heartBeatSound.isPlaying) {
             this.heartBeatSound.play();
         }
+    },
+
+    playBloodLustSound(position?: Vector3) {
+        this.playSoundAt(this.bloodLustSound, position)
     },
 
     playMonsterAttack(type: string | null, position?: Vector3) {

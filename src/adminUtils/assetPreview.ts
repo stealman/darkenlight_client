@@ -229,6 +229,7 @@ export async function installAssetPreview(
     }
     cast.onclick = () => {
         if (monster?.type !== MonsterTypes.KOBOLD_PACK_LEADER) return
+        AudioManager.playBloodLustSound()
         bloodLustEffect ??= createBloodLustEffect(scene, [monster, ...allies].map(model => ({
             node: model.node, height: model.type.boxHeight,
         })), symbol())

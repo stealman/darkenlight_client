@@ -200,8 +200,7 @@ export class OverlayLabels {
                         time,
                         selected ? TargetSelector.selectedTime : time,
                     )
-                    const name = monster.nameWithAffects ?? monster.mobType.name
-                    this.renderName(pos, name, monster.getRelationToMyPlayer(), true, scale, alpha, monster.dangerColor)
+                    this.renderName(pos, monster.mobType.name, monster.getRelationToMyPlayer(), true, scale, alpha, monster.dangerColor)
                 }
             }
         })

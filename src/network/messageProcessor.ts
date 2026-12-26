@@ -294,6 +294,7 @@ export const MessageProcessor = {
         if (data.worldId !== MyPlayer.worldId) return
         const caster = MonsterManager.monsters.get(data.id) ?? NpcManager.guards.get(data.id)
         if (!caster || !caster.insideView) return
+        if (data.skill === 'bloodLust') AudioManager.playBloodLustSound(caster.pos)
         ActivityLogManager.add(t('activityLog.monsterSkill', {
             caster: caster.getName(), skill: t(`affects.${data.skill}Name`),
         }), undefined, undefined, {combat: true})

@@ -18,6 +18,7 @@ export const MonsterSoundTypes = {
     WRAITH: 'WRAITH',
     SPIDER: 'SPIDER',
     RAT: 'RAT',
+    WOLF: 'WOLF',
     CAT: 'CAT',
     DEER: 'DEER',
 }
@@ -26,6 +27,7 @@ export const MonsterAttackSoundTypes = {
     WRAITH: 'WRAITH',
     SPIDER: 'SPIDER',
     RAT: 'RAT',
+    WOLF: 'WOLF',
     FLAME: 'FLAME',
     LIGHTNING: 'LIGHTNING',
 }
