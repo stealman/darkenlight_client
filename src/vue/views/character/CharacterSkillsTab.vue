@@ -145,7 +145,7 @@ import {SkillDefinitions, skillRankTranslationKeys} from '@/data/skills/skillDef
 import type {SkillCategoryKey, SkillDefinition} from '@/data/skills/skillDefinitions'
 import { TooltipOverlayManager } from '@/gui/tooltipOverlayManager'
 import { magicWeaponBonusPercent, spellBaseBonusPercent } from '@game/game/mechanics/magic'
-import { getBandageRules, PowerStrikeDamageBonusPercentPerRank } from '@game/character/skills/skillSet'
+import { getBandageRules, PowerStrikeDamageBonusPercentPerRank, PreciseShotDamageBonusPercentPerRank } from '@game/character/skills/skillSet'
 
 const { locale, t } = useI18n()
 const productionBonusParts = (skill: string) => t(`skills.bonuses.${skill}`, {percent: '{percent}'}).split('{percent}')
@@ -194,9 +194,9 @@ const getSkillBonusValue = (skill: SkillDefinition, rank: number, progress?: Ski
     const bonusPercentPerRank = (campingRestingRegenBonus
         ? progress?.restingRegenBonusPercentPerRank
         : powerStrikeDamageBonus ? progress?.powerStrikeDamageBonusPercentPerRank ?? PowerStrikeDamageBonusPercentPerRank
-        : preciseShotDamageBonus ? progress?.preciseShotDamageBonusPercentPerRank
+        : preciseShotDamageBonus ? progress?.preciseShotDamageBonusPercentPerRank ?? PreciseShotDamageBonusPercentPerRank
         : armorBonus ? progress?.armorBonusPercentPerRank : progress?.weaponAttackBonusPercentPerRank)
-        ?? (campingRestingRegenBonus ? 25 : preciseShotDamageBonus ? 7.5 : 15)
+        ?? (campingRestingRegenBonus ? 25 : 15)
     return {
         percentage: bandageHealingBonus
             ? `${progress?.bandageHealingAmountMinimum ?? rank}–${progress?.bandageHealingAmountMaximum ?? rank * 2}`

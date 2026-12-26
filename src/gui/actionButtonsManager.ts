@@ -13,7 +13,7 @@ import type { SkillSetTO } from '@/network/messageIfs'
 import { PowerStrike, PreciseShot } from '@/network/messages'
 import { GameClasses } from '@/data/gameClass'
 import { WeaponCategories } from '@/data/items/item'
-import { getBandageRules, PowerStrikeDamageBonusPercentPerRank } from '@game/character/skills/skillSet'
+import { getBandageRules, PowerStrikeDamageBonusPercentPerRank, PreciseShotDamageBonusPercentPerRank } from '@game/character/skills/skillSet'
 import type { Attackable } from '@/GameManager'
 
 const powerStrikeIconSuffixByWeaponCategory: Partial<Record<string, string>> = {
@@ -800,7 +800,7 @@ export const ActionButtonsManager = {
         const preciseShot = actionName === CharacterActions.PRECISE_SHOT.name
         const progress = preciseShot ? MyPlayer.myChar?.skillSet?.preciseShot : MyPlayer.myChar?.skillSet?.powerStrike
         const bonus = preciseShot
-            ? progress?.preciseShotDamageBonusPercent ?? (progress?.rank ?? 0) * (progress?.preciseShotDamageBonusPercentPerRank ?? 7.5)
+            ? progress?.preciseShotDamageBonusPercent ?? (progress?.rank ?? 0) * (progress?.preciseShotDamageBonusPercentPerRank ?? PreciseShotDamageBonusPercentPerRank)
             : progress?.powerStrikeDamageBonusPercent ?? (progress?.rank ?? 0) * (progress?.powerStrikeDamageBonusPercentPerRank ?? PowerStrikeDamageBonusPercentPerRank)
         return t(action.descKey, {bonus})
     },
