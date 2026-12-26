@@ -122,6 +122,8 @@ export const MonsterBonesAnims = {
         if (model.template.id === MonsterTemplates.VENOMOUS_SPIDER.id) {
             const rearStrike = model.attackAnims[1]
             model.venomSpitAnim = model.template.getAnimationClip('Venom Spit', rearStrike.fromFrame, rearStrike.toFrame)
+        }
+        if (model.venomSpitAnim || model.type.attackEffect === 'frostBite') {
             model.headBone = model.skeleton.bones.find(bone => bone.name === 'Head')!
         }
         model.deadAnim = fall(model.template.getAnimationClip('Death Collapse', 300, 375), 346, 'Body')

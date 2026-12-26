@@ -411,6 +411,7 @@ export class MonsterModel implements EquipBearer {
         const dx = target.x - origin.x, dz = target.z - origin.z
         const distance = Math.hypot(dx, dz) || 1
         origin.addInPlaceFromFloats(dx * mouthForward / distance, mouthHeight, dz * mouthForward / distance)
+        if (kind === 'frostBite') target.subtractToRef(origin, direction).normalize()
     }
 
     doAttackAnimation(effect?: MonsterAttackEffectKind, playAttackSound = true) {

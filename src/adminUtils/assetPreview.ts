@@ -994,7 +994,8 @@ export async function installAssetPreview(
                         }
                     },
                     mouth: (target, position, direction) => model.readAttackEffectMouth(kind, target, position, direction),
-                    onLaunch: isLightning ? () => AudioManager.playMonsterAttack(MonsterAttackSoundTypes.LIGHTNING) : undefined,
+                    onLaunch: isLightning ? () => AudioManager.playMonsterAttack(MonsterAttackSoundTypes.LIGHTNING)
+                        : kind === 'frostBite' ? () => AudioManager.playMonsterAttack(MonsterAttackSoundTypes.ICE) : undefined,
                     onImpact: isLightning ? () => {
                         if (comparison?.model?.isEnabled()) AudioManager.playWeaponHit(model.type.weaponSoundType, BodySoundTypes.HARD)
                     } : undefined,

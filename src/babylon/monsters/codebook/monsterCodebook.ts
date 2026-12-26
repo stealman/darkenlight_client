@@ -207,6 +207,7 @@ export const MonsterGroups = {
     GIANT_RATS: new MonsterGroup(61, 'Giant Rats'),
     BATS: new MonsterGroup(62, 'Bats'),
     WOLVES: new MonsterGroup(63, 'Wolves', true),
+    WINTER_SPIDERS: new MonsterGroup(64, 'Winter Spiders'),
     CAT: new MonsterGroup(1000, 'Cat'),
     DEERS: new MonsterGroup(1100, 'Deers', true),
     SHEEPS: new MonsterGroup(1200, 'Sheeps'),
@@ -248,10 +249,11 @@ const KOBOLD_PRIMITIVE_MELEE_GRIPS = new Map<number, {position: Vector3, rotatio
 ])
 const SLOW_DEATH_ANIM_SPEED = 1.4
 
-function createGreatSpiderType(id: number, templateId: number, boxSize: number, boxHeight: number, walkAnimSpeed: number) {
-    return new MonsterType(
+function createSpiderType(id: number, templateId: number, boxSize: number, boxHeight: number, walkAnimSpeed: number,
+                          group = MonsterGroups.GREAT_SPIDERS, attackEffect?: MonsterAttackEffectKind) {
+    const type = new MonsterType(
         id,
-        MonsterGroups.GREAT_SPIDERS,
+        group,
         templateId,
         boxSize,
         boxHeight,
@@ -267,6 +269,8 @@ function createGreatSpiderType(id: number, templateId: number, boxSize: number, 
         0.7,
         MonsterAttackSoundTypes.SPIDER,
     )
+    type.attackEffect = attackEffect
+    return type
 }
 
 function createRatType(id: number, templateId: number, attackEffect?: MonsterAttackEffectKind) {
@@ -485,10 +489,13 @@ export const MonsterTypes = {
         null,
     ),
 
-    GREAT_SPIDER: createGreatSpiderType(80, MonsterTemplates.GREAT_SPIDER.id, 0.5, 0.9, 1.5),
-    GREAT_SPIDER_HATCHLING: createGreatSpiderType(81, MonsterTemplates.GREAT_SPIDER_HATCHLING.id, 0.25, 0.5, 3),
-    VENOMOUS_SPIDER: createGreatSpiderType(82, MonsterTemplates.VENOMOUS_SPIDER.id, 0.55, 0.9, 1.75),
-    CAVE_SPIDER: createGreatSpiderType(83, MonsterTemplates.CAVE_SPIDER.id, 0.6, 0.91, 1.5),
+    GREAT_SPIDER: createSpiderType(80, MonsterTemplates.GREAT_SPIDER.id, 0.5, 0.9, 1.5),
+    GREAT_SPIDER_HATCHLING: createSpiderType(81, MonsterTemplates.GREAT_SPIDER_HATCHLING.id, 0.25, 0.5, 3),
+    VENOMOUS_SPIDER: createSpiderType(82, MonsterTemplates.VENOMOUS_SPIDER.id, 0.55, 0.9, 1.75),
+    CAVE_SPIDER: createSpiderType(83, MonsterTemplates.CAVE_SPIDER.id, 0.6, 0.91, 1.5),
+    WINTER_SPIDER: createSpiderType(84, MonsterTemplates.WINTER_SPIDER.id, 0.66, 1, 1.5, MonsterGroups.WINTER_SPIDERS),
+    FROST_SPIDER: createSpiderType(85, MonsterTemplates.FROST_SPIDER.id, 0.66, 1, 1.5, MonsterGroups.WINTER_SPIDERS, 'frostBite'),
+    ICE_SPIDER: createSpiderType(86, MonsterTemplates.ICE_SPIDER.id, 0.72, 1.09, 1.5, MonsterGroups.WINTER_SPIDERS, 'frostBite'),
     GIANT_RAT: createRatType(90, MonsterTemplates.GIANT_RAT.id),
     SHADOW_RAT: createRatType(91, MonsterTemplates.SHADOW_RAT.id),
     FIRE_RAT: createRatType(92, MonsterTemplates.FIRE_RAT.id, 'fireBreath'),

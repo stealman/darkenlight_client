@@ -139,6 +139,7 @@ export class Monster implements Attackable, EffectTarget {
         const impactDuration = dur * MONSTER_ATTACK_IMPACT_PROGRESS
         const effect = venom ? 'venomSpit' : this.mobType.attackEffect
         const releaseSound = effect === 'fireBreath' ? MonsterAttackSoundTypes.FLAME
+            : effect === 'frostBite' ? MonsterAttackSoundTypes.ICE
             : effect === 'batLightning' ? MonsterAttackSoundTypes.LIGHTNING : undefined
         if (!effect && this.isWeaponRanged()) {
             const dist = Vector3.Distance(this.pos, target.pos)
@@ -165,7 +166,7 @@ export class Monster implements Attackable, EffectTarget {
                 ? origin => AudioManager.playMonsterAttack(releaseSound, origin)
                 : undefined,
             visible: () => this.insideView || target.insideView,
-            groundHeight: effect === 'batLightning' ? Utils.sampleLoadedGroundY : undefined,
+            groundHeight: Utils.sampleLoadedGroundY,
         }) : undefined
     }
 

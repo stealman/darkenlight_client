@@ -9,11 +9,11 @@ export interface CavernWorldSpawn {
     ct?: number
 }
 
-const GREAT_SPIDER_GROUP_ID = 60
-const GREAT_SPIDER_TYPE_IDS = new Set([80, 81, 82, 83])
+const SPIDER_GROUP_IDS = new Set([60, 64])
+const SPIDER_TYPE_IDS = new Set([80, 81, 82, 83, 84, 85, 86])
 
 export function extractCavernSpiderSpawns(spawns: readonly CavernWorldSpawn[] | undefined): CavernSpiderSpawn[] {
-    return (spawns ?? []).filter(spawn => spawn.grp === GREAT_SPIDER_GROUP_ID
-        || spawn.mtp !== undefined && GREAT_SPIDER_TYPE_IDS.has(spawn.mtp))
+    return (spawns ?? []).filter(spawn => spawn.grp !== undefined && SPIDER_GROUP_IDS.has(spawn.grp)
+        || spawn.mtp !== undefined && SPIDER_TYPE_IDS.has(spawn.mtp))
         .map(spawn => ({x: spawn.x, z: spawn.z, range: spawn.spr ?? 0, count: spawn.ct ?? 1}))
 }

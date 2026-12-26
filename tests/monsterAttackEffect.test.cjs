@@ -217,6 +217,38 @@ test('bat lightning flashes and sends glowing arcs around the target even when t
     }
 })
 
+test('frost bite only shatters on contact and freezes the sampled ground until its tail ends', async () => {
+    const core = await import('@babylonjs/core/index.js')
+    const engine = new core.NullEngine()
+    const scene = new core.Scene(engine)
+    const {FrostBiteEffect} = loadTsWithStubs('src/babylon/gfx/frostBiteEffect.ts', {
+        '@babylonjs/core': core,
+        '@/babylon/scene/lighting/impactLighting': loadTsWithStubs('src/babylon/scene/lighting/impactLighting.ts', {'@babylonjs/core': core}),
+        './elementalWeaponWisps': {ElementalWeaponWisps: class {update() {} dispose() {}}},
+    }, ['./elementalWeaponParticles', './elementalGroundImpact'])
+    const origin = new core.Vector3(0, .4, 0), target = new core.Vector3(1, .9, 0)
+    try {
+        for (const interrupted of [true, false]) {
+            const effect = new FrostBiteEffect(scene, () => .1)
+            effect.charge(origin, .5, core.Vector3.Right())
+            effect.launch(origin, target)
+            effect.emit(.75, origin, target)
+            effect.finish(target, interrupted ? undefined : 180)
+            const ice = scene.getMeshByName('elementalImpactGround-water')
+            assert.equal(!!ice, !interrupted)
+            assert.equal(scene.particleSystems.some(p => p.name === 'elementalImpact-water-shard'), !interrupted)
+            if (ice) assert.ok(Math.abs(ice.getVerticesData(core.VertexBuffer.PositionKind)[1] - .125) < .001)
+            assert.equal(effect.updateTail(300), !interrupted)
+            assert.equal(effect.updateTail(1050), false)
+            effect.dispose()
+            assert.equal(scene.getMeshByName('elementalImpactGround-water'), null)
+        }
+    } finally {
+        scene.dispose()
+        engine.dispose()
+    }
+})
+
 test('venom releases earlier for a 30% slower flight and splashes at combat impact', t => {
     const {play, frame, events, observers, clear} = fixture(t)
     const venom = play('venomSpit')

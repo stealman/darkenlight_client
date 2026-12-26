@@ -2,6 +2,7 @@ import { Vector3, type Observer, type Scene } from '@babylonjs/core'
 import type { MeshAnimation } from '@/babylon/animations/animation'
 import { BatLightningEffect } from './batLightningEffect'
 import { FireBreathEffect } from './fireBreathEffect'
+import { FrostBiteEffect } from './frostBiteEffect'
 import { VenomSpitEffect } from './venomSpitEffect'
 import { MONSTER_ATTACK_IMPACT_PROGRESS } from '@game/game/mechanics/constants'
 import type { GroundHeight } from './lightningGroundSparks'
@@ -38,6 +39,11 @@ export const MonsterAttackEffects = {
         release: 0.31, tailDuration: 730, mouthForward: 0.18, mouthHeight: -0.01,
         previewTarget: new Vector3(1.12, 0.27, 0), previewCameraAlpha: -Math.PI / 2.4, previewCameraRadius: 3.8,
         create: scene => new FireBreathEffect(scene),
+    },
+    frostBite: {
+        release: 0.49, tailDuration: 880, mouthForward: .15, mouthHeight: -.035,
+        previewTarget: new Vector3(0, .43, .86), previewCameraAlpha: -Math.PI / 5, previewCameraRadius: 5.2,
+        create: (scene, groundHeight) => new FrostBiteEffect(scene, groundHeight),
     },
     batLightning: {
         release: 0.425, tailDuration: 1250, mouthForward: 0, mouthHeight: 0,

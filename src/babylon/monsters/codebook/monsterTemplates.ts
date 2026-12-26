@@ -277,8 +277,8 @@ function createZombieTemplate(id: number, scale: number, albedo = 'zombie.jpg') 
     return new MonsterTemplate(id, 'zombies', 'zombie', albedo, 'zombie-normal', scale, null, 1.4)
 }
 
-function createGreatSpiderTemplate(id: number, albedo: string, scale: number) {
-    return new MonsterTemplate(id, 'arachnids', 'great-spider', albedo, 'great-spider-normal', scale, null, 1.4)
+function createGreatSpiderTemplate(id: number, albedo: string, scale: number, emissive: string | null = null) {
+    return new MonsterTemplate(id, 'arachnids', 'great-spider', albedo, 'great-spider-normal', scale, emissive, 1.4)
 }
 
 function createRatTemplate(id: number, albedo: string) {
@@ -328,6 +328,9 @@ export const MonsterTemplates = {
     GREAT_SPIDER_HATCHLING: createGreatSpiderTemplate(45, 'great-spider.jpg', 0.9),
     VENOMOUS_SPIDER: createGreatSpiderTemplate(46, 'great-spider-venomous.jpg', 1.55),
     CAVE_SPIDER: createGreatSpiderTemplate(50, 'great-spider-golden.jpg', 1.7),
+    WINTER_SPIDER: createGreatSpiderTemplate(54, 'winter-spider.jpg', 1.87),
+    FROST_SPIDER: createGreatSpiderTemplate(55, 'frost-spider.jpg', 1.87),
+    ICE_SPIDER: createGreatSpiderTemplate(56, 'ice-spider.jpg', 2.04, 'ice-spider-emissive'),
     GIANT_RAT: createRatTemplate(47, 'rat.jpg'),
     SHADOW_RAT: createRatTemplate(48, 'rat-shadow.jpg'),
     FIRE_RAT: createRatTemplate(49, 'rat-fire.jpg'),

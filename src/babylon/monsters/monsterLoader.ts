@@ -176,6 +176,15 @@ export const MonsterLoader = {
         if (mobType === MonsterTemplates.BLACK_WOLF) {
             // Cool the warm grey fur while keeping its light and dark markings.
             material.albedoColor.set(0.085, 0.1, 0.125)
+        } else if (mobType === MonsterTemplates.WINTER_SPIDER) {
+            material.albedoColor.set(1.45, 1.85, 2.35)
+        } else if (mobType === MonsterTemplates.FROST_SPIDER) {
+            material.albedoColor.set(1.2, 1.4, 1.55)
+            material.roughness = .57
+        } else if (mobType === MonsterTemplates.ICE_SPIDER) {
+            material.albedoColor.set(1.6, 1.95, 2.25)
+            material.roughness = .32
+            material.emissiveIntensity = 1.35
         }
 
         if (mobType.normalTextureName) {
