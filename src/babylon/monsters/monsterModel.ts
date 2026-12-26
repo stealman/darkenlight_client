@@ -545,11 +545,16 @@ export class MonsterModel implements EquipBearer {
     }
 
     setHasAggro(hasAggro: boolean) {
+        if (this.hasAggro === hasAggro) return
         this.hasAggro = hasAggro
-        if (hasAggro && this.initialized) {
+        if (!this.initialized || this.isDying) return
+        if (hasAggro) {
             this.leaveIdleBody()
             this.useAnimatedSunCaster()
         }
+        // Change a settled stance immediately, but let movement and attacks finish.
+        const previousIdle = hasAggro ? this.idleAnim : this.combatIdleAnim
+        if (this.combatIdleAnim && previousIdle?.running && previousIdle.weightChange >= 0) this.doIdle()
     }
 
     setSelectedVisual(selected: boolean) {

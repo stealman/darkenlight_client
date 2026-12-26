@@ -1479,6 +1479,7 @@ test('confirmed enchanted hits trigger elemental splashes and reuse monster atta
     const enchant = {element: 'water', percent: 18}
     for (const entity of [new Character(), new Monster()]) {
         target = entity
+        sounds.length = 0
         const splashCount = () => effects.filter(effect => effect instanceof ElementalWeaponImpactEffect).length
         const before = splashCount()
         for (const h of ['m', 'b']) {
@@ -1486,13 +1487,14 @@ test('confirmed enchanted hits trigger elemental splashes and reuse monster atta
         }
         finishAutoAttack.call(actor, {res: {h: 'h', ed: {elements: {water: 8}}, tgt: {hpp: 90}}})
         assert.equal(splashCount(), before)
+        assert.deepEqual(sounds, [])
         finishAutoAttack.call(actor, {res: {h: 'h', el: enchant, tgt: {hpp: 80}}})
         assert.equal(splashCount(), before + 1)
+        assert.deepEqual(sounds, [{sound: AudioManager.monsterAttackSounds.get(MonsterAttackSoundTypes.ICE), position: target.pos}])
         const splash = effects.findLast(effect => effect instanceof ElementalWeaponImpactEffect)
         assert.equal(splash.target, target)
         assert.equal(splash.enchant, enchant)
     }
-    assert.deepEqual(sounds, [])
 
     Settings.setDetailLevel('LOW')
     const before = effects.length
@@ -1513,7 +1515,8 @@ test('confirmed enchanted hits trigger elemental splashes and reuse monster atta
     actor.attackEffect = undefined
     for (const [element, type, filename] of [
         ['fire', MonsterAttackSoundTypes.FLAME, 'common-att-flame.ogg'],
-        ['nature', MonsterAttackSoundTypes.SPIDER, 'att-spider.ogg'],
+        ['water', MonsterAttackSoundTypes.ICE, 'common-att-ice.ogg'],
+        ['nature', MonsterAttackSoundTypes.NATURE, 'common-att-nature.ogg'],
         ['air', MonsterAttackSoundTypes.LIGHTNING, 'common-att-lightning.ogg'],
     ]) {
         const sound = AudioManager.monsterAttackSounds.get(type)

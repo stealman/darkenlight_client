@@ -10,7 +10,7 @@ const armorsModule = {exports: {}}
 const armorSource = readFileSync(join(__dirname, '../../../server/darkenlight_server/src/character/items/codebook/armorsCodebook.ts'), 'utf8')
 new Function('exports', ts.transpileModule(armorSource, {compilerOptions: {module: ts.ModuleKind.CommonJS}}).outputText)(armorsModule.exports)
 const {ArmorsCodebookData, ArmorCategories} = armorsModule.exports
-const {WeaponsCodebookData, isSpellWeapon} = loadTsWithStubs('../../server/darkenlight_server/src/character/items/codebook/weaponsCodebook.ts')
+const {WeaponsCodebookData, WeaponCategories, metalWeaponMaterials, isSpellWeapon} = loadTsWithStubs('../../server/darkenlight_server/src/character/items/codebook/weaponsCodebook.ts')
 const hairPalette = require('../src/babylon/character/hairPalette.json')
 
 const filename = 'src/vue/views/gm/NpcDetailsDialog.vue'
@@ -40,9 +40,9 @@ function createNpcEditor() {
         }}},
     })
     const models = new Proxy({}, {get: () => ({modelId: 1})})
-    const editor = new Function('ref', 'computed', 'useI18n', 'GMManager', 'EquipSlotModelsCb', 'ArmorsCodebookData', 'ArmorCategories', 'WeaponsCodebookData', 'isSpellWeapon', 'hairPalette', 'defineExpose',
+    const editor = new Function('ref', 'computed', 'useI18n', 'GMManager', 'EquipSlotModelsCb', 'ArmorsCodebookData', 'ArmorCategories', 'WeaponsCodebookData', 'WeaponCategories', 'weaponMetals', 'isSpellWeapon', 'hairPalette', 'defineExpose',
         descriptor.scriptSetup.content.replace(/^import .*$/gm, '') + '\nreturn {openDialog, saveDetails, features, artisanTier, createFeature, npcGender, hairTypeId, hairColorId, vendorIndividualItemOptions, guardEquipment}')(
-        ref, computed, () => ({t: key => key}), manager, models, ArmorsCodebookData, ArmorCategories, WeaponsCodebookData, isSpellWeapon, hairPalette, () => {})
+        ref, computed, () => ({t: key => key}), manager, models, ArmorsCodebookData, ArmorCategories, WeaponsCodebookData, WeaponCategories, metalWeaponMaterials, isSpellWeapon, hairPalette, () => {})
     return {manager, editor, save() { editor.saveDetails(); return saved }}
 }
 
@@ -97,7 +97,8 @@ test('GM selection, dialog editing, save and reopening retain the artisan tier a
     assert.deepEqual(editor.features.value[1].settings.leatherArmorMaterials, ['wolf-leather'])
     assert.deepEqual(editor.features.value[2].settings, {itemCategories: ['leatherArmor']})
     editor.features.value[1].settings.leatherArmorMaterials.push('common-leather')
-    editor.features.value[1].settings.itemCategories.push('stavesAndWands')
+    editor.features.value[0].settings.itemCategories.push('jewels')
+    editor.features.value[1].settings.itemCategories.push('stavesAndWands', 'jewels')
     editor.features.value[1].settings.individualItems.stavesAndWands.push(arcaneStaff.codebookId)
     editor.features.value[2].settings.itemCategories.push('bows')
     editor.artisanTier.value = 4
@@ -107,7 +108,8 @@ test('GM selection, dialog editing, save and reopening retain the artisan tier a
     assert.equal(saved.hairTypeId, 4)
     assert.equal(saved.hairColorId, 8)
     assert.equal(saved.artisanTier, 4)
-    assert.deepEqual(saved.features[0].settings, {itemCategories: ['weapons', 'potions']})
+    assert.deepEqual(saved.features[0].settings, {itemCategories: ['weapons', 'potions', 'jewels']})
+    assert.ok(saved.features[1].settings.itemCategories.includes('jewels'))
     assert.deepEqual(saved.features[1].settings.leatherArmorMaterials, ['wolf-leather', 'common-leather'])
     assert.deepEqual(saved.features[2].settings, {itemCategories: ['leatherArmor', 'bows']})
     manager.selectNpcForEditing(saved)

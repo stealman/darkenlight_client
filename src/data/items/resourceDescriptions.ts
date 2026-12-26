@@ -1,4 +1,5 @@
 import {t} from '@/i18n'
+import {gemstones} from '@game/character/items/codebook/jewelsCodebook'
 
 const descriptionKeys: Record<number, string> = {
     1: 'bandages',
@@ -15,6 +16,7 @@ const descriptionKeys: Record<number, string> = {
 }
 
 export const getResourceDescription = (codebookId: number): string | null => {
+    if (gemstones.has(codebookId)) return t('items.jewelry.hint')
     if (codebookId >= 401 && codebookId <= 410) return t('items.resourceDescriptions.ingredient')
     if (codebookId >= 101 && codebookId <= 112) {
         return t('items.resourceDescriptions.ore')

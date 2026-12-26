@@ -177,6 +177,11 @@ export class UnequipItemMsg implements Message {
     }
 }
 
+export class SocketGemMsg implements Message {
+    t = 86
+    constructor(public d: {itemId: number, gemId: number, socket: number, previous: number}) {}
+}
+
 export class EquipItemMsg implements Message {
     t: number = 13
     d: any

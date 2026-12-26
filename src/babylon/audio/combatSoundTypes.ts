@@ -29,5 +29,7 @@ export const MonsterAttackSoundTypes = {
     RAT: 'RAT',
     WOLF: 'WOLF',
     FLAME: 'FLAME',
+    ICE: 'ICE',
+    NATURE: 'NATURE',
     LIGHTNING: 'LIGHTNING',
 }

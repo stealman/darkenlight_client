@@ -54,6 +54,7 @@ class GuiOpportunityButton {
     readonly htmlEl = document.createElement('div')
     readonly caption = document.createElement('span')
     visible = false
+    forSelectedTarget = false
 
     constructor(readonly action: GuiOpportunityButtonAction) {
         this.htmlEl.id = `btn-opportunity-${action.name.toLowerCase()}`
@@ -76,7 +77,8 @@ class GuiOpportunityButton {
         this.htmlEl.setAttribute('aria-label', t(this.action.labelKey))
     }
 
-    setVisible(visible: boolean) {
+    setVisible(visible: boolean, forSelectedTarget = false) {
+        this.forSelectedTarget = visible && forSelectedTarget
         if (this.visible === visible) return
         this.visible = visible
         this.htmlEl.style.display = visible ? 'flex' : 'none'
@@ -186,8 +188,10 @@ export const GuiButtonsManager = {
         if (actualTime < this.nextOpportunityUpdateAt) return
         this.nextOpportunityUpdateAt = actualTime + OPPORTUNITY_UPDATE_INTERVAL
         this.opportunityDistances.clear()
+        const pickup = GroundItemsManager.nearbyItem
         this.opportunityButtons.get(GuiOpportunityActions.PICKUP_ITEM.name)!.setVisible(
-            GroundItemsManager.canPickUpItem() && (GroundItemsManager.nearbyItem !== null || this.getClosestPlankPile() !== null))
+            GroundItemsManager.canPickUpItem() && (pickup !== null || this.getClosestPlankPile() !== null),
+            pickup !== null && pickup === GroundItemsManager.selectedItem)
 
         const coveredBlocks = MyPlayer.myChar ? WorldDataManager.getCoveredBlocks(MyPlayer.myChar.pos, MyPlayer.myChar.getBoxSize()) : []
 
@@ -236,26 +240,27 @@ export const GuiButtonsManager = {
             selectedCharacter !== null && selectedCharacter.id !== MyPlayer.myChar.id
             && !selectedCharacter.dead && !selectedCharacter.partyInviteBlocked
             && (!party || party.leaderId === MyPlayer.myChar.id)
-            && !party?.members.some(member => member.id === selectedCharacter.id)
+            && !party?.members.some(member => member.id === selectedCharacter.id),
+            true
         )
-        const closestNpc = NpcManager.getClosestNpcInDistance(3)
-        const sheep = this.getClosestShearableSheep()
-        this.opportunityButtons.get(GuiOpportunityActions.SHEAR_SHEEP.name)!.setVisible(sheep !== null)
+        const npc = NpcManager.getInteractionNpc(3)
+        const sheep = this.getShearableSheep()
+        this.opportunityButtons.get(GuiOpportunityActions.SHEAR_SHEEP.name)!.setVisible(sheep !== null, sheep === selectedTarget)
         this.cacheOpportunityDistance(GuiOpportunityActions.SHEAR_SHEEP.name, sheep?.pos)
-        this.cacheOpportunityDistance(GuiOpportunityActions.NPC_USE.name, closestNpc?.pos)
-        this.opportunityButtons.get(GuiOpportunityActions.NPC_USE.name)!.setVisible(
-            closestNpc !== null
-        )
+        this.cacheOpportunityDistance(GuiOpportunityActions.NPC_USE.name, npc?.pos)
+        this.opportunityButtons.get(GuiOpportunityActions.NPC_USE.name)!.setVisible(npc !== null, npc === selectedTarget)
         this.opportunityButtons.get(GuiOpportunityActions.NPC_EDIT.name)!.setVisible(
             MyPlayer.myChar?.className === 'GM' && (
                 selectedTarget?.getObjectType() === 'N'
                 || (selectedTarget?.getObjectType() === 'M' && NpcManager.guards.has(selectedTarget.id))
-            )
+            ),
+            true
         )
         this.opportunityButtons.get(GuiOpportunityActions.BOT_EDIT.name)!.setVisible(
             MyPlayer.myChar?.className === 'GM'
             && selectedTarget?.getObjectType() === 'C'
-            && (selectedTarget as any).isBot === true
+            && (selectedTarget as any).isBot === true,
+            true
         )
 
         this.updateOpportunityPriority()
@@ -305,6 +310,10 @@ export const GuiButtonsManager = {
         let closestDistanceSquared = Infinity
         for (const button of this.opportunityButtons.values()) {
             if (!button.visible) continue
+            if (button.forSelectedTarget) {
+                this.setPrimaryOpportunityButton(button)
+                return
+            }
             const distanceSquared = this.getOpportunityDistanceSquared(button.action.name)
             // Strict comparison preserves the original order when targets are equally close.
             if (closestButton === null || distanceSquared < closestDistanceSquared) {
@@ -328,12 +337,6 @@ export const GuiButtonsManager = {
         const playerPos = MyPlayer.myChar.pos
         let target: { x: number, z: number } | null | undefined = null
         switch (actionName) {
-            case GuiOpportunityActions.SHEAR_SHEEP.name:
-                target = this.getClosestShearableSheep()?.pos
-                break
-            case GuiOpportunityActions.PARTY_INVITE.name:
-                target = TargetingManager.selectedTarget?.pos
-                break
             case GuiOpportunityActions.PICKUP_ITEM.name:
                 target = GroundItemsManager.nearbyItem?.pos ?? this.getClosestPlankPile()?.position
                 break
@@ -381,13 +384,6 @@ export const GuiButtonsManager = {
                 const distance = StaticsManager.getDistanceToStaticFootprint(playerPos, signpost.position, signpost.getSize())
                 return distance * distance
             }
-            case GuiOpportunityActions.NPC_USE.name:
-                target = NpcManager.getClosestNpcInDistance(3)?.pos
-                break
-            case GuiOpportunityActions.NPC_EDIT.name:
-            case GuiOpportunityActions.BOT_EDIT.name:
-                target = TargetingManager.selectedTarget?.pos
-                break
         }
         if (!target) return Infinity
         const dx = playerPos.x - target.x
@@ -423,7 +419,7 @@ export const GuiButtonsManager = {
         AudioManager.playGuiButtonClick()
         switch (actionName) {
             case GuiOpportunityActions.SHEAR_SHEEP.name: {
-                const sheep = this.getClosestShearableSheep()
+                const sheep = this.getShearableSheep()
                 if (sheep) Connector.sendMessage(new ShearSheepMsg(sheep.id))
                 break
             }
@@ -482,14 +478,16 @@ export const GuiButtonsManager = {
         }
     },
 
-    getClosestShearableSheep(): Monster | null {
+    getShearableSheep(): Monster | null {
         if (!MyPlayer.myChar) return null
         let closest: Monster | null = null
-        let distanceSquared = 3 * 3
+        const rangeSquared = 3 * 3
+        let distanceSquared = rangeSquared
         const now = Date.now()
         for (const sheep of MonsterManager.monsters.values()) {
             if (sheep.mobType !== MonsterTypes.SHEEP || sheep.killedTime || sheep.hpPercent <= 0 || sheep.woolReadyAt > now) continue
             const currentDistanceSquared = Vector3.DistanceSquared(MyPlayer.myChar.pos, sheep.pos)
+            if (sheep === TargetingManager.selectedTarget && currentDistanceSquared <= rangeSquared) return sheep
             if (currentDistanceSquared <= distanceSquared) {
                 closest = sheep
                 distanceSquared = currentDistanceSquared
@@ -644,10 +642,8 @@ export const GuiButtonsManager = {
     },
 
     clickOnNpcUseButton() {
-        const closestNpc = NpcManager.getClosestNpcInDistance(3)
-        if (closestNpc) {
-            NpcInteractionManager.useNpc(closestNpc.id)
-        }
+        const npc = NpcManager.getInteractionNpc(3)
+        if (npc) NpcInteractionManager.useNpc(npc.id)
     },
 
     trySendFireArrowsAction() {

@@ -13,14 +13,13 @@ test('a humanoid recovers into a looping guard between shots and relaxes on aggr
     const idle = clip(425, 545), guard = clip(1100, 1190), shot = clip(575, 650)
     const model = Object.assign(Object.create(MonsterModel.prototype), {
         activeAnims: new Set(), mesh: {isEnabled: () => true}, isActive: () => true,
-        idleAnim: idle, combatIdleAnim: guard, template: {},
+        idleAnim: idle, combatIdleAnim: guard, template: {}, initialized: true,
     })
     const tick = frames => { for (let i = 0; i < frames; i++) model.onAnimFrame() }
     model.doIdle()
     tick(16)
     assert.ok(idle.running && !guard.running)
     model.setHasAggro(true)
-    model.doIdle()
     tick(16)
     assert.ok(guard.running && guard.loop && !idle.running)
     for (let i = 0; i < 2; i++) {
@@ -31,9 +30,20 @@ test('a humanoid recovers into a looping guard between shots and relaxes on aggr
         assert.ok(!shot.running && guard.running && guard.weight === 1 && !idle.running)
     }
     model.setHasAggro(false)
-    model.doIdle()
     tick(16)
     assert.ok(idle.running && !guard.running)
+    const walk = clip(125, 200)
+    model.transitionToAnimation(walk, true, true)
+    model.setHasAggro(true)
+    tick(16)
+    assert.ok(walk.running && !guard.running, 'gaining aggro cannot interrupt movement')
+    model.doIdle()
+    tick(16)
+    assert.ok(guard.running && !walk.running)
+    model.transitionToAnimation(shot, true)
+    model.setHasAggro(false)
+    tick(16)
+    assert.ok(shot.running && !idle.running, 'losing aggro cannot interrupt an attack')
     model.setHasAggro(true)
     model.isDying = true
     model.transitionToAnimation(clip(300, 400), true)

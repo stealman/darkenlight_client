@@ -55,7 +55,7 @@
       "bows": "Umožňuje nosit a účinně používat Luky v boji",
       "wands": "Umožňuje používat kouzelné hůlky a zvyšuje sílu jejich magie.",
       "staves": "Umožňuje používat kouzelné hole a zvyšuje sílu jejich magie.",
-      "powerStrike": "Silný úder má stejnou rychlost jako běžný útok a za každou úroveň dovednosti způsobí o 25 % vyšší poškození.",
+      "powerStrike": "Silný úder způsobí o 25 % vyšší poškození za každou úroveň dovednosti.",
       "preciseShot": "Výstřel z luku, který vždy zasáhne jako perfektní zásah a jehož bonusový útok roste o 7,5 % za každou úroveň dovednosti",
       "leatherArmor": "Umožňuje nosit a účinně používat Kožené brnění",
       "chainArmor": "Umožňuje nosit a účinně používat Kroužkové brnění",

@@ -39,6 +39,7 @@ import type { CavernWorldRenderer } from './cavernWorldRenderer'
 import { createGoldDropMeshes, GOLD_COINS_PER_DROP, GOLD_GLINT_START_ATTRIBUTE, GoldDropAnimation } from './goldDropMeshes'
 import { warmUpWorldInstanceMaterials } from './worldInstanceBuffers'
 import { groundPotion, loadPotionMeshes } from './groundPotions'
+import {createJewelMeshes, jewelOffset} from './groundJewels'
 import { trackSpellGlowMesh, untrackSpellGlowMesh } from '@/babylon/gfx/spellGlowLayer'
 import { GOLD_DROP_DURATION_MS, GOLD_PICKUP_DELAY_MS, GOLD_PICKUP_RANGE, GOLD_PILE_FOOTPRINT } from '@game/game/mechanics/constants'
 
@@ -69,6 +70,7 @@ export const GroundItemsManager = {
     scene: null as Scene | null,
     itemTypes: new Map<EquipItemType, GroundItemType>(),
     potionTypes: new Map<number, GroundItemType>(),
+    jewelTypes: new Map<string, GroundItemType>(),
     activeTypes: new Set<GroundItemType>(),
     pendingTypes: new Set<EquipItemType>(),
     flatItemTypes: new Map<string, GroundFlatItemType>(),
@@ -113,6 +115,7 @@ export const GroundItemsManager = {
     FX_PARTICLE_SIZE: 0.4,
     PICKUP_RANGE: 1,
     nearbyItem: null as GroundItem | null,
+    selectedItem: null as GroundItem | null,
     hoveredItem: null as GroundItem | null,
     hoverNameDisplayTime: 0,
     pendingAutoPickup: null as GroundItem | null,
@@ -121,6 +124,8 @@ export const GroundItemsManager = {
     async initialize(scene: Scene) {
         this.potionTypes.forEach(type => type.mesh?.dispose(false, true))
         this.potionTypes.clear()
+        this.jewelTypes.forEach(type => type.mesh?.dispose(false, true))
+        this.jewelTypes.clear()
         this.goldTypes?.pile.mesh?.dispose(false, true)
         this.goldTypes?.coin.mesh?.dispose(false, true)
         this.goldTypes?.shadow.mesh?.dispose(false, true)
@@ -134,6 +139,7 @@ export const GroundItemsManager = {
         this.fxParticles = []
         this.lastFxUpdateTime = 0
         this.visibleItems.length = 0
+        this.selectedItem = null
         this.occludedNames.clear()
         this.nextNameProbe = 0
         this.visibleItemsDirty = true
@@ -164,7 +170,18 @@ export const GroundItemsManager = {
             shadow: new GroundItemType(shadow, Vector3.One(), false),
             glint,
         }
-        await Promise.all([warmUpWorldInstanceMaterials([coin, pile, glint]), this.initializePotions(scene)])
+        await Promise.all([warmUpWorldInstanceMaterials([coin, pile, glint]), this.initializePotions(scene),
+            this.initializeJewels(scene)])
+    },
+
+    async initializeJewels(scene: Scene) {
+        const jewelry = createJewelMeshes(scene)
+        for (const [slot, mesh] of jewelry) {
+            Lights.addShadowCaster(mesh)
+            Lights.registerSharedLightMesh(mesh)
+            this.jewelTypes.set(slot, new GroundItemType(mesh, Vector3.One(), true))
+        }
+        await warmUpWorldInstanceMaterials(jewelry.map(([, mesh]) => mesh))
     },
 
     async initializePotions(scene: Scene) {
@@ -279,6 +296,7 @@ export const GroundItemsManager = {
                     this.nearbyItem = null
                 }
                 if (this.hoveredItem === item) this.hoveredItem = null
+                if (this.selectedItem === item) this.selectedItem = null
                 changed = true
             }
         }
@@ -295,6 +313,7 @@ export const GroundItemsManager = {
         this.occludedNames.clear()
         this.nextNameProbe = 0
         this.nearbyItem = null
+        this.selectedItem = null
         this.hoveredItem = null
         this.hoverNameDisplayTime = 0
         this.animatingItems.clear()
@@ -367,6 +386,7 @@ export const GroundItemsManager = {
         this.viewportWasInitialized = true
         this.visibleItemsDirty = false
         if (this.hoveredItem && !this.visibleItems.includes(this.hoveredItem)) this.hoveredItem = null
+        if (this.selectedItem && !this.visibleItems.includes(this.selectedItem)) this.selectedItem = null
     },
 
     updateOccludedNames(time: number) {
@@ -406,8 +426,9 @@ export const GroundItemsManager = {
 
         for (const item of this.visibleItems) {
             if (!item.item) continue
-            const potion = item.potionSize ? this.potionTypes.get(item.potionSize) : undefined
-            if (!potion && !item.item.is3DModel()) {
+            const model = item.potionSize ? this.potionTypes.get(item.potionSize)
+                : item.jewelSlot ? this.jewelTypes.get(item.jewelSlot) : undefined
+            if (!model && !item.item.is3DModel()) {
                 const flatType = this.getOrCreateFlatType(item)
                 if (!flatType) {
                     continue
@@ -420,7 +441,7 @@ export const GroundItemsManager = {
                 continue
             }
 
-            const type = potion ?? (item.equipmentType && this.getOrCreate3DType(item.equipmentType))
+            const type = model ?? (item.equipmentType && this.getOrCreate3DType(item.equipmentType))
             if (!type) {
                 continue
             }
@@ -447,10 +468,11 @@ export const GroundItemsManager = {
             Matrix.ScalingToRef(type.scale.x, type.scale.y, type.scale.z, this.tmpScale)
             let i = 0
             for (const item of typeItems) {
-                // Bottles stand upright with their origin at the base. Keep the pickup position unchanged.
-                const lift = item.potionSize ? GROUND_CLEARANCE - this.ITEM_Y_OFFSET : 0
+                // Bottles and jewelry have their origin at the ground contact point.
+                const grounded = item.potionSize || item.jewelSlot
+                const lift = grounded ? GROUND_CLEARANCE - this.ITEM_Y_OFFSET : 0
                 Matrix.TranslationToRef(item.pos.x, item.pos.y + lift, item.pos.z, this.tmpPos)
-                Quaternion.FromEulerAnglesToRef(item.potionSize ? 0 : this.ITEM_ROTATION_X, item.rotationY, 0, this.tmpQuat)
+                Quaternion.FromEulerAnglesToRef(grounded ? 0 : this.ITEM_ROTATION_X, item.rotationY, 0, this.tmpQuat)
                 Matrix.FromQuaternionToRef(this.tmpQuat, this.tmpRot)
                 this.tmpRot.multiplyToRef(this.tmpPos, this.tmpWorld)
                 this.tmpScale.multiplyToRef(this.tmpWorld, this.tmpWorld)
@@ -807,7 +829,14 @@ export const GroundItemsManager = {
         return true
     },
 
-    detectNearestItemProximity(time: number) {
+    selectItem(item: GroundItem | null) {
+        if (this.selectedItem === item) return
+        this.selectedItem = item
+        // Space can be pressed before the next frame. Refresh the manual pickup target immediately.
+        this.detectNearestItemProximity(Date.now(), false)
+    },
+
+    detectNearestItemProximity(time: number, allowAutoPickup = true) {
         const character = MyPlayer.myChar
         if (!character || this.items.length === 0) {
             this.setNearbyItem(null, time)
@@ -816,11 +845,12 @@ export const GroundItemsManager = {
         const myPos = character.pos
 
         let nearest: GroundItem | null = null
+        let selectedInRange: GroundItem | null = null
         let nearestDist = Infinity
         let autoPickup: GroundItem | null = null
         let autoPickupDist = Infinity
         // Continue as soon as the previous drop disappears, even when several land together.
-        const autoPickupReady = (!this.pendingAutoPickup || time - this.pendingAutoPickup.lastAutoPickupAttemptAt >= 1000)
+        const autoPickupReady = allowAutoPickup && (!this.pendingAutoPickup || time - this.pendingAutoPickup.lastAutoPickupAttemptAt >= 1000)
             && !MyPlayer.worldTransitionPending && this.canPickUpItem()
         const pickupRangeSquared = this.PICKUP_RANGE ** 2
 
@@ -830,6 +860,7 @@ export const GroundItemsManager = {
             if (dist > (item.gold ? GOLD_PICKUP_RANGE ** 2 : pickupRangeSquared)) continue
             // Use the resting height on the slope, independent of bounce. Gold relies on the simulation in caves.
             if (!item.gold && Math.abs(myPos.y - item.renderY) > this.PICKUP_RANGE) continue
+            if (item === this.selectedItem) selectedInRange = item
             if (!item.gold && dist < nearestDist) {
                 nearestDist = dist
                 nearest = item
@@ -848,12 +879,7 @@ export const GroundItemsManager = {
             this.pendingAutoPickup = autoPickup
         }
 
-        if (!nearest) {
-            this.setNearbyItem(null, time)
-            return
-        }
-
-        this.setNearbyItem(nearest, time)
+        this.setNearbyItem(selectedInRange ?? nearest, time)
     },
 
     isVisiblePartyDrop(data: GroundItemTO): boolean {
@@ -915,6 +941,7 @@ class GroundItem {
     matVector: Vector2
     readonly equipmentType: EquipItemType | undefined
     readonly potionSize?: number
+    readonly jewelSlot?: string
     rotationY: number = 0
     bounce: boolean = false
     yOffset: number = 0
@@ -946,6 +973,12 @@ class GroundItem {
         this.gold = 0
         this.id = item.id
         this.fxParticleCount = item.rarity ? 6 : item.isEquippable() ? 4 : 2
+        if (item.cbType === 'J' && data.item.slot) {
+            this.jewelSlot = data.item.slot
+            this.matVector = jewelOffset(data.item.matId, item.atts)
+            this.rotationY = Math.random() * Math.PI * 2
+            return
+        }
         const potion = item.cbType === 'R' && groundPotion(item.cbId)
         if (potion) {
             this.potionSize = potion.size

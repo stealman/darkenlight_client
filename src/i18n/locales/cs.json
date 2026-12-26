@@ -357,7 +357,7 @@
     "autoAttackName": "Auto-Útok",
     "autoAttackDescription": "Postava automaticky útočí na vybraný cíl, dokud je v dosahu.",
     "powerStrikeName": "Silný úder",
-    "powerStrikeDescription": "Silný úder způsobí o {bonus} % vyšší poškození při běžné rychlosti útoku.",
+    "powerStrikeDescription": "Silný úder způsobí o {bonus} % vyšší poškození.",
     "preciseShotName": "Přesný výstřel",
     "preciseShotDescription": "Výstřel, který vždy zasáhne jako perfektní zásah – bonusový útok {bonus} %.",
     "healName": "Léčba",

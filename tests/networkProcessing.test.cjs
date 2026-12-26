@@ -109,6 +109,7 @@ test('autoattack retargeting highlights the replacement without sending an attac
         '@babylonjs/core': require('babylonjs'),
         vue: {ref: value => ({value})},
         '@/data/myPlayer': {MyPlayer: myPlayer},
+        '@/babylon/world/groundItemsManager': {GroundItemsManager: {selectItem() {}}},
         '@/gui/overlay/overlayManager': {OverlayManager: {targetSelected: target => selections.push(target)}},
         '@/gui/actionButtonsManager': {ActionButtonsManager: {isButtonToggled: () => true}},
         '@/data/actions/characterActions': {CharacterActions: {AUTO_ATTACK: {}}},

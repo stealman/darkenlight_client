@@ -21,7 +21,7 @@
 .party-bar--hp { grid-column: 1 / -1; }
 .party-resources:not(:has(.party-bar--mp)) .party-bar--st { grid-column: 1 / -1; }
 .party-bar { display: block; height: 3px; background: var(--gui-status-track); overflow: hidden; border-radius: 1px; }
-.party-bar > span { display: block; height: 100%; box-shadow: var(--gui-status-shine); opacity: var(--gui-status-fill-opacity); transition: width .2s linear; }
+.party-bar > span { position: relative; display: block; height: 100%; box-shadow: var(--gui-status-shine); opacity: var(--gui-status-fill-opacity); transition: width .2s linear; }
 .party-bar--hp > span { background: var(--ui-hp-fill); }
 .party-bar--st > span { background: var(--ui-stamina-fill); }
 .party-bar--mp > span { background: var(--ui-mana-fill); }

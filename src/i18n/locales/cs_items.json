@@ -429,7 +429,46 @@
 
 
 
-        "jewels": {},
+        "jewels": {
+            "steel-ring": "Ocelový Prsten",
+            "steel-necklace": "Ocelový Náhrdelník",
+            "silver-ring": "Stříbrný Prsten",
+            "silver-necklace": "Stříbrný Náhrdelník",
+            "gold-ring": "Zlatý Prsten",
+            "gold-necklace": "Zlatý Náhrdelník",
+            "agapyte-ring": "Agapytový Prsten",
+            "agapyte-necklace": "Agapytový Náhrdelník",
+            "pyroxide-ring": "Pyroxidový Prsten",
+            "pyroxide-necklace": "Pyroxidový Náhrdelník",
+            "geonite-ring": "Geonitový Prsten",
+            "geonite-necklace": "Geonitový Náhrdelník",
+            "astracyte-ring": "Astracytový Prsten",
+            "astracyte-necklace": "Astracytový Náhrdelník",
+            "bloodstone-ring": "Prsten z krvavého kamene",
+            "bloodstone-necklace": "Náhrdelník z krvavého kamene",
+            "darkstone-ring": "Prsten z temného kamene",
+            "darkstone-necklace": "Náhrdelník z temného kamene",
+            "mythril-ring": "Mythrilový Prsten",
+            "mythril-necklace": "Mythrilový Náhrdelník",
+            "adamantium-ring": "Adamantiový Prsten",
+            "adamantium-necklace": "Adamantiový Náhrdelník",
+            "chaotite-ring": "Chaotitový Prsten",
+            "chaotite-necklace": "Chaotitový Náhrdelník"
+        },
+        "jewelry": {
+            "defense": "Magická obrana",
+            "empty": "Volné lůžko",
+            "hint": "Dvojklikem vybereš šperk a lůžko pro osazení.",
+            "equip": "Na postavě",
+            "left": "Levá ruka",
+            "right": "Pravá ruka",
+            "choose": "Vyber lůžko",
+            "none": "Potřebuješ prsten nebo náhrdelník.",
+            "warning": "Původní kámen se nenávratně zničí.",
+            "set": "Zasadit kámen",
+            "replace": "Nahradit kámen",
+            "back": "Zpět"
+        },
 
 
 
@@ -464,6 +503,21 @@
             "staminaPotion": "Okamžitě doplní až {amount} bodů výdrže."
         },
         "resources": {
+            "ruby-1": "Drobný rubín",
+            "ruby-2": "Malý rubín",
+            "ruby-3": "Běžný rubín",
+            "ruby-4": "Velký rubín",
+            "ruby-5": "Obří rubín",
+            "sapphire-1": "Drobný safír",
+            "sapphire-2": "Malý safír",
+            "sapphire-3": "Běžný safír",
+            "sapphire-4": "Velký safír",
+            "sapphire-5": "Obří safír",
+            "emerald-1": "Drobný smaragd",
+            "emerald-2": "Malý smaragd",
+            "emerald-3": "Běžný smaragd",
+            "emerald-4": "Velký smaragd",
+            "emerald-5": "Obří smaragd",
       "dried-herbs": "Sušené Byliny",
       "ginseng": "Kořen Ženšenu",
       "bone-shards": "Úlomky Kostí",

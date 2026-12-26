@@ -154,23 +154,10 @@ export const Controller = {
         scene.createPickingRayToRef(pointer.x - rect.left, pointer.y - rect.top,
             this.hoverWorld, this.hoverRay, scene.activeCamera)
 
-        let nearestDistance = Infinity
+        const hit = this.pickGroundItem(true)
+        let nearestDistance = hit?.distance ?? Infinity
         let target: Targetable | null = null
-        let groundItem: typeof GroundItemsManager.nearbyItem = null
-        for (const item of GroundItemsManager.visibleItems) {
-            if (item.dropping) continue
-            const x = item.pos.x + item.dropOffsetX
-            const y = item.animatedY
-            const z = item.pos.z + item.dropOffsetZ
-            // Thin instances stay unpickable; give small loot a forgiving hit area.
-            this.hoverMin.set(x - 0.35, y - 0.15, z - 0.35)
-            this.hoverMax.set(x + 0.35, y + 0.4, z + 0.35)
-            const distance = this.getHoverBoxDistance()
-            if (distance < nearestDistance) {
-                nearestDistance = distance
-                groundItem = item
-            }
-        }
+        let groundItem = hit?.item
 
         const checkActor = (actor: Targetable, position: Vector3) => {
             if (actor === MyPlayer.myChar) return
@@ -181,7 +168,7 @@ export const Controller = {
             if (distance < nearestDistance) {
                 nearestDistance = distance
                 target = actor
-                groundItem = null
+                groundItem = undefined
             }
         }
         for (const id of MonsterManager.visibleMonsters) {
@@ -213,6 +200,26 @@ export const Controller = {
             GroundItemsManager.hoveredItem = groundItem
             GroundItemsManager.hoverNameDisplayTime = time + 600
         }
+    },
+
+    pickGroundItem(includeGold: boolean) {
+        let closest: typeof GroundItemsManager.nearbyItem = null
+        let distance = Infinity
+        for (const item of GroundItemsManager.visibleItems) {
+            if (item.dropping || (!includeGold && item.gold)) continue
+            const x = item.pos.x + item.dropOffsetX
+            const y = item.animatedY
+            const z = item.pos.z + item.dropOffsetZ
+            // Thin instances stay unpickable; give small loot a forgiving hit area.
+            this.hoverMin.set(x - 0.35, y - 0.15, z - 0.35)
+            this.hoverMax.set(x + 0.35, y + 0.4, z + 0.35)
+            const hit = this.getHoverBoxDistance()
+            if (hit < distance) {
+                distance = hit
+                closest = item
+            }
+        }
+        return closest ? {item: closest, distance} : null
     },
 
     getHoverBoxDistance(): number {
@@ -387,7 +394,7 @@ export const Controller = {
         } else if (prop) {
             GuiButtonsManager.collectPlankPile(prop)
         } else {
-            TargetingManager.resolvePickRay(this.hoverRay, scene)
+            TargetingManager.resolvePickRay(this.hoverRay, scene, this.pickGroundItem(false))
         }
     },
 

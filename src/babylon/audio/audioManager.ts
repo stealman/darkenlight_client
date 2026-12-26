@@ -236,6 +236,7 @@ export const AudioManager = {
         this.craftingSounds = new Map([
             ['NPC_WEAPONS', blacksmith],
             ['NPC_METAL_ARMOR', blacksmith],
+            ['NPC_JEWELS', blacksmith],
             ['NPC_BOWS', carpenter],
             ['NPC_STAVES_AND_WANDS', carpenter],
             ['NPC_LEATHER_ARMOR', leatherwork],
@@ -412,6 +413,8 @@ export const AudioManager = {
         this.loadSoundArray(this.swordHitHardSounds, ['hit-sword-hard1.ogg', 'hit-sword-hard2.ogg'], 'swordHitHardSound', scene, {volume: 0.6, playbackRate: 1.1})
         this.loadSoundArray(this.boneHitSounds, ['hit-bone1.ogg'], 'boneHitSound', scene, {volume: 0.6, playbackRate: 1})
         this.loadMonsterAttackSound(MonsterAttackSoundTypes.FLAME, 'common-att-flame.ogg', scene, {volume: 0.75, playbackRate: 1})
+        this.loadMonsterAttackSound(MonsterAttackSoundTypes.ICE, 'common-att-ice.ogg', scene, {volume: 0.75, playbackRate: 1})
+        this.loadMonsterAttackSound(MonsterAttackSoundTypes.NATURE, 'common-att-nature.ogg', scene, {volume: 0.75, playbackRate: 1})
         this.loadMonsterAttackSound(MonsterAttackSoundTypes.SPIDER, 'att-spider.ogg', scene, {volume: 0.75, playbackRate: 1})
         this.loadMonsterAttackSound(MonsterAttackSoundTypes.WOLF, 'att-wolf.ogg', scene, {volume: 0.75, playbackRate: 1})
         this.bloodLustSound = new Sound('bloodLust', this.BASE_PATH_MONSTER + 'efect_bloodlust.ogg', scene, undefined, {volume: 0.75})
@@ -929,8 +932,9 @@ export const FootStepSpeeds = {
     WATER_RUN: 0.85,
 }
 
-const weaponHitElementSounds: Partial<Record<DamageElement, string>> = {
+const weaponHitElementSounds: Record<DamageElement, string> = {
     fire: MonsterAttackSoundTypes.FLAME,
+    water: MonsterAttackSoundTypes.ICE,
     air: MonsterAttackSoundTypes.LIGHTNING,
-    nature: MonsterAttackSoundTypes.SPIDER,
+    nature: MonsterAttackSoundTypes.NATURE,
 }

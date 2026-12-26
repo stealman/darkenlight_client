@@ -216,7 +216,7 @@ export const InventoryManager = {
         }
     },
 
-    equipItem(item: Item) {
+    equipItem(item: Item, requestedSlot?: string) {
         if (MyPlayer.isDead.value) {
             return
         }
@@ -247,19 +247,19 @@ export const InventoryManager = {
             this.unequipSlot(EquipItemSlots.L_HAND, true)
         }
 
-        // If slot is occupied, unequip current item first
-        const currentlyEquipped = MyPlayer.myChar.equipSet.get(item.slotInfo.slot)
-        if (currentlyEquipped) {
-            this.unequipSlot(item.slotInfo.slot, true)
-        }
+        const equipment = MyPlayer.myChar.equipSet
+        let slot = item.slotInfo.slot
+        if (slot === 'L_RING' && (requestedSlot === 'R_RING'
+            || (!requestedSlot && equipment.has('L_RING') && !equipment.has('R_RING')))) slot = 'R_RING'
+        if (equipment.has(slot)) this.unequipSlot(slot, true)
 
-        MyPlayer.myChar.equipSet.set(item.slotInfo.slot, item)
+        equipment.set(slot, item)
         MyPlayer.myChar.model!.assignEquippedItems()
         this.inventory = this.inventory.filter(i => i !== item)
         this.sortInventory()
         ActionButtonsManager.refreshItemsAvailability()
 
-        Connector.sendMessage(new EquipItemMsg(item.slotInfo.slot, item.id))
+        Connector.sendMessage(new EquipItemMsg(slot, item.id))
         AudioManager.playBackpackHandle2()
         ActionButtonsManager.charEquipChanged()
         this.emitInventoryUpdated('equip-local', [item.id])

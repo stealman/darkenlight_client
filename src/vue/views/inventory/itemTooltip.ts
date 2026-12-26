@@ -1,4 +1,5 @@
 import {enchantmentColors} from '@/data/items/enchantmentColors'
+import {gemstones} from '@game/character/items/codebook/jewelsCodebook'
 import {getItemRarity, type Item} from '@/data/items/item'
 import type {ItemTO, NpcVendorCatalogItem} from '@/network/messageIfs'
 import {getLocale, t} from '@/i18n'
@@ -55,6 +56,42 @@ export function formatEnchantment(kind: EnchantmentKind, amount: number, weaponC
     }
     const label = kind === 'skillCooldown' && isSpellWeapon(weaponCategory) ? 'spellCooldown' : kind
     return {kind, label: t(`items.enchantments.${label}`), value, color: enchantmentColors[kind]}
+}
+
+export function jewelStones(item: ItemTooltipSource): number[] {
+    const ids = getAttribute(item, 'stones')
+    return typeof ids === 'string' && ids ? ids.split(',').map(Number) : []
+}
+
+const gemStats = {
+    ruby: {stat: 'HP', color: '--ui-accent-red'},
+    sapphire: {stat: 'MP', color: '--ui-item-quality-prefix'},
+    emerald: {stat: 'ST', color: '--ui-success'},
+}
+
+function getJewelStats(item: ItemTooltipSource, itemType: string, cbId: number) {
+    const jewelry = itemType === 'J'
+    if (!jewelry && (itemType !== 'R' || !gemstones.has(cbId))) return null
+
+    const percent = getLocale() === 'cs' ? '\u00a0%' : '%'
+    const ids = jewelry ? jewelStones(item) : [cbId]
+    return {
+        defense: jewelry ? getAttribute(item, 'mdef') : null,
+        stones: ids.map(id => {
+            const gem = gemstones.get(id)
+            if (!gem) return {label: gemName(id), bonus: null}
+            const {stat, color} = gemStats[gem.kind]
+            return {
+                label: gemName(id),
+                bonus: {color, flat: `+${gem.size * 2} ${stat}`, percent: `+${gem.size}${percent} ${stat}`},
+            }
+        }),
+    }
+}
+
+export function gemName(id: number) {
+    const gem = gemstones.get(id)
+    return gem ? t('items.resources.' + gem.name) : t('items.jewelry.empty')
 }
 
 export function getItemBonusRows(item: ItemTooltipSource, itemType: string) {
@@ -129,6 +166,7 @@ export const getItemTooltipData = (item: ItemTooltipSource) => {
     return {
     name: item.name || t('inventory.unknownItem'),
     rarity: getItemRarity(item.atts) ?? null,
+    jewelStats: getJewelStats(item, itemType, cbId),
     bonusRows: getItemBonusRows(item, itemType),
     description: essenceKind ? t(`items.essenceDescriptions.${essenceKind}`)
         : itemType === 'R' && getAttribute(item, 'meal_duration')

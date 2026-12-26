@@ -26,6 +26,7 @@ test('minimap tracks known off-camera mobs only on explored terrain while the pl
     MiniMap.terrain = {canvas: createCanvas(200, 200), setWorld() {}, paintView() {}, drawWorldEdge() {}}
     const pixel = (x, y) => [...canvas.getContext('2d').getImageData(x, y, 1, 1).data]
     MiniMap.updateMiniMap()
+    assert.deepEqual(pixel(50, 50), [86, 170, 255, 255], 'the player marker is blue')
     const background = Buffer.from(canvas.data())
     const unexplored = pixel(92, 50)
     const explored = [16, 18, 22, 255] // #101216 under the transparent test terrain

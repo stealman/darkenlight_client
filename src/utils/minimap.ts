@@ -200,7 +200,7 @@ export const MiniMap = {
         context.lineWidth = 2
         context.strokeStyle = '#291d1b'
         context.stroke()
-        context.fillStyle = '#fa865e'
+        context.fillStyle = getRelationColor('ALLY')
         context.fill()
     },
 

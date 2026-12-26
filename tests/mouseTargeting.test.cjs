@@ -25,7 +25,7 @@ function fixture(t) {
         '@/babylon/world/statics/staticsManager': {StaticsManager: {visibleStatics: []}},
         '@/babylon/world/statics/objects/campObjects': {CampBarrel: class {}, PlankPile: class {}},
         '@/babylon/world/terrainManager': {TerrainManager: {currentCavern: {isSurfaceMesh: mesh => surfaces.has(mesh)}}},
-        '@/data/myPlayer': {MyPlayer: {isDead: {value: false}}},
+        '@/data/myPlayer': {MyPlayer: {isDead: {value: false}, myChar: {pos: core.Vector3.Zero(), getMoveAngle: () => null}}},
         '@/gui/overlay/overlayManager': {OverlayManager: {targetSelected() {}, unselectTarget() {}}},
         '@/gui/actionButtonsManager': {ActionButtonsManager: {isButtonToggled: () => false}},
         '@/data/actions/characterActions': {CharacterActions: {}},
@@ -34,6 +34,8 @@ function fixture(t) {
         '@/gm/worldAreaPreview': {WorldAreaPreview: {handlePointer: () => false}},
         '@/gm/GM': {GMManager: {gmPanelVisible: {value: false}, pictureMode}},
     }
+    const {GroundItemsManager: ground} = dependencies['@/babylon/world/groundItemsManager'] =
+        loadTsWithStubs('src/babylon/world/groundItemsManager.ts', dependencies)
     const {TargetingManager} = loadTsWithStubs('src/gui/targettingManager.ts', dependencies)
     const {Controller} = loadTsWithStubs('src/controlls/controller.ts', {
         ...dependencies, '@/gui/targettingManager': {TargetingManager},
@@ -70,8 +72,53 @@ function fixture(t) {
             event: {pointerType: 'mouse', button: 0, buttons: 1, clientX: screen.x, clientY: screen.y}})
         return TargetingManager.selectedTarget?.id ?? null
     }
-    return {scene, surfaces, addMonster, addNpc, click, pictureMode}
+    return {scene, surfaces, addMonster, addNpc, click, pictureMode, ground}
 }
+
+test('clicking loot selects the exact pickup until deselection, actor selection or removal', t => {
+    const {ground, click, addNpc} = fixture(t)
+    const drop = x => ({id: x, pos: new core.Vector3(x, 0, 0), animatedY: 0, renderY: 0, dropOffsetX: 0, dropOffsetZ: 0})
+    const near = drop(0), far = drop(.9)
+    ground.items.push(near, far)
+    ground.visibleItems.push(near, far)
+    addNpc(4, 2, 0)
+    click(.9, 0, 0)
+    assert.equal(ground.selectedItem, far)
+    assert.equal(ground.nearbyItem, far)
+    ground.detectNearestItemProximity(100)
+    assert.equal(ground.nearbyItem, far)
+    far.renderY = 2
+    ground.detectNearestItemProximity(110)
+    assert.equal(ground.nearbyItem, near, 'selection does not bypass pickup range')
+    far.renderY = 0
+    ground.detectNearestItemProximity(120)
+    assert.equal(ground.nearbyItem, far)
+    click(.9, 0, 0)
+    assert.equal(ground.nearbyItem, near)
+    click(.9, 0, 0)
+    assert.equal(click(2, 0, 0), 4)
+    assert.equal(ground.selectedItem, null)
+    click(.9, 0, 0)
+    ground.removeItems([far.id])
+    assert.equal(ground.selectedItem, null)
+    assert.equal(ground.nearbyItem, null)
+})
+
+test('a foreground actor or opaque wall blocks pickup selection', t => {
+    const {scene, surfaces, ground, click, addNpc} = fixture(t)
+    const drop = {id: 3, pos: core.Vector3.Zero(), animatedY: 0, renderY: 0, dropOffsetX: 0, dropOffsetZ: 0}
+    ground.items.push(drop)
+    ground.visibleItems.push(drop)
+    const wall = core.MeshBuilder.CreateBox('wall', {size: 1}, scene)
+    wall.position.z = -2
+    surfaces.add(wall)
+    click(0, 0, 0)
+    assert.equal(ground.selectedItem, null)
+    wall.dispose()
+    addNpc(4, 0, -2)
+    assert.equal(click(0, 0, 0), 4)
+    assert.equal(ground.selectedItem, null)
+})
 
 test('picture mode preserves the selected target until normal clicks resume', t => {
     const {addMonster, click, pictureMode} = fixture(t)

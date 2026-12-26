@@ -4,7 +4,7 @@
         class="inventory-item-overlay"
         :data-rarity="itemInfo.rarity"
         :class="{
-            'inventory-item-overlay--equipment': equipmentCategoryLabel || itemInfo.armorStats,
+            'inventory-item-overlay--equipment': equipmentCategoryLabel || itemInfo.armorStats || itemInfo.jewelStats,
         }"
         :style="{
             left: `${x}px`,
@@ -71,6 +71,20 @@
             <span v-if="isNonZero(itemInfo.armorStats.maxHp)"
                 >{{ t('inventory.maxHealth') }} <strong class="ui-text-gradient">{{ formatModifier(itemInfo.armorStats.maxHp) }}</strong></span
             >
+        </div>
+
+        <div v-if="itemInfo.jewelStats" class="inventory-item-overlay-stats jewel-stats">
+            <span v-if="itemInfo.jewelStats.defense != null">
+                {{ t('items.jewelry.defense') }}
+                <strong class="ui-text-gradient">{{ formatModifier(itemInfo.jewelStats.defense) }}</strong>
+            </span>
+            <span v-for="(stone, index) in itemInfo.jewelStats.stones" :key="index">
+                {{ stone.label }}
+                <strong v-if="stone.bonus" class="stone-bonus" :style="{color: `rgb(var(${stone.bonus.color}))`}">
+                    <span>{{ stone.bonus.flat }}</span>
+                    <span>{{ stone.bonus.percent }}</span>
+                </strong>
+            </span>
         </div>
 
         <table v-if="itemInfo.bonusRows?.length" class="inventory-item-overlay-bonuses">
@@ -467,6 +481,18 @@ defineExpose({
 </script>
 
 <style scoped>
+.jewel-stats {
+    grid-template-columns: 1fr;
+    row-gap: var(--space-sm);
+}
+
+.stone-bonus {
+    display: grid;
+    text-align: right;
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+}
+
 .ui-tooltip-row--meal-duration,
 .ui-tooltip-row--meal-experience,
 .ui-tooltip-row--meal-duration + span,

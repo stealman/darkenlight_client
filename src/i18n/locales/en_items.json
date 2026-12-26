@@ -429,7 +429,46 @@
 
 
 
-    "jewels": {},
+    "jewels": {
+      "steel-ring": "Steel Ring",
+      "steel-necklace": "Steel Necklace",
+      "silver-ring": "Silver Ring",
+      "silver-necklace": "Silver Necklace",
+      "gold-ring": "Gold Ring",
+      "gold-necklace": "Gold Necklace",
+      "agapyte-ring": "Agapyte Ring",
+      "agapyte-necklace": "Agapyte Necklace",
+      "pyroxide-ring": "Pyroxide Ring",
+      "pyroxide-necklace": "Pyroxide Necklace",
+      "geonite-ring": "Geonite Ring",
+      "geonite-necklace": "Geonite Necklace",
+      "astracyte-ring": "Astracyte Ring",
+      "astracyte-necklace": "Astracyte Necklace",
+      "bloodstone-ring": "Bloodstone Ring",
+      "bloodstone-necklace": "Bloodstone Necklace",
+      "darkstone-ring": "Darkstone Ring",
+      "darkstone-necklace": "Darkstone Necklace",
+      "mythril-ring": "Mythril Ring",
+      "mythril-necklace": "Mythril Necklace",
+      "adamantium-ring": "Adamantium Ring",
+      "adamantium-necklace": "Adamantium Necklace",
+      "chaotite-ring": "Chaotite Ring",
+      "chaotite-necklace": "Chaotite Necklace"
+    },
+    "jewelry": {
+      "defense": "Magic defense",
+      "empty": "Empty socket",
+      "hint": "Double-click to choose a piece of jewelry and a socket.",
+      "equip": "Equipped",
+      "left": "Left hand",
+      "right": "Right hand",
+      "choose": "Choose a socket",
+      "none": "You need a ring or necklace.",
+      "warning": "The original stone will be permanently destroyed.",
+      "set": "Set gem",
+      "replace": "Replace gem",
+      "back": "Back"
+    },
 
 
 
@@ -464,6 +503,21 @@
       "staminaPotion": "Instantly restores up to {amount} stamina."
     },
     "resources": {
+      "ruby-1": "Tiny Ruby",
+      "ruby-2": "Small Ruby",
+      "ruby-3": "Regular Ruby",
+      "ruby-4": "Large Ruby",
+      "ruby-5": "Giant Ruby",
+      "sapphire-1": "Tiny Sapphire",
+      "sapphire-2": "Small Sapphire",
+      "sapphire-3": "Regular Sapphire",
+      "sapphire-4": "Large Sapphire",
+      "sapphire-5": "Giant Sapphire",
+      "emerald-1": "Tiny Emerald",
+      "emerald-2": "Small Emerald",
+      "emerald-3": "Regular Emerald",
+      "emerald-4": "Large Emerald",
+      "emerald-5": "Giant Emerald",
       "dried-herbs": "Dried Herbs",
       "ginseng": "Ginseng",
       "bone-shards": "Bone Shards",

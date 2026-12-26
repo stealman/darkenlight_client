@@ -17,6 +17,7 @@ import { StaticsManager } from '@/babylon/world/statics/staticsManager'
 import { WoodenSignpost } from '@/babylon/world/statics/objects/woodenSignpost'
 import { SignpostReader } from '@/gui/signpostReader'
 import { TerrainManager } from '@/babylon/world/terrainManager'
+import { GroundItemsManager } from '@/babylon/world/groundItemsManager'
 
 const pickInverseWorld = Matrix.Identity()
 const pickLocalRay = Ray.Zero()
@@ -258,7 +259,7 @@ export const TargetingManager = {
         }
 
         if (this.autoTargetingEnabled && !this.selectionClearedByClick && this.lastAutoTargetTime + 1000 < actualTime) {
-            if (this.selectedTarget == null) {
+            if (this.selectedTarget == null && !GroundItemsManager.selectedItem) {
                 this.cycleThroughClosestTargets()
                 this.lastAutoTargetTime = actualTime
             }
@@ -319,7 +320,7 @@ export const TargetingManager = {
         this.pointerDownTime = -1
     },
 
-    resolvePickRay(ray: Ray, scene?: Scene) {
+    resolvePickRay(ray: Ray, scene?: Scene, loot?: {item: NonNullable<typeof GroundItemsManager.nearbyItem>, distance: number} | null) {
         let target: Targetable | null = null
         let closestDistance = ray.length
         let humanoidFallback: Targetable | null = null
@@ -367,6 +368,13 @@ export const TargetingManager = {
             closestDistance = fallbackDistance
         }
 
+        if (loot && loot.distance < closestDistance && !MyPlayer.isDead.value
+            && (!scene || !isTerrainBlocking(scene, ray, loot.distance))) {
+            if (this.selectedTarget) this.unselectTarget()
+            GroundItemsManager.selectItem(loot.item === GroundItemsManager.selectedItem ? null : loot.item)
+            AudioManager.playGuiButtonClick()
+            return
+        }
         if (scene && target && isTerrainBlocking(scene, ray, closestDistance)) target = null
 
         if (target == null) {
@@ -415,6 +423,7 @@ export const TargetingManager = {
             this.selectedTarget?.setSelectedVisual?.(false)
         }
         this.selectionClearedByClick = false
+        GroundItemsManager.selectItem(null)
         this.selectedTarget = target
         this.selectedCharacterId.value = target.getObjectType() === 'C' ? target.id : null
         target.setSelectedVisual?.(true)
@@ -445,7 +454,11 @@ export const TargetingManager = {
 
     clearSelectionOnClick() {
         const target = this.selectedTarget
-        if (!target || MyPlayer.isDead.value) return
+        if (MyPlayer.isDead.value) return
+        if (!target) {
+            GroundItemsManager.selectItem(null)
+            return
+        }
 
         this.selectionClearedByClick = true
         if (target === MyPlayer.myChar?.autoAttackTarget || target === MyPlayer.actionTarget) {
@@ -457,6 +470,7 @@ export const TargetingManager = {
     },
 
     unselectTarget() {
+        GroundItemsManager.selectItem(null)
         this.selectedTarget?.setSelectedVisual?.(false)
         this.selectedTarget = null
         this.selectedCharacterId.value = null

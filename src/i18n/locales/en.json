@@ -357,7 +357,7 @@
     "autoAttackName": "Auto-Attack",
     "autoAttackDescription": "Your character automatically attacks the selected target while it is in range.",
     "powerStrikeName": "Power Strike",
-    "powerStrikeDescription": "Power Strike deals {bonus}% more damage at normal attack speed.",
+    "powerStrikeDescription": "Power Strike deals {bonus}% more damage.",
     "preciseShotName": "Precise Shot",
     "preciseShotDescription": "A shot that always lands as a perfect hit – {bonus}% bonus attack.",
     "healName": "Heal",

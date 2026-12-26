@@ -263,7 +263,7 @@ export const NpcManager = {
         return null
     },
 
-    getClosestNpcInDistance(maxDistance: number): Npc | null {
+    getInteractionNpc(maxDistance: number): Npc | null {
         if (!MyPlayer.myChar) {
             return null
         }
@@ -273,6 +273,7 @@ export const NpcManager = {
         for (const npc of this.npcs.values()) {
             if (!npc.canInteract) continue
             const distance = npc.getDistanceFromMyPlayer()
+            if (npc === TargetingManager.selectedTarget && distance <= maxDistance) return npc
             if (distance <= closestDistance) {
                 closestNpc = npc
                 closestDistance = distance

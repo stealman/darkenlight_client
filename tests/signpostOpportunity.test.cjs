@@ -9,7 +9,7 @@ function evaluate(source, dependencies = {}, document = {}) {
     return exports
 }
 
-test('read-signpost opportunity uses the nearest sign within two tiles and rechecks range on activation', () => {
+function fixture() {
     // Exercise the real lookup and footprint-distance methods without initializing the world renderer.
     const source = read('babylon/world/statics/staticsManager.ts')
     const ast = ts.createSourceFile('statics.ts', source, ts.ScriptTarget.ES2020, true)
@@ -28,6 +28,9 @@ test('read-signpost opportunity uses the nearest sign within two tiles and reche
     let clicks = 0
     const opened = []
     const audio = {playGuiButtonClick: () => clicks++}
+    const targeting = {selectedTarget: null}
+    const monsters = new Map()
+    const used = []
     const document = {createElement: () => ({
         style: {}, attributes: {}, classList: {add() {}}, append() {},
         setAttribute(name, value) {this.attributes[name] = value},
@@ -41,31 +44,81 @@ test('read-signpost opportunity uses the nearest sign within two tiles and reche
         '@/data/worldDataManager': {WorldDataManager: {getCoveredBlocks: () => []}},
         '@/babylon/world/treeManager': {TreeManager: {isAnyTreeInDistance: () => false}},
         '@/babylon/world/buildings/buildingManager': {BuildingManager: {getClosestDoorIdInDistance: () => null}},
-        '@/gui/targettingManager': {TargetingManager: {selectedTarget: null}},
-        '@/data/partyManager': {PartyManager: {state: {value: null}}},
-        '@/babylon/npc/npcManager': {NpcManager: {getClosestNpcInDistance: () => null}},
-        '@/babylon/monsters/monsterManager': {MonsterManager: {monsters: new Map()}},
+        '@/gui/targettingManager': {TargetingManager: targeting},
+        '@/data/partyManager': {PartyManager: {state: {value: null}, invite: id => used.push(id)}},
+        '@/data/npcInteractionManager': {NpcInteractionManager: {useNpc: id => used.push(id)}},
+        '@/data/inventoryManager': {InventoryManager: {pickItem: () => used.push(ground.nearbyItem.id)}},
+        '@/babylon/monsters/monsterManager': {MonsterManager: {monsters}},
+        '@/babylon/monsters/codebook/monsterCodebook': {MonsterTypes: {SHEEP: 'sheep'}},
+        '@babylonjs/core': {Vector3: {DistanceSquared: (a, b) => (a.x - b.x) ** 2 + (a.z - b.z) ** 2}},
+        '@/network/messages': {ShearSheepMsg: class {constructor(id) {this.id = id}}},
+        '@/network/connector': {Connector: {sendMessage: msg => used.push(msg.id)}},
         '@/babylon/audio/audioManager': {AudioManager: audio},
         '@/gui/signpostReader': {SignpostReader: {open(sign) {opened.push(sign); audio.playGuiButtonClick()}}},
         '@/i18n': {t: key => key},
     }
+    const {NpcManager} = dependencies['@/babylon/npc/npcManager'] = evaluate(read('babylon/npc/npcManager.ts'), dependencies)
     const {GuiButtonsManager: gui, GuiOpportunityActions: actions} = evaluate(read('gui/guiButtonsManager.ts'), dependencies, document)
     gui.createOpportunityButtons()
+    const refresh = () => {gui.nextOpportunityUpdateAt = 0; gui.onFrame(1000)}
+    return {gui, actions, player, ground, targeting, monsters, npcs: NpcManager.npcs, used, near, edge, statics, opened, refresh,
+        get clicks() {return clicks}}
+}
+
+test('selected opportunities win over a closer sign and closer targets of the same kind, including on Space', () => {
+    const {gui, actions, ground, targeting, monsters, npcs, used, near, refresh} = fixture()
+    near.position.x = .1
+    const npc = (id, x) => ({id, pos: {x, z: 0}, canInteract: true, getObjectType: () => 'N',
+        getDistanceFromMyPlayer() {return this.pos.x}})
+    npcs.set(1, npc(1, .5))
+    npcs.set(2, npc(2, 3))
+    const sheep = (id, x) => ({id, pos: {x, z: 0}, mobType: 'sheep', hpPercent: 100, getObjectType: () => 'M'})
+    monsters.set(3, sheep(3, .4))
+    monsters.set(4, sheep(4, 2))
+    const check = (action, id) => {
+        refresh()
+        assert.equal(gui.primaryOpportunityButton.action, action)
+        assert.equal(gui.primaryOpportunityButton.htmlEl.attributes['data-primary'], 'true')
+        assert.equal(gui.clickFirstAvailableOpportunityButton(), true)
+        assert.deepEqual(used.splice(0), [id])
+    }
+    targeting.selectedTarget = npcs.get(2)
+    check(actions.NPC_USE, 2)
+    targeting.selectedTarget.pos.x = 3.01
+    refresh()
+    assert.equal(gui.primaryOpportunityButton.action, actions.READ_SIGNPOST)
+    targeting.selectedTarget = monsters.get(4)
+    check(actions.SHEAR_SHEEP, 4)
+    targeting.selectedTarget.woolReadyAt = Infinity
+    refresh()
+    assert.equal(gui.primaryOpportunityButton.action, actions.READ_SIGNPOST)
+    targeting.selectedTarget = {id: 5, getObjectType: () => 'C', pos: {x: 12, z: 0}}
+    check(actions.PARTY_INVITE, 5)
+    targeting.selectedTarget = null
+    ground.selectedItem = ground.nearbyItem = {id: 6, pos: {x: .9, z: 0}}
+    check(actions.PICKUP_ITEM, 6)
+    ground.selectedItem = null
+    refresh()
+    assert.equal(gui.primaryOpportunityButton.action, actions.READ_SIGNPOST)
+})
+
+test('read-signpost opportunity uses the nearest sign within two tiles and rechecks range on activation', () => {
+    const state = fixture()
+    const {gui, actions, player, ground, near, edge, statics, opened, refresh} = state
     const button = gui.opportunityButtons.get(actions.READ_SIGNPOST.name)
     assert.match(button.htmlEl.innerHTML, /btn_lupa\.png"/)
     assert.equal(button.htmlEl.attributes['aria-label'], 'signpost.read')
     assert.equal(button.caption.textContent, 'opportunities.read')
-    const refresh = () => {gui.nextOpportunityUpdateAt = 0; gui.onFrame(1000)}
     refresh()
     assert.equal(button.visible, true)
     assert.equal(gui.primaryOpportunityButton, button)
     assert.equal(gui.getOpportunityDistanceSquared(actions.READ_SIGNPOST.name), 1)
     gui.onclickOpportunityButton(actions.READ_SIGNPOST.name)
     assert.equal(opened[0], near)
-    assert.equal(clicks, 1, 'reader and opportunity dispatcher must not double-play the sound')
+    assert.equal(state.clicks, 1, 'reader and opportunity dispatcher must not double-play the sound')
     assert.equal(gui.clickFirstAvailableOpportunityButton(), true)
     assert.equal(opened[1], near, 'normal opportunity hotkey opens the same reader')
-    assert.equal(clicks, 2)
+    assert.equal(state.clicks, 2)
     statics.staticsByType.get(404).delete(near)
     refresh()
     assert.equal(button.visible, true, 'two tiles is inclusive')
@@ -73,7 +126,7 @@ test('read-signpost opportunity uses the nearest sign within two tiles and reche
     edge.position.x = 2.001
     gui.onclickOpportunityButton(actions.READ_SIGNPOST.name)
     assert.equal(opened.length, 2, 'stale visible button cannot open a sign outside range')
-    assert.equal(clicks, 2)
+    assert.equal(state.clicks, 2)
     refresh()
     assert.equal(button.visible, false)
     assert.equal(gui.primaryOpportunityButton, null)

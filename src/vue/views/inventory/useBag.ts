@@ -73,8 +73,9 @@ export function useBag(hideOverlay: () => void) {
         if (item?.id === tile.id) {
             const slot = document.elementFromPoint(e.clientX, e.clientY)?.closest<HTMLElement>('[data-equip-slot]')?.dataset.equipSlot
             if (!ghost.value) tap(index, e)
-            else if (slot && item.isEquippable() && slot === item.slotInfo.slot) {
-                InventoryManager.equipItem(item)
+            else if (slot && item.isEquippable() && (slot === item.slotInfo.slot
+                || (slot === 'R_RING' && item.slotInfo.slot === 'L_RING'))) {
+                InventoryManager.equipItem(item, slot)
             } else if (valid.value && target.value) {
                 positions[item.id] = target.value
                 refreshBag()

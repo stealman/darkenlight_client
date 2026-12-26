@@ -33,8 +33,9 @@ test('only equal essence rolls merge and the strongest roll sorts first', () => 
 })
 
 test('every resource has a localized description and potion tooltips show exact recovery amounts', () => {
+    const jewels = loadModule('../../server/darkenlight_server/src/character/items/codebook/jewelsCodebook.ts', {})
     const {ResourcesCodebookData} = loadModule('../../server/darkenlight_server/src/character/items/codebook/resourcesCodebook.ts', {})
-    const resources = ResourcesCodebookData.map(item => item.id)
+    const resources = [...ResourcesCodebookData.map(item => item.id), ...jewels.gemstones.keys()]
     for (const locale of ['cs', 'en']) {
         const messages = JSON.parse(fs.readFileSync(`src/i18n/locales/${locale}_items.json`, 'utf8'))
         const t = (key, params = {}) => {
@@ -43,7 +44,8 @@ test('every resource has a localized description and potion tooltips show exact 
             return value.replace(/\{(\w+)\}/g, (_, name) => String(params[name]))
         }
         const i18n = {t, getLocale: () => locale}
-        const descriptions = loadModule('src/data/items/resourceDescriptions.ts', {'@/i18n': i18n})
+        const descriptions = loadModule('src/data/items/resourceDescriptions.ts', {'@/i18n': i18n,
+            '@game/character/items/codebook/jewelsCodebook': jewels})
         const item = loadModule('src/data/items/item.ts', {
             '@/i18n': i18n, './consumablesCodebook': {},
             './weaponEffect': loadModule('src/data/items/weaponEffect.ts', {}),
@@ -51,6 +53,7 @@ test('every resource has a localized description and potion tooltips show exact 
         })
         const tooltip = loadModule('src/vue/views/inventory/itemTooltip.ts', {
             '@/i18n': i18n, '@/data/items/item': item, '@/data/items/resourceDescriptions': descriptions,
+            '@game/character/items/codebook/jewelsCodebook': jewels,
             '@/data/items/enchantmentColors': loadModule('src/data/items/enchantmentColors.ts', {}),
             '@/data/items/mealBonuses': loadModule('src/data/items/mealBonuses.ts', {'@/i18n': i18n}),
             '@game/game/mechanics/constants': loadModule('../../server/darkenlight_server/src/game/mechanics/constants.ts', {}),
@@ -75,6 +78,29 @@ test('every resource has a localized description and potion tooltips show exact 
             assert.equal(info.bonusRows.length, 1)
             assert.equal(info.bonusRows[0].kind, kind)
             if (kind === 'fireDamage') assert.equal(info.bonusRows[0].value, locale === 'cs' ? '+6,5\u00a0%' : '+6.5%')
+        }
+        for (const piece of jewels.JewelsCodebookData) {
+            assert.ok(fs.existsSync('public/images/items/' + piece.url + '.png'))
+            const gear = item.Item.fromData({id: 1, cb: piece.id, tp: 'J', slot: piece.slot, name: piece.name,
+                atts: {mdef: piece.mdef, stones: piece.initialStones().join(',')}})
+            assert.equal(gear.name, messages.items.jewels[piece.name])
+            const info = tooltip.getItemTooltipData(gear)
+            assert.equal(info.bonusRows.length, 0)
+            assert.equal(info.jewelStats.defense, piece.mdef)
+            assert.equal(info.jewelStats.stones.length, piece.sockets)
+            assert.equal(info.jewelStats.stones.filter(s => s.bonus).length, piece.preset.length)
+        }
+        const percent = locale === 'cs' ? '\u00a0%' : '%'
+        for (const [id, stat] of [[1102, 'HP'], [1112, 'MP'], [1122, 'ST']]) {
+            const necklace = tooltip.getItemTooltipData({tp: 'J', name: 'Necklace',
+                atts: {mdef: 4, stones: `${id},${id}`, fireResistance: 10}})
+            assert.equal(necklace.jewelStats.stones.length, 2)
+            for (const {bonus} of necklace.jewelStats.stones) {
+                assert.equal(bonus.flat, '+4 ' + stat)
+                assert.equal(bonus.percent, '+2' + percent + ' ' + stat)
+            }
+            assert.equal(necklace.bonusRows.length, 1)
+            assert.equal(necklace.bonusRows[0].kind, 'fireResistance')
         }
         for (const id of resources) {
             const description = descriptions.getResourceDescription(id)

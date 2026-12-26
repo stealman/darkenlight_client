@@ -65,6 +65,7 @@
         </template>
     </GameDialog>
 
+    <SocketGemDialog v-if="selectedGem" :gem="selectedGem" @close="selectedGem = null" />
     <Teleport to="body">
         <div v-if="bindingConsumableCbId !== null" class="consumable-bind-dialog-layer">
             <div class="dialog-window adaptive consumable-bind-dialog">
@@ -81,9 +82,12 @@
 
 <script setup lang="ts">
 import DialogFrame from '@/vue/views/DialogFrame.vue'
+import type {Item as BagItem} from '@/data/items/item'
+import {gemstones} from '@game/character/items/codebook/jewelsCodebook'
+import SocketGemDialog from './SocketGemDialog.vue'
 import { useItemInfoOverlayPosition } from './useItemInfoOverlayPosition'
 
-import { computed, nextTick, onMounted, onUnmounted, ref } from 'vue'
+import { computed, nextTick, onMounted, onUnmounted, ref, shallowRef } from 'vue'
 import {GoldManager, GOLD_ICON_URL} from '@/gui/goldManager'
 import {bagColumns} from '@/gui/bagLayout'
 import {useBag} from './useBag'
@@ -145,6 +149,7 @@ const itemInfoOverlay = ref({
     weaponDamageTypes: [],
     weaponSpeed: null,
     weaponRange: null,
+    jewelStats: null,
     bonusRows: [],
     weaponPrecision: null,
     weaponDefense: null,
@@ -468,8 +473,15 @@ const onConsumableBindingKeyDown = (event) => {
     completeConsumableBinding(Number(match[1]))
 }
 
+const selectedGem = shallowRef<BagItem | null>(null)
 const onInventoryDoubleClick = (index) => {
     hideItemInfoOverlay()
+    const item = InventoryManager.inventory[index]
+    if (MyPlayer.isDead.value) return
+    if (item?.cbType === 'R' && gemstones.has(item.cbId)) {
+        selectedGem.value = item
+        return
+    }
     InventoryManager.handleInventoryDoubleClick(index)
     refreshEquipSlotImages()
     refreshInventorySlotImages()
@@ -565,6 +577,7 @@ const openDialog = () => {
 }
 
 const closeDialog = () => {
+    selectedGem.value = null
     bag.cancel()
     cancelConsumableBinding()
     hideItemInfoOverlay()

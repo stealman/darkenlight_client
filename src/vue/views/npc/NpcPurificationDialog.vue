@@ -18,24 +18,25 @@
         </template>
 
         <div class="purification-layout">
-            <section class="purification-inventory" :aria-label="t('vendor.inventory')" :inert="pendingAttempt">
-                <div v-if="availableItems.length" class="purification-grid">
+            <section class="purification-inventory" :aria-label="t('vendor.inventory')" :inert="pendingAttempt"
+                @scroll="inspectedItem && hideDetails()">
+                <div v-for="{label, items, images} in availableGroups" :key="label" class="purification-grid">
+                    <h3 class="ui-text-gradient">{{ t(label) }}</h3>
                     <Backpack
-                        :slot-count="availableItems.length"
+                        :slot-count="items.length"
                         :column-count="4"
-                        :items="availableItems"
-                        :slot-images="availableImages"
+                        :items="items"
+                        :slot-images="images"
                         :get-markers="() => []"
                         :get-stack-count="() => null"
-                        :get-durability-status="index => getItemDurabilityStatus(availableItems[index])"
-                        :get-durability-percent="index => getItemDurabilityPercent(availableItems[index])"
-                        :get-slot-action-label="getSlotLabel"
-                        :tooltip-active-slot-index="inspectedSlotIndex"
-                        @slot-activate="onInventorySlotClick"
-                        @scroll="hideDetails"
+                        :get-durability-status="index => getItemDurabilityStatus(items[index])"
+                        :get-durability-percent="index => getItemDurabilityPercent(items[index])"
+                        :get-slot-action-label="index => t('purification.inspectItem', {item: items[index].name ?? t('inventory.unknownItem')})"
+                        :tooltip-active-slot-index="items.findIndex(item => item.id === inspectedItem?.id)"
+                        @slot-activate="(index, event) => onItemClick(items[index].id, event)"
                     />
                 </div>
-                <p v-else-if="eligibleItemIds && !listError" class="purification-empty">
+                <p v-if="!availableGroups.length && eligibleItemIds && !listError" class="purification-empty">
                     {{ t(`${props.mode}.${selectedItem ? 'noOtherItems' : 'noEligibleItems'}`) }}
                 </p>
             </section>
@@ -63,11 +64,12 @@
                     <div v-else class="inventory-item-slot purification-slot" aria-hidden="true"></div>
                     <div v-if="selectedItem" class="purification-item-text">
                         <p class="purification-item-name">{{ selectedName }}</p>
+                        <p v-if="selectedGroup" class="purification-hint">{{ t(selectedGroup.label) }}</p>
                         <button type="button" class="purification-return" :disabled="pendingAttempt" @click="returnItem">
                             {{ t('purification.returnItem') }}
                         </button>
                     </div>
-                    <p v-else-if="availableItems.length" class="purification-hint">{{ t(`${props.mode}.chooseItem`) }}</p>
+                    <p v-else-if="availableGroups.length" class="purification-hint">{{ t(`${props.mode}.chooseItem`) }}</p>
                 </div>
 
                 <fieldset v-if="essences.length" class="enchantment-essences" :disabled="pendingAttempt">
@@ -167,6 +169,7 @@
 import {computed, nextTick, onMounted, onUnmounted, ref} from 'vue'
 import {AudioManager} from '@/babylon/audio/audioManager'
 import {InventoryManager} from '@/data/inventoryManager'
+import {MyPlayer} from '@/data/myPlayer'
 import {getLocalizedItemName} from '@/data/items/item'
 import {NpcInteractionManager} from '@/data/npcInteractionManager'
 import {GOLD_ICON_URL, GoldManager} from '@/gui/goldManager'
@@ -200,20 +203,26 @@ let stopProcessSound: (() => void) | undefined
 const enchanting = computed(() => props.mode === 'enchanting')
 const resultEvent = `ui:npc-${props.mode}-result`
 
-const inventory = computed(() => {
+const itemGroups = computed(() => {
     inventoryVersion.value
-    return [...InventoryManager.inventory]
+    return [
+        {label: 'vendor.equipment', items: [...MyPlayer.myChar.equipSet.values()]},
+        {label: 'interface.bag', items: [...InventoryManager.inventory]},
+    ]
 })
-const selectedItem = computed(() => inventory.value.find(item => item.id === selectedId.value))
+const inventory = computed(() => itemGroups.value.flatMap(group => group.items))
+const selectedGroup = computed(() => itemGroups.value.find(group => group.items.some(item => item.id === selectedId.value)))
+const selectedItem = computed(() => selectedGroup.value?.items.find(item => item.id === selectedId.value))
 const selectedName = computed(() => selectedItem.value?.name ?? t('inventory.unknownItem'))
 const selectedDurability = computed(() => getItemDurabilityStatus(selectedItem.value))
-const availableItems = computed(() => inventory.value.filter(item => item.id !== selectedId.value && eligibleItemIds.value?.has(item.id)))
-const availableImages = computed(() => availableItems.value.map(getItemImage))
+const availableGroups = computed(() => itemGroups.value.flatMap(group => {
+    const items = group.items.filter(item => item.id !== selectedId.value && eligibleItemIds.value?.has(item.id))
+    return items.length ? [{label: group.label, items, images: items.map(getItemImage)}] : []
+}))
 const inspectedItem = computed(() => detailsPosition.value.visible
     ? inventory.value.find(item => item.id === detailsPosition.value.itemId &&
         (item.id === selectedId.value || eligibleItemIds.value?.has(item.id)))
     : undefined)
-const inspectedSlotIndex = computed(() => availableItems.value.findIndex(item => item.id === inspectedItem.value?.id))
 const itemDetails = computed(() => inspectedItem.value ? getItemTooltipData(inspectedItem.value) : null)
 const {clampItemInfoOverlayPosition, onItemInfoOverlayContentResized} = useItemInfoOverlayPosition(
     detailsPosition, itemDetailsRef, () => dialogRef.value?.windowRef,
@@ -254,11 +263,6 @@ const resultText = computed(() => {
     if (openedSlots.value === 0) return t('purification.failed')
     return t(openedSlots.value === 1 ? 'purification.openedOne' : 'purification.openedMany', {count: openedSlots.value})
 })
-
-function getSlotLabel(index: number) {
-    const item = availableItems.value[index]
-    if (item) return t('purification.inspectItem', {item: item.name ?? t('inventory.unknownItem')})
-}
 
 function showDetails(itemId: number, pointer: {clientX: number, clientY: number}) {
     if (inspectedItem.value?.id === itemId) {
@@ -303,11 +307,6 @@ function onItemClick(itemId: number, event: MouseEvent) {
     handleItemClick(itemId, event)
 }
 
-function onInventorySlotClick(index: number, event: MouseEvent) {
-    const item = availableItems.value[index]
-    if (item) onItemClick(item.id, event)
-}
-
 function sendRequest(itemId?: number, quoteId?: number) {
     pendingRequest.value = enchanting.value
         ? NpcInteractionManager.requestEnchanting(props.npcId, itemId, quoteId, quoteId !== undefined ? essenceId.value ?? undefined : undefined)
@@ -324,7 +323,8 @@ function refreshEligibleItems() {
 }
 
 function selectItem(itemId: number) {
-    if (pendingAttempt.value || !availableItems.value.some(item => item.id === itemId)) return
+    if (pendingAttempt.value || itemId === selectedId.value || !eligibleItemIds.value?.has(itemId)
+        || !inventory.value.some(item => item.id === itemId)) return
     hideDetails()
     selectedId.value = itemId
     essenceId.value = null
@@ -447,9 +447,18 @@ defineExpose({pendingAttempt})
     border-radius: var(--radius-sm);
     background: rgba(var(--ui-darkest), 0.3);
 }
-.purification-inventory { display: flex; flex-direction: column; padding: var(--space-md); }
-.purification-grid { position: relative; flex: 1; min-height: 82px; }
-.purification-grid :deep(.inventory-panel) { position: absolute; inset: 0; width: 100%; height: 100%; padding: 0; }
+.purification-inventory {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-md);
+    padding: var(--space-md);
+    contain: size;
+    overflow-y: auto;
+}
+.purification-grid { flex: none; }
+.purification-grid h3 { margin: 0 0 var(--space-xs); font-size: 1rem; text-align: center; }
+.purification-grid :deep(.inventory-panel) { width: 100%; height: auto; padding: 0; }
+.purification-grid :deep(.inventory-grid-wrapper) { height: auto; overflow: visible; }
 .purification-grid :deep(.inventory-grid) { gap: var(--space-compact); }
 .purification-grid :deep(button.inventory-item-slot) { touch-action: manipulation; }
 .purification-empty {
@@ -634,9 +643,7 @@ button.purification-slot:focus-visible { outline: 2px solid var(--gold); outline
     }
     .purification-inventory, .purification-selection { padding: var(--space-sm); }
     .purification-selection { gap: var(--space-sm); }
-    .purification-grid { flex: none; min-height: 0; }
-    .purification-grid :deep(.inventory-panel) { position: static; height: auto; }
-    .purification-grid :deep(.inventory-grid-wrapper) { height: auto; max-height: min(150px, 35vw); }
+    .purification-inventory { contain: none; max-height: min(40dvh, calc(50vw + 3rem)); }
     .purification-item--empty { min-height: 120px; }
     .purification-term { padding-block: var(--space-xs); }
 }

@@ -55,7 +55,7 @@
       "bows": "Allows you to equip and effectively use Bows in combat",
       "wands": "Allows you to equip wands and increases their Magic Power.",
       "staves": "Allows you to equip staves and increases their Magic Power.",
-      "powerStrike": "Power Strike uses normal attack speed and deals 25% more damage per skill level.",
+      "powerStrike": "Power Strike deals 25% more damage per skill level.",
       "preciseShot": "A bow shot that always lands as a perfect hit and whose bonus attack increases by 7.5% per skill level",
       "leatherArmor": "Allows you to equip and effectively use Leather Armor",
       "chainArmor": "Allows you to equip and effectively use Chain Armor",

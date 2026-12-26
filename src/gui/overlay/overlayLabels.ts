@@ -247,18 +247,20 @@ export class OverlayLabels {
 
         const nearestItem = GroundItemsManager.nearbyItem
         const hoveredItem = GroundItemsManager.hoveredItem
+        const selectedItem = GroundItemsManager.selectedItem
         GroundItemsManager.updateOccludedNames(time)
         const occluded = GroundItemsManager.occludedNames
         for (const [item, until] of occluded) {
-            if (item !== nearestItem && item !== hoveredItem) this.renderGroundItemName(item, until, time)
+            if (item !== nearestItem && item !== hoveredItem && item !== selectedItem) this.renderGroundItemName(item, until, time)
         }
-        if (nearestItem && nearestItem !== hoveredItem) {
+        if (nearestItem && nearestItem !== hoveredItem && nearestItem !== selectedItem) {
             this.renderGroundItemName(nearestItem, Math.max(nearestItem.nameDisplayTime, occluded.get(nearestItem) ?? 0), time)
         }
-        if (hoveredItem) {
+        if (hoveredItem && hoveredItem !== selectedItem) {
             this.renderGroundItemName(hoveredItem, Math.max(hoveredItem.nameDisplayTime,
                 GroundItemsManager.hoverNameDisplayTime, occluded.get(hoveredItem) ?? 0), time)
         }
+        if (selectedItem) this.renderGroundItemName(selectedItem, Infinity, time)
     }
 
     renderGroundItemName(item: NonNullable<typeof GroundItemsManager.nearbyItem>, displayUntil: number, time: number) {

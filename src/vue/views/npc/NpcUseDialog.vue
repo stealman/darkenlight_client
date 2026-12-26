@@ -365,7 +365,7 @@ const craftingCategoryIcons: Record<string, string> = {
     stavesAndWands: '/images/items/weapons/cherrywood-arcanestaff.png',
     metalArmor: '/images/items/armor/steel-plate-armor.png',
     leatherArmor: '/images/items/armor/hard-leather-armor.png',
-    jewels: '/images/items/resources/purity/purity_crystal.png',
+    jewels: '/images/items/jewels/steel-ring-ruby.png',
     potions: '/images/items/resources/potions/heal_great.png',
     resources: '/images/items/resources/wood/wood_log.png',
 }

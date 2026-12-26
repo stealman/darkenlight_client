@@ -459,11 +459,11 @@ const toggleSkillProgressTooltip = (skill: Parameters<typeof buildSkillProgressT
     box-shadow: inset 0 1px 2px var(--line);
 }
 .skill-progress-fill {
+    position: relative;
     height: 100%;
     display: block;
     border-radius: inherit;
-    background: linear-gradient(90deg, var(--hud-hp-dark), var(--teal)), var(--liquid);
-    background-blend-mode: soft-light;
+    background: linear-gradient(90deg, var(--hud-hp-dark), var(--teal));
     box-shadow: inset 0 2px 3px var(--teal), inset 0 -3px 4px var(--hud-hp-dark);
     transition: width .3s ease;
 }
@@ -518,7 +518,8 @@ const toggleSkillProgressTooltip = (skill: Parameters<typeof buildSkillProgressT
     padding-block: var(--space-lg);
     border-top: var(--edge);
     font-size: 1rem;
-    line-height: 1.35;
+    font-weight: 400;
+    line-height: 1.45;
     text-align: left;
     opacity: 0;
     transform: translateY(-4px);
@@ -540,7 +541,7 @@ const toggleSkillProgressTooltip = (skill: Parameters<typeof buildSkillProgressT
     text-align: center;
 }
 .skill-detail-rank { display: grid; gap: var(--space-2xs); color: var(--paper-dim); font-size: var(--font-small); }
-.skill-detail-rank strong { font: 600 1rem var(--font-title); color: var(--gold); }
+.skill-detail-rank strong { font: 500 1rem var(--font-title); color: var(--gold); }
 .skill-detail-rank:last-child strong { color: var(--paper); }
 .skill-rank-gems { display: flex; justify-content: center; gap: var(--space-compact); }
 .skill-rank-gems i, .skill-bonus-label::before {
@@ -567,7 +568,6 @@ const toggleSkillProgressTooltip = (skill: Parameters<typeof buildSkillProgressT
     color: var(--paper-dim);
 }
 .skill-bonus-row:last-child { padding-bottom: 0; }
-.skill-bonus-label { font-weight: 600; }
 .skill-bonus-label::before {
     content: '';
     display: inline-block;
@@ -576,7 +576,7 @@ const toggleSkillProgressTooltip = (skill: Parameters<typeof buildSkillProgressT
 .skill-bonus-row.earned { color: var(--paper); }
 .earned .skill-bonus-label { color: var(--gold); }
 .skill-bonus-effects { display: grid; gap: var(--space-xs); }
-.skill-bonus-value-emphasis { color: var(--teal); margin-inline: .25em; font-weight: 700; }
+.skill-bonus-value-emphasis { color: var(--teal); margin-inline: .25em; font-weight: 550; }
 .skill-bonus-value-emphasis:first-child { margin-left: 0; }
 .skill-bonus-value--unknown { color: var(--paper-dim); font-weight: 400; }
 

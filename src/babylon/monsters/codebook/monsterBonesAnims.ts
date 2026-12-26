@@ -11,8 +11,8 @@ function fall(clip: MeshAnimation, impactFrame: number, impactBone: string) {
 
 export type MonsterFall = ReturnType<typeof fall>
 
-function combatIdle(model: MonsterModel, from = 1000) {
-    model.combatIdleAnim = model.template.getAnimationClip('Combat Idle', from, from + 90)
+function combatIdle(model: MonsterModel, from = 1000, to = from + 90) {
+    model.combatIdleAnim = model.template.getAnimationClip('Combat Idle', from, to)
 }
 
 export const MonsterBonesAnims = {
@@ -101,6 +101,7 @@ export const MonsterBonesAnims = {
     initWolf(model: MonsterModel) {
         const template = model.template
         model.idleAnim = template.getIdleClip()
+        combatIdle(model, 600, 750)
         model.walkAnim = template.getAnimationClip('Trot', 125, 200)
         model.attackAnims = [
             template.getAnimationClip('Lunge Bite', 225, 300),

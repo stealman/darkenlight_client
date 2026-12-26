@@ -84,7 +84,6 @@
     --game-logo-bronze: saturate(.67) hue-rotate(11deg);
     --ornament: url('/images/gui/oak.svg') no-repeat center / contain;
     --liquid-texture: url('/images/gui/potion-flow.webp');
-    --liquid: var(--liquid-texture) center / 140px 104px repeat-x;
     --leather: url('/images/gui/leather.webp') center / cover;
 
     --hud-opacity: .85;
@@ -593,7 +592,9 @@
     transition: width 180ms ease-out;
 }
 
-.loading-progress-fill::before {
+.loading-progress-fill::before,
+.skill-progress-fill::before,
+.party-bar > span::before {
     content: '';
     position: absolute;
     inset: 0;
