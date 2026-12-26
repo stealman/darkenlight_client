@@ -120,20 +120,26 @@ onUnmounted(() => WorldAreaManager.resetLocation())
 </style>
 
 <style>
-body:has(.dialog-backdrop:not([style*="display: none"])) .area-announcement:has(.quest-announcement--story) {
+/* v-show hides either the backdrop itself or a wrapper around it. */
+body:has(.dialog-backdrop:not([style*="display: none"], [style*="display: none"] *)) .area-announcement:has(.quest-announcement--story) {
     z-index: 2600;
-}
+    /* HUD opacity would isolate the backdrop filter from the dialog. */
+    opacity: 1;
 
-body:has(.dialog-backdrop:not([style*="display: none"])) .quest-announcement--story {
-    isolation: isolate;
-}
+    & .quest-announcement--story {
+        -webkit-backdrop-filter: blur(5px);
+        backdrop-filter: blur(5px);
+        border-radius: 0.4em;
+    }
 
-body:has(.dialog-backdrop:not([style*="display: none"])) .quest-announcement--story::before {
-    content: '';
-    position: absolute;
-    inset: -0.75em -1em;
-    z-index: -1;
-    background: radial-gradient(ellipse closest-side, rgb(var(--ui-menu-backdrop)) 72%,
-        rgba(var(--ui-menu-backdrop), 0.86) 88%, transparent);
+    & .quest-announcement--story::before {
+        content: '';
+        position: absolute;
+        inset: -0.55em -0.25em -0.3em;
+        z-index: -1;
+        border-radius: 0.4em;
+        background: rgba(var(--ui-menu-backdrop), 0.6);
+        filter: blur(0.25em);
+    }
 }
 </style>
