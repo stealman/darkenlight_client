@@ -648,6 +648,17 @@ export interface GMStaticDeleteInfoData {
     itemCount: number
 }
 
+export interface PartyMemberDetailsData {
+    id: number
+    inventory: ItemTO[]
+    gold: number
+    gameClass: {key: string, name: string}
+    combat: Required<AttackableCombatTO>
+    skillSet: SkillSetTO
+    skillCaps: SkillCapsTO
+    monsterKnowledge: MonsterKnowledgeTO[]
+}
+
 export interface PartyStateData {
     leaderId: number
     leaveLocked?: boolean

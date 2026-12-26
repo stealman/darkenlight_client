@@ -507,8 +507,8 @@ export const AudioManager = {
         const volumeMultiplier = emphasized ? 1.6 : 1
         switch (weaponType) {
             case WeaponSoundTypes.SWORD:
-
                 switch (targetType) {
+                    case BodySoundTypes.SOFT:
                     case BodySoundTypes.HARD:
                         this.playRandomSound(this.swordHitHardSounds, volumeRatio, playbackRateMultiplier, volumeMultiplier)
                         break

@@ -154,6 +154,7 @@
 
     <InventoryDialog ref="inventoryDialog" v-show="displayInventoryDialog" @close="displayInventoryDialog = false" />
     <CharacterDialog ref="characterDialog" v-show="characterWindow === 'character'" @close="closeCharacterDialog" />
+    <PartyMemberDialog v-if="inspectedMember" :member="inspectedMember" @close="inspectedMember = null" />
     <JournalDialog v-if="characterWindow === 'journal'" :quest-id="journalQuestId" @close="characterWindow = null" />
     <CraftingDialog v-if="displayCraftingDialog" ref="craftingDialog" @close="onCloseCraftingMenu" />
     <NpcUseDialog ref="npcUseDialog" v-show="npcUseDialogActive" :active="npcUseDialogActive" @close="displayNpcUseDialog = false" />
@@ -308,6 +309,8 @@ import { NpcInteractionManager } from '@/data/npcInteractionManager'
 import { AudioManager } from '@/babylon/audio/audioManager'
 import { useI18n } from '@/i18n'
 import PartyPanel from '@/vue/views/PartyPanel.vue'
+import PartyMemberDialog from '@/vue/views/PartyMemberDialog.vue'
+import {PartyManager} from '@/data/partyManager'
 import { miniMapFps, miniMapRenderStats, miniMapUnfreezeCount } from '@/utils/minimap'
 import { StoryManager } from '@/data/storyManager'
 import { QUEST_MARKER_STAR } from '@/gui/questMarkers'
@@ -369,6 +372,7 @@ const targetLockSettingsActive = ref(false)
 const displayRestartPrompt = ref(false)
 
 const displayInventoryDialog = ref(false)
+const inspectedMember = PartyManager.inspectedMember
 const characterWindow = ref<'character' | 'journal' | null>(null)
 const journalQuestId = ref<string>()
 const showObjectives = computed(() => settings.value.deviceType === 'DESKTOP' && !!activeQuest.value?.objectives.length)
@@ -401,6 +405,7 @@ const closeGameplayDialogs = () => {
     displaySettingsDialog.value = false
     displayRestartPrompt.value = false
     displayInventoryDialog.value = false
+    inspectedMember.value = null
     characterWindow.value = null
     displayCraftingDialog.value = false
     displayNpcUseDialog.value = false
@@ -699,6 +704,7 @@ watch(isDead, (dead) => {
     displaySettingsDialog.value = false
     displayRestartPrompt.value = false
     displayInventoryDialog.value = false
+    inspectedMember.value = null
     characterWindow.value = null
     displayCraftingDialog.value = false
     displayNpcUseDialog.value = false

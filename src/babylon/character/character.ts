@@ -115,7 +115,7 @@ class Character implements Attackable, EffectTarget {
     monsterKnowledge: MonsterKnowledgeTO[] = []
 
     attackAnimationTime: number = 1000 // Updated before each attack from server
-    gatheringDuration = 0
+    gathering: CharacterGatheringMessage | null = null
 
     weaponSoundType: string = WeaponSoundTypes.SWORD
     bodySoundType: string = BodySoundTypes.HARD
@@ -247,8 +247,8 @@ class Character implements Attackable, EffectTarget {
         }
         this.resolveTimedAction(actualTime)
 
-        if (this.gatheringDuration > 0 && this.getMoveAngle() == null) {
-            this.model?.playGatheringAnimation(this.gatheringDuration)
+        if (this.gathering && this.getMoveAngle() == null) {
+            this.model?.playGatheringAnimation(this.gathering.dur, this.gathering.gt === 'M')
             this.model?.onFrame(timeRate)
             return
         }
@@ -616,8 +616,8 @@ class Character implements Attackable, EffectTarget {
     }
 
     stopGathering() {
-        if (!this.gatheringDuration) return
-        this.gatheringDuration = 0
+        if (!this.gathering) return
+        this.gathering = null
         this.model?.setWeaponTrailEnabled(false)
     }
 
@@ -745,7 +745,7 @@ class Character implements Attackable, EffectTarget {
         this.setMoveAngle(null)
         this.setActualSpeed(0)
         this.movementType = 'N'
-        this.model?.stopAnimation()
+        if (!this.gathering) this.model?.stopAnimation()
         this.model?.stopAllStepSounds()
     }
 

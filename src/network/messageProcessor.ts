@@ -124,6 +124,7 @@ export const MessageProcessor = {
                     if (PartyManager.receiveState(msg.d)) AudioManager.playPartyJoin()
                     break
                 // 93 retired: party invitation dialog.
+                case 125: PartyManager.receiveMemberDetails(msg.d); break
                 case 96: {
                     const sheep = MonsterManager.monsters.get(msg.d.id)
                     if (sheep) sheep.woolReadyAt = Date.now() + msg.d.cooldown

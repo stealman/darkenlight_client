@@ -56,6 +56,68 @@ test('adminUtils uses equipped weapon intervals for single and repeated attacks'
     }
 })
 
+test('players and camp miners keep the same grip and cadence, with local impact sounds only for NPCs', async t => {
+    const core = await import('@babylonjs/core/index.js')
+    await import('@babylonjs/loaders/glTF/index.js')
+    const engine = new core.NullEngine()
+    t.after(() => engine.dispose())
+    const gathering = loadTsWithStubs('../../server/darkenlight_server/src/game/mechanics/gathering.ts')
+    const impacts = []
+    const dependencies = {
+        '@babylonjs/core': core,
+        '@game/game/mechanics/gathering': gathering,
+        '@/babylon/audio/audioManager': {AudioManager: {playMiningSound: pos => impacts.push(pos)}},
+        './humanModelRig': loadTsWithStubs('src/babylon/character/humanModelRig.ts'),
+        '@/babylon/animations/animation': loadTsWithStubs('src/babylon/animations/animation.ts'),
+    }
+    const {prepareAnimations} = loadTsWithStubs('src/babylon/character/characterModelPool.ts', dependencies)
+    const {CharacterModel} = loadTsWithStubs('src/babylon/character/characterModel.ts', dependencies)
+    for (const [body, npc] of [['male', false], ['female', false], ['male', true]]) {
+        impacts.length = 0
+        const scene = new core.Scene(engine)
+        const data = readFileSync(join(__dirname, '../public/models/human', `human_${body}.glb`)).toString('base64')
+        const container = await core.SceneLoader.LoadAssetContainerAsync('', 'data:;base64,' + data, scene, undefined, '.glb')
+        const entries = container.instantiateModelsToScene()
+        const clips = prepareAnimations(entries)
+        const idle = clips.find(c => c.name === 'Idle')
+        const model = Object.assign(Object.create(CharacterModel.prototype), {
+            parent: {isMyChar: () => !npc, isRecentlyInCombat: () => false, pos: new core.Vector3(10, 0, 5),
+                storyPose: npc ? {kind: 'mining', facing: 0} : undefined},
+            shouldAnimateIdle: () => true,
+            isActive: () => true, setWeaponTrailEnabled() {}, getIdleAnimation: () => idle,
+            idleAnim: idle, actualAnim: idle, oreMiningAnim: clips.find(c => c.name === 'OreMining'),
+        })
+        const hand = name => entries.skeletons[0].bones.find(b => b.name === name).getTransformNode()
+        const left = hand('Hand.L'), right = hand('Hand.R')
+        const grip = () => core.Vector3.Distance(left.computeWorldMatrix(true).getTranslation(), right.computeWorldMatrix(true).getTranslation())
+        idle.start(true)
+        const duration = gathering.MINING_STRIKE_DURATION_MS
+        const step = duration / 30
+        for (let i = 0; i <= 91; i++) {
+            if (npc) model.stopAnimation()
+            else model.playGatheringAnimation(duration, true)
+            scene._animate(step)
+            model.advanceAnimationBlend(step / 1000)
+            if (i % 30 === 1) assert.equal(impacts.length, npc ? Math.floor(i / 30) : 0)
+            if (i < 5) continue // initial blend from standing
+            assert.ok(grip() < 0.6, body + ' lost grip at ' + i)
+            const height = right.getWorldMatrix().getTranslation().y
+            if (i % 30 === 0) assert.ok(height < 2.5)
+            if (i % 30 === 18) assert.ok(height > 5.8)
+        }
+        if (npc) assert.ok(impacts.every(pos => pos === model.parent.pos))
+        model.parent.storyPose = undefined
+        model.stopAnimation()
+        model.advanceAnimationBlend(0.3)
+        scene._animate(duration)
+        assert.equal(impacts.length, npc ? 3 : 0)
+        assert.equal(model.actualAnim, idle)
+        assert.ok(grip() > 1.5)
+        model.playGatheringAnimation(750, false)
+        assert.equal(model.actualAnim, model.oreMiningAnim)
+    }
+})
+
 test('a hit preserves swing, walk and cast timing, foot placement and held poses', async t => {
     const core = await import('@babylonjs/core/index.js')
     await import('@babylonjs/loaders/glTF/index.js')

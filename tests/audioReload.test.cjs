@@ -62,12 +62,13 @@ test('overlapping hits and monster sounds vary independently around their config
     AudioManager.playWeaponHit('SWORD', 'HARD', {}, true, 'fire')
     AudioManager.playDeathRattle('SKELETON', {})
     roll = 0.75
-    AudioManager.playWeaponHit('SWORD', 'HARD', {}, false, 'fire')
+    AudioManager.playWeaponHit('SWORD', 'SOFT', {}, false, 'fire')
     AudioManager.playDeathRattle('SKELETON', {})
     assert.deepEqual(played.map(sound => sound.rate), [
         1.1 * 0.6 * 0.92, 0.9, 0.85 * 0.9, 1.1 * 1.04, 1.05, 0.85 * 1.05,
     ])
     assert.equal(played[0].volume, 0.6 * 0.5 * 1.6)
+    assert.equal(played[3].url, played[0].url)
     assert.equal(played[3].volume, 0.6 * 0.5)
     for (const clone of played.slice(1)) {
         clone.end()

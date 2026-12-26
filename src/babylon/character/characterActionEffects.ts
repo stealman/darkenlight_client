@@ -137,8 +137,8 @@ export function finishAutoAttack(this: Character, data: AutoAttackResultMessage)
 
 export function startGathering(this: Character, data: CharacterGatheringMessage) {
     if (data.gt !== 'M' && data.gt !== 'L') return
-    if (!this.gatheringDuration) this.model?.setWeaponTrailEnabled(true)
-    this.gatheringDuration = data.dur
+    if (!this.gathering) this.model?.setWeaponTrailEnabled(true)
+    this.gathering = data
 
     const angle = Utils.getAngleBetweenPoints(this.pos, new Vector3(data.x, this.pos.y, data.z))
     this.setLookAngle(angle - Math.PI / 4)

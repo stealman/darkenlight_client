@@ -18,8 +18,9 @@ import { Settings } from '@/settings/settings'
 import { ActiveMeshFreezer } from '@/babylon/scene/activeMeshFreezer'
 import { waitForActorVisualPreparation } from '@/babylon/scene/actorVisualPreparation'
 import type { CharacterGender } from './characterAppearance'
-import { HUMAN_ANIMATION_SPEED, WAND_RELEASE_FRAME, bowAimSpeed, prepareHumanSkeleton } from './humanModelRig'
+import { HUMAN_ANIMATION_SPEED, WAND_RELEASE_FRAME, bowAimSpeed, createMiningLoop, prepareHumanSkeleton } from './humanModelRig'
 import { HumanHitReaction } from './humanHitReaction'
+import { MINING_STRIKE_DURATION_MS } from '@game/game/mechanics/gathering'
 import { MagicArrow } from '@game/game/spells/magicArrow'
 import { BOW_LIGHTNING_RELEASE_PROGRESS, weaponAttackPhase } from '@/babylon/gfx/weaponLightningEffect'
 import { applyCharacterEquipmentFitting } from './characterEquipmentFitting'
@@ -100,6 +101,7 @@ export class CharacterModel implements EquipBearer {
     bowAimAnim: AnimationGroup | undefined
 
     oreMiningAnim: AnimationGroup | undefined
+    private miningLoop?: AnimationGroup
     deathAnim: AnimationGroup | undefined
     getUpAnim: AnimationGroup | undefined
     groundSitDownAnim: AnimationGroup | undefined
@@ -568,13 +570,29 @@ export class CharacterModel implements EquipBearer {
         this.actualAnim = this.pickupAnim
     }
 
-    playGatheringAnimation(duration: number) {
-        const animation = this.oreMiningAnim
-        if (!this.isActive() || !animation || this.actualAnim === animation) return
+    private getMiningLoop(source: AnimationGroup) {
+        if (this.miningLoop) return this.miningLoop
+        const loop = createMiningLoop(source)
+        // Story miners have no gathering result messages. Each loop ends at impact.
+        if (this.parent.storyPose?.kind === 'mining') {
+            loop.onAnimationGroupLoopObservable.add(() => {
+                if (this.actualAnim === loop && this.parent.storyPose?.kind === 'mining' && !this.parent.dead) {
+                    AudioManager.playMiningSound(this.parent.pos)
+                }
+            })
+        }
+        this.miningLoop = loop
+        return loop
+    }
+
+    playGatheringAnimation(duration: number, mining: boolean) {
+        if (!this.isActive() || !this.oreMiningAnim) return
+        const animation = mining ? this.getMiningLoop(this.oreMiningAnim) : this.oreMiningAnim
+        if (this.actualAnim === animation) return
 
         this.transitionToAnimation(animation, 0.15, true, meleeSpeed(animation, duration))
         this.actualAnim = animation
-        this.setWeaponTrailEnabled(true)
+        if (this.parent.gathering) this.setWeaponTrailEnabled(true)
     }
 
     updateSpellStance(elapsedMs = 0, playbackSpeed = 1, castDuration: number = MagicArrow.castDuration) {
@@ -672,11 +690,8 @@ export class CharacterModel implements EquipBearer {
     stopAnimation() {
         if (this.holdStoryPose()) return
 
-        if (!this.parent.dead && this.parent.storyPose?.kind === 'mining' && this.oreMiningAnim) {
-            if (this.isActive() && this.actualAnim !== this.oreMiningAnim) {
-                this.transitionToAnimation(this.oreMiningAnim, 0.15, true, 1)
-                this.actualAnim = this.oreMiningAnim
-            }
+        if (!this.parent.dead && this.parent.storyPose?.kind === 'mining') {
+            this.playGatheringAnimation(MINING_STRIKE_DURATION_MS, true)
             return
         }
 
@@ -1122,6 +1137,8 @@ export class CharacterModel implements EquipBearer {
             this.bowAimEndObserver = null
         }
         this.resetAnimationBlend()
+        this.miningLoop?.dispose()
+        this.miningLoop = undefined
         this.outfit?.clear()
         this.outfit = undefined
         if (this.instantiatedEntries) {

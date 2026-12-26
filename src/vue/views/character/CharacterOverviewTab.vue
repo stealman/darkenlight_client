@@ -7,9 +7,9 @@
                     <span class="character-overview-resource-value ui-text-gradient ui-text-gradient--accent">{{ healthValue.text }}</span>
                 </div>
                 <div class="character-overview-identity">
-                    <img v-if="myChar?.gameClass" class="class-medallion" :src="classIcon(myChar.gameClass.key)" alt="" />
+                    <img v-if="gameClass" class="class-medallion" :src="classIcon(gameClass.key)" alt="" />
                     <div class="character-overview-name">
-                        <span class="ui-text-gradient">{{ characterName }}</span>
+                        <span v-if="!member" class="ui-text-gradient">{{ myChar?.name }}</span>
                         <span
                             v-if="gameClassName"
                             :class="['character-overview-class-name', 'ui-text-gradient', 'ui-text-gradient--accent', `character-overview-class-name--${gameClassKey}`]"
@@ -67,6 +67,9 @@
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { MyPlayer } from '@/data/myPlayer'
 import { MyCombatData } from '@/data/myCombatData'
+import { PartyManager } from '@/data/partyManager'
+import type { Item } from '@/data/items/item'
+import type { PartyMemberDetailsData } from '@/network/messageIfs'
 import { classIcon } from '@/gui/classIcon'
 import CharacterStatIcon from './CharacterStatIcon.vue'
 import { useI18n } from '@/i18n'
@@ -76,28 +79,31 @@ import { type DamageElement, MAX_CHARACTER_ELEMENTAL_RESISTANCE } from '@game/ga
 const { t, locale } = useI18n()
 const resistanceFormat = computed(() => new Intl.NumberFormat(locale.value, {maximumFractionDigits: 2}))
 
+const props = defineProps<{member?: PartyMemberDetailsData, weapon?: Item}>()
 const myChar = MyPlayer.myCharRef
+const combat = computed(() => props.member ? props.member.combat : MyCombatData)
+const partyMember = computed(() => PartyManager.state.value?.members.find(member => member.id === props.member?.id))
 const equipmentVersion = ref(0)
 
-const characterName = computed(() => myChar.value?.name ?? '')
-const gameClassKey = computed(() => myChar.value?.gameClass?.key.toLowerCase() ?? '')
+const gameClass = computed(() => props.member?.gameClass ?? myChar.value?.gameClass)
+const gameClassKey = computed(() => gameClass.value?.key.toLowerCase() ?? '')
 
 const gameClassName = computed(() => {
-    const gameClass = myChar.value?.gameClass
-    if (!gameClass) {
+    if (!gameClass.value) {
         return ''
     }
 
-    const localizationKey = `classes.${gameClass.key.toLowerCase()}`
+    const localizationKey = `classes.${gameClassKey.value}`
     const localizedName = t(localizationKey)
-    return localizedName === localizationKey ? gameClass.name : localizedName
+    return localizedName === localizationKey ? gameClass.value.name : localizedName
 })
 
 function resource(key: 'hp' | 'mp', max: 'maxHp' | 'maxMp') {
     return computed(() => {
-        MyPlayer.resourceVersion.value
-        const value = Math.max(0, myChar.value?.[key] ?? 0)
-        const limit = Math.max(0, myChar.value?.[max] ?? 0)
+        if (!props.member) MyPlayer.resourceVersion.value
+        const resources = props.member ? partyMember.value : myChar.value
+        const value = Math.max(0, resources?.[key] ?? 0)
+        const limit = Math.max(0, resources?.[max] ?? 0)
         const fill = limit ? Math.min(1, value / limit) : 0
         return {limit, text: Math.round(value) + ' / ' + Math.round(limit), width: 100 * fill + '%'}
     })
@@ -105,10 +111,10 @@ function resource(key: 'hp' | 'mp', max: 'maxHp' | 'maxMp') {
 const healthValue = resource('hp', 'maxHp')
 const manaValue = resource('mp', 'maxMp')
 
-const autoAttackCooldownSeconds = computed(() => (MyCombatData.aaCd / 1000).toFixed(2))
+const autoAttackCooldownSeconds = computed(() => (combat.value.aaCd / 1000).toFixed(2))
 const resistanceOrder: readonly DamageElement[] = ['fire', 'nature', 'air', 'water']
 const resistances = computed(() => resistanceOrder.map(key => {
-    const raw = MyCombatData.elementalResistances[key]
+    const raw = combat.value.elementalResistances[key]
     const effective = CombatMath.getEffectiveElementalResistance(raw, MAX_CHARACTER_ELEMENTAL_RESISTANCE)
     const label = t(`character.resistances.${key}`)
     return {
@@ -126,7 +132,8 @@ const damageTypeLabels: Record<string, string> = {
 
 const equippedWeaponDamageType = computed(() => {
     equipmentVersion.value
-    const damageTypes = myChar.value?.getWeapon()?.damageTypes ?? []
+    const weapon = props.member ? props.weapon : myChar.value?.getWeapon()
+    const damageTypes = weapon?.damageTypes ?? []
 
     return damageTypes.length
         ? damageTypes.map((type) => t(damageTypeLabels[type] ?? type)).join(' / ')
@@ -138,7 +145,7 @@ const refreshEquippedWeaponDamageType = () => {
 }
 
 onMounted(() => {
-    window.addEventListener('ui:inventory-updated', refreshEquippedWeaponDamageType)
+    if (!props.member) window.addEventListener('ui:inventory-updated', refreshEquippedWeaponDamageType)
 })
 
 onUnmounted(() => {
@@ -146,8 +153,8 @@ onUnmounted(() => {
 })
 
 const magicPowerStats = computed(() => {
-    const base = {key: 'magicPower', label: t('character.magicPower'), value: Math.round(MyCombatData.magicPower)}
-    const bonus = MyCombatData.specializedMagicPower
+    const base = {key: 'magicPower', label: t('character.magicPower'), value: Math.round(combat.value.magicPower)}
+    const bonus = combat.value.specializedMagicPower
     if (!bonus) return [base]
     return [base, {
         key: 'specializedMagicPower',
@@ -161,12 +168,12 @@ const attributes = computed(() => [
     {
         key: 'str',
         label: t('character.strength'),
-        value: MyCombatData.str,
+        value: combat.value.str,
         stats: [
             {
                 key: 'physicalAttack',
                 label: t('vendor.attack'),
-                value: Math.round(MyCombatData.patk),
+                value: Math.round(combat.value.patk),
             },
             { key: 'damageType', label: t('vendor.attackType'), value: equippedWeaponDamageType.value ?? '-' },
             { key: 'attackSpeed', label: t('vendor.speed'), value: `${autoAttackCooldownSeconds.value}s` },
@@ -175,26 +182,26 @@ const attributes = computed(() => [
     {
         key: 'agi',
         label: t('character.agility'),
-        value: MyCombatData.agi,
+        value: combat.value.agi,
         stats: [
-            { key: 'physicalDefense', label: t('character.physicalDefense'), value: Math.round(MyCombatData.armor) },
-            { key: 'precision', label: t('character.precision'), value: Math.round(MyCombatData.precision) },
-            { key: 'defense', label: t('character.defense'), value: Math.round(MyCombatData.defense) },
+            { key: 'physicalDefense', label: t('character.physicalDefense'), value: Math.round(combat.value.armor) },
+            { key: 'precision', label: t('character.precision'), value: Math.round(combat.value.precision) },
+            { key: 'defense', label: t('character.defense'), value: Math.round(combat.value.defense) },
         ],
     },
     {
         key: 'int',
         label: t('character.intelligence'),
-        value: MyCombatData.int,
+        value: combat.value.int,
         stats: [
             ...magicPowerStats.value,
-            { key: 'interference', label: t('character.interference'), value: MyCombatData.arcaneInterference },
+            { key: 'interference', label: t('character.interference'), value: combat.value.arcaneInterference },
         ],
     },
     {
         key: 'wis',
         label: t('character.wisdom'),
-        value: MyCombatData.wis,
+        value: combat.value.wis,
         stats: [],
     },
 ])

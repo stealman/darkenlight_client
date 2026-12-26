@@ -51,6 +51,44 @@ test('visible Blood Lust plays and logs once per cast while buffs update each re
     assert.deepEqual(sounds, [leader.pos])
 })
 
+test('a second party selection inspects the companion stats, inventory and skills and ignores stale replies', async () => {
+    const sent = []
+    const companion = {id: -3, worldId: 7, name: 'Eira', gender: 'F', equipSet: new Map([['BODY', {id: 42}]])}
+    const targeting = {
+        selectedCharacterId: {value: null},
+        setSelectedTarget(character) { this.selectedCharacterId.value = character.id },
+    }
+    const deps = {
+        vue: require('vue'),
+        '@/data/myPlayer': {MyPlayer: {worldId: 7, myChar: {id: 1}, isDead: {value: false}}},
+        '@/gui/targettingManager': {TargetingManager: targeting},
+        '@/babylon/character/characterManager': {CharacterManager: {characters: new Map([[companion.id, companion]])}},
+        '@/network/connector': {Connector: {sendMessage: msg => sent.push(msg)}},
+        '@/network/messages': loadModule('network/messages.ts', {}),
+    }
+    deps['@/data/partyManager'] = loadModule('data/partyManager.ts', deps)
+    const {PartyManager: party} = deps['@/data/partyManager']
+    const {MessageProcessor} = loadModule('network/messageProcessor.ts', deps)
+    const details = {inventory: [{id: 54}], gold: 9, combat: {str: 27}, skillSet: {bows: {rank: 2, experience: 340}},
+        skillCaps: {bows: 3}, gameClass: {key: 'FIGHTER', name: 'Fighter'}, monsterKnowledge: []}
+    const reply = id => MessageProcessor.processResponse([{t: 125, d: {id, ...details}}])
+    party.receiveState({leaderId: 1, members: [companion]})
+    await party.selectMember(-3)
+    assert.equal(targeting.selectedCharacterId.value, -3)
+    assert.equal(party.inspectedMember.value, null)
+    assert.equal(sent.length, 0)
+    await party.selectMember(-3)
+    assert.deepEqual(sent.map(msg => [msg.t, msg.d]), [[85, {targetId: -3}]])
+    assert.equal(party.inspectedMember.value.equipSet.get('BODY').id, 42)
+    await reply(9)
+    assert.equal(party.inspectedMember.value.details, undefined)
+    await reply(-3)
+    assert.deepEqual(party.inspectedMember.value.details, {id: -3, ...details})
+    party.receiveState(null)
+    await reply(-3)
+    assert.equal(party.inspectedMember.value, null)
+})
+
 test('monster aggro message routes to the private overlay alert', async () => {
     const calls = []
     const {MessageProcessor: processor} = loadModule('network/messageProcessor.ts', {

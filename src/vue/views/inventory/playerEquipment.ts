@@ -1,4 +1,5 @@
 import {MyPlayer} from '@/data/myPlayer'
+import type {Item} from '@/data/items/item'
 import type {InventoryManager} from '@/data/inventoryManager'
 import {equipmentSlots, type EquipSlotView, type WeaponSetupType} from './equipmentSlots'
 import {getItemDurabilityPercent, getItemDurabilityStatus, getItemImage} from './itemTooltip'
@@ -13,13 +14,17 @@ export function weaponMarkers(itemId: number | undefined, {primary, secondary}: 
     return markers
 }
 
-export function resolveEffectiveEquipSlot(slot: string) {
-    return slot === 'L_HAND' && MyPlayer.myChar?.equipSet.get('R_HAND')?.isTwoHanded() ? 'R_HAND' : slot
+export function resolveEffectiveEquipSlot(slot: string, equipment = MyPlayer.myChar?.equipSet) {
+    return slot === 'L_HAND' && equipment?.get('R_HAND')?.isTwoHanded() ? 'R_HAND' : slot
 }
 
 export function playerEquipment(setups: Setups): EquipSlotView[] {
+    return equipmentView(MyPlayer.myChar?.equipSet, setups)
+}
+
+export function equipmentView(equipment: Map<string, Item> | undefined, setups?: Setups): EquipSlotView[] {
     return equipmentSlots.map(slot => {
-        const item = MyPlayer.myChar?.equipSet?.get(resolveEffectiveEquipSlot(slot.key))
+        const item = equipment?.get(resolveEffectiveEquipSlot(slot.key, equipment))
         return {
             ...slot,
             image: item ? getItemImage(item) : null,
@@ -27,7 +32,7 @@ export function playerEquipment(setups: Setups): EquipSlotView[] {
             rarity: item?.rarity,
             openEnchantSlots: item?.openEnchantSlots,
             customEnchantments: item?.customEnchantments,
-            markers: weaponMarkers(item?.id, setups),
+            markers: setups ? weaponMarkers(item?.id, setups) : [],
             durabilityStatus: getItemDurabilityStatus(item),
             durabilityPercent: getItemDurabilityPercent(item),
         }

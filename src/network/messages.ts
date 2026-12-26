@@ -683,6 +683,11 @@ export class PartyLeaveMsg implements Message {
     d = {}
 }
 
+export class PartyMemberDetailsMsg implements Message {
+    t = 85
+    constructor(public d: {targetId: number}) {}
+}
+
 export class ShearSheepMsg implements Message {
     t = 47
     d: {id: number}

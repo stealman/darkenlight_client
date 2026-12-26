@@ -1,5 +1,5 @@
 <template>
-    <div class="character-tab-panel character-skills-tab">
+    <div ref="panel" class="character-tab-panel character-skills-tab">
         <section v-for="category in visibleSkillCategories" :key="category.key" class="skill-category">
             <h3 class="skill-category-title"><span class="ui-text-gradient">{{ t(`skills.categories.${category.key}`) }}</span></h3>
             <div class="skill-list">
@@ -57,7 +57,7 @@
                     </template>
                     <template v-else>
                         <span class="skill-progress-state">
-                            {{ t('skills.progress.learnNovice') }}
+                            {{ t(member ? 'skills.ranks.untrained' : 'skills.progress.learnNovice') }}
                         </span>
                     </template>
                     </div>
@@ -137,10 +137,10 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, onBeforeUnmount, ref } from 'vue'
 import { MyPlayer } from '@/data/myPlayer'
 import { useI18n } from '@/i18n'
-import type {MonsterKnowledgeTO, SkillKey, SkillProgressTO} from '@/network/messageIfs'
+import type {MonsterKnowledgeTO, PartyMemberDetailsData, SkillKey, SkillProgressTO} from '@/network/messageIfs'
 import {SkillDefinitions, skillRankTranslationKeys} from '@/data/skills/skillDefinitions'
 import type {SkillCategoryKey, SkillDefinition} from '@/data/skills/skillDefinitions'
 import { TooltipOverlayManager } from '@/gui/tooltipOverlayManager'
@@ -149,8 +149,13 @@ import { getBandageRules, PowerStrikeDamageBonusPercentPerRank } from '@game/cha
 
 const { locale, t } = useI18n()
 const productionBonusParts = (skill: string) => t(`skills.bonuses.${skill}`, {percent: '{percent}'}).split('{percent}')
-const myChar = MyPlayer.myCharRef
-const monsterKnowledge = computed(() => (myChar.value?.monsterKnowledge || [])
+const props = defineProps<{member?: PartyMemberDetailsData}>()
+const character = computed(() => props.member ?? MyPlayer.myCharRef.value)
+const panel = ref<HTMLElement | null>(null)
+onBeforeUnmount(() => {
+    if (panel.value?.contains(TooltipOverlayManager.triggerEl)) TooltipOverlayManager.hide()
+})
+const monsterKnowledge = computed(() => (character.value?.monsterKnowledge || [])
     .filter(entry => entry.experience > 0)
     .slice().sort((a, b) => monsterCategoryName(a.category).localeCompare(monsterCategoryName(b.category), locale.value)))
 const monsterCategoryName = (category: string) => {
@@ -234,8 +239,8 @@ function skillMilestones(key: SkillKey, cap: number) {
 }
 
 const skills = computed(() => {
-    const skillSet = myChar.value?.skillSet
-    const skillCaps = myChar.value?.skillCaps ?? {}
+    const skillSet = character.value?.skillSet
+    const skillCaps = character.value?.skillCaps ?? {}
 
     return SkillDefinitions.filter((skill) => skillCaps[skill.key] != null).map((skill) => {
         const progress = skillSet?.[skill.key]
@@ -265,15 +270,15 @@ const skillCategoryOrder: SkillCategoryKey[] = ['weapons', 'magic', 'armor', 'ut
 const visibleSkillCategories = computed(() => skillCategoryOrder
     .map((key) => ({key, skills: skills.value.filter((skill) => skill.category === key)}))
     .filter((category) => category.skills.length > 0))
-const skillDetailsId = (skill: SkillKey) => `skill-details-${skill}`
+const skillDetailsId = (skill: SkillKey) => `skill-details-${character.value?.id}-${skill}`
 const toggleSkillDetails = (skill: SkillKey) => {
     expandedSkillKey.value = expandedSkillKey.value === skill ? null : skill
 }
 
 const unknownBonusLabel = computed(() => t('skills.bonuses.unknown'))
-const gameClassKey = computed(() => myChar.value?.gameClass?.key.toLowerCase() ?? '')
+const gameClassKey = computed(() => character.value?.gameClass?.key.toLowerCase() ?? '')
 const gameClassName = computed(() => {
-    const gameClass = myChar.value?.gameClass
+    const gameClass = character.value?.gameClass
     if (!gameClass) {
         return ''
     }
