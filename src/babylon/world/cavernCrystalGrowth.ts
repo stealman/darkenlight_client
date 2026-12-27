@@ -8,6 +8,12 @@ type Contact = {root: Vector3, normal: Vector3, rock?: Rock, vertex?: number}
 export type CrystalMount = Contact & {floor: number, sample?: (side: number, rise: number) => Contact | undefined}
 export type CrystalBlade = {matrix: Matrix, biome: Vector3, slab: number, damp: number, emission: number}
 
+// Keep the clock continuous across streaming, detail changes and light handoffs.
+export function crystalPulse(x: number, z: number, worldId: number) {
+    const period = 2.2 + cavernRandom(x, z, worldId + 971)
+    return {speed: 2 * Math.PI / period, phase: 2 * Math.PI * cavernRandom(x, z, worldId + 972), amplitude: .09}
+}
+
 // Probe the generated triangles, including the projecting slabs omitted from the height grid.
 // Keep the patch search local even when a rosette straddles a chunk boundary.
 export function fitCrystal(x: number, z: number, floor: number, face: {x: number, z: number}, rocks: Rock[],

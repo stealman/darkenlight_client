@@ -1,5 +1,7 @@
 {
   "affects": {
+    "frostbiteName": "Omrzliny",
+    "frostbiteDescription": "Každá úroveň snižuje rychlost pohybu, útoků na blízko, střelby a sesílání kouzel o 5 %.",
     "bloodLustName": "Krvežíznivost",
     "bloodLustDescription": "Za každé 1 % zdraví, které chybí napadenému cíli, se základní fyzické poškození zvyšuje o 2 % na blízko a o 1 % na dálku.",
     "poisonedName": "Otrava",

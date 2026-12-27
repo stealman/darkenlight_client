@@ -167,6 +167,7 @@
 }
 
 /* Resource flasks and target gems */
+#hud-suppression { --tone: hsl(calc(125 * (1 - var(--suppression-penalty))) 78% 53%); }
 #hud-hp { --tone: #cc1526; --high: #ff8362; --low: #450515; }
 #hud-hp.critical { --tone: #b8081c; --high: #ff5033; --low: #39000c; }
 #hud-mp { --tone: #195dc9; --high: #80d5ff; --low: #08194f; }
@@ -594,6 +595,7 @@
 
 .loading-progress-fill::before,
 .skill-progress-fill::before,
+.character-overview-resource::after,
 .party-bar > span::before {
     content: '';
     position: absolute;

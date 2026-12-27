@@ -906,6 +906,100 @@ test('idle light buffers clear once and reactivate after a flash or a nearby all
     }
 })
 
+test('Frostbite extinguishes flames without the ordinary particle fade on the same character only', () => {
+    const ended = []
+    class BurningEffect {
+        constructor(id) {this.target = {id, isEffectVisible: () => true}}
+        onEnd() {ended.push('fade ' + this.target.id)}
+        dispose() {ended.push('extinguish ' + this.target.id)}
+    }
+    const {GfxManager: gfx} = loadModule('babylon/gfx/gfxManager.ts', {
+        '@/babylon/gfx/burningEffect': {BurningEffect},
+    })
+    for (const id of [1, 2]) gfx.activeCharacterAffects.set(gfx.getAffectKey(id, 6), new BurningEffect(id))
+    gfx.cleanupInactiveCharacterAffects(new Set([gfx.getAffectKey(1, 13)]), 100)
+    assert.deepEqual(ended, ['extinguish 1', 'fade 2'])
+    assert.equal(gfx.activeCharacterAffects.size, 0)
+})
+
+test('Frostbite breaks in place, freezes at each footfall and regrows only after stopping', async () => {
+    const core = await import('@babylonjs/core/index.js')
+    const engine = new core.NullEngine()
+    engine.getCaps().instancedArrays = true
+    const scene = new core.Scene(engine)
+    const deps = {'@babylonjs/core': core, '@/i18n': {t: key => key}}
+    deps['@/utils/utils'] = {Utils: {sampleLoadedGroundY: x => x * .1}}
+    deps['./elementalWeaponParticles'] = loadModule('babylon/gfx/elementalWeaponParticles.ts', deps)
+    const {ClientAffectGroup} = loadModule('data/affects.ts', deps)
+    const status = new ClientAffectGroup({id: 13, p: 6, af: [{data: [14, 10, 6]}]})
+    assert.equal(status.getIconBadgeLabel(), '6')
+    assert.equal(status.getMinDurationSeconds(), 10)
+    assert.ok(status.isAdverse())
+    assert.ok(readFileSync(join(__dirname, '../public', status.getImageUrl())).length)
+    const actor = id => {
+        const node = new core.TransformNode('actor' + id, scene)
+        const feet = {L: new core.TransformNode('left', scene), R: new core.TransformNode('right', scene)}
+        return {id, node, feet, getEffectFootNode: side => feet[side], getEffectAnchorNode: () => node, isEffectVisible: () => true,
+            publiclyVisibleAffects: new Map([[13, {p: 5, timed: true}]])}
+    }
+    const player = actor(1), ally = actor(2)
+    const visibleCharacters = new Set([2])
+    const affectGroups = [status]
+    deps['@/data/myPlayer'] = {MyPlayer: {myChar: player, affectGroups}}
+    deps['@/babylon/character/characterManager'] = {CharacterManager: {visibleCharacters, characters: new Map([[2, ally]])}}
+    deps['@/babylon/gfx/frostbiteStatusEffect'] = loadModule('babylon/gfx/frostbiteStatusEffect.ts', deps)
+    const {GfxManager: gfx} = loadModule('babylon/gfx/gfxManager.ts', deps)
+    try {
+        gfx.syncCharacterAffects(100)
+        assert.equal(scene.meshes.length, 2)
+        const [ice] = scene.meshes
+        const {timing, matrices} = gfx.activeCharacterAffects.get('1_13').ice
+        const mist = gfx.activeCharacterAffects.get('1_13').ice.mist
+        const restingRate = mist.emitRate
+        const move = (time, x, leftDown) => {
+            player.node.position.set(x, .1 * x, 0)
+            player.feet.L.position.set(x, .1 * x + (leftDown ? .07 : .22), .14)
+            player.feet.R.position.set(x, .1 * x + (leftDown ? .21 : .08), -.14)
+            for (const node of [player.node, player.feet.L, player.feet.R]) node.computeWorldMatrix(true)
+            gfx.syncCharacterAffects(time)
+        }
+        visibleCharacters.clear()
+        move(600, .4, true)
+        assert.ok(mist.emitRate > restingRate)
+        assert.equal(scene.meshes.length, 1)
+        assert.equal(scene.meshes[0], ice)
+        assert.equal(ice.thinInstanceCount, 2)
+        assert.equal(timing[1], .5)
+        assert.equal(matrices[12], 0)
+        assert.equal(matrices[28], Math.fround(.4))
+        assert.equal(matrices[29], Math.fround(.04))
+        assert.equal(matrices[30], Math.fround(.14))
+        move(805, .6, true)
+        assert.equal(ice.thinInstanceCount, 2)
+        move(990, 1, false)
+        assert.equal(ice.thinInstanceCount, 3)
+        assert.equal(matrices[46], Math.fround(-.14))
+        assert.equal(matrices[28], Math.fround(.4))
+        move(1220, 1, false)
+        move(1700, 1, false)
+        assert.equal(mist.emitRate, restingRate)
+        assert.equal(ice.thinInstanceCount, 4)
+        assert.equal(timing[14], 1)
+        for (let i = 1; i <= 25; i++) move(1700 + 300 * i, 1 + .55 * i, i % 2 === 1)
+        assert.equal(ice.thinInstanceCount, matrices.length / 16)
+        move(9800, 30, true)
+        assert.equal(ice.thinInstanceCount, 1)
+        assert.equal(matrices[12], 30)
+        affectGroups.length = 0
+        gfx.syncCharacterAffects(10100)
+        assert.equal(scene.particleSystems.length, 0)
+        assert.equal(scene.meshes.length, 0)
+        assert.ok(!scene.materials.some(material => material.name === 'frostbiteIce'))
+    } finally {
+        engine.dispose()
+    }
+})
+
 test('Blood Lust pulses twice on live application, restores only the aura and follows each visible recipient', async () => {
     const core = await import('@babylonjs/core/index.js')
     const {createCanvas, Path2D, DOMMatrix} = require('@napi-rs/canvas')

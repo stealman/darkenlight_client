@@ -7,6 +7,8 @@ import { BloodLustEffect } from '@/babylon/gfx/bloodLustEffect'
 import { BurningEffect } from '@/babylon/gfx/burningEffect'
 import { PoisonEffect } from '@/babylon/gfx/poisonEffect'
 import { SlowEffect } from '@/babylon/gfx/slowEffect'
+import { FrostbiteStatusEffect } from '@/babylon/gfx/frostbiteStatusEffect'
+import { Utils } from '@/utils/utils'
 import { MyPlayer } from '@/data/myPlayer'
 import { MonsterPersistentEffect } from '@/babylon/gfx/monsterPersistentEffect'
 
@@ -15,6 +17,7 @@ export const GfxManager = {
     POISON_AFFECT_ID: 9,
     SLOWING_AFFECT_ID: 5,
     BLOOD_LUST_AFFECT_ID: 12,
+    FROSTBITE_AFFECT_ID: 13,
 
     scene: null as Scene | null,
     activeCharacterEffects: [] as CharacterEffect[],
@@ -103,6 +106,7 @@ export const GfxManager = {
 
         const myChar = MyPlayer.myChar
         if (myChar) {
+            this.syncCharacterAffect(myChar, this.FROSTBITE_AFFECT_ID, MyPlayer.affectGroups.some(group => group.id === this.FROSTBITE_AFFECT_ID), activeKeys, actualTime)
             this.syncCharacterAffect(myChar, this.BURNING_AFFECT_ID, MyPlayer.affectGroups.some(group => group.id === this.BURNING_AFFECT_ID), activeKeys, actualTime)
             this.syncCharacterAffect(myChar, this.POISON_AFFECT_ID, MyPlayer.affectGroups.some(group => group.id === this.POISON_AFFECT_ID), activeKeys, actualTime)
             this.syncCharacterAffect(myChar, this.SLOWING_AFFECT_ID, MyPlayer.affectGroups.some(group => group.id === this.SLOWING_AFFECT_ID
@@ -112,6 +116,7 @@ export const GfxManager = {
         CharacterManager.visibleCharacters.forEach(id => {
             const character = CharacterManager.characters.get(id)
             if (!character) return
+            this.syncCharacterAffect(character, this.FROSTBITE_AFFECT_ID, character.publiclyVisibleAffects.has(this.FROSTBITE_AFFECT_ID), activeKeys, actualTime)
             this.syncCharacterAffect(character, this.BURNING_AFFECT_ID, character.publiclyVisibleAffects.has(this.BURNING_AFFECT_ID), activeKeys, actualTime)
             this.syncCharacterAffect(character, this.POISON_AFFECT_ID, character.publiclyVisibleAffects.has(this.POISON_AFFECT_ID), activeKeys, actualTime)
             this.syncCharacterAffect(character, this.SLOWING_AFFECT_ID, character.publiclyVisibleAffects.get(this.SLOWING_AFFECT_ID)?.timed === true, activeKeys, actualTime)
@@ -231,7 +236,12 @@ export const GfxManager = {
             if (!effect.target.isEffectVisible()) {
                 effect.onUpdate(actualTime)
             }
-            effect.onEnd()
+            // Extinguish the existing particles immediately when ice replaces fire.
+            if (activeKeys.has(this.getAffectKey(effect.target.id, this.FROSTBITE_AFFECT_ID)) && effect instanceof BurningEffect) {
+                effect.dispose()
+            } else {
+                effect.onEnd()
+            }
             this.activeCharacterAffects.delete(key)
         })
     },
@@ -262,6 +272,8 @@ export const GfxManager = {
             return new BurningEffect(target)
         case this.SLOWING_AFFECT_ID:
             return new SlowEffect(target)
+        case this.FROSTBITE_AFFECT_ID:
+            return new FrostbiteStatusEffect(target, Utils.sampleLoadedGroundY)
         }
     },
 }

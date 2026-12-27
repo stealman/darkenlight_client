@@ -12,6 +12,7 @@ export interface CavernWebClusterData {
     salt: number
     fixedScale?: boolean
     nest?: boolean
+    crossesFloor?: (a: CavernWebPoint, b: CavernWebPoint) => boolean
     withinNest?: (point: CavernWebPoint) => boolean
 }
 
@@ -34,11 +35,10 @@ function curvedLine(from: CavernWebPoint, to: CavernWebPoint, sag: number, segme
     return points
 }
 
-type WebPointAt = (x: number, y: number, depth?: number) => CavernWebPoint
+const point = (x: number, y: number, depth = 0): CavernWebPoint => ({x, y, z: depth})
 const MAX_SUPPORT_LENGTH = 1.4
 
-function orbWeb(point: WebPointAt,
-    cx: number, cy: number, radiusX: number, radiusY: number, density: number, salt: number) {
+function orbWeb(cx: number, cy: number, radiusX: number, radiusY: number, density: number, salt: number) {
     const frame: CavernWebPoint[][] = [], threads: CavernWebPoint[][] = []
     const spokes = Math.max(16, Math.round(20 * density))
     const rings = Math.max(6, Math.round(9 * density))
@@ -85,8 +85,7 @@ function orbWeb(point: WebPointAt,
     return {frame, threads}
 }
 
-function cornerSheet(point: WebPointAt,
-    anchorX: number, anchorY: number, edgeX: number, lowY: number, highY: number, density: number, salt: number) {
+function cornerSheet(anchorX: number, anchorY: number, edgeX: number, lowY: number, highY: number, density: number, salt: number) {
     const frame: CavernWebPoint[][] = [], threads: CavernWebPoint[][] = []
     const strands = Math.max(5, Math.round(7 * density))
     const tear = 0.28 + cavernWebRandom(salt, 1, 14) * 0.44
@@ -128,7 +127,6 @@ function cornerSheet(point: WebPointAt,
 
 export function appendCavernWebCluster(lines: CavernWebPoint[][], heightAt: CavernWebHeightAt, data: CavernWebClusterData) {
     const wallX = Math.cos(data.yaw), wallZ = Math.sin(data.yaw)
-    const inwardX = -wallX, inwardZ = -wallZ
     const tangentX = -wallZ, tangentZ = wallX
     const sizeRoll = cavernWebRandom(data.seed, data.salt, 40)
     const sizeClass = data.fixedScale ? 1 : data.salt === 0 ? 1
@@ -138,56 +136,75 @@ export function appendCavernWebCluster(lines: CavernWebPoint[][], heightAt: Cave
     const scale = data.scale * sizeClass * (0.88 + cavernWebRandom(data.seed, data.salt, 41) * 0.25)
     const width = (2.75 + cavernWebRandom(data.seed, data.salt, 42) * 1.05) * scale * (data.nest ? 1.2 : 1)
     const height = (1.72 + cavernWebRandom(data.seed, data.salt, 43) * 0.62) * scale
-    const originX = data.x + inwardX * 0.32
-    const originZ = data.z + inwardZ * 0.32
-    const wallBaseReach = sizeClass < 0.60 ? 0.76 + cavernWebRandom(data.seed, data.salt, 49) * 0.26
-        : sizeClass < 0.86 ? 0.38 + cavernWebRandom(data.seed, data.salt, 49) * 0.18 : 0.12
-    const lowerSurfaceY = heightAt(originX + wallX * wallBaseReach, originZ + wallZ * wallBaseReach) ?? data.y
-    const upperReach = wallBaseReach + 2.18 * scale
-    const upperSurfaceY = heightAt(originX + wallX * upperReach, originZ + wallZ * upperReach) ?? lowerSurfaceY + height
-    const point = (x: number, y: number, lift = 0): CavernWebPoint => {
-        const climb = Math.max(0, Math.min(1, y / height))
-        const wallReach = wallBaseReach + climb * 2.18 * scale
-        const surfaceX = originX + tangentX * x + wallX * wallReach
-        const surfaceZ = originZ + tangentZ * x + wallZ * wallReach
-        const surfaceY = heightAt(surfaceX, surfaceZ) ?? data.y + y
-        const supportY = lowerSurfaceY + (upperSurfaceY - lowerSurfaceY) * climb
-        const broadShape = supportY * 0.76 + surfaceY * 0.24
-        const arch = Math.sin(climb * Math.PI)
-        const bridgeLift = arch * (0.10 + 0.10 * scale + (data.nest ? 0.32 : 0))
-        // Nest strands hang into the room while their upper tips stay at the rock.
-        const clearance = 0.09 + (data.nest ? (1 - climb) * 0.58 + arch * 0.28 : 0)
-        return {x: surfaceX - wallX * clearance,
-            y: Math.max(broadShape + bridgeLift, surfaceY + 0.025) + lift,
-            z: surfaceZ - wallZ * clearance}
-    }
-
-    // Keep the body clear of the rock, including the sag between the ends of each strand.
+    const floor = Math.max(data.y, heightAt(data.x, data.z) ?? data.y)
     const liftFromRock = (p: CavernWebPoint) => {
         const rock = heightAt(p.x, p.z)
-        if (rock !== undefined) p.y = Math.max(p.y, rock + 0.03)
+        if (rock === undefined) return false
+        p.y = Math.max(p.y, rock + 0.03)
+        return true
     }
-    const clearRock = (line: CavernWebPoint[]) => {
-        for (const p of line) liftFromRock(p)
-        return !data.withinNest || line.every(data.withinNest)
+
+    // Shape the silk (including sag) in local coordinates first. At each height
+    // find the first rising rock face, so both sides can follow a corner.
+    const fitToWall = (p: CavernWebPoint) => {
+        const x = data.x + tangentX * p.x, z = data.z + tangentZ * p.x
+        const y = floor + 0.20 + Math.max(0, p.y)
+        const clearance = 0.07 + p.z + 0.07 * Math.sin(Math.PI * Math.max(0, Math.min(1, p.y / height)))
+        const step = 0.16
+        let previous: number | undefined
+        for (let i = -4; i <= 15; i++) {
+            const reach = i * step
+            const rock = heightAt(x + wallX * reach, z + wallZ * reach)
+            if (previous !== undefined && previous < y && rock !== undefined && rock >= y) {
+                const depth = reach - step * (rock - y) / (rock - previous) - clearance
+                p.x = x + wallX * depth
+                p.z = z + wallZ * depth
+                p.y = y
+                return liftFromRock(p) && (!data.withinNest || data.withinNest(p))
+            }
+            previous = rock
+        }
+        return false
     }
+
+    // Two valid ends can still bridge a doorway or cut across a bend.
+    const nearWall = (x: number, y: number, z: number) => {
+        const behind = heightAt(x + wallX * 0.28, z + wallZ * 0.28)
+        return behind !== undefined && behind >= Math.max(floor + 0.12, y - 0.05)
+    }
+    const followsWall = (line: CavernWebPoint[]) => {
+        for (let i = 0; i < line.length; i++) {
+            const p = line[i]
+            if (!nearWall(p.x, p.y, p.z)) return false
+            if (!i) continue
+            const a = line[i - 1]
+            if (data.crossesFloor?.(a, p)) return false
+            const dx = p.x - a.x, dz = p.z - a.z
+            const steps = Math.ceil(Math.sqrt(dx * dx + dz * dz) / 0.10)
+            for (let j = 1; j < steps; j++) {
+                const t = j / steps
+                if (!nearWall(a.x + dx * t, a.y + (p.y - a.y) * t, a.z + dz * t)) return false
+            }
+        }
+        return true
+    }
+    const fitLine = (line: CavernWebPoint[]) => line.every(fitToWall) && followsWall(line)
 
     // Search a fan towards the wall. A floor contact below the rim cannot
     // carry the top of a web, even when it is the closest surface.
     const upperAnchor = (tip: CavernWebPoint, side: number, minY: number, other?: CavernWebPoint) => {
         let best: CavernWebPoint | undefined
         let score = Infinity
-        const reach = other ? MAX_SUPPORT_LENGTH : 0.45 + scale * 2.45
         for (const spread of [0.55, 0.25, 0.85, 0, -0.35, -0.75, -1.2, 1.2]) {
             const dx = Math.cos(data.yaw + side * spread), dz = Math.sin(data.yaw + side * spread)
             for (let step = 1; step <= 20; step++) {
-                const distance = reach * step / 20
+                const distance = MAX_SUPPORT_LENGTH * step / 20
                 const x = tip.x + dx * distance, z = tip.z + dz * distance
                 const y = heightAt(x, z)
                 if (y === undefined || y < minY) continue
                 if (other && Math.hypot(x - other.x, z - other.z) < scale * 0.5) break
                 const length = Math.hypot(distance, y - tip.y)
-                if (other && length > MAX_SUPPORT_LENGTH) break
+                if (length > MAX_SUPPORT_LENGTH) break
                 const cost = length + Math.abs(y - tip.y - 0.45 * distance) * 0.25
                     + Math.abs(spread - 0.55) * scale * 0.24
                 if (cost < score) {
@@ -201,11 +218,11 @@ export function appendCavernWebCluster(lines: CavernWebPoint[][], heightAt: Cave
     }
 
     const junctions: CavernWebPoint[] = []
-    const suspend = ({frame, threads}: {frame: CavernWebPoint[][]; threads: CavernWebPoint[][]}, moved = false) => {
+    const suspend = ({frame, threads}: {frame: CavernWebPoint[][]; threads: CavernWebPoint[][]}) => {
         // Clip the nest first. Only the upper supports may extend beyond it to reach the wall.
-        const spokes = frame.filter(clearRock)
-        if (!spokes.length) return
-        const cross = threads.filter(clearRock)
+        const spokes = frame.filter(fitLine)
+        if (spokes.length < 3) return
+        const cross = threads.filter(fitLine)
         const ends = spokes.map(line => line[line.length - 1])
         ends.push(spokes[0][0]) // Shared hub or corner apex.
         const attach = (tip: CavernWebPoint, anchor: CavernWebPoint) => {
@@ -213,11 +230,12 @@ export function appendCavernWebCluster(lines: CavernWebPoint[][], heightAt: Cave
             // A single continuation of the spoke, with less slack on steep runs.
             const span = Math.hypot(anchor.x - tip.x, anchor.z - tip.z)
             const sag = Math.min(span * (0.04 + 0.035 * cavernWebRandom(salt, index, 55)), Math.abs(anchor.y - tip.y) * 0.28)
-            const [, near, far] = curvedLine(tip, anchor, sag, 3)
-            liftFromRock(near)
-            liftFromRock(far)
+            const extension = curvedLine(tip, anchor, sag, 3)
+            const [, near, far] = extension
+            if (!liftFromRock(near) || !liftFromRock(far) || !followsWall(extension)) return false
             if (index === spokes.length) spokes[0].unshift(anchor, far, near)
             else spokes[index].push(near, far, anchor)
+            return true
         }
         const top = ends.reduce((a, b) => a.y > b.y ? a : b)
         let highest = top.y
@@ -226,48 +244,27 @@ export function appendCavernWebCluster(lines: CavernWebPoint[][], heightAt: Cave
         const lateral = (p: CavernWebPoint) => (p.x - top.x) * tangentX + (p.z - top.z) * tangentZ
         const side = lateral(top === spokes[0][0] ? ends[0] : spokes[0][0]) > 0 ? -1 : 1
         const upper = upperAnchor(top, side, highest + scale * 0.12)
-        if (!upper) return
-        // Move the whole web towards a distant support, then recheck clearance
-        // and all anchors against the new patch of rock.
-        const length = Math.hypot(upper.x - top.x, upper.y - top.y, upper.z - top.z)
-        if (length > MAX_SUPPORT_LENGTH) {
-            if (moved) return
-            const shift = 1 - MAX_SUPPORT_LENGTH * 0.88 / length
-            const dx = (upper.x - top.x) * shift, dz = (upper.z - top.z) * shift
-            for (const line of [...spokes, ...cross]) for (const p of line) {
-                p.x += dx
-                p.z += dz
-            }
-            suspend({frame: spokes, threads: cross}, true)
-            return
-        }
-        attach(top, upper)
+        if (!upper || !attach(top, upper)) return
 
         const others = ends.filter(p => p !== top)
         const lower = others.reduce((a, b) => a.y < b.y ? a : b)
         let anchored = false
-        for (const offset of [0.38, 0.2, 0]) {
-            const x = lower.x - wallX * scale * offset, z = lower.z - wallZ * scale * offset
+        for (const offset of [0.10, 0.05, 0]) {
+            const x = lower.x + wallX * offset, z = lower.z + wallZ * offset
             const y = heightAt(x, z)
             if (y === undefined || y >= lower.y || Math.hypot(x - upper.x, z - upper.z) < scale * 0.32) continue
-            if (Math.hypot(scale * offset, y - lower.y) > MAX_SUPPORT_LENGTH) continue
+            if (y < floor + 0.10 || Math.hypot(offset, y - lower.y) > MAX_SUPPORT_LENGTH) continue
             const foot = {x, y, z}
             if (data.withinNest && !data.withinNest(foot)) continue
-            attach(lower, foot)
-            anchored = true
-            break
+            anchored = attach(lower, foot)
+            if (anchored) break
         }
 
         const opposite = others.filter(p => p !== lower)
-        if (opposite.length) {
-            const rank = (p: CavernWebPoint) => p.y - side * lateral(p) * 0.85
-            const tip = opposite.reduce((a, b) => rank(a) > rank(b) ? a : b)
-            const support = upperAnchor(tip, -side, tip.y + scale * 0.1, upper)
-            if (support) {
-                attach(tip, support)
-                anchored = true
-            }
-        }
+        const rank = (p: CavernWebPoint) => p.y - side * lateral(p) * 0.85
+        const tip = opposite.reduce((a, b) => rank(a) > rank(b) ? a : b)
+        const support = upperAnchor(tip, -side, tip.y + scale * 0.1, upper)
+        if (support && attach(tip, support)) anchored = true
         if (!anchored) return
         lines.push(...spokes, ...cross)
         junctions.push(...ends)
@@ -287,39 +284,40 @@ export function appendCavernWebCluster(lines: CavernWebPoint[][], heightAt: Cave
         return best
     }
     const span = (from: CavernWebPoint, to: CavernWebPoint, sag: number, segments: number) => {
+        if (!fitToWall(from) || !fitToWall(to)) return
         const start = nearest(from), end = nearest(to, start)
         if (!start || !end) return
         const line = curvedLine(start, end, sag, segments)
-        if (clearRock(line)) lines.push(line)
+        if (line.every(liftFromRock) && followsWall(line) && (!data.withinNest || line.every(data.withinNest))) lines.push(line)
     }
 
     const salt = data.seed + data.salt * 101
     const variant = Math.floor(cavernWebRandom(data.seed, data.salt, 45) * 4)
     if (variant === 0) {
-        suspend(orbWeb(point, -width * 0.04, height * 0.48, width * 0.29, height * 0.34, data.density, salt))
-        suspend(cornerSheet(point, width * 0.43, height * 0.69, width * 0.20,
+        suspend(orbWeb(-width * 0.04, height * 0.48, width * 0.29, height * 0.34, data.density, salt))
+        suspend(cornerSheet(width * 0.43, height * 0.69, width * 0.20,
             height * 0.16, height * 0.47, data.density * 0.72, salt + 11))
         span(point(-width * 0.48, height * 0.88), point(-width * 0.22, height * 0.61), height * 0.08, 7)
         span(point(width * 0.48, height * 0.72), point(width * 0.22, height * 0.53), height * 0.12, 8)
         span(point(-width * 0.30, height * 0.18), point(width * 0.34, height * 0.16), height * 0.13, 9)
     } else if (variant === 1) {
-        suspend(orbWeb(point, -width * 0.23, height * 0.55, width * 0.20, height * 0.27, data.density * 0.93, salt))
-        suspend(orbWeb(point, width * 0.26, height * 0.34, width * 0.16, height * 0.22, data.density * 0.84, salt + 37))
+        suspend(orbWeb(-width * 0.23, height * 0.55, width * 0.20, height * 0.27, data.density * 0.93, salt))
+        suspend(orbWeb(width * 0.26, height * 0.34, width * 0.16, height * 0.22, data.density * 0.84, salt + 37))
         span(point(-width * 0.49, height * 0.91), point(width * 0.45, height * 0.72), height * 0.23, 14)
         span(point(-width * 0.35, height * 0.28), point(width * 0.47, height * 0.19), height * 0.15, 12)
         span(point(-width * 0.06, height * 0.83), point(width * 0.41, height * 0.49), height * 0.12, 9)
     } else if (variant === 2) {
-        suspend(cornerSheet(point, -width * 0.52, height * 0.91, width * 0.09,
+        suspend(cornerSheet(-width * 0.52, height * 0.91, width * 0.09,
             height * 0.08, height * 0.69, data.density * 1.08, salt))
-        suspend(orbWeb(point, width * 0.27, height * 0.38, width * 0.16, height * 0.23, data.density * 0.86, salt + 19))
+        suspend(orbWeb(width * 0.27, height * 0.38, width * 0.16, height * 0.23, data.density * 0.86, salt + 19))
         span(point(-width * 0.51, height * 0.93), point(width * 0.46, height * 0.77), height * 0.20, 13)
         span(point(-width * 0.20, height * 0.15), point(width * 0.46, height * 0.12), height * 0.12, 10)
     } else {
-        suspend(cornerSheet(point, -width * 0.48, height * 0.82, -width * 0.05,
+        suspend(cornerSheet(-width * 0.48, height * 0.82, -width * 0.05,
             height * 0.11, height * 0.56, data.density, salt))
-        suspend(cornerSheet(point, width * 0.50, height * 0.69, width * 0.10,
+        suspend(cornerSheet(width * 0.50, height * 0.69, width * 0.10,
             height * 0.06, height * 0.48, data.density * 0.88, salt + 53))
-        suspend(orbWeb(point, width * 0.02, height * 0.32, width * 0.12, height * 0.17, data.density * 0.78, salt + 71))
+        suspend(orbWeb(width * 0.02, height * 0.32, width * 0.12, height * 0.17, data.density * 0.78, salt + 71))
         span(point(-width * 0.48, height * 0.84), point(width * 0.48, height * 0.71), height * 0.26, 15)
     }
 }

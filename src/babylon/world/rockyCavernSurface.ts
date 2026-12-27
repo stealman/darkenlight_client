@@ -40,7 +40,7 @@ const SHELL_BASE_DEPTH = 6
 export const CAVERN_SHELL_MARGIN = Math.ceil(SHELL_WIDTH)
 const SHELL_MARGIN = CAVERN_SHELL_MARGIN
 // Align sampling cells with chunk edges so each cell has one owner.
-const WEB_CELLS_PER_CHUNK = 6
+const WEB_CELLS_PER_CHUNK = 8
 const webCellAt = (tile: number) => Math.floor(tile * WEB_CELLS_PER_CHUNK / CAVERN_CHUNK_SIZE)
 const MIST_CELL_SIZE = 8
 const clamp = (n: number, lo = 0, hi = 1) => Math.max(lo, Math.min(hi, n))
@@ -284,7 +284,7 @@ type PreparedCavern = {
 function prepareSpiderWebAnchors({tiles, biomes, spiderSpawns, seed}: CavernLayout) {
     const anchors = new Map<string, SpiderWebAnchor>()
     const directions = [[-1, 0], [1, 0], [0, -1], [0, 1]] as const
-    const additionalLevels = [6, 7, 7, 9, 10]
+    const additionalLevels = [4, 6, 6, 7, 7, 8, 9, 10]
     const addAnchor = (site: SpiderWebSite, minLevel: number, principal: boolean) => {
         const key = `${site.x}:${site.z}`
         const previous = anchors.get(key)
@@ -329,7 +329,7 @@ function prepareSpiderWebAnchors({tiles, biomes, spiderSpawns, seed}: CavernLayo
         }
         let added = 0
         for (const candidate of candidates.sort((a, b) => b.score - a.score)) {
-            if (selected.some(anchor => Math.hypot(anchor.x - candidate.x, anchor.z - candidate.z) < 2.6)) continue
+            if (selected.some(anchor => Math.hypot(anchor.x - candidate.x, anchor.z - candidate.z) < 2)) continue
             selected.push(candidate)
             addAnchor(candidate, additionalLevels[added], false)
             if (++added === additionalLevels.length) break

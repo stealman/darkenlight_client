@@ -5,7 +5,7 @@ import {Lights} from '@/babylon/scene/lights'
 import {getStaticLightIntensityLevelFactor, getStaticLightRangeLevelFactor, STATIC_SHADOW_MAP_SIZE} from '@/babylon/scene/lighting/lightConfig'
 import {WorldDataManager} from '@/data/worldDataManager'
 import {MyPlayer} from '@/data/myPlayer'
-import {crystalRosette, type CrystalBlade} from '../../cavernCrystalGrowth'
+import {crystalPulse, crystalRosette, type CrystalBlade} from '../../cavernCrystalGrowth'
 import type {CavernCrystalBatch} from '../../cavernCrystalBatch'
 import type {CrystalGlow} from '../../cavernCrystalGlow'
 import type {CavernWorldRenderer} from '../../cavernWorldRenderer'
@@ -16,6 +16,7 @@ export class CavernCrystal extends BaseStaticObject {
     private readonly id: string
     private readonly color: Color3
     private readonly intensity: number
+    private readonly pulse: ReturnType<typeof crystalPulse>
     readonly range: number
     private revision = -1
     private blades: CrystalBlade[] = []
@@ -27,6 +28,7 @@ export class CavernCrystal extends BaseStaticObject {
         super(CAVERN_CRYSTAL_STATIC_ID, position, 0, Vector2.Zero(), null)
         this.status = normalizeCavernCrystal(metadata)
         this.id = `cavern_crystal_${position.x}_${position.z}`
+        this.pulse = crystalPulse(position.x, position.z, MyPlayer.worldId)
         this.color = Color3.FromHexString(this.status.crystalColor)
         const levels = crystalLight(this.status)
         this.intensity = 2.2 * getStaticLightIntensityLevelFactor(levels.intensity)
@@ -64,10 +66,10 @@ export class CavernCrystal extends BaseStaticObject {
             const tilt = crystalPlacement === 'wall' ? .85 : .36
             this.direction.set(face.x * tilt, -1, face.z * tilt).normalize()
         }
-        batch.add(this.blades, this.glow)
+        batch.add(this.blades, this.glow, this.pulse)
         Lights.registerStaticLight(this.id, this.lightPosition, {
             color: this.color, height: 0, intensity: this.intensity, range: this.range,
-            direction: this.direction, shadowMapSize: STATIC_SHADOW_MAP_SIZE,
+            direction: this.direction, pulse: this.pulse, shadowMapSize: STATIC_SHADOW_MAP_SIZE,
         })
     }
 

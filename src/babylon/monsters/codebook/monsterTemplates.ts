@@ -15,6 +15,14 @@ const runClips: Partial<Record<string, RunClip>> = {
     'kobolds/kobold-leader.gltf': koboldRun,
 }
 
+// Mean horizontal span in the idle clip at unit scale, for rigs with oversized variants.
+const idleSpans: Partial<Record<string, number>> = {
+    'arachnids/great-spider.gltf': 1.05,
+    'rodents/rat.gltf': 1.52,
+    'wolves/wolf.gltf': 1.008,
+}
+const GREAT_SPIDER_SPAN = 1.47
+
 export type MonsterDistanceLod = Readonly<{near: Geometry, far: Geometry, farMorphTargets: MorphTargetManager | null}>
 
 export class MonsterTemplate {
@@ -35,6 +43,7 @@ export class MonsterTemplate {
     selectedEmissiveStrength: number
     persistentEffectType: MonsterPersistentEffectType | null
     scale: Vector3
+    readonly targetMarkerScale: number
     clonesAct: Array<MonsterTemplate> = []
     clonesInact: Array<MonsterTemplate> = []
     clonesToReuse: Array<MonsterTemplate> = []
@@ -46,11 +55,9 @@ export class MonsterTemplate {
         woollyLod: MonsterDistanceLod
         lod: MonsterDistanceLod
         material: PBRMaterial
-        selectedMaterial: PBRMaterial
     }>
     private distanceMorphs?: {near: MorphTargetManager, far: MorphTargetManager}
     material?: PBRMaterial
-    selectedMaterial?: PBRMaterial
 
     node: Mesh
     mesh: Mesh
@@ -77,6 +84,8 @@ export class MonsterTemplate {
         this.selectedEmissiveStrength = selectedEmissiveStrength
         this.persistentEffectType = persistentEffectType
         this.scale = typeof scale === 'number' ? BabylonUtils.getSymVector(scale) : scale
+        const span = (idleSpans[this.modelPath] ?? 0) * this.scale.x
+        this.targetMarkerScale = 1 + .5 * Math.max(0, span / GREAT_SPIDER_SPAN - 1)
     }
 
     static withExtension(name: string, extension: string): string {
@@ -101,11 +110,6 @@ export class MonsterTemplate {
         this.assetContainer = assetContainer
         this.distanceLod = undefined
         this.shornAppearance = undefined
-    }
-
-    setMaterials (material: PBRMaterial, selectedMaterial: PBRMaterial) {
-        this.material = material
-        this.selectedMaterial = selectedMaterial
     }
 
     clone (): MonsterTemplate {
@@ -136,7 +140,6 @@ export class MonsterTemplate {
         clone.node.rotation = Vector3.Zero()
         clone.node.alwaysSelectAsActiveMesh = true
         clone.material = this.material
-        clone.selectedMaterial = this.selectedMaterial
         clone.distanceLod = this.distanceLod
         clone.shornAppearance = this.shornAppearance
 

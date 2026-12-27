@@ -68,6 +68,8 @@ export interface AttackableCombatTO {
     armor?: number
     precision?: number
     defense?: number
+    suppression?: number
+    suppressionDecayInMs?: number
     arcaneInterference?: number
     elementalResistances?: ElementalResistances
 }

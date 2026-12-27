@@ -125,6 +125,20 @@ export function buildCavernDecorations(recipe: CavernDecorationRecipe, x: number
     const mistPositions: number[] = [], mistIndices: number[] = [], mistUvs: number[] = [], mistOpacity: number[] = []
     const webLines: CavernWebPoint[][] = []
     const webGroups: number[] = []
+    // Cover the whole footprint of each short segment, including grid corners
+    // a diagonal strand can clip between two non-walkable endpoints.
+    const crossesFloor = (a: CavernWebPoint, b: CavernWebPoint) => {
+        if (!grid) return true
+        const {startX, startZ, subdivisions, row, walkable} = grid
+        const x0 = Math.round((Math.min(a.x, b.x) - startX) * subdivisions)
+        const x1 = Math.round((Math.max(a.x, b.x) - startX) * subdivisions)
+        const z0 = Math.round((Math.min(a.z, b.z) - startZ) * subdivisions)
+        const z1 = Math.round((Math.max(a.z, b.z) - startZ) * subdivisions)
+        for (let ix = x0; ix <= x1; ix++) for (let iz = z0; iz <= z1; iz++) {
+            if (walkable[ix * row + iz]) return true
+        }
+        return false
+    }
     let webIndexEnd = 0
     const {seed, rocks, mist} = recipe
     for (let i = 0; i < rocks.length; i += CAVERN_ROCK_RECIPE_SIZE) {
@@ -146,7 +160,7 @@ export function buildCavernDecorations(recipe: CavernDecorationRecipe, x: number
             const firstLine = webLines.length
             appendCavernWebCluster(webLines, (wx, wz) => sampleCavernGrid(grid, wx, wz), {
                 x, y: mist[i + 1], z, scale: mist[i + 3], yaw,
-                density: 1.35 + boost * 0.16, seed, salt, fixedScale: true, nest,
+                density: 1.35 + boost * 0.16, seed, salt, fixedScale: true, nest, crossesFloor,
             })
             if (firstLine === webLines.length) continue
             for (let line = firstLine; line < webLines.length; line++) webIndexEnd += (webLines[line].length - 1) * 2

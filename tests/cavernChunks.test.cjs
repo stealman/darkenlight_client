@@ -401,9 +401,9 @@ test('spider nests keep all existing webs as intensity increases, even on wet ro
     assert.ok(defaultsInNest.size >= 4 && defaultsInNest.size <= 8)
     assert.deepEqual(measure({...defaults, moisture: 10}), defaultsInNest)
     const slightlyReduced = measure({...defaults, moisture: 10, webs: 4})
-    const principalSites = [...defaultsInNest].filter(([, size]) => size >= 0.68 && size <= 0.82)
-    assert.equal(principalSites.length, 4)
-    for (const [site, size] of principalSites) assert.equal(slightlyReduced.get(site), size)
+    const nestSites = [...defaultsInNest].filter(([, size]) => size >= 0.68 && size <= 0.82)
+    assert.equal(nestSites.length, 5)
+    for (const [site, size] of nestSites) assert.equal(slightlyReduced.get(site), size)
     assert.ok(slightlyReduced.size >= defaultsInNest.size * 0.75)
     const sparse = measure({...defaults, moisture: 10, webs: 1})
     assert.ok(sparse.size > 0 && sparse.size < defaultsInNest.size)
@@ -411,10 +411,10 @@ test('spider nests keep all existing webs as intensity increases, even on wet ro
     for (let level = 2; level <= 10; level++) {
         const next = measure({...defaults, moisture: 10, webs: level})
         for (const [site, size] of previous) assert.equal(next.get(site), size, `Web ${site} disappeared at ${level}`)
-        if (level === 7) assert.ok(next.size >= defaultsInNest.size + 2)
+        if (level === 7) assert.equal(next.size, defaultsInNest.size + 4)
         previous = next
     }
-    assert.ok(previous.size <= defaultsInNest.size + 5)
+    assert.equal(previous.size, defaultsInNest.size + 7)
 })
 
 test('Dark Cavern adds sharper pit and terrace breaks while keeping gradual ramps walkable', () => {
@@ -1117,6 +1117,59 @@ test('each orb and corner sheet hangs from its highest tip with a second separat
     assert.equal(unsupported.length, 0, 'floor contacts alone cannot support the upper edge')
 })
 
+test('ordinary and nest silk stay against the rock from the lowest thread up, including inside corners', () => {
+    const {appendCavernWebCluster} = load('cavernWebGeometry')
+    for (const nest of [false, true]) for (const corner of [false, true]) {
+        const rock = (x, z) => 2 + 1.8 * Math.max(0, x - 0.5, corner ? z - 0.5 : 0)
+        const yaw = corner ? Math.PI / 4 : 0
+        for (let seed = 0; seed < 24; seed++) {
+            const lines = []
+            appendCavernWebCluster(lines, rock, {x: 0, y: 2, z: 0, yaw, scale: 0.82,
+                density: 1.55, seed, salt: 0, fixedScale: true, nest})
+            assert.ok(lines.length > 10)
+            for (const line of lines) for (let i = 1; i < line.length; i++) {
+                const a = line[i - 1], b = line[i]
+                for (const t of [0, 0.25, 0.5, 0.75, 1]) {
+                    const x = a.x + (b.x - a.x) * t, z = a.z + (b.z - a.z) * t
+                    const y = a.y + (b.y - a.y) * t
+                    assert.ok(rock(x, z) > 2, 'silk extends over the corridor floor')
+                    assert.ok(rock(x + 0.3 * Math.cos(yaw), z + 0.3 * Math.sin(yaw)) >= y - 0.05)
+                }
+            }
+        }
+    }
+})
+
+test('baked web strands leave the walkable path clear at bends and narrow passages', () => {
+    const chunks = load('cavernChunks')
+    const decoration = load('cavernDecoration', {'./cavernChunks': chunks, './cavernWebGeometry': load('cavernWebGeometry')})
+    const surface = loadCavernSurface(chunks, decoration)
+    const {prepareCavernChunks} = load('cavernChunkBaker', {
+        './rockyCavernSurface': surface, './cavernChunks': chunks, './cavernDecoration': decoration,
+    })
+    const tiles = Array.from({length: 32}, (_, x) => Array.from({length: 32}, (_, z) =>
+        x >= 6 && x <= 25 && z >= 5 && z <= 27 && (x < 12 || x > 18 || Math.abs(z - 16) <= 1) ? 5 : 'VOID'))
+    const spiderSpawns = [{x: 9, z: 8}, {x: 22, z: 20}, {x: 15, z: 16}].map(s => ({...s, count: 2, range: 3}))
+    const bake = prepareCavernChunks({tiles, seed: 97035, spiderSpawns})
+    for (const detail of ['LOW', 'MEDIUM', 'HIGH']) {
+        const {grid, decorations} = bake(detail, {x: 0, z: 0})
+        const {positions, groups, lineLengths} = decoration.buildCavernDecorations(decorations, 0, 0, grid).webs
+        assert.ok(groups.length / decoration.CAVERN_WEB_GROUP_SIZE >= 8)
+        let offset = 0
+        for (const length of lineLengths) {
+            for (let i = 1; i < length; i++, offset += 3) {
+                const x = positions[offset], z = positions[offset + 2]
+                const dx = positions[offset + 3] - x, dz = positions[offset + 5] - z
+                const steps = Math.max(1, Math.ceil(Math.hypot(dx, dz) * 32))
+                for (let j = 0; j <= steps; j++) {
+                    assert.equal(chunks.sampleCavernGrid(grid, x + dx * j / steps, z + dz * j / steps, true), undefined)
+                }
+            }
+            offset += 3
+        }
+    }
+})
+
 test('decoration worker expands rock, mist and web recipes into deterministic meshes', () => {
     const decoration = load('cavernDecoration', {
         './cavernChunks': load('cavernChunks'), './cavernWebGeometry': load('cavernWebGeometry'),
@@ -1167,8 +1220,11 @@ test('decoration worker expands rock, mist and web recipes into deterministic me
     assert.deepEqual(nestWebs.groups.filter((_, i) => i % 4 !== 3), result.webs.groups.filter((_, i) => i % 4 !== 3))
     assert.equal(nestWebs.groups[7], 2 * nestWebs.lineLengths.reduce((sum, length) => sum + length - 1, 0))
     assert.equal(nestWebs.lineLengths.length, result.webs.lineLengths.length)
-    const minX = webs => Math.min(...webs.positions.filter((_, i) => i % 3 === 0))
-    assert.ok(minX(nestWebs) + 0.3 < minX(result.webs))
+    for (const {positions} of [nestWebs, result.webs]) {
+        for (let i = 0; i < positions.length; i += 3) {
+            assert.ok(positions[i + 1] <= 2 + 0.8 * (positions[i] + 0.3))
+        }
+    }
     assert.ok(transfer.includes(result.webs.positions.buffer))
     assert.ok(transfer.includes(result.webs.lineLengths.buffer))
     assert.ok(transfer.includes(result.webs.groups.buffer))

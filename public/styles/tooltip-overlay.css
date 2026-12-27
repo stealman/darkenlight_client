@@ -147,6 +147,10 @@
     color: var(--paper);
 }
 
+.ui-tooltip-agility {
+    color: rgb(var(--ui-attribute-agility));
+}
+
 .ui-tooltip-rows {
     display: flex;
     flex-direction: column;

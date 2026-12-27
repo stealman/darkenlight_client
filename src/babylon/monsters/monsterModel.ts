@@ -30,7 +30,7 @@ import { getMonsterAttackAnimationSpeed, MonsterAttackEffects, type MonsterAttac
 import type { MonsterIdleSunShadow } from './monsterIdleSunShadow'
 import type { MonsterIdleBodyBatch, MonsterIdleModel } from './monsterIdleModel'
 import type { MonsterFall } from './codebook/monsterBonesAnims'
-import { bodyContacts, type BodyContact } from './monsterGroundBlend'
+import { bodyContacts, bodyHighlights, type BodyContact } from './monsterGroundBlend'
 
 export const MONSTER_CORPSE_MS = 4000
 
@@ -58,7 +58,6 @@ export class MonsterModel implements EquipBearer {
     private originalLayerMask = 0
     private catchingUpMovement = false
     selected: boolean = false
-    selectedMaterialApplied: boolean = false
     node: Mesh
     mesh: Mesh
     nameTextNode: TransformNode
@@ -137,6 +136,7 @@ export class MonsterModel implements EquipBearer {
         this.nameTextNode.position.y = this.parent.getModelHeight() / this.template.scale.y
         this.initialized = true
         this.updateDistanceLod(true)
+        if (this.selected) this.setSelectedVisual(true)
 
         this.snapToPosition()
         this.parent.nameDisplayTime = Date.now() + 3000
@@ -153,14 +153,12 @@ export class MonsterModel implements EquipBearer {
         const threshold = !initial && this.mesh.geometry === lod.far ? NEAR_LOD_DISTANCE_SQUARED : FAR_LOD_DISTANCE_SQUARED
         const useFar = camera != null && Vector3.DistanceSquared(this.parent.pos, camera.globalPosition) >= threshold
         if (!initial && appearance && wantsShorn !== this.hasShornGeometry) {
-            const source = wantsShorn ? appearance : this.template
-            const selected = this.selected && Lights.daylightFactor < 1
-            const material = selected ? source.selectedMaterial : source.material
+            const material = wantsShorn ? appearance.material : this.template.material
             // Hold the current pose and appearance while Babylon prepares the next draw.
             if (material && !this.isAppearanceReady(useFar ? lod.far : lod.near, material)) return
         }
         if (this.template.applyDistanceLod(useFar, lod)) ActiveMeshFreezer.invalidate()
-        if (appearance) this.refreshSelectedMaterial()
+        if (appearance) this.mesh.material = wantsShorn ? appearance.material : this.template.material ?? null
     }
 
     private isAppearanceReady(geometry: Geometry, material: PBRMaterial): boolean {
@@ -215,7 +213,6 @@ export class MonsterModel implements EquipBearer {
     onFrame(timeRate: number, walking?: boolean): boolean {
         if (!this.isActive()) return false
 
-        if (this.selected) this.refreshSelectedMaterial()
         const catchingUp = this.resolveMovement(timeRate, walking)
         if (walking || catchingUp) this.doWalk()
         else if (walking === false) this.doIdle()
@@ -563,50 +560,15 @@ export class MonsterModel implements EquipBearer {
         if (!this.initialized) return
         if (selected) this.leaveIdleBody()
 
-        this.refreshSelectedMaterial()
-    }
-
-    private refreshSelectedMaterial() {
-        const shouldApplySelectedMaterial = this.selected && Lights.daylightFactor < 1
-        if (this.selectedMaterialApplied === shouldApplySelectedMaterial
-            && this.mesh.material === this.getBodyMaterial(shouldApplySelectedMaterial)) return
-
-        this.applySelectedMaterial(shouldApplySelectedMaterial)
-        this.selectedMaterialApplied = shouldApplySelectedMaterial
+        for (const mesh of this.node.getChildMeshes()) {
+            if (selected) bodyHighlights.set(mesh, this.template.selectedEmissiveStrength)
+            else bodyHighlights.delete(mesh)
+        }
     }
 
     private get hasShornGeometry() {
         const lod = this.template.shornAppearance?.lod
         return !!lod && (this.mesh.geometry === lod.near || this.mesh.geometry === lod.far)
-    }
-
-    private getBodyMaterial(selected: boolean) {
-        const appearance = this.hasShornGeometry ? this.template.shornAppearance! : this.template
-        return selected ? appearance.selectedMaterial : appearance.material
-    }
-
-    private applySelectedMaterial(selected: boolean) {
-        const material = this.getBodyMaterial(selected)
-        this.node.getChildMeshes().forEach(mesh => {
-            mesh.material = material ?? null
-        })
-    }
-
-    private async warmMonsterMaterials() {
-        try {
-            this.applySelectedMaterial(false)
-            await Lights.warmActorMaterial(this.mesh)
-
-            if (!this.initialized || this.node.isDisposed()) return
-            this.applySelectedMaterial(true)
-            await Lights.warmActorMaterial(this.mesh)
-        } finally {
-            if (this.initialized && !this.node.isDisposed()) {
-                const shouldApplySelectedMaterial = this.selected && Lights.daylightFactor < 1
-                this.applySelectedMaterial(shouldApplySelectedMaterial)
-                this.selectedMaterialApplied = shouldApplySelectedMaterial
-            }
-        }
     }
 
     doDie() {
@@ -673,7 +635,7 @@ export class MonsterModel implements EquipBearer {
                 this.mesh.setEnabled(false)
                 this.equipSet.forEach(item => EquipManager.removeEquippedItem(item))
 
-                this.preparingFirstView = this.warmMonsterMaterials().finally(() => {
+                this.preparingFirstView = Lights.warmActorMaterial(this.mesh).finally(() => {
                     this.preparingFirstView = undefined
                     if (this.viewRequested && !this.node.isDisposed()) {
                         const template = MonsterLoader.monsterTemplates.get(this.template.id)
@@ -741,6 +703,7 @@ export class MonsterModel implements EquipBearer {
         }
 
         this.removeFromView()
+        if (this.selected) this.setSelectedVisual(false)
         if (this.contact) bodyContacts.delete(this.mesh)
         this.equipSet.forEach(item => item.disposeWeaponTrail())
         this.equipSet.clear()

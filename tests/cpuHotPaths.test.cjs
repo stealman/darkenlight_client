@@ -1220,8 +1220,9 @@ test('static lights share intensity during handoff and respect both budgets', as
             updateDayNightLighting() {}, updateActorLightMeshes() {}, updateActorStaticShadowCasters() {}, updateSharedLightMeshes() {}}
         lighting.resetStaticLighting(host)
         lighting.configureStaticLightMaterials(host)
+        const pulse = {speed: 1.24, phase: .37, amplitude: .09}
         const register = i => lighting.registerStaticLight(host, String(i), new core.Vector3(i, 0, 0),
-            {color: core.Color3.White(), height: 2, intensity: 1, range: 10})
+            {color: core.Color3.White(), height: 2, intensity: 1, range: 10, pulse: i === real ? pulse : undefined})
         for (let i = 0; i <= real; i++) register(i)
         const tick = () => lighting.onLightsFrame(host, 0.05)
         for (let i = 0; i < 10; i++) tick()
@@ -1275,7 +1276,10 @@ test('static lights share intensity during handoff and respect both budgets', as
             for (const source of host.staticLights.values()) {
                 const spot = host.staticLightSlots.find(s => s.source === source)
                 const total = (spot?.light.intensity ?? 0) + source.shaderIntensity
-                assert.ok(Math.abs(total - config.STATIC_LIGHT_DEFAULT_BRIGHTNESS_FACTOR) < 1e-6)
+                // The pulsing source moves from the shader fallback into a real spotlight.
+                const factor = source.id === String(real)
+                    ? 1 + pulse.amplitude * Math.sin(host.staticLightFlickerTime * pulse.speed + pulse.phase) : 1
+                assert.ok(Math.abs(total - config.STATIC_LIGHT_DEFAULT_BRIGHTNESS_FACTOR * factor) < 1e-6)
                 if (spot?.light.intensity && source.shaderIntensity) blended = true
             }
         }

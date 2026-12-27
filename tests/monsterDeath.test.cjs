@@ -11,22 +11,27 @@ test('a fall crossing its contact frame hits once at the torso, then sinks and r
     t.mock.method(Date, 'now', () => now)
     const hits = []
     const bodyContacts = new WeakMap()
+    const bodyHighlights = new WeakMap()
     const {MonsterModel, MONSTER_CORPSE_MS} = loadTsWithStubs('src/babylon/monsters/monsterModel.ts', {
         '@babylonjs/core': core,
         '@/babylon/audio/audioManager': {AudioManager: {playDeathRattle() {}}},
         '@/babylon/monsters/monsterLoader': {MonsterLoader: {monsterTemplates: new Map()}},
         '@/babylon/scene/activeMeshFreezer': {ActiveMeshFreezer: {setSkeletonActive() {}}},
-        './monsterGroundBlend': {bodyContacts},
+        './monsterGroundBlend': {bodyContacts, bodyHighlights},
         '@/babylon/world/stepMarksRenderer': {StepMarksRenderer: {
             addBodyImpact(...args) { hits.push(args); return {height: 2, color: core.Color3.White()} },
         }},
     })
     const parent = {insideView: true, mobType: {}, killedTime: now}
     const model = new MonsterModel({boxHeight: 1.8, deathAnimSpeed: 1}, parent)
-    model.node = model.mesh = new core.Mesh('body', scene)
+    model.node = new core.TransformNode('root', scene)
+    model.mesh = new core.Mesh('body', scene)
+    model.mesh.parent = model.node
     model.node.position.set(1, 2, 3)
     model.initialized = true
-    model.template = {id: 1}
+    model.template = {id: 1, selectedEmissiveStrength: .1}
+    model.setSelectedVisual(true)
+    assert.equal(bodyHighlights.get(model.mesh), .1)
     model.animation = new core.AnimationGroup('source', scene)
     model.skeleton = {prepare() {}, bones: [{name: 'Body', getAbsolutePosition: () => new core.Vector3(2, 2.3, 3)}]}
     model.deadAnim = {
@@ -55,6 +60,7 @@ test('a fall crossing its contact frame hits once at the torso, then sinks and r
     assert.equal(hits.length, 1)
     model.removeFromScene()
     assert.equal(bodyContacts.has(model.mesh), false)
+    assert.equal(bodyHighlights.has(model.mesh), false)
 })
 
 test('impact clouds follow exposed snow and cavern foot dust, skipping water and raised floors', async () => {

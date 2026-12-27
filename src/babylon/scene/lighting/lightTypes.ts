@@ -7,7 +7,7 @@ export interface StaticLightProfile {
     range: number
     flicker?: boolean
     flickerPosition?: boolean
-    pulse?: boolean
+    pulse?: boolean | Readonly<{speed: number, phase: number, amplitude: number}>
     castsShadows?: boolean
     castsActorShadows?: boolean
     direction?: Vector3

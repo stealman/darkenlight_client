@@ -274,12 +274,7 @@
     },
     "strength": "Síla",
     "training": {
-      "increased": "Atribut zvýšen",
-      "next": "{name} → {value} · {xp} / {required} XP",
-      "base": "Bez výbavy",
-      "softCap": "Hranice zpomalení",
-      "hint": "Za touto hranicí vyžaduje každý další bod výrazně více zkušeností.",
-      "slower": "Trénink je teď pomalejší. Každý další bod vyžaduje dvojnásobek zkušeností."
+      "increased": "Atribut zvýšen"
     },
     "agility": "Obratnost",
     "intelligence": "Inteligence",
@@ -297,6 +292,10 @@
     "undeadDamageBonus": "Po\u0161kozen\u00ed proti nemrtv\u00fdm",
     "precision": "Přesnost",
     "defense": "Obrana",
+    "suppression": "Tlak v boji",
+    "suppressionHint": "I vykryté rány tě dostávají pod tlak. Se stoupajícím tlakem klesá tvá schopnost aktivní {defense}.",
+    "suppressionDefense": "Obrany",
+    "remainingDefense": "Zbývající obrana",
     "interference": "Interference",
     "resistances": {
       "title": "Elementální odolnosti",

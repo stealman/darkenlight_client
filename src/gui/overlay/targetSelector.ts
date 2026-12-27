@@ -164,12 +164,13 @@ export const TargetSelector = {
         this.attackMesh?.setEnabled(false)
     },
 
-    updateMarker(mesh: Mesh, target: Targetable, cell: number, time: number, scale: number, opacity: number, heightOffset = 0) {
+    updateMarker(mesh: Mesh, target: Targetable, cell: number, time: number, animationScale: number, opacity: number, heightOffset = 0) {
         const visible = TargetingManager.isTargetVisible(target)
         mesh.setEnabled(visible)
         if (!visible) return
         mesh.position.copyFrom(target.getTargetMarkerPosition?.() ?? target.pos)
         const {x, y, z} = mesh.position
+        const scale = animationScale * (target.targetMarkerScale ?? 1)
         // The visible mark is round, so spinning the transparent plane does not change its reach.
         const reach = MARKER_SIZE * scale * 0.5
         if (TerrainManager.currentCavern?.sampleSurfaceRange(x - reach, z - reach, x + reach, z + reach, markerSurface)) {

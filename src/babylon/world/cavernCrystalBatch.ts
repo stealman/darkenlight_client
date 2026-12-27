@@ -1,10 +1,47 @@
 import {Color3, Matrix, Mesh, TransformNode, Vector3, VertexData} from '@babylonjs/core'
-import type {CrystalBlade} from './cavernCrystalGrowth'
+import {Lights} from '@/babylon/scene/lights'
+import {Settings} from '@/settings/settings'
+import type {CrystalBlade, crystalPulse} from './cavernCrystalGrowth'
 import type {CrystalGlow} from './cavernCrystalGlow'
 import type {CavernWorldRenderer} from './cavernWorldRenderer'
 import {updateWorldInstanceBuffers} from './worldInstanceBuffers'
 import {createCavernRockMaterial} from './rockyCavern'
 import {appendLooseCavernRock, buildCavernNormals} from './cavernDecoration'
+
+type Pulse = ReturnType<typeof crystalPulse>
+
+// Each flash starts on the main blade. Occasionally a neighbouring facet catches it a little later.
+const arcTiming = `
+    float interval = 1.7 + 1.025 * fract(cavernSurface.w * 1.585);
+    float cycle = crystalTime / interval + cavernSurface.x * .159155;
+    float seed = fract(floor(cycle) * .618034 + cavernSurface.x * .73);
+    float facet = fract(crystalTint.w * 137.1 + seed);
+    float delay = crystalTint.w == 1. ? 0. : .14 + facet * .84;
+    float age = (fract(cycle) * interval - seed * .425 - delay) / .64;
+    bladeUV.zw = vec2(crystalTint.w > .8 && (crystalTint.w == 1. || facet < .22) ? age : -1., seed + delay);
+`
+
+// Trace a bent filament around the hexagonal cross section, with a soft trailing glow.
+const surfaceArc = `
+    float age = bladeUV.z;
+    if (bladeUV.x >= 0. && age > 0. && age < 1.) {
+        float seed = bladeUV.w;
+        float travel = h - mix(.12, 1.16, age);
+        float fade = smoothstep(0., .14, age) * (1. - smoothstep(.72, 1., age));
+        float wave = fade * (1. - smoothstep(0., .32, abs(travel + .07)));
+        float angle = seed * 6.283185 + h * 1.34;
+        float path = dot(bladeLocal.xz, vec2(cos(angle), sin(angle)));
+        float bend = terrainProceduralNoise(vec2(h * 14., seed * 59.)) - .5;
+        path += bend * .62 + .18 * (cloud - .7);
+        float fork = abs(path + (h - .62) * 2.4 - bend * .29);
+        float distanceToArc = min(abs(path), fork + 2. * max(0., abs(h - .73) - .14));
+        float width = clamp(fwidth(path), .045, .48);
+        float filament = (1. - smoothstep(0., width, distanceToArc)) * sqrt(.045 / width);
+        float halo = 1. - smoothstep(0., .46, distanceToArc);
+        rgb += wave * (bladeTint * (.10 + .44 * halo + .36 * rim)
+            + mix(bladeTint, vec3(1.), .36) * filament * 1.12);
+    }
+`
 
 function createBlade(parent: TransformNode) {
     const scene = parent.getScene()
@@ -44,14 +81,20 @@ function createBlade(parent: TransformNode) {
     const material = createCavernRockMaterial(scene, 15, 'simple')
     material.name = 'cavern-crystal'
     const parts = material.CustomParts
-    const varyings = 'varying vec3 bladeTint, bladeLocal; varying vec2 bladeUV;'
+    const high = Settings.isDetalLevelHigh()
+    const varyings = 'varying vec3 bladeTint, bladeLocal; varying vec4 bladeUV;'
+    material.AddUniform('crystalTime', 'float', null)
+    material.onBindObservable.add(() => material.getEffect()?.setFloat('crystalTime', Lights.staticLightFlickerTime))
     material.AddAttribute('crystalTint')
     material.AddAttribute('bladeEdge')
-    material.Vertex_Definitions(parts.Vertex_Definitions + varyings + 'attribute vec3 crystalTint; attribute vec2 bladeEdge;')
+    material.Vertex_Definitions(parts.Vertex_Definitions + varyings + 'attribute vec4 crystalTint; attribute vec2 bladeEdge;')
     material.Vertex_MainBegin(parts.Vertex_MainBegin + `
-        bladeTint = crystalTint;
-        bladeUV = bladeEdge;
+        vCavernSurface.xw = vec2(0.);
+        float breath = sin(crystalTime * cavernSurface.w + cavernSurface.x);
+        bladeTint = crystalTint.rgb * (1. + .135 * breath);
+        bladeUV = vec4(bladeEdge, 0., 0.);
         bladeLocal = position;
+        ${high ? arcTiming : ''}
     `)
     material.Fragment_Definitions(parts.Fragment_Definitions + varyings)
     material.Fragment_Before_FragColor(parts.Fragment_Before_FragColor + `
@@ -69,6 +112,7 @@ function createBlade(parent: TransformNode) {
             float core = 1. - smoothstep(.0,.52,abs(h - .43 + .14*(cloud - .7)));
             float glow = .09 + .42*plane*plane + core*(.29 + .43*plane) + inclusion + .11*cloud;
             vec3 rgb = bladeTint * glow + (.5 + .5*bladeTint) * (rim*.29 + .19*pow(plane,6.) + .17*core*core + .095*cloud*cloud);
+            ${high ? surfaceArc : ''}
             vec2 grainUV = vPositionW.xy + vPositionW.z * vec2(.71,-.58);
             float grain = terrainProceduralNoise(grainUV*13.) + .34*terrainProceduralNoise(grainUV*39.);
             float growth = smoothstep(.01,.43,h + .24*(grain - .67));
@@ -87,6 +131,7 @@ export class CavernCrystalBatch {
     private readonly matrices: Matrix[] = []
     private readonly blades: CrystalBlade[] = []
     private readonly colors: Color3[] = []
+    private readonly pulses: Pulse[] = []
     private readonly glow: CrystalGlow[] = []
     private tints = new Float32Array(0)
     private biomes = new Float32Array(0)
@@ -94,12 +139,13 @@ export class CavernCrystalBatch {
 
     constructor(private parent: TransformNode) {}
 
-    add(blades: CrystalBlade[], glow: CrystalGlow) {
+    add(blades: CrystalBlade[], glow: CrystalGlow, pulse: Pulse) {
         this.glow.push(glow)
         for (const blade of blades) {
             this.matrices.push(blade.matrix)
             this.blades.push(blade)
             this.colors.push(glow.color)
+            this.pulses.push(pulse)
         }
     }
 
@@ -112,24 +158,28 @@ export class CavernCrystalBatch {
             return
         }
         const mesh = this.mesh ??= createBlade(this.parent)
-        const grow = this.tints.length < count * 3
+        const grow = this.tints.length < count * 4
         if (grow) {
-            const capacity = Math.max(16, count, this.tints.length * 2 / 3)
-            this.tints = new Float32Array(capacity * 3)
+            const capacity = Math.max(16, count, this.tints.length / 2)
+            this.tints = new Float32Array(capacity * 4)
             this.biomes = new Float32Array(capacity * 3)
             this.surfaces = new Float32Array(capacity * 4)
         }
         for (let i = 0; i < count; i++) {
             const blade = this.blades[i], color = this.colors[i]
-            this.tints[i*3] = color.r * blade.emission
-            this.tints[i*3+1] = color.g * blade.emission
-            this.tints[i*3+2] = color.b * blade.emission
+            this.tints[i*4] = color.r * blade.emission
+            this.tints[i*4+1] = color.g * blade.emission
+            this.tints[i*4+2] = color.b * blade.emission
+            this.tints[i*4+3] = blade.emission
             blade.biome.toArray(this.biomes, i * 3)
+            // Blades don't use the rock depth and contact channels. Reuse them for the cluster's pulse.
+            this.surfaces[i*4] = this.pulses[i].phase
             this.surfaces[i*4+1] = blade.damp
             this.surfaces[i*4+2] = blade.slab
+            this.surfaces[i*4+3] = this.pulses[i].speed
         }
         if (grow) {
-            mesh.thinInstanceSetBuffer('crystalTint', this.tints, 3, false)
+            mesh.thinInstanceSetBuffer('crystalTint', this.tints, 4, false)
             mesh.thinInstanceSetBuffer('cavernBiome', this.biomes, 3, false)
             mesh.thinInstanceSetBuffer('cavernSurface', this.surfaces, 4, false)
         } else {
@@ -139,6 +189,6 @@ export class CavernCrystalBatch {
         }
         updateWorldInstanceBuffers(mesh, this.matrices, null)
         mesh.setEnabled(true)
-        this.matrices.length = this.colors.length = this.blades.length = 0
+        this.matrices.length = this.colors.length = this.blades.length = this.pulses.length = 0
     }
 }

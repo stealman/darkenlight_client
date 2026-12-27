@@ -1,5 +1,5 @@
 import type { IdlePreparation } from '@/babylon/scene/idlePreparation'
-import { AssetContainer, Color3, Mesh, PBRMaterial, Texture } from '@babylonjs/core'
+import { AssetContainer, Mesh, PBRMaterial, Texture } from '@babylonjs/core'
 import { loadActorTemplate } from '@/babylon/loadActorTemplate'
 import { Materials } from '@/babylon/materials'
 import { addPartyLighting } from '@/babylon/scene/lighting/partyLighting'
@@ -145,15 +145,11 @@ export const MonsterLoader = {
             material.environmentIntensity = template.environmentIntensity
             material.twoSidedLighting = true
             material.usePhysicalLightFalloff = false
-            const selectedMaterial = material.clone('sheep-shorn-selected')
-            selectedMaterial.emissiveTexture = material.albedoTexture
-            selectedMaterial.emissiveColor = (material.albedoTexture ? Color3.White() : material.albedoColor).scale(template.selectedEmissiveStrength)
             template.shornAppearance = {
                 woollyLod: template.distanceLod ?? {near: woollyBody.geometry!, far: woollyBody.geometry!, farMorphTargets: null},
-                lod: {near: near.geometry, far, farMorphTargets: null}, material, selectedMaterial,
+                lod: {near: near.geometry, far, farMorphTargets: null}, material,
             }
             prepareBodyMaterial(material)
-            prepareBodyMaterial(selectedMaterial)
         } catch (error) {
             console.warn('Shorn sheep model unavailable', error)
         }
@@ -223,29 +219,10 @@ export const MonsterLoader = {
         // too aggressively on otherwise nearby monster bodies.
         material.usePhysicalLightFalloff = false
 
-        const selectedMaterial = material.clone(`${mobType.getMaterialName()}_selected`) as PBRMaterial
-        selectedMaterial.albedoTexture = material.albedoTexture
-        if (mobType.emissiveTextureName) {
-            // Preserve the authored emissive map and add the selection lift as
-            // a separate lightmap. A cloned texture keeps its own intensity
-            // without duplicating the underlying image data.
-            const selectedLightmapTexture = material.albedoTexture?.clone()
-            if (selectedLightmapTexture) {
-                selectedLightmapTexture.level = mobType.selectedEmissiveStrength
-                selectedMaterial.lightmapTexture = selectedLightmapTexture
-                selectedMaterial.useLightmapAsShadowmap = false
-            }
-        } else {
-            // Use the surface colour for the selection lift.
-            selectedMaterial.emissiveTexture = material.albedoTexture
-            selectedMaterial.emissiveColor = material.albedoColor.scale(mobType.selectedEmissiveStrength)
-        }
-
         mobType.setAssetContainer(assetContainer)
         await this.prepareDistanceLod(mobType, assetContainer, path)
-        mobType.setMaterials(material, selectedMaterial)
+        mobType.material = material
         prepareBodyMaterial(material)
-        prepareBodyMaterial(selectedMaterial)
         if (mobType === MonsterTemplates.SHEEP) await this.prepareShornAppearance(mobType, assetContainer)
         this.monsterTemplates.set(mobType.id, mobType)
     },
@@ -271,23 +248,19 @@ export const MonsterLoader = {
                 template.freeClone(clone)
             }
         })
-        for (const material of [template.material, template.selectedMaterial]) {
-            if (!material || Lights.actorMaterialWarmups.has(material)) continue
-            queue.add(material, async () => {
-                if (Lights.actorMaterialWarmups.has(material)) return
-                // Keep the probe out of both the view and the reusable pool
-                // until Babylon has finished compiling this one variant.
-                const clone = template.clone()
-                clone.node.setEnabled(false)
-                clone.mesh.setEnabled(false)
-                clone.mesh.material = material
-                try {
-                    if (Lights.supportsParallelShaderCompilation()) await Lights.warmActorMaterial(clone.mesh)
-                    else await Lights.compileActorLightVariants(clone.mesh, material)
-                } finally {
-                    if (!clone.node.isDisposed()) template.freeClone(clone)
-                }
-            })
-        }
+        const material = template.material
+        if (!material || Lights.actorMaterialWarmups.has(material)) return
+        queue.add(material, async () => {
+            if (Lights.actorMaterialWarmups.has(material)) return
+            const clone = template.clone()
+            clone.node.setEnabled(false)
+            clone.mesh.setEnabled(false)
+            try {
+                if (Lights.supportsParallelShaderCompilation()) await Lights.warmActorMaterial(clone.mesh)
+                else await Lights.compileActorLightVariants(clone.mesh, material)
+            } finally {
+                if (!clone.node.isDisposed()) template.freeClone(clone)
+            }
+        })
     },
 }

@@ -291,6 +291,65 @@ test('authoritative corrections refresh local terrain height while small moving 
     assert.equal(char.logicYpos, 30)
 })
 
+test('Ice Cavern supports both boots without moving the player or applying the outdoor snow sink', async () => {
+    const core = await import('@babylonjs/core/index.js')
+    const engine = new core.NullEngine()
+    const scene = new core.Scene(engine)
+    const Lights = {indoor: true}
+    const block = {type: 56, snowed: false}
+    const MyPlayer = {worldId: 2, myChar: {pos: core.Vector3.Zero(), logicYpos: .06, yMoveSpeed: 15,
+        getMoveAngle: () => null, getLookAngle: () => null, isPushThroughVisualActive: () => false}}
+    let platform = 0, slope = .2
+    const {CharacterModel} = loadModule('babylon/character/characterModel.ts', {
+        '@/data/myPlayer': {MyPlayer}, '@/babylon/scene/lights': {Lights},
+        '@/data/worldDataManager': {WorldDataManager: {worldDataMap: new Map([[2, {blockMap: [[block]]}]])}},
+        '@/babylon/world/worldRenderer': {WorldRenderer: {snowCoverMask: new Set()}},
+        '@/babylon/world/buildings/buildingManager': {BuildingManager: {getFloorHeightAtTile: () => 0}},
+        '@/babylon/world/statics/staticsManager': {StaticsManager: {getWalkableHeightAtPoint: () => platform}},
+        '@/babylon/world/terrainManager': {TerrainManager: {currentCavern: {sampleWalkSurface: (x, z) => .06 + slope * z}}},
+        '@game/world/cavernTerrain': {cavernTerrainRows: [null, null, {floor: {id: 56}}]},
+    })
+    try {
+        const node = new core.TransformNode('actor', scene)
+        const body = new core.TransformNode('body', scene)
+        body.parent = node
+        const foot = z => {
+            const joint = new core.TransformNode('foot', scene)
+            joint.parent = body
+            joint.scaling.setAll(.3)
+            joint.position.set(0, .048, z)
+            return joint
+        }
+        const model = Object.assign(Object.create(CharacterModel.prototype), {
+            node, model: body, parent: MyPlayer.myChar, leftFoot: foot(-.2), rightFoot: foot(.2),
+            deathSink: 0, deathSinkTarget: 0, checkActiveStepSound() {}, isActive: () => true,
+            advanceAnimationBlend() {}, sittingIdleAnim: {},
+        })
+        for (const sign of [1, -1]) {
+            slope = sign * .2
+            for (let frame = 0; frame < 5; frame++) {
+                scene.incrementRenderId()
+                model.onFrame(.1)
+                assert.ok(body.position.y > .05 && body.position.y < .055, String(body.position.y))
+                assert.equal(node.position.y, .06)
+                assert.equal(MyPlayer.myChar.pos.y, .06)
+            }
+        }
+        platform = 1
+        model.resolveModelHeight(0)
+        assert.equal(body.position.y, 0)
+        platform = 0
+        block.type = 53
+        model.resolveModelHeight(0)
+        assert.equal(body.position.y, 0)
+        block.snowed = true
+        Lights.indoor = false
+        block.type = 3
+        model.resolveModelHeight(0)
+        assert.equal(body.position.y, -.025)
+    } finally { engine.dispose() }
+})
+
 test('character interpolation cannot overshoot even during a long push-through frame', async () => {
     const core = await import('@babylonjs/core/index.js')
     const {CharacterModel} = loadModule('babylon/character/characterModel.ts', {})

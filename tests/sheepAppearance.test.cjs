@@ -5,8 +5,8 @@ const {join} = require('node:path')
 const ts = require('typescript')
 const vm = require('node:vm')
 
-test('shearing uses the shorn mesh and selected material when available, and regrowth restores the woolly mesh', () => {
-    const Lights = {daylightFactor: 0.5}
+test('selection follows the same body through shearing and wool regrowth', () => {
+    const bodyHighlights = new WeakMap()
     const Renderer = {camera: null}
     let now = 1000
     const exports = {}
@@ -15,13 +15,13 @@ test('shearing uses the shorn mesh and selected material when available, and reg
         compilerOptions: {module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020},
     }).outputText, {exports, Date: {now: () => now}, require: name => ({
         '@/babylon/scene/renderer': {Renderer},
-        '@/babylon/scene/lights': {Lights},
+        './monsterGroundBlend': {bodyHighlights},
         '@/babylon/scene/activeMeshFreezer': {ActiveMeshFreezer: {invalidate() {}}},
     }[name] || {})})
     const woollyLod = {near: {}, far: {}}
     const makeModel = (woolReadyAt, shornAppearance) => {
         const model = Object.create(exports.MonsterModel.prototype)
-        const template = {material: {}, selectedMaterial: {}, shornAppearance,
+        const template = {material: {}, selectedEmissiveStrength: .1, shornAppearance,
             applyDistanceLod(useFar, lod) {
                 const geometry = useFar ? lod.far : lod.near
                 if (model.mesh.geometry === geometry) return false
@@ -29,11 +29,11 @@ test('shearing uses the shorn mesh and selected material when available, and reg
                 return true
             }}
         Object.assign(model, {initialized: true, parent: {woolReadyAt}, template,
-            mesh: {material: template.material, geometry: woollyLod.near}, selected: false, selectedMaterialApplied: false})
+            mesh: {material: template.material, geometry: woollyLod.near}, selected: false})
         model.node = {getChildMeshes: () => [model.mesh]}
         return model
     }
-    const shorn = {woollyLod, lod: {near: {}, far: {}}, material: {}, selectedMaterial: {}}
+    const shorn = {woollyLod, lod: {near: {}, far: {}}, material: {}}
     const sheep = makeModel(2000, shorn)
     const otherSheep = makeModel(2000)
     let appearanceReady = false
@@ -48,14 +48,14 @@ test('shearing uses the shorn mesh and selected material when available, and reg
     otherSheep.updateDistanceLod()
     assert.equal(otherSheep.mesh.geometry, woollyLod.near)
     assert.equal(otherSheep.mesh.material, otherSheep.template.material)
-    sheep.selected = true
-    sheep.refreshSelectedMaterial()
-    assert.equal(sheep.mesh.material, shorn.selectedMaterial)
+    sheep.setSelectedVisual(true)
+    assert.equal(sheep.mesh.material, shorn.material)
+    assert.equal(bodyHighlights.get(sheep.mesh), .1)
     now = 2000
     sheep.updateDistanceLod()
     assert.equal(sheep.mesh.geometry, woollyLod.near)
-    assert.equal(sheep.mesh.material, sheep.template.selectedMaterial)
-    sheep.selected = false
-    sheep.refreshSelectedMaterial()
+    assert.equal(bodyHighlights.get(sheep.mesh), .1)
+    sheep.setSelectedVisual(false)
+    assert.equal(bodyHighlights.has(sheep.mesh), false)
     assert.equal(sheep.mesh.material, sheep.template.material)
 })

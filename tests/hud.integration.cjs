@@ -15,6 +15,7 @@ async function main() {
         browser = await chromium.launch({channel: 'chrome', headless: true,
             ignoreDefaultArgs: ['--hide-scrollbars'], args: ['--enable-unsafe-swiftshader']})
         const page = await browser.newPage({viewport: {width: 1280, height: 800}, hasTouch: !fighter})
+        await page.emulateMedia({reducedMotion: 'no-preference'})
         await page.addInitScript(() => {
             // A saved desktop choice must win on a touchscreen with a legacy four-slot touch layout.
             localStorage.setItem('DARKENLIGHT_STORED_SETTINGS', JSON.stringify({
@@ -79,6 +80,8 @@ async function main() {
             assert.equal(await page.locator('#hud-st svg').isVisible(), fighter)
             assert.equal(await page.locator('.hud-resource').evaluateAll(nodes => nodes.every(node => !node.textContent.trim())), true)
             assert.equal(await page.locator('#hud-hp').isVisible(), true)
+            const bar = await page.locator('#hud-suppression').boundingBox()
+            assert.ok(bar.x + bar.width < page.viewportSize().width / 2 && bar.y + bar.height < boxes[0].y)
         }
         await page.locator('#hud-hp .hud-liquid').waitFor()
         await page.locator('#hud-hp').hover()
@@ -88,6 +91,68 @@ async function main() {
         await page.locator('.area-announcement-name').waitFor({state: 'hidden'})
         await shot('desktop')
         await checkDesktop()
+        const pressure = page.locator('#hud-suppression')
+        assert.equal(await pressure.evaluate(el => getComputedStyle(el).opacity), '0.75')
+        await pressure.hover()
+        const pressureTip = page.locator('#uiTooltipOverlay')
+        await pressureTip.waitFor()
+        assert.match(await pressureTip.innerText(), /Tlak v boji/)
+        assert.equal(await pressureTip.locator('.ui-tooltip-description').textContent(),
+            'I vykryté rány tě dostávají pod tlak. Se stoupajícím tlakem klesá tvá schopnost aktivní Obrany.')
+        const defenseTerm = pressureTip.locator('.ui-tooltip-agility')
+        assert.equal(await defenseTerm.textContent(), 'Obrany')
+        assert.ok(await defenseTerm.evaluate(el => {
+            const style = getComputedStyle(el)
+            return style.color === 'rgb(' + style.getPropertyValue('--ui-attribute-agility').trim() + ')'
+        }))
+        const tipBox = await pressureTip.boundingBox()
+        assert.ok(tipBox.y + tipBox.height < (await pressure.boundingBox()).y)
+        const suppressionColors = []
+        for (const stacks of [1, 3, 8, 13, 15, 0]) {
+            const {fraction, color} = await page.evaluate(async suppression => {
+                const {MessageProcessor} = await import('/src/network/messageProcessor.ts')
+                const {MyPlayer} = await import('/src/data/myPlayer.ts')
+                await MessageProcessor.processResponse([{t: 47, d: {id: MyPlayer.myChar.id, suppression, suppressionDecayInMs: 1000}}])
+                const bar = document.getElementById('hud-suppression')
+                const fill = getComputedStyle(bar.firstElementChild)
+                const animations = bar.firstElementChild.getAnimations()
+                const drain = animations.find(a => !(a instanceof CSSTransition))
+                if (suppression > 0) {
+                    if (!drain) throw Error('Suppression fill did not animate')
+                    drain.pause()
+                    drain.currentTime = 220
+                }
+                await Promise.all(animations.filter(a => a !== drain).map(a => a.finished))
+                if (Math.abs(parseFloat(fill.transformOrigin) - bar.clientWidth) > 1) throw Error('Fill must start by the crystal')
+                return {fraction: new DOMMatrix(fill.transform).a, color: fill.backgroundColor}
+            }, stacks)
+            assert.ok(Math.abs(fraction - stacks / 15) < .005)
+            suppressionColors.push(color.match(/\d+/g).map(Number))
+            assert.equal(await pressureTip.locator('.ui-tooltip-top-right-text').innerText(), stacks + ' / 15')
+            if (stacks === 8) assert.match(await pressureTip.innerText(), /50 %/)
+            if (process.env.HUD_SCREENSHOTS && stacks > 1) await shot('suppression-' + stacks)
+            if (stacks === 15) {
+                const midpoint = await page.evaluate(async () => {
+                    const {MessageProcessor} = await import('/src/network/messageProcessor.ts')
+                    const {MyPlayer} = await import('/src/data/myPlayer.ts')
+                    await MessageProcessor.processResponse([{t: 47, d: {id: MyPlayer.myChar.id, suppression: 14, suppressionDecayInMs: 800}}])
+                    const fill = document.querySelector('#hud-suppression > span')
+                    const drain = fill.getAnimations().find(a => !(a instanceof CSSTransition))
+                    drain.pause()
+                    drain.currentTime = 400
+                    return new DOMMatrix(getComputedStyle(fill).transform).a * 15
+                })
+                assert.ok(Math.abs(midpoint - 13.5) < .02)
+            }
+        }
+        await page.mouse.move(1, 1)
+        await pressureTip.waitFor({state: 'hidden'})
+        const [low, green, yellow, red, full, empty] = suppressionColors
+        assert.deepEqual(low, green)
+        assert.deepEqual(empty, green)
+        assert.deepEqual(full, red)
+        assert.ok(green[1] > green[0] && red[0] > red[1])
+        assert.ok(yellow[0] > green[0] && yellow[1] > red[1])
         const characterDialog = page.locator('#character-dialog-backdrop')
         const journalDialog = page.locator('#journal-dialog-backdrop')
         const journalTab = journalDialog.locator('#story-quests-tab[aria-selected="true"]')
@@ -269,6 +334,10 @@ async function main() {
         const setLanguage = language => page.evaluate(async language => (await import('/src/i18n/index.ts')).setLocale(language), language)
         await setLanguage('en')
         assert.equal(await rest.locator('.opportunity-caption').innerText(), 'Rest')
+        await pressure.hover()
+        assert.match(await pressureTip.innerText(), /Combat Pressure/)
+        assert.equal(await defenseTerm.textContent(), 'Defense')
+        await page.mouse.move(1, 1)
         await setLanguage('cs')
         const resizeActions = size => page.evaluate(async size =>
             (await import('/src/gui/actionButtonsManager.ts')).ActionButtonsManager.updateLayout(size), size)
@@ -385,11 +454,12 @@ async function main() {
             MyPlayer.affectGroups = enabled ? Object.values(AffectGroups).map(({id}) =>
                 new ClientAffectGroup({id, p: 2, af: []})) : []
             MyStatusPanel.refreshAffectGroups()
+            return Object.keys(AffectGroups).length
         }, enabled)
-        await showEffects(true)
+        const effectCount = await showEffects(true)
         const effects = page.locator('#myStatusPanel .affectIconImage')
         await effects.evaluateAll(images => Promise.all(images.map(image => image.decode())))
-        assert.equal(await effects.evaluateAll(images => new Set(images.map(image => image.src)).size), 11)
+        assert.equal(await effects.evaluateAll(images => new Set(images.map(image => image.src)).size), effectCount)
         assert.equal(await effects.first().evaluate(el => el.parentElement.offsetWidth), 48)
         await shot('enemy')
         await showEffects(false)
@@ -510,6 +580,7 @@ async function main() {
             assert.equal(await page.locator('.hud-resource:visible').count(), fighter ? 2 : 3)
             assert.equal(await page.locator('#act-btn-10').count(), 1)
             assert.equal(await page.locator('#action-buttons-1 .action-button').count(), 5)
+            assert.equal(await page.locator('#hud-suppression').count(), 0)
             assert.equal(await page.locator('#action-buttons-2 .action-button').count(), 5)
             assert.equal(await page.locator('#hud-dock #gui-buttons img').count(), 3)
             assert.equal(await page.locator('#hud-st svg').isVisible(), fighter)

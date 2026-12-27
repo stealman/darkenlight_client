@@ -274,12 +274,7 @@
     },
     "strength": "Strength",
     "training": {
-      "increased": "Attribute increased",
-      "next": "{name} → {value} · {xp} / {required} XP",
-      "base": "Without equipment",
-      "softCap": "Soft cap",
-      "hint": "Each point beyond the soft cap takes considerably more experience.",
-      "slower": "Training is slower now. Each additional point takes twice as much experience."
+      "increased": "Attribute increased"
     },
     "agility": "Agility",
     "intelligence": "Intelligence",
@@ -297,6 +292,10 @@
     "undeadDamageBonus": "Damage against undead",
     "precision": "Precision",
     "defense": "Defense",
+    "suppression": "Combat Pressure",
+    "suppressionHint": "Even blocked blows put you under pressure. As the pressure builds, your active {defense} weakens.",
+    "suppressionDefense": "Defense",
+    "remainingDefense": "Remaining Defense",
     "interference": "Interference",
     "resistances": {
       "title": "Elemental resistances",

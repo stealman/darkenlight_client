@@ -114,6 +114,8 @@ export const MyPlayer = {
         this.claimedPlankPiles = new Set(charData.claimedPlankPiles)
         console.log("Initializing MyPlayer with charData:", charData)
         MyCombatData.training = undefined
+        MyCombatData.suppression = 0
+        MyCombatData.suppressionDecayAt = 0
         this.myChar = new Character(charData, true)
         this.myChar.initializeInventory(charData.inventory.items)
         this.myChar.insideView = true
@@ -560,6 +562,7 @@ export const MyPlayer = {
 
     combatDataChange(data: AttackableCombatTO) {
         MyCombatData.consumeData(data)
+        if (data.suppression != null) ActionButtonsManager.suppressionBar?.update()
 
         // Speed change
         if (data.spd1 != null && data.spd2 != null) {

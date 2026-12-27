@@ -1,4 +1,5 @@
 import { Settings } from '@/settings/settings'
+import { SuppressionBar } from './suppressionBar'
 import { AudioManager } from '@/babylon/audio/audioManager'
 import { TargetingManager } from '@/gui/targettingManager'
 import { OnScreenMessageManager, OnScreenMessageSeverities } from '@/gui/onScreenMessageManager'
@@ -310,6 +311,7 @@ export const ActionButtonsManager = {
 
     buttonsPanel1: null as HTMLElement,
     buttonsPanel2: null as HTMLElement,
+    suppressionBar: null as SuppressionBar | null,
     bindings: new Map<number, ActionButtonActionBinding>(),
     actionButtons: new Map<number, ActionButton>(),
 
@@ -455,6 +457,8 @@ export const ActionButtonsManager = {
     },
 
     renderActionButtons() {
+        this.suppressionBar?.dispose()
+        this.suppressionBar = null
         this.buttonsPanel1.innerHTML = ''
         this.buttonsPanel2.innerHTML = ''
 
@@ -475,6 +479,9 @@ export const ActionButtonsManager = {
             actualPanel.appendChild(btn.htmlEl!)
         })
 
+        if (!touch) {
+            this.suppressionBar = new SuppressionBar(this.buttonsPanel1)
+        }
         this.buttonsPanel1.style.display = this.buttonsPanel1.childElementCount ? 'flex' : 'none'
         this.buttonsPanel2.style.display = this.buttonsPanel2.childElementCount ? 'flex' : 'none'
         this.updateLayout(Settings.actionButtonSize)

@@ -323,6 +323,10 @@ export class Monster implements Attackable, EffectTarget {
         return ViewportManager.getPositionOnScreen(this.pos)
     }
 
+    get targetMarkerScale(): number {
+        return this.model.template?.targetMarkerScale ?? 1
+    }
+
     getTargetMarkerPosition(): Vector3 | undefined {
         const node = this.model.getMasterNode()
         return node?.isEnabled() ? node.getAbsolutePosition() : undefined

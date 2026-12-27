@@ -1,5 +1,7 @@
 {
   "affects": {
+    "frostbiteName": "Frostbite",
+    "frostbiteDescription": "Each level reduces movement, melee attack, ranged attack and spellcasting speed by 5%.",
     "bloodLustName": "Blood Lust",
     "bloodLustDescription": "For every 1% of health missing from the attack target, base physical damage increases by 2% for melee attacks and 1% for ranged attacks.",
     "poisonedName": "Poisoned",

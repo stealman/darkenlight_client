@@ -4,7 +4,7 @@ const {loadTsWithStubs} = require('./loadTsWithStubs.cjs')
 const core = require('babylonjs')
 const chunks = loadTsWithStubs('src/babylon/world/cavernChunks.ts')
 const decoration = loadTsWithStubs('src/babylon/world/cavernDecoration.ts')
-const {fitCrystal, crystalRosette} = loadTsWithStubs('src/babylon/world/cavernCrystalGrowth.ts', {
+const {fitCrystal, crystalRosette, crystalPulse} = loadTsWithStubs('src/babylon/world/cavernCrystalGrowth.ts', {
     '@babylonjs/core': core, './cavernChunks': chunks, './cavernDecoration': decoration,
 })
 const {updateCrystalGlow} = loadTsWithStubs('src/babylon/world/cavernCrystalGlow.ts', {'@babylonjs/core': core})
@@ -78,10 +78,13 @@ test('ground clusters have one independently elevated light and only floor mode 
     const lights = []
     const {CavernCrystal} = loadTsWithStubs('src/babylon/world/statics/objects/cavernCrystal.ts', {
         '@babylonjs/core': core, '@game/world/statics/cavernCrystal': crystal,
-        '@/babylon/scene/lights': {Lights: {registerStaticLight: (_, pos) => lights.push(pos.y)}},
+        '@/babylon/scene/lights': {Lights: {registerStaticLight: (_, pos, profile) => {
+            lights.push(pos.y)
+            assert.equal(profile.pulse, submittedPulse)
+        }}},
         '@/babylon/scene/lighting/lightConfig': {getStaticLightIntensityLevelFactor: () => 1, getStaticLightRangeLevelFactor: () => 1},
         '@/data/worldDataManager': {WorldDataManager: {getBlockMap: () => map}},
-        '@/data/myPlayer': {MyPlayer: {worldId: 2}}, '../../cavernCrystalGrowth': {crystalRosette},
+        '@/data/myPlayer': {MyPlayer: {worldId: 2}}, '../../cavernCrystalGrowth': {crystalRosette, crystalPulse},
         './baseStaticObject': loadTsWithStubs('src/babylon/world/statics/objects/baseStaticObject.ts', {
             '@babylonjs/core': core, '@/babylon/world/worldRenderer': {},
             '@/babylon/world/statics/staticsCodebook': {StaticObjectsCodebook: new Map([
@@ -89,16 +92,18 @@ test('ground clusters have one independently elevated light and only floor mode 
             ])},
         }),
     })
+    let submittedPulse
     for (const placement of ['floor', 'wallBase', 'wall']) {
         for (const height of [0, 4.5]) {
             const obj = new CavernCrystal(new core.Vector3(0, 0, placement === 'floor' ? 0 : 1),
                 {crystalPlacement: placement, crystalLightHeight: height})
             assert.equal(obj.isObjectInCollision(0, obj.position.z, .5), placement === 'floor')
             assert.equal(obj.isObjectInCollision(1, obj.position.z, .5), false)
-            obj.submit({add() {}}, {surfaceRevision: 1, crystalMount: () => ({
+            obj.submit({add(_, __, pulse) { submittedPulse = pulse }}, {surfaceRevision: 1, crystalMount: () => ({
                 floor: 12, root: new core.Vector3(0, 13, 0),
                 normal: placement === 'wall' ? new core.Vector3(0, 0, -1) : core.Vector3.Up(),
             })})
+            assert.deepEqual(submittedPulse, crystalPulse(0, obj.position.z, 2))
         }
     }
     assert.deepEqual(lights, [15, 16.5, 15, 16.5, 13.25, 16.5])
@@ -123,10 +128,22 @@ test('wall glow lights rock above the mount and clears without changing geometry
     assert.deepEqual(mesh.getVerticesData('position'), positions)
 })
 
+test('pulse timing survives remounts and varies between neighbouring clusters', () => {
+    const pulse = crystalPulse(264, 72, 2)
+    assert.deepEqual(pulse, crystalPulse(264, 72, 2))
+    assert.notEqual(pulse.phase, crystalPulse(265, 72, 2).phase)
+    assert.notEqual(pulse.speed, crystalPulse(264, 73, 2).speed)
+    assert.ok(pulse.amplitude > 0 && pulse.amplitude <= .1)
+    const period = 2 * Math.PI / pulse.speed
+    assert.ok(period >= 2.2 && period <= 3.2)
+})
+
 test('all rosette sizes use one shared batch, one glow per cluster and no stale blades', async t => {
     const babylon = await import('@babylonjs/core/index.js')
     const {PBRCustomMaterial} = await import('@babylonjs/materials/custom/pbrCustomMaterial.js')
     const deps = {
+        '@/babylon/scene/lights': {Lights: {staticLightFlickerTime: 1.5}},
+        '@/settings/settings': {Settings: {isDetalLevelHigh: () => true}},
         '@babylonjs/core': babylon, '@babylonjs/materials': {PBRCustomMaterial}, './cavernDecoration': decoration,
         './cavernBiomes': loadTsWithStubs('src/babylon/world/cavernBiomes.ts'),
         './worldInstanceBuffers': loadTsWithStubs('src/babylon/world/worldInstanceBuffers.ts', {'@babylonjs/core': babylon}),
@@ -143,16 +160,22 @@ test('all rosette sizes use one shared batch, one glow per cluster and no stale 
         const blades = crystalRosette(mount, i + 1, 4, 8, 2)
         assert.equal(blades.length, count)
         assert.ok(blades.every(b => b.matrix.determinant() > 0))
-        batch.add(blades, {color: i === 0 ? core.Color3.Red() : core.Color3.Blue()})
+        batch.add(blades, {color: i === 0 ? core.Color3.Red() : core.Color3.Blue()}, crystalPulse(i, 8, 2))
     }
     batch.flush({setCrystalGlow: sources => assert.equal(sources.length, 5)})
     assert.equal(scene.meshes.length, 1)
     const [mesh] = scene.meshes
     assert.equal(mesh.thinInstanceCount, 25)
-    assert.deepEqual([...mesh.getVertexBuffer('crystalTint').getData().slice(0,6)], [1,0,0,0,0,1])
+    assert.deepEqual([...mesh.getVertexBuffer('crystalTint').getData().slice(0,8)], [1,0,0,1,0,0,1,1])
+    const surface = mesh.getVertexBuffer('cavernSurface').getData()
+    const pair = crystalPulse(1, 8, 2)
+    for (const offset of [4, 8]) {
+        assert.equal(surface[offset], Math.fround(pair.phase))
+        assert.equal(surface[offset + 3], Math.fround(pair.speed))
+    }
     batch.flush({setCrystalGlow: sources => assert.equal(sources.length, 0)})
     assert.equal(mesh.isEnabled(), false)
-    batch.add(crystalRosette(mount, 1, 2, 3, 4), {color: core.Color3.White()})
+    batch.add(crystalRosette(mount, 1, 2, 3, 4), {color: core.Color3.White()}, crystalPulse(2, 3, 4))
     batch.flush()
     assert.equal(mesh.thinInstanceCount, 1)
     assert.equal(mesh.isEnabled(), true)

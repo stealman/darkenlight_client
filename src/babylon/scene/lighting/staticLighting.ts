@@ -619,7 +619,11 @@ function shouldFlicker(source: StaticLightSource): boolean {
 }
 
 function getStaticLightAnimatedIntensity(host: StaticLightingHost, source: StaticLightSource): number {
-    if (source.profile.pulse === true) {
+    const pulse = source.profile.pulse
+    if (pulse && pulse !== true) {
+        return 1 + pulse.amplitude * Math.sin(host.staticLightFlickerTime * pulse.speed + pulse.phase)
+    }
+    if (pulse === true) {
         const pulsePhase = (host.staticLightFlickerTime / STATIC_LIGHT_PULSE_PERIOD_SECONDS) * Math.PI * 2
         return 1 + (Math.sin(pulsePhase + source.flickerPhase) * STATIC_LIGHT_PULSE_AMPLITUDE)
     }

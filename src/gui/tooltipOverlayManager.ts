@@ -7,6 +7,7 @@ export type TooltipOverlayRow = {
 
 export type TooltipOverlayContent = {
     title: string
+    aboveTrigger?: boolean
     classIcon?: string
     titleAction?: {icon: string, label: string, onClick: () => void}
     titleMeta?: string | null
@@ -14,7 +15,7 @@ export type TooltipOverlayContent = {
     titleMetaClassName?: string | null
     topRightText?: string | null
     topRightMeta?: string | null
-    description?: string | null
+    description?: string | (string | HTMLElement)[] | null
     rows?: TooltipOverlayRow[]
     variant?: 'neutral' | 'positive' | 'adverse'
 }
@@ -204,8 +205,11 @@ export const TooltipOverlayManager = {
         const maxLeft = Math.max(TOOLTIP_VIEWPORT_PADDING, viewportWidth - rect.width - TOOLTIP_VIEWPORT_PADDING)
         const maxTop = Math.max(TOOLTIP_VIEWPORT_PADDING, viewportHeight - rect.height - TOOLTIP_VIEWPORT_PADDING)
 
-        const left = Math.max(TOOLTIP_VIEWPORT_PADDING, Math.min(x + TOOLTIP_OFFSET_X, maxLeft))
-        const top = Math.max(TOOLTIP_VIEWPORT_PADDING, Math.min(y + TOOLTIP_OFFSET_Y, maxTop))
+        const anchor = this.content?.aboveTrigger && this.triggerEl?.getBoundingClientRect()
+        const desiredLeft = anchor ? anchor.left + (anchor.width - rect.width) / 2 : x + TOOLTIP_OFFSET_X
+        const desiredTop = anchor ? anchor.top - rect.height - TOOLTIP_OFFSET_Y : y + TOOLTIP_OFFSET_Y
+        const left = Math.max(TOOLTIP_VIEWPORT_PADDING, Math.min(desiredLeft, maxLeft))
+        const top = Math.max(TOOLTIP_VIEWPORT_PADDING, Math.min(desiredTop, maxTop))
 
         this.rootEl.style.left = `${left}px`
         this.rootEl.style.top = `${top}px`
@@ -307,9 +311,10 @@ export const TooltipOverlayManager = {
             this.topRightEl.style.display = content.topRightText || content.topRightMeta ? 'flex' : 'none'
         }
 
-        const description = content.description?.trim?.() ?? ''
-        this.descriptionEl.textContent = description
-        this.descriptionEl.style.display = description ? 'block' : 'none'
+        const description = Array.isArray(content.description) ? content.description : content.description?.trim() ?? ''
+        if (typeof description === 'string') this.descriptionEl.textContent = description
+        else this.descriptionEl.replaceChildren(...description)
+        this.descriptionEl.style.display = description.length ? 'block' : 'none'
 
         this.rowsEl.replaceChildren()
         const rows = Array.isArray(content.rows) ? content.rows : []

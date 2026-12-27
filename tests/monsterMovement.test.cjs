@@ -13,7 +13,7 @@ const {MonsterModel} = loadTsWithStubs('src/babylon/monsters/monsterModel.ts', {
 
 test('all variants of a running model share the run frames through their asset path', () => {
     const {MonsterTemplates} = loadTsWithStubs('src/babylon/monsters/codebook/monsterTemplates.ts', {
-        '@/babylon/utils': {BabylonUtils: {getSymVector: y => ({y})}},
+        '@/babylon/utils': {BabylonUtils: {getSymVector: y => ({x: y, y, z: y})}},
         '@/babylon/gfx/monsterPersistentEffectTypes': {MonsterPersistentEffectTypes: {}},
     })
     for (const key of ['KOBOLD', 'KOBOLD_HUNTER', 'KOBOLD_PACK_LEADER', 'GREAT_SPIDER']) {

@@ -96,6 +96,7 @@ export class ClientAffectGroup {
             case 'damagedArmor':
                 return String(this.p >= 75 ? 3 : this.p >= 50 ? 2 : 1)
             case 'slow':
+            case 'frostbite':
             case 'meal':
             case 'flameArrows':
                 return String(power)
@@ -175,4 +176,5 @@ export const AffectGroups = {
     10: new AffectGroupDefinition(10, 'bleeding', 'affects/bleeding', true),
     11: new AffectGroupDefinition(11, 'clumsiness', 'affects/clumsiness', true),
     12: new AffectGroupDefinition(12, 'bloodLust', 'buttons/btn_power_strike_axe', false),
+    13: new AffectGroupDefinition(13, 'frostbite', 'affects/frostbite', true),
 }

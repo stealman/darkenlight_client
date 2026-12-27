@@ -33,9 +33,9 @@
                         <span class="character-overview-attribute-label">
                             <CharacterStatIcon :stat="attribute.key" />{{ attribute.label }}
                         </span>
-                        <span class="character-overview-attribute-value ui-text-gradient ui-text-gradient--accent">{{ attribute.value }}</span>
-                        <AttributeProgressBar v-if="combat.training" :stat="attribute.key" :label="attribute.label"
-                            :progress="combat.training[attribute.key]" />
+                        <AttributeProgressValue v-if="combat.training" :stat="attribute.key" :label="attribute.label"
+                            :value="attribute.value" :progress="combat.training[attribute.key]" />
+                        <span v-else class="character-overview-attribute-value ui-text-gradient ui-text-gradient--accent">{{ attribute.value }}</span>
                     </div>
                     <div v-if="attribute.stats.length" class="character-overview-derived-stats">
                         <div v-for="stat in attribute.stats" :key="stat.key" class="character-overview-derived-stat"
@@ -74,7 +74,7 @@ import type { Item } from '@/data/items/item'
 import type { PartyMemberDetailsData } from '@/network/messageIfs'
 import { classIcon } from '@/gui/classIcon'
 import CharacterStatIcon from './CharacterStatIcon.vue'
-import AttributeProgressBar from './AttributeProgressBar.vue'
+import AttributeProgressValue from './AttributeProgressValue.vue'
 import { useI18n } from '@/i18n'
 import { CombatMath } from '@game/game/mechanics/combatMath'
 import { type DamageElement, MAX_CHARACTER_ELEMENTAL_RESISTANCE } from '@game/game/mechanics/constants'
@@ -293,15 +293,24 @@ const attributes = computed(() => [
     white-space: nowrap;
 }
 
+.character-overview-resource::before,
 .character-overview-resource::after {
     content: '';
     position: absolute;
     inset: auto 0 0;
     height: 7px;
     border-radius: var(--radius);
+}
+
+.character-overview-resource::before {
     background: linear-gradient(90deg, rgba(var(--character-resource-color), .5), rgb(var(--character-resource-color))) left / var(--resource-fill) 100% no-repeat, var(--ink);
     box-shadow: var(--track-shadow);
     transition: background-size .3s ease;
+}
+
+.character-overview-resource::after {
+    clip-path: inset(0 calc(100% - var(--resource-fill)) 0 0);
+    transition: clip-path .3s ease;
 }
 
 .character-overview-resource--health {

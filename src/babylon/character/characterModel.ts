@@ -28,6 +28,8 @@ import { isLeatherArmorModelId } from '@game/character/items/codebook/armorsCode
 import { StaticsManager } from '@/babylon/world/statics/staticsManager'
 import { BuildingManager } from '@/babylon/world/buildings/buildingManager'
 import { WorldRenderer } from '@/babylon/world/worldRenderer'
+import { TerrainManager } from '@/babylon/world/terrainManager'
+import { cavernTerrainRows } from '@game/world/cavernTerrain'
 import type { StaticObject } from '@/babylon/world/statics/objects/baseStaticObject'
 import { CharacterActions } from '@/data/actions/characterActions'
 import { characterHeadMatrix, getCharacterHeadType, loadCharacterHead } from './characterHead'
@@ -36,6 +38,13 @@ import { CharacterOutfit } from './characterOutfit'
 import { setCharacterHairAppearance } from './characterHair'
 import { worldLoading } from '@/gui/worldLoading'
 import { isPartyTarget } from '@/gui/overlay/partyTarget'
+
+// Heel, ball and toe in the shared human rig's Foot.L/R coordinates.
+const soleContacts = [
+    {x: .27, y: -.16, z: -.2}, {x: .27, y: -.16, z: .2},
+    {x: .175, y: .53, z: -.25}, {x: .175, y: .53, z: .25},
+    {x: .105, y: .8, z: -.13}, {x: .105, y: .8, z: .13},
+]
 
 interface CharacterModelAppearance {
     renderHelmet?: boolean
@@ -72,6 +81,8 @@ export class CharacterModel implements EquipBearer {
     worldMatrix: Matrix = Matrix.Identity()
 
     skeleton: Skeleton | undefined
+    leftFoot: TransformNode | null = null
+    rightFoot: TransformNode | null = null
     private hitReaction?: HumanHitReaction
     lhandNode: TransformNode = new TransformNode('lhandNode')
     rhandNode: TransformNode = new TransformNode('rhandNode')
@@ -242,6 +253,8 @@ export class CharacterModel implements EquipBearer {
                 }
                 this.skeleton = result.skeletons[0]
                 prepareHumanSkeleton(this.skeleton)
+                this.leftFoot = this.skeleton.bones.find(b => b.name === 'Foot.L')?.getTransformNode() ?? null
+                this.rightFoot = this.skeleton.bones.find(b => b.name === 'Foot.R')?.getTransformNode() ?? null
                 this.lhandNode.attachToBone(this.skeleton.bones.find((b) => b.id === 'Bone.012')!, this.model) // Lhand 012
                 this.rhandNode.attachToBone(this.skeleton.bones.find((b) => b.id === 'Bone.009')!, this.model) // Rhand 009
                 const head = new EquipItem(headType, 0, this, this.skeleton.bones.find(b => b.id === 'Bone.002')!)
@@ -347,7 +360,8 @@ export class CharacterModel implements EquipBearer {
 
         const hasPositionDrift = Math.abs(this.parent.pos.x - this.node.position.x) > 0.001 || Math.abs(this.parent.pos.z - this.node.position.z) > 0.001
 
-        if (this.parent !== MyPlayer.myChar || this.parent.getMoveAngle() != null || hasPositionDrift || Math.abs(this.parent.pos.y - this.parent.logicYpos) > 0.1) {
+        const heightDrift = Math.abs(this.node.position.y - this.parent.logicYpos)
+        if (this.parent !== MyPlayer.myChar || this.parent.getMoveAngle() != null || hasPositionDrift || heightDrift > (Lights.indoor ? .001 : .1)) {
             this.moveModel(timeRate)
         }
         if (this.parent.storyPose || this.parent.getLookAngle() != null || this.actualAnim === this.sittingIdleAnim) {
@@ -854,12 +868,39 @@ export class CharacterModel implements EquipBearer {
         const z = Math.round(this.node.position.z)
         const map = MyPlayer.worldId ? WorldDataManager.worldDataMap.get(MyPlayer.worldId)?.blockMap : undefined
         const block = map?.[x]?.[z]
-        const onSnow = map && block?.snowed && !block.shallowWater && !block.deepWater
+        const onSnow = !Lights.indoor && map && block?.snowed && !block.shallowWater && !block.deepWater
             && !WorldRenderer.snowCoverMask.has(x * map.length + z)
+        const onIce = Lights.indoor && block?.type === cavernTerrainRows[2].floor.id && !this.parent.dead
+        let offset = 0
+        if ((onSnow || onIce)
             && !BuildingManager.getFloorHeightAtTile(x, z)
-            && !StaticsManager.getWalkableHeightAtPoint(this.node.position.x, this.node.position.z)
-        const y = (onSnow ? -0.025 : 0) - this.deathSink
+            && !StaticsManager.getWalkableHeightAtPoint(this.node.position.x, this.node.position.z)) {
+            offset = onIce ? this.iceFootLift(timeRate) : -.025
+        }
+        const y = offset - this.deathSink
         if (this.model.position.y !== y) this.model.position.y = y
+    }
+
+    private iceFootLift(timeRate: number): number {
+        const cave = TerrainManager.currentCavern
+        if (!cave || !this.leftFoot || !this.rightFoot) return 0
+        const model = this.model!
+        // Subtract the rendered root height so the last correction never feeds back into the pose.
+        const rootY = model.computeWorldMatrix().m[13]
+        let lift = 0
+        for (let i = 0; i < 2; i++) {
+            const m = (i === 0 ? this.leftFoot : this.rightFoot).computeWorldMatrix().m
+            for (const p of soleContacts) {
+                const x = m[12] + p.x * m[0] + p.y * m[4] + p.z * m[8]
+                const z = m[14] + p.x * m[2] + p.y * m[6] + p.z * m[10]
+                const floor = cave.sampleWalkSurface(x, z)
+                if (floor === undefined) continue
+                const sole = this.node.position.y + (m[13] - rootY) + p.x * m[1] + p.y * m[5] + p.z * m[9]
+                lift = Math.max(lift, floor - sole)
+            }
+        }
+        // Clear rises immediately, ease back down between strides. Never climb a wall.
+        return Math.min(.16, Math.max(lift, timeRate > 0 ? model.position.y - timeRate * .55 : 0))
     }
 
     checkActiveStepSound() {

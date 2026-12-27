@@ -1051,6 +1051,10 @@ class Character implements Attackable, EffectTarget {
         return this.id === MyPlayer.myChar?.id
     }
 
+    getEffectFootNode(side: 'L' | 'R'): TransformNode | null {
+        return (side === 'L' ? this.model?.leftFoot : this.model?.rightFoot) ?? null
+    }
+
     getEffectAnchorNode(): TransformNode | null {
         if (!this.model?.initialized) {
             return null

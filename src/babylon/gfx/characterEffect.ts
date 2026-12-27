@@ -8,6 +8,7 @@ export interface EffectTarget {
     getBoxSize(): number
     getModelHeight(): number
     getEffectAnchorNode(): TransformNode | null
+    getEffectFootNode?(side: 'L' | 'R'): TransformNode | null
     isEffectVisible(includeDying?: boolean): boolean
 }
 

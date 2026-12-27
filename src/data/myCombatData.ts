@@ -20,6 +20,8 @@ export const MyCombatData = reactive({
     armor: 0,
     precision: 0,
     defense: 0,
+    suppression: 0,
+    suppressionDecayAt: 0,
     arcaneInterference: 0,
     elementalResistances: {...ZERO_ELEMENTAL_RESISTANCES},
 
@@ -55,6 +57,10 @@ export const MyCombatData = reactive({
         }
         if (data.defense != null) {
             this.defense = data.defense
+        }
+        if (data.suppression != null) {
+            this.suppression = data.suppression
+            this.suppressionDecayAt = data.suppressionDecayInMs == null ? 0 : performance.now() + data.suppressionDecayInMs
         }
         if (data.arcaneInterference != null) {
             this.arcaneInterference = data.arcaneInterference
