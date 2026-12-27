@@ -68,6 +68,7 @@ test('wand and staff spell enchantments show localized bonuses for wire and inve
     for (const locale of ['cs', 'en']) {
         const labels = require(`../src/i18n/locales/${locale}_items.json`)
         const {getItemBonusRows} = loadTsWithStubs('src/vue/views/inventory/itemTooltip.ts', {
+            '@game/character/items/essenceDrops': {essencePools: {}},
             '@/data/items/enchantmentColors': enchantmentColors,
             '@/i18n': {getLocale: () => locale, t: key => key.split('.').reduce((value, part) => value[part], labels)},
             '@game/game/mechanics/constants': loadTsWithStubs('../../server/darkenlight_server/src/game/mechanics/constants.ts'),
@@ -97,6 +98,7 @@ test('inventory and vendor list power and wand speed first, with only elemental 
     for (const locale of ['cs', 'en']) {
         const labels = require(`../src/i18n/locales/${locale}.json`)
         const {getWeaponMagicStats, getItemTooltipData} = loadTsWithStubs('src/vue/views/inventory/itemTooltip.ts', {
+            '@game/character/items/essenceDrops': {essencePools: {}},
             '@/data/items/enchantmentColors': enchantmentColors,
             '@/data/items/item': {getItemRarity: () => null},
             '@/i18n': {getLocale: () => locale, t: key => key.split('.').reduce((value, part) => value[part], labels)},

@@ -1,5 +1,7 @@
 {
     "items": {
+    "essenceRange": "Rozsah",
+    "essenceInterval": "{min} až {max}",
     "essenceDescriptions": {
         "fireDamage": "Očarování přidá zbrani ohnivé poškození.",
         "waterDamage": "Očarování přidá zbrani vodní poškození.",

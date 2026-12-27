@@ -34,6 +34,10 @@ test('only equal essence rolls merge and the strongest roll sorts first', () => 
 
 test('every resource has a localized description and potion tooltips show exact recovery amounts', () => {
     const jewels = loadModule('../../server/darkenlight_server/src/character/items/codebook/jewelsCodebook.ts', {})
+    const enchantments = loadTsWithStubs('../../server/darkenlight_server/src/character/items/enchantments.ts')
+    const drops = loadModule('../../server/darkenlight_server/src/character/items/essenceDrops.ts', {
+        './enchantments': enchantments, './equipmentDrops': {},
+    })
     const {ResourcesCodebookData} = loadModule('../../server/darkenlight_server/src/character/items/codebook/resourcesCodebook.ts', {})
     const resources = [...ResourcesCodebookData.map(item => item.id), ...jewels.gemstones.keys()]
     for (const locale of ['cs', 'en']) {
@@ -57,15 +61,16 @@ test('every resource has a localized description and potion tooltips show exact 
             '@/data/items/enchantmentColors': loadModule('src/data/items/enchantmentColors.ts', {}),
             '@/data/items/mealBonuses': loadModule('src/data/items/mealBonuses.ts', {'@/i18n': i18n}),
             '@game/game/mechanics/constants': loadModule('../../server/darkenlight_server/src/game/mechanics/constants.ts', {}),
-            '@game/character/items/enchantments': {clumsinessPrecisionPenalty: () => 1},
+            '@game/character/items/enchantments': enchantments,
+            '@game/character/items/essenceDrops': drops,
             '@game/character/items/codebook/weaponsCodebook': loadModule('../../server/darkenlight_server/src/character/items/codebook/weaponsCodebook.ts', {}),
             '@game/game/spells/spellTiming': {WAND_CASTING_SPEED_BONUS: 20},
         })
-        const essences = Object.keys(messages.items.resources).filter(key => key.startsWith('essence-'))
+        const essences = Object.values(drops.essencePools).flat()
         assert.equal(essences.length, 108)
-        for (const key of essences) {
-            const [, kind] = key.split('-')
-            const drop = {id: 1, tp: 'R', name: key, img: 'resources/essences/' + key,
+        for (const {kind, tier, cbId, range} of essences) {
+            const key = `essence-${kind}-${tier}`
+            const drop = {id: 1, cb: cbId, tp: 'R', name: key, img: 'resources/essences/' + key,
                 atts: {essenceKind: kind, essenceValue: 6.5, qty: 1}}
             const resource = item.Item.fromData(drop)
             assert.equal(resource.name, messages.items.resources[key])
@@ -77,6 +82,14 @@ test('every resource has a localized description and potion tooltips show exact 
             assert.doesNotMatch(info.description, /tier|\bT[1-3]\b|\{.*\}/i)
             assert.equal(info.bonusRows.length, 1)
             assert.equal(info.bonusRows[0].kind, kind)
+            const bounds = info.essenceRange
+            assert.equal(bounds.label, messages.items.essenceRange)
+            assert.equal(tooltip.getItemTooltipData(drop).essenceRange.value, bounds.value)
+            for (const limit of range) assert.ok(bounds.value.includes(limit.toLocaleString(locale)), key)
+            if (kind === 'fireResistance' && tier === 2) assert.equal(bounds.value, locale === 'cs' ? '+15 až +30\u00a0%' : '+15 to +30%')
+            if (kind === 'skillCooldown') assert.equal(bounds.value, locale === 'cs' ? '-20 až -30\u00a0%' : '-20 to -30%')
+            if (kind === 'vitality' && tier === 3) assert.equal(bounds.value, locale === 'cs' ? '+12 až +24\u00a0HP' : '+12 to +24\u00a0HP')
+            if (kind === 'clumsiness') assert.match(bounds.value, /-10…-20\s*% \/ -1…-2/)
             if (kind === 'fireDamage') assert.equal(info.bonusRows[0].value, locale === 'cs' ? '+6,5\u00a0%' : '+6.5%')
         }
         for (const piece of jewels.JewelsCodebookData) {
@@ -85,6 +98,7 @@ test('every resource has a localized description and potion tooltips show exact 
                 atts: {mdef: piece.mdef, stones: piece.initialStones().join(',')}})
             assert.equal(gear.name, messages.items.jewels[piece.name])
             const info = tooltip.getItemTooltipData(gear)
+            assert.equal(info.essenceRange, null)
             assert.equal(info.bonusRows.length, 0)
             assert.equal(info.jewelStats.defense, piece.mdef)
             assert.equal(info.jewelStats.stones.length, piece.sockets)

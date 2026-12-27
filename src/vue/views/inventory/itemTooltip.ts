@@ -7,6 +7,7 @@ import {getResourceDescription} from '@/data/items/resourceDescriptions'
 import {getMealBonusRows, mealBonusKeys} from '@/data/items/mealBonuses'
 import {ELEMENTAL_RESISTANCE_KEYS, characterAutoAttackCooldown} from '@game/game/mechanics/constants'
 import {clumsinessPrecisionPenalty, type EnchantmentKind} from '@game/character/items/enchantments'
+import {essencePools} from '@game/character/items/essenceDrops'
 import {WAND_CASTING_SPEED_BONUS} from '@game/game/spells/spellTiming'
 import {isSpellWeapon} from '@game/character/items/codebook/weaponsCodebook'
 
@@ -21,6 +22,7 @@ const weaponCategoryLabels: Record<string, string> = {SWORD: 'skills.weapons.swo
 const armorCategoryLabels: Record<string, string> = {PLATE: 'skills.armor.plateArmor', CHAIN: 'skills.armor.chainArmor', LEATHER: 'skills.armor.leatherArmor', SHIELD: 'skills.armor.shields'}
 const flatEnchantments = new Set(['precision', 'defense', 'reinforced', 'vitality', 'manaReserve', 'guarding', 'bracing', 'interferenceReduction'])
 const reductionEnchantments = new Set(['skillCooldown', 'weaponDurability', 'interferenceReduction'])
+const essences = new Map(Object.values(essencePools).flat().map(essence => [essence.cbId, essence]))
 function formatEquipmentStat(value: number | string | null | undefined) {
     if (value == null) return null
     const stat = Number(value)
@@ -38,22 +40,28 @@ export function getWeaponMagicStats(item: ItemTooltipSource) {
     return stats
 }
 
-export function formatEnchantment(kind: EnchantmentKind, amount: number, weaponCategory?: string | null) {
+function formatEnchantmentValue(kind: EnchantmentKind, amount: number, maximum?: number) {
     const locale = getLocale()
     const number = new Intl.NumberFormat(locale, {maximumFractionDigits: 2, signDisplay: 'always'})
     const percent = locale === 'cs' ? '\u00a0%' : '%'
-    if (!Number.isFinite(amount) || amount === 0) return
-    let value = number.format(reductionEnchantments.has(kind) ? -amount : amount)
     if (kind === 'clumsiness') {
-        value = t('items.enchantments.clumsinessValue', {
+        const penalty = (slow: number) => number.format(-clumsinessPrecisionPenalty(slow))
+        if (maximum != null) return `${number.format(-amount)}…${number.format(-maximum)}${percent} / ${penalty(amount)}…${penalty(maximum)}`
+        return t('items.enchantments.clumsinessValue', {
             speed: number.format(-amount) + percent,
-            precision: number.format(-clumsinessPrecisionPenalty(amount)),
+            precision: penalty(amount),
         })
-    } else if (kind === 'vitality' || kind === 'manaReserve') {
-        value += kind === 'vitality' ? '\u00a0HP' : '\u00a0MP'
-    } else if (!flatEnchantments.has(kind)) {
-        value += percent
     }
+    const format = (value: number) => number.format(reductionEnchantments.has(kind) ? -value : value)
+    const value = maximum == null ? format(amount) : t('items.essenceInterval', {min: format(amount), max: format(maximum)})
+    if (kind === 'vitality') return value + '\u00a0HP'
+    if (kind === 'manaReserve') return value + '\u00a0MP'
+    return flatEnchantments.has(kind) ? value : value + percent
+}
+
+export function formatEnchantment(kind: EnchantmentKind, amount: number, weaponCategory?: string | null) {
+    if (!Number.isFinite(amount) || amount === 0) return
+    const value = formatEnchantmentValue(kind, amount)
     const label = kind === 'skillCooldown' && isSpellWeapon(weaponCategory) ? 'spellCooldown' : kind
     return {kind, label: t(`items.enchantments.${label}`), value, color: enchantmentColors[kind]}
 }
@@ -161,6 +169,7 @@ export const getItemTooltipData = (item: ItemTooltipSource) => {
     const itemType = getItemType(item)
     const cbId = (item as Item).cbId ?? (item as ItemTO).cb
     const essenceKind = itemType === 'R' && getAttribute(item, 'essenceKind')
+    const essence = essenceKind ? essences.get(cbId) : undefined
     const weaponSpeed = itemType === 'W' ? getAttribute(item, 'speed') : null
 
     return {
@@ -168,6 +177,9 @@ export const getItemTooltipData = (item: ItemTooltipSource) => {
     rarity: getItemRarity(item.atts) ?? null,
     jewelStats: getJewelStats(item, itemType, cbId),
     bonusRows: getItemBonusRows(item, itemType),
+    essenceRange: essence && essence.kind === essenceKind
+        ? {label: t('items.essenceRange'), value: formatEnchantmentValue(essence.kind, ...essence.range)}
+        : null,
     description: essenceKind ? t(`items.essenceDescriptions.${essenceKind}`)
         : itemType === 'R' && getAttribute(item, 'meal_duration')
         ? t('affects.mealDescription')

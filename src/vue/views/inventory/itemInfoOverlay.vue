@@ -20,7 +20,12 @@
             <span v-if="displayItemQuantity" class="inventory-item-overlay-name-quantity">({{ displayItemQuantity }})</span>
         </div>
 
-        <p v-if="itemInfo.description" class="item-resource-description">{{ itemInfo.description }}</p>
+        <p v-if="itemInfo.description" class="item-resource-description">
+            {{ itemInfo.description }}
+            <span v-if="itemInfo.essenceRange" class="essence-range">
+                {{ itemInfo.essenceRange.label }} <span>{{ itemInfo.essenceRange.value }}</span>
+            </span>
+        </p>
         <div v-if="itemInfo.mealRows?.length" class="inventory-item-overlay-stats">
             <span v-for="row in itemInfo.mealRows" :key="row.label" :class="row.className">{{ row.label }} <strong :class="{'ui-text-gradient': row.className !== 'ui-tooltip-row--meal-experience'}">{{ row.value }}</strong></span>
         </div>
@@ -481,6 +486,13 @@ defineExpose({
 </script>
 
 <style scoped>
+.essence-range {
+    display: flex;
+    justify-content: space-between;
+    gap: var(--space-sm);
+    margin-top: 1lh;
+}
+
 .jewel-stats {
     grid-template-columns: 1fr;
     row-gap: var(--space-sm);

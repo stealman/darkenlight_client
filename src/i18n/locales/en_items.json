@@ -1,5 +1,7 @@
 {
   "items": {
+    "essenceRange": "Range",
+    "essenceInterval": "{min} to {max}",
     "essenceDescriptions": {
       "fireDamage": "Enchants a weapon to deal extra fire damage.",
       "waterDamage": "Enchants a weapon to deal extra water damage.",

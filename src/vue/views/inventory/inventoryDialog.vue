@@ -150,6 +150,7 @@ const itemInfoOverlay = ref({
     weaponSpeed: null,
     weaponRange: null,
     jewelStats: null,
+    essenceRange: null,
     bonusRows: [],
     weaponPrecision: null,
     weaponDefense: null,
