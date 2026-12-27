@@ -273,6 +273,14 @@
       "skills": "Dovednosti"
     },
     "strength": "Síla",
+    "training": {
+      "increased": "Atribut zvýšen",
+      "next": "{name} → {value} · {xp} / {required} XP",
+      "base": "Bez výbavy",
+      "softCap": "Hranice zpomalení",
+      "hint": "Za touto hranicí vyžaduje každý další bod výrazně více zkušeností.",
+      "slower": "Trénink je teď pomalejší. Každý další bod vyžaduje dvojnásobek zkušeností."
+    },
     "agility": "Obratnost",
     "intelligence": "Inteligence",
     "wisdom": "Moudrost",

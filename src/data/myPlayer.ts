@@ -113,6 +113,7 @@ export const MyPlayer = {
     async initialize(charData: any) {
         this.claimedPlankPiles = new Set(charData.claimedPlankPiles)
         console.log("Initializing MyPlayer with charData:", charData)
+        MyCombatData.training = undefined
         this.myChar = new Character(charData, true)
         this.myChar.initializeInventory(charData.inventory.items)
         this.myChar.insideView = true

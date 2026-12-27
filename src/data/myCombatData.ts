@@ -2,7 +2,12 @@ import { AttackableCombatTO } from '@/network/messageIfs'
 import { reactive } from 'vue'
 import { ZERO_ELEMENTAL_RESISTANCES } from '@game/game/mechanics/constants'
 
+export const attributeLabels = {
+    str: 'character.strength', agi: 'character.agility', int: 'character.intelligence', wis: 'character.wisdom',
+} as const
+
 export const MyCombatData = reactive({
+    training: undefined as AttackableCombatTO['training'],
     str: 0,
     agi: 0,
     int: 0,
@@ -19,6 +24,7 @@ export const MyCombatData = reactive({
     elementalResistances: {...ZERO_ELEMENTAL_RESISTANCES},
 
     consumeData(data: AttackableCombatTO) {
+        if (data.training || data.str != null) this.training = data.training
         if (data.str != null) {
             this.str = data.str
         }
@@ -56,7 +62,5 @@ export const MyCombatData = reactive({
         if (data.elementalResistances) {
             this.elementalResistances = data.elementalResistances
         }
-
-        console.log("Updated combat data:", data)
     }
 })

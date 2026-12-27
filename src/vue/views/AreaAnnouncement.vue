@@ -15,14 +15,17 @@
         </div>
         <div v-else-if="skill" :key="skill.title + skill.rank" class="ui-area-title area-announcement-name quest-announcement"
             @animationstart.self="playSkillSound" @animationend.self="skillQueue.shift()">
-            <small>{{ t('skills.increased') }}</small>
-            <span class="ui-text-gradient ui-text-gradient--no-shadow">{{ t(skill.title) }} – {{ t(skill.rankTitle, {rank: skill.rank}) }}</span>
+            <small>{{ t(skill.rankTitle ? 'skills.increased' : 'character.training.increased') }}</small>
+            <span class="ui-text-gradient ui-text-gradient--no-shadow">
+                {{ t(skill.title) }} – {{ skill.rankTitle ? t(skill.rankTitle, {rank: skill.rank}) : skill.rank }}
+            </span>
         </div>
     </div>
 </template>
 
 <script setup lang="ts">
 import { MyPlayer } from '@/data/myPlayer'
+import { attributeLabels, MyCombatData } from '@/data/myCombatData'
 import { SkillDefinitions, skillRankTranslationKeys } from '@/data/skills/skillDefinitions'
 import { computed, onUnmounted, ref, watch } from 'vue'
 import { WorldAreaManager } from '@/data/worldAreaManager'
@@ -34,7 +37,7 @@ const props = defineProps<{questAnnouncement: QuestAnnouncement | null}>()
 const emit = defineEmits<{skillShown: [], questShown: [], questDismissed: []}>()
 const announcement = ref(WorldAreaManager.announcement.value)
 const showQuest = ref(false)
-const skillQueue = ref<{title: string, rank: number, rankTitle: string, played?: boolean}[]>([])
+const skillQueue = ref<{title: string, rank: number, rankTitle?: string, played?: boolean}[]>([])
 const skill = computed(() => skillQueue.value[0])
 const playSkillSound = () => {
     if (!skill.value || skill.value.played) return
@@ -53,6 +56,13 @@ watch([MyPlayer.myCharRef, () => MyPlayer.myCharRef.value?.skillSet], ([characte
         if (rank > (previous[key]?.rank ?? 0)) {
             skillQueue.value.push({title: translationKey, rank, rankTitle: skillRankTranslationKeys[rank] ?? 'skills.ranks.fallback'})
         }
+    }
+}, {flush: 'sync'})
+watch(() => MyCombatData.training, (current, previous) => {
+    if (!current || !previous) return
+    for (const key of Object.keys(attributeLabels) as (keyof typeof attributeLabels)[]) {
+        const rank = current[key].base
+        if (rank > previous[key].base) skillQueue.value.push({title: attributeLabels[key], rank})
     }
 }, {flush: 'sync'})
 watch(WorldAreaManager.announcement, value => { announcement.value = value })

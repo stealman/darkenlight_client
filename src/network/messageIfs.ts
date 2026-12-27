@@ -1,6 +1,7 @@
 
 import type {DamageElement, ElementalResistances, WeaponElementalDamage} from '@game/game/mechanics/constants'
 import type {AttackDamageBreakdown} from '@game/game/mechanics/autoAttack'
+import type {AttributeProgress} from '@game/character/attributeTraining'
 
 export interface CharacterAppearanceData {
     gender?: 'M' | 'F'
@@ -51,6 +52,7 @@ export interface AttackableBasicTO {
 
 export interface AttackableCombatTO {
     id: number
+    training?: AttributeProgress
     spd1?: number
     spd2?: number
 

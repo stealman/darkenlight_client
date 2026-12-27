@@ -34,6 +34,8 @@
                             <CharacterStatIcon :stat="attribute.key" />{{ attribute.label }}
                         </span>
                         <span class="character-overview-attribute-value ui-text-gradient ui-text-gradient--accent">{{ attribute.value }}</span>
+                        <AttributeProgressBar v-if="combat.training" :stat="attribute.key" :label="attribute.label"
+                            :progress="combat.training[attribute.key]" />
                     </div>
                     <div v-if="attribute.stats.length" class="character-overview-derived-stats">
                         <div v-for="stat in attribute.stats" :key="stat.key" class="character-overview-derived-stat"
@@ -66,12 +68,13 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { MyPlayer } from '@/data/myPlayer'
-import { MyCombatData } from '@/data/myCombatData'
+import { attributeLabels, MyCombatData } from '@/data/myCombatData'
 import { PartyManager } from '@/data/partyManager'
 import type { Item } from '@/data/items/item'
 import type { PartyMemberDetailsData } from '@/network/messageIfs'
 import { classIcon } from '@/gui/classIcon'
 import CharacterStatIcon from './CharacterStatIcon.vue'
+import AttributeProgressBar from './AttributeProgressBar.vue'
 import { useI18n } from '@/i18n'
 import { CombatMath } from '@game/game/mechanics/combatMath'
 import { type DamageElement, MAX_CHARACTER_ELEMENTAL_RESISTANCE } from '@game/game/mechanics/constants'
@@ -166,8 +169,8 @@ const magicPowerStats = computed(() => {
 
 const attributes = computed(() => [
     {
-        key: 'str',
-        label: t('character.strength'),
+        key: 'str' as const,
+        label: t(attributeLabels.str),
         value: combat.value.str,
         stats: [
             {
@@ -180,8 +183,8 @@ const attributes = computed(() => [
         ],
     },
     {
-        key: 'agi',
-        label: t('character.agility'),
+        key: 'agi' as const,
+        label: t(attributeLabels.agi),
         value: combat.value.agi,
         stats: [
             { key: 'physicalDefense', label: t('character.physicalDefense'), value: Math.round(combat.value.armor) },
@@ -190,8 +193,8 @@ const attributes = computed(() => [
         ],
     },
     {
-        key: 'int',
-        label: t('character.intelligence'),
+        key: 'int' as const,
+        label: t(attributeLabels.int),
         value: combat.value.int,
         stats: [
             ...magicPowerStats.value,
@@ -199,8 +202,8 @@ const attributes = computed(() => [
         ],
     },
     {
-        key: 'wis',
-        label: t('character.wisdom'),
+        key: 'wis' as const,
+        label: t(attributeLabels.wis),
         value: combat.value.wis,
         stats: [],
     },
@@ -373,7 +376,7 @@ const attributes = computed(() => [
     flex-direction: column;
     align-items: center;
     gap: var(--space-sm);
-    padding: var(--space-xl) var(--space-xs);
+    padding: var(--space-md) var(--space-xs) var(--space-sm);
     background: radial-gradient(ellipse at top, rgba(var(--character-attribute-accent), .16), transparent 80%);
     border-bottom: var(--edge);
 }

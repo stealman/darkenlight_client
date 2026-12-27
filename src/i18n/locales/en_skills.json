@@ -82,6 +82,7 @@
       "experience": "Experience",
       "learnNovice": "You do not know this skill yet",
       "highestLevelFor": "Highest possible level for",
+      "promotion": "Your experience is saved. Expert unlocks after promotion to a class that supports it.",
       "maximum": "Maximum"
     },
     "details": {

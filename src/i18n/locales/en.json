@@ -273,6 +273,14 @@
       "skills": "Skills"
     },
     "strength": "Strength",
+    "training": {
+      "increased": "Attribute increased",
+      "next": "{name} → {value} · {xp} / {required} XP",
+      "base": "Without equipment",
+      "softCap": "Soft cap",
+      "hint": "Each point beyond the soft cap takes considerably more experience.",
+      "slower": "Training is slower now. Each additional point takes twice as much experience."
+    },
     "agility": "Agility",
     "intelligence": "Intelligence",
     "wisdom": "Wisdom",

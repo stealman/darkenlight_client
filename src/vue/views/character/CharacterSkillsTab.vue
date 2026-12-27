@@ -25,10 +25,9 @@
                         @keydown.space.prevent="toggleSkillDetails(skill.key)"
                     >
                     <span :class="['skill-name', { 'ui-text-gradient': skill.progress }]">{{ skill.name }}</span>
-                    <template v-if="skill.progress && skill.rank < skill.cap">
+                    <template v-if="skill.nextExperienceRequired != null">
                         <span class="skill-progress-rank skill-progress-rank--current">{{ getSkillRankName(skill.rank) }}</span>
                         <div
-                            v-if="skill.nextExperienceRequired != null"
                             class="skill-progress-stack"
                             @mouseenter="showSkillProgressTooltip(skill, $event)"
                             @mousemove="moveSkillProgressTooltip(skill.key, $event)"
@@ -41,8 +40,11 @@
                                 </span>
                             </div>
                         </div>
-                        <span class="skill-progress-rank skill-progress-rank--next">{{ getSkillRankName(skill.rank + 1) }}</span>
-                        <span class="skill-percent" v-if="skill.nextExperienceRequired != null">{{ Math.floor(skill.experiencePercent) }}%</span>
+                        <span class="skill-progress-rank skill-progress-rank--next">
+                            <i v-if="skill.awaitingPromotion" class="pi pi-lock" :title="t('skills.progress.promotion')" :aria-label="t('skills.progress.promotion')"></i>
+                            {{ getSkillRankName(skill.rank + 1) }}
+                        </span>
+                        <span class="skill-percent">{{ Math.floor(skill.experiencePercent) }}%</span>
                     </template>
                     <template v-else-if="skill.progress">
                         <span class="skill-progress-rank skill-progress-rank--current">
@@ -82,6 +84,7 @@
                                     </div>
                                 </div>
                                 <div class="skill-bonus-list">
+                                    <p v-if="skill.awaitingPromotion" class="skill-description">{{ t('skills.progress.promotion') }}</p>
                                     <p class="skill-description">{{ t(skill.descriptionTranslationKey) }}</p>
                                     <div class="skill-bonus-row" :class="{earned: skill.rank >= 1}">
                                         <span class="skill-bonus-label">{{ t('skills.bonuses.skillBonus') }}</span>
@@ -255,6 +258,8 @@ const skills = computed(() => {
             rank,
             skillBonus: getSkillBonusValue(skill, rank, progress),
             milestones: skillMilestones(skill.key, cap),
+            awaitingPromotion: rank === cap && progress?.nextExperienceRequired != null,
+            currentExperienceRequired: progress?.currentExperienceRequired ?? 0,
             nextExperienceRequired: progress?.nextExperienceRequired,
             experience: progress?.experience ?? 0,
             cap,
@@ -309,17 +314,21 @@ const buildSkillProgressTooltip = (skill: {
     name: string
     rank: number
     experience: number
+    currentExperienceRequired: number
+    awaitingPromotion: boolean
     nextExperienceRequired?: number
 }) => ({
     title: skill.name,
     titleMeta: getSkillRankName(skill.rank),
+    description: skill.awaitingPromotion ? t('skills.progress.promotion') : undefined,
     titleClassName: 'ui-text-gradient',
     titleMetaClassName: 'ui-tooltip-title-meta--skill-rank',
     rows: [
         ...(skill.nextExperienceRequired != null ? [{
             label: t('skills.progress.experience'),
             separator: '',
-            value: `${formatSkillExperience(skill.experience)} / ${formatSkillExperience(skill.nextExperienceRequired ?? 0)}`,
+            value: [skill.experience, skill.nextExperienceRequired].map(xp =>
+                Math.max(0, xp - skill.currentExperienceRequired).toLocaleString(locale.value, {maximumFractionDigits: 2})).join(' / '),
             className: 'ui-tooltip-row--experience',
         }] : []),
     ],
