@@ -229,6 +229,7 @@ test('outdoor loot follows the slope under its base without being lifted onto th
         const {GroundItemsManager: manager} = loadTsWithStubs('src/babylon/world/groundItemsManager.ts', {
             '@babylonjs/core': core,
             '@/utils/utils': utils,
+            '@game/game/mechanics/constants': loadTsWithStubs('../../server/darkenlight_server/src/game/mechanics/constants.ts'),
             '@/utils/viewport': {ViewportManager: {viewPortInitialized: false}},
             '@/data/myPlayer': {MyPlayer: player},
             '@/data/items/item': {Item: {fromData: item => item}},
@@ -259,6 +260,7 @@ test('outdoor loot follows the slope under its base without being lifted onto th
         manager.onFrame(1, Date.now())
         assert.ok(Math.abs(height() - 1.4) < 1e-5)
         assert.equal(item.pos.y, 3.15)
+        assert.equal(item.pickupY, 1)
 
         const y = utils.Utils.calculateCharacterYPos(2.25, 2, .64)
         player.myChar = {pos: new core.Vector3(2.25, y, 2), getMoveAngle: () => null}

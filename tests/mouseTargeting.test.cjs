@@ -17,6 +17,7 @@ function fixture(t) {
     const surfaces = new Set()
     const pictureMode = ref(false)
     const dependencies = {
+        '@game/game/mechanics/constants': loadTsWithStubs('../../server/darkenlight_server/src/game/mechanics/constants.ts'),
         '@babylonjs/core': core,
         'vue': {ref},
         '@/babylon/monsters/monsterManager': {MonsterManager: {monsters, visibleMonsters}},
@@ -77,7 +78,7 @@ function fixture(t) {
 
 test('clicking loot selects the exact pickup until deselection, actor selection or removal', t => {
     const {ground, click, addNpc} = fixture(t)
-    const drop = x => ({id: x, pos: new core.Vector3(x, 0, 0), animatedY: 0, renderY: 0, dropOffsetX: 0, dropOffsetZ: 0})
+    const drop = x => ({id: x, pos: new core.Vector3(x, 0, 0), animatedY: 0, pickupY: 0, dropOffsetX: 0, dropOffsetZ: 0})
     const near = drop(0), far = drop(.9)
     ground.items.push(near, far)
     ground.visibleItems.push(near, far)
@@ -85,12 +86,17 @@ test('clicking loot selects the exact pickup until deselection, actor selection 
     click(.9, 0, 0)
     assert.equal(ground.selectedItem, far)
     assert.equal(ground.nearbyItem, far)
+    far.pos.x = 1.21
+    ground.detectNearestItemProximity(90)
+    assert.equal(ground.nearbyItem, near)
+    far.pos.x = 1.2
     ground.detectNearestItemProximity(100)
     assert.equal(ground.nearbyItem, far)
-    far.renderY = 2
+    far.pos.x = .9
+    far.pickupY = 2
     ground.detectNearestItemProximity(110)
     assert.equal(ground.nearbyItem, near, 'selection does not bypass pickup range')
-    far.renderY = 0
+    far.pickupY = 0
     ground.detectNearestItemProximity(120)
     assert.equal(ground.nearbyItem, far)
     click(.9, 0, 0)

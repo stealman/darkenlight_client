@@ -41,7 +41,10 @@ import { warmUpWorldInstanceMaterials } from './worldInstanceBuffers'
 import { groundPotion, loadPotionMeshes } from './groundPotions'
 import {createJewelMeshes, jewelOffset} from './groundJewels'
 import { trackSpellGlowMesh, untrackSpellGlowMesh } from '@/babylon/gfx/spellGlowLayer'
-import { GOLD_DROP_DURATION_MS, GOLD_PICKUP_DELAY_MS, GOLD_PICKUP_RANGE, GOLD_PILE_FOOTPRINT } from '@game/game/mechanics/constants'
+import {
+    CHARACTER_COLLISION_WIDTH, GOLD_DROP_DURATION_MS, GOLD_PICKUP_DELAY_MS, GOLD_PICKUP_RANGE, GOLD_PILE_FOOTPRINT,
+    ITEM_DROP_FOOTPRINT, ITEM_PICKUP_RANGE, PICKUP_MAX_HEIGHT_DIFFERENCE,
+} from '@game/game/mechanics/constants'
 
 const groundItemSurface = {min: 0, max: 0}
 const MAX_OUTDOOR_CLEARANCE = .1
@@ -102,7 +105,6 @@ export const GroundItemsManager = {
     fxParticles: new Array<GroundItemFxParticle>(),
     lastFxUpdateTime: 0,
 
-    ITEM_BOX_SIZE: 0.2,
     ITEM_Y_OFFSET: 0.15,
     ITEM_ROTATION_X: -Math.PI / 2,
     ITEM_FLAT_SIZE: 0.65,
@@ -113,7 +115,6 @@ export const GroundItemsManager = {
     FX_LIFE_MIN: 1.05,
     FX_LIFE_MAX: 1.65,
     FX_PARTICLE_SIZE: 0.4,
-    PICKUP_RANGE: 1,
     nearbyItem: null as GroundItem | null,
     selectedItem: null as GroundItem | null,
     hoveredItem: null as GroundItem | null,
@@ -252,7 +253,7 @@ export const GroundItemsManager = {
             const id = gold ? gitem.id : gitem.item.id
             if (this.isVisiblePartyDrop(gitem)) this.ignoredAutoPickupItemIds.add(id)
 
-            const boxSize = gold ? GOLD_PILE_FOOTPRINT : this.ITEM_BOX_SIZE
+            const boxSize = gold ? GOLD_PILE_FOOTPRINT : ITEM_DROP_FOOTPRINT
             const lift = gold ? GROUND_CLEARANCE : this.ITEM_Y_OFFSET
             const y = Utils.calculateWalkYPos(gitem.pos.x, gitem.pos.z, boxSize, 0, true, gold) + lift
             const item = new GroundItem(gitem, new Vector3(gitem.pos.x, y, gitem.pos.z))
@@ -852,14 +853,13 @@ export const GroundItemsManager = {
         // Continue as soon as the previous drop disappears, even when several land together.
         const autoPickupReady = allowAutoPickup && (!this.pendingAutoPickup || time - this.pendingAutoPickup.lastAutoPickupAttemptAt >= 1000)
             && !MyPlayer.worldTransitionPending && this.canPickUpItem()
-        const pickupRangeSquared = this.PICKUP_RANGE ** 2
+        const pickupRangeSquared = ITEM_PICKUP_RANGE ** 2
 
         for (const item of this.items) {
             if (item.dropping) continue
             const dist = (myPos.x - item.pos.x) ** 2 + (myPos.z - item.pos.z) ** 2
             if (dist > (item.gold ? GOLD_PICKUP_RANGE ** 2 : pickupRangeSquared)) continue
-            // Use the resting height on the slope, independent of bounce. Gold relies on the simulation in caves.
-            if (!item.gold && Math.abs(myPos.y - item.renderY) > this.PICKUP_RANGE) continue
+            if (!item.gold && Math.abs(myPos.y - item.pickupY) > PICKUP_MAX_HEIGHT_DIFFERENCE) continue
             if (item === this.selectedItem) selectedInRange = item
             if (!item.gold && dist < nearestDist) {
                 nearestDist = dist
@@ -935,6 +935,7 @@ class GroundItem {
     readonly item?: Item
     readonly id: number
     readonly gold: number
+    readonly pickupY: number
     goldDrop: GoldDropAnimation | null = null
     goldGlintStart = 0
     pos: Vector3
@@ -958,6 +959,8 @@ class GroundItem {
 
     constructor(data: GroundItemTO, pos: Vector3) {
         this.pos = pos
+        // The rendered mesh can rest on a neighboring wall. Match the simulation's character footprint.
+        this.pickupY = 'gold' in data ? pos.y : Utils.calculateWalkYPos(pos.x, pos.z, CHARACTER_COLLISION_WIDTH)
         if ('gold' in data) {
             this.gold = data.gold
             this.id = data.id
