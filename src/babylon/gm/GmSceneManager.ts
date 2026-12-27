@@ -6,6 +6,7 @@ import { MyPlayer } from '@/data/myPlayer'
 import { BuildingManager } from '@/babylon/world/buildings/buildingManager'
 import { TerrainManager } from '@/babylon/world/terrainManager'
 import { GMManager } from '@/gm/GM'
+import { CAVERN_CRYSTAL_STATIC_ID, crystalFace } from '@game/world/statics/cavernCrystal'
 import { Lights } from '@/babylon/scene/lights'
 
 const HOVER_MARKER_TERRAIN_OFFSET = 0.11
@@ -53,13 +54,33 @@ export const GMSceneManager = {
         this.initialized = true
     },
 
-    updateHoverBlockMarker(x, z) {
+    updateHoverBlockMarker(x: number, z: number) {
         if (!this.hoverBlockMarker) {
             return
         }
 
-        const markerX = Math.round(x)
-        const markerZ = Math.round(z)
+        let markerX = Math.round(x)
+        let markerZ = Math.round(z)
+        if (GMManager.selectedStatic.value === CAVERN_CRYSTAL_STATIC_ID && (GMManager.placingStatic || GMManager.movingStatic.value)
+            && GMManager.activeStaticTypes?.has(CAVERN_CRYSTAL_STATIC_ID)) {
+            if (!Lights.indoor) return
+            // The sloping wall mesh can project onto the adjacent floor tile.
+            const map = WorldDataManager.getBlockMap()
+            const placement = GMManager.crystalPlacement
+            if (!crystalFace(map, markerX, markerZ, placement)) {
+                if (placement === 'floor') return
+                let nearest = 1.01
+                const tx = markerX, tz = markerZ
+                for (const [dx, dz] of [[1, 0], [0, 1], [-1, 0], [0, -1]]) {
+                    const distance = Math.hypot(tx + dx - x, tz + dz - z)
+                    if (distance >= nearest || !crystalFace(map, tx + dx, tz + dz, placement)) continue
+                    nearest = distance
+                    markerX = tx + dx
+                    markerZ = tz + dz
+                }
+                if (nearest === 1.01) return
+            }
+        }
         const markerHeight = this.getHoverBlockMarkerHeight(markerX, markerZ)
         if (markerHeight === null) {
             return

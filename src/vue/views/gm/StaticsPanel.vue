@@ -24,6 +24,7 @@
                     <option value="FIREPLACE">Fireplace</option>
                     <option value="ENTRANCE">Entrance</option>
                     <option value="TORCH">Torch</option>
+                    <option value="CRYSTAL">Cavern Crystals</option>
                     <option value="CAMP">Camp Props</option>
                     <option value="RUINS">Ruins</option>
                     <option value="PRIMITIVE_CAMP">Primitive Camp</option>
@@ -44,6 +45,58 @@
             <small v-if="selectedObjectType === 'BIOME'" class="gm-editor__hint gm-editor__full">
                 {{ cavernBiomeName ?? 'No biome objects available here.' }}
             </small>
+        </fieldset>
+
+        <fieldset v-if="selectedObject === CAVERN_CRYSTAL_STATIC_ID" class="gm-editor__fields">
+            <legend>Crystal Rosette</legend>
+            <label class="gm-editor__field">
+                Size
+                <select v-model.number="crystal.crystalSize">
+                    <option v-for="(label, i) in ['Single', 'Pair', 'Cluster', 'Fan', 'Rosette']" :key="i" :value="i + 1">
+                        {{ i + 1 }} · {{ label }}
+                    </option>
+                </select>
+            </label>
+            <label class="gm-editor__field">
+                Color
+                <input type="color" v-model.lazy="crystal.crystalColor">
+            </label>
+            <div class="gm-editor__full crystal-colors">
+                <button v-for="(color, name) in crystalColors" :key="color" type="button" :title="name" :aria-label="name"
+                    :aria-pressed="crystal.crystalColor === color" :style="{background: color}"
+                    @click="crystal.crystalColor = color"></button>
+            </div>
+            <label class="gm-editor__field">
+                Placement
+                <select :value="GMManager.crystalPlacement" @change="GMManager.setCrystalPlacement($event.target.value)">
+                    <option value="wall">Wall</option>
+                    <option value="wallBase">Wall Base</option>
+                    <option value="floor">Floor</option>
+                </select>
+            </label>
+            <label class="gm-editor__field">
+                Light height
+                <select v-model.number="crystal.crystalLightHeight">
+                    <option :value="0">Auto ({{ GMManager.crystalPlacement === 'wall' ? 'mount' : CRYSTAL_DEFAULT_LIGHT_HEIGHT }})</option>
+                    <option v-for="height in CRYSTAL_LIGHT_HEIGHTS" :key="height" :value="height">{{ height }}</option>
+                </select>
+            </label>
+            <label v-if="GMManager.crystalPlacement === 'wall'" class="gm-editor__field gm-editor__full">
+                Height on wall
+                <select v-model.number="crystal.crystalHeight">
+                    <option v-for="(label, i) in ['Low', 'Lower', 'Middle', 'Upper', 'High']" :key="i" :value="i + 1">
+                        {{ i + 1 }} · {{ label }}
+                    </option>
+                </select>
+            </label>
+            <label v-for="field in crystalLights" :key="field.key" class="gm-editor__field">
+                {{ field.name }}
+                <select v-model.number="crystal[field.key]">
+                    <option :value="0">Auto ({{ crystalPreset[field.preset] }})</option>
+                    <option v-for="level in 10" :key="level" :value="level">{{ level }}</option>
+                </select>
+            </label>
+            <small class="gm-editor__hint gm-editor__full">Light height is measured from the floor. Auto intensity and range follow size.</small>
         </fieldset>
 
         <fieldset v-if="selectedObject === TRASH_PILE_STATIC_ID" class="gm-editor__fields">
@@ -308,11 +361,13 @@
                 <button class="dialog-button gm-editor__danger" aria-keyshortcuts="Delete" @click="GMManager.deleteSelectedStatic()">Delete</button>
                 <button class="dialog-button" @click="selectNone()">Close</button>
             </div>
-            <p v-if="moving" class="gm-editor__hint">Click the destination tile.</p>
+            <p v-if="moving" class="gm-editor__hint">{{ selectedObject === CAVERN_CRYSTAL_STATIC_ID ? crystalHint : 'Click the destination tile.' }}</p>
             <p v-else-if="hasCampFacing || hasLightSettings || selectedObjectType === 'SIGNPOST'
-                || selectedObject === STONE_OBSTACLE_STATIC_ID || selectedObject === TIMBER_BEAM_STATIC_ID"
+                || selectedObject === STONE_OBSTACLE_STATIC_ID || selectedObject === TIMBER_BEAM_STATIC_ID
+                || selectedObject === CAVERN_CRYSTAL_STATIC_ID"
                 class="gm-editor__hint">Changes are saved automatically.</p>
         </template>
+        <p v-else-if="selectedObject === CAVERN_CRYSTAL_STATIC_ID" class="gm-editor__hint">{{ crystalHint }}</p>
         <p v-else-if="selectedObject === STONE_OBSTACLE_STATIC_ID" class="gm-editor__hint">Click a clear cave floor tile to place the obstacle.</p>
         <p v-else class="gm-editor__hint">
             {{ selectedObject ? 'Click a tile to place the object. Choose None to select an existing object.' : 'Click an existing object to edit it.' }}
@@ -330,6 +385,7 @@ import { SignpostAreaPicker, directionToSignpostTarget } from '@/gm/signpostArea
 import { WorldAreaManager } from '@/data/worldAreaManager'
 import { MyPlayer } from '@/data/myPlayer'
 import { WALL_TORCH_STATIC_ID } from '@/gm/gmObjectTypes'
+import { CAVERN_CRYSTAL_STATIC_ID, CRYSTAL_LIGHT_PRESETS, CRYSTAL_LIGHT_HEIGHTS, CRYSTAL_DEFAULT_LIGHT_HEIGHT } from '@game/world/statics/cavernCrystal'
 import { WALL_TORCH_OFFSET_LIMIT } from '@game/world/statics/wallTorch'
 import { ruinProps } from '@game/world/statics/ruins'
 import { primitiveCampInfo, canScalePrimitiveCamp, hasPrimitiveCampRoof, PrimitiveCamp, PRIMITIVE_CAMP_MIN_SIZE,
@@ -342,6 +398,15 @@ import { STONE_OBSTACLE_DEFAULT_REQUIREMENTS, STONE_OBSTACLE_FAILURE_TEXT_LIMIT,
 
 const selectedObjectType = ref("")
 const selectedObject = GMManager.selectedStatic
+const crystal = GMManager.crystal
+const crystalHint = computed(() => GMManager.crystalPlacement === 'floor'
+    ? 'Click a clear cavern floor tile. The crystal blocks this tile.'
+    : GMManager.crystalPlacement === 'wallBase' ? 'Click a wall to grow crystals at its foot.' : 'Click a cavern wall next to the floor.')
+const crystalPreset = computed(() => CRYSTAL_LIGHT_PRESETS[crystal.crystalSize - 1])
+const crystalColors = {Turquoise: '#59e5cf', Azure: '#73b5ff', Amethyst: '#ad83ff', Emerald: '#78de88',
+    Amber: '#ffc166', Ruby: '#f96871', Quartz: '#edf6fa'}
+const crystalLights = [{name: 'Intensity', key: 'lightIntensity', preset: 'intensity'},
+    {name: 'Range', key: 'lightRange', preset: 'range'}]
 const torchFacing = GMManager.torchFacing
 const torchMountHeight = GMManager.torchMountHeight
 const torchOffset = GMManager.torchOffset
@@ -430,6 +495,7 @@ const objects = [
     { type: "TORCH", name: "Wall Torch", id: 261 },
     { type: "TORCH", name: "Torch Stand", id: 262 },
     { type: "TORCH", name: "Lantern Stand", id: 263 },
+    { type: 'CRYSTAL', name: 'Crystal Rosette', id: CAVERN_CRYSTAL_STATIC_ID },
     { type: "ENTRANCE", name: "Stone Entrance", id: 281 },
     ...ruinProps.map(({id, name}) => ({type: 'RUINS', name, id})),
     ...primitiveCampProps.map(({id, name}) => ({type: id === PrimitiveCamp.woodScraps ? 'CAMP' : 'PRIMITIVE_CAMP', name, id})),
@@ -482,3 +548,9 @@ watch(currentCavernBiome, () => {
         && !categoryObjects.value.some(obj => obj.id === selectedObject.value)) selectObjectType('BIOME')
 })
 </script>
+
+<style scoped>
+.crystal-colors { display: flex; gap: 6px; }
+.crystal-colors button { flex: 1; min-width: 0; height: 24px; padding: 0; border-radius: 3px; }
+.crystal-colors button[aria-pressed="true"] { outline: 2px solid currentColor; outline-offset: 1px; }
+</style>

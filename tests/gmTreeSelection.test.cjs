@@ -62,6 +62,7 @@ test('Biome clicks pick crowns for tree edits and use ground tiles for moves and
             constructor(changeType, data) { this.d = {changeType, data} }
         }},
         '@game/world/statics/stoneObstacle': {normalizeStoneObstacleRequirements: () => ({})},
+        '@game/world/statics/cavernCrystal': loadTsWithStubs('../../server/darkenlight_server/src/world/statics/cavernCrystal.ts'),
         '@game/world/statics/spiderNest': require('../../../server/darkenlight_server/src/world/statics/spiderNest.ts'),
         '@game/world/statics/timberBeam': {normalizeTimberBeamTransform: () => ({})},
     }

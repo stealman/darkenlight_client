@@ -18,6 +18,9 @@ import {buildCavernEditBlockChunk, createCavernEditHeightField} from './cavernEd
 import {CavernDrawBatch} from './cavernDrawBatch'
 import {cavernArchwayBankBounds, raiseCavernArchwayBanks, type CavernArchwayBank} from './cavernArchwayBanks'
 import {buildCavernEntranceRock, joinCavernEntranceToWall, placeCavernEntrances, type CavernEntrance} from './cavernEntrances'
+import {fitCrystal, type CrystalMount} from './cavernCrystalGrowth'
+import type {CrystalPlacement} from '@game/world/statics/cavernCrystal'
+import {configureCrystalGlow, updateCrystalGlow, type CrystalGlow} from './cavernCrystalGlow'
 import type {StoneEntrance} from './statics/objects/walls'
 import {cavernBiomeMask} from './cavernBiomes'
 import {cavernWebLevelAt, type CavernRandomizationConfig} from './cavernRandomization'
@@ -112,6 +115,7 @@ export class CavernWorldRenderer {
     private readonly decorationAhead: ChunkPosition = {x: 0, z: 0}
     private usage = 0
     private readonly veins: CavernOreVeins
+    private readonly crystalGlow: CrystalGlow[] = []
     surfaceRevision = 0
 
     constructor(private readonly parent: TransformNode) {
@@ -196,6 +200,30 @@ export class CavernWorldRenderer {
 
     sampleWalkSurface(x: number, z: number) {
         return this.sample(x, z, true)
+    }
+
+    crystalMount(x: number, z: number, face: {x: number, z: number}, height: number, placement: CrystalPlacement): CrystalMount | undefined {
+        if (this.blockMode) {
+            const top = this.sampleEditSurface(x, z)
+            const floor = this.sampleEditSurface(x + face.x, z + face.z)
+            if (top == null || floor == null) return
+            if (placement !== 'wall') return {floor, root: new Vector3(x + face.x * .63, floor, z + face.z * .63), normal: Vector3.Up()}
+            return {floor, root: new Vector3(x + face.x * .48, top - .98 + .16 * height, z + face.z * .48),
+                normal: new Vector3(face.x, 0, face.z)}
+        }
+        const floor = this.sampleSurface(x + face.x, z + face.z)
+        if (floor == null) return
+        const origin = this.origin.position
+        x -= origin.x
+        z -= origin.z
+        const rocks: CavernRockMesh[] = []
+        for (let cx = cavernChunkOrigin(x - 2); cx <= x + 3; cx += CAVERN_CHUNK_SIZE) {
+            for (let cz = cavernChunkOrigin(z - 2); cz <= z + 3; cz += CAVERN_CHUNK_SIZE) {
+                const chunk = this.chunks.get(cavernChunkKey(cx, cz))
+                if (chunk) rocks.push(chunk.data.rock)
+            }
+        }
+        return fitCrystal(x, z, floor, face, rocks, height, origin, placement)
     }
 
     sampleSurfaceRange(minX: number, minZ: number, maxX: number, maxZ: number, range: CavernSurfaceRange) {
@@ -410,6 +438,7 @@ export class CavernWorldRenderer {
         })
         if (this.window === key) return
         this.window = key
+        if (this.blockMode !== blockMode) this.surfaceRevision++
         this.blockMode = blockMode
         this.wanted.clear()
         if (!blockMode) {
@@ -468,6 +497,15 @@ export class CavernWorldRenderer {
         }
     }
 
+    setCrystalGlow(sources: CrystalGlow[]) {
+        if (sources.length === this.crystalGlow.length && sources.every((s, i) => s === this.crystalGlow[i])) return
+        this.crystalGlow.length = 0
+        this.crystalGlow.push(...sources)
+        for (const entry of this.active) {
+            updateCrystalGlow(entry.meshes!.rock, entry.data.rock.positions, this.origin.position, sources)
+        }
+    }
+
     private setActive(entry: ChunkEntry, enabled: boolean) {
         const meshes = entry.meshes!
         entry.active = enabled
@@ -475,6 +513,7 @@ export class CavernWorldRenderer {
         if (enabled) {
             entry.lastUsed = ++this.usage
             this.active.add(entry)
+            updateCrystalGlow(meshes.rock, entry.data.rock.positions, this.origin.position, this.crystalGlow)
         } else {
             this.active.delete(entry)
         }
@@ -553,6 +592,8 @@ export class CavernWorldRenderer {
         const reveal = createCavernRockMaterial(scene, mask, detail, true)
         this.veins.configureRock(rock)
         this.veins.configureRock(reveal)
+        configureCrystalGlow(rock)
+        configureCrystalGlow(reveal)
         addPartyLighting(reveal)
         addImpactLighting(reveal)
         addStaticShaderLighting(reveal)
@@ -819,6 +860,7 @@ export class CavernWorldRenderer {
         this.stopLoading()
         for (const entry of this.chunks.values()) this.disposeMeshes(entry)
         this.chunks.clear()
+        this.crystalGlow.length = 0
         for (const mesh of this.blockMeshes.values()) {
             this.pickable.delete(mesh)
             mesh.dispose()

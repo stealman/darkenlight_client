@@ -14,8 +14,12 @@ test('Static Objects cycles the clicked footprint and edits only the chosen prop
         getObjectsOnTile: (x, z) => x === 4 && z === 8 ? stack : [],
     }
     const sent = []
+    const map = Array.from({length: 10}, () => Array.from({length: 10}, () => ({type: 53})))
     const deps = {
         vue, './GM': {}, '@babylonjs/core': require('babylonjs'),
+        '@/data/worldDataManager': {WorldDataManager: {getBlockMap: () => map}},
+        '@/babylon/scene/renderer': {Renderer: {environmentType: 'indoor'}},
+        '@/data/myPlayer': {MyPlayer: {worldId: 2}},
         '@/babylon/gm/GmSceneManager': {GMSceneManager: {hoverBlockMarker: {position: lamp.position},
             showSelectedStaticTiles() {}, setHoverBlockMarkerFootprint() {}}},
         '@/babylon/world/statics/staticsManager': {StaticsManager: statics},
@@ -28,6 +32,9 @@ test('Static Objects cycles the clicked footprint and edits only the chosen prop
         '@game/world/statics/ruins': loadTsWithStubs('../../server/darkenlight_server/src/world/statics/ruins.ts'),
         '@game/world/statics/primitiveCamp': {primitiveCampInfo: new Map()},
         '@game/world/statics/stoneObstacle': {normalizeStoneObstacleRequirements: () => ({})},
+        '@game/world/statics/cavernCrystal': loadTsWithStubs('../../server/darkenlight_server/src/world/statics/cavernCrystal.ts', {
+            '../cavernTerrain': loadTsWithStubs('../../server/darkenlight_server/src/world/cavernTerrain.ts'),
+        }),
         '@game/world/statics/spiderNest': require('../../../server/darkenlight_server/src/world/statics/spiderNest.ts'),
         '@game/world/statics/timberBeam': {normalizeTimberBeamTransform: () => ({})},
         './gmSelectionFootprints': loadTsWithStubs('src/gm/gmSelectionFootprints.ts'),
@@ -58,4 +65,47 @@ test('Static Objects cycles the clicked footprint and edits only the chosen prop
     assert.deepEqual(sent[0].data, [{x: 4, z: 8, type: 263, meta: {lightRange: 6}}])
     editor.clearStaticSelection()
     assert.deepEqual(pickedStaticObjects.value, [])
+
+    editor.gmPanelVisible.value = true
+    editor.selectedStatic.value = 264
+    editor.onLeftClickEvent()
+    assert.equal(sent.length, 1, 'cannot mount a crystal in open space')
+    map[4][8].type = 54
+    editor.crystal.crystalColor = '#ffc166'
+    editor.onLeftClickEvent()
+    const [add] = sent.at(-1).data
+    assert.deepEqual(add.meta, {crystalSize: 3, crystalHeight: 3, crystalColor: '#ffc166', lightIntensity: 0, lightRange: 0,
+        crystalPlacement: 'wall', crystalLightHeight: 0})
+    const crystal = {...lamp, type: 264, status: add.meta}
+    stack = [crystal]
+    editor.consumePlacedWallObject(crystal)
+    await vue.nextTick()
+    assert.equal(editor.editingStatic.value, crystal)
+    editor.crystal.lightRange = 7
+    editor.crystal.crystalHeight = 4
+    editor.crystal.crystalSize = 5
+    await vue.nextTick()
+    assert.deepEqual(sent.at(-1).data[0].meta, {lightRange: 7, crystalSize: 5, crystalHeight: 4})
+    editor.crystal.lightRange = 0
+    await vue.nextTick()
+    assert.deepEqual(sent.at(-1).data[0].meta, {lightRange: 0})
+    assert.equal(editor.lightRange.value, 6, 'regular lights keep separate settings')
+    editor.setCrystalPlacement('wallBase')
+    editor.crystal.crystalLightHeight = 3.5
+    await vue.nextTick()
+    assert.deepEqual(sent.at(-1).data[0].meta, {crystalPlacement: 'wallBase', crystalLightHeight: 3.5})
+    const before = sent.length
+    editor.setCrystalPlacement('floor')
+    assert.equal(editor.movingStatic.value, true)
+    editor.toggleSelectionMove()
+    assert.equal(editor.crystalPlacement, 'wallBase')
+    editor.setCrystalPlacement('floor')
+    await vue.nextTick()
+    assert.equal(sent.length, before)
+    deps['@/babylon/gm/GmSceneManager'].GMSceneManager.hoverBlockMarker.position = {x: 5, z: 8}
+    editor.onLeftClickEvent()
+    assert.equal(sent.at(-1).changeType, 'MOVE_OBJECT')
+    assert.deepEqual(sent.at(-1).data[0], {x: 4, z: 8, type: 264, toX: 5, toZ: 8, crystalPlacement: 'floor'})
+    editor.consumePlacedWallObject({...crystal, position: {x: 5,z: 8}, status: {...add.meta, crystalPlacement: 'floor'}})
+    assert.equal(editor.crystalPlacement, 'floor')
 })

@@ -92,6 +92,9 @@ import { SPIDER_NEST_STATIC_ID, type SpiderNestMetadata } from '@game/world/stat
 import { cavernTerrainForType, isCavernWall } from '@game/world/cavernTerrain'
 import { SpiderNestBatches, type SpiderNestPlacement } from '../spiderNestBatches'
 import { SpiderNest } from './objects/spiderNest'
+import { CAVERN_CRYSTAL_STATIC_ID, type CavernCrystalMetadata } from '@game/world/statics/cavernCrystal'
+import { CavernCrystal } from './objects/cavernCrystal'
+import { CavernCrystalBatch } from '../cavernCrystalBatch'
 import { TRASH_PILE_STATIC_ID, type TrashPileMetadata } from '@game/world/statics/trashPile'
 import { TrashPileBatches, type TrashPilePlacement } from '../trashPileBatches'
 import type { CavernDetail } from '../rockyCavernSurface'
@@ -105,7 +108,7 @@ type StaticObjectData = {
     meta?: WallTorchMetadata | TorchStandMetadata | LanternStandMetadata | FireplaceMetadata | CemeteryEmberBowlMetadata
         | RuinMetadata | PrimitiveCampMetadata | StoneEntranceMetadata | PalisadeMetadata | WalkableBlockMetadata | WoodenPierMetadata | CampObjectMetadata | CampFenceMetadata
         | CemeteryObjectMetadata | StoneWallMetadata | StoneObstacleMetadata | CavernArchwayMetadata
-        | CobwebMetadata | TimberBeamTransform | SpiderNestMetadata | TrashPileMetadata
+        | CobwebMetadata | TimberBeamTransform | SpiderNestMetadata | TrashPileMetadata | CavernCrystalMetadata
 }
 
 type StaticTerrainSurface = {
@@ -140,6 +143,7 @@ export const StaticsManager = {
     stoneObstacles: null as StoneObstacleBatches | null,
     cavernArchways: null as CavernArchwayBatches | null,
     spiderNests: null as SpiderNestBatches | null,
+    crystals: null as CavernCrystalBatch | null,
     trashPiles: null as TrashPileBatches | null,
     mineNestDust: new Set<ParticleSystem>(),
 
@@ -160,6 +164,7 @@ export const StaticsManager = {
         this.stoneObstacles = new StoneObstacleBatches(WorldRenderer.worldParentNode!)
         this.cavernArchways = new CavernArchwayBatches()
         this.spiderNests = new SpiderNestBatches(WorldRenderer.worldParentNode!)
+        this.crystals = new CavernCrystalBatch(WorldRenderer.worldParentNode!)
         this.trashPiles = new TrashPileBatches(WorldRenderer.worldParentNode!)
         this.staticPositions = null
         this.cornerConnectionsDirty = true
@@ -283,6 +288,9 @@ export const StaticsManager = {
             case 242: this.allStatics.push(new FireplaceLarge(obj.tp, pos, rotation,
                 campFinish ? FrostmereCampWood.pale : MaterialEnum1.WOOD_1.uv, obj.tmp !== true, obj.meta as FireplaceMetadata)); break
             case 261: this.allStatics.push(new WallTorch(obj.tp, pos, MaterialEnum1.WOOD_1.uv, obj.meta as WallTorchMetadata)); break
+            case CAVERN_CRYSTAL_STATIC_ID:
+                this.allStatics.push(new CavernCrystal(pos, obj.meta as CavernCrystalMetadata))
+                break
             case 262: this.allStatics.push(new TorchStand(
                 obj.tp,
                 pos,
@@ -712,6 +720,11 @@ export const StaticsManager = {
             targets = this.allStatics.filter(obj => obj instanceof WallTorch
                 && Math.round(obj.mountedX) === x && Math.round(obj.mountedZ) === z)
         }
+        if (!targets.length && (!allowedTypes || allowedTypes.has(CAVERN_CRYSTAL_STATIC_ID))) {
+            for (const crystal of this.staticsByType.get(CAVERN_CRYSTAL_STATIC_ID) ?? []) {
+                if (Math.round(crystal.renderPosition.x) === x && Math.round(crystal.renderPosition.z) === z) targets.push(crystal)
+            }
+        }
         return targets
     },
 
@@ -740,7 +753,8 @@ export const StaticsManager = {
         const fenceGroundHeight = (x: number, z: number) => this.getBaseHeight(x, z, 208, this.staticPositions?.surface)
         const cavern = Lights.indoor ? TerrainManager.cavernTerrain : null
         for (const element of this.visibleStatics) {
-            if (element instanceof Shrub || element instanceof CavernArchway || element instanceof SpiderNest || element instanceof TrashPile) continue
+            if (element instanceof Shrub || element instanceof CavernArchway || element instanceof SpiderNest
+                || element instanceof CavernCrystal || element instanceof TrashPile) continue
             if (element instanceof StumpWithAxe) element.prepareAxe()
             if (element instanceof CemeteryIronFence) element.prepareFenceLayout(fenceGroundHeight)
             if (element instanceof StoneObstacle) {
@@ -767,6 +781,7 @@ export const StaticsManager = {
         SpecimenPrefabs.flush()
         this.stoneObstacles?.flush()
         this.refreshCavernArchways()
+        this.refreshCrystals()
         this.refreshSpiderNests()
         this.refreshTrashPiles()
     },
@@ -782,6 +797,7 @@ export const StaticsManager = {
         const nests = !!this.staticsByType.get(SPIDER_NEST_STATIC_ID)?.size
         const trash = !!this.staticsByType.get(TRASH_PILE_STATIC_ID)?.size
         if (archways) this.refreshCavernArchways()
+        if (this.staticsByType.has(CAVERN_CRYSTAL_STATIC_ID)) this.refreshCrystals()
         if (nests) this.refreshSpiderNests()
         if (trash) this.refreshTrashPiles()
         // Stones may have been submitted at map height before the cavern surface arrived.
@@ -790,6 +806,22 @@ export const StaticsManager = {
         if (this.visibleStatics.some(object => object instanceof TimberBeam && object.needsCavernGroundRefresh())) {
             WorldRenderer.pendingStreamingRender = true
         }
+    },
+
+    refreshCrystals() {
+        const batch = this.crystals
+        if (!batch) return
+        const terrain = TerrainManager.currentCavern
+        if (!this.staticsByType.has(CAVERN_CRYSTAL_STATIC_ID)) {
+            batch.flush(terrain)
+            return
+        }
+        for (const object of this.visibleStatics) {
+            if (!(object instanceof CavernCrystal)) continue
+            if (terrain) object.submit(batch, terrain)
+            else object.dispose()
+        }
+        batch.flush(terrain)
     },
 
     refreshSpiderNests() {
@@ -987,6 +1019,9 @@ export const StaticsManager = {
     },
 
     isStaticVisible(obj: StaticObject) {
+        if (obj instanceof CavernCrystal) {
+            return ViewportManager.isPointNearVisibleBounds(obj.position.x, obj.position.z, obj.range + 1)
+        }
         if (obj instanceof GreyveinThorn) {
             return ViewportManager.isPointNearVisibleBounds(obj.renderPosition.x, obj.renderPosition.z, 10)
         }

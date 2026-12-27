@@ -221,7 +221,7 @@ export const worldMessageHandlers = {
 
     processAddStaticObject(data: Parameters<typeof StaticsManager.addObject>[0]) {
         const object = StaticsManager.addObject(data, false)
-        if (object) GMManager.consumePlacedWallTorch(object)
+        if (object) GMManager.consumePlacedWallObject(object)
     },
 
     processRemoveStaticObject(data) {

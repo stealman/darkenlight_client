@@ -14,6 +14,7 @@ import { CAVERN_ARCHWAY_STATIC_ID } from '@game/world/statics/cavernArchway'
 import { normalizeSpiderNestOffset, SPIDER_NEST_STATIC_ID } from '@game/world/statics/spiderNest'
 import type { SpiderNest } from '@/babylon/world/statics/objects/spiderNest'
 import { TRASH_PILE_STATIC_ID } from '@game/world/statics/trashPile'
+import { CAVERN_CRYSTAL_STATIC_ID, normalizeCavernCrystal } from '@game/world/statics/cavernCrystal'
 import type { TrashPile } from '@/babylon/world/statics/objects/trashPile'
 import { MyPlayer } from '@/data/myPlayer'
 import { DEFAULT_STONE_WALL_PRECISION, DEFAULT_STONE_WALL_WIDTH } from '@/babylon/world/statics/staticsCodebook'
@@ -30,8 +31,14 @@ export const gmStaticTools = {
         if (!object || GMManager.pendingDelete) return
         const {x, z} = object.position
         if (x === toX && z === toZ) return
-        Connector.sendMessage(new GMStaticObjectChange('MOVE_OBJECT', [{x, z, type: object.type, toX, toZ}]))
+        const crystalPlacement = GMManager.crystalMovePlacement.value
+        Connector.sendMessage(new GMStaticObjectChange('MOVE_OBJECT', [{x, z, type: object.type, toX, toZ,
+            ...(crystalPlacement ? {crystalPlacement} : {})}]))
         this.clearStaticSelection()
+        if (crystalPlacement) {
+            GMManager.selectedStatic.value = object.type
+            GMManager.pendingWallObject = {worldId: MyPlayer.worldId, x: toX, z: toZ, type: object.type}
+        }
     },
 
     deleteSelectedStatic() {
@@ -136,6 +143,10 @@ export const gmStaticTools = {
 
     createStaticData(x: number, z: number, type: number) {
         const data: {x: number, z: number, type: number, meta?: Record<string, number | string | boolean>} = {x, z, type}
+        if (type === CAVERN_CRYSTAL_STATIC_ID) {
+            data.meta = {...GMManager.crystal}
+            return data
+        }
         if (type === CAVERN_ARCHWAY_STATIC_ID) {
             data.meta = {precision: GMManager.cavernArchwayPrecision.value}
             return data
@@ -268,13 +279,13 @@ export const gmStaticTools = {
         }
     },
 
-    consumePlacedWallTorch(object: StaticObject) {
-        const pending = GMManager.pendingWallTorch
-        if (!pending || object.type !== WALL_TORCH_STATIC_ID || MyPlayer.worldId !== pending.worldId
+    consumePlacedWallObject(object: StaticObject) {
+        const pending = GMManager.pendingWallObject
+        if (!pending || object.type !== pending.type || MyPlayer.worldId !== pending.worldId
             || object.position.x !== pending.x || object.position.z !== pending.z) return
-        GMManager.pendingWallTorch = null
+        GMManager.pendingWallObject = null
         if (GMManager.gmPanelVisible.value && GMManager.tab === GmTabs.STATICS_EDIT
-            && GMManager.selectedStatic.value === WALL_TORCH_STATIC_ID) this.beginStaticEdit(object)
+            && GMManager.selectedStatic.value === pending.type) this.beginStaticEdit(object)
     },
 
     beginStaticEdit(object: StaticObject, tile: {x: number, z: number} = object.position) {
@@ -313,6 +324,10 @@ export const gmStaticTools = {
             GMManager.selectedStoneWallTiles.value = [{x, z}]
         }
         const status = object.status ?? {}
+        if (object.type === CAVERN_CRYSTAL_STATIC_ID) {
+            Object.assign(GMManager.crystal, normalizeCavernCrystal(status))
+            return
+        }
         if (ruinInfo.has(object.type) || object.type === STONE_ENTRANCE_STATIC_ID) {
             GMManager.stoneTone.value = status.stoneTone ?? 'grey'
             GMManager.compactRuin.value = status.compactRuin === true
@@ -400,7 +415,7 @@ export const gmStaticTools = {
     },
 
     clearStaticSelection() {
-        GMManager.pendingWallTorch = null
+        GMManager.pendingWallObject = null
         const object = GMManager.editingStatic.value
         if (!object) return
         GMManager.editingStatic.value = null

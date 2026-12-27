@@ -25,6 +25,7 @@ import { isTreeSize, type TreeFoliage } from '@game/world/treeAppearance'
 import { DEFAULT_WALKABLE_BLOCK_WIDTH } from '@game/world/statics/walkableBlock'
 import { primitiveCampScale } from '@game/world/statics/primitiveCamp'
 import { WALL_TORCH_OFFSET_LIMIT } from '@game/world/statics/wallTorch'
+import { CAVERN_CRYSTAL_STATIC_ID, crystalFace, normalizeCavernCrystal, type CrystalPlacement } from '@game/world/statics/cavernCrystal'
 import { cemeteryFenceSize, DEFAULT_CEMETERY_FENCE_CORNER, type CemeteryFenceMetadata } from '@game/world/statics/cemeteryFence'
 import { computed, reactive, ref, shallowRef, watch } from 'vue'
 import { Vector3 } from '@babylonjs/core'
@@ -218,7 +219,22 @@ export const GMManager = {
     torchOffset: ref({x: 0, z: 0}),
     torchRotation: ref({x: 0, y: 0, z: 0}),
     timberBeamTransform: reactive(normalizeTimberBeamTransform()),
-    pendingWallTorch: null as {worldId: number; x: number; z: number} | null,
+    pendingWallObject: null as {worldId: number; x: number; z: number; type: number} | null,
+    crystal: reactive(normalizeCavernCrystal()),
+    crystalMovePlacement: ref<CrystalPlacement | null>(null),
+    get crystalPlacement(): CrystalPlacement {
+        return this.crystalMovePlacement.value ?? this.crystal.crystalPlacement
+    },
+    setCrystalPlacement(placement: CrystalPlacement) {
+        // Moving between floor and wall requires a new anchor. Keep the saved mode until the click.
+        if (this.editingStatic.value && (placement === 'floor') !== (this.crystal.crystalPlacement === 'floor')) {
+            this.crystalMovePlacement.value = placement
+            this.movingStatic.value = true
+            return
+        }
+        if (this.crystalMovePlacement.value) this.movingStatic.value = false
+        this.crystal.crystalPlacement = placement
+    },
     lightIntensity: ref(5),
     lightRange: ref(5),
     signCount: ref(4),
@@ -488,6 +504,8 @@ export const GMManager = {
         const staticTypes = this.activeStaticTypes
         if (staticTypes) {
             const {x, z} = GMSceneManager.hoverBlockMarker!.position
+            if (this.selectedStatic.value === CAVERN_CRYSTAL_STATIC_ID && (this.placingStatic || this.movingStatic.value)
+                && (Renderer.environmentType !== 'indoor' || !crystalFace(WorldDataManager.getBlockMap(), x, z, this.crystalPlacement))) return
             if (this.movingStatic.value) {
                 this.moveSelectedStatic(x, z)
                 return
@@ -510,14 +528,14 @@ export const GMManager = {
                 const wallsAndFences = this.tab === GmTabs.WALLS_AND_FENCES_EDIT
                 const type = wallsAndFences ? this.selectedWallFence.value : this.selectedStatic.value
                 if (type > 0) {
-                    if (type === WALL_TORCH_STATIC_ID) {
+                    if (type === WALL_TORCH_STATIC_ID || type === CAVERN_CRYSTAL_STATIC_ID) {
                         const existing = StaticsManager.getObjectsOnTile(x, z, staticTypes)
                             .find(object => object.type === type && object.position.x === x && object.position.z === z)
                         if (existing) {
                             this.beginStaticEdit(existing)
                             return
                         }
-                        this.pendingWallTorch = {worldId: MyPlayer.worldId, x, z}
+                        this.pendingWallObject = {worldId: MyPlayer.worldId, x, z, type}
                     }
                     const data = wallsAndFences ? this.createWallFenceData(x, z, type) : this.createStaticData(x, z, type)
                     Connector.sendMessage(new GMStaticObjectChange('ADD_OBJECT', [data]))
@@ -740,6 +758,9 @@ watch(GMManager.gmPanelVisible, visible => {
     }
 })
 
+watch(GMManager.movingStatic, moving => {
+    if (!moving) GMManager.crystalMovePlacement.value = null
+}, {flush: 'sync'})
 watch(GMManager.editingTree, () => { GMManager.movingTree.value = false }, {flush: 'sync'})
 
 watch([GMManager.indoorTerrain, GMManager.selectedShrub, GMManager.cavernArchwayLength, GMManager.cavernArchwayOrientation],

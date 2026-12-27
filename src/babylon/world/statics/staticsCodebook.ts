@@ -1,4 +1,5 @@
 import {WOODEN_PIER_STATIC_ID} from '@game/world/statics/woodenPier'
+import {CAVERN_CRYSTAL_STATIC_ID} from '@game/world/statics/cavernCrystal'
 import {shrubProps} from '@game/world/statics/shrubs'
 import {STONE_OBSTACLE_COLLISION_TOLERANCE, STONE_OBSTACLE_STATIC_ID} from '@game/world/statics/stoneObstacle'
 import {CAVERN_ARCHWAY_STATIC_ID} from '@game/world/statics/cavernArchway'
@@ -76,6 +77,7 @@ export const StaticObjectsCodebook: Map<number, StaticObjectInfo> = new Map([
     [261, new StaticObjectInfo(261, 'WallTorch', false, 1, 0, 2, 'CAMPFIRE')],
     [262, new StaticObjectInfo(262, 'TorchStand', true, 1, 0.3, 2, 'CAMPFIRE')],
     [263, new StaticObjectInfo(263, 'LanternStand', true, 1, 0.3, 2, 'CAMPFIRE')],
+    [CAVERN_CRYSTAL_STATIC_ID, new StaticObjectInfo(CAVERN_CRYSTAL_STATIC_ID, 'Crystal Rosette', false, 1, 0, 0, null)],
     [281, new StaticObjectInfo(281, 'StoneEntrance', true, 4, 0, 0, null, 2)],
 
     [301, new StaticObjectInfo(301, 'CampBench', false, 2, 0, 0, null, 1)],
