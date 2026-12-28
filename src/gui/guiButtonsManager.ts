@@ -33,11 +33,14 @@ import { PLANK_PILE_PICKUP_RANGE, PLANK_PILE_STATIC_ID, plankPileKey } from '@ga
 import { STONE_OBSTACLE_PUSH_RANGE, stoneObstacleOffset } from '@game/world/statics/stoneObstacle'
 import type Character from '@/babylon/character/character'
 import { StoryManager } from '@/data/storyManager'
+import { WOOD_BY_TREE_LEVEL } from '@game/game/mechanics/gathering'
+import { ResourcesCodebookData } from '@game/character/items/codebook/resourcesCodebook'
 import { MINE_NEST_REACH, type MineNestTarget } from '@game/game/story/mineCleanupNests'
 import { showMineNestHighlight } from '@/babylon/world/statics/mineNestHighlight'
 
 const SIGNPOST_STATIC_TYPE = 404
 const OPPORTUNITY_UPDATE_INTERVAL = 100
+const woodKeys = WOOD_BY_TREE_LEVEL.map(id => ResourcesCodebookData.find(resource => resource.id === id)!.name)
 
 class GuiOpportunityButtonAction {
     constructor(
@@ -54,6 +57,7 @@ class GuiOpportunityButton {
     readonly caption = document.createElement('span')
     visible = false
     forSelectedTarget = false
+    private resourceKey?: string
 
     constructor(readonly action: GuiOpportunityButtonAction) {
         this.htmlEl.id = `btn-opportunity-${action.name.toLowerCase()}`
@@ -72,8 +76,16 @@ class GuiOpportunityButton {
     }
 
     updateLabel() {
-        this.caption.textContent = t(this.action.captionKey)
-        this.htmlEl.setAttribute('aria-label', t(this.action.labelKey))
+        const suffix = this.resourceKey ? ` – ${t(`items.resources.${this.resourceKey}`)}` : ''
+        this.caption.textContent = t(this.action.captionKey) + suffix
+        this.htmlEl.setAttribute('aria-label', t(this.action.labelKey) + suffix)
+    }
+
+    setResource(key: string | undefined) {
+        this.setVisible(!!key)
+        if (this.resourceKey === key) return
+        this.resourceKey = key
+        this.updateLabel()
     }
 
     setVisible(visible: boolean, forSelectedTarget = false) {
@@ -193,17 +205,7 @@ export const GuiButtonsManager = {
             GroundItemsManager.canPickUpItem() && (pickup !== null || this.getClosestPlankPile() !== null),
             pickup !== null && pickup === GroundItemsManager.selectedItem)
 
-        const coveredBlocks = MyPlayer.myChar ? WorldDataManager.getCoveredBlocks(MyPlayer.myChar.pos, MyPlayer.myChar.getBoxSize()) : []
-
-        // Show mining button if any covered block is mineable and the player has a mining tool available
-        const hasMineableCoveredBlock = StoryManager.oreMiningAvailable && coveredBlocks.some(block => !!block.deposit)
-        this.opportunityButtons.get(GuiOpportunityActions.MINING.name)!.setVisible(
-            hasMineableCoveredBlock && MyPlayer.hasWeaponTagInHandOrInventory(WeaponTags.MINING_TOOL)
-        )
-
-        this.opportunityButtons.get(GuiOpportunityActions.LUMBERJACKING.name)!.setVisible(
-            TreeManager.isAnyTreeInDistance(MyPlayer.myChar.pos, 1.5) && MyPlayer.hasWeaponTagInHandOrInventory(WeaponTags.WOODCUTTING_TOOL)
-        )
+        this.updateGatheringButtons()
 
         this.opportunityButtons.get(GuiOpportunityActions.RESTING.name)!.setVisible(MyPlayer.nearFireplace !== null)
         this.opportunityButtons.get(GuiOpportunityActions.COOKING.name)!.setVisible(MyPlayer.nearFireplace !== null)
@@ -266,6 +268,34 @@ export const GuiButtonsManager = {
 
         this.updateOpportunityPriority()
         this.updateStoneHighlights()
+    },
+
+    updateGatheringButtons() {
+        const char = MyPlayer.myChar
+        const mining = GuiOpportunityActions.MINING.name
+        const map = WorldDataManager.worldDataMap.get(MyPlayer.worldId)?.blockMap
+        let closest = Infinity
+        let oreKey: string | undefined
+        if (char && map && StoryManager.oreMiningAvailable) {
+            for (const {x, z} of Utils.getCoveredBlocks(char.pos.x, char.pos.z, char.getBoxSize())) {
+                const deposit = map[x]?.[z]?.deposit
+                if (!deposit) continue
+                const distance = (char.pos.x - x) ** 2 + (char.pos.z - z) ** 2
+                if (distance < closest) {
+                    closest = distance
+                    oreKey = deposit.key
+                }
+            }
+        }
+        this.opportunityDistances.set(mining, closest)
+        this.opportunityButtons.get(mining)!.setResource(
+            oreKey && MyPlayer.hasWeaponTagInHandOrInventory(WeaponTags.MINING_TOOL) ? oreKey : undefined)
+
+        const chopping = GuiOpportunityActions.LUMBERJACKING.name
+        const target = char && TreeManager.getWoodcuttingTarget(char.pos, 1.5)
+        this.opportunityDistances.set(chopping, target?.closestDistanceSquared ?? Infinity)
+        this.opportunityButtons.get(chopping)!.setResource(
+            target && MyPlayer.hasWeaponTagInHandOrInventory(WeaponTags.WOODCUTTING_TOOL) ? woodKeys[target.level - 1] : undefined)
     },
 
     setPointedStone(stone: StoneObstacle | null) {
@@ -346,29 +376,6 @@ export const GuiButtonsManager = {
             case GuiOpportunityActions.COOKING.name:
                 target = MyPlayer.nearFireplace
                 break
-            case GuiOpportunityActions.MINING.name: {
-                if (!StoryManager.oreMiningAvailable) return Infinity
-                let closest = Infinity
-                const map = WorldDataManager.getBlockMap()
-                for (const coords of Utils.getCoveredBlocks(playerPos.x, playerPos.z, MyPlayer.myChar.getBoxSize())) {
-                    const block = map[coords.x]?.[coords.z]
-                    if (!block?.deposit) continue
-                    const dx = playerPos.x - coords.x
-                    const dz = playerPos.z - coords.z
-                    closest = Math.min(closest, dx * dx + dz * dz)
-                }
-                return closest
-            }
-            case GuiOpportunityActions.LUMBERJACKING.name: {
-                let closest = Infinity
-                for (const tree of TreeManager.visibleTrees) {
-                    if (Vector3.DistanceSquared(tree.position, playerPos) > 1.5 * 1.5) continue
-                    const dx = playerPos.x - tree.position.x
-                    const dz = playerPos.z - tree.position.z
-                    closest = Math.min(closest, dx * dx + dz * dz)
-                }
-                return closest
-            }
             case GuiOpportunityActions.USE_DOOR.name: {
                 const doorId = BuildingManager.getClosestDoorIdInDistance(playerPos, 1.5)
                 target = doorId === null ? null : BuildingManager.buildings.get(doorId)?.getDoorPosition()

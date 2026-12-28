@@ -473,7 +473,8 @@
 }
 .dialog-title + .dialog-header, .dialog-subtitle + .dialog-header { margin-top: 0; }
 .dialog-subtitle { margin: calc(-1 * var(--space-md)) 0 var(--space-md); color: var(--gold); font-size: 1rem; }
-.dialog-window.conversation-window, .dialog-window.npc-speaking { width: min(700px, 90vw); }
+.dialog-window.conversation-window { width: min(700px, 90vw); }
+.dialog-window.npc-speaking { min-width: min(900px, 85vw); }
 .conversation-window .dialog-title { border-bottom: var(--edge); padding-bottom: var(--space-lg); }
 .dialog-content {
     min-height: 0;

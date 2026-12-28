@@ -205,26 +205,4 @@ button.inventory-item-slot:disabled .inventory-item-image { opacity: 0.45; }
 .inventory-item-slot:has(.weapon-setup-marker + .weapon-setup-marker) .weapon-setup-marker {
     max-width: calc(50% - var(--space-2xs) - 1px);
 }
-
-.stack-count-label {
-    position: absolute;
-    top: var(--space-2xs);
-    left: var(--space-xs);
-    /* Only shrink the count if its digits would run outside a narrow cell. */
-    font-size: min(var(--font-small), calc((100cqw - var(--space-xs)) / (.56 * var(--digits))));
-    font-variant-numeric: lining-nums tabular-nums;
-    line-height: 1;
-    font-weight: 700;
-    color: var(--gold-bright);
-    opacity: .8;
-    transition: opacity 120ms ease-out;
-    text-shadow:
-        -1px 0 0 var(--black),
-        1px 0 0 var(--black),
-        0 -1px 0 var(--black),
-        0 1px 0 var(--black);
-    pointer-events: none;
-    z-index: 2;
-}
-.inventory-item-slot:is(:hover, :focus-visible) .stack-count-label { opacity: 1; }
 </style>

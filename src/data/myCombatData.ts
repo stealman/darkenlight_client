@@ -27,7 +27,6 @@ export const MyCombatData = reactive({
     elementalResistances: {...ZERO_ELEMENTAL_RESISTANCES},
 
     consumeData(data: AttackableCombatTO) {
-        if (data.training || data.str != null) this.training = data.training
         if (data.str != null) {
             this.str = data.str
         }
@@ -40,6 +39,8 @@ export const MyCombatData = reactive({
         if (data.wis != null) {
             this.wis = data.wis
         }
+        // Training announcements read the updated attribute totals synchronously.
+        if (data.training || data.str != null) this.training = data.training
         if (data.patk != null) {
             this.patk = data.patk
         }

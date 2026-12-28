@@ -88,6 +88,7 @@ div#opportunity-action-buttons div.gui-opportunity-text-button {
 }
 
 div.action-button {
+    container-type: inline-size;
     width: var(--hud-action-size, var(--hud-button-size));
     height: var(--hud-action-size, var(--hud-button-size));
     touch-action: none;
@@ -140,6 +141,13 @@ div.action-button img.action-icon {
     height: 100%;
     object-fit: contain;
     pointer-events: none;
+}
+
+div.action-button .stack-count-label {
+    /* Leave room for the shortcut on the smallest buttons. */
+    --stack-count-size: min(var(--font-small), 50cqw);
+    top: clamp(0px, 50cqw - 11px, var(--space-2xs));
+    z-index: 4;
 }
 
 div.action-button .action-button-cooldown-overlay {

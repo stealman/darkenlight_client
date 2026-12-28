@@ -84,6 +84,10 @@ function knowsHealingSpell() {
     return (MyPlayer.myChar?.skillSet?.healingSpell?.rank ?? 0) > 0
 }
 
+function countPotions(ids: number[]) {
+    return ids.reduce((total, id) => total + InventoryManager.getTotalResourceItemCountByType(id), 0)
+}
+
 type ActionBindingOption = {
     name: string,
     actions: CharacterAction[],
@@ -95,6 +99,7 @@ class ActionButton {
     actionBinding: ActionButtonActionBinding | null = null
     active: boolean = false
     cooldownOverlayEl: HTMLDivElement | null = null
+    potionCountEl = document.createElement('span')
 
     pointerDownTime: number = 0
 
@@ -105,6 +110,7 @@ class ActionButton {
         this.htmlEl.className = 'action-button'
         this.cooldownOverlayEl = document.createElement('div')
         this.cooldownOverlayEl.className = 'action-button-cooldown-overlay'
+        this.potionCountEl.className = 'stack-count-label'
         const key = document.createElement('kbd')
         key.textContent = 'F' + index
         this.htmlEl.append(this.cooldownOverlayEl, key)
@@ -152,6 +158,7 @@ class ActionButton {
     }
 
     setBinding(binding: ActionButtonActionBinding) {
+        this.potionCountEl.remove()
         this.actionBinding = binding
         const action = ActionButtonsManager.getActionForBinding(binding)
         if (!action) {
@@ -171,6 +178,7 @@ class ActionButton {
 
     clearBinding() {
         this.actionBinding = null
+        this.potionCountEl.remove()
         this.htmlEl!.querySelector('img')?.remove()
         this.htmlEl!.classList.remove('toggled')
         this.htmlEl!.classList.remove('unavailable')
@@ -191,6 +199,14 @@ class ActionButton {
         img.src = iconUrl
     }
 
+    setPotionCount(count: number) {
+        const label = this.potionCountEl
+        label.textContent = String(count)
+        label.style.setProperty('--digits', String(label.textContent.length))
+        if (!label.parentElement) this.htmlEl!.appendChild(label)
+        this.htmlEl!.classList.toggle('unavailable', count === 0)
+    }
+
     setItemsAvailabilityState() {
         if (!this.actionBinding) {
             this.htmlEl!.classList.remove('unavailable')
@@ -202,13 +218,13 @@ class ActionButton {
                 this.htmlEl!.classList.toggle('unavailable', !ActionButtonsManager.hasBandageAvailable())
                 return
             case CharacterActions.HEALING_POTION.name:
-                this.htmlEl!.classList.toggle('unavailable', !ActionButtonsManager.hasHealingPotionAvailable())
+                this.setPotionCount(countPotions(ConsumableHelper.getHealingPotionIds()))
                 return
             case CharacterActions.MANA_POTION.name:
-                this.htmlEl!.classList.toggle('unavailable', !ActionButtonsManager.hasManaPotionAvailable())
+                this.setPotionCount(countPotions(ConsumableHelper.getManaPotionIds()))
                 return
             case CharacterActions.STAMINA_POTION.name:
-                this.htmlEl!.classList.toggle('unavailable', !ActionButtonsManager.hasStaminaPotionAvailable())
+                this.setPotionCount(countPotions(ConsumableHelper.getStaminaPotionIds()))
                 return
             case CharacterActions.CAMPING.name:
                 this.htmlEl!.classList.toggle('unavailable', !ActionButtonsManager.hasCampWoodAvailable())
@@ -224,7 +240,16 @@ class ActionButton {
                 return
             default:
                 const consumableCbId = ActionButtonsManager.getBoundConsumableCbId(this.actionBinding)
-                this.htmlEl!.classList.toggle('unavailable', consumableCbId !== null && InventoryManager.getTotalResourceItemCountByType(consumableCbId) <= 0)
+                if (consumableCbId === null) {
+                    this.htmlEl!.classList.remove('unavailable')
+                    return
+                }
+                const count = InventoryManager.getTotalResourceItemCountByType(consumableCbId)
+                if (ConsumableHelper.isItemPotion(consumableCbId)) {
+                    this.setPotionCount(count)
+                } else {
+                    this.htmlEl!.classList.toggle('unavailable', count <= 0)
+                }
         }
     }
 

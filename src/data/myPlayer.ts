@@ -228,7 +228,7 @@ export const MyPlayer = {
         }
 
         // Moving during gathering actions breaks the action immediately
-        if (this.myChar.gathering && this.myChar.getMoveAngle() != null) {
+        if (this.myChar.gatheringDuration && this.myChar.getMoveAngle() != null) {
             this.myChar.stopGathering()
             this.clearPowerStrikeQueued()
             this.clearPreciseShotQueued()

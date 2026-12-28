@@ -61,8 +61,9 @@ watch([MyPlayer.myCharRef, () => MyPlayer.myCharRef.value?.skillSet], ([characte
 watch(() => MyCombatData.training, (current, previous) => {
     if (!current || !previous) return
     for (const key of Object.keys(attributeLabels) as (keyof typeof attributeLabels)[]) {
-        const rank = current[key].base
-        if (rank > previous[key].base) skillQueue.value.push({title: attributeLabels[key], rank})
+        if (current[key].base > previous[key].base) {
+            skillQueue.value.push({title: attributeLabels[key], rank: MyCombatData[key]})
+        }
     }
 }, {flush: 'sync'})
 watch(WorldAreaManager.announcement, value => { announcement.value = value })

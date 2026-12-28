@@ -45,17 +45,17 @@ export function getHumanAnimationRange(name: string) {
     return authoredRanges[name] ?? authoredRanges.Jab
 }
 
-export function createMiningLoop(source: AnimationGroup) {
+export function createGatheringLoop(source: AnimationGroup) {
     // Only Blender frames 593–600 keep both hands on the handle. The full clip opens and closes in idle.
     const peak = 593 * 2.5
     const impact = 600 * 2.5
-    const loop = source.clone('MiningLoop', undefined, true)
+    const loop = source.clone('GatheringLoop', undefined, true)
     loop.from = 0
     loop.to = 30
     for (const {animation} of loop.targetedAnimations) {
         const keys = []
         for (let frame = 0; frame <= loop.to; frame++) {
-            // Ease the lift out of contact, then accelerate back into the rock.
+            // Ease the lift out of contact, then accelerate into the next impact.
             const lifting = frame <= 18
             const t = lifting ? frame / 18 : (frame - 18) / 12
             const height = lifting ? t * t * (3 - 2 * t) : 1 - t * t * (2 - t)

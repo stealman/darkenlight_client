@@ -109,34 +109,6 @@ export const WorldDataManager = {
         const map = WorldDataManager.getBlockMap()
         return map[Math.floor(pos.x)]?.[Math.floor(pos.z)] ?? null
     },
-
-    getCoveredBlocks(pos: Vector3, boxSize: number, blockSize = 1): MapBlock[] {
-        const worldData = this.worldDataMap.get(MyPlayer.worldId)
-        if (!worldData) {
-            return []
-        }
-
-        const threshold = blockSize - (boxSize / 2)
-        const coveredBlocks: MapBlock[] = []
-
-        for (let x = Math.floor(pos.x) - 2; x <= Math.ceil(pos.x) + 2; x++) {
-            if (x < 0 || x >= worldData.worldSize) {
-                continue
-            }
-
-            for (let z = Math.floor(pos.z) - 2; z <= Math.ceil(pos.z) + 2; z++) {
-                if (z < 0 || z >= worldData.worldSize) {
-                    continue
-                }
-
-                if (Math.abs(x - pos.x) < threshold && Math.abs(z - pos.z) < threshold) {
-                    coveredBlocks.push(worldData.blockMap[x][z])
-                }
-            }
-        }
-
-        return coveredBlocks
-    }
 }
 
 export class WorldData {

@@ -492,9 +492,23 @@ export const TreeManager = {
         return tree ? {x: tree.position.x, z: tree.position.z} : null
     },
 
-    isAnyTreeInDistance(pos: Vector3, maxDistance: number) {
+    getWoodcuttingTarget(pos: Vector3, maxDistance: number) {
         const maxDistanceSquared = maxDistance * maxDistance
-        return this.collisionGrid.findFirst(pos.x, pos.z, 2 * maxDistance,
-            tree => !stumps.has(tree) && Vector3.DistanceSquared(tree.position, pos) <= maxDistanceSquared) !== null
+        let closestDistanceSquared = Infinity
+        let level: number | undefined
+        // LumberJackingAction picks the first tree in X/Z order. HUD priority uses the nearest tree.
+        for (let x = Math.ceil(pos.x - maxDistance); x <= pos.x + maxDistance; x++) {
+            for (let z = Math.ceil(pos.z - maxDistance); z <= pos.z + maxDistance; z++) {
+                const distance = (pos.x - x) ** 2 + (pos.z - z) ** 2
+                if (distance > maxDistanceSquared) continue
+                const tree = this.getTreeAt(x, z)
+                if (!tree || stumps.has(tree) || pendingStumps.has(tree)) continue
+                level ??= tree.level
+                if (Vector3.DistanceSquared(tree.position, pos) <= maxDistanceSquared) {
+                    closestDistanceSquared = Math.min(closestDistanceSquared, distance)
+                }
+            }
+        }
+        return level !== undefined && closestDistanceSquared < Infinity ? {level, closestDistanceSquared} : null
     },
 }
