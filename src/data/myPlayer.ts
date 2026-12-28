@@ -23,6 +23,8 @@ import {
     CastMagicArrow,
     HealingSelfAction,
     HealingTargetAction,
+    PowerStrike,
+    PreciseShot,
     RespawnMsg,
     StopAction,
 } from '@/network/messages'
@@ -395,6 +397,20 @@ export const MyPlayer = {
         if (target === this.myChar ? target.hp >= target.maxHp : target.hpPercent >= 100) return
         if (this.myChar.mp < spellManaCost(HealingSpell.manaCost, MyCombatData.arcaneInterference, this.myChar.getWeapon()?.manaEfficiency)) return
         Connector.sendMessage(new CastHealingSpell(target.id))
+    },
+
+    queueWeaponAttack(skill: 'powerStrike' | 'preciseShot', target: Attackable) {
+        // A new command resumes pursuit even when the current AA target stays the same.
+        this.manualMoveDistance = 0
+        this.myChar.autoAttackTarget = target
+        this.setAction(CharacterActions.AUTO_ATTACK.name, target)
+        if (skill === 'powerStrike') {
+            this.setPowerStrikeQueued(true)
+            Connector.sendMessage(new PowerStrike(target.id, target.getObjectType()))
+        } else {
+            this.setPreciseShotQueued(true)
+            Connector.sendMessage(new PreciseShot(target.id, target.getObjectType()))
+        }
     },
 
     startAutoAttack(data: AutoAttackMessage) {

@@ -22,7 +22,7 @@
                 <div v-if="activeQuest && settings.hud.quest" class="quest-tracker-panel">
                     <div class="quest-tracker-heading" @keydown.space.stop>
                         <button type="button" class="quest-tracker" :class="{ 'quest-tracker--objectives-unread': questObjectivesUnread }"
-                            @click="toggleCharacterWindow('journal', activeQuest.id)">
+                            @click="toggleCharacterWindow('journal', {questId: activeQuest.id})">
                             <span class="quest-star" aria-hidden="true">{{ QUEST_MARKER_STAR }}</span>
                             <span class="quest-tracker-title">{{ t(activeQuest.title) }}</span>
                         </button>
@@ -153,9 +153,10 @@
     />
 
     <InventoryDialog ref="inventoryDialog" v-show="displayInventoryDialog" @close="displayInventoryDialog = false" />
-    <CharacterDialog ref="characterDialog" v-show="characterWindow === 'character'" @close="closeCharacterDialog" />
+    <CharacterDialog ref="characterDialog" v-show="characterWindow === 'character'" @close="closeCharacterDialog"
+        @open-bestiary="toggleCharacterWindow('journal', {monsterIcon: $event})" />
     <PartyMemberDialog v-if="inspectedMember" :member="inspectedMember" @close="inspectedMember = null" />
-    <JournalDialog v-if="characterWindow === 'journal'" :quest-id="journalQuestId" @close="characterWindow = null" />
+    <JournalDialog v-if="characterWindow === 'journal'" v-bind="journalTarget" @close="characterWindow = null" />
     <CraftingDialog v-if="displayCraftingDialog" ref="craftingDialog" @close="onCloseCraftingMenu" />
     <CampfireWaitDialog v-if="campfireWait" :fire="campfireWait" @close="campfireWait = null" />
     <NpcUseDialog ref="npcUseDialog" v-show="npcUseDialogActive" :active="npcUseDialogActive" @close="displayNpcUseDialog = false" />
@@ -376,7 +377,8 @@ const displayRestartPrompt = ref(false)
 const displayInventoryDialog = ref(false)
 const inspectedMember = PartyManager.inspectedMember
 const characterWindow = ref<'character' | 'journal' | null>(null)
-const journalQuestId = ref<string>()
+type JournalTarget = {questId?: string, monsterIcon?: string}
+const journalTarget = ref<JournalTarget>({})
 const showObjectives = computed(() => settings.value.deviceType === 'DESKTOP' && !!activeQuest.value?.objectives.length)
 const objectivesExpanded = ref(true)
 watch(() => activeQuest.value?.id, () => { objectivesExpanded.value = true })
@@ -922,9 +924,9 @@ const closeCharacterDialog = () => {
     if (characterWindow.value === 'character') characterWindow.value = null
 }
 
-const toggleCharacterWindow = (dialog: 'character' | 'journal', questId?: string) => {
+const toggleCharacterWindow = (dialog: 'character' | 'journal', target: JournalTarget = {}) => {
     if (isDead.value) return
-    journalQuestId.value = questId
+    journalTarget.value = target
     characterWindow.value = characterWindow.value === dialog ? null : dialog
     if (characterWindow.value === 'character') characterDialog.value?.openDialog()
 }

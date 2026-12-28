@@ -25,6 +25,7 @@
 
 <script setup lang="ts">
 import { MyPlayer } from '@/data/myPlayer'
+import { ActivityLogManager } from '@/data/activityLogManager'
 import { attributeLabels, MyCombatData } from '@/data/myCombatData'
 import { SkillDefinitions, skillRankTranslationKeys } from '@/data/skills/skillDefinitions'
 import { computed, onUnmounted, ref, watch } from 'vue'
@@ -53,8 +54,13 @@ watch([MyPlayer.myCharRef, () => MyPlayer.myCharRef.value?.skillSet], ([characte
     if (!current || !previous) return
     for (const {key, translationKey} of SkillDefinitions) {
         const rank = current[key]?.rank ?? 0
-        if (rank > (previous[key]?.rank ?? 0)) {
-            skillQueue.value.push({title: translationKey, rank, rankTitle: skillRankTranslationKeys[rank] ?? 'skills.ranks.fallback'})
+        const oldRank = previous[key]?.rank ?? 0
+        if (rank > oldRank) {
+            const rankTitle = skillRankTranslationKeys[rank] ?? 'skills.ranks.fallback'
+            skillQueue.value.push({title: translationKey, rank, rankTitle})
+            ActivityLogManager.add(t('activityLog.skillIncreased', {
+                name: t(translationKey), from: oldRank, to: rank, rank: t(rankTitle, {rank}),
+            }), undefined, undefined, {positive: true})
         }
     }
 }, {flush: 'sync'})
@@ -63,6 +69,9 @@ watch(() => MyCombatData.training, (current, previous) => {
     for (const key of Object.keys(attributeLabels) as (keyof typeof attributeLabels)[]) {
         if (current[key].base > previous[key].base) {
             skillQueue.value.push({title: attributeLabels[key], rank: MyCombatData[key]})
+            ActivityLogManager.add(t('activityLog.attributeIncreased', {
+                name: t(attributeLabels[key]), from: previous[key].base, to: current[key].base,
+            }), undefined, undefined, {positive: true})
         }
     }
 }, {flush: 'sync'})

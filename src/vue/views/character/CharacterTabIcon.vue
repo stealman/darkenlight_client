@@ -17,6 +17,13 @@
             <path d="M1 9v10q6-1 11 2 5-3 11-2V9" fill="none" stroke="currentColor" stroke-width="1.5"/>
             <path d="m12 0 1 2.3 2.5 1-2.5 1L12 7l-1-2.7-2.5-1 2.5-1Z"/>
         </g>
+        <g v-else-if="tab === 'bestiary'">
+            <ellipse cx="9" cy="5.5" rx="2.3" ry="3.6" transform="rotate(-10 9 5.5)"/>
+            <ellipse cx="15" cy="5.5" rx="2.3" ry="3.6" transform="rotate(10 15 5.5)"/>
+            <ellipse cx="3.6" cy="10" rx="2.1" ry="3.2" transform="rotate(-24 3.6 10)"/>
+            <ellipse cx="20.4" cy="10" rx="2.1" ry="3.2" transform="rotate(24 20.4 10)"/>
+            <path d="M12 10c3 0 7.5 5.6 7.5 8.5 0 4.7-5 2-7.5 2s-7.5 2.7-7.5-2C4.5 15.6 9 10 12 10Z"/>
+        </g>
         <g v-else-if="tab === 'log'" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round">
             <path d="M7 21h10q3 0 3-3V6q0-3-3-3H6q-3 0-3 3v2h5M6 3q2 0 2 3v11m9 4q-3 0-3-4H4q0 4 3 4Z"/>
             <path d="M11.5 8h5M11.5 12h4"/>
@@ -25,7 +32,7 @@
 </template>
 
 <script setup lang="ts">
-defineProps<{tab: 'character' | 'inventory' | 'actions' | 'skills' | 'log'}>()
+defineProps<{tab: 'character' | 'inventory' | 'actions' | 'skills' | 'log' | 'bestiary'}>()
 </script>
 
 <style scoped>

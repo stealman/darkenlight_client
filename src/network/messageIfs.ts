@@ -677,6 +677,7 @@ export interface PartyStateData {
 
 export interface MonsterKnowledgeTO {
     category: string
+    kills?: {type: number, count: number, locations?: string[], powerRatio?: number, maxHp?: number}[]
     experience: number
     level: number
     damageBonusPercent: number

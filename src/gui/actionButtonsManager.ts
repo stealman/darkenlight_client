@@ -11,7 +11,6 @@ import { CharacterAction, CharacterActions } from '@/data/actions/characterActio
 import { t } from '@/i18n'
 import { Connector } from '@/network/connector'
 import type { SkillSetTO } from '@/network/messageIfs'
-import { PowerStrike, PreciseShot } from '@/network/messages'
 import { GameClasses } from '@/data/gameClass'
 import { WeaponCategories } from '@/data/items/item'
 import { getBandageRules, PowerStrikeDamageBonusPercentPerRank, PreciseShotDamageBonusPercentPerRank } from '@game/character/skills/skillSet'
@@ -638,13 +637,7 @@ export const ActionButtonsManager = {
             return
         }
 
-        // Power Strike opens (or continues) auto attack. Predict that state locally so
-        // the attacked target receives the same red marker without waiting for the
-        // server's CharacterAction message.
-        MyPlayer.myChar.autoAttackTarget = target as Attackable
-        MyPlayer.powerStrikeQueued = true
-        MyPlayer.setAction(CharacterActions.AUTO_ATTACK.name, target as Attackable)
-        Connector.sendMessage(new PowerStrike(target.id, target.getObjectType()))
+        MyPlayer.queueWeaponAttack('powerStrike', target as Attackable)
     },
 
     clickOnPreciseShotButton() {
@@ -667,10 +660,7 @@ export const ActionButtonsManager = {
             return
         }
 
-        MyPlayer.myChar.autoAttackTarget = target as Attackable
-        MyPlayer.preciseShotQueued = true
-        MyPlayer.setAction(CharacterActions.AUTO_ATTACK.name, target as Attackable)
-        Connector.sendMessage(new PreciseShot(target.id, target.getObjectType()))
+        MyPlayer.queueWeaponAttack('preciseShot', target as Attackable)
     },
 
     clickOnWeaponSpecialAttackButton() {

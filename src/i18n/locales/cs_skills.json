@@ -2,6 +2,7 @@
   "skills": {
     "increased": "Dovednost vylepšena",
     "monsterKnowledge": {
+      "noKills": "Zatím žádná zaznamenaná zabití.",
       "defenseTypes": {"DEFENSE_MELEE": "Obrana zblízka", "DEFENSE_MISSILE": "Obrana proti střelbě"},
       "damageReceived": {"PHYSICAL_PIERCE": "Bodné poškození", "PHYSICAL_SLASH": "Sečné poškození", "PHYSICAL_BLUNT": "Drtivé poškození"},
       "resistance": "Rezistence",

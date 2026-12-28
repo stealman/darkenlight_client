@@ -238,6 +238,32 @@ test('a short manual detour resumes pursuit but two tiles turn off pursuit for j
     assert.equal(approaches.length, 2)
 })
 
+for (const [skill, id] of [['powerStrike', 71], ['preciseShot', 73]]) {
+    test(skill + ' re-enables pursuit of the same target after manual movement', t => {
+        const {player, targeting, sent, addTarget, CharacterActions} = setup(t)
+        const {ActionButtonsManager} = load('src/gui/actionButtonsManager.ts', {
+            '@/data/actions/characterActions': {CharacterActions},
+            '@/data/items/item': {WeaponCategories: {}},
+            '@/gui/targettingManager': {TargetingManager: targeting},
+            '@/data/myPlayer': {MyPlayer: player},
+        })
+        player.worldId = 7
+        const target = targeting.selectedTarget = addTarget('M', 2)
+        targeting.isAttackableTarget = () => true
+        player.myChar.isWeaponRanged = () => skill === 'preciseShot'
+        player.myChar.getMoveAngle = () => null
+        const approaches = []
+        player.myChar.startCombatApproach = (...args) => approaches.push(args)
+        player.setAction(CharacterActions.AUTO_ATTACK.name, target)
+        player.recordManualMovement(2)
+        ActionButtonsManager.clickOnWeaponSpecialAttackButton()
+        assert.deepEqual(sent.map(message => message.t), [84, id])
+        const range = skill === 'preciseShot' ? 8 : 1.6
+        player.startCombatApproach({worldId: 7, range, run: true, id: 2, tp: 'M'})
+        assert.deepEqual(approaches, [[target, range, 'R', undefined]])
+    })
+}
+
 test('pressing the same pending spell cancels the approach without a second cast', t => {
     const {player, targeting, sent, addTarget, CharacterActions: actions} = setup(t)
     for (const [action, spell] of [[actions.MAGIC_ARROW, 'magicArrow'], [actions.BURNING_FLAMES, 'burningFlames'],

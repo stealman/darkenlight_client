@@ -1,4 +1,5 @@
 export type TooltipOverlayRow = {
+    icon?: HTMLElement
     label?: string
     value: string
     separator?: string
@@ -7,6 +8,7 @@ export type TooltipOverlayRow = {
 
 export type TooltipOverlayContent = {
     title: string
+    titleColor?: string
     aboveTrigger?: boolean
     classIcon?: string
     titleAction?: {icon: string, label: string, onClick: () => void}
@@ -284,6 +286,7 @@ export const TooltipOverlayManager = {
 
         this.titleEl.className = `ui-tooltip-title${content.titleClassName ? ` ${content.titleClassName}` : ''}`
         this.titleEl.textContent = content.title ?? ''
+        this.titleEl.style.color = content.titleColor ?? ''
         if (this.actionsEl) this.actionsEl.style.display = content.titleAction ? 'flex' : 'none'
         if (this.titleActionEl) {
             this.titleActionEl.style.display = content.titleAction ? 'inline-flex' : 'none'
@@ -318,12 +321,13 @@ export const TooltipOverlayManager = {
 
         this.rowsEl.replaceChildren()
         const rows = Array.isArray(content.rows) ? content.rows : []
-        this.rowsEl.style.display = rows.length > 0 ? 'flex' : 'none'
+        this.rowsEl.style.display = rows.length > 0 ? '' : 'none'
 
         for (const row of rows) {
             const rowEl = document.createElement('div')
             rowEl.className = `ui-tooltip-row${row.className ? ` ${row.className}` : ''}`
 
+            if (row.icon) rowEl.appendChild(row.icon)
             if (row.label) {
                 const labelEl = document.createElement('span')
                 labelEl.className = 'ui-tooltip-row-label'

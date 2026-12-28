@@ -100,6 +100,7 @@ test('production startup maps smooth URLs without converting images', async t =>
     new Function('exports', 'require', '__UI_IMAGE_URLS__', '__UI_IMAGE_PATHS__', code)(exports, () => pixels, {
         '/images/icons/test.png': url,
         '/images/items/bows/wooden-hunting-bow.png': bowUrl,
+        '/images/monsters/80.png': '/assets/ui-images/spider.png',
         ['/' + essencePath]: essenceUrl,
     }, ['/images/icons/test.png'])
     const manager = exports.UiIconManager
@@ -112,6 +113,7 @@ test('production startup maps smooth URLs without converting images', async t =>
     assert.equal(manager.getUrl('/images/icons/test.png'), url)
     assert.equal(manager.getUrl(`https://example.test/images/icons/test.png`), url)
     assert.equal(manager.getUrl('images/items/bows/wooden-hunting-bow.png'), bowUrl)
+    assert.equal(manager.getUrl('/images/monsters/80.png'), '/assets/ui-images/spider.png')
     assert.equal(manager.getUrl(url), url)
     // Babylon receives a relative path, while the inventory can supply an absolute one.
     for (const prefix of ['', '/', '/game/', 'https://example.test/game/']) {

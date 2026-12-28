@@ -24,7 +24,7 @@
         <div class="inventory-content-shell character-content-shell">
             <CharacterOverviewTab v-if="activeTabId === 'character'" />
             <CharacterActionsTab v-else-if="activeTabId === 'actions'" ref="characterActionsTabRef" />
-            <CharacterSkillsTab v-else-if="activeTabId === 'skills'" />
+            <CharacterSkillsTab v-else-if="activeTabId === 'skills'" @open-bestiary="emit('open-bestiary', $event)" />
         </div>
     </GameDialog>
 </template>
@@ -39,7 +39,7 @@ import CharacterTabIcon from './CharacterTabIcon.vue'
 import { useI18n } from '@/i18n'
 import { StoryManager } from '@/data/storyManager'
 
-const emit = defineEmits(['close'])
+const emit = defineEmits(['close', 'open-bestiary'])
 const { t } = useI18n()
 
 const tabs = computed(() => [

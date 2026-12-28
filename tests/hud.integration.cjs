@@ -176,8 +176,55 @@ async function main() {
         await checkClick(() => page.locator('#btn-journal').click())
         await journalTab.waitFor({timeout: 5000})
         assert.equal(await characterDialog.isVisible(), false)
-        assert.equal(await journalDialog.locator('.dialog-header .tab-item').count(), 2)
+        assert.equal(await journalDialog.locator('.dialog-header .tab-item').count(), 3)
         assert.equal(await journalDialog.locator('#story-log-tab').innerText(), 'Log')
+        await checkClick(() => journalDialog.locator('#story-bestiary-tab').click())
+        await journalDialog.locator('#story-bestiary .story-empty').waitFor({timeout: 5000})
+        await page.evaluate(async () => {
+            const {MyPlayer} = await import('/src/data/myPlayer.ts')
+            const player = MyPlayer.myCharRef.value
+            const before = player.monsterKnowledge
+            window.restoreKnowledge = () => { player.monsterKnowledge = before }
+            player.monsterKnowledge = [{category: 'ARACHNIDS', damageBonusPercent: 12,
+                kills: [{type: 86, count: 4, locations: ['Northern Frostmere Caverns'], powerRatio: 1}]}]
+        })
+        assert.match(await journalDialog.locator('.bestiary-bonus').innerText(), /\+12\s*%/)
+        await journalDialog.locator('.bestiary-icon').click()
+        const bestiaryTip = page.locator('#uiTooltipOverlay')
+        await bestiaryTip.locator('.ui-tooltip-row--monster-resistance img').waitFor({timeout: 5000})
+        assert.equal(await bestiaryTip.locator('.ui-tooltip-row--monster-weakness img').count(), 1)
+        const resistance = await bestiaryTip.locator('.ui-tooltip-row--monster-resistance').boundingBox()
+        const weakness = await bestiaryTip.locator('.ui-tooltip-row--monster-weakness').boundingBox()
+        assert.ok(resistance.x + resistance.width <= weakness.x)
+        assert.equal(resistance.y, weakness.y)
+        assert.ok(await bestiaryTip.locator('.ui-tooltip-row').evaluateAll(rows => rows.every(row =>
+            row.querySelector('.ui-tooltip-row-label').getBoundingClientRect().top ===
+            row.querySelector('.ui-tooltip-row-value').getBoundingClientRect().top)))
+        assert.equal(await bestiaryTip.locator('.ui-tooltip-description').innerText(), 'Northern Frostmere Caverns')
+        const bestiaryHp = bestiaryTip.locator('.ui-tooltip-top-right')
+        assert.equal(await bestiaryHp.isVisible(), false)
+        const titleColor = () => bestiaryTip.locator('.ui-tooltip-title').evaluate(el => el.style.color)
+        const captionColor = () => journalDialog.locator('.bestiary figcaption').evaluate(el => getComputedStyle(el).color)
+        assert.equal(await titleColor(), 'rgb(240, 143, 86)')
+        assert.equal(await captionColor(), await titleColor())
+        await page.evaluate(async () => {
+            const {MyPlayer} = await import('/src/data/myPlayer.ts')
+            Object.assign(MyPlayer.myCharRef.value.monsterKnowledge[0].kills[0], {powerRatio: 3, count: 5, maxHp: 180})
+        })
+        assert.equal(await bestiaryHp.innerText(), '180 HP')
+        assert.equal(await titleColor(), 'rgb(220, 32, 50)')
+        assert.equal(await captionColor(), await titleColor())
+        await page.evaluate(async () => {
+            const {MyPlayer} = await import('/src/data/myPlayer.ts')
+            MyPlayer.myCharRef.value.monsterKnowledge[0].kills = [{type: 80, count: 1}]
+        })
+        await journalDialog.locator('.bestiary-icon').click()
+        const onlyWeakness = bestiaryTip.locator('.ui-tooltip-row--monster-weakness')
+        await onlyWeakness.waitFor({timeout: 5000})
+        assert.equal(await bestiaryTip.locator('.ui-tooltip-row').count(), 1)
+        assert.equal((await onlyWeakness.boundingBox()).x, (await bestiaryTip.locator('.ui-tooltip-rows').boundingBox()).x)
+        await page.evaluate(() => window.restoreKnowledge())
+        await bestiaryTip.waitFor({state: 'hidden', timeout: 5000})
         await page.keyboard.press('c')
         await characterDialog.waitFor({timeout: 5000})
         assert.equal(await characterDialog.locator('.dialog-header .tab-item').count(), 3)

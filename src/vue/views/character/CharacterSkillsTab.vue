@@ -115,10 +115,21 @@
         <section v-if="monsterKnowledge.length" class="skill-category">
             <h3 class="skill-category-title"><span class="ui-text-gradient">{{ t('skills.monsterKnowledge.title') }}</span></h3>
             <div class="skill-list">
-                <div v-for="entry in monsterKnowledge" :key="entry.category" class="skill-row">
-                    <div class="skill-row-summary monster-knowledge-row">
+                <div v-for="entry in monsterKnowledge" :key="entry.category" class="skill-row"
+                    :class="{ 'skill-row--expanded': expandedSkillKey === entry.category }">
+                    <div class="skill-row-summary monster-knowledge-row"
+                        role="button"
+                        tabindex="0"
+                        :aria-expanded="expandedSkillKey === entry.category"
+                        :aria-controls="skillDetailsId(entry.category)"
+                        @click="toggleSkillDetails(entry.category)"
+                        @keydown.enter="toggleSkillDetails(entry.category)"
+                        @keydown.space.prevent="toggleSkillDetails(entry.category)"
+                    >
                         <span class="skill-name ui-text-gradient">{{ monsterCategoryName(entry.category) }}</span>
-                        <span class="skill-progress-rank skill-progress-rank--current">{{ t('skills.monsterKnowledge.level', {level: entry.level}) }}</span>
+                        <span class="skill-rank-gems" role="img" :aria-label="t('skills.monsterKnowledge.level', {level: entry.level})">
+                            <i v-for="level in Math.max(10, entry.level)" :key="level" :class="{earned: level <= entry.level}"></i>
+                        </span>
                         <div class="skill-progress-stack" data-click-sound
                             @mouseenter="showMonsterProgressTooltip(entry, $event)"
                             @mousemove="TooltipOverlayManager.moveFromEvent(monsterTooltipKey(entry.category), $event)"
@@ -133,6 +144,22 @@
                         </div>
                         <span class="monster-knowledge-bonus">{{ t('skills.monsterKnowledge.damageBonus', {percent: entry.damageBonusPercent}) }}</span>
                     </div>
+                    <div class="skill-details-wrapper"
+                        :class="{ 'skill-details-wrapper--expanded': expandedSkillKey === entry.category }"
+                        :inert="expandedSkillKey !== entry.category"
+                        :aria-hidden="expandedSkillKey !== entry.category">
+                        <div class="skill-details-clip">
+                            <div :id="skillDetailsId(entry.category)" class="skill-details monster-kills">
+                                <span v-if="!entry.monsters.length">{{ t('skills.monsterKnowledge.noKills') }}</span>
+                                <template v-for="mob in entry.monsters" :key="mob.icon">
+                                    <span v-if="member">{{ mob.name }}</span>
+                                    <button v-else type="button" class="monster-link" @keydown.space.stop
+                                        @click="emit('open-bestiary', mob.icon)">{{ mob.name }}</button>
+                                    <strong>{{ mob.count.toLocaleString(locale) }}×</strong>
+                                </template>
+                            </div>
+                        </div>
+                    </div>
                 </div>
             </div>
         </section>
@@ -142,6 +169,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref } from 'vue'
 import { MyPlayer } from '@/data/myPlayer'
+import { bestiaryMonsters } from '@/data/monsterCatalog'
 import { useI18n } from '@/i18n'
 import type {MonsterKnowledgeTO, PartyMemberDetailsData, SkillKey, SkillProgressTO} from '@/network/messageIfs'
 import {SkillDefinitions, skillRankTranslationKeys} from '@/data/skills/skillDefinitions'
@@ -153,20 +181,21 @@ import { getBandageRules, PowerStrikeDamageBonusPercentPerRank, PreciseShotDamag
 const { locale, t } = useI18n()
 const productionBonusParts = (skill: string) => t(`skills.bonuses.${skill}`, {percent: '{percent}'}).split('{percent}')
 const props = defineProps<{member?: PartyMemberDetailsData}>()
+const emit = defineEmits<{(event: 'open-bestiary', icon: string): void}>()
 const character = computed(() => props.member ?? MyPlayer.myCharRef.value)
 const panel = ref<HTMLElement | null>(null)
 onBeforeUnmount(() => {
     if (panel.value?.contains(TooltipOverlayManager.triggerEl)) TooltipOverlayManager.hide()
 })
 const monsterKnowledge = computed(() => (character.value?.monsterKnowledge || [])
-    .filter(entry => entry.experience > 0)
-    .slice().sort((a, b) => monsterCategoryName(a.category).localeCompare(monsterCategoryName(b.category), locale.value)))
+    .map(entry => ({...entry, monsters: bestiaryMonsters(entry)}))
+    .sort((a, b) => monsterCategoryName(a.category).localeCompare(monsterCategoryName(b.category), locale.value)))
 const monsterCategoryName = (category: string) => {
     const key = `skills.monsterKnowledge.categories.${category}`
     const name = t(key)
     return name === key ? category : name
 }
-const expandedSkillKey = ref<SkillKey | null>(null)
+const expandedSkillKey = ref<string | null>(null)
 
 const getSkillBonusValue = (skill: SkillDefinition, rank: number, progress?: SkillProgressTO) => {
     if (!skill.bonusKind) {
@@ -275,8 +304,8 @@ const skillCategoryOrder: SkillCategoryKey[] = ['weapons', 'magic', 'armor', 'ut
 const visibleSkillCategories = computed(() => skillCategoryOrder
     .map((key) => ({key, skills: skills.value.filter((skill) => skill.category === key)}))
     .filter((category) => category.skills.length > 0))
-const skillDetailsId = (skill: SkillKey) => `skill-details-${character.value?.id}-${skill}`
-const toggleSkillDetails = (skill: SkillKey) => {
+const skillDetailsId = (skill: string) => `skill-details-${character.value?.id}-${skill}`
+const toggleSkillDetails = (skill: string) => {
     expandedSkillKey.value = expandedSkillKey.value === skill ? null : skill
 }
 
@@ -498,7 +527,7 @@ const toggleSkillProgressTooltip = (skill: Parameters<typeof buildSkillProgressT
 }
 
 .monster-knowledge-bonus {
-    grid-column: 4 / -1;
+    grid-column: 4 / -2;
     color: rgb(var(--ui-success));
     font-variant-numeric: tabular-nums;
 }
@@ -541,6 +570,29 @@ const toggleSkillProgressTooltip = (skill: Parameters<typeof buildSkillProgressT
     transition-delay: 70ms, 0s;
 }
 
+.skill-details.monster-kills {
+    grid-template-columns: fit-content(100%) max-content;
+    justify-content: start;
+    align-items: baseline;
+    gap: var(--space-xs) var(--space-md);
+    padding-block: var(--space-sm);
+    overflow-wrap: anywhere;
+}
+.monster-link {
+    justify-self: start;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--paper);
+    font: inherit;
+    text-align: left;
+    text-decoration: underline var(--bronze);
+    text-underline-offset: .18em;
+    cursor: var(--ui-cursor-pointer);
+}
+.monster-link:is(:hover, :focus-visible) { color: var(--gold); text-decoration-color: currentColor; }
+.monster-kills strong { color: var(--gold); font-variant-numeric: tabular-nums; text-align: right; }
+
 .skill-ranks {
     display: grid;
     align-content: center;
@@ -553,6 +605,11 @@ const toggleSkillProgressTooltip = (skill: Parameters<typeof buildSkillProgressT
 .skill-detail-rank strong { font: 500 1rem var(--font-title); color: var(--gold); }
 .skill-detail-rank:last-child strong { color: var(--paper); }
 .skill-rank-gems { display: flex; justify-content: center; gap: var(--space-compact); }
+.monster-knowledge-row .skill-rank-gems {
+    display: grid;
+    grid-template-columns: repeat(10, max-content);
+    justify-content: end;
+}
 .skill-rank-gems i, .skill-bonus-label::before {
     width: 7px;
     height: 7px;
@@ -602,10 +659,10 @@ const toggleSkillProgressTooltip = (skill: Parameters<typeof buildSkillProgressT
     .skill-progress-rank--next, .monster-knowledge-bonus { grid-row: 2; grid-column: 2 / -1; text-align: right; }
     .skill-maximum-state, .skill-progress-state { grid-column: 1 / -1; grid-row: 2; text-align: left; }
     .skill-row--untrained .skill-name { grid-column: 1 / -2; }
-    .monster-knowledge-row .skill-progress-rank { grid-column: 2 / -1; }
+    .monster-knowledge-row .skill-rank-gems { grid-column: 2 / -2; }
     .skill-details { grid-template-columns: 1fr; margin-inline: var(--space-sm); gap: var(--space-md); }
     .skill-ranks { grid-template-columns: 1fr 1fr; border-right: 0; padding: 0; }
-    .skill-rank-gems { grid-column: 1 / -1; grid-row: 2; }
+    .skill-ranks .skill-rank-gems { grid-column: 1 / -1; grid-row: 2; }
     .skill-bonus-row { grid-template-columns: 1fr; gap: var(--space-xs); }
 }
 @container (max-width: 360px) {

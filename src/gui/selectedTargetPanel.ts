@@ -8,6 +8,7 @@ import type { TooltipOverlayRow } from '@/gui/tooltipOverlayManager'
 import { GameClasses } from '@/data/gameClass'
 import { classIcon } from './classIcon'
 import { getRelationColor } from './combatColors'
+import { monsterAttributeIcon, monsterAttributeRows } from './monsterAttributes'
 import targetVines from './target-vines.svg?raw'
 
 export const SelectedTargetPanel = {
@@ -120,16 +121,7 @@ export const SelectedTargetPanel = {
                     })
                 }
             }
-            for (const attribute of info?.specialAttributes ?? []) {
-                if (!attribute.value) continue
-                const isDefense = attribute.type.startsWith('DEFENSE_')
-                const changePercent = attribute.value * (isDefense ? 10 : -10)
-                rows.push({
-                    label: t(`skills.monsterKnowledge.${isDefense ? 'defenseTypes' : 'damageReceived'}.${attribute.type}`),
-                    value: `${changePercent > 0 ? '+' : ''}${changePercent} %`,
-                    className: attribute.value < 0 ? 'ui-tooltip-row--monster-weakness' : 'ui-tooltip-row--monster-resistance',
-                })
-            }
+            rows.push(...monsterAttributeRows(info?.specialAttributes))
             const dangerLevel = Math.max(0, Math.min(3, target.skulls))
             if (dangerLevel > 0) {
                 rows.push({
@@ -241,18 +233,7 @@ export const SelectedTargetPanel = {
             this.attributesEl.replaceChildren()
             for (const attribute of attributes ?? []) {
                 if (!attribute.value) continue
-                const icon = document.createElement('span')
-                icon.className = `affectIcon ${attribute.value > 0 ? 'adverse' : 'positive'}`
-                const image = document.createElement('img')
-                image.className = 'affectIconImage'
-                const kind = attribute.value > 0 ? 'resistance' : 'weakness'
-                image.src = `/images/icons/attributes/${attribute.type.toLowerCase()}-${kind}.png`
-                image.alt = t(`skills.monsterKnowledge.${attribute.type.startsWith('DEFENSE_') ? 'defenseTypes' : 'physicalTypes'}.${attribute.type}`)
-                const level = document.createElement('span')
-                level.className = 'affectIconCount'
-                level.textContent = String(Math.abs(attribute.value))
-                icon.append(image, level)
-                this.attributesEl.appendChild(icon)
+                this.attributesEl.appendChild(monsterAttributeIcon(attribute))
             }
             this.setHasAttributes(this.attributesEl.childElementCount > 0)
         }

@@ -53,6 +53,7 @@ export default defineConfig(async ({ mode, command }) => {
         ? await collectUiImages(path.resolve(__dirname, 'public'), uiImageEntries, [
             ...collectPngEntries(path.resolve(__dirname, 'public/images/items/weapons'), '/images/items/weapons'),
             ...collectPngEntries(path.resolve(__dirname, 'public/images/items/bows'), '/images/items/bows'),
+            ...collectPngEntries(path.resolve(__dirname, 'public/images/monsters'), '/images/monsters'),
         ])
         : {urls: {}, files: []}
 

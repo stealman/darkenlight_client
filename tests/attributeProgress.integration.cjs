@@ -8,6 +8,7 @@ import './gameMain.js'
 import {createApp} from 'vue'
 import CharacterDialog from './vue/views/character/CharacterDialog.vue'
 import AreaAnnouncement from './vue/views/AreaAnnouncement.vue'
+import {ActivityLogManager} from './data/activityLogManager'
 import {MyPlayer} from './data/myPlayer'
 import {MyCombatData} from './data/myCombatData'
 import {TooltipOverlayManager} from './gui/tooltipOverlayManager'
@@ -30,6 +31,13 @@ window.train = xp => {
         patk: 24, aaCd: 1500, armor: 32, magicDefense: 5.6, precision: 22, defense: 19})
 }
 window.train(18000)
+ActivityLogManager.initialize(1, 'training-test')
+window.logEntries = () => ActivityLogManager.state.entries.map(entry => entry.text)
+window.advanceSkill = () => {
+    const character = MyPlayer.myCharRef.value
+    character.skillSet = {...character.skillSet, swords: {rank: 1, experience: 0}}
+    character.skillSet = {...character.skillSet, swords: {rank: 1, experience: 100}}
+}
 window.setLocale = setLocale
 setLocale('cs')
 TooltipOverlayManager.initialize()
@@ -72,10 +80,12 @@ async function main() {
         const tooltip = page.locator('#uiTooltipOverlay')
         const tooltipText = async () => (await tooltip.innerText()).replace(/\s/g, '')
         assert.equal(await tooltipText(), '73%3375/4575XP')
+        assert.deepEqual(await page.evaluate(() => window.logEntries()), [])
         await page.evaluate(() => window.train(17625))
         const announcement = page.locator('.area-announcement .quest-announcement')
         assert.equal(await announcement.locator('small').innerText(), 'Atribut zvýšen')
         assert.equal((await announcement.locator('span').textContent()).trim(), 'Síla – 28')
+        assert.equal(await page.evaluate(() => window.logEntries()[0]), 'Atribut zvýšen: Síla 25 → 28')
         assert.equal(await values.first().innerText(), '28')
         assert.equal((await fill())[0], 0)
         assert.equal(await tooltipText(), '0%0/14250XP')
@@ -91,6 +101,12 @@ async function main() {
         await row.locator('.skill-progress-stack').click()
         assert.match(await tooltip.innerText(), /promotion/)
         assert.match(await tooltip.innerText(), /22,500 \/ 22,500/)
+        const gains = await page.evaluate(() => {
+            const before = window.logEntries().length
+            window.advanceSkill()
+            return window.logEntries().slice(before)
+        })
+        assert.deepEqual(gains, ['Skill increased: Swords 0 → 1 (Novice)'])
         assert.deepEqual(errors, [])
         console.log('PASS attribute progress, pinned updates, narrow layout and locked Expert progress')
     } finally {
