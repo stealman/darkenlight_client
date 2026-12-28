@@ -1,3 +1,4 @@
+import {staticContainers} from '@game/world/statics/staticContainers'
 import { WOODEN_PIER_STATIC_ID, normalizeWoodenPier } from '@game/world/statics/woodenPier'
 import { type StoneWallBounds, type StoneWallAttribute } from './gmStoneWallAttributes'
 import { computed } from 'vue'
@@ -7,6 +8,7 @@ import { GMStaticDeleteInfoData } from '@/network/messageIfs'
 import { DEFAULT_CEMETERY_FENCE_CORNER, isCemeteryFenceCorner } from '@game/world/statics/cemeteryFence'
 import { normalizeWalkableBlockWidth } from '@game/world/statics/walkableBlock'
 import { ruinInfo } from '@game/world/statics/ruins'
+import { humanRemains } from '@game/world/statics/humanRemains'
 import { normalizePrimitiveCamp, primitiveCampInfo, type PrimitiveCampMetadata } from '@game/world/statics/primitiveCamp'
 import { normalizeTimberBeamTransform, TIMBER_BEAM_STATIC_ID } from '@game/world/statics/timberBeam'
 import { normalizeStoneObstacle, normalizeStoneObstacleRequirements, STONE_OBSTACLE_STATIC_ID } from '@game/world/statics/stoneObstacle'
@@ -21,7 +23,7 @@ import { DEFAULT_STONE_WALL_PRECISION, DEFAULT_STONE_WALL_WIDTH } from '@/babylo
 import { StaticsManager } from '@/babylon/world/statics/staticsManager'
 import type { StaticObject } from '@/babylon/world/statics/objects/baseStaticObject'
 import type { CavernArchway } from '@/babylon/world/statics/objects/cavernArchway'
-import { WALL_TORCH_STATIC_ID, TORCH_STAND_STATIC_ID, LANTERN_STAND_STATIC_ID, STONE_ENTRANCE_STATIC_ID, FIREPLACE_SMALL_STATIC_ID, FIREPLACE_LARGE_STATIC_ID, CEMETERY_EMBER_BOWL_STATIC_ID, PALISADE_WALL_2_STATIC_ID, PALISADE_SMALL_STATIC_ID, PALISADE_SPIKED_STATIC_ID, WALKABLE_BLOCK_STATIC_ID, CAMP_FENCE_STATIC_ID, CEMETERY_IRON_FENCE_STATIC_ID, STONE_WALL_STATIC_ID, CAMP_BENCH_STATIC_ID, PLANK_PILE_STATIC_ID, LOG_PILE_STATIC_ID, SUPPLY_CRATE_STATIC_ID, CAMP_BARREL_STATIC_ID, STUMP_WITH_AXE_STATIC_ID, WATER_TROUGH_2X1_STATIC_ID, STONE_FRAME_GRAVE_STATIC_ID, COBWEB_STATIC_ID, CEMETERY_STATIC_IDS, LIGHT_SOURCE_STATIC_IDS } from './gmObjectTypes'
+import { WALL_TORCH_STATIC_ID, TORCH_STAND_STATIC_ID, LANTERN_STAND_STATIC_ID, STONE_ENTRANCE_STATIC_ID, FIREPLACE_SMALL_STATIC_ID, FIREPLACE_LARGE_STATIC_ID, CEMETERY_EMBER_BOWL_STATIC_ID, PALISADE_WALL_2_STATIC_ID, PALISADE_SMALL_STATIC_ID, PALISADE_SPIKED_STATIC_ID, WALKABLE_BLOCK_STATIC_ID, CAMP_FENCE_STATIC_ID, CEMETERY_IRON_FENCE_STATIC_ID, STONE_WALL_STATIC_ID, CAMP_BENCH_STATIC_ID, PLANK_PILE_STATIC_ID, LOG_PILE_STATIC_ID, SUPPLY_CRATE_STATIC_ID, STUMP_WITH_AXE_STATIC_ID, WATER_TROUGH_2X1_STATIC_ID, STONE_FRAME_GRAVE_STATIC_ID, COBWEB_STATIC_ID, CEMETERY_STATIC_IDS, LIGHT_SOURCE_STATIC_IDS } from './gmObjectTypes'
 import { stoneWallAttributes, stoneWallAttributeValues, validStoneWallBounds } from './gmStoneWallAttributes'
 import { GmTabs, GMManager } from './GM'
 
@@ -55,10 +57,10 @@ export const gmStaticTools = {
     },
 
     requestStaticDelete(x: number, z: number, staticType?: number) {
-        const isBarrel = staticType === undefined
-            ? StaticsManager.getObjectsOnTile(x, z).some((obj) => obj.type === CAMP_BARREL_STATIC_ID)
-            : staticType === CAMP_BARREL_STATIC_ID
-        if (!isBarrel) {
+        const isContainer = staticType === undefined
+            ? StaticsManager.getObjectsOnTile(x, z).some((obj) => staticContainers.has(obj.type))
+            : staticContainers.has(staticType)
+        if (!isContainer) {
             this.removeStatic(x, z, staticType)
             this.closeDeleteConfirmation()
             return
@@ -78,10 +80,10 @@ export const gmStaticTools = {
             return
         }
         const itemLabel = data.itemCount === 1 ? 'item' : data.itemCount >= 2 && data.itemCount <= 4 ? 'itemy' : 'itemů'
-        GMManager.deleteConfirmationTitle.value = data.barrelCount === 1 ? 'Smazat barel' : 'Smazat barely'
+        GMManager.deleteConfirmationTitle.value = data.barrelCount === 1 ? 'Smazat úložiště' : 'Smazat všechna úložiště'
         GMManager.deleteConfirmationMessage.value = data.barrelCount === 1
-            ? `Opravdu chcete smazat barel? Obsahuje ${data.itemCount} ${itemLabel}.`
-            : `Opravdu chcete smazat ${data.barrelCount} barely? Celkem obsahují ${data.itemCount} ${itemLabel}.`
+            ? `Opravdu chcete smazat úložiště? Obsahuje ${data.itemCount} ${itemLabel}.`
+            : `Opravdu chcete smazat ${data.barrelCount} úložišť? Celkem obsahují ${data.itemCount} ${itemLabel}.`
         GMManager.deleteConfirmationVisible.value = true
     },
 
@@ -203,14 +205,14 @@ export const gmStaticTools = {
         } else if (type === LOG_PILE_STATIC_ID) {
             data.meta = {facing: GMManager.campObjectFacing.value, length: GMManager.logPileLength.value}
         } else if (type === CAMP_BENCH_STATIC_ID || type === PLANK_PILE_STATIC_ID
-            || type === SUPPLY_CRATE_STATIC_ID || type === CAMP_BARREL_STATIC_ID
+            || type === SUPPLY_CRATE_STATIC_ID || staticContainers.has(type)
             || type === STUMP_WITH_AXE_STATIC_ID || type === WATER_TROUGH_2X1_STATIC_ID
             || CEMETERY_STATIC_IDS.has(type)) {
             data.meta = {facing: GMManager.campObjectFacing.value}
             if (type === CAMP_BENCH_STATIC_ID) data.meta.fur = GMManager.benchFur.value
             if (type === STONE_FRAME_GRAVE_STATIC_ID) data.meta.displaced = GMManager.graveSlabDisplaced.value
             if (type === 324 && GMManager.cemeteryMourner.value) data.meta.monument = 'mourner'
-        } else if (type === COBWEB_STATIC_ID) {
+        } else if (type === COBWEB_STATIC_ID || humanRemains.has(type)) {
             data.meta = {facing: GMManager.campObjectFacing.value}
         } else if (type === STONE_ENTRANCE_STATIC_ID) {
             data.meta = {
@@ -396,14 +398,14 @@ export const gmStaticTools = {
             GMManager.stoneObstacleOrientation.value = orientation
             Object.assign(GMManager.stoneObstacleRequirements, requirements)
         } else if (object.type === CAMP_BENCH_STATIC_ID || object.type === PLANK_PILE_STATIC_ID
-            || object.type === SUPPLY_CRATE_STATIC_ID || object.type === CAMP_BARREL_STATIC_ID
+            || object.type === SUPPLY_CRATE_STATIC_ID || staticContainers.has(object.type)
             || object.type === STUMP_WITH_AXE_STATIC_ID || object.type === WATER_TROUGH_2X1_STATIC_ID
             || CEMETERY_STATIC_IDS.has(object.type)) {
             GMManager.campObjectFacing.value = status.facing ?? '+Z'
             if (object.type === CAMP_BENCH_STATIC_ID) GMManager.benchFur.value = status.fur === true
             if (object.type === STONE_FRAME_GRAVE_STATIC_ID) GMManager.graveSlabDisplaced.value = status.displaced === true
             if (object.type === 324) GMManager.cemeteryMourner.value = status.monument === 'mourner'
-        } else if (object.type === COBWEB_STATIC_ID) {
+        } else if (object.type === COBWEB_STATIC_ID || humanRemains.has(object.type)) {
             GMManager.campObjectFacing.value = status.facing ?? '+Z'
         } else if (object.type === STONE_ENTRANCE_STATIC_ID) {
             GMManager.crypt.value = status.crypt === true

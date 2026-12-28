@@ -1,6 +1,7 @@
 import { Color3, PBRMaterial, Scene, Texture } from '@babylonjs/core'
 import { PBRCustomMaterial } from '@babylonjs/materials'
 import type { CharacterGender } from './characterAppearance'
+import { addCharacterEnvironment } from './characterEnvironment'
 
 const bodyMaterials = new WeakMap<Scene, Map<CharacterGender, PBRMaterial>>()
 
@@ -21,6 +22,7 @@ export function getCharacterBodyMaterial(scene: Scene, gender: CharacterGender):
             normal.gammaSpace = false
             material.bumpTexture = normal
         }
+        addCharacterEnvironment(material)
         materials.set(gender, material)
     }
     return material
@@ -59,8 +61,9 @@ export function createCharacterMaterial(scene: Scene, name: string, albedoPath?:
 export function createWardrobeSurface(scene: Scene, style?: string) {
     const mail = style === 'mail'
     const armored = style === 'plate' || mail || style === 'leather'
-    const material = new PBRCustomMaterial(armored ? 'wardrobe-' + style : 'wardrobe', scene)
-    createCharacterMaterial(scene, material.name, '/models/human/wardrobe.jpg', material)
+    const maleRobe = style === 'sun-robe-male'
+    const material = new PBRCustomMaterial(armored || maleRobe ? 'wardrobe-' + style : 'wardrobe', scene)
+    createCharacterMaterial(scene, material.name, maleRobe ? '/models/human/sun-robe-male.jpg' : '/models/human/wardrobe.jpg', material)
     if (armored) {
         // UV2 stays fixed when UV1 moves between material colours. Only the
         // metal needs the cuirass lighting. Keep skin and leather unchanged.
@@ -82,6 +85,9 @@ export function createWardrobeSurface(scene: Scene, style?: string) {
         material.Fragment_Before_FinalColorComposition(`
             #if defined(REFLECTIVITY) && !defined(UNLIT)
                 float metal = surfaceMetallicOrReflectivityColorMap.b;
+                #ifdef BOOT_FROST_COVERAGE
+                    metal *= 1.0 - BOOT_FROST_COVERAGE;
+                #endif
                 float directScale = 1.0 + ${directGain.toFixed(6)} * metal;
                 finalDiffuse *= directScale;
                 finalEmissive *= 1.0 - metal;

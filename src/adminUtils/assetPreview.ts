@@ -22,6 +22,7 @@ import { taperedBlockBatches } from '@/babylon/world/taperedBlockBatch'
 import { masonryBatches } from '@/babylon/world/masonryBatch'
 import { StaticPrisms, staticShapeBatches } from '@/babylon/world/staticPrismBatch'
 import { StaticsManager } from '@/babylon/world/statics/staticsManager'
+import { humanRemains } from '@game/world/statics/humanRemains'
 import { StoneWall } from '@/babylon/world/statics/objects/stoneWall'
 import { StaticObjectsCodebook } from '@/babylon/world/statics/staticsCodebook'
 import { BuildingManager } from '@/babylon/world/buildings/buildingManager'
@@ -360,7 +361,7 @@ export async function installAssetPreview(
     StaticsManager.initialize(scene)
     BuildingManager.initialize(scene, parent, true)
     const buffers = () => [WorldRenderer.block1!, WorldRenderer.translucentPlane!,
-        StoneBatch.prefab!, ...StaticEquipPartsRenderer.prefabs.values(), ...SpecimenPrefabs.all]
+        StoneBatch.prefab!, ...StaticEquipPartsRenderer.prefabs.values(), ...SpecimenPrefabs.all, ...StaticsManager.remains!.prefabs.values()]
     let shrubRenderer: TreeRenderer | undefined
     scene.onDisposeObservable.addOnce(() => shrubRenderer?.dispose())
     const terrain = createTerrainPreview(scene, parent, camera, setTerrainLighting)
@@ -587,6 +588,10 @@ export async function installAssetPreview(
                 parameters.value = JSON.stringify(data, null, 2)
             }
             if (tab === 'Statics') {
+                if (humanRemains.has(id)) {
+                    await StaticsManager.remains!.load()
+                    if (current !== generation) return
+                }
                 const lantern = id === 263 ? EquipManager.getItemType(lanternTool.modelId) : undefined
                 if (lantern && !lantern.mesh) {
                     await EquipManager.requestModel(lantern)

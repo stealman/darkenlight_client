@@ -7,6 +7,7 @@ const canvas = createCanvas(2048, 2048)
 const c = canvas.getContext('2d')
 const dir = 'public/models/'
 const image = (file) => loadImage(dir + file)
+export const maleRobeAtlas = { width: 1024, height: 512, boots: [512, 0], cloth: [0, 256] }
 const gold = '#e9b766',
     ink = '#201516'
 function fill(x, y, w, h, paint) {
@@ -43,10 +44,8 @@ function diamond(x, y, w, h, color) {
     c.fill()
 }
 
-function tile(style) {
-    const colors = style === 'robe'
-        ? ['#20505d', '#4d9696', '#2f7782', '#143747']
-        : ['#51261e', '#ac5834', '#873f22', '#38191a']
+function tunicTile() {
+    const colors = ['#51261e', '#ac5834', '#873f22', '#38191a']
     for (let x = 0; x < 256; x += 32) fill(x, 0, 32, 256, gradient(x, 0, x + 32, 0, colors))
     for (let x = 0; x < 256; x += 16) {
         diamond(x, 134, 8, 11, ink)
@@ -55,13 +54,10 @@ function tile(style) {
         diamond(x, 134, 2, 3, '#fce5a2')
     }
     for (const y of [120, 145]) band(y, 4, true)
-    if (style === 'tunic') {
-        for (let x = 0; x < 256; x += 32) {
-            fill(x, 0, 2, 256, '#130708a0')
-            for (let y = 0; y < 256; y += 6) fill(x + 2, y, 1, 3, '#ffd8999c')
-        }
+    for (let x = 0; x < 256; x += 32) {
+        fill(x, 0, 2, 256, '#130708a0')
+        for (let y = 0; y < 256; y += 6) fill(x + 2, y, 1, 3, '#ffd8999c')
     }
-    // Shared UV strips for boot shafts, welt, buckle and soles.
     for (const y of [7, 62, 162]) band(y, 7, true)
     band(17, 13)
     for (let x = 0; x < 256; x += 64) {
@@ -70,11 +66,58 @@ function tile(style) {
         fill(x - 3, 20, 7, 6, '#48271b')
         fill(x - 2, 22, 6, 2, '#e1ad62')
     }
+    civilianBoots()
+}
+
+function civilianBoots() {
     for (let x = 0; x < 256; x += 32) fill(x, 191, 32, 65, gradient(x, 0, x + 32, 0, ['#23161a', '#70402a', '#573120', '#29181a']))
     band(192, 9)
     band(222, 6)
     band(236, 4, true)
     fill(0, 242, 256, 14, '#170f12')
+}
+
+// The atlas columns follow NpcRobeBodyTypes for the wardrobe UV offsets.
+const sunRobeDyes = [
+    null, // Original ivory
+    { fabric: [196, 118, 130], panel: [113, 48, 62] }, // Burgundy
+    { fabric: [143, 177, 130], panel: [56, 83, 52] }, // Forest green
+    { fabric: [130, 137, 151], panel: [54, 53, 56] }, // Charcoal
+]
+const clamp = (amount) => Math.min(1, Math.max(0, amount))
+
+async function sunRobeTiles(target, primitive, [x, y]) {
+    const albedo = await loadImage(Buffer.from(primitive.getMaterial().getBaseColorTexture().getImage()))
+    const dyed = createCanvas(albedo.width, albedo.height)
+    const ctx = dyed.getContext('2d')
+    ctx.drawImage(albedo, 0, 0)
+    const source = ctx.getImageData(0, 0, dyed.width, dyed.height).data
+    const tile = ctx.createImageData(dyed.width, dyed.height)
+    const ivory = [235, 218, 191]
+    target.imageSmoothingQuality = 'high'
+    for (const [column, dye] of sunRobeDyes.entries()) {
+        if (dye) {
+            const fabricScale = dye.fabric.map((channel, index) => channel / ivory[index] - 1)
+            tile.data.set(source)
+            for (let i = 0; i < source.length; i += 4) {
+                const r = source[i], g = source[i + 1], b = source[i + 2]
+                // Teal has both cool channels above red. The main cloth is
+                // lighter and less saturated than the gold trim and leather.
+                const panel = clamp((Math.min(g, b) - r - 3) / 12)
+                const fabric = panel === 0 ? clamp((r - 73) / 40) * clamp((b / Math.max(1, r) - 0.69) / 0.12) : 0
+                if (!panel && !fabric) continue
+                const panelShade = (0.2126 * r + 0.7152 * g + 0.0722 * b) / 70
+                for (let channel = 0; channel < 3; channel++) {
+                    const base = source[i + channel]
+                    tile.data[i + channel] = base
+                        + (dye.panel[channel] * panelShade - base) * panel
+                        + fabricScale[channel] * base * fabric
+                }
+            }
+            ctx.putImageData(tile, 0, 0)
+        }
+        target.drawImage(dye ? dyed : albedo, x + column * 256, y, 256, 256)
+    }
 }
 
 // Compact the upper part of the Tripo texture to make room for the weave.
@@ -233,16 +276,18 @@ async function armorTiles(material, style, [tx, ty]) {
     }
 }
 
-export async function makeAtlas(armor, tiles) {
+export async function makeAtlas(armor, tiles, robes) {
     c.drawImage(await image('human/human_male.jpg'), 0, 0, 512, 512)
     c.drawImage(await image('human/human_female.png'), 512, 0, 512, 512)
     for (const [style, primitive] of Object.entries(armor)) await armorTiles(primitive.getMaterial(), style, tiles[style])
-    for (const style of ['robe', 'tunic']) {
-        c.save()
-        c.translate(...tiles[style])
-        tile(style)
-        c.restore()
-    }
+    c.save()
+    c.translate(...tiles.tunic)
+    tunicTile()
+    c.restore()
+    c.save()
+    c.translate(...tiles.boots)
+    civilianBoots()
+    c.restore()
     // Subtle mottling keeps broad surfaces from looking like plastic.
     const pixels = c.getImageData(0, 0, 2048, 2048)
     let seed = 812
@@ -252,5 +297,16 @@ export async function makeAtlas(armor, tiles) {
         for (let j = 0; j < 3; j++) pixels.data[i + j] += shade
     }
     c.putImageData(pixels, 0, 0)
+    await sunRobeTiles(c, robes.female, tiles['sun-robe'])
     await writeFile(dir + 'human/wardrobe.jpg', canvas.toBuffer('image/jpeg', 90))
+
+    // Both models keep their own UVs and the full 256px tile for each dye.
+    // Copy the same skin and boots into the compact male robe atlas.
+    const male = createCanvas(maleRobeAtlas.width, maleRobeAtlas.height)
+    const cloth = male.getContext('2d')
+    cloth.imageSmoothingQuality = 'high'
+    cloth.drawImage(canvas, 0, 0, 512, 512, 0, 0, 512, 256)
+    cloth.drawImage(canvas, ...tiles.boots, 256, 256, ...maleRobeAtlas.boots, 256, 256)
+    await sunRobeTiles(cloth, robes.male, maleRobeAtlas.cloth)
+    await writeFile(dir + 'human/sun-robe-male.jpg', male.toBuffer('image/jpeg', 90))
 }

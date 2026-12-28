@@ -1,7 +1,9 @@
+import {staticContainers} from '@game/world/statics/staticContainers'
 import {WOODEN_PIER_STATIC_ID} from '@game/world/statics/woodenPier'
 import {STONE_OBSTACLE_STATIC_ID} from '@game/world/statics/stoneObstacle'
 import {ruinInfo} from '@game/world/statics/ruins'
 import {primitiveCampInfo} from '@game/world/statics/primitiveCamp'
+import {humanRemains} from '@game/world/statics/humanRemains'
 import {TIMBER_BEAM_STATIC_ID} from '@game/world/statics/timberBeam'
 import {TRASH_PILE_STATIC_ID} from '@game/world/statics/trashPile'
 import {CAVERN_CRYSTAL_STATIC_ID} from '@game/world/statics/cavernCrystal'
@@ -27,7 +29,6 @@ export const CAMP_BENCH_STATIC_ID = 301
 export const PLANK_PILE_STATIC_ID = 302
 export const LOG_PILE_STATIC_ID = 303
 export const SUPPLY_CRATE_STATIC_ID = 304
-export const CAMP_BARREL_STATIC_ID = 305
 export const STUMP_WITH_AXE_STATIC_ID = 307
 export const WATER_TROUGH_1X1_STATIC_ID = 308
 export const WATER_TROUGH_2X1_STATIC_ID = 309
@@ -38,6 +39,6 @@ export const CEMETERY_STATIC_IDS = new Set([321, 322, 323, 324, STONE_FRAME_GRAV
 
 export const WALL_FENCE_STATIC_IDS = new Set([201, 202, 203, 204, 205, 206, 207, 208, 209, 210, WOODEN_PIER_STATIC_ID, 221, 222])
 export const GENERAL_STATIC_IDS = new Set([...ruinInfo.keys(), ...primitiveCampInfo.keys(), TRASH_PILE_STATIC_ID, 404, 405, 241, 242, 261, 262, 263, 281, 301,
-    302, 303, 304, 305, 306, 307, WATER_TROUGH_1X1_STATIC_ID, 309, STONE_WELL_STATIC_ID, TIMBER_BEAM_STATIC_ID, ...CEMETERY_STATIC_IDS,
-    335, 336, 337, STONE_OBSTACLE_STATIC_ID, CAVERN_CRYSTAL_STATIC_ID])
+    302, 303, 304, ...staticContainers.keys(), 306, 307, WATER_TROUGH_1X1_STATIC_ID, 309, STONE_WELL_STATIC_ID, TIMBER_BEAM_STATIC_ID, ...CEMETERY_STATIC_IDS,
+    335, 336, 337, STONE_OBSTACLE_STATIC_ID, CAVERN_CRYSTAL_STATIC_ID, ...humanRemains.keys()])
 export const LIGHT_SOURCE_STATIC_IDS = new Set([FIREPLACE_SMALL_STATIC_ID, FIREPLACE_LARGE_STATIC_ID, WALL_TORCH_STATIC_ID, TORCH_STAND_STATIC_ID, LANTERN_STAND_STATIC_ID, STONE_ENTRANCE_STATIC_ID, CEMETERY_EMBER_BOWL_STATIC_ID])

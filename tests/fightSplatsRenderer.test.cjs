@@ -45,6 +45,10 @@ test('cavern blood splats follow the streamed floor and are enabled in the caver
     renderer.update(time)
     assert.deepEqual(uploads, [[[0.2, 1, 0.3, 2, undefined]], [[0.2, 1.8, 0.3, 2, 0.5]]])
 
+    renderer.consumeSplats([{x: '0.2', z: '0.3', tp: 9, s: 3, lp: 0}])
+    renderer.update(time)
+    assert.deepEqual(uploads.at(-1), [[0.2, 1.8, 0.3, 2, 0.5], [0.2, 1.8, 0.3, 9, 0.5]])
+
     const {TerrainStepField} = loadTsWithStubs('src/babylon/world/terrainStepField.ts', {
         '@/settings/settings': {Settings}, './fightSplatShader': shader,
     })

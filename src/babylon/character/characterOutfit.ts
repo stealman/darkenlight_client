@@ -8,15 +8,18 @@ import { EquipManager } from '@/babylon/item/equipManager'
 import { ActiveMeshFreezer } from '@/babylon/scene/activeMeshFreezer'
 import { getCharacterArmorWeathering } from './characterEquipmentFitting'
 import { createWardrobeSurface, getCharacterBodyMaterial } from './characterMaterial'
+import { addCharacterEnvironment, CharacterEnvironment } from './characterEnvironment'
 import type { CharacterGender } from './characterAppearance'
 import type { GuardUniform } from '@game/npc/guardUniform'
+import { isNpcRobeBodyType, NpcRobeBodyTypes, type NpcRobeBodyType } from '@game/npc/npcRobe'
 
-export type Outfit = 'equipment' | 'robe' | 'tunic' | GuardUniform
+export type Outfit = 'equipment' | 'tunic' | NpcRobeBodyType | GuardUniform
 const wardrobes = new WeakMap<Scene, Map<CharacterGender, Map<string, Geometry>>>()
 const materials = new WeakMap<Scene, PBRCustomMaterial>()
 const leatherMaterials = new WeakMap<Scene, PBRCustomMaterial>()
 const plateMaterials = new WeakMap<Scene, PBRCustomMaterial>()
 const mailMaterials = new WeakMap<Scene, PBRCustomMaterial>()
+const maleRobeMaterials = new WeakMap<Scene, PBRCustomMaterial>()
 const offsets = new WeakMap<Mesh, Vector2>()
 const underArmor = new WeakMap<Geometry, Geometry>()
 
@@ -45,16 +48,18 @@ function wardrobeMaterial(scene: Scene, style?: string, weathering?: ArmorWeathe
     const mail = style === 'mail'
     const plate = style === 'plate'
     const leather = style === 'leather'
-    const cache = plate ? plateMaterials : mail ? mailMaterials : leather ? leatherMaterials : materials
+    const maleRobe = style === 'sun-robe-male'
+    const cache = plate ? plateMaterials : mail ? mailMaterials : leather ? leatherMaterials : maleRobe ? maleRobeMaterials : materials
     const cached = cache.get(scene)
     if (cached) return cached
     const material = createWardrobeSurface(scene, style)
-    // Each material family occupies one quadrant. Skin and civilian outfits
-    // are in the fixed top-left quadrant. Only the garment moves between tiles.
+    // Skin and boots use fixed UVs above the robe tiles in the compact atlas.
+    // In the shared wardrobe, dyed armor also occupies the other quadrants.
+    const dyedRegion = maleRobe ? 'uvUpdated.y >= 0.5' : 'max(uvUpdated.x, uvUpdated.y) > 0.5 || uvUpdated.y >= 0.375'
     material.AddUniform('garmentTile', 'vec2', null)
     material.Vertex_Before_PositionUpdated(`
         #ifdef UV1
-            if (max(uvUpdated.x, uvUpdated.y) > 0.5) uvUpdated += garmentTile;
+            if (${dyedRegion}) uvUpdated += garmentTile;
         #endif
     `)
     if (weathering) {
@@ -68,6 +73,7 @@ function wardrobeMaterial(scene: Scene, style?: string, weathering?: ArmorWeathe
         `)
         ArmorWeathering.forGreaves(material, weathering, greavesWeatheringSeed)
     }
+    addCharacterEnvironment(material)
     material.onBindObservable.add(mesh => {
         const offset = offsets.get(mesh as Mesh)
         if (offset) material.getEffect().setVector2('garmentTile', offset)
@@ -92,6 +98,7 @@ export async function loadOutfits(scene: Scene, gender: CharacterGender) {
 // The active mesh, skeleton, animation groups and shadow registration survive
 // a clothing change. The source containers own the immutable geometry.
 export class CharacterOutfit {
+    readonly environment?: CharacterEnvironment
     private readonly base: Geometry
     private readonly offset = Vector2.Zero()
 
@@ -101,6 +108,7 @@ export class CharacterOutfit {
 
     constructor(private readonly mesh: Mesh, private readonly gender: CharacterGender) {
         this.selected = this.base = mesh.geometry!
+        this.environment = CharacterEnvironment.forMesh(mesh)
     }
 
     setBreastplate(covered: boolean) {
@@ -120,7 +128,9 @@ export class CharacterOutfit {
     }
 
     apply(outfit: Extract<Outfit, string>, modelId?: number, materialIndex = 0): boolean {
-        const style = outfit === 'equipment' ? modelId && greavesStyles.get(modelId) : outfit
+        const robeTile = isNpcRobeBodyType(outfit) ? NpcRobeBodyTypes.indexOf(outfit) : -1
+        const maleRobe = robeTile >= 0 && this.gender === 'M'
+        const style = robeTile >= 0 ? 'sun-robe' : outfit === 'equipment' ? modelId && greavesStyles.get(modelId) : outfit
         const scene = this.mesh.getScene()
         const geometry = style && wardrobes.get(scene)?.get(this.gender)?.get(style)
         if (!geometry) {
@@ -129,12 +139,12 @@ export class CharacterOutfit {
         }
         this.selected = geometry
         const weathering = outfit === 'equipment' ? getCharacterArmorWeathering(scene, this.gender) : undefined
-        this.selectedMaterial = wardrobeMaterial(scene, style, weathering)
+        this.selectedMaterial = wardrobeMaterial(scene, maleRobe ? 'sun-robe-male' : style, weathering)
         this.updateMesh()
         if (outfit === 'equipment' && modelId) {
             const tile = EquipManager.getItemType(modelId)!.cbData.resolveMaterialAtlasIndex(materialIndex)
             this.offset.set((tile % 4) / 8, (3 - Math.floor(tile / 4)) / 8)
-        } else this.offset.set(0, 0)
+        } else this.offset.set(robeTile >= 0 ? robeTile / (maleRobe ? 4 : 8) : 0, 0)
         offsets.set(this.mesh, this.offset)
         return true
     }

@@ -30,12 +30,19 @@
             </div>
             <p v-if="page.error" class="conversation-error" role="alert">{{ t(page.error) }}</p>
         </section>
-        <footer ref="replyList" class="conversation-replies">
-            <button v-for="reply in page.replies" :key="reply.id" type="button" class="conversation-reply"
-                :disabled="busy" @click="chooseReply(reply.id)">
-                <span v-if="!chat" class="quest-star" aria-hidden="true">{{ reply === page.replies[0] ? QUEST_MARKER_STAR : '◇' }}</span>
-                <span>{{ t(reply.text) }}</span>
-            </button>
+        <footer ref="replyList" class="conversation-replies" :class="{'conversation-topics': chat}">
+            <em v-if="continuing" role="status">{{ t('story.talk.continuing') }}</em>
+            <template v-else>
+                <button v-for="reply in page.replies" :key="reply.id" type="button" class="conversation-reply"
+                    :disabled="busy" @click="chooseReply(reply.id)">
+                    <span v-if="!chat" class="quest-star" aria-hidden="true">{{ reply === page.replies[0] ? QUEST_MARKER_STAR : '◇' }}</span>
+                    <span>{{ t(reply.text) }}</span>
+                    <span v-if="reply.read" class="topic-read" :title="t('story.talk.read')">
+                        <span aria-hidden="true">✓</span>
+                        <span class="conversation-readable">{{ t('story.talk.read') }}</span>
+                    </span>
+                </button>
+            </template>
         </footer>
     </div>
 </template>
@@ -51,17 +58,20 @@ import {getItemImage, getItemStackCount} from '@/vue/views/inventory/itemTooltip
 import ItemSlotPips from '@/vue/views/inventory/ItemSlotPips.vue'
 
 const props = defineProps<{page: ConversationPage, busy: boolean, chat?: boolean, heading?: string}>()
-const emit = defineEmits<{reply: [id: string]}>()
+const emit = defineEmits<{reply: [id: string], topicRead: [id: string]}>()
 const {t} = useI18n()
 const transcript = ref<HTMLElement>()
 const replyList = ref<HTMLElement>()
-const spokenText = computed(() => t(props.page.text))
+const step = ref(0)
+const continuation = computed(() => props.page.continuation ?? [])
+const continuing = computed(() => step.value < continuation.value.length)
+const spokenText = computed(() => t((continuation.value[step.value - 1] ?? props.page).text))
 const letters = computed(() => Array.from(spokenText.value))
 const visibleCount = ref(0)
 const speaking = computed(() => visibleCount.value < letters.value.length)
 const revealedText = computed(() => letters.value.slice(0, visibleCount.value).join(''))
 const remainingText = computed(() => letters.value.slice(visibleCount.value).join(''))
-const lines = computed(() => [...(props.page.history ?? []), props.page].map(line => {
+const lines = computed(() => [...(props.page.history ?? []), props.page, ...continuation.value.slice(0, step.value)].map(line => {
     const items = (line.rewards ?? []).map(reward => {
         const item = Item.fromData({...reward, atts: new Map(Object.entries(reward.atts))})
         return {item, count: getItemStackCount(item)}
@@ -83,6 +93,15 @@ const lines = computed(() => [...(props.page.history ?? []), props.page].map(lin
     return {...line, items, hints}
 }))
 
+watch(() => props.page, () => { step.value = 0 })
+
+watch([() => props.page, step, spokenText], (_, __, onCleanup) => {
+    if (!continuing.value) return
+    const readingTime = Math.min(2200, Math.max(1400, letters.value.length * 10))
+    const timer = window.setTimeout(() => step.value++, readingTime)
+    onCleanup(() => window.clearTimeout(timer))
+}, {immediate: true})
+
 watch([spokenText, () => props.page.history?.length, () => props.page.error], ([, , error], _, onCleanup) => {
     const length = letters.value.length
     if (error || window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
@@ -101,19 +120,33 @@ watch([spokenText, () => props.page.history?.length, () => props.page.error], ([
     onCleanup(() => cancelAnimationFrame(frame))
 }, {immediate: true})
 
+watch([() => props.page, speaking, continuing], ([page, revealing, pending]) => {
+    if (page.topicId && !revealing && !pending) emit('topicRead', page.topicId)
+}, {flush: 'post', immediate: true})
+
 function chooseReply(id: string) {
-    if (props.busy) return
+    if (props.busy || continuing.value) return
     emit('reply', id)
 }
 
-watch(() => props.page, async page => {
-    if (!page.history?.length) return
+let lastAutoScroll = 0
+watch([() => props.page, step], async ([page, index]) => {
+    if (!page.history?.length && !index) return
+    const log = transcript.value
+    // Keep following long lines on small screens unless the reader scrolled back.
+    if (index && log && log.scrollTop < lastAutoScroll - 8) return
     await nextTick()
-    if (transcript.value) transcript.value.scrollTop = transcript.value.scrollHeight
-})
+    const container = transcript.value
+    const latest = container?.lastElementChild
+    if (!container || !latest) return
+    if (page.continuation) {
+        container.scrollTop += latest.getBoundingClientRect().top - container.getBoundingClientRect().top
+        lastAutoScroll = container.scrollTop
+    } else container.scrollTop = container.scrollHeight
+}, {immediate: true})
 
-watch([() => props.page, () => props.busy], async ([, busy]) => {
-    if (busy) return
+watch([() => props.page, () => props.busy, continuing], async ([, busy, pending]) => {
+    if (busy || pending) return
     await nextTick()
     replyList.value?.querySelector('button')?.focus()
 }, {immediate: true})
@@ -141,6 +174,7 @@ watch([() => props.page, () => props.busy], async ([, busy]) => {
 }
 .conversation-content p {
     margin: 0;
+    white-space: pre-line;
     overflow-wrap: anywhere;
 }
 .conversation-readable {
@@ -227,6 +261,11 @@ watch([() => props.page, () => props.busy], async ([, busy]) => {
     gap: var(--space-sm);
     padding: var(--space-sm) var(--conversation-inset);
 }
+.conversation-topics {
+    max-height: 32dvh;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+}
 .conversation-reply {
     display: flex;
     align-items: baseline;
@@ -243,6 +282,8 @@ watch([() => props.page, () => props.busy], async ([, busy]) => {
 }
 .conversation-reply:first-child .quest-star { color: var(--teal); }
 .conversation-reply::after { content: "›"; color: var(--gold); margin-left: auto; }
+.topic-read { margin-left: auto; color: rgb(var(--ui-success)); font-weight: 700; }
+.conversation-reply:has(.topic-read)::after { margin-left: 0; }
 .conversation-reply:first-child, .conversation-reply:not(:disabled):hover { background: var(--warm-wash); border-color: var(--bronze); color: var(--gold-bright); }
 .conversation-reply:focus-visible { outline: 1px solid var(--ui-field-border); outline-offset: 3px; }
 .conversation-reply:disabled { opacity: 0.6; cursor: default; }

@@ -527,10 +527,7 @@ export interface NpcUseData {
     features: NpcUseFeatureData[]
 }
 
-export interface NpcQuestConversationData {
-    npcId: number
-    page: import('@game/game/story/conversation').ConversationPage | null
-}
+export type {NpcConversationUpdate, NpcConversationFeature} from '@game/game/story/conversation'
 
 export interface BankStateData {
     items: ItemTO[]

@@ -22,6 +22,9 @@ test('heads share one GLB batch, follow separate animated head joints and surviv
     const dependencies = {
         '@babylonjs/materials': {PBRCustomMaterial},
         '@babylonjs/core': core,
+        './characterEnvironment': load('babylon/character/characterEnvironment.ts', {
+            '@babylonjs/core': core, '@/babylon/modelAssetUrl': load('babylon/modelAssetUrl.ts', {}),
+        }),
         '@/settings/settings': {Settings: {isDetailLevelMedium: () => false}},
         '@/babylon/scene/lights': {Lights: {registerDynamicLightMesh() {}, addShadowCaster() {}}},
     }
@@ -148,6 +151,7 @@ test('players, bots, NPCs and guards use final head ID 1 for default and legacy 
     const {Npc, Guard} = load('babylon/npc/npc.ts', {
         ...dependencies,
         '@/babylon/character/character': {default: Character},
+        '@game/npc/npcRobe': loadTsWithStubs('../../server/darkenlight_server/src/npc/npcRobe.ts'),
         '@game/npc/guardUniform': loadTsWithStubs('../../server/darkenlight_server/src/npc/guardUniform.ts', {},
             ['../character/items/codebook/armorsCodebook', '../character/items/codebook/weaponsCodebook']),
     })

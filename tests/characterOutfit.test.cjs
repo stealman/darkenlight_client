@@ -3,6 +3,7 @@ const assert = require('node:assert/strict')
 const {readFileSync} = require('node:fs')
 const {join} = require('node:path')
 const {loadTsWithStubs} = require('./loadTsWithStubs.cjs')
+const robeStyles = loadTsWithStubs('../../server/darkenlight_server/src/npc/npcRobe.ts')
 
 for (const gender of ['M', 'F']) for (const suffix of ['', '_lod2', '_lod3']) {
     const sex = gender === 'F' ? 'female' : 'male'
@@ -21,17 +22,21 @@ for (const gender of ['M', 'F']) for (const suffix of ['', '_lod2', '_lod3']) {
             const bones = container => container.skeletons[0].bones.map(bone => [bone.name, bone.getIndex()])
             assert.deepEqual(bones(wardrobe), bones(base))
             assert.equal(wardrobe.animationGroups.length, 0)
+            const assets = loadTsWithStubs('src/babylon/modelAssetUrl.ts')
+            assets.setSceneModelLod(scene, suffix ? Number(suffix.at(-1)) : 1)
             const deps = {
                 '@babylonjs/core': core,
                 '@babylonjs/materials': {PBRCustomMaterial},
+                '@game/npc/npcRobe': robeStyles,
                 '@/babylon/loadActorTemplate': {loadActorTemplate: () => wardrobe},
-                '@/babylon/modelAssetUrl': {modelAssetUrl: path => path},
+                '@/babylon/modelAssetUrl': {...assets, modelAssetUrl: path => path},
                 '@/babylon/scene/activeMeshFreezer': {ActiveMeshFreezer: {invalidate() {}}},
                 '@/babylon/item/equipManager': {EquipManager: {getItemType: () => ({cbData: {resolveMaterialAtlasIndex: index => index === 7 ? 10 : 12}})}},
                 '@/data/items/item': {EquipSlotModelsCb: {
                     LEGS_PLATE: {modelId: 1300}, CHAIN_GREAVES: {modelId: 2300}, LEATHER_GREAVES: {modelId: 3300},
                 }},
             }
+            deps['./characterEnvironment'] = loadTsWithStubs('src/babylon/character/characterEnvironment.ts', deps)
             const materials = loadTsWithStubs('src/babylon/character/characterMaterial.ts', deps)
             const weathering = suffix ? undefined : {mode: 6, strength: 0.65, isEnabled: () => true}
             const {loadOutfits, CharacterOutfit} = loadTsWithStubs('src/babylon/character/characterOutfit.ts', {
@@ -45,16 +50,32 @@ for (const gender of ['M', 'F']) for (const suffix of ['', '_lod2', '_lod3']) {
             const mesh = entries.rootNodes[0].getChildMeshes().find(m => m.skeleton)
             const original = mesh.geometry
             const outfit = new CharacterOutfit(mesh, gender)
+            assert.equal(!!outfit.environment, !suffix)
+            outfit.environment?.update(2, 5)
+            const other = mesh.clone('other')
+            const otherOutfit = new CharacterOutfit(other, gender)
             const animation = entries.animationGroups[0]
             animation.start(true)
             animation.pause()
-            for (const [style, modelId] of [['mail', 2300], ['plate', 1300], ['leather', 3300], ['robe'], ['tunic']]) {
+            for (const [style, modelId] of [['mail', 2300], ['plate', 1300], ['leather', 3300], ['sun-robe'], ['tunic']]) {
                 assert.ok(outfit.apply(modelId ? 'equipment' : style, modelId))
                 assert.equal(mesh.geometry, wardrobe.meshes.find(m => m.name === style).geometry)
                 assert.equal(mesh.subMeshes.length, 1)
                 assert.equal(mesh.subMeshes[0].indexCount, mesh.getTotalIndices())
                 assert.equal(mesh.skeleton, entries.skeletons[0])
                 const wear = mesh.material.pluginManager.getPlugin('ArmorWeathering')
+                const environment = mesh.material.pluginManager.getPlugin('CharacterEnvironment')
+                assert.equal(!!environment, !suffix)
+                if (environment) {
+                    otherOutfit.apply(modelId ? 'equipment' : style, modelId)
+                    assert.equal(other.material, mesh.material)
+                    const bindings = []
+                    const buffer = {updateFloat: (name, value) => bindings.push([name, value])}
+                    for (const body of [mesh, other, mesh]) {
+                        environment.hardBindForSubMesh(buffer, scene, engine, body.subMeshes[0])
+                    }
+                    assert.deepEqual(bindings, [['bootFrost', 0.5], ['bootFrost', 0], ['bootFrost', 0.5]])
+                }
                 assert.equal(!!wear, !!(modelId && weathering))
                 if (wear) {
                     assert.equal(wear.settings, weathering)
@@ -105,6 +126,33 @@ for (const gender of ['M', 'F']) for (const suffix of ['', '_lod2', '_lod3']) {
                     assert.ok(points.length && points.every(Number.isFinite))
                 }
             }
+            assert.ok(!wardrobe.meshes.some(m => m.name === 'robe'))
+            const robeGeometry = wardrobe.meshes.find(m => m.name === 'sun-robe').geometry
+            assert.ok(outfit.apply('sun-robe'))
+            const robeMaterial = mesh.material
+            const maleRobe = gender === 'M'
+            assert.equal(robeMaterial.albedoTexture.name, '/models/human/' + (maleRobe ? 'sun-robe-male.jpg' : 'wardrobe.jpg'))
+            const uv = mesh.getVerticesData('uv')
+            const clothRow = maleRobe ? 0.5 : 0.375
+            const columns = maleRobe ? 4 : 8
+            let clothVertices = 0
+            for (let i = 0; i < uv.length; i += 2) {
+                if (uv[i + 1] < clothRow) continue
+                assert.ok(uv[i] >= 0 && uv[i] < 1 / columns)
+                clothVertices++
+            }
+            assert.ok(clothVertices > 0)
+            for (const [index, style] of robeStyles.NpcRobeBodyTypes.entries()) {
+                assert.ok(outfit.apply(style))
+                assert.equal(mesh.geometry, robeGeometry)
+                assert.equal(mesh.material, robeMaterial)
+                const effect = mesh.material.getEffect
+                const tile = []
+                mesh.material.getEffect = () => ({setVector2: (key, value) => tile.push([key, value.x, value.y])})
+                mesh.material.onBindObservable.notifyObservers(mesh)
+                mesh.material.getEffect = effect
+                assert.deepEqual(tile, [['garmentTile', index / columns, 0]])
+            }
             outfit.apply('equipment', 2300)
             const chainMaterial = mesh.material
             outfit.setBreastplate(true)
@@ -131,6 +179,11 @@ for (const gender of ['M', 'F']) for (const suffix of ['', '_lod2', '_lod3']) {
             assert.equal(outfit.apply('equipment'), false)
             assert.equal(mesh.geometry, original)
             assert.equal(mesh.material, materials.getCharacterBodyMaterial(scene, gender))
+            assert.equal(!!mesh.material.pluginManager.getPlugin('CharacterEnvironment'), !suffix)
+            if (outfit.environment) {
+                assert.equal(outfit.environment.bootFrost, 0.5)
+                assert.equal(new CharacterOutfit(mesh, gender).environment.bootFrost, 0)
+            }
             assert.ok(!mesh.material.pluginManager.getPlugin('ArmorWeathering'))
             assert.equal(mesh.subMeshes[0].indexCount, mesh.getTotalIndices())
         } finally {

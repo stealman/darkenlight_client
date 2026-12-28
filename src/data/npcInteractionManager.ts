@@ -1,7 +1,7 @@
 import {AudioManager} from '@/babylon/audio/audioManager'
 import {Connector} from '@/network/connector'
-import {BankActionMsg, BankOpenMsg, NpcCraftingMenuMsg, NpcEnchantingMsg, NpcLearnSkillMsg, NpcPurchaseMsg, NpcPurificationMsg, NpcQuestReplyMsg, NpcRepairMsg, NpcSellMsg, NpcUseMsg} from '@/network/messages'
-import type {NpcEnchantingResultData, NpcPurificationResultData, NpcQuestConversationData, NpcSaleOffer, NpcSellResultData, NpcUseData, NpcVendorCatalogItem, SkillKey} from '@/network/messageIfs'
+import {BankActionMsg, BankOpenMsg, NpcConversationReplyMsg, NpcCraftingMenuMsg, NpcEnchantingMsg, NpcLearnSkillMsg, NpcPurchaseMsg, NpcPurificationMsg, NpcRepairMsg, NpcSellMsg, NpcUseMsg} from '@/network/messages'
+import type {NpcConversationFeature, NpcConversationUpdate, NpcEnchantingResultData, NpcPurificationResultData, NpcSaleOffer, NpcSellResultData, NpcUseData, NpcVendorCatalogItem, SkillKey} from '@/network/messageIfs'
 
 let nextSaleRequestId = 0
 let nextEnchantingRequestId = 0
@@ -81,11 +81,15 @@ export const NpcInteractionManager = {
         window.dispatchEvent(new CustomEvent('ui:open-npc-use', {detail: {...data, initialFeature}}))
     },
 
-    replyToQuest(id: number, reply: string) {
-        Connector.sendMessage(new NpcQuestReplyMsg({id, reply}))
+    replyToConversation(id: number, feature: NpcConversationFeature, reply: string) {
+        Connector.sendMessage(new NpcConversationReplyMsg({id, feature, reply}))
     },
 
-    processQuestConversation(data: NpcQuestConversationData) {
-        window.dispatchEvent(new CustomEvent('ui:npc-quest-conversation', {detail: data}))
+    markTopicRead(id: number, readTopic: string) {
+        Connector.sendMessage(new NpcConversationReplyMsg({id, feature: 'chat', readTopic}))
+    },
+
+    processNpcConversation(data: NpcConversationUpdate) {
+        window.dispatchEvent(new CustomEvent('ui:npc-conversation', {detail: data}))
     },
 }

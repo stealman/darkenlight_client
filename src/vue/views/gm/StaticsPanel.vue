@@ -26,9 +26,11 @@
                     <option value="TORCH">Torch</option>
                     <option value="CRYSTAL">Cavern Crystals</option>
                     <option value="CAMP">Camp Props</option>
+                    <option value="CONTAINERS">Containers</option>
                     <option value="RUINS">Ruins</option>
                     <option value="PRIMITIVE_CAMP">Primitive Camp</option>
                     <option value="CEMETERY">Cemetery</option>
+                    <option value="REMAINS">Human Remains</option>
                     <option value="SIGNPOST">Wooden Signpost</option>
                     <option value="SURFACE">Flexible Surfaces</option>
                     <option value="BIOME">Biome</option>
@@ -386,8 +388,10 @@ import { WorldAreaManager } from '@/data/worldAreaManager'
 import { MyPlayer } from '@/data/myPlayer'
 import { WALL_TORCH_STATIC_ID } from '@/gm/gmObjectTypes'
 import { CAVERN_CRYSTAL_STATIC_ID, CRYSTAL_LIGHT_PRESETS, CRYSTAL_LIGHT_HEIGHTS, CRYSTAL_DEFAULT_LIGHT_HEIGHT } from '@game/world/statics/cavernCrystal'
+import { humanRemains } from '@game/world/statics/humanRemains'
 import { WALL_TORCH_OFFSET_LIMIT } from '@game/world/statics/wallTorch'
 import { ruinProps } from '@game/world/statics/ruins'
+import {staticContainers} from '@game/world/statics/staticContainers'
 import { primitiveCampInfo, canScalePrimitiveCamp, hasPrimitiveCampRoof, PrimitiveCamp, PRIMITIVE_CAMP_MIN_SIZE,
     normalizePrimitiveCamp, primitiveCampProps } from '@game/world/statics/primitiveCamp'
 import RoofSnowFields from './RoofSnowFields.vue'
@@ -450,8 +454,10 @@ const trashSize = GMManager.trashPileSize
 const canMountCampLantern = computed(() => normalizePrimitiveCamp(selectedObject.value).lantern !== undefined)
 const hasCampFacing = computed(() =>
     (selectedObjectType.value === 'CAMP' && ![308, 310, TIMBER_BEAM_STATIC_ID].includes(selectedObject.value))
+    || selectedObjectType.value === 'CONTAINERS'
     || (selectedObjectType.value === 'PRIMITIVE_CAMP' && selectedObject.value !== TRASH_PILE_STATIC_ID)
     || selectedObjectType.value === 'RUINS'
+    || selectedObjectType.value === 'REMAINS'
     || selectedObjectType.value === 'SURFACE'
     || (selectedObjectType.value === 'CEMETERY' && ![335, 336, 337].includes(selectedObject.value)),
 )
@@ -505,7 +511,7 @@ const objects = [
     { type: "CAMP", name: "Timber Beam", id: TIMBER_BEAM_STATIC_ID },
     { type: "CAMP", name: "Log Pile", id: 303 },
     { type: "CAMP", name: "Supply Crate", id: 304 },
-    { type: "CAMP", name: "Barrel", id: 305 },
+    ...Array.from(staticContainers, ([id, {name}]) => ({type: 'CONTAINERS', name, id})),
     { type: "CAMP", name: "Hay Stack", id: 306 },
     { type: "CAMP", name: "Stump with Axe", id: 307 },
     { type: "CAMP", name: "Stump", id: 311 },
@@ -523,6 +529,7 @@ const objects = [
     { type: "CEMETERY", name: "Fallen Headstone", id: 336 },
     { type: "CEMETERY", name: "Ember Bowl", id: 337 },
     { type: "CEMETERY", name: "Boss Tree — Greyvein Thorn", id: 338 },
+    ...Array.from(humanRemains, ([id, {name}]) => ({type: 'REMAINS', name, id})),
     { type: 'BIOME', name: 'Stone Obstacle', id: STONE_OBSTACLE_STATIC_ID, biomes: [0, 1, 2, 3] },
 ]
 

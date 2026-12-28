@@ -33,7 +33,7 @@
     "chop": "Chop",
     "cook": "Cook",
     "door": "Door",
-    "barrel": "Open",
+    "container": "Open",
     "destroy": "Destroy",
     "read": "Read",
     "invite": "Invite",
@@ -97,7 +97,9 @@
     "alreadyGrouped": "This character is already in a party."
   },
   "container": {
-    "barrel": "Barrel"
+    "barrel": "Barrel",
+    "crate": "Crate",
+    "chest": "Chest"
   },
   "npcs": {
     "defaultGuardName": "Guard"

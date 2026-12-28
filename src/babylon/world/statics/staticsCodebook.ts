@@ -1,3 +1,4 @@
+import {staticContainers} from '@game/world/statics/staticContainers'
 import {WOODEN_PIER_STATIC_ID} from '@game/world/statics/woodenPier'
 import {CAVERN_CRYSTAL_STATIC_ID} from '@game/world/statics/cavernCrystal'
 import {shrubProps} from '@game/world/statics/shrubs'
@@ -9,6 +10,7 @@ import {TIMBER_BEAM_STATIC_ID} from '@game/world/statics/timberBeam'
 
 import {Ruin, ruinProps} from '@game/world/statics/ruins'
 import {primitiveCampProps} from '@game/world/statics/primitiveCamp'
+import {humanRemains} from '@game/world/statics/humanRemains'
 
 export class StaticObjectInfo {
     type: number
@@ -44,6 +46,8 @@ export const StaticObjectsCodebook: Map<number, StaticObjectInfo> = new Map([
         [id, new StaticObjectInfo(id, name, id !== Ruin.rubble, width, 0.12, 0, null, depth)]),
     ...primitiveCampProps.map(({id, name, solid, width, depth}): [number, StaticObjectInfo] =>
         [id, new StaticObjectInfo(id, name, solid, width, 0.12, 0, null, depth)]),
+    ...Array.from(humanRemains, ([id, {name}]): [number, StaticObjectInfo] =>
+        [id, new StaticObjectInfo(id, name, false, 1, 0, 0, null)]),
     [151, new StaticObjectInfo(151, 'TerrainDebris1', false, 1, 0, 0, null)],
     [152, new StaticObjectInfo(152, 'TerrainDebris2', false, 1, 0, 0, null)],
     [153, new StaticObjectInfo(153, 'TerrainDebris4', false, 1, 0, 0, null)],
@@ -85,7 +89,8 @@ export const StaticObjectsCodebook: Map<number, StaticObjectInfo> = new Map([
     [TIMBER_BEAM_STATIC_ID, new StaticObjectInfo(TIMBER_BEAM_STATIC_ID, 'TimberBeam', false, 1, 0, 0, null)],
     [303, new StaticObjectInfo(303, 'LogPile', true, 1, 0.12, 0, null)],
     [304, new StaticObjectInfo(304, 'SupplyCrate', true, 1, 0.12, 0, null)],
-    [305, new StaticObjectInfo(305, 'CampBarrel', true, 1, 0.12, 0, null)],
+    ...Array.from(staticContainers, ([id, {name}]): [number, StaticObjectInfo] =>
+        [id, new StaticObjectInfo(id, name, true, 1, 0.12, 0, null)]),
     [306, new StaticObjectInfo(306, 'HayStack', true, 1, 0.2, 0, null)],
     [307, new StaticObjectInfo(307, 'StumpWithAxe', true, 1, 0.2, 0, null)],
     [311, new StaticObjectInfo(311, 'Stump', true, 1, 0.29, 0, null)],

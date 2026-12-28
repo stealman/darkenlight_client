@@ -45,6 +45,7 @@ async function checkHairRuntime(detail, gender) {
             return readGlb(url.split('/').pop())
         }}},
         '@/babylon/modelAssetUrl': modelAssets.exports,
+        '@game/npc/npcRobe': loadTsWithStubs('../../server/darkenlight_server/src/npc/npcRobe.ts'),
         '@/settings/settings': {Settings},
         '@/data/myPlayer': {MyPlayer: {myChar: null}},
         '@/data/items/item': {EquipItemSlots: {HEAD: 'HEAD'}, EquipSlotModelsCb: {HELM: {modelId: 1100}, CHAIN_COIF: {modelId: 2100}}},
@@ -60,6 +61,7 @@ async function checkHairRuntime(detail, gender) {
     const equipment = load('babylon/item/equipManager.ts', deps)
     deps['@/babylon/item/equipManager'] = equipment
     deps['@/babylon/item/codebook/equipCbItem'] = load('babylon/item/codebook/equipCbItem.ts', deps)
+    deps['./characterEnvironment'] = load('babylon/character/characterEnvironment.ts', deps)
     const material = load('babylon/character/characterMaterial.ts', deps)
     deps['@/babylon/character/characterMaterial'] = material
     const appearance = load('babylon/character/characterAppearance.ts', deps)

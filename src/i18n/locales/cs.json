@@ -33,7 +33,7 @@
     "chop": "Kácet",
     "cook": "Vařit",
     "door": "Dveře",
-    "barrel": "Otevřít",
+    "container": "Otevřít",
     "destroy": "Zničit",
     "read": "Přečíst",
     "invite": "Pozvat",
@@ -97,7 +97,9 @@
     "alreadyGrouped": "Tato postava u\u017e je ve skupin\u011b."
   },
   "container": {
-    "barrel": "Barel"
+    "barrel": "Barel",
+    "crate": "Bedna",
+    "chest": "Truhla"
   },
   "npcs": {
     "defaultGuardName": "Str\u00e1\u017e"

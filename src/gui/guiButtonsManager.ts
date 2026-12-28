@@ -1,3 +1,4 @@
+import {CONTAINER_USE_RANGE, staticContainers} from '@game/world/statics/staticContainers'
 import { GroundItemsManager } from '@/babylon/world/groundItemsManager'
 import { TreeManager } from '@/babylon/world/treeManager'
 import { InventoryManager } from '@/data/inventoryManager'
@@ -27,7 +28,7 @@ import { SignpostReader } from '@/gui/signpostReader'
 import { Settings } from '@/settings/settings'
 import type { WoodenSignpost } from '@/babylon/world/statics/objects/woodenSignpost'
 import type { StoneObstacle } from '@/babylon/world/statics/objects/stoneObstacle'
-import type { CampBarrel } from '@/babylon/world/statics/objects/campObjects'
+import type { StaticContainer } from '@/babylon/world/statics/objects/campObjects'
 import { PLANK_PILE_PICKUP_RANGE, PLANK_PILE_STATIC_ID, plankPileKey } from '@game/world/statics/plankPile'
 import { STONE_OBSTACLE_PUSH_RANGE, stoneObstacleOffset } from '@game/world/statics/stoneObstacle'
 import type Character from '@/babylon/character/character'
@@ -35,8 +36,6 @@ import { StoryManager } from '@/data/storyManager'
 import { MINE_NEST_REACH, type MineNestTarget } from '@game/game/story/mineCleanupNests'
 import { showMineNestHighlight } from '@/babylon/world/statics/mineNestHighlight'
 
-const CAMP_BARREL_STATIC_TYPE = 305
-const BARREL_USE_RANGE = 2
 const SIGNPOST_STATIC_TYPE = 404
 const OPPORTUNITY_UPDATE_INTERVAL = 100
 
@@ -94,7 +93,7 @@ export const GuiOpportunityActions = {
     LUMBERJACKING: new GuiOpportunityButtonAction('LUMBERJACKING', 'btn_lumber', 'opportunities.chop'),
     COOKING: new GuiOpportunityButtonAction('COOKING', 'btn_cooking', 'opportunities.cook'),
     USE_DOOR: new GuiOpportunityButtonAction('USE_DOOR', 'btn_use_door', 'opportunities.door'),
-    USE_CHEST: new GuiOpportunityButtonAction('USE_CHEST', 'btn_use_chest', 'opportunities.barrel'),
+    USE_CHEST: new GuiOpportunityButtonAction('USE_CHEST', 'btn_use_chest', 'opportunities.container'),
     PUSH_STONE: new GuiOpportunityButtonAction('PUSH_STONE', 'btn_push', 'stoneObstacle.push'),
     DESTROY_NEST: new GuiOpportunityButtonAction('DESTROY_NEST', 'btn_destroy_nest', 'opportunities.destroy', 'story.actOne.mineCleanup.destroyNest'),
     NPC_USE: new GuiOpportunityButtonAction('NPC_USE', 'btn_chat', 'opportunities.talk'),
@@ -211,13 +210,13 @@ export const GuiButtonsManager = {
         this.opportunityButtons.get(GuiOpportunityActions.USE_DOOR.name)!.setVisible(doorId !== null)
         this.cacheOpportunityDistance(GuiOpportunityActions.USE_DOOR.name,
             doorId === null ? null : BuildingManager.buildings.get(doorId)?.getDoorPosition())
-        const barrel = this.getClosestUsableBarrel()
+        const container = this.getClosestUsableContainer()
         this.opportunityButtons.get(GuiOpportunityActions.USE_CHEST.name)!.setVisible(
-            typeof barrel?.status?.containerId === 'string'
+            typeof container?.status?.containerId === 'string'
         )
-        const barrelDistance = barrel
-            ? StaticsManager.getDistanceToStaticFootprint(MyPlayer.myChar.pos, barrel.position, barrel.getSize()) : Infinity
-        this.opportunityDistances.set(GuiOpportunityActions.USE_CHEST.name, barrelDistance * barrelDistance)
+        const containerDistance = container
+            ? StaticsManager.getDistanceToStaticFootprint(MyPlayer.myChar.pos, container.position, container.getSize()) : Infinity
+        this.opportunityDistances.set(GuiOpportunityActions.USE_CHEST.name, containerDistance * containerDistance)
         if (this.pointedStone && !StaticsManager.stoneObstacles?.visible.has(this.pointedStone)) this.setPointedStone(null)
         this.pushableStone = this.getPushableStone()
         this.opportunityButtons.get(GuiOpportunityActions.PUSH_STONE.name)!.setVisible(this.pushableStone !== null)
@@ -373,9 +372,9 @@ export const GuiButtonsManager = {
                 break
             }
             case GuiOpportunityActions.USE_CHEST.name: {
-                const barrel = this.getClosestUsableBarrel()
-                if (!barrel) return Infinity
-                const distance = StaticsManager.getDistanceToStaticFootprint(playerPos, barrel.position, barrel.getSize())
+                const container = this.getClosestUsableContainer()
+                if (!container) return Infinity
+                const distance = StaticsManager.getDistanceToStaticFootprint(playerPos, container.position, container.getSize())
                 return distance * distance
             }
             case GuiOpportunityActions.READ_SIGNPOST.name: {
@@ -396,8 +395,8 @@ export const GuiButtonsManager = {
             return
         }
         if (actionName === GuiOpportunityActions.USE_CHEST.name) {
-            const barrel = this.getClosestUsableBarrel()
-            if (barrel) this.openBarrel(barrel)
+            const container = this.getClosestUsableContainer()
+            if (container) this.openContainer(container)
             return
         }
         if (actionName === GuiOpportunityActions.PUSH_STONE.name) {
@@ -554,12 +553,12 @@ export const GuiButtonsManager = {
         }
     },
 
-    openBarrel(barrel: CampBarrel) {
-        const containerId = barrel.status?.containerId
+    openContainer(container: StaticContainer) {
+        const containerId = container.status?.containerId
         if (MyPlayer.isDead.value || !MyPlayer.myChar || typeof containerId !== 'string'
-            || StaticsManager.getDistanceToStaticFootprint(MyPlayer.myChar.pos, barrel.position, barrel.getSize()) > BARREL_USE_RANGE) return
+            || StaticsManager.getDistanceToStaticFootprint(MyPlayer.myChar.pos, container.position, container.getSize()) > CONTAINER_USE_RANGE) return
         AudioManager.playGuiButtonClick()
-        ContainerManager.open(containerId)
+        ContainerManager.open(containerId, staticContainers.get(container.type)!.style)
     },
 
     isPlankPileAvailable({x, z}: {x: number, z: number}) {
@@ -619,10 +618,9 @@ export const GuiButtonsManager = {
         return StaticsManager.getClosestStaticInDistance(SIGNPOST_STATIC_TYPE, MyPlayer.myChar.pos, 2) as WoodenSignpost | null
     },
 
-    getClosestUsableBarrel(): CampBarrel | null {
+    getClosestUsableContainer(): StaticContainer | null {
         if (!MyPlayer.myChar) return null
-        return StaticsManager.getClosestStaticInDistance(
-            CAMP_BARREL_STATIC_TYPE, MyPlayer.myChar.pos, BARREL_USE_RANGE) as CampBarrel | null
+        return StaticsManager.closestContainer(MyPlayer.myChar.pos)
     },
 
     clickOnNpcEditButton() {

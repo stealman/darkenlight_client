@@ -31,6 +31,8 @@ test('Static Objects cycles the clicked footprint and edits only the chosen prop
         '@game/npc/guardUniform': {defaultGuardWeapon: () => ({})},
         '@game/world/statics/ruins': loadTsWithStubs('../../server/darkenlight_server/src/world/statics/ruins.ts'),
         '@game/world/statics/primitiveCamp': {primitiveCampInfo: new Map()},
+        '@game/world/statics/staticContainers': loadTsWithStubs('../../server/darkenlight_server/src/world/statics/staticContainers.ts'),
+        '@game/world/statics/humanRemains': loadTsWithStubs('../../server/darkenlight_server/src/world/statics/humanRemains.ts'),
         '@game/world/statics/stoneObstacle': {normalizeStoneObstacleRequirements: () => ({})},
         '@game/world/statics/cavernCrystal': loadTsWithStubs('../../server/darkenlight_server/src/world/statics/cavernCrystal.ts', {
             '../cavernTerrain': loadTsWithStubs('../../server/darkenlight_server/src/world/cavernTerrain.ts'),
@@ -67,9 +69,28 @@ test('Static Objects cycles the clicked footprint and edits only the chosen prop
     assert.deepEqual(pickedStaticObjects.value, [])
 
     editor.gmPanelVisible.value = true
+    for (const type of deps['@game/world/statics/humanRemains'].humanRemains.keys()) {
+        assert.ok(deps['./gmObjectTypes'].GENERAL_STATIC_IDS.has(type))
+        editor.selectedStatic.value = type
+        editor.campObjectFacing.value = '-X'
+        editor.onLeftClickEvent()
+        assert.equal(sent.at(-1).changeType, 'ADD_OBJECT')
+        assert.deepEqual(sent.at(-1).data[0], {x: 4, z: 8, type, meta: {facing: '-X'}})
+        const remains = {...lamp, type, status: {facing: '+X'}}
+        stack = [remains]
+        editor.beginStaticEdit(remains, {x: 4, z: 8})
+        await vue.nextTick()
+        assert.equal(editor.campObjectFacing.value, '+X')
+        editor.campObjectFacing.value = '-Z'
+        await vue.nextTick()
+        assert.equal(sent.at(-1).changeType, 'UPDATE_OBJECT')
+        assert.deepEqual(sent.at(-1).data[0], {x: 4, z: 8, type, meta: {facing: '-Z'}})
+        editor.clearStaticSelection()
+    }
+    const sentBeforeCrystal = sent.length
     editor.selectedStatic.value = 264
     editor.onLeftClickEvent()
-    assert.equal(sent.length, 1, 'cannot mount a crystal in open space')
+    assert.equal(sent.length, sentBeforeCrystal, 'cannot mount a crystal in open space')
     map[4][8].type = 54
     editor.crystal.crystalColor = '#ffc166'
     editor.onLeftClickEvent()

@@ -110,7 +110,7 @@ const storageCapacity = computed(() => {
     version.value
     return props.storage === 'container' ? ContainerManager.capacity : BankManager.capacity
 })
-const storageTitle = computed(() => props.storage === 'container' ? t('container.barrel') : t('vendor.banker'))
+const storageTitle = computed(() => props.storage === 'container' ? t(ContainerManager.titleKey.value) : t('vendor.banker'))
 
 const inventoryItems = computed(() => {
     version.value

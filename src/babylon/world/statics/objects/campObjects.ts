@@ -1,9 +1,10 @@
+import {staticContainers} from '@game/world/statics/staticContainers'
 import { Matrix, Vector2, Vector3 } from '@babylonjs/core'
 import { BaseStaticObject } from '@/babylon/world/statics/objects/baseStaticObject'
 import { WorldRenderer } from '@/babylon/world/worldRenderer'
 import { MasonryBatch } from '@/babylon/world/masonryBatch'
 import { TaperedBlockBatch, TaperedBlocksWithoutSun } from '@/babylon/world/taperedBlockBatch'
-import { BarrelBodies, BarrelLids, StaticPrisms, StumpBatches } from '@/babylon/world/staticPrismBatch'
+import { containerBatches, StaticPrisms, StumpBatches } from '@/babylon/world/staticPrismBatch'
 import { STUMP_AXE_HEIGHT } from '../stumpPrefabs'
 import type { StaticBaseContact, StaticBlockContactTarget } from '@/babylon/world/worldRenderer'
 import type { ContactShadowFootprint } from '@/babylon/world/terrainContactShadow'
@@ -664,14 +665,12 @@ export class StumpWithAxe extends Stump {
     }
 }
 
-export class CampBarrel extends CampObject {
+export class StaticContainer extends CampObject {
     static readonly BOUNCE_HEIGHT = 0.0875
     static readonly BOUNCE_SPEED = 0.008
     static readonly RETURN_TO_GROUND_SPEED = 0.8
-    private static readonly BASE_WIDTH = 0.62
-    private static readonly BAND_WIDTH = 0.7
-    private static readonly LID_CENTER = 0.86
-    private static readonly LID_HEIGHT = 0.08
+    private readonly model = staticContainers.get(this.type)!
+    private readonly batches = containerBatches.get(this.type)!
 
     private lidIndex = -1
     private lidBaseY = 0
@@ -683,21 +682,32 @@ export class CampBarrel extends CampObject {
 
     constructor(type: number, position: Vector3, metadata?: CampObjectMetadata) {
         super(type, position, MaterialEnum1.WOOD_1.uv, MaterialEnum1.WOOD_2.uv, metadata)
-        this.prefab = BarrelBodies.prefab
-        this.secondaryPrefab = BarrelLids.prefab!
+        this.prefab = this.batches.body.prefab
+        this.secondaryPrefab = this.batches.lid.prefab!
+    }
+
+    protected override get yaw() {
+        return this.facing === '-Z' ? Math.PI : this.facing === '-X' ? -Math.PI / 2 : super.yaw
+    }
+
+    private get sideways() {
+        return this.facing === '-X' || this.facing === '+X'
     }
 
     getContactShadowSize() {
-        return {width: CampBarrel.BASE_WIDTH, depth: CampBarrel.BASE_WIDTH}
+        if (this.model.style === 'barrel') return {width: .62, depth: .62}
+        const {width, depth} = this.model
+        return this.sideways ? {width: depth, depth: width} : {width, depth}
     }
 
     setPickBounds(min: Vector3, max: Vector3) {
         const {x, y, z} = this.renderPosition
         const baseY = y + this.deleteOffset
-        const halfWidth = CampBarrel.BAND_WIDTH / 2
-        const top = baseY + CampBarrel.LID_CENTER + CampBarrel.LID_HEIGHT / 2 + this.yOffset
-        min.set(x - halfWidth, baseY, z - halfWidth)
-        max.set(x + halfWidth, top, z + halfWidth)
+        const {width, depth, height} = this.model
+        const dx = (this.sideways ? depth : width) / 2
+        const dz = (this.sideways ? width : depth) / 2
+        min.set(x - dx, baseY, z - dz)
+        max.set(x + dx, baseY + height + this.yOffset, z + dz)
     }
 
     render() {
@@ -706,14 +716,15 @@ export class CampBarrel extends CampObject {
         const biome = tile ? cavernTerrainForType(tile.type)?.biome : undefined
         const floor = this.renderPosition.y
         const contact = biome === 2 ? {height: floor, snowHeight: floor} : this.getBaseContact()
-        const bodyIndex = BarrelBodies.prefab!.matrices.length
-        this.part(.70, .82, .70, 0, .41, 0, this.material, 0, contact, BarrelBodies)
-        const lids = BarrelLids.prefab!.matrices
+        const {width, depth, seam, height} = this.model
+        const bodyIndex = this.batches.body.prefab!.matrices.length
+        this.part(width, seam, depth, 0, seam / 2, 0, this.material, 0, contact, this.batches.body)
+        const lids = this.batches.lid.prefab!.matrices
         this.lidIndex = lids.length
-        this.part(.70, CampBarrel.LID_HEIGHT, .70, 0, CampBarrel.LID_CENTER, 0, this.accentMaterial, 0, false, BarrelLids)
+        this.part(width, height - seam, depth, 0, (height + seam) / 2, 0, this.accentMaterial, 0, false, this.batches.lid)
         if (biome !== undefined && biome !== 2) {
-            BarrelBodies.contact?.addDamp(bodyIndex, floor, biome === 3 ? 'rockyBarrelDust' : 'darkBarrelDust')
-            BarrelLids.contact?.addDamp(this.lidIndex, floor, biome === 3 ? 'rockyBarrelLidDust' : 'darkBarrelLidDust')
+            this.batches.body.contact?.addDamp(bodyIndex, floor, biome === 3 ? 'rockyBarrelDust' : 'darkBarrelDust')
+            this.batches.lid.contact?.addDamp(this.lidIndex, floor, biome === 3 ? 'rockyBarrelLidDust' : 'darkBarrelLidDust')
         }
         const lid = lids[this.lidIndex]
         this.lidBaseY = lid.m[13]
@@ -731,7 +742,7 @@ export class CampBarrel extends CampObject {
     }
 
     private updateLidMatrix() {
-        const buffer = BarrelLids.prefab!.matrixBuffer
+        const buffer = this.batches.lid.prefab!.matrixBuffer
         if (this.lidIndex >= 0 && buffer.length) {
             buffer[this.lidIndex * 16 + 13] = this.lidBaseY + this.yOffset + this.deleteOffset
         }
@@ -755,10 +766,10 @@ export class CampBarrel extends CampObject {
                 this.yOffset = 0
             }
             const elapsed = time - this.bounceStartTime
-            this.yOffset = ((Math.sin((elapsed * CampBarrel.BOUNCE_SPEED) - (Math.PI / 2)) + 1) * 0.5) * CampBarrel.BOUNCE_HEIGHT
+            this.yOffset = ((Math.sin((elapsed * StaticContainer.BOUNCE_SPEED) - (Math.PI / 2)) + 1) * 0.5) * StaticContainer.BOUNCE_HEIGHT
         } else {
             this.wasBouncing = false
-            this.yOffset = Math.max(0, this.yOffset - (CampBarrel.RETURN_TO_GROUND_SPEED * timeRate))
+            this.yOffset = Math.max(0, this.yOffset - (StaticContainer.RETURN_TO_GROUND_SPEED * timeRate))
         }
 
         if (this.yOffset === previousYOffset || this.lidIndex < 0) return false

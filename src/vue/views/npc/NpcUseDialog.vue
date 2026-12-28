@@ -14,14 +14,17 @@
         <template #header>
             <div class="npc-use-header">
                 <div class="npc-use-feature-tabs">
-                    <button type="button" :aria-pressed="selectedFeatureIndex === index"
-                        v-for="(feature, index) in features"
+                    <button type="button" :aria-pressed="selectedFeature === feature"
+                        v-for="feature in features"
                         :key="feature.type"
                         class="tab-item"
-                        :class="{ active: selectedFeatureIndex === index }"
-                        @click="selectFeature(index)"
+                        :class="{ active: selectedFeature === feature }"
+                        @click="selectFeature(feature)"
                     >
                         <span class="noselect ui-text-gradient ui-text-gradient--no-shadow">{{ getFeatureLabel(feature.type) }}</span>
+                        <span v-if="feature.type === 'chat' && topicProgress" class="noselect topic-progress"
+                            :class="{ complete: topicProgress.read === topicProgress.total }"
+                            :title="t('story.talk.read')">{{ topicProgress.read }}/{{ topicProgress.total }}</span>
                     </button>
                 </div>
                 <div v-if="!conversationPage" class="npc-use-gold">
@@ -32,8 +35,9 @@
         </template>
 
         <div class="npc-use-content-shell" @click="hideItemOverlay">
-            <ConversationContent v-if="conversationPage" :key="npcData?.id"
-                :heading="npcData?.name" :page="conversationPage" :busy="questReplyPending" :chat="selectedFeature?.type === 'chat'" @reply="replyToConversation" />
+            <ConversationContent v-if="conversationPage" :key="`${npcData?.id}:${selectedFeatureType}`"
+                :heading="npcData?.name" :page="conversationPage" :busy="!!pendingReply" :chat="selectedFeature?.type === 'chat'"
+                @reply="replyToConversation" @topic-read="markTopicRead" />
             <template v-else-if="selectedFeature?.type === 'vendor' || selectedFeature?.type === 'healer'">
                 <div v-if="selectedFeature?.type === 'vendor' && vendorCategories.length > 1" class="npc-use-category-tabs">
                     <button
@@ -256,8 +260,8 @@ import {AudioManager} from '@/babylon/audio/audioManager'
 import {computed, nextTick, onMounted, onUnmounted, ref} from 'vue'
 import GameDialog from '@/vue/views/GameDialog.vue'
 import {NpcInteractionManager} from '@/data/npcInteractionManager'
-import type {NpcHealerService, NpcQuestConversationData, NpcUseData, NpcUseFeatureData, NpcVendorCatalogItem, SkillKey} from '@/network/messageIfs'
 import type {ConversationPage} from '@game/game/story/conversation'
+import type {NpcConversationFeature, NpcConversationUpdate, NpcHealerService, NpcUseData, NpcUseFeatureData, NpcVendorCatalogItem, SkillKey} from '@/network/messageIfs'
 import ConversationContent from './ConversationContent.vue'
 import {getLocale, t} from '@/i18n'
 import {GoldManager} from '@/gui/goldManager'
@@ -277,7 +281,7 @@ import {getItemDurabilityStatus, getItemTooltipData, type ItemDurabilityStatus} 
 const emit = defineEmits(['close'])
 withDefaults(defineProps<{active?: boolean}>(), {active: true})
 
-const featureLabels: Record<string, string> = {quests: 'story.journal.quests', chat: 'story.actOne.mineCamp.chat', vendor: 'vendor.vendor', sell: 'vendor.sell', repairer: 'vendor.repairer', crafting: 'vendor.crafting', enchanting: 'vendor.enchanting', banker: 'vendor.banker', healer: 'vendor.healer', trainer: 'vendor.trainer'}
+const featureLabels: Record<string, string> = {quests: 'story.journal.quests', chat: 'story.talk.title', vendor: 'vendor.vendor', sell: 'vendor.sell', repairer: 'vendor.repairer', crafting: 'vendor.crafting', enchanting: 'vendor.enchanting', banker: 'vendor.banker', healer: 'vendor.healer', trainer: 'vendor.trainer'}
 const categoryLabels: Record<string, string> = {weapons: 'vendor.weapons', bows: 'vendor.bows', stavesAndWands: 'vendor.stavesAndWands', armor: 'vendor.armor', metalArmor: 'vendor.metalArmor', leatherArmor: 'vendor.leatherArmor', jewels: 'vendor.jewels', resources: 'vendor.resources', potions: 'vendor.potions', food: 'vendor.food', ingredients: 'vendor.ingredients', trinkets: 'vendor.trinkets'}
 const itemTypeLocalizationSections: Record<string, string> = {W: 'weapons', A: 'armors', J: 'jewels', T: 'trinkets', R: 'resources'}
 const IGNORE_BACKDROP_CLICK_AFTER_OPEN_MS = 350
@@ -318,11 +322,9 @@ const dialogVisible = ref(false)
 const enchantingService = ref<'purification' | 'enchanting' | null>(null)
 const purificationDialog = ref<InstanceType<typeof NpcPurificationDialog> | null>(null)
 const npcData = ref<NpcUseData | null>(null)
-const questPage = ref<ConversationPage | null>(null)
-const conversationPage = computed(() => selectedFeature.value?.type === 'quests' ? questPage.value
-    : selectedFeature.value?.type === 'chat' ? selectedFeature.value.conversation : null)
-const questReplyPending = ref(false)
-const selectedFeatureIndex = ref(0)
+const pendingReply = ref<NpcConversationFeature | null>(null)
+const openTopic = ref<ConversationPage | null>(null)
+const selectedFeatureType = ref('')
 const selectedCategory = ref('')
 const selectedTrainerTab = ref<TrainerTab>('newSkills')
 const vendorPricePreview = ref<VendorPricePreview | null>(null)
@@ -350,7 +352,14 @@ const features = computed(() => {
     orderedFeatures.splice(orderedFeatures.indexOf(vendor) + 1, 0, sell)
     return orderedFeatures
 })
-const selectedFeature = computed<NpcUseFeatureData | null>(() => features.value[selectedFeatureIndex.value] ?? null)
+const selectedFeature = computed(() => features.value.find(feature => feature.type === selectedFeatureType.value))
+const chatOpening = computed(() => features.value.find(feature => feature.type === 'chat')?.conversation)
+const topicProgress = computed(() => {
+    const topics = chatOpening.value?.replies.filter(reply => reply.id !== 'leave')
+    if (!topics?.length) return null
+    return {read: topics.filter(topic => topic.read).length, total: topics.length}
+})
+const conversationPage = computed(() => openTopic.value ?? selectedFeature.value?.conversation)
 const vendorCategories = computed(() => {
     const {weapons = [], bows = [], stavesAndWands = [], metalArmor = [], leatherArmor = [], ...categories} = selectedFeature.value?.categories ?? {}
     const weaponsById = new Map([...weapons, ...bows, ...stavesAndWands].map(item => [item.cb, item]))
@@ -461,13 +470,12 @@ const getPreferredVendorCategory = () => {
         : vendorCategories.value[0]?.key ?? ''
 }
 
-const selectFeature = (index: number, remember: boolean = true) => {
-    const feature = features.value[index]
-    if (!feature) {
-        return
+const selectFeature = (feature: NpcUseFeatureData, remember: boolean = true) => {
+    if (feature.type !== 'chat') {
+        openTopic.value = null
+        if (pendingReply.value === 'chat') pendingReply.value = null
     }
-
-    selectedFeatureIndex.value = index
+    selectedFeatureType.value = feature.type
     selectedCategory.value = getPreferredVendorCategory()
     if (feature.type === 'banker' && npcData.value) {
         BankManager.clear()
@@ -630,11 +638,12 @@ const openDialog = (data: NpcUseData & {initialFeature?: string}) => {
     if (purificationDialog.value?.pendingAttempt) return
     enchantingService.value = null
     npcData.value = data
-    questPage.value = data.features.find(feature => feature.type === 'quests')?.conversation ?? null
-    questReplyPending.value = false
-    const storedFeature = data.initialFeature ?? (questPage.value ? 'quests' : localStorage.getItem(NPC_FEATURE_TAB_STORAGE_KEY))
-    const storedFeatureIndex = features.value.findIndex(feature => feature.type === storedFeature)
-    selectFeature(storedFeatureIndex >= 0 ? storedFeatureIndex : 0, false)
+    pendingReply.value = null
+    openTopic.value = null
+    const storedFeature = data.initialFeature ?? (data.features.some(feature => feature.type === 'quests')
+        ? 'quests' : localStorage.getItem(NPC_FEATURE_TAB_STORAGE_KEY))
+    const initial = features.value.find(feature => feature.type === storedFeature) ?? features.value[0]
+    if (initial) selectFeature(initial, false)
     openedAt.value = Date.now()
     dialogVisible.value = true
 }
@@ -646,8 +655,8 @@ function closeEnchantingService() {
 
 const closeDialog = () => {
     enchantingService.value = null
-    questPage.value = null
-    questReplyPending.value = false
+    pendingReply.value = null
+    openTopic.value = null
     hideItemOverlay()
     bankLoading.value = false
     BankManager.clear()
@@ -656,21 +665,45 @@ const closeDialog = () => {
 }
 
 function replyToConversation(reply: string) {
-    if (selectedFeature.value?.type === 'chat') {
-        closeDialog()
-        return
-    }
-    if (!npcData.value || questReplyPending.value) return
-    questReplyPending.value = true
-    NpcInteractionManager.replyToQuest(npcData.value.id, reply)
+    const feature = selectedFeature.value?.type
+    if (!npcData.value || pendingReply.value || (feature !== 'quests' && feature !== 'chat')) return
+    pendingReply.value = feature
+    NpcInteractionManager.replyToConversation(npcData.value.id, feature, reply)
 }
 
-function onQuestConversation(event: Event) {
-    const {npcId, page} = (event as CustomEvent<NpcQuestConversationData>).detail
-    if (!dialogVisible.value || !questReplyPending.value || npcData.value?.id !== npcId) return
-    questReplyPending.value = false
-    if (page) questPage.value = page
-    else closeDialog()
+function markTopicRead(id: string) {
+    if (!npcData.value || openTopic.value?.topicId !== id) return
+    const topic = chatOpening.value?.replies.find(reply => reply.id === id)
+    if (topic && !topic.read) NpcInteractionManager.markTopicRead(npcData.value.id, id)
+}
+
+function onNpcConversation(event: Event) {
+    const update = (event as CustomEvent<NpcConversationUpdate>).detail
+    if (!dialogVisible.value || npcData.value?.id !== update.npcId) return
+    const tabs = npcData.value.features
+    if ('readTopic' in update) {
+        for (const page of [chatOpening.value, openTopic.value]) {
+            const reply = page?.replies.find(item => item.id === update.readTopic)
+            if (reply) reply.read = true
+        }
+        return
+    }
+    const {feature, page, chat} = update
+    if (pendingReply.value !== feature) return
+    pendingReply.value = null
+    if (!page) return closeDialog()
+    if (feature === 'chat') {
+        openTopic.value = page.topicId ? page : null
+        if (openTopic.value) return
+    }
+    const tab = tabs.find(item => item.type === feature)
+    if (tab) tab.conversation = page
+    if (chat !== undefined) {
+        const index = tabs.findIndex(item => item.type === 'chat')
+        if (index >= 0) tabs.splice(index, 1)
+        if (chat) tabs.splice(1, 0, {type: 'chat', conversation: chat})
+        else if (selectedFeatureType.value === 'chat') selectedFeatureType.value = 'quests'
+    }
 }
 
 const onBackdropClick = () => {
@@ -691,13 +724,13 @@ const onBankUpdated = () => {
 }
 
 onMounted(() => {
-    window.addEventListener('ui:npc-quest-conversation', onQuestConversation)
+    window.addEventListener('ui:npc-conversation', onNpcConversation)
     window.addEventListener('ui:inventory-updated', refreshResourceInventoryCounts)
     window.addEventListener('ui:bank-updated', onBankUpdated)
 })
 
 onUnmounted(() => {
-    window.removeEventListener('ui:npc-quest-conversation', onQuestConversation)
+    window.removeEventListener('ui:npc-conversation', onNpcConversation)
     window.removeEventListener('ui:inventory-updated', refreshResourceInventoryCounts)
     window.removeEventListener('ui:bank-updated', onBankUpdated)
 })
@@ -708,6 +741,8 @@ defineExpose({openDialog})
 <style scoped>
 .npc-use-header { display: flex; width: 100%; align-items: center; gap: var(--space-sm); min-width: 0; }
 .npc-use-feature-tabs { display: flex; flex: 1; min-width: 0; overflow-x: auto; padding-bottom: var(--space-sm); margin-bottom: calc(-1 * var(--space-sm)); }
+.topic-progress { color: var(--teal); font-size: .9em; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.topic-progress.complete { color: var(--paper-dim); opacity: .75; }
 .npc-use-gold { display: inline-flex; flex: 0 0 auto; align-self: stretch; align-items: center; gap: var(--space-xs); margin-left: auto; padding: 0 var(--space-compact); background: var(--shadow-soft); font-size: 14px; text-shadow: 0 0 3px var(--black); white-space: nowrap; }
 .npc-use-gold .ui-gold-text-gradient { text-shadow: none; }
 .npc-use-gold img { width: 18px; height: 18px; object-fit: contain; }

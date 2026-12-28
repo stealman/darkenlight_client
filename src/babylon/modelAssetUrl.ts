@@ -1,5 +1,9 @@
 const sceneModelLods = new WeakMap<object, 2 | 3>()
 
+export function getSceneModelLod(scene: object) {
+    return sceneModelLods.get(scene) ?? 1
+}
+
 export function setSceneModelLod(scene: object, lod: 1 | 2 | 3) {
     if (lod === 1) sceneModelLods.delete(scene)
     else sceneModelLods.set(scene, lod)

@@ -12,7 +12,7 @@ import { GuiButtonsManager } from '@/gui/guiButtonsManager'
 import { GroundItemsManager } from '@/babylon/world/groundItemsManager'
 import { StaticsManager } from '@/babylon/world/statics/staticsManager'
 import { TreeManager } from '@/babylon/world/treeManager'
-import { CampBarrel, PlankPile } from '@/babylon/world/statics/objects/campObjects'
+import { StaticContainer, PlankPile } from '@/babylon/world/statics/objects/campObjects'
 import { CharacterManager } from '@/babylon/character/characterManager'
 import { MonsterManager } from '@/babylon/monsters/monsterManager'
 import { NpcManager } from '@/babylon/npc/npcManager'
@@ -371,10 +371,10 @@ export const Controller = {
     resolveLeftPressed(scene: Scene) {
         scene.createPickingRayToRef(scene.pointerX, scene.pointerY, this.hoverWorld, this.hoverRay, scene.activeCamera)
 
-        let prop: CampBarrel | PlankPile | null = null
+        let prop: StaticContainer | PlankPile | null = null
         let nearestDistance = Infinity
         for (const object of StaticsManager.visibleStatics) {
-            if (!(object instanceof CampBarrel)
+            if (!(object instanceof StaticContainer)
                 && !(object instanceof PlankPile && GuiButtonsManager.isPlankPileAvailable(object.position))) continue
             object.setPickBounds(this.hoverMin, this.hoverMax)
             const distance = this.getHoverBoxDistance()
@@ -389,8 +389,8 @@ export const Controller = {
             GuiButtonsManager.pushStone(stone)
         } else if (nest) {
             GuiButtonsManager.destroyMineNest(nest.target)
-        } else if (prop instanceof CampBarrel) {
-            GuiButtonsManager.openBarrel(prop)
+        } else if (prop instanceof StaticContainer) {
+            GuiButtonsManager.openContainer(prop)
         } else if (prop) {
             GuiButtonsManager.collectPlankPile(prop)
         } else {

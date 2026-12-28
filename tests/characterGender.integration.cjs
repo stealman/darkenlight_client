@@ -176,7 +176,7 @@ async function main() {
             if (npc.gender !== 'F' || !npc.model.equipSet.has('FACE')) throw new Error('Female NPC has wrong appearance')
             const body = () => npc.model.model.getChildMeshes().find(mesh => mesh.skeleton)
             const original = body().geometry
-            for (const bodyType of ['robe', 'tunic', 'steve']) {
+            for (const bodyType of ['sun-robe', 'sun-robe-forest', 'tunic', 'steve']) {
                 await NpcManager.addNpc({...data, bodyType})
                 if ((body().geometry === original) !== (bodyType === 'steve') || body().subMeshes[0].indexCount !== body().getTotalIndices()) {
                     throw new Error('NPC outfit swap left stale geometry')
@@ -225,10 +225,16 @@ async function main() {
             GMManager.processNpcDetails({id: 77001, name: 'Test NPC', gender: 'M', type: 'common',
                 bodyType: 'steve', spawn: {x: 10, z: 10}, equipment: {}, features: [], wanderingRange: 0})
         })
-        await page.locator('.npc-details-dialog-window select[aria-label="Body type"]').selectOption('F')
-        await page.locator('.npc-details-dialog-window select').filter({has: page.locator('option[value="robe"]')}).selectOption('robe')
-        await page.locator('.npc-details-dialog-window').getByRole('button', {name: 'Save', exact: true}).click()
-        assert.equal(await page.evaluate(() => window.__genderMessages.at(-1).d.data.bodyType), 'robe')
+        const npcDialog = page.locator('.npc-details-dialog-window')
+        const robeColors = npcDialog.getByLabel('Robe color')
+        await npcDialog.getByLabel('Body type', {exact: true}).selectOption('F')
+        assert.equal(await robeColors.count(), 0)
+        const npcOutfit = npcDialog.getByLabel('Outfit', {exact: true})
+        assert.equal(await npcOutfit.locator('option[value="robe"]').count(), 0)
+        await npcOutfit.selectOption('sun-robe')
+        await robeColors.selectOption('sun-robe-forest')
+        await npcDialog.getByRole('button', {name: 'Save', exact: true}).click()
+        assert.equal(await page.evaluate(() => window.__genderMessages.at(-1).d.data.bodyType), 'sun-robe-forest')
         assert.equal(await page.evaluate(() => window.__genderMessages.at(-1).d.data.gender), 'F')
         await page.evaluate(async () => {
             const {Connector} = await import('/src/network/connector.ts')

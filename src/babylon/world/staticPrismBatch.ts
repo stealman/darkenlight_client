@@ -1,3 +1,5 @@
+import {staticContainers, type ContainerModel} from '@game/world/statics/staticContainers'
+import {chestGeometry} from './statics/chestGeometry'
 import { Mesh, VertexData } from '@babylonjs/core'
 import type { Matrix, Scene, TransformNode, Vector2 } from '@babylonjs/core'
 import { barrelGeometry } from './statics/campProps'
@@ -73,15 +75,17 @@ function createFenceSpearGeometry() {
     return data
 }
 
-const stumpMaterials = new WeakMap<Scene, {material: ReturnType<typeof Materials.createBlockMat1>, contact: StaticTerrainContact}>()
+type ShapeMaterial = {material: ReturnType<typeof Materials.createBlockMat1>, contact: StaticTerrainContact}
+const stumpMaterials = new WeakMap<Scene, ShapeMaterial>()
+const containerMaterials = new WeakMap<Scene, ShapeMaterial>()
 const lowStumpMaterials = new WeakMap<Scene, ReturnType<typeof Materials.createBlockMat1>>()
 
-function createShapeBatch(name: string, getGeometry: () => VertexData | undefined, style?: 'prism' | 'stump') {
+function createShapeBatch(name: string, getGeometry: () => VertexData | undefined, style?: 'prism' | 'stump' | 'container') {
     return {
         prefab: null as Prefab | null,
         contact: null as StaticTerrainContact | null,
         geometry: undefined as VertexData | undefined,
-        variant: null as {material: ReturnType<typeof Materials.createBlockMat1>, contact: StaticTerrainContact} | null,
+        variant: null as ShapeMaterial | null,
 
         initialize(scene: Scene, parent: TransformNode, useContact: boolean) {
             const mesh = new Mesh(name, scene)
@@ -120,7 +124,8 @@ function createShapeBatch(name: string, getGeometry: () => VertexData | undefine
                 return
             }
             if (enabled && !this.variant) {
-                const shared = style === 'stump' ? stumpMaterials.get(scene) : undefined
+                const cache = style === 'stump' ? stumpMaterials : style === 'container' ? containerMaterials : undefined
+                const shared = cache?.get(scene)
                 const material = shared?.material ?? Materials.createBlockMat1(scene, style === 'prism')
                 material.maxSimultaneousLights = Materials.blockMat1!.maxSimultaneousLights
                 if (style === 'stump' && !shared) configureStumpSurface(material, treeBarkTextures(scene).color)
@@ -129,7 +134,7 @@ function createShapeBatch(name: string, getGeometry: () => VertexData | undefine
                     configureStaticBlockDamage(material, false)
                 }
                 this.variant = {material, contact}
-                if (style === 'stump' && !shared) stumpMaterials.set(scene, this.variant)
+                if (!shared) cache?.set(scene, this.variant)
             }
             mesh.material = enabled ? this.variant!.material : Materials.blockMat1!
             this.contact = enabled ? this.variant!.contact : null
@@ -187,17 +192,19 @@ export const StumpBatches = Array.from({length: STUMP_COUNT}, (_, slot) => {
     }, 'stump')
 })
 
-function createBarrelBatch(part: 'barrel' | 'lid') {
+function containerPart(model: ContainerModel, lid: boolean) {
     let data: VertexData | undefined
-    return createShapeBatch('campBarrel.' + part, () => {
-        const wood = part === 'lid' ? MaterialEnum1.WOOD_2.uv : MaterialEnum1.WOOD_1.uv
+    return createShapeBatch(model.style + (lid ? '.lid' : '.body'), () => {
+        const wood = lid ? MaterialEnum1.WOOD_2.uv : MaterialEnum1.WOOD_1.uv
         const iron = MaterialEnum1.STEEL_1.uv
-        return data ??= barrelGeometry(part, iron.x - wood.x, iron.y - wood.y)
-    })
+        return data ??= model.style === 'barrel'
+            ? barrelGeometry(lid ? 'lid' : 'barrel', iron.x - wood.x, iron.y - wood.y)
+            : chestGeometry(model, lid, wood, FrostmereCampWood.pale, iron)
+    }, 'container')
 }
 
-export const BarrelBodies = createBarrelBatch('barrel')
-export const BarrelLids = createBarrelBatch('lid')
+export const containerBatches = new Map(Array.from(staticContainers, ([id, model]) =>
+    [id, {body: containerPart(model, false), lid: containerPart(model, true)}] as const))
 
 const spearGeometry = createFenceSpearGeometry()
 export const FenceSpears = createShapeBatch('fenceSpears', () => spearGeometry)
@@ -205,8 +212,8 @@ export const FenceSpears = createShapeBatch('fenceSpears', () => spearGeometry)
 export const staticShapeCasters = [
     {batch: prismBatch, castsSunShadow: true},
     ...StumpBatches.map(batch => ({batch, castsSunShadow: true})),
-    {batch: BarrelBodies, castsSunShadow: true},
-    {batch: BarrelLids, castsSunShadow: true},
+    ...Array.from(containerBatches.values()).flatMap(({body, lid}) =>
+        [{batch: body, castsSunShadow: true}, {batch: lid, castsSunShadow: true}]),
     {batch: FenceSpears, castsSunShadow: true},
 ]
 

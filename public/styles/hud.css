@@ -144,15 +144,19 @@
 }
 
 #app[data-device="DESKTOP"] {
+    /* Center the gem on the rail and tuck the bar's square end beneath its bevel. */
+    #hud-dock > #action-buttons-1::before { left: 50%; }
+    #hud-dock > #action-buttons-1::after { top: -11px; }
     #hud-dock #hud-suppression {
         position: absolute;
-        inset: -8px calc(50% + 15px) auto 15px;
+        inset: -8px calc(50% + 5px) auto 15px;
         box-sizing: border-box;
         height: 8px;
         opacity: .75;
         pointer-events: auto;
         border: 1px solid var(--hud-mid);
-        border-radius: 3px;
+        border-right: 0;
+        border-radius: 3px 0 0 3px;
         box-shadow: 0 0 0 1px var(--hud-ink);
         overflow: hidden;
         background: var(--hud-ink);

@@ -9,7 +9,7 @@
         @backdrop-click="onBackdropClick"
         @close="closeDialog"
     >
-        <template #header>{{ t('container.barrel') }}</template>
+        <template #header>{{ t(ContainerManager.titleKey.value) }}</template>
         <BankPanel storage="container" />
     </GameDialog>
 </template>

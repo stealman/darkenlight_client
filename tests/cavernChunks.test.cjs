@@ -22,7 +22,10 @@ const waterLayout = load('cavernWaterLayout', {
 
 test('cavern ore follows live tiles without overwriting tree ground or shadows', () => {
     const {deposits} = load('../../server/darkenlight_server/src/world/oreDeposits')
-    const {CavernOreVeins} = load('cavernOreVeins', {'./terrainNoiseShader': load('terrainNoiseShader')})
+    const Lights = {staticLightFlickerTime: 0}
+    const {CavernOreVeins} = load('cavernOreVeins', {
+        './terrainNoiseShader': load('terrainNoiseShader'), '@/babylon/scene/lights': {Lights},
+    })
     const {TerrainStepField} = load('terrainStepField', {
         './fightSplatShader': load('fightSplatShader'),
         '@babylonjs/core': {
@@ -43,9 +46,14 @@ test('cavern ore follows live tiles without overwriting tree ground or shadows',
     const veins = new CavernOreVeins({}, new Set([floor]), field)
     const material = {AddUniform() {}, AttachAfterBind() {}, Fragment_Definitions() {}, Fragment_Before_FragColor() {}}
     veins.configureBlocks(material)
+    let oreTime
     const windowFor = mesh => {
         let window
-        material.AttachAfterBind(mesh, {setTexture() {}, setFloat4: (name, ...values) => { window = values }})
+        material.AttachAfterBind(mesh, {
+            setTexture() {},
+            setFloat4: (name, ...values) => { window = values },
+            setFloat: (name, value) => { if (name === 'oreTime') oreTime = value },
+        })
         return window
     }
     const map = [[{deposit: deposits[0]}], [{deposit: deposits[1]}]]
@@ -63,6 +71,10 @@ test('cavern ore follows live tiles without overwriting tree ground or shadows',
     veins.update(1001, map, bounds)
     assert.deepEqual(windowFor(floor), [left, top, size, 1001])
     const before = uploads
+    Lights.staticLightFlickerTime = 3.25
+    assert.deepEqual(windowFor(floor), [left, top, size, 1001])
+    assert.equal(oreTime, Lights.staticLightFlickerTime)
+    assert.equal(uploads, before)
     veins.update(1001, map, {...bounds, minX: -1})
     assert.equal(uploads, before)
     assert.deepEqual(windowFor(floor), [left, top, size, 1001])
@@ -281,6 +293,39 @@ test('cavern footprint height includes the highest part of a slope away from its
     sampleCavernGridRange(grid, 2.95, 4.9, 3.10, 5.1, acrossChunk)
     assert.ok(Math.abs(acrossChunk.max - 1.5) < 1e-6)
     assert.equal(acrossChunk.min, 0)
+})
+
+test('meltwater follows connected stone across chunk seams and fades away from the ice', () => {
+    const chunks = load('cavernChunks')
+    const decoration = load('cavernDecoration', {'./cavernChunks': chunks})
+    const {prepareRockyCavern} = loadCavernSurface(chunks, decoration)
+    const tiles = Array.from({length: 48}, (_, x) => Array(20).fill(x === 13 ? 'VOID' : 2))
+    for (const stone of [0, 1, 3]) {
+        const biomes = tiles.map((column, x) => column.map(() => x >= 14 && x < 30 ? 2 : stone))
+        const build = prepareRockyCavern({tiles, biomes, seed: 97035})
+        const samples = (minX, maxX) => {
+            const {positions, surface} = build('MEDIUM', {minX, maxX, minZ: 5, maxZ: 15}, true)
+            const values = new Map()
+            for (let i = 0; i < positions.length / 3; i++) {
+                if (surface[i * 4 + 2] !== 0) continue
+                const x = positions[i * 3]
+                if (!values.has(x)) values.set(x, [])
+                values.get(x).push(surface[i * 4 + 1])
+            }
+            return values
+        }
+        const left = samples(8, 32), right = samples(32, 38)
+        assert.deepEqual(left.get(31.5), right.get(31.5))
+        assert.equal(Math.max(...left.get(10)), 0, 'wall separates the dry corridor')
+        assert.equal(Math.max(...left.get(29)), 0, 'ice keeps its own surface')
+        for (const x of [30, 31, 32]) {
+            const wet = left.get(x) ?? right.get(x)
+            assert.ok(wet.filter(v => v > 1.2).length > wet.length / 2)
+        }
+        assert.ok(Math.max(...right.get(33)) > Math.max(...right.get(34)))
+        assert.ok(Math.max(...right.get(34)) > 0)
+        assert.equal(Math.max(...right.get(35)), 0)
+    }
 })
 
 test('cavern randomization preserves the baseline at 5 and controls all five generated features', () => {

@@ -1,6 +1,6 @@
 import { Utils } from '@/utils/utils'
 import { MyPlayer } from '@/data/myPlayer'
-import type { NpcSaleOffer } from './messageIfs'
+import type { NpcConversationFeature, NpcSaleOffer } from './messageIfs'
 
 export interface Message {
     t: number
@@ -717,9 +717,10 @@ export class ConversationReplyMsg implements Message {
     constructor(public d: {reply: string}) {}
 }
 
-export class NpcQuestReplyMsg implements Message {
+export class NpcConversationReplyMsg implements Message {
     t = 53
-    constructor(public d: {id: number, reply: string}) {}
+    constructor(public d: {id: number, feature: NpcConversationFeature, reply: string}
+        | {id: number, feature: 'chat', readTopic: string}) {}
 }
 
 export class CollectPlankPileMsg implements Message {

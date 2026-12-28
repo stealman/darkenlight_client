@@ -3,11 +3,14 @@
 import { Document, NodeIO } from '@gltf-transform/core'
 import { prune, simplify } from '@gltf-transform/functions'
 import { MeshoptSimplifier } from 'meshoptimizer'
-import { makeAtlas, mailUV } from './outfitAtlas.mjs'
+import { makeAtlas, mailUV, maleRobeAtlas } from './outfitAtlas.mjs'
 
 const io = new NodeIO()
 const dir = 'public/models/human/'
-const tiles = { mail: [1024, 0], plate: [0, 1024], leather: [1024, 1024], robe: [256, 512], tunic: [512, 512] }
+const tiles = {
+    mail: [1024, 0], plate: [0, 1024], leather: [1024, 1024],
+    boots: [256, 512], tunic: [512, 512], 'sun-robe': [0, 768],
+}
 const clamp = (v) => Math.min(1, Math.max(0, v))
 const weights = (bone, secondary = 0, amount = 0) => [
     [bone, secondary, 0, 0],
@@ -39,11 +42,36 @@ function mailPanels(primitive) {
     return panel
 }
 
+// Start at the cuffs and walk the two sleeve UV islands. Give coincident
+// vertices on the shoulder seams the same deformation on either island.
+function maleRobeSleeves(primitive) {
+    const positions = primitive.getAttribute('POSITION')
+    const indices = primitive.getIndices().getArray()
+    const sleeves = new Set()
+    const keys = []
+    for (let i = 0; i < positions.getCount(); i++) {
+        const [x, y, z] = positions.getElement(i, [])
+        if (Math.abs(x) > 0.23 && y < 0.60) sleeves.add(i)
+        keys.push([x, y, z].map(value => Math.round(value * 1e6)).join(','))
+    }
+    let size
+    do {
+        size = sleeves.size
+        for (let i = 0; i < indices.length; i += 3) {
+            const a = indices[i], b = indices[i + 1], c = indices[i + 2]
+            if (sleeves.has(a) || sleeves.has(b) || sleeves.has(c)) sleeves.add(a).add(b).add(c)
+        }
+    } while (sleeves.size !== size)
+    const sleevePositions = new Set(Array.from(sleeves, index => keys[index]))
+    return keys.map(key => sleevePositions.has(key))
+}
+
 class Tailor {
     constructor(doc, female, style) {
         this.doc = doc
         this.female = female
         this.style = style
+        this.maleRobe = style === 'sun-robe' && !female
         this.cx = female ? 0.115 : -0.046
         this.data = { POSITION: [], NORMAL: [], TEXCOORD_0: [], JOINTS_0: [], WEIGHTS_0: [] }
         this.indices = []
@@ -62,7 +90,8 @@ class Tailor {
     upper(primitive) {
         const get = (kind, i) => primitive.getAttribute(kind).getElement(i, [])
         const ids = new Map()
-        const full = ['tunic', 'robe'].includes(this.style)
+        const sun = this.style === 'sun-robe'
+        const tunic = this.style === 'tunic'
         const index = primitive.getIndices()
         for (let i = 0; i < index.getCount(); i += 3) {
             const tri = [0, 1, 2].map((k) => index.getScalar(i + k))
@@ -71,7 +100,8 @@ class Tailor {
                 tri.every((j) => {
                     const [, y] = get('POSITION', j)
                     const arm = get('JOINTS_0', j).some((b, k) => b >= 2 && b < 8 && get('WEIGHTS_0', j)[k] > 0.1)
-                    if (full) return !(arm && y < 4.08) && y < 5.12
+                    if (sun) return !arm || y >= 3.31
+                    if (tunic) return !(arm && y < 4.08) && y < 5.12
                     return y < 3.33 && !arm
                 })
             )
@@ -107,13 +137,23 @@ class Tailor {
                             w[0] = 1
                         }
                     }
-                    if (full && arm && pos[1] > 3.92) {
-                        pos[0] = this.cx + (pos[0] - this.cx) * 0.64
+                    if (tunic && arm && pos[1] > 3.92) {
+                        // Tuck the retained forearm into the cuff in the same joint space.
                         const axis = (this.female ? 0.745 : 1.04) * Math.sign(pos[2])
+                        pos[0] = this.cx + (pos[0] - this.cx) * 0.64
                         pos[2] = axis + (pos[2] - axis) * 0.61
                     }
+                    if (sun && arm && pos[1] > 3.12) {
+                        // Keep the hidden end of the forearm inside the cuff.
+                        const tuck = clamp((pos[1] - 3.12) / 0.25)
+                        const axis = (this.female ? 0.9 : 1.14) * Math.sign(pos[2])
+                        pos[0] += (this.cx - pos[0]) * tuck * 0.64
+                        pos[2] += (axis - pos[2]) * tuck * 0.64
+                        pos[1] = Math.min(pos[1], 3.36)
+                    }
                     const [u, v] = get('TEXCOORD_0', j)
-                    ids.set(j, this.point(pos, get('NORMAL', j), [(u + Number(this.female)) * 0.25, v * 0.25], [joints, w]))
+                    const uv = this.maleRobe ? [u * 0.5, v * 0.5] : [(u + Number(this.female)) * 0.25, v * 0.25]
+                    ids.set(j, this.point(pos, get('NORMAL', j), uv, [joints, w]))
                 }
                 this.indices.push(ids.get(j))
             }
@@ -123,7 +163,9 @@ class Tailor {
     // Profiles proceed bottom to top: height, depth, width, texture row,
     // horizontal centre, lateral distance from centre, bone weights.
     surface(rows, sides = 12, sign = 1, shape = null) {
-        const [tx, ty] = tiles[this.style]
+        const [tx, ty] = this.maleRobe ? maleRobeAtlas.boots : tiles[this.style === 'sun-robe' ? 'boots' : this.style]
+        const atlasWidth = this.maleRobe ? maleRobeAtlas.width : 2048
+        const atlasHeight = this.maleRobe ? maleRobeAtlas.height : 2048
         let prev
         rows.forEach(([y, rx, rz, v, x = this.cx, z = 0, binding = single], row) => {
             const ring = []
@@ -136,7 +178,7 @@ class Tailor {
                 let b = binding
                 if (shape) [p, n, b] = shape(p, n, b, row, a)
                 const length = Math.hypot(...n)
-                const uv = [(tx + 3 + (250 * k) / sides) / 2048, (ty + v) / 2048]
+                const uv = [(tx + 3 + (250 * k) / sides) / atlasWidth, (ty + v) / atlasHeight]
                 const id = this.point(
                     p,
                     n.map((t) => t / length),
@@ -201,7 +243,7 @@ class Tailor {
         for (const index of primitive.getIndices().getArray()) this.indices.push(first + index)
     }
 
-    legs(short = false) {
+    legs() {
         const f = this.female,
             x = this.cx
         for (const sign of [-1, 1]) {
@@ -231,31 +273,80 @@ class Tailor {
                 [2.4, 0.422, width * 1.14, 88, x, z - 0.05, weights(thigh)],
                 [2.69, 0.45, width * 1.21, 70, x, z - 0.086, weights(thigh, 0, 0.12)],
             ]
-            if (short) {
+            if (this.style === 'sun-robe') {
                 rows.length = 9
-                rows[8] = [1.05, 0.212, width * 0.64, 209, ankle, boot - 0.026, leg]
+                rows[8] = [1.30, 0.212, width * 0.64, 209, ankle, boot - 0.026, leg]
             }
             this.surface(rows, 12, sign)
         }
     }
 
-    coat() {
+    sunRobe(primitive) {
+        const first = this.data.POSITION.length / 3
+        const get = (kind, i) => primitive.getAttribute(kind).getElement(i, [])
+        const [tx, ty] = this.maleRobe ? maleRobeAtlas.cloth : tiles['sun-robe']
+        const atlasWidth = this.maleRobe ? maleRobeAtlas.width : 2048
+        const atlasHeight = this.maleRobe ? maleRobeAtlas.height : 2048
+        const maleSleeves = this.maleRobe ? maleRobeSleeves(primitive) : null
+        const width = this.female ? 4.65 : 5
+        const depth = this.female ? 4.45 : 4.76
+        const kneeBlendStart = this.female ? 2.03 : 1.86
+        const waist = this.female ? 0.69 : 0.668
+        const shoulder = this.female ? 0.885 : 0.89
+        const sleeveLength = this.female ? 0.27 : 0.288
+        for (let i = 0; i < primitive.getAttribute('POSITION').getCount(); i++) {
+            const [x, y, z] = get('POSITION', i)
+            const [nx, ny, nz] = get('NORMAL', i)
+            const [u, v] = get('TEXCOORD_0', i)
+            const lateral = Math.abs(x)
+            // Separate the sleeves from the skirt and keep the shoulder cape on the torso.
+            const sleeve = maleSleeves
+                ? (maleSleeves[i] ? clamp((0.86 - y) / 0.105) : 0)
+                : clamp((lateral - (0.082 + 0.34 * (0.79 - y))) / 0.018)
+                    * clamp((y - 0.53) / 0.019) * clamp((0.875 - y) / 0.052)
+            const yScale = y < waist ? 2.88 / waist : y < shoulder ? 1.44 / (shoulder - waist) : 0.34 / (1 - shoulder)
+            const torsoY = y < waist ? 0.60 + y * yScale
+                : y < shoulder ? 3.48 + (y - waist) * yScale : 4.92 + (y - shoulder) * yScale
+            const sleeveProgress = (0.84 - y) / sleeveLength
+            const cuff = clamp(sleeveProgress)
+            const sleeveY = 4.69 - 1.48 * (this.maleRobe ? sleeveProgress : cuff)
+            const sleeveFit = (this.female ? -0.07 : -0.13) * cuff
+            const height = torsoY + (sleeveY - torsoY) * sleeve
+            const cuffDepth = 0.15 * cuff
+            const position = [this.cx + (z + 0.012) * depth - cuffDepth * sleeve, height, -x * width - Math.sign(x) * sleeveFit * sleeve]
+            const normal = [nz / depth, ny / (yScale + ((this.female ? 5.48 : 1.48 / sleeveLength) - yScale) * sleeve), -nx / width]
+            const normalLength = Math.hypot(...normal)
+            let binding
+            if (sleeve > 0) {
+                const upper = x > 0 ? 2 : 5
+                const forearm = clamp((4.12 - height) / 0.52)
+                binding = [[0, upper, upper + 1, 0], [1 - sleeve, sleeve * (1 - forearm), sleeve * forearm, 0]]
+            } else {
+                const left = clamp(0.5 + x * 4.6)
+                // Fade out the hip above the knee so both thighs and shins
+                // fit in the four weights available to each hem vertex.
+                if (height >= kneeBlendStart) {
+                    const leg = clamp((3.3 - height) / (3.3 - kneeBlendStart))
+                    binding = [[0, 8, 11, 0], [1 - leg, leg * left, leg * (1 - left), 0]]
+                } else {
+                    const shin = 0.94 * clamp((kneeBlendStart - height) / 0.62)
+                    binding = [[8, 9, 11, 12], [(1 - shin) * left, shin * left, (1 - shin) * (1 - left), shin * (1 - left)]]
+                }
+            }
+            const uv = [(tx + 0.5 + u * 255) / atlasWidth, (ty + 0.5 + v * 255) / atlasHeight]
+            this.point(position, normal.map(value => value / normalLength), uv, binding)
+        }
+        for (const index of primitive.getIndices().getArray()) this.indices.push(first + index)
+    }
+
+    tunic() {
         const f = this.female,
             w = f ? 0.88 : 1
-        const gown = this.style === 'robe'
-        const rows = gown
-            ? [
-                  [0.785, 0.745, 1.13, 150],
-                  [0.84, 0.75, 1.12, 146],
-                  [1.08, 0.72, 1.08, 121],
-                  [1.85, 0.637, 0.96, 100],
-                  [2.65, 0.58, 0.848, 75],
-              ]
-            : [
-                  [2.34, 0.66, 0.98, 150],
-                  [2.43, 0.647, 0.966, 146],
-                  [2.69, 0.61, 0.898, 121],
-              ]
+        const rows = [
+            [2.34, 0.66, 0.98, 150],
+            [2.43, 0.647, 0.966, 146],
+            [2.69, 0.61, 0.898, 121],
+        ]
         const count = rows.length
         rows.push(
             [3.06, 0.573, 0.835, 95],
@@ -280,19 +371,8 @@ class Tailor {
                 p[2] += fold * sin(a)
                 n[2] += 0.3 * sin(10 * a) * cos(a)
                 const side = Math.max(0, Math.min(1, 0.5 - 0.99 * sin(a)))
-                const pull = gown ? 0.89 : 0.5
-                const t = pull * Math.min(1, (3.1 - p[1]) * 1.15)
-                // Let the hem follow the shins, including knee flexion in a stride.
-                b =
-                    gown && i < 3
-                        ? [
-                              [0, 9, 12, 0],
-                              [1 - t, t * side, t * (1 - side), 0],
-                          ]
-                        : [
-                              [0, 8, 11, 0],
-                              [1 - t, t * side, t * (1 - side), 0],
-                          ]
+                const t = 0.5 * Math.min(1, (3.1 - p[1]) * 1.15)
+                b = [[0, 8, 11, 0], [1 - t, t * side, t * (1 - side), 0]]
             }
             return [p, n, b]
         })
@@ -414,9 +494,10 @@ async function writeGreaves(style, primitive) {
     }
 }
 
-const legSource = async (name) => (await io.read('tools/' + name + '-legs.glb')).getRoot().listMeshes()[0].listPrimitives()[0]
-const armor = { plate: await legSource('plate'), mail: await legSource('chain'), leather: await legSource('leather') }
-await makeAtlas(armor, tiles)
+const wardrobeSource = async (name) => (await io.read('tools/' + name + '.glb')).getRoot().listMeshes()[0].listPrimitives()[0]
+const armor = { plate: await wardrobeSource('plate-legs'), mail: await wardrobeSource('chain-legs'), leather: await wardrobeSource('leather-legs') }
+const sunRobes = { female: await wardrobeSource('sun-robe'), male: await wardrobeSource('sun-robe-male') }
+await makeAtlas(armor, tiles, sunRobes)
 await MeshoptSimplifier.ready
 for (const [style, primitive] of Object.entries(armor)) await writeGreaves(style, primitive)
 for (const sex of ['male', 'female']) {
@@ -424,12 +505,16 @@ for (const sex of ['male', 'female']) {
     const root = doc.getRoot()
     const base = root.listNodes().find((n) => n.getMesh())
     const src = base.getMesh().listPrimitives()[0]
-    for (const style of Object.keys(tiles)) {
+    for (const style of [...Object.keys(armor), 'tunic', 'sun-robe']) {
         const t = new Tailor(doc, sex === 'female', style)
         t.upper(src)
-        if (armor[style]) t.armoredLegs(armor[style])
-        else t.legs(style === 'robe')
-        if (style === 'robe' || style === 'tunic') t.coat()
+        if (armor[style]) {
+            t.armoredLegs(armor[style])
+        } else {
+            t.legs()
+            if (style === 'sun-robe') t.sunRobe(sunRobes[sex])
+            else t.tunic()
+        }
         t.finish(base.getSkin())
     }
     base.dispose()

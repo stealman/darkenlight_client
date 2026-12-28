@@ -29,7 +29,7 @@ import { StaticsManager } from '@/babylon/world/statics/staticsManager'
 import { BuildingManager } from '@/babylon/world/buildings/buildingManager'
 import { WorldRenderer } from '@/babylon/world/worldRenderer'
 import { TerrainManager } from '@/babylon/world/terrainManager'
-import { cavernTerrainRows } from '@game/world/cavernTerrain'
+import { cavernTerrainForType } from '@game/world/cavernTerrain'
 import type { StaticObject } from '@/babylon/world/statics/objects/baseStaticObject'
 import { CharacterActions } from '@/data/actions/characterActions'
 import { characterHeadMatrix, getCharacterHeadType, loadCharacterHead } from './characterHead'
@@ -870,7 +870,9 @@ export class CharacterModel implements EquipBearer {
         const block = map?.[x]?.[z]
         const onSnow = !Lights.indoor && map && block?.snowed && !block.shallowWater && !block.deepWater
             && !WorldRenderer.snowCoverMask.has(x * map.length + z)
-        const onIce = Lights.indoor && block?.type === cavernTerrainRows[2].floor.id && !this.parent.dead
+        const terrain = Lights.indoor && block ? cavernTerrainForType(block.type) : undefined
+        this.outfit?.environment?.update(terrain?.biome, timeRate)
+        const onIce = terrain?.biome === 2 && terrain.kind === 'floor' && !this.parent.dead
         let offset = 0
         if ((onSnow || onIce)
             && !BuildingManager.getFloorHeightAtTile(x, z)

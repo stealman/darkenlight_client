@@ -307,7 +307,7 @@ test('Ice Cavern supports both boots without moving the player or applying the o
         '@/babylon/world/buildings/buildingManager': {BuildingManager: {getFloorHeightAtTile: () => 0}},
         '@/babylon/world/statics/staticsManager': {StaticsManager: {getWalkableHeightAtPoint: () => platform}},
         '@/babylon/world/terrainManager': {TerrainManager: {currentCavern: {sampleWalkSurface: (x, z) => .06 + slope * z}}},
-        '@game/world/cavernTerrain': {cavernTerrainRows: [null, null, {floor: {id: 56}}]},
+        '@game/world/cavernTerrain': loadModule('../../../server/darkenlight_server/src/world/cavernTerrain.ts', {}),
     })
     try {
         const node = new core.TransformNode('actor', scene)
@@ -325,6 +325,9 @@ test('Ice Cavern supports both boots without moving the player or applying the o
             deathSink: 0, deathSinkTarget: 0, checkActiveStepSound() {}, isActive: () => true,
             advanceAnimationBlend() {}, sittingIdleAnim: {},
         })
+        const {CharacterEnvironment} = loadModule('babylon/character/characterEnvironment.ts', {'@babylonjs/core': core})
+        const environment = new CharacterEnvironment()
+        model.outfit = {environment}
         for (const sign of [1, -1]) {
             slope = sign * .2
             for (let frame = 0; frame < 5; frame++) {
@@ -335,17 +338,29 @@ test('Ice Cavern supports both boots without moving the player or applying the o
                 assert.equal(MyPlayer.myChar.pos.y, .06)
             }
         }
+        assert.ok(Math.abs(environment.bootFrost - 0.1) < 1e-6)
+        model.resolveModelHeight(9)
+        assert.equal(environment.bootFrost, 1)
         platform = 1
         model.resolveModelHeight(0)
         assert.equal(body.position.y, 0)
         platform = 0
+        block.type = 53
+        model.resolveModelHeight(5)
+        assert.equal(environment.bootFrost, 0.5)
+        block.type = 56
+        model.resolveModelHeight(2)
+        assert.equal(environment.bootFrost, 0.7)
+        model.resolveModelHeight(5)
+        assert.equal(environment.bootFrost, 1)
         block.type = 53
         model.resolveModelHeight(0)
         assert.equal(body.position.y, 0)
         block.snowed = true
         Lights.indoor = false
         block.type = 3
-        model.resolveModelHeight(0)
+        model.resolveModelHeight(10)
+        assert.equal(environment.bootFrost, 0)
         assert.equal(body.position.y, -.025)
     } finally { engine.dispose() }
 })

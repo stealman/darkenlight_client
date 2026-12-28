@@ -1,5 +1,6 @@
 import {RawTexture, Texture, type AbstractMesh, type Scene} from '@babylonjs/core'
 import type {CustomMaterial, PBRCustomMaterial} from '@babylonjs/materials'
+import {Lights} from '@/babylon/scene/lights'
 import type {MapBlock} from '@/data/worldDataManager'
 import type {CavernBounds} from './rockyCavernSurface'
 import type {TerrainStepField} from './terrainStepField'
@@ -53,7 +54,8 @@ const veinShader = `
         vec2 seed = tile + oreWindow.w;
         float angle = terrainHash(seed) * 3.141593;
         vec2 p = mat2(cos(angle), sin(angle), -sin(angle), cos(angle)) * local;
-        vec2 shift = vec2(terrainHash(seed + 11.0), terrainHash(seed - 23.0)) * 31.0;
+        vec2 variation = vec2(terrainHash(seed + 11.0), terrainHash(seed - 23.0));
+        vec2 shift = variation * 31.0;
         float grit = terrainProceduralNoise(p * 57.0 + shift);
         vec2 bend = vec2(terrainProceduralNoise(p * 6.0 + shift), terrainProceduralNoise(p * 8.0 - shift)) - 0.5;
         vec2 q = p + bend * 0.115 + (grit - 0.5) * 0.018;
@@ -74,7 +76,18 @@ const veinShader = `
         oreCoverage = fade * max(fill, inclusion) * mix(0.75, 1.0, flecks);
         vec3 mineral = ore.rgb * ore.rgb * (0.55 + grit * 0.75 + flecks * 0.78) * stoneGrain;
         albedo = mix(albedo * (1.0 - rim * fade * 0.88), mineral, oreCoverage);
-        oreGlow = mineral * oreCoverage * (0.16 + ore.a * 0.12);
+        // Sweep along the main fracture, with a soft tail and brighter mineral flecks.
+        float interval = mix(4.2, 6.8, variation.x);
+        float age = fract(oreTime / interval + variation.y) * interval / 0.72;
+        float glint = 0.0;
+        if (age < 1.0) {
+            float travel = q.x - mix(-0.55, 0.55, age);
+            float core = 1.0 - smoothstep(0.0, 0.085 + pixel, abs(travel));
+            float tail = 1.0 - smoothstep(0.0, 0.21, abs(travel + 0.065));
+            float envelope = smoothstep(0.0, 0.18, age) * (1.0 - smoothstep(0.78, 1.0, age));
+            glint = envelope * (core * (0.34 + 0.32 * flecks) + tail * 0.085);
+        }
+        oreGlow = mineral * oreCoverage * (0.007 + ore.a * 0.005 + glint);
         n = normalize(n + vec3(bend.x, 0.0, bend.y) * oreCoverage * 0.4);
     }
 `
@@ -142,12 +155,14 @@ export class CavernOreVeins {
     private bind(material: PBRCustomMaterial | CustomMaterial) {
         if (!this.steps) material.AddUniform('oreField', 'sampler2D', null)
         material.AddUniform('oreWindow', 'vec4', null)
+        material.AddUniform('oreTime', 'float', null)
         const attach = material.AttachAfterBind.bind(material)
         material.AttachAfterBind = (mesh, effect) => {
             attach(mesh, effect)
             const enabled = this.tiles.length && mesh && this.surfaces.has(mesh)
             if (!this.steps) effect.setTexture('oreField', this.texture ?? null)
             effect.setFloat4('oreWindow', this.left, this.top, enabled ? this.size : 0, this.worldId)
+            if (enabled) effect.setFloat('oreTime', Lights.staticLightFlickerTime)
         }
     }
 

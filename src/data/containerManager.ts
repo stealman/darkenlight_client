@@ -1,3 +1,5 @@
+import {ref} from 'vue'
+import type {ContainerModel} from '@game/world/statics/staticContainers'
 import {Item} from '@/data/items/item'
 import {InventoryManager} from '@/data/inventoryManager'
 import {Connector} from '@/network/connector'
@@ -9,7 +11,11 @@ export const ContainerManager = {
     items: [] as Item[],
     capacity: 100,
 
-    open(containerId: string) {
+    titleKey: ref('container.barrel'),
+
+    open(containerId: string, style: ContainerModel['style']) {
+        this.titleKey.value = style === 'barrel' ? 'container.barrel'
+            : style === 'rough' || style === 'braced' ? 'container.crate' : 'container.chest'
         this.containerId = containerId
         this.items = []
         this.emitUpdated()

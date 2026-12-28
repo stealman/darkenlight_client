@@ -7,6 +7,7 @@ import { Utils } from '@/utils/utils'
 import { CHARACTER_COLLISION_WIDTH } from '@game/game/mechanics/constants'
 import { resolveGuardUniform, type GuardUniform } from '@game/npc/guardUniform'
 import type { GuardMetadata } from '@game/npc/npc'
+import { isNpcRobeBodyType } from '@game/npc/npcRobe'
 import { handToolById } from '@game/world/handTools'
 
 type NpcEquipmentItem = {
@@ -18,7 +19,7 @@ type NpcEquipment = Partial<Record<'head' | 'arms' | 'legs' | 'body' | 'weapon' 
 
 export class Npc extends Character {
     override get outfit(): Outfit {
-        return this.bodyType === 'tunic' || this.bodyType === 'robe' ? this.bodyType : 'equipment'
+        return this.bodyType === 'tunic' || isNpcRobeBodyType(this.bodyType) ? this.bodyType : 'equipment'
     }
 
     override get rendersHelmet(): boolean {

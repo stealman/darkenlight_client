@@ -1,3 +1,4 @@
+import {CONTAINER_USE_RANGE, staticContainers} from '@game/world/statics/staticContainers'
 import { WOODEN_PIER_STATIC_ID, type WoodenPierMetadata } from '@game/world/statics/woodenPier'
 import { WoodenPier } from './objects/woodenPier'
 import { createStaticVariation } from './staticVariation'
@@ -9,7 +10,7 @@ import { WorldRenderer } from '@/babylon/world/worldRenderer'
 import { fittedBlockUV, FrostmereCampWood, MaterialEnum1, MaterialEnumTrans, TerrainEnum1 } from '@/babylon/materials'
 import { MapBlock, WorldDataManager } from '@/data/worldDataManager'
 import { BuildingManager } from '@/babylon/world/buildings/buildingManager'
-import { BarrelLids, staticShapeBatches } from '@/babylon/world/staticPrismBatch'
+import { staticShapeBatches } from '@/babylon/world/staticPrismBatch'
 import { resolveCemeteryFenceCorners, type CemeteryFenceMetadata } from '@game/world/statics/cemeteryFence'
 import { WALKABLE_BLOCK_MAX_OVERHANG, walkableBlockMarginDepth } from '@game/world/statics/walkableBlock'
 import { ViewportManager } from '@/utils/viewport'
@@ -38,12 +39,14 @@ import { RuinObject, type RuinMetadata } from './objects/ruins'
 import { primitiveCampInfo, type PrimitiveCampMetadata } from '@game/world/statics/primitiveCamp'
 import { FROSTMERE_CAMP } from '@game/world/statics/frostmereCamp'
 import { PrimitiveCampObject } from './objects/primitiveCamp'
+import { humanRemains } from '@game/world/statics/humanRemains'
+import { HumanRemains, RemainsBatches } from './objects/humanRemains'
 import { PrimitiveCampBatches } from './primitiveCampBatches'
 import { StaticFireBatches } from '@/babylon/world/statics/staticFireBatches'
 import { WalkableBlock, WalkableBlockMetadata } from '@/babylon/world/statics/objects/walkableBlock'
 import { CollisionGrid } from '@/babylon/world/collisionGrid'
 import {
-    CampBarrel,
+    StaticContainer,
     CampBench,
     CampFence,
     CampFenceMetadata,
@@ -134,8 +137,8 @@ export const StaticsManager = {
     dungeonEntrances: new Set<StoneEntrance>(),
     walkableObjectsByTile: new Map<string, StaticObject>(),
     benchesByTile: new Map<string, StaticObject[]>(),
-    activeBarrel: null as CampBarrel | null,
-    animatingBarrels: new Set<CampBarrel>(),
+    activeContainer: null as StaticContainer | null,
+    animatingContainers: new Set<StaticContainer>(),
     deletePreviewObjects: new Set<StaticObject>(),
     objectsRevision: ref(0),
     previewTile: null as {x: number, z: number, revision: number, types?: Set<number>, selected: StaticObject | null} | null,
@@ -148,8 +151,10 @@ export const StaticsManager = {
     mineNestDust: new Set<ParticleSystem>(),
 
     primitiveCamp: null as PrimitiveCampBatches | null,
+    remains: null as RemainsBatches | null,
 
     initialize(scene: Scene) {
+        this.remains = new RemainsBatches(WorldRenderer.worldParentNode!)
         this.primitiveCamp = new PrimitiveCampBatches(scene, WorldRenderer.worldParentNode!,
             (mesh, castsShadows) => {
                 if (mesh.layerMask !== 0) Lights.registerSharedLightMesh(mesh)
@@ -319,7 +324,6 @@ export const StaticsManager = {
             case 303: this.allStatics.push(new LogPile(obj.tp, pos,
                 fittedBlockUV(FrostmereCampWood.dark), fittedBlockUV(FrostmereCampWood.pale), obj.meta as CampObjectMetadata)); break
             case 304: this.allStatics.push(new SupplyCrate(obj.tp, pos, MaterialEnum1.WOOD_2.uv, MaterialEnum1.WOOD_3.uv, obj.meta as CampObjectMetadata)); break
-            case 305: this.allStatics.push(new CampBarrel(obj.tp, pos, obj.meta as CampObjectMetadata)); break
             case 306: this.allStatics.push(new HayStack(obj.tp, pos, MaterialEnum1.HAY.uv)); break
             case 307: this.allStatics.push(new StumpWithAxe(obj.tp, pos, obj.meta as CampObjectMetadata)); break
             case 311: this.allStatics.push(new Stump(obj.tp, pos)); break
@@ -357,10 +361,15 @@ export const StaticsManager = {
                 obj.meta as CemeteryEmberBowlMetadata,
             )); break
             default: {
+                if (staticContainers.has(obj.tp)) {
+                    this.allStatics.push(new StaticContainer(obj.tp, pos, obj.meta as CampObjectMetadata))
+                    break
+                }
                 const ruin = ruinInfo.get(obj.tp)
                 if (ruin) this.allStatics.push(new RuinObject(ruin.id, pos, obj.meta as RuinMetadata))
                 const camp = primitiveCampInfo.get(obj.tp)
                 if (camp) this.allStatics.push(new PrimitiveCampObject(camp.id, pos, obj.meta as PrimitiveCampMetadata))
+                if (humanRemains.has(obj.tp)) this.allStatics.push(new HumanRemains(obj.tp, pos, (obj.meta as CampObjectMetadata)?.facing))
                 break
             }
         }
@@ -523,10 +532,10 @@ export const StaticsManager = {
                 }
                 this.deletePreviewObjects.delete(obj)
                 if (obj instanceof Shrub && this.shrubs.delete(obj)) this.shrubSnowRevision++
-                if (obj instanceof CampBarrel) {
+                if (obj instanceof StaticContainer) {
                     obj.clearRenderMatrices()
-                    this.animatingBarrels.delete(obj)
-                    if (this.activeBarrel === obj) this.activeBarrel = null
+                    this.animatingContainers.delete(obj)
+                    if (this.activeContainer === obj) this.activeContainer = null
                 }
                 if (obj instanceof StoneEntrance) this.dungeonEntrances.delete(obj)
                 for (const [tile, walkable] of this.walkableObjectsByTile) {
@@ -619,8 +628,8 @@ export const StaticsManager = {
         this.dungeonEntrances.clear()
         this.walkableObjectsByTile.clear()
         this.benchesByTile.clear()
-        this.activeBarrel = null
-        this.animatingBarrels.clear()
+        this.activeContainer = null
+        this.animatingContainers.clear()
         this.deletePreviewObjects.clear()
         this.previewTile = null
         this.objectsRevision.value++
@@ -629,30 +638,23 @@ export const StaticsManager = {
 
     onFrame(timeRate: number, time: number) {
         this.stoneObstacles?.onFrame(time)
-        const closest = MyPlayer.myChar
-            ? this.getClosestStaticInDistance(305, MyPlayer.myChar.pos, 2)
-            : null
-        const activeBarrel = closest instanceof CampBarrel && typeof closest.status?.containerId === 'string'
-            ? closest
-            : null
-        if (activeBarrel !== this.activeBarrel) {
-            if (this.activeBarrel) {
-                this.activeBarrel.setBounce(false, time)
-                this.animatingBarrels.add(this.activeBarrel)
+        const activeContainer = MyPlayer.myChar ? this.closestContainer(MyPlayer.myChar.pos) : null
+        if (activeContainer !== this.activeContainer) {
+            if (this.activeContainer) {
+                this.activeContainer.setBounce(false, time)
+                this.animatingContainers.add(this.activeContainer)
             }
-            this.activeBarrel = activeBarrel
-            if (this.activeBarrel) {
-                this.activeBarrel.setBounce(true, time)
-                this.animatingBarrels.add(this.activeBarrel)
+            this.activeContainer = activeContainer
+            if (this.activeContainer) {
+                this.activeContainer.setBounce(true, time)
+                this.animatingContainers.add(this.activeContainer)
             }
         }
 
-        let bufferChanged = false
-        for (const barrel of this.animatingBarrels) {
-            bufferChanged = barrel.onFrame(timeRate, time) || bufferChanged
-            if (!barrel.isAnimating()) this.animatingBarrels.delete(barrel)
+        for (const container of this.animatingContainers) {
+            if (container.onFrame(timeRate, time)) container.secondaryPrefab!.mesh.thinInstanceBufferUpdated('matrix')
+            if (!container.isAnimating()) this.animatingContainers.delete(container)
         }
-        if (bufferChanged) BarrelLids.prefab!.mesh.thinInstanceBufferUpdated('matrix')
     },
 
     updateSelectionPreview(active: boolean, x: number, z: number, time: number, types?: Set<number>, selected: StaticObject | null = null) {
@@ -744,9 +746,10 @@ export const StaticsManager = {
         StaticFireBatches.clear()
         StaticEquipPartsRenderer.clear()
         SpecimenPrefabs.clear()
+        this.remains?.clear()
 
         for (const object of this.staticsByType.get(305) ?? []) {
-            if (object instanceof CampBarrel) object.clearRenderMatrices()
+            if (object instanceof StaticContainer) object.clearRenderMatrices()
         }
         this.resolveConnectingCorners()
         if (!visibilityReady) this.prepareRender()
@@ -756,6 +759,7 @@ export const StaticsManager = {
             if (element instanceof Shrub || element instanceof CavernArchway || element instanceof SpiderNest
                 || element instanceof CavernCrystal || element instanceof TrashPile) continue
             if (element instanceof StumpWithAxe) element.prepareAxe()
+            if (element instanceof HumanRemains && !element.prepare(this.remains!)) continue
             if (element instanceof CemeteryIronFence) element.prepareFenceLayout(fenceGroundHeight)
             if (element instanceof StoneObstacle) {
                 this.renderStoneObstacle(element)
@@ -779,6 +783,7 @@ export const StaticsManager = {
 
         StaticEquipPartsRenderer.flush()
         SpecimenPrefabs.flush()
+        this.remains?.flush()
         this.stoneObstacles?.flush()
         this.refreshCavernArchways()
         this.refreshCrystals()
@@ -803,7 +808,7 @@ export const StaticsManager = {
         // Stones may have been submitted at map height before the cavern surface arrived.
         if (batches && stones) this.rebuildStoneBatches(batches)
         if (archways || stones || nests || trash) Lights.invalidateStaticShadowMaps()
-        if (this.visibleStatics.some(object => object instanceof TimberBeam && object.needsCavernGroundRefresh())) {
+        if (this.visibleStatics.some(object => (object instanceof TimberBeam || object instanceof HumanRemains) && object.needsCavernGroundRefresh())) {
             WorldRenderer.pendingStreamingRender = true
         }
     },
@@ -1133,6 +1138,24 @@ export const StaticsManager = {
         const dx = playerPos.x - nearestX
         const dz = playerPos.z - nearestZ
         return Math.sqrt(dx * dx + dz * dz)
+    },
+
+    closestContainer(position: Vector3): StaticContainer | null {
+        let closest: StaticContainer | null = null
+        let range = CONTAINER_USE_RANGE
+        for (const type of staticContainers.keys()) {
+            const objects = this.staticsByType.get(type)
+            if (!objects) continue
+            for (const object of objects) {
+                if (!(object instanceof StaticContainer) || typeof object.status?.containerId !== 'string') continue
+                const distance = this.getDistanceToStaticFootprint(position, object.position, object.getSize())
+                if (distance <= range) {
+                    closest = object
+                    range = distance
+                }
+            }
+        }
+        return closest
     },
 
     getClosestStaticInDistance(type: number, position: Vector3, maxDistance: number, accept?: (object: StaticObject) => boolean): StaticObject | null {

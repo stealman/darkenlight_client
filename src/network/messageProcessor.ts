@@ -84,7 +84,7 @@ export const MessageProcessor = {
                         MiniMap.updateMiniMap()
                     }
                     break
-                case 115: NpcInteractionManager.processQuestConversation(msg.d); break
+                case 115: NpcInteractionManager.processNpcConversation(msg.d); break
                 case 114: StoryManager.showPassageRestriction(msg.d); break
                 case 113:
                     StoryManager.receiveConversation(msg.d)

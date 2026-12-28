@@ -4,7 +4,7 @@ import { Settings } from '@/settings/settings'
 import { BuildingManager } from './buildings/buildingManager'
 import { StepMarksRenderer } from './stepMarksRenderer'
 import { TerrainManager } from './terrainManager'
-import { FIGHT_SPLAT_TTL, MAX_FIGHT_SPLATS } from './fightSplatShader'
+import { BONE_FRAGMENTS, FIGHT_SPLAT_TTL, MAX_FIGHT_SPLATS } from './fightSplatShader'
 import type { TerrainSplat } from './fightSplatShader'
 
 type SplatMessage = {lp: number, x: number | string, z: number | string, tp: number, s: number}
@@ -30,7 +30,7 @@ export const FightSplatsRenderer = {
         const now = Date.now()
         const maxSplats = this.maxSplats
         for (const {lp, x, z, tp, s} of data) {
-            if ((tp !== 1 && tp !== 2 && tp !== 3 && tp !== 4 && tp !== 8) || lp >= 100) continue
+            if ((tp !== 1 && tp !== 2 && tp !== 3 && tp !== 4 && tp !== 8 && tp !== BONE_FRAGMENTS) || lp >= 100) continue
             const worldX = Number(x), worldZ = Number(z)
             const tileX = Math.round(worldX), tileZ = Math.round(worldZ)
             const block = map[tileX]?.[tileZ]

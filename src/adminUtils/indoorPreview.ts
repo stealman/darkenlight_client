@@ -321,9 +321,11 @@ export function createIndoorPreview(
         }
         updateStatus()
     }
+    let characterBiome: CavernBiome = 0
     const updateEnvironment = () => {
-        const biome = layout.biomes?.[Math.round(characterPosition.x)]?.[Math.round(characterPosition.z)] ?? 0
-        setSceneEnvironmentMap(scene, cavernBiomes[biome].key)
+        characterBiome = layout.biomes?.[Math.round(characterPosition.x)]?.[Math.round(characterPosition.z)] ?? 0
+        setSceneEnvironmentMap(scene, cavernBiomes[characterBiome].key)
+        if (detail.value !== 'HIGH') litCharacter?.outfit?.environment?.reset()
     }
     const stopWalk = () => {
         if (route.length && litCharacter) animateCharacter(litCharacter, 'idle')
@@ -332,6 +334,7 @@ export function createIndoorPreview(
     }
     const detachCharacter = () => {
         if (!litCharacter) return
+        litCharacter.outfit?.environment?.reset()
         litCharacter.node.position.copyFrom(savePosition)
         if (litCharacter.model) litCharacter.model.rotation.y = saveYaw
         animateCharacter(litCharacter, 'restore')
@@ -436,6 +439,7 @@ export function createIndoorPreview(
     scene.onBeforeRenderObservable.add(() => {
         if (controls.hidden) return
         walkFrame()
+        if (detail.value === 'HIGH') litCharacter?.outfit?.environment?.update(characterBiome, scene.getEngine().getDeltaTime() / 1000)
         const t = performance.now() * 0.001
         for (const [index, {light, power}] of torches.entries()) {
             light.intensity = power * (1 + 0.091 * Math.sin(t * 7.3 + index * 9) + 0.042 * Math.sin(t * 17.1 + index))

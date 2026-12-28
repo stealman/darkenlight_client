@@ -1,0 +1,63 @@
+const assert = require('node:assert/strict')
+const {readFileSync} = require('node:fs')
+const {join} = require('node:path')
+const {test} = require('node:test')
+const {loadTsWithStubs} = require('./loadTsWithStubs.cjs')
+
+test('human remains share one GLB and only draw submitted copies at ground level', async t => {
+    const core = await import('@babylonjs/core/index.js')
+    await import('@babylonjs/loaders/glTF/index.js')
+    const engine = new core.NullEngine()
+    t.after(() => engine.dispose())
+    const scene = new core.Scene(engine)
+    const parent = new core.TransformNode('world', scene)
+    const {humanRemains} = loadTsWithStubs('../../server/darkenlight_server/src/world/statics/humanRemains.ts')
+    const codebook = new Map(Array.from(humanRemains.keys(), id => [id, {sizeX: 1, sizeZ: 1, blocking: false}]))
+    core.DracoCompression.DefaultNumWorkers = 0
+    core.DracoCompression.Configuration = {decoder: {fallbackUrl: 'local', jsModule: require('draco3dgltf').createDecoderModule}}
+    const deps = {
+        '@babylonjs/core': {...core, SceneLoader: {
+            LoadAssetContainerAsync: (_, url, scene) => core.SceneLoader.LoadAssetContainerAsync('',
+                new Uint8Array(readFileSync(join(__dirname, '../public', url))), scene, undefined, '.glb'),
+        }},
+        '@game/world/statics/humanRemains': {humanRemains},
+        '@/babylon/modelAssetUrl': {modelAssetUrl: path => path},
+        '@/babylon/scene/lights': {Lights: {registerSharedLightMesh() {}, addShadowCaster() {}}},
+        '@/babylon/world/statics/staticsCodebook': {StaticObjectsCodebook: codebook},
+        '../../terrainManager': {TerrainManager: {sampleIndoorSurface: () => undefined}},
+        '../primitiveCampBatches': {campYaw: facing => facing === '+X' ? Math.PI / 2 : 0},
+    }
+    const world = 'src/babylon/world/'
+    deps['@/babylon/world/worldInstanceBuffers'] = loadTsWithStubs(world + 'worldInstanceBuffers.ts', deps)
+    deps['../../worldRenderer'] = deps['@/babylon/world/worldRenderer'] = loadTsWithStubs(world + 'worldRenderer.ts', deps)
+    deps['./baseStaticObject'] = loadTsWithStubs(world + 'statics/objects/baseStaticObject.ts', deps)
+    const {RemainsBatches, HumanRemains} = loadTsWithStubs(world + 'statics/objects/humanRemains.ts', deps)
+    const batches = new RemainsBatches(parent)
+    assert.equal(batches.load(), batches.load())
+    await batches.load()
+    assert.equal(scene.meshes.length, 6)
+    assert.equal(new Set(scene.meshes.map(m => m.material)).size, 1)
+    for (const [type, {variant}] of humanRemains) {
+        const prefab = batches.prefabs.get(type)
+        assert.equal(prefab.mesh.name, 'Remains_' + variant)
+        assert.ok(prefab.mesh.material.albedoTexture)
+        assert.ok(prefab.mesh.isVerticesDataPresent('color'))
+        assert.equal(prefab.mesh.isEnabled(), false)
+        for (const facing of ['+Z', '+X']) {
+            const object = new HumanRemains(type, new core.Vector3(7, 2, 8), facing)
+            assert.ok(object.prepare(batches))
+            object.render()
+        }
+    }
+    batches.flush()
+    for (const {mesh, matrixBuffer} of batches.prefabs.values()) {
+        assert.ok(mesh.isEnabled())
+        assert.equal(mesh.thinInstanceCount, 2)
+        assert.ok(Math.abs(mesh.getBoundingInfo().boundingBox.minimum.y - 2) < .001)
+        assert.equal(matrixBuffer[0], 1)
+        assert.ok(Math.abs(matrixBuffer[16]) < .001)
+    }
+    batches.clear()
+    batches.flush()
+    assert.ok(scene.meshes.every(mesh => !mesh.isEnabled() && !mesh.thinInstanceCount))
+})

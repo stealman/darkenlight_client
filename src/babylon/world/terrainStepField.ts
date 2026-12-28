@@ -419,6 +419,7 @@ export class TerrainStepField {
         material.Fragment_Definitions(`
             ${material.CustomParts.Fragment_Definitions ?? ''}
             vec2 stepWetness;
+            ${cavern ? 'float iceSplatCoverage;' : ''}
             vec4 terrainMarkTexel(int index, int row) {
                 ivec2 p = ivec2((index % ${TEXTURE_WIDTH}) * 4, row + index / ${TEXTURE_WIDTH});
                 return vec4(texelFetch(terrainStepData, p, 0).r,
@@ -500,8 +501,11 @@ export class TerrainStepField {
         `)
         material.Fragment_Before_Lights(`
             ${material.CustomParts.Fragment_Before_Lights ?? ''}
+            ${cavern ? 'iceSplatCoverage = 0.0;' : ''}
             if (terrainSplatsActive > 0.0 && geometricNormalW.y > 0.46) {
-                surfaceAlbedo = blendTerrainSplats(surfaceAlbedo, vPositionW, smoothstep(0.46, 0.90, geometricNormalW.y));
+                vec4 splats = blendTerrainSplats(surfaceAlbedo, vPositionW, smoothstep(0.46, 0.90, geometricNormalW.y), ${cavern ? 'cavernIce' : '0.0'});
+                surfaceAlbedo = splats.rgb;
+                ${cavern ? 'iceSplatCoverage = splats.a;' : ''}
             }
             stepWetness = vec2(0.0);
             if (any(greaterThan(terrainStepsActive * vec2(${snow === '0.0' ? '0.0' : '1.0'}, ${soil === '0.0' ? '0.0' : '1.0'}), vec2(0.0)))
@@ -533,6 +537,7 @@ export class TerrainStepField {
             ${material.CustomParts.Fragment_Custom_MetallicRoughness ?? ''}
             ${cavern ? `
             metallicRoughness.g = mix(metallicRoughness.g, max(metallicRoughness.g, 0.86), stepWetness.x * 0.86);
+            metallicRoughness.g = mix(metallicRoughness.g, max(metallicRoughness.g, 0.58), iceSplatCoverage);
             ` : `
             metallicRoughness.g *= 1.0 - max(stepWetness.x * 0.4533, stepWetness.y * 0.46);
             metallicReflectanceFactors.rgb *= 1.0 + max(stepWetness.x * 0.40, stepWetness.y * 0.30);

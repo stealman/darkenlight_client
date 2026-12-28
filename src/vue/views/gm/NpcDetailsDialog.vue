@@ -72,10 +72,16 @@
                 </label>
                 <label v-if="npcType !== 'guard'" class="npc-details-control">
                     <span>Outfit</span>
-                    <select v-model="outfit">
+                    <select v-model="outfit" aria-label="Outfit">
                         <option value="steve">Equipment</option>
                         <option value="tunic">Artisan tunic</option>
-                        <option value="robe">Healer robe</option>
+                        <option value="sun-robe">Sun Robe</option>
+                    </select>
+                </label>
+                <label v-if="npcType !== 'guard' && outfit === 'sun-robe'" class="npc-details-control">
+                    <span>Robe color</span>
+                    <select v-model="robeColor" aria-label="Robe color">
+                        <option v-for="color in NpcRobeBodyTypes" :key="color" :value="color">{{ robeColorLabels[color] }}</option>
                     </select>
                 </label>
                 <label class="npc-details-control">
@@ -325,6 +331,7 @@ import { GMManager } from '@/gm/GM'
 import GameDialog from '@/vue/views/GameDialog.vue'
 import GuardEquipment from './GuardEquipment.vue'
 import { handTools } from '@game/world/handTools'
+import { isNpcRobeBodyType, NpcRobeBodyTypes } from '@game/npc/npcRobe'
 import {useI18n} from '@/i18n'
 import { EquipSlotModelsCb } from '@/data/items/item'
 import { isSpellWeapon, metalWeaponMaterials as weaponMetals, WeaponCategories, WeaponsCodebookData } from '@game/character/items/codebook/weaponsCodebook'
@@ -510,6 +517,13 @@ const dialogVisible = ref(false)
 const npcName = ref('')
 const npcGender = ref('M')
 const outfit = ref('steve')
+const robeColor = ref(NpcRobeBodyTypes[0])
+const robeColorLabels = {
+    'sun-robe': 'Ivory (original)',
+    'sun-robe-burgundy': 'Burgundy',
+    'sun-robe-forest': 'Forest green',
+    'sun-robe-charcoal': 'Charcoal',
+}
 const spawnX = ref(1)
 const spawnZ = ref(1)
 const npcType = ref('common')
@@ -592,7 +606,10 @@ const openDialog = () => {
     titleCZ.value = npc?.titleCZ ?? legacyTitle
     titleEN.value = npc?.titleEN ?? legacyTitle
     npcGender.value = npc.gender === 'F' ? 'F' : 'M'
-    outfit.value = npc.bodyType ?? 'steve'
+    const bodyType = npc.bodyType ?? 'steve'
+    const robe = isNpcRobeBodyType(bodyType)
+    outfit.value = robe ? 'sun-robe' : bodyType
+    robeColor.value = robe ? bodyType : NpcRobeBodyTypes[0]
     npcName.value = npc.name ?? ''
     spawnX.value = npc.spawn.x
     spawnZ.value = npc.spawn.z
@@ -691,7 +708,8 @@ const saveDetails = () => {
         respawnSeconds: guardRespawnSeconds.value,
         patrolPoints,
     } : undefined
-    GMManager.setSelectedNpcDetails(npcName.value, titleCZ.value.trim(), titleEN.value.trim(), guard ? 'steve' : outfit.value,
+    const bodyType = guard ? 'steve' : outfit.value === 'sun-robe' ? robeColor.value : outfit.value
+    GMManager.setSelectedNpcDetails(npcName.value, titleCZ.value.trim(), titleEN.value.trim(), bodyType,
         equipment, guard ? [] : features.value, wanderingRange.value, metadata, {x: spawnX.value, z: spawnZ.value},
         npcGender.value, hairTypeId.value, hairColorId.value, artisanTier.value)
     GMManager.saveSelectedNpc()
