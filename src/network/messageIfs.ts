@@ -66,6 +66,7 @@ export interface AttackableCombatTO {
     specializedMagicPower?: {school: DamageElement, power: number} | null
     aaCd?: number
     armor?: number
+    magicDefense?: number
     precision?: number
     defense?: number
     suppression?: number

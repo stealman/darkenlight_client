@@ -59,7 +59,7 @@
   },
   "campfireWait": {
     "now": "Teď",
-    "after": "Po čekání",
+    "after": "Poté",
     "hours": "Doba čekání v hodinách",
     "less": "O hodinu méně",
     "more": "O hodinu více",

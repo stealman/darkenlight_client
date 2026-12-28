@@ -18,6 +18,7 @@ export const MyCombatData = reactive({
     specializedMagicPower: null as AttackableCombatTO['specializedMagicPower'],
     aaCd: 0,
     armor: 0,
+    magicDefense: 0,
     precision: 0,
     defense: 0,
     suppression: 0,
@@ -51,6 +52,9 @@ export const MyCombatData = reactive({
         }
         if (data.armor != null) {
             this.armor = data.armor
+        }
+        if (data.magicDefense != null) {
+            this.magicDefense = data.magicDefense
         }
         if (data.precision != null) {
             this.precision = data.precision

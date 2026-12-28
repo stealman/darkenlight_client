@@ -27,7 +27,7 @@ window.train = xp => {
     trainAttributes(gameClass, state, 'axes', xp)
     const training = attributeProgress(gameClass, state)
     MyCombatData.consumeData({id: 1, training, str: training.str.base, agi: training.agi.base, int: 12, wis: 12,
-        patk: 24, aaCd: 1500, armor: 32, precision: 22, defense: 19})
+        patk: 24, aaCd: 1500, armor: 32, magicDefense: 5.6, precision: 22, defense: 19})
 }
 window.train(18000)
 window.setLocale = setLocale
@@ -61,6 +61,9 @@ async function main() {
         await values.first().waitFor()
         await page.evaluate(() => document.fonts.ready)
         assert.deepEqual(await values.allInnerTexts(), ['25', '22', '12', '12'])
+        const magicDefense = page.locator('.character-overview-attribute--wis .character-overview-derived-stat')
+        assert.equal(await magicDefense.locator('.character-overview-derived-label').textContent(), 'Magická obrana')
+        assert.equal(await magicDefense.locator('.character-overview-derived-value').innerText(), '6')
         const fill = () => values.locator('.attribute-number').evaluateAll(nodes =>
             nodes.map(node => parseFloat(node.style.backgroundSize.split(' ')[1])))
         assert.deepEqual((await fill()).map(Math.floor), [73, 32, 0, 0])
@@ -79,6 +82,7 @@ async function main() {
         await page.keyboard.press('Escape')
         await page.evaluate(() => window.setLocale('en'))
         await page.setViewportSize({width: 620, height: 500})
+        assert.equal(await magicDefense.locator('.character-overview-derived-label').textContent(), 'Magic defense')
         assert.ok(await values.evaluateAll(items => items.every(el => el.scrollWidth <= el.clientWidth)))
         await page.getByRole('button', {name: 'Skills', exact: true}).click()
         if (process.env.TRAINING_PREVIEW) await page.screenshot({path: 'node_modules/.vite-training-test/skills.png'})

@@ -37,14 +37,13 @@
                             :value="attribute.value" :progress="combat.training[attribute.key]" />
                         <span v-else class="character-overview-attribute-value ui-text-gradient ui-text-gradient--accent">{{ attribute.value }}</span>
                     </div>
-                    <div v-if="attribute.stats.length" class="character-overview-derived-stats">
+                    <div class="character-overview-derived-stats">
                         <div v-for="stat in attribute.stats" :key="stat.key" class="character-overview-derived-stat"
                              :class="'element' in stat ? ['character-overview-element', `character-overview-element--${stat.element}`] : null">
                             <span class="character-overview-derived-label" :title="stat.label">{{ stat.label }}</span>
                             <span class="character-overview-derived-value" :class="{'ui-text-gradient': !('element' in stat)}">{{ stat.value }}</span>
                         </div>
                     </div>
-                    <div v-else class="character-overview-derived-placeholder"></div>
                 </section>
             </div>
             <span class="resistance-title">{{ t('character.resistances.title') }}</span>
@@ -205,7 +204,9 @@ const attributes = computed(() => [
         key: 'wis' as const,
         label: t(attributeLabels.wis),
         value: combat.value.wis,
-        stats: [],
+        stats: [
+            { key: 'magicDefense', label: t('items.jewelry.defense'), value: Math.round(combat.value.magicDefense) },
+        ],
     },
 ])
 </script>
@@ -325,6 +326,10 @@ const attributes = computed(() => [
     justify-content: flex-end;
 }
 
+.character-overview-resource--mana::before {
+    box-shadow: 0 0 0 1px rgb(var(--character-resource-color)), var(--track-shadow);
+}
+
 .character-overview-resource-label {
     --ui-text-gradient-accent: var(--character-resource-color);
     font-weight: 700;
@@ -432,11 +437,6 @@ const attributes = computed(() => [
     padding: var(--space-lg) var(--space-md);
 }
 
-.character-overview-derived-placeholder {
-    flex: 1 1 auto;
-    min-height: 56px;
-}
-
 .character-overview-derived-stat {
     min-width: 0;
     display: flex;
@@ -459,7 +459,8 @@ const attributes = computed(() => [
     white-space: nowrap;
 }
 
-.character-overview-attribute--int .character-overview-derived-label {
+.character-overview-attribute--int .character-overview-derived-label,
+.character-overview-attribute--wis .character-overview-derived-label {
     white-space: normal;
 }
 
