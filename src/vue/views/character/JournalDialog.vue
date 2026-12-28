@@ -19,7 +19,7 @@
                 </button>
             </nav>
         </template>
-        <CharacterQuestList v-show="tab === 'quests'" :initial-quest-id="questId" />
+        <CharacterQuestList v-show="tab === 'quests'" :initial-quest-id="target.tab === 'quests' ? target.questId : undefined" />
         <div v-if="tab === 'bestiary'" id="story-bestiary" class="bestiary" role="tabpanel" aria-labelledby="story-bestiary-tab">
             <div v-if="!bestiary.length" class="story-empty">{{ t('skills.monsterKnowledge.noKills') }}</div>
             <section v-for="row in bestiary" :key="row.category">
@@ -76,9 +76,10 @@ import {getDamageHeightSuffix, getHeightColorToken} from '@/gui/combatText'
 import {useI18n} from '@/i18n'
 const {t, locale} = useI18n()
 const {questUnread, questObjectivesUnread} = StoryManager
-const props = defineProps<{questId?: string, monsterIcon?: string}>()
+export type JournalTarget = {tab: 'quests', questId?: string} | {tab: 'bestiary', monsterIcon: string}
+const props = defineProps<{target: JournalTarget}>()
 const emit = defineEmits(['close'])
-const tab = ref<'quests' | 'log' | 'bestiary'>(props.monsterIcon ? 'bestiary' : 'quests')
+const tab = ref<'quests' | 'log' | 'bestiary'>(props.target.tab)
 const bestiary = computed(() => bestiaryRows(MyPlayer.myCharRef.value?.monsterKnowledge ?? []))
 const tooltipKey = (mob: BestiaryMonster) => 'bestiary-' + mob.icon
 const monsterNameColor = (mob: BestiaryMonster) =>
@@ -103,8 +104,9 @@ function hideBestiaryTooltip() {
     if (TooltipOverlayManager.ownerKey?.startsWith('bestiary-')) TooltipOverlayManager.hide()
 }
 onMounted(() => {
-    if (!props.monsterIcon) return
-    const mob = bestiary.value.flatMap(row => row.monsters).find(m => m.icon === props.monsterIcon)
+    const target = props.target
+    if (target.tab !== 'bestiary') return
+    const mob = bestiary.value.flatMap(row => row.monsters).find(m => m.icon === target.monsterIcon)
     if (!mob) return
     const ownerKey = tooltipKey(mob)
     const triggerEl = document.getElementById(ownerKey)

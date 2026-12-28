@@ -22,7 +22,7 @@
                 <div v-if="activeQuest && settings.hud.quest" class="quest-tracker-panel">
                     <div class="quest-tracker-heading" @keydown.space.stop>
                         <button type="button" class="quest-tracker" :class="{ 'quest-tracker--objectives-unread': questObjectivesUnread }"
-                            @click="toggleCharacterWindow('journal', {questId: activeQuest.id})">
+                            @click="toggleJournal(activeQuest.id)">
                             <span class="quest-star" aria-hidden="true">{{ QUEST_MARKER_STAR }}</span>
                             <span class="quest-tracker-title">{{ t(activeQuest.title) }}</span>
                         </button>
@@ -57,11 +57,11 @@
                     <div class="gui-action-button" id="btn-backpack" data-click-sound @click="showInventoryDialog()">
                         <img class="action-icon" src="/images/icons/buttons/btn_backpack.png" alt="" />
                     </div>
-                    <div class="gui-action-button" id="btn-character" data-click-sound @click="toggleCharacterWindow('character')">
+                    <div class="gui-action-button" id="btn-character" data-click-sound @click="toggleCharacter">
                         <img class="action-icon" src="/images/icons/buttons/btn_char.png" alt="" />
                     </div>
                     <button id="btn-journal" type="button" class="gui-action-button" :aria-label="t('story.journal.title')"
-                        aria-keyshortcuts="J" @click="toggleCharacterWindow('journal')">
+                        aria-keyshortcuts="J" @click="toggleJournal()">
                         <span class="hud-menu-symbol"><img class="action-icon" src="/images/icons/buttons/btn_journal.png" alt="" /></span>
                     </button>
                 </div>
@@ -154,9 +154,9 @@
 
     <InventoryDialog ref="inventoryDialog" v-show="displayInventoryDialog" @close="displayInventoryDialog = false" />
     <CharacterDialog ref="characterDialog" v-show="characterWindow === 'character'" @close="closeCharacterDialog"
-        @open-bestiary="toggleCharacterWindow('journal', {monsterIcon: $event})" />
+        @open-bestiary="openBestiary" />
     <PartyMemberDialog v-if="inspectedMember" :member="inspectedMember" @close="inspectedMember = null" />
-    <JournalDialog v-if="characterWindow === 'journal'" v-bind="journalTarget" @close="characterWindow = null" />
+    <JournalDialog v-if="characterWindow && characterWindow !== 'character'" :target="characterWindow" @close="characterWindow = null" />
     <CraftingDialog v-if="displayCraftingDialog" ref="craftingDialog" @close="onCloseCraftingMenu" />
     <CampfireWaitDialog v-if="campfireWait" :fire="campfireWait" @close="campfireWait = null" />
     <NpcUseDialog ref="npcUseDialog" v-show="npcUseDialogActive" :active="npcUseDialogActive" @close="displayNpcUseDialog = false" />
@@ -290,7 +290,7 @@ import SettingsDialog from '@/vue/views/settingsDialog.vue'
 import HudDock from '@/vue/views/HudDock.vue'
 import InventoryDialog from '@/vue/views/inventory/inventoryDialog.vue'
 import CharacterDialog from '@/vue/views/character/CharacterDialog.vue'
-import JournalDialog from '@/vue/views/character/JournalDialog.vue'
+import JournalDialog, {type JournalTarget} from '@/vue/views/character/JournalDialog.vue'
 import QuestObjectives from '@/vue/views/character/QuestObjectives.vue'
 import CraftingDialog from '@/vue/views/crafting/craftingDialog.vue'
 import CampfireWaitDialog from '@/vue/views/CampfireWaitDialog.vue'
@@ -376,9 +376,7 @@ const displayRestartPrompt = ref(false)
 
 const displayInventoryDialog = ref(false)
 const inspectedMember = PartyManager.inspectedMember
-const characterWindow = ref<'character' | 'journal' | null>(null)
-type JournalTarget = {questId?: string, monsterIcon?: string}
-const journalTarget = ref<JournalTarget>({})
+const characterWindow = ref<'character' | JournalTarget | null>(null)
 const showObjectives = computed(() => settings.value.deviceType === 'DESKTOP' && !!activeQuest.value?.objectives.length)
 const objectivesExpanded = ref(true)
 watch(() => activeQuest.value?.id, () => { objectivesExpanded.value = true })
@@ -924,17 +922,26 @@ const closeCharacterDialog = () => {
     if (characterWindow.value === 'character') characterWindow.value = null
 }
 
-const toggleCharacterWindow = (dialog: 'character' | 'journal', target: JournalTarget = {}) => {
+const toggleCharacter = () => {
     if (isDead.value) return
-    journalTarget.value = target
-    characterWindow.value = characterWindow.value === dialog ? null : dialog
+    characterWindow.value = characterWindow.value === 'character' ? null : 'character'
     if (characterWindow.value === 'character') characterDialog.value?.openDialog()
+}
+
+const toggleJournal = (questId?: string) => {
+    if (isDead.value) return
+    characterWindow.value = characterWindow.value && characterWindow.value !== 'character' ? null : {tab: 'quests', questId}
+}
+
+const openBestiary = (monsterIcon: string) => {
+    if (!isDead.value) characterWindow.value = {tab: 'bestiary', monsterIcon}
 }
 
 const onOpenCharacterHotkey = (event: Event) => {
     if (!gameHudActive.value || isDead.value) return
     AudioManager.playGuiButtonClick()
-    toggleCharacterWindow(event instanceof CustomEvent && event.detail?.journal ? 'journal' : 'character')
+    if (event instanceof CustomEvent && event.detail?.journal) toggleJournal()
+    else toggleCharacter()
 }
 
 const onOpenInventoryHotkey = () => {

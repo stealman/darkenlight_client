@@ -828,6 +828,36 @@ async function main() {
         await checkDesktop()
         await page.locator('.area-announcement-name').waitFor({state: 'hidden'})
         await shot('restored')
+
+        // A skills link opens the requested monster, even after a previous visit to Quests.
+        await page.evaluate(async () => {
+            const {MyPlayer} = await import('/src/data/myPlayer.ts')
+            const {StoryManager} = await import('/src/data/storyManager.ts')
+            StoryManager.initializeQuests('completed')
+            MyPlayer.myCharRef.value.monsterKnowledge = [{
+                category: 'ARACHNIDS', level: 3, damageBonusPercent: 12, progressPercent: 5,
+                experience: 7400, nextExperienceRequired: 15000,
+                kills: [{type: 80, count: 31}, {type: 86, count: 2}],
+            }]
+        })
+        await page.keyboard.press('c')
+        await characterDialog.locator('.tab-item').last().click({timeout: 5000})
+        await characterDialog.locator('.monster-knowledge-row .skill-name').click()
+        const spider = characterDialog.locator('.monster-link').last()
+        const spiderName = await spider.innerText()
+        await spider.click()
+        await journalDialog.locator('#story-bestiary-tab[aria-selected="true"]').waitFor({timeout: 5000})
+        assert.equal(await journalDialog.locator('#story-quests').isVisible(), false)
+        await page.mouse.move(0, 0)
+        assert.equal(await bestiaryTip.locator('.ui-tooltip-title').innerText(), spiderName)
+        assert.ok(await page.evaluate(async () => {
+            const {TooltipOverlayManager} = await import('/src/gui/tooltipOverlayManager.ts')
+            return TooltipOverlayManager.isPinnedFor('bestiary-86')
+        }))
+        await page.keyboard.press('j')
+        await journalDialog.waitFor({state: 'hidden', timeout: 5000})
+        await page.keyboard.press('j')
+        await journalTab.waitFor({timeout: 5000})
         assert.deepEqual(errors, [])
     } finally {
         await browser?.close()
