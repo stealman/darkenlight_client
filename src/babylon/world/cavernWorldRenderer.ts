@@ -16,7 +16,7 @@ import {CAVERN_CHUNK_SIZE, CAVERN_FACE_RANGE_SIZE, cavernChunkKey, cavernChunkOr
 import type {CavernChunk, CavernDecorations, CavernRockMesh, CavernSurfaceRange, CavernWorkerRequest, CavernWorkerResult} from './cavernChunks'
 import {buildCavernEditBlockChunk, createCavernEditHeightField} from './cavernEditBlocks'
 import {CavernDrawBatch} from './cavernDrawBatch'
-import {cavernArchwayBankBounds, raiseCavernArchwayBanks, type CavernArchwayBank} from './cavernArchwayBanks'
+import {cavernReliefBounds, shapeCavernChunk, type CavernArchwayBank, type CavernRelief} from './cavernArchwayBanks'
 import {buildCavernEntranceRock, joinCavernEntranceToWall, placeCavernEntrances, type CavernEntrance} from './cavernEntrances'
 import {fitCrystal, type CrystalMount} from './cavernCrystalGrowth'
 import type {CrystalPlacement} from '@game/world/statics/cavernCrystal'
@@ -53,7 +53,7 @@ type WebBatch = {
     mesh: LinesMesh; groups: Float32Array; indices: IndicesArray; selected: boolean[]; visible: boolean
     remnants?: Mesh; remnantGroups: WebRemnantInstances[]
 }
-type ChunkEntry = {original: CavernChunk; data: CavernChunk; banks: CavernArchwayBank[]; meshes?: ChunkMeshes; active: boolean; lastUsed: number}
+type ChunkEntry = {original: CavernChunk; data: CavernChunk; relief: CavernRelief[]; meshes?: ChunkMeshes; active: boolean; lastUsed: number}
 type DecorationTask = {entry: ChunkEntry; chunk: CavernChunk}
 type ChunkPosition = {x: number; z: number}
 type CavernMaterials = {rock: ReturnType<typeof createCavernRockMaterial>; reveal: ReturnType<typeof createCavernRockMaterial>; terrain: MultiMaterial}
@@ -109,7 +109,7 @@ export class CavernWorldRenderer {
     private entranceTerrainChanged = false
     private entranceMesh?: Mesh
     private entranceMeshKey = ''
-    private archwayBanks = new Map<string, CavernArchwayBank>()
+    private relief = new Map<string, CavernRelief>()
     private center: ChunkPosition = {x: 0, z: 0}
     private worldCenter: ChunkPosition = {x: 0, z: 0}
     private readonly decorationAhead: ChunkPosition = {x: 0, z: 0}
@@ -243,20 +243,25 @@ export class CavernWorldRenderer {
         return Number.isFinite(range.max)
     }
 
-    setArchwayBanks(worldId: number, map: MapBlock[][], revision: number, banks: readonly CavernArchwayBank[]) {
-        if (!banks.length && !this.archwayBanks.size) return
-        const next = new Map<string, CavernArchwayBank>()
+    setCavernRelief(worldId: number, map: MapBlock[][], revision: number, banks: readonly CavernArchwayBank[]) {
+        const next = new Map<string, CavernRelief>()
+        for (const entrance of this.entrances.values()) {
+            if (!entrance.passage) continue
+            const {x, y, z, dx, dz, passage} = entrance
+            const key = `passage;${x};${y};${z};${dx};${dz};${passage}`
+            next.set(key, this.relief.get(key) ?? entrance)
+        }
         for (const bank of banks) {
             const key = `${bank.x};${bank.z};${bank.floor};${bank.span};${bank.alongX}`
-            next.set(key, this.archwayBanks.get(key) ?? bank)
+            next.set(key, this.relief.get(key) ?? bank)
         }
-        if (next.size === this.archwayBanks.size && [...next.keys()].every(key => this.archwayBanks.has(key))) return
-        this.archwayBanks = next
+        if (next.size === this.relief.size && [...next.keys()].every(key => this.relief.has(key))) return
+        this.relief = next
         if (worldId !== this.worldId || map !== this.source || revision !== this.revision) return
 
         let changed = false
         for (const entry of this.chunks.values()) {
-            if (!this.updateArchwayBanks(entry, map)) continue
+            if (!this.updateChunkRelief(entry, map)) continue
             const active = entry.active
             this.disposeMeshes(entry)
             if (active) {
@@ -271,17 +276,17 @@ export class CavernWorldRenderer {
         }
     }
 
-    private updateArchwayBanks(entry: ChunkEntry, map: MapBlock[][]) {
+    private updateChunkRelief(entry: ChunkEntry, map: MapBlock[][]) {
         const {x, z} = this.origin.position
         const minX = entry.original.x + x - 0.6, minZ = entry.original.z + z - 0.6
-        const banks = [...this.archwayBanks.values()].filter(bank => {
-            const bounds = cavernArchwayBankBounds(bank)
+        const shapes = [...this.relief.values()].filter(shape => {
+            const bounds = cavernReliefBounds(shape)
             return bounds.maxX >= minX && bounds.minX <= minX + CAVERN_CHUNK_SIZE + 0.2
                 && bounds.maxZ >= minZ && bounds.minZ <= minZ + CAVERN_CHUNK_SIZE + 0.2
         })
-        if (banks.length === entry.banks.length && banks.every((bank, i) => entry.banks[i] === bank)) return false
-        entry.banks = banks
-        entry.data = raiseCavernArchwayBanks(entry.original, x, z, banks, (tx, tz) => isCavernWall(map[tx]?.[tz]?.type ?? -1))
+        if (shapes.length === entry.relief.length && shapes.every((shape, i) => entry.relief[i] === shape)) return false
+        entry.relief = shapes
+        entry.data = shapeCavernChunk(entry.original, x, z, shapes, (tx, tz) => isCavernWall(map[tx]?.[tz]?.type ?? -1))
         return true
     }
 
@@ -848,8 +853,8 @@ export class CavernWorldRenderer {
     private receiveChunk(chunk: CavernChunk) {
         const key = cavernChunkKey(chunk.x, chunk.z)
         if (this.chunks.has(key)) return
-        const entry: ChunkEntry = {original: chunk, data: chunk, banks: [], active: false, lastUsed: 0}
-        if (this.source && this.archwayBanks.size) this.updateArchwayBanks(entry, this.source)
+        const entry: ChunkEntry = {original: chunk, data: chunk, relief: [], active: false, lastUsed: 0}
+        if (this.source && this.relief.size) this.updateChunkRelief(entry, this.source)
         this.chunks.set(key, entry)
         if (this.wanted.has(key) && chunk.rock.indices.length) this.uploadQueue.push(entry)
         this.surfaceRevision++

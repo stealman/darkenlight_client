@@ -191,7 +191,7 @@
         <fieldset v-if="hasCampFacing || selectedObjectType === 'TORCH' || selectedObjectType === 'ENTRANCE'" class="gm-editor__fields">
             <legend>Placement</legend>
             <label class="gm-editor__field">
-                {{ selectedObjectType === 'ENTRANCE' ? 'Wall direction' : 'Direction' }}
+                {{ selectedObjectType === 'ENTRANCE' ? (passage && Renderer.environmentType === 'indoor' ? 'Open side' : 'Wall direction') : 'Direction' }}
                 <select v-if="selectedObjectType === 'TORCH'" v-model="torchFacing">
                     <option v-for="direction in directions" :key="direction">{{ direction }}</option>
                 </select>
@@ -205,10 +205,18 @@
             <label v-if="primitiveCampInfo.has(selectedObject)" class="gm-editor__check">
                 <input v-model="woodland" type="checkbox"> Woodland finish
             </label>
-            <label v-if="selectedObjectType === 'ENTRANCE'" class="gm-editor__check">
+            <label v-if="selectedObjectType === 'ENTRANCE' && Renderer.environmentType === 'indoor'" class="gm-editor__field">
+                Passage
+                <select v-model="passage">
+                    <option value="">Cave entrance</option>
+                    <option value="down">Cave descent</option>
+                    <option value="up">Cave ascent</option>
+                </select>
+            </label>
+            <label v-else-if="selectedObjectType === 'ENTRANCE'" class="gm-editor__check">
                 <input v-model="crypt" type="checkbox"> Crypt façade (outdoor)
             </label>
-            <template v-if="selectedObjectType === 'RUINS' || (selectedObjectType === 'ENTRANCE' && crypt)">
+            <template v-if="selectedObjectType === 'RUINS' || (selectedObjectType === 'ENTRANCE' && Renderer.environmentType !== 'indoor' && crypt)">
                 <label class="gm-editor__field">Stone
                     <select v-model="stoneTone">
                         <option value="grey">Grey granite</option>
@@ -389,6 +397,7 @@ import { GMManager, pickedStaticIndex, pickedStaticObjects, STONE_FRAME_GRAVE_ST
 import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
 import { SignpostAreaPicker, directionToSignpostTarget } from '@/gm/signpostAreaPicker'
 import { WorldAreaManager } from '@/data/worldAreaManager'
+import { Renderer } from '@/babylon/scene/renderer'
 import { MyPlayer } from '@/data/myPlayer'
 import { WALL_TORCH_STATIC_ID } from '@/gm/gmObjectTypes'
 import { CAVERN_CRYSTAL_STATIC_ID, CRYSTAL_LIGHT_PRESETS, CRYSTAL_LIGHT_HEIGHTS, CRYSTAL_DEFAULT_LIGHT_HEIGHT } from '@game/world/statics/cavernCrystal'
@@ -441,6 +450,7 @@ const stoneObstacleOrientation = GMManager.stoneObstacleOrientation
 const stoneObstacleRequirements = GMManager.stoneObstacleRequirements
 const currentCavernBiome = GMManager.currentCavernBiome
 const cavernBiomeName = computed(() => cavernTerrainRows[currentCavernBiome.value]?.name)
+const passage = GMManager.passage
 const entranceFacing = GMManager.entranceFacing
 const entranceDestinationWorld = GMManager.entranceDestinationWorld
 const entranceDestinationX = GMManager.entranceDestinationX

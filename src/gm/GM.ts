@@ -241,6 +241,7 @@ export const GMManager = {
     signCount: ref(4),
     signDirections: ref(['+X', '-X', '+Z', '-Z']),
     signTexts: ref(['', '', '', '']),
+    passage: ref<'' | 'down' | 'up'>(''),
     entranceFacing: ref('+Z'),
     entranceDestinationX: ref(99),
     entranceDestinationZ: ref(80),
@@ -718,6 +719,10 @@ export const GMManager = {
             return
         }
 
+        if (this.selectedStatic.value === STONE_ENTRANCE_STATIC_ID && Renderer.environmentType === 'indoor' && this.passage.value) {
+            GMSceneManager.setHoverBlockMarkerFootprint(rectangularFootprint(4, 4))
+            return
+        }
         let sizeX = objectInfo.sizeX
         let sizeZ = objectInfo.sizeZ
         let facing = this.selectedStatic.value === STONE_ENTRANCE_STATIC_ID
@@ -865,6 +870,7 @@ watch([
     GMManager.stoneObstacleLength,
     GMManager.stoneObstacleOrientation,
     GMManager.entranceFacing,
+    GMManager.passage,
 ], () => GMManager.updateStaticMarkerFootprint())
 
 watch([

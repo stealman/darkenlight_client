@@ -317,6 +317,11 @@ export function createCavernRockMaterial(scene: Scene, mask: number, detail: Cav
         ` : ''}
         finalColor.rgb = mix(finalColor.rgb, vec3(0.014, 0.013, 0.014),
             smoothstep(0.02, 0.97, vCavernSurface.x));
+        // Negative depth fades into reflected light at the top of an ascending passage.
+        if (vCavernSurface.x < 0.0) {
+            vec3 haze = mix(vec3(0.79, 0.73, 0.63), vec3(0.54, 0.82, 0.99), cavernIce);
+            finalColor.rgb = mix(finalColor.rgb, haze, smoothstep(0.0, 1.0, -vCavernSurface.x));
+        }
     `)
     return material
 }

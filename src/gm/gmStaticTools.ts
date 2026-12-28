@@ -18,6 +18,7 @@ import type { SpiderNest } from '@/babylon/world/statics/objects/spiderNest'
 import { TRASH_PILE_STATIC_ID } from '@game/world/statics/trashPile'
 import { CAVERN_CRYSTAL_STATIC_ID, normalizeCavernCrystal } from '@game/world/statics/cavernCrystal'
 import type { TrashPile } from '@/babylon/world/statics/objects/trashPile'
+import { Renderer } from '@/babylon/scene/renderer'
 import { MyPlayer } from '@/data/myPlayer'
 import { DEFAULT_STONE_WALL_PRECISION, DEFAULT_STONE_WALL_WIDTH } from '@/babylon/world/statics/staticsCodebook'
 import { StaticsManager } from '@/babylon/world/statics/staticsManager'
@@ -217,10 +218,13 @@ export const gmStaticTools = {
         } else if (type === COBWEB_STATIC_ID || humanRemains.has(type)) {
             data.meta = {facing: GMManager.campObjectFacing.value}
         } else if (type === STONE_ENTRANCE_STATIC_ID) {
+            const indoor = Renderer.environmentType === 'indoor'
+            const crypt = !indoor && GMManager.crypt.value
             data.meta = {
                 facing: GMManager.entranceFacing.value,
-                crypt: GMManager.crypt.value,
-                ...(GMManager.crypt.value && {stoneTone: GMManager.stoneTone.value, overgrown: GMManager.overgrown.value,
+                passage: indoor ? GMManager.passage.value : '',
+                crypt,
+                ...(crypt && {stoneTone: GMManager.stoneTone.value, overgrown: GMManager.overgrown.value,
                     compactRuin: GMManager.compactRuin.value}),
                 destinationWorldId: GMManager.entranceDestinationWorld.value,
                 destinationX: GMManager.entranceDestinationX.value,
@@ -413,6 +417,7 @@ export const gmStaticTools = {
         } else if (object.type === COBWEB_STATIC_ID || humanRemains.has(object.type)) {
             GMManager.campObjectFacing.value = status.facing ?? '+Z'
         } else if (object.type === STONE_ENTRANCE_STATIC_ID) {
+            GMManager.passage.value = status.passage ?? ''
             GMManager.crypt.value = status.crypt === true
             GMManager.entranceFacing.value = status.facing ?? '+Z'
             GMManager.entranceDestinationWorld.value = status.destinationWorldId ?? MyPlayer.worldId

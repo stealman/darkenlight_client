@@ -93,7 +93,7 @@ export const TerrainManager = {
             GMSpawns.ensureCavernSpawns(world)
             this.cavernTerrain ??= new CavernWorldRenderer(WorldRenderer.worldParentNode!)
             this.cavernTerrain.setEntrances(map, StaticsManager.dungeonEntrances)
-            this.cavernTerrain.setArchwayBanks(MyPlayer.worldId, map, world.renderRevision, StaticsManager.getCavernArchwayBanks(map))
+            this.cavernTerrain.setCavernRelief(MyPlayer.worldId, map, world.renderRevision, StaticsManager.getCavernArchwayBanks(map))
             this.cavernTerrain.render(MyPlayer.worldId, map, world.renderRevision, center, blockTerrain, !!world.originalBlocks,
                 world.cavernSpiderSpawns, world.cavernRandomization, world.cavernTerrainVariant)
         }

@@ -7,6 +7,7 @@ import { isSnowRoof } from '@/babylon/world/terrainRoofShape'
 import { TerrainManager } from '@/babylon/world/terrainManager'
 import { CAVERN_ENTRANCE_RECESSED_FRONT_DEPTH } from '@/babylon/world/cavernEntrances'
 import { RuinMasonry } from './ruins'
+import { hitsPassage, type CavernPassage } from '@game/world/statics/cavernPassage'
 import { cryptRearRow, ruinFinish, type RuinFinish } from '@game/world/statics/ruins'
 import { FenceMasonry, MasonryBatch } from '../../masonryBatch'
 import { StoneBatch, STONE_SHAPE_COUNT } from '@/babylon/world/stoneBatch'
@@ -344,12 +345,15 @@ export type StoneEntranceFacing = '-X' | '+X' | '-Z' | '+Z'
 
 export interface StoneEntranceMetadata extends StaticLightMetadata, RuinFinish {
     crypt?: boolean
+    passage?: CavernPassage
     facing?: StoneEntranceFacing
     destinationWorldId?: number
     destinationX?: number
     destinationZ?: number
 }
 
+const ICE_PASSAGE_LIGHT = new Color3(0.47, 0.79, 1)
+const PASSAGE_LIGHT = new Color3(0.86, 0.83, 0.76)
 const PORTAL_LIGHT_COLOR = new Color3(0.65, 0.16, 1)
 const PORTAL_LIGHT_HEIGHT = 1
 const PORTAL_LIGHT_DEPTH = -0.45
@@ -374,6 +378,7 @@ export class StoneEntrance extends BaseStaticObject {
         this.lightRange = getStaticLightLevel(metadata?.lightRange)
         this.status = {
             facing: this.facing,
+            passage: metadata?.passage,
             ...(metadata?.crypt && {crypt: true, ...ruinFinish(metadata)}),
             destinationWorldId: metadata?.destinationWorldId,
             destinationX: metadata?.destinationX,
@@ -388,6 +393,9 @@ export class StoneEntrance extends BaseStaticObject {
             this.secondaryPrefab = FenceMasonry.prefab ?? undefined
         }
     }
+
+    getSizeX() { return this.status?.passage ? 4 : super.getSizeX() }
+    getSizeZ() { return this.status?.passage ? 4 : super.getSizeZ() }
 
     render() {
         if (this.crypt) this.crypt.render(this.renderPosition,this.position)
@@ -413,15 +421,16 @@ export class StoneEntrance extends BaseStaticObject {
 
     private registerLight() {
         const cavernEntrance = Lights.indoor ? TerrainManager.cavernTerrain?.getEntrance(this.position.x, this.position.z) : undefined
-        this.updatePortalLightTransform(Lights.indoor ? cavernEntrance?.approachSign ?? 1 : -1)
+        const passage = this.status.passage
+        this.updatePortalLightTransform(Lights.indoor ? cavernEntrance?.approachSign ?? 1 : -1, cavernEntrance?.y)
         Lights.registerStaticLight(this.getLightId(), this.portalLightPosition, {
-            color: PORTAL_LIGHT_COLOR,
+            color: passage ? (cavernEntrance?.biome === 2 ? ICE_PASSAGE_LIGHT : PASSAGE_LIGHT) : PORTAL_LIGHT_COLOR,
             height: 0,
-            intensity: 3.6 * getStaticLightIntensityLevelFactor(this.lightIntensity),
-            range: 8 * getStaticLightRangeLevelFactor(this.lightRange),
-            pulse: true,
-            direction: this.portalLightDirection,
-            angle: Math.PI * 0.72,
+            intensity: (passage ? 5 : 3.6) * getStaticLightIntensityLevelFactor(this.lightIntensity),
+            range: this.getLightVisibilityRadius(),
+            pulse: !passage,
+            direction: passage ? undefined : this.portalLightDirection,
+            angle: passage ? undefined : Math.PI * 0.72,
             priority: 1,
             outdoorRangeFactor: 1,
             castsShadows: false,
@@ -434,18 +443,20 @@ export class StoneEntrance extends BaseStaticObject {
     }
 
     getLightVisibilityRadius(): number {
-        return 8 * getStaticLightRangeLevelFactor(this.lightRange)
+        return (this.status.passage ? 5.5 : 8) * getStaticLightRangeLevelFactor(this.lightRange)
     }
 
-    private updatePortalLightTransform(approachDirection: number) {
+    private updatePortalLightTransform(approachDirection: number, floor?: number) {
         const facingX = this.facing === '+X' ? 1 : this.facing === '-X' ? -1 : 0
         const facingZ = this.facing === '+Z' ? 1 : this.facing === '-Z' ? -1 : 0
         const approachX = facingX * approachDirection
         const approachZ = facingZ * approachDirection
-        const depth = this.crypt ? -.16 : PORTAL_LIGHT_DEPTH
+        const passage = this.status.passage
+        const depth = passage === 'down' ? .12 : passage === 'up' ? -.38 : this.crypt ? -.16 : PORTAL_LIGHT_DEPTH
+        const height = passage === 'up' ? 3.5 : passage === 'down' ? 2.4 : PORTAL_LIGHT_HEIGHT
         this.portalLightPosition.set(
             this.renderPosition.x + approachX * depth,
-            this.renderPosition.y + PORTAL_LIGHT_HEIGHT + this.deleteBounceOffset,
+            (passage ? floor ?? this.renderPosition.y : this.renderPosition.y) + height + this.deleteBounceOffset,
             this.renderPosition.z + approachZ * depth,
         )
         this.portalLightDirection.set(approachX, Lights.indoor ? -1.5 : -0.35, approachZ).normalize()
@@ -524,6 +535,7 @@ export class StoneEntrance extends BaseStaticObject {
 
     isObjectInCollision(tgtX: number, tgtZ: number, size: number): boolean {
         const moverHalf = size / 2
+        if (this.status?.passage) return hitsPassage(tgtX - this.position.x, tgtZ - this.position.z, this.facing, moverHalf)
         const entrance = TerrainManager.currentCavern?.getEntrance(this.position.x, this.position.z)
         if (entrance?.rearWallDistance !== undefined) {
             const depth = ((tgtX - entrance.x) * entrance.dx + (tgtZ - entrance.z) * entrance.dz) * entrance.approachSign

@@ -147,6 +147,37 @@ test('cavern entrances open only the middle lanes of the rotated footprint', () 
     }
 })
 
+test('natural passages slope into a shaded overhang, preserving the original chunk and the approach', () => {
+    const chunks = load('cavernChunks')
+    const decoration = load('cavernDecoration', {'./cavernChunks': chunks})
+    const {placeCavernEntrances, buildCavernEntranceRock} = load('cavernEntrances', {
+        '@game/world/cavernTerrain': terrainDefinitions, './cavernDecoration': decoration,
+    })
+    const {shapeCavernChunk} = load('cavernArchwayBanks', {'./cavernChunks': chunks, './cavernDecoration': decoration})
+    const {prepareCavernChunks} = load('cavernChunkBaker', {
+        './rockyCavernSurface': loadCavernSurface(chunks, decoration), './cavernChunks': chunks, './cavernDecoration': decoration,
+    })
+    const tiles = Array.from({length: 32}, () => Array(32).fill(11))
+    const original = prepareCavernChunks({tiles, seed: 32})('MEDIUM', {x: 0, z: 0})
+    const saved = structuredClone(original)
+    for (const [biome, row] of terrainDefinitions.cavernTerrainRows.entries()) {
+        const map = tiles.map(col => col.map(height => ({height, type: row.floor.id})))
+        for (const passage of ['up', 'down']) {
+            const {placements} = placeCavernEntrances(map, [{position: {x: 10, z: 10}, facing: '+X', status: {passage}}])
+            const p = placements.get('10;10')
+            assert.equal(p.biome, biome)
+            const rock = buildCavernEntranceRock([p], 0, 0)
+            assert.ok(rock.indices.length && rock.positions.every(Number.isFinite) && rock.normals.every(Number.isFinite))
+            const result = shapeCavernChunk(original, 0, 0, [p], () => false)
+            const sample = x => chunks.sampleCavernGrid(result.grid, x, p.z)
+            assert.equal(sample(14), chunks.sampleCavernGrid(original.grid, 14, p.z))
+            assert.ok(passage === 'down' ? sample(11) < 10 : sample(11) > 12)
+            assert.ok(result.rock.surface.some((v, i) => i % 4 === 0 && (passage === 'down' ? v > .5 : v < -.3)))
+        }
+    }
+    assert.deepEqual(original, saved)
+})
+
 test('wall-joined dungeon exits leave floor in front of both jambs walkable', async () => {
     const core = await import('@babylonjs/core')
     const TerrainManager = {currentCavern: undefined}
@@ -155,6 +186,7 @@ test('wall-joined dungeon exits leave floor in front of both jambs walkable', as
         '@/babylon/world/statics/objects/baseStaticObject': {BaseStaticObject: class {}},
         '@/babylon/world/terrainManager': {TerrainManager},
         '@/babylon/world/cavernEntrances': load('cavernEntrances'),
+        '@game/world/statics/cavernPassage': load('../../server/darkenlight_server/src/world/statics/cavernPassage'),
     })
     for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
         const x = 4 + (dx ? 0.5 : 1.5), z = 4 + (dx ? 1.5 : 0.5)
@@ -175,6 +207,16 @@ test('wall-joined dungeon exits leave floor in front of both jambs walkable', as
             }
             assert.equal(collides(0, 0), false)
         }
+        entrance.status = {passage: 'down'}
+        entrance.facing = dx ? (dx > 0 ? '+X' : '-X') : (dz > 0 ? '+Z' : '-Z')
+        const blocked = (side, depth) =>
+            entrance.isObjectInCollision(5.5 + side * dz + depth * dx, 5.5 - side * dx + depth * dz, .64)
+        assert.equal(blocked(0, 1.65), false)
+        assert.equal(blocked(.5, 1.65), false)
+        assert.equal(blocked(.8, 1.65), true)
+        assert.equal(blocked(-1.5, 1.65), true)
+        assert.equal(blocked(0, 1.2), true)
+        assert.equal(blocked(0, -2.1), true)
     }
 })
 
@@ -236,7 +278,7 @@ test('archway banks raise the rock and height grid together across a chunk edge'
     const {prepareCavernChunks} = load('cavernChunkBaker', {
         './rockyCavernSurface': surface, './cavernChunks': chunks, './cavernDecoration': decoration,
     })
-    const {raiseCavernArchwayBanks} = load('cavernArchwayBanks', {'./cavernChunks': chunks, './cavernDecoration': decoration})
+    const {shapeCavernChunk} = load('cavernArchwayBanks', {'./cavernChunks': chunks, './cavernDecoration': decoration})
     const wallAt = (x, z) => x >= 30 && x <= 33 && Math.abs(z - 20.5) > 1 && Math.abs(z - 20.5) <= 5
     const bake = prepareCavernChunks({seed: 20182, tiles: Array.from({length: 64}, (_, x) =>
         Array.from({length: 48}, (_, z) => wallAt(x, z) ? 'VOID' : 16))})
@@ -245,8 +287,8 @@ test('archway banks raise the rock and height grid together across a chunk edge'
     for (const detail of ['LOW', 'MEDIUM', 'HIGH']) {
         const left = bake(detail, {x: 0, z: 0})
         const right = bake(detail, {x: 32, z: 0})
-        const raisedLeft = raiseCavernArchwayBanks(left, 0, 0, banks, wallAt)
-        const raisedRight = raiseCavernArchwayBanks(right, 0, 0, banks, wallAt)
+        const raisedLeft = shapeCavernChunk(left, 0, 0, banks, wallAt)
+        const raisedRight = shapeCavernChunk(right, 0, 0, banks, wallAt)
         assert.deepEqual(edge(raisedLeft, 31.5), edge(raisedRight, 31.5))
         for (const z of [18.5, 22.5]) {
             const base = sampleCavernGrid(left.grid, 31.5, z)
@@ -258,7 +300,7 @@ test('archway banks raise the rock and height grid together across a chunk edge'
         assert.deepEqual(raisedLeft.grid.walkable, left.grid.walkable)
         assert.equal(sampleCavernGrid(raisedLeft.grid, 31, 20.5, true), sampleCavernGrid(left.grid, 31, 20.5, true))
         assert.equal(sampleCavernGrid(raisedRight.grid, 32, 15), sampleCavernGrid(right.grid, 32, 15))
-        assert.equal(raiseCavernArchwayBanks(left, 0, 0, [], wallAt), left)
+        assert.equal(shapeCavernChunk(left, 0, 0, [], wallAt), left)
     }
 })
 
