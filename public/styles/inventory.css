@@ -555,7 +555,6 @@
     padding-left: var(--space-md);
     text-align: right;
     white-space: nowrap;
-    font-variant-numeric: tabular-nums;
     font-weight: 600;
 }
 

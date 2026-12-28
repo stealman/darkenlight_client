@@ -1,4 +1,18 @@
 {
+  "trees": {
+    "fir": "Tmavá jedle",
+    "spruce": "Rozsochatý smrk",
+    "birch": "Zimní bříza",
+    "evergreen": "Sukovitý jehličnan",
+    "twisted": "Pokroucený zimní strom",
+    "autumn": "Řídkolistý strom",
+    "willow": "Smuteční vrba",
+    "cherry": "Rozkvetlá třešeň",
+    "mahogany": "Zlatý mahagon",
+    "ebony": "Ebenovník",
+    "elven": "Elfská vrba",
+    "ethereal": "Éterický strom"
+  },
   "interface": {
     "done": "Hotovo",
     "reset": "Výchozí nastavení",
@@ -52,7 +66,7 @@
     "waiting": "Čekáš…",
     "busy": "Počkej, až všichni v partě dokončí své akce.",
     "aggro": "Nemůžeš čekat, dokud nepřítel pronásleduje tebe nebo někoho z party.",
-    "range": "Přistup blíž k velkému ohništi.",
+    "range": "Čekat můžeš jen u ohniště, kde je čekání povolené.",
     "timeout": "Čekání se nepodařilo potvrdit."
   },
   "stoneObstacle": {

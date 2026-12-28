@@ -502,7 +502,6 @@ defineExpose({
     display: grid;
     text-align: right;
     white-space: nowrap;
-    font-variant-numeric: tabular-nums;
 }
 
 .ui-tooltip-row--meal-duration,

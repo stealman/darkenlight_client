@@ -241,7 +241,7 @@ test('bench tile index preserves rounded positions, rotated footprints, overlaps
     assert.equal(manager.getBenchAtPosition(-4, -4), null)
 })
 
-test('tree manager indexes scaled trunks and updates its grid through removal and world reset', async () => {
+async function treeFixture() {
     const core = await import('@babylonjs/core/index.js')
     const {load, dependencies} = createLoader(core)
     const {Settings: settings} = load('@/settings/settings')
@@ -251,7 +251,11 @@ test('tree manager indexes scaled trunks and updates its grid through removal an
     const map = Array.from({length: 20}, () => Array.from({length: 20}, () => ({type: 4, height: 0, totalHeight: 0})))
     map[4][4].snowed = true
     dependencies['@/data/worldDataManager'] = {WorldDataManager: {getBlockMap: () => map}}
-    dependencies['@/data/myPlayer'] = {MyPlayer: {worldId: 1, myChar: {pos: new core.Vector3(4, 0, 4)}}}
+    const pos = new core.Vector3(4, 0, 4)
+    dependencies['@/data/myPlayer'] = {MyPlayer: {worldId: 1, myChar: {pos, getModelHeight: () => 2},
+        myModel: {node: {getAbsolutePosition: () => pos}}}}
+    dependencies['@/gui/targettingManager'] = {TargetingManager: {}}
+    dependencies['@/babylon/world/staticPrismBatch'].StumpBatches = [{prefab: {}}]
     dependencies['@/data/worldAreaManager'] = {WorldAreaManager: {worldId: 1, index: {getChainAt: () => []}}}
     dependencies['@/babylon/scene/renderer'] = {Renderer: {camera: null}}
     dependencies['@/settings/settings'] = {Settings: settings}
@@ -273,6 +277,7 @@ test('tree manager indexes scaled trunks and updates its grid through removal an
     dependencies['./trees/treeGroundSurface'] = load('@/babylon/world/trees/treeGroundSurface')
     dependencies['./trees/greyveinThorn'] = {GreyveinThornBatch: {reveal: {}}}
     dependencies['./trees/treeRenderer'] = {TreeRenderer: class {
+        setWindCenter() {}
         setRevealTargets() {}
         setSurfaceDetail(detail, features) {surface = {detail, features}}
         setShadowCasting(enabled) {shadowCasting = enabled}
@@ -280,6 +285,61 @@ test('tree manager indexes scaled trunks and updates its grid through removal an
     }}
     const {TreeManager: manager} = load('@/babylon/world/treeManager')
     await manager.initialize({onDisposeObservable: {addOnce() {}}}, null)
+    return {core, manager, dependencies, map, batches, settings, get surface() {return surface}, get shadowCasting() {return shadowCasting}}
+}
+
+test('harvesting preserves the visible crown until it leaves the camera, then draws a stump until regrowth', async () => {
+    const {core, manager, dependencies, batches} = await treeFixture()
+    const renderer = dependencies['@/babylon/scene/renderer'].Renderer
+    const world = dependencies['@/babylon/world/worldRenderer'].WorldRenderer
+    const stumps = []
+    let requests = 0
+    world.requestStreamingRender = () => requests++
+    world.addTerrainContactBlock = matrix => stumps.push(matrix.getTranslation())
+    const tree = {type: 1, x: 4, z: 4, size: 2}
+    const empty = {...tree, depleted: true}
+    manager.addTree(tree)
+    manager.renderTrees(false)
+    const original = manager.visibleTrees[0]
+    assert.equal(manager.addTree(empty), false)
+    const view = core.Matrix.Translation(-4, -3, -4)
+    renderer.camera = {getTransformationMatrix: () => view}
+    manager.onFrame()
+    assert.equal(requests, 0, 'the crown remains on screen even when the base is outside')
+    manager.renderStumps()
+    assert.equal(stumps.length, 0)
+    view.setTranslationFromFloats(-50, 0, -4)
+    manager.onFrame()
+    manager.onFrame()
+    assert.equal(requests, 1)
+    renderer.camera = null
+    manager.renderTrees(false)
+    manager.renderStumps(() => 2)
+    assert.deepEqual(batches.at(-1), [], 'both tree and shadow disappear')
+    assert.equal(manager.visibleTrees.length, 0)
+    assert.equal(stumps.length, 1)
+    assert.ok(stumps[0].y > 2)
+    assert.equal(manager.isAnyTreeInDistance(original.position, 1.5), false)
+    assert.deepEqual(manager.getPointInTree(4, 4, .8), {x: 4, z: 4})
+    assert.equal(manager.addTree(tree), true)
+    manager.renderTrees(false)
+    manager.renderStumps()
+    assert.equal(manager.visibleTrees[0], original)
+    assert.equal(stumps.length, 1)
+    manager.addTree(empty)
+    manager.removeTreeAt(4, 4)
+    manager.consumeTrees([empty])
+    manager.renderTrees(false)
+    manager.renderStumps()
+    assert.equal(stumps.length, 2, 'reloaded chunks already contain the stump')
+    manager.clearWorld()
+    manager.renderStumps()
+    assert.equal(stumps.length, 2)
+})
+
+test('tree manager indexes scaled trunks and updates its grid through removal and world reset', async () => {
+    const fixture = await treeFixture()
+    const {core, manager, dependencies, map, batches, settings} = fixture
     const points = [[1, 4, 4, .5], [5, 8, 8, 5], [2, 10, 8, 2], [17, 14, 14, 1], [18, 3, 12, 1.2]]
     for (const [type, x, z, size] of points) assert.equal(manager.addTree({type, x, z, size}), true)
     const items = points.map(([, x, z]) => manager.getTreeAt(x, z))
@@ -290,8 +350,8 @@ test('tree manager indexes scaled trunks and updates its grid through removal an
     const mediumFeatures = lowFeatures | TREE_SHADER.snow | TREE_SHADER.patina
     const highFeatures = mediumFeatures | TREE_SHADER.bark | TREE_SHADER.relief
     assert.deepEqual(manager.renderTrees(false), [])
-    assert.deepEqual(surface, {detail: 'HIGH', features: highFeatures})
-    assert.equal(shadowCasting, true)
+    assert.deepEqual(fixture.surface, {detail: 'HIGH', features: highFeatures})
+    assert.equal(fixture.shadowCasting, true)
     assert.deepEqual(batches.at(-1), [
         [0, 'HIGH', false], [0, 'SHADOW', true],
         [1, 'HIGH', false], [1, 'SHADOW', true],
@@ -305,12 +365,12 @@ test('tree manager indexes scaled trunks and updates its grid through removal an
     assert.deepEqual(batches.at(-1), batches[0])
     settings.setDetailLevel('MEDIUM')
     assert.deepEqual(manager.renderTrees(true).map(({x, z}) => [x, z]), [[4, 4], [8, 8]])
-    assert.deepEqual(surface, {detail: 'MEDIUM', features: mediumFeatures})
-    assert.equal(shadowCasting, true)
+    assert.deepEqual(fixture.surface, {detail: 'MEDIUM', features: mediumFeatures})
+    assert.equal(fixture.shadowCasting, true)
     settings.setDetailLevel('LOW')
     assert.deepEqual(manager.renderTrees(true), [])
-    assert.deepEqual(surface, {detail: 'LOW', features: lowFeatures})
-    assert.equal(shadowCasting, false)
+    assert.deepEqual(fixture.surface, {detail: 'LOW', features: lowFeatures})
+    assert.equal(fixture.shadowCasting, false)
     assert.deepEqual(batches.at(-1), [[0, 'LOW', false], [1, 'LOW', false], [4, 'LOW', false]])
     for (let x = 0; x <= 15; x += .17) for (let z = 0; z <= 15; z += .19) {
         for (const size of [.4, .8, 2]) {

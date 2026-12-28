@@ -237,6 +237,7 @@ export const GMManager = {
     },
     lightIntensity: ref(5),
     lightRange: ref(5),
+    allowWaiting: ref(false),
     signCount: ref(4),
     signDirections: ref(['+X', '-X', '+Z', '-Z']),
     signTexts: ref(['', '', '', '']),

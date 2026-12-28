@@ -105,7 +105,7 @@ export const MyPlayer = {
     magicArrowCooldownDuration: MagicArrow.cooldown as number,
     healingSpellCooldownDuration: HealingSpell.cooldown as number,
     preciseShotQueued: false as boolean,
-    nearFireplace: null as { x: number, z: number, large: boolean } | null,
+    nearFireplace: null as { x: number, z: number, allowWaiting: boolean } | null,
     campfireWait: ref<{worldId: number, x: number, z: number, result?: CampfireWaitResult} | null>(null),
 
     affectGroups: [] as ClientAffectGroup[],
@@ -270,30 +270,22 @@ export const MyPlayer = {
     checkIsNearFireplace(coveredBlockCoords: { x: number, z: number }[]) {
         const margin = 1.5 + 1 - this.myChar.getBoxSize() / 2
         const pos = this.myChar.pos
-        let smallFire = null
-        for (const block of coveredBlockCoords) {
-            for (const obj of StaticsManager.fireplaces) {
-                const fireX = Math.floor(obj.position.x)
-                const fireZ = Math.floor(obj.position.z)
-                const fireSize = StaticObjectsCodebook.get(obj.type)?.size || 1
-                const fireMaxX = fireX + fireSize - 1
-                const fireMaxZ = fireZ + fireSize - 1
+        let fallback = null
+        for (const obj of StaticsManager.fireplaces) {
+            const x = Math.floor(obj.position.x)
+            const z = Math.floor(obj.position.z)
+            const large = obj.type === 242
+            // Large campfires have an extra half-tile of reach without tile rounding.
+            if (large) {
+                const size = StaticObjectsCodebook.get(obj.type)!.size
+                if (pos.x <= x - margin || pos.x >= x + size - 1 + margin
+                    || pos.z <= z - margin || pos.z >= z + size - 1 + margin) continue
+            } else if (!coveredBlockCoords.some(block => Math.abs(block.x - x) <= 1 && Math.abs(block.z - z) <= 1)) continue
 
-                if (obj.type === 242) {
-                    // Match the server's covered-tile reach plus half a field, without tile rounding.
-                    if (pos.x > fireX - margin && pos.x < fireMaxX + margin
-                        && pos.z > fireZ - margin && pos.z < fireMaxZ + margin) {
-                        return { x: fireX, z: fireZ, large: true }
-                    }
-                    continue
-                }
-                const isNearFireplace = block.x >= fireX - 1 && block.x <= fireMaxX + 1
-                    && block.z >= fireZ - 1 && block.z <= fireMaxZ + 1
-                if (isNearFireplace) smallFire ??= { x: fireX, z: fireZ, large: false }
-            }
+            if (obj.status?.allowWaiting === true) return {x, z, allowWaiting: true}
+            if (!fallback || large) fallback = {x, z, allowWaiting: false}
         }
-
-        return smallFire
+        return fallback
     },
 
     receiveCampfireWait(result: CampfireWaitResult) {

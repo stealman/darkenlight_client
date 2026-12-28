@@ -196,7 +196,8 @@ export const WorldRenderer = {
                 if (foot) footprints.push(foot)
             }
         }
-        const revision = TreeManager.collisionGrid.revision + StaticsManager.shrubSnowRevision + BuildingManager.floorTilesRevision
+        const revision = TreeManager.collisionGrid.revision + TreeManager.stumpRevision
+            + StaticsManager.shrubSnowRevision + BuildingManager.floorTilesRevision
         this.pendingTreeGround = undefined
         if (deferGround && footprints.length) {
             // The tree manager gathers footprints in a reusable array.
@@ -263,6 +264,7 @@ export const WorldRenderer = {
         // Visibility and render captures were prepared before terrain contact shadows.
         StaticsManager.primitiveCamp?.clear()
         StaticsManager.renderObjects(true)
+        TreeManager.renderStumps(outdoorTerrain && !GMManager.blockTerrain.value ? TerrainManager.outdoorTerrain?.sampleSurface : undefined)
         if (outdoorTerrain) TerrainDebrisManager.render()
         else TerrainDebrisManager.piles.clear()
 

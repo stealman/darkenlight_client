@@ -3,6 +3,31 @@ const {test} = require('node:test')
 const core = require('babylonjs')
 const {loadTsWithStubs} = require('./loadTsWithStubs.cjs')
 
+test('axe labels use localized species names only on higher-level trees', () => {
+    const species = loadTsWithStubs('src/babylon/world/trees/treeSpecies.ts')
+    const locales = {cs: require('../src/i18n/locales/cs.json'), en: require('../src/i18n/locales/en.json')}
+    let locale = 'cs', equipped = false
+    const tree = {position: core.Vector3.Zero(), visualHeight: 4, type: 19, level: 2}
+    const {TreeLevelOverlay} = loadTsWithStubs('src/gui/gm/treeLevelOverlay.ts', {
+        '@babylonjs/core': core,
+        '@/babylon/world/trees/treeSpecies': species,
+        '@/babylon/world/treeManager': {TreeManager: {visibleTrees: [tree, {...tree, level: 1}]}},
+        '@/i18n': {getLocale: () => locale, t: key => key.split('.').reduce((data, k) => data[k], locales[locale])},
+        '@/data/myPlayer': {MyPlayer: {myChar: {getWeapon: () => equipped ? {hasWeaponTag: () => true} : null}}},
+        '@/data/items/item': {WeaponTags: {GREAT_AXE: 'GREAT_AXE'}},
+        '@/utils/viewport': {ViewportManager: {getPositionOnScreen: point => point}},
+    })
+    const labels = []
+    const ctx = {save() {}, restore() {}, strokeText() {}, fillText: label => labels.push(label)}
+    TreeLevelOverlay.onFrame(ctx)
+    assert.deepEqual(labels, [])
+    equipped = true
+    TreeLevelOverlay.onFrame(ctx)
+    locale = 'en'
+    TreeLevelOverlay.onFrame(ctx)
+    assert.deepEqual(labels, ['Rozkvetlá třešeň', 'Cherry Blossom'])
+})
+
 test('Biome clicks pick crowns for tree edits and use ground tiles for moves and thickets', async () => {
     const {Matrix, Observable, PointerEventTypes, Ray, Vector3} = core
     const babylon = {'@babylonjs/core': core}

@@ -88,6 +88,21 @@ test('Static Objects cycles the clicked footprint and edits only the chosen prop
         assert.deepEqual(sent.at(-1).data[0], {x: 4, z: 8, type, meta: {facing: '-Z'}})
         editor.clearStaticSelection()
     }
+    for (const type of [241, 242]) {
+        assert.equal(editor.createStaticData(4, 8, type).meta.allowWaiting, false)
+        const fire = {...lamp, type, status: {lightRange: 6, allowWaiting: true}}
+        stack = [fire]
+        editor.beginStaticEdit(fire)
+        await vue.nextTick()
+        assert.equal(editor.allowWaiting.value, true)
+        for (const allowWaiting of [false, true]) {
+            editor.allowWaiting.value = allowWaiting
+            await vue.nextTick()
+            assert.equal(sent.at(-1).changeType, 'UPDATE_OBJECT')
+            assert.deepEqual(sent.at(-1).data, [{x: 4, z: 8, type, meta: {allowWaiting}}])
+        }
+        editor.clearStaticSelection()
+    }
     const sentBeforeCrystal = sent.length
     editor.selectedStatic.value = 264
     editor.onLeftClickEvent()

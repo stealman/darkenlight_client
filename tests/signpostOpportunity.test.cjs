@@ -67,17 +67,17 @@ function fixture() {
         get clicks() {return clicks}}
 }
 
-test('waiting requires a nearby large fire and keeps rest as the default opportunity', () => {
+test('waiting requires permission at the nearby fire and keeps rest as the default opportunity', () => {
     const {gui, actions, player, refresh} = fixture()
     const button = gui.opportunityButtons.get(actions.WAIT.name)
     player.campfireWait = {value: null}
     player.worldId = 1
     player.stopMove = () => {}
     player.myChar.getWeapon = () => null
-    player.nearFireplace = {x: 0, z: 0, large: false}
+    player.nearFireplace = {x: 0, z: 0, allowWaiting: false}
     refresh()
     assert.equal(button.visible, false)
-    player.nearFireplace.large = true
+    player.nearFireplace.allowWaiting = true
     refresh()
     assert.equal(button.visible, true)
     assert.equal(gui.primaryOpportunityButton.action, actions.RESTING)

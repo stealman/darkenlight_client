@@ -1,4 +1,18 @@
 {
+  "trees": {
+    "fir": "Dark Fir",
+    "spruce": "Ragged Spruce",
+    "birch": "Birch Winter Tree",
+    "evergreen": "Gnarly Evergreen",
+    "twisted": "Twisted Winter Tree",
+    "autumn": "Sparse Leaf Tree",
+    "willow": "Weeping Willow",
+    "cherry": "Cherry Blossom",
+    "mahogany": "Golden Mahogany",
+    "ebony": "Ebony",
+    "elven": "Elven Willow",
+    "ethereal": "Ethereal Tree"
+  },
   "interface": {
     "done": "Done",
     "reset": "Restore defaults",
@@ -52,7 +66,7 @@
     "waiting": "Waiting…",
     "busy": "Wait for everyone in your party to finish their actions.",
     "aggro": "You cannot wait while an enemy is targeting you or a party member.",
-    "range": "Move closer to a large campfire.",
+    "range": "Move close to a campfire where waiting is allowed.",
     "timeout": "Could not confirm the wait."
   },
   "stoneObstacle": {

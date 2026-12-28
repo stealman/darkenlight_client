@@ -33,7 +33,7 @@ const DRY_TERRAIN_MATERIAL = new Map<number, Vector2>([
     [TerrainEnum1.TERRAIN_GRASS_WINTER.index, MaterialEnum1.TERRAIN_WINTER_GRASS.uv],
 ])
 
-export type FireplaceMetadata = StaticLightMetadata
+export type FireplaceMetadata = StaticLightMetadata & {allowWaiting?: boolean}
 
 abstract class BaseFireplace extends BaseStaticObject {
     fireplaceScale: number
@@ -63,7 +63,7 @@ abstract class BaseFireplace extends BaseStaticObject {
         this.shadowMapSize = shadowMapSize
         this.lightIntensity = getStaticLightLevel(metadata?.lightIntensity)
         this.lightRange = getStaticLightLevel(metadata?.lightRange)
-        this.status = {lightIntensity: this.lightIntensity, lightRange: this.lightRange}
+        this.status = {lightIntensity: this.lightIntensity, lightRange: this.lightRange, allowWaiting: metadata?.allowWaiting === true}
     }
 
     private updateParticleEmitterPosition() {

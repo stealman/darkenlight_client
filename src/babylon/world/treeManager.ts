@@ -17,6 +17,7 @@ import { segmentAabbHitDistance } from '@/babylon/geometryUtils'
 import { CollisionGrid } from './collisionGrid'
 import { outdoorSurfaceHeight } from './terrainRoofShape'
 import { createStaticVariation } from './statics/staticVariation'
+import { Stump } from './statics/objects/campObjects'
 import { TreeVariants } from './trees/treeGenerator'
 import { TREE_PREFAB_COUNT, worldTreePrefab } from './trees/treePrefabs'
 import { getTreeInstanceTemplates } from './trees/treeInstanceTemplates'
@@ -45,6 +46,7 @@ export interface TreeData {
     size?: number
     foliage?: TreeFoliage
     level?: number
+    depleted?: boolean
 }
 
 interface WorldTree {
@@ -67,6 +69,9 @@ interface WorldTree {
 }
 
 const trees = new Map<string, WorldTree>()
+const pendingStumps = new Set<WorldTree>()
+const stumps = new Map<WorldTree, Stump>()
+const harvestFrustum = new TreeCameraFrustum()
 const placements: TreePlacement[] = []
 const snowFootprints: TreeSnowFootprint[] = []
 const playerCenter = Vector3.Zero()
@@ -90,8 +95,15 @@ let previewYOffset = 0
 const pickOrigin = Vector3.Zero(), pickDirection = Vector3.Zero()
 const pickMin = Vector3.Zero(), pickMax = Vector3.Zero()
 
+function showStump(tree: WorldTree) {
+    pendingStumps.delete(tree)
+    stumps.set(tree, new Stump(311, tree.position))
+    TreeManager.stumpRevision++
+}
+
 export const TreeManager = {
     collisionGrid: new CollisionGrid<WorldTree>(),
+    stumpRevision: 0,
     visibleTrees: [] as WorldTree[],
     snowRegion: undefined as TreeSnowRegion | undefined,
 
@@ -146,6 +158,19 @@ export const TreeManager = {
             return
         }
 
+        if (pendingStumps.size && Renderer.camera) {
+            // The normal culling frustum has extra padding for streaming. Wait for the
+            // entire crown to leave the actual screen, even during a camera turn.
+            harvestFrustum.update(Renderer.camera.getTransformationMatrix(), 0)
+            let changed = false
+            for (const tree of pendingStumps) {
+                const {variant, detail, position, size} = tree.placement
+                if (harvestFrustum.intersects(variant.models[detail], position, size)) continue
+                showStump(tree)
+                changed = true
+            }
+            if (changed) WorldRenderer.requestStreamingRender()
+        }
         playerCenter.copyFrom(node.getAbsolutePosition()).addInPlaceFromFloats(0, MyPlayer.myChar.getModelHeight() * .55, 0)
         renderer?.setWindCenter(Lights.indoor ? null : playerCenter)
         const target = TargetingManager.selectedTarget
@@ -213,7 +238,19 @@ export const TreeManager = {
         if (previous?.type === type && previous.scale === scale && previous.foliage === foliage) {
             previous.level = level
             previous.size = size
-            return false
+            if (!data.depleted) {
+                pendingStumps.delete(previous)
+                if (!stumps.delete(previous)) return false
+                this.stumpRevision++
+                return true
+            }
+            if (stumps.has(previous)) return false
+            if (this.visibleTrees.includes(previous)) {
+                pendingStumps.add(previous)
+                return false
+            }
+            showStump(previous)
+            return true
         }
         if (previous) this.removeTreeAt(x, z)
         const tile = WorldDataManager.getBlockMap()[x]?.[z]
@@ -260,6 +297,7 @@ export const TreeManager = {
         const tree: WorldTree = {type, level, scale, size, foliage, cameraReachSquared, position, visualHeight: variant.height * visualSize, variantSlot,
             placement, shadowPlacement, snowFootprint, prefabTurn, darkBark, snowy}
         trees.set(tileKey(x, z), tree)
+        if (data.depleted) showStump(tree)
         const half = scale * .75 / 2
         this.collisionGrid.add(tree, x - half, z - half, x + half, z + half)
         return true
@@ -300,12 +338,16 @@ export const TreeManager = {
             previewYOffset = 0
         }
         this.collisionGrid.remove(tree)
+        pendingStumps.delete(tree)
+        stumps.delete(tree)
         trees.delete(key)
     },
 
     clearWorld() {
         clearShrubPressure()
         trees.clear()
+        pendingStumps.clear()
+        stumps.clear()
         treeCameraViewport = undefined
         this.collisionGrid.clear()
         this.visibleTrees.length = 0
@@ -321,6 +363,18 @@ export const TreeManager = {
 
     setPlacementYOffset(id: number, offset: number) {
         renderer?.setYOffset(id, offset)
+    },
+
+    renderStumps(sampleSurface?: (x: number, z: number) => number | undefined) {
+        if (!stumps.size || !ViewportManager.viewPortInitialized) return
+        const map = WorldDataManager.getBlockMap()
+        for (const stump of stumps.values()) {
+            const {x, y, z} = stump.position
+            const tile = map[x]?.[z]
+            if (!tile || !ViewportManager.isPointInVisibleMatrix(x, z, 2, y)) continue
+            stump.renderPosition.y = sampleSurface?.(x, z) ?? tile.totalHeight
+            stump.render()
+        }
     },
 
     renderTrees(outdoor: boolean, shrubs: readonly Shrub[] = [],
@@ -367,6 +421,7 @@ export const TreeManager = {
         const snowRegion = this.snowRegion = treeSnowEnabled && playerPosition
             ? treeSnowRegion(playerPosition.x, playerPosition.z, ViewportManager) : undefined
         for (const tree of trees.values()) {
+            if (stumps.has(tree)) continue
             const {position: {x, y, z}, placement, shadowPlacement, snowFootprint} = tree
             const visibleTile = ViewportManager.isPointInVisibleMatrix(x, z, 2, y)
             // A nearby trunk can be outside the tile mask while the visible crown crosses the camera plane.
@@ -440,6 +495,6 @@ export const TreeManager = {
     isAnyTreeInDistance(pos: Vector3, maxDistance: number) {
         const maxDistanceSquared = maxDistance * maxDistance
         return this.collisionGrid.findFirst(pos.x, pos.z, 2 * maxDistance,
-            tree => Vector3.DistanceSquared(tree.position, pos) <= maxDistanceSquared) !== null
+            tree => !stumps.has(tree) && Vector3.DistanceSquared(tree.position, pos) <= maxDistanceSquared) !== null
     },
 }

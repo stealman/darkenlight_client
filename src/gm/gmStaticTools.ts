@@ -178,7 +178,9 @@ export const gmStaticTools = {
             return data
         }
         const lightMetadata = {lightIntensity: GMManager.lightIntensity.value, lightRange: GMManager.lightRange.value}
-        if (type === FIREPLACE_SMALL_STATIC_ID || type === FIREPLACE_LARGE_STATIC_ID || type === CEMETERY_EMBER_BOWL_STATIC_ID) {
+        if (type === FIREPLACE_SMALL_STATIC_ID || type === FIREPLACE_LARGE_STATIC_ID) {
+            data.meta = {...lightMetadata, allowWaiting: GMManager.allowWaiting.value}
+        } else if (type === CEMETERY_EMBER_BOWL_STATIC_ID) {
             data.meta = lightMetadata
         } else if (type === WALL_TORCH_STATIC_ID) {
             const offset = GMManager.torchOffset.value
@@ -344,6 +346,9 @@ export const gmStaticTools = {
             GMManager.lightIntensity.value = status.lightIntensity ?? 5
             GMManager.lightRange.value = status.lightRange ?? 5
         }
+        if (object.type === FIREPLACE_SMALL_STATIC_ID || object.type === FIREPLACE_LARGE_STATIC_ID) {
+            GMManager.allowWaiting.value = status.allowWaiting === true
+        }
         if (object.type === PALISADE_WALL_2_STATIC_ID || object.type === PALISADE_SMALL_STATIC_ID || object.type === CAMP_FENCE_STATIC_ID
             || object.type === CEMETERY_IRON_FENCE_STATIC_ID
             || object.type === STONE_WALL_STATIC_ID) {
@@ -430,6 +435,7 @@ export const gmStaticTools = {
         if (object.type === STONE_FRAME_GRAVE_STATIC_ID) GMManager.graveSlabDisplaced.value = false
         if (object.type === 324) GMManager.cemeteryMourner.value = false
         if (object.type === CAMP_BENCH_STATIC_ID) GMManager.benchFur.value = false
+        if (object.type === FIREPLACE_SMALL_STATIC_ID || object.type === FIREPLACE_LARGE_STATIC_ID) GMManager.allowWaiting.value = false
         if (object.type === STONE_WALL_STATIC_ID) {
             GMManager.stoneWallPrecision.value = DEFAULT_STONE_WALL_PRECISION
             GMManager.stoneWallDamage.value = 1

@@ -207,7 +207,7 @@ export const GuiButtonsManager = {
 
         this.opportunityButtons.get(GuiOpportunityActions.RESTING.name)!.setVisible(MyPlayer.nearFireplace !== null)
         this.opportunityButtons.get(GuiOpportunityActions.COOKING.name)!.setVisible(MyPlayer.nearFireplace !== null)
-        this.opportunityButtons.get(GuiOpportunityActions.WAIT.name)!.setVisible(MyPlayer.nearFireplace?.large === true)
+        this.opportunityButtons.get(GuiOpportunityActions.WAIT.name)!.setVisible(MyPlayer.nearFireplace?.allowWaiting === true)
         const doorId = BuildingManager.getClosestDoorIdInDistance(MyPlayer.myChar.pos, 1.5)
         this.opportunityButtons.get(GuiOpportunityActions.USE_DOOR.name)!.setVisible(doorId !== null)
         this.cacheOpportunityDistance(GuiOpportunityActions.USE_DOOR.name,
@@ -445,7 +445,7 @@ export const GuiButtonsManager = {
                 break
             case GuiOpportunityActions.WAIT.name: {
                 const fire = MyPlayer.nearFireplace
-                if (!fire?.large || MyPlayer.campfireWait.value) break
+                if (!fire?.allowWaiting || MyPlayer.campfireWait.value) break
                 if (!MyPlayer.activeAction) MyPlayer.stopMove()
                 MyPlayer.campfireWait.value = {worldId: MyPlayer.worldId, x: fire.x, z: fire.z}
                 break

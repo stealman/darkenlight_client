@@ -293,6 +293,10 @@
             </fieldset>
         </template>
 
+        <label v-if="selectedObjectType === 'FIREPLACE'" class="gm-editor__check">
+            <input v-model="allowWaiting" type="checkbox"> Allow waiting
+        </label>
+
         <fieldset v-if="hasLightSettings" class="gm-editor__fields">
             <legend>Lighting</legend>
             <label class="gm-editor__field">
@@ -426,6 +430,7 @@ const timberBeamFields = [
 const selectInputContent = event => event.target.select()
 const lightIntensity = GMManager.lightIntensity
 const lightRange = GMManager.lightRange
+const allowWaiting = GMManager.allowWaiting
 const campObjectFacing = GMManager.campObjectFacing
 const graveSlabDisplaced = GMManager.graveSlabDisplaced
 const cemeteryMourner = GMManager.cemeteryMourner
@@ -546,6 +551,7 @@ if (previouslySelectedObject) {
 const {selectObjectType, selectObject, selectNone} = useStaticObjectSelection(objects, selectedObject, selectedObjectType, () => availableObjects.value)
 watch(selectedObject, () => {
     if (!editingStatic.value) {
+        allowWaiting.value = false
         primitiveCampRoofSnow.value = 'auto'
         primitiveCampSize.value = 1
     }
