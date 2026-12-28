@@ -3,6 +3,26 @@ const {test} = require('node:test')
 const {loadTsWithStubs} = require('./loadTsWithStubs.cjs')
 const names = require('../src/i18n/locales/cs_monsters.json')
 
+test('guard labels and catalog names hide levels and preserve personal names', () => {
+    for (const [locale, expected] of [['cs', 'Strážný'], ['en', 'Guard']]) {
+        const messages = require(`../src/i18n/locales/${locale}.json`)
+        const deps = {
+            vue: require('vue'),
+            '@/babylon/character/character': {default: class {}},
+            '@/i18n/locales/cs_monsters.json': {default: names},
+            '@/i18n': {t: key => key.split('.').reduce((value, part) => value[part], messages)},
+        }
+        const {Guard} = loadTsWithStubs('src/babylon/npc/npc.ts', deps)
+        const {MonsterCatalog} = loadTsWithStubs('src/data/monsterCatalog.ts', deps)
+        const guard = Object.assign(Object.create(Guard.prototype), {name: 'Guard', guardMetadata: {level: 7}})
+        assert.equal(guard.getName(), expected)
+        guard.name = 'Bereg Kendall'
+        assert.equal(guard.getName(), 'Bereg Kendall')
+        MonsterCatalog.receive({entries: [{type: 2007, category: 'Guards', name: 'Guard level 7'}], missing: []})
+        assert.equal(MonsterCatalog.getName(2007), expected)
+    }
+})
+
 test('Czech monster names capitalize every word and keep the chosen zombie and bat names', () => {
     for (const name of Object.values(names)) {
         assert.match(name, /^\p{Lu}\p{L}*( \p{Lu}\p{L}*)*$/u)

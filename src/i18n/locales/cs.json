@@ -129,7 +129,7 @@
     "chest": "Truhla"
   },
   "npcs": {
-    "defaultGuardName": "Strážný (Úr. {level})"
+    "defaultGuardName": "Strážný"
   },
   "common": {
     "unknownMonster": "Monstrum #{id}",

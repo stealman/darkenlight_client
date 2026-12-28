@@ -145,7 +145,6 @@ export class Guard extends Npc {
 
     definitionId: number
     alignment: 'neutral' | 'friendly'
-    level: number
     guardMetadata: GuardMetadata
     killedTime: number = 0
 
@@ -161,7 +160,6 @@ export class Guard extends Npc {
         })
         this.definitionId = data.guard.definitionId
         this.alignment = data.alignment === 'friendly' ? 'friendly' : 'neutral'
-        this.level = data.guard.level ?? 1
         this.guardMetadata = {...data.guard.metadata, ...resolveGuardUniform(data.guard.metadata, this.equipment)}
         this.hpPercent = Number(data.hpp ?? 100)
     }
@@ -172,7 +170,6 @@ export class Guard extends Npc {
         const changed = this.guardMetadata.kind !== uniform.kind || this.guardMetadata.materialId !== uniform.materialId
             || this.equipment.weapon?.modelId !== weapon?.modelId || this.equipment.weapon?.materialId !== weapon?.materialId
         this.guardMetadata = {...data.metadata, ...uniform}
-        this.level = data.level ?? this.level
         if (changed) this.changeAppearance(data.bodyType, data.equipment)
         await this.changeCharacterAppearance(data)
     }
@@ -182,7 +179,7 @@ export class Guard extends Npc {
     }
 
     getName(): string {
-        return this.name === 'Guard' ? t('npcs.defaultGuardName', {level: this.level}) : this.name
+        return this.name === 'Guard' ? t('npcs.defaultGuardName') : this.name
     }
 
     getRelationToMyPlayer(): 'ALLY' | 'ENEMY' | 'NEUTRAL' {

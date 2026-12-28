@@ -12,6 +12,7 @@ new Function('exports', ts.transpileModule(armorSource, {compilerOptions: {modul
 const {ArmorsCodebookData, ArmorCategories} = armorsModule.exports
 const {WeaponsCodebookData, WeaponCategories, metalWeaponMaterials, isSpellWeapon} = loadTsWithStubs('../../server/darkenlight_server/src/character/items/codebook/weaponsCodebook.ts')
 const hairPalette = require('../src/babylon/character/hairPalette.json')
+const {NpcRobeBodyTypes, isNpcRobeBodyType} = loadTsWithStubs('../../server/darkenlight_server/src/npc/npcRobe.ts')
 
 const filename = 'src/vue/views/gm/NpcDetailsDialog.vue'
 const {descriptor} = parse(readFileSync(join(__dirname, '..', filename), 'utf8'))
@@ -41,8 +42,10 @@ function createNpcEditor() {
     })
     const models = new Proxy({}, {get: () => ({modelId: 1})})
     const editor = new Function('ref', 'computed', 'useI18n', 'GMManager', 'EquipSlotModelsCb', 'ArmorsCodebookData', 'ArmorCategories', 'WeaponsCodebookData', 'WeaponCategories', 'weaponMetals', 'isSpellWeapon', 'hairPalette', 'defineExpose',
+        'NpcRobeBodyTypes', 'isNpcRobeBodyType',
         descriptor.scriptSetup.content.replace(/^import .*$/gm, '') + '\nreturn {openDialog, saveDetails, features, artisanTier, createFeature, npcGender, hairTypeId, hairColorId, vendorIndividualItemOptions, guardEquipment}')(
-        ref, computed, () => ({t: key => key}), manager, models, ArmorsCodebookData, ArmorCategories, WeaponsCodebookData, WeaponCategories, metalWeaponMaterials, isSpellWeapon, hairPalette, () => {})
+        ref, computed, () => ({t: key => key}), manager, models, ArmorsCodebookData, ArmorCategories, WeaponsCodebookData, WeaponCategories, metalWeaponMaterials, isSpellWeapon, hairPalette, () => {},
+        NpcRobeBodyTypes, isNpcRobeBodyType)
     return {manager, editor, save() { editor.saveDetails(); return saved }}
 }
 
