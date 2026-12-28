@@ -24,7 +24,7 @@
         <section v-else class="account-character-claim-section">
             <div>{{ t('login.accountCharacterNameClaimExists') }}</div>
             <div class="account-character-claim-name ui-text-gradient ui-text-gradient--accent">{{ initialName }}</div>
-            <div class="account-character-claim-class">{{ t('login.accountCharacterNameClaimClass') }}: {{ claimClassName }}</div>
+            <div class="account-character-claim-class">{{ t('login.accountCharacterNameClaimClass') }}: {{ t('classes.' + claimClassName.toLowerCase()) }}</div>
             <div class="account-character-claim-description">{{ t('login.accountCharacterNameClaimDescription') }}</div>
         </section>
 

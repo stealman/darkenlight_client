@@ -18,7 +18,7 @@
             <div v-else class="adventurer" @pointerdown.capture="closeItem">
                 <div class="inventory-layout">
                     <h3>{{ t('vendor.equipment') }}</h3>
-                    <h3>{{ t('interface.bag') }} <small><i class="pi pi-th-large"/> {{ used }} / {{ layout.rows * bagColumns }}</small></h3>
+                    <h3>{{ t('interface.bag') }} <small><i class="pi pi-th-large"/> {{ used }} / {{ bagCapacity }}</small></h3>
                     <EquipSet :class="{female: member.gender === 'F'}" :equip-slots="slots"
                         :show-weapon-setups="false" :active-slot-key="overlay.slot"
                         @slot-pointerdown="showItem" />
@@ -46,7 +46,8 @@
 import {computed, nextTick, ref} from 'vue'
 import type {InspectedMember} from '@/data/partyManager'
 import {Item} from '@/data/items/item'
-import {bagColumns, bagMinRows, bagRows, layoutBag} from '@/gui/bagLayout'
+import {bagCapacity} from '@game/character/items/bag'
+import {bagColumns, bagMinRows, bagRows, layoutInventory} from '@/gui/bagLayout'
 import {GOLD_ICON_URL, GoldManager} from '@/gui/goldManager'
 import {useI18n} from '@/i18n'
 import {Settings} from '@/settings/settings'
@@ -89,7 +90,7 @@ const slots = computed(() => equipmentView(props.member.equipSet))
 const items = computed(() => props.member.details?.inventory.map(Item.fromData) ?? [])
 const images = computed(() => items.value.map(getItemImage))
 const layout = computed(() => {
-    const tiles = layoutBag(items.value, {})
+    const tiles = layoutInventory(items.value, {})
     return {tiles, columns: bagColumns, rows: Math.max(bagMinRows, bagRows(tiles)), visibleRows: bagMinRows}
 })
 const used = computed(() => layout.value.tiles.reduce((sum, tile) => sum + tile.w * tile.h, 0))

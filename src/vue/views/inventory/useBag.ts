@@ -1,6 +1,6 @@
 import {computed, ref, shallowRef} from 'vue'
 import {InventoryManager} from '@/data/inventoryManager'
-import {bagColumns, bagMinRows, bagRows, fitsBag, layoutBag, type BagPositions, type BagTile} from '@/gui/bagLayout'
+import {bagColumns, bagMinRows, bagRows, fitsBag, layoutInventory, type BagPositions, type BagTile} from '@/gui/bagLayout'
 
 export function useBag(hideOverlay: () => void) {
     const tiles = shallowRef<BagTile[]>([])
@@ -21,7 +21,7 @@ export function useBag(hideOverlay: () => void) {
                 if (saved && typeof saved === 'object') positions = saved
             } catch { /* Invalid preferences must not block opening the inventory. */ }
         }
-        tiles.value = layoutBag(InventoryManager.inventory, sort ? {} : positions)
+        tiles.value = layoutInventory(InventoryManager.inventory, sort ? {} : positions)
         positions = Object.fromEntries(tiles.value.map(({id, x, y}) => [id, {x, y}]))
         if (key) {
             try {

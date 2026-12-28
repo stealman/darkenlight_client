@@ -344,6 +344,7 @@ test('finishing the Fighter introduction binds F4 to the rewarded axe and bow', 
         char.equipSet.delete(slot)
     }
     InventoryManager.equipItem = item => {
+        if (char.equipSet.has('R_HAND')) InventoryManager.unequipSlot('R_HAND')
         char.equipSet.set('R_HAND', item)
         InventoryManager.inventory = InventoryManager.inventory.filter(candidate => candidate !== item)
     }

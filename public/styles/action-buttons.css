@@ -150,6 +150,23 @@ div.action-button .stack-count-label {
     z-index: 4;
 }
 
+div.action-button.low-bandages .stack-count-label {
+    color: rgb(var(--ui-danger));
+    opacity: 1;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+    div.action-button.low-bandages::after {
+        border-radius: inherit;
+        animation: lowBandagePulse 2.4s ease-in-out infinite;
+    }
+}
+
+@keyframes lowBandagePulse {
+    30% { box-shadow: inset 0 0 16px 3px rgba(var(--ui-danger), .65); }
+    60%, 100% { box-shadow: none; }
+}
+
 div.action-button .action-button-cooldown-overlay {
     position: absolute;
     inset: 0;

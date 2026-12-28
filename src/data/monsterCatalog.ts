@@ -1,5 +1,9 @@
 import { shallowReactive } from 'vue'
+import { getLocale, t } from '@/i18n'
+import csMonsters from '@/i18n/locales/cs_monsters.json'
 import type { MonsterCatalogEntry } from '@/network/messageIfs'
+
+const czechNames: Readonly<Record<number, string>> = csMonsters
 
 // Public type metadata only; runtime state continues to arrive with individual monsters.
 export const MonsterCatalog = {
@@ -22,6 +26,12 @@ export const MonsterCatalog = {
             queueMicrotask(() => this.flush())
         }
         return this.entries.get(type)
+    },
+
+    getName(type: number): string {
+        const entry = this.get(type)
+        const localized = getLocale() === 'cs' ? czechNames[type] : undefined
+        return localized ?? entry?.name ?? t('common.unknownMonster', {id: type})
     },
 
     flush() {

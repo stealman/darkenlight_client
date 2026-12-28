@@ -11,7 +11,7 @@
         <div class="inventory-content-shell">
             <div class="inventory-layout" :class="{female: MyPlayer.myChar?.gender === 'F'}">
                 <h3>{{ t('vendor.equipment') }}</h3>
-                <h3>{{ t('interface.bag') }} <small><i class="pi pi-th-large"/> {{ used }} / {{ rows * bagColumns }}</small></h3>
+                <h3>{{ t('interface.bag') }} <small><i class="pi pi-th-large"/> {{ used }} / {{ bagCapacity }}</small></h3>
                 <EquipSet
                     :equip-slots="equipSlots"
                     :active-slot-key="activeEquipTooltipSlot"
@@ -89,7 +89,7 @@ import { useItemInfoOverlayPosition } from './useItemInfoOverlayPosition'
 
 import { computed, nextTick, onMounted, onUnmounted, ref, shallowRef } from 'vue'
 import {GoldManager, GOLD_ICON_URL} from '@/gui/goldManager'
-import {bagColumns} from '@/gui/bagLayout'
+import {bagCapacity} from '@game/character/items/bag'
 import {useBag} from './useBag'
 import { MyPlayer } from '@/data/myPlayer'
 import GameDialog from '@/vue/views/GameDialog.vue'
@@ -110,7 +110,7 @@ import { ActionButtonsManager } from '@/gui/actionButtonsManager'
 
 const emit = defineEmits(['close'])
 const bag = useBag(() => { hideItemInfoOverlay(); handleInventorySlotPointerDown.cancel() })
-const {tiles, rows, used, refreshBag} = bag
+const {tiles, used, refreshBag} = bag
 const inventorySlotImages = ref<string[]>([])
 
 const DOUBLE_CLICK_MS = 250

@@ -10,7 +10,7 @@
     >
         <template #header>
             <div class="purification-header">
-                <h2 class="ui-text-gradient">{{ t(enchanting ? 'vendor.enchanting' : 'purification.title') }}</h2>
+                <h2 class="ui-text-gradient">{{ t(enchanting ? 'vendor.enchanting' : `${props.mode}.title`) }}</h2>
                 <button type="button" class="dialog-button" :disabled="pendingAttempt" @click="closeDialog">
                     <span class="ui-text-gradient--button-state">{{ t('common.close') }}</span>
                 </button>
@@ -18,13 +18,34 @@
         </template>
 
         <div class="purification-layout">
-            <section class="purification-inventory" :aria-label="t('vendor.inventory')" :inert="pendingAttempt"
+            <section v-if="merging" class="purification-inventory merge-inventory" :aria-label="t('enchanting.essences')" :inert="pendingAttempt">
+                <h3 class="ui-text-gradient">{{ t('enchanting.essences') }}</h3>
+                <label v-for="group in merge.groups" :key="group.cbId" class="enchantment-option"
+                    :class="{'enchantment-option--selected': merge.group?.cbId === group.cbId}">
+                    <input type="radio" name="merge-essence" :checked="merge.group?.cbId === group.cbId"
+                        :disabled="!group.options.length" @change="merge.select(group.cbId)" />
+                    <span class="item-icon-frame enchantment-essence-icon">
+                        <img :src="getItemImage(group.item)" alt="" />
+                    </span>
+                    <span class="enchantment-choice-text">
+                        <span class="enchantment-choice-name">{{ group.item.name }} <small>T{{ group.tier }}</small></span>
+                        <span v-if="group.options.length" class="enchantment-choice-effect" :style="{color: `rgb(var(${group.effect.color}))`}">
+                            {{ group.effect.label }} {{ group.effect.value }}
+                        </span>
+                        <span v-else class="purification-hint">{{ t('essenceMerge.capped') }}</span>
+                    </span>
+                    <strong class="enchantment-choice-cost">×{{ group.available }}</strong>
+                </label>
+                <p v-if="!merge.groups.length && pendingRequest === null && !merge.error" class="purification-empty">
+                    {{ t('essenceMerge.empty') }}
+                </p>
+            </section>
+            <section v-else class="purification-inventory" :aria-label="t('vendor.inventory')" :inert="pendingAttempt"
                 @scroll="inspectedItem && hideDetails()">
                 <div v-for="{label, items, images} in availableGroups" :key="label" class="purification-grid">
                     <h3 class="ui-text-gradient">{{ t(label) }}</h3>
                     <Backpack
                         :slot-count="items.length"
-                        :column-count="4"
                         :items="items"
                         :slot-images="images"
                         :get-markers="() => []"
@@ -42,7 +63,38 @@
             </section>
 
             <section class="purification-selection" :aria-label="t(`${props.mode}.selectedItem`)">
-                <div class="purification-item" :class="{'purification-item--empty': !selectedItem}" :data-rarity="selectedItem?.rarity">
+                <template v-if="merging">
+                    <template v-if="merge.group && merge.option && merge.result">
+                        <div class="purification-item">
+                            <img :src="getItemImage(merge.group.item)" width="50" height="50" alt="" />
+                            <div class="purification-item-text">
+                                <p class="purification-item-name">{{ merge.group.item.name }} · T{{ merge.group.tier }}</p>
+                                <p class="purification-hint">{{ merge.result.label }}</p>
+                            </div>
+                        </div>
+                        <div class="merge-count">
+                            <span>{{ t('essenceMerge.count') }}</span>
+                            <button class="dialog-button" type="button" :aria-label="t('essenceMerge.less')"
+                                :disabled="pendingAttempt || !merge.index" @click="merge.adjust(-1)">−</button>
+                            <strong>{{ merge.option.quantity }} / {{ merge.group.available }}</strong>
+                            <button class="dialog-button" type="button" :aria-label="t('essenceMerge.more')"
+                                :disabled="pendingAttempt || merge.index + 1 >= merge.group.options.length" @click="merge.adjust(1)">+</button>
+                        </div>
+                        <div class="merge-power" aria-live="polite">
+                            <span class="purification-hint">{{ t('essenceMerge.power') }}</span>
+                            <div>{{ merge.group.effect.value }} <span aria-hidden="true">→</span>
+                                <strong :style="{color: `rgb(var(${merge.result.color}))`}">{{ merge.result.value }}</strong>
+                            </div>
+                            <small v-if="merge.option.value === merge.group.maximum">{{ t('essenceMerge.maximum') }}</small>
+                        </div>
+                        <p class="purification-hint">{{ t('essenceMerge.rule') }}</p>
+                    </template>
+                    <div v-else class="purification-item purification-item--empty">
+                        <img src="/images/icons/buttons/btn_essence_merge.png" width="82" height="82" alt="" />
+                        <p v-if="merge.groups.length && !merge.success && !merge.error" class="purification-hint">{{ t('essenceMerge.choose') }}</p>
+                    </div>
+                </template>
+                <div v-else class="purification-item" :class="{'purification-item--empty': !selectedItem}" :data-rarity="selectedItem?.rarity">
                     <button
                         v-if="selectedItem"
                         type="button"
@@ -121,7 +173,7 @@
 
                 <div v-if="resultText || problem" class="purification-feedback" aria-live="polite">
                     <p v-if="resultText" class="purification-result"
-                        :class="{'purification-success': applied || openedSlots, 'purification-problem': openedSlots === 0}">
+                        :class="{'purification-success': applied || openedSlots || merge.success, 'purification-problem': openedSlots === 0}">
                         {{ resultText }}
                     </p>
                     <p v-if="problem" class="purification-problem">{{ t(problem) }}</p>
@@ -166,7 +218,7 @@
 </template>
 
 <script setup lang="ts">
-import {computed, nextTick, onMounted, onUnmounted, ref} from 'vue'
+import {computed, nextTick, onMounted, onUnmounted, reactive, ref} from 'vue'
 import {AudioManager} from '@/babylon/audio/audioManager'
 import {InventoryManager} from '@/data/inventoryManager'
 import {MyPlayer} from '@/data/myPlayer'
@@ -174,7 +226,8 @@ import {getLocalizedItemName} from '@/data/items/item'
 import {NpcInteractionManager} from '@/data/npcInteractionManager'
 import {GOLD_ICON_URL, GoldManager} from '@/gui/goldManager'
 import {t} from '@/i18n'
-import type {NpcEnchantingResultData, NpcPurificationResultData} from '@/network/messageIfs'
+import type {NpcEnchantingResultData, NpcEssenceMergeResultData, NpcPurificationResultData} from '@/network/messageIfs'
+import {useEssenceMerge} from './useEssenceMerge'
 import GameDialog from '@/vue/views/GameDialog.vue'
 import Backpack from '@/vue/views/inventory/backpack.vue'
 import ItemInfoOverlay from '@/vue/views/inventory/itemInfoOverlay.vue'
@@ -183,7 +236,7 @@ import {formatEnchantment, getItemDurabilityPercent, getItemDurabilityStatus, ge
 import {useItemInfoOverlayPosition} from '@/vue/views/inventory/useItemInfoOverlayPosition'
 import {createPointerDoubleClickHandler} from '@/vue/views/inventory/usePointerDoubleClick'
 
-const props = withDefaults(defineProps<{npcId: number, mode?: 'purification' | 'enchanting'}>(), {mode: 'purification'})
+const props = withDefaults(defineProps<{npcId: number, mode?: 'purification' | 'enchanting' | 'essenceMerge'}>(), {mode: 'purification'})
 const emit = defineEmits<{close: []}>()
 const ENCHANTING_DURATION_MS = 3000
 const inventoryVersion = ref(0)
@@ -201,6 +254,8 @@ const detailsPosition = ref({itemId: null as number | null, visible: false, x: 0
 let refreshNeeded = false
 let stopProcessSound: (() => void) | undefined
 const enchanting = computed(() => props.mode === 'enchanting')
+const merging = computed(() => props.mode === 'essenceMerge')
+const merge = reactive(useEssenceMerge())
 const resultEvent = `ui:npc-${props.mode}-result`
 
 const itemGroups = computed(() => {
@@ -227,7 +282,7 @@ const itemDetails = computed(() => inspectedItem.value ? getItemTooltipData(insp
 const {clampItemInfoOverlayPosition, onItemInfoOverlayContentResized} = useItemInfoOverlayPosition(
     detailsPosition, itemDetailsRef, () => dialogRef.value?.windowRef,
 )
-const quote = computed(() => state.value?.quote)
+const quote = computed(() => merging.value ? merge.quote : state.value?.quote)
 const applied = computed(() => state.value && 'applied' in state.value ? state.value.applied : undefined)
 const openedSlots = computed(() => state.value && 'openedSlots' in state.value ? state.value.openedSlots : undefined)
 const essences = computed(() => {
@@ -249,12 +304,14 @@ const missingPayment = computed(() => {
 })
 const problem = computed(() => pendingAttempt.value
     ? undefined
+    : merging.value ? merge.error ?? missingPayment.value
     : state.value?.error ?? (selectedItem.value ? missingPayment.value : listError.value))
 const canConfirm = computed(() =>
-    !pendingAttempt.value && !!selectedItem.value && !!quote.value && !missingPayment.value && pendingRequest.value === null
+    !pendingAttempt.value && (merging.value || !!selectedItem.value) && !!quote.value && !missingPayment.value && pendingRequest.value === null
     && (!enchanting.value || essences.value.some(({option}) => option.essenceId === essenceId.value)))
 const resultText = computed(() => {
     if (pendingAttempt.value) return
+    if (merge.success) return t('essenceMerge.done', {effect: `${merge.success.label} ${merge.success.value}`})
     if (applied.value) {
         const effect = formatEnchantment(applied.value.kind, applied.value.value, selectedItem.value?.weaponCategory)
         if (effect) return t('enchanting.applied', {effect: `${effect.label} ${effect.value}`})
@@ -319,7 +376,8 @@ function refreshEligibleItems() {
         return
     }
     refreshNeeded = false
-    sendRequest(enchanting.value ? selectedId.value ?? undefined : undefined)
+    if (merging.value) pendingRequest.value = NpcInteractionManager.requestEssenceMerge(props.npcId)
+    else sendRequest(enchanting.value ? selectedId.value ?? undefined : undefined)
 }
 
 function selectItem(itemId: number) {
@@ -354,13 +412,19 @@ function confirmAttempt() {
 }
 
 function submitAttempt() {
-    if (!pendingAttempt.value || pendingRequest.value !== null || selectedId.value === null || !quote.value) return
+    if (!pendingAttempt.value || pendingRequest.value !== null || !quote.value) return
     stopProcessSound?.()
     stopProcessSound = undefined
-    sendRequest(selectedId.value, quote.value.id)
+    if ('attempt' in quote.value) pendingRequest.value = NpcInteractionManager.requestEssenceMerge(props.npcId, quote.value.attempt)
+    else if (selectedId.value !== null) sendRequest(selectedId.value, quote.value.id)
 }
 
 function onInventoryUpdated(event: Event) {
+    if (merging.value) {
+        inventoryVersion.value++
+        if (!pendingAttempt.value) refreshEligibleItems()
+        return
+    }
     const previousInventory = inventory.value
     inventoryVersion.value++
     if (pendingAttempt.value) return
@@ -383,10 +447,15 @@ function onInventoryUpdated(event: Event) {
 }
 
 function onResult(event: Event) {
-    const result = (event as CustomEvent<NpcPurificationResultData | NpcEnchantingResultData>).detail
+    const result = (event as CustomEvent<NpcPurificationResultData | NpcEnchantingResultData | NpcEssenceMergeResultData>).detail
     if (result.npcId !== props.npcId || result.requestId !== pendingRequest.value) return
     pendingAttempt.value = false
     pendingRequest.value = null
+    if ('groups' in result) {
+        merge.receive(result)
+        if (refreshNeeded) refreshEligibleItems()
+        return
+    }
     eligibleItemIds.value = new Set(result.eligibleItemIds)
     listError.value = result.itemId === undefined ? result.error : undefined
     if (result.itemId === selectedId.value) {
@@ -414,7 +483,7 @@ defineExpose({pendingAttempt})
 
 <style scoped>
 :global(.npc-purification-window.inventory-dialog-window) {
-    width: min(690px, 94vw);
+    width: min(960px, 94vw);
     max-width: 94vw;
 }
 .purification-header {
@@ -431,35 +500,32 @@ defineExpose({pendingAttempt})
 .purification-layout {
     display: grid;
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-    align-items: stretch;
+    align-self: stretch;
     gap: var(--space-md);
     width: 100%;
-    min-height: min(268px, 68dvh);
-    max-height: 75dvh;
     padding: var(--space-xs) var(--space-md) var(--space-md);
-    overflow: auto;
     box-sizing: border-box;
     color: var(--paper);
 }
 .purification-inventory, .purification-selection {
-    min-width: 0;
-    border: var(--edge);
-    border-radius: var(--radius-sm);
-    background: rgba(var(--ui-darkest), 0.3);
-}
-.purification-inventory {
     display: flex;
     flex-direction: column;
     gap: var(--space-md);
     padding: var(--space-md);
-    contain: size;
+    min-width: 0;
     overflow-y: auto;
+    border: var(--edge);
+    border-radius: var(--radius-sm);
+    background: rgba(var(--ui-darkest), 0.3);
 }
 .purification-grid { flex: none; }
 .purification-grid h3 { margin: 0 0 var(--space-xs); font-size: 1rem; text-align: center; }
 .purification-grid :deep(.inventory-panel) { width: 100%; height: auto; padding: 0; }
 .purification-grid :deep(.inventory-grid-wrapper) { height: auto; overflow: visible; }
-.purification-grid :deep(.inventory-grid) { gap: var(--space-compact); }
+.purification-grid :deep(.inventory-grid) {
+    grid-template-columns: repeat(auto-fill, minmax(clamp(52px, 6vw, 60px), 1fr));
+    gap: var(--space-compact);
+}
 .purification-grid :deep(button.inventory-item-slot) { touch-action: manipulation; }
 .purification-empty {
     margin: auto;
@@ -468,13 +534,7 @@ defineExpose({pendingAttempt})
     text-align: center;
     font-size: var(--font-small);
 }
-.purification-selection {
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-md);
-    padding: var(--space-md);
-    overflow-wrap: anywhere;
-}
+.purification-selection { overflow-wrap: anywhere; }
 .purification-item {
     display: flex;
     align-items: center;
@@ -559,7 +619,6 @@ button.purification-slot:focus-visible { outline: 2px solid var(--gold); outline
 .enchantment-options {
     display: grid;
     gap: var(--space-xs);
-    max-height: min(230px, 30dvh);
     padding: var(--space-2xs);
     overflow: auto;
 }
@@ -608,6 +667,30 @@ button.purification-slot:focus-visible { outline: 2px solid var(--gold); outline
 .enchantment-choice-effect, .enchantment-choice-cost { font-size: var(--font-small); }
 .enchantment-choice-cost { white-space: nowrap; color: var(--gold); }
 .enchantment-no-essences { text-align: center; padding: var(--space-compact) 0; }
+.merge-inventory { gap: var(--space-xs); }
+.merge-inventory h3 { margin: 0 0 var(--space-xs); font-size: 1rem; text-align: center; }
+.merge-inventory .enchantment-option--selected {
+    background: linear-gradient(110deg, rgba(var(--gui-gold), 0.1), rgba(var(--ui-menu-backdrop), 0.65));
+    box-shadow: inset 3px 0 var(--gold);
+}
+.merge-inventory .enchantment-option:has(input:disabled) { opacity: 0.65; cursor: var(--ui-cursor-default); }
+.merge-count { display: flex; align-items: center; gap: var(--space-sm); font-size: 0.9rem; }
+.merge-count span { margin-right: auto; }
+.merge-count strong { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.merge-count button { width: 34px; min-height: 34px; padding: 0; font-size: 1.15rem; }
+.merge-count button:disabled { opacity: 0.5; }
+.merge-power {
+    display: grid;
+    gap: var(--space-xs);
+    padding: var(--space-sm);
+    border: var(--edge);
+    border-radius: var(--radius-sm);
+    background: rgba(var(--gui-gold), 0.08);
+    text-align: center;
+}
+.merge-power strong { font-size: 1.2rem; }
+.merge-power div span { margin-inline: var(--space-sm); }
+.merge-power small, .merge-power div span { color: var(--gold); }
 .purification-confirm, .purification-tooltip-action { padding: var(--space-sm) var(--space-md); }
 .purification-confirm:not(:disabled) {
     border-image-source: var(--gui-selected);
@@ -633,17 +716,27 @@ button.purification-slot:focus-visible { outline: 2px solid var(--gold); outline
     from { transform: scaleX(0); }
     to { transform: scaleX(1); }
 }
+@media (min-width: 561px) {
+    :global(.npc-purification-window > .dialog-surface > .dialog-content) { max-height: min(580px, 70dvh); }
+    .purification-layout { min-height: min(330px, 45dvh); }
+    .purification-layout :deep(.inventory-item-image) { width: 94%; height: 94%; object-fit: contain; }
+    .enchantment-essences { display: flex; flex-direction: column; min-height: 100px; }
+}
 @media (max-width: 560px) {
     :global(.npc-purification-window.inventory-dialog-window) { max-height: 92dvh; }
     .purification-layout {
         grid-template-columns: minmax(0, 1fr);
         gap: var(--space-sm);
         padding: var(--space-2xs) var(--space-compact) var(--space-compact);
+        overflow: auto;
+        min-height: min(268px, 68dvh);
         max-height: calc(92dvh - 60px);
     }
     .purification-inventory, .purification-selection { padding: var(--space-sm); }
-    .purification-selection { gap: var(--space-sm); }
-    .purification-inventory { contain: none; max-height: min(40dvh, calc(50vw + 3rem)); }
+    .purification-selection { gap: var(--space-sm); overflow: visible; }
+    .purification-inventory { max-height: min(40dvh, calc(50vw + 3rem)); }
+    .enchantment-options { max-height: min(230px, 30dvh); }
+    .purification-grid :deep(.inventory-grid) { grid-template-columns: repeat(4, minmax(0, 1fr)); }
     .purification-item--empty { min-height: 120px; }
     .purification-term { padding-block: var(--space-xs); }
 }

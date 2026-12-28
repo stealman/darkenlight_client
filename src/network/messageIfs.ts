@@ -489,6 +489,9 @@ export interface NpcPurificationResultData {
     openedSlots?: number
 }
 
+export type NpcEssenceMergeResultData =
+    Pick<NpcPurificationResultData, 'npcId' | 'requestId'> & import('@game/npc/npcEssenceMerge').EssenceMergeState
+
 export type NpcEnchantingResultData =
     Pick<NpcPurificationResultData, 'npcId' | 'requestId' | 'itemId' | 'eligibleItemIds'>
     & import('@game/npc/npcEnchanting').NpcEnchantingState

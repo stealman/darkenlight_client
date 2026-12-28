@@ -24,7 +24,7 @@ export const SpawnCountOverlay = {
             const screen = ViewportManager.getPositionOnScreen(this.labelPosition)
             if (!screen) continue
             const name = spawn.mobs.length === 1
-                ? MonsterCatalog.get(spawn.mobs[0].type)?.name ?? `Monster #${spawn.mobs[0].type}`
+                ? MonsterCatalog.getName(spawn.mobs[0].type)
                 : MonsterGroups.getById(spawn.mobGrpId)?.name.replace(/_/g, ' ') ?? `Group #${spawn.mobGrpId}`
             const received = GMSpawns.spawnStatuses.value.get(spawn.id)
             const status = received && now - received.receivedAt < 2500 ? received : undefined

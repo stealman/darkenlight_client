@@ -23,6 +23,7 @@ import { Lights } from '@/babylon/scene/lights'
 import { Renderer } from '@/babylon/scene/renderer'
 import { inNameRange, NAME_FADE_GRACE_MS, NAME_PROBE_MS } from '@/babylon/scene/nameOcclusion'
 import { AudioManager } from '@/babylon/audio/audioManager'
+import { InventoryManager } from '@/data/inventoryManager'
 import { MyPlayer } from '@/data/myPlayer'
 import { GroundItemTO } from '@/network/messageIfs'
 import { UiIconManager } from '@/gui/uiIconManager'
@@ -874,9 +875,12 @@ export const GroundItemsManager = {
             }
         }
 
-        if (autoPickup && this.pickItem(autoPickup, this.canAnimateAutoPickup(time))) {
+        if (autoPickup) {
             autoPickup.lastAutoPickupAttemptAt = time
-            this.pendingAutoPickup = autoPickup
+            if ((!autoPickup.item || InventoryManager.canAutoPickUpResource(autoPickup.item))
+                && this.pickItem(autoPickup, this.canAnimateAutoPickup(time))) {
+                this.pendingAutoPickup = autoPickup
+            }
         }
 
         this.setNearbyItem(selectedInRange ?? nearest, time)

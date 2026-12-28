@@ -1,3 +1,6 @@
+import {bagCapacity} from '@game/character/items/bag'
+import {MAX_RESOURCE_STACK_SIZE} from '@game/character/items/itemContainer'
+import {dimensions} from '@/gui/bagLayout'
 import { MyPlayer } from '@/data/myPlayer'
 import { EquipItemSlots, Item } from '@/data/items/item'
 import { Connector } from '@/network/connector'
@@ -129,13 +132,27 @@ export const InventoryManager = {
         return totalCount
     },
 
+    canAutoPickUpResource(item: Item): boolean {
+        let remaining = this.getItemQuantity(item)
+        let free = bagCapacity
+        for (const held of this.inventory) {
+            if (held.cbType === 'R' && held.cbId === item.cbId && held.essenceValue === item.essenceValue) {
+                remaining -= MAX_RESOURCE_STACK_SIZE - this.getItemQuantity(held)
+                if (remaining <= 0) return true
+            }
+            const {w, h} = dimensions(held)
+            free -= w * h
+        }
+        return remaining <= free * MAX_RESOURCE_STACK_SIZE
+    },
+
     canMergeResourceItem(item: Item | null | undefined, items?: Item[]): boolean {
         if (!item || item.cbType !== 'R') {
             return false
         }
 
         const nonFullStacks = (items ?? this.inventory).filter(candidate => candidate.cbType === 'R' && candidate.cbId === item.cbId
-            && candidate.essenceValue === item.essenceValue && this.getItemQuantity(candidate) < 999)
+            && candidate.essenceValue === item.essenceValue && this.getItemQuantity(candidate) < MAX_RESOURCE_STACK_SIZE)
         return nonFullStacks.length >= 2
     },
 
@@ -239,6 +256,8 @@ export const InventoryManager = {
             return
         }
 
+        // Send one equip operation so the simulation can reuse the incoming item's space.
+        this.inventory = this.inventory.filter(i => i !== item)
         const equippedWeapon = MyPlayer.myChar.equipSet.get(EquipItemSlots.R_HAND)
         if (item.slotInfo.slot === EquipItemSlots.L_HAND && equippedWeapon?.isTwoHanded()) {
             this.unequipSlot(EquipItemSlots.R_HAND, true)
@@ -255,7 +274,6 @@ export const InventoryManager = {
 
         equipment.set(slot, item)
         MyPlayer.myChar.model!.assignEquippedItems()
-        this.inventory = this.inventory.filter(i => i !== item)
         this.sortInventory()
         ActionButtonsManager.refreshItemsAvailability()
 
@@ -278,14 +296,13 @@ export const InventoryManager = {
         MyPlayer.myChar.model?.removeEquippedItem(slot)
 
         this.addItemToInventory(item)
+        if (fromEquipAction) return
         this.sortInventory()
         ActionButtonsManager.refreshItemsAvailability()
         Connector.sendMessage(new UnequipItemMsg(item.id))
 
-        if (!fromEquipAction) {
-            AudioManager.playBackpackHandle2()
-            ActionButtonsManager.charEquipChanged()
-        }
+        AudioManager.playBackpackHandle2()
+        ActionButtonsManager.charEquipChanged()
 
         this.emitInventoryUpdated('unequip-local', [item.id])
     },
@@ -355,17 +372,6 @@ export const InventoryManager = {
             return
         }
 
-        const currentSetup = this.getCurrentWeaponSetup()
-
-        for (const [slotKey, currentItemId, targetItemId] of [
-            ['L_HAND', currentSetup.lhand, targetSetup.lhand],
-            ['R_HAND', currentSetup.rhand, targetSetup.rhand],
-        ] as const) {
-            if (currentItemId !== null && currentItemId !== targetItemId) {
-                this.unequipSlot(slotKey, true)
-            }
-        }
-
         for (const itemId of [targetSetup.rhand, targetSetup.lhand]) {
             if (itemId === null) {
                 continue
@@ -376,6 +382,8 @@ export const InventoryManager = {
                 this.equipItem(item)
             }
         }
+        if (targetSetup.lhand === null && MyPlayer.myChar.equipSet.has('L_HAND')) this.unequipSlot('L_HAND')
+        if (targetSetup.rhand === null && MyPlayer.myChar.equipSet.has('R_HAND')) this.unequipSlot('R_HAND')
     },
 
     clickOnEquipStoredWeaponsButton() {

@@ -500,6 +500,11 @@ export class NpcPurificationMsg implements Message {
     constructor(public d: {id: number, requestId: number, itemId?: number, quoteId?: number}) {}
 }
 
+export class NpcEssenceMergeMsg implements Message {
+    t = 88
+    constructor(public d: {id: number, requestId: number, attempt?: import('@game/npc/npcEssenceMerge').MergeAttempt}) {}
+}
+
 export class NpcEnchantingMsg implements Message {
     t = 83
     constructor(public d: {id: number, requestId: number, itemId?: number, quoteId?: number, essenceId?: number}) {}

@@ -1,7 +1,8 @@
 import {AudioManager} from '@/babylon/audio/audioManager'
 import {Connector} from '@/network/connector'
-import {BankActionMsg, BankOpenMsg, NpcConversationReplyMsg, NpcCraftingMenuMsg, NpcEnchantingMsg, NpcLearnSkillMsg, NpcPurchaseMsg, NpcPurificationMsg, NpcRepairMsg, NpcSellMsg, NpcUseMsg} from '@/network/messages'
-import type {NpcConversationFeature, NpcConversationUpdate, NpcEnchantingResultData, NpcPurificationResultData, NpcSaleOffer, NpcSellResultData, NpcUseData, NpcVendorCatalogItem, SkillKey} from '@/network/messageIfs'
+import {BankActionMsg, BankOpenMsg, NpcConversationReplyMsg, NpcCraftingMenuMsg, NpcEnchantingMsg, NpcEssenceMergeMsg, NpcLearnSkillMsg, NpcPurchaseMsg, NpcPurificationMsg, NpcRepairMsg, NpcSellMsg, NpcUseMsg} from '@/network/messages'
+import type {NpcConversationFeature, NpcConversationUpdate, NpcEnchantingResultData, NpcEssenceMergeResultData, NpcPurificationResultData, NpcSaleOffer, NpcSellResultData, NpcUseData, NpcVendorCatalogItem, SkillKey} from '@/network/messageIfs'
+import type {MergeAttempt} from '@game/npc/npcEssenceMerge'
 
 let nextSaleRequestId = 0
 let nextEnchantingRequestId = 0
@@ -37,6 +38,17 @@ export const NpcInteractionManager = {
     processPurificationResult(data: NpcPurificationResultData) {
         if (data.openedSlots !== undefined) AudioManager.playPurificationResult(data.openedSlots)
         window.dispatchEvent(new CustomEvent('ui:npc-purification-result', {detail: data}))
+    },
+
+    requestEssenceMerge(npcId: number, attempt?: MergeAttempt) {
+        const requestId = ++nextEnchantingRequestId
+        Connector.sendMessage(new NpcEssenceMergeMsg({id: npcId, requestId, attempt}))
+        return requestId
+    },
+
+    processEssenceMergeResult(data: NpcEssenceMergeResultData) {
+        if (data.merged) AudioManager.playPurificationResult(1)
+        window.dispatchEvent(new CustomEvent('ui:npc-essenceMerge-result', {detail: data}))
     },
 
     requestEnchanting(npcId: number, itemId?: number, quoteId?: number, essenceId?: number) {

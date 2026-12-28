@@ -65,6 +65,7 @@ export const MessageProcessor = {
                 case 120: NpcInteractionManager.processSellResult(msg.d); break
                 case 121: NpcInteractionManager.processPurificationResult(msg.d); break
                 case 122: NpcInteractionManager.processEnchantingResult(msg.d); break
+            case 127: NpcInteractionManager.processEssenceMergeResult(msg.d); break
                 case 123: this.processMonsterSkillCast(msg.d); break
                 case 124: NpcManager.applyNpcActivity(msg.d); break
                 case 118: this.processMonsterAggroChanged(msg.d); break
@@ -457,7 +458,7 @@ export const MessageProcessor = {
         // Death/removal can precede the finishing attack result.
         const entity = MonsterManager.monsters.get(id) || NpcManager.guards.get(id)
             || Array.from(MonsterManager.killedMonsters).find(mob => mob.id === id)
-        return entity?.getName() || `Monster #${id}`
+        return entity?.getName() || t('common.unknownMonster', {id})
     },
 
     logAttack(data: AutoAttackResultMessage, monsterAttacker: boolean, spellName?: string) {

@@ -102,7 +102,7 @@ const selectedSpawnName = computed(() => {
     const spawn = selectedSpawn.value
     if (!spawn) return ''
     return spawn.mobs.length === 1
-        ? MonsterCatalog.get(spawn.mobs[0].type)?.name ?? `Monster #${spawn.mobs[0].type}`
+        ? MonsterCatalog.getName(spawn.mobs[0].type)
         : MonsterGroups.getById(spawn.mobGrpId)?.name.replace(/_/g, ' ') ?? `Group #${spawn.mobGrpId}`
 })
 const fieldsLocked = computed(() => selectedSpawn.value?.id > 0 && selectedSpawnAction.value !== 'EDIT')

@@ -88,6 +88,10 @@ function countPotions(ids: number[]) {
     return ids.reduce((total, id) => total + InventoryManager.getTotalResourceItemCountByType(id), 0)
 }
 
+function countBandages() {
+    return InventoryManager.getTotalResourceItemCountByType(1)
+}
+
 type ActionBindingOption = {
     name: string,
     actions: CharacterAction[],
@@ -99,7 +103,7 @@ class ActionButton {
     actionBinding: ActionButtonActionBinding | null = null
     active: boolean = false
     cooldownOverlayEl: HTMLDivElement | null = null
-    potionCountEl = document.createElement('span')
+    itemCountEl = document.createElement('span')
 
     pointerDownTime: number = 0
 
@@ -110,7 +114,7 @@ class ActionButton {
         this.htmlEl.className = 'action-button'
         this.cooldownOverlayEl = document.createElement('div')
         this.cooldownOverlayEl.className = 'action-button-cooldown-overlay'
-        this.potionCountEl.className = 'stack-count-label'
+        this.itemCountEl.className = 'stack-count-label'
         const key = document.createElement('kbd')
         key.textContent = 'F' + index
         this.htmlEl.append(this.cooldownOverlayEl, key)
@@ -158,7 +162,7 @@ class ActionButton {
     }
 
     setBinding(binding: ActionButtonActionBinding) {
-        this.potionCountEl.remove()
+        this.clearItemState()
         this.actionBinding = binding
         const action = ActionButtonsManager.getActionForBinding(binding)
         if (!action) {
@@ -178,10 +182,9 @@ class ActionButton {
 
     clearBinding() {
         this.actionBinding = null
-        this.potionCountEl.remove()
+        this.clearItemState()
         this.htmlEl!.querySelector('img')?.remove()
         this.htmlEl!.classList.remove('toggled')
-        this.htmlEl!.classList.remove('unavailable')
         this.htmlEl!.classList.remove('action-button--item')
         this.setCooldownPercent(100)
     }
@@ -199,8 +202,13 @@ class ActionButton {
         img.src = iconUrl
     }
 
-    setPotionCount(count: number) {
-        const label = this.potionCountEl
+    clearItemState() {
+        this.itemCountEl.remove()
+        this.htmlEl!.classList.remove('low-bandages', 'unavailable')
+    }
+
+    setItemCount(count: number) {
+        const label = this.itemCountEl
         label.textContent = String(count)
         label.style.setProperty('--digits', String(label.textContent.length))
         if (!label.parentElement) this.htmlEl!.appendChild(label)
@@ -214,17 +222,21 @@ class ActionButton {
         }
 
         switch (this.actionBinding.name) {
-            case CharacterActions.HEAL.name:
-                this.htmlEl!.classList.toggle('unavailable', !ActionButtonsManager.hasBandageAvailable())
+            case CharacterActions.HEAL.name: {
+                const count = countBandages()
+                if (count >= 100) return this.clearItemState()
+                this.setItemCount(count)
+                this.htmlEl!.classList.toggle('low-bandages', count < 50)
                 return
+            }
             case CharacterActions.HEALING_POTION.name:
-                this.setPotionCount(countPotions(ConsumableHelper.getHealingPotionIds()))
+                this.setItemCount(countPotions(ConsumableHelper.getHealingPotionIds()))
                 return
             case CharacterActions.MANA_POTION.name:
-                this.setPotionCount(countPotions(ConsumableHelper.getManaPotionIds()))
+                this.setItemCount(countPotions(ConsumableHelper.getManaPotionIds()))
                 return
             case CharacterActions.STAMINA_POTION.name:
-                this.setPotionCount(countPotions(ConsumableHelper.getStaminaPotionIds()))
+                this.setItemCount(countPotions(ConsumableHelper.getStaminaPotionIds()))
                 return
             case CharacterActions.CAMPING.name:
                 this.htmlEl!.classList.toggle('unavailable', !ActionButtonsManager.hasCampWoodAvailable())
@@ -246,7 +258,7 @@ class ActionButton {
                 }
                 const count = InventoryManager.getTotalResourceItemCountByType(consumableCbId)
                 if (ConsumableHelper.isItemPotion(consumableCbId)) {
-                    this.setPotionCount(count)
+                    this.setItemCount(count)
                 } else {
                     this.htmlEl!.classList.toggle('unavailable', count <= 0)
                 }
@@ -670,7 +682,7 @@ export const ActionButtonsManager = {
     },
 
     clickOnHealingButton() {
-        if (InventoryManager.getTotalResourceItemCountByType(1) <= 0) { OnScreenMessageManager.addMessage(t('messages.noBandages'), OnScreenMessageSeverities.ERROR); return }
+        if (countBandages() <= 0) { OnScreenMessageManager.addMessage(t('messages.noBandages'), OnScreenMessageSeverities.ERROR); return }
         if (MyPlayer.activeAction && MyPlayer.activeAction.name === CharacterActions.HEAL.name) {
             MyPlayer.stopActions()
             return
@@ -947,10 +959,6 @@ export const ActionButtonsManager = {
             btn.refreshConsumableImage()
             btn.setItemsAvailabilityState()
         })
-    },
-
-    hasBandageAvailable(): boolean {
-        return InventoryManager.getTotalResourceItemCountByType(1) > 0
     },
 
     hasHealingPotionAvailable(): boolean {

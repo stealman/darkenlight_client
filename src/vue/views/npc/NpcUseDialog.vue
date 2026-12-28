@@ -217,6 +217,12 @@
                     </span>
                     <span class="ui-text-gradient">{{ t('purification.title') }}</span>
                 </button>
+                <button class="npc-crafting-category" type="button" @click="enchantingService = 'essenceMerge'">
+                    <span class="item-icon-frame npc-crafting-icon">
+                        <img src="/images/icons/buttons/btn_essence_merge.png" width="128" height="128" alt="" />
+                    </span>
+                    <span class="ui-text-gradient">{{ t('essenceMerge.title') }}</span>
+                </button>
                 <button class="npc-crafting-category" type="button" @click="enchantingService = 'enchanting'">
                     <span class="item-icon-frame npc-crafting-icon">
                         <img src="/images/icons/buttons/btn_enchanting.png" width="128" height="128" alt="" />
@@ -319,7 +325,7 @@ type VendorPricePreview = {
 type TrainerTab = 'newSkills' | 'promotion'
 
 const dialogVisible = ref(false)
-const enchantingService = ref<'purification' | 'enchanting' | null>(null)
+const enchantingService = ref<'purification' | 'enchanting' | 'essenceMerge' | null>(null)
 const purificationDialog = ref<InstanceType<typeof NpcPurificationDialog> | null>(null)
 const npcData = ref<NpcUseData | null>(null)
 const pendingReply = ref<NpcConversationFeature | null>(null)

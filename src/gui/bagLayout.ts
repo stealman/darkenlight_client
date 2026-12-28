@@ -1,20 +1,14 @@
 import type {Item} from '@/data/items/item'
+import {bagColumns, bagHeight as bagMinRows, bagSize, packInventory, type BagTile} from '@game/character/items/bag'
 
-export const bagColumns = 12
-export const bagMinRows = 8
+export {bagColumns, bagMinRows, type BagTile}
 export type Position = {x: number, y: number}
-export type BagTile = Position & {id: number, w: number, h: number}
 export type BagPositions = Record<number, Position>
 
-function dimensions(item: Item) {
+export function dimensions(item: Item) {
+    if (item.cbType === 'W') return bagSize('weapon', item.isTwoHanded(), item.weaponCategory, item.weaponTags)
     const slot = item.slotInfo?.slot
-    if (item.cbType === 'W') {
-        if (item.weaponCategory === 'BOW') return {w: 2, h: 3}
-        return item.isTwoHanded() ? {w: 2, h: 4} : {w: 1, h: 3}
-    }
-    if (slot === 'BODY' || slot === 'LEGS') return {w: 2, h: 3}
-    if (slot === 'L_HAND' || slot === 'HEAD' || slot === 'PAULDRONS') return {w: 2, h: 2}
-    return {w: 1, h: 1}
+    return bagSize(slot === 'L_HAND' ? 'shield' : slot === 'PAULDRONS' ? 'arms' : slot?.toLowerCase() ?? '')
 }
 
 function inBounds({x, y}: Position, w: number, columns: number) {
@@ -64,6 +58,14 @@ export function layoutBag(items: readonly Item[], positions: BagPositions, colum
 
 export function bagRows(tiles: readonly BagTile[]) {
     return tiles.reduce((rows, tile) => Math.max(rows, tile.y + tile.h), 0)
+}
+
+export function layoutInventory(items: readonly Item[], positions: BagPositions) {
+    const tiles = layoutBag(items, positions)
+    if (bagRows(tiles) <= bagMinRows) return tiles
+    // Keep older oversized saves accessible until their owner frees enough space.
+    const compact = tiles.map(tile => ({...tile}))
+    return packInventory(compact) ? compact : tiles
 }
 
 // A complete two-handed weapon needs four rows even in a short dialog.

@@ -182,7 +182,7 @@ export class Guard extends Npc {
     }
 
     getName(): string {
-        return this.name === 'Guard' ? t('npcs.defaultGuardName') : this.name
+        return this.name === 'Guard' ? t('npcs.defaultGuardName', {level: this.level}) : this.name
     }
 
     getRelationToMyPlayer(): 'ALLY' | 'ENEMY' | 'NEUTRAL' {

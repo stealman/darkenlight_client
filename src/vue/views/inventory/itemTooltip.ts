@@ -42,7 +42,7 @@ export function getWeaponMagicStats(item: ItemTooltipSource) {
 
 function formatEnchantmentValue(kind: EnchantmentKind, amount: number, maximum?: number) {
     const locale = getLocale()
-    const number = new Intl.NumberFormat(locale, {maximumFractionDigits: 2, signDisplay: 'always'})
+    const number = new Intl.NumberFormat(locale, {maximumFractionDigits: 3, signDisplay: 'always'})
     const percent = locale === 'cs' ? '\u00a0%' : '%'
     if (kind === 'clumsiness') {
         const penalty = (slow: number) => number.format(-clumsinessPrecisionPenalty(slow))

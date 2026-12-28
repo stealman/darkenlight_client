@@ -60,8 +60,8 @@ onUnmounted(() => {
     text-box: trim-both cap alphabetic;
     -webkit-text-stroke: .022em currentColor;
     -webkit-text-fill-color: transparent;
-    background: linear-gradient(to top, rgba(var(--character-attribute-accent), .72), currentColor 85%,
-        color-mix(in srgb, currentColor 65%, var(--paper))) bottom / 100% 0 no-repeat;
+    background: linear-gradient(to top, rgba(var(--character-attribute-accent), .47),
+        rgba(var(--character-attribute-accent), .65)) bottom / 100% 0 no-repeat;
     background-clip: text;
     text-shadow: none;
 }

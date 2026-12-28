@@ -132,6 +132,7 @@
     "defaultGuardName": "Guard"
   },
   "common": {
+    "unknownMonster": "Monster #{id}",
     "language": "Language",
     "czech": "Czech",
     "english": "English",
@@ -171,7 +172,7 @@
     "loadingPreparing": "Preparing client",
     "loadingPreparingRenderer": "Loading game client",
     "loadingReady": "Ready",
-    "loadingConnecting": "Connecting to world",
+    "loadingConnecting": "Loading world",
     "loadingCharacter": "Loading character",
     "loadingWorld": "Preparing world",
     "loadingLighting": "Preparing lighting",
@@ -453,6 +454,7 @@
     "magicArrowRequiresWeapon": "Equip a wand or staff to cast Magic Arrow.",
     "burningFlamesRequiresTarget": "Select a target for Burning Flames.",
     "burningFlamesRequiresWeapon": "Equip a wand or staff to cast Burning Flames.",
+    "inventoryFull": "Not enough space in your inventory.",
     "droppedItemProtected": "You can pick up this item in {seconds} s.",
     "noBandages": "You have no bandages",
     "bandagingBlocked": "You can't use a bandage. Move at least {distance} tiles away from the enemy.",
@@ -555,6 +557,26 @@
     "damagePierce": "Pierce",
     "damageBlunt": "Blunt",
     "notEnoughGold": "Not enough gold"
+  },
+  "essenceMerge": {
+    "title": "Essence Fusion",
+    "selectedItem": "Fusion result",
+    "choose": "Choose essences of the same kind and tier to fuse into one stronger essence.",
+    "empty": "You need at least two essences of the same kind and tier in your bag.",
+    "capped": "Fusion requires two essences below maximum strength.",
+    "count": "Essences used",
+    "less": "Use one fewer essence",
+    "more": "Use one more essence",
+    "power": "Strength after fusion",
+    "maximum": "Maximum strength reached",
+    "rule": "The strongest essence absorbs the weakest ones first.",
+    "cost": "Fusion fee",
+    "confirm": "Fuse essences",
+    "inProgress": "Fusing essences…",
+    "done": "Essences fused. {effect}",
+    "quoteChanged": "The offer has changed. Check your selection and try again.",
+    "notEnoughMaterial": "You lack the materials for fusion.",
+    "unavailable": "Fusion failed. Reopen the menu to try again."
   },
   "enchanting": {
     "confirm": "Enchant",

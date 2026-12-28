@@ -21,6 +21,7 @@ test('only equal essence rolls merge and the strongest roll sorts first', () => 
         '@game/character/items/codebook/armorsCodebook': {LeatherArmorModelIds: {}},
     })
     const {InventoryManager: inv} = loadTsWithStubs('src/data/inventoryManager.ts', {
+        '@game/character/items/itemContainer': loadTsWithStubs('../../server/darkenlight_server/src/character/items/itemContainer.ts'),
         '@/data/items/consumablesCodebook': {ConsumablesCodebook: {isItemPotion: () => false}},
     })
     const essence = (id, value) => Item.fromData({id, tp: 'R', cb: 2101, atts: {essenceValue: value, qty: 1}})

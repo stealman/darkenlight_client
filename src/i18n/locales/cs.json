@@ -129,9 +129,10 @@
     "chest": "Truhla"
   },
   "npcs": {
-    "defaultGuardName": "Str\u00e1\u017e"
+    "defaultGuardName": "Strážný (Úr. {level})"
   },
   "common": {
+    "unknownMonster": "Monstrum #{id}",
     "language": "Jazyk",
     "czech": "Čeština",
     "english": "Angličtina",
@@ -171,7 +172,7 @@
     "loadingPreparing": "Příprava klienta",
     "loadingPreparingRenderer": "Načítání herního klienta",
     "loadingReady": "Připraveno",
-    "loadingConnecting": "Připojování ke světu",
+    "loadingConnecting": "Načítání světa",
     "loadingCharacter": "Načítání postavy",
     "loadingWorld": "Příprava světa",
     "loadingLighting": "Příprava osvětlení",
@@ -343,11 +344,11 @@
   },
   "classes": {
     "gm": "GM",
-    "fighter": "Fighter",
-    "mystic": "Mystic",
-    "warrior": "Warrior",
-    "knight": "Knight",
-    "ranger": "Ranger"
+    "fighter": "Bojovník",
+    "mystic": "Mystik",
+    "warrior": "Válečník",
+    "knight": "Rytíř",
+    "ranger": "Hraničář"
   },
   "classProgression": {
     "conditionsMet": "Podmínky splněny",
@@ -358,8 +359,8 @@
     "promote": "Povýšit",
     "noPromotions": "Pro současné povolání zatím není definované žádné povýšení.",
     "descriptions": {
-      "warrior": "Útočná větev Fightera pro boj v první linii. Zaměřuje se na sílu, zbraně a rychlé porážení protivníků.",
-      "knight": "Obranná větev Fightera pro boj v první linii. Spoléhá na štít, odolnost a ochranu spojenců.",
+      "warrior": "Válečník bojuje v první linii. Spoléhá na sílu a mistrovské ovládání zbraní, aby protivníky rychle porazil.",
+      "knight": "Rytíř drží první linii. Díky štítu a vysoké odolnosti chrání své spojence.",
       "ranger": "Bojovník na dálku zaměřený na luky a tyčové zbraně."
     },
     "phrases": {
@@ -453,6 +454,7 @@
     "magicArrowRequiresWeapon": "Pro Magický šíp si nasaď kouzelnou hůlku nebo hůl.",
     "burningFlamesRequiresTarget": "Vyber cíl pro Spalující plameny.",
     "burningFlamesRequiresWeapon": "Pro Spalující plameny si nasaď kouzelnou hůlku nebo hůl.",
+    "inventoryFull": "V invent\u00e1\u0159i nen\u00ed dost m\u00edsta.",
     "droppedItemProtected": "Tento p\u0159edm\u011bt lze sebrat a\u017e za {seconds} s.",
       "noBandages": "Nemáš žádné obvazy",
       "bandagingBlocked": "Obvaz nelze použít. Vzdal se od nepřítele alespoň na {distance} polí.",
@@ -554,6 +556,26 @@
     "damagePierce": "Bodné",
     "damageBlunt": "Drtivé",
     "notEnoughGold": "Nedostatek zlaťáků"
+  },
+  "essenceMerge": {
+    "title": "Sloučení Esencí",
+    "selectedItem": "Výsledek sloučení",
+    "choose": "Vyber esence stejného druhu a úrovně. Spojí se do jedné silnější esence.",
+    "empty": "V batohu nemáš dvě esence stejného druhu a úrovně.",
+    "capped": "Potřebuješ dva kusy pod maximem.",
+    "count": "Počet esencí",
+    "less": "Použít o jednu esenci méně",
+    "more": "Použít o jednu esenci více",
+    "power": "Síla po sloučení",
+    "maximum": "Dosaženo maximální síly",
+    "rule": "Nejsilnější esence pohltí ty nejslabší.",
+    "cost": "Poplatek za sloučení",
+    "confirm": "Sloučit esence",
+    "inProgress": "Slučování esencí…",
+    "done": "Esence sloučeny. {effect}",
+    "quoteChanged": "Nabídka se změnila. Zkontroluj výběr a zkus to znovu.",
+    "notEnoughMaterial": "Nemáš dost surovin na sloučení.",
+    "unavailable": "Sloučení se nezdařilo. Otevři nabídku znovu."
   },
   "enchanting": {
     "confirm": "Očarovat",

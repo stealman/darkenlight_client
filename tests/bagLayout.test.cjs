@@ -3,11 +3,39 @@ const assert = require('node:assert/strict')
 const {join} = require('node:path')
 const server = join(__dirname, '../../../server/darkenlight_server')
 require(join(server, 'node_modules/ts-node')).register({project: join(server, 'tsconfig.json'), transpileOnly: true})
-const {layoutBag, fitsBag, bagColumns, bagMinRows, bagRows, transferGrid, layoutTransfer} = require('../src/gui/bagLayout.ts')
+const {loadTsWithStubs} = require('./loadTsWithStubs.cjs')
+const bag = require(join(server, 'src/character/items/bag'))
+const layout = loadTsWithStubs('src/gui/bagLayout.ts', {'@game/character/items/bag': bag})
+const {layoutBag, layoutInventory, fitsBag, bagColumns, bagMinRows, bagRows, transferGrid, layoutTransfer} = layout
 
 const shield = {id: 20, slotInfo: {slot: 'L_HAND'}}
 const sword = {id: 10, cbType: 'W', isTwoHanded: () => false}
 const staff = {id: 30, cbType: 'W', isTwoHanded: () => true}
+
+test('automatic pickup counts equipment cells and room across matching stacks', () => {
+    const {InventoryManager: inventory} = loadTsWithStubs('src/data/inventoryManager.ts', {
+        '@game/character/items/bag': bag,
+        '@game/character/items/itemContainer': require(join(server, 'src/character/items/itemContainer')),
+        '@/gui/bagLayout': layout,
+    })
+    const stack = qty => ({cbType: 'R', cbId: 401, atts: {qty}})
+    inventory.inventory = [...Array(11).fill(staff), ...Array(6).fill({}), stack(998), stack(997)]
+    assert.equal(inventory.canAutoPickUpResource(stack(4)), false)
+    assert.equal(inventory.canAutoPickUpResource(stack(3)), true)
+    inventory.inventory.shift()
+    assert.equal(inventory.canAutoPickUpResource(stack(4)), true)
+})
+
+test('the backpack repacks fragmented positions and keeps all 96 cells within eight rows', () => {
+    const items = [staff, sword, shield, ...Array.from({length: 81}, (_, i) => ({id: 100 + i}))]
+    const saved = Object.fromEntries(items.slice(3).map(({id}, i) => [id, {x: i % 12, y: Math.floor(i / 12)}]))
+    const tiles = layoutInventory(items, saved)
+    assert.equal(bagRows(tiles), 8)
+    assert.ok(tiles.every(tile => fitsBag(tiles, tile)))
+    assert.equal(tiles.reduce((sum, tile) => sum + tile.w * tile.h, 0), 96)
+    const legacy = layoutInventory([...items, {id: 200}], saved)
+    assert.ok(bagRows(legacy) > 8 && legacy.every(tile => fitsBag(legacy, tile)))
+})
 
 test('A transfer grid fits whole items, including gaps between larger pieces', () => {
     const {columns, rows} = transferGrid(200, 200)
@@ -42,11 +70,13 @@ test('Only the sale selection reflows to keep all items visible after resize', (
     assert.ok(sale.tiles.every(tile => tile.y + tile.h <= sale.visibleRows && tile.x + tile.w <= sale.columns))
 })
 
-test('A bow keeps its saved position and frees its fourth row', () => {
-    const bow = {...staff, id: 40, weaponCategory: 'BOW'}
-    const tiles = layoutBag([bow, shield], {40: {x: 4, y: 1}, 20: {x: 4, y: 4}})
-    assert.deepEqual(tiles[0], {id: 40, x: 4, y: 1, w: 2, h: 3})
-    assert.deepEqual(tiles[1], {id: 20, x: 4, y: 4, w: 2, h: 2})
+test('bows, pickaxes and great axes keep their position and free the fourth row', () => {
+    for (const weapon of [{weaponCategory: 'BOW'}, {weaponTags: ['PICKAXE']}, {weaponTags: ['GREAT_AXE']}]) {
+        const tiles = layoutInventory([{...staff, ...weapon, id: 40}, shield], {40: {x: 4, y: 1}, 20: {x: 4, y: 4}})
+        assert.deepEqual(tiles[0], {id: 40, x: 4, y: 1, w: 2, h: 3})
+        assert.deepEqual(tiles[1], {id: 20, x: 4, y: 4, w: 2, h: 2})
+    }
+    assert.deepEqual(layout.dimensions({...staff, weaponTags: ['LARGE_BATTLE_AXE']}), {w: 2, h: 4})
 })
 
 test('Placement preserves item indices and reserves existing positions first', () => {

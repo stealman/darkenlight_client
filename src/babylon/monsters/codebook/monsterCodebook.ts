@@ -107,7 +107,7 @@ export class MonsterType {
     group: MonsterGroup
     templateId: number
     get name(): string {
-        return MonsterCatalog.get(this.id)?.name ?? `Monster #${this.id}`
+        return MonsterCatalog.getName(this.id)
     }
     boxSize: number
     boxHeight: number = 2

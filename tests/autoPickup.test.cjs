@@ -14,7 +14,8 @@ function load(path, dependencies) {
     }).outputText
     const exports = {}
     new Function('exports', 'require', compiled)(exports, name => name === '@game/game/mechanics/constants'
-        ? gameConstants : dependencies[name] || {})
+        ? gameConstants : dependencies[name] || (name === '@/data/inventoryManager'
+            ? {InventoryManager: {canAutoPickUpResource: () => true}} : {}))
     return exports
 }
 
@@ -46,7 +47,9 @@ test('auto pickup respects proximity, falling animation, category, death and req
     const {CharacterActions} = load('data/actions/characterActions.ts', {})
     const player = {myChar: {pos: core.Vector3.Zero(), getMoveAngle: () => null}, isDead: {value: false}}
     const sent = []
+    let fits = true
     const {GroundItemsManager: manager} = load('babylon/world/groundItemsManager.ts', {
+        '@/data/inventoryManager': {InventoryManager: {canAutoPickUpResource: () => fits}},
         '@babylonjs/core': core,
         '@/data/actions/characterActions': {CharacterActions},
         '@/babylon/monsters/monsterManager': {MonsterManager: {monsters: new Map()}},
@@ -98,6 +101,13 @@ test('auto pickup respects proximity, falling animation, category, death and req
     manager.items = [ingredient]
     manager.detectNearestItemProximity(8000)
     assert.equal(sent.length, 4, 'returning to the item allows auto pickup again')
+    fits = false
+    manager.detectNearestItemProximity(10000)
+    assert.equal(sent.length, 4, 'a full backpack suppresses automatic retries')
+    assert.equal(manager.nearbyItem, ingredient)
+    fits = true
+    manager.detectNearestItemProximity(12000)
+    assert.equal(sent.length, 5, 'auto pickup resumes after freeing space')
 })
 
 test('gold auto pickup uses horizontal proximity and leaves attack animations alone', async () => {
