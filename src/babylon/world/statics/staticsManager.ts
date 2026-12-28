@@ -137,6 +137,7 @@ export const StaticsManager = {
     dungeonEntrances: new Set<StoneEntrance>(),
     walkableObjectsByTile: new Map<string, StaticObject>(),
     benchesByTile: new Map<string, StaticObject[]>(),
+    containers: new Set<StaticContainer>(),
     activeContainer: null as StaticContainer | null,
     animatingContainers: new Set<StaticContainer>(),
     deletePreviewObjects: new Set<StaticObject>(),
@@ -378,6 +379,7 @@ export const StaticsManager = {
             this.objectsRevision.value++
             const added = this.allStatics[this.allStatics.length - 1]
             if (added.type === 241 || added.type === 242) this.fireplaces.add(added)
+            if (added instanceof StaticContainer) this.containers.add(added)
             this.indexStaticPosition(added)
             if (added.type !== STONE_OBSTACLE_STATIC_ID) this.cornerConnectionsDirty = true
             let objects = this.staticsByType.get(added.type)
@@ -534,6 +536,7 @@ export const StaticsManager = {
                 if (obj instanceof Shrub && this.shrubs.delete(obj)) this.shrubSnowRevision++
                 if (obj instanceof StaticContainer) {
                     obj.clearRenderMatrices()
+                    this.containers.delete(obj)
                     this.animatingContainers.delete(obj)
                     if (this.activeContainer === obj) this.activeContainer = null
                 }
@@ -629,6 +632,7 @@ export const StaticsManager = {
         this.walkableObjectsByTile.clear()
         this.benchesByTile.clear()
         this.activeContainer = null
+        this.containers.clear()
         this.animatingContainers.clear()
         this.deletePreviewObjects.clear()
         this.previewTile = null
@@ -748,9 +752,7 @@ export const StaticsManager = {
         SpecimenPrefabs.clear()
         this.remains?.clear()
 
-        for (const object of this.staticsByType.get(305) ?? []) {
-            if (object instanceof StaticContainer) object.clearRenderMatrices()
-        }
+        for (const container of this.containers) container.clearRenderMatrices()
         this.resolveConnectingCorners()
         if (!visibilityReady) this.prepareRender()
         const fenceGroundHeight = (x: number, z: number) => this.getBaseHeight(x, z, 208, this.staticPositions?.surface)
@@ -1143,16 +1145,12 @@ export const StaticsManager = {
     closestContainer(position: Vector3): StaticContainer | null {
         let closest: StaticContainer | null = null
         let range = CONTAINER_USE_RANGE
-        for (const type of staticContainers.keys()) {
-            const objects = this.staticsByType.get(type)
-            if (!objects) continue
-            for (const object of objects) {
-                if (!(object instanceof StaticContainer) || typeof object.status?.containerId !== 'string') continue
-                const distance = this.getDistanceToStaticFootprint(position, object.position, object.getSize())
-                if (distance <= range) {
-                    closest = object
-                    range = distance
-                }
+        for (const object of this.containers) {
+            if (typeof object.status?.containerId !== 'string') continue
+            const distance = this.getDistanceToStaticFootprint(position, object.position, object.getSize())
+            if (distance <= range) {
+                closest = object
+                range = distance
             }
         }
         return closest

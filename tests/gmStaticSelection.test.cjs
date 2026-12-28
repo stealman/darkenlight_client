@@ -69,16 +69,17 @@ test('Static Objects cycles the clicked footprint and edits only the chosen prop
     assert.deepEqual(pickedStaticObjects.value, [])
 
     editor.gmPanelVisible.value = true
-    for (const type of deps['@game/world/statics/humanRemains'].humanRemains.keys()) {
+    for (const type of [...deps['@game/world/statics/humanRemains'].humanRemains.keys(),
+        ...deps['@game/world/statics/staticContainers'].staticContainers.keys()]) {
         assert.ok(deps['./gmObjectTypes'].GENERAL_STATIC_IDS.has(type))
         editor.selectedStatic.value = type
         editor.campObjectFacing.value = '-X'
         editor.onLeftClickEvent()
         assert.equal(sent.at(-1).changeType, 'ADD_OBJECT')
         assert.deepEqual(sent.at(-1).data[0], {x: 4, z: 8, type, meta: {facing: '-X'}})
-        const remains = {...lamp, type, status: {facing: '+X'}}
-        stack = [remains]
-        editor.beginStaticEdit(remains, {x: 4, z: 8})
+        const prop = {...lamp, type, status: {facing: '+X'}}
+        stack = [prop]
+        editor.beginStaticEdit(prop, {x: 4, z: 8})
         await vue.nextTick()
         assert.equal(editor.campObjectFacing.value, '+X')
         editor.campObjectFacing.value = '-Z'

@@ -119,7 +119,8 @@ export function getGameTimeInfo(host: DayNightLightingHost) {
     const cycles = getGameCycles(host)
     const phase = cycles % 1
     const lightingPhase = getLightingPhase(phase)
-    const totalMinutes = Math.floor(phase * 24 * 60)
+    // A synchronized whole minute can land just below its boundary after phase normalization.
+    const totalMinutes = Math.min(1439, Math.floor(phase * 24 * 60 + 1e-8))
     const hours = Math.floor(totalMinutes / 60)
     const minutes = totalMinutes % 60
     const phaseName = lightingPhase < SUNRISE_START_PHASE

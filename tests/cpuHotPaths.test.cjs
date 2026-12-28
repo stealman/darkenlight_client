@@ -1010,8 +1010,8 @@ test('actor lighting matches the previous stable sort and retains arrays when li
 
 test('type index follows addition, removal and clearing, preserving closest-object tie order', async () => {
     const core = await import('@babylonjs/core/index.js')
-    class CampBarrel {
-        constructor(type, position) {this.type = type; this.position = position; this.renderPosition = position}
+    class StaticContainer {
+        constructor(type, position, status) {Object.assign(this, {type, position, status, renderPosition: position})}
         getSize() {return 1}
         getWalkableHeight() {return null}
         getSizeX() {return 1}
@@ -1021,8 +1021,11 @@ test('type index follows addition, removal and clearing, preserving closest-obje
         dispose() {}
     }
     const {StaticsManager: manager} = loadModule('babylon/world/statics/staticsManager.ts', {
+        '@game/world/statics/shrubs': {shrubsById: new Map()},
+        '@/babylon/world/worldRenderer': {WorldRenderer: {}},
         '@babylonjs/core': core,
-        '@/babylon/world/statics/objects/campObjects': {CampBarrel},
+        '@game/world/statics/staticContainers': require('../../../server/darkenlight_server/src/world/statics/staticContainers.ts'),
+        '@/babylon/world/statics/objects/campObjects': {StaticContainer},
         '@/data/myPlayer': {MyPlayer: {worldId: 1}},
         './staticVariation': loadModule('babylon/world/statics/staticVariation.ts', {}),
         '@game/world/statics/frostmereCamp': {FROSTMERE_CAMP: {worldId: 2}},
@@ -1043,10 +1046,14 @@ test('type index follows addition, removal and clearing, preserving closest-obje
     manager.resolveStackedStaticPositions = () => {}
     manager.renderObjects = () => {}
     for (let i = 0; i < 5000; i++) manager.allStatics.push({type: 101, position: {x: 100, z: 100}, dispose() {}})
-    for (const x of [-1, 1, 8]) manager.addObject({tp: 305, x, z: 0})
+    for (const x of [-1, 1, 8]) manager.addObject({tp: 305, x, z: 0, meta: {containerId: 'barrel' + x}})
+    manager.addObject({tp: 315, x: 0, z: 0, meta: {containerId: 'chest'}})
     // Queries must use the type index, never iterate unrelated scenery.
     manager.allStatics[Symbol.iterator] = () => {throw new Error('scanned all statics')}
     const position = core.Vector3.Zero()
+    assert.equal(manager.closestContainer(position).type, 315)
+    manager.removeObjectAt(0, 0, 315)
+    assert.equal(manager.closestContainer(position).position.x, 1)
     assert.equal(manager.getClosestStaticInDistance(305, position, 2).position.x, 1)
     assert.equal(manager.getClosestStaticInDistance(999, position, 2), null)
     manager.removeObjectAt(1, 0, 305)
@@ -1054,6 +1061,7 @@ test('type index follows addition, removal and clearing, preserving closest-obje
     manager.removeObjectAt(-1, 0, 305)
     assert.equal(manager.getClosestStaticInDistance(305, position, 2), null)
     manager.clearWorld()
+    assert.equal(manager.closestContainer(position), null)
     assert.equal(manager.staticsByType.size, 0)
     manager.addObject({tp: 305, x: 0, z: 0})
     assert.equal(manager.getClosestStaticInDistance(305, position, 2).position.x, 0)
@@ -1063,6 +1071,8 @@ test('static stacking is reused until terrain, floors, or scenery change', () =>
     const world = {blockMap: [[{totalHeight: 2}, {totalHeight: 2}]], renderRevision: 0}
     const floors = {floorTilesRevision: 0, height: 0, getFloorHeightAtTile() {return this.height}}
     const {StaticsManager: manager} = loadModule('babylon/world/statics/staticsManager.ts', {
+        '@game/world/statics/shrubs': {shrubsById: new Map()},
+        '@/babylon/world/worldRenderer': {WorldRenderer: {}},
         vue: {ref: value => ({value})},
         '@/data/myPlayer': {MyPlayer: {worldId: 1}},
         '@/data/worldDataManager': {WorldDataManager: {
@@ -1070,7 +1080,7 @@ test('static stacking is reused until terrain, floors, or scenery change', () =>
         }},
         '@/babylon/world/buildings/buildingManager': {BuildingManager: floors},
         './objects/woodenPier': {WoodenPier: class {}},
-        '@/babylon/world/statics/objects/campObjects': {CampBarrel: class {}},
+        '@/babylon/world/statics/objects/campObjects': {StaticContainer: class {}},
         '@/babylon/world/statics/objects/walls': {StoneEntrance: class {}},
         '@/babylon/world/statics/objects/shrubs': {Shrub: class {}},
         '@/babylon/world/statics/objects/cemeteryEmberBowl': {CemeteryEmberBowl: class {}},
@@ -1541,6 +1551,7 @@ test('tree visibility is reused within a camera tile and refreshed after a viewp
     let updates = 0, tests = 0
     const {TreeManager: trees} = loadModule('babylon/world/treeManager.ts', {
         '@babylonjs/core': core,
+        '@/babylon/world/worldRenderer': {WorldRenderer: {}},
         '@/babylon/scene/renderer': {Renderer: {camera}},
         '@/babylon/scene/lights': {Lights: {indoor: false}},
         '@/data/myPlayer': {MyPlayer: {myChar: {pos: playerPosition}}},
@@ -1710,6 +1721,7 @@ test('tree wind, reveal and night lighting follow the player without rebuilding 
     let reveals, nightFill, windCenter
     const {TreeManager: trees} = loadModule('babylon/world/treeManager.ts', {
         '@babylonjs/core': core,
+        '@/babylon/world/worldRenderer': {WorldRenderer: {}},
         './collisionGrid': loadModule('babylon/world/collisionGrid.ts', {}),
         './trees/treeSpecies': species,
         './trees/treeGenerator': {TreeVariants: class { warmUp() {} }},

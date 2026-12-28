@@ -32,6 +32,7 @@ import {
     AttackableCombatTO,
     AutoAttackMessage,
     AutoAttackResultMessage,
+    CampfireWaitResult,
     CombatApproachMessage,
     HealingMessage,
     HealingResultMessage,
@@ -104,7 +105,8 @@ export const MyPlayer = {
     magicArrowCooldownDuration: MagicArrow.cooldown as number,
     healingSpellCooldownDuration: HealingSpell.cooldown as number,
     preciseShotQueued: false as boolean,
-    nearFireplace: null as { x: number, z: number } | null,
+    nearFireplace: null as { x: number, z: number, large: boolean } | null,
+    campfireWait: ref<{worldId: number, x: number, z: number, result?: CampfireWaitResult} | null>(null),
 
     affectGroups: [] as ClientAffectGroup[],
 
@@ -184,6 +186,7 @@ export const MyPlayer = {
         this.manualMoveDistance = 0
         this.affectGroups = []
         this.nearFireplace = null
+        this.campfireWait.value = null
         fireplaceCheck.staticsRevision = -1
         this.lastPotionUseTime = 0
         this.nextPotionUseTime = 0
@@ -264,9 +267,10 @@ export const MyPlayer = {
             : null
     },
 
-    checkIsNearFireplace(coveredBlockCoords: { x: number, z: number }[]): { x: number, z: number } | null {
+    checkIsNearFireplace(coveredBlockCoords: { x: number, z: number }[]) {
         const margin = 1.5 + 1 - this.myChar.getBoxSize() / 2
         const pos = this.myChar.pos
+        let smallFire = null
         for (const block of coveredBlockCoords) {
             for (const obj of StaticsManager.fireplaces) {
                 const fireX = Math.floor(obj.position.x)
@@ -279,19 +283,33 @@ export const MyPlayer = {
                     // Match the server's covered-tile reach plus half a field, without tile rounding.
                     if (pos.x > fireX - margin && pos.x < fireMaxX + margin
                         && pos.z > fireZ - margin && pos.z < fireMaxZ + margin) {
-                        return { x: fireX, z: fireZ }
+                        return { x: fireX, z: fireZ, large: true }
                     }
                     continue
                 }
                 const isNearFireplace = block.x >= fireX - 1 && block.x <= fireMaxX + 1
                     && block.z >= fireZ - 1 && block.z <= fireMaxZ + 1
-                if (isNearFireplace) {
-                    return { x: fireX, z: fireZ }
-                }
+                if (isNearFireplace) smallFire ??= { x: fireX, z: fireZ, large: false }
             }
         }
 
-        return null
+        return smallFire
+    },
+
+    receiveCampfireWait(result: CampfireWaitResult) {
+        if ('elapsedMs' in result) {
+            const {elapsedMs} = result
+            this.lastPotionUseTime -= elapsedMs
+            this.nextPotionUseTime -= elapsedMs
+            this.powerStrikeCooldownStart -= elapsedMs
+            this.powerStrikeCooldownEnd -= elapsedMs
+            this.preciseShotCooldownStart -= elapsedMs
+            this.preciseShotCooldownEnd -= elapsedMs
+            this.magicArrowCooldownEnd -= elapsedMs
+            this.healingSpellCooldownEnd -= elapsedMs
+            this.myChar.autoAttackCooldownEnd -= elapsedMs
+        }
+        if (this.campfireWait.value) this.campfireWait.value.result = result
     },
 
     startMove(movementType: string, angle: number) {
@@ -327,6 +345,7 @@ export const MyPlayer = {
     },
 
     beginWorldTransition() {
+        this.campfireWait.value = null
         this.worldTransitionPending = true
         this.worldTransitionVersion++
         this.stopMovementForTeleport()

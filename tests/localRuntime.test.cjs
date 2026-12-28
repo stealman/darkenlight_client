@@ -69,7 +69,44 @@ test('character saves exclude world definitions and reload the unchanged base wo
     assert.throws(() => parseSave(EJSON.stringify({...save, collections: {...save.collections, worlds: base.worlds}}), 'world'), /unsupported/)
 })
 
-test('withdrawing from and depositing into barrels persists both sides of the transfer across logins', async () => {
+test('GM containers keep separate inventories when placed, rotated, saved and removed', async ({mock}) => {
+    const {Repository} = require(join(server, 'src/db/repo.ts'))
+    const {ContainerRepo} = require(join(server, 'src/db/repositories/containers.ts'))
+    const {GmManager} = require(join(server, 'src/gm/gmManager.ts'))
+    const {GameManager} = require(join(server, 'src/game/game.ts'))
+    const {StaticObject, StaticObjectsManager} = require(join(server, 'src/world/statics/staticObjects.ts'))
+    const {staticContainers} = require(join(server, 'src/world/statics/staticContainers.ts'))
+    await Repository.initialize(new LocalGameStorage('containers', {containers: []}, async () => {}))
+    const world = {size: 16, chars: new Map(), getChunkByCoords() {},
+        addStaticObject(obj) {this.staticObjectsManager.addStaticObject(obj)},
+        removeStaticObjectInstance(obj) {this.staticObjectsManager.removeStaticObjectInstance(obj)},
+    }
+    const manager = world.staticObjectsManager = new StaticObjectsManager(world)
+    const messages = []
+    mock.method(GameManager, 'addMessage', (_, message) => messages.push(message.d))
+    const ids = new Set()
+    for (const type of staticContainers.keys()) {
+        const pos = {type, x: 4, z: 5}
+        await GmManager.staticEdit('ADD_OBJECT', [pos], world)
+        const object = manager.staticObjects.at(-1)
+        const id = object.metadata.containerId
+        assert.deepEqual((await ContainerRepo.load(id)).items, [])
+        ids.add(id)
+        await GmManager.staticEdit('UPDATE_OBJECT', [{...pos, meta: {facing: '-X', containerId: 'invalid'}}], world)
+        assert.deepEqual(StaticObject.fromString(object.toString()).metadata, {facing: '-X', containerId: id})
+    }
+    assert.equal(ids.size, staticContainers.size)
+    const {type, x, z, metadata} = manager.staticObjects[0]
+    await GmManager.sendStaticDeleteInfo({}, x, z, world, type)
+    assert.equal(messages.at(-1).barrelCount, 1)
+    await GmManager.sendStaticDeleteInfo({}, x, z, world)
+    assert.equal(messages.at(-1).barrelCount, ids.size)
+    await GmManager.staticEdit('REMOVE_ON_TILE', [{type, x, z}], world)
+    assert.equal(await ContainerRepo.load(metadata.containerId), null)
+    for (const object of manager.staticObjects) assert.ok(await ContainerRepo.load(object.metadata.containerId))
+})
+
+test('withdrawing from a barrel and depositing into a chest persists both sides of the transfer across logins', async () => {
     const {GameCharacter} = require(join(server, 'src/character/character.ts'))
     const {ItemCodebook} = require(join(server, 'src/character/items/codebook/codebook.ts'))
     const {InventoryDocument} = require(join(server, 'src/db/documents/items.ts'))
@@ -92,7 +129,7 @@ test('withdrawing from and depositing into barrels persists both sides of the tr
         characters: [{_id: char._id, inventory: {items: []}}], counters: [],
     }})
     char.world = {chars: new Map(), staticObjects: [foodBarrel, emptyBarrel].map(id => ({
-        x: 0, z: 0, type: StaticObjectIds.CAMP_BARREL, metadata: {containerId: String(id)},
+        x: 0, z: 0, type: id === foodBarrel ? StaticObjectIds.CAMP_BARREL : 317, metadata: {containerId: String(id)},
     }))}
     let saved = legacy
     const login = async (contents = saved) => {

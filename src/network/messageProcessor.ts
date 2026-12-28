@@ -61,6 +61,7 @@ export const MessageProcessor = {
                 staticChangesPending = false
             }
             switch (msg.t) {
+                case 126: MyPlayer.receiveCampfireWait(msg.d); break
                 case 120: NpcInteractionManager.processSellResult(msg.d); break
                 case 121: NpcInteractionManager.processPurificationResult(msg.d); break
                 case 122: NpcInteractionManager.processEnchantingResult(msg.d); break

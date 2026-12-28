@@ -254,6 +254,11 @@ export class CreateCampMsg implements Message {
     }
 }
 
+export class CampfireWaitMsg implements Message {
+    t = 87
+    constructor(public d: {worldId: number, x: number, z: number, hours: number}) {}
+}
+
 export class RestingActionMsg implements Message {
     t: number = 21
     d: any

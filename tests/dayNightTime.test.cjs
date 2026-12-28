@@ -22,6 +22,9 @@ test('clock display counts midnight rollover and preserves day after world resyn
     exports.synchronizeDayNightCycle(host, sync)
     assert.equal(exports.getGameTimeInfo(host).day, 7)
     assert.equal(exports.getGameTimeInfo(host).time, '12:30')
+    exports.synchronizeDayNightCycle(host, {...sync, phase: 23.5 / 24})
+    assert.equal(exports.getGameTimeInfo(host).time, '23:30')
+    exports.synchronizeDayNightCycle(host, sync)
     now += 100000
     assert.equal(exports.getGameTimeInfo(host).time, '12:30')
     exports.synchronizeDayNightCycle(host, {...sync, phase: 23 / 24, paused: false})

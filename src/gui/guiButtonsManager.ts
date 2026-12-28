@@ -92,6 +92,7 @@ export const GuiOpportunityActions = {
     MINING: new GuiOpportunityButtonAction('MINING', 'btn_pickaxe', 'opportunities.mine'),
     LUMBERJACKING: new GuiOpportunityButtonAction('LUMBERJACKING', 'btn_lumber', 'opportunities.chop'),
     COOKING: new GuiOpportunityButtonAction('COOKING', 'btn_cooking', 'opportunities.cook'),
+    WAIT: new GuiOpportunityButtonAction('WAIT', 'btn_wait', 'opportunities.wait'),
     USE_DOOR: new GuiOpportunityButtonAction('USE_DOOR', 'btn_use_door', 'opportunities.door'),
     USE_CHEST: new GuiOpportunityButtonAction('USE_CHEST', 'btn_use_chest', 'opportunities.container'),
     PUSH_STONE: new GuiOpportunityButtonAction('PUSH_STONE', 'btn_push', 'stoneObstacle.push'),
@@ -145,7 +146,7 @@ export const GuiButtonsManager = {
         this.opportunityButtonsPanel.innerHTML = ""
         this.opportunityButtons.forEach((button) => {
             // Finish the phone tap before replacing the HUD under the finger with a dialog.
-            const opensDialog = button.action === GuiOpportunityActions.NPC_USE ||
+            const opensDialog = button.action === GuiOpportunityActions.NPC_USE || button.action === GuiOpportunityActions.WAIT ||
                 button.action === GuiOpportunityActions.USE_CHEST || button.action === GuiOpportunityActions.COOKING
             button.htmlEl.onpointerdown = (e) => {
                 if (opensDialog && Settings.deviceType === 'PHONE') return
@@ -206,6 +207,7 @@ export const GuiButtonsManager = {
 
         this.opportunityButtons.get(GuiOpportunityActions.RESTING.name)!.setVisible(MyPlayer.nearFireplace !== null)
         this.opportunityButtons.get(GuiOpportunityActions.COOKING.name)!.setVisible(MyPlayer.nearFireplace !== null)
+        this.opportunityButtons.get(GuiOpportunityActions.WAIT.name)!.setVisible(MyPlayer.nearFireplace?.large === true)
         const doorId = BuildingManager.getClosestDoorIdInDistance(MyPlayer.myChar.pos, 1.5)
         this.opportunityButtons.get(GuiOpportunityActions.USE_DOOR.name)!.setVisible(doorId !== null)
         this.cacheOpportunityDistance(GuiOpportunityActions.USE_DOOR.name,
@@ -340,6 +342,7 @@ export const GuiButtonsManager = {
                 target = GroundItemsManager.nearbyItem?.pos ?? this.getClosestPlankPile()?.position
                 break
             case GuiOpportunityActions.RESTING.name:
+            case GuiOpportunityActions.WAIT.name:
             case GuiOpportunityActions.COOKING.name:
                 target = MyPlayer.nearFireplace
                 break
@@ -440,6 +443,13 @@ export const GuiButtonsManager = {
             case GuiOpportunityActions.COOKING.name:
                 this.clickOnCookingButton()
                 break
+            case GuiOpportunityActions.WAIT.name: {
+                const fire = MyPlayer.nearFireplace
+                if (!fire?.large || MyPlayer.campfireWait.value) break
+                if (!MyPlayer.activeAction) MyPlayer.stopMove()
+                MyPlayer.campfireWait.value = {worldId: MyPlayer.worldId, x: fire.x, z: fire.z}
+                break
+            }
             case GuiOpportunityActions.USE_DOOR.name:
                 this.clickOnUseDoorButton()
                 break

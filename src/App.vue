@@ -157,6 +157,7 @@
     <PartyMemberDialog v-if="inspectedMember" :member="inspectedMember" @close="inspectedMember = null" />
     <JournalDialog v-if="characterWindow === 'journal'" :quest-id="journalQuestId" @close="characterWindow = null" />
     <CraftingDialog v-if="displayCraftingDialog" ref="craftingDialog" @close="onCloseCraftingMenu" />
+    <CampfireWaitDialog v-if="campfireWait" :fire="campfireWait" @close="campfireWait = null" />
     <NpcUseDialog ref="npcUseDialog" v-show="npcUseDialogActive" :active="npcUseDialogActive" @close="displayNpcUseDialog = false" />
     <ConversationDialog v-if="gameSessionActive && conversation" :page="conversation" :busy="awaitingReply"
         @reply="StoryManager.replyToConversation($event)" />
@@ -291,6 +292,7 @@ import CharacterDialog from '@/vue/views/character/CharacterDialog.vue'
 import JournalDialog from '@/vue/views/character/JournalDialog.vue'
 import QuestObjectives from '@/vue/views/character/QuestObjectives.vue'
 import CraftingDialog from '@/vue/views/crafting/craftingDialog.vue'
+import CampfireWaitDialog from '@/vue/views/CampfireWaitDialog.vue'
 import NpcUseDialog from '@/vue/views/npc/NpcUseDialog.vue'
 import ConversationDialog from '@/vue/views/npc/ConversationDialog.vue'
 import ContainerDialog from '@/vue/views/container/ContainerDialog.vue'
@@ -379,6 +381,7 @@ const showObjectives = computed(() => settings.value.deviceType === 'DESKTOP' &&
 const objectivesExpanded = ref(true)
 watch(() => activeQuest.value?.id, () => { objectivesExpanded.value = true })
 const displayCraftingDialog = ref(false)
+const campfireWait = MyPlayer.campfireWait
 const displayNpcUseDialog = ref(false)
 const npcUseDialogActive = computed(() => displayNpcUseDialog.value && !worldLoading.value)
 const displayContainerDialog = ref(false)
@@ -399,6 +402,7 @@ const { t, locale } = useI18n()
 watch(locale, () => GuiButtonsManager.refreshOpportunityLabels())
 
 const closeGameplayDialogs = () => {
+    campfireWait.value = null
     SignpostReader.close()
     GMManager.closeDeleteConfirmation()
     targetLockSettingsActive.value = false
@@ -701,6 +705,7 @@ watch(isDead, (dead) => {
         deathDialogTime.value = Date.now()
         deathDialogTimer = window.setInterval(() => deathDialogTime.value = Date.now(), 250)
     }
+    campfireWait.value = null
     displaySettingsDialog.value = false
     displayRestartPrompt.value = false
     displayInventoryDialog.value = false
@@ -810,7 +815,7 @@ const onKeyDown = (event: KeyboardEvent) => {
         void Renderer.toggleFullscreen()
         return
     }
-    if (worldLoading.value || pictureMode.value) return
+    if (worldLoading.value || pictureMode.value || campfireWait.value) return
     if (signpostEntries.value.length) {
         if (event.key === 'Escape') SignpostReader.close()
         event.preventDefault()

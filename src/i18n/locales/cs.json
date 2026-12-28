@@ -29,6 +29,7 @@
     "shear": "Ostříhat",
     "pickup": "Sebrat",
     "rest": "Odpočívat",
+    "wait": "Počkat",
     "mine": "Těžit",
     "chop": "Kácet",
     "cook": "Vařit",
@@ -41,6 +42,18 @@
     "edit": "Upravit",
     "editNpc": "Upravit postavu",
     "editBot": "Upravit bota"
+  },
+  "campfireWait": {
+    "now": "Teď",
+    "after": "Po čekání",
+    "hours": "Doba čekání v hodinách",
+    "less": "O hodinu méně",
+    "more": "O hodinu více",
+    "waiting": "Čekáš…",
+    "busy": "Počkej, až všichni v partě dokončí své akce.",
+    "aggro": "Nemůžeš čekat, dokud nepřítel pronásleduje tebe nebo někoho z party.",
+    "range": "Přistup blíž k velkému ohništi.",
+    "timeout": "Čekání se nepodařilo potvrdit."
   },
   "stoneObstacle": {
     "push": "Odtlačit",

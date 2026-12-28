@@ -60,6 +60,36 @@ test('stumps replay their profile and rotation, with a level axe seat for every 
     }
 })
 
+test('chest bodies and lids stay inside their tile with independent atlas crops and valid geometry', () => {
+    const {staticContainers} = require('../../../server/darkenlight_server/src/world/statics/staticContainers.ts')
+    const {chestGeometry} = loadTsWithStubs('src/babylon/world/statics/chestGeometry.ts', {
+        '@babylonjs/core': core, './chestMeshes.json': {default: require('../src/babylon/world/statics/chestMeshes.json')},
+    })
+    const wood = new core.Vector2(12.5, 12.5), iron = new core.Vector2(.5, 8.5)
+    for (const model of staticContainers.values()) {
+        if (model.style === 'barrel') continue
+        for (const lid of [false, true]) {
+            const origin = new core.Vector2(lid ? 2.5 : .5, 12.5)
+            const data = chestGeometry(model, lid, origin, wood, iron)
+            const count = data.positions.length / 3
+            assert.equal(data.indices.length % 3, 0)
+            assert.ok(data.indices.length > 0)
+            assert.ok(data.colors.every(Number.isFinite))
+            assert.ok(count > 0 && data.indices.every(i => i >= 0 && i < count))
+            assert.equal(data.normals.length, count * 3)
+            assert.equal(data.colors.length, count * 4)
+            assert.equal(data.uvs.length, count * 2)
+            for (let i = 0; i < count; i++) {
+                const [x, y, z] = data.positions.slice(i * 3, i * 3 + 3)
+                assert.ok(Math.abs(x) <= .51 && Math.abs(y) <= .51 && Math.abs(z) <= .51)
+                assert.ok(Math.abs(Math.hypot(...data.normals.slice(i * 3, i * 3 + 3)) - 1) < 1e-5)
+                const u = origin.x + data.uvs[i * 2], v = origin.y + data.uvs[i * 2 + 1]
+                assert.ok([wood, iron].some(cell => u > cell.x && u < cell.x + 1 && v > cell.y && v < cell.y + 1))
+            }
+        }
+    }
+})
+
 test('two barrels share the body and lid batches and only the active lid moves', () => {
     const {Vector2, Vector3} = core
     const makeBatch = () => ({prefab: {matrices: [], uvData: [], matrixBuffer: new Float32Array(32)}})
@@ -72,7 +102,8 @@ test('two barrels share the body and lid batches and only the active lid moves',
     }
     const deps = {
         '@babylonjs/core': core,
-        '@/babylon/world/staticPrismBatch': {BarrelBodies, BarrelLids},
+        '@game/world/statics/staticContainers': require('../../../server/darkenlight_server/src/world/statics/staticContainers.ts'),
+        '@/babylon/world/staticPrismBatch': {containerBatches: new Map([[305, {body: BarrelBodies, lid: BarrelLids}]])},
         '@/babylon/world/worldRenderer': {WorldRenderer},
         '@/babylon/materials': {MaterialEnum1: {WOOD_1: {uv: Vector2.Zero()}, WOOD_2: {uv: Vector2.Zero()}}},
         '@/babylon/scene/lights': {Lights: {indoor: false}},
@@ -80,8 +111,8 @@ test('two barrels share the body and lid batches and only the active lid moves',
     }
     deps['@/babylon/world/statics/objects/baseStaticObject'] = loadTsWithStubs(
         'src/babylon/world/statics/objects/baseStaticObject.ts', deps)
-    const {CampBarrel} = loadTsWithStubs('src/babylon/world/statics/objects/campObjects.ts', deps)
-    const barrels = [0, 1].map(x => new CampBarrel(305, new Vector3(x, 0, 0)))
+    const {StaticContainer} = loadTsWithStubs('src/babylon/world/statics/objects/campObjects.ts', deps)
+    const barrels = [0, 1].map(x => new StaticContainer(305, new Vector3(x, 0, 0)))
     for (const barrel of barrels) barrel.render()
     for (const {prefab} of [BarrelBodies, BarrelLids]) {
         assert.equal(prefab.matrices.length, 2)
@@ -92,24 +123,25 @@ test('two barrels share the body and lid batches and only the active lid moves',
     const rest = lids[13]
     barrels[1].setBounce(true, 0)
     barrels[1].onFrame(1, 0)
-    assert(barrels[1].onFrame(1, Math.PI / CampBarrel.BOUNCE_SPEED))
+    assert(barrels[1].onFrame(1, Math.PI / StaticContainer.BOUNCE_SPEED))
     assert.equal(lids[13], rest)
-    assert(Math.abs(lids[29] - rest - CampBarrel.BOUNCE_HEIGHT) < 1e-6)
+    assert(Math.abs(lids[29] - rest - StaticContainer.BOUNCE_HEIGHT) < 1e-6)
     assert.deepEqual(BarrelBodies.prefab.matrixBuffer, bodies)
     barrels[1].setBounce(false, 400)
     barrels[1].onFrame(1, 420)
     assert.equal(lids[29], rest)
 })
 
-test('mouse and touch activate the hit barrel or stone through the opportunity actions', () => {
+test('mouse and touch activate the hit chest or stone through the opportunity actions', () => {
     const {Observable, PointerEventTypes, Vector2, Vector3} = core
     const player = {worldId: 7, myChar: {pos: Vector3.Zero()}, isDead: {value: false}}
     const opened = []
     const pushed = []
-    const {CampBarrel} = loadTsWithStubs('src/babylon/world/statics/objects/campObjects.ts', {
+    const {StaticContainer} = loadTsWithStubs('src/babylon/world/statics/objects/campObjects.ts', {
         '@babylonjs/core': core,
         '@/babylon/world/statics/objects/baseStaticObject': {BaseStaticObject: class {
             constructor(type, position) {
+                this.type = type
                 this.position = position
                 this.renderPosition = position.clone()
             }
@@ -117,17 +149,18 @@ test('mouse and touch activate the hit barrel or stone through the opportunity a
             getSizeX() { return 1 }
             getSizeZ() { return 1 }
         }},
-        '@/babylon/world/staticPrismBatch': {BarrelBodies: {}, BarrelLids: {}},
+        '@game/world/statics/staticContainers': require('../../../server/darkenlight_server/src/world/statics/staticContainers.ts'),
+        '@/babylon/world/staticPrismBatch': {containerBatches: new Map([305, 317].map(id => [id, {body: {}, lid: {}}]))},
         '@/babylon/materials': {MaterialEnum1: {WOOD_1: {uv: Vector2.Zero()}, WOOD_2: {uv: Vector2.Zero()}}},
     })
-    const nearestBarrel = new CampBarrel(305, new Vector3(1, 0, 0), {containerId: 'near'})
-    const hitBarrel = new CampBarrel(305, new Vector3(2, 0, 0), {containerId: 'hit'})
+    const nearestBarrel = new StaticContainer(305, new Vector3(1, 0, 0), {containerId: 'near'})
+    const hitChest = new StaticContainer(317, new Vector3(2, 0, 0), {containerId: 'hit'})
     const makeStone = z => ({position: new Vector3(0, 0, z), getSizeX: () => 1, getSizeZ: () => 1})
     const nearestStone = makeStone(1)
     const hitStone = makeStone(1.5)
     const statics = {
-        visibleStatics: [nearestBarrel, hitBarrel],
-        getClosestStaticInDistance: () => nearestBarrel,
+        visibleStatics: [nearestBarrel, hitChest],
+        closestContainer: () => nearestBarrel,
         getDistanceToStaticFootprint: (player, object) => Math.hypot(player.x - object.x, player.z - object.z),
         stoneObstacles: {
             visible: new Set([nearestStone, hitStone]),
@@ -137,7 +170,8 @@ test('mouse and touch activate the hit barrel or stone through the opportunity a
     const dependencies = {
         '@babylonjs/core': core,
         '@game/world/statics/stoneObstacle': require('../../../server/darkenlight_server/src/world/statics/stoneObstacle.ts'),
-        '@/babylon/world/statics/objects/campObjects': {CampBarrel},
+        '@game/world/statics/staticContainers': require('../../../server/darkenlight_server/src/world/statics/staticContainers.ts'),
+        '@/babylon/world/statics/objects/campObjects': {StaticContainer},
         '@/babylon/world/statics/staticsManager': {StaticsManager: statics},
         '@/babylon/audio/audioManager': {AudioManager: {playGuiButtonClick() {}}},
         '@/data/myPlayer': {MyPlayer: player},

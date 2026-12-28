@@ -29,6 +29,7 @@
     "shear": "Shear",
     "pickup": "Take",
     "rest": "Rest",
+    "wait": "Wait",
     "mine": "Mine",
     "chop": "Chop",
     "cook": "Cook",
@@ -41,6 +42,18 @@
     "edit": "Edit",
     "editNpc": "Edit character",
     "editBot": "Edit bot"
+  },
+  "campfireWait": {
+    "now": "Now",
+    "after": "After waiting",
+    "hours": "Hours to wait",
+    "less": "One hour less",
+    "more": "One hour more",
+    "waiting": "Waiting…",
+    "busy": "Wait for everyone in your party to finish their actions.",
+    "aggro": "You cannot wait while an enemy is targeting you or a party member.",
+    "range": "Move closer to a large campfire.",
+    "timeout": "Could not confirm the wait."
   },
   "stoneObstacle": {
     "push": "Push",

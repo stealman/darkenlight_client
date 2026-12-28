@@ -74,6 +74,8 @@ export interface AttackableCombatTO {
     elementalResistances?: ElementalResistances
 }
 
+export type CampfireWaitResult = {error: 'range' | 'busy' | 'aggro'} | {elapsedMs: number}
+
 export interface DayNightCycleSync {
     phase: number
     day: number

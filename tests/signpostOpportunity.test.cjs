@@ -20,6 +20,7 @@ function fixture() {
     }
     visit(ast)
     const {lookup: statics} = evaluate('export const lookup = {' + methods.join(',') + '}')
+    statics.closestContainer = () => null
     const makeSign = x => ({position: {x, z: 0}, getSize: () => 1})
     const near = makeSign(1), edge = makeSign(2)
     statics.staticsByType = new Map([[404, new Set([edge, near])]])
@@ -37,6 +38,7 @@ function fixture() {
     })}
     const dependencies = {
         '@/data/myPlayer': {MyPlayer: player},
+        '@/data/items/item': {WeaponCategories: {BOW: 'BOW'}},
         '@/data/storyManager': {StoryManager: {interactionBlocked: {value: false}, mineNestTargets: []}},
         '@/babylon/world/statics/mineNestHighlight': {showMineNestHighlight() {}},
         '@/babylon/world/statics/staticsManager': {StaticsManager: statics},
@@ -64,6 +66,28 @@ function fixture() {
     return {gui, actions, player, ground, targeting, monsters, npcs: NpcManager.npcs, used, near, edge, statics, opened, refresh,
         get clicks() {return clicks}}
 }
+
+test('waiting requires a nearby large fire and keeps rest as the default opportunity', () => {
+    const {gui, actions, player, refresh} = fixture()
+    const button = gui.opportunityButtons.get(actions.WAIT.name)
+    player.campfireWait = {value: null}
+    player.worldId = 1
+    player.stopMove = () => {}
+    player.myChar.getWeapon = () => null
+    player.nearFireplace = {x: 0, z: 0, large: false}
+    refresh()
+    assert.equal(button.visible, false)
+    player.nearFireplace.large = true
+    refresh()
+    assert.equal(button.visible, true)
+    assert.equal(gui.primaryOpportunityButton.action, actions.RESTING)
+    gui.onclickOpportunityButton(actions.WAIT.name)
+    assert.deepEqual(player.campfireWait.value, {worldId: 1, x: 0, z: 0})
+    player.campfireWait.value = null
+    player.nearFireplace = null
+    gui.onclickOpportunityButton(actions.WAIT.name)
+    assert.equal(player.campfireWait.value, null)
+})
 
 test('selected opportunities win over a closer sign and closer targets of the same kind, including on Space', () => {
     const {gui, actions, ground, targeting, monsters, npcs, used, near, refresh} = fixture()

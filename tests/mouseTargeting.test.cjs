@@ -24,7 +24,7 @@ function fixture(t) {
         '@/babylon/character/characterManager': {CharacterManager: {characters: new Map(), visibleCharacters: new Set()}},
         '@/babylon/npc/npcManager': {NpcManager: {npcs, guards, visibleNpcs, visibleGuards}},
         '@/babylon/world/statics/staticsManager': {StaticsManager: {visibleStatics: []}},
-        '@/babylon/world/statics/objects/campObjects': {CampBarrel: class {}, PlankPile: class {}},
+        '@/babylon/world/statics/objects/campObjects': {StaticContainer: class {}, PlankPile: class {}},
         '@/babylon/world/terrainManager': {TerrainManager: {currentCavern: {isSurfaceMesh: mesh => surfaces.has(mesh)}}},
         '@/data/myPlayer': {MyPlayer: {isDead: {value: false}, myChar: {pos: core.Vector3.Zero(), getMoveAngle: () => null}}},
         '@/gui/overlay/overlayManager': {OverlayManager: {targetSelected() {}, unselectTarget() {}}},
