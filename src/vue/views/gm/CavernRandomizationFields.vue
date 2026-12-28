@@ -4,7 +4,7 @@
         <label v-for="{key, label} in fields" :key="key">
             <span>{{ label }}</span>
             <output>{{ modelValue[key] }}</output>
-            <input type="range" min="1" max="10" step="1" :value="modelValue[key]"
+            <input type="range" :min="key === 'frostPlants' ? 0 : 1" max="10" step="1" :value="modelValue[key]"
                 @input="update(key, $event)">
         </label>
     </fieldset>
@@ -22,6 +22,7 @@ const fields = [
     {key: 'webs', label: 'Cobweb amount'},
     {key: 'mist', label: 'Mist amount'},
     {key: 'debris', label: 'Ground debris amount'},
+    {key: 'frostPlants', label: 'Ice cavern frost plants'},
 ] as const
 
 function update(key: keyof CavernRandomization, event: Event) {

@@ -1,0 +1,76 @@
+const assert = require('node:assert/strict')
+const {chromium} = require('playwright-core')
+const {createServer} = require('vite')
+const {join} = require('node:path')
+const {mkdtemp, rm} = require('node:fs/promises')
+const {tmpdir} = require('node:os')
+
+async function main() {
+    const cacheDir = await mkdtemp(join(tmpdir(), 'darkenlight-monster-weapons-'))
+    let server, browser
+    const errors = []
+    try {
+        server = await createServer({cacheDir, server: {host: '127.0.0.1', port: 0}, logLevel: 'warn'})
+        await server.listen()
+        browser = await chromium.launch({channel: 'chrome', headless: true, args: ['--enable-unsafe-swiftshader']})
+        const page = await browser.newPage({viewport: {width: 1140, height: 760}})
+        page.setDefaultTimeout(60000)
+        page.on('pageerror', error => errors.push(String(error)))
+        page.on('console', message => {if (message.type() === 'error') errors.push(message.text())})
+        await page.goto(`http://127.0.0.1:${server.httpServer.address().port}/adminUtils`)
+        await page.getByRole('button', {name: 'Monsters', exact: true}).click()
+        const element = page.locator('#assetWeaponElement')
+        const weapon = page.locator('#assetWeapon')
+        const waitForParticles = (prefix, count) => page.waitForFunction(async ([prefix, count]) => {
+            const {Renderer} = await import('/src/babylon/scene/renderer.ts')
+            return Renderer.scene.particleSystems.filter(s => s.name.startsWith(prefix) && s.isStarted()).length === count
+        }, [prefix, count])
+        await page.selectOption('#assetChoice', '21')
+        await page.waitForFunction(() => document.querySelector('#assetWeapon').value === '564')
+        assert.equal(await element.inputValue(), 'auto')
+        const water = 'elementalWeaponAura-water-frost'
+        await waitForParticles(water, 0)
+        await page.selectOption('#assetAnimation', {label: 'Combat Idle'})
+        await page.click('#assetPlay')
+        await waitForParticles(water, 1)
+        await page.selectOption('#assetAnimation', {label: 'Idle'})
+        await page.click('#assetPlay')
+        await waitForParticles(water, 0)
+        for (const id of ['564', '565']) {
+            await weapon.selectOption(id)
+            await page.selectOption('#assetAnimation', {label: 'Bow'})
+            await page.click('#assetPlay')
+            await waitForParticles(water, 2)
+            await waitForParticles('elementalImpact-water-frost', 1)
+            if (id === '564') await page.uncheck('#assetSizeComparison')
+        }
+        await element.selectOption('')
+        await waitForParticles(water, 0)
+        await page.selectOption('#assetChoice', '5')
+        await page.waitForFunction(() => document.querySelector('#assetWeapon').value === '567')
+        assert.equal(await element.inputValue(), 'auto')
+        await page.selectOption('#assetAnimation', {label: 'Idle'})
+        await page.click('#assetPlay')
+        await waitForParticles(water, 1)
+        await weapon.selectOption('')
+        await waitForParticles(water, 0)
+        await weapon.selectOption('566')
+        await waitForParticles(water, 1)
+        await page.selectOption('#assetChoice', '4')
+        await page.waitForFunction(() => document.querySelector('#assetWeapon').value === '560')
+        await waitForParticles(water, 0)
+        assert.equal(await element.inputValue(), 'auto')
+        await element.selectOption('fire')
+        await waitForParticles('elementalWeaponAura-fire-flame', 1)
+        await weapon.selectOption('')
+        await waitForParticles('elementalWeaponAura-fire-flame', 0)
+        assert.deepEqual(errors, [])
+    } finally {
+        if (errors.length) console.error(errors.slice(0, 4))
+        await browser?.close()
+        await server?.close()
+        await rm(cacheDir, {recursive: true, force: true})
+    }
+}
+
+main().catch(error => {console.error(error); process.exitCode = 1})

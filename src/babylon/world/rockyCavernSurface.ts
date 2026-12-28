@@ -2,7 +2,7 @@ import {CAVERN_DEFAULT_HEIGHT} from '../../../../../server/darkenlight_server/sr
 import {appendCavernMist, appendLooseCavernRock, cavernRandom, CAVERN_MIST_BROAD_PROFILE, encodeCavernWeb} from './cavernDecoration'
 import {CAVERN_CHUNK_SIZE, CAVERN_GAME_SUBDIVISIONS, type CavernGrid} from './cavernChunks'
 import {cavernBiomes, cavernBiomeVertices, prepareCavernBiomes, type CavernBiomeMap} from './cavernBiomes'
-import {getCavernWaterLevels} from './cavernWaterLayout'
+import {CAVERN_WATER_FRINGE, getCavernWaterLevels} from './cavernWaterLayout'
 import {prepareCavernRandomization, type CavernRandomizationConfig} from './cavernRandomization'
 
 export type CavernTile = number | 'VOID' | 'DEPTHS' | 'WATER'
@@ -437,6 +437,18 @@ function buildCavernWindow({tiles, biomes, spiderSpawns, seed}: CavernLayout, pr
     const dampAt = (x: number, z: number, edge: number, pit: number, moisture = 0) =>
         smooth((cavernNoise(x * 0.49, z * 0.46, seed + 167) - 0.49 + moisture * 0.052) / 0.26)
             * Math.max(1 - smooth(edge / 1.9), pit * 0.64)
+    // Water is projected from the bed triangles. Keep the bed and its one-tile
+    // shore fringe even where the nearest walkable floor is far away.
+    const touchesBasin = (x: number, z: number) => {
+        if (!waterLevels.size) return false
+        const reach = CAVERN_WATER_FRINGE + 0.5
+        for (let tx = Math.ceil(x - reach); tx <= x + reach; tx++) {
+            for (let tz = Math.ceil(z - reach); tz <= z + reach; tz++) {
+                if (tiles[tx]?.[tz] === 'WATER') return true
+            }
+        }
+        return false
+    }
     const field = (x: number, z: number) => {
         if (x < -SHELL_MARGIN - 0.5 || z < -SHELL_MARGIN - 0.5
             || x > width + SHELL_MARGIN - 0.5 || z > depth + SHELL_MARGIN - 0.5) return
@@ -450,7 +462,7 @@ function buildCavernWindow({tiles, biomes, spiderSpawns, seed}: CavernLayout, pr
         const warpedX = x + landform * 1.34 * warp + fractureOffset * 0.46 * warp
         const warpedZ = z + bend * 1.47 * warp + lateral * 0.44 * warp
         const signedDistance = contour(warpedX, warpedZ)
-        if (signedDistance > SHELL_WIDTH) return
+        if (signedDistance > SHELL_WIDTH && !touchesBasin(x, z)) return
         const distance = Math.max(0, signedDistance)
         const edge = Math.max(0, -signedDistance)
         let nearestFloor = Infinity
@@ -458,7 +470,7 @@ function buildCavernWindow({tiles, biomes, spiderSpawns, seed}: CavernLayout, pr
         let cliffDistance2 = Infinity
         let cliff: TerraceEdge | undefined
         let sinkWeight = 0, wallWeight = 0, exteriorWeight = 0, continuousWallWeight = 0
-        let waterWeight = 0, waterLevelSum = 0
+        let waterWeight = 0, waterLevelSum = 0, waterDistance = Infinity
         const reach = SHELL_MARGIN + 1
         for (let tx = tileX - reach; tx <= tileX + reach; tx++) {
             const dx = x - tx
@@ -495,6 +507,7 @@ function buildCavernWindow({tiles, biomes, spiderSpawns, seed}: CavernLayout, pr
                 } else {
                     const weight = Math.max(0, 1 - ((warpedX - tx) ** 2 + (warpedZ - tz) ** 2) / 4.6) ** 2
                     if (entry === 'WATER') {
+                        waterDistance = Math.min(waterDistance, Math.max(Math.abs(dx), Math.abs(dz)))
                         sinkWeight += weight
                         waterWeight += weight
                         waterLevelSum += waterLevels.get(tx * depth + tz)! * weight
@@ -606,8 +619,14 @@ function buildCavernWindow({tiles, biomes, spiderSpawns, seed}: CavernLayout, pr
             // A high bank must drop to the same basin as the lowest shore of this pool.
             const waterLevel = waterLevelSum / waterWeight
             const bed = waterLevel - 1.15
-            const basin = smooth(distance / 0.64) * smooth(waterWeight / sinkWeight)
+            // A trace of water in a solid wall must not carve a full-depth trench.
+            const basin = smooth(distance / 0.64) * smooth(waterWeight / (sinkWeight + wallWeight))
             y = mix(y, Math.min(y, bed), basin)
+            // Noise can pull a bank past the last projected water triangles.
+            // Bring it back above the surface before the fringe ends, except at open drops.
+            if (waterWeight === sinkWeight && waterDistance > CAVERN_WATER_FRINGE) {
+                y = mix(y, Math.max(y, waterLevel + 0.12), smooth((waterDistance - CAVERN_WATER_FRINGE) / 0.5))
+            }
             const band = mix(0.61, 0.92, bedrock)
             shoreDamp = 1.70 * smooth(waterWeight / 0.48) * (1 - smooth((y - waterLevel - 0.07) / band))
         }
@@ -716,6 +735,12 @@ function buildCavernWindow({tiles, biomes, spiderSpawns, seed}: CavernLayout, pr
     type MistSite = {x: number; y: number; z: number; radius: number; layers: number; chance: number; broadY: number; ground: boolean}
     const mistSites: MistSite[] = []
     const broadMistSites = new Map<string, MistSite>()
+    const iceBank = (x: number, z: number) => biomes?.[x]?.[z] === 2 && isFloor(x, z)
+    const addMist = (x: number, y: number, z: number, radius: number, layers: number, broad: boolean) => {
+        const profile = broad ? CAVERN_MIST_BROAD_PROFILE + Math.min(layers, 2) : layers
+        if (bake) mistRecipe.push(x, y, z, radius, profile)
+        else appendCavernMist(mistPositions, mistIndices, mistUvs, mistOpacity, x, y, z, radius, profile, seed)
+    }
     const collectMist = (site: MistSite) => {
         mistSites.push(site)
         const cellX = Math.floor(site.x / MIST_CELL_SIZE), cellZ = Math.floor(site.z / MIST_CELL_SIZE)
@@ -888,7 +913,18 @@ function buildCavernWindow({tiles, biomes, spiderSpawns, seed}: CavernLayout, pr
                         x * depth + z + 2753, center.damp * 0.88)
                 }
             }
-            if (ownsDecoration && tiles[x]?.[z] !== 'WATER' && center.pit > 0.79 && center.distance >= 0.75
+            if (ownsDecoration && tiles[x]?.[z] === 'WATER'
+                && (iceBank(x - 1, z) || iceBank(x + 1, z) || iceBank(x, z - 1) || iceBank(x, z + 1))) {
+                // Follow the lake level, not the submerged bed. Group wisps along
+                // stretches of frozen shore with clear gaps between them.
+                const bank = cavernNoise(x * 0.26, z * 0.26, seed + 3023)
+                if (chance < smooth((bank - 0.22) / 0.46) * 0.84 * mistDensity) {
+                    const level = waterLevels.get(x * depth + z)!
+                    // Broad layers spread across the bank with lower opacity.
+                    const y = level + (mistLayers === 1 ? 0.58 : 0.46)
+                    addMist(x, y, z, 1.68 + bank * 0.66, mistLayers, true)
+                }
+            } else if (ownsDecoration && tiles[x]?.[z] !== 'WATER' && center.pit > 0.79 && center.distance >= 0.75
                 && chance < (detail === 'LOW' ? 0.13 : 0.34) * mistDensity) {
                 collectMist({x, y: Math.min(center.floor - 0.92, center.y + 1.04), z, radius: 1.24 + chance * 3.6,
                     layers: mistLayers, chance, broadY: Math.min(center.floor - 0.60, center.y + 1.50), ground: false})
@@ -904,9 +940,7 @@ function buildCavernWindow({tiles, biomes, spiderSpawns, seed}: CavernLayout, pr
         const broad = broadMist.has(site)
         const y = broad ? site.broadY : site.y
         const radius = (broad ? clamp(site.radius, 1.38, 1.80) : site.radius) * (site.ground ? 1.5 : 1)
-        const profile = broad ? CAVERN_MIST_BROAD_PROFILE + Math.min(site.layers, 2) : site.layers
-        if (bake) mistRecipe.push(site.x, y, site.z, radius, profile)
-        else appendCavernMist(mistPositions, mistIndices, mistUvs, mistOpacity, site.x, y, site.z, radius, profile, seed)
+        addMist(site.x, y, site.z, radius, site.layers, broad)
     }
     const wallWebChances = [0.415, 0.48, 0.545, 0.61, 0.675, 0.79, 0.88, 0.93, 0.97, 1]
     for (const {x, y, z, yaw, scale, minIceLevel, maxLevel, boost} of wallWebs.values()) {

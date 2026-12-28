@@ -4,7 +4,8 @@ const SUBDIVISIONS = 4
 const TIP_FRACTION = 0.8
 const SECTION_FLOATS = 9
 
-export function createSwingMaterial(scene: Scene, name: string, tint: Color4) {
+export function createSwingMaterial(scene: Scene, name: string, tint: Color4, profile: 'blade' | 'arrow' = 'blade') {
+    const arrow = profile === 'arrow'
     const material = new ShaderMaterial(name, scene, {
         vertexSource: `
             precision highp float;
@@ -36,8 +37,8 @@ export function createSwingMaterial(scene: Scene, name: string, tint: Color4) {
                 float sheen = softBand(edge + .14 + .07 * age, .09);
                 float light = .42 * veil + .41 * glint + .17 * sheen;
                 float feather = smoothstep(0., .34, across) * (1. - smoothstep(.8, 1., across));
-                float fade = (1. - smoothstep(.0, 1., age)) * smoothstep(0., .045, age);
-                vec3 color = mix(tint.rgb, vec3(1., .99, .95), glint * .72 * (1. - age));
+                float fade = (1. - smoothstep(${arrow ? '.2' : '.0'}, 1., age)) * smoothstep(0., ${arrow ? '.008' : '.045'}, age);
+                vec3 color = mix(tint.rgb, ${arrow ? 'vec3(1.)' : 'vec3(1., .99, .95)'}, glint * .72 * (1. - age));
                 gl_FragColor = vec4(color, tint.a * light * feather * fade * vSweep.z);
             }`,
     }, {attributes: ['position', 'sweep'], uniforms: ['worldViewProjection', 'tint'], needAlphaBlending: true})
@@ -50,7 +51,7 @@ export function createSwingMaterial(scene: Scene, name: string, tint: Color4) {
 
 type Pose = {tip: Vector3, blade: Vector3, time: number, strength: number}
 
-// World-space strip swept out by the outer part of the blade, newest cross-section first.
+// World-space strip swept out by a blade or projectile, newest cross-section first.
 export class WeaponSwingTrail extends Mesh {
     radius = 0.3
     private readonly history: Pose[]
@@ -60,8 +61,8 @@ export class WeaponSwingTrail extends Mesh {
     private readonly point = Vector3.Zero()
     private readonly blade = Vector3.Zero()
 
-    constructor(scene: Scene, samples = 32, private readonly lifetime = 175) {
-        super('swordTrail', scene)
+    constructor(scene: Scene, samples = 32, private readonly lifetime = 175, name = 'swordTrail') {
+        super(name, scene)
         this.isPickable = false
         this.alwaysSelectAsActiveMesh = true
         this.setEnabled(false)
@@ -88,9 +89,29 @@ export class WeaponSwingTrail extends Mesh {
 
     sample(now: number, tipInMesh: Vector3, world: Matrix, scale: number) {
         Vector3.TransformCoordinatesToRef(tipInMesh, world, this.point)
+        if (Vector3.DistanceSquared(this.point, this.history[0].tip) > 9) this.reset()
+        world.getTranslationToRef(this.blade)
+        this.point.subtractToRef(this.blade, this.blade)
+        this.blade.scaleInPlace(Math.min(.86, 7 * this.radius * scale / Math.max(this.blade.length(), .001)))
+        this.recordPose(now)
+    }
+
+    sampleProjectile(now: number, tail: Vector3, direction: Vector3, width: number) {
+        // A shaft moves along its own axis. Sweep across the camera view instead.
+        this.point.copyFrom(tail)
+        const camera = this.getScene().activeCamera
+        if (camera) camera.globalPosition.subtractToRef(tail, this.blade)
+        else this.blade.copyFrom(Vector3.UpReadOnly)
+        Vector3.CrossToRef(direction, this.blade, this.blade)
+        if (this.blade.lengthSquared() < 1e-8) Vector3.CrossToRef(direction, Vector3.RightReadOnly, this.blade)
+        this.blade.normalize().scaleInPlace(width)
+        this.recordPose(now, true)
+    }
+
+    private recordPose(now: number, centered = false) {
         const poses = this.history
         const elapsed = now - poses[0].time
-        if (elapsed < 0 || elapsed >= this.lifetime || Vector3.DistanceSquared(this.point, poses[0].tip) > 9) {
+        if (elapsed < 0 || elapsed >= this.lifetime) {
             this.reset()
         }
 
@@ -106,18 +127,14 @@ export class WeaponSwingTrail extends Mesh {
         const head = poses[0]
         head.time = now
         head.tip.copyFrom(this.point)
-        world.getTranslationToRef(head.blade)
-        head.tip.subtractToRef(head.blade, head.blade)
-        const length = head.blade.length()
-        head.blade.scaleInPlace(Math.min(.86, 7 * this.radius * scale / Math.max(length, .001)))
+        head.blade.copyFrom(this.blade)
         const speed = this.count > 1 ? Vector3.Distance(head.tip, poses[1].tip) * 1000 / Math.max(1, now - poses[1].time) : 0
         head.strength = Math.min(1, speed / 10)
 
         while (this.count > 2 && now - poses[this.count - 2].time >= this.lifetime) --this.count
         const span = Math.max(1, Math.min(this.lifetime, now - poses[this.count - 1].time))
         let offset = 0
-        this.blade.copyFrom(head.blade)
-        this.writeSection(offset, 0, head.strength)
+        this.writeSection(offset, 0, head.strength, centered)
         for (let i = 0; i < this.count - 1; ++i) {
             const before = poses[Math.max(i - 1, 0)], a = poses[i], b = poses[i + 1], after = poses[Math.min(i + 2, this.count - 1)]
             const dt = a.time - b.time
@@ -138,7 +155,7 @@ export class WeaponSwingTrail extends Mesh {
                 this.addPose(after, w3 - bend)
                 const age = Math.min(1, (now - a.time + dt * t) / span)
                 offset += SECTION_FLOATS
-                this.writeSection(offset, age, a.strength + (b.strength - a.strength) * t)
+                this.writeSection(offset, age, a.strength + (b.strength - a.strength) * t, centered)
             }
         }
         // Keep one global submesh for Babylon's transparency sorting.
@@ -153,15 +170,16 @@ export class WeaponSwingTrail extends Mesh {
         pose.blade.scaleAndAddToRef(weight, this.blade)
     }
 
-    private writeSection(offset: number, age: number, strength: number) {
+    private writeSection(offset: number, age: number, strength: number, centered: boolean) {
         const taper = 1 - age * age
         for (let i = 0; i < 3; ++i) {
             const side = i === 1 ? TIP_FRACTION : i / 2
-            const distance = (side - TIP_FRACTION) * taper
+            const distance = (centered ? (i - 1) * .5 : side - TIP_FRACTION) * taper
             this.positions[offset] = this.point.x + this.blade.x * distance
             this.positions[offset + 1] = this.point.y + this.blade.y * distance
             this.positions[offset + 2] = this.point.z + this.blade.z * distance
-            this.sweep[offset] = side
+            // Mirror the soft part of the blade on both sides of the arrow's central glint.
+            this.sweep[offset] = centered && i === 2 ? 0 : side
             this.sweep[offset + 1] = age
             this.sweep[offset + 2] = strength * this.visibility
             offset += 3

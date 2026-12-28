@@ -4,7 +4,8 @@ import { modelAssetUrl } from '@/babylon/modelAssetUrl'
 import type { EquipCbItem } from './equipCbItem'
 
 // A set of named meshes sharing one material embedded in the GLB.
-export function registerEmbeddedEquipment(map: Map<number, EquipItemType>, scene: Scene, file: string, models: EquipCbItem[]) {
+export function registerEmbeddedEquipment(map: Map<number, EquipItemType>, scene: Scene, file: string,
+                                          models: EquipCbItem[], configureMaterial?: (material: PBRMaterial) => void) {
     let loading: Promise<void> | undefined
     const load = () => loading ??= loadModels().catch(error => {
         loading = undefined
@@ -32,6 +33,7 @@ export function registerEmbeddedEquipment(map: Map<number, EquipItemType>, scene
             material.usePhysicalLightFalloff = false
             material.metallic = 0.25
             material.directIntensity = 1.5
+            configureMaterial?.(material)
             const parent = new TransformNode(file + '-sources', scene)
             for (const [index, type] of types.entries()) {
                 if (type.mesh) continue

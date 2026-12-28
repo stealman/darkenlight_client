@@ -254,6 +254,11 @@ export class CreateCampMsg implements Message {
     }
 }
 
+export class TeleportReplyMsg implements Message {
+    t = 89
+    constructor(public d: {requestId: number, enter: boolean, remember: boolean}) {}
+}
+
 export class CampfireWaitMsg implements Message {
     t = 87
     constructor(public d: {worldId: number, x: number, z: number, hours: number}) {}
@@ -484,6 +489,11 @@ export class NpcPurchaseMsg implements Message {
     constructor(id: number, type: string, codebookId: number, quantity: number) {
         this.d = {id: id, tp: type, cb: codebookId, qty: quantity}
     }
+}
+
+export class NpcRecyclingMsg implements Message {
+    t = 90
+    constructor(public d: {id: number, requestId: number, itemIds?: number[]}) {}
 }
 
 export class NpcSellMsg implements Message {

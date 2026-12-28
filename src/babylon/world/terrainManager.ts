@@ -1,4 +1,6 @@
 import { WorldDataManager } from '@/data/worldDataManager'
+import { WorldAreaManager } from '@/data/worldAreaManager'
+import { cavernTerrainForType } from '@game/world/cavernTerrain'
 import type { MapBlock } from '@/data/worldDataManager'
 import type { Scene } from '@babylonjs/core'
 import { WorldRenderer } from '@/babylon/world/worldRenderer'
@@ -126,6 +128,15 @@ export const TerrainManager = {
 
     sampleIndoorSurface(x: number, z: number) {
         return this.currentCavern?.sampleSurface(x, z)
+    },
+
+    decorationFrostAt(x: number, z: number) {
+        if (!Lights.indoor) return 0
+        const tile = WorldDataManager.worldDataMap.get(MyPlayer.worldId)?.blockMap[Math.round(x)]?.[Math.round(z)]
+        if (tile && cavernTerrainForType(tile.type)?.biome === 2) return 1
+        // Patches of exposed stone in ice passages only collect a light rime.
+        const {index, worldId} = WorldAreaManager
+        return worldId === MyPlayer.worldId && index.inherited(index.getAt(x, z), 'environmentMap') === 'ice-cavern' ? .5 : 0
     },
 
     getIndoorEntranceFloor(x: number, z: number) {

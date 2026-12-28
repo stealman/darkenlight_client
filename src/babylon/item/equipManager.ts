@@ -18,6 +18,7 @@ import { BabylonUtils } from '@/babylon/utils'
 import { ActiveMeshFreezer } from '@/babylon/scene/activeMeshFreezer'
 import { modelAssetUrl } from '@/babylon/modelAssetUrl'
 import { SunShadowProxyBatch } from '@/babylon/world/sunShadowProxyBatch'
+import { addDecorationFrost } from '@/babylon/world/decorationFrost'
 
 const WEAPON_TRAIL_START_DELAY = 150
 const WEAPON_TRAIL_FADE_DURATION = 180
@@ -66,6 +67,7 @@ export class EquipItem {
     particleSystem: GPUParticleSystem | null = null
 
     private monsterOffset?: {inverseRest: Matrix, vector: Vector3}
+    parts?: EquipThinInstance[]
 
     constructor(type: EquipItemType, matIndex: number, parent: EquipBearer, bone: Bone, scale: Vector3 | null = null,
                 rotation: Vector3 | null = null, position: Vector3 | null = null, private readonly trailProfile?: WeaponTrailProfile) {
@@ -429,6 +431,8 @@ export class EquipItem {
 
 export interface EquipThinInstance {
     type: EquipItemType
+    /** Ice coverage and vertical distance of the pivot above the floor, for scenery only. */
+    frostContact?: Vector2
     matVector: Vector2
     position: Vector3
     quaternion: Quaternion
@@ -464,6 +468,7 @@ export class EquipItemType {
 
     instanceBuffer: Float32Array = new Float32Array(0)
     uvBuffer: Float32Array = new Float32Array(0)
+    frostBuffer?: Float32Array
     cbData: EquipCbItem
     materialBatches?: ReadonlyMap<number, EquipItemType>
     weaponTipInMesh: Vector3 | null = null
@@ -512,6 +517,7 @@ export class EquipItemType {
 
     initializeBatchMesh(parentNode: TransformNode, mesh: Mesh, castsShadows = true) {
         this.mesh = mesh
+        if (mesh.material) addDecorationFrost(mesh.material)
         mesh.setEnabled(false)
         mesh.alwaysSelectAsActiveMesh = true
         mesh.parent = parentNode
@@ -581,6 +587,28 @@ export class EquipItemType {
         type.mesh.thinInstanceCount = type.count
 
         type._thinReady = true
+    }
+
+    // Called only on membership or placement changes, in the same order as the matrices.
+    updateFrost(items: Set<EquipThinInstance>) {
+        let buffer = this.frostBuffer
+        const capacity = this.instanceBuffer.length / 8
+        let i = 0
+        for (const item of items) {
+            const contact = item.frostContact
+            if (contact && !buffer) buffer = new Float32Array(capacity)
+            if (buffer) {
+                if (buffer.length < capacity) buffer = new Float32Array(capacity)
+                buffer[i] = contact?.x ?? 0
+                buffer[i + 1] = contact?.y ?? 0
+            }
+            i += 2
+        }
+        if (!buffer) return
+        if (buffer !== this.frostBuffer) {
+            this.frostBuffer = buffer
+            this.mesh!.thinInstanceSetBuffer('frostContact', buffer, 2, false)
+        } else this.mesh!.thinInstanceBufferUpdated('frostContact')
     }
 
     /**
@@ -704,6 +732,7 @@ export const EquipManager = {
 
     addEquippedItem(item: EquipItem) {
         this.addThinInstance(item)
+        item.parts?.forEach(part => this.addThinInstance(part))
     },
 
     addThinInstance(item: EquipThinInstance) {
@@ -728,6 +757,7 @@ export const EquipManager = {
             item.particleSystem.dispose()
         }
         this.removeThinInstance(item)
+        item.parts?.forEach(part => this.removeThinInstance(part))
     },
 
     removeThinInstance(item: EquipThinInstance) {
@@ -743,7 +773,10 @@ export const EquipManager = {
         // Several characters can enter or leave the viewport in one visibility
         // pass. Resize each affected thin-instance buffer only once per frame.
         this.dirtyItemTypes.forEach(type => {
-            if (type.mesh) type.updateCount(this.equippedItems.get(type)?.size ?? 0)
+            if (!type.mesh) return
+            const items = this.equippedItems.get(type)
+            type.updateCount(items?.size ?? 0)
+            if (items?.size) type.updateFrost(items)
         })
         this.dirtyItemTypes.clear()
 

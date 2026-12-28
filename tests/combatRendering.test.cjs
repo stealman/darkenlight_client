@@ -4,6 +4,7 @@ const {readFileSync} = require('node:fs')
 const {join} = require('node:path')
 const vm = require('node:vm')
 const {humanModelFixture, humanEntries} = require('./humanModelFixture.cjs')
+const {loadTsWithStubs} = require('./loadTsWithStubs.cjs')
 const ts = require('typescript')
 
 function loadModule(path, dependencies, clock = Date, globals = {}) {
@@ -205,6 +206,7 @@ test('sitting shares one bench lookup every five frames and movement interrupts 
 
 test('new weapon models share their family attacks and magic weapons keep their melee animations', () => {
     const items = loadModule('data/items/item.ts', {
+        '@game/world/equipmentDecorations': loadTsWithStubs('../../server/darkenlight_server/src/world/equipmentDecorations.ts'),
         './weaponEffect': weaponEffects,
         '@game/character/items/codebook/armorsCodebook': {LeatherArmorModelIds: {}},
     })
@@ -1633,15 +1635,21 @@ test('confirmed enchanted hits trigger elemental splashes and reuse monster atta
     }
 })
 
+function arrowTrailDependencies(core, scene) {
+    const swing = loadModule('babylon/gfx/weaponSwingTrail.ts', {'@babylonjs/core': core})
+    const deps = {'@babylonjs/core': core, '@/babylon/gfx/weaponSwingTrail': swing}
+    const {Materials} = loadModule('babylon/materials.ts', deps)
+    Materials.initializeTrails(scene)
+    return {...deps, '@/babylon/scene/renderer': {Renderer: {scene}}, '@/babylon/materials': {Materials}}
+}
+
 test('elemental bow particles follow the arrow, charging the lightning until impact', async () => {
     const core = await import('@babylonjs/core/index.js')
     const engine = new core.NullEngine()
     const scene = new core.Scene(engine)
     const {enchantParticles, lightning, strength} = loadWeaponEffects(core)
     const {ArrowsManager} = loadModule('babylon/world/arrowsManager.ts', {
-        '@babylonjs/core': core,
-        '@/babylon/scene/renderer': {Renderer: {scene}},
-        '@/babylon/materials': {Materials: {}},
+        ...arrowTrailDependencies(core, scene),
         '@/babylon/gfx/elementalWeaponParticles': enchantParticles,
         '@/babylon/gfx/enchantmentEffectStrength': strength,
         '@/babylon/gfx/weaponLightningEffect': lightning,
@@ -1700,16 +1708,16 @@ test('elemental bow particles follow the arrow, charging the lightning until imp
     }
 })
 
-test('arrow instances preserve launch position and scale, follow the arc and release trail observers', async () => {
+test('arrow instances sweep the melee trail from the tail across the camera view without render observers', async () => {
     const core = await import('@babylonjs/core/index.js')
     const {Settings} = loadModule('settings/settings.ts', {})
     const engine = new core.NullEngine()
     const scene = new core.Scene(engine)
+    scene.activeCamera = new core.FreeCamera('camera', new core.Vector3(1, 8, -4), scene)
+    const deps = arrowTrailDependencies(core, scene)
     const {ArrowsManager, Arrow} = loadModule('babylon/world/arrowsManager.ts', {
-        '@babylonjs/core': core,
+        ...deps,
         '@/settings/settings': {Settings},
-        '@/babylon/scene/renderer': {Renderer: {scene}},
-        '@/babylon/materials': {Materials: {}},
     })
     try {
         ArrowsManager.initialize()
@@ -1717,18 +1725,20 @@ test('arrow instances preserve launch position and scale, follow the arc and rel
         hand.position.set(2, 3, 4)
         hand.rotationQuaternion = core.Quaternion.RotationYawPitchRoll(.4, .2, .1)
         const attacker = {pos: core.Vector3.Zero()}
-        const target = {pos: new core.Vector3(7, 0, 7), getModelHeight: () => 2}
+        const target = {pos: new core.Vector3(19, 0, 7), getModelHeight: () => 2}
         const observerCount = () => scene.onBeforeRenderObservable.observers.filter(observer => !observer._willBeUnregistered).length
         const initialObservers = observerCount()
         for (const level of ['LOW', 'MEDIUM', 'HIGH']) {
             Settings.setDetailLevel(level)
-            for (let i = 0; i < 5; i++) {
+            for (const fps of [30, 60, 120]) {
+                hand.scaling.y = fps === 60 ? 1 : -1
                 const arrow = new Arrow(attacker, target, Date.now(), null, false)
                 assert.ok(arrow.meshInstance instanceof core.InstancedMesh)
                 assert.equal(arrow.meshInstance.sourceMesh, ArrowsManager.mesh)
                 assert.equal(ArrowsManager.mesh.isVisible, false)
                 assert.equal(arrow.meshInstance.isVisible, true)
                 arrow.assignHandNode(hand, .25)
+                assert.equal(arrow.trail, null)
                 const before = arrow.meshInstance.computeWorldMatrix(true).clone()
                 arrow.startFlying()
                 const after = arrow.meshInstance.computeWorldMatrix(true)
@@ -1738,12 +1748,40 @@ test('arrow instances preserve launch position and scale, follow the arc and rel
                 tangent.y += 4 * arrow.arcHeight
                 assert.ok(arrow.flightDirection.equalsWithEpsilon(tangent.normalize(), 1e-5))
                 const tip = core.Vector3.TransformNormal(core.Vector3.Up(), after)
-                assert.ok(core.Vector3.Dot(tip, tangent) > 0, 'arrow points forward after detaching')
-                assert.equal(arrow.trail.getTotalVertices(), 76 * 5)
-                arrow.onFrame(Date.now(), arrow.flightDuration / 2)
-                assert.ok(Number.isFinite(arrow.meshInstance.position.y))
+                assert.ok(tip.normalize().equalsWithEpsilon(tangent, 1e-5), 'arrow points forward after detaching')
+                const trail = arrow.trail
+                assert.ok(trail instanceof deps['@/babylon/gfx/weaponSwingTrail'].WeaponSwingTrail)
+                assert.equal(trail.material, deps['@/babylon/materials'].Materials.arrowTrailMaterial)
+                const tint = trail.material._colors4.tint
+                assert.ok(tint.r === tint.g && tint.g === tint.b && tint.a < .5)
+                assert.equal(trail.isPickable, false)
+                assert.equal(observerCount(), initialObservers)
+                const launch = core.Vector3.FromArray(trail.getVerticesData('position'), 3)
+                for (let frame = 0; frame < .6 * fps; ++frame) arrow.onFrame(Date.now(), 1 / fps)
+                const points = trail.getVerticesData('position')
+                const sweep = trail.getVerticesData('sweep')
+                assert.ok(points.every(Number.isFinite))
+                assert.ok(sweep.some((v, i) => i % 3 === 2 && v > 0))
+                const tail = core.Vector3.TransformCoordinates(new core.Vector3(0, -.75, 0), arrow.meshInstance.getWorldMatrix())
+                assert.ok(arrow.meshInstance.position.subtract(tail).normalize().equalsWithEpsilon(arrow.flightDirection, 1e-5))
+                assert.ok(core.Vector3.FromArray(points, 3).equalsWithEpsilon(tail, 1e-5))
+                const middle = core.Vector3.Center(core.Vector3.FromArray(points), core.Vector3.FromArray(points, 6))
+                assert.ok(middle.equalsWithEpsilon(tail, 1e-5))
+                assert.equal(sweep[0], sweep[6])
+                const across = core.Vector3.FromArray(points, 6).subtract(core.Vector3.FromArray(points))
+                assert.ok(across.length() > 0)
+                // Compare directions so camera distance doesn't amplify Float32 vertex rounding.
+                across.normalize()
+                const viewDirection = scene.activeCamera.globalPosition.subtract(tail).normalize()
+                assert.ok(Math.abs(core.Vector3.Dot(across, arrow.flightDirection)) < 1e-5)
+                assert.ok(Math.abs(core.Vector3.Dot(across, viewDirection)) < 1e-5)
+                const end = sweep.findIndex((v, i) => i % 9 === 1 && v === 1) - 1
+                assert.ok(end > 0)
+                assert.ok(core.Vector3.FromArray(points, end).equalsWithEpsilon(launch, 1e-5))
+                assert.ok(core.Vector3.FromArray(points, end).equalsWithEpsilon(core.Vector3.FromArray(points, end + 6)))
                 arrow.dispose()
                 arrow.dispose()
+                assert.ok(trail.isDisposed())
                 assert.equal(ArrowsManager.mesh.instances.length, 0)
                 assert.equal(observerCount(), initialObservers)
             }
@@ -1754,21 +1792,63 @@ test('arrow instances preserve launch position and scale, follow the arc and rel
     }
 })
 
-test('Skeleton Archer arrows preserve their scale and fly until the scheduled impact', async () => {
+test('a melee monster charges its equipped element through the swing and respects combat effect settings', async () => {
+    const core = await import('@babylonjs/core/index.js')
+    const player = {}
+    const {Monster} = loadModule('babylon/monsters/monster.ts', {
+        '@babylonjs/core': core,
+        '@/babylon/monsters/codebook/monsterCodebook': {MonsterAATypes: {RANGED_ARROW: 'arrow'}},
+        '@/utils/utils': {Utils: {calculateCharacterYPos: () => 0}},
+        '@/babylon/audio/audioManager': {AudioManager: {monsterIdleSounds: new Map()}},
+        '@/data/myPlayer': {MyPlayer: {myChar: player}},
+        '@/settings/settings': {Settings: {isCombatEffectEnabled: (local, attacking) => local && attacking}},
+    })
+    const elementalEffect = {element: 'fire', percent: 15}
+    const mob = new Monster(1, {aaType: 'melee', weapon: {elementalEffect}}, 0, 0, 100)
+    const blade = {setWeaponEffect(effect, progress) {this.effect = effect; this.progress = progress}}
+    mob.model = {weaponEquipItem: blade, onFrame() {}, updateFootsteps() {}}
+    mob.autoAttackTarget = player
+    mob.attackAnimationTime = 800
+    mob.autoAttackEnd = 1800
+    mob.onFrame(0, 1400)
+    assert.equal(blade.effect, elementalEffect)
+    assert.equal(blade.progress, .5)
+    assert.equal(mob.arrow, null)
+    mob.autoAttackTarget = {}
+    mob.onFrame(0, 1500)
+    assert.equal(blade.effect, undefined)
+})
+
+test('Skeleton Archer arrows preserve their scale and fly until the scheduled impact', () => checkSkeletonArrow(20))
+test('Pale Watcher keeps the tail on the string and releases the shaft at world scale', () => checkSkeletonArrow(21))
+
+async function checkSkeletonArrow(id) {
     const core = await import('@babylonjs/core/index.js')
     const engine = new core.NullEngine()
     const scene = new core.Scene(engine)
-    const arrows = loadModule('babylon/world/arrowsManager.ts', {
-        '@babylonjs/core': core,
-        '@/babylon/scene/renderer': {Renderer: {scene}},
-        '@/babylon/materials': {Materials: {}},
-    })
-    const archerType = {id: 20}
+    const {enchantParticles, lightning, strength, elemental} = loadWeaponEffects(core)
+    const deps = {
+        ...arrowTrailDependencies(core, scene),
+        '@/babylon/gfx/elementalWeaponParticles': enchantParticles,
+        '@/babylon/gfx/enchantmentEffectStrength': strength,
+        '@/babylon/gfx/weaponLightningEffect': lightning,
+    }
+    const arrows = loadModule('babylon/world/arrowsManager.ts', deps)
+    const rangedSkeletons = {id: 2}
+    const bowTiming = id === 21 ? {arrowScale: .15, lengthScale: .49} : undefined
+    const elementalEffect = id === 21 ? {element: 'water', percent: 20} : undefined
+    const archerType = {id, group: rangedSkeletons, bowTiming, aaType: 'arrow', weapon: {elementalEffect, elementOnlyInCombat: id === 21}}
+    const impacts = []
+    const target = {pos: new core.Vector3(7, 0, 6), getModelHeight: () => 2, getBoxSize: () => .6, getBodySoundType: () => 'HARD'}
     const {Monster} = loadModule('babylon/monsters/monster.ts', {
-        '@babylonjs/core': core,
-        '@/babylon/monsters/codebook/monsterCodebook': {MonsterTypes: {SKELETON_ARCHER: archerType}},
-        '@/utils/utils': {Utils: {calculateCharacterYPos: () => 0}},
-        '@/babylon/audio/audioManager': {AudioManager: {monsterIdleSounds: new Map()}},
+        ...deps,
+        '@/babylon/monsters/codebook/monsterCodebook': {MonsterGroups: {SKELETON_RANGED: rangedSkeletons}, MonsterAATypes: {RANGED_ARROW: 'arrow'}},
+        '@/utils/utils': {Utils: {calculateCharacterYPos: () => 0, getAttackTargetByTypeAndId: () => target}},
+        '@/babylon/audio/audioManager': {AudioManager: {monsterIdleSounds: new Map(), playWeaponHit() {}}},
+        '@/data/myPlayer': {MyPlayer: {}},
+        '@/settings/settings': {Settings: {isCombatEffectEnabled: () => true}},
+        '@/babylon/gfx/elementalWeaponEffect': elemental,
+        '@/babylon/gfx/gfxManager': {GfxManager: {scene, addEffect: effect => impacts.push(effect)}},
         '@/babylon/world/arrowsManager': arrows,
     })
     try {
@@ -1781,52 +1861,85 @@ test('Skeleton Archer arrows preserve their scale and fly until the scheduled im
         lhandNode.rotation.set(.4, .2, .3)
         lhandNode.scaling.setAll(4)
         const archer = new Monster(1, archerType, 0, 0, 100)
-        archer.model = {initialized: true, lhandNode, template: {scale: rig.scaling}, updateFootsteps() {}, onFrame() {}}
-        archer.autoAttackTarget = {pos: new core.Vector3(7, 0, 6), getModelHeight: () => 2}
+        const bow = {setWeaponEffect(effect, progress) {this.effect = effect; this.progress = progress}}
+        archer.model = {initialized: true, lhandNode, weaponEquipItem: bow, template: {scale: rig.scaling},
+            updateFootsteps() {}, onFrame() {}, setWeaponTrailEnabled() {}}
+        archer.onFrame(0, 900)
+        assert.equal(bow.effect, undefined)
+        archer.model.combatIdleAnim = {running: true, weightChange: 0}
+        archer.onFrame(0, 920)
+        assert.equal(bow.effect, elementalEffect)
+        archer.model.combatIdleAnim.weightChange = -1
+        archer.onFrame(0, 940)
+        assert.equal(bow.effect, undefined)
+        archer.model.combatIdleAnim.running = false
+        archer.autoAttackTarget = target
         archer.autoAttackEnd = archer.arrowShotTime = 1200
         archer.arrowCreateTime = 1000
         archer.arrowImpactTime = 1500
         archer.onFrame(0, 1000)
+        assert.equal(bow.effect, elementalEffect)
+        if (elementalEffect) assert.equal(bow.progress, .8 * lightning.BOW_LIGHTNING_RELEASE_PROGRESS)
 
         const arrow = archer.arrow
-        const size = new core.Vector3(.25, .25, .25)
+        const size = bowTiming ? new core.Vector3(.15, .49, .15) : new core.Vector3(.25, .25, .25)
         const worldScale = new core.Vector3()
         lhandNode.position.z += 1
         arrows.ArrowsManager.onFrame(0, 1100)
+        const water = scene.particleSystems.find(system => system.name === 'elementalWeaponAura-water-frost')
+        assert.equal(!!water, !!elementalEffect)
         arrow.meshInstance.computeWorldMatrix(true).decompose(worldScale)
         assert.ok(worldScale.equalsWithEpsilon(size))
-        assert.ok(arrow.meshInstance.getAbsolutePosition().equalsWithEpsilon(lhandNode.getAbsolutePosition()))
+        const anchor = new core.Vector3(0, bowTiming ? -.75 : 0, 0)
+        const tail = core.Vector3.TransformCoordinates(anchor, arrow.meshInstance.getWorldMatrix())
+        assert.ok(tail.equalsWithEpsilon(lhandNode.getAbsolutePosition()))
 
         lhandNode.position.x += 1
         const oldHand = new core.TransformNode('oldArrowHand', scene)
         oldHand.position.copyFrom(lhandNode.computeWorldMatrix(true).getTranslation())
+        if (bowTiming) {
+            const forward = core.Vector3.Up().applyRotationQuaternion(arrow.meshInstance.rotationQuaternion)
+            oldHand.position.addInPlace(forward.scale(.75 * size.y))
+        }
         const originalArrow = arrows.ArrowsManager.addArrow(archer, archer.autoAttackTarget, 1200, '')
         originalArrow.heightOffset.copyFrom(arrow.heightOffset)
-        originalArrow.assignHandNode(oldHand, .25)
+        originalArrow.assignHandNode(oldHand, 1)
+        originalArrow.meshInstance.scaling.copyFrom(size)
         arrows.ArrowsManager.onFrame(0, 1200)
-        assert.ok(arrow.startPos.equalsWithEpsilon(lhandNode.getAbsolutePosition()))
+        assert.ok(arrow.startPos.equalsWithEpsilon(oldHand.position))
         const originalScale = new core.Vector3()
         originalArrow.meshInstance.computeWorldMatrix(true).decompose(originalScale)
         arrow.meshInstance.computeWorldMatrix(true).decompose(worldScale)
         assert.ok(worldScale.equalsWithEpsilon(originalScale))
-        arrow.trail.update()
-        originalArrow.trail.update()
+        assert.equal(arrow.trail.material, deps['@/babylon/materials'].Materials.arrowTrailMaterial)
         const positions = arrow.trail.getVerticesData(core.VertexBuffer.PositionKind)
         const originalPositions = originalArrow.trail.getVerticesData(core.VertexBuffer.PositionKind)
         assert.equal(positions.length, originalPositions.length)
         assert.ok(positions.every((value, i) => Math.abs(value - originalPositions[i]) < 1e-5))
 
+        archer.arrowShotTime = 0
+        archer.onFrame(0, 1350)
+        assert.equal(bow.effect, undefined)
         arrow.onFrame(1350, 0)
+        if (water) assert.ok(water.isStarted())
+        assert.ok(arrow.trail.getVerticesData('sweep').some((v, i) => i % 3 === 2 && v > 0))
         assert.equal(arrow.flightTime, 0.15)
         assert.equal(arrow.disposed, false)
         arrow.onFrame(1500, 0)
         assert.equal(arrow.disposed, true)
+        archer.autoAttackFinished({res: {h: 'm', tgt: {hpp: 100}}})
+        assert.equal(impacts.length, 0)
+        archer.autoAttackFinished({res: {h: 'h', tgt: {hpp: 70}}})
+        assert.equal(impacts.length, elementalEffect ? 1 : 0)
+        if (elementalEffect) assert.equal(impacts[0].enchant, elementalEffect)
+        archer.killed()
+        assert.equal(bow.effect, undefined)
     } finally {
         arrows.ArrowsManager.clear()
         scene.dispose()
         engine.dispose()
     }
-})
+}
 
 test('Burning Flames glows only in the Mystic preview camera and releases it on return to gameplay', async () => {
     const core = await import('@babylonjs/core/index.js')
@@ -1861,13 +1974,10 @@ test('Precise Shot tracks its tip and tracer in the glow layer until the arrow i
     const engine = new core.NullEngine()
     const scene = new core.Scene(engine)
     const glow = loadModule('babylon/gfx/spellGlowLayer.ts', {'@babylonjs/core': core})
-    const {Materials} = loadModule('babylon/materials.ts', {'@babylonjs/core': core})
-    Materials.preciseShotArrowTrailMaterial = Materials.createPreciseShotArrowTrailMaterial(scene)
+    const deps = arrowTrailDependencies(core, scene)
     const {ArrowsManager} = loadModule('babylon/world/arrowsManager.ts', {
-        '@babylonjs/core': core,
+        ...deps,
         '@/babylon/gfx/spellGlowLayer': glow,
-        '@/babylon/materials': {Materials},
-        '@/babylon/scene/renderer': {Renderer: {scene}},
         '@/settings/settings': {Settings: {isDetalLevelLow: () => false}},
     })
     try {
@@ -1880,7 +1990,7 @@ test('Precise Shot tracks its tip and tracer in the glow layer until the arrow i
         assert.equal(scene.particleSystems.length, 0)
         assert.equal(scene.effectLayers.length, 0)
         arrow.onFrame(now + 100, 0.016)
-        assert.equal(arrow.trail.material, Materials.preciseShotArrowTrailMaterial)
+        assert.equal(arrow.trail.material, deps['@/babylon/materials'].Materials.preciseShotArrowTrailMaterial)
         assert.equal(scene.particleSystems.length, 1)
         assert.equal(scene.effectLayers.length, 0)
 
@@ -2295,6 +2405,7 @@ test('ground item labels use rarity colors at full opacity and during fades', ()
     const channels = {'--ui-success': '148, 194, 152', '--ui-item-quality-prefix': '145, 205, 255'}
     let styleReads = 0
     const {Item} = loadModule('data/items/item.ts', {
+        '@game/world/equipmentDecorations': loadTsWithStubs('../../server/darkenlight_server/src/world/equipmentDecorations.ts'),
         './weaponEffect': weaponEffects,
         '@/i18n': {t: key => key},
         '@game/character/items/codebook/armorsCodebook': {LeatherArmorModelIds: {body: 1, head: 2, arms: 3, legs: 4}},

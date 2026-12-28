@@ -1,5 +1,5 @@
 import { MonsterModel } from '@/babylon/monsters/monsterModel'
-import { KOBOLD_BOW, MonsterAATypes, MonsterType, MonsterTypes } from '@/babylon/monsters/codebook/monsterCodebook'
+import { MonsterAATypes, MonsterGroups, MonsterType } from '@/babylon/monsters/codebook/monsterCodebook'
 import { Utils } from '@/utils/utils'
 import { TransformNode, Vector3 } from '@babylonjs/core'
 import { ViewportManager } from '@/utils/viewport'
@@ -15,6 +15,8 @@ import { EffectTarget } from '@/babylon/gfx/characterEffect'
 import { GfxManager } from '@/babylon/gfx/gfxManager'
 import { HitSparkEffect } from '@/babylon/gfx/hitSparkEffect'
 import { MonsterAttackEffect } from '@/babylon/gfx/monsterAttackEffect'
+import { ElementalWeaponImpactEffect } from '@/babylon/gfx/elementalWeaponEffect'
+import { BOW_LIGHTNING_RELEASE_PROGRESS } from '@/babylon/gfx/weaponLightningEffect'
 import { Settings } from '@/settings/settings'
 import { MONSTER_ATTACK_IMPACT_PROGRESS } from '@game/game/mechanics/constants'
 
@@ -79,15 +81,33 @@ export class Monster implements Attackable, EffectTarget {
     onFrame(timeRate: number, actualTime: number) {
         this.updateIdleSound(actualTime)
         const attacking = this.autoAttackEnd > actualTime
+        const weapon = this.mobType.weapon
+        const element = weapon?.elementalEffect
+        const effect = element && Settings.isCombatEffectEnabled(attacking && this.autoAttackTarget === MyPlayer.myChar, attacking)
+            ? element : undefined
+        if (element && this.insideView && this.model.weaponEquipItem) {
+            let progress: number | undefined
+            if (effect && attacking) {
+                if (!this.isWeaponRanged()) {
+                    progress = 1 - (this.autoAttackEnd - actualTime) / this.attackAnimationTime
+                } else if (this.arrowShotTime > 0) {
+                    // The drawing hand releases before the server's impact time.
+                    progress = Math.min(1, 1 - (this.arrowShotTime - actualTime) / this.attackAnimationTime) * BOW_LIGHTNING_RELEASE_PROGRESS
+                }
+            }
+            const guard = this.model.combatIdleAnim
+            const show = !weapon.elementOnlyInCombat || attacking || (guard?.running && guard.weightChange >= 0)
+            this.model.weaponEquipItem.setWeaponEffect(show ? effect : undefined, progress)
+        }
         if (attacking) {
 
             if (this.arrowCreateTime > 0 && actualTime >= this.arrowCreateTime && this.autoAttackTarget && (this.insideView || this.autoAttackTarget!.insideView)) {
-                this.arrow = ArrowsManager.addArrow(this, this.autoAttackTarget, this.arrowShotTime, '', false, this.arrowImpactTime)
+                this.arrow = ArrowsManager.addArrow(this, this.autoAttackTarget, this.arrowShotTime, '', false, this.arrowImpactTime, effect)
                 const handVisible = this.model.initialized && this.insideView
-                if (this.mobType.id === MonsterTypes.SKELETON_ARCHER.id) {
-                    this.arrow.assignHandNode(handVisible ? this.model.lhandNode : this.model.nameTextNode, 0.25, 'world')
-                } else if (this.mobType.id === MonsterTypes.KOBOLD_HUNTER.id) {
-                    this.arrow.assignHandNode(handVisible ? this.model.lhandNode : this.model.nameTextNode, KOBOLD_BOW.arrowScale, 'world')
+                const bow = this.mobType.bowTiming
+                if (bow || this.mobType.group === MonsterGroups.SKELETON_RANGED) {
+                    this.arrow.assignHandNode(handVisible ? this.model.lhandNode : this.model.nameTextNode,
+                        bow?.arrowScale ?? 0.25, 'world', bow?.lengthScale)
                 } else if (handVisible) {
                     this.arrow.assignHandNode(this.model.lhandNode, 0.25 / this.model.template.scale.y)
                 } else {
@@ -145,9 +165,8 @@ export class Monster implements Attackable, EffectTarget {
             const dist = Vector3.Distance(this.pos, target.pos)
             // Draw and launch early enough for the projectile to reach the target at impact.
             this.attackAnimationTime = Math.max(1, impactDuration - 1000 * dist / Arrow.SPEED)
-            const grabProgress = this.mobType.id === MonsterTypes.KOBOLD_HUNTER.id
-                ? (KOBOLD_BOW.grab - KOBOLD_BOW.start) / (KOBOLD_BOW.release - KOBOLD_BOW.start)
-                : 0.3
+            const bow = this.mobType.bowTiming
+            const grabProgress = bow ? (bow.grab - bow.start) / (bow.release - bow.start) : 0.3
             this.arrowCreateTime = now + this.attackAnimationTime * grabProgress
             this.arrowShotTime = now + this.attackAnimationTime
             this.arrowImpactTime = now + impactDuration
@@ -186,6 +205,13 @@ export class Monster implements Attackable, EffectTarget {
         if (data.res.h === 'h') {
             target.onDirectHit?.(data.res, this.pos)
             AudioManager.playWeaponHit(this.getWeaponSoundType(), target.getBodySoundType(), target.pos)
+            const element = this.mobType.weapon?.elementalEffect
+            if (element && Settings.isCombatEffectEnabled(target === MyPlayer.myChar, true) && GfxManager.scene) {
+                const origin = element.element === 'air'
+                    ? (this.isWeaponRanged() ? this.arrow?.getLightningOrigin() : this.model.weaponEquipItem?.getLightningOrigin())
+                    : undefined
+                GfxManager.addEffect(new ElementalWeaponImpactEffect(GfxManager.scene, target, this.pos, element, origin, Utils.sampleLoadedGroundY))
+            }
             if (target === MyPlayer.myChar && Settings.isCombatEffectEnabled(true)) {
                 GfxManager.addEffect(new HitSparkEffect(MyPlayer.myChar, this.pos))
             }
@@ -291,6 +317,7 @@ export class Monster implements Attackable, EffectTarget {
     killed() {
         this.resetTargetPoint()
         this.killedTime = Date.now()
+        this.model?.weaponEquipItem?.setWeaponEffect()
         this.arrowCreateTime = 0
         this.arrowShotTime = 0
         this.attackEffect?.interrupt()

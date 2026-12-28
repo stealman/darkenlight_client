@@ -3,6 +3,7 @@ import type {CavernTile} from './rockyCavernSurface'
 
 export type CavernWaterRectangle = {minX: number; minZ: number; maxX: number; maxZ: number; level: number}
 export type CavernWaterLevel = (x: number, z: number) => number | undefined
+export const CAVERN_WATER_FRINGE = 1
 
 const edges = [[-1, 0], [1, 0], [0, -1], [0, 1]]
 const shore = [...edges, [-1, -1], [-1, 1], [1, -1], [1, 1]]
@@ -53,8 +54,8 @@ export function getCavernWaterLayout(width: number, depth: number, tileAt: (x: n
     const rows = new Map<number, Map<number, number>>()
     for (const [index, level] of levels) {
         const x = Math.floor(index / depth), z = index % depth
-        for (let tx = Math.max(0, x - 1); tx <= Math.min(width - 1, x + 1); tx++) {
-            for (let tz = Math.max(0, z - 1); tz <= Math.min(depth - 1, z + 1); tz++) {
+        for (let tx = Math.max(0, x - CAVERN_WATER_FRINGE); tx <= Math.min(width - 1, x + CAVERN_WATER_FRINGE); tx++) {
+            for (let tz = Math.max(0, z - CAVERN_WATER_FRINGE); tz <= Math.min(depth - 1, z + CAVERN_WATER_FRINGE); tz++) {
                 if (tx !== x || tz !== z) {
                     const neighbor = tileAt(tx, tz)
                     if (neighbor === 'WATER' || neighbor === 'DEPTHS') continue

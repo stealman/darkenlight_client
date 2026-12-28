@@ -20,7 +20,7 @@ import { slotOptions } from './previewEquipmentOptions'
 import { createSkeletonPreviewTarget } from './previewSkeleton'
 import { startPreviewAttack } from './previewAttack'
 
-const enchantElements: Record<DamageElement, string> = {
+export const enchantElements: Record<DamageElement, string> = {
     fire: 'Oheň', water: 'Voda', air: 'Vzduch', nature: 'Příroda',
 }
 const auraNames: Record<WeaponAuraKind, string> = {

@@ -810,7 +810,8 @@ export const StaticsManager = {
         // Stones may have been submitted at map height before the cavern surface arrived.
         if (batches && stones) this.rebuildStoneBatches(batches)
         if (archways || stones || nests || trash) Lights.invalidateStaticShadowMaps()
-        if (this.visibleStatics.some(object => (object instanceof TimberBeam || object instanceof HumanRemains) && object.needsCavernGroundRefresh())) {
+        if (this.visibleStatics.some(object => (object instanceof TimberBeam || object instanceof HumanRemains
+            || object instanceof PrimitiveCampObject) && object.needsCavernGroundRefresh())) {
             WorldRenderer.pendingStreamingRender = true
         }
     },

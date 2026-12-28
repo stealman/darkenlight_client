@@ -169,7 +169,13 @@ export const MonsterLoader = {
             environmentIntensity: mobType.environmentIntensity,
         }, mobType.emissiveTextureName ? directory + mobType.emissiveTextureName : null)
 
-        if (mobType === MonsterTemplates.BLACK_WOLF) {
+        // Pale vertex colors use 0.5 for unchanged surfaces, leaving room to brighten skin and cloth.
+        if (mobType === MonsterTemplates.PALE_SOLDIER) {
+            material.albedoColor.set(1.8, 1.95, 2.4).scaleInPlace(2)
+            material.metallic = .5
+        } else if (mobType === MonsterTemplates.PALE_WATCHER || mobType === MonsterTemplates.PALE_MAGE) {
+            material.albedoColor.set(2, 2, 2)
+        } else if (mobType === MonsterTemplates.BLACK_WOLF) {
             // Cool the warm grey fur while keeping its light and dark markings.
             material.albedoColor.set(0.085, 0.1, 0.125)
         } else if (mobType === MonsterTemplates.WINTER_SPIDER) {

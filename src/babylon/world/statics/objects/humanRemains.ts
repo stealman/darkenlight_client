@@ -4,6 +4,7 @@ import { modelAssetUrl } from '@/babylon/modelAssetUrl'
 import { Lights } from '@/babylon/scene/lights'
 import { isShadowCasterBoundsInRange } from '@/babylon/scene/lighting/meshLighting'
 import { TerrainManager } from '../../terrainManager'
+import { addDecorationFrost } from '../../decorationFrost'
 import { Prefab, WorldRenderer } from '../../worldRenderer'
 import { campYaw } from '../primitiveCampBatches'
 import { BaseStaticObject } from './baseStaticObject'
@@ -56,7 +57,8 @@ export class RemainsBatches {
             mesh.isPickable = false
             mesh.receiveShadows = true
             mesh.setEnabled(false)
-            this.prefabs.set(type, new Prefab(mesh, false))
+            addDecorationFrost(mesh.material, true)
+            this.prefabs.set(type, new Prefab(mesh))
             Lights.registerSharedLightMesh(mesh)
             Lights.addShadowCaster(mesh, true, true, false, true,
                 (position, rangeSquared) => isShadowCasterBoundsInRange(mesh, position, rangeSquared))
@@ -66,7 +68,10 @@ export class RemainsBatches {
     }
 
     clear() {
-        for (const prefab of this.prefabs.values()) prefab.matrices.length = 0
+        for (const prefab of this.prefabs.values()) {
+            prefab.matrices.length = 0
+            prefab.uvData.length = 0
+        }
     }
 
     flush() {
@@ -81,6 +86,7 @@ export class RemainsBatches {
 export class HumanRemains extends BaseStaticObject {
     declare status: {facing: CampObjectFacing}
     private renderedGround?: number
+    private readonly frostContact = Vector2.Zero()
 
     constructor(type: number, position: Vector3, facing: CampObjectFacing = '+Z') {
         super(type, position, campYaw(facing), Vector2.Zero(), null)
@@ -101,6 +107,8 @@ export class HumanRemains extends BaseStaticObject {
     render() {
         const {x, y, z} = this.renderPosition
         this.renderedGround = TerrainManager.sampleIndoorSurface(x, z)
+        this.frostContact.x = TerrainManager.decorationFrostAt(x, z)
+        this.prefab!.uvData.push(this.frostContact)
         this.prefab!.matrices.push(Matrix.RotationY(this.rotation).setTranslationFromFloats(x, this.renderedGround ?? y, z))
     }
 

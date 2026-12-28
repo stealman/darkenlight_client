@@ -56,7 +56,9 @@ function setupWorldMessages() {
         '@game/game/spells/magicArrow': {MagicArrow: {cooldown: 2000}},
         '@game/game/spells/healingSpell': {HealingSpell: {cooldown: 2000}},
         '@/controlls/controller': {Controller: {cancelHeldMovement() {calls.push('cancel input')}}},
-        '@/network/connector': {Connector: {cancelPendingMoveMessage() {calls.push('cancel packet')}}},
+        '@/network/connector': {Connector: {cancelPendingMoveMessage() {calls.push('cancel packet')},
+            sendMessage({t, d}) {calls.push({t, d})}}},
+        '@/network/messages': load('src/network/messages.ts', {}),
     })
     const worldRenderer = {block1: null, renderWorld() {calls.push('render world')}}
     const lights = {indoor: false, synchronizeDayNightCycle: noop}
@@ -89,6 +91,26 @@ function setupWorldMessages() {
     processor.clearWorldForTransition = noop
     return {player, processor, game, calls, afterRender, lights, worldLoading, markCavernReady() {cavernReady = true}}
 }
+
+test('teleport prompts stop movement and only send the preference on entry', async () => {
+    const {player, processor, calls} = setupWorldMessages()
+    player.myChar = {stopMovementLocally() {calls.push('stop')}}
+    const ask = requestId => processor.processResponse([{t: 128, d: {requestId, area: 'Frostmere Ice Passage'}}])
+    await ask(1)
+    assert.equal(player.teleportPrompt.value.area, 'Frostmere Ice Passage')
+    player.startMove('W', 1)
+    assert.deepEqual(calls, ['cancel input', 'cancel packet', 'stop'])
+    player.answerTeleport(false, true)
+    player.answerTeleport(true, true)
+    assert.equal(player.teleportPrompt.value, null)
+    assert.deepEqual(calls.at(-1), {t: 89, d: {requestId: 1, enter: false, remember: false}})
+    await ask(2)
+    player.answerTeleport(true, true)
+    assert.deepEqual(calls.at(-1), {t: 89, d: {requestId: 2, enter: true, remember: true}})
+    await ask(3)
+    player.beginWorldTransition()
+    assert.equal(player.teleportPrompt.value, null)
+})
 
 test('the first world map loads before login creates the player character', async () => {
     const {player, processor, calls} = setupWorldMessages()

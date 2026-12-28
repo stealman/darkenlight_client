@@ -159,6 +159,8 @@
     <JournalDialog v-if="characterWindow && characterWindow !== 'character'" :target="characterWindow" @close="characterWindow = null" />
     <CraftingDialog v-if="displayCraftingDialog" ref="craftingDialog" @close="onCloseCraftingMenu" />
     <CampfireWaitDialog v-if="campfireWait" :fire="campfireWait" @close="campfireWait = null" />
+    <TeleportDialog v-if="gameSessionActive && teleportPrompt" :key="teleportPrompt.requestId" :area="teleportPrompt.area"
+        @reply="(enter, remember) => MyPlayer.answerTeleport(enter, remember)" />
     <NpcUseDialog ref="npcUseDialog" v-show="npcUseDialogActive" :active="npcUseDialogActive" @close="displayNpcUseDialog = false" />
     <ConversationDialog v-if="gameSessionActive && conversation" :page="conversation" :busy="awaitingReply"
         @reply="StoryManager.replyToConversation($event)" />
@@ -294,6 +296,7 @@ import JournalDialog, {type JournalTarget} from '@/vue/views/character/JournalDi
 import QuestObjectives from '@/vue/views/character/QuestObjectives.vue'
 import CraftingDialog from '@/vue/views/crafting/craftingDialog.vue'
 import CampfireWaitDialog from '@/vue/views/CampfireWaitDialog.vue'
+import TeleportDialog from '@/vue/views/TeleportDialog.vue'
 import NpcUseDialog from '@/vue/views/npc/NpcUseDialog.vue'
 import ConversationDialog from '@/vue/views/npc/ConversationDialog.vue'
 import ContainerDialog from '@/vue/views/container/ContainerDialog.vue'
@@ -382,6 +385,7 @@ const objectivesExpanded = ref(true)
 watch(() => activeQuest.value?.id, () => { objectivesExpanded.value = true })
 const displayCraftingDialog = ref(false)
 const campfireWait = MyPlayer.campfireWait
+const teleportPrompt = MyPlayer.teleportPrompt
 const displayNpcUseDialog = ref(false)
 const npcUseDialogActive = computed(() => displayNpcUseDialog.value && !worldLoading.value)
 const displayContainerDialog = ref(false)

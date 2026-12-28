@@ -26,6 +26,7 @@ import {
     PowerStrike,
     PreciseShot,
     RespawnMsg,
+    TeleportReplyMsg,
     StopAction,
 } from '@/network/messages'
 import { MyStatusPanel } from '@/gui/myStatusPanel'
@@ -35,6 +36,7 @@ import {
     AutoAttackMessage,
     AutoAttackResultMessage,
     CampfireWaitResult,
+    TeleportPrompt,
     CombatApproachMessage,
     HealingMessage,
     HealingResultMessage,
@@ -83,6 +85,7 @@ export const MyPlayer = {
     worldId: 0 as number,
     worldName: "" as string,
     worldTransitionPending: false,
+    teleportPrompt: ref<TeleportPrompt | null>(null),
     worldTransitionVersion: 0,
 
     heartBeatSoundTime: 0 as number,
@@ -171,6 +174,7 @@ export const MyPlayer = {
     },
 
     reset() {
+        this.teleportPrompt.value = null
         this.claimedPlankPiles.clear()
         ActivityLogManager.reset()
         worldLoading.value = false
@@ -307,7 +311,7 @@ export const MyPlayer = {
     },
 
     startMove(movementType: string, angle: number) {
-        if (this.isDead.value || this.worldTransitionPending) {
+        if (this.isDead.value || this.worldTransitionPending || this.teleportPrompt.value) {
             return
         }
         this.myChar.cancelCombatApproach()
@@ -338,7 +342,20 @@ export const MyPlayer = {
         }
     },
 
+    showTeleportPrompt(prompt: TeleportPrompt) {
+        this.stopMovementForTeleport()
+        this.teleportPrompt.value = prompt
+    },
+
+    answerTeleport(enter: boolean, remember = false) {
+        const prompt = this.teleportPrompt.value
+        if (!prompt) return
+        this.teleportPrompt.value = null
+        Connector.sendMessage(new TeleportReplyMsg({requestId: prompt.requestId, enter, remember: enter && remember}))
+    },
+
     beginWorldTransition() {
+        this.teleportPrompt.value = null
         this.campfireWait.value = null
         this.worldTransitionPending = true
         this.worldTransitionVersion++
@@ -470,7 +487,7 @@ export const MyPlayer = {
     },
 
     startCombatApproach(data: CombatApproachMessage) {
-        if (this.isDead.value || this.worldTransitionPending || this.worldId !== data.worldId
+        if (this.isDead.value || this.worldTransitionPending || this.teleportPrompt.value || this.worldId !== data.worldId
             || this.myChar.getMoveAngle() !== null) return
 
         const target = this.actionTarget
@@ -557,6 +574,7 @@ export const MyPlayer = {
     },
 
     die(restartStarterMine = false) {
+        this.teleportPrompt.value = null
         if (!this.isDead.value) {
             AudioManager.playDeath()
         }

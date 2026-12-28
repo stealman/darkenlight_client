@@ -50,8 +50,9 @@ export function shapeCavernChunk(chunk: CavernChunk, originX: number, originZ: n
             const path = smooth((1.54 - width) / .86)
             const slope = down ? -1.26 : 1.32
             if (vertex !== undefined) {
-                const shade = (down ? smooth((.16 - side) / 1.04) * run : smooth((.75 - depth) / 2.08)) * edge * path
-                surface[vertex * 4] = down ? Math.max(surface[vertex * 4], shade) : surface[vertex * 4] - .68 * shade
+                // Leave the rising approach lit and fade into shadow under the arch.
+                const shade = (down ? smooth((.16 - side) / 1.04) * run : .91 * smooth((.38 - depth) / 1.84)) * edge * path
+                surface[vertex * 4] = Math.max(surface[vertex * 4], shade)
             }
             const rim = down ? .18 + Math.min(0, p.y - y) * .93 : .48
             return edge * run * (path * (slope + .9 * (p.y - y)) + (1 - path) * rim)

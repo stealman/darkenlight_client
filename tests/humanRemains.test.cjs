@@ -24,10 +24,11 @@ test('human remains share one GLB and only draw submitted copies at ground level
         '@/babylon/modelAssetUrl': {modelAssetUrl: path => path},
         '@/babylon/scene/lights': {Lights: {registerSharedLightMesh() {}, addShadowCaster() {}}},
         '@/babylon/world/statics/staticsCodebook': {StaticObjectsCodebook: codebook},
-        '../../terrainManager': {TerrainManager: {sampleIndoorSurface: () => undefined}},
+        '../../terrainManager': {TerrainManager: {sampleIndoorSurface: () => undefined, decorationFrostAt: x => x === 7 ? 1 : 0}},
         '../primitiveCampBatches': {campYaw: facing => facing === '+X' ? Math.PI / 2 : 0},
     }
     const world = 'src/babylon/world/'
+    deps['../../decorationFrost'] = loadTsWithStubs(world + 'decorationFrost.ts', deps)
     deps['@/babylon/world/worldInstanceBuffers'] = loadTsWithStubs(world + 'worldInstanceBuffers.ts', deps)
     deps['../../worldRenderer'] = deps['@/babylon/world/worldRenderer'] = loadTsWithStubs(world + 'worldRenderer.ts', deps)
     deps['./baseStaticObject'] = loadTsWithStubs(world + 'statics/objects/baseStaticObject.ts', deps)
@@ -44,7 +45,7 @@ test('human remains share one GLB and only draw submitted copies at ground level
         assert.ok(prefab.mesh.isVerticesDataPresent('color'))
         assert.equal(prefab.mesh.isEnabled(), false)
         for (const facing of ['+Z', '+X']) {
-            const object = new HumanRemains(type, new core.Vector3(7, 2, 8), facing)
+            const object = new HumanRemains(type, new core.Vector3(facing === '+Z' ? 7 : 9, 2, 8), facing)
             assert.ok(object.prepare(batches))
             object.render()
         }
@@ -53,6 +54,8 @@ test('human remains share one GLB and only draw submitted copies at ground level
     for (const {mesh, matrixBuffer} of batches.prefabs.values()) {
         assert.ok(mesh.isEnabled())
         assert.equal(mesh.thinInstanceCount, 2)
+        assert.ok(mesh.material.pluginManager.getPlugin('DecorationFrost'))
+        assert.deepEqual([...mesh.getVertexBuffer('uvc').getData().slice(0, 4)], [1, 0, 0, 0])
         assert.ok(Math.abs(mesh.getBoundingInfo().boundingBox.minimum.y - 2) < .001)
         assert.equal(matrixBuffer[0], 1)
         assert.ok(Math.abs(matrixBuffer[16]) < .001)

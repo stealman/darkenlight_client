@@ -75,6 +75,8 @@ export interface AttackableCombatTO {
     elementalResistances?: ElementalResistances
 }
 
+export type TeleportPrompt = {requestId: number, area: string}
+
 export type CampfireWaitResult = {error: 'range' | 'busy' | 'aggro'} | {elapsedMs: number}
 
 export interface DayNightCycleSync {
@@ -464,6 +466,13 @@ export interface NpcSaleOffer {
     price: number
 }
 
+export interface NpcRecyclingResultData {
+    npcId: number
+    requestId: number
+    offers: import('@game/npc/npcRecycling').RecyclingOffer[]
+    recycled: boolean
+}
+
 export interface NpcSellResultData {
     npcId: number
     requestId: number
@@ -520,6 +529,7 @@ export interface NpcUseFeatureData {
     services?: NpcHealerService[]
     repairItems?: NpcRepairItem[]
     craftingCategories?: string[]
+    recycling?: boolean
     purificationImage?: string
     skillLearningPrice?: number
     promotions?: ClassPromotionOptionData[]

@@ -3,6 +3,7 @@ import { MonsterModel } from '@/babylon/monsters/monsterModel'
 import { KOBOLD_BOW, MonsterAATypes, MonsterCodebook } from '@/babylon/monsters/codebook/monsterCodebook'
 import { MonsterTemplates } from '@/babylon/monsters/codebook/monsterTemplates'
 import type { MeshAnimation } from '@/babylon/animations/animation'
+import { EquipSlotModelsCb } from '@/data/items/item'
 
 // Mark the first heavy contact in the authored clip, before the body settles.
 function fall(clip: MeshAnimation, impactFrame: number, impactBone: string) {
@@ -15,7 +16,41 @@ function combatIdle(model: MonsterModel, from = 1000, to = from + 90) {
     model.combatIdleAnim = model.template.getAnimationClip('Combat Idle', from, to)
 }
 
+function skeletonSlashes(model: MonsterModel) {
+    return [
+        model.template.getAnimationClip('Slash 1', 625, 700),
+        model.template.getAnimationClip('Slash 2', 725, 800),
+    ]
+}
+
+function timePaleStrikes(model: MonsterModel) {
+    for (const clip of model.attackAnims) {
+        clip.meleeImpactOffset = 42
+        clip.blendInFrames = 10
+    }
+}
+
 export const MonsterBonesAnims = {
+
+    setPaleSoldierWeapon(model: MonsterModel, weaponId?: number) {
+        const template = model.template
+        const greatsword = weaponId === EquipSlotModelsCb.PALE_GREATSWORD.modelId
+        model.weaponIdleAnim = greatsword ? template.getAnimationClip('Greatsword Idle', 920, 995) : undefined
+        model.walkAnim = greatsword ? template.getAnimationClip('Greatsword Walk', 1300, 1449)
+            : template.getAnimationClip('Walk', 76, 225)
+        combatIdle(model, greatsword ? 1200 : 1000)
+        if (greatsword) {
+            model.attackAnims = [
+                template.getAnimationClip('Greatsword Slash 1', 226, 301),
+                template.getAnimationClip('Greatsword Slash 2', 326, 401),
+            ]
+        } else if (weaponId === EquipSlotModelsCb.PALE_SPEAR.modelId) {
+            model.attackAnims = [template.getAnimationClip('Spear Thrust', 825, 900)]
+        } else {
+            model.attackAnims = skeletonSlashes(model)
+        }
+        timePaleStrikes(model)
+    },
 
     initSkeleton(model: MonsterModel) {
         model.chestBone = model.skeleton.bones.find(b => b.id === "Bone")!
@@ -27,17 +62,24 @@ export const MonsterBonesAnims = {
 
         const template = model.template
         model.idleAnim = template.getIdleClip()
-        model.walkAnim = template.getAnimationClip('Walk', 76, 225)
         model.deadAnim = fall(template.getAnimationClip('Dead', 426, 500), 477, 'Bone')
-        model.attackBowAnim = template.getAnimationClip('BowAim', 526, 600)
+        if (template.id === MonsterTemplates.PALE_SOLDIER.id) {
+            MonsterCodebook.initEquip(model)
+            return
+        }
+        model.walkAnim = template.getAnimationClip('Walk', 76, 225)
+        const bow = model.type.bowTiming
+        if (template.id !== MonsterTemplates.PALE_MAGE.id) {
+            model.attackBowAnim = template.getAnimationClip('BowAim', bow?.start ?? 526, bow?.end ?? 600)
+            // Finish blending before the Watcher reaches behind the shoulder.
+            if (template.id === MonsterTemplates.PALE_WATCHER.id) model.attackBowAnim.blendInFrames = 7
+        }
         const armed = model.type.weapon || template.id === MonsterTemplates.SKELETON_WARRIOR.id
         combatIdle(model, model.type.aaType === MonsterAATypes.RANGED_ARROW ? 1100 : armed ? 1000 : 1200)
 
         if (armed) {
-            model.attackAnims = [
-                template.getAnimationClip('Slash 1', 625, 700),
-                template.getAnimationClip('Slash 2', 725, 800),
-            ]
+            model.attackAnims = template.id === MonsterTemplates.PALE_WATCHER.id ? [] : skeletonSlashes(model)
+            if (template.id === MonsterTemplates.PALE_MAGE.id) timePaleStrikes(model)
         } else {
             model.attackAnims = [
                 template.getAnimationClip('Attack 1', 226, 300),

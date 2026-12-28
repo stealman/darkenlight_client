@@ -57,6 +57,12 @@
     "editNpc": "Upravit postavu",
     "editBot": "Upravit bota"
   },
+  "teleport": {
+    "question": "Chceš vstoupit do této oblasti?",
+    "enter": "Vstoupit",
+    "stay": "Zůstat tady",
+    "remember": "Příště se nedotazovat"
+  },
   "campfireWait": {
     "now": "Teď",
     "after": "Poté",
@@ -488,6 +494,7 @@
       "fullyRested": "Další odpočinek nepotřebuješ",
     "npcUseOutOfRange": "NPC je příliš daleko",
     "npcUseBlocked": "Cestu k NPC blokuje překážka",
+    "npcRecyclingUnavailable": "Recyklace se nezdařila. Zkontroluj výběr předmětů.",
     "npcSaleUnavailable": "Prodej se nepodařil. Zkontroluj vybrané předměty a jejich cenu.",
       "notEnoughGold": "Nedostatek zlaťáků",
       "itemBrokenCannotEquip": "Poškozený předmět musíš nejdřív opravit",
@@ -521,6 +528,13 @@
     "saleSelection": "K prodeji",
     "saleTotal": "Dostaneš",
     "confirmSale": "Prodat",
+    "recycling": "Recyklace",
+    "recyclingReceived": "Získáno",
+    "recyclingHint": "Vyber zbraně nebo zbroj z batohu. Získáš zpět 25 % základního materiálu.",
+    "recyclingEmpty": "V batohu nemáš žádné předměty k recyklaci.",
+    "confirmRecycling": "Recyklovat",
+    "addToRecycling": "Přidat k recyklaci {item} za {reward}",
+    "removeFromRecycling": "Odebrat z recyklace {item} za {reward}",
     "addToSale": "Přidat k prodeji: {item} za {price} zl.",
     "removeFromSale": "Odebrat z prodeje: {item} za {price} zl.",
     "equipment": "Výbava",

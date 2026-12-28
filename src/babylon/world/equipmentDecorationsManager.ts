@@ -17,6 +17,7 @@ class EquipmentDecorationInstance implements EquipThinInstance {
     position = Vector3.Zero()
     quaternion: Quaternion
     scaleMatrix = Matrix.Identity()
+    frostContact?: Vector2
     private fitted = false
     private groundOffset = 0
 
@@ -32,8 +33,8 @@ class EquipmentDecorationInstance implements EquipThinInstance {
             data.rotation.y * radians,
             data.rotation.z * radians,
         )
-        // Most hand tools lie flat. The lantern rests upright on its foot.
-        if (data.category === 'TOOL' && data.modelId !== lanternTool.modelId) {
+        // Grip-based models lie flat, except for the lantern which stands upright.
+        if (data.category === 'PALE_WEAPON' || (data.category === 'TOOL' && data.modelId !== lanternTool.modelId)) {
             this.quaternion.multiplyInPlace(Quaternion.RotationAxis(Vector3.Right(), Math.PI / 2))
         }
         this.recountPosition()
@@ -55,8 +56,8 @@ class EquipmentDecorationInstance implements EquipThinInstance {
         this.fitted = true
 
         const {category, modelId} = this.data
-        if (category === 'TOOL') {
-            // Tools pivot at the hand. Rest the lowest rotated vertex on the placement surface.
+        if (category === 'TOOL' || category === 'PALE_WEAPON') {
+            // Rest the lowest rotated vertex on the placement surface.
             const vertices = mesh.getVerticesData('position')!
             const rotation = Matrix.Identity()
             Matrix.FromQuaternionToRef(this.quaternion, rotation)
@@ -67,6 +68,10 @@ class EquipmentDecorationInstance implements EquipThinInstance {
             }
             this.groundOffset = -bottom
             this.position.y += this.groundOffset
+            if (this.frostContact) {
+                this.frostContact.y += this.groundOffset
+                EquipManager.dirtyItemTypes.add(this.type)
+            }
             return
         }
         const scale = category === 'ARMOR'
@@ -75,14 +80,24 @@ class EquipmentDecorationInstance implements EquipThinInstance {
         if (scale) Matrix.ScalingToRef(scale.x, scale.y, scale.z, this.scaleMatrix)
     }
 
+    get alignToTerrain() {
+        return this.data.category === 'PALE_WEAPON' || this.data.alignToTerrain
+    }
+
     recountPosition() {
-        const {x, z, offset, alignToTerrain} = this.data
+        const {x, z, offset} = this.data
         const worldX = x + offset.x
         const worldZ = z + offset.z
         const block = WorldDataManager.getBlockMap()[x]?.[z]
-        const surface = alignToTerrain ? TerrainManager.sampleIndoorSurface(worldX, worldZ) : undefined
+        const surface = this.alignToTerrain ? TerrainManager.sampleIndoorSurface(worldX, worldZ) : undefined
         const surfaceY = (surface ?? block?.totalHeight ?? 0) + BuildingManager.getFloorHeightAtTile(x, z)
         this.position.set(worldX, surfaceY + offset.y + this.groundOffset, worldZ)
+        const strength = block ? TerrainManager.decorationFrostAt(worldX, worldZ) : 0
+        const gap = offset.y + this.groundOffset
+        if ((this.frostContact?.x ?? 0) !== strength || (strength && this.frostContact?.y !== gap)) {
+            this.frostContact = strength ? new Vector2(strength, gap) : undefined
+            if (EquipManager.equippedItems.get(this.type)?.has(this)) EquipManager.dirtyItemTypes.add(this.type)
+        }
     }
 }
 
@@ -145,7 +160,7 @@ export const EquipmentDecorationsManager = {
 
     refreshTerrainHeights() {
         this.decorations.forEach((decoration) => {
-            if (decoration.data.alignToTerrain) decoration.recountPosition()
+            if (decoration.alignToTerrain) decoration.recountPosition()
         })
     },
 

@@ -172,10 +172,46 @@ test('natural passages slope into a shaded overhang, preserving the original chu
             const sample = x => chunks.sampleCavernGrid(result.grid, x, p.z)
             assert.equal(sample(14), chunks.sampleCavernGrid(original.grid, 14, p.z))
             assert.ok(passage === 'down' ? sample(11) < 10 : sample(11) > 12)
-            assert.ok(result.rock.surface.some((v, i) => i % 4 === 0 && (passage === 'down' ? v > .5 : v < -.3)))
+            assert.ok(result.rock.surface.some((v, i) => i % 4 === 0 && v > original.rock.surface[i] + .5))
+            if (passage === 'up') {
+                const tunnel = rock.surface.filter((_, i) => i % 4 === 0 &&
+                    rock.positions[i / 4 * 3] < p.x - 1.5 && rock.positions[i / 4 * 3 + 1] > p.y + 1.5)
+                assert.ok(tunnel.length && tunnel.every(shade => shade > .75))
+                for (let i = 0; i < result.rock.positions.length; i += 3) {
+                    if (result.rock.positions[i] <= p.x + .5) continue
+                    assert.equal(result.rock.surface[i / 3 * 4], original.rock.surface[i / 3 * 4])
+                }
+            }
         }
     }
     assert.deepEqual(original, saved)
+})
+
+test('descent overhang follows the side wall across the full opening in every orientation', () => {
+    const {joinCavernEntranceToWall, buildCavernEntranceRock} = load('cavernEntrances', {
+        './cavernDecoration': load('cavernDecoration', {'./cavernChunks': load('cavernChunks')}),
+    })
+    for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        const p = {x: 260.5, y: 11, z: 135.5, dx, dz, approachSign: 1, biome: 2, passage: 'down'}
+        const wall = (x, z) => p.y + .84 + .17 * (x - p.x) - .16 * (z - p.z)
+        const joined = joinCavernEntranceToWall(p, wall)
+        const {positions, normals, surface} = buildCavernEntranceRock([joined], 256, 128)
+        const depths = []
+        for (let i = 0; i < positions.length; i += 3) {
+            const x = positions[i] + 256, z = positions[i + 2] + 128
+            // The dark tunnel lining also extends under the wall. Only test the outer roof.
+            if (positions[i + 1] < p.y - .2 || (x - p.x) * dz - (z - p.z) * dx > -1.9) continue
+            const depth = (x - p.x) * dx + (z - p.z) * dz
+            depths.push(depth)
+            assert.equal(surface[i / 3 * 4], 0, 'no tunnel darkening at the wall seam')
+            assert.ok(positions[i + 1] < wall(x, z))
+            if (Math.abs(depth) < 1) assert.ok(positions[i + 1] > wall(x, z) - .3)
+            assert.ok(Math.abs(normals[i] / normals[i + 1] + .17) < 1e-5)
+            assert.ok(Math.abs(normals[i + 2] / normals[i + 1] - .16) < 1e-5)
+        }
+        assert.ok(Math.min(...depths) < -1.5 && Math.max(...depths) > 1.5)
+        assert.equal(joinCavernEntranceToWall({...p, passage: 'up'}, () => assert.fail()).passage, 'up')
+    }
 })
 
 test('wall-joined dungeon exits leave floor in front of both jambs walkable', async () => {
@@ -611,6 +647,96 @@ test('cavern pools share the lowest shore level across chunks and have nonwalkab
         height: typeof tile === 'number' ? tile : 16,
     }))), levelAt)
     assert.equal(edit(32, 7), 0.5, 'the GM block preview shows the same derived level')
+})
+
+test('low lake mist follows patches of ice shore and stays above the water', () => {
+    const chunks = load('cavernChunks')
+    const decoration = load('cavernDecoration', {'./cavernChunks': chunks})
+    const {prepareCavernChunks} = load('cavernChunkBaker', {
+        './rockyCavernSurface': loadCavernSurface(chunks, decoration),
+        './cavernChunks': chunks, './cavernDecoration': decoration,
+    })
+    const tiles = Array.from({length: 32}, (_, x) => Array.from({length: 32}, (_, z) =>
+        x >= 5 && x <= 26 && z >= 5 && z <= 26 ? 'WATER' : 10))
+    // Water itself has no ice biome. Only the western half of the shore is frozen.
+    const biomes = tiles.map((col, x) => col.map(tile => tile !== 'WATER' && x < 16 ? 2 : 1))
+    const bake = prepareCavernChunks({tiles, biomes, seed: 97035})
+    const plain = prepareCavernChunks({tiles, seed: 97035})
+    const waterSites = ({decorations: {mist}}) => {
+        const sites = new Map()
+        for (let i = 0; i < mist.length; i += decoration.CAVERN_MIST_RECIPE_SIZE) {
+            const [x, y, z, , profile] = mist.subarray(i, i + decoration.CAVERN_MIST_RECIPE_SIZE)
+            if (profile > 0 && tiles[x]?.[z] === 'WATER') sites.set(`${x}:${z}`, {x, y, z, profile})
+        }
+        return sites
+    }
+    for (const detail of ['LOW', 'MEDIUM', 'HIGH']) {
+        const ambient = waterSites(plain(detail, {x: 0, z: 0}))
+        let sites = 0
+        for (const [key, {x, y, z, profile}] of waterSites(bake(detail, {x: 0, z: 0}))) {
+            if (ambient.has(key)) continue
+            assert.ok(x < 16 && (x === 5 || z === 5 || z === 26))
+            assert.ok(y > 9.5 && y <= 10.1)
+            assert.equal(profile, decoration.CAVERN_MIST_BROAD_PROFILE + (detail === 'LOW' ? 1 : 2))
+            sites++
+        }
+        assert.ok(sites > 8 && sites < 42, `${detail} has ${sites} mist sites on 42 frozen shore tiles`)
+    }
+})
+
+test('water meets a sculpted wall without exposed underwater edges along the shore', () => {
+    const chunks = load('cavernChunks')
+    const decoration = load('cavernDecoration', {'./cavernChunks': chunks})
+    const surface = loadCavernSurface(chunks, decoration)
+    const tiles = Array.from({length: 24}, (_, x) => Array.from({length: 24}, (_, z) => {
+        if (x < 7) return 'VOID'
+        if (x < 18 && z >= 4 && z < 20) return 'WATER'
+        return 11
+    }))
+    const {surfaceLevelAt} = waterLayout.getCavernWaterLayout(24, 24, (x, z) => tiles[x]?.[z])
+    const lake = surface.buildRockyCavern({tiles, seed: 56}, 'HIGH')
+    const {indices, depths} = waterLayout.buildCavernWaterGeometry(lake, surfaceLevelAt)
+    const edges = new Set()
+    for (let i = 0; i < indices.length; i += 3) {
+        for (let j = 0; j < 3; j++) {
+            const a = indices[i + j], b = indices[i + (j + 1) % 3]
+            if (depths[a] <= 0 && depths[b] <= 0) continue
+            // An edge touching submerged ground must have water on both sides.
+            if (!edges.delete(`${b}:${a}`)) edges.add(`${a}:${b}`)
+        }
+    }
+    assert.ok(indices.length > 0)
+    assert.equal(edges.size, 0)
+})
+
+test('wide cavern lakes retain a continuous surface far from shore across a chunk seam', () => {
+    const chunks = load('cavernChunks')
+    const decoration = load('cavernDecoration', {'./cavernChunks': chunks})
+    const {prepareCavernChunks} = load('cavernChunkBaker', {
+        './rockyCavernSurface': loadCavernSurface(chunks, decoration),
+        './cavernChunks': chunks, './cavernDecoration': decoration,
+    })
+    const tiles = Array.from({length: 48}, (_, x) => Array.from({length: 22}, (_, z) => {
+        if (z >= 3 && z < 19 && x >= 24 && x < 40) return 'WATER'
+        return 12
+    }))
+    const {surfaceLevelAt} = waterLayout.getCavernWaterLayout(48, 22, (x, z) => tiles[x]?.[z])
+    const bake = prepareCavernChunks({tiles, seed: 56})
+    for (const x of [0, 32]) {
+        const {rock} = bake('HIGH', {x, z: 0})
+        const {positions, indices, depths} = waterLayout.buildCavernWaterGeometry(rock, surfaceLevelAt)
+        let area = 0
+        for (let i = 0; i < indices.length; i += 3) {
+            const a = indices[i] * 3, b = indices[i + 1] * 3, c = indices[i + 2] * 3
+            const cx = (positions[a] + positions[b] + positions[c]) / 3
+            const cz = (positions[a + 2] + positions[b + 2] + positions[c + 2]) / 3
+            if (Math.abs(cx - 31.5) > 4 || Math.abs(cz - 10.5) > 4) continue
+            assert.ok(depths[a / 3] > 0 && depths[b / 3] > 0 && depths[c / 3] > 0)
+            area += Math.abs((positions[b] - positions[a]) * (positions[c + 2] - positions[a + 2])
+                - (positions[c] - positions[a]) * (positions[b + 2] - positions[a + 2])) / 2
+        }
+        assert.ok(Math.abs(area - 4 * 8) < 0.001, `submerged area on chunk ${x} was ${area}`)
+    }
 })
 
 test('baked cavern chunks share terrain heights, collision and lighting normals across their border', () => {

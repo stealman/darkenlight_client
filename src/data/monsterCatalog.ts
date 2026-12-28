@@ -6,6 +6,7 @@ import type { MonsterCatalogEntry, MonsterKnowledgeTO } from '@/network/messageI
 const czechNames: Readonly<Record<number, string>> = csMonsters
 
 type MonsterKill = NonNullable<MonsterKnowledgeTO['kills']>[number]
+const sharedPortraits: Readonly<Partial<Record<number, string>>> = {6: '4', 7: '4', 8: '4'}
 export type BestiaryMonster = MonsterKill & {icon: string, name: string, lowestHp?: number}
 
 function guardPortrait(recorded: MonsterKill[]): BestiaryMonster {
@@ -25,7 +26,7 @@ export function bestiaryMonsters({category, kills}: MonsterKnowledgeTO): Bestiar
     if (!recorded?.length) return []
     return category === 'Guards'
         ? [guardPortrait(recorded)]
-        : recorded.map(kill => ({...kill, icon: String(kill.type), name: MonsterCatalog.getName(kill.type)}))
+        : recorded.map(kill => ({...kill, icon: sharedPortraits[kill.type] ?? String(kill.type), name: MonsterCatalog.getName(kill.type)}))
 }
 
 export function bestiaryRows(knowledge: readonly MonsterKnowledgeTO[]) {

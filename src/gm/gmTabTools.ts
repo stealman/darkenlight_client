@@ -12,6 +12,7 @@ import { GMFoggyAreas } from '@/gm/GmFoggyAreas'
 import { EquipmentDecorationsManager } from '@/babylon/world/equipmentDecorationsManager'
 import { GMManager, GmTabs } from './GM'
 import { handToolById } from '@game/world/handTools'
+import { paleWeaponDecorations } from '@game/world/equipmentDecorations'
 
 export const gmTabTools = {
     openTab(tab: string) {
@@ -207,17 +208,19 @@ export const gmTabTools = {
 
     getEquipmentDecorationDraftData() {
         const tile = GMManager.equipmentDecorationDraftTile.value
-        const item = GMManager.equipmentDecorationCategory.value === 'TOOL'
-            ? handToolById.get(GMManager.equipmentDecorationCodebookId.value)
+        const category = GMManager.equipmentDecorationCategory.value
+        const codebookId = GMManager.equipmentDecorationCodebookId.value
+        const item = category === 'TOOL' ? handToolById.get(codebookId)
+            : category === 'PALE_WEAPON' ? paleWeaponDecorations.find(candidate => candidate.id === codebookId)
             : GMManager.itemCodebook.value.find((candidate) =>
-                candidate.type === GMManager.equipmentDecorationCategory.value
-                && candidate.id === GMManager.equipmentDecorationCodebookId.value
+                candidate.type === category
+                && candidate.id === codebookId
                 && candidate.modelId !== undefined
                 && candidate.materialId !== undefined,
             )
         if (!tile || !item) return null
         return {
-            category: GMManager.equipmentDecorationCategory.value,
+            category,
             codebookId: item.id,
             modelId: item.modelId!,
             materialId: item.materialId!,

@@ -7,7 +7,9 @@ import {
 import type { Geometry, PBRMaterial } from '@babylonjs/core'
 import { Monster } from '@/babylon/monsters/monster'
 import { MonsterLoader } from '@/babylon/monsters/monsterLoader'
-import { KOBOLD_BOW, MonsterCodebook, MonsterType } from '@/babylon/monsters/codebook/monsterCodebook'
+import { MonsterCodebook, MonsterGroups, MonsterType } from '@/babylon/monsters/codebook/monsterCodebook'
+import { PALE_SPEEDS } from '@game/game/mechanics/constants'
+import { preparePaleBow } from '@/babylon/monsters/paleBow'
 import { MeshAnimation } from '@/babylon/animations/animation'
 import { MonsterTemplate, MonsterTemplates } from '@/babylon/monsters/codebook/monsterTemplates'
 import { EquipBearer, EquipItem, EquipManager } from '@/babylon/item/equipManager'
@@ -74,6 +76,7 @@ export class MonsterModel implements EquipBearer {
     animation: AnimationGroup
 
     idleAnim: MeshAnimation | undefined
+    weaponIdleAnim?: MeshAnimation
     combatIdleAnim?: MeshAnimation
     walkAnim: MeshAnimation | undefined
     runAnim?: MeshAnimation
@@ -182,6 +185,9 @@ export class MonsterModel implements EquipBearer {
     assignRhand(type: number, matIndex: number, scale = Vector3.One(), rotation: Vector3 | null, position: Vector3 | null) {
         this.weaponEquipItem = new EquipItem(EquipManager.itemTypes.get(type)!, matIndex, this, this.getRhandBone(type), scale, rotation, position,
             this.type.weapon?.trail)
+        if (this.type.templateId === MonsterTemplates.PALE_WATCHER.id) {
+            preparePaleBow(this.weaponEquipItem, this)
+        }
         this.addHandEquipment(this.weaponEquipItem)
     }
 
@@ -421,8 +427,8 @@ export class MonsterModel implements EquipBearer {
             return
         }
         const duration = this.parent.attackAnimationTime
-        const hunterBow = this.type.templateId === MonsterTemplates.KOBOLD_HUNTER.id && anim === this.attackBowAnim
-        const speed = getMonsterAttackAnimationSpeed(anim, duration, hunterBow ? KOBOLD_BOW.release : anim.toFrame)
+        const release = anim === this.attackBowAnim ? this.type.bowTiming?.release : undefined
+        const speed = getMonsterAttackAnimationSpeed(anim, duration, release)
         this.transitionToAnimation(anim, true, false, speed)
         this.pendingAttackSoundAnim = playAttackSound && this.type.attackSoundType != null ? anim : null
         this.setWeaponTrailEnabled(true)
@@ -471,18 +477,24 @@ export class MonsterModel implements EquipBearer {
     getMovementAnimationSpeed(clip: MeshAnimation | undefined): number {
         if (!clip) return 1
         if (clip === this.runAnim) return this.runAnimSpeed ?? this.type.walkAnimSpeed
+        // Pale rigs use the same stride for walking and pursuit, including the greatsword stance.
+        if (clip === this.walkAnim && this.type.group === MonsterGroups.PALE && this.parent.moveSpeed > 0) {
+            return this.type.walkAnimSpeed * this.parent.moveSpeed / PALE_SPEEDS.moveSpeed
+        }
         return clip === this.walkAnim ? this.type.walkAnimSpeed : 1
     }
 
     doWalk() {
         this.pendingAttackSoundAnim = null
         const gait = this.parent.isRunning && this.runAnim ? this.runAnim : this.walkAnim
-        this.transitionToAnimation(gait, true, true, this.getMovementAnimationSpeed(gait))
+        const speed = this.getMovementAnimationSpeed(gait)
+        if (gait && this.activeAnims.has(gait)) gait.speed = speed
+        this.transitionToAnimation(gait, true, true, speed)
     }
 
     doIdle() {
         this.pendingAttackSoundAnim = null
-        const idle = this.hasAggro && this.combatIdleAnim ? this.combatIdleAnim : this.idleAnim
+        const idle = this.hasAggro && this.combatIdleAnim ? this.combatIdleAnim : this.weaponIdleAnim ?? this.idleAnim
         if (!this.idleBodyBatch) this.transitionToAnimation(idle, true, true)
     }
 
@@ -551,7 +563,7 @@ export class MonsterModel implements EquipBearer {
             this.useAnimatedSunCaster()
         }
         // Change a settled stance immediately, but let movement and attacks finish.
-        const previousIdle = hasAggro ? this.idleAnim : this.combatIdleAnim
+        const previousIdle = hasAggro ? this.weaponIdleAnim ?? this.idleAnim : this.combatIdleAnim
         if (this.combatIdleAnim && previousIdle?.running && previousIdle.weightChange >= 0) this.doIdle()
     }
 
@@ -596,7 +608,7 @@ export class MonsterModel implements EquipBearer {
 
         this.activeAnims.forEach(anim => {
             if (anim !== target) {
-                anim.fadeOut()
+                anim.fadeOut(target, speed)
             }
         })
 

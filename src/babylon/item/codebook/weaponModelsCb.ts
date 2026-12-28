@@ -1,6 +1,6 @@
-import { BoundingBox, Material, Matrix, Scene, TransformNode, Vector2, Vector3 } from '@babylonjs/core'
+import { type BoundingBox, Material, Scene, TransformNode, Vector2, Vector3 } from '@babylonjs/core'
 import { EquipItemType } from '@/babylon/item/equipManager'
-import { EquipCbItem } from '@/babylon/item/codebook/equipCbItem'
+import { bounds, bowGripBounds, EquipCbItem } from '@/babylon/item/codebook/equipCbItem'
 import { PBRCustomMaterial } from '@babylonjs/materials'
 import { Materials } from '@/babylon/materials'
 import { BASE_EQUIP_MATERIAL_PATH } from '@/babylon/item/codebook/armorsModelsCb'
@@ -116,14 +116,8 @@ class PlayerWeaponModel extends EquipCbItem {
     }
 }
 
-function bounds(minimum: [number, number, number], maximum: [number, number, number], rotationZ = 0) {
-    return new BoundingBox(new Vector3(...minimum), new Vector3(...maximum), Matrix.RotationZ(rotationZ))
-}
-
-// Coordinates are authored against the GLB meshes before the equipment transforms are baked in.
-// Hunting spear and halberd have slanted shafts. Bow meshes share a grip at the origin.
+// Hunting spear and halberd have slanted shafts.
 const polearmAngle = -27 * Math.PI / 180
-const bowGripBounds = bounds([-0.1955, -0.221, -0.0935], [0.1955, 0.221, 0.0935])
 
 export const WeaponModelsCb = {
     LONGSWORD: new PlayerWeaponModel(

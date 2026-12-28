@@ -14,6 +14,10 @@ export class MeshAnimation {
 
     weight: number = 1
     weightChange: number = 0
+    // Some gestures begin early in a clip that plays faster at long range.
+    blendInFrames?: number
+    // Local contact frame for attacks with recovery beyond the simulation's attack window.
+    meleeImpactOffset?: number
 
     constructor(animGroup: AnimationGroup, fromFrame: number, toFrame: number) {
         this.animation = animGroup
@@ -85,11 +89,15 @@ export class MeshAnimation {
     }
 
     fadeIn() {
-        this.weightChange = this.weight < 1 ? FADE_WEIGHT_PER_FRAME : 0
+        this.weightChange = this.weight < 1 ? this.blendStep(this.speed) : 0
     }
 
-    fadeOut() {
-        this.weightChange = -FADE_WEIGHT_PER_FRAME
+    fadeOut(next?: MeshAnimation, speed = 1) {
+        this.weightChange = -(next?.blendStep(speed) ?? FADE_WEIGHT_PER_FRAME)
+    }
+
+    private blendStep(speed: number) {
+        return this.blendInFrames && speed > 0 ? speed / this.blendInFrames : FADE_WEIGHT_PER_FRAME
     }
 }
 

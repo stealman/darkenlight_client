@@ -21,6 +21,7 @@
                     Category
                     <select v-model="category">
                         <option value="WEAPON">Weapon</option>
+                        <option value="PALE_WEAPON">Pale weapon</option>
                         <option value="ARMOR">Armor</option>
                         <option value="TOOL">Tool</option>
                     </select>
@@ -71,6 +72,7 @@ import { GMManager } from '@/gm/GM'
 import { t } from '@/i18n'
 import { EquipManager } from '@/babylon/item/equipManager'
 import { handTools } from '@game/world/handTools'
+import { paleWeaponDecorations } from '@game/world/equipmentDecorations'
 
 const axes = ['x', 'y', 'z']
 const action = GMManager.equipmentDecorationAction
@@ -81,12 +83,16 @@ const rotation = GMManager.equipmentDecorationRotation
 const draftTile = GMManager.equipmentDecorationDraftTile
 const actionTitles = {ADD: 'Place equipment', EDIT: 'Edit equipment', REMOVE_ON_TILE: 'Delete equipment from a tile'}
 const editorTitle = computed(() => actionTitles[action.value])
-const availableItems = computed(() => category.value === 'TOOL' ? handTools : GMManager.itemCodebook.value.filter((item) =>
-    item.type === category.value && item.modelId !== undefined && EquipManager.itemTypes.has(item.modelId),
-))
+const availableItems = computed(() => {
+    if (category.value === 'TOOL') return handTools
+    if (category.value === 'PALE_WEAPON') return paleWeaponDecorations
+    return GMManager.itemCodebook.value.filter((item) =>
+        item.type === category.value && item.modelId !== undefined && EquipManager.itemTypes.has(item.modelId),
+    )
+})
 
 const getItemName = (item) => {
-    if (item.type === 'TOOL') return item.name
+    if (item.type === 'TOOL' || item.type === 'PALE_WEAPON') return item.name
     const section = item.type === 'WEAPON' ? 'weapons' : 'armors'
     const key = `items.${section}.${item.name}`
     const localized = t(key)

@@ -3,6 +3,7 @@ const {test} = require('node:test')
 const {readFileSync} = require('node:fs')
 const {join} = require('node:path')
 const ts = require('typescript')
+const {loadTsWithStubs} = require('./loadTsWithStubs.cjs')
 
 function loadEquipment(core, dependencies = {}) {
     const source = readFileSync(join(__dirname, '../src/babylon/item/equipManager.ts'), 'utf8')
@@ -13,6 +14,47 @@ function loadEquipment(core, dependencies = {}) {
     new Function('exports', 'require', compiled)(exports, name => name === '@babylonjs/core' ? core : dependencies[name] ?? {})
     return exports
 }
+
+test('only ice decorations carry frost when the same weapon batch is reordered or resized', async t => {
+    const core = await import('@babylonjs/core/index.js')
+    const engine = new core.NullEngine()
+    t.after(() => engine.dispose())
+    const scene = new core.Scene(engine)
+    const {EquipItemType, EquipManager} = loadEquipment(core, {
+        '@/settings/settings': {Settings: {isDetailLevelMedium: () => false}},
+        '@/babylon/scene/lights': {Lights: {indoor: true}},
+    })
+    const type = new EquipItemType({id: 560, matCols: 1, matRows: 1}, undefined, false)
+    type.mesh = core.MeshBuilder.CreateBox('weapon', {}, scene)
+    EquipManager.itemTypes.set(560, type)
+    const {EquipmentDecorationsManager: decorations} = loadTsWithStubs('src/babylon/world/equipmentDecorationsManager.ts', {
+        '@babylonjs/core': core,
+        '@/babylon/item/equipManager': {EquipManager},
+        '@/data/worldDataManager': {WorldDataManager: {getBlockMap: () => [[{totalHeight: 9}]]}},
+        '@/babylon/world/buildings/buildingManager': {BuildingManager: {getFloorHeightAtTile: () => 0}},
+        '@/babylon/world/terrainManager': {TerrainManager: {sampleIndoorSurface: () => 9, decorationFrostAt: x => x === 0 ? 1 : 0}},
+    })
+    const preview = x => decorations.setPreview({
+        category: 'PALE_WEAPON', modelId: 560, materialId: 1, x: 0, z: 0,
+        offset: {x, y: 0, z: 0}, rotation: {x: 0, y: 0, z: 0},
+    })
+    const addHeld = () => EquipManager.addThinInstance({
+        type, position: core.Vector3.Zero(), matVector: core.Vector2.Zero(),
+        quaternion: core.Quaternion.Identity(), scaleMatrix: core.Matrix.Identity(),
+    })
+    const contacts = () => {
+        EquipManager.onFrame()
+        return Array.from(type.mesh.getVertexBuffer('frostContact').getData().slice(0, type.count * 2))
+    }
+    preview(0)
+    addHeld()
+    assert.deepEqual(contacts(), [1, .5, 0, 0])
+    preview(.3)
+    assert.deepEqual(contacts(), [0, 0, 0, 0])
+    for (let i = 0; i < 8; i++) addHeld()
+    preview(0)
+    assert.deepEqual(contacts(), [...Array(18).fill(0), 1, .5])
+})
 
 test('fixed-metal equipment uses one matrix-only batch per visible metal', async () => {
     const core = await import('@babylonjs/core/index.js')

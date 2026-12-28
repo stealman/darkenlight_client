@@ -3,12 +3,15 @@ const {test} = require('node:test')
 const {loadTsWithStubs} = require('./loadTsWithStubs.cjs')
 
 // Exercise the model's movement without initializing the browser or game scene.
+const paleGroup = {id: 3}
+const constants = loadTsWithStubs('../../server/darkenlight_server/src/game/mechanics/constants.ts')
 const {MonsterModel} = loadTsWithStubs('src/babylon/monsters/monsterModel.ts', {
+    '@game/game/mechanics/constants': constants,
     '@/babylon/world/worldRenderer': {WorldRenderer: {getSnowSurfaceHeight: () => undefined}},
     '@/babylon/monsters/monsterLoader': {MonsterLoader: {
         getMonsterClone: type => type.template, idleSunShadows: new Map(), idleModels: new Map(),
     }},
-    '@/babylon/monsters/codebook/monsterCodebook': {MonsterCodebook: {initializeEquipAndAnimations() {}}},
+    '@/babylon/monsters/codebook/monsterCodebook': {MonsterGroups: {PALE: paleGroup}, MonsterCodebook: {initializeEquipAndAnimations() {}}},
 })
 
 test('all variants of a running model share the run frames through their asset path', () => {
@@ -30,6 +33,7 @@ test('all variants of a running model share the run frames through their asset p
 
 test('the movement flag selects the run loop independently of aggro, with a walk fallback', () => {
     const model = Object.create(MonsterModel.prototype)
+    model.activeAnims = new Set()
     model.type = {walkAnimSpeed: 2.1}
     model.parent = {}
     model.walkAnim = {name: 'walk'}
@@ -53,6 +57,22 @@ test('the movement flag selects the run loop independently of aggro, with a walk
     model.doWalk()
     assert.deepEqual(played, [['walk', 2.1], ['run', 2.1], ['walk', 2.1], ['run', 1.7], ['walk', 2.1]])
     assert.equal(model.getMovementAnimationSpeed({name: 'attack'}), 1)
+})
+
+test('Pale pursuit accelerates the active walk clip and slows it down again when backing away', () => {
+    const {moveSpeed, runSpeed} = constants.PALE_SPEEDS
+    const walkAnim = {speed: 3}
+    const model = Object.assign(Object.create(MonsterModel.prototype), {
+        type: {walkAnimSpeed: 3, group: paleGroup}, parent: {moveSpeed: runSpeed, isRunning: true},
+        activeAnims: new Set([walkAnim]), walkAnim, isActive: () => true,
+        leaveIdleBody() {}, useAnimatedSunCaster() {},
+    })
+    model.doWalk()
+    assert.equal(walkAnim.speed, 3 * runSpeed / moveSpeed)
+    model.parent.moveSpeed = moveSpeed
+    model.parent.isRunning = false
+    model.doWalk()
+    assert.equal(walkAnim.speed, 3)
 })
 
 test('monster position converges without overshooting, including a 100 ms frame', () => {

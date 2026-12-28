@@ -274,6 +274,8 @@ export class MonsterTemplate {
 }
 
 const SKELETON_SCALE = 0.5775
+export const PALE_SIZE = 1.1
+const PALE_SCALE = 0.636 * PALE_SIZE
 const ZOMBIE_SCALE = 1.89
 
 function createZombieTemplate(id: number, scale: number, albedo = 'zombie.jpg') {
@@ -294,6 +296,11 @@ function createBatTemplate(id: number, albedo: string) {
 
 function createWolfTemplate(id: number, size: number) {
     return new MonsterTemplate(id, 'wolves', 'wolf', 'wolf.jpg', 'wolf-normal', 1.4 * size, null, 1.4)
+}
+
+function createPaleTemplate(id: number, model: string) {
+    return new MonsterTemplate(id, 'skeletons', model, model + '.jpg', model + '-normal', PALE_SCALE, null, 1.4,
+        MonsterTemplate.DEFAULT_SELECTED_EMISSIVE_STRENGTH, null, model + '-metallic')
 }
 
 function createKoboldTemplate(id: number, albedo: string) {
@@ -320,6 +327,9 @@ export const MonsterTemplates = {
         null,
         'skeleton-warrior-metalic',
     ),
+    PALE_SOLDIER: createPaleTemplate(6, 'pale-soldier'),
+    PALE_WATCHER: createPaleTemplate(7, 'pale-watcher'),
+    PALE_MAGE: createPaleTemplate(8, 'pale-mage'),
     ZOMBIE_ROTTEN: createZombieTemplate(11, ZOMBIE_SCALE, 'zombie-rotten.jpg'),
     ZOMBIE: createZombieTemplate(12, ZOMBIE_SCALE),
     ZOMBIE_MUTANT: createZombieTemplate(13, 1.995, 'zombie-mutant.jpg'),

@@ -76,8 +76,13 @@ const surround = [[-1.98, -0.22], [-1.79, 0.94], [-1.88, 2.07], [-1.10, 2.76],
 const wallSurround = [[-2.28, -0.28], [-2.13, 0.66], [-1.67, 1.85], [-1.03, 2.53],
     [-0.28, 2.69], [0.74, 2.64], [1.57, 2.19], [2.01, 1.04], [2.27, -0.28]]
 
+const passageProfile = [[-1.26, -.28], [-1.12, .48], [-.81, .78], [-.49, .85], [-.32, .94], [.11, 1],
+    [.34, .91], [.52, .87], [.88, .81], [1.13, .52], [1.21, -.18]]
+
+// Spread the rear seam along the wall rather than continuing the turn of the opening.
+const shelfSeam = passageProfile.map(([s]) => ({side: -2 + .06 * Math.sin(s * 5), depth: -1.94 * s - .5}))
 type WallJoin = {depth: number; inner: number[]; outer: number[]}
-type EntranceRock = CavernEntrance & {join?: WallJoin}
+type EntranceRock = CavernEntrance & {join?: WallJoin; shelf?: {height: number; normal: number[]}[]}
 
 const RECESSED_LIP_DEPTH = -0.06
 const ENTRANCE_DEPTH_JITTER = 0.14
@@ -85,6 +90,19 @@ export const CAVERN_ENTRANCE_RECESSED_FRONT_DEPTH = RECESSED_LIP_DEPTH + ENTRANC
 
 export function joinCavernEntranceToWall(entrance: CavernEntrance, surfaceAt: (x: number, z: number) => number | undefined): EntranceRock {
     const {x, y, z, dx, dz, approachSign, rearWallDistance} = entrance
+    if (entrance.passage === 'down') {
+        const shelf = shelfSeam.map(({side, depth}, i) => {
+            const sx = x + side * dz + depth * dx, sz = z - side * dx + depth * dz
+            const height = surfaceAt(sx, sz) ?? y
+            // Match the wall's lighting across the seam, including on steep, glossy ice.
+            const nx = (surfaceAt(sx - .2, sz) ?? height) - (surfaceAt(sx + .2, sz) ?? height)
+            const nz = (surfaceAt(sx, sz - .2) ?? height) - (surfaceAt(sx, sz + .2) ?? height)
+            const length = Math.hypot(nx, .4, nz)
+            const taper = Math.max(0, passageProfile[i][1])
+            return {height: Math.min(height - y - .18, 1.7 * taper - .14), normal: [nx / length, .4 / length, nz / length]}
+        })
+        return {...entrance, shelf}
+    }
     if (rearWallDistance === undefined) return entrance
     let bestCoverage = 0
     let join: WallJoin = {depth: rearWallDistance + 0.68,
@@ -111,8 +129,8 @@ export function joinCavernEntranceToWall(entrance: CavernEntrance, surfaceAt: (x
 }
 
 export function buildCavernEntranceRock(entrances: readonly EntranceRock[], originX: number, originZ: number): CavernRockMesh {
-    const positions: number[] = [], indices: number[] = [], surface: number[] = [], biomes: number[] = []
-    for (const {x, y, z, dx: facingX, dz: facingZ, approachSign, biome, join, passage} of entrances) {
+    const positions: number[] = [], indices: number[] = [], surface: number[] = [], biomes: number[] = [], edgeNormals: number[] = []
+    for (const {x, y, z, dx: facingX, dz: facingZ, approachSign, biome, join, passage, shelf} of entrances) {
         const dx = facingX * approachSign, dz = facingZ * approachSign
         const seed = Math.imul(x * 2, 839) + Math.imul(z * 2, 1543)
         const point = (side: number, height: number, depth: number) =>
@@ -121,19 +139,18 @@ export function buildCavernEntranceRock(entrances: readonly EntranceRock[], orig
             // A low broken shelf closes the far end of the ramp. The uphill mouth sits above the crest.
             const up = passage === 'up'
             const lip = up ? 2.78 : .59
-            const profile = [[-1.26, -.28], [-1.12, .48], [-.81, .78], [-.49, .85], [-.32, .94], [.11, 1],
-                [.34, .91], [.52, .87], [.88, .81], [1.13, .52], [1.21, -.18]]
             // The downhill trail hooks around the rock so the overhang doesn't hide the path.
             const arch = (s: number, h: number, d: number) => up
                 ? point(s - .18, h, d - .72)
                 : point(.2 * s + .98 * d - .60, h, -.98 * s + .2 * d - .20)
             const ring = (radius: number, top: number, depth: number, salt: number) =>
-                profile.map(([s, h], i) => arch(s * radius,
+                passageProfile.map(([s, h], i) => arch(s * radius,
                     -1.45 + (top + 1.45) * h + (cavernRandom(i, salt + 7, seed) - .5) * .28,
                     depth + (cavernRandom(i, salt, seed) - .5) * .38))
             const edge = ring(1, lip, 0, 13)
             const ridge = ring(1.46, lip + .51, -.48, 14)
-            const back = ring(1.86, up ? .54 : .24, -1.54, 15)
+            const back = up ? ring(1.86, .54, -1.54, 15)
+                : shelfSeam.map(({side, depth}, i) => point(side, shelf?.[i].height ?? -.18, depth))
             const throat = ring(.84, lip - .24, -1.08, 16)
             const vertex = (p: number[], darkness: number) => {
                 const index = positions.length / 3
@@ -148,11 +165,24 @@ export function buildCavernEntranceRock(entrances: readonly EntranceRock[], orig
                 }
             }
             const crest = ridge.map(p => vertex(p, 0))
-            strip(back.map(p => vertex(p, 0)), crest)
+            const rear = back.map((p, i) => {
+                const index = vertex(p, 0)
+                if (shelf) edgeNormals.push(index * 3, ...shelf[i].normal)
+                return index
+            })
+            if (!up) {
+                // Fan out from the narrow rim and round the shoulders before burying them in the terrain.
+                const shoulder = ridge.map(([rx, ry, rz], i) => {
+                    const [bx, by, bz] = back[i]
+                    return vertex([(rx + bx) / 2, ry * .52 + by * .48 + .10, (rz + bz) / 2], .10)
+                })
+                strip(rear, shoulder)
+                strip(shoulder, crest)
+            } else strip(rear, crest)
             strip(crest, edge.map(p => vertex(p, biome === 2 ? -.19 : 0)))
-            const inner = throat.map((p, i) => vertex(p, up ? -.35 - .46 * profile[i][1] : .97))
+            const inner = throat.map(p => vertex(p, up ? .82 : .97))
             strip(edge.map(p => vertex(p, .09)), inner)
-            const end = vertex(arch(0, -1.9, -1.2), up ? -.16 : 1)
+            const end = vertex(arch(0, -1.9, -1.2), up ? .93 : 1)
             for (let i = 1; i < inner.length; i++) indices.push(inner[i - 1], inner[i], end)
             if (biome === 2) {
                 for (const i of [2, 3, 5, 7, 8]) {
@@ -211,7 +241,7 @@ export function buildCavernEntranceRock(entrances: readonly EntranceRock[], orig
     const IndexArray = positions.length / 3 <= 65536 ? Uint16Array : Uint32Array
     return {
         positions: new Float32Array(positions), indices: new IndexArray(indices),
-        normals: buildCavernNormals(positions, indices), surface: new Float32Array(surface),
+        normals: buildCavernNormals(positions, indices, edgeNormals), surface: new Float32Array(surface),
         ranges: new Float32Array(0), biomeWeights: new Uint8Array(biomes),
     }
 }

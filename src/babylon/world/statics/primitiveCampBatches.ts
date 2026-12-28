@@ -4,6 +4,7 @@ import { CustomMaterial, PBRCustomMaterial } from '@babylonjs/materials'
 import { primitiveDwellings, PRIMITIVE_TEEPEE, type PrimitiveDwellingType } from '@game/world/buildings/primitiveDwelling'
 import { hasPrimitiveCampRoof, primitiveCampScale, PrimitiveCamp, type PrimitiveCampId, type PrimitiveCampMetadata } from '@game/world/statics/primitiveCamp'
 import { clothSurfaceShader } from '../clothSurfaceShader'
+import { decorationFrostFinish, decorationFrostShader } from '../cavernFrost'
 import { buildMountedLanternGeometry, buildPrimitiveCampGeometry, buildPrimitiveDwellingGeometry,
     buildPrimitiveDwellingShadowGeometry, buildPrimitiveRoofedPropShadowGeometry, campFenceVariants, CAMP_CERAMIC_SURFACE, CAMP_LEATHER_SURFACE,
     CAMP_PAINTED_LEATHER, FALLEN_FENCE_WOOD_PART, FIRST_FENCE_POST_PART,
@@ -325,9 +326,10 @@ function createCampMaterial(scene: Scene, albedoAtlas: Texture, snowAtlas: Textu
             return campContactSnowCoverage(height, edge, reach);
         }
         `}
+        ${kind === 'prop' ? decorationFrostShader : ''}
     `)
     if (simpleSurface) configureTerrainNoiseTexture(material, dwelling ? 3 : 2)
-    material.Fragment_Before_Lights(simpleSurface ? campSimpleSurfaceShader(kind === 'prop', dwelling) : /* glsl */ `
+    const surface = simpleSurface ? campSimpleSurfaceShader(kind === 'prop', dwelling) : /* glsl */ `
         vec2 uv = vCampUv;
         float kind = vCampColor.a;
         vec2 world = vPositionW.xz;
@@ -486,7 +488,16 @@ function createCampMaterial(scene: Scene, albedoAtlas: Texture, snowAtlas: Textu
             surfaceAlbedo = mix(surfaceAlbedo, snowColor * .93 * (.98 + fine * .12), bottomSnow);
             normalW = normalize(mix(normalW, vec3(0., 1., 0.), bottomSnow));
         }
-    `)
+    `
+    if (kind === 'prop') {
+        material.Fragment_Before_Lights(surface + `
+            frostFinish = vec2(0.);
+            if (bone && vCampGround.z > 0.) {
+                freezeDecoration(surfaceAlbedo, vPositionW, normalW, contactHeight, vCampGround.z, 1.);
+            }
+        `)
+        material.Fragment_Custom_MetallicRoughness(decorationFrostFinish)
+    } else material.Fragment_Before_Lights(surface)
     if (dwelling) configureHouseReveal(material, '(vCampWeather.z + 1.) * 16. + mod(vCampPart, 16.)', 'vCampPart >= 16.', blended)
     if (masked) {
         material.AddAttribute(CAMP_CUTOUT_MASK)

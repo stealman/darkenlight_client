@@ -352,7 +352,7 @@ export interface StoneEntranceMetadata extends StaticLightMetadata, RuinFinish {
     destinationZ?: number
 }
 
-const ICE_PASSAGE_LIGHT = new Color3(0.47, 0.79, 1)
+const ICE_ASCENT_LIGHT = new Color3(0.47, 0.79, 1)
 const PASSAGE_LIGHT = new Color3(0.86, 0.83, 0.76)
 const PORTAL_LIGHT_COLOR = new Color3(0.65, 0.16, 1)
 const PORTAL_LIGHT_HEIGHT = 1
@@ -422,15 +422,17 @@ export class StoneEntrance extends BaseStaticObject {
     private registerLight() {
         const cavernEntrance = Lights.indoor ? TerrainManager.cavernTerrain?.getEntrance(this.position.x, this.position.z) : undefined
         const passage = this.status.passage
+        const iceAscent = passage === 'up' && cavernEntrance?.biome === 2
         this.updatePortalLightTransform(Lights.indoor ? cavernEntrance?.approachSign ?? 1 : -1, cavernEntrance?.y)
         Lights.registerStaticLight(this.getLightId(), this.portalLightPosition, {
-            color: passage ? (cavernEntrance?.biome === 2 ? ICE_PASSAGE_LIGHT : PASSAGE_LIGHT) : PORTAL_LIGHT_COLOR,
+            color: iceAscent ? ICE_ASCENT_LIGHT : passage ? PASSAGE_LIGHT : PORTAL_LIGHT_COLOR,
             height: 0,
-            intensity: (passage ? 5 : 3.6) * getStaticLightIntensityLevelFactor(this.lightIntensity),
+            intensity: (passage === 'up' ? 5 : 3.6) * getStaticLightIntensityLevelFactor(this.lightIntensity),
             range: this.getLightVisibilityRadius(),
             pulse: !passage,
             direction: passage ? undefined : this.portalLightDirection,
-            angle: passage ? undefined : Math.PI * 0.72,
+            // Let the cosine falloff reach zero before the cone cuts across the wall.
+            angle: passage ? Math.PI : Math.PI * 0.72,
             priority: 1,
             outdoorRangeFactor: 1,
             castsShadows: false,
@@ -453,7 +455,7 @@ export class StoneEntrance extends BaseStaticObject {
         const approachZ = facingZ * approachDirection
         const passage = this.status.passage
         const depth = passage === 'down' ? .12 : passage === 'up' ? -.38 : this.crypt ? -.16 : PORTAL_LIGHT_DEPTH
-        const height = passage === 'up' ? 3.5 : passage === 'down' ? 2.4 : PORTAL_LIGHT_HEIGHT
+        const height = passage ? 3.5 : PORTAL_LIGHT_HEIGHT
         this.portalLightPosition.set(
             this.renderPosition.x + approachX * depth,
             (passage ? floor ?? this.renderPosition.y : this.renderPosition.y) + height + this.deleteBounceOffset,

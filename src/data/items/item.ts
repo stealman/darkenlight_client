@@ -2,6 +2,7 @@ import type { ItemTO } from '@/network/messageIfs'
 import { ConsumablesCodebook } from './consumablesCodebook'
 import { t } from '@/i18n'
 import { LeatherArmorModelIds } from '@game/character/items/codebook/armorsCodebook'
+import { paleWeaponModels } from '@game/world/equipmentDecorations'
 import type {EnchantmentKind, EquipmentRarity} from '@game/character/items/enchantments'
 import { strongestWeaponEffect, type WeaponEffect } from './weaponEffect'
 
@@ -283,6 +284,15 @@ export const EquipSlotModelsCb = {
     PRIMITIVE_MACE: new EquipSlotModel(553, EquipItemSlots.R_HAND, WeaponTypes.MACE),
     PRIMITIVE_BOW: new EquipSlotModel(554, EquipItemSlots.R_HAND, WeaponTypes.BOW),
 
+    PALE_SWORD: new EquipSlotModel(paleWeaponModels.sword, EquipItemSlots.R_HAND, WeaponTypes.SWORD),
+    PALE_AXE: new EquipSlotModel(paleWeaponModels.axe, EquipItemSlots.R_HAND, WeaponTypes.AXE),
+    PALE_SPEAR: new EquipSlotModel(paleWeaponModels.spear, EquipItemSlots.R_HAND, WeaponTypes.POLEARM),
+    PALE_GREATSWORD: new EquipSlotModel(paleWeaponModels.greatsword, EquipItemSlots.R_HAND, WeaponTypes.TWO_HANDED_SWORD),
+    PALE_RECURVE: new EquipSlotModel(564, EquipItemSlots.R_HAND, WeaponTypes.BOW),
+    PALE_LONGBOW: new EquipSlotModel(565, EquipItemSlots.R_HAND, WeaponTypes.BOW),
+    PALE_LANTERN_STAFF: new EquipSlotModel(566, EquipItemSlots.R_HAND, WeaponTypes.TWO_HANDED_POLEARM),
+    PALE_CRYSTAL_STAFF: new EquipSlotModel(567, EquipItemSlots.R_HAND, WeaponTypes.TWO_HANDED_POLEARM),
+
     ARMOR_PLATE: new EquipSlotModel(1000, EquipItemSlots.BODY, null),
 
     HELM: new EquipSlotModel(1100, EquipItemSlots.HEAD, null),
@@ -293,6 +303,7 @@ export const EquipSlotModelsCb = {
 
     SHIELD: new EquipSlotModel(1400, EquipItemSlots.L_HAND, null),
     PRIMITIVE_SHIELD: new EquipSlotModel(1401, EquipItemSlots.L_HAND, null),
+    PALE_SHIELD: new EquipSlotModel(1402, EquipItemSlots.L_HAND, null),
 
     CHAIN_MAIL: new EquipSlotModel(2000, EquipItemSlots.BODY, null),
 

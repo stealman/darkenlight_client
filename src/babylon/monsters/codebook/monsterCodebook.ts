@@ -1,7 +1,7 @@
 import { MonsterCatalog } from '@/data/monsterCatalog'
 import { MonsterModel } from '@/babylon/monsters/monsterModel'
 import { MonsterBonesAnims } from '@/babylon/monsters/codebook/monsterBonesAnims'
-import { type MonsterTemplate, MonsterTemplates } from '@/babylon/monsters/codebook/monsterTemplates'
+import { type MonsterTemplate, MonsterTemplates, PALE_SIZE } from '@/babylon/monsters/codebook/monsterTemplates'
 import { BabylonUtils } from '@/babylon/utils'
 import { Matrix, Vector3 } from '@babylonjs/core'
 import { HUMAN_MODEL_SCALE } from '@/babylon/character/humanModelRig'
@@ -10,17 +10,19 @@ import { BodySoundTypes, MonsterAttackSoundTypes, MonsterSoundTypes, WeaponSound
 import { EquipSlotModelsCb } from '@/data/items/item'
 import type { WeaponTrailProfile } from '@/babylon/item/equipManager'
 import type { MonsterAttackEffectKind } from '@/babylon/gfx/monsterAttackEffect'
+import type { DamageElement, WeaponElementalDamage } from '@game/game/mechanics/constants'
+import { ELEMENT_REFERENCE } from '@/data/items/weaponEffect'
 
 export const KOBOLD_BOW = { start: 575, grab: 594, release: 635, end: 650, arrowScale: 0.25 } as const
+export const PALE_BOW = {
+    start: 526, grab: 551, release: 572, end: 600,
+    arrowScale: 0.15 * PALE_SIZE, lengthScale: 0.49 * PALE_SIZE,
+} as const
 
 export const MonsterCodebook = {
 
     getMonsterTypeById(id: number): MonsterType {
         return Object.values(MonsterTypes).find((monsterType: MonsterType) => monsterType.id === id)!
-    },
-
-    usesNewSkeletonAnimations(templateId: number) {
-        return templateId === MonsterTemplates.SKELETON.id || templateId === MonsterTemplates.SKELETON_WARRIOR.id
     },
 
     usesKoboldRig(templateId: number) {
@@ -30,7 +32,7 @@ export const MonsterCodebook = {
 
     initializeEquipAndAnimations(model: MonsterModel) {
         const templateId = model.type.templateId
-        if (this.usesNewSkeletonAnimations(templateId)) {
+        if (model.template.assetFolder === 'skeletons') {
             MonsterBonesAnims.initSkeleton(model)
         }
         if (this.usesKoboldRig(templateId)) {
@@ -95,6 +97,7 @@ export const MonsterCodebook = {
     },
 
     equipWeapon(model: MonsterModel, id: number, defaults: MonsterEquipData | null) {
+        if (model.type.templateId === MonsterTemplates.PALE_SOLDIER.id) MonsterBonesAnims.setPaleSoldierWeapon(model, id)
         const hasSpecificGrip = defaults?.ids.length === 1 && defaults.ids[0] === id
         const grip = !hasSpecificGrip && this.usesKoboldRig(model.type.templateId) ? KOBOLD_PRIMITIVE_MELEE_GRIPS.get(id) : undefined
         const rotation = grip ? grip.rotation ?? null : defaults?.rotation ?? null
@@ -103,6 +106,8 @@ export const MonsterCodebook = {
 }
 
 export class MonsterType {
+    readonly bowTiming?: {start: number, grab: number, release: number, end: number, arrowScale: number, lengthScale?: number}
+
     id: number
     group: MonsterGroup
     templateId: number
@@ -133,6 +138,8 @@ export class MonsterType {
         this.id = id
         this.group = group
         this.templateId = templateId
+        if (templateId === MonsterTemplates.PALE_WATCHER.id) this.bowTiming = PALE_BOW
+        if (templateId === MonsterTemplates.KOBOLD_HUNTER.id) this.bowTiming = KOBOLD_BOW
         this.boxSize = boxSize
         this.walkAnimSpeed = walkAnimSpeed
         this.deathAnimSpeed = deathAnimSpeed
@@ -153,6 +160,8 @@ export class MonsterType {
 }
 
 export class MonsterEquipData {
+    elementalEffect?: WeaponElementalDamage
+    elementOnlyInCombat = false
     ids: Array<number>
     scale: Vector3
     rotation: Vector3 | null
@@ -166,6 +175,13 @@ export class MonsterEquipData {
         this.position = position
         this.rotation = rotation
         this.mat = mat
+    }
+
+    // Visual strength only. The simulation owns the weapon's actual damage.
+    withElement(element: DamageElement, {percent = ELEMENT_REFERENCE, combatOnly = false}: {percent?: number, combatOnly?: boolean} = {}) {
+        this.elementalEffect = {element, percent}
+        this.elementOnlyInCombat = combatOnly
+        return this
     }
 
     getRandomId(): number {
@@ -185,20 +201,14 @@ export class MonsterGroup {
     }
 
     getAllTypes(): MonsterType[] {
-        const types: MonsterType[] = []
-        for (const key in MonsterTypes) {
-            const type = MonsterTypes[key]
-            if (type.group.id === this.id) {
-                types.push(type)
-            }
-        }
-        return types
+        return Object.values(MonsterTypes).filter(type => type.group.id === this.id)
     }
 }
 
 export const MonsterGroups = {
     SKELETON_MELEE: new MonsterGroup(1, 'Skeleton_Melee'),
     SKELETON_RANGED: new MonsterGroup(2, 'Skeleton_Ranged'),
+    PALE: new MonsterGroup(3, 'Pale'),
     ZOMBIE: new MonsterGroup(30, 'Zombie'),
     WIGHTS: new MonsterGroup(40, 'Wights'),
     KOBOLDS: new MonsterGroup(50, 'Kobolds'),
@@ -213,22 +223,11 @@ export const MonsterGroups = {
     SHEEPS: new MonsterGroup(1200, 'Sheeps'),
 
     getAsArray(): MonsterGroup[] {
-        const groups: MonsterGroup[] = []
-        for (const key in this) {
-            if (typeof this[key] !== 'function') {
-                groups.push(this[key])
-            }
-        }
-        return groups
+        return Object.values(this).filter((value): value is MonsterGroup => value instanceof MonsterGroup)
     },
 
     getById(id: number): MonsterGroup | null {
-        for (const key in this) {
-            if (typeof this[key] !== 'function' && this[key].id === id) {
-                return this[key]
-            }
-        }
-        return null
+        return this.getAsArray().find(group => group.id === id) ?? null
     }
 }
 
@@ -293,6 +292,25 @@ function createWolfType(id: number, template: MonsterTemplate) {
         null, null, null, WeaponSoundTypes.BONE, BodySoundTypes.SOFT, null, MonsterSoundTypes.WOLF, null, 2.5, MonsterAttackSoundTypes.WOLF)
 }
 
+function createArmedSkeleton(id: number, template: MonsterTemplate, weapon: MonsterEquipData,
+                             group = MonsterGroups.SKELETON_MELEE, sound = WeaponSoundTypes.SWORD, shield?: MonsterEquipData) {
+    const ranged = group === MonsterGroups.SKELETON_RANGED || template === MonsterTemplates.PALE_WATCHER
+    const bodySound = template === MonsterTemplates.PALE_MAGE ? BodySoundTypes.SOFT
+        : group === MonsterGroups.PALE ? BodySoundTypes.METAL : BodySoundTypes.HARD
+    const height = group === MonsterGroups.PALE ? 1.8 * PALE_SIZE : 1.8
+    return new MonsterType(id, group, template.id,
+        0.6, height, 3, weapon, null, null, sound, bodySound, sound, MonsterSoundTypes.SKELETON,
+        ranged ? MonsterAATypes.RANGED_ARROW : null, SLOW_DEATH_ANIM_SPEED, null, .5, shield)
+}
+
+function createPaleSoldier(id: number, weaponId: number) {
+    const shield = weaponId === EquipSlotModelsCb.PALE_GREATSWORD.modelId ? undefined
+        : new MonsterEquipData([EquipSlotModelsCb.PALE_SHIELD.modelId], PALE_SIZE, null, null, 0)
+    return createArmedSkeleton(id, MonsterTemplates.PALE_SOLDIER,
+        new MonsterEquipData([weaponId], PALE_SIZE, null, null, 0, SKELETON_SWORD_TRAIL),
+        MonsterGroups.PALE, WeaponSoundTypes.SWORD, shield)
+}
+
 export const MonsterTypes = {
     // SKELETON MELEE
     SKELETON: new MonsterType(
@@ -313,60 +331,27 @@ export const MonsterTypes = {
         SLOW_DEATH_ANIM_SPEED,
     ),
 
-    SKELETON_FIGHTER: new MonsterType(
-        2,
-        MonsterGroups.SKELETON_MELEE,
-        MonsterTemplates.SKELETON.id,
-        0.6,
-        1.8,
-        3,
-        new MonsterEquipData([EquipSlotModelsCb.LONGSWORD.modelId], 0.8, null, new Vector3(-0.01, -0.08, 0), 0, SKELETON_SWORD_TRAIL),
-        null,
-        null,
-        WeaponSoundTypes.SWORD,
-        BodySoundTypes.HARD,
-        WeaponSoundTypes.SWORD,
-        MonsterSoundTypes.SKELETON,
-        null,
-        SLOW_DEATH_ANIM_SPEED,
-    ),
-
-    SKELETON_WARRIOR: new MonsterType(
-        3,
-        MonsterGroups.SKELETON_MELEE,
-        MonsterTemplates.SKELETON_WARRIOR.id,
-        0.6,
-        1.8,
-        3,
-        new MonsterEquipData([EquipSlotModelsCb.LONGSWORD.modelId], 0.8, null, new Vector3(-0.02, -0.08, 0.02), 0, SKELETON_SWORD_TRAIL),
-        null,
-        null,
-        WeaponSoundTypes.SWORD,
-        BodySoundTypes.HARD,
-        WeaponSoundTypes.SWORD,
-        MonsterSoundTypes.SKELETON,
-        null,
-        SLOW_DEATH_ANIM_SPEED,
-    ),
+    SKELETON_FIGHTER: createArmedSkeleton(2, MonsterTemplates.SKELETON,
+        new MonsterEquipData([EquipSlotModelsCb.LONGSWORD.modelId], 0.8, null, new Vector3(-0.01, -0.08, 0), 0, SKELETON_SWORD_TRAIL)),
+    SKELETON_WARRIOR: createArmedSkeleton(3, MonsterTemplates.SKELETON_WARRIOR,
+        new MonsterEquipData([EquipSlotModelsCb.LONGSWORD.modelId], 0.8, null, new Vector3(-0.02, -0.08, 0.02), 0, SKELETON_SWORD_TRAIL)),
+    PALE_SOLDIER: createPaleSoldier(4, EquipSlotModelsCb.PALE_SWORD.modelId),
+    PALE_MAGE: createArmedSkeleton(5, MonsterTemplates.PALE_MAGE,
+        new MonsterEquipData([EquipSlotModelsCb.PALE_CRYSTAL_STAFF.modelId, EquipSlotModelsCb.PALE_LANTERN_STAFF.modelId], PALE_SIZE, null, null, 0)
+            .withElement('water'),
+        MonsterGroups.PALE, WeaponSoundTypes.BONE),
+    PALE_AXEMAN: createPaleSoldier(6, EquipSlotModelsCb.PALE_AXE.modelId),
+    PALE_SPEARMAN: createPaleSoldier(7, EquipSlotModelsCb.PALE_SPEAR.modelId),
+    PALE_GREATSWORDSMAN: createPaleSoldier(8, EquipSlotModelsCb.PALE_GREATSWORD.modelId),
 
     // SKELETON RANGED
-    SKELETON_ARCHER: new MonsterType(
-        20,
-        MonsterGroups.SKELETON_RANGED,
-        MonsterTemplates.SKELETON.id,
-        0.6,
-        1.8,
-        3,
+    SKELETON_ARCHER: createArmedSkeleton(20, MonsterTemplates.SKELETON,
         new MonsterEquipData([EquipSlotModelsCb.HUNTINGBOW.modelId], 0.8, new Vector3(0, -0.15, 0), new Vector3(0, 0.02, -0.05), 0),
-        null,
-        null,
-        WeaponSoundTypes.SWORD,
-        BodySoundTypes.HARD,
-        WeaponSoundTypes.SWORD,
-        MonsterSoundTypes.SKELETON,
-        MonsterAATypes.RANGED_ARROW,
-        SLOW_DEATH_ANIM_SPEED,
-    ),
+        MonsterGroups.SKELETON_RANGED),
+    PALE_WATCHER: createArmedSkeleton(21, MonsterTemplates.PALE_WATCHER,
+        new MonsterEquipData([EquipSlotModelsCb.PALE_RECURVE.modelId, EquipSlotModelsCb.PALE_LONGBOW.modelId], PALE_SIZE, null, null, 0)
+            .withElement('water', {combatOnly: true}),
+        MonsterGroups.PALE),
 
     // ZOMBIE
     ZOMBIE_ROTTEN: new MonsterType(50, MonsterGroups.ZOMBIE, 11, 0.6, 1.8, 2.2, null, null, null, WeaponSoundTypes.BONE, BodySoundTypes.HARD, null, MonsterSoundTypes.ZOMBIE, null, SLOW_DEATH_ANIM_SPEED),
@@ -493,7 +478,7 @@ export const MonsterTypes = {
     GREAT_SPIDER_HATCHLING: createSpiderType(81, MonsterTemplates.GREAT_SPIDER_HATCHLING.id, 0.25, 0.5, 3),
     VENOMOUS_SPIDER: createSpiderType(82, MonsterTemplates.VENOMOUS_SPIDER.id, 0.55, 0.9, 1.75),
     CAVE_SPIDER: createSpiderType(83, MonsterTemplates.CAVE_SPIDER.id, 0.6, 0.91, 1.5),
-    WINTER_SPIDER: createSpiderType(84, MonsterTemplates.WINTER_SPIDER.id, 0.66, 1, 1.5, MonsterGroups.WINTER_SPIDERS),
+    WINTER_SPIDER: createSpiderType(84, MonsterTemplates.WINTER_SPIDER.id, 0.66, 1, 1.5, MonsterGroups.WINTER_SPIDERS, 'frostBite'),
     FROST_SPIDER: createSpiderType(85, MonsterTemplates.FROST_SPIDER.id, 0.66, 1, 1.5, MonsterGroups.WINTER_SPIDERS, 'frostBite'),
     ICE_SPIDER: createSpiderType(86, MonsterTemplates.ICE_SPIDER.id, 0.72, 1.09, 1.5, MonsterGroups.WINTER_SPIDERS, 'frostBite'),
     GIANT_RAT: createRatType(90, MonsterTemplates.GIANT_RAT.id),

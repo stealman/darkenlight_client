@@ -18,6 +18,7 @@ function loadModule(path, dependencies) {
 
 test('only equal essence rolls merge and the strongest roll sorts first', () => {
     const {Item} = loadTsWithStubs('src/data/items/item.ts', {
+        '@game/world/equipmentDecorations': loadTsWithStubs('../../server/darkenlight_server/src/world/equipmentDecorations.ts'),
         '@game/character/items/codebook/armorsCodebook': {LeatherArmorModelIds: {}},
     })
     const {InventoryManager: inv} = loadTsWithStubs('src/data/inventoryManager.ts', {
@@ -52,6 +53,7 @@ test('every resource has a localized description and potion tooltips show exact 
         const descriptions = loadModule('src/data/items/resourceDescriptions.ts', {'@/i18n': i18n,
             '@game/character/items/codebook/jewelsCodebook': jewels})
         const item = loadModule('src/data/items/item.ts', {
+            '@game/world/equipmentDecorations': loadTsWithStubs('../../server/darkenlight_server/src/world/equipmentDecorations.ts'),
             '@/i18n': i18n, './consumablesCodebook': {},
             './weaponEffect': loadModule('src/data/items/weaponEffect.ts', {}),
             '@game/character/items/codebook/armorsCodebook': {LeatherArmorModelIds: {body: 1, head: 2, arms: 3, legs: 4}},
@@ -65,7 +67,7 @@ test('every resource has a localized description and potion tooltips show exact 
             '@game/character/items/enchantments': enchantments,
             '@game/character/items/essenceDrops': drops,
             '@game/character/items/codebook/weaponsCodebook': loadModule('../../server/darkenlight_server/src/character/items/codebook/weaponsCodebook.ts', {}),
-            '@game/game/spells/spellTiming': {WAND_CASTING_SPEED_BONUS: 20},
+            '@game/game/spells/spellTiming': loadTsWithStubs('../../server/darkenlight_server/src/game/spells/spellTiming.ts'),
         })
         const essences = Object.values(drops.essencePools).flat()
         assert.equal(essences.length, 108)

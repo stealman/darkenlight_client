@@ -183,6 +183,7 @@ test('a monster walks its rendered body to a position correction after an attack
     const core = await import('@babylonjs/core/index.js')
     const dependencies = {
         '@babylonjs/core': core,
+        '@/babylon/monsters/codebook/monsterCodebook': {MonsterGroups: {PALE: {id: 3}}},
         '@/utils/utils': {Utils: {calculateCharacterYPos: () => 0}},
         '@/babylon/world/worldRenderer': {WorldRenderer: {getSnowSurfaceHeight: () => undefined}},
         '@/babylon/npc/npcManager': {NpcManager: {guards: new Map()}},

@@ -70,6 +70,9 @@ export function clearMonsterAttackEffects(scene: Scene) {
 }
 
 export function getMonsterAttackAnimationSpeed(clip: MeshAnimation, duration: number, endFrame = clip.toFrame) {
+    if (clip.meleeImpactOffset !== undefined) {
+        return clip.meleeImpactOffset / (duration * MONSTER_ATTACK_IMPACT_PROGRESS * 0.06)
+    }
     return (endFrame - clip.fromFrame) / (duration * 0.06)
 }
 

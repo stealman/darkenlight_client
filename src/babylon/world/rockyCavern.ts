@@ -3,6 +3,7 @@ import type { Scene } from '@babylonjs/core'
 import { PBRCustomMaterial } from '@babylonjs/materials'
 import { buildRockyCavern, type CavernDetail, type CavernLayout } from './rockyCavernSurface'
 import { terrainNoiseShader } from './terrainNoiseShader'
+import { cavernFrostShader } from './cavernFrost'
 import { terrainContactMossShader } from './terrainSurfaceShader'
 import { cavernBiomes, cavernBiomeMask } from './cavernBiomes'
 import { configureMobReveals, forEachMobReveal } from './screenReveal'
@@ -237,10 +238,7 @@ export function createCavernRockMaterial(scene: Scene, mask: number, detail: Cav
         cavernWet = step(0.5, rockyDetail) * max(wetRock, soakedFloor * 0.67);
         frostRoughness = 0.94;
         if (cavernIce > 0.0) {
-            float melt = terrainProceduralNoise(vec2(p.x + p.z * 0.61, p.y + p.z * 0.63) * 0.91);
-            float frostMidpoint = 1.0 - ${cavernBiomes[2].iceGloss.toFixed(2)};
-            float frost = smoothstep(frostMidpoint - 0.16, frostMidpoint + 0.16,
-                melt * 0.66 + broad * 0.25 + trickles * 0.09);
+            ${cavernFrostShader}
             float glaze = (1.0 - frost) * smoothstep(0.20, 0.73, 0.38 + vCavernSurface.y * 0.45 + melt * 0.35);
             frostRoughness = mix(0.24, 0.84, frost);
             cavernWet = mix(cavernWet, max(cavernWet * 0.45, glaze * 0.92), cavernIce);
@@ -317,10 +315,9 @@ export function createCavernRockMaterial(scene: Scene, mask: number, detail: Cav
         ` : ''}
         finalColor.rgb = mix(finalColor.rgb, vec3(0.014, 0.013, 0.014),
             smoothstep(0.02, 0.97, vCavernSurface.x));
-        // Negative depth fades into reflected light at the top of an ascending passage.
+        // Negative depth adds reflected light to ice rims and icicles.
         if (vCavernSurface.x < 0.0) {
-            vec3 haze = mix(vec3(0.79, 0.73, 0.63), vec3(0.54, 0.82, 0.99), cavernIce);
-            finalColor.rgb = mix(finalColor.rgb, haze, smoothstep(0.0, 1.0, -vCavernSurface.x));
+            finalColor.rgb = mix(finalColor.rgb, vec3(0.54, 0.82, 0.99), smoothstep(0.0, 1.0, -vCavernSurface.x));
         }
     `)
     return material

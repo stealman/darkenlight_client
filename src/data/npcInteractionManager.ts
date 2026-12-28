@@ -1,7 +1,7 @@
 import {AudioManager} from '@/babylon/audio/audioManager'
 import {Connector} from '@/network/connector'
-import {BankActionMsg, BankOpenMsg, NpcConversationReplyMsg, NpcCraftingMenuMsg, NpcEnchantingMsg, NpcEssenceMergeMsg, NpcLearnSkillMsg, NpcPurchaseMsg, NpcPurificationMsg, NpcRepairMsg, NpcSellMsg, NpcUseMsg} from '@/network/messages'
-import type {NpcConversationFeature, NpcConversationUpdate, NpcEnchantingResultData, NpcEssenceMergeResultData, NpcPurificationResultData, NpcSaleOffer, NpcSellResultData, NpcUseData, NpcVendorCatalogItem, SkillKey} from '@/network/messageIfs'
+import {BankActionMsg, BankOpenMsg, NpcConversationReplyMsg, NpcCraftingMenuMsg, NpcEnchantingMsg, NpcEssenceMergeMsg, NpcLearnSkillMsg, NpcPurchaseMsg, NpcPurificationMsg, NpcRecyclingMsg, NpcRepairMsg, NpcSellMsg, NpcUseMsg} from '@/network/messages'
+import type {NpcConversationFeature, NpcConversationUpdate, NpcEnchantingResultData, NpcEssenceMergeResultData, NpcPurificationResultData, NpcRecyclingResultData, NpcSaleOffer, NpcSellResultData, NpcUseData, NpcVendorCatalogItem, SkillKey} from '@/network/messageIfs'
 import type {MergeAttempt} from '@game/npc/npcEssenceMerge'
 
 let nextSaleRequestId = 0
@@ -17,6 +17,16 @@ export const NpcInteractionManager = {
 
     purchase(npcId: number, item: NpcVendorCatalogItem, quantity: number) {
         Connector.sendMessage(new NpcPurchaseMsg(npcId, item.tp, item.cb, quantity))
+    },
+
+    requestRecycling(id: number, itemIds?: number[]) {
+        const requestId = ++nextSaleRequestId
+        Connector.sendMessage(new NpcRecyclingMsg({id, requestId, itemIds}))
+        return requestId
+    },
+
+    processRecyclingResult(data: NpcRecyclingResultData) {
+        window.dispatchEvent(new CustomEvent('ui:npc-recycling-result', {detail: data}))
     },
 
     requestSale(npcId: number, items?: readonly NpcSaleOffer[]) {

@@ -32,13 +32,17 @@ export function cavernRandomizationConfig(settings?: CavernRandomization, areas:
     return {world, areas: ordered, key: JSON.stringify([world, ordered]), surfaceKey}
 }
 
-export function cavernWebLevelAt(config: CavernRandomizationConfig | undefined, x: number, z: number) {
-    if (!config) return DEFAULT_CAVERN_RANDOMIZATION.webs
+export function cavernLevelsAt(config: CavernRandomizationConfig | undefined, x: number, z: number) {
+    if (!config) return DEFAULT_CAVERN_RANDOMIZATION
     for (let i = config.areas.length - 1; i >= 0; i--) {
         const area = config.areas[i]
-        if (pointInArea(area.points, x, z)) return area.levels.webs
+        if (pointInArea(area.points, x, z)) return area.levels
     }
-    return config.world.webs
+    return config.world
+}
+
+export function cavernWebLevelAt(config: CavernRandomizationConfig | undefined, x: number, z: number) {
+    return cavernLevelsAt(config, x, z).webs
 }
 
 export function prepareCavernRandomization(config: CavernRandomizationConfig, width: number, depth: number, originX: number, originZ: number, padding: number) {

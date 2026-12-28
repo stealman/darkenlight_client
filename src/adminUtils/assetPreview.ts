@@ -8,7 +8,7 @@ import { AudioManager } from '@/babylon/audio/audioManager'
 import { BodySoundTypes, MonsterAttackSoundTypes } from '@/babylon/audio/combatSoundTypes'
 import type { Monster } from '@/babylon/monsters/monster'
 import { MonsterModel } from '@/babylon/monsters/monsterModel'
-import { KOBOLD_BOW, MonsterCodebook, MonsterGroups, MonsterTypes } from '@/babylon/monsters/codebook/monsterCodebook'
+import { MonsterCodebook, MonsterGroups, MonsterTypes } from '@/babylon/monsters/codebook/monsterCodebook'
 import { MonsterTemplate, MonsterTemplates } from '@/babylon/monsters/codebook/monsterTemplates'
 import { MonsterLoader } from '@/babylon/monsters/monsterLoader'
 import { WorldRenderer, SymmetricBlock } from '@/babylon/world/worldRenderer'
@@ -32,7 +32,9 @@ import { EquipManager } from '@/babylon/item/equipManager'
 import { lanternTool } from '@game/world/handTools'
 import { FROSTMERE_CAMP } from '@game/world/statics/frostmereCamp'
 import { WeaponModelsCb } from '@/babylon/item/codebook/weaponModelsCb'
-import { PrimitiveShieldModel, PrimitiveWeaponModels, registerMonsterEquipmentModels } from '@/babylon/item/codebook/monsterEquipmentModels'
+import { PaleShieldModel, PaleWeaponModels, PrimitiveShieldModel, PrimitiveWeaponModels, registerMonsterEquipmentModels } from '@/babylon/item/codebook/monsterEquipmentModels'
+import { MonsterBonesAnims } from '@/babylon/monsters/codebook/monsterBonesAnims'
+import { supportsPaleBow } from '@/babylon/monsters/paleBow'
 import { Renderer } from '@/babylon/scene/renderer'
 import { Lights } from '@/babylon/scene/lights'
 import type { MeshAnimation } from '@/babylon/animations/animation'
@@ -58,9 +60,13 @@ import { createEntranceSnowCoverMask } from '@/babylon/world/snowCoverMask'
 import { Settings } from '@/settings/settings'
 import { EquipSlotModelsCb } from '@/data/items/item'
 import { Arrow, ArrowsManager } from '@/babylon/world/arrowsManager'
-import { KOBOLD_HUNTER_ATTACK_MS, MONSTER_ATTACK_IMPACT_PROGRESS } from '@game/game/mechanics/constants'
+import { BOW_LIGHTNING_RELEASE_PROGRESS } from '@/babylon/gfx/weaponLightningEffect'
+import { ElementalWeaponImpactEffect } from '@/babylon/gfx/elementalWeaponEffect'
+import { ELEMENT_REFERENCE } from '@/data/items/weaponEffect'
+import { KOBOLD_HUNTER_ATTACK_MS, MONSTER_ATTACK_IMPACT_PROGRESS, PALE_GREATSWORD_ATTACK_MS,
+    PALE_MELEE_ATTACK_MS, PALE_WATCHER_ATTACK_MS, type DamageElement, type WeaponElementalDamage } from '@game/game/mechanics/constants'
 import type { RoofTileTone } from '@game/world/buildings/buildingAppearance'
-import type { createWeaponEffectsPreview } from './weaponEffectsPreview'
+import { enchantElements, type createWeaponEffectsPreview } from './weaponEffectsPreview'
 
 const wightPreviewTemplate = new MonsterTemplate(-60, 'wights', 'wight-new', 'wight-new.jpg', 'wight-new-normal',
     2.28, null, 1, MonsterTemplate.DEFAULT_SELECTED_EMISSIVE_STRENGTH, null, 'wight-new-metallic')
@@ -158,6 +164,9 @@ export async function installAssetPreview(
         <label hidden><input id="assetSizeComparison" type="checkbox" checked> Postava pro porovnání velikosti</label>
         <label hidden><input id="assetShornSheep" type="checkbox"> Ostříhaná ovce</label>
         <label class="admin-utils__field">Zbraň<select id="assetWeapon"></select></label>
+        <label class="admin-utils__field">Element zbraně<select id="assetWeaponElement">
+            <option value="auto">Podle monstra</option><option value="">Bez efektu</option>
+        </select></label>
         <label class="admin-utils__field">Štít<select id="assetShield"></select></label></div>
         <p id="assetError" role="status"></p>`
     panel.append(controls)
@@ -173,6 +182,8 @@ export async function installAssetPreview(
     const sizeComparison = get<HTMLInputElement>('assetSizeComparison')
     const shornSheep = get<HTMLInputElement>('assetShornSheep')
     const weapon = get<HTMLSelectElement>('assetWeapon')
+    const weaponElement = get<HTMLSelectElement>('assetWeaponElement')
+    for (const [key, name] of Object.entries(enchantElements)) weaponElement.add(new Option(name, key))
     const shield = get<HTMLSelectElement>('assetShield')
     const error = get<HTMLParagraphElement>('assetError')
     const bloodLust = get('bloodLust')
@@ -246,10 +257,20 @@ export async function installAssetPreview(
     let attackPreviewFrame = -1
     let bowPreviewFrame = -1
     let bowArrow: Arrow | undefined
+    let bowImpact: ElementalWeaponImpactEffect | undefined
+    let previewElement: WeaponElementalDamage | undefined
     const clearBowPreview = () => {
         bowArrow?.dispose()
         bowArrow = undefined
+        bowImpact?.onEnd()
+        bowImpact = undefined
         bowPreviewFrame = -1
+    }
+    const updateWeaponElement = () => {
+        weaponElement.disabled = !monster?.weaponEquipItem
+        const selected = weaponElement.value
+        previewElement = selected === 'auto' ? monster?.type.weapon?.elementalEffect
+            : selected ? {element: selected as DamageElement, percent: ELEMENT_REFERENCE} : undefined
     }
     let generation = 0
     const parent = new TransformNode('assetPreview', scene)
@@ -477,10 +498,16 @@ export async function installAssetPreview(
             ? target === monster.venomSpitAnim ? 'venomSpit' : monster.attackAnims.includes(target) ? monster.type.attackEffect : undefined
             : undefined
         const movementSpeed = monster?.getMovementAnimationSpeed(target) ?? 1
-        let speed = target && attackPreviewEffect ? getMonsterAttackAnimationSpeed(target, attackPreviewDuration) : movementSpeed
-        if (target && monster?.type === MonsterTypes.KOBOLD_HUNTER && target === monster.attackBowAnim) {
-            const aim = KOBOLD_HUNTER_ATTACK_MS * MONSTER_ATTACK_IMPACT_PROGRESS - 1000 * bowTargetX * monster.template.scale.x / Arrow.SPEED
-            speed = getMonsterAttackAnimationSpeed(target, aim, KOBOLD_BOW.release)
+        let speed = movementSpeed
+        if (target && monster?.type.bowTiming && target === monster.attackBowAnim) {
+            const duration = monster.type === MonsterTypes.PALE_WATCHER ? PALE_WATCHER_ATTACK_MS : KOBOLD_HUNTER_ATTACK_MS
+            const aim = duration * MONSTER_ATTACK_IMPACT_PROGRESS - 1000 * bowTargetX * monster.template.scale.x / Arrow.SPEED
+            speed = getMonsterAttackAnimationSpeed(target, aim, monster.type.bowTiming.release)
+        } else if (target && (attackPreviewEffect || target.meleeImpactOffset !== undefined)) {
+            const duration = monster?.type.group === MonsterGroups.PALE
+                ? (monster.weaponEquipItem?.type.id === EquipSlotModelsCb.PALE_GREATSWORD.modelId ? PALE_GREATSWORD_ATTACK_MS : PALE_MELEE_ATTACK_MS)
+                : attackPreviewDuration
+            speed = getMonsterAttackAnimationSpeed(target, duration)
         }
         if (attackPreviewEffect && monster && blend) {
             // A three-quarter view keeps both the fangs and the end of the short arc in frame.
@@ -498,7 +525,7 @@ export async function installAssetPreview(
         }
         if (blend && target && clips.some(([, clip]) => clip.running)) {
             clips.forEach(([, clip]) => {
-                if (clip !== target && clip.running) clip.fadeOut()
+                if (clip !== target && clip.running) clip.fadeOut(target, speed)
             })
             if (target.running) target.fadeIn()
             else target.start(true, speed, loop.checked)
@@ -507,6 +534,36 @@ export async function installAssetPreview(
         clips.forEach(([, clip]) => clip.stop())
         target?.start(false, speed, loop.checked)
     }
+    const refreshMonsterClips = (monster: MonsterModel) => {
+        const type = monster.type
+        const koboldRig = MonsterCodebook.usesKoboldRig(type.templateId)
+        const isBat = type.group === MonsterGroups.BATS
+        const isRat = type.group === MonsterGroups.GIANT_RATS
+        const isDeer = type.group === MonsterGroups.DEERS
+        const isWolf = type.group === MonsterGroups.WOLVES
+        const skeletonRig = monster.template.assetFolder === 'skeletons'
+        const availableClips: [string, MeshAnimation | undefined][] = [
+            [isBat ? 'Hover' : 'Idle', monster.weaponIdleAnim ?? monster.idleAnim],
+            ['Combat Idle', monster.combatIdleAnim],
+            [isBat ? 'Flight' : isDeer && !monster.runAnim ? 'Run' : isWolf ? 'Trot' : 'Walk', monster.walkAnim],
+            ['Run', monster.runAnim],
+            ...(isDeer ? [] : monster.attackAnims).map((clip, i): [string, MeshAnimation] => [
+                isRat || isBat || isWolf || koboldRig || skeletonRig
+                    ? clip.animation.name.replace(/_\d+$/, '')
+                    : 'Attack ' + (i + 1),
+                clip,
+            ]),
+            ...monster.spearAttackAnims.map((clip): [string, MeshAnimation] => [clip.animation.name.replace(/_\d+$/, ''), clip]),
+            ['Bow', monster.attackBowAnim],
+            ['Venom Spit', monster.venomSpitAnim],
+            [isRat ? 'Death Tuck' : isBat ? 'Fall' : koboldRig ? 'Fall Back' : 'Death', monster.deadAnim],
+            [isRat ? 'Death Splay' : 'Death 2', monster.alternateDeadAnim],
+        ]
+        clips = availableClips.filter((entry): entry is [string, MeshAnimation] => entry[1] != null)
+        animation.replaceChildren(...clips.map(([name], i) => new Option(name, String(i))))
+    }
+
+    let savedShield = ''
     const updateWeapon = () => {
         if (!monster?.rhandBone) return
         clearBowPreview()
@@ -519,12 +576,27 @@ export async function installAssetPreview(
         trailClip = null
         if (weapon.value) {
             const id = Number(weapon.value)
-            let grip = null
+            let grip = monster.type.group === MonsterGroups.PALE ? monster.type.weapon : null
             if (MonsterCodebook.usesKoboldRig(monster.type.templateId)) {
                 grip = !monster.type.weapon?.ids.includes(id) && monster.getRhandBone(id) === monster.rhandBone
                     ? MonsterTypes.KOBOLD.weapon : monster.type.weapon
             }
             MonsterCodebook.equipWeapon(monster, id, grip)
+        }
+        updateWeaponElement()
+        if (monster.type.templateId === MonsterTemplates.PALE_SOLDIER.id) {
+            if (!weapon.value) MonsterBonesAnims.setPaleSoldierWeapon(monster)
+            const twoHanded = Number(weapon.value) === EquipSlotModelsCb.PALE_GREATSWORD.modelId
+            if (twoHanded !== shield.disabled) {
+                if (twoHanded) savedShield = shield.value
+                shield.value = twoHanded ? '' : savedShield
+                shield.disabled = twoHanded
+                updateShield()
+            }
+            clips.forEach(([, clip]) => clip.stop())
+            refreshMonsterClips(monster)
+            animation.value = String(clips.findIndex(([, clip]) => clip === monster?.attackAnims[0]))
+            play()
         }
         equipmentEditor.refresh(monster)
     }
@@ -544,10 +616,14 @@ export async function installAssetPreview(
     }
     registerMonsterEquipmentModels(EquipManager.itemTypes, scene)
     weapon.add(new Option('Bez zbraně', ''))
+    const paleOptions = document.createElement('optgroup')
+    paleOptions.label = 'Pale'
+    weapon.add(paleOptions)
     for (const model of [...Object.values(WeaponModelsCb), ...PrimitiveWeaponModels]) {
         weapon.add(new Option(model.model, String(model.id)))
     }
     shield.add(new Option('Bez štítu', ''))
+    shield.add(new Option(PaleShieldModel.model, String(PaleShieldModel.id)))
     shield.add(new Option('shield', String(EquipSlotModelsCb.SHIELD.modelId)))
     shield.add(new Option(PrimitiveShieldModel.model, String(PrimitiveShieldModel.id)))
     const show = async (reset: boolean, roofTone?: RoofTileTone) => {
@@ -744,11 +820,6 @@ export async function installAssetPreview(
                 }
             } else {
                 const type = monsterType!
-                const koboldRig = MonsterCodebook.usesKoboldRig(type.templateId)
-                const isBat = type.group === MonsterGroups.BATS
-                const isRat = type.group === MonsterGroups.GIANT_RATS
-                const isDeer = type.group === MonsterGroups.DEERS
-                const isWolf = type.group === MonsterGroups.WOLVES
                 if (!MonsterLoader.monsterTemplates.has(type.templateId)) {
                     const template = type === wightPreviewType ? wightPreviewTemplate : Object.values(MonsterTemplates).find(v => v.id === type.templateId)!
                     await MonsterLoader.loadMonsterMesh(template)
@@ -769,35 +840,27 @@ export async function installAssetPreview(
                     }
                 }
                 bloodLust.hidden = !isLeader
-                const availableClips: [string, MeshAnimation | undefined][] = [
-                    [isBat ? 'Hover' : 'Idle', monster.idleAnim],
-                    ['Combat Idle', monster.combatIdleAnim],
-                    [isBat ? 'Flight' : isDeer && !monster.runAnim ? 'Run' : isWolf ? 'Trot' : 'Walk', monster.walkAnim],
-                    ['Run', monster.runAnim],
-                    ...(isDeer ? [] : monster.attackAnims).map((clip, i): [string, MeshAnimation] => [
-                        isRat || isBat || isWolf || koboldRig || MonsterCodebook.usesNewSkeletonAnimations(type.templateId)
-                            ? clip.animation.name.replace(/_\d+$/, '')
-                            : 'Attack ' + (i + 1),
-                        clip,
-                    ]),
-                    ...monster.spearAttackAnims.map((clip): [string, MeshAnimation] => [clip.animation.name.replace(/_\d+$/, ''), clip]),
-                    ['Bow', monster.attackBowAnim],
-                    ['Venom Spit', monster.venomSpitAnim],
-                    [isRat ? 'Death Tuck' : isBat ? 'Fall' : koboldRig ? 'Fall Back' : 'Death', monster.deadAnim],
-                    [isRat ? 'Death Splay' : 'Death 2', monster.alternateDeadAnim],
-                ]
-                clips = availableClips.filter((entry): entry is [string, MeshAnimation] => entry[1] != null)
-                animation.replaceChildren(...clips.map(([name], i) => new Option(name, String(i))))
+                refreshMonsterClips(monster)
                 if (type === MonsterTypes.SKELETON_FIGHTER) {
                     animation.value = String(clips.findIndex(([, clip]) => clip === monster?.attackAnims[0]))
                 }
                 weapon.disabled = !monster.rhandBone
+                const paleVariants = MonsterGroups.PALE.getAllTypes().filter(pale => pale.templateId === type.templateId)
+                const matching = PaleWeaponModels.filter(model => paleVariants.some(pale => pale.weapon?.ids.includes(model.id)))
+                paleOptions.replaceChildren(...matching.map(model => new Option(model.model, String(model.id))))
+                paleOptions.hidden = !matching.length
                 weapon.value = String(monster.weaponEquipItem?.type.id ?? '')
-                shield.disabled = !monster.lhandBone
+                weaponElement.value = 'auto'
+                updateWeaponElement()
+                const twoHanded = monster.weaponEquipItem?.type.id === EquipSlotModelsCb.PALE_GREATSWORD.modelId
+                shield.disabled = !monster.lhandBone || twoHanded
+                savedShield = twoHanded ? String(PaleShieldModel.id) : ''
                 shield.value = String(monster.shieldEquipItem?.type.id ?? '')
                 equipmentEditor.refresh(monster)
                 play()
                 if (type === MonsterTypes.KOBOLD_HUNTER) camera.alpha = -Math.PI * .33
+                // In the relaxed pose a frontal view lines up the bowstring with the limbs.
+                else if (type === MonsterTypes.PALE_WATCHER) camera.alpha = -Math.PI * .45
                 else if (isKobold || isLeader || sizeComparison.checked) camera.alpha = -Math.PI * .28
                 sizeComparison.parentElement!.hidden = allies.length > 0
                 shornSheep.checked = false
@@ -880,6 +943,10 @@ export async function installAssetPreview(
         play()
     }
     weapon.onchange = updateWeapon
+    weaponElement.onchange = () => {
+        updateWeaponElement()
+        play()
+    }
     shield.onchange = updateShield
     sizeComparison.onchange = () => void updateSizeComparison()
     shornSheep.onchange = () => {
@@ -940,12 +1007,19 @@ export async function installAssetPreview(
         clips.forEach(([, clip]) => clip.onAnimFrame())
         const clip = clips[Number(animation.value)]?.[1]
         const item = monster.weaponEquipItem
-        if (weaponTrail.checked && item?.type.cbData.weaponTipPosition && clip?.running
-            && (monster.attackAnims.includes(clip) || monster.spearAttackAnims.includes(clip))) {
-            const frame = clip.actualFrame % (clip.toFrame - clip.fromFrame)
-            if (trailClip !== clip || frame < trailFrame) item.setWeaponTrailEnabled(true)
+        const melee = clip?.running && (monster.attackAnims.includes(clip) || monster.spearAttackAnims.includes(clip))
+        const localFrame = clip?.running ? clip.actualFrame % (clip.toFrame - clip.fromFrame) : 0
+        const element = clip && (clip === monster.deadAnim || clip === monster.alternateDeadAnim) ? undefined : previewElement
+        let charge: number | undefined
+        if (melee && element) {
+            const duration = clip.meleeImpactOffset === undefined ? clip.toFrame - clip.fromFrame
+                : clip.meleeImpactOffset / MONSTER_ATTACK_IMPACT_PROGRESS
+            if (localFrame <= duration) charge = localFrame / duration
+        }
+        if (weaponTrail.checked && item?.type.cbData.weaponTipPosition && melee) {
+            if (trailClip !== clip || localFrame < trailFrame) item.setWeaponTrailEnabled(true)
             trailClip = clip
-            trailFrame = frame
+            trailFrame = localFrame
         } else if (trailClip) {
             item?.setWeaponTrailEnabled(false)
             trailClip = null
@@ -966,21 +1040,48 @@ export async function installAssetPreview(
                 bloodLustEffect.update(elapsed, remaining, symbol(), after.value === 'feet')
             }
         }
-        if (monster.type === MonsterTypes.KOBOLD_HUNTER && clip?.running && clip === monster.attackBowAnim
-            && item && item.bone === monster.bowRhandBone) {
-            const frame = clip.fromFrame + clip.actualFrame % (clip.toFrame - clip.fromFrame)
+        const bow = monster.type.bowTiming
+        const now = Date.now()
+        if (bow && clip?.running && clip === monster.attackBowAnim && item
+            && (monster.type === MonsterTypes.PALE_WATCHER ? supportsPaleBow(item.type.id) : item.bone === monster.bowRhandBone)) {
+            const frame = clip.fromFrame + localFrame
             if (frame < bowPreviewFrame) clearBowPreview()
-            if (bowPreviewFrame < KOBOLD_BOW.grab && frame >= KOBOLD_BOW.grab) {
+            if (frame <= bow.release) charge = localFrame / (bow.release - clip.fromFrame) * BOW_LIGHTNING_RELEASE_PROGRESS
+            // Keep the particle lead-in synchronized to the animation even when preview frames are slow.
+            const releaseAt = now + Math.max(0, bow.release - frame) / (clip.speed * .06)
+            if (bowPreviewFrame < bow.grab && frame >= bow.grab) {
                 if (ArrowsManager.mesh?.getScene() !== scene) ArrowsManager.initialize()
-                const pos = Vector3.TransformCoordinates(new Vector3(bowTargetX, .41, 0), monster.node.getWorldMatrix())
-                const target = {pos, getModelHeight: () => 1.4}
-                bowArrow = new Arrow(monster.parent, target, Infinity, undefined, false)
-                bowArrow.assignHandNode(monster.lhandNode, KOBOLD_BOW.arrowScale, 'world')
+                const target = element && comparison?.model?.isEnabled()
+                    ? {pos: comparison.node.getAbsolutePosition().clone(), getModelHeight: () => 2}
+                    : {pos: Vector3.TransformCoordinates(new Vector3(bowTargetX, .41, 0), monster.node.getWorldMatrix()), getModelHeight: () => 1.4}
+                bowArrow = new Arrow(monster.parent, target, releaseAt, undefined, false, undefined, element)
+                bowArrow.assignHandNode(monster.lhandNode, bow.arrowScale, 'world', bow.lengthScale)
             }
-            if (bowPreviewFrame < KOBOLD_BOW.release && frame >= KOBOLD_BOW.release) bowArrow?.startFlying()
+            if (bowArrow && !bowArrow.startedFlying) bowArrow.flyStartTime = releaseAt
             bowPreviewFrame = frame
         }
-        bowArrow?.onFrame(Date.now(), Renderer.animationSpeedRatio / 60)
+        const combatOnly = monster.type.weapon?.elementOnlyInCombat && weaponElement.value === 'auto'
+        const combatPose = melee || (clip?.running && (clip === monster.combatIdleAnim || clip === monster.attackBowAnim))
+        item?.setWeaponEffect(!combatOnly || combatPose ? element : undefined, charge)
+        if (bowArrow) {
+            bowArrow.onFrame(now, bowArrow.startedFlying ? Renderer.animationSpeedRatio / 60 : 0)
+            if (bowArrow.disposed) {
+                if (element && bowArrow.startedFlying) {
+                    const pos = bowArrow.endPosFixed
+                    const target = {id: -1, pos, insideView: true, getModelHeight: () => 0, getBoxSize: () => 0,
+                        getEffectAnchorNode: () => null, isEffectVisible: () => true}
+                    bowImpact = new ElementalWeaponImpactEffect(scene, target, bowArrow.startPosFixed, element,
+                        bowArrow.getLightningOrigin(), () => monsterGround?.position.y)
+                    bowImpact.onStart(now)
+                }
+                bowArrow = undefined
+            }
+        }
+        if (bowImpact?.isFinished(now)) {
+            bowImpact.onEnd()
+            bowImpact = undefined
+        }
+        bowImpact?.onUpdate(now)
         if (clip?.running && attackPreviewEffect) {
             const length = clip.toFrame - clip.fromFrame
             const frame = clip.actualFrame % length

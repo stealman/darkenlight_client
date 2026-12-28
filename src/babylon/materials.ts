@@ -1,8 +1,8 @@
 import { SharedShadowDepthWrapper } from '@/babylon/scene/lighting/sharedShadowDepthWrapper'
 import {
     Scene,
-    Color3, Color4, Constants, ShaderMaterial,
-    Texture, Vector2, PBRMaterial, StandardMaterial, SpotLight, Vector3,
+    Color3, Color4, ShaderMaterial,
+    Texture, Vector2, PBRMaterial, SpotLight, Vector3,
 } from '@babylonjs/core'
 import { PBRCustomMaterial } from '@babylonjs/materials'
 import { createSwingMaterial } from '@/babylon/gfx/weaponSwingTrail'
@@ -31,10 +31,10 @@ export const Materials = {
     blockMatTrans: null as PBRCustomMaterial | null,
 
     staticSurfaceMaterial: null as PBRCustomMaterial | null,
-    arrowTrailMaterial: null as StandardMaterial | null,
     weaponTrailMaterial: null as ShaderMaterial | null,
     compactWeaponTrailMaterial: null as ShaderMaterial | null,
     powerStrikeWeaponTrailMaterial: null as ShaderMaterial | null,
+    arrowTrailMaterial: null as ShaderMaterial | null,
     preciseShotArrowTrailMaterial: null as ShaderMaterial | null,
 
     initialize(scene: Scene) {
@@ -120,11 +120,15 @@ export const Materials = {
             effect?.setFloat('staticSurfacePlayerLightStrength', personalLight?.isEnabled()
                 ? Math.min(personalLight.intensity / 3.5, 1) : 0)
         })
-        this.arrowTrailMaterial = this.createArrowTrailMaterial(scene)
+        this.initializeTrails(scene)
+    },
+
+    initializeTrails(scene: Scene) {
         this.weaponTrailMaterial = createSwingMaterial(scene, 'swordTrailMat', new Color4(.72, .86, 1, .77))
         this.compactWeaponTrailMaterial = createSwingMaterial(scene, 'compactWeaponTrailMat', new Color4(.78, .87, 1, .56))
         this.powerStrikeWeaponTrailMaterial = createSwingMaterial(scene, 'powerStrikeWeaponTrailMat', new Color4(1, .53, .17, .78))
-        this.preciseShotArrowTrailMaterial = this.createPreciseShotArrowTrailMaterial(scene)
+        this.arrowTrailMaterial = createSwingMaterial(scene, 'arrowTrailMat', new Color4(1, 1, 1, .42), 'arrow')
+        this.preciseShotArrowTrailMaterial = createSwingMaterial(scene, 'preciseShotArrowTrailMat', new Color4(1, .53, .17, .65), 'arrow')
     },
 
     createBlockMat1(scene: Scene, prism = false): PBRCustomMaterial {
@@ -177,14 +181,6 @@ export const Materials = {
         return material
     },
 
-    createArrowTrailMaterial(scene: Scene): StandardMaterial {
-        const mat = new StandardMaterial('arrowTrailMat', scene)
-        mat.disableLighting = true
-        mat.emissiveColor = new Color3(1, 1, 1)
-        mat.alpha = 0.25
-        return mat
-    },
-
     createBlockMatTrans(scene: Scene): PBRCustomMaterial {
         const material = this.getPBRCustomMaterial(scene, "sym_block_mats_trans", this.BASE_PATH, 'block_materials_trans.png', 1 / 16, 1 / 16, false)
         const texture = material.albedoTexture as Texture
@@ -198,34 +194,6 @@ export const Materials = {
         material.backFaceCulling = false
         material.needDepthPrePass = true
         return material
-    },
-
-    createPreciseShotArrowTrailMaterial(scene: Scene): ShaderMaterial {
-        const mat = new ShaderMaterial('preciseShotArrowTrailMat', scene, {
-            vertexSource: `
-                precision highp float;
-                attribute vec3 position;
-                attribute vec2 uv;
-                uniform mat4 worldViewProjection;
-                varying float vAlongTrail;
-                void main() {
-                    vAlongTrail = uv.y;
-                    gl_Position = worldViewProjection * vec4(position, 1.);
-                }`,
-            fragmentSource: `
-                precision highp float;
-                varying float vAlongTrail;
-                void main() {
-                    vec3 amber = vec3(1., .53, .20);
-                    vec3 ivory = vec3(1., .97, .80);
-                    vec3 tint = mix(amber, ivory, smoothstep(.35, .98, vAlongTrail));
-                    float opacity = smoothstep(.30, 1., vAlongTrail) * .88;
-                    gl_FragColor = vec4(tint, opacity);
-                }`,
-        }, {attributes: ['position', 'uv'], uniforms: ['worldViewProjection'], needAlphaBlending: true})
-        mat.alphaMode = Constants.ALPHA_ADD
-        mat.disableDepthWrite = true
-        return mat
     },
 
     getPBRMaterial(scene: Scene, name: string, pathToAlbedo: string | null, hasAlpha: boolean = false, invertY: boolean, options: PBRBasicAtts, pathToEmissive: string | null = null): PBRMaterial {

@@ -193,7 +193,8 @@
             />
 
             <template v-else-if="selectedFeature?.type === 'crafting'">
-                <div v-if="craftingCategories.length" class="npc-crafting-categories">
+                <NpcSellPanel v-if="recycling && npcData" :npc-id="npcData.id" recycling @back="recycling = false" />
+                <div v-else-if="craftingCategories.length" class="npc-crafting-categories">
                     <button
                         v-for="category in craftingCategories"
                         :key="category"
@@ -205,6 +206,12 @@
                             <img :src="craftingCategoryIcons[category] ?? '/images/icons/buttons/btn_backpack.png'" width="128" height="128" alt="" />
                         </span>
                         <span class="ui-text-gradient">{{ getCategoryLabel(category) }}</span>
+                    </button>
+                    <button v-if="selectedFeature.recycling" class="npc-crafting-category" type="button" @click="recycling = true">
+                        <span class="item-icon-frame npc-crafting-icon">
+                            <img src="/images/items/recycling.png" width="128" height="128" alt="" />
+                        </span>
+                        <span class="ui-text-gradient">{{ t('vendor.recycling') }}</span>
                     </button>
                 </div>
                 <div v-else class="npc-use-empty-state">{{ t('vendor.emptyCategory') }}</div>
@@ -325,6 +332,7 @@ type VendorPricePreview = {
 type TrainerTab = 'newSkills' | 'promotion'
 
 const dialogVisible = ref(false)
+const recycling = ref(false)
 const enchantingService = ref<'purification' | 'enchanting' | 'essenceMerge' | null>(null)
 const purificationDialog = ref<InstanceType<typeof NpcPurificationDialog> | null>(null)
 const npcData = ref<NpcUseData | null>(null)
@@ -477,6 +485,7 @@ const getPreferredVendorCategory = () => {
 }
 
 const selectFeature = (feature: NpcUseFeatureData, remember: boolean = true) => {
+    recycling.value = false
     if (feature.type !== 'chat') {
         openTopic.value = null
         if (pendingReply.value === 'chat') pendingReply.value = null

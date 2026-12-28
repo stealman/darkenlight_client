@@ -8,6 +8,7 @@ const enchantmentColors = loadTsWithStubs('src/data/items/enchantmentColors.ts')
 const messages = JSON.parse(readFileSync(join(__dirname, '../src/i18n/locales/en_items.json'), 'utf8'))
 const t = key => key.split('.').reduce((value, part) => value?.[part], messages) ?? key
 const {Item, getOpenEnchantSlots, magicWeaponModels} = loadTsWithStubs('src/data/items/item.ts', {
+    '@game/world/equipmentDecorations': loadTsWithStubs('../../server/darkenlight_server/src/world/equipmentDecorations.ts'),
     '@/i18n': {t},
     './weaponEffect': loadTsWithStubs('src/data/items/weaponEffect.ts'),
     '@game/character/items/codebook/armorsCodebook': loadTsWithStubs('../../server/darkenlight_server/src/character/items/codebook/armorsCodebook.ts'),
@@ -103,7 +104,7 @@ test('inventory and vendor list power and wand speed first, with only elemental 
             '@/data/items/item': {getItemRarity: () => null},
             '@/i18n': {getLocale: () => locale, t: key => key.split('.').reduce((value, part) => value[part], labels)},
             '@game/game/mechanics/constants': loadTsWithStubs('../../server/darkenlight_server/src/game/mechanics/constants.ts'),
-            '@game/game/spells/spellTiming': {WAND_CASTING_SPEED_BONUS: 20},
+            '@game/game/spells/spellTiming': loadTsWithStubs('../../server/darkenlight_server/src/game/spells/spellTiming.ts'),
         })
         assert.deepEqual(getWeaponMagicStats({atts: {}, wCat: 'MACE'}), [])
         const perfect = {atts: {matk: 12 * 1.15, qual: 98}, wCat: 'WAND'}
@@ -123,7 +124,7 @@ test('inventory and vendor list power and wand speed first, with only elemental 
             const inventory = getItemTooltipData({cbType: 'W', name: cb.name, atts: new Map(Object.entries(atts)), weaponCategory: cb.category})
             const stats = [{label: labels.character.magicPower, value: String(cb.magicPower)}]
             const percent = locale === 'cs' ? '+20\u00a0%' : '+20%'
-            if (cb.category === 'WAND') stats.push({label: labels.character.magicSpeed, value: percent})
+            if (cb.category === 'WAND') stats.push({label: labels.character.magicSpeed, value: locale === 'cs' ? '+30\u00a0%' : '+30%'})
             assert.deepEqual(inventory.weaponMagicStats, stats)
             assert.equal(inventory.weaponSpeed, 900)
             assert.deepEqual(vendor, inventory)

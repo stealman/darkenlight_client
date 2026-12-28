@@ -126,7 +126,8 @@ export const StoryManager = {
     conversation,
     awaitingReply,
     passageRestriction,
-    interactionBlocked: computed(() => finishingEscape.value || conversation.value !== null || passageRestriction.value !== null),
+    interactionBlocked: computed(() => finishingEscape.value || conversation.value !== null
+        || passageRestriction.value !== null || MyPlayer.teleportPrompt.value !== null),
 
     showPassageRestriction(reason: StoryPassageRestriction | null) {
         MyPlayer.stopMovementForTeleport()

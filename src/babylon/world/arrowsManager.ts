@@ -10,8 +10,8 @@ import {
     Vector3,
     TransformNode,
     Quaternion,
-    TrailMesh,
 } from '@babylonjs/core'
+import { WeaponSwingTrail } from '@/babylon/gfx/weaponSwingTrail'
 import { trackSpellGlowMesh, untrackSpellGlowMesh } from '@/babylon/gfx/spellGlowLayer'
 import { Renderer } from '@/babylon/scene/renderer'
 import type { Attackable } from '@/GameManager'
@@ -269,8 +269,8 @@ export class Arrow {
     private useWorldHandScale = false
 
     meshInstance: InstancedMesh | null = null
-    trail: TrailMesh | null = null
-    trailTip: TransformNode | null = null
+    trail: WeaponSwingTrail | null = null
+    private readonly trailTail = Vector3.Zero()
     effectTip: TransformNode | null = null
     fireParticles: ParticleSystem | null = null
     smokeParticles: ParticleSystem | null = null
@@ -299,8 +299,6 @@ export class Arrow {
     endPosFixed = Vector3.Zero()
     lastPos = Vector3.Zero()
     private readonly flightDirection = Vector3.Zero()
-    private readonly flightRotation = Quaternion.Identity()
-    private readonly arrowRotationFix = Quaternion.RotationAxis(Vector3.Right(), -Math.PI / 2)
     hasEffect = false
     preciseShot: boolean
 
@@ -320,10 +318,6 @@ export class Arrow {
             this.meshInstance!.isVisible = true
             this.meshInstance!.position = Vector3.Zero()
 
-            this.trailTip = new TransformNode('arrowTrailTip', Renderer.scene)
-            this.trailTip.parent = this.meshInstance
-            this.trailTip.position.y = preciseShot ? -0.55 : -1
-
             if (this.hasEffect) {
                 this.createArrowEffect()
             }
@@ -334,13 +328,14 @@ export class Arrow {
         this.arcHeight = Math.min(2, Math.max(0.2, dist / 12))
     }
 
-    assignHandNode(handNode: TransformNode, scale = 1, scaleSpace: 'local' | 'world' = 'local') {
+    assignHandNode(handNode: TransformNode, scale = 1, scaleSpace: 'local' | 'world' = 'local', nockedLengthScale?: number) {
         this.handNode = handNode
         this.useWorldHandScale = scaleSpace === 'world'
         if (!this.meshInstance) return
         if (this.useWorldHandScale) {
             this.meshInstance.parent = null
-            this.meshInstance.scaling.setAll(scale)
+            this.meshInstance.scaling.set(scale, nockedLengthScale ?? scale, scale)
+            this.nockOffset = nockedLengthScale ? 0.75 * nockedLengthScale : 0
             this.updateWorldHandPose()
         } else {
             this.meshInstance.parent = handNode
@@ -348,18 +343,23 @@ export class Arrow {
         }
     }
 
+    private nockOffset = 0
+
     private updateWorldHandPose() {
         if (!this.useWorldHandScale || !this.meshInstance) return
         // Follow the hand without inheriting the animated rig's scale.
         const rotation = this.meshInstance.rotationQuaternion!
         this.handNode.computeWorldMatrix(true).decompose(undefined, rotation, this.meshInstance.position)
         rotation.normalize()
+        // The shaft is centered on its origin. Keep its tail at the drawing fingers.
+        if (this.nockOffset) {
+            this.flightDirection.set(0, this.nockOffset, 0).rotateByQuaternionToRef(rotation, this.flightDirection)
+            this.meshInstance.position.addInPlace(this.flightDirection)
+        }
     }
 
     startFlying() {
         if (!this.meshInstance) return
-
-        if (!this.trailTip) return
 
         // Sample the hand before detaching the arrow.
         this.updateWorldHandPose()
@@ -367,8 +367,9 @@ export class Arrow {
         this.startPos = this.meshInstance.getAbsolutePosition().clone()
         this.currentPos = this.startPos.clone()
 
-        // detach from hand
+        // A mirrored hand can leave the shaft pointing backwards after detaching.
         this.meshInstance.setParent(null, true)
+        this.meshInstance.scaling.y = Math.abs(this.meshInstance.scaling.y)
         this.currentPos.copyFrom(this.meshInstance.position)
         this.startedFlying = true
 
@@ -391,26 +392,27 @@ export class Arrow {
             this.flightDirection.y += 4 * this.arcHeight * arcHeightMultiplier
             if (this.flightDirection.lengthSquared() > 0.0000001) {
                 this.flightDirection.normalize()
-                Quaternion.FromLookDirectionLHToRef(this.flightDirection, Vector3.UpReadOnly, this.flightRotation)
-                this.flightRotation.multiplyToRef(this.arrowRotationFix, this.meshInstance.rotationQuaternion!)
+                Quaternion.FromUnitVectorsToRef(Vector3.UpReadOnly, this.flightDirection, this.meshInstance.rotationQuaternion!)
             }
         }
 
-        // Seed the trail at the flight pose, never at the cached hand pose.
-        this.meshInstance.computeWorldMatrix(true)
-        if (this.preciseShot) this.trailTip.rotation.x = Math.PI / 2
-        this.trailTip.computeWorldMatrix(true)
-        this.trail = new TrailMesh('arrowTrail', this.trailTip, Renderer.scene,
-            this.preciseShot ? 0.24 : 0.35, this.preciseShot ? 22 : 75, false)
+        // Match the original 60 Hz trail lengths independently of frame rate.
+        const trailDuration = (this.preciseShot ? 22 : 75) * 1000 / 60
+        this.trail = new WeaponSwingTrail(Renderer.scene, 24, trailDuration, 'arrowTrail')
         this.trail.material = this.preciseShot ? Materials.preciseShotArrowTrailMaterial : Materials.arrowTrailMaterial
-        this.trail.reset()
-        this.trail.start()
+        this.trail.setEnabled(true)
+        this.sampleTrail()
         this.startArrowEffect()
         if (this.preciseShot) {
-            this.trail.isPickable = false
             trackSpellGlowMesh(this.trail)
             this.startPreciseShotEffect()
         }
+    }
+
+    private sampleTrail() {
+        const world = this.meshInstance!.computeWorldMatrix(true)
+        Vector3.TransformCoordinatesFromFloatsToRef(0, this.preciseShot ? -0.55 : -0.75, 0, world, this.trailTail)
+        this.trail!.sampleProjectile(this.flightTime * 1000, this.trailTail, this.flightDirection, this.preciseShot ? 0.32 : 0.24)
     }
 
     onFrame(time: number, timeRate: number) {
@@ -445,10 +447,10 @@ export class Arrow {
 
             const dir = this.flightDirection
             this.currentPos.subtractToRef(this.lastPos, dir)
-            if (dir.lengthSquared() > 0.0000001) {
+            const moved = dir.lengthSquared() > 0.0000001
+            if (moved) {
                 dir.normalize()
-                Quaternion.FromLookDirectionLHToRef(dir, Vector3.UpReadOnly, this.flightRotation)
-                this.flightRotation.multiplyToRef(this.arrowRotationFix, this.meshInstance.rotationQuaternion!)
+                Quaternion.FromUnitVectorsToRef(Vector3.UpReadOnly, dir, this.meshInstance.rotationQuaternion!)
             }
 
             this.lastPos.copyFrom(this.currentPos)
@@ -457,12 +459,13 @@ export class Arrow {
                 this.dispose()
                 return
             }
+            if (moved) this.sampleTrail()
         }
 
         if (this.weaponEffect && Renderer.scene && time >= this.flyStartTime - Arrow.FIRE_EFFECT_LEAD_TIME_MS) {
             const tip = this.elementalEmitter ??= Vector3.Zero()
             const base = this.elementalBase ??= Vector3.Zero()
-            const world = this.meshInstance.computeWorldMatrix(true)
+            const world = this.startedFlying ? this.meshInstance.getWorldMatrix() : this.meshInstance.computeWorldMatrix(true)
             Vector3.TransformCoordinatesFromFloatsToRef(0, 0.7, 0, world, tip)
             Vector3.TransformCoordinatesFromFloatsToRef(0, 0.09, 0, world, base)
             const progress = this.startedFlying
@@ -509,14 +512,8 @@ export class Arrow {
 
         if (this.trail) {
             if (this.preciseShot) untrackSpellGlowMesh(this.trail)
-            this.trail.stop()
             this.trail.dispose()
             this.trail = null
-        }
-
-        if (this.trailTip) {
-            this.trailTip.dispose()
-            this.trailTip = null
         }
 
         if (this.meshInstance) {
@@ -553,7 +550,7 @@ export class Arrow {
         const count = Settings.isDetalLevelLow() ? 6 : 12
         const sparks = new ParticleSystem('preciseShotLaunch', count, Renderer.scene)
         sparks.particleTexture = new Texture('images/gfx/flare-rect.png', Renderer.scene)
-        sparks.emitter = this.trailTip!.absolutePosition.clone()
+        sparks.emitter = this.trailTail.clone()
         sparks.minEmitBox.set(-0.06, -0.06, -0.06)
         sparks.maxEmitBox.set(0.06, 0.06, 0.06)
         const recoil = this.flightDirection.scale(-1)

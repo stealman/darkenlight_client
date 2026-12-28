@@ -4,7 +4,7 @@ const {loadTsWithStubs} = require('./loadTsWithStubs.cjs')
 const names = require('../src/i18n/locales/cs_monsters.json')
 
 test('bestiary shows only recorded kills, grouped by category with a single guard portrait', () => {
-    const {bestiaryRows} = loadTsWithStubs('src/data/monsterCatalog.ts', {
+    const {bestiaryRows, bestiaryMonsters} = loadTsWithStubs('src/data/monsterCatalog.ts', {
         vue: require('vue'),
         '@/i18n': {getLocale: () => 'cs', t: key => key.split('.').at(-1)},
         '@/i18n/locales/cs_monsters.json': {default: names},
@@ -25,7 +25,10 @@ test('bestiary shows only recorded kills, grouped by category with a single guar
         {type: 70, icon: '70', name: names[70], count: 2, locations: ['Lake'], powerRatio: .5},
         {type: 72, icon: '72', name: names[72], count: 1},
     ])
-    for (const icon of [...Object.keys(names), rows[1].monsters[0].icon]) {
+    const kills = Object.keys(names).map(type => ({type: Number(type), count: 1}))
+    const portraits = bestiaryMonsters({kills})
+    assert.deepEqual(portraits.filter(mob => [4, 6, 7, 8].includes(mob.type)).map(mob => mob.icon), ['4', '4', '4', '4'])
+    for (const icon of [...portraits.map(mob => mob.icon), rows[1].monsters[0].icon]) {
         assert.ok(require('node:fs').existsSync(require('node:path').join(__dirname, '../public/images/monsters', icon + '.png')), icon)
     }
 })

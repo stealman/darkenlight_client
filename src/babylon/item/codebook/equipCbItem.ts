@@ -1,4 +1,11 @@
-import { Vector2, Vector3, type BoundingBox } from '@babylonjs/core'
+import { BoundingBox, Matrix, Vector2, Vector3 } from '@babylonjs/core'
+
+// Local weapon coordinates before the equipment transforms are baked into the mesh.
+export function bounds(minimum: [number, number, number], maximum: [number, number, number], rotationZ = 0) {
+    return new BoundingBox(new Vector3(...minimum), new Vector3(...maximum), Matrix.RotationZ(rotationZ))
+}
+
+export const bowGripBounds = bounds([-0.1955, -0.221, -0.0935], [0.1955, 0.221, 0.0935])
 
 export class EquipCbItem {
     id: number

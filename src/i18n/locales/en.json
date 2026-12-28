@@ -57,6 +57,12 @@
     "editNpc": "Edit character",
     "editBot": "Edit bot"
   },
+  "teleport": {
+    "question": "Do you want to enter this area?",
+    "enter": "Enter",
+    "stay": "Stay here",
+    "remember": "Don’t ask again"
+  },
   "campfireWait": {
     "now": "Now",
     "after": "After waiting",
@@ -489,6 +495,7 @@
     "npcUseOutOfRange": "You are too far away from this NPC",
     "npcUseBlocked": "A wall blocks the way",
     "npcPurchaseUnavailable": "This item is not available from this NPC",
+    "npcRecyclingUnavailable": "Recycling failed. Check the selected items.",
     "npcSaleUnavailable": "The sale could not be completed. Check the selected items and their prices.",
       "notEnoughGold": "You do not have enough gold",
       "itemBrokenCannotEquip": "You must repair this broken item first",
@@ -522,6 +529,13 @@
     "saleSelection": "For sale",
     "saleTotal": "You receive",
     "confirmSale": "Sell items",
+    "recycling": "Recycling",
+    "recyclingReceived": "Received",
+    "recyclingHint": "Select weapons or armor from your backpack to recover 25% of the base material.",
+    "recyclingEmpty": "Your backpack has no items to recycle.",
+    "confirmRecycling": "Recycle",
+    "addToRecycling": "Add {item} to recycling for {reward}",
+    "removeFromRecycling": "Remove {item} from recycling for {reward}",
     "addToSale": "Add to sale: {item} for {price} gold",
     "removeFromSale": "Remove from sale: {item} for {price} gold",
     "equipment": "Equipment",
