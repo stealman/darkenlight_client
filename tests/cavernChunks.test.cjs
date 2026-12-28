@@ -1586,7 +1586,7 @@ test('GM caverns load live spider spawn definitions with the spawn panel closed'
     GMSpawns.ensureCavernSpawns(world)
     GMSpawns.ensureCavernSpawns(world)
     assert.equal(requests.length, 1)
-    const spider = {id: 1, x: 70, z: 42, mobGrpId: 60, mobTypeId: 81, spawnRange: 2, maxCount: 2, count: 0}
+    const spider = {id: 1, x: 70, z: 42, mobGrpId: 60, mobs: [{type: 81, count: 2}], spawnRange: 2, maxCount: 2, count: 0}
     GMSpawns.consumeAllSpawns(1, [spider])
     assert.equal(refreshes.length, 0)
     GMSpawns.consumeAllSpawns(2, [spider])

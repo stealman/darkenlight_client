@@ -4,6 +4,7 @@ export interface CavernWorldSpawn {
     x: number
     z: number
     grp?: number
+    mobs?: {type: number, count: number}[]
     mtp?: number
     spr?: number
     ct?: number

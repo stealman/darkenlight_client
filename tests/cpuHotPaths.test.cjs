@@ -1855,7 +1855,7 @@ test('idle monster preparation combines nearby live entities and current world s
     const types = [1, 2, 3, 4].map(id => ({id, templateId: id, group: {id: id < 3 ? 10 : 20}}))
     const localWorldMaps = new Map([[1, {}], [2, {}]])
     const localMonsterSpawns = new WeakMap([
-        [localWorldMaps.get(1), [{x: 40, z: 50, grp: 10}, {x: 500, z: 100, mtp: 4}]],
+        [localWorldMaps.get(1), [{x: 40, z: 50, grp: 10}, {x: 49, z: 50, grp: 20, mobs: [{type: 3, count: 2}]}, {x: 500, z: 100, mtp: 4}]],
         [localWorldMaps.get(2), [{x: 49, z: 50, mtp: 4}]],
     ])
     const calls = []

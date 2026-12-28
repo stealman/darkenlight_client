@@ -1,4 +1,4 @@
-import { ref } from 'vue'
+import { ref, type Raw } from 'vue'
 import { Connector } from '@/network/connector'
 import { GMLoadSpawns, GMSpawnAction } from '@/network/messages'
 import { Color3, InstancedMesh, LinesMesh, MeshBuilder, Vector3 } from '@babylonjs/core'
@@ -14,9 +14,11 @@ import type { GMSpawnStatusData } from '@/network/messageIfs'
 const copyRequestPrefix = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`
 let copyRequestSequence = 0
 
+type SpawnMob = {type: number, count: number}
+
 function spawnSettings(spawn: Spawn) {
-    const {mobGrpId, mobTypeId, maxCount, respawnDays, respawnHours, spawnRange, aggroRange, pursueRange} = spawn
-    return {mobGrpId, mobTypeId, maxCount, respawnDays, respawnHours, spawnRange, aggroRange, pursueRange}
+    const {mobGrpId, mobs, maxCount, respawnDays, respawnHours, spawnRange, aggroRange, pursueRange} = spawn
+    return {mobGrpId, mobs: mobs.map(mob => ({...mob})), maxCount, respawnDays, respawnHours, spawnRange, aggroRange, pursueRange}
 }
 
 export const GMSpawns = {
@@ -26,7 +28,7 @@ export const GMSpawns = {
     selectedSpawn: ref<Spawn | null>(null),
     selectedSpawnAction: ref<string>(''),
     createSettings: {
-        mobGrpId: 1, mobTypeId: 0, maxCount: 3, respawnDays: 0, respawnHours: 0,
+        mobGrpId: 1, mobs: [] as SpawnMob[], maxCount: 3, respawnDays: 0, respawnHours: 0,
         spawnRange: 4, aggroRange: 5, pursueRange: 30,
     },
     pendingCopy: null as {requestId: string, worldId: number} | null,
@@ -36,7 +38,7 @@ export const GMSpawns = {
     rangeMarkers: new Map<string, {key: string, mesh: LinesMesh}>(),
 
     startCopy() {
-        if (!this.selectedSpawn.value || this.selectedSpawn.value.id <= 0 || this.pendingCopy) return
+        if (!this.selectedSpawn.value || this.selectedSpawn.value.id <= 0 || !this.validSettings(this.selectedSpawn.value) || this.pendingCopy) return
         this.selectedSpawnAction.value = 'COPY'
     },
 
@@ -85,19 +87,35 @@ export const GMSpawns = {
         }
     },
 
-    saveEditedSpawn() {
+    setMobCount(type: number, count: number) {
         const spawn = this.selectedSpawn.value
-        if (!spawn || spawn.id <= 0) return
+        if (!spawn || !Number.isInteger(count) || count < 0) return
+        const mobs = spawn.mobs.filter(mob => mob.type !== type)
+        const total = mobs.reduce((sum, mob) => sum + mob.count, count)
+        if (total > 32) return
+        if (count) mobs.push({type, count})
+        spawn.mobs = mobs.sort((a, b) => a.type - b.type)
+        if (total) spawn.maxCount = total
+        this.saveEditedSpawn()
+    },
+
+    validSettings(spawn: Spawn) {
         // Number inputs can temporarily be empty or outside their limits while typing.
         const fields = [[spawn.maxCount, 1, 32], [spawn.respawnDays, 0, 3650], [spawn.respawnHours, 0, 23], [spawn.spawnRange, 1, 32],
             [spawn.aggroRange, 0, 32], [spawn.pursueRange, 1, 128]]
-        if (fields.some(([value, min, max]) => !Number.isInteger(value) || value < min || value > max)) return
+        return fields.every(([value, min, max]) => Number.isInteger(value) && value >= min && value <= max)
+    },
+
+    saveEditedSpawn() {
+        const spawn = this.selectedSpawn.value
+        if (!spawn || spawn.id <= 0 || !this.validSettings(spawn)) return
         Connector.sendMessage(new GMSpawnAction('UPDATE', {id: spawn.id, ...spawnSettings(spawn)}))
+        if (this.actualWorldId) this.updateCavernSpawns(this.actualWorldId)
     },
 
     saveCreatedSpawn() {
         const spawn = this.selectedSpawn.value
-        if (!spawn) return
+        if (!spawn || !this.validSettings(spawn)) return
         this.createSettings = spawnSettings(spawn)
         Connector.sendMessage(new GMSpawnAction('CREATE', {x: spawn.x, z: spawn.z, ...this.createSettings}))
         this.selectedSpawn.value = null
@@ -191,7 +209,7 @@ export const GMSpawns = {
         const world = WorldDataManager.worldDataMap.get(worldId)
         if (!world) return
         const spawns = extractCavernSpiderSpawns(this.allSpawns.value.map(spawn => ({
-            x: spawn.x, z: spawn.z, grp: spawn.mobGrpId, mtp: spawn.mobTypeId, spr: spawn.spawnRange, ct: spawn.maxCount,
+            x: spawn.x, z: spawn.z, grp: spawn.mobGrpId, spr: spawn.spawnRange, ct: spawn.maxCount,
         })))
         const previous = world.cavernSpiderSpawns
         if (previous?.length === spawns.length && spawns.every(({x, z, range, count}, i) =>
@@ -311,7 +329,7 @@ export class Spawn {
     x: number
     z: number
     mobGrpId: number
-    mobTypeId: number
+    mobs: SpawnMob[]
     maxCount: number
     respawnDays: number
     respawnHours: number
@@ -319,7 +337,7 @@ export class Spawn {
     aggroRange: number
     pursueRange: number
 
-    markerMesh: InstancedMesh | null = null
+    markerMesh: Raw<InstancedMesh> | null = null
     origYPos: number = 0
 
     constructor(spawn: any) {
@@ -327,7 +345,7 @@ export class Spawn {
         this.x = spawn.x
         this.z = spawn.z
         this.mobGrpId = spawn.mobGrpId
-        this.mobTypeId = spawn.mobTypeId
+        this.mobs = spawn.mobs.map((mob: SpawnMob) => ({...mob}))
         this.maxCount = spawn.maxCount
         this.respawnDays = spawn.respawnDays ?? 0
         this.respawnHours = spawn.respawnHours ?? 0

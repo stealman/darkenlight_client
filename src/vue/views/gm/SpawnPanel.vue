@@ -9,23 +9,30 @@
         <template v-if="selectedSpawn">
             <fieldset class="gm-editor__fields" :disabled="fieldsLocked">
                 <legend>Monsters</legend>
-                <label class="gm-editor__field">
-                    Group
-                    <select v-model.number="selectedSpawn.mobGrpId" @change="monsterGroupChanged()">
+                <label class="gm-editor__field gm-editor__full">
+                    Family
+                    <select v-model.number="selectedSpawn.mobGrpId" @change="clearCounts()">
                         <option v-for="group in monsterGroups" :key="group.id" :value="group.id">{{ group.name.replace(/_/g, ' ') }}</option>
                     </select>
                 </label>
-                <label class="gm-editor__field">
-                    Type
-                    <select v-model.number="selectedSpawn.mobTypeId" @change="GMSpawns.saveEditedSpawn()">
-                        <option :value="0">Random type</option>
-                        <option v-for="mobType in monsterTypesInGroup" :key="mobType.id" :value="mobType.id">{{ mobType.name }}</option>
-                    </select>
-                </label>
-                <label class="gm-editor__field">
-                    Max count
+                <div class="gm-editor__full gm-editor__range-label">
+                    <strong>{{ selectedSpawn.mobs.length ? 'Fixed' : 'Random' }} &middot; {{ selectedSpawn.maxCount }} / 32</strong>
+                    <button v-if="selectedSpawn.mobs.length" class="dialog-button" @click="clearCounts">Use random</button>
+                </div>
+                <label v-if="!selectedSpawn.mobs.length" class="gm-editor__field gm-editor__full spawn-count">
+                    Random count
                     <input v-model.number="selectedSpawn.maxCount" type="number" min="1" max="32" @focus="$event.target.select()" @input="GMSpawns.saveEditedSpawn()">
                 </label>
+                <small v-if="!selectedSpawn.mobs.length" class="gm-editor__hint gm-editor__full">Set a count below to switch to a fixed group.</small>
+                <div v-for="{mob, count, limit} in rows" :key="mob.id" class="gm-editor__field gm-editor__full spawn-count">
+                    <label :for="'spawn-type-' + mob.id">{{ mob.name }}</label>
+                    <button class="dialog-button" :aria-label="'Remove one ' + mob.name" :disabled="!count"
+                            @click="GMSpawns.setMobCount(mob.id, count - 1)">&minus;</button>
+                    <input :id="'spawn-type-' + mob.id" type="number" min="0" :max="limit" :value="count"
+                           @focus="$event.target.select()" @change="changeCount($event.target, mob.id)">
+                    <button class="dialog-button" :aria-label="'Add one ' + mob.name" :disabled="count >= limit"
+                            @click="GMSpawns.setMobCount(mob.id, count + 1)">+</button>
+                </div>
             </fieldset>
 
             <fieldset class="gm-editor__fields gm-editor__fields--compact" :disabled="fieldsLocked">
@@ -62,12 +69,12 @@
                     <button v-if="selectedSpawnAction === 'COPY_PENDING'" class="dialog-button" disabled>Copying…</button>
                     <button v-else-if="selectedSpawnAction === 'MOVE' || selectedSpawnAction === 'COPY'" class="dialog-button" @click="onClickCancelMove()">Cancel</button>
                     <button v-else class="dialog-button" @click="onClickMove()">Move</button>
-                    <button class="dialog-button" :disabled="selectedSpawnAction === 'COPY_PENDING'" @click="GMSpawns.startCopy()">Copy</button>
+                    <button class="dialog-button" :disabled="selectedSpawnAction === 'COPY_PENDING' || !GMSpawns.validSettings(selectedSpawn)" @click="GMSpawns.startCopy()">Copy</button>
                     <button class="dialog-button gm-editor__danger" @click="onClickKill()">Kill All</button>
                     <button class="dialog-button gm-editor__danger" @click="onClickDelete()">Delete</button>
                 </template>
                 <template v-else>
-                    <button class="dialog-button gm-editor__primary" @click="onClickSaveCreate()">Create</button>
+                    <button class="dialog-button gm-editor__primary" :disabled="!GMSpawns.validSettings(selectedSpawn)" @click="onClickSaveCreate()">Create</button>
                     <button class="dialog-button" @click="onClickCancelCreate()">Cancel</button>
                 </template>
             </div>
@@ -94,8 +101,8 @@ const monsterGroups = ref(MonsterGroups.getAsArray())
 const selectedSpawnName = computed(() => {
     const spawn = selectedSpawn.value
     if (!spawn) return ''
-    return spawn.mobTypeId > 0
-        ? MonsterCatalog.get(spawn.mobTypeId)?.name ?? `Monster #${spawn.mobTypeId}`
+    return spawn.mobs.length === 1
+        ? MonsterCatalog.get(spawn.mobs[0].type)?.name ?? `Monster #${spawn.mobs[0].type}`
         : MonsterGroups.getById(spawn.mobGrpId)?.name.replace(/_/g, ' ') ?? `Group #${spawn.mobGrpId}`
 })
 const fieldsLocked = computed(() => selectedSpawn.value?.id > 0 && selectedSpawnAction.value !== 'EDIT')
@@ -138,19 +145,40 @@ const onClickCancelCreate = () => {
     selectedSpawnAction.value = ''
 }
 
-const monsterTypesInGroup = computed(() => {
-    if (selectedSpawn.value === null) {
-        return []
-    }
-    return MonsterGroups.getById(selectedSpawn.value.mobGrpId).getAllTypes()
+const rows = computed(() => {
+    const spawn = selectedSpawn.value
+    if (!spawn) return []
+    const remaining = spawn.mobs.length ? 32 - spawn.maxCount : 32
+    return MonsterGroups.getById(spawn.mobGrpId)?.getAllTypes().map(mob => {
+        const count = spawn.mobs.find(entry => entry.type === mob.id)?.count ?? 0
+        return {mob, count, limit: count + remaining}
+    }) ?? []
 })
 
-const monsterGroupChanged = () => {
-    if (selectedSpawn.value === null) {
-        return
-    }
-    selectedSpawn.value.mobTypeId = 0
+function changeCount(input, type) {
+    if (input.validity.valid) GMSpawns.setMobCount(type, Number(input.value))
+    input.value = selectedSpawn.value.mobs.find(entry => entry.type === type)?.count ?? 0
+}
+
+function clearCounts() {
+    selectedSpawn.value.mobs = []
     GMSpawns.saveEditedSpawn()
 }
 
 </script>
+
+<style scoped>
+.spawn-count {
+    grid-template-columns: minmax(0, 1fr) 2rem 3.75rem 2rem;
+    align-items: center;
+}
+.spawn-count > label {
+    overflow-wrap: anywhere;
+}
+label.spawn-count {
+    grid-template-columns: 1fr 3.75rem;
+}
+.spawn-count input {
+    text-align: center;
+}
+</style>

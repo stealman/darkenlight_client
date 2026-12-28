@@ -94,7 +94,9 @@ export const MonsterManager = {
                 const distance = (spawn.x - x) ** 2 + (spawn.z - z) ** 2
                 if (distance >= PRELOAD_RADIUS_SQUARED) continue
                 for (const type of types) {
-                    if (spawn.mtp ? type.id === spawn.mtp : type.group.id === spawn.grp) consider(type, distance)
+                    const included = spawn.mobs?.length ? spawn.mobs.some(mob => mob.type === type.id)
+                        : spawn.mtp ? type.id === spawn.mtp : type.group.id === spawn.grp
+                    if (included) consider(type, distance)
                 }
             }
         }

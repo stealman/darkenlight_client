@@ -1,7 +1,8 @@
 import { Color3, Matrix, Mesh, Ray, Scene, StandardMaterial } from '@babylonjs/core'
 import { Builder } from '@/babylon/builder'
 import { WorldDataManager } from '@/data/worldDataManager'
-import { Spawn } from '@/gm/GmSpawns'
+import { markRaw } from 'vue'
+import type { Spawn } from '@/gm/GmSpawns'
 import { MyPlayer } from '@/data/myPlayer'
 import { BuildingManager } from '@/babylon/world/buildings/buildingManager'
 import { TerrainManager } from '@/babylon/world/terrainManager'
@@ -31,8 +32,8 @@ export const GMSceneManager = {
 
         const material = new StandardMaterial("hoverBlockMat", scene)
         this.hoverBlockMarker.material = material
-        this.hoverBlockMarker.material.diffuseColor = new Color3(1, 0, 0)
-        this.hoverBlockMarker.material.alpha = 0.5
+        material.diffuseColor = new Color3(1, 0, 0)
+        material.alpha = 0.5
         this.hoverBlockMarker.onEnabledStateChangedObservable.add(() => {
             const enabled = this.hoverBlockMarker!.isEnabled()
             this.hoverBlockMarkerTiles.forEach((tile) => tile.mesh.setEnabled(enabled))
@@ -48,8 +49,8 @@ export const GMSceneManager = {
 
         const spawnMat = new StandardMaterial("spawnMarkerMat", scene)
         this.spawnMarker.material = spawnMat
-        this.spawnMarker.material.diffuseColor = new Color3(0.65, 0, 0)
-        this.spawnMarker.material.emissiveColor = new Color3(0.25, 0, 0)
+        spawnMat.diffuseColor = new Color3(0.65, 0, 0)
+        spawnMat.emissiveColor = new Color3(0.25, 0, 0)
 
         this.initialized = true
     },
@@ -206,7 +207,7 @@ export const GMSceneManager = {
         this.spawnMarker!.setEnabled(true)
         for (const spawn of spawns) {
             if (!spawn.markerMesh) {
-                spawn.markerMesh = this.spawnMarker!.createInstance("spawnMarker_" + spawn.id)
+                spawn.markerMesh = markRaw(this.spawnMarker.createInstance("spawnMarker_" + spawn.id))
             }
             spawn.markerMesh.position.x = spawn.x
             spawn.markerMesh.position.z = spawn.z
