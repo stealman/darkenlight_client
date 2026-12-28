@@ -27,6 +27,7 @@ export const GMSpawns = {
     allSpawns: ref([] as Spawn[]),
     selectedSpawn: ref<Spawn | null>(null),
     selectedSpawnAction: ref<string>(''),
+    createOutdoor: null as boolean | null,
     createSettings: {
         mobGrpId: 1, mobs: [] as SpawnMob[], maxCount: 3, respawnDays: 0, respawnHours: 0,
         spawnRange: 4, aggroRange: 5, pursueRange: 30,
@@ -80,7 +81,13 @@ export const GMSpawns = {
                 }
                 this.selectedSpawn.value = null
             } else {
-                // Create new spawn at clicked position
+                // Keep custom respawn times for repeated creates in the same environment.
+                const outdoor = TerrainManager.usesOutdoorTerrain()
+                if (this.createOutdoor !== outdoor) {
+                    this.createOutdoor = outdoor
+                    this.createSettings.respawnDays = outdoor ? 7 : 1
+                    this.createSettings.respawnHours = 0
+                }
                 this.selectedSpawn.value = new Spawn({id: 0, x, z, ...this.createSettings})
             }
             this.selectedSpawnAction.value = ''

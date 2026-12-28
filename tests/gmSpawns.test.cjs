@@ -2,13 +2,39 @@ const assert = require('node:assert/strict')
 const {test} = require('node:test')
 const {loadTsWithStubs} = require('./loadTsWithStubs.cjs')
 
-test('GM can repeat Create on a new tile with the last submitted spawn settings', () => {
+function setupSpawns(usesOutdoorTerrain = () => true) {
     const messages = []
     const {GMSpawns} = loadTsWithStubs('src/gm/GmSpawns.ts', {
         vue: require('vue'),
-        '@/network/connector': {Connector: {sendMessage: message => messages.push(message.d)}},
+        '@/babylon/world/terrainManager': {TerrainManager: {usesOutdoorTerrain}},
+        '@/network/connector': {Connector: {sendMessage: message => messages.push(structuredClone(message.d))}},
         '@/network/messages': loadTsWithStubs('src/network/messages.ts'),
     })
+    return {GMSpawns, messages}
+}
+
+test('new spawns default to seven days outdoors and one day indoors', () => {
+    let outdoor = true
+    const {GMSpawns} = setupSpawns(() => outdoor)
+    GMSpawns.onClick(10, 20)
+    assert.equal(GMSpawns.selectedSpawn.value.respawnDays, 7)
+    assert.equal(GMSpawns.selectedSpawn.value.respawnHours, 0)
+    Object.assign(GMSpawns.selectedSpawn.value, {respawnDays: 2, respawnHours: 6})
+    GMSpawns.saveCreatedSpawn()
+
+    outdoor = false
+    GMSpawns.onClick(30, 40)
+    assert.equal(GMSpawns.selectedSpawn.value.respawnDays, 1)
+    assert.equal(GMSpawns.selectedSpawn.value.respawnHours, 0)
+    GMSpawns.saveCreatedSpawn()
+
+    outdoor = true
+    GMSpawns.onClick(50, 60)
+    assert.equal(GMSpawns.selectedSpawn.value.respawnDays, 7)
+})
+
+test('GM can repeat Create on a new tile with the last submitted spawn settings', () => {
+    const {GMSpawns, messages} = setupSpawns()
     const settings = {
         mobGrpId: 60, mobs: [{type: 80, count: 1}, {type: 81, count: 1}], maxCount: 2, respawnDays: 1, respawnHours: 6,
         spawnRange: 3, aggroRange: 0, pursueRange: 18,
@@ -32,12 +58,7 @@ test('GM can repeat Create on a new tile with the last submitted spawn settings'
 })
 
 test('editing counts updates the total, copies plain data and clears to random', () => {
-    const messages = []
-    const {GMSpawns} = loadTsWithStubs('src/gm/GmSpawns.ts', {
-        vue: require('vue'),
-        '@/network/connector': {Connector: {sendMessage: message => messages.push(structuredClone(message.d))}},
-        '@/network/messages': loadTsWithStubs('src/network/messages.ts'),
-    })
+    const {GMSpawns, messages} = setupSpawns()
     GMSpawns.onClick(10, 20)
     const spawn = GMSpawns.selectedSpawn.value
     Object.assign(spawn, {id: 5, mobGrpId: 60})
