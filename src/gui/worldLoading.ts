@@ -4,7 +4,7 @@ import type {WorldMapDataMessage} from '@/network/messageIfs'
 export const worldLoading = ref(false)
 export const worldLoadingArea = ref<{key: string, name?: string}>()
 
-export async function coverWorld({id, entryAreaId, areas}: WorldMapDataMessage) {
+export async function coverWorld({id, entryAreaId, areas}: Pick<WorldMapDataMessage, 'id' | 'entryAreaId' | 'areas'>) {
     // Area IDs are local to a world. The arrival packet comes after the map.
     worldLoadingArea.value = entryAreaId == null ? undefined : {
         key: `${id}:${entryAreaId}`,

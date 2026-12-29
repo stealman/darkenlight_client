@@ -160,7 +160,7 @@
     <CraftingDialog v-if="displayCraftingDialog" ref="craftingDialog" @close="onCloseCraftingMenu" />
     <CampfireWaitDialog v-if="campfireWait" :fire="campfireWait" @close="campfireWait = null" />
     <TeleportDialog v-if="gameSessionActive && teleportPrompt" :key="teleportPrompt.requestId" :area="teleportPrompt.area"
-        @reply="(enter, remember) => MyPlayer.answerTeleport(enter, remember)" />
+        :warning="teleportPrompt.warning" @reply="(enter, remember) => MyPlayer.answerTeleport(enter, remember)" />
     <NpcUseDialog ref="npcUseDialog" v-show="npcUseDialogActive" :active="npcUseDialogActive" @close="displayNpcUseDialog = false" />
     <ConversationDialog v-if="gameSessionActive && conversation" :page="conversation" :busy="awaitingReply"
         @reply="StoryManager.replyToConversation($event)" />

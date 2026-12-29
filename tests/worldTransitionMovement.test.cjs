@@ -43,7 +43,7 @@ test('loading backdrop and title use the destination area before map replacement
     ])
 })
 
-function setupWorldMessages() {
+function setupWorldMessages(loading) {
     const calls = [], afterRender = []
     const noop = () => {}
     const CharacterActions = {AUTO_ATTACK: {name: 'autoAttack'}, HEAL: {name: 'heal'}}
@@ -62,12 +62,12 @@ function setupWorldMessages() {
     })
     const worldRenderer = {block1: null, renderWorld() {calls.push('render world')}}
     const lights = {indoor: false, synchronizeDayNightCycle: noop}
-    const worldLoading = {value: true}
+    const worldLoading = loading?.worldLoading ?? {value: false}
     let cavernReady = false
     const {MessageProcessor: processor} = load('src/network/messageProcessor.ts', {
         '@/data/myPlayer': {MyPlayer: player},
         '@/GameManager': {GameManager: game},
-        '@/gui/worldLoading': {coverWorld: noop, worldLoading},
+        '@/gui/worldLoading': loading ?? {coverWorld() {worldLoading.value = true}, worldLoading},
         '@/data/storyManager': {StoryManager: {onWorldReady: noop}},
         '@/babylon/item/equipManager': {EquipManager: {pendingModels: new Set()}},
         '@/babylon/scene/renderer': {Renderer: {environmentType: 'outdoor', prepareGameView: noop, scene: {
@@ -81,7 +81,7 @@ function setupWorldMessages() {
             currentCavern: {isVisibleTerrainReady: () => cavernReady}}},
         '@/utils/minimap': {MiniMap: {setEnvironmentType: noop, updateMiniMap: noop}},
         '@/data/worldDataManager': {WorldDataManager: {replaceWorldData: noop, prepareTerrainRenderData: noop, worldDataMap: new Map()}},
-        '@/data/worldAreaManager': {WorldAreaManager: {setWorld: noop}},
+        '@/data/worldAreaManager': {WorldAreaManager: {setWorld: noop, index: {areas: [{id: 3, name: 'Ice Passage'}]}}},
         '@/babylon/world/foggyAreaManager': {FoggyAreaManager: {setAreas: noop}},
         '@/data/actions/characterActions': {CharacterActions},
         '@/babylon/character/characterManager': {CharacterManager: {characterTeleported(data) {
@@ -92,12 +92,60 @@ function setupWorldMessages() {
     return {player, processor, game, calls, afterRender, lights, worldLoading, markCavernReady() {cavernReady = true}}
 }
 
+test('same-world area loading stops the player before chunks and stays covered until the cave renders', async t => {
+    const loading = load('src/gui/worldLoading.ts', {vue: require('vue')})
+    const {player, processor, game, calls, afterRender, lights, worldLoading, markCavernReady} = setupWorldMessages(loading)
+    const previousDocument = globalThis.document
+    let finishFade
+    const finished = new Promise(resolve => {finishFade = resolve})
+    globalThis.document = {getElementById: () => ({getAnimations: () => [{finished}]})}
+    t.after(() => {
+        if (previousDocument === undefined) delete globalThis.document
+        else globalThis.document = previousDocument
+    })
+    game.started = true
+    lights.indoor = true
+    player.worldId = 2
+    player.myChar = {id: 1, pos: {x: 10, z: 11}, stopMovementLocally() {calls.push('stop')}}
+    processor.processWorldChunkData = () => calls.push('chunks')
+    await processor.processResponse([
+        {t: 60, d: {id: 2, departure: true, entryAreaId: 3}},
+        {t: 60, d: {id: 1, departure: true}},
+    ])
+    assert.equal(player.worldTransitionPending, false)
+    assert.equal(worldLoading.value, false)
+    const processing = processor.processResponse([
+        {t: 60, d: {id: 1, departure: true, entryAreaId: 3}},
+        {t: 9, d: {}},
+        {t: 60, d: {id: 1, departure: false, x: 45, z: 46}},
+    ])
+    await new Promise(resolve => setImmediate(resolve))
+    assert.equal(worldLoading.value, true)
+    assert.deepEqual(loading.worldLoadingArea.value, {key: '2:3', name: 'Ice Passage'})
+    assert.equal(player.worldTransitionPending, true)
+    assert.deepEqual(calls, ['cancel input', 'cancel packet', 'stop'])
+    assert.equal(player.myChar.pos.x, 10)
+    finishFade()
+    await processing
+    assert.equal(player.myChar.pos.x, 45)
+    assert.deepEqual(calls.slice(-2), ['chunks', 'render world'])
+    const frame = afterRender.shift()
+    frame()
+    assert.equal(worldLoading.value, true)
+    markCavernReady()
+    frame()
+    assert.equal(worldLoading.value, false)
+    assert.equal(player.worldTransitionPending, false)
+})
+
 test('teleport prompts stop movement and only send the preference on entry', async () => {
     const {player, processor, calls} = setupWorldMessages()
     player.myChar = {stopMovementLocally() {calls.push('stop')}}
-    const ask = requestId => processor.processResponse([{t: 128, d: {requestId, area: 'Frostmere Ice Passage'}}])
-    await ask(1)
+    const ask = (requestId, warning) => processor.processResponse([{t: 128, d: {requestId, area: 'Frostmere Ice Passage', warning}}])
+    const warning = 'story.actOne.missingPrisoner.icePassageWarning'
+    await ask(1, warning)
     assert.equal(player.teleportPrompt.value.area, 'Frostmere Ice Passage')
+    assert.equal(player.teleportPrompt.value.warning, warning)
     player.startMove('W', 1)
     assert.deepEqual(calls, ['cancel input', 'cancel packet', 'stop'])
     player.answerTeleport(false, true)
@@ -105,6 +153,7 @@ test('teleport prompts stop movement and only send the preference on entry', asy
     assert.equal(player.teleportPrompt.value, null)
     assert.deepEqual(calls.at(-1), {t: 89, d: {requestId: 1, enter: false, remember: false}})
     await ask(2)
+    assert.equal(player.teleportPrompt.value.warning, undefined)
     player.answerTeleport(true, true)
     assert.deepEqual(calls.at(-1), {t: 89, d: {requestId: 2, enter: true, remember: true}})
     await ask(3)

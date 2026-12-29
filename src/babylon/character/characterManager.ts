@@ -16,6 +16,7 @@ import {
     CharacterGatheringResultMessage,
     CharacterPickupData,
     CharacterRestingMessage,
+    CharacterTeleportData,
     HealingMessage, StoryActorPoseData,
     HealingResultMessage, PotionUsedMessage, PubliclyVisibleAffectData, PushThroughMessage,
 } from '@/network/messageIfs'
@@ -423,7 +424,7 @@ export const CharacterManager = {
         }
     },
 
-    characterTeleported(data: {id: number, x: number, y: number, z: number, fx: number, fy: number, fz: number, departure: boolean}) {
+    characterTeleported(data: CharacterTeleportData) {
         // Teleport broadcasts can arrive before login has created our character.
         if (!MyPlayer.myChar) return
         if (data.departure) {

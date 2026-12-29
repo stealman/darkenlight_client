@@ -42,6 +42,8 @@ import { MonsterCatalog } from '@/data/monsterCatalog'
 import { StoryManager } from '@/data/storyManager'
 import { coverWorld, worldLoading } from '@/gui/worldLoading'
 import { WorldDataManager } from '@/data/worldDataManager'
+import { WorldAreaManager } from '@/data/worldAreaManager'
+import type { CharacterTeleportData } from '@/network/messageIfs'
 import { EquipManager } from '@/babylon/item/equipManager'
 
 function applyMonsterDanger(monster: Monster, data: Pick<MonsterSpawnData, 'skulls' | 'powerRatio'>) {
@@ -631,22 +633,26 @@ export const MessageProcessor = {
         CharacterManager.characterDied(data.id, data.restartStarterMine)
     },
 
-    processCharacterTeleport(data: {id: number, x: number, y: number, z: number, fx: number, fy: number, fz: number, departure: boolean}) {
-        const ownArrival = MyPlayer.myChar && data.id === MyPlayer.myChar.id && !data.departure
-        if (ownArrival && !MyPlayer.worldTransitionPending) MyPlayer.beginWorldTransition()
+    processCharacterTeleport(data: CharacterTeleportData) {
+        const own = MyPlayer.myChar && data.id === MyPlayer.myChar.id
+        const coverDeparture = own && data.departure && data.entryAreaId !== undefined && GameManager.started
+        if (coverDeparture || (own && !data.departure && !MyPlayer.worldTransitionPending)) MyPlayer.beginWorldTransition()
         CharacterManager.characterTeleported(data)
-        if (!ownArrival) return
+        if (coverDeparture) {
+            return coverWorld({id: MyPlayer.worldId, entryAreaId: data.entryAreaId ?? undefined, areas: WorldAreaManager.index.areas})
+        }
+        if (!own || data.departure) return
 
-        const changingWorld = worldLoading.value
+        const covered = worldLoading.value
         const version = MyPlayer.worldTransitionVersion
         const scene = Renderer.scene
         const prepareArrival = () => {
             if (version !== MyPlayer.worldTransitionVersion) return
             // Terrain and entity chunks precede the arrival. Rebuild from the
             // final position while the destination is still under the loading screen.
-            if (changingWorld) Renderer.prepareGameView()
+            if (covered) Renderer.prepareGameView()
             WorldRenderer.renderWorld()
-            const outdoorView = changingWorld && !Lights.indoor ? TerrainManager.outdoorTerrain?.trackViewDraws() : undefined
+            const outdoorView = covered && !Lights.indoor ? TerrainManager.outdoorTerrain?.trackViewDraws() : undefined
             let warming = false
             const afterRender = scene.onAfterRenderObservable
             const arrivalObserver = afterRender.add(() => {
@@ -656,13 +662,13 @@ export const MessageProcessor = {
                     return
                 }
                 if (Lights.indoor && TerrainManager.cavernTerrain?.isReadyAt(data.x, data.z) === false) return
-                if (changingWorld && (
+                if (covered && (
                     (Lights.indoor && !TerrainManager.currentCavern?.isVisibleTerrainReady())
                     || outdoorView?.isReady() === false
                     || EquipManager.pendingModels.size > 0
                 )) return
                 if (warming) return
-                if (changingWorld && Lights.destinationShadersPending) {
+                if (covered && Lights.destinationShadersPending) {
                     warming = true
                     void Lights.warmUpDestinationShaders()
                         .catch(error => console.warn('Destination shader warm-up failed', error))
@@ -674,11 +680,11 @@ export const MessageProcessor = {
                 MyPlayer.stopMovementForTeleport()
                 MyPlayer.worldTransitionPending = false
                 MiniMap.updateMiniMap()
-                if (changingWorld) worldLoading.value = false
+                if (covered) worldLoading.value = false
                 StoryManager.onWorldReady()
             })
         }
-        const terrainLoad = changingWorld ? WorldDataManager.terrainRenderLoad : undefined
+        const terrainLoad = covered ? WorldDataManager.terrainRenderLoad : undefined
         if (terrainLoad) return terrainLoad.ready.then(prepareArrival)
         prepareArrival()
     },

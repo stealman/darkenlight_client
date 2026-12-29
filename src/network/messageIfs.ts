@@ -75,7 +75,20 @@ export interface AttackableCombatTO {
     elementalResistances?: ElementalResistances
 }
 
-export type TeleportPrompt = {requestId: number, area: string}
+export type TeleportPrompt = {requestId: number, area: string, warning?: string}
+
+export interface CharacterTeleportData {
+    id: number
+    x: number
+    y: number
+    z: number
+    fx: number
+    fy: number
+    fz: number
+    departure: boolean
+    // On same-world departure, null requests a cover without a named destination.
+    entryAreaId?: number | null
+}
 
 export type CampfireWaitResult = {error: 'range' | 'busy' | 'aggro'} | {elapsedMs: number}
 
