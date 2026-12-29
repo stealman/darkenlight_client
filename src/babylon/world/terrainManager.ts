@@ -131,12 +131,20 @@ export const TerrainManager = {
     },
 
     decorationFrostAt(x: number, z: number) {
+        return Math.max(0, this.decorationWeatherAt(x, z))
+    },
+
+    // Reuse the contact buffer: positive values are frost strength, zero is clean,
+    // negative values select the rocky, dark or limestone bone finish.
+    decorationWeatherAt(x: number, z: number) {
         if (!Lights.indoor) return 0
         const tile = WorldDataManager.worldDataMap.get(MyPlayer.worldId)?.blockMap[Math.round(x)]?.[Math.round(z)]
-        if (tile && cavernTerrainForType(tile.type)?.biome === 2) return 1
+        const biome = tile && cavernTerrainForType(tile.type)?.biome
+        if (biome === 2) return 1
         // Patches of exposed stone in ice passages only collect a light rime.
         const {index, worldId} = WorldAreaManager
-        return worldId === MyPlayer.worldId && index.inherited(index.getAt(x, z), 'environmentMap') === 'ice-cavern' ? .5 : 0
+        if (worldId === MyPlayer.worldId && index.inherited(index.getAt(x, z), 'environmentMap') === 'ice-cavern') return .5
+        return biome === 0 ? -1 : biome === 1 ? -2 : biome === 3 ? -3 : 0
     },
 
     getIndoorEntranceFloor(x: number, z: number) {

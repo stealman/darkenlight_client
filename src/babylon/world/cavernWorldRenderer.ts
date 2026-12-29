@@ -30,8 +30,8 @@ import {buildCavernWaterGeometry, getCavernWaterLayout, type CavernWaterGeometry
 import {CavernOreVeins} from './cavernOreVeins'
 import {StoryManager} from '@/data/storyManager'
 import {CavernWaterSurface} from './cavernWaterSurface'
-import {cavernIceLayout, type IcePlacement} from './cavernIceLayout'
-import {CavernIceScenery} from './cavernIceScenery'
+import {cavernSceneryLayout, type SceneryPlacement} from './cavernSceneryLayout'
+import {CavernScenery} from './cavernScenery'
 import {CavernReveal, CavernRevealChunk} from './cavernReveal'
 import {createCavernMistMaterial, createCavernRockMaterial} from './rockyCavern'
 import {StepMarksRenderer} from './stepMarksRenderer'
@@ -49,7 +49,7 @@ const DECORATION_INTERVAL_MS = 80
 const MIST_FADE_MS = 380
 
 type ChunkMeshes = {
-    ice: IcePlacement[]
+    scenery: SceneryPlacement[]
     rock: Mesh; draw: CavernDrawBatch; reveal: CavernRevealChunk; shadow?: Mesh; decorated?: boolean
     rubble?: Mesh; rubbleDraw?: CavernDrawBatch; mist?: Mesh; mistDraw?: CavernDrawBatch; webs?: WebBatch
 }
@@ -70,7 +70,7 @@ export class CavernWorldRenderer {
     private editHeightAt?: ReturnType<typeof createCavernEditHeightField>
     private waterLayout?: ReturnType<typeof getCavernWaterLayout>
     private waterSurface?: CavernWaterSurface
-    private readonly ice: CavernIceScenery
+    private readonly scenery: CavernScenery
     private readonly waterChunks = new WeakMap<CavernChunk, CavernWaterGeometry | null>()
     private readonly origin: TransformNode
     private readonly viewRay = Ray.Zero()
@@ -127,7 +127,7 @@ export class CavernWorldRenderer {
     constructor(private readonly parent: TransformNode) {
         const scene = parent.getScene()
         this.veins = new CavernOreVeins(scene, this.pickable, StepMarksRenderer.field)
-        this.ice = new CavernIceScenery(parent)
+        this.scenery = new CavernScenery(parent)
         this.remains = new PaleRemains(parent)
         this.origin = new TransformNode('cavernTerrainOrigin', scene)
         this.origin.parent = parent
@@ -420,7 +420,7 @@ export class CavernWorldRenderer {
             this.prepare(map, detail, useBakedRegions, terrainVariant)
         } else if (this.randomization !== randomization) {
             this.randomization = randomization
-            this.ice.refreshPlants(randomization)
+            this.scenery.refreshPlants(randomization)
             for (const entry of this.chunks.values()) {
                 if (entry.meshes?.webs) this.updateWebVisibility(entry.meshes.webs, entry.active)
             }
@@ -522,7 +522,7 @@ export class CavernWorldRenderer {
 
     private setActive(entry: ChunkEntry, enabled: boolean) {
         const meshes = entry.meshes!
-        this.ice.setActive(meshes.ice, enabled, this.randomization)
+        this.scenery.setActive(meshes.scenery, enabled, this.randomization)
         this.remains.setActive(this.worldId, entry.data, this.origin.position, enabled)
         entry.active = enabled
         this.visibilityDirty = true
@@ -661,9 +661,9 @@ export class CavernWorldRenderer {
         rockMesh.material = materials.terrain
         this.pickable.add(rockMesh)
         const draw = new CavernDrawBatch(rockMesh, rock.ranges)
-        const ice = cavernIceLayout(entry.data, this.origin.position, this.worldId,
+        const scenery = cavernSceneryLayout(entry.data, this.origin.position, this.worldId, this.detail!,
             (x, z) => this.source?.[x]?.[z]?.type ?? -1, this.waterLayout!.levelAt)
-        const meshes: ChunkMeshes = {ice, rock: rockMesh, draw, reveal: new CavernRevealChunk(rockMesh, rock, draw, materials.reveal)}
+        const meshes: ChunkMeshes = {scenery, rock: rockMesh, draw, reveal: new CavernRevealChunk(rockMesh, rock, draw, materials.reveal)}
         if (rock.indices.length && Settings.isShadowsEnabled()) {
             const mesh = meshes.shadow = draw.createShadowCaster(this.shadowMaterial, entry.data, Lights.personalShadow, Lights.staticShadowGenerators)
             Lights.addShadowCaster(mesh, true, true, false, true,

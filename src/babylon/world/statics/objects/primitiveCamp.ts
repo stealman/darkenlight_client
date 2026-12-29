@@ -68,7 +68,7 @@ export class PrimitiveCampObject extends BaseStaticObject {
         let ground: CampGroundContact | undefined
         if (contact) ground = campMapGroundContact(map, this.renderPosition, contact)
         else if (isPrimitiveCampBone(this.type)) {
-            ground = Lights.indoor ? [0, 0, TerrainManager.decorationFrostAt(x, z), 0] : campMapBoneGround(map, this.renderPosition)
+            ground = Lights.indoor ? [0, 0, TerrainManager.decorationWeatherAt(x, z), 0] : campMapBoneGround(map, this.renderPosition)
         }
         batch.add(this.type, this.renderPosition, this.status, this.position, primitiveCampWoodSides(), [roofSnow, baseSnow, ground])
         if (this.status.lantern) {

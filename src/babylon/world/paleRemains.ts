@@ -15,22 +15,103 @@ type Body = {
     x: number; z: number; yaw: number; frost: number
 }
 
-// Frostmere Ice Passage, from the stairs westwards. Yaw 0 points feet towards +Z.
+// Frostmere Ice Passage. Yaw 0 points feet towards +Z.
 const bodies: Body[] = [
-    {model: 'soldier', pose: 'seated', x: 477, z: 126.75, yaw: 4, frost: .58},
-    {model: 'watcher', pose: 'back', x: 475.4, z: 130.12, yaw: 111, frost: .42},
+    // Entrance and upper alcove
     {model: 'soldier', pose: 'side', x: 472.25, z: 124.55, yaw: 36, frost: .81},
+    {model: 'soldier', pose: 'front', x: 460.93, z: 125.07, yaw: 59, frost: .63},
+    {model: 'soldier', pose: 'seated', x: 477.28, z: 126.51, yaw: 13, frost: .58},
     {model: 'watcher', pose: 'slumped', x: 468.99, z: 129.16, yaw: -15, frost: .72},
-    {model: 'soldier', pose: 'front', x: 464.37, z: 129.43, yaw: -52, frost: .63},
+    {model: 'watcher', pose: 'back', x: 475.4, z: 130.12, yaw: 111, frost: .42},
+    // First lake and the two side passages
+    {model: 'soldier', pose: 'back', x: 461.95, z: 138.45, yaw: 126, frost: .76},
+    {model: 'watcher', pose: 'seated', x: 452.51, z: 152.97, yaw: 97, frost: .61},
+    {model: 'watcher', pose: 'front', x: 473.6, z: 160.22, yaw: -29, frost: .38},
+    {model: 'soldier', pose: 'slumped', x: 469.74, z: 160.81, yaw: -16, frost: .74},
+    {model: 'watcher', pose: 'back', x: 434.07, z: 166.21, yaw: -123, frost: .84},
+    {model: 'soldier', pose: 'front', x: 477.29, z: 175.13, yaw: 95, frost: .47},
+    {model: 'watcher', pose: 'slumped', x: 478.95, z: 184.73, yaw: 1, frost: .71},
+    // Central loop and the fork to the two pools
+    {model: 'soldier', pose: 'side', x: 484.04, z: 202.08, yaw: 102, frost: .65},
+    {model: 'watcher', pose: 'seated', x: 500.32, z: 211.89, yaw: -102, frost: .52},
+    {model: 'soldier', pose: 'front', x: 469.8, z: 213.65, yaw: -88, frost: .81},
+    {model: 'soldier', pose: 'slumped', x: 496.63, z: 224.05, yaw: -34, frost: .42},
+    {model: 'watcher', pose: 'back', x: 479.68, z: 225.52, yaw: 6, frost: .56},
+    {model: 'soldier', pose: 'side', x: 480.86, z: 229.98, yaw: -147, frost: .68},
+    {model: 'soldier', pose: 'front', x: 456.35, z: 241.59, yaw: -63, frost: .72},
+    {model: 'watcher', pose: 'side', x: 464.92, z: 251.44, yaw: -62, frost: .73},
+    {model: 'soldier', pose: 'back', x: 503.02, z: 254.4, yaw: 71, frost: .65},
+    // Lower lakes and the west branch
+    {model: 'soldier', pose: 'side', x: 467.85, z: 281.56, yaw: 7, frost: .49},
+    {model: 'watcher', pose: 'slumped', x: 479.43, z: 293.66, yaw: -99, frost: .87},
+    {model: 'soldier', pose: 'front', x: 458.01, z: 304.04, yaw: -92, frost: .69},
+    {model: 'soldier', pose: 'back', x: 472.34, z: 307.54, yaw: -142, frost: .72},
+    {model: 'watcher', pose: 'side', x: 437.27, z: 308.8, yaw: 38, frost: .57},
+    {model: 'watcher', pose: 'side', x: 475, z: 323.83, yaw: 14, frost: .67},
+    // Last bend and the southern chamber
+    {model: 'soldier', pose: 'front', x: 473.39, z: 334.94, yaw: -93, frost: .51},
+    {model: 'watcher', pose: 'front', x: 457.36, z: 348.73, yaw: 89, frost: .83},
+    {model: 'soldier', pose: 'slumped', x: 468.58, z: 354.03, yaw: -115, frost: .88},
+    {model: 'soldier', pose: 'back', x: 460.19, z: 356.44, yaw: -117, frost: .58},
 ]
 
-const weapons = [
-    {model: 'PALE_SWORD', x: 477.68, z: 127.02, yaw: 32, height: .033},
-    {model: 'PALE_RECURVE', x: 475.54, z: 130.8, yaw: 74, height: .024},
+type Weapon = {
+    model: keyof typeof EquipSlotModelsCb
+    x: number; z: number; yaw: number; height: number
+    /** Degrees above horizontal towards the tip. Negative angles expose the grip. */
+    tilt?: number
+}
+
+// Stream weapons independently of bodies. Editor placements stay in EquipmentDecorationsManager.
+const weapons: Weapon[] = [
+    // Entrance and upper alcove
     {model: 'PALE_AXE', x: 471.23, z: 124.48, yaw: -167, height: .045},
-    {model: 'PALE_LONGBOW', x: 467.96, z: 129.7, yaw: 22, height: .024},
-    {model: 'PALE_SWORD', x: 465.12, z: 129.93, yaw: 112, height: .028},
-] as const
+    {model: 'PALE_SWORD', x: 460.05, z: 125.48, yaw: 57, height: .033},
+    {model: 'PALE_SWORD', x: 478.18, z: 126.74, yaw: 21, height: .033},
+    {model: 'PALE_LONGBOW', x: 468.06, z: 129.97, yaw: 90, height: .031},
+    {model: 'PALE_RECURVE', x: 475.54, z: 130.8, yaw: 74, height: .024},
+    // First lake and the two side passages
+    {model: 'PALE_LONGBOW', x: 453.23, z: 153.81, yaw: -86, height: .026},
+    {model: 'PALE_RECURVE', x: 474.45, z: 160.35, yaw: -22, height: .025},
+    {model: 'PALE_GREATSWORD', x: 468.43, z: 161.25, yaw: -165, height: .039},
+    {model: 'PALE_LONGBOW', x: 433.67, z: 167.54, yaw: -163, height: .026},
+    {model: 'PALE_AXE', x: 477.53, z: 176.78, yaw: -177, height: .051},
+    // Central loop and the fork to the two pools
+    {model: 'PALE_SPEAR', x: 483.53, z: 200.93, yaw: 83, height: .041},
+    {model: 'PALE_LONGBOW', x: 499.88, z: 210.37, yaw: -50, height: .026},
+    {model: 'PALE_SWORD', x: 469.83, z: 212.8, yaw: 90, height: .033},
+    {model: 'PALE_AXE', x: 495.23, z: 224.18, yaw: -151, height: .05},
+    {model: 'PALE_RECURVE', x: 480.88, z: 225.46, yaw: 170, height: .025},
+    {model: 'PALE_GREATSWORD', x: 479.88, z: 229.56, yaw: 30, height: .039},
+    {model: 'PALE_SPEAR', x: 503.09, z: 255.3, yaw: -108, height: .041},
+    // Lower lakes and the west branch
+    {model: 'PALE_LONGBOW', x: 478.75, z: 294.48, yaw: 77, height: .026},
+    {model: 'PALE_AXE', x: 457.57, z: 303.11, yaw: 103, height: .043},
+    {model: 'PALE_GREATSWORD', x: 471, z: 307.45, yaw: 24, height: .039},
+    {model: 'PALE_RECURVE', x: 437.65, z: 308.1, yaw: 66, height: .025},
+    {model: 'PALE_LONGBOW', x: 476.17, z: 323.61, yaw: 96, height: .026},
+    // Last bend and the southern chamber
+    {model: 'PALE_SWORD', x: 472.71, z: 333.99, yaw: 82, height: .033},
+    {model: 'PALE_RECURVE', x: 457.41, z: 349.57, yaw: -89, height: .025},
+    {model: 'PALE_SPEAR', x: 467.98, z: 352.71, yaw: 77, height: .044},
+    {model: 'PALE_AXE', x: 460.66, z: 355.64, yaw: -131, height: .05},
+
+    // Isolated weapons along the banks, in alcoves and among the bones.
+    {model: 'PALE_SWORD', x: 463.48, z: 121.11, yaw: -92, height: .048, tilt: -11},
+    {model: 'PALE_SPEAR', x: 464.55, z: 145.44, yaw: 89, height: -.025, tilt: 5},
+    {model: 'PALE_AXE', x: 477.05, z: 153.41, yaw: 37, height: .046},
+    {model: 'PALE_GREATSWORD', x: 425.48, z: 163.26, yaw: -96, height: -.089, tilt: 9},
+    {model: 'PALE_SWORD', x: 450.98, z: 176.95, yaw: -52, height: .032},
+    {model: 'PALE_SPEAR', x: 488.82, z: 199.66, yaw: 2, height: .019, tilt: -8},
+    {model: 'PALE_AXE', x: 475.73, z: 217.9, yaw: 69, height: -.098, tilt: 14},
+    {model: 'PALE_SWORD', x: 490.26, z: 240.58, yaw: 86, height: .031},
+    {model: 'PALE_GREATSWORD', x: 448.66, z: 243.43, yaw: -65, height: .026, tilt: -7},
+    {model: 'PALE_AXE', x: 477.89, z: 286.06, yaw: 136, height: -.036, tilt: 10},
+    {model: 'PALE_SPEAR', x: 461.02, z: 293.42, yaw: -169, height: .038},
+    {model: 'PALE_SWORD', x: 435.01, z: 301.14, yaw: 49, height: -.055, tilt: 8},
+    {model: 'PALE_GREATSWORD', x: 476.53, z: 311.12, yaw: 7, height: .043},
+    {model: 'PALE_SPEAR', x: 464.44, z: 343.45, yaw: -84, height: -.137, tilt: 10},
+]
 
 const radians = Math.PI / 180
 const sink = {seated: .085, slumped: .058, side: .071, front: .064, back: .039}
@@ -121,7 +202,7 @@ export function withPaleContacts(world: number, chunk: CavernChunk, origin: Vect
 
 export class PaleRemains {
     private readonly active = new Map<Body, Matrix>()
-    private readonly equipment = new Map<typeof weapons[number], EquipThinInstance>()
+    private readonly equipment = new Map<Weapon, EquipThinInstance>()
     private readonly meshes = new Map<string, Mesh>()
     private loading?: Promise<void>
 
@@ -164,14 +245,14 @@ export class PaleRemains {
                 this.equipment.delete(weapon)
             }
             if (!enabled || world !== 2) continue
-            const {x, z, yaw, model, height} = weapon
+            const {x, z, yaw, model, height, tilt = 0} = weapon
             const floor = sample(x, z)
             const type = EquipManager.getItemType(EquipSlotModelsCb[model].modelId, 0)
             if (floor === undefined || !type) continue
             const item = {type, position: new Vector3(x, floor + height, z), matVector: Vector2.Zero(),
                 frostContact: new Vector2(.95, height),
                 scaleMatrix: Matrix.Scaling(PALE_SIZE, PALE_SIZE, PALE_SIZE),
-                quaternion: Quaternion.FromEulerAngles(Math.PI / 2, yaw * radians, 0)}
+                quaternion: Quaternion.FromEulerAngles((90 - tilt) * radians, yaw * radians, 0)}
             this.equipment.set(weapon, item)
             EquipManager.addThinInstance(item)
         }

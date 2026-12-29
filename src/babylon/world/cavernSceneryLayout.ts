@@ -1,41 +1,72 @@
-import {cavernTerrainForType, CAVERN_WATER} from '@game/world/cavernTerrain'
-import {CAVERN_CHUNK_SIZE, sampleCavernGrid, type CavernChunk} from './cavernChunks'
+import {cavernTerrainForType, CAVERN_WATER, type CavernBiome} from '@game/world/cavernTerrain'
+import {CAVERN_CHUNK_SIZE, CAVERN_FACE_RANGE_SIZE, sampleCavernGrid, type CavernChunk, type CavernRockMesh} from './cavernChunks'
 import {cavernRandom} from './cavernDecoration'
 import type {CavernWaterLevel} from './cavernWaterLayout'
+import type {CavernDetail} from './rockyCavernSurface'
 
-export type IceShape = 'fern' | 'shelf' | 'floe' | 'icicle'
-export type IcePlacement = {
-    shape: IceShape
+export type SceneryShape = 'fern' | 'shrub' | 'shelf' | 'floe' | 'icicle' | 'duckweed'
+export type SceneryPlacement = {
+    shape: SceneryShape
+    biome: CavernBiome
     x: number; y: number; z: number
     yaw: number; width: number; height: number; depth: number
     shade: number; threshold: number
+    bank?: [number, number, number, number]
+    motion?: [driftX: number, driftZ: number, tiltSine: number]
 }
 
 const edges = [[1, 0], [0, 1], [-1, 0], [0, -1]]
 const turn = Math.PI * 2
 
+// Sample the rendered bank once at the attachment. The water tile itself has no
+// biome, and the shoreline can blend from bare rock to ice within a single tile.
+function bankSurface(rock: CavernRockMesh, x: number, y: number, z: number): SceneryPlacement['bank'] {
+    const {ranges, indices, positions, normals, surface, biomeWeights} = rock
+    let best = Infinity, vertex = -1
+    for (let i = 0; i < ranges.length; i += CAVERN_FACE_RANGE_SIZE) {
+        if (x < ranges[i+2] - 0.01 || x > ranges[i+5] + 0.01 || z < ranges[i+4] - 0.01 || z > ranges[i+7] + 0.01) continue
+        const end = ranges[i] + ranges[i+1]
+        for (let j = ranges[i]; j < end; j++) {
+            const index = indices[j]
+            if (surface[index * 4 + 2] !== 0) continue
+            const p = index * 3
+            const distance = (positions[p] - x) ** 2 + (positions[p+1] - y) ** 2 + (positions[p+2] - z) ** 2
+            if (distance < best) {
+                best = distance
+                vertex = p
+            }
+        }
+    }
+    if (vertex >= 0) return [normals[vertex], normals[vertex + 1], normals[vertex + 2], (biomeWeights[vertex + 1] ?? 0) / 255]
+}
+
 // Work against the final triangulated grid, including edits and precomputed regions.
 // World tile coordinates seed the scatter even when the cropped terrain origin moves.
-export function cavernIceLayout(chunk: Pick<CavernChunk, 'grid' | 'x' | 'z'>, origin: {x: number; z: number},
-    world: number, typeAt: (x: number, z: number) => number, waterAt: CavernWaterLevel) {
-    const sites: IcePlacement[] = []
+export function cavernSceneryLayout(chunk: Pick<CavernChunk, 'grid' | 'rock' | 'x' | 'z'>, origin: {x: number; z: number},
+    world: number, detail: CavernDetail, typeAt: (x: number, z: number) => number, waterAt: CavernWaterLevel) {
+    const sites: SceneryPlacement[] = []
+    if (detail === 'LOW') return sites
     const startX = chunk.x + origin.x, startZ = chunk.z + origin.z
     const sample = (x: number, z: number, walk = false) => sampleCavernGrid(chunk.grid, x - origin.x, z - origin.z, walk)
     for (let x = startX; x < startX + CAVERN_CHUNK_SIZE; x++) for (let z = startZ; z < startZ + CAVERN_CHUNK_SIZE; z++) {
         const type = typeAt(x, z)
         const tile = cavernTerrainForType(type)
         const water = type === CAVERN_WATER
-        if (!water && !(tile?.biome === 2 && tile.kind === 'floor')) continue
+        if (!water && tile?.kind !== 'floor') continue
         const base = water ? waterAt(x, z) : sample(x, z)
         if (base === undefined) continue
         for (let side = 0; side < edges.length; side++) {
             const [dx, dz] = edges[side]
             const neighbor = cavernTerrainForType(typeAt(x + dx, z + dz))
             if (!neighbor) continue
-            if (water && (neighbor.biome !== 2 || neighbor.kind === 'depths')) continue
+            // Water is shared across biomes. Each shore takes its palette from the adjacent bank.
+            if (water && neighbor.kind !== 'wall' && neighbor.kind !== 'floor') continue
+            const biome = water ? neighbor.biome : tile?.biome
+            if (biome === undefined) continue
+            const frozen = biome === 2
             // A step between two walkable terraces can expose just as much rock as a wall.
             const terrace = !water && neighbor.kind === 'floor'
-            if (terrace && (neighbor.biome !== 2 || (sample(x + dx, z + dz) ?? base) < base + 0.62)) continue
+            if (terrace && (neighbor.biome !== biome || (sample(x + dx, z + dz) ?? base) < base + 0.62)) continue
             const roll = (salt: number) => cavernRandom(x, z, world * 7919 + 17321 + side * 512 + salt)
             const yaw = Math.atan2(-dx, -dz)
             const at = (out: number, along: number) => sample(x + dx * out - dz * along, z + dz * out + dx * along)
@@ -53,14 +84,27 @@ export function cavernIceLayout(chunk: Pick<CavernChunk, 'grid' | 'x' | 'z'>, or
                 }
                 return hi
             }
-            const place = (shape: IceShape, out: number, along: number, y: number, angle: number, width: number,
+            const place = (shape: SceneryShape, out: number, along: number, y: number, angle: number, width: number,
                 height: number, depth: number, shade: number, threshold = 0) => {
-                sites.push({shape, x: x + dx * out - dz * along, z: z + dz * out + dx * along, y,
-                    yaw: angle, width, height, depth, shade, threshold})
+                const px = x + dx * out - dz * along, pz = z + dz * out + dx * along
+                const bank = shape === 'icicle' ? bankSurface(chunk.rock, px - origin.x, y, pz - origin.z) : undefined
+                const site: SceneryPlacement = {shape, biome, x: px, z: pz, y, yaw: angle, width, height, depth, shade, threshold, bank}
+                if (detail === 'HIGH' && (shape === 'floe' || shape === 'duckweed')) {
+                    // Slide along the bank, shortening the stroke at bends and chunk borders.
+                    let travel = Math.min(0.055, width * 0.21)
+                    while (travel > 0.005 && ((at(out, along + travel) ?? Infinity) > base - 0.035
+                        || (at(out, along - travel) ?? Infinity) > base - 0.035)) travel *= 0.5
+                    if (travel <= 0.005) travel = 0
+                    // Limit the vertical excursion at the rim, including wide rafts of leaves.
+                    site.y = base + (frozen ? 0.020 : 0.016) + (y - base) * 0.12
+                    const tilt = frozen ? Math.min(0.13, 0.017 / depth) : Math.min(0.085, 0.009 / depth)
+                    site.motion = [-dz * travel, dx * travel, tilt]
+                }
+                sites.push(site)
             }
 
             if (water) {
-                if (roll(1) < 0.30) {
+                if (roll(1) < (frozen ? 0.30 : 0.46)) {
                     const drift = (roll(2) - 0.5) * 0.39
                     for (let i = 0; i < 3; i++) {
                         const along = drift + (i === 1 ? 0.35 : i === 2 ? -0.28 : 0)
@@ -69,11 +113,17 @@ export function cavernIceLayout(chunk: Pick<CavernChunk, 'grid' | 'x' | 'z'>, or
                         const size = (i === 0 ? 0.29 : 0.15) * (0.76 + roll(3 + i) * 0.6)
                         const out = shore - size - 0.04 - i * (0.08 + roll(18 + i) * 0.14)
                         if ((at(out, along) ?? Infinity) > base - 0.035 || out < -0.48) continue
-                        place('floe', out, along, base + 0.014 + roll(6 + i) * 0.018, roll(9 + i) * turn,
-                            size, 0.046, size * (0.46 + roll(12 + i) * 0.48), 0.66 + roll(15 + i) * 0.32)
+                        const angle = roll(9 + i) * turn, shade = 0.66 + roll(15 + i) * 0.32
+                        if (frozen) {
+                            place('floe', out, along, base + 0.014 + roll(6 + i) * 0.018, angle,
+                                size, 0.046, size * (0.46 + roll(12 + i) * 0.48), shade)
+                        } else {
+                            place('duckweed', out, along, base + 0.006 + roll(6 + i) * 0.007, angle,
+                                size * 1.32, 0.01, size * (0.75 + roll(12 + i) * 0.47), shade)
+                        }
                     }
                 }
-                if (roll(20) < 0.32) {
+                if (frozen && roll(20) < 0.32) {
                     const lip = base + 0.26 + roll(21) * 0.16
                     const count = 3 + Math.floor(roll(22) * 4)
                     for (let i = 0; i < count; i++) {
@@ -99,7 +149,7 @@ export function cavernIceLayout(chunk: Pick<CavernChunk, 'grid' | 'x' | 'z'>, or
                     const y = sample(x + dx * out - dz * along, z + dz * out + dx * along, true)
                     if (y === undefined || Math.abs(y - base) > 0.25) continue
                     const size = (i === 0 ? 0.35 : 0.22) + roll(68 + i) * 0.2
-                    place('fern', out, along, y - 0.025, roll(72 + i) * turn, size, size * (0.78 + roll(76 + i) * 0.46),
+                    place(frozen ? 'fern' : 'shrub', out, along, y - 0.025, roll(72 + i) * turn, size, size * (0.78 + roll(76 + i) * 0.46),
                         size, 0.68 + roll(80 + i) * 0.32, rank)
                 }
             }

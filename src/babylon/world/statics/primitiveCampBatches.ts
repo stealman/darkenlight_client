@@ -2,9 +2,9 @@ import { SharedShadowDepthWrapper } from '@/babylon/scene/lighting/sharedShadowD
 import { Matrix, Mesh, Texture, Vector2, Vector3, type Camera, type Ray, type Scene, type TransformNode, type VertexData } from '@babylonjs/core'
 import { CustomMaterial, PBRCustomMaterial } from '@babylonjs/materials'
 import { primitiveDwellings, PRIMITIVE_TEEPEE, type PrimitiveDwellingType } from '@game/world/buildings/primitiveDwelling'
-import { hasPrimitiveCampRoof, primitiveCampScale, PrimitiveCamp, type PrimitiveCampId, type PrimitiveCampMetadata } from '@game/world/statics/primitiveCamp'
+import { hasPrimitiveCampRoof, primitiveCampInfo, primitiveCampScale, PrimitiveCamp, type PrimitiveCampId, type PrimitiveCampMetadata } from '@game/world/statics/primitiveCamp'
 import { clothSurfaceShader } from '../clothSurfaceShader'
-import { decorationFrostFinish, decorationFrostShader } from '../cavernFrost'
+import { boneWeatherShader, decorationSurfaceFinish, decorationFrostShader } from '../cavernFrost'
 import { buildMountedLanternGeometry, buildPrimitiveCampGeometry, buildPrimitiveDwellingGeometry,
     buildPrimitiveDwellingShadowGeometry, buildPrimitiveRoofedPropShadowGeometry, campFenceVariants, CAMP_CERAMIC_SURFACE, CAMP_LEATHER_SURFACE,
     CAMP_PAINTED_LEATHER, FALLEN_FENCE_WOOD_PART, FIRST_FENCE_POST_PART,
@@ -18,6 +18,7 @@ import { configureTerrainNoiseTexture, terrainContactMossShader, terrainContactS
 import { woodPatinaShader } from '../woodPatina'
 import { terrainTextureUrls } from '../terrainTextureUrls'
 import { Lights } from '@/babylon/scene/lights'
+import { MyPlayer } from '@/data/myPlayer'
 import { createStaticVariation } from './staticVariation'
 import { LANTERN_FIRE_DROP, LANTERN_LIGHT_COLOR, registerLanternFlame } from './lanternFrame'
 import { StaticFireParticleManager } from './staticFireParticleManager'
@@ -326,7 +327,7 @@ function createCampMaterial(scene: Scene, albedoAtlas: Texture, snowAtlas: Textu
             return campContactSnowCoverage(height, edge, reach);
         }
         `}
-        ${kind === 'prop' ? decorationFrostShader : ''}
+        ${kind === 'prop' ? decorationFrostShader + boneWeatherShader : ''}
     `)
     if (simpleSurface) configureTerrainNoiseTexture(material, dwelling ? 3 : 2)
     const surface = simpleSurface ? campSimpleSurfaceShader(kind === 'prop', dwelling) : /* glsl */ `
@@ -491,12 +492,12 @@ function createCampMaterial(scene: Scene, albedoAtlas: Texture, snowAtlas: Textu
     `
     if (kind === 'prop') {
         material.Fragment_Before_Lights(surface + `
-            frostFinish = vec2(0.);
-            if (bone && vCampGround.z > 0.) {
-                freezeDecoration(surfaceAlbedo, vPositionW, normalW, contactHeight, vCampGround.z, 1.);
+            decorationFinish = vec2(0.);
+            if (bone && vCampGround.z != 0.) {
+                weatherBone(surfaceAlbedo, vPositionW, normalW, contactHeight, vCampGround.z);
             }
         `)
-        material.Fragment_Custom_MetallicRoughness(decorationFrostFinish)
+        material.Fragment_Custom_MetallicRoughness(decorationSurfaceFinish)
     } else material.Fragment_Before_Lights(surface)
     if (dwelling) configureHouseReveal(material, '(vCampWeather.z + 1.) * 16. + mod(vCampPart, 16.)', 'vCampPart >= 16.', blended)
     if (masked) {
@@ -622,6 +623,17 @@ export class PrimitiveCampBatches {
         const span = metadata.diagonal ? Math.SQRT2 : 1
         const scale = bracken ? .86 + bracken.unit(1)*.41 : primitiveCampScale(type, metadata.campScale)
         const transform = Matrix.Scaling(span * scale, scale, scale).multiply(Matrix.RotationY(yaw)).setTranslation(position)
+        const bone = isPrimitiveCampBone(type)
+        if (bone && Lights.indoor && type !== PrimitiveCamp.animalSkull) {
+            const variation = createStaticVariation(MyPlayer.worldId, tile, type)
+            if (variation.unit(0) < .20) {
+                // Bury one end without changing the surface height used for terrain refreshes.
+                const depth = primitiveCampInfo.get(type)!.height * (.21 + variation.unit(1) * .17)
+                const tilt = Math.min(.14, depth * 1.8) * (variation.unit(2) < .5 ? -1 : 1)
+                Matrix.RotationZ(tilt).multiplyToRef(transform, transform)
+                transform.addTranslationFromFloats(0, -depth, 0)
+            }
+        }
         const fence = type === PrimitiveCamp.fence
         let variant = bracken && bracken.unit(2) < .64 ? 1 : 0
         let fenceHeightSeed = 0
@@ -647,7 +659,6 @@ export class PrimitiveCampBatches {
         // Fences pack their lean seed into the profile. Racks and bones get contact snow from tile masks.
         const fenceWeather = fence || type === PrimitiveCamp.gate
         const rack = type === PrimitiveCamp.rack
-        const bone = isPrimitiveCampBone(type)
         const roofed = hasPrimitiveCampRoof(type)
         const simpleSurface = sides < HIGH_DETAIL_WOOD_SIDES
         const kind = fence ? 'fence' : roofed && simpleSurface ? 'roofedProp' : 'prop'

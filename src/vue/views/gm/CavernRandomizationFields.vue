@@ -22,7 +22,7 @@ const fields = [
     {key: 'webs', label: 'Cobweb amount'},
     {key: 'mist', label: 'Mist amount'},
     {key: 'debris', label: 'Ground debris amount'},
-    {key: 'frostPlants', label: 'Ice cavern frost plants'},
+    {key: 'frostPlants', label: 'Cavern shrubs and frost plants'},
 ] as const
 
 function update(key: keyof CavernRandomization, event: Event) {

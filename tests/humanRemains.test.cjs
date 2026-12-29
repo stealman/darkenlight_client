@@ -4,6 +4,31 @@ const {join} = require('node:path')
 const {test} = require('node:test')
 const {loadTsWithStubs} = require('./loadTsWithStubs.cjs')
 
+test('cave bones follow terrain, preserving ice patches and leaving equipment and outdoor bones clean', () => {
+    const terrain = loadTsWithStubs('../../server/darkenlight_server/src/world/cavernTerrain.ts')
+    const blockMap = terrain.cavernTerrainRows.map(row => [{type: row.floor.id}])
+    blockMap.push([{type: terrain.CAVERN_WATER}])
+    const lights = {indoor: true}
+    const area = {worldId: 2, index: {getAt: () => ({}), inherited: () => 'dark-cavern'}}
+    const {TerrainManager: manager} = loadTsWithStubs('src/babylon/world/terrainManager.ts', {
+        '@game/world/cavernTerrain': terrain,
+        '@/data/worldDataManager': {WorldDataManager: {worldDataMap: new Map([[2, {blockMap}]])}},
+        '@/data/worldAreaManager': {WorldAreaManager: area},
+        '@/data/myPlayer': {MyPlayer: {worldId: 2}},
+        '@/babylon/scene/lights': {Lights: lights},
+    })
+    const profiles = () => blockMap.map((_, x) => manager.decorationWeatherAt(x, 0))
+    assert.deepEqual(profiles(), [-1, -2, 1, -3, 0])
+    assert.deepEqual(blockMap.map((_, x) => manager.decorationFrostAt(x, 0)), [0, 0, 1, 0, 0])
+    area.index.inherited = () => 'ice-cavern'
+    assert.equal(manager.decorationWeatherAt(0, 0), .5)
+    assert.equal(manager.decorationFrostAt(0, 0), .5)
+    area.worldId = 1
+    assert.equal(manager.decorationWeatherAt(0, 0), -1)
+    lights.indoor = false
+    assert.deepEqual(profiles(), [0, 0, 0, 0, 0])
+})
+
 test('human remains share one GLB and only draw submitted copies at ground level', async t => {
     const core = await import('@babylonjs/core/index.js')
     await import('@babylonjs/loaders/glTF/index.js')
@@ -24,7 +49,7 @@ test('human remains share one GLB and only draw submitted copies at ground level
         '@/babylon/modelAssetUrl': {modelAssetUrl: path => path},
         '@/babylon/scene/lights': {Lights: {registerSharedLightMesh() {}, addShadowCaster() {}}},
         '@/babylon/world/statics/staticsCodebook': {StaticObjectsCodebook: codebook},
-        '../../terrainManager': {TerrainManager: {sampleIndoorSurface: () => undefined, decorationFrostAt: x => x === 7 ? 1 : 0}},
+        '../../terrainManager': {TerrainManager: {sampleIndoorSurface: () => undefined, decorationWeatherAt: x => x === 7 ? 1 : -2}},
         '../primitiveCampBatches': {campYaw: facing => facing === '+X' ? Math.PI / 2 : 0},
     }
     const world = 'src/babylon/world/'
@@ -55,7 +80,7 @@ test('human remains share one GLB and only draw submitted copies at ground level
         assert.ok(mesh.isEnabled())
         assert.equal(mesh.thinInstanceCount, 2)
         assert.ok(mesh.material.pluginManager.getPlugin('DecorationFrost'))
-        assert.deepEqual([...mesh.getVertexBuffer('uvc').getData().slice(0, 4)], [1, 0, 0, 0])
+        assert.deepEqual([...mesh.getVertexBuffer('uvc').getData().slice(0, 4)], [1, 0, -2, 0])
         assert.ok(Math.abs(mesh.getBoundingInfo().boundingBox.minimum.y - 2) < .001)
         assert.equal(matrixBuffer[0], 1)
         assert.ok(Math.abs(matrixBuffer[16]) < .001)

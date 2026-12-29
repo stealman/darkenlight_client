@@ -318,6 +318,14 @@
     --loading-background: url('/images/screen/greyvein-mines.webp');
 }
 
+.world-loading-backdrop[data-loading-area="2:2"] {
+    --loading-background: url('/images/screen/northern-frostmere-caverns.webp');
+}
+
+.world-loading-backdrop[data-loading-area="2:3"] {
+    --loading-background: url('/images/screen/frostmere-ice-passage.webp');
+}
+
 /* dialog window */
 .dialog-backdrop.login-screen-backdrop {
     background: transparent;

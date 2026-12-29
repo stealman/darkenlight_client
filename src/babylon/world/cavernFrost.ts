@@ -11,7 +11,7 @@ export const cavernFrostShader = `
 // Small props need a much shallower contact band than a body. Keep the same
 // melt field, with broken patches across blades and powder trapped along edges.
 export const decorationFrostShader = /* glsl */ `
-    vec2 frostFinish;
+    vec2 decorationFinish;
     void freezeDecoration(inout vec3 albedo, vec3 p, vec3 n, float gap, float strength, float bone) {
         vec2 grain = vec2(p.x + p.z * .57, p.z - p.x * .48);
         float broad = terrainProceduralNoise(grain * .27);
@@ -40,10 +40,49 @@ export const decorationFrostShader = /* glsl */ `
         ice += bone * vec3(.16, .37, .52) * (.44 * crust + .56 * crystals);
         ice *= mix(.72, 1.18, flecks) * mix(1., .55 + .45 * smoothstep(.0, .28, value), bone);
         albedo = mix(aged, ice, cover) * (1. - contact * strength * .33);
-        frostFinish = vec2(cover, mix(.33, .85, crust * .72 + flecks * .28));
+        decorationFinish = vec2(cover, mix(.33, .85, crust * .72 + flecks * .28));
     }
 `
 
-export const decorationFrostFinish = /* glsl */ `
-    metallicRoughness = mix(metallicRoughness, vec2(.015, frostFinish.y), frostFinish.x);
+// Both the textured skeletons and the procedural animal bones use the same deposits.
+export const boneWeatherShader = /* glsl */ `
+    void weatherBone(inout vec3 albedo, vec3 p, vec3 n, float gap, float weather) {
+        if (weather > 0.) {
+            freezeDecoration(albedo, p, n, gap, weather, 1.);
+            return;
+        }
+        bool limestone = weather < -2.5;
+        bool dark = weather < -1.5 && !limestone;
+        vec2 uv = p.xz + p.y * vec2(.53, -.83);
+        float patchiness = terrainNoise(uv * 4.8 + vec2(7.1, 3.2));
+        float flecks = terrainNoise(uv * 17.4);
+        float grit = terrainNoise(uv * 59.);
+        float broken = flecks * .64 + grit * .36;
+        float up = smoothstep(.08, .92, n.y);
+        float foot = 1. - smoothstep(.005, mix(.065, .20, broken), gap);
+        float stain = smoothstep(.42, .69, patchiness * .68 + broken * .32 + .09 * foot);
+        float wet = foot * (.56 + .44 * stain) * (1. - .32 * up);
+        float colony = .42 * (1. - patchiness) + .38 * flecks + .20 * grit + .12 * foot;
+        float moss = smoothstep(.535, .695, colony + (dark ? .035 : 0.));
+        // Retain texture and cavity shadows even under the pale mineral film.
+        float value = dot(albedo, vec3(.24, .64, .12));
+        if (limestone) {
+            float powder = smoothstep(.30, .81, .48 * up + .32 * patchiness + .20 * broken);
+            vec3 chalk = vec3(.86, .79, .66) * sqrt(value) * (.67 + .60 * grit);
+            albedo = mix(albedo, chalk, .18 + .62 * powder) * (1. - .19 * foot);
+            moss *= .54;
+            decorationFinish = vec2(.38 + .48 * powder, .96);
+        } else {
+            albedo *= mix(vec3(1.), vec3(.63, .42, .26), stain * .83);
+            albedo *= 1. - wet * (dark ? .56 : .44);
+            decorationFinish = vec2(.68 * wet, .53);
+        }
+        vec3 growth = mix(vec3(.055, .10, .036), vec3(.31, .46, .155), broken);
+        albedo = mix(albedo, growth * value * (1. - .36 * wet), moss * .92);
+        decorationFinish = mix(decorationFinish, vec2(.94, .94), moss);
+    }
+`
+
+export const decorationSurfaceFinish = /* glsl */ `
+    metallicRoughness = mix(metallicRoughness, vec2(.015, decorationFinish.y), decorationFinish.x);
 `

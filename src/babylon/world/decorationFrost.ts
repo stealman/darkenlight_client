@@ -1,6 +1,6 @@
 import {MaterialPluginBase, PBRBaseMaterial, type AbstractMesh, type Material, type MaterialDefines, type Scene} from '@babylonjs/core'
 import {terrainNoiseShader} from './terrainNoiseShader'
-import {decorationFrostFinish, decorationFrostShader} from './cavernFrost'
+import {boneWeatherShader, decorationSurfaceFinish, decorationFrostShader} from './cavernFrost'
 
 // Equipment shares materials with held weapons, loot and previews. Only compile
 // the frost variant on meshes with a contact buffer, and skip clean instances.
@@ -39,19 +39,21 @@ class DecorationFrost extends MaterialPluginBase {
             `),
         }
         return {
-            CUSTOM_FRAGMENT_DEFINITIONS: guard(varying + terrainNoiseShader + decorationFrostShader),
+            CUSTOM_FRAGMENT_DEFINITIONS: guard(varying + terrainNoiseShader + decorationFrostShader + (this.bones ? boneWeatherShader : '')),
             CUSTOM_FRAGMENT_BEFORE_LIGHTS: guard(`
-                frostFinish = vec2(0.);
-                if (vFrostContact.x > 0.) {
-                    freezeDecoration(surfaceAlbedo, vPositionW, normalW, vFrostContact.y, vFrostContact.x, ${this.bones ? '1.' : '0.'});
+                decorationFinish = vec2(0.);
+                if (vFrostContact.x != 0.) {
+                    ${this.bones ? 'weatherBone(surfaceAlbedo, vPositionW, normalW, vFrostContact.y, vFrostContact.x);'
+                        : 'freezeDecoration(surfaceAlbedo, vPositionW, normalW, vFrostContact.y, vFrostContact.x, 0.);'}
                 }
             `),
-            CUSTOM_FRAGMENT_UPDATE_METALLICROUGHNESS: guard(decorationFrostFinish),
-            // The embedded remains use glTF light attenuation. Lift only the
-            // frozen patches under direct light, preserving unlit cavities.
+            CUSTOM_FRAGMENT_UPDATE_METALLICROUGHNESS: guard(decorationSurfaceFinish),
+            // Compensate for glTF light attenuation relative to the camp bones.
+            // Only affect diffuse light so unlit cavities stay dark.
             CUSTOM_FRAGMENT_BEFORE_FINALCOLORCOMPOSITION: this.bones ? guard(`
                 #ifndef UNLIT
-                    finalDiffuse *= 1. + 4.4 * frostFinish.x;
+                    if (vFrostContact.x > 0.) finalDiffuse *= 1. + 4.4 * decorationFinish.x;
+                    else if (vFrostContact.x < 0.) finalDiffuse *= 4.2;
                 #endif
             `) : '',
         }

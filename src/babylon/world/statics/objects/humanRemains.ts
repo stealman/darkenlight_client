@@ -86,7 +86,7 @@ export class RemainsBatches {
 export class HumanRemains extends BaseStaticObject {
     declare status: {facing: CampObjectFacing}
     private renderedGround?: number
-    private readonly frostContact = Vector2.Zero()
+    private readonly weatherContact = Vector2.Zero()
 
     constructor(type: number, position: Vector3, facing: CampObjectFacing = '+Z') {
         super(type, position, campYaw(facing), Vector2.Zero(), null)
@@ -107,8 +107,8 @@ export class HumanRemains extends BaseStaticObject {
     render() {
         const {x, y, z} = this.renderPosition
         this.renderedGround = TerrainManager.sampleIndoorSurface(x, z)
-        this.frostContact.x = TerrainManager.decorationFrostAt(x, z)
-        this.prefab!.uvData.push(this.frostContact)
+        this.weatherContact.x = TerrainManager.decorationWeatherAt(x, z)
+        this.prefab!.uvData.push(this.weatherContact)
         this.prefab!.matrices.push(Matrix.RotationY(this.rotation).setTranslationFromFloats(x, this.renderedGround ?? y, z))
     }
 
