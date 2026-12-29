@@ -301,7 +301,7 @@
             </fieldset>
         </template>
 
-        <label v-if="selectedObjectType === 'FIREPLACE'" class="gm-editor__check">
+        <label v-if="selectedObject === 241 || selectedObject === 242" class="gm-editor__check">
             <input v-model="allowWaiting" type="checkbox"> Allow waiting
         </label>
 
@@ -402,6 +402,7 @@ import { MyPlayer } from '@/data/myPlayer'
 import { WALL_TORCH_STATIC_ID } from '@/gm/gmObjectTypes'
 import { CAVERN_CRYSTAL_STATIC_ID, CRYSTAL_LIGHT_PRESETS, CRYSTAL_LIGHT_HEIGHTS, CRYSTAL_DEFAULT_LIGHT_HEIGHT } from '@game/world/statics/cavernCrystal'
 import { humanRemains } from '@game/world/statics/humanRemains'
+import { EXTINGUISHED_CAMPFIRE_STATIC_ID } from '@game/world/statics/staticObjectsCb'
 import { WALL_TORCH_OFFSET_LIMIT } from '@game/world/statics/wallTorch'
 import { ruinProps } from '@game/world/statics/ruins'
 import {staticContainers} from '@game/world/statics/staticContainers'
@@ -513,6 +514,7 @@ const objects = [
     { type: 'SURFACE', name: 'Cobweb', id: 405 },
     { type: "FIREPLACE", name: "Fireplace Small", id: 241 },
     { type: "FIREPLACE", name: "Fireplace Large", id: 242 },
+    { type: "FIREPLACE", name: "Extinguished Campfire", id: EXTINGUISHED_CAMPFIRE_STATIC_ID },
     { type: "TORCH", name: "Wall Torch", id: 261 },
     { type: "TORCH", name: "Torch Stand", id: 262 },
     { type: "TORCH", name: "Lantern Stand", id: 263 },

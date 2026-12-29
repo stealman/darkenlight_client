@@ -16,6 +16,12 @@ function fixture(t) {
     const visibleNpcs = new Set(), visibleGuards = new Set()
     const surfaces = new Set()
     const pictureMode = ref(false)
+    const story = {blocked: ref(false), interactionBlocked: ref(false), mineNestTargets: []}
+    let examines = 0
+    const buttons = {
+        getInspectableQuestRemains: () => story.missingPrisonerTarget,
+        examineQuestRemains: () => examines++,
+    }
     const dependencies = {
         '@game/game/mechanics/constants': loadTsWithStubs('../../server/darkenlight_server/src/game/mechanics/constants.ts'),
         '@babylonjs/core': core,
@@ -25,13 +31,17 @@ function fixture(t) {
         '@/babylon/npc/npcManager': {NpcManager: {npcs, guards, visibleNpcs, visibleGuards}},
         '@/babylon/world/statics/staticsManager': {StaticsManager: {visibleStatics: []}},
         '@/babylon/world/statics/objects/campObjects': {StaticContainer: class {}, PlankPile: class {}},
-        '@/babylon/world/terrainManager': {TerrainManager: {currentCavern: {isSurfaceMesh: mesh => surfaces.has(mesh)}}},
+        '@/babylon/world/terrainManager': {TerrainManager: {
+            currentCavern: {isSurfaceMesh: mesh => surfaces.has(mesh)},
+            sampleIndoorSurface: () => 0,
+        }},
         '@/data/myPlayer': {MyPlayer: {isDead: {value: false}, myChar: {pos: core.Vector3.Zero(), getMoveAngle: () => null}}},
         '@/gui/overlay/overlayManager': {OverlayManager: {targetSelected() {}, unselectTarget() {}}},
         '@/gui/actionButtonsManager': {ActionButtonsManager: {isButtonToggled: () => false}},
         '@/data/actions/characterActions': {CharacterActions: {}},
         '@/babylon/audio/audioManager': {AudioManager: {playGuiButtonClick() {}}},
-        '@/data/storyManager': {StoryManager: {blocked: {value: false}, interactionBlocked: {value: false}, mineNestTargets: []}},
+        '@/data/storyManager': {StoryManager: story},
+        '@/gui/guiButtonsManager': {GuiButtonsManager: buttons},
         '@/gm/worldAreaPreview': {WorldAreaPreview: {handlePointer: () => false}},
         '@/gm/GM': {GMManager: {gmPanelVisible: {value: false}, pictureMode}},
     }
@@ -73,8 +83,19 @@ function fixture(t) {
             event: {pointerType: 'mouse', button: 0, buttons: 1, clientX: screen.x, clientY: screen.y}})
         return TargetingManager.selectedTarget?.id ?? null
     }
-    return {scene, surfaces, addMonster, addNpc, click, pictureMode, ground}
+    return {scene, surfaces, addMonster, addNpc, click, pictureMode, ground, story, buttons, get examines() {return examines}}
 }
+
+test('clicking the active quest remains selects them and requests examination', t => {
+    const game = fixture(t)
+    game.story.missingPrisonerTarget = {x: 0, z: 0}
+    game.click(0, .45, 0)
+    assert.equal(game.buttons.selectedQuestRemains, true)
+    assert.equal(game.examines, 1)
+    game.click(2, .45, 0)
+    assert.equal(game.buttons.selectedQuestRemains, false)
+    assert.equal(game.examines, 1)
+})
 
 test('clicking loot selects the exact pickup until deselection, actor selection or removal', t => {
     const {ground, click, addNpc} = fixture(t)

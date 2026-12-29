@@ -20,6 +20,17 @@ Výchozí místa v kódu jsou [MonsterTemplate.getAnimationClip](../src/babylon/
 
 Pro porovnání výkonu na tomto PC používej **teoretické FPS** (druhá hodnota za `|`). Reálné FPS se často drží u 165 a menší rozdíly ve výkonu zakryjí. Po 30 s ustálení zaznamenej 12 odečtů po 2 s. Uveď minimum, maximum a medián.
 
+### 29. 12. 2026 – kontrolní měření ve vesnici
+
+Chrome 159.0.8154.113, RTX 3070 (D3D11), 2560 × 1313, DPR 1, PC, HIGH, kamera 100 %, limit 90 FPS vypnutý. GM ve světě 1 (`7c45b2c176ce`) na X 952, Z 996 v 01:00. Každý běh začal novým spuštěním hry. V každé dvojici byl nejdřív HUD zapnutý, po vypnutí zůstaly viditelné FPS a nastavení.
+
+| Statický test | HUD zapnutý (min–max) | Medián s HUDem | HUD vypnutý (min–max) | Medián bez HUDu |
+|---|---:|---:|---:|---:|
+| První | 275–318 | 299 | 223–300 | 290,5 |
+| Opakovaný | 229–316 | 296,5 | 298–336 | 313 |
+
+Medián reálných FPS byl ve všech čtyřech bězích 165. Dva ze 48 odečtů klesly na 145 a 137 FPS. V obou případech se vykreslovalo přes 490 tisíc trojúhelníků. Příčinu poklesů samotné odečty neurčují.
+
 ### 21. 12. 2026 – regenerace HP a výdrže na PC
 
 Chrome 159, RTX 3070 (D3D11), 2560 × 1313, DPR 1, PC, HIGH, kamera 100 %, limit 90 FPS vypnutý. GM ve světě 1 (`b52481157587`) na X 952, Z 996 v 01:00. Každý běh začal novým spuštěním hry, vždy nejdřív s HUDem. Při vypnutí zůstaly viditelné FPS a nastavení.

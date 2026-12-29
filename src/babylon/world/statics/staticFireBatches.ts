@@ -82,12 +82,17 @@ function createWoodBody(mesh: Mesh, torch = false) {
     material.maxSimultaneousLights = block.maxSimultaneousLights
     material.AddAttribute('uvc')
     const cut = MaterialEnum1.WOOD_CUT.uv
-    const varyings = 'varying vec4 vLog;' + (torch ? '' : 'varying vec2 vGrain;')
+    const varyings = 'varying vec4 vLog;' + (torch ? '' : 'varying vec2 vGrain; varying float vColdLogs;')
     material.Vertex_Definitions('attribute vec2 uvc; ' + varyings)
     material.Vertex_Before_PositionUpdated(`
-        bool campWood = distance(uvc, vec2(${FrostmereCampWood.pale.x}, ${FrostmereCampWood.pale.y})) < 0.01;
+        vec2 barkCell = uvc;
+        ${torch ? '' : `
+            vColdLogs = 1.0 - step(0.0, uvc.y);
+            barkCell.y = abs(uvc.y);
+        `}
+        bool campWood = distance(barkCell, vec2(${FrostmereCampWood.pale.x}, ${FrostmereCampWood.pale.y})) < 0.01;
         vec2 cutCell = campWood ? vec2(${FrostmereCampWood.cut.x}, ${FrostmereCampWood.cut.y}) : vec2(${cut.x}, ${cut.y});
-        vec2 cell = uv.x > 1.0 && uv.x < 3.0 ? cutCell : uvc;
+        vec2 cell = uv.x > 1.0 && uv.x < 3.0 ? cutCell : barkCell;
         uvUpdated = cell + vec2(0.07) + vec2(mod(uv.x, 2.0), uv.y) * 0.86;
         ${torch ? '' : 'vGrain = uv;'}
         vLog = vec4(position, campWood ? ${FROSTMERE_WOOD_ALBEDO} : 1.0);
@@ -110,6 +115,7 @@ function createWoodBody(mesh: Mesh, torch = false) {
         float burn = terrainProceduralNoise(q * 0.63);
         float distanceToFire = length(vLog.xz) + (burn - 0.5) * 0.095;
         float charred = coal ? 1.0 : 1.0 - smoothstep(0.147, 0.3, distanceToFire);
+        charred = max(charred, vColdLogs * (0.72 + 0.28 * burn));
         vec3 barkTint = cutFace ? vec3(0.82, 0.52, 0.29) : vec3(0.65, 0.43, 0.27);
         vec3 carbon = mix(vec3(0.009, 0.006, 0.005), vec3(0.067, 0.059, 0.055), ash * ash);
         surfaceAlbedo = mix(surfaceAlbedo * barkTint * vLog.w, carbon + surfaceAlbedo * 0.052, charred);
@@ -144,8 +150,8 @@ function createWoodBody(mesh: Mesh, torch = false) {
             float pulse = 0.76 + 0.24 * sin(emberTime * 2.8 + burn * 13.0 + dot(vPositionW.xz, vec2(2.4, 3.2)));
             float heat = charred * charred * smoothstep(0.43, 0.87, burn + ash * 0.27) * pulse;
             float glow = heat * (mix(0.16, cracks, detail) + (coal ? 0.19 : 0.024));
-            finalEmissive += vec3(1.31, 0.086, 0.005) * glow + vec3(0.45, 0.25, 0.018) * glow * glow;
-            finalEmissive += vec3(0.039, 0.009, 0.001) * (1.0 - charred) * (0.32 + burn);
+            finalEmissive += (1.0 - vColdLogs) * (vec3(1.31, 0.086, 0.005) * glow + vec3(0.45, 0.25, 0.018) * glow * glow
+                + vec3(0.039, 0.009, 0.001) * (1.0 - charred) * (0.32 + burn));
         `)
         material.onBindObservable.add(boundMesh =>
             boundMesh.subMeshes[0]?.effect?.setFloat('emberTime', performance.now() * 0.001))
@@ -167,18 +173,18 @@ const fireVertex = `
     varying vec2 vUV;
     varying float vPhase;
     varying float vFireFront;
-    varying float vTorchFlame;
+    varying float vFireProfile;
     void main() {
         #include<instancesVertex>
         vUV = vec2(mod(uv.x, 2.0), uv.y);
-        vTorchFlame = uvc.x;
-        vPhase = dot(finalWorld[3].xz, vec2(0.731, 0.527)) + (1.0 - vTorchFlame) * floor(uv.x * 0.5) * 2.36;
+        vFireProfile = uvc.x;
+        vPhase = dot(finalWorld[3].xz, vec2(0.731, 0.527)) + (1.0 - vFireProfile) * floor(uv.x * 0.5) * 2.36;
         // Project the camera-facing world direction onto this flame plane.
         vec2 axis = position.xz * sign(vUV.x - 0.5);
         vec2 worldAxis = (finalWorld * vec4(axis.x, 0.0, axis.y, 0.0)).xz;
         vFireFront = dot(normalize(worldAxis), vec2(-0.7071));
         vec3 flamePosition = position;
-        if (vTorchFlame > 0.5) {
+        if (vFireProfile > 0.5) {
             // Follow the shaft below its tip, then straighten into a rising flame.
             flamePosition.y -= ${TORCH_TIP_V};
             float belowTip = max(0.0, -flamePosition.y * ${TORCH_FLAME_HEIGHT});
@@ -195,7 +201,7 @@ const fireFragment = (code: string) => `
     varying vec2 vUV;
     varying float vPhase;
     varying float vFireFront;
-    varying float vTorchFlame;
+    varying float vFireProfile;
     ${terrainNoiseShader}
     void main() { ${code} }
 `
@@ -223,7 +229,8 @@ const coalFragment = fireFragment(`
     float seams = (1.0 - smoothstep(0.035, 0.17, d2 - d1)) * heat * smoothstep(0.18, 0.65, ash);
     vec3 charcoal = mix(vec3(0.033, 0.027, 0.024), vec3(0.16, 0.13, 0.11), ash * (0.62 + seed * 0.38));
     vec3 glow = vec3(0.92, 0.20, 0.028) * (seams * 0.86 + heat * seed * seed * 0.27);
-    gl_FragColor = vec4(charcoal + glow, 1.0);
+    vec3 coldAsh = mix(vec3(0.025, 0.024, 0.023), vec3(0.12, 0.114, 0.108), ash * (0.6 + seed * 0.4));
+    gl_FragColor = vec4(vFireProfile < -0.5 ? coldAsh : charcoal + glow, 1.0);
 `)
 
 const flameFragment = fireFragment(`
@@ -231,7 +238,7 @@ const flameFragment = fireFragment(`
     float t = time + vPhase * 0.71;
     float x = vUV.x * 2.0 - 1.0;
     float flame = 0.0;
-    bool torch = vTorchFlame > 0.5;
+    bool torch = vFireProfile > 0.5;
     float wrap = torch ? 1.0 - smoothstep(0.045, 0.23, y) : 0.0;
     x /= 1.0 - wrap * 0.30;
     for (int i = 0; i < 5; ++i) {
@@ -336,7 +343,7 @@ function createEffect(mesh: Mesh, kind: 'coal' | 'flame' | 'sparks') {
     const material = new ShaderMaterial(mesh.name, mesh.getScene(), {
         vertexSource: kind === 'sparks' ? sparksVertex : fireVertex,
         fragmentSource: kind === 'sparks' ? sparksFragment : kind === 'coal' ? coalFragment : flameFragment,
-    }, {attributes: kind === 'flame' ? ['position', 'uv', 'uvc'] : ['position', 'uv'],
+    }, {attributes: kind !== 'sparks' ? ['position', 'uv', 'uvc'] : ['position', 'uv'],
         uniforms: ['world', 'viewProjection', 'view', 'projection', 'time'],
         needAlphaBlending: additive})
     material.backFaceCulling = false
@@ -347,6 +354,9 @@ function createEffect(mesh: Mesh, kind: 'coal' | 'flame' | 'sparks') {
     material.onBindObservable.add(() => material.getEffect()?.setFloat('time', performance.now() * 0.001))
     mesh.material = material
 }
+
+const hotCoals = Vector2.Zero()
+const coldCoals = new Vector2(-1, 0)
 
 export const StaticFireBatches = {
     logs: null as Prefab | null,
@@ -384,9 +394,11 @@ export const StaticFireBatches = {
         }
     },
 
-    addFire(x: number, y: number, z: number, scale: number, rotation: number) {
+    addCampfire(x: number, y: number, z: number, scale: number, rotation: number, burning: boolean) {
         this.coal!.matrices.push(Matrix.Scaling(0.41 * scale, 1, 0.41 * scale)
             .multiply(Matrix.RotationY(rotation)).setTranslationFromFloats(x, y + 0.018 * scale, z))
+        this.coal!.uvData.push(burning ? hotCoals : coldCoals)
+        if (!burning) return
         this.addFlame(x, y + 0.092 * scale, z, 0.37 * scale, 1.18 * Math.pow(scale, 0.73), rotation)
         if (Settings.isDetalLevelHigh()) {
             this.sparks!.matrices.push(Matrix.Scaling(scale, Math.sqrt(scale), scale).setTranslationFromFloats(x, y, z))
@@ -414,8 +426,9 @@ export const StaticFireBatches = {
         this.torchBodies!.uvData.push(bark)
     },
 
-    addWood(matrix: Matrix, bark: Vector2) {
+    addWood(matrix: Matrix, bark: Vector2, burning: boolean) {
         this.logs!.matrices.push(matrix)
-        this.logs!.uvData.push(bark)
+        // Use the sign of the atlas row to keep cold logs in the same instance batch.
+        this.logs!.uvData.push(burning ? bark : new Vector2(bark.x, -bark.y))
     },
 }

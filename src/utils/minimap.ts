@@ -193,7 +193,7 @@ export const MiniMap = {
         this.drawDungeonEntrances(context, position.z, position.x, rotation, scale, showFullMap)
         this.drawPartyMembers(context, position.z, position.x, rotation, scale)
         this.drawNpcQuestMarkers(context, position.z, position.x, rotation, scale, showFullMap)
-        this.drawMineNestMarkers(context, position.z, position.x, rotation, scale)
+        this.drawQuestObjectiveMarkers(context, position.z, position.x, rotation, scale)
 
         context.beginPath()
         context.arc(center, center, Math.max(2.5, 2 * scale), 0, Math.PI * 2)
@@ -310,9 +310,10 @@ export const MiniMap = {
         }
     },
 
-    drawMineNestMarkers(context: CanvasRenderingContext2D, playerX: number, playerY: number, rotation: number, scale: number) {
+    drawQuestObjectiveMarkers(context: CanvasRenderingContext2D, playerX: number, playerY: number, rotation: number, scale: number) {
         const nests = StoryManager.mineNestTargets
-        if (!nests.length) return
+        const remains = StoryManager.missingPrisonerMarker
+        if (!nests.length && !remains) return
         const cos = Math.cos(rotation), sin = Math.sin(rotation)
         const center = this.canvasSize / 2
         context.save()
@@ -322,25 +323,33 @@ export const MiniMap = {
         for (const {centerX, centerZ} of nests) {
             const dx = (centerZ - playerX) * scale, dy = (centerX - playerY) * scale
             const x = center + dx * cos - dy * sin, y = center + dx * sin + dy * cos
-            if (x < -6 || y < -6 || x > this.canvasSize + 6 || y > this.canvasSize + 6) continue
-            context.beginPath()
-            context.moveTo(x, y - 6)
-            context.lineTo(x + 6, y)
-            context.lineTo(x, y + 6)
-            context.lineTo(x - 6, y)
-            context.closePath()
-            context.fill()
-            context.stroke()
-            context.beginPath()
-            context.moveTo(x, y - 4.5)
-            context.lineTo(x + 4.5, y)
-            context.lineTo(x, y)
-            context.closePath()
-            context.save()
-            context.fillStyle = 'rgba(255, 255, 255, .28)'
-            context.fill()
-            context.restore()
+            this.drawQuestDiamond(context, x, y)
         }
+        if (remains) {
+            const dx = (remains.z - playerX) * scale, dy = (remains.x - playerY) * scale
+            this.drawQuestDiamond(context, center + dx * cos - dy * sin, center + dx * sin + dy * cos)
+        }
+        context.restore()
+    },
+
+    drawQuestDiamond(context: CanvasRenderingContext2D, x: number, y: number) {
+        if (x < -6 || y < -6 || x > this.canvasSize + 6 || y > this.canvasSize + 6) return
+        context.beginPath()
+        context.moveTo(x, y - 6)
+        context.lineTo(x + 6, y)
+        context.lineTo(x, y + 6)
+        context.lineTo(x - 6, y)
+        context.closePath()
+        context.fill()
+        context.stroke()
+        context.beginPath()
+        context.moveTo(x, y - 4.5)
+        context.lineTo(x + 4.5, y)
+        context.lineTo(x, y)
+        context.closePath()
+        context.save()
+        context.fillStyle = 'rgba(255, 255, 255, .28)'
+        context.fill()
         context.restore()
     },
 

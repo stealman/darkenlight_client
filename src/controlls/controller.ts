@@ -74,6 +74,7 @@ export const Controller = {
             this.hoverPointer = null
             GuiButtonsManager.setPointedStone(null)
             GuiButtonsManager.pointedMineNest = null
+            GuiButtonsManager.pointedQuestRemains = false
             if (!GMManager.staticHoverActive && GMManager.tab !== GmTabs.BIOME_EDIT) return
             GMManager.staticHoverActive = false
             GMSceneManager.hoverBlockMarker?.setEnabled(false)
@@ -145,6 +146,7 @@ export const Controller = {
             GMManager.consumePointerMoveEvents || document.elementFromPoint(pointer.x, pointer.y) !== canvas) {
             GuiButtonsManager.setPointedStone(null)
             GuiButtonsManager.pointedMineNest = null
+            GuiButtonsManager.pointedQuestRemains = false
             return
         }
 
@@ -188,10 +190,12 @@ export const Controller = {
             if (guard?.model?.initialized) checkActor(guard, guard.model.node.position)
         }
         const nest = this.pickMineNest(nearestDistance)
-        const stone = StaticsManager.stoneObstacles?.pick(this.hoverRay, nest?.distance ?? nearestDistance) ?? null
+        const remainsDistance = this.pickQuestRemains(nest?.distance ?? nearestDistance)
+        const stone = StaticsManager.stoneObstacles?.pick(this.hoverRay, remainsDistance ?? nest?.distance ?? nearestDistance) ?? null
         GuiButtonsManager.setPointedStone(stone)
-        GuiButtonsManager.pointedMineNest = stone ? null : nest?.target ?? null
-        if (stone || nest) return
+        GuiButtonsManager.pointedMineNest = stone || remainsDistance !== undefined ? null : nest?.target ?? null
+        GuiButtonsManager.pointedQuestRemains = !stone && remainsDistance !== undefined
+        if (stone || nest || remainsDistance !== undefined) return
         if (target) {
             const actor = target as Targetable
             actor.nameDisplayTime = Math.max(actor.nameDisplayTime, time + 600)
@@ -261,6 +265,19 @@ export const Controller = {
             closest = nest
         }
         return closest ? {target: closest, distance: maxDistance} : null
+    },
+
+    pickQuestRemains(maxDistance: number) {
+        if (!StoryManager.missingPrisonerTarget) return
+        const remains = GuiButtonsManager.getInspectableQuestRemains()
+        if (!remains) return
+        const {x, z} = remains
+        const y = TerrainManager.sampleIndoorSurface(x, z)
+        if (y === undefined) return
+        this.hoverMin.set(x - .42, y - .12, z - .48)
+        this.hoverMax.set(x + .42, y + .85, z + .48)
+        const distance = this.getHoverBoxDistance()
+        if (distance < maxDistance) return distance
     },
 
     processKeydown(e: KeyboardEvent) {
@@ -384,9 +401,13 @@ export const Controller = {
             }
         }
         const nest = this.pickMineNest(nearestDistance)
-        const stone = StaticsManager.stoneObstacles?.pick(this.hoverRay, nest?.distance ?? nearestDistance)
+        const remainsDistance = this.pickQuestRemains(nest?.distance ?? nearestDistance)
+        const stone = StaticsManager.stoneObstacles?.pick(this.hoverRay, remainsDistance ?? nest?.distance ?? nearestDistance)
+        GuiButtonsManager.selectedQuestRemains = !stone && remainsDistance !== undefined
         if (stone) {
             GuiButtonsManager.pushStone(stone)
+        } else if (remainsDistance !== undefined) {
+            GuiButtonsManager.examineQuestRemains()
         } else if (nest) {
             GuiButtonsManager.destroyMineNest(nest.target)
         } else if (prop instanceof StaticContainer) {

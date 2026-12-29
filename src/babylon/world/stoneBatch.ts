@@ -89,10 +89,11 @@ function createMaterial(scene: Scene, useSnowContact: boolean) {
     material.Vertex_Before_PositionUpdated(`
         float stoneShape = floor(uvc.x / 16.0);
         positionUpdated = stoneShape < 0.5 ? position : (stoneShape < 1.5 ? stonePosition1 : stonePosition2);
-        float smallCell = step(16.0, mod(uvc.y, 32.0));
-        vec2 stoneCell = mod(uvc, 16.0);
+        float atlasRow = abs(uvc.y);
+        float smallCell = step(16.0, mod(atlasRow, 32.0));
+        vec2 stoneCell = mod(vec2(uvc.x, atlasRow), 16.0);
         uvUpdated = stoneCell + mix(vec2(0.06), vec2(0.94), uv) * mix(1.0, 0.5, smallCell) + smallCell * 0.25;
-        vCampfireStone = vec3(positionUpdated.yz, floor(uvc.y / 32.0));
+        vCampfireStone = vec3(positionUpdated.yz, sign(uvc.y) * floor(atlasRow / 32.0));
     `)
     material.Fragment_Definitions(`
         varying vec3 vCampfireStone;
@@ -100,21 +101,24 @@ function createMaterial(scene: Scene, useSnowContact: boolean) {
     `)
     material.Fragment_Before_Lights(`
         float fireBounce = 0.0;
-        if (vCampfireStone.z > 0.5) {
+        float groundCell = abs(vCampfireStone.z);
+        if (groundCell > 0.5) {
             vec2 ground = vPositionW.xz;
             float mottling = terrainProceduralNoise(ground * 19.0 + vPositionW.y * 6.0);
             float grit = terrainProceduralNoise(ground * 63.0 + vPositionW.y * 23.0);
             // Ring stones are placed with local +Z facing away from the fire.
             float radial = vCampfireStone.y + (mottling - 0.5) * 0.15;
             float soot = 1.0 - smoothstep(-0.30, 0.09, radial);
-            fireBounce = (1.0 - smoothstep(-0.49, 0.27, radial)) * (0.58 + 0.62 * grit)
-                * smoothstep(0.09, 0.56, vCampfireStone.x);
+            if (vCampfireStone.z > 0.5) {
+                fireBounce = (1.0 - smoothstep(-0.49, 0.27, radial)) * (0.58 + 0.62 * grit)
+                    * smoothstep(0.09, 0.56, vCampfireStone.x);
+            }
             vec3 scorched = surfaceAlbedo * mix(vec3(0.085, 0.067, 0.054), vec3(0.23, 0.17, 0.13), grit);
             surfaceAlbedo = mix(surfaceAlbedo, scorched, soot);
             #ifdef ALBEDO
                 float contact = (1.0 - smoothstep(0.03, 0.32 + mottling * 0.19, vCampfireStone.x))
                     * smoothstep(-0.06, 0.30, radial) * mix(0.45, 0.80, grit);
-                float cellCode = vCampfireStone.z - 1.0;
+                float cellCode = groundCell - 1.0;
                 vec2 cell = vec2(mod(cellCode, 16.0), floor(cellCode / 16.0)) + 0.5;
                 vec2 dryUV = (cell + 0.07 + fract(ground + 0.5) * 0.86) / 16.0;
                 vec3 dryGround = texture2D(albedoSampler, dryUV).rgb;
@@ -194,10 +198,12 @@ export const StoneBatch = {
         }
     },
 
-    addCampfireStone(matrix: Matrix, shape: number, groundUv: Vector2) {
+    addCampfireStone(matrix: Matrix, shape: number, groundUv: Vector2, burning: boolean) {
         const rock = MaterialEnum1.TERRAIN_ROCK.uv
         const groundCell = 1 + Math.floor(groundUv.x) + 16 * Math.floor(groundUv.y)
-        this.add(matrix, shape, new Vector2(rock.x, rock.y + 32 * groundCell))
+        // The row sign disables the warm bounce on cold stones without removing soot.
+        const row = rock.y + 32 * groundCell
+        this.add(matrix, shape, new Vector2(rock.x, burning ? row : -row))
     },
 
     flush() {

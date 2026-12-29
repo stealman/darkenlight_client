@@ -31,6 +31,8 @@ const mineCleanupActive = ref(false)
 const mineCleanup = shallowRef<MineCleanupState>()
 const destroyedMineNests = new Set<string>()
 const mineCleanupText = 'story.actOne.mineCleanup.'
+const missingPrisonerText = 'story.actOne.missingPrisoner.'
+const missingPrisoner = shallowRef<NpcQuestState['missingPrisoner']>()
 const noMineNests = [] as const
 const npcQuestMarkers = new Map<number, NpcQuestMarker>()
 const escapeObjectives = ref<EscapeQuestObjectives>({})
@@ -67,7 +69,8 @@ const questSections = computed<QuestSection[]>(() => {
         })
     }
     const cleanup = mineCleanup.value
-    if (progress === 'completed' || mineCleanupActive.value || cleanup) {
+    const prisoner = missingPrisoner.value
+    if (progress === 'completed' || mineCleanupActive.value || cleanup || prisoner) {
         const quests: QuestEntry[] = []
         if (mineCleanupActive.value || cleanup) {
             const objectives: QuestObjective[] = cleanup ? [
@@ -80,6 +83,16 @@ const questSections = computed<QuestSection[]>(() => {
             quests.push({
                 id: 'mineCleanup', title: mineCleanupText + 'title', active: mineCleanupActive.value,
                 description: mineCleanupText + 'description', objectives,
+            })
+        }
+        if (prisoner) {
+            const objectives = [{text: missingPrisonerText + 'findObjective', completed: prisoner.status !== 'searching'}]
+            if (prisoner.status !== 'searching') {
+                objectives.push({text: missingPrisonerText + 'returnObjective', completed: prisoner.status === 'completed'})
+            }
+            quests.push({
+                id: 'missingPrisoner', title: missingPrisonerText + 'title', active: prisoner.status !== 'completed',
+                description: missingPrisonerText + 'description', objectives,
             })
         }
         sections.push({id: 'actOne', title: 'story.actOne.title', quests})
@@ -109,13 +122,20 @@ export const StoryManager = {
     activeQuest,
     escapeQuestCompleted: computed(() => escapeQuest.value === 'completed'),
     characterProgressionLocked: computed(() => escapeQuestActive.value || phase.value !== null
-        || (escapeQuest.value === 'completed' && conversation.value !== null)),
+        || (escapeQuest.value === 'completed' && conversation.value !== null && !conversation.value.closeLocally)),
     npcQuestMarkers,
     get oreMiningAvailable() {
         return canMineOreInWorld(MyPlayer.worldId, mineCleanup.value?.status, MyPlayer.myChar?.className === 'GM')
     },
     get mineNestTargets(): readonly MineNestTarget[] {
         return MyPlayer.worldId === STARTER_MINE_ID ? mineCleanup.value?.targets ?? noMineNests : noMineNests
+    },
+    get missingPrisonerTarget() {
+        const target = missingPrisoner.value?.target
+        if (target?.worldId === MyPlayer.worldId) return target
+    },
+    get missingPrisonerMarker() {
+        if (missingPrisoner.value?.status === 'searching') return this.missingPrisonerTarget
     },
     isMineNestDestroyed(type: number, x: number, z: number) {
         return MyPlayer.worldId === STARTER_MINE_ID && destroyedMineNests.has(mineNestKey(type, x, z))
@@ -143,6 +163,8 @@ export const StoryManager = {
         for (const marker of state.markers) npcQuestMarkers.set(marker.npcId, marker)
         mineCleanupActive.value = state.mineCleanupActive
         mineCleanup.value = state.mineCleanup
+        const foundPrisoner = missingPrisoner.value?.status === 'searching' && state.missingPrisoner?.status === 'found'
+        missingPrisoner.value = state.missingPrisoner
         const destroyed = state.mineCleanup?.destroyed ?? noMineNests
         const changed = destroyedMineNests.size !== destroyed.length || destroyed.some(key => !destroyedMineNests.has(key))
         if (changed) {
@@ -153,7 +175,7 @@ export const StoryManager = {
             questAnnouncement.value = {title: state.acceptedQuestTitle, kind: 'new', foreground: true}
             questUnread.value = true
         }
-        if (state.nestDestroyed) {
+        if (state.nestDestroyed || foundPrisoner) {
             questObjectivesUnread.value = true
             AudioManager.playPartyJoin()
         }
@@ -186,6 +208,10 @@ export const StoryManager = {
 
     replyToConversation(reply: string) {
         if (awaitingReply.value) return
+        if (conversation.value?.closeLocally) {
+            if (conversation.value.replies.some(option => option.id === reply)) this.receiveConversation(null)
+            return
+        }
         awaitingReply.value = true
         Connector.sendMessage(new ConversationReplyMsg({reply}))
     },
@@ -315,6 +341,7 @@ export const StoryManager = {
         npcQuestMarkers.clear()
         mineCleanupActive.value = false
         mineCleanup.value = undefined
+        missingPrisoner.value = undefined
         destroyedMineNests.clear()
         passageRestriction.value = null
         clearTimeout(exitAnnouncementTimer)

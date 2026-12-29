@@ -7,7 +7,7 @@ import { MyPlayer } from '@/data/myPlayer'
 import { WorldDataManager } from '@/data/worldDataManager'
 import { WeaponCategories, WeaponTags } from '@/data/items/item'
 import { Connector } from '@/network/connector'
-import { CollectPlankPileMsg, DestroyMineNestMsg, FireArrowsActionMsg, GatheringActionMsg, PushStoneObstacleMsg, RequestCookingMsg, RestingActionMsg, UseBuildingDoorMsg } from '@/network/messages'
+import { CollectPlankPileMsg, DestroyMineNestMsg, ExamineQuestRemainsMsg, FireArrowsActionMsg, GatheringActionMsg, PushStoneObstacleMsg, RequestCookingMsg, RestingActionMsg, UseBuildingDoorMsg } from '@/network/messages'
 import { CharacterAction, CharacterActions } from '@/data/actions/characterActions'
 import { TargetingManager } from '@/gui/targettingManager'
 import { GMManager } from '@/gm/GM'
@@ -34,9 +34,9 @@ import { STONE_OBSTACLE_PUSH_RANGE, stoneObstacleOffset } from '@game/world/stat
 import type Character from '@/babylon/character/character'
 import { StoryManager } from '@/data/storyManager'
 import { WOOD_BY_TREE_LEVEL } from '@game/game/mechanics/gathering'
-import { ResourcesCodebookData } from '@game/character/items/codebook/resourcesCodebook'
+import { MISSING_PRISONER_NECKLACE_ID, ResourcesCodebookData } from '@game/character/items/codebook/resourcesCodebook'
 import { MINE_NEST_REACH, type MineNestTarget } from '@game/game/story/mineCleanupNests'
-import { showMineNestHighlight } from '@/babylon/world/statics/mineNestHighlight'
+import { showQuestObjectHighlight } from '@/babylon/world/statics/questObjectHighlight'
 
 const SIGNPOST_STATIC_TYPE = 404
 const OPPORTUNITY_UPDATE_INTERVAL = 100
@@ -109,6 +109,7 @@ export const GuiOpportunityActions = {
     USE_CHEST: new GuiOpportunityButtonAction('USE_CHEST', 'btn_use_chest', 'opportunities.container'),
     PUSH_STONE: new GuiOpportunityButtonAction('PUSH_STONE', 'btn_push', 'stoneObstacle.push'),
     DESTROY_NEST: new GuiOpportunityButtonAction('DESTROY_NEST', 'btn_destroy_nest', 'opportunities.destroy', 'story.actOne.mineCleanup.destroyNest'),
+    EXAMINE_REMAINS: new GuiOpportunityButtonAction('EXAMINE_REMAINS', 'btn_lupa', 'story.actOne.missingPrisoner.examine', 'story.actOne.missingPrisoner.examineRemains'),
     NPC_USE: new GuiOpportunityButtonAction('NPC_USE', 'btn_chat', 'opportunities.talk'),
     NPC_EDIT: new GuiOpportunityButtonAction('NPC_EDIT', '', 'opportunities.edit', 'opportunities.editNpc', 'NPC'),
     BOT_EDIT: new GuiOpportunityButtonAction('BOT_EDIT', '', 'opportunities.edit', 'opportunities.editBot', 'BOT'),
@@ -127,12 +128,16 @@ export const GuiButtonsManager = {
     pushableStone: null as StoneObstacle | null,
     pointedStone: null as StoneObstacle | null,
     pointedMineNest: null as MineNestTarget | null,
+    pointedQuestRemains: false,
+    selectedQuestRemains: false,
 
     initialize() {
         this.nextOpportunityUpdateAt = 0
         this.pushableStone = this.pointedStone = null
         this.pointedMineNest = null
-        showMineNestHighlight(null)
+        this.pointedQuestRemains = false
+        this.selectedQuestRemains = false
+        showQuestObjectHighlight()
         this.opportunityButtonsPanel = document.getElementById("opportunity-action-buttons") as HTMLElement
         this.createOpportunityButtons()
         this.renderOpportunityButtons()
@@ -159,7 +164,8 @@ export const GuiButtonsManager = {
         this.opportunityButtons.forEach((button) => {
             // Finish the phone tap before replacing the HUD under the finger with a dialog.
             const opensDialog = button.action === GuiOpportunityActions.NPC_USE || button.action === GuiOpportunityActions.WAIT ||
-                button.action === GuiOpportunityActions.USE_CHEST || button.action === GuiOpportunityActions.COOKING
+                button.action === GuiOpportunityActions.USE_CHEST || button.action === GuiOpportunityActions.COOKING ||
+                button.action === GuiOpportunityActions.EXAMINE_REMAINS
             button.htmlEl.onpointerdown = (e) => {
                 if (opensDialog && Settings.deviceType === 'PHONE') return
                 e.preventDefault()
@@ -182,7 +188,9 @@ export const GuiButtonsManager = {
             this.setPrimaryOpportunityButton(null)
             this.setPointedStone(null)
             this.pointedMineNest = null
-            showMineNestHighlight(null)
+            this.pointedQuestRemains = false
+            this.selectedQuestRemains = false
+            showQuestObjectHighlight()
             this.nextOpportunityUpdateAt = 0
             return
         }
@@ -192,7 +200,7 @@ export const GuiButtonsManager = {
             if (this.nextOpportunityUpdateAt !== 0) {
                 this.setPrimaryOpportunityButton(null)
                 this.updateStoneHighlights()
-                showMineNestHighlight(null)
+                showQuestObjectHighlight()
                 this.nextOpportunityUpdateAt = 0
             }
             return
@@ -230,7 +238,17 @@ export const GuiButtonsManager = {
         this.opportunityButtons.get(GuiOpportunityActions.DESTROY_NEST.name)!.setVisible(nest !== null)
         this.opportunityDistances.set(GuiOpportunityActions.DESTROY_NEST.name, nest ? this.getNestDistanceSquared(nest) : Infinity)
         const pointed = this.pointedMineNest
-        showMineNestHighlight(pointed && StoryManager.mineNestTargets.includes(pointed) ? pointed : nest)
+        const highlightNest = pointed && StoryManager.mineNestTargets.includes(pointed) ? pointed : nest
+        const remainsTarget = this.getInspectableQuestRemains()
+        if (!remainsTarget) this.selectedQuestRemains = false
+        const remains = this.getReachableQuestRemains(remainsTarget)
+        if (remainsTarget && (this.pointedQuestRemains || this.selectedQuestRemains)) {
+            showQuestObjectHighlight(remainsTarget.x, remainsTarget.z, .63)
+        } else {
+            showQuestObjectHighlight(highlightNest?.centerX, highlightNest?.centerZ)
+        }
+        this.opportunityButtons.get(GuiOpportunityActions.EXAMINE_REMAINS.name)!.setVisible(remains != null)
+        this.cacheOpportunityDistance(GuiOpportunityActions.EXAMINE_REMAINS.name, remains)
         const signpost = this.getClosestReadableSignpost()
         this.opportunityButtons.get(GuiOpportunityActions.READ_SIGNPOST.name)!.setVisible(signpost !== null)
         const signpostDistance = signpost
@@ -417,6 +435,10 @@ export const GuiButtonsManager = {
         if (actionName === GuiOpportunityActions.DESTROY_NEST.name) {
             const nest = this.getReachableMineNest()
             if (nest) this.destroyMineNest(nest)
+            return
+        }
+        if (actionName === GuiOpportunityActions.EXAMINE_REMAINS.name) {
+            this.examineQuestRemains()
             return
         }
         // The reader owns its opening/closing click sound.
@@ -628,6 +650,29 @@ export const GuiButtonsManager = {
         AudioManager.playGuiButtonClick()
         const {type, x, z} = nest
         Connector.sendMessage(new DestroyMineNestMsg({worldId: MyPlayer.worldId, type, x, z}))
+    },
+
+    getInspectableQuestRemains() {
+        const target = StoryManager.missingPrisonerTarget
+        if (!target || MyPlayer.isDead.value || MyPlayer.worldTransitionPending || StoryManager.interactionBlocked.value
+            || InventoryManager.getResourceItemsByType(MISSING_PRISONER_NECKLACE_ID).length > 0) return null
+        for (const object of StaticsManager.staticsByType.get(target.type) ?? []) {
+            if (object.position.x === target.x && object.position.z === target.z) return target
+        }
+        return null
+    },
+
+    getReachableQuestRemains(target: typeof StoryManager.missingPrisonerTarget | null) {
+        const pos = MyPlayer.myChar?.pos
+        if (target && pos && (pos.x - target.x) ** 2 + (pos.z - target.z) ** 2 <= target.reach ** 2) return target
+    },
+
+    examineQuestRemains() {
+        const remains = this.getReachableQuestRemains(this.getInspectableQuestRemains())
+        if (!remains) return
+        AudioManager.playGuiButtonClick()
+        const {worldId, x, z} = remains
+        Connector.sendMessage(new ExamineQuestRemainsMsg({worldId, x, z}))
     },
 
     getClosestReadableSignpost(): WoodenSignpost | null {

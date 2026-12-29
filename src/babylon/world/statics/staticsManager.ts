@@ -18,7 +18,8 @@ import { Settings } from '@/settings/settings'
 import { Lights } from '@/babylon/scene/lights'
 import { isShadowCasterBoundsInRange } from '@/babylon/scene/lighting/meshLighting'
 import { StaticObject } from '@/babylon/world/statics/objects/baseStaticObject'
-import { FireplaceLarge, FireplaceMetadata, FireplaceSmall } from '@/babylon/world/statics/objects/fireplace'
+import { ExtinguishedCampfire, FireplaceLarge, FireplaceMetadata, FireplaceSmall } from '@/babylon/world/statics/objects/fireplace'
+import { EXTINGUISHED_CAMPFIRE_STATIC_ID } from '@game/world/statics/staticObjectsCb'
 import { shrubsById } from '@game/world/statics/shrubs'
 import { Shrub } from '@/babylon/world/statics/objects/shrubs'
 import { SHRUB_VARIANT_COUNT } from '@/babylon/world/statics/objects/shrubVariants'
@@ -293,6 +294,9 @@ export const StaticsManager = {
             case 241: this.allStatics.push(new FireplaceSmall(obj.tp, pos, rotation, MaterialEnum1.WOOD_1.uv, obj.tmp !== true, obj.meta as FireplaceMetadata)); break
             case 242: this.allStatics.push(new FireplaceLarge(obj.tp, pos, rotation,
                 campFinish ? FrostmereCampWood.pale : MaterialEnum1.WOOD_1.uv, obj.tmp !== true, obj.meta as FireplaceMetadata)); break
+            case EXTINGUISHED_CAMPFIRE_STATIC_ID:
+                this.allStatics.push(new ExtinguishedCampfire(obj.tp, pos, rotation, MaterialEnum1.WOOD_1.uv))
+                break
             case 261: this.allStatics.push(new WallTorch(obj.tp, pos, MaterialEnum1.WOOD_1.uv, obj.meta as WallTorchMetadata)); break
             case CAVERN_CRYSTAL_STATIC_ID:
                 this.allStatics.push(new CavernCrystal(pos, obj.meta as CavernCrystalMetadata))

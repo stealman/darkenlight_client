@@ -11,6 +11,7 @@ import {TIMBER_BEAM_STATIC_ID} from '@game/world/statics/timberBeam'
 import {Ruin, ruinProps} from '@game/world/statics/ruins'
 import {primitiveCampProps} from '@game/world/statics/primitiveCamp'
 import {humanRemains} from '@game/world/statics/humanRemains'
+import {EXTINGUISHED_CAMPFIRE_STATIC_ID} from '@game/world/statics/staticObjectsCb'
 
 export class StaticObjectInfo {
     type: number
@@ -77,6 +78,7 @@ export const StaticObjectsCodebook: Map<number, StaticObjectInfo> = new Map([
 
     [241, new StaticObjectInfo(241, 'FireplaceSmall', false, 1, 0, 4, 'CAMPFIRE')],
     [242, new StaticObjectInfo(242, 'FireplaceLarge', true, 2, 0.65, 6, 'CAMPFIRE')],
+    [EXTINGUISHED_CAMPFIRE_STATIC_ID, new StaticObjectInfo(EXTINGUISHED_CAMPFIRE_STATIC_ID, 'ExtinguishedCampfire', false, 1, 0, 0, null)],
 
     [261, new StaticObjectInfo(261, 'WallTorch', false, 1, 0, 2, 'CAMPFIRE')],
     [262, new StaticObjectInfo(262, 'TorchStand', true, 1, 0.3, 2, 'CAMPFIRE')],

@@ -51,11 +51,12 @@ abstract class BaseFireplace extends BaseStaticObject {
     lightIntensity: number
     lightRange: number
 
-    protected constructor(type: number, position: Vector3, rotation: number, material: Vector2, fireplaceScale: number, castsShadows: boolean, shadowMapSize: number, metadata?: FireplaceMetadata) {
+    protected constructor(type: number, position: Vector3, rotation: number, material: Vector2, fireplaceScale: number, castsShadows: boolean, shadowMapSize: number, metadata?: FireplaceMetadata, private readonly burning = true) {
         super(type, position, rotation, material, StaticFireBatches.logs)
         this.fireplaceScale = fireplaceScale
         this.fireplaceScaleReduced = 1 + ((fireplaceScale - 1) * 0.5)
-        this.wood = Matrix.Scaling(fireplaceScale, fireplaceScale, fireplaceScale).multiply(Matrix.RotationY(rotation))
+        this.wood = Matrix.Scaling(fireplaceScale, fireplaceScale * (burning ? 1 : .55), fireplaceScale)
+            .multiply(Matrix.RotationY(rotation))
         this.stones = this.createStoneRing()
         this.smokeParticles = null
         this.particleEmitter = null
@@ -180,6 +181,7 @@ abstract class BaseFireplace extends BaseStaticObject {
     }
 
     onVisible() {
+        if (!this.burning) return
         this.createParticles()
         this.registerLight()
     }
@@ -189,6 +191,7 @@ abstract class BaseFireplace extends BaseStaticObject {
     }
 
     dispose() {
+        if (!this.burning) return
         Lights.unregisterStaticLight(this.getLightId())
         StaticFireParticleManager.unregister(this.getLightId())
 
@@ -240,7 +243,7 @@ abstract class BaseFireplace extends BaseStaticObject {
     }
 
     render() {
-        this.updateParticleEmitterPosition()
+        if (this.burning) this.updateParticleEmitterPosition()
         const {x, z} = this.renderPosition
         const y = this.getGroundY()
         const origin = {x, y, z}
@@ -248,8 +251,8 @@ abstract class BaseFireplace extends BaseStaticObject {
         this.flameStart = StaticFireBatches.flame!.matrices.length
         this.sparksStart = StaticFireBatches.sparks!.matrices.length
         this.stonesStart = StoneBatch.prefab!.matrices.length
-        StaticFireBatches.addFire(x, y, z, this.fireplaceScale, this.rotation)
-        StaticFireBatches.addWood(placeStaticPart(this.wood, origin), this.material)
+        StaticFireBatches.addCampfire(x, y, z, this.fireplaceScale, this.rotation, this.burning)
+        StaticFireBatches.addWood(placeStaticPart(this.wood, origin), this.material, this.burning)
         const map = WorldDataManager.getBlockMap()
         for (const [i, matrix] of this.stones.entries()) {
             const placed = placeStaticPart(matrix, origin)
@@ -262,7 +265,7 @@ abstract class BaseFireplace extends BaseStaticObject {
                 groundUv = tile?.stonePath ? MaterialEnum1.ROCK1.uv : tile?.beigeStonePath ? MaterialEnum1.ROCK1_BEIGE.uv
                     : DRY_TERRAIN_MATERIAL.get(tile?.type ?? 0) ?? MaterialEnum1.TERRAIN_DIRT.uv
             }
-            StoneBatch.addCampfireStone(placed, i % STONE_SHAPE_COUNT, groundUv)
+            StoneBatch.addCampfireStone(placed, i % STONE_SHAPE_COUNT, groundUv, this.burning)
         }
     }
 
@@ -284,5 +287,10 @@ export class FireplaceLarge extends BaseFireplace {
     constructor(type: number, position: Vector3, rotation: number, material: Vector2, castsShadows: boolean, metadata?: FireplaceMetadata) {
         super(type, position, rotation, material, 2, castsShadows, LARGE_CAMPFIRE_SHADOW_MAP_SIZE, metadata)
     }
+}
 
+export class ExtinguishedCampfire extends BaseFireplace {
+    constructor(type: number, position: Vector3, rotation: number, material: Vector2) {
+        super(type, position, rotation, material, .86, false, 0, undefined, false)
+    }
 }

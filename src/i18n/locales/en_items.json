@@ -505,6 +505,7 @@
       "staminaPotion": "Instantly restores up to {amount} stamina."
     },
     "resources": {
+      "missing-prisoner-necklace": "Missing prisoner's gold necklace",
       "ruby-1": "Tiny Ruby",
       "ruby-2": "Small Ruby",
       "ruby-3": "Regular Ruby",

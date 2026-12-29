@@ -505,6 +505,7 @@
             "staminaPotion": "Okamžitě doplní až {amount} bodů výdrže."
         },
         "resources": {
+            "missing-prisoner-necklace": "Zlatý náhrdelník zmizelého trestance",
             "ruby-1": "Drobný rubín",
             "ruby-2": "Malý rubín",
             "ruby-3": "Běžný rubín",
