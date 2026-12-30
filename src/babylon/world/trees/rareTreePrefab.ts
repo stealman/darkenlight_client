@@ -18,7 +18,10 @@ export function rareTreePrefab(kind: RareTreeSpecies, slot: number, seed: number
     const yaw = range(0, Math.PI * 2)
     const width = range(.92, 1.06), growth = range(.94, 1.06)
     const models = {LOW: model(), MEDIUM: model(), HIGH: model(), SHADOW: model()}
-    const pendulous = kind === 'elven', spire = kind === 'ethereal'
+    const pendulous = kind === 'elven', spire = kind === 'ethereal', cherry = kind === 'cherry'
+    const mediumCount = density === 'HIGH' ? 4 : 2
+    const count = cherry && density === 'HIGH' ? 6 : mediumCount * 2
+    const lowCount = density === 'HIGH' ? 3 : 1
     let height = 0, spread = 0
     for (const group of ['trunk', 'root', 'limb', 'twig'] as const) {
         const trunk = group === 'trunk', twig = group === 'twig'
@@ -39,28 +42,29 @@ export function rareTreePrefab(kind: RareTreeSpecies, slot: number, seed: number
             if (!twig || density === 'NONE') continue
             const base = points[0]
             const heading = Math.atan2(tip.x - base.x, tip.z - base.z)
-            const size = range(.76, 1.09) * (kind === 'ebony' ? .82 : kind === 'cherry' ? .91 : 1)
-            const count = density === 'HIGH' ? 8 : 4
-            const lowCount = density === 'HIGH' ? 3 : 1
+            const size = range(.76, 1.09) * (kind === 'ebony' ? .82 : cherry ? .91 : 1)
             for (let j = 0; j < count; j++) {
                 const end = j === 0
                 const a = heading + (end ? 0 : j * 2.4 + range(-.35, .35))
                 const cap = pendulous && j % 3 === 1
-                const pitch = cap ? range(-.62, .05) : pendulous ? range(.65, 1.35) : spire ? range(-1.39, -.54)
+                const pitch = cherry && end ? range(-1.15, -.31)
+                    : cap ? range(-.62, .05) : pendulous ? range(.65, 1.35) : spire ? range(-1.39, -.54)
                     : kind === 'mahogany' ? range(-.48, .34) : range(-.84, .55)
-                const rotation = Quaternion.RotationYawPitchRoll(a, pitch, range(-.94, .94))
-                const anchor = Vector3.Lerp(points[points.length - 2], tip, end ? .73 : range(0, 1))
-                const length = size * (pendulous && !cap ? range(.97, 1.68) : range(.62, .99))
-                const breadth = size * (cap ? .54 : pendulous || spire ? .32 : .5)
-                const palette = kind === 'cherry' && j % 4 === 3 ? 5 : species.foliage
-                const grain = 37 * next(), tint = range(.89, 1.22), taper = range(.82, 1.08)
+                const rotation = Quaternion.RotationYawPitchRoll(a, pitch, cherry ? range(-1.37, 1.37) : range(-.94, .94))
+                // Stagger the short flowering shoots along the last fork, including the underside.
+                const along = cherry ? (count - j - next() * .8) / count : end ? .73 : range(0, 1)
+                const anchor = Vector3.Lerp(points[points.length - 2], tip, along)
+                const length = size * (cherry ? range(.57, .92) : pendulous && !cap ? range(.97, 1.68) : range(.62, .99))
+                const breadth = size * (cap ? .54 : pendulous || spire ? .32 : cherry ? range(.33, .45) : .5)
+                const palette = cherry && !end && next() < .44 ? 5 : species.foliage
+                const grain = 37 * next(), tint = cherry ? range(.83, 1.08) : range(.89, 1.22), taper = range(.82, 1.08)
                 const spray = (target: TreeModel, scale: number) => {
                     const dimensions = new Vector3(breadth * scale, size * .5, length * Math.sqrt(scale))
                     addModelPiece(target, {matrix: Matrix.Compose(dimensions, rotation, anchor), length: dimensions.z,
                         tint, grain, palette, radius: 0, taper}, 'rareCard')
                 }
                 spray(models.HIGH, 1)
-                if (j < count / 2) spray(models.MEDIUM, 1.15)
+                if (j < mediumCount) spray(models.MEDIUM, 1.15)
                 if (j < lowCount) spray(models.LOW, 1.22)
                 if (end) spray(models.SHADOW, 1.85)
             }

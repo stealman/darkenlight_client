@@ -83,8 +83,9 @@ async function main() {
         const gmSave = EJSON.parse(empty.save)
         assert.equal(gmSave.collections.characters[0].class, 'GM')
         const {world, x, z} = gmSave.collections.characters[0].gameData
-        assert.deepEqual([world, x, z], [2, 97, 74])
-        assert.equal(gmSave.collections.characters[0].inventory.items.length, 0)
+        assert.deepEqual([world, x, z], [1, 952, 996])
+        const starterCount = gmSave.collections.characters[0].inventory.items.length
+        assert.equal(starterCount, 6)
         assert.deepEqual(Object.keys(gmSave.collections).sort(), ['characters', 'counters'])
         await page.evaluate(async () => {
             const {Connector} = await import('/src/network/connector.ts')
@@ -116,11 +117,6 @@ async function main() {
         })
         await worldsDialog.getByRole('button', {name: 'Close', exact: true}).click()
         await worldsDialog.waitFor({state: 'hidden'})
-        await page.evaluate(async () => {
-            const {GMManager} = await import('/src/gm/GM.ts')
-            const {MyPlayer} = await import('/src/data/myPlayer.ts')
-            GMManager.teleport(1, 952, 996, MyPlayer.myChar.id)
-        })
         await waitFor(() => page.evaluate(async () => {
             const {MyPlayer} = await import('/src/data/myPlayer.ts')
             return MyPlayer.worldId === 1 && !MyPlayer.worldTransitionPending
@@ -148,7 +144,7 @@ async function main() {
                     const pos = matrix.getTranslation()
                     const x = Math.round(pos.x), z = Math.round(pos.z)
                     const tile = x * world.worldSize + z
-                    if (world.noGrassTiles.has(tile) || world.forcedGrassTiles.has(tile)
+                    if (world.noGrassTiles.has(tile) || world.forcedGrassTiles.has(tile) || world.noStoneTiles.has(tile)
                         || tiles.some(other => Math.hypot(other.x - x, other.z - z) < 2)) continue
                     pos.set(x, world.blockMap[x][z].height, z)
                     const screen = pos.constructor.Project(pos, mesh.getWorldMatrix(), scene.getTransformMatrix(), viewport)
@@ -204,7 +200,24 @@ async function main() {
             }, {tile: forcedTile.tile, level})
             assert.equal(await readForcedLevel(), level)
         }
+        await page.getByRole('button', {name: 'No stones', exact: true}).click()
+        for (const excluded of [true, false, true]) {
+            await page.mouse.click(forcedTile.px, forcedTile.py)
+            await page.waitForFunction(async ({tile, x, z, excluded}) => {
+                const {WorldDataManager} = await import('/src/data/worldDataManager.ts')
+                const {WorldRenderer} = await import('/src/babylon/world/worldRenderer.ts')
+                const markers = WorldRenderer.stoneExclusionMarkers
+                const marked = markers?.isEnabled() && markers.thinInstanceGetWorldMatrices().slice(0, markers.thinInstanceCount)
+                    .some(matrix => matrix.m[12] === x && matrix.m[14] === z)
+                return WorldDataManager.worldDataMap.get(1).noStoneTiles.has(tile) === excluded
+                    && marked === excluded && !WorldRenderer.forcedGrassMarkers.isEnabled()
+            }, {...forcedTile, excluded})
+            assert.equal((await exclusions.findOne({id: 1})).noStoneTiles.includes(forcedTile.tile), excluded)
+            assert.equal(await readForcedLevel(), 1)
+        }
         await page.getByRole('button', {name: 'Overview', exact: true}).click()
+        assert.equal(await page.evaluate(async () =>
+            (await import('/src/babylon/world/worldRenderer.ts')).WorldRenderer.stoneExclusionMarkers.isEnabled()), false)
         assert.equal(await page.evaluate(async () =>
             (await import('/src/babylon/world/worldRenderer.ts')).WorldRenderer.forcedGrassMarkers.isEnabled()), false)
         const areas = mainWorld.areas?.length ? structuredClone(mainWorld.areas)
@@ -222,7 +235,12 @@ async function main() {
             const {Connector} = await import('/src/network/connector.ts')
             Connector.sendMessage({t: 1016, d: {worldId: 1, changes: [{x: 500, z: 500, height}]}})
         }, height)
-        await waitFor(async () => PNG.sync.read(await fs.readFile(mapFixture)).data[(500 * png.width + 500) * 4] === height * 8, 'GM terrain edit persisted to isolated PNG')
+        await waitFor(async () => {
+            const bytes = await fs.readFile(mapFixture)
+            // The authoring worker may still be writing the PNG when the first poll runs.
+            if (bytes.length < 12 || bytes.toString('ascii', bytes.length - 8, bytes.length - 4) !== 'IEND') return false
+            return PNG.sync.read(bytes).data[(500 * png.width + 500) * 4] === height * 8
+        }, 'GM terrain edit persisted to isolated PNG')
         await page.screenshot({path: resolve(root, '../../artifacts/gm-local-runtime.png')})
         await page.evaluate(async () => { const {Connector} = await import('/src/network/connector.ts'); await Connector.closeConnection() })
         await page.reload()
@@ -236,6 +254,10 @@ async function main() {
         }, grassTile.tile), true, 'GM grass exclusion was not restored')
         assert.equal(await page.evaluate(async tile => {
             const {WorldDataManager} = await import('/src/data/worldDataManager.ts')
+            return WorldDataManager.worldDataMap.get(1)?.noStoneTiles.has(tile)
+        }, forcedTile.tile), true, 'GM stone exclusion was not restored')
+        assert.equal(await page.evaluate(async tile => {
+            const {WorldDataManager} = await import('/src/data/worldDataManager.ts')
             return WorldDataManager.worldDataMap.get(1)?.forcedGrassTiles.get(tile)
         }, forcedTile.tile), 1, 'GM forced grass was not restored')
         assert.equal(await database.collection('characters').countDocuments(), 0)
@@ -243,7 +265,7 @@ async function main() {
             const {Connector} = await import('/src/network/connector.ts'); await Connector.save()
             return (await import('/src/local/saveStore.ts')).loadSave(id)
         }, gmProfile.id))
-        assert.equal(resumedGM.collections.characters[0].inventory.items.length, 1, 'GM equipment was not restored')
+        assert.equal(resumedGM.collections.characters[0].inventory.items.length, starterCount + 1, 'GM equipment was not restored')
         assert.deepEqual(resumedGM.collections.characters[0].equipSet, gmSave.collections.characters[0].equipSet)
         await page.evaluate(async () => {
             const {GMManager} = await import('/src/gm/GM.ts')
@@ -279,6 +301,7 @@ async function main() {
         assert.equal(Object.keys(manifest.navigationMaps).length, exported.worlds.length)
         assert.equal(exported.worlds.find(world => world.id === 1).areas[0].name, areas[0].name)
         assert.ok(exported.worlds.find(world => world.id === 1).noGrassTiles.includes(grassTile.tile))
+        assert.ok(exported.worlds.find(world => world.id === 1).noStoneTiles.includes(forcedTile.tile))
         assert.equal(new Map(exported.worlds.find(world => world.id === 1).forcedGrassTiles).get(forcedTile.tile), 1)
         assert.equal(exported.players.length, 0)
         assert.equal(exported.characters.length, 0)
@@ -316,7 +339,7 @@ async function main() {
         assert.equal(createHash('sha256').update(readFileSync(join(serverRoot, mapRelative))).digest('hex'), originalSourceHash, 'Test changed an actual authoring PNG')
         assert.deepEqual(gameSockets, [], 'Local game opened a gameplay WebSocket')
         assert.deepEqual(browserErrors, [], 'Browser runtime errors')
-        console.log('PASS: real renderer/login, local GM profile, grass overrides, Mongo world edit, PNG edit and export without characters; source data untouched')
+        console.log('PASS: real renderer/login, local GM profile, grass and stone overrides, Mongo world edit, PNG edit and export without characters; source data untouched')
     } catch (error) {
         if (page) {
             console.error('Browser errors:', browserErrors)

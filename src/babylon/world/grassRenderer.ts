@@ -14,12 +14,17 @@ export const GRASS_MAX_BEND = 0.45
 const BUDGETS = {high: 25_000, medium: 15_000, low: 5_000}
 const DISTANCE_DETAIL = {high: 0, medium: 1, low: 2}
 const BLADE_ROWS = [[0, 0.36, 0.72], [0, 0.36, 0.72], [0, 0.56]] as const
-const HEAD_BASE = 0.64
+const HEAD_BASE = 0.65
 const SHAPES = [
-    {height: 0.96, width: 0.115, bend: 0.34, spread: 0.08, stalks: 2},
-    {height: 0.86, width: 0.126, bend: 0.42, spread: 0.10, stalks: 0},
-    {height: 1.06, width: 0.093, bend: 0.31, spread: 0.07, stalks: 1},
+    {height: 0.96, width: 0.047, bend: 0.28, spread: 0.08, stalks: 2},
+    {height: 0.86, width: 0.053, bend: 0.35, spread: 0.10, stalks: 0},
+    {height: 1.06, width: 0.039, bend: 0.29, spread: 0.07, stalks: 1},
+    // Only the arching stems emerge from the snow.
+    {height: 1.3, width: 0, bend: 0.48, spread: 0.09, stalks: 3},
+    {height: 1.08, width: 0, bend: 0.38, spread: 0.06, stalks: 2},
 ]
+const FIRST_SNOW_SHAPE = SHAPES.findIndex(shape => !shape.width)
+const WINTER_ROWS = [[0, .36, HEAD_BASE, .85, 1], [0, .44, HEAD_BASE, 1], [0, HEAD_BASE, 1]] as const
 
 // R holds leaf fibres. GBA hold the relief, ripeness and silhouette of a seed head.
 // Draw overlapping husks from the tip down so each pair shades the one above.
@@ -71,7 +76,8 @@ function createGrassMesh(scene: Scene, parent: TransformNode, material: PBRCusto
     const positions: number[] = [], indices: number[] = [], normals: number[] = [], bladeUV: number[] = []
     const hasRidge = lod === 0
     const columns = hasRidge ? 3 : 2
-    const leaves = 6 - shape.stalks
+    const winter = !shape.width
+    const leaves = winter ? 0 : 6 - shape.stalks
     for (let blade = 0; blade < leaves; blade++) {
         // In the distance, trade one leaf segment per stalk for its crossed faces.
         const rows = lod === 2 && blade < shape.stalks ? [0] : BLADE_ROWS[lod]
@@ -108,22 +114,23 @@ function createGrassMesh(scene: Scene, parent: TransformNode, material: PBRCusto
         }
     }
     for (let stalk = 0; stalk < shape.stalks; stalk++) {
-        const angle = variant * 2.4 + stalk * 2.7
+        const angle = variant * 2.4 + stalk * (winter ? 1.27 : 2.7)
         const dx = Math.cos(angle), dz = Math.sin(angle)
-        const height = shape.height * (stalk ? 0.78 : 1)
-        const lean = stalk ? 0.20 : shape.bend * 0.42
-        const x = dx * 0.04, z = dz * 0.04
+        const height = shape.height * (1 - 0.21 * stalk)
+        const lean = winter ? shape.bend * (stalk === 1 ? .57 : 1) : stalk ? 0.20 : shape.bend * 0.42
+        const root = winter ? shape.spread : 0.04
+        const x = dx * root, z = dz * root
         roots?.push(new Vector2(x, z))
         // U in [2,3] selects the flowering stalk. V stays root-relative for motion.
-        // Only the close mesh needs a joint below the head to follow the bend.
-        const rows = lod === 0 ? [0, HEAD_BASE, 1] : [0, 1]
+        const rows = winter ? WINTER_ROWS[lod] : lod === 0 ? [0, HEAD_BASE, 1] : [0, 1]
         for (const cross of [false, true]) {
             const start = positions.length / 3
             for (const t of rows) {
-                const along = lean * t * (0.65 + 0.35 * t)
+                const along = lean * t * (winter ? .15 + .85 * t : .65 + .35 * t)
+                const rise = winter ? t * (1.22 - .22 * t) - Math.max(0, t - HEAD_BASE) ** 2 * .7 : t
                 for (const u of [0, 1]) {
-                    const offset = (u - 0.5) * (stalk ? 0.10 : 0.12)
-                    positions.push(x + dx * along + (cross ? dx : -dz) * offset, height * t,
+                    const offset = (u - 0.5) * (winter ? .145 : stalk ? 0.10 : 0.12)
+                    positions.push(x + dx * along + (cross ? dx : -dz) * offset, height * rise,
                         z + dz * along + (cross ? dz : dx) * offset)
                     bladeUV.push(2 + u, t, x, z)
                 }
@@ -261,8 +268,8 @@ export function createGrassRenderer(scene: Scene, parent: TransformNode, contact
             tip = vec3(0.43, 0.35, 0.135);
         }
         if (tone > 2.5) {
-            root = vec3(0.088, 0.067, 0.036);
-            tip = vec3(0.48, 0.39, 0.205);
+            root = vec3(0.055, 0.038, 0.023);
+            tip = vec3(0.31, 0.235, 0.145);
         }
         bool stalk = vGrassStyle.x > 1.5;
         bool head = stalk && bladeHeight >= ${HEAD_BASE};
@@ -272,21 +279,22 @@ export function createGrassRenderer(scene: Scene, parent: TransformNode, contact
         if (stalk) v = head ? (bladeHeight - ${HEAD_BASE}) / (1.0 - ${HEAD_BASE}) : ${HEAD_BASE} - bladeHeight;
         vec4 fibres = texture2D(grassFibres, vec2(u, v));
         // Keep subpixel stems connected to their heads at game zoom.
-        float stemRadius = max(0.115 - 0.05 * bladeHeight, min(0.19, 0.42 * fwidth(u)));
+        float stemRadius = max(0.115 - 0.05 * bladeHeight, min(0.23, 0.57 * fwidth(u)));
         float grain = (head ? fibres.g : fibres.r) - 0.5;
         float dry = smoothstep(0.49, 0.97, bladeHeight + 0.48 * (vBladeSeed - 0.5) + 0.31 * grain);
         vec3 blade = mix(root, tip, smoothstep(0.06, 0.78, bladeHeight));
-        blade = mix(blade, vec3(0.61, 0.37, 0.115), dry * (tone > 1.5 ? 0.85 : 0.53));
+        if (tone < 2.5) blade = mix(blade, vec3(0.44, 0.29, 0.115), dry * (tone > 1.5 ? 0.85 : 0.53));
         if (head) {
             vec3 husk = tone < 0.5 ? vec3(0.085, 0.13, 0.029) : vec3(0.16, 0.085, 0.035);
             vec3 straw = tone < 0.5 ? vec3(0.54, 0.49, 0.17) : vec3(0.65, 0.49, 0.21);
+            if (tone > 2.5) straw = vec3(0.46, 0.36, 0.235);
             blade = mix(husk, straw, clamp(fibres.b + 0.34 * vBladeSeed + 0.25 * v - 0.28, 0.0, 1.0));
         }
         surfaceAlbedo *= blade * (0.64 + vGrassStyle.w * 0.28 + vBladeSeed * 0.44 + grain * 1.24);
         float snowCover = 0.0;
         if (tone > 3.5 && bladeHeight < 0.30) {
             // Use blade-local coordinates so the coating bends with the blade.
-            float rim = 0.14 + 0.10 * vBladeSeed + 0.07 * grain;
+            float rim = 0.045 + 0.04 * vBladeSeed + 0.04 * grain;
             snowCover = (1.0 - smoothstep(rim - 0.055, rim + 0.035, bladeHeight)) * 0.88;
             vec3 snow = vec3(0.66, 0.72, 0.80) * (0.96 + 0.12 * grain);
             surfaceAlbedo = mix(surfaceAlbedo, snow, snowCover);
@@ -325,7 +333,7 @@ export function createGrassRenderer(scene: Scene, parent: TransformNode, contact
     const shadeMatrices: Matrix[] = [], shadeStyles: Vector2[] = []
     const shadeStylesByVariant = shade ? SHAPES.map((_, variant) => [new Vector2(variant, 0.155), new Vector2(variant, 0.19)]) : undefined
     type Candidate = {
-        matrix: Matrix, style: Vector2, snowStyles?: {high: Vector2, medium: Vector2}, shadeStyle?: Vector2,
+        matrix: Matrix, style: Vector2, snowStyle?: Vector2, shadeStyle?: Vector2,
         forced: number, variant: number, rank: number, distance: number, priority: number, lod: number
     }
     const candidateByTuft = new WeakMap<GrassTuft, Candidate>()
@@ -368,11 +376,12 @@ export function createGrassRenderer(scene: Scene, parent: TransformNode, contact
                 if (cached) return cached
                 const {matrix, tone, snowed, forced} = tuft
                 const x = Math.round(matrix.m[12] * 1024), z = Math.round(matrix.m[14] * 1024)
-                const variant = FoliageManager.hashTile(x, z, 12201) % SHAPES.length
+                const seed = FoliageManager.hashTile(x, z, 12201)
+                const variant = snowed ? FIRST_SNOW_SHAPE + seed % (SHAPES.length - FIRST_SNOW_SHAPE) : seed % FIRST_SNOW_SHAPE
                 const colorVariation = FoliageManager.roll(x, z, 12200)
                 const candidate = {
-                    matrix, style: new Vector2(tone, colorVariation),
-                    snowStyles: snowed ? {high: new Vector2(4, colorVariation), medium: new Vector2(3, colorVariation)} : undefined,
+                    matrix, style: new Vector2(snowed ? 3 : tone, colorVariation),
+                    snowStyle: snowed ? new Vector2(4, colorVariation) : undefined,
                     shadeStyle: shadeStylesByVariant?.[variant][snowed ? 1 : 0],
                     variant, forced: Number(forced === true),
                     rank: FoliageManager.roll(x, z, 12202), distance: 0, priority: 0, lod: 0,
@@ -403,7 +412,8 @@ export function createGrassRenderer(scene: Scene, parent: TransformNode, contact
                 const depth = camera ? depthSign * (m[12] * view[2] + m[13] * view[6] + m[14] * view[10] + view[14]) : tuft.distance
                 if (depth < 0) continue
                 tuft.priority = depth
-                tuft.lod = Math.max(minimumLod, tuft.distance < 25 ? 0 : tuft.distance < 100 ? 1 : 2)
+                // Sparse winter stems share one draw per shape across the view.
+                tuft.lod = tuft.snowStyle ? minimumLod : Math.max(minimumLod, tuft.distance < 25 ? 0 : tuft.distance < 100 ? 1 : 2)
                 requestedTriangles += batches[tuft.variant][tuft.lod].triangles + shadeTriangles
                 eligible.push(tuft)
             }
@@ -417,7 +427,7 @@ export function createGrassRenderer(scene: Scene, parent: TransformNode, contact
                 const batch = variants[tuft.lod].triangles <= available ? variants[tuft.lod] : variants[2]
                 if (batch.triangles > available) break
                 batch.matrices.push(tuft.matrix)
-                batch.styles.push(detail === 'low' ? tuft.style : tuft.snowStyles?.[detail] ?? tuft.style)
+                batch.styles.push(detail === 'high' && tuft.snowStyle ? tuft.snowStyle : tuft.style)
                 if (showShade && tuft.shadeStyle) {
                     shadeMatrices.push(tuft.matrix)
                     shadeStyles.push(tuft.shadeStyle)

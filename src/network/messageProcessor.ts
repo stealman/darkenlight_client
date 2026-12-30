@@ -104,7 +104,7 @@ export const MessageProcessor = {
                 case 104: this.processMagicArrow(msg.d); break
                 case 105: this.processHealingSpell(msg.d); break
                 case 106: this.processHealerTreatment(msg.d); break
-                case 107: this.processGrassOverrideChange(msg.d); break
+                case 107: this.processGroundCoverChange(msg.d); break
                 case 103: CharacterManager.receivePickup(msg.d); break
                 case 102: this.processWorldAreasChanged(msg.d); break
                 case 101: ActivityLogManager.receive(msg.d); break

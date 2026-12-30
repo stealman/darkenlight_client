@@ -6,7 +6,7 @@ import { Lights } from '@/babylon/scene/lights'
 import { FoliageManager, GRASS_ROOT_INSET } from '@/babylon/world/foliageManager'
 import { MapBlock } from '@/data/worldDataManager'
 import { createMuddyDirtFoliageProfiles, createMuddyDirtFootFoliage, LOW_GRASS, MUDDY_DRY_GRASS } from './muddyDirtFoliage'
-import { createWinterGrassFoliage, createGrassFootTufts, DRY_GRASS, GRASS_ROW, rockPebbleOffset, snowFoliageOffset, styleGroundFoliage } from './winterGrassFoliage'
+import { createWinterGrassFoliage, createGrassFootTufts, DRY_GRASS, GRASS_ROW, rockPebbleOffset, styleGroundFoliage } from './winterGrassFoliage'
 import type { GrassTuft } from '@/babylon/world/grassRenderer'
 import { createGrassGrowth } from '@/babylon/world/grassPlacement'
 import type { GrassSource } from '@/babylon/world/grassPlacement'
@@ -87,11 +87,15 @@ export function createTerrainFoliageRenderer(scene: Scene, parent: TransformNode
             extraTufts: [...footTufts, ...shoreTufts],
             grassRows,
             grassDensity: growth?.atTile,
-            placeTuft: placeGrass && growth ? (matrix, row) => {
+            placeTuft: placeGrass && growth ? (matrix, row, edge) => {
                 const dry = row === DRY_GRASS || row === MUDDY_DRY_GRASS
                 const x = Math.round(matrix.m[12]), z = Math.round(matrix.m[14])
                 const block = map[x]?.[z]
                 if (!block || block.type === ROCK || !supportsFoliage(foliageMap[x][z], x, z) || !visible(x, z)) return
+                // Ledge and bank tufts bypass the regular density pass.
+                if (block.snowed && edge && FoliageManager.roll(
+                    Math.round((originX + matrix.m[12]) * 1024), Math.round((originZ + matrix.m[14]) * 1024), 6121,
+                ) > .26) return
                 const scale = growth.scaleAt(matrix.m[12], matrix.m[14], x, z)
                 if (scale > 1) {
                     Matrix.ScalingToRef(scale, scale, scale, tuftScale)
@@ -109,13 +113,12 @@ export function createTerrainFoliageRenderer(scene: Scene, parent: TransformNode
                 if (surfaceHeightAt?.(matrix.m[12], matrix.m[14]) !== undefined) return undefined
                 const x = Math.round(matrix.m[12]), z = Math.round(matrix.m[14])
                 const block = map[x]?.[z]
-                if (!block || !supportsFoliage(foliageMap[x][z], x, z) || !visible(x, z)) return undefined
+                if (!block || block.snowed || !supportsFoliage(foliageMap[x][z], x, z) || !visible(x, z)) return undefined
                 // Keep the same spatial subset whenever a region is rebuilt.
                 if (density < 1 && FoliageManager.roll(
                     Math.round((originX + matrix.m[12]) * 1024),
                     Math.round((originZ + matrix.m[14]) * 1024), 6120,
                 ) >= density) return undefined
-                if (block.snowed) return snowFoliageOffset(uv, layer)
                 return block.type === ROCK ? rockPebbleOffset(uv, matrix, layer, originX, originZ) : uv
             },
         })

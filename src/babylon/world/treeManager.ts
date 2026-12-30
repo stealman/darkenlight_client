@@ -185,6 +185,10 @@ export const TreeManager = {
         return trees.get(tileKey(x, z))
     },
 
+    isStump(tree: WorldTree) {
+        return stumps.has(tree)
+    },
+
     occludesView(ray: Ray) {
         return !!this.pickTree(ray, ray.length, true) || GreyveinThornBatch.occludesView(ray)
     },

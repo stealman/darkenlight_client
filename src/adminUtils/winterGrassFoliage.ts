@@ -10,9 +10,6 @@ export const GRASS_ROW = 0
 export const DRY_GRASS = 5
 const EMPTY_TUFT = 9
 const {TWIGS, MOSS, PEBBLES, MOSSY_PEBBLES, SINGLE_MOSSY_PEBBLE, ROCK_PEBBLES, LIGHT_ROCK_PEBBLE} = GroundFoliageRow
-const SNOW_COLUMN_OFFSET = 4
-const PEBBLE_ATLAS_Y = new Set([PEBBLES, MOSSY_PEBBLES, SINGLE_MOSSY_PEBBLE]
-    .map(row => FoliageManager.getAtlasOffset(0, 0, row).y))
 const SINGLE_PEBBLE_SIZE = [0.43, 0.68] as const
 // One stone in each pebble cell, in pixels from the cell's lower left.
 const SINGLE_PEBBLE_BOUNDS = [[25, 7, 48, 21], [37, 35, 47, 50], [36, 43, 48, 55], [31, 42, 48, 56]]
@@ -26,11 +23,6 @@ const GROUND_PATCHES = {
     radiusBonus: {[SINGLE_MOSSY_PEBBLE]: -0.45},
 }
 const GRASS_HEIGHT = 0.49
-
-export function snowFoliageOffset(uv: Vector2, layer: 'ground' | 'blended') {
-    if (layer === 'blended' || (layer === 'ground' && !PEBBLE_ATLAS_Y.has(uv.y))) return undefined
-    return new Vector2(uv.x + SNOW_COLUMN_OFFSET, uv.y)
-}
 
 export function rockPebbleOffset(uv: Vector2, matrix: Matrix, layer: 'ground' | 'blended', originX = 0, originZ = 0) {
     if (layer !== 'ground') return uv
@@ -108,7 +100,6 @@ export function createWinterGrassFoliage(transitionWeight: (x: number, z: number
 }
 
 export function styleGroundFoliage(ground: PBRCustomMaterial) {
-    const snowColumn = SNOW_COLUMN_OFFSET.toFixed(1)
     const mossyY = FoliageManager.getAtlasOffset(0, 0, MOSSY_PEBBLES).y
     const singleY = FoliageManager.getAtlasOffset(0, 0, SINGLE_MOSSY_PEBBLE).y
     const stoneY = FoliageManager.getAtlasOffset(0, 0, PEBBLES).y
@@ -116,7 +107,7 @@ export function styleGroundFoliage(ground: PBRCustomMaterial) {
     const lightRockY = FoliageManager.getAtlasOffset(0, 0, LIGHT_ROCK_PEBBLE).y
     const [firstBounds, ...otherBounds] = SINGLE_PEBBLE_BOUNDS.map(bounds =>
         `vec4(${bounds.map(value => value.toFixed(1)).join(', ')})`)
-    const varyings = 'varying vec2 vStoneUV; varying vec3 vStoneStyle;'
+    const varyings = 'varying vec2 vStoneUV; varying vec2 vStoneStyle;'
     ground.Vertex_Definitions('attribute vec2 uvc; ' + varyings)
     ground.Vertex_MainBegin(`
         float cluster = 1.0 - step(0.5, abs(uvc.y - ${mossyY.toFixed(1)}));
@@ -124,12 +115,11 @@ export function styleGroundFoliage(ground: PBRCustomMaterial) {
         float bareStone = 1.0 - step(0.5, abs(uvc.y - ${stoneY.toFixed(1)}));
         float rock = 1.0 - step(0.5, abs(uvc.y - ${rockY.toFixed(1)}));
         float lightRock = 1.0 - step(0.5, abs(uvc.y - ${lightRockY.toFixed(1)}));
-        float snow = step(${snowColumn}, uvc.x);
-        float column = uvc.x - snow * ${snowColumn};
+        float column = uvc.x;
         vec2 foliageAtlasOffset = vec2(column, uvc.y) + vec2(0.0,
             cluster * ${(stoneY - mossyY).toFixed(1)} + single * ${(stoneY - singleY).toFixed(1)}
             + rock * ${(stoneY - rockY).toFixed(1)} + lightRock * ${(stoneY - lightRockY).toFixed(1)});
-        vStoneStyle = vec3(max(cluster, single) - bareStone - 2.0 * rock - 3.0 * lightRock, column, snow);
+        vStoneStyle = vec2(max(cluster, single) - bareStone - 2.0 * rock - 3.0 * lightRock, column);
     `)
     ground.Vertex_Before_PositionUpdated(`
         if (max(single, lightRock) > 0.5) {
@@ -153,23 +143,15 @@ export function styleGroundFoliage(ground: PBRCustomMaterial) {
             float shade = mix(0.038, 0.093, smoothstep(0.015, 0.28, sourceLight));
             shade += 0.060 * step(2.5, -vStoneStyle.x);
             surfaceAlbedo = vec3(0.96, 1.0, 1.05) * shade;
-        } else if (vStoneStyle.x > 0.5 || vStoneStyle.z > 0.5) {
+        } else if (vStoneStyle.x > 0.5) {
             vec2 p = vStoneUV * 32.0 + vec2(vStoneStyle.y * 3.2, vStoneStyle.y * 6.8);
             float growth = sin(p.x + 0.9 * sin(p.y)) * sin(p.y * 0.84)
                          + 0.45 * sin(p.y * 2.1 - p.x * 1.17);
-            if (vStoneStyle.z > 0.5) {
-                // Keep the snow coating muted and let the normals describe the relief.
-                float upward = dot(normalW, geometricNormalW);
-                float cap = smoothstep(0.60, 0.95, upward + growth * 0.14);
-                surfaceAlbedo = mix(vec3(0.44, 0.47, 0.52), vec3(0.58, 0.61, 0.66), cap);
-                normalW = normalize(mix(geometricNormalW, normalW, 0.57));
-            } else {
-                float moss = smoothstep(-0.23, 0.70, growth);
-                vec3 stone = surfaceAlbedo * vec3(0.82, 0.89, 0.76);
-                float stoneLight = dot(stone, vec3(0.2126, 0.7152, 0.0722));
-                vec3 mossColor = vec3(0.79, 1.04, 0.48) * (stoneLight * 0.76 + 0.021);
-                surfaceAlbedo = mix(stone, mossColor, mix(0.38, 0.88, moss));
-            }
+            float moss = smoothstep(-0.23, 0.70, growth);
+            vec3 stone = surfaceAlbedo * vec3(0.82, 0.89, 0.76);
+            float stoneLight = dot(stone, vec3(0.2126, 0.7152, 0.0722));
+            vec3 mossColor = vec3(0.79, 1.04, 0.48) * (stoneLight * 0.76 + 0.021);
+            surfaceAlbedo = mix(stone, mossColor, mix(0.38, 0.88, moss));
         }
     `)
 }

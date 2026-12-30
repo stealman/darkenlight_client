@@ -14,6 +14,7 @@ import type { createOutdoorTerrain } from './outdoorTerrain'
 import { CavernWorldRenderer } from './cavernWorldRenderer'
 import { BuildingManager } from './buildings/buildingManager'
 import { contactShadowView, TerrainContactShadow } from './terrainContactShadow'
+import { TerrainDebrisManager } from './terrainDebrisManager'
 import { StaticsManager } from './statics/staticsManager'
 import { StepMarksRenderer } from './stepMarksRenderer'
 import { TerrainWaterSurface } from './terrainWaterSurface'
@@ -44,6 +45,7 @@ export const TerrainManager = {
         const parent = WorldRenderer.worldParentNode!
         this.outdoorTerrain = null
         this.cavernTerrain = null
+        TerrainDebrisManager.clear()
         this.pendingContactShadow = undefined
         const terrainSteps = StepMarksRenderer.field
         const contactShadow = new TerrainContactShadow(scene, terrainSteps ?? undefined)
@@ -108,12 +110,15 @@ export const TerrainManager = {
                 maxX: center.x + ViewportManager.maxX, maxZ: center.z + ViewportManager.maxZ,
             }, outdoor ? this.outdoorTerrain?.sampleSurface : undefined)
         }
+        const view = contactShadowView(center, ViewportManager)
+        if (outdoor) TerrainDebrisManager.prepare(map, view, world.renderRevision, this.seaWaterLevel, world.noStoneTiles)
+        else TerrainDebrisManager.clear()
         const shadow = this.contactShadow
         if (shadow) {
-            const view = contactShadowView(center, ViewportManager)
             this.pendingContactShadow = () => shadow.update(map, world.renderRevision, Lights.indoor ? [] : [
                 ...BuildingManager.getBuildingFloorShadowFootprints(view),
                 ...StaticsManager.getContactShadowFootprints(map, view),
+                ...TerrainDebrisManager.footprints,
             ])
             if (!deferContactShadow) this.flushContactShadow()
         }

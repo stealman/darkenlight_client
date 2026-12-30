@@ -7,6 +7,7 @@ import { TerrainManager } from '../../terrainManager'
 import { addDecorationFrost } from '../../decorationFrost'
 import { Prefab, WorldRenderer } from '../../worldRenderer'
 import { campYaw } from '../primitiveCampBatches'
+import { packCampBoneGround } from '../primitiveCampGround'
 import { BaseStaticObject } from './baseStaticObject'
 import type { CampObjectFacing } from './campObjects'
 
@@ -107,9 +108,20 @@ export class HumanRemains extends BaseStaticObject {
     render() {
         const {x, y, z} = this.renderPosition
         this.renderedGround = TerrainManager.sampleIndoorSurface(x, z)
-        this.weatherContact.x = TerrainManager.decorationWeatherAt(x, z)
+        const variant = humanRemains.get(this.type)!.variant
+        const looseBones = variant === 'Bones' || variant === 'Curled' || variant === 'Scatter'
+        const inset = looseBones && !Lights.indoor ? WorldRenderer.boneSnowInset(this.renderPosition) : 0
+        if (inset) {
+            // The skeleton can extend off the snowy tile onto bare soil or paving.
+            const [snow] = packCampBoneGround(this.renderPosition, (tx, tz) => {
+                if (tx === Math.round(x) && tz === Math.round(z)) return 'snow'
+                const height = WorldRenderer.getSnowSurfaceHeight(tx, tz)
+                if (height !== undefined && Math.abs(y - height) < .15) return 'snow'
+            })
+            this.weatherContact.set(snow, -inset)
+        } else this.weatherContact.set(TerrainManager.decorationWeatherAt(x, z), 0)
         this.prefab!.uvData.push(this.weatherContact)
-        this.prefab!.matrices.push(Matrix.RotationY(this.rotation).setTranslationFromFloats(x, this.renderedGround ?? y, z))
+        this.prefab!.matrices.push(Matrix.RotationY(this.rotation).setTranslationFromFloats(x, (this.renderedGround ?? y) - inset, z))
     }
 
     getContactShadowSize() {

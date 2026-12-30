@@ -105,6 +105,7 @@ export interface WorldMapDataMessage {
     areas?: import('../data/worldAreas').WorldArea[]
     areasRevision?: number
     noGrassTiles?: number[]
+    noStoneTiles?: number[]
     forcedGrassTiles?: [tile: number, level: number][]
     id: number
     name: string
@@ -118,7 +119,8 @@ export interface WorldMapDataMessage {
     foggyAreas?: FoggyAreaData[]
 }
 
-export type GrassOverrideChange = {worldId: number, tile: number, excluded: boolean, level?: number} | {error: true}
+export type GroundCoverChange = {worldId: number, tile: number, excluded: boolean, level?: number}
+    | {worldId: number, tile: number, stonesExcluded: boolean} | {error: true}
 
 export type {StoneObstacleMove} from '@game/world/statics/stoneObstacle'
 

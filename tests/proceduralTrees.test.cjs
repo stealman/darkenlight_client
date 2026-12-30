@@ -71,6 +71,11 @@ test('rare trees keep their crowns on snow and share all four prefab LODs across
                     previous = triangles
                     assert.equal(triangles, [...shapes].reduce((n, [shape, parts]) => n + TREE_SHAPE_FACES[shape] * parts.length, 0))
                     assert.ok(shapes.get('rareCard').some(p => p.palette === RARE_TREE_SPECIES[kind].foliage))
+                    if (kind === 'cherry' && detail === 'HIGH') {
+                        const sprays = shapes.get('rareCard')
+                        assert.ok(sprays.length <= 432)
+                        assert.deepEqual(new Set(sprays.map(p => p.palette)), new Set([0, 5]))
+                    }
                     assert.ok(!bare.models[detail].shapes.has('rareCard'))
                     if (detail !== 'SHADOW') assert.ok(sparse.models[detail].triangles < triangles)
                     for (const [shape, parts] of shapes) {

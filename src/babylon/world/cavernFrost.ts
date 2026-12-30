@@ -46,6 +46,26 @@ export const decorationFrostShader = /* glsl */ `
 
 // Both the textured skeletons and the procedural animal bones use the same deposits.
 export const boneWeatherShader = /* glsl */ `
+    void snowOnBone(inout vec3 albedo, vec3 p, inout vec3 n, float gap, float strength) {
+        if (strength <= 0.) return;
+        // A bank at the foot and broken patches of powder caught on the upward-facing ridges.
+        vec2 uv = p.xz + p.y * vec2(.37, -.62);
+        float patches = terrainNoise(uv * 6.7);
+        float grit = terrainNoise(uv * 34. + vec2(5.3, 1.8));
+        float side = 1. - smoothstep(.08, .9, n.y);
+        float edge = .003 + .034 * patches + .026 * (grit - .5) + .023 * side;
+        float bank = 1. - smoothstep(edge - .02, edge + .04, gap);
+        float dust = smoothstep(.36, .72, patches * .7 + grit * .3) * (1. - side);
+        float cover = strength * max(.92 * bank, .59 * dust);
+        float value = dot(albedo, vec3(.24, .64, .12));
+        vec3 powder = vec3(.52, .57, .64) * (.90 + .19 * grit);
+        powder *= mix(.54, 1., smoothstep(.015, .18, value));
+        vec3 weathered = mix(albedo, value * vec3(.83,.88,.94), .31 * strength);
+        albedo = mix(weathered, powder, cover);
+        n = normalize(mix(n, vec3(0., 1., 0.), cover * .87));
+        decorationFinish = vec2(cover, .79);
+    }
+
     void weatherBone(inout vec3 albedo, vec3 p, vec3 n, float gap, float weather) {
         if (weather > 0.) {
             freezeDecoration(albedo, p, n, gap, weather, 1.);

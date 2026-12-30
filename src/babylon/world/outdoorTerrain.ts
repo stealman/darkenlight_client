@@ -16,6 +16,7 @@ import { createTerrainFoliageRenderer } from '@/adminUtils/terrainFoliageRendere
 import { createGrassRenderer, GAME_GRASS_ENABLED, GRASS_MAX_BEND } from './grassRenderer'
 import type { GrassTuft } from './grassRenderer'
 import { createForcedGrassTufts, getGrassSources } from './grassPlacement'
+import { createForestFloor } from './forestFloor'
 import { BuildingManager } from './buildings/buildingManager'
 import { StaticsManager } from './statics/staticsManager'
 import { TreeManager } from './treeManager'
@@ -33,6 +34,7 @@ import type { PavingStone } from './stonePathLayout'
 import { outdoorSurfaceHeight } from './terrainRoofShape'
 import type { TerrainStepField } from './terrainStepField'
 import { configureTerrainSlopeNormals, TERRAIN_SLOPE_NORMALS } from '@/adminUtils/terrainPreviewBatch'
+import type { TerrainInstanceAttribute } from '@/adminUtils/terrainPreviewBatch'
 import { createTerrainPreviewSlopes } from '@/adminUtils/terrainPreviewSlopes'
 import type { TerrainPreviewSlopes } from '@/adminUtils/terrainPreviewSlopes'
 import { hasTerrainSlopeSteps, isTerrainSlopeBank, prepareTerrainSlopeField, TERRAIN_SLOPE_BORDER } from './terrainSlopeProfiles'
@@ -64,15 +66,17 @@ type Region = {
     top: number
     visible: number[]
     foliage?: (OutdoorInstance[] | undefined)[]
+    litterBeds?: {x: number, z: number, radiusSquared: number}[]
     grass?: (GrassTile | undefined)[]
     foliageKey?: string
     buildingRevision?: number
     treeRevision?: number
+    stumpRevision?: number
     staticRevision?: number
     revision?: number
     snowRevision: number
     hasPaving: boolean
-    pavingSnow?: Map<number, number[]>
+    snowEdges?: Map<number, number[]>
     occupancyRevision: string
     slopes?: TerrainPreviewSlopes
 }
@@ -140,6 +144,7 @@ export function createOutdoorTerrain(parent: TransformNode, fixedView?: TerrainV
         batch => batches.set(batch.mesh, batch), contactShadow, terrainSteps)
     const highDetail = Settings.isDetalLevelHigh()
     const foliage = createTerrainFoliageRenderer(parent.getScene(), terrain, highDetail, highDetail ? 1 : 2 / 3, !lowDetail)
+    const forest = createForestFloor(parent.getScene(), terrain, highDetail, lowDetail)
     const grass = GAME_GRASS_ENABLED ? createGrassRenderer(parent.getScene(), terrain, lowDetail ? 0 : 1,
         lowDetail ? 0 : highDetail ? 15 : 10, !lowDetail) : undefined
     for (const mesh of grass?.meshes ?? []) {
@@ -148,7 +153,7 @@ export function createOutdoorTerrain(parent: TransformNode, fixedView?: TerrainV
         mesh.onDisposeObservable.addOnce(() => Lights.unregisterSharedLightMesh(mesh))
     }
     const foliageBatches = new Map<Mesh, OutdoorInstanceBatch>()
-    for (const mesh of foliage.meshes) {
+    for (const mesh of [...foliage.meshes, ...forest.meshes]) {
         mesh.receiveShadows = Settings.isShadowsEnabled()
         Lights.registerSharedLightMesh(mesh)
         mesh.onDisposeObservable.addOnce(() => Lights.unregisterSharedLightMesh(mesh))
@@ -406,8 +411,8 @@ export function createOutdoorTerrain(parent: TransformNode, fixedView?: TerrainV
                 previousBuildings = buildingsKey
                 buildingRevision++
             }
-            const treeRevision = grass ? TreeManager.collisionGrid.revision : 0
-            const staticRevision = grass ? StaticsManager.collisionGrid.revision : 0
+            const treeRevision = TreeManager.collisionGrid.revision
+            const staticRevision = StaticsManager.collisionGrid.revision
             const objectsRevision = StaticsManager.objectsRevision.value
             if (!blockTerrain && objectsRevision !== staticFootprintRevision) {
                 staticFootprintRevision = objectsRevision
@@ -589,23 +594,20 @@ export function createOutdoorTerrain(parent: TransformNode, fixedView?: TerrainV
                         })
                     },
                 })
-                if (region.hasPaving) {
-                    const bounds = {minX: x, minZ: z, maxX: Math.min(x + REGION_SIZE, blockMap.length) - 1,
-                        maxZ: Math.min(z + REGION_SIZE, depth) - 1}
-                    // Copy just the signed corners used by this region's paved roofs, including
-                    // secondary snow at three-material junctions. Never retain the material grid.
-                    if (transitions) for (let tx = x; tx <= bounds.maxX; tx++) for (let tz = z; tz <= bounds.maxZ; tz++) {
-                        const tile = blockMap[tx][tz]
-                        if (!tile.stonePath && !tile.beigeStonePath) continue
-                        const pair = transitions[tx - left]?.[tz - top]
-                        if (!pair || pair.snowmeltOnly) continue
-                        const snow = pair.coverType === TERRAIN_SNOW_SURFACE ? pair : pair.secondary
-                        if (snow?.coverType === TERRAIN_SNOW_SURFACE) {
-                            region.pavingSnow ??= new Map()
-                            region.pavingSnow.set(tx * depth + tz, snow.field)
-                        }
+                const bounds = {minX: x, minZ: z, maxX: Math.min(x + REGION_SIZE, blockMap.length) - 1,
+                    maxZ: Math.min(z + REGION_SIZE, depth) - 1}
+                // Paving and loose stones use the same signed snow contour, including at junctions.
+                if (transitions) for (let tx = x; tx <= bounds.maxX; tx++) for (let tz = z; tz <= bounds.maxZ; tz++) {
+                    const pair = transitions[tx - left]?.[tz - top]
+                    if (!pair || pair.snowmeltOnly) continue
+                    const snow = pair.coverType === TERRAIN_SNOW_SURFACE ? pair : pair.secondary
+                    if (snow?.coverType === TERRAIN_SNOW_SURFACE) {
+                        region.snowEdges ??= new Map()
+                        region.snowEdges.set(tx * depth + tz, snow.field)
                     }
-                    if (region.pavingSnow || previous?.pavingSnow) paving.resetSurface()
+                }
+                if (region.hasPaving) {
+                    if (region.snowEdges || previous?.snowEdges) paving.resetSurface()
                     const surfaceAt = slopes && ((tx: number, tz: number) => slopes.sample(tx - left, tz - top)
                         ?? outdoorSurfaceHeight(blockMap[Math.round(tx)]?.[Math.round(tz)]))
                     const createInstance = paving.createRegionInstanceFactory(surfaceAt)
@@ -629,20 +631,22 @@ export function createOutdoorTerrain(parent: TransformNode, fixedView?: TerrainV
 
             const prepareFoliage = (region: Region, x: number, z: number) => {
                 region.visible.length = 0
-                if (!grass && !foliageBatches.size) return
                 if (region.foliage && region.buildingRevision === buildingRevision
+                    && region.stumpRevision === TreeManager.stumpRevision
                     && region.treeRevision === treeRevision && region.staticRevision === staticRevision) return
                 const {left, top, map} = region
                 const nearby = buildings.filter(bounds => bounds.maxX >= left && bounds.maxZ >= top
                     && bounds.minX < left + map.length && bounds.minZ < top + map[0].length)
-                const grassSources = grass ? getGrassSources(x - 0.5, z - 0.5, x + REGION_SIZE - 0.5, z + REGION_SIZE - 0.5) : []
+                const grassSources = getGrassSources(x - 0.5, z - 0.5, x + REGION_SIZE - 0.5, z + REGION_SIZE - 0.5)
                 const foliageKey = JSON.stringify([nearby, grassSources])
                 region.buildingRevision = buildingRevision
                 region.treeRevision = treeRevision
+                region.stumpRevision = TreeManager.stumpRevision
                 region.staticRevision = staticRevision
                 if (region.foliage && region.foliageKey === foliageKey) return
                 // Keep scattering out of the movement update. A new region is prepared in one frame.
                 region.foliage = undefined
+                region.litterBeds = undefined
                 region.grass = undefined
                 foliageJobs.push(() => {
                     const placed: Region['foliage'] = []
@@ -652,7 +656,7 @@ export function createOutdoorTerrain(parent: TransformNode, fixedView?: TerrainV
                         return Object.assign(new MapBlock(block.height, block.type), block,
                             {heightOffset: 0, totalHeight: block.height})
                     }))
-                    foliage.render(foliageMap, {
+                    const options = {
                         originX: left, originZ: top,
                         grassSources,
                         surfaceHeightAt: region.slopes?.sample,
@@ -687,7 +691,7 @@ export function createOutdoorTerrain(parent: TransformNode, fixedView?: TerrainV
                             return !BuildingManager.hasFloorAtTile(worldX, worldZ) && !nearby.some(bounds =>
                                 worldX >= bounds.minX && worldX < bounds.maxX && worldZ >= bounds.minZ && worldZ < bounds.maxZ)
                         },
-                        submit(mesh, matrices, uv) {
+                        submit(mesh, matrices, uv, attributes?: TerrainInstanceAttribute[]) {
                             const batch = foliageBatches.get(mesh)!
                             for (let i = 0; i < matrices.length; i++) {
                                 const matrix = matrices[i]
@@ -696,10 +700,18 @@ export function createOutdoorTerrain(parent: TransformNode, fixedView?: TerrainV
                                 const index = (Math.round(tx) + left - x) * REGION_SIZE + Math.round(tz) + top - z
                                 matrix.setTranslationFromFloats(tx + left, y, tz + top)
                                 const instances = placed[index] ??= []
-                                instances.push({batch, matrix, uv: uv[i], slot: -1})
+                                instances.push({batch, matrix, uv: uv[i], slot: -1, attributes, index: i})
                             }
                         },
-                    })
+                    } satisfies Parameters<typeof foliage.render>[1]
+                    foliage.render(foliageMap, options)
+                    forest.scatter(foliageMap, {
+                        ...options,
+                        recordBed(x, z, radius) {
+                            region.litterBeds ??= []
+                            region.litterBeds.push({x, z, radiusSquared: radius * radius})
+                        },
+                    }, region.slopes)
                     region.foliage = placed
                     region.grass = placedGrass
                     region.foliageKey = foliageKey
@@ -811,7 +823,7 @@ export function createOutdoorTerrain(parent: TransformNode, fixedView?: TerrainV
             if (forcedGrassCache.size && previousOccupancyRevision !== occupancyRevision) forcedGrassCache.clear()
             previousOccupancyRevision = occupancyRevision
             const updatePaving = () => paving.updateSurface(blockMap, minX, minZ, maxX, maxZ, snowCoverMask, snowRevision,
-                (x, z) => getSurfaceRegion(x, z)?.pavingSnow?.get(x * depth + z), revision)
+                (x, z) => getSurfaceRegion(x, z)?.snowEdges?.get(x * depth + z), revision)
             preparePaving = deferSnowRebuild ? updatePaving : undefined
             if (!deferSnowRebuild) updatePaving()
         },

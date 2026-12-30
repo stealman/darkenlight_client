@@ -20,7 +20,7 @@ import { CharacterManager } from '@/babylon/character/characterManager'
 import { WorldMapDataMessage } from '@/network/messageIfs'
 import { GroundItemsManager } from '@/babylon/world/groundItemsManager'
 import { OnScreenMessageManager } from '@/gui/onScreenMessageManager'
-import type { GrassOverrideChange, StoneObstacleMove, WorldAreasData } from '@/network/messageIfs'
+import type { GroundCoverChange, StoneObstacleMove, WorldAreasData } from '@/network/messageIfs'
 import { NpcManager } from '@/babylon/npc/npcManager'
 import {GMManager} from '@/gm/GM'
 import {BuildingManager} from '@/babylon/world/buildings/buildingManager'
@@ -92,6 +92,9 @@ export const worldMessageHandlers = {
         if (data.noGrassTiles) {
             WorldDataManager.worldDataMap.get(data.id)!.noGrassTiles = new Set(data.noGrassTiles)
         }
+        if (data.noStoneTiles) {
+            WorldDataManager.worldDataMap.get(data.id)!.noStoneTiles = new Set(data.noStoneTiles)
+        }
         if (data.forcedGrassTiles) {
             WorldDataManager.worldDataMap.get(data.id)!.forcedGrassTiles = new Map(data.forcedGrassTiles)
         }
@@ -130,20 +133,30 @@ export const worldMessageHandlers = {
             && MyPlayer.myChar && !MyPlayer.worldTransitionPending && WorldRenderer.block1) WorldRenderer.renderWorld()
     },
 
-    processGrassOverrideChange(data: GrassOverrideChange) {
+    processGroundCoverChange(data: GroundCoverChange) {
         if ('error' in data) {
-            OnScreenMessageManager.addMessage('Could not save the grass edit.', 'ERROR')
+            OnScreenMessageManager.addMessage('Could not save the ground cover edit.', 'ERROR')
             return
         }
         const world = WorldDataManager.worldDataMap.get(data.worldId)
         if (!world) return
+        if ('stonesExcluded' in data) {
+            const tiles = new Set(world.noStoneTiles)
+            if (data.stonesExcluded) tiles.add(data.tile)
+            else tiles.delete(data.tile)
+            world.noStoneTiles = tiles
+            if (data.worldId === MyPlayer.worldId && MyPlayer.myChar && !MyPlayer.worldTransitionPending && WorldRenderer.block1) {
+                WorldRenderer.renderWorld()
+            }
+            return
+        }
         if (data.excluded) world.noGrassTiles.add(data.tile)
         else world.noGrassTiles.delete(data.tile)
         if (data.level) world.forcedGrassTiles.set(data.tile, data.level)
         else world.forcedGrassTiles.delete(data.tile)
         if (data.worldId !== MyPlayer.worldId) return
         TerrainManager.refreshGrassOverrides(data.tile)
-        WorldRenderer.refreshGrassOverrideMarkers()
+        WorldRenderer.refreshGroundCoverMarkers()
     },
 
     processWorldChunkData(data, render = true) {
@@ -288,7 +301,7 @@ export const worldMessageHandlers = {
         FoggyAreaManager.clearWorld()
         GMSpawns.removeAllMarkers()
         GMFoggyAreas.removeMarkers()
-        WorldRenderer.hideGrassOverrideMarkers()
+        WorldRenderer.hideGroundCoverMarkers()
         Lights.pruneDisposedMeshReferences()
     },
 

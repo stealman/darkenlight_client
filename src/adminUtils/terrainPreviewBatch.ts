@@ -591,11 +591,20 @@ export function configureSnowGlints(material: PBRCustomMaterial, transition: 'st
             snowGlintCoverage *= 1.0 - tracked * mix(0.70, 0.95, dirt);
         }
         ` : ''}
-        ${varyRoughness ? `if (snowGlintCoverage > 0.0) {
-            vec2 p = vPositionW.xz + vPositionW.y * vec2(0.61, -0.47);
+        if (snowGlintCoverage > 0.0) {
+            // Cool the snow itself, keeping exposed soil and paving out of the tint.
+            ${varyRoughness ? `
+            vec2 p = vPositionW.xz + vPositionW.y * vec2(0.13, -0.09);
             float variation = terrainNoise(p * 1.25 + vec2(13.2, 7.1));
-            snowGlintRoughness = mix(0.64, 0.38, variation);
-        }` : ''}
+            vec2 wind = vec2(dot(p, vec2(.81, .59)), dot(p, vec2(-.59, .81)));
+            float drift = terrainNoise(wind * vec2(.37, .82) + variation * .28);
+            float grain = terrainNoise(wind * vec2(11.7, 18.3) + drift);
+            float relief = .49 * drift + .30 * variation + .21 * grain;
+            vec3 snowTint = mix(vec3(.64, .70, .81), vec3(.96, .97, .98), smoothstep(.12, .88, relief));
+            snowGlintRoughness = mix(0.71, 0.49, variation);` : `
+            vec3 snowTint = vec3(.81, .84, .89) + clamp(surfaceAlbedo.g - .75, -.065, .065);`}
+            surfaceAlbedo *= mix(vec3(1.0), snowTint, snowGlintCoverage);
+        }
     `)
     if (varyRoughness) material.Fragment_Custom_MetallicRoughness(`${material.CustomParts.Fragment_Custom_MetallicRoughness ?? ''}
         if (snowGlintCoverage > 0.0) {

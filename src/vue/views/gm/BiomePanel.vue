@@ -42,12 +42,14 @@
         <template v-else>
             <fieldset class="gm-editor__fields gm-editor__fields--compact">
                 <legend>Tools</legend>
-                <button type="button" class="dialog-button" :aria-pressed="!grassTool && selectedTree === 0 && selectedShrub === 0" @click="selectNone()">Select</button>
-                <button v-if="!indoor" type="button" class="dialog-button" :aria-pressed="grassTool === 'exclude'" @click="toggleGrassTool('exclude')">No grass</button>
-                <button v-if="!indoor" type="button" class="dialog-button" :aria-pressed="grassTool === 'force'" @click="toggleGrassTool('force')">Force grass</button>
+                <button type="button" class="dialog-button" :aria-pressed="!groundCoverTool && selectedTree === 0 && selectedShrub === 0" @click="selectNone()">Select</button>
+                <button v-if="!indoor" type="button" class="dialog-button" :aria-pressed="groundCoverTool === 'exclude'" @click="toggleGroundCoverTool('exclude')">No grass</button>
+                <button v-if="!indoor" type="button" class="dialog-button" :aria-pressed="groundCoverTool === 'force'" @click="toggleGroundCoverTool('force')">Force grass</button>
+                <button v-if="!indoor" type="button" class="dialog-button" :aria-pressed="groundCoverTool === 'stones'" @click="toggleGroundCoverTool('stones')">No stones</button>
                 <button type="button" class="dialog-button gm-editor__danger" :aria-pressed="selectedTree === -1 && selectedShrub === -1" @click="selectDelete()">Delete</button>
-                <p v-if="grassTool === 'exclude'" class="gm-editor__hint gm-editor__full">Click a tile to toggle its grass exclusion.</p>
-                <p v-else-if="grassTool === 'force'" class="gm-editor__hint gm-editor__full">Click a tile to cycle through small, medium, large, 3 tufts, 5 tufts, and automatic cover.</p>
+                <p v-if="groundCoverTool === 'exclude'" class="gm-editor__hint gm-editor__full">Click a tile to toggle its grass exclusion.</p>
+                <p v-else-if="groundCoverTool === 'stones'" class="gm-editor__hint gm-editor__full">Click a tile to block automatic stones. Click an orange tile to allow them again. Hand-placed stones stay in place.</p>
+                <p v-else-if="groundCoverTool === 'force'" class="gm-editor__hint gm-editor__full">Click a tile to cycle through small, medium, large, 3 tufts, 5 tufts, and automatic cover.</p>
                 <p v-else-if="selectedTree === -1" class="gm-editor__hint gm-editor__full">Click an object on the map to delete it.</p>
                 <p v-else-if="!indoor" class="gm-editor__hint gm-editor__full">
                     {{ selectedTree > 0 || selectedShrub > 0 ? 'Click a tile to place, or click a tree to edit it.' : 'Click an existing tree to edit it.' }}
@@ -202,7 +204,7 @@ const treeSizeStepBase = computed(() => {
 const selectedTree = GMManager.selectedTree
 const selectedShrub = GMManager.selectedShrub
 const selectedShrubType = computed(() => shrubsById.get(selectedShrub.value)?.first ?? "")
-const grassTool = GMManager.grassTool
+const groundCoverTool = GMManager.groundCoverTool
 const indoor = GMManager.indoorTerrain
 const archwayLength = GMManager.cavernArchwayLength
 const archwayOrientation = GMManager.cavernArchwayOrientation
@@ -225,7 +227,8 @@ const toolName = computed(() => {
     if (editingNest.value) return 'Edit spider nest'
     if (editingTrash.value) return 'Edit trash pile'
     if (editingTree.value) return movingTree.value ? 'Move tree' : 'Edit tree'
-    if (grassTool.value) return 'Paint grass cover'
+    if (groundCoverTool.value === 'stones') return 'Exclude automatic stones'
+    if (groundCoverTool.value) return 'Paint grass cover'
     if (selectedTree.value === -1) return 'Delete an object'
     if (selectedTree.value > 0) return 'Place a tree'
     if (selectedShrubType.value) return 'Place a shrub'
@@ -243,7 +246,7 @@ const shrubLabels = {
 const shrubColours = ['Olive', 'Berry', 'Russet', 'Sage']
 
 const selectTree = (id) => {
-    grassTool.value = null
+    groundCoverTool.value = null
     GMManager.editingTree.value = null
     selectedTree.value = id
     GMManager.treeSize.value = ''
@@ -251,7 +254,7 @@ const selectTree = (id) => {
     selectedShrub.value = 0
 }
 const selectShrubType = (type) => {
-    grassTool.value = null
+    groundCoverTool.value = null
     selectedTree.value = 0
     GMManager.editingTree.value = null
     selectedShrub.value = Number(type)
@@ -265,16 +268,16 @@ const selectShrub = (id) => {
 
 const selectNone = () => {
     GMManager.clearStaticSelection()
-    grassTool.value = null
+    groundCoverTool.value = null
     GMManager.editingTree.value = null
     selectedTree.value = 0
     selectedShrub.value = 0
 }
 
-const toggleGrassTool = (tool) => {
-    const next = grassTool.value === tool ? null : tool
+const toggleGroundCoverTool = (tool) => {
+    const next = groundCoverTool.value === tool ? null : tool
     selectNone()
-    grassTool.value = next
+    groundCoverTool.value = next
 }
 
 const selectDebris = (type) => {
@@ -297,7 +300,7 @@ const selectTrashSize = (size) => {
 
 const selectDelete = () => {
     GMManager.clearStaticSelection()
-    grassTool.value = null
+    groundCoverTool.value = null
     GMManager.editingTree.value = null
     selectedTree.value = -1
     selectedShrub.value = -1

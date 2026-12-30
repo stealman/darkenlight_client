@@ -10,7 +10,7 @@ import { Builder } from '@/babylon/builder'
 import { TerrainEnum1 } from '@/babylon/materials'
 import { Lights } from '@/babylon/scene/lights'
 import { WATER_BLOCK_TYPE } from '@/babylon/world/terrainManager'
-import { configureTerrainNoiseTexture } from '@/babylon/world/terrainSurfaceShader'
+import { configureTerrainNoiseTexture, TERRAIN_SURFACE_SAMPLERS } from '@/babylon/world/terrainSurfaceShader'
 import { Settings } from '@/settings/settings'
 import { createDirtAtlas, createGrassAtlas, createRockAtlas, createSnowAtlas, createTerrainPreviewPlane, muddyDirtPatterns, terrainCoverPatterns } from './terrainAtlasPreview'
 import type { TerrainAtlasTileFilter } from './terrainAtlasPreview'
@@ -89,8 +89,7 @@ export function createTerrainSurfaceRenderer(scene: Scene, parent: TransformNode
     renderPavingSnow = true, treeGroundContact?: {steps?: TerrainStepField}) {
     const wetness = !!demo || Settings.isDetalLevelHigh()
     const snowGlints = !!demo || !Settings.isDetalLevelLow()
-    // Keep one noise mode across terrain patches and transitions. Reserve six maps plus the marks/shadow mask.
-    const terrainSamplers = 7
+    const terrainSamplers = TERRAIN_SURFACE_SAMPLERS
     const treeGround = treeGroundContact ? getTreeGroundSurface(scene) : undefined
     const snowSamplers = terrainSamplers + Number(!!treeGroundContact && !treeGroundContact.steps)
     const lowDetailTransitions = !demo && Settings.isDetalLevelLow()

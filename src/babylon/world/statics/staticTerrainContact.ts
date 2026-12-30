@@ -31,7 +31,7 @@ export class StaticTerrainContact {
     private readonly snow: Texture
     private buffer = new Float32Array(0)
 
-    constructor(material: PBRCustomMaterial | StaticTerrainContact, scatterOnTop = false) {
+    constructor(material: PBRCustomMaterial | StaticTerrainContact, scatterOnTop = false, surfaceSamplers = 4) {
         // Meshes sharing a configured material still need independent instance buffers.
         if (material instanceof StaticTerrainContact) {
             this.snow = material.snow
@@ -40,10 +40,10 @@ export class StaticTerrainContact {
         this.snow = new Texture(terrainTextureUrls.snow, material.getScene())
         this.snow.wrapU = this.snow.wrapV = Texture.CLAMP_ADDRESSMODE
         material.onDisposeObservable.addOnce(() => this.snow.dispose())
-        this.configureMaterial(material, false, scatterOnTop)
+        this.configureMaterial(material, false, scatterOnTop, surfaceSamplers)
     }
 
-    configureMaterial(material: PBRCustomMaterial, meshVertices = false, scatterOnTop = false) {
+    configureMaterial(material: PBRCustomMaterial, meshVertices = false, scatterOnTop = false, surfaceSamplers = 4) {
         const contactCode = (code: string, fallback = '') => meshVertices ? code : `
             #ifdef THIN_INSTANCES
                 ${code}
@@ -84,7 +84,7 @@ export class StaticTerrainContact {
             float staticGroundWetness;
             float staticBarrelDust;
         `)
-        configureTerrainNoiseTexture(material, 4)
+        configureTerrainNoiseTexture(material, surfaceSamplers)
         material.Fragment_Before_Lights(`
             ${material.CustomParts.Fragment_Before_Lights ?? ''}
             float snowDistance = vStaticSnowContact.x;
@@ -208,7 +208,7 @@ export class StaticTerrainContact {
                         snowColor = masonrySnowAlbedo(snowTexel)
                             * (1.0 - 0.36 * (1.0 - smoothstep(0.02, groundLightHeight, aboveSnow)));
                     } else if (dampProfile == ${DAMP_CONTACT.woodSnow}.0) {
-                        // Keep the fringe white even on the shallow drifts around stumps.
+                        // Keep the fringe white even on shallow woodpile drifts.
                         snowColor *= mix(0.70, 1.0, smoothstep(0.0, 0.10 * snowReach, aboveSnow));
                     }
                     surfaceAlbedo = mix(surfaceAlbedo, snowColor, snowCoverage);

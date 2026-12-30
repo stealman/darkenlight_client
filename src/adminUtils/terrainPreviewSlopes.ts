@@ -230,5 +230,9 @@ export function createTerrainPreviewSlopes(map: readonly (readonly TerrainSlopeT
         }
         return triangles
     }
-    return {roof, sample, wall, smooths, touchesDoubleStep}
+    const surfaceGrid = (x: number, z: number) => {
+        const tile = tiles[x]?.[z]
+        if (tile?.changed) return {xs: tile.samplesX, zs: tile.samplesZ, heights: gridAt(tile, x, z)}
+    }
+    return {roof, sample, wall, smooths, touchesDoubleStep, surfaceGrid}
 }

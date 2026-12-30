@@ -49,7 +49,7 @@ import { configureStaticBlockDamage, markJoinedStoneEdges } from '@/babylon/worl
 const TOUCH_WORLD_RENDER_STEP_TILES = 2
 const STATIC_TERRAIN_CONTACT_ENABLED = true
 
-function updateGrassMarkers(parent: TransformNode, mesh: Mesh | null, name: string, color: string, matrices: Matrix[]) {
+function updateGroundMarkers(parent: TransformNode, mesh: Mesh | null, name: string, color: string, matrices: Matrix[]) {
     if (!matrices.length) {
         mesh?.setEnabled(false)
         return mesh
@@ -88,6 +88,7 @@ export const WorldRenderer = {
     translucentPlane: null as SymmetricBlock | null,
     worldParentNode: null as TransformNode | null,
     grassExclusionMarkers: null as Mesh | null,
+    stoneExclusionMarkers: null as Mesh | null,
     forcedGrassMarkers: null as Mesh | null,
 
     lastPos: null as Vector3 | null,
@@ -102,6 +103,8 @@ export const WorldRenderer = {
         this.pendingTreeGround = undefined
         this.grassExclusionMarkers?.dispose(false, true)
         this.grassExclusionMarkers = null
+        this.stoneExclusionMarkers?.dispose(false, true)
+        this.stoneExclusionMarkers = null
         this.forcedGrassMarkers?.dispose(false, true)
         this.forcedGrassMarkers = null
         this.worldParentNode = new TransformNode("worldNode", scene)
@@ -266,7 +269,6 @@ export const WorldRenderer = {
         StaticsManager.renderObjects(true)
         TreeManager.renderStumps(outdoorTerrain && !GMManager.blockTerrain.value ? TerrainManager.outdoorTerrain?.sampleSurface : undefined)
         if (outdoorTerrain) TerrainDebrisManager.render()
-        else TerrainDebrisManager.piles.clear()
 
         // Buildings own their meshes so they can later fade independently.
         BuildingManager.renderBuildings()
@@ -288,7 +290,7 @@ export const WorldRenderer = {
         if (GMManager.gmPanelVisible.value && GMManager.tab === GmTabs.FOG_EDIT) {
             GMFoggyAreas.renderMarkers()
         }
-        this.refreshGrassOverrideMarkers()
+        this.refreshGroundCoverMarkers()
 
         this.block1!.setThinInstanceBuffers()
         this.staticTerrainContact?.upload(this.block1!.mesh, this.block1!.matrices.length)
@@ -315,20 +317,22 @@ export const WorldRenderer = {
         return TerrainManager.renderTerrain(this.snowCoverMask, deferContactShadow, center, GMManager.blockTerrain.value)
     },
 
-    hideGrassOverrideMarkers() {
+    hideGroundCoverMarkers() {
         this.grassExclusionMarkers?.setEnabled(false)
         this.forcedGrassMarkers?.setEnabled(false)
+        this.stoneExclusionMarkers?.setEnabled(false)
     },
 
-    refreshGrassOverrideMarkers() {
+    refreshGroundCoverMarkers() {
         const parent = this.worldParentNode
         if (!parent || !MyPlayer.myChar || Lights.indoor || !GMManager.gmPanelVisible.value || GMManager.tab !== GmTabs.BIOME_EDIT) {
-            this.hideGrassOverrideMarkers()
+            this.hideGroundCoverMarkers()
             return
         }
         const world = WorldDataManager.worldDataMap.get(MyPlayer.worldId)
-        if (!world || (!world.noGrassTiles.size && !world.forcedGrassTiles.size)) {
-            this.hideGrassOverrideMarkers()
+        const stones = GMManager.groundCoverTool.value === 'stones'
+        if (!world || (stones ? !world.noStoneTiles.size : !world.noGrassTiles.size && !world.forcedGrassTiles.size)) {
+            this.hideGroundCoverMarkers()
             return
         }
         const center = MyPlayer.myChar.getPositionRounded()
@@ -337,8 +341,30 @@ export const WorldRenderer = {
             const block = world.blockMap[x]?.[z]
             if (!block || block.type <= 0 || block.type >= WATER_BLOCK_TYPE
                 || !ViewportManager.isPointInVisibleMatrix(x, z, 2, block.totalHeight, 0, center)) return
-            return Matrix.Scaling(size, 1, size).setTranslationFromFloats(x, block.height + 0.065, z)
+            const surface = TerrainManager.outdoorTerrain?.sampleSurface
+            const height = surface?.(x, z) ?? block.totalHeight
+            const matrix = Matrix.Scaling(size, 1, size).setTranslationFromFloats(x, height + 0.065, z)
+            if (surface && height !== block.totalHeight) {
+                const half = size / 2
+                const riseX = (surface(x + half, z) ?? height) - (surface(x - half, z) ?? height)
+                const riseZ = (surface(x, z + half) ?? height) - (surface(x, z - half) ?? height)
+                matrix.setRowFromFloats(0, size, riseX, 0, 0)
+                matrix.setRowFromFloats(2, 0, riseZ, size, 0)
+            }
+            return matrix
         }
+        if (stones) {
+            this.grassExclusionMarkers?.setEnabled(false)
+            this.forcedGrassMarkers?.setEnabled(false)
+            const orange: Matrix[] = []
+            for (const tile of world.noStoneTiles) {
+                const matrix = markerMatrix(tile, 1)
+                if (matrix) orange.push(matrix)
+            }
+            this.stoneExclusionMarkers = updateGroundMarkers(parent, this.stoneExclusionMarkers, 'stoneExclusionMarkers', '#FF8A14', orange)
+            return
+        }
+        this.stoneExclusionMarkers?.setEnabled(false)
         const red: Matrix[] = [], blue: Matrix[] = []
         for (const tile of world.noGrassTiles) {
             const matrix = markerMatrix(tile, 1)
@@ -348,8 +374,8 @@ export const WorldRenderer = {
             const matrix = markerMatrix(tile, 0.4 + 0.12 * level)
             if (matrix) blue.push(matrix)
         }
-        this.grassExclusionMarkers = updateGrassMarkers(parent, this.grassExclusionMarkers, 'grassExclusionMarkers', '#E62938', red)
-        this.forcedGrassMarkers = updateGrassMarkers(parent, this.forcedGrassMarkers, 'forcedGrassMarkers', '#277EF0', blue)
+        this.grassExclusionMarkers = updateGroundMarkers(parent, this.grassExclusionMarkers, 'grassExclusionMarkers', '#E62938', red)
+        this.forcedGrassMarkers = updateGroundMarkers(parent, this.forcedGrassMarkers, 'forcedGrassMarkers', '#277EF0', blue)
     },
 
     createStaticBlockMaterial(scene: Scene, terrainContact: boolean) {
@@ -491,6 +517,13 @@ export const WorldRenderer = {
         if (!tile || tile.type !== TerrainEnum1.TERRAIN_MUDDY_DIRT.index || tile.snowed
             || tile.stonePath || tile.beigeStonePath || BuildingManager.hasFloorAtTile(x, z)) return
         return outdoorSurfaceHeight(tile)
+    },
+
+    boneSnowInset({x, y, z}: Vector3) {
+        const snow = this.getSnowSurfaceHeight(Math.round(x), Math.round(z))
+        if (snow === undefined) return 0
+        const surface = TerrainManager.outdoorTerrain?.sampleSurface(x, z) ?? snow
+        return Math.abs(y - surface) < .05 ? .032 : 0
     },
 
     getSnowSurfaceHeight(x: number, z: number) {

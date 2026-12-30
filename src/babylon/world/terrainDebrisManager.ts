@@ -1,66 +1,88 @@
 import { Vector3 } from '@babylonjs/core'
-import { WorldDataManager } from '@/data/worldDataManager'
+import type { MapBlock } from '@/data/worldDataManager'
 import { MyPlayer } from '@/data/myPlayer'
 import { ViewportManager } from '@/utils/viewport'
 import { BuildingManager } from './buildings/buildingManager'
 import { StaticsManager } from './statics/staticsManager'
 import { TerrainDebris } from './statics/objects/terrainDebris'
+import { Settings } from '@/settings/settings'
+import { FoliageManager } from './foliageManager'
+import type { ContactShadowFootprint, ContactShadowView } from './terrainContactShadow'
+import { WATER_BLOCK_TYPE } from './terrainRoofShape'
+import { TreeManager } from './treeManager'
+import { treeGroundType } from './trees/treeGroundSurface'
+import { TerrainEnum1 } from '@/babylon/materials'
 
 const NEIGHBORS = [[-1, 0], [1, 0], [0, -1], [0, 1]]
 
 export const TerrainDebrisManager = {
-    worldId: -1,
     piles: new Map<number, TerrainDebris>(),
+    footprints: [] as ContactShadowFootprint[],
+    map: undefined as MapBlock[][] | undefined,
+    exclusions: undefined as ReadonlySet<number> | undefined,
+    key: '',
 
-    roll(x: number, z: number, salt: number): number {
-        let value = Math.imul(MyPlayer.worldId, 73856093) ^ Math.imul(x, 19349663)
-            ^ Math.imul(z, 83492791) ^ Math.imul(salt, 2654435761)
-        value = Math.imul(value ^ (value >>> 16), 2246822519)
-        value = Math.imul(value ^ (value >>> 13), 3266489917)
-        return ((value ^ (value >>> 16)) >>> 0) / 0x100000000
+    clear() {
+        this.piles.clear()
+        this.footprints.length = 0
+        this.map = undefined
+        this.exclusions = undefined
     },
 
-    render() {
-        if (this.worldId !== MyPlayer.worldId) {
-            this.piles.clear()
-            this.worldId = MyPlayer.worldId
-        }
-        const map = WorldDataManager.getBlockMap()
-        const size = map.length
-        const pos = MyPlayer.myChar.getPositionRounded()
+    prepare(map: MapBlock[][], view: ContactShadowView, revision: number, sea: number | null, exclusions: ReadonlySet<number>) {
+        // Share the contact shadow window so turning the camera never re-rolls stones or rebuilds the mask.
+        const key = [MyPlayer.worldId, view.minX, view.minZ, view.maxX, view.maxZ, revision, sea,
+            Settings.detailLevel.level, StaticsManager.objectsRevision.value, TreeManager.collisionGrid.revision,
+            BuildingManager.floorTilesRevision].join('/')
+        if (this.map === map && this.key === key && this.exclusions === exclusions) return
+        if (this.map !== map) this.clear()
+        this.map = map
+        this.exclusions = exclusions
+        this.key = key
+        this.footprints.length = 0
+        const depth = map[0].length
+        const density = Settings.isDetalLevelLow() ? .48 : Settings.isDetalLevelHigh() ? 1 : .76
         const occupied = new Set<number>()
         for (const object of StaticsManager.allStatics) {
-            if (!object.isBlocking() && !(object instanceof TerrainDebris)) continue
             for (let dx = 0; dx < object.getSizeX(); dx++) {
                 for (let dz = 0; dz < object.getSizeZ(); dz++) {
-                    occupied.add((object.position.x + dx) * size + object.position.z + dz)
+                    occupied.add((object.position.x + dx) * depth + object.position.z + dz)
                 }
             }
         }
         const next = new Map<number, TerrainDebris>()
-        for (let x = Math.max(0, pos.x + ViewportManager.minX); x <= Math.min(size - 1, pos.x + ViewportManager.maxX); x++) {
-            for (let z = Math.max(0, pos.z + ViewportManager.minZ); z <= Math.min(size - 1, pos.z + ViewportManager.maxZ); z++) {
+        for (let x = Math.max(0, Math.ceil(view.minX)); x <= Math.min(map.length - 1, view.maxX); x++) {
+            for (let z = Math.max(0, Math.ceil(view.minZ)); z <= Math.min(depth - 1, view.maxZ); z++) {
                 const block = map[x][z]
-                const key = x * size + z
-                if (block.type <= 0 || block.type >= 50 || this.roll(x, z, 401) >= 0.1
-                    || occupied.has(key) || BuildingManager.hasFloorAtTile(x, z)
-                    || !ViewportManager.isPointInVisibleMatrix(x, z, 2, block.totalHeight)) continue
-                // Compare base terrain heights: snow and surface layers do not form hills.
-                if (!NEIGHBORS.some(([dx, dz]) => {
+                const key = x * depth + z
+                const pick = FoliageManager.roll(x, z, 401)
+                if (pick >= .19 * density || !treeGroundType(block) || block.deposit || (sea !== null && block.height < sea)
+                    || exclusions.has(key) || occupied.has(key) || BuildingManager.hasFloorAtTile(x, z) || TreeManager.getTreeAt(x, z)) continue
+                // Broken rock gathers at the foot of ledges and around roots, with quieter gaps on open ground.
+                const ledge = NEIGHBORS.some(([dx, dz]) => {
                     const neighbor = map[x + dx]?.[z + dz]
-                    return neighbor && neighbor.type > 0 && neighbor.height > block.height
-                })) continue
-                const type = this.roll(x, z, 402) < 2 / 3 ? 151 : 152
+                    return neighbor && neighbor.type > 0 && neighbor.type < WATER_BLOCK_TYPE && neighbor.height > block.height
+                })
+                const rocky = ledge || block.type === TerrainEnum1.TERRAIN_ROCK.index
+                const roots = !rocky && NEIGHBORS.some(([dx, dz]) => TreeManager.getTreeAt(x + dx, z + dz))
+                const patch = FoliageManager.patchDensity(x + 37, z - 53)
+                const chance = (rocky ? .105 : roots ? .083 : .041) * patch
+                if (pick >= chance * density) continue
+                const size = FoliageManager.roll(x, z, 402)
+                const type = size < .40 ? 151 : size < .72 ? 152 : size < .90 ? 154 : size < .98 ? 153 : 155
                 const pile = this.piles.get(key) ?? new TerrainDebris(type, new Vector3(x, block.totalHeight, z))
                 pile.position.y = pile.renderPosition.y = block.totalHeight
                 next.set(key, pile)
-                pile.render()
+                pile.appendContactShadowFootprints(this.footprints, block.height)
             }
         }
         this.piles = next
     },
 
-    hasPileAt(x: number, z: number): boolean {
-        return this.piles.has(x * WorldDataManager.getBlockMap().length + z)
+    render() {
+        for (const pile of this.piles.values()) {
+            const {x, y, z} = pile.position
+            if (ViewportManager.isPointInVisibleMatrix(x, z, 2, y)) pile.render()
+        }
     },
 }

@@ -635,7 +635,7 @@ export class Stump extends CampObject {
         const {x, y, z} = this.renderPosition
         const matrix = this.shape.clone()
         matrix.setTranslationFromFloats(x, y + .5 + this.height / 2, z)
-        WorldRenderer.addTerrainContactBlock(matrix, this.material, true, .43, 'moss', undefined, this.batch, undefined, 'woodSnow')
+        WorldRenderer.addTerrainContactBlock(matrix, this.material, false, 0, 'moss', undefined, this.batch)
     }
 }
 

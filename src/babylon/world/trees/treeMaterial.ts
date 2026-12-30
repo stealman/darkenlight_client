@@ -290,7 +290,17 @@ export function createTreeMaterial(scene: Scene, detail: TreeSurfaceDetail, feat
         vTreeColor -= .66 * max(vTreeColor - 1.24, vec3(0.0));
         ` : foliageAtlas === 'rare' ? `
         vec2 tile = vec2(mod(treeStyle.x, 3.0), floor(treeStyle.x / 3.0));
-        float foliageCutoff = .39;
+        bool cherry = treeStyle.x < .5 || treeStyle.x > 4.5;
+        float foliageCutoff = cherry ? .32 : .39;
+        if (cherry) {
+            // Pin the stem to the branch and twist opposite edges around the centre rib.
+            float twist = (fract(treeShape.z) - .5) * .8;
+            float crossSlope = (.55 - position.z) * twist;
+            positionUpdated.y += position.x * crossSlope - .12 + .22 * position.z;
+            #ifdef NORMAL
+                normalUpdated.xz -= normalUpdated.y * vec2(crossSlope, .22 - position.x * twist);
+            #endif
+        }
         vTreeColor *= mix(.74, 1.12, smoothstep(.0, 1.12, position.z));
         ` : foliageAtlas === 'shrub' ? `
         float tileIndex = treeStyle.x - 8.0;

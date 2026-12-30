@@ -62,8 +62,9 @@ test('the shared personal light factor follows the player spotlight through dayl
         setHour(0)
         const fullOutdoorIntensity = host.personalLight.intensity
         assert.ok(fullOutdoorIntensity > 0)
+        assert.equal(host.sunLight.intensity, 0)
         assert.ok(Math.abs(scene.environmentIntensity - .01875) < 1e-10)
-        for (const [hour, sun, environment] of [[8, .5, .159375], [12, 1, .30], [18, .5, .159375]]) {
+        for (const [hour, sun, environment] of [[8, .45, .159375], [12, .9, .30], [18, .45, .159375]]) {
             setHour(hour)
             assert.ok(Math.abs(host.sunLight.intensity - sun) < 1e-10)
             assert.ok(Math.abs(scene.environmentIntensity - environment) < 1e-10)

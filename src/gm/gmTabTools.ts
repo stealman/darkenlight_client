@@ -143,7 +143,7 @@ export const gmTabTools = {
         GMManager.selectedShrub.value = 0
         GMSceneManager.setHoverBlockMarkerSize(1)
         GMSceneManager.hoverBlockMarker?.setEnabled(true)
-        WorldRenderer.refreshGrassOverrideMarkers()
+        WorldRenderer.refreshGroundCoverMarkers()
     },
 
     openTabWallsAndFencesEdit() {
@@ -314,8 +314,8 @@ export const gmTabTools = {
     closeTabBiomeEdit() {
         GMManager.clearStaticSelection()
         GMManager.editingTree.value = null
-        GMManager.grassTool.value = null
-        WorldRenderer.hideGrassOverrideMarkers()
+        GMManager.groundCoverTool.value = null
+        WorldRenderer.hideGroundCoverMarkers()
         GMManager.consumePointerMoveEvents = false
         GMManager.consumeLeftClickEvents = false
         GMSceneManager.setHoverBlockMarkerSize(1)

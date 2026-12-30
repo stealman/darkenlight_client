@@ -442,7 +442,7 @@ export const Controller = {
     pickGmTile(scene: Scene, pickClick = false) {
         const staticEditor = GMManager.activeStaticTypes !== null
         const biomeEditor = GMManager.tab === GmTabs.BIOME_EDIT
-        const pickGround = GMManager.grassTool.value || (biomeEditor && GMManager.movingTree.value)
+        const pickGround = GMManager.groundCoverTool.value || (biomeEditor && GMManager.movingTree.value)
         const cavern = GMManager.tab === GmTabs.TERRAIN_EDIT && !TerrainManager.usesOutdoorTerrain()
             ? TerrainManager.cavernTerrain : null
         const pickResult = scene.pick(scene.pointerX, scene.pointerY, pickGround

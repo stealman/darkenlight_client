@@ -37,7 +37,7 @@ test('GM tile hover coalesces pointer moves and clicks pick their tile immediate
     const GMManager = {
         pictureMode: {value: false},
         gmPanelVisible: {value: true}, tab: 'terrain_edit', consumePointerMoveEvents: true, consumeLeftClickEvents: true,
-        grassTool: {value: null}, activeStaticTypes: null, onLeftClickEvent() {editedTiles.push(tile)},
+        groundCoverTool: {value: null}, activeStaticTypes: null, onLeftClickEvent() {editedTiles.push(tile)},
     }
     const buttons = {pointedStone: {}, pointedMineNest: {}, setPointedStone(stone) {this.pointedStone = stone}}
     const {Controller} = loadModule('controlls/controller.ts', {

@@ -9,8 +9,9 @@ import { hasPrimitiveCampRoof, PrimitiveCamp, normalizePrimitiveCamp, type Primi
 import { BaseStaticObject } from './baseStaticObject'
 import { StaticsManager } from '../staticsManager'
 import { TerrainManager } from '../../terrainManager'
+import { WorldRenderer } from '../../worldRenderer'
 import { campYaw, registerMountedLantern, unregisterMountedLantern, workshopLanternPosition } from '../primitiveCampBatches'
-import { campMapBoneGround, campMapGroundContact, isPrimitiveCampBone, type CampGroundContact } from '../primitiveCampGround'
+import { campMapGroundContact, isCampBoneSoil, isPrimitiveCampBone, packCampBoneGround, type CampGroundContact } from '../primitiveCampGround'
 
 export function campSurfaceWeather(map: WorldData['blockMap'], x: number, z: number, width: number, depth: number,
     roofSnow?: RoofSnow): readonly [number, number] {
@@ -58,19 +59,28 @@ export class PrimitiveCampObject extends BaseStaticObject {
         const {x, z} = this.position
         const batch = StaticsManager.primitiveCamp
         if (!batch) return
-        if (Lights.indoor && isPrimitiveCampBone(this.type)) {
+        const bone = isPrimitiveCampBone(this.type)
+        if (Lights.indoor && bone) {
             this.renderPosition.y = TerrainManager.sampleIndoorSurface(x, z) ?? this.position.y
         }
         const map = WorldDataManager.getBlockMap()
         const [roofSnow, baseSnow] = campSurfaceWeather(map, x, z, this.getSizeX(), this.getSizeZ(), this.status.roofSnow)
         const contact = Lights.indoor ? undefined : this.type === PrimitiveCamp.rack ? 'snow'
             : hasPrimitiveCampRoof(this.type) ? 'mud' : undefined
+        const inset = !Lights.indoor && bone ? WorldRenderer.boneSnowInset(this.renderPosition) : 0
         let ground: CampGroundContact | undefined
         if (contact) ground = campMapGroundContact(map, this.renderPosition, contact)
-        else if (isPrimitiveCampBone(this.type)) {
-            ground = Lights.indoor ? [0, 0, TerrainManager.decorationWeatherAt(x, z), 0] : campMapBoneGround(map, this.renderPosition)
+        else if (bone) {
+            ground = Lights.indoor ? [0, 0, TerrainManager.decorationWeatherAt(x, z), 0] : packCampBoneGround(this.renderPosition, (tx, tz) => {
+                // The centre already accounts for slopes and snow excluded by floors or entrances.
+                if (inset && tx === x && tz === z) return 'snow'
+                const tile = map[tx]?.[tz]
+                if (!tile || tile.stonePath || tile.beigeStonePath || Math.abs(tile.totalHeight - this.renderPosition.y) > .15) return
+                if (tile.snowed) return WorldRenderer.getSnowSurfaceHeight(tx, tz) !== undefined ? 'snow' : undefined
+                if (isCampBoneSoil(tile.type)) return 'soil'
+            })
         }
-        batch.add(this.type, this.renderPosition, this.status, this.position, primitiveCampWoodSides(), [roofSnow, baseSnow, ground])
+        batch.add(this.type, this.renderPosition, this.status, this.position, primitiveCampWoodSides(), [roofSnow, baseSnow, ground], inset)
         if (this.status.lantern) {
             const yaw = campYaw(this.status.facing)
             const scale = this.status.campScale ?? 1

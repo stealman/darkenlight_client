@@ -124,7 +124,7 @@ export const FoliageManager = {
             extraTufts: readonly {matrix: Matrix, row: number}[]
             grassRows: ReadonlySet<number>
             grassDensity?: (x: number, z: number) => number
-            placeTuft?: (matrix: Matrix, row: number) => void
+            placeTuft?: (matrix: Matrix, row: number, edge: boolean) => void
             groundDecals: readonly {matrix: Matrix, uv: Vector2}[]
             blendedDecals: readonly {matrix: Matrix, uv: Vector2}[]
             mapAtlasOffset: (uv: Vector2, matrix: Matrix, layer: GroundLayer) => Vector2 | undefined
@@ -142,7 +142,7 @@ export const FoliageManager = {
         const {originX, originZ, placeTuft} = options
         const getProfile = (block: MapBlock) => options.profiles.get(this.getTerrainIndex(block))
         const supportsGround = (block: MapBlock, x: number, z: number) =>
-            !!getProfile(block)?.groundPerTile && canDecorate(block, x, z)
+            !block.snowed && !!getProfile(block)?.groundPerTile && canDecorate(block, x, z)
         const maxX = blockMap.length - 1
         const maxZ = (blockMap[0]?.length ?? 0) - 1
         if (maxX < 0 || maxZ < 0) return
@@ -177,7 +177,7 @@ export const FoliageManager = {
                             const row = extraRow ?? scatter?.tuftRow
                                 ?? config.rows[this.hashTile(cellX, cellZ, salt + 2) % config.rows.length]
                             if (options.grassRows.has(row) && canDecorate(block, x, z)) {
-                                placeTuft(this.tuftMatrix(cellX, cellZ, worldX, block.totalHeight, worldZ, salt, config.tuftHeights?.[row]), row)
+                                placeTuft(this.tuftMatrix(cellX, cellZ, worldX, block.totalHeight, worldZ, salt, config.tuftHeights?.[row]), row, false)
                             }
                         }
                     }
@@ -229,7 +229,7 @@ export const FoliageManager = {
         }
 
         if (placeTuft) for (const {matrix, row} of options.extraTufts) {
-            if (options.grassRows.has(row)) placeTuft(matrix, row)
+            if (options.grassRows.has(row)) placeTuft(matrix, row, true)
         }
         const updateBatch = (target: Mesh, placements: Matrix[], offsets: Vector2[], layer: GroundLayer) => {
             let count = 0
@@ -268,7 +268,7 @@ export const FoliageManager = {
         for (let x = Math.round(worldX - radius); x <= Math.round(worldX + radius); x++) {
             for (let z = Math.round(worldZ - radius); z <= Math.round(worldZ + radius); z++) {
                 const block = blockMap[x]?.[z]
-                if (!block || block.snowed || Math.abs(block.totalHeight - top) > 1e-6
+                if (!block || Math.abs(block.totalHeight - top) > 1e-6
                     || !supportsGround(block, x, z)) return false
             }
         }

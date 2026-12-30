@@ -495,7 +495,7 @@ export class StoneEntrance extends BaseStaticObject {
                 .multiply(Matrix.RotationY(yaw)).multiply(Matrix.RotationZ(pitch)).multiply(orientation)
                 .setTranslationFromFloats(x, (bottom === 0 ? ground : y) + bottom, z)
             StoneBatch.add(matrix, shape, this.material,
-                snowy && bottom === 0 ? terrain : undefined, false, snowy && cap)
+                snowy && bottom === 0 ? terrain : undefined, snowy && cap)
         }
 
         for (const depth of [-0.46, 0.54]) {

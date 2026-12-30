@@ -796,8 +796,8 @@ export class GMWorldAreasRequest implements Message {
     }) {}
 }
 
-export class GMEditGrass implements Message {
+export class GMEditGroundCover implements Message {
     t = 1028
 
-    constructor(public d: {worldId: number, x: number, z: number, mode?: 'force'}) {}
+    constructor(public d: {worldId: number, x: number, z: number, mode?: 'force' | 'stones'}) {}
 }

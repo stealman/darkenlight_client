@@ -165,14 +165,16 @@ const campSimpleSurfaceShader = (topSnow: boolean, dwelling: boolean) => /* glsl
 
     ${woodlandBarkShader}
     float contactHeight = vCampGroundPosition.y;
+    float boneSnow = 0.;
     bool fallenWood = wood && fence && vCampPart < ${FALLEN_FENCE_WOOD_PART + .5};
     bool wetWood = wood && roofOnly && exterior && y < .75 && campTouchesGround(vCampGroundPosition.xz, vCampGround);
     if ((wood && exterior && (y < .27 || contactHeight < ${CAMP_CONTACT_SNOW_LIMIT} || fallenWood || wetWood))
-        || (bone && contactHeight < .16)) {
+        || bone) {
         vec2 ground = bone ? campBoneGround(vCampGroundPosition.xz, vCampGround.xy) : vec2(0.);
         float groundPattern = terrainNoise((world + y * vec2(.27, -.19)) * 12. + vec2(3.1, 7.3));
-        if (contactHeight < ${CAMP_CONTACT_SNOW_LIMIT} || fallenWood) {
-            float snowStrength = bone ? ground.x : vCampWeather.y;
+        boneSnow = ground.x;
+        if (!bone && (contactHeight < ${CAMP_CONTACT_SNOW_LIMIT} || fallenWood)) {
+            float snowStrength = vCampWeather.y;
             if (rack) snowStrength = campTouchesGround(vCampGroundPosition.xz, vCampGround) ? 1. : 0.;
             if (snowStrength > 0.) {
                 float edge = mix(.010, .064, groundPattern);
@@ -299,6 +301,8 @@ function createCampMaterial(scene: Scene, albedoAtlas: Texture, snowAtlas: Textu
     material.Vertex_After_WorldPosComputed(`
         vCampGround = campGround;
         vCampGroundPosition = worldPos.xyz - vec3(floor(finalWorld[3].x), finalWorld[3].y, floor(finalWorld[3].z));
+        // Bone instances store their buried depth instead of the wood snow strength.
+        if (abs(campWeather.z - ${BONE_WEATHER_PROFILE}) < .1) vCampGroundPosition.y -= campWeather.y;
     `)
     material.Fragment_Definitions(`
         ${varying}
@@ -451,13 +455,12 @@ function createCampMaterial(scene: Scene, albedoAtlas: Texture, snowAtlas: Textu
         if ((kind > 3.5 && !silveryWood) || (timberFace && vCampLocal.y < .38)) snow = 0.;
         float bottomSnow = 0.;
         float contactHeight = vCampGroundPosition.y;
-        if (bone && contactHeight < .16) {
+        float boneSnow = 0.;
+        if (bone) {
             vec2 ground = campBoneGround(vCampGroundPosition.xz, vCampGround.xy);
-            float underside = 1. - smoothstep(.15, .84, geometricNormalW.y);
-            // Snow gathers against the sides of low bones and leaves more of the top exposed.
-            if (ground.x > .5 && contactHeight < .10)
-                bottomSnow = campLowContactSnow(world, contactHeight - underside * .024, .67);
+            boneSnow = ground.x;
             if (ground.y > .5) {
+                float underside = 1. - smoothstep(.15, .84, geometricNormalW.y);
                 vec2 groundUV = mod(world, 48.) + contactHeight * vec2(.53, -.71);
                 float deposits = terrainNoise(groundUV * 18. + vec2(2.9, 8.1));
                 float rise = mix(.073, .155, deposits);
@@ -493,8 +496,15 @@ function createCampMaterial(scene: Scene, albedoAtlas: Texture, snowAtlas: Textu
     if (kind === 'prop') {
         material.Fragment_Before_Lights(surface + `
             decorationFinish = vec2(0.);
-            if (bone && vCampGround.z != 0.) {
+            if (bone && vCampPart > .5) {
+                float crystal = terrainNoise(vPositionW.xz * 35. + vPositionW.y * 8.);
+                surfaceAlbedo = vec3(.50, .55, .63) * (.82 + .21 * crystal + .09 * abs(geometricNormalW.y));
+                normalW = normalize(mix(normalW, vec3(0., 1., 0.), .48));
+                decorationFinish = vec2(1., .78);
+            } else if (bone && vCampGround.z != 0.) {
                 weatherBone(surfaceAlbedo, vPositionW, normalW, contactHeight, vCampGround.z);
+            } else if (boneSnow > .5) {
+                snowOnBone(surfaceAlbedo, vPositionW, normalW, contactHeight, .83 * boneSnow);
             }
         `)
         material.Fragment_Custom_MetallicRoughness(decorationSurfaceFinish)
@@ -615,7 +625,7 @@ export class PrimitiveCampBatches {
     }
 
     add(type: PrimitiveCampId, position: Vector3, metadata: PrimitiveCampMetadata, tile: {x: number, z: number},
-        sides: number, [roofSnow, baseSnow, ground]: CampWeather) {
+        sides: number, [roofSnow, baseSnow, ground]: CampWeather, snowInset = 0) {
         const bracken = type === PrimitiveCamp.bracken ? createStaticVariation(0, tile, type) : undefined
         const scatter = bracken ? bracken.signed(0)*Math.PI
             : type === PrimitiveCamp.boneFragments ? createStaticVariation(0, tile, type).signed(0)*.74 : 0
@@ -624,6 +634,10 @@ export class PrimitiveCampBatches {
         const scale = bracken ? .86 + bracken.unit(1)*.41 : primitiveCampScale(type, metadata.campScale)
         const transform = Matrix.Scaling(span * scale, scale, scale).multiply(Matrix.RotationY(yaw)).setTranslation(position)
         const bone = isPrimitiveCampBone(type)
+        // The splinters lie almost flat and would disappear under a full bone's snow depth.
+        if (type === PrimitiveCamp.boneFragments) snowInset *= .4
+        if (type === PrimitiveCamp.jawbone) snowInset *= .72
+        if (snowInset) transform.addTranslationFromFloats(0, -snowInset * scale, 0)
         if (bone && Lights.indoor && type !== PrimitiveCamp.animalSkull) {
             const variation = createStaticVariation(MyPlayer.worldId, tile, type)
             if (variation.unit(0) < .20) {
@@ -635,7 +649,7 @@ export class PrimitiveCampBatches {
             }
         }
         const fence = type === PrimitiveCamp.fence
-        let variant = bracken && bracken.unit(2) < .64 ? 1 : 0
+        let variant = snowInset || (bracken && bracken.unit(2) < .64) ? 1 : 0
         let fenceHeightSeed = 0
         if (fence) {
             variant = ((Math.imul(tile.x, 73856093) ^ Math.imul(tile.z, 19349663)) >>> 0) % 3
@@ -666,7 +680,7 @@ export class PrimitiveCampBatches {
             : rack ? RACK_WEATHER_PROFILE : bone ? BONE_WEATHER_PROFILE : roofed ? ROOFED_WEATHER_PROFILE : -2
         this.submit(`${type}.${variant}.${sides}.${+lantern}.${+woodland}`,
             () => buildPrimitiveCampGeometry(type, variant, sides, lantern, woodland), transform,
-            [roofSnow, baseSnow, profile],
+            [roofSnow, bone ? snowInset * scale : baseSnow, profile],
             kind, ground, simpleSurface, !roofed)
         if (roofed) this.submitShadow(`primitiveCampPropShadow.${type}`, transform, () => buildPrimitiveRoofedPropShadowGeometry(type))
     }

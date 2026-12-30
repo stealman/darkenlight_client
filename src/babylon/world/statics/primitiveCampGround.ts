@@ -33,14 +33,6 @@ export function packCampBoneGround(center: {x: number, z: number},
     return [snow, soil, 0, 0]
 }
 
-export function campMapBoneGround(map: WorldData['blockMap'], center: {x: number, y: number, z: number}) {
-    return packCampBoneGround(center, (x, z) => {
-        const tile = map[x]?.[z]
-        if (!tile || tile.stonePath || tile.beigeStonePath || Math.abs(tile.totalHeight - center.y) > .15) return
-        return isSnowRoof(tile) ? 'snow' : !tile.snowed && isCampBoneSoil(tile.type) ? 'soil' : undefined
-    })
-}
-
 export function packCampGroundContact(center: {x: number, z: number}, touches: (x: number, z: number) => boolean): CampGroundContact {
     const masks: [number, number, number, number] = [0, 0, 0, 0]
     const minX = Math.floor(center.x) - PATCH_OFFSET, minZ = Math.floor(center.z) - PATCH_OFFSET
@@ -61,7 +53,7 @@ export function campMapGroundContact(map: WorldData['blockMap'], center: {x: num
     })
 }
 
-export const campGroundContactShader = `
+export const boneGroundShader = `
     bool campGroundBit(float mask, float bit) {
         return mod(floor(floor(mask + .5) / exp2(bit)), 2.0) > .5;
     }
@@ -71,6 +63,9 @@ export const campGroundContactShader = `
         float bit = tile.y * 3.0 + tile.x;
         return vec2(campGroundBit(masks.x, bit) ? 1.0 : 0.0, campGroundBit(masks.y, bit) ? 1.0 : 0.0);
     }
+`
+
+export const campGroundContactShader = boneGroundShader + `
     bool campTouchesGround(vec2 localXZ, vec4 masks) {
         vec2 tile = floor(localXZ + 0.5) + ${PATCH_OFFSET}.0;
         if (min(tile.x, tile.y) < 0.0 || max(tile.x, tile.y) >= ${PATCH_WIDTH}.0) return false;

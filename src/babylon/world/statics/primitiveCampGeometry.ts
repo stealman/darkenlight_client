@@ -1103,6 +1103,37 @@ function sacksAndCrock(g: CampGeometry) {
     g.bind([0.04, 0.43, 0.15], 0.129, 0.105, 3)
 }
 
+// The rims sit inside the original Blender props. Leave gaps between ribs and keep the eye sockets clear.
+function boneDrifts(g: CampGeometry, id: PrimitiveCampId) {
+    g.part = 1
+    const drift = (x: number, y: number, z: number, rx: number, rz: number, h: number) => {
+        g.lathe(x, y, z, [[-h, rx * .64], [0, rx], [h * .72, rx * .72], [h, .002]], bone, rz / rx, g.sides <= 4 ? 5 : 7)
+    }
+    if (id === PrimitiveCamp.ribs) {
+        drift(-.254, .039, -.09, .118, .225, .063)
+        drift(-.16, .038, .18, .113, .154, .045)
+        drift(.188, .031, -.134, .095, .147, .04)
+        drift(-.045, .232, -.17, .093, .045, .035)
+        drift(-.013, .267, -.043, .115, .044, .038)
+        drift(.056, .172, .21, .075, .039, .026)
+    } else if (id === PrimitiveCamp.jawbone) {
+        drift(-.143, .026, .007, .071, .128, .039)
+        drift(.031, .023, .22, .083, .079, .032)
+        drift(.18, .027, -.109, .092, .127, .038)
+        drift(-.182, .109, -.083, .036, .045, .023)
+    } else if (id === PrimitiveCamp.animalSkull) {
+        drift(.016, .311, -.108, .126, .103, .052)
+        drift(.132, .04, .129, .168, .18, .083)
+        drift(-.162, .045, -.12, .158, .185, .091)
+    } else if (id === PrimitiveCamp.longBone) {
+        drift(-.306, .036, -.113, .137, .111, .057)
+        drift(.305, .038, .113, .16, .1, .055)
+    } else if (id === PrimitiveCamp.boneFragments) {
+        drift(-.11, .014, .009, .123, .082, .024)
+    }
+    g.part = 0
+}
+
 export function buildPrimitiveCampGeometry(id: PrimitiveCampId, variant: number, sides: number, lantern: boolean, woodland = false) {
     const seed = id === PrimitiveCamp.sacksAndCrock ? LEGACY_PRIMITIVE_CAMP_SUPPLIES * 9511 : id * 9511 + variant * 116099
     const g = new CampGeometry(seed, sides, sides <= 4 && hasPrimitiveCampRoof(id), woodland)
@@ -1132,6 +1163,7 @@ export function buildPrimitiveCampGeometry(id: PrimitiveCampId, variant: number,
         case PrimitiveCamp.boneFragments: g.prop('fragments'); break
         case PrimitiveCamp.woodScraps: woodScraps(g); break
     }
+    if (variant === 1) boneDrifts(g, id)
     if (lantern) g.beam([-.88,2.0,1.34],[-.88,2.01,1.80],.048,weatheredPaleWood)
     return g.finish()
 }

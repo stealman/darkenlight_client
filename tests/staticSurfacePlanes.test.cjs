@@ -56,7 +56,7 @@ test('banner UV variants and sign faces share one batch, while entrances render 
     const stoneBatch = {
         prefab: {matrices: []},
         parts: [],
-        add(matrix, shape, uv, snowHeight, damp, capSnow) {
+        add(matrix, shape, uv, snowHeight, capSnow) {
             this.prefab.matrices.push(matrix)
             this.parts.push({uv, snowHeight, capSnow})
         },

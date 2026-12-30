@@ -8,7 +8,7 @@ import { gmEntityCommands } from './gmEntityCommands'
 import {defaultGuardWeapon, type GuardUniform} from '@game/npc/guardUniform'
 import { gmWorldCommands } from './gmWorldCommands'
 import { Connector } from '@/network/connector'
-import { GMEditGrass, OneShotMsg, WeakHitsMsg } from '@/network/messages'
+import { GMEditGroundCover, OneShotMsg, WeakHitsMsg } from '@/network/messages'
 import { GMFastModeMsg, GMNoAggroMsg, GMBotAction, GMEquipmentDecorationChange, GMNpcAction, GMStaticObjectChange, GMTerrainChange } from '@/network/messages'
 import { WorldAreaPreview } from '@/gm/worldAreaPreview'
 import { GMSceneManager } from '@/babylon/gm/GmSceneManager'
@@ -148,7 +148,7 @@ export const GMManager = {
     terrainEditMode: ref('terrain'),
     selectedMinable: ref('M1'),
     selectedTree: ref (0),
-    grassTool: ref<'exclude' | 'force' | null>(null),
+    groundCoverTool: ref<'exclude' | 'force' | 'stones' | null>(null),
     treeLevel: ref(1),
     editingTree: ref<{x: number, z: number} | null>(null),
     movingTree: ref(false),
@@ -458,13 +458,13 @@ export const GMManager = {
                 }
                 return
             }
-            if (this.grassTool.value) {
+            if (this.groundCoverTool.value) {
                 const {x, z} = markerPos
                 const block = WorldDataManager.worldDataMap.get(MyPlayer.worldId)?.blockMap[x]?.[z]
                 if (Renderer.environmentType !== 'outdoor' || !block || block.type <= 0 || block.type >= WATER_BLOCK_TYPE) return
-                const force = this.grassTool.value === 'force'
-                if (force && block.type === TerrainEnum1.TERRAIN_ROCK.index) return
-                Connector.sendMessage(new GMEditGrass({worldId: MyPlayer.worldId, x, z, mode: force ? 'force' : undefined}))
+                const tool = this.groundCoverTool.value
+                if (tool === 'force' && block.type === TerrainEnum1.TERRAIN_ROCK.index) return
+                Connector.sendMessage(new GMEditGroundCover({worldId: MyPlayer.worldId, x, z, mode: tool === 'exclude' ? undefined : tool}))
                 return
             }
             const tree = TreeManager.getTreeAt(markerPos.x, markerPos.z)
@@ -759,10 +759,12 @@ export const GMManager = {
 watch(GMManager.gmPanelVisible, visible => {
     if (!visible) {
         GMManager.setPictureMode(false)
-        GMManager.grassTool.value = null
-        WorldRenderer.hideGrassOverrideMarkers()
+        GMManager.groundCoverTool.value = null
+        WorldRenderer.hideGroundCoverMarkers()
     }
 })
+
+watch(() => GMManager.groundCoverTool.value === 'stones', () => WorldRenderer.refreshGroundCoverMarkers())
 
 watch(GMManager.movingStatic, moving => {
     if (!moving) GMManager.crystalMovePlacement.value = null

@@ -126,6 +126,7 @@ export class WorldData {
     private terrainSceneryChunks = new Set<number>()
     private terrainSceneryChunkSize = 0
     noGrassTiles = new Set<number>()
+    noStoneTiles: ReadonlySet<number> = new Set()
     forcedGrassTiles = new Map<number, number>()
     readonly originalBlocks?: WeakSet<MapBlock>
     cavernTerrainVariant?: string

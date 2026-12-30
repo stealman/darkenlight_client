@@ -7,8 +7,13 @@ import { Shrub } from './statics/objects/shrubs'
 import { StaticsManager } from './statics/staticsManager'
 import { WATER_BLOCK_TYPE } from './terrainRoofShape'
 import { TreeManager } from './treeManager'
+import { TREE_SPECIES_BY_TYPE } from './trees/treeSpecies'
+import { shrubsById } from '@game/world/statics/shrubs'
 
-export type GrassSource = {x: number, z: number, radius: number, kind: 'fire' | 'vegetation'}
+export type GrassSource = {x: number, z: number, radius: number} & (
+    {kind: 'fire'} | {kind: 'needles' | 'leaves' | 'bark' | 'stump', spread: number}
+    | {kind: 'shrub', spread: number, olive: boolean}
+)
 const VEGETATION_DENSITY_BOOST = 1.45
 
 // Each entry contains local X/Z, width and height for the tufts of one level.
@@ -52,18 +57,30 @@ export function createForcedGrassTufts(map: MapBlock[][], x: number, z: number, 
 export function getGrassSources(minX: number, minZ: number, maxX: number, maxZ: number): GrassSource[] {
     const sources: GrassSource[] = []
     const queryRadius = 4
-    const add = (x: number, z: number, radius: number, kind: GrassSource['kind']) => {
+    const add = (source: GrassSource) => {
+        const {x, z, radius} = source
         const dx = Math.max(minX - x, 0, x - maxX)
         const dz = Math.max(minZ - z, 0, z - maxZ)
-        if (dx * dx + dz * dz <= radius * radius) sources.push({x, z, radius, kind})
+        if (dx * dx + dz * dz <= radius * radius) sources.push(source)
     }
+    const stump = (x: number, z: number) => add({x, z, kind: 'stump', spread: 1.05, radius: 2})
     TreeManager.collisionGrid.forEachInBounds(minX - queryRadius, minZ - queryRadius, maxX + queryRadius, maxZ + queryRadius, tree => {
-        add(tree.position.x, tree.position.z, Math.min(queryRadius, 2.55 + tree.scale * 0.55), 'vegetation')
+        if (TreeManager.isStump(tree)) return stump(tree.position.x, tree.position.z)
+        const species = TREE_SPECIES_BY_TYPE.get(tree.type)
+        const conifer = species === 'fir' || species === 'spruce' || species === 'evergreen'
+        const spread = Math.min(2.85, tree.scale * (species === 'fir' ? 2.42 : conifer ? 1.98 : species === 'birch' ? 1 : 1.22))
+        add({x: tree.position.x, z: tree.position.z, radius: Math.min(queryRadius, 2.55 + tree.scale * 0.55),
+            kind: conifer ? 'needles' : species === 'twisted' ? 'bark' : 'leaves', spread})
     })
     StaticsManager.collisionGrid.forEachInBounds(minX - queryRadius, minZ - queryRadius, maxX + queryRadius, maxZ + queryRadius, object => {
         const {x, z} = object.renderPosition
-        if (object.type === 241 || object.type === 242) add(x, z, object.type === 241 ? 2 : 3, 'fire')
-        else if (object instanceof Shrub) add(x, z, 1.65 + object.getSize() * 0.4, 'vegetation')
+        if (object.type === 241 || object.type === 242) add({x, z, radius: object.type === 241 ? 2 : 3, kind: 'fire'})
+        else if (object.type === 307 || object.type === 311) stump(x, z)
+        else if (object instanceof Shrub) {
+            const size = object.getSize()
+            add({x, z, radius: 1.65 + size * 0.4, kind: 'shrub', spread: .65 + size * .41,
+                olive: shrubsById.get(object.type)?.variant !== 2})
+        }
     })
     return sources.sort((a, b) => a.x - b.x || a.z - b.z || a.radius - b.radius || a.kind.localeCompare(b.kind))
 }
@@ -113,8 +130,9 @@ export function createGrassGrowth(map: MapBlock[][], originX: number, originZ: n
         const slope = corner ? 1.05 : riseX || riseZ ? 0.50 : nearCorner ? 0.32 : 0
         // A mean near one redistributes the base grass budget from gaps into patches.
         const patch = 0.45 + 0.52 * FoliageManager.patchDensity(x + originX, z + originZ)
-        const terrainDensity = isGrassTerrain(block.type) ? 1 : 1.3
-        const growth = terrainDensity * patch * (1 + Math.max(slope, vegetation[index] * VEGETATION_DENSITY_BOOST))
+        const terrainDensity = isGrassTerrain(block.type) ? 1 : .55
+        const growth = block.snowed ? .22 * patch * (1 + slope) * (1 - .9 * vegetation[index])
+            : terrainDensity * patch * (1 + Math.max(slope, vegetation[index] * VEGETATION_DENSITY_BOOST))
         density[index] = growth
         return growth
     }
@@ -129,6 +147,7 @@ export function createGrassGrowth(map: MapBlock[][], originX: number, originZ: n
         },
         scaleAt(x: number, z: number, tileX: number, tileZ: number) {
             const index = tileX * depth + tileZ
+            if (map[tileX][tileZ].snowed) return 1
             if (!density[index]) atTile(tileX, tileZ)
             const cornerBoost = terrainCorners[index] ? 0.35 : 0
             if (!hasVegetation) return 1 + cornerBoost

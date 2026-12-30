@@ -9,6 +9,9 @@ import { TERRAIN_NOISE_SIZE } from './terrainNoiseShader'
 export { terrainNoiseShader } from './terrainNoiseShader'
 
 const USE_TERRAIN_NOISE_TEXTURE = true
+// Six terrain layers plus the shared marks/shadow mask. Surfaces sampling the snow contour
+// must make the same procedural vs texture noise choice even when their own material is cheaper.
+export const TERRAIN_SURFACE_SAMPLERS = 7
 const noiseTextures = new WeakMap<Scene, RawTexture>()
 
 function createTerrainNoiseTexture(scene: Scene) {
