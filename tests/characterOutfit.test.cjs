@@ -5,6 +5,23 @@ const {join} = require('node:path')
 const {loadTsWithStubs} = require('./loadTsWithStubs.cjs')
 const robeStyles = loadTsWithStubs('../../server/darkenlight_server/src/npc/npcRobe.ts')
 
+function assertTorsoRemoved(mesh) {
+    const points = mesh.getVerticesData('position')
+    const indices = mesh.getIndices()
+    const regions = new Set()
+    for (let i = 0; i < indices.length; i += 3) {
+        const face = [indices[i], indices[i + 1], indices[i + 2]]
+        if (face.every(v => points[3 * v + 1] < 3.6)) regions.add('legs')
+        else if (face.every(v => points[3 * v + 1] > 4.8)) regions.add('neck')
+        else if (face.every(v => points[3 * v + 2] < -0.28)) regions.add('left')
+        else if (face.every(v => points[3 * v + 2] > 0.28)) regions.add('right')
+        else assert.fail('A triangle still spans the torso under the armor')
+    }
+    assert.equal(regions.size, 4)
+    assert.equal(mesh.subMeshes[0].indexCount, indices.length)
+    assert.equal(mesh.getVerticesData('matricesWeights').length, mesh.getTotalVertices() * 4)
+}
+
 for (const gender of ['M', 'F']) for (const suffix of ['', '_lod2', '_lod3']) {
     const sex = gender === 'F' ? 'female' : 'male'
     test(`wardrobe ${sex}${suffix} shares the rig, covers the complete draw range and resets for pool reuse`, async () => {
@@ -84,8 +101,11 @@ for (const gender of ['M', 'F']) for (const suffix of ['', '_lod2', '_lod3']) {
                 if (modelId) {
                     const material = mesh.material
                     assert.equal(material.name, 'wardrobe-' + style)
-                    assert.equal(material.bumpTexture.name, '/models/human/' + style + '_normal.png')
-                    assert.equal(material.metallicTexture.name, '/models/human/' + style + '_mr.png')
+                    const malePlate = gender === 'M' && style === 'plate'
+                    const maps = malePlate ? 'plate-male' : style
+                    assert.equal(material.albedoTexture.name, '/models/human/' + (malePlate ? 'plate-male-wardrobe.jpg' : 'wardrobe.jpg'))
+                    assert.equal(material.bumpTexture.name, '/models/human/' + maps + '_normal.png')
+                    assert.equal(material.metallicTexture.name, '/models/human/' + maps + '_mr.png')
                     assert.equal(material.metallic, style === 'mail' ? 0.5 : 0.75)
                     const uv = mesh.getVerticesData('uv2')
                     assert.equal(uv.length, 2 * mesh.getTotalVertices())
@@ -114,7 +134,8 @@ for (const gender of ['M', 'F']) for (const suffix of ['', '_lod2', '_lod3']) {
                     outfit.apply('equipment', modelId, 7)
                     material.onBindObservable.notifyObservers(mesh)
                     material.getEffect = effect
-                    assert.deepEqual(tiles, [['garmentTile', 0, 0], ['garmentTile', 2/8, 1/8]])
+                    const columns = malePlate ? 4 : 8
+                    assert.deepEqual(tiles, [['garmentTile', 0, 0], ['garmentTile', 2/columns, 1/columns]])
                     assert.equal(mesh.material, material)
                 } else {
                     assert.ok(!mesh.material.metallicTexture)
@@ -156,8 +177,11 @@ for (const gender of ['M', 'F']) for (const suffix of ['', '_lod2', '_lod3']) {
             outfit.apply('equipment', 2300)
             const chainMaterial = mesh.material
             outfit.setBreastplate(true)
+            assertTorsoRemoved(mesh)
             assert.equal(mesh.material, chainMaterial)
             assert.ok(mesh.geometry.isVerticesDataPresent('uv2'))
+            outfit.apply('equipment', 3300)
+            assertTorsoRemoved(mesh)
             outfit.setBreastplate(false)
             outfit.apply('equipment', 1300)
             assert.notEqual(mesh.material, chainMaterial)
@@ -165,6 +189,18 @@ for (const gender of ['M', 'F']) for (const suffix of ['', '_lod2', '_lod3']) {
             const positions = unarmored.getVerticesData('position').slice()
             outfit.setBreastplate(true)
             const covered = mesh.geometry
+            assertTorsoRemoved(mesh)
+            if (gender === 'M') {
+                const limit = {'': 1500, _lod2: 1030, _lod3: 600}[suffix]
+                assert.ok(mesh.getTotalIndices() / 3 <= limit, 'Plate legs including exposed arms and neck')
+            }
+            otherOutfit.apply('equipment', 1300)
+            assert.equal(other.geometry, unarmored)
+            otherOutfit.setBreastplate(true)
+            assert.equal(other.geometry, covered)
+            otherOutfit.clear()
+            assert.equal(other.geometry, original)
+            assert.equal(mesh.geometry, covered)
             assert.ok(covered.isVerticesDataPresent('uv2'))
             assert.notEqual(covered, unarmored)
             assert.notDeepEqual(covered.getVerticesData('position'), positions)
@@ -175,6 +211,7 @@ for (const gender of ['M', 'F']) for (const suffix of ['', '_lod2', '_lod3']) {
             assert.equal(mesh.geometry, covered)
             outfit.reset()
             assert.notEqual(mesh.geometry, original)
+            assertTorsoRemoved(mesh)
             outfit.clear()
             assert.equal(outfit.apply('equipment'), false)
             assert.equal(mesh.geometry, original)

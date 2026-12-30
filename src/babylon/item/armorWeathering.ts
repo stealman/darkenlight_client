@@ -1,7 +1,6 @@
 import { MaterialPluginBase } from '@babylonjs/core'
 import type { BoundingBox, PBRMaterial, UniformBuffer } from '@babylonjs/core'
 
-export const ARMOR_WEATHERING_SOOT = 6
 export const ARMOR_WEATHERING_DEFAULT_STRENGTH = 0.65
 
 export const ARMOR_WEATHERING_PRESETS = [
@@ -11,17 +10,13 @@ export const ARMOR_WEATHERING_PRESETS = [
     { id: 'mud', label: 'Zacákané blátem', mode: 3 },
     { id: 'wet', label: 'Promoklé', mode: 4 },
     { id: 'patina', label: 'Zašlá patina', mode: 5 },
-    { id: 'soot', label: 'Očazené', mode: ARMOR_WEATHERING_SOOT },
+    { id: 'soot', label: 'Očazené', mode: 6 },
 ] as const
 
 export interface ArmorWeatheringSettings {
     mode: number
     strength: number
     isEnabled: () => boolean
-}
-
-export function defaultArmorWeathering(isEnabled: () => boolean): ArmorWeatheringSettings {
-    return {mode: ARMOR_WEATHERING_SOOT, strength: ARMOR_WEATHERING_DEFAULT_STRENGTH, isEnabled}
 }
 
 const FRAGMENT_DEFINITIONS = /* glsl */ `
@@ -155,18 +150,8 @@ export class ArmorWeathering extends MaterialPluginBase {
         return new ArmorWeathering(material, settings, modelId * 0.013, 0, minimum.y, Math.max(0.001, maximum.y - minimum.y))
     }
 
-    static forGreaves(material: PBRMaterial, settings: ArmorWeatheringSettings, seedId: number, bounds?: BoundingBox) {
-        // The loose pair is centred and scaled down. Keep the noise at the same
-        // density as the character's bind pose, from the soles to the waistband.
-        const height = 3.465
-        const minY = 0.025
-        let position = 'position'
-        if (bounds) {
-            const scale = height / Math.max(0.001, bounds.maximum.y - bounds.minimum.y)
-            const offset = minY - bounds.minimum.y * scale
-            position = `position * ${scale.toFixed(7)} + vec3(0.0, ${offset.toFixed(5)}, 0.0)`
-        }
-        return new ArmorWeathering(material, settings, seedId * 0.013, 0.27, minY, height, position)
+    static forGreaves(material: PBRMaterial, settings: ArmorWeatheringSettings, seedId: number) {
+        return new ArmorWeathering(material, settings, seedId * 0.013, 0.27, 0.025, 3.465)
     }
 
     private constructor(
@@ -176,7 +161,6 @@ export class ArmorWeathering extends MaterialPluginBase {
         private readonly splash: number,
         private readonly minY: number,
         private readonly height: number,
-        private readonly wearPosition = 'position',
     ) {
         super(material, 'ArmorWeathering', 200, undefined, true, true)
     }
@@ -206,7 +190,7 @@ export class ArmorWeathering extends MaterialPluginBase {
         if (shaderType === 'vertex') return {
             CUSTOM_VERTEX_DEFINITIONS: 'varying vec3 vArmorWearPosition; varying vec3 vArmorWearNormal;',
             CUSTOM_VERTEX_UPDATE_POSITION: `
-                vArmorWearPosition = ${this.wearPosition ?? 'position'};
+                vArmorWearPosition = position;
                 #ifdef NORMAL
                     vArmorWearNormal = normal;
                 #else

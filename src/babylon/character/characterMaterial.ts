@@ -57,13 +57,15 @@ export function createCharacterMaterial(scene: Scene, name: string, albedoPath?:
     return material
 }
 
-// Equipped and loose garments use identical albedo tiles and fixed UV2 detail maps.
+// The fitted male plate set shares one atlas across the body and all three attachments.
 export function createWardrobeSurface(scene: Scene, style?: string) {
     const mail = style === 'mail'
-    const armored = style === 'plate' || mail || style === 'leather'
+    const malePlate = style === 'plate-male'
+    const armored = style === 'plate' || malePlate || mail || style === 'leather'
     const maleRobe = style === 'sun-robe-male'
-    const material = new PBRCustomMaterial(armored || maleRobe ? 'wardrobe-' + style : 'wardrobe', scene)
-    createCharacterMaterial(scene, material.name, maleRobe ? '/models/human/sun-robe-male.jpg' : '/models/human/wardrobe.jpg', material)
+    const material = new PBRCustomMaterial(malePlate ? 'wardrobe-plate' : armored || maleRobe ? 'wardrobe-' + style : 'wardrobe', scene)
+    const atlas = malePlate ? 'plate-male-wardrobe' : maleRobe ? 'sun-robe-male' : 'wardrobe'
+    createCharacterMaterial(scene, material.name, `/models/human/${atlas}.jpg`, material)
     if (armored) {
         // UV2 stays fixed when UV1 moves between material colours. Only the
         // metal needs the cuirass lighting. Keep skin and leather unchanged.

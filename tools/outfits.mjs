@@ -198,7 +198,7 @@ class Tailor {
 
     // Tripo bind pose (+Z forward) to the human rig. Keep boots, greaves
     // and thighs rigid except for short blends across the three flex points.
-    armoredLegs(primitive) {
+    armoredLegs(primitive, tileSize = 256) {
         const first = this.data.POSITION.length / 3
         const [tx, ty] = tiles[this.style]
         const mail = this.style === 'mail'
@@ -228,7 +228,7 @@ class Tailor {
             const length = Math.hypot(...n)
             const sourceUV = get('TEXCOORD_0', i)
             const [u, v] = panels ? mailUV(...sourceUV, panels.get(i), y, height, f) : sourceUV
-            const uv = [(tx + 3 + u * 250) / 2048, (ty + 3 + v * 250) / 2048]
+            const uv = [(tx + 3 + u * (tileSize - 6)) / 2048, (ty + 3 + v * (tileSize - 6)) / 2048]
             // Both sides of the shared crotch must receive identical weights.
             const body = clamp((height - 2.64) / 0.54)
             const side = clamp(0.5 + x * 7)
@@ -496,6 +496,7 @@ async function writeGreaves(style, primitive) {
 
 const wardrobeSource = async (name) => (await io.read('tools/' + name + '.glb')).getRoot().listMeshes()[0].listPrimitives()[0]
 const armor = { plate: await wardrobeSource('plate-legs'), mail: await wardrobeSource('chain-legs'), leather: await wardrobeSource('leather-legs') }
+const malePlate = await wardrobeSource('plate-legs-male')
 const sunRobes = { female: await wardrobeSource('sun-robe'), male: await wardrobeSource('sun-robe-male') }
 await makeAtlas(armor, tiles, sunRobes)
 await MeshoptSimplifier.ready
@@ -508,7 +509,10 @@ for (const sex of ['male', 'female']) {
     for (const style of [...Object.keys(armor), 'tunic', 'sun-robe']) {
         const t = new Tailor(doc, sex === 'female', style)
         t.upper(src)
-        if (armor[style]) {
+        if (style === 'plate' && sex === 'male') {
+            // The fitted set shares a larger tile with its three rigid pieces.
+            t.armoredLegs(malePlate, 512)
+        } else if (armor[style]) {
             t.armoredLegs(armor[style])
         } else {
             t.legs()

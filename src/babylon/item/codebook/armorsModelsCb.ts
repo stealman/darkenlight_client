@@ -63,6 +63,13 @@ export const LeatherArmorAssets = {
     arms: leatherAsset('pauldron-leather.glb', 'leather_pauldron.jpg', 'leather_pauldron_normal.png'),
 }
 
+// Bind-space attachments. Drops and non-character wearers keep their normalized models.
+export const malePlateFiles = new Map<number, string>([
+    [EquipSlotModelsCb.ARMOR_PLATE.modelId, 'plate-male-cuirass.glb'],
+    [EquipSlotModelsCb.HELM.modelId, 'plate-male-helmet.glb'],
+    [EquipSlotModelsCb.PAULDRONS_PLATE.modelId, 'plate-male-pauldron.glb'],
+])
+
 /** Shared asset metadata for runtime armour and the GM model-render preview. */
 export const TEXTURED_ARMOR_ASSETS = new Map<number, TexturedArmorAsset>([
     [EquipSlotModelsCb.ARMOR_PLATE.modelId, { modelFile: `male-armor-plate.glb?v=${TEXTURED_PLATE_ARMOR_CACHE_VERSION}`, albedoFile: `plate_armor.jpg?v=${TEXTURED_PLATE_ARMOR_CACHE_VERSION}`, normalFile: 'plate_armor_normal.png', metallic: 0.75, roughness: 0.9, directIntensity: 1.5, environmentIntensity: 1.2 }],

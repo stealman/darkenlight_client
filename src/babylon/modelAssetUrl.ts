@@ -18,7 +18,9 @@ export function modelAssetUrl(url: string, scene?: object): string {
     const path = local.split(/[?#]/, 1)[0]
     const lod = scene && sceneModelLods.get(scene)
     if (lod && path.startsWith('/models/') && /\.(glb|gltf)$/i.test(path) && !/_lod[23]\.(glb|gltf)$/i.test(path)) {
-        const variantLod = lod === 3 && path.startsWith('/models/equip/') ? 2 : lod
+        // Legacy equipment uses LOD2 even on low. Male plate has a dedicated third mesh.
+        const sharedLow = path.startsWith('/models/equip/') && !path.startsWith('/models/equip/armors/plate-male-')
+        const variantLod = lod === 3 && sharedLow ? 2 : lod
         const variant = __MODEL_ASSET_URLS__[path.replace(/(\.(?:glb|gltf))$/i, `_lod${variantLod}$1`)]
         if (variant) return variant
     }

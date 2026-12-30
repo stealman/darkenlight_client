@@ -1,4 +1,4 @@
-import { Mesh, Vector2, VertexBuffer, type Geometry, type Scene } from '@babylonjs/core'
+import { Geometry, Mesh, Vector2, VertexBuffer, type Scene } from '@babylonjs/core'
 import { PBRCustomMaterial } from '@babylonjs/materials'
 import { loadActorTemplate } from '@/babylon/loadActorTemplate'
 import { modelAssetUrl } from '@/babylon/modelAssetUrl'
@@ -15,42 +15,104 @@ import { isNpcRobeBodyType, NpcRobeBodyTypes, type NpcRobeBodyType } from '@game
 
 export type Outfit = 'equipment' | 'tunic' | NpcRobeBodyType | GuardUniform
 const wardrobes = new WeakMap<Scene, Map<CharacterGender, Map<string, Geometry>>>()
-const materials = new WeakMap<Scene, PBRCustomMaterial>()
-const leatherMaterials = new WeakMap<Scene, PBRCustomMaterial>()
-const plateMaterials = new WeakMap<Scene, PBRCustomMaterial>()
-const mailMaterials = new WeakMap<Scene, PBRCustomMaterial>()
-const maleRobeMaterials = new WeakMap<Scene, PBRCustomMaterial>()
+const materials = new WeakMap<Scene, Map<string, PBRCustomMaterial>>()
 const offsets = new WeakMap<Mesh, Vector2>()
-const underArmor = new WeakMap<Geometry, Geometry>()
+// The BODY attachment supplies the torso. Cache one skinned remainder per
+// source (base body or leg garment, gender and LOD), shared by all cuirasses.
+const withoutTorso = new WeakMap<Geometry, Geometry>()
 
-// The rigid breastplate covers only the core of the torso. Taper the shirt
-// inside it while preserving the original neck, sleeves and waistband.
-// Never edit the geometry shared with an unequipped character.
-function underBreastplate(source: Geometry, gender: CharacterGender) {
-    const cached = underArmor.get(source)
+function bodyWithoutTorso(source: Geometry, gender: CharacterGender) {
+    const cached = withoutTorso.get(source)
     if (cached && !cached.isDisposed()) return cached
-    const fitted = source.copy(source.id + '-under-armor')
-    const positions = fitted.getVerticesData(VertexBuffer.PositionKind)!
-    const center = gender === 'F' ? 0.115 : -0.046
-    for (let i = 0; i < positions.length; i += 3) {
-        const y = positions[i + 1], z = Math.abs(positions[i + 2])
-        const weight = Math.min(1, (y - 3.42) / 0.32, (4.96 - y) / 0.32, (0.62 - z) / 0.23)
-        if (weight <= 0) continue
-        positions[i] += (center - positions[i]) * weight * 0.26
-        positions[i + 2] *= 1 - weight * 0.1
+    const positions = source.getVerticesData(VertexBuffer.PositionKind)!
+    const indices = source.getIndices()!
+    const female = gender === 'F'
+    const center = female ? 0.115 : -0.046
+    const shoulder = female ? 0.41 : 0.54
+    const collar = female ? 4.98 : 5.04
+    const waist = 3.46
+    const joints = source.getVerticesData(VertexBuffer.MatricesIndicesKind)!
+    const weights = source.getVerticesData(VertexBuffer.MatricesWeightsKind)!
+    // Hands hang below the waist. Separate them from trousers by their
+    // arm joints, not by the width of a particular boot or thigh plate.
+    const sleeves = new Int8Array(source.getTotalVertices())
+    for (let i = 0; i < sleeves.length; i++) {
+        const y = positions[3 * i + 1], z = positions[3 * i + 2]
+        if (Math.abs(z) < shoulder) continue
+        for (let k = 4 * i; k < 4 * i + 4; k++) {
+            if (y >= 4 || (joints[k] >= 2 && joints[k] <= 7 && weights[k] > 0.1)) {
+                sleeves[i] = Math.sign(z)
+                break
+            }
+        }
     }
-    fitted.setVerticesData(VertexBuffer.PositionKind, positions)
-    underArmor.set(source, fitted)
-    return fitted
+
+    // Split in bind space. A coarse face can touch both neck and shoulder.
+    // Give each opening its own short overlap so no triangle bridges the chest.
+    const remap = new Int32Array(source.getTotalVertices())
+    const vertices: number[] = []
+    const faces: number[] = []
+    const points: number[] = []
+    const seams: number[] = []
+    function section(inside: (i: number, y: number) => boolean, end: (y: number, z: number) => [number, number]) {
+        remap.fill(-1)
+        const keep = (i: number) => inside(i, positions[3 * i + 1])
+        for (let i = 0; i < indices.length; i += 3) {
+            if (!keep(indices[i]) && !keep(indices[i + 1]) && !keep(indices[i + 2])) continue
+            for (let j = i; j < i + 3; j++) {
+                const index = indices[j]
+                if (remap[index] < 0) {
+                    const x = positions[3 * index], y = positions[3 * index + 1], z = positions[3 * index + 2]
+                    if (inside(index, y)) points.push(x, y, z)
+                    else {
+                        seams.push(vertices.length)
+                        points.push(center + (x - center) * 0.48, ...end(y, z))
+                    }
+                    remap[index] = vertices.push(index) - 1
+                }
+                faces.push(remap[index])
+            }
+        }
+    }
+
+    section((i, y) => y <= waist && !sleeves[i], (_, z) => [waist + 0.12, z * 0.7])
+    section((i, y) => y >= collar && !sleeves[i], (_, z) => [collar - 0.16, z * 0.45])
+    for (const side of [-1, 1]) {
+        section(i => sleeves[i] === side,
+            y => [Math.max(4.21, Math.min(4.91, y)), side * (shoulder - 0.12)])
+    }
+
+    const result = new Geometry(source.id + '-without-torso', source.getScene())
+    result.setVerticesData(VertexBuffer.PositionKind, new Float32Array(points))
+    for (const kind of source.getVerticesDataKinds()) {
+        if (kind === VertexBuffer.PositionKind) continue
+        const input = source.getVerticesData(kind)!
+        const size = source.getVertexBuffer(kind)!.getSize()
+        const data = new Float32Array(vertices.length * size)
+        for (let i = 0; i < vertices.length; i++) {
+            for (let k = 0; k < size; k++) data[i * size + k] = input[vertices[i] * size + k]
+        }
+        // The inner ends follow the Body joint (0), even when their source
+        // triangle also carried arm or head weights.
+        if (kind === VertexBuffer.MatricesIndicesKind || kind === VertexBuffer.MatricesWeightsKind) {
+            for (const i of seams) {
+                data.fill(0, i * size, (i + 1) * size)
+                if (kind === VertexBuffer.MatricesWeightsKind) data[i * size] = 1
+            }
+        }
+        result.setVerticesData(kind, data, false, size)
+    }
+    result.setIndices(faces)
+    withoutTorso.set(source, result)
+    return result
 }
 
 function wardrobeMaterial(scene: Scene, style?: string, weathering?: ArmorWeatheringSettings) {
-    const mail = style === 'mail'
-    const plate = style === 'plate'
-    const leather = style === 'leather'
     const maleRobe = style === 'sun-robe-male'
-    const cache = plate ? plateMaterials : mail ? mailMaterials : leather ? leatherMaterials : maleRobe ? maleRobeMaterials : materials
-    const cached = cache.get(scene)
+    const key = !style || style === 'tunic' || style === 'sun-robe' ? 'wardrobe' : style
+    let cache = materials.get(scene)
+    if (!cache) { cache = new Map(); materials.set(scene, cache) }
+    const cached = cache.get(key)
     if (cached) return cached
     const material = createWardrobeSurface(scene, style)
     // Skin and boots use fixed UVs above the robe tiles in the compact atlas.
@@ -78,7 +140,7 @@ function wardrobeMaterial(scene: Scene, style?: string, weathering?: ArmorWeathe
         const offset = offsets.get(mesh as Mesh)
         if (offset) material.getEffect().setVector2('garmentTile', offset)
     })
-    cache.set(scene, material)
+    cache.set(key, material)
     return material
 }
 
@@ -117,7 +179,7 @@ export class CharacterOutfit {
     }
 
     private updateMesh() {
-        const geometry = this.covered ? underBreastplate(this.selected, this.gender) : this.selected
+        const geometry = this.covered ? bodyWithoutTorso(this.selected, this.gender) : this.selected
         if (this.mesh.geometry === geometry) return
         // Babylon keeps a smaller, still-valid index range when swapping
         // to a larger geometry. Rebuild the single submesh in both directions.
@@ -139,11 +201,13 @@ export class CharacterOutfit {
         }
         this.selected = geometry
         const weathering = outfit === 'equipment' ? getCharacterArmorWeathering(scene, this.gender) : undefined
-        this.selectedMaterial = wardrobeMaterial(scene, maleRobe ? 'sun-robe-male' : style, weathering)
+        const malePlate = style === 'plate' && this.gender === 'M'
+        this.selectedMaterial = wardrobeMaterial(scene, malePlate ? 'plate-male' : maleRobe ? 'sun-robe-male' : style, weathering)
         this.updateMesh()
         if (outfit === 'equipment' && modelId) {
             const tile = EquipManager.getItemType(modelId)!.cbData.resolveMaterialAtlasIndex(materialIndex)
-            this.offset.set((tile % 4) / 8, (3 - Math.floor(tile / 4)) / 8)
+            const columns = malePlate ? 4 : 8
+            this.offset.set((tile % 4) / columns, (3 - Math.floor(tile / 4)) / columns)
         } else this.offset.set(robeTile >= 0 ? robeTile / (maleRobe ? 4 : 8) : 0, 0)
         offsets.set(this.mesh, this.offset)
         return true

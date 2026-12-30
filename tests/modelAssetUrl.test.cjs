@@ -56,11 +56,17 @@ test('model LOD is scoped to its scene and uses available variants in developmen
         setSceneModelLod(game, 3)
         assert.equal(modelAssetUrl(original, game), manifest[lod3])
         assert.equal(modelAssetUrl('/models/human/human_male.glb', game), manifest['/models/human/human_male_lod3.glb'])
-        for (const gender of ['male', 'female']) {
-            const hair = `/models/human/human_${gender}_hair_1`
-            assert.equal(manifest[`${hair}_lod2.glb`], undefined)
-            assert.equal(manifest[`${hair}_lod3.glb`], undefined)
-            assert.equal(modelAssetUrl(`${hair}.glb`, game), manifest[`${hair}.glb`] ?? `${hair}.glb`)
+        for (const lod of [2, 3]) {
+            setSceneModelLod(game, lod)
+            for (const model of ['human/human_male_hair_1', 'human/human_male_head_1', 'equip/armors/plate-male-cuirass',
+                'equip/armors/plate-male-pauldron', 'equip/armors/plate-male-helmet']) {
+                const file = `/models/${model}`
+                const variant = manifest[`${file}_lod${lod}.glb`]
+                assert.ok(variant, file)
+                assert.equal(modelAssetUrl(`${file}.glb`, game), variant)
+            }
+            const femaleHair = '/models/human/human_female_hair_1.glb'
+            assert.equal(modelAssetUrl(femaleHair, game), manifest[femaleHair] ?? femaleHair)
         }
         for (const item of ['armors/male-armor-plate', 'weapons/swords/medieval-swords', 'weapons/axes/medieval-axes', 'weapons/maces/medieval-maces', 'weapons/polearms/medieval-polearms', 'weapons/bows/medieval-bows', 'weapons/magic/medieval-magic']) {
             const equipment = `/models/equip/${item}`
@@ -72,6 +78,21 @@ test('model LOD is scoped to its scene and uses available variants in developmen
         assert.equal(modelAssetUrl(original, game), base)
         setSceneModelLod(game, 1)
         assert.equal(modelAssetUrl(original, game), base)
+    }
+})
+
+test('male plate stays within the per-piece triangle limits at each detail level', () => {
+    for (const [piece, limits] of Object.entries({
+        cuirass: [1500, 950, 560], pauldron: [750, 475, 280], helmet: [552, 354, 205],
+    })) {
+        for (const [level, suffix] of ['', '_lod2', '_lod3'].entries()) {
+            const file = `plate-male-${piece}${suffix}.glb`
+            const data = fs.readFileSync(path.join(root, 'public/models/equip/armors', file))
+            const gltf = JSON.parse(data.subarray(20, 20 + data.readUInt32LE(12)))
+            const triangles = gltf.meshes.flatMap(mesh => mesh.primitives)
+                .reduce((sum, p) => sum + gltf.accessors[p.indices].count / 3, 0)
+            assert.ok(triangles > 0 && triangles <= limits[level], `${file}: ${triangles}`)
+        }
     }
 })
 

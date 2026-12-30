@@ -12,8 +12,8 @@ function load(file, dependencies) {
 }
 
 test('high detail shares hairstyles across equipment and viewport changes', () => checkHairRuntime('HIGH', 'M'))
-test('medium detail shares full-detail hairstyles with the LOD2 head', () => checkHairRuntime('MEDIUM', 'M'))
-test('low detail shares full-detail hairstyles with the male LOD3 head', () => checkHairRuntime('LOW', 'M'))
+test('medium detail shares LOD2 hairstyles with the male LOD2 head', () => checkHairRuntime('MEDIUM', 'M'))
+test('low detail shares LOD3 hairstyles with the male LOD3 head', () => checkHairRuntime('LOW', 'M'))
 test('low detail shares full-detail hairstyles with the female LOD3 head', () => checkHairRuntime('LOW', 'F'))
 
 async function checkHairRuntime(detail, gender) {
@@ -108,7 +108,7 @@ async function checkHairRuntime(detail, gender) {
         const bodyMaterial = model => model.model.getChildMeshes().find(mesh => mesh.skeleton).material
         assert.equal(bodyMaterial(models[0]), bodyMaterial(models[1]), 'Bodies in one scene share the prepared material')
         assert.equal(loads.get(`/models/human/${human}_head_1${suffix}`), 1)
-        const hairUrl = `/models/human/${human}_hair_1.glb`
+        const hairUrl = `/models/human/${human}_hair_1${gender === 'M' ? suffix : '.glb'}`
         assert.equal(loads.get(hairUrl), 1)
         assert.equal(type.mesh.subMeshes.length, 1)
         const hairStart = type.mesh.getVerticesData('characterHair').indexOf(1)
@@ -117,7 +117,8 @@ async function checkHairRuntime(detail, gender) {
         for (const deltas of packedStyles) assert.ok(deltas.some(delta => delta !== 0x808080))
         assert.equal(new Set(packedStyles.map(deltas => deltas.join(','))).size, 4)
         if (gender === 'M') {
-            const source = await readGlb('human_male_hair_1.glb')
+            assert.ok(type.mesh.getTotalIndices() / 3 <= {HIGH: 1500, MEDIUM: 950, LOW: 560}[detail])
+            const source = await readGlb('human_male_hair_1' + suffix)
             try {
                 const hair = source.meshes.find(mesh => mesh.getTotalVertices())
                 const bounds = positions => core.extractMinAndMax(positions, 0, positions.length / 3)

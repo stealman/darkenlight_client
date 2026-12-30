@@ -1,7 +1,7 @@
 import { Matrix, Mesh, Quaternion, SceneLoader, SerializationHelper, Vector3, VertexData } from '@babylonjs/core'
 import type { Scene } from '@babylonjs/core'
 import { PBRCustomMaterial } from '@babylonjs/materials'
-import { ArmorWeathering, defaultArmorWeathering, type ArmorWeatheringSettings } from '@/babylon/item/armorWeathering'
+import { ArmorWeathering, type ArmorWeatheringSettings } from '@/babylon/item/armorWeathering'
 import type { EquipItem, EquipItemType, EquipModelModifier } from '@/babylon/item/equipManager'
 import { modelAssetUrl } from '@/babylon/modelAssetUrl'
 import type { CharacterGender } from './characterAppearance'
@@ -23,7 +23,7 @@ interface FittedEquipment {
 
 const scenes = new WeakMap<Scene, Map<CharacterGender, FittedEquipment>>()
 const loading = new WeakMap<Scene, Map<CharacterGender, Promise<void>>>()
-const sootMaterials = new WeakMap<PBRCustomMaterial, PBRCustomMaterial>()
+const previewMaterials = new WeakMap<PBRCustomMaterial, PBRCustomMaterial>()
 const vector = ({ x, y, z }: Vector) => new Vector3(x, y, z)
 const matrix = (value: Transform) => Matrix.Compose(vector(value.scale), Quaternion.FromEulerVector(vector(value.rotation)), vector(value.position))
 const weaponGripRotation = Matrix.RotationY(Math.PI)
@@ -79,13 +79,11 @@ async function loadCharacterEquipmentFitting(scene: Scene, gender: CharacterGend
     const response = await fetch(url, { cache: 'no-store' })
     if (!response.ok) throw new Error('Could not load character equipment fitting')
     const config: EquipmentFitting = await response.json()
-    const [{ TEXTURED_ARMOR_ASSETS, ArmorModelsCb, LeatherArmorAssets, createLeatherArmorMaterial }, { EquipManager, EquipItemType }, { Lights }, { Settings }] = await Promise.all([
+    const [armor, { EquipManager, EquipItemType }, { Lights }, { Settings }, { createWardrobeSurface }] = await Promise.all([
         import('@/babylon/item/codebook/armorsModelsCb'), import('@/babylon/item/equipManager'),
-        import('@/babylon/scene/lights'), import('@/settings/settings'),
+        import('@/babylon/scene/lights'), import('@/settings/settings'), import('./characterMaterial'),
     ])
-    if (!weathering && Settings.isDetalLevelHigh()) {
-        weathering = defaultArmorWeathering(() => Settings.isDetalLevelHigh())
-    }
+    const { TEXTURED_ARMOR_ASSETS, ArmorModelsCb, LeatherArmorAssets, createLeatherArmorMaterial, malePlateFiles } = armor
     const fitted = new Set([...Object.keys(config.equipment), ...Object.keys(config.pauldrons)].map(Number))
     const sources = new Map<number, EquipItemType>()
     await Promise.all([...fitted].filter(id => id >= 1000).map(async id => {
@@ -95,26 +93,40 @@ async function loadCharacterEquipmentFitting(scene: Scene, gender: CharacterGend
         const femaleLeather = gender === 'F' && id === ArmorModelsCb.LEATHER_ARMOR_MALE.id
         const femaleFile = id === 1000 ? 'female-armor-plate.glb' : id === 2000 ? 'female-armor-chain.glb'
             : femaleLeather ? LeatherArmorAssets.female.modelFile : undefined
-        const data = await loadRawArmorGeometry(scene, gender === 'F' && femaleFile ? femaleFile : asset.modelFile.split('?')[0])
+        const malePlate = gender === 'M' ? malePlateFiles.get(id) : undefined
+        const fittedFile = gender === 'F' ? femaleFile : malePlate
+        const data = await loadRawArmorGeometry(scene, fittedFile ?? asset.modelFile.split('?')[0])
         // Keep the existing normalized sources for monsters and ground items.
         const type = new EquipItemType(base.cbData)
         const mesh = new Mesh(`character-equipment-${gender}-${id}`, scene)
         data.applyToMesh(mesh)
-        mesh.material = femaleLeather
-            ? createLeatherArmorMaterial(scene, 'female-armor-leather', LeatherArmorAssets.female)
-            : base.mesh.material
+        if (malePlate) {
+            const plate = createWardrobeSurface(scene, 'plate-male')
+            plate.name = mesh.name
+            // Mirroring the right pauldron reverses winding, not the outward normals.
+            plate.twoSidedLighting = false
+            plate.AddAttribute('uvc')
+            plate.Vertex_Definitions('attribute vec2 uvc;')
+            plate.Vertex_Before_PositionUpdated('uvUpdated += uvc * 0.25;')
+            mesh.material = plate
+        } else {
+            mesh.material = femaleLeather
+                ? createLeatherArmorMaterial(scene, 'female-armor-leather', LeatherArmorAssets.female)
+                : base.mesh.material
+        }
         if (weathering) {
             const source = mesh.material as PBRCustomMaterial
-            let material = femaleLeather ? undefined : sootMaterials.get(source)
+            const shared = source === base.mesh.material
+            let material = shared ? previewMaterials.get(source) : undefined
             if (!material) {
                 material = source
-                if (!femaleLeather) {
+                if (shared) {
                     // Character batches share textures and atlas UV code with the base equipment.
-                    material = SerializationHelper.Instanciate(() => new PBRCustomMaterial(source.name + '-soot', scene), source)
-                    material.name = source.name + '-soot'
+                    material = SerializationHelper.Instanciate(() => new PBRCustomMaterial(source.name + '-preview', scene), source)
+                    material.name = source.name + '-preview'
                     material.AddAttribute('uvc')
                     Object.assign(material.CustomParts, source.CustomParts)
-                    sootMaterials.set(source, material)
+                    previewMaterials.set(source, material)
                 }
                 ArmorWeathering.forEquipment(material, weathering, id, mesh.getBoundingInfo().boundingBox)
             }
