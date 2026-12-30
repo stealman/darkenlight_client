@@ -200,7 +200,7 @@ export class CharacterOutfit {
             return false
         }
         this.selected = geometry
-        const weathering = outfit === 'equipment' ? getCharacterArmorWeathering(scene, this.gender) : undefined
+        const weathering = outfit === 'equipment' && modelId ? getCharacterArmorWeathering(scene, this.gender, modelId) : undefined
         const malePlate = style === 'plate' && this.gender === 'M'
         this.selectedMaterial = wardrobeMaterial(scene, malePlate ? 'plate-male' : maleRobe ? 'sun-robe-male' : style, weathering)
         this.updateMesh()

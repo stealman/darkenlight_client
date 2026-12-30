@@ -101,8 +101,9 @@ import { WOODEN_WEAPON_MATERIAL_NAMES } from '@/babylon/item/codebook/weaponAtla
 import { magicWeaponModels } from '@/data/items/item'
 import { getMedievalWeaponMaterial, isWoodenWeaponSet, loadMedievalWeaponMeshes } from '@/babylon/item/codebook/medievalWeapons'
 import { WeaponModelsCb } from '@/babylon/item/codebook/weaponModelsCb'
-import { ArmorModelsCb, BASE_EQUIP_MATERIAL_PATH, TEXTURED_ARMOR_ASSETS, createArmorMaterial } from '@/babylon/item/codebook/armorsModelsCb'
-import { greavesStyles } from '@/babylon/item/codebook/greaves'
+import { ArmorModelsCb, BASE_EQUIP_MATERIAL_PATH, TEXTURED_ARMOR_ASSETS, chainArmorModels, createArmorMaterial } from '@/babylon/item/codebook/armorsModelsCb'
+import { ArmorWeathering, chainSoot } from '@/babylon/item/armorWeathering'
+import { greavesStyles, greavesWeatheringSeed } from '@/babylon/item/codebook/greaves'
 import { LeatherArmorMaterials } from '@game/character/items/codebook/armorsCodebook'
 import { loadRawArmorGeometry } from '@/babylon/character/characterEquipmentFitting'
 import { ArmorMaterialCatalog } from '@/babylon/item/codebook/armorMaterialCatalog'
@@ -542,6 +543,12 @@ const loadPreview = async () => {
         previewMaterial.usePhysicalLightFalloff = false
     } else {
         previewMaterial = createArmorMaterial(scene, previewItem)
+        if (chainArmorModels.has(previewItem.id)) {
+            const weathering = chainSoot(() => true)
+            const bounds = mesh.getBoundingInfo().boundingBox
+            if (greaves) ArmorWeathering.forGreaves(previewMaterial, weathering, greavesWeatheringSeed, bounds)
+            else ArmorWeathering.forEquipment(previewMaterial, weathering, previewItem.id, bounds)
+        }
         const { metallic, roughness, directIntensity, environmentIntensity } = previewMaterial
         armorDefaults = { metallic, roughness, directIntensity, environmentIntensity }
     }

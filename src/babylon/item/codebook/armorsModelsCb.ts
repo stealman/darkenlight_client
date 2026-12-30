@@ -63,6 +63,13 @@ export const LeatherArmorAssets = {
     arms: leatherAsset('pauldron-leather.glb', 'leather_pauldron.jpg', 'leather_pauldron_normal.png'),
 }
 
+export const chainArmorModels = new Set([
+    EquipSlotModelsCb.CHAIN_MAIL.modelId,
+    EquipSlotModelsCb.CHAIN_COIF.modelId,
+    EquipSlotModelsCb.CHAIN_PAULDRONS.modelId,
+    EquipSlotModelsCb.CHAIN_GREAVES.modelId,
+])
+
 // Bind-space attachments. Drops and non-character wearers keep their normalized models.
 export const malePlateFiles = new Map<number, string>([
     [EquipSlotModelsCb.ARMOR_PLATE.modelId, 'plate-male-cuirass.glb'],
