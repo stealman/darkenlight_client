@@ -186,9 +186,12 @@ async function main() {
                                         throw new Error(`${gender} NPC failed to equip animated ${style} trousers`)
                                     }
                                 }
-                                for (const outfit of ['robe', 'tunic']) {
+                                const face = model.equipSet.get('FACE')
+                                for (const outfit of ['sun-robe', 'tunic']) {
                                     character.changeAppearance(outfit, {...equipment, legs: {modelId: 2300, materialId: 1}})
-                                    if (body.material.name !== 'wardrobe' || model.equipSet.has('BODY')) throw new Error('NPC outfit retained armor')
+                                    const expected = gender === 'M' && outfit === 'sun-robe' ? 'wardrobe-sun-robe-male' : 'wardrobe'
+                                    if (body.material.name !== expected || model.equipSet.has('BODY')) throw new Error('NPC outfit retained armor')
+                                    if (model.equipSet.get('FACE') !== face) throw new Error('Changing outfits replaced the head')
                                 }
                                 character.changeAppearance('steve', {})
                                 if (body.geometry !== original || hair.y !== 0) throw new Error('NPC equipment did not reset')

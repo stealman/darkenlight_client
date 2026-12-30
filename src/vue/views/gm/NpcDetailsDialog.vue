@@ -87,7 +87,7 @@
                 <label class="npc-details-control">
                     <span>Hair type</span>
                     <select v-model.number="hairTypeId" aria-label="Hair type">
-                        <option v-for="(preset, index) in characterHairPresets" :key="preset.id" :value="index + 1">{{ index + 1 }} · {{ preset.label }}</option>
+                        <option v-for="(preset, index) in characterHairPresets" :key="preset.id" :value="index + 1">{{ index + 1 }} · {{ npcGender === 'F' ? preset.label : preset.maleLabel }}</option>
                     </select>
                 </label>
                 <label class="npc-details-control">

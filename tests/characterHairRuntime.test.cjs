@@ -104,6 +104,7 @@ async function checkHairRuntime(detail, gender) {
         const face = model => model.equipSet.get('FACE')
         const type = face(models[0]).type
         assert.equal(face(models[1]).type, type)
+        assert.ok(!type.mesh.morphTargetManager, 'the combined thin instances must not share morph weights')
         const bodyMaterial = model => model.model.getChildMeshes().find(mesh => mesh.skeleton).material
         assert.equal(bodyMaterial(models[0]), bodyMaterial(models[1]), 'Bodies in one scene share the prepared material')
         assert.equal(loads.get(`/models/human/${human}_head_1${suffix}`), 1)
@@ -115,6 +116,27 @@ async function checkHairRuntime(detail, gender) {
         const packedStyles = Array.from({length: 4}, (_, style) => positionDeltas.filter((_, index) => index % 4 === style))
         for (const deltas of packedStyles) assert.ok(deltas.some(delta => delta !== 0x808080))
         assert.equal(new Set(packedStyles.map(deltas => deltas.join(','))).size, 4)
+        if (gender === 'M') {
+            const source = await readGlb('human_male_hair_1.glb')
+            try {
+                const hair = source.meshes.find(mesh => mesh.getTotalVertices())
+                const bounds = positions => core.extractMinAndMax(positions, 0, positions.length / 3)
+                const base = bounds(hair.getVerticesData('position'))
+                const styles = headHair.characterHairPresets.slice(1).map(({id}) => {
+                    const positions = hair.morphTargetManager.getTargetByName(id).getPositions()
+                    assert.equal(positions.length, hair.getTotalVertices() * 3)
+                    assert.ok(positions.every(Number.isFinite))
+                    return bounds(positions)
+                })
+                const [crop, long, swept, crest] = styles
+                assert.ok(crop.maximum.y < base.maximum.y && crop.minimum.y > base.minimum.y)
+                assert.ok(long.minimum.y < base.minimum.y, 'long hair reaches below the original nape')
+                assert.ok(swept.minimum.x < -swept.maximum.x, 'side part is asymmetric')
+                assert.ok(crest.maximum.x - crest.minimum.x < (base.maximum.x - base.minimum.x) * 0.65)
+            } finally {
+                source.dispose()
+            }
+        }
         const dormantType = await head.createCharacterHeadSource(scene, 1, gender, equipmentFitting.getCharacterHairFitting(scene, gender))
         const material = dormantType.mesh.material
         const originalCheck = material.isReadyForSubMesh

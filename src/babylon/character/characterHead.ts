@@ -5,7 +5,7 @@ import { EquipCbItem } from '@/babylon/item/codebook/equipCbItem'
 import { modelAssetUrl } from '@/babylon/modelAssetUrl'
 import { Lights } from '@/babylon/scene/lights'
 import { Settings } from '@/settings/settings'
-import { attachHeadHair } from './characterHeadHair'
+import { attachHeadHair, characterHairPresets } from './characterHeadHair'
 import { getCharacterHairFitting, preloadCharacterEquipmentFitting } from './characterEquipmentFitting'
 
 // Raw GLB coordinates -> Head joint coordinates (radians).
@@ -60,12 +60,19 @@ export function loadCharacterHead(scene: Scene, headTypeId = DEFAULT_HEAD_TYPE_I
     return source
 }
 
-export async function loadHeadGeometry(scene: Scene, file: string) {
+export async function loadHeadGeometry(scene: Scene, file: string, loadHairShapes = false) {
     const container = await SceneLoader.LoadAssetContainerAsync('', modelAssetUrl('/models/human/' + file, scene), scene)
     try {
         const meshes = container.meshes.filter(mesh => mesh instanceof Mesh && mesh.getTotalVertices() > 0 && !mesh.skeleton)
         if (meshes.length !== 1) throw new Error(`Expected one rigid mesh in ${file}`)
-        return VertexData.ExtractFromMesh(meshes[0] as Mesh, true, true)
+        const mesh = meshes[0] as Mesh
+        // Keep only the positions. Each thin instance picks a style without its own morph manager.
+        const hairShapes = loadHairShapes ? characterHairPresets.slice(1).map(({id}) => {
+            const positions = mesh.morphTargetManager?.getTargetByName(id)?.getPositions()
+            if (!positions || positions.length !== mesh.getTotalVertices() * 3) throw new Error(`Missing ${id} in ${file}`)
+            return Float32Array.from(positions)
+        }) : undefined
+        return Object.assign(VertexData.ExtractFromMesh(mesh, true, true), {hairShapes})
     } finally {
         container.dispose()
     }
@@ -77,11 +84,11 @@ export async function createCharacterHeadSource(scene: Scene, headTypeId: number
     const hairFile = `human_${genderName}_hair_1`
     const [head, hair] = await Promise.all([
         loadHeadGeometry(scene, definition.file),
-        loadHeadGeometry(scene, hairFile + '.glb'),
+        loadHeadGeometry(scene, hairFile + '.glb', gender === 'M'),
     ])
     const mesh = new Mesh(`human-${genderName}-head${definition.id}`, scene)
     attachHeadHair(mesh, head, hair, characterHeadMatrix(definition.fitting), characterHeadMatrix(hairFitting),
-        '/models/human/' + definition.albedoFile, '/models/human/' + hairFile + '_atlas.png')
+        '/models/human/' + definition.albedoFile, '/models/human/' + hairFile + '_atlas.png', hair.hairShapes)
     mesh.receiveShadows = true
     mesh.alwaysSelectAsActiveMesh = true
     mesh.setEnabled(false)

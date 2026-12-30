@@ -155,7 +155,7 @@ export async function installHairControls(root: HTMLElement, model: CharacterMod
     label.className = 'admin-utils__field'
     label.textContent = 'Typ účesu'
     const select = document.createElement('select')
-    select.append(...characterHairPresets.map(({ id, label }) => new Option(label, id)))
+    select.append(...characterHairPresets.map(({ id, label, maleLabel }) => new Option(gender === 'F' ? label : maleLabel, id)))
     try {
         const saved = localStorage.getItem(storageKey)
         if (characterHairPresets.some(({ id }) => id === saved)) select.value = saved!
