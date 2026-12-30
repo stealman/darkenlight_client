@@ -19,6 +19,7 @@ import { StaticsManager } from './statics/staticsManager'
 import { StepMarksRenderer } from './stepMarksRenderer'
 import { TerrainWaterSurface } from './terrainWaterSurface'
 import { SeaWaterSurface } from './seaWaterSurface'
+import { WaterLilies } from './waterLilies'
 import { WATER_BLOCK_TYPE } from './terrainRoofShape'
 
 export { WATER_BLOCK_TYPE } from './terrainRoofShape'
@@ -34,6 +35,7 @@ export const TerrainManager = {
     cavernTerrain: null as CavernWorldRenderer | null,
     terrainWater: null as TerrainWaterSurface | null,
     seaWater: null as SeaWaterSurface | null,
+    waterLilies: null as WaterLilies | null,
     seaWaterLevel: null as number | null,
 
     outdoorTerrain: null as ReturnType<typeof createOutdoorTerrain> | null,
@@ -53,6 +55,7 @@ export const TerrainManager = {
         this.terrainWater = new TerrainWaterSurface(scene, parent)
         this.terrainWater.mesh.receiveShadows = Settings.isShadowsEnabled()
         this.seaWater = new SeaWaterSurface(scene, parent)
+        this.waterLilies = new WaterLilies(parent)
     },
 
     setSeaWaterLevel(seaWaterLevel: number | null) {
@@ -111,8 +114,13 @@ export const TerrainManager = {
             }, outdoor ? this.outdoorTerrain?.sampleSurface : undefined)
         }
         const view = contactShadowView(center, ViewportManager)
-        if (outdoor) TerrainDebrisManager.prepare(map, view, world.renderRevision, this.seaWaterLevel, world.noStoneTiles)
-        else TerrainDebrisManager.clear()
+        if (outdoor) {
+            this.waterLilies?.render(map, view, world.renderRevision, this.seaWaterLevel, this.outdoorTerrain?.sampleSurface)
+            TerrainDebrisManager.prepare(map, view, world.renderRevision, this.seaWaterLevel, world.noStoneTiles)
+        } else {
+            this.waterLilies?.hide()
+            TerrainDebrisManager.clear()
+        }
         const shadow = this.contactShadow
         if (shadow) {
             this.pendingContactShadow = () => shadow.update(map, world.renderRevision, Lights.indoor ? [] : [

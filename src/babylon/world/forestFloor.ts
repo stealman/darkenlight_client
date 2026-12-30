@@ -1,6 +1,7 @@
 import { Matrix, Mesh, PBRMaterial, Texture, Vector2, VertexData } from '@babylonjs/core'
 import type { Scene, TransformNode } from '@babylonjs/core'
 import type { MapBlock } from '@/data/worldDataManager'
+import { TerrainEnum1 } from '@/babylon/materials'
 import type { TerrainPreviewSlopes } from '@/adminUtils/terrainPreviewSlopes'
 import type { TerrainInstanceAttribute } from '@/adminUtils/terrainPreviewBatch'
 import type { GrassSource } from './grassPlacement'
@@ -76,7 +77,7 @@ export function createForestFloor(scene: Scene, parent: TransformNode, high: boo
     return {
         meshes: fern ? [litter, slopeLitter, fern] : [litter, slopeLitter],
         scatter(map: MapBlock[][], options: ForestRegion, slopes?: TerrainPreviewSlopes) {
-            if (!options.grassSources.length || (stumpsOnly && !options.grassSources.some(s => s.kind === 'stump'))) return
+            if (stumpsOnly && !options.grassSources.some(s => s.kind === 'stump')) return
             const ground: Matrix[] = [], groundUV: Vector2[] = []
             const plants: Matrix[] = [], plantUV: Vector2[] = []
             const strips = scatterForestFloor(map, options, high, (matrix, cell) => {
@@ -95,10 +96,42 @@ export function createForestFloor(scene: Scene, parent: TransformNode, high: boo
     }
 }
 
+// Loose leaves and short twigs share the forest batch, but never form beds or clear snow.
+function scatterSoilLitter(map: MapBlock[][], region: Omit<ForestRegion, 'submit'>, high: boolean,
+    place: (matrix: Matrix, cell: number) => void, slopes?: TerrainPreviewSlopes) {
+    const soil = (tile: MapBlock) => {
+        const type = treeGroundType(tile)
+        return !tile.snowed && (type === TerrainEnum1.TERRAIN_DIRT.index || type === TerrainEnum1.TERRAIN_MUDDY_DIRT.index)
+    }
+    const flat = (tile: MapBlock, x: number, z: number) =>
+        soil(tile) && region.canDecorate(x, z) && slopes?.sample(x, z) === undefined
+    for (let x = 0; x < map.length; x++) {
+        for (let z = 0; z < map[x].length; z++) {
+            const tile = map[x][z]
+            if (!region.visible(x, z) || !soil(tile)) continue
+            const wx = x + region.originX, wz = z + region.originZ
+            const chance = FoliageManager.roll(wx, wz, 25400)
+            if (chance >= .26 || chance >= (high ? .14 : .085) * FoliageManager.patchDensity(wx, wz)) continue
+            if (region.grassSources.some(s => (wx - s.x) ** 2 + (wz - s.z) ** 2 < s.radius ** 2)) continue
+            const px = x + (FoliageManager.roll(wx, wz, 25401) - .5) * .85
+            const pz = z + (FoliageManager.roll(wx, wz, 25402) - .5) * .85
+            const cell = 10 + Math.floor(FoliageManager.roll(wx, wz, 25403) * 4)
+            const size = (cell < 12 ? .46 : .62) + .32 * FoliageManager.roll(wx, wz, 25404)
+            if (!FoliageManager.canPlaceGroundCover(map, px, pz, tile.totalHeight, size * Math.SQRT1_2, flat)) continue
+            const matrix = Matrix.RotationY(FoliageManager.roll(wx, wz, 25405) * 2 * Math.PI)
+            matrix.scaleInPlace(size)
+            matrix.setRowFromFloats(3, px, tile.totalHeight + .009, pz, 1)
+            place(matrix, cell)
+        }
+    }
+}
+
 // Seed the entire patch at the tree, then let each region own just the pieces centred in it.
 export function scatterForestFloor(map: MapBlock[][], region: Omit<ForestRegion, 'submit'>, high: boolean,
     place: (matrix: Matrix, cell: number) => void, slopes?: TerrainPreviewSlopes, stumpsOnly = false) {
     const {originX, originZ, grassSources, visible, canDecorate} = region
+    if (!stumpsOnly) scatterSoilLitter(map, region, high, place, slopes)
+    if (!grassSources.length) return
     let strips: ReturnType<typeof forestSlopeBatch> | undefined
     const fires = grassSources.filter(source => source.kind === 'fire')
     const trees = grassSources.filter(s => s.kind === 'needles' || s.kind === 'leaves' || s.kind === 'bark')

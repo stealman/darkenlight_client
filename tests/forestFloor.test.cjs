@@ -5,6 +5,7 @@ const {loadTsWithStubs} = require('./loadTsWithStubs.cjs')
 const world = 'src/babylon/world/'
 const dependencies = import('@babylonjs/core').then(core => {
     const deps = {'@babylonjs/core': core, '@/data/myPlayer': {MyPlayer: {worldId: 7}}}
+    deps['@/babylon/materials'] = {TerrainEnum1: {TERRAIN_DIRT: {index: 1}, TERRAIN_MUDDY_DIRT: {index: 4}}}
     deps['./foliageManager'] = loadTsWithStubs(world + 'foliageManager.ts', deps)
     deps['./forestSlope'] = loadTsWithStubs(world + 'forestSlope.ts', deps)
     deps['./terrainRoofShape'] = deps['@/babylon/world/terrainRoofShape'] = loadTsWithStubs(world + 'terrainRoofShape.ts', deps)
@@ -18,6 +19,41 @@ const ground = () => Array.from({length: 32}, () => Array.from({length: 24}, () 
 })))
 const tree = {kind: 'needles', x: 16, z: 12, spread: 2.8, radius: 3.2}
 const region = {originX: 0, originZ: 0, visible: () => true, canDecorate: () => true, grassSources: [tree]}
+
+test('open soil gets sparse, stable twigs and leaves only on exposed flat ground above low detail', async () => {
+    const {scatterForestFloor} = loadTsWithStubs(world + 'forestFloor.ts', await dependencies)
+    const map = ground()
+    for (let x = 0; x < map.length; x++) for (const tile of map[x]) {
+        tile.snowed = false
+        tile.type = x < 16 ? 1 : 4
+    }
+    const collect = (high, low = false, overrides = {}, slopes) => {
+        const patches = []
+        scatterForestFloor(map, {...region, grassSources: [], recordBed: () => assert.fail('soil litter cleared snow'),
+            ...overrides}, high, ({m}, cell) => {
+            assert.ok(cell >= 10 && cell <= 13)
+            assert.ok(Math.hypot(m[0], m[2]) < 1)
+            patches.push([cell, ...m])
+        }, slopes, low)
+        return patches
+    }
+    const high = collect(true), medium = collect(false)
+    assert.ok(high.length < map.length * map[0].length / 4)
+    assert.ok(medium.length > 0 && medium.length < high.length)
+    assert.deepEqual(high, collect(true))
+    for (const item of medium) assert.ok(high.some(p => p.join() === item.join()))
+    assert.deepEqual(collect(false, true), [])
+    assert.deepEqual(collect(true, false, {canDecorate: () => false}), [])
+    assert.deepEqual(collect(true, false, {}, {sample: () => 2}), [])
+    const left = collect(true, false, {visible: x => x < 16})
+    const right = collect(true, false, {visible: x => x >= 16})
+    assert.ok(left.length && right.length)
+    assert.deepEqual([...left, ...right], high)
+    for (const [x, row] of map.entries()) for (const tile of row) {
+        Object.assign(tile, [{stonePath: true}, {beigeStonePath: true}, {snowed: true}, {type: 2}, {type: 3}][x % 5])
+    }
+    assert.deepEqual(collect(true), [])
+})
 
 test('winter litter stays anchored across region boundaries and scales down to a subset', async () => {
     const {scatterForestFloor} = loadTsWithStubs(world + 'forestFloor.ts', await dependencies)

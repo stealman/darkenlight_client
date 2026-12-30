@@ -19,6 +19,49 @@ async function loadWaterBed() {
     return loadModule('babylon/world/terrainWaterBed.ts', {'@babylonjs/core': babylon})
 }
 
+test('outdoor lilies leave gaps, keep their shoreline sites across views and thin out on low', async () => {
+    const deps = {'@babylonjs/core': await import('@babylonjs/core'), '@/data/myPlayer': {MyPlayer: {worldId: 1}}}
+    deps['./foliageManager'] = loadModule('babylon/world/foliageManager.ts', deps)
+    deps['./terrainRoofShape'] = loadModule('babylon/world/terrainRoofShape.ts')
+    const {lilyLayout} = loadModule('babylon/world/waterLilies.ts', deps)
+    const view = {minX: 0, maxX: 95, minZ: 0, maxZ: 10}
+    const map = Array.from({length: 96}, () => Array.from({length: 11}, (_, z) =>
+        ({type: z < 2 ? 4 : 50, height: 6})))
+    const layout = (bounds, low = false) => lilyLayout(map, bounds, null, low).map(pad => [...pad.m])
+    const pads = layout(view)
+    const low = layout(view, true)
+    assert.ok(low.length > 0 && low.length < pads.length)
+    for (const pad of low) assert.ok(pads.some(other => other.join() === pad.join()))
+    assert.deepEqual([...layout({...view, maxX: 47}), ...layout({...view, minX: 48})], pads)
+    assert.deepEqual(layout({...view, minZ: 4}), [])
+    for (const pad of pads) {
+        assert.ok(pad[13] > 6 && pad[13] < 6.04)
+        assert.ok(pad[14] > 1.5 && pad[14] < 3.5)
+    }
+    const sites = []
+    for (let x = 0; x < map.length; x++) {
+        const group = layout({...view, minX: x, maxX: x})
+        if (!group.length) continue
+        assert.ok(group.length >= 3)
+        if (sites.length) assert.ok(x - sites.at(-1) >= 3)
+        sites.push(x)
+    }
+    assert.ok(sites.length > 2 && sites.length < 24)
+
+    // The sea also covers ordinary terrain below its waterline.
+    for (const row of map) for (const tile of row.slice(2)) Object.assign(tile, {type: 4, height: 5})
+    assert.deepEqual(layout(view), [])
+    const coastal = lilyLayout(map, view, 5.75, false, (x, z) => z < 2.4 ? 5.76 : 5)
+    assert.ok(coastal.length > 0)
+    for (const {m} of coastal) {
+        assert.ok(m[13] > 5.75 && m[13] < 5.79)
+        assert.ok(m[14] > 2.4)
+    }
+    assert.deepEqual(lilyLayout(map, view, 5.75, false, () => 5.75), [])
+    for (const row of map) row[1].stonePath = true
+    assert.deepEqual(lilyLayout(map, view, 5.75, false), [])
+})
+
 function vertices(triangles) {
     return [...new Set(triangles.flatMap(triangle => triangle.points))]
 }

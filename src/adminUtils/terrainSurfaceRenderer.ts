@@ -10,7 +10,7 @@ import { Builder } from '@/babylon/builder'
 import { TerrainEnum1 } from '@/babylon/materials'
 import { Lights } from '@/babylon/scene/lights'
 import { WATER_BLOCK_TYPE } from '@/babylon/world/terrainManager'
-import { configureTerrainNoiseTexture, TERRAIN_SURFACE_SAMPLERS } from '@/babylon/world/terrainSurfaceShader'
+import { configureSoilGrowth, configureTerrainNoiseTexture, TERRAIN_SURFACE_SAMPLERS } from '@/babylon/world/terrainSurfaceShader'
 import { Settings } from '@/settings/settings'
 import { createDirtAtlas, createGrassAtlas, createRockAtlas, createSnowAtlas, createTerrainPreviewPlane, muddyDirtPatterns, terrainCoverPatterns } from './terrainAtlasPreview'
 import type { TerrainAtlasTileFilter } from './terrainAtlasPreview'
@@ -119,11 +119,14 @@ export function createTerrainSurfaceRenderer(scene: Scene, parent: TransformNode
     }
     const wetTransitions = new Set<Mesh>()
     const snowTransitions = new Set<Mesh>()
-    const stepMaterials = new Map<PBRCustomMaterial, StepCoverage>([
-        [snowAtlas.material, {snow: 'snowGlintCoverage'}],
-        [dirtAtlas.material, {soil: '1.0'}],
-        [dryDirtAtlas.material, {soil: '1.0'}],
-    ])
+    const stepMaterials = new Map<PBRCustomMaterial, StepCoverage>()
+    const registerCover = (material: PBRCustomMaterial, coverage: StepCoverage, mud = '0.0') => {
+        stepMaterials.set(material, coverage)
+        if (coverage.soil && !lowDetailTransitions) configureSoilGrowth(material, coverage.soil, mud, wetness)
+    }
+    registerCover(snowAtlas.material, {snow: 'snowGlintCoverage'})
+    registerCover(dirtAtlas.material, {soil: '1.0'}, '1.0')
+    registerCover(dryDirtAtlas.material, {soil: '1.0'})
     const createTransition = (name: string, cover: PBRCustomMaterial, substrate = dirtAtlas.material,
                               wallSoil = dirtAtlas.material, blendRockWalls = false) => {
         const mesh = createTerrainPreviewPlane(plane, name)
@@ -160,12 +163,12 @@ export function createTerrainSurfaceRenderer(scene: Scene, parent: TransformNode
         const soilCover = mudCover || dryCover
         const soilSubstrate = withDirt || drySubstrate
         if (snowCover || soilCover || soilSubstrate) {
-            stepMaterials.set(material, {
+            registerCover(material, {
                 snow: snowCover ? 'snowGlintCoverage' : undefined,
                 soil: soilCover || soilSubstrate
                     ? `(wall ? 0.0 : ${soilCover ? soilSubstrate ? '1.0' : 'grassWeight' : '1.0 - grassWeight'})`
                     : undefined,
-            })
+            }, mudCover ? 'grassWeight' : withDirt ? '1.0' : '0.0')
         }
         if (atPond) {
             pond?.applyShoreWetness(material, mudCover ? 'grassWeight' : '(1.0 - grassWeight)')
@@ -240,7 +243,8 @@ export function createTerrainSurfaceRenderer(scene: Scene, parent: TransformNode
             treeGround?.configureSnowTerrain(material, wetness, lowDetailTransitions, treeGroundContact?.steps)
             if (renderPavingSnow) snowTransitions.add(mesh)
         }
-        stepMaterials.set(material, {snow: withSnow ? 'snowGlintCoverage' : undefined, soil: 'junctionSoil'})
+        registerCover(material, {snow: withSnow ? 'snowGlintCoverage' : undefined,
+            soil: surfaces.includes(DIRT) || surfaces.includes(MUDDY_DIRT) ? 'junctionSoil' : undefined}, 'junctionMud')
         if (!demo) configureTerrainNoiseTexture(material, withSnow ? snowSamplers : terrainSamplers)
         initializeMesh(mesh)
         transitionMeshes.push(mesh)

@@ -49,6 +49,34 @@ export function configureTerrainNoiseTexture(material: PBRCustomMaterial | Custo
     material.Fragment_Definitions(`\n#define TERRAIN_NOISE_TEXTURE\n${material.CustomParts.Fragment_Definitions ?? ''}`)
 }
 
+// Sample in world space so the same colony continues through atlas rotations and blended tiles.
+export function configureSoilGrowth(material: PBRCustomMaterial, soil: string, mud: string, high: boolean) {
+    material.Fragment_Before_Lights(`${material.CustomParts.Fragment_Before_Lights ?? ''}
+        {
+            float exposed = smoothstep(0.42, 0.96, ${soil}) * smoothstep(0.42, 0.84, geometricNormalW.y);
+            if (exposed > 0.0) {
+                vec2 p = vPositionW.xz;
+                float damp = ${mud};
+                float colony = terrainNoise(p * 0.64 + vec2(21.3, 5.7));
+                vec2 axis = vec2(dot(p, vec2(.8, .6)), dot(p, vec2(-.6, .8)));
+                float lobes = terrainNoise(axis * vec2(2.35, 3.6) + colony * 1.15);
+                float tufts = terrainNoise(${high ? 'p * 9.7 + lobes * .78' : 'axis * 22.7 + lobes * 1.65'});
+                float grain = ${high ? 'terrainNoise(axis * 27.0 + tufts * .6)' : 'mix(lobes, tufts, .68)'};
+                float density = .47 * colony + .27 * lobes + .16 * tufts + .10 * grain + .045 * damp;
+                float moss = smoothstep(.57, .76, density);
+                float crust = smoothstep(.63, .82, grain * .62 + tufts * .38) * smoothstep(.54, .7, density);
+                // Retain the soil grain and the darkening from meltwater beneath the growth.
+                vec3 tint = mix(vec3(.81, 1.19, .79), vec3(.54, 1.13, .57), damp);
+                vec3 bed = surfaceAlbedo * tint * (.68 + .57 * grain);
+                vec3 lichen = vec3(.146, .153, .084) * (.8 + .32 * lobes);
+                vec3 growth = mix(surfaceAlbedo, bed, moss * exposed);
+                growth = mix(growth, lichen, crust * exposed * mix(.54, .34, damp));
+                surfaceAlbedo = mix(surfaceAlbedo, growth, .58);
+            }
+        }
+    `)
+}
+
 export const terrainFringeShader = `
     float terrainFringeCoverage(vec2 terrainXZ, float fromEdge, float edgeHeight, float minReach, float maxReach) {
         // Anchor the fringe to the world so it crosses wall joins.
