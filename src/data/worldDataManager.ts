@@ -310,7 +310,9 @@ export class MapBlock {
         }
 
         if (this.stonePath || this.beigeStonePath) {
-            return 0.12
+            // Pavers are partially buried and chipped. Use a steady support
+            // height just below their crowns so feet don't bob at each joint.
+            return 0.018
         }
 
         // Water blocks are rendered slightly lower

@@ -49,6 +49,39 @@ test('baked paving matches live layout across region borders', () => {
     assert.ok(actual.some(({stone: p}) => p.left < 11.5 && p.right > 11.5))
 })
 
+test('flat roads support actors near the rendered stone tops on both paving palettes', async () => {
+    const {loadTsWithStubs} = require('./loadTsWithStubs.cjs')
+    const {MapBlock} = loadTsWithStubs('src/data/worldDataManager.ts')
+    const {visitPavingStones} = require('../src/babylon/world/stonePathLayout.ts')
+    const {pavingStoneMatrix} = loadTsWithStubs('src/babylon/world/stonePathRenderer.ts', {
+        '@babylonjs/core': await import('@babylonjs/core'),
+    })
+    const map = Array.from({length: 9}, () => Array.from({length: 9}, () => new MapBlock(4, 4)))
+    const {Utils} = loadTsWithStubs('src/utils/utils.ts', {
+        '@/data/worldDataManager': {WorldDataManager: {getBlockMap: () => map}},
+        '@/babylon/scene/lights': {Lights: {indoor: false}},
+        '@/babylon/world/buildings/buildingManager': {BuildingManager: {getFloorHeightAtTile: () => 0}},
+        '@/babylon/world/statics/staticsManager': {StaticsManager: {getWalkableHeightAtTile: () => 0}},
+        '@game/world/statics/walkableBlock': require(join(server, 'src/world/statics/walkableBlock')),
+    })
+    for (const beige of [false, true]) {
+        map.forEach((row, x) => row.forEach(tile => {
+            tile.stonePath = x >= 2 && !beige
+            tile.beigeStonePath = x >= 2 && beige
+            tile.computeData()
+        }))
+        const tops = []
+        visitPavingStones((x, z) => map[x]?.[z], (x, z) => map[x][z].height, stone => {
+            const m = pavingStoneMatrix(stone).m
+            tops.push(m[13] + m[5])
+        }, {minX: 3, minZ: 2, maxX: 6, maxZ: 6})
+        const floor = Utils.calculateCharacterYPos(4, 4, 0.8)
+        assert.ok(tops.length > 0 && floor > 4)
+        assert.ok(Math.abs(floor - tops.reduce((a, b) => a + b) / tops.length) < 0.015)
+        assert.equal(Utils.calculateCharacterYPos(1, 4, 0.8), 4)
+    }
+})
+
 test('paving samples the terrain snow contour even across two paved tiles and at a hidden roof', () => {
     const {loadTsWithStubs} = require('./loadTsWithStubs.cjs')
     const {findTerrainTransitions, hasTerrainTransition} = require('../src/babylon/world/terrainTransitionField.ts')
