@@ -10,10 +10,14 @@ async function main() {
     const root = resolve(__dirname, '..')
     const workerFile = readdirSync(join(root, 'dist/assets')).find(name => /^game\.worker-.*\.js$/.test(name))
     assert(workerFile, 'Build the desktop frontend before running the worker integration test')
-    const files = join(root, 'public')
+    const files = join(root, 'dist')
     const world = JSON.parse(readFileSync(join(files, 'world/world.json'), 'utf8'))
-    // Keep an inviteable companion near the starter spawn regardless of the authored bot locations.
-    world.bots.find(bot => bot.id === 1).origin = {worldId: 2, x: 99, z: 72}
+    // Keep a standard fighter near the starter spawn regardless of the authored bot locations.
+    world.bots = world.bots.filter(bot => bot.id !== 1)
+    world.bots.push({
+        _id: {$oid: '000000000000000000000001'}, id: 1, name: 'TestCompanion', gender: 'M',
+        hairColorId: 6, hairTypeId: 4, headTypeId: 1, origin: {worldId: 2, x: 99, z: 72},
+    })
     const fixtureWorld = JSON.stringify(world)
     const manifest = JSON.parse(readFileSync(join(files, 'world/manifest.json'), 'utf8'))
     manifest.files['world.json'] = createHash('sha256').update(fixtureWorld).digest('hex')
@@ -83,8 +87,8 @@ async function main() {
         assert.deepEqual([initialWorld.id, character.x, character.z], [2, 96, 71])
         const initialClock = initialWorld.dayNightCycle
         assert.equal(initialClock.day, 1)
-        assert.equal(initialClock.paused, false)
-        assert.ok(initialClock.phase < 0.01, 'New character did not start at midnight')
+        assert.equal(initialClock.paused, true)
+        assert.equal(initialClock.phase, 0, 'New character did not start at midnight')
         assert(messages.findIndex(message => message.t === 7) < messages.findIndex(message => message.t === 2), 'Login preceded map data')
         assert(messages.filter(message => message.t === 7).every(message => message.d.mapChunk === null), 'Local simulation sent static terrain chunks')
         current.send({kind: 'frame', connectionId: 'one', frame: {t: 43, d: {targetId: -1}}})
@@ -96,14 +100,16 @@ async function main() {
             message.t === 92 && message.d?.members.some(member => member.id === -1))), 'Unconscious character could invite a companion')
         assert.equal(JSON.parse(save).collections.characters[0].story.awakening, 'complete')
         current.send({kind: 'frame', connectionId: 'one', frame: {t: 43, d: {targetId: -1}}})
-        await current.wait(event => event.kind === 'frame' && event.frame.some(message => message.t === 92 && message.d?.members.some(member => member.id === -1)))
-        assert(current.events.filter(event => event.kind === 'frame').every(event => event.frame.every(message => message.t !== 93)), 'Adding a companion sent an obsolete invitation dialog')
+        // A newly awakened player is too weak to recruit a fully equipped fighter.
+        await current.wait(event => event.kind === 'frame' && event.frame.some(message => message.t === 95 && message.d.id === -1))
+        assert(!current.events.some(event => event.kind === 'frame' && event.frame.some(message =>
+            message.t === 92 && message.d?.members.some(member => member.id === -1))), 'Companion ignored the power limit')
         current.send({kind: 'stop', requestId: 1})
         const stopped = await current.wait(event => event.kind === 'done' && event.requestId === 1)
         assert.equal(stopped.error, undefined)
         assert(save, 'No local save was written')
         const savedDocument = JSON.parse(save)
-        assert.ok(savedDocument.collections.characters[0].gameTimeMs > 0, 'Running game time was not saved')
+        assert.equal(savedDocument.collections.characters[0].gameTimeMs, 0, 'Time advanced during the mine intro')
         const spawnStates = savedDocument.collections.characters[0].spawnStates
         assert.ok(spawnStates?.length > 0, 'No spawn progress was saved')
         const firstWorld = spawnStates.find(world => world.spawns.length >= 2)
@@ -119,7 +125,9 @@ async function main() {
         const [treeX, treeZ] = worldDefinition.trees[0].split(';').map(Number)
         const resourceState = resourceStates.find(world => world.worldId === firstWorld.worldId)
         resourceState.trees = [{x: treeX, z: treeZ, capacity: 0}]
-        // Exercise loading a later day without waiting for several complete cycles.
+        // After the first escape the clock runs, even on a return to the mine.
+        savedDocument.collections.characters[0].gameData.escapedStarterMine = true
+        savedDocument.collections.characters[0].companionBotIds = [1]
         savedDocument.collections.characters[0].gameTimeMs = (6 + 750 / 1440) * initialClock.cycleDurationMs
         save = JSON.stringify(savedDocument)
         await current.worker.terminate()
@@ -137,6 +145,7 @@ async function main() {
         await current.wait(event => event.kind === 'frame' && event.frame.some(message => message.t === 92 && message.d?.members.some(member => member.id === -1)))
         current.send({kind: 'stop', requestId: 2})
         assert.equal((await current.wait(event => event.kind === 'done' && event.requestId === 2)).error, undefined)
+        assert.deepEqual(JSON.parse(save).collections.characters[0].companionBotIds, [1])
         assert.ok(JSON.parse(save).collections.characters[0].gameTimeMs >= savedDocument.collections.characters[0].gameTimeMs, 'Restored clock did not continue into the next save')
         const restoredSpawns = JSON.parse(save).collections.characters[0].spawnStates.find(world => world.worldId === firstWorld.worldId).spawns
         assert.equal(restoredSpawns.find(spawn => spawn.id === exhaustedSpawn.id).alive, 0, 'Exhausted one-time spawn was repopulated')
