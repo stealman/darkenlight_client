@@ -22,7 +22,7 @@ const MAX_SAMPLES_PER_AXIS = 768
 export const MAX_TREE_GROUND_TEXTURE_HEIGHT = ATLAS_HEIGHT + MAX_SAMPLES_PER_AXIS
 export const SNOW_ATLAS_SLOT = 6
 const MUD_NORMAL_ATLAS_SLOT = 7
-const TREE_SNOW_CLEARANCE_RADIUS_MULTIPLIER = 1.6
+const TREE_SNOW_CLEARANCE_RADIUS_MULTIPLIER = 1.17
 const TREE_SNOWMELT_REACH_MULTIPLIER = 1.2
 const TREE_SNOW_OUTSIDE_DISTANCE = 1.8
 const TREE_SNOW_DISTANCE_RANGE = 6
@@ -145,7 +145,10 @@ function snowStampShape(foot: TreeSnowFootprint) {
     const westScale = 1 + foot.westDrift * 1.9
     const phase = foot.phase * Math.PI * 2
     const cos3 = Math.cos(3 * phase), sin3 = Math.sin(3 * phase)
-    const cos5 = Math.cos(5 * phase), sin5 = Math.sin(5 * phase)
+    // Let the smaller gaps move independently of the broad ones between crowns.
+    const phase5 = foot.rootSnow ? 2 * phase : 5 * phase
+    const cos5 = Math.cos(phase5), sin5 = Math.sin(phase5)
+    const windX = Math.cos(phase), windZ = Math.sin(phase)
     const radius = foot.radius * (.78 + .22 * foot.strength)
     return (dx: number, dz: number) => {
         const x = dx < 0 ? dx * westScale : dx
@@ -156,7 +159,14 @@ function snowStampShape(foot: TreeSnowFootprint) {
         // Multiple-angle identities avoid evaluating trig functions at every texel.
         const lobe3 = c * (4 * c2 - 3) * cos3 - s * (3 - 4 * s2) * sin3
         const lobe5 = s * (5 - s2 * (20 - 16 * s2)) * cos5 + c * (5 - c2 * (20 - 16 * c2)) * sin5
-        return Math.sqrt(lengthSquared + dz * dz * (1.08 ** 2 - 1)) - radius * (1 + .12 * lobe3 + .06 * lobe5)
+        const distance = Math.sqrt(lengthSquared + dz * dz * (1.08 ** 2 - 1))
+        const edge = .12 * lobe3 + .06 * lobe5
+        if (!foot.rootSnow) return distance - radius * (1 + edge) // Shrubs
+        // Snow pushes farther in from one side. Fade the angular offset to zero
+        // at the stem and keep the terrain noise band proportional to the smaller clearing.
+        const wind = Math.max(0, c * windX + s * windZ)
+        const inset = wind * wind * (.28 - .12 * lobe5)
+        return (distance - radius - Math.min(length, radius) * (edge - inset)) * 1.32
     }
 }
 
@@ -244,7 +254,9 @@ const groundShader = (packed: boolean) => `
         vec2 wrapped = treeGroundWrappedPixel(pixel);
         return treeGroundPixel(wrapped + vec2(0.5, ${ATLAS_HEIGHT}.5));
     }
-    float treeGroundDistance(vec2 pixel) {
+    // Interpolate the clearance and the snow flag together so litter crosses
+    // a snow-to-dirt tile boundary without a hard cut.
+    vec2 treeGroundSnowSample(vec2 pixel) {
         vec2 maskPixel = clamp(pixel * treeGroundFieldExtent - .5, vec2(0.0), treeGroundFieldExtent - 1.0);
         vec2 lo = floor(maskPixel);
         vec2 hi = min(lo + 1.0, treeGroundFieldExtent - 1.0);
@@ -252,13 +264,13 @@ const groundShader = (packed: boolean) => `
         ${packed ? '' : `
         vec2 wrapped = treeGroundWrappedPixel(lo);
         if (all(lessThan(wrapped, treeGroundFieldExtent - 1.0)) || all(equal(lo, hi))) {
-            float mask = treeGroundPixel(wrapped + f + vec2(.5, ${ATLAS_HEIGHT}.5)).r;
-            return ${TREE_SNOW_OUTSIDE_DISTANCE} - mask * ${TREE_SNOW_DISTANCE_RANGE}.0;
+            vec2 mask = treeGroundPixel(wrapped + f + vec2(.5, ${ATLAS_HEIGHT}.5)).rb;
+            return vec2(${TREE_SNOW_OUTSIDE_DISTANCE} - mask.x * ${TREE_SNOW_DISTANCE_RANGE}.0, mask.y);
         }`}
-        float a = mix(treeGroundMaskCell(lo).r, treeGroundMaskCell(vec2(hi.x, lo.y)).r, f.x);
-        float b = mix(treeGroundMaskCell(vec2(lo.x, hi.y)).r, treeGroundMaskCell(hi).r, f.x);
-        float mask = mix(a, b, f.y);
-        return ${TREE_SNOW_OUTSIDE_DISTANCE} - mask * ${TREE_SNOW_DISTANCE_RANGE}.0;
+        vec2 a = mix(treeGroundMaskCell(lo).rb, treeGroundMaskCell(vec2(hi.x, lo.y)).rb, f.x);
+        vec2 b = mix(treeGroundMaskCell(vec2(lo.x, hi.y)).rb, treeGroundMaskCell(hi).rb, f.x);
+        vec2 mask = mix(a, b, f.y);
+        return vec2(${TREE_SNOW_OUTSIDE_DISTANCE} - mask.x * ${TREE_SNOW_DISTANCE_RANGE}.0, mask.y);
     }
 `
 
@@ -268,7 +280,7 @@ export function treeGroundContourShader(definitions: string, lowDetail: boolean)
         ${definitions.includes(terrainNoiseShader) ? '' : terrainNoiseShader}
         ${definitions.includes(terrainTransitionNoiseShader) ? '' : terrainTransitionNoiseShader}
         vec2 treeGroundSnowContour(vec2 pixel, vec2 worldXZ) {
-            return localSnowContour(treeGroundDistance(pixel), worldXZ);
+            return localSnowContour(treeGroundSnowSample(pixel).x, worldXZ);
         }
     `
 }

@@ -8,6 +8,35 @@ import { TERRAIN_NOISE_SIZE } from './terrainNoiseShader'
 
 export { terrainNoiseShader } from './terrainNoiseShader'
 
+// The bedding runs through atlas, two-way blend and junction batches in one world frame.
+export const bedrockShader = `
+    const mat2 bedrockGrain = mat2(.894427, -.447214, .447214, .894427);
+    vec2 bedrockRoof(vec3 p) {
+        return bedrockGrain * (p.xz + p.y * vec2(.13, .24)) / 10.0;
+    }
+    vec2 bedrockWall(vec3 p, float alongX) {
+        float u = mix(p.z, p.x, alongX);
+        return vec2(.68 * p.y - .78 * u, .78 * p.y + .68 * u) / 10.0;
+    }
+`
+
+export const bedrockFragmentShader = `${bedrockShader}
+    // The normal's alpha stores the inverse sRGB darkening from bedrock.mjs.
+    // Fill cracks before converting to linear light, leaving the stone grain intact.
+    vec3 bedrockBlend(vec4 relief, float rockWeight, inout vec3 color) {
+        float crack = 1.0 - relief.a;
+        float fill = 1.0 - smoothstep(.44, .98, rockWeight);
+        color += vec3(crack * fill);
+        relief.xy = mix(relief.xy, vec2(.5), fill * smoothstep(.0, .10, crack));
+        return relief.xyz;
+    }
+
+    vec3 bedrockFacet(vec3 p, vec3 smoothNormal, float weight) {
+        vec3 facet = normalize(cross(dFdx(p), dFdy(p)));
+        return normalize(mix(smoothNormal, facet * sign(facet.y), .59 * weight));
+    }
+`
+
 const USE_TERRAIN_NOISE_TEXTURE = true
 // Six terrain layers plus the shared marks/shadow mask. Surfaces sampling the snow contour
 // must make the same procedural vs texture noise choice even when their own material is cheaper.

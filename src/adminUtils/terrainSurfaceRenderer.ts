@@ -329,15 +329,16 @@ export function createTerrainSurfaceRenderer(scene: Scene, parent: TransformNode
                 const lowerField = localTransitions?.[lowerX][lowerZ]
                 const topTransition = upperField?.snowmeltOnly ? undefined : upperField
                 const footTransition = lowerField?.snowmeltOnly ? undefined : lowerField
-                const muddyRockFoot = isRock && bottomY !== undefined && lower.type === MUDDY_DIRT
-                    && !lower.stonePath && !lower.beigeStonePath && (!lower.snowed || footTransition?.material === snowTransition)
+                const soilRockFoot = isRock && bottomY !== undefined && (lower.type === MUDDY_DIRT || lower.type === DIRT)
+                    && !lower.stonePath && !lower.beigeStonePath
+                    && (!lower.snowed || footTransition?.material === (lower.type === DIRT ? snowDirtTransition : snowTransition))
                 const snowAtEdge = (topY !== undefined && (upper.snowed || topTransition?.coverType === SNOW_DIRT))
                     || (bottomY !== undefined && (lower.snowed || footTransition?.coverType === SNOW_DIRT))
                 const dirtBase = type === DIRT
                 const grassEdge = grassTransitions.get(upper.type) ?? grassTransitions.get(lower.type)
                 const exposedGrass = isGrass(terrainSurface(upper)) || isGrass(terrainSurface(lower))
                 const soilSnow = isRock ? snowRockTransition : dirtBase || isGrass(type) ? snowDirtTransition : snowTransition
-                const mesh = muddyRockFoot ? snowRockMuddyWalls : snowAtEdge
+                const mesh = soilRockFoot ? (lower.type === DIRT ? snowRockDirtWalls : snowRockMuddyWalls) : snowAtEdge
                     ? (isRock || !grassEdge || !exposedGrass || topTransition?.material === soilSnow || footTransition?.material === soilSnow
                         ? soilSnow : dirtBase ? grassEdge.snowOnDirt : grassEdge.snow)
                     : isRock ? grassEdge?.rock : dirtBase ? grassEdge?.dirt : grassEdge?.mud
@@ -355,8 +356,8 @@ export function createTerrainSurfaceRenderer(scene: Scene, parent: TransformNode
                         : !snowAtEdge ? 1 : (mesh === grassEdge?.snow || mesh === grassEdge?.snowOnDirt) ? 3 : 0
                 }
                 const top = topY === undefined ? 0 : fringeAt(upper, topTransition)
-                // Mud is a separate contact at the base of the rock and can continue emerging snow there.
-                const foot = muddyRockFoot && footTransition?.coverType !== SNOW_DIRT ? 7
+                // Soil is a separate contact at the base of the rock and can continue emerging snow there.
+                const foot = soilRockFoot && footTransition?.coverType !== SNOW_DIRT ? 7
                     : bottomY === undefined ? 0 : fringeAt(lower, footTransition)
                 if (!top && !foot) return
                 const batch = batchFor(mesh)
@@ -407,7 +408,8 @@ export function createTerrainSurfaceRenderer(scene: Scene, parent: TransformNode
                 batch.wallData.push(topY ?? 0, bottomY ?? 0, topCover, bottomCover)
             }
             return batch.geometry
-        }, includeTile, originX, originZ, !!demo, localBoundaries, compiled, slopes, blockTerrain)
+        }, includeTile, originX, originZ, !!demo, localBoundaries, compiled, slopes, blockTerrain,
+            demo ? 0 : lowDetailTransitions ? 2 : Settings.isDetalLevelHigh() ? 4 : 3)
         const islandMasks = transitionTiles || localTransitions ? grassIslandMasks(map) : undefined
         const pavingAt = (x: number, z: number) => {
             const tile = map[x]?.[z]

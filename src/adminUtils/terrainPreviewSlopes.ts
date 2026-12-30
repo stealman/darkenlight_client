@@ -1,6 +1,6 @@
 import { Vector3 } from '@babylonjs/core'
 import { WATER_BLOCK_TYPE } from '@/babylon/world/terrainRoofShape'
-import { createTerrainCliffPanel } from '@/babylon/world/terrainCliffPanel'
+import { createBedrockWall, createTerrainCliffPanel } from '@/babylon/world/terrainCliffPanel'
 import type { TerrainPreviewTriangle } from './terrainPreviewBatch'
 
 import {prepareTerrainSlopeField, SLOPE_DIRECTIONS as directions, SLOPE_CORNERS_BY_SIDE as cornersBySide, terrainRampAt} from '@/babylon/world/terrainSlopeProfiles'
@@ -25,6 +25,16 @@ function foothillCurve(t: number, tangent: number) {
     return t * t * (3 - tangent + (tangent - 2) * t)
 }
 
+// Two oblique sets of joints. The asymmetric profile gives each shelf a worn back
+// and a short broken lip. Use map coordinates so neighboring regions agree.
+function rockRelief(x: number, z: number) {
+    const across = z - .48 * x + .19 * Math.sin(x * 1.31 + z * .68)
+    const layer = across * 1.07 + .24 * Math.sin(across * 2.71)
+    const t = layer - Math.floor(layer)
+    const lip = Math.min(t * 1.27, (1 - t) * 4.7) - .45
+    return lip * .115 + .021 * Math.sin(4.2 * x + 2.5 * z) + .012 * Math.sin(9.2 * z - 7.8 * x)
+}
+
 function foothillBlend({uphill, near, tangent}: TerrainSlopeFoot, t: number) {
     const forward = uphill > 0 ? t : 1 - t
     const middle = foothillCurve(0.5, tangent)
@@ -35,7 +45,8 @@ function foothillBlend({uphill, near, tangent}: TerrainSlopeFoot, t: number) {
 
 export function createTerrainPreviewSlopes(map: readonly (readonly TerrainSlopeTile[])[], heightAt: (x: number, z: number) => number | undefined,
     {detail, ...options}: TerrainSlopeOptions & {detail: TerrainSlopeDetail}, originX: number, originZ: number,
-    profiles: TerrainSlopeField = prepareTerrainSlopeField(map, heightAt, options, originX, originZ)) {
+    profiles: TerrainSlopeField = prepareTerrainSlopeField(map, heightAt, options, originX, originZ),
+    rockAt?: (x: number, z: number) => boolean) {
     // Keep a sample at the narrow ramp's shoulder even with three segments.
     const stations = (coordinate: number) => detail === 2 ? lowStations
         : detail === 3 ? mediumStations[coordinate & 1] : highStations
@@ -51,7 +62,8 @@ export function createTerrainPreviewSlopes(map: readonly (readonly TerrainSlopeT
         return tile && tile.type > 0 && tile.type < WATER_BLOCK_TYPE
     }
     const tiles = map.map((row, x) => row.map((column, z) => {
-        if (!profiles[x][z] || !ground(x, z)) return undefined
+        const rock = rockAt?.(x, z)
+        if ((!profiles[x][z] && !rock) || !ground(x, z)) return undefined
         const base = heightAt(x, z)!
         const {grade = 0, feet, corners = [base, base, base, base]} = profiles[x][z] ?? {}
         const edges = directions.map(([dx, dz], side) => {
@@ -74,13 +86,13 @@ export function createTerrainPreviewSlopes(map: readonly (readonly TerrainSlopeT
                 width0: rampWidth(x, z, dx, dz, 0), width1: rampWidth(x, z, dx, dz, 1),
                 startWidth: along(-1), endWidth: along(1), curved: !linear && endsChange, changed: endsChange}
         })
-        const changed = edges.some(edge => edge.changed)
+        const changed = !!rock || edges.some(edge => edge.changed)
         const doubleStep = changed && directions.some(([dx, dz], side) => edges[side].ramp
             && Math.abs(column.height - (map[x + dx]?.[z + dz]?.height ?? column.height)) === 2)
         // A straight ramp can use one strip across the slope.
-        const samplesX = edges[2].curved || edges[3].curved || edges[0].ramp || edges[1].ramp ? stations(x + originX) : flatStations
-        const samplesZ = edges[0].curved || edges[1].curved || edges[2].ramp || edges[3].ramp ? stations(z + originZ) : flatStations
-        return {base, corners, edges, changed, doubleStep, samplesX, samplesZ, grade, feet,
+        const samplesX = rock || edges[2].curved || edges[3].curved || edges[0].ramp || edges[1].ramp ? stations(x + originX) : flatStations
+        const samplesZ = rock || edges[0].curved || edges[1].curved || edges[2].ramp || edges[3].ramp ? stations(z + originZ) : flatStations
+        return {base, corners, edges, changed, doubleStep, samplesX, samplesZ, grade, feet, rock,
             min: Math.min(base, ...corners), max: Math.max(base, ...corners)}
     }))
     const touchesDoubleStep = (x: number, z: number) => {
@@ -132,8 +144,16 @@ export function createTerrainPreviewSlopes(map: readonly (readonly TerrainSlopeT
         return normal(x, z, u, v)
     }
     const grids: (number[][] | undefined)[][] = map.map(row => Array(row.length))
+    const relief = (x: number, z: number, u: number, v: number) => {
+        // Keep the original edge at a cliff, on paving or against another material.
+        const dx = u === 0 ? -1 : Number(u === 1), dz = v === 0 ? -1 : Number(v === 1)
+        if ((dx && dz) || ((dx || dz) && (!tiles[x + dx]?.[z + dz]?.rock || !connected(x, z, dx, dz)))) return 0
+        const steep = tiles[x][z]!.doubleStep && tiles[x + dx][z + dz]!.doubleStep
+        return rockRelief(originX + x + u - .5, originZ + z + v - .5) * (steep ? 2 : 1)
+    }
     const gridAt = (tile: Tile, x: number, z: number) =>
-        grids[x][z] ??= tile.samplesX.map(u => tile.samplesZ.map(v => height(tile, u, v)))
+        grids[x][z] ??= tile.samplesX.map(u => tile.samplesZ.map(v =>
+            height(tile, u, v) + (tile.rock ? relief(x, z, u, v) : 0)))
     const roofs: (TerrainPreviewTriangle[] | undefined)[][] = map.map(row => Array(row.length))
     const roof = (x: number, z: number) => {
         const tile = tiles[x]?.[z]
@@ -170,7 +190,12 @@ export function createTerrainPreviewSlopes(map: readonly (readonly TerrainSlopeT
         return s >= t ? a * (1 - s) + grid[i][j - 1] * (s - t) + c * t
             : a * (1 - t) + grid[i - 1][j] * (t - s) + c * s
     }
-    const wall = (x: number, z: number, dx: number, dz: number, cliff = false) => {
+    const levelWall = (x: number, z: number, dx: number, dz: number) => {
+        const side = sideOf(dx, dz)
+        return !smooths(x, z, dx, dz) && !tiles[x]?.[z]?.edges[side].changed
+            && !tiles[x + dx]?.[z + dz]?.edges[side ^ 1].changed
+    }
+    const wall = (x: number, z: number, dx: number, dz: number, cliff = false, bedrock = false) => {
         const side = sideOf(dx, dz)
         const upper = tiles[x]?.[z], lower = tiles[x + dx]?.[z + dz]
         if ((!upper && !lower) || !ground(x, z) || !ground(x + dx, z + dz)) return undefined
@@ -193,6 +218,12 @@ export function createTerrainPreviewSlopes(map: readonly (readonly TerrainSlopeT
             triangles.push({points: forward ? [a, b, c] : [a, c, b], normal: n})
         }
         const samples = top.curved || bottom.curved ? stations(dx ? z + originZ : x + originX) : flatStations
+        if (bedrock) {
+            const profile = samples.map(t => ({u: forward ? t : 1 - t, top: edgeHeight(top, t), foot: edgeHeight(bottom, t)}))
+            if (profile.every(p => p.top - p.foot > .3)) {
+                return createBedrockWall(x, z, dx, dz, x + originX, z + originZ, detail, forward ? profile : profile.reverse())
+            }
+        }
         const cliffRows = cliff ? Math.min(3, Math.max(1, Math.round(top.base - bottom.base))) : 0
         for (let i = 0; i < samples.length - 1; i++) {
             let s = samples[i], t = samples[i + 1]
@@ -234,5 +265,5 @@ export function createTerrainPreviewSlopes(map: readonly (readonly TerrainSlopeT
         const tile = tiles[x]?.[z]
         if (tile?.changed) return {xs: tile.samplesX, zs: tile.samplesZ, heights: gridAt(tile, x, z)}
     }
-    return {roof, sample, wall, smooths, touchesDoubleStep, surfaceGrid}
+    return {roof, sample, wall, levelWall, smooths, touchesDoubleStep, surfaceGrid}
 }

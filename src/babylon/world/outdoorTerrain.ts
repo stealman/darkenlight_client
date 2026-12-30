@@ -5,6 +5,7 @@ import type { WorldData } from '@/data/worldDataManager'
 import { Lights } from '@/babylon/scene/lights'
 import { ViewportManager } from '@/utils/viewport'
 import { Settings } from '@/settings/settings'
+import { TerrainEnum1 } from '@/babylon/materials'
 import { TERRAIN_ATLAS_REGION_SIZE } from './terrainAtlasPlacement'
 import { getTreeGroundSurface } from './trees/treeGroundSurface'
 import type { TreeSnowFootprint, TreeSnowRegion } from './trees/treeGroundSurface'
@@ -520,13 +521,28 @@ export function createOutdoorTerrain(parent: TransformNode, fixedView?: TerrainV
                 const region: Region = {blocks: [], hiddenSnow: [], faces: [], patches: [], used: generation, map: [], left, top, visible: [],
                     revision, snowRevision, hasPaving: false, occupancyRevision}
                 const exposed = new Map<MapBlock, MapBlock>()
+                const rock = (tile: MapBlock) => tile.type === TerrainEnum1.TERRAIN_ROCK.index
+                    && !tile.stonePath && !tile.beigeStonePath
+                let reuseSlopes = !slopeChanged && !!previous?.slopes
+                let hasRock = false
                 let useBakedTerrain = !!compiled && compiled.width === blockMap.length && compiled.depth === depth
                 const map = region.map = blockMap.slice(left, right).map((row, dx) => row.slice(top, bottom).map((block, dz) => {
                     const index = region.blocks.push(block) - 1
                     if (useBakedTerrain && !originalBlocks?.has(block)) useBakedTerrain = false
                     if ((block.stonePath || block.beigeStonePath) && left + dx >= x && left + dx < x + REGION_SIZE
                         && top + dz >= z && top + dz < z + REGION_SIZE) region.hasPaving = true
-                    if (!containsSnow(left + dx, top + dz, block)) return block
+                    const hidden = containsSnow(left + dx, top + dz, block)
+                    // A change in the exposed rock can leave the baked slope profile unchanged.
+                    if (slopeMap && !lowDetail) {
+                        const stone = rock(block)
+                        if (stone) hasRock = true
+                        if (reuseSlopes && previous) {
+                            const old = previous.map[dx][dz]
+                            if (stone !== rock(old) || (stone && (block.height !== old.height
+                                || (block.snowed && !hidden) !== old.snowed))) reuseSlopes = false
+                        }
+                    }
+                    if (!hidden) return block
                     region.hiddenSnow.push(index)
                     let bare = exposed.get(block)
                     if (!bare) {
@@ -536,14 +552,16 @@ export function createOutdoorTerrain(parent: TransformNode, fixedView?: TerrainV
                     return bare
                 }))
                 const baked = useBakedTerrain && !region.hiddenSnow.length ? compiled : undefined
-                let slopes = slopeChanged ? undefined : previous?.slopes
-                if (!slopes && fitted && slopeMap) {
-                    const field = fitted.baked
+                let slopes = reuseSlopes ? previous?.slopes : undefined
+                if (!slopes && slopeMap && (hasRock || fitted)) {
+                    const field = !fitted ? undefined : fitted.baked
                         ? bakedSlopes!.readField(slopeBounds, heightAt)
                         : fitted.data.readField({left: 0, top: 0, right: right - left, bottom: regionDepth}, heightAt)
-                    if (field) {
+                    if (field || hasRock) {
                         const detail = highDetail ? 4 : lowDetail ? 2 : 3
-                        slopes = createTerrainPreviewSlopes(slopeMap, heightAt, {detail, wide: true, protect: () => false}, left, top, field)
+                        slopes = createTerrainPreviewSlopes(slopeMap, heightAt, {detail, wide: true, protect: () => false}, left, top,
+                            field ?? slopeMap.map(row => Array(row.length)),
+                            hasRock ? (tx, tz) => rock(map[tx][tz]) && (!map[tx][tz].snowed || !!field?.[tx][tz]) : undefined)
                     }
                 }
                 region.slopes = slopes

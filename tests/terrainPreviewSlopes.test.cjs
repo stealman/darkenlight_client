@@ -4,7 +4,7 @@ const {join} = require('node:path')
 const {test} = require('node:test')
 const ts = require('typescript')
 
-async function loadSlopes() {
+async function loadTerrain() {
     const babylon = await import('@babylonjs/core')
     const load = (path, dependencies = {}) => {
         const {outputText} = ts.transpileModule(readFileSync(join(__dirname, '../src', path), 'utf8'), {
@@ -15,15 +15,21 @@ async function loadSlopes() {
         return exports
     }
     const roofShape = {WATER_BLOCK_TYPE: 50}
+    const cliff = load('babylon/world/terrainCliffPanel.ts', {'@babylonjs/core': babylon})
     const profiles = load('babylon/world/terrainSlopeProfiles.ts', {'./terrainRoofShape': roofShape})
-    return load('adminUtils/terrainPreviewSlopes.ts', {
+    const slopes = load('adminUtils/terrainPreviewSlopes.ts', {
         '@babylonjs/core': babylon,
         '@/babylon/world/terrainSlopeProfiles': profiles,
-        '@/babylon/world/terrainCliffPanel': load('babylon/world/terrainCliffPanel.ts', {'@babylonjs/core': babylon}),
+        '@/babylon/world/terrainCliffPanel': cliff,
         './terrainSlopeProfiles': profiles,
         '@/babylon/world/terrainRoofShape': roofShape,
         '@/babylon/world/terrainManager': roofShape,
-    }).createTerrainPreviewSlopes
+    })
+    return {...cliff, ...slopes}
+}
+
+async function loadSlopes() {
+    return (await loadTerrain()).createTerrainPreviewSlopes
 }
 
 const mapWith = (tileAt, size = 9) => Array.from({length: size}, (_, x) => Array.from({length: size}, (_, z) => tileAt(x, z)))
@@ -259,9 +265,69 @@ test('cliff relief keeps joins and winding on tall walls beside neighboring slop
         assert.ok([...edge(flat)].every(point => roughEdge.has(point)))
         assert.ok(rough.some(({points}) => points.some(p => Math.abs(coordinate(p) - plane) > 0.03)))
         assert.ok(rough.every(({normal}) => normal.x * dx + normal.z * dz > 0.7))
+        const rock = slopes.wall(x, z, dx, dz, true, true)
+        const boundary = edge(rock)
+        assert.ok([...edge(flat)].every(point => boundary.has(point)))
+        for (const {points, normal, cliff} of rock) {
+            assert.ok(normal.x * dx + normal.z * dz > 0)
+            assert.equal(cliff.shelf, false)
+            for (const [i, p] of points.entries()) {
+                const h = cliff.heights[i]
+                assert.ok(p.y >= h.y - 1e-6 && p.y <= h.x + 1e-6)
+            }
+        }
     }
 })
 
 function slopeWallCoordinates(faces) {
     return faces.flatMap(({points}) => points.map(p => [p.x, p.y, p.z]))
 }
+
+test('rock relief matches the sampled surface, neighboring regions and untouched ground', async () => {
+    const create = await loadSlopes()
+    for (const detail of [3, 4]) {
+        const buildRegion = offset => {
+            const map = mapWith(x => ({type: x + offset < 4 ? 1 : 3, height: x + offset < 6 ? 2 : 3}), 12)
+            return create(map, (x, z) => map[x]?.[z]?.height, {detail, wide: true, protect: () => false},
+                923 + offset, 997, undefined, (x, z) => map[x][z].type === 3)
+        }
+        const left = buildRegion(0), right = buildRegion(1)
+        const edge = (region, x, side) => new Map(region.roof(x, 5).flatMap(({points}) => points)
+            .filter(p => p.x === x + side).map(p => [p.z, p.y]))
+        assert.deepEqual(edge(left, 5, .5), edge(right, 5, -.5))
+        assert.deepEqual(edge(left, 5, .5), edge(left, 6, -.5))
+        for (const y of edge(left, 4, -.5).values()) assert.equal(y, 2)
+        assert.equal(left.roof(2, 5), undefined)
+        const flat = left.roof(8, 5)
+        assert.ok(flat.some(({points}) => points.some(p => Math.abs(p.y - 3) > .01)))
+        for (const {points: [a, b, c]} of [...flat, ...left.roof(5, 5)]) {
+            const p = a.add(b).add(c).scale(1 / 3)
+            assert.ok(Math.abs(left.sample(p.x, p.z) - p.y) < 1e-6)
+            assert.ok(Math.abs(right.sample(p.x - 1, p.z) - p.y) < 1e-6)
+        }
+    }
+})
+
+test('cliff outcrops meet across tiles with outward faces and preserve both snow contact heights', async () => {
+    const {createBedrockWall: wall} = await loadTerrain()
+    for (const detail of [2, 3, 4]) for (const [dx, dz] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) {
+        const profile = [{u: 0, top: 8, foot: 4}, {u: 1, top: 8, foot: 4}]
+        const first = wall(0, 0, dx, dz, 947, 1013, detail, profile, false, true)
+        const next = wall(0, 0, dx, dz, 947 - dz, 1013 + dx, detail, profile, true, false)
+        const seam = (faces, side) => new Map(faces.flatMap(({points}) => points)
+            .filter(p => -dz * p.x + dx * p.z === side).map(p => [p.y, p.x * dx + p.z * dz]))
+        const shared = seam(first, .5)
+        assert.deepEqual(shared, seam(next, -.5))
+        assert.ok([...shared.values()].some(d => d > .55))
+        assert.ok([...seam(first, -.5).values()].every(d => d === .5))
+        for (const {normal, points, cliff} of [...first, ...next]) {
+            assert.ok(normal.x * dx + normal.z * dz > 0)
+            for (const [i, p] of points.entries()) {
+                const h = cliff.heights[i]
+                if (cliff.shelf) assert.ok(4 < h.x && h.x < h.y && h.y < 8)
+                else assert.deepEqual([h.x, h.y], [8, 4])
+                if (p.y === 4 || p.y === 8) assert.equal(p.x * dx + p.z * dz, .5)
+            }
+        }
+    }
+})

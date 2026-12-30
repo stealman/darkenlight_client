@@ -1,5 +1,6 @@
 import { Matrix, Mesh, PBRMaterial, Texture, Vector2, VertexData } from '@babylonjs/core'
 import type { Scene, TransformNode } from '@babylonjs/core'
+import type { PBRCustomMaterial } from '@babylonjs/materials'
 import type { MapBlock } from '@/data/worldDataManager'
 import { TerrainEnum1 } from '@/babylon/materials'
 import type { TerrainPreviewSlopes } from '@/adminUtils/terrainPreviewSlopes'
@@ -8,7 +9,8 @@ import type { GrassSource } from './grassPlacement'
 import { FoliageManager } from './foliageManager'
 import { createForestSlopeMesh, forestSlopeBatch } from './forestSlope'
 import { SLOPE_DIRECTIONS } from './terrainSlopeProfiles'
-import { treeGroundType } from './trees/treeGroundSurface'
+import { getTreeGroundSurface, treeGroundContourShader, treeGroundType } from './trees/treeGroundSurface'
+import { configureTerrainNoiseTexture, TERRAIN_SURFACE_SAMPLERS } from './terrainSurfaceShader'
 import atlasUrl from '@/adminUtils/assets/forest-floor.webp'
 
 type ForestRegion = {
@@ -22,7 +24,43 @@ type ForestRegion = {
 }
 
 const cells = Array.from({length: 16}, (_, cell) => new Vector2(cell % 4, 3 - (cell >> 2)))
+// The next four columns flag tree litter without splitting the instance batch.
+const treeCells = cells.map(uv => new Vector2(uv.x + 4, uv.y))
 const FERN = 14
+
+function configureLitterSnow(material: PBRCustomMaterial) {
+    configureTerrainNoiseTexture(material, TERRAIN_SURFACE_SAMPLERS)
+    getTreeGroundSurface(material.getScene()).configure(material)
+    const parts = material.CustomParts
+    const varying = 'varying float vLitterBurial;'
+    material.Vertex_Definitions(`${parts.Vertex_Definitions}\n${varying}`)
+    material.Vertex_MainBegin(`${parts.Vertex_MainBegin}
+        float treeLitter = step(4.0, foliageAtlasOffset.x);
+        foliageAtlasOffset.x -= 4.0 * treeLitter;
+        // Fallen branches stand proud of the leaf bed.
+        float cell = (3.0 - foliageAtlasOffset.y) * 4.0 + foliageAtlasOffset.x;
+        vLitterBurial = treeLitter * (cell >= 10.0 && cell < 12.0 ? .46 : .70);
+    `)
+    const definitions = parts.Fragment_Definitions!
+    material.Fragment_Definitions(`${definitions}${treeGroundContourShader(definitions, false)}${varying}`)
+    material.Fragment_Custom_Alpha(`
+        if (vLitterBurial > 0.0 && alpha > 0.0 && treeGroundTexel.x > 0.0) {
+            vec2 fieldUV = treeGroundFieldPixel(vPositionW.xz);
+            if (treeGroundInField(fieldUV)) {
+                vec2 ground = treeGroundSnowSample(fieldUV);
+                if (ground.y > 0.0) {
+                    vec2 contour = localSnowContour(ground.x, vPositionW.xz);
+                    // Reveal patches of the actual snow beneath the litter, leaving some tips exposed.
+                    if (contour.x > -contour.y) {
+                        float drift = terrainNoise(vPositionW.xz * 6.7);
+                        float buried = smoothstep(.08, .74, vLitterBurial + drift - .5);
+                        alpha *= 1.0 - buried * ground.y * smoothstep(-contour.y, contour.y, contour.x);
+                    }
+                }
+            }
+        }
+    `)
+}
 
 // Each frond is one bent strip. The silhouette and individual pinnae come from the atlas.
 function fernMesh(scene: Scene, parent: TransformNode, atlas: Texture) {
@@ -67,6 +105,10 @@ export function createForestFloor(scene: Scene, parent: TransformNode, high: boo
     const material = FoliageManager.createMaterial(scene, 'forestLitterMaterial', atlas)
     const litter = FoliageManager.createGroundMesh(scene, parent, 'forestLitter', material)
     const slopeLitter = createForestSlopeMesh(scene, parent, atlas)
+    if (!stumpsOnly) {
+        configureLitterSnow(material)
+        configureLitterSnow(slopeLitter.material as PBRCustomMaterial)
+    }
     const fern = high ? fernMesh(scene, parent, atlas) : undefined
     parent.onDisposeObservable.addOnce(() => {
         material.dispose()
@@ -80,13 +122,13 @@ export function createForestFloor(scene: Scene, parent: TransformNode, high: boo
             if (stumpsOnly && !options.grassSources.some(s => s.kind === 'stump')) return
             const ground: Matrix[] = [], groundUV: Vector2[] = []
             const plants: Matrix[] = [], plantUV: Vector2[] = []
-            const strips = scatterForestFloor(map, options, high, (matrix, cell) => {
+            const strips = scatterForestFloor(map, options, high, (matrix, cell, tree) => {
                 if (cell >= FERN) {
                     plants.push(matrix)
                     plantUV.push(cells[cell])
                 } else {
                     ground.push(matrix)
-                    groundUV.push(cells[cell])
+                    groundUV.push(tree ? treeCells[cell] : cells[cell])
                 }
             }, slopes, stumpsOnly)
             options.submit(litter, ground, groundUV)
@@ -128,7 +170,7 @@ function scatterSoilLitter(map: MapBlock[][], region: Omit<ForestRegion, 'submit
 
 // Seed the entire patch at the tree, then let each region own just the pieces centred in it.
 export function scatterForestFloor(map: MapBlock[][], region: Omit<ForestRegion, 'submit'>, high: boolean,
-    place: (matrix: Matrix, cell: number) => void, slopes?: TerrainPreviewSlopes, stumpsOnly = false) {
+    place: (matrix: Matrix, cell: number, tree?: boolean) => void, slopes?: TerrainPreviewSlopes, stumpsOnly = false) {
     const {originX, originZ, grassSources, visible, canDecorate} = region
     if (!stumpsOnly) scatterSoilLitter(map, region, high, place, slopes)
     if (!grassSources.length) return
@@ -198,7 +240,7 @@ export function scatterForestFloor(map: MapBlock[][], region: Omit<ForestRegion,
                         const part = map[ix]?.[iz]
                         if (!part || !reaches(ix, iz)) continue
                         strips ??= forestSlopeBatch()
-                        strips.add(ix, iz, part.totalHeight, slopes?.surfaceGrid(ix, iz), x, z, cells[cell],
+                        strips.add(ix, iz, part.totalHeight, slopes?.surfaceGrid(ix, iz), x, z, tree ? treeCells[cell] : cells[cell],
                             cos / size, -sin / size, extent)
                     }
                 }
@@ -219,7 +261,7 @@ export function scatterForestFloor(map: MapBlock[][], region: Omit<ForestRegion,
             }
             matrix.scaleInPlace(size)
             matrix.setRowFromFloats(3, x, top + .009 + .003 * roll(salt + 1), z, 1)
-            place(matrix, cell)
+            place(matrix, cell, tree)
         }
         const bed = (salt: number) => {
             if (kind === 'needles') return Math.floor(roll(salt) * 4)
@@ -253,24 +295,32 @@ export function scatterForestFloor(map: MapBlock[][], region: Omit<ForestRegion,
         for (let i = 0; i < (high ? lobes : Math.ceil(lobes / 2)); i++) {
             const salt = 10 + i * 8
             const angle = drift + i * 2.4 + roll(salt) * (kind === 'needles' ? .46 : 1.24)
-            const reach = spread * ((kind === 'needles' ? .59 : .32) + .28 * roll(salt + 1))
-            const cell = bed(salt + 5)
-            patch(salt + 2, angle, reach, spread * (.76 + roll(salt + 4) * .48), cell)
-            if (high && (i === 0 || roll(salt + 6) < .45)) {
-                patch(salt + 6, angle + .27, reach + .44, .72 + .3 * spread, 12)
+            // Taper both the area and the chance of a dense bed. Farther out,
+            // loose leaves can land on the snow without clearing another patch.
+            const distance = (kind === 'needles' ? .36 : .26) + .53 * roll(salt + 1)
+            const reach = spread * distance
+            const density = Math.min(1, (.94 - distance) / .51)
+            if (roll(salt + 7) < density) {
+                const size = spread * (.76 + roll(salt + 4) * .48) * (.63 + .37 * density)
+                patch(salt + 2, angle, reach, size, bed(salt + 5))
+                if (high && roll(salt + 6) < .4 * density) {
+                    patch(salt + 6, angle + .27, reach + .44, .63 + .23 * spread, 12)
+                }
+            } else {
+                patch(salt + 2, angle, reach, .61 + .24 * spread, roll(salt + 4) < .3 ? 11 : 12)
             }
         }
-        patch(72, drift + .58, spread, (1 + roll(74) * .48) * Math.min(1.7, spread), roll(75) < .5 ? 10 : 11)
-        if (high) patch(86, drift + 3.21, spread * .96, 1.24 + roll(88) * .59, 11)
+        patch(72, drift + .58, spread * .86, (1 + roll(74) * .48) * Math.min(1.46, spread), roll(75) < .5 ? 10 : 11)
+        if (high && roll(71) < .5) patch(86, drift + 3.21, spread * .96, 1.04 + roll(88) * .48, 11)
         if (high && (kind === 'needles' || roll(76) < .65)) {
             const fronds = (salt: number, angle: number, reach: number, size: number, cell: number) => {
-                patch(salt, angle, reach, size * 1.18, bed(salt))
+                patch(salt, angle, reach, size * .67, bed(salt))
                 patch(salt, angle, reach, size, cell)
             }
-            fronds(77, drift - .38, spread * (kind === 'needles' ? .99 : .82), 1.14 + .42 * roll(79), roll(80) < .76 ? FERN : FERN + 1)
+            fronds(77, drift - .38, spread * (.69 + .25 * roll(78)), 1.14 + .42 * roll(79), roll(80) < .76 ? FERN : FERN + 1)
             if (kind === 'needles' && roll(89) < .64) {
-                fronds(82, drift + 2.6, spread * .98, 1.31, FERN)
-                if (roll(90) < .45) fronds(84, drift + (roll(81) < .5 ? 1.27 : 4.35), spread * .97, 1.18, FERN + 1)
+                fronds(82, drift + 2.6, spread * .86, 1.31, FERN)
+                if (roll(90) < .45) fronds(84, drift + (roll(81) < .5 ? 1.27 : 4.35), spread * .76, 1.18, FERN + 1)
             }
         }
     }

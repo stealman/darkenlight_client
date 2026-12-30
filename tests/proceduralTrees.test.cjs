@@ -2,6 +2,26 @@ const assert = require('node:assert/strict')
 const {test} = require('node:test')
 const {withModuleServer} = require('./withModuleServer.cjs')
 
+test('snow reaches into the fir canopy in stable, uneven pockets while the roots stay clear', async () => {
+    await withModuleServer(async server => {
+        const {createTreeSnowFootprint, treeSnowDistance} = await server.ssrLoadModule('/src/babylon/world/trees/treeGroundSurface.ts')
+        const ring = phase => {
+            const fir = createTreeSnowFootprint('fir', 9, 7, 0, .5, .5, .5, phase)
+            return Array.from({length: 48}, (_, i) => {
+                const angle = i * Math.PI / 24
+                const sample = r => treeSnowDistance(r * Math.cos(angle), r * Math.sin(angle), fir)
+                assert.ok(sample(.45) < -1.75)
+                assert.ok(sample(fir.reach) >= 1.8)
+                return sample(2.4) > 0
+            })
+        }
+        const edge = ring(.13)
+        assert.ok(edge.some(Boolean) && edge.some(snow => !snow))
+        assert.deepEqual(ring(.13), edge)
+        assert.notDeepEqual(ring(.68), edge)
+    })
+})
+
 test('shrub prefabs retain the single shrub and per-tile thicket budgets at every detail', async () => {
     await withModuleServer(async server => {
         const {shrubClumps, SHRUB_VARIANT_COUNT} = await server.ssrLoadModule('/src/babylon/world/statics/objects/shrubVariants.ts')

@@ -12,6 +12,7 @@ export type TerrainPreviewTriangle = {
     points: readonly [Vector3, Vector3, Vector3]
     normal: Vector3
     vertexNormals?: readonly [Vector3, Vector3, Vector3]
+    cliff?: {heights: TriangleUV, shelf: boolean}
 }
 
 const HALF_TURN = Matrix.RotationY(Math.PI)

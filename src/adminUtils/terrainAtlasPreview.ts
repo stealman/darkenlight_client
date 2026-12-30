@@ -9,6 +9,7 @@ import type { TerrainPreviewSurfaces } from './terrainPreviewGeometry'
 import { muddyDirtLayout, muddyDirtPatterns, terrainCoverLayout, terrainCoverPatterns, TERRAIN_ATLAS_TILES,
     visitBakedTerrainAtlasPatches, visitTerrainAtlasPlacements } from '@/babylon/world/terrainAtlasPlacement'
 import { terrainTextureUrls } from '@/babylon/world/terrainTextureUrls'
+import { bedrockFragmentShader, bedrockShader } from '@/babylon/world/terrainSurfaceShader'
 export { muddyDirtPatterns, terrainCoverPatterns, TERRAIN_ATLAS_TILES } from '@/babylon/world/terrainAtlasPlacement'
 
 
@@ -26,7 +27,7 @@ type TerrainAtlas = {
 
 const rockAtlas: TerrainAtlas = {
     type: TerrainEnum1.TERRAIN_ROCK.index, colorUrl: terrainTextureUrls.rock,
-    normal: {url: terrainTextureUrls.rockNormal, strength: 1.5}, patterns: terrainCoverPatterns,
+    normal: {url: terrainTextureUrls.rockNormal, strength: 1}, patterns: terrainCoverPatterns,
     varyAdjacentPatches: true, roundRockTop: true, showRockDeposits: true,
 }
 const snowAtlas: TerrainAtlas = {
@@ -35,7 +36,35 @@ const snowAtlas: TerrainAtlas = {
 }
 
 export function createRockAtlas(plane: Mesh, name: string, indexed = false) {
-    return createTerrainAtlasPreview(plane, name, rockAtlas, indexed)
+    const atlas = createTerrainAtlasPreview(plane, name, rockAtlas, indexed)
+    const {material} = atlas
+    for (const texture of [material.albedoTexture!, material.bumpTexture!]) {
+        texture.wrapU = texture.wrapV = Texture.WRAP_ADDRESSMODE
+        texture.anisotropicFilteringLevel = 8
+    }
+    material.Vertex_Definitions(`${material.CustomParts.Vertex_Definitions}
+        ${bedrockShader}
+        varying float vRockRoof;
+    `)
+    material.Vertex_After_WorldPosComputed(`${material.CustomParts.Vertex_After_WorldPosComputed}
+        #ifdef UV1
+            // Outdoor cliff instances carry the projection axis in place of a random atlas cell.
+            vRockRoof = ${indexed ? 'step(.35, abs(vNormalW.y))' : 'step(0.0, uvc.y)'};
+            uvUpdated = ${TERRAIN_ATLAS_TILES}.0 * (vRockRoof > .5 ? bedrockRoof(worldPos.xyz)
+                : bedrockWall(worldPos.xyz, ${indexed ? 'step(abs(vNormalW.x), abs(vNormalW.z))' : 'uvc.x'}));
+        #endif
+    `)
+    material.Fragment_Definitions(`${material.CustomParts.Fragment_Definitions}
+        ${bedrockFragmentShader}
+        varying float vRockRoof;
+    `)
+    material.Fragment_Before_Lights(`
+        if (vRockRoof > .5) {
+            normalW = normalize(normalW + bedrockFacet(vPositionW, geometricNormalW, 1.0) - geometricNormalW);
+        }
+        ${material.CustomParts.Fragment_Before_Lights}
+    `)
+    return atlas
 }
 
 export function createSnowAtlas(plane: Mesh, name: string, indexed = false) {

@@ -1,9 +1,8 @@
 import { Vector2, Vector3 } from '@babylonjs/core'
 import type { Texture } from '@babylonjs/core'
 import { PBRCustomMaterial } from '@babylonjs/materials'
-import { terrainFringeShader, terrainNoiseShader } from '@/babylon/world/terrainSurfaceShader'
+import { bedrockFragmentShader, terrainFringeShader, terrainNoiseShader } from '@/babylon/world/terrainSurfaceShader'
 import { LOCAL_TRANSITION_NOISE_PERIOD, NOISE_QUARTER_PERIOD, terrainTransitionNoiseShader } from '@/babylon/world/terrainTransitionNoiseShader'
-import { terrainCoverPatterns } from './terrainAtlasPreview'
 import { TERRAIN_SLOPE_SNOW_FLAG } from './terrainPreviewBatch'
 import { POND_DISTANCE_RANGE } from '@/babylon/world/terrainWaterMaterial'
 import type { createTerrainPreviewWater } from './terrainPreviewWater'
@@ -61,7 +60,8 @@ export function createTerrainTransitionMaterial(
     addSurface('dirt', dirt, dirtOrigin)
     // In the snow/grass pair, the horizontal substrate supplies the grass on muddy walls.
     if (wallDirt) addSurface('wallDirt', wallDirt)
-    if (snowWallRock) addSurface('snowWallRock', snowWallRock, terrainCoverPatterns[0].origins[0])
+    if (snowWallRock) addSurface('snowWallRock', snowWallRock)
+    const ledges = snowCover && (rockSubstrate || !!snowWallRock)
     // X is the map center, Y is the demo boundary direction, Z enables map-derived distances.
     material.AddUniform('transitionBoundary', 'vec3', boundary)
     if (pondBank) {
@@ -106,6 +106,14 @@ export function createTerrainTransitionMaterial(
         vPlacedSurface = vec4(axis, mod(terrainSurface.w, 2.0)${pondBank ? ` + 2.0 * mod(floor(terrainSurface.w / ${POND_BANK_FLAG}.0), 2.0)` : ''}
             ${snowCover ? `+ 4.0 * floor(terrainSurface.w / ${TERRAIN_SLOPE_SNOW_FLAG}.0)` : ''}, islandSupport);
         vWallContact = terrainWallContact;
+        ${rockSubstrate || snowWallRock ? `// Sloping wall contacts or the two sides of a ledge, encoded in the free atlas UV pair.
+        if (uvc.y < -1.5) {
+            vec2 heights = world[1].y * (vPlacedSurfaceUV - uvc) + world[3].y;
+            if (uvc.y < -2.5) {
+                vPlacedSurfaceUV = heights;
+                vPlacedSurface.w = 1.0;
+            } else vWallContact.xy = heights;
+        }` : ''}
     `)
     material.Fragment_Definitions(`
         ${lowDetail ? '#define TERRAIN_LOW_DETAIL_TRANSITIONS' : ''}
@@ -119,6 +127,7 @@ export function createTerrainTransitionMaterial(
         varying vec4 vTerrainTile;
 
         ${terrainNoiseShader}
+        ${rockSubstrate || snowWallRock ? bedrockFragmentShader : ''}
 
         const float islandSpacing = 1.28;
 
@@ -205,21 +214,21 @@ export function createTerrainTransitionMaterial(
             return vec2(max(fringe.x, fringe.y), fringe.x >= fringe.y ? fromEdge.x : -fromEdge.y);
         }
 
-        vec4 wallGrassFringe(vec3 position, vec2 terrainXZ${wallDirt ? ', out vec2 snowFringe' : ''}) {
+        vec4 wallGrassFringe(vec3 position, vec2 terrainXZ${wallDirt ? ', out vec2 snowFringe' : ''}${ledges ? ', float shelf' : ''}) {
             ${wallDirt ? 'snowFringe = vec2(0.0);' : ''}
             vec2 fromEdge = max(vec2(vWallContact.x - position.y, position.y - vWallContact.y), vec2(0.0));
             // Keep the grass connected at the lip while shortening how far it hangs down.
             float topDistance = fromEdge.x / topFringeDepth;
             bool byTop = vWallContact.z > 0.5 && topDistance < 0.70;
             bool byBottom = vWallContact.w > 0.5 && fromEdge.y < 0.58;
-            if (!byTop && !byBottom) return vec4(0.0);
+            if (!byTop && !byBottom${ledges ? ' && shelf <= 0.0' : ''}) return vec4(0.0);
             // These are per-instance integers carried through interpolated varyings.
             vec2 modes = floor(vWallContact.zw + 0.5);
             vec2 mixedContact = step(1.5, modes) * (1.0 - step(2.5, modes));
             // The upper and lower terraces have independent snow boundaries.
             bool mixed = (byTop && mixedContact.x > 0.0) || (byBottom && mixedContact.y > 0.0);
-            bool localTop = byTop && (modes.x == 4.0 || modes.x == 6.0);
-            bool localBottom = byBottom && (modes.y == 4.0 || modes.y == 6.0);
+            bool localTop = ${ledges ? '(byTop || shelf > 0.0)' : 'byTop'} && (modes.x == 4.0 || modes.x == 6.0);
+            bool localBottom = ${ledges ? '(byBottom || shelf > 0.0)' : 'byBottom'} && (modes.y == 4.0 || modes.y == 6.0);
             float horizontalCover = 0.0;
             vec2 localCover = vec2(1.0);
             if (mixed || localTop || localBottom) {
@@ -242,15 +251,16 @@ export function createTerrainTransitionMaterial(
                 byTop ? terrainFringeCoverage(terrainXZ, topDistance, vWallContact.x, ${snowCover ? '0.23' : '0.09'},
                     ${rockSubstrate ? '0.34' : snowWallRock ? '(transitionBoundary.z > 0.5 ? 0.34 : 0.50)' : '0.50'}) : 0.0,
                 byBottom ? terrainFringeCoverage(terrainXZ + vec2(3.31, 2.17), fromEdge.y, vWallContact.y, 0.09,
-                    ${rockSubstrate ? '0.26' : snowWallRock ? '(transitionBoundary.z > 0.5 ? 0.26 : 0.38)' : '0.38'}) : 0.0
+                    ${ledges ? '0.42' : rockSubstrate ? '0.26' : '0.38'}) : 0.0
             );
             fringe = mix(fringe, vec2(1.0), localContact * (1.0 - smoothstep(vec2(0.0), vec2(0.13), fromEdge)));
             ${wallDirt ? `vec2 grassAtContact = step(2.5, modes) * (1.0 - localContact)
                 + mixedContact * (1.0 - horizontalCover) + (1.0 - step(5.5, modes)) * localContact * (1.0 - localCover);
             snowFringe = wallFringeSample(fringe * coverAtContact, fromEdge);` : 'vec2 grassAtContact = coverAtContact;'}
             vec2 contactCover = ${wallDirt ? 'grassAtContact + coverAtContact' : 'coverAtContact'};
-            return vec4(wallFringeSample(fringe * grassAtContact, fromEdge),
-                byTop ? contactCover.x : 0.0, byBottom ? contactCover.y : 0.0);
+            vec2 sampleAtEdge = wallFringeSample(fringe * grassAtContact, fromEdge);
+            ${ledges ? `sampleAtEdge.x = max(sampleAtEdge.x, shelf * max(contactCover.x, contactCover.y));` : ''}
+            return vec4(sampleAtEdge, byTop ? contactCover.x : 0.0, byBottom ? contactCover.y : 0.0);
         }
 
         vec2 wallFringeUV(vec2 tilePatch, vec2 normalXZ, float offset) {
@@ -281,21 +291,36 @@ export function createTerrainTransitionMaterial(
         ${pondBank || snowCover ? 'float surfacePlacement = floor(vPlacedSurface.z + 0.5);' : ''}
         float placedGrass = ${pondBank || snowCover ? 'mod(surfacePlacement, 2.0)' : 'vPlacedSurface.z'};
         vec2 grassUV = mix(grassOrigin + vSurfacePatchUV * grassScale, vPlacedSurfaceUV * grassScale, placedGrass);
-        vec2 dirtUV = mix(vPlacedSurfaceUV * dirtScale, dirtOrigin + vSurfacePatchUV * dirtScale, placedGrass);
+        vec2 dirtUV = ${rockSubstrate ? 'wall ? bedrockWall(vPositionW, step(.5, abs(vPlacedSurface.y))) : bedrockRoof(vPositionW)'
+            : 'mix(vPlacedSurfaceUV * dirtScale, dirtOrigin + vSurfacePatchUV * dirtScale, placedGrass)'};
         float grassWeight;
         float coverDistance;
         vec2 grassAtEdges = vec2(0.0);
         float grassEdgeDistance = 0.0;
-        ${snowWallRock ? 'float wallRockWeight = 0.0; float mudFootLighting = 0.0; vec2 snowWallRockUV = vec2(0.0);' : ''}
+        ${snowWallRock ? `float wallRockWeight = 0.0;
+        float mudFootLighting = 0.0;
+        vec2 snowWallRockUV = bedrockWall(vPositionW, step(.5, abs(vPlacedSurface.y)));` : ''}
         ${wallDirt ? 'vec2 snowFringe = vec2(0.0);' : ''}
         if (wall) {
             ${soilRockWalls ? `grassWeight = transitionGrassWeight(terrainXZ, pairTransitionNoise(terrainXZ), 0.0, false, coverDistance, 0.0);
             // Sample the original wall tile on its own side, projecting only the second material onto it.
             vec2 alongWall = vec2(-geometricNormalW.z, geometricNormalW.x);
             vec2 wallPatch = wallFringeUV(vec2(dot(vPositionW.xz, alongWall), vPositionW.y + 0.5), vec2(0.0), 0.0);
-            grassUV = mix(grassOrigin + wallPatch * grassScale, vPlacedSurfaceUV * grassScale, placedGrass);
-            dirtUV = mix(vPlacedSurfaceUV * dirtScale, dirtOrigin + wallPatch * dirtScale, placedGrass);` : `
-            vec4 fringe = wallGrassFringe(vPositionW, terrainXZ${wallDirt ? ', snowFringe' : ''});
+            grassUV = mix(grassOrigin + wallPatch * grassScale, vPlacedSurfaceUV * grassScale, placedGrass);` : `
+            ${ledges ? `float shelf = 0.0;
+            if (vPlacedSurface.w > .5 || geometricNormalW.y > .18) {
+                vec2 patchPos = terrainXZ + vPositionW.y * vec2(.37, -.42);
+                float flecks = terrainNoise(patchPos * 6.7);
+                ${lowDetail ? '' : 'flecks += .46 * (terrainNoise(patchPos * 23.0) - .5);'}
+                float catchment = smoothstep(.24, .93, geometricNormalW.y);
+                if (vPlacedSurface.w > .5) {
+                    float distanceToShelf = max(vPlacedSurfaceUV.x - vPositionW.y, vPositionW.y - vPlacedSurfaceUV.y);
+                    float dust = 1.0 - smoothstep(-.05, .07 + .13 * flecks, distanceToShelf);
+                    catchment = dust * (.36 + .64 * catchment);
+                }
+                shelf = catchment * smoothstep(.15, .84, flecks) * .78;
+            }` : ''}
+            vec4 fringe = wallGrassFringe(vPositionW, terrainXZ${wallDirt ? ', snowFringe' : ''}${ledges ? ', shelf' : ''});
             grassWeight = fringe.x;
             grassAtEdges = fringe.zw;
             grassEdgeDistance = fringe.y >= 0.0 ? fringe.y / topFringeDepth : -fringe.y;
@@ -309,14 +334,12 @@ export function createTerrainTransitionMaterial(
                 wallRockWeight = 1.0 - mud * (1.0 - grassAtEdges.y);
                 mudFootLighting = (1.0 - wallRockWeight) * (1.0 - smoothstep(0.02, 0.23, aboveFoot));
                 dirtUV = dirtOrigin + wallFringeUV(vSurfacePatchUV, geometricNormalW.xz, -aboveFoot) * dirtScale;
-                snowWallRockUV = vPlacedSurfaceUV * snowWallRockScale;
             } else {
                 wallRockWeight = transitionGrassWeight(terrainXZ, pairTransitionNoise(terrainXZ), 0.0, false, coverDistance, 0.0);
                 vec2 alongWall = vec2(-geometricNormalW.z, geometricNormalW.x);
                 vec2 wallPatch = wallFringeUV(vec2(dot(vPositionW.xz, alongWall), vPositionW.y + 0.5), vec2(0.0), 0.0);
                 // The placed bit identifies which of the two substrates owns the wall UV.
                 dirtUV = mix(vPlacedSurfaceUV, dirtOrigin / dirtScale + wallPatch, placedGrass) * dirtScale;
-                snowWallRockUV = mix(snowWallRockOrigin / snowWallRockScale + wallPatch, vPlacedSurfaceUV, placedGrass) * snowWallRockScale;
             }` : ''}
             ${wallDirt ? 'dirtUV = vPlacedSurfaceUV * wallDirtScale;' : ''}`}
         } ${snowCover ? `else if (surfacePlacement >= 8.0) {
@@ -350,10 +373,19 @@ export function createTerrainTransitionMaterial(
             grassSample = texture2D(grassColor, grassUV).rgb;
             dirtSample = texture2D(dirtColor, dirtUV).rgb;
             grassBump = texture2D(grassNormal, grassUV).xyz;
-            dirtBump = texture2D(dirtNormal, dirtUV).xyz;
+            dirtBump = ${rockSubstrate ? 'bedrockBlend(texture2D(dirtNormal, dirtUV), 1.0 - grassWeight, dirtSample)'
+                : 'texture2D(dirtNormal, dirtUV).xyz'};
         }
         vec3 substrateAlbedo = toLinearSpace(dirtSample);
-        ${snowWallRock ? 'substrateAlbedo = mix(substrateAlbedo, toLinearSpace(texture2D(snowWallRockColor, snowWallRockUV).rgb), wallRockWeight);' : ''}
+        ${snowWallRock ? `vec3 rockSample = texture2D(snowWallRockColor, snowWallRockUV).rgb;
+        vec3 rockBump = bedrockBlend(texture2D(snowWallRockNormal, snowWallRockUV),
+            wallRockWeight * (1.0 - grassWeight), rockSample) * 2.0 - 1.0;
+        substrateAlbedo = mix(substrateAlbedo, toLinearSpace(rockSample), wallRockWeight);` : ''}
+        ${rockSubstrate || snowWallRock ? `if (wall && transitionBoundary.z > .5) {
+            float relief = dot(vTerrainTile.xy - .5, vPlacedSurface.xy) - .5;
+            float cavity = 1.0 - smoothstep(.0, .35, relief);
+            substrateAlbedo *= 1.0 - .38 * cavity * ${snowWallRock ? 'wallRockWeight' : '1.0'};
+        }` : ''}
         ${wallDirt ? `if (!wall) {
             // Carry the tint onto uncovered grass, and use coverage to catch isolated snow patches.
             float grassward = -coverDistance;
@@ -367,11 +399,11 @@ export function createTerrainTransitionMaterial(
         vec2 axis = wall && transitionBoundary.z > 0.5 ? vec2(1.0, 0.0) : vPlacedSurface.xy;
         mat2 placedRotation = mat2(axis, vec2(-axis.y, axis.x));
         grassBump.xy = mix(grassBump.xy, placedRotation * grassBump.xy, placedGrass);
-        dirtBump.xy = mix(placedRotation * dirtBump.xy, dirtBump.xy, placedGrass);
+        ${rockSubstrate ? 'if (!wall) dirtBump.xy = dirtBump.xy * bedrockGrain;'
+            : 'dirtBump.xy = mix(placedRotation * dirtBump.xy, dirtBump.xy, placedGrass);'}
         grassBump = normalize(vec3(grassBump.xy * grassRelief, grassBump.z));
         dirtBump = normalize(vec3(dirtBump.xy * dirtRelief, dirtBump.z));
-        ${snowWallRock ? `vec3 rockBump = texture2D(snowWallRockNormal, snowWallRockUV).xyz * 2.0 - 1.0;
-        rockBump = normalize(vec3(rockBump.xy * snowWallRockStrength, rockBump.z));
+        ${snowWallRock ? `rockBump = normalize(vec3(rockBump.xy * snowWallRockStrength, rockBump.z));
         dirtBump = mix(dirtBump, rockBump, wallRockWeight);` : ''}
         vec3 blendedBump = mix(dirtBump, grassBump, grassWeight);
         if (wall) {
@@ -384,7 +416,7 @@ export function createTerrainTransitionMaterial(
                 snowBump = normalize(vec3(snowBump.xy * grassStrength, snowBump.z));
                 blendedBump += (snowBump - dirtBump) * snowWeight;
             }` : ''}
-            vec2 uv = gl_FrontFacing ? vPlacedSurfaceUV : -vPlacedSurfaceUV;
+            vec2 uv = ${rockSubstrate ? 'dirtUV' : snowWallRock ? 'snowWallRockUV' : 'vPlacedSurfaceUV'} * (gl_FrontFacing ? 1.0 : -1.0);
             vec3 wallNormal = wallBumpNormal(geometricNormalW, vPositionW, uv, blendedBump);
             ${soilRockWalls ? 'normalW = wallNormal;' : `
             // Grass near each contact catches light like the terrace it grows from.
@@ -399,7 +431,7 @@ export function createTerrainTransitionMaterial(
                 + terraceNormal * wrapLighting + snowTerraceNormal * snowWrap);` : 'normalW = normalize(mix(wallNormal, terraceNormal, wrapLighting));'}`}
         } else {
             // Project the planar UV axes onto the roof, including its sloped bevels.
-            vec3 roofNormal = geometricNormalW;
+            vec3 roofNormal = ${rockSubstrate ? 'bedrockFacet(vPositionW, geometricNormalW, 1.0 - grassWeight)' : 'geometricNormalW'};
             vec3 tangentX = vec3(1.0, 0.0, 0.0) - roofNormal * roofNormal.x;
             vec3 tangentZ = vec3(0.0, 0.0, 1.0) - roofNormal * roofNormal.z;
             float tangentScale = inversesqrt(max(dot(tangentX, tangentX), dot(tangentZ, tangentZ)));
@@ -422,6 +454,7 @@ export function createTerrainJunctionMaterial(name: string, layers: readonly Ter
     const [base] = layers
     const source = base.material
     const withSnow = layers.some(layer => layer.kind === 'snow')
+    const withRock = layers.some(layer => layer.kind === 'rock')
     const placementRange = TERRAIN_JUNCTION_BASE_SHIFT ** 2
     const material = new PBRCustomMaterial(name, source.getScene())
     material.metallic = source.metallic
@@ -479,6 +512,7 @@ export function createTerrainJunctionMaterial(name: string, layers: readonly Ter
         ${lowDetail ? '#define TERRAIN_LOW_DETAIL_TRANSITIONS' : ''}
         ${varyings}
         ${terrainNoiseShader}
+        ${withRock ? bedrockFragmentShader : ''}
         ${terrainTransitionNoiseShader}
     `)
     const coverage = (...kinds: TerrainJunctionLayer['kind'][]) =>
@@ -530,16 +564,18 @@ export function createTerrainJunctionMaterial(name: string, layers: readonly Ter
         mat2 placedRotation = mat2(axis, vec2(-axis.y, axis.x));
         surfaceAlbedo = vec3(0.0);
         vec3 blendedBump = vec3(0.0);
-        ${layers.map((_, i) => `{
+        ${layers.map(({kind}, i) => `{
             float placed = 1.0 - step(0.5, abs(placedLayer - ${i}.0));
             vec3 atlas = junctionAtlas${i};
-            vec2 uv = mix(atlas.xy + vJunctionPatch * atlas.z, vJunctionUV * atlas.z, placed);
-            surfaceAlbedo += toLinearSpace(texture2D(junctionColor${i}, uv).rgb) * weights[${i}];
-            vec3 bump = texture2D(junctionNormal${i}, uv).xyz * 2.0 - 1.0;
-            bump.xy = mix(bump.xy, placedRotation * bump.xy, placed);
+            vec2 uv = ${kind === 'rock' ? 'bedrockRoof(vPositionW)' : 'mix(atlas.xy + vJunctionPatch * atlas.z, vJunctionUV * atlas.z, placed)'};
+            vec3 color = texture2D(junctionColor${i}, uv).rgb;
+            vec4 relief = texture2D(junctionNormal${i}, uv);
+            vec3 bump = ${kind === 'rock' ? `bedrockBlend(relief, weights[${i}], color)` : 'relief.xyz'} * 2.0 - 1.0;
+            surfaceAlbedo += toLinearSpace(color) * weights[${i}];
+            bump.xy = ${kind === 'rock' ? 'bump.xy * bedrockGrain' : 'mix(bump.xy, placedRotation * bump.xy, placed)'};
             blendedBump += normalize(vec3(bump.xy * junctionRelief${i}, bump.z)) * weights[${i}];
         }`).join('')}
-        vec3 roofNormal = geometricNormalW;
+        vec3 roofNormal = ${withRock ? `bedrockFacet(vPositionW, geometricNormalW, ${coverage('rock')})` : 'geometricNormalW'};
         vec3 tangentX = vec3(1.0, 0.0, 0.0) - roofNormal * roofNormal.x;
         vec3 tangentZ = vec3(0.0, 0.0, 1.0) - roofNormal * roofNormal.z;
         float tangentScale = inversesqrt(max(dot(tangentX, tangentX), dot(tangentZ, tangentZ)));

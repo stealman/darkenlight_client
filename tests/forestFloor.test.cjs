@@ -81,6 +81,29 @@ test('winter litter stays anchored across region boundaries and scales down to a
     }
 })
 
+test('tree beds thin out with distance while loose litter still reaches the outer snow', async () => {
+    const {scatterForestFloor} = loadTsWithStubs(world + 'forestFloor.ts', await dependencies)
+    const map = ground()
+    for (const high of [false, true]) {
+        let inner = 0, outer = 0, loose = 0
+        for (let x = 6; x <= 25; x++) for (let z = 6; z <= 17; z++) {
+            const distance = (px, pz) => Math.hypot(px - x, pz - z) / tree.spread
+            scatterForestFloor(map, {...region, grassSources: [{...tree, x, z}],
+                recordBed(px, pz, radius) {
+                    // Compare the area of snow obscured outside the root bed.
+                    const d = distance(px, pz)
+                    if (d >= .6) outer += radius ** 2
+                    else if (d >= .3) inner += radius ** 2
+                },
+            }, high, ({m}, cell) => {
+                if (cell >= 10 && cell < 14 && distance(m[12], m[14]) >= .6) loose++
+            })
+        }
+        assert.ok(inner > 0 && outer < inner * .5)
+        assert.ok(loose > 0)
+    }
+})
+
 test('close trees keep their root beds but share the space between trunks', async () => {
     const {scatterForestFloor} = loadTsWithStubs(world + 'forestFloor.ts', await dependencies)
     const map = ground()
