@@ -71,6 +71,20 @@ for (const gender of ['M', 'F']) for (const suffix of ['', '_lod2', '_lod3']) {
             outfit.environment?.update(2, 5)
             const other = mesh.clone('other')
             const otherOutfit = new CharacterOutfit(other, gender)
+            const custom = {shirt: '#00ff00', trousers: '#0000ff'}
+            const boundColors = body => {
+                const material = body.material
+                const effect = material.getEffect
+                const colors = {}
+                material.getEffect = () => ({
+                    setVector2() {},
+                    setColor3(key, value) { colors[key] = value.toGammaSpace().toHexString().toLowerCase() },
+                })
+                material.onBindObservable.notifyObservers(body)
+                material.getEffect = effect
+                return {shirt: colors.shirtDye, trousers: colors.trouserDye}
+            }
+            outfit.setClothing(custom)
             const animation = entries.animationGroups[0]
             animation.start(true)
             animation.pause()
@@ -139,7 +153,9 @@ for (const gender of ['M', 'F']) for (const suffix of ['', '_lod2', '_lod3']) {
                     assert.equal(material.metallicTexture.gammaSpace, false)
                     const effect = material.getEffect
                     const tiles = []
-                    material.getEffect = () => ({setVector2: (key, value) => tiles.push([key, value.x, value.y])})
+                    assert.deepEqual(boundColors(mesh), custom)
+                    if (environment) assert.deepEqual(boundColors(other), materials.defaultClothing)
+                    material.getEffect = () => ({setColor3() {}, setVector2: (key, value) => tiles.push([key, value.x, value.y])})
                     material.onBindObservable.notifyObservers(mesh)
                     outfit.apply('equipment', modelId, 7)
                     material.onBindObservable.notifyObservers(mesh)
@@ -226,7 +242,10 @@ for (const gender of ['M', 'F']) for (const suffix of ['', '_lod2', '_lod3']) {
             outfit.reset()
             assert.notEqual(mesh.geometry, original)
             assertTorsoRemoved(mesh)
+            outfit.reset()
+            assert.deepEqual(boundColors(mesh), custom)
             outfit.clear()
+            assert.deepEqual(boundColors(mesh), materials.defaultClothing)
             assert.equal(outfit.apply('equipment'), false)
             assert.equal(mesh.geometry, original)
             assert.equal(mesh.material, materials.getCharacterBodyMaterial(scene, gender))

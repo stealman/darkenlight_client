@@ -13,7 +13,7 @@ import {
     PREVIEW_ANIMATIONS, meleeAttackAnimations, defaultSlotSelections, slotSelections, defaultMaterialSelections,
     slotMaterialSelections, getMaterialOptionsForSlot, populateMaterialSelect, slotOptions, armorSets, armorSlots,
 } from './previewEquipmentOptions'
-import { createShell, createEquipmentControls, installHairControls } from './previewControls'
+import { createShell, createEquipmentControls, installAppearanceControls } from './previewControls'
 
 export type PreviewSlot = 'body' | 'head' | 'pauldrons' | 'legs' | 'shield' | 'weapon'
 type PreviewBodyVariant = 'male' | 'female'
@@ -394,7 +394,7 @@ export async function mountAdminUtils() {
             setEquipmentSlot(model, slot, slotSelections[slot], slotMaterialSelections[slot] - 1)
         })
         const refreshHair: Partial<Record<PreviewBodyVariant, () => void>> = {
-            male: await installHairControls(root, model),
+            male: await installAppearanceControls(root, model),
         }
 
         await Promise.all(model.model!.getChildMeshes().map((mesh) => Lights.warmLocalPlayerLightMaterial(mesh)))
@@ -519,7 +519,7 @@ export async function mountAdminUtils() {
                 let next = previewModels[variant]
                 if (!next) {
                     next = await createModel('F')
-                    refreshHair[variant] = await installHairControls(root, next)
+                    refreshHair[variant] = await installAppearanceControls(root, next)
                     previewModels[variant] = next
                 }
                 const visible = model.node.isEnabled()
@@ -538,7 +538,7 @@ export async function mountAdminUtils() {
                 ;(Object.keys(slotSelections) as PreviewSlot[]).forEach(slot => {
                     setEquipmentSlot(model, slot, slotSelections[slot], slotMaterialSelections[slot] - 1)
                 })
-                root.querySelectorAll<HTMLElement>('[data-hair-gender]').forEach(panel => { panel.hidden = panel.dataset.hairGender !== (variant === 'female' ? 'F' : 'M') })
+                root.querySelectorAll<HTMLElement>('[data-appearance-gender]').forEach(panel => { panel.hidden = panel.dataset.appearanceGender !== (variant === 'female' ? 'F' : 'M') })
                 refreshHair[variant]?.()
                 if (!visible) model.equipSet.forEach(item => EquipManager.removeEquippedItem(item))
                 await Promise.all(model.model!.getChildMeshes().map(mesh => Lights.warmLocalPlayerLightMaterial(mesh)))

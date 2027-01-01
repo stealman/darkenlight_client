@@ -11,10 +11,19 @@ function load(file, dependencies) {
     return loadTsWithStubs('src/' + file, dependencies, ['./characterModelPool','./characterModelEquipment'])
 }
 
-test('high detail shares hairstyles across equipment and viewport changes', () => checkHairRuntime('HIGH', 'M'))
-test('medium detail shares LOD2 hairstyles with the male LOD2 head', () => checkHairRuntime('MEDIUM', 'M'))
-test('low detail shares LOD3 hairstyles with the male LOD3 head', () => checkHairRuntime('LOW', 'M'))
-test('low detail shares full-detail hairstyles with the female LOD3 head', () => checkHairRuntime('LOW', 'F'))
+test('the shared hair palette follows the sixteen persisted color IDs', () => {
+    const {decode} = require('fast-png')
+    const palette = require('../src/babylon/character/hairPalette.json')
+    const {width, height, channels, data} = decode(readFileSync(join(__dirname, '../public/models/human/hair_palette.png')))
+    assert.deepEqual([width, height, channels], [4, 4, 3])
+    assert.equal(Buffer.from(data).toString('hex'), palette.map(({color}) => color.slice(1)).join('').toLowerCase())
+})
+
+for (const gender of ['M', 'F']) {
+    for (const detail of ['HIGH', 'MEDIUM', 'LOW']) {
+        test(`${gender} ${detail} shares hairstyles with the matching head LOD`, () => checkHairRuntime(detail, gender))
+    }
+}
 
 async function checkHairRuntime(detail, gender) {
     const core = await import('@babylonjs/core/index.js')
@@ -64,11 +73,12 @@ async function checkHairRuntime(detail, gender) {
     deps['./characterEnvironment'] = load('babylon/character/characterEnvironment.ts', deps)
     const material = load('babylon/character/characterMaterial.ts', deps)
     deps['@/babylon/character/characterMaterial'] = material
+    deps['./characterMaterial'] = material
     const appearance = load('babylon/character/characterAppearance.ts', deps)
     const hair = load('babylon/character/characterHair.ts', {...deps, './characterAppearance': appearance})
     deps['@/babylon/item/armorWeathering'] = load('babylon/item/armorWeathering.ts', deps)
     const equipmentFitting = load('babylon/character/characterEquipmentFitting.ts', deps)
-    const headHair = load('babylon/character/characterHeadHair.ts', {...deps, './characterMaterial': material})
+    const headHair = load('babylon/character/characterHeadHair.ts', deps)
     const head = load('babylon/character/characterHead.ts', {
         ...deps, './characterHeadHair': headHair, './characterEquipmentFitting': equipmentFitting,
     })
@@ -89,7 +99,7 @@ async function checkHairRuntime(detail, gender) {
             ...load('babylon/character/characterOutfit.ts', deps),
             loadOutfits: async () => {},
         },
-        './characterMaterial': material, './characterHead': head, './characterHair': hair,
+        './characterHead': head, './characterHair': hair,
         './humanModelRig': load('babylon/character/humanModelRig.ts', deps),
         './characterEquipmentFitting': equipmentFitting,
     })
@@ -108,7 +118,7 @@ async function checkHairRuntime(detail, gender) {
         const bodyMaterial = model => model.model.getChildMeshes().find(mesh => mesh.skeleton).material
         assert.equal(bodyMaterial(models[0]), bodyMaterial(models[1]), 'Bodies in one scene share the prepared material')
         assert.equal(loads.get(`/models/human/${human}_head_1${suffix}`), 1)
-        const hairUrl = `/models/human/${human}_hair_1${gender === 'M' ? suffix : '.glb'}`
+        const hairUrl = `/models/human/${human}_hair_1${suffix}`
         assert.equal(loads.get(hairUrl), 1)
         assert.equal(type.mesh.subMeshes.length, 1)
         const hairStart = type.mesh.getVerticesData('characterHair').indexOf(1)
@@ -116,27 +126,37 @@ async function checkHairRuntime(detail, gender) {
         const packedStyles = Array.from({length: 4}, (_, style) => positionDeltas.filter((_, index) => index % 4 === style))
         for (const deltas of packedStyles) assert.ok(deltas.some(delta => delta !== 0x808080))
         assert.equal(new Set(packedStyles.map(deltas => deltas.join(','))).size, 4)
-        if (gender === 'M') {
-            assert.ok(type.mesh.getTotalIndices() / 3 <= {HIGH: 1500, MEDIUM: 950, LOW: 560}[detail])
-            const source = await readGlb('human_male_hair_1' + suffix)
-            try {
-                const hair = source.meshes.find(mesh => mesh.getTotalVertices())
-                const bounds = positions => core.extractMinAndMax(positions, 0, positions.length / 3)
-                const base = bounds(hair.getVerticesData('position'))
-                const styles = headHair.characterHairPresets.slice(1).map(({id}) => {
-                    const positions = hair.morphTargetManager.getTargetByName(id).getPositions()
-                    assert.equal(positions.length, hair.getTotalVertices() * 3)
-                    assert.ok(positions.every(Number.isFinite))
-                    return bounds(positions)
-                })
-                const [crop, long, swept, crest] = styles
-                assert.ok(crop.maximum.y < base.maximum.y && crop.minimum.y > base.minimum.y)
-                assert.ok(long.minimum.y < base.minimum.y, 'long hair reaches below the original nape')
+        assert.ok(type.mesh.getTotalIndices() / 3 <= {HIGH: 1500, MEDIUM: 950, LOW: 560}[detail])
+        const source = await readGlb(human + '_hair_1' + suffix)
+        try {
+            const hair = source.meshes.find(mesh => mesh.getTotalVertices())
+            const bounds = positions => core.extractMinAndMax(positions, 0, positions.length / 3)
+            const base = bounds(hair.getVerticesData('position'))
+            const styles = headHair.characterHairPresets.slice(1).map(({id}) => {
+                const positions = hair.morphTargetManager.getTargetByName(id).getPositions()
+                assert.equal(positions.length, hair.getTotalVertices() * 3)
+                assert.ok(positions.every(Number.isFinite))
+                return bounds(positions)
+            })
+            const [crop, long, swept, crest] = styles
+            assert.ok(crop.maximum.y < base.maximum.y && crop.minimum.y > base.minimum.y)
+            assert.ok(long.minimum.y < base.minimum.y, 'long hair reaches below the original nape')
+            if (gender === 'M') {
                 assert.ok(swept.minimum.x < -swept.maximum.x, 'side part is asymmetric')
                 assert.ok(crest.maximum.x - crest.minimum.x < (base.maximum.x - base.minimum.x) * 0.65)
-            } finally {
-                source.dispose()
+            } else {
+                const cut = hair.morphTargetManager.getTargetByName('sidePart').getPositions()
+                let left = Infinity, right = Infinity
+                for (let i = 0; i < cut.length; i += 3) {
+                    if (cut[i] < -0.15) left = Math.min(left, cut[i + 1])
+                    if (cut[i] > 0.15) right = Math.min(right, cut[i + 1])
+                }
+                assert.ok(Number.isFinite(right - left) && right - left > 0.2, 'one side falls well below the other')
+                assert.ok(crest.maximum.y > base.maximum.y, 'the bun rises above the bob')
+                assert.ok(crest.minimum.y > base.minimum.y, 'the bun leaves the neck exposed')
             }
+        } finally {
+            source.dispose()
         }
         const dormantType = await head.createCharacterHeadSource(scene, 1, gender, equipmentFitting.getCharacterHairFitting(scene, gender))
         const material = dormantType.mesh.material

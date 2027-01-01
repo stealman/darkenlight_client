@@ -335,6 +335,15 @@
     "suppressionDefense": "Obrany",
     "remainingDefense": "Zbývající obrana",
     "interference": "Interference",
+    "clothing": {
+      "title": "Základní oblečení",
+      "shirt": "Košile",
+      "trousers": "Kalhoty",
+      "custom": "Vlastní barva",
+      "reset": "Výchozí barvy",
+      "hint": "Barvy uvidíš na místech, která nezakrývá zbroj.",
+      "colors": ["Len", "Ořech", "Uhel", "Popel", "Mech", "Jedle", "Indigo", "Švestka", "Mořena", "Okr"]
+    },
     "resistances": {
       "title": "Elementální odolnosti",
       "fire": "Oheň",

@@ -335,6 +335,15 @@
     "suppressionDefense": "Defense",
     "remainingDefense": "Remaining Defense",
     "interference": "Interference",
+    "clothing": {
+      "title": "Base clothing",
+      "shirt": "Shirt",
+      "trousers": "Trousers",
+      "custom": "Custom color",
+      "reset": "Default colors",
+      "hint": "Colors show where clothing is visible under your armor.",
+      "colors": ["Linen", "Walnut", "Charcoal", "Ash", "Moss", "Pine", "Indigo", "Plum", "Madder", "Ochre"]
+    },
     "resistances": {
       "title": "Elemental resistances",
       "fire": "Fire",

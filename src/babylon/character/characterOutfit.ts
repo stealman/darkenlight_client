@@ -7,7 +7,8 @@ import { greavesStyles, greavesWeatheringSeed } from '@/babylon/item/codebook/gr
 import { EquipManager } from '@/babylon/item/equipManager'
 import { ActiveMeshFreezer } from '@/babylon/scene/activeMeshFreezer'
 import { getArmorPreviewWeathering } from './characterEquipmentFitting'
-import { createWardrobeSurface, getCharacterBodyMaterial } from './characterMaterial'
+import type { ClothingColors } from '@game/character/characterAppearance'
+import { addClothingDyes, createWardrobeSurface, getCharacterBodyMaterial, setClothingColors } from './characterMaterial'
 import { addCharacterEnvironment, CharacterEnvironment } from './characterEnvironment'
 import type { CharacterGender } from './characterAppearance'
 import type { GuardUniform } from '@game/npc/guardUniform'
@@ -135,6 +136,7 @@ function wardrobeMaterial(scene: Scene, style?: string, weathering?: ArmorWeathe
         `)
         ArmorWeathering.forGreaves(material, weathering, greavesWeatheringSeed)
     }
+    if (key !== 'wardrobe' && !maleRobe) addClothingDyes(material, 'wardrobe')
     addCharacterEnvironment(material)
     material.onBindObservable.add(mesh => {
         const offset = offsets.get(mesh as Mesh)
@@ -171,6 +173,10 @@ export class CharacterOutfit {
     constructor(private readonly mesh: Mesh, private readonly gender: CharacterGender) {
         this.selected = this.base = mesh.geometry!
         this.environment = CharacterEnvironment.forMesh(mesh)
+    }
+
+    setClothing(colors?: ClothingColors) {
+        setClothingColors(this.mesh, colors)
     }
 
     setBreastplate(covered: boolean) {
@@ -221,6 +227,7 @@ export class CharacterOutfit {
     }
 
     clear() {
+        this.setClothing()
         this.covered = false
         this.reset()
     }

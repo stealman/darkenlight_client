@@ -164,6 +164,7 @@ onMounted(async () => {
                     headTypeId: character?.headTypeId,
                     hairTypeId: character?.hairTypeId,
                     hairColorId: character?.hairColorId,
+                    clothing: character?.clothing,
                     equipSet: character?.equipSet,
                     gameTimeMs: Number.isFinite(character?.gameTimeMs) && character.gameTimeMs >= 0 ? character.gameTimeMs : 0,
                 }

@@ -8,6 +8,7 @@ export interface CharacterAppearanceData {
     headTypeId?: number
     hairTypeId?: number
     hairColorId?: number
+    clothing?: import('@game/character/characterAppearance').ClothingColors
 }
 
 export interface AwakeningResultData {

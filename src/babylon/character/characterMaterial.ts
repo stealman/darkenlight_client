@@ -1,7 +1,61 @@
-import { Color3, PBRMaterial, Scene, Texture } from '@babylonjs/core'
+import type { ClothingColors } from '@game/character/characterAppearance'
+import { type AbstractMesh, Color3, PBRMaterial, Scene, Texture } from '@babylonjs/core'
 import { PBRCustomMaterial } from '@babylonjs/materials'
 import type { CharacterGender } from './characterAppearance'
 import { addCharacterEnvironment } from './characterEnvironment'
+
+// The cloth map stores shirt and trouser coverage in RG and fabric shading in B.
+// Both halves also match the fixed body tiles at the top of the wardrobe atlas.
+export const clothingPalette = ['#bfa67f', '#584c40', '#44434a', '#81827a', '#556043', '#47655f', '#465979', '#725269', '#843f39', '#a16b3f']
+export const defaultClothing = {shirt: clothingPalette[0], trousers: clothingPalette[1]}
+const clothMap = new WeakMap<Scene, Texture>()
+const dyes = new WeakMap<AbstractMesh, {shirt: Color3, trousers: Color3}>()
+const dye = (hex: string) => Color3.FromHexString(hex).toLinearSpace()
+const undyed = {shirt: dye(defaultClothing.shirt), trousers: dye(defaultClothing.trousers)}
+
+export function setClothingColors(mesh: AbstractMesh, colors?: ClothingColors) {
+    if (colors) dyes.set(mesh, {shirt: dye(colors.shirt), trousers: dye(colors.trousers)})
+    else dyes.delete(mesh)
+}
+
+export function addClothingDyes(material: PBRCustomMaterial, layout: CharacterGender | 'wardrobe') {
+    const scene = material.getScene()
+    let map = clothMap.get(scene)
+    if (!map) {
+        map = new Texture('/models/human/clothing.png', scene, {invertY: false})
+        map.gammaSpace = false
+        map.wrapU = map.wrapV = Texture.CLAMP_ADDRESSMODE
+        clothMap.set(scene, map)
+    }
+    material.AddUniform('clothMap', 'sampler2D', map)
+    material.AddUniform('shirtDye', 'vec3', null)
+    material.AddUniform('trouserDye', 'vec3', null)
+    material.onBindObservable.add(mesh => {
+        const colors = dyes.get(mesh) ?? undyed
+        const effect = material.getEffect()
+        effect.setColor3('shirtDye', colors.shirt)
+        effect.setColor3('trouserDye', colors.trousers)
+    })
+    const uv = layout === 'wardrobe' ? 'vAlbedoUV * vec2(2.0, 4.0)'
+        : `vec2(vAlbedoUV.x * 0.5 + ${layout === 'F' ? '0.5' : '0.0'}, vAlbedoUV.y)`
+    material.Fragment_Before_Lights(`
+        ${layout === 'F' ? 'normalW = vec3(0.0, 1.0, 0.0);' : ''}
+        float coverage = 0.0;
+        #ifdef ALBEDO
+            vec2 clothUV = ${uv};
+            vec3 cloth = texture2D(clothMap, clothUV).rgb;
+            ${layout === 'wardrobe' ? 'cloth.rg *= float(max(clothUV.x, clothUV.y) < 1.0);' : ''}
+            coverage = cloth.r + cloth.g;
+            float shade = cloth.b * (255.0 / 158.0);
+            surfaceAlbedo = surfaceAlbedo * (1.0 - coverage)
+                + (shirtDye * cloth.r + trouserDye * cloth.g) * shade * shade;
+        #endif
+    `)
+    material.Fragment_Before_FinalColorComposition(`
+        finalEmissive = mix(finalEmissive, surfaceAlbedo * vEmissiveColor * vLightingIntensity.y, coverage);
+        ${material.CustomParts.Fragment_Before_FinalColorComposition ?? ''}
+    `)
+}
 
 const bodyMaterials = new WeakMap<Scene, Map<CharacterGender, PBRMaterial>>()
 
@@ -13,11 +67,12 @@ export function getCharacterBodyMaterial(scene: Scene, gender: CharacterGender):
     }
     let material = materials.get(gender)
     if (!material) {
-        if (gender === 'F') {
-            material = createCharacterMaterial(scene, 'human_female-body', '/models/human/human_female.png')
-        } else {
-            const skin = new PBRMaterial('human_male-body', scene)
-            material = createCharacterMaterial(scene, skin.name, '/models/human/human_male.jpg', skin)
+        const female = gender === 'F'
+        const skin = new PBRCustomMaterial(female ? 'human_female-body' : 'human_male-body', scene)
+        const texture = female ? 'human_female.png' : 'human_male.jpg'
+        material = createCharacterMaterial(scene, '/models/human/' + texture, skin)
+        addClothingDyes(skin, gender)
+        if (!female) {
             const normal = new Texture('/models/human/human_male_normal.png', scene, { invertY: false })
             normal.gammaSpace = false
             material.bumpTexture = normal
@@ -29,22 +84,11 @@ export function getCharacterBodyMaterial(scene: Scene, gender: CharacterGender):
 }
 
 // Shared colour and lighting settings for bodies and detachable heads.
-export function createCharacterMaterial(scene: Scene, name: string, albedoPath?: string,
-    material?: PBRMaterial): PBRMaterial {
-    if (!material) {
-        const skin = new PBRCustomMaterial(name, scene)
-        // These atlases already contain painted form shading. Give the separate
-        // body/head surfaces the same diffuse light response, while retaining
-        // scene light intensity, attenuation and shadow reception.
-        skin.Fragment_Before_Lights('normalW = vec3(0.0, 1.0, 0.0);')
-        material = skin
-    }
-    if (albedoPath) {
-        const texture = new Texture(albedoPath, scene, { invertY: false })
-        texture.hasAlpha = false
-        texture.gammaSpace = true
-        material.albedoTexture = texture
-    }
+export function createCharacterMaterial(scene: Scene, albedoPath: string, material: PBRMaterial): PBRMaterial {
+    const texture = new Texture(albedoPath, scene, { invertY: false })
+    texture.hasAlpha = false
+    texture.gammaSpace = true
+    material.albedoTexture = texture
     material.metallic = 0
     material.roughness = 1
     material.directIntensity = 0.5
@@ -66,7 +110,7 @@ export function createWardrobeSurface(scene: Scene, style?: string) {
     const name = fitted ? (mail ? 'mail' : 'plate') : style
     const material = new PBRCustomMaterial(armored || maleRobe ? 'wardrobe-' + name : 'wardrobe', scene)
     const atlas = fitted ? style + '-wardrobe' : maleRobe ? 'sun-robe-male' : 'wardrobe'
-    createCharacterMaterial(scene, material.name, `/models/human/${atlas}.jpg`, material)
+    createCharacterMaterial(scene, `/models/human/${atlas}.jpg`, material)
     if (armored) {
         // UV2 stays fixed when UV1 moves between material colours. Only the
         // metal needs the cuirass lighting. Keep skin and leather unchanged.

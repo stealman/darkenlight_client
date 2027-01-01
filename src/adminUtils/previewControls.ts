@@ -139,7 +139,7 @@ export function createEquipmentControls(container: HTMLElement) {
     })
 }
 
-export async function installHairControls(root: HTMLElement, model: CharacterModel) {
+export async function installAppearanceControls(root: HTMLElement, model: CharacterModel) {
     const [{ characterHairPresets }, { default: palette }] = await Promise.all([
         import('@/babylon/character/characterHeadHair'), import('@/babylon/character/hairPalette.json'),
     ])
@@ -147,7 +147,7 @@ export async function installHairControls(root: HTMLElement, model: CharacterMod
     const storageKey = `darkenlight.adminUtils.hairStyle.${gender}`
     const panel = document.createElement('details')
     panel.className = 'admin-utils__section'
-    panel.dataset.hairGender = gender
+    panel.dataset.appearanceGender = gender
     panel.open = true
     const title = document.createElement('summary')
     title.innerHTML = '<h2>Vlasy</h2>'
@@ -201,6 +201,49 @@ export async function installHairControls(root: HTMLElement, model: CharacterMod
         refresh()
         try { localStorage.setItem(storageKey, select.value) } catch { /* The preview also works without storage. */ }
     })
+    panel.after(await clothingPanel(model))
     refresh()
     return refresh
+}
+
+async function clothingPanel(model: CharacterModel) {
+    const { defaultClothing } = await import('@/babylon/character/characterMaterial')
+    const gender = model.parent.gender
+    const cloth = document.createElement('details')
+    cloth.className = 'admin-utils__section'
+    cloth.dataset.appearanceGender = gender
+    cloth.open = true
+    cloth.innerHTML = '<summary><h2>Základní oblečení</h2></summary>'
+    const clothing = {...defaultClothing}
+    for (const part of ['shirt', 'trousers'] as const) {
+        const key = `darkenlight.adminUtils.${part}.${gender}`
+        const field = document.createElement('label')
+        field.className = 'admin-utils__field'
+        field.textContent = part === 'shirt' ? 'Košile' : 'Kalhoty'
+        const picker = document.createElement('input')
+        picker.type = 'color'
+        picker.dataset.clothing = part
+        picker.value = defaultClothing[part]
+        try { picker.value = localStorage.getItem(key) || picker.value } catch { /* Optional preview preference. */ }
+        clothing[part] = picker.value
+        picker.oninput = () => {
+            clothing[part] = picker.value
+            model.outfit?.setClothing(clothing)
+            try { localStorage.setItem(key, picker.value) } catch { /* Optional preview preference. */ }
+        }
+        field.append(picker)
+        cloth.append(field)
+    }
+    const reset = document.createElement('button')
+    reset.type = 'button'
+    reset.textContent = 'Výchozí barvy'
+    reset.onclick = () => {
+        for (const picker of cloth.querySelectorAll('input')) {
+            picker.value = defaultClothing[picker.dataset.clothing as keyof typeof clothing]
+            picker.dispatchEvent(new Event('input'))
+        }
+    }
+    cloth.append(reset)
+    model.outfit?.setClothing(clothing)
+    return cloth
 }

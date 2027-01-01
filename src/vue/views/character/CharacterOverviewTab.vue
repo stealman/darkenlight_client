@@ -60,6 +60,7 @@
                     </div>
                 </div>
             </div>
+            <ClothingColors v-if="!member && myChar" :key="myChar.id" />
         </div>
     </div>
 </template>
@@ -73,6 +74,7 @@ import type { Item } from '@/data/items/item'
 import type { PartyMemberDetailsData } from '@/network/messageIfs'
 import { classIcon } from '@/gui/classIcon'
 import CharacterStatIcon from './CharacterStatIcon.vue'
+import ClothingColors from './ClothingColors.vue'
 import AttributeProgressValue from './AttributeProgressValue.vue'
 import { useI18n } from '@/i18n'
 import { CombatMath } from '@game/game/mechanics/combatMath'

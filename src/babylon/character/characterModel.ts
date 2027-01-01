@@ -202,6 +202,7 @@ export class CharacterModel implements EquipBearer {
                     mesh.material = material
                     if (mesh instanceof Mesh && mesh.skeleton && mesh.geometry) {
                         this.outfit = new CharacterOutfit(mesh, this.bodyGender)
+                        this.outfit.setClothing(this.parent.clothing)
                     }
                     mesh.receiveShadows = true
                     Lights.addShadowCaster(mesh, true, false, true)

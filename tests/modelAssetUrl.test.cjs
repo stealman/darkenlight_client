@@ -58,7 +58,8 @@ test('model LOD is scoped to its scene and uses available variants in developmen
         assert.equal(modelAssetUrl('/models/human/human_male.glb', game), manifest['/models/human/human_male_lod3.glb'])
         for (const lod of [2, 3]) {
             setSceneModelLod(game, lod)
-            for (const model of ['human/human_male_hair_1', 'human/human_male_head_1', 'equip/armors/plate-male-cuirass',
+            for (const model of ['human/human_male_hair_1', 'human/human_male_head_1',
+                'human/human_female_hair_1', 'human/human_female_head_1', 'equip/armors/plate-male-cuirass',
                 'equip/armors/plate-male-pauldron', 'equip/armors/plate-male-helmet',
                 'equip/armors/mail-male-cuirass', 'equip/armors/mail-male-pauldron', 'equip/armors/mail-male-helmet',
                 'equip/armors/male-armor-leather', 'equip/armors/female-armor-leather', 'equip/armors/pauldron-leather']) {
@@ -67,8 +68,6 @@ test('model LOD is scoped to its scene and uses available variants in developmen
                 assert.ok(variant, file)
                 assert.equal(modelAssetUrl(`${file}.glb`, game), variant)
             }
-            const femaleHair = '/models/human/human_female_hair_1.glb'
-            assert.equal(modelAssetUrl(femaleHair, game), manifest[femaleHair] ?? femaleHair)
         }
         for (const item of ['armors/helmet-leather', 'armors/male-leg-leather', 'armors/male-armor-plate',
             'weapons/swords/medieval-swords', 'weapons/axes/medieval-axes', 'weapons/maces/medieval-maces',

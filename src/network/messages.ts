@@ -7,6 +7,11 @@ export interface Message {
     d: any
 }
 
+export class ClothingColorsMsg implements Message {
+    t = 92
+    constructor(public d: import('@game/character/characterAppearance').ClothingColors) {}
+}
+
 export class LoginMsg {
     t: number = 1
     login: string

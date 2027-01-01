@@ -252,6 +252,7 @@ async function buildPreviews(signal: AbortSignal, gender: 'M' | 'F', saved?: Sav
             const character = new Character({
                 id: -9001-index, name: '', gender, x: position.x, z: 0, bsz: CHARACTER_COLLISION_WIDTH, cls: classKey, equipSet,
                 headTypeId: saved?.headTypeId, hairTypeId: hair.hairTypeId, hairColorId: hair.hairColorId,
+                clothing: saved?.clothing,
             }, false, position)
             characters.push(character)
             const model = new CharacterModel(character)

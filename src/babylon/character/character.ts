@@ -77,6 +77,7 @@ class Character implements Attackable, EffectTarget {
     headTypeId: number = 1
     hairTypeId: number = 1
     hairColorId: number = 1
+    clothing?: CharacterAppearanceData['clothing']
     nameDisplayTime: number = 0
     gameClass: GameClass = GameClasses.FIGHTER
     className: string = GameClasses.FIGHTER.key
@@ -175,6 +176,7 @@ class Character implements Attackable, EffectTarget {
         this.gender = resolveCharacterGender(data.gender)
         this.headTypeId = resolveCharacterHeadTypeId(data.headTypeId)
         Object.assign(this, resolveCharacterHairAppearance(data))
+        this.clothing = data.clothing
         this.isBot = data.bot === true
         this.godmode = myChar && data.godmode === true
         this.storyPose = data.storyPose

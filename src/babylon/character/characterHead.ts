@@ -84,11 +84,11 @@ export async function createCharacterHeadSource(scene: Scene, headTypeId: number
     const hairFile = `human_${genderName}_hair_1`
     const [head, hair] = await Promise.all([
         loadHeadGeometry(scene, definition.file),
-        loadHeadGeometry(scene, hairFile + '.glb', gender === 'M'),
+        loadHeadGeometry(scene, hairFile + '.glb', true),
     ])
     const mesh = new Mesh(`human-${genderName}-head${definition.id}`, scene)
     attachHeadHair(mesh, head, hair, characterHeadMatrix(definition.fitting), characterHeadMatrix(hairFitting),
-        '/models/human/' + definition.albedoFile, '/models/human/' + hairFile + '_atlas.png', hair.hairShapes)
+        '/models/human/' + definition.albedoFile, gender === 'F', hair.hairShapes!)
     mesh.receiveShadows = true
     mesh.alwaysSelectAsActiveMesh = true
     mesh.setEnabled(false)
