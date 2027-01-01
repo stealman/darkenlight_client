@@ -221,7 +221,14 @@ async function main() {
             const {loadRawArmorGeometry} = await import('/src/babylon/character/characterEquipmentFitting.ts')
             const item = [...EquipManager.equippedItems.values()].flatMap(set => [...set])
                 .find(item => item.type.id === modelId && item.parent.node?.isEnabled())
-            const expected = await loadRawArmorGeometry(item.type.mesh.getScene(), file)
+            const {Lights} = await import('/src/babylon/scene/lights.ts')
+            const torso = item.parent.equipSet.get('BODY') === item
+            const mesh = item.type.mesh
+            if (item.type.castsShadows !== torso || Lights.shadow.getShadowMap().renderList.includes(mesh) !== torso ||
+                Lights.actorStaticShadowCasters.has(mesh) !== torso || Lights.filteredPersonalShadowCasters.has(mesh) !== torso) {
+                throw new Error(`Unexpected shadow registration for ${file}`)
+            }
+            const expected = await loadRawArmorGeometry(mesh.getScene(), file)
             const actual = item.type.mesh.getVerticesData('position')
             if (actual.length !== expected.positions.length || actual.some((v, i) => Math.abs(v - expected.positions[i]) > 1e-6)) {
                 throw new Error(`Preview does not use ${file}`)
@@ -245,6 +252,14 @@ async function main() {
         await checkArmorGeometry(1000, 'plate-male-cuirass.glb')
         await checkArmorGeometry(1100, 'plate-male-helmet.glb')
         await checkArmorGeometry(1200, 'plate-male-pauldron.glb')
+        await page.locator('#adminUtilsArmorSet').selectOption('chain')
+        await checkArmorGeometry(2100, 'mail-male-helmet.glb')
+        await checkArmorGeometry(2200, 'mail-male-pauldron.glb')
+        const [maleMail] = await snapshot()
+        assert.match(maleMail.bodyAtlas, /mail-male-wardrobe\.jpg/)
+        assert.match(maleMail.texture, /mail-male-wardrobe\.jpg/)
+        assert.match(maleMail.normalTexture, /mail-male_normal\.png/)
+        await page.locator('#adminUtilsArmorSet').selectOption('plate')
         await page.getByRole('button', {name: 'Sundat pokrývku hlavy'}).click()
         assert.equal(await page.locator('[data-slot="head"]').inputValue(), '')
         const checkStyles = async style => {
@@ -258,6 +273,7 @@ async function main() {
         await maleColor.selectOption('10')
         await page.locator('[data-slot="body"]').selectOption('2000')
         const maleChainGeometry = await armorGeometry()
+        await checkArmorGeometry(2000, 'mail-male-cuirass.glb')
         await variant.selectOption('female')
         await waitForBody()
         let female = await snapshot()
@@ -326,6 +342,8 @@ async function main() {
         assert.match(mail.normalTexture, /mail_normal\.png/)
         await set.selectOption('chain')
         await checkArmorGeometry(2000, 'female-armor-chain.glb')
+        await checkArmorGeometry(2100, 'chain-coif.glb')
+        await checkArmorGeometry(2200, 'pauldron-chain.glb')
         await set.selectOption('leather')
         await material.selectOption({label: 'Dragon Leather'})
         await checkArmorGeometry(3000, 'female-armor-leather.glb')

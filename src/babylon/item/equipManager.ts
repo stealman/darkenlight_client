@@ -528,7 +528,7 @@ export class EquipItemType {
             Lights.addShadowCaster(this.mesh, true, false, false, true, (lightPosition, lightRangeSquared) => {
                 // Medium enables the shared batch outdoors when it contains
                 // the local player's weapon or shield.
-                if (Settings.isDetailLevelMedium() && !Lights.indoor && !this.hasLocalPlayerShadowEquipment()) {
+                if (Settings.isDetailLevelMedium() && !Lights.indoor && !this.hasOutdoorShadowCaster()) {
                     return false
                 }
                 const items = EquipManager.equippedItems.get(this)
@@ -549,7 +549,7 @@ export class EquipItemType {
         Lights.registerDynamicLightMesh(this.mesh)
     }
 
-    hasLocalPlayerShadowEquipment(): boolean {
+    hasOutdoorShadowCaster(): boolean {
         const items = EquipManager.equippedItems.get(this)
         if (items) {
             for (const item of items) {
@@ -561,7 +561,7 @@ export class EquipItemType {
 
     updateOutdoorShadows() {
         if (!Settings.isDetailLevelMedium() || !this.castsShadows || !this.mesh || this.sunShadowProxyTransform) return
-        const enabled = this.hasLocalPlayerShadowEquipment()
+        const enabled = this.hasOutdoorShadowCaster()
         if (enabled === this.sunShadowEnabled) return
         if (enabled) {
             Lights.shadow.addShadowCaster(this.mesh)

@@ -106,7 +106,7 @@ export async function createCharacterHeadSource(scene: Scene, headTypeId: number
     type.sunShadowEnabled = castsDetailedSunShadow
     Lights.registerDynamicLightMesh(mesh)
     Lights.addShadowCaster(mesh, true, false, false, true, (position, rangeSquared) => {
-        if (Settings.isDetailLevelMedium() && !Lights.indoor && !type.hasLocalPlayerShadowEquipment()) return false
+        if (Settings.isDetailLevelMedium() && !Lights.indoor && !type.hasOutdoorShadowCaster()) return false
         for (const item of EquipManager.equippedItems.get(type) ?? []) {
             if (Vector3.DistanceSquared(position, item.position) <= rangeSquared) return true
         }

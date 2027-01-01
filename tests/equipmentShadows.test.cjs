@@ -34,7 +34,7 @@ async function withEquipmentBatch(run) {
         '@babylonjs/core': core,
         '@/settings/settings': {Settings},
         '@/babylon/item/equipManager': {EquipManager},
-        '@/data/items/item': {isMagicWeaponModel: () => false},
+        '@/data/items/item': {isMagicWeaponModel: () => false, EquipSlotModelsCb: {CHAIN_PAULDRONS: {modelId: 2200}}},
         './characterModelEquipment': loadModule('babylon/character/characterModelEquipment.ts', {
             '@/babylon/item/equipManager': {EquipManager},
         }),
@@ -109,6 +109,24 @@ test('medium enables outdoor shadows for local hand models without splitting sha
         assert.equal(shadowCasters.has(source.mesh), false)
         assert.equal(source.mesh.isEnabled(), true)
         assert.equal(scene.meshes.length, meshCount)
+    }))
+
+test('medium keeps torso shadows for every visible wearer until the last instance leaves', () =>
+    withEquipmentBatch(({Settings, EquipManager, source, createModel, addItem, shadowCasters}) => {
+        Settings.setDetailLevel('MEDIUM')
+        const peer = addItem(createModel(false), 'BODY')
+        EquipManager.onFrame()
+        assert.ok(shadowCasters.has(source.mesh))
+        const mine = addItem(createModel(true), 'BODY')
+        EquipManager.onFrame()
+        assert.equal(source.mesh.thinInstanceCount, 2)
+        EquipManager.removeEquippedItem(mine)
+        EquipManager.onFrame()
+        assert.ok(shadowCasters.has(source.mesh))
+        EquipManager.removeEquippedItem(peer)
+        EquipManager.onFrame()
+        assert.equal(shadowCasters.has(source.mesh), false)
+        assert.equal(source.mesh.isEnabled(), false)
     }))
 
 test('changing loaded equipment offscreen keeps it out of the shared draw batch until the character returns', () =>

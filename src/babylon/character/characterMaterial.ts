@@ -57,14 +57,15 @@ export function createCharacterMaterial(scene: Scene, name: string, albedoPath?:
     return material
 }
 
-// The fitted male plate set shares one atlas across the body and all three attachments.
+// Each fitted set shares its atlas across the body and all three attachments.
 export function createWardrobeSurface(scene: Scene, style?: string) {
-    const mail = style === 'mail'
-    const malePlate = style === 'plate-male'
-    const armored = style === 'plate' || malePlate || mail || style === 'leather'
+    const mail = style === 'mail' || style === 'mail-male'
+    const fitted = style === 'plate-male' || style === 'mail-male'
+    const armored = style === 'plate' || fitted || mail || style === 'leather'
     const maleRobe = style === 'sun-robe-male'
-    const material = new PBRCustomMaterial(malePlate ? 'wardrobe-plate' : armored || maleRobe ? 'wardrobe-' + style : 'wardrobe', scene)
-    const atlas = malePlate ? 'plate-male-wardrobe' : maleRobe ? 'sun-robe-male' : 'wardrobe'
+    const name = fitted ? (mail ? 'mail' : 'plate') : style
+    const material = new PBRCustomMaterial(armored || maleRobe ? 'wardrobe-' + name : 'wardrobe', scene)
+    const atlas = fitted ? style + '-wardrobe' : maleRobe ? 'sun-robe-male' : 'wardrobe'
     createCharacterMaterial(scene, material.name, `/models/human/${atlas}.jpg`, material)
     if (armored) {
         // UV2 stays fixed when UV1 moves between material colours. Only the

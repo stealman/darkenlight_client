@@ -1,8 +1,9 @@
 import { Matrix, Mesh, Quaternion, SceneLoader, SerializationHelper, Vector3, VertexData } from '@babylonjs/core'
 import type { Scene } from '@babylonjs/core'
 import { PBRCustomMaterial } from '@babylonjs/materials'
-import { ArmorWeathering, chainSoot, type ArmorWeatheringSettings } from '@/babylon/item/armorWeathering'
+import { ArmorWeathering, type ArmorWeatheringSettings } from '@/babylon/item/armorWeathering'
 import type { EquipItem, EquipItemType, EquipModelModifier } from '@/babylon/item/equipManager'
+import { EquipItemSlots, EquipSlotModelsCb } from '@/data/items/item'
 import { modelAssetUrl } from '@/babylon/modelAssetUrl'
 import type { CharacterGender } from './characterAppearance'
 
@@ -18,7 +19,7 @@ interface EquipmentFitting {
 interface FittedEquipment {
     config: EquipmentFitting
     sources: Map<number, EquipItemType>
-    weatheringFor: (modelId: number) => ArmorWeatheringSettings | undefined
+    weathering?: ArmorWeatheringSettings
 }
 
 const scenes = new WeakMap<Scene, Map<CharacterGender, FittedEquipment>>()
@@ -70,11 +71,11 @@ export function getCharacterEquipmentSources(scene: Scene): EquipItemType[] {
     return [...(scenes.get(scene)?.values() ?? [])].flatMap(({sources}) => [...sources.values()])
 }
 
-export function getCharacterArmorWeathering(scene: Scene, gender: CharacterGender, modelId: number) {
-    return scenes.get(scene)?.get(gender)?.weatheringFor(modelId)
+export function getArmorPreviewWeathering(scene: Scene, gender: CharacterGender) {
+    return scenes.get(scene)?.get(gender)?.weathering
 }
 
-async function loadCharacterEquipmentFitting(scene: Scene, gender: CharacterGender, previewOverride?: ArmorWeatheringSettings) {
+async function loadCharacterEquipmentFitting(scene: Scene, gender: CharacterGender, weathering?: ArmorWeatheringSettings) {
     const url = gender === 'F' ? '/admin-utils/equipment-modifiers-female.json' : '/admin-utils/equipment-modifiers.json'
     const response = await fetch(url, { cache: 'no-store' })
     if (!response.ok) throw new Error('Could not load character equipment fitting')
@@ -83,9 +84,7 @@ async function loadCharacterEquipmentFitting(scene: Scene, gender: CharacterGend
         import('@/babylon/item/codebook/armorsModelsCb'), import('@/babylon/item/equipManager'),
         import('@/babylon/scene/lights'), import('@/settings/settings'), import('./characterMaterial'),
     ])
-    const { TEXTURED_ARMOR_ASSETS, ArmorModelsCb, LeatherArmorAssets, createLeatherArmorMaterial, malePlateFiles } = armor
-    const soot = !previewOverride && Settings.isDetalLevelHigh() ? chainSoot(() => Settings.isDetalLevelHigh()) : undefined
-    const weatheringFor = (id: number) => previewOverride ?? (soot && armor.chainArmorModels.has(id) ? soot : undefined)
+    const { TEXTURED_ARMOR_ASSETS, ArmorModelsCb, LeatherArmorAssets, createLeatherArmorMaterial, maleArmorFiles } = armor
     const fitted = new Set([...Object.keys(config.equipment), ...Object.keys(config.pauldrons)].map(Number))
     const sources = new Map<number, EquipItemType>()
     await Promise.all([...fitted].filter(id => id >= 1000).map(async id => {
@@ -95,28 +94,27 @@ async function loadCharacterEquipmentFitting(scene: Scene, gender: CharacterGend
         const femaleLeather = gender === 'F' && id === ArmorModelsCb.LEATHER_ARMOR_MALE.id
         const femaleFile = id === 1000 ? 'female-armor-plate.glb' : id === 2000 ? 'female-armor-chain.glb'
             : femaleLeather ? LeatherArmorAssets.female.modelFile : undefined
-        const malePlate = gender === 'M' ? malePlateFiles.get(id) : undefined
-        const fittedFile = gender === 'F' ? femaleFile : malePlate
+        const maleFile = gender === 'M' ? maleArmorFiles.get(id) : undefined
+        const fittedFile = gender === 'F' ? femaleFile : maleFile
         const data = await loadRawArmorGeometry(scene, fittedFile ?? asset.modelFile.split('?')[0])
         // Keep the existing normalized sources for monsters and ground items.
         const type = new EquipItemType(base.cbData)
         const mesh = new Mesh(`character-equipment-${gender}-${id}`, scene)
         data.applyToMesh(mesh)
-        if (malePlate) {
-            const plate = createWardrobeSurface(scene, 'plate-male')
-            plate.name = mesh.name
+        if (maleFile) {
+            const surface = createWardrobeSurface(scene, armor.chainArmorModels.has(id) ? 'mail-male' : 'plate-male')
+            surface.name = mesh.name
             // Mirroring the right pauldron reverses winding, not the outward normals.
-            plate.twoSidedLighting = false
-            plate.AddAttribute('uvc')
-            plate.Vertex_Definitions('attribute vec2 uvc;')
-            plate.Vertex_Before_PositionUpdated('uvUpdated += uvc * 0.25;')
-            mesh.material = plate
+            surface.twoSidedLighting = false
+            surface.AddAttribute('uvc')
+            surface.Vertex_Definitions('attribute vec2 uvc;')
+            surface.Vertex_Before_PositionUpdated('uvUpdated += uvc * 0.25;')
+            mesh.material = surface
         } else {
             mesh.material = femaleLeather
                 ? createLeatherArmorMaterial(scene, 'female-armor-leather', LeatherArmorAssets.female)
                 : base.mesh.material
         }
-        const weathering = weatheringFor(id)
         if (weathering) {
             const source = mesh.material as PBRCustomMaterial
             const shared = source === base.mesh.material
@@ -140,23 +138,26 @@ async function loadCharacterEquipmentFitting(scene: Scene, gender: CharacterGend
         mesh.alwaysSelectAsActiveMesh = true
         mesh.setEnabled(false)
         type.mesh = mesh
-        type.castsShadows = base.castsShadows
+        // A fitted BODY replaces the skinned torso. Only this character batch
+        // needs its silhouette in the actor shadow maps, not the pickup mesh.
+        const replacesTorso = EquipSlotModelsCb.getById(id)?.slot === EquipItemSlots.BODY
+        type.castsShadows = replacesTorso || base.castsShadows
         type.sunShadowEnabled = type.castsShadows && !Settings.isDetailLevelMedium()
         Lights.registerDynamicLightMesh(mesh)
         if (type.castsShadows) {
-            Lights.addShadowCaster(mesh, true, false, false, true, (position, rangeSquared) => {
-                if (Settings.isDetailLevelMedium() && !Lights.indoor && !type.hasLocalPlayerShadowEquipment()) return false
+            Lights.addShadowCaster(mesh, true, false, replacesTorso, true, (position, rangeSquared) => {
+                if (Settings.isDetailLevelMedium() && !Lights.indoor && !type.hasOutdoorShadowCaster()) return false
                 for (const item of EquipManager.equippedItems.get(type) ?? []) {
                     if (Vector3.DistanceSquared(position, item.position) <= rangeSquared) return true
                 }
                 return false
-            }, true, !Settings.isDetailLevelMedium())
+            }, true, type.sunShadowEnabled)
         }
         sources.set(id, type)
     }))
     let variants = scenes.get(scene)
     if (!variants) { variants = new Map(); scenes.set(scene, variants) }
-    variants.set(gender, { config, sources, weatheringFor })
+    variants.set(gender, { config, sources, weathering })
 }
 
 export function applyCharacterEquipmentFitting(scene: Scene, slot: string, item: EquipItem, gender: CharacterGender = 'M') {

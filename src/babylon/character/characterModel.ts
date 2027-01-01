@@ -10,7 +10,7 @@ import { MyPlayer } from '@/data/myPlayer'
 import { WorldDataManager } from '@/data/worldDataManager'
 import { EquipBearer, EquipItem, EquipManager } from '@/babylon/item/equipManager'
 import { BabylonUtils } from '@/babylon/utils'
-import { isMagicWeaponModel, WeaponCategories, WeaponTypes } from '@/data/items/item'
+import { EquipSlotModelsCb, isMagicWeaponModel, WeaponCategories, WeaponTypes } from '@/data/items/item'
 import type { Item } from '@/data/items/item'
 import { Utils } from '@/utils/utils'
 import { AudioUtils } from '@/babylon/audio/audioUtils'
@@ -332,11 +332,12 @@ export class CharacterModel implements EquipBearer {
 
     addEquippedItem(slot: string, item: EquipItem) {
         const modelId = item.type.id
-        const usesBodyFitting = slot === 'BODY' || slot === 'HEAD' || isLeatherArmorModelId(modelId) || isMagicWeaponModel(modelId)
-        // Metal shoulders, shields and ordinary weapons share the standard rig.
+        const usesBodyFitting = slot === 'BODY' || slot === 'HEAD' || modelId === EquipSlotModelsCb.CHAIN_PAULDRONS.modelId
+            || isLeatherArmorModelId(modelId) || isMagicWeaponModel(modelId)
+        // Plate shoulders, shields and ordinary weapons share the standard rig.
         const fittingGender = usesBodyFitting ? this.bodyGender : 'M'
         applyCharacterEquipmentFitting(this.node.getScene(), slot, item, fittingGender)
-        item.castsOutdoorShadow = this.parent.isMyChar() && (slot === 'WEAPON' || slot === 'SHIELD')
+        item.castsOutdoorShadow = slot === 'BODY' || (this.parent.isMyChar() && (slot === 'WEAPON' || slot === 'SHIELD'))
         this.equipSet.set(slot, item)
         // An equipment update may arrive after the character has left the viewport.
         if (this.parent.insideView || this.viewRequested) EquipManager.addEquippedItem(item)

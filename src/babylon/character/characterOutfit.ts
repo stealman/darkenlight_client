@@ -6,7 +6,7 @@ import { ArmorWeathering, type ArmorWeatheringSettings } from '@/babylon/item/ar
 import { greavesStyles, greavesWeatheringSeed } from '@/babylon/item/codebook/greaves'
 import { EquipManager } from '@/babylon/item/equipManager'
 import { ActiveMeshFreezer } from '@/babylon/scene/activeMeshFreezer'
-import { getCharacterArmorWeathering } from './characterEquipmentFitting'
+import { getArmorPreviewWeathering } from './characterEquipmentFitting'
 import { createWardrobeSurface, getCharacterBodyMaterial } from './characterMaterial'
 import { addCharacterEnvironment, CharacterEnvironment } from './characterEnvironment'
 import type { CharacterGender } from './characterAppearance'
@@ -200,13 +200,13 @@ export class CharacterOutfit {
             return false
         }
         this.selected = geometry
-        const weathering = outfit === 'equipment' && modelId ? getCharacterArmorWeathering(scene, this.gender, modelId) : undefined
-        const malePlate = style === 'plate' && this.gender === 'M'
-        this.selectedMaterial = wardrobeMaterial(scene, malePlate ? 'plate-male' : maleRobe ? 'sun-robe-male' : style, weathering)
+        const weathering = outfit === 'equipment' && modelId ? getArmorPreviewWeathering(scene, this.gender) : undefined
+        const fitted = (style === 'plate' || style === 'mail') && this.gender === 'M'
+        this.selectedMaterial = wardrobeMaterial(scene, fitted ? style + '-male' : maleRobe ? 'sun-robe-male' : style, weathering)
         this.updateMesh()
         if (outfit === 'equipment' && modelId) {
             const tile = EquipManager.getItemType(modelId)!.cbData.resolveMaterialAtlasIndex(materialIndex)
-            const columns = malePlate ? 4 : 8
+            const columns = fitted ? 4 : 8
             this.offset.set((tile % 4) / columns, (3 - Math.floor(tile / 4)) / columns)
         } else this.offset.set(robeTile >= 0 ? robeTile / (maleRobe ? 4 : 8) : 0, 0)
         offsets.set(this.mesh, this.offset)

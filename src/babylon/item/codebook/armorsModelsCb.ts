@@ -67,11 +67,13 @@ export const chainArmorModels = new Set([
     EquipSlotModelsCb.CHAIN_MAIL.modelId,
     EquipSlotModelsCb.CHAIN_COIF.modelId,
     EquipSlotModelsCb.CHAIN_PAULDRONS.modelId,
-    EquipSlotModelsCb.CHAIN_GREAVES.modelId,
 ])
 
 // Bind-space attachments. Drops and non-character wearers keep their normalized models.
-export const malePlateFiles = new Map<number, string>([
+export const maleArmorFiles = new Map<number, string>([
+    [EquipSlotModelsCb.CHAIN_MAIL.modelId, 'mail-male-cuirass.glb'],
+    [EquipSlotModelsCb.CHAIN_COIF.modelId, 'mail-male-helmet.glb'],
+    [EquipSlotModelsCb.CHAIN_PAULDRONS.modelId, 'mail-male-pauldron.glb'],
     [EquipSlotModelsCb.ARMOR_PLATE.modelId, 'plate-male-cuirass.glb'],
     [EquipSlotModelsCb.HELM.modelId, 'plate-male-helmet.glb'],
     [EquipSlotModelsCb.PAULDRONS_PLATE.modelId, 'plate-male-pauldron.glb'],

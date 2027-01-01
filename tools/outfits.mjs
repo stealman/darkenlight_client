@@ -198,11 +198,12 @@ class Tailor {
 
     // Tripo bind pose (+Z forward) to the human rig. Keep boots, greaves
     // and thighs rigid except for short blends across the three flex points.
-    armoredLegs(primitive, tileSize = 256) {
+    armoredLegs(primitive, fitted = false) {
         const first = this.data.POSITION.length / 3
-        const [tx, ty] = tiles[this.style]
-        const mail = this.style === 'mail'
-        const panels = mail && mailPanels(primitive)
+        const tileSize = fitted ? 512 : 256
+        const [tx, ty] = fitted ? [0, 1024] : tiles[this.style]
+        const legacyMail = this.style === 'mail' && !fitted
+        const panels = legacyMail && mailPanels(primitive)
         const f = this.female
         const knee = f ? 1.91 : 1.715
         const belt = this.style === 'leather' ? 3.58 : 3.49
@@ -223,7 +224,7 @@ class Tailor {
             const depth = (f ? 3.05 : 3.25) + 0.18 * hip
             const center = this.cx - (f ? 0.16 : 0) * clamp((0.8 - y) / 0.64)
             // The shorter mail boots place the ankle closer to the model origin.
-            const p = [center + (z + (mail ? 0.049 : 0.068)) * depth, height, -x * width]
+            const p = [center + (z + (legacyMail ? 0.049 : 0.068)) * depth, height, -x * width]
             const n = [nz / depth, ny / 3.45, -nx / width]
             const length = Math.hypot(...n)
             const sourceUV = get('TEXCOORD_0', i)
@@ -496,7 +497,7 @@ async function writeGreaves(style, primitive) {
 
 const wardrobeSource = async (name) => (await io.read('tools/' + name + '.glb')).getRoot().listMeshes()[0].listPrimitives()[0]
 const armor = { plate: await wardrobeSource('plate-legs'), mail: await wardrobeSource('chain-legs'), leather: await wardrobeSource('leather-legs') }
-const malePlate = await wardrobeSource('plate-legs-male')
+const fittedLegs = { plate: await wardrobeSource('plate-legs-male'), mail: await wardrobeSource('chain-legs-male') }
 const sunRobes = { female: await wardrobeSource('sun-robe'), male: await wardrobeSource('sun-robe-male') }
 await makeAtlas(armor, tiles, sunRobes)
 await MeshoptSimplifier.ready
@@ -509,9 +510,9 @@ for (const sex of ['male', 'female']) {
     for (const style of [...Object.keys(armor), 'tunic', 'sun-robe']) {
         const t = new Tailor(doc, sex === 'female', style)
         t.upper(src)
-        if (style === 'plate' && sex === 'male') {
+        if (sex === 'male' && fittedLegs[style]) {
             // The fitted set shares a larger tile with its three rigid pieces.
-            t.armoredLegs(malePlate, 512)
+            t.armoredLegs(fittedLegs[style], true)
         } else if (armor[style]) {
             t.armoredLegs(armor[style])
         } else {

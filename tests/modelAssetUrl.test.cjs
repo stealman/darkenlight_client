@@ -59,7 +59,9 @@ test('model LOD is scoped to its scene and uses available variants in developmen
         for (const lod of [2, 3]) {
             setSceneModelLod(game, lod)
             for (const model of ['human/human_male_hair_1', 'human/human_male_head_1', 'equip/armors/plate-male-cuirass',
-                'equip/armors/plate-male-pauldron', 'equip/armors/plate-male-helmet']) {
+                'equip/armors/plate-male-pauldron', 'equip/armors/plate-male-helmet',
+                'equip/armors/mail-male-cuirass', 'equip/armors/mail-male-pauldron', 'equip/armors/mail-male-helmet',
+                'equip/armors/male-armor-leather', 'equip/armors/female-armor-leather', 'equip/armors/pauldron-leather']) {
                 const file = `/models/${model}`
                 const variant = manifest[`${file}_lod${lod}.glb`]
                 assert.ok(variant, file)
@@ -68,7 +70,9 @@ test('model LOD is scoped to its scene and uses available variants in developmen
             const femaleHair = '/models/human/human_female_hair_1.glb'
             assert.equal(modelAssetUrl(femaleHair, game), manifest[femaleHair] ?? femaleHair)
         }
-        for (const item of ['armors/male-armor-plate', 'weapons/swords/medieval-swords', 'weapons/axes/medieval-axes', 'weapons/maces/medieval-maces', 'weapons/polearms/medieval-polearms', 'weapons/bows/medieval-bows', 'weapons/magic/medieval-magic']) {
+        for (const item of ['armors/helmet-leather', 'armors/male-leg-leather', 'armors/male-armor-plate',
+            'weapons/swords/medieval-swords', 'weapons/axes/medieval-axes', 'weapons/maces/medieval-maces',
+            'weapons/polearms/medieval-polearms', 'weapons/bows/medieval-bows', 'weapons/magic/medieval-magic']) {
             const equipment = `/models/equip/${item}`
             assert.ok(manifest[`${equipment}_lod2.glb`])
             assert.equal(modelAssetUrl(`${equipment}.glb?v=old`, game), manifest[`${equipment}_lod2.glb`])
@@ -81,12 +85,13 @@ test('model LOD is scoped to its scene and uses available variants in developmen
     }
 })
 
-test('male plate stays within the per-piece triangle limits at each detail level', () => {
+for (const style of ['plate', 'mail']) test(`male ${style} stays within the per-piece triangle limits at each detail level`, () => {
     for (const [piece, limits] of Object.entries({
-        cuirass: [1500, 950, 560], pauldron: [750, 475, 280], helmet: [552, 354, 205],
+        cuirass: [1500, 950, 560], pauldron: [750, 475, 280],
+        helmet: style === 'plate' ? [552, 354, 205] : [700, 440, 260],
     })) {
         for (const [level, suffix] of ['', '_lod2', '_lod3'].entries()) {
-            const file = `plate-male-${piece}${suffix}.glb`
+            const file = `${style}-male-${piece}${suffix}.glb`
             const data = fs.readFileSync(path.join(root, 'public/models/equip/armors', file))
             const gltf = JSON.parse(data.subarray(20, 20 + data.readUInt32LE(12)))
             const triangles = gltf.meshes.flatMap(mesh => mesh.primitives)

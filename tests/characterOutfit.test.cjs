@@ -59,7 +59,7 @@ for (const gender of ['M', 'F']) for (const suffix of ['', '_lod2', '_lod3']) {
             const {loadOutfits, CharacterOutfit} = loadTsWithStubs('src/babylon/character/characterOutfit.ts', {
                 ...deps, './characterMaterial': materials,
                 '@/babylon/item/codebook/greaves': loadTsWithStubs('src/babylon/item/codebook/greaves.ts', deps),
-                './characterEquipmentFitting': {getCharacterArmorWeathering: () => weathering},
+                './characterEquipmentFitting': {getArmorPreviewWeathering: () => weathering},
                 '@/babylon/item/armorWeathering': loadTsWithStubs('src/babylon/item/armorWeathering.ts', deps),
             })
             await loadOutfits(scene, gender)
@@ -101,16 +101,26 @@ for (const gender of ['M', 'F']) for (const suffix of ['', '_lod2', '_lod3']) {
                 if (modelId) {
                     const material = mesh.material
                     assert.equal(material.name, 'wardrobe-' + style)
-                    const malePlate = gender === 'M' && style === 'plate'
-                    const maps = malePlate ? 'plate-male' : style
-                    assert.equal(material.albedoTexture.name, '/models/human/' + (malePlate ? 'plate-male-wardrobe.jpg' : 'wardrobe.jpg'))
+                    const fitted = gender === 'M' && (style === 'plate' || style === 'mail')
+                    const maps = fitted ? style + '-male' : style
+                    assert.equal(material.albedoTexture.name, '/models/human/' + (fitted ? maps + '-wardrobe.jpg' : 'wardrobe.jpg'))
                     assert.equal(material.bumpTexture.name, '/models/human/' + maps + '_normal.png')
                     assert.equal(material.metallicTexture.name, '/models/human/' + maps + '_mr.png')
                     assert.equal(material.metallic, style === 'mail' ? 0.5 : 0.75)
                     const uv = mesh.getVerticesData('uv2')
                     assert.equal(uv.length, 2 * mesh.getTotalVertices())
                     assert.ok(uv.every(v => v >= 0 && v <= 1))
-                    if (style === 'mail') {
+                    if (fitted) {
+                        const atlas = mesh.getVerticesData('uv')
+                        let samples = 0
+                        for (let i = 0; i < atlas.length; i += 2) {
+                            if (atlas[i + 1] < 0.5) continue
+                            assert.ok(atlas[i] < 0.25 && atlas[i + 1] < 0.75)
+                            assert.ok(uv[i + 1] >= 16/512)
+                            samples++
+                        }
+                        assert.ok(samples > 0)
+                    } else if (style === 'mail') {
                         // Even the shared crotch seam must sample the ring strip,
                         // never the boot leather or the neutral skin strip.
                         const positions = mesh.getVerticesData('position')
@@ -134,7 +144,7 @@ for (const gender of ['M', 'F']) for (const suffix of ['', '_lod2', '_lod3']) {
                     outfit.apply('equipment', modelId, 7)
                     material.onBindObservable.notifyObservers(mesh)
                     material.getEffect = effect
-                    const columns = malePlate ? 4 : 8
+                    const columns = fitted ? 4 : 8
                     assert.deepEqual(tiles, [['garmentTile', 0, 0], ['garmentTile', 2/columns, 1/columns]])
                     assert.equal(mesh.material, material)
                 } else {
@@ -179,6 +189,10 @@ for (const gender of ['M', 'F']) for (const suffix of ['', '_lod2', '_lod3']) {
             outfit.setBreastplate(true)
             assertTorsoRemoved(mesh)
             assert.equal(mesh.material, chainMaterial)
+            if (gender === 'M') {
+                const limit = {'': 1500, _lod2: 1030, _lod3: 600}[suffix]
+                assert.ok(mesh.getTotalIndices() / 3 <= limit, 'Mail legs including exposed arms and neck')
+            }
             assert.ok(mesh.geometry.isVerticesDataPresent('uv2'))
             outfit.apply('equipment', 3300)
             assertTorsoRemoved(mesh)
