@@ -138,6 +138,21 @@ test('same-world area loading stops the player before chunks and stays covered u
     assert.equal(player.worldTransitionPending, false)
 })
 
+test('point movement respects fatigue and yields to manual steering', () => {
+    const {player, calls} = setupWorldMessages()
+    player.myChar = {
+        pos: {x: 10, z: 10}, moveToPoint(x, z, type) {calls.push([x, z, type])},
+        cancelPath() {calls.push('cancel path')}, inputAngle: null, getMoveType: () => 'W',
+        startMove(type, angle) {calls.push([type, angle])},
+    }
+    player.moveToPoint(11, 10)
+    player.moveToPoint(14, 10)
+    player.isTired = () => true
+    player.moveToPoint(14, 10)
+    player.startMove('R', .5)
+    assert.deepEqual(calls, [[11, 10, 'W'], [14, 10, 'R'], [14, 10, 'W'], 'cancel path', ['W', .5]])
+})
+
 test('teleport prompts stop movement and only send the preference on entry', async () => {
     const {player, processor, calls} = setupWorldMessages()
     player.myChar = {stopMovementLocally() {calls.push('stop')}}
@@ -147,6 +162,7 @@ test('teleport prompts stop movement and only send the preference on entry', asy
     assert.equal(player.teleportPrompt.value.area, 'Frostmere Ice Passage')
     assert.equal(player.teleportPrompt.value.warning, warning)
     player.startMove('W', 1)
+    player.moveToPoint(2, 3)
     assert.deepEqual(calls, ['cancel input', 'cancel packet', 'stop'])
     player.answerTeleport(false, true)
     player.answerTeleport(true, true)
@@ -175,7 +191,7 @@ test('world transition blocks held input and movement until destination data and
     game.started = true
     player.myChar = {id: 1, pos: {x: 96, y: 0, z: 82}, stopMovementLocally() {calls.push('stop')},
         startMove() {calls.push('move')}, stopMove() {calls.push('stop input')},
-        cancelCombatApproach() {calls.push('approach')}, getMoveAngle: () => null, getMoveType: () => null,
+        cancelCombatApproach() {calls.push('approach')}, cancelPath() {}, inputAngle: null, getMoveType: () => null,
         onFrame() {throw new Error('Movement tick ran before the destination was ready')}}
     player.worldId = 2
     let release
@@ -191,6 +207,7 @@ test('world transition blocks held input and movement until destination data and
     await Promise.resolve() // Finish covering the old world before NPC loading pauses the response.
     player.startCombatApproach({worldId: 1, id: 2, tp: 'M', range: 6, run: true})
     player.startMove('R', 0)
+    player.moveToPoint(2, 3)
     player.stopMove()
     player.onFrame(2, Date.now())
     assert.equal(calls.includes('move'), false)

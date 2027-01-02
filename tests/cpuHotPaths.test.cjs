@@ -338,14 +338,21 @@ test('an intermittent moving shadow samples the transform that rendered its map'
     assert.deepEqual(boundPositions, [10, 10, 11, 12])
 })
 
-test('personal shadow travel is measured from the last rendered frame and ignores inactive maps', () => {
+test('running preserves the personal shadow cadence and only the player samples the previous position', () => {
     const {Matrix, Observable, Vector3} = require('babylonjs')
+    const {PERSONAL_SHADOW_MAX_TRAVEL, intermittentShadowRefreshRate} = loadModule('babylon/scene/lighting/lightConfig.ts', {
+        '@babylonjs/core': require('babylonjs'),
+    })
     const position = new Vector3(110, 0, 40)
+    const parent = {getAbsolutePosition: () => position}
+    const player = {isDescendantOf: node => node === parent}
+    const npc = {isDescendantOf: () => false}
+    const offset = Vector3.Zero()
     let resets = 0
     const map = {refreshRate: 4, onBeforeRenderObservable: new Observable(), resetRefreshCounter: () => resets++}
     class ShadowGenerator {
         _initializeShadowMap() {}
-        getLight() {return {parent: {getAbsolutePosition: () => position}}}
+        getLight() {return {parent}}
         getTransformMatrix() {return Matrix.Identity()}
         getShadowMap() {return map}
         getDarkness() {return this.darkness}
@@ -355,23 +362,33 @@ test('personal shadow travel is measured from the last rendered frame and ignore
     })
     const shadow = new GameShadowGenerator()
     shadow.trackRenderedTransform = true
-    shadow.maxParentTravel = .06
+    shadow.maxParentTravel = PERSONAL_SHADOW_MAX_TRAVEL
     shadow.darkness = .1
     shadow._initializeShadowMap()
-    map.onBeforeRenderObservable.notifyObservers(0)
-    position.x += .05
-    shadow.refreshAfterMovement()
+    for (const fps of [20, 30, 45, 60, 120, 165]) {
+        map.refreshRate = intermittentShadowRefreshRate(fps, 0)
+        map.onBeforeRenderObservable.notifyObservers(0)
+        const x = position.x
+        for (let frame = 1; frame < map.refreshRate; frame++) {
+            position.x += 3.2 / fps
+            shadow.refreshAfterMovement()
+            assert.equal(shadow.getBodyShadowOffset(player, offset).x, x - position.x)
+            assert.equal(shadow.getBodyShadowOffset(npc, offset).lengthSquared(), 0)
+        }
+    }
     assert.equal(resets, 0)
-    position.z += .05
+    position.z += 1
     shadow.refreshAfterMovement()
     assert.equal(resets, 1)
     map.onBeforeRenderObservable.notifyObservers(0)
+    assert.equal(shadow.getBodyShadowOffset(player, offset).lengthSquared(), 0)
     shadow.refreshAfterMovement()
     shadow.darkness = 1
-    position.y += .1
+    position.y += 1
     shadow.refreshAfterMovement()
+    assert.equal(shadow.getBodyShadowOffset(player, offset).lengthSquared(), 0)
     assert.equal(resets, 1)
-    assert.equal(map.refreshRate, 4)
+    assert.equal(map.refreshRate, 5)
 })
 
 test('shadow cadence stays stable near a refresh threshold', () => {

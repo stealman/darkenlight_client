@@ -5,6 +5,39 @@ const {join} = require('node:path')
 const {loadTsWithStubs} = require('./loadTsWithStubs.cjs')
 const robeStyles = loadTsWithStubs('../../server/darkenlight_server/src/npc/npcRobe.ts')
 
+test('cached armor pose follows only the light owner and the currently equipped body type', () => {
+    const core = require('babylonjs')
+    const {registerBodyShadow, trackTorsoShadow} = loadTsWithStubs('src/babylon/character/characterMaterial.ts', {
+        '@babylonjs/core': core,
+    })
+    const light = {parent: {}}
+    const map = {onBeforeRenderObservable: new core.Observable()}
+    const shadow = {
+        backFaceCasters: new WeakSet(), getLight: () => light, getShadowMap: () => map, getDarkness: () => .1,
+    }
+    const type = {}
+    const world = core.Matrix.Translation(1, 2, 3)
+    const equipment = new Map([['BODY', {type, attachmentWorldMatrix: world}]])
+    registerBodyShadow({}, shadow, light.parent, equipment)
+    let pose, pivot
+    const material = {
+        onBindObservable: new core.Observable(), onDisposeObservable: new core.Observable(),
+        CustomParts: {}, Vertex_MainEnd() {},
+        AddUniform(name, kind, value) {if (kind === 'mat4') pose = value},
+        getEffect: () => ({setFloat4(name, ...values) {pivot = values}}),
+    }
+    trackTorsoShadow(material, shadow, type)
+    map.onBeforeRenderObservable.notifyObservers(0)
+    world.setTranslationFromFloats(4, 5, 6)
+    material.onBindObservable.notifyObservers()
+    assert.deepEqual(pose.getTranslation().asArray(), [1, 2, 3])
+    assert.deepEqual(pivot, [4, 5, 6, 1])
+    equipment.set('BODY', {type: {}, attachmentWorldMatrix: world})
+    map.onBeforeRenderObservable.notifyObservers(0)
+    material.onBindObservable.notifyObservers()
+    assert.deepEqual(pivot, [0, 0, 0, 0])
+})
+
 function assertTorsoRemoved(mesh) {
     const points = mesh.getVerticesData('position')
     const indices = mesh.getIndices()
@@ -95,6 +128,9 @@ for (const gender of ['M', 'F']) for (const suffix of ['', '_lod2', '_lod3']) {
                 const colors = {}
                 material.getEffect = () => ({
                     setVector2() {},
+                    setFloat3(key, x, y, z) {
+                        assert.deepEqual([key, x, y, z], ['bodyShadowOffset', 0, 0, 0])
+                    },
                     setColor3(key, value) { colors[key] = value.toGammaSpace().toHexString().toLowerCase() },
                 })
                 material.onBindObservable.notifyObservers(body)
@@ -159,7 +195,7 @@ for (const gender of ['M', 'F']) for (const suffix of ['', '_lod2', '_lod3']) {
                     const tiles = []
                     assert.deepEqual(boundColors(mesh), custom)
                     if (environment) assert.deepEqual(boundColors(other), materials.defaultClothing)
-                    material.getEffect = () => ({setColor3() {}, setVector2: (key, value) => tiles.push([key, value.x, value.y])})
+                    material.getEffect = () => ({setColor3() {}, setFloat3() {}, setVector2: (key, value) => tiles.push([key, value.x, value.y])})
                     material.onBindObservable.notifyObservers(mesh)
                     outfit.apply('equipment', modelId, 7)
                     material.onBindObservable.notifyObservers(mesh)

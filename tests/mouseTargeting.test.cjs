@@ -15,6 +15,10 @@ function fixture(t) {
     const npcs = new Map(), guards = new Map()
     const visibleNpcs = new Set(), visibleGuards = new Set()
     const surfaces = new Set()
+    const destinations = [], actions = []
+    const terrain = {currentCavern: {isSurfaceMesh: mesh => surfaces.has(mesh)}, sampleIndoorSurface: () => 0}
+    const player = {isDead: ref(false), moveToPoint: (x, z) => destinations.push({x, z}),
+        myChar: {pos: core.Vector3.Zero(), getMoveAngle: () => null, cancelPointMove() {}}}
     const pictureMode = ref(false)
     const story = {blocked: ref(false), interactionBlocked: ref(false), mineNestTargets: []}
     let examines = 0
@@ -31,13 +35,11 @@ function fixture(t) {
         '@/babylon/npc/npcManager': {NpcManager: {npcs, guards, visibleNpcs, visibleGuards}},
         '@/babylon/world/statics/staticsManager': {StaticsManager: {visibleStatics: []}},
         '@/babylon/world/statics/objects/campObjects': {StaticContainer: class {}, PlankPile: class {}},
-        '@/babylon/world/terrainManager': {TerrainManager: {
-            currentCavern: {isSurfaceMesh: mesh => surfaces.has(mesh)},
-            sampleIndoorSurface: () => 0,
-        }},
-        '@/data/myPlayer': {MyPlayer: {isDead: {value: false}, myChar: {pos: core.Vector3.Zero(), getMoveAngle: () => null}}},
+        '@/babylon/world/terrainManager': {TerrainManager: terrain},
+        '@/data/myPlayer': {MyPlayer: player},
         '@/gui/overlay/overlayManager': {OverlayManager: {targetSelected() {}, unselectTarget() {}}},
-        '@/gui/actionButtonsManager': {ActionButtonsManager: {isButtonToggled: () => false}},
+        '@/gui/actionButtonsManager': {ActionButtonsManager: {isButtonToggled: () => false,
+            onclickActionButton: index => actions.push([index, TargetingManager.selectedTarget?.id])}},
         '@/data/actions/characterActions': {CharacterActions: {}},
         '@/babylon/audio/audioManager': {AudioManager: {playGuiButtonClick() {}}},
         '@/data/storyManager': {StoryManager: story},
@@ -73,17 +75,96 @@ function fixture(t) {
         visibleActors.add(id)
         return npc
     }
-    const click = (x, y, z) => {
+    const click = (x, y, z, pointerType = 'mouse') => {
         scene.render()
         const screen = core.Vector3.Project(new core.Vector3(x, y, z), core.Matrix.Identity(), scene.getTransformMatrix(),
             camera.viewport.toGlobal(800, 600))
         scene.pointerX = screen.x
         scene.pointerY = screen.y
         scene.onPointerObservable.notifyObservers({type: core.PointerEventTypes.POINTERDOWN,
-            event: {pointerType: 'mouse', button: 0, buttons: 1, clientX: screen.x, clientY: screen.y}})
+            event: {pointerType, button: 0, buttons: 1, clientX: screen.x, clientY: screen.y}})
         return TargetingManager.selectedTarget?.id ?? null
     }
-    return {scene, surfaces, addMonster, addNpc, click, pictureMode, ground, story, buttons, get examines() {return examines}}
+    return {scene, camera, surfaces, addMonster, addNpc, click, pictureMode, ground, story, buttons,
+        destinations, actions, terrain, targeting: TargetingManager, get examines() {return examines}}
+}
+
+test('pressing the middle mouse button triggers the Space action once and prevents autoscroll', t => {
+    const {scene, buttons, story} = fixture(t)
+    let actions = 0, prevented = 0
+    buttons.clickFirstAvailableOpportunityButton = () => actions++
+    const event = {pointerType: 'mouse', button: 1, buttons: 4, preventDefault() {prevented++}}
+    const send = type => scene.onPointerObservable.notifyObservers({type, event})
+    send(core.PointerEventTypes.POINTERDOWN)
+    send(core.PointerEventTypes.POINTERUP)
+    assert.equal(actions, 1)
+    assert.equal(prevented, 1)
+    story.interactionBlocked.value = true
+    send(core.PointerEventTypes.POINTERDOWN)
+    assert.equal(actions, 1)
+})
+
+test('outdoor movement uses the nearest rendered terrain instance', t => {
+    const {scene, camera, surfaces, click, destinations, terrain} = fixture(t)
+    terrain.outdoorTerrain = terrain.currentCavern
+    terrain.currentCavern = null
+    scene.getEngine().getCaps().instancedArrays = true
+    camera.position.set(0, 7, -10)
+    camera.setTarget(core.Vector3.Zero())
+    const mesh = core.MeshBuilder.CreateGround('terrain', {width: 4, height: 4}, scene)
+    mesh.thinInstanceEnablePicking = true
+    mesh.thinInstanceAdd([core.Matrix.Translation(3, 0, 3), core.Matrix.Translation(3, 1, 1)])
+    surfaces.add(mesh)
+    click(2.5, 1, 1)
+    assert.equal(destinations.length, 1)
+    assert.ok(Math.abs(destinations[0].x - 2.5) < .001)
+    assert.ok(Math.abs(destinations[0].z - 1) < .001)
+})
+
+for (const input of ['mouse', 'touch']) {
+    test(input + ' on terrain uses the actual ground intersection and ignores empty space and actors', t => {
+        const {scene, camera, surfaces, click, destinations, addMonster} = fixture(t)
+        camera.position.set(0, 7, -10)
+        camera.setTarget(core.Vector3.Zero())
+        const floor = core.MeshBuilder.CreateGround('terrain', {width: 8, height: 8}, scene)
+        floor.isPickable = false
+        surfaces.add(floor)
+        click(1.25, 0, 2.45, input)
+        click(5, 0, 0, input)
+        addMonster(3, 0, 0)
+        assert.equal(click(0, 0, 0, input), 3)
+        assert.equal(destinations.length, 1)
+        assert.ok(Math.abs(destinations[0].x - 1.25) < .001)
+        assert.ok(Math.abs(destinations[0].z - 2.45) < .001)
+    })
+
+    test(input + ' fires slot one on every click on the selected monster, regardless of delay or selection source', t => {
+        t.mock.timers.enable({apis: ['setTimeout']})
+        const {click, addMonster, addNpc, actions, targeting} = fixture(t)
+        const first = addMonster(1, -2, 0)
+        addMonster(2, 0, 0)
+        addNpc(3, 2, 0, true)
+        const press = x => click(x, 0, 0, input)
+        assert.equal(press(-2), 1)
+        assert.equal(press(0), 2)
+        assert.deepEqual(actions, [])
+        assert.equal(press(0), 2)
+        assert.deepEqual(actions, [[1, 2]])
+        targeting.setSelectedTarget(first)
+        t.mock.timers.tick(2000)
+        assert.equal(press(-2), 1)
+        assert.deepEqual(actions, [[1, 2], [1, 1]])
+        t.mock.timers.tick(5000)
+        assert.equal(press(-2), 1)
+        assert.equal(targeting.selectedTarget, first)
+        press(0)
+        press(-4)
+        press(0)
+        press(2)
+        press(2)
+        assert.equal(targeting.selectedTarget, null)
+        assert.deepEqual(actions, [[1, 2], [1, 1], [1, 1], [1, 2]])
+    })
 }
 
 test('clicking the active quest remains selects them and requests examination', t => {

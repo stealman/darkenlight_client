@@ -115,6 +115,12 @@ export const Controller = {
             }
             if (touch) return
 
+            if (pointerInfo.type === PointerEventTypes.POINTERDOWN && event.button === 1) {
+                event.preventDefault()
+                GuiButtonsManager.clickFirstAvailableOpportunityButton()
+                return
+            }
+
             if (pointerInfo.type === PointerEventTypes.POINTERMOVE && event.buttons === 0
                 && GMManager.gmPanelVisible.value && GMManager.consumePointerMoveEvents) {
                 queueGmHover()

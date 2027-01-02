@@ -213,7 +213,7 @@ test('a short manual detour resumes pursuit but two tiles turn off pursuit for j
     const approaches = []
     let angle = null
     Object.assign(player.myChar, {
-        getMoveAngle: () => angle, stopMove() {angle = null},
+        getMoveAngle: () => angle, stopMove() {angle = null}, cancelPath: () => false,
         startCombatApproach: (...args) => approaches.push(args),
     })
     player.setAction(actions.AUTO_ATTACK.name, target)

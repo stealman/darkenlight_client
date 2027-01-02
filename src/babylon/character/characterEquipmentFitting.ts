@@ -1,5 +1,5 @@
 import { Matrix, Mesh, Quaternion, SceneLoader, SerializationHelper, Vector3, VertexData } from '@babylonjs/core'
-import type { Scene, ShadowGenerator } from '@babylonjs/core'
+import type { Scene } from '@babylonjs/core'
 import { PBRCustomMaterial } from '@babylonjs/materials'
 import { ArmorWeathering, chainSoot, type ArmorWeatheringSettings } from '@/babylon/item/armorWeathering'
 import type { EquipItem, EquipItemType, EquipModelModifier } from '@/babylon/item/equipManager'
@@ -80,7 +80,7 @@ async function loadCharacterEquipmentFitting(scene: Scene, gender: CharacterGend
     const response = await fetch(url, { cache: 'no-store' })
     if (!response.ok) throw new Error('Could not load character equipment fitting')
     const config: EquipmentFitting = await response.json()
-    const [armor, { EquipManager, EquipItemType, EquipItem }, { Lights }, { Settings }, { createFittedArmorMaterial, fittedArmorStyle }] = await Promise.all([
+    const [armor, { EquipManager, EquipItemType }, { Lights }, { Settings }, { createFittedArmorMaterial, fittedArmorStyle, trackTorsoShadow }] = await Promise.all([
         import('@/babylon/item/codebook/armorsModelsCb'), import('@/babylon/item/equipManager'),
         import('@/babylon/scene/lights'), import('@/settings/settings'), import('./characterMaterial'),
     ])
@@ -114,8 +114,9 @@ async function loadCharacterEquipmentFitting(scene: Scene, gender: CharacterGend
                 : base.mesh.material
         }
         const weathering = weatheringFor(id)
-        const plate = id === EquipSlotModelsCb.ARMOR_PLATE.modelId && Settings.isShadowsEnabled()
-        if (weathering || plate) {
+        const replacesTorso = EquipSlotModelsCb.getById(id)?.slot === EquipItemSlots.BODY
+        const trackPose = replacesTorso && style && Settings.isShadowsEnabled()
+        if (weathering || trackPose) {
             const source = mesh.material as PBRCustomMaterial
             const shared = source === base.mesh.material
             let material = shared ? fittedMaterials.get(source) : undefined
@@ -130,16 +131,7 @@ async function loadCharacterEquipmentFitting(scene: Scene, gender: CharacterGend
                     fittedMaterials.set(source, material)
                 }
                 if (weathering) ArmorWeathering.forEquipment(material, weathering, id, mesh.getBoundingInfo().boundingBox)
-                if (plate) {
-                    trackPlateShadow(material, Lights.personalShadow, () => {
-                        const root = Lights.personalLight.parent
-                        const items = EquipManager.equippedItems.get(type)
-                        if (!root || !items) return
-                        for (const item of items) {
-                            if (item instanceof EquipItem && item.parent.getMasterNode()?.parent === root) return item
-                        }
-                    })
-                }
+                if (trackPose) trackTorsoShadow(material, Lights.personalShadow, type)
             }
             mesh.material = material
         }
@@ -150,7 +142,6 @@ async function loadCharacterEquipmentFitting(scene: Scene, gender: CharacterGend
         type.mesh = mesh
         // A fitted BODY replaces the skinned torso. Only this character batch
         // needs its silhouette in the actor shadow maps, not the pickup mesh.
-        const replacesTorso = EquipSlotModelsCb.getById(id)?.slot === EquipItemSlots.BODY
         if (replacesTorso) Lights.personalShadow?.backFaceCasters?.add(mesh)
         type.castsShadows = replacesTorso || base.castsShadows
         type.sunShadowEnabled = type.castsShadows && !Settings.isDetailLevelMedium()
@@ -169,51 +160,6 @@ async function loadCharacterEquipmentFitting(scene: Scene, gender: CharacterGend
     let variants = scenes.get(scene)
     if (!variants) { variants = new Map(); scenes.set(scene, variants) }
     variants.set(gender, { config, sources, weatheringFor })
-}
-
-// The lower plates overlap in light space. When the personal shadow map skips a
-// frame, sample the same rigid pose that was drawn into it, even mid-stride.
-function trackPlateShadow(material: PBRCustomMaterial, shadow: ShadowGenerator, findPlayer: () => EquipItem | undefined) {
-    const pose = Matrix.Identity()
-    const map = shadow.getShadowMap()
-    if (!map) return
-    let currentPose: Matrix | undefined
-    const capture = map.onBeforeRenderObservable.add(() => {
-        currentPose = findPlayer()?.attachmentWorldMatrix ?? undefined
-        if (currentPose) pose.copyFrom(currentPose)
-    })
-    material.onDisposeObservable.addOnce(() => map.onBeforeRenderObservable.remove(capture))
-    material.AddUniform('plateShadowPose', 'mat4', pose)
-    material.AddUniform('platePivot', 'vec4', null)
-    material.onBindObservable.add(() => {
-        // Match the exact float32 translation of this thin instance, leaving other wearers alone.
-        const m = currentPose?.m
-        const effect = material.getEffect()
-        if (m && shadow.getDarkness() < 1) effect.setFloat4('platePivot', m[12], m[13], m[14], 1)
-        else effect.setFloat4('platePivot', 0, 0, 0, 0)
-    })
-    const project = (slot: number) => `
-        vPositionFromLight${slot} = lightMatrix${slot} * savedPosition;
-        #ifdef USE_REVERSE_DEPTHBUFFER
-            vDepthMetric${slot} = (-vPositionFromLight${slot}.z + light${slot}.depthValues.x) / light${slot}.depthValues.y;
-        #else
-            vDepthMetric${slot} = (vPositionFromLight${slot}.z + light${slot}.depthValues.x) / light${slot}.depthValues.y;
-        #endif
-    `
-    // The personal spot is the first light indoors and follows the sun outdoors.
-    material.Vertex_MainEnd(`
-        ${material.CustomParts.Vertex_MainEnd ?? ''}
-        #if defined(THIN_INSTANCES) && defined(SHADOWS)
-            if (all(equal(world3, platePivot))) {
-                vec4 savedPosition = world * plateShadowPose * vec4(position, 1.0);
-                #if defined(SPOTLIGHT0) && defined(SHADOW0)
-                    ${project(0)}
-                #elif defined(DIRLIGHT0) && defined(SPOTLIGHT1) && defined(SHADOW1)
-                    ${project(1)}
-                #endif
-            }
-        #endif
-    `)
 }
 
 export function applyCharacterEquipmentFitting(scene: Scene, slot: string, item: EquipItem, gender: CharacterGender = 'M') {

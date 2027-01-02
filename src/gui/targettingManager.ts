@@ -65,18 +65,24 @@ function hitMesh(ray: Ray, mesh: AbstractMesh, maxDistance: number, opaqueCavern
     return distance
 }
 
-function isTerrainBlocking(scene: Scene, ray: Ray, distance: number): boolean {
+function terrainDistance(scene: Scene, ray: Ray, limit = ray.length): number {
     const cavern = TerrainManager.currentCavern
     const terrain = cavern ?? TerrainManager.outdoorTerrain
     const hits = terrain && scene.multiPickWithRay(ray, mesh => mesh.isEnabled() && mesh.isVisible
         && !!mesh.subMeshes?.length && terrain.isSurfaceMesh(mesh))
-    return hits?.some(hit => {
+    let distance = limit
+    for (const hit of hits ?? []) {
         const mesh = hit.pickedMesh
-        if (!mesh || hit.subMeshId < 0 || hit.distance >= distance) return false
+        if (!mesh || hit.subMeshId < 0 || hit.distance >= distance) continue
         // Revealed faces and solid rock can share one cavern mesh.
-        return !cavern || mesh.subMeshes[hit.subMeshId]?.materialIndex === 0
-            || hitMesh(ray, mesh, distance, true) < distance
-    }) ?? false
+        distance = !cavern || mesh.subMeshes[hit.subMeshId]?.materialIndex === 0
+            ? hit.distance : Math.min(distance, hitMesh(ray, mesh, distance, true))
+    }
+    return distance
+}
+
+function isTerrainBlocking(scene: Scene, ray: Ray, distance: number): boolean {
+    return terrainDistance(scene, ray, distance) < distance
 }
 
 function pointerNearMeshBounds(mesh: AbstractMesh, viewport: Viewport): boolean {
@@ -405,14 +411,25 @@ export const TargetingManager = {
                 target = pickActorNearPointer(scene, ray)
             }
         }
-        if (target != null) {
-            if (target === this.selectedTarget || target === myChar) {
-                this.clearSelectionOnClick()
-                return
+        if (!target) {
+            if (scene && myChar) {
+                const distance = terrainDistance(scene, ray)
+                if (distance < ray.length) MyPlayer.moveToPoint(ray.origin.x + distance * ray.direction.x,
+                    ray.origin.z + distance * ray.direction.z)
             }
-            this.setSelectedTarget(target)
-            AudioManager.playGuiButtonClick()
+            return
         }
+        if (target === this.selectedTarget && MonsterManager.monsters.get(target.id) === target) {
+            myChar.cancelPointMove()
+            ActionButtonsManager.onclickActionButton(1)
+            return
+        }
+        if (target === myChar || target === this.selectedTarget) {
+            this.clearSelectionOnClick()
+            return
+        }
+        this.setSelectedTarget(target)
+        AudioManager.playGuiButtonClick()
     },
 
     setSelectedTarget(target: Targetable, allowAutoAttack: boolean = true) {

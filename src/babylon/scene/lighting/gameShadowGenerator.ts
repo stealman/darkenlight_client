@@ -46,6 +46,17 @@ export class GameShadowGenerator extends ShadowGenerator {
         return (this.getLight().parent as TransformNode | null)?.getAbsolutePosition()
     }
 
+    // Sample the cached map at the player's previous position. Other actors
+    // and the scenery still use the original world-space projection.
+    getBodyShadowOffset(mesh: AbstractMesh, offset: Vector3) {
+        const parent = this.getLight().parent as TransformNode | null
+        if (parent && this.renderedOrigin && this.getDarkness() < 1
+            && (this.getShadowMap()?.refreshRate ?? 0) > 1 && mesh.isDescendantOf(parent)) {
+            return this.renderedOrigin.subtractToRef(parent.getAbsolutePosition(), offset)
+        }
+        return offset.setAll(0)
+    }
+
     refreshAfterMovement() {
         const limit = this.maxParentTravel
         if (limit == null || !this.renderedOrigin || this.getDarkness() === 1) return

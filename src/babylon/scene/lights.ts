@@ -34,6 +34,7 @@ import {
     PERSONAL_LIGHT_POSITION,
     PERSONAL_LIGHT_X_OFFSET,
     PERSONAL_LIGHT_Z_OFFSET,
+    PERSONAL_SHADOW_MAX_TRAVEL,
     PLAYER_LIGHT_DIRECTION,
     PLAYER_LIGHT_TURN_SPEED,
 } from '@/babylon/scene/lighting/lightConfig'
@@ -172,8 +173,7 @@ export const Lights = {
             const personalShadow = this.personalShadow = new GameShadowGenerator(Settings.detailLevel.shadowQuality == 2 ? 2048 : 1024, this.personalLight, false)
             personalShadow.trackRenderedTransform = true
             personalShadow.backFaceCasters = new WeakSet<AbstractMesh>()
-            // Allow one running step at 60 FPS before the cached silhouette falls too far behind.
-            personalShadow.maxParentTravel = 0.06
+            personalShadow.maxParentTravel = PERSONAL_SHADOW_MAX_TRAVEL
             // A 156-degree projection spreads the PCF kernel over a wider patch of
             // ground while keeping the dim outer edge of the light out of the map.
             this.personalLight.shadowAngleScale = (156 * Math.PI / 180) / this.personalLight.angle

@@ -32,7 +32,7 @@ import { cavernTerrainForType } from '@game/world/cavernTerrain'
 import type { StaticObject } from '@/babylon/world/statics/objects/baseStaticObject'
 import { CharacterActions } from '@/data/actions/characterActions'
 import { characterHeadMatrix, getCharacterHeadType, loadCharacterHead } from './characterHead'
-import { getCharacterBodyMaterial } from './characterMaterial'
+import { getCharacterBodyMaterial, registerBodyShadow } from './characterMaterial'
 import { CharacterOutfit } from './characterOutfit'
 import { setCharacterHairAppearance } from './characterHair'
 import { worldLoading } from '@/gui/worldLoading'
@@ -204,7 +204,7 @@ export class CharacterModel implements EquipBearer {
                         this.outfit.setClothing(this.parent.clothing)
                     }
                     mesh.receiveShadows = true
-                    Lights.personalShadow?.backFaceCasters?.add(mesh)
+                    registerBodyShadow(mesh, Lights.personalShadow, this.node, this.equipSet)
                     Lights.addShadowCaster(mesh, true, false, true)
                     Lights.registerActorLightMesh(mesh)
                 })

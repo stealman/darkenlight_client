@@ -21,6 +21,15 @@ import { Lights } from '@/babylon/scene/lights'
 // This absorbs the client/server movement tick offset when sliding along cliffs.
 const TERRAIN_COLLISION_MARGIN = 0.2
 
+// Include the exact tile axes, even when the requested heading is slightly off-axis.
+const SLIDE_DIRECTIONS = Array.from({length: 16}, (_, i) => {
+    const angle = i * Math.PI / 8
+    return {angle, x: i % 8 === 4 ? 0 : Math.cos(angle), z: i % 8 === 0 ? 0 : -Math.sin(angle)}
+})
+
+export type SlideDirection = typeof SLIDE_DIRECTIONS[number]
+export type CornerStep = {direction: SlideDirection, remaining: number, next?: CornerStep}
+
 function distanceSquaredXZ(x: number, z: number, otherX: number, otherZ: number): number {
     const dx = x - otherX, dz = z - otherZ
     return dx * dx + dz * dz
@@ -286,29 +295,94 @@ export const Utils = {
         return null
     },
 
-    getAlternateMovementPos(charBoxSize: number, moveAngle: number, charX: number, charZ: number, tgtPosX: number, tgtPosZ: number, speed: number, timeRate: number): Vector3 | null {
-        const plusTgtPosX = charX + Math.cos(moveAngle + Math.PI / 1.5) * speed * timeRate
-        const plusTgtPosZ = charZ - Math.sin(moveAngle + Math.PI / 1.5) * speed * timeRate
-        const plusTgtPointDistance = Math.sqrt(distanceSquaredXZ(plusTgtPosX, plusTgtPosZ, tgtPosX, tgtPosZ))
-
-        const minusTgtPosX = charX + Math.cos(moveAngle - Math.PI / 1.5) * speed * timeRate
-        const minusTgtPosZ = charZ - Math.sin(moveAngle - Math.PI / 1.5) * speed * timeRate
-        const minusTgtPointDistance = Math.sqrt(distanceSquaredXZ(minusTgtPosX, minusTgtPosZ, tgtPosX, tgtPosZ))
-
-        const origin = new Vector3(charX, 0, charZ)
-        const plusTarget = new Vector3(plusTgtPosX, 0, plusTgtPosZ)
-        const minusTarget = new Vector3(minusTgtPosX, 0, minusTgtPosZ)
-        const plusMovePossible = !Utils.isMovementCollision(charBoxSize, origin, plusTarget)
-        const minusMovePossible = !Utils.isMovementCollision(charBoxSize, origin, minusTarget)
-
-        if (plusMovePossible && (plusTgtPointDistance <= minusTgtPointDistance || !minusMovePossible)) {
-            return plusTarget
+    findSlideDirection(size: number, origin: Vector3, probe: Vector3, dx: number, dz: number, step: number) {
+        // Prefer a full-speed tangent that makes progress in the requested direction.
+        // Check a little beyond this frame so a tiny gap doesn't win over a clear slide.
+        let best: SlideDirection | null = null
+        let progress = 0.18
+        for (const dir of SLIDE_DIRECTIONS) {
+            const forward = dx * dir.x + dz * dir.z
+            if (forward <= progress) continue
+            probe.set(origin.x + dir.x * step, 0, origin.z + dir.z * step)
+            if (this.isMovementCollision(size, origin, probe)) continue
+            if (step < .25) {
+                probe.set(origin.x + dir.x * .25, 0, origin.z + dir.z * .25)
+                if (this.isMovementCollision(size, origin, probe)) continue
+            }
+            best = dir
+            progress = forward
         }
+        if (best) return best
 
-        if (minusMovePossible && (minusTgtPointDistance < plusTgtPointDistance || !plusMovePossible)) {
-            return minusTarget
+        // Head-on contact: only sidestep if we can see a way past the lip.
+        // Compare both sides and avoid drifting along a continuous wall.
+        const side = new Vector3()
+        let shortest = 1.8
+        for (const dir of SLIDE_DIRECTIONS) {
+            const forward = dx * dir.x + dz * dir.z
+            // An inside corner may require a short step against the input along a tile edge.
+            if (forward > .2 || forward < -.5 || (forward < -.2 && dir.x !== 0 && dir.z !== 0)) continue
+            side.copyFrom(origin)
+            for (let distance = .15; distance < shortest; distance += .15) {
+                probe.set(origin.x + dir.x * distance, 0, origin.z + dir.z * distance)
+                if (this.isMovementCollision(size, side, probe)) break
+                side.copyFrom(probe)
+                probe.set(side.x + dx * .35, 0, side.z + dz * .35)
+                if (this.isMovementCollision(size, side, probe)) continue
+                // Backing away from a solid wall must not look like an opening.
+                if (forward < 0) {
+                    const reach = .35 - distance * forward
+                    probe.set(side.x + dx * reach, 0, side.z + dz * reach)
+                    if (this.isMovementCollision(size, side, probe)) continue
+                }
+                best = dir
+                shortest = distance
+                break
+            }
         }
-        return null
+        return best
+    },
+
+    // At a concave corner neither a forward step nor a single slide may be possible.
+    // Only back out if the whole turn is clear and the held heading leads past the corner.
+    findCornerDetour(size: number, origin: Vector3, dx: number, dz: number): CornerStep | undefined {
+        if (Math.min(Math.abs(dx), Math.abs(dz)) < .15) return
+        const from = origin.clone(), to = origin.clone()
+        const x = dx > 0 ? 0 : 8, z = dz > 0 ? 12 : 4
+        let best: CornerStep | undefined
+        let shortest = 2
+        for (const axis of [x, z]) {
+            const across = SLIDE_DIRECTIONS[axis]
+            const back = SLIDE_DIRECTIONS[((axis === x ? z : x) + 8) % 16]
+            const recovery = Math.abs(axis === x ? dz : dx)
+            for (let retreat = .1; retreat <= .8 && retreat < shortest; retreat += .1) {
+                const bx = origin.x + back.x * retreat, bz = origin.z + back.z * retreat
+                from.set(bx - back.x * .1, 0, bz - back.z * .1)
+                to.set(bx, 0, bz)
+                if (this.isMovementCollision(size, from, to)) break
+                for (let travel = .1; travel + retreat < shortest; travel += .1) {
+                    from.set(bx + across.x * (travel - .1), 0, bz + across.z * (travel - .1))
+                    to.set(bx + across.x * travel, 0, bz + across.z * travel)
+                    if (this.isMovementCollision(size, from, to)) break
+                    if (travel < .3) continue
+                    const steps = Math.ceil(Math.max(.4, (retreat + .1) / recovery) / .1)
+                    let clear = true
+                    for (let i = 0; i < steps; i++) {
+                        from.copyFrom(to)
+                        to.set(from.x + dx * .1, 0, from.z + dz * .1)
+                        if (this.isMovementCollision(size, from, to)) {
+                            clear = false
+                            break
+                        }
+                    }
+                    if (!clear) continue
+                    shortest = travel + retreat
+                    best = {direction: back, remaining: retreat, next: {direction: across, remaining: travel}}
+                    break
+                }
+            }
+        }
+        return best
     },
 
     getAngleBetweenPoints(src: Vector3, tgt: Vector3): number {

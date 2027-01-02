@@ -1,6 +1,8 @@
 import type { ClothingColors } from '@game/character/characterAppearance'
-import { type AbstractMesh, Color3, PBRMaterial, Scene, Texture } from '@babylonjs/core'
+import { type AbstractMesh, Color3, Matrix, type Node, PBRMaterial, Scene, Texture, Vector3 } from '@babylonjs/core'
 import { PBRCustomMaterial } from '@babylonjs/materials'
+import type { EquipItem, EquipItemType } from '@/babylon/item/equipManager'
+import type { GameShadowGenerator } from '@/babylon/scene/lighting/gameShadowGenerator'
 import type { CharacterGender } from './characterAppearance'
 import { addCharacterEnvironment } from './characterEnvironment'
 
@@ -18,6 +20,69 @@ export function setClothingColors(mesh: AbstractMesh, colors?: ClothingColors) {
     else dyes.delete(mesh)
 }
 
+const project = (slot: number) => `
+    vPositionFromLight${slot} = lightMatrix${slot} * savedPosition;
+    #ifdef USE_REVERSE_DEPTHBUFFER
+        vDepthMetric${slot} = (-vPositionFromLight${slot}.z + light${slot}.depthValues.x) / light${slot}.depthValues.y;
+    #else
+        vDepthMetric${slot} = (vPositionFromLight${slot}.z + light${slot}.depthValues.x) / light${slot}.depthValues.y;
+    #endif
+`
+// The personal spot is the first light indoors and follows the sun outdoors.
+const personalShadowProjection = `
+    #if defined(SPOTLIGHT0) && defined(SHADOW0)
+        ${project(0)}
+    #elif defined(DIRLIGHT0) && defined(SPOTLIGHT1) && defined(SHADOW1)
+        ${project(1)}
+    #endif
+`
+
+const bodyShadows = new WeakMap<AbstractMesh, GameShadowGenerator>()
+
+// Resolve the light owner directly, without scanning every wearer on each map update.
+const equipmentByRoot = new WeakMap<Node, ReadonlyMap<string, EquipItem>>()
+
+export function registerBodyShadow(mesh: AbstractMesh, shadow: GameShadowGenerator, root: Node, equipment: ReadonlyMap<string, EquipItem>) {
+    if (!shadow?.backFaceCasters) return
+    shadow.backFaceCasters.add(mesh)
+    bodyShadows.set(mesh, shadow)
+    equipmentByRoot.set(root, equipment)
+}
+
+// The waist can shadow itself mid-stride. When the personal shadow map skips a
+// frame, sample the same rigid pose that was drawn into it, including its rotation.
+export function trackTorsoShadow(material: PBRCustomMaterial, shadow: GameShadowGenerator, type: EquipItemType) {
+    const pose = Matrix.Identity()
+    const map = shadow.getShadowMap()
+    if (!map) return
+    let currentPose: Matrix | undefined
+    const capture = map.onBeforeRenderObservable.add(() => {
+        const root = shadow.getLight().parent
+        const torso = root && equipmentByRoot.get(root)?.get('BODY')
+        currentPose = torso?.type === type ? torso.attachmentWorldMatrix ?? undefined : undefined
+        if (currentPose) pose.copyFrom(currentPose)
+    })
+    material.onDisposeObservable.addOnce(() => map.onBeforeRenderObservable.remove(capture))
+    material.AddUniform('torsoShadowPose', 'mat4', pose)
+    material.AddUniform('torsoPivot', 'vec4', null)
+    material.onBindObservable.add(() => {
+        // Match the exact float32 translation of this thin instance, leaving other wearers alone.
+        const m = currentPose?.m
+        const effect = material.getEffect()
+        if (m && shadow.getDarkness() < 1) effect.setFloat4('torsoPivot', m[12], m[13], m[14], 1)
+        else effect.setFloat4('torsoPivot', 0, 0, 0, 0)
+    })
+    material.Vertex_MainEnd(`
+        ${material.CustomParts.Vertex_MainEnd ?? ''}
+        #if defined(THIN_INSTANCES) && defined(SHADOWS)
+            if (all(equal(world3, torsoPivot))) {
+                vec4 savedPosition = world * torsoShadowPose * vec4(position, 1.0);
+                ${personalShadowProjection}
+            }
+        #endif
+    `)
+}
+
 export function addClothingDyes(material: PBRCustomMaterial, layout: CharacterGender | 'wardrobe') {
     const scene = material.getScene()
     let map = clothMap.get(scene)
@@ -30,9 +95,23 @@ export function addClothingDyes(material: PBRCustomMaterial, layout: CharacterGe
     material.AddUniform('clothMap', 'sampler2D', map)
     material.AddUniform('shirtDye', 'vec3', null)
     material.AddUniform('trouserDye', 'vec3', null)
+    const offset = Vector3.Zero()
+    material.AddUniform('bodyShadowOffset', 'vec3', null)
+    material.Vertex_MainEnd(`
+        ${material.CustomParts.Vertex_MainEnd ?? ''}
+        #ifdef SHADOWS
+            if (any(notEqual(bodyShadowOffset, vec3(0.0)))) {
+                vec4 savedPosition = worldPos + vec4(bodyShadowOffset, 0.0);
+                ${personalShadowProjection}
+            }
+        #endif
+    `)
     material.onBindObservable.add(mesh => {
         const colors = dyes.get(mesh) ?? undyed
         const effect = material.getEffect()
+        const shadow = bodyShadows.get(mesh)
+        if (shadow) effect.setVector3('bodyShadowOffset', shadow.getBodyShadowOffset(mesh, offset))
+        else effect.setFloat3('bodyShadowOffset', 0, 0, 0)
         effect.setColor3('shirtDye', colors.shirt)
         effect.setColor3('trouserDye', colors.trousers)
     })

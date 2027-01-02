@@ -10,7 +10,7 @@ import { WorldDataManager } from '@/data/worldDataManager'
 import { StepMarksRenderer } from '@/babylon/world/stepMarksRenderer'
 import { ViewportManager } from '@/utils/viewport'
 import { CharacterModel } from '@/babylon/character/characterModel'
-import { Utils } from '@/utils/utils'
+import { Utils, type SlideDirection, type CornerStep } from '@/utils/utils'
 import { Connector } from '@/network/connector'
 import { MyCharMoveMsg, PushThroughRequest } from '@/network/messages'
 import { MyPlayer } from '@/data/myPlayer'
@@ -50,7 +50,7 @@ import type {MonsterKnowledgeTO} from '@/network/messageIfs'
 import { Settings } from '@/settings/settings'
 import { resolveCharacterHairAppearance, resolveCharacterHeadTypeId, resolveCharacterGender } from './characterAppearance'
 import type { Outfit } from './characterOutfit'
-import { CombatPath } from './combatPath'
+import { MovementPath } from './movementPath'
 
 // Monster positions round to tenths and player stops to hundredths on each axis.
 // The combined distance error can reach sqrt(2) * (0.05 + 0.005).
@@ -98,10 +98,12 @@ class Character implements Attackable, EffectTarget {
     private lastMovementDirectionAngle = NaN
     private movementDirectionX = 0
     private movementDirectionZ = 0
+    // Keep the held input in moveAngle while the model and simulation use the resolved heading.
+    private slide?: {direction: SlideDirection | null, retryAt: number, corner?: CornerStep}
     storyPose?: StoryActorPose
     partyInviteBlocked = false
     private lookAngle: number | null = null
-    private combatApproach: CombatPath | null = null
+    private movementPath: MovementPath | null = null
     private serverMoveTargets: Vector3[] = []
     private serverMoveLookAhead: Vector3 | null = null
     private serverMoveStopAtEnd: boolean = false
@@ -294,16 +296,17 @@ class Character implements Attackable, EffectTarget {
             this.arrowShotTime = 0
         }
 
-        const combatApproach = myChar ? this.combatApproach : null
+        const movementPath = myChar ? this.movementPath : null
         let approachRemaining = Infinity
         let approachX = 0
         let approachZ = 0
-        if (combatApproach) {
-            if (combatApproach.target !== MyPlayer.actionTarget || combatApproach.inRange(this.pos) || !combatApproach.update(this.pos)) {
-                this.cancelCombatApproach()
+        if (movementPath) {
+            if ((movementPath.target && movementPath.target !== MyPlayer.actionTarget)
+                || movementPath.inRange(this.pos) || !movementPath.update(this.pos)) {
+                this.cancelPath()
             } else {
-                const waypoint = combatApproach.waypoint
-                const destination = waypoint ?? combatApproach.target.pos
+                const waypoint = movementPath.waypoint
+                const destination = waypoint ?? movementPath.destination
                 const dx = destination.x - this.pos.x
                 const dz = destination.z - this.pos.z
                 const distance = Math.hypot(dx, dz)
@@ -311,11 +314,11 @@ class Character implements Attackable, EffectTarget {
                 if (Math.abs(angle - this.getMoveAngle()!) >= 0.1) this.startMove(this.movementType, angle - Math.PI / 4)
                 approachX = dx / distance
                 approachZ = dz / distance
-                approachRemaining = waypoint ? distance : distance - combatApproach.stopDistance
+                approachRemaining = waypoint ? distance : distance - movementPath.stopDistance
             }
         }
 
-        if (this.getMoveAngle() != null) {
+        if (this.moveAngle != null) {
             const serverMoveTarget = !myChar ? this.serverMoveTargets[0] : null
             const waitingForServerMoveTarget = !myChar && !serverMoveTarget
                 && this.serverMoveLookAhead !== null && !this.serverMoveStopAtEnd
@@ -327,7 +330,7 @@ class Character implements Attackable, EffectTarget {
                     this.serverMoveLookAhead!.x - this.pos.x,
                 ))
             }
-            this.setLookAngle(this.getMoveAngle() - (myChar ? Math.PI / 4 : Math.PI / 2))
+            this.setLookAngle(this.moveAngle - (myChar ? Math.PI / 4 : Math.PI / 2))
             // Keep server-driven characters slightly behind the authoritative simulation.
             // If more than two waypoints accumulate, catch up gently instead of building
             // an ever-growing delay on long routes.
@@ -335,7 +338,7 @@ class Character implements Attackable, EffectTarget {
                 ? (this.serverMoveTargets.length > 2 ? 1.02 : 0.98)
                 : 1
             const speed = this.getActualSpeed() * serverMoveSpeedFactor
-            const angle = Utils.roundToTwoDecimals(this.getMoveAngle()! - (myChar ? 0 : Math.PI / 4))
+            const angle = Utils.roundToTwoDecimals(this.moveAngle - (myChar ? 0 : Math.PI / 4))
             if (angle !== this.lastMovementDirectionAngle) {
                 this.lastMovementDirectionAngle = angle
                 this.movementDirectionX = Math.cos(angle)
@@ -357,7 +360,7 @@ class Character implements Attackable, EffectTarget {
                 tgtPos.z = serverMoveTarget.z
             }
             const reachedApproachPoint = approachRemaining <= speed * timeRate
-            if (combatApproach) {
+            if (movementPath) {
                 const distance = Math.min(approachRemaining, speed * timeRate)
                 tgtPos.x = this.pos.x + approachX * distance
                 tgtPos.z = this.pos.z + approachZ * distance
@@ -365,13 +368,16 @@ class Character implements Attackable, EffectTarget {
 
             // ONLY FOR MY CHAR
             const movementOrigin = myChar ? new Vector3(this.pos.x, 0, this.pos.z) : null
-            const movementCollision = myChar && movementOrigin
+            const previousDirection = this.slide?.direction
+            const turning = movementOrigin && this.slide?.corner
+                && this.takeCornerStep(this.slide.corner, movementOrigin, tgtPos, speed * timeRate)
+            const movementCollision = myChar && movementOrigin && !turning
                 ? Utils.isMovementCollision(this.getBoxSize(), movementOrigin, tgtPos,
                     !this.isBot && !Settings.isDetalLevelLow() ? actualTime : undefined)
                 : null
             if (myChar && movementCollision) {
-                if (combatApproach) {
-                    if (!combatApproach.plan(this.pos, tgtPos)) this.cancelCombatApproach()
+                if (movementPath) {
+                    if (!movementPath.plan(this.pos, tgtPos)) this.cancelPath()
                     this.model?.onFrame(timeRate)
                     return
                 }
@@ -383,24 +389,27 @@ class Character implements Attackable, EffectTarget {
                     this.pushThroughContact = null
                 }
                 if (chargingPushThrough) {
+                    this.slide = undefined
                     tgtPos.x = this.pos.x
                     tgtPos.z = this.pos.z
                 } else {
-                    this.checkMyCharAlternateMovementPos(tgtPos, angle, speed, timeRate)
+                    this.slideAlongObstacle(movementOrigin!, tgtPos, speed * timeRate, actualTime, !blockingEntity)
                 }
-            } else if (myChar) {
+            } else if (myChar && !turning) {
                 this.pushThroughContact = null
+                this.slide = undefined
             }
+            if (previousDirection !== this.slide?.direction) Connector.sendMoveMessage(new MyCharMoveMsg())
 
             // ONLY FOR MY CHAR - Check world boundaries
             if (myChar && (tgtPos.x < 1 || tgtPos.z < 1 || tgtPos.x > WorldDataManager.worldDataMap.get(MyPlayer.worldId)!.worldSize - 2 || tgtPos.z > WorldDataManager.worldDataMap.get(MyPlayer.worldId)!.worldSize - 2)) {
-                if (combatApproach) {
-                    this.cancelCombatApproach()
+                if (movementPath) {
+                    this.cancelPath()
                 } else {
                     this.stopMove()
                 }
             } else {
-                if (myChar && !combatApproach && MyPlayer.actionTarget) {
+                if (myChar && !movementPath?.target && MyPlayer.actionTarget) {
                     MyPlayer.recordManualMovement(Math.hypot(tgtPos.x - this.pos.x, tgtPos.z - this.pos.z))
                 }
                 this.pos.x = tgtPos.x
@@ -425,13 +434,17 @@ class Character implements Attackable, EffectTarget {
                 }
             }
 
-            if (reachedApproachPoint && combatApproach && !combatApproach.advance()) {
-                this.cancelCombatApproach()
+            if (reachedApproachPoint && movementPath && !movementPath.advance()) {
+                this.cancelPath()
             }
 
-            if (this.movementType === 'R') { this.model?.startRunAnimation(this.getActualSpeed() / 3.2) }
-            if (this.movementType === 'W') { this.model?.startWalkAnimation(this.getActualSpeed() / 2) }
-            this.resolveStepMark(actualTime, false)
+            if (this.slide?.direction === null) {
+                this.model?.stopAnimation()
+            } else {
+                if (this.movementType === 'R') { this.model?.startRunAnimation(this.getActualSpeed() / 3.2) }
+                if (this.movementType === 'W') { this.model?.startWalkAnimation(this.getActualSpeed() / 2) }
+                this.resolveStepMark(actualTime, false)
+            }
         } else {
             if (myChar) {
                 this.pushThroughContact = null
@@ -446,18 +459,51 @@ class Character implements Attackable, EffectTarget {
         this.model?.onFrame(timeRate)
     }
 
-    /**
-     * ONLY FOR MY CHAR - Check if an alternate movement position is available when the direct path is blocked
-     */
-    checkMyCharAlternateMovementPos(tgtPos: Vector3, angle: number, speed: number, timeRate: number) {
-        const alternateMovementPos = Utils.getAlternateMovementPos(this.getBoxSize(), angle, this.pos.x, this.pos.z, tgtPos.x, tgtPos.z, speed, timeRate)
-        if (alternateMovementPos != null) {
-            tgtPos.copyFrom(alternateMovementPos)
-        } else {
-            tgtPos.x = this.pos.x
-            tgtPos.z = this.pos.z
+    private takeCornerStep(leg: CornerStep, origin: Vector3, next: Vector3, step: number) {
+        const {direction} = leg
+        const distance = Math.min(step, leg.remaining)
+        const x = next.x, z = next.z
+        next.set(origin.x + direction.x * distance, 0, origin.z + direction.z * distance)
+        if (Utils.isMovementCollision(this.getBoxSize(), origin, next)) {
+            next.set(x, 0, z)
+            this.slide = undefined
+            return false
         }
-        Connector.sendMoveMessage(new MyCharMoveMsg())
+        leg.remaining -= distance
+        this.setLookAngle(direction.angle - Math.PI / 4)
+        this.slide = {direction, retryAt: 0, corner: leg.remaining > 1e-6 ? leg : leg.next}
+        return true
+    }
+
+    private slideAlongObstacle(origin: Vector3, next: Vector3, step: number, time: number, allowDetour: boolean) {
+        const size = this.getBoxSize()
+        if (this.slide && time < this.slide.retryAt) {
+            const dir = this.slide.direction
+            if (!dir) {
+                next.copyFrom(origin)
+                return
+            }
+            next.set(origin.x + dir.x * step, 0, origin.z + dir.z * step)
+            if (!Utils.isMovementCollision(size, origin, next)) {
+                this.setLookAngle(dir.angle - Math.PI / 4)
+                return
+            }
+        }
+        let direction = Utils.findSlideDirection(size, origin, next, this.movementDirectionX, -this.movementDirectionZ, step)
+        if (direction) {
+            next.set(origin.x + direction.x * step, 0, origin.z + direction.z * step)
+            if (Utils.isMovementCollision(size, origin, next)) direction = null
+        }
+        if (!direction && allowDetour) {
+            const corner = Utils.findCornerDetour(size, origin, this.movementDirectionX, -this.movementDirectionZ)
+            if (corner && this.takeCornerStep(corner, origin, next, step)) return
+        }
+        if (direction) this.setLookAngle(direction.angle - Math.PI / 4)
+        else next.copyFrom(origin)
+        // Keep the chosen side until the forward step clears, even when the cursor
+        // still points a little into the corner we just left.
+        const retryAt = time + (direction ? 1800 / this.getActualSpeed() : 150)
+        this.slide = {direction, retryAt}
     }
 
     private updatePushThroughContact(target: Attackable, angle: number, time: number): boolean {
@@ -486,7 +532,8 @@ class Character implements Attackable, EffectTarget {
     }
 
     pushThrough(data: PushThroughMessage) {
-        this.combatApproach = null
+        this.slide = undefined
+        this.movementPath = null
         this.clearServerMovementTargets()
         this.pos.x = data.x
         this.pos.z = data.z
@@ -711,7 +758,7 @@ class Character implements Attackable, EffectTarget {
         this.autoAttackCooldownEnd = 0
         this.arrowCreateTime = 0
         this.arrowShotTime = 0
-        this.combatApproach = null
+        this.movementPath = null
         this.pushThroughContact = null
         this.pushThroughVisualEnd = 0
         this.clearServerMovementTargets()
@@ -741,7 +788,7 @@ class Character implements Attackable, EffectTarget {
     }
 
     stopMovementLocally() {
-        this.combatApproach = null
+        this.movementPath = null
         this.pushThroughContact = null
         this.clearServerMovementTargets()
         this.setMoveAngle(null)
@@ -875,19 +922,42 @@ class Character implements Attackable, EffectTarget {
     }
 
     startCombatApproach(target: Attackable, range: number, movementType: string, positions?: {x: number, z: number}[]) {
-        const path = new CombatPath(target, Math.max(0, range - COMBAT_APPROACH_MARGIN), this.getBoxSize(),
-            WorldDataManager.worldDataMap.get(MyPlayer.worldId)!.worldSize, positions)
-        if (path.inRange(this.pos) || !path.plan(this.pos)) return
-        this.combatApproach = path
-        const destination = path.waypoint ?? target.pos
+        if (this.slide) return
+        this.startPath(new MovementPath(target, Math.max(0, range - COMBAT_APPROACH_MARGIN), this.getBoxSize(),
+            WorldDataManager.worldDataMap.get(MyPlayer.worldId)!.worldSize, positions), movementType)
+    }
+
+    moveToPoint(x: number, z: number, movementType: string) {
+        const path = new MovementPath({x, z}, 0, this.getBoxSize(),
+            WorldDataManager.worldDataMap.get(MyPlayer.worldId)!.worldSize)
+        // Replace a running route without an idle frame or a stop packet between clicks.
+        if (!this.startPath(path, movementType)) this.cancelPath()
+    }
+
+    private startPath(path: MovementPath, movementType: string) {
+        if (path.inRange(this.pos) || !path.plan(this.pos)) return false
+        if (this.movementPath && !this.movementPath.target) MyPlayer.endManualMovement()
+        this.slide = undefined
+        this.movementPath = path
+        const destination = path.waypoint ?? path.destination
         const dx = destination.x - this.pos.x
         const dz = destination.z - this.pos.z
         this.startMove(movementType, Math.atan2(-dz, dx) - Math.PI / 4)
+        return true
     }
 
-    cancelCombatApproach(): boolean {
-        if (!this.combatApproach) return false
+    cancelCombatApproach() {
+        if (this.movementPath?.target) this.cancelPath()
+    }
 
+    cancelPointMove() {
+        if (this.movementPath && !this.movementPath.target) this.cancelPath()
+    }
+
+    cancelPath(): boolean {
+        if (!this.movementPath) return false
+
+        if (!this.movementPath.target) MyPlayer.endManualMovement()
         this.stopMovementLocally()
         Connector.sendMoveMessage(new MyCharMoveMsg())
         return true
@@ -899,7 +969,7 @@ class Character implements Attackable, EffectTarget {
         }
 
         this.movementType = movementType
-        if (this.getMoveAngle() == null) {
+        if (this.moveAngle == null) {
             Connector.sendMoveMessage(new MyCharMoveMsg())
             return
         }
@@ -939,15 +1009,18 @@ class Character implements Attackable, EffectTarget {
     }
 
     setMoveAngle(angle: number | null) {
-        this.moveAngle = angle
-        if (angle !== null) {
-            this.moveAngle += Math.PI / 4
-        }
+        const heading = angle === null ? null : angle + Math.PI / 4
+        if (this.moveAngle !== heading) this.slide = undefined
+        this.moveAngle = heading
         this.setLookAngle(angle)
     }
 
+    get inputAngle() {
+        return this.moveAngle === null ? null : this.moveAngle - Math.PI / 4
+    }
+
     getMoveAngle() {
-        return this.moveAngle
+        return this.slide ? this.slide.direction?.angle ?? null : this.moveAngle
     }
 
     setMoveType(movementType: string) {

@@ -169,6 +169,7 @@ test('mouse and touch activate the hit chest or stone through the opportunity ac
     }
     const dependencies = {
         '@babylonjs/core': core,
+        '@game/game/mechanics/gathering': {WOOD_BY_TREE_LEVEL: []},
         '@game/world/statics/stoneObstacle': require('../../../server/darkenlight_server/src/world/statics/stoneObstacle.ts'),
         '@game/world/statics/staticContainers': require('../../../server/darkenlight_server/src/world/statics/staticContainers.ts'),
         '@/babylon/world/statics/objects/campObjects': {StaticContainer},

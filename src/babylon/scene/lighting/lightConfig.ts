@@ -38,6 +38,9 @@ export const STATIC_LIGHT_PULSE_AMPLITUDE = 0.3
 
 export const PERSONAL_LIGHT_X_OFFSET = -0.35
 export const PERSONAL_LIGHT_Z_OFFSET = -0.35
+// Keep the normal cadence even at a run with low FPS. Only a jump
+// of roughly a body width should force an early map refresh.
+export const PERSONAL_SHADOW_MAX_TRAVEL = 0.4
 export const PERSONAL_LIGHT_INTENSITY_FACTOR = 0.88
 export const PERSONAL_LIGHT_COLOR = new Color3(1, 0.75, 0.50)
 export const BUILDING_PERSONAL_LIGHT_POSITION = new Vector3(-0.2, 2, -0.2)

@@ -310,15 +310,24 @@ export const MyPlayer = {
         if (this.campfireWait.value) this.campfireWait.value.result = result
     },
 
+    canMove() {
+        return !this.isDead.value && !this.worldTransitionPending && !this.teleportPrompt.value
+    },
+
+    moveToPoint(x: number, z: number) {
+        if (!this.canMove()) return
+        const pos = this.myChar.pos
+        const type = Math.hypot(x - pos.x, z - pos.z) > 3 ? 'R' : 'W'
+        this.myChar.moveToPoint(x, z, this.getAllowedMovementType(type))
+    },
+
     startMove(movementType: string, angle: number) {
-        if (this.isDead.value || this.worldTransitionPending || this.teleportPrompt.value) {
-            return
-        }
-        this.myChar.cancelCombatApproach()
+        if (!this.canMove()) return
+        this.myChar.cancelPath()
         movementType = this.getAllowedMovementType(movementType)
 
-        // only move if angle differs from current by at least 0.1 rad
-        const currentAngle = this.myChar.getMoveAngle()
+        // Compare pointer angles, even while the actual heading follows a wall.
+        const currentAngle = this.myChar.inputAngle
         if (movementType === this.myChar.getMoveType() && currentAngle != null && Math.abs(currentAngle - angle) < 0.1) {
             return
         }
@@ -327,7 +336,13 @@ export const MyPlayer = {
 
     stopMove() {
         if (this.worldTransitionPending) return
-        if (!this.myChar.cancelCombatApproach()) this.myChar.stopMove()
+        if (!this.myChar.cancelPath()) {
+            this.myChar.stopMove()
+            this.endManualMovement()
+        }
+    },
+
+    endManualMovement() {
         if (this.manualMoveDistance < MANUAL_APPROACH_CANCEL_DISTANCE) this.manualMoveDistance = 0
     },
 
@@ -564,6 +579,7 @@ export const MyPlayer = {
             return
         }
         AudioManager.playGuiButtonClick()
+        this.myChar.cancelPointMove()
         this.stopActions(true)
     },
 
@@ -614,7 +630,7 @@ export const MyPlayer = {
             this.myChar.walkSpeed = data.spd1
             this.myChar.runSpeed = data.spd2
 
-            if (this.myChar.getMoveAngle() == null) {
+            if (this.myChar.inputAngle == null) {
                 return
             }
 

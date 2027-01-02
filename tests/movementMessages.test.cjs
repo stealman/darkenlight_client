@@ -395,15 +395,17 @@ test('character interpolation cannot overshoot even during a long push-through f
     }
 })
 
-async function combatApproachFixture(movementUtils) {
+async function movementFixture(movementUtils) {
     const core = await import('@babylonjs/core/index.js')
     const CharacterActions = {AUTO_ATTACK: {name: 'AUTO_ATTACK'}}
-    const MyPlayer = {worldId: 1, activeAction: CharacterActions.AUTO_ATTACK}
+    const MyPlayer = {worldId: 1, activeAction: CharacterActions.AUTO_ATTACK, endManualMovement() {}}
     const moves = []
     let blocked = false
     const shared = {
         '@/data/myPlayer': {MyPlayer},
         '@/utils/utils': {Utils: movementUtils ?? {
+            ...loadModule('utils/utils.ts', {'@babylonjs/core': core}).Utils,
+            getMovementBlockingEntity: () => null,
             roundToTwoDecimals: value => Math.round(value * 100) / 100,
             calculateCharacterYPos: () => 0,
             isMovementCollision: (size, from, to) => typeof blocked === 'function' ? blocked(from, to) : blocked,
@@ -411,7 +413,7 @@ async function combatApproachFixture(movementUtils) {
     }
     const {default: Character} = loadModule('babylon/character/character.ts', {
         ...shared,
-        './combatPath': loadModule('babylon/character/combatPath.ts', {...shared, '@babylonjs/core': core}),
+        './movementPath': loadModule('babylon/character/movementPath.ts', {...shared, '@babylonjs/core': core}),
         '@babylonjs/core': core,
         '@/data/actions/characterActions': {CharacterActions},
         '@/settings/settings': {Settings: {isDetalLevelLow: () => true}},
@@ -430,7 +432,7 @@ async function combatApproachFixture(movementUtils) {
 
 for (const [action, range] of [['AUTO_ATTACK', 1.6], ['MAGIC_ARROW', 6], ['BURNING_FLAMES', 6]]) {
     test(action + ' stops within simulation range even across rounded diagonal coordinates', async () => {
-        const {char, target, MyPlayer, moves} = await combatApproachFixture()
+        const {char, target, MyPlayer, moves} = await movementFixture()
         if (action !== 'AUTO_ATTACK') {
             MyPlayer.activeAction = {name: action}
             char.autoAttackTarget = null
@@ -442,7 +444,7 @@ for (const [action, range] of [['AUTO_ATTACK', 1.6], ['MAGIC_ARROW', 6], ['BURNI
             char.pos.set(start, 0, start)
             moves.length = 0
             char.startCombatApproach(target, range, 'R')
-            for (let frame = 1; frame <= 4 && char.combatApproach; frame++) {
+            for (let frame = 1; frame <= 4 && char.movementPath; frame++) {
                 char.onFrame(1 / 30, frame * 1000 / 30, true)
             }
             const stop = moves.at(-1)
@@ -453,18 +455,184 @@ for (const [action, range] of [['AUTO_ATTACK', 1.6], ['MAGIC_ARROW', 6], ['BURNI
 }
 
 function followPath(char, onStep) {
-    assert.ok(char.combatApproach)
-    for (let frame = 1; frame <= 180 && char.combatApproach; frame++) {
+    assert.ok(char.movementPath)
+    for (let frame = 1; frame <= 180 && char.movementPath; frame++) {
         const previous = char.pos.clone()
         char.onFrame(1 / 30, frame * 1000 / 30, true)
         assert.ok(Math.hypot(previous.x - char.pos.x, previous.z - char.pos.z) <= 0.201)
         onStep?.(char.pos, frame)
     }
-    assert.equal(char.combatApproach, null)
+    assert.equal(char.movementPath, null)
 }
 
+test('held movement slides along a wall at full speed then resumes the input heading', async () => {
+    const {char, moves, setBlocked, MyPlayer} = await movementFixture()
+    MyPlayer.actionTarget = null
+    const wall = p => p.x > 10 && p.z < 11.55
+    setBlocked((_, pos) => wall(pos))
+    char.startMove('R', -Math.PI / 2)
+    for (let frame = 1; frame <= 24; frame++) {
+        const {x, z} = char.pos
+        char.onFrame(1 / 60, frame * 1000 / 60, true)
+        assert.ok(!wall(char.pos))
+        assert.ok(Math.abs(Math.hypot(char.pos.x - x, char.pos.z - z) - .1) < 1e-8)
+        assert.ok(char.pos.z > z && char.pos.x >= x)
+    }
+    assert.ok(char.pos.x > 10.5)
+    assert.equal(moves.length, 3)
+    assert.ok(Math.sin(moves[1].angle) < -.99)
+    assert.equal(moves.at(-1).angle, moves[0].angle)
+})
+
+test('manual movement picks the closer open side of a protrusion across frame rates', async () => {
+    const {char, MyPlayer, setBlocked} = await movementFixture()
+    MyPlayer.actionTarget = null
+    for (const sign of [-1, 1]) for (const fps of [30, 60, 120]) {
+        char.pos.set(10, 0, 10)
+        const wall = p => p.x > 10 && sign * (p.z - 10) < .7 && sign * (p.z - 10) > -1.3
+        setBlocked((_, pos) => wall(pos))
+        char.startMove('W', -Math.PI / 4)
+        for (let frame = 1; frame <= fps; frame++) {
+            char.onFrame(1 / fps, frame * 1000 / fps, true)
+            assert.ok(!wall(char.pos))
+        }
+        assert.ok(char.pos.x > 12)
+        assert.ok(sign * (char.pos.z - 10) >= .7 && Math.abs(char.pos.z - 10) < .85)
+        char.stopMove()
+    }
+})
+
+test('a slight inward heading clears an inside corner and follows the outer edge', async () => {
+    const {char, MyPlayer, setBlocked} = await movementFixture()
+    MyPlayer.actionTarget = null
+    const wall = p => p.z < 10 || (p.x > 10 && p.x < 11.6 && p.z < 10.65)
+    setBlocked((_, pos) => wall(pos))
+    char.startMove('W', Math.PI / 9 - Math.PI / 4)
+    for (let frame = 1; frame <= 90; frame++) {
+        char.onFrame(1 / 60, frame * 1000 / 60, true)
+        assert.ok(!wall(char.pos))
+    }
+    assert.ok(char.pos.x > 13, char.pos.toString())
+})
+
+test('a head-on solid wall stops movement without sideways drift, steering or an opening frees it', async () => {
+    const {char, MyPlayer, moves, setBlocked} = await movementFixture()
+    MyPlayer.actionTarget = null
+    let checks = 0
+    setBlocked((_, p) => {checks++; return p.x > 10})
+    char.startMove('R', -Math.PI / 4)
+    for (let i = 1; i <= 30; i++) char.onFrame(1 / 60, i * 1000 / 60, true)
+    assert.deepEqual([char.pos.x, char.pos.z], [10, 10])
+    assert.equal(moves.at(-1).angle, null)
+    assert.ok(checks < 350)
+    char.startMove('R', -Math.PI / 2)
+    char.onFrame(1 / 60, 517, true)
+    assert.ok(char.pos.z > 10)
+    setBlocked(false)
+    char.onFrame(1 / 60, 534, true)
+    assert.ok(char.pos.x > 10)
+    char.stopMove()
+    assert.equal(char.getMoveAngle(), null)
+})
+
+test('redirecting a run keeps the same animation and footfalls until the new destination', async () => {
+    const {char, moves, MyPlayer} = await movementFixture()
+    MyPlayer.actionTarget = null
+    const {CharacterModel} = loadModule('babylon/character/characterModel.ts', {
+        './humanModelRig': {HUMAN_ANIMATION_SPEED: {run: 1}},
+    })
+    const events = []
+    char.model = Object.assign(Object.create(CharacterModel.prototype), {
+        isActive: () => true, onFrame() {}, runAnim: {isPlaying: true},
+        transitionToAnimation() {events.push('run')},
+        stopAnimation() {this.actualAnim = null; events.push('idle')},
+        stopAllStepSounds() {events.push('silence')},
+    })
+    char.moveToPoint(17, 10, 'R')
+    char.onFrame(.1, 100, true)
+    char.moveToPoint(11, 16, 'R')
+    char.onFrame(.1, 200, true)
+    assert.deepEqual(events, ['run'])
+    assert.ok(char.pos.z > 10)
+    assert.ok(moves.every(move => move.angle !== null && move.type === 'R'))
+    followPath(char)
+    assert.deepEqual([char.pos.x, char.pos.z], [11, 16])
+    assert.deepEqual(events, ['run', 'idle', 'silence'])
+    assert.equal(moves.at(-1).angle, null)
+})
+
+test('a ground click detours around a wall and stops at the exact point, independently of combat', async () => {
+    const {char, moves, setBlocked, MyPlayer} = await movementFixture()
+    let manual = 0
+    MyPlayer.recordManualMovement = distance => manual += distance
+    const blocked = p => p.x > 11.2 && p.x < 12.8 && p.z < 11.8
+    setBlocked((_, pos) => blocked(pos))
+    char.moveToPoint(14.25, 10.37, 'R')
+    char.cancelCombatApproach()
+    followPath(char, pos => assert.ok(!blocked(pos)))
+    assert.ok(manual > 4.25)
+    assert.deepEqual([char.pos.x, char.pos.z], [14.25, 10.37])
+    assert.equal(moves.at(-1).angle, null)
+    assert.equal(moves.filter(m => m.angle === null).length, 1)
+})
+
+test('a blocked ground click stops beside the wall at the clicked height along it', async () => {
+    const {char, moves, setBlocked, MyPlayer} = await movementFixture()
+    MyPlayer.actionTarget = null
+    let probes = 0
+    setBlocked((_, pos) => {probes++; return pos.x >= 12.19})
+    char.moveToPoint(14.55, 13.38, 'R')
+    followPath(char, pos => assert.ok(pos.x < 12.19))
+    assert.ok(Math.hypot(char.pos.x - 12.19, char.pos.z - 13.38) < .012, char.pos.toString())
+    assert.equal(moves.at(-1).angle, null)
+    assert.equal(moves.filter(move => move.angle === null).length, 1)
+    assert.ok(probes < 15000)
+    char.moveToPoint(14.55, 13.38, 'R')
+    assert.equal(char.getMoveAngle(), null, 'already at the nearest reachable point')
+})
+
+test('a click can reach the exact point through a gap between tile centers', async () => {
+    const {char, setBlocked, MyPlayer} = await movementFixture()
+    MyPlayer.actionTarget = null
+    const blocked = p => p.x >= 11.2 && p.x <= 12.8 && (p.z < 10.3 || p.z > 10.7)
+    setBlocked((_, pos) => blocked(pos))
+    char.moveToPoint(14, 10.05, 'R')
+    followPath(char, pos => assert.ok(!blocked(pos)))
+    assert.deepEqual([char.pos.x, char.pos.z], [14, 10.05])
+})
+
+test('a new obstacle during point movement shortens the route without retrying the blocked end', async () => {
+    const {char, moves, setBlocked, MyPlayer} = await movementFixture()
+    MyPlayer.actionTarget = null
+    char.moveToPoint(15, 10, 'R')
+    setBlocked((_, pos) => pos.x >= 12.15)
+    followPath(char, pos => assert.ok(pos.x < 12.15))
+    assert.ok(char.pos.x > 12.14)
+    assert.equal(moves.at(-1).angle, null)
+})
+
+test('ground movement can replace pursuit, change destination, stop or fail without drifting', async () => {
+    const {char, target, MyPlayer, setBlocked} = await movementFixture()
+    char.startCombatApproach(target, 1.6, 'R')
+    MyPlayer.actionTarget = null
+    char.moveToPoint(10, 14, 'W')
+    char.onFrame(.1, 100, true)
+    assert.equal(char.pos.z, 10.3)
+    char.moveToPoint(11.25, 11.25, 'W')
+    followPath(char)
+    assert.deepEqual([char.pos.x, char.pos.z], [11.25, 11.25])
+    char.moveToPoint(10, 14, 'W')
+    char.cancelPointMove()
+    assert.equal(char.getMoveAngle(), null)
+    char.moveToPoint(14, 14, 'R')
+    setBlocked(true)
+    char.moveToPoint(10, 14, 'W')
+    assert.equal(char.getMoveAngle(), null)
+    assert.equal(char.movementPath, null)
+})
+
 test('combat path detours around a protruding wall from a fractional start and stops in melee range', async () => {
-    const {char, target, moves, setBlocked} = await combatApproachFixture()
+    const {char, target, moves, setBlocked} = await movementFixture()
     char.pos.set(10.27, 0, 10.36)
     const inWall = p => p.x > 11.2 && p.x < 12.8 && p.z < 11.8
     setBlocked((_, pos) => inWall(pos))
@@ -486,6 +654,7 @@ test('real terrain collision routes around a cliff including its safety margin',
     for (let z = 1; z <= 11; z++) map[12][z] = {height: 4, totalHeight: 4, walkHeight: 4}
     const none = () => null
     const {Utils} = loadModule('utils/utils.ts', {
+        '@babylonjs/core': await import('@babylonjs/core/index.js'),
         '@/data/worldDataManager': {WorldDataManager: {getBlockMap: () => map}},
         '@/data/myPlayer': {MyPlayer: {}},
         '@/babylon/scene/lights': {Lights: {indoor: false}},
@@ -498,15 +667,29 @@ test('real terrain collision routes around a cliff including its safety margin',
         '@/babylon/npc/npcManager': {NpcManager: {isPointInNpc: none}},
         '@game/world/statics/walkableBlock': loadModule('../../../server/darkenlight_server/src/world/statics/walkableBlock.ts', {}),
     })
-    const {char, target} = await combatApproachFixture(Utils)
+    const {char, target, MyPlayer} = await movementFixture(Utils)
     char.pos.set(11.19, 0, 10.1)
     char.startCombatApproach(target, 1.6, 'R')
     followPath(char, pos => assert.ok(Math.abs(pos.x - 12) >= 0.8 || pos.z >= 11.8))
     assert.ok(Math.hypot(char.pos.x - 15, char.pos.z - 10) <= 1.6)
+
+    MyPlayer.actionTarget = null
+    char.pos.set(10, 0, 10)
+    char.moveToPoint(11.45, 10.33, 'W')
+    followPath(char, pos => assert.ok(pos.x <= 11.2))
+    assert.ok(Math.hypot(char.pos.x - 11.2, char.pos.z - 10.33) < .012, char.pos.toString())
+
+    char.pos.set(11.19, 0, 10.4)
+    char.startMove('R', -Math.PI / 4)
+    for (let frame = 1; frame <= 45; frame++) {
+        char.onFrame(1 / 60, frame * 1000 / 60, true)
+        assert.ok(Math.abs(char.pos.x - 12) >= .8 || char.pos.z >= 11.8)
+    }
+    assert.ok(char.pos.x > 14, char.pos.toString())
 })
 
 test('a new blocker and a moving target change the route without manual input', async () => {
-    const {char, target, setBlocked} = await combatApproachFixture()
+    const {char, target, setBlocked} = await movementFixture()
     char.startCombatApproach(target, 1.6, 'R')
     setBlocked((_, pos) => pos.x > 11 && pos.x < 13 && pos.z < 12)
     followPath(char, (pos, frame) => {
@@ -517,7 +700,7 @@ test('a new blocker and a moving target change the route without manual input', 
 })
 
 test('a corner hit between path samples forces a different first step', async () => {
-    const {char, target, setBlocked} = await combatApproachFixture()
+    const {char, target, setBlocked} = await movementFixture()
     setBlocked((_, pos) => Math.hypot(pos.x - 10.2, pos.z - 10) < 0.02)
     char.startCombatApproach(target, 1.6, 'R')
     followPath(char)
@@ -525,7 +708,7 @@ test('a corner hit between path samples forces a different first step', async ()
 })
 
 test('a target already in range behind cover needs a reachable firing position', async () => {
-    const {char, target, setBlocked} = await combatApproachFixture()
+    const {char, target, setBlocked} = await movementFixture()
     setBlocked((_, p) => p.x > 10.5 && p.x < 12.5 && p.z < 12)
     char.startCombatApproach(target, 6, 'R', [{x: 11, z: 10}, {x: 11, z: 12}, {x: 14, z: 11}])
     followPath(char)
@@ -533,7 +716,7 @@ test('a target already in range behind cover needs a reachable firing position',
 })
 
 test('a sealed target cannot cause movement into the wall or an unbounded search', async () => {
-    const {char, target, moves, setBlocked} = await combatApproachFixture()
+    const {char, target, moves, setBlocked} = await movementFixture()
     let probes = 0
     setBlocked((_, pos) => {probes++; return pos.x >= 12 && pos.x <= 13})
     char.startCombatApproach(target, 1.6, 'R')
@@ -543,7 +726,7 @@ test('a sealed target cannot cause movement into the wall or an unbounded search
 })
 
 test('only actual manual travel counts towards pursuit cancellation', async () => {
-    const {char, target, MyPlayer} = await combatApproachFixture()
+    const {char, target, MyPlayer} = await movementFixture()
     let manual = 0
     MyPlayer.recordManualMovement = distance => manual += distance
     char.startCombatApproach(target, 1.6, 'R')
@@ -555,7 +738,7 @@ test('only actual manual travel counts towards pursuit cancellation', async () =
 })
 
 test('combat approach runs towards a moving target, stops in weapon range and reports a collision stop', async () => {
-    const {core, char, target, MyPlayer, moves, setBlocked} = await combatApproachFixture()
+    const {core, char, target, MyPlayer, moves, setBlocked} = await movementFixture()
 
     char.startCombatApproach(target, 1.6, 'R')
     assert.equal(moves[0].type, 'R')
@@ -568,7 +751,7 @@ test('combat approach runs towards a moving target, stops in weapon range and re
     assert.ok(char.pos.z > 10)
     assert.ok(Math.abs(core.Vector3.Distance(char.pos, target.pos) - 1.52) < 1e-9)
     assert.equal(moves.at(-1).angle, null)
-    assert.equal(char.combatApproach, null)
+    assert.equal(char.movementPath, null)
 
     target.pos.x += 2
     char.startCombatApproach(target, 1.6, 'R')
@@ -586,7 +769,7 @@ test('combat approach runs towards a moving target, stops in weapon range and re
     char.onFrame(1, 3100, true)
     assert.ok(Math.abs(target.pos.x - char.pos.x - 5.92) < 1e-9)
     assert.equal(moves.at(-1).angle, null)
-    assert.equal(char.combatApproach, null)
+    assert.equal(char.movementPath, null)
 
     target.pos.x += 3
     char.startCombatApproach(target, 6, 'R')
