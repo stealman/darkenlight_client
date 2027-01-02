@@ -167,6 +167,8 @@ export function updateActorLightMesh(host: MeshLightingHost, mesh: AbstractMesh)
     if (host.localPlayerLightWarmingMeshes.has(mesh)) {
         return
     }
+    // Equipping a wardrobe swaps the material on an already registered mesh.
+    if (mesh.material) reuseReadyShader(mesh.material)
     const meshPosition = mesh.getAbsolutePosition()
     const staticLightLimit = getActorStaticLightLimit(host)
     const availableCount = Math.min(host.staticLightSlots.length, getStaticLightLimit(host))
@@ -261,6 +263,8 @@ export async function warmUpVisibleShaders(scene: Scene, onProgress?: (completed
     const pending: (() => boolean)[] = []
     for (let i = 0; i < active.length; i++) {
         const mesh = active.data[i]
+        if (mesh.material) reuseReadyShader(mesh.material)
+        if (mesh.material?.needDepthPrePass && mesh instanceof Mesh) separateDepthVariant(mesh)
         pending.push(() => mesh.isDisposed() || !mesh.isEnabled() || mesh.isReady(true))
     }
     await waitForShaderPasses(pending, 'visible', onProgress, whileWaiting)
@@ -633,6 +637,37 @@ export function pruneDisposedMeshReferences(host: MeshLightingHost) {
 }
 
 const preparedMaterials = new WeakSet<Material>()
+const depthMeshes = new WeakSet<AbstractMesh>()
+const depthPasses = new WeakMap<Scene, number>()
+
+// Babylon normally shares the camera draw wrapper between depth and color.
+// Transparent batches with a depth prepass would replace their compiled variant
+// twice per frame. Keep both in the submesh's own cache so dirtiness and disposal
+// still apply to both. Shadow renders have their own wrappers.
+function separateDepthVariant(mesh: Mesh) {
+    if (depthMeshes.has(mesh)) return
+    depthMeshes.add(mesh)
+    const scene = mesh.getScene()
+    const engine = scene.getEngine()
+    let pass = depthPasses.get(scene)
+    if (pass == null) {
+        const id = engine.createRenderPassId('World depth prepass')
+        scene.onDisposeObservable.addOnce(() => engine.releaseRenderPassId(id))
+        pass = id
+        depthPasses.set(scene, id)
+    }
+    const render = mesh.render
+    mesh.render = function(sub, alpha, replacement) {
+        if (engine.getColorWrite() || engine.currentRenderPassId !== scene.activeCamera?.renderPassId
+            || sub._drawWrapperOverride || !this.material?.needDepthPrePass) return render.call(this, sub, alpha, replacement)
+        sub._setMainDrawWrapperOverride(sub._getDrawWrapper(pass, true)!)
+        try {
+            return render.call(this, sub, alpha, replacement)
+        } finally {
+            sub._setMainDrawWrapperOverride(null)
+        }
+    }
+}
 
 // Moving the camera rebuilds the visible list, but doesn't change shader
 // variants. New submeshes and material or light changes still take the full path.
@@ -641,14 +676,30 @@ function reuseReadyShader(material: Material) {
     preparedMaterials.add(material)
     const scene = material.getScene()
     const engine = scene.getEngine()
+    // Babylon numbers active samplers in list order. Keep shared shadow
+    // maps first so changing a material's albedo/normal maps doesn't move
+    // every shadow texture to a different WebGL unit.
+    const resolve = material.customShaderNameResolve
+    material.customShaderNameResolve = function(name, uniforms, blocks, samplers, defines, attributes, options) {
+        const shader = resolve?.call(this, name, uniforms, blocks, samplers, defines, attributes, options) ?? name
+        samplers.sort((a, b) => Number(b.startsWith('shadowTexture')) - Number(a.startsWith('shadowTexture')))
+        return shader
+    }
     const check = material.isReadyForSubMesh
     material.isReadyForSubMesh = function(mesh, subMesh, useInstances = false) {
-        const defines = subMesh.materialDefines
+        const wrapper = subMesh._drawWrapper
+        const defines = wrapper.defines
         const camera = scene.activeCamera
-        if (camera && !camera.outputRenderTarget && engine.currentRenderPassId === camera.renderPassId
-            && !this.checkReadyOnEveryCall && defines && !defines.isDirty
-            && subMesh._drawWrapper._wasPreviouslyReady && subMesh._drawWrapper.materialContext === this._materialContext
-            && subMesh.effect?.isReady() && !defines.MULTIVIEW && !scene.useOrderIndependentTransparency) {
+        // A standalone shadow wrapper asks for its own base material before
+        // applying the shadow-specific defines. Only reuse that known variant.
+        const main = camera && engine.currentRenderPassId === camera.renderPassId
+        const shadow = !main && subMesh.getMaterial()?.shadowDepthWrapper
+        if (camera && !camera.outputRenderTarget
+            && (main || (shadow && shadow.standalone && shadow.baseMaterial === this && !subMesh._drawWrapperOverride))
+            && (!this.checkReadyOnEveryCall || (main && this.needDepthPrePass && depthMeshes.has(mesh)))
+            && defines && typeof defines !== 'string' && !defines.isDirty
+            && wrapper._wasPreviouslyReady && wrapper.materialContext === this._materialContext
+            && wrapper.effect?.isReady() && !defines.MULTIVIEW && !scene.useOrderIndependentTransparency) {
             // Babylon checks these even when no dirty flag was raised (notably
             // depth-only passes, clip planes and changing thin instance counts).
             PrepareDefinesForFrameBoundValues(scene, engine, this, defines, useInstances, null, subMesh.getRenderingMesh().hasThinInstances)
@@ -664,6 +715,7 @@ function ensureMaterialLightCapacity(mesh: AbstractMesh, requiredCapacity: numbe
         return
     }
     reuseReadyShader(material)
+    if (material.needDepthPrePass && mesh instanceof Mesh) separateDepthVariant(mesh)
     const current = material.maxSimultaneousLights ?? 0
     if (exact ? current !== requiredCapacity : current < requiredCapacity) {
         material.maxSimultaneousLights = requiredCapacity

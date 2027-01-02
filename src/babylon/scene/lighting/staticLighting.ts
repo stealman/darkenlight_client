@@ -8,6 +8,7 @@ import {
 } from '@babylonjs/core'
 import { initializeStaticShaderLighting } from './staticShaderLighting'
 import { Materials } from '@/babylon/materials'
+import { GameSpotLight } from '@/babylon/scene/lighting/gameSpotLight'
 import { GameShadowGenerator } from '@/babylon/scene/lighting/gameShadowGenerator'
 import { MyPlayer } from '@/data/myPlayer'
 import { getBrightnessIntensityFactor, Settings } from '@/settings/settings'
@@ -83,7 +84,7 @@ export function configureStaticLightMaterials(host: StaticLightingHost) {
     Materials.blockMat1!.maxSimultaneousLights = maxLights
 
     for (let i = 0; i < staticLightLimit; i++) {
-        const light = new SpotLight(
+        const light = new GameSpotLight(
             `staticLightSlot_${i}`,
             new Vector3(0, -1000, 0),
             new Vector3(0, -1, 0),

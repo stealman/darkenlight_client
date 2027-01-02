@@ -13,6 +13,7 @@ import {
 } from '@babylonjs/core'
 import { Settings } from '@/settings/settings'
 import type { EnvironmentLighting } from '@game/world/environmentMaps'
+import { GameSpotLight } from '@/babylon/scene/lighting/gameSpotLight'
 import { GameShadowGenerator } from '@/babylon/scene/lighting/gameShadowGenerator'
 import type { DayNightCycleSync } from '@/network/messageIfs'
 import type { StaticLightProfile, StaticLightSlot, StaticLightSource } from '@/babylon/scene/lighting/lightTypes'
@@ -152,7 +153,7 @@ export const Lights = {
         this.sunLight.shadowMaxZ = 128
         this.sunLight.diffuse.copyFrom(DAY_SUN_COLOR)
 
-        this.personalLight = new SpotLight(
+        this.personalLight = new GameSpotLight(
             "personalIndoorLight",
             PERSONAL_LIGHT_POSITION.clone(),
             PERSONAL_LIGHT_DIRECTION.clone(),

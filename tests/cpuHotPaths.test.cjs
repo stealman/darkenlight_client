@@ -129,6 +129,54 @@ test('overlay positions use pixel coordinates in the camera viewport', async () 
     }
 })
 
+test('spotlight buffers follow effect slots, shadow changes and specular variants', () => {
+    let calls = 0, pass = 1, syncs = 0
+    const bindings = [], shadows = []
+    const buffer = {}
+    class SpotLight {
+        _bindLight(index, scene, effect, specular) {
+            calls++
+            this._renderId = scene.getRenderId()
+            effect.bindUniformBuffer(buffer, 'Light' + index)
+        }
+    }
+    const {GameSpotLight} = loadModule('babylon/scene/lighting/gameSpotLight.ts', {'@babylonjs/core': {SpotLight}})
+    const scene = {shadowsEnabled: true, getRenderId: () => pass, getEngine: () => ({isWebGPU: false})}
+    const light = new GameSpotLight()
+    light.shadowEnabled = true
+    let dirty = false
+    light._uniformBuffer = {
+        useUbo: true, isSync: true, getBuffer: () => buffer,
+        bindToEffect: (effect, name) => effect.bindUniformBuffer(buffer, name),
+        update() {this.isSync = true; syncs++},
+    }
+    light.getShadowGenerator = () => ({bindShadowLight(slot) {
+        shadows.push(slot)
+        if (dirty) light._uniformBuffer.isSync = false
+    }})
+    const bind = (i, specular = true, receive = true) => light._bindLight(i, scene, {
+        bindUniformBuffer(value, name) {assert.equal(value, buffer); bindings.push(name)},
+    }, specular, receive)
+    bind(0)
+    bind(1)
+    bind(2, true, false)
+    dirty = true
+    bind(3)
+    assert.deepEqual(bindings, ['Light0', 'Light1', 'Light2', 'Light3'])
+    assert.deepEqual(shadows, ['1', '3'])
+    assert.equal(syncs, 1)
+    assert.equal(calls, 1)
+    bind(3, false)
+    pass++
+    bind(3, false)
+    light.projectionTexture = {}
+    bind(3, false)
+    light.projectionTexture = null
+    light._uniformBuffer.useUbo = false
+    bind(3, false)
+    assert.equal(calls, 5)
+})
+
 test('shadow bindings are reused only for the same light slot and render pass', () => {
     const calls = []
     class ShadowGenerator {
@@ -338,6 +386,46 @@ test('an intermittent moving shadow samples the transform that rendered its map'
     assert.deepEqual(boundPositions, [10, 10, 11, 12])
 })
 
+test('unchanged shadow projections keep their uniform revision across passes, including after a light moves', () => {
+    const {Matrix} = require('babylonjs')
+    let pass = 0
+    const scene = {activeCamera: {}, getRenderId: () => pass, getCachedEffect: () => null}
+    const light = {getScene: () => scene, _uniformBuffer: {useUbo: true}, needCube: () => false}
+    class ShadowGenerator {
+        static FILTER_POISSONSAMPLING = 2
+        filter = 2
+        matrix = Matrix.Identity()
+        getLight() {return light}
+        getShadowMap() {return {}}
+        getShadowMapForRendering() {return this.getShadowMap()}
+        getTransformMatrix() {return this.matrix}
+        bindShadowLight(slot, effect) {effect.setMatrix('lightMatrix' + slot, this.getTransformMatrix())}
+    }
+    const {GameShadowGenerator} = loadModule('babylon/scene/lighting/gameShadowGenerator.ts', {
+        '@babylonjs/core': {ShadowGenerator},
+    })
+    const shadow = new GameShadowGenerator()
+    const revisions = []
+    for (const x of [1, 1, 2, 2]) {
+        pass++
+        shadow.matrix.setTranslationFromFloats(x, 0, 0)
+        const bind = () => shadow.bindShadowLight('0', {
+            setMatrix(name, value) {
+                assert.equal(name, 'lightMatrix0')
+                assert.equal(value.getTranslation().x, x)
+                revisions.push(value.updateFlag)
+            },
+            setTexture() {},
+        })
+        bind()
+        bind()
+        assert.equal(shadow.getTransformMatrix(), shadow.matrix)
+    }
+    assert.equal(new Set(revisions.slice(0, 4)).size, 1)
+    assert.equal(new Set(revisions.slice(4)).size, 1)
+    assert.notEqual(revisions[0], revisions[4])
+})
+
 test('running preserves the personal shadow cadence and only the player samples the previous position', () => {
     const {Matrix, Observable, Vector3} = require('babylonjs')
     const {PERSONAL_SHADOW_MAX_TRAVEL, intermittentShadowRefreshRate} = loadModule('babylon/scene/lighting/lightConfig.ts', {
@@ -534,7 +622,7 @@ test('personal shadows refresh every other frame at 60 FPS at night and indoors'
     }
 })
 
-test('moving and frozen cameras reuse only clean main-pass shader variants and still bind each frame', async () => {
+async function createShaderTestScene() {
     const core = await import('@babylonjs/core/index.js')
     const {registerSharedLightMesh} = loadModule('babylon/scene/lighting/meshLighting.ts', {
         '@babylonjs/core': core,
@@ -548,6 +636,113 @@ test('moving and frozen cameras reuse only clean main-pass shader variants and s
     scene.activeCamera = new core.FreeCamera('camera', new core.Vector3(0, 0, -4), scene)
     const host = {indoor: true, personalLight: new core.HemisphericLight('light', core.Vector3.Up(), scene),
         sharedLightMeshes: new Map(), staticLightSlots: []}
+    return {core, registerSharedLightMesh, engine, scene, host}
+}
+test('transparent world batches retain both variants and preserve the custom shader and sampler order', async () => {
+    const {core, registerSharedLightMesh, engine, scene, host} = await createShaderTestScene()
+    try {
+        const mesh = core.MeshBuilder.CreateBox('window', {}, scene)
+        const material = mesh.material = new core.PBRMaterial('glass', scene)
+        material.needDepthPrePass = true
+        material.alpha = 0.6
+        material.customShaderNameResolve = function(name, uniforms, blocks, samplers) {
+            assert.equal(this, material)
+            samplers.push('customAtlas')
+            return name + 'Custom'
+        }
+        const draws = []
+        mesh.render = function(sub) {
+            draws.push(sub._drawWrapper)
+            if (draws.length === 5) throw Error('test failure')
+            return this
+        }
+        registerSharedLightMesh(host, mesh, 0)
+        const samplers = ['albedoSampler', 'shadowTexture0', 'normalSampler', 'shadowTexture1']
+        assert.equal(material.customShaderNameResolve('glass', [], [], samplers, {}), 'glassCustom')
+        assert.deepEqual(samplers, ['shadowTexture0', 'shadowTexture1', 'albedoSampler', 'normalSampler', 'customAtlas'])
+        engine.currentRenderPassId = scene.activeCamera.renderPassId
+        const sub = mesh.subMeshes[0]
+        const color = sub._drawWrapper
+        for (const mode of [false, true, false, true]) {
+            engine.setColorWrite(mode)
+            mesh.render(sub, mode)
+            assert.equal(sub._drawWrapper, color)
+        }
+        assert.notEqual(draws[0], color)
+        assert.equal(draws[0], draws[2])
+        assert.equal(draws[1], color)
+        assert.equal(draws[3], color)
+        engine.setColorWrite(false)
+        assert.throws(() => mesh.render(sub, false), /test failure/)
+        assert.equal(sub._drawWrapper, color)
+    } finally {
+        engine.dispose()
+    }
+})
+
+test('glass reuses two clean effects and still rebuilds both when clip planes change', async () => {
+    const {core, registerSharedLightMesh, engine, scene, host} = await createShaderTestScene()
+    try {
+        const mesh = core.MeshBuilder.CreateBox('window', {}, scene)
+        const material = mesh.material = new core.PBRMaterial('glass', scene)
+        material.needDepthPrePass = true
+        material.alpha = 0.6
+        let checks = 0
+        const original = material.isReadyForSubMesh.bind(material)
+        material.isReadyForSubMesh = (...args) => {checks++; return original(...args)}
+        registerSharedLightMesh(host, mesh, 0)
+        for (const write of [true, false]) {
+            engine.setColorWrite(write)
+            await material.forceCompilationAsync(mesh)
+        }
+        engine.setColorWrite(true)
+        scene.render()
+        scene.render()
+        const variants = () => mesh.subMeshes[0]._drawWrappers.filter(w => w?.defines)
+        assert.deepEqual(variants().map(w => w.defines.DEPTHPREPASS).sort(), [false, true])
+        const baseline = checks
+        scene.render()
+        assert.equal(checks, baseline)
+        scene.clipPlane = new core.Plane(0, 1, 0, 0)
+        scene.render()
+        assert.ok(checks >= baseline + 2)
+        assert.ok(variants().every(w => w.defines.CLIPPLANE))
+    } finally {
+        engine.dispose()
+    }
+})
+
+test('standalone shadow materials reuse clean base effects but react to lighting changes', async () => {
+    const {core, registerSharedLightMesh, engine, scene, host} = await createShaderTestScene()
+    try {
+        const mesh = core.MeshBuilder.CreateBox('camp', {}, scene)
+        const material = mesh.material = new core.StandardMaterial('camp', scene)
+        const sub = mesh.subMeshes[0]
+        let checks = 0
+        const original = material.isReadyForSubMesh.bind(material)
+        material.isReadyForSubMesh = (...args) => {checks++; return original(...args)}
+        registerSharedLightMesh(host, mesh, 0)
+        material.shadowDepthWrapper = new core.ShadowDepthWrapper(material, scene, {standalone: true})
+        const pass = engine.currentRenderPassId = engine.createRenderPassId('test shadow')
+        await material.forceCompilationAsync(mesh)
+        assert.ok(material.isReadyForSubMesh(mesh, sub, false))
+        const baseline = checks
+        scene.incrementRenderId()
+        assert.ok(material.isReadyForSubMesh(mesh, sub, false))
+        assert.equal(checks, baseline)
+        sub.materialDefines.markAsLightDirty()
+        scene.incrementRenderId()
+        material.isReadyForSubMesh(mesh, sub, false)
+        assert.equal(checks, baseline + 1)
+        engine.currentRenderPassId = scene.activeCamera.renderPassId
+        engine.releaseRenderPassId(pass)
+    } finally {
+        engine.dispose()
+    }
+})
+
+test('moving and frozen cameras reuse clean main-pass variants and still bind each frame', async () => {
+    const {core, registerSharedLightMesh, engine, scene, host} = await createShaderTestScene()
     try {
         for (const Material of [core.PBRMaterial, core.StandardMaterial]) {
             const mesh = core.MeshBuilder.CreateBox('box', {}, scene)
@@ -1287,7 +1482,8 @@ test('static lights share intensity during handoff and respect both budgets', as
             '@/settings/settings': {Settings, getBrightnessIntensityFactor: () => 1},
             '@/babylon/materials': {Materials: {blockMat1: {}}}}
         const shader = loadModule('babylon/scene/lighting/staticShaderLighting.ts', deps)
-        const lighting = loadModule('babylon/scene/lighting/staticLighting.ts', {...deps, './staticShaderLighting': shader})
+        const lighting = loadModule('babylon/scene/lighting/staticLighting.ts', {...deps, './staticShaderLighting': shader,
+            '@/babylon/scene/lighting/gameSpotLight': loadModule('babylon/scene/lighting/gameSpotLight.ts', deps)})
         const host = {staticLights: new Map(), indoor: true, sunLight: {getScene: () => scene},
             updateDayNightLighting() {}, updateActorLightMeshes() {}, updateActorStaticShadowCasters() {}, updateSharedLightMeshes() {}}
         lighting.resetStaticLighting(host)

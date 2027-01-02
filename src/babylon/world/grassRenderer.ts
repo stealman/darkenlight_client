@@ -157,6 +157,16 @@ function createGrassMesh(scene: Scene, parent: TransformNode, material: PBRCusto
 
 export function createGrassRenderer(scene: Scene, parent: TransformNode, contactCount = 1, interactionRadius = 0, rootShade = false) {
     const material = new PBRCustomMaterial('grassMaterial', scene)
+    // All tuft batches share contact data and the same blade texture. Bind
+    // them once for consecutive draws, including a fresh bind on a new pass.
+    const bindGrass = material.AttachAfterBind.bind(material)
+    let lastPass = -1
+    material.AttachAfterBind = (mesh, effect) => {
+        if (lastPass === scene.getRenderId() && scene.getCachedMaterial() === material
+            && scene.getCachedEffect() === effect) return
+        bindGrass(mesh, effect)
+        lastPass = scene.getRenderId()
+    }
     material.backFaceCulling = false
     material.twoSidedLighting = true
     material.metallic = 0

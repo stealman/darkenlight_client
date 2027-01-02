@@ -2,6 +2,8 @@ import { ShadowGenerator, Vector3 } from '@babylonjs/core'
 import type { AbstractMesh, Effect, Material, Matrix, Scene, SubMesh, TransformNode } from '@babylonjs/core'
 
 type ShadowBinding = {
+    matrix: string
+    sampler: string
     generator: ShadowGenerator
     effect: Effect
     renderId: number
@@ -20,13 +22,15 @@ export class GameShadowGenerator extends ShadowGenerator {
     private renderedTransform?: Matrix
     private renderedOrigin?: Vector3
     maxParentTravel?: number
-    private bindingRenderedTransform = false
+    private bindingShadow = false
+    private uniformTransform?: Matrix
     private shadowUniformRenderId = -1
 
     protected override _initializeShadowMap() {
         super._initializeShadowMap()
         this.renderedTransform = undefined
         this.renderedOrigin = undefined
+        this.uniformTransform = undefined
         this.shadowUniformRenderId = -1
         const shadowMap = this.getShadowMap()
         shadowMap?.onBeforeRenderObservable.add(() => {
@@ -101,7 +105,16 @@ export class GameShadowGenerator extends ShadowGenerator {
     }
 
     override getTransformMatrix() {
-        return (this.bindingRenderedTransform ? this.renderedTransform : undefined) ?? super.getTransformMatrix()
+        if (!this.bindingShadow) return super.getTransformMatrix()
+        // A skipped map still needs the projection that drew it. Babylon also
+        // rebuilds stationary spot matrices with a fresh updateFlag each pass.
+        // Keep the flag stable for identical values so each effect can reuse
+        // its uniform. A different light in the same slot still gets rebound.
+        const cached = this.trackRenderedTransform && (this.getShadowMap()?.refreshRate ?? 0) > 1
+        const projection = (cached ? this.renderedTransform : undefined) ?? super.getTransformMatrix()
+        if (!this.uniformTransform) this.uniformTransform = projection.clone()
+        else if (!this.uniformTransform.equals(projection)) this.uniformTransform.copyFrom(projection)
+        return this.uniformTransform
     }
 
     override bindShadowLight(lightIndex: string, effect: Effect) {
@@ -119,36 +132,41 @@ export class GameShadowGenerator extends ShadowGenerator {
         if (last?.generator === this && last.effect === effect && last.renderId === renderId
             && scene.getCachedEffect() === effect) return
 
-        // Sample a skipped map with the transform that produced its contents.
-        this.bindingRenderedTransform = this.trackRenderedTransform && (this.getShadowMap()?.refreshRate ?? 0) > 1
-        try {
-            // Babylon keeps shadow parameters and depth limits in the light's
-            // own UBO. Across shaders in one pass only the sampler and matrix
-            // need rebinding. Other filters may require extra textures.
-            if (this.shadowUniformRenderId === renderId) {
-                effect.setMatrix("lightMatrix" + lightIndex, this.getTransformMatrix())
-                const sampler = "shadowTexture" + lightIndex
-                const map = this.getShadowMapForRendering()
-                if (this.filter === ShadowGenerator.FILTER_PCF) effect.setDepthStencilTexture(sampler, map)
-                else effect.setTexture(sampler, map)
-            } else {
+        // Babylon keeps shadow parameters and depth limits in the light's
+        // own UBO. Across shaders in one pass only the sampler and matrix
+        // need rebinding. Other filters may require extra textures.
+        if (this.shadowUniformRenderId === renderId) {
+            effect.setMatrix(last?.matrix ?? "lightMatrix" + lightIndex, this.uniformTransform ?? super.getTransformMatrix())
+            const sampler = last?.sampler ?? "shadowTexture" + lightIndex
+            const map = this.getShadowMapForRendering()
+            const depth = this.filter === ShadowGenerator.FILTER_PCF
+            // The first bind of this pass has already applied the sampling
+            // parameters. Only the texture unit can differ on the next shader.
+            const texture = depth ? map?.depthStencilTexture : map?.getInternalTexture?.()
+            if (texture?.isReady && !scene.getEngine().isWebGPU) effect._bindTexture(sampler, texture)
+            else if (depth) effect.setDepthStencilTexture(sampler, map)
+            else effect.setTexture(sampler, map)
+        } else {
+            this.bindingShadow = true
+            try {
                 super.bindShadowLight(lightIndex, effect)
-                const light = this.getLight()
-                if (light._uniformBuffer?.useUbo
-                    && (this.filter === ShadowGenerator.FILTER_POISSONSAMPLING || this.filter === ShadowGenerator.FILTER_PCF)
-                    && !light.needCube() && this.getShadowMap() && scene.activeCamera) {
-                    this.shadowUniformRenderId = renderId
-                }
+            } finally {
+                this.bindingShadow = false
             }
-        } finally {
-            this.bindingRenderedTransform = false
+            const light = this.getLight()
+            if (light._uniformBuffer?.useUbo
+                && (this.filter === ShadowGenerator.FILTER_POISSONSAMPLING || this.filter === ShadowGenerator.FILTER_PCF)
+                && !light.needCube() && this.getShadowMap() && scene.activeCamera) {
+                this.shadowUniformRenderId = renderId
+            }
         }
         if (last) {
             last.generator = this
             last.effect = effect
             last.renderId = renderId
         } else {
-            bindings.set(lightIndex, {generator: this, effect, renderId})
+            bindings.set(lightIndex, {generator: this, effect, renderId,
+                matrix: "lightMatrix" + lightIndex, sampler: "shadowTexture" + lightIndex})
         }
     }
 }
