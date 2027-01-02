@@ -103,7 +103,7 @@ test('entering a house spreads the light around the player and leaving restores 
     const config = loadTsWithStubs('src/babylon/scene/lighting/lightConfig.ts', {'@babylonjs/core': core})
     const {Lights} = loadTsWithStubs('src/babylon/scene/lights.ts', {
         '@babylonjs/core': core,
-        '@/settings/settings': {Settings: {deviceType: 'PHONE'}},
+        '@/settings/settings': {Settings: {deviceType: 'PHONE', isShadowsEnabled: () => false}},
         '@/babylon/scene/lighting/lightConfig': config,
         '@/babylon/scene/lighting/staticLighting': {onLightsFrame() {}},
     })

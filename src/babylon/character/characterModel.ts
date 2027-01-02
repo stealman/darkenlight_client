@@ -10,7 +10,7 @@ import { MyPlayer } from '@/data/myPlayer'
 import { WorldDataManager } from '@/data/worldDataManager'
 import { EquipBearer, EquipItem, EquipManager } from '@/babylon/item/equipManager'
 import { BabylonUtils } from '@/babylon/utils'
-import { EquipSlotModelsCb, isMagicWeaponModel, WeaponCategories, WeaponTypes } from '@/data/items/item'
+import { isMagicWeaponModel, WeaponCategories, WeaponTypes } from '@/data/items/item'
 import type { Item } from '@/data/items/item'
 import { Utils } from '@/utils/utils'
 import { AudioUtils } from '@/babylon/audio/audioUtils'
@@ -24,7 +24,6 @@ import { GATHERING_STRIKE_DURATION_MS } from '@game/game/mechanics/gathering'
 import { MagicArrow } from '@game/game/spells/magicArrow'
 import { BOW_LIGHTNING_RELEASE_PROGRESS, weaponAttackPhase } from '@/babylon/gfx/weaponLightningEffect'
 import { applyCharacterEquipmentFitting } from './characterEquipmentFitting'
-import { isLeatherArmorModelId } from '@game/character/items/codebook/armorsCodebook'
 import { StaticsManager } from '@/babylon/world/statics/staticsManager'
 import { BuildingManager } from '@/babylon/world/buildings/buildingManager'
 import { WorldRenderer } from '@/babylon/world/worldRenderer'
@@ -205,6 +204,7 @@ export class CharacterModel implements EquipBearer {
                         this.outfit.setClothing(this.parent.clothing)
                     }
                     mesh.receiveShadows = true
+                    Lights.personalShadow?.backFaceCasters?.add(mesh)
                     Lights.addShadowCaster(mesh, true, false, true)
                     Lights.registerActorLightMesh(mesh)
                 })
@@ -332,10 +332,9 @@ export class CharacterModel implements EquipBearer {
     }
 
     addEquippedItem(slot: string, item: EquipItem) {
-        const modelId = item.type.id
-        const usesBodyFitting = slot === 'BODY' || slot === 'HEAD' || modelId === EquipSlotModelsCb.CHAIN_PAULDRONS.modelId
-            || isLeatherArmorModelId(modelId) || isMagicWeaponModel(modelId)
-        // Plate shoulders, shields and ordinary weapons share the standard rig.
+        const usesBodyFitting = slot === 'BODY' || slot === 'HEAD' || slot === 'LEFT_PAULDRON' || slot === 'RIGHT_PAULDRON'
+            || isMagicWeaponModel(item.type.id)
+        // Shields and ordinary weapons share the standard rig.
         const fittingGender = usesBodyFitting ? this.bodyGender : 'M'
         applyCharacterEquipmentFitting(this.node.getScene(), slot, item, fittingGender)
         item.castsOutdoorShadow = slot === 'BODY' || (this.parent.isMyChar() && (slot === 'WEAPON' || slot === 'SHIELD'))
@@ -971,6 +970,14 @@ export class CharacterModel implements EquipBearer {
         if (!targetAnim || (!attack && this.actualAnim === targetAnim)) return
         this.followUp = undefined
         this.meleeTiming = undefined
+
+        // The first blended pose can move the back before the root travels far enough to refresh the map.
+        const wasMoving = this.actualAnim != null && (this.actualAnim === this.walkAnim || this.actualAnim === this.runAnim)
+        const moving = targetAnim === this.walkAnim || targetAnim === this.runAnim
+        if (wasMoving !== moving && Lights.personalLight.parent === this.node
+            && Settings.isShadowsEnabled() && Lights.personalShadow.getDarkness() < 1) {
+            Lights.personalShadow.getShadowMap()?.resetRefreshCounter()
+        }
 
         const sittingTransition = targetAnim === this.sittingIdleAnim || this.actualAnim === this.sittingIdleAnim
         const combatIdle = targetAnim === this.combatIdleAnim || targetAnim === this.combatIdleTwoHandedAnim

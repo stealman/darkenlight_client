@@ -78,10 +78,42 @@ export function configureTerrainNoiseTexture(material: PBRCustomMaterial | Custo
     material.Fragment_Definitions(`\n#define TERRAIN_NOISE_TEXTURE\n${material.CustomParts.Fragment_Definitions ?? ''}`)
 }
 
-// Sample in world space so the same colony continues through atlas rotations and blended tiles.
+// Interpolate two signed fields on the same triangle. The first zero contour
+// is the main split, the second makes hairlines ending at the main split.
+const soilFractureShader = `
+    vec2 soilStress(vec2 cell) {
+        vec3 seed = fract(cell.xyx * vec3(.1031, .1030, .0973));
+        seed += dot(seed, seed.yzx + 33.33);
+        vec2 stress = fract((seed.xx + seed.yz) * seed.zy) - .5;
+        return stress + .37 * sign(stress);
+    }
+
+    float soilFracture(vec2 p, float opening, float pixelWidth) {
+        vec2 cell = floor(p);
+        vec2 local = fract(p);
+        vec2 corner = local.x > local.y ? vec2(1., 0.) : vec2(0., 1.);
+        vec2 stress = soilStress(cell) * (1.0 - max(local.x, local.y))
+            + soilStress(cell + corner) * abs(local.x - local.y)
+            + soilStress(cell + 1.0) * min(local.x, local.y);
+        float branch = smoothstep(.0, .15, stress.x);
+        float gap = stress.x > 0.0 ? min(stress.x, abs(stress.y)) : -stress.x;
+        float thickness = mix(.020, .009, branch) * opening;
+        // A dark crevice, crumbling shoulders and a faint lip in the soil.
+        float width = max(thickness, pixelWidth);
+        float core = 1.0 - smoothstep(.0, width, gap);
+        float shoulder = 1.0 - smoothstep(.0, width * 2.7, gap);
+        float lip = smoothstep(.6, 1.3, gap / width) * shoulder;
+        return (.68 * core + .31 * shoulder - .60 * lip) * (thickness / width);
+    }
+`
+
+// Sample in world space so growth and cracks continue through atlas rotations and blended tiles.
 export function configureSoilGrowth(material: PBRCustomMaterial, soil: string, mud: string, high: boolean) {
+    if (high) material.Fragment_Definitions(`${material.CustomParts.Fragment_Definitions ?? ''}${soilFractureShader}`)
     material.Fragment_Before_Lights(`${material.CustomParts.Fragment_Before_Lights ?? ''}
         {
+            // Screen derivatives must stay outside the non-uniform coverage branch.
+            ${high ? 'vec2 soilPixel = fwidth(vPositionW.xz);' : ''}
             float exposed = smoothstep(0.42, 0.96, ${soil}) * smoothstep(0.42, 0.84, geometricNormalW.y);
             if (exposed > 0.0) {
                 vec2 p = vPositionW.xz;
@@ -101,6 +133,17 @@ export function configureSoilGrowth(material: PBRCustomMaterial, soil: string, m
                 vec3 growth = mix(surfaceAlbedo, bed, moss * exposed);
                 growth = mix(growth, lichen, crust * exposed * mix(.54, .34, damp));
                 surfaceAlbedo = mix(surfaceAlbedo, growth, .58);
+                ${high ? `
+                // Soil coverage already excludes snow, grass and rock on blended tiles.
+                float dry = 1.0 - smoothstep(.24, .60, .87 * colony + .13 * lobes);
+                float visibility = dry * exposed;
+                if (visibility > .04) {
+                    vec2 fissure = mat2(.85, .12, .48, 1.04) * axis + vec2(colony, lobes) * vec2(.43, .21)
+                        + vec2(tufts, grain) * vec2(.086, .039);
+                    float opening = (.46 + .54 * dry) * (.43 + .82 * lobes + .66 * grain);
+                    float split = soilFracture(fissure, opening, length(soilPixel) * .85);
+                    surfaceAlbedo *= 1.0 - split * visibility * mix(.68, .53, damp);
+                }` : ''}
             }
         }
     `)

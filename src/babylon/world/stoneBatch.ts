@@ -15,12 +15,36 @@ export const Fieldstone = {bare: 1, moss: 2, snow: 3} as const
 // off-center crown give the stones different silhouettes as they rotate.
 const OUTLINE = [[-0.20, -0.49], [0.27, -0.44], [0.48, -0.22], [0.44, 0.23],
     [0.18, 0.48], [-0.28, 0.42], [-0.48, 0.19], [-0.43, -0.24]]
-const PROFILES = [
+const SHARED_PROFILES = [
     { rim: [0.44, 0.61, 0.50, 0.35, 0.39, 0.51, 0.57, 0.40], inset: 0.66, crown: [-0.14, 0.94, -0.05] },
     { rim: [0.27, 0.32, 0.44, 0.39, 0.34, 0.28, 0.37, 0.30], inset: 0.85, crown: [0.15, 0.66, 0.10] },
     { rim: [0.54, 0.45, 0.38, 0.58, 0.67, 0.55, 0.39, 0.44], inset: 0.52, crown: [0.20, 1.00, -0.12] },
 ]
 
+// Wall and campfire pieces keep their original silhouettes. Loose stones can
+// also be a sheared slab, a tapered shard or a squared block with a broken corner.
+export const STONE_SHAPE_COUNT = SHARED_PROFILES.length
+const PROFILES = [
+    ...SHARED_PROFILES.map(profile => ({...profile, outline: OUTLINE, depth: [.48, .97], height: [.34, .69]})),
+    {
+        outline: [[-.44, -.36], [.16, -.48], [.45, -.35], [.49, -.13], [.31, .33], [-.24, .49], [-.48, .29], [-.46, -.08]],
+        depth: [.48, .97], height: [.22, .40],
+        rim: [.44, .54, .38, .32, .35, .50, .59, .54], inset: .87, crown: [-.19, .79, .04],
+    },
+    {
+        outline: [[-.28, -.48], [.08, -.32], [.47, -.03], [.42, .13], [.01, .37], [-.37, .48], [-.49, .18], [-.45, -.26]],
+        depth: [.32, .54], height: [.34, .69],
+        rim: [.63, .42, .25, .26, .36, .51, .67, .70], inset: .61, crown: [-.28, 1, -.07],
+    },
+    {
+        outline: [[-.36, -.47], [.33, -.46], [.47, -.34], [.44, .38], [.35, .46], [-.08, .44], [-.47, .11], [-.49, -.29]],
+        depth: [.48, .97], height: [.55, .81],
+        rim: [.43, .64, .69, .66, .52, .39, .31, .35], inset: .77, crown: [.11, .96, .13],
+    },
+]
+// Depth and height ranges relative to the width of the corresponding mesh.
+export const FIELDSTONE_PROPORTIONS = PROFILES.map(({depth, height}) => ({depth, height}))
+const alternateShapes = PROFILES.slice(1).map((_, i) => 'stoneVariant' + (i + 1))
 const FINISH_STRIDE = 16 * PROFILES.length
 const SNOW_DISTANCE_SCALE = 64
 const SNOW_DISTANCE_LIMIT = 2
@@ -28,12 +52,12 @@ const SNOW_DISTANCE_LIMIT = 2
 function createGeometry(mesh: Mesh) {
     const data = new VertexData()
     const uv: number[] = []
-    for (const [variant, {rim, inset, crown}] of PROFILES.entries()) {
+    for (const [variant, {outline, rim, inset, crown}] of PROFILES.entries()) {
         const positions: number[] = []
         const normals: number[] = []
-        const foot = OUTLINE.map(([x, z]) => new Vector3(x * 0.72, -0.08, z * 0.72))
-        const edge = OUTLINE.map(([x, z], i) => new Vector3(x, rim[i], z))
-        const shoulder = OUTLINE.map(([x, z], i) => new Vector3(
+        const foot = outline.map(([x, z]) => new Vector3(x * 0.72, -0.08, z * 0.72))
+        const edge = outline.map(([x, z], i) => new Vector3(x, rim[i], z))
+        const shoulder = outline.map(([x, z], i) => new Vector3(
             x * inset + crown[0] * 0.35,
             rim[i] + (crown[1] - rim[i]) * (i % 2 === 0 ? 0.55 : 0.72),
             z * inset + crown[2] * 0.35,
@@ -42,17 +66,24 @@ function createGeometry(mesh: Mesh) {
         // Reverse the triangle winding for Babylon's left-handed meshes.
         const triangle = (a: Vector3, b: Vector3, c: Vector3) => {
             const normal = Vector3.Cross(b.subtract(a), c.subtract(a)).normalize()
+            // A float holds three exact bytes. Keep each alternate shape in one
+            // attribute so the instance matrix and snow contact fit on WebGL2.
+            const packed = (Math.round(normal.x * 127) + 127) * 65536
+                + (Math.round(normal.y * 127) + 127) * 256 + Math.round(normal.z * 127) + 127
             for (const p of [a, c, b]) {
                 positions.push(p.x, p.y, p.z)
+                if (variant !== 0) {
+                    positions.push(packed)
+                    continue
+                }
                 normals.push(normal.x, normal.y, normal.z)
-                if (variant !== 0) continue
                 if (normal.y > 0.55) uv.push(p.x + 0.5, p.z + 0.5)
                 else if (Math.abs(normal.x) > Math.abs(normal.z)) uv.push(p.z + 0.5, Math.max(0, p.y))
                 else uv.push(p.x + 0.5, Math.max(0, p.y))
             }
         }
-        for (let i = 0; i < OUTLINE.length; i++) {
-            const next = (i + 1) % OUTLINE.length
+        for (let i = 0; i < outline.length; i++) {
+            const next = (i + 1) % outline.length
             triangle(foot[i], edge[i], edge[next])
             triangle(foot[i], edge[next], foot[next])
             triangle(edge[i], shoulder[i], shoulder[next])
@@ -66,8 +97,7 @@ function createGeometry(mesh: Mesh) {
             data.indices = Array.from({length: positions.length / 3}, (_, i) => i)
             data.applyToMesh(mesh)
         } else {
-            mesh.setVerticesData('stonePosition' + variant, positions, false, 3)
-            mesh.setVerticesData('stoneNormal' + variant, normals, false, 3)
+            mesh.setVerticesData(alternateShapes[variant - 1], positions, false, 4)
         }
     }
 }
@@ -85,18 +115,20 @@ function createMaterial(scene: Scene, useSnowContact: boolean) {
     material.environmentIntensity = block.environmentIntensity
     material.usePhysicalLightFalloff = block.usePhysicalLightFalloff
     material.maxSimultaneousLights = block.maxSimultaneousLights
-    for (const attribute of ['uvc', 'stonePosition1', 'stonePosition2', 'stoneNormal1', 'stoneNormal2']) {
+    for (const attribute of ['uvc', ...alternateShapes]) {
         material.AddAttribute(attribute)
     }
     material.Vertex_Definitions(`
         attribute vec2 uvc;
-        attribute vec3 stonePosition1, stonePosition2, stoneNormal1, stoneNormal2;
+        attribute highp vec4 ${alternateShapes.join(', ')};
         varying vec4 vStone;
     `)
     material.Vertex_Before_PositionUpdated(`
         float finish = floor(uvc.x / ${FINISH_STRIDE}.0);
         float stoneShape = floor(mod(uvc.x, ${FINISH_STRIDE}.0) / 16.0);
-        positionUpdated = stoneShape < 0.5 ? position : (stoneShape < 1.5 ? stonePosition1 : stonePosition2);
+        highp vec4 stoneVertex = vec4(position, 0.0);
+        ${alternateShapes.map((name, i) => `if (stoneShape == ${i + 1}.0) stoneVertex = ${name};`).join('\n')}
+        positionUpdated = stoneVertex.xyz;
         float atlasRow = abs(uvc.y);
         vec2 stoneCell = mod(vec2(uvc.x, atlasRow), 16.0);
         uvUpdated = stoneCell + mix(vec2(0.06), vec2(0.94), uv);
@@ -186,7 +218,10 @@ function createMaterial(scene: Scene, useSnowContact: boolean) {
     `)
     material.Vertex_Before_NormalUpdated(`
         #ifdef NORMAL
-        normalUpdated = stoneShape < 0.5 ? normal : (stoneShape < 1.5 ? stoneNormal1 : stoneNormal2);
+        if (stoneShape > 0.5) {
+            highp vec3 bytes = mod(floor(stoneVertex.w / vec3(65536., 256., 1.)), 256.);
+            normalUpdated = normalize(bytes - 127.);
+        }
         #endif
     `)
     material.shadowDepthWrapper = new SharedShadowDepthWrapper(material, scene, { standalone: true })
@@ -279,5 +314,3 @@ export const StoneBatch = {
         batch.mesh.setEnabled(batch.matrices.length > 0)
     },
 }
-
-export const STONE_SHAPE_COUNT = PROFILES.length

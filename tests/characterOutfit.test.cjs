@@ -22,6 +22,23 @@ function assertTorsoRemoved(mesh) {
     assert.equal(mesh.getVerticesData('matricesWeights').length, mesh.getTotalVertices() * 4)
 }
 
+function assertFemaleWalk(mesh, animation) {
+    const [neck, left, right] = ['Head', 'UpperLeg.L', 'UpperLeg.R'].map(name =>
+        mesh.skeleton.bones.find(bone => bone.name === name))
+    // Sample both steps, including the transfer of weight between boots.
+    for (let frame = 100; frame <= 250; frame += 2.5) {
+        animation.goToFrame(frame)
+        mesh.skeleton.prepare(true)
+        const hips = left.getAbsolutePosition().add(right.getAbsolutePosition()).scale(0.5)
+        const torso = neck.getAbsolutePosition().subtract(hips)
+        assert.ok(Math.abs(torso.x) < 0.04 * torso.y, `Torso leaning at frame ${frame}`)
+        const vertices = mesh.getPositionData(true)
+        let sole = Infinity
+        for (let i = 1; i < vertices.length; i += 3) sole = Math.min(sole, vertices[i])
+        assert.ok(Math.abs(sole) < 0.06, `Boots lost ground contact at frame ${frame}`)
+    }
+}
+
 for (const gender of ['M', 'F']) for (const suffix of ['', '_lod2', '_lod3']) {
     const sex = gender === 'F' ? 'female' : 'male'
     test(`wardrobe ${sex}${suffix} shares the rig, covers the complete draw range and resets for pool reuse`, async () => {
@@ -59,7 +76,7 @@ for (const gender of ['M', 'F']) for (const suffix of ['', '_lod2', '_lod3']) {
             const {loadOutfits, CharacterOutfit} = loadTsWithStubs('src/babylon/character/characterOutfit.ts', {
                 ...deps, './characterMaterial': materials,
                 '@/babylon/item/codebook/greaves': loadTsWithStubs('src/babylon/item/codebook/greaves.ts', deps),
-                './characterEquipmentFitting': {getArmorPreviewWeathering: () => weathering},
+                './characterEquipmentFitting': {getCharacterArmorWeathering: () => weathering},
                 '@/babylon/item/armorWeathering': loadTsWithStubs('src/babylon/item/armorWeathering.ts', deps),
             })
             await loadOutfits(scene, gender)
@@ -115,8 +132,8 @@ for (const gender of ['M', 'F']) for (const suffix of ['', '_lod2', '_lod3']) {
                 if (modelId) {
                     const material = mesh.material
                     assert.equal(material.name, 'wardrobe-' + style)
-                    const fitted = gender === 'M' && (style === 'plate' || style === 'mail')
-                    const maps = fitted ? style + '-male' : style
+                    const fitted = style === 'plate' || style === 'mail'
+                    const maps = fitted ? style + '-' + sex : style
                     assert.equal(material.albedoTexture.name, '/models/human/' + (fitted ? maps + '-wardrobe.jpg' : 'wardrobe.jpg'))
                     assert.equal(material.bumpTexture.name, '/models/human/' + maps + '_normal.png')
                     assert.equal(material.metallicTexture.name, '/models/human/' + maps + '_mr.png')
@@ -131,19 +148,6 @@ for (const gender of ['M', 'F']) for (const suffix of ['', '_lod2', '_lod3']) {
                             if (atlas[i + 1] < 0.5) continue
                             assert.ok(atlas[i] < 0.25 && atlas[i + 1] < 0.75)
                             assert.ok(uv[i + 1] >= 16/512)
-                            samples++
-                        }
-                        assert.ok(samples > 0)
-                    } else if (style === 'mail') {
-                        // Even the shared crotch seam must sample the ring strip,
-                        // never the boot leather or the neutral skin strip.
-                        const positions = mesh.getVerticesData('position')
-                        const atlas = mesh.getVerticesData('uv')
-                        let samples = 0
-                        for (let i = 0; i < mesh.getTotalVertices(); i++) {
-                            const y = positions[i * 3 + 1]
-                            if (y < 1.65 || y > 3.2 || atlas[i * 2] < 0.5) continue
-                            assert.ok(uv[i * 2 + 1] > 0.44 && uv[i * 2 + 1] < 0.9)
                             samples++
                         }
                         assert.ok(samples > 0)
@@ -205,10 +209,9 @@ for (const gender of ['M', 'F']) for (const suffix of ['', '_lod2', '_lod3']) {
             outfit.setBreastplate(true)
             assertTorsoRemoved(mesh)
             assert.equal(mesh.material, chainMaterial)
-            if (gender === 'M') {
-                const limit = {'': 1500, _lod2: 1030, _lod3: 600}[suffix]
-                assert.ok(mesh.getTotalIndices() / 3 <= limit, 'Mail legs including exposed arms and neck')
-            }
+            const limit = {'': 1500, _lod2: 1030, _lod3: 600}[suffix]
+            assert.ok(mesh.getTotalIndices() / 3 <= limit, 'Mail legs including exposed arms and neck')
+            if (gender === 'F') assertFemaleWalk(mesh, animation)
             assert.ok(mesh.geometry.isVerticesDataPresent('uv2'))
             outfit.apply('equipment', 3300)
             assertTorsoRemoved(mesh)
@@ -220,10 +223,8 @@ for (const gender of ['M', 'F']) for (const suffix of ['', '_lod2', '_lod3']) {
             outfit.setBreastplate(true)
             const covered = mesh.geometry
             assertTorsoRemoved(mesh)
-            if (gender === 'M') {
-                const limit = {'': 1500, _lod2: 1030, _lod3: 600}[suffix]
-                assert.ok(mesh.getTotalIndices() / 3 <= limit, 'Plate legs including exposed arms and neck')
-            }
+            assert.ok(mesh.getTotalIndices() / 3 <= limit, 'Plate legs including exposed arms and neck')
+            if (gender === 'F') assertFemaleWalk(mesh, animation)
             otherOutfit.apply('equipment', 1300)
             assert.equal(other.geometry, unarmored)
             otherOutfit.setBreastplate(true)

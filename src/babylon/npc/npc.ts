@@ -34,7 +34,6 @@ export class Npc extends Character {
     wanderingRange: number
     nameKey?: string
     canInteract = true
-    private movementTarget: Vector3 | null = null
 
     constructor(data: any) {
         super({
@@ -94,31 +93,8 @@ export class Npc extends Character {
     }
 
     onFrame(timeRate: number, actualTime: number, myChar: boolean) {
-        if (!this.dead && this.movementTarget && this.getMoveAngle() !== null) {
-            const remainingDistance = Math.hypot(
-                this.pos.x - this.movementTarget.x,
-                this.pos.z - this.movementTarget.z,
-            )
-            if (remainingDistance <= this.getActualSpeed() * timeRate) {
-                this.pos.x = this.movementTarget.x
-                this.pos.z = this.movementTarget.z
-                this.logicYpos = Utils.calculateCharacterYPos(this.pos.x, this.pos.z, this.getBoxSize())
-                this.pos.y = this.logicYpos
-                this.clearMovementTarget()
-                this.stopMovementLocally()
-            }
-        }
         super.onFrame(timeRate, actualTime, myChar)
         this.nameDisplayTime = Number.MAX_SAFE_INTEGER
-    }
-
-    setMovementTarget(x: number, z: number) {
-        if (this.movementTarget) this.movementTarget.set(x, this.pos.y, z)
-        else this.movementTarget = new Vector3(x, this.pos.y, z)
-    }
-
-    clearMovementTarget() {
-        this.movementTarget = null
     }
 
     getObjectType(): string {
@@ -147,6 +123,7 @@ export class Guard extends Npc {
     alignment: 'neutral' | 'friendly'
     guardMetadata: GuardMetadata
     killedTime: number = 0
+    private movementTarget: Vector3 | null = null
 
     constructor(data: any) {
         super({
@@ -162,6 +139,33 @@ export class Guard extends Npc {
         this.alignment = data.alignment === 'friendly' ? 'friendly' : 'neutral'
         this.guardMetadata = {...data.guard.metadata, ...resolveGuardUniform(data.guard.metadata, this.equipment)}
         this.hpPercent = Number(data.hpp ?? 100)
+    }
+
+    override onFrame(timeRate: number, actualTime: number, myChar: boolean) {
+        if (!this.dead && this.movementTarget && this.getMoveAngle() !== null) {
+            const remainingDistance = Math.hypot(
+                this.pos.x - this.movementTarget.x,
+                this.pos.z - this.movementTarget.z,
+            )
+            if (remainingDistance <= this.getActualSpeed() * timeRate) {
+                this.pos.x = this.movementTarget.x
+                this.pos.z = this.movementTarget.z
+                this.logicYpos = Utils.calculateCharacterYPos(this.pos.x, this.pos.z, this.getBoxSize())
+                this.pos.y = this.logicYpos
+                this.clearMovementTarget()
+                this.stopMovementLocally()
+            }
+        }
+        super.onFrame(timeRate, actualTime, myChar)
+    }
+
+    setMovementTarget(x: number, z: number) {
+        if (this.movementTarget) this.movementTarget.set(x, this.pos.y, z)
+        else this.movementTarget = new Vector3(x, this.pos.y, z)
+    }
+
+    clearMovementTarget() {
+        this.movementTarget = null
     }
 
     async updateAppearance(data: any) {

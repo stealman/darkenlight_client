@@ -116,7 +116,8 @@ export const TerrainManager = {
         const view = contactShadowView(center, ViewportManager)
         if (outdoor) {
             this.waterLilies?.render(map, view, world.renderRevision, this.seaWaterLevel, this.outdoorTerrain?.sampleSurface)
-            TerrainDebrisManager.prepare(map, view, world.renderRevision, this.seaWaterLevel, world.noStoneTiles)
+            TerrainDebrisManager.prepare(map, view, world.renderRevision, this.seaWaterLevel, world.noStoneTiles,
+                this.outdoorTerrain?.surfaceRevision)
         } else {
             this.waterLilies?.hide()
             TerrainDebrisManager.clear()

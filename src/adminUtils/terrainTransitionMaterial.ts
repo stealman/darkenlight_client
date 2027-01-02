@@ -161,7 +161,8 @@ export function createTerrainTransitionMaterial(
         ${terrainTransitionNoiseShader}
 
         TransitionNoise pairTransitionNoise(vec2 p) {
-            return sampleTransitionNoise(p, ${grassCover ? 'transitionBoundary.z > 0.5' : 'false'});
+            return ${snowCover ? 'sampleSnowNoise(vPositionW.xz)'
+                : `sampleTransitionNoise(p, ${grassCover ? 'transitionBoundary.z > 0.5' : 'false'})`};
         }
 
         float transitionGrassWeight(vec2 p, TransitionNoise noise, float grassIslandSupport, bool bank,
@@ -348,8 +349,6 @@ export function createTerrainTransitionMaterial(
         }` : ''} else {
             float grassIslandSupport = smoothstep(0.2, 0.85, vPlacedSurface.w);
             TransitionNoise noise = pairTransitionNoise(terrainXZ);
-            ${lowDetail && snowCover ? `// Break up high-contrast snow edges with one additional noise sample on the top face.
-            noise.grain = (terrainNoise(terrainXZ * 4.8) - 0.5) * 0.90;` : ''}
             grassWeight = transitionGrassWeight(terrainXZ, noise, grassIslandSupport,
                 ${pondBank ? 'mod(surfacePlacement, 4.0) > 1.5' : 'false'}, coverDistance, boundaryDistance(vTerrainBoundaryCorners, vTerrainTile.xy));
             ${snowCover ? `if (surfacePlacement >= 4.0) grassWeight *= ${slopeSnowCoverage};` : ''}
@@ -527,8 +526,7 @@ export function createTerrainJunctionMaterial(name: string, layers: readonly Ter
             const substrate = baseIsCover ? neighbor : base
             const grass = cover.kind === 'grass', snow = cover.kind === 'snow'
             return `
-                TransitionNoise noise${index} = sampleTransitionNoise(terrainXZ, ${grass});
-                ${lowDetail && snow ? `noise${index}.grain = (terrainNoise(terrainXZ * 4.8) - 0.5) * 0.90;` : ''}
+                TransitionNoise noise${index} = ${snow ? 'sampleSnowNoise(vPositionW.xz)' : `sampleTransitionNoise(terrainXZ, ${grass})`};
                 float edgeDistance${index} = boundaryDistance(${index === 0 ? 'vJunctionFirstBoundary' : 'vJunctionSecondBoundary'}, vTerrainTile.xy);
                 float contour${index} = localTerrainCoverDistance(edgeDistance${index}, noise${index},
                     ${grass || snow}, ${substrate.kind === 'rock' && !snow});

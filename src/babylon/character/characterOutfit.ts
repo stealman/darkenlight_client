@@ -6,9 +6,9 @@ import { ArmorWeathering, type ArmorWeatheringSettings } from '@/babylon/item/ar
 import { greavesStyles, greavesWeatheringSeed } from '@/babylon/item/codebook/greaves'
 import { EquipManager } from '@/babylon/item/equipManager'
 import { ActiveMeshFreezer } from '@/babylon/scene/activeMeshFreezer'
-import { getArmorPreviewWeathering } from './characterEquipmentFitting'
+import { getCharacterArmorWeathering } from './characterEquipmentFitting'
 import type { ClothingColors } from '@game/character/characterAppearance'
-import { addClothingDyes, createWardrobeSurface, getCharacterBodyMaterial, setClothingColors } from './characterMaterial'
+import { addClothingDyes, createWardrobeSurface, fittedArmorStyle, getCharacterBodyMaterial, setClothingColors } from './characterMaterial'
 import { addCharacterEnvironment, CharacterEnvironment } from './characterEnvironment'
 import type { CharacterGender } from './characterAppearance'
 import type { GuardUniform } from '@game/npc/guardUniform'
@@ -206,9 +206,9 @@ export class CharacterOutfit {
             return false
         }
         this.selected = geometry
-        const weathering = outfit === 'equipment' && modelId ? getArmorPreviewWeathering(scene, this.gender) : undefined
-        const fitted = (style === 'plate' || style === 'mail') && this.gender === 'M'
-        this.selectedMaterial = wardrobeMaterial(scene, fitted ? style + '-male' : maleRobe ? 'sun-robe-male' : style, weathering)
+        const weathering = outfit === 'equipment' && modelId ? getCharacterArmorWeathering(scene, this.gender, modelId) : undefined
+        const fitted = style && fittedArmorStyle(style, this.gender)
+        this.selectedMaterial = wardrobeMaterial(scene, fitted ?? (maleRobe ? 'sun-robe-male' : style), weathering)
         this.updateMesh()
         if (outfit === 'equipment' && modelId) {
             const tile = EquipManager.getItemType(modelId)!.cbData.resolveMaterialAtlasIndex(materialIndex)

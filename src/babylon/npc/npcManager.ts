@@ -129,10 +129,7 @@ export const NpcManager = {
         if (!npc) {
             return
         }
-        this.setNpcPosition(npc, data[1], data[2])
-        const angle = Math.atan2(-(data[4] - npc.pos.z), data[3] - npc.pos.x)
-        npc.setMovementTarget(data[3], data[4])
-        npc.setMoveAngle(angle)
+        npc.syncServerMovement(data[1], data[2], data[3], data[4], data[6], data[7])
         npc.setActualSpeed(data[5])
         npc.setMoveType('W')
     },
@@ -142,9 +139,10 @@ export const NpcManager = {
         if (!npc) {
             return
         }
-        this.setNpcPosition(npc, data[1], data[2])
-        npc.clearMovementTarget()
-        npc.stopMovementLocally()
+        if (!npc.finishServerMovement(data[1], data[2])) {
+            this.setNpcPosition(npc, data[1], data[2])
+            npc.stopMovementLocally()
+        }
         npc.setLookAngle(data[3] - Math.PI / 4)
     },
 
@@ -173,10 +171,10 @@ export const NpcManager = {
         npc.type = data.type
         npc.changeAppearance(data.bodyType, data.equipment)
         npc.wanderingRange = data.wr ?? 0
-        if (data.mv?.length === 3) {
-            this.npcMove([npc.id, data.x, data.z, data.mv[0], data.mv[1], data.mv[2]])
+        npc.clearServerMovementTargets()
+        if (data.mv?.length >= 3) {
+            this.npcMove([npc.id, data.x, data.z, ...data.mv])
         } else {
-            npc.clearMovementTarget()
             npc.stopMovementLocally()
             npc.setLookAngle((data.a ?? npc.getLookAngle()) - Math.PI / 4)
         }

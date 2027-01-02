@@ -22,6 +22,11 @@ async function boot() {
     }
     if (import.meta.env.DEV) {
         const appPath = window.location.pathname.slice(import.meta.env.BASE_URL.length - 1)
+        if (appPath === '/adminUtils/cinematics') {
+            return import('./adminUtils/cinematics/index.js')
+                .then(({ mountPlayer }) => mountPlayer())
+                .catch((error) => showBootError('Filmové scény', error))
+        }
         if (appPath === '/adminUtils/gui') {
             return import('./adminUtils/guiPreview')
                 .then(({ mountGuiPreview }) => mountGuiPreview())

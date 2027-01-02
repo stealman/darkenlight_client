@@ -40,6 +40,7 @@ async function main() {
                 bodyAtlas: owner.equipSet.get('BODY')?.type.mesh.material.albedoTexture.name,
                 material: owner.model.getChildMeshes().find(mesh => mesh.skeleton)?.material.name,
                 bodyTile: owner.equipSet.get('BODY')?.matVector.asArray(),
+                shoulderTiles: ['LEFT_PAULDRON', 'RIGHT_PAULDRON'].map(slot => owner.equipSet.get(slot)?.matVector.asArray()),
                 allBonesPresent: [...owner.equipSet.values()].every(item => !!item.bone),
                 head: owner.equipSet.has('FACE') ? {
                     texture: owner.equipSet.get('FACE').type.mesh.material.albedoTexture.name,
@@ -255,7 +256,7 @@ async function main() {
         await checkArmorGeometry(1200, 'plate-male-pauldron.glb')
         await page.locator('#adminUtilsArmorSet').selectOption('chain')
         await checkArmorGeometry(2100, 'mail-male-helmet.glb')
-        await checkArmorGeometry(2200, 'mail-male-pauldron.glb')
+        await checkArmorGeometry(2200, 'pauldron-chain.glb')
         const [maleMail] = await snapshot()
         assert.match(maleMail.bodyAtlas, /mail-male-wardrobe\.jpg/)
         assert.match(maleMail.texture, /mail-male-wardrobe\.jpg/)
@@ -279,7 +280,7 @@ async function main() {
         await waitForBody()
         let female = await snapshot()
         assert.equal(female.length, 1)
-        assert.match(female[0].texture, /wardrobe\.jpg/)
+        assert.match(female[0].texture, /plate-female-wardrobe\.jpg/)
         assert.deepEqual(female[0].head.lights, male[0].head.lights)
         assert.deepEqual(female[0].head.lights, female[0].bodyLights)
         assert.ok(female[0].slots.includes('FACE') && !female[0].slots.includes('HAIR'))
@@ -321,16 +322,22 @@ async function main() {
         assert.ok(female[0].allBonesPresent)
         assert.notDeepEqual((await armorGeometry()).positions, maleChainGeometry.positions)
         await set.selectOption('plate')
-        await checkArmorGeometry(1000, 'female-armor-plate.glb')
+        await checkArmorGeometry(1000, 'plate-female-cuirass.glb')
+        await checkArmorGeometry(1100, 'plate-female-helmet.glb')
+        await checkArmorGeometry(1200, 'plate-female-pauldron.glb')
+        assert.notDeepEqual((await armorGeometry(1000)).positions, malePlateGeometry.positions)
         for (const animation of await page.locator('#adminUtilsAnimation option').evaluateAll(options => options.map(option => option.value))) {
             await page.locator('#adminUtilsAnimation').selectOption(animation)
         }
         await page.locator('#adminUtilsAnimation').selectOption('run')
-        for (const [id, tile] of [['1',[0,0]], ['3',[1,0]], ['2',[2,0]], ['4',[3,0]], ['5',[0,1]], ['6',[1,1]], ['8',[2,1]]]) {
+        const metalTiles = [['1',[0,0]], ['3',[1,0]], ['2',[2,0]], ['4',[3,0]], ['5',[0,1]], ['6',[1,1]], ['8',[2,1]]]
+        for (const [id, tile] of metalTiles) {
             await material.selectOption(id)
             const [actor] = await snapshot()
             assert.equal(actor.material, 'wardrobe-plate')
-            assert.match(actor.bodyAtlas, /plate_armor\.jpg/)
+            assert.match(actor.bodyAtlas, /plate-female-wardrobe\.jpg/)
+            assert.equal(actor.texture, actor.bodyAtlas)
+            assert.match(actor.normalTexture, /plate-female_normal\.png/)
             assert.deepEqual(actor.bodyTile, tile)
             assert.equal(await legMaterial.inputValue(), id)
             assert.equal(actor.animation, 'Run')
@@ -342,10 +349,19 @@ async function main() {
         assert.equal(await set.inputValue(), '')
         const [mail] = await snapshot()
         assert.equal(mail.material, 'wardrobe-mail')
-        assert.match(mail.normalTexture, /mail_normal\.png/)
+        assert.match(mail.normalTexture, /mail-female_normal\.png/)
         await set.selectOption('chain')
-        await checkArmorGeometry(2000, 'female-armor-chain.glb')
-        await checkArmorGeometry(2100, 'chain-coif.glb')
+        for (const [id, tile] of metalTiles) {
+            await material.selectOption(id)
+            const [actor] = await snapshot()
+            assert.match(actor.bodyAtlas, /mail-female-wardrobe\.jpg/)
+            assert.equal(actor.texture, actor.bodyAtlas)
+            assert.deepEqual(actor.bodyTile, tile)
+            assert.deepEqual(actor.shoulderTiles, [tile, tile])
+            assert.equal(await legMaterial.inputValue(), id)
+        }
+        await checkArmorGeometry(2000, 'mail-female-cuirass.glb')
+        await checkArmorGeometry(2100, 'mail-female-helmet.glb')
         await checkArmorGeometry(2200, 'pauldron-chain.glb')
         await set.selectOption('leather')
         await material.selectOption({label: 'Dragon Leather'})

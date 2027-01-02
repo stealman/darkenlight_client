@@ -96,15 +96,19 @@
 
 <script setup>
 import DialogFrame from '@/vue/views/DialogFrame.vue'
-import { ArcRotateCamera, Camera, Color3, Color4, CubeTexture, DirectionalLight, Engine, Mesh, Scene, SceneLoader, Vector2, Vector3 } from '@babylonjs/core'
+import { ArcRotateCamera, Camera, Color3, Color4, CubeTexture, DirectionalLight, Engine, Mesh, Scene, SceneLoader, Vector2, Vector3, VertexData } from '@babylonjs/core'
 import { WOODEN_WEAPON_MATERIAL_NAMES } from '@/babylon/item/codebook/weaponAtlasMaterials'
 import { magicWeaponModels } from '@/data/items/item'
 import { getMedievalWeaponMaterial, isWoodenWeaponSet, loadMedievalWeaponMeshes } from '@/babylon/item/codebook/medievalWeapons'
 import { WeaponModelsCb } from '@/babylon/item/codebook/weaponModelsCb'
-import { ArmorModelsCb, BASE_EQUIP_MATERIAL_PATH, TEXTURED_ARMOR_ASSETS, createArmorMaterial } from '@/babylon/item/codebook/armorsModelsCb'
-import { greavesStyles } from '@/babylon/item/codebook/greaves'
+import { ArmorModelsCb, BASE_EQUIP_MATERIAL_PATH, TEXTURED_ARMOR_ASSETS, chainArmorModels, createArmorMaterial, fittedArmorParts } from '@/babylon/item/codebook/armorsModelsCb'
+import { ArmorWeathering, chainSoot } from '@/babylon/item/armorWeathering'
+import { greavesStyles, greavesWeatheringSeed } from '@/babylon/item/codebook/greaves'
 import { LeatherArmorMaterials } from '@game/character/items/codebook/armorsCodebook'
 import { loadRawArmorGeometry } from '@/babylon/character/characterEquipmentFitting'
+import { createFittedArmorMaterial, fittedArmorStyle } from '@/babylon/character/characterMaterial'
+import { loadActorTemplate } from '@/babylon/loadActorTemplate'
+import { modelAssetUrl } from '@/babylon/modelAssetUrl'
 import { ArmorMaterialCatalog } from '@/babylon/item/codebook/armorMaterialCatalog'
 import { Materials } from '@/babylon/materials'
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
@@ -196,6 +200,14 @@ const selectedPreviewItem = computed(() => {
 })
 const selectedArmorAsset = computed(() => TEXTURED_ARMOR_ASSETS.get(selectedPreviewItem.value?.id ?? -1) ?? null)
 const selectedGreaves = computed(() => previewCategory.value === 'ARMOR' && greavesStyles.get(selectedPreviewItem.value?.id))
+// Items share one inventory icon across body types. Drops use their own loose meshes.
+const fittedStyle = computed(() => {
+    if (previewCategory.value !== 'ARMOR') return
+    const id = selectedPreviewItem.value?.id
+    if (fittedArmorParts.has(id)) return fittedArmorStyle(chainArmorModels.has(id) ? 'mail' : 'plate', 'M')
+    if (selectedGreaves.value) return fittedArmorStyle(selectedGreaves.value, 'M')
+})
+const inventoryStyle = computed(() => imageVariant.value === 'INVENTORY' && fittedStyle.value)
 const isLeatherArmor = computed(() => selectedPreviewOption.value?.key.startsWith('LEATHER_'))
 const isWoodenWeapon = computed(() => isWoodenWeaponSet(selectedPreviewOption.value?.weaponSet))
 const defaultMetallic = computed(() => isWoodenWeapon.value ? 0 : selectedPreviewOption.value?.weaponSet ? 1 : 0.75)
@@ -233,10 +245,15 @@ const ARMOR_YAW = {
     CHAIN_PAULDRONS_MALE: 146,
     LEATHER_PAULDRONS: -90,
 }
+const INVENTORY_YAW = { PAULDRON_MALE: -78, CHAIN_PAULDRONS_MALE: -96 }
 
 const clamp = (value, min, max) => Math.min(max, Math.max(min, value))
 
-const getCurrentSettingsKey = () => `${previewCategory.value === 'ARMOR' ? 'ARMOR_SOOT' : previewCategory.value}_${selectedModelKey.value}_${imageVariant.value}`
+const getCurrentSettingsKey = () => {
+    const category = previewCategory.value === 'ARMOR' ? 'ARMOR_SOOT' : previewCategory.value
+    const inventory = imageVariant.value === 'INVENTORY' && (fittedStyle.value || selectedModelKey.value in INVENTORY_YAW)
+    return `${inventory ? 'ARMOR_FITTED' : category}_${selectedModelKey.value}_${imageVariant.value}`
+}
 
 const getStoredSettingsMap = () => {
     try {
@@ -259,7 +276,8 @@ const loadSettingsForCurrentSelection = () => {
     const settings = settingsMap[getCurrentSettingsKey()]
     if (!settings || typeof settings !== 'object') {
         rotationXDeg.value = selectedGreaves.value && imageVariant.value === 'DROP' ? -90 : 0
-        rotationYDeg.value = previewCategory.value === 'ARMOR' ? ARMOR_YAW[selectedModelKey.value] ?? 0 : 0
+        const yaw = imageVariant.value === 'INVENTORY' ? INVENTORY_YAW[selectedModelKey.value] : undefined
+        rotationYDeg.value = previewCategory.value === 'ARMOR' ? yaw ?? ARMOR_YAW[selectedModelKey.value] ?? 0 : 0
         rotationZDeg.value = 0
         scaleXMultiplier.value = 1
         scaleYMultiplier.value = 1
@@ -452,6 +470,35 @@ const applyPreviewMaterialSettings = () => {
     previewMaterial.environmentIntensity = safeEnvironmentIntensity
 }
 
+// The skinned wardrobe also contains the shirt and hands. Only the trousers
+// and boots sample the lower half of the fitted atlas. Keep both UV sets.
+const loadInventoryGreaves = async (scene, style) => {
+    const source = await loadActorTemplate(modelAssetUrl('/models/human/wardrobe_male.glb', scene), scene)
+    try {
+        const mesh = source.meshes.find(m => m.name === style)
+        const data = VertexData.ExtractFromMesh(mesh)
+        const legs = new VertexData()
+        const remap = new Map()
+        legs.indices = []
+        legs.positions = []
+        legs.normals = []
+        legs.uvs = []
+        legs.uvs2 = []
+        for (const i of data.indices) {
+            if (data.uvs[2 * i + 1] < 0.5) continue
+            if (!remap.has(i)) {
+                remap.set(i, remap.size)
+                for (const attr of ['positions', 'normals']) legs[attr].push(...data[attr].subarray(i * 3, i * 3 + 3))
+                for (const attr of ['uvs', 'uvs2']) legs[attr].push(...data[attr].subarray(i * 2, i * 2 + 2))
+            }
+            legs.indices.push(remap.get(i))
+        }
+        return legs
+    } finally {
+        source.dispose()
+    }
+}
+
 const loadPreview = async () => {
     if (!scene) {
         return
@@ -478,6 +525,7 @@ const loadPreview = async () => {
     }
     const armorAsset = selectedArmorAsset.value
     const greaves = selectedGreaves.value
+    const fitted = inventoryStyle.value
     if (!isWeapon && !armorAsset && !greaves) {
         return
     }
@@ -494,7 +542,10 @@ const loadPreview = async () => {
             container.dispose()
         }
     } else if (!isWeapon) {
-        const geometry = await loadRawArmorGeometry(scene, armorAsset?.modelFile ?? previewItem.model + '.glb')
+        const part = fittedArmorParts.get(previewItem.id)
+        const geometry = fitted && greaves
+            ? await loadInventoryGreaves(scene, greaves)
+            : await loadRawArmorGeometry(scene, fitted ? `${fitted}-${part}.glb` : armorAsset?.modelFile ?? previewItem.model + '.glb')
         if (loadId !== previewLoadId) return
         mesh = new Mesh(previewItem.model, scene)
         geometry.applyToMesh(mesh)
@@ -516,6 +567,7 @@ const loadPreview = async () => {
     mesh.rotationQuaternion = null
     mesh.rotation.copyFrom(previewItem.rot ?? Vector3.Zero())
     mesh.scaling.copyFrom(previewItem.scale)
+    if (fitted && greaves) mesh.rotation.y = -Math.PI / 2
     previewMesh = mesh
     previewBaseRotation = mesh.rotation.clone()
     previewBaseScaling = mesh.scaling.clone()
@@ -541,7 +593,18 @@ const loadPreview = async () => {
         )
         previewMaterial.usePhysicalLightFalloff = false
     } else {
-        previewMaterial = createArmorMaterial(scene, previewItem)
+        previewMaterial = fitted ? createFittedArmorMaterial(scene, fitted) : createArmorMaterial(scene, previewItem)
+        // Open shells have no wearer in the icon. Shade the inside of the
+        // coif and armholes so the far side cannot read as a solid front.
+        if (fitted && !greaves) previewMaterial.Fragment_Before_FragColor(`
+            finalColor.rgb *= mix(0.18, 1.0, smoothstep(-0.15, 0.0, dot(geometricNormalW, viewDirectionW)));
+        `)
+        if (chainArmorModels.has(previewItem.id)) {
+            const weathering = chainSoot(() => true)
+            const bounds = mesh.getBoundingInfo().boundingBox
+            if (greaves) ArmorWeathering.forGreaves(previewMaterial, weathering, greavesWeatheringSeed, fitted ? undefined : bounds)
+            else ArmorWeathering.forEquipment(previewMaterial, weathering, previewItem.id, bounds)
+        }
         const { metallic, roughness, directIntensity, environmentIntensity } = previewMaterial
         armorDefaults = { metallic, roughness, directIntensity, environmentIntensity }
     }
@@ -738,6 +801,7 @@ watch(selectedModelKey, async () => {
 })
 
 watch(imageVariant, () => {
+    if (fittedStyle.value) return loadPreview()
     loadSettingsForCurrentSelection()
     applyPreviewAdjustments()
     applyPreviewMaterialSettings()

@@ -312,8 +312,8 @@ export const MiniMap = {
 
     drawQuestObjectiveMarkers(context: CanvasRenderingContext2D, playerX: number, playerY: number, rotation: number, scale: number) {
         const nests = StoryManager.mineNestTargets
-        const remains = StoryManager.missingPrisonerMarker
-        if (!nests.length && !remains) return
+        const target = StoryManager.missingPrisonerMarker ?? StoryManager.lostWandChestMarker
+        if (!nests.length && !target) return
         const cos = Math.cos(rotation), sin = Math.sin(rotation)
         const center = this.canvasSize / 2
         context.save()
@@ -325,8 +325,8 @@ export const MiniMap = {
             const x = center + dx * cos - dy * sin, y = center + dx * sin + dy * cos
             this.drawQuestDiamond(context, x, y)
         }
-        if (remains) {
-            const dx = (remains.z - playerX) * scale, dy = (remains.x - playerY) * scale
+        if (target) {
+            const dx = (target.z - playerX) * scale, dy = (target.x - playerY) * scale
             this.drawQuestDiamond(context, center + dx * cos - dy * sin, center + dx * sin + dy * cos)
         }
         context.restore()

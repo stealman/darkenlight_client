@@ -88,7 +88,7 @@ export const Lights = {
     shadow: {} as ShadowGenerator,
     sunLight: {} as DirectionalLight,
     personalLight: {} as SpotLight,
-    personalShadow: {} as ShadowGenerator,
+    personalShadow: {} as GameShadowGenerator,
     staticShadowGenerators: [] as ShadowGenerator[],
     staticLights: new Map<string, StaticLightSource>(),
     shaderLights: [] as StaticLightSource[],
@@ -171,6 +171,9 @@ export const Lights = {
             shadow.forceBackFacesOnly = true
             const personalShadow = this.personalShadow = new GameShadowGenerator(Settings.detailLevel.shadowQuality == 2 ? 2048 : 1024, this.personalLight, false)
             personalShadow.trackRenderedTransform = true
+            personalShadow.backFaceCasters = new WeakSet<AbstractMesh>()
+            // Allow one running step at 60 FPS before the cached silhouette falls too far behind.
+            personalShadow.maxParentTravel = 0.06
             // A 156-degree projection spreads the PCF kernel over a wider patch of
             // ground while keeping the dim outer edge of the light out of the map.
             this.personalLight.shadowAngleScale = (156 * Math.PI / 180) / this.personalLight.angle
@@ -251,6 +254,7 @@ export const Lights = {
             this.updatePersonalLightDirection()
         }
         onLightsFrame(this, timeRate)
+        if (Settings.isShadowsEnabled()) this.personalShadow.refreshAfterMovement()
     },
 
     registerDynamicLightMesh(mesh: AbstractMesh, _positionResolver?: () => Vector3 | null) {

@@ -1,7 +1,7 @@
 // Author in the human GLB bind space (+X forward, +Y up, -Z left).
 // Preserve the original joint order. Only geometry is swapped at runtime.
 import { Document, NodeIO } from '@gltf-transform/core'
-import { prune, simplify } from '@gltf-transform/functions'
+import { prune, simplify, simplifyPrimitive } from '@gltf-transform/functions'
 import { MeshoptSimplifier } from 'meshoptimizer'
 import { makeAtlas, mailUV, maleRobeAtlas } from './outfitAtlas.mjs'
 
@@ -497,7 +497,13 @@ async function writeGreaves(style, primitive) {
 
 const wardrobeSource = async (name) => (await io.read('tools/' + name + '.glb')).getRoot().listMeshes()[0].listPrimitives()[0]
 const armor = { plate: await wardrobeSource('plate-legs'), mail: await wardrobeSource('chain-legs'), leather: await wardrobeSource('leather-legs') }
-const fittedLegs = { plate: await wardrobeSource('plate-legs-male'), mail: await wardrobeSource('chain-legs-male') }
+const fittedLegs = {
+    male: { plate: await wardrobeSource('plate-legs-male'), mail: await wardrobeSource('chain-legs-male') },
+    female: { plate: await wardrobeSource('plate-legs-female'), mail: await wardrobeSource('chain-legs-female') },
+}
+// Match the male armor budget without sacrificing the knee and ankle joints.
+const armorUpper = await io.read(dir + 'human_female_lod2.glb')
+const femaleArmorUpper = armorUpper.getRoot().listMeshes()[0].listPrimitives()[0]
 const sunRobes = { female: await wardrobeSource('sun-robe'), male: await wardrobeSource('sun-robe-male') }
 await makeAtlas(armor, tiles, sunRobes)
 await MeshoptSimplifier.ready
@@ -509,10 +515,10 @@ for (const sex of ['male', 'female']) {
     const src = base.getMesh().listPrimitives()[0]
     for (const style of [...Object.keys(armor), 'tunic', 'sun-robe']) {
         const t = new Tailor(doc, sex === 'female', style)
-        t.upper(src)
-        if (sex === 'male' && fittedLegs[style]) {
-            // The fitted set shares a larger tile with its three rigid pieces.
-            t.armoredLegs(fittedLegs[style], true)
+        t.upper(sex === 'female' && fittedLegs[sex][style] ? femaleArmorUpper : src)
+        if (fittedLegs[sex][style]) {
+            // The fitted set shares a larger tile with its rigid pieces.
+            t.armoredLegs(fittedLegs[sex][style], true)
         } else if (armor[style]) {
             t.armoredLegs(armor[style])
         } else {
@@ -536,7 +542,13 @@ for (const sex of ['male', 'female']) {
         [3, 0.38],
     ]) {
         const variant = await io.read(name + '.glb')
-        await variant.transform(simplify({ simplifier: MeshoptSimplifier, ratio, error: 0.03 }))
+        for (const mesh of variant.getRoot().listMeshes()) {
+            // Reserve enough of the low-detail budget to keep the fingers joined to the palm.
+            const keep = sex === 'female' && mesh.getName() === 'mail' && level === 3 ? 0.415 : ratio
+            for (const primitive of mesh.listPrimitives()) {
+                simplifyPrimitive(primitive, { simplifier: MeshoptSimplifier, ratio: keep, error: 0.03 })
+            }
+        }
         await io.write(name + '_lod' + level + '.glb', variant)
     }
 }

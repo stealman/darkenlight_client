@@ -161,7 +161,7 @@ test('shadow bindings are reused only for the same light slot and render pass', 
     ])
 })
 
-test('tree shadow cards bypass forced back faces only for their own draw', () => {
+test('shadow culling overrides stay local to tree cards and solid character casters', () => {
     const calls = []
     class ShadowGenerator {
         _renderSubMeshForShadowMap(mesh) {
@@ -183,7 +183,16 @@ test('tree shadow cards bypass forced back faces only for their own draw', () =>
     generator.forceBackFacesOnly = false
     generator._renderSubMeshForShadowMap(foliage)
     assert.equal(generator.forceBackFacesOnly, false)
-    assert.deepEqual(calls, [false, true, false, false])
+    const body = {}, armor = {}
+    generator.backFaceCasters = new WeakSet([body, armor])
+    const draw = (mesh, fail = false) => generator._renderSubMeshForShadowMap({getRenderingMesh: () => mesh, fail})
+    draw(body)
+    draw(trunk)
+    draw(armor)
+    assert.throws(() => draw(body, true), /draw failed/)
+    assert.equal(generator.forceBackFacesOnly, false)
+    draw(card)
+    assert.deepEqual(calls, [false, true, false, false, true, false, true, true, false])
 })
 
 test('shadow uniforms are shared within a pass while each shader receives its matrix and sampler', () => {
@@ -327,6 +336,42 @@ test('an intermittent moving shadow samples the transform that rendered its map'
     generator.transform.setTranslationFromFloats(12, 0, 0)
     generator.bindShadowLight('0', effect)
     assert.deepEqual(boundPositions, [10, 10, 11, 12])
+})
+
+test('personal shadow travel is measured from the last rendered frame and ignores inactive maps', () => {
+    const {Matrix, Observable, Vector3} = require('babylonjs')
+    const position = new Vector3(110, 0, 40)
+    let resets = 0
+    const map = {refreshRate: 4, onBeforeRenderObservable: new Observable(), resetRefreshCounter: () => resets++}
+    class ShadowGenerator {
+        _initializeShadowMap() {}
+        getLight() {return {parent: {getAbsolutePosition: () => position}}}
+        getTransformMatrix() {return Matrix.Identity()}
+        getShadowMap() {return map}
+        getDarkness() {return this.darkness}
+    }
+    const {GameShadowGenerator} = loadModule('babylon/scene/lighting/gameShadowGenerator.ts', {
+        '@babylonjs/core': {ShadowGenerator, Vector3},
+    })
+    const shadow = new GameShadowGenerator()
+    shadow.trackRenderedTransform = true
+    shadow.maxParentTravel = .06
+    shadow.darkness = .1
+    shadow._initializeShadowMap()
+    map.onBeforeRenderObservable.notifyObservers(0)
+    position.x += .05
+    shadow.refreshAfterMovement()
+    assert.equal(resets, 0)
+    position.z += .05
+    shadow.refreshAfterMovement()
+    assert.equal(resets, 1)
+    map.onBeforeRenderObservable.notifyObservers(0)
+    shadow.refreshAfterMovement()
+    shadow.darkness = 1
+    position.y += .1
+    shadow.refreshAfterMovement()
+    assert.equal(resets, 1)
+    assert.equal(map.refreshRate, 4)
 })
 
 test('shadow cadence stays stable near a refresh threshold', () => {

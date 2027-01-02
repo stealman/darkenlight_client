@@ -150,6 +150,7 @@ const showItemInfoOverlay = (item: any, pointer: {clientX: number, clientY: numb
         hideItemInfoOverlay()
         return
     }
+    const lootOnly = source === 'bank' && props.storage === 'container' && ContainerManager.lootOnly
     Object.assign(itemInfoOverlay.value, getItemTooltipData(item), {
         visible: true,
         x: pointer.clientX + 4,
@@ -158,10 +159,10 @@ const showItemInfoOverlay = (item: any, pointer: {clientX: number, clientY: numb
         index,
         slotKey,
         showDropButton: false,
-        showSplitButton: item.cbType === 'R',
-        showMergeButton: source === 'inventory'
+        showSplitButton: item.cbType === 'R' && !lootOnly,
+        showMergeButton: !lootOnly && (source === 'inventory'
             ? InventoryManager.canMergeResourceItem(item)
-            : source === 'bank' && (props.storage === 'container' ? ContainerManager.canMergeResourceItem(item) : BankManager.canMergeResourceItem(item)),
+            : source === 'bank' && (props.storage === 'container' ? ContainerManager.canMergeResourceItem(item) : BankManager.canMergeResourceItem(item))),
         showCampButton: source === 'inventory' && ConsumableHelper.isItemCampWood(item),
     })
 

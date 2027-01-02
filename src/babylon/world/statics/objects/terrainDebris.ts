@@ -12,32 +12,74 @@ import type { ContactShadowFootprint } from '../../terrainContactShadow'
 import { MyPlayer } from '@/data/myPlayer'
 import { Settings } from '@/settings/settings'
 import { Lights } from '@/babylon/scene/lights'
-import { Fieldstone, StoneBatch, STONE_SHAPE_COUNT } from '../../stoneBatch'
+import { Fieldstone, StoneBatch, FIELDSTONE_PROPORTIONS, STONE_SHAPE_COUNT } from '../../stoneBatch'
 import { createStaticVariationSequence } from '../staticVariation'
 import type { StoneObstacleBatches } from './stoneObstacle'
 
 type Fragment = {matrix: Matrix, offsetX: number, offsetZ: number, shape: number}
 
-// A tilted slab and successively smaller chips share a fracture direction.
-// Keep their footprints in the owning tile so they cannot spill onto paving.
-function fieldstones(variant: number, random: () => number): Fragment[] {
-    const angle = random() * Math.PI * 2
-    const cos = Math.cos(angle), sin = Math.sin(angle)
-    const width = [.34, .48, .59, .53, .65][variant] * (.81 + .31 * random())
-    const count = [1, 3, 6, 4, 8][variant]
+// Sample just inside the four ends of the rotated footprint, all within the owning tile.
+// Opposite heights give the rise along each matrix axis. Their midpoint also detects
+// a sharp ridge where the average slope alone would appear level.
+function seatStone(matrix: Matrix, slopes: TerrainPreviewSlopes | undefined, x: number, z: number, baseY: number) {
+    const m = matrix.m
+    const center = slopes?.sample(x, z)
+    let riseX = 0, riseZ = 0
+    if (slopes && center !== undefined) {
+        const left = slopes.sample(x - .45 * m[0], z - .45 * m[2]) ?? center
+        const right = slopes.sample(x + .45 * m[0], z + .45 * m[2]) ?? center
+        const back = slopes.sample(x - .45 * m[8], z - .45 * m[10]) ?? center
+        const front = slopes.sample(x + .45 * m[8], z + .45 * m[10]) ?? center
+        riseX = (right - left) / .9
+        riseZ = (front - back) / .9
+        const gradeSquared = riseX ** 2 / (m[0] ** 2 + m[2] ** 2) + riseZ ** 2 / (m[8] ** 2 + m[10] ** 2)
+        if (gradeSquared > .60 ** 2 || Math.max(Math.abs((left + right) * .5 - center),
+            Math.abs((back + front) * .5 - center)) > m[5] * .16) return undefined
+    }
+    matrix.setRowFromFloats(0, m[0], riseX, m[2], 0)
+    matrix.setRowFromFloats(2, m[8], riseZ, m[10], 0)
+    return center ?? baseY
+}
+
+// Preserve the editor's pile sizes when no procedural count is supplied.
+function fieldstones(variant: number, random: () => number, scatterCount?: number): Fragment[] {
+    const count = scatterCount ?? [1, 3, 6, 4, 8][variant]
+    const width = [.34, .48, .59, .53, .65][variant] * (.68 + .48 * random())
     const pieces: Fragment[] = []
+    const radii: number[] = []
     for (let i = 0; i < count; i++) {
-        const w = i === 0 ? width : width * (.55 + random() * .32) / Math.sqrt(i + .48)
-        const h = w * (.36 + .28 * random()), d = w * (.46 + .36 * random())
-        const yaw = -angle + (random() - .5) * (i ? 1.65 : .55)
-        const along = i === 0 ? (count === 1 ? random() * .42 - .21 : -.17)
-            : i === 1 ? .23 + .17 * random() : .44 * random() - .05
-        const across = i === 0 ? (random() - .5) * .25 : (i % 2 ? 1 : -1) * (.07 + random() * .36)
-        const limit = .49 - Math.hypot(w, d) * .5
-        const clamp = (n: number) => Math.max(-limit, Math.min(limit, n))
+        const shape = Math.floor(random() * FIELDSTONE_PROPORTIONS.length)
+        const {depth, height} = FIELDSTONE_PROPORTIONS[shape]
+        const aspect = depth[0] + (depth[1] - depth[0]) * random()
+        const w = Math.min(.96 / Math.hypot(1, aspect), i === 0 ? width : width * (.34 + .45 * random()) / Math.sqrt(i))
+        const d = w * aspect
+        const h = w * (height[0] + (height[1] - height[0]) * random())
+        const yaw = random() * Math.PI * 2
         const matrix = Matrix.Scaling(w, h, d).multiply(Matrix.RotationY(yaw))
-        pieces.push({matrix, offsetX: clamp(along*cos - across*sin), offsetZ: clamp(along*sin + across*cos),
-            shape: Math.floor(random() * STONE_SHAPE_COUNT)})
+        // Use the rotated bounds to leave room for jitter without crossing onto a path or excluded tile.
+        const m = matrix.m
+        const limitX = .49 - .5 * (Math.abs(m[0]) + Math.abs(m[8]))
+        const limitZ = .49 - .5 * (Math.abs(m[2]) + Math.abs(m[10]))
+        const radius = .5 * w
+        let offsetX = 0, offsetZ = 0, bestGap = -Infinity
+        // Prefer breathing room between companions. Dense authored piles use the best available gap.
+        const spacing = .06 + .2 * random()
+        for (let attempt = 0; attempt < 8; attempt++) {
+            const x = (random() * 2 - 1) * limitX, z = (random() * 2 - 1) * limitZ
+            let gap = Infinity
+            for (let j = 0; j < pieces.length; j++) {
+                gap = Math.min(gap, Math.hypot(x - pieces[j].offsetX, z - pieces[j].offsetZ) - radii[j] - radius)
+            }
+            if (gap > bestGap) {
+                offsetX = x
+                offsetZ = z
+                bestGap = gap
+            }
+            if (gap >= spacing) break
+        }
+        if (scatterCount !== undefined && bestGap < .03) continue
+        pieces.push({matrix, offsetX, offsetZ, shape})
+        radii.push(radius)
     }
     return pieces
 }
@@ -58,16 +100,17 @@ const PIECES = [
 
 export class TerrainDebris extends BaseStaticObject {
     private readonly pieces: Fragment[]
-    private placement?: {slopes?: TerrainPreviewSlopes, x: number, y: number, z: number, snowHeight?: number}
+    private placement?: {slopes?: TerrainPreviewSlopes, x: number, y: number, z: number, snowHeight?: number,
+        floor: boolean, supported: number}
     private cavernPlacement?: {terrain: CavernWorldRenderer, revision: number, y: number}
 
-    constructor(type: number, position: Vector3) {
+    constructor(type: number, position: Vector3, scatterCount?: number) {
         super(type, position, 0, MaterialEnum1.TERRAIN_ROCK.uv, StoneBatch.prefab)
         const variant = type - 151
         const lowDetail = Settings.isDetalLevelLow()
         const random = createStaticVariationSequence(MyPlayer.worldId, position, type)
         if (!Lights.indoor) {
-            this.pieces = fieldstones(variant, random)
+            this.pieces = fieldstones(variant, random, scatterCount)
             return
         }
         // Persisted type 153 retains the original large pile (now UI variant 4).
@@ -97,8 +140,10 @@ export class TerrainDebris extends BaseStaticObject {
     }
 
     appendContactShadowFootprints(footprints: ContactShadowFootprint[], height: number) {
+        const {supported} = this.placeOutdoor()
         const count = this.outdoorCount()
         for (let i = 0; i < count; i++) {
+            if (!(supported & (1 << i))) continue
             const {offsetX, offsetZ, matrix: {m}} = this.pieces[i]
             const x = this.renderPosition.x + offsetX, z = this.renderPosition.z + offsetZ
             const width = Math.hypot(m[0], m[2])
@@ -132,44 +177,46 @@ export class TerrainDebris extends BaseStaticObject {
         this.captureMatrixHeights(batch, start)
     }
 
+    private placeOutdoor(region = TerrainManager.outdoorTerrain?.getSurfaceRegion(this.renderPosition.x, this.renderPosition.z)) {
+        const {x, y: baseY, z} = this.renderPosition
+        const snowHeight = WorldRenderer.getSnowSurfaceHeight(x, z)
+        const y = snowHeight === undefined ? baseY : Math.max(baseY, snowHeight)
+        const floor = BuildingManager.hasFloorAtTile(this.position.x, this.position.z)
+        const slopes = floor ? undefined : region?.slopes
+        const placement = this.placement
+        if (placement && placement.slopes === slopes && placement.x === x && placement.y === y && placement.z === z
+            && placement.snowHeight === snowHeight && placement.floor === floor) return placement
+        const localX = x - (region?.left ?? 0), localZ = z - (region?.top ?? 0)
+        // Share the same subset of the pile between contact shadows and the stone batch.
+        let supported = 0
+        for (let i = 0; i < this.pieces.length; i++) {
+            const {matrix, offsetX, offsetZ} = this.pieces[i]
+            const surfaceY = seatStone(matrix, slopes, localX + offsetX, localZ + offsetZ, y)
+            if (surfaceY === undefined) continue
+            supported |= 1 << i
+            const buried = matrix.m[5] * (snowHeight === undefined ? .17 : .25)
+            matrix.setTranslationFromFloats(x + offsetX, surfaceY - buried, z + offsetZ)
+        }
+        return this.placement = {slopes, x, y, z, snowHeight, floor, supported}
+    }
+
     render() {
         this.cavernPlacement = undefined
         const map = WorldDataManager.getBlockMap()
         const block = map[this.position.x]?.[this.position.z]
         if (!block || block.type <= 0) return
-        const {x, y: baseY, z} = this.renderPosition
-        const snowHeight = WorldRenderer.getSnowSurfaceHeight(x, z)
-        const y = snowHeight === undefined ? baseY : Math.max(baseY, snowHeight)
+        const {x, z} = this.renderPosition
         const region = TerrainManager.outdoorTerrain?.getSurfaceRegion(x, z)
-        const floor = BuildingManager.hasFloorAtTile(this.position.x, this.position.z)
-        const slopes = floor ? undefined : region?.slopes
+        const {snowHeight, floor, supported} = this.placeOutdoor(region)
+        if (!supported) return
         const edge = !floor && !block.stonePath && !block.beigeStonePath && (!block.snowed || snowHeight !== undefined)
             ? region?.snowEdges?.get(x * map[0].length + z) : undefined
         const moss = block.snowed || block.type === TerrainEnum1.TERRAIN_MUDDY_DIRT.index || block.type === TerrainEnum1.TERRAIN_GRASS.index
             || block.type === TerrainEnum1.TERRAIN_GRASS_WINTER.index
         const finish = snowHeight !== undefined || edge ? Fieldstone.snow : moss ? Fieldstone.moss : Fieldstone.bare
-        const placement = this.placement
-        if (!placement || placement.slopes !== slopes || placement.x !== x || placement.y !== y || placement.z !== z
-            || placement.snowHeight !== snowHeight) {
-            // Every fragment stays within the pile's tile and shares its cached terrain profile.
-            const localX = x - (region?.left ?? 0), localZ = z - (region?.top ?? 0)
-            for (const piece of this.pieces) {
-                const px = localX + piece.offsetX, pz = localZ + piece.offsetZ
-                const surfaceY = slopes?.sample(px, pz)
-                const m = piece.matrix.m
-                const grade = (dx: number, dz: number) => surfaceY === undefined ? 0
-                    : ((slopes!.sample(px + dx, pz + dz) ?? surfaceY) - (slopes!.sample(px - dx, pz - dz) ?? surfaceY)) / .24
-                const gx = grade(.12, 0), gz = grade(0, .12)
-                const tilt = Math.max(1, Math.hypot(gx, gz))
-                piece.matrix.setRowFromFloats(0, m[0], (gx*m[0] + gz*m[2]) / tilt, m[2], 0)
-                piece.matrix.setRowFromFloats(2, m[8], (gx*m[8] + gz*m[10]) / tilt, m[10], 0)
-                const buried = m[5] * (snowHeight === undefined ? .17 : .25)
-                piece.matrix.setTranslationFromFloats(x + piece.offsetX, (surfaceY ?? y) - buried, z + piece.offsetZ)
-            }
-            this.placement = {slopes, x, y, z, snowHeight}
-        }
         const count = this.outdoorCount()
         for (let i = 0; i < count; i++) {
+            if (!(supported & (1 << i))) continue
             const piece = this.pieces[i]
             // Interpolate at each stone's foot. A single group can straddle the snow line.
             const u = piece.offsetX + .5, v = piece.offsetZ + .5

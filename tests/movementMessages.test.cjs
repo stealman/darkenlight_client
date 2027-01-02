@@ -237,35 +237,49 @@ test('a monster walks its rendered body to a position correction after an attack
     assert.equal(model.idleAnim.running, true)
 })
 
-test('NPC movement reuses its target and guard teleports snap the model', async () => {
+test('NPCs keep walking across waypoints and guard teleports still snap the model', async () => {
     const core = await import('@babylonjs/core/index.js')
-    class Character {
-        setMoveAngle(angle) {this.angle = angle}
-        setActualSpeed(speed) {this.speed = speed}
-        setMoveType(type) {this.moveType = type}
-        getBoxSize() {return .8}
-        stopMovementLocally() {this.angle = null; this.speed = 0}
-    }
-    const {Npc} = loadModule('babylon/npc/npc.ts', {'@babylonjs/core': core,
+    const Utils = {calculateCharacterYPos: () => 3, roundToTwoDecimals: value => Math.round(value * 100) / 100}
+    const {default: Character} = loadModule('babylon/character/character.ts', {'@babylonjs/core': core, '@/utils/utils': {Utils}})
+    const {Npc, Guard} = loadModule('babylon/npc/npc.ts', {'@babylonjs/core': core,
         '@/babylon/character/character': {default: Character}})
-    const {NpcManager: manager} = loadModule('babylon/npc/npcManager.ts', {
-        '@/utils/utils': {Utils: {calculateCharacterYPos: () => 3}},
-    })
+    const {NpcManager: manager} = loadModule('babylon/npc/npcManager.ts', {'@/utils/utils': {Utils}})
     const npc = Object.create(Npc.prototype)
-    npc.pos = core.Vector3.Zero()
-    manager.npcs.set(1, npc); manager.guards.set(1, npc)
-    manager.npcMove([1, 1, 2, 4, 6, 1])
-    const target = npc.movementTarget
-    for (let i = 0; i < 100; i++) manager.npcMove([1, 1, 2, 4, 6, 1])
-    assert.equal(npc.movementTarget, target)
-    assert.equal(npc.angle, Math.atan2(-4, 3))
+    let stops = 0
+    Object.assign(npc, {pos: core.Vector3.Zero(), serverMoveTargets: [], resolveStepMark() {},
+        model: {onFrame() {}, startWalkAnimation() {}, stopAnimation() {stops++}, stopAllStepSounds() {}}})
+    manager.npcs.set(1, npc)
+    manager.npcMove([1, 0, 0, 1, 0, 2, 1, 1])
+    const target = npc.serverMoveTargets[0]
+    npc.onFrame(.25, 250, false)
+    const progress = npc.pos.x
+    manager.npcMove([1, 0, 0, 1, 0, 2, 1, 1])
+    assert.equal(npc.serverMoveTargets[0], target)
+    assert.equal(npc.pos.x, progress)
+    for (let n = 2; n <= 4; n++) npc.onFrame(.25, n * 250, false)
+    assert.equal(npc.pos.x, 1)
+    assert.equal(npc.pos.z, 0)
+    assert.equal(stops, 0)
+    manager.npcMove([1, 1, 0, 1, 1, 2])
+    manager.npcMoveStop([1, 1, 1, -Math.PI / 2])
+    for (let n = 5; n <= 7; n++) npc.onFrame(.25, n * 250, false)
+    assert.deepEqual([npc.pos.x, npc.pos.z], [1, 1])
+    assert.equal(stops, 1)
+
+    const guard = Object.create(Guard.prototype)
+    Object.assign(guard, {pos: core.Vector3.Zero(), serverMoveTargets: []})
+    manager.guards.set(2, guard)
+    manager.guardMove([2, 1, 2, 4, 6, 1])
+    const guardTarget = guard.movementTarget
+    manager.guardMove([2, 1, 2, 4, 6, 1])
+    assert.equal(guard.movementTarget, guardTarget)
     let snaps = 0
-    npc.model = {snapToParentPosition() {snaps++}}
-    manager.guardMoveStop([1, 20, 21, true])
+    guard.model = {stopAnimation() {}, stopAllStepSounds() {}, snapToParentPosition() {snaps++}}
+    manager.guardMoveStop([2, 20, 21, true])
     assert.equal(snaps, 1)
-    assert.equal(npc.movementTarget, null)
-    assert.equal(npc.speed, 0)
-    assert.equal(npc.pos.y, 3)
+    assert.equal(guard.movementTarget, null)
+    assert.equal(guard.getActualSpeed(), 0)
+    assert.equal(guard.pos.y, 3)
 })
 
 test('authoritative corrections refresh local terrain height while small moving drift stays ignored', () => {

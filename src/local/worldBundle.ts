@@ -1,5 +1,6 @@
 import {decodeCompiledMap, type CompiledMap} from '@game/runtime/compiledMap'
 import type {CompiledNavigation} from '@game/bot/poiNavigation'
+import type {WorldDocument} from '@game/db/documents/worldDoc'
 import {decodeTerrainRenderData, terrainRenderAssetName} from '@/babylon/world/terrainRenderData'
 import type {CavernSpiderSpawn} from '@/babylon/world/rockyCavernSurface'
 import {extractCavernSpiderSpawns, type CavernWorldSpawn} from '@/babylon/world/cavernSpiderSpawns'
@@ -36,6 +37,16 @@ async function openWorldBundle(baseUrl: string) {
         return bytes
     }
     return {base, manifest, read}
+}
+
+/** Render a single exported world without loading navigation or starting a simulation. */
+export async function loadWorldPreview(baseUrl: string, worldId: number) {
+    const {manifest, read} = await openWorldBundle(baseUrl)
+    const [json, terrain] = await Promise.all([read('world.json'), read(manifest.terrainMaps[worldId])])
+    const {worlds}: {worlds: WorldDocument[]} = JSON.parse(new TextDecoder().decode(json))
+    const world = worlds.find(entry => entry.id === worldId)
+    if (!world) throw new Error(`Missing world definition: ${worldId}`)
+    return {world, map: decodeCompiledMap(terrain)}
 }
 
 export async function loadLocalTerrainRenderData(baseUrl: string, worldId: number, width: number, depth: number) {

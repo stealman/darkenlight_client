@@ -1,5 +1,5 @@
-import { ShadowGenerator } from '@babylonjs/core'
-import type { Effect, Material, Matrix, Scene, SubMesh } from '@babylonjs/core'
+import { ShadowGenerator, Vector3 } from '@babylonjs/core'
+import type { AbstractMesh, Effect, Material, Matrix, Scene, SubMesh, TransformNode } from '@babylonjs/core'
 
 type ShadowBinding = {
     generator: ShadowGenerator
@@ -13,14 +13,20 @@ const bindingsByScene = new WeakMap<Scene, Map<string, ShadowBinding>>()
 
 export class GameShadowGenerator extends ShadowGenerator {
     static readonly twoSidedCasters = new WeakSet<Material>()
+    // A cached depth map can put the moving character's lit surface inside its
+    // own shadow. Use the far side of the solid torso for the personal light.
+    backFaceCasters?: WeakSet<AbstractMesh>
     trackRenderedTransform = false
     private renderedTransform?: Matrix
+    private renderedOrigin?: Vector3
+    maxParentTravel?: number
     private bindingRenderedTransform = false
     private shadowUniformRenderId = -1
 
     protected override _initializeShadowMap() {
         super._initializeShadowMap()
         this.renderedTransform = undefined
+        this.renderedOrigin = undefined
         this.shadowUniformRenderId = -1
         const shadowMap = this.getShadowMap()
         shadowMap?.onBeforeRenderObservable.add(() => {
@@ -28,19 +34,39 @@ export class GameShadowGenerator extends ShadowGenerator {
             const transform = super.getTransformMatrix()
             if (this.renderedTransform) this.renderedTransform.copyFrom(transform)
             else this.renderedTransform = transform.clone()
+            if (this.maxParentTravel != null) {
+                const origin = this.parentPosition()
+                if (origin && this.renderedOrigin) this.renderedOrigin.copyFrom(origin)
+                else this.renderedOrigin = origin?.clone()
+            }
         })
+    }
+
+    private parentPosition() {
+        return (this.getLight().parent as TransformNode | null)?.getAbsolutePosition()
+    }
+
+    refreshAfterMovement() {
+        const limit = this.maxParentTravel
+        if (limit == null || !this.renderedOrigin || this.getDarkness() === 1) return
+        const current = this.parentPosition()
+        if (current && Vector3.DistanceSquared(current, this.renderedOrigin) > limit * limit) {
+            this.getShadowMap()?.resetRefreshCounter()
+        }
     }
 
     protected override _renderSubMeshForShadowMap(subMesh: SubMesh, isTransparent?: boolean) {
         // Babylon's forceBackFacesOnly overrides the material even on open foliage cards.
-        if (!this.forceBackFacesOnly || !GameShadowGenerator.twoSidedCasters.has(subMesh.getMaterial()!)) {
-            return super._renderSubMeshForShadowMap(subMesh, isTransparent)
-        }
-        this.forceBackFacesOnly = false
+        const previous = this.forceBackFacesOnly
+        const backFacesOnly = previous
+            ? !GameShadowGenerator.twoSidedCasters.has(subMesh.getMaterial()!)
+            : this.backFaceCasters?.has(subMesh.getRenderingMesh()) ?? false
+        if (previous === backFacesOnly) return super._renderSubMeshForShadowMap(subMesh, isTransparent)
+        this.forceBackFacesOnly = backFacesOnly
         try {
             super._renderSubMeshForShadowMap(subMesh, isTransparent)
         } finally {
-            this.forceBackFacesOnly = true
+            this.forceBackFacesOnly = previous
         }
     }
 

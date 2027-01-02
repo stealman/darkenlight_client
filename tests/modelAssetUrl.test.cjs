@@ -61,7 +61,9 @@ test('model LOD is scoped to its scene and uses available variants in developmen
             for (const model of ['human/human_male_hair_1', 'human/human_male_head_1',
                 'human/human_female_hair_1', 'human/human_female_head_1', 'equip/armors/plate-male-cuirass',
                 'equip/armors/plate-male-pauldron', 'equip/armors/plate-male-helmet',
-                'equip/armors/mail-male-cuirass', 'equip/armors/mail-male-pauldron', 'equip/armors/mail-male-helmet',
+                'equip/armors/plate-female-cuirass', 'equip/armors/plate-female-pauldron', 'equip/armors/plate-female-helmet',
+                'equip/armors/mail-male-cuirass', 'equip/armors/mail-male-helmet',
+                'equip/armors/mail-female-cuirass', 'equip/armors/mail-female-helmet', 'equip/armors/pauldron-chain',
                 'equip/armors/male-armor-leather', 'equip/armors/female-armor-leather', 'equip/armors/pauldron-leather']) {
                 const file = `/models/${model}`
                 const variant = manifest[`${file}_lod${lod}.glb`]
@@ -84,13 +86,14 @@ test('model LOD is scoped to its scene and uses available variants in developmen
     }
 })
 
-for (const style of ['plate', 'mail']) test(`male ${style} stays within the per-piece triangle limits at each detail level`, () => {
+for (const set of ['plate-male', 'plate-female', 'mail-male', 'mail-female']) test(`${set} stays within the per-piece triangle limits at each detail level`, () => {
     for (const [piece, limits] of Object.entries({
         cuirass: [1500, 950, 560], pauldron: [750, 475, 280],
-        helmet: style === 'plate' ? [552, 354, 205] : [700, 440, 260],
+        helmet: set.startsWith('plate-') ? [552, 354, 205] : [700, 440, 260],
     })) {
         for (const [level, suffix] of ['', '_lod2', '_lod3'].entries()) {
-            const file = `${style}-male-${piece}${suffix}.glb`
+            const model = piece === 'pauldron' && set.startsWith('mail-') ? 'pauldron-chain' : `${set}-${piece}`
+            const file = `${model}${suffix}.glb`
             const data = fs.readFileSync(path.join(root, 'public/models/equip/armors', file))
             const gltf = JSON.parse(data.subarray(20, 20 + data.readUInt32LE(12)))
             const triangles = gltf.meshes.flatMap(mesh => mesh.primitives)

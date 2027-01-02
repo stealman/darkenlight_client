@@ -19,6 +19,7 @@ export function createShell(root: HTMLElement) {
                         <a href="adminUtils" aria-current="page">Výbava</a>
                         <a href="adminUtils/gui">GUI</a>
                         <a href="adminUtils/spells">Kouzla</a>
+                        <a href="adminUtils/cinematics">Scény</a>
                     </nav>
                 </div>
                 <label class="admin-utils__field">

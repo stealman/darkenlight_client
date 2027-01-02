@@ -10,6 +10,7 @@ export const ContainerManager = {
     containerId: null as string | null,
     items: [] as Item[],
     capacity: 100,
+    lootOnly: false,
 
     titleKey: ref('container.barrel'),
 
@@ -18,12 +19,13 @@ export const ContainerManager = {
             : style === 'rough' || style === 'braced' ? 'container.crate' : 'container.chest'
         this.containerId = containerId
         this.items = []
+        this.lootOnly = false
         this.emitUpdated()
         Connector.sendMessage(new ContainerOpenMsg(containerId))
     },
 
     action(action: string, itemId: number, splitCount?: number) {
-        if (this.containerId) {
+        if (this.containerId && (!this.lootOnly || action === 'WITHDRAW')) {
             Connector.sendMessage(new ContainerActionMsg(this.containerId, action, itemId, splitCount))
         }
     },
@@ -35,6 +37,7 @@ export const ContainerManager = {
         this.containerId = data.containerId
         this.items = (data.items || []).map((item: ItemTO) => Item.fromData(item))
         this.capacity = Number.isInteger(data.capacity) ? data.capacity : 100
+        this.lootOnly = data.lootOnly === true
         this.items.sort((first, second) => InventoryManager.compareItemsForDisplay(first, second))
         this.emitUpdated()
         if (data.open) {
@@ -46,6 +49,7 @@ export const ContainerManager = {
         this.containerId = null
         this.items = []
         this.capacity = 100
+        this.lootOnly = false
         this.emitUpdated()
     },
 

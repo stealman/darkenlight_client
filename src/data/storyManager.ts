@@ -33,6 +33,8 @@ const destroyedMineNests = new Set<string>()
 const mineCleanupText = 'story.actOne.mineCleanup.'
 const missingPrisonerText = 'story.actOne.missingPrisoner.'
 const missingPrisoner = shallowRef<NpcQuestState['missingPrisoner']>()
+const lostWandText = 'story.actOne.lostWand.'
+const lostWand = shallowRef<NpcQuestState['lostWand']>()
 const noMineNests = [] as const
 const npcQuestMarkers = new Map<number, NpcQuestMarker>()
 const escapeObjectives = ref<EscapeQuestObjectives>({})
@@ -70,7 +72,8 @@ const questSections = computed<QuestSection[]>(() => {
     }
     const cleanup = mineCleanup.value
     const prisoner = missingPrisoner.value
-    if (progress === 'completed' || mineCleanupActive.value || cleanup || prisoner) {
+    const wand = lostWand.value
+    if (progress === 'completed' || mineCleanupActive.value || cleanup || prisoner || wand) {
         const quests: QuestEntry[] = []
         if (mineCleanupActive.value || cleanup) {
             const objectives: QuestObjective[] = cleanup ? [
@@ -93,6 +96,16 @@ const questSections = computed<QuestSection[]>(() => {
             quests.push({
                 id: 'missingPrisoner', title: missingPrisonerText + 'title', active: prisoner.status !== 'completed',
                 description: missingPrisonerText + 'description', objectives,
+            })
+        }
+        if (wand) {
+            const objectives: QuestObjective[] = [
+                {text: lostWandText + 'chestObjective', completed: wand.status !== 'searching'},
+            ]
+            if (wand.status !== 'searching') objectives.push({text: lostWandText + 'returnObjective', completed: wand.status === 'completed'})
+            quests.push({
+                id: 'lostWand', title: lostWandText + 'title', active: wand.status !== 'completed',
+                description: lostWandText + 'description', objectives,
             })
         }
         sections.push({id: 'actOne', title: 'story.actOne.title', quests})
@@ -137,6 +150,9 @@ export const StoryManager = {
     get missingPrisonerMarker() {
         if (missingPrisoner.value?.status === 'searching') return this.missingPrisonerTarget
     },
+    get lostWandChestMarker() {
+        if (MyPlayer.worldId === STARTER_MINE_EXIT_WORLD_ID) return lostWand.value?.chest
+    },
     isMineNestDestroyed(type: number, x: number, z: number) {
         return MyPlayer.worldId === STARTER_MINE_ID && destroyedMineNests.has(mineNestKey(type, x, z))
     },
@@ -165,6 +181,8 @@ export const StoryManager = {
         mineCleanup.value = state.mineCleanup
         const foundPrisoner = missingPrisoner.value?.status === 'searching' && state.missingPrisoner?.status === 'found'
         missingPrisoner.value = state.missingPrisoner
+        const foundWand = lostWand.value?.status === 'searching' && state.lostWand?.status === 'found'
+        lostWand.value = state.lostWand
         const destroyed = state.mineCleanup?.destroyed ?? noMineNests
         const changed = destroyedMineNests.size !== destroyed.length || destroyed.some(key => !destroyedMineNests.has(key))
         if (changed) {
@@ -175,7 +193,7 @@ export const StoryManager = {
             questAnnouncement.value = {title: state.acceptedQuestTitle, kind: 'new', foreground: true}
             questUnread.value = true
         }
-        if (state.nestDestroyed || foundPrisoner) {
+        if (state.nestDestroyed || foundPrisoner || foundWand) {
             questObjectivesUnread.value = true
             AudioManager.playPartyJoin()
         }
@@ -342,6 +360,7 @@ export const StoryManager = {
         mineCleanupActive.value = false
         mineCleanup.value = undefined
         missingPrisoner.value = undefined
+        lostWand.value = undefined
         destroyedMineNests.clear()
         passageRestriction.value = null
         clearTimeout(exitAnnouncementTimer)

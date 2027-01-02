@@ -101,10 +101,26 @@ export function createCharacterMaterial(scene: Scene, albedoPath: string, materi
     return material
 }
 
-// Each fitted set shares its atlas across the body and all three attachments.
+// Inventory icons and equipped pieces use the same fitted wardrobe atlases.
+export function fittedArmorStyle(style: string, gender: CharacterGender) {
+    if (style === 'plate') return gender === 'F' ? 'plate-female' : 'plate-male'
+    if (style === 'mail') return gender === 'F' ? 'mail-female' : 'mail-male'
+}
+
+export function createFittedArmorMaterial(scene: Scene, style: string) {
+    const surface = createWardrobeSurface(scene, style)
+    // Mirroring the right pauldron reverses winding, not the outward normals.
+    surface.twoSidedLighting = false
+    surface.AddAttribute('uvc')
+    surface.Vertex_Definitions('attribute vec2 uvc;')
+    surface.Vertex_Before_PositionUpdated('uvUpdated += uvc * 0.25;')
+    return surface
+}
+
 export function createWardrobeSurface(scene: Scene, style?: string) {
-    const mail = style === 'mail' || style === 'mail-male'
-    const fitted = style === 'plate-male' || style === 'mail-male'
+    const fittedMail = style === 'mail-male' || style === 'mail-female'
+    const mail = style === 'mail' || fittedMail
+    const fitted = style === 'plate-male' || style === 'plate-female' || fittedMail
     const armored = style === 'plate' || fitted || mail || style === 'leather'
     const maleRobe = style === 'sun-robe-male'
     const name = fitted ? (mail ? 'mail' : 'plate') : style

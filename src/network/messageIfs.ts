@@ -569,6 +569,7 @@ export interface BankStateData {
 export interface ContainerStateData extends BankStateData {
     containerId: string
     open?: boolean
+    lootOnly?: true
 }
 
 export interface GMNpcDetailsData extends CharacterAppearanceData {

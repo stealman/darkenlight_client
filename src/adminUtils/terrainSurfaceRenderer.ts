@@ -87,7 +87,8 @@ type TerrainDemo = {map: MapBlock[][], center: number, boundaries: number[], isB
 
 export function createTerrainSurfaceRenderer(scene: Scene, parent: TransformNode, transitionBoundary: Vector3, demo?: TerrainDemo,
     renderPavingSnow = true, treeGroundContact?: {steps?: TerrainStepField}) {
-    const wetness = !!demo || Settings.isDetalLevelHigh()
+    const highDetail = Settings.isDetalLevelHigh()
+    const wetness = !!demo || highDetail
     const snowGlints = !!demo || !Settings.isDetalLevelLow()
     const terrainSamplers = TERRAIN_SURFACE_SAMPLERS
     const treeGround = treeGroundContact ? getTreeGroundSurface(scene) : undefined
@@ -122,7 +123,7 @@ export function createTerrainSurfaceRenderer(scene: Scene, parent: TransformNode
     const stepMaterials = new Map<PBRCustomMaterial, StepCoverage>()
     const registerCover = (material: PBRCustomMaterial, coverage: StepCoverage, mud = '0.0') => {
         stepMaterials.set(material, coverage)
-        if (coverage.soil && !lowDetailTransitions) configureSoilGrowth(material, coverage.soil, mud, wetness)
+        if (coverage.soil && !lowDetailTransitions) configureSoilGrowth(material, coverage.soil, mud, highDetail)
     }
     registerCover(snowAtlas.material, {snow: 'snowGlintCoverage'})
     registerCover(dirtAtlas.material, {soil: '1.0'}, '1.0')
