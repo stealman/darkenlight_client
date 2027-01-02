@@ -130,8 +130,8 @@ export const ActivityLogManager = {
             }
         }
     },
-    worldChanged(from: string, to: string) {
-        this.add(t('activityLog.worldChanged', {from, to}), undefined, undefined, {positive: true})
+    worldChanged(to: string) {
+        this.add(t('activityLog.worldChanged', {to}), undefined, undefined, {positive: true})
     },
     receive(data: ActivityLogData) {
         const name = data.item ? Item.fromData(data.item).name || '?' : ''

@@ -58,9 +58,9 @@ test('history caps at 1000, restores time, isolates characters and survives stor
 
 test('journal counts only adjacent matching events and preserves the original history', () => {
     const {groupActivityEntries} = loadActivityLog()
-    const slow = {text: 'Získán afekt: Zpomalení', negative: true}
-    const fire = {text: 'Získán afekt: Zápalné šípy'}
-    const world = {text: 'Změna světa: A → B', positive: true}
+    const slow = {text: 'Nový účinek – Zpomalení', negative: true}
+    const fire = {text: 'Nový účinek – Zápalné šípy'}
+    const world = {text: 'Nová oblast – B', positive: true}
     const entries = [slow, slow, slow, fire, fire, world, fire, fire, {...fire, negative: true}]
         .map((entry, id) => Object.freeze({...entry, id, time: id * 100}))
     const groups = groupActivityEntries(Object.freeze(entries))
@@ -153,6 +153,8 @@ test('combat log retains the name of a killed target and identifies guard attack
     }).outputText)(exports, name => dependencies[name] || {})
     const processor = exports.MessageProcessor
     const hit = {id: 1, tgt: 7, tp: 'M', res: {h: 'h', d: 46, q: 'P'}}
+    assert.match(processor.combatLogName(123, false), /^common\.unknownCharacter:/)
+    assert.match(processor.combatLogName(123, true), /^common\.unknownMonster:/)
     processor.logAttack(hit, false)
     monsters.delete(7)
     killedMonsters.add(corpse)
@@ -311,8 +313,8 @@ test('party membership changes log once, ignore status updates and retain green 
     assert.ok(log.state.entries[4].text.includes('partyLeft'))
     log.partyChanged(null, party, 3)
     assert.ok(log.state.entries[5].text.includes('partyJoined'))
-    log.worldChanged('Forest', 'Dungeon')
+    log.worldChanged('Dungeon')
     const last = log.state.entries[log.state.entries.length - 1]
-    assert.ok(last.text.includes('Forest') && last.text.includes('Dungeon'))
+    assert.equal(last.text, 'activityLog.worldChanged: {"to":"Dungeon"}')
     assert.ok(log.state.entries.every(entry => entry.positive))
 })

@@ -68,7 +68,7 @@
       "interferenceReduction": "Interference",
       "weaponDurability": "Wear Chance",
       "highGround": "High Ground Bonus",
-      "openSlots": "Open enchantment slots {count}",
+      "openSlots": "Room for more enchantments – {count}",
       "reinforced": "Armor",
       "vitality": "Vitality",
       "manaReserve": "Mana Reserve",

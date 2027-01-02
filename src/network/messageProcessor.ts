@@ -458,11 +458,11 @@ export const MessageProcessor = {
     },
 
     combatLogName(id: number, monster: boolean): string {
-        if (!monster) return (id === MyPlayer.myChar.id ? MyPlayer.myChar : CharacterManager.characters.get(id))?.getName() || `Character #${id}`
+        if (!monster) return (id === MyPlayer.myChar.id ? MyPlayer.myChar : CharacterManager.characters.get(id))?.getName() || t('common.unknownCharacter')
         // Death/removal can precede the finishing attack result.
         const entity = MonsterManager.monsters.get(id) || NpcManager.guards.get(id)
             || Array.from(MonsterManager.killedMonsters).find(mob => mob.id === id)
-        return entity?.getName() || t('common.unknownMonster', {id})
+        return entity?.getName() || t('common.unknownMonster')
     },
 
     logAttack(data: AutoAttackResultMessage, monsterAttacker: boolean, spellName?: string) {
@@ -879,7 +879,7 @@ export const MessageProcessor = {
                 || (definition?.displayDuration && effect.data[1] > Math.max(0, old.data[1] - elapsed) + 1)
         }))
         if (received) ActivityLogManager.add(t('activityLog.affect', {
-            name: definition?.getNameLocalized() || `#${data.id}`,
+            name: definition?.getNameLocalized() || t('common.unknownEffect'),
         }), undefined, undefined, {negative: definition?.adverse === true})
         MyPlayer.affectGroupChange(data)
     },

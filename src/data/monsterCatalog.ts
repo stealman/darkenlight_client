@@ -67,7 +67,7 @@ export const MonsterCatalog = {
         const entry = this.get(type)
         if (entry?.category === 'Guards') return t('npcs.defaultGuardName')
         const localized = getLocale() === 'cs' ? czechNames[type] : undefined
-        return localized ?? entry?.name ?? t('common.unknownMonster', {id: type})
+        return localized ?? entry?.name ?? t('common.unknownMonster')
     },
 
     flush() {

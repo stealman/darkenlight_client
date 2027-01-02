@@ -834,7 +834,7 @@ export const ActionButtonsManager = {
         if (actionName === CharacterActions.HEAL.name) {
             const {safeDistance, strongAttackersOnly} = getBandageRules(MyPlayer.myChar?.skillSet?.healing?.rank ?? 0)
             const rule = safeDistance === 0 ? t('skills.bonuses.unrestrictedBandaging')
-                : t(strongAttackersOnly ? 'actions.healMasterDistance' : 'actions.healSafeDistance', {distance: safeDistance})
+                : strongAttackersOnly ? t('skills.bonuses.bandageStrongAttackersOnly') : t('actions.bandageWarning')
             return `${action.descLoc} ${rule}`
         }
         if (actionName !== CharacterActions.POWER_STRIKE.name && actionName !== CharacterActions.PRECISE_SHOT.name) return action.descLoc

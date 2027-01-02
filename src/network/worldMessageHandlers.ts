@@ -80,7 +80,7 @@ export const worldMessageHandlers = {
             TerrainManager.setSeaWaterLevel(data.seaWaterLevel ?? null)
         }
         if (worldChanged && MyPlayer.myChar && MyPlayer.worldName) {
-            ActivityLogManager.worldChanged(MyPlayer.worldName, data.name)
+            ActivityLogManager.worldChanged(data.name)
         }
         MyPlayer.worldId = data.id
         MyPlayer.worldName = data.name
