@@ -13,15 +13,27 @@ import { GroundItemsManager } from '@/babylon/world/groundItemsManager'
 import { StaticsManager } from '@/babylon/world/statics/staticsManager'
 import { TreeManager } from '@/babylon/world/treeManager'
 import { StaticContainer, PlankPile } from '@/babylon/world/statics/objects/campObjects'
+import type { StoneObstacle } from '@/babylon/world/statics/objects/stoneObstacle'
+import type { WoodenSignpost } from '@/babylon/world/statics/objects/woodenSignpost'
 import { CharacterManager } from '@/babylon/character/characterManager'
 import { MonsterManager } from '@/babylon/monsters/monsterManager'
 import { NpcManager } from '@/babylon/npc/npcManager'
 import type { Targetable } from '@/gui/targettingManager'
 import { StoryManager } from '@/data/storyManager'
+import { Settings } from '@/settings/settings'
 import type { MineNestTarget } from '@game/game/story/mineCleanupNests'
 
 const HOVER_AXES = ['x', 'y', 'z'] as const
 const GM_TILE_HOVER_INTERVAL_MS = 50
+const TOUCH_LABEL_DURATION_MS = 2000
+
+type InteractionHit =
+    | {kind: 'prop', prop: StaticContainer | PlankPile, top: number}
+    | {kind: 'stone', stone: StoneObstacle}
+    | {kind: 'nest', nest: MineNestTarget, top: number}
+    | {kind: 'remains', x: number, z: number, top: number}
+
+type HoverHit = InteractionHit | {kind: 'signpost', signpost: WoodenSignpost}
 
 export const Controller = {
     rightMousePressedTime: 0,
@@ -31,14 +43,25 @@ export const Controller = {
     lastJoystickVector: { dx: 0, dy: 0 },
     movementInputCancelled: false,
     hoverPointer: null as { x: number, y: number } | null,
+    hoveredCavernTile: { worldId: null as number | null, x: 0, z: 0 },
+    hoveredInteraction: null as HoverHit | null,
+    hoverWorldId: -1,
+    touchLabelUntil: 0,
     nextHoverCheckTime: 0,
     hoverRay: new Ray(Vector3.Zero(), Vector3.Zero()),
     hoverWorld: Matrix.Identity(),
     hoverMin: Vector3.Zero(),
     hoverMax: Vector3.Zero(),
 
-    initializeController(scene: Scene) {
+    clearHoverPointer() {
         this.hoverPointer = null
+        this.hoveredCavernTile.worldId = null
+        this.hoveredInteraction = null
+        this.touchLabelUntil = 0
+    },
+
+    initializeController(scene: Scene) {
+        this.clearHoverPointer()
         this.nextHoverCheckTime = 0
         const canvas = scene.getEngine().getRenderingCanvas()
         let lastGmHoverTime = -Infinity
@@ -69,9 +92,11 @@ export const Controller = {
                     && MyPlayer.worldId === worldId && !MyPlayer.isDead.value) updateGmHover()
             }, Math.ceil(delay))
         }
-        const onPointerLeave = () => {
+        const onPointerLeave = (event: PointerEvent) => {
+            // Touch pointers leave the canvas as soon as the finger lifts.
+            if (event.pointerType === 'touch') return
             cancelGmHover()
-            this.hoverPointer = null
+            this.clearHoverPointer()
             GuiButtonsManager.setPointedStone(null)
             GuiButtonsManager.pointedMineNest = null
             GuiButtonsManager.pointedQuestRemains = false
@@ -91,6 +116,7 @@ export const Controller = {
             const event = pointerInfo.event as PointerEvent
             if (event.pointerType === 'mouse' &&
                 (pointerInfo.type === PointerEventTypes.POINTERMOVE || pointerInfo.type === PointerEventTypes.POINTERDOWN)) {
+                if (this.touchLabelUntil) this.clearHoverPointer()
                 this.hoverPointer = { x: event.clientX, y: event.clientY }
             }
             if (MyPlayer.isDead.value) {
@@ -100,7 +126,12 @@ export const Controller = {
             const touch = event.pointerType === 'touch'
             if (pointerInfo.type === PointerEventTypes.POINTERDOWN && (touch || event.buttons === 1)) {
                 if (GMManager.pictureMode.value) return
-                if (touch) this.hoverPointer = null
+                if (touch) {
+                    this.clearHoverPointer()
+                    GuiButtonsManager.setPointedStone(null)
+                    GuiButtonsManager.pointedMineNest = null
+                    GuiButtonsManager.pointedQuestRemains = false
+                }
                 if (GMManager.gmPanelVisible.value && GMManager.consumeLeftClickEvents) {
                     const foundTile = this.pickGmTile(scene, true)
                     if (GMManager.tab === GmTabs.BUILDINGS_EDIT) {
@@ -110,7 +141,7 @@ export const Controller = {
                         GMManager.onLeftClickEvent(event.shiftKey)
                     }
                 } else {
-                    this.resolveLeftPressed(scene)
+                    this.resolveLeftPressed(scene, touch)
                 }
             }
             if (touch) return
@@ -144,8 +175,12 @@ export const Controller = {
     },
 
     updateHoverNames(scene: Scene, time: number) {
+        if (time < this.touchLabelUntil) return
+        if (this.touchLabelUntil) this.clearHoverPointer()
         if (time < this.nextHoverCheckTime) return
         this.nextHoverCheckTime = time + 200
+        this.hoveredCavernTile.worldId = null
+        this.hoveredInteraction = null
         const pointer = this.hoverPointer
         const canvas = scene.getEngine().getRenderingCanvas()
         if (!pointer || !canvas || !document.hasFocus() || MyPlayer.isDead.value ||
@@ -162,7 +197,7 @@ export const Controller = {
         scene.createPickingRayToRef(pointer.x - rect.left, pointer.y - rect.top,
             this.hoverWorld, this.hoverRay, scene.activeCamera)
 
-        const hit = this.pickGroundItem(true)
+        const hit = this.pickGroundItem()
         let nearestDistance = hit?.distance ?? Infinity
         let target: Targetable | null = null
         let groundItem = hit?.item
@@ -195,13 +230,16 @@ export const Controller = {
             const guard = NpcManager.guards.get(id)
             if (guard?.model?.initialized) checkActor(guard, guard.model.node.position)
         }
-        const nest = this.pickMineNest(nearestDistance)
-        const remainsDistance = this.pickQuestRemains(nest?.distance ?? nearestDistance)
-        const stone = StaticsManager.stoneObstacles?.pick(this.hoverRay, remainsDistance ?? nest?.distance ?? nearestDistance) ?? null
-        GuiButtonsManager.setPointedStone(stone)
-        GuiButtonsManager.pointedMineNest = stone || remainsDistance !== undefined ? null : nest?.target ?? null
-        GuiButtonsManager.pointedQuestRemains = !stone && remainsDistance !== undefined
-        if (stone || nest || remainsDistance !== undefined) return
+        const desktop = Settings.deviceType === 'DESKTOP'
+        this.hoverWorldId = MyPlayer.worldId
+        const interaction = this.pickInteraction(nearestDistance, desktop)
+        GuiButtonsManager.setPointedStone(interaction?.kind === 'stone' ? interaction.stone : null)
+        GuiButtonsManager.pointedMineNest = interaction?.kind === 'nest' ? interaction.nest : null
+        GuiButtonsManager.pointedQuestRemains = interaction?.kind === 'remains'
+        if (interaction) {
+            if (desktop) this.hoveredInteraction = interaction
+            return
+        }
         if (target) {
             const actor = target as Targetable
             actor.nameDisplayTime = Math.max(actor.nameDisplayTime, time + 600)
@@ -210,13 +248,27 @@ export const Controller = {
             GroundItemsManager.hoveredItem = groundItem
             GroundItemsManager.hoverNameDisplayTime = time + 600
         }
+        if (!desktop || target || groundItem) return
+        const signpost = TargetingManager.pickSignpost(this.hoverRay)
+        if (signpost) {
+            this.hoveredInteraction = {kind: 'signpost', signpost}
+        } else if (StoryManager.oreMiningAvailable) {
+            const ray = this.hoverRay
+            const distance = TerrainManager.currentCavern?.pickSurfaceDistance(ray, ray.length)
+            if (distance !== undefined && distance < ray.length) {
+                const tile = this.hoveredCavernTile
+                tile.worldId = MyPlayer.worldId
+                tile.x = Math.round(ray.origin.x + distance * ray.direction.x)
+                tile.z = Math.round(ray.origin.z + distance * ray.direction.z)
+            }
+        }
     },
 
-    pickGroundItem(includeGold: boolean) {
+    pickGroundItem() {
         let closest: typeof GroundItemsManager.nearbyItem = null
         let distance = Infinity
         for (const item of GroundItemsManager.visibleItems) {
-            if (item.dropping || (!includeGold && item.gold)) continue
+            if (item.dropping) continue
             const x = item.pos.x + item.dropOffsetX
             const y = item.animatedY
             const z = item.pos.z + item.dropOffsetZ
@@ -259,6 +311,7 @@ export const Controller = {
         const terrain = TerrainManager.currentCavern
         if (!terrain) return null
         let closest: MineNestTarget | null = null
+        let top = 0
         for (const nest of StoryManager.mineNestTargets) {
             const {centerX: x, centerZ: z, offsetY} = nest
             const floor = terrain.sampleWalkSurface(x, z) ?? terrain.sampleSurface(x, z)
@@ -269,8 +322,9 @@ export const Controller = {
             if (distance >= maxDistance) continue
             maxDistance = distance
             closest = nest
+            top = this.hoverMax.y
         }
-        return closest ? {target: closest, distance: maxDistance} : null
+        return closest ? {target: closest, distance: maxDistance, top} : null
     },
 
     pickQuestRemains(maxDistance: number) {
@@ -283,7 +337,7 @@ export const Controller = {
         this.hoverMin.set(x - .42, y - .12, z - .48)
         this.hoverMax.set(x + .42, y + .85, z + .48)
         const distance = this.getHoverBoxDistance()
-        if (distance < maxDistance) return distance
+        if (distance < maxDistance) return {distance, x, z, top: this.hoverMax.y}
     },
 
     processKeydown(e: KeyboardEvent) {
@@ -383,37 +437,71 @@ export const Controller = {
         }
     },
 
-    resolveLeftPressed(scene: Scene) {
-        scene.createPickingRayToRef(scene.pointerX, scene.pointerY, this.hoverWorld, this.hoverRay, scene.activeCamera)
-
+    pickInteraction(nearestDistance: number, includeProps: boolean): InteractionHit | null {
         let prop: StaticContainer | PlankPile | null = null
-        let nearestDistance = Infinity
-        for (const object of StaticsManager.visibleStatics) {
-            if (!(object instanceof StaticContainer)
-                && !(object instanceof PlankPile && GuiButtonsManager.isPlankPileAvailable(object.position))) continue
-            object.setPickBounds(this.hoverMin, this.hoverMax)
-            const distance = this.getHoverBoxDistance()
-            if (distance < nearestDistance) {
-                prop = object
-                nearestDistance = distance
+        let top = 0
+        if (includeProps) {
+            for (const object of StaticsManager.visibleStatics) {
+                if (!(object instanceof StaticContainer)
+                    && !(object instanceof PlankPile && GuiButtonsManager.isPlankPileAvailable(object.position))) continue
+                object.setPickBounds(this.hoverMin, this.hoverMax)
+                const distance = this.getHoverBoxDistance()
+                if (distance < nearestDistance) {
+                    prop = object
+                    nearestDistance = distance
+                    top = this.hoverMax.y
+                }
             }
         }
         const nest = this.pickMineNest(nearestDistance)
-        const remainsDistance = this.pickQuestRemains(nest?.distance ?? nearestDistance)
-        const stone = StaticsManager.stoneObstacles?.pick(this.hoverRay, remainsDistance ?? nest?.distance ?? nearestDistance)
-        GuiButtonsManager.selectedQuestRemains = !stone && remainsDistance !== undefined
-        if (stone) {
-            GuiButtonsManager.pushStone(stone)
-        } else if (remainsDistance !== undefined) {
-            GuiButtonsManager.examineQuestRemains()
-        } else if (nest) {
-            GuiButtonsManager.destroyMineNest(nest.target)
-        } else if (prop instanceof StaticContainer) {
-            GuiButtonsManager.openContainer(prop)
-        } else if (prop) {
-            GuiButtonsManager.collectPlankPile(prop)
-        } else {
-            TargetingManager.resolvePickRay(this.hoverRay, scene, this.pickGroundItem(false))
+        const remains = this.pickQuestRemains(nest?.distance ?? nearestDistance)
+        const stone = StaticsManager.stoneObstacles?.pick(this.hoverRay, remains?.distance ?? nest?.distance ?? nearestDistance)
+        if (stone) return {kind: 'stone', stone}
+        if (remains) return {kind: 'remains', x: remains.x, z: remains.z, top: remains.top}
+        if (nest) return {kind: 'nest', nest: nest.target, top: nest.top}
+        return prop ? {kind: 'prop', prop, top} : null
+    },
+
+    resolveLeftPressed(scene: Scene, touch = false) {
+        if (!MyPlayer.myChar) return
+        scene.createPickingRayToRef(scene.pointerX, scene.pointerY, this.hoverWorld, this.hoverRay, scene.activeCamera)
+        const loot = this.pickGroundItem()
+        const hit = this.pickInteraction(loot?.distance ?? Infinity, true)
+            ?? TargetingManager.resolvePickRay(this.hoverRay, scene, loot)
+        GuiButtonsManager.selectedQuestRemains = hit?.kind === 'remains'
+        if (!hit) {
+            MyPlayer.myChar.cancelInteractionMove()
+            return
+        }
+        if (hit.kind === 'loot') {
+            GroundItemsManager.pickClickedItem(hit.item)
+            return
+        }
+        if (touch) {
+            if (hit.kind === 'ground') {
+                if (!TerrainManager.currentCavern || !StoryManager.oreMiningAvailable) return
+                this.hoveredCavernTile.worldId = MyPlayer.worldId
+                this.hoveredCavernTile.x = Math.round(hit.x)
+                this.hoveredCavernTile.z = Math.round(hit.z)
+            } else {
+                this.hoverWorldId = MyPlayer.worldId
+                this.hoveredInteraction = hit
+            }
+            this.touchLabelUntil = Date.now() + TOUCH_LABEL_DURATION_MS
+        }
+        if (hit.kind === 'ground') return
+        MyPlayer.myChar.cancelPointMove()
+        if (hit.kind === 'stone') {
+            GuiButtonsManager.pushStone(hit.stone, true)
+        } else if (hit.kind === 'remains') {
+            GuiButtonsManager.examineQuestRemains(true)
+        } else if (hit.kind === 'nest') {
+            GuiButtonsManager.destroyMineNest(hit.nest, true)
+        } else if (hit.kind === 'prop') {
+            if (hit.prop instanceof StaticContainer) GuiButtonsManager.openContainer(hit.prop, true)
+            else GuiButtonsManager.collectPlankPile(hit.prop, true)
+        } else if (hit.kind === 'signpost') {
+            GuiButtonsManager.readSignpost(hit.signpost, true)
         }
     },
 

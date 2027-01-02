@@ -6,6 +6,11 @@ import {Connector} from '@/network/connector'
 import type {ContainerStateData, ItemTO} from '@/network/messageIfs'
 import {ContainerActionMsg, ContainerOpenMsg} from '@/network/messages'
 
+export function containerTitleKey(style: ContainerModel['style']) {
+    return style === 'barrel' ? 'container.barrel'
+        : style === 'rough' || style === 'braced' ? 'container.crate' : 'container.chest'
+}
+
 export const ContainerManager = {
     containerId: null as string | null,
     items: [] as Item[],
@@ -15,8 +20,7 @@ export const ContainerManager = {
     titleKey: ref('container.barrel'),
 
     open(containerId: string, style: ContainerModel['style']) {
-        this.titleKey.value = style === 'barrel' ? 'container.barrel'
-            : style === 'rough' || style === 'braced' ? 'container.crate' : 'container.chest'
+        this.titleKey.value = containerTitleKey(style)
         this.containerId = containerId
         this.items = []
         this.lootOnly = false

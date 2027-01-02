@@ -113,12 +113,12 @@ export const Connector = {
         this.transport!.send(new AccountCharacterClaimMsg(name))
     },
 
-    sendMoveMessage(msg: Message) {
+    sendMoveMessage(msg: Message, immediate = false) {
         if (MyPlayer.worldTransitionPending) return
         this.lastMoveMessage = msg
 
         const time = new Date().getTime()
-        if (time > this.lastMoveMessageTime + this.moveMessageTimeout) {
+        if (immediate || time > this.lastMoveMessageTime + this.moveMessageTimeout) {
             this.doSend(msg, time)
             this.lastSentMoveMessage = msg
             this.lastMoveMessageTime = time

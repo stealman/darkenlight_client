@@ -20,6 +20,7 @@
     "bag": "Batoh",
     "sort": "Uspořádat",
     "set": "Sada zbraní",
+    "weaponSetHint": "Podržením tlačítka mu přiřadíš výbavu, kterou máš právě v rukou.",
     "assign": "Přiřadit akci",
     "hint": "Vyber pozici a přiřaď jí akci.",
     "empty": "Volná pozice",
@@ -130,6 +131,13 @@
     "full": "Skupina je pln\u00e1 (nejv\u00fd\u0161e 6 postav).",
     "unavailable": "Postava ji\u017e nen\u00ed dostupn\u00e1.",
     "alreadyGrouped": "Tato postava u\u017e je ve skupin\u011b."
+  },
+  "worldObjects": {
+    "plankPile": "Hromada prken",
+    "spiderNest": "Pavoučí hnízdo",
+    "ratNest": "Krysí hnízdo",
+    "stone": "Kámen",
+    "tomasVale": "Tomas Vale"
   },
   "container": {
     "barrel": "Barel",
@@ -474,8 +482,7 @@
     "inventoryFull": "V invent\u00e1\u0159i nen\u00ed dost m\u00edsta.",
     "droppedItemProtected": "Tento p\u0159edm\u011bt lze sebrat a\u017e za {seconds} s.",
       "noBandages": "Nemáš žádné obvazy",
-      "bandagingBlocked": "Obvaz nelze použít. Vzdal se od nepřítele alespoň na {distance} polí.",
-      "bandagingInterrupted": "Obvazování přerušeno. Nepřítel je blíž než {distance} polí.",
+      "bandagingBlocked": "Nepřítel je moc blízko.",
       "noHealthPotions": "Nemáš žádné lektvary zdraví",
       "noManaPotions": "Nemáš žádné lektvary many",
       "noStaminaPotions": "Nemáš žádné lektvary výdrže",
@@ -572,7 +579,6 @@
       "noRepairableItems": "Nemáš poškozené předměty, které tento řemeslník umí opravit.",
     "emptyCategory": "Tady zatím nic není.",
     "featureNotAvailable": "Tato služba zatím není k dispozici.",
-    "noFeatures": "Toto NPC nemá žádné služby.",
     "attack": "Útok",
     "attackType": "Typ",
     "speed": "Rychlost",

@@ -3,6 +3,7 @@ import type { Attackable } from '@/GameManager'
 import { Utils } from '@/utils/utils'
 
 type Point = {x: number, z: number}
+export type PointInteraction = {range: number, onArrival: () => void}
 type Step = Point & {cost: number, score: number, parent?: Step}
 
 // Keep searches local even when a target is on the other side of a sealed wall.
@@ -18,7 +19,7 @@ export class MovementPath {
     private blocked?: Point
 
     constructor(private readonly goal: Attackable | Point, readonly stopDistance: number, private readonly size: number,
-        private readonly worldSize: number, private readonly positions?: Point[]) {}
+        private readonly worldSize: number, private readonly positions?: Point[], readonly interaction?: PointInteraction) {}
 
     get target() { return 'pos' in this.goal ? this.goal : null }
     get destination() { return 'pos' in this.goal ? this.goal.pos : this.goal }
@@ -94,7 +95,14 @@ export class MovementPath {
             if (!route.reached) route = this.search(route.end, 1 / 16, 24)
             if (!route.reached) route = this.search(route.end, 1 / 128, 24)
             if (route.end === start) return false
-            if (route.reached && !this.inRange(route.end)) this.turns.push(this.destination)
+            if (route.reached && !this.inRange(route.end)) {
+                // The last leg was checked only up to the edge of interaction range.
+                const dx = route.end.x - this.plannedX, dz = route.end.z - this.plannedZ
+                const fraction = this.stopDistance / Math.hypot(dx, dz)
+                this.turns.push(this.stopDistance === 0 ? this.destination : {
+                    x: this.plannedX + dx * fraction, z: this.plannedZ + dz * fraction,
+                })
+            }
         }
 
         // Skip redundant tile centers, but never cut across a blocked corner.

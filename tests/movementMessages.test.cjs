@@ -619,6 +619,38 @@ test('redirecting a run keeps the same animation and footfalls until the new des
     assert.equal(moves.at(-1).angle, null)
 })
 
+test('an interaction path detours around a wall, stops within reach and sends the stop before use', async () => {
+    const {char, moves, setBlocked} = await movementFixture()
+    const wall = p => p.x > 11.2 && p.x < 12.8 && p.z < 11.8
+    const distance = p => Math.hypot(p.x - 16, p.z - 10)
+    setBlocked((_, pos) => wall(pos) || distance(pos) < 1)
+    let used = 0
+    char.moveToPoint(16, 10, 'R', {range: 1.5, onArrival() {
+        assert.equal(char.movementPath, null)
+        assert.equal(moves.at(-1).angle, null)
+        assert.ok(distance(moves.at(-1)) <= 1.5)
+        used++
+    }})
+    followPath(char, pos => assert.ok(!wall(pos) && distance(pos) >= 1))
+    assert.equal(used, 1)
+})
+
+test('replacing, interrupting or failing an interaction path never uses the old object', async () => {
+    const {char, setBlocked} = await movementFixture()
+    const interaction = {range: 2, onArrival() {assert.fail('stale arrival')}}
+    char.moveToPoint(16, 10, 'R', interaction)
+    char.onFrame(.1, 100, true)
+    char.moveToPoint(16, 10, 'R')
+    followPath(char)
+    char.moveToPoint(10, 10, 'R', interaction)
+    char.cancelInteractionMove()
+    assert.equal(char.movementPath, null)
+    char.moveToPoint(10, 10, 'R', interaction)
+    setBlocked((_, pos) => pos.x < 14)
+    followPath(char)
+    assert.ok(char.pos.x >= 14)
+})
+
 test('a ground click detours around a wall and stops at the exact point, independently of combat', async () => {
     const {char, moves, setBlocked} = await movementFixture()
     const blocked = p => p.x > 11.2 && p.x < 12.8 && p.z < 11.8

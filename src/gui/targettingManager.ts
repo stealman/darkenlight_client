@@ -15,7 +15,6 @@ import { t } from '@/i18n'
 import {ref} from 'vue'
 import { StaticsManager } from '@/babylon/world/statics/staticsManager'
 import { WoodenSignpost } from '@/babylon/world/statics/objects/woodenSignpost'
-import { SignpostReader } from '@/gui/signpostReader'
 import { TerrainManager } from '@/babylon/world/terrainManager'
 import { GroundItemsManager } from '@/babylon/world/groundItemsManager'
 
@@ -244,6 +243,17 @@ function pickActorNearPointer(scene: Scene, clickRay: Ray, groundDistance: numbe
 }
 
 export const TargetingManager = {
+    pickSignpost(ray: Ray) {
+        let closestDistance = Infinity
+        let signpost: WoodenSignpost | null = null
+        for (const object of StaticsManager.visibleStatics) {
+            if (!(object instanceof WoodenSignpost) || !object.intersectsRay(ray)) continue
+            const distance = Vector3.DistanceSquared(ray.origin, object.renderPosition)
+            if (distance < closestDistance) { signpost = object; closestDistance = distance }
+        }
+        return signpost
+    },
+
     selectedTarget: null as Targetable | null,
     selectedCharacterId: ref<number | null>(null),
     selectionClearedByClick: false,
@@ -397,9 +407,8 @@ export const TargetingManager = {
         const groundDistance = scene ? terrainDistance(scene, ray) : ray.length
         if (loot && loot.distance < closestDistance && !MyPlayer.isDead.value && loot.distance <= groundDistance) {
             if (this.selectedTarget) this.unselectTarget()
-            GroundItemsManager.selectItem(loot.item === GroundItemsManager.selectedItem ? null : loot.item)
             AudioManager.playGuiButtonClick()
-            return
+            return {kind: 'loot', item: loot.item} as const
         }
         if (closestDistance > groundDistance) target = null
 
@@ -415,17 +424,8 @@ export const TargetingManager = {
                 }
             }
 
-            let closestDistance = Infinity
-            let signpost: WoodenSignpost | null = null
-            for (const object of StaticsManager.visibleStatics) {
-                if (!(object instanceof WoodenSignpost) || !object.intersectsRay(ray)) continue
-                const distance = Vector3.DistanceSquared(ray.origin, object.renderPosition)
-                if (distance < closestDistance) { signpost = object; closestDistance = distance }
-            }
-            if (signpost && !MyPlayer.isDead.value) {
-                SignpostReader.open(signpost)
-                return
-            }
+            const signpost = this.pickSignpost(ray)
+            if (signpost && !MyPlayer.isDead.value) return {kind: 'signpost', signpost} as const
 
             if (scene && (MonsterManager.visibleMonsters.size || NpcManager.visibleNpcs.size || NpcManager.visibleGuards.size)) {
                 target = pickActorNearPointer(scene, ray, groundDistance, poses)
@@ -433,8 +433,10 @@ export const TargetingManager = {
         }
         if (!target) {
             if (myChar && groundDistance < ray.length) {
-                MyPlayer.moveToPoint(ray.origin.x + groundDistance * ray.direction.x,
-                    ray.origin.z + groundDistance * ray.direction.z)
+                const x = ray.origin.x + groundDistance * ray.direction.x
+                const z = ray.origin.z + groundDistance * ray.direction.z
+                MyPlayer.moveToPoint(x, z)
+                return {kind: 'ground', x, z} as const
             }
             return
         }

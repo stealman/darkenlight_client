@@ -272,7 +272,7 @@ test('a failed starter mine run resets on local runtime startup and preserves th
     assert.equal(record.gameData.emeralds, 0)
     assert.equal(record.skillSet.wands.rank, 1)
     assert.equal(record.skillSet.staves.rank, 1)
-    assert.ok(record.equipSet.weapon)
+    assert.equal(record.equipSet.weapon, undefined)
     assert.deepEqual(record.inventory.items, [])
     assert.deepEqual(record.bank.items, [])
     assert.deepEqual(record.monsterExperience, {})

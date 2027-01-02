@@ -34,6 +34,19 @@ function loadConnector(processResponse = async () => {}, clock = Date, player = 
     return {connector: exports.Connector, transports}
 }
 
+test('an immediate movement stop supersedes throttled movement before the interaction message', () => {
+    const {connector} = loadConnector()
+    const sent = []
+    connector.transport = {send: msg => sent.push(msg.d)}
+    connector.lastMoveMessageTime = Date.now()
+    connector.sendMoveMessage({t: 5, d: 'moving'})
+    assert.deepEqual(sent, [])
+    connector.sendMoveMessage({t: 5, d: 'arrived'}, true)
+    connector.sendMessage({t: 99, d: 'use'})
+    connector.processMessages(Date.now() + 100)
+    assert.deepEqual(sent, ['arrived', 'use'])
+})
+
 test('mana potion hotbar and inventory use current MP after casting and respect the shared cooldown', () => {
     const sent = []
     const player = {myChar: {mp: 50, maxMp: 50}, isDead: {value: false}, nextPotionUseTime: 0}
@@ -365,9 +378,7 @@ test('finishing the Fighter introduction binds F4 to the rewarded axe and bow', 
 
     const axe = {id: 10, cbType: 'W', nameKey: 'steel-hand-axe', slotInfo: {slot: 'R_HAND'}}
     const bow = {id: 11, cbType: 'W', nameKey: 'wooden-hunting-bow', slotInfo: {slot: 'R_HAND'}}
-    const pickaxe = {id: 2, cbType: 'W', nameKey: 'pickaxe'}
     InventoryManager.inventory = [axe, bow]
-    char.equipSet.set('R_HAND', pickaxe)
     manager.finishIntro()
     const binding = manager.bindings.get(4)
     assert.equal(binding.name, 'EQUIP_STORED_WEAPONS')
@@ -605,7 +616,7 @@ test('player movement skips static neighborhoods while gathering queries nearby 
     const {CampingAction} = require(join(server, 'src/game/actions/campingAction.ts'))
     const tree = {x: 10, z: 11}
     const player = {
-        isBot: false, nearbyDistance: 3, getPos: () => ({x: 10, z: 10}),
+        isBot: false, equipSet: {}, nearbyDistance: 3, getPos: () => ({x: 10, z: 10}),
         monstersNearby: new Set(), npcsNearby: new Set(), charactersNearby: new Set(),
         monstersAround: new Set(), npcsAround: new Set(), charactersAround: new Set(),
         // Accessing chunks would reproduce the old broad static scan.

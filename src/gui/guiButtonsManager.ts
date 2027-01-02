@@ -5,7 +5,7 @@ import { InventoryManager } from '@/data/inventoryManager'
 import { AudioManager } from '@/babylon/audio/audioManager'
 import { MyPlayer } from '@/data/myPlayer'
 import { WorldDataManager } from '@/data/worldDataManager'
-import { WeaponCategories, WeaponTags } from '@/data/items/item'
+import { WeaponCategories } from '@/data/items/item'
 import { Connector } from '@/network/connector'
 import { CollectPlankPileMsg, DestroyMineNestMsg, ExamineQuestRemainsMsg, FireArrowsActionMsg, GatheringActionMsg, PushStoneObstacleMsg, RequestCookingMsg, RestingActionMsg, UseBuildingDoorMsg } from '@/network/messages'
 import { CharacterAction, CharacterActions } from '@/data/actions/characterActions'
@@ -29,6 +29,7 @@ import { Settings } from '@/settings/settings'
 import type { WoodenSignpost } from '@/babylon/world/statics/objects/woodenSignpost'
 import type { StoneObstacle } from '@/babylon/world/statics/objects/stoneObstacle'
 import type { StaticContainer } from '@/babylon/world/statics/objects/campObjects'
+import type { StaticObject } from '@/babylon/world/statics/objects/baseStaticObject'
 import { PLANK_PILE_PICKUP_RANGE, PLANK_PILE_STATIC_ID, plankPileKey } from '@game/world/statics/plankPile'
 import { STONE_OBSTACLE_PUSH_RANGE, stoneObstacleOffset } from '@game/world/statics/stoneObstacle'
 import type Character from '@/babylon/character/character'
@@ -39,8 +40,17 @@ import { MINE_NEST_REACH, type MineNestTarget } from '@game/game/story/mineClean
 import { showQuestObjectHighlight } from '@/babylon/world/statics/questObjectHighlight'
 
 const SIGNPOST_STATIC_TYPE = 404
+const SIGNPOST_REACH = 2
 const OPPORTUNITY_UPDATE_INTERVAL = 100
 const woodKeys = WOOD_BY_TREE_LEVEL.map(id => ResourcesCodebookData.find(resource => resource.id === id)!.name)
+
+function approachObject(x: number, z: number, range: number, use: () => void) {
+    const worldId = MyPlayer.worldId
+    MyPlayer.moveToPoint(x, z, {range, onArrival() {
+        if (MyPlayer.worldId !== worldId || !MyPlayer.canMove() || StoryManager.blocked.value || StoryManager.interactionBlocked.value) return
+        use()
+    }})
+}
 
 class GuiOpportunityButtonAction {
     constructor(
@@ -306,14 +316,12 @@ export const GuiButtonsManager = {
             }
         }
         this.opportunityDistances.set(mining, closest)
-        this.opportunityButtons.get(mining)!.setResource(
-            oreKey && MyPlayer.hasWeaponTagInHandOrInventory(WeaponTags.MINING_TOOL) ? oreKey : undefined)
+        this.opportunityButtons.get(mining)!.setResource(oreKey)
 
         const chopping = GuiOpportunityActions.LUMBERJACKING.name
         const target = char && TreeManager.getWoodcuttingTarget(char.pos, 1.5)
         this.opportunityDistances.set(chopping, target?.closestDistanceSquared ?? Infinity)
-        this.opportunityButtons.get(chopping)!.setResource(
-            target && MyPlayer.hasWeaponTagInHandOrInventory(WeaponTags.WOODCUTTING_TOOL) ? woodKeys[target.level - 1] : undefined)
+        this.opportunityButtons.get(chopping)!.setResource(target ? woodKeys[target.level - 1] : undefined)
     },
 
     setPointedStone(stone: StoneObstacle | null) {
@@ -444,7 +452,7 @@ export const GuiButtonsManager = {
         // The reader owns its opening/closing click sound.
         if (actionName === GuiOpportunityActions.READ_SIGNPOST.name) {
             const signpost = this.getClosestReadableSignpost()
-            if (signpost) SignpostReader.open(signpost)
+            if (signpost) this.readSignpost(signpost)
             return
         }
         AudioManager.playGuiButtonClick()
@@ -461,10 +469,10 @@ export const GuiButtonsManager = {
                 this.clickOnPickupItemButton()
                 break
             case GuiOpportunityActions.MINING.name:
-                this.clickOnMiningButton()
+                if (StoryManager.oreMiningAvailable) Connector.sendMessage(new GatheringActionMsg(CharacterActions.MINING.name))
                 break
             case GuiOpportunityActions.LUMBERJACKING.name:
-                this.clickOnLumberjackingButton()
+                Connector.sendMessage(new GatheringActionMsg(CharacterActions.LUMBERJACKING.name))
                 break
             case GuiOpportunityActions.RESTING.name:
                 this.clickOnRestingButton()
@@ -534,39 +542,6 @@ export const GuiButtonsManager = {
         return closest
     },
 
-    clickOnMiningButton() {
-        if (!StoryManager.oreMiningAvailable) return
-        const hasMiningToolInHand = MyPlayer.myChar.getWeapon()?.hasWeaponTag(WeaponTags.MINING_TOOL)
-        if (!hasMiningToolInHand) {
-            const firstMiningToolInInventory = InventoryManager.inventory.find(
-                item => item?.hasWeaponTag(WeaponTags.MINING_TOOL)
-            )
-            if (!firstMiningToolInInventory) {
-                return
-            }
-
-            InventoryManager.equipItem(firstMiningToolInInventory)
-        }
-
-        Connector.sendMessage(new GatheringActionMsg(CharacterActions.MINING.name))
-    },
-
-    clickOnLumberjackingButton() {
-        const hasWoodcuttingToolInHand = MyPlayer.myChar.getWeapon()?.hasWeaponTag(WeaponTags.WOODCUTTING_TOOL)
-        if (!hasWoodcuttingToolInHand) {
-            const firstWoodcuttingToolInInventory = InventoryManager.inventory.find(
-                item => item?.hasWeaponTag(WeaponTags.WOODCUTTING_TOOL)
-            )
-            if (!firstWoodcuttingToolInInventory) {
-                return
-            }
-
-            InventoryManager.equipItem(firstWoodcuttingToolInInventory)
-        }
-
-        Connector.sendMessage(new GatheringActionMsg(CharacterActions.LUMBERJACKING.name))
-    },
-
     clickOnRestingButton() {
         if (MyPlayer.nearFireplace == null) {
             return
@@ -592,10 +567,15 @@ export const GuiButtonsManager = {
         }
     },
 
-    openContainer(container: StaticContainer) {
+    openContainer(container: StaticContainer, approach = false) {
         const containerId = container.status?.containerId
-        if (MyPlayer.isDead.value || !MyPlayer.myChar || typeof containerId !== 'string'
-            || StaticsManager.getDistanceToStaticFootprint(MyPlayer.myChar.pos, container.position, container.getSize()) > CONTAINER_USE_RANGE) return
+        if (MyPlayer.isDead.value || !MyPlayer.myChar || typeof containerId !== 'string') return
+        if (StaticsManager.getDistanceToStaticFootprint(MyPlayer.myChar.pos, container.position, container.getSize()) > CONTAINER_USE_RANGE) {
+            if (approach) approachObject(container.renderPosition.x, container.renderPosition.z, CONTAINER_USE_RANGE, () => {
+                if (StaticsManager.containers.has(container) && container.status?.containerId === containerId) this.openContainer(container)
+            })
+            return
+        }
         AudioManager.playGuiButtonClick()
         ContainerManager.open(containerId, staticContainers.get(container.type)!.style)
     },
@@ -610,18 +590,35 @@ export const GuiButtonsManager = {
             object => this.isPlankPileAvailable(object.position))
     },
 
-    collectPlankPile(pile: {position: {x: number, z: number}}) {
-        if (!GroundItemsManager.canPickUpItem() || MyPlayer.worldTransitionPending || !this.isPlankPileAvailable(pile.position)) return
+    collectPlankPile(pile: StaticObject, approach = false) {
+        if (MyPlayer.worldTransitionPending || !this.isPlankPileAvailable(pile.position)) return
         const {x, z} = pile.position
         const pos = MyPlayer.myChar.pos
-        if (Math.hypot(pos.x - x, pos.z - z) > PLANK_PILE_PICKUP_RANGE) return
+        if (Math.hypot(pos.x - x, pos.z - z) > PLANK_PILE_PICKUP_RANGE) {
+            if (approach) approachObject(x, z, PLANK_PILE_PICKUP_RANGE, () => {
+                if (StaticsManager.staticsByType.get(PLANK_PILE_STATIC_ID)?.has(pile)) this.collectPlankPile(pile)
+            })
+            return
+        }
+        if (!GroundItemsManager.canPickUpItem()) return
         Connector.sendMessage(new CollectPlankPileMsg({worldId: MyPlayer.worldId, x, z}))
     },
 
-    pushStone(stone: StoneObstacle) {
+    pushStone(stone: StoneObstacle, approach = false) {
         if (MyPlayer.isDead.value || !MyPlayer.myChar || !StaticsManager.stoneObstacles?.visible.has(stone)) return
         const distance = this.getStoneDistanceSquared(stone)
-        if (distance <= 0 || distance > STONE_OBSTACLE_PUSH_RANGE ** 2) return
+        if (distance <= 0) return
+        if (distance > STONE_OBSTACLE_PUSH_RANGE ** 2) {
+            if (approach) {
+                const {x, z} = stone.position
+                const pos = MyPlayer.myChar.pos
+                const {dx, dz} = stoneObstacleOffset(pos.x, pos.z, x, z, stone.getSizeX(), stone.getSizeZ())
+                approachObject(pos.x + dx, pos.z + dz, STONE_OBSTACLE_PUSH_RANGE, () => {
+                    if (stone.position.x === x && stone.position.z === z) this.pushStone(stone)
+                })
+            }
+            return
+        }
         AudioManager.playGuiButtonClick()
         Connector.sendMessage(new PushStoneObstacleMsg(MyPlayer.worldId, stone.position.x, stone.position.z))
     },
@@ -644,9 +641,16 @@ export const GuiButtonsManager = {
         return closest
     },
 
-    destroyMineNest(nest: MineNestTarget) {
+    destroyMineNest(nest: MineNestTarget, approach = false) {
         if (!MyPlayer.myChar || MyPlayer.isDead.value || MyPlayer.worldTransitionPending || StoryManager.interactionBlocked.value
-            || !StoryManager.mineNestTargets.includes(nest) || this.getNestDistanceSquared(nest) > MINE_NEST_REACH ** 2) return
+            || !StoryManager.mineNestTargets.includes(nest)) return
+        if (this.getNestDistanceSquared(nest) > MINE_NEST_REACH ** 2) {
+            if (approach) approachObject(nest.centerX, nest.centerZ, MINE_NEST_REACH, () => {
+                const current = StoryManager.mineNestTargets.find(n => n.type === nest.type && n.x === nest.x && n.z === nest.z)
+                if (current) this.destroyMineNest(current)
+            })
+            return
+        }
         AudioManager.playGuiButtonClick()
         const {type, x, z} = nest
         Connector.sendMessage(new DestroyMineNestMsg({worldId: MyPlayer.worldId, type, x, z}))
@@ -667,9 +671,16 @@ export const GuiButtonsManager = {
         if (target && pos && (pos.x - target.x) ** 2 + (pos.z - target.z) ** 2 <= target.reach ** 2) return target
     },
 
-    examineQuestRemains() {
-        const remains = this.getReachableQuestRemains(this.getInspectableQuestRemains())
+    examineQuestRemains(approach = false) {
+        const remains = this.getInspectableQuestRemains()
         if (!remains) return
+        if (!this.getReachableQuestRemains(remains)) {
+            if (approach) approachObject(remains.x, remains.z, remains.reach, () => {
+                const target = StoryManager.missingPrisonerTarget
+                if (target?.x === remains.x && target.z === remains.z) this.examineQuestRemains()
+            })
+            return
+        }
         AudioManager.playGuiButtonClick()
         const {worldId, x, z} = remains
         Connector.sendMessage(new ExamineQuestRemainsMsg({worldId, x, z}))
@@ -677,7 +688,17 @@ export const GuiButtonsManager = {
 
     getClosestReadableSignpost(): WoodenSignpost | null {
         if (!MyPlayer.myChar) return null
-        return StaticsManager.getClosestStaticInDistance(SIGNPOST_STATIC_TYPE, MyPlayer.myChar.pos, 2) as WoodenSignpost | null
+        return StaticsManager.getClosestStaticInDistance(SIGNPOST_STATIC_TYPE, MyPlayer.myChar.pos, SIGNPOST_REACH) as WoodenSignpost | null
+    },
+
+    readSignpost(signpost: WoodenSignpost, approach = false) {
+        if (StaticsManager.getDistanceToStaticFootprint(MyPlayer.myChar.pos, signpost.position, signpost.getSize()) > SIGNPOST_REACH) {
+            if (approach) approachObject(signpost.renderPosition.x, signpost.renderPosition.z, SIGNPOST_REACH, () => {
+                if (StaticsManager.staticsByType.get(signpost.type)?.has(signpost)) this.readSignpost(signpost)
+            })
+            return
+        }
+        SignpostReader.open(signpost)
     },
 
     getClosestUsableContainer(): StaticContainer | null {

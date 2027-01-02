@@ -38,6 +38,7 @@ const SIGN_CENTER = 0.37
 const defaults: Direction[] = ['+X', '-X', '+Z', '-Z']
 
 export class WoodenSignpost extends BaseStaticObject {
+    readonly height = POLE_HEIGHT
     private readonly pole: Matrix
     private readonly signFrames: readonly {frame: Matrix, inverse: Matrix}[]
     private readonly inscriptionUVs: Vector2[]

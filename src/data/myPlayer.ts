@@ -10,6 +10,7 @@ import {PartyManager} from '@/data/partyManager'
 import { Vector3 } from '@babylonjs/core'
 import { Utils } from '@/utils/utils'
 import Character from '@/babylon/character/character'
+import type { PointInteraction } from '@/babylon/character/movementPath'
 import { CharacterManager } from '@/babylon/character/characterManager'
 import { CharacterModel } from '@/babylon/character/characterModel'
 import { ref } from 'vue'
@@ -46,7 +47,6 @@ import { AudioManager } from '@/babylon/audio/audioManager'
 import { ActionButtonsManager } from '@/gui/actionButtonsManager'
 import { Attackable } from '@/GameManager'
 import { GoldManager } from '@/gui/goldManager'
-import { InventoryManager } from '@/data/inventoryManager'
 import { GuiButtonsManager } from '@/gui/guiButtonsManager'
 import { CharacterAction, CharacterActions } from '@/data/actions/characterActions'
 import { OverlayManager } from '@/gui/overlay/overlayManager'
@@ -313,12 +313,12 @@ export const MyPlayer = {
         return !this.isDead.value && !this.worldTransitionPending && !this.teleportPrompt.value
     },
 
-    moveToPoint(x: number, z: number) {
+    moveToPoint(x: number, z: number, interaction?: PointInteraction) {
         if (!this.canMove()) return
         this.disableCombatApproach()
         const pos = this.myChar.pos
-        const type = Math.hypot(x - pos.x, z - pos.z) > 3 ? 'R' : 'W'
-        this.myChar.moveToPoint(x, z, this.getAllowedMovementType(type))
+        const type = interaction || Math.hypot(x - pos.x, z - pos.z) > 3 ? 'R' : 'W'
+        this.myChar.moveToPoint(x, z, this.getAllowedMovementType(type), interaction)
     },
 
     startMove(movementType: string, angle: number) {
@@ -685,15 +685,6 @@ export const MyPlayer = {
         if (resetTarget) {
             TargetingManager.unselectTarget()
         }
-    },
-
-    hasWeaponTagInHandOrInventory(tag: string): boolean {
-        const equippedWeapon = this.myChar?.getWeapon()
-        if (equippedWeapon?.hasWeaponTag(tag)) {
-            return true
-        }
-
-        return InventoryManager.inventory.some(item => item?.hasWeaponTag(tag))
     },
 
     affectGroupChange(affectGroup: AffectGroupData) {

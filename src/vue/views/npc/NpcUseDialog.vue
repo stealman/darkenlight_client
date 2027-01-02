@@ -239,7 +239,6 @@
             </div>
 
             <div v-else-if="selectedFeature" class="npc-use-empty-state">{{ t('vendor.featureNotAvailable') }}</div>
-            <div v-else class="npc-use-empty-state">{{ t('vendor.noFeatures') }}</div>
         </div>
 
         <template #overlay>

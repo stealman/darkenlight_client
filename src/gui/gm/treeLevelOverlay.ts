@@ -16,7 +16,7 @@ export const TreeLevelOverlay = {
     onFrame(ctx: CanvasRenderingContext2D) {
         const char = MyPlayer.myChar
         const showGmValues = char?.className === 'GM' && GMManager.gmPanelVisible.value && GMManager.tab === GmTabs.BIOME_EDIT
-        if (!showGmValues && !char?.getWeapon()?.hasWeaponTag(WeaponTags.GREAT_AXE)) return
+        if (!showGmValues && char?.gatheringTool !== 'L' && !char?.getWeapon()?.hasWeaponTag(WeaponTags.GREAT_AXE)) return
         if (namesLocale !== getLocale()) {
             namesLocale = getLocale()
             for (const [type, species] of TREE_SPECIES_BY_TYPE) names.set(type, t(`trees.${species}`))

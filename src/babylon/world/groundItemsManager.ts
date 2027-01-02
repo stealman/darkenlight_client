@@ -25,6 +25,7 @@ import { inNameRange, NAME_FADE_GRACE_MS, NAME_PROBE_MS } from '@/babylon/scene/
 import { AudioManager } from '@/babylon/audio/audioManager'
 import { InventoryManager } from '@/data/inventoryManager'
 import { MyPlayer } from '@/data/myPlayer'
+import { StoryManager } from '@/data/storyManager'
 import { GroundItemTO } from '@/network/messageIfs'
 import { UiIconManager } from '@/gui/uiIconManager'
 import { TEXTURED_ARMOR_MODEL_IDS } from '@/babylon/item/codebook/armorsModelsCb'
@@ -50,6 +51,7 @@ import {
 const groundItemSurface = {min: 0, max: 0}
 const MAX_OUTDOOR_CLEARANCE = .1
 const GROUND_CLEARANCE = .006
+const PICKUP_REQUEST_TIMEOUT_MS = 1000
 
 function itemSurfaceY(x: number, z: number) {
     // Sample a point, including exact tile seams where the walk test uses a strict inequality.
@@ -68,6 +70,20 @@ function shouldAutoPickup(item: GroundItem) {
     if (item.item?.cbType !== 'R') return false
     const id = item.item.cbId
     return (id >= 401 && id <= 410) || (id >= 51 && id <= 53)
+}
+
+function pickupRange(item: GroundItem) {
+    return item.gold ? GOLD_PICKUP_RANGE : ITEM_PICKUP_RANGE
+}
+
+function withinPickupHeight(item: GroundItem, height: number) {
+    return !!item.gold || Math.abs(height - item.pickupY) <= PICKUP_MAX_HEIGHT_DIFFERENCE
+}
+
+function pickupDistanceSquared(item: GroundItem, pos: Vector3, height = pos.y) {
+    const dist = (pos.x - item.pos.x) ** 2 + (pos.z - item.pos.z) ** 2
+    if (dist > pickupRange(item) ** 2 || !withinPickupHeight(item, height)) return Infinity
+    return dist
 }
 
 export const GroundItemsManager = {
@@ -831,6 +847,30 @@ export const GroundItemsManager = {
         return true
     },
 
+    pickClickedItem(item: GroundItem) {
+        if (!MyPlayer.canMove() || item.dropping || !this.items.includes(item)) return
+        const character = MyPlayer.myChar
+        const worldId = MyPlayer.worldId
+        this.selectItem(item)
+        const collect = () => {
+            if (MyPlayer.worldId !== worldId || !MyPlayer.canMove() || StoryManager.blocked.value || StoryManager.interactionBlocked.value
+                || !this.items.includes(item) || pickupDistanceSquared(item, character.pos, character.logicYpos) === Infinity) return
+            const now = Date.now()
+            if (now < item.autoPickupAvailableAt
+                || (this.pendingAutoPickup === item && now - item.lastAutoPickupAttemptAt < PICKUP_REQUEST_TIMEOUT_MS)) return
+            // Don't let automatic collection request the same drop while the click is in flight.
+            if (this.pickItem(item)) item.autoPickupAvailableAt = now + PICKUP_REQUEST_TIMEOUT_MS
+        }
+        if (pickupDistanceSquared(item, character.pos, character.logicYpos) !== Infinity) {
+            if (!this.canPickUpItem()) character.stopAndSyncMovement(true)
+            collect()
+            return
+        }
+        // A drop on another level can already be within horizontal reach.
+        const range = withinPickupHeight(item, character.logicYpos) ? pickupRange(item) : 0
+        MyPlayer.moveToPoint(item.pos.x, item.pos.z, {range, onArrival: collect})
+    },
+
     selectItem(item: GroundItem | null) {
         if (this.selectedItem === item) return
         this.selectedItem = item
@@ -852,16 +892,13 @@ export const GroundItemsManager = {
         let autoPickup: GroundItem | null = null
         let autoPickupDist = Infinity
         // Continue as soon as the previous drop disappears, even when several land together.
-        const autoPickupReady = allowAutoPickup && (!this.pendingAutoPickup || time - this.pendingAutoPickup.lastAutoPickupAttemptAt >= 1000)
+        const autoPickupReady = allowAutoPickup && (!this.pendingAutoPickup || time - this.pendingAutoPickup.lastAutoPickupAttemptAt >= PICKUP_REQUEST_TIMEOUT_MS)
             && !MyPlayer.worldTransitionPending && this.canPickUpItem()
-        const pickupRangeSquared = ITEM_PICKUP_RANGE ** 2
-
         for (const item of this.items) {
             if (item.dropping) continue
-            const dist = (myPos.x - item.pos.x) ** 2 + (myPos.z - item.pos.z) ** 2
-            if (dist > (item.gold ? GOLD_PICKUP_RANGE ** 2 : pickupRangeSquared)) continue
-            if (!item.gold && Math.abs(myPos.y - item.pickupY) > PICKUP_MAX_HEIGHT_DIFFERENCE) continue
-            if (item === this.selectedItem) selectedInRange = item
+            const dist = pickupDistanceSquared(item, myPos)
+            if (dist === Infinity) continue
+            if (!item.gold && item === this.selectedItem) selectedInRange = item
             if (!item.gold && dist < nearestDist) {
                 nearestDist = dist
                 nearest = item

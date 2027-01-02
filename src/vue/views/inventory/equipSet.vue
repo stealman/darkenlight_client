@@ -29,6 +29,7 @@
                     class="equip-slot equip-slot-weapon-setup" :class="['slot-weapon-setup-' + setup, {pressed: weaponSetupPressed[setup]}]"
                     :aria-label="t('interface.set') + ' ' + label"
                     data-click-sound="manual"
+                    @pointerenter="$event.pointerType === 'mouse' && emit('weapon-setup-hover', setup, $event)"
                     @pointerdown.prevent="emit('weapon-setup-pointerdown', setup, $event)"
                     @pointerup.prevent="emit('weapon-setup-pointerup', setup, $event)"
                     @pointercancel.prevent="emit('weapon-setup-pointercancel', setup)"
@@ -60,6 +61,7 @@ withDefaults(defineProps<{
 
 const emit = defineEmits([
     'slot-pointerdown',
+    'weapon-setup-hover',
     'weapon-setup-pointerdown',
     'weapon-setup-pointerup',
     'weapon-setup-pointercancel',

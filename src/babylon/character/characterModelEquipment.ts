@@ -2,13 +2,21 @@ import { EquipManager } from '@/babylon/item/equipManager'
 import { EquipItemSlots, EquipSlotModelsCb } from '@/data/items/item'
 import type { CharacterModel } from './characterModel'
 
-export function assignEquippedItems(this: CharacterModel, renderHelmet: boolean) {
-    const equipment = this.parent.equipSet
-    const held = equipment.get(EquipItemSlots.R_HAND) ?? this.parent.handTool
+export function assignHands(this: CharacterModel) {
+    const held = this.parent.displayedWeapon
     if (held && !this.equipSet.has('WEAPON')) {
         this.assignWeapon(held.modelId, (held.materialId ?? 1) - 1)
     }
 
+    const shield = this.parent.equipSet.get(EquipItemSlots.L_HAND)
+    if (!this.parent.gatheringTool && shield && !this.equipSet.has('SHIELD')) {
+        this.assignShield(shield.modelId, (shield.materialId ?? 1) - 1)
+    }
+}
+
+export function assignEquippedItems(this: CharacterModel, renderHelmet: boolean) {
+    const equipment = this.parent.equipSet
+    assignHands.call(this)
     const outfit = this.parent.outfit
     if (typeof outfit === 'object') {
         // Guards share the player batches and animated legs. Only the weapon
@@ -23,11 +31,6 @@ export function assignEquippedItems(this: CharacterModel, renderHelmet: boolean)
         if (!this.equipSet.has('RIGHT_PAULDRON')) this.assignRightPauldron(shoulders.modelId, index)
         this.outfit?.apply('equipment', (plate ? models.LEGS_PLATE : models.CHAIN_GREAVES).modelId, index)
         return
-    }
-
-    const shield = equipment.get(EquipItemSlots.L_HAND)
-    if (shield && !this.equipSet.has('SHIELD')) {
-        this.assignShield(shield.modelId, (shield.materialId ?? 1) - 1)
     }
 
     const armor = equipment.get(EquipItemSlots.BODY)

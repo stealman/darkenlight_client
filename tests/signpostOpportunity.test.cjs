@@ -90,6 +90,30 @@ test('waiting requires permission at the nearby fire and keeps rest as the defau
     assert.equal(player.campfireWait.value, null)
 })
 
+test('a selected NPC without tabs has no interaction button and cannot open a dialog', () => {
+    const {gui, actions, targeting, npcs, refresh, used, statics} = fixture()
+    statics.staticsByType.clear()
+    const npc = {id: 7, pos: {x: 1, z: 0}, canInteract: false, getObjectType: () => 'N', getDistanceFromMyPlayer: () => 1}
+    npcs.set(npc.id, npc)
+    targeting.selectedTarget = npc
+    const button = gui.opportunityButtons.get(actions.NPC_USE.name)
+    refresh()
+    assert.equal(button.visible, false)
+    assert.equal(gui.clickFirstAvailableOpportunityButton(), false)
+    gui.clickOnNpcUseButton()
+    assert.deepEqual(used, [])
+    npc.canInteract = true
+    refresh()
+    assert.equal(button.visible, true)
+    assert.equal(gui.clickFirstAvailableOpportunityButton(), true)
+    assert.deepEqual(used, [npc.id])
+    npc.canInteract = false
+    gui.clickOnNpcUseButton()
+    assert.deepEqual(used, [npc.id])
+    refresh()
+    assert.equal(button.visible, false)
+})
+
 test('selected opportunities win over a closer sign and closer targets of the same kind, including on Space', () => {
     const {gui, actions, ground, targeting, monsters, npcs, used, near, refresh} = fixture()
     near.position.x = .1

@@ -17,6 +17,7 @@
                     :active-slot-key="activeEquipTooltipSlot"
                     :weapon-setup-pressed="weaponSetupPressed"
                     @slot-pointerdown="handleSlotPointerDown"
+                    @weapon-setup-hover="showWeaponSetupTooltip"
                     @weapon-setup-pointerdown="onWeaponSetupPointerDown"
                     @weapon-setup-pointerup="onWeaponSetupPointerUp"
                     @weapon-setup-pointercancel="cancelWeaponSetupPointer"
@@ -95,7 +96,7 @@ import { MyPlayer } from '@/data/myPlayer'
 import GameDialog from '@/vue/views/GameDialog.vue'
 import EquipSet from '@/vue/views/inventory/equipSet.vue'
 import Backpack from '@/vue/views/inventory/backpack.vue'
-import type {EquipSlotView} from './equipmentSlots'
+import {weaponSetLabels, type EquipSlotView, type WeaponSetupType} from './equipmentSlots'
 import {playerEquipment, resolveEffectiveEquipSlot, weaponMarkers} from './playerEquipment'
 import { InventoryManager } from '@/data/inventoryManager'
 import { Settings } from '@/settings/settings'
@@ -103,6 +104,7 @@ import ItemInfoOverlay from '@/vue/views/inventory/itemInfoOverlay.vue'
 import { t } from '@/i18n'
 import { AudioManager } from '@/babylon/audio/audioManager'
 import { OnScreenMessageManager } from '@/gui/onScreenMessageManager'
+import { TooltipOverlayManager } from '@/gui/tooltipOverlayManager'
 import { ConsumableHelper } from '@/data/items/consumableHelper'
 import {getItemDurabilityPercent, getItemDurabilityStatus, getItemImage, getItemTooltipData} from '@/vue/views/inventory/itemTooltip'
 import {createPointerDoubleClickHandler} from '@/vue/views/inventory/usePointerDoubleClick'
@@ -115,6 +117,7 @@ const inventorySlotImages = ref<string[]>([])
 
 const DOUBLE_CLICK_MS = 250
 const WEAPON_SETUP_HOLD_MS = 500
+const WEAPON_SETUP_TOOLTIP = 'inventory-weapon-setup'
 const OVERLAY_CURSOR_OFFSET_X = 2
 const OVERLAY_CURSOR_OFFSET_Y = 5
 
@@ -509,7 +512,23 @@ const clearWeaponSetupHoldTimer = (setupType) => {
     }
 }
 
+const showWeaponSetupTooltip = (setupType: WeaponSetupType, event: PointerEvent) => {
+    const pinned = event.pointerType === 'touch'
+    if (!pinned && TooltipOverlayManager.pinned) return
+    TooltipOverlayManager.showFromEvent({
+        ownerKey: WEAPON_SETUP_TOOLTIP,
+        event,
+        pinned,
+        content: {
+            title: t('interface.set') + ' ' + weaponSetLabels[setupType],
+            description: t('interface.weaponSetHint'),
+            aboveTrigger: true,
+        },
+    })
+}
+
 const onWeaponSetupPointerDown = (setupType, event) => {
+    if (event.pointerType === 'touch') TooltipOverlayManager.hideOwner(WEAPON_SETUP_TOOLTIP)
     const state = weaponSetupPointerState[setupType]
     clearWeaponSetupHoldTimer(setupType)
     state.held = false
@@ -524,7 +543,7 @@ const onWeaponSetupPointerDown = (setupType, event) => {
 
 const onWeaponSetupPointerUp = (setupType, event) => {
     const state = weaponSetupPointerState[setupType]
-    if (state.pointerId !== null && event?.pointerId !== state.pointerId) {
+    if (event.pointerType && event.pointerId !== state.pointerId) {
         return
     }
 
@@ -536,15 +555,23 @@ const onWeaponSetupPointerUp = (setupType, event) => {
 
     if (!wasHeld) {
         equipWeaponSetup(setupType)
+        if (event.pointerType === 'touch') showWeaponSetupTooltip(setupType, event)
     }
 }
 
 const cancelWeaponSetupPointer = (setupType) => {
+    TooltipOverlayManager.hideOwnerIfNotPinned(WEAPON_SETUP_TOOLTIP)
     const state = weaponSetupPointerState[setupType]
     clearWeaponSetupHoldTimer(setupType)
     state.held = false
     state.pointerId = null
     weaponSetupPressed.value[setupType] = false
+}
+
+const resetWeaponSetupControls = () => {
+    TooltipOverlayManager.hideOwner(WEAPON_SETUP_TOOLTIP)
+    cancelWeaponSetupPointer('primary')
+    cancelWeaponSetupPointer('secondary')
 }
 
 const handleSlotPointerDown = createPointerDoubleClickHandler(onclick, onDoubleClick, DOUBLE_CLICK_MS)
@@ -564,8 +591,7 @@ onUnmounted(() => {
     cancelItemBinding()
     handleSlotPointerDown.cancel()
     handleInventorySlotPointerDown.cancel()
-    cancelWeaponSetupPointer('primary')
-    cancelWeaponSetupPointer('secondary')
+    resetWeaponSetupControls()
 })
 
 const openDialog = () => {
@@ -578,6 +604,7 @@ const openDialog = () => {
 }
 
 const closeDialog = () => {
+    resetWeaponSetupControls()
     selectedGem.value = null
     bag.cancel()
     cancelItemBinding()

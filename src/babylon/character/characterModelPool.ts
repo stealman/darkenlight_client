@@ -8,6 +8,7 @@ import { HUMAN_MODEL_FILE, HUMAN_MODEL_SCALE, getHumanAnimationRange } from './h
 import { getCharacterEquipmentSources, preloadCharacterEquipmentFitting } from './characterEquipmentFitting'
 import { loadCharacterHead } from './characterHead'
 import { getCharacterBodyMaterial } from './characterMaterial'
+import { STEEL_GREAT_AXE, STEEL_PICKAXE } from '@game/character/items/codebook/weaponsCodebook'
 import { loadOutfits } from './characterOutfit'
 
 const preparedModelCount = 6
@@ -55,6 +56,8 @@ export async function preload(scene: Scene) {
 
 export function queueAppearance(scene: Scene, queue: IdlePreparation) {
     for (const type of appearances.get(scene) ?? []) EquipManager.queueModel(queue, type)
+    EquipManager.queueModel(queue, EquipManager.getItemType(STEEL_PICKAXE.modelId))
+    EquipManager.queueModel(queue, EquipManager.getItemType(STEEL_GREAT_AXE.modelId))
     for (const type of EquipManager.itemTypes.values()) {
         if (type.mesh) EquipManager.queueModel(queue, type)
         type.materialBatches?.forEach(batch => EquipManager.queueModel(queue, batch))

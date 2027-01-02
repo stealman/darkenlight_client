@@ -154,8 +154,7 @@ async function main() {
         assert.equal(saved.character.gender, 'F')
         assert.deepEqual(saved.character.clothing, choice)
         assert.deepEqual(saved.character.inventory.items, [])
-        assert.deepEqual(Object.keys(saved.character.equipSet), ['weapon'])
-        assert.equal(saved.character.equipSet.weapon.cbId, 3)
+        assert.deepEqual(saved.character.equipSet, {})
         // A live bot update exercises both pools in the same scene and stable message 89.
         await page.evaluate(async () => {
             const {CharacterManager} = await import('/src/babylon/character/characterManager.ts')

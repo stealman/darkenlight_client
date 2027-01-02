@@ -20,6 +20,7 @@
     "bag": "Backpack",
     "sort": "Sort",
     "set": "Weapon set",
+    "weaponSetHint": "Hold this button to assign the items currently in your hands to it.",
     "assign": "Assign action",
     "hint": "Select a slot to assign an action.",
     "empty": "Empty slot",
@@ -130,6 +131,13 @@
     "full": "The party is full (maximum 6 characters).",
     "unavailable": "The character is no longer available.",
     "alreadyGrouped": "This character is already in a party."
+  },
+  "worldObjects": {
+    "plankPile": "Pile of planks",
+    "spiderNest": "Spider nest",
+    "ratNest": "Rat nest",
+    "stone": "Stone",
+    "tomasVale": "Tomas Vale"
   },
   "container": {
     "barrel": "Barrel",
@@ -474,8 +482,7 @@
     "inventoryFull": "Not enough space in your inventory.",
     "droppedItemProtected": "You can pick up this item in {seconds} s.",
     "noBandages": "You have no bandages",
-    "bandagingBlocked": "You can't use a bandage. Move at least {distance} tiles away from the enemy.",
-    "bandagingInterrupted": "Bandaging interrupted. An enemy is closer than {distance} tiles.",
+    "bandagingBlocked": "An enemy is too close.",
     "noHealthPotions": "You have no health potions",
     "noManaPotions": "You have no mana potions",
     "noStaminaPotions": "You have no stamina potions",
@@ -573,7 +580,6 @@
       "noRepairableItems": "You have no damaged items this repairer can repair.",
     "emptyCategory": "Nothing is currently offered here.",
     "featureNotAvailable": "This feature is not available yet.",
-    "noFeatures": "This NPC has no available services.",
     "attack": "Attack",
     "attackType": "Type",
     "speed": "Speed",

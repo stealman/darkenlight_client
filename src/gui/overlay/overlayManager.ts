@@ -12,7 +12,7 @@ import { TargetSelector } from '@/gui/overlay/targetSelector'
 import { DamageNumber } from '@/gui/overlay/damageNumber'
 import { GOLD_ICON_URL } from '@/gui/goldManager'
 import { ItemGainNumber } from '@/gui/overlay/itemGainNumber'
-import { GmOreTierOverlay } from '@/gui/gm/oreTierOverlay'
+import { WorldObjectLabels } from '@/gui/overlay/worldObjectLabels'
 import { TreeLevelOverlay } from '@/gui/gm/treeLevelOverlay'
 import { SpawnCountOverlay } from '@/gui/gm/spawnCountOverlay'
 import { UiIconManager } from '@/gui/uiIconManager'
@@ -99,7 +99,7 @@ export const OverlayManager = {
         indicators.renderDamagedBars(time)
         indicators.renderMonsterAggroAlerts(time)
         labels.renderSpeech(time)
-        GmOreTierOverlay.onFrame(this.overlayCtx!)
+        WorldObjectLabels.onFrame(this.overlayCtx!)
         TreeLevelOverlay.onFrame(this.overlayCtx!)
         SpawnCountOverlay.onFrame(this.overlayCtx!)
     },

@@ -961,7 +961,7 @@ const onOpenInventoryHotkey = () => {
 
     AudioManager.playGuiButtonClick()
     if (displayInventoryDialog.value) {
-        displayInventoryDialog.value = false
+        inventoryDialog.value?.forceClose()
         return
     }
     showInventoryDialog()

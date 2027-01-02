@@ -1,3 +1,4 @@
+import { STEEL_PICKAXE, STEEL_GREAT_AXE } from '@game/character/items/codebook/weaponsCodebook'
 import type { WeaponEffect } from '@/data/items/weaponEffect'
 import type { StoryActorPose } from '@game/game/storyManager'
 import { initializeEquip, changeEquipSet, initializeInventory } from './characterEquipment'
@@ -50,7 +51,7 @@ import type {MonsterKnowledgeTO} from '@/network/messageIfs'
 import { Settings } from '@/settings/settings'
 import { resolveCharacterHairAppearance, resolveCharacterHeadTypeId, resolveCharacterGender } from './characterAppearance'
 import type { Outfit } from './characterOutfit'
-import { MovementPath } from './movementPath'
+import { MovementPath, type PointInteraction } from './movementPath'
 
 // Monster positions round to tenths and player stops to hundredths on each axis.
 // The combined distance error can reach sqrt(2) * (0.05 + 0.005).
@@ -119,6 +120,7 @@ class Character implements Attackable, EffectTarget {
 
     attackAnimationTime: number = 1000 // Updated before each attack from server
     gatheringDuration = 0
+    gatheringTool?: 'M' | 'L'
 
     weaponSoundType: string = WeaponSoundTypes.SWORD
     bodySoundType: string = BodySoundTypes.HARD
@@ -301,8 +303,9 @@ class Character implements Attackable, EffectTarget {
         let approachX = 0
         let approachZ = 0
         if (movementPath) {
-            if ((movementPath.target && movementPath.target !== MyPlayer.actionTarget)
-                || movementPath.inRange(this.pos) || !movementPath.update(this.pos)) {
+            if (movementPath.inRange(this.pos)) {
+                this.finishPath(movementPath)
+            } else if ((movementPath.target && movementPath.target !== MyPlayer.actionTarget) || !movementPath.update(this.pos)) {
                 this.cancelPath()
             } else {
                 const waypoint = movementPath.waypoint
@@ -435,7 +438,7 @@ class Character implements Attackable, EffectTarget {
             }
 
             if (reachedApproachPoint && movementPath && !movementPath.advance()) {
-                this.cancelPath()
+                this.finishPath(movementPath)
             }
 
             if (this.slide?.direction === null) {
@@ -691,10 +694,19 @@ class Character implements Attackable, EffectTarget {
         return finishGathering.call(this, data)
     }
 
+    get displayedWeapon() {
+        if (this.gatheringTool) return this.gatheringTool === 'M' ? STEEL_PICKAXE : STEEL_GREAT_AXE
+        return this.getWeapon() ?? this.handTool
+    }
+
     stopGathering() {
         if (!this.gatheringDuration) return
         this.gatheringDuration = 0
         this.model?.setWeaponTrailEnabled(false)
+        if (this.gatheringTool) {
+            this.gatheringTool = undefined
+            this.model?.refreshHands()
+        }
     }
 
     startHealing(data: HealingMessage) {
@@ -954,9 +966,11 @@ class Character implements Attackable, EffectTarget {
             WorldDataManager.worldDataMap.get(MyPlayer.worldId)!.worldSize, positions), movementType)
     }
 
-    moveToPoint(x: number, z: number, movementType: string) {
-        const path = new MovementPath({x, z}, 0, this.getBoxSize(),
-            WorldDataManager.worldDataMap.get(MyPlayer.worldId)!.worldSize)
+    moveToPoint(x: number, z: number, movementType: string, interaction?: PointInteraction) {
+        // Movement packets round both coordinates to hundredths.
+        const stopDistance = interaction ? Math.max(0, interaction.range - .02) : 0
+        const path = new MovementPath({x, z}, stopDistance, this.getBoxSize(),
+            WorldDataManager.worldDataMap.get(MyPlayer.worldId)!.worldSize, undefined, interaction)
         // Replace a running route without an idle frame or a stop packet between clicks.
         if (!this.startPath(path, movementType)) this.cancelPath()
     }
@@ -980,12 +994,30 @@ class Character implements Attackable, EffectTarget {
         if (this.movementPath && !this.movementPath.target) this.cancelPath()
     }
 
+    cancelInteractionMove() {
+        if (this.movementPath?.interaction) this.cancelPath()
+    }
+
+    private finishPath(path: MovementPath) {
+        if (path !== this.movementPath) return
+        const interaction = path.interaction
+        this.cancelPath()
+        // A blocked route may end at the closest reachable point, still out of range.
+        if (interaction && Math.hypot(this.pos.x - path.destination.x, this.pos.z - path.destination.z) <= interaction.range) {
+            interaction.onArrival()
+        }
+    }
+
     cancelPath(): boolean {
         if (!this.movementPath) return false
-
-        this.stopMovementLocally()
-        Connector.sendMoveMessage(new MyCharMoveMsg())
+        this.stopAndSyncMovement(!!this.movementPath.interaction)
         return true
+    }
+
+    stopAndSyncMovement(immediate: boolean) {
+        this.stopMovementLocally()
+        // The simulation must see the final position before a use request.
+        Connector.sendMoveMessage(new MyCharMoveMsg(), immediate)
     }
 
     forceMoveType(movementType: string) {
@@ -1115,8 +1147,17 @@ class Character implements Attackable, EffectTarget {
         return this.parrySoundType
     }
 
+    private static fallbackPickaxe?: Item
+
     getWeapon(): Item | null {
-        return this.equipSet.get(EquipItemSlots.R_HAND) || null
+        const weapon = this.equipSet.get(EquipItemSlots.R_HAND)
+        if (weapon) return weapon
+        if (this.isBot || this.getObjectType() !== 'C' || this.equipSet.has(EquipItemSlots.L_HAND)) return null
+
+        // Client-only combat descriptor. Inventory and saved sets read the actual slots.
+        const cb = STEEL_PICKAXE
+        return Character.fallbackPickaxe ??= new Item(0, cb.id, 'W', cb.modelId, cb.materialId, cb.name,
+            cb.url, new Map(), cb.category, cb.handsRequired, cb.tags, cb.damageTypes)
     }
 
     isWeaponRanged(): boolean {

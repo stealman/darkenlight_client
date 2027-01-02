@@ -32,6 +32,12 @@ const createEmptyStoredWeaponSetups = (): StoredWeaponSetups => ({
     secondary: { ...EMPTY_WEAPON_SETUP },
 })
 
+function refreshHandEquipment() {
+    const char = MyPlayer.myChar
+    if (char.gatheringTool) char.stopGathering()
+    else char.model?.refreshHands()
+}
+
 export const InventoryManager = {
     inventory: [] as Item[],
     itemTypeSortOrder: ['W', 'A', 'J', 'T', 'R'],
@@ -273,7 +279,8 @@ export const InventoryManager = {
         if (equipment.has(slot)) this.unequipSlot(slot, true)
 
         equipment.set(slot, item)
-        MyPlayer.myChar.model!.assignEquippedItems()
+        if (slot === EquipItemSlots.R_HAND || slot === EquipItemSlots.L_HAND) refreshHandEquipment()
+        else MyPlayer.myChar.model!.assignEquippedItems()
         this.sortInventory()
         ActionButtonsManager.refreshItemsAvailability()
 
@@ -293,7 +300,9 @@ export const InventoryManager = {
         }
 
         MyPlayer.myChar.equipSet.delete(slot)
-        MyPlayer.myChar.model?.removeEquippedItem(slot)
+        if (slot === EquipItemSlots.R_HAND || slot === EquipItemSlots.L_HAND) {
+            if (!fromEquipAction) refreshHandEquipment()
+        } else MyPlayer.myChar.model?.removeEquippedItem(slot)
 
         this.addItemToInventory(item)
         if (fromEquipAction) return
@@ -464,21 +473,7 @@ export const InventoryManager = {
             return
         }
 
-        const equippedStarterSword = MyPlayer.myChar?.equipSet?.get(EquipItemSlots.R_HAND)
-        const starterGreatAxe = this.inventory.find(item => item.cbType === 'W' && item.cbId === 220)
-        const hasStarterFighterWeapons = MyPlayer.myChar?.gameClass?.key === 'FIGHTER'
-            && equippedStarterSword?.cbType === 'W'
-            && equippedStarterSword.cbId === 100
-            && starterGreatAxe
-
-        const initialSetups = hasStarterFighterWeapons
-            ? {
-                primary: {rhand: equippedStarterSword.id, lhand: null},
-                secondary: {rhand: starterGreatAxe.id, lhand: null},
-            }
-            : createEmptyStoredWeaponSetups()
-
-        localStorage.setItem(weaponSetupKey, JSON.stringify(initialSetups))
+        localStorage.setItem(weaponSetupKey, JSON.stringify(createEmptyStoredWeaponSetups()))
     },
 
     initializeFighterMineExitWeapons() {

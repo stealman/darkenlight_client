@@ -134,7 +134,9 @@ test('two barrels share the body and lid batches and only the active lid moves',
 
 test('mouse and touch activate the hit chest or stone through the opportunity actions', () => {
     const {Observable, PointerEventTypes, Vector2, Vector3} = core
-    const player = {worldId: 7, myChar: {pos: Vector3.Zero()}, isDead: {value: false}}
+    let path
+    const player = {worldId: 7, myChar: {pos: Vector3.Zero(), cancelPointMove() {path = null}}, isDead: {value: false},
+        canMove: () => true, moveToPoint(x, z, interaction) {path = {x, z, ...interaction}}}
     const opened = []
     const pushed = []
     const {StaticContainer} = loadTsWithStubs('src/babylon/world/statics/objects/campObjects.ts', {
@@ -160,6 +162,7 @@ test('mouse and touch activate the hit chest or stone through the opportunity ac
     const hitStone = makeStone(1.5)
     const statics = {
         visibleStatics: [nearestBarrel, hitChest],
+        containers: new Set([nearestBarrel, hitChest]),
         closestContainer: () => nearestBarrel,
         getDistanceToStaticFootprint: (player, object) => Math.hypot(player.x - object.x, player.z - object.z),
         stoneObstacles: {
@@ -174,6 +177,7 @@ test('mouse and touch activate the hit chest or stone through the opportunity ac
         '@game/world/statics/staticContainers': require('../../../server/darkenlight_server/src/world/statics/staticContainers.ts'),
         '@/babylon/world/statics/objects/campObjects': {StaticContainer},
         '@/babylon/world/statics/staticsManager': {StaticsManager: statics},
+        '@/babylon/world/groundItemsManager': {GroundItemsManager: {visibleItems: []}},
         '@/babylon/audio/audioManager': {AudioManager: {playGuiButtonClick() {}}},
         '@/data/myPlayer': {MyPlayer: player},
         '@/data/storyManager': {StoryManager: {blocked: {value: false}, interactionBlocked: {value: false}}},
@@ -225,7 +229,74 @@ test('mouse and touch activate the hit chest or stone through the opportunity ac
 
     player.myChar.pos.set(-0.1, 0, -0.1)
     press('mouse', 2)
+    assert.deepEqual([path.x, path.z, path.range], [2, 0, 2])
     press('touch', 0)
+    assert.deepEqual([path.x, path.z, path.range], [0, 1.5, 1.5])
     assert.equal(opened.length, 3, 'a distant hit cannot open a different, closer barrel')
     assert.equal(pushed.length, 3, 'a distant hit cannot push a different, closer stone')
+    player.myChar.pos.set(0, 0, .1)
+    path.onArrival()
+    assert.deepEqual(pushed.at(-1), {worldId: 7, x: 0, z: 1.5})
+    assert.equal(pushed.length, 4)
+    press('touch', 2)
+    player.myChar.pos.set(.2, 0, 0)
+    path.onArrival()
+    assert.deepEqual(opened, ['hit', 'hit', 'near', 'hit'])
+    player.myChar.pos.set(-2, 0, 0)
+    press('mouse', 2)
+    statics.containers.delete(hitChest)
+    player.myChar.pos.set(.2, 0, 0)
+    path.onArrival()
+    assert.equal(opened.length, 4, 'removed objects cannot be used on arrival')
+})
+
+test('approaching a quest target or planks rechecks the exact object before sending the action', () => {
+    const pos = core.Vector3.Zero()
+    let path
+    const player = {worldId: 7, myChar: {pos}, isDead: {value: false}, canMove: () => true,
+        moveToPoint(x, z, interaction) {path = {x, z, ...interaction}}, claimedPlankPiles: new Set()}
+    const nest = {type: 343, x: 9, z: 8, centerX: 9.5, centerZ: 8}
+    const remains = {type: 20, x: 15, z: 8, worldId: 7, reach: 1.5}
+    const pile = {position: new core.Vector3(22, 0, 8)}
+    const story = {blocked: {value: false}, interactionBlocked: {value: false},
+        mineNestTargets: [nest], missingPrisonerTarget: remains}
+    const staticsByType = new Map([[20, new Set([{position: remains}])], [302, new Set([pile])]])
+    const sent = []
+    const {GuiButtonsManager: gui} = loadTsWithStubs('src/gui/guiButtonsManager.ts', {
+        '@babylonjs/core': core,
+        '@game/game/mechanics/gathering': {WOOD_BY_TREE_LEVEL: []},
+        '@game/game/story/mineCleanupNests': {MINE_NEST_REACH: 2},
+        '@game/world/statics/plankPile': require('../../../server/darkenlight_server/src/world/statics/plankPile.ts'),
+        '@/data/myPlayer': {MyPlayer: player},
+        '@/data/storyManager': {StoryManager: story},
+        '@/data/inventoryManager': {InventoryManager: {getResourceItemsByType: () => []}},
+        '@/babylon/world/statics/staticsManager': {StaticsManager: {staticsByType}},
+        '@/babylon/world/groundItemsManager': {GroundItemsManager: {canPickUpItem: () => true}},
+        '@/babylon/audio/audioManager': {AudioManager: {playGuiButtonClick() {}}},
+        '@/network/connector': {Connector: {sendMessage: msg => sent.push(msg.d)}},
+        '@/network/messages': loadTsWithStubs('src/network/messages.ts'),
+    })
+    gui.destroyMineNest(nest, true)
+    assert.deepEqual([path.x, path.z, path.range], [9.5, 8, 2])
+    assert.equal(sent.length, 0)
+    story.mineNestTargets = [{...nest}]
+    pos.set(7.6, 0, 8)
+    path.onArrival()
+    assert.deepEqual(sent.pop(), {worldId: 7, type: 343, x: 9, z: 8})
+    gui.examineQuestRemains(true)
+    assert.deepEqual([path.x, path.z, path.range], [15, 8, 1.5])
+    pos.set(13.6, 0, 8)
+    path.onArrival()
+    assert.deepEqual(sent.pop(), {worldId: 7, x: 15, z: 8})
+    gui.collectPlankPile(pile, true)
+    assert.deepEqual([path.x, path.z, path.range], [22, 8, 2])
+    pos.set(20.1, 0, 8)
+    player.claimedPlankPiles.add('7:22:8')
+    path.onArrival()
+    assert.equal(sent.length, 0)
+    gui.destroyMineNest(story.mineNestTargets[0], true)
+    story.mineNestTargets = []
+    pos.set(9, 0, 8)
+    path.onArrival()
+    assert.equal(sent.length, 0)
 })

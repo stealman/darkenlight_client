@@ -2495,7 +2495,7 @@ test('overlay manager shares its view, routes events and preserves frame and res
         '@/gui/overlay/targetSelector': {TargetSelector: {
             initialize() { calls.push('targets:init') }, unselectTarget() { calls.push('targets:reset') },
         }},
-        '@/gui/gm/oreTierOverlay': {GmOreTierOverlay: {onFrame() { calls.push('gm') }}},
+        '@/gui/overlay/worldObjectLabels': {WorldObjectLabels: {onFrame() { calls.push('gm') }}},
         '@/gui/gm/treeLevelOverlay': {TreeLevelOverlay: {onFrame() { calls.push('tree-levels') }}},
         '@/gui/gm/spawnCountOverlay': {SpawnCountOverlay: {onFrame() { calls.push('spawn-counts') }}},
     }, Date, {document: {getElementById: () => canvas}, window: {devicePixelRatio: 2}, Image: class {}})

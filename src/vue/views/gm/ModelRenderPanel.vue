@@ -246,6 +246,13 @@ const ARMOR_YAW = {
     LEATHER_PAULDRONS: -90,
 }
 const INVENTORY_YAW = { PAULDRON_MALE: -78, CHAIN_PAULDRONS_MALE: -96 }
+// Fit the inventory silhouette in camera space without changing the model or its drop.
+const INVENTORY_WIDTH = {
+    HELM_MALE: 0.81,
+    CHAIN_COIF_MALE: 0.85,
+    PLATE_ARMOR_MALE: 0.87,
+    CHAIN_MAIL_MALE: 0.85,
+}
 
 const clamp = (value, min, max) => Math.min(max, Math.max(min, value))
 
@@ -379,8 +386,11 @@ const frameMesh = (mesh) => {
         camera.alpha = 1.12
         camera.beta = drop ? 0.55 : 1.27
         camera.radius = 4
-        camera.orthoLeft = camera.orthoBottom = -size
-        camera.orthoRight = camera.orthoTop = size
+        const width = drop ? 1 : (INVENTORY_WIDTH[selectedModelKey.value] ?? 1)
+        camera.orthoLeft = -size / width
+        camera.orthoRight = size / width
+        camera.orthoBottom = -size
+        camera.orthoTop = size
         return
     }
     camera.mode = Camera.PERSPECTIVE_CAMERA

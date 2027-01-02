@@ -137,6 +137,10 @@ export function finishAutoAttack(this: Character, data: AutoAttackResultMessage)
 
 export function startGathering(this: Character, data: CharacterGatheringMessage) {
     if (data.gt !== 'M' && data.gt !== 'L') return
+    if (!this.isBot && this.gatheringTool !== data.gt) {
+        this.gatheringTool = data.gt
+        this.model?.refreshHands()
+    }
     if (!this.gatheringDuration) this.model?.setWeaponTrailEnabled(true)
     this.gatheringDuration = data.dur
 

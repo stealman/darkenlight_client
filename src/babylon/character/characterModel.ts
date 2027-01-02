@@ -1,5 +1,5 @@
 import type { IdlePreparation } from '@/babylon/scene/idlePreparation'
-import { assignEquippedItems, clearAllEquippedItems, removeEquippedItem } from './characterModelEquipment'
+import { assignEquippedItems, assignHands, clearAllEquippedItems, removeEquippedItem } from './characterModelEquipment'
 import { getContainer, preload, queueAppearance, configureBodyTransform, prepareAnimations, instantiate, release } from './characterModelPool'
 import { AbstractMesh, AnimationGroup, Matrix, Mesh, TargetedAnimation, InstantiatedEntries, Observer, Scene, Skeleton, Sound, TransformNode, Vector3 } from '@babylonjs/core'
 import { AudioManager, FootStepSpeeds, FootStepTypes } from '@/babylon/audio/audioManager'
@@ -293,6 +293,13 @@ export class CharacterModel implements EquipBearer {
         return assignEquippedItems.call(this, this.renderHelmet)
     }
 
+    refreshHands() {
+        if (!this.initialized) return
+        this.removeEquippedItem('R_HAND')
+        this.removeEquippedItem('L_HAND')
+        assignHands.call(this)
+    }
+
     clearAllEquippedItems() {
         return clearAllEquippedItems.call(this)
     }
@@ -376,7 +383,8 @@ export class CharacterModel implements EquipBearer {
             const now = Date.now()
             const {autoAttackStart, autoAttackEnd} = this.parent
             const attacking = !this.parent.dead && autoAttackEnd > now
-            const enchant = (attacking ? this.parent.attackEffect : undefined) ?? this.parent.getWeapon()?.weaponEffect
+            const enchant = this.parent.gatheringTool ? undefined
+                : (attacking ? this.parent.attackEffect : undefined) ?? this.parent.getWeapon()?.weaponEffect
             const casting = this.isSpellMotion(this.actualAnim)
             const playerInvolved = this.parent === MyPlayer.myChar || (attacking && this.parent.autoAttackTarget === MyPlayer.myChar)
             const show = enchant && !this.parent.dead && (previewWeaponEffect || Settings.isCombatEffectEnabled(playerInvolved, attacking || casting))

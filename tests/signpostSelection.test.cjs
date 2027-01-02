@@ -39,9 +39,13 @@ test('clicking a signpost opens its reading view without selecting a target or s
     assert.equal(sign.intersectsRay(new core.Ray(new core.Vector3(.5, 1.92, -3), new core.Vector3(0, 0, 1))), true)
     assert.equal(sign.intersectsRay(new core.Ray(new core.Vector3(.5, 1.69, -3), new core.Vector3(0, 0, 1))), false)
     const {SignpostReader: reader} = load('gui/signpostReader.ts', dependencies)
-    const statics = {visibleStatics: [sign]}
+    const statics = {visibleStatics: [sign], staticsByType: new Map([[404, new Set([sign])]]),
+        getDistanceToStaticFootprint: (a, b) => Math.hypot(a.x - b.x, a.z - b.z)}
+    sign.getSize = () => 1
     const sent = []
     Object.assign(dependencies, {
+        '@game/game/mechanics/gathering': {WOOD_BY_TREE_LEVEL: []},
+        '@/data/storyManager': {StoryManager: {blocked: {value: false}, interactionBlocked: {value: false}}},
         '@/gui/signpostReader': {SignpostReader: reader},
         '@/babylon/world/statics/staticsManager': {StaticsManager: statics},
         '@/babylon/world/statics/objects/woodenSignpost': {WoodenSignpost},
@@ -52,10 +56,21 @@ test('clicking a signpost opens its reading view without selecting a target or s
         '@/babylon/audio/audioManager': {AudioManager: audio},
     })
     const {TargetingManager: targeting} = load('gui/targettingManager.ts', dependencies)
+    const {GuiButtonsManager: gui} = load('gui/guiButtonsManager.ts', dependencies)
     const ray = new core.Ray(new core.Vector3(2, 1, 0), new core.Vector3(-1, 0, 0))
     const previous = {id: 8}
     targeting.selectedTarget = previous
-    targeting.resolvePickRay(ray)
+    const hit = targeting.resolvePickRay(ray)
+    assert.equal(hit.kind, 'signpost')
+    let path
+    myPlayer.myChar = {pos: new core.Vector3(5, 0, 0)}
+    myPlayer.canMove = () => true
+    myPlayer.moveToPoint = (x, z, interaction) => path = {x, z, ...interaction}
+    gui.readSignpost(hit.signpost, true)
+    assert.deepEqual([path.x, path.z, path.range], [0, 0, 2])
+    assert.equal(reader.entries.value.length, 0)
+    myPlayer.myChar.pos.x = 1.98
+    path.onArrival()
     assert.equal(targeting.selectedTarget, previous, 'opening a reader never changes target selection')
     assert.equal(sent.length, 0)
     assert.equal(clicks, 1, 'opening plays exactly one GUI click')
@@ -79,10 +94,10 @@ test('clicking a signpost opens its reading view without selecting a target or s
     assert.equal(clicks, 4, 'repeated close stays silent')
     assert.equal(reader.entries.value.length, 0)
     statics.visibleStatics = []
-    targeting.resolvePickRay(ray)
+    assert.equal(targeting.resolvePickRay(ray), undefined)
     assert.equal(reader.entries.value.length, 0)
     statics.visibleStatics = [sign]
     myPlayer.isDead.value = true
-    targeting.resolvePickRay(ray)
+    assert.equal(targeting.resolvePickRay(ray), undefined)
     assert.equal(reader.entries.value.length, 0)
 })

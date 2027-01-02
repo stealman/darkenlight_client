@@ -100,6 +100,7 @@ export const NpcInteractionManager = {
     processNpcUse(data: NpcUseData) {
         const initialFeature = this.preferredFeature?.npcId === data.id ? this.preferredFeature.type : undefined
         this.preferredFeature = null
+        if (!data.features.length) return
         window.dispatchEvent(new CustomEvent('ui:open-npc-use', {detail: {...data, initialFeature}}))
     },
 
