@@ -131,15 +131,15 @@
                         </div>
 
                         <div class="crafting-selection-controls">
-                            <template v-if="selectedRecipe && selectedRecipeCraftableQty > 0">
-                                <div class="crafting-selection-slider-panel">
+                            <template v-if="selectedRecipe && selectedRecipeMaxQuantity > 0">
+                                <div v-if="selectedRecipeMaxQuantity > 1" class="crafting-selection-slider-panel">
                                     <div class="crafting-selection-slider-row">
-                                        <span class="crafting-selection-boundary">{{ selectedRecipeMinQuantity }}</span>
+                                        <span class="crafting-selection-boundary">1</span>
                                         <input
                                             class="range-slider crafting-selection-slider"
                                             type="range"
-                                            :min="selectedRecipeMinQuantity"
-                                            :max="selectedRecipeCraftableQty"
+                                            min="1"
+                                            :max="selectedRecipeMaxQuantity"
                                             :step="selectedRecipeStep"
                                             :value="selectedRecipeQuantity"
                                             style="zoom: 1.5;"
@@ -147,7 +147,7 @@
                                             @click.stop
                                             @input="onSelectedRecipeSliderInput"
                                         />
-                                        <span class="crafting-selection-boundary">{{ selectedRecipeCraftableQty }}</span>
+                                        <span class="crafting-selection-boundary">{{ selectedRecipeMaxQuantity }}</span>
                                     </div>
                                     <div class="crafting-selection-current"><span class="ui-text-gradient">{{ selectedRecipeQuantity }}</span></div>
                                 </div>
@@ -188,7 +188,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, ref, watch } from 'vue'
+import { computed, nextTick, ref } from 'vue'
 import type { CraftingInitMenuData, CraftingRecipe, ItemTO } from '@/network/messageIfs'
 import { t } from '@/i18n'
 import { AudioManager } from '@/babylon/audio/audioManager'
@@ -196,7 +196,7 @@ import { CraftingManager } from '@/data/crafting/craftingManager'
 import { Settings } from '@/settings/settings'
 import ItemInfoOverlay from '@/vue/views/inventory/itemInfoOverlay.vue'
 import ItemSlotPips from '@/vue/views/inventory/ItemSlotPips.vue'
-import {getCustomEnchantments, getOpenEnchantSlots} from '@/data/items/item'
+import {getCustomEnchantments, getOpenEnchantSlots, isStackableItemType} from '@/data/items/item'
 import { getItemTooltipData } from '@/vue/views/inventory/itemTooltip'
 import GameDialog from '@/vue/views/GameDialog.vue'
 
@@ -221,7 +221,7 @@ const craftingMenuData = ref<CraftingInitMenuData | null>(null)
 const craftingActionButtonSize = ref(Settings.actionButtonSize)
 const openedAt = ref(0)
 const selectedRecipeIndex = ref<number | null>(null)
-const selectedRecipeQuantity = ref(1)
+const sliderQuantity = ref<number | null>(null)
 const lastSelectedRecipeSliderTickAt = ref(0)
 
 const itemInfoOverlay = ref({
@@ -356,21 +356,23 @@ const getQuantityStep = (quantity: number) => {
     return 25
 }
 
-const selectedRecipeCraftableQty = computed(() => {
-    if (!selectedRecipe.value) {
-        return 0
-    }
+const selectedRecipeMaxQuantity = computed(() => {
+    const recipe = selectedRecipe.value
+    if (!recipe) return 0
+    const available = getRecipeCraftableQty(recipe)
+    return isStackableItemType(recipe.item.tp) ? available : Math.min(1, available)
+})
 
-    return getRecipeCraftableQty(selectedRecipe.value)
+const selectedRecipeQuantity = computed(() => {
+    const maximum = selectedRecipeMaxQuantity.value
+    return Math.min(sliderQuantity.value ?? maximum, maximum)
 })
 
 const selectedRecipeStep = computed(() => {
-    const maximum = selectedRecipeCraftableQty.value
+    const maximum = selectedRecipeMaxQuantity.value
     const step = getQuantityStep(maximum)
-    return (maximum - selectedRecipeMinQuantity.value) % step === 0 ? step : 1
+    return (maximum - 1) % step === 0 ? step : 1
 })
-
-const selectedRecipeMinQuantity = computed(() => 1)
 
 const selectRecipe = (recipeIndex: number) => {
     if (!recipes.value[recipeIndex]) {
@@ -378,6 +380,7 @@ const selectRecipe = (recipeIndex: number) => {
     }
 
     if (selectedRecipeIndex.value !== recipeIndex) {
+        sliderQuantity.value = null
         hideItemInfoOverlay()
     }
 
@@ -432,7 +435,7 @@ const onResultIconClick = (item: ItemTO, recipeIndex: number, event: PointerEven
 }
 
 const onSelectedRecipeSliderInput = (event: Event) => {
-    selectedRecipeQuantity.value = Number((event.target as HTMLInputElement).value)
+    sliderQuantity.value = Number((event.target as HTMLInputElement).value)
     const now = Date.now()
     if ((now - lastSelectedRecipeSliderTickAt.value) < 100) {
         return
@@ -444,12 +447,12 @@ const onSelectedRecipeSliderInput = (event: Event) => {
 
 const clearSelectedRecipe = () => {
     selectedRecipeIndex.value = null
-    selectedRecipeQuantity.value = 1
+    sliderQuantity.value = null
     hideItemInfoOverlay()
 }
 
 const onConfirmSelectedRecipe = () => {
-    if (!selectedRecipe.value || selectedRecipeCraftableQty.value <= 0 || selectedRecipeQuantity.value < 1) {
+    if (!selectedRecipe.value || selectedRecipeQuantity.value < 1) {
         return
     }
 
@@ -482,29 +485,6 @@ const onBackdropClick = () => {
     AudioManager.playGuiButtonClick()
     closeDialog()
 }
-
-watch(selectedRecipeCraftableQty, (craftableQty) => {
-    if (craftableQty <= 0) {
-        selectedRecipeQuantity.value = 0
-        return
-    }
-
-    if (selectedRecipeQuantity.value < selectedRecipeMinQuantity.value) {
-        selectedRecipeQuantity.value = selectedRecipeMinQuantity.value
-        return
-    }
-
-    if (selectedRecipeQuantity.value > craftableQty) {
-        selectedRecipeQuantity.value = craftableQty
-    }
-})
-
-watch(selectedRecipeIndex, () => {
-    const craftableQty = selectedRecipeCraftableQty.value
-    const type = craftingMenuData.value?.type
-    const selectMaximum = type === 'NPC_RESOURCES'
-    selectedRecipeQuantity.value = selectMaximum ? craftableQty : craftableQty > 0 ? 1 : 0
-})
 
 defineExpose({
     openDialog,

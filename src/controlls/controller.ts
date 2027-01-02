@@ -7,7 +7,7 @@ import { GMManager, GmTabs } from '@/gm/GM'
 import { TerrainManager } from '@/babylon/world/terrainManager'
 import { TargetingManager } from '@/gui/targettingManager'
 import { AudioManager } from '@/babylon/audio/audioManager'
-import { ActionButtonsManager } from '@/gui/actionButtonsManager'
+import { ActionButtonsManager, actionButtonIndexForKey } from '@/gui/actionButtonsManager'
 import { GuiButtonsManager } from '@/gui/guiButtonsManager'
 import { GroundItemsManager } from '@/babylon/world/groundItemsManager'
 import { StaticsManager } from '@/babylon/world/statics/staticsManager'
@@ -362,12 +362,8 @@ export const Controller = {
             TargetingManager.cycleThroughClosestTargets('tab')
         }
 
-        // F1 to F10
-        if (e.keyCode >= 112 && e.keyCode <= 121) {
-            e.preventDefault()
-            if (e.repeat) return
-
-            const index = e.keyCode - 111
+        const index = actionButtonIndexForKey(e.key)
+        if (index !== null && !e.repeat) {
             ActionButtonsManager.externalPressActionButton(index)
         }
 
@@ -377,16 +373,12 @@ export const Controller = {
         }
     },
 
-    processKeyup(e) {
-        if (MyPlayer.isDead.value) {
-            return
-        }
-        // Shift
+    processKeyup(e: KeyboardEvent) {
+        // Release keys even if gameplay became blocked after keydown.
         if (e.keyCode == 16) {GMManager.shiftPressed(false)}
 
-        // F1 to F10
-        if (e.keyCode >= 112 && e.keyCode <= 121) {
-            const index = e.keyCode - 111
+        const index = actionButtonIndexForKey(e.key)
+        if (index !== null) {
             ActionButtonsManager.externalReleaseActionButton(index)
         }
     },

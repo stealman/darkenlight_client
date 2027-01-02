@@ -148,9 +148,9 @@
                 class="action-button inventory-action-button inventory-text-action-button"
                 type="button"
                 @pointerdown.prevent.stop
-                @click.stop="onBindConsumableClick"
+                @click.stop="onBindItemClick"
             >
-                <img class="action-icon" src="/images/icons/buttons/btn_keybind.png" />
+                <img class="action-icon" src="/images/icons/buttons/btn_keybind.png" :alt="t('interface.selectQuickSlot')" />
             </button>
 
             <button
@@ -229,7 +229,7 @@ const props = defineProps({
     },
 })
 
-const emit = defineEmits(['close', 'drop-item', 'split-item', 'merge-item', 'create-camp', 'bind-consumable', 'content-resized'])
+const emit = defineEmits(['close', 'drop-item', 'split-item', 'merge-item', 'create-camp', 'bind-item', 'content-resized'])
 const overlayRootRef = ref(null)
 const splitSliderRef = ref(null)
 const showSplitControls = ref(false)
@@ -410,8 +410,8 @@ const onCreateCampClick = () => {
     emit('close')
 }
 
-const onBindConsumableClick = () => {
-    emit('bind-consumable')
+const onBindItemClick = () => {
+    emit('bind-item')
     emit('close')
 }
 

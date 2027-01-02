@@ -119,7 +119,7 @@ export class ClientAffectGroup {
     getMinDurationSeconds() {
         const durations = this.af
             .map((effect) => effect?.data?.[1])
-            .filter((duration): duration is number => typeof duration === 'number')
+            .filter(Number.isFinite)
 
         return durations.length > 0 ? Math.min(...durations) : null
     }
@@ -137,7 +137,7 @@ export class ClientAffectGroup {
     getFormattedRemainingDuration(actualTime: number = Date.now()) {
         const remainingDuration = this.getRemainingDurationSeconds(actualTime)
         if (remainingDuration == null) {
-            return '-'
+            return null
         }
 
         const totalSeconds = Math.floor(remainingDuration)

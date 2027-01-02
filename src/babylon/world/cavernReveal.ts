@@ -67,6 +67,22 @@ export class CavernRevealChunk {
         mesh.onDisposeObservable.addOnce(() => this.blended.resetDrawCache())
     }
 
+    pickDistance(ray: Ray, limit: number) {
+        const {positions, indices, selection} = this
+        // Patches refer to the original indices, even when reveal has reordered the draw buffer.
+        for (const {min, max, start, count} of this.patches) {
+            if (!ray.intersectsBoxMinMax(min, max)) continue
+            for (let i = start; i < start + count; i += 3) {
+                Vector3.FromArrayToRef(positions, indices[i] * 3, a)
+                Vector3.FromArrayToRef(positions, indices[i + 1] * 3, b)
+                Vector3.FromArrayToRef(positions, indices[i + 2] * 3, c)
+                const hit = ray.intersectsTriangle(a, b, c)
+                if (hit && hit.distance >= 0 && hit.distance < limit && !selection.includes(i)) limit = hit.distance
+            }
+        }
+        return limit
+    }
+
     occludes(ray: Ray) {
         const {origin, direction, length} = ray
         const endX = origin.x + direction.x * length, endY = origin.y + direction.y * length, endZ = origin.z + direction.z * length

@@ -64,6 +64,42 @@ test('mana potion hotbar and inventory use current MP after casting and respect 
     assert.deepEqual(sent.map(msg => [msg.t, msg.d.cbId]), [[19, 1013], [19, 1011]])
 })
 
+test('inventory hotkeys use healing for bandages, camping for any log and a specific item for food and potions', () => {
+    const sent = []
+    const deps = {
+        '@/data/myPlayer': {MyPlayer: {isDead: {value: false}, startHealingAction: () => sent.push('heal')}},
+        '@/data/inventoryManager': {InventoryManager: {getTotalResourceItemCountByType: id => [1, 202].includes(id) ? 1 : 0}},
+        '@/network/connector': {Connector: {sendMessage: msg => sent.push([msg.t, msg.d.cbId])}},
+        '@/network/messages': loadTsWithStubs('src/network/messages.ts'),
+        '@/data/items/item': {WeaponCategories: {}},
+        '@/data/actions/characterActions': loadTsWithStubs('src/data/actions/characterActions.ts'),
+        '@/babylon/audio/audioManager': {AudioManager: {playGuiButtonClick() {}}},
+    }
+    deps['@/data/items/consumableHelper'] = loadTsWithStubs('src/data/items/consumableHelper.ts', deps, ['./consumablesCodebook'])
+    const {ActionButtonsManager: manager} = loadTsWithStubs('src/gui/actionButtonsManager.ts', deps)
+    manager.renderActionButtons = manager.notifyBindingsChanged = manager.setActiveAction = () => {}
+    const bind = cbId => manager.setInventoryBindingForIndex(7, {cbType: 'R', cbId})
+    for (const cbId of [351, 1001, 1012, 1023]) {
+        bind(cbId)
+        assert.equal(manager.getBoundConsumableCbId(manager.bindings.get(7)), cbId)
+    }
+    for (const cbId of [1, 201, 220]) assert.equal(manager.getInventoryAction({cbType: 'W', cbId}), null)
+    assert.equal(manager.getInventoryAction({cbType: 'R', cbId: 1031}), null)
+    const activate = () => {
+        manager.actionButtons.set(7, {actionBinding: manager.bindings.get(7)})
+        manager.onclickActionButton(7)
+    }
+    bind(1)
+    assert.equal(manager.getBindingActionNameForIndex(7), 'HEAL')
+    activate()
+    for (let cbId = 201; cbId <= 220; cbId++) {
+        bind(cbId)
+        assert.equal(manager.getBindingActionNameForIndex(7), 'CAMPING')
+    }
+    activate()
+    assert.deepEqual(sent, ['heal', [20, 202]])
+})
+
 test('local hotkeys stay with their save and character even when game IDs are reused', async t => {
     const savedWindow = globalThis.window
     const savedStorage = globalThis.localStorage

@@ -1,5 +1,5 @@
 import { MonsterManager } from '@/babylon/monsters/monsterManager'
-import { Matrix, Ray, Vector2, Vector3, Vector4, type AbstractMesh, type Scene, type Viewport } from '@babylonjs/core'
+import { Matrix, Ray, Vector2, Vector3, Vector4, type AbstractMesh, type Mesh, type Scene, type Viewport } from '@babylonjs/core'
 import { OverlayManager } from '@/gui/overlay/overlayManager'
 import { Connector } from '@/network/connector'
 import { SelectAutoAttackTarget } from '@/network/messages'
@@ -21,6 +21,7 @@ import { GroundItemsManager } from '@/babylon/world/groundItemsManager'
 
 const pickInverseWorld = Matrix.Identity()
 const pickLocalRay = Ray.Zero()
+const pickInstanceWorld = Matrix.Identity()
 const pickVertexA = Vector3.Zero(), pickVertexB = Vector3.Zero(), pickVertexC = Vector3.Zero()
 const actorPickMargin = 26 // CSS pixels
 const offsetPickRay = Ray.Zero()
@@ -31,11 +32,14 @@ const pickMeshProjection = Matrix.Identity()
 const pickPointer = Vector2.Zero()
 const pickProjectedBounds = Vector4.Zero()
 const pickProjectedVertices: Vector4[] = []
+const pickOutside: number[] = []
 const pickEdgeStart = Vector3.Zero(), pickEdgeEnd = Vector3.Zero()
 const pickScreenPoint = Vector3.Zero()
 const pickWorldPoint = Vector3.Zero()
 
-function hitMesh(ray: Ray, mesh: AbstractMesh, maxDistance: number, opaqueCavernOnly = false): number {
+type PickPositions = Map<AbstractMesh, ReturnType<AbstractMesh['getPositionData']>>
+
+function hitMesh(ray: Ray, mesh: AbstractMesh, maxDistance: number, poses: PickPositions): number {
     if (!mesh.isEnabled() || !mesh.isVisible || mesh.visibility <= 0) return Infinity
     const world = mesh.computeWorldMatrix()
     const {boundingBox, boundingSphere} = mesh.getBoundingInfo()
@@ -45,6 +49,7 @@ function hitMesh(ray: Ray, mesh: AbstractMesh, maxDistance: number, opaqueCavern
     const indices = mesh.getIndices()
     const positions = mesh.getPositionData(true, true)
     if (!indices?.length || !positions) return Infinity
+    poses.set(mesh, positions)
     world.invertToRef(pickInverseWorld)
     Vector3.TransformCoordinatesToRef(ray.origin, pickInverseWorld, pickLocalRay.origin)
     // Keep the ray parameter in world units even for scaled or mirrored models.
@@ -52,7 +57,6 @@ function hitMesh(ray: Ray, mesh: AbstractMesh, maxDistance: number, opaqueCavern
     pickLocalRay.length = maxDistance
     let distance = Infinity
     for (const part of mesh.subMeshes) {
-        if (opaqueCavernOnly && part.materialIndex !== 0) continue
         const end = part.indexStart + part.indexCount
         for (let i = part.indexStart; i < end; i += 3) {
             Vector3.FromArrayToRef(positions, indices[i] * 3, pickVertexA)
@@ -67,22 +71,25 @@ function hitMesh(ray: Ray, mesh: AbstractMesh, maxDistance: number, opaqueCavern
 
 function terrainDistance(scene: Scene, ray: Ray, limit = ray.length): number {
     const cavern = TerrainManager.currentCavern
+    const rock = cavern?.pickSurfaceDistance(ray, limit)
+    if (rock !== undefined) return rock
     const terrain = cavern ?? TerrainManager.outdoorTerrain
-    const hits = terrain && scene.multiPickWithRay(ray, mesh => mesh.isEnabled() && mesh.isVisible
-        && !!mesh.subMeshes?.length && terrain.isSurfaceMesh(mesh))
-    let distance = limit
+    if (!terrain) return limit
+    const hits = scene.multiPickWithRay(ray, (mesh, index) => {
+        if (index < 0) return terrain.isSurfaceMesh(mesh) && mesh.isEnabled() && mesh.isVisible && !!mesh.subMeshes?.length
+        // Babylon checks the whole batch's bounds, then skips bounds checks for individual tiles.
+        const bounds = mesh.rawBoundingInfo
+        if (!bounds) return true
+        const instance = (mesh as Mesh).thinInstanceGetWorldMatrices()[index]
+        instance.multiplyToRef(mesh.getWorldMatrix(), pickInstanceWorld)
+        pickInstanceWorld.invertToRef(pickInverseWorld)
+        Ray.TransformToRef(ray, pickInverseWorld, pickLocalRay)
+        return pickLocalRay.intersectsBoxMinMax(bounds.minimum, bounds.maximum, 0.0001)
+    })
     for (const hit of hits ?? []) {
-        const mesh = hit.pickedMesh
-        if (!mesh || hit.subMeshId < 0 || hit.distance >= distance) continue
-        // Revealed faces and solid rock can share one cavern mesh.
-        distance = !cavern || mesh.subMeshes[hit.subMeshId]?.materialIndex === 0
-            ? hit.distance : Math.min(distance, hitMesh(ray, mesh, distance, true))
+        if (hit.pickedMesh && hit.subMeshId >= 0 && hit.distance < limit) limit = hit.distance
     }
-    return distance
-}
-
-function isTerrainBlocking(scene: Scene, ray: Ray, distance: number): boolean {
-    return terrainDistance(scene, ray, distance) < distance
+    return limit
 }
 
 function pointerNearMeshBounds(mesh: AbstractMesh, viewport: Viewport): boolean {
@@ -125,21 +132,32 @@ function projectClippedEdge(a: Vector4, b: Vector4, viewport: Viewport, minDepth
     return true
 }
 
-function closestProjectedEdge(mesh: AbstractMesh, viewport: Viewport, minDepth: number, reverseDepth: boolean,
+function closestProjectedEdge(mesh: AbstractMesh, poses: PickPositions, viewport: Viewport, minDepth: number, reverseDepth: boolean,
     maxDistanceSquared: number): number {
     if (!mesh.isEnabled() || !mesh.isVisible || mesh.visibility <= 0) return Infinity
     const world = mesh.computeWorldMatrix()
     if (!pointerNearMeshBounds(mesh, viewport)) return Infinity
     const indices = mesh.getIndices()
-    const positions = mesh.getPositionData(true, true)
+    const positions = poses.get(mesh) ?? mesh.getPositionData(true, true)
     if (!indices?.length || !positions) return Infinity
 
     world.multiplyToRef(pickViewProjection, pickMeshProjection)
+    // Clip-space half planes allow rejecting a whole pose or triangle before edge projection.
+    const left = (pickPointer.x - actorPickMargin) * 2 / viewport.width - 1
+    const right = (pickPointer.x + actorPickMargin) * 2 / viewport.width - 1
+    const bottom = 1 - (pickPointer.y + actorPickMargin) * 2 / viewport.height
+    const top = 1 - (pickPointer.y - actorPickMargin) * 2 / viewport.height
+    let outside = 15
     for (let vertex = 0; vertex < positions.length / 3; vertex++) {
         const i = vertex * 3
         const projected = pickProjectedVertices[vertex] ?? (pickProjectedVertices[vertex] = Vector4.Zero())
         Vector4.TransformCoordinatesFromFloatsToRef(positions[i], positions[i + 1], positions[i + 2], pickMeshProjection, projected)
+        const {x, y, w} = projected
+        pickOutside[vertex] = (x < left * w ? 1 : 0) | (x > right * w ? 2 : 0)
+            | (y < bottom * w ? 4 : 0) | (y > top * w ? 8 : 0)
+        outside &= pickOutside[vertex]
     }
+    if (outside) return Infinity
 
     let closest = Infinity
     let closestDepth = Infinity
@@ -147,6 +165,7 @@ function closestProjectedEdge(mesh: AbstractMesh, viewport: Viewport, minDepth: 
     for (const part of mesh.subMeshes) {
         const end = part.indexStart + part.indexCount
         for (let i = part.indexStart; i < end; i += 3) {
+            if (pickOutside[indices[i]] & pickOutside[indices[i + 1]] & pickOutside[indices[i + 2]]) continue
             for (let edge = 0; edge < 3; edge++) {
                 const a = pickProjectedVertices[indices[i + edge]]
                 const b = pickProjectedVertices[indices[i + (edge + 1) % 3]]
@@ -172,7 +191,7 @@ function closestProjectedEdge(mesh: AbstractMesh, viewport: Viewport, minDepth: 
     return closest
 }
 
-function pickActorNearPointer(scene: Scene, clickRay: Ray): Targetable | null {
+function pickActorNearPointer(scene: Scene, clickRay: Ray, groundDistance: number, poses: PickPositions): Targetable | null {
     const camera = scene.activeCamera
     if (!camera) return null
     const engine = scene.getEngine()
@@ -189,7 +208,7 @@ function pickActorNearPointer(scene: Scene, clickRay: Ray): Targetable | null {
     let closest = actorPickMargin ** 2
     let closestDepth = clickRay.length
     const checkMesh = (actor: Targetable, mesh: AbstractMesh) => {
-        const distanceSquared = closestProjectedEdge(mesh, viewport, minDepth, engine.useReverseDepthBuffer, closest)
+        const distanceSquared = closestProjectedEdge(mesh, poses, viewport, minDepth, engine.useReverseDepthBuffer, closest)
         if (distanceSquared > closest) return
 
         // Unproject the nearest edge point for the same terrain checks as a direct hit.
@@ -199,7 +218,7 @@ function pickActorNearPointer(scene: Scene, clickRay: Ray): Targetable | null {
         scene.createPickingRayToRef(viewport.x + x, top + y, pickWorld, offsetPickRay, camera)
         const depth = Vector3.Distance(offsetPickRay.origin, pickWorldPoint)
         if (depth >= clickRay.length || (distanceSquared === closest && depth >= closestDepth)
-            || isTerrainBlocking(scene, offsetPickRay, depth) || isTerrainBlocking(scene, clickRay, depth)) return
+            || depth > groundDistance || terrainDistance(scene, offsetPickRay, depth) < depth) return
 
         target = actor
         closest = distanceSquared
@@ -327,12 +346,13 @@ export const TargetingManager = {
     },
 
     resolvePickRay(ray: Ray, scene?: Scene, loot?: {item: NonNullable<typeof GroundItemsManager.nearbyItem>, distance: number} | null) {
+        const poses: PickPositions = new Map()
         let target: Targetable | null = null
         let closestDistance = ray.length
         let humanoidFallback: Targetable | null = null
         let fallbackDistance = ray.length
         const checkMesh = (actor: Targetable, mesh: AbstractMesh) => {
-            const distance = hitMesh(ray, mesh, closestDistance)
+            const distance = hitMesh(ray, mesh, closestDistance, poses)
             if (distance < closestDistance) {
                 target = actor
                 closestDistance = distance
@@ -374,14 +394,14 @@ export const TargetingManager = {
             closestDistance = fallbackDistance
         }
 
-        if (loot && loot.distance < closestDistance && !MyPlayer.isDead.value
-            && (!scene || !isTerrainBlocking(scene, ray, loot.distance))) {
+        const groundDistance = scene ? terrainDistance(scene, ray) : ray.length
+        if (loot && loot.distance < closestDistance && !MyPlayer.isDead.value && loot.distance <= groundDistance) {
             if (this.selectedTarget) this.unselectTarget()
             GroundItemsManager.selectItem(loot.item === GroundItemsManager.selectedItem ? null : loot.item)
             AudioManager.playGuiButtonClick()
             return
         }
-        if (scene && target && isTerrainBlocking(scene, ray, closestDistance)) target = null
+        if (closestDistance > groundDistance) target = null
 
         if (target == null) {
             if (myChar?.model?.initialized) {
@@ -408,14 +428,13 @@ export const TargetingManager = {
             }
 
             if (scene && (MonsterManager.visibleMonsters.size || NpcManager.visibleNpcs.size || NpcManager.visibleGuards.size)) {
-                target = pickActorNearPointer(scene, ray)
+                target = pickActorNearPointer(scene, ray, groundDistance, poses)
             }
         }
         if (!target) {
-            if (scene && myChar) {
-                const distance = terrainDistance(scene, ray)
-                if (distance < ray.length) MyPlayer.moveToPoint(ray.origin.x + distance * ray.direction.x,
-                    ray.origin.z + distance * ray.direction.z)
+            if (myChar && groundDistance < ray.length) {
+                MyPlayer.moveToPoint(ray.origin.x + groundDistance * ray.direction.x,
+                    ray.origin.z + groundDistance * ray.direction.z)
             }
             return
         }

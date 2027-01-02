@@ -62,7 +62,6 @@ function castingBlocked() {
     return true
 }
 
-const MANUAL_APPROACH_CANCEL_DISTANCE = 2
 const fireplaceCheck = {x: NaN, z: NaN, currentX: NaN, currentZ: NaN, boxSize: NaN, staticsRevision: -1}
 
 /**
@@ -92,7 +91,7 @@ export const MyPlayer = {
 
     activeAction: null as CharacterAction | null,
     actionTarget: null as Attackable | null,
-    manualMoveDistance: 0,
+    combatApproachDisabled: false,
     get offensiveSpellTarget(): Attackable | null {
         return this.activeAction === CharacterActions.MAGIC_ARROW || this.activeAction === CharacterActions.BURNING_FLAMES
             ? this.actionTarget : null
@@ -189,7 +188,7 @@ export const MyPlayer = {
         this.myModel = null
         this.activeAction = null
         this.actionTarget = null
-        this.manualMoveDistance = 0
+        this.combatApproachDisabled = false
         this.affectGroups = []
         this.nearFireplace = null
         this.campfireWait.value = null
@@ -316,6 +315,7 @@ export const MyPlayer = {
 
     moveToPoint(x: number, z: number) {
         if (!this.canMove()) return
+        this.disableCombatApproach()
         const pos = this.myChar.pos
         const type = Math.hypot(x - pos.x, z - pos.z) > 3 ? 'R' : 'W'
         this.myChar.moveToPoint(x, z, this.getAllowedMovementType(type))
@@ -323,6 +323,7 @@ export const MyPlayer = {
 
     startMove(movementType: string, angle: number) {
         if (!this.canMove()) return
+        this.disableCombatApproach()
         this.myChar.cancelPath()
         movementType = this.getAllowedMovementType(movementType)
 
@@ -336,25 +337,17 @@ export const MyPlayer = {
 
     stopMove() {
         if (this.worldTransitionPending) return
-        if (!this.myChar.cancelPath()) {
-            this.myChar.stopMove()
-            this.endManualMovement()
-        }
+        if (!this.myChar.cancelPath()) this.myChar.stopMove()
     },
 
-    endManualMovement() {
-        if (this.manualMoveDistance < MANUAL_APPROACH_CANCEL_DISTANCE) this.manualMoveDistance = 0
-    },
-
-    recordManualMovement(distance: number) {
+    disableCombatApproach() {
         const target = this.actionTarget
-        if (!target || target === this.myChar || !this.activeAction || this.manualMoveDistance >= MANUAL_APPROACH_CANCEL_DISTANCE) return
-        this.manualMoveDistance += distance
-        if (this.manualMoveDistance >= MANUAL_APPROACH_CANCEL_DISTANCE) {
-            Connector.sendMessage(new CancelCombatApproach({
-                action: this.activeAction.name, worldId: this.worldId, tp: target.getObjectType(), id: target.id,
-            }))
-        }
+        if (this.combatApproachDisabled || !target || target === this.myChar || !this.activeAction) return
+        // Ignore queued approach requests even if the player releases before the next frame.
+        this.combatApproachDisabled = true
+        Connector.sendMessage(new CancelCombatApproach({
+            action: this.activeAction.name, worldId: this.worldId, tp: target.getObjectType(), id: target.id,
+        }))
     },
 
     showTeleportPrompt(prompt: TeleportPrompt) {
@@ -386,7 +379,7 @@ export const MyPlayer = {
     setAction(type: string | null, target: Attackable | null = null) {
         if (type === CharacterActions.AUTO_ATTACK.name && this.activeAction?.name === type && this.actionTarget === target) return
         this.myChar?.cancelCombatApproach()
-        this.manualMoveDistance = 0
+        this.combatApproachDisabled = false
         this.actionTarget = target
         if (type === CharacterActions.AUTO_ATTACK.name) {
             if (target) this.myChar.autoAttackTarget = target
@@ -433,7 +426,7 @@ export const MyPlayer = {
 
     queueWeaponAttack(skill: 'powerStrike' | 'preciseShot', target: Attackable) {
         // A new command resumes pursuit even when the current AA target stays the same.
-        this.manualMoveDistance = 0
+        this.combatApproachDisabled = false
         this.myChar.autoAttackTarget = target
         this.setAction(CharacterActions.AUTO_ATTACK.name, target)
         if (skill === 'powerStrike') {
@@ -506,7 +499,7 @@ export const MyPlayer = {
             || this.myChar.getMoveAngle() !== null) return
 
         const target = this.actionTarget
-        if (!target || target === this.myChar || this.manualMoveDistance >= MANUAL_APPROACH_CANCEL_DISTANCE ||
+        if (!target || target === this.myChar || this.combatApproachDisabled ||
             target.id !== data.id || target.getObjectType() !== data.tp) return
         if (this.activeAction !== CharacterActions.HEAL && target !== TargetingManager.selectedTarget) return
 

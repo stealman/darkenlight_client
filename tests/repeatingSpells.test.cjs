@@ -205,7 +205,7 @@ test('pressing Healing Light at full health never arms a later self-heal', t => 
     assert.deepEqual(sent.map(message => message.d), [{id: player.myChar.id}])
 })
 
-test('a short manual detour resumes pursuit but two tiles turn off pursuit for just that action', t => {
+test('a brief steering input cancels pursuit for this attack even before a movement frame', t => {
     const {player, targeting, sent, addTarget, CharacterActions: actions} = setup(t)
     player.worldId = 7
     const target = targeting.selectedTarget = addTarget('M', 2)
@@ -214,28 +214,46 @@ test('a short manual detour resumes pursuit but two tiles turn off pursuit for j
     let angle = null
     Object.assign(player.myChar, {
         getMoveAngle: () => angle, stopMove() {angle = null}, cancelPath: () => false,
-        startCombatApproach: (...args) => approaches.push(args),
+        getMoveType: () => 'R', startMove(type, direction) {angle = direction},
+        startCombatApproach(...args) {approaches.push(args); angle = 0},
     })
     player.setAction(actions.AUTO_ATTACK.name, target)
-    angle = 0
-    player.recordManualMovement(1.99)
-    player.startCombatApproach(request)
-    assert.equal(approaches.length, 0)
-    player.stopMove()
     player.startCombatApproach(request)
     assert.equal(approaches.length, 1)
-    player.recordManualMovement(0.75)
-    player.recordManualMovement(1.25)
-    player.recordManualMovement(1)
+    player.startMove('R', 1)
+    player.startMove('R', 1.5)
+    assert.equal(angle, 1.5)
     player.stopMove()
+    player.setAction(actions.AUTO_ATTACK.name, target)
     player.startCombatApproach(request)
+    assert.equal(angle, null)
     assert.equal(approaches.length, 1)
     assert.equal(player.activeAction, actions.AUTO_ATTACK)
+    assert.equal(player.myChar.autoAttackTarget, target)
     assert.deepEqual(sent.map(({t, d}) => [t, d]), [[84, {action: 'AUTO_ATTACK', worldId: 7, id: 2, tp: 'M'}]])
     player.setAction(null)
     player.setAction(actions.AUTO_ATTACK.name, target)
     player.startCombatApproach(request)
     assert.equal(approaches.length, 2)
+})
+
+test('a nearby ground click prevents queued pursuit from restarting after arrival', t => {
+    const {player, targeting, sent, addTarget, CharacterActions: actions} = setup(t)
+    const target = targeting.selectedTarget = addTarget('M', 2)
+    const request = {worldId: player.worldId, range: 1.6, run: true, id: 2, tp: 'M'}
+    const points = []
+    Object.assign(player.myChar, {
+        getMoveAngle: () => null,
+        moveToPoint: (x, z) => points.push([x, z]),
+        startCombatApproach: () => assert.fail('pursuit resumed'),
+    })
+    player.setAction(actions.AUTO_ATTACK.name, target)
+    player.moveToPoint(.1, .2)
+    player.moveToPoint(.3, .4)
+    player.startCombatApproach(request)
+    assert.deepEqual(points, [[.1, .2], [.3, .4]])
+    assert.deepEqual(sent.map(message => message.t), [84])
+    assert.equal(player.actionTarget, target)
 })
 
 for (const [skill, id] of [['powerStrike', 71], ['preciseShot', 73]]) {
@@ -255,7 +273,7 @@ for (const [skill, id] of [['powerStrike', 71], ['preciseShot', 73]]) {
         const approaches = []
         player.myChar.startCombatApproach = (...args) => approaches.push(args)
         player.setAction(CharacterActions.AUTO_ATTACK.name, target)
-        player.recordManualMovement(2)
+        player.disableCombatApproach()
         ActionButtonsManager.clickOnWeaponSpecialAttackButton()
         assert.deepEqual(sent.map(message => message.t), [84, id])
         const range = skill === 'preciseShot' ? 8 : 1.6

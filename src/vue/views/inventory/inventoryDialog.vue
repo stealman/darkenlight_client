@@ -59,7 +59,7 @@
                 @split-item="onSplitItemClick"
                 @merge-item="onMergeItemClick"
                 @create-camp="onCreateCampClick"
-                @bind-consumable="onBindConsumableClick"
+                @bind-item="onBindItemClick"
                 @content-resized="onItemInfoOverlayContentResized"
             />
         </template>
@@ -67,12 +67,12 @@
 
     <SocketGemDialog v-if="selectedGem" :gem="selectedGem" @close="selectedGem = null" />
     <Teleport to="body">
-        <div v-if="bindingConsumableCbId !== null" class="consumable-bind-dialog-layer">
-            <div class="dialog-window adaptive consumable-bind-dialog">
+        <div v-if="bindingItem !== null" class="item-bind-dialog-layer">
+            <div class="dialog-window adaptive item-bind-dialog">
                 <DialogFrame />
                 <div class="dialog-surface">
                     <div class="dialog-content">{{ t('interface.selectQuickSlot') }}</div>
-                    <button class="dialog-button" type="button" @click="cancelConsumableBinding"><span class="ui-text-gradient--button-state">{{ t('localCharacters.cancel') }}</span></button>
+                    <button class="dialog-button" type="button" @click="cancelItemBinding"><span class="ui-text-gradient--button-state">{{ t('localCharacters.cancel') }}</span></button>
                 </div>
             </div>
         </div>
@@ -106,7 +106,7 @@ import { OnScreenMessageManager } from '@/gui/onScreenMessageManager'
 import { ConsumableHelper } from '@/data/items/consumableHelper'
 import {getItemDurabilityPercent, getItemDurabilityStatus, getItemImage, getItemTooltipData} from '@/vue/views/inventory/itemTooltip'
 import {createPointerDoubleClickHandler} from '@/vue/views/inventory/usePointerDoubleClick'
-import { ActionButtonsManager } from '@/gui/actionButtonsManager'
+import { ActionButtonsManager, actionButtonIndexForKey } from '@/gui/actionButtonsManager'
 
 const emit = defineEmits(['close'])
 const bag = useBag(() => { hideItemInfoOverlay(); handleInventorySlotPointerDown.cancel() })
@@ -121,7 +121,7 @@ const OVERLAY_CURSOR_OFFSET_Y = 5
 const dialogRef = ref(null)
 const itemInfoOverlayRef = ref(null)
 const inventoryActionButtonSize = ref(Settings.actionButtonSize)
-const bindingConsumableCbId = ref<number | null>(null)
+const bindingItem = shallowRef<BagItem | null>(null)
 const storedWeaponSetups = ref(InventoryManager.getStoredWeaponSetups())
 const equipSlots = ref<EquipSlotView[]>([])
 const weaponSetupPressed = ref({
@@ -218,7 +218,7 @@ const showItemInfoOverlay = (item, pointer, options = {}) => {
     itemInfoOverlay.value.showDropButton = showDropButton
     itemInfoOverlay.value.showMergeButton = showMergeButton
     itemInfoOverlay.value.showCampButton = sourceType === 'inventory' && ConsumableHelper.isItemCampWood(item)
-    itemInfoOverlay.value.showBindButton = sourceType === 'inventory' && item.isConsumable()
+    itemInfoOverlay.value.showBindButton = sourceType === 'inventory' && ActionButtonsManager.getInventoryAction(item) !== null
     itemInfoOverlay.value.inventoryIndex = inventoryIndex
     itemInfoOverlay.value.sourceType = sourceType
     itemInfoOverlay.value.sourceKey = sourceKey
@@ -311,7 +311,7 @@ const refreshItemInfoOverlayFromLiveData = (changedItemIds = null) => {
     itemInfoOverlay.value.showDropButton = liveItemInfo.showDropButton
     itemInfoOverlay.value.showMergeButton = liveItemInfo.showMergeButton
     itemInfoOverlay.value.showCampButton = liveItemInfo.sourceType === 'inventory' && ConsumableHelper.isItemCampWood(item)
-    itemInfoOverlay.value.showBindButton = liveItemInfo.sourceType === 'inventory' && item.isConsumable()
+    itemInfoOverlay.value.showBindButton = liveItemInfo.sourceType === 'inventory' && ActionButtonsManager.getInventoryAction(item) !== null
     itemInfoOverlay.value.inventoryIndex = liveItemInfo.inventoryIndex
     itemInfoOverlay.value.sourceType = liveItemInfo.sourceType
     itemInfoOverlay.value.sourceKey = liveItemInfo.sourceKey
@@ -427,51 +427,51 @@ const onCreateCampClick = () => {
     hideItemInfoOverlay()
 }
 
-const onBindConsumableClick = () => {
+const onBindItemClick = () => {
     const liveItemInfo = getLiveItemInfoForOverlay()
-    if (liveItemInfo?.sourceType !== 'inventory' || !liveItemInfo.item.isConsumable()) {
+    if (liveItemInfo?.sourceType !== 'inventory' || !ActionButtonsManager.getInventoryAction(liveItemInfo.item)) {
         return
     }
 
-    bindingConsumableCbId.value = liveItemInfo.item.cbId
-    ActionButtonsManager.startActionButtonCapture(completeConsumableBinding)
+    bindingItem.value = liveItemInfo.item
+    ActionButtonsManager.startActionButtonCapture(completeItemBinding)
     emit('close')
 }
 
-const completeConsumableBinding = (index) => {
-    if (bindingConsumableCbId.value === null || index < 1 || index > ActionButtonsManager.getSlotCount()) {
+const completeItemBinding = (index) => {
+    if (bindingItem.value === null || index < 1 || index > ActionButtonsManager.getSlotCount()) {
         return
     }
 
-    ActionButtonsManager.setConsumableBindingForIndex(index, bindingConsumableCbId.value)
-    cancelConsumableBinding()
+    ActionButtonsManager.setInventoryBindingForIndex(index, bindingItem.value)
+    cancelItemBinding()
 }
 
-const cancelConsumableBinding = () => {
-    bindingConsumableCbId.value = null
+const cancelItemBinding = () => {
+    bindingItem.value = null
     ActionButtonsManager.stopActionButtonCapture()
 }
 
-const onConsumableBindingKeyDown = (event) => {
-    if (bindingConsumableCbId.value === null) {
+const onItemBindingKeyDown = (event) => {
+    if (bindingItem.value === null) {
         return
     }
 
     if (event.key === 'Escape') {
         event.preventDefault()
         event.stopImmediatePropagation()
-        cancelConsumableBinding()
+        cancelItemBinding()
         return
     }
 
-    const match = /^F(10|[1-9])$/.exec(event.key)
-    if (!match) {
+    const index = actionButtonIndexForKey(event.key)
+    if (index === null) {
         return
     }
 
     event.preventDefault()
     event.stopImmediatePropagation()
-    completeConsumableBinding(Number(match[1]))
+    completeItemBinding(index)
 }
 
 const selectedGem = shallowRef<BagItem | null>(null)
@@ -556,12 +556,12 @@ const handleInventoryScroll = () => {
 }
 
 onMounted(() => {
-    window.addEventListener('keydown', onConsumableBindingKeyDown, true)
+    window.addEventListener('keydown', onItemBindingKeyDown, true)
 })
 
 onUnmounted(() => {
-    window.removeEventListener('keydown', onConsumableBindingKeyDown, true)
-    cancelConsumableBinding()
+    window.removeEventListener('keydown', onItemBindingKeyDown, true)
+    cancelItemBinding()
     handleSlotPointerDown.cancel()
     handleInventorySlotPointerDown.cancel()
     cancelWeaponSetupPointer('primary')
@@ -569,7 +569,7 @@ onUnmounted(() => {
 })
 
 const openDialog = () => {
-    cancelConsumableBinding()
+    cancelItemBinding()
     hideItemInfoOverlay()
     refreshInventoryActionButtonSize()
     refreshStoredWeaponSetups()
@@ -580,7 +580,7 @@ const openDialog = () => {
 const closeDialog = () => {
     selectedGem.value = null
     bag.cancel()
-    cancelConsumableBinding()
+    cancelItemBinding()
     hideItemInfoOverlay()
     emit('close');
 }
@@ -594,7 +594,7 @@ defineExpose({
 </script>
 
 <style scoped>
-.consumable-bind-dialog-layer {
+.item-bind-dialog-layer {
     position: fixed;
     inset: 0;
     z-index: 1100;
@@ -604,18 +604,18 @@ defineExpose({
     pointer-events: none;
 }
 
-.consumable-bind-dialog {
+.item-bind-dialog {
     width: min(320px, calc(100vw - 32px));
     height: auto;
     min-height: auto;
     pointer-events: auto;
 }
 
-.consumable-bind-dialog .dialog-surface {
+.item-bind-dialog .dialog-surface {
     min-height: auto;
 }
 
-.consumable-bind-dialog .dialog-content {
+.item-bind-dialog .dialog-content {
     margin-bottom: var(--space-md);
 }
 </style>

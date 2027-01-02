@@ -398,7 +398,7 @@ test('character interpolation cannot overshoot even during a long push-through f
 async function movementFixture(movementUtils) {
     const core = await import('@babylonjs/core/index.js')
     const CharacterActions = {AUTO_ATTACK: {name: 'AUTO_ATTACK'}}
-    const MyPlayer = {worldId: 1, activeAction: CharacterActions.AUTO_ATTACK, endManualMovement() {}}
+    const MyPlayer = {worldId: 1, activeAction: CharacterActions.AUTO_ATTACK}
     const moves = []
     let blocked = false
     const shared = {
@@ -417,7 +417,7 @@ async function movementFixture(movementUtils) {
         '@babylonjs/core': core,
         '@/data/actions/characterActions': {CharacterActions},
         '@/settings/settings': {Settings: {isDetalLevelLow: () => true}},
-        '@/data/worldDataManager': {WorldDataManager: {worldDataMap: new Map([[1, {worldSize: 64}]])}},
+        '@/data/worldDataManager': {WorldDataManager: {worldDataMap: new Map([[1, {worldSize: 64}], [2, {worldSize: 1024}]])}},
         '@/network/connector': {Connector: {sendMoveMessage: ({d: [x, z, angle, type]}) => moves.push({x, z, angle, type})}},
         '@/network/messages': loadModule('network/messages.ts', shared),
     })
@@ -484,6 +484,45 @@ test('held movement slides along a wall at full speed then resumes the input hea
     assert.equal(moves.at(-1).angle, moves[0].angle)
 })
 
+test('a stepped rock produces a single smooth sidestep without steering into each notch', async () => {
+    const {char, moves, MyPlayer, setBlocked} = await movementFixture()
+    MyPlayer.actionTarget = null
+    const rock = p => (p.x > 10 && p.z < 10.25) || (p.x > 10.22 && p.z < 10.55) || (p.x > 10.45 && p.z < 10.85)
+    setBlocked((_, pos) => rock(pos))
+    for (const fps of [30, 60, 120]) {
+        char.pos.set(10, 0, 10)
+        moves.length = 0
+        char.startMove('R', -Math.PI / 4)
+        for (let frame = 1; frame <= fps / 2; frame++) {
+            const before = char.getLookAngle()
+            char.onFrame(1 / fps, frame * 1000 / fps, true)
+            const turn = char.getLookAngle() - before
+            const yaw = Math.atan2(Math.sin(turn), Math.cos(turn))
+            assert.ok(Math.abs(yaw) <= 16 / fps, 'automatic turns must not snap')
+            assert.ok(moves.length === 2 ? yaw <= 0 : yaw >= 0, 'turn out once, then back toward the cursor')
+            assert.ok(!rock(char.pos))
+        }
+        assert.equal(moves.length, 3)
+        assert.equal(moves[2].angle, moves[0].angle)
+        assert.ok(char.pos.x > 11.9 && char.pos.z < 11.1)
+        char.stopMove()
+    }
+})
+
+test('manual steering immediately overrides a slide even while the model is turning', async () => {
+    const {char, MyPlayer, setBlocked} = await movementFixture()
+    MyPlayer.actionTarget = null
+    setBlocked((_, p) => p.x > 10 && p.z < 10.5)
+    char.startMove('R', -Math.PI / 4)
+    char.onFrame(1 / 60, 17, true)
+    const {x, z} = char.pos
+    assert.ok(z > 10)
+    char.startMove('R', 3 * Math.PI / 4)
+    char.onFrame(1 / 60, 34, true)
+    assert.ok(char.pos.x < x && Math.abs(char.pos.z - z) < .001)
+    assert.equal(char.getLookAngle(), char.inputAngle)
+})
+
 test('manual movement picks the closer open side of a protrusion across frame rates', async () => {
     const {char, MyPlayer, setBlocked} = await movementFixture()
     MyPlayer.actionTarget = null
@@ -535,6 +574,25 @@ test('a head-on solid wall stops movement without sideways drift, steering or an
     assert.equal(char.getMoveAngle(), null)
 })
 
+test('holding up clears the stepped wall at Greyvein Mines 136/25', async () => {
+    const {char, MyPlayer, setBlocked} = await movementFixture()
+    MyPlayer.worldId = 2
+    MyPlayer.actionTarget = null
+    const blocked = (_, p) => (p.x >= 135.75 && p.x < 135 + 11 / 12 && p.z >= 25 + 1 / 12 && p.z < 25.25)
+        || (p.x < 136.25 && p.z >= 25.25) || (p.x < 136.6 && p.z >= 25.4)
+    setBlocked(blocked)
+    for (const fps of [30, 60, 120]) {
+        char.pos.set(135.7, 19, 25.2)
+        char.startMove('R', -Math.PI / 2)
+        for (let frame = 1; frame <= fps * 0.75; frame++) {
+            char.onFrame(1 / fps, frame * 1000 / fps, true)
+            assert.ok(!blocked(null, char.pos))
+        }
+        assert.ok(char.pos.x > 137.5 && char.pos.z > 26.5, `stuck at ${char.pos} at ${fps} FPS`)
+        char.stopMove()
+    }
+})
+
 test('redirecting a run keeps the same animation and footfalls until the new destination', async () => {
     const {char, moves, MyPlayer} = await movementFixture()
     MyPlayer.actionTarget = null
@@ -562,15 +620,12 @@ test('redirecting a run keeps the same animation and footfalls until the new des
 })
 
 test('a ground click detours around a wall and stops at the exact point, independently of combat', async () => {
-    const {char, moves, setBlocked, MyPlayer} = await movementFixture()
-    let manual = 0
-    MyPlayer.recordManualMovement = distance => manual += distance
+    const {char, moves, setBlocked} = await movementFixture()
     const blocked = p => p.x > 11.2 && p.x < 12.8 && p.z < 11.8
     setBlocked((_, pos) => blocked(pos))
     char.moveToPoint(14.25, 10.37, 'R')
     char.cancelCombatApproach()
     followPath(char, pos => assert.ok(!blocked(pos)))
-    assert.ok(manual > 4.25)
     assert.deepEqual([char.pos.x, char.pos.z], [14.25, 10.37])
     assert.equal(moves.at(-1).angle, null)
     assert.equal(moves.filter(m => m.angle === null).length, 1)
@@ -723,18 +778,6 @@ test('a sealed target cannot cause movement into the wall or an unbounded search
     assert.equal(moves.length, 0)
     assert.equal(char.getMoveAngle(), null)
     assert.ok(probes < 15000)
-})
-
-test('only actual manual travel counts towards pursuit cancellation', async () => {
-    const {char, target, MyPlayer} = await movementFixture()
-    let manual = 0
-    MyPlayer.recordManualMovement = distance => manual += distance
-    char.startCombatApproach(target, 1.6, 'R')
-    char.onFrame(1, 1000, true)
-    assert.equal(manual, 0)
-    char.startMove('W', Math.PI / 3)
-    char.onFrame(0.5, 1500, true)
-    assert.ok(Math.abs(manual - 1.5) < 1e-8)
 })
 
 test('combat approach runs towards a moving target, stops in weapon range and reports a collision stop', async () => {

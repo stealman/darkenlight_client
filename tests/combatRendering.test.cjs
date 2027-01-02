@@ -924,6 +924,16 @@ test('Frostbite extinguishes flames without the ordinary particle fade on the sa
     assert.equal(gfx.activeCharacterAffects.size, 0)
 })
 
+test('Slow tooltip skips snow duration and counts down a concurrent timed effect', () => {
+    const deps = {'@/i18n': {t: key => key}}
+    const {ClientAffectGroup} = loadModule('data/affects.ts', deps)
+    const {MyStatusPanel} = loadModule('gui/myStatusPanel.ts', deps)
+    const snow = new ClientAffectGroup({id: 5, p: 2, af: [{data: [5, Infinity, 2]}], lastUpdatedAt: 1000})
+    assert.equal(MyStatusPanel.buildAffectTooltipContent(snow, 3000).topRightText, null)
+    snow.af.push({data: [6, 65, 1]})
+    assert.equal(MyStatusPanel.buildAffectTooltipContent(snow, 3000).topRightText, '1:03')
+})
+
 test('Frostbite breaks in place, freezes at each footfall and regrows only after stopping', async () => {
     const core = await import('@babylonjs/core/index.js')
     const engine = new core.NullEngine()

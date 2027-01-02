@@ -30,11 +30,48 @@ async function main() {
         page.on('console', message => {if (message.type() === 'error') console.error(message.text().slice(0, 300))})
         await page.goto('http://127.0.0.1:' + vite.httpServer.address().port)
         await page.locator('#local-character-name').fill('HudTester')
+        assert.ok(await page.evaluate(() => document.dispatchEvent(
+            new KeyboardEvent('keydown', {key: 'F1', bubbles: true, cancelable: true}))))
         await page.locator('form button').click()
         await page.locator('.guest-character-class-option button').nth(fighter ? 0 : 1).click()
         await page.locator('.guest-character-creation-continue-action').click()
         await page.locator('.awakening-prompt button').click()
         await page.locator('#system-buttons').waitFor()
+        const shortcuts = await page.evaluate(async () => {
+            const {MyPlayer} = await import('/src/data/myPlayer.ts')
+            const {worldLoading} = await import('/src/gui/worldLoading.ts')
+            const {ActionButtonsManager: actions} = await import('/src/gui/actionButtonsManager.ts')
+            const press = actions.externalPressActionButton
+            const release = actions.externalReleaseActionButton
+            const calls = []
+            const input = document.body.appendChild(document.createElement('input'))
+            const key = (key, target = document, type = 'keydown', repeat = false) =>
+                !target.dispatchEvent(new KeyboardEvent(type, {key, bubbles: true, cancelable: true, repeat}))
+            try {
+                actions.externalPressActionButton = index => calls.push(index)
+                actions.externalReleaseActionButton = index => calls.push(-index)
+                const active = key('F1')
+                MyPlayer.isDead.value = true
+                key('F1', document, 'keyup')
+                const dead = Array.from({length: 10}, (_, i) => key('F' + (i + 1)))
+                MyPlayer.isDead.value = false
+                worldLoading.value = true
+                const loading = key('F5')
+                worldLoading.value = false
+                const editing = key('F1', input)
+                input.addEventListener('keydown', event => event.stopPropagation(), {once: true})
+                const consumed = key('F5', input)
+                const held = key('F1', document, 'keydown', true)
+                const revived = key('F1')
+                return {active, dead, loading, editing, consumed, held, revived, calls}
+            } finally {
+                input.remove()
+                actions.externalPressActionButton = press
+                actions.externalReleaseActionButton = release
+            }
+        })
+        assert.deepEqual(shortcuts, {active: true, dead: Array(10).fill(true), loading: true,
+            editing: true, consumed: true, held: true, revived: true, calls: [1, -1, 1]})
         const shot = async name => {
             const viewport = page.viewportSize()
             const layout = await page.evaluate(() => {

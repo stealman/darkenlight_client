@@ -330,7 +330,7 @@ class Character implements Attackable, EffectTarget {
                     this.serverMoveLookAhead!.x - this.pos.x,
                 ))
             }
-            this.setLookAngle(this.moveAngle - (myChar ? Math.PI / 4 : Math.PI / 2))
+            if (!myChar || movementPath) this.setLookAngle(this.moveAngle - (myChar ? Math.PI / 4 : Math.PI / 2))
             // Keep server-driven characters slightly behind the authoritative simulation.
             // If more than two waypoints accumulate, catch up gently instead of building
             // an ever-growing delay on long routes.
@@ -397,8 +397,11 @@ class Character implements Attackable, EffectTarget {
                 }
             } else if (myChar && !turning) {
                 this.pushThroughContact = null
-                this.slide = undefined
+                if (!previousDirection || !this.continueSlide(movementOrigin!, tgtPos, speed * timeRate, actualTime)) {
+                    this.slide = undefined
+                }
             }
+            if (myChar && !movementPath) this.faceManualMovement(timeRate)
             if (previousDirection !== this.slide?.direction) Connector.sendMoveMessage(new MyCharMoveMsg())
 
             // ONLY FOR MY CHAR - Check world boundaries
@@ -409,9 +412,6 @@ class Character implements Attackable, EffectTarget {
                     this.stopMove()
                 }
             } else {
-                if (myChar && !movementPath?.target && MyPlayer.actionTarget) {
-                    MyPlayer.recordManualMovement(Math.hypot(tgtPos.x - this.pos.x, tgtPos.z - this.pos.z))
-                }
                 this.pos.x = tgtPos.x
                 this.pos.z = tgtPos.z
                 this.logicYpos = Utils.calculateCharacterYPos(this.pos.x, this.pos.z, this.getBoxSize())
@@ -459,6 +459,18 @@ class Character implements Attackable, EffectTarget {
         this.model?.onFrame(timeRate)
     }
 
+    private faceManualMovement(dt: number) {
+        // Steering sets lookAngle immediately. Ease only the automatic corrections
+        // around the obstacle, without changing the heading sent to the simulation.
+        const facing = (this.slide?.direction?.angle ?? this.moveAngle!) - Math.PI / 4
+        if (this.lookAngle == null || this.lookAngle === facing) {
+            this.lookAngle = facing
+            return
+        }
+        const delta = Math.atan2(Math.sin(facing - this.lookAngle), Math.cos(facing - this.lookAngle))
+        this.lookAngle = Math.abs(delta) < .001 ? facing : this.lookAngle + delta * (1 - Math.exp(-10 * dt))
+    }
+
     private takeCornerStep(leg: CornerStep, origin: Vector3, next: Vector3, step: number) {
         const {direction} = leg
         const distance = Math.min(step, leg.remaining)
@@ -470,9 +482,29 @@ class Character implements Attackable, EffectTarget {
             return false
         }
         leg.remaining -= distance
-        this.setLookAngle(direction.angle - Math.PI / 4)
         this.slide = {direction, retryAt: 0, corner: leg.remaining > 1e-6 ? leg : leg.next}
         return true
+    }
+
+    private continueSlide(origin: Vector3, next: Vector3, step: number, time: number) {
+        const slide = this.slide
+        if (!slide?.direction || time >= slide.retryAt) return false
+        // A single free frame can be a notch in the rock. Leave the tangent only
+        // when there is room to keep moving along the held heading.
+        const size = this.getBoxSize()
+        const x = next.x, z = next.z
+        for (let i = 1; i <= 6; i++) {
+            const distance = i * .15
+            if (distance <= step) continue
+            next.set(origin.x + this.movementDirectionX * distance, 0, origin.z - this.movementDirectionZ * distance)
+            if (!Utils.isMovementCollision(size, origin, next)) continue
+            const dir = slide.direction
+            next.set(origin.x + dir.x * step, 0, origin.z + dir.z * step)
+            if (!Utils.isMovementCollision(size, origin, next)) return true
+            break
+        }
+        next.set(x, 0, z)
+        return false
     }
 
     private slideAlongObstacle(origin: Vector3, next: Vector3, step: number, time: number, allowDetour: boolean) {
@@ -484,10 +516,7 @@ class Character implements Attackable, EffectTarget {
                 return
             }
             next.set(origin.x + dir.x * step, 0, origin.z + dir.z * step)
-            if (!Utils.isMovementCollision(size, origin, next)) {
-                this.setLookAngle(dir.angle - Math.PI / 4)
-                return
-            }
+            if (!Utils.isMovementCollision(size, origin, next)) return
         }
         let direction = Utils.findSlideDirection(size, origin, next, this.movementDirectionX, -this.movementDirectionZ, step)
         if (direction) {
@@ -498,10 +527,8 @@ class Character implements Attackable, EffectTarget {
             const corner = Utils.findCornerDetour(size, origin, this.movementDirectionX, -this.movementDirectionZ)
             if (corner && this.takeCornerStep(corner, origin, next, step)) return
         }
-        if (direction) this.setLookAngle(direction.angle - Math.PI / 4)
-        else next.copyFrom(origin)
-        // Keep the chosen side until the forward step clears, even when the cursor
-        // still points a little into the corner we just left.
+        if (!direction) next.copyFrom(origin)
+        // Bound how far a slide can carry us before reconsidering the route.
         const retryAt = time + (direction ? 1800 / this.getActualSpeed() : 150)
         this.slide = {direction, retryAt}
     }
@@ -936,7 +963,6 @@ class Character implements Attackable, EffectTarget {
 
     private startPath(path: MovementPath, movementType: string) {
         if (path.inRange(this.pos) || !path.plan(this.pos)) return false
-        if (this.movementPath && !this.movementPath.target) MyPlayer.endManualMovement()
         this.slide = undefined
         this.movementPath = path
         const destination = path.waypoint ?? path.destination
@@ -957,7 +983,6 @@ class Character implements Attackable, EffectTarget {
     cancelPath(): boolean {
         if (!this.movementPath) return false
 
-        if (!this.movementPath.target) MyPlayer.endManualMovement()
         this.stopMovementLocally()
         Connector.sendMoveMessage(new MyCharMoveMsg())
         return true

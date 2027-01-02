@@ -179,11 +179,27 @@ export class CavernWorldRenderer {
         }
     }
 
-    occludesView(ray: Ray) {
+    private localRay(ray: Ray) {
         const local = this.viewRay
         ray.origin.subtractToRef(this.origin.getAbsolutePosition(), local.origin)
         local.direction.copyFrom(ray.direction)
         local.length = ray.length
+        return local
+    }
+
+    pickSurfaceDistance(ray: Ray, limit: number) {
+        if (this.blockMode) return undefined
+        const local = this.localRay(ray)
+        local.length = limit
+        for (const {meshes} of this.active) {
+            if (!meshes?.rock.isVisible || !meshes.rock.isEnabled()) continue
+            local.length = meshes.reveal.pickDistance(local, local.length)
+        }
+        return local.length
+    }
+
+    occludesView(ray: Ray) {
+        const local = this.localRay(ray)
         return this.archwayReveal.occludesLocalRay(local) || this.terrainReveal.occludesLocalRay(local)
     }
 

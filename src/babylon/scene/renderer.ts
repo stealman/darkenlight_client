@@ -449,6 +449,9 @@ export const Renderer = {
         this.scene.onBeforeRenderObservable.add(() => EquipManager.onFrame())
         this.scene.clearColor = new Color4(0, 0, 0, 1)
         this.scene.imageProcessingConfiguration.exposure = 1.2
+        // Controller resolves gameplay and editor hits explicitly from the pointer coordinates.
+        this.scene.skipPointerDownPicking = true
+        this.scene.skipPointerUpPicking = true
         this.scene.skipPointerMovePicking = true
         this.scene.autoClear = false
         this.scene.autoClearDepthAndStencil = false

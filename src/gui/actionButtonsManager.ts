@@ -12,7 +12,7 @@ import { t } from '@/i18n'
 import { Connector } from '@/network/connector'
 import type { SkillSetTO } from '@/network/messageIfs'
 import { GameClasses } from '@/data/gameClass'
-import { WeaponCategories } from '@/data/items/item'
+import { type Item, WeaponCategories } from '@/data/items/item'
 import { getBandageRules, PowerStrikeDamageBonusPercentPerRank, PreciseShotDamageBonusPercentPerRank } from '@game/character/skills/skillSet'
 import type { Attackable } from '@/GameManager'
 
@@ -46,6 +46,12 @@ class ActionButtonActionBinding {
 }
 
 const maxActionButtons = 10
+
+export function actionButtonIndexForKey(key: string) {
+    const match = /^F(10|[1-9])$/.exec(key)
+    return match ? Number(match[1]) : null
+}
+
 const previousMysticActions = ['MAGIC_ARROW', 'AUTO_ATTACK', 'HEALING_SPELL', 'HEAL', 'HEALING_POTION', 'MANA_POTION', 'CAMPING']
 const previousStarterBars = [
     ['AUTO_ATTACK', 'HEAL', 'HEALING_POTION', 'EQUIP_STORED_WEAPONS', 'STAMINA_POTION', 'CONSUMABLE_ITEM', 'CAMPING'],
@@ -87,8 +93,10 @@ function countPotions(ids: number[]) {
     return ids.reduce((total, id) => total + InventoryManager.getTotalResourceItemCountByType(id), 0)
 }
 
+const BANDAGE_ID = 1
+
 function countBandages() {
-    return InventoryManager.getTotalResourceItemCountByType(1)
+    return InventoryManager.getTotalResourceItemCountByType(BANDAGE_ID)
 }
 
 type ActionBindingOption = {
@@ -882,6 +890,23 @@ export const ActionButtonsManager = {
         this.renderActionButtons()
         this.setActiveAction(MyPlayer.activeAction)
         this.notifyBindingsChanged()
+    },
+
+    getInventoryAction(item: Item): CharacterAction | null {
+        if (item.cbType !== 'R') return null
+        if (item.cbId === BANDAGE_ID) return CharacterActions.HEAL
+        if (ConsumableHelper.isItemCampWood(item)) return CharacterActions.CAMPING
+        return ConsumableHelper.isItemConsumable(item) ? CharacterActions.CONSUMABLE_ITEM : null
+    },
+
+    setInventoryBindingForIndex(index: number, item: Item) {
+        const action = this.getInventoryAction(item)
+        if (!action) return
+        if (action === CharacterActions.CONSUMABLE_ITEM) {
+            this.setConsumableBindingForIndex(index, item.cbId)
+        } else {
+            this.setBindingForIndex(index, action.name)
+        }
     },
 
     setConsumableBindingForIndex(index: number, cbId: number) {

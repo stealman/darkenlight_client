@@ -16,7 +16,8 @@ function fixture(t) {
     const visibleNpcs = new Set(), visibleGuards = new Set()
     const surfaces = new Set()
     const destinations = [], actions = []
-    const terrain = {currentCavern: {isSurfaceMesh: mesh => surfaces.has(mesh)}, sampleIndoorSurface: () => 0}
+    const terrain = {currentCavern: {isSurfaceMesh: mesh => surfaces.has(mesh), pickSurfaceDistance: () => undefined},
+        sampleIndoorSurface: () => 0}
     const player = {isDead: ref(false), moveToPoint: (x, z) => destinations.push({x, z}),
         myChar: {pos: core.Vector3.Zero(), getMoveAngle: () => null, cancelPointMove() {}}}
     const pictureMode = ref(false)
@@ -113,9 +114,16 @@ test('outdoor movement uses the nearest rendered terrain instance', t => {
     camera.setTarget(core.Vector3.Zero())
     const mesh = core.MeshBuilder.CreateGround('terrain', {width: 4, height: 4}, scene)
     mesh.thinInstanceEnablePicking = true
-    mesh.thinInstanceAdd([core.Matrix.Translation(3, 0, 3), core.Matrix.Translation(3, 1, 1)])
+    mesh.position.x = 5
+    mesh.rawBoundingInfo = new core.BoundingInfo(mesh.getBoundingInfo().minimum, mesh.getBoundingInfo().maximum)
+    mesh.thinInstanceAdd([core.Matrix.Translation(-2, 0, 3), core.Matrix.Translation(-2, 1, 1),
+        ...Array.from({length: 100}, (_, i) => core.Matrix.Translation(i + 10, 0, 1))])
+    let checks = 0
+    const intersects = mesh.intersects.bind(mesh)
+    mesh.intersects = (...args) => { checks++; return intersects(...args) }
     surfaces.add(mesh)
     click(2.5, 1, 1)
+    assert.ok(checks <= 3, 'only test the batch and tiles along the ray')
     assert.equal(destinations.length, 1)
     assert.ok(Math.abs(destinations[0].x - 2.5) < .001)
     assert.ok(Math.abs(destinations[0].z - 1) < .001)
@@ -296,27 +304,29 @@ test('opaque terrain blocks direct and near clicks on monsters and NPCs', t => {
 })
 
 test('revealed cavern faces allow picking through them while opaque faces in the same mesh still block', t => {
-    const {scene, surfaces, addMonster, click} = fixture(t)
+    const {scene, terrain, addMonster, click} = fixture(t)
+    const deps = {'@babylonjs/core': core, './cavernChunks': {CAVERN_FACE_RANGE_SIZE: 8},
+        '@/babylon/scene/activeMeshFreezer': {ActiveMeshFreezer: {invalidate() {}}}}
+    const {CavernRevealChunk} = loadTsWithStubs('src/babylon/world/cavernReveal.ts', deps)
+    const {CavernDrawBatch} = loadTsWithStubs('src/babylon/world/cavernDrawBatch.ts', deps)
     const rat = addMonster(1, 0, 1)
     const wall = new core.Mesh('cavern chunk', scene)
     wall.setVerticesData(core.VertexBuffer.PositionKind, [
         -1, -1, -2, 1, -1, -2, 1, 1, -2, -1, 1, -2,
         -1, -1, -1, 1, -1, -1, 1, 1, -1, -1, 1, -1,
     ])
-    wall.setIndices([0, 1, 2, 0, 2, 3, 4, 5, 6, 4, 6, 7])
-    const materials = new core.MultiMaterial('cavern materials', scene)
-    const opaque = new core.StandardMaterial('rock', scene)
-    const revealed = new core.StandardMaterial('revealed rock', scene)
-    revealed.alpha = 0.3
-    materials.subMaterials = [opaque, revealed]
-    wall.material = materials
-    wall.releaseSubMeshes()
-    new core.SubMesh(1, 0, 4, 0, 6, wall)
-    const opaqueFaces = new core.SubMesh(0, 4, 4, 6, 6, wall)
-    surfaces.add(wall)
-
+    const rock = {positions: wall.getPositionData(), indices: new Uint16Array([0, 1, 2, 0, 2, 3, 4, 5, 6, 4, 6, 7]),
+        ranges: new Float32Array([0, 12, -1, -1, -2, 1, 1, -1])}
+    wall.setIndices(rock.indices, null, true)
+    const chunk = new CavernRevealChunk(wall, rock, new CavernDrawBatch(wall, rock.ranges), {isReadyForSubMesh: () => true})
+    const reveal = {frustum: {intersects: () => true}, plane: new core.Vector4(0, -1, -1.5, -2), viewDepth: new core.Vector3(0, 0, 1)}
+    let picks = 0
+    terrain.currentCavern.pickSurfaceDistance = (ray, limit) => { picks++; return chunk.pickDistance(ray, limit) }
+    chunk.apply([reveal])
     assert.equal(click(0, 0, 0), null)
-    opaqueFaces.indexCount = 0
+    assert.equal(picks, 1, 'reuse the blocking surface for movement')
+    reveal.plane.z = 0
+    chunk.apply([reveal])
     assert.equal(click(0, 0, 0), rat.id)
 })
 

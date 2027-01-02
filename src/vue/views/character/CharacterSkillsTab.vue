@@ -41,7 +41,12 @@
                             </div>
                         </div>
                         <span class="skill-progress-rank skill-progress-rank--next">
-                            <i v-if="skill.awaitingPromotion" class="pi pi-lock" :title="t('skills.progress.promotion')" :aria-label="t('skills.progress.promotion')"></i>
+                            <i v-if="skill.awaitingPromotion" class="pi pi-lock" :aria-label="t('skills.progress.promotion')"
+                                @mouseenter="showPromotionTooltip(skill, $event)"
+                                @mousemove="TooltipOverlayManager.moveFromEvent(promotionTooltipKey(skill.key), $event)"
+                                @mouseleave="TooltipOverlayManager.hideOwnerIfNotPinned(promotionTooltipKey(skill.key))"
+                                @click.stop="showPromotionTooltip(skill, $event, true)"
+                            ></i>
                             {{ getSkillRankName(skill.rank + 1) }}
                         </span>
                         <span class="skill-percent">{{ Math.floor(skill.experiencePercent) }}%</span>
@@ -328,6 +333,21 @@ const getSkillRankName = (rank: number) => {
 }
 
 const getSkillProgressTooltipOwnerKey = (skill: SkillKey) => `skill-progress-${skill}`
+
+const promotionTooltipKey = (skill: SkillKey) => `skill-promotion-${skill}`
+const showPromotionTooltip = (skill: {key: SkillKey, rank: number}, event: MouseEvent, togglePinned = false) => {
+    const options = {
+        ownerKey: promotionTooltipKey(skill.key),
+        event,
+        content: {
+            title: getSkillRankName(skill.rank + 1),
+            titleClassName: 'ui-text-gradient',
+            description: t('skills.progress.promotion'),
+        },
+    }
+    if (togglePinned) TooltipOverlayManager.togglePinnedFromEvent(options)
+    else if (!TooltipOverlayManager.pinned) TooltipOverlayManager.showFromEvent(options)
+}
 
 const formatSkillExperience = (experience: number) => {
     const roundedExperience = Math.round(Math.max(0, experience))

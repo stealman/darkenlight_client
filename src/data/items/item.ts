@@ -39,6 +39,10 @@ export function getCustomEnchantments(attributes?: Map<string, number | string> 
     return typeof kinds === 'string' && kinds ? kinds.split(',') as EnchantmentKind[] : []
 }
 
+export function isStackableItemType(type: string): boolean {
+    return type === 'R'
+}
+
 export class Item {
     id: number
     cbId: number
@@ -151,7 +155,7 @@ export class Item {
     }
 
     isStackable(): boolean {
-        return this.cbType === 'R'
+        return isStackableItemType(this.cbType)
     }
 
     isConsumable(): boolean {

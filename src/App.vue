@@ -307,6 +307,7 @@ import { Controller } from '@/controlls/controller'
 import { getInspectSvg, getStopActionSvg } from '@/vue/icons/icons'
 import { Settings } from '@/settings/settings'
 import { TargetingManager } from '@/gui/targettingManager'
+import { actionButtonIndexForKey } from '@/gui/actionButtonsManager'
 import { GuiButtonsManager } from '@/gui/guiButtonsManager'
 import { SignpostReader } from '@/gui/signpostReader'
 import SignpostView from '@/vue/views/SignpostView.vue'
@@ -752,6 +753,7 @@ onMounted(async () => {
     window.addEventListener('game:session-ended', onSessionEnded)
     window.addEventListener('game:loading-progress', onLoadingProgress)
     window.addEventListener('contextmenu', onGameContextMenu, true)
+    window.addEventListener('keydown', preventBrowserActionKeys, true)
     document.addEventListener('click', onGuiClick, true)
     document.addEventListener('keydown', onKeyDown)
     document.addEventListener('keyup', onKeyUp)
@@ -801,10 +803,16 @@ onUnmounted(() => {
     window.removeEventListener('game:session-ended', onSessionEnded)
     window.removeEventListener('game:loading-progress', onLoadingProgress)
     window.removeEventListener('contextmenu', onGameContextMenu, true)
+    window.removeEventListener('keydown', preventBrowserActionKeys, true)
     document.removeEventListener('click', onGuiClick, true)
     document.removeEventListener('keydown', onKeyDown)
     document.removeEventListener('keyup', onKeyUp)
 })
+
+// Reserve F1–F10 even when a dialog consumes the event or gameplay input is blocked.
+const preventBrowserActionKeys = (event: KeyboardEvent) => {
+    if (gameSessionActive.value && actionButtonIndexForKey(event.key) !== null) event.preventDefault()
+}
 
 const onKeyDown = (event: KeyboardEvent) => {
     if (pictureMode.value && event.key === 'Escape') {
@@ -868,9 +876,7 @@ const onKeyDown = (event: KeyboardEvent) => {
 }
 
 const onKeyUp = (event: KeyboardEvent) => {
-    if (!gameHudActive.value) return
-    if (signpostEntries.value.length) return
-    Controller.processKeyup(event)
+    if (gameSessionActive.value) Controller.processKeyup(event)
 }
 
 // Capture once, before .stop handlers, tab changes and dialog unmounts.
